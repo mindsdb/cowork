@@ -117,6 +117,16 @@ export function Gallery() {
       <Section id="rows" title="Group bars and dense rows">
         <List />
       </Section>
+      {/* The first row in the right pane of a split at 1440 by 900: 590px
+          inside the box's border. */}
+      <Section id="narrow" title="A row in a 590px pane">
+        <div style={{ width: 592, border: '1px solid var(--line)', borderRadius: 8, overflow: 'hidden', margin: '0 22px' }}>
+          <DenseRow state="needs_you" name="Fix the flaky login test" context="Review · Fix plan"
+            chips={[<WorkKindChip key="k" kind="small_fix" />, <PropertyChip key="a" icon={Bot}>3 agents</PropertyChip>,
+              <AttentionChip key="q" count={1} />, <PropertyChip key="p" icon={GitPullRequest}>PR #812</PropertyChip>]}
+            time={<PartTime kind="waiting" value="34 min" />} />
+        </div>
+      </Section>
       {/* As wide as card 7's row on PARTS-Linear-v4, so the two pair. */}
       <Section id="failed" title="A failed agent's time">
         <div style={{ width: 514, border: '1px solid var(--line)', borderRadius: 8, overflow: 'hidden', margin: '0 22px' }}>

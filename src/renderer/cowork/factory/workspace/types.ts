@@ -1,5 +1,6 @@
 import type { ReactElement, ReactNode } from 'react';
 import type { StatusTone } from '../../components/collection/StatusDot';
+import type { FactorySearchStore } from '../search/useFactorySearchQuery';
 
 import type { WorkspacePanes } from './useWorkspacePanes';
 import type { OpenOptions, WorkspaceRoute } from './workspaceModel';
@@ -87,8 +88,8 @@ export interface FactoryWorkspaceProps {
   onOpenList?: (list: FactoryPage) => void;
   onToggleSidebar?: () => void;
   onOpenSearch?: () => void;
-  /** The query App keeps for Factory's search, which each pane bar's search field shows. */
-  searchQuery?: string;
+  /** The store of App's query for Factory's search, which each pane bar's search field shows. */
+  searchStore?: FactorySearchStore;
   onStartWork?: () => void;
   modeSwitch?: ReactNode;
   startBox?: ReactNode;

@@ -1,7 +1,8 @@
 /*
  * The group bar over a list's group: a full-width button with the caret, the
  * group's state dot, its name and its count, "1 / 3", the rows it shows out
- * of all of them. A press folds or unfolds the group, and the caret turns
+ * of all of them. A screen reader hears the count as words, "1 of 3 shown",
+ * in place of the slash. A press folds or unfolds the group, and the caret turns
  * while it is folded. `controls` is the id of the element that holds the
  * group's rows.
  *
@@ -32,7 +33,8 @@ export function GroupBar({ state, name, shown, total, folded, onToggle, controls
       <Icon of={ChevronDown} size={14} className="factory-group-bar__caret" />
       <StateDot state={state} />
       <span className="factory-group-bar__name">{name}</span>{' '}
-      <span className="factory-group-bar__count">{t('parts.group.count', { shown, total })}</span>
+      <span className="factory-group-bar__count" aria-hidden="true">{t('parts.group.count', { shown, total })}</span>
+      <span className="sr-only">{t('parts.group.countLabel', { shown, total })}</span>
     </button>
   );
 }

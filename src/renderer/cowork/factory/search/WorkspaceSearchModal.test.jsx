@@ -6,7 +6,7 @@ import { FACTORY_SEARCH_PATH } from '../../../../shared/factory-contract';
 import { authFetch } from '../../api';
 import { FactoryWorkspace } from '../workspace/FactoryWorkspace';
 import { useWorkspacePanes } from '../workspace/useWorkspacePanes';
-import { useFactorySearchQuery } from './useFactorySearchQuery';
+import { createFactorySearchStore, useFactorySearchStore } from './useFactorySearchQuery';
 import { WorkspaceSearchModal } from './WorkspaceSearchModal';
 
 vi.mock('../../api', async importOriginal => ({
@@ -27,8 +27,8 @@ const input = () => screen.getByRole('combobox');
 
 /* The modal as App mounts it, with Factory's query kept for the account. */
 function AppSearch(props) {
-  const [factoryQuery, setFactoryQuery] = useFactorySearchQuery(props.accountKey);
-  return <WorkspaceSearchModal {...props} query={factoryQuery} onQueryChange={setFactoryQuery} />;
+  const searchStore = useFactorySearchStore(props.accountKey);
+  return <WorkspaceSearchModal {...props} searchStore={searchStore} />;
 }
 
 function setup() {
@@ -170,13 +170,13 @@ it.each([
 function SearchWorkspace() {
   const panes = useWorkspacePanes('alice');
   const [open, setOpen] = useState(false);
-  const [factoryQuery, setFactoryQuery] = useFactorySearchQuery('alice');
+  const searchStore = useFactorySearchStore('alice');
   return <>
     <button onClick={() => panes.open({ kind: 'page', id: page.id }, { otherPane: true })}>Open page in split</button>
-    <FactoryWorkspace panes={panes} keysActive onOpenSearch={() => setOpen(true)} searchQuery={factoryQuery}
+    <FactoryWorkspace panes={panes} keysActive onOpenSearch={() => setOpen(true)} searchStore={searchStore}
       startBox={<input aria-label="Welcome input" />} renderRoute={route => <p>{route.id}</p>} />
     <WorkspaceSearchModal factory accountKey="alice" open={open} openView={panes.open} onClose={() => setOpen(false)}
-      query={factoryQuery} onQueryChange={setFactoryQuery} />
+      searchStore={searchStore} />
   </>;
 }
 
@@ -202,17 +202,20 @@ it.each([false, true])('returns focus on cancel and focuses the view of the sele
   expect(screen.getAllByText(page.id)).toHaveLength(1);
 });
 
-it('shows the query it is given in Factory, looks it up, and hands each edit back', async () => {
+it('shows the query in the store it is given in Factory, looks it up, and writes each edit back to the store', async () => {
   authFetch.mockResolvedValue(json([page]));
-  const onQueryChange = vi.fn();
-  render(<WorkspaceSearchModal factory accountKey="alice" open query="sync" onQueryChange={onQueryChange} openView={vi.fn()} onClose={vi.fn()} />);
+  const searchStore = createFactorySearchStore();
+  searchStore.set('sync');
+  render(<WorkspaceSearchModal factory accountKey="alice" open searchStore={searchStore} openView={vi.fn()} onClose={vi.fn()} />);
   expect(input()).toHaveValue('sync');
   await waitFor(() => expect(authFetch).toHaveBeenCalledOnce());
   expect(new URL(authFetch.mock.calls[0][0]).searchParams.get('q')).toBe('sync');
   query('sync now');
-  expect(onQueryChange).toHaveBeenCalledExactlyOnceWith('sync now');
-  /* The query is the caller's: the input shows it until the caller changes it. */
-  expect(input()).toHaveValue('sync');
+  expect(searchStore.get()).toBe('sync now');
+  expect(input()).toHaveValue('sync now');
+  /* The store is the caller's: a change there reaches the input. */
+  act(() => searchStore.set('retry'));
+  expect(input()).toHaveValue('retry');
 });
 
 it('keeps Factory\'s query through a visit to Cowork search, which keeps its own', () => {

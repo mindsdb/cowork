@@ -4,7 +4,9 @@
    (590 by default), open on an agent of a work item, with `query` as the
    last search, `split=1` for two panes and `switch=1` for the mode switch
    a collapsed side bar puts in the bar. The dark theme is the default,
-   as the boards draw it; `?theme=light` draws the light one.
+   as the boards draw it; `?theme=light` draws the light one. The Normal
+   look is the default too; `?skin=custom` applies a custom look with a
+   green accent, as Settings does, and `accent` sets another.
    body[data-ready] is set once the parts show. */
 import React from 'react';
 import { createRoot } from 'react-dom/client';
@@ -13,11 +15,16 @@ import { createRoot } from 'react-dom/client';
    26px Back over .icon-btn's 28px). */
 import '../../src/renderer/cowork/styles/tailwind.css';
 import '../../src/renderer/cowork/styles/globals.css';
+import { applyCustomTheme, DEFAULT_CUSTOM_THEME } from '../../src/renderer/lib/customTheme';
 import { Bar } from './bar';
 import { Gallery } from './gallery';
 
 const params = new URLSearchParams(location.search);
-document.body.setAttribute('data-theme', params.get('theme') === 'light' ? 'light' : 'dark');
+const theme = params.get('theme') === 'light' ? 'light' : 'dark';
+const custom = params.get('skin') === 'custom';
+document.body.setAttribute('data-theme', theme);
+document.body.setAttribute('data-skin', custom ? 'custom' : 'normal');
+if (custom) applyCustomTheme({ ...DEFAULT_CUSTOM_THEME, accent: params.get('accent') ?? '#22c55e' }, theme);
 document.body.style.background = 'var(--surface)';
 
 const page = params.get('view') === 'bar'

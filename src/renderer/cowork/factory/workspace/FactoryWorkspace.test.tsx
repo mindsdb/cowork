@@ -10,6 +10,7 @@ import { ask, snapshot } from '../inbox/inboxFixtures';
 import { FactoryKeysHost } from '../keys/FactoryKeysHost';
 import { reportClosingSaveFailure } from '../library/closingSaveFailures';
 import { setViewEditSave } from '../library/pageEditSaves';
+import { createFactorySearchStore, type FactorySearchStore } from '../search/useFactorySearchQuery';
 import { TERMINAL_HEIGHT, terminalHeight } from '../../terminal/panelState';
 import { FactoryWorkspace } from './FactoryWorkspace';
 import { usePanelLook } from './panelVisible';
@@ -24,9 +25,9 @@ const describeRoute = (route: WorkspaceRoute): ViewDescription | undefined => ro
   ? { title: 'Build', tone: 'accent', workItem: { id: '12', title: 'Fix login' } }
   : route.kind === 'workItem' ? { title: 'Fix login', workItem: { id: '12', title: 'Fix login' } } : undefined;
 
-function Workspace({ start = true, keysActive = true, onToggleSidebar = () => {}, onOpenSearch, searchQuery, itemContent = null, shown, coordinator = <span>Coordinator panel</span> }: {
-  start?: boolean; keysActive?: boolean; onToggleSidebar?: () => void; onOpenSearch?: () => void; searchQuery?: string; itemContent?: ReactNode;
-  shown?: boolean; coordinator?: ReactNode;
+function Workspace({ start = true, keysActive = true, onToggleSidebar = () => {}, onOpenSearch, searchStore, itemContent = null, shown, coordinator = <span>Coordinator panel</span>, onRender }: {
+  start?: boolean; keysActive?: boolean; onToggleSidebar?: () => void; onOpenSearch?: () => void; searchStore?: FactorySearchStore; itemContent?: ReactNode;
+  shown?: boolean; coordinator?: ReactNode; onRender?: () => void;
 }) {
   const panes = useWorkspacePanes('account');
   return <>
@@ -35,11 +36,15 @@ function Workspace({ start = true, keysActive = true, onToggleSidebar = () => {}
     <button onClick={() => panes.open(plan, { otherPane: true })}>Open plan beside</button>
     <FactoryWorkspace panes={panes} keysActive={keysActive} startBox={<p>Composer</p>} shown={shown} describeRoute={describeRoute}
       onStartWork={start ? () => panes.open({ kind: 'start' }) : undefined}
-      onToggleSidebar={onToggleSidebar} onOpenSearch={onOpenSearch} searchQuery={searchQuery} terminal={<textarea aria-label="Shell" />}
+      onToggleSidebar={onToggleSidebar} onOpenSearch={onOpenSearch} searchStore={searchStore} terminal={<textarea aria-label="Shell" />}
       modeSwitch={<span>Mode switch</span>} coordinator={coordinator}
-      renderRoute={(route, ctx) => route.kind === 'workItem'
-        ? <>{itemContent}<button onClick={() => ctx.open({ kind: 'agent', id: 'a', title: 'Build' })}>Open Build</button></>
-        : <input aria-label={route.title || route.kind} />} />
+      renderRoute={(route, ctx) => {
+        /* FactoryWorkspace draws each view through renderRoute, so this counts its draws. */
+        onRender?.();
+        return route.kind === 'workItem'
+          ? <>{itemContent}<button onClick={() => ctx.open({ kind: 'agent', id: 'a', title: 'Build' })}>Open Build</button></>
+          : <input aria-label={route.title || route.kind} />;
+      }} />
   </>;
 }
 const press = (target: Element, key: string) => fireEvent.keyDown(target, { key, metaKey: true });
@@ -276,10 +281,12 @@ describe('FactoryWorkspace', () => {
     expect(search).toHaveBeenCalledTimes(3);
   });
 
-  it('puts the search field between Forward and the breadcrumb in each pane\'s bar, showing the query it is given', () => {
+  it('puts the search field between Forward and the breadcrumb in each pane\'s bar, showing the store\'s query without drawing the workspace again', () => {
     const search = vi.fn();
-    const { rerender } = render(<Workspace onOpenSearch={search} />);
-    press(document.body, '\\');
+    const store = createFactorySearchStore();
+    const onRender = vi.fn();
+    render(<Workspace onOpenSearch={search} searchStore={store} onRender={onRender} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open plan beside' }));
     expect(breadcrumbs()).toHaveLength(2);
     for (const crumb of breadcrumbs()) {
       const bar = crumb.parentElement!;
@@ -289,7 +296,10 @@ describe('FactoryWorkspace', () => {
       expect(history.nextElementSibling).toBe(field);
       expect(field.nextElementSibling).toBe(crumb);
     }
-    rerender(<Workspace onOpenSearch={search} searchQuery="sync" />);
+    const renders = onRender.mock.calls.length;
+    expect(renders).toBeGreaterThan(0);
+    act(() => store.set('sync'));
+    expect(onRender).toHaveBeenCalledTimes(renders);
     const fields = screen.getAllByRole('button', { name: 'Search, last search: sync' });
     expect(fields).toHaveLength(2);
     for (const field of fields) expect(field).toHaveTextContent('Search: sync');
@@ -305,7 +315,9 @@ describe('FactoryWorkspace', () => {
     const user = userEvent.setup();
     const search = vi.fn();
     const bar = (pane: number) => breadcrumbs()[pane].parentElement!;
-    render(<Workspace onOpenSearch={search} searchQuery="sync" />);
+    const store = createFactorySearchStore();
+    store.set('sync');
+    render(<Workspace onOpenSearch={search} searchStore={store} />);
     press(document.body, '\\');
     fireEvent.pointerDown(view('Welcome'));
     expect(bar(0)).toHaveAttribute('data-active', 'true');

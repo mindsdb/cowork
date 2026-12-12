@@ -76,7 +76,7 @@ import { FactoryProjectSettingsProvider } from './factory/projectSettings/Factor
 import { requestSkillsLibrarySkill } from './factory/skills/skillsLibraryRequest';
 import { useCodeModeLifecycle } from './code/useCodeModeLifecycle';
 import { WorkspaceSearchModal } from './factory/search/WorkspaceSearchModal';
-import { useFactorySearchQuery } from './factory/search/useFactorySearchQuery';
+import { useFactorySearchStore } from './factory/search/useFactorySearchQuery';
 import { projectLabel } from './lib/projectLabel';
 import ConnectorPicker from './components/connector/ConnectorPicker';
 import ServerOfflineHelpModal from './components/ServerOfflineHelpModal';
@@ -4080,7 +4080,7 @@ function AppCore() {
   const localWorkspaceMode = workspaceChoice?.scope === codeSkillScopeKey ? workspaceChoice.mode : undefined;
   const libraryRequests = useLibraryRequests(codeSkillScopeKey);
   // Factory's search query for this account: the search modal edits it, and each pane bar's field shows it.
-  const [factorySearchQuery, setFactorySearchQuery] = useFactorySearchQuery(codeSkillScopeKey);
+  const factorySearch = useFactorySearchStore(codeSkillScopeKey);
   const factoryKeysActive = factoryModeEnabled && effectiveWorkspaceMode === 'factory' && !settingsOpen;
   const { panes: workspacePanes, inbox: factoryInbox, items: workspaceItems, restore: factoryRestore,
     view: activeFactoryView, itemId: factoryItemId, notificationsUnavailable: factoryNotificationsUnavailable,
@@ -8796,7 +8796,7 @@ function AppCore() {
             </div>}
             <FactoryWorkspace panes={workspacePanes} keysActive={factoryKeysActive} describeRoute={workspaceItems.describe}
               shown={effectiveWorkspaceMode === 'factory'} modeSwitch={sidebarCollapsedEffective ? modeSwitch : null}
-              onStartWork={startFactoryWork} onOpenList={openFactoryView} onOpenSearch={() => setSearchOpen(true)} searchQuery={factorySearchQuery} onToggleSidebar={() => sidebarPopout ? setNavPopoutOpen(value => !value) : setSidebarCollapsed(value => !value)}
+              onStartWork={startFactoryWork} onOpenList={openFactoryView} onOpenSearch={() => setSearchOpen(true)} searchStore={factorySearch} onToggleSidebar={() => sidebarPopout ? setNavPopoutOpen(value => !value) : setSidebarCollapsed(value => !value)}
               startBox={factoryKeysActive ? <FactoryStartBox {...startProps(factorySourceProjectId(), 'welcome')} /> : null}
               renderRoute={(location, context) => <FactoryViewContent route={location} context={context} keysActive={factoryKeysActive}
                 inbox={factoryInbox} storeKey={codeSkillScopeKey} serverOnline={serverOnline}
@@ -8950,7 +8950,7 @@ function AppCore() {
           slot={effectiveWorkspaceMode === 'factory' ? terminalSlot : undefined} />
       </AppShell>
       <WorkspaceSearchModal factory={effectiveWorkspaceMode === 'factory'} accountKey={codeSkillScopeKey} openView={workspacePanes.open}
-        factoryModels={factoryModels} query={factorySearchQuery} onQueryChange={setFactorySearchQuery}
+        factoryModels={factoryModels} searchStore={factorySearch}
         open={searchOpen}
         onClose={() => setSearchOpen(false)}
         onSearch={searchCowork}

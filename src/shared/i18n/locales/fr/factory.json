@@ -770,7 +770,8 @@
       "failed": "Échec {value}"
     },
     "group": {
-      "count": "{shown} / {total}"
+      "count": "{shown} / {total}",
+      "countLabel": "{shown} sur {total} affichés"
     }
   },
   "stop": {

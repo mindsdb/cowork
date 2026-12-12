@@ -20,8 +20,10 @@ body {
   --factory-line-hover: color-mix(in srgb, var(--line-2) 85%, var(--ink));
 }
 
-/* The boards draw these four in Dark with exact values that no token holds. */
-body[data-theme="dark"] {
+/* The boards draw these four in Normal Dark with exact values that no token
+   holds. Every other dark look, 8-Bit, Custom or a brand's, keeps the mixes
+   above, so its own accent and surfaces reach the parts. */
+body[data-skin="normal"][data-theme="dark"] {
   --factory-ink-idle: #5A6A8A;
   --factory-group-fill: #0F1C2C;
   --factory-ultracode-ink: #67E8F9;
@@ -222,10 +224,11 @@ body[data-theme="dark"] {
   text-align: left;
   cursor: pointer;
 }
-/* A group bar under another group's rows draws the line between the groups.
-   A list places each group bar and its rows' container as siblings, so the
-   first group's bar has nothing before it and draws none. */
-* + .factory-group-bar {
+/* A group bar under an open group's rows draws the line between the groups.
+   A list places each group bar and then its rows' container as siblings. The
+   first group's bar has nothing before it, and a bar under a folded group sits
+   on that group's own bottom line, so neither draws a top line. */
+.factory-group-bar[aria-expanded="true"] + * + .factory-group-bar {
   border-top: 1px solid var(--line);
 }
 /* Icon's scale has no 13px step, so the caret draws at 14 and the CSS sets
@@ -277,13 +280,18 @@ body[data-theme="dark"] .factory-row + .factory-row {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
+/* In a narrow pane the context gives up its room first, then the name ends
+   in an ellipsis, so the chips and the time stay in the row. */
 .factory-row__name {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
   font-weight: 500;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .factory-row__context {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
   color: var(--ink-3);

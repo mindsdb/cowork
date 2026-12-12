@@ -59,7 +59,7 @@ describe('AccessChip', () => {
   });
 
   /* The tip's bubble, apart from the chip's visually hidden copy of its words. */
-  const bubble = () => screen.queryAllByText(FULL_ACCESS_TIP).find(element => !element.classList.contains('sr-only'));
+  const bubble = () => screen.queryAllByText(FULL_ACCESS_TIP).find(element => !element.hidden);
 
   it('shows the Full access tip on hover', async () => {
     render(<AccessChip harness="codex_engine" mode="full_access" />);
@@ -75,9 +75,10 @@ describe('AccessChip', () => {
     await waitFor(() => expect(bubble()).toBeInTheDocument());
   });
 
-  it('gives a screen reader the Full access tip as the chip\'s description', () => {
+  it('gives a screen reader the Full access tip as the chip\'s description, and not as its content too', () => {
     render(<AccessChip harness="codex_engine" mode="full_access" />);
     expect(screen.getByText('Full access')).toHaveAccessibleDescription(FULL_ACCESS_TIP);
+    expect(screen.getByText(FULL_ACCESS_TIP)).not.toBeVisible();
   });
 
   it('keeps any other mode out of the tab order, with no tip', async () => {

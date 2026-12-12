@@ -810,7 +810,8 @@
       "failed": "失敗 {value}"
     },
     "group": {
-      "count": "{shown} / {total}"
+      "count": "{shown} / {total}",
+      "countLabel": "{total} 件中 {shown} 件を表示"
     }
   },
   "stop": {

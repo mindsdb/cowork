@@ -79,8 +79,9 @@ export interface AccessChipProps {
  * the Codex engine only: any other harness, Anton included, and a mode Code
  * doesn't name show no chip. Full access is focusable, and on hover or
  * keyboard focus its tip says what the mode lets the agent do. The tooltip
- * names no description, so the chip points at the same words in visually
- * hidden text for a screen reader.
+ * names no description, so the chip points at the same words in a hidden
+ * span. A screen reader reads a hidden span that aria-describedby names, and
+ * keeps it out of the chip's content, so it hears the tip once.
  */
 export function AccessChip({ harness, mode }: AccessChipProps) {
   const { t } = useTranslation('factory');
@@ -92,7 +93,7 @@ export function AccessChip({ harness, mode }: AccessChipProps) {
       <Chip lead={<ChipIcon icon={Shield} />} className={tip ? 'factory-chip--tip' : undefined} tabIndex={tip ? 0 : undefined}
         aria-describedby={tip ? tipId : undefined}>
         {PERMISSION_LABELS[mode]}
-        {tip && <span id={tipId} className="sr-only">{tip}</span>}
+        {tip && <span id={tipId} hidden>{tip}</span>}
       </Chip>
     </Tooltip>
   );

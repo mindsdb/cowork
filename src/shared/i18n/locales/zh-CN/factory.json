@@ -770,7 +770,8 @@
       "failed": "失败 {value}"
     },
     "group": {
-      "count": "{shown} / {total}"
+      "count": "{shown} / {total}",
+      "countLabel": "显示 {shown} 项，共 {total} 项"
     }
   },
   "stop": {

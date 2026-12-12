@@ -12,6 +12,7 @@ import { highlightTitle } from './highlightTitle';
 import { openFactorySearchResult } from './openFactorySearchResult';
 import { searchFactory } from './searchFactory';
 import { searchGroups } from './searchRows';
+import { useFactorySearchQuery } from './useFactorySearchQuery';
 
 const glyphs = { work_item: SquareMenu, agent: SquareTerminal, page: Book, message: MessageSquare };
 const styles = {
@@ -19,8 +20,9 @@ const styles = {
   popup: { maxHeight: 'min(680px, calc(100dvh - min(12vh, 96px) - 12px))' },
 };
 
-/* The query is App's, so each pane bar's search field shows it and every way in opens the same search. */
-function FactorySearchModal({ open, onClose, openView, models, query, onQueryChange }) {
+/* The query lives in App's search store, so each pane bar's search field shows it and every way in opens the same search. */
+function FactorySearchModal({ open, onClose, openView, models, searchStore }) {
+  const [query, onQueryChange] = useFactorySearchQuery(searchStore);
   const { t, i18n } = useTranslation('factory');
   const { results, busy, error, complete } = useSearchLookup(open, query, searchFactory);
   const groups = useMemo(() => searchGroups(results, t, i18n.language, models), [results, t, i18n.language, models]);
@@ -76,9 +78,9 @@ function FactorySearchModal({ open, onClose, openView, models, query, onQueryCha
   );
 }
 
-export function WorkspaceSearchModal({ factory, accountKey, openView, factoryModels, query, onQueryChange, ...props }) {
+export function WorkspaceSearchModal({ factory, accountKey, openView, factoryModels, searchStore, ...props }) {
   /* A palette belongs to one workspace and account, even when an earlier query is still in flight. */
   return factory ? <FactorySearchModal key={accountKey} open={props.open} onClose={props.onClose} openView={openView} models={factoryModels}
-    query={query} onQueryChange={onQueryChange} />
+    searchStore={searchStore} />
     : <SearchModal key={accountKey} {...props} />;
 }

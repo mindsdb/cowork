@@ -71,11 +71,24 @@ test('Codex’s Ultra fills the meter in cyan with a plain border, apart from th
   expect(await style(ultra, 'border-color')).toBe(await style(high, 'border-color'));
   expect(await style(ultracode, 'background-color')).not.toBe('rgba(0, 0, 0, 0)');
   expect(await style(ultracode, 'border-color')).not.toBe(await style(high, 'border-color'));
+  expect(await style(ultracode, 'color')).toBe('rgb(103, 232, 249)');
   await expect(ultra.locator('.factory-meter__step--filled')).toHaveCount(5);
   await expect(high.locator('.factory-meter__step--filled')).toHaveCount(3);
   const step = ultra.locator('.factory-meter__step').first();
   expect(await box(step)).toMatchObject({ width: 3, height: 9 });
   expect(await style(step, 'background-color')).toBe('rgb(34, 211, 238)');
+});
+
+/* The four board colors are Normal Dark's alone: a custom look's accent and
+   surfaces reach the parts in Dark as they do in Light. */
+test('a custom look in Dark gives the Ultracode text, the Ultra meter and the group bar its own accent', async ({ page }) => {
+  await open(page, '?skin=custom&accent=%2322c55e');
+  const ultracode = page.getByTestId('chips').locator('.factory-chip--ultracode');
+  const ultra = page.locator('.factory-chip--ultra');
+  expect(await style(ultracode, 'color')).not.toBe('rgb(103, 232, 249)');
+  expect(await style(ultra, 'color')).toBe(await style(ultracode, 'color'));
+  expect(await style(ultra.locator('.factory-meter__step--filled').first(), 'background-color')).toBe('rgb(34, 197, 94)');
+  expect(await style(page.locator('.factory-group-bar').first(), 'background-color')).not.toBe('rgb(15, 28, 44)');
 });
 
 test('a dot is 7px, and Stopped is a hollow ring where Idle is filled', async ({ page }) => {
@@ -116,15 +129,36 @@ test('a group bar is 36px with its caret on the 22px edge, and its rows are 40px
   const left = (await box(bar)).x;
   expect((await box(bar)).height).toBe(36);
   expect(Math.abs(await inkLeft(bar.locator('svg')) - left - EDGE)).toBeLessThanOrEqual(0.5);
-  await expect(bar).toHaveAccessibleName(/Needs you\s*2 \/ 2/);
+  await expect(bar).toHaveAccessibleName(/Needs you\s*2 of 2 shown/);
+  await expect(bar.locator('.factory-group-bar__count')).toHaveText('2 / 2');
   const row = list.locator('.factory-row').first();
   expect((await box(row)).height).toBe(40);
   expect((await box(row.locator('.factory-dot'))).x - (await box(row)).x).toBe(EDGE);
   expect((await box(row.locator('.factory-row__time'))).width).toBe(86);
   await expect(row.locator('.factory-row__chips > *')).toHaveCount(4);
+  /* One line between the groups, open or folded: a folded group's own bottom
+     line is the line, so the next bar draws no top line on it. */
+  const working = list.locator('.factory-group-bar').nth(1);
+  expect(await style(working, 'border-top-width')).toBe('1px');
   await bar.click();
   await expect(bar).toHaveAttribute('aria-expanded', 'false');
   await expect(list.locator('#rows-needs-you')).toBeHidden();
+  expect(await style(bar, 'border-bottom-width')).toBe('1px');
+  expect(await style(working, 'border-top-width')).toBe('0px');
+});
+
+test('a row in a 590px pane keeps its chips and time in the row, and ends the name in an ellipsis', async ({ page }) => {
+  await open(page);
+  const row = page.getByTestId('narrow').locator('.factory-row');
+  const name = row.locator('.factory-row__name');
+  const rowBox = await box(row);
+  const time = await box(row.locator('.factory-row__time'));
+  expect(rowBox.width).toBe(590);
+  expect(time.x + time.width).toBeLessThanOrEqual(rowBox.x + rowBox.width);
+  expect((await box(row.locator('.factory-row__context'))).width).toBe(0);
+  expect(await name.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true);
+  expect(await style(name, 'text-overflow')).toBe('ellipsis');
+  await shot(page, 'row-590', row);
 });
 
 test('an Anton row shows no effort or access chip', async ({ page }) => {

@@ -9,10 +9,12 @@ function bar(props: Partial<GroupBarProps> = {}) {
 }
 
 describe('GroupBar', () => {
-  it('names the group and counts the rows it shows out of all of them', () => {
+  it('names the group and counts the rows it shows out of all of them, in words for a screen reader', () => {
     render(bar());
-    const button = screen.getByRole('button', { name: 'Needs you 1 / 3' });
+    const button = screen.getByRole('button', { name: 'Needs you 1 of 3 shown' });
     expect(screen.getByText('1 / 3')).toHaveClass('factory-group-bar__count');
+    expect(screen.getByText('1 / 3')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByText('1 of 3 shown')).toHaveClass('sr-only');
     expect(button).toHaveAttribute('aria-controls', 'needs-you-rows');
     expect(button.querySelector('.factory-dot')).toHaveAttribute('data-state', 'needs_you');
   });

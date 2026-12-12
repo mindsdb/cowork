@@ -2,8 +2,9 @@
    so the bar shows Back, Forward, the search field, the breadcrumb and Split.
    With modeSwitch, the bar also holds the mode switch as a collapsed side bar
    puts it there, with all four modes. */
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { WorkspaceModeSwitch } from '../../src/renderer/cowork/components/WorkspaceModeSwitch';
+import { createFactorySearchStore } from '../../src/renderer/cowork/factory/search/useFactorySearchQuery';
 import { FactoryWorkspace } from '../../src/renderer/cowork/factory/workspace/FactoryWorkspace';
 import { useWorkspacePanes } from '../../src/renderer/cowork/factory/workspace/useWorkspacePanes';
 import type { ViewDescription } from '../../src/renderer/cowork/factory/workspace/types';
@@ -17,6 +18,11 @@ const describeRoute = (route: WorkspaceRoute): ViewDescription | undefined => ro
 
 export function Bar({ width, query, split, modeSwitch }: { width: number; query: string; split: boolean; modeSwitch: boolean }) {
   const panes = useWorkspacePanes('fixture');
+  const [searchStore] = useState(() => {
+    const store = createFactorySearchStore();
+    store.set(query);
+    return store;
+  });
   useEffect(() => {
     panes.open({ kind: 'agent', id: 'a', title: 'Review' });
     /* The right pane gets a step before the agent too, so its Back is on, as the boards draw it. */
@@ -30,7 +36,7 @@ export function Bar({ width, query, split, modeSwitch }: { width: number; query:
   }, []);
   return (
     <div data-testid="pane" style={{ width, height: 240, display: 'flex', flexDirection: 'column' }}>
-      <FactoryWorkspace panes={panes} describeRoute={describeRoute} searchQuery={query} onOpenSearch={() => {}}
+      <FactoryWorkspace panes={panes} describeRoute={describeRoute} searchStore={searchStore} onOpenSearch={() => {}}
         renderRoute={() => null}
         modeSwitch={modeSwitch ? <WorkspaceModeSwitch iconOnly withCompare withFactory value="factory" onChange={() => {}} /> : null} />
     </div>

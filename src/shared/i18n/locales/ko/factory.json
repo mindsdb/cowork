@@ -810,7 +810,8 @@
       "failed": "실패 {value}"
     },
     "group": {
-      "count": "{shown} / {total}"
+      "count": "{shown} / {total}",
+      "countLabel": "{total}개 중 {shown}개 표시"
     }
   },
   "stop": {
