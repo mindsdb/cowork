@@ -587,6 +587,7 @@
     },
     "time": {
       "justNow": "just now",
+      "todayAt": "today, {time}",
       "ago": {
         "s": "{value}s ago",
         "m": "{value}m ago",

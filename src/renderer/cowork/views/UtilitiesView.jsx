@@ -2,8 +2,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { MemoryChangeCard } from '../factory/asks/MemoryChangeCard';
 import { askProjectionKey, isOpenMemoryChange } from '../factory/asks/types';
 import { scopeToApi, scopeToLabel } from '../lib/memoryTransform';
+import { fetchRepositoryMemory, removeRepositoryFact } from '../lib/repositoryMemory';
+import { dayAndTime } from '../lib/formatTime';
 import { projectLabel, projectLabelByName } from '../lib/projectLabel';
 import Ico from '../components/Icons';
+import { CodeChip, InlineCode } from '../components/InlineCode';
+import './repository-facts.css';
 import { Alert, Button, Card, Field, EmptyState, Select, Input, Textarea } from '../components/ui';
 import { PageHeader as CollectionPageHeader } from '../components/collection';
 import { MarkdownContent } from '../components/markdown/MarkdownContent';
@@ -86,8 +90,14 @@ export default function UtilitiesView({ kind, project, onRefreshArtifacts, proje
   const changes = kind === 'memory' ? (factoryInbox?.asks ?? []).filter(isOpenMemoryChange)
     .filter(ask => ask.storeEpoch === factoryInbox.load.snapshot?.epoch) : [];
   const hasFactoryMemory = kind === 'memory' && Boolean(factoryInbox);
+  // Memory changes on disk without a new memory change ask too: a card's Save
+  // or Undo moves the card into or out of the snapshot's recent saves, and an
+  // Autopilot save sends factory-state-changed, which fileRead counts. Either
+  // reads the listing again, and a new listing reads the repository facts.
   const revision = JSON.stringify([hasFactoryMemory ? factoryInbox.load.snapshot?.epoch : null,
-    changes.map(ask => [ask.ask_id, ask.memory_change.external_version_id]).sort()]);
+    changes.map(ask => [ask.ask_id, ask.memory_change.external_version_id]).sort(),
+    hasFactoryMemory ? factoryInbox.load.fileRead ?? 0 : null,
+    hasFactoryMemory ? (factoryInbox.load.snapshot?.recent_rule_saves ?? []).map(card => card.ask_id).sort() : null]);
 
   useEffect(() => {
     setData(null);
@@ -201,6 +211,7 @@ function memoryReadOnlyCopy(memory) {
 
 function matchesChangedSlot(ask, file) {
   const { scope, slot } = ask.memory_change;
+  if (scope === 'repository') return false;
   return scope === scopeToApi(file.scope) && slot === file.category &&
     (scope !== 'project' || ask.project_id === file.projectId);
 }
@@ -211,6 +222,8 @@ function includePendingSlots(sections, changes) {
   const result = sections.map(section => ({ ...section, files: [...(section.files || [])] }));
   for (const ask of changes) {
     const { slot, scope } = ask.memory_change;
+    // A repository's facts have their own section, which shows its outside edits.
+    if (scope === 'repository') continue;
     const projectId = scope === 'project' ? ask.project_id : null;
     const scopeLabel = scopeToLabel(scope);
     let section = result.find(row => row.scope === scopeLabel && (row.projectId ?? null) === projectId);
@@ -255,6 +268,36 @@ function MemoryView({ data, changes, listingCurrent, selected, onSelect, project
   const [resetOpen, setResetOpen] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [resetError, setResetError] = useState('');
+  const [repositories, setRepositories] = useState([]);
+  const [repositoriesFailed, setRepositoriesFailed] = useState(false);
+  const [repositoryReads, setRepositoryReads] = useState(0);
+  // A repository's Facts entry, selected in place of a memory file: the key
+  // of the repository whose facts the main panel shows.
+  const [repositoryKey, setRepositoryKey] = useState(null);
+  const listedRepositories = withChangedRepositories(repositories, changes);
+  const shownRepository = listedRepositories.find(repository => repository.key === repositoryKey) ?? null;
+  const shownFile = shownRepository ? null : displayed;
+  // With nothing else open, open the first repository whose facts file
+  // changed outside Cowork, so its Keep or Revert card is in view, and keep
+  // it open once the card is answered.
+  const changedRepositoryKey = !displayed && !shownRepository ? listedRepositories.find(repository =>
+    changes.some(ask => ask.memory_change.scope === 'repository' && ask.memory_change.repo === repository.key))?.key : undefined;
+  if (changedRepositoryKey) setRepositoryKey(changedRepositoryKey);
+
+  // Read what agents learned about each repository again whenever the memory
+  // listing is read, which UtilitiesView's revision does after a card's Save
+  // or Undo and after an Autopilot save.
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchRepositoryMemory(controller.signal)
+      .then((list) => {
+        if (controller.signal.aborted) return;
+        setRepositories(list);
+        setRepositoriesFailed(false);
+      })
+      .catch(() => { if (!controller.signal.aborted) setRepositoriesFailed(true); });
+    return () => controller.abort();
+  }, [data, repositoryReads]);
 
   // The reset is offered only where the server carries it out. A failed check
   // leaves it hidden: the page itself still works.
@@ -285,7 +328,13 @@ function MemoryView({ data, changes, listingCurrent, selected, onSelect, project
     // Moving the sidebar off the entry being edited would leave the header
     // naming one memory while the textarea holds another one's draft.
     if (file?.path !== draft.path) setEditing(null);
+    setRepositoryKey(null);
     onSelect(file);
+  };
+
+  const selectRepository = (key) => {
+    setEditing(null);
+    setRepositoryKey(key);
   };
 
   const refresh = async ({ forceFresh = false } = {}) => {
@@ -421,7 +470,7 @@ function MemoryView({ data, changes, listingCurrent, selected, onSelect, project
             <MemorySectionList
               heading={t('memory.scope.global')}
               files={globalSection.files || []}
-              selected={displayed}
+              selected={shownFile}
               onSelect={selectEntry}
             />
           )}
@@ -429,7 +478,7 @@ function MemoryView({ data, changes, listingCurrent, selected, onSelect, project
             <MemorySectionList
               heading={t('memory.scope.deployment')}
               files={deploymentSection.files || []}
-              selected={displayed}
+              selected={shownFile}
               onSelect={selectEntry}
             />
           )}
@@ -438,15 +487,39 @@ function MemoryView({ data, changes, listingCurrent, selected, onSelect, project
               key={section.projectId ?? section.projectName ?? idx}
               heading={memoryScopeLabel(section, projects)}
               files={section.files || []}
-              selected={displayed}
+              selected={shownFile}
               onSelect={selectEntry}
               isActive={section.projectId && project?.id ? section.projectId === project.id
                 : Boolean(section.projectName && section.projectName === project?.name)}
             />
           ))}
-          {totalFiles === 0 && <EmptyState size="sm" title={t('memory.empty')} />}
+          {listedRepositories.map((repository) => (
+            <RepositorySectionList
+              key={repository.key}
+              repository={repository}
+              selected={repository.key === shownRepository?.key}
+              onSelect={() => selectRepository(repository.key)}
+            />
+          ))}
+          {repositoriesFailed && (
+            <div role="alert" className="px-1 text-[12px] text-danger">
+              {t('memory.repository.loadFailed')}{' '}
+              <Button size="sm" variant="subtle" onClick={() => setRepositoryReads(n => n + 1)}>
+                {t('load.retry', { ns: 'factoryInbox' })}
+              </Button>
+            </div>
+          )}
+          {totalFiles === 0 && repositories.length === 0 && <EmptyState size="sm" title={t('memory.empty')} />}
         </Card>
         <div className="scroll-clean overflow-y-auto min-h-0">
+          {shownRepository ? (
+            <RepositoryFactsPanel
+              repository={shownRepository}
+              changes={changes.filter(ask => ask.memory_change.repo === shownRepository.key)}
+              factoryInbox={factoryInbox}
+              onRemoved={() => setRepositoryReads(n => n + 1)}
+            />
+          ) : <>
           {displayed && changes.filter(ask => matchesChangedSlot(ask, displayed)).map(ask => (
             <div key={JSON.stringify([ask.storeEpoch, askProjectionKey(ask)])} className="mb-4">
               <MemoryChangeCard ask={ask} onAnswer={factoryInbox.answer} refresh={factoryInbox.load.retry} />
@@ -541,6 +614,7 @@ function MemoryView({ data, changes, listingCurrent, selected, onSelect, project
               <EmptyState description={t('memory.selectHint')} />
             </div>
           )}
+          </>}
         </div>
       </div>
       <ConfirmModal
@@ -589,6 +663,124 @@ function MemorySectionList({ heading, files, selected, onSelect, isActive }) {
   );
 }
 
+/* A repository edited outside Cowork stays reachable here until its card is
+   answered, even when the listing no longer holds its facts file. */
+function withChangedRepositories(repositories, changes) {
+  const listed = new Set(repositories.map(repository => repository.key));
+  const unlisted = [...new Set(changes.filter(ask => ask.memory_change.scope === 'repository')
+    .map(ask => ask.memory_change.repo).filter(repo => repo && !listed.has(repo)))];
+  return [...repositories, ...unlisted.map(key => ({ key, name: key.split('/').pop(), version: null, facts: [] }))];
+}
+
+/* A repository's section in the left column, in the style of the memory
+   files' sections: its name and fact count, then its one Facts entry, as the
+   R12-Memories board draws it. */
+function RepositorySectionList({ repository, selected, onSelect }) {
+  const { t } = useTranslation('library');
+  return (
+    <div className="flex flex-col gap-px">
+      <div className="section-label px-1 pb-1 flex items-center gap-[6px]">
+        <span>{t('memory.scope.repository', { name: repository.name })}</span>
+        <span className="ml-auto text-ink-4 tabular-nums">{repository.facts.length}</span>
+      </div>
+      <button
+        type="button"
+        className={`recent-item${selected ? ' active' : ''}`}
+        aria-current={selected ? 'page' : undefined}
+        style={{ height: 'auto', minHeight: 26, padding: '4px 10px' }}
+        onClick={onSelect}
+      >
+        <span className="text-[var(--primary-700)] inline-flex">{Ico.doc(14)}</span>
+        <span className="flex-1 whitespace-normal">{t('memory.repository.facts')}</span>
+      </button>
+    </div>
+  );
+}
+
+/* One repository's facts in the main panel, read only: each can be removed,
+   never edited here. An outside edit of its facts file opens its Keep or
+   Revert card above them. */
+function RepositoryFactsPanel({ repository, changes, factoryInbox, onRemoved }) {
+  const { t } = useTranslation('library');
+  return (
+    <>
+      {changes.map(ask => (
+        <div key={JSON.stringify([ask.storeEpoch, askProjectionKey(ask)])} className="mb-4">
+          <MemoryChangeCard ask={ask} onAnswer={factoryInbox.answer} refresh={factoryInbox.load.retry} />
+        </div>
+      ))}
+      {repository.facts.length === 0 ? (
+        <div className="repository-facts">
+          <div className="repository-facts__empty">{t('memory.repository.noFacts')}</div>
+        </div>
+      ) : (
+        <ul className="repository-facts" aria-label={t('memory.scope.repository', { name: repository.name })}>
+          {repository.facts.map(fact => (
+            <RepositoryFactItem key={fact.id} repositoryKey={repository.key} fact={fact} onRemoved={onRemoved} />
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+/* A fact as one line of its file, with its source under it on one row:
+   "<agent> on <work item> · <time> · from <command> Remove", as the
+   R12-Memories board draws it. A removed fact stays disabled until the next
+   read drops it, so a second click can't send the removal again. */
+function RepositoryFactItem({ repositoryKey, fact, onRemoved }) {
+  const { t } = useTranslation('library');
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const { source } = fact;
+  const workItem = source.work_item_title ?? source.work_item_id;
+  // Only the lead, the agent and work item or "Added outside Cowork", truncates, so the time and the command stay
+  // in view; the title keeps the whole text.
+  const lead = source.saved_by === 'outside' ? t('memory.repository.outside', { product: PRODUCT_NAME })
+    : source.agent && workItem ? t('memory.repository.origin', { agent: source.agent, workItem })
+      : source.agent ?? workItem ?? null;
+  const at = (source.at && dayAndTime(source.at)) || null;
+  const command = source.saved_by !== 'outside' ? source.command : null;
+  const sourceText = [lead, at, command && `${t('memory.repository.from')} ${command}`].filter(Boolean).join(' · ');
+
+  const remove = async () => {
+    setPending(true);
+    setFailed(false);
+    try {
+      await removeRepositoryFact(repositoryKey, fact.id);
+    } catch {
+      setPending(false);
+      setFailed(true);
+      return;
+    }
+    onRemoved();
+  };
+
+  return (
+    <li className="repository-fact">
+      <span className="repository-fact__text"><InlineCode text={fact.text} /></span>
+      <div className="repository-fact__meta">
+        <span className="repository-fact__source" title={sourceText}>
+          {lead && <span className="repository-fact__lead">{lead}</span>}
+          {(at || command) && (
+            <span className="repository-fact__rest">
+              {lead && ' · '}{at}{at && command && ' · '}
+              {command && <>{t('memory.repository.from')} <CodeChip>{command}</CodeChip></>}
+            </span>
+          )}
+        </span>
+        <button
+          type="button"
+          className="repository-fact__remove"
+          aria-label={t('memory.repository.removeLabel')}
+          disabled={pending}
+          onClick={remove}
+        >{t('memory.repository.remove')}</button>
+      </div>
+      {failed && <span role="alert" className="repository-fact__error">{t('memory.repository.removeFailed')}</span>}
+    </li>
+  );
+}
 
 function ConnectView({ data, setData, setStatus }) {
   const { t } = useTranslation('library');

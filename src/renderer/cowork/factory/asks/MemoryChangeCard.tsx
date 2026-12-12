@@ -96,7 +96,10 @@ export function MemoryChangeCard({ ask, onAnswer, refresh }: MemoryChangeCardPro
     }
   }
 
-  const title = t('memoryChange.title.' + change.slot);
+  /* A repository's facts file is its lessons, so the card names the repository rather than the slot. */
+  const title = change.scope === 'repository'
+    ? t('memoryChange.repositoryTitle', { name: change.repo?.split('/').pop() ?? '' })
+    : t('memoryChange.title.' + change.slot);
   const retryRevert = change.revert_pending === true || error === 'revertFailed';
   return <article className="factory-rule-card" aria-label={title}>
     <DecisionTray label={title} focusOnMount={false} actions={{

@@ -587,6 +587,7 @@
     },
     "time": {
       "justNow": "agora mesmo",
+      "todayAt": "hoje, {time}",
       "ago": {
         "s": "há {value} s",
         "m": "há {value} min",

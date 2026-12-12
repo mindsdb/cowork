@@ -295,9 +295,14 @@
   "rules": {
     "filter": "Regeln",
     "none": "In dieser Liste gibt es keine Regeln zu prüfen.",
-    "count": "{count, plural, one {# Regel zu prüfen} other {# Regeln zu prüfen}}",
-    "heading": "{agent} möchte sich {count, plural, one {# Regel} other {# Regeln}} merken",
+    "itemRules": "{count, plural, one {# Regel} other {# Regeln}}",
+    "itemLessons": "{count, plural, one {# Lektion} other {# Lektionen}}",
+    "itemFacts": "{count, plural, one {# Fakt} other {# Fakten}}",
+    "headingItems": "{agent} möchte sich {items} merken",
+    "countItems": "{items} zu prüfen",
     "context": "aus deiner Eingabe · blockiert nichts",
+    "contextWithFacts": "aus deiner Eingabe und den ausgeführten Befehlen · blockiert nichts",
+    "contextFacts": "aus den ausgeführten Befehlen · blockiert nichts",
     "memories": "Regeln unter Erinnerungen bearbeiten",
     "ended": "{agent} wurde beendet. Du kannst diese Regeln weiterhin prüfen.",
     "unchecked": "Nachrichten von deinen anderen Agenten kommen hier ungeprüft an.",
@@ -308,6 +313,9 @@
     "save": "Auswahl speichern",
     "drop": "Alle verwerfen",
     "saved": "Regel gespeichert.",
+    "savedLesson": "Lektion gespeichert.",
+    "savedFact": "Fakt gespeichert.",
+    "savedItems": "{items} gespeichert.",
     "undo": "Rückgängig",
     "undoFailed": "Das Speichern konnte nicht rückgängig gemacht werden.",
     "sourceFailed": "Der zitierte Beitrag konnte nicht geladen werden.",
@@ -320,6 +328,9 @@
     "lessons": "Lektion",
     "global": "Alle Projekte",
     "project": "Dieses Projekt",
+    "repository": "Repository · {name}",
+    "fromCommand": "Aus einem Befehl, den der Agent ausgeführt hat:",
+    "commandNotRecorded": "Befehl nicht aufgezeichnet",
     "replaces": "Ersetzt: {text}",
     "anton": "Von Anton gelernt",
     "answerFailed": "Die Entscheidung konnte nicht übernommen werden. Versuche es erneut.",
@@ -341,6 +352,7 @@
       "lessons": "Deine Lektionen wurden außerhalb von Cowork geändert",
       "profile": "Dein Profil wurde außerhalb von Cowork geändert"
     },
+    "repositoryTitle": "Fakten zu {name} wurden außerhalb von Cowork geändert",
     "slot": {
       "rules": "Regeln",
       "lessons": "Lektionen",
@@ -350,7 +362,8 @@
     "message": {
       "project": "{writer} {attribution, select, suspected {hat möglicherweise} other {hat}} in diesem Projekt den Eintrag „{slot}“ geändert ({time}). Behalte die Änderung oder stelle deine letzte Version wieder her.",
       "global": "{writer} {attribution, select, suspected {hat möglicherweise} other {hat}} den globalen Eintrag „{slot}“ geändert ({time}). Behalte die Änderung oder stelle deine letzte Version wieder her.",
-      "managed": "{writer} {attribution, select, suspected {hat möglicherweise} other {hat}} den verwalteten Eintrag „{slot}“ geändert ({time}). Behalte die Änderung, um sie in Cowork zu erfassen."
+      "managed": "{writer} {attribution, select, suspected {hat möglicherweise} other {hat}} den verwalteten Eintrag „{slot}“ geändert ({time}). Behalte die Änderung, um sie in Cowork zu erfassen.",
+      "repository": "{writer} {attribution, select, suspected {hat möglicherweise} other {hat}} geändert, was Agenten über dieses Repository gelernt haben ({time}). Behalte die Änderung oder stelle deine letzte Version wieder her."
     },
     "see": "Änderung anzeigen",
     "hide": "Änderung ausblenden",

@@ -295,9 +295,14 @@
   "rules": {
     "filter": "ルール",
     "none": "このリストに確認するルールはありません。",
-    "count": "確認するルール {count, plural, other {#}} 件",
-    "heading": "{agent} が {count, plural, other {#}} 件のルールを記憶しようとしています",
+    "itemRules": "{count, plural, other {#}} 件のルール",
+    "itemLessons": "{count, plural, other {#}} 件の教訓",
+    "itemFacts": "{count, plural, other {#}} 件の事実",
+    "headingItems": "{agent} が {items}を記憶しようとしています",
+    "countItems": "確認待ち: {items}",
     "context": "入力内容に基づく提案 · 作業は続行できます",
+    "contextWithFacts": "入力内容と実行したコマンドに基づく提案 · 作業は続行できます",
+    "contextFacts": "実行したコマンドに基づく提案 · 作業は続行できます",
     "memories": "メモリでルールを編集",
     "ended": "{agent} は終了しました。ルールは引き続き確認できます。",
     "unchecked": "他のエージェントからのメッセージは未検証のまま届きます。",
@@ -308,6 +313,9 @@
     "save": "選択項目を保存",
     "drop": "すべて破棄",
     "saved": "ルールを保存しました。",
+    "savedLesson": "教訓を保存しました。",
+    "savedFact": "事実を保存しました。",
+    "savedItems": "{items}を保存しました。",
     "undo": "元に戻す",
     "undoFailed": "保存を取り消せませんでした。",
     "sourceFailed": "引用元のターンを読み込めませんでした。",
@@ -320,6 +328,9 @@
     "lessons": "教訓",
     "global": "すべてのプロジェクト",
     "project": "このプロジェクト",
+    "repository": "リポジトリ · {name}",
+    "fromCommand": "実行したコマンドから：",
+    "commandNotRecorded": "コマンドは記録されていません",
     "replaces": "置き換えるルール：{text}",
     "anton": "Anton が学習",
     "answerFailed": "選択を反映できませんでした。もう一度お試しください。",
@@ -341,6 +352,7 @@
       "lessons": "Cowork の外部で教訓が変更されました",
       "profile": "Cowork の外部でプロフィールが変更されました"
     },
+    "repositoryTitle": "Cowork の外部で {name} に関する事実が変更されました",
     "slot": {
       "rules": "ルール",
       "lessons": "教訓",
@@ -350,7 +362,8 @@
     "message": {
       "project": "{time}、{writer}がこのプロジェクトの「{slot}」を{attribution, select, suspected {変更した可能性があります} other {変更しました}}。変更を保持するか、前のバージョンに戻せます。",
       "global": "{time}、{writer}がグローバルの「{slot}」を{attribution, select, suspected {変更した可能性があります} other {変更しました}}。変更を保持するか、前のバージョンに戻せます。",
-      "managed": "{time}、{writer}が管理対象の「{slot}」を{attribution, select, suspected {変更した可能性があります} other {変更しました}}。変更を保持すると Cowork に記録されます。"
+      "managed": "{time}、{writer}が管理対象の「{slot}」を{attribution, select, suspected {変更した可能性があります} other {変更しました}}。変更を保持すると Cowork に記録されます。",
+      "repository": "{time}、{writer}がこのリポジトリについてエージェントが学んだ内容を{attribution, select, suspected {変更した可能性があります} other {変更しました}}。変更を保持するか、前のバージョンに戻せます。"
     },
     "see": "変更を表示",
     "hide": "変更を隠す",

@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import { MalformedBody } from '../health/parseHelpers';
 import {
-  agentProposal, coordinatorRoute, isAntonAsk, isWorkItemCard, optionValue, parseAskProposal, type AskProposal, type FactoryAsk,
+  agentProposal, coordinatorRoute, isAntonAsk, isWorkItemCard, optionValue, parseAskProposal, RULE_SCOPES, type AskProposal, type FactoryAsk,
+  type RuleItem,
 } from './types';
 import { ask } from '../inbox/inboxFixtures';
 
@@ -199,5 +200,33 @@ describe('an Anton ask', () => {
     expect(optionValue({ label: 'Postgres', description: 'primary', value: 'pg' })).toBe('pg');
     expect(optionValue({ label: 'peg', description: null })).toBe('peg');
     expect(optionValue({ label: 'peg', description: null, value: null })).toBe('peg');
+  });
+});
+
+describe("a rule card's item", () => {
+  it('reads a repository fact: its scope, repository, short name and command, with no quote or kind', () => {
+    expect(RULE_SCOPES).toEqual(['global', 'project', 'repository']);
+    expectTypeOf<RuleItem['scope']>().toEqualTypeOf<'global' | 'project' | 'repository'>();
+    expectTypeOf<RuleItem['repo']>().toEqualTypeOf<string | null | undefined>();
+    expectTypeOf<RuleItem['repo_name']>().toEqualTypeOf<string | null | undefined>();
+    expectTypeOf<RuleItem['command']>().toEqualTypeOf<string | null | undefined>();
+    expectTypeOf<RuleItem['evidence_seq']>().toEqualTypeOf<number | null | undefined>();
+    const fact = {
+      slot: 'lessons', text: 'Run the tests with uv run pytest -x.', rule_kind: null, quote: null, quote_turn_id: null, quote_at: null,
+      scope: 'repository', repo: 'github.com/mindsdb/cowork-server', repo_name: 'cowork-server', command: null,
+      evidence_seq: 41, replaces: null, learned_by_anton: false,
+    } satisfies RuleItem;
+    expect(RULE_SCOPES).toContain(fact.scope);
+  });
+
+  it('reads an ordinary rule that carries none of the repository fields, as the sidecar sends it', () => {
+    const rule = {
+      slot: 'rules', text: 'Use a retry limit.', rule_kind: 'always', quote: 'cap retries at three', quote_turn_id: 'turn-5',
+      scope: 'project', replaces: null, learned_by_anton: false,
+    } satisfies RuleItem;
+    expect(rule).not.toHaveProperty('repo');
+    expect(rule).not.toHaveProperty('repo_name');
+    expect(rule).not.toHaveProperty('command');
+    expect(rule).not.toHaveProperty('evidence_seq');
   });
 });

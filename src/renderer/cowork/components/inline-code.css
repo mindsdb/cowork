@@ -1,0 +1,10 @@
+/* The R12 boards' `.cmd` chip, on the theme's tokens. */
+.inline-code-chip {
+  font: 500 11.5px ui-monospace, 'SF Mono', Menlo, monospace;
+  color: var(--ink-2);
+  background: var(--surface-2);
+  border: 1px solid var(--line-2);
+  border-radius: 5px;
+  padding: 1px 6px;
+  white-space: nowrap;
+}

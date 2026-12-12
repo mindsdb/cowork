@@ -29,6 +29,23 @@ describe('submitted input origins', () => {
     expect(key(terminal, '\r')?.spans).toEqual([{ start: 0, end: 1, origin: 'typed' }]);
   });
 
+  it.each([
+    ['focus in', '\x1b[I'], ['focus out', '\x1b[O'], ['an SGR mouse report', '\x1b[<0;12;5M'],
+    ['a normal mouse report', '\x1b[M #!'], ['device attributes', '\x1b[?1;2c'], ['secondary device attributes', '\x1b[>0;276;0c'],
+    ['a cursor position', '\x1b[12;40R'], ['device status', '\x1b[0n'], ['a mode report', '\x1b[?2004;1$y'],
+    ['a window size', '\x1b[8;24;80t'], ['an OSC color reply', '\x1b]11;rgb:1e1e/1e1e/1e1e\x1b\\'],
+    ['an OSC reply ended by BEL', '\x1b]10;rgb:ffff/ffff/ffff\x07'], ['a DCS reply', '\x1bP1$r0m\x1b\\'],
+  ])('keeps the typed marks across %s, which xterm sends on its own', (_name, report) => {
+    const terminal = new TerminalDraft();
+    // Before the first key, as when the terminal gains focus, and mid-line.
+    expect(terminal.write(report)).toBeNull();
+    key(terminal, 'a');
+    terminal.keyboard('b', true);
+    terminal.write(report);
+    terminal.write('b');
+    expect(key(terminal, '\r')).toEqual({ prompt: 'ab', spans: [{ start: 0, end: 2, origin: 'typed' }] });
+  });
+
   it('a paste of one character remains pasted, and an untrusted keyboard event supplies no marks', () => {
     const terminal = new TerminalDraft();
     terminal.clipboard('a');

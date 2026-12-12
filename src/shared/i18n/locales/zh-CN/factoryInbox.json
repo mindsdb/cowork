@@ -295,9 +295,14 @@
   "rules": {
     "filter": "规则",
     "none": "此列表中没有待审核的规则。",
-    "count": "{count, plural, other {#}} 条规则待审核",
-    "heading": "{agent} 想记住 {count, plural, other {#}} 条规则",
+    "itemRules": "{count, plural, other {#}} 条规则",
+    "itemLessons": "{count, plural, other {#}} 条经验",
+    "itemFacts": "{count, plural, other {#}} 条事实",
+    "headingItems": "{agent} 想记住 {items}",
+    "countItems": "{items}待审核",
     "context": "源自你的输入 · 不阻塞任务",
+    "contextWithFacts": "源自你的输入和它运行的命令 · 不阻塞任务",
+    "contextFacts": "源自它运行的命令 · 不阻塞任务",
     "memories": "在记忆中编辑规则",
     "ended": "{agent} 已结束。你仍可审核这些规则。",
     "unchecked": "来自其他智能体的消息会未经核验直接送达这里。",
@@ -308,6 +313,9 @@
     "save": "保存所选项",
     "drop": "全部丢弃",
     "saved": "规则已保存。",
+    "savedLesson": "经验已保存。",
+    "savedFact": "事实已保存。",
+    "savedItems": "已保存 {items}。",
     "undo": "撤销",
     "undoFailed": "无法撤销此次保存。",
     "sourceFailed": "无法加载引用的对话轮次。",
@@ -320,6 +328,9 @@
     "lessons": "经验",
     "global": "所有项目",
     "project": "此项目",
+    "repository": "仓库 · {name}",
+    "fromCommand": "来自智能体运行的命令：",
+    "commandNotRecorded": "未记录命令",
     "replaces": "替换：{text}",
     "anton": "由 Anton 学到",
     "answerFailed": "无法应用你的决定。请重试。",
@@ -341,6 +352,7 @@
       "lessons": "你的经验在 Cowork 外部被更改",
       "profile": "你的个人资料在 Cowork 外部被更改"
     },
+    "repositoryTitle": "关于 {name} 的事实在 Cowork 外部被更改",
     "slot": {
       "rules": "规则",
       "lessons": "经验",
@@ -350,7 +362,8 @@
     "message": {
       "project": "{time}，{writer}{attribution, select, suspected {可能修改了} other {修改了}}此项目的{slot}。你可以保留更改，也可以恢复到上一版本。",
       "global": "{time}，{writer}{attribution, select, suspected {可能修改了} other {修改了}}你的全局{slot}。你可以保留更改，也可以恢复到上一版本。",
-      "managed": "{time}，{writer}{attribution, select, suspected {可能修改了} other {修改了}}受管理的{slot}。保留更改即可将其记录在 Cowork 中。"
+      "managed": "{time}，{writer}{attribution, select, suspected {可能修改了} other {修改了}}受管理的{slot}。保留更改即可将其记录在 Cowork 中。",
+      "repository": "{time}，{writer}{attribution, select, suspected {可能修改了} other {修改了}}智能体对此仓库学到的内容。你可以保留更改，也可以恢复到上一版本。"
     },
     "see": "查看更改",
     "hide": "隐藏更改",

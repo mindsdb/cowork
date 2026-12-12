@@ -322,7 +322,19 @@
       "global": "Globale",
       "deployment": "Déploiement",
       "projectMemory": "Mémoire du projet",
-      "project": "Projet · {name}"
+      "project": "Projet · {name}",
+      "repository": "Dépôt · {name}"
+    },
+    "repository": {
+      "noFacts": "Aucun fait pour l’instant.",
+      "remove": "Retirer",
+      "removeFailed": "Impossible de retirer ce fait. Réessayez.",
+      "outside": "Ajouté en dehors de {product}",
+      "loadFailed": "Impossible de charger ce que les agents ont appris sur vos dépôts.",
+      "facts": "Faits",
+      "origin": "{agent} sur {workItem}",
+      "from": "depuis",
+      "removeLabel": "Retirer ce fait"
     },
     "readOnly": {
       "deployment": "Lecture seule. Votre opérateur définit ces règles pour tout le monde, et chaque réponse les respecte.",

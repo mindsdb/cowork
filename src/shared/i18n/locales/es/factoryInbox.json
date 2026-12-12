@@ -295,9 +295,14 @@
   "rules": {
     "filter": "Reglas",
     "none": "No hay reglas que revisar en esta lista.",
-    "count": "{count, plural, one {# regla por revisar} other {# reglas por revisar}}",
-    "heading": "{agent} quiere recordar {count, plural, one {# regla} other {# reglas}}",
+    "itemRules": "{count, plural, one {# regla} other {# reglas}}",
+    "itemLessons": "{count, plural, one {# lección} other {# lecciones}}",
+    "itemFacts": "{count, plural, one {# hecho} other {# hechos}}",
+    "headingItems": "{agent} quiere recordar {items}",
+    "countItems": "{items} por revisar",
     "context": "a partir de lo que escribiste · no bloquea nada",
+    "contextWithFacts": "a partir de lo que escribiste y los comandos que ejecutó · no bloquea nada",
+    "contextFacts": "a partir de los comandos que ejecutó · no bloquea nada",
     "memories": "Editar reglas en Recuerdos",
     "ended": "{agent} ha terminado. Aún puedes revisar estas reglas.",
     "unchecked": "Los mensajes de tus otros agentes llegan aquí sin verificar.",
@@ -308,6 +313,9 @@
     "save": "Guardar selección",
     "drop": "Descartar todo",
     "saved": "Regla guardada.",
+    "savedLesson": "Lección guardada.",
+    "savedFact": "Hecho guardado.",
+    "savedItems": "Guardado: {items}.",
     "undo": "Deshacer",
     "undoFailed": "No se pudo deshacer el guardado.",
     "sourceFailed": "No se pudo cargar el turno citado.",
@@ -320,6 +328,9 @@
     "lessons": "Lección",
     "global": "Todos los proyectos",
     "project": "Este proyecto",
+    "repository": "Repositorio · {name}",
+    "fromCommand": "De un comando que ejecutó:",
+    "commandNotRecorded": "Comando no registrado",
     "replaces": "Reemplaza: {text}",
     "anton": "Aprendido por Anton",
     "answerFailed": "No se pudo aplicar tu decisión. Inténtalo de nuevo.",
@@ -341,6 +352,7 @@
       "lessons": "Tus lecciones cambiaron fuera de Cowork",
       "profile": "Tu perfil cambió fuera de Cowork"
     },
+    "repositoryTitle": "Los datos sobre {name} cambiaron fuera de Cowork",
     "slot": {
       "rules": "reglas",
       "lessons": "lecciones",
@@ -350,7 +362,8 @@
     "message": {
       "project": "{writer} {attribution, select, suspected {podría haber modificado} other {modificó}} el archivo de {slot} de este proyecto {time}. Conserva el cambio o vuelve a la última versión.",
       "global": "{writer} {attribution, select, suspected {podría haber modificado} other {modificó}} el archivo global de {slot} {time}. Conserva el cambio o vuelve a la última versión.",
-      "managed": "{writer} {attribution, select, suspected {podría haber modificado} other {modificó}} el archivo administrado de {slot} {time}. Conserva el cambio para registrarlo en Cowork."
+      "managed": "{writer} {attribution, select, suspected {podría haber modificado} other {modificó}} el archivo administrado de {slot} {time}. Conserva el cambio para registrarlo en Cowork.",
+      "repository": "{writer} {attribution, select, suspected {podría haber modificado} other {modificó}} lo que los agentes aprendieron sobre este repositorio {time}. Conserva el cambio o vuelve a la última versión."
     },
     "see": "Ver el cambio",
     "hide": "Ocultar el cambio",

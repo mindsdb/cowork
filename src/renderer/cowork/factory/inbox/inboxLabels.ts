@@ -4,7 +4,8 @@
  * values. Each takes the `factoryInbox` translator, so every string passes
  * through the locale catalogs.
  */
-import { formatList } from '../../../lib/i18n';
+import { currentLocale, formatList } from '../../../lib/i18n';
+import { ruleItemsPhrase } from '../asks/ruleItemCounts';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { catalogModelName, modelName } from '../agent/agentPage';
 import type { InboxAgent, InboxEntry } from './inboxModel';
@@ -71,6 +72,12 @@ function stepWords(step: string): string {
 
 /* "Build · Plan" from the work item's flow_step and agent_step, or null
    when it has neither. */
+/* "2 rules to review", "1 lesson to review" or "2 rules and 1 fact to review"; null with nothing to review. */
+export function reviewCountLabel(t: Translate, entry: Pick<InboxEntry, 'reviewCounts'>): string | null {
+  const items = ruleItemsPhrase(t, entry.reviewCounts, currentLocale());
+  return items && t('rules.countItems', { items });
+}
+
 export function stepLabel(t: Translate, entry: InboxEntry): string | null {
   const { agent, step } = entry.progress;
   const parts = [agent && t('agents.' + agent), step && t('steps.' + step, { defaultValue: stepWords(step) })];

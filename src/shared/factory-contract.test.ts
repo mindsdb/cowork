@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { MAX_INPUT_SPANS, type WindowSpan } from './factory-input';
-import { RULE_KINDS, type AskAnswer, type AskOption, type AskQuestion, type RuleItem, type MemoryChange } from '../renderer/cowork/factory/asks/types';
+import { RULE_KINDS, RULE_SCOPES, type AskAnswer, type AskOption, type AskQuestion, type RuleItem, type MemoryChange } from '../renderer/cowork/factory/asks/types';
 import english from './i18n/locales/en/factory.json';
 import { readSubmitVectors, SUBMIT_VECTORS_FILE } from '../../tests/helpers/claudeSubmitVectors';
 import { promptDigest, submittedText } from './claude-submit-text';
@@ -16,6 +16,7 @@ import { START_AGAIN_INTENTS, type LaunchAnswer } from './factory-launch';
 import { startLineForHarness } from './factory-start-line';
 import { parseAskAgentFolder, parseAskPermission, parseAskProposal } from '../renderer/cowork/factory/asks/types';
 import { MalformedBody } from '../renderer/cowork/factory/health/parseHelpers';
+import { parseRepositoryMemory } from '../renderer/cowork/lib/repositoryMemory';
 import {
   ASK_ID_MAX_CHARS,
   CODEX_HOME_MAX_CHARS,
@@ -845,6 +846,77 @@ describe('the factory launch contract with the sidecar', () => {
     expect(JSON.parse(output)).toEqual([MAX_INPUT_SPANS, origins, RULE_KINDS, decisions, recorded]);
   }, 30_000);
 
+  /* A repository fact rides the rule card as a RuleItem whose scope is
+     `repository`. The sidecar's model must take a rule and a fact as the card
+     reads them and give each back unchanged, leaving the repository fields
+     out of an ordinary rule. */
+  it.skipIf(!sidecar)("reads the paired sidecar's rule items, a repository fact among them", () => {
+    const rule = {
+      slot: 'rules', text: 'Use a retry limit.', rule_kind: 'always', decision: null, quote: 'cap retries at three',
+      quote_turn_id: 'turn-5', scope: 'project', replaces: null, learned_by_anton: false,
+    } satisfies RuleItem;
+    const fact = {
+      slot: 'lessons', text: 'Run the tests with uv run pytest -x.', rule_kind: null, decision: null, quote: null,
+      quote_turn_id: null, scope: 'repository', repo: 'github.com/mindsdb/cowork-server', repo_name: 'cowork-server',
+      command: 'uv run pytest -x', evidence_seq: 41, replaces: null, learned_by_anton: false,
+    } satisfies RuleItem;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from typing import get_args',
+      'from cowork.factory.ask_records import RuleItem',
+      'items = json.load(sys.stdin)',
+      'print(json.dumps([get_args(RuleItem.model_fields["scope"].annotation),',
+      '    [RuleItem.model_validate(item).model_dump(mode="json") for item in items]]))',
+    ].join('\n')], { input: JSON.stringify([rule, fact]), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([[...RULE_SCOPES], [rule, fact]]);
+  }, 30_000);
+
+  /* The Inbox parses the whole snapshot at once, so one card it refuses hides
+     every card. The sidecar's own snapshot model must give a repository fact
+     on a rule card, open and recently saved, and an outside edit of a
+     repository's facts in a form the Inbox reads. */
+  it.skipIf(!sidecar)("parses the paired sidecar's snapshot with a repository fact and a repository outside edit", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'from cowork.factory.ask_records import MemoryChange, OpenAsk, RuleItem',
+      'from cowork.factory.schemas import FactoryState, TodayTotals',
+      'common = dict(project_id="p1", source="mcp", agent_name="Build", repeatedly_asking=False,',
+      '    repeatedly_asking_until=None, queue_blocked=False, answerable_in=["inbox"], opened_at="2026-12-11T00:00:00Z")',
+      'fact = RuleItem(slot="lessons", text="Run the tests with make test.", scope="repository",',
+      '    repo="github.com/example-org/svc", repo_name="svc", command="make test", evidence_seq=56)',
+      'card = OpenAsk(ask_id="rule-1", kind="rule_proposal", summary="Build wants to remember 1 fact", rules=[fact], **common)',
+      'change = OpenAsk(ask_id="memory-change-1", kind="memory_change", summary="Facts about svc changed outside Cowork",',
+      '    memory_change=MemoryChange(slot="lessons", scope="repository", repo="github.com/example-org/svc",',
+      '        external_version_id="3", diff="+a line"), **{**common, "source": "sidecar"})',
+      'print(FactoryState(as_of_seq=90, epoch=1, open_asks=[card, change], recent_rule_saves=[card],',
+      '    today=TodayTotals(since="2026-12-11T00:00:00Z")).model_dump_json())',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const snapshot = parseInboxSnapshot(JSON.parse(output));
+    expect(snapshot.open_asks.map(row => row.ask_id)).toEqual(['rule-1', 'memory-change-1']);
+    expect(snapshot.open_asks[0].rules?.[0]).toMatchObject({ scope: 'repository', repo_name: 'svc', command: 'make test', evidence_seq: 56 });
+    expect(snapshot.open_asks[1].memory_change).toMatchObject({ scope: 'repository', repo: 'github.com/example-org/svc' });
+    expect(snapshot.recent_rule_saves).toHaveLength(1);
+  }, 30_000);
+
+  /* Memories reads the whole repository list at once, so one fact it refuses
+     hides every repository. A line written into a facts file outside Cowork
+     has no record behind it, and the sidecar sends it with no time. */
+  it.skipIf(!sidecar)("parses the paired sidecar's repository facts, a line added outside Cowork among them", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'from cowork.factory.repository_facts import RepositoryFact, RepositoryFactList, RepositoryFacts, RepositoryFactSource',
+      'saved = RepositoryFactSource(agent="build-1", work_item_id="wi_1", work_item_title="Fix the parser", session_id="s-1",',
+      '    at="2026-12-11T00:00:00Z", command="make test", saved_by="card")',
+      'facts = [RepositoryFact(id="a" * 64, text="Run the tests with make test.", source=saved),',
+      '    RepositoryFact(id="b" * 64, text="A line added in a shell.", source=RepositoryFactSource(saved_by="outside"))]',
+      'print(RepositoryFactList(repositories=[RepositoryFacts(key="github.com/example-org/svc", name="svc", version=2,',
+      '    facts=facts), RepositoryFacts(key="github.com/example-org/billing", name="billing", version=None, facts=[])]).model_dump_json())',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const [svc, billing] = parseRepositoryMemory(JSON.parse(output));
+    expect(svc.facts.map(fact => fact.source.saved_by)).toEqual(['card', 'outside']);
+    expect(svc.facts[1].source).toEqual({ agent: null, work_item_id: null, work_item_title: null, session_id: null,
+      at: null, command: null, saved_by: 'outside' });
+    expect(billing).toEqual({ key: 'github.com/example-org/billing', name: 'billing', version: null, facts: [] });
+  }, 30_000);
+
   it.skipIf(!sidecar)('matches the paired sidecar stop routes and session-id bound', () => {
     const mirrors = { STOP_NOW_PATH, STOP_ALL_NOW_PATH, STOP_READY_PATH, STOP_OBSERVATION_PATH, STOP_SESSION_ID_MAX_CHARS };
     const result = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c',
@@ -1347,8 +1419,8 @@ describe('the factory launch contract with the sidecar', () => {
   }, 30_000);
 
   it.skipIf(!sidecar)('reads the paired outside-edit body, diff and answer for the displayed version', () => {
-    const change = { scope: 'project', slot: 'rules', external_version_id: '2', diff: '+outside',
-      initial_snapshot: true, removed: true, revert_pending: true, suspected_writer: null, changed_at: null,
+    const change = { scope: 'repository', repo: 'github.com/example-org/svc', slot: 'lessons', external_version_id: '2',
+      diff: '+outside', initial_snapshot: true, removed: true, revert_pending: true, suspected_writer: null, changed_at: null,
     } satisfies Required<MemoryChange>;
     const answers = (['keep', 'revert'] as const).map(decision =>
       ({ decision, external_version_id: change.external_version_id } satisfies AskAnswer));

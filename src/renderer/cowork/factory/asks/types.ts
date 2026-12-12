@@ -56,6 +56,14 @@ export interface AskQuestion {
 export const RULE_KINDS = ['always', 'never', 'when'] as const;
 export type RuleKind = typeof RULE_KINDS[number];
 
+/** Where a saved rule applies. `repository` is a fact an agent learned about
+    one repository, kept in that repository's lessons. */
+export const RULE_SCOPES = ['global', 'project', 'repository'] as const;
+export type RuleScope = typeof RULE_SCOPES[number];
+
+/** Mirrored in cowork-server's cowork/factory/ask_records.py as RuleItem.
+    A repository fact has slot `lessons` and no quote, quote turn, quote time
+    or rule kind. */
 export interface RuleItem {
   slot: 'profile' | 'rules' | 'lessons';
   text: string;
@@ -63,17 +71,34 @@ export interface RuleItem {
   quote: string | null;
   quote_turn_id: string | null;
   quote_at?: string | null;
-  scope: 'global' | 'project';
+  scope: RuleScope;
+  /* The sidecar leaves out each of the next four when it holds none, so an
+     ordinary rule carries none of them. */
+  /** The repository a fact belongs to, such as "github.com/mindsdb/cowork-server". */
+  repo?: string | null;
+  /** The repository's short name, such as "cowork-server". */
+  repo_name?: string | null;
+  /** The command the agent ran when it learned the fact; missing or null when none was recorded. */
+  command?: string | null;
+  /** The event that showed the fact, which the sidecar's Save reads; the card only carries it. */
+  evidence_seq?: number | null;
   replaces: string | null;
   replaces_kind?: RuleKind | null;
   learned_by_anton: boolean;
   decision?: 'save' | 'edit' | 'drop' | null;
 }
 
-/** The bounded card body from the sidecar. See the change reads the complete diff for this version. */
+/** Whose memory an outside edit changed. `repository` is one repository's facts. */
+export const MEMORY_CHANGE_SCOPES = ['global', 'project', 'managed', 'repository'] as const;
+export type MemoryChangeScope = typeof MEMORY_CHANGE_SCOPES[number];
+
+/** The bounded card body from the sidecar. See the change reads the complete diff for this version.
+    Mirrored in cowork-server's cowork/factory/ask_records.py as MemoryChange. */
 export interface MemoryChange {
   slot: RuleItem['slot'];
-  scope: 'global' | 'project' | 'managed';
+  scope: MemoryChangeScope;
+  /** The repository whose facts changed, such as "github.com/mindsdb/cowork-server"; the repository scope only. */
+  repo?: string | null;
   external_version_id: string;
   diff: string;
   initial_snapshot: boolean;

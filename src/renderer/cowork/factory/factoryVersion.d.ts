@@ -2,7 +2,7 @@
    JSDoc typedefs in factoryVersion.js are the source; keep the two in step. */
 
 export const FACTORY_VERSION_PATH: '/factory/version';
-export const EXPECTED_FACTORY_API_VERSION: 46;
+export const EXPECTED_FACTORY_API_VERSION: 47;
 export const BRANCH_MAX_CHARS: 255;
 
 /**

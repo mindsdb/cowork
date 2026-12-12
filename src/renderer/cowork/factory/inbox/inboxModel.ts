@@ -10,8 +10,9 @@
  */
 import {
   ASK_TERMINAL_REASONS, askSource, isAgentQuestion, isOpenMemoryChange, isPageQuestion, parseAskAgentFolder, parseAskPermission, parseAskProposal,
-  RULE_KINDS, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot,
+  MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot, type MemoryChange,
 } from '../asks/types';
+import { NO_RULE_ITEMS, addRuleItems, ruleItemTotal, type RuleItemCounts } from '../asks/ruleItemCounts';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
 import { SESSION_STATES, type SessionState } from '../../../../shared/factory-contract';
 import type { StartAgainRow } from '../../../../shared/factory-launch';
@@ -209,7 +210,8 @@ export interface InboxEntry {
   asks: FactoryAsk[];
   /* Every agent on it, in the order they joined. */
   agents: InboxAgent[];
-  ruleCount: number;
+  /* Rules, lessons and repository facts its open rule cards hold, counted apart. */
+  reviewCounts: RuleItemCounts;
   hasOutsideEdit: boolean;
   /* ISO time the entry entered its standing: the start of its first wait,
      the running agents' earliest start, the newest agent change, or its
@@ -466,18 +468,20 @@ function ask(value: unknown): FactoryAsk {
       const rule = record(item);
       text(rule.text);
       oneOf(['profile', 'rules', 'lessons'], rule.slot);
-      oneOf(['project', 'global'], rule.scope);
+      oneOf(RULE_SCOPES, rule.scope);
       if (rule.decision != null) oneOf(['save', 'edit', 'drop'], rule.decision);
       if (rule.replaces_kind != null) oneOf(RULE_KINDS, rule.replaces_kind);
       if (rule.rule_kind != null) oneOf(RULE_KINDS, rule.rule_kind);
-      for (const key of ['quote', 'quote_turn_id', 'replaces']) optionalText(rule[key]);
+      for (const key of ['quote', 'quote_turn_id', 'replaces', 'repo', 'repo_name', 'command']) optionalText(rule[key]);
+      if (rule.evidence_seq != null) count(rule.evidence_seq);
       if (rule.quote_at != null) stamp(rule.quote_at);
     }
   }
   if (row.kind === 'memory_change' && row.memory_change != null) {
     const change = record(row.memory_change);
     oneOf(['profile', 'rules', 'lessons'], change.slot);
-    oneOf(['project', 'global', 'managed'], change.scope);
+    oneOf(MEMORY_CHANGE_SCOPES, change.scope);
+    optionalText(change.repo);
     text(change.external_version_id);
     stringFields(change, ['diff']);
     boolean(change.initial_snapshot);
@@ -656,6 +660,22 @@ export function agentPageAsks(asks: readonly FactoryAsk[], scope: AgentPageScope
   return { prompts, cards: [...prompts, ...own.filter(ask => !prompts.includes(ask))] };
 }
 
+type OpenMemoryChange = FactoryAsk & { memory_change: MemoryChange };
+
+/**
+ * Whether an open outside-edit card shows on a work item. A repository's
+ * facts belong to every work item with a checkout of that repository, since
+ * one repository can sit in several projects; the sidecar names it by host
+ * and path (`github.com/mindsdb/cowork`) and a work item by path alone
+ * (`mindsdb/cowork`). Any other slot shows on its own project's work items.
+ */
+export function outsideEditBelongsTo(change: OpenMemoryChange, item: Pick<WorkItem, 'project_id' | 'repositories'>): boolean {
+  const { scope, repo } = change.memory_change;
+  if (scope !== 'repository') return change.project_id === item.project_id;
+  const path = repo?.slice(repo.indexOf('/') + 1);
+  return Boolean(path) && item.repositories.some(row => row.repo === path);
+}
+
 /**
  * One entry per work item, never one per agent. An ask counts toward the
  * work item it names, or else toward its agent's work item; an ask whose
@@ -676,17 +696,17 @@ export function buildEntries(snapshot: InboxSnapshot): InboxEntry[] {
     if (agents) agents.push(agent);
     else agentsByItem.set(agent.work_item_id, [agent]);
   }
-  const outsideEdits = new Set<string>();
-  const ruleCounts = new Map<string, number>();
+  const outsideEdits: OpenMemoryChange[] = [];
+  const ruleCounts = new Map<string, RuleItemCounts>();
   const itemProjects = new Map(snapshot.work_items.map(item => [item.id, item.project_id]));
   const asksByItem = new Map<string, FactoryAsk[]>();
   for (const open of snapshot.open_asks) {
     if (open.state !== 'open') continue;
-    if (isOpenMemoryChange(open)) outsideEdits.add(open.project_id);
+    if (isOpenMemoryChange(open)) outsideEdits.push(open);
     const itemId = askWorkItemId(open, open.session_id ? agentsById.get(open.session_id) : undefined);
     if (!itemId) continue;
     if (open.kind === 'rule_proposal' && open.project_id === itemProjects.get(itemId)) {
-      ruleCounts.set(itemId, (ruleCounts.get(itemId) ?? 0) + (open.rules?.length ?? 0));
+      ruleCounts.set(itemId, addRuleItems(ruleCounts.get(itemId) ?? NO_RULE_ITEMS, open.rules ?? []));
     }
     if (!BLOCKING_ASK_KINDS.has(open.kind)) continue;
     const asks = asksByItem.get(itemId);
@@ -714,8 +734,8 @@ export function buildEntries(snapshot: InboxSnapshot): InboxEntry[] {
       ? longestWaiting(waiting.filter(a => a.line_code !== null && TERMINAL_PROMPTS.has(a.line_code))) ?? null : null;
     return {
       item, standing, asks, agents, since: sinceOf(standing, item, agents, wait), wait, prompt,
-      hasOutsideEdit: outsideEdits.has(item.project_id) && SIDE_BAR_GROUPS.includes(standing as SideBarGroup),
-      progress: progressOf(item, asks, agents), ruleCount: ruleCounts.get(item.id) ?? 0,
+      hasOutsideEdit: outsideEdits.some(change => outsideEditBelongsTo(change, item)) && SIDE_BAR_GROUPS.includes(standing as SideBarGroup),
+      progress: progressOf(item, asks, agents), reviewCounts: ruleCounts.get(item.id) ?? NO_RULE_ITEMS,
     };
   });
 }
@@ -776,7 +796,7 @@ export function sideBarGroups(entries: InboxEntry[]): Record<SideBarGroup, Inbox
 }
 
 export function matchesRulesFilter(entry: InboxEntry): boolean {
-  return entry.ruleCount > 0 || entry.hasOutsideEdit;
+  return ruleItemTotal(entry.reviewCounts) > 0 || entry.hasOutsideEdit;
 }
 
 export function inWorkItemsTab(entry: InboxEntry, tab: WorkItemsTab): boolean {
@@ -804,7 +824,7 @@ export function workItemsTabs(entries: InboxEntry[]): Record<WorkItemsTab, Inbox
    latest snapshot in place (withLatestProgress). */
 export function entrySignature(entry: InboxEntry): string {
   const { item } = entry;
-  return JSON.stringify([entry.standing, entry.since, entry.asks.length, entry.ruleCount, entry.hasOutsideEdit, item.title, item.priority, item.due,
+  return JSON.stringify([entry.standing, entry.since, entry.asks.length, entry.reviewCounts, entry.hasOutsideEdit, item.title, item.priority, item.due,
     item.work_kind, item.changed_seq, entry.asks.at(0)?.ask_id ?? null, entry.prompt?.line_code ?? null]);
 }
 

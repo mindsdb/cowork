@@ -322,7 +322,19 @@
       "global": "グローバル",
       "deployment": "デプロイメント",
       "projectMemory": "プロジェクトのメモリ",
-      "project": "プロジェクト · {name}"
+      "project": "プロジェクト · {name}",
+      "repository": "リポジトリ · {name}"
+    },
+    "repository": {
+      "noFacts": "まだ事実はありません。",
+      "remove": "削除",
+      "removeFailed": "この事実を削除できませんでした。もう一度お試しください。",
+      "outside": "{product}の外部で追加",
+      "loadFailed": "エージェントがリポジトリについて学んだ内容を読み込めませんでした。",
+      "facts": "事実",
+      "origin": "{workItem} の {agent}",
+      "from": "実行元",
+      "removeLabel": "この事実を削除"
     },
     "readOnly": {
       "deployment": "読み取り専用です。これらのルールは運用担当者が全員に対して設定しており、すべての回答に適用されます。",
