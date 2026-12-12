@@ -10,7 +10,7 @@ import { createAgentStops, type ClaudeAgentRead, type StopKeyReceipt, type StopT
 import type { ClaudeHookSeen } from './cowork-hook';
 import type { TypingTerminal } from './launcher';
 import { createRedirectCounter } from './redirects';
-import { createTraySender } from './tray-send';
+import { createTrayTyping } from './tray-send';
 
 const id = 'build-1';
 const cmd = { session_id: id, attempt_id: 'attempt-1', harness: 'claude_code', force: false,
@@ -509,7 +509,7 @@ describe("Cowork's stop key and a tray send's take-back watch", () => {
       recent_prompts: [],
     };
     const deliveries: TrayDelivery[] = [];
-    const send = createTraySender({
+    const send = createTrayTyping({
       fetch: vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         if (new URL(String(input)).pathname === FACTORY_TRAY_SEND_PATH) return Response.json(answer);
         /* The notes list, read for the writer's screen turn. */
@@ -523,7 +523,8 @@ describe("Cowork's stop key and a tray send's take-back watch", () => {
       readAgent: async () => null,
       clock: { now: () => clock, sleep: async (ms: number) => { clock += ms; } },
       wallClock: () => ENTERED_AT,
-    });
+      queue: { waiting: () => null, fence: () => ({ scope: null, switches: 0, ends: 0 }), join: () => {} },
+    }).send;
     expect(await send({ pageId: 'pg_1', notes: [{ note_id: 'tn_1', resolved_version: 3, line: 12 }], sendAnyway: false }))
       .toEqual({ kind: 'typed', sendId: 'ts_1', agentName: 'start-work-12', state: 'typed' });
     counter.claudeHook(SESSION, hookSeen('UserPromptSubmit'));

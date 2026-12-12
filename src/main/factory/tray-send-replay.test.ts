@@ -12,6 +12,7 @@ import {
   FACTORY_TRAY_NOTES_PATH,
   FACTORY_TRAY_SEND_PATH,
   TRAY_DRAIN_MARGIN_SECONDS,
+  TRAY_HOLD_REASONS,
   TRAY_PART_KINDS,
   TRAY_REASONS,
   TRAY_RECENT_PROMPTS,
@@ -37,7 +38,7 @@ import {
   createRedirectCounter, mayTakeBack, type EditorMode, type PromptInput, type RedirectCounter, type SendContext, type TakeBackKey,
 } from './redirects';
 import { PASTE_END, PASTE_START, type TerminalWriteReceipt, type TypingClock, type TypingHarness } from './terminal-typing';
-import { createTraySender } from './tray-send';
+import { createTrayTyping } from './tray-send';
 
 /*
  * The both-ways replay of a tray send. Each case scripts what the user sent the
@@ -997,7 +998,7 @@ function json(status: number, body: unknown, headers: Record<string, string> = {
 }
 
 /* A send's state on the fake sidecar. */
-type FakeSendState = 'typed' | 'next_step' | 'read' | 'answered' | 'returned';
+type FakeSendState = 'typed' | 'next_step' | 'read' | 'answered' | 'returned' | 'queued';
 
 /* The states a take-back with each kind of the screen's evidence returns
    (tray.py's _EVIDENCE_RETURNS): only what the mirror drew, Cowork's message
@@ -1040,6 +1041,8 @@ class FakeSidecar {
   /* Why a returned send returned, and whether the user's Back to tray
      closed it for good (tray.py's take_back_send). */
   private reason: TrayReason | null = null;
+  /* The send waits for its first delivery report, as a `sending` send. */
+  private sending = false;
   private closed = false;
   private keptKey: number | null = null;
   private readStartedAt: number | null = null;
@@ -1089,7 +1092,7 @@ class FakeSidecar {
   /* The send as the sidecar answers it (TraySendRow): its state, its
      reason, and whether it is closed for good. */
   private row(): Response {
-    return json(200, { state: this.state, reason: this.state === 'returned' ? this.reason : null, closed: this.closed });
+    return json(200, { state: this.state, reason: this.state === 'returned' || this.state === 'queued' ? this.reason : null, closed: this.closed });
   }
 
   /* Back to tray (tray.py's take_back_send): the window posts it, and the
@@ -1114,11 +1117,19 @@ class FakeSidecar {
     const turns = sidecarTurns(this.before, toType && sidecar.writer_state === 'working', screenTurn);
     this.writerState = !toType ? null : sidecar.writer_state === 'working' && turns.working() ? 'working' : 'idle';
     this.state = this.writerState === 'working' ? 'next_step' : 'typed';
+    this.sending = toType;
+    /* The sidecar queues a send it holds for a hold reason, with its parts,
+       and answers `held` only for a writer whose tab is gone. */
+    const queued = sidecar.answer === 'held' && isHoldReason(sidecar.reason);
+    if (queued) {
+      this.state = 'queued';
+      this.reason = sidecar.reason;
+    }
     const answer: TraySendAnswer = {
       send_id: 'ts_1', session_id: SESSION, agent_name: 'start-work-12', harness: this.replay.harness,
-      delivered: sidecar.answer, reason: sidecar.answer === 'held' ? sidecar.reason : null,
+      delivered: queued ? 'queued' : sidecar.answer, reason: sidecar.answer === 'held' ? sidecar.reason : null,
       writer_state: this.writerState ?? 'idle',
-      parts: toType ? this.replay.parts ?? DEFAULT_PARTS : [], inline: true,
+      parts: toType || queued ? this.replay.parts ?? DEFAULT_PARTS : [], inline: true,
       asked_since_prompt: toType && askedSincePrompt(this.before),
       recent_prompts: toType ? recentPrompts(this.before, turns) : [],
     };
@@ -1140,6 +1151,8 @@ class FakeSidecar {
      returns the notes. */
   deliver(delivery: TrayDelivery): Response {
     this.deliveries.push(delivery);
+    const sending = this.sending;
+    this.sending = false;
     const working = this.writerState === 'working';
     if (delivery.result === 'written') {
       this.enteredAt = Date.parse(delivery.entered_at ?? '');
@@ -1165,6 +1178,13 @@ class FakeSidecar {
       }
       if (this.state === 'next_step' || (this.state === 'typed' && working)) return this.returnSend(at, null);
       if (this.state === 'typed' && this.enteredAt !== null && this.enteredAt <= at) this.keptKey = at;
+      return this.row();
+    }
+    /* A hold reported for a `sending` send queues it, unless it came after
+       Cowork's first key. */
+    if (sending && delivery.result === 'queued' && isHoldReason(delivery.reason) && !delivery.after_keys) {
+      this.state = 'queued';
+      this.reason = delivery.reason;
       return this.row();
     }
     this.state = 'returned';
@@ -1238,7 +1258,7 @@ async function play(replay: ReplayCase, after?: AfterTheSend): Promise<Played> {
   clock.moveTo(before.sendAt);
   const sidecar = new FakeSidecar(replay, before, after?.orphan);
   let request: TraySendRequest | null = null;
-  const send = createTraySender({
+  const send = createTrayTyping({
     fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
       const path = new URL(String(input)).pathname;
       if (path === FACTORY_TRAY_NOTES_PATH && (init?.method ?? 'GET') === 'GET') return sidecar.notes();
@@ -1254,7 +1274,8 @@ async function play(replay: ReplayCase, after?: AfterTheSend): Promise<Played> {
     readAgent: async () => null,
     clock,
     wallClock: () => new Date(clock.now()),
-  });
+    queue: { waiting: () => null, fence: () => ({ scope: null, switches: 0, ends: 0 }), join: () => {} },
+  }).send;
   const outcome = await send({ pageId: 'pg_1', notes: [{ note_id: 'tn_1', resolved_version: 3, line: 12 }], sendAnyway: replay.send_anyway ?? false });
   if (after?.key_screens) terminal.recordedKey(after.key_screens);
   const written = sidecar.deliveries.find((delivery) => delivery.result === 'written');
@@ -1745,6 +1766,22 @@ describe('a take-back key after the send', () => {
   });
 });
 
+function isHoldReason(reason: unknown): boolean {
+  return (TRAY_HOLD_REASONS as readonly unknown[]).includes(reason);
+}
+
+/* How the window hears of a held send: a hold reason before Cowork's first
+   key queues it, and any other reason, or a hold after that key, returns
+   it. */
+function heldKind(reason: TrayReason | undefined, terminal: { readonly written: readonly string[] }): 'queued' | 'returned' {
+  return terminal.written.length === 0 && isHoldReason(reason) ? 'queued' : 'returned';
+}
+
+/* A send the replay held rather than typed. */
+function isHeld(outcome: TraySendOutcome): boolean {
+  return outcome.kind === 'returned' || outcome.kind === 'queued';
+}
+
 const TABLES = [
   {
     name: 'the tray send both-ways replay', cases: loadTable('cases', GROUPS, 4),
@@ -1770,8 +1807,9 @@ for (const { name, cases, ruleFalseHolds, ruleHoldReasons } of TABLES) {
       'holds %s',
       async (_name, replay) => {
         const { outcome, terminal } = await play(replay);
-        expect(outcome).toMatchObject({ kind: 'returned', reason: holdReason(replay) });
-        expect(outcome.kind === 'returned' ? outcome.detail : undefined).toBe(replay.detail);
+        const reason = holdReason(replay);
+        expect(outcome).toMatchObject({ kind: heldKind(reason, terminal), reason });
+        expect(outcome.kind === 'returned' || outcome.kind === 'queued' ? outcome.detail : undefined).toBe(replay.detail);
         if (replay.during) expect(terminal.written).not.toContain(KEYS.Enter);
         else expect(terminal.written).toEqual([]);
       },
@@ -1785,7 +1823,7 @@ for (const { name, cases, ruleFalseHolds, ruleHoldReasons } of TABLES) {
         const { before: screen } = await screensFor(replay);
         const rule = ruleHold(replay);
         if (rule) {
-          expect(outcome).toMatchObject({ kind: 'returned', reason: rule.reason });
+          expect(outcome).toMatchObject({ kind: heldKind(rule.reason, terminal), reason: rule.reason });
           return;
         }
         expect(outcome).toMatchObject({ kind: 'typed', state: sidecar.writerState === 'working' ? 'next_step' : 'typed' });
@@ -1806,7 +1844,7 @@ for (const { name, cases, ruleFalseHolds, ruleHoldReasons } of TABLES) {
     it('prints the false holds per 100 sends and per 100 free sends', async () => {
       const free = cases.filter((replay) => replay.expect === 'free');
       const falseHolds: string[] = [];
-      for (const replay of free) if ((await play(replay)).outcome.kind === 'returned') falseHolds.push(replay.id);
+      for (const replay of free) if (isHeld((await play(replay)).outcome)) falseHolds.push(replay.id);
       const per100 = (falseHolds.length * 100) / cases.length;
       const perFree100 = (falseHolds.length * 100) / free.length;
       console.log(`${name}: ${cases.length} sends, ${falseHolds.length} false holds of ${free.length} free sends `

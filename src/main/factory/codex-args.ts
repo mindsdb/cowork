@@ -55,11 +55,15 @@
  * other arguments, so the session's own folder and servers stay out of the
  * hooks and a trust holds for every later session of the same Cowork home.
  *
- * A restore or a Resume (codexResumeArgs) runs `codex resume` with the same
- * overrides and no start line: with the conversation's id when the row has
- * one, else with no id, which opens Codex's own picker for the folder. It
- * passes no -m, since the conversation keeps its own model, and the effort
- * only while the row's resume_effort is set.
+ * A restore or a Resume (buildCodexResumeArgs) runs `codex resume` with the
+ * same overrides and no start line: with the conversation's id when the row
+ * has one, else with no id, which opens Codex's own picker for the folder.
+ * Codex 0.173.0 restores the conversation's saved model and effort only when
+ * the resume passes no -m and no -c model, model_provider or
+ * model_reasoning_effort. Any one of them makes Codex take the rest from the
+ * user's config, so a resume by id passes none of them. A resume through the
+ * picker passes the row's resume_effort while it is set, with the agent's
+ * current model as -m beside it.
  *
  * Codex's `--` ends its options, so a start line after it is never an
  * option. A start line is refused when Codex couldn't receive it as written,
@@ -173,8 +177,17 @@ export interface CodexLaunchInput extends CodexSessionInput {
 export interface CodexResumeInput extends CodexSessionInput {
   /* The conversation to reopen, or null for Codex's own picker. */
   readonly harnessSessionId: string | null;
-  /* HostedTab.resume_effort: null passes no effort. */
+  /* HostedTab.resume_effort, which only a resume through Codex's picker
+     passes. A resume by id passes no effort and no -m, so Codex restores
+     the conversation's saved model and effort, which the user may have
+     changed with /model (the comment at the top of this file). null passes
+     no effort. */
   readonly resumeEffort: string | null;
+  /* The relaunch answer's model: the agent's current model, which /model in
+     the tab moves (the sidecar's model.changed). It goes as -m only beside
+     the picker's effort, since Codex takes the model from the user's config
+     when a resume passes an effort alone. */
+  readonly model: string | null;
 }
 
 /* A TOML basic string: quote, backslash and every control character but tab
@@ -504,9 +517,15 @@ export function buildCodexArgs(input: CodexLaunchInput): CodexArgsResult {
 export function buildCodexResumeArgs(input: CodexResumeInput): CodexArgsResult {
   const id = input.harnessSessionId;
   if (id !== null && !CODEX_CONVERSATION_ID_PATTERN.test(id)) throw new Error('A Codex conversation id must be a lowercase UUID');
-  const effort = effortArgs(input.resumeEffort);
+  /* The model and the effort go together or not at all (the comment at
+     the top of this file). */
+  const effortLevel = id === null ? input.resumeEffort : null;
+  const modelName = effortLevel === null ? null : input.model;
+  if (modelName !== null && !MODEL_ID_PATTERN.test(modelName)) return { ok: false, refused: 'model' };
+  const effort = effortArgs(effortLevel);
   if (!effort.ok) return effort;
-  return { ok: true, args: checked(['resume', ...effort.args, ...sessionArgs(input), ...(id === null ? [] : [id])]) };
+  const model = modelName === null ? [] : ['-m', modelName];
+  return { ok: true, args: checked(['resume', ...model, ...effort.args, ...sessionArgs(input), ...(id === null ? [] : [id])]) };
 }
 
 /* What the trust step passes past Cowork's hook definitions. */

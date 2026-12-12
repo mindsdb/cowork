@@ -250,6 +250,9 @@ export function createAgentList(deps: AgentListDeps) {
   const failing = new Set<string>();
   const latest = new Map<string, SessionRead>();
   const waiters = new Set<FreshWaiter>();
+  /* Folders a fresh read found mid-run. The run's end starts another poll at
+     once, so the read waits for one more run, not for the next interval. */
+  const rerun = new Set<string>();
   let timer: NodeJS.Timeout | undefined;
   let polls = 0;
   let generation = 0;
@@ -280,7 +283,10 @@ export function createAgentList(deps: AgentListDeps) {
   }
 
   async function readFolder(folder: string, members: readonly ClaudeProcess[]): Promise<Observed[] | null> {
-    if (inFlight.has(folder)) return null;
+    if (inFlight.has(folder)) {
+      if (waiters.size > 0) rerun.add(folder);
+      return null;
+    }
     inFlight.add(folder);
     const newest = members[members.length - 1];
     let run: AgentListRun;
@@ -290,6 +296,7 @@ export function createAgentList(deps: AgentListDeps) {
       run = { ok: false, reason: 'other' };
     } finally {
       inFlight.delete(folder);
+      if (rerun.delete(folder)) queueMicrotask(() => { void poll(); });
     }
     const list = run.ok ? parseAgentList(run.stdout) : null;
     if (!list) {
@@ -388,7 +395,7 @@ export function createAgentList(deps: AgentListDeps) {
      poll had a row and a turn for it. A fresh read starts a poll at once and
      waits for the first poll that starts after the call and reads the
      session's folder, for at most FRESH_READ_WAIT_MS. A folder whose run is
-     still in flight gets no second run, so its next poll answers. */
+     still in flight gets its next run as soon as that one ends. */
   async function read(sessionId: string, fresh = false): Promise<ClaudeAgentRead | null> {
     if (!fresh) return currentRead(sessionId);
     if (!deps.processes().some(claude => claude.sessionId === sessionId)) return null;

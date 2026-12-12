@@ -9,7 +9,11 @@ import {
 /* A Project's extra folders, both ways (tests/helpers/extraFoldersBothWays.ts).
    The base column is the same module's run at e60f7004e, a factory-m0
    commit this branch holds, in the fixture below. That commit's
-   sidecar answers carry no extra_folders field. */
+   sidecar answers carry no extra_folders field. Later work changes other
+   parts of a launch (the trust step's hooks server, a Codex row's
+   codex_home), so the base is compared on what the folders can change
+   (folderView), and each head run is compared byte for byte with the
+   head's own run for a sidecar that sends no field. */
 const base = JSON.parse(
   readFileSync(join(__dirname, '__fixtures__', 'extra-folders-launches-e60f7004e.json'), 'utf8'),
 ) as ExtraFolderLaunches;
@@ -37,6 +41,17 @@ function withTwoFolders(launch: ExtraFolderLaunch): ExtraFolderLaunch {
   return { ...launch, args, rules };
 }
 
+/* What a Project's extra folders can change in a launch: its working
+   folder, its --add-dir values, the hosted tab row's folders, and the
+   folders cowork.rules names. */
+function folderView(launch: ExtraFolderLaunch) {
+  const { shape, result, cwd, row, rules } = launch;
+  return {
+    shape, result, cwd, addDirs: launch.args && addDirs(launch.args),
+    row: row && { cwd: row.cwd, worktree: row.worktree, extra_dirs: row.extra_dirs }, rules,
+  };
+}
+
 describe('a Project’s extra folders, both ways', () => {
   it('holds every shape at the base, each launched from a sidecar that sends no extra_folders', () => {
     expect([base.commit, base.sidecar]).toEqual(['e60f7004e', 'absent']);
@@ -44,22 +59,26 @@ describe('a Project’s extra folders, both ways', () => {
       .toEqual(EXTRA_FOLDER_SHAPES.map((shape) => [shape, 'launched']));
   });
 
-  it('gives each launch the base’s arguments, row and rules, byte for byte, when the Project lists no folder', async () => {
+  it('gives each launch the base’s folders, row folders and rules when the Project lists no folder', async () => {
     const head = await captureExtraFolderLaunches('head', 'none');
-    expect(head.launches).toEqual(base.launches);
+    expect(head.launches.map(folderView)).toEqual(base.launches.map(folderView));
   });
 
   /* The head's parser reads a missing field as an empty list. */
-  it('gives each launch the base’s arguments, row and rules from a sidecar that predates the field', async () => {
-    const head = await captureExtraFolderLaunches('head', 'absent');
-    expect(head.launches).toEqual(base.launches);
+  it('launches from a sidecar that predates the field exactly as from one that lists no folder', async () => {
+    const none = await captureExtraFolderLaunches('head', 'none');
+    const absent = await captureExtraFolderLaunches('head', 'absent');
+    expect(absent.launches).toEqual(none.launches);
+    expect(absent.launches.map(folderView)).toEqual(base.launches.map(folderView));
   });
 
   it('adds only the two folders’ --add-dir pairs, after the worktrees’, when the Project lists two', async () => {
+    const none = await captureExtraFolderLaunches('head', 'none');
     const head = await captureExtraFolderLaunches('head', 'two');
     for (const [at, launch] of head.launches.entries()) {
       const before = base.launches[at];
-      expect(launch).toEqual(withTwoFolders(before));
+      expect(launch).toEqual(withTwoFolders(none.launches[at]));
+      expect(folderView(launch)).toEqual(folderView(withTwoFolders(before)));
       if (launch.args === null || before.args === null) continue;
       const added = launch.shape === 'codex_trust_step' ? [] : EXTRA_FOLDERS;
       expect(addDirs(launch.args)).toEqual([...addDirs(before.args), ...added]);

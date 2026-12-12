@@ -368,7 +368,7 @@ describe('the agent-list poll', () => {
     expect(h.posts).toHaveLength(2);
   });
 
-  it('answers a fresh read only from a poll that starts after the call, so a run in flight waits for the next poll', async () => {
+  it('answers a fresh read only from a poll that starts after the call, and runs that poll as soon as a run in flight ends', async () => {
     const agent = claude(1);
     const h = harness();
     h.spawn(agent);
@@ -379,13 +379,15 @@ describe('the agent-list poll', () => {
     const fresh = h.list.read(agent.sessionId, true);
     let answered: unknown = 'pending';
     void fresh.then(read => { answered = read; });
-    finish({ ok: true, stdout: JSON.stringify([printed({ pid: agent.pid, status: 'busy' })]) });
     await vi.advanceTimersByTimeAsync(0);
     expect(answered).toBe('pending');
-    expect(h.runs).toHaveLength(2);
+    /* The run in flight started before the call, so its busy row doesn't
+       answer; the poll its end starts does, with no wait for the timer. */
     h.output('default', async () => ({ ok: true, stdout: JSON.stringify([printed({ pid: agent.pid, status: 'idle' })]) }));
-    await vi.advanceTimersByTimeAsync(5_000);
-    expect(answered).toMatchObject({ seq: 4, status: 'idle', at: '2026-12-06T09:30:15.000Z' });
+    finish({ ok: true, stdout: JSON.stringify([printed({ pid: agent.pid, status: 'busy' })]) });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(answered).toMatchObject({ status: 'idle', at: '2026-12-06T09:30:10.000Z' });
+    expect(h.runs).toHaveLength(3);
   });
 
   it('gives a fresh read null after 12 s without a poll of its folder, and at once for a session that does not run', async () => {

@@ -44,6 +44,14 @@ export function HostedAgentLine({ agent, branch }: { agent: HostedAgentInfo; bra
   </p>;
 }
 
+/* The trust line, by why Codex didn't run Cowork's hooks or what they can't
+   ask in this folder, and by what Start again does. */
+const TRUST_LINES = {
+  untrusted: { startLine: 'agent.trustHooks', resume: 'agent.trustHooksResume' },
+  notListed: { startLine: 'agent.trustHooksNotListed', resume: 'agent.trustHooksNotListedResume' },
+  noWriteAsks: { startLine: 'agent.trustHooksNoWriteAsks', resume: 'agent.trustHooksNoWriteAsksResume' },
+} as const;
+
 /* A Codex tab's trust step: Codex opened with Cowork's hook definitions and
    no start line, for the user to trust the hooks in Codex's prompt or in
    /hooks. Codex runs the shell check only once it trusts them, so Start
@@ -53,14 +61,18 @@ export function HostedAgentLine({ agent, branch }: { agent: HostedAgentInfo; bra
    none of Cowork's hooks when the step opened, so its line says to turn
    Codex's hooks on, since Codex offers no trust to pick. `noWriteAsks`:
    Cowork wrote no rules into the agent's folder, so the line promises no
-   ask before a git push or GitHub write. */
-export function TrustStep({ startAgain, hooksNotListed = false, noWriteAsks = false }: { startAgain: Relaunch; hooksNotListed?: boolean; noWriteAsks?: boolean }) {
+   ask before a git push or GitHub write. `resumes`: a trust step opened in
+   place of a resume, whose Start again resumes the conversation and owes no
+   start line. */
+export function TrustStep({ startAgain, hooksNotListed = false, noWriteAsks = false, resumes = false }: {
+  startAgain: Relaunch; hooksNotListed?: boolean; noWriteAsks?: boolean; resumes?: boolean;
+}) {
   const { t } = useTranslation('factory');
   const line = useId();
   const refusal = (startAgain.reason && START_AGAIN_REFUSALS[startAgain.reason]) ?? 'agent.startAgainFailed';
   return <div className="factory-agent__trust" role="status" aria-labelledby={line}>
     <TriangleAlert aria-hidden size={15} className="factory-agent__trust-icon" />
-    <p id={line}>{t(hooksNotListed ? 'agent.trustHooksNotListed' : noWriteAsks ? 'agent.trustHooksNoWriteAsks' : 'agent.trustHooks')}</p>
+    <p id={line}>{t(TRUST_LINES[hooksNotListed ? 'notListed' : noWriteAsks ? 'noWriteAsks' : 'untrusted'][resumes ? 'resume' : 'startLine'])}</p>
     {startAgain.failed && <span className="factory-agent__trust-failed" role="alert">{t(refusal)}</span>}
     <Button size="sm" className="factory-agent__trust-action" disabled={startAgain.pending} onClick={() => void startAgain.relaunch()}>
       {t('agent.startAgain')}
@@ -91,7 +103,8 @@ export function HostedAgentTerminal({ agent, startAgain, focused }: { agent: Hos
   const codex = agent.harness === 'codex_tab';
   const name = agentTitle(t, { name: agent.name, flow_agent: agent.flowAgent });
   return <>
-    {codex && startAgain && <TrustStep startAgain={startAgain} hooksNotListed={agent.hooksNotListed === true} noWriteAsks={agent.noWriteAsks === true} />}
+    {codex && startAgain && <TrustStep startAgain={startAgain} hooksNotListed={agent.hooksNotListed === true}
+      noWriteAsks={agent.noWriteAsks === true} resumes={agent.resumesConversation === true} />}
     {/* A Claude Code agent's notes sit behind its line's info button (HostedAgentLine). */}
     {codex && <p className="factory-agent__note">{t('agent.ownCodex', { agent: name })}</p>}
     {/* The picker shows only while Codex runs. */}

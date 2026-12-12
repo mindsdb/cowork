@@ -64,6 +64,8 @@
     "recordsDeleted": "記録削除済み"
   },
   "line": {
+    "codexMayRetry": "モデルへのリクエストに失敗しましたが、Codexが再試行する場合があります",
+    "endedByUser": "終了済み",
     "starting": "起動中…",
     "waitingOnTrust": "ターミナルで信頼の確認に回答してください",
     "waitingOnApproval": "ターミナルで所属組織の管理設定を承認してください",
@@ -87,6 +89,7 @@
     "recordsDeleted": "記録削除済み・調査結果とPRは残ります"
   },
   "watch": {
+    "trustCodexHooks": "CodexがまだCoworkのフックを信頼していないため、/hooksで信頼してください",
     "asksInTerminal": "リクエストはターミナルに表示されます",
     "chatAndCost": "チャット表示とコストは利用できません",
     "chat": "チャット表示は利用できません",

@@ -55,6 +55,7 @@ describe('buildTabEnv on a good read', () => {
       CLAUDE_CODE_EFFORT_LEVEL: 'high',
       CLAUDE_CODE_DISABLE_AGENT_VIEW: '1',
       CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: '1',
+      CLAUDE_CODE_FORCE_SYNC_OUTPUT: '1',
       CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN: '1',
     } });
   });
@@ -85,9 +86,12 @@ describe('buildTabEnv on a good read', () => {
     expect(env.env).toEqual({ PATH: '/usr/bin', [name]: value, ...TAB_ENV_ADDED });
   });
 
-  it("replaces a user's own value of the tab's two variables", () => {
-    const env = buildTabEnv({ ok: true, shell: '/bin/zsh', env: { PATH: '/usr/bin', CLAUDE_CODE_DISABLE_AGENT_VIEW: '0' } });
+  it("replaces a user's own value of the tab's variables", () => {
+    const env = buildTabEnv({ ok: true, shell: '/bin/zsh', env: {
+      PATH: '/usr/bin', CLAUDE_CODE_DISABLE_AGENT_VIEW: '0', CLAUDE_CODE_FORCE_SYNC_OUTPUT: '',
+    } });
     expect(env.env.CLAUDE_CODE_DISABLE_AGENT_VIEW).toBe('1');
+    expect(env.env.CLAUDE_CODE_FORCE_SYNC_OUTPUT).toBe('1');
   });
 });
 
