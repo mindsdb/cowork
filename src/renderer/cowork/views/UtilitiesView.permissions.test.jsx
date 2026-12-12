@@ -661,7 +661,10 @@ describe('UtilitiesView repository facts', () => {
     expect(first.closest('ul')).toHaveClass('memory-lines');
     expect(first.querySelector('.memory-line__source').textContent)
       .toBe(`build-12 on Fix the export · ${at} · from uv run pytest -x`);
-    // The title keeps the whole text.
+    // The row truncates only the agent and work item; the time and the command sit apart and stay whole, and
+    // the title keeps the whole text.
+    expect(first.querySelector('.memory-line__lead').textContent).toBe('build-12 on Fix the export');
+    expect(first.querySelector('.memory-line__rest').textContent).toBe(` · ${at} · from uv run pytest -x`);
     expect(first.querySelector('.memory-line__source'))
       .toHaveAttribute('title', `build-12 on Fix the export · ${at} · from uv run pytest -x`);
     expect(within(first).getByText('uv run pytest -x', { selector: 'code' })).toHaveClass('inline-code-chip');
@@ -692,8 +695,8 @@ describe('UtilitiesView repository facts', () => {
     await openFacts('cowork-server');
     const at = dayAndTime(source.at);
     const first = factItem('Run the tests with uv run pytest -x.');
-    expect(first.querySelector('.memory-line__source').textContent).toBe(`build-12 on Fix the export · ${at} · uv run pytest -x (ran)`);
-    expect(first.querySelector('.memory-line__source > code.inline-code-chip')).toHaveTextContent('uv run pytest -x');
+    expect(first.querySelector('.memory-line__rest').textContent).toBe(` · ${at} · uv run pytest -x (ran)`);
+    expect(first.querySelector('.memory-line__rest > code.inline-code-chip')).toHaveTextContent('uv run pytest -x');
     expect(first.querySelector('.memory-line__source'))
       .toHaveAttribute('title', `build-12 on Fix the export · ${at} · uv run pytest -x (ran)`);
   });
@@ -747,8 +750,9 @@ describe('UtilitiesView repository facts', () => {
     const item = factItem('Run the tests with uv run pytest -x.');
     const chip = getComputedStyle(within(item).getByText('uv run pytest -x', { selector: 'code' }));
     expect([chip.whiteSpace, chip.overflowWrap]).toEqual(['normal', 'anywhere']);
-    // The source row wraps, so Remove moves to the next line rather than the source running under it.
-    expect(getComputedStyle(item.querySelector('.memory-line__meta')).flexWrap).toBe('wrap');
+    const rest = getComputedStyle(item.querySelector('.memory-line__rest'));
+    expect(rest.whiteSpace).toBe('pre-wrap');
+    expect(rest.maxWidth).toMatch(/^calc\(100% - /);
   });
 
   it.each([
