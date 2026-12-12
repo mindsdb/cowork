@@ -49,6 +49,17 @@ vi.mock('./cowork-home', async (importOriginal) => ({
 vi.mock('./server-auth', () => ({
   authHeader: () => ({ Authorization: 'Bearer owner-token' }),
 }));
+// Sign-outs Keycloak has not confirmed are held in the keychain; record them
+// here instead of touching the OS keychain.
+const pendingLogouts = vi.hoisted(() => ({ held: [] as string[] }));
+vi.mock('./keychain-service', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./keychain-service')>()),
+  listPendingLogouts: vi.fn(async () => [...pendingLogouts.held]),
+  addPendingLogout: vi.fn(async (token: string) => { pendingLogouts.held.push(token); }),
+  removePendingLogout: vi.fn(async (token: string) => {
+    pendingLogouts.held = pendingLogouts.held.filter((t) => t !== token);
+  }),
+}));
 
 
 import * as fs from 'fs';
@@ -112,7 +123,7 @@ function installRoutedFetch(routes: Route[]): RoutedCall[] {
 
 const DEVICE_KEY_NAME = 'hub:anton:deadbeef00000000';
 
-import { revokeDeviceKeyAndEndSession, getRevokeToken } from './minds-auth';
+import { revokeDeviceKeyAndEndSession, getRevokeToken, startPendingKeycloakLogoutRetries } from './minds-auth';
 
 // ─── ENG-498: revoke this device's key on logout ─────────────────────
 describe('revokeDeviceKeyAndEndSession', () => {
@@ -247,6 +258,39 @@ describe('revokeDeviceKeyAndEndSession', () => {
     await pending;
 
     expect(calls.some((c) => c.url.includes('/protocol/openid-connect/logout'))).toBe(true);
+  });
+});
+
+describe('ending the Keycloak session at sign-out', () => {
+  beforeEach(() => { pendingLogouts.held = []; });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('holds the refresh token when Keycloak does not confirm, and sends it again later', async () => {
+    installRoutedFetch([
+      { method: 'POST', match: '/protocol/openid-connect/logout', reply: () => ({ status: 503, body: {} }) },
+    ]);
+    await revokeDeviceKeyAndEndSession(null, 'rt-snapshot');
+    expect(pendingLogouts.held).toEqual(['rt-snapshot']);
+
+    const calls = installRoutedFetch([
+      { method: 'POST', match: '/protocol/openid-connect/logout', reply: () => ({ status: 204, body: {} }) },
+    ]);
+    const stop = startPendingKeycloakLogoutRetries();
+    await vi.waitFor(() => expect(pendingLogouts.held).toEqual([]));
+    stop();
+    const resent = calls.find((c) => c.url.includes('/protocol/openid-connect/logout'));
+    expect(new URLSearchParams(resent?.body).get('refresh_token')).toBe('rt-snapshot');
+  });
+
+  it('holds nothing once Keycloak confirms the session ended', async () => {
+    installRoutedFetch([
+      { method: 'POST', match: '/protocol/openid-connect/logout', reply: () => ({ status: 204, body: {} }) },
+    ]);
+    await revokeDeviceKeyAndEndSession(null, 'rt-snapshot');
+    expect(pendingLogouts.held).toEqual([]);
   });
 });
 
