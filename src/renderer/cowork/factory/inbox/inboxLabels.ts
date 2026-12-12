@@ -7,6 +7,7 @@
 import { formatList } from '../../../lib/i18n';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { catalogModelName, modelName } from '../agent/agentPage';
+import type { PartTimeKind } from '../parts/PartTime';
 import type { InboxAgent, InboxEntry } from './inboxModel';
 import type { ProgressSegment } from './progress';
 
@@ -107,6 +108,21 @@ export function sideBarTime(t: Translate, entry: InboxEntry, now: number, locale
     case 'in_progress': return t('row.running', { time: duration(t, entry.since, now) });
     case 'idle': return t('row.idleSince', { day: dayLabel(entry.since, now, locale) });
     case 'todos': return t('row.added', { day: dayLabel(entry.since, now, locale) });
+    default: return null;
+  }
+}
+
+/** A side bar row's time: a part's kind and value, or, for a to-do, which no part's kind fits, its words. */
+export type SideBarTime = { kind: PartTimeKind; value: string } | { words: string };
+
+/* The side bar row's time as PartTime draws it: "4 h" waiting, a wait in a
+   terminal included, "12 min" running, "Mon" idle. A to-do keeps "added Mon". */
+export function sideBarTimePart(t: Translate, entry: InboxEntry, now: number, locale: string): SideBarTime | null {
+  switch (entry.standing) {
+    case 'needs_you': return { kind: 'waiting', value: duration(t, entry.since, now) };
+    case 'in_progress': return { kind: 'running', value: duration(t, entry.since, now) };
+    case 'idle': return { kind: 'idle', value: dayLabel(entry.since, now, locale) };
+    case 'todos': return { words: t('row.added', { day: dayLabel(entry.since, now, locale) }) };
     default: return null;
   }
 }

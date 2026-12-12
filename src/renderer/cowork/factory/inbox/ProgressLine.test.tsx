@@ -118,7 +118,7 @@ describe('the progress line', () => {
     expect(line(workItemsRow('wi_13')).segments).toEqual(['running', 'next']);
     expect(line(sideBarRow('wi_14'))).toMatchObject({ segments: ['running'], label: 'PR review · Review' });
     expect(within(sideBarRow('wi_12')).getByRole('img', { name: 'Start work running, Build next, Review next' })).toBeVisible();
-    expect(sideBarRow('wi_12')).toHaveTextContent('running 31 min');
+    expect(within(sideBarRow('wi_12')).getByText('Running 31 min')).toBeInTheDocument();
   });
 
   it('shows no bar on a to-do: Work items reads its kind, "To-do" and the day it was added', async () => {
@@ -140,11 +140,18 @@ describe('the progress line', () => {
       { timeout: 1_000 });
     const started = performance.now();
     await frame({ ...onBuild('plan', {}, true), as_of_seq: 42 }, 'work_item.changed');
-    await waitFor(() => expect(line(sideBarRow('wi_12'))).toEqual({
+    await waitFor(() => expect(line(workItemsRow('wi_12'))).toEqual({
       segments: ['done', 'waiting', 'next'], bar: 'Start work done, Build waits on you, Review next', label: 'Build · Plan',
     }), { timeout: 1_000 });
     expect(performance.now() - started).toBeLessThan(1_000);
-    expect(line(workItemsRow('wi_12'))).toMatchObject({ segments: ['done', 'waiting', 'next'], label: 'Build · Plan' });
+    /* In the side bar, what the row waits for takes the step's place, and the bar names the step. */
+    expect(line(sideBarRow('wi_12'))).toEqual({
+      segments: ['done', 'waiting', 'next'], bar: 'Build · Plan. Start work done, Build waits on you, Review next', label: null,
+    });
+    expect(sideBarRow('wi_12').querySelector('.factory-progress-bar')).toHaveAttribute('title', 'Build · Plan');
+    /* The Work items row keeps its step and has no wait line. */
+    expect(workItemsRow('wi_12').querySelector('[data-wait-line]')).toBeNull();
+    expect(workItemsRow('wi_12').querySelector('.factory-progress-bar')).toHaveAttribute('title', 'Start work done, Build waits on you, Review next');
   });
 
   it('changes the label in place while the pointer rests on the side bar, and moves no row', async () => {
@@ -199,13 +206,13 @@ describe('the progress line', () => {
   it('reads every row the same after quitting and reopening', async () => {
     state = onBuild('plan', {}, true);
     const first = render(<Window />);
-    await waitFor(() => expect(line(sideBarRow('wi_12')).label).toBe('Build · Plan'));
+    await waitFor(() => expect(line(workItemsRow('wi_12')).label).toBe('Build · Plan'));
     const rows = ['wi_12', 'wi_13', 'wi_14', 'wi_15'];
     const shown = rows.map(id => [line(sideBarRow(id)), line(workItemsRow(id))]);
     first.unmount();
     Stream.instances = [];
     render(<Window />);
-    await waitFor(() => expect(line(sideBarRow('wi_12')).label).toBe('Build · Plan'));
+    await waitFor(() => expect(line(workItemsRow('wi_12')).label).toBe('Build · Plan'));
     expect(rows.map(id => [line(sideBarRow(id)), line(workItemsRow(id))])).toEqual(shown);
     expect(line(sideBarRow('wi_13')).segments).toEqual(['running', 'next']);
   });

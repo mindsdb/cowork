@@ -713,19 +713,32 @@ describe('the side bar', () => {
     expect(rowTitles('In progress')).toEqual([expect.stringContaining('A asks'), expect.stringContaining('B runs')]);
   });
 
-  it("shows a row's title, its amber dot, its agent and step, and its time in its group", async () => {
+  it("shows a row's title and its dot, then its bar, what it waits for or its step, and its time", async () => {
     render(<Window />);
     const needs = await waitFor(() => within(group('Needs you')).getByRole('button'));
     expect(needs).toHaveTextContent('A asks');
     expect(within(needs).getByText('Waits on you')).toBeInTheDocument();
-    expect(within(needs).getByText('Build · Plan')).toBeInTheDocument();
-    expect(within(needs).getByText('waiting 2 min')).toBeInTheDocument();
+    expect(needs.querySelector('.factory-dot')).toHaveAttribute('data-state', 'needs_you');
+    /* What it waits for takes the step's place, and the bar names the agent and step on hover. */
+    expect(needs.querySelector('[data-wait-line]')).toBeInTheDocument();
+    expect(within(needs).queryByText('Build · Plan')).toBeNull();
+    expect(within(needs).getByRole('img', { name: /^Build · Plan\. / })).toHaveAttribute('title', 'Build · Plan');
+    expect(within(needs).getByText('Waiting 2 min')).toBeInTheDocument();
     const running = within(group('In progress')).getByRole('button');
     expect(within(running).getByText('Build · Plan')).toBeInTheDocument();
-    expect(within(running).getByText('running 31 min')).toBeInTheDocument();
+    expect(running.querySelector('[data-wait-line]')).toBeNull();
+    expect(within(running).getByText('Running 31 min')).toBeInTheDocument();
+    expect(running.querySelector('.factory-dot')).toHaveAttribute('data-state', 'working');
     expect(within(running).queryByText('Waits on you')).toBeNull();
+    const idle = within(group('Idle')).getByRole('button');
+    expect(idle.querySelector('.factory-dot')).toHaveAttribute('data-state', 'idle');
+    expect(within(idle).getByText(/^Idle /)).toBeInTheDocument();
     const todo = within(group('To-dos')).getByRole('button');
     expect(todo).toHaveTextContent(/^D to-doStart workadded /);
+    /* A to-do has no agent, so no dot, and keeps its words for its time, with no icon. */
+    expect(todo.querySelector('.factory-dot')).toBeNull();
+    expect(todo.querySelector('.factory-time')).toHaveTextContent(/^added /);
+    expect(todo.querySelector('.factory-time svg')).toBeNull();
   });
 
   it('counts each group in its header and folds it', async () => {
@@ -912,8 +925,8 @@ describe('the Needs you line', () => {
     state = trustAndPermission();
     render(<Window />);
     await waitFor(() => expect(rowTitles('Needs you')).toEqual([expect.stringContaining('Work item 13'), expect.stringContaining('Work item 14')]));
-    expect(within(sideBarRow('wi_13')).getByText('waiting in its terminal 5 min')).toBeVisible();
-    expect(within(sideBarRow('wi_14')).getByText('waiting 2 min')).toBeVisible();
+    expect(within(sideBarRow('wi_13')).getByText('Waiting 5 min')).toBeInTheDocument();
+    expect(within(sideBarRow('wi_14')).getByText('Waiting 2 min')).toBeInTheDocument();
     const state13 = screen.getByRole('main').querySelector('[data-work-item-id="wi_13"] .factory-work-state');
     expect(state13).toHaveTextContent(/^Needs you · 5 min$/);
   });
@@ -937,7 +950,9 @@ describe('the Needs you line', () => {
     render(<Window />);
     await waitFor(() => expect(rowTitles('Needs you')).toEqual([expect.stringContaining('Work item 14'), expect.stringContaining('Work item 13')]));
     expect(waitLine('wi_14')?.textContent).toBe('Run git push --dry-run?');
-    expect(within(sideBarRow('wi_14')).getByText('waiting 9 min')).toBeVisible();
+    /* The line may be cut with …, so its tooltip holds it whole. */
+    expect(waitLine('wi_14')).toHaveAttribute('title', 'Run git push --dry-run?');
+    expect(within(sideBarRow('wi_14')).getByText('Waiting 9 min')).toBeInTheDocument();
   });
 
   it("names the trust prompt of a row whose joined agent has waited longer on another work item's ask", async () => {
@@ -949,7 +964,7 @@ describe('the Needs you line', () => {
     });
     render(<Window />);
     await waitFor(() => expect(waitLine('wi_13')?.textContent).toBe(agentWords.line.waitingOnTrust));
-    expect(within(sideBarRow('wi_13')).getByText('waiting in its terminal 5 min')).toBeVisible();
+    expect(within(sideBarRow('wi_13')).getByText('Waiting 5 min')).toBeInTheDocument();
     expect(waitLine('wi_12')?.textContent).toBe('Merge into 12?');
   });
 
@@ -1004,7 +1019,7 @@ describe('the Needs you line', () => {
   });
 
   /* A stop the user asked for gives the waiting agent a stop line, which names no prompt in its terminal. */
-  it.each(['needs_you', 'stop_pending_ask'] as const)('lists the work item of an agent whose ask counts toward another work item with no line, waiting in its terminal (line %s)', async lineCode => {
+  it.each(['needs_you', 'stop_pending_ask'] as const)('lists the work item of an agent whose ask counts toward another work item as waiting in its terminal (line %s)', async lineCode => {
     state = snapshot({
       work_items: [workItem(15, { session_ids: ['review-15'] }), workItem(16)],
       sessions: [agent('review-15', 'wi_15', { state: 'needs_you', group: 'needs_you', line_code: lineCode, state_since: minutesAgo(4) })],
@@ -1012,8 +1027,8 @@ describe('the Needs you line', () => {
     });
     render(<Window />);
     await waitFor(() => expect(rowTitles('Needs you')).toEqual([expect.stringContaining('Work item 15'), expect.stringContaining('Work item 16')]));
-    expect(waitLine('wi_15')).toBeNull();
-    expect(within(sideBarRow('wi_15')).getByText('waiting in its terminal 4 min')).toBeVisible();
+    expect(waitLine('wi_15')?.textContent).toBe('Waiting in its terminal');
+    expect(within(sideBarRow('wi_15')).getByText('Waiting 4 min')).toBeInTheDocument();
     expect(waitLine('wi_16')?.textContent).toBe('Merge into 16?');
   });
 

@@ -232,3 +232,50 @@ test('each pane of a split bar has its own search field', async ({ page }) => {
   await shot(page, 'bar-split', page.getByTestId('pane'));
   await expect(page.getByRole('button', { name: 'Search, last search: sync' })).toHaveCount(2);
 });
+
+/* The side bar's rows: in a 300px side bar, every row is two lines, whatever its
+   title, step or wait line, and its time stays inside the row. */
+test.describe('the side bar rows', () => {
+  const rows = (page: Page) => page.locator('[data-factory-inbox-sidebar] [data-work-item-id] > button');
+  const row = (page: Page, id: string) => page.locator(`[data-factory-inbox-sidebar] [data-work-item-id="${id}"] > button`);
+
+  test('every row is two lines, its text cut with … before the time leaves it', async ({ page }) => {
+    await open(page, '?view=sidebar');
+    await shot(page, 'sidebar', page.getByTestId('sidebar'));
+    const all = await rows(page).all();
+    expect(all).toHaveLength(7);
+    const height = (await box(all[0])).height;
+    for (const each of all) {
+      expect((await box(each)).height).toBe(height);
+      /* The title and the second line, one line each: a second wrapped line would make either about 38px. */
+      const title = each.locator('.factory-sidebar__item-title');
+      const second = each.locator('.factory-sidebar__item-line');
+      expect((await box(title)).height).toBeLessThanOrEqual(20);
+      expect((await box(second)).height).toBeLessThanOrEqual(20);
+      const time = each.locator('.factory-time');
+      expect((await box(time)).x + (await box(time)).width).toBeLessThanOrEqual((await box(each)).x + (await box(each)).width);
+    }
+    expect(height).toBe(49);
+    /* The longest wait line is cut with …, and its tooltip holds it whole. */
+    const wait = row(page, 'wi_3').locator('[data-wait-line]');
+    expect(await wait.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true);
+    expect(await style(wait, 'text-overflow')).toBe('ellipsis');
+    await expect(wait).toHaveAttribute('title', /^Run pnpm test --filter login .* in packages\/web-client\?$/);
+  });
+
+  test('a Needs you row shows what it waits for, and its bar names the agent and step', async ({ page }) => {
+    await open(page, '?view=sidebar');
+    const signOff = row(page, 'wi_1');
+    await expect(signOff.locator('[data-wait-line]')).toHaveText('Start Build?');
+    await expect(signOff.getByText('Start work · Your sign-off')).toHaveCount(0);
+    await expect(signOff.locator('.factory-progress-bar')).toHaveAttribute('title', 'Start work · Your sign-off');
+    const running = row(page, 'wi_5');
+    await expect(running.locator('[data-wait-line]')).toHaveCount(0);
+    await expect(running.locator('.factory-progress-label')).toHaveText('Build · Code');
+  });
+
+  test('the side bar rows have no accessibility violations', async ({ page }) => {
+    await open(page, '?view=sidebar');
+    expect(await axeViolations(page, '[data-testid="sidebar"]')).toEqual([]);
+  });
+});
