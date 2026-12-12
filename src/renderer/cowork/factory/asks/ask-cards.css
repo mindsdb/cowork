@@ -140,6 +140,11 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
 .factory-ask__question legend { margin-bottom: 4px; padding: 0; }
 .factory-ask__choices { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .factory-ask__choices .btn { max-width: 100%; height: auto; white-space: normal; overflow-wrap: anywhere; }
+/* The board's labels sit at the right of the button row. Options that carry
+   a description read as a list instead: one per row, each as wide as the
+   card, from its left edge, so long descriptions never stagger. */
+.factory-ask__choices:has(.factory-ask__option small) { flex-direction: column; align-items: stretch; }
+.factory-ask__choices:has(.factory-ask__option small) .btn { justify-content: flex-start; }
 /* An option's label, with the engine's description of it on a second line in
    smaller, quieter text. The description takes --ink-2, since --ink-3 falls
    to 4.49:1 on a picked option's light tinted fill, below WCAG AA. */
