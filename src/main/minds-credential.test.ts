@@ -63,6 +63,8 @@ import {
   setUserSuppliedMindsKey,
   clearUserSuppliedMindsKey,
   forgetMindsCredential,
+  onInferenceIdentityChanged,
+  factoryInferenceIdentityReady,
   isMindsCredentialSidecarReachable,
 } from './minds-credential';
 
@@ -135,6 +137,14 @@ describe('resolveMindsCredential', () => {
     expect(await resolveMindsCredential()).toBe('mdb_users_own');
   });
 
+  it('discards a keychain read from an account that switched while it was pending', async () => {
+    (getMindsApiKey as Mock).mockImplementationOnce(async () => {
+      (resolveAccountRoot as Mock).mockReturnValue('next-account');
+      return 'mdb_previous';
+    }).mockResolvedValueOnce('mdb_selected');
+    expect(await resolveMindsCredential()).toBe('mdb_selected');
+  });
+
   it('has nothing to present when signed out with no key stored', async () => {
     (getAccessToken as Mock).mockReturnValue(null);
     expect(await resolveMindsCredential()).toBeNull();
@@ -151,6 +161,47 @@ describe('resolveMindsCredential', () => {
 });
 
 describe('pushMindsCredential', () => {
+  it('retires hosted tokens before switching the selected key, including offline, while preserving them on renewal', async () => {
+    const events: string[] = [];
+    await pushMindsCredential('session-one');
+    onInferenceIdentityChanged(async () => {
+      expect(factoryInferenceIdentityReady()).toBe(false);
+      events.push('retired');
+    });
+    try {
+      globalThis.fetch = vi.fn(async () => { events.push('published'); return new Response(null, { status: 204 }); });
+      await pushMindsCredential('session-two');
+      await pushMindsCredential('mdb_test_a');
+      await pushMindsCredential('mdb_test_a');
+      expect(events).toEqual(['published', 'retired', 'published', 'published']);
+      (isServerRunning as Mock).mockReturnValue(false);
+      await pushMindsCredential('mdb_test_b');
+      expect(factoryInferenceIdentityReady()).toBe(false);
+      (isServerRunning as Mock).mockReturnValue(true);
+      await pushMindsCredential('mdb_test_b');
+      await pushMindsCredential('session-three');
+      expect(factoryInferenceIdentityReady()).toBe(true);
+      expect(events.slice(4)).toEqual(['retired', 'published', 'retired', 'published']);
+    } finally {
+      onInferenceIdentityChanged(undefined);
+    }
+  });
+
+  it('does not deliver a saved key to a different account when the account changes during retirement', async () => {
+    const token = (sub: string) => 'e30.' + Buffer.from(JSON.stringify({ sub })).toString('base64url') + '.test';
+    (getAccessToken as Mock).mockReturnValue(token('first'));
+    await pushMindsCredential('mdb_test_old');
+    const calls = installFetch();
+    onInferenceIdentityChanged(async () => { (getAccessToken as Mock).mockReturnValue(token('next')); });
+    try {
+      expect(await pushMindsCredential('mdb_test_changed')).toBe(false);
+      expect(calls).toHaveLength(0);
+      expect(factoryInferenceIdentityReady()).toBe(false);
+    } finally {
+      onInferenceIdentityChanged(undefined);
+    }
+  });
+
   it('notifies live renderers only after the sidecar accepts the credential, without sending secrets', async () => {
     const send = vi.fn();
     const closedSend = vi.fn();
@@ -478,6 +529,22 @@ describe('a user-supplied key', () => {
     expect(setMindsApiKey).toHaveBeenCalledWith(null, 'mdb_pasted');
     expect(JSON.parse(calls[0].body as string)).toEqual({ value: 'mdb_pasted' });
     expect(isMindsResumeCredentialGateActive()).toBe(false);
+  });
+
+  it.each(['account store', 'active organization'])('holds the saved key when the %s changes during the keychain write', async (change) => {
+    const token = (org: string) => 'test.' + Buffer.from(JSON.stringify({ sub: 'account-a', active_organization: { id: org } })).toString('base64url') + '.test';
+    vi.mocked(getAccessToken).mockReturnValue(token('org-a'));
+    vi.mocked(setMindsApiKey).mockImplementationOnce(async () => {
+      if (change === 'account store') vi.mocked(resolveAccountRoot).mockReturnValue('account-b');
+      else vi.mocked(getAccessToken).mockReturnValue(token('org-b'));
+    });
+    beginMindsResumeCredentialGate();
+    const calls = installFetch();
+
+    await expect(setUserSuppliedMindsKey('mdb_synthetic')).resolves.toBe(false);
+    expect(setMindsApiKey).toHaveBeenCalledWith(null, 'mdb_synthetic');
+    expect(calls).toHaveLength(0);
+    expect(isMindsResumeCredentialGateActive()).toBe(true);
   });
 
   it('does not release the resume gate when the sidecar refuses the new key', async () => {

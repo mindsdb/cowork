@@ -83,6 +83,11 @@ describe('the go check', () => {
     const c = client(vi.fn(async () => json(200, engineAnswer)));
     expect(await c.goCheck({ ...request, harness: 'codex_engine' })).toMatchObject({ ok: true, answer: engineAnswer });
     expect(await c.goCheck(request)).toMatchObject({ ok: false, no: { kind: 'unanswered' } });
+    const old = { ...yes(), launch_mode: undefined };
+    expect(parseGoCheckAnswer(old, SESSION)?.launch_mode).toBe('own_login');
+    const hosted = yes({ launch_mode: 'mindshub', project_id: 'p1' });
+    expect(parseGoCheckAnswer(hosted, SESSION, 'claude_code')).toEqual(hosted);
+    expect(parseGoCheckAnswer({ ...engineAnswer, launch_mode: 'mindshub', project_id: 'p1' }, SESSION, 'codex_engine')).toBeNull();
     expect(parseGoCheckAnswer(yes(), SESSION, 'codex_engine')).toBeNull();
     expect(parseGoCheckAnswer({ ...engineAnswer, launch_mode: 'own_login' }, SESSION, 'codex_engine')).toBeNull();
   });
@@ -110,6 +115,8 @@ describe('the go check', () => {
     [404, 'go_not_found'],
     [409, 'go_used'],
     [409, 'go_auto_own_login'],
+    [409, 'go_auto_skips_asks'],
+    [409, 'mindshub_cost_records_pending'],
     [409, 'go_unsupported'],
     /* Another agent is working in one of the engine's in-place folders. */
     [409, 'folder_busy'],
@@ -556,6 +563,15 @@ describe('the restorable list', () => {
 });
 
 describe('the relaunch', () => {
+  it('sends the personal-relaunch choice with the window proof and returns its source project', async () => {
+    const answer = relaunched({ launch_mode: 'own_login', project_id: 'p1' });
+    const fetch = vi.fn(async () => json(200, answer));
+    const body: RelaunchRequest = { ...relaunchBody, intent: 'resume', launch_mode: 'own_login' };
+    expect(await client(fetch).relaunch(SESSION, body, 41)).toEqual({ ok: true, answer });
+    const [, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(init.headers).toMatchObject({ [WINDOW_PROOF_HEADER]: 'proof', 'X-Cowork-App-Secret': 'secret-1' });
+    expect(JSON.parse(String(init.body))).toEqual(body);
+  });
   it("posts the body with the newest launch's seq and reads the answer", async () => {
     const fetch = vi.fn(async () => json(200, relaunched()));
     const body: RelaunchRequest = { ...relaunchBody, intent: 'resume', shell_effort_override: 'max' };

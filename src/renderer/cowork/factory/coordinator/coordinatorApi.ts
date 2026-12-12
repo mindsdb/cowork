@@ -14,7 +14,7 @@ import { sharedTranslator } from '../../../lib/i18n';
 import { readRefusalObject } from '../../lib/httpRefusal';
 import { underBase } from '../contractRoute';
 import { readFactoryRoute } from '../factoryRead';
-import { startRefusal, StartRequestError, type StartRefusal } from '../start/startRequest';
+import { MindsHubCostRecordsPending, startRefusal, StartRequestError, StartSignInRequired, type StartRefusal } from '../start/startRequest';
 
 const t = sharedTranslator('factory');
 
@@ -117,6 +117,8 @@ export async function startCoordinator(body: FactoryCoordinatorStartRequest): Pr
     const text = await response.text();
     if (response.status === 409 && readRefusalObject(text)?.reason === COORDINATOR_RUNNING) return { kind: 'running' };
     const refusal = startRefusal(response.status, text);
+    if (refusal === 'sign_in') throw new StartSignInRequired();
+    if (refusal === 'mindshub_cost_records_pending') throw new MindsHubCostRecordsPending();
     /* A 422 that names its cause in a sentence is the sidecar's check of the
        Project's repositories, which the user fixes before a start can work.
        FastAPI's list of field errors is a body this build never sends. */

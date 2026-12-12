@@ -85,7 +85,7 @@ describe('fetchFactoryVersion', () => {
   it('mirrors the server\'s FACTORY_API_VERSION and branch bound', () => {
     /* cowork-server: FACTORY_API_VERSION in cowork/factory/schemas.py,
        _BRANCH_MAX_CHARS in cowork/factory/checkout.py. */
-    expect(EXPECTED_FACTORY_API_VERSION).toBe(47);
+    expect(EXPECTED_FACTORY_API_VERSION).toBe(53);
     expect(BRANCH_MAX_CHARS).toBe(255);
   });
 

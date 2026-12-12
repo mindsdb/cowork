@@ -816,6 +816,14 @@ describe('codexLocations', () => {
 });
 
 describe('parsePermissionReadRequest', () => {
+  it('accepts a hosted Claude project only as a bounded project id paired with its mode', () => {
+    const hosted = { harness: 'claude_code', workingFolder: WORKTREE, launchMode: 'mindshub', projectId: 'project-1' };
+    expect(parsePermissionReadRequest(hosted)).toEqual({ ...hosted, baseRef: null });
+    for (const changes of [{ harness: 'codex_tab' }, { projectId: '../other' }, { projectId: undefined }, { launchMode: undefined }]) {
+      expect(parsePermissionReadRequest({ ...hosted, ...changes })).toBeNull();
+    }
+  });
+
   it('takes either harness with an absolute folder, or with none', () => {
     expect(parsePermissionReadRequest({ harness: 'claude_code', workingFolder: WORKTREE }))
       .toEqual({ harness: 'claude_code', workingFolder: WORKTREE, baseRef: null });

@@ -464,17 +464,6 @@ export type CodingLaunchMode = 'own_login' | 'mindshub';
    revoked, and 'mindshub_restarted' says Cowork's local service restarted
    since the launch. */
 export type CodingTerminalMode = CodingLaunchMode | 'mindshub_revoked' | 'mindshub_restarted';
-/* Mirrors GrantState in src/main/coding-anthropic.ts. 'wrong_org' says
-   the active organization is not the one auth's entitlement names, and
-   'wrong_key_org' says the saved MindsHub API key belongs to another
-   organization. */
-export type MindsHubGrant = { state: 'allowed' | 'wrong_org' | 'wrong_key_org' | 'hidden' | 'retrying' };
-
-export async function getMindsHubGrant(): Promise<MindsHubGrant> {
-  if (isElectron && typeof bridge.getMindsHubGrant === 'function') return bridge.getMindsHubGrant();
-  return { state: 'hidden' };
-}
-
 export async function getCodingTerminalMode(taskId: string): Promise<CodingTerminalMode | null> {
   if (isElectron && typeof bridge.getCodingTerminalMode === 'function') return bridge.getCodingTerminalMode(taskId);
   return null;
@@ -530,7 +519,7 @@ export async function startCodingTerminal(
     return { ok: false, reason: 'updateDesktop', code: 'updateDesktop' };
   }
   // An own-sign-in-only shell ignores the requested mode.
-  if (opts.mode === 'mindshub' && typeof bridge.getMindsHubGrant !== 'function') {
+  if (opts.mode === 'mindshub' && typeof bridge.getCodingTerminalMode !== 'function') {
     return { ok: false, reason: 'updateDesktop', code: 'updateDesktop' };
   }
   return bridge.startCodingTerminal(taskId, opts, cols, rows);
@@ -2741,7 +2730,6 @@ export const host = {
   pickCodeFolder,
   detectClaudeCode,
   startCodingTerminal,
-  getMindsHubGrant,
   getCodingTerminalMode,
   sendCodingTerminalInput,
   resizeCodingTerminal,

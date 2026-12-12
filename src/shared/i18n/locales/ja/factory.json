@@ -65,7 +65,7 @@
     "codexOwn": "Codex · 自分のアカウント",
     "anton": "Anton",
     "claudeOwnPayer": "ご自身のプランでお支払い",
-    "claudeMindsHubPayer": "ご利用の組織に請求",
+    "claudeMindsHubPayer": "ご自身のMindsHubクレジット",
     "codexMindsHubPayer": "ご自身のMindsHubクレジット",
     "codexOwnPayer": "ご自身のChatGPTプランまたはAPIキー",
     "antonPayer": "MindsHubまたはご自身のプロバイダーキー",
@@ -74,8 +74,7 @@
     "codexMindsHubHelp": "OpenAIのオープンソース版Codexをベースにしています。MindsHubのモデルとご自身のMindsHubクレジットを使用します。インストールは不要です。",
     "codexOwnHelp": "ご自身のChatGPTプランまたはOpenAIキーを使い、ターミナルでご自身のCodex CLIを実行します。",
     "antonHelp": "MindsHubまたは設定で指定したプロバイダーキーを使用します。",
-    "codexMissing": "このコンピューターにCodex CLIがインストールされていません",
-    "claudeWrongOrg": "MindsHub経由のClaudeは、利用権のある組織でのみ利用できます。その組織に切り替えてからご利用ください。"
+    "codexMissing": "このコンピューターにCodex CLIがインストールされていません"
   },
   "notifications": {
     "settings": {
@@ -719,6 +718,7 @@
       "folder_busy": "別のエージェントがこのフォルダで作業中です。終了してからもう一度お試しください。",
       "go_not_found": "この確認に記録された開始がCoworkにありません。",
       "go_used": "この開始ではすでに{agent}を起動しました。",
+      "go_auto_skips_asks": "プロジェクト設定で受信トレイへの確認が許可されていることを Cowork が確認できると、自動モードで MindsHub の Claude を起動できます。",
       "go_auto_own_login": "Autoはあなた自身のClaudeのサインインでエージェントを開始しません。{agent}を起動するには開始をクリックしてください。",
       "go_unsupported": "このビルドがCoworkのタブで起動するのは、あなた自身のサインインのClaudeだけです。",
       "go_unanswered": "Coworkのサービスが応答しなかったため、{agent}は開始しませんでした。",
@@ -1231,5 +1231,12 @@
     "pasteConfigReplace": "{file} の {keys} をこれらの行に置き換えてください。",
     "pasteRules": "これを {file} に貼り付けると、Codex はこれらの Git コマンドの前に確認しなくなります。",
     "runConfig": "Claude Code でこれを実行すると、デフォルトのモードだけを設定できます。"
+  },
+  "mindsHubLaunch": {
+    "title": "Claude · MindsHub を起動できませんでした",
+    "costPending": "Cowork が各リクエストのモデルと費用を記録できるようになると、Claude · MindsHub を利用できます。",
+    "nothingRan": "エージェントは起動していません。ターミナルにキーは設定されていません。",
+    "updateDesktop": "MindsHub で Claude を起動するには Cowork デスクトップアプリを更新してください。",
+    "ownSignIn": "自分のアカウントでサインイン"
   }
 }

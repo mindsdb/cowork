@@ -243,7 +243,7 @@ describe("a next agent's proposal", () => {
     await waitFor(() => expect(start()).toBeEnabled());
     await userEvent.click(screen.getByRole('button', { name: 'Agents Claude · your sign-in' }));
     const menu = await screen.findByRole('menu', { name: 'Who runs Start work' });
-    expect(within(menu).getByRole('menuitemradio', { name: 'Claude' })).toBeVisible();
+    expect(within(menu).getByRole('menuitemradio', { name: 'Claude · your sign-in' })).toBeVisible();
     expect(within(menu).queryAllByRole('menuitemradio', { name: /^Codex/ }).map(row => row.getAttribute('aria-label')))
       .toEqual(offered ? ['Codex · MindsHub', 'Codex · your sign-in'] : []);
   });
@@ -697,7 +697,7 @@ describe("the checks a Codex tab's spawn refused after the go", () => {
     view.rerender(inbox(reopened));
     await waitFor(() => expect(within(reopenedCard()!).getByText(reserved)).toBeVisible());
     await userEvent.click(screen.getByRole('button', { name: 'Agents Codex · your sign-in' }));
-    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Claude' }));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Claude · your sign-in' }));
     await waitFor(() => expect(start()).toBeEnabled());
     expect(screen.queryByText(reserved)).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Agents Claude · your sign-in' }));
@@ -715,7 +715,7 @@ describe("the checks a Codex tab's spawn refused after the go", () => {
     view.rerender(inbox(reopened));
     await waitFor(() => expect(within(reopenedCard()!).getByText(reserved)).toBeVisible());
     await userEvent.click(screen.getByRole('button', { name: 'Agents Codex · your sign-in' }));
-    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Claude' }));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Claude · your sign-in' }));
     await waitFor(() => expect(start()).toBeEnabled());
     await userEvent.click(start());
     await waitFor(() => expect(onAnswer).toHaveBeenCalledTimes(2));

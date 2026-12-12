@@ -470,6 +470,7 @@ function ask(value: unknown): FactoryAsk {
   stamp(row.opened_at);
   stringFields(row, ['summary', 'project_id', 'state']);
   texts(row.answerable_in);
+  if (row.claude_mindshub_skips_asks != null) boolean(row.claude_mindshub_skips_asks);
   const questions = list(row.questions).map(askQuestion);
   if (row.kind === 'rule_proposal' && row.rules !== undefined) {
     if (row.rule_publication_pending !== undefined && typeof row.rule_publication_pending !== 'boolean') throw new MalformedBody();

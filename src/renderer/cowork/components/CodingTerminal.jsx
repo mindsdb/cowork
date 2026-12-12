@@ -5,7 +5,7 @@
  * streams its output here through xterm.js.
  *
  * Opening the task starts nothing. The user can relaunch on their own sign-in
- * or, with an active grant, on MindsHub. A notice says whether the launch
+ * or on MindsHub. A notice says whether the launch
  * resumed the saved conversation or started a new one. Leaving the task view
  * doesn't stop the PTY, so coming back reconnects to the same session. A
  * relaunch that is still starting when the user comes back shows as starting,
@@ -45,12 +45,6 @@ const MINDSHUB_NOTICE_KEYS = {
   resumed: 'codingTerminal.mindsHubResumed',
   'new-no-transcript': 'codingTerminal.mindsHubNew',
   'new-project-folder': 'codingTerminal.mindsHubProject',
-};
-const GRANT_HINT_KEYS = {
-  hidden: 'codingTerminal.relaunchOwnHint',
-  wrong_org: 'codingTerminal.wrongOrg',
-  wrong_key_org: 'codingTerminal.wrongKeyOrg',
-  retrying: 'codingTerminal.retrying',
 };
 /* The line a MindsHub session shows once its access ended, by mode. It stays
    after Claude exits, until the next relaunch or a close. */
@@ -131,13 +125,11 @@ export default function CodingTerminal({ taskId, projectPath, projectId, model }
   const [starting, setStarting] = useState(false);
   const [closing, setClosing] = useState(false);
   const [mode, setMode] = useState(null);
-  const [grant, setGrant] = useState('hidden');
   const hosted = mode === 'mindshub' || mode === 'mindshub_revoked' || mode === 'mindshub_restarted';
   const noticeKeys = hosted ? MINDSHUB_NOTICE_KEYS : NOTICE_KEYS;
   /* A MindsHub relaunch runs the task's saved model, so a task without one
      can't use it. Main checks the model again before it mints. */
   const savedModel = typeof model === 'string' && model.trim() !== '';
-  const grantHint = grant === 'allowed' && !savedModel ? 'codingTerminal.missingModel' : GRANT_HINT_KEYS[grant];
 
   useEffect(() => {
     if (running !== false || !focusRelaunchRef.current) return;
@@ -145,25 +137,19 @@ export default function CodingTerminal({ taskId, projectPath, projectId, model }
     relaunchOwnRef.current?.focus();
   }, [running]);
 
-  // Read the sidecar's cached decision. Minting checks auth again in main.
-  // A running PTY has its own revocation state even if the user later regains access.
+  // A running terminal keeps its revocation state even if the user signs in again.
   useEffect(() => {
-    if (running === null) return;
+    if (!running) return;
     let disposed = false;
     let pending = false;
     async function refresh() {
       if (pending) return;
       pending = true;
       try {
-        if (running) {
-          const currentMode = await host.getCodingTerminalMode(taskId);
-          if (!disposed && currentMode) setMode(currentMode);
-        } else {
-          const currentGrant = await host.getMindsHubGrant();
-          if (!disposed) setGrant(currentGrant.state);
-        }
+        const currentMode = await host.getCodingTerminalMode(taskId);
+        if (!disposed && currentMode) setMode(currentMode);
       } catch {
-        if (!disposed && !running) setGrant(previous => previous === 'allowed' || previous === 'retrying' ? 'retrying' : 'hidden');
+        // Keep the last state until the next status read.
       } finally {
         pending = false;
       }
@@ -184,7 +170,6 @@ export default function CodingTerminal({ taskId, projectPath, projectId, model }
       viewTaskRef.current = taskId;
       setRunning(null);
       setMode(null);
-      setGrant('hidden');
       setClosing(false);
       setNotice(null);
       setError(null);
@@ -358,7 +343,6 @@ export default function CodingTerminal({ taskId, projectPath, projectId, model }
       setMode(null);
       setNotice(null);
       setError(null);
-      setGrant('hidden');
       termRef.current?.reset();
     } catch {
       if (viewTaskRef.current === taskId) setError({ code: 'closeFailed' });
@@ -393,12 +377,10 @@ export default function CodingTerminal({ taskId, projectPath, projectId, model }
           <Button ref={relaunchOwnRef} variant="primary" size="sm" onClick={() => relaunch(false)} disabled={starting}>
             {t('codingTerminal.relaunchOwn')}
           </Button>
-          {grant !== 'hidden' && (
-            <Button size="sm" onClick={() => relaunch(true)} disabled={starting || grant !== 'allowed' || !savedModel}>
-              {t('codingTerminal.relaunchMindsHub')}
-            </Button>
-          )}
-          {grantHint && <span className="text-sm text-ink-3">{t(grantHint)}</span>}
+          <Button size="sm" onClick={() => relaunch(true)} disabled={starting || !savedModel}>
+            {t('codingTerminal.relaunchMindsHub')}
+          </Button>
+          {!savedModel && <span className="text-sm text-ink-3">{t('codingTerminal.missingModel')}</span>}
         </div>
       )}
       {exited != null && (

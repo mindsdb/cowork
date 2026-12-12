@@ -384,6 +384,20 @@ describe('the snapshot', () => {
     }
   });
 
+  it('reads the hosted Claude Auto mark independently of the engine setting', () => {
+    const next = ask('gate', { kind: 'next_agent' });
+    const read = (fields: object) => parseInboxSnapshot({ ...fourGroups(), open_asks: [
+      { ...next, permission: { engine_mode: 'workspace', skips_asks: true }, ...fields },
+    ] }).open_asks[0];
+    for (const mark of [true, false, null]) {
+      expect(read({ claude_mindshub_skips_asks: mark })).toMatchObject({
+        claude_mindshub_skips_asks: mark, permission: { engine_mode: 'workspace', skips_asks: true },
+      });
+    }
+    expect(read({}).claude_mindshub_skips_asks).toBeUndefined();
+    expect(() => read({ claude_mindshub_skips_asks: 'false' })).toThrow(MalformedBody);
+  });
+
   it("reads a next-agent ask's engine setting and agent folder, and either out of its shape as an error", () => {
     const parsed = (fields: object) => parseInboxSnapshot({ ...fourGroups(), open_asks: [{ ...ask('one'), ...fields }] }).open_asks[0];
     expect(parsed({ permission: { engine_mode: 'workspace', skips_asks: true }, agent_folder: { path: '/work/alpha', base_ref: 'main' } }))

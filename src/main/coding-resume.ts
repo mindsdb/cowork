@@ -261,6 +261,52 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/* The keys that pin how Claude Code signs in. Claude Code reads them from any
+   settings file, the repository's included. */
+const LOGIN_PINS = ['forceLoginMethod', 'forceLoginOrgUUID', 'forceLoginGatewayUrl'];
+/* The variables a managed "env" block can set over the base URL and token a
+   MindsHub launch gives Claude Code, and the switches that move Claude Code to
+   another provider, which then ignores that base URL and token. The switches
+   are the ones Claude Code 2.1.334 counts as a third-party provider. */
+const PROVIDER_VARIABLES = new Set([
+  'ANTHROPIC_BASE_URL',
+  'ANTHROPIC_AUTH_TOKEN',
+  'ANTHROPIC_API_KEY',
+  'CLAUDE_CODE_OAUTH_TOKEN',
+  'NO_PROXY',
+  'no_proxy',
+  'CLAUDE_CODE_USE_BEDROCK',
+  'CLAUDE_CODE_USE_VERTEX',
+  'CLAUDE_CODE_USE_FOUNDRY',
+  'CLAUDE_CODE_USE_ANTHROPIC_AWS',
+  'CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD',
+  'CLAUDE_CODE_USE_MANTLE',
+  'CLAUDE_CODE_USE_GATEWAY',
+]);
+
+function isSet(value: unknown): boolean {
+  return value !== undefined && value !== null;
+}
+
+/* Any value but null counts as a pin, an array included: Claude Code takes
+   forceLoginOrgUUID as one UUID or a list, and an empty list lets no
+   organization sign in. */
+function pinsLogin(settings: Record<string, unknown>): boolean {
+  return LOGIN_PINS.some((key) => isSet(settings[key]));
+}
+
+/* Device policy also keeps a MindsHub launch off Cowork's proxy when it
+   lists the providers Claude Code may use, or when its "env" block sets the
+   provider's base URL or key over Cowork's or switches to another provider.
+   Windows variable names ignore case. */
+export function claudeSettingsBlockProxy(settings: unknown, platform = process.platform): boolean {
+  if (!isObject(settings)) return false;
+  if (pinsLogin(settings) || isSet(settings.allowedProviders) || isSet(settings.apiKeyHelper)) return true;
+  const env = settings.env;
+  if (!isObject(env)) return false;
+  return Object.keys(env).some((name) => PROVIDER_VARIABLES.has(platform === 'win32' ? name.toUpperCase() : name));
+}
+
 /* A model id a repository's settings may hand to Claude Code's --model. It
    starts with a letter, so it can't read as a flag, and it holds no space,
    quote or control character. The characters it allows are those of the
@@ -435,6 +481,53 @@ export function mindshubConfigDir(coworkHome: string, projectId: string | null |
   return path.join(coworkHome, 'claude-mindshub', projectId);
 }
 
+/* A read before launch validates the same account-owned path as its writer,
+   including existing parents when this project's first launch has yet to make it. */
+export function hostedClaudeConfigDir(home: string, projectId?: string | null): string | null {
+  const dir = mindshubConfigDir(home, projectId);
+  if (!dir) return null;
+  const root = nativeRealPath(home);
+  const relative = path.relative(home, dir);
+  pathWithoutLinks(root, [...relative.split(path.sep), 'settings.json']);
+  return path.join(root, relative);
+}
+
+/* Move the conversation to the ordinary Claude transcript lookup on an
+   explicit personal resume. Publish a complete, repaired copy so all later
+   restores can use its session id, including on older CLIs. */
+export async function importHostedClaudeTranscript(
+  home: string, projectId: string, cwd: string, sessionId: string, ownConfig: string, stopped: () => boolean,
+): Promise<void> {
+  const dir = hostedClaudeConfigDir(home, projectId);
+  const realCwd = nativeRealPath(cwd);
+  const own = nativeRealPath(ownConfig);
+  if (!dir || !SESSION_ID.test(sessionId) || isInside(own, realCwd) || isInside(own, dir)) {
+    throw new Error('The saved Claude Code conversation is unavailable.');
+  }
+  const target = repairedTranscriptPath(own, realCwd, sessionId);
+  const parts = path.relative(own, target).split(path.sep);
+  // A previous attempt may have completed the import before the PTY was registered.
+  if (pathWithoutLinks(own, parts)) {
+    if (lstatIfPresent(target)?.isFile()) return;
+    throw new Error('The Claude Code conversation path is unavailable.');
+  }
+  const found = findSessionIn(dir, 'mindshub', realCwd, sessionId);
+  const source = found && pathWithoutLinks(dir, path.relative(dir, found.path).split(path.sep));
+  if (!source) throw new Error('The saved Claude Code conversation is unavailable.');
+  await fs.promises.mkdir(path.dirname(target), { recursive: true, mode: 0o700 });
+  pathWithoutLinks(own, parts);
+  const tmp = path.join(path.dirname(target), '.' + randomUUID() + '.tmp');
+  try {
+    const { writeRepairedTranscript } = await import('./coding-transcript-repair');
+    await writeRepairedTranscript(source, tmp, stopped, true);
+    if (stopped()) throw new Error('The Claude Code relaunch stopped.');
+    // An existing personal conversation is never replaced, including when two imports race.
+    await fs.promises.link(tmp, target);
+  } finally {
+    await fs.promises.rm(tmp, { force: true });
+  }
+}
+
 /* Cowork owns this project's hosted settings file. Replace it atomically so
    concurrent launches always see a complete retention setting, and a link at
    settings.json is replaced rather than written through. */
@@ -454,7 +547,13 @@ export function prepareMindsHubConfig(home: string, projectId: string | null | u
   const file = path.join(dir, 'settings.json');
   const temp = path.join(dir, `.settings-${randomUUID()}.tmp`);
   try {
-    const settings = typeof retention === 'number' && Number.isFinite(retention) ? { cleanupPeriodDays: retention } : {};
+    const existing = lstatIfPresent(file);
+    const previous = existing?.isFile() ? readSettings(file) : null;
+    if (existing?.isFile() && !previous) throw new Error('Could not read the hosted Claude Code settings.');
+    if (claudeSettingsBlockProxy(previous)) throw new Error('Claude Code settings require a specific sign-in or provider.');
+    const settings = { ...previous };
+    if (typeof retention === 'number' && Number.isFinite(retention)) settings.cleanupPeriodDays = retention;
+    else delete settings.cleanupPeriodDays;
     fs.writeFileSync(temp, JSON.stringify(settings) + '\n', { flag: 'wx', mode: 0o600 });
     fs.renameSync(temp, file);
   } finally {

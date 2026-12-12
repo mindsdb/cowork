@@ -6,7 +6,6 @@ interface AntonTronAPI {
   codeModeAvailable?: boolean;
   /** The user's home folder, or null on a shell that doesn't pass it. */
   homeDir?: string | null;
-  getMindsHubGrant?: () => Promise<import('./platform/host').MindsHubGrant>;
   getCodingTerminalMode?: (taskId: string) => Promise<import('./platform/host').CodingTerminalMode | null>;
   /** True on shells whose main process guards the document preview frame. */
   supportsDocumentPreview?: boolean;

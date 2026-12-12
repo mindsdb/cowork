@@ -312,13 +312,16 @@ async function createTemporaryFile(tmp: string): Promise<fs.promises.FileHandle>
    leaves `target` as it was. Once `stopped` says so, the repair raises an
    ABORT_ERR within one read block. `target` may be `source` itself, as when
    a repaired copy gains a refused id in a later turn: the source is closed
-   before the copy replaces it, so the rename never meets an open file. */
-export async function writeRepairedTranscript(source: string, target: string, stopped: Stopped = () => false): Promise<boolean> {
+   before the copy replaces it, so the rename never meets an open file. An
+   import into the user's own config needs a copy even when no ids change. */
+export async function writeRepairedTranscript(
+  source: string, target: string, stopped: Stopped = () => false, copyUnchanged = false,
+): Promise<boolean> {
   const tmp = `${target}.${process.pid}.tmp`;
   const discard = () => fs.promises.rm(tmp, { force: true }).catch(() => undefined);
   const handle = await openTranscript(source);
   try {
-    if (!(await needsRepair(handle, stopped))) return false;
+    if (!copyUnchanged && !(await needsRepair(handle, stopped))) return false;
     try {
       const out = await createTemporaryFile(tmp);
       try {

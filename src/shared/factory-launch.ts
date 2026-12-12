@@ -92,6 +92,7 @@ export type HeldBranch = { readonly code: 'branch_refused'; readonly refusal: Br
 
 export type LaunchRefusal =
   | HeldSetup
+  | { readonly code: 'mindshub_unavailable'; readonly reason: string }
   | HeldBranch
   | { readonly code: 'row_pending'; readonly sessionId: string }
   /* The call came from a subframe or another window. */
@@ -158,6 +159,7 @@ export interface EngineAgentInfo {
 
 /* What the agent's page shows above Terminal. */
 export interface HostedAgentInfo {
+  readonly mindsHubAccessEnded?: boolean;
   /* Absent from an older shell's receipts, which ran only Claude Code. */
   readonly harness?: HostedHarness;
   /* A Codex tab's trust step: Codex opened with Cowork's hook definitions
@@ -291,7 +293,7 @@ export const RESUME_FAILURES = [
   ...[...REFUSAL_CODES, ...WORKTREE_CALL_FAILURES].map((error) => `restore_${error}` as const),
   ...LAUNCH_FAILED_REASONS, 'folder_unreadable',
   'unavailable', 'running', 'cleanup_pending', 'checks', 'ended', 'superseded', 'exited',
-  'not_main_frame', 'not_found',
+  'not_main_frame', 'not_found', 'mindshub_unavailable',
   /* Start again on a running trust step whose Codex doesn't trust Cowork's
      hooks, lists none of them, or couldn't say. */
   'hooks_untrusted', 'hooks_not_listed', 'hooks_unread',
@@ -304,8 +306,15 @@ export type ResumeFailure = (typeof RESUME_FAILURES)[number];
    refusal named none it could read. */
 export type ResumeResult =
   | { readonly ok: true }
-  | { readonly ok: false; readonly reason: Exclude<ResumeFailure, 'extra_folder_unavailable'> }
-  | { readonly ok: false; readonly reason: 'extra_folder_unavailable'; readonly folder: string | null };
+  | { readonly ok: false; readonly reason: Exclude<ResumeFailure, 'extra_folder_unavailable' | 'mindshub_unavailable'> }
+  | { readonly ok: false; readonly reason: 'extra_folder_unavailable'; readonly folder: string | null }
+  | { readonly ok: false; readonly reason: 'mindshub_unavailable'; readonly detail: string };
+
+export interface MindsHubNotice {
+  readonly sessionId: string;
+  readonly launchSeq: number;
+  readonly reason: string;
+}
 
 /* A relaunch that one of the Project's extra folders stopped, as a restore
    at the start, which opens no page. Desktop main keeps the newest one per
@@ -436,7 +445,8 @@ export interface FactoryLaunchBridge {
   /* The members below are absent on an older shell, so the window calls
      them with `?.`. Resume relaunches an agent whose process exited without
      Cowork asking, in the same Terminal. */
-  resumeAgent?(sessionId: string): Promise<ResumeResult>;
+  resumeAgent?(sessionId: string, mode?: 'own_login' | 'mindshub'): Promise<ResumeResult>;
+  mindshubNotices?(): Promise<readonly MindsHubNotice[]>;
   /* Start again after a Codex tab's trust step: once Codex trusts Cowork's
      hooks, stops the trust process and starts the agent with its start line,
      or resumes it, in the same Terminal. While Codex doesn't, it answers

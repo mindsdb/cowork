@@ -5,7 +5,7 @@ import type { BranchTarget } from '../../../../shared/factory-branch';
 import type { CodexCheckout } from '../../../../shared/factory-launch';
 import { sharedTranslator } from '../../../lib/i18n';
 import { parseRefusalBody, readRefusalObject } from '../../lib/httpRefusal';
-import { StartRequestError } from '../start/startRequest';
+import { MindsHubCostRecordsPending, StartRequestError, StartSignInRequired } from '../start/startRequest';
 import { launchHarness, readFirstStart, readLaunchOpening, samePick } from '../start/firstStart';
 import type { ShownChecks } from '../start/useHostedPreflight';
 import { factoryLaunch } from '../../../platform/host';
@@ -93,9 +93,11 @@ export async function postFactoryAnswer(askId: string, answer: FactoryAnswerBody
        refusal the card acts on, such as `unsupported_start_proposal`. */
     if ('items' in answer || 'retry' in answer) throw await ruleRefusal(response);
     const text = await response.text();
+    if ('pick' in answer && response.status === 401 && answer.pick.launch_mode === 'mindshub') throw new StartSignInRequired();
     if ('pick' in answer && response.status === 409) {
       const { code, message, body } = parseRefusalBody(text);
       const reason = code ?? (body && typeof body === 'object' && 'reason' in body ? body.reason : message);
+      if (reason === 'mindshub_cost_records_pending') throw new MindsHubCostRecordsPending();
       if (reason === 'code_worktree_unavailable') throw new StartRequestError(sharedTranslator('factory')('handoff.worktreeUnavailable'));
       if (reason === 'go_changed') throw new StartRequestError(sharedTranslator('factory')('startBox.proposalChanged'));
       throw new Error(String(response.status));

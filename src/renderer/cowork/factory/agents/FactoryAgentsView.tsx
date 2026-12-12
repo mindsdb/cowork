@@ -30,6 +30,7 @@ import { useNow } from '../inbox/useNow';
 import { StaleBar } from '../StaleBar';
 import { useFactoryMemorySample } from '../useFactoryMemorySample';
 import type { WorkspaceRoute } from '../workspace/workspaceModel';
+import { useMindsHubAccess } from '../agent/MindsHubAccess';
 import { AgentRow, CoordinatorRow, opensTerminal } from './AgentRow';
 import {
   AGENT_HARNESSES, agentsList, costsBySession, countActiveAgents, isAgentHarness, totalsAreToday, workItemOptions,
@@ -151,6 +152,7 @@ export function FactoryAgentsView({ load, storeKey, serverOnline, onOpenAgent, o
   const now = useNow();
   const memory: MemoryLevel | null = useFactoryMemorySample()?.level ?? null;
   const prefs = useAgentsPreferences(storeKey, serverOnline);
+  const mindsHubAccess = useMindsHubAccess(storeKey);
   const { work_item_id: workItem, harness, show_cost: showCost } = prefs.picks;
   /* With Show cost on, each settled request reads the snapshot again, so the
      costs rise as the agents work. */
@@ -217,7 +219,7 @@ export function FactoryAgentsView({ load, storeKey, serverOnline, onOpenAgent, o
   function row(agent: InboxAgent) {
     const title = agent.work_item_id ? titles.get(agent.work_item_id) ?? null : null;
     const cost: SessionCost | undefined = costs.get(agent.session_id);
-    return <AgentRow key={agent.session_id} rowRef={agent.session_id === reveal?.id ? focusRow : undefined} agent={agent} workItemTitle={title}
+    return <AgentRow key={agent.session_id} mindsHubAccess={mindsHubAccess.get(agent.session_id)} rowRef={agent.session_id === reveal?.id ? focusRow : undefined} agent={agent} workItemTitle={title}
       cost={cost} showCost={showCost} terminalColumn={terminalColumn} now={now} models={models} onEnd={setEnding} onDeleteRecords={setDeleting}
       onOpenAgent={onOpenAgent} />;
   }
@@ -262,7 +264,7 @@ export function FactoryAgentsView({ load, storeKey, serverOnline, onOpenAgent, o
           actions={<Button size="sm" variant="subtle" onClick={load.retry}>{t('load.retry')}</Button>}>{t('load.error')}</Alert>
         : <>
           {list.coordinators.length > 0 && <section aria-label={t('coordinator.region')} className="grid min-w-0 grid-cols-1 gap-2">
-            {list.coordinators.map(agent => <CoordinatorRow key={agent.session_id} rowRef={agent.session_id === reveal?.id ? focusRow : undefined} agent={agent} projectName={projectName}
+            {list.coordinators.map(agent => <CoordinatorRow key={agent.session_id} mindsHubAccess={mindsHubAccess.get(agent.session_id)} rowRef={agent.session_id === reveal?.id ? focusRow : undefined} agent={agent} projectName={projectName}
               now={now} models={models} onOpen={onOpenCoordinator && canOpenCoordinator?.(agent.project_id) !== false ? onOpenCoordinator : undefined}
               onOpenAgent={onOpenAgent} />)}
           </section>}

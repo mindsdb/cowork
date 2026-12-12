@@ -25,7 +25,7 @@
     "codexOwn": "Codex · sua conta",
     "anton": "Anton",
     "claudeOwnPayer": "você paga pelo seu plano",
-    "claudeMindsHubPayer": "cobrado da sua organização",
+    "claudeMindsHubPayer": "seus créditos do MindsHub",
     "codexMindsHubPayer": "seus créditos do MindsHub",
     "codexOwnPayer": "seu plano do ChatGPT ou sua chave de API",
     "antonPayer": "MindsHub ou sua chave de provedor",
@@ -34,8 +34,7 @@
     "codexMindsHubHelp": "Usa como base o Codex de código aberto da OpenAI. Usa modelos do MindsHub e seus créditos do MindsHub. Não é preciso instalar nada.",
     "codexOwnHelp": "Executa sua CLI do Codex em um terminal com seu plano do ChatGPT ou sua chave da OpenAI.",
     "antonHelp": "Usa o MindsHub ou a chave de um provedor que você configurou em Configurações.",
-    "codexMissing": "A CLI do Codex não está instalada neste computador",
-    "claudeWrongOrg": "O Claude pelo MindsHub só funciona em uma organização que tenha acesso a ele. Mude para essa organização para usá-lo."
+    "codexMissing": "A CLI do Codex não está instalada neste computador"
   },
   "notifications": {
     "settings": {
@@ -679,6 +678,7 @@
       "folder_busy": "Outro agente está trabalhando nesta pasta. Tente novamente quando ele terminar.",
       "go_not_found": "O Cowork não tem nenhum início registrado para esta pergunta.",
       "go_used": "Este início já lançou {agent}.",
+      "go_auto_skips_asks": "O modo Auto poderá iniciar o Claude no MindsHub quando o Cowork confirmar que as configurações do projeto permitem solicitações na caixa de entrada.",
       "go_auto_own_login": "O Auto não inicia um agente com seu próprio login do Claude. Clique em Iniciar para lançar {agent}.",
       "go_unsupported": "Esta versão só lança o Claude com seu próprio login em uma aba do Cowork.",
       "go_unanswered": "O serviço do Cowork não respondeu, então {agent} não iniciou.",
@@ -1231,5 +1231,12 @@
     "pasteConfigReplace": "Substitua {keys} em {file} por estas linhas.",
     "pasteRules": "Cole isto em {file} para que o Codex pare de perguntar antes destes comandos do Git.",
     "runConfig": "Execute isto no Claude Code para definir apenas o modo padrão."
+  },
+  "mindsHubLaunch": {
+    "title": "Não foi possível iniciar o Claude · MindsHub",
+    "costPending": "O Claude · MindsHub estará disponível quando o Cowork puder registrar o modelo e o custo de cada solicitação.",
+    "nothingRan": "Nenhum agente foi iniciado. Nenhuma chave foi inserida no terminal.",
+    "updateDesktop": "Atualize o aplicativo Cowork para desktop para iniciar o Claude no MindsHub.",
+    "ownSignIn": "Usar seu próprio login"
   }
 }

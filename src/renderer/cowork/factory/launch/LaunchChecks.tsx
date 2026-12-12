@@ -212,7 +212,7 @@ function ExtraFolderRefusal({ folder, body, projectId, agent, onRetry }: {
 }
 
 /* Why a launch started nothing, under the Start box or on the ask. */
-export function LaunchRefusalNote({ refusal, agent, harness, projectId, onRetry, onStartAnyway }: {
+export function LaunchRefusalNote({ refusal, agent, harness, projectId, onRetry, onStartAnyway, onOwnSignIn }: {
   /* A launch's refusal, or the reason a reopened ask's card names. */
   refusal: LaunchRefusal | { readonly code: 'launch_failed'; readonly reason: AskReopenReason };
   agent: string;
@@ -221,10 +221,19 @@ export function LaunchRefusalNote({ refusal, agent, harness, projectId, onRetry,
   /* The launch's Project, so a missing extra folder's card opens its
      Project settings. */
   projectId?: string;
+  onOwnSignIn?: () => void;
   onStartAnyway?: () => void;
   onRetry?: () => void;
 }) {
   const { t } = useTranslation('factory');
+  const pending = (refusal.code === 'go_refused' && refusal.go === 'mindshub_cost_records_pending')
+    || (refusal.code === 'launch_failed' && refusal.reason === 'mindshub_cost_records_pending');
+  if (pending || refusal.code === 'mindshub_unavailable') {
+    const reason = refusal.code === 'mindshub_unavailable' ? refusal.reason : t('mindsHubLaunch.costPending');
+    return <RefusalCard title={t('mindsHubLaunch.title')} body={<>{reason}<br />{t('mindsHubLaunch.nothingRan')}</>}
+      action={onRetry && { label: t('launch.retry'), onClick: onRetry }}
+      secondary={onOwnSignIn && { label: t('mindsHubLaunch.ownSignIn'), onClick: onOwnSignIn }} />;
+  }
   if (projectId !== undefined && refusal.code === 'extra_folder_unavailable') {
     return <ExtraFolderRefusal folder={refusal.folder} projectId={projectId} agent={agent} onRetry={onRetry}
       body={t('launch.refusals.extraFolderBody', { agent })} />;

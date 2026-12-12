@@ -204,9 +204,9 @@ export const HOSTED_TAB_EXIT_PATH = '/api/v1/factory/hosted-tabs/{session_id}/ex
    ERROR_FOLDER_HEADER, and the sidecar refuses before any write, so the ask
    stays open. */
 export const GO_REFUSALS = [
-  'go_not_found', 'go_used', 'go_auto_own_login', 'go_unsupported', 'go_invalid_origin', 'go_work_item_closed',
+  'go_not_found', 'go_used', 'go_auto_own_login', 'go_auto_skips_asks', 'go_unsupported', 'go_invalid_origin', 'go_work_item_closed',
   'go_cancelled', 'mcp_shim_unavailable', 'go_changed', 'engine_start_failed', 'engine_worktree_not_ready',
-  'folder_busy', 'project_not_found', 'coordinator_running', 'extra_folder_unavailable',
+  'folder_busy', 'project_not_found', 'coordinator_running', 'extra_folder_unavailable', 'mindshub_cost_records_pending',
 ] as const;
 export type GoRefusal = (typeof GO_REFUSALS)[number];
 
@@ -450,8 +450,9 @@ export interface GoCheckPick {
   /* Unique among the project's open launches; passed as --name. */
   readonly name: string;
   readonly harness: StartHarness;
-  /* own_login on Claude Code, and null on Codex. */
-  readonly launch_mode: 'own_login' | null;
+  /* Claude's approved billing path. Codex selects its path through the harness. */
+  readonly launch_mode: 'own_login' | 'mindshub' | null;
+  readonly project_id?: string;
   readonly model: string | null;
   readonly effort: string | null;
   readonly ultracode: boolean;
@@ -616,6 +617,7 @@ export type RelaunchIntent = (typeof RELAUNCH_INTENTS)[number];
 export const RELAUNCH_REFUSALS = [
   'session_not_found', 'relaunch_unsupported', 'launch_cancelled', 'not_restorable', 'not_resumable', 'not_reopenable',
   'not_startable_again', 'branch_not_held', 'conversation_unknown', 'mcp_shim_unavailable', 'extra_folder_unavailable',
+  'mindshub_cost_records_pending',
 ] as const;
 export type RelaunchRefusal = (typeof RELAUNCH_REFUSALS)[number];
 
@@ -651,6 +653,8 @@ export interface RestorableTabs {
    the new launch, as the go check's request does. */
 export interface RelaunchRequest {
   readonly intent: RelaunchIntent;
+  /** A user's explicit choice to resume a MindsHub tab on their personal login. */
+  readonly launch_mode?: 'own_login';
   readonly harness_version: string | null;
   readonly telemetry: TelemetryChoice;
   /* Known Claude effort exported in the environment desktop main will give
@@ -700,6 +704,9 @@ interface RelaunchAnswerFields {
    always empty, as the sidecar sends them. */
 export interface ClaudeRelaunchAnswer extends RelaunchAnswerFields {
   readonly harness: 'claude_code';
+  /** Older Claude sessions use their personal login. */
+  readonly launch_mode?: 'own_login' | 'mindshub';
+  readonly project_id?: string;
   /* The session `claude --resume <id>` reopens: always a v4 id. */
   readonly harness_session_id: string;
   readonly effort: ClaudeEffortLevel | null;
@@ -2019,6 +2026,7 @@ export type EnginePermissionMode = (typeof ENGINE_PERMISSION_MODES)[number];
 export interface FactoryStartPick {
   /** Absent from earlier hosted-Claude requests and drafts. */
   readonly harness?: StartHarness;
+  readonly launch_mode?: 'own_login' | 'mindshub' | null;
   readonly model: string | null;
   readonly effort: string | null;
   readonly ultracode: boolean;

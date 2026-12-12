@@ -198,7 +198,7 @@ describe('StartPicks', () => {
 
     await userEvent.click(harness);
     const menu = await screen.findByRole('menu', { name: 'Who runs Coordinator' });
-    const row = within(menu).getByRole('menuitemradio', { name: 'Claude' });
+    const row = within(menu).getByRole('menuitemradio', { name: 'Claude · your sign-in' });
     expect(row).toHaveAttribute('aria-checked', 'true');
     expect(row).toHaveTextContent('you pay, on your plan');
     expect(row).toHaveTextContent('Runs your own Claude Code in a terminal, on your own sign-in.');
@@ -232,7 +232,7 @@ describe("the user's own Codex", () => {
     await user.click(screen.getByRole('button', { name: 'Agents Claude · your sign-in' }));
     const menu = await screen.findByRole('menu', { name: 'Who runs Coordinator' });
     expect(within(menu).getAllByRole('menuitemradio').map(row => row.getAttribute('aria-label')))
-      .toEqual(['Claude', 'Codex · MindsHub', 'Codex · your sign-in']);
+      .toEqual(['Claude · your sign-in', 'Claude · MindsHub', 'Codex · MindsHub', 'Codex · your sign-in']);
     const own = within(menu).getByRole('menuitemradio', { name: 'Codex · your sign-in' });
     expect(own).toHaveTextContent('your ChatGPT plan or key');
     expect(own).toHaveTextContent('Runs your own Codex CLI in a terminal, on your ChatGPT plan or OpenAI key.');
@@ -248,7 +248,7 @@ describe("the user's own Codex", () => {
     render(<div className="composer-frame"><StartPicks {...composerProps} engineSupported {...limits} /></div>);
     await user.click(screen.getByRole('button', { name: /^Agents/ }));
     const menu = await screen.findByRole('menu', { name: 'Who runs Coordinator' });
-    expect(within(menu).queryByRole('menuitemradio', { name: /your sign-in$/ })).toBeNull();
+    expect(within(menu).queryByRole('menuitemradio', { name: 'Codex · your sign-in' })).toBeNull();
     expect(within(menu).getByRole('menuitemradio', { name: /^Codex/ })).toBeVisible();
   });
 
