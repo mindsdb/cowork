@@ -18,6 +18,9 @@ export interface ComposerProps {
   hideUsage?: boolean;
   /* Drawn in the toolbar in place of the model and effort pickers. */
   modelControl?: ReactNode;
+  /* Puts `text` in the box each time `bump` changes past 0, and focuses it:
+     in place of the draft, or after it on a line of its own with `append`. */
+  prefill?: { text: string; bump: number; append?: boolean } | null;
 }
 
 export default function Composer(props: ComposerProps): ReactNode;

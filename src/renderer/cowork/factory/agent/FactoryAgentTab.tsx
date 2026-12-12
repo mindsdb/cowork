@@ -20,6 +20,7 @@ import { matchesNotificationOpening } from '../inbox/NotificationAsk';
 import { agentPageAsks, stoppedStartAgain } from '../inbox/inboxModel';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import type { OpenLibraryTab } from '../library/LibraryPage';
+import { SendQueueList } from '../queue/SendQueueList';
 import { useLaunchOutcome } from '../start/HostedStartComposer';
 import { displayFolder } from '../../terminal/userTerminalLabels';
 import type { StartCatalog } from '../start/StartPicks';
@@ -304,7 +305,8 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
         {!terminalOnly && <Tab value="messages">{t('agent.messages')}</Tab>}
       </TabList>
       {hosted && view === 'terminal' && hosted.harness !== 'codex_tab' && <HostedAgentLine agent={hosted} branch={item?.branch} />}
-      {cards && <div className="mx-5 max-h-[45%] overflow-y-auto">
+      {/* The cards give way to the Terminal's least height (agent-page.css). */}
+      {cards && <div className="factory-agent-tab__cards">
         <FactoryAskCards retainStarts inAgentView asks={cards} revealedAsk={notifiedAsk ?? livePrompt} terminalBelow={terminalOnly} agentName={() => title} onAnswer={inbox.answer} onOpenWorkItem={inbox.showItem}
           onOutcome={onLaunchOutcome} onOpenTerminal={openTerminal} onOpenPage={onOpenPage} workItemTitle={() => item?.title}
           models={models} modelMeta={modelMeta} announce={focused} />
@@ -322,13 +324,15 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
             <p className="factory-agent-tab__empty">{t('workspace.rowNotOnBuild', { label: t('agent.chat') })}</p>
           </>}
       </TabPanel>}
-      {hasTerminal && <TabPanel value="terminal" keepMounted={terminalKept} className="flex min-h-0 flex-1 flex-col [&[hidden]]:hidden">
+      {hasTerminal && <TabPanel value="terminal" keepMounted={terminalKept} className="factory-agent-tab__terminal-panel flex flex-1 flex-col [&[hidden]]:hidden">
         {terminalKept && hosted && <HostedAgentTerminal key={recordsCleared ? 'cleared' : 'kept'} agent={hosted} startAgain={trustStep ? startAgain : undefined} focused={focused && terminalVisible} />}
         {!hosted && registry === 'loading' && <p role="status">{t('loading', { ns: 'factoryLibrary' })}</p>}
         {stoppedTrustStep !== null && <TrustStep startAgain={startAgain} resumes={stoppedTrustStep.intent === 'resume'} />}
         {!hosted && registry === 'loaded' && stoppedTrustStep === null && <p role="status">{t('agent.terminalUnavailable')}</p>}
         {registry === 'failed' && <Alert role="alert" variant="danger"
           actions={<Button size="sm" onClick={retry}>{t('launch.retry')}</Button>}>{t('load.error', { ns: 'factoryAgents' })}</Alert>}
+        {/* What waits to be typed into the agent's tab, at the Terminal's foot. */}
+        <SendQueueList sessionId={sessionId} session={row} className="factory-send-queue--terminal mx-[22px] mb-2 mt-2" />
       </TabPanel>}
       {!terminalOnly && <TabPanel value="messages"><p className="factory-agent-tab__empty">{t('workspace.rowNotOnBuild', { label: t('agent.messages') })}</p></TabPanel>}
     </Tabs>

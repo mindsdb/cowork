@@ -1,0 +1,234 @@
+import { test, expect, type Locator, type Page } from '@playwright/test';
+import { axeViolations } from './helpers/axe';
+
+/* Factory's shared parts at the boards' sizes, and the pane bar's search
+   field, left edge and breadcrumb. happy-dom has no layout, so the sizes and
+   the 22px edge need a real browser. Set FACTORY_PARTS_SHOTS=<dir> to also
+   save a screenshot of the parts and of each bar. */
+
+const EDGE = 22;
+
+const box = async (locator: Locator) => (await locator.boundingBox())!;
+/* Where a glyph's ink starts: its first path's box, without the stroke. */
+const inkLeft = (svg: Locator) => svg.locator('path').first().evaluate(path => path.getBoundingClientRect().left);
+const style = (locator: Locator, property: string) =>
+  locator.evaluate((element, name) => getComputedStyle(element).getPropertyValue(name), property);
+
+async function open(page: Page, query = '') {
+  await page.goto('/' + query);
+  await expect(page.locator('body[data-ready]')).toBeAttached();
+}
+
+async function shot(page: Page, name: string, locator: Locator) {
+  const dir = process.env.FACTORY_PARTS_SHOTS;
+  if (dir) await locator.screenshot({ path: `${dir}/${name}.png` });
+}
+
+test('the parts have no accessibility violations', async ({ page }) => {
+  await open(page);
+  await shot(page, 'parts', page.locator('#root'));
+  expect(await axeViolations(page, '#root')).toEqual([]);
+});
+
+test('a view pill is 26px, its row 46px, and the first pill sits on the 22px edge', async ({ page }) => {
+  await open(page);
+  const row = page.locator('.factory-pills-row').first();
+  const pills = row.getByRole('tab');
+  await expect(pills).toHaveCount(3);
+  for (const pill of await pills.all()) expect((await box(pill)).height).toBe(26);
+  expect((await box(row)).height).toBe(46);
+  expect((await box(pills.first())).x - (await box(row)).x).toBe(EDGE);
+  await expect(pills.first()).toHaveAttribute('aria-selected', 'true');
+  expect(await style(pills.first(), 'background-color')).not.toBe(await style(pills.nth(1), 'background-color'));
+});
+
+test('every chip is 22px tall', async ({ page }) => {
+  await open(page);
+  const chips = page.locator('.factory-chip');
+  expect(await chips.count()).toBeGreaterThan(30);
+  for (const chip of await chips.all()) expect((await box(chip)).height).toBe(22);
+});
+
+test('every kind chip draws its icon in the muted ink, with no dot and no fill', async ({ page }) => {
+  await open(page);
+  const kinds = page.getByTestId('kinds').locator('.factory-chip');
+  await expect(kinds).toHaveCount(17);
+  await expect(kinds.locator('svg')).toHaveCount(17);
+  for (const color of await kinds.locator('svg').evaluateAll(icons => icons.map(icon => getComputedStyle(icon).color))) {
+    expect(color).toBe('rgb(138, 151, 174)');
+  }
+  const feature = kinds.first();
+  expect(await style(feature, 'background-color')).toBe('rgba(0, 0, 0, 0)');
+  await expect(kinds.locator('.factory-chip__dot')).toHaveCount(0);
+});
+
+test('Codex’s Ultra fills the meter in cyan with a plain border, apart from the tinted Ultracode chip', async ({ page }) => {
+  await open(page);
+  const ultra = page.locator('.factory-chip--ultra');
+  const ultracode = page.getByTestId('chips').locator('.factory-chip--ultracode');
+  const high = page.getByTestId('effort').locator('.factory-chip').nth(2);
+  expect(await style(ultra, 'background-color')).toBe('rgba(0, 0, 0, 0)');
+  expect(await style(ultra, 'border-color')).toBe(await style(high, 'border-color'));
+  expect(await style(ultracode, 'background-color')).not.toBe('rgba(0, 0, 0, 0)');
+  expect(await style(ultracode, 'border-color')).not.toBe(await style(high, 'border-color'));
+  expect(await style(ultracode, 'color')).toBe('rgb(103, 232, 249)');
+  await expect(ultra.locator('.factory-meter__step--filled')).toHaveCount(5);
+  await expect(high.locator('.factory-meter__step--filled')).toHaveCount(3);
+  const step = ultra.locator('.factory-meter__step').first();
+  expect(await box(step)).toMatchObject({ width: 3, height: 9 });
+  expect(await style(step, 'background-color')).toBe('rgb(34, 211, 238)');
+});
+
+/* The four board colors are Normal Dark's alone: a custom look's accent and
+   surfaces reach the parts in Dark as they do in Light. */
+test('a custom look in Dark gives the Ultracode text, the Ultra meter and the group bar its own accent', async ({ page }) => {
+  await open(page, '?skin=custom&accent=%2322c55e');
+  const ultracode = page.getByTestId('chips').locator('.factory-chip--ultracode');
+  const ultra = page.locator('.factory-chip--ultra');
+  expect(await style(ultracode, 'color')).not.toBe('rgb(103, 232, 249)');
+  expect(await style(ultra, 'color')).toBe(await style(ultracode, 'color'));
+  expect(await style(ultra.locator('.factory-meter__step--filled').first(), 'background-color')).toBe('rgb(34, 197, 94)');
+  expect(await style(page.locator('.factory-group-bar').first(), 'background-color')).not.toBe('rgb(15, 28, 44)');
+});
+
+test('a dot is 7px, and Stopped is a hollow ring where Idle is filled', async ({ page }) => {
+  await open(page);
+  const dots = page.getByTestId('dots');
+  const idle = dots.locator('.factory-dot[data-state="idle"]');
+  const stopped = dots.locator('.factory-dot[data-state="stopped"]');
+  for (const dot of await dots.locator('.factory-dot').all()) expect(await box(dot)).toMatchObject({ width: 7, height: 7 });
+  expect(await style(idle, 'background-color')).toBe('rgb(90, 106, 138)');
+  expect(await style(idle, 'border-top-width')).toBe('0px');
+  expect(await style(stopped, 'background-color')).toBe('rgba(0, 0, 0, 0)');
+  /* Chromium snaps the 1.5px border to whole pixels, as it does the board's. */
+  expect(parseFloat(await style(stopped, 'border-top-width'))).toBeGreaterThanOrEqual(1);
+  expect(await style(stopped, 'border-top-color')).toBe('rgb(90, 106, 138)');
+});
+
+test('a time is an icon and its value, and Due today turns amber', async ({ page }) => {
+  await open(page);
+  const times = page.getByTestId('times').locator('.factory-time');
+  await expect(times).toHaveCount(8);
+  await expect(times.nth(6)).toContainText('9:52 AM');
+  /* Failed keeps the muted ink of every time: the row's red dot says Failed. */
+  const failed = times.last();
+  await expect(failed).toContainText('8:14 AM');
+  expect(await style(failed.locator('svg'), 'color')).toBe(await style(times.first().locator('svg'), 'color'));
+  const row = page.getByTestId('failed').locator('.factory-row');
+  expect(await style(row.locator('.factory-dot'), 'background-color')).toBe('rgb(248, 113, 113)');
+  expect(await style(row.locator('.factory-time svg'), 'color')).toBe(await style(times.first().locator('svg'), 'color'));
+  const due = page.locator('.factory-time--due-today');
+  expect(await style(due, 'color')).not.toBe(await style(times.first(), 'color'));
+  expect(await style(due.locator('svg'), 'color')).toBe('rgb(251, 191, 36)');
+});
+
+test('a group bar is 36px with its caret on the 22px edge, and its rows are 40px with the dot on the edge', async ({ page }) => {
+  await open(page);
+  const list = page.getByTestId('list');
+  const bar = list.locator('.factory-group-bar').first();
+  const left = (await box(bar)).x;
+  expect((await box(bar)).height).toBe(36);
+  expect(Math.abs(await inkLeft(bar.locator('svg')) - left - EDGE)).toBeLessThanOrEqual(0.5);
+  await expect(bar).toHaveAccessibleName(/Needs you\s*2 of 2 shown/);
+  await expect(bar.locator('.factory-group-bar__count')).toHaveText('2 / 2');
+  const row = list.locator('.factory-row').first();
+  expect((await box(row)).height).toBe(40);
+  expect((await box(row.locator('.factory-dot'))).x - (await box(row)).x).toBe(EDGE);
+  expect((await box(row.locator('.factory-row__time'))).width).toBe(86);
+  await expect(row.locator('.factory-row__chips > *')).toHaveCount(4);
+  /* One line between the groups, open or folded: a folded group's own bottom
+     line is the line, so the next bar draws no top line on it. */
+  const working = list.locator('.factory-group-bar').nth(1);
+  expect(await style(working, 'border-top-width')).toBe('1px');
+  await bar.click();
+  await expect(bar).toHaveAttribute('aria-expanded', 'false');
+  await expect(list.locator('#rows-needs-you')).toBeHidden();
+  expect(await style(bar, 'border-bottom-width')).toBe('1px');
+  expect(await style(working, 'border-top-width')).toBe('0px');
+});
+
+test('a row in a 590px pane keeps its chips and time in the row, and ends the name in an ellipsis', async ({ page }) => {
+  await open(page);
+  const row = page.getByTestId('narrow').locator('.factory-row');
+  const name = row.locator('.factory-row__name');
+  const rowBox = await box(row);
+  const time = await box(row.locator('.factory-row__time'));
+  expect(rowBox.width).toBe(590);
+  expect(time.x + time.width).toBeLessThanOrEqual(rowBox.x + rowBox.width);
+  expect((await box(row.locator('.factory-row__context'))).width).toBe(0);
+  expect(await name.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true);
+  expect(await style(name, 'text-overflow')).toBe('ellipsis');
+  await shot(page, 'row-590', row);
+});
+
+test('an Anton row shows no effort or access chip', async ({ page }) => {
+  await open(page);
+  const anton = page.locator('.factory-row', { hasText: 'Ask about retry limits' });
+  await expect(anton.locator('.factory-chip')).toHaveCount(1);
+  await expect(anton.locator('.factory-chip')).toHaveText('Anton · Sonnet 5.5');
+});
+
+test('the bar puts Back on the 22px edge, then the 220 by 28 search field, 10px before the breadcrumb', async ({ page }) => {
+  await open(page, '?view=bar&width=590&query=sync');
+  const bar = page.locator('.factory-workspace__bar');
+  await shot(page, 'bar-590', bar);
+  const back = page.getByRole('button', { name: 'Back' });
+  const forward = page.getByRole('button', { name: 'Forward' });
+  const field = page.getByRole('button', { name: 'Search, last search: sync' });
+  expect(Math.abs(await inkLeft(back.locator('svg')) - (await box(bar)).x - EDGE)).toBeLessThanOrEqual(0.5);
+  expect(await box(field)).toMatchObject({ width: 220, height: 28 });
+  expect((await box(field)).x).toBeGreaterThan((await box(forward)).x + (await box(forward)).width);
+  await expect(field).toContainText('Search: sync');
+  await expect(field).toContainText(/⌘K|Ctrl\+K/);
+  const crumb = page.getByRole('navigation', { name: 'Where you are' });
+  const link = crumb.getByRole('button', { name: /Fix the flaky login test/ });
+  expect((await box(link)).x - ((await box(field)).x + (await box(field)).width)).toBeCloseTo(10, 0);
+});
+
+test('a wide bar shows the work item’s name whole', async ({ page }) => {
+  await open(page, '?view=bar&width=590');
+  const link = page.getByRole('navigation', { name: 'Where you are' }).getByRole('button', { name: /Fix the flaky login test/ });
+  expect(await link.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await expect(page.getByRole('button', { name: 'Search', exact: true })).toContainText('Search');
+});
+
+test('a narrower bar shrinks the field to 120px with the breadcrumb, and drops ⌘K under 160px', async ({ page }) => {
+  await open(page, '?view=bar&width=400&query=sync');
+  const field = page.getByRole('button', { name: 'Search, last search: sync' });
+  expect((await box(field)).width).toBeGreaterThanOrEqual(120);
+  expect((await box(field)).width).toBeLessThan(160);
+  await expect(field).toContainText('Search: sync');
+  await expect(field.locator('kbd')).toBeHidden();
+  await open(page, '?view=bar&width=300');
+  expect((await box(page.getByRole('button', { name: 'Search', exact: true }))).width).toBe(120);
+});
+
+test('in a pane under 300px the field is a 28px magnifier, and its tip names the search and its keys', async ({ page }) => {
+  await open(page, '?view=bar&width=299&query=sync');
+  const button = page.getByRole('button', { name: 'Search, last search: sync' });
+  expect(await box(button)).toMatchObject({ width: 28, height: 28 });
+  await expect(button.locator('.factory-search-field__text')).toBeHidden();
+  await expect(button.locator('kbd')).toBeHidden();
+  await button.hover();
+  await expect(page.getByText(/^Search \((⌘K|Ctrl\+K)\)$/)).toBeVisible();
+});
+
+test('the bar that holds the mode switch swaps in the magnifier under 451px, so its end stays in view', async ({ page }) => {
+  const field = page.getByRole('button', { name: 'Search', exact: true });
+  const bar = page.locator('.factory-workspace__bar');
+  const end = page.locator('.factory-workspace__bar-end');
+  await open(page, '?view=bar&width=451&switch=1');
+  expect((await box(field)).width).toBe(120);
+  expect((await box(end)).x + (await box(end)).width).toBeLessThanOrEqual((await box(bar)).x + (await box(bar)).width - 8);
+  await open(page, '?view=bar&width=450&switch=1');
+  expect((await box(field)).width).toBe(28);
+  /* A bar with no switch keeps the field at that width. */
+  await open(page, '?view=bar&width=450');
+  expect((await box(field)).width).toBeGreaterThan(120);
+});
+
+test('each pane of a split bar has its own search field', async ({ page }) => {
+  await open(page, '?view=bar&width=1180&split=1&query=sync');
+  await shot(page, 'bar-split', page.getByTestId('pane'));
+  await expect(page.getByRole('button', { name: 'Search, last search: sync' })).toHaveCount(2);
+});

@@ -10,6 +10,7 @@ import { FactoryProjectSettingsProvider } from '../cowork/factory/projectSetting
 import { FactoryWorkPane } from '../cowork/factory/work/FactoryWorkPane';
 import { SettingsSectionPanel } from '../cowork/views/settings/settingsLayout';
 import type { BranchCheck, BranchRefusal, BranchRepository } from '../../shared/factory-branch';
+import { SYNC_JOB_BRANCH } from './factory-sample-ids';
 
 /* The branch line on a next-agent ask for Build, in each state its check or
    Start can leave it, and Settings › Factory › Work with a filled branch
@@ -39,7 +40,7 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   return originalFetch(input, init);
 };
 
-const NAME = 'alex/wi-12-add-retry-to-the-sync-job';
+const NAME = SYNC_JOB_BRANCH;
 const repository = (repo: string, state: BranchRepository['state'], git: string | null = null): BranchRepository => ({
   resource_id: `res-${repo}`, repo, state, git,
 });
@@ -70,7 +71,7 @@ const CASES: { label: string; line: BranchLineState }[] = [
   { label: 'Start couldn’t make the branch', line: line({ check: null, refusal: {
     error: 'git_failed', resource_id: 'res-northwind/web', repo: 'northwind/web',
     git: "fatal: couldn't find remote ref staging" } }) },
-  { label: 'A name Git refuses', line: line({ name: 'alex/wi-12..sync', startOff: true, check: { ok: false, error: 'invalid_branch_name' } }) },
+  { label: 'A name Git refuses', line: line({ name: 'alex/wi-3f9a1c2e..sync', startOff: true, check: { ok: false, error: 'invalid_branch_name' } }) },
   { label: 'The work item’s own branch, on a later start', line: line({ editable: false, check: { ok: true, check: check(
     [repository('northwind/sync', 'own'), repository('northwind/web', 'own')], { own: true }) } }) },
   { label: 'A Project with no repository', line: line({ name: '', startOff: true, check: { ok: true, check: check([], {

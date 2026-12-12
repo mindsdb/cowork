@@ -6,13 +6,18 @@
  * and the time the agent worked for it sit beside its time in state, and the
  * cost's notes sit under its lines. Once the user deleted its records, a line
  * says so under its others, and "records deleted" stands once in place of its
- * time and cost. The row opens the agent's page; its menu offers Open, Stop now,
- * End agent and Delete records…, which stays off while the agent runs. A stop
- * that waits on a tool shows Stop now beside its line, and one Esc didn't stop
- * shows Force stop. The coordinator's row sits pinned above the groups, in
+ * time and cost. The row opens the agent's page; its menu offers Open, Stop,
+ * Stop now, End agent and Delete records…, which stays off while the agent
+ * runs. Stop's item says on hover that the agent writes a note on where it is,
+ * then stops, and keyboard and screen-reader users get the same words as its
+ * description. An Anton agent's menu offers Stop now but not Stop, and a row
+ * that already took Stop offers no second one. A stop that waits on a tool, or a wrap-up writing its note,
+ * shows Stop now beside its line, and one Esc didn't stop shows Force stop. The coordinator's row sits pinned above the groups, in
  * the warning tone while it needs the user, with the same records line.
+ * Under either row, "Queued for {agent}:" lists what waits to be typed into
+ * the agent's tab, oldest first, with each item's actions.
  */
-import type { Ref } from 'react';
+import { useId, type Ref } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import { ItemActions, ListItem } from '../../components/collection';
 import { cn } from '../../lib/cn';
@@ -20,15 +25,17 @@ import StatusDot, { type StatusTone } from '../../components/collection/StatusDo
 import { OverflowMenu } from '../../components/OverflowMenu';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
+import { Tooltip } from '../../components/ui/Tooltip';
 import type { MenuItem } from '../../components/ui/Menu';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
-import type { AgentGroup, InboxAgent, SessionCost } from '../inbox/inboxModel';
+import type { AgentGroup, InboxAgent, LineCode, SessionCost } from '../inbox/inboxModel';
 import { hoursAndMinutes, pickParts } from '../inbox/inboxLabels';
-import { StopNowResult, useStopNow, type StopNowOptions } from '../useStopNow';
+import { SendQueueList } from '../queue/SendQueueList';
+import { StopNowResult, useStopRequests, type StopNowOptions } from '../useStopNow';
 import {
-  agentTitle, costCell, harnessLabel, lineTone, offersStopNow, pickLine, recordsLine, stateLine, timeInState, toolsLine, watchLine,
-  type CostCell, type LineTone,
+  agentTitle, costCell, harnessLabel, lineTone, offersStop, offersStopNow, pickLine, recordsLine, stateLine, timeInState, toolsLine,
+  watchLine, type CostCell, type LineTone,
 } from './agentsLabels';
 import { canDeleteRecords } from './agentsModel';
 
@@ -52,6 +59,9 @@ const TONE_INK: Record<LineTone, string> = {
 /* D-Delete draws "Records deleted · its findings and PRs stay" in the picks'
    ink, as a plain state line, whatever tone the state line above it takes. */
 const RECORDS_LINE = cn(LINE, 'text-ink-2');
+/* The agent's queue sits above the row's activator, so its buttons and
+   boxes take the pointer. */
+const QUEUE = 'relative z-10 mt-1';
 /* The row's columns: the picks, then one cell, right-aligned against the
    menu, with the time in state, the cost with Show cost on, and Open
    Terminal. The cell's floor fits a time, plus a cost with Show cost on, plus
@@ -122,7 +132,7 @@ export function AgentRow({
   const { t: inbox } = useTranslation('factoryInbox');
   const { t: factoryT } = useTranslation('factory');
   const title = agentTitle(t, agent);
-  const line = stateLine(t, inbox, agent, now);
+  const line = stateLine(t, inbox, agent, now, i18n.language);
   const records = recordsLine(t, agent);
   const cell: CostCell = showCost ? costCell(t, inbox, agent, cost) : { kind: 'none' };
   const watch = watchLine(t, agent);
@@ -130,11 +140,18 @@ export function AgentRow({
   const terminal = opensTerminal(agent);
   const open = () => (onOpenAgent ?? openFactoryAgentPage)(agent.session_id);
   const terminalAction = () => onOpenAgent ? onOpenAgent(agent.session_id, true) : openFactoryAgentTerminal(agent.session_id);
-  const { state: stopState, stop } = useStopNow(agent.session_id);
+  const { state: stopState, stop, stopNow } = useStopRequests(agent.session_id);
+  const stopHintId = useId();
+  const stoppable = offersStop(agent);
   const items: MenuItem[] = [{ id: 'open', label: t('row.open'), onClick: open }];
-  if (offersStopNow(agent)) {
-    items.push({ id: 'stop-now', label: factoryT('stop.actions.stop_now'), onClick: () => { void stop(); } });
+  if (stoppable) {
+    /* The hint shows in Cowork's tooltip bubble, left of the menu, as the
+       board draws it, on hover. Keyboard and screen-reader users hear it as
+       the item's description, from the row's hidden copy. */
+    items.push({ id: 'stop', label: <Tooltip content={t('row.stopHint')} side="left" sideOffset={20}><span className="block">{t('row.stop')}</span></Tooltip>,
+      aria: { 'aria-label': t('row.stop'), 'aria-describedby': stopHintId }, onClick: () => { void stop(); } });
   }
+  if (offersStopNow(agent)) items.push({ id: 'stop-now', label: factoryT('stop.actions.stop_now'), onClick: () => { void stopNow(); } });
   if (agent.group !== 'ended') items.push({ id: 'end', label: t('end.confirm'), danger: true, onClick: () => onEnd(agent) });
   items.push({ id: 'records-divider', divider: true }, canDeleteRecords(agent)
     ? { id: 'delete-records', label: t('row.deleteRecords'), danger: true, onClick: () => onDeleteRecords(agent) }
@@ -167,19 +184,24 @@ export function AgentRow({
         </ItemActions>}
       </span>
     </>}
-    actions={<OverflowMenu items={items} label={t('row.menu', { agent: title })} ariaLabel={t('row.actions')} />}>
+    actions={<>
+      <OverflowMenu items={items} label={t('row.menu', { agent: title })} ariaLabel={t('row.actions')} />
+      {stoppable && <span id={stopHintId} hidden>{t('row.stopHint')}</span>}
+    </>}>
     {watch && <div className={cn(LINE, 'text-ink-2')}>{watch}</div>}
     {tools && <div className={cn(LINE, 'text-ink-2')}>{tools}</div>}
     {line && <div className="flex min-w-0 items-center gap-2">
       <span className={cn(LINE, TONE_INK[lineTone(agent.line_code)])}>{line}</span>
       {lineAction && <ItemActions>
-        <Button size="xs" variant="subtle" disabled={stopState === 'sending'}
-          onClick={() => { void stop(lineAction.options); }}>{lineAction.label}</Button>
+        {/* The boards draw Stop now and Force stop beside the line as outlined buttons. */}
+        <Button size="xs" disabled={stopState === 'sending'}
+          onClick={() => { void stopNow(lineAction.options); }}>{lineAction.label}</Button>
       </ItemActions>}
     </div>}
     {records && <div className={RECORDS_LINE}>{records}</div>}
     <CostNotes cell={cell} />
     <StopNowResult state={stopState} className={cn(LINE, 'text-ink-3')} />
+    <SendQueueList sessionId={agent.session_id} session={agent} className={QUEUE} />
   </ListItem>;
 }
 
@@ -196,6 +218,9 @@ export interface CoordinatorRowProps {
   /* Opens the coordinator's tab on its Terminal, for Open Terminal. */
   onOpenAgent?: (id: string, terminalOnly?: boolean) => void;
 }
+
+/* The lines of a coordinator that stopped through Stop, which continue its sentence. */
+const WRAP_UP_STOPPED: ReadonlySet<LineCode> = new Set(['stopped_wrote_note', 'stopped_no_note']);
 
 /* "The general project · Claude Code · Opus 5.5 · open 2 h 40 min", its
    state after its dot, and Open. Its time open counts only while it runs: a stopped
@@ -216,7 +241,11 @@ export function CoordinatorRow({ rowRef, agent, projectName, now, models, onOpen
   const deleted = agent.records_deleted ? t('time.recordsDeleted') : null;
   let standing: string | null = null;
   if (agent.group === 'stopped') {
-    standing = stateLine(t, inbox, agent, now) ?? deleted ?? timeInState(t, inbox, agent, now, i18n.language);
+    const line = stateLine(t, inbox, agent, now, i18n.language);
+    /* A Stop's line continues the coordinator's sentence: "… · stopped at 9:38 PM · wrote its note". */
+    const continues = line && agent.line_code !== null && WRAP_UP_STOPPED.has(agent.line_code)
+      ? line.charAt(0).toLocaleLowerCase(i18n.language) + line.slice(1) : line;
+    standing = continues ?? deleted ?? timeInState(t, inbox, agent, now, i18n.language);
   } else if (agent.launched_at && agent.group !== 'ended') {
     standing = deleted ?? t('coordinator.open', { time: hoursAndMinutes(inbox, (now - Date.parse(agent.launched_at)) / 1000) });
   }
@@ -251,5 +280,6 @@ export function CoordinatorRow({ rowRef, agent, projectName, now, models, onOpen
     </>}>
     {watch && <div className={cn(LINE, 'text-ink-2')}>{watch}</div>}
     {records && <div className={RECORDS_LINE}>{records}</div>}
+    <SendQueueList sessionId={agent.session_id} session={agent} className={QUEUE} />
   </ListItem>;
 }

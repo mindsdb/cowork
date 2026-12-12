@@ -52,7 +52,9 @@
     "actions": "Ações do agente",
     "tabLater": "Este agente abrirá na própria aba de agente quando o Factory tiver abas.",
     "deleteRecords": "Excluir registros…",
-    "deleteRecordsOnceStopped": "Excluir registros… (quando parar)"
+    "deleteRecordsOnceStopped": "Excluir registros… (quando parar)",
+    "stop": "Parar",
+    "stopHint": "Escreve uma nota sobre onde está e depois para. Você pode retomá-lo quando quiser."
   },
   "time": {
     "waiting": "aguardando há {time}",
@@ -161,5 +163,12 @@
     "claude_code": "Claude Code",
     "codex_engine": "Codex",
     "codex_tab": "Codex · sua conta"
+  },
+  "stopAll": {
+    "action": "Parar todos",
+    "title": "Parar todos os agentes?",
+    "body": "Cada agente escreve uma nota sobre onde está e depois para, e o coordenador também para. Retomar qualquer agente traz o coordenador de volta primeiro.",
+    "stopNowCaption": "Para todos os agentes imediatamente, sem as notas.",
+    "failed": "O Cowork não conseguiu parar os agentes. Tente de novo."
   }
 }

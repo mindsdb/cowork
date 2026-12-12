@@ -10,7 +10,7 @@ const request: FactoryStartRequest = {
   pick: { model: null, effort: 'high', ultracode: false }, memory_level: 'warning',
 };
 const signal = new AbortController().signal;
-const receipt = { id: 'wi_12', number: 12, proposal_ask_id: 'proposal:12' };
+const receipt = { id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f', proposal_ask_id: 'proposal:12' };
 
 beforeEach(() => vi.mocked(authFetch).mockReset());
 
@@ -50,7 +50,7 @@ it.each([
   await expect(readStartPrefill('project', 'docs', signal)).rejects.toThrow('Couldn’t load the starting picks.');
 });
 
-it('posts the unmodified text and picks exactly once to Cowork’s own sidecar', async () => {
+it('posts the unmodified text and picks exactly once to Cowork’s own sidecar, and takes a receipt with no number', async () => {
   vi.mocked(authFetch).mockResolvedValue(Response.json(receipt, { status: 201 }));
   await expect(createStartWorkItem(request, signal)).resolves.toEqual(receipt);
   expect(authFetch).toHaveBeenCalledExactlyOnceWith(new URL('/api/v1/factory/work-items', window.location.href).href, {
@@ -61,7 +61,7 @@ it('posts the unmodified text and picks exactly once to Cowork’s own sidecar',
 it('propagates the sidecar refusal and never converts an incomplete receipt to a launch', async () => {
   vi.mocked(authFetch).mockResolvedValueOnce(Response.json({ detail: 'window_proof_required' }, { status: 403 }));
   await expect(createStartWorkItem(request, signal)).rejects.toThrow('Reopen Start work in the Cowork window and try again.');
-  vi.mocked(authFetch).mockResolvedValueOnce(Response.json({ id: 'wi_12', number: 12 }));
+  vi.mocked(authFetch).mockResolvedValueOnce(Response.json({ id: receipt.id }));
   await expect(createStartWorkItem(request, signal)).rejects.toThrow('Couldn’t start this work item. Try again.');
 });
 

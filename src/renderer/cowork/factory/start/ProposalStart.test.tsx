@@ -27,7 +27,7 @@ vi.mock('./firstStart', async importActual => ({
   ...await importActual<typeof import('./firstStart')>(), readFirstStart: vi.fn(),
 }));
 
-const success = { ok: true, agent: { sessionId: 's12', workItemId: 'wi_12' } };
+const success = { ok: true, agent: { sessionId: 's12', workItemId: '00000012-0000-4000-8000-000000000012' } };
 /* What a Start click with no warnings carries: the project its checks ran with. */
 /* The project and agent the checks ran with; each test's own agent. */
 const shown = { checkContext: { projectId: 'demo', flowAgent: expect.any(String) } };
@@ -37,7 +37,7 @@ const proposal: ClaudeAskProposal = {
 };
 function proposed(flow_agent: AskProposal['flow_agent'], fields: Partial<ClaudeAskProposal> = {}): FactoryAsk {
   return {
-    ask_id: 'ask12', kind: 'next_agent', project_id: 'demo', session_id: null, agent_name: null, work_item_id: 'wi_12',
+    ask_id: 'ask12', kind: 'next_agent', project_id: 'demo', session_id: null, agent_name: null, work_item_id: '00000012-0000-4000-8000-000000000012',
     summary: 'Start the next agent?', opened_at: '2026-12-01T09:30:00Z', opened_seq: 37, state: 'open', grant: null,
     questions: [], secret: false, answerable_in: ['inbox'], expires_at: null, decision: null, sent_at: null,
     refused_at: null, repeatedly_asking: false, repeatedly_asking_until: null, queue_blocked: false,
@@ -109,7 +109,7 @@ describe("a next agent's proposal", () => {
     host.supportsEngine.mockReturnValue(true);
     host.launch.mockResolvedValue(success);
     const pick = { harness: 'codex_engine', model, effort, ultracode: false } as const;
-    const record = { work_item_id: 'wi_12', ask_id: 'ask12', opened_seq: 37, original_opening: false, state: 'approved',
+    const record = { work_item_id: '00000012-0000-4000-8000-000000000012', ask_id: 'ask12', opened_seq: 37, original_opening: false, state: 'approved',
       work_kind: 'small_fix', flow_agent: 'start_work', pick, session_id: null } as const;
     vi.mocked(readFirstStart).mockResolvedValue(record);
     const ask: FactoryAsk = { ...fromCoordinator('start_work'), state: 'answered', decision: 'start',
@@ -128,9 +128,9 @@ describe("a next agent's proposal", () => {
     expect(screen.queryByText(unavailable)).toBeNull();
     await userEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask12', undefined, {
-      expectedOpenedSeq: 37, engineWorkItemId: 'wi_12',
+      expectedOpenedSeq: 37, engineWorkItemId: '00000012-0000-4000-8000-000000000012',
     }));
-    expect(readFirstStart).toHaveBeenCalledExactlyOnceWith('wi_12', expect.any(AbortSignal));
+    expect(readFirstStart).toHaveBeenCalledExactlyOnceWith('00000012-0000-4000-8000-000000000012', expect.any(AbortSignal));
     expect(onAnswer).not.toHaveBeenCalled();
   });
 
@@ -278,10 +278,10 @@ describe("a next agent's proposal", () => {
      records the line for the harness the click picks, so the card shows that
      harness's line. */
   it("shows a first agent's start line for the harness the card picks", async () => {
-    const claude = 'Start work on work item 12 (docs). Read it with work_item_get for wi_12, load your Factory skills docs and '
+    const claude = 'Start work on work item 00000012 (docs). Read it with work_item_get for 00000012-0000-4000-8000-000000000012, load your Factory skills docs and '
       + 'start-work (in Claude Code, cowork-factory:docs and cowork-factory:start-work) and follow them. Then save your findings with '
       + 'library_write.';
-    const codex = 'Start work on work item 12 (docs). Read it with work_item_get for wi_12. Then save your findings with library_write.';
+    const codex = 'Start work on work item 00000012 (docs). Read it with work_item_get for 00000012-0000-4000-8000-000000000012. Then save your findings with library_write.';
     render(cards(proposed('start_work', { start_line: claude, start_line_heads: { claude_code: claude, codex_engine: claude, codex_tab: codex } })));
     expect(screen.getByText(claude)).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Agents Claude · your sign-in' }));
@@ -327,7 +327,7 @@ describe("a next agent's proposal", () => {
     ['the same opening and picks', {}, true],
   ] as const)("launches the Start box's held go again only when its first start shows %s: %s", async (_label, change, launches) => {
     const record = {
-      work_item_id: 'wi_12', ask_id: 'ask12', opened_seq: 37, original_opening: false, state: 'open', work_kind: 'small_fix',
+      work_item_id: '00000012-0000-4000-8000-000000000012', ask_id: 'ask12', opened_seq: 37, original_opening: false, state: 'open', work_kind: 'small_fix',
       flow_agent: 'start_work', pick: { model: null, effort: null, ultracode: false }, session_id: null,
     } as const;
     onAnswer.mockResolvedValue({ ok: false, refusal: { code: 'setup_failed', output: 'npm ci failed', timedOut: false } });
@@ -339,7 +339,7 @@ describe("a next agent's proposal", () => {
     await userEvent.click(start());
     expect(await screen.findByText('Repository setup failed.')).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
-    await waitFor(() => expect(readFirstStart).toHaveBeenCalledExactlyOnceWith('wi_12', expect.any(AbortSignal)));
+    await waitFor(() => expect(readFirstStart).toHaveBeenCalledExactlyOnceWith('00000012-0000-4000-8000-000000000012', expect.any(AbortSignal)));
     if (launches) {
       await waitFor(() => expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask12', 'retry', {
         expectedOpenedSeq: 37, ...shown,
@@ -355,7 +355,7 @@ describe("a next agent's proposal", () => {
   it("launches the Start box's held Codex tab go again with its harness", async () => {
     const pick = { harness: 'codex_tab', model: null, effort: null, ultracode: false } as const;
     const record = {
-      work_item_id: 'wi_12', ask_id: 'ask12', opened_seq: 37, original_opening: false, state: 'open', work_kind: 'small_fix',
+      work_item_id: '00000012-0000-4000-8000-000000000012', ask_id: 'ask12', opened_seq: 37, original_opening: false, state: 'open', work_kind: 'small_fix',
       flow_agent: 'start_work', pick, session_id: null,
     } as const;
     onAnswer.mockResolvedValue({ ok: false, refusal: { code: 'setup_failed', output: 'npm ci failed', timedOut: false } });
@@ -434,17 +434,17 @@ describe("a next agent's proposal", () => {
       const proposalCard = card('ask12');
       await waitFor(() => expect(proposalCard.getByRole('button', { name: /^Start$/ })).toBeEnabled());
       expect(host.previewWorktree).toHaveBeenCalledWith(
-        { ask_id: 'ask-handoff', opened_seq: 41, work_item_id: 'wi_12', flow_agent: 'review', part_label: 'api' });
+        { ask_id: 'ask-handoff', opened_seq: 41, work_item_id: '00000012-0000-4000-8000-000000000012', flow_agent: 'review', part_label: 'api' });
       await userEvent.click(proposalCard.getByRole('button', { name: /^Start$/ }));
       await waitFor(() => expect(onAnswer).toHaveBeenCalledExactlyOnceWith('ask-handoff', {
         decision: 'start', opened_seq: 41, pick: { model: null, effort: null, ultracode: false, ask_first: true }, memory_level: 'normal',
         start_line: 'Fix the flaky login test.', coordinator_proposal: { ask_id: 'ask12', opened_seq: 37 },
-      }, shown, undefined, { workItemId: 'wi_12', flowAgent: 'review', expectedHolder: null, partLabel: 'api' }));
+      }, shown, undefined, { workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'review', expectedHolder: null, partLabel: 'api' }));
     });
 
     it.each([
       ['another agent', { proposal: { ...proposal, flow_agent: 'review' as const, start_line: 'Review it.' } }],
-      ['another work item', { work_item_id: 'wi_99' }],
+      ['another work item', { work_item_id: '00000099-0000-4000-8000-000000000099' }],
     ])('keeps Start off for a hand-off to %s', async (_label, fields) => {
       render(both(fromCoordinator('answer'), handoff(fields)));
       expect(card('ask12').getByRole('note')).toHaveTextContent('Start turns on once');

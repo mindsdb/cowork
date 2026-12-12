@@ -179,3 +179,6 @@ export interface LaunchCheckContext {
   readonly projectId: string;
   readonly flowAgent: FlowAgent;
 }
+
+/** One built-in command of the signed Factory preview. */
+export const PACKAGED_HOOK_SWITCH = '--cowork-factory-hook';

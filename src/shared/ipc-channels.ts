@@ -84,6 +84,9 @@ export const IPC = {
   FACTORY_END_AGENT: 'factory:end-agent',
   FACTORY_STOP_NOW: 'factory:stop-now',
   FACTORY_STOP_ALL_NOW: 'factory:stop-all-now',
+  /* Stop, which lets the running turn end and has the agent write its resume card. */
+  FACTORY_STOP: 'factory:stop',
+  FACTORY_STOP_ALL: 'factory:stop-all',
   FACTORY_WORKSPACE_CAPTURE_CLOSE: 'factory:workspace-capture-close',
   FACTORY_WORKSPACE_CLOSE_PANE: 'factory:workspace-close-pane',
   FACTORY_WORKSPACE_READ: 'factory:workspace-read',
@@ -96,6 +99,13 @@ export const IPC = {
   FACTORY_TERMINAL_EXIT: 'factory:terminal-exit',
   FACTORY_AGENT_OPENED: 'factory:agent-opened',
   FACTORY_TRAY_SEND: 'factory:tray-send',
+  /* The send queue (src/shared/factory-send-queue.ts): the window's text
+     send, its action on a queued item and its snapshot read, and the
+     snapshot main pushes to the window at each change (CHANGED). */
+  FACTORY_SEND_TYPE: 'factory:send-type',
+  FACTORY_SEND_QUEUE_ACT: 'factory:send-queue-act',
+  FACTORY_SEND_QUEUE_SNAPSHOT: 'factory:send-queue-snapshot',
+  FACTORY_SEND_QUEUE_CHANGED: 'factory:send-queue-changed',
   /* A relaunch that opens no page, as a restore at the start, confirmed its
      row: main pushes the session id, and a page already open reads the
      agent again. */

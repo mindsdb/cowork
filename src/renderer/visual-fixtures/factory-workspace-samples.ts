@@ -2,8 +2,12 @@ import { agent, ask, snapshot, workItem } from '../cowork/factory/inbox/inboxFix
 import type { PageDetail } from '../cowork/factory/library/pages';
 import { initialWorkspace, restoredLayout, workspaceReducer, type WorkspaceRoute } from '../cowork/factory/workspace/workspaceModel';
 import { savedWorkspace } from '../../shared/factory-workspace';
+import { SYNC_JOB_BRANCH, SYNC_JOB_ID } from './factory-sample-ids';
 
-const retry = workItem(12, { title: 'Add retry to the sync job', session_ids: ['build'], work_kind: 'feature', notes_page_id: 'note' });
+/* The sync job carries the ID the boards draw and the branch Factory names
+   for it with no ticket. */
+const retry = workItem(12, { id: SYNC_JOB_ID, title: 'Add retry to the sync job', session_ids: ['build'], work_kind: 'feature',
+  notes_page_id: 'note', branch: SYNC_JOB_BRANCH });
 const login = workItem(18, { title: 'Fix the flaky login test', session_ids: ['review'], work_kind: 'feature' });
 const question = workItem(2, { title: 'How do we store user sessions today?', session_ids: ['answer'],
   work_kind: 'general', flow_step: 'answer', agent_step: 'answer' });
@@ -24,12 +28,22 @@ export const workspaceSample = snapshot(sample);
    on its code, the others' on its plan, and G-MoveTab lists one fewer in
    progress and to-do. */
 const minutesBefore = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
-/* The last given weekday before today, 0 for Sunday, as a to-do's "added Mon" reads it. */
-function lastWeekday(day: number) {
+/* The last given weekday before today, 0 for Sunday, as a to-do's "added Mon"
+   reads it, moved `daysEarlier` days back. */
+function lastWeekday(day: number, daysEarlier = 0) {
   const at = new Date();
-  at.setDate(at.getDate() - ((at.getDay() - day + 7) % 7 || 7));
+  at.setDate(at.getDate() - ((at.getDay() - day + 7) % 7 || 7) - daysEarlier);
   return at.toISOString();
 }
+/* C-Details' sync job: its ticket, its repository, the branch the ticket
+   names and its draft PR, created on Monday. */
+export const detailsSample = snapshot({ ...sample, work_items: [{ ...retry,
+  sources: [{ provider: 'linear', ref: 'NW-128', url: 'https://linear.app/northwind/issue/NW-128' }],
+  repositories: [{ resource_id: 'res-mindsdb/cowork-server', repo: 'mindsdb/cowork-server', base_branch: 'main', branch_created_at: lastWeekday(1) }],
+  branch: 'feat/add-retry-sync-job',
+  prs: [{ repo: 'mindsdb/cowork-server', number: 812, branch: 'feat/add-retry-sync-job', session_id: 'build', linked_by: 'branch',
+    merge_after: [], state: 'draft', ci: 'passing' }],
+  created_at: lastWeekday(1) }, ...sample.work_items.slice(1)] });
 const loginStart = agent('login-start', login.id, { name: 'Start work', flow_agent: 'start_work', group: 'ended', state: 'done' });
 const retryStart = agent('retry-start', retry.id, { name: 'Start work', flow_agent: 'start_work', group: 'ended', state: 'done' });
 const loginBuild = agent('login-build', login.id, { group: 'ended', state: 'done' });
@@ -38,13 +52,16 @@ const running = ([
   { title: 'Document the Library tray', flow_step: 'start_work', agent_step: 'draft', minutes: 31 },
   { title: 'Speed up the test suite', flow_step: 'review', agent_step: 'push_fixes', minutes: 49 },
   { title: 'Login test is flaky on CI', flow_step: 'start_work', agent_step: 'draft', minutes: 5 },
-] as const).map(({ minutes, ...fields }, at) => ({
+] as const).map(({ minutes, ...fields }, at) => {
   /* In progress lists the latest change first: the board's order. */
-  item: workItem(30 + at, { ...fields, session_ids: ['running-' + at], changed_seq: 100 - at }),
-  agent: agent('running-' + at, 'wi_' + (30 + at), { flow_agent: fields.flow_step, state_since: minutesBefore(minutes) }),
-}));
+  const item = workItem(30 + at, { ...fields, session_ids: ['running-' + at], changed_seq: 100 - at });
+  return { item, agent: agent('running-' + at, item.id, { flow_agent: fields.flow_step, state_since: minutesBefore(minutes) }) };
+});
+/* To-dos lists the older to-do first. The flake's was added last Tuesday and
+   the deploy key's on the Monday before it, so the key's stays first on every
+   day of the week. */
 const todos = [
-  workItem(40, { title: 'Rotate the staging deploy key', item_type: 'todo', state: 'draft', flow_step: null, agent_step: null, created_at: lastWeekday(1) }),
+  workItem(40, { title: 'Rotate the staging deploy key', item_type: 'todo', state: 'draft', flow_step: null, agent_step: null, created_at: lastWeekday(2, 1) }),
   workItem(41, { title: 'Look into the login test flake', item_type: 'todo', state: 'draft', flow_step: null, agent_step: null, created_at: lastWeekday(2) }),
 ];
 export function boardSample(board: string) {
@@ -64,7 +81,7 @@ export const SIDE_BAR_BOARDS = ['R14-Nav-n3b', 'R14-Tabs', 'R14-OpenB', 'R14-Spl
 
 function page(id: string, title: string, body: string, kind: PageDetail['kind'], item = retry): PageDetail {
   return { page_id: id, title, kind, project_id: 'p1', project_name: 'engineering',
-    work_item_id: item.id, work_item_title: item.title, work_item_number: item.number,
+    work_item_id: item.id, work_item_title: item.title,
     writer_name: 'Build', writer_flow_agent: 'build', writer_session_id: 'build',
     updated_at: retry.updated_at, read_at: null, asked: null, path: id + '.md', version: 1, head_version: 1,
     trashed_at: null, purge_at: null, file_missing: false, file_state: 'ok', body_markdown: body };
@@ -109,6 +126,8 @@ export function boardLayout(board: string) {
     open({ kind: 'inbox' });
     return layout;
   }
+  /* The sync job's page alone, whose Details the fixture opens. */
+  if (board === 'C-Details') return layout;
   open(itemB);
   if (board === 'R14-Tabs' || board === 'R14-Light' || board === 'R14-OpenB') {
     open(finding);

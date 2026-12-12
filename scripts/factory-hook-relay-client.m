@@ -6,6 +6,7 @@
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdbool.h>
@@ -280,7 +281,18 @@ static bool read_credential(char credential[MaxCredential + 2], int64_t deadline
 static void run_cold(char **argv, int64_t wall_start, NSData *body, const char *credential) {
     char stamp[64];
     snprintf(stamp, sizeof(stamp), "COWORK_HOOK_START_MS=%lld", (long long)wall_start);
-    char *env[] = { "ELECTRON_RUN_AS_NODE=1", stamp, NULL };
+    char *env[] = { stamp, NULL, NULL };
+    char home[sizeof("HOME=") + PATH_MAX];
+    if (argv[3][0] == '/') {
+        env[1] = "ELECTRON_RUN_AS_NODE=1";
+    } else {
+        // The shim supplies the installing desktop's home, including when
+        // a relay disconnects before consuming a hook.
+        const char *value = getenv("HOME");
+        if (!value || value[0] != '/' || strlen(value) >= PATH_MAX) return;
+        snprintf(home, sizeof(home), "HOME=%s", value);
+        env[1] = home;
+    }
     if (body) {
         const uint8_t *bytes = body.bytes;
         size_t length = body.length;
@@ -365,7 +377,7 @@ int main(int argc, char **argv) {
     int64_t wall_start = now_ms(CLOCK_REALTIME);
     // argv: the relay's socket, the cold Electron and helper, then `claude`
     // and the session folder, or `codex` and the account's factory folder.
-    if (argc != 6 || argv[2][0] != '/' || argv[3][0] != '/' || argv[5][0] != '/' || strlen(argv[5]) > MaxFolder) return 0;
+    if (argc != 6 || argv[2][0] != '/' || (argv[3][0] != '/' && strcmp(argv[3], "--cowork-factory-hook") != 0) || argv[5][0] != '/' || strlen(argv[5]) > MaxFolder) return 0;
     if (strcmp(argv[4], "codex") == 0) return run_codex(argv, started, wall_start);
     if (strcmp(argv[4], "claude")) return 0;
 

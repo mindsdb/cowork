@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { WorkItemPart } from '../workItems';
-import { agent, ask, snapshot, workItem } from './inboxFixtures';
+import { agent, ask, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, countUpdates, withLatestProgress, type InboxSnapshot } from './inboxModel';
 
 function part(label: string, state: WorkItemPart['state']): WorkItemPart {
@@ -21,7 +21,7 @@ describe('the bar', () => {
   it('shows a day-one work item on Start work with the first of three segments running', () => {
     const day1 = snapshot({
       work_items: [workItem(12, { flow_step: 'start_work', agent_step: null, session_ids: ['s1'] })],
-      sessions: [agent('s1', 'wi_12', { name: 'Start work', flow_agent: 'start_work' })],
+      sessions: [agent('s1', workItemUuid(12), { name: 'Start work', flow_agent: 'start_work' })],
     });
     expect(agents(day1)).toEqual(['start_work', 'build', 'review']);
     expect(states(day1)).toEqual(['running', 'next', 'next']);
@@ -32,8 +32,8 @@ describe('the bar', () => {
     const plan = snapshot({
       work_items: [workItem(12, { flow_step: 'build', agent_step: 'plan', session_ids: ['s1', 'b1'] })],
       sessions: [
-        agent('s1', 'wi_12', { name: 'Start work', flow_agent: 'start_work', state: 'done', group: 'ended' }),
-        agent('b1', 'wi_12', { state: 'idle', group: 'idle' }),
+        agent('s1', workItemUuid(12), { name: 'Start work', flow_agent: 'start_work', state: 'done', group: 'ended' }),
+        agent('b1', workItemUuid(12), { state: 'idle', group: 'idle' }),
       ],
       open_asks: [ask('plan', { kind: 'plan_review', session_id: 'b1' })],
     });
@@ -44,7 +44,7 @@ describe('the bar', () => {
   it('reads waiting while the current agent waits on a prompt in its terminal, with no ask', () => {
     const trust = snapshot({
       work_items: [workItem(1, { session_ids: ['b1'] })],
-      sessions: [agent('b1', 'wi_1', { state: 'waiting_on_trust', group: 'needs_you' })],
+      sessions: [agent('b1', workItemUuid(1), { state: 'waiting_on_trust', group: 'needs_you' })],
     });
     expect(states(trust)).toEqual(['done', 'waiting', 'next']);
   });
@@ -68,7 +68,7 @@ describe('the bar', () => {
   it('reads all three done once Review has ended', () => {
     const done = snapshot({
       work_items: [workItem(1, { flow_step: 'review', agent_step: 'ask_for_reviews', session_ids: ['r1'] })],
-      sessions: [agent('r1', 'wi_1', { name: 'Review', flow_agent: 'review', state: 'done', group: 'ended' })],
+      sessions: [agent('r1', workItemUuid(1), { name: 'Review', flow_agent: 'review', state: 'done', group: 'ended' })],
     });
     expect(states(done)).toEqual(['done', 'done', 'done']);
   });
@@ -76,7 +76,7 @@ describe('the bar', () => {
   it('draws an idle current agent plain, as the board draws an idle Debug', () => {
     const idle = snapshot({
       work_items: [workItem(1, { work_kind: 'debug', flow_step: 'debug', agent_step: 'find_cause', session_ids: ['d1'] })],
-      sessions: [agent('d1', 'wi_1', { name: 'Debug', flow_agent: 'debug', state: 'stopped', group: 'stopped' })],
+      sessions: [agent('d1', workItemUuid(1), { name: 'Debug', flow_agent: 'debug', state: 'stopped', group: 'stopped' })],
     });
     expect(states(idle)).toEqual(['done', 'idle', 'next']);
   });
@@ -85,8 +85,8 @@ describe('the bar', () => {
     const rerun = snapshot({
       work_items: [workItem(1, { session_ids: ['b1', 'b2'] })],
       sessions: [
-        agent('b1', 'wi_1', { state: 'done', group: 'ended' }),
-        agent('b2', 'wi_1', { state: 'idle', group: 'idle' }),
+        agent('b1', workItemUuid(1), { state: 'done', group: 'ended' }),
+        agent('b2', workItemUuid(1), { state: 'idle', group: 'idle' }),
       ],
     });
     expect(states(rerun)).toEqual(['done', 'idle', 'next']);
@@ -147,7 +147,7 @@ describe('the parts count', () => {
 describe('a held list', () => {
   const at = (step: string, extra: Partial<InboxSnapshot> = {}) => snapshot({
     work_items: [workItem(1, { agent_step: step, session_ids: ['b1'] }), workItem(2, { session_ids: ['b2'] })],
-    sessions: [agent('b1', 'wi_1'), agent('b2', 'wi_2')],
+    sessions: [agent('b1', workItemUuid(1)), agent('b2', workItemUuid(2))],
     ...extra,
   });
 
@@ -156,7 +156,7 @@ describe('a held list', () => {
     const latest = buildEntries(at('code'));
     expect(countUpdates(held, latest)).toBe(0);
     const shown = withLatestProgress(held, latest);
-    expect(shown.map(entry => entry.item.id)).toEqual(['wi_1', 'wi_2']);
+    expect(shown.map(entry => entry.item.id)).toEqual([workItemUuid(1), workItemUuid(2)]);
     expect(shown[0].progress.step).toBe('code');
     expect(shown[0].item.agent_step).toBe('plan');
   });

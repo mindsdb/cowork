@@ -28,7 +28,7 @@ import {
 } from '../../shared/factory-worktree';
 import type { PtyHostForeground } from '../../shared/user-terminal';
 import type { ClaudeProcess } from './agent-list';
-import type { StopTerminal } from './agent-stop';
+import { STOP_PROMPT_NOT_TYPED, typeStopPrompt, type StopTerminal } from './agent-stop';
 import { buildAskRules } from './ask-rules';
 import type { FactoryBranch } from './branch';
 import type { LaunchPreflight } from './launch-checks';
@@ -67,7 +67,7 @@ import { mayTakeBack, type EditorMode, type PromptInput, type RedirectCounter, t
 import { RESTORE_WATCHES_MAX, type RestoreArm, type RestoreReportKind } from './restore-watch';
 import type { ClaudeHookSeen } from './cowork-hook';
 import { ENTER_WRITE_WINDOW_MS } from './hook-relay';
-import type { TerminalWriteReceipt, TypingHarness, TypingTarget } from './terminal-typing';
+import type { TerminalWriteReceipt, TypingClock, TypingHarness, TypingTarget } from './terminal-typing';
 import type { PrepareRequest, ReleaseResult, WorktreesFailure, WorktreesResult, WorktreesSuccess } from './worktrees';
 import { coworkToolsFor, type SideloadDelivery, type SweepLaunch } from './worktree-sideload';
 
@@ -222,7 +222,8 @@ export interface PtyHost {
      epoch, from which the host refuses it the same way. */
   writeWithReceipt(data: string, restore?: RestoreArm, enterBy?: number): Promise<TerminalWriteReceipt>;
   /* The screen as the host's headless mirror renders it once every chunk the
-     host got so far is parsed, or why there is none (claude-screen.ts). */
+     host got so far is parsed and no frame Claude Code draws is open
+     (pty-host-screen.ts), or why there is none (claude-screen.ts). */
   readScreen(): Promise<ScreenRead>;
   /* Updates the host's restore watches. */
   updateRestoreWatch(update: RestoreWatchUpdate): void;
@@ -362,6 +363,12 @@ export interface FactoryLauncherDeps {
   readonly readEditorMode: (request: EditorModeRequest) => Promise<EditorMode>;
   readonly quitting: () => boolean;
   readonly emit: (event: LauncherEvent) => void;
+  /* Called when the session's current tab ended outside a quit or a stop
+     that keeps its row, with `resumable` as ended() computes it, and when
+     End agent ended the agent, with false, once the sidecar recorded the
+     end. The send queue (send-queue.ts) keeps a resumable agent's items and
+     drains the others. A call may repeat for one end. */
+  readonly agentEnded?: (sessionId: string, resumable: boolean) => void;
   /* Called when a `claude` spawns or exits, so the agent-list poll
      (agent-list.ts) starts and stops with them. */
   readonly claudeProcessesChanged?: () => void;
@@ -420,6 +427,12 @@ export interface TypingTerminal extends TypingTarget {
 
 /* Why factory-m0 holds a writer's input (TypingTerminal.inputHold). */
 export type InputHold = 'writer_paused' | 'keys_waiting';
+
+/* The clock Cowork's typing into a terminal runs on (terminal-typing.ts). */
+export const TYPING_CLOCK: TypingClock = {
+  now: () => performance.now(),
+  sleep: (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }),
+};
 
 export interface FactoryLauncher {
   stopTerminal(sessionId: string): StopTerminal | null;
@@ -1254,6 +1267,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     tab.keptForStartAgain = trustStep && cause === 'alone' && current && !quitting;
     tab.info = { ...tab.info, running: false, exitCode, resumable };
     if (current && tab.rowState === 'confirmed' && deps.currentScope() === tab.scope) deps.emit({ type: 'exit', sessionId, exitCode, resumable });
+    if (current && !quitting) deps.agentEnded?.(sessionId, resumable);
     const host = tab.host;
     tab.host = null;
     tab.env = {};
@@ -2176,6 +2190,9 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     if (!recorded.ok && (recorded.status === null || recorded.status >= 500)) recorded = await deps.client.endSession(sessionId, askIds);
     if (!recorded.ok) return { ok: false, reason: recorded.reason };
     endedSessions.add(sessionId);
+    /* The agent can't come back, so its send queue drains before its
+       process stops, whatever state its tab is in. */
+    deps.agentEnded?.(sessionId, false);
     extraFolderNotices.delete(sessionId);
     // The end closed the launch, so the sidecar answers a launch failure still
     // queued for it with 404 at every retry and every later start. It goes,
@@ -2595,7 +2612,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     }
   }
 
-  return {
+  const launcher: FactoryLauncher = {
     /* A Codex tab's checkouts add the first launch's checks before the go
        (codexFirstRead()), so the window keeps Start off for a checkout
        Codex doesn't trust or whose config the launch refuses, and shows the
@@ -2707,8 +2724,14 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
          authority takes Cowork's stop key as it takes the user's own Esc or
          Ctrl+C (INTERRUPT_KEYS): the key drops the waiting keys and goes. */
       const current = () => currentTab(sessionId) === tab && tab.host === host && !tab.frozen;
+      const harness = tab.info.harness ?? 'claude_code';
       return {
-        harness: tab.info.harness ?? 'claude_code',
+        harness,
+        /* Types through this tab's typing terminal, as a tray send does. */
+        typePrompt(text, prompt) {
+          const typing = current() ? launcher.typingTerminal(sessionId) : null;
+          return typing ? typeStopPrompt(typing, harness, text, TYPING_CLOCK, prompt) : Promise.resolve(STOP_PROMPT_NOT_TYPED);
+        },
         writeKey(key) {
           if (!current()) return false;
           tab.pendingInput = undefined;
@@ -2920,4 +2943,5 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     },
     stopCount: () => stopEpoch,
   };
+  return launcher;
 }
