@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { EndAgentResult, EngineAgentInfo, HostedAgentInfo, ResumeResult, TerminalChunk } from '../../../../shared/factory-launch';
+import type { EndAgentResult, EngineAgentInfo, HostedAgentInfo, ResumeResult, StartAgainRow, TerminalChunk } from '../../../../shared/factory-launch';
 import type { WorktreeAuthority, WorktreeCall } from '../../../../shared/factory-worktree';
 
 vi.mock('../../api', () => ({ authFetch: vi.fn(), BASE: 'http://localhost/api/v1' }));
@@ -13,7 +13,7 @@ const launch = vi.hoisted(() => ({
   setVisible: vi.fn(async () => {}),
   endAgent: vi.fn<(sessionId: string, askIds: readonly string[] | null) => Promise<EndAgentResult>>(async () => ({ ok: true })),
   resumeAgent: vi.fn<(sessionId: string) => Promise<ResumeResult>>(async () => ({ ok: true })),
-  startAgain: vi.fn<(sessionId: string, launchSeq?: number) => Promise<ResumeResult>>(async () => ({ ok: true })),
+  startAgain: vi.fn<(sessionId: string, row?: StartAgainRow) => Promise<ResumeResult>>(async () => ({ ok: true })),
   /* A writer holds its branch's folder, so its page shows no reclaim line. */
   worktreeAuthority: vi.fn<(sessionId: string) => Promise<WorktreeCall<WorktreeAuthority>>>(async () => ({ kind: 'ok', value: {
     authorized: true, held_by: null, holder_session_id: null, holder_busy: false, holder_background: false, holder_state_since: null,
@@ -128,6 +128,8 @@ beforeEach(() => {
 
 const TRUST_BAND = 'Codex asks you before each git push and GitHub write only once it trusts Cowork’s hooks. '
   + 'Pick “Trust all and continue” in Codex, or trust them in /hooks, then start it again. Codex opened with no start line.';
+/* A trust step opened in place of a resume owes no start line: its Start again resumes the conversation. */
+const RESUME_BAND = TRUST_BAND.replace('Codex opened with no start line.', 'Start again resumes its conversation.');
 
 describe('the agent lines', () => {
   it('name the version, model, effort, ultracode and permission mode', () => {
@@ -952,6 +954,14 @@ describe("the Terminal's lines", () => {
     expect(screen.queryByRole('button', { name: 'Start again' })).toBeNull();
   });
 
+  it("say that a trust step opened in place of a resume resumes the conversation, and never that it owes a start line", async () => {
+    await shown({ ...CODEX, trustStep: true, resumesConversation: true });
+    expect(band()).toBeNull();
+    const trust = screen.getByRole('status', { name: RESUME_BAND });
+    expect(within(trust).getByRole('button', { name: 'Start again' })).toBeEnabled();
+    expect(screen.queryByText(/no start line/)).toBeNull();
+  });
+
   it('show the trust step first, with Start again, which starts the agent with its start line in the same tab', async () => {
     let answer!: (result: ResumeResult) => void;
     launch.startAgain.mockImplementationOnce(() => new Promise(done => { answer = done; }));
@@ -1057,12 +1067,37 @@ describe("the Terminal's lines", () => {
     expect(band()).toBeNull();
   });
 
+  it('promise no ask in a folder Cowork wrote no rules into, and say that Start again resumes, for a trust step opened in place of a resume', async () => {
+    await shown({ ...CODEX, trustStep: true, noWriteAsks: true, resumesConversation: true });
+    const line = 'Codex runs Cowork’s hooks only once it trusts them. Pick “Trust all and continue” in Codex, or trust them in /hooks, '
+      + 'then start it again. Cowork made no worktree for this agent, so Codex won’t ask you before a git push or GitHub write here. '
+      + 'Start again resumes its conversation.';
+    const trust = screen.getByRole('status', { name: line });
+    expect(within(trust).getByRole('button', { name: 'Start again' })).toBeEnabled();
+    expect(screen.queryByRole('status', { name: RESUME_BAND })).toBeNull();
+    expect(band()).toBeNull();
+    expect(screen.queryByText(/no start line/)).toBeNull();
+  });
+
   it('drop the trust step once the agent was ended', async () => {
-    const ended = inboxWith(snapshot({ work_items: [item], sessions: [{ ...agentRow, harness: 'codex_tab', group: 'ended', state: 'done' }] }));
-    await shown({ ...CODEX, trustStep: true, running: false, exitCode: null }, ended);
+    const ended = inboxWith(snapshot({ work_items: [item], sessions: [{ ...agentRow, harness: 'codex_tab', group: 'ended', state: 'done', line_code: 'ended_by_user' }] }));
+    await shown({ ...CODEX, trustStep: true, running: false, exitCode: 137 }, ended);
+    expect(screen.getByRole('status')).toHaveTextContent('Ended');
     expect(band()).toBeNull();
     expect(screen.queryByRole('button', { name: 'Start again' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'End agent' })).toBeNull();
+  });
+
+  it.each([
+    ['done', 'done', 0],
+    ['failed', 'failed_exit', 1],
+  ] as const)('show the exit code, not Ended, for a %s row the user did not end', async (rowState, lineCode, code) => {
+    const exited = inboxWith(snapshot({ work_items: [item], sessions: [{
+      ...agentRow, harness: 'codex_tab', group: rowState === 'done' ? 'ended' : 'stopped', state: rowState, line_code: lineCode,
+    }] }));
+    await shown({ ...CODEX, running: false, exitCode: code }, exited);
+    expect(screen.getByRole('status')).toHaveTextContent(`Exited with code ${code}`);
+    expect(screen.getByRole('status')).not.toHaveTextContent('Ended');
   });
 
   const LINE = 'Fix the flaky login test. Load your Factory skills.';
@@ -1094,6 +1129,8 @@ describe("the Terminal's lines", () => {
 describe("a Codex tab's trust step that stopped before Cowork restarted", () => {
   /* This run holds no tab of the agent, so the Terminal reads its row. */
   const stopped = { harness: 'codex_tab', trust_step: true, owes_start_line: true, state: 'stopped', group: 'stopped', launch_seq: 41 } as const;
+  /* The Stopped row a trust step opened in place of a resume leaves at its own exit. */
+  const inPlace = { ...stopped, owes_start_line: false, action_code: 'resume' } as const;
   const band = () => screen.queryByRole('status', { name: TRUST_BAND });
   const unavailable = () => screen.queryByText('This agent’s Terminal is unavailable.');
   async function shown(row: Partial<typeof agentRow>) {
@@ -1111,7 +1148,7 @@ describe("a Codex tab's trust step that stopped before Cowork restarted", () => 
     expect(unavailable()).toBeNull();
     expect(screen.getByRole('button', { name: 'End agent' })).toBeVisible();
     await userEvent.click(within(trust).getByRole('button', { name: 'Start again' }));
-    expect(launch.startAgain).toHaveBeenCalledExactlyOnceWith(AGENT.sessionId, 41);
+    expect(launch.startAgain).toHaveBeenCalledExactlyOnceWith(AGENT.sessionId, { launchSeq: 41, intent: 'start_again' });
     expect(within(trust).getByRole('button', { name: 'Start again' })).toBeDisabled();
     act(() => {
       for (const listener of launch.opened) listener({ ...AGENT, harness: 'codex_tab', launchSeq: 42 });
@@ -1124,7 +1161,36 @@ describe("a Codex tab's trust step that stopped before Cowork restarted", () => 
     launch.startAgain.mockResolvedValueOnce({ ok: true });
     await shown({ ...stopped, trust_step: false, state: 'failed' });
     await userEvent.click(within(band()!).getByRole('button', { name: 'Start again' }));
-    expect(launch.startAgain).toHaveBeenCalledExactlyOnceWith(AGENT.sessionId, 41);
+    expect(launch.startAgain).toHaveBeenCalledExactlyOnceWith(AGENT.sessionId, { launchSeq: 41, intent: 'start_again' });
+  });
+
+  /* A trust step desktop main opened in place of a restore's, Resume's or
+     Reopen's `codex resume` owes no start line. Its exit leaves the row
+     Stopped with Resume's action, and Start again resumes the conversation
+     on the row's launch. */
+  it('offers Start again that resumes the conversation after a trust step opened in place of a resume', async () => {
+    launch.startAgain.mockImplementationOnce(() => new Promise(() => {}));
+    await shown(inPlace);
+    expect(band()).toBeNull();
+    const trust = screen.getByRole('status', { name: RESUME_BAND });
+    expect(trust).toHaveTextContent(RESUME_BAND);
+    expect(unavailable()).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'End agent' })).toBeVisible();
+    await userEvent.click(within(trust).getByRole('button', { name: 'Start again' }));
+    expect(launch.startAgain).toHaveBeenCalledExactlyOnceWith(AGENT.sessionId, { launchSeq: 41, intent: 'resume' });
+    expect(within(trust).getByRole('button', { name: 'Start again' })).toBeDisabled();
+    act(() => {
+      for (const listener of launch.opened) listener({ ...AGENT, harness: 'codex_tab', launchSeq: 42 });
+    });
+    expect(screen.queryByRole('status', { name: RESUME_BAND })).toBeNull();
+    expect(screen.getByTestId('terminal')).toBeVisible();
+  });
+
+  it('sends the start line when a trust step row still owes it, though its action is Resume', async () => {
+    await shown({ ...inPlace, owes_start_line: true });
+    await userEvent.click(within(band()!).getByRole('button', { name: 'Start again' }));
+    expect(launch.startAgain).toHaveBeenCalledExactlyOnceWith(AGENT.sessionId, { launchSeq: 41, intent: 'start_again' });
   });
 
   it('leaves a short line when main refuses Start again, and keeps it on', async () => {
@@ -1136,7 +1202,13 @@ describe("a Codex tab's trust step that stopped before Cowork restarted", () => 
   });
 
   it.each([
-    ['a row whose launch owes no start line', { ...stopped, owes_start_line: false }],
+    ['a trust step row that owes no start line and offers no Resume', { ...stopped, owes_start_line: false }],
+    ['an ordinary Stopped row with no trust step', { ...inPlace, trust_step: false }],
+    ['an ordinary Failed row with no trust step', { ...inPlace, trust_step: false, state: 'failed' }],
+    ['a Failed trust step row that owes no start line', { ...inPlace, state: 'failed' }],
+    ['a trust step row still waiting on the trust step', { ...inPlace, state: 'waiting_on_trust', group: 'needs_you' }],
+    ['an in-place trust step row with no launch', { ...inPlace, launch_seq: null }],
+    ["Claude Code's Stopped row", { ...inPlace, harness: 'claude_code' }],
     ['a row that is not stopped', { ...stopped, state: 'working', group: 'working' }],
     ['an ended row', { ...stopped, state: 'done', group: 'ended' }],
     ['a row with no launch', { ...stopped, launch_seq: null }],

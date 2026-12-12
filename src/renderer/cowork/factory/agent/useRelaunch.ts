@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { diagnostic } from '../../../../shared/diagnostics';
-import type { ResumeFailure } from '../../../../shared/factory-launch';
+import type { ResumeFailure, StartAgainRow } from '../../../../shared/factory-launch';
 import { factoryLaunch } from '../../../platform/host';
 
 /* Each relaunch's call on desktop main, and the diagnostic a thrown call logs. */
@@ -24,14 +24,16 @@ export interface Relaunch {
  * in the same Terminal. A click keeps its button off until desktop main's new
  * launch reaches the tab with its own launch sequence, so a second click
  * can't ask again; a refusal leaves a short line beside it. The agent's tab
- * holds both, so hiding its Terminal keeps a pending click. `rowLaunchSeq`
- * is the launch the agent's row names, which Start again sends when this run
- * holds no tab of the agent, as after a restart; desktop main relaunches
- * that launch, and the sidecar refuses it when it owes no start line. A
- * refusal for a missing extra folder keeps the folder, so the line names it.
+ * holds both, so hiding its Terminal keeps a pending click. `row` is the
+ * launch the agent's row names and the intent that row needs
+ * (stoppedStartAgain() in ../inbox/inboxModel.ts), which Start again sends
+ * when this run holds no tab of the agent, as after a restart; desktop main
+ * relaunches that launch with that intent, and the sidecar refuses an
+ * intent the launch doesn't take. A refusal for a missing extra folder
+ * keeps the folder, so the line names it.
  */
 export function useRelaunch(sessionId: string, launchSeq: number | undefined, call: keyof typeof FAILURE_CODES,
-  rowLaunchSeq?: number): Relaunch {
+  row: StartAgainRow | null = null): Relaunch {
   const [attempt, setAttempt] = useState<{
     launchSeq: number | undefined; state: 'pending' | 'failed'; reason: ResumeFailure | null; missingFolder: string | null;
   } | null>(null);
@@ -46,7 +48,7 @@ export function useRelaunch(sessionId: string, launchSeq: number | undefined, ca
     let reason: ResumeFailure | null = null;
     let missingFolder: string | null = null;
     try {
-      const sent = rowLaunchSeq === undefined ? factoryLaunch[call]?.(sessionId) : factoryLaunch[call]?.(sessionId, rowLaunchSeq);
+      const sent = row === null ? factoryLaunch[call]?.(sessionId) : factoryLaunch[call]?.(sessionId, row);
       const result = await sent;
       ok = result?.ok === true;
       if (result && !result.ok) {

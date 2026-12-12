@@ -396,6 +396,10 @@ describe('shared ask outcomes and controls', () => {
     /* The sidecar withdraws a writer's open Plan ask when the writer reports a revised plan. */
     view.rerender(list([{ ...refused, state: 'withdrawn', withdrawal_reason: 'Plan revised' }]));
     expect(screen.getByText(/· Plan revised$/)).toBeVisible();
+    /* The sidecar withdraws a Codex tab writer's open Plan ask when the tab moves to another conversation. */
+    view.rerender(list([{ ...refused, harness: 'codex_tab', state: 'withdrawn', withdrawal_reason: 'Conversation changed' }]));
+    expect(screen.getByText(/· Conversation changed$/)).toBeVisible();
+    expect(screen.queryByText(/· Withdrawn$/)).toBeNull();
     view.rerender(list([{ ...refused, state: 'withdrawn', withdrawal_reason: 'Unknown reason' }]));
     expect(screen.getByText(/· Withdrawn$/)).toBeVisible();
   });
@@ -841,6 +845,13 @@ it.each<[string, 'build' | 'debug' | 'review', string]>([
   expect(planBody(codexPlanText)).toBeVisible();
   expect(planBody(codexPlanText)).toHaveClass('whitespace-pre-wrap');
   expect(screen.queryByRole('list')).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: 'Approve plan' }));
+  expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'approve_review_edits', opened_seq: 23 });
+});
+
+it.each(['build', 'debug', 'review'] as const)('approves the current hosted Codex %s plan', async (role) => {
+  render(list([{ ...codexPlan(role), harness: 'codex_tab' }]));
+  expect(planBody(codexPlanText)).toBeVisible();
   await userEvent.click(screen.getByRole('button', { name: 'Approve plan' }));
   expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'approve_review_edits', opened_seq: 23 });
 });

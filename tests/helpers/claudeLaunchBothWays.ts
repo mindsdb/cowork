@@ -92,7 +92,7 @@ function relaunchAnswer(worktree: string, otherWorktree: string): ClaudeRelaunch
     model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, resume_effort: 'high', resume_model: null, permission_pick: null,
     permission_mode: null, conversation_empty: false, memory_md: '# Rules\n',
     plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }], tab_open: true, ports: {}, sideload_locked: false,
-    start_line: null, trust_step: false, ask_first: false, pick_hint: null, extra_folders: [],
+    start_line: null, trust_step: false, ask_first: false, plan_approved: false, pick_hint: null, extra_folders: [],
   };
 }
 
