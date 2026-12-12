@@ -924,6 +924,7 @@
     "statsHint": "누가 얼마나 오래 봤는지",
     "askChange": "편집",
     "askChangeHint": "변경 요청",
+    "voiceHint": "음성으로 변경 요청",
     "commentsOpen": "댓글, 열린 댓글 {count}개",
     "openChat": "채팅 열기",
     "openChatHint": "미리 보기를 닫고 이 항목을 만든 채팅으로 이동합니다",

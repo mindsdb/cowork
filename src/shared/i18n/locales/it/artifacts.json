@@ -924,6 +924,7 @@
     "statsHint": "Chi l’ha visto e per quanto tempo",
     "askChange": "Modifica",
     "askChangeHint": "Chiedi una modifica",
+    "voiceHint": "Chiedi modifiche a voce",
     "commentsOpen": "Commenti, {count} aperti",
     "openChat": "Apri chat",
     "openChatHint": "Chiudi l’anteprima e vai alla chat in cui è stato creato",

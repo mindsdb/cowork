@@ -26519,6 +26519,40 @@
       "text": "daaf36f2381b"
     }
   },
+  "artifacts:rail.voiceHint": {
+    "de": {
+      "from": "a3af4161b376",
+      "text": "6ec9ea131e1b"
+    },
+    "es": {
+      "from": "a3af4161b376",
+      "text": "9cdb5ed67c83"
+    },
+    "fr": {
+      "from": "a3af4161b376",
+      "text": "a87278863773"
+    },
+    "it": {
+      "from": "a3af4161b376",
+      "text": "032797e0287f"
+    },
+    "ja": {
+      "from": "a3af4161b376",
+      "text": "890f9b3d23ae"
+    },
+    "ko": {
+      "from": "a3af4161b376",
+      "text": "bbc0eea87a59"
+    },
+    "pt-BR": {
+      "from": "a3af4161b376",
+      "text": "f0b167acfb44"
+    },
+    "zh-CN": {
+      "from": "a3af4161b376",
+      "text": "858c968035a7"
+    }
+  },
   "artifacts:refPill.open": {
     "de": {
       "from": "7944e5ee09b9",

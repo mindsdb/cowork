@@ -96,6 +96,7 @@ import { canPreviewDocument, documentPreviewType } from '../../preview/kinds';
 import { useTranslation } from '../../../lib/i18n';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
 import { htmlText, showArtifactOnScreen } from '../../lib/voice/screenArtifacts';
+import { useVoiceCallContext } from '../../lib/voice/voiceCallContext';
 import { showWidgetOnScreen } from '../../lib/voice/screenWidgets';
 import './artifactWorkspace.css';
 import {
@@ -341,7 +342,10 @@ export function ArtifactViewer({
   // only: Live edit's in-page editing and pinning comments onto the page
   // don't fit there, so neither is offered. The rail's Edit tab takes the
   // person to the bar instead.
-  const { isNarrow: compact } = useBreakpoint();
+  const { isNarrow: compact, isMobile: phone } = useBreakpoint();
+  // The voice call's button, with every rule the app's other call buttons
+  // keep, and its card while a call is up: the viewer covers the floating one.
+  const { shortcut: callShortcut, card: callCard } = useVoiceCallContext();
   const sidePanelId = useId();
   const { layout, toggle: toggleLayout, modalProps } = useViewerModal(open);
   // The bar takes the caret when the viewer opens (QuickEditBar), once per open.
@@ -744,6 +748,9 @@ export function ArtifactViewer({
      shows, read when the operator asks. */
   const onScreenRef = useRef(null);
   onScreenRef.current = { artifact, textPreview, previewDoc, textExt };
+  // What a change asked for by voice needs (set where the ask bar's
+  // controller is made, below): the call asks the way the bar does.
+  const voiceChangeRef = useRef(null);
   useEffect(() => {
     if (!open || !artifact) return undefined;
     return showArtifactOnScreen(() => {
@@ -758,6 +765,15 @@ export function ArtifactViewer({
       if (source) visible = htmlText(source.html);
       const type = shown.type || (ext || artifactExtension(shown.path || '')).replace(/^\./, '');
       return { title: shown.title || shown.path?.split('/').pop() || '', type, text: visible, reading: Boolean(source?.reading) };
+    }, (request) => {
+      const change = voiceChangeRef.current;
+      if (!change?.can) return null;
+      // Unsaved Live edit text: a change would land on top of it, which the
+      // bar asks about first. The call can't, so it says so.
+      if (change.dirty) throw new Error('This artifact has unsaved edits. Ask the user to save or discard them first.');
+      change.send(request);
+      return `Asked for the change to "${change.title}". Tell the user in a few words that it is being made, `
+        + 'and they will see it in the preview.';
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, artifact?.path]);
@@ -1367,6 +1383,12 @@ export function ArtifactViewer({
       void setCommentStatus(threadId, 'open');
     },
   });
+  const voiceChangeTitle = artifact?.title || artifact?.path?.split('/').pop() || '';
+  const quickEditSend = quickEdit.send;
+  const workspaceDirty = !!workspace.dirty;
+  useEffect(() => {
+    voiceChangeRef.current = { can: canQuickEdit, dirty: workspaceDirty, send: quickEditSend, title: voiceChangeTitle };
+  }, [canQuickEdit, workspaceDirty, quickEditSend, voiceChangeTitle]);
 
   // The publish review's choices (ENG-4409). Publish this change re-publishes
   // the draft to the same link with the same access (usePublish update), then
@@ -1934,7 +1956,9 @@ export function ArtifactViewer({
     setTextSelection,
   };
 
-  const headerLayout = {
+  // A phone's viewer is always full screen (a sheet, ui/Modal), so it offers
+  // no maximize or restore.
+  const headerLayout = phone ? null : {
     ...layout,
     onToggle: toggleLayout,
   };
@@ -2129,10 +2153,21 @@ export function ArtifactViewer({
         <ViewerModeRail
           label={t('rail.ariaLabel')}
           tabs={railTabs}
+          tools={callShortcut ? [{
+            id: 'voice',
+            icon: Ico.voice(16),
+            label: callShortcut.label,
+            description: callShortcut.onClick && !callShortcut.live ? t('rail.voiceHint') : '',
+            live: Boolean(callShortcut.live),
+            disabled: Boolean(callShortcut.disabled),
+            onSelect: callShortcut.onClick,
+          }] : []}
           actions={openChatAction ? [openChatAction] : []}
           panelId={sidePanelId}
         />
       </div>
+
+      {callCard && <div className="artifact-viewer-call">{callCard}</div>}
 
       {canQuickEdit && (
         <QuickEditBar
