@@ -129,7 +129,8 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_library_preferences.py tests/test_window_proof_pin.py tests/test_window_proof_matrix.py \
 	  tests/factory/test_start_box.py tests/factory/test_launch_go.py \
 	  tests/factory/test_hosted_tab_relaunch.py tests/factory/test_hosted_tab_restorable.py tests/factory/test_stop_effort.py \
-	  tests/factory/test_codex_tab.py \
+	  tests/factory/test_codex_tab.py tests/factory/test_codex_hook_adapter.py tests/factory/test_codex_tab_handoffs.py \
+	  tests/factory/test_engine_plan_go.py \
 	  tests/factory/test_session_end.py tests/factory/test_hosted_tab_end.py \
 	  tests/factory/test_permission_setting.py tests/factory/test_go_records.py \
 	  tests/factory/test_coordinator.py tests/factory/test_worktrees.py tests/factory/test_branch_worktrees.py \

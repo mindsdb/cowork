@@ -218,7 +218,7 @@ describe("a Codex tab's repository trust", () => {
     /* No read names the Codex tab before the Project's checkouts are known. */
     expect(host.preflight).not.toHaveBeenCalled();
     await act(async () => { answer(repositories); });
-    expect(await screen.findByText(/^Codex will ask whether to trust this repository as the tab opens\. Pick “Trust and continue”/)).toBeVisible();
+    expect(await screen.findByText(/^Codex will ask whether to trust this folder as the tab opens\. Pick “Trust and continue”/)).toBeVisible();
     expect(host.preflight.mock.calls).toEqual([['codex_tab', [{ path: '~/src/b', baseRef: null, includeCopy: false }]]]);
     fireEvent.click(screen.getByRole('button', { name: 'Start anyway' }));
     await waitFor(() => expect(start).toHaveBeenCalledExactlyOnceWith(codex, null, expect.any(AbortSignal), undefined, { acknowledgedWarnings: [unknown] }, [{ path: '~/src/b', baseRef: null, includeCopy: false }]));

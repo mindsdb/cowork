@@ -53,6 +53,7 @@ vi.mock('../lib/workspaceSelectorFlag', () => workspaceFlag);
 const render = (ui, options) => rtlRender(ui, { wrapper: ToastProvider, ...options });
 
 import Sidebar from './Sidebar';
+import { HubUsageContext } from '../lib/hubUsageContext';
 import { deriveUpdateBanner } from '../../../shared/update-banner';
 import { reset as resetOnboarding } from './onboarding/onboardingStore';
 import { EMPTY_UPDATE_INPUT, coordinateUpdates, legacyOtaInput } from '../../../shared/update-coordinator';
@@ -119,6 +120,56 @@ describe('Factory in the side bar', () => {
     } finally {
       hostMock.isWeb = true;
     }
+  });
+});
+
+describe('Factory in the side bar: the usage gauge', () => {
+  /* A reachable MindsHub read with 5% of the free allowance left, so the gauge
+     has a figure to draw in either workspace. Signed in too: the gauge mounts
+     only beside the account, so a signed-out side bar draws none on any route. */
+  const hubUsage = {
+    providerType: 'minds-cloud',
+    usage: {
+      reachable: true,
+      freeTokens: { limit: 100, remaining: 5, resetsAt: '2099-09-11T12:00:00Z' },
+      balance: null,
+      autoTopUp: null,
+    },
+  };
+  const sidebar = (props) => (
+    <HubUsageContext.Provider value={hubUsage}>
+      <Sidebar {...baseProps} serverOnline showFactory onToggleCollapsed={vi.fn()}
+        factoryBody={<div>Factory body</div>} factoryRail={<div>Factory rail</div>} {...props} />
+    </HubUsageContext.Provider>
+  );
+  const gauge = () => screen.queryByRole('button', { name: /^Usage:/ });
+
+  beforeEach(() => {
+    getAccessTokenMock.mockResolvedValue(
+      jwt({ name: 'Hazem Ahmed', email: 'hazem@example.com', active_organization: { displayName: 'MindsDB' } })
+    );
+  });
+
+  afterEach(() => {
+    getAccessTokenMock.mockResolvedValue(null);
+  });
+
+  it.each([false, true])('draws the gauge in Cowork and Code and none in Factory, beside the same account (collapsed = %s)', async collapsed => {
+    const account = collapsed ? 'Account' : /Hazem Ahmed/;
+    const view = render(sidebar({ collapsed }));
+    await screen.findByRole('button', { name: account });
+    /* Collapsed, the gauge is the rail's ring; wide, the bar above the account row. */
+    const drawn = collapsed ? 'usage-gauge__rail-btn' : 'usage-gauge__bar';
+    expect(gauge()).toHaveClass(drawn);
+
+    view.rerender(sidebar({ collapsed, activeWorkspace: 'factory' }));
+    expect(screen.getByText(collapsed ? 'Factory rail' : 'Factory body')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: account })).toBeInTheDocument();
+    expect(gauge()).toBeNull();
+
+    view.rerender(sidebar({ collapsed, activeWorkspace: 'code' }));
+    expect(screen.getByRole('button', { name: account })).toBeInTheDocument();
+    expect(gauge()).toHaveClass(drawn);
   });
 });
 

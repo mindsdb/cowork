@@ -26,7 +26,8 @@
  * Two variables are added: CLAUDE_CODE_DISABLE_AGENT_VIEW=1, which turns off
  * ←, /background and "Move to background and exit", so the session can't
  * outlive its pty; and CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1, which
- * loads the CLAUDE.md files of each extra repository passed with --add-dir.
+ * loads the CLAUDE.md files of each folder passed with --add-dir: the other
+ * repositories' worktrees and the Project's extra folders.
  *
  * The result holds the user's own credentials. It stays in desktop main's
  * memory: nothing here logs it, stores it or sends it to the window.

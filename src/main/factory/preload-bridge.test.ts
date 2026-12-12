@@ -187,7 +187,7 @@ describe('factoryLaunchBridge', () => {
 
     await expect(bridge.resumeAgent?.('s1')).resolves.toBe(`answer from ${IPC.FACTORY_RESUME_AGENT}`);
     await bridge.startAgain?.('s1');
-    await bridge.startAgain?.('s1', 43);
+    await bridge.startAgain?.('s1', { launchSeq: 43, intent: 'resume' });
     await bridge.restoreCard?.();
     await bridge.dismissRestoreCard?.();
     await bridge.quitAskShown?.('quit-1');
@@ -197,7 +197,7 @@ describe('factoryLaunchBridge', () => {
     expect(ipc.invoke.mock.calls).toEqual([
       [IPC.FACTORY_RESUME_AGENT, 's1'],
       [IPC.FACTORY_START_AGAIN, 's1'],
-      [IPC.FACTORY_START_AGAIN, 's1', 43],
+      [IPC.FACTORY_START_AGAIN, 's1', { launchSeq: 43, intent: 'resume' }],
       [IPC.FACTORY_RESTORE_CARD],
       [IPC.FACTORY_RESTORE_CARD_DISMISS],
       [IPC.FACTORY_QUIT_ASK_SHOWN, 'quit-1'],
@@ -242,5 +242,26 @@ describe('factoryLaunchBridge', () => {
     expect(ipc.listeners.get(IPC.FACTORY_QUIT_ASK)?.size).toBe(0);
     expect(ipc.listeners.get(IPC.FACTORY_QUIT_ASK_CLOSED)?.size).toBe(0);
     expect(ipc.listeners.get(IPC.FACTORY_AGENT_RELAUNCHED)?.size).toBe(0);
+  });
+
+  it('reads and dismisses the relaunches an extra folder stopped, and hands each new one to its callback until it unsubscribes', async () => {
+    const ipc = fakeIpc();
+    const bridge = factoryLaunchBridge(ipc as never);
+    await bridge.extraFoldersUnavailable?.();
+    await bridge.dismissExtraFolderUnavailable?.('s1');
+    await bridge.retryExtraFolders?.();
+    expect(ipc.invoke.mock.calls).toEqual([
+      [IPC.FACTORY_EXTRA_FOLDERS_UNAVAILABLE], [IPC.FACTORY_EXTRA_FOLDER_UNAVAILABLE_DISMISS, 's1'], [IPC.FACTORY_EXTRA_FOLDERS_RETRY],
+    ]);
+    const onNotice = vi.fn();
+    const stop = bridge.onExtraFolderUnavailable?.(onNotice);
+    const push = (notice: unknown) => {
+      for (const listener of ipc.listeners.get(IPC.FACTORY_EXTRA_FOLDER_UNAVAILABLE) ?? []) listener({} as IpcRendererEvent, notice);
+    };
+    push({ sessionId: 's1', folder: '/Users/me/notes' });
+    stop?.();
+    push({ sessionId: 's2', folder: '/Users/me/prompts' });
+    expect(onNotice.mock.calls).toEqual([[{ sessionId: 's1', folder: '/Users/me/notes' }]]);
+    expect(ipc.listeners.get(IPC.FACTORY_EXTRA_FOLDER_UNAVAILABLE)?.size).toBe(0);
   });
 });

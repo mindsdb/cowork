@@ -70,7 +70,6 @@
     "openInSplit": "Ouvrir en vue scindée"
   },
   "workItems": "Éléments de travail",
-  "capture": "Capturer un élément à faire (C)",
   "groups": {
     "needsYou": "Ont besoin de vous",
     "inProgress": "En cours",
@@ -103,8 +102,7 @@
     "todo": "À faire",
     "done": "Terminé",
     "dropped": "Abandonné",
-    "combined": "Combiné",
-    "inProgressWaitingFor": "En cours · attend dans son terminal depuis {time}"
+    "combined": "Combiné"
   },
   "time": {
     "minutes": "{count} min",
@@ -137,7 +135,11 @@
     "header": "Cowork s’est fermé de façon inattendue à {time}. {count, plural, one {# agent était ouvert.} other {# agents étaient ouverts.}}",
     "dismiss": "Ignorer",
     "back": "De retour",
-    "backIdle": "De retour, inactif"
+    "backIdle": "De retour, inactif",
+    "extraFolder": "N’a pas pu revenir : {folder} manque ou ne peut pas être utilisé. Remettez-le ou retirez-le de la liste, puis choisissez Réessayer.",
+    "retry": "Réessayer",
+    "projectSettings": "Paramètres du projet",
+    "notBack": "{count, plural, one {Un agent n’a pas pu revenir} other {# agents n’ont pas pu revenir}}"
   },
   "page": {
     "details": "Détails",

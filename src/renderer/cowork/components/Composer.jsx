@@ -200,6 +200,9 @@ export default function Composer({
   // is only about locking the project, not the model.
   modelReadOnly = metaReadOnly,
   hideMeta = false,
+  /** Leaves out the usage bar above the box, for a surface that does not
+      spend the Cowork chat's usage (Factory's coordinator panel). */
+  hideUsage = false,
   // Quiet text beside the fixed project pill, such as the project page's
   // "· Created by you · <date>". Only the read-only pill takes it.
   metaTrailing = null,
@@ -1028,20 +1031,21 @@ export default function Composer({
   // On Plus or Pro, a pick the plan does not cover runs on the wallet, so its
   // bar speaks of the wallet rather than the plan's windows (ENG-4186).
   const pickCoveredByTier = modelMeta?.modelCoveredByTier?.[model?.id ?? model] ?? null;
+  // With hideUsage, no bar shows, so neither memo works anything out.
   const usageWarning = useMemo(
-    () => (hubUsage ? deriveComposerWarning(hubUsage.usage, {
+    () => (hubUsage && !hideUsage ? deriveComposerWarning(hubUsage.usage, {
       providerType: hubUsage.providerType, model, coveredByTier: pickCoveredByTier,
     }) : null),
-    [hubUsage, model, pickCoveredByTier],
+    [hubUsage, hideUsage, model, pickCoveredByTier],
   );
   // What the bar would say for ANY pick, not just the current one. Two things
   // read it: "healthy" for forgetting closed bars, and the height reservation
   // below.
   const anyPickWarning = useMemo(
-    () => (hubUsage?.usage?.reachable
+    () => (hubUsage?.usage?.reachable && !hideUsage
       ? deriveComposerWarning(hubUsage.usage, { providerType: hubUsage.providerType, model: null })
       : null),
-    [hubUsage],
+    [hubUsage, hideUsage],
   );
   // "Healthy" means nothing to WARN about for any pick, not merely that the
   // current paid model hides the free-token warnings.
@@ -1072,12 +1076,14 @@ export default function Composer({
         {/* Usage bar (ENG-1782): free tokens / balance running low, shown
             here rather than in the conversation so it is in view when the
             next task starts and never becomes part of the task history. */}
-        <UsageBar
-          warning={usageWarning}
-          isBillingOwner={!!hubUsage?.usage?.isBillingOwner}
-          usageKnown={usageHealthy}
-          onViewUsage={onOpenSettings ? () => onOpenSettings('usage') : null}
-        />
+        {!hideUsage && (
+          <UsageBar
+            warning={usageWarning}
+            isBillingOwner={!!hubUsage?.usage?.isBillingOwner}
+            usageKnown={usageHealthy}
+            onViewUsage={onOpenSettings ? () => onOpenSettings('usage') : null}
+          />
+        )}
         <ComposerFrame className={`composer-wrap${inFence ? ' in-fence' : ''}`} focused={focused}>
 
           {/* "/" slash-command menu — anchored to composer-wrap so it appears

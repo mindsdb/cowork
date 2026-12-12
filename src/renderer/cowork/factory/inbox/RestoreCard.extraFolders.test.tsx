@@ -1,0 +1,170 @@
+import { act, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ExtraFolderUnavailable, RestoreCard as RestoreCardData } from '../../../../shared/factory-launch';
+
+const launch = vi.hoisted(() => ({
+  restoreCard: vi.fn<() => Promise<RestoreCardData | null>>(),
+  dismissRestoreCard: vi.fn<() => Promise<void>>(async () => {}),
+  extraFoldersUnavailable: vi.fn<() => Promise<readonly ExtraFolderUnavailable[]>>(),
+  dismissExtraFolderUnavailable: vi.fn<(sessionId: string) => Promise<void>>(async () => {}),
+  retryExtraFolders: vi.fn<() => Promise<void>>(async () => {}),
+  notices: new Set<(notice: ExtraFolderUnavailable) => void>(),
+  relaunched: new Set<(sessionId: string) => void>(),
+  openProjectSettings: vi.fn<(projectId: string) => void>(),
+}));
+vi.mock('../../../platform/host', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../../platform/host')>();
+  return {
+    ...original,
+    host: { ...original.host, homeDir: '/Users/alex' },
+    factoryLaunch: {
+      restoreCard: launch.restoreCard,
+      dismissRestoreCard: launch.dismissRestoreCard,
+      onRestoreCard: () => () => {},
+      extraFoldersUnavailable: launch.extraFoldersUnavailable,
+      dismissExtraFolderUnavailable: launch.dismissExtraFolderUnavailable,
+      retryExtraFolders: launch.retryExtraFolders,
+      onExtraFolderUnavailable: (listener: (notice: ExtraFolderUnavailable) => void) => {
+        launch.notices.add(listener);
+        return () => { launch.notices.delete(listener); };
+      },
+      onRelaunched: (listener: (sessionId: string) => void) => {
+        launch.relaunched.add(listener);
+        return () => { launch.relaunched.delete(listener); };
+      },
+    },
+  };
+});
+vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProjectSettings: () => launch.openProjectSettings }));
+
+import { RestoreCard, type RestoreNoticeAgent } from './RestoreCard';
+
+const NOTES = '/Users/alex/factory-notes';
+const LINE = 'Couldn’t come back: ~/factory-notes is missing or can’t be used. Put it back or take it off the list, then Retry.';
+
+function closedAt(hours: number, minutes: number): string {
+  const day = new Date();
+  day.setHours(hours, minutes, 0, 0);
+  return day.toISOString();
+}
+
+/* R13-Restore v2: Build came back with a step to continue, Review came back
+   idle, and the coordinator waits for ~/factory-notes. */
+const CARD: RestoreCardData = {
+  closedAt: closedAt(21, 41),
+  agentCount: 3,
+  agents: [
+    { sessionId: 's1', name: 'build-12', flowAgent: 'build', workItemTitle: 'Add retry to the sync job', projectLabel: null, back: 'back' },
+    { sessionId: 's2', name: 'review-12', flowAgent: 'review', workItemTitle: 'Speed up the test suite', projectLabel: null, back: 'back_idle' },
+    { sessionId: 's3', name: 'coord-auth', flowAgent: 'coordinator', workItemTitle: null, projectLabel: 'auth', back: 'not_back' },
+  ],
+};
+
+const AGENTS: Record<string, RestoreNoticeAgent> = {
+  s1: { name: 'build-12', flowAgent: 'build', workItemTitle: 'Add retry to the sync job', projectLabel: 'auth', projectId: 'p-auth' },
+  s3: { name: 'coord-auth', flowAgent: 'coordinator', workItemTitle: null, projectLabel: 'auth', projectId: 'p-auth' },
+  s4: { name: 'build-14', flowAgent: 'build', workItemTitle: 'Document the Library tray', projectLabel: 'docs', projectId: 'p-docs' },
+};
+const noticeAgent = (sessionId: string) => AGENTS[sessionId];
+
+function push(notice: ExtraFolderUnavailable) {
+  act(() => { for (const listener of launch.notices) listener(notice); });
+}
+
+beforeEach(() => {
+  launch.restoreCard.mockReset().mockResolvedValue(null);
+  launch.extraFoldersUnavailable.mockReset().mockResolvedValue([]);
+  launch.dismissRestoreCard.mockClear();
+  launch.dismissExtraFolderUnavailable.mockClear();
+  launch.retryExtraFolders.mockReset().mockResolvedValue(undefined);
+  launch.openProjectSettings.mockClear();
+  launch.notices.clear();
+  launch.relaunched.clear();
+});
+
+describe('RestoreCard and the extra folder notices', () => {
+  it("names the missing folder on the agent's row of the unexpected-close card, with Retry and Project settings", async () => {
+    launch.restoreCard.mockResolvedValue(CARD);
+    launch.extraFoldersUnavailable.mockResolvedValue([{ sessionId: 's3', folder: NOTES }]);
+    render(<RestoreCard noticeAgent={noticeAgent} />);
+    const rows = await screen.findAllByRole('listitem');
+    expect(rows.map(row => row.textContent)).toEqual([
+      'Build· Add retry to the sync jobBack',
+      'Review· Speed up the test suiteBack, idle',
+      `Coordinator· auth${LINE}RetryProject settings`,
+    ]);
+    await userEvent.click(within(rows[2]).getByRole('button', { name: 'Project settings' }));
+    expect(launch.openProjectSettings).toHaveBeenCalledExactlyOnceWith('p-auth');
+  });
+
+  it('shows the agents an extra folder kept back on a card of their own when no unexpected close left one', async () => {
+    launch.extraFoldersUnavailable.mockResolvedValue([{ sessionId: 's3', folder: NOTES }]);
+    const view = render(<RestoreCard noticeAgent={noticeAgent} />);
+    expect(await screen.findByText('An agent couldn’t come back')).toBeVisible();
+    expect(screen.getAllByRole('listitem').map(row => row.textContent)).toEqual([`Coordinator· auth${LINE}RetryProject settings`]);
+
+    push({ sessionId: 's4', folder: '/Volumes/Team/prompts' });
+    expect(screen.getByText('2 agents couldn’t come back')).toBeVisible();
+    expect(screen.getAllByRole('listitem')[1].textContent).toBe(
+      'Build· Document the Library trayCouldn’t come back: /Volumes/Team/prompts is missing or can’t be used. '
+      + 'Put it back or take it off the list, then Retry.RetryProject settings');
+    view.unmount();
+  });
+
+  it('waits for the snapshot to list an agent the card does not name', async () => {
+    launch.extraFoldersUnavailable.mockResolvedValue([{ sessionId: 's9', folder: NOTES }]);
+    const view = render(<RestoreCard noticeAgent={noticeAgent} />);
+    await act(async () => {});
+    expect(view.container.textContent).toBe('');
+    view.rerender(<RestoreCard noticeAgent={(id) => (id === 's9' ? AGENTS.s4 : undefined)} />);
+    expect(screen.getByText('An agent couldn’t come back')).toBeVisible();
+  });
+
+  it('runs the restore again on Retry and keeps only the notices main still holds', async () => {
+    launch.extraFoldersUnavailable.mockResolvedValueOnce([{ sessionId: 's3', folder: NOTES }, { sessionId: 's4', folder: NOTES }]);
+    let finish!: () => void;
+    launch.retryExtraFolders.mockReturnValue(new Promise<void>((done) => { finish = done; }));
+    render(<RestoreCard noticeAgent={noticeAgent} />);
+    const [retry] = await screen.findAllByRole('button', { name: 'Retry' });
+    await userEvent.click(retry);
+    expect(launch.retryExtraFolders).toHaveBeenCalledTimes(1);
+    for (const button of screen.getAllByRole('button', { name: 'Retry' })) expect(button).toHaveAttribute('aria-disabled', 'true');
+
+    launch.extraFoldersUnavailable.mockResolvedValueOnce([{ sessionId: 's4', folder: NOTES }]);
+    await act(async () => { finish(); });
+    expect(screen.getByText('An agent couldn’t come back')).toBeVisible();
+    expect(screen.getAllByRole('listitem').map(row => row.textContent?.split('·')[1]?.split('Couldn’t')[0])).toEqual([' Document the Library tray']);
+    expect(screen.getByRole('button', { name: 'Retry' })).not.toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('drops the notice of an agent that came back', async () => {
+    launch.extraFoldersUnavailable.mockResolvedValue([{ sessionId: 's3', folder: NOTES }]);
+    const view = render(<RestoreCard noticeAgent={noticeAgent} />);
+    await screen.findByText('An agent couldn’t come back');
+    act(() => { for (const listener of launch.relaunched) listener('s3'); });
+    expect(view.container.textContent).toBe('');
+  });
+
+  it('dismisses the card and every notice it shows', async () => {
+    launch.restoreCard.mockResolvedValue(CARD);
+    launch.extraFoldersUnavailable.mockResolvedValue([{ sessionId: 's3', folder: NOTES }, { sessionId: 's4', folder: NOTES }]);
+    const view = render(<RestoreCard noticeAgent={noticeAgent} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Dismiss' }));
+    expect(view.container.textContent).toBe('');
+    expect(launch.dismissRestoreCard).toHaveBeenCalledTimes(1);
+    expect(launch.dismissExtraFolderUnavailable.mock.calls.map(([id]) => id).sort()).toEqual(['s3', 's4']);
+  });
+
+  it('keeps a notice pushed while the kept ones were read', async () => {
+    let answer!: (kept: readonly ExtraFolderUnavailable[]) => void;
+    launch.extraFoldersUnavailable.mockReturnValue(new Promise((done) => { answer = done; }));
+    render(<RestoreCard noticeAgent={noticeAgent} />);
+    push({ sessionId: 's3', folder: '/Users/alex/newer' });
+    await act(async () => { answer([{ sessionId: 's3', folder: NOTES }, { sessionId: 's4', folder: NOTES }]); });
+    const rows = screen.getAllByRole('listitem');
+    expect(rows).toHaveLength(2);
+    expect(rows.some(row => row.textContent?.includes('~/newer'))).toBe(true);
+    expect(rows.some(row => row.textContent?.includes('Coordinator') && row.textContent.includes('~/factory-notes'))).toBe(false);
+  });
+});

@@ -7,6 +7,7 @@ import { Alert } from '../components/ui/Alert';
 import Badge from '../components/ui/Badge';
 import Checkbox from '../components/ui/Checkbox';
 import { Collapsible } from '../components/ui/Collapsible';
+import type { PendingExtraFoldersSave } from '../factory/projectSettings/FactoryProjectExtraFoldersRow';
 import { FactoryProjectKindsRow } from '../factory/projectSettings/FactoryProjectKindsRow';
 import { Field, FieldSet } from '../components/ui/Field';
 import Input, { Textarea } from '../components/ui/Input';
@@ -240,6 +241,8 @@ export function ProjectSettingsModal({
   // Only newly saved accounts are added: a project refresh must not re-tick
   // one the user cleared in this draft.
   const savedConnectionKeys = useRef<string[]>([]);
+  /* The Extra folders row's Save while its list is unsaved, so Save changes saves it too. */
+  const pendingExtraFoldersRef: PendingExtraFoldersSave = useRef(null);
   useEffect(() => {
     const keys = (project?.connections || []).map((item) => `${item.provider}:${item.name}`);
     const added = keys.filter((key) => !savedConnectionKeys.current.includes(key));
@@ -311,6 +314,8 @@ export function ProjectSettingsModal({
       }));
       const variables = Object.fromEntries(parseEnvironmentVariables(environmentText));
       const parsedPortNames = parsePortNames(portNames);
+      /* A refused list shows on its row, and the dialog stays open with nothing else saved. */
+      if (pendingExtraFoldersRef.current && !await pendingExtraFoldersRef.current()) return;
       await onSave({
         ...(project && initialRevision.current ? { expected_settings_revision: initialRevision.current } : {}),
         name: name.trim(), resources: normalizedResources, connections: projectConnections,
@@ -418,7 +423,7 @@ export function ProjectSettingsModal({
               />
             </FieldSet>
 
-            {open && onOpenProjectKinds && <FactoryProjectKindsRow key={JSON.stringify([accountScope, project.id])} projectId={project.id} onEdit={onOpenProjectKinds} disabled={busy || skillsSaving || cloning} />}
+            {open && onOpenProjectKinds && <FactoryProjectKindsRow key={JSON.stringify([accountScope, project.id])} projectId={project.id} onEdit={onOpenProjectKinds} disabled={busy || skillsSaving || cloning} pendingExtraFoldersRef={pendingExtraFoldersRef} />}
 
             {project.playbook && (
               <FieldSet legend={t('projectSettings.teamSetup.title')}>

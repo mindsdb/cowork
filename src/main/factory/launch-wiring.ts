@@ -17,7 +17,7 @@
 
 import { execFile } from 'child_process';
 import { randomUUID } from 'crypto';
-import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'fs';
+import { mkdirSync, readFileSync, realpath, renameSync, unlinkSync, writeFileSync } from 'fs';
 import { rm, stat } from 'fs/promises';
 import { homedir } from 'os';
 import * as path from 'path';
@@ -33,8 +33,8 @@ import {
 } from '../../shared/factory-contract';
 import type { BranchCheckAnswer } from '../../shared/factory-branch';
 import {
-  CODEX_CHECKOUTS_MAX, hostedAgentsRun, isCheckoutPath, type CodexCheckout, type EndAgentResult, type LaunchOptions, type LaunchResult, type QuitAskAgent,
-  type QuitAskAgents, type RestoreCard, type ResumeResult,
+  CODEX_CHECKOUTS_MAX, hostedAgentsRun, isCheckoutPath, START_AGAIN_INTENTS, type CodexCheckout, type EndAgentResult, type ExtraFolderUnavailable,
+  type LaunchOptions, type LaunchResult, type QuitAskAgent, type QuitAskAgents, type RestoreCard, type ResumeResult, type StartAgainRow,
 } from '../../shared/factory-launch';
 import type { TraySendOutcome } from '../../shared/factory-tray';
 import { LAUNCH_CHECK_CODES, type LaunchCheckContext } from '../../shared/factory-launch-checks';
@@ -59,7 +59,7 @@ import { projectLaunchChecks, runLaunchPreflight, type LaunchPreflight, type Lau
 import { readScreenSnapshot, type ScreenRead } from './claude-screen';
 import { RESTORE_REPORT_KINDS, type RestoreReportKind } from './restore-watch';
 import { dismissRestoreCard, previousUnexpectedClose, readRestoreCard, saveRestoreCard } from './close-marker';
-import { createLaunchClient, type LaunchClient, type RestorableTabsResult, type SidecarTarget } from './launch-client';
+import { createLaunchClient, sidecarTakesCodexHome, type LaunchClient, type RestorableTabsResult, type SidecarTarget } from './launch-client';
 import { buildTabEnv } from './launch-env';
 import { createFactoryLauncher, type FactoryLauncher, type LauncherEvent, type LaunchRecovery, type PtyHost, type PtyHostMessage, type PtyHostRequest, type PtyStartRequest } from './launcher';
 import { readFactoryMemory } from './memory-reading';
@@ -428,6 +428,7 @@ export function emitTo(mainWindow: () => BrowserWindow | null): (event: Launcher
       if (event.type === 'opened') window.webContents.send(IPC.FACTORY_AGENT_OPENED, event.agent);
       else if (event.type === 'relaunched') window.webContents.send(IPC.FACTORY_AGENT_RELAUNCHED, event.sessionId);
       else if (event.type === 'data') window.webContents.send(IPC.FACTORY_TERMINAL_DATA, event.sessionId, event.chunk);
+      else if (event.type === 'extra_folder_unavailable') window.webContents.send(IPC.FACTORY_EXTRA_FOLDER_UNAVAILABLE, event.notice);
       else window.webContents.send(IPC.FACTORY_TERMINAL_EXIT, event.sessionId, event.exitCode, event.resumable);
     } catch (error) {
       diagnostic('main.factory.launch', 'WARNING', 'factory_launch_emit_failed', 'Could not send a hosted agent event to the window', error);
@@ -533,6 +534,18 @@ function positive(n: unknown): n is number {
   return typeof n === 'number' && Number.isSafeInteger(n) && n > 0;
 }
 
+/* The window's StartAgainRow: a launch seq and one of the intents Start
+   again sends. */
+function isStartAgainRow(value: unknown): value is StartAgainRow {
+  return record(value) && positive(value.launchSeq) && isOneOf(START_AGAIN_INTENTS, value.intent);
+}
+
+/* A spawn row's Codex home as the sidecar's HostedTabSpawned takes it:
+   absent, or one sidecarTakesCodexHome() passes. */
+function isCodexHome(value: unknown): boolean {
+  return value === undefined || (typeof value === 'string' && sidecarTakesCodexHome(value));
+}
+
 function recoveryRecord(value: unknown): value is LaunchRecovery {
   if (!record(value) || typeof value.scope !== 'string' || typeof value.sessionId !== 'string' ||
       !SESSION_ID_PATTERN.test(value.sessionId) || !record(value.operation)) return false;
@@ -551,7 +564,10 @@ function recoveryRecord(value: unknown): value is LaunchRecovery {
       const exit = op.exit;
       /* A spawn row takes what HostedTabSpawned takes: a Codex tab's has no
          conversation id until one reaches Cowork, or a Codex id of any UUID
-         version, and the sidecar refuses a Claude Code row without a v4 id. */
+         version, and the sidecar refuses a Claude Code row without a v4 id.
+         A row with a Codex home the sidecar refuses is dropped here rather
+         than replayed into a 422. trust_step, when the row carries it, is a
+         boolean, which the sidecar takes strictly. */
       return (op.seq === undefined || positive(op.seq)) && (op.visible === null || typeof op.visible === 'boolean') &&
         (exit === null || (record(exit) && typeof exit.quitting === 'boolean' &&
           (exit.exit_code === null || Number.isSafeInteger(exit.exit_code)) && (exit.pid === undefined || positive(exit.pid)))) &&
@@ -559,7 +575,8 @@ function recoveryRecord(value: unknown): value is LaunchRecovery {
           CODEX_CONVERSATION_ID_PATTERN.test(spawn.harness_session_id))) && positive(spawn.pid) && typeof spawn.cwd === 'string' &&
           nullableText(spawn.worktree) && Array.isArray(spawn.extra_dirs) && spawn.extra_dirs.every(dir => typeof dir === 'string') &&
           nullableText(spawn.resume_effort) && (spawn.permission_pick === null || (PERMISSION_MODE_FLAGS as readonly unknown[]).includes(spawn.permission_pick)) &&
-          isOneOf(COWORK_TOOLS, spawn.cowork_tools)));
+          isOneOf(COWORK_TOOLS, spawn.cowork_tools) && isCodexHome(spawn.codex_home) &&
+          (spawn.trust_step === undefined || typeof spawn.trust_step === 'boolean')));
     }
     default: return false;
   }
@@ -640,6 +657,21 @@ function appLaunchClient(): LaunchClient {
   return createLaunchClient({ fetch: (input, init) => fetch(input, init), sidecar: launchSidecarTarget });
 }
 
+/* `folder` with every link resolved by the JavaScript realpath, which keeps
+   each other component as spelled, as Python's Path.resolve() does on the
+   sidecar. The native one (fs.promises.realpath) answers the disk's own
+   spelling, so an extra folder the sidecar stored as the user typed it on a
+   case-insensitive disk would read as moved. It rejects as lstat does, as
+   with ENOENT, EACCES or EIO. */
+export function spelledRealpath(folder: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    realpath(folder, (error, resolved) => {
+      if (error) reject(error);
+      else resolve(resolved);
+    });
+  });
+}
+
 /* Whether a directory is at `folder`. Only a path that is not there
    (ENOENT, or ENOTDIR for a file in the way above it) answers false, as a
    file at the path does. Any other failure, such as EACCES or EIO, rejects:
@@ -714,6 +746,7 @@ export function createAppFactoryLauncher(
     removeFolder: (folder) => rm(folder, { recursive: true, force: true }),
     restoreWorktrees: (sessionId, maySend, signal) => restoreFactoryWorktrees(sessionId, maySend, signal),
     folderExists,
+    realpath: spelledRealpath,
     transcriptPermissionMode: (harnessSessionId, env) => lastPermissionMode({
       harnessSessionId, configDir: claudeConfigLocations(env, homedir()).configDir,
     }),
@@ -811,6 +844,7 @@ export function registerFactoryLaunchHandlers(
   stops?: AgentStops,
   readPermission: (request: PermissionReadRequest) => Promise<PermissionReading | null> = readAskPermission,
   cards: RestoreCards = APP_RESTORE_CARDS,
+  restoreAgain: () => Promise<void> = restoreFactoryAgentsAgain,
 ): void {
   const trusted = trustedCaller(mainWindow, canAccess);
   const notMainFrame: LaunchResult = { ok: false, refusal: { code: 'not_main_frame' } };
@@ -944,17 +978,18 @@ export function registerFactoryLaunchHandlers(
     const result = await launcher.relaunch(sessionId, { intent: 'resume', harness: agent.harness, announce: true, seq: agent.launchSeq });
     return trusted(event) && documents.get(window) === origin ? result : notMain;
   });
-  /* `launchSeq` is the agent row's newest launch, which Start again names
-     when this run holds no tab of the agent; the sidecar refuses a launch
-     that isn't the newest or owes no start line. */
-  ipcMain.handle(IPC.FACTORY_START_AGAIN, async (event, sessionId: unknown, launchSeq?: unknown): Promise<ResumeResult> => {
+  /* `row` is the agent row's newest launch and the intent that row needs
+     (StartAgainRow), which Start again names when this run holds no tab of
+     the agent; the sidecar refuses a launch that isn't the newest, or an
+     intent that launch doesn't take. */
+  ipcMain.handle(IPC.FACTORY_START_AGAIN, async (event, sessionId: unknown, row?: unknown): Promise<ResumeResult> => {
     const notMain: ResumeResult = { ok: false, reason: 'not_main_frame' };
     if (!trusted(event)) return notMain;
     if (typeof sessionId !== 'string' || !SESSION_ID_PATTERN.test(sessionId)) return { ok: false, reason: 'not_found' };
-    if (launchSeq !== undefined && !positive(launchSeq)) return { ok: false, reason: 'not_found' };
+    if (row !== undefined && !isStartAgainRow(row)) return { ok: false, reason: 'not_found' };
     const window = mainWindow()!;
     const origin = documents.get(window);
-    const result = await launcher.startAgain(sessionId, launchSeq);
+    const result = await launcher.startAgain(sessionId, row && { launchSeq: row.launchSeq, intent: row.intent });
     return trusted(event) && documents.get(window) === origin ? result : notMain;
   });
   ipcMain.handle(IPC.FACTORY_RESTORE_CARD, (event): RestoreCard | null => {
@@ -966,6 +1001,19 @@ export function registerFactoryLaunchHandlers(
     if (!trusted(event) || scope === null) return;
     cards.dismiss(scope);
     pushRestoreCard(mainWindow(), null, canAccess);
+  });
+  /* The relaunches one of the Project's extra folders stopped, which a
+     window that opens after the restore pass reads here. */
+  ipcMain.handle(IPC.FACTORY_EXTRA_FOLDERS_UNAVAILABLE, (event): ExtraFolderUnavailable[] => (
+    trusted(event) ? launcher.extraFoldersUnavailable() : []
+  ));
+  ipcMain.handle(IPC.FACTORY_EXTRA_FOLDER_UNAVAILABLE_DISMISS, (event, sessionId: unknown): void => {
+    if (trusted(event) && typeof sessionId === 'string') launcher.dismissExtraFolderUnavailable(sessionId);
+  });
+  /* The notice's Retry, once the user put the folder back or took it off
+     the list: the restore pass runs again and never rejects. */
+  ipcMain.handle(IPC.FACTORY_EXTRA_FOLDERS_RETRY, async (event): Promise<void> => {
+    if (trusted(event)) await restoreAgain();
   });
 }
 

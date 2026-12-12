@@ -6,33 +6,55 @@ import { createConnection, createServer as createSocketServer, type Socket } fro
 import { dirname, join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 import {
-  canHostHookRelay, clientStart, ENTER_RECEIPT_WAIT_MS, ENTER_WRITE_WINDOW_MS, HOOK_FRAME_MARKER, type HookRelay, installWarmHookShim, keepWarmHookShim,
-  reinstallHookShim, startHookRelay,
+  canHostHookRelay, clientStart, ENTER_RECEIPT_WAIT_MS, ENTER_WRITE_WINDOW_MS, FRAME_HARNESSES, HOOK_FRAME_MARKER, type HookRelay, installWarmHookShim,
+  keepWarmHookShim, reinstallHookShim, startHookRelay,
 } from './hook-relay';
-import { codexShellHookCommand } from './codex-args';
+import { CODEX_HOOK_EVENTS, codexShellHookCommand } from './codex-args';
 import { plainFormReason, UNCHECKED_DENY } from './codex-shell-check';
-import type { HookRunEnd } from './cowork-hook';
+import { type HookRunEnd, MAX_HOOK_BYTES } from './cowork-hook';
 import { installCodexShellHelper, installHookShim } from './hook-shim';
 import { TOOL_GATE_HOOK_TIMEOUT_SECONDS } from './session-settings';
 
 const inspectorState = vi.hoisted(() => ({ url: undefined as string | undefined }));
 vi.mock('node:inspector', () => ({ url: () => inspectorState.url }));
 
-/* The native client's frame: the marker, the folder's and the body's sizes,
-   then its wall start in epoch milliseconds as two big-endian halves, high
-   first. `marker` false writes round 11's frame, which had none. */
-/* A hook's frame as the native client writes it, after `marker`: the
-   relay's marker, another, or none, as round 11's client wrote it. */
-function frame(folder: string, kind: string, wallStart = Date.now(), marker: Buffer | null = HOOK_FRAME_MARKER): Buffer {
+/* A hook's frame as the native client writes it: `marker` (the relay's,
+   another, or none, as round 11's client wrote it), the harness, the key's
+   and the body's sizes, the client's wall start in epoch milliseconds as two
+   big-endian halves, high first, then the key and the body. The key is a
+   Claude hook's session folder or a Codex hook's credential. */
+function frame(key: string, kind: string, wallStart = Date.now(), marker: Buffer | null = HOOK_FRAME_MARKER,
+  harness: number = FRAME_HARNESSES.claude, input: Record<string, unknown> = { prompt: 'hello' }): Buffer {
+  const keyBytes = Buffer.from(key);
+  const body = Buffer.from(JSON.stringify({ hook_event_name: kind, ...input }));
+  const header = Buffer.alloc(20);
+  header.writeUInt32BE(harness);
+  header.writeUInt32BE(keyBytes.length, 4);
+  header.writeUInt32BE(body.length, 8);
+  header.writeUInt32BE(Math.floor(wallStart / 2 ** 32), 12);
+  header.writeUInt32BE(wallStart % 2 ** 32, 16);
+  return Buffer.concat([...marker ? [marker] : [], header, keyBytes, body]);
+}
+
+/* A Claude hook's frame as version 1's client wrote it: no harness, so the
+   folder's size came first. */
+function versionOneFrame(folder: string, kind: string): Buffer {
   const path = Buffer.from(folder);
   const body = Buffer.from(JSON.stringify({ hook_event_name: kind, prompt: 'hello' }));
   const header = Buffer.alloc(16);
   header.writeUInt32BE(path.length);
   header.writeUInt32BE(body.length, 4);
-  header.writeUInt32BE(Math.floor(wallStart / 2 ** 32), 8);
-  header.writeUInt32BE(wallStart % 2 ** 32, 12);
-  return Buffer.concat([...marker ? [marker] : [], header, path, body]);
+  header.writeUInt32BE(Math.floor(Date.now() / 2 ** 32), 8);
+  header.writeUInt32BE(Date.now() % 2 ** 32, 12);
+  return Buffer.concat([Buffer.from([0x43, 0x57, 0x48, 0x01]), header, path, body]);
 }
+
+/* A Codex hook's credential and conversation. The credential is a fixture,
+   of the form the shim, the client and the relay take. */
+const CODEX_TOKEN = 'fixture-codex-only';
+const CODEX_SESSION = '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31';
+/* All a Codex hook may print: a SessionStart's additionalContext. */
+const SESSION_START_OUTPUT = JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: 'fixture context' } });
 
 async function response(socket: Socket): Promise<string> {
   const parts: Buffer[] = [];
@@ -51,15 +73,31 @@ function noCompiler(): string | null {
 }
 const compilerMissing = noCompiler();
 
+/* How a run of a hook command ended: its stdout, stderr and exit status,
+   and the error code of the write of its stdin, such as EPIPE when the
+   command stopped reading it, as Codex's write would fail. */
+interface ClientRun {
+  readonly stdout: string;
+  readonly stderr: string;
+  readonly code: number | null;
+  readonly writeError: string | null;
+}
+
 /* Runs the compiled client as cowork-hook's shim does, with `body` on its
-   stdin, and returns its stdout and exit status. */
-async function runClient(client: string, args: string[], body: string): Promise<{ stdout: string; code: number | null }> {
-  const child = spawn(client, args, { env: {}, stdio: ['pipe', 'pipe', 'ignore'] });
+   stdin and, for a Codex hook, `credential` on its fd 3. */
+async function runClient(client: string, args: string[], body: string, env: NodeJS.ProcessEnv = {}, credential?: string): Promise<ClientRun> {
+  const child = spawn(client, args, { env, stdio: credential === undefined ? ['pipe', 'pipe', 'pipe'] : ['pipe', 'pipe', 'pipe', 'pipe'] });
+  if (credential !== undefined) (child.stdio[3] as NodeJS.WritableStream).end(credential);
   const out: Buffer[] = [];
+  const err: Buffer[] = [];
+  let writeError: string | null = null;
   child.stdout.on('data', (part: Buffer) => out.push(part));
+  child.stderr.on('data', (part: Buffer) => err.push(part));
+  child.stdin.on('error', (error: NodeJS.ErrnoException) => { writeError = error.code ?? error.message; });
+  const written = new Promise<void>(resolve => child.stdin.on('close', () => resolve()));
   child.stdin.end(body);
-  const [code] = await once(child, 'exit');
-  return { stdout: Buffer.concat(out).toString(), code: code as number | null };
+  const [[code]] = await Promise.all([once(child, 'close'), written]);
+  return { stdout: Buffer.concat(out).toString(), stderr: Buffer.concat(err).toString(), code: code as number | null, writeError };
 }
 
 describe.skipIf(process.platform === 'win32')('the checkout Electron hook relay', () => {
@@ -310,9 +348,63 @@ describe.skipIf(process.platform === 'win32')('the checkout Electron hook relay'
     let posts = 0;
     sidecar.on('request', (_req, res) => { posts++; res.end('{}'); });
     const client = createConnection(relay.socketPath);
-    client.write(frame(folder, 'UserPromptSubmit', Date.now(), Buffer.from([0x43, 0x57, 0x48, 0x02])));
+    client.write(frame(folder, 'UserPromptSubmit', Date.now(), Buffer.from([0x43, 0x57, 0x48, HOOK_FRAME_MARKER[3] + 1])));
     expect(await response(client)).toBe('');
+    const older = createConnection(relay.socketPath);
+    older.write(versionOneFrame(folder, 'UserPromptSubmit'));
+    expect(await response(older)).toBe('');
     expect(posts).toBe(0);
+  });
+
+  /* A Codex hook's frame carries the credential Codex holds in its
+     environment, since a Codex hook names no session folder. */
+  describe('a Codex frame', () => {
+    it("posts the hook with the frame's credential and the client's start, hands back only a SessionStart's additionalContext, and taps nothing", async () => {
+      await relay.stop();
+      const tapped: string[] = [];
+      relay = await startHookRelay(home, peerChecker, (_sessionId, hook) => { tapped.push(hook.event); });
+      const posts: Array<{ token: unknown; event: string; startedAt: string; session: string }> = [];
+      sidecar.on('request', async (req, res) => {
+        const chunks: Buffer[] = [];
+        for await (const chunk of req) chunks.push(chunk);
+        const input = JSON.parse(Buffer.concat(chunks).toString());
+        posts.push({ token: req.headers['x-cowork-hook-token'], event: input.hook_event_name, startedAt: input.started_at, session: input.session_id });
+        res.end(JSON.stringify({
+          continue: false, systemMessage: 'fixture message', hookSpecificOutput: { hookEventName: input.hook_event_name, additionalContext: 'fixture context' },
+        }));
+      });
+      const wallStart = Date.now() - 300;
+      for (const kind of ['SessionStart', 'UserPromptSubmit', 'Stop']) {
+        const client = createConnection(relay.socketPath);
+        client.write(frame(CODEX_TOKEN, kind, wallStart, HOOK_FRAME_MARKER, FRAME_HARNESSES.codex, { session_id: CODEX_SESSION }));
+        expect(await response(client)).toBe(ACCEPTED + (kind === 'SessionStart' ? SESSION_START_OUTPUT : ''));
+      }
+      expect(posts.map(({ token, event, session }) => [token, event, session])).toEqual([
+        [CODEX_TOKEN, 'SessionStart', CODEX_SESSION], [CODEX_TOKEN, 'UserPromptSubmit', CODEX_SESSION], [CODEX_TOKEN, 'Stop', CODEX_SESSION],
+      ]);
+      for (const { startedAt } of posts) expect(Math.abs(Date.parse(startedAt) - wallStart)).toBeLessThan(5);
+      expect(tapped).toEqual([]);
+    });
+
+    /* A frame whose key isn't what its harness takes, or whose harness
+       this relay doesn't know, is read no further. */
+    it.each<[string, () => Buffer]>([
+      ['a Codex credential with a space', () => frame('a b', 'SessionStart', Date.now(), HOOK_FRAME_MARKER, FRAME_HARNESSES.codex)],
+      ['a Codex credential with a quote', () => frame('a"b', 'SessionStart', Date.now(), HOOK_FRAME_MARKER, FRAME_HARNESSES.codex)],
+      ['a Codex credential that is a command', () => frame('$(id)', 'SessionStart', Date.now(), HOOK_FRAME_MARKER, FRAME_HARNESSES.codex)],
+      ['a Codex credential past 128 characters', () => frame('x'.repeat(129), 'SessionStart', Date.now(), HOOK_FRAME_MARKER, FRAME_HARNESSES.codex)],
+      ['a session folder as a Codex credential', () => frame(folder, 'SessionStart', Date.now(), HOOK_FRAME_MARKER, FRAME_HARNESSES.codex)],
+      ['a Codex credential as a Claude session folder', () => frame(CODEX_TOKEN, 'SessionStart')],
+      ['no harness', () => frame(CODEX_TOKEN, 'SessionStart', Date.now(), HOOK_FRAME_MARKER, 0)],
+      ['a harness this relay does not know', () => frame(CODEX_TOKEN, 'SessionStart', Date.now(), HOOK_FRAME_MARKER, 3)],
+    ])('reads no frame with %s, writes nothing back and posts nothing', async (_case, written) => {
+      let posts = 0;
+      sidecar.on('request', (_req, res) => { posts++; res.end(SESSION_START_OUTPUT); });
+      const client = createConnection(relay.socketPath);
+      client.write(written());
+      expect(await response(client)).toBe('');
+      expect(posts).toBe(0);
+    });
   });
 
   describe('the compiled native client', () => {
@@ -335,7 +427,7 @@ describe.skipIf(process.platform === 'win32')('the checkout Electron hook relay'
       if (compilerMissing) ctx.skip(compilerMissing);
       /* Node hands a child its piped stdin as one end of a socket pair, so
          the peer is this process. */
-      expect(await runClient(peerChecker, ['--check-peer'], '')).toEqual({ stdout: '', code: 42 + HOOK_FRAME_MARKER[3] });
+      expect(await runClient(peerChecker, ['--check-peer'], '')).toMatchObject({ stdout: '', code: 42 + HOOK_FRAME_MARKER[3] });
     });
 
     it('forwards a permission hook to the warm relay and prints its answer, with no cold run', async ctx => {
@@ -349,7 +441,7 @@ describe.skipIf(process.platform === 'win32')('the checkout Electron hook relay'
         res.end(decision);
       });
       const run = await runClient(peerChecker, args(relay.socketPath), body);
-      expect(run).toEqual({ stdout: decision, code: 0 });
+      expect(run).toMatchObject({ stdout: decision, code: 0 });
       expect(hooks).toEqual(['PermissionRequest']);
       expect(existsSync(join(coldOut, 'stdin'))).toBe(false);
     });
@@ -403,11 +495,123 @@ describe.skipIf(process.platform === 'win32')('the checkout Electron hook relay'
       await once(server, 'listening');
       try {
         const run = await runClient(peerChecker, args(join(other, 'hook.relay')), body);
-        expect(run).toEqual({ stdout: '', code: 0 });
+        expect(run).toMatchObject({ stdout: '', code: 0 });
         expect(readFileSync(join(coldOut, 'stdin'), 'utf8')).toBe(body);
       } finally {
         server.close();
       }
+    });
+
+    /* A Codex hook: `codex` and the account's factory folder, with the hook
+       credential on fd 3, as cowork-hook's shim runs the client. */
+    /* Every case runs the compiled client, which only macOS builds. */
+    describe.skipIf(compilerMissing !== null)('with a Codex hook', () => {
+      let codexCold: string;
+      const codexArgs = (socketPath: string) => [socketPath, codexCold, '/helper/cowork-hook.js', 'codex', join(home, 'factory')];
+      const codexInput = (kind: string, extra: Record<string, unknown> = {}) => JSON.stringify({ hook_event_name: kind, session_id: CODEX_SESSION, ...extra });
+
+      beforeEach(() => {
+        // The cold target stands in for Electron: it keeps its stdin, its fd 3, its environment and its arguments.
+        codexCold = join(home, 'codex-electron');
+        writeFileSync(codexCold, '#!/bin/sh\n/bin/cat > ' + join(coldOut, 'stdin') + '\n/bin/cat <&3 > ' + join(coldOut, 'fd3')
+          + '\n/usr/bin/env > ' + join(coldOut, 'env') + '\necho "$@" > ' + join(coldOut, 'args') + '\n', { mode: 0o700 });
+      });
+
+      /* Each post the sidecar got: the credential and the event. */
+      function sidecarPosts(): Array<[unknown, string]> {
+        const posts: Array<[unknown, string]> = [];
+        sidecar.on('request', async (req, res) => {
+          const chunks: Buffer[] = [];
+          for await (const chunk of req) chunks.push(chunk);
+          const input = JSON.parse(Buffer.concat(chunks).toString());
+          posts.push([req.headers['x-cowork-hook-token'], input.hook_event_name]);
+          res.end(JSON.stringify({ continue: false, systemMessage: 'fixture message', hookSpecificOutput: { hookEventName: input.hook_event_name, additionalContext: 'fixture context' } }));
+        });
+        return posts;
+      }
+
+      it('hands each hook to the warm relay with the credential from fd 3 and prints only a SessionStart’s context, with no cold run', async () => {
+        const posts = sidecarPosts();
+        for (const kind of ['SessionStart', 'UserPromptSubmit', 'SessionEnd']) {
+          const run = await runClient(peerChecker, codexArgs(relay.socketPath), codexInput(kind), {}, CODEX_TOKEN);
+          expect(run).toEqual({ stdout: kind === 'SessionStart' ? SESSION_START_OUTPUT : '', stderr: '', code: 0, writeError: null });
+        }
+        expect(posts).toEqual([[CODEX_TOKEN, 'SessionStart'], [CODEX_TOKEN, 'UserPromptSubmit'], [CODEX_TOKEN, 'SessionEnd']]);
+        expect(existsSync(join(coldOut, 'stdin'))).toBe(false);
+      });
+
+      it.each([
+        ['the warm relay refuses the frame', true],
+        ['no relay listens on the socket', false],
+      ])('runs the hook cold with its whole body and its credential on fd 3 when %s', async (_case, listening) => {
+        await relay.stop();
+        if (listening) {
+          const checker = join(home, 'checker');
+          writeFileSync(checker, '#!/bin/sh\nexit 1\n', { mode: 0o700 });
+          relay = await startHookRelay(home, checker);
+        }
+        const posts = sidecarPosts();
+        const large = codexInput('UserPromptSubmit', { prompt: 'x'.repeat(200_000) });
+        const run = await runClient(peerChecker, codexArgs(relay.socketPath), large, {}, CODEX_TOKEN);
+        expect(run).toEqual({ stdout: '', stderr: '', code: 0, writeError: null });
+        expect(posts).toEqual([]);
+        expect(readFileSync(join(coldOut, 'stdin'), 'utf8')).toBe(large);
+        expect(readFileSync(join(coldOut, 'fd3'), 'utf8')).toBe(CODEX_TOKEN);
+        expect(readFileSync(join(coldOut, 'args'), 'utf8')).toBe('/helper/cowork-hook.js codex ' + join(home, 'factory') + '\n');
+        const env = readFileSync(join(coldOut, 'env'), 'utf8');
+        expect(env).toContain('ELECTRON_RUN_AS_NODE=1\n');
+        expect(env).toMatch(/^COWORK_HOOK_START_MS=\d{13}$/m);
+        expect(env).not.toContain(CODEX_TOKEN);
+      });
+
+      /* More than a pipe holds, so a client that stopped reading would leave
+         the writer's write to fail with EPIPE, as Codex's would. */
+      const pastPipe = codexInput('PostToolUse', { tool_response: 'x'.repeat(1024 * 1024) });
+      it.each<[string, string | undefined]>([
+        ['no fd 3', undefined],
+        ['an empty credential', ''],
+        ['a credential with a space', 'a b'],
+        ['a credential with a quote', 'a"b'],
+        ['a credential that is a command', '$(id)'],
+        ['a credential past 128 characters', 'x'.repeat(129)],
+      ])('reads the input to its end, posts nothing, runs nothing cold and prints nothing with %s', async (_case, credential) => {
+        const posts = sidecarPosts();
+        const run = await runClient(peerChecker, codexArgs(relay.socketPath), pastPipe, {}, credential);
+        expect(run).toEqual({ stdout: '', stderr: '', code: 0, writeError: null });
+        expect(posts).toEqual([]);
+        expect(existsSync(join(coldOut, 'stdin'))).toBe(false);
+      });
+
+      /* Desktop main's relay hands back only a SessionStart's
+         additionalContext. The client prints nothing for another hook,
+         whatever a relay answers it. */
+      it.each([['SessionStart', true], ['UserPromptSubmit', false], ['Stop', false]] as const)(
+        'prints what a relay answers a Codex %s only for a SessionStart', async (kind, prints) => {
+        const other = join(home, 'answering-relay');
+        mkdirSync(other, { mode: 0o700 });
+        const answer = JSON.stringify({ continue: false, hookSpecificOutput: { hookEventName: kind, additionalContext: 'fixture context' } });
+        const server = createSocketServer(socket => {
+          socket.once('data', () => socket.end(Buffer.concat([HOOK_FRAME_MARKER, Buffer.from(answer)])));
+        });
+        server.listen(join(other, 'hook.relay'));
+        await once(server, 'listening');
+        try {
+          const run = await runClient(peerChecker, codexArgs(join(other, 'hook.relay')), codexInput(kind), {}, CODEX_TOKEN);
+          expect(run).toEqual({ stdout: prints ? answer : '', stderr: '', code: 0, writeError: null });
+          expect(existsSync(join(coldOut, 'stdin'))).toBe(false);
+        } finally {
+          server.close();
+        }
+      });
+
+      it('reads an input past the cap to its end, posts nothing and runs nothing cold', async () => {
+        const posts = sidecarPosts();
+        const over = codexInput('PostToolUse', { tool_response: 'x'.repeat(MAX_HOOK_BYTES + 1024 * 1024) });
+        const run = await runClient(peerChecker, codexArgs(relay.socketPath), over, {}, CODEX_TOKEN);
+        expect(run).toEqual({ stdout: '', stderr: '', code: 0, writeError: null });
+        expect(posts).toEqual([]);
+        expect(existsSync(join(coldOut, 'stdin'))).toBe(false);
+      }, 10_000);
     });
   });
 
@@ -503,10 +707,8 @@ describe.skipIf(process.platform === 'win32')('the checkout Electron hook relay'
     expect(cold).toContain('ELECTRON_RUN_AS_NODE=1');
   });
 
-  /* Codex runs `cowork-hook codex` for its lifecycle events; both forms
-     exit 0 with no output and send the sidecar nothing. The relay form runs
-     only where the native client builds: production installs that form only
-     beside the built client, and the stand-in client above exits 42. */
+  /* Codex uses the same command with either installed shim. Only the
+     working launch has a per-session hook credential. */
   describe('a Codex hook', () => {
     let helper: string;
 
@@ -530,14 +732,121 @@ describe.skipIf(process.platform === 'win32')('the checkout Electron hook relay'
       expect(requests).toBe(0);
     }
 
-    it('exits 0 quietly in the relay form', async ctx => {
+    it('exits 0 quietly in the relay form without a hook credential', async ctx => {
       if (compilerMissing) ctx.skip(compilerMissing);
       await runsQuietly(() => installHookShim(home, process.execPath, helper, { client: peerChecker, socketPath: relay.socketPath }));
     });
 
-    it('exits 0 quietly in the cold form', async () => {
+    it('exits 0 quietly in the cold form without a hook credential', async () => {
       await runsQuietly(() => installHookShim(home, process.execPath, helper));
     });
+
+    /* The forms of cowork-hook a case installs: the relay form, which needs
+       the compiled client, and the cold form. */
+    const forms: boolean[] = compilerMissing ? [false] : [true, false];
+    const install = (warm: boolean, electron = process.execPath) =>
+      installHookShim(home, electron, helper, warm ? { client: peerChecker, socketPath: relay.socketPath } : undefined);
+
+    /* The sidecar answers each hook with its own event's output, and with
+       fields that would stop Codex or reach the user, so the test pins what
+       may reach Codex: SessionStart's additionalContext alone. */
+    it.each(forms)('posts only with the working launch credential (relay installed: %s)', async warm => {
+      const names: string[] = [];
+      sidecar.on('request', async (req, res) => {
+        expect(req.url).toBe('/api/v1/factory/hooks');
+        expect(req.headers['x-cowork-hook-token']).toBe(CODEX_TOKEN);
+        const chunks: Buffer[] = [];
+        for await (const chunk of req) chunks.push(chunk);
+        const input = JSON.parse(Buffer.concat(chunks).toString());
+        names.push(input.hook_event_name);
+        expect(input.session_id).toBe(CODEX_SESSION);
+        res.end(JSON.stringify({
+          continue: false, systemMessage: 'fixture message', hookSpecificOutput: { hookEventName: input.hook_event_name, additionalContext: 'fixture context' },
+        }));
+      });
+      install(warm);
+      const shim = join(home, 'bin', 'cowork-hook');
+      for (const name of CODEX_HOOK_EVENTS) {
+        const input = JSON.stringify({ hook_event_name: name, session_id: CODEX_SESSION });
+        const result = await runClient(shim, ['codex'], input, { COWORK_HOOK_TOKEN: CODEX_TOKEN, NODE_OPTIONS: '--invalid-fixture-option' });
+        expect(result).toEqual({ stdout: name === 'SessionStart' ? SESSION_START_OUTPUT : '', stderr: '', code: 0, writeError: null });
+      }
+      expect(names).toEqual(CODEX_HOOK_EVENTS);
+    });
+
+    /* With the working launch credential and a sidecar that is gone, refuses,
+       fails, answers no JSON or never answers, the tab carries on with no
+       hook error: nothing reaches Codex's stdout or the user's terminal. Each
+       refusal carries a SessionStart's body, which only a 200 may hand to
+       Codex. */
+    const answering = (status: number, body: string) => () => {
+      sidecar.on('request', (req, res) => { req.resume(); res.writeHead(status); res.end(body); });
+    };
+    const failures: Array<[string, () => void, number]> = [
+      ['the sidecar’s socket is removed', () => rmSync(join(home, 'factory', 'cowork.sock')), 0],
+      ['the sidecar answers 401', answering(401, SESSION_START_OUTPUT), 1],
+      ['the sidecar answers 413', answering(413, SESSION_START_OUTPUT), 1],
+      ['the sidecar answers 500', answering(500, SESSION_START_OUTPUT), 1],
+      ['the sidecar answers with no JSON', answering(200, '{not json'), 1],
+      ['the sidecar never answers', () => { sidecar.on('request', (req) => { req.resume(); }); }, 1],
+    ];
+    it.each(forms.flatMap(warm => failures.map(([name, arrange, posts]) => [name, warm, arrange, posts] as const)))(
+      'exits 0 with no output, with the working launch credential, when %s (relay installed: %s)', async (_case, warm, arrange, posts) => {
+      let requests = 0;
+      sidecar.on('request', () => { requests += 1; });
+      arrange();
+      install(warm);
+      const input = JSON.stringify({ hook_event_name: 'SessionStart', session_id: CODEX_SESSION });
+      const result = await runClient(join(home, 'bin', 'cowork-hook'), ['codex'], input, { COWORK_HOOK_TOKEN: CODEX_TOKEN });
+      expect(result).toEqual({ stdout: '', stderr: '', code: 0, writeError: null });
+      expect(requests).toBe(posts);
+    }, 10_000);
+
+    /* Codex writes a hook's whole input to its stdin. The helper reads an
+       input past the sidecar's cap to its end, keeping none of it, so the
+       write never meets a closed pipe. The input runs a mebibyte past the
+       cap, more than a pipe holds once the helper stops reading. */
+    it.each(forms)('reads an input past the cap to its end, posts nothing, and exits 0 with no output (relay installed: %s)', async warm => {
+      let requests = 0;
+      sidecar.on('request', (req, res) => { requests += 1; req.resume(); res.end('{}'); });
+      install(warm);
+      const input = JSON.stringify({ hook_event_name: 'PostToolUse', session_id: CODEX_SESSION, tool_response: 'x'.repeat(MAX_HOOK_BYTES + 1024 * 1024) });
+      const result = await runClient(join(home, 'bin', 'cowork-hook'), ['codex'], input, { COWORK_HOOK_TOKEN: CODEX_TOKEN });
+      expect(result).toEqual({ stdout: '', stderr: '', code: 0, writeError: null });
+      expect(requests).toBe(0);
+    }, 10_000);
+
+    /* While the relay runs, desktop main runs each Codex hook, so no hook
+       starts an Electron of its own: a fresh Electron costs about 80 ms per
+       hook, and Codex waits for each one. Once the relay stops, the same
+       command starts the Electron as before. The stand-in Electron notes
+       each start and runs the helper as the real one would. */
+    it.skipIf(compilerMissing !== null)('runs every Codex hook in desktop main while the relay runs, and starts the Electron once it stops', async () => {
+      const names: string[] = [];
+      sidecar.on('request', async (req, res) => {
+        const chunks: Buffer[] = [];
+        for await (const chunk of req) chunks.push(chunk);
+        names.push(JSON.parse(Buffer.concat(chunks).toString()).hook_event_name);
+        res.end(SESSION_START_OUTPUT);
+      });
+      const starts = join(home, 'electron-starts');
+      const electron = join(home, 'stand-in-electron');
+      writeFileSync(electron, '#!/bin/sh\necho started >> ' + starts + '\nexec ' + process.execPath + ' "$@"\n', { mode: 0o700 });
+      install(true, electron);
+      const shim = join(home, 'bin', 'cowork-hook');
+      const hook = (name: string) => runClient(shim, ['codex'], JSON.stringify({ hook_event_name: name, session_id: CODEX_SESSION }),
+        { COWORK_HOOK_TOKEN: CODEX_TOKEN });
+      for (const name of CODEX_HOOK_EVENTS) {
+        expect(await hook(name)).toEqual({ stdout: name === 'SessionStart' ? SESSION_START_OUTPUT : '', stderr: '', code: 0, writeError: null });
+      }
+      expect(names).toEqual(CODEX_HOOK_EVENTS);
+      expect(existsSync(starts)).toBe(false);
+
+      await relay.stop();
+      expect(await hook('SessionStart')).toEqual({ stdout: SESSION_START_OUTPUT, stderr: '', code: 0, writeError: null });
+      expect(names).toEqual([...CODEX_HOOK_EVENTS, 'SessionStart']);
+      expect(readFileSync(starts, 'utf8')).toBe('started\n');
+    }, 20_000);
 
     /* Codex runs the shell check's hook command (codexShellHookCommand())
        with sh, as it runs every command hook. */
@@ -552,7 +861,7 @@ describe.skipIf(process.platform === 'win32')('the checkout Electron hook relay'
     };
 
     /* The shell check runs in its own helper, past cowork-hook and its
-       relay, whose client answers only Claude's hooks. */
+       relay, which runs only cowork-hook's hooks. */
     async function checksShell(install: () => void): Promise<void> {
       let requests = 0;
       sidecar.on('request', (_req, res) => { requests += 1; res.end('{}'); });

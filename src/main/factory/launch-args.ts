@@ -57,7 +57,9 @@ export interface ClaudeArgsInput {
   readonly ultracode: boolean;
   /* null keeps the user's own Claude Code setting: no flag. */
   readonly permissionMode: string | null;
-  /* The other repositories' worktrees, each passed as --add-dir. */
+  /* Each passed as --add-dir, in order: the other repositories' worktrees,
+     then the Project's extra folders the launcher checked right before the
+     spawn. */
   readonly extraDirs: readonly string[];
   /* Only `flags` passes --plugin-dir and --mcp-config. */
   readonly coworkTools: CoworkTools;
