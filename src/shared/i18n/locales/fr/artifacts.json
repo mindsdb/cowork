@@ -922,6 +922,8 @@
     "sourceHint": "Modifier le texte et la mise en page",
     "commentsHint": "Laisser et consulter des retours",
     "statsHint": "Qui l’a consulté et combien de temps",
+    "askChange": "Modifier",
+    "askChangeHint": "Demander une modification",
     "commentsOpen": "Commentaires, {count} ouverts",
     "openChat": "Ouvrir le chat",
     "openChatHint": "Fermer l’aperçu et aller au chat où cela a été créé",

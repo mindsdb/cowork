@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 
 const publishMock = vi.hoisted(() => ({ url: '', accessMode: 'restricted', accessLoaded: true }));
-const workspaceMock = vi.hoisted(() => ({ mode: 'preview' }));
+const workspaceMock = vi.hoisted(() => ({ mode: 'preview', capabilities: null }));
 const statsMock = vi.hoisted(() => ({ enabled: [], value: null }));
 const layerMock = vi.hoisted(() => ({ exitMode: vi.fn() }));
 const analyticsMock = vi.hoisted(() => ({ trackArtifactStatsOpened: vi.fn() }));
@@ -60,7 +60,7 @@ vi.mock('./comments', () => ({
 vi.mock('./workspace/useArtifactWorkspace', () => ({
   useArtifactWorkspace: () => ({
     supported: false, mode: workspaceMock.mode, setMode: vi.fn(), revisions: [],
-    capabilities: null, commentsReady: true, status: 'idle', repair: null,
+    capabilities: workspaceMock.capabilities, commentsReady: true, status: 'idle', repair: null,
     refreshRepair: vi.fn(), releaseRepairsForComment: vi.fn(),
   }),
 }));
@@ -98,6 +98,9 @@ vi.mock('./ArtifactViewerBody', () => ({
   ),
 }));
 vi.mock('./workspace/ArtifactRevisionBar', () => ({ ArtifactRevisionBar: () => null }));
+vi.mock('./quickEdit/QuickEditBar', () => ({
+  QuickEditBar: ({ focusRequest }) => <output data-testid="ask-bar" data-focus={String(focusRequest)} />,
+}));
 vi.mock('../ui/Modal', () => ({
   Modal: ({ open, children }) => (open ? <div>{children}</div> : null),
 }));
@@ -132,6 +135,7 @@ beforeEach(() => {
   publishMock.accessMode = 'restricted';
   publishMock.accessLoaded = true;
   workspaceMock.mode = 'preview';
+  workspaceMock.capabilities = null;
   statsMock.enabled = [];
   statsMock.value = {
     data: null, loading: false, error: null, trackingBusy: false,
@@ -438,26 +442,45 @@ describe('ArtifactViewer stats analytics', () => {
 });
 
 
-// A phone edits by chatting (the bar at the bottom) only: no Live edit, no
-// Comments on its rail. Stats stays.
-describe('ArtifactViewer on a phone', () => {
+// A phone or a narrow window edits by chatting (the bar at the bottom) only:
+// the rail offers Edit, which goes to that bar, and Stats. No Live edit, no
+// Comments.
+describe.each([['a phone', 390], ['a narrow window', 800]])('ArtifactViewer on %s', (_name, width) => {
   let wide;
   beforeEach(() => {
     wide = window.innerWidth;
-    act(() => { window.innerWidth = 390; window.dispatchEvent(new Event('resize')); });
+    act(() => { window.innerWidth = width; window.dispatchEvent(new Event('resize')); });
   });
   afterEach(() => {
     act(() => { window.innerWidth = wide; window.dispatchEvent(new Event('resize')); });
   });
 
-  it('offers neither Comments nor Live edit on its rail, and opens with comments off', async () => {
+  it('offers Edit and Stats on its rail, and opens with comments off', async () => {
+    workspaceMock.capabilities = { canQuickEdit: true, canEdit: true };
     window.localStorage.setItem('cowork.artifactViewer.layers.v1', JSON.stringify({ comments: true }));
     renderViewer();
     await settle();
     const rail = screen.getByRole('toolbar', { name: 'Viewer panels' });
+    expect(within(rail).getAllByRole('button').map((b) => b.getAttribute('aria-label') || b.textContent))
+      .toEqual(expect.arrayContaining(['Edit', 'Stats']));
     expect(within(rail).queryByRole('button', { name: 'Comments' })).toBeNull();
     expect(within(rail).queryByRole('button', { name: 'Live edit' })).toBeNull();
-    expect(within(rail).getByRole('button', { name: 'Stats' })).toBeInTheDocument();
     expect(panels().comments).toBe('false');
+  });
+
+  it('takes the person to the ask bar from Edit, and not before', async () => {
+    workspaceMock.capabilities = { canQuickEdit: true, canEdit: true };
+    renderViewer();
+    await settle();
+    const bar = screen.getByTestId('ask-bar');
+    const before = bar.dataset.focus;
+    fireEvent.click(within(screen.getByRole('toolbar', { name: 'Viewer panels' })).getByRole('button', { name: 'Edit' }));
+    expect(Number(bar.dataset.focus)).toBe(Number(before) + 1);
+  });
+
+  it('offers no Edit where the artifact takes no asked-for changes', async () => {
+    renderViewer();
+    await settle();
+    expect(within(screen.getByRole('toolbar', { name: 'Viewer panels' })).queryByRole('button', { name: 'Edit' })).toBeNull();
   });
 });

@@ -922,6 +922,8 @@
     "sourceHint": "Text und Layout auf der Seite ändern",
     "commentsHint": "Feedback geben und prüfen",
     "statsHint": "Wer es angesehen hat und wie lange",
+    "askChange": "Bearbeiten",
+    "askChangeHint": "Um eine Änderung bitten",
     "commentsOpen": "Kommentare, {count} offen",
     "openChat": "Chat öffnen",
     "openChatHint": "Vorschau schließen und zum Chat wechseln, in dem dies erstellt wurde",

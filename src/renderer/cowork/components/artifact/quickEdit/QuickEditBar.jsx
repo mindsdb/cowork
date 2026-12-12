@@ -654,7 +654,9 @@ export function QuickEditBar({
           Images dropped anywhere on it attach, as in the main composer. */}
       <div className="artifact-quick-edit-input relative shrink-0 flex flex-col" {...attachments.dropHandlers}>
         <AttachmentStrip attachments={attachments.images} onRemove={attachments.remove} className="artifact-image-strip" />
-        <div className="flex items-end gap-[2px] py-[7px] pl-[8px] pr-[4px]">
+        {/* One row on a wide screen; narrow, the text gets its own line and
+            the model and Send go on the line under it (artifactWorkspace.css). */}
+        <div className="artifact-quick-edit-inputrow flex items-end gap-[2px] py-[7px] pl-[8px] pr-[4px]">
           <textarea
             ref={taRef}
             rows={1}
@@ -682,7 +684,7 @@ export function QuickEditBar({
               disabled={!canSend}
               onClick={submit}
               className={[
-                'w-[24px] h-[24px] rounded-full flex items-center justify-center shrink-0',
+                'artifact-quick-edit-send w-[24px] h-[24px] rounded-full flex items-center justify-center shrink-0',
                 'border-0 p-0 transition-[background,opacity,transform] active:scale-[.92]',
                 canSend
                   ? 'bg-[#146573] text-white opacity-100 cursor-pointer'
