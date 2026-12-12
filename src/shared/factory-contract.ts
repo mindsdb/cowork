@@ -1727,17 +1727,63 @@ export const STOP_ALL_NOW_PATH = '/api/v1/factory/agents/stop-all';
 export const STOP_READY_PATH = '/api/v1/factory/agents/stop-ready';
 export const STOP_OBSERVATION_PATH = '/api/v1/factory/agents/stop-observation';
 export const STOP_SESSION_ID_MAX_CHARS = 255;
+/* Mirrored as StopHow in cowork-server's cowork/factory/contract.py. "now" is
+   Stop now, which sends the stop key at once; "wrap_up" is Stop, which lets the
+   running turn end and has the agent write its resume card before it stops. */
+export const STOP_HOWS = ['now', 'wrap_up'] as const;
+export type StopHow = typeof STOP_HOWS[number];
+/* Mirrored as WRAP_UP_TEXT in cowork-server's cowork/factory/contract.py.
+   Desktop main types it once into an agent's terminal after its running turn
+   ends. The sidecar recognizes the wrap-up turn by this exact text, so it stays
+   English and never enters a locale catalog. */
+export const WRAP_UP_TEXT = 'Write your resume card, then stop.';
 
 /* Values mirrored by StopCommand and StopObservation in cowork.factory.stop_commands.
    An Anton command names its conversation in harness_session_id and the turn's
    run in engine_turn_id. */
 export const STOP_HARNESSES = ['claude_code', 'codex_tab', 'codex_engine', 'anton'] as const;
 export type StopHarness = typeof STOP_HARNESSES[number];
+/* `typed_not_sent` is a wrap-up's alone: some of its text may sit in the
+   agent's box with no Enter, and pressing it back out left the box holding
+   something. */
 export const STOP_OBSERVATION_OUTCOMES = [
   'authorized', 'force_authorized', 'dispatched', 'forced', 'no_row', 'dialog', 'force_offered',
-  'unconfirmed', 'awaiting_confirmation', 'stopped',
+  'unconfirmed', 'awaiting_confirmation', 'stopped', 'typed_not_sent',
 ] as const;
 export type StopObservationOutcome = typeof STOP_OBSERVATION_OUTCOMES[number];
+/* Mirrored as StopObservation.reason in cowork.factory.stop_commands, which
+   takes it only on an `unconfirmed` receipt for a wrap-up. `draft`: the
+   user's own input in the agent's box refused or stopped the wrap-up's
+   typing, so the row says the wrap-up waits for it. */
+export const STOP_OBSERVATION_REASONS = ['draft'] as const;
+export type StopObservationReason = typeof STOP_OBSERVATION_REASONS[number];
+
+/* Mirrored as StopRequest in cowork.factory.stop_commands: Stop now's and
+   Stop's body for one agent. A wrap-up takes neither `force` nor
+   `interrupt_pending`. */
+export interface StopRequest {
+  readonly session_id: string;
+  readonly how?: StopHow;
+  readonly force: boolean;
+  readonly interrupt_pending: boolean;
+}
+
+/* Mirrored as StopAllRequest in cowork.factory.stop_commands. An empty body
+   is Stop all's Stop now. */
+export interface StopAllRequest {
+  readonly how?: StopHow;
+}
+
+/* Mirrored as StopObservation in cowork.factory.stop_commands: one receipt
+   desktop main reports for a claimed stop. */
+export interface StopObservation {
+  readonly session_id: string;
+  readonly attempt_id: string;
+  readonly outcome: StopObservationOutcome;
+  readonly at: string;
+  readonly watching?: boolean;
+  readonly reason?: StopObservationReason;
+}
 
 /* Mirrored in cowork-server's cowork/factory/contract.py.
    Desktop main POSTs what `claude agents --json` lists for the Claude Code

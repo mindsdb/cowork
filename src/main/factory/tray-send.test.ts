@@ -41,7 +41,7 @@ import { createRedirectCounter, type EditorMode, type PromptInput, type SendCont
 import { createSendQueue, type RecordAnswer, type SendQueueSidecar, type SidecarAnswer, type TrayJoin } from './send-queue';
 import { PASTE_END, PASTE_START, type TerminalWriteReceipt, type TypingClock, type TypingHarness } from './terminal-typing';
 import {
-  agentListHold, createTrayTyping, deliveryFor, parseTraySendAnswer, partsOnScreen, readTraySendRequest, takeBackEvidence, WRITTEN_REPEAT_MS,
+  agentListHold, createTrayTyping, createTypingTurns, deliveryFor, parseTraySendAnswer, partsOnScreen, readTraySendRequest, takeBackEvidence, WRITTEN_REPEAT_MS,
   type TextTyping, type TextTypingResult,
 } from './tray-send';
 
@@ -351,6 +351,7 @@ function sidecar(options: SidecarOptions = {}) {
       agentFresh.push(fresh);
       return options.agent ? options.agent(fresh) : null;
     },
+    typingTurns: createTypingTurns(),
     clock: options.clock ?? CLOCK,
     wallClock: () => new Date(ENTERED),
     ...(options.openSendsPollMs !== undefined && { openSendsPollMs: options.openSendsPollMs }),

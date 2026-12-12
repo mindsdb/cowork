@@ -760,7 +760,21 @@
       "stop_pending_ask": "stops after this tool finishes",
       "stop_pending_limit": "Stop pending. If its terminal says 'Continuing automatically', press Esc there to cancel.",
       "stopped_then_sent": "Stopped, then sent your next message",
-      "stopped": "Stopped"
+      "stopped": "Stopped",
+      "stopping_wrap_up": "Stopping… writing its note",
+      "stop_wrap_up_waits_ask": "Wrap-up waits for this ask",
+      "stop_wrap_up_waits_limit": "Wrap-up waits for the usage limit to end",
+      "stop_wrap_up_unfinished": "Wrap-up not finished",
+      "stop_wrap_up_waits_draft": "Wrap-up waits for your unsent text in its terminal",
+      "stop_wrap_up_typed_not_sent": "Wrap-up typed, not sent. Press Enter in its terminal, or use Stop now.",
+      "stop_wrap_up_waits_outside": "Writes its note and stops when its wait ends",
+      "stopped_wrote_note": "Stopped at {time} · wrote its note",
+      "stopped_no_note": "Stopped, no note"
+    },
+    "wrapUpCauses": {
+      "background_tasks": "Wrap-up not finished: it left background tasks running before writing its note",
+      "recurring_crons": "Wrap-up not finished: it scheduled a recurring task before writing its note",
+      "waiting_set": "Wrap-up not finished: it set a wait before writing its note"
     }
   },
   "tray": {

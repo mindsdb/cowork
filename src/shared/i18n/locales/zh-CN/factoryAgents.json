@@ -52,7 +52,9 @@
     "actions": "智能体操作",
     "tabLater": "Factory 支持标签页后，此智能体将在其智能体标签页中打开。",
     "deleteRecords": "删除记录…",
-    "deleteRecordsOnceStopped": "删除记录…（停止后）"
+    "deleteRecordsOnceStopped": "删除记录…（停止后）",
+    "stop": "停止",
+    "stopHint": "先写一条备注说明进展，然后停止。你可以随时恢复它。"
   },
   "time": {
     "waiting": "已等待 {time}",
@@ -161,5 +163,12 @@
     "claude_code": "Claude Code",
     "codex_engine": "Codex",
     "codex_tab": "Codex · 你的账号"
+  },
+  "stopAll": {
+    "action": "全部停止",
+    "title": "停止所有智能体？",
+    "body": "每个智能体都会先写一条备注说明进展，然后停止，协调者也会停止。恢复任何一个智能体时，会先恢复协调者。",
+    "stopNowCaption": "立即停止所有智能体，不写备注。",
+    "failed": "Cowork 无法停止这些智能体。请重试。"
   }
 }

@@ -3,6 +3,7 @@ import type { ScreenBlocker } from '../../shared/factory-tray';
 import type { TrayScreenTurn } from '../../shared/factory-contract';
 import type { EditorMode } from './redirects';
 import { skeletonOf } from './screen-skeleton';
+import type { ScreenAnswer, TypingClock, TypingStep } from './terminal-typing';
 
 export type { ScreenBlocker };
 
@@ -1222,6 +1223,39 @@ export function readBoxWritten(screen: ScreenSnapshot | null, start: string, wri
     if (reads.includes('part')) shown = 'part';
   }
   return shown;
+}
+
+/* How long the check before Enter reads the screen again while the box doesn't
+   show the typed words yet, and how often. */
+export const TYPED_BOX_WAIT_MS = 1_000;
+export const TYPED_BOX_POLL_MS = 100;
+
+/* One screen read: the tab's screen, or null when none was read, and what it says for typing. */
+export interface TypedBoxRead { readonly screen: ScreenSnapshot | null; readonly verdict: ScreenVerdict }
+
+/* What the screen answers a typed message's step (terminal-typing's
+   screenAllows), with the read that decided it. A write needs a screen that
+   nothing blocks and a box that holds only `start` and the words written so
+   far; Enter needs a box that holds them all, and holds while a tool may
+   still ask. Before Enter, a box that still draws the words is read again
+   every TYPED_BOX_POLL_MS until TYPED_BOX_WAIT_MS passes. */
+export async function checkTypedBox(
+  read: () => Promise<TypedBoxRead>, step: TypingStep, start: string, written: readonly ScreenMessagePart[],
+  clock: TypingClock,
+): Promise<{ answer: ScreenAnswer; verdict: ScreenVerdict; box: BoxWritten; shows: boolean }> {
+  const whole = step !== 'write';
+  const until = clock.now() + TYPED_BOX_WAIT_MS;
+  let current = await read();
+  let box = readBoxWritten(current.screen, start, written);
+  while (whole && (current.verdict.kind === 'clear' || (current.verdict.kind === 'text' && box === 'part')) && clock.now() < until) {
+    await clock.sleep(TYPED_BOX_POLL_MS);
+    current = await read();
+    box = readBoxWritten(current.screen, start, written);
+  }
+  const shows = whole ? current.verdict.kind === 'text' : current.verdict.kind !== 'blocked';
+  const holds = shows && (whole ? box === 'whole' : box !== 'other');
+  const answer: ScreenAnswer = !holds ? false : step === 'enter' && toolMayAsk(current.screen) ? 'hold' : true;
+  return { answer, verdict: current.verdict, box, shows };
 }
 
 /* Whether the status row over the input box says Claude Code runs a

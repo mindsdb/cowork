@@ -760,7 +760,21 @@
       "stop_pending_ask": "se detendrá cuando termine esta herramienta",
       "stop_pending_limit": "Detención pendiente. Si en su terminal aparece «Continuing automatically», pulsa Esc allí para cancelar.",
       "stopped_then_sent": "Se detuvo y después envió tu siguiente mensaje",
-      "stopped": "Detenido"
+      "stopped": "Detenido",
+      "stopping_wrap_up": "Deteniendo… escribe su nota",
+      "stop_wrap_up_waits_ask": "El cierre espera esta solicitud",
+      "stop_wrap_up_waits_limit": "El cierre espera a que termine el límite de uso",
+      "stop_wrap_up_unfinished": "Cierre sin terminar",
+      "stop_wrap_up_waits_draft": "El cierre espera tu texto sin enviar en su terminal",
+      "stop_wrap_up_typed_not_sent": "Cierre escrito, sin enviar. Pulsa Enter en su terminal o usa Detener ahora.",
+      "stop_wrap_up_waits_outside": "Escribe su nota y se detiene cuando termine su espera",
+      "stopped_wrote_note": "Se detuvo a las {time} · escribió su nota",
+      "stopped_no_note": "Detenido, sin nota"
+    },
+    "wrapUpCauses": {
+      "background_tasks": "Cierre sin terminar: dejó tareas en segundo plano en ejecución antes de escribir su nota",
+      "recurring_crons": "Cierre sin terminar: programó una tarea recurrente antes de escribir su nota",
+      "waiting_set": "Cierre sin terminar: estableció una espera antes de escribir su nota"
     }
   },
   "tray": {

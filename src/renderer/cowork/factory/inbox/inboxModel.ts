@@ -67,6 +67,9 @@ export const LINE_CODES = [
   'starting', 'waiting_on_trust', 'waiting_on_approval', 'working', 'needs_you', 'waiting_outside',
   'stopping_now', 'stop_no_row', 'stop_dialog', 'stop_force_offered', 'stop_unconfirmed',
   'stop_pending_ask', 'stop_pending_limit', 'stopped_then_sent', 'stop_codex_unconfirmed',
+  'stopping_wrap_up', 'stop_wrap_up_waits_ask', 'stop_wrap_up_waits_limit', 'stop_wrap_up_unfinished',
+  'stop_wrap_up_waits_draft', 'stop_wrap_up_typed_not_sent', 'stop_wrap_up_waits_outside',
+  'stopped_wrote_note', 'stopped_no_note',
   'background_tasks', 'recurring_crons', 'wait_ended', 'limit_reached', 'idle', 'stopped', 'interrupted',
   'failed', 'failed_exit', 'trust_not_accepted', 'managed_settings_rejected', 'done', 'task_deleted', 'archived',
   'chat_deleted', 'turn_cut', 'ended_by_user', 'model_request_failed',
@@ -82,6 +85,11 @@ export interface AgentPick {
   launch_mode?: string | null;
 }
 
+/* What kept a Stop's wrap-up from finishing before the agent wrote its
+   note, as line_args.cause names it with stop_wrap_up_unfinished. */
+export const WRAP_UP_CAUSES = ['background_tasks', 'recurring_crons', 'waiting_set'] as const;
+export type WrapUpCause = typeof WRAP_UP_CAUSES[number];
+
 /* The values a row's state line names: SessionRow.line_args. */
 export interface LineArgs {
   exit_code: number | null;
@@ -89,6 +97,8 @@ export interface LineArgs {
   recurring_crons: number;
   reason: string | null;
   until: string | null;
+  /* A cause this build doesn't name reads as null. */
+  cause: WrapUpCause | null;
 }
 
 /* An agent as the snapshot's `sessions` part carries it (SessionRow). The
@@ -349,6 +359,7 @@ function lineArgs(value: unknown): LineArgs {
     recurring_crons: optionalNumber(args.recurring_crons, 0),
     reason: optionalText(args.reason),
     until: optionalStamp(args.until),
+    cause: known(WRAP_UP_CAUSES, optionalText(args.cause)),
   };
 }
 

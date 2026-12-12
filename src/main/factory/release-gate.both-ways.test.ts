@@ -19,7 +19,7 @@ import {
   createSendQueue, SEND_QUEUE_POLL_MS, type RecordAnswer, type SendQueue, type SendQueueClock, type SendQueueSidecar, type SidecarAnswer,
 } from './send-queue';
 import { PASTE_END, PASTE_START, type TypingClock } from './terminal-typing';
-import { agentListHold, createTrayTyping, screenAllowsStart, type TabScreen, type TrayTyping } from './tray-send';
+import { agentListHold, createTrayTyping, createTypingTurns, screenAllowsStart, type TabScreen, type TrayTyping } from './tray-send';
 
 /*
  * Desktop main's typing gate, both ways: the checks it runs before it types
@@ -315,6 +315,7 @@ function rig(row: HeadRow, screens: ReadonlyMap<string, FixtureScreen>, holdFor:
     sidecar: () => TARGET,
     terminal: () => terminal,
     readAgent: async (_sessionId, isFresh) => (isFresh ? fresh : lastPoll),
+    typingTurns: createTypingTurns(),
     clock: typingClock(),
     wallClock: () => new Date(ENTERED),
     queue: {

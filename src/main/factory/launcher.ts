@@ -28,7 +28,7 @@ import {
 } from '../../shared/factory-worktree';
 import type { PtyHostForeground } from '../../shared/user-terminal';
 import type { ClaudeProcess } from './agent-list';
-import type { StopTerminal } from './agent-stop';
+import { STOP_PROMPT_NOT_TYPED, typeStopPrompt, type StopTerminal } from './agent-stop';
 import { buildAskRules } from './ask-rules';
 import type { FactoryBranch } from './branch';
 import type { LaunchPreflight } from './launch-checks';
@@ -67,7 +67,7 @@ import { mayTakeBack, type EditorMode, type PromptInput, type RedirectCounter, t
 import { RESTORE_WATCHES_MAX, type RestoreArm, type RestoreReportKind } from './restore-watch';
 import type { ClaudeHookSeen } from './cowork-hook';
 import { ENTER_WRITE_WINDOW_MS } from './hook-relay';
-import type { TerminalWriteReceipt, TypingHarness, TypingTarget } from './terminal-typing';
+import type { TerminalWriteReceipt, TypingClock, TypingHarness, TypingTarget } from './terminal-typing';
 import type { PrepareRequest, ReleaseResult, WorktreesFailure, WorktreesResult, WorktreesSuccess } from './worktrees';
 import { coworkToolsFor, type SideloadDelivery, type SweepLaunch } from './worktree-sideload';
 
@@ -427,6 +427,12 @@ export interface TypingTerminal extends TypingTarget {
 
 /* Why factory-m0 holds a writer's input (TypingTerminal.inputHold). */
 export type InputHold = 'writer_paused' | 'keys_waiting';
+
+/* The clock Cowork's typing into a terminal runs on (terminal-typing.ts). */
+export const TYPING_CLOCK: TypingClock = {
+  now: () => performance.now(),
+  sleep: (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }),
+};
 
 export interface FactoryLauncher {
   stopTerminal(sessionId: string): StopTerminal | null;
@@ -2601,7 +2607,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     }
   }
 
-  return {
+  const launcher: FactoryLauncher = {
     /* A Codex tab's checkouts add the first launch's checks before the go
        (codexFirstRead()), so the window keeps Start off for a checkout
        Codex doesn't trust or whose config the launch refuses, and shows the
@@ -2713,8 +2719,14 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
          authority takes Cowork's stop key as it takes the user's own Esc or
          Ctrl+C (INTERRUPT_KEYS): the key drops the waiting keys and goes. */
       const current = () => currentTab(sessionId) === tab && tab.host === host && !tab.frozen;
+      const harness = tab.info.harness ?? 'claude_code';
       return {
-        harness: tab.info.harness ?? 'claude_code',
+        harness,
+        /* Types through this tab's typing terminal, as a tray send does. */
+        typePrompt(text, prompt) {
+          const typing = current() ? launcher.typingTerminal(sessionId) : null;
+          return typing ? typeStopPrompt(typing, harness, text, TYPING_CLOCK, prompt) : Promise.resolve(STOP_PROMPT_NOT_TYPED);
+        },
         writeKey(key) {
           if (!current()) return false;
           tab.pendingInput = undefined;
@@ -2926,4 +2938,5 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     },
     stopCount: () => stopEpoch,
   };
+  return launcher;
 }

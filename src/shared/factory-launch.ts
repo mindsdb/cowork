@@ -418,6 +418,10 @@ export interface FactoryLaunchBridge {
   /** Interrupt one agent, or every agent in the current store. */
   stopNow(sessionId: string, force?: boolean, interruptPending?: boolean): Promise<boolean>;
   stopAllNow(): Promise<boolean>;
+  /* Stop one agent, or every agent in the current store: the running turn
+     ends, then the agent writes its resume card. */
+  stop(sessionId: string): Promise<boolean>;
+  stopAll(): Promise<boolean>;
   /* The buffered output after `after`, or null for an unknown agent. */
   page(sessionId: string, after: number): Promise<TerminalPage | null>;
   write(sessionId: string, data: string, launchSeq?: number): void;

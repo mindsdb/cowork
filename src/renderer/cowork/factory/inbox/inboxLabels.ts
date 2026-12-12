@@ -33,13 +33,16 @@ export function hoursAndMinutes(t: Translate, seconds: number): string {
   return minutes % 60 === 0 ? t('time.hours', { count: hours }) : t('time.hoursMinutes', { hours, minutes: minutes % 60 });
 }
 
+/* The clock time alone, on the user's clock: "9:41 PM". */
+export function clockTime(at: string, locale: string): string {
+  return new Date(at).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
+}
+
 /* The time today, the weekday within the past week, else the date. */
 export function dayLabel(at: string, now: number, locale: string): string {
   const when = new Date(at);
   const today = new Date(now);
-  if (when.toDateString() === today.toDateString()) {
-    return when.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
-  }
+  if (when.toDateString() === today.toDateString()) return clockTime(at, locale);
   if (now - when.getTime() < 6 * DAY) return when.toLocaleDateString(locale, { weekday: 'short' });
   return when.toLocaleDateString(locale, { month: 'short', day: 'numeric' });
 }

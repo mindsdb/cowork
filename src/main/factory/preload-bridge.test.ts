@@ -128,6 +128,8 @@ describe('factoryLaunchBridge', () => {
     await bridge.stopNow('s1');
     await bridge.stopNow('s1', true);
     await bridge.stopAllNow();
+    await bridge.stop('s1');
+    await bridge.stopAll();
     await bridge.page('s1', 7);
     bridge.write('s1', 'y\r');
     bridge.resize('s1', 120, 40);
@@ -151,6 +153,8 @@ describe('factoryLaunchBridge', () => {
       [IPC.FACTORY_STOP_NOW, 's1', false, false],
       [IPC.FACTORY_STOP_NOW, 's1', true, false],
       [IPC.FACTORY_STOP_ALL_NOW],
+      [IPC.FACTORY_STOP, 's1'],
+      [IPC.FACTORY_STOP_ALL],
       [IPC.FACTORY_TERMINAL_PAGE, 's1', 7],
       [IPC.FACTORY_TERMINAL_INPUT, 's1', 'y\r'],
       [IPC.FACTORY_TERMINAL_RESIZE, 's1', 120, 40],

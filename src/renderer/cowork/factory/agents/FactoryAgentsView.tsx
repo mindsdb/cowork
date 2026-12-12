@@ -1,12 +1,13 @@
 /*
  * The Agents list: every Factory agent on this Mac, the coordinators pinned
  * on top, the rest grouped by state with Ended folded, filtered by work item
- * and harness, with Show cost. The view reads the window's one snapshot, the
- * InboxLoad that useFactoryInbox builds from the ask stream (useFactoryAsks),
- * and never opens a stream of its own. Its filters and Show cost are the
- * user's saved view, and its header names this Mac's memory pressure from
- * desktop main's reading. The filters and Show cost sit on the title's line,
- * and each group is a flat list of rows with a divider under each. A row's
+ * and harness, with Show cost and Stop all. The view reads the window's one
+ * snapshot, the InboxLoad that useFactoryInbox builds from the ask stream
+ * (useFactoryAsks), and never opens a stream of its own. Its filters and Show
+ * cost are the user's saved view, and its header names this Mac's memory
+ * pressure from desktop main's reading. The filters, Show cost and Stop all,
+ * which opens its dialog, sit on the title's line, and each group is a flat
+ * list of rows with a divider under each. A row's
  * Delete records… that fails after its confirm closed shows its failure above
  * the list, with Try again, or with Dismiss when the sidecar couldn't find the
  * agent.
@@ -37,6 +38,7 @@ import {
 import { agentTitle, dollars, harnessLabel, workItemLabel } from './agentsLabels';
 import { DeleteRecordsConfirm, deleteRecordsFailureLine, useRecordsDeletes, type RecordsDeletes } from './DeleteRecordsConfirm';
 import { EndAgentConfirm } from './EndAgentConfirm';
+import { StopAllDialog } from './StopAllDialog';
 import { useAgentsPreferences } from './useAgentsPreferences';
 
 export interface FactoryAgentsViewProps {
@@ -170,6 +172,7 @@ export function FactoryAgentsView({ load, storeKey, serverOnline, onOpenAgent, o
   const endedOpen = expanded || Boolean(reveal);
   const [ending, setEnding] = useState<InboxAgent | null>(null);
   const [deleting, setDeleting] = useState<InboxAgent | null>(null);
+  const [stoppingAll, setStoppingAll] = useState(false);
   /* The sidecar asks every stream to read the snapshot again after a delete.
      The list also reads it at once, so the row reads "records deleted"
      without waiting for the stream's coalesced read. The confirm can close
@@ -236,7 +239,7 @@ export function FactoryAgentsView({ load, storeKey, serverOnline, onOpenAgent, o
           <Switch size="sm" checked={showCost} disabled={disableFilters} aria-label={t('filters.showCost')}
             onCheckedChange={checked => prefs.change({ show_cost: checked })} />
         </span>
-        {/* Stop all joins the line here, after Show cost. */}
+        <Button size="sm" onClick={() => setStoppingAll(true)}>{t('stopAll.action')}</Button>
       </div>} />
     {/* The line under the title runs the page's width under the title's
         line, so the filters never squeeze it. Its -18px top margin takes back
@@ -273,6 +276,7 @@ export function FactoryAgentsView({ load, storeKey, serverOnline, onOpenAgent, o
           </CollectionState>
         </>}
     </div>
+    {stoppingAll && <StopAllDialog onClose={() => setStoppingAll(false)} />}
     {ending && <EndAgentConfirm key={ending.session_id} sessionId={ending.session_id} name={agentTitle(t, ending)}
       handle={ending.name} onClose={() => setEnding(null)} />}
     {/* Closing the confirm also forgets the failure it showed, so the list

@@ -798,7 +798,7 @@ describe('the launch IPC', () => {
 
   it('refuses stops from a subframe, another window, an expired store or malformed input', async () => {
     const stops: AgentStops = {
-      stopNow: vi.fn(async () => true), stopAllNow: vi.fn(async () => true),
+      stopNow: vi.fn(async () => true), stopAllNow: vi.fn(async () => true), stop: vi.fn(async () => true), stopAll: vi.fn(async () => true),
       ready: vi.fn(async () => true), clear: vi.fn(),
     };
     let access = true;
@@ -819,6 +819,34 @@ describe('the launch IPC', () => {
     expect(await call(IPC.FACTORY_STOP_NOW, fromTop, 's1', false, true)).toBe(true);
     expect(stops.stopNow).toHaveBeenCalledWith('s1', false, true);
     expect(await call(IPC.FACTORY_STOP_ALL_NOW, fromTop)).toBe(true);
+  });
+
+  it("refuses Stop's wrap-up from a subframe, another window, an expired store or a malformed session id", async () => {
+    const stops: AgentStops = {
+      stopNow: vi.fn(async () => true), stopAllNow: vi.fn(async () => true), stop: vi.fn(async () => true), stopAll: vi.fn(async () => true),
+      ready: vi.fn(async () => true), clear: vi.fn(),
+    };
+    let access = true;
+    registerFactoryLaunchHandlers(launcher() as unknown as FactoryLauncher, () => window, () => access, stops);
+    for (const frame of [fromSubframe, { senderFrame: { name: 'preview' } }, { senderFrame: null }]) {
+      expect(await call(IPC.FACTORY_STOP, frame, 's1')).toBe(false);
+      expect(await call(IPC.FACTORY_STOP_ALL, frame)).toBe(false);
+    }
+    for (const args of [[null], [''], ['..'], ['a'.repeat(256)], [7]]) {
+      expect(await call(IPC.FACTORY_STOP, fromTop, ...args)).toBe(false);
+    }
+    access = false;
+    expect(await call(IPC.FACTORY_STOP, fromTop, 's1')).toBe(false);
+    expect(await call(IPC.FACTORY_STOP_ALL, fromTop)).toBe(false);
+    expect(stops.stop).not.toHaveBeenCalled();
+    expect(stops.stopAll).not.toHaveBeenCalled();
+    access = true;
+    expect(await call(IPC.FACTORY_STOP, fromTop, 's1')).toBe(true);
+    expect(stops.stop).toHaveBeenCalledWith('s1');
+    expect(await call(IPC.FACTORY_STOP_ALL, fromTop)).toBe(true);
+    expect(stops.stopAll).toHaveBeenCalledOnce();
+    expect(stops.stopNow).not.toHaveBeenCalled();
+    expect(stops.stopAllNow).not.toHaveBeenCalled();
   });
 
   it('saves and restores the desktop layout offline, refusing account or org changes even before the first read', () => {

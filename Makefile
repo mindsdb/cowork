@@ -118,6 +118,7 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_library_trash.py tests/factory/test_library_file_state.py \
 	  tests/factory/test_library_page_files.py \
 	  tests/factory/test_stop_commands.py tests/factory/test_session_transitions.py \
+	  tests/factory/test_wrap_up.py tests/factory/test_wrap_up_hooks.py tests/factory/test_engine_wrap_up.py tests/factory/test_resume_card.py \
 	  tests/factory/test_session_state_contract.py tests/factory/test_session_records.py \
 	  tests/factory/test_factory_event_append.py tests/factory/test_measurement_timing.py \
 	  tests/factory/test_factory_contract.py \

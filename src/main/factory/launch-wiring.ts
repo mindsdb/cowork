@@ -67,7 +67,7 @@ import { RESTORE_REPORT_KINDS, type RestoreReportKind } from './restore-watch';
 import { dismissRestoreCard, previousUnexpectedClose, readRestoreCard, saveRestoreCard } from './close-marker';
 import { createLaunchClient, sidecarTakesCodexHome, type LaunchClient, type RestorableTabsResult, type SidecarTarget } from './launch-client';
 import { buildTabEnv } from './launch-env';
-import { createFactoryLauncher, type FactoryLauncher, type LauncherEvent, type LaunchRecovery, type PtyHost, type PtyHostMessage, type PtyHostRequest, type PtyStartRequest } from './launcher';
+import { createFactoryLauncher, TYPING_CLOCK, type FactoryLauncher, type LauncherEvent, type LaunchRecovery, type PtyHost, type PtyHostMessage, type PtyHostRequest, type PtyStartRequest } from './launcher';
 import { readFactoryMemory } from './memory-reading';
 import { readClaudeEditorMode } from './editor-mode';
 import { claudeConfigLocations, readClaudePermissionKeys } from './permission-keys';
@@ -82,8 +82,8 @@ import { coworkMcpPath, mintCapabilityTokens, rewriteSessionFolder, writeSession
 import { readTelemetryChoice, TELEMETRY_WHEN_UNREADABLE } from './telemetry-choice';
 import { lastPermissionMode } from './transcript-mode';
 import { factoryAgentEnv, readLoginShellEnv } from './login-shell-env';
-import type { TerminalWriteReceipt, TypingClock } from './terminal-typing';
-import { createTrayTyping, readTraySendRequest, type TraySender } from './tray-send';
+import type { TerminalWriteReceipt } from './terminal-typing';
+import { createTrayTyping, createTypingTurns, readTraySendRequest, type TraySender } from './tray-send';
 import { createSendQueue, createSendQueueSidecar, newReleaseAttemptId, newSendRecordId, type SendQueue, type SendQueueClock } from './send-queue';
 import { factoryQuitting, postToSidecar, prepareFactoryWorktrees, releaseFactoryWorktrees, restoreFactoryWorktrees } from './worktrees';
 import { createSideloadDelivery, runClaude, trackedSkillFolders } from './worktree-sideload';
@@ -967,6 +967,11 @@ export function registerFactoryLaunchHandlers(
     return stops?.stopNow(sessionId, force, interruptPending) ?? false;
   });
   ipcMain.handle(IPC.FACTORY_STOP_ALL_NOW, (event) => trusted(event) && (stops?.stopAllNow() ?? false));
+  ipcMain.handle(IPC.FACTORY_STOP, (event, sessionId: unknown) => {
+    if (!trusted(event) || !validStopSessionId(sessionId)) return false;
+    return stops?.stop(sessionId) ?? false;
+  });
+  ipcMain.handle(IPC.FACTORY_STOP_ALL, (event) => trusted(event) && (stops?.stopAll() ?? false));
   ipcMain.handle(IPC.FACTORY_AGENTS, (event) => (trusted(event) ? launcher.agents() : []));
   ipcMain.handle(IPC.FACTORY_END_AGENT, (event, sessionId: unknown, askIds: unknown): Promise<EndAgentResult> | EndAgentResult => {
     if (!trusted(event)) return { ok: false, reason: 'failed' };
@@ -1111,11 +1116,6 @@ export function pushSendQueue(mainWindow: () => BrowserWindow | null, canAccess 
   };
 }
 
-const TYPING_CLOCK: TypingClock = {
-  now: () => performance.now(),
-  sleep: (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }),
-};
-
 const SEND_QUEUE_CLOCK: SendQueueClock = {
   now: () => performance.now(),
   after: (ms, run) => {
@@ -1180,10 +1180,13 @@ export function registerFactoryLaunchIpc(mainWindow: () => BrowserWindow | null)
   }
   const currentLauncher = launcher;
   restore ??= createAppFactoryRestore(currentLauncher, launchClient, mainWindow);
+  /* Tray sends and the stops' wrap-ups type into a terminal one at a time. */
+  const typingTurns = createTypingTurns();
   const wired = wireAgentList(launcher, {
     run: runClaudeAgents,
     connect: () => connectFactorySidecar(mainWindow),
     fetch: (url, init) => fetch(url, init),
+    typingTurns,
   });
   agentList = wired.list;
   agentStops = wired.stops;
@@ -1193,6 +1196,7 @@ export function registerFactoryLaunchIpc(mainWindow: () => BrowserWindow | null)
     sidecar: launchSidecarTarget,
     terminal: (sessionId) => currentLauncher.typingTerminal(sessionId),
     readAgent: (sessionId, fresh) => wired.list.read(sessionId, fresh),
+    typingTurns,
     clock: TYPING_CLOCK,
     queue: {
       waiting: (sessionId) => queue.waiting(sessionId),

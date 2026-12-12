@@ -800,7 +800,21 @@
       "stop_pending_ask": "このツールの完了後に停止します",
       "stop_pending_limit": "停止待ちです。ターミナルに「Continuing automatically」と表示されたら、そこでEscキーを押してキャンセルしてください。",
       "stopped_then_sent": "停止後、次のメッセージを送信しました",
-      "stopped": "停止済み"
+      "stopped": "停止済み",
+      "stopping_wrap_up": "停止中… メモを書いています",
+      "stop_wrap_up_waits_ask": "締めくくりはこのリクエストを待っています",
+      "stop_wrap_up_waits_limit": "締めくくりは使用上限の解除を待っています",
+      "stop_wrap_up_unfinished": "締めくくりが完了していません",
+      "stop_wrap_up_waits_draft": "締めくくりはターミナル内の未送信のテキストを待っています",
+      "stop_wrap_up_typed_not_sent": "締めくくりを入力しましたが、送信されていません。エージェントのターミナルでEnterキーを押すか、「今すぐ停止」を使ってください。",
+      "stop_wrap_up_waits_outside": "待機が終わるとメモを書いて停止します",
+      "stopped_wrote_note": "{time}に停止 · メモを書きました",
+      "stopped_no_note": "停止済み、メモなし"
+    },
+    "wrapUpCauses": {
+      "background_tasks": "締めくくりが完了していません: メモを書く前にバックグラウンドタスクを実行したままにしました",
+      "recurring_crons": "締めくくりが完了していません: メモを書く前に定期タスクを予定しました",
+      "waiting_set": "締めくくりが完了していません: メモを書く前に待機を設定しました"
     }
   },
   "tray": {

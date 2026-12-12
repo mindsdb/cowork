@@ -99,6 +99,8 @@ export function factoryLaunchBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 're
     agents: () => ipc.invoke(IPC.FACTORY_AGENTS),
     stopNow: (sessionId, force = false, interruptPending = false) => ipc.invoke(IPC.FACTORY_STOP_NOW, sessionId, force, interruptPending),
     stopAllNow: () => ipc.invoke(IPC.FACTORY_STOP_ALL_NOW),
+    stop: (sessionId) => ipc.invoke(IPC.FACTORY_STOP, sessionId),
+    stopAll: () => ipc.invoke(IPC.FACTORY_STOP_ALL),
     page: (sessionId, after) => ipc.invoke(IPC.FACTORY_TERMINAL_PAGE, sessionId, after),
     write: (sessionId, data, launchSeq) => { void ipc.invoke(IPC.FACTORY_TERMINAL_INPUT, sessionId, data, ...(launchSeq === undefined ? [] : [launchSeq])); },
     resize: (sessionId, cols, rows) => { void ipc.invoke(IPC.FACTORY_TERMINAL_RESIZE, sessionId, cols, rows); },

@@ -104,7 +104,7 @@ describe('the snapshot parts the Agents list reads', () => {
       last_signal_at: minutesAgo(3), launched_at: minutesAgo(160), launch_seq: 41, trust_step: true, owes_start_line: true,
       watch_level: 'agent_list', watch_cause: 'managed_hooks_only', tools_cause: 'sideload_flags',
       line_code: 'waiting_outside',
-      line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: 'CI on PR #815', until: minutesAgo(-10) },
+      line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: 'CI on PR #815', until: minutesAgo(-10), cause: null },
       action_code: 'open_terminal', group: 'idle', watch_codes: ['asks_in_terminal', 'chat_unavailable'],
       watch_action_code: 'open_terminal', records_deleted: true,
     }],

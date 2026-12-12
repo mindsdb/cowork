@@ -153,7 +153,8 @@ import {
   STORE_CODING_FOLDER,
   TELEMETRY_CHOICES,
   STOP_NOW_PATH, STOP_ALL_NOW_PATH, STOP_READY_PATH, STOP_OBSERVATION_PATH, STOP_SESSION_ID_MAX_CHARS,
-  STOP_HARNESSES, STOP_OBSERVATION_OUTCOMES,
+  STOP_HARNESSES, STOP_HOWS, STOP_OBSERVATION_OUTCOMES, STOP_OBSERVATION_REASONS, WRAP_UP_TEXT,
+  type StopAllRequest, type StopObservation, type StopRequest,
   AGENT_VIEW_PATH, AGENT_VIEW_SESSIONS_MAX, AGENT_VIEW_STATUSES, AGENT_VIEW_WAITING_FOR_MAX_CHARS,
   factoryRedirectsPath,
   keptUpdatePage,
@@ -195,7 +196,7 @@ import { ASK_TERMINAL_REASONS } from '../renderer/cowork/factory/asks/types';
 import type { CloseCheck, CloseCheckAsk } from '../renderer/cowork/factory/agents/agentsRequests';
 import {
   AGENT_GROUPS, AGENT_HARNESSES, BLOCKING_ASK_KINDS, LINE_CODES, TERMINAL_PROMPTS, TOOLS_CAUSES, WATCH_CAUSES, WATCH_CODES, parseInboxSnapshot,
-  stoppedStartAgain, type InboxAgent, type LineArgs, type SessionCost, type TodayTotals,
+  stoppedStartAgain, WRAP_UP_CAUSES, type InboxAgent, type LineArgs, type SessionCost, type TodayTotals,
 } from '../renderer/cowork/factory/inbox/inboxModel';
 import { agent, snapshot } from '../renderer/cowork/factory/inbox/inboxFixtures';
 import { parseFactorySearchResponse } from '../renderer/cowork/factory/search/searchResponse';
@@ -461,6 +462,11 @@ describe('the factory launch contract with the sidecar', () => {
 
   it('pins every harness Stop now and Stop all reach, Anton included', () => {
     expect(STOP_HARNESSES).toEqual(['claude_code', 'codex_tab', 'codex_engine', 'anton']);
+  });
+
+  it("pins Stop now and Stop as the stop kinds, and the English text Stop types", () => {
+    expect(STOP_HOWS).toEqual(['now', 'wrap_up']);
+    expect(WRAP_UP_TEXT).toBe('Write your resume card, then stop.');
   });
 
   it('pins the header that marks an answer to Anton as given in the Inbox', () => {
@@ -845,13 +851,16 @@ describe('the factory launch contract with the sidecar', () => {
     expect(JSON.parse(output)).toEqual([MAX_INPUT_SPANS, origins, RULE_KINDS, decisions, recorded]);
   }, 30_000);
 
-  it.skipIf(!sidecar)('matches the paired sidecar stop routes and session-id bound', () => {
-    const mirrors = { STOP_NOW_PATH, STOP_ALL_NOW_PATH, STOP_READY_PATH, STOP_OBSERVATION_PATH, STOP_SESSION_ID_MAX_CHARS };
+  it.skipIf(!sidecar)('matches the paired sidecar stop routes, session-id bound, stop kinds and wrap-up text', () => {
+    const mirrors = { STOP_NOW_PATH, STOP_ALL_NOW_PATH, STOP_READY_PATH, STOP_OBSERVATION_PATH, STOP_SESSION_ID_MAX_CHARS, WRAP_UP_TEXT };
     const result = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c',
-      'import json, sys; from cowork.factory import contract; print(json.dumps({k: getattr(contract, k) for k in sys.argv[1:]}))',
+      'import json, sys; from typing import get_args; from cowork.factory import contract; '
+        + 'print(json.dumps([{k: getattr(contract, k) for k in sys.argv[1:]}, list(get_args(contract.StopHow))]))',
       ...Object.keys(mirrors),
     ], { encoding: 'utf8', timeout: 25000 });
-    expect(JSON.parse(result)).toEqual(mirrors);
+    const [values, hows] = JSON.parse(result) as [typeof mirrors, string[]];
+    expect(values).toEqual(mirrors);
+    expect([...STOP_HOWS].sort()).toEqual(hows.sort());
   }, 30000);
 
   it('pins the agent-view route and its bounds', () => {
@@ -917,15 +926,42 @@ describe('the factory launch contract with the sidecar', () => {
       'print(json.dumps([StopCommand.model_json_schema()["properties"]["harness"]["enum"],',
       '  StopObservation.model_json_schema()["properties"]["outcome"]["enum"],',
       '  [key for key in get_args(LineCode) if key.startswith("stop")],',
-      '  [key for key in get_args(ActionCode) if "stop" in key]]))',
+      '  [key for key in get_args(ActionCode) if "stop" in key], sorted(StopCommand.model_fields)]))',
     ].join('\n');
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', source],
       { encoding: 'utf8', timeout: 25_000 });
-    const [harnesses, observations, lines, actions] = JSON.parse(output) as string[][];
+    const [harnesses, observations, lines, actions, commandFields] = JSON.parse(output) as string[][];
+    /* agent-stop.ts's StopCommand reads each field; a wrap-up types with the prompt context a tray send carries. */
+    expect(commandFields).toEqual(['asked_since_prompt', 'attempt_id', 'engine_turn_id', 'force', 'harness', 'harness_session_id',
+      'how', 'recent_prompts', 'session_id', 'turn_index']);
     expect([...STOP_HARNESSES].sort()).toEqual(harnesses.sort());
     expect([...STOP_OBSERVATION_OUTCOMES].sort()).toEqual(observations.sort());
     expect(Object.keys(english.stop.lines).sort()).toEqual(lines.sort());
     expect(Object.keys(english.stop.actions).sort()).toEqual(actions.sort());
+  }, 30_000);
+
+  /* The sidecar's stop bodies forbid unknown fields, so a field renamed on
+     one side turns every Stop into a 422. Each body carries every field
+     desktop main can send. */
+  it.skipIf(!sidecar)('accepts the desktop stop bodies and receipt in the paired sidecar, and matches its receipt reasons', () => {
+    const stop = { session_id: 'build-1', how: 'now', force: true, interrupt_pending: true } satisfies Required<StopRequest>;
+    const stopAll = { how: 'wrap_up' } satisfies Required<StopAllRequest>;
+    const receipt = {
+      session_id: 'build-1', attempt_id: 'attempt-1', outcome: 'unconfirmed', at: '2026-12-11T09:30:05.000Z', watching: false,
+      reason: 'draft',
+    } satisfies Required<StopObservation>;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from typing import get_args',
+      'from cowork.factory.events import StopReceiptReason',
+      'from cowork.factory.stop_commands import StopAllRequest, StopObservation, StopRequest',
+      'stop, stop_all, receipt = json.loads(sys.stdin.read())',
+      'for model, fields in [(StopRequest, stop), (StopAllRequest, stop_all), (StopObservation, receipt)]:',
+      '    model.model_validate_json(json.dumps(fields))',
+      '    assert set(fields) == set(model.model_fields), (model.__name__, tuple(fields), tuple(model.model_fields))',
+      'print(json.dumps(list(get_args(StopReceiptReason))))',
+    ].join('\n')], { input: JSON.stringify([stop, stopAll, receipt]), encoding: 'utf8', timeout: 25_000 });
+    expect([...STOP_OBSERVATION_REASONS].sort()).toEqual((JSON.parse(output) as string[]).sort());
   }, 30_000);
 
   it.skipIf(!sidecar)('accepts the desktop Start and proposal payloads in the paired sidecar', () => {
@@ -2077,12 +2113,21 @@ describe('the Agents list contract with the sidecar', () => {
     ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
     const wire = JSON.parse(output) as LineArgs;
     const windowFields: Record<keyof LineArgs, true> = {
-      exit_code: true, background_tasks: true, recurring_crons: true, reason: true, until: true,
+      exit_code: true, background_tasks: true, recurring_crons: true, reason: true, until: true, cause: true,
     };
     expect(Object.keys(wire).sort()).toEqual(Object.keys(windowFields).sort());
     const row = agent('s1', null, { state: 'limit_reached', line_code: 'limit_reached', line_args: wire });
     const [read] = parseInboxSnapshot(snapshot({ sessions: [row] })).sessions;
     expect(read.line_args.until === null ? null : Date.parse(read.line_args.until)).toBe(Date.UTC(2026, 11, 1, 15));
+  }, 30_000);
+
+  it.skipIf(!sidecar)("knows every cause the paired sidecar gives a wrap-up that didn't finish", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, typing',
+      'from cowork.factory.session_state import WrapUpCause',
+      'print(json.dumps(sorted(typing.get_args(WrapUpCause))))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([...WRAP_UP_CAUSES].sort());
   }, 30_000);
 });
 

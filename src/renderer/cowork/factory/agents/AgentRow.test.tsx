@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { QueuedText, SendQueueSnapshot } from '../../../../shared/factory-send-queue';
@@ -129,7 +129,7 @@ describe('an Agents row', () => {
   it('says its records were deleted under the line that says how it ended, with "records deleted" once for its time and cost', () => {
     const failed: InboxAgent = {
       ...build, group: 'stopped', state: 'failed', line_code: 'failed_exit', state_since: minutesAgo(60), records_deleted: true,
-      line_args: { exit_code: 1, background_tasks: 0, recurring_crons: 0, reason: null, until: null }, conversation_count: 3,
+      line_args: { exit_code: 1, background_tasks: 0, recurring_crons: 0, reason: null, until: null, cause: null }, conversation_count: 3,
     };
     const view = render(rowOf(failed, { cost }));
     const row = document.querySelector<HTMLElement>('[data-session-id="n1"]')!;
@@ -168,7 +168,7 @@ describe('an Agents row', () => {
     await userEvent.click(screen.getByRole('button', { name: 'More for Review' }));
     const menu = await screen.findByRole('menu', { name: 'More for Review' });
     expect(within(menu).getAllByRole('menuitem').map(item => item.textContent))
-      .toEqual(['Open', 'Stop now', 'End agent', 'Delete records… (once it stops)']);
+      .toEqual(['Open', 'Stop', 'Stop now', 'End agent', 'Delete records… (once it stops)']);
     const item = within(menu).getByRole('menuitem', { name: 'Delete records… (once it stops)' });
     expect(item).toHaveAttribute('aria-disabled', 'true');
     await userEvent.click(item);
@@ -321,7 +321,7 @@ describe("an Agents row's Stop now and Force stop", () => {
   it('stops a working agent of either harness from its menu', async () => {
     const stop = vi.spyOn(factoryLaunch, 'stopNow').mockResolvedValue(true);
     const view = render(rowOf({ ...build, group: 'working', state: 'working', line_code: 'working' }));
-    expect(await menuItems('Build')).toEqual(['Open', 'Stop now', 'End agent', 'Delete records… (once it stops)']);
+    expect(await menuItems('Build')).toEqual(['Open', 'Stop', 'Stop now', 'End agent', 'Delete records… (once it stops)']);
     await userEvent.click(screen.getByRole('menuitem', { name: 'Stop now' }));
     expect(stop).toHaveBeenCalledExactlyOnceWith('n1', false, false);
     expect(screen.getByRole('status')).toHaveTextContent('Stop requested');
@@ -333,6 +333,7 @@ describe("an Agents row's Stop now and Force stop", () => {
     expect(stop).toHaveBeenLastCalledWith('w1', false, false);
   });
 
+  /* An Anton agent can't write its note yet, so its menu offers no Stop. */
   it('offers an Anton agent Open, Stop now, End agent and a disabled Delete records… while it works, waits on the user or idles, and Stop now stops it', async () => {
     const stop = vi.spyOn(factoryLaunch, 'stopNow').mockResolvedValue(true);
     for (const [group, state] of [['working', 'working'], ['needs_you', 'needs_you'], ['idle', 'idle']] as const) {
@@ -397,6 +398,146 @@ describe("an Agents row's Stop now and Force stop", () => {
   });
 });
 
+describe("an Agents row's Stop and its wrap-up lines", () => {
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  const STOP_HINT = 'Writes a note on where it is, then stops. You can resume it any time.';
+  const PROGRESS_INK = 'text-[color:color-mix(in_srgb,var(--accent)_65%,var(--ink))]';
+
+  async function openMenu(name = 'Build') {
+    await userEvent.click(screen.getByRole('button', { name: `More for ${name}` }));
+    return screen.findByRole('menu', { name: `More for ${name}` });
+  }
+
+  it.each([
+    ['working', 'working'], ['idle', 'idle'], ['needs_you', 'needs_you'], ['needs_you', 'limit_reached'], ['idle', 'waiting_outside'],
+  ] as const)('offers Stop before Stop now, with its hover text, in a %s row whose state is %s', async (group, state) => {
+    render(rowOf({ ...build, group, state, line_code: state }));
+    const menu = await openMenu();
+    expect(within(menu).getAllByRole('menuitem').map(item => item.textContent).slice(0, 3)).toEqual(['Open', 'Stop', 'Stop now']);
+    /* The row holds a hidden copy of the hint for Stop's description. */
+    const shownHints = () => screen.getAllByText(STOP_HINT).filter(hint => !hint.hidden);
+    expect(shownHints()).toEqual([]);
+    await userEvent.hover(within(menu).getByText('Stop', { exact: true }));
+    await waitFor(() => expect(shownHints()).toHaveLength(1));
+    expect(shownHints()[0]).toBeVisible();
+  });
+
+  it("gives Stop's hint to keyboard and screen-reader users as the item's description", async () => {
+    render(rowOf({ ...build, group: 'working', state: 'working', line_code: 'working' }));
+    const menu = await openMenu();
+    expect(within(menu).getByRole('menuitem', { name: 'Stop' })).toHaveAccessibleDescription(STOP_HINT);
+  });
+
+  it('offers no Stop on a stopping, stopped, interrupted, failed, ended or starting row, nor while a wrap-up is under way', async () => {
+    for (const [group, state, line_code] of [
+      ['working', 'stopping', 'stopping_wrap_up'], ['stopped', 'stopped', 'stopped'], ['stopped', 'stopped', 'stopped_wrote_note'],
+      ['stopped', 'interrupted', 'interrupted'], ['stopped', 'failed', 'failed'], ['ended', 'done', 'done'],
+      ['working', 'starting', 'starting'], ['needs_you', 'needs_you', 'stop_wrap_up_waits_ask'],
+      ['needs_you', 'limit_reached', 'stop_wrap_up_waits_limit'], ['idle', 'idle', 'stop_wrap_up_waits_draft'],
+      ['idle', 'idle', 'stop_wrap_up_typed_not_sent'],
+    ] as const) {
+      const view = render(rowOf({ ...build, group, state, line_code }));
+      const menu = await openMenu();
+      expect(within(menu).queryByRole('menuitem', { name: 'Stop' }), `${state} ${line_code}`).toBeNull();
+      expect(document.querySelector(`[data-session-id="n1"] [hidden]`), `${state} ${line_code}`).toBeNull();
+      view.unmount();
+    }
+  });
+
+  /* Its wrap-up already waits for the agent's work outside Cowork, and a second Stop would change nothing. */
+  it.each([
+    ['stop_wrap_up_unfinished', 'Wrap-up not finished: it set a wait before writing its note'],
+    ['stop_wrap_up_waits_outside', 'Writes its note and stops when its wait ends'],
+  ] as const)('offers Stop now and no second Stop on a waiting outside row whose line is %s', async (line_code, text) => {
+    const stopNow = vi.spyOn(factoryLaunch, 'stopNow').mockResolvedValue(true);
+    render(rowOf({ ...build, group: 'idle', state: 'waiting_outside', line_code, line_args: { ...build.line_args, cause: 'waiting_set' } }));
+    const row = document.querySelector<HTMLElement>('[data-session-id="n1"]')!;
+    expect(within(row).getByText(text)).toHaveClass('text-ink-2');
+    const menu = await openMenu();
+    expect(within(menu).getAllByRole('menuitem').map(item => item.textContent).slice(0, 2)).toEqual(['Open', 'Stop now']);
+    await userEvent.click(within(menu).getByRole('menuitem', { name: 'Stop now' }));
+    expect(stopNow).toHaveBeenCalledExactlyOnceWith('n1', false, false);
+  });
+
+  it.each([
+    ['stop_wrap_up_waits_draft', 'Wrap-up waits for your unsent text in its terminal'],
+    ['stop_wrap_up_typed_not_sent', 'Wrap-up typed, not sent. Press Enter in its terminal, or use Stop now.'],
+  ] as const)('reads the %s line in the ink of a stop under way, with Stop now beside it', async (line_code, text) => {
+    const stopNow = vi.spyOn(factoryLaunch, 'stopNow').mockResolvedValue(true);
+    render(rowOf({ ...build, group: 'idle', state: 'idle', line_code, action_code: 'stop_now' }));
+    const row = document.querySelector<HTMLElement>('[data-session-id="n1"]')!;
+    expect(within(row).getByText(text)).toHaveClass(PROGRESS_INK);
+    await userEvent.click(within(row).getByRole('button', { name: 'Stop now' }));
+    expect(stopNow).toHaveBeenCalledExactlyOnceWith('n1', false, true);
+  });
+
+  it('asks the agent to write its note and stop, by its session id, and says the stop was requested', async () => {
+    const stop = vi.spyOn(factoryLaunch, 'stop').mockResolvedValue(true);
+    const stopNow = vi.spyOn(factoryLaunch, 'stopNow').mockResolvedValue(true);
+    render(rowOf({ ...build, group: 'working', state: 'working', line_code: 'working' }));
+    const menu = await openMenu();
+    await userEvent.click(within(menu).getByRole('menuitem', { name: 'Stop' }));
+    expect(stop).toHaveBeenCalledExactlyOnceWith('n1');
+    expect(stopNow).not.toHaveBeenCalled();
+    expect(screen.getByRole('status')).toHaveTextContent('Stop requested');
+  });
+
+  it('says a Stop desktop main refused, or could not send, failed', async () => {
+    const stop = vi.spyOn(factoryLaunch, 'stop').mockResolvedValueOnce(false).mockRejectedValueOnce(new Error('IPC unavailable'));
+    render(rowOf({ ...build, group: 'idle', state: 'idle', line_code: 'idle' }));
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const menu = await openMenu();
+      await userEvent.click(within(menu).getByRole('menuitem', { name: 'Stop' }));
+      expect(screen.getByRole('alert')).toHaveTextContent('Cowork couldn’t request a stop. Try again.');
+    }
+    expect(stop.mock.calls).toEqual([['n1'], ['n1']]);
+  });
+
+  it('reads "Stopping… writing its note" on a stopping row, in the ink of a stop under way, with Stop now beside it', async () => {
+    const stopNow = vi.spyOn(factoryLaunch, 'stopNow').mockResolvedValue(true);
+    render(rowOf({ ...build, group: 'working', state: 'stopping', line_code: 'stopping_wrap_up', action_code: 'stop_now' }));
+    const row = document.querySelector<HTMLElement>('[data-session-id="n1"]')!;
+    expect(within(row).getByText('Stopping… writing its note')).toHaveClass(PROGRESS_INK);
+    await userEvent.click(within(row).getByRole('button', { name: 'Stop now' }));
+    expect(stopNow).toHaveBeenCalledExactlyOnceWith('n1', false, true);
+    expect(screen.getByRole('status')).toHaveTextContent('Stop requested');
+  });
+
+  it('offers Stop now beside a wrap-up that waits on an ask', () => {
+    render(rowOf({ ...build, line_code: 'stop_wrap_up_waits_ask', action_code: 'stop_now' }));
+    const row = document.querySelector<HTMLElement>('[data-session-id="n1"]')!;
+    expect(within(row).getByText('Wrap-up waits for this ask')).toBeVisible();
+    expect(within(row).getByRole('button', { name: 'Stop now' })).toBeVisible();
+    expect(within(row).getByRole('button', { name: 'Stop now' })).not.toHaveClass('subtle');
+  });
+
+  it('says when an agent that wrote its note stopped, and when one stopped without a note', () => {
+    const stoppedAt = minutesAgo(30);
+    const view = render(rowOf({ ...build, group: 'stopped', state: 'stopped', line_code: 'stopped_wrote_note', state_since: stoppedAt }));
+    const row = () => document.querySelector<HTMLElement>('[data-session-id="n1"]')!;
+    expect(within(row()).getByText(`Stopped at ${clock(stoppedAt)} · wrote its note`)).toHaveClass('text-ink-2');
+    view.unmount();
+
+    render(rowOf({ ...build, group: 'stopped', state: 'stopped', line_code: 'stopped_no_note', state_since: stoppedAt }));
+    expect(within(row()).getByText('Stopped, no note')).toBeVisible();
+  });
+
+  it.each([
+    ['background_tasks', 'Wrap-up not finished: it left background tasks running before writing its note'],
+    ['recurring_crons', 'Wrap-up not finished: it scheduled a recurring task before writing its note'],
+    ['waiting_set', 'Wrap-up not finished: it set a wait before writing its note'],
+  ] as const)('says a wrap-up did not finish because of %s, and offers Stop now beside it', async (cause, text) => {
+    const stopNow = vi.spyOn(factoryLaunch, 'stopNow').mockResolvedValue(true);
+    render(rowOf({ ...build, group: 'stopped', state: 'stopped', line_code: 'stop_wrap_up_unfinished', action_code: 'stop_now',
+      line_args: { ...build.line_args, cause } }));
+    const row = document.querySelector<HTMLElement>('[data-session-id="n1"]')!;
+    expect(within(row).getByText(text)).toBeVisible();
+    await userEvent.click(within(row).getByRole('button', { name: 'Stop now' }));
+    expect(stopNow).toHaveBeenCalledExactlyOnceWith('n1', false, true);
+  });
+});
+
 describe("the coordinator's row", () => {
   const coordinator = (fields: Partial<InboxAgent>) => agent('coord', null, {
     name: 'coordinator', flow_agent: 'coordinator', pick: { model: 'claude-opus-5-5' }, launched_at: minutesAgo(160), ...fields,
@@ -458,9 +599,13 @@ describe("the coordinator's row", () => {
     expect(screen.queryByText(/open 2 h/)).toBeNull();
     interrupted.unmount();
 
-    show(coordinator({ group: 'stopped', state: 'stopped', line_code: 'stopped', state_since: minutesAgo(20) }));
+    const plain = show(coordinator({ group: 'stopped', state: 'stopped', line_code: 'stopped', state_since: minutesAgo(20) }));
     expect(screen.getByText(`The general project · Claude Code · Opus 5.5 · stopped ${clock(minutesAgo(20))}`)).toBeVisible();
     expect(screen.queryByText(/open 2 h/)).toBeNull();
+    plain.unmount();
+
+    show(coordinator({ group: 'stopped', state: 'stopped', line_code: 'stopped_wrote_note', state_since: minutesAgo(20) }));
+    expect(screen.getByText(/^The general project · Claude Code · Opus 5\.5 · stopped at .+ · wrote its note$/)).toBeVisible();
   });
 
   it('says its records were deleted, as Delete all leaves a coordinator, in place of its time and under its details', () => {

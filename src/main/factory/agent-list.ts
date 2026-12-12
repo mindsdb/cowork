@@ -42,6 +42,7 @@ import { createAgentStops, validStopSessionId, type AgentStops, type ClaudeAgent
 import { DISABLE_AGENT_VIEW } from './launch-env';
 import type { FactoryLauncher } from './launcher';
 import { claudeConfigLocations } from './permission-keys';
+import type { TypingTurns } from './tray-send';
 
 export const AGENT_LIST_POLL_MS = 5_000;
 const AGENT_LIST_TIMEOUT_MS = 4_000;
@@ -223,7 +224,7 @@ export function runClaudeAgents(claudePath: string, env: Readonly<Record<string,
    them (launch-wiring.ts). */
 export function wireAgentList(
   launcher: Pick<FactoryLauncher, 'claudeProcesses' | 'cliRunning' | 'stopTerminal'>,
-  wiring: Pick<AgentListDeps, 'run' | 'fetch' | 'homeDir'> & { connect(): StopConnection | null },
+  wiring: Pick<AgentListDeps, 'run' | 'fetch' | 'homeDir'> & { connect(): StopConnection | null; typingTurns: TypingTurns },
 ): { readonly list: AgentList; readonly stops: AgentStops } {
   const list = createAgentList({
     processes: () => launcher.claudeProcesses(),
@@ -236,6 +237,7 @@ export function wireAgentList(
   const stops = createAgentStops({
     terminal: sessionId => launcher.stopTerminal(sessionId),
     claudeRow: (sessionId, fresh) => list.read(sessionId, fresh),
+    typingTurns: wiring.typingTurns,
     connect: () => wiring.connect(),
     fetch: wiring.fetch,
   });
