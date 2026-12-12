@@ -151,7 +151,7 @@ function goBody(shape: ExtraFolderShape, sessionId: string, folders: Folders, si
   const build = shape === 'work_item_one_repository';
   return {
     session_id: sessionId, launch_seq: 41, name: coordinator ? 'coordinator' : build ? 'build-12' : 'start-work-12',
-    flow_agent: coordinator ? 'coordinator' : build ? 'build' : 'start_work', work_item_id: coordinator ? null : 'wi_12',
+    flow_agent: coordinator ? 'coordinator' : build ? 'build' : 'start_work', work_item_id: coordinator ? null : '00000012-0000-4000-8000-000000000012',
     harness: codex ? 'codex_tab' : 'claude_code', launch_mode: codex ? null : 'own_login',
     model: codex ? 'gpt-6-astra' : 'claude-sonnet-5-5', effort: 'high', ultracode: false, mode: 'manual', permission_mode: null,
     start_line: build ? 'Build.' : 'Start work item 12.', memory_md: '# Rules\n',
@@ -163,7 +163,7 @@ function goBody(shape: ExtraFolderShape, sessionId: string, folders: Folders, si
 /* The sidecar's relaunch answer, as JSON. */
 function relaunchBody(shape: ExtraFolderShape, sessionId: string, folders: Folders, sidecar: SidecarFolders): Record<string, unknown> {
   const common = {
-    session_id: sessionId, launch_seq: 42, name: 'start-work-12', flow_agent: 'start_work', work_item_id: 'wi_12',
+    session_id: sessionId, launch_seq: 42, name: 'start-work-12', flow_agent: 'start_work', work_item_id: '00000012-0000-4000-8000-000000000012',
     cwd: folders.worktree, worktree: 'wt_1', extra_dirs: [folders.other], effort: 'high', resume_effort: 'high', ultracode: false,
     resume_model: null, permission_pick: null, permission_mode: null, memory_md: '# Rules\n', tab_open: true, ports: {},
     sideload_locked: false, trust_step: false, ask_first: false, pick_hint: null, ...folderField(sidecar, folders),
@@ -331,7 +331,7 @@ async function captureOne(shape: ExtraFolderShape, sidecar: SidecarFolders, pare
   switch (shape) {
     case 'work_item_one_repository':
       result = await launcher.launch('ask_1', undefined, {
-        expectedOpenedSeq: 7, branch: { workItemId: 'wi_12', flowAgent: 'build', name: 'jdoe/wi-12-fix-the-flaky-login-test' },
+        expectedOpenedSeq: 7, branch: { workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'build', name: 'jdoe/wi-12-fix-the-flaky-login-test' },
         branchApproval: {
           decision: 'start', opened_seq: 7, start_line: 'Build.', pick: { harness: 'claude_code', model: null, effort: null, ultracode: false },
           memory_level: null,

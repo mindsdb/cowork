@@ -78,7 +78,7 @@ function goAnswer(shape: ClaudeLaunchShape): GoCheckAnswer {
   const build = shape === 'build';
   return {
     session_id: SESSION, launch_seq: 41, name: build ? 'build-12' : 'start-work-12', flow_agent: build ? 'build' : 'start_work',
-    work_item_id: 'wi_12', harness: 'claude_code', launch_mode: 'own_login', model: 'claude-sonnet-5-5', effort: 'high',
+    work_item_id: '00000012-0000-4000-8000-000000000012', harness: 'claude_code', launch_mode: 'own_login', model: 'claude-sonnet-5-5', effort: 'high',
     ultracode: false, mode: 'manual', permission_mode: shape === 'ask_first' ? 'default' : null, start_line: 'Start work item 12.',
     memory_md: '# Rules\n', plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }], sideload_locked: false,
     extra_folders: [], ...(shape === 'ask_first' && { ask_first: true }),
@@ -87,7 +87,7 @@ function goAnswer(shape: ClaudeLaunchShape): GoCheckAnswer {
 
 function relaunchAnswer(worktree: string, otherWorktree: string): ClaudeRelaunchAnswer {
   return {
-    session_id: SESSION, launch_seq: 42, name: 'start-work-12', flow_agent: 'start_work', work_item_id: 'wi_12',
+    session_id: SESSION, launch_seq: 42, name: 'start-work-12', flow_agent: 'start_work', work_item_id: '00000012-0000-4000-8000-000000000012',
     harness: 'claude_code', harness_session_id: HARNESS_SESSION, cwd: worktree, worktree: 'wt_1', extra_dirs: [otherWorktree],
     model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, resume_effort: 'high', resume_model: null, permission_pick: null,
     permission_mode: null, conversation_empty: false, memory_md: '# Rules\n',
@@ -192,7 +192,7 @@ async function captureOne(shape: ClaudeLaunchShape, parent: string): Promise<Cla
   let result: LaunchResult | ResumeResult;
   if (shape === 'build') {
     result = await launcher.launch('ask_1', undefined, {
-      expectedOpenedSeq: 7, branch: { workItemId: 'wi_12', flowAgent: 'build', name: 'jdoe/wi-12-fix-the-flaky-login-test' },
+      expectedOpenedSeq: 7, branch: { workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'build', name: 'jdoe/wi-12-fix-the-flaky-login-test' },
       branchApproval: {
         decision: 'start', opened_seq: 7, start_line: 'Build.', pick: { harness: 'claude_code', model: null, effort: null, ultracode: false },
         memory_level: null,

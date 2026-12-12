@@ -5,12 +5,14 @@
  * Details, folded, with the rest of the Inbox design's Appendix A.2 fields in
  * their order, each shown only when it holds a value.
  */
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from '../../../lib/i18n';
+import { shortWorkItemId } from '../../../../shared/factory-worktree';
 import { PageHeader } from '../../components/collection';
 import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
 import { Collapsible } from '../../components/ui/Collapsible';
+import { copyText } from '../../lib/clipboard';
 import { WorkItemDescription, type OpenLibraryTab } from '../library/LibraryPage';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import type { InboxEntry } from './inboxModel';
@@ -22,7 +24,11 @@ import { WorkItemChips } from './WorkItemChips';
 import { useNow } from './useNow';
 import { SafeCodeExternalLink } from '../../code/SafeCodeExternalLink';
 
-const LINK_CLASS = 'text-accent underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent rounded-sm';
+const LINK_FOCUS_CLASS = 'underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent rounded-sm';
+const LINK_CLASS = 'text-accent ' + LINK_FOCUS_CLASS;
+/* A value that copies itself: the row's own text, with no button frame,
+   underlined on hover and focus as the links are, in the code font. */
+const COPY_VALUE_CLASS = 'border-0 bg-transparent p-0 cursor-pointer text-start select-text font-mono text-[12px] text-ink-2 ' + LINK_FOCUS_CLASS;
 
 export interface WorkItemPageProps {
   entry: InboxEntry | undefined;
@@ -52,6 +58,19 @@ function Lines({ items }: { items: ReactNode[] }) {
   return <ul className="m-0 p-0 list-none grid gap-1">{items.map((item, index) => <li key={index}>{item}</li>)}</ul>;
 }
 
+/* A value that a click copies, followed by "Copied" or the failure, as a
+   hand-off's start line Copy says it. Keyed by its value where it is used,
+   so a new value drops the old line. */
+function CopyValue({ value }: { value: string }) {
+  const { t } = useTranslation('chat');
+  const [status, setStatus] = useState<'' | 'copied' | 'copyFailed'>('');
+  return <>
+    <button type="button" className={COPY_VALUE_CLASS} title={t('turnActions.copy')}
+      onClick={async () => setStatus(await copyText(value) ? 'copied' : 'copyFailed')}>{value}</button>
+    {status && <span role="status" className="ms-2 text-ink-3">{t('turnActions.' + status)}</span>}
+  </>;
+}
+
 export function WorkItemPage({ entry, load, titleOf, projectName, onOpenPage, navigationActive, visible, connected, models, children }: WorkItemPageProps) {
   const { t, i18n } = useTranslation('factoryInbox');
   const now = useNow();
@@ -70,7 +89,7 @@ export function WorkItemPage({ entry, load, titleOf, projectName, onOpenPage, na
   const time = sideBarTime(t, entry, now, locale);
   const doneParts = item.parts.filter(part => part.state === 'done' || part.state === 'merged').length;
   const fields: [string, ReactNode][] = [
-    [t('fields.number'), '#' + item.number],
+    [t('fields.id'), <CopyValue key={item.id} value={item.id} />],
     [t('fields.kind'), item.item_type === 'todo' ? t('fields.todo') : t('fields.workItem')],
     [t('fields.state'), stateLabel(t, entry, now, locale)],
     [t('fields.flowStep'), step && [step, time].filter(Boolean).join(' · ')],
@@ -78,7 +97,7 @@ export function WorkItemPage({ entry, load, titleOf, projectName, onOpenPage, na
       <SafeCodeExternalLink value={source.url} className={LINK_CLASS}>{source.ref}</SafeCodeExternalLink>)} />],
     [t('fields.repositories'), item.repositories.length > 0 && <Lines items={item.repositories.map(repo =>
       t('fields.repoFrom', { repo: repo.repo, branch: repo.base_branch }))} />],
-    [t('fields.branch'), item.branch],
+    [t('fields.branch'), item.branch && <CopyValue key={item.branch} value={item.branch} />],
     [t('fields.parts'), item.parts.length > 0 && <>
       <p className="m-0">{t('fields.partsDone', { done: doneParts, total: item.parts.length })}</p>
       <Lines items={item.parts.map(part => [part.label, part.behavior, t('partStates.' + part.state), part.ticket_ref]
@@ -87,7 +106,7 @@ export function WorkItemPage({ entry, load, titleOf, projectName, onOpenPage, na
     [t('fields.prs'), item.prs.length > 0 && <Lines items={item.prs.map(pr =>
       t('fields.prLine', { repo: pr.repo, number: pr.number, state: t('prStates.' + pr.state), ci: t('ciStates.' + pr.ci) }))} />],
     [t('fields.openAsks'), entry.asks.length > 0 && String(entry.asks.length)],
-    [t('fields.combinedFrom'), item.combined_from.length > 0 && <Lines items={item.combined_from.map(id => titleOf(id) ?? id)} />],
+    [t('fields.combinedFrom'), item.combined_from.length > 0 && <Lines items={item.combined_from.map(id => titleOf(id) ?? shortWorkItemId(id))} />],
     [t('fields.created'), <Lines items={[
       t('fields.createdUpdated', { created: dayLabel(item.created_at, now, locale), updated: dayLabel(item.updated_at, now, locale) }),
       ...(item.origin?.url ? [<>{t('fields.capturedFrom')} <SafeCodeExternalLink value={item.origin.url} className={LINK_CLASS}>{item.origin.url}</SafeCodeExternalLink></>] : []),

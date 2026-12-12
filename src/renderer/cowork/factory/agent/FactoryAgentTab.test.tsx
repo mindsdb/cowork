@@ -72,7 +72,7 @@ vi.mock('./AgentTerminal', async () => {
 });
 
 import type { FactoryAsk } from '../asks/types';
-import { agent, ask, minutesAgo, workItem, snapshot } from '../inbox/inboxFixtures';
+import { agent, ask, minutesAgo, workItem, snapshot, workItemUuid } from '../inbox/inboxFixtures';
 import type { InboxSnapshot } from '../inbox/inboxModel';
 import { createSendQueueStore, SendQueueStoreProvider } from '../queue/sendQueueStore';
 import { FactoryAgentTab } from './FactoryAgentTab';
@@ -82,7 +82,7 @@ const AGENT: HostedAgentInfo = {
   sessionId: '3b2f6a9e-1c44-4d5e-9e8a-6f0b2a1c7d55',
   name: 'build-12',
   flowAgent: 'build',
-  workItemId: 'wi_12',
+  workItemId: workItemUuid(12),
   cliVersion: '2.1.322',
   model: 'claude-opus-5-5',
   effort: 'xhigh',
@@ -181,7 +181,7 @@ describe('an agent in the workspace', () => {
       handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true }, summary: 'Check the parser.' });
     const asks = [gate, { ...gate, ask_id: 'other-agent', session_id: OTHER.sessionId, summary: 'Other agent' },
       { ...gate, ask_id: 'other-project', project_id: 'p2', summary: 'Other project' },
-      { ...gate, ask_id: 'other-item', work_item_id: 'wi_11', summary: 'Other work item' },
+      { ...gate, ask_id: 'other-item', work_item_id: workItemUuid(11), summary: 'Other work item' },
       { ...gate, ask_id: 'closed', state: 'answered' as const, summary: 'Closed sign-off' }];
     const answer = vi.fn().mockResolvedValue(undefined);
     render(<FactoryAgentTab {...props} inbox={{ ...loaded, asks, answer }} receipt={AGENT} section="terminal" />);
@@ -961,7 +961,7 @@ describe("a hosted Claude Code agent's page", () => {
   it("puts the notification's ask first among its open cards", async () => {
     const older = permission('older', 'touch older.txt', { opened_seq: 2, opened_at: minutesAgo(10) });
     const notified = permission('notified', 'touch notified.txt', { opened_seq: 5 });
-    const notification = { kind: 'agent' as const, workItemId: 'wi_12', sessionId: AGENT.sessionId, askId: 'notified', storeEpoch: 1, openedSeq: 5 };
+    const notification = { kind: 'agent' as const, workItemId: workItemUuid(12), sessionId: AGENT.sessionId, askId: 'notified', storeEpoch: 1, openedSeq: 5 };
     render(<FactoryAgentTab {...props} inbox={{ ...loaded, asks: [older, notified] }} receipt={AGENT} notification={notification} />);
     const first = await card('touch notified.txt');
     expect(first.compareDocumentPosition(await card('touch older.txt')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
