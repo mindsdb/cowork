@@ -6,7 +6,7 @@ import { searchGroups } from './searchRows';
 import { parseFactorySearchResponse } from './searchResponse';
 
 const item: FactoryWorkItemHit = {
-  type: 'work_item', id: 'wi_1', number: 1, title: 'Restore tests', state: 'in_progress', item_type: 'work_item',
+  type: 'work_item', id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f', title: 'Restore tests', state: 'in_progress', item_type: 'work_item',
   work_kind: 'pr_review', flow_step: 'start_work', agent_step: null, needs_you: false, running: false,
   created_at: '2026-12-01T12:00:00Z', updated_at: '2026-12-06T15:00:00Z', snoozed_until: null,
 };
@@ -72,6 +72,12 @@ it('uses complete Spanish sentences when the recipient is the user', async () =>
   } finally {
     await changeLocale('en');
   }
+});
+
+it('reads a work item hit, which carries no number, and drops the number an older sidecar sends', () => {
+  const read = [{ ...item, project_id: null, project_name: null }];
+  expect(parseFactorySearchResponse({ results: [item] }).results).toEqual(read);
+  expect(parseFactorySearchResponse({ results: [{ ...item, number: 1 }] }).results).toEqual(read);
 });
 
 it('decodes older responses without project or writer details', () => {

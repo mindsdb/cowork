@@ -5,23 +5,23 @@ import { launchHarness, readFirstStart, readLaunchOpening, startBoxPick, validPi
 vi.mock('../../api', () => ({ authFetch: vi.fn(), BASE: '' }));
 
 it('recognizes an approved hosted hand-off with a reserved session before spawn', async () => {
-  const record = { work_item_id: 'wi_12', ask_id: 'ask', opened_seq: 12, original_opening: false, state: 'approved',
+  const record = { work_item_id: '00000012-0000-4000-8000-000000000012', ask_id: 'ask', opened_seq: 12, original_opening: false, state: 'approved',
     pick: { model: null, effort: null, ultracode: false }, work_kind: 'general', flow_agent: 'answer',
     start_line: 'Read the report.', session_id: 'reserved-session' };
   const signal = new AbortController().signal;
   vi.mocked(authFetch).mockResolvedValueOnce(Response.json(record));
-  expect(await readLaunchOpening('wi_12', signal, 'ask')).toEqual(record);
+  expect(await readLaunchOpening('00000012-0000-4000-8000-000000000012', signal, 'ask')).toEqual(record);
 
   vi.mocked(authFetch).mockResolvedValueOnce(Response.json({ ...record, state: 'open' }));
-  await expect(readLaunchOpening('wi_12', signal)).rejects.toThrow();
+  await expect(readLaunchOpening('00000012-0000-4000-8000-000000000012', signal)).rejects.toThrow();
   vi.mocked(authFetch).mockResolvedValueOnce(Response.json({ ...record, pick: { ...record.pick, harness: 'codex_engine' } }));
-  await expect(readLaunchOpening('wi_12', signal)).rejects.toThrow();
+  await expect(readLaunchOpening('00000012-0000-4000-8000-000000000012', signal)).rejects.toThrow();
 
   const first = { ...record, flow_agent: 'start_work', start_line: undefined };
   vi.mocked(authFetch).mockResolvedValueOnce(Response.json(first));
-  await expect(readFirstStart('wi_12', signal)).rejects.toThrow();
+  await expect(readFirstStart('00000012-0000-4000-8000-000000000012', signal)).rejects.toThrow();
   vi.mocked(authFetch).mockResolvedValueOnce(Response.json({ ...first, session_id: null }));
-  expect(await readFirstStart('wi_12', signal)).toMatchObject({ state: 'approved', session_id: null });
+  expect(await readFirstStart('00000012-0000-4000-8000-000000000012', signal)).toMatchObject({ state: 'approved', session_id: null });
 });
 
 it("takes the user's own Codex with Codex's efforts and no Ultracode, and names it to the launch", () => {
@@ -59,17 +59,17 @@ it('asks first on a Claude Code pick the Start box sends, and sends a Codex pick
 it.each(['max', 'ultra'])('restores an engine opening with its saved %s effort', async effort => {
   const pick = { harness: 'codex_engine', model: 'gpt-example', effort, ultracode: false } as const;
   const opening = { prefill_source: 'kind_of_work_table', prefill: { ...pick, launch_mode: null, mode: 'manual' } } as const;
-  const record = { work_item_id: 'wi_12', ask_id: 'ask', opened_seq: 12, original_opening: true, state: 'approved',
+  const record = { work_item_id: '00000012-0000-4000-8000-000000000012', ask_id: 'ask', opened_seq: 12, original_opening: true, state: 'approved',
     pick, opening, work_kind: 'debug', flow_agent: 'start_work', session_id: null };
   vi.mocked(authFetch).mockResolvedValueOnce(Response.json(record));
-  expect(await readFirstStart('wi_12', new AbortController().signal)).toEqual(record);
+  expect(await readFirstStart('00000012-0000-4000-8000-000000000012', new AbortController().signal)).toEqual(record);
   expect(validStartPrefill({ ...opening, prefill: { ...opening.prefill, effort: 'turbo' } })).toBe(false);
 });
 
 it("reads a Codex tab hand-off's go with the session its setup reserved", async () => {
-  const record = { work_item_id: 'wi_12', ask_id: 'ask', opened_seq: 12, original_opening: false, state: 'approved',
+  const record = { work_item_id: '00000012-0000-4000-8000-000000000012', ask_id: 'ask', opened_seq: 12, original_opening: false, state: 'approved',
     pick: { harness: 'codex_tab', model: null, effort: 'high', ultracode: false }, work_kind: 'general', flow_agent: 'build',
     start_line: 'Build it.', session_id: 'reserved-session' };
   vi.mocked(authFetch).mockResolvedValueOnce(Response.json(record));
-  expect(await readLaunchOpening('wi_12', new AbortController().signal, 'ask')).toEqual(record);
+  expect(await readLaunchOpening('00000012-0000-4000-8000-000000000012', new AbortController().signal, 'ask')).toEqual(record);
 });

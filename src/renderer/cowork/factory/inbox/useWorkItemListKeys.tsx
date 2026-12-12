@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent as ReactFocusEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { useTranslation } from '../../../lib/i18n';
+import { shortWorkItemId } from '../../../../shared/factory-worktree';
 import { selectedAmong, toggleId } from '../../components/collection/useSelection';
 import { Checkbox } from '../../components/ui/Checkbox';
 import { acceptsFactoryShortcut } from '../keys/factoryKeys';
@@ -221,7 +222,7 @@ export function useWorkItemListKeys(entries: readonly InboxEntry[], open: (id: s
       else setSelection(new Set(ids));
     },
     isSelected: (id: string) => selection.has(id),
-    titleOf: (id: string) => entries.find(entry => entry.item.id === id)?.item.title ?? id,
+    titleOf: (id: string) => entries.find(entry => entry.item.id === id)?.item.title ?? shortWorkItemId(id),
   };
 }
 

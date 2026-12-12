@@ -23,7 +23,7 @@ function page(title: string, kind: PageKind, item: [number, string] | null, chan
   seq += 1;
   return {
     page_id: 'page-' + seq, project_id: PROJECT.id, project_name: PROJECT.name, kind, title,
-    path: `${kind}/page-${seq}.md`, work_item_id: item && 'wi-' + item[0], work_item_number: item?.[0] ?? null,
+    path: `${kind}/page-${seq}.md`, work_item_id: item && 'wi-' + item[0],
     work_item_title: item?.[1] ?? null, writer_session_id: item && 'session-' + seq,
     writer_flow_agent: item && 'start_work', writer_name: null, read_at: null, asked: null, head_version: 1,
     updated_at: TODAY, trashed_at: null, purge_at: null, file_missing: false, ...changes,

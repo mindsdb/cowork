@@ -153781,6 +153781,40 @@
       "text": "7864797916bc"
     }
   },
+  "factoryInbox:fields.id": {
+    "de": {
+      "from": "3843971dcfde",
+      "text": "3843971dcfde"
+    },
+    "es": {
+      "from": "3843971dcfde",
+      "text": "3843971dcfde"
+    },
+    "fr": {
+      "from": "3843971dcfde",
+      "text": "3843971dcfde"
+    },
+    "it": {
+      "from": "3843971dcfde",
+      "text": "3843971dcfde"
+    },
+    "ja": {
+      "from": "3843971dcfde",
+      "text": "3843971dcfde"
+    },
+    "ko": {
+      "from": "3843971dcfde",
+      "text": "3843971dcfde"
+    },
+    "pt-BR": {
+      "from": "3843971dcfde",
+      "text": "3843971dcfde"
+    },
+    "zh-CN": {
+      "from": "3843971dcfde",
+      "text": "3843971dcfde"
+    }
+  },
   "factoryInbox:fields.kind": {
     "de": {
       "from": "f5387f9bb6ed",
@@ -153847,40 +153881,6 @@
     "zh-CN": {
       "from": "5e23ec6a300d",
       "text": "47a270081ab2"
-    }
-  },
-  "factoryInbox:fields.number": {
-    "de": {
-      "from": "bd82cf16699b",
-      "text": "9732e5129468"
-    },
-    "es": {
-      "from": "bd82cf16699b",
-      "text": "67e494d69c2d"
-    },
-    "fr": {
-      "from": "bd82cf16699b",
-      "text": "a61794270e4f"
-    },
-    "it": {
-      "from": "bd82cf16699b",
-      "text": "ad14784441da"
-    },
-    "ja": {
-      "from": "bd82cf16699b",
-      "text": "18e554f0d709"
-    },
-    "ko": {
-      "from": "bd82cf16699b",
-      "text": "00e65ebb3d8a"
-    },
-    "pt-BR": {
-      "from": "bd82cf16699b",
-      "text": "67e494d69c2d"
-    },
-    "zh-CN": {
-      "from": "bd82cf16699b",
-      "text": "fc14772145c2"
     }
   },
   "factoryInbox:fields.openAsks": {

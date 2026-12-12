@@ -77,8 +77,8 @@ describe("the Agents list's saved view", () => {
     answer({ work_item_id: null, harness: 'anton', show_cost: false });
     await expect(readAgentsPreferences(new AbortController().signal))
       .resolves.toEqual({ work_item_id: null, harness: 'anton', show_cost: false });
-    answer({ work_item_id: 'wi_1', harness: 'anton', show_cost: true });
-    await expect(saveAgentsPreferences({ harness: 'anton' })).resolves.toEqual({ work_item_id: 'wi_1', harness: 'anton', show_cost: true });
+    answer({ work_item_id: '00000001-0000-4000-8000-000000000001', harness: 'anton', show_cost: true });
+    await expect(saveAgentsPreferences({ harness: 'anton' })).resolves.toEqual({ work_item_id: '00000001-0000-4000-8000-000000000001', harness: 'anton', show_cost: true });
     expect(vi.mocked(authFetch).mock.calls[1][1]).toMatchObject({ method: 'PATCH', body: JSON.stringify({ harness: 'anton' }) });
   });
 

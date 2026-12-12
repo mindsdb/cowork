@@ -52,9 +52,9 @@ const CODEX_SCREEN = [
 export const fixtureAgent: HostedAgentInfo = {
   ...(codexTrust && { harness: 'codex_tab' as const, trustStep: true }),
   sessionId: '7f3c2a1e-5b8d-4c1f-9e2a-3d4b5c6d7e8f',
-  name: codexTrust ? 'build-12' : 'start-work-12',
+  name: codexTrust ? 'build-c4e8a2f6' : 'start-work-c4e8a2f6',
   flowAgent: codexTrust ? 'build' : 'start_work',
-  workItemId: 'wi_12',
+  workItemId: 'c4e8a2f6-3b1d-4f7e-a9c5-2d6b8e0f1a3c',
   cliVersion: '2.1.336',
   model: 'claude-haiku-5-5',
   effort: 'low',

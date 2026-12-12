@@ -26,7 +26,6 @@ export interface WorkItemPart {
 
 export interface WorkItem {
   id: string;
-  number: number;
   item_type: 'work_item' | 'todo';
   title: string;
   state: 'draft' | 'in_progress' | 'done' | 'dropped' | 'combined';

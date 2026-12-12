@@ -1,5 +1,6 @@
 import { authFetch, BASE } from '../../api';
 import type { FlowAgent } from '../../../../shared/factory-contract';
+import { shortWorkItemId } from '../../../../shared/factory-worktree';
 
 // The five Library tabs group the stored kinds. Some pages belong only to
 // their work item or session and are absent from the Library list.
@@ -68,7 +69,6 @@ export interface PageSummary {
   writer_flow_agent: FlowAgent | null;
   work_item_id: string | null;
   work_item_title: string | null;
-  work_item_number: number | null;
   head_version: number;
   updated_at: string;
   read_at: string | null;
@@ -84,6 +84,13 @@ export interface PageSummary {
   /* A link can appear or disappear without changing the head version.
      Absent on sidecars that predate the Library watcher. */
   file_link?: boolean;
+}
+
+/* How the Library names a page's work item: its title, or its short ID when
+   the page carries no title for it. Empty for a page with no work item. */
+export function pageWorkItemLabel(page: Pick<PageSummary, 'work_item_id' | 'work_item_title'>): string {
+  if (page.work_item_title) return page.work_item_title;
+  return page.work_item_id ? shortWorkItemId(page.work_item_id) : '';
 }
 
 export interface PageDetail extends PageSummary {

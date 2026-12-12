@@ -149,7 +149,7 @@
     "title": "工作项标题"
   },
   "fields": {
-    "number": "编号",
+    "id": "ID",
     "kind": "类型",
     "workItem": "工作项",
     "todo": "待办事项",

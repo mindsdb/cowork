@@ -39,7 +39,8 @@ import {
   type BranchResult,
   type BranchTarget,
 } from '../../shared/factory-branch';
-import { ASK_ID_MAX_CHARS, CODEX_START_LINE_SHELL, FLOW_AGENTS, type FlowAgent } from '../../shared/factory-contract';
+import { CODEX_START_LINE_SHELL, FLOW_AGENTS, type FlowAgent } from '../../shared/factory-contract';
+import { WORK_ITEM_ID_PATTERN } from '../../shared/factory-worktree';
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
 import type { LaunchAnswer } from '../../shared/factory-launch';
 import type { SidecarTarget } from './launch-client';
@@ -98,11 +99,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/* The target a window sent over IPC, or null when it isn't one. */
+/* The target a window sent over IPC, or null when it isn't one. The work
+   item ID must be canonical, as the worktree checks in launch-wiring.ts
+   require. */
 export function parseBranchTarget(value: unknown): BranchTarget | null {
   if (!isRecord(value)) return null;
   const { workItemId, flowAgent, name } = value;
-  if (typeof workItemId !== 'string' || workItemId === '' || workItemId.length > ASK_ID_MAX_CHARS) return null;
+  if (typeof workItemId !== 'string' || !WORK_ITEM_ID_PATTERN.test(workItemId)) return null;
   if (typeof flowAgent !== 'string' || !(FLOW_AGENTS as readonly string[]).includes(flowAgent)) return null;
   if (name !== null && (typeof name !== 'string' || name.length > BRANCH_NAME_MAX_CHARS)) return null;
   return { workItemId, flowAgent: flowAgent as FlowAgent, name };

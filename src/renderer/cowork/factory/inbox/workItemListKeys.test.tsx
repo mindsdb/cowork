@@ -3,11 +3,14 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { WorkItemActionsProvider, type WorkItemActions } from '../keys/workItemActions';
+import { patchWorkItem } from '../workItems';
 import { InboxSidebarSection } from './InboxSidebarSection';
 import { WorkItemsList } from './WorkItemsList';
-import { ask, fourGroups } from './inboxFixtures';
+import { ask, fourGroups, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxSnapshot } from './inboxModel';
 import type { FactoryInbox } from './useFactoryInbox';
+
+vi.mock('../workItems', () => ({ patchWorkItem: vi.fn() }));
 
 function inbox(data = fourGroups()): FactoryInbox {
   const entries = buildEntries(data);
@@ -40,11 +43,11 @@ describe('Factory work item list shortcuts', () => {
     const first = screen.getByRole('button', { name: /A asks/ });
     first.focus();
     press('j');
-    expect(document.activeElement).toHaveAttribute('data-work-item-id', 'wi_3');
+    expect(document.activeElement).toHaveAttribute('data-work-item-id', workItemUuid(3));
     press('k');
-    expect(document.activeElement).toHaveAttribute('data-work-item-id', 'wi_1');
+    expect(document.activeElement).toHaveAttribute('data-work-item-id', workItemUuid(1));
     press('Enter');
-    expect(model.showItem).toHaveBeenCalledExactlyOnceWith('wi_1');
+    expect(model.showItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(1));
   });
 
   it('sends the focused ID to Drop when the list order changes, and the selected IDs in the new order', () => {
@@ -58,10 +61,10 @@ describe('Factory work item list shortcuts', () => {
     data.work_items[1].priority = 1;
     rerender(list({ ...inbox(data), pendingUpdates: 1 }, { drop }));
     press('x');
-    expect(drop).toHaveBeenCalledExactlyOnceWith(['wi_2']);
+    expect(drop).toHaveBeenCalledExactlyOnceWith([workItemUuid(2)]);
     press('J', { shiftKey: true });
     press('x');
-    expect(drop).toHaveBeenLastCalledWith(['wi_2', 'wi_1']);
+    expect(drop).toHaveBeenLastCalledWith([workItemUuid(2), workItemUuid(1)]);
   });
 
   it('restores focus by ID after React remounts a sidebar row in another group', () => {
@@ -80,7 +83,7 @@ describe('Factory work item list shortcuts', () => {
     const current = within(newGroup).getByRole('button', { name: /B runs/ }).closest('[data-work-item-id]');
     expect(current).toHaveFocus();
     press('x');
-    expect(drop).toHaveBeenCalledExactlyOnceWith(['wi_2']);
+    expect(drop).toHaveBeenCalledExactlyOnceWith([workItemUuid(2)]);
   });
 
   it('resumes navigation from the same ID after a select-all or toolbar control has focus', () => {
@@ -92,7 +95,7 @@ describe('Factory work item list shortcuts', () => {
     const selectAll = screen.getByRole('checkbox', { name: '4 of 4 selected' });
     selectAll.focus();
     press('x');
-    expect(drop).toHaveBeenCalledExactlyOnceWith(['wi_1', 'wi_2', 'wi_3', 'wi_4']);
+    expect(drop).toHaveBeenCalledExactlyOnceWith([workItemUuid(1), workItemUuid(2), workItemUuid(3), workItemUuid(4)]);
     const button = within(screen.getByRole('group', { name: '4 selected' })).getByRole('button', { name: /^Drop/ });
     button.focus();
     expect(fireEvent.keyDown(button, { key: 'Enter' })).toBe(true);
@@ -127,8 +130,8 @@ describe('Factory work item list shortcuts', () => {
     fireEvent.click(row(/A asks/, sidebar));
     fireEvent.click(screen.getByRole('button', { name: /B runs/ }), { metaKey: true });
     fireEvent.click(screen.getByRole('button', { name: /D to-do/ }), { shiftKey: true });
-    expect(model.showItem).toHaveBeenNthCalledWith(1, 'wi_2');
-    expect(model.showItem).toHaveBeenLastCalledWith('wi_4');
+    expect(model.showItem).toHaveBeenNthCalledWith(1, workItemUuid(2));
+    expect(model.showItem).toHaveBeenLastCalledWith(workItemUuid(4));
     row(/A asks/, sidebar).focus();
     expect(fireEvent.keyDown(document.activeElement!, { key: 'J', shiftKey: true })).toBe(true);
     expect(row(/A asks/, sidebar)).toHaveFocus();
@@ -140,10 +143,10 @@ describe('Factory work item list shortcuts', () => {
     press('k');
     expect(row(/A asks/, sidebar)).toHaveFocus();
     press('x');
-    expect(drop).toHaveBeenCalledExactlyOnceWith(['wi_1']);
+    expect(drop).toHaveBeenCalledExactlyOnceWith([workItemUuid(1)]);
     vi.mocked(model.showItem).mockClear();
     press('Enter');
-    expect(model.showItem).toHaveBeenCalledExactlyOnceWith('wi_1');
+    expect(model.showItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(1));
   });
 
   it('supports keyboard ranges, toggles, Shift-click, select all, and Escape without opening a row', () => {
@@ -155,17 +158,17 @@ describe('Factory work item list shortcuts', () => {
     press('J', { shiftKey: true });
     expect(screen.getByRole('group', { name: '3 selected' })).toBeVisible();
     press('x');
-    expect(drop).toHaveBeenCalledExactlyOnceWith(['wi_1', 'wi_2', 'wi_3']);
+    expect(drop).toHaveBeenCalledExactlyOnceWith([workItemUuid(1), workItemUuid(2), workItemUuid(3)]);
     press('Escape');
     expect(screen.queryByRole('group', { name: '3 selected' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'B runs' }), { metaKey: true });
     fireEvent.click(screen.getByRole('button', { name: 'D to-do' }), { shiftKey: true });
     press('x');
-    expect(drop).toHaveBeenLastCalledWith(['wi_2', 'wi_3', 'wi_4']);
+    expect(drop).toHaveBeenLastCalledWith([workItemUuid(2), workItemUuid(3), workItemUuid(4)]);
     press('a', { metaKey: true });
     press('a', { metaKey: true });
     press('x');
-    expect(drop).toHaveBeenLastCalledWith(['wi_1', 'wi_2', 'wi_3', 'wi_4']);
+    expect(drop).toHaveBeenLastCalledWith([workItemUuid(1), workItemUuid(2), workItemUuid(3), workItemUuid(4)]);
     expect(model.showItem).not.toHaveBeenCalled();
   });
 
@@ -176,13 +179,30 @@ describe('Factory work item list shortcuts', () => {
     fireEvent.click(row('B runs'));
     press('a', { metaKey: true });
     const data = fourGroups();
-    data.work_items = data.work_items.filter(item => item.number !== 2);
+    data.work_items = data.work_items.filter(item => item.id !== workItemUuid(2));
     rerender(list(inbox(data), { drop }));
     rerender(list(initial, { drop }));
     expect(screen.getByRole('group', { name: '3 selected' })).toBeVisible();
     expect(within(row('B runs')).getByRole('checkbox')).not.toBeChecked();
     rerender(list(inbox({ ...fourGroups(), epoch: 2 }), { drop }));
     expect(screen.queryByRole('group', { name: '3 selected' })).toBeNull();
+  });
+
+  it('names a failed priority change by its short ID once its work item leaves the list', async () => {
+    vi.mocked(patchWorkItem).mockRejectedValueOnce(new Error('offline'));
+    const user = userEvent.setup();
+    const { rerender } = render(list(inbox()));
+    fireEvent.click(screen.getByRole('button', { name: 'B runs' }), { metaKey: true });
+    await user.click(screen.getByRole('button', { name: 'Priority' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'High' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t update B runs.');
+    // The failure line outlasts the selection, so it can name an item the rows no longer hold.
+    const data = fourGroups();
+    data.work_items = data.work_items.filter(item => item.id !== workItemUuid(2));
+    rerender(list(inbox(data)));
+    expect(screen.queryByRole('group', { name: /selected/ })).toBeNull();
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t update 00000002.');
+    expect(screen.getByRole('alert')).not.toHaveTextContent(workItemUuid(2));
   });
 
   it('routes a single to-do and a regular item to their respective actions, and leaves reserved chords alone', () => {
@@ -193,13 +213,13 @@ describe('Factory work item list shortcuts', () => {
     render(list(model, actions));
     fireEvent.click(row('D to-do'));
     press('e');
-    expect(actions.markDone).toHaveBeenCalledExactlyOnceWith('wi_4');
+    expect(actions.markDone).toHaveBeenCalledExactlyOnceWith(workItemUuid(4));
     fireEvent.click(row('B runs'));
     press('e');
     press('z');
     press('/');
-    expect(actions.close).toHaveBeenCalledExactlyOnceWith(['wi_2']);
-    expect(actions.remind).toHaveBeenCalledExactlyOnceWith(['wi_2']);
+    expect(actions.close).toHaveBeenCalledExactlyOnceWith([workItemUuid(2)]);
+    expect(actions.remind).toHaveBeenCalledExactlyOnceWith([workItemUuid(2)]);
     expect(actions.search).toHaveBeenCalledOnce();
     for (const key of ['b', 'k', 'n']) {
       expect(fireEvent.keyDown(document.activeElement!, { key, metaKey: true })).toBe(true);
@@ -252,7 +272,7 @@ describe('Factory work item list shortcuts', () => {
     fireEvent.click(screen.getByRole('button', { name: 'A asks' }), { metaKey: true });
     for (const title of ['B runs', 'C stopped']) await userEvent.click(within(row(title)).getByRole('checkbox'));
     press('x');
-    expect(called).toHaveBeenCalledExactlyOnceWith(['wi_1', 'wi_2', 'wi_3']);
+    expect(called).toHaveBeenCalledExactlyOnceWith([workItemUuid(1), workItemUuid(2), workItemUuid(3)]);
     expect(screen.queryByRole('button', { name: 'B runs' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
     for (const title of ['A asks', 'B runs', 'C stopped']) expect(row(title)).toBeVisible();
@@ -279,7 +299,7 @@ describe('Factory work item list shortcuts', () => {
     await userEvent.click(within(row('C stopped')).getByRole('checkbox'));
     press('J', { shiftKey: true });
     press('x');
-    expect(drop).toHaveBeenCalledExactlyOnceWith(['wi_1', 'wi_3', 'wi_4']);
+    expect(drop).toHaveBeenCalledExactlyOnceWith([workItemUuid(1), workItemUuid(3), workItemUuid(4)]);
   });
 
   it('accepts slash typed with Shift and ignores it while search is unavailable', () => {
@@ -312,14 +332,14 @@ describe('Factory work item list shortcuts', () => {
     const view = render(list(inbox(), { drop }));
     fireEvent.click(row('B runs'));
     const next = fourGroups();
-    next.work_items = next.work_items.filter(item => item.id !== 'wi_2');
+    next.work_items = next.work_items.filter(item => item.id !== workItemUuid(2));
     view.rerender(list(inbox(next), { drop }));
     press('x');
     expect(drop).not.toHaveBeenCalled();
     press('j');
     expect(row('A asks')).toHaveFocus();
     press('x');
-    expect(drop).toHaveBeenCalledExactlyOnceWith(['wi_1']);
+    expect(drop).toHaveBeenCalledExactlyOnceWith([workItemUuid(1)]);
   });
 
   it('remembers folded groups when shortcuts are disabled', async () => {

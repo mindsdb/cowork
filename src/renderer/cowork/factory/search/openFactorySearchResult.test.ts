@@ -6,7 +6,7 @@ import { routeKey } from '../workspace/workspaceModel';
 import { openFactorySearchResult } from './openFactorySearchResult';
 
 const item: FactoryWorkItemHit = {
-  type: 'work_item', id: 'wi_09ab', number: 12, title: 'Fix the login flake', item_type: 'work_item',
+  type: 'work_item', id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f', title: 'Fix the login flake', item_type: 'work_item',
   state: 'done', work_kind: 'small_fix', flow_step: null, agent_step: null, needs_you: false, running: false,
   created_at: '2026-12-01T12:00:00Z', updated_at: '2026-12-02T12:00:00Z', snoozed_until: null,
 };

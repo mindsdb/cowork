@@ -8,7 +8,7 @@ vi.mock('./agentsRequests', () => ({ readAgentsPreferences: vi.fn(), saveAgentsP
 
 afterEach(() => { vi.resetAllMocks(); });
 
-const ACCOUNT_A: AgentsPreferences = { work_item_id: 'wi_1', harness: null, show_cost: true };
+const ACCOUNT_A: AgentsPreferences = { work_item_id: '00000001-0000-4000-8000-000000000001', harness: null, show_cost: true };
 const ACCOUNT_B: AgentsPreferences = { work_item_id: null, harness: 'codex_engine', show_cost: false };
 
 /* Lets every promise the hook chained settle. */

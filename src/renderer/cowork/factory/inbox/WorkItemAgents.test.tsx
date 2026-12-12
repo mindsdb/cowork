@@ -25,8 +25,8 @@ describe("the work item page's agents", () => {
 
   it("names the agent's state, or its group when the state is unknown", () => {
     const { getAllByRole } = render(<WorkItemAgents agents={[
-      agent('a1', 'wi_1', { state: 'failed', group: 'ended' }),
-      agent('a2', 'wi_1', { state: null, group: 'idle' }),
+      agent('a1', '00000001-0000-4000-8000-000000000001', { state: 'failed', group: 'ended' }),
+      agent('a2', '00000001-0000-4000-8000-000000000001', { state: null, group: 'idle' }),
     ]} models={undefined} />);
     expect(getAllByRole('listitem').map(item => item.textContent)).toEqual([
       'BuildClaude Code · Opus 5.5 · HighFailed',

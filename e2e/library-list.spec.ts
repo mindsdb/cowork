@@ -46,7 +46,7 @@ test('a Trash row shows the same badge after its title', async ({ page }) => {
   await open(page, '?trash=1');
   const row = page.getByRole('tabpanel').locator('[data-page-id]', { hasText: 'Old plan for the sync retry' });
   await expect(row.getByText('Plan', { exact: true })).toBeVisible();
-  await expect(row.getByText('#14 Add retry to the sync job', { exact: true })).toBeVisible();
+  await expect(row.getByText('Add retry to the sync job', { exact: true })).toBeVisible();
 });
 
 test('a read row\'s dimmer title lines up with an unread row\'s title, in the dark theme', async ({ page }) => {

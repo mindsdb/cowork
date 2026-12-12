@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
 import { authFetch } from '../../api';
 import { ToastProvider } from '../../components/ui/Toast';
-import { agent, fourGroups } from '../inbox/inboxFixtures';
+import { agent, fourGroups, workItemUuid } from '../inbox/inboxFixtures';
 import type { InboxSnapshot } from '../inbox/inboxModel';
 import type { WorkspaceLayout } from './workspaceModel';
 import { useFactoryWindow } from './useFactoryWindow';
@@ -24,7 +24,7 @@ class Stream extends EventTarget {
 let current: InboxSnapshot;
 beforeEach(() => {
   const base = fourGroups();
-  current = { ...base, sessions: [...base.sessions, agent('conv-1', 'wi_9', { harness: 'anton', name: 'Anton' })] };
+  current = { ...base, sessions: [...base.sessions, agent('conv-1', workItemUuid(9), { harness: 'anton', name: 'Anton' })] };
   vi.stubGlobal('EventSource', Stream);
   vi.mocked(authFetch).mockImplementation(async () => new Response(JSON.stringify(current), { status: 200 }));
 });
@@ -41,45 +41,45 @@ const steps = (layout: WorkspaceLayout, pane = layout.activePane) =>
   layout.panes[pane].history.map(route => route.id ? `${route.kind}:${route.id}` : route.kind);
 
 const antonAsk = (fields: Partial<Extract<FactoryNotificationTarget, { kind: 'agent' }>> = {}): FactoryNotificationTarget => ({
-  kind: 'agent', workItemId: 'wi_9', sessionId: 'conv-1', askId: 'anton-1', storeEpoch: 1, anton: true, ...fields,
+  kind: 'agent', workItemId: workItemUuid(9), sessionId: 'conv-1', askId: 'anton-1', storeEpoch: 1, anton: true, ...fields,
 });
 
 it("opens an Anton agent's ask on the agent's own page as one step, after the views the pane showed", async () => {
   const { result } = mount();
   await waitFor(() => expect(result.current.inbox.load.snapshot).not.toBeNull());
-  act(() => result.current.panes.open({ kind: 'workItem', id: 'wi_1' }));
+  act(() => result.current.panes.open({ kind: 'workItem', id: workItemUuid(1) }));
   act(() => result.current.panes.open({ kind: 'agent', id: 'other-agent' }));
   const target = antonAsk();
   act(() => result.current.inbox.showNotification(target));
   expect(result.current.panes.route).toEqual({ kind: 'agent', id: 'conv-1', notification: target });
-  expect(steps(result.current.panes.layout)).toEqual(['welcome', 'workItem:wi_1', 'agent:other-agent', 'agent:conv-1']);
-  expect(result.current.itemId).toBe('wi_9');
+  expect(steps(result.current.panes.layout)).toEqual(['welcome', 'workItem:' + workItemUuid(1), 'agent:other-agent', 'agent:conv-1']);
+  expect(result.current.itemId).toBe(workItemUuid(9));
 });
 
 it("opens an Anton agent's ask in the pane that already shows the agent", async () => {
   const { result } = mount();
   await waitFor(() => expect(result.current.inbox.load.snapshot).not.toBeNull());
   act(() => result.current.panes.open({ kind: 'agent', id: 'conv-1' }));
-  act(() => result.current.panes.open({ kind: 'workItem', id: 'wi_1' }, { otherPane: true }));
+  act(() => result.current.panes.open({ kind: 'workItem', id: workItemUuid(1) }, { otherPane: true }));
   expect(result.current.panes.layout.activePane).toBe(1);
   const target = antonAsk();
   act(() => result.current.inbox.showNotification(target));
   expect(result.current.panes.layout.activePane).toBe(0);
   expect(result.current.panes.route).toEqual({ kind: 'agent', id: 'conv-1', notification: target });
   expect(steps(result.current.panes.layout, 0)).toEqual(['welcome', 'agent:conv-1']);
-  expect(steps(result.current.panes.layout, 1)).toEqual(['workItem:wi_1']);
+  expect(steps(result.current.panes.layout, 1)).toEqual(['workItem:' + workItemUuid(1)]);
 });
 
 it("opens an Anton agent's ask on its own page when it works on no work item", async () => {
   const { result } = mount();
   await waitFor(() => expect(result.current.inbox.load.snapshot).not.toBeNull());
-  act(() => result.current.panes.open({ kind: 'workItem', id: 'wi_1' }));
+  act(() => result.current.panes.open({ kind: 'workItem', id: workItemUuid(1) }));
   const target = {
     kind: 'coordinator', projectId: 'p1', sessionId: 'conv-1', askId: 'anton-1', storeEpoch: 1, anton: true,
   } satisfies FactoryNotificationTarget;
   act(() => result.current.inbox.showNotification(target));
   expect(result.current.panes.route).toMatchObject({ kind: 'agent', id: 'conv-1' });
-  expect(steps(result.current.panes.layout)).toEqual(['welcome', 'workItem:wi_1', 'agent:conv-1']);
+  expect(steps(result.current.panes.layout)).toEqual(['welcome', 'workItem:' + workItemUuid(1), 'agent:conv-1']);
 });
 
 it("opens an Anton agent's ask clicked before the first snapshot at once, and the snapshot moves nothing after", async () => {

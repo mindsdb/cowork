@@ -23,7 +23,7 @@ afterEach(() => { vi.resetAllMocks(); vi.unstubAllGlobals(); });
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const page: PageSummary = {
   page_id: 'p1', project_id: 'auth', project_name: 'Auth', kind: 'findings', title: 'The retry race',
-  path: 'findings/2026-12-03-the-retry-race-p1.md', work_item_id: null, work_item_title: null, work_item_number: null,
+  path: 'findings/2026-12-03-the-retry-race-p1.md', work_item_id: null, work_item_title: null,
   writer_session_id: 'start-12', writer_flow_agent: 'start_work', read_at: null, asked: null, head_version: 1,
   updated_at: '2026-12-03T11:10:00Z', trashed_at: null, purge_at: null, file_missing: false,
 };

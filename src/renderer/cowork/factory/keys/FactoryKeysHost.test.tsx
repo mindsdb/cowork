@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { useState, type ReactNode } from 'react';
 import { FactoryAskCard } from '../asks/FactoryAskCard';
 import type { FactoryAsk } from '../asks/types';
-import { ask, minutesAgo, snapshot, workItem } from '../inbox/inboxFixtures';
+import { ask, minutesAgo, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
 import { buildEntries, type InboxSnapshot } from '../inbox/inboxModel';
 import { FactoryKeysHost } from './FactoryKeysHost';
 import { WorkItemActionsProvider, type WorkItemActions } from './workItemActions';
@@ -25,7 +25,7 @@ function fixture({
   active = true, page = true, actions = {}, state = snapshot({ work_items: [workItem(12)] }),
   children = <button>Content</button>, navigationKey, onOpenAsk,
 }: { active?: boolean; page?: boolean; actions?: WorkItemActions; state?: InboxSnapshot; children?: ReactNode; navigationKey?: string; onOpenAsk?: (id: string | null) => void } = {}) {
-  const inbox = { view: { kind: 'item' as const, id: 'wi_12' }, latest: buildEntries(state), load: { snapshot: state } };
+  const inbox = { view: { kind: 'item' as const, id: workItemUuid(12) }, latest: buildEntries(state), load: { snapshot: state } };
   return <WorkItemActionsProvider value={actions}>
     <div data-factory-key-view={active ? '' : undefined}>{children}</div>
     <FactoryKeysHost pageVisible={page} inbox={inbox} navigationKey={navigationKey} onOpenAsk={onOpenAsk} />
@@ -43,19 +43,19 @@ describe('scoped Factory shortcuts', () => {
     const content = screen.getByText('Content');
     for (const [key, method] of [['F2', 'rename'], ['p', 'priority'], ['d', 'due']] as const) {
       expect(fireEvent.keyDown(content, { key })).toBe(false);
-      expect(actions[method]).toHaveBeenCalledExactlyOnceWith('wi_12');
+      expect(actions[method]).toHaveBeenCalledExactlyOnceWith(workItemUuid(12));
     }
     for (const [key, method] of [['e', 'close'], ['x', 'drop'], ['z', 'remind']] as const) {
       expect(fireEvent.keyDown(content, { key })).toBe(false);
-      expect(actions[method]).toHaveBeenCalledExactlyOnceWith(['wi_12']);
+      expect(actions[method]).toHaveBeenCalledExactlyOnceWith([workItemUuid(12)]);
     }
     expect(fireEvent.keyDown(content, { key: 's' })).toBe(true);
     expect(actions.start).not.toHaveBeenCalled();
     view.rerender(fixture({ actions, state: snapshot({ work_items: [workItem(12, { item_type: 'todo' })] }) }));
     fireEvent.keyDown(content, { key: 's' });
     fireEvent.keyDown(content, { key: 'e' });
-    expect(actions.start).toHaveBeenCalledExactlyOnceWith('wi_12');
-    expect(actions.markDone).toHaveBeenCalledExactlyOnceWith('wi_12');
+    expect(actions.start).toHaveBeenCalledExactlyOnceWith(workItemUuid(12));
+    expect(actions.markDone).toHaveBeenCalledExactlyOnceWith(workItemUuid(12));
     expect(actions.close).toHaveBeenCalledTimes(1);
   });
 
@@ -118,7 +118,7 @@ describe('scoped Factory shortcuts', () => {
     const content = screen.getByText('Content');
     content.focus();
     expect(fireEvent.keyDown(content, { key: 'e' })).toBe(false);
-    expect(close).toHaveBeenCalledExactlyOnceWith(['wi_12']);
+    expect(close).toHaveBeenCalledExactlyOnceWith([workItemUuid(12)]);
   });
 
   it('only routes agent keys from the active pane and yields to the terminal', () => {
@@ -176,7 +176,7 @@ describe('scoped Factory shortcuts', () => {
     expect(openAsk).toHaveBeenCalledTimes(1);
   });
 
-  const proposal = ask('start-12', { kind: 'next_agent', opened_seq: 7, work_item_id: 'wi_12',
+  const proposal = ask('start-12', { kind: 'next_agent', opened_seq: 7, work_item_id: workItemUuid(12),
     proposal: { flow_agent: 'start_work', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
       start_line: 'Start the work.', proposed_by_session_id: null, proposed_by_name: null } });
   const proposalState = snapshot({ epoch: 8, work_items: [workItem(12)], open_asks: [proposal] });
@@ -198,18 +198,18 @@ describe('scoped Factory shortcuts', () => {
     const initial = { page: false, state, navigationKey: 'library', onOpenAsk };
     const view = render(fixture(initial));
     fireEvent.keyDown(screen.getByText('Content'), { key: 'a' });
-    expect(onOpenAsk).toHaveBeenCalledExactlyOnceWith('wi_12');
+    expect(onOpenAsk).toHaveBeenCalledExactlyOnceWith(workItemUuid(12));
     let mountProjection: () => void = () => {};
     function ArrivingCard() {
       const [loaded, setLoaded] = useState(false);
       mountProjection = () => setLoaded(true);
       return <><button>Content</button><aside role="dialog">Docked call</aside>{loaded && projection}</>;
     }
-    view.rerender(fixture({ ...initial, page: true, navigationKey: 'wi_12', children: <ArrivingCard /> }));
+    view.rerender(fixture({ ...initial, page: true, navigationKey: workItemUuid(12), children: <ArrivingCard /> }));
     act(() => mountProjection());
     await waitFor(() => expect(screen.getByRole('article')).toHaveFocus());
     screen.getByText('Content').focus();
-    view.rerender(fixture({ ...initial, page: true, navigationKey: 'wi_12', children: <ArrivingCard /> }));
+    view.rerender(fixture({ ...initial, page: true, navigationKey: workItemUuid(12), children: <ArrivingCard /> }));
     expect(screen.getByText('Content')).toHaveFocus();
   });
 
@@ -255,8 +255,8 @@ describe('scoped Factory shortcuts', () => {
     const initial = { page: false, state: { ...proposalState, open_asks: [shown] }, navigationKey: 'library', onOpenAsk };
     const view = render(fixture(initial));
     fireEvent.keyDown(screen.getByText('Content'), { key: 'a' });
-    expect(onOpenAsk).toHaveBeenCalledExactlyOnceWith('wi_12');
-    view.rerender(fixture({ ...initial, page: true, navigationKey: 'wi_12', children: <>
+    expect(onOpenAsk).toHaveBeenCalledExactlyOnceWith(workItemUuid(12));
+    view.rerender(fixture({ ...initial, page: true, navigationKey: workItemUuid(12), children: <>
       <button>Content</button>
       <FactoryAskCard ask={{ ...shown, storeEpoch: 8 }} onAnswer={vi.fn(async () => {})} onOpenTerminal={vi.fn()} />
     </> }));
@@ -276,7 +276,7 @@ describe('scoped Factory shortcuts', () => {
   });
 
   it.each([1, undefined])('unfolds and focuses the current card and leaves the decision on Cmd+Enter (mounted epoch %s)', async storeEpoch => {
-    const oldest = ask('one', { work_item_id: 'wi_12', grant: { type: 'command', command: 'make test', paths: [], hosts: [], remember: null } });
+    const oldest = ask('one', { work_item_id: workItemUuid(12), grant: { type: 'command', command: 'make test', paths: [], hosts: [], remember: null } });
     const onAnswer = vi.fn(async () => {});
     render(fixture({ state: snapshot({ open_asks: [oldest] }), children: <>
       <button>Content</button>

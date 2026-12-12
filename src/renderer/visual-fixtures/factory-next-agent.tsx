@@ -8,11 +8,14 @@ import '../cowork/styles/tailwind.css';
 import { ask as openAsk } from '../cowork/factory/inbox/inboxFixtures';
 import { WorkItemStartAsks } from '../cowork/factory/start/WorkItemStartAsks';
 import { changeLocale, type AppLocale } from '../lib/i18n';
+import { LOGIN_TEST_ID, SYNC_JOB_ID } from './factory-sample-ids';
+import { shortWorkItemId } from '../../shared/factory-worktree';
 
 /* The next-agent card an agent's hand-off opens: Start work hands off to
    Build, as the D-NextMore board draws it, and Build hands off to Review, as
    R7-Asks draws it. Open with `npm run dev:renderer` at
    /factory-next-agent-fixture.html; ?case=review shows Build to Review,
+   ?case=launch Start work to Build on the sync job, R13-Launch's build side,
    ?theme=dark the dark pass in the Normal style, and ?lng=de another language. */
 
 const params = new URLSearchParams(window.location.search);
@@ -44,17 +47,27 @@ const MODEL_META = { modelEfforts: {
 } };
 
 const review = params.get('case') === 'review';
+const launch = params.get('case') === 'launch';
+const workItemId = review || launch ? SYNC_JOB_ID : LOGIN_TEST_ID;
+/* Build's line opens with the words cowork-server's handoffs._start_line_head
+   writes for a feature's Build on Claude Code, and Start work's note follows
+   on its own line. */
+const BUILD_LINE = `Build on work item ${shortWorkItemId(LOGIN_TEST_ID)} (feature). Read it with work_item_get for ${LOGIN_TEST_ID}, `
+  + 'and load your Factory skills feature and kickoff-ticket (in Claude Code, cowork-factory:feature and '
+  + 'cowork-factory:kickoff-ticket) and follow them.\nBuild the fix for the flaky login test from Start work’s notes.';
+/* R13-Launch's line: the head alone, for the sync job, a feature with no ticket. */
+const LAUNCH_LINE = `Build on work item ${shortWorkItemId(SYNC_JOB_ID)} (feature). Read it with work_item_get for ${SYNC_JOB_ID}.`;
 const ask = openAsk('handoff', {
   kind: 'next_agent', opened_seq: 7, agent_name: review ? 'Build' : 'Start work', project_id: 'p-1',
   opened_at: new Date(Date.now() - 60_000).toISOString(),
-  work_item_id: review ? 'wi_12' : 'wi_14', session_id: review ? 'build-12' : 'start-14',
+  work_item_id: workItemId, session_id: review ? 'build-3f9a1c2e' : launch ? 'start-work-3f9a1c2e' : 'start-work-8b2d4e6f',
   summary: review ? 'Ready for review' : 'Ready to build', questions: [],
   handoff: { kind: 'next', flow_agent: review ? 'build' : 'start_work', report_written: true },
   proposal: {
     flow_agent: review ? 'review' : 'build', harness: 'claude_code', launch_mode: 'own_login', model: OPUS,
     effort: review ? 'high' : 'xhigh', ultracode: false, proposed_by_session_id: null, proposed_by_name: null,
     start_line: review ? 'Review the retry change on the sync job, then save your findings with library_write.'
-      : 'Build the fix for the flaky login test from Start work’s notes.',
+      : launch ? LAUNCH_LINE : BUILD_LINE,
   },
 });
 
@@ -63,7 +76,7 @@ function Fixture() {
   useEffect(() => { changeLocale((params.get('lng') || 'en') as AppLocale).then(() => setReady(true)); }, []);
   if (!ready) return null;
   return <main style={{ maxWidth: 1040, margin: '0 auto', padding: '24px' }}>
-    <WorkItemStartAsks asks={[ask]} workItemId={review ? 'wi_12' : 'wi_14'} storeKey="fixture" projectId="p-1"
+    <WorkItemStartAsks asks={[ask]} workItemId={workItemId} storeKey="fixture" projectId="p-1"
       answer={async () => {}} models={MODELS} modelMeta={MODEL_META} />
   </main>;
 }

@@ -182,8 +182,8 @@ const afterPendingCallbacks = () => new Promise<void>((resolve) => setImmediate(
 
 describe('the server token listener', () => {
   it.each([
-    [`http://127.0.0.1:${SERVER_PORT}/api/v1/factory/work-items/wi_1`, null],
-    ['http://localhost:5173/api/v1/factory/work-items/wi_1', '5173'],
+    [`http://127.0.0.1:${SERVER_PORT}/api/v1/factory/work-items/00000001-0000-4000-8000-000000000001`, null],
+    ['http://localhost:5173/api/v1/factory/work-items/00000001-0000-4000-8000-000000000001', '5173'],
   ] as const)('attests only while the requesting account still owns the sidecar at %s', (url, viteDevPort) => {
     const frames = guardedFrames();
     const gate = vi.fn<RequestGate>(() => true);
@@ -245,8 +245,8 @@ describe('the server token listener', () => {
   ] as const)('Factory Start requests through %s', (origin, viteDevPort) => {
     it.each([
       ['POST', 'work-items'], ['POST', 'coordinator'], ['POST', 'asks/~YXNrLzE/answer?id_encoding=base64url'],
-      ['GET', '/api/v1/search/factory?q=login'], ['GET', 'work-items/wi_1/first-start'], ['POST', 'work-items/wi_1/gate'],
-      ['GET', 'work-items/wi_1/launch-opening?ask_id=ask-1'],
+      ['GET', '/api/v1/search/factory?q=login'], ['GET', 'work-items/00000001-0000-4000-8000-000000000001/first-start'], ['POST', 'work-items/00000001-0000-4000-8000-000000000001/gate'],
+      ['GET', 'work-items/00000001-0000-4000-8000-000000000001/launch-opening?ask_id=ask-1'],
       ['GET', 'asks/~YXNrLzE/memory-change/diff?id_encoding=base64url&external_version_id=2'],
       ['GET', 'asks/~YXNrLzE/hunks?id_encoding=base64url'], ['GET', 'asks/~YXNrLzE/rules/0/source?id_encoding=base64url'],
       ['POST', 'asks/~YXNrLzE/undo?id_encoding=base64url'], ['POST', 'asks/~YXNrLzE/more-time?id_encoding=base64url'],

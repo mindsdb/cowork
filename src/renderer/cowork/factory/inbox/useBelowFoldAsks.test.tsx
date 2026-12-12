@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { askProjectionKey } from '../asks/types';
-import { agent, ask, snapshot, workItem } from './inboxFixtures';
+import { agent, ask, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxSnapshot } from './inboxModel';
 import { useBelowFoldAsks } from './useBelowFoldAsks';
 
@@ -9,8 +9,8 @@ import { useBelowFoldAsks } from './useBelowFoldAsks';
 function asking(...askIds: string[]): InboxSnapshot {
   return snapshot({
     work_items: [workItem(1, { session_ids: ['a1'] })],
-    sessions: [agent('a1', 'wi_1', { state: 'needs_you', group: 'needs_you' })],
-    open_asks: askIds.map((askId, index) => ask(askId, { session_id: 'a1', work_item_id: 'wi_1', opened_seq: index + 1 })),
+    sessions: [agent('a1', workItemUuid(1), { state: 'needs_you', group: 'needs_you' })],
+    open_asks: askIds.map((askId, index) => ask(askId, { session_id: 'a1', work_item_id: workItemUuid(1), opened_seq: index + 1 })),
   });
 }
 

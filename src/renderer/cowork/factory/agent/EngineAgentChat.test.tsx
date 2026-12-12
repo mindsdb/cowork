@@ -20,7 +20,7 @@ const AUTHORIZED: WorktreeAuthority = {
 };
 
 const agent: EngineAgentInfo = {
-  harness: 'codex_engine', name: 'start-work-12', workItemId: 'wi_12', flowAgent: 'start_work', sessionId: 'engine-12',
+  harness: 'codex_engine', name: 'start-work-12', workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'start_work', sessionId: 'engine-12',
 };
 const session: CodingSession = {
   schema_version: 1, id: agent.sessionId, title: 'Trace the failure', engine_id: 'codex', engine_adapter_version: '1',

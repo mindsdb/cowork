@@ -313,7 +313,7 @@ describe('AgentTerminal', () => {
 
   it('replays a replacement process from its first chunk in the same mounted agent page', async () => {
     const agent: HostedAgentInfo = {
-      sessionId: SESSION, launchSeq: 41, name: 'work', flowAgent: 'start_work', workItemId: 'wi_1',
+      sessionId: SESSION, launchSeq: 41, name: 'work', flowAgent: 'start_work', workItemId: '00000001-0000-4000-8000-000000000001',
       cliVersion: null, model: null, effort: null, ultracode: false, permissionMode: null,
       cwd: '/work', commit: null, running: true, exitCode: null,
     };

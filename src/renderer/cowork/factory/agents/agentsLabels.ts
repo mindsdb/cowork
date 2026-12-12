@@ -27,24 +27,24 @@ export function dollars(microUsd: number): string {
 /*
  * The name a row and End agent's confirm give an agent: its kind's label from
  * the Inbox's `agents.<flow_agent>` map, such as "Start work". The handle
- * (SessionRow.name, such as start-work-12) stays where the design keeps it,
- * as in "start-work-12 is mid-turn.". No handle carries a part's letter
- * today: _launch_names in cowork-server's cowork/factory/launches.py
- * builds start-work-12, then start-work-12b to start-work-12z and
- * start-work-12-27 for another open launch of the same agent on the same
- * work item, so a letter after the number is a duplicate's suffix, and the
- * title leaves it out. A kind this build doesn't name keeps the handle. `t`
- * may belong to any namespace.
+ * (SessionRow.name, such as start-work-3f9a1c2e) stays where the design keeps
+ * it, as in "start-work-3f9a1c2e is mid-turn.". No handle carries a part's
+ * letter today: _launch_names in cowork-server's cowork/factory/launches.py
+ * names a launch after the work item's short ID, its first 8 hex characters:
+ * start-work-3f9a1c2e, then start-work-3f9a1c2e-b to start-work-3f9a1c2e-z
+ * and start-work-3f9a1c2e-27 for another open launch of the same agent on
+ * the same work item, so a letter after the short ID is a duplicate's
+ * suffix, and the title leaves it out. A kind this build doesn't name keeps
+ * the handle. `t` may belong to any namespace.
  */
 export function agentTitle(t: Translate, agent: { name: string; flow_agent: string }): string {
   return t('agents.' + agent.flow_agent, { ns: 'factoryInbox', defaultValue: agent.name });
 }
 
-/* The work item filter's name for a work item: its title, never its id. The
+/* The work item filter's name for a work item: its title, never its ID. The
    snapshot lists only this account's work items, so once it has loaded, a
    work item it doesn't list is another account's on this Mac, whose agent
-   the list still shows. Its id (wi_6) holds the sidecar's row id, not the
-   number that account's page shows, so the label claims no number. Before
+   the list still shows but whose title the snapshot doesn't carry. Before
    the snapshot loads, nothing says whose it is, so the saved filter's work
    item reads "Saved work item". */
 export function workItemLabel(t: Translate, option: WorkItemOption, loaded: boolean): string {

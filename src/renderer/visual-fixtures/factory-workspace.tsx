@@ -24,7 +24,7 @@ import { useWorkspaceRestore } from '../cowork/factory/workspace/useWorkspaceRes
 import { FactoryViewContent } from '../cowork/factory/workspace/FactoryViewContent';
 import { useTranslation } from '../lib/i18n';
 import { agentsSnapshot, type AgentsCase } from './factory-agents-snapshot';
-import { boardLayout, boardSample, navigationPages, samplePages, SIDE_BAR_BOARDS, workspaceSample } from './factory-workspace-samples';
+import { boardLayout, boardSample, detailsSample, navigationPages, samplePages, SIDE_BAR_BOARDS, workspaceSample } from './factory-workspace-samples';
 import { useWorkspacePanes } from '../cowork/factory/workspace/useWorkspacePanes';
 import { activeView } from '../cowork/factory/workspace/workspaceModel';
 import { FactoryWorkspace } from '../cowork/factory/workspace/FactoryWorkspace';
@@ -32,7 +32,8 @@ import type { FactorySideBarProps, FactoryView } from '../cowork/factory/workspa
 
 /* Factory on Cowork's switch: the side bar, its rail, Welcome with the Start
    box, and the Inbox. ?board names a canvas board, whose panes open as the
-   steps that reach it.
+   steps that reach it; ?board=C-Details opens the sync job's page with its
+   Details open.
    Open with `npm run dev:renderer` at /factory-workspace-fixture.html;
    ?case=cowork shows Cowork with Factory on the switch, ?collapsed the rail,
    ?dot the amber dot of an open ask, ?items an Inbox with work items in its
@@ -88,8 +89,8 @@ const board = params.get('board');
 const populated = board && board !== 'Main' && board !== 'Terminal';
 const askCase = params.get('ask');
 const navigation = board !== null && SIDE_BAR_BOARDS.includes(board);
-const plain = agentsCase ? agentsSnapshot(agentsCase) : navigation ? boardSample(board) : populated ? workspaceSample
-  : params.has('items') ? fourGroups() : snapshot();
+const plain = agentsCase ? agentsSnapshot(agentsCase) : navigation ? boardSample(board) : board === 'C-Details' ? detailsSample
+  : populated ? workspaceSample : params.has('items') ? fourGroups() : snapshot();
 // ?folder lists the auth project's coordinator, whom the notice names.
 const groups = folderNotice ? { ...plain, sessions: [...plain.sessions, agent('coord-1', null, {
   name: 'coord-auth', flow_agent: 'coordinator', project_id: 'p-auth', group: 'idle', state: 'idle',
@@ -147,6 +148,19 @@ function markShot(selector: string, shot: string) {
 }
 if (restoreCard || folderNotice) markShot('.factory-restore', 'restore-card');
 if (quitAsk) markShot('[role="dialog"]', 'quit-dialog');
+/* C-Details draws the work item's Details open, which the page folds: the
+   fixture opens them once, as soon as the page draws them. */
+if (board === 'C-Details') {
+  const unfold = new MutationObserver(() => {
+    const toggle = Array.from(document.querySelectorAll<HTMLButtonElement>('article button[aria-expanded="false"]'))
+      .find(button => button.textContent?.startsWith('Details'));
+    if (!toggle) return;
+    unfold.disconnect();
+    toggle.click();
+  });
+  unfold.observe(document.body, { childList: true, subtree: true });
+  markShot('article dl', 'details');
+}
 
 function Fixture() {
   const [workspace, setWorkspace] = useState<WorkspaceMode>(params.get('case') === 'cowork' || before ? 'cowork' : 'factory');

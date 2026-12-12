@@ -4,9 +4,10 @@ import { startLineForHarness, type StartLineHeads } from './factory-start-line';
 /* A hand-off's opening words as the sidecar writes them: Claude Code's and
    the Codex engine's name the agent's skills, and a Codex tab's name none.
    The paired test in factory-contract.test.ts reads the sidecar's own. */
-const CLAUDE = 'Answer on work item 1 (general). Read it with work_item_get for wi_1, and load your Factory skills general and '
+const CLAUDE = 'Answer on work item 3f9a1c2e (general). Read it with work_item_get for 3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f, and load your '
+  + 'Factory skills general and '
   + 'answer-question (in Claude Code, cowork-factory:general and cowork-factory:answer-question) and follow them.';
-const CODEX = 'Answer on work item 1 (general). Read it with work_item_get for wi_1.';
+const CODEX = 'Answer on work item 3f9a1c2e (general). Read it with work_item_get for 3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f.';
 const HEADS: StartLineHeads = { claude_code: CLAUDE, codex_engine: CLAUDE, codex_tab: CODEX };
 const NOTE = '\nCheck the release notes first.';
 
@@ -28,7 +29,7 @@ describe("a start line on the card's picked harness", () => {
   });
 
   it.each([
-    ['whose opening the user rewrote', 'Answer the question in work item 1, and load your docs skill.', HEADS],
+    ['whose opening the user rewrote', 'Answer the question in work item 3f9a1c2e, and load your docs skill.', HEADS],
     ['with no opening words to swap', CLAUDE + NOTE, undefined],
     ["with no words for the picked harness", CLAUDE + NOTE, { claude_code: CLAUDE }],
   ])('keeps a line %s as written', (_label, line, heads) => {

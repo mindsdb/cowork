@@ -30,7 +30,7 @@ export const FACTORY_BACKUP_SUFFIX = '.factory-backup';
 export const FACTORY_BACKUP_TEMP_SUFFIX = '.factory-backup.tmp';
 
 /* Mirrored in cowork-server's cowork/factory/search.py. Each hit carries
-   the persistent ID used for navigation; work item numbers are display values. */
+   the persistent ID used for navigation. */
 export const FACTORY_SEARCH_PATH = '/api/v1/search/factory';
 export const FACTORY_SEARCH_TYPES = ['work_item', 'agent', 'page', 'message'] as const;
 
@@ -43,7 +43,6 @@ interface SearchRecord {
 
 export interface FactoryWorkItemHit extends SearchRecord {
   readonly type: 'work_item';
-  readonly number: number;
   readonly item_type: 'work_item' | 'todo';
   readonly state: 'draft' | 'in_progress' | 'done' | 'dropped' | 'combined';
   readonly work_kind: WorkKind | null;
@@ -2069,7 +2068,6 @@ export interface FactoryStartRequest {
 
 export interface FactoryStartReceipt {
   readonly id: string;
-  readonly number: number;
   readonly proposal_ask_id: string;
 }
 

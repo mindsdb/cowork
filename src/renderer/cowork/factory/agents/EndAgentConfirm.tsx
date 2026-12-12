@@ -60,7 +60,7 @@ export function endFailureLine(t: Translate, reason: EndFailure, name: string): 
 export interface EndAgentBodyProps {
   /* The agent's kind, as agentTitle names it: "Build". */
   name: string;
-  /* The agent's handle, SessionRow.name: "build-12a". */
+  /* The agent's handle, SessionRow.name: "build-3f9a1c2e-b". */
   handle: string;
   check: CloseCheckRead;
   /* The sidecar refused the last click because the asks changed since the
@@ -142,7 +142,7 @@ export interface EndAgentConfirmProps {
   sessionId: string;
   /* The agent's kind, as agentTitle names it: "Build". */
   name: string;
-  /* The agent's handle, SessionRow.name: "build-12a". */
+  /* The agent's handle, SessionRow.name: "build-3f9a1c2e-b". */
   handle: string;
   /* The agent is a project's coordinator. */
   coordinator?: boolean;

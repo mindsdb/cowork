@@ -471,7 +471,7 @@ On macOS, ⌘1, ⌘2 and ⌘3 open Inbox, Agents and Library. ⌘N opens Start w
 
 ### Search in Factory
 
-Press **Cmd+K** from a Factory view to search your work items by number or title, agents by name or work item, Library pages by title, and messages by subject. Enter `12` or `#12` to see work item 12 first, even if other titles mention its number. Work items stay searchable after they close or leave the Inbox.
+Press **Cmd+K** from a Factory view to search your work items by title, short ID or full ID, agents by name or work item, Library pages by title, and messages by subject. A work item's short ID is the first 8 characters of its ID, and Details on the work item's page shows the full ID. Search matches an ID only when you enter all 8 or all 36 characters. Work items stay searchable after they close or leave the Inbox.
 
 Select a result to open and focus its destination. Selecting an ended agent reveals its row in Agents. A message opens its sender’s agent page. Press **Esc** to return to where you opened search. In a list with a search field, press **/** to focus that field.
 

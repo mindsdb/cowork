@@ -34,10 +34,14 @@ class Stream extends EventTarget {
   }
 }
 const project = { id: 'auth', name: 'Auth' };
+/* Work item IDs as the sidecar sends them. A row that knows no title shows the first 8 characters. */
+const FIX_LOGIN = '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f';
+const SYNC = '8b2d4e6f-1a3c-4e5d-8f7a-9b0c1d2e3f4a';
+const OTHER = 'c4e8a2f6-3b1d-4f7e-a9c5-2d6b8e0f1a3c';
 const summary: PageSummary = {
   page_id: 'p1', project_id: 'auth', project_name: 'Auth', kind: 'findings', title: 'The retry race',
   path: 'findings/2026-12-03-the-retry-race-p1.md',
-  work_item_id: 'wi_12', work_item_title: 'Fix login', work_item_number: 12, writer_session_id: 'start-12',
+  work_item_id: FIX_LOGIN, work_item_title: 'Fix login', writer_session_id: 'start-12',
   writer_flow_agent: 'start_work', read_at: null, asked: null, head_version: 1, updated_at: '2026-12-03T11:10:00Z',
   trashed_at: null, purge_at: null, file_missing: false,
 };
@@ -204,7 +208,7 @@ it('shows each page’s kind as a badge after its title, read or unread, and kee
     { ...summary, page_id: 'answer', kind: 'answer', title: 'Why it retries', asked: 'Why retry?', read_at: read },
     { ...summary, page_id: 'state', kind: 'state', title: 'Project state' },
     { ...summary, page_id: 'source', kind: 'source', title: 'Pasted thread', work_item_id: null,
-      work_item_title: null, work_item_number: null, writer_session_id: null, writer_flow_agent: null, read_at: read },
+      work_item_title: null, writer_session_id: null, writer_flow_agent: null, read_at: read },
   ]);
   render(<FactoryLibrary projects={[project]} serverOnline />);
   expect(await screen.findByRole('tab', { name: 'All 5' })).toBeInTheDocument();
@@ -225,7 +229,7 @@ it('names the work item alone on a row, and the writer only in the open page\'s 
   fixture([first, second]);
   render(<FactoryLibrary projects={[project]} serverOnline />);
   await waitFor(() => expect(screen.getAllByText('Fix login')).toHaveLength(2));
-  expect(screen.queryByText(/#12/)).toBeNull();
+  expect(screen.queryByText(new RegExp(FIX_LOGIN.slice(0, 8)))).toBeNull();
   expect(screen.queryByText(/Build [12]/)).toBeNull();
   fireEvent.click(screen.getAllByRole('button', { name: summary.title })[1]);
   expect(screen.getByText('Written by Build 2 on Fix login')).toBeInTheDocument();
@@ -823,7 +827,7 @@ it('intersects a body search, the work item, kind and unread pick, and restores 
   const state = fixture([
     { ...summary, page_id: 'old', kind: 'plan', title: 'Already read', read_at: summary.updated_at },
     { ...summary, page_id: 'new', kind: 'plan', title: 'Next steps' },
-    { ...summary, page_id: 'other', kind: 'plan', title: 'Other ticket', work_item_id: 'wi_23', work_item_title: 'Sync', work_item_number: 23 },
+    { ...summary, page_id: 'other', kind: 'plan', title: 'Other ticket', work_item_id: SYNC, work_item_title: 'Sync' },
     { ...summary, kind: 'findings' },
   ]);
   state.bodies.set('new', 'A timeout in the login flow');
@@ -836,7 +840,7 @@ it('intersects a body search, the work item, kind and unread pick, and restores 
   expect(all.indexOf(screen.getByRole('button', { name: 'Next steps' }))).toBeLessThan(all.indexOf(screen.getByRole('button', { name: 'Already read' })));
   await user.click(screen.getByRole('tab', { name: 'Plans 3' }));
   await user.click(screen.getByRole('combobox', { name: 'Work item' }));
-  await user.click(screen.getByRole('option', { name: '#12 Fix login' }));
+  await user.click(screen.getByRole('option', { name: 'Fix login' }));
   await user.click(screen.getByRole('combobox', { name: 'Read state' }));
   await user.click(screen.getByRole('option', { name: 'Show: unread only' }));
   fireEvent.change(screen.getByRole('textbox', { name: 'Search the Library' }), { target: { value: 'timeout' } });
@@ -847,24 +851,24 @@ it('intersects a body search, the work item, kind and unread pick, and restores 
     .find(params => params.get('q') === 'timeout')!;
   expect(query.getAll('kind')).toEqual(['plan', 'design']);
   expect(query.get('unread_only')).toBe('true');
-  expect(query.get('work_item_id')).toBe('wi_12');
+  expect(query.get('work_item_id')).toBe(FIX_LOGIN);
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'timeoutzzz' } });
-  expect(await screen.findByText('No pages match “timeoutzzz” with these filters: Plans · #12 Fix login · Unread.')).toBeInTheDocument();
+  expect(await screen.findByText('No pages match “timeoutzzz” with these filters: Plans · Fix login · Unread.')).toBeInTheDocument();
   expect(markRequests()).toHaveLength(0);
-  await waitFor(() => expect(state.preferences).toEqual({ unread_only: true, kind_tab: 'plans', work_item_id: 'wi_12' }));
+  await waitFor(() => expect(state.preferences).toEqual({ unread_only: true, kind_tab: 'plans', work_item_id: FIX_LOGIN }));
   view.unmount();
   render(<FactoryLibrary {...props} />);
   await screen.findByRole('button', { name: 'Next steps' });
   expect(screen.getByRole('textbox')).toHaveValue('');
   expect(screen.getByRole('tab', { name: 'Plans 2' })).toHaveAttribute('aria-selected', 'true');
   expect(screen.getByRole('combobox', { name: 'Read state' })).toHaveTextContent('Show: unread only');
-  expect(screen.getByRole('combobox', { name: 'Work item' })).toHaveTextContent('#12 Fix login');
+  expect(screen.getByRole('combobox', { name: 'Work item' })).toHaveTextContent('Fix login');
   expect(screen.queryByText(/You asked:/)).toBeNull();
 });
 
 it('clears a saved work-item filter and shows All work items on the closed selector', async () => {
-  const state = fixture([summary, { ...summary, page_id: 'other', title: 'Other ticket', work_item_id: 'wi_23' }]);
-  state.preferences.work_item_id = 'wi_12';
+  const state = fixture([summary, { ...summary, page_id: 'other', title: 'Other ticket', work_item_id: SYNC }]);
+  state.preferences.work_item_id = FIX_LOGIN;
   const user = userEvent.setup();
   render(<FactoryLibrary projects={[project]} serverOnline />);
   await screen.findByRole('button', { name: summary.title });
@@ -874,6 +878,41 @@ it('clears a saved work-item filter and shows All work items on the closed selec
   await waitFor(() => expect(state.preferences.work_item_id).toBeNull());
   expect(screen.getByRole('combobox', { name: 'Work item' })).toHaveTextContent('All work items');
   expect(screen.getByRole('button', { name: 'Other ticket' })).toBeInTheDocument();
+});
+
+it("names a work item by its short ID where its pages carry no title: on a row, in the filter and in the Trash", async () => {
+  const user = userEvent.setup();
+  const untitled = { work_item_id: SYNC, work_item_title: null };
+  fixture([{ ...summary, ...untitled }, { ...trashed('old', 'Old plan', 'plan', 30 * DAY), ...untitled }]);
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  expect(await screen.findByText('8b2d4e6f')).toBeInTheDocument();
+  await user.click(screen.getByRole('combobox', { name: 'Work item' }));
+  await user.click(screen.getByRole('option', { name: '8b2d4e6f' }));
+  expect(screen.getByRole('combobox', { name: 'Work item' })).toHaveTextContent('8b2d4e6f');
+  await user.click(screen.getByRole('tab', { name: 'Trash 1' }));
+  expect(within(screen.getByRole('tabpanel')).getByText('8b2d4e6f')).toBeInTheDocument();
+  expect(screen.queryByText(new RegExp(SYNC))).toBeNull();
+});
+
+it('names a saved work item filter that no page carries by its short ID when nothing matches', async () => {
+  const state = fixture([summary]);
+  state.preferences.work_item_id = SYNC;
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  expect(await screen.findByText('No pages in All match 8b2d4e6f.')).toBeInTheDocument();
+  fireEvent.change(screen.getByRole('textbox', { name: 'Search the Library' }), { target: { value: 'timeout' } });
+  expect(await screen.findByText('No pages match “timeout” with these filters: All · 8b2d4e6f.')).toBeInTheDocument();
+});
+
+it('names a saved work item filter by its short ID when only an untitled page in the Trash carries it', async () => {
+  const state = fixture([summary, { ...trashed('old', 'Old plan', 'plan', 30 * DAY), work_item_id: SYNC, work_item_title: null }]);
+  state.preferences.work_item_id = SYNC;
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  /* The line names an item that no page carries by the same short ID, so the
+     checks first see the Trash count the one page that carries it. */
+  await screen.findByRole('tab', { name: 'Trash 1' });
+  expect(await screen.findByText('No pages in All match 8b2d4e6f.')).toBeInTheDocument();
+  expect(screen.getByRole('combobox', { name: 'Work item' })).toHaveTextContent(/^8b2d4e6f$/);
+  expect(screen.queryByText(new RegExp(SYNC))).toBeNull();
 });
 
 it('shows a save failure, restores the saved tab, and retries the original pick', async () => {
@@ -1549,7 +1588,7 @@ it('counts the Trash, shows each page’s days left, restores a page, and opens 
   const trash = within(screen.getByRole('tabpanel'));
   expect(trash.getByText('30 days left')).toBeInTheDocument();
   expect(trash.getByText('1 day left')).toBeInTheDocument();
-  expect(trash.getAllByText('#12 Fix login')).toHaveLength(2);
+  expect(trash.getAllByText('Fix login')).toHaveLength(2);
   expectKindBadge('old', 'Old plan', 'Plan');
   expect(trash.queryByText(summary.title)).toBeNull();
   /* A Trash row has no button that opens its page. */
@@ -2212,21 +2251,21 @@ it.each(['offline', 'preferences unavailable'])('lets a user navigate between ca
 
 it('keeps the active work item named across views and clears the selection when its filter changes', async () => {
   const user = userEvent.setup();
-  fixture([summary, { ...summary, page_id: 'other', title: 'Other item', work_item_id: 'wi_22',
-    work_item_number: 22, work_item_title: 'Other' }, { ...summary, page_id: 'waiting', title: 'Waiting',
-    work_item_id: 'wi_22', work_item_number: 22, work_item_title: 'Other', remind_later: { until: '2030-01-01T09:00:00Z' } }]);
+  fixture([summary, { ...summary, page_id: 'other', title: 'Other item', work_item_id: OTHER,
+    work_item_title: 'Other' }, { ...summary, page_id: 'waiting', title: 'Waiting',
+    work_item_id: OTHER, work_item_title: 'Other', remind_later: { until: '2030-01-01T09:00:00Z' } }]);
   render(<FactoryLibrary projects={[project]} serverOnline />);
   await user.click(await screen.findByRole('checkbox', { name: 'Select ' + summary.title }));
   await user.click(screen.getByRole('checkbox', { name: 'Select Other item' }));
   expect(screen.getByRole('toolbar', { name: '2 selected' })).toBeInTheDocument();
   const item = screen.getByRole('combobox', { name: 'Work item' });
   await user.click(item);
-  await user.click(screen.getByRole('option', { name: '#12 Fix login' }));
+  await user.click(screen.getByRole('option', { name: 'Fix login' }));
   expect(screen.queryByRole('toolbar')).toBeNull();
   await user.click(screen.getByRole('combobox', { name: 'Read state' }));
   await user.click(screen.getByRole('option', { name: 'Remind me later' }));
-  expect(item).toHaveTextContent('#12 Fix login');
-  expect(screen.getByText('No pages in All match #12 Fix login.')).toBeInTheDocument();
+  expect(item).toHaveTextContent('Fix login');
+  expect(screen.getByText('No pages in All match Fix login.')).toBeInTheDocument();
 });
 
 it('starts the first Shift-click range at the row reached by keyboard', async () => {
@@ -2269,7 +2308,7 @@ it('restores a page by ID, marks it read only when shown, and keeps its Versions
   expect(state.pages[0].read_at).toBeNull();
   view.rerender(<FactoryLibraryTab {...props} active />);
   await waitFor(() => expect(state.pages[0].read_at).not.toBeNull());
-  expect(props.onOutcome).toHaveBeenCalledWith('ready', summary.title, { id: 'wi_12', title: 'Fix login' });
+  expect(props.onOutcome).toHaveBeenCalledWith('ready', summary.title, { id: FIX_LOGIN, title: 'Fix login' });
   expect(screen.getByRole('button', { name: 'Versions' })).toBeVisible();
 });
 

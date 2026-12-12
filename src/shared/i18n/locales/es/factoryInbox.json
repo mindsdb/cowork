@@ -149,7 +149,7 @@
     "title": "Título del elemento de trabajo"
   },
   "fields": {
-    "number": "Número",
+    "id": "ID",
     "kind": "Tipo",
     "workItem": "Elemento de trabajo",
     "todo": "Pendiente",

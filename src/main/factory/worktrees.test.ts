@@ -95,7 +95,7 @@ function harness(options: {
   return { posts, worktrees: createFactoryWorktrees(deps) };
 }
 
-const START_WORK: PrepareRequest = { sessionId: 's1', workItemId: 'wi_7', flowAgent: 'start_work' };
+const START_WORK: PrepareRequest = { sessionId: 's1', workItemId: '00000007-0000-4000-8000-000000000007', flowAgent: 'start_work' };
 
 beforeEach(() => {
   diagnosticMock.mockReset();
@@ -108,7 +108,7 @@ describe('prepare', () => {
     expect(posts).toEqual([{
       url: 'http://127.0.0.1:26866/api/v1/factory/worktrees',
       headers: { Authorization: 'Bearer token', [WINDOW_PROOF_HEADER]: 'proof' },
-      body: { session_id: 's1', work_item_id: 'wi_7', flow_agent: 'start_work', env: { PATH: '/usr/bin', MY_VAR: 'mine' } },
+      body: { session_id: 's1', work_item_id: '00000007-0000-4000-8000-000000000007', flow_agent: 'start_work', env: { PATH: '/usr/bin', MY_VAR: 'mine' } },
       deadlineMs: 2_700_000,
     }]);
     expect(result).toEqual({
@@ -128,7 +128,7 @@ describe('prepare', () => {
     const { posts, worktrees } = harness({ answers: () => answered(200, ANSWER) });
     const agents = ['answer', 'pr_review', 'build'] as const;
     for (const flowAgent of agents) {
-      await worktrees.prepare({ sessionId: `session-${flowAgent}`, workItemId: 'wi_7', flowAgent });
+      await worktrees.prepare({ sessionId: `session-${flowAgent}`, workItemId: '00000007-0000-4000-8000-000000000007', flowAgent });
     }
     expect(posts.map((post) => ('flow_agent' in post.body ? post.body.flow_agent : null))).toEqual(agents);
     expectTypeOf<PrepareRequest['flowAgent']>().toEqualTypeOf<FlowAgent>();

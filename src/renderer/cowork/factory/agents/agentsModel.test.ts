@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agent, minutesAgo, NOW, snapshot, workItem } from '../inbox/inboxFixtures';
+import { agent, minutesAgo, NOW, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
 import { MalformedBody } from '../health/parseHelpers';
 import { AGENT_GROUPS, parseInboxSnapshot, type TodayTotals } from '../inbox/inboxModel';
 import {
@@ -10,13 +10,13 @@ const ALL = { work_item_id: null, harness: null };
 
 const rows = [
   agent('coord', null, { name: 'Coordinator', flow_agent: 'coordinator', group: 'needs_you', state: 'needs_you' }),
-  agent('n1', 'wi_1', { group: 'needs_you', state: 'needs_you', state_since: minutesAgo(2) }),
-  agent('n2', 'wi_2', { group: 'needs_you', state: 'needs_you', state_since: minutesAgo(17) }),
-  agent('w1', 'wi_1', { group: 'working', harness: 'codex_engine', name: 'Review' }),
-  agent('i1', 'wi_2', { group: 'idle', state: 'idle' }),
-  agent('s1', 'wi_3', { group: 'stopped', state: 'stopped' }),
-  agent('e1', 'wi_3', { group: 'ended', state: 'done', state_since: minutesAgo(600) }),
-  agent('e2', 'wi_3', { group: 'ended', state: 'done', state_since: minutesAgo(60) }),
+  agent('n1', workItemUuid(1), { group: 'needs_you', state: 'needs_you', state_since: minutesAgo(2) }),
+  agent('n2', workItemUuid(2), { group: 'needs_you', state: 'needs_you', state_since: minutesAgo(17) }),
+  agent('w1', workItemUuid(1), { group: 'working', harness: 'codex_engine', name: 'Review' }),
+  agent('i1', workItemUuid(2), { group: 'idle', state: 'idle' }),
+  agent('s1', workItemUuid(3), { group: 'stopped', state: 'stopped' }),
+  agent('e1', workItemUuid(3), { group: 'ended', state: 'done', state_since: minutesAgo(600) }),
+  agent('e2', workItemUuid(3), { group: 'ended', state: 'done', state_since: minutesAgo(60) }),
 ];
 
 const ids = (list: { session_id: string }[]) => list.map(row => row.session_id);
@@ -34,42 +34,43 @@ describe('agentsList', () => {
   });
 
   it('pins the coordinator out of the groups and the filters', () => {
-    const list = agentsList(rows, { work_item_id: 'wi_9', harness: 'codex_engine' });
+    const list = agentsList(rows, { work_item_id: workItemUuid(9), harness: 'codex_engine' });
     expect(ids(list.coordinators)).toEqual(['coord']);
     for (const group of Object.values(list.groups)) expect(ids(group)).not.toContain('coord');
     expect(list.total).toBe(7);
   });
 
   it('filters by work item and by harness, together', () => {
-    expect(ids(agentsList(rows, { work_item_id: 'wi_1', harness: null }).groups.needs_you)).toEqual(['n1']);
+    expect(ids(agentsList(rows, { work_item_id: workItemUuid(1), harness: null }).groups.needs_you)).toEqual(['n1']);
     const codex = agentsList(rows, { work_item_id: null, harness: 'codex_engine' });
     expect(codex.shown).toBe(1);
     expect(ids(codex.groups.working)).toEqual(['w1']);
-    expect(agentsList(rows, { work_item_id: 'wi_2', harness: 'codex_engine' }).shown).toBe(0);
+    expect(agentsList(rows, { work_item_id: workItemUuid(2), harness: 'codex_engine' }).shown).toBe(0);
   });
 
   it('offers Anton among the harness choices and lists only Anton agents under its filter', () => {
     expect(AGENT_HARNESSES).toContain('anton');
-    const answer = agent('a1', 'wi_2', { group: 'idle', state: 'idle', harness: 'anton', flow_agent: 'answer', name: 'answer-2' });
+    const answer = agent('a1', workItemUuid(2), { group: 'idle', state: 'idle', harness: 'anton', flow_agent: 'answer', name: 'answer-2' });
     const anton = agentsList([...rows, answer], { work_item_id: null, harness: 'anton' });
     expect(anton.shown).toBe(1);
     expect(ids(anton.groups.idle)).toEqual(['a1']);
     expect(anton.total).toBe(8);
-    expect(ids(agentsList([...rows, answer], { work_item_id: 'wi_2', harness: 'anton' }).groups.idle)).toEqual(['a1']);
+    expect(ids(agentsList([...rows, answer], { work_item_id: workItemUuid(2), harness: 'anton' }).groups.idle)).toEqual(['a1']);
     expect(agentsList([...rows, answer], { work_item_id: null, harness: 'claude_code' }).groups.idle.map(row => row.session_id))
       .not.toContain('a1');
   });
 
   it('shows no agent for a work item id it has never seen, and keeps that id among the choices', () => {
-    const list = agentsList(rows, { work_item_id: 'wi_gone', harness: null });
+    const gone = workItemUuid(99);
+    const list = agentsList(rows, { work_item_id: gone, harness: null });
     expect(list.shown).toBe(0);
     expect(list.total).toBe(7);
     const titles = workItemTitles(snapshot({ work_items: [workItem(1), workItem(2, { title: 'Add retry' })] }));
-    expect(workItemOptions(rows, titles, 'wi_gone')).toEqual([
-      { id: 'wi_2', title: 'Add retry' },
-      { id: 'wi_3', title: null },
-      { id: 'wi_gone', title: null },
-      { id: 'wi_1', title: 'Work item 1' },
+    expect(workItemOptions(rows, titles, gone)).toEqual([
+      { id: workItemUuid(3), title: null },
+      { id: gone, title: null },
+      { id: workItemUuid(2), title: 'Add retry' },
+      { id: workItemUuid(1), title: 'Work item 1' },
     ]);
   });
 });
@@ -84,11 +85,11 @@ describe('countActiveAgents', () => {
 
 describe('canDeleteRecords', () => {
   it('takes a stopped or ended agent, and no agent that runs, an idle one included', () => {
-    const deletable = AGENT_GROUPS.filter(group => canDeleteRecords(agent('a1', 'wi_1', { group })));
+    const deletable = AGENT_GROUPS.filter(group => canDeleteRecords(agent('a1', workItemUuid(1), { group })));
     expect(deletable).toEqual(['stopped', 'ended']);
     /* Failed and Interrupted sit in Stopped. */
-    expect(canDeleteRecords(agent('f1', 'wi_1', { group: 'stopped', state: 'failed', line_code: 'failed_exit' }))).toBe(true);
-    expect(canDeleteRecords(agent('i1', 'wi_1', { group: 'idle', state: 'idle' }))).toBe(false);
+    expect(canDeleteRecords(agent('f1', workItemUuid(1), { group: 'stopped', state: 'failed', line_code: 'failed_exit' }))).toBe(true);
+    expect(canDeleteRecords(agent('i1', workItemUuid(1), { group: 'idle', state: 'idle' }))).toBe(false);
   });
 });
 
@@ -98,7 +99,7 @@ describe('the snapshot parts the Agents list reads', () => {
   const body = {
     epoch: 1, as_of_seq: 4,
     sessions: [{
-      session_id: 's1', project_id: 'p1', work_item_id: 'wi_1', name: 'build-1', harness: 'claude_code', flow_agent: 'build',
+      session_id: 's1', project_id: 'p1', work_item_id: workItemUuid(1), name: 'build-1', harness: 'claude_code', flow_agent: 'build',
       pick: { model: 'claude-opus-5-5', effort: 'high' }, conversation_count: 2, background_tasks: 1, recurring_crons: 1,
       pending_wakeups: 1, permission_mode: 'acceptEdits', state: 'waiting_outside', state_since: minutesAgo(3),
       last_signal_at: minutesAgo(3), launched_at: minutesAgo(160), launch_seq: 41, trust_step: true, owes_start_line: true,

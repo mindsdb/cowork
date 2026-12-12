@@ -28,7 +28,7 @@ function yes(overrides: GoCheckFields = {}): GoCheckAnswer {
     launch_seq: 41,
     name: 'start-12a',
     flow_agent: 'start_work',
-    work_item_id: 'wi_12',
+    work_item_id: '00000012-0000-4000-8000-000000000012',
     harness: 'claude_code',
     launch_mode: 'own_login',
     model: 'claude-sonnet-5-5',
@@ -251,11 +251,11 @@ describe('parseGoCheckAnswer', () => {
   it('takes a coordinator with no work item, and only the coordinator', () => {
     const coordinator = yes({ flow_agent: 'coordinator', work_item_id: null, name: 'coord-auth' });
     expect(parseGoCheckAnswer(coordinator, SESSION)).toEqual(coordinator);
-    expect(parseGoCheckAnswer({ ...coordinator, work_item_id: 'wi_12' }, SESSION)).toBeNull();
+    expect(parseGoCheckAnswer({ ...coordinator, work_item_id: '00000012-0000-4000-8000-000000000012' }, SESSION)).toBeNull();
     expect(parseGoCheckAnswer({ ...coordinator, work_item_id: undefined }, SESSION)).toBeNull();
     expect(parseGoCheckAnswer({ ...coordinator, harness: 'codex_engine', launch_mode: null }, SESSION, 'codex_engine')).toBeNull();
     for (const flowAgent of ['start_work', 'build', 'review', 'debug', 'answer', 'pr_review'] as const) {
-      expect(parseGoCheckAnswer(yes({ flow_agent: flowAgent }), SESSION)?.work_item_id).toBe('wi_12');
+      expect(parseGoCheckAnswer(yes({ flow_agent: flowAgent }), SESSION)?.work_item_id).toBe('00000012-0000-4000-8000-000000000012');
       expect(parseGoCheckAnswer(yes({ flow_agent: flowAgent, work_item_id: null }), SESSION)).toBeNull();
     }
   });
@@ -268,7 +268,7 @@ describe('parseGoCheckAnswer', () => {
 });
 
 describe('the worktree calls', () => {
-  const opening: WorktreeOpening = { ask_id: 'ask_1', opened_seq: 12, work_item_id: 'wi_12', flow_agent: 'review' };
+  const opening: WorktreeOpening = { ask_id: 'ask_1', opened_seq: 12, work_item_id: '00000012-0000-4000-8000-000000000012', flow_agent: 'review' };
   const holder = { held_by: 'build-12', holder_session_id: SESSION, holder_busy: false, holder_background: true, holder_state_since: '2026-12-07T15:00:00Z' };
   const preview = { ...holder, ports: { PORT: 41020 }, uncommitted: [{ repo: 'alpha-api', paths: ['src/login.ts'], more: 3 }] };
 
@@ -335,31 +335,31 @@ describe('the worktree calls', () => {
 
 describe('the engine opening', () => {
   const receipt = {
-    work_item_id: 'wi_12', ask_id: 'ask_1', opened_seq: 12, flow_agent: 'start_work',
+    work_item_id: '00000012-0000-4000-8000-000000000012', ask_id: 'ask_1', opened_seq: 12, flow_agent: 'start_work',
     state: 'approved', session_id: null, pick: { harness: 'codex_engine' },
   } as const;
   it('reads the exact approved opening through the window-proved signed-in route', async () => {
     const fetch = vi.fn(async () => json(200, receipt));
-    expect(await client(fetch).engineOpening('wi_12', 'ask_1', 12)).toEqual({ flowAgent: 'start_work', sessionId: null });
-    expect(fetch).toHaveBeenCalledWith(TARGET.origin + '/api/v1/factory/work-items/wi_12/launch-opening?ask_id=ask_1', expect.objectContaining({
+    expect(await client(fetch).engineOpening('00000012-0000-4000-8000-000000000012', 'ask_1', 12)).toEqual({ flowAgent: 'start_work', sessionId: null });
+    expect(fetch).toHaveBeenCalledWith(TARGET.origin + '/api/v1/factory/work-items/00000012-0000-4000-8000-000000000012/launch-opening?ask_id=ask_1', expect.objectContaining({
       redirect: 'error', headers: { ...TARGET.headers, [FACTORY_SIGNED_IN_HEADER]: '1' },
     }));
     const used = client(vi.fn(async () => json(200, { ...receipt, state: 'used', session_id: SESSION })));
-    expect(await used.engineOpening('wi_12', 'ask_1', 12)).toEqual({ flowAgent: 'start_work', sessionId: SESSION });
+    expect(await used.engineOpening('00000012-0000-4000-8000-000000000012', 'ask_1', 12)).toEqual({ flowAgent: 'start_work', sessionId: SESSION });
   });
-  it.each([{ work_item_id: 'wi_1' }, { ask_id: 'ask_2' }, { opened_seq: 13 }, { pick: {} },
+  it.each([{ work_item_id: '00000001-0000-4000-8000-000000000001' }, { ask_id: 'ask_2' }, { opened_seq: 13 }, { pick: {} },
     { pick: { harness: 'claude_code' } }, { flow_agent: 'coordinator' }, { state: 'open' }, { state: 'used', session_id: null }])('rejects mismatched or unapproved receipts', async fields => {
     const c = client(vi.fn(async () => json(200, { ...receipt, ...fields })));
-    expect(await c.engineOpening('wi_12', 'ask_1', 12)).toBeNull();
+    expect(await c.engineOpening('00000012-0000-4000-8000-000000000012', 'ask_1', 12)).toBeNull();
   });
   it.each(['answer', 'build', 'debug', 'review'] as const)('reads the approved %s hand-off for the work item', async flowAgent => {
     const c = client(vi.fn(async () => json(200, { ...receipt, flow_agent: flowAgent })));
-    expect(await c.engineOpening('wi_12', 'ask_1', 12)).toEqual({ flowAgent, sessionId: null });
+    expect(await c.engineOpening('00000012-0000-4000-8000-000000000012', 'ask_1', 12)).toEqual({ flowAgent, sessionId: null });
   });
   it('rejects a receipt when the sidecar changes', async () => {
     let target = TARGET;
     const c = client(vi.fn(async () => { target = { ...TARGET, generation: 'rotated' }; return json(200, receipt); }), () => target);
-    await expect(c.engineOpening('wi_12', 'ask_1', 12)).rejects.toThrow();
+    await expect(c.engineOpening('00000012-0000-4000-8000-000000000012', 'ask_1', 12)).rejects.toThrow();
   });
 });
 
@@ -490,7 +490,7 @@ const HARNESS_ID = '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23';
 
 function restorable(overrides: Partial<RestorableTab> = {}): RestorableTab {
   return {
-    session_id: SESSION, launch_seq: 41, name: 'build-12b', flow_agent: 'build', work_item_id: 'wi_12',
+    session_id: SESSION, launch_seq: 41, name: 'build-12b', flow_agent: 'build', work_item_id: '00000012-0000-4000-8000-000000000012',
     work_item_title: 'Fix the export', project_label: null, state: 'working', tab_open: true, pid: 4242,
     harness: 'claude_code', harness_session_id: HARNESS_ID, ...overrides,
   };
@@ -498,8 +498,8 @@ function restorable(overrides: Partial<RestorableTab> = {}): RestorableTab {
 
 function relaunched(overrides: Partial<ClaudeRelaunchAnswer> = {}): ClaudeRelaunchAnswer {
   return {
-    session_id: SESSION, launch_seq: 42, name: 'build-12b', flow_agent: 'build', work_item_id: 'wi_12', harness: 'claude_code',
-    harness_session_id: HARNESS_ID, cwd: '/Users/me/wt/wi_12', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'], extra_folders: [],
+    session_id: SESSION, launch_seq: 42, name: 'build-12b', flow_agent: 'build', work_item_id: '00000012-0000-4000-8000-000000000012', harness: 'claude_code',
+    harness_session_id: HARNESS_ID, cwd: '/Users/me/wt/00000012-0000-4000-8000-000000000012', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'], extra_folders: [],
     model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, resume_effort: 'high', resume_model: null, permission_pick: null,
     permission_mode: 'default', conversation_empty: false, memory_md: '# Memory\n',
     plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }], sideload_locked: true, tab_open: false, ports: { PORT: 41000 },

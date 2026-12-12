@@ -10,7 +10,7 @@ import { ask } from '../inbox/inboxFixtures';
    paired test in src/shared/factory-contract.test.ts parses dumps that the
    server's own model makes. */
 const stored = {
-  flow_agent: 'start_work', work_item_id: 'wi_13', work_kind: 'small_fix',
+  flow_agent: 'start_work', work_item_id: '00000013-0000-4000-8000-000000000013', work_kind: 'small_fix',
   start_line: 'Fix the flaky login test.', harness: 'claude_code', launch_mode: 'own_login', model: 'opus', effort: 'high',
   ultracode: false, repositories: [], branch: null, working_folder: '', recommendation: null, checks: [],
   recommended_harness: null, recommended_model: null, recommended_effort: null, recommended_ultracode: null,
@@ -140,11 +140,11 @@ describe("a next-agent ask's proposal", () => {
    open hand-off to the same agent, which names that agent in its proposal. */
 describe("a coordinator's later-agent proposal's route", () => {
   const coordinator = {
-    ask_id: 'ask-proposal', kind: 'next_agent', state: 'open', project_id: 'p1', work_item_id: 'wi_13', opened_seq: 5,
+    ask_id: 'ask-proposal', kind: 'next_agent', state: 'open', project_id: 'p1', work_item_id: '00000013-0000-4000-8000-000000000013', opened_seq: 5,
     proposal: parseAskProposal({ ...stored, flow_agent: 'answer' }),
   } as FactoryAsk;
   const handoff = {
-    ask_id: 'ask-handoff', kind: 'next_agent', state: 'open', project_id: 'p1', work_item_id: 'wi_13', opened_seq: 9,
+    ask_id: 'ask-handoff', kind: 'next_agent', state: 'open', project_id: 'p1', work_item_id: '00000013-0000-4000-8000-000000000013', opened_seq: 9,
     handoff: { kind: 'next', flow_agent: 'start_work', report_written: true },
     proposal: parseAskProposal({ ...stored, flow_agent: 'answer', proposed_by_session_id: null, proposed_by_name: null }),
   } as FactoryAsk;
@@ -155,7 +155,7 @@ describe("a coordinator's later-agent proposal's route", () => {
 
   it.each([
     ['another agent', { proposal: { ...handoff.proposal!, flow_agent: 'build' } }],
-    ['another work item', { work_item_id: 'wi_14' }],
+    ['another work item', { work_item_id: '00000014-0000-4000-8000-000000000014' }],
     ['another project', { project_id: 'p2' }],
     ['a closed hand-off', { state: 'answered' }],
     ['a sign-off', { handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true } }],
@@ -177,7 +177,7 @@ describe('an Anton ask', () => {
   /* As cowork-server's anton_stream adapter opens a question or a write
      approval: a question that names the chat and the question it answers. */
   const anton = ask('anton-1', { kind: 'question', source: 'anton_stream', harness: 'anton', session_id: 'conv-1',
-    work_item_id: 'wi_12', conversation_id: 'conv-1', question_id: 'ask:1' });
+    work_item_id: '00000012-0000-4000-8000-000000000012', conversation_id: 'conv-1', question_id: 'ask:1' });
 
   it('is a question from the anton_stream producer that names its chat and question, and shows on its work item', () => {
     expect(isAntonAsk(anton)).toBe(true);
