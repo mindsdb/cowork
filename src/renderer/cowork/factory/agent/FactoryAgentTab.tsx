@@ -17,7 +17,7 @@ import { FactoryAskCards } from '../asks/FactoryAskCards';
 import { isAntonAsk, type FactoryAsk } from '../asks/types';
 import { flowFor } from '../flow';
 import { matchesNotificationOpening } from '../inbox/NotificationAsk';
-import { agentPageAsks } from '../inbox/inboxModel';
+import { agentPageAsks, stoppedStartAgain } from '../inbox/inboxModel';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { SendQueueList } from '../queue/SendQueueList';
@@ -199,13 +199,12 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   useEffect(() => {
     if (hostedVisible) return showSession(sessionId);
   }, [hostedVisible, sessionId]);
-  /* A Codex tab whose newest launch still owes its start line, a trust step
-     or a Start again that failed to start, and whose process ended before
-     Cowork restarted: this run holds no tab of it, and its row stays in the
-     stopped group, so the Terminal offers Start again on the launch the row
-     names. */
-  const stoppedTrustStep = !hosted && registry === 'loaded' && row?.harness === 'codex_tab' && row.owes_start_line
-    && row.group === 'stopped' && row.launch_seq !== null ? row.launch_seq : undefined;
+  /* A Codex tab whose newest launch ran or owes a trust step, and whose
+     process ended before Cowork restarted: this run holds no tab of it, and
+     its row stays in the stopped group, so the Terminal offers Start again
+     on the launch the row names, with the intent the row needs
+     (stoppedStartAgain()). */
+  const stoppedTrustStep = !hosted && registry === 'loaded' && row ? stoppedStartAgain(row) : null;
   const resume = useRelaunch(sessionId, hosted?.launchSeq, 'resumeAgent');
   const startAgain = useRelaunch(sessionId, hosted?.launchSeq, 'startAgain', stoppedTrustStep);
   const terminalKept = useKeptTerminal(terminalVisible && Boolean(hosted), Boolean(hosted));
@@ -243,7 +242,8 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
      after its exit relaunches the kept conversation. */
   const exitedAlone = Boolean(ends && (hosted.resumable || trustStep)) && row?.group !== 'ended';
   const resumable = exitedAlone && !trustStep && !(row?.records_deleted && row.action_code !== 'resume');
-  const state = ends ? (hosted.exitCode === null ? t('agent.ended') : t('agent.exited', { code: hosted.exitCode }))
+  const state = row?.line_code === 'ended_by_user' ? t('agent.ended')
+    : ends ? (hosted.exitCode === null ? t('agent.ended') : t('agent.exited', { code: hosted.exitCode }))
     : row?.state ? translateInbox('agentStates.' + row.state)
       : row ? t('groups.' + row.group, { ns: 'factoryAgents' }) : t('agent.running');
   const view = terminalOnly ? 'terminal' : !hasTerminal && selected === 'terminal' ? 'chat' : selected;
@@ -327,8 +327,8 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
       {hasTerminal && <TabPanel value="terminal" keepMounted={terminalKept} className="factory-agent-tab__terminal-panel flex flex-1 flex-col [&[hidden]]:hidden">
         {terminalKept && hosted && <HostedAgentTerminal key={recordsCleared ? 'cleared' : 'kept'} agent={hosted} startAgain={trustStep ? startAgain : undefined} focused={focused && terminalVisible} />}
         {!hosted && registry === 'loading' && <p role="status">{t('loading', { ns: 'factoryLibrary' })}</p>}
-        {stoppedTrustStep !== undefined && <TrustStep startAgain={startAgain} />}
-        {!hosted && registry === 'loaded' && stoppedTrustStep === undefined && <p role="status">{t('agent.terminalUnavailable')}</p>}
+        {stoppedTrustStep !== null && <TrustStep startAgain={startAgain} resumes={stoppedTrustStep.intent === 'resume'} />}
+        {!hosted && registry === 'loaded' && stoppedTrustStep === null && <p role="status">{t('agent.terminalUnavailable')}</p>}
         {registry === 'failed' && <Alert role="alert" variant="danger"
           actions={<Button size="sm" onClick={retry}>{t('launch.retry')}</Button>}>{t('load.error', { ns: 'factoryAgents' })}</Alert>}
         {/* What waits to be typed into the agent's tab, at the Terminal's foot. */}

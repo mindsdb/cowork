@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { dirname } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { diagnostic } from '../../shared/diagnostics';
 import {
@@ -18,7 +19,7 @@ import { makesBranch, type BranchCheckAnswer, type BranchTarget } from '../../sh
 import { codexRecommendation, effectiveClaudeMode, type PermissionAgent } from '../../shared/factory-permission';
 import type {
   CodexCheckout, EndAgentResult, ExtraFolderUnavailable, HeldBranch, HeldSetup, HostedAgentInfo, LaunchOptions, LaunchRefusal, LaunchResult,
-  ResumeFailure, ResumeResult, SetupAction, TerminalChunk, TerminalPage, TerminalSize,
+  ResumeFailure, ResumeResult, SetupAction, StartAgainIntent, StartAgainRow, TerminalChunk, TerminalPage, TerminalSize,
 } from '../../shared/factory-launch';
 import type { LaunchCheck, LaunchCheckContext } from '../../shared/factory-launch-checks';
 import {
@@ -32,7 +33,7 @@ import { buildAskRules } from './ask-rules';
 import type { FactoryBranch } from './branch';
 import type { LaunchPreflight } from './launch-checks';
 import { TERMINAL_ENV, withWorktreePorts } from './launch-env';
-import { relaunchNoReason, type CallResult, type GoCheckNo, type LaunchClient, type TokenHashes } from './launch-client';
+import { relaunchNoReason, sidecarTakesCodexHome, type CallResult, type GoCheckNo, type LaunchClient, type TokenHashes } from './launch-client';
 import { ARGS_REFUSAL_REASONS, buildClaudeArgs, type ClaudeArgsInput, type UltracodeCarrier } from './launch-args';
 import {
   buildCodexArgs, buildCodexResumeArgs, codexAskFirstArgs, codexTrustArgs, type CodexArgsResult, type CodexSessionInput,
@@ -486,10 +487,11 @@ export interface FactoryLauncher {
   /* Start again after a Codex tab's trust step: once Codex trusts Cowork's
      hooks, stops the trust process, keeping its worktrees, and starts the
      agent with its start line, or resumes it (HostedTab.afterTrust). When
-     this run holds no tab of the agent, as after a restart, `launchSeq` is
-     the newest launch its agent row names (SessionRow.launch_seq), and the
-     sidecar decides whether that launch still owes its start line. */
-  startAgain(sessionId: string, launchSeq?: number): Promise<ResumeResult>;
+     this run holds no tab of the agent, as after a restart, `row` names the
+     newest launch its agent row names (SessionRow.launch_seq) and the intent
+     that row needs (StartAgainRow), and the sidecar refuses that intent on a
+     launch that doesn't take it. */
+  startAgain(sessionId: string, row?: StartAgainRow): Promise<ResumeResult>;
   /* The current scope's relaunches that one of the Project's extra folders
      stopped, newest per agent. Each stays until the agent starts again,
      ends, or the window dismisses it, so a window that opens after a
@@ -587,8 +589,9 @@ interface HostedTab {
   keptForStartAgain?: boolean;
   /* What a Codex trust step's Start again relaunches with: `start_again`
      for a trust step that still owes the go's start line, `resume` for one
-     a relaunch opened because Codex didn't trust Cowork's hooks. */
-  afterTrust?: 'start_again' | 'resume';
+     a relaunch opened in place of `codex resume` because Codex didn't trust
+     Cowork's hooks. */
+  afterTrust?: StartAgainIntent;
   row: HostedTabSpawned;
   /* Where `claude` reads its editor mode, or null for a Codex tab, which
      Cowork never types into. */
@@ -639,7 +642,7 @@ interface TabSpawn {
      stops it. */
   readonly forked: (host: PtyHost) => void;
   /* A Codex trust step's HostedTab.afterTrust. */
-  readonly afterTrust?: 'start_again' | 'resume';
+  readonly afterTrust?: StartAgainIntent;
 }
 
 /* What the session folder's settings.json and files carry for a spawn. */
@@ -686,9 +689,16 @@ interface CodexSpawn extends Omit<TabSpawn, 'telemetry' | 'cliPath' | 'args' | '
   /* A relaunch rewrites the folder that is already there. */
   readonly rewrite: boolean;
   /* What a trust step's Start again relaunches with (HostedTab.afterTrust). */
-  readonly afterTrust: 'start_again' | 'resume';
+  readonly afterTrust: StartAgainIntent;
   /* The agent whose recommended setting an ask-first agent gets, or null. */
   readonly askFirstAgent: PermissionAgent | null;
+  /* Whether the user approved the current plan of the conversation a
+     restore or a Resume reopens by id (the relaunch answer's plan_approved,
+     which parseRelaunchAnswer takes only for an ask-first agent that writes
+     code). It gives the agent's after-approval setting, past a trust step
+     only: a trust step passes the starting setting. A go, a reopen and Start
+     again pass false. */
+  readonly planApproved: boolean;
   /* The arguments of a launch past its trust step: a go's or Start again's
      start line, or a restore's resume. */
   readonly args: (session: CodexSessionInput) => CodexArgsResult;
@@ -1230,16 +1240,17 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
      the page offers no Resume. It, and every other stop, releases the
      worktrees once claude is gone. A Codex trust step that exits alone, as
      the user quits Codex after trusting its hooks, keeps its worktrees for
-     Start again, and offers no Resume. One a relaunch opened in place of a
-     resume (HostedTab.afterTrust) ran no agent, but the sidecar's launch is
-     the resume's, so its receipt for an exit alone says quitting: the agent
-     stays Stopped, rather than done after an exit 0. */
+     Start again, and offers no Resume. Its receipt says what happened, as
+     any other's does: the sidecar reads the exit of a process whose spawn
+     record said trust_step as the trust step's, whatever its code, and
+     leaves the agent Stopped with its folders
+     (session_launches.runs_the_trust_step in cowork-server), and a quit
+     leaves its launch open for the next start's restore. */
   function ended(tab: HostedTab, exitCode: number | null, cause: EndCause = 'asked'): Promise<void> {
     if (tab.exit || tab.rowState === 'superseded') return Promise.resolve();
     const { sessionId } = tab.info;
     const quitting = deps.quitting() || cause === 'kept';
-    const inPlaceOfResume = cause === 'alone' && tab.info.trustStep === true && tab.afterTrust === 'resume';
-    tab.exit = { quitting: quitting || inPlaceOfResume, exit_code: exitCode, pid: tab.row.pid };
+    tab.exit = { quitting, exit_code: exitCode, pid: tab.row.pid };
     tab.buffer.finish(exitCode);
     const current = tabs.get(sessionId) === tab;
     if (current) finishHistory(tab);
@@ -1487,11 +1498,11 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     } catch {
       throw new LaunchStepFailed('files_failed');
     }
-    /* The trust step passes the ask-first pick too. Nothing records a Codex
-       tab's plan go yet, so a resume passes the setting the agent started
-       with. */
-    const askFirst = spawn.askFirstAgent === null ? []
-      : codexAskFirstArgs(codexRecommendation(spawn.askFirstAgent, config.reading)?.start ?? null);
+    /* The trust step uses the starting permissions. A working writer can resume
+       with the permissions granted by approval of its current plan. */
+    const recommendation = spawn.askFirstAgent === null ? null : codexRecommendation(spawn.askFirstAgent, config.reading);
+    const setting = spawn.planApproved && !codex.trustStep ? recommendation?.afterPlanGo : recommendation?.start;
+    const askFirst = spawn.askFirstAgent === null ? [] : codexAskFirstArgs(setting ?? null);
     let args: readonly string[];
     let env = spawn.env;
     if (codex.trustStep) {
@@ -1505,8 +1516,25 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       args = built.args;
       env = { ...env, COWORK_SESSION_TOKEN: tokens.mcp, COWORK_HOOK_TOKEN: tokens.hooks, COWORK_TELEMETRY_TOKEN: tokens.telemetry };
     }
+    /* The Codex home the process runs with, where Codex writes the
+       conversation's rollout: the folder of the config.toml the spawn's
+       read names (codexLocations() in permission-reading.ts, from the tab's
+       login-shell environment). The sidecar's own environment may name
+       another, so the row carries it for the reader of a usage limit's
+       reset time. A home the sidecar would refuse goes unsent, and the
+       sidecar falls back to its own. The row also says when the process
+       runs Codex's trust step, a go's or one opened in place of a resume,
+       since the sidecar's trust watcher counts its ten seconds from it and
+       a relaunch's answer may not say so. */
+    const codexHome = dirname(config.reading.configFile);
+    const row: TabSpawn['row'] = {
+      ...spawn.row,
+      ...(sidecarTakesCodexHome(codexHome) && { codex_home: codexHome }),
+      ...(codex.trustStep && { trust_step: true }),
+    };
     return spawnTab({
-      ...spawn, telemetry: files.telemetry, cliPath: spawn.codexPath, args, env, editorModeRequest: null,
+      ...spawn, row, info: rules.written ? spawn.info : { ...spawn.info, noWriteAsks: true },
+      telemetry: files.telemetry, cliPath: spawn.codexPath, args, env, editorModeRequest: null,
       ...(codex.trustStep && { afterTrust: spawn.afterTrust }),
     });
   }
@@ -1857,7 +1885,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
                _record_click and handoff_answers.py's _routed_proposal), so a
                Codex tab's ask-first agent is its flow agent, at the go as at
                every relaunch. */
-            askFirstAgent: answer.ask_first ? flowAgent : null,
+            askFirstAgent: answer.ask_first ? flowAgent : null, planApproved: false,
             args: codexGoArgs(answer), extraFolders, visible: true, announce: true, assertActive,
             forked: (host) => { pendingHost = host; },
             written: (path) => { writtenFolder = path; },
@@ -2429,7 +2457,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
            starts fresh with the go's start line; any other relaunch resumes.
            While Codex doesn't trust Cowork's hooks, a resume opens the trust
            step instead, with no picker and so no pick hint, and its Start
-           again resumes. */
+           again resumes. No start line waits behind a trust step opened
+           here: until Codex trusts the hooks, Start again asks for a resume
+           (`intent` above), which the sidecar answers with trust_step for a
+           launch that still owes its start line. */
         const trustStep = answer.trust_step || codexRead.hooks !== 'trusted';
         const startLine = answer.start_line;
         const spawned = await spawnCodex({
@@ -2437,13 +2468,17 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           telemetryChoice, codex: { ...codexRead, trustStep }, codexPath: launch.cliPath, memoryMd: answer.memory_md, rewrite: true,
           afterTrust: answer.trust_step ? 'start_again' : 'resume',
           askFirstAgent: answer.ask_first ? answer.flow_agent : null,
+          planApproved: answer.plan_approved && (intent === 'restore' || intent === 'resume'),
           args: startLine !== null
             ? codexGoArgs({ model: answer.model, effort: answer.effort, start_line: startLine })
-            : (session) => buildCodexResumeArgs({ ...session, harnessSessionId: answer.harness_session_id, resumeEffort: answer.resume_effort }),
+            : (session) => buildCodexResumeArgs({
+              ...session, harnessSessionId: answer.harness_session_id, resumeEffort: answer.resume_effort, model: answer.model,
+            }),
           extraFolders, visible: answer.tab_open, announce: options.announce, assertActive,
           forked: (host) => { pendingHost = host; },
           info: {
             harness: 'codex_tab', trustStep, ...(codexRead.hooks === 'not_listed' && { hooksNotListed: true }),
+            ...(trustStep && !answer.trust_step && { resumesConversation: true }),
             pickHint: trustStep ? null : answer.pick_hint, sessionId, launchSeq: answer.launch_seq, name: answer.name,
             flowAgent: answer.flow_agent, workItemId: answer.work_item_id, cliVersion: preflight.harnessVersion, model: answer.model,
             effort: startLine !== null ? answer.effort : answer.resume_effort, ultracode: false, permissionMode: null, cwd: answer.cwd, commit,
@@ -2833,16 +2868,19 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     },
     holdsSession: holds,
     relaunch,
-    async startAgain(sessionId, launchSeq) {
+    async startAgain(sessionId, row) {
       const scope = deps.currentScope();
       if (!scope || stopping || deps.quitting()) return { ok: false, reason: 'unavailable' };
       const tab = currentTab(sessionId);
       if (!tab) {
         /* No tab of this run holds the agent, as after a restart that left
-           its trust step stopped: Start again names the launch the row
-           read, and the sidecar refuses one that owes no start line. */
-        if (launchSeq === undefined) return { ok: false, reason: 'not_found' };
-        return relaunch(sessionId, { intent: 'start_again', harness: 'codex_tab', announce: true, seq: launchSeq });
+           its trust step stopped: Start again names the launch the row read,
+           with the intent the row needs. The sidecar refuses `start_again`
+           on a launch that owes no start line. While Codex doesn't trust
+           Cowork's hooks, either intent opens the trust step again, as a
+           relaunch does. */
+        if (row === undefined) return { ok: false, reason: 'not_found' };
+        return relaunch(sessionId, { intent: row.intent, harness: 'codex_tab', announce: true, seq: row.launchSeq });
       }
       if (tab.info.trustStep !== true || tab.info.harness !== 'codex_tab') return { ok: false, reason: 'not_found' };
       if (relaunches.has(sessionId) || preparing.has(sessionId)) return { ok: false, reason: 'running' };

@@ -960,11 +960,13 @@ export function codexCheckoutChecks(trust: readonly CodexFolderTrust[]): LaunchC
   return checks;
 }
 
-/* The first name of the read that a `-c` path can't address, or null. */
+/* The first server, plugin, app or link name of the read that a `-c` path
+   can't address, or null. A tool's name, dotted too, goes in as a quoted key
+   of its table's value (codex-args.ts), so none is refused. */
 function unaddressable(config: CodexLaunchConfig): string | null {
   const names = [
-    ...config.askServers.flatMap((server) => [...(server.scope.kind === 'plugin' ? [server.scope.plugin] : []), server.name, ...server.tools]),
-    ...config.apps.flatMap((app) => [app.id, ...app.links, ...app.tools]),
+    ...config.askServers.flatMap((server) => [...(server.scope.kind === 'plugin' ? [server.scope.plugin] : []), server.name]),
+    ...config.apps.flatMap((app) => [app.id, ...app.links]),
   ];
   return names.find((name) => !isCodexKeyPart(name)) ?? null;
 }
