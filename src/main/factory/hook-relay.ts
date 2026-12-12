@@ -74,7 +74,7 @@ function boundedWait(wait: Promise<void> | null | void): Promise<void> | null {
   });
 }
 
-function isSessionFolder(folder: string, accountHome: string): boolean {
+export function isSessionFolder(folder: string, accountHome: string): boolean {
   const sessions = join(accountHome, 'factory', 'sessions');
   if (!isAbsolute(folder) || folder !== normalize(folder) || !basename(folder) || folder.includes('\0')) return false;
   // Do not follow a session directory symlink outside the account. The
@@ -333,6 +333,7 @@ export async function installWarmHookShim(
   accountHome: string,
   tap?: HookTap,
   client = join(__dirname, 'hook-relay-client'),
+  helper = join(__dirname, 'cowork-hook.js'),
 ): Promise<HookRelay | undefined> {
   // The checkout can also run this module in Electron's Node mode, where
   // there is no app or Chromium command line, so Electron loads only in the
@@ -349,7 +350,7 @@ export async function installWarmHookShim(
   if (!current) return keepCold('stale_client');
   const relay = await startHookRelay(accountHome, client, tap);
   try {
-    return keepWarmHookShim(accountHome, client, relay);
+    return keepWarmHookShim(accountHome, client, relay, helper);
   } catch (error) {
     await relay.stop();
     throw error;
@@ -362,9 +363,9 @@ const warmShims = new Map<string, { client: string; socketPath: string }>();
 
 /** Install cowork-hook in the form that tries `relay` first, and keep that
  * form for reinstallHookShim() until the returned relay stops. */
-export function keepWarmHookShim(accountHome: string, client: string, relay: HookRelay): HookRelay {
+export function keepWarmHookShim(accountHome: string, client: string, relay: HookRelay, helper = join(__dirname, 'cowork-hook.js')): HookRelay {
   const warm = { client, socketPath: relay.socketPath };
-  installHookShim(accountHome, process.execPath, join(__dirname, 'cowork-hook.js'), warm);
+  installHookShim(accountHome, process.execPath, helper, warm);
   warmShims.set(accountHome, warm);
   return {
     socketPath: relay.socketPath,
@@ -378,8 +379,8 @@ export function keepWarmHookShim(accountHome: string, client: string, relay: Hoo
 /** Install cowork-hook again, as a launch does when it finds the helper
  * missing: in the relay form while this account's relay runs, else in the
  * cold form. */
-export function reinstallHookShim(accountHome: string): void {
-  installHookShim(accountHome, process.execPath, join(__dirname, 'cowork-hook.js'), warmShims.get(accountHome));
+export function reinstallHookShim(accountHome: string, helper = join(__dirname, 'cowork-hook.js')): void {
+  installHookShim(accountHome, process.execPath, helper, warmShims.get(accountHome));
 }
 
 /** A checkout with Node instrumentation keeps the isolated Electron command.
