@@ -7573,9 +7573,9 @@ function AppCore() {
   // the phone breakpoint. Kept here (not in AppShell) because every handler
   // closes over App's navigation state.
   const mobileShellProps = {
-    renderHomeProjectPicker: route === 'home' && !firstRun ? (closeDrawer) => (
+    homeProjectPicker: route === 'home' && !firstRun ? (
       <ProjectPicker projects={runnableProjects} project={runnableSelectedProject}
-        onChange={(project) => { setSelectedProject(project); closeDrawer(); }}
+        onChange={setSelectedProject}
         onCreateProject={(args) => handleCreateProject({ ...args, _inline: true })} />
     ) : null,
     route,
@@ -7951,6 +7951,8 @@ function AppCore() {
             greeting={look.greeting}
             showDots={showDots}
             activeTasks={activeTasks}
+            recentChats={isMobile ? tasks : undefined}
+            onShowChats={() => navigate('tasks')}
             finishedTasks={homeFinished}
             onSelectTask={selectTask}
             onClearActive={clearHomeTasks}
@@ -8346,6 +8348,7 @@ function AppCore() {
 
         {route === 'tasks' && (
           <TasksView
+            mobile={isMobile}
             tasks={tasks}
             projects={runnableProjects}
             schedules={scheduled}

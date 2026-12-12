@@ -446,6 +446,11 @@
     "csvShownOfTotal": "Mostrando as primeiras {count, number} de {total, number} linhas."
   },
   "header": {
+    "viewport": "Visualização",
+    "phone": "Celular",
+    "fitDesktop": "Ajustar desktop à tela",
+    "desktop": "Desktop em tamanho real",
+    "tools": "Ferramentas do artefato",
     "showInFinder": "Mostrar no Finder",
     "showInFolder": "Mostrar na pasta",
     "cannotEdit": "Este artefato não pode ser editado aqui",

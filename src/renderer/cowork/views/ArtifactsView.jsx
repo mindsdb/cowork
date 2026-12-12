@@ -883,7 +883,8 @@ export default function ArtifactsView({
     setCommentsRefresh((n) => n + 1);
   };
   // Phones always get the grid (list rows are 5 columns); see ViewToggle.
-  const { view, setView, effectiveView } = useCollectionView('anton:artifacts-view');
+  const { view, setView, effectiveView: preferredView, isMobile } = useCollectionView('anton:artifacts-view');
+  const effectiveView = isMobile ? 'list' : preferredView;
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState('published');
   // Per-artifact-path "in flight" set so multiple cards can publish
@@ -1279,25 +1280,27 @@ export default function ArtifactsView({
     <div
       className="scroll-clean flex-1 overflow-y-auto flex flex-col [container-type:inline-size]"
     >
-      <PageHeader
-        title={t('artifactsView.title')}
-        subtitle={t('artifactsView.subtitle', { agent: agentLabel })}
-        // 20px below the subtitle text so the page reads with a
-        // little air before the search-row begins. The 20px spacer
-        // below the header still adds the standard between-section
-        // rhythm — together they make Live Artifacts breathe a touch
-        // more than other collection pages, where the action button
-        // already anchors the lower edge of the header.
-      />
+      {!isMobile && <>
+        <PageHeader
+          title={t('artifactsView.title')}
+          subtitle={t('artifactsView.subtitle', { agent: agentLabel })}
+          // 20px below the subtitle text so the page reads with a
+          // little air before the search-row begins. The 20px spacer
+          // below the header still adds the standard between-section
+          // rhythm — together they make Live Artifacts breathe a touch
+          // more than other collection pages, where the action button
+          // already anchors the lower edge of the header.
+        />
 
-      {/* Subtitle → search-row gap. Set to 20px per the design;
-          ProjectsView uses 18px because its header has an anchor
-          button on the right ("+ New project"), which reads as
-          slightly taller — Artifacts compensates with a few extra.
-          shrink-0: this is a flex child of the scroll column, so without it
-          the spacer collapses whenever the body overflows (and by a different
-          amount in grid vs list, since their heights differ). */}
-      <div className="h-5 shrink-0 max-sm:h-2" />
+        {/* Subtitle → search-row gap. Set to 20px per the design;
+            ProjectsView uses 18px because its header has an anchor
+            button on the right ("+ New project"), which reads as
+            slightly taller — Artifacts compensates with a few extra.
+            shrink-0: this is a flex child of the scroll column, so without it
+            the spacer collapses whenever the body overflows (and by a different
+            amount in grid vs list, since their heights differ). */}
+        <div className="h-5 shrink-0 max-sm:h-2" />
+      </>}
 
       {liveApps && generalProjectId && (
         <SharedLiveAppsSection
@@ -1313,7 +1316,7 @@ export default function ArtifactsView({
       )}
 
       {(loading || total > 0) && (
-        <FilterRow
+        <FilterRow mobile={isMobile}
           search={
             <SearchInput
               value={search}

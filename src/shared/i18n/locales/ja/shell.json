@@ -399,6 +399,14 @@
     "viewAll": "すべて表示 →"
   },
   "mobile": {
+    "searchChats": "チャットを検索",
+    "today": "今日",
+    "week": "過去7日間",
+    "older": "それ以前",
+    "home": "ホーム",
+    "chats": "チャット",
+    "back": "戻る",
+    "navigation": "メインナビゲーション",
     "tasks": "タスク",
     "titles": {
       "newTaskIn": "新しいタスク · {project}",

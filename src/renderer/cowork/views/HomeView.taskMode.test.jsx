@@ -296,3 +296,19 @@ it('shows four Home tiles and offers every mode in a dismissible sheet', async (
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalWidth });
   }
 });
+
+it('opens a recent chat from mobile Home and preserves the prompt draft', async () => {
+  const width = window.innerWidth;
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+  try {
+    const props = renderHome({ recentChats: [{ id: 'weekly', title: 'Weekly revenue review' }] });
+    const user = userEvent.setup();
+    const input = screen.getByRole('textbox');
+    await user.type(input, 'Save this draft');
+    await user.click(await screen.findByRole('button', { name: 'Weekly revenue review' }));
+    expect(props.onSelectTask).toHaveBeenCalledWith('weekly');
+    expect(input).toHaveValue('Save this draft');
+  } finally {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
+  }
+});

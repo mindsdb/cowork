@@ -142,3 +142,37 @@ it('opens the schedules page from an empty mobile drawer', async () => {
   await act(async () => { screen.getByRole('button', { name: 'All scheduled tasks' }).click(); });
   expect(onNavigate).toHaveBeenCalledWith('scheduled');
 });
+
+it('returns from chat to its source and keeps the tab bar off the transcript', () => {
+  const onNavigate = vi.fn();
+  const shell = (route) => <MobileShell {...baseProps} route={route} onNavigate={onNavigate}>content</MobileShell>;
+  const { rerender } = render(shell('home'));
+  expect(screen.getByRole('button', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
+  fireEvent.click(screen.getByRole('button', { name: 'Chats' }));
+  expect(onNavigate).toHaveBeenCalledWith('tasks');
+  rerender(shell('tasks'));
+  expect(screen.getByRole('button', { name: 'Chats' })).toHaveAttribute('aria-current', 'page');
+  rerender(shell('task'));
+  expect(screen.queryByRole('navigation', { name: 'Main navigation' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  expect(onNavigate).toHaveBeenNthCalledWith(2, 'tasks');
+});
+
+it('remembers the originating project even if the chat changes project context', () => {
+  const project = { id: 'alpha', name: 'Alpha' };
+  const onSelectProject = vi.fn();
+  const { rerender } = render(
+    <MobileShell {...baseProps} route="projects" selectedProject={project} onSelectProject={onSelectProject} />,
+  );
+  rerender(<MobileShell {...baseProps} route="task" selectedProject={null} onSelectProject={onSelectProject} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  expect(onSelectProject).toHaveBeenCalledWith(project);
+});
+
+it('lets a project use the whole screen and returns to the project list', () => {
+  const onNavigate = vi.fn();
+  render(<MobileShell {...baseProps} route="projects" selectedProject={{ id: 'a', name: 'Alpha' }} onNavigate={onNavigate} />);
+  expect(screen.queryByRole('navigation', { name: 'Main navigation' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  expect(onNavigate).toHaveBeenCalledWith('projects');
+});

@@ -510,3 +510,37 @@
 .artifact-unshared-button { display: inline-flex; padding: 0; border: 0; background: transparent; border-radius: 999px; cursor: pointer; }
 .artifact-unshared-button:hover .badge, .artifact-unshared-button:hover > * { filter: brightness(.97); }
 .artifact-unshared-button:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 2px; }
+
+/* Keep the phone's preview full width until the user asks for tools. */
+.artifact-viewer-topbar.is-centered[data-tools] {
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  grid-template-areas: "back title controls";
+  padding: 4px 6px !important;
+  gap: 4px;
+}
+.artifact-viewer-topbar[data-tools] #artifact-viewer-title { font: 550 15px/1.3 var(--font-body); }
+.artifact-viewer-topbar[data-tools="true"].is-centered {
+  grid-template-areas: "back title controls" "address address address" "actions actions actions";
+}
+.artifact-viewer-topbar[data-tools="false"] :is(.artifact-viewer-action-zone, .artifact-viewer-mode-zone) {
+  display: none !important;
+}
+.artifact-viewer-topbar[data-tools] .artifact-viewer-action-zone {
+  flex-wrap: wrap !important;
+  padding: 4px;
+}
+.artifact-phone-back { grid-area: back; }
+.artifact-phone-controls { grid-area: controls; display: flex; }
+.artifact-phone-back, .artifact-phone-controls > * {
+  width: 44px; height: 44px; display: grid; place-items: center; position: relative;
+  color: var(--ink); background: transparent; border: none; padding: 0; border-radius: 12px;
+}
+.artifact-phone-controls > [aria-expanded="true"], .artifact-phone-controls label:has(option:not(:first-child):checked) {
+  color: var(--accent); background: var(--accent-bg);
+}
+.artifact-phone-controls select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; }
+.artifact-phone-controls label:focus-within { outline: 2px solid var(--accent); }
+@media (max-width: 639.98px) {
+  .artifact-mode-rail-tab { width: 44px; height: 44px; }
+  .artifact-mode-rail { overflow-y: auto; }
+}

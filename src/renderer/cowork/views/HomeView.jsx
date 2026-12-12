@@ -343,7 +343,7 @@ export function HomeUpgradeButton() {
 
 export default function HomeView({
   greeting, showDots, onComposeTask,
-  activeTasks, finishedTasks = [], onSelectTask, onClearActive,
+  activeTasks, finishedTasks = [], onSelectTask, onClearActive, recentChats = [], onShowChats,
   // The folded sidebar's Cowork | Compare | Code switch, under the box (ENG-4923).
   modeSwitch = null,
   // A new person's first visit, before their first task (ENG-5349): the box
@@ -1064,6 +1064,10 @@ export default function HomeView({
   }, [examplesRequest, composerUsable, codingModeEnabled]);
 
   const showMobileGrid = isMobile && showInteractiveSurface && !blocked && !codingModeEnabled && !taskMode && !ownWork && !compare;
+  const recent = showMobileGrid ? recentChats.filter(task =>
+    !activeTasks.some(item => item.id === task.id) &&
+    !finishedTasks.some(item => item.task.id === task.id)
+  ).slice(0, 3) : [];
   const TaskActions = showMobileGrid ? MobileTaskGrid : TaskModePills;
 
   return (
@@ -1394,6 +1398,20 @@ export default function HomeView({
                     }}
                   />
                 )
+            )}
+            {recent.length > 0 && (
+              <section className="mobile-home-recents">
+                <div className="flex items-center justify-between">
+                  <h2>{t('mobile.recents')}</h2>
+                  <button type="button" onClick={onShowChats}>{t('sidebar.viewAll')}</button>
+                </div>
+                {recent.map(task => (
+                  <button type="button" key={task.id} onClick={() => onSelectTask(task.id)}>
+                    {Ico.chats(16)}
+                    <span className="truncate">{task.title || t('mobile.untitledTask')}</span>
+                  </button>
+                ))}
+              </section>
             )}
             {/* Finished tasks only while Home is in view: it stays mounted behind
                 the Code workspace, where a listed task would count as shown to

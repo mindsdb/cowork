@@ -2978,48 +2978,34 @@ body[data-skin="8bit"] .mshell-recent-chat { border-radius: 0; }
 .mshell-recent-chat:active, .mshell-recent-chat.is-active { background: var(--surface-2); color: var(--ink); }
 body[data-skin="8bit"] .mshell-recent-chats { border-left-width: 2px; }
 
-/* Hamburger button — three bars that animate into an X when open. */
-.mshell__hamburger {
-  width: 40px;
-  height: 40px;
-  border-radius: var(--r-lg);
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  padding: 0;
-  -webkit-tap-highlight-color: transparent;
-  transition: background-color var(--dur-hover) ease;
+.mshell-avatar {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--surface);
+  font: 550 12px var(--font-body);
 }
-.mshell__hamburger:active { background: var(--surface-2); }
-.mshell__hamburger span {
-  display: block;
-  width: 16px;
-  height: 1px;
-  background: var(--text-default);
-  border-radius: var(--r-2);
-  transform-origin: center;
-  transition:
-    transform var(--dur-layout) var(--ease-out),
-    opacity var(--dur-layout) ease,
-    width var(--dur-layout) var(--ease-out);
+.mshell-project { flex: 1; min-width: 0; }
+.mshell-project > span { max-width: 100%; position: static; }
+.mshell-project .meta-pill { min-height: 44px; min-width: 0; font-size: 15px; color: var(--ink); }
+.mshell-project .meta-pill > span:first-of-type { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mshell-project .menu { left: 12px; right: 12px; width: auto; top: 100%; }
+.mshell [data-slot="tab-bar-item"][aria-current="page"] { color: var(--accent); }
+.mshell[data-tabs] .mshell__fab { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+.mshell[data-tabs] .mshell__fab-menu { bottom: calc(142px + env(safe-area-inset-bottom, 0px)); }
+.mobile-home-recents { flex: none; width: 100%; margin-top: 8px; }
+.mobile-home-recents h2 { margin: 0; font: 600 15px var(--font-body); }
+.mobile-home-recents button {
+  display: flex; align-items: center; gap: 10px; min-height: 44px;
+  border: 0; background: transparent; padding: 0; color: var(--ink-2);
+  cursor: pointer; font: 500 13px var(--font-body);
 }
-.mshell__hamburger.is-open span:nth-child(1) {
-  transform: translateY(5px) rotate(45deg);
-  width: 16px;
-}
-.mshell__hamburger.is-open span:nth-child(2) {
-  opacity: 0;
-  transform: scaleX(0);
-}
-.mshell__hamburger.is-open span:nth-child(3) {
-  transform: translateY(-5px) rotate(-45deg);
-  width: 16px;
-}
+.mobile-home-recents > button { width: 100%; border-bottom: 1px solid var(--line); }
+.mobile-home-recents svg { flex: none; }
+.mobile-home-recents > div button { color: var(--accent); }
 
 .mshell__body {
   flex: 1;
@@ -3638,7 +3624,9 @@ body[data-theme="dark"] .mshell__drawer-title {
     overflow-y: auto;
     padding: 4px 4px 12px;
   }
-  .mobile-home-actions { width: 100%; margin-block: auto; }
+  .mobile-home-actions { flex: none; width: 100%; margin-block: auto; }
+  .mobile-home-actions:has(+ .mobile-home-recents) { margin-bottom: 0; }
+  .mobile-home-recents { margin-bottom: auto; }
   .mobile-home-actions h1 { font: 550 1.65rem/1.2 var(--font-body); letter-spacing: -.035em; margin: 12px 0 18px; }
   .mobile-home-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .mobile-home-grid button, .mobile-home-action-list button, .mobile-home-all {
@@ -3704,7 +3692,7 @@ body[data-theme="dark"] .mshell__drawer-title {
     flex-wrap: wrap;
     column-gap: 8px;
     row-gap: 0;
-    margin-top: -4px;
+    margin-top: -8px;
   }
   .mshell .chat-transcript-col .turn-actions {
     align-items: center;
@@ -3713,12 +3701,14 @@ body[data-theme="dark"] .mshell__drawer-title {
     margin-top: 0;
     opacity: 1;
   }
+  /* Tighten only the action row, leaving attachment spacing intact. */
+  .mshell .user-turn-inner > .turn-actions { margin-top: -6px; }
   .mshell .chat-transcript-col .turn-action-btn {
-    width: 36px;
-    height: 40px;
+    width: 30px;
+    height: 36px;
     flex: none;
   }
-  .mshell .chat-transcript-col .turn-action-btn svg { width: 14px; height: 14px; }
+  .mshell .chat-transcript-col .turn-action-btn svg { width: 13px; height: 13px; }
   .mshell .answer-turn-footer .turn-meta {
     margin-top: 0;
     min-width: 0;
@@ -4912,4 +4902,48 @@ body[data-skin="8bit"] .gallery-starters__thumb, body[data-skin="8bit"] .gallery
     animation: none;
     box-shadow: 0 0 0 2px var(--accent);
   }
+}
+
+.mobile-collection-toolbar {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  flex: none;
+}
+.mobile-collection-toolbar input { font-size: 16px; }
+.mobile-collection-toggle, .is-phone-preview .chat-artifact-card__actions button {
+  display: grid; place-items: center; flex: none;
+  width: 44px; height: 44px;
+  border: none; border-radius: 12px;
+  color: var(--ink-2); background: transparent;
+}
+.mobile-collection-toggle { background: var(--surface); border: 1px solid var(--line); }
+.mobile-collection-toggle[aria-expanded="true"], .is-phone-preview .chat-artifact-card__actions button:active {
+  background: var(--accent-bg); color: var(--accent);
+}
+.mshell .card.chat-artifact-card.is-phone-preview {
+  grid-template-areas: "tile text actions" "loc loc tools";
+  align-items: center;
+}
+.mshell .card.chat-artifact-card.is-phone-preview.is-inline {
+  grid-template-areas: "tile text actions" "frame frame frame" "loc loc tools";
+}
+.mshell .is-phone-preview .chat-artifact-card__actions { display: flex; margin: 6px 4px 6px 0; }
+.mshell .is-phone-preview .chat-artifact-card__text { margin: 10px 0; }
+.mshell .is-phone-preview .chat-artifact-card__text > button { font-size: 14px; }
+.mshell .is-phone-preview:not(:has(.chat-artifact-card__loc, .chat-artifact-card__status)) .chat-artifact-card__tools {
+  grid-column: 1 / -1;
+}
+.mshell[data-tabs]:has(.mshell__fab) .mshell__body > .scroll-clean { padding-bottom: 82px; }
+.mshell .mobile-collection-toolbar ~ section [data-item-actions] > button {
+  min-width: 40px; min-height: 44px;
+}
+.mobile-chat-header .project-detail-heading { padding: 0; border: 0; }
+.mobile-chat-header .project-detail-heading .project-action-trigger { margin-left: auto; width: 44px; height: 44px; }
+.mobile-chat-header .project-detail-heading input { font-size: 16px; }
+.project-detail-root .mobile-collection-toolbar { padding: 0 0 12px; }
+.project-phone-composer { padding: 6px 14px 12px; flex: none; }
+.mshell .is-phone-preview .chat-artifact-card__text > button {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  white-space: normal; overflow-wrap: anywhere;
 }

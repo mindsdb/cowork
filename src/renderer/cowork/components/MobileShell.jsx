@@ -1,4 +1,7 @@
-import { useState, useMemo, useEffect, useCallback } from 'react';
+import { House, MessagesSquare, Folder, Files, ChevronLeft, Menu } from 'lucide-react';
+import { tapFeedback } from '../../lib/mobileFeedback';
+import { TabBar } from './ui/TabBar';
+import { useRef, useState, useMemo, useEffect, useCallback } from 'react';
 import { projectLabel, projectLabelByName } from '../lib/projectLabel';
 import Ico from './Icons';
 import { MobileChatHeaderTarget } from './MobileChatHeader';
@@ -75,7 +78,7 @@ function titleForRoute(t, route, { selectedProject, currentTask } = {}) {
   if (route === 'projects') return projectLabel(selectedProject) || t('sidebar.nav.projects');
   if (route === 'scheduled' || route === 'schedule-detail') return t('mobile.titles.scheduled');
   if (route === 'artifacts') return t('rail.artifacts.title');
-  if (route === 'tasks') return t('mobile.tasks');
+  if (route === 'tasks') return t('mobile.chats');
   if (route === 'customize') return t('mobile.titles.connect');
   if (route === 'settings') return t('sidebar.settings');
   if (route === 'memory') return t('sidebar.nav.memories');
@@ -142,11 +145,18 @@ export function isTextEntry(el) {
   return !noKeyboard.includes(type) && !el.readOnly && !el.disabled;
 }
 
+const destinations = [
+  ['home', 'mobile.home', House],
+  ['tasks', 'mobile.chats', MessagesSquare],
+  ['projects', 'sidebar.nav.projects', Folder],
+  ['artifacts', 'sidebar.nav.artifacts', Files],
+];
+
 export default function MobileShell({
   route,
   currentTask,
   selectedProject,
-  renderHomeProjectPicker,
+  homeProjectPicker,
   tasks,
   projects,
   scheduled,
@@ -282,6 +292,16 @@ export default function MobileShell({
     onNewTask?.();
   }, [closeDrawer, onNewTask]);
 
+  const chatOrigin = useRef({ route: 'tasks' });
+  useEffect(() => {
+    if (route !== 'task') {
+      chatOrigin.current = { route, project: route === 'projects' ? selectedProject : null };
+    }
+  }, [route, selectedProject]);
+  const projectComposer = route === 'projects' && Boolean(selectedProject);
+  const showTabs = !projectComposer && destinations.some(([key]) => key === route) && !typing && !drawerOpen;
+  const accountName = accountUser?.name || accountUser?.email || '';
+  const initials = accountName.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
   const title = titleForRoute(t, route, { selectedProject, currentTask });
 
   // FAB is the universal "create" affordance on mobile. Hidden on:
@@ -292,7 +312,6 @@ export default function MobileShell({
   // Tap opens a 2-row menu: New task / New project. "New task" honors
   // the current project context if any.
   // Also hidden while typing (see `typing`).
-  const projectComposer = route === 'projects' && Boolean(selectedProject);
   const showFab = !typing && !projectComposer && !['home', 'task', 'settings', 'artifacts'].includes(route);
   // With credits for voice, the round button is the call's (ENG-4923): New
   // task stays in the drawer, and the top bar drops its own call button.
@@ -300,23 +319,29 @@ export default function MobileShell({
   const fabProject = route === 'projects' && selectedProject ? selectedProject : null;
 
   return (
-    <div className="mshell">
+    <div className="mshell" data-tabs={showTabs || undefined}>
       <header className="mshell__top">
-        <button
-          type="button"
-          className={`mshell__hamburger ${drawerOpen ? 'is-open' : ''}`}
-          aria-label={drawerOpen ? t('mobile.closeMenu') : t('mobile.openMenu')}
-          aria-expanded={drawerOpen}
-          onClick={() => setDrawerOpen((v) => !v)}
-        >
-          <span />
-          <span />
-          <span />
-        </button>
-        {route === 'task' && <div className="mobile-chat-header" ref={setChatHeader} />}
-        <div className="mshell__title" title={title}>{title}</div>
-        {/* Top-bar "+" removed — the FAB is now the universal create
-            entry, so two affordances would just duplicate each other. */}
+        {route === 'task' || projectComposer ? (
+          <button type="button" className="mshell__header-action" aria-label={t('mobile.back')}
+            onClick={() => {
+              if (projectComposer) return onNavigate?.('projects');
+              const origin = chatOrigin.current;
+              if (origin.project) onSelectProject?.(origin.project);
+              else onNavigate?.(origin.route);
+            }}>
+            <ChevronLeft size={20} />
+          </button>
+        ) : (
+          <button type="button" className="mshell__header-action" aria-expanded={drawerOpen}
+            aria-label={drawerOpen ? t('mobile.closeMenu') : t('mobile.openMenu')}
+            onClick={() => setDrawerOpen(!drawerOpen)}>
+            {initials ? <span className="mshell-avatar">{initials}</span> : <Menu size={19} />}
+          </button>
+        )}
+        {(route === 'task' || projectComposer) && <div className="mobile-chat-header" ref={setChatHeader} />}
+        {homeProjectPicker
+          ? <div className="mshell-project">{homeProjectPicker}</div>
+          : <div className="mshell__title" title={title}>{title}</div>}
         {onShowBrowser && (
           <button type="button" className="mshell__header-action mshell__browser" aria-label={t('shortcuts.showBrowser')} onClick={onShowBrowser}>
             {Ico.globe(16)}
@@ -338,6 +363,19 @@ export default function MobileShell({
       <MobileChatHeaderTarget.Provider value={chatHeader}>
         <div className="mshell__body">{children}</div>
       </MobileChatHeaderTarget.Provider>
+
+      {showTabs && (
+        <TabBar aria-label={t('mobile.navigation')}>
+          {destinations.map(([key, label, Icon]) => (
+            <TabBar.Item key={key} label={t(label)} icon={<Icon strokeWidth={1.75} />}
+              active={route === key} onClick={() => {
+                if (key === route) return;
+                void tapFeedback();
+                handleNavigate(key);
+              }} />
+          ))}
+        </TabBar>
+      )}
 
       {fabCall && (
         <button
@@ -433,7 +471,6 @@ export default function MobileShell({
         </div>
 
         <nav className="mshell__drawer-body">
-          {drawerOpen && renderHomeProjectPicker && <div className="px-3 py-2">{renderHomeProjectPicker(closeDrawer)}</div>}
           {/* Wrapped in mshell-accordion so the row divider is a full-width,
               square border-bottom (matching the section rows) — a border on
               the rounded row button itself curved oddly at the corners. */}

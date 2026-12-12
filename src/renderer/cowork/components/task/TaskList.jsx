@@ -3,7 +3,7 @@
 // the project sort and filter: every row here is in this project.
 
 import { useMemo, useState } from 'react';
-import { CollectionState, ListGroup, SearchInput, SelectionBar, SelectToggle, SortPill } from '../collection';
+import { CollectionState, FilterRow, ListGroup, SearchInput, SelectionBar, SelectToggle, SortPill } from '../collection';
 import { TaskRow, ScheduleGroupRow, chatTaskMenu, chatTaskRow, groupScheduleRuns, latestRun } from './TaskRows';
 import { orderTaskRows } from './taskListOrder';
 import { useTaskBulk } from './useTaskBulk';
@@ -16,6 +16,7 @@ const SORT_OPTIONS = [
 ];
 
 export function TaskList({
+  mobile = false,
   tasks = [],
   schedules = [],
   onSelectTask,
@@ -54,7 +55,13 @@ export function TaskList({
 
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-2.5 mb-3 pl-1">
+      {mobile ? rows.length > 0 && (
+        <FilterRow mobile
+          search={<SearchInput value={search} onChange={setSearch} placeholder={ts('mobile.searchChats')} shortcut={null} />}
+          sort={<SortPill value={sort} onChange={setSort} options={SORT_OPTIONS.map((o) => ({ ...o, label: ts(o.label) }))} />}
+          right={bulk.enabled && <SelectToggle selection={bulk.selection} />}
+        />
+      ) : <div className="flex flex-wrap items-center gap-2.5 mb-3 pl-1">
         <span className="flex items-baseline gap-2">
           <span className="s-h3">{t('taskList.title')}</span>
           <span className="font-body text-[13px] text-ink-4">
@@ -75,7 +82,7 @@ export function TaskList({
             {bulk.enabled && <SelectToggle selection={bulk.selection} />}
           </>
         )}
-      </div>
+      </div>}
       {bulk.selection.active && (
         <SelectionBar selection={bulk.selection} actions={bulk.actions} className="mb-3" />
       )}

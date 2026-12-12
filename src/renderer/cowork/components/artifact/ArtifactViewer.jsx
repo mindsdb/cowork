@@ -75,6 +75,8 @@ import { ArtifactViewerBody } from './ArtifactViewerBody';
 import { usePreviewDiagnostics } from './usePreviewDiagnostics';
 import { normalizePreviewView, usePreviewView } from './usePreviewView';
 import { useInlineArtifactState } from './useInlineArtifactState';
+import { useBreakpoint } from '../../hooks/useBreakpoint';
+import { useMobilePreview } from './useMobilePreview';
 import { usePreviewFit } from './usePreviewFit';
 import { loadHtmlPreview, usesDraftLink, withdrawDraftLinks } from './htmlPreviewSource';
 import { usePreviewCheckTarget } from './usePreviewCheckTarget';
@@ -337,11 +339,23 @@ export function ArtifactViewer({
     if (!open) restoreLayers();
   }, [open, restoreLayers]);
   const sidePanelId = useId();
+  const { isMobile } = useBreakpoint();
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const [viewport, setViewport] = useState('phone');
+  // Reset phone controls for a new viewer session, not on a revision reload.
+  const previewKey = open ? artifact?.id || artifact?.path || '' : null;
+  const [lastPreview, setLastPreview] = useState(previewKey);
+  if (lastPreview !== previewKey) {
+    setLastPreview(previewKey);
+    setToolsOpen(false);
+    setViewport('phone');
+  }
+  const showTools = toolsOpen || Boolean(shareRequest && shareRequest !== closedShareRequest);
   const { layout, toggle: toggleLayout, modalProps } = useViewerModal(open);
   // The bar takes the caret when the viewer opens (QuickEditBar), once per open.
   const [barFocusRequest, setBarFocusRequest] = useState(0);
   const barFocusUsed = useRef(0);
-  useEffect(() => { if (open) setBarFocusRequest((n) => n + 1); }, [open, artifact?.id]);
+  useEffect(() => { if (open && !isMobile) setBarFocusRequest((n) => n + 1); }, [open, artifact?.id, isMobile]);
   const [sourceOffPrompt, setSourceOffPrompt] = useState(false);
   // Fallback target for a repair: a brand-new chat. Used when the viewer has no
   // host chat (opened from the artifacts list) and the host either offers no
@@ -451,11 +465,6 @@ export function ArtifactViewer({
   useInlineArtifactState(iframeRef, artifact, {
     enabled: shimmedPreview && isInlineArtifact(artifact),
     onSubmit: onInlineSubmit ? submitFromViewer : undefined,
-  });
-  // A page cut off in the frame with nothing to scroll is fitted to it.
-  const previewFit = usePreviewFit(iframeRef, {
-    enabled: shimmedPreview,
-    resetKey: previewUrl || previewDoc,
   });
   const comments = useArtifactComments(commentUserDir, commentReportId, {
     enabled: open && commentsEnabled,
@@ -1466,6 +1475,13 @@ export function ArtifactViewer({
   const canSource = !!workspace.source && !workspace.source.binary && !documentType
     && workspace.capabilities?.canEdit !== false;
   const sourceOn = layers.source && canSource;
+  // A page cut off in the frame with nothing to scroll is fitted to it.
+  const manualViewport = isMobile && framedPreview && !sourceOn && !commentsOpen && !statsOpen ? viewport : 'phone';
+  const mobileStyle = useMobilePreview(iframeRef, manualViewport, iframeReady);
+  const previewFit = usePreviewFit(iframeRef, {
+    enabled: shimmedPreview && manualViewport === 'phone',
+    resetKey: previewUrl || previewDoc,
+  });
   sourceOnRef.current = sourceOn;
   // Leaving Live edit for Comments, Stats or the plain preview (ENG-4455):
   // the preview goes to where the editor was, so the user stays on the slide
@@ -1884,7 +1900,8 @@ export function ArtifactViewer({
     sessionEnded: publishedSessionEnded,
     iframeRef,
     view: previewView,
-    fitStyle: previewFit.style,
+    fitStyle: mobileStyle || previewFit.style,
+    scrollDesktop: manualViewport === 'desktop',
     // The Live editor's own place, for a save made from it (keepPreviewPlace).
     onEditorView,
     title,
@@ -1928,6 +1945,7 @@ export function ArtifactViewer({
       open={open}
       onClose={requestClose}
       {...modalProps}
+      fullBleed={isMobile || modalProps.fullBleed}
       labelledBy="artifact-viewer-title"
     >
       <ArtifactViewerHeader
@@ -1939,11 +1957,16 @@ export function ArtifactViewer({
         actions={artifactActions}
         diagnostics={diagnostics}
         address={addressModel}
-        layout={headerLayout}
+        layout={isMobile ? null : headerLayout}
+        mobile={isMobile ? {
+          toolsOpen: showTools, toggleTools: () => setToolsOpen(!toolsOpen),
+          viewport: framedPreview && !sourceOn && !commentsOpen && !statsOpen ? viewport : null,
+          setViewport,
+        } : null}
         onClose={requestClose}
       />
 
-      {workspace.currentRevision && (
+      {workspace.currentRevision && (!isMobile || showTools || workspace.dirty || sourceOn) && (
         <ArtifactRevisionBar
           revision={workspace.currentRevision}
           revisions={workspace.revisions}
@@ -2110,12 +2133,12 @@ export function ArtifactViewer({
           publishReview={publishReview}
           sidePanelId={sidePanelId}
         />
-        <ViewerModeRail
+        {(!isMobile || showTools || railTabs.some(tab => tab.pressed)) && <ViewerModeRail
           label={t('rail.ariaLabel')}
           tabs={railTabs}
           actions={openChatAction ? [openChatAction] : []}
           panelId={sidePanelId}
-        />
+        />}
       </div>
 
       {canQuickEdit && (

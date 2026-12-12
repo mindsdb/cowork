@@ -399,6 +399,14 @@
     "viewAll": "모두 보기 →"
   },
   "mobile": {
+    "searchChats": "채팅 검색",
+    "today": "오늘",
+    "week": "이전 7일",
+    "older": "이전",
+    "home": "홈",
+    "chats": "채팅",
+    "back": "뒤로",
+    "navigation": "기본 탐색",
     "tasks": "작업",
     "titles": {
       "newTaskIn": "새 작업 · {project}",
