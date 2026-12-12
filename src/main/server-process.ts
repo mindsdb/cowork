@@ -26,6 +26,7 @@ import {
   readOrgClaim,
 } from './account-data';
 import { accountDataRoot, coworkHome, buildKind, readEnvFile } from './cowork-home';
+import { takeConnectorSecrets } from '../shared/connector-credentials';
 import { loadBundledServerCredentials } from './credential-provisioning';
 import { MINDS_API_HOST, MINDS_AUTH_HOST, MINDS_ENV_SLUG } from './minds-urls';
 import { analyticsEnv, antonDotenvNames, usageEventsOn } from './analytics-env';
@@ -533,6 +534,7 @@ type HealthProbe = {
   clearsPendingCredentials: boolean;
   /** Whether /health listed STDIN_WATCH_CAPABILITY. */
   watchesStdin: boolean;
+  readsConnectorSecrets: boolean;
   /** `app_secret_protocol` and `app_secret_proof` as /health sent them. */
   appSecretProtocol?: unknown;
   appSecretProof?: unknown;
@@ -543,7 +545,7 @@ type HealthProbe = {
   customMcp?: unknown;
 };
 
-const UNREACHABLE: HealthProbe = { state: 'unreachable', clearsPendingCredentials: false, watchesStdin: false };
+const UNREACHABLE: HealthProbe = { state: 'unreachable', clearsPendingCredentials: false, watchesStdin: false, readsConnectorSecrets: false };
 
 /** The /health fields a start reads, as the server sent them. */
 interface HealthBody {
@@ -589,6 +591,7 @@ function probeHealthOnce(port: number, timeoutMs: number, challenge?: string): P
             state: compatible ? 'compatible' : 'incompatible',
             clearsPendingCredentials: capabilities.includes(PENDING_CLEAR_CAPABILITY),
             watchesStdin: capabilities.includes(STDIN_WATCH_CAPABILITY),
+            readsConnectorSecrets: capabilities.includes('connector-secrets-stdin'),
             appSecretProtocol,
             appSecretProof: payload?.app_secret_proof,
             serverPid: payload?.server_pid,
@@ -1245,7 +1248,12 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
        the server proves the app secret, and are published just before the
        start reports ready. */
     const launch = newServerCredentials();
-    const handoff: LaunchHandoff = { appSecret: newAppSecret(), ...launch, mindsApiOrigin: MINDS_API_HOST };
+    const secrets = process.platform === 'darwin' ? takeConnectorSecrets(env) : {};
+    const sendsConnectorSecrets = Object.keys(secrets).length > 0;
+    const handoff: LaunchHandoff = {
+      appSecret: newAppSecret(), ...launch, mindsApiOrigin: MINDS_API_HOST,
+      ...(sendsConnectorSecrets && { connectorSecrets: secrets }),
+    };
     const child = spawn(spawnCmd, spawnArgs, {
       cwd: spawnCwd,
       env,
@@ -1391,9 +1399,10 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
          request listener and authHeader() just before the started hook runs.
          That hook hands over the MindsHub credential and the in-app browser's
          key. */
+      const missingConnectorHandoff = probe.state === 'compatible' && sendsConnectorSecrets && !probe.readsConnectorSecrets;
       step = decideStartWait({
-        healthy: probe.state === 'compatible',
-        incompatible: probe.state === 'incompatible',
+        healthy: probe.state === 'compatible' && !missingConnectorHandoff,
+        incompatible: probe.state === 'incompatible' || missingConnectorHandoff,
         spawnError,
         exited: childExited,
         elapsedMs: Date.now() - waitStartedAt,
