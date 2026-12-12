@@ -908,37 +908,39 @@ function LearnedItem({ text, source, lesson = false, remove: removeOne, onRemove
   );
 }
 
-/* Where a line came from, without its command: "<agent> on <work item> ·
-   <time>", or "Added outside Cowork" for a line written into the file by
-   hand. A work item with no title shows its short ID. */
-function learnedOrigin(t, source) {
-  const at = source.at && dayAndTime(source.at);
+/* Where a line came from: "<agent> on <work item>", or "Added outside
+   Cowork", then the time and the command it ran. Only the lead truncates, so
+   the time and the command stay in view; the title keeps the whole text. */
+function learnedSourceParts(t, source) {
+  const at = (source.at && dayAndTime(source.at)) || null;
   if (source.saved_by === 'outside') {
-    return [t('memory.repository.outside', { product: PRODUCT_NAME }), at].filter(Boolean).join(' · ');
+    return { lead: t('memory.repository.outside', { product: PRODUCT_NAME }), at, command: null };
   }
   const workItem = source.work_item_title ?? (source.work_item_id && shortWorkItemId(source.work_item_id));
-  const by = source.agent && workItem ? t('memory.repository.origin', { agent: source.agent, workItem })
-    : source.agent ?? workItem;
-  return [by, at].filter(Boolean).join(' · ');
+  const lead = source.agent && workItem ? t('memory.repository.origin', { agent: source.agent, workItem })
+    : source.agent ?? workItem ?? null;
+  return { lead, at, command: source.command ?? null };
 }
 
-/* The whole source as text, the row's title. */
 function learnedSourceText(t, source) {
-  const command = source.saved_by !== 'outside' ? source.command : null;
-  return [learnedOrigin(t, source), command && t('memory.repository.fromCommand', { command })].filter(Boolean).join(' · ');
+  const { lead, at, command } = learnedSourceParts(t, source);
+  return [lead, at, command && t('memory.repository.fromCommand', { command })].filter(Boolean).join(' · ');
 }
 
-/* "<agent> on <work item> · <time> · from <command>", with the command as a
-   chip where the locale's message puts it. */
 function LearnedSource({ source }) {
   const { t } = useTranslation('library');
-  const origin = learnedOrigin(t, source);
-  const command = source.saved_by !== 'outside' ? source.command : null;
+  const { lead, at, command } = learnedSourceParts(t, source);
+  const rest = [at, command].some(Boolean);
   return (
     <>
-      {origin}
-      {command && <>{origin && ' · '}{withTextSlot(t('memory.repository.fromCommand', { command: TEXT_SLOT }),
-        <CodeChip>{command}</CodeChip>)}</>}
+      {lead && <span className="memory-line__lead">{lead}</span>}
+      {rest && (
+        <span className="memory-line__rest">
+          {lead && ' · '}{at}{at && command && ' · '}
+          {command && withTextSlot(t('memory.repository.fromCommand', { command: TEXT_SLOT }),
+            <CodeChip>{command}</CodeChip>)}
+        </span>
+      )}
     </>
   );
 }
