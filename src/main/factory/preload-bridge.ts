@@ -2,9 +2,12 @@ import type { IpcRenderer, IpcRendererEvent } from 'electron';
 import type { FactoryWorkspaceBridge } from '../../shared/factory-workspace';
 import type { FactoryNotificationBridge } from '../../shared/factory-notification-bridge';
 import type { FactoryHealthBridge } from '../../shared/factory-cli';
-import { hostedAgentsRun, type FactoryLaunchBridge, type HostedAgentInfo, type QuitAsk, type RestoreCard, type TerminalChunk } from '../../shared/factory-launch';
+import {
+  hostedAgentsRun, type ExtraFolderUnavailable, type FactoryLaunchBridge, type HostedAgentInfo, type QuitAsk, type RestoreCard, type TerminalChunk,
+} from '../../shared/factory-launch';
 import type { FactoryRecordsBridge } from '../../shared/factory-records';
 import type { FactoryStartBridge, FactoryStartFailure } from '../../shared/factory-start';
+import type { FactorySendQueueBridge, SendQueueSnapshot } from '../../shared/factory-send-queue';
 import type { FactoryTrayBridge } from '../../shared/factory-tray';
 import { IPC } from '../../shared/ipc-channels';
 
@@ -96,6 +99,8 @@ export function factoryLaunchBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 're
     agents: () => ipc.invoke(IPC.FACTORY_AGENTS),
     stopNow: (sessionId, force = false, interruptPending = false) => ipc.invoke(IPC.FACTORY_STOP_NOW, sessionId, force, interruptPending),
     stopAllNow: () => ipc.invoke(IPC.FACTORY_STOP_ALL_NOW),
+    stop: (sessionId) => ipc.invoke(IPC.FACTORY_STOP, sessionId),
+    stopAll: () => ipc.invoke(IPC.FACTORY_STOP_ALL),
     page: (sessionId, after) => ipc.invoke(IPC.FACTORY_TERMINAL_PAGE, sessionId, after),
     write: (sessionId, data, launchSeq) => { void ipc.invoke(IPC.FACTORY_TERMINAL_INPUT, sessionId, data, ...(launchSeq === undefined ? [] : [launchSeq])); },
     resize: (sessionId, cols, rows) => { void ipc.invoke(IPC.FACTORY_TERMINAL_RESIZE, sessionId, cols, rows); },
@@ -103,13 +108,17 @@ export function factoryLaunchBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 're
     onExit: (callback) => subscribe<[string, number | null, boolean?]>(IPC.FACTORY_TERMINAL_EXIT, callback),
     onOpened: (callback) => subscribe<[HostedAgentInfo]>(IPC.FACTORY_AGENT_OPENED, callback),
     resumeAgent: (sessionId) => ipc.invoke(IPC.FACTORY_RESUME_AGENT, sessionId),
-    startAgain: (sessionId, launchSeq) => ipc.invoke(IPC.FACTORY_START_AGAIN, sessionId, ...(launchSeq === undefined ? [] : [launchSeq])),
+    startAgain: (sessionId, row) => ipc.invoke(IPC.FACTORY_START_AGAIN, sessionId, ...(row === undefined ? [] : [row])),
     restoreCard: () => ipc.invoke(IPC.FACTORY_RESTORE_CARD),
     dismissRestoreCard: () => ipc.invoke(IPC.FACTORY_RESTORE_CARD_DISMISS),
     onRestoreCard: (callback) => subscribe<[RestoreCard | null]>(IPC.FACTORY_RESTORE_CARD_CHANGED, callback),
     onQuitAsk: (callback) => subscribe<[QuitAsk]>(IPC.FACTORY_QUIT_ASK, callback),
     onQuitAskClosed: (callback) => subscribe<[string]>(IPC.FACTORY_QUIT_ASK_CLOSED, callback),
     onRelaunched: (callback) => subscribe<[string]>(IPC.FACTORY_AGENT_RELAUNCHED, callback),
+    extraFoldersUnavailable: () => ipc.invoke(IPC.FACTORY_EXTRA_FOLDERS_UNAVAILABLE),
+    dismissExtraFolderUnavailable: (sessionId) => ipc.invoke(IPC.FACTORY_EXTRA_FOLDER_UNAVAILABLE_DISMISS, sessionId),
+    retryExtraFolders: () => ipc.invoke(IPC.FACTORY_EXTRA_FOLDERS_RETRY),
+    onExtraFolderUnavailable: (callback) => subscribe<[ExtraFolderUnavailable]>(IPC.FACTORY_EXTRA_FOLDER_UNAVAILABLE, callback),
     quitAskShown: (id) => ipc.invoke(IPC.FACTORY_QUIT_ASK_SHOWN, id),
     answerQuit: (id, quit) => ipc.invoke(IPC.FACTORY_QUIT_ANSWER, id, quit),
   };
@@ -120,5 +129,21 @@ export function factoryLaunchBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 're
 export function factoryTrayBridge(ipc: Pick<IpcRenderer, 'invoke'>): FactoryTrayBridge {
   return {
     send: (request) => ipc.invoke(IPC.FACTORY_TRAY_SEND, request),
+  };
+}
+
+/* The preload's `factorySendQueue` member (preload.ts): the window's text
+   send to a hosted tab, its actions on queued items, and the queues'
+   snapshot, which desktop main also pushes at each change. */
+export function factorySendQueueBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 'removeListener'>): FactorySendQueueBridge {
+  return {
+    type: (request) => ipc.invoke(IPC.FACTORY_SEND_TYPE, request),
+    act: (action) => ipc.invoke(IPC.FACTORY_SEND_QUEUE_ACT, action),
+    snapshot: () => ipc.invoke(IPC.FACTORY_SEND_QUEUE_SNAPSHOT),
+    onChanged(listener) {
+      const onSnapshot = (_event: IpcRendererEvent, snapshot: SendQueueSnapshot) => listener(snapshot);
+      ipc.on(IPC.FACTORY_SEND_QUEUE_CHANGED, onSnapshot);
+      return () => { ipc.removeListener(IPC.FACTORY_SEND_QUEUE_CHANGED, onSnapshot); };
+    },
   };
 }

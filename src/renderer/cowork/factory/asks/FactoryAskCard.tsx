@@ -115,6 +115,11 @@ const withdrawalLabels = new Map([
   /* The sidecar withdraws a writer's open Plan ask when the writer reports a
      revised plan (cowork-server's _plan_submission, cowork/factory/handoffs.py). */
   ['Plan revised', 'planRevised'],
+  /* The sidecar withdraws a Codex tab writer's open Plan ask when the tab
+     moves to another conversation, as after /new, since the approval only
+     covers the conversation the plan was reported in (cowork-server's
+     withdraw_hosted_plan_on_conversation_change, cowork/factory/handoffs.py). */
+  ['Conversation changed', 'conversationChanged'],
 ]);
 
 /* Why the card's answer didn't go through, by the message each shows. The
@@ -175,12 +180,12 @@ function sidecarPlanAsk(ask: FactoryAsk) {
 }
 
 /* The Plan asks the sidecar takes Approve plan on: the ones it opened itself,
-   for a Build plan with parts, and for any plan a Codex · MindsHub writer
+   for a Build plan with parts, and for any plan a hosted or engine Codex writer
    reports, split or not (cowork-server's cowork/factory/handoff_answers.py _decide). */
 export function approvablePlan(ask: FactoryAsk, handoff: NonNullable<FactoryAsk['handoff']>) {
   return sidecarPlanAsk(ask) && (
     (handoff.flow_agent === 'build' && Boolean(ask.parts?.length))
-    || (ask.harness === 'codex_engine' && writesCode(handoff.flow_agent)));
+    || ((ask.harness === 'codex_engine' || ask.harness === 'codex_tab') && writesCode(handoff.flow_agent)));
 }
 
 function stateLabel(ask: FactoryAsk, tabOnly: boolean, elapsed: boolean) {
@@ -399,7 +404,8 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
   /* Why the reopened ask's last Start didn't start its agent. The proposal's
      card shows it, and hides a settings refusal once its cause is fixed. */
   const launchNote = open && ask.kind === 'next_agent' && ask.launch_failure_reason && ASK_REOPEN_REASONS.includes(ask.launch_failure_reason)
-    ? <LaunchRefusalNote agent={kind} harness={ask.proposal?.harness} refusal={{ code: 'launch_failed', reason: ask.launch_failure_reason }} /> : null;
+    ? <LaunchRefusalNote agent={kind} harness={ask.proposal?.harness} projectId={ask.project_id}
+      refusal={{ code: 'launch_failed', reason: ask.launch_failure_reason }} /> : null;
   const handoff = ask.handoff;
   const next = handoff?.kind === 'next' ? ask.proposal : null;
   const actions: ActionBarProps = {};

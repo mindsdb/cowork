@@ -84,6 +84,9 @@ export const IPC = {
   FACTORY_END_AGENT: 'factory:end-agent',
   FACTORY_STOP_NOW: 'factory:stop-now',
   FACTORY_STOP_ALL_NOW: 'factory:stop-all-now',
+  /* Stop, which lets the running turn end and has the agent write its resume card. */
+  FACTORY_STOP: 'factory:stop',
+  FACTORY_STOP_ALL: 'factory:stop-all',
   FACTORY_WORKSPACE_CAPTURE_CLOSE: 'factory:workspace-capture-close',
   FACTORY_WORKSPACE_CLOSE_PANE: 'factory:workspace-close-pane',
   FACTORY_WORKSPACE_READ: 'factory:workspace-read',
@@ -96,6 +99,13 @@ export const IPC = {
   FACTORY_TERMINAL_EXIT: 'factory:terminal-exit',
   FACTORY_AGENT_OPENED: 'factory:agent-opened',
   FACTORY_TRAY_SEND: 'factory:tray-send',
+  /* The send queue (src/shared/factory-send-queue.ts): the window's text
+     send, its action on a queued item and its snapshot read, and the
+     snapshot main pushes to the window at each change (CHANGED). */
+  FACTORY_SEND_TYPE: 'factory:send-type',
+  FACTORY_SEND_QUEUE_ACT: 'factory:send-queue-act',
+  FACTORY_SEND_QUEUE_SNAPSHOT: 'factory:send-queue-snapshot',
+  FACTORY_SEND_QUEUE_CHANGED: 'factory:send-queue-changed',
   /* A relaunch that opens no page, as a restore at the start, confirmed its
      row: main pushes the session id, and a page already open reads the
      agent again. */
@@ -115,6 +125,13 @@ export const IPC = {
   FACTORY_QUIT_ASK_SHOWN: 'factory:quit-ask-shown',
   FACTORY_QUIT_ANSWER: 'factory:quit-answer',
   FACTORY_QUIT_ASK_CLOSED: 'factory:quit-ask-closed',
+  /* A relaunch that one of the Project's extra folders stopped: main pushes
+     it main → renderer, and the window reads the store's kept ones,
+     dismisses one, or asks for the restore again. */
+  FACTORY_EXTRA_FOLDER_UNAVAILABLE: 'factory:extra-folder-unavailable',
+  FACTORY_EXTRA_FOLDERS_UNAVAILABLE: 'factory:extra-folders-unavailable',
+  FACTORY_EXTRA_FOLDER_UNAVAILABLE_DISMISS: 'factory:extra-folder-unavailable-dismiss',
+  FACTORY_EXTRA_FOLDERS_RETRY: 'factory:extra-folders-retry',
 
   /* The user's own terminal tabs (src/main/factory/user-terminal-wiring.ts).
      Data, changed, toggle and new-tab are pushed main → renderer; the rest

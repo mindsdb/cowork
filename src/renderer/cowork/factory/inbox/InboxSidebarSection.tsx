@@ -45,10 +45,10 @@ export function WaitingDot() {
    its longest-waiting agent at one answers in its terminal (InboxEntry.prompt).
    A row whose agents wait only on asks that count toward other work items
    shows none. A row in any other group has neither, so it shows none either. */
-function waitLine(entry: InboxEntry, now: number, factory: Translate, agents: Translate, inbox: Translate): ReactNode {
+function waitLine(entry: InboxEntry, now: number, locale: string, factory: Translate, agents: Translate, inbox: Translate): ReactNode {
   const ask = entry.asks.at(0);
   if (ask) return askCardHeading(ask, entry.agents.find(a => a.session_id === ask.session_id), factory);
-  return entry.prompt ? stateLine(agents, inbox, entry.prompt, now) : null;
+  return entry.prompt ? stateLine(agents, inbox, entry.prompt, now, locale) : null;
 }
 
 /* A line's words without their markup, for its tooltip. */
@@ -132,7 +132,7 @@ function Row({ entry, now, selection, online, onOpen, onOpenItem, splitMenu, key
   const { t: agentWords } = useTranslation('factoryAgents');
   const time = sideBarTime(t, entry, now, i18n.language);
   const progress = showsProgress(t, entry);
-  const line = waitLine(entry, now, factory, agentWords, t);
+  const line = waitLine(entry, now, i18n.language, factory, agentWords, t);
   const id = entry.item.id;
   /* The row's own page shows: it is the current page. One of its agents or pages shows: it is the current work item. */
   const current = selection ? (selection.agentId || selection.pageId ? 'true' : 'page') : undefined;

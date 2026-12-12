@@ -324,6 +324,7 @@
       "engineFailed": "O Cowork não conseguiu iniciar a aprovação",
       "questionCanceled": "O mecanismo cancelou a pergunta",
       "planRevised": "O plano foi revisado",
+      "conversationChanged": "A conversa mudou",
       "notStarted": "Não iniciado",
       "workItemChanged": "Não iniciado: o item de trabalho mudou",
       "workItemClosed": "Não iniciado: o item de trabalho foi fechado",
@@ -433,7 +434,29 @@
     "kindsDiffer": "{count, plural, one {# tipo difere da sua configuração.} other {# tipos diferem da sua configuração.}}",
     "kindsLoading": "Carregando tipos de trabalho…",
     "kindsFailed": "Não foi possível carregar os tipos de trabalho deste projeto.",
-    "editKinds": "Editar para este projeto"
+    "editKinds": "Editar para este projeto",
+    "extraFolders": {
+      "title": "Pastas extras",
+      "lead": "Todos os agentes deste projeto podem ler e gravar nestas pastas.",
+      "none": "Nenhuma pasta extra. Os agentes usam só as suas árvores de trabalho.",
+      "loading": "Carregando as pastas extras…",
+      "loadFailed": "Não foi possível carregar as pastas extras deste projeto.",
+      "add": "Adicionar pasta extra",
+      "remove": "Remover",
+      "removeFolder": "Remover {folder}",
+      "warning": "Os agentes do Claude Code também leem o CLAUDE.md e as regras dessas pastas, e carregam as skills, os comandos, os subagentes e os plugins que o .claude/settings.json delas ativa.",
+      "full": "Um projeto pode ter no máximo {count} pastas extras.",
+      "refusals": {
+        "folder_not_absolute": "{folder} não é um caminho completo para uma pasta. Escolha a pasta de novo.",
+        "folder_missing": "{folder} não existe, ou o Cowork não consegue abri-la. Escolha uma pasta neste Mac.",
+        "not_a_folder": "{folder} é um arquivo. Escolha uma pasta.",
+        "inside_private_storage": "{folder} é a pasta de dados do Cowork, ou uma pasta dentro dela. Escolha uma pasta sua.",
+        "contains_private_storage": "{folder} contém a pasta de dados do Cowork, então os agentes poderiam alterar os dados do próprio Cowork. Escolha uma pasta menor.",
+        "user_config_folder": "{folder} contém as configurações ou as chaves dos seus agentes, então os agentes poderiam mudar o que cada sessão carrega. Escolha outra pasta.",
+        "overlaps_project_folder": "{folder} é, contém ou está dentro da pasta de um projeto ou da pasta de árvores de trabalho do Cowork. Os agentes trabalham ali nas próprias árvores de trabalho. Escolha outra pasta.",
+        "unsupported_characters": "{folder} tem um caractere que o Cowork não consegue passar aos agentes: * ? [ ] ou \". Renomeie a pasta ou escolha outra."
+      }
+    }
   },
   "health": {
     "title": "Status",
@@ -561,7 +584,11 @@
     "resume": "Retomar",
     "resumeFailed": "Não foi possível retomar este agente.",
     "trustHooks": "O Codex só pergunta a você antes de cada git push e cada gravação no GitHub depois que confia nos hooks do Cowork. Escolha “Trust all and continue” no Codex, ou confie neles em /hooks, e inicie de novo. O Codex abriu sem linha inicial.",
+    "trustHooksResume": "O Codex só pergunta a você antes de cada git push e cada gravação no GitHub depois que confia nos hooks do Cowork. Escolha “Trust all and continue” no Codex, ou confie neles em /hooks, e inicie de novo. Iniciar de novo retoma a conversa.",
     "trustHooksNotListed": "Os hooks do Codex estão desativados ou não foram carregados: o Codex não lista nenhum dos hooks do Cowork, então não pode perguntar a você antes de um git push ou de uma gravação no GitHub. Ative os hooks no config.toml do Codex e inicie de novo. O Codex abriu sem linha inicial.",
+    "trustHooksNotListedResume": "Os hooks do Codex estão desativados ou não foram carregados: o Codex não lista nenhum dos hooks do Cowork, então não pode perguntar a você antes de um git push ou de uma gravação no GitHub. Ative os hooks no config.toml do Codex e inicie de novo. Iniciar de novo retoma a conversa.",
+    "trustHooksNoWriteAsks": "O Codex só executa os hooks do Cowork depois que confia neles. Escolha “Trust all and continue” no Codex, ou confie neles em /hooks, e inicie de novo. O Cowork não criou uma worktree para este agente, então o Codex não vai perguntar a você aqui antes de um git push ou de uma gravação no GitHub. O Codex abriu sem linha inicial.",
+    "trustHooksNoWriteAsksResume": "O Codex só executa os hooks do Cowork depois que confia neles. Escolha “Trust all and continue” no Codex, ou confie neles em /hooks, e inicie de novo. O Cowork não criou uma worktree para este agente, então o Codex não vai perguntar a você aqui antes de um git push ou de uma gravação no GitHub. Iniciar de novo retoma a conversa.",
     "startAgain": "Iniciar de novo",
     "startAgainFailed": "Não foi possível iniciar este agente de novo.",
     "startAgainUntrusted": "O Codex ainda não confia nos hooks do Cowork. Confie neles no Codex e inicie de novo.",
@@ -581,7 +608,8 @@
       "auto": "modo automático",
       "dontAsk": "modo sem perguntas",
       "bypassPermissions": "ignorar permissões"
-    }
+    },
+    "resumeExtraFolder": "Não foi possível retomar: {folder} está ausente ou não pode ser usada. Coloque-a de volta ou tire-a da lista nas configurações do projeto."
   },
   "quitDialog": {
     "title": "Sair do Cowork?",
@@ -606,7 +634,7 @@
       "codex_below_minimum": "Atualize o Codex para registrar esta aba por completo",
       "codex_folder_untrusted": "O Codex não confia neste repositório",
       "codexFolderUntrustedBody": "O Codex não carrega nenhuma regra em uma pasta em que não confia, então as solicitações do Cowork antes de git push e das gravações do gh nunca chegariam até você. Confie no repositório no Codex e tente de novo.",
-      "codex_folder_trust_unknown": "O Codex vai perguntar se você confia neste repositório quando a aba abrir. Escolha “Trust and continue”, ou as solicitações do Cowork antes de git push e das gravações do gh não chegarão até você.",
+      "codex_folder_trust_unknown": "O Codex vai perguntar se você confia nesta pasta quando a aba abrir. Escolha “Trust and continue”: o Codex só carrega as solicitações do Cowork antes de git push e das gravações do gh em uma pasta em que confia.",
       "codex_project_config_untrusted": "{file} adiciona {name}, e o Codex ainda não confia neste repositório",
       "codexProjectConfigUntrustedBody": "O Codex só carrega esse servidor em um repositório em que confia, e até lá o Cowork não consegue fazê-lo perguntar primeiro. Abra o repositório no Codex, escolha “Trust and continue” e tente de novo.",
       "codex_project_server_url_private": "{file} adiciona {name} em uma URL que pode conter um segredo",
@@ -658,7 +686,10 @@
       "launch_failed": "{agent} não iniciou: {reason}.",
       "project_not_found": "Este projeto do Cowork não existe mais, então {agent} não iniciou.",
       "coordinator_running": "{agent} já está em execução neste projeto.",
-      "worktree_busy": "Outro agente está trabalhando na pasta deste branch. Inicie quando ele estiver ocioso."
+      "worktree_busy": "Outro agente está trabalhando na pasta deste branch. Inicie quando ele estiver ocioso.",
+      "extra_folder_unavailable": "Uma das pastas extras deste projeto está ausente, foi movida ou não pode ser lida, então {agent} não iniciou.",
+      "extraFolderTitle": "Uma pasta extra não está disponível: {folder}",
+      "extraFolderBody": "{agent} não pode iniciar enquanto esta pasta estiver ausente ou não puder ser usada. Coloque-a de volta ou remova-a da lista nas configurações do projeto."
     },
     "failed": {
       "config_unreadable": "o Cowork não conseguiu ler as configurações de permissão do agente",
@@ -676,8 +707,10 @@
       "branch_missing": "o Cowork não criou a branch do item de trabalho antes deste início",
       "port_name_reserved": "um nome de porta do projeto substituiria uma variável de que o agente precisa",
       "permission_changed": "o modo de permissão do projeto de código mudou depois que este cartão o mostrou",
-      "sideload_unconfirmed": "ele começaria sem as habilidades e as ferramentas do Cowork, e este início não mostrou por quê. Inicie de novo para ver o aviso"
-    }
+      "sideload_unconfirmed": "ele começaria sem as habilidades e as ferramentas do Cowork, e este início não mostrou por quê. Inicie de novo para ver o aviso",
+      "extra_folder_unavailable": "uma das pastas extras do projeto está ausente, foi movida ou não pode ser lida"
+    },
+    "projectSettings": "Configurações do projeto"
   },
   "workspace": {
     "splitRight": "Dividir à direita",
@@ -757,7 +790,21 @@
       "stop_pending_ask": "vai parar quando esta ferramenta terminar",
       "stop_pending_limit": "Parada pendente. Se o terminal mostrar “Continuing automatically”, pressione Esc nele para cancelar.",
       "stopped_then_sent": "Parou e depois enviou sua próxima mensagem",
-      "stopped": "Parado"
+      "stopped": "Parado",
+      "stopping_wrap_up": "Parando… escrevendo sua nota",
+      "stop_wrap_up_waits_ask": "O encerramento aguarda esta solicitação",
+      "stop_wrap_up_waits_limit": "O encerramento aguarda o fim do limite de uso",
+      "stop_wrap_up_unfinished": "Encerramento não concluído",
+      "stop_wrap_up_waits_draft": "O encerramento aguarda seu texto não enviado no terminal do agente",
+      "stop_wrap_up_typed_not_sent": "Encerramento digitado, não enviado. Pressione Enter no terminal do agente ou use Parar agora.",
+      "stop_wrap_up_waits_outside": "Escreve sua nota e para quando a espera terminar",
+      "stopped_wrote_note": "Parou às {time} · escreveu sua nota",
+      "stopped_no_note": "Parado, sem nota"
+    },
+    "wrapUpCauses": {
+      "background_tasks": "Encerramento não concluído: deixou tarefas em segundo plano em execução antes de escrever sua nota",
+      "recurring_crons": "Encerramento não concluído: agendou uma tarefa recorrente antes de escrever sua nota",
+      "waiting_set": "Encerramento não concluído: definiu uma espera antes de escrever sua nota"
     }
   },
   "tray": {
@@ -798,20 +845,20 @@
       "idleNoItem": "O agente que escreveu esta página. Ele está ocioso, então suas notas vão para a entrada dele.",
       "working": "O agente de {item} que escreveu esta página · trabalhando: lê no próximo passo",
       "workingNoItem": "O agente que escreveu esta página · trabalhando: lê no próximo passo",
-      "needs_you": "O agente de {item} que escreveu esta página · precisa de você: suas notas ficam na bandeja",
-      "needs_youNoItem": "O agente que escreveu esta página · precisa de você: suas notas ficam na bandeja",
-      "stopped": "O agente de {item} que escreveu esta página · parado: suas notas ficam na bandeja",
-      "stoppedNoItem": "O agente que escreveu esta página · parado: suas notas ficam na bandeja",
-      "no_input_state": "O agente de {item} que escreveu esta página · não pode receber entradas agora: suas notas ficam na bandeja",
-      "no_input_stateNoItem": "O agente que escreveu esta página · não pode receber entradas agora: suas notas ficam na bandeja",
-      "tab_gone": "O agente de {item} que escreveu esta página · o terminal dele foi encerrado: suas notas ficam na bandeja",
-      "tab_goneNoItem": "O agente que escreveu esta página · o terminal dele foi encerrado: suas notas ficam na bandeja",
-      "paused": "O agente de {item} que escreveu esta página · pausado sem a pasta da sua branch: suas notas ficam na bandeja",
-      "pausedNoItem": "O agente que escreveu esta página · pausado sem a pasta da sua branch: suas notas ficam na bandeja",
-      "restarted": "O agente de {item} que escreveu esta página · o Cowork reiniciou enquanto ele rodava: suas notas só entram se a aba dele o mostrar ocioso; senão, ficam na bandeja",
-      "restartedNoItem": "O agente que escreveu esta página · o Cowork reiniciou enquanto ele rodava: suas notas só entram se a aba dele o mostrar ocioso; senão, ficam na bandeja",
-      "unwatched": "O agente de {item} que escreveu esta página · o Cowork não sabe quando ele recebe entradas: suas notas ficam na bandeja",
-      "unwatchedNoItem": "O agente que escreveu esta página · o Cowork não sabe quando ele recebe entradas: suas notas ficam na bandeja",
+      "needs_you": "O agente de {item} que escreveu esta página · precisa de você: suas notas aguardam na fila dele até você responder",
+      "needs_youNoItem": "O agente que escreveu esta página · precisa de você: suas notas aguardam na fila dele até você responder",
+      "stopped": "O agente de {item} que escreveu esta página · parado até ser retomado: suas notas aguardam na fila dele",
+      "stoppedNoItem": "O agente que escreveu esta página · parado até ser retomado: suas notas aguardam na fila dele",
+      "no_input_state": "O agente de {item} que escreveu esta página · não pode receber entradas agora: suas notas aguardam na fila dele",
+      "no_input_stateNoItem": "O agente que escreveu esta página · não pode receber entradas agora: suas notas aguardam na fila dele",
+      "tab_gone": "O agente de {item} que escreveu esta página · o terminal dele não existe mais: suas notas ficam na bandeja",
+      "tab_goneNoItem": "O agente que escreveu esta página · o terminal dele não existe mais: suas notas ficam na bandeja",
+      "paused": "O agente de {item} que escreveu esta página · pausado sem a pasta da sua branch: suas notas aguardam na fila dele",
+      "pausedNoItem": "O agente que escreveu esta página · pausado sem a pasta da sua branch: suas notas aguardam na fila dele",
+      "restarted": "O agente de {item} que escreveu esta página · o Cowork reiniciou enquanto ele rodava: suas notas só entram se a aba dele o mostrar ocioso; senão, aguardam na fila dele",
+      "restartedNoItem": "O agente que escreveu esta página · o Cowork reiniciou enquanto ele rodava: suas notas só entram se a aba dele o mostrar ocioso; senão, aguardam na fila dele",
+      "unwatched": "O agente de {item} que escreveu esta página · o Cowork não sabe quando ele recebe entradas: suas notas aguardam na fila dele",
+      "unwatchedNoItem": "O agente que escreveu esta página · o Cowork não sabe quando ele recebe entradas: suas notas aguardam na fila dele",
       "unknown": "O agente de {item} que escreveu esta página.",
       "unknownNoItem": "O agente que escreveu esta página.",
       "none": "sem autor: você escreveu esta página",
@@ -823,7 +870,7 @@
       "input_not_clear": "Não enviado: em {agent}, feche menus e diálogos, aperte Ctrl+U ao menos uma vez e até esvaziar a entrada, depois Backspace, e envie uma mensagem. No vim, após G e A, tudo no modo inserção. Depois reenvie as notas.",
       "stopped": "Não enviado: {agent} está parado",
       "no_input_state": "Não enviado: {agent} não pode receber entradas agora. Ele pode estar iniciando, parando, ocupado ou num limite de uso. Reenvie as notas quando ele estiver ocioso.",
-      "tab_gone": "Não enviado: o terminal de {agent} foi encerrado",
+      "tab_gone": "Não enviado: o terminal de {agent} não existe mais",
       "not_delivered": "{agent} pode não ter lido a mensagem do Cowork: a sessão dele terminou ou reiniciou, ou o Cowork perdeu o controle do envio. Veja antes a aba dele, se estiver aberta, e reenvie as notas só se a mensagem não estiver lá.",
       "taken_back": "{agent} pode não ter lido a mensagem do Cowork: ela voltou para a entrada, ou o turno parou antes de {agent} agir. Suas notas estão de volta na bandeja.",
       "stale_passage": "Não enviado: a página mudou desde que você anotou alguns trechos. Confira as notas marcadas e envie de novo.",
@@ -834,7 +881,10 @@
       "writer_paused": "Não enviado: {agent} não recebe entradas até o Cowork confirmar que está com a pasta da sua branch. Na aba dele, clique em Retomar agente se aparecer ou aguarde a reconexão. Depois reenvie as notas.",
       "taken_back_by_user": "Você pegou estas notas de volta de {agent}. Se {agent} já leu a mensagem do Cowork, ele pode recebê-las duas vezes.",
       "stopped_by_hook": "Um hook seu parou {agent} antes da resposta. Ele ainda tem a mensagem do Cowork e pode agir com base nestas notas, que voltaram para a bandeja. Se você reenviá-las, ele pode recebê-las duas vezes.",
-      "open_sends_limit": "Não enviado: {agent} tem envios abertos demais. Na aba Enviados das páginas de onde você os enviou, clique em Resolver ou Devolver à bandeja em alguns e depois reenvie as notas."
+      "open_sends_limit": "Não enviado: {agent} tem envios abertos demais. Na aba Enviados das páginas de onde você os enviou, clique em Resolver ou Devolver à bandeja em alguns e depois reenvie as notas.",
+      "removed_by_user": "Removido da fila. Suas notas voltaram para a bandeja.",
+      "restarted": "O Cowork reiniciou antes de isto ser enviado.",
+      "switched_accounts": "O Cowork trocou de conta antes de isto ser enviado."
     },
     "screen": {
       "menuOrDialog": "Não enviado: o Cowork viu um menu ou diálogo na aba de {agent}. Feche-o, pressione Ctrl+U até esvaziar a entrada e reenvie as notas. Se não houver nenhum, o Cowork ainda não consegue ler esta aba.",
@@ -878,7 +928,9 @@
         "read": "{agent} está trabalhando nas suas notas",
         "working": "{agent} está trabalhando nas suas notas · {time}",
         "answered": "Respondido",
-        "resolved": "Resolvido"
+        "resolved": "Resolvido",
+        "queued": "Na fila",
+        "queuedWhy": "Na fila: {reason}"
       },
       "notDelivered": "{agent} pode não ter lido a mensagem do Cowork: a sessão dele terminou ou reiniciou, ou o Cowork perdeu o controle do envio. Suas notas estão de volta na bandeja.",
       "resolve": "Resolver",
@@ -902,6 +954,67 @@
       "note": "Nota"
     }
   },
+  "sendQueue": {
+    "heading": "Na fila para {agent}:",
+    "reasons": {
+      "needs_you": "Aguarda sua resposta em {agent}.",
+      "no_input_state": "Aguarda até {agent} poder receber texto.",
+      "stopped": "Aguarda até {agent} ser retomado.",
+      "writer_paused": "Aguarda enquanto o Factory pausa {agent}.",
+      "unsent_text": "{agent} pode ter texto seu não enviado ou um menu aberto: Enviar mesmo assim, ou Copiar como Markdown.",
+      "input_not_clear": "A entrada de {agent} tem um menu, um comando ou um texto colado. Isto será digitado assim que ela ficar livre, ou Copiar como Markdown."
+    },
+    "watch": {
+      "hooks": "Aguarda até o Cowork saber quando {agent} recebe entradas: {cause}. Reinicie {agent} quando isso for resolvido, ou use Enviar agora.",
+      "restarted": "Aguarda até {agent} ficar ocioso na aba dele, sem diálogos: {cause}."
+    },
+    "screen": {
+      "no_mirror": "Aguarda até {agent} reiniciar: o Cowork não consegue ler a aba dele. Reinicie {agent}, ou Copiar como Markdown.",
+      "mirror_dropped": "Aguarda até {agent} reiniciar: o Cowork perdeu sua cópia da tela de {agent}. Reinicie {agent}, ou Copiar como Markdown.",
+      "host_gone": "Aguarda até {agent} reiniciar: o processo por trás da aba dele parou. Reinicie {agent}, ou Copiar como Markdown.",
+      "insert_unseen": "Aguarda até o -- INSERT -- do vim aparecer em {agent}. Aperte G e A ali, ou Copiar como Markdown. Se nunca aparecer, o Cowork não digita ali.",
+      "mode": "Aguarda enquanto a entrada de {agent} está no modo shell. Aperte Ctrl+U ali até esvaziá-la, e depois Backspace uma vez, ou Copiar como Markdown.",
+      "unrecognized": "Aguarda até o Cowork encontrar a caixa de entrada na aba de {agent}. Responda ou feche o que aparece no lugar dela, ou Copiar como Markdown.",
+      "dialog": "Aguarda até o diálogo na aba de {agent} fechar. Responda ou feche-o ali, ou Copiar como Markdown."
+    },
+    "sendNowOff": "Enviar agora fica desativado enquanto um diálogo de permissão ou de confiança estiver aberto.",
+    "sending": "Enviando…",
+    "actions": {
+      "sendNow": "Enviar agora",
+      "sendAnyway": "Enviar mesmo assim",
+      "copyMarkdown": "Copiar como Markdown",
+      "edit": "Editar",
+      "remove": "Remover",
+      "save": "Salvar",
+      "cancel": "Cancelar"
+    },
+    "returned": {
+      "removed_by_user": "Removido da fila. Seu texto voltou para a caixa.",
+      "restarted": "O Cowork reiniciou antes de isto ser enviado.",
+      "switched_accounts": "O Cowork trocou de conta antes de isto ser enviado.",
+      "agent_ended": "{agent} foi encerrado antes de isto ser enviado.",
+      "not_delivered": "Não enviado: {agent} foi parado enquanto o Cowork digitava, e algumas destas palavras podem estar na entrada dele. Lá, pressione Ctrl+U até esvaziá-la e depois envie isto de novo."
+    },
+    "refusals": {
+      "command": "O Cowork não digita um comando. Digite-o no Terminal de {agent}.",
+      "empty": "Não há nada para enviar.",
+      "too_long": "É longo demais para o Cowork digitar em {agent}. Encurte e envie de novo.",
+      "no_agent": "{agent} não está rodando em uma aba do Cowork, então o Cowork não pode digitar lá.",
+      "not_queued": "Isto já saiu da fila."
+    },
+    "failures": {
+      "not_main_frame": "O Cowork só aceita isto da própria janela.",
+      "unavailable": "O Cowork não conseguiu alcançar a fila de {agent}. Tente de novo em instantes.",
+      "not_delivered": "Não enviado: {agent} foi parado enquanto o Cowork digitava, e algumas destas palavras podem estar na entrada dele. Lá, pressione Ctrl+U até esvaziá-la e depois envie isto de novo."
+    },
+    "copied": "Copiado como Markdown.",
+    "copyFailed": "Não foi possível copiar. Tente de novo.",
+    "notesUnread": "Não foi possível ler estas notas. Tente de novo em instantes.",
+    "lineLink": "Linha {line}",
+    "textLabel": "Texto na fila para {agent}",
+    "noteLabel": "Texto da nota {number}",
+    "itemNotes": "{count, plural, one {# nota} other {# notas}}"
+  },
   "coordinator": {
     "openSession": "Abrir a sessão dele",
     "close": "Fechar o painel",
@@ -918,7 +1031,6 @@
     "startFailed": "Não foi possível iniciar o coordenador. Tente novamente.",
     "checkRepositories": "Confira as configurações dos repositórios do projeto e tente novamente.",
     "placeholder": "Pergunte ao coordenador",
-    "sendOff": "Enviar está desativado nesta versão. Para falar com o coordenador, use Abrir a sessão dele.",
     "noMessages": "Ainda não há mensagens.",
     "started": "{agent} iniciado em {title}, após a sua aprovação",
     "messages": "Mensagens",

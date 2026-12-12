@@ -8,7 +8,6 @@
  *   -c apps._default.approvals_reviewer="user"
  *   -c apps.<app>.approvals_reviewer="user"                           (each app the config read names)
  *   -c apps.<app>.links.<link>.approvals_reviewer="user"              (each link its table names)
- *   -c apps.<app>.tools.<tool>.approvals_reviewer="user"              (each tool its table names)
  *   -c mcp_servers.cowork.command="<cowork home>/bin/cowork-mcp"
  *   -c mcp_servers.cowork.args=["<session folder>"]
  *   -c mcp_servers.cowork.tool_timeout_sec=600
@@ -17,21 +16,26 @@
  *   [-c mcp_servers.<server>.command="<command>" | -c mcp_servers.<server>.url="<url>"]
  *                                      (a server only a trusted project file defines: its file's own value)
  *   -c mcp_servers.<server>.default_tools_approval_mode="prompt"       (each Linear or GitHub server)
- *   -c mcp_servers.<server>.tools.<tool>.approval_mode="prompt"        (each tool its table names)
+ *   -c mcp_servers.<server>.tools={"<tool>"={approval_mode="prompt"}, ...}   (the tools its table names)
  *   -c plugins.<plugin>.mcp_servers.<server>.default_tools_approval_mode="prompt"   (a plugin's server)
  *   -c apps._default.default_tools_approval_mode="prompt"
  *   -c apps.<app>.default_tools_approval_mode="prompt"                 (each app the config read names)
- *   -c apps.<app>.tools.<tool>.approval_mode="prompt"                  (each tool its table names)
+ *   -c apps.<app>.tools={"<tool>"={approval_mode="prompt", approvals_reviewer="user"}, ...}
+ *                                      (the tools its table names)
  *   -c apps.<app>.links.<link>.default_tools_approval_mode="prompt"   (each link its table names)
  *   -c mcp_servers.cowork.enabled=true -c mcp_servers.cowork_hooks.enabled=true
  *   -c mcp_servers.cowork_hooks.command=... args=["hooks"] omit_tools_from=[...]
  *   -c shell_environment_policy.set.<token name>=""                  (each token name)
  *   [-c otel.exporter=... -c otel.headers_helper=... -c otel.tool_result.max_bytes=0]
  *   -c hooks.<Event>=[...]                                            (CODEX_HOOK_DEFINITIONS)
- *   [--add-dir <dir>]... --no-daemon -- <start line>
+ *   [--add-dir <dir>]... --no-daemon -- <start line>                 (the other worktrees, then the Project's extra folders)
  *
  * Every value after `-c` is TOML, so Codex never falls back to reading it as
- * a raw string. The bridge reads the session's token from the folder's
+ * a raw string. Codex 0.175.0 splits a `-c` key on every dot, quoted or not,
+ * so a table's tools go in one inline-table value whose keys are quoted, and
+ * a dotted tool name such as `linear.save_issue` asks first as written. That
+ * value replaces any earlier override of the same table, so it carries all
+ * of a tool's keys, and it merges with the user's config.toml key by key. The bridge reads the session's token from the folder's
  * tokens.json (session-files.ts), so no token is ever an argument; the
  * telemetry token reaches the headers helper through Codex's environment,
  * and the shell_environment_policy lines blank all three names in the
@@ -42,19 +46,24 @@
  *
  * The trust step (codexTrustArgs) passes the ask-first flags, the Linear,
  * GitHub and app prompt overrides with the transport keys before them, the
- * hook definitions and --no-daemon, and
- * no reviewer pin, the session's or an app's: Codex shows its "Hooks need
+ * cowork_hooks server its PermissionRequest hook calls, the hook
+ * definitions and --no-daemon, and no reviewer pin, the session's or an
+ * app's: Codex shows its "Hooks need
  * review" prompt, and no start line runs before Codex trusts them
  * (codex-hook-trust.ts reads that trust before each start). Codex
  * keys that trust on each event's definition and position, never on the
  * other arguments, so the session's own folder and servers stay out of the
  * hooks and a trust holds for every later session of the same Cowork home.
  *
- * A restore or a Resume (codexResumeArgs) runs `codex resume` with the same
- * overrides and no start line: with the conversation's id when the row has
- * one, else with no id, which opens Codex's own picker for the folder. It
- * passes no -m, since the conversation keeps its own model, and the effort
- * only while the row's resume_effort is set.
+ * A restore or a Resume (buildCodexResumeArgs) runs `codex resume` with the
+ * same overrides and no start line: with the conversation's id when the row
+ * has one, else with no id, which opens Codex's own picker for the folder.
+ * Codex 0.173.0 restores the conversation's saved model and effort only when
+ * the resume passes no -m and no -c model, model_provider or
+ * model_reasoning_effort. Any one of them makes Codex take the rest from the
+ * user's config, so a resume by id passes none of them. A resume through the
+ * picker passes the row's resume_effort while it is set, with the agent's
+ * current model as -m beside it.
  *
  * Codex's `--` ends its options, so a start line after it is never an
  * option. A start line is refused when Codex couldn't receive it as written,
@@ -122,7 +131,9 @@ const REFUSED_ARGS = ['--dangerously-bypass-hook-trust'];
    path on every dot, quoted or not, and the override on its first `=`, and
    `codex mcp add` takes letters, digits, `-`, `_`, `:`, `@`, `/` and `.` in
    a server's name. Every one of those but the dot addresses the server as
-   written; a dotted name can't be addressed at all. */
+   written; a dotted server, plugin, app or link name can't be addressed at
+   all. A tool's name is a quoted key inside its table's value (toolsArg()),
+   so it needs none of this. */
 const CODEX_KEY_PART = /^[A-Za-z0-9_:@/-]+$/;
 
 export function isCodexKeyPart(name: string): boolean {
@@ -148,6 +159,10 @@ export interface CodexSessionInput {
   readonly telemetry: SessionTelemetry;
   /* The other repositories' worktrees, each passed as --add-dir. */
   readonly extraDirs: readonly string[];
+  /* The Project's extra folders the launcher checked, without any that is
+     the working folder or a worktree, each passed as --add-dir after
+     extraDirs. */
+  readonly extraFolders: readonly string[];
   /* codexAskFirstArgs() for an agent the user asked to ask first, else none. */
   readonly askFirst: readonly string[];
 }
@@ -162,8 +177,17 @@ export interface CodexLaunchInput extends CodexSessionInput {
 export interface CodexResumeInput extends CodexSessionInput {
   /* The conversation to reopen, or null for Codex's own picker. */
   readonly harnessSessionId: string | null;
-  /* HostedTab.resume_effort: null passes no effort. */
+  /* HostedTab.resume_effort, which only a resume through Codex's picker
+     passes. A resume by id passes no effort and no -m, so Codex restores
+     the conversation's saved model and effort, which the user may have
+     changed with /model (the comment at the top of this file). null passes
+     no effort. */
   readonly resumeEffort: string | null;
+  /* The relaunch answer's model: the agent's current model, which /model in
+     the tab moves (the sidecar's model.changed). It goes as -m only beside
+     the picker's effort, since Codex takes the model from the user's config
+     when a resume passes an effort alone. */
+  readonly model: string | null;
 }
 
 /* A TOML basic string: quote, backslash and every control character but tab
@@ -253,12 +277,22 @@ function assertKeyParts(names: readonly string[]): void {
   if (!names.every(isCodexKeyPart)) throw new Error('A name a Codex launch makes ask first must be a -c key part');
 }
 
-/* `prompt` for a table's default and for each tool its own table names. */
-function promptArgs(prefix: string, names: readonly string[], tools: readonly string[]): string[] {
-  assertKeyParts([...names, ...tools]);
+/* `<prefix>.tools` as one inline table, each tool's name a quoted key, so a
+   dotted name stays one key: `{"<tool>"={<field>="<value>", ...}, ...}`. No
+   tools pass nothing, so the user's table stays as written. */
+function toolsArg(prefix: string, tools: readonly string[], fields: Readonly<Record<string, string>>): string[] {
+  if (tools.length === 0) return [];
+  const value = Object.entries(fields).map(([key, field]) => `${key}=${tomlString(field)}`).join(', ');
+  return config(`${prefix}.tools`, `{${tools.map((tool) => `${tomlString(tool)}={${value}}`).join(', ')}}`);
+}
+
+/* `prompt` for a table's default and for each tool its own table names,
+   with `fields` beside each tool's mode. */
+function promptArgs(prefix: string, names: readonly string[], tools: readonly string[], fields: Readonly<Record<string, string>> = {}): string[] {
+  assertKeyParts(names);
   return [
     ...config(`${prefix}.default_tools_approval_mode`, '"prompt"'),
-    ...tools.flatMap((tool) => config(`${prefix}.tools.${tool}.approval_mode`, '"prompt"')),
+    ...toolsArg(prefix, tools, { approval_mode: 'prompt', ...fields }),
   ];
 }
 
@@ -358,12 +392,13 @@ function askServerArgs(servers: readonly CodexAskServer[]): string[] {
    each app a layer or an enabled plugin names, with each of its links and
    tools. Codex 0.175.0 takes a tool's mode, then its link's, then its
    app's, then `_default`'s, and the top-level `apps` over a plugin's, so no
-   "approve" of theirs outranks these. */
-function appArgs(apps: readonly CodexApp[]): string[] {
+   "approve" of theirs outranks these. `toolFields`: what each tool's table
+   carries beside its mode, a session's reviewer pin (reviewerArgs()). */
+function appArgs(apps: readonly CodexApp[], toolFields: Readonly<Record<string, string>> = {}): string[] {
   return [
     ...config('apps._default.default_tools_approval_mode', '"prompt"'),
     ...apps.flatMap((app) => [
-      ...promptArgs(`apps.${app.id}`, [app.id, ...app.links], app.tools),
+      ...promptArgs(`apps.${app.id}`, [app.id, ...app.links], app.tools, toolFields),
       ...app.links.flatMap((link) => config(`apps.${app.id}.links.${link}.default_tools_approval_mode`, '"prompt"')),
     ]),
   ];
@@ -374,18 +409,20 @@ function appArgs(apps: readonly CodexApp[]): string[] {
    write, or a Linear, GitHub or ChatGPT app tool for them. For an app's tool,
    Codex 0.175.0 takes the tool's reviewer, then its link's, then its app's,
    then `apps._default`'s, before the session's, so each of those is pinned
-   too. */
+   too: each tool's pin sits in its app's tools table (appArgs()), which
+   replaces any earlier override of that table. */
+const USER_REVIEWER = { approvals_reviewer: 'user' } as const;
+
 function reviewerArgs(apps: readonly CodexApp[]): string[] {
   const user = '"user"';
   return [
     ...config('approvals_reviewer', user),
     ...config('apps._default.approvals_reviewer', user),
     ...apps.flatMap((app) => {
-      assertKeyParts([app.id, ...app.links, ...app.tools]);
+      assertKeyParts([app.id, ...app.links]);
       return [
         ...config(`apps.${app.id}.approvals_reviewer`, user),
         ...app.links.flatMap((link) => config(`apps.${app.id}.links.${link}.approvals_reviewer`, user)),
-        ...app.tools.flatMap((tool) => config(`apps.${app.id}.tools.${tool}.approvals_reviewer`, user)),
       ];
     }),
   ];
@@ -412,9 +449,23 @@ export function codexSessionArg(sessionFolder: string): string {
   return `mcp_servers.${COWORK_MCP_SERVER}.args=${tomlArray([sessionFolder])}`;
 }
 
+/* The bridge's hook mode, which the PermissionRequest hook of
+   codexHookDefinitions() calls: a launch and the trust step both define it,
+   since Codex fails a hook whose server it doesn't know. The hook mode reads
+   no session folder or token, so it runs before Cowork starts the agent. */
+function hooksServerArgs(accountHome: string): string[] {
+  return [
+    ...config(`mcp_servers.${COWORK_HOOKS_SERVER}.enabled`, 'true'),
+    ...config(`mcp_servers.${COWORK_HOOKS_SERVER}.command`, tomlString(coworkMcpPath(accountHome))),
+    ...config(`mcp_servers.${COWORK_HOOKS_SERVER}.args`, tomlArray(['hooks'])),
+    ...config(`mcp_servers.${COWORK_HOOKS_SERVER}.omit_tools_from`, tomlArray(['direct', 'deferred', 'code_mode'])),
+  ];
+}
+
 function sessionArgs(input: CodexSessionInput): string[] {
   if (!isAbsolute(input.accountHome) || !isAbsolute(input.sessionFolder)) throw new Error('Codex paths must be absolute');
-  for (const dir of input.extraDirs) {
+  const added = [...input.extraDirs, ...input.extraFolders];
+  for (const dir of added) {
     if (!isAbsolute(dir) || dir.includes('\0')) throw new Error('Each --add-dir must be an absolute path');
   }
   const mcp = tomlString(coworkMcpPath(input.accountHome));
@@ -427,19 +478,16 @@ function sessionArgs(input: CodexSessionInput): string[] {
     ...config(`mcp_servers.${COWORK_MCP_SERVER}.default_tools_approval_mode`, '"approve"'),
     ...COWORK_WRITE_TOOLS.flatMap((tool) => config(`mcp_servers.${COWORK_MCP_SERVER}.tools.${tool}.approval_mode`, '"prompt"')),
     ...askServerArgs(input.askServers),
-    ...appArgs(input.apps),
+    ...appArgs(input.apps, USER_REVIEWER),
     /* A user server of the same name merges into Cowork's entries key by
        key; codexConfigChecks() refuses one, and these keep both on. */
     ...config(`mcp_servers.${COWORK_MCP_SERVER}.enabled`, 'true'),
-    ...config(`mcp_servers.${COWORK_HOOKS_SERVER}.enabled`, 'true'),
-    ...config(`mcp_servers.${COWORK_HOOKS_SERVER}.command`, mcp),
-    ...config(`mcp_servers.${COWORK_HOOKS_SERVER}.args`, tomlArray(['hooks'])),
-    ...config(`mcp_servers.${COWORK_HOOKS_SERVER}.omit_tools_from`, tomlArray(['direct', 'deferred', 'code_mode'])),
+    ...hooksServerArgs(input.accountHome),
     ...CODEX_TOKEN_ENV_NAMES.flatMap((name) => config(`shell_environment_policy.set.${name}`, '""')),
     ...telemetryArgs(input.accountHome, input.telemetry),
     ...codexHookDefinitions(input.accountHome),
   ];
-  for (const dir of input.extraDirs) args.push('--add-dir', dir);
+  for (const dir of added) args.push('--add-dir', dir);
   args.push('--no-daemon');
   return args;
 }
@@ -469,9 +517,15 @@ export function buildCodexArgs(input: CodexLaunchInput): CodexArgsResult {
 export function buildCodexResumeArgs(input: CodexResumeInput): CodexArgsResult {
   const id = input.harnessSessionId;
   if (id !== null && !CODEX_CONVERSATION_ID_PATTERN.test(id)) throw new Error('A Codex conversation id must be a lowercase UUID');
-  const effort = effortArgs(input.resumeEffort);
+  /* The model and the effort go together or not at all (the comment at
+     the top of this file). */
+  const effortLevel = id === null ? input.resumeEffort : null;
+  const modelName = effortLevel === null ? null : input.model;
+  if (modelName !== null && !MODEL_ID_PATTERN.test(modelName)) return { ok: false, refused: 'model' };
+  const effort = effortArgs(effortLevel);
   if (!effort.ok) return effort;
-  return { ok: true, args: checked(['resume', ...effort.args, ...sessionArgs(input), ...(id === null ? [] : [id])]) };
+  const model = modelName === null ? [] : ['-m', modelName];
+  return { ok: true, args: checked(['resume', ...model, ...effort.args, ...sessionArgs(input), ...(id === null ? [] : [id])]) };
 }
 
 /* What the trust step passes past Cowork's hook definitions. */
@@ -479,13 +533,14 @@ export type CodexTrustInput = Pick<CodexSessionInput, 'accountHome' | 'askServer
 
 /* The trust step: the agent's ask-first flags, its Linear, GitHub and
    ChatGPT app prompt overrides with any server's transport key before its
-   prompts, Cowork's hook definitions, and no start line. It passes no
-   Cowork server, token or reviewer pin. Codex hashes
-   each hook alone, so the overrides before the hooks don't change its
-   trust. */
+   prompts, the cowork_hooks server, Cowork's hook definitions, and no start
+   line. It passes no Cowork tools server, session folder, token or reviewer
+   pin. Codex hashes each hook alone, so the overrides before the hooks don't
+   change its trust. */
 export function codexTrustArgs(input: CodexTrustInput): string[] {
   if (!isAbsolute(input.accountHome)) throw new Error('Codex paths must be absolute');
   return checked([
-    ...input.askFirst, ...askServerArgs(input.askServers), ...appArgs(input.apps), ...codexHookDefinitions(input.accountHome), '--no-daemon',
+    ...input.askFirst, ...askServerArgs(input.askServers), ...appArgs(input.apps), ...hooksServerArgs(input.accountHome),
+    ...codexHookDefinitions(input.accountHome), '--no-daemon',
   ]);
 }

@@ -20,12 +20,14 @@ const launch = vi.hoisted(() => {
     endAgent: vi.fn<(sessionId: string, askIds: readonly string[] | null) => Promise<EndAgentResult>>(
       async () => ({ ok: true })),
     readMemory: vi.fn(async (): Promise<FactoryMemoryReading | null> => host.memory),
+    stopAll: vi.fn(async () => true),
+    stopAllNow: vi.fn(async () => true),
   };
   return host;
 });
 vi.mock('../../../platform/host', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../../platform/host')>(),
-  factoryLaunch: { endAgent: launch.endAgent, readMemory: launch.readMemory },
+  factoryLaunch: { endAgent: launch.endAgent, readMemory: launch.readMemory, stopAll: launch.stopAll, stopAllNow: launch.stopAllNow },
 }));
 
 class Stream extends EventTarget {
@@ -70,9 +72,9 @@ function board(): InboxSnapshot {
         watch_action_code: 'open_terminal' }),
       agent('i1', 'wi_2', { name: 'answer-2', flow_agent: 'answer', group: 'idle', state: 'waiting_outside',
         state_since: minutesAgo(180), line_code: 'waiting_outside',
-        line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: 'CI on PR #815', until: minutesAgo(-10) } }),
+        line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: 'CI on PR #815', until: minutesAgo(-10), cause: null } }),
       agent('i2', 'wi_3', { name: 'build-3', group: 'idle', state: 'idle', state_since: minutesAgo(5), line_code: 'wait_ended',
-        line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: 'CI on PR #809', until: null } }),
+        line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: 'CI on PR #809', until: null, cause: null } }),
       agent('s1', 'wi_3', { name: 'pr-review-3', flow_agent: 'pr_review', group: 'stopped', state: 'stopped', line_code: 'stopped',
         state_since: minutesAgo(60), watch_level: 'agent_list', watch_cause: 'sidecar_restarted',
         watch_codes: ['asks_in_terminal', 'chat_unavailable'], watch_action_code: 'open_terminal' }),
@@ -120,6 +122,8 @@ beforeEach(() => {
   launch.memory = { level: 'normal', swap: '0.00M' };
   launch.endAgent.mockClear().mockImplementation(async () => ({ ok: true }));
   launch.readMemory.mockClear().mockImplementation(async () => launch.memory);
+  launch.stopAll.mockClear().mockImplementation(async () => true);
+  launch.stopAllNow.mockClear().mockImplementation(async () => true);
   vi.mocked(authFetch).mockImplementation(async (url: RequestInfo | URL, init?: RequestInit) => {
     const path = String(url);
     if (path.endsWith('/factory/state')) return json(state, stateStatus);
@@ -156,12 +160,12 @@ afterEach(() => { vi.resetAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers();
 
 const onOpenCoordinator = vi.fn();
 
-function Window({ storeKey = 'account-1', canOpenCoordinator, revealAgent, models }: {
+function Window({ storeKey = 'account-1', canOpenCoordinator, revealAgent, models, serverOnline = true }: {
   storeKey?: string; canOpenCoordinator?: (projectId: string) => boolean; revealAgent?: { id: string };
-  models?: ModelPickerSource[];
+  models?: ModelPickerSource[]; serverOnline?: boolean;
 }) {
   const { load } = useFactoryInbox({ enabled: true, storeKey, onOpen: () => {} });
-  return <FactoryAgentsView load={load} storeKey={storeKey} serverOnline onOpenCoordinator={onOpenCoordinator}
+  return <FactoryAgentsView load={load} storeKey={storeKey} serverOnline={serverOnline} onOpenCoordinator={onOpenCoordinator}
     canOpenCoordinator={canOpenCoordinator} revealAgent={revealAgent} projectName={id => (id === 'p1' ? 'general' : undefined)}
     models={models} />;
 }
@@ -223,6 +227,71 @@ describe('the Agents list', () => {
     expect(row('e1')).not.toHaveTextContent('Asks show in its terminal');
   });
 
+  it('keeps the last state and drops live Codex watch while the sidecar is disconnected', async () => {
+    state.sessions = [
+      agent('codex', 'wi_1', { harness: 'codex_tab' }),
+      agent('stopped', 'wi_1', { harness: 'codex_tab', state: 'stopped', line_code: 'stopped', group: 'stopped' }),
+      agent('ended', 'wi_1', { harness: 'codex_tab', state: 'done', line_code: 'done', group: 'ended' }),
+      agent('claude', 'wi_1'),
+    ];
+    const view = render(<Window />);
+    await screen.findByRole('region', { name: 'Working' });
+    await openStream();
+    await userEvent.click(screen.getByRole('button', { name: /^Ended\s*1$/ }));
+    const unavailable = 'Asks show in its terminal · chat view and cost unavailable';
+    expect(row('codex')).not.toHaveTextContent(unavailable);
+    stateStatus = 503;
+    await act(async () => { Stream.instances[0].onerror?.(); });
+    view.rerender(<Window serverOnline={false} />);
+    expect(row('codex')).toHaveTextContent(unavailable);
+    expect(within(row('codex')).getByRole('button', { name: 'Open Terminal' })).toBeVisible();
+    expect(group('Working')).toContainElement(row('codex'));
+    for (const id of ['claude', 'stopped', 'ended']) expect(row(id)).not.toHaveTextContent('cost unavailable');
+
+    stateStatus = 200;
+    view.rerender(<Window />);
+    expect(row('codex')).toHaveTextContent(unavailable);
+    state = { ...state, as_of_seq: state.as_of_seq + 1, sessions: state.sessions.map((agent): InboxAgent => agent.session_id === 'codex'
+      ? { ...agent, state: 'idle', group: 'idle', line_code: 'idle' } : agent) };
+    await waitFor(() => expect(Stream.instances[1]).toBeDefined(), { timeout: 2_000 });
+    await openStream(1);
+    expect(group('Idle')).toContainElement(row('codex'));
+    expect(row('codex')).not.toHaveTextContent(unavailable);
+  });
+
+  it("shows a Codex tab's trust prompt, its telemetry-only coverage and its failed exit, each with Open Terminal", async () => {
+    /* As cowork-server's SessionRow gives a Codex tab below full watch. */
+    const codex: Partial<InboxAgent> = {
+      harness: 'codex_tab', watch_level: 'none', watch_codes: ['asks_in_terminal', 'chat_unavailable', 'cost_unavailable'],
+      watch_action_code: 'open_terminal',
+    };
+    state.sessions = [
+      agent('trust', 'wi_1', {
+        ...codex, group: 'needs_you', state: 'waiting_on_trust', line_code: 'waiting_on_trust', action_code: 'open_terminal',
+      }),
+      agent('telemetry', 'wi_1', { ...codex, watch_level: 'telemetry', watch_cause: 'no_hooks' }),
+      agent('exited', 'wi_1', {
+        ...codex, group: 'stopped', state: 'failed', line_code: 'failed_exit',
+        line_args: { exit_code: 1, background_tasks: 0, recurring_crons: 0, reason: null, until: null, cause: null },
+      }),
+    ];
+    render(<Window />);
+    await screen.findByRole('region', { name: 'Needs you' });
+
+    expect(group('Needs you')).toContainElement(row('trust'));
+    expect(within(row('trust')).getByText('Answer the trust prompt in its terminal')).toBeVisible();
+    expect(row('trust')).not.toHaveTextContent('Asks show in its terminal');
+    expect(group('Working')).toContainElement(row('telemetry'));
+    expect(within(row('telemetry')).getByText('Asks show in its terminal: Codex doesn’t trust Cowork’s hooks yet; '
+      + 'trust them in /hooks · chat view and cost unavailable')).toBeVisible();
+    expect(group('Stopped')).toContainElement(row('exited'));
+    expect(within(row('exited')).getByText('Failed: it exited with code 1')).toBeVisible();
+    expect(row('exited')).not.toHaveTextContent('/hooks');
+    for (const id of ['trust', 'telemetry', 'exited']) {
+      expect(within(row(id)).getByRole('button', { name: 'Open Terminal' })).toBeVisible();
+    }
+  });
+
   it("names this Mac's memory pressure from desktop main's reading", async () => {
     launch.memory = { level: 'warning', swap: '512.00M' };
     await loaded();
@@ -275,7 +344,7 @@ describe('the Agents list', () => {
   it('shows the day a wait ended when it ended before today', async () => {
     const ended = minutesAgo(3 * 24 * 60);
     state = snapshot({ sessions: [agent('i2', null, { name: 'build-3', group: 'idle', state: 'idle', state_since: ended,
-      line_code: 'wait_ended', line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: 'CI', until: null } })] });
+      line_code: 'wait_ended', line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: 'CI', until: null, cause: null } })] });
     render(<Window />);
     await screen.findByRole('region', { name: 'Idle' });
     expect(row('i2')).toHaveTextContent(new Date(ended).toLocaleDateString('en', { weekday: 'short' }));
@@ -655,6 +724,31 @@ describe("the Agents list's saved view", () => {
     view.rerender(<Window storeKey="account-2" />);
     await waitFor(() => expect(screen.getByRole('combobox', { name: 'Harness' })).toHaveTextContent('Codex'));
     expect(screen.getByRole('combobox', { name: 'Work item' })).toHaveTextContent('All work items');
+  });
+});
+
+describe("the Agents list's Stop all", () => {
+  it('sits on the title line after Show cost, and opens its dialog, which Cancel closes without stopping anything', async () => {
+    await loaded();
+    const showCost = screen.getByRole('switch', { name: 'Show cost' });
+    const stopAll = screen.getByRole('button', { name: 'Stop all' });
+    expect(showCost.compareDocumentPosition(stopAll) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await userEvent.click(stopAll);
+    const dialog = await screen.findByRole('dialog', { name: 'Stop all agents?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Stop all agents?' })).toBeNull());
+    expect(launch.stopAll).not.toHaveBeenCalled();
+    expect(launch.stopAllNow).not.toHaveBeenCalled();
+  });
+
+  it('stops every agent from its dialog with Stop all, once, and closes it', async () => {
+    await loaded();
+    await userEvent.click(screen.getByRole('button', { name: 'Stop all' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Stop all agents?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Stop all' }));
+    expect(launch.stopAll).toHaveBeenCalledOnce();
+    expect(launch.stopAllNow).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Stop all agents?' })).toBeNull());
   });
 });
 

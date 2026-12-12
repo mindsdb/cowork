@@ -52,7 +52,9 @@
     "actions": "Agent actions",
     "tabLater": "This agent opens in its agent tab once Factory has tabs.",
     "deleteRecords": "Delete records…",
-    "deleteRecordsOnceStopped": "Delete records… (once it stops)"
+    "deleteRecordsOnceStopped": "Delete records… (once it stops)",
+    "stop": "Stop",
+    "stopHint": "Writes a note on where it is, then stops. You can resume it any time."
   },
   "time": {
     "waiting": "waiting {time}",
@@ -64,6 +66,8 @@
     "recordsDeleted": "records deleted"
   },
   "line": {
+    "codexMayRetry": "Model request failed, Codex may retry",
+    "endedByUser": "Ended",
     "starting": "Starting…",
     "waitingOnTrust": "Answer the trust prompt in its terminal",
     "waitingOnApproval": "Approve your organization’s managed settings in its terminal",
@@ -87,6 +91,7 @@
     "recordsDeleted": "Records deleted · its findings and PRs stay"
   },
   "watch": {
+    "trustCodexHooks": "Codex doesn’t trust Cowork’s hooks yet; trust them in /hooks",
     "asksInTerminal": "Asks show in its terminal",
     "chatAndCost": "chat view and cost unavailable",
     "chat": "chat view unavailable",
@@ -158,5 +163,12 @@
     "claude_code": "Claude Code",
     "codex_engine": "Codex",
     "codex_tab": "Codex · your sign-in"
+  },
+  "stopAll": {
+    "action": "Stop all",
+    "title": "Stop all agents?",
+    "body": "Each agent writes a note on where it is, then stops, and the coordinator stops too. Resuming any agent brings the coordinator back first.",
+    "stopNowCaption": "Stops every agent right away, without the notes.",
+    "failed": "Cowork couldn’t stop the agents. Try again."
   }
 }

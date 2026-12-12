@@ -135,7 +135,11 @@
     "header": "Cowork wurde um {time} unerwartet beendet. {count, plural, one {# Agent war geöffnet.} other {# Agenten waren geöffnet.}}",
     "dismiss": "Ausblenden",
     "back": "Wieder da",
-    "backIdle": "Wieder da, inaktiv"
+    "backIdle": "Wieder da, inaktiv",
+    "extraFolder": "Konnte nicht zurückkommen: {folder} fehlt oder kann nicht verwendet werden. Stellen Sie ihn wieder her oder nehmen Sie ihn von der Liste, und wählen Sie dann „Erneut versuchen“.",
+    "retry": "Erneut versuchen",
+    "projectSettings": "Projekteinstellungen",
+    "notBack": "{count, plural, one {Ein Agent konnte nicht zurückkommen} other {# Agenten konnten nicht zurückkommen}}"
   },
   "page": {
     "details": "Details",

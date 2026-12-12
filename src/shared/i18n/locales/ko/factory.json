@@ -364,6 +364,7 @@
       "engineFailed": "Cowork에서 승인을 시작하지 못했습니다",
       "questionCanceled": "엔진이 질문을 취소했습니다",
       "planRevised": "계획 수정됨",
+      "conversationChanged": "대화가 전환됨",
       "notStarted": "시작 안 함",
       "workItemChanged": "시작 안 함: 작업 항목이 변경됨",
       "workItemClosed": "시작 안 함: 작업 항목이 종료됨",
@@ -473,7 +474,29 @@
     "kindsLoading": "작업 유형을 불러오는 중…",
     "kindsFailed": "이 프로젝트의 작업 유형을 불러올 수 없습니다.",
     "editKinds": "이 프로젝트의 설정 편집",
-    "notFound": "이 프로젝트는 더 이상 존재하지 않습니다."
+    "notFound": "이 프로젝트는 더 이상 존재하지 않습니다.",
+    "extraFolders": {
+      "title": "추가 폴더",
+      "lead": "이 프로젝트의 모든 에이전트가 이 폴더를 읽고 쓸 수 있습니다.",
+      "none": "추가 폴더가 없습니다. 에이전트는 자신의 워크트리만 사용합니다.",
+      "loading": "추가 폴더를 불러오는 중…",
+      "loadFailed": "이 프로젝트의 추가 폴더를 불러오지 못했습니다.",
+      "add": "추가 폴더 추가",
+      "remove": "제거",
+      "removeFolder": "{folder} 제거",
+      "warning": "Claude Code 에이전트는 해당 폴더의 CLAUDE.md와 규칙도 읽고, 스킬, 명령, 하위 에이전트, 그리고 .claude/settings.json이 활성화한 플러그인도 불러옵니다.",
+      "full": "한 프로젝트에는 추가 폴더를 최대 {count}개까지 둘 수 있습니다.",
+      "refusals": {
+        "folder_not_absolute": "{folder}은(는) 폴더의 전체 경로가 아닙니다. 폴더를 다시 선택하세요.",
+        "folder_missing": "{folder}이(가) 없거나 Cowork가 열 수 없습니다. 이 Mac에 있는 폴더를 선택하세요.",
+        "not_a_folder": "{folder}은(는) 파일입니다. 폴더를 선택하세요.",
+        "inside_private_storage": "{folder}은(는) Cowork의 데이터 폴더이거나 그 안의 폴더입니다. 본인의 폴더를 선택하세요.",
+        "contains_private_storage": "{folder}에 Cowork의 데이터 폴더가 들어 있어 에이전트가 Cowork 자체 데이터를 바꿀 수 있습니다. 더 작은 폴더를 선택하세요.",
+        "user_config_folder": "{folder}에 에이전트 설정이나 키가 들어 있어 에이전트가 모든 세션이 불러오는 내용을 바꿀 수 있습니다. 다른 폴더를 선택하세요.",
+        "overlaps_project_folder": "{folder}은(는) 프로젝트 폴더나 Cowork의 워크트리 폴더이거나, 이를 포함하거나, 그 안에 있습니다. 에이전트는 그곳에서 자신의 워크트리로 작업합니다. 다른 폴더를 선택하세요.",
+        "unsupported_characters": "{folder}에 Cowork가 에이전트에게 넘길 수 없는 문자(* ? [ ] 또는 \")가 있습니다. 폴더 이름을 바꾸거나 다른 폴더를 선택하세요."
+      }
+    }
   },
   "health": {
     "title": "상태",
@@ -601,7 +624,11 @@
     "resume": "재개",
     "resumeFailed": "이 에이전트를 재개하지 못했습니다.",
     "trustHooks": "Codex는 Cowork의 후크를 신뢰한 뒤에만 git push와 GitHub 쓰기 전에 매번 묻습니다. Codex에서 ‘Trust all and continue’를 선택하거나 /hooks에서 신뢰한 다음 다시 시작하세요. Codex가 시작 줄 없이 열렸습니다.",
+    "trustHooksResume": "Codex는 Cowork의 후크를 신뢰한 뒤에만 git push와 GitHub 쓰기 전에 매번 묻습니다. Codex에서 ‘Trust all and continue’를 선택하거나 /hooks에서 신뢰한 다음 다시 시작하세요. 다시 시작하면 그 대화를 재개합니다.",
     "trustHooksNotListed": "Codex의 후크가 꺼져 있거나 로드되지 않았습니다. Codex에 Cowork의 후크가 하나도 표시되지 않아 git push나 GitHub 쓰기 전에 물을 수 없습니다. Codex의 config.toml에서 후크를 켠 다음 다시 시작하세요. Codex가 시작 줄 없이 열렸습니다.",
+    "trustHooksNotListedResume": "Codex의 후크가 꺼져 있거나 로드되지 않았습니다. Codex에 Cowork의 후크가 하나도 표시되지 않아 git push나 GitHub 쓰기 전에 물을 수 없습니다. Codex의 config.toml에서 후크를 켠 다음 다시 시작하세요. 다시 시작하면 그 대화를 재개합니다.",
+    "trustHooksNoWriteAsks": "Codex는 Cowork의 후크를 신뢰한 뒤에만 실행합니다. Codex에서 ‘Trust all and continue’를 선택하거나 /hooks에서 신뢰한 다음 다시 시작하세요. Cowork가 이 에이전트용 워크트리를 만들지 않았으므로, 여기서는 Codex가 git push나 GitHub 쓰기 전에 묻지 않습니다. Codex가 시작 줄 없이 열렸습니다.",
+    "trustHooksNoWriteAsksResume": "Codex는 Cowork의 후크를 신뢰한 뒤에만 실행합니다. Codex에서 ‘Trust all and continue’를 선택하거나 /hooks에서 신뢰한 다음 다시 시작하세요. Cowork가 이 에이전트용 워크트리를 만들지 않았으므로, 여기서는 Codex가 git push나 GitHub 쓰기 전에 묻지 않습니다. 다시 시작하면 그 대화를 재개합니다.",
     "startAgain": "다시 시작",
     "startAgainFailed": "이 에이전트를 다시 시작하지 못했습니다.",
     "startAgainUntrusted": "Codex가 아직 Cowork의 후크를 신뢰하지 않습니다. Codex에서 신뢰한 다음 다시 시작하세요.",
@@ -621,7 +648,8 @@
       "auto": "자동 모드",
       "dontAsk": "묻지 않음 모드",
       "bypassPermissions": "권한 우회"
-    }
+    },
+    "resumeExtraFolder": "재개하지 못했습니다: {folder}이(가) 없거나 사용할 수 없습니다. 폴더를 되돌려 놓거나 프로젝트 설정에서 목록에서 빼세요."
   },
   "quitDialog": {
     "title": "Cowork를 종료하시겠습니까?",
@@ -646,7 +674,7 @@
       "codex_below_minimum": "이 탭을 모두 기록하려면 Codex를 업데이트하세요",
       "codex_folder_untrusted": "Codex가 이 저장소를 신뢰하지 않습니다",
       "codexFolderUntrustedBody": "Codex는 신뢰하지 않는 폴더의 규칙을 불러오지 않으므로 git push와 gh 쓰기 전에 Cowork가 보내는 요청이 전달되지 않습니다. Codex에서 저장소를 신뢰한 다음 다시 시도하세요.",
-      "codex_folder_trust_unknown": "탭이 열릴 때 Codex가 이 저장소를 신뢰할지 묻습니다. ‘Trust and continue’를 선택하세요. 그러지 않으면 git push와 gh 쓰기 전에 Cowork가 보내는 요청이 전달되지 않습니다.",
+      "codex_folder_trust_unknown": "탭이 열릴 때 Codex가 이 폴더를 신뢰할지 묻습니다. ‘Trust and continue’를 선택하세요. Codex는 신뢰하는 폴더에서만 git push와 gh 쓰기 전에 Cowork가 보내는 요청을 불러옵니다.",
       "codex_project_config_untrusted": "{file}에서 {name}을(를) 추가하지만 Codex가 아직 이 저장소를 신뢰하지 않습니다",
       "codexProjectConfigUntrustedBody": "Codex는 신뢰하는 저장소에서만 그 서버를 불러오므로, 그 전에는 Cowork가 그 서버가 먼저 묻도록 할 수 없습니다. Codex에서 저장소를 열고 ‘Trust and continue’를 선택한 다음 다시 시도하세요.",
       "codex_project_server_url_private": "{file}에서 비밀 정보가 들어 있을 수 있는 URL로 {name}을(를) 추가합니다",
@@ -698,7 +726,10 @@
       "launch_failed": "{agent}이(가) 시작되지 않았습니다: {reason}.",
       "project_not_found": "이 Cowork 프로젝트가 더 이상 없어 {agent}이(가) 시작되지 않았습니다.",
       "coordinator_running": "이 프로젝트에서 {agent}이(가) 이미 실행 중입니다.",
-      "worktree_busy": "다른 에이전트가 이 브랜치 폴더에서 작업 중입니다. 유휴 상태가 되면 시작하세요."
+      "worktree_busy": "다른 에이전트가 이 브랜치 폴더에서 작업 중입니다. 유휴 상태가 되면 시작하세요.",
+      "extra_folder_unavailable": "이 프로젝트의 추가 폴더 중 하나가 없거나, 이동되었거나, 읽을 수 없어 {agent}이(가) 시작되지 않았습니다.",
+      "extraFolderTitle": "추가 폴더를 사용할 수 없습니다: {folder}",
+      "extraFolderBody": "이 폴더가 없거나 사용할 수 없는 동안 {agent}을(를) 시작할 수 없습니다. 폴더를 되돌려 놓거나 프로젝트 설정에서 목록에서 제거하세요."
     },
     "failed": {
       "config_unreadable": "Cowork에서 에이전트의 권한 설정을 읽지 못했습니다",
@@ -716,8 +747,10 @@
       "branch_missing": "Cowork가 이번 시작 전에 작업 항목의 브랜치를 만들지 않았습니다",
       "port_name_reserved": "프로젝트 포트 이름이 에이전트에 필요한 변수를 대체하게 됩니다",
       "permission_changed": "이 카드가 표시된 뒤 코드 프로젝트의 권한 모드가 바뀌었습니다",
-      "sideload_unconfirmed": "스킬과 Cowork의 도구 없이 시작될 예정이었지만 이번 시작에서 그 이유가 표시되지 않았습니다. 경고를 보려면 다시 시작하세요"
-    }
+      "sideload_unconfirmed": "스킬과 Cowork의 도구 없이 시작될 예정이었지만 이번 시작에서 그 이유가 표시되지 않았습니다. 경고를 보려면 다시 시작하세요",
+      "extra_folder_unavailable": "프로젝트의 추가 폴더 중 하나가 없거나, 이동되었거나, 읽을 수 없습니다"
+    },
+    "projectSettings": "프로젝트 설정"
   },
   "workspace": {
     "splitRight": "오른쪽으로 분할",
@@ -797,7 +830,21 @@
       "stop_pending_ask": "이 도구가 완료되면 중지합니다",
       "stop_pending_limit": "중지 대기 중입니다. 터미널에 ‘Continuing automatically’가 표시되면 그곳에서 Esc 키를 눌러 취소하세요.",
       "stopped_then_sent": "중지한 후 다음 메시지를 보냈습니다",
-      "stopped": "중지됨"
+      "stopped": "중지됨",
+      "stopping_wrap_up": "중지 중… 메모 작성 중",
+      "stop_wrap_up_waits_ask": "마무리가 이 요청을 기다리는 중",
+      "stop_wrap_up_waits_limit": "마무리가 사용 한도가 끝나기를 기다리는 중",
+      "stop_wrap_up_unfinished": "마무리가 끝나지 않음",
+      "stop_wrap_up_waits_draft": "마무리가 터미널에 있는 보내지 않은 텍스트를 기다리는 중",
+      "stop_wrap_up_typed_not_sent": "마무리를 입력했지만 보내지 않았습니다. 에이전트의 터미널에서 Enter 키를 누르거나 지금 중지를 사용하세요.",
+      "stop_wrap_up_waits_outside": "대기가 끝나면 메모를 작성하고 중지합니다",
+      "stopped_wrote_note": "{time}에 중지됨 · 메모를 작성함",
+      "stopped_no_note": "중지됨, 메모 없음"
+    },
+    "wrapUpCauses": {
+      "background_tasks": "마무리가 끝나지 않음: 메모를 작성하기 전에 백그라운드 작업을 실행 중인 채로 두었습니다",
+      "recurring_crons": "마무리가 끝나지 않음: 메모를 작성하기 전에 반복 작업을 예약했습니다",
+      "waiting_set": "마무리가 끝나지 않음: 메모를 작성하기 전에 대기를 설정했습니다"
     }
   },
   "tray": {
@@ -838,20 +885,20 @@
       "idleNoItem": "이 페이지를 작성한 에이전트입니다. 유휴 상태이므로 메모가 입력으로 들어갑니다.",
       "working": "{item}에서 이 페이지를 작성한 에이전트 · 작업 중: 다음 단계에서 읽습니다",
       "workingNoItem": "이 페이지를 작성한 에이전트 · 작업 중: 다음 단계에서 읽습니다",
-      "needs_you": "{item}에서 이 페이지를 작성한 에이전트 · 응답 대기 중: 메모는 트레이에 남습니다",
-      "needs_youNoItem": "이 페이지를 작성한 에이전트 · 응답 대기 중: 메모는 트레이에 남습니다",
-      "stopped": "{item}에서 이 페이지를 작성한 에이전트 · 중지됨: 메모는 트레이에 남습니다",
-      "stoppedNoItem": "이 페이지를 작성한 에이전트 · 중지됨: 메모는 트레이에 남습니다",
-      "no_input_state": "{item}에서 이 페이지를 작성한 에이전트 · 지금 입력을 받을 수 없음: 메모는 트레이에 남습니다",
-      "no_input_stateNoItem": "이 페이지를 작성한 에이전트 · 지금 입력을 받을 수 없음: 메모는 트레이에 남습니다",
-      "tab_gone": "{item}에서 이 페이지를 작성한 에이전트 · 터미널이 종료됨: 메모는 트레이에 남습니다",
-      "tab_goneNoItem": "이 페이지를 작성한 에이전트 · 터미널이 종료됨: 메모는 트레이에 남습니다",
-      "paused": "{item}에서 이 페이지를 작성한 에이전트 · 브랜치 폴더가 없어 일시 중지됨: 메모는 트레이에 남습니다",
-      "pausedNoItem": "이 페이지를 작성한 에이전트 · 브랜치 폴더가 없어 일시 중지됨: 메모는 트레이에 남습니다",
-      "restarted": "{item}에서 이 페이지를 작성한 에이전트 · 실행 중에 Cowork가 다시 시작됨: 탭에 유휴 상태로 표시될 때만 메모가 입력되고, 그렇지 않으면 트레이에 남습니다",
-      "restartedNoItem": "이 페이지를 작성한 에이전트 · 실행 중에 Cowork가 다시 시작됨: 탭에 유휴 상태로 표시될 때만 메모가 입력되고, 그렇지 않으면 트레이에 남습니다",
-      "unwatched": "{item}에서 이 페이지를 작성한 에이전트 · Cowork가 언제 입력을 받을 수 있는지 알 수 없음: 메모는 트레이에 남습니다",
-      "unwatchedNoItem": "이 페이지를 작성한 에이전트 · Cowork가 언제 입력을 받을 수 있는지 알 수 없음: 메모는 트레이에 남습니다",
+      "needs_you": "{item}에서 이 페이지를 작성한 에이전트 · 응답 대기 중: 응답할 때까지 메모는 에이전트의 대기열에서 기다립니다",
+      "needs_youNoItem": "이 페이지를 작성한 에이전트 · 응답 대기 중: 응답할 때까지 메모는 에이전트의 대기열에서 기다립니다",
+      "stopped": "{item}에서 이 페이지를 작성한 에이전트 · 재개될 때까지 중지됨: 메모는 에이전트의 대기열에서 기다립니다",
+      "stoppedNoItem": "이 페이지를 작성한 에이전트 · 재개될 때까지 중지됨: 메모는 에이전트의 대기열에서 기다립니다",
+      "no_input_state": "{item}에서 이 페이지를 작성한 에이전트 · 지금 입력을 받을 수 없음: 메모는 에이전트의 대기열에서 기다립니다",
+      "no_input_stateNoItem": "이 페이지를 작성한 에이전트 · 지금 입력을 받을 수 없음: 메모는 에이전트의 대기열에서 기다립니다",
+      "tab_gone": "{item}에서 이 페이지를 작성한 에이전트 · 터미널이 사라짐: 메모는 트레이에 남습니다",
+      "tab_goneNoItem": "이 페이지를 작성한 에이전트 · 터미널이 사라짐: 메모는 트레이에 남습니다",
+      "paused": "{item}에서 이 페이지를 작성한 에이전트 · 브랜치 폴더가 없어 일시 중지됨: 메모는 에이전트의 대기열에서 기다립니다",
+      "pausedNoItem": "이 페이지를 작성한 에이전트 · 브랜치 폴더가 없어 일시 중지됨: 메모는 에이전트의 대기열에서 기다립니다",
+      "restarted": "{item}에서 이 페이지를 작성한 에이전트 · 실행 중에 Cowork가 다시 시작됨: 탭에 유휴 상태로 표시될 때만 메모가 입력되고, 그렇지 않으면 에이전트의 대기열에서 기다립니다",
+      "restartedNoItem": "이 페이지를 작성한 에이전트 · 실행 중에 Cowork가 다시 시작됨: 탭에 유휴 상태로 표시될 때만 메모가 입력되고, 그렇지 않으면 에이전트의 대기열에서 기다립니다",
+      "unwatched": "{item}에서 이 페이지를 작성한 에이전트 · Cowork가 언제 입력을 받을 수 있는지 알 수 없음: 메모는 에이전트의 대기열에서 기다립니다",
+      "unwatchedNoItem": "이 페이지를 작성한 에이전트 · Cowork가 언제 입력을 받을 수 있는지 알 수 없음: 메모는 에이전트의 대기열에서 기다립니다",
       "unknown": "{item}에서 이 페이지를 작성한 에이전트입니다.",
       "unknownNoItem": "이 페이지를 작성한 에이전트입니다.",
       "none": "작성자 없음: 이 페이지는 직접 작성했습니다",
@@ -863,7 +910,7 @@
       "input_not_clear": "보내지 않음: {agent}에서 메뉴나 대화 상자를 닫고, Ctrl+U를 한 번 이상 입력이 빌 때까지 누른 뒤 Backspace를 한 번 누르고, 메시지를 보내세요. vim에서는 G, A를 누른 뒤 모두 삽입 모드에서 하세요. 그런 다음 메모를 다시 보내세요.",
       "stopped": "보내지 않음: {agent}이(가) 중지되었습니다",
       "no_input_state": "보내지 않음: {agent}은(는) 지금 입력을 받을 수 없습니다. 시작 중이거나 멈추는 중이거나 바쁘거나 사용 한도에 도달했을 수 있습니다. 유휴 상태가 되면 메모를 다시 보내세요.",
-      "tab_gone": "보내지 않음: {agent}의 터미널이 종료되었습니다",
+      "tab_gone": "보내지 않음: {agent}의 터미널이 사라졌습니다",
       "not_delivered": "{agent}이(가) Cowork의 메시지를 읽지 않았을 수 있습니다. 그 전에 세션이 끝났거나 다시 시작되었거나, Cowork가 이 전송을 놓쳤습니다. 탭이 열려 있으면 먼저 확인하고, 메시지가 없을 때만 메모를 다시 보내세요.",
       "taken_back": "{agent}이(가) Cowork의 메시지를 읽지 않았을 수 있습니다. 메시지가 입력으로 돌아왔거나, {agent}이(가) 처리하기 전에 턴이 멈췄습니다. 메모가 트레이로 돌아왔습니다.",
       "stale_passage": "보내지 않음: 일부 구절을 메모한 뒤에 페이지가 바뀌었습니다. 표시된 메모를 확인한 다음 다시 보내세요.",
@@ -874,7 +921,10 @@
       "writer_paused": "보내지 않음: {agent}이(가) 브랜치 폴더를 사용하고 있음을 Cowork가 확인할 때까지 입력을 받지 않습니다. 탭에 ‘에이전트 재개’가 보이면 누르고, 다시 연결 중이면 기다린 뒤 메모를 다시 보내세요.",
       "taken_back_by_user": "{agent}에서 이 메모를 되가져왔습니다. {agent}이(가) 이미 Cowork의 메시지를 읽었다면 메모를 두 번 받을 수 있습니다.",
       "stopped_by_hook": "설정한 훅 중 하나가 응답 전에 {agent}을(를) 멈췄습니다. {agent}은(는) Cowork의 메시지를 아직 갖고 있어 이 메모대로 작업할 수 있습니다. 메모는 트레이로 돌아왔지만, 다시 보내면 두 번 받을 수 있습니다.",
-      "open_sends_limit": "보내지 않음: {agent}에 열린 보낸 항목이 너무 많습니다. 보낸 페이지의 보냄 탭에서 몇 개에 해결 또는 트레이로 되돌리기를 누른 뒤 메모를 다시 보내세요."
+      "open_sends_limit": "보내지 않음: {agent}에 열린 보낸 항목이 너무 많습니다. 보낸 페이지의 보냄 탭에서 몇 개에 해결 또는 트레이로 되돌리기를 누른 뒤 메모를 다시 보내세요.",
+      "removed_by_user": "대기열에서 제거했습니다. 메모가 트레이로 돌아왔습니다.",
+      "restarted": "보내기 전에 Cowork가 다시 시작되었습니다.",
+      "switched_accounts": "보내기 전에 Cowork가 계정을 전환했습니다."
     },
     "screen": {
       "menuOrDialog": "보내지 않음: Cowork가 {agent} 탭에서 메뉴나 대화 상자를 보았습니다. 닫고 입력이 빌 때까지 Ctrl+U를 누른 뒤 메모를 다시 보내세요. 아무것도 없다면 Cowork가 아직 이 탭을 읽을 수 없습니다.",
@@ -918,7 +968,9 @@
         "read": "{agent}이(가) 메모를 처리하고 있습니다",
         "working": "{agent}이(가) 메모를 처리하고 있습니다 · {time}",
         "answered": "답변함",
-        "resolved": "해결됨"
+        "resolved": "해결됨",
+        "queued": "대기 중",
+        "queuedWhy": "대기 중: {reason}"
       },
       "notDelivered": "{agent}이(가) Cowork의 메시지를 읽지 않았을 수 있습니다. 그 전에 세션이 끝났거나 다시 시작되었거나, Cowork가 이 전송을 놓쳤습니다. 메모가 트레이로 돌아왔습니다.",
       "resolve": "해결",
@@ -942,6 +994,67 @@
       "note": "메모"
     }
   },
+  "sendQueue": {
+    "heading": "{agent}에 보낼 대기 항목:",
+    "reasons": {
+      "needs_you": "{agent}에서 사용자의 응답을 기다립니다.",
+      "no_input_state": "{agent}이(가) 텍스트를 받을 수 있을 때까지 기다립니다.",
+      "stopped": "{agent}이(가) 재개될 때까지 기다립니다.",
+      "writer_paused": "Factory가 {agent}을(를) 일시 중지한 동안 기다립니다.",
+      "unsent_text": "{agent}에 보내지 않은 텍스트나 열린 메뉴가 있을 수 있습니다: 그래도 보내기 또는 Markdown으로 복사를 사용하세요.",
+      "input_not_clear": "{agent}의 입력란에 메뉴, 명령 또는 붙여넣은 내용이 있습니다. 입력란이 비면 입력되며, Markdown으로 복사할 수도 있습니다."
+    },
+    "watch": {
+      "hooks": "Cowork가 {agent}이(가) 언제 입력을 받을 수 있는지 알 수 있을 때까지 기다립니다: {cause}. 해결되면 {agent}을(를) 다시 시작하거나 지금 보내기를 사용하세요.",
+      "restarted": "{agent}이(가) 탭에서 유휴 상태가 되고 열린 대화 상자가 없을 때까지 기다립니다: {cause}."
+    },
+    "screen": {
+      "no_mirror": "{agent}이(가) 다시 시작될 때까지 기다립니다: Cowork가 탭을 읽을 수 없습니다. {agent}을(를) 다시 시작하거나 Markdown으로 복사하세요.",
+      "mirror_dropped": "{agent}이(가) 다시 시작될 때까지 기다립니다: Cowork가 {agent} 화면의 사본을 잃었습니다. {agent}을(를) 다시 시작하거나 Markdown으로 복사하세요.",
+      "host_gone": "{agent}이(가) 다시 시작될 때까지 기다립니다: 탭을 실행하는 프로세스가 멈췄습니다. {agent}을(를) 다시 시작하거나 Markdown으로 복사하세요.",
+      "insert_unseen": "{agent}의 입력 아래에 vim의 -- INSERT --가 보일 때까지 기다립니다. 그곳에서 G, A를 누르거나 Markdown으로 복사하세요. 끝내 보이지 않으면 Cowork는 입력할 수 없습니다.",
+      "mode": "{agent}의 입력이 셸 모드인 동안 기다립니다. 그곳에서 입력이 빌 때까지 Ctrl+U를 누른 뒤 Backspace를 한 번 누르거나 Markdown으로 복사하세요.",
+      "unrecognized": "Cowork가 {agent} 탭에서 입력 상자를 찾을 때까지 기다립니다. 그 자리에 표시된 것에 답하거나 닫거나 Markdown으로 복사하세요.",
+      "dialog": "{agent} 탭의 대화 상자가 닫힐 때까지 기다립니다. 그곳에서 답하거나 닫거나 Markdown으로 복사하세요."
+    },
+    "sendNowOff": "권한 또는 신뢰 대화 상자가 열려 있는 동안에는 지금 보내기가 꺼져 있습니다.",
+    "sending": "보내는 중…",
+    "actions": {
+      "sendNow": "지금 보내기",
+      "sendAnyway": "그래도 보내기",
+      "copyMarkdown": "Markdown으로 복사",
+      "edit": "편집",
+      "remove": "제거",
+      "save": "저장",
+      "cancel": "취소"
+    },
+    "returned": {
+      "removed_by_user": "대기열에서 제거했습니다. 텍스트가 입력란으로 돌아왔습니다.",
+      "restarted": "보내기 전에 Cowork가 다시 시작되었습니다.",
+      "switched_accounts": "보내기 전에 Cowork가 계정을 전환했습니다.",
+      "agent_ended": "보내기 전에 {agent}이(가) 종료되었습니다.",
+      "not_delivered": "보내지 않음: Cowork가 입력하는 중에 {agent}이(가) 중지되어 이 글자 중 일부가 입력에 남았을 수 있습니다. 거기서 Ctrl+U를 빌 때까지 누른 다음 이 내용을 다시 보내세요."
+    },
+    "refusals": {
+      "command": "Cowork는 명령을 입력하지 않습니다. {agent}의 터미널에서 입력하세요.",
+      "empty": "보낼 내용이 없습니다.",
+      "too_long": "너무 길어서 Cowork가 {agent}에 입력할 수 없습니다. 줄인 다음 다시 보내세요.",
+      "no_agent": "{agent}이(가) Cowork 탭에서 실행 중이 아니어서 Cowork가 입력할 수 없습니다.",
+      "not_queued": "이미 대기열에서 빠졌습니다."
+    },
+    "failures": {
+      "not_main_frame": "Cowork는 자체 창에서만 이 요청을 받습니다.",
+      "unavailable": "{agent}의 대기열에 연결하지 못했습니다. 잠시 후 다시 시도하세요.",
+      "not_delivered": "보내지 않음: Cowork가 입력하는 중에 {agent}이(가) 중지되어 이 글자 중 일부가 입력에 남았을 수 있습니다. 거기서 Ctrl+U를 빌 때까지 누른 다음 이 내용을 다시 보내세요."
+    },
+    "copied": "Markdown으로 복사했습니다.",
+    "copyFailed": "복사하지 못했습니다. 다시 시도하세요.",
+    "notesUnread": "이 메모를 읽지 못했습니다. 잠시 후 다시 시도하세요.",
+    "lineLink": "{line}행",
+    "textLabel": "{agent}에 보낼 대기 중인 텍스트",
+    "noteLabel": "메모 {number}의 내용",
+    "itemNotes": "{count, plural, other {메모 #개}}"
+  },
   "coordinator": {
     "openSession": "세션 열기",
     "close": "패널 닫기",
@@ -958,7 +1071,6 @@
     "startFailed": "코디네이터를 시작할 수 없습니다. 다시 시도하세요.",
     "checkRepositories": "프로젝트의 저장소 설정을 확인한 후 다시 시도하세요.",
     "placeholder": "코디네이터에게 질문하기",
-    "sendOff": "이 빌드에서는 보내기가 꺼져 있습니다. 코디네이터와 대화하려면 세션 열기를 사용하세요.",
     "noMessages": "아직 메시지가 없습니다.",
     "started": "승인 후 {title}에서 {agent}을(를) 시작했습니다",
     "messages": "메시지",

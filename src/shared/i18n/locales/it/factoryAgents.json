@@ -52,7 +52,9 @@
     "actions": "Azioni dell’agente",
     "tabLater": "Questo agente si aprirà nella sua scheda agente quando Factory avrà le schede.",
     "deleteRecords": "Elimina record…",
-    "deleteRecordsOnceStopped": "Elimina record… (quando si ferma)"
+    "deleteRecordsOnceStopped": "Elimina record… (quando si ferma)",
+    "stop": "Interrompi",
+    "stopHint": "Scrive una nota sul punto in cui si trova, poi si ferma. Puoi riprenderlo in qualsiasi momento."
   },
   "time": {
     "waiting": "in attesa da {time}",
@@ -64,6 +66,8 @@
     "recordsDeleted": "record eliminati"
   },
   "line": {
+    "codexMayRetry": "Richiesta al modello non riuscita, Codex potrebbe riprovare",
+    "endedByUser": "Terminato",
     "starting": "Avvio…",
     "waitingOnTrust": "Rispondi alla richiesta di attendibilità nel suo terminale",
     "waitingOnApproval": "Approva le impostazioni gestite della tua organizzazione nel suo terminale",
@@ -87,6 +91,7 @@
     "recordsDeleted": "Record eliminati · i suoi risultati e le PR restano"
   },
   "watch": {
+    "trustCodexHooks": "Codex non considera ancora attendibili gli hook di Cowork; considerali attendibili in /hooks",
     "asksInTerminal": "Le richieste compaiono nel suo terminale",
     "chatAndCost": "vista della chat e costo non disponibili",
     "chat": "vista della chat non disponibile",
@@ -158,5 +163,12 @@
     "claude_code": "Claude Code",
     "codex_engine": "Codex",
     "codex_tab": "Codex · il tuo account"
+  },
+  "stopAll": {
+    "action": "Interrompi tutti",
+    "title": "Interrompere tutti gli agenti?",
+    "body": "Ogni agente scrive una nota sul punto in cui si trova, poi si ferma, e si ferma anche il coordinatore. Riprendendo un agente, torna prima il coordinatore.",
+    "stopNowCaption": "Interrompe subito ogni agente, senza le note.",
+    "failed": "Cowork non è riuscito a interrompere gli agenti. Riprova."
   }
 }

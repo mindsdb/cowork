@@ -14,6 +14,7 @@ import {
 } from '../asks/types';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
 import { SESSION_STATES, type SessionState } from '../../../../shared/factory-contract';
+import type { StartAgainRow } from '../../../../shared/factory-launch';
 import type { WorkItem } from '../workItems';
 import { progressOf, type ProgressLine } from './progress';
 
@@ -66,9 +67,12 @@ export const LINE_CODES = [
   'starting', 'waiting_on_trust', 'waiting_on_approval', 'working', 'needs_you', 'waiting_outside',
   'stopping_now', 'stop_no_row', 'stop_dialog', 'stop_force_offered', 'stop_unconfirmed',
   'stop_pending_ask', 'stop_pending_limit', 'stopped_then_sent', 'stop_codex_unconfirmed',
+  'stopping_wrap_up', 'stop_wrap_up_waits_ask', 'stop_wrap_up_waits_limit', 'stop_wrap_up_unfinished',
+  'stop_wrap_up_waits_draft', 'stop_wrap_up_typed_not_sent', 'stop_wrap_up_waits_outside',
+  'stopped_wrote_note', 'stopped_no_note',
   'background_tasks', 'recurring_crons', 'wait_ended', 'limit_reached', 'idle', 'stopped', 'interrupted',
   'failed', 'failed_exit', 'trust_not_accepted', 'managed_settings_rejected', 'done', 'task_deleted', 'archived',
-  'chat_deleted', 'turn_cut',
+  'chat_deleted', 'turn_cut', 'ended_by_user', 'model_request_failed',
 ] as const;
 export type LineCode = typeof LINE_CODES[number];
 
@@ -81,6 +85,11 @@ export interface AgentPick {
   launch_mode?: string | null;
 }
 
+/* What kept a Stop's wrap-up from finishing before the agent wrote its
+   note, as line_args.cause names it with stop_wrap_up_unfinished. */
+export const WRAP_UP_CAUSES = ['background_tasks', 'recurring_crons', 'waiting_set'] as const;
+export type WrapUpCause = typeof WRAP_UP_CAUSES[number];
+
 /* The values a row's state line names: SessionRow.line_args. */
 export interface LineArgs {
   exit_code: number | null;
@@ -88,6 +97,8 @@ export interface LineArgs {
   recurring_crons: number;
   reason: string | null;
   until: string | null;
+  /* A cause this build doesn't name reads as null. */
+  cause: WrapUpCause | null;
 }
 
 /* An agent as the snapshot's `sessions` part carries it (SessionRow). The
@@ -117,12 +128,16 @@ export interface InboxAgent {
      before the first launch, and on a row stored before the sidecar recorded
      it. */
   launch_seq: number | null;
-  /* The latest launch opened a Codex tab's trust step (SessionRow.trust_step). */
+  /* The latest launch's process runs a Codex tab's trust step
+     (SessionRow.trust_step): the launch opened it, or desktop main opened
+     it in place of a restore's, Resume's or Reopen's `codex resume` while
+     Codex didn't trust Cowork's hooks. */
   trust_step: boolean;
   /* The latest launch still owes the agent its go's start line
      (SnapshotSessionRow.owes_start_line): it opened the trust step, or it is
-     a Start again no process registered on. While the row's group is
-     stopped, Start again starts the agent on launch_seq. */
+     a Start again whose start line no process received. While the row's
+     group is stopped, Start again starts the agent on launch_seq
+     (stoppedStartAgain()). */
   owes_start_line: boolean;
   watch_level: string;
   watch_cause: WatchCause | null;
@@ -233,6 +248,25 @@ export function agentRuns(agent: InboxAgent): boolean {
   return agent.group === 'working' || agent.group === 'needs_you';
 }
 
+/* The Start again a stopped Codex tab's row offers when desktop main holds
+   no tab of the agent, as after a restart, or null. A row that still owes
+   its go's start line, after a trust step or a Start again that failed to
+   start, sends it with `start_again`. A trust step desktop main opened in
+   place of a restore's, Resume's or Reopen's `codex resume` owes none: its
+   exit leaves the row Stopped with action `resume` and trust_step, and
+   Start again resumes the conversation with `resume`
+   (SnapshotSessionRow.owes_start_line in cowork-server's
+   cowork/factory/schemas.py). Every other Stopped or Failed row offers
+   none. Both name the row's newest launch. */
+export function stoppedStartAgain(agent: InboxAgent): StartAgainRow | null {
+  if (agent.harness !== 'codex_tab' || agent.group !== 'stopped' || agent.launch_seq === null) return null;
+  if (agent.owes_start_line) return { launchSeq: agent.launch_seq, intent: 'start_again' };
+  if (agent.trust_step && agent.state === 'stopped' && agent.action_code === 'resume') {
+    return { launchSeq: agent.launch_seq, intent: 'resume' };
+  }
+  return null;
+}
+
 function list(value: unknown): unknown[] {
   if (!Array.isArray(value)) throw new MalformedBody();
   return value;
@@ -325,6 +359,7 @@ function lineArgs(value: unknown): LineArgs {
     recurring_crons: optionalNumber(args.recurring_crons, 0),
     reason: optionalText(args.reason),
     until: optionalStamp(args.until),
+    cause: known(WRAP_UP_CAUSES, optionalText(args.cause)),
   };
 }
 

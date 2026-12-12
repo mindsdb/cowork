@@ -86,6 +86,13 @@
   margin: 0;
 }
 
+/* A card's two buttons, side by side as the board draws them. */
+.factory-launch-checks__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 /* The waits and warnings under a refusal card. */
 .factory-launch-checks__card + .factory-launch-checks {
   margin-top: 8px;

@@ -1,8 +1,11 @@
-import { isAbsolute } from 'node:path';
+import { isAbsolute, posix, win32 } from 'node:path';
 import {
   CODEX_CONVERSATION_ID_PATTERN,
+  CODEX_HOME_MAX_CHARS,
   ENGINE_RECORDS_DELETED,
   ERROR_CODE_HEADER,
+  ERROR_FOLDER_HEADER,
+  EXTRA_FOLDERS_MAX,
   FLOW_AGENTS,
   GO_CHECK_PATH,
   GO_CHECK_TIMEOUT_SECONDS,
@@ -47,7 +50,7 @@ import {
 } from '../../shared/factory-contract';
 import {
   WORKTREE_AUTHORITY_PATH, WORKTREE_PREVIEW_PATH, WORKTREE_REACQUIRE_PATH, WORKTREE_RECORDS_DELETED, WORKTREE_UNREACHABLE, parseHeld, validAuthority,
-  validPorts, validPreview, type WorktreeAuthority, type WorktreeCall, type WorktreeOpening, type WorktreePreview,
+  validPorts, validPreview, writesCode, type WorktreeAuthority, type WorktreeCall, type WorktreeOpening, type WorktreePreview,
 } from '../../shared/factory-worktree';
 import type { EndAgentResult, RelaunchNoReason, WriteUnansweredReason, WriteUnavailableReason } from '../../shared/factory-launch';
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
@@ -79,8 +82,12 @@ export interface LaunchClientDeps {
   readonly callTimeoutMs?: number;
 }
 
+/* A refusal for one of the Project's extra folders names the folder when
+   the sidecar's header holds one desktop main can read, and null when not.
+   The folder goes only to the window, never into a log. */
 export type GoCheckNo =
-  | { readonly kind: 'refused'; readonly code: GoRefusal }
+  | { readonly kind: 'refused'; readonly code: Exclude<GoRefusal, 'extra_folder_unavailable'> }
+  | { readonly kind: 'refused'; readonly code: 'extra_folder_unavailable'; readonly folder: string | null }
   | { readonly kind: 'app_secret_required' }
   | { readonly kind: 'sidecar_untrusted' }
   /* The yes may have been written: the caller ends that launch. */
@@ -108,7 +115,8 @@ export type RestorableTabsResult =
    as the go check's do: the first may have written the new launch, the
    second wrote nothing. */
 export type RelaunchNo =
-  | { readonly kind: 'refused'; readonly code: RelaunchRefusal; readonly status: number }
+  | { readonly kind: 'refused'; readonly code: Exclude<RelaunchRefusal, 'extra_folder_unavailable'>; readonly status: number }
+  | { readonly kind: 'refused'; readonly code: 'extra_folder_unavailable'; readonly status: number; readonly folder: string | null }
   | { readonly kind: 'stale_launch'; readonly status: number; readonly newestSeq: number | null }
   | { readonly kind: 'sidecar_untrusted' }
   | Extract<GoCheckNo, { readonly kind: 'unanswered' | 'unavailable' }>;
@@ -202,6 +210,56 @@ function isAbsolutePath(value: unknown): value is string {
   return typeof value === 'string' && isAbsolute(value) && !value.includes('\0');
 }
 
+/* The Project's extra folders on a go check's or a relaunch's answer. A
+   sidecar that predates the field sends none, which reads as no folders. A
+   present value is a list of at most EXTRA_FOLDERS_MAX absolute, NUL-free
+   paths, or null, which refuses the whole answer, since each becomes an
+   --add-dir. */
+function parseExtraFolders(value: unknown): string[] | null {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > EXTRA_FOLDERS_MAX || !value.every(isAbsolutePath)) return null;
+  return [...value];
+}
+
+/* The folder a refusal names in ERROR_FOLDER_HEADER, percent-encoded by the
+   sidecar. null when the header is absent, isn't valid percent-encoding, or
+   decodes to anything but an absolute, NUL-free path. */
+export function refusedFolder(headers: Headers): string | null {
+  const encoded = headers.get(ERROR_FOLDER_HEADER);
+  if (encoded === null) return null;
+  let folder: string;
+  try {
+    folder = decodeURIComponent(encoded);
+  } catch {
+    return null;
+  }
+  return isAbsolutePath(folder) ? folder : null;
+}
+
+/* The server names of a UNC root that Python's pathlib reads as Windows's
+   device namespace (\\?\ and \\.\), whose roots it splits differently from
+   path.win32. */
+const WINDOWS_DEVICE_SERVERS: ReadonlySet<string> = new Set(['?', '.', '?.']);
+
+/* Whether the sidecar's HostedTabSpawned takes `home` as its codex_home
+   (_absolute_path in cowork-server's cowork/factory/contract.py), which
+   answers 422 to a spawn record that names any other: at most
+   CODEX_HOME_MAX_CHARS, no NUL, and absolute as Python's pathlib reads a
+   path on the platform the sidecar shares with desktop main. On macOS and
+   Linux that is a leading slash. On Windows it is a drive with a root
+   (C:\codex, D:/codex) or a UNC share (\\server\share\codex), so the root
+   path.win32 parses must be more than a separator: path.win32.isAbsolute
+   also takes a rooted path with no drive (\codex), which resolves against
+   each process's current drive. A device-namespace root goes unsent too,
+   since Python 3.12 refuses some that path.win32 parses as a share. */
+export function sidecarTakesCodexHome(home: string, platform: NodeJS.Platform = process.platform): boolean {
+  if (home.length > CODEX_HOME_MAX_CHARS || home.includes('\0')) return false;
+  if (platform !== 'win32') return posix.isAbsolute(home);
+  const { root } = win32.parse(home);
+  const server = root.split(/[\\/]/)[2];
+  return win32.isAbsolute(home) && root.length > 1 && (server === undefined || !WINDOWS_DEVICE_SERVERS.has(server));
+}
+
 /* The agent and its work item: null for the coordinator, which works for its
    whole Cowork project, and a string for every other agent. null for any
    other pairing, which the go check's answer never carries. */
@@ -233,6 +291,8 @@ export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: St
   if (b.ask_first !== undefined && typeof b.ask_first !== 'boolean') return null;
   const pluginSkills = parsePluginSkills(b.plugin_skills);
   if (!pluginSkills || typeof b.sideload_locked !== 'boolean') return null;
+  const extraFolders = parseExtraFolders(b.extra_folders);
+  if (!extraFolders) return null;
   return {
     session_id: sessionId,
     launch_seq: b.launch_seq,
@@ -250,6 +310,7 @@ export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: St
     memory_md: b.memory_md,
     plugin_skills: pluginSkills,
     sideload_locked: b.sideload_locked,
+    extra_folders: extraFolders,
   };
 }
 
@@ -305,8 +366,13 @@ export function parseRestorableTabs(body: unknown): RestorableTab[] | null {
    go check's answer pairs them. Each harness's answer takes its own efforts
    and leaves the other harness's fields empty. A Codex answer carries at
    most one of a trust step and a start line, and a pick hint only when it
-   opens Codex's picker. A sidecar from before a Codex field leaves it out,
-   which reads as empty. */
+   opens Codex's picker. A Codex answer's plan_approved, which lets the
+   resume take the agent's after-approval setting, holds only for an
+   ask-first agent that writes code and resumes its conversation by id,
+   with no trust step and no start line; a Claude Code answer never carries
+   it. A Codex field that a sidecar from before it leaves out, or sends as
+   null, reads as empty: false for trust_step, ask_first and plan_approved,
+   and null for the others. */
 export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchAnswer | null {
   if (!isRecord(body)) return null;
   const b = body;
@@ -320,15 +386,18 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
   if (typeof b.memory_md !== 'string' || typeof b.tab_open !== 'boolean' || !validPorts(b.ports)) return null;
   const pluginSkills = parsePluginSkills(b.plugin_skills);
   if (!pluginSkills || typeof b.sideload_locked !== 'boolean') return null;
+  const extraFolders = parseExtraFolders(b.extra_folders);
+  if (!extraFolders) return null;
   const startLine = b.start_line ?? null;
   const trustStep = b.trust_step ?? false;
   const askFirst = b.ask_first ?? false;
+  const planApproved = b.plan_approved ?? false;
   const pickHint = b.pick_hint ?? null;
-  if (typeof trustStep !== 'boolean' || typeof askFirst !== 'boolean' || !stringOrNull(pickHint)) return null;
+  if (typeof trustStep !== 'boolean' || typeof askFirst !== 'boolean' || typeof planApproved !== 'boolean' || !stringOrNull(pickHint)) return null;
   const fields = {
     session_id: sessionId, launch_seq: b.launch_seq, name: b.name, ...workItem, cwd: b.cwd, worktree: b.worktree,
-    extra_dirs: [...b.extra_dirs], model: b.model, conversation_empty: b.conversation_empty, memory_md: b.memory_md,
-    plugin_skills: pluginSkills, sideload_locked: b.sideload_locked, tab_open: b.tab_open, ports: { ...b.ports },
+    extra_dirs: [...b.extra_dirs], extra_folders: extraFolders, model: b.model, conversation_empty: b.conversation_empty,
+    memory_md: b.memory_md, plugin_skills: pluginSkills, sideload_locked: b.sideload_locked, tab_open: b.tab_open, ports: { ...b.ports },
   };
   const oneOrNull = <T extends string>(values: readonly T[], value: unknown): value is T | null => value === null || isOneOf(values, value);
   if (b.harness === 'claude_code') {
@@ -337,11 +406,11 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
     if (!isSessionId(b.harness_session_id) || typeof b.ultracode !== 'boolean' || !stringOrNull(b.resume_model)) return null;
     if (!harnessOffers(effort) || !harnessOffers(resumeEffort)) return null;
     if (!oneOrNull(PERMISSION_MODE_FLAGS, b.permission_pick) || !oneOrNull(PERMISSION_MODE_FLAGS, b.permission_mode)) return null;
-    if (startLine !== null || trustStep || askFirst || pickHint !== null) return null;
+    if (startLine !== null || trustStep || askFirst || planApproved || pickHint !== null) return null;
     return {
       ...fields, harness: 'claude_code', harness_session_id: b.harness_session_id, effort: effort.effort, ultracode: b.ultracode,
       resume_effort: resumeEffort.effort, resume_model: b.resume_model, permission_pick: b.permission_pick,
-      permission_mode: b.permission_mode, start_line: null, trust_step: false, ask_first: false, pick_hint: null,
+      permission_mode: b.permission_mode, start_line: null, trust_step: false, ask_first: false, plan_approved: false, pick_hint: null,
     };
   }
   if (b.harness !== 'codex_tab' || !conversationIdOrNull(b.harness, b.harness_session_id)) return null;
@@ -351,10 +420,11 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
   if (b.ultracode !== false || b.resume_model !== null || b.permission_pick !== null || b.permission_mode !== null) return null;
   if (startLine !== null && (typeof startLine !== 'string' || startLine.trim() === '' || startLine.includes('\0'))) return null;
   if (trustStep && startLine !== null) return null;
+  if (planApproved && (!askFirst || !writesCode(b.flow_agent) || b.harness_session_id === null || trustStep || startLine !== null)) return null;
   if (pickHint !== null && (b.harness_session_id !== null || startLine !== null || trustStep)) return null;
   return {
     ...fields, harness: 'codex_tab', harness_session_id: b.harness_session_id, effort: effort.effort, resume_effort: resumeEffort.effort,
-    start_line: startLine, trust_step: trustStep, ask_first: askFirst, pick_hint: pickHint,
+    start_line: startLine, trust_step: trustStep, ask_first: askFirst, plan_approved: planApproved, pick_hint: pickHint,
     ultracode: false, resume_model: null, permission_pick: null, permission_mode: null,
   };
 }
@@ -573,6 +643,9 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
           return { ok: false, no: { kind: 'app_secret_required' } };
         }
         if ((response.status === 404 || response.status === 409) && isOneOf(GO_REFUSALS, detail)) {
+          if (detail === 'extra_folder_unavailable') {
+            return { ok: false, no: { kind: 'refused', code: detail, folder: refusedFolder(response.headers) } };
+          }
           return { ok: false, no: { kind: 'refused', code: detail } };
         }
         /* A 5xx can follow a committed yes. */
@@ -649,6 +722,9 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
         const detail = isRecord(json) ? json.detail : undefined;
         if (status === 404 && detail === 'session_not_found') return { ok: false, no: { kind: 'refused', code: detail, status } };
         if (status === 409 && isOneOf(RELAUNCH_REFUSALS, detail)) {
+          if (detail === 'extra_folder_unavailable') {
+            return { ok: false, no: { kind: 'refused', code: detail, status, folder: refusedFolder(response.headers) } };
+          }
           return { ok: false, no: { kind: 'refused', code: detail, status } };
         }
         if (status === 412 || status === 428) {

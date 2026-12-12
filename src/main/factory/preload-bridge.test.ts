@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { IpcRendererEvent } from 'electron';
 import { IPC } from '../../shared/ipc-channels';
-import { factoryHealthBridge, factoryLaunchBridge, factoryRecordsBridge, factoryStartBridge } from './preload-bridge';
+import { factoryHealthBridge, factoryLaunchBridge, factoryRecordsBridge, factorySendQueueBridge, factoryStartBridge } from './preload-bridge';
 
 type Listener = (event: IpcRendererEvent, ...args: unknown[]) => void;
 
@@ -128,6 +128,8 @@ describe('factoryLaunchBridge', () => {
     await bridge.stopNow('s1');
     await bridge.stopNow('s1', true);
     await bridge.stopAllNow();
+    await bridge.stop('s1');
+    await bridge.stopAll();
     await bridge.page('s1', 7);
     bridge.write('s1', 'y\r');
     bridge.resize('s1', 120, 40);
@@ -151,6 +153,8 @@ describe('factoryLaunchBridge', () => {
       [IPC.FACTORY_STOP_NOW, 's1', false, false],
       [IPC.FACTORY_STOP_NOW, 's1', true, false],
       [IPC.FACTORY_STOP_ALL_NOW],
+      [IPC.FACTORY_STOP, 's1'],
+      [IPC.FACTORY_STOP_ALL],
       [IPC.FACTORY_TERMINAL_PAGE, 's1', 7],
       [IPC.FACTORY_TERMINAL_INPUT, 's1', 'y\r'],
       [IPC.FACTORY_TERMINAL_RESIZE, 's1', 120, 40],
@@ -187,7 +191,7 @@ describe('factoryLaunchBridge', () => {
 
     await expect(bridge.resumeAgent?.('s1')).resolves.toBe(`answer from ${IPC.FACTORY_RESUME_AGENT}`);
     await bridge.startAgain?.('s1');
-    await bridge.startAgain?.('s1', 43);
+    await bridge.startAgain?.('s1', { launchSeq: 43, intent: 'resume' });
     await bridge.restoreCard?.();
     await bridge.dismissRestoreCard?.();
     await bridge.quitAskShown?.('quit-1');
@@ -197,7 +201,7 @@ describe('factoryLaunchBridge', () => {
     expect(ipc.invoke.mock.calls).toEqual([
       [IPC.FACTORY_RESUME_AGENT, 's1'],
       [IPC.FACTORY_START_AGAIN, 's1'],
-      [IPC.FACTORY_START_AGAIN, 's1', 43],
+      [IPC.FACTORY_START_AGAIN, 's1', { launchSeq: 43, intent: 'resume' }],
       [IPC.FACTORY_RESTORE_CARD],
       [IPC.FACTORY_RESTORE_CARD_DISMISS],
       [IPC.FACTORY_QUIT_ASK_SHOWN, 'quit-1'],
@@ -242,5 +246,62 @@ describe('factoryLaunchBridge', () => {
     expect(ipc.listeners.get(IPC.FACTORY_QUIT_ASK)?.size).toBe(0);
     expect(ipc.listeners.get(IPC.FACTORY_QUIT_ASK_CLOSED)?.size).toBe(0);
     expect(ipc.listeners.get(IPC.FACTORY_AGENT_RELAUNCHED)?.size).toBe(0);
+  });
+
+  it('reads and dismisses the relaunches an extra folder stopped, and hands each new one to its callback until it unsubscribes', async () => {
+    const ipc = fakeIpc();
+    const bridge = factoryLaunchBridge(ipc as never);
+    await bridge.extraFoldersUnavailable?.();
+    await bridge.dismissExtraFolderUnavailable?.('s1');
+    await bridge.retryExtraFolders?.();
+    expect(ipc.invoke.mock.calls).toEqual([
+      [IPC.FACTORY_EXTRA_FOLDERS_UNAVAILABLE], [IPC.FACTORY_EXTRA_FOLDER_UNAVAILABLE_DISMISS, 's1'], [IPC.FACTORY_EXTRA_FOLDERS_RETRY],
+    ]);
+    const onNotice = vi.fn();
+    const stop = bridge.onExtraFolderUnavailable?.(onNotice);
+    const push = (notice: unknown) => {
+      for (const listener of ipc.listeners.get(IPC.FACTORY_EXTRA_FOLDER_UNAVAILABLE) ?? []) listener({} as IpcRendererEvent, notice);
+    };
+    push({ sessionId: 's1', folder: '/Users/me/notes' });
+    stop?.();
+    push({ sessionId: 's2', folder: '/Users/me/prompts' });
+    expect(onNotice.mock.calls).toEqual([[{ sessionId: 's1', folder: '/Users/me/notes' }]]);
+    expect(ipc.listeners.get(IPC.FACTORY_EXTRA_FOLDER_UNAVAILABLE)?.size).toBe(0);
+  });
+});
+
+describe('factorySendQueueBridge', () => {
+  it('invokes one channel per call, with its argument', async () => {
+    const ipc = fakeIpc();
+    const bridge = factorySendQueueBridge(ipc as never);
+    const request = { sessionId: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', box: 'dock' as const, text: 'Check the export.' };
+    const action = { action: 'remove' as const, id: 'ts_1' };
+
+    await expect(bridge.type(request)).resolves.toBe(`answer from ${IPC.FACTORY_SEND_TYPE}`);
+    await expect(bridge.act(action)).resolves.toBe(`answer from ${IPC.FACTORY_SEND_QUEUE_ACT}`);
+    await expect(bridge.snapshot()).resolves.toBe(`answer from ${IPC.FACTORY_SEND_QUEUE_SNAPSHOT}`);
+
+    expect(ipc.invoke.mock.calls).toEqual([
+      [IPC.FACTORY_SEND_TYPE, request],
+      [IPC.FACTORY_SEND_QUEUE_ACT, action],
+      [IPC.FACTORY_SEND_QUEUE_SNAPSHOT],
+    ]);
+  });
+
+  it('hands each pushed snapshot to the listener until it unsubscribes', () => {
+    const ipc = fakeIpc();
+    const listener = vi.fn();
+    const unsubscribe = factorySendQueueBridge(ipc as never).onChanged(listener);
+    const push = (snapshot: unknown) => {
+      for (const each of ipc.listeners.get(IPC.FACTORY_SEND_QUEUE_CHANGED) ?? []) each({} as IpcRendererEvent, snapshot);
+    };
+    const first = { queues: [], returned: [] };
+
+    push(first);
+    unsubscribe();
+    push({ queues: [], returned: [] });
+
+    expect(listener.mock.calls).toEqual([[first]]);
+    expect(ipc.listeners.get(IPC.FACTORY_SEND_QUEUE_CHANGED)?.size).toBe(0);
   });
 });

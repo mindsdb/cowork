@@ -20,12 +20,14 @@ describe('six Claude Code launches, both ways', () => {
 
   /* ENG-4793 names the session folder in every Claude Code tab
      (COWORK_SESSION_FOLDER_ENV), and ENG-5311 turns off Claude Code's
-     alternate screen so the tab's buffer keeps its lines, so the head's
-     launches add those two keys and nothing else. */
-  it('gives each launch the base’s arguments, environment keys and checks, plus the session folder and the alternate-screen switch', async () => {
+     alternate screen so the tab's buffer keeps its lines. The tab also
+     forces Claude Code's synchronized output, so the pty host reads its
+     screen only at a frame's end (launch-env.ts). So the head's launches
+     add those three keys and nothing else. */
+  it('gives each launch the base’s arguments, environment keys and checks, plus the session folder, the alternate-screen switch and synchronized output', async () => {
     const head = await captureClaudeLaunches('head');
     for (const [at, launch] of head.launches.entries()) {
-      const added = ['COWORK_SESSION_FOLDER', 'CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN'];
+      const added = ['COWORK_SESSION_FOLDER', 'CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN', 'CLAUDE_CODE_FORCE_SYNC_OUTPUT'];
       if (launch.envKeys !== null) expect(launch.envKeys).toEqual(expect.arrayContaining(added));
       const envKeys = launch.envKeys && launch.envKeys.filter((key) => !added.includes(key));
       expect({ ...launch, envKeys }).toEqual(base.launches[at]);
