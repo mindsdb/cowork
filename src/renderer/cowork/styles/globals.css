@@ -651,7 +651,11 @@ input, textarea { font-family: inherit; }
   width: var(--side-panel-w, auto);
   min-width: 0;
   min-height: 0;
+  /* Docked under the titlebar: a top edge with a rounded corner closes the
+     frame, so the panel doesn't read as a stray line hanging below it. */
+  border-top: 1px solid var(--line);
   border-left: 1px solid var(--line);
+  border-top-left-radius: var(--r-xl);
   background: var(--surface);
   -webkit-app-region: no-drag;
 }
