@@ -1123,13 +1123,17 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
     } = process.env;
     const env = {
       /* The rest of this app's environment passes through, including any
-         SSL_CERT_FILE, REQUESTS_CA_BUNDLE, CURL_CA_BUNDLE and HTTPS_PROXY that
-         whoever started the app set. The Python server honors them for its
-         outbound HTTPS, provider requests included: they choose the roots it
-         trusts and the proxy it sends through. NODE_USE_SYSTEM_CA below
-         reaches only the Node programs the server starts, not the server.
-         These variables stay because, on a network that inspects TLS, they
-         are how the server trusts that network's root. */
+         HTTPS_PROXY that whoever started the app set, which the Python server
+         sends its outbound HTTPS through, provider requests included. The
+         server trusts the operating system's root store (truststore, at
+         cowork-server's start), so on a network that inspects TLS, the root
+         IT installs there works. A packaged build has already deleted the CA
+         names (SSL_CERT_FILE, SSL_CERT_DIR, REQUESTS_CA_BUNDLE and
+         CURL_CA_BUNDLE) from this environment (SCRUBBED_LAUNCH_ENV in
+         launch-guard.ts), because agent code can set them for the app's next
+         launch. An unpackaged run passes them on, and the server honors them
+         as well as the store. NODE_USE_SYSTEM_CA below reaches only the Node
+         programs the server starts, not the server. */
       ...inheritedEnv,
       ...(await loadBundledServerCredentials()),
       // An unpackaged checkout may use the developer-owned GitHub and Linear
@@ -1206,10 +1210,12 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
          variables and no .env line decides them. The environment the app
          inherits is trusted here, as it already is for PYTHONPATH. */
       ...serverSecuritySwitches({ serverPort, env: inheritedEnv }),
-      // Propagate the client's environment (staging/dev) to the server so its
-      // own env-aware MindsHub defaults resolve to the same host the desktop
-      // build points at. Only set when the build is baked for a non-prod env
-      // and the caller hasn't already pinned ENV explicitly.
+      /* Propagate the client's environment (staging/dev) to the server so its
+         own env-aware MindsHub defaults resolve to the same host the desktop
+         build points at. Only set when the build is baked for a non-prod env
+         and the caller hasn't already pinned ENV explicitly. Only an
+         unpackaged run can pin it: a packaged build deletes an inherited ENV
+         at start (SCRUBBED_LAUNCH_ENV in launch-guard.ts). */
       ...(MINDS_ENV_SLUG && !process.env.ENV ? { ENV: MINDS_ENV_SLUG } : {}),
       // The auth this build signs in against. A PR environment shares ENV=dev with dev itself,
       // so without it the sidecar would mint and revoke turn keys at dev's auth.
