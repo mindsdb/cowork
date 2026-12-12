@@ -46,6 +46,7 @@ import {
   PREFILL_SOURCES,
   type StartPrefill,
   MEMORY_LEVELS,
+  MAX_HOOK_BYTES,
   type MemoryLevel,
   WORK_KINDS,
   type FactoryFirstStart,
@@ -852,6 +853,13 @@ describe('the factory launch contract with the sidecar', () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', source],
       { encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toEqual([MAX_INPUT_SPANS, origins, RULE_KINDS, decisions, recorded]);
+  }, 30_000);
+
+  it.skipIf(!sidecar)('matches the paired sidecar’s private hook body limit', () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c',
+      'from cowork.factory.hooks import MAX_HOOK_BYTES; print(MAX_HOOK_BYTES)',
+    ], { encoding: 'utf8', timeout: 25_000 });
+    expect(Number(output)).toBe(MAX_HOOK_BYTES);
   }, 30_000);
 
   it.skipIf(!sidecar)('matches the paired sidecar stop routes, session-id bound, stop kinds and wrap-up text', () => {
@@ -1806,6 +1814,7 @@ describe('the tray contract with the sidecar', () => {
       state: 'queued', reason: 'needs_you', note_count: 1, created_at: '2026-12-09T15:00:00Z', updated_at: '2026-12-09T15:00:00Z',
       read_at: null, answered_at: null, resolved_at: null, reply: null, answered_version: null, closed: false,
       notes: [{ note_id: 'tn_1', anchor, note: 'Is this cached?', line: 11 }],
+      passages: [{ note_id: 'tn_1', anchor, line: 11, resolved_version: 3 }],
     } satisfies TraySendRow;
     const source = [
       'import json, sys',

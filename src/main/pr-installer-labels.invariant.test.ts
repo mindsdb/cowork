@@ -94,6 +94,16 @@ describe('every PR installer platform is gated by a label', () => {
   });
 });
 
+it('pairs Factory previews with the Factory sidecar and other previews with the staging PyPI stream', () => {
+  const workflow = yaml.load(readFileSync(CALLER, 'utf8')) as {
+    jobs: { 'build-installers': { with: Record<string, string> } };
+  };
+  const inputs = workflow.jobs['build-installers'].with;
+  expect(inputs.server_ref).toBe("${{ github.base_ref == 'factory-m0' && 'factory-m0' || 'staging' }}");
+  expect(inputs.server_channel).toBe("${{ github.base_ref == 'factory-m0' && 'git' || 'pypi' }}");
+  expect(inputs.anton_ref).toBe('staging');
+});
+
 describe('Windows preview signing approval', () => {
   const workflow = yaml.load(readFileSync(CALLER, 'utf8')) as {
     jobs: { gate: { steps: { id: string; if?: string; run: string }[]; outputs: Record<string, string> } };

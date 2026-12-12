@@ -166,6 +166,9 @@ else
   # code load, fails this build instead of a smoke after the release ships.
   echo "==> Checking release fuses and entitlements"
   node scripts/release-app-check.mjs "$APP_PATH"
+  if [[ "${COWORK_BUILD_KIND:-}" == preview && "${COWORK_SERVER_REF:-}" == factory-m0 && "${COWORK_SERVER_CHANNEL:-}" == git ]]; then
+    node scripts/factory-preview-hook-smoke.mjs "$APP_PATH" --signed
+  fi
 
   echo "==> Notarizing app zip"
   ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$APP_ZIP"

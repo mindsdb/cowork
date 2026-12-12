@@ -1,18 +1,16 @@
-/* Runs in the checkout's Electron with ELECTRON_RUN_AS_NODE=1. Keep this entry
- * point independent of Electron and desktop main: every Claude and Codex hook
- * starts it. */
+/* Shared by the desktop relay, the checkout CLI, and the packaged Factory hook. */
 import { createHash } from 'node:crypto';
 import { constants, closeSync, fstatSync, lstatSync, openSync, readFileSync, readSync } from 'node:fs';
 import { type IncomingMessage, request } from 'node:http';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { type Readable } from 'node:stream';
-import { SESSION_TOKENS_FILE } from '../../shared/factory-contract';
+import { MAX_HOOK_BYTES, SESSION_TOKENS_FILE } from '../../shared/factory-contract';
 import { promptHead } from './screen-skeleton';
 
 // Wire contract shared with the sidecar's private Factory listener.
 const HOOK_ROUTE = '/api/v1/factory/hooks';
 const HOOK_TOKEN_HEADER = 'X-Cowork-Hook-Token';
-export const MAX_HOOK_BYTES = 4 * 1024 * 1024;
+export { MAX_HOOK_BYTES };
 const UNIX_PATH_LIMIT_BYTES = 104;
 
 function privateDirectory(path: string): boolean {
@@ -404,26 +402,19 @@ export async function runCodexShellHook(input: Readable, waitMs = CODEX_SHELL_IN
   return answer === null ? undefined : JSON.stringify(answer);
 }
 
-if (typeof require !== 'undefined' && typeof module !== 'undefined' && require.main === module) {
-  const [harness, folder] = process.argv.slice(2);
-  // A relay connection can fail before stdin is read. Include the time the
-  // native client already spent connecting when it execs this fallback.
+export async function runHookCommand(args: readonly string[]): Promise<string | undefined> {
+  const [harness, folder] = args;
   const launchTime = Number(process.env.COWORK_HOOK_START_MS);
   const startedAt = launchTime > 0 ? Math.min(0, performance.now() - (Date.now() - launchTime)) : 0;
-  if (harness === CODEX_SHELL_HOOK_ARG && folder === undefined) {
-    process.stdout.on('error', () => { /* Codex stopped waiting. */ });
-    void runCodexShellHook(process.stdin).then((answer) => {
-      if (answer !== undefined) process.stdout.write(answer);
-    });
-  } else if (harness === 'codex' && folder) {
-    process.stdout.on('error', () => { /* Codex disconnected. */ });
-    void runCodexHook(folder, codexHookCredential(), process.stdin, startedAt).then(body => {
-      if (body !== undefined) process.stdout.write(body);
-    });
-  } else if (harness === 'claude' && folder) {
-    process.stdout.on('error', () => { /* The waiting harness disconnected. */ });
-    void runClaudeHook(folder, process.stdin, startedAt).then(body => {
-      if (body !== undefined) process.stdout.write(body);
-    });
-  }
+  if (harness === CODEX_SHELL_HOOK_ARG && args.length === 1) return runCodexShellHook(process.stdin);
+  if (!folder || args.length !== 2) return;
+  if (harness === 'codex') return runCodexHook(folder, codexHookCredential(), process.stdin, startedAt);
+  if (harness === 'claude') return runClaudeHook(folder, process.stdin, startedAt);
+}
+
+if (typeof require !== 'undefined' && typeof module !== 'undefined' && require.main === module) {
+  process.stdout.on('error', () => { /* The waiting harness disconnected. */ });
+  void runHookCommand(process.argv.slice(2)).then(body => {
+    if (body !== undefined) process.stdout.write(body);
+  });
 }
