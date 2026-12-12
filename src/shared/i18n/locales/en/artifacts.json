@@ -922,6 +922,8 @@
     "sourceHint": "Change text and layout on the page",
     "commentsHint": "Leave and review feedback",
     "statsHint": "Who viewed and for how long",
+    "askChange": "Edit",
+    "askChangeHint": "Ask for a change",
     "commentsOpen": "Comments, {count} open",
     "openChat": "Open chat",
     "openChatHint": "Close the preview and go to the chat this was made in",

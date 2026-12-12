@@ -922,6 +922,8 @@
     "sourceHint": "Cambia testo e layout della pagina",
     "commentsHint": "Lascia e rivedi i feedback",
     "statsHint": "Chi l’ha visto e per quanto tempo",
+    "askChange": "Modifica",
+    "askChangeHint": "Chiedi una modifica",
     "commentsOpen": "Commenti, {count} aperti",
     "openChat": "Apri chat",
     "openChatHint": "Chiudi l’anteprima e vai alla chat in cui è stato creato",

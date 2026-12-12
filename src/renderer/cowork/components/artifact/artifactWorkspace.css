@@ -433,6 +433,16 @@
 /* Model Router's pill names the model it will run; cap it so a long name truncates instead of pushing the edit box aside. */
 .artifact-quick-edit-picker:has(.meta-pill-routed) { flex-shrink: 1; min-width: 0; max-width: min(260px, 50%); }
 .artifact-quick-edit-muted { color: var(--ink-4); }
+/* Narrow (TABLET_MAX_CSS): the text on its own line, then the model on the
+   left and Send on the right of the line under it, with Send a size up for a
+   thumb. */
+@media (max-width: 899.98px) {
+  .artifact-quick-edit-inputrow { flex-wrap: wrap; align-items: center; row-gap: 6px; }
+  .artifact-quick-edit-inputrow > textarea { flex-basis: 100%; }
+  .artifact-quick-edit-inputrow .artifact-quick-edit-picker,
+  .artifact-quick-edit-inputrow .artifact-quick-edit-picker:has(.meta-pill-routed) { flex-shrink: 1; min-width: 0; max-width: calc(100% - 44px); }
+  .artifact-quick-edit-inputrow .artifact-quick-edit-send { width: 32px; height: 32px; margin-left: auto; }
+}
 /* "Mark the comment as resolved?" under the chat's answer to a comment, with
    Resolve and Not now beside it (ENG-4560). */
 .artifact-quick-edit-resolve { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; row-gap: 2px; padding-top: 4px; border-top: 1px solid var(--line); width: 100%; color: var(--ink-2); }
