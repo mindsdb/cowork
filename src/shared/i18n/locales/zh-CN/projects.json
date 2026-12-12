@@ -110,6 +110,7 @@
         "rolling": "{window, select, 7d {每次用量在 7 天后不再计入，因此没有固定的重置日期。} other {每次用量在 5 小时后不再计入。}}"
       },
       "resetsAt": "{time} 有更多可用。",
+      "resetDateTime": "{date}, {time}",
       "notInPlan": {
         "title": "此模型不在你的套餐内",
         "balanceOff": "在账单中开启余额使用即可按 API 费率使用。",

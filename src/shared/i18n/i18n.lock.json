@@ -148409,6 +148409,40 @@
       "text": "815da679b99c"
     }
   },
+  "projects:messages.usage.resetDateTime": {
+    "de": {
+      "from": "1a88956dc3c6",
+      "text": "065490be02ac"
+    },
+    "es": {
+      "from": "1a88956dc3c6",
+      "text": "e9cf27db9637"
+    },
+    "fr": {
+      "from": "1a88956dc3c6",
+      "text": "5094980ddaad"
+    },
+    "it": {
+      "from": "1a88956dc3c6",
+      "text": "e9cf27db9637"
+    },
+    "ja": {
+      "from": "1a88956dc3c6",
+      "text": "1a88956dc3c6"
+    },
+    "ko": {
+      "from": "1a88956dc3c6",
+      "text": "1a88956dc3c6"
+    },
+    "pt-BR": {
+      "from": "1a88956dc3c6",
+      "text": "90a31183e114"
+    },
+    "zh-CN": {
+      "from": "1a88956dc3c6",
+      "text": "1a88956dc3c6"
+    }
+  },
   "projects:messages.usage.resetsAt": {
     "de": {
       "from": "6e3af2f75609",
