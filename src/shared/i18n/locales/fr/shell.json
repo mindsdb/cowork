@@ -105,10 +105,6 @@
     "progress": {
       "title": "Progression"
     },
-    "card": {
-      "collapse": "Réduire",
-      "expand": "Développer"
-    },
     "showMore": {
       "less": "Afficher moins",
       "more": "+ {count} de plus"
@@ -144,6 +140,10 @@
       "haveCopyTitle": "Vous en avez déjà une copie. Supprimez-la pour dupliquer à nouveau l’app.",
       "duplicateAriaLabel": "Dupliquer {name}",
       "duplicatedToast": "Dupliquée dans ce projet."
+    },
+    "toggle": {
+      "collapse": "Réduire le panneau",
+      "expand": "Développer le panneau"
     },
     "workingFolders": {
       "title": "Dossiers de travail",
@@ -395,6 +395,7 @@
     },
     "settings": "Paramètres",
     "openSettings": "Ouvrir les paramètres",
+    "close": "Fermer la barre latérale",
     "more": "Plus",
     "viewAll": "Tout voir →"
   },

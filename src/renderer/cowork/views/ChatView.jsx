@@ -17,6 +17,8 @@ import { cn } from '../lib/cn';
 import Ico from '../components/Icons';
 import { CircleAlert } from 'lucide-react';
 import { Icon } from '../components/ui/Icon';
+import { AppHeader, useAppHeaderSlots } from '../components/appHeader';
+import { overlayAppRegion } from '../lib/appRegion';
 import ArtifactRepairCard from '../components/ArtifactRepairCard';
 import { parseArtifactRepairPrompt } from '../lib/artifactRepairPrompt';
 import { inlineSubmitChatPrompt, parseQuickEditPrompt } from '../lib/quickEditPrompt';
@@ -40,7 +42,7 @@ import CopyDiagnosticsButton from '../components/CopyDiagnosticsButton';
 import { TaskMenu } from '../components/TaskMenu';
 import { ScratchpadModal } from '../components/thinking/ScratchpadModal';
 import ContextFileModal from '../components/project/ContextFileModal';
-import { ProgressBox, WorkingFolderBox, ContextBox } from '../components/rail';
+import { ProgressBox, WorkingFolderBox, ContextBox, RAIL_DOCKED_CLASS, RailToggle } from '../components/rail';
 import { ArtifactViewer } from '../components/artifact';
 import { ArtifactInlinePreview } from '../components/artifact/ArtifactInlinePreview';
 import DocCard from '../components/doc/DocCard';
@@ -127,23 +129,6 @@ import { productName } from '../../lib/deploymentBrand';
 
 // Chat-namespace text for helpers that run outside a component.
 const tc = (key, vars) => i18n.t(key, { ns: 'chat', ...vars });
-
-// Token shorthand mapped to our globals.css custom properties so the same
-// inline-styled JSX picks up the active theme.
-const T = {
-  bg:       'var(--bg)',
-  surface:  'var(--surface)',
-  surface2: 'var(--surface-2)',
-  surface3: 'var(--surface-3)',
-  line:     'var(--line)',
-  line2:    'var(--line)',
-  ink:      'var(--ink)',
-  ink2:     'var(--ink-2)',
-  ink3:     'var(--ink-3)',
-  ink4:     'var(--ink-4)',
-  accent:   'var(--accent)',
-  success:  '#1F8F5F',
-};
 
 // ─── small shared atoms ──────────────────────────────────────────────────
 function formatTime(value) {
@@ -2768,6 +2753,10 @@ export default function ChatView({
     onSend?.(text, attachments, { docContext, ...(output ? { output } : {}) })
   );
   const railOverlayOpen = !pane && railFloats && railNarrowOpen;
+  // With a titlebar the floating panel hangs below it, as the docked one
+  // does, so the titlebar's toggle opens and closes both. Without one (phone)
+  // the panel covers the top and carries its own close row.
+  const hasTitlebar = !!useAppHeaderSlots().header;
   /* The floating rail drawer counts as an overlay, so the desktop browser
      pane's native view steps aside rather than draw over it. */
   useNativeOverlay(railOverlayOpen);
@@ -3318,8 +3307,6 @@ export default function ChatView({
       )}
     </div>
   ) : null;
-  // The floating Expand button's spot, when it shows; the icons sit beside it.
-  const expandShown = !pane && !railHidden && !(effectiveRailOpen || railOverlayOpen);
   /* The web browser takes a while to wake, so a task that used it starts it
      when it opens and when the person types. The desktop has nothing to
      start. */
@@ -3632,56 +3619,11 @@ export default function ChatView({
         // overflowY can actually scroll.
         className={`relative overflow-hidden grid ${pane ? 'grid-rows-[1fr]' : phoneDock ? 'grid-rows-[auto_auto_1fr]' : 'grid-rows-[auto_1fr]'} min-w-0 min-h-0`}
       >
-        {/* Floating expand-rail button — appears on the right edge of
-            the conv column when the rail is collapsed. Mirror of the
-            sidebar's hamburger pattern. */}
-        {!pane && !railHidden && (<Tooltip content={t('chatView.header.expandPanel')}>
-          <button
-            type="button"
-            onClick={() => railFloats ? setRailNarrowOpen(true) : setRailOpen(true)}
-            aria-label={t('chatView.header.expandPanel')}
-            // Only the truly dynamic bits (opacity/transform/pointerEvents driven by
-            // rail-open state, and the transition's per-state delay) stay inline —
-            // resting/hover color+background moved to className below so the
-            // hover: utility can win (an inline color/background at rest would
-            // otherwise out-specificity any stylesheet hover rule).
-            style={{
-              opacity: (effectiveRailOpen || railOverlayOpen) ? 0 : 1,
-              transform: (effectiveRailOpen || railOverlayOpen) ? 'translateX(8px)' : 'translateX(0)',
-              pointerEvents: (effectiveRailOpen || railOverlayOpen) ? 'none' : 'auto',
-              transition:
-                `opacity var(--dur-layout) var(--ease-out) ${(effectiveRailOpen || railOverlayOpen) ? '0ms' : 'calc(3 * var(--dur-stagger))'}, ` +
-                `transform var(--dur-layout) var(--ease-out) ${(effectiveRailOpen || railOverlayOpen) ? '0ms' : 'calc(2 * var(--dur-stagger))'}`,
-            }}
-            className="chat-rail-toggle absolute top-3.5 right-3.5 z-10 w-7 h-7 rounded-md inline-grid place-items-center cursor-pointer bg-transparent border-0 text-ink-3 hover:text-ink hover:bg-surface-2 [-webkit-app-region:no-drag]"
-          >
-            {Ico.panelExpandLeft(16)}
-          </button>
-        </Tooltip>)}
-
-        {/* Beside it: the browser icon. With the rail open it sits beside
-            its Collapse button instead. */}
-        {!pane && !(effectiveRailOpen || railOverlayOpen) && (
-          <TopShortcuts
-            className="chat-top-shortcuts absolute top-3.5 z-10"
-            style={{ right: expandShown ? 44 : 14 }}
-            onShowBrowser={showBrowserShortcut ? openBrowserFromShortcut : null}
-          />
-        )}
-
-        {/* Header — reserve the shell-owned titlebar-safe inset on top so the
-            breadcrumbs drop below the macOS traffic lights (and the floating
-            open-sidebar button) whenever the sidebar isn't docked over that
-            corner, staying left-aligned with the transcript below. `--titlebar-
-            safe-top` is set on <main> by the shell and is 0 when the sidebar/
-            rail covers the zone, so max() keeps the normal 14px padding then. */}
-        {!pane && (<div
-          // Belt + suspenders: even if a flex child miscalculates by a
-          // pixel, min-w-0 + overflow-hidden prevents the header from
-          // visually pushing past the conv-col grid track (which is what
-          // was making the icons appear to slide behind the right rail).
-          className="flex items-center justify-between pt-[max(14px,var(--titlebar-safe-top,0px))] pb-3.5 pr-7 pl-7 max-sm:pr-3.5 max-sm:pl-3.5 bg-transparent flex-shrink-0 min-w-0 overflow-hidden transition-[padding] duration-layout ease-out"
-        >
+        {/* Header — renders into the app titlebar row (inline on mobile).
+            Crumbs + task title/menu on the left, the right-panel toggle on
+            the right, in the same spot whether the panel is open or not.
+            A chat shown as a pane has no header of its own. */}
+        {!pane && (<AppHeader>
           {/* Left side: [Project] › [Task] for chat tasks, or
               [Apps] › [Task] for connect-data flows (Connect Gmail,
               Modify gmail-prod, …). The connect-data flow is
@@ -3761,7 +3703,7 @@ export default function ChatView({
                   // current crumb, so it's a CrumbCurrent sibling in every
                   // way but its interactivity (click opens the task menu,
                   // dbl-click edits), hence not the component itself.
-                  className="flex-1 min-w-0 font-display font-semibold text-[13px] tracking-normal text-ink bg-surface-2 border border-solid border-accent rounded-[5px] py-0.5 px-1.5 outline-none"
+                  className="flex-1 min-w-0 font-sans font-medium text-[13px] tracking-normal text-ink-2 bg-surface-2 border border-solid border-accent rounded-[5px] py-0.5 px-1.5 outline-none"
                 />
               ) : (
                 <span
@@ -3783,7 +3725,7 @@ export default function ChatView({
                       setSettingsOpen((v) => !v);
                     }
                   }}
-                  className="font-display font-semibold text-[13px] tracking-normal text-ink overflow-hidden text-ellipsis whitespace-nowrap [overflow-wrap:anywhere] min-w-0 flex-initial cursor-pointer"
+                  className="font-sans font-medium text-[13px] tracking-normal text-ink-2 overflow-hidden text-ellipsis whitespace-nowrap [overflow-wrap:anywhere] min-w-0 flex-initial cursor-pointer"
                 >{task.title}</span>
               )}
               {task.pinned && !titleEditing && (
@@ -3823,12 +3765,22 @@ export default function ChatView({
             </div>
           </div>
 
-          {/* Right side reserved for future header chips. The kebab
-              and rail toggle moved out; pin lives inline with the
-              title now (above) so it stays visually attached to the
-              task it acts on. */}
-          <div className="flex items-center gap-1 flex-shrink-0" />
-        </div>)}
+          {/* Right side: the browser shortcut, then the panel toggle. Pin lives inline with the
+              title (above) so it stays attached to the task it acts on.
+              Hidden on phones, where the panel opens from its own
+              surfaces (.chat-rail-toggle in globals.css), and while the
+              shared browser holds the right-hand column. */}
+          <div className="flex items-center gap-1 flex-shrink-0">
+            <TopShortcuts onShowBrowser={showBrowserShortcut ? openBrowserFromShortcut : null} />
+            {!railHidden && (
+              <RailToggle
+                open={effectiveRailOpen || railOverlayOpen}
+                onToggle={() => railFloats ? setRailNarrowOpen((open) => !open) : setRailOpen((open) => !open)}
+                className="chat-rail-toggle"
+              />
+            )}
+          </div>
+        </AppHeader>)}
         {/* Task menu — anchored to the kebab next to the title.
             Items: Pin/Unpin · Rename · Delete. Move-to-project,
             Schedule and Turn-into-skill are intentionally excluded
@@ -3864,22 +3816,25 @@ export default function ChatView({
         {phoneDock}
 
         {isClaudeCodeTask ? (
-          <CodingTerminal
-            taskId={task.id}
-            projectPath={artifactProjectPath}
-            message={task.messages?.[0]?.content}
-            model={typeof model === 'string' ? model : model?.id}
-          />
+          <div className="row-start-2 min-h-0 flex flex-col">
+            <CodingTerminal
+              taskId={task.id}
+              projectPath={artifactProjectPath}
+              message={task.messages?.[0]?.content}
+              model={typeof model === 'string' ? model : model?.id}
+            />
+          </div>
         ) : (
         <>
         {/* Scrollable conversation. Its end is padded by the measured
             height of the floating composer (useDockInset), so the last
             reply always scrolls clear however tall the draft grows. */}
+        <div className="row-start-2 min-h-0 flex flex-col">
         <ChatScroller
           stick={stick}
           minimap={!pane}
           scrollProps={{ 'data-scroll': 'true' }}
-          className={`scroll-clean ${pane ? 'pt-4' : 'pt-8'} bg-transparent [-webkit-app-region:no-drag] select-text`}
+          className={`scroll-clean ${pane ? 'pt-4' : 'pt-6'} bg-transparent [-webkit-app-region:no-drag] select-text`}
         >
           <div className="chat-transcript-col chat-column flex flex-col gap-7">
             {task.hasMoreMessages && (
@@ -4784,13 +4739,12 @@ export default function ChatView({
             </div>
           </div>
         </ChatScroller>
+        </div>
 
-        {/* Floating composer — no gradient fade behind it. Earlier we
-            had a 220px linear-gradient(transparent → var(--bg)) overlay
-            so messages would soften into the bg above the composer, but
-            with the gravity-field showing through it read as a dark
-            band at the bottom of the chat. The composer's own border +
-            shadow give enough visual separation on its own. */}
+        {/* Floating composer. Messages soften above it through the
+            transcript's mask, not a gradient overlay: an overlay read as a
+            dark band over the gravity field, while a mask fades the content
+            itself and holds over any backdrop. */}
         {!pane && (<div ref={dockRef} className="chat-floating-composer absolute left-10 right-10 max-sm:left-3.5 max-sm:right-3.5 bottom-[22px] flex flex-col items-center gap-2 pointer-events-auto [--composer-max-width:720px]">
           {/* Queued-messages strip — pills with each waiting prompt
               + a × to drop it. The pills cross-fade in/out so the
@@ -4921,10 +4875,11 @@ export default function ChatView({
       {railFloats && (
         <div
           onClick={() => setRailNarrowOpen(false)}
-          className="fixed inset-0 z-50 bg-[rgba(0,0,0,0.35)] backdrop-blur-[2px] transition-opacity duration-layout ease-out [-webkit-app-region:no-drag]"
+          className="fixed inset-0 z-50 bg-[rgba(0,0,0,0.35)] backdrop-blur-[2px] transition-opacity duration-layout ease-out"
           style={{
             opacity: railOverlayOpen ? 1 : 0,
             pointerEvents: railOverlayOpen ? 'auto' : 'none',
+            WebkitAppRegion: overlayAppRegion(railOverlayOpen),
           }}
         />
       )}
@@ -4937,11 +4892,11 @@ export default function ChatView({
            While the shared browser holds the right-hand column on a wide
            screen, the docked rail steps aside rather than add a third grid
            track. A floating rail takes no track, so it still opens. */
-        className={`chat-rail-aside flex flex-col gap-2.5 pt-3.5 px-3.5 pb-[22px] overflow-x-hidden overflow-y-auto [-webkit-app-region:no-drag] ${railHidden ? 'hidden ' : ''}${
-          railFloats
-            ? 'fixed top-[9px] bottom-[9px] right-[9px] w-[min(85vw,320px)] z-[51] bg-surface border border-solid border-line rounded-[14px] shadow-sh-2 transition-transform duration-layout ease-out'
-            : 'bg-transparent min-w-0 transition-opacity duration-layout ease-[ease]'
-        }`}
+        // `hidden` goes last: cn() merges Tailwind classes, so a later `flex`
+        // would otherwise override it.
+        className={cn('chat-rail-aside', railFloats && (hasTitlebar ? 'top-[calc(var(--titlebar-h)+9px)]' : 'top-[9px]'), railFloats
+          ? 'flex flex-col pb-[22px] overflow-x-hidden overflow-y-auto [-webkit-app-region:no-drag] gap-2.5 pt-3.5 px-3.5 fixed bottom-[9px] right-[9px] w-[min(85vw,320px)] z-[51] bg-surface border border-solid border-line rounded-[14px] shadow-sh-2 transition-transform duration-layout ease-out'
+          : cn(RAIL_DOCKED_CLASS, 'transition-opacity duration-layout ease-[ease]'), railHidden && 'hidden')}
         style={railFloats ? {
           transform: railOverlayOpen ? 'translateX(0)' : 'translateX(calc(100% + 18px))',
         } : {
@@ -4951,40 +4906,19 @@ export default function ChatView({
           ...(docSide.doc ? { display: 'none' } : null),
         }}
       >
-        {/* Rail header bar — collapse button. Stays visible on mobile
-            so the user has an explicit way to dismiss the rail (which
-            on phone hosts the data-vault form fullscreen). The
-            FLOATING expand button outside is the one hidden via
-            .chat-rail-toggle in globals.css. */}
+        {/* Close row only where no titlebar holds the panel toggle: on a
+            phone, where the rail also hosts the data-vault form fullscreen. */}
+        {railFloats && !hasTitlebar && (
         <div className="chat-rail-close-row flex items-center justify-end flex-shrink-0">
           {!pane && (
             <TopShortcuts
               onShowBrowser={showBrowserShortcut ? openBrowserFromShortcut : null}
             />
           )}
-          <Tooltip content={t('chatView.header.collapsePanel')}>
-            <button
-              type="button"
-              className="chat-rail-close"
-              onClick={() => railFloats ? setRailNarrowOpen(false) : setRailOpen(false)}
-              aria-label={t('chatView.header.collapsePanel')}
-              // kept inline: same all:unset cascade-priority reason as ArtifactCard's
-              // buttons — every property here stays co-located with the reset, and
-              // the hover color/background mutation needs a subsequent inline write
-              // to win over the reset.
-              style={{
-                all: 'unset', cursor: 'pointer',
-                width: 26, height: 26, borderRadius: 6,
-                display: 'inline-grid', placeItems: 'center',
-                color: T.ink3,
-              }}
-              onMouseOver={(e) => { e.currentTarget.style.color = 'var(--ink)'; e.currentTarget.style.background = 'var(--surface-2)'; }}
-              onMouseOut={(e) => { e.currentTarget.style.color = 'var(--ink-3)'; e.currentTarget.style.background = 'transparent'; }}
-            >
-              {Ico.panelCollapseRight(16)}
-            </button>
-          </Tooltip>
+          {/* The same toggle as the titlebar's, so the glyph and ink match. */}
+          <RailToggle open onToggle={() => setRailNarrowOpen(false)} className="chat-rail-close" />
         </div>
+        )}
         <ProgressBox
           steps={railSteps}
           streamStatus={streamingMsg?.streamStatus}

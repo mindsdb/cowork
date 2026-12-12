@@ -241,12 +241,7 @@ export default function DocPane({
 
   useEffect(() => {
     if (!rootRef.current || typeof ResizeObserver === 'undefined') return undefined;
-    const ro = new ResizeObserver(([e]) => {
-      setNarrow(e.contentRect.width < 620);
-      // Where the pane starts in the window, for a header that clears what the
-      // shell draws in the window's corner (docPane.css, data-corner='main').
-      e.target.style.setProperty('--doc-left', `${Math.round(e.target.getBoundingClientRect().left)}px`);
-    });
+    const ro = new ResizeObserver(([e]) => setNarrow(e.contentRect.width < 620));
     ro.observe(rootRef.current);
     return () => ro.disconnect();
   }, []);

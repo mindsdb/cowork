@@ -10,6 +10,7 @@ import { useBreakpoint } from '../hooks/useBreakpoint';
 import { completeStepTracked } from '../components/onboarding/track';
 import { stepsCompletedBySend } from '../components/onboarding/completion';
 import { OrbitMorph, Button, Alert } from '../components/ui';
+import { AppHeader, useAppHeaderSlots } from '../components/appHeader';
 import { useNewComparison } from './CompareView';
 import { releasesUseCase } from '../components/gallery/galleryRules';
 import { host } from '../../platform/host';
@@ -511,6 +512,7 @@ export default function HomeView({
     if (startUsedUp) onReleaseUseCaseStart?.();
   }, [startUsedUp, onReleaseUseCaseStart]);
   const { isMobile } = useBreakpoint();
+  const { header: titlebar } = useAppHeaderSlots();
   const phoneStarts = isMobile && Boolean(boxStart) && Boolean(onPickUseCaseStart);
   // Asks the box for focus: a start's way out to another start.
   const [composerFocusRequest, setComposerFocusRequest] = useState(0);
@@ -1065,7 +1067,7 @@ export default function HomeView({
   return (
     <div
       ref={homeRef}
-      className="relative flex-1 overflow-auto flex flex-col items-center justify-center pt-0 px-10 pb-[60px] bg-transparent mode-enter"
+      className="relative flex-1 overflow-auto flex flex-col items-center justify-center pt-0 px-10 pb-[60px] bg-transparent mode-enter [container:home/inline-size]"
     >
       {desktopWelcome && (
         // Out of the flow, so the centred greeting and composer do not move
@@ -1087,22 +1089,42 @@ export default function HomeView({
           </button>
         </div>
       )}
-      <div className="absolute top-3.5 right-3.5 z-10 flex items-center gap-2">
-        <HomeUpgradeButton />
-        {onOpenGallery && (
-          <Button variant="default" size="sm" onClick={onOpenGallery}>
-            {Ico.grid(14)} {t('gallery.open')}
-          </Button>
-        )}
-        {topShortcuts}
-      </div>
+      {(() => {
+        const actions = (
+          <>
+            <HomeUpgradeButton />
+            {onOpenGallery && (
+              <Button variant="default" size="sm" onClick={onOpenGallery}>
+                {Ico.grid(14)} {t('gallery.open')}
+              </Button>
+            )}
+            {topShortcuts}
+          </>
+        );
+        // Home has no crumbs, so its actions take the titlebar row's right
+        // end, where every other view keeps its own. Without a titlebar
+        // (phone, tests) they float in the corner as before.
+        return titlebar ? (
+          <AppHeader>
+            <span aria-hidden="true" />
+            <div className="flex items-center gap-2 shrink-0">{actions}</div>
+          </AppHeader>
+        ) : (
+          <div className="absolute top-3.5 right-3.5 z-10 flex items-center gap-2">{actions}</div>
+        );
+      })()}
       {/* Deliberate exception to the .s-* ladder. This is the home hero, and
           the ladder has no rung between s-h1 (28px) and s-display (44px): 28px
           is dwarfed by the 42px orb, 44px wraps to two lines in the 640px
           column. So it sits at a bespoke 36px (text-3xl), balanced against the
           orb. Always flex-start — the orb stays at its REST flow position
-          (ml -58) and moves via translateX during boot. */}
-      <h1 className="home-greeting-row font-[family-name:var(--font-display)] text-3xl font-semibold tracking-[-0.004em] text-strong mt-0 mx-0 mb-7 w-full max-w-[var(--composer-max-width,640px)] flex items-center gap-4 justify-start">
+          (ml -58) and moves via translateX during boot. Tight leading: at
+          narrow widths the greeting wraps to two lines.
+          data-orb-rest marks when the orb has left the centre, so a narrow
+          column can hide it (globals.css) without hiding the boot spinner. */}
+      <h1
+        data-orb-rest={isEarlyBoot ? undefined : ''}
+        className="home-greeting-row font-[family-name:var(--font-display)] text-3xl leading-[1.15] font-semibold tracking-[-0.004em] text-strong mt-0 mx-0 mb-7 w-full max-w-[var(--composer-max-width,640px)] flex items-center gap-4 justify-start">
         <span
           ref={orbRef}
           // inline-flex (not inline-block) keeps the container out of the inline

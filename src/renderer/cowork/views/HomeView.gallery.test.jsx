@@ -7,6 +7,8 @@ import { useState } from 'react';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import HomeView from './HomeView';
+import AppTitlebar from '../components/AppTitlebar';
+import { AppHeaderProvider } from '../components/appHeader';
 import { findSample } from '../lib/consoleHandoff';
 import { __resetDraftsForTests } from '../lib/draftStore';
 import { reset as resetOnboarding } from '../components/onboarding/onboardingStore';
@@ -290,5 +292,16 @@ describe('HomeView gallery start', () => {
     render(<Home onSend={vi.fn()} />);
     await screen.findByRole('textbox');
     expect(screen.queryByRole('button', { name: 'Use Case Gallery' })).not.toBeInTheDocument();
+  });
+
+  it('puts the Use Case Gallery button in the titlebar row when there is one', async () => {
+    render(
+      <AppHeaderProvider>
+        <AppTitlebar />
+        <Home onSend={vi.fn()} onOpenGallery={vi.fn()} />
+      </AppHeaderProvider>,
+    );
+    const button = await screen.findByRole('button', { name: 'Use Case Gallery' });
+    expect(screen.getByTestId('app-titlebar')).toContainElement(button);
   });
 });

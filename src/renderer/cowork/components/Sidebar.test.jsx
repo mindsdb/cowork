@@ -256,7 +256,8 @@ describe('Sidebar — persistent Cowork / Code workspace switch', () => {
     const onToggleCollapsed = vi.fn();
     const showList = vi.fn();
     const notices = { available: true, unreadCount: 3, notices: [], listStatus: 'ready', showList, openNotice: vi.fn(), markAllRead: vi.fn() };
-    const { container, rerender } = render(<Sidebar {...baseProps} collapsed onToggleCollapsed={onToggleCollapsed} notices={notices} navLogo="/org.png" />);
+    const brand = { wordmark: 'MindsHub', logo: '/org.png' };
+    const { container, rerender } = render(<Sidebar {...baseProps} collapsed onToggleCollapsed={onToggleCollapsed} notices={notices} brand={brand} />);
     const rail = screen.getByRole('navigation', { name: 'Navigation' });
     expect(container.querySelector('.sidebar-rail__brand-logo img')).toHaveAttribute('src', '/org.png');
     fireEvent.click(within(rail).getByRole('button', { name: 'Expand sidebar' }));
@@ -270,7 +271,7 @@ describe('Sidebar — persistent Cowork / Code workspace switch', () => {
 
     // The org's square icon, when it set one, tops the rail rather than its
     // wide logo.
-    rerender(<Sidebar {...baseProps} collapsed onToggleCollapsed={onToggleCollapsed} notices={notices} navLogo="/org.png" navRailIcon="/org-icon.png" />);
+    rerender(<Sidebar {...baseProps} collapsed onToggleCollapsed={onToggleCollapsed} notices={notices} brand={brand} navRailIcon="/org-icon.png" />);
     expect(container.querySelector('.sidebar-rail__brand-logo img')).toHaveAttribute('src', '/org-icon.png');
 
     // No organization logo: the MindsHub mark. Nothing unread: no count.
@@ -312,11 +313,84 @@ describe('Sidebar — persistent Cowork / Code workspace switch', () => {
 });
 
 describe('Sidebar — notification bell', () => {
-  it('sits in the header beside search, and is absent on a server without notices', () => {
-    const { rerender } = render(<Sidebar {...baseProps} notices={{ available: true, unreadCount: 3, notices: [] }} />);
-    expect(screen.getByRole('button', { name: 'Notifications, 3 unread' })).toBeInTheDocument();
-    rerender(<Sidebar {...baseProps} notices={{ available: false, unreadCount: 3, notices: [] }} />);
+  const brand = { wordmark: 'MindsHub' };
+
+  it('sits in the brand row beside search, and is absent on a server without notices', () => {
+    const notices = { available: true, unreadCount: 3, notices: [] };
+    const { container, rerender } = render(<Sidebar {...baseProps} brand={brand} onOpenSearch={vi.fn()} notices={notices} />);
+    const bell = screen.getByRole('button', { name: 'Notifications, 3 unread' });
+    expect(container.querySelector('.app-brand').contains(bell)).toBe(true);
+    rerender(<Sidebar {...baseProps} brand={brand} notices={{ ...notices, available: false }} />);
     expect(screen.queryByRole('button', { name: /Notifications/ })).toBeNull();
+  });
+
+  it('gives Code its attention slot in place of the notices bell, docked or as the rail', () => {
+    const notices = { available: true, unreadCount: 3, notices: [] };
+    const { container, rerender } = render(<Sidebar {...baseProps} brand={brand} activeWorkspace="code" notices={notices} />);
+    expect(container.querySelector('.app-brand .app-brand__attention')).not.toBeNull();
+    expect(container.querySelector('.app-brand').textContent).not.toContain('3');
+    rerender(<Sidebar {...baseProps} brand={brand} activeWorkspace="code" notices={notices} collapsed onToggleCollapsed={vi.fn()} />);
+    expect(container.querySelector('.sidebar-rail .sidebar-rail__attention')).not.toBeNull();
+  });
+});
+
+describe('Sidebar — head and brand rows', () => {
+  it('heads its column with the toggle and the switch, then the brand in its own row', () => {
+    hostMock.isWeb = false;
+    const onToggleCollapsed = vi.fn();
+    const { container } = render(<Sidebar {...baseProps} brand={{ wordmark: 'MindsHub' }} onToggleCollapsed={onToggleCollapsed} />);
+    const head = container.querySelector('.app-sidebar__head');
+    expect(head.closest('aside')).not.toBeNull();
+    expect(head.querySelector('[role="group"][aria-label="Workspace"]')).not.toBeNull();
+    const brandRow = container.querySelector('.app-brand');
+    expect(head.nextElementSibling).toBe(brandRow);
+    expect(brandRow).toHaveTextContent('MindsHub');
+    fireEvent.click(within(head).getByRole('button', { name: 'Collapse sidebar' }));
+    expect(onToggleCollapsed).toHaveBeenCalledOnce();
+  });
+
+  it('starts a task from a plain row, and opens search from the brand row', () => {
+    hostMock.isWeb = false;
+    const onNewTask = vi.fn();
+    const onOpenSearch = vi.fn();
+    const { container } = render(<Sidebar {...baseProps} brand={{ wordmark: 'MindsHub' }} onNewTask={onNewTask} onOpenSearch={onOpenSearch} />);
+    const newTask = screen.getByRole('button', { name: /^New task/ });
+    expect(newTask).toHaveClass('nav-item');
+    expect(newTask).not.toHaveClass('btn');
+    fireEvent.click(newTask);
+    expect(onNewTask).toHaveBeenCalledOnce();
+    const search = screen.getByRole('button', { name: 'Search' });
+    expect(container.querySelector('.app-brand').contains(search)).toBe(true);
+    fireEvent.click(search);
+    expect(onOpenSearch).toHaveBeenCalledOnce();
+  });
+
+  it('as a drawer, closes from the head row instead of collapsing', () => {
+    hostMock.isWeb = true;
+    const onToggleCollapsed = vi.fn();
+    render(<Sidebar {...baseProps} popout onToggleCollapsed={onToggleCollapsed} />);
+    expect(screen.queryByRole('button', { name: 'Collapse sidebar' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Close sidebar' }));
+    expect(onToggleCollapsed).toHaveBeenCalledOnce();
+  });
+
+  it('keeps display settings on the rail too', () => {
+    hostMock.isWeb = true;
+    const onClick = vi.fn();
+    render(<Sidebar {...baseProps} collapsed onToggleCollapsed={vi.fn()} displayToggle={{ label: 'Display settings', icon: null, onClick }} />);
+    const rail = screen.getByRole('navigation', { name: 'Navigation' });
+    fireEvent.click(within(rail).getByRole('button', { name: 'Display settings' }));
+    expect(onClick).toHaveBeenCalledOnce();
+  });
+
+  it('docks display settings in the footer when enabled', () => {
+    hostMock.isWeb = true;
+    const onClick = vi.fn();
+    const { rerender } = render(<Sidebar {...baseProps} />);
+    expect(screen.queryByRole('button', { name: 'Display settings' })).toBeNull();
+    rerender(<Sidebar {...baseProps} displayToggle={{ label: 'Display settings', icon: null, onClick }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Display settings' }));
+    expect(onClick).toHaveBeenCalledOnce();
   });
 });
 
@@ -531,44 +605,6 @@ describe('Sidebar — the single update banner (consolidated, shell-first)', () 
   });
 });
 
-describe('Sidebar — nav title/logo override', () => {
-  it('shows the default "MindsHub" wordmark and no logo when unset', () => {
-    render(<Sidebar {...baseProps} />);
-    expect(screen.getByText('MindsHub')).toBeInTheDocument();
-    expect(document.querySelector('.anton-sidebar__logo')).toBeNull();
-  });
-
-  it("gives the org's wordmark logo a wider box than a square icon", () => {
-    const { rerender } = render(<Sidebar {...baseProps} navLogo="https://auth.acme.com/logo.png" navLogoWide />);
-    expect(document.querySelector('.anton-sidebar__logo')).toHaveClass('anton-sidebar__logo--wide');
-    rerender(<Sidebar {...baseProps} navLogo="data:image/png;base64,abc123" />);
-    expect(document.querySelector('.anton-sidebar__logo')).not.toHaveClass('anton-sidebar__logo--wide');
-  });
-
-  it('shows the logo alone, with no product name, when the org chose None', () => {
-    const { rerender } = render(<Sidebar {...baseProps} navLogo="https://auth.acme.com/logo.png" navLogoWide navTitleHidden />);
-    expect(document.querySelector('.anton-sidebar__wordmark')).toBeNull();
-    expect(document.querySelector('.anton-sidebar__logo')).not.toBeNull();
-    rerender(<Sidebar {...baseProps} navTitleHidden />);
-    expect(document.querySelector('.anton-sidebar__wordmark')).toBeNull();
-    expect(document.querySelector('.anton-sidebar__logo')).toBeNull();
-  });
-
-  it('shows a custom navTitle and navLogo when set', () => {
-    render(<Sidebar {...baseProps} navTitle="Acme Workspace" navLogo="data:image/png;base64,abc123" />);
-    expect(screen.getByText('Acme Workspace')).toBeInTheDocument();
-    expect(screen.queryByText('MindsHub')).toBeNull();
-    const img = document.querySelector('.anton-sidebar__logo');
-    expect(img).not.toBeNull();
-    expect(img.getAttribute('src')).toBe('data:image/png;base64,abc123');
-  });
-
-  it('falls back to "MindsHub" when navTitle is an empty string', () => {
-    render(<Sidebar {...baseProps} navTitle="" />);
-    expect(screen.getByText('MindsHub')).toBeInTheDocument();
-  });
-});
-
 describe('Sidebar — footer user menu when signed in (ENG-1408)', () => {
   // Parity with the web console: a signed-in user gets the account row
   // (avatar + name · org + menu) instead of the bare Settings row. Settings
@@ -599,11 +635,28 @@ describe('Sidebar — footer user menu when signed in (ENG-1408)', () => {
     expect(await screen.findByRole('button', { name: 'Settings' })).toBeInTheDocument();
   });
 
-  it('shows the backend status pill instead of the account row when the server is down', async () => {
+  it('offers Settings only through the account menu', async () => {
+    hostMock.isWeb = false;
+    render(<Sidebar {...baseProps} serverOnline />);
+    await screen.findByRole('button', { name: /Hazem Ahmed/ });
+    expect(screen.queryByRole('button', { name: /Settings/ })).toBeNull();
+  });
+
+  it('keeps display settings in the footer beside the account row', async () => {
+    hostMock.isWeb = false;
+    const onClick = vi.fn();
+    render(<Sidebar {...baseProps} serverOnline displayToggle={{ label: 'Display settings', icon: null, onClick }} />);
+    await screen.findByRole('button', { name: /Hazem Ahmed/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Display settings' }));
+    expect(onClick).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the account row under the backend status pill when the server is down', async () => {
     hostMock.isWeb = false;
     render(<Sidebar {...baseProps} serverOnline={false} />);
     expect(await screen.findByRole('button', { name: /Backend status/i })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Hazem Ahmed/ })).toBeNull();
+    expect(await screen.findByRole('button', { name: /Hazem Ahmed/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Settings/ })).toBeNull();
   });
 
   /* ENG-5106: the voice call starts from the composer, in Send's place,
@@ -716,7 +769,7 @@ describe('Sidebar — where the MindsHub workspace control sits', () => {
     rerender(<Sidebar {...baseProps} serverOnline />);
 
     expect(screen.queryByRole('button', { name: /^Workspace:/ })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Open Settings' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: /Hazem Ahmed/ })).toHaveFocus();
   });
 
   it.each([
