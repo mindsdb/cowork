@@ -1,0 +1,231 @@
+import { ENGINE_RECORDS_DELETED, WORKTREES_FOLDER_UNAVAILABLE } from './factory-contract';
+
+/* Mirrored by cowork-server's Factory worktree routes. A preview belongs
+   to one opening, including the port numbers it reserves for Start. */
+export const WORKTREE_PREVIEW_PATH = '/api/v1/factory/worktrees/preview';
+export const WORKTREE_AUTHORITY_PATH = '/api/v1/factory/worktrees/authority/{session_id}';
+export const WORKTREE_REACQUIRE_PATH = '/api/v1/factory/worktrees/reacquire';
+
+/* Mirrors cowork.factory.start_box.PROPOSAL_PART_LABEL_MAX_CHARS, counted in
+   code points as Python counts a str. */
+export const PROPOSAL_PART_LABEL_MAX_CHARS = 200;
+
+/* Mirrors the first and last defaults of cowork.coding.project_workspaces.PortAllocator. */
+export const WORKTREE_PORT_FIRST = 41000;
+export const WORKTREE_PORT_LAST = 49999;
+
+/* A work item's public id, as cowork.factory.work_item_contracts.work_item_row_id reads it. */
+export const WORK_ITEM_ID_PATTERN = /^wi_[1-9][0-9]{0,18}$/;
+
+/* The most changed files the preview lists per repository. Mirrors
+   cowork.factory.branch_worktrees.UNCOMMITTED_LIMIT. */
+export const UNCOMMITTED_LIMIT = 20;
+
+/* Names an agent's own environment needs, which no port may take. Mirrors
+   RESERVED_PORT_NAMES in cowork.factory.worktree_ports, which compares them
+   ignoring case. */
+export const RESERVED_PORT_NAMES: readonly string[] = [
+  'MINDSHUB_CODEX_API_KEY', 'CODEX_HOME', 'CLAUDE_CONFIG_DIR', 'PATH', 'HOME', 'TERM', 'SHELL', 'USER',
+  'COWORK_HOOK_TOKEN', 'COWORK_SESSION_TOKEN', 'COWORK_TELEMETRY_TOKEN',
+];
+
+export type WriterRole = 'build' | 'debug' | 'review';
+
+export function writesCode(role: string): role is WriterRole {
+  return role === 'build' || role === 'debug' || role === 'review';
+}
+
+export function validPartLabel(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  const length = [...value].length;
+  return length > 0 && length <= PROPOSAL_PART_LABEL_MAX_CHARS;
+}
+
+/* The characters Python's str.isspace() takes as white space, which the
+   sidecar's strip() and its regex `\s` match. */
+// eslint-disable-next-line no-control-regex
+const PYTHON_EDGE_SPACE = /^[\x09-\x0d\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028-\u2029\u202f\u205f\u3000]+|[\x09-\x0d\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028-\u2029\u202f\u205f\u3000]+$/g;
+// eslint-disable-next-line no-control-regex
+const REMOTE_IDENTITY_FORBIDDEN = /[\x09-\x0d\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028-\u2029\u202f\u205f\u3000\x00-\x1f\\:?#]/;
+
+/* The fields of a Project's repository that say whether it has a remote. */
+export interface RepositoryRemote {
+  readonly repository?: string | null;
+  readonly source_url?: string | null;
+}
+
+/* Whether a Project's repository names a remote. Mirrors has_remote_identity()
+   in cowork-server's cowork/factory/work_item_repositories.py: an
+   `owner/name` identity of two or more parts, none empty, `.` or `..`, with
+   no white space, control character, `\`, `:`, `?` or `#`, and no
+   `source_url` that is a path on a computer. A checkout with no remote runs
+   in place, with no worktree (runs_as_folder() there). */
+export function hasRemoteIdentity(resource: RepositoryRemote): boolean {
+  const sourceUrl = resource.source_url ?? '';
+  const local = sourceUrl.replace(PYTHON_EDGE_SPACE, '');
+  if (sourceUrl !== '' && (local.startsWith('/') || /^[A-Za-z]:[\\/]/.test(local))) return false;
+  const identity = resource.repository ?? '';
+  const segments = identity.split('/');
+  return segments.length >= 2 && segments.every((part) => part !== '' && part !== '.' && part !== '..')
+    && !REMOTE_IDENTITY_FORBIDDEN.test(identity);
+}
+
+export interface WorktreeOpening {
+  ask_id: string;
+  opened_seq: number;
+  work_item_id: string;
+  flow_agent: WriterRole;
+  part_label?: string;
+}
+
+/* Why a busy holder never turns idle on its own. Mirrors HolderReason in
+   cowork.factory.branch_worktrees. holder_codex_terminal: the one holder is
+   a Codex tab whose turns Cowork can't see, so it reads busy until the user
+   ends it, and Start offers End agent rather than a wait. */
+export const HOLDER_REASONS = ['holder_codex_terminal'] as const;
+export type HolderReason = (typeof HOLDER_REASONS)[number];
+
+/* The agent that holds a branch's folder now. */
+export interface WorktreeHolder {
+  /* The holding agents' names, comma-joined; never a refusal code. */
+  held_by: string | null;
+  holder_session_id: string | null;
+  /* The holder is mid-turn, still preparing, or shared: Start waits. */
+  holder_busy: boolean;
+  /* Set only beside holder_busy, when Start waits on the user's End agent
+     rather than on the holder. Absent from an older sidecar's answer. */
+  holder_reason?: HolderReason | null;
+  /* An idle holder with background tasks: Start freezes them with the agent. */
+  holder_background: boolean;
+  /* When the holder entered its current state, as an ISO time. */
+  holder_state_since: string | null;
+}
+
+/* One repository's uncommitted files, at most UNCOMMITTED_LIMIT of them. */
+export interface UncommittedFiles {
+  repo: string;
+  paths: string[];
+  /* How many more files changed past the listed ones. */
+  more: number;
+}
+
+export interface WorktreePreview extends WorktreeHolder {
+  uncommitted: UncommittedFiles[];
+  ports: Record<string, number>;
+}
+
+export interface WorktreeAuthority extends WorktreeHolder {
+  authorized: boolean;
+}
+
+/* The codes of the sidecar's 409 Held answer. Mirrors HeldCode in
+   cowork.factory.branch_worktrees. */
+export const HELD_CODES = [
+  'worktree_held', 'holder_changed', 'opening_changed', 'worktree_not_acquired', 'worktree_not_available',
+] as const;
+export type HeldCode = (typeof HELD_CODES)[number];
+
+/* The `error` of the sidecar's 422, 404 and 409 answers on prepare and
+   restore, as RefusalCode in cowork-server's cowork/factory/worktrees.py,
+   WorktreeMissing in its cowork/factory/worktree_routes.py and HeldCode in its
+   cowork/factory/branch_worktrees.py name them. */
+export const REFUSAL_CODES = [
+  ...WORKTREES_FOLDER_UNAVAILABLE,
+  'base_branch_missing',
+  'branch_taken',
+  'checkout_failed',
+  'agent_writes_code',
+  'no_repository_selected',
+  'no_remote_repository',
+  'work_item_not_found',
+  'session_not_found',
+  ...HELD_CODES,
+] as const;
+export type WorktreeRefusalCode = (typeof REFUSAL_CODES)[number];
+
+/* When the sidecar gave no answer desktop main can use:
+   - sidecar_unreachable: the sidecar refused the connection or broke it, or,
+     for a release, no sidecar runs.
+   - timed_out: the call's deadline passed. The sidecar may still finish.
+   - invalid_request: the sidecar's request validation refused the body.
+   - unexpected_answer: any other answer. */
+export const WORKTREE_CALL_FAILURES = ['sidecar_unreachable', 'timed_out', 'invalid_request', 'unexpected_answer'] as const;
+export type WorktreeCallFailure = (typeof WORKTREE_CALL_FAILURES)[number];
+
+/* The sidecar's 409 answer. Only `worktree_held` names the holding agent. */
+export interface WorktreeHeld {
+  error: HeldCode;
+  held_by: string | null;
+  holder_session_id: string | null;
+}
+
+/* What desktop main makes of a worktree call. `unreachable` may pass: no
+   sidecar, no answer, a server error or an answer it can't read. `refused`
+   holds until something changes: the sidecar's 404, 409 or 422, or a request
+   the window sent malformed (status 400). `detail` is the holding agent for
+   `worktree_held`, else the Git output of a 422, else null. */
+export type WorktreeCallRefused = { readonly kind: 'refused'; readonly status: number; readonly error: string; readonly detail: string | null };
+export type WorktreeCall<T> =
+  | { readonly kind: 'ok'; readonly value: T }
+  | { readonly kind: 'unreachable' }
+  | WorktreeCallRefused;
+
+export const WORKTREE_UNREACHABLE = { kind: 'unreachable' } as const;
+export const WORKTREE_INVALID_REQUEST: WorktreeCallRefused = { kind: 'refused', status: 400, error: 'invalid_request', detail: null };
+
+/* Reacquire's refusal of a Codex · MindsHub agent whose records were
+   deleted: a 409 whose ERROR_CODE_HEADER is ENGINE_RECORDS_DELETED and whose
+   body holds only `detail`, as Code answers that agent's turns. The agent
+   that holds the folders keeps them. */
+export type WorktreeRecordsDeleted = WorktreeCallRefused & { readonly status: 409; readonly error: typeof ENGINE_RECORDS_DELETED };
+export const WORKTREE_RECORDS_DELETED: WorktreeRecordsDeleted = { kind: 'refused', status: 409, error: ENGINE_RECORDS_DELETED, detail: null };
+
+/* Who the next agent expects to take the branch's folder from, sent with
+   Start. Desktop main reads the holder again before it freezes anyone. */
+export interface WorktreeTarget {
+  readonly workItemId: string;
+  readonly flowAgent: WriterRole;
+  readonly expectedHolder: string | null;
+  readonly partLabel?: string;
+}
+
+function record(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function nullableText(value: unknown): value is string | null {
+  return value === null || typeof value === 'string';
+}
+
+export function validPorts(value: unknown): value is Record<string, number> {
+  return record(value) && Object.entries(value).every(([key, port]) => /^\p{L}[\p{L}\p{N}_]*$/u.test(key)
+    && Number.isInteger(port) && (port as number) >= WORKTREE_PORT_FIRST && (port as number) <= WORKTREE_PORT_LAST);
+}
+
+function validHolder(value: unknown): value is WorktreeHolder {
+  return record(value) && nullableText(value.held_by) && nullableText(value.holder_session_id)
+    && typeof value.holder_busy === 'boolean' && typeof value.holder_background === 'boolean'
+    && (value.holder_reason === undefined || value.holder_reason === null || (HOLDER_REASONS as readonly unknown[]).includes(value.holder_reason))
+    && (value.holder_state_since === null || (typeof value.holder_state_since === 'string' && !Number.isNaN(Date.parse(value.holder_state_since))));
+}
+
+function validUncommitted(value: unknown): value is UncommittedFiles {
+  return record(value) && typeof value.repo === 'string' && Array.isArray(value.paths)
+    && value.paths.length <= UNCOMMITTED_LIMIT && value.paths.every(path => typeof path === 'string')
+    && Number.isSafeInteger(value.more) && (value.more as number) >= 0;
+}
+
+export function validPreview(value: unknown): value is WorktreePreview {
+  return record(value) && validHolder(value) && validPorts(value.ports)
+    && Array.isArray(value.uncommitted) && value.uncommitted.every(validUncommitted);
+}
+
+export function validAuthority(value: unknown): value is WorktreeAuthority {
+  return record(value) && validHolder(value) && typeof value.authorized === 'boolean';
+}
+
+export function parseHeld(value: unknown): WorktreeHeld | null {
+  if (!record(value) || !(HELD_CODES as readonly unknown[]).includes(value.error)
+    || !nullableText(value.held_by) || !nullableText(value.holder_session_id)) return null;
+  return { error: value.error as HeldCode, held_by: value.held_by, holder_session_id: value.holder_session_id };
+}

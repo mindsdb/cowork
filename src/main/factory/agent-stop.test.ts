@@ -1,0 +1,569 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../server-process', () => ({ getServerOrigin: () => 'http://127.0.0.1:26866' }));
+
+import { inputScreen, transcriptScreen } from '../../../tests/helpers/claudeScreens';
+import {
+  FACTORY_TRAY_SEND_PATH, STOP_NOW_PATH, STOP_ALL_NOW_PATH, STOP_OBSERVATION_PATH, STOP_READY_PATH, type TrayDelivery, type TraySendAnswer,
+} from '../../shared/factory-contract';
+import { createAgentStops, type ClaudeAgentRead, type StopKeyReceipt, type StopTerminal } from './agent-stop';
+import type { ClaudeHookSeen } from './cowork-hook';
+import type { TypingTerminal } from './launcher';
+import { createRedirectCounter } from './redirects';
+import { createTrayTyping } from './tray-send';
+
+const id = 'build-1';
+const cmd = { session_id: id, attempt_id: 'attempt-1', harness: 'claude_code', force: false,
+  turn_index: 1, harness_session_id: 'conversation' as string | null, engine_turn_id: null as string | null };
+
+function harness(commands = [cmd]) {
+  const writeKey = vi.fn<StopTerminal['writeKey']>(() => true);
+  const terminal: StopTerminal = { harness: 'claude_code', writeKey };
+  const calls: { path: string; body: Record<string, unknown>; init?: RequestInit }[] = [];
+  let pending = false;
+  let seq = 3;
+  const watches: (typeof cmd & { sent_at: string; force_offered: boolean })[] = [];
+  const cancel = vi.fn(async () => Response.json({}));
+  let current = true;
+  let storeKey = 'original';
+  let document = 0;
+  let connected = true;
+  let row: ClaudeAgentRead | null = { seq, turnIndex: 1, harnessSessionId: 'conversation', at: new Date().toISOString(), status: 'busy', waitingFor: null };
+  const observe = vi.fn(async () => new Response(null, { status: 204 }));
+  const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = new URL(String(input)).pathname;
+    const body = typeof init?.body === 'string' ? JSON.parse(init.body) : {};
+    calls.push({ path, body, init });
+    if (path === STOP_OBSERVATION_PATH) return observe();
+    if (path.endsWith('/cancel')) return cancel();
+    const reply = { commands: commands.splice(0), pending, watches };
+    return Response.json(reply);
+  });
+  const claudeRow = vi.fn<(sessionId: string, fresh?: boolean) => ClaudeAgentRead | null>(() => row);
+  const stops = createAgentStops({
+    connect: () => {
+      if (!connected) return null;
+      const bound = document;
+      return { origin: 'http://localhost:1033', headers: { Authorization: 'test' }, generation: '1', storeKey,
+        current: () => current && bound === document };
+    },
+    fetch, claudeRow, terminal: () => terminal,
+  });
+  return {
+    stops, writeKey, calls, observe, commands, terminal, claudeRow, fetch, watches, cancel,
+    changeStore: () => { current = false; },
+    navigate: (newStore: string) => { document++; storeKey = newStore; connected = true; },
+    disconnect: () => { document++; connected = false; },
+    read: (status: 'busy' | 'idle', waitingFor: string | null = null, turnIndex = 1, harnessSessionId = 'conversation') => {
+      row = { seq: ++seq, turnIndex, harnessSessionId, at: new Date().toISOString(), status, waitingFor };
+    },
+    failRead: () => { row = null; },
+    setPending: (v: boolean) => { pending = v; },
+    outcomes: () => calls.filter(c => c.path === STOP_OBSERVATION_PATH).map(c => c.body.outcome),
+  };
+}
+
+beforeEach(() => { vi.useFakeTimers(); });
+afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); });
+
+describe('desktop main dispatches each claimed stop in the current store', () => {
+  it('writes one Esc across repeated clicks, counts two distinct busy reads, and timestamps the confirming idle read', async () => {
+    const h = harness();
+    await h.stops.stopNow(id, false);
+    await h.stops.stopNow(id, false);
+    await h.stops.stopNow(id, false);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(h.writeKey.mock.calls).toEqual([['escape']]);
+    expect(h.outcomes()).toEqual(['authorized', 'dispatched']);
+    h.read('busy'); await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.outcomes()).toEqual(['authorized', 'dispatched']);
+    h.read('busy'); await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.outcomes()).toEqual(['authorized', 'dispatched', 'force_offered']);
+    h.commands.push({ ...cmd, force: true });
+    await h.stops.stopNow(id, true);
+    expect(h.claudeRow).toHaveBeenCalledWith(id, true);
+    expect(h.writeKey.mock.calls).toEqual([['escape'], ['interrupt']]);
+    const observed = new Date().toISOString();
+    h.read('idle'); await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.calls.at(-1)?.body).toEqual({ session_id: id, attempt_id: 'attempt-1', outcome: 'stopped', at: observed, watching: true });
+  });
+
+  it.each([false, true])('requires a busy, dialog-free Claude row for each key (force=%s)', async force => {
+    for (const condition of ['idle', 'dialog', 'missing'] as const) {
+      const h = harness([{ ...cmd, force }]);
+      if (condition === 'missing') h.failRead();
+      if (condition === 'idle') h.read('idle');
+      if (condition === 'dialog') h.read('busy', 'permission');
+      await h.stops.stopNow(id, force);
+      expect(h.writeKey).not.toHaveBeenCalled();
+      const expected = condition === 'missing' ? 'no_row' : condition === 'dialog' ? 'dialog' : force ? 'stopped' : 'unconfirmed';
+      expect(h.outcomes()).toEqual([expected]);
+    }
+  });
+
+  it('reports a failed CLI read on one agent and still cancels its engine sibling', async () => {
+    const h = harness([cmd, { ...cmd, session_id: 'engine-1', harness: 'codex_engine', engine_turn_id: 'engine-turn-1' }]);
+    h.claudeRow.mockImplementationOnce(() => { throw new Error('agent list failed'); });
+    await expect(h.stops.stopAllNow()).resolves.toBe(true);
+    expect(h.outcomes()).toContain('no_row');
+    expect(h.calls.some(call => call.path === '/api/v1/coding/sessions/engine-1/cancel')).toBe(true);
+    expect(h.writeKey).not.toHaveBeenCalled();
+  });
+
+  it('accounts for a dialog opening after reserving Esc', async () => {
+    const h = harness();
+    h.observe.mockImplementationOnce(async () => { h.read('busy', 'permission'); return new Response(null, { status: 204 }); });
+    await h.stops.stopNow(id, false);
+    expect(h.writeKey).not.toHaveBeenCalled();
+    expect(h.outcomes()).toEqual(['authorized', 'dialog']);
+  });
+
+  it.each(['stale', 'scope', 'shutdown'] as const)('drops a command that became %s before its key', async mode => {
+    const h = harness();
+    h.observe.mockImplementationOnce(async () => {
+      if (mode === 'scope') h.changeStore();
+      if (mode === 'shutdown') h.stops.clear();
+      return new Response(null, { status: mode === 'stale' ? 409 : 204 });
+    });
+    await h.stops.stopNow(id, false);
+    expect(h.writeKey).not.toHaveBeenCalled();
+  });
+
+  it('sends the Codex tab one Esc and reports the missing Interrupt confirmation', async () => {
+    const h = harness([{ ...cmd, harness: 'codex_tab' }]);
+    h.terminal.harness = 'codex_tab';
+    await h.stops.stopAllNow();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(h.outcomes()).toEqual(['authorized', 'dispatched', 'awaiting_confirmation']);
+    expect(h.writeKey.mock.calls).toEqual([['escape']]);
+    expect(h.claudeRow).not.toHaveBeenCalled();
+  });
+
+  it('cancels only a claimed engine turn through the local coding endpoint', async () => {
+    const h = harness([{ ...cmd, harness: 'codex_engine', engine_turn_id: 'engine-turn-1', session_id: 'engine/1' }]);
+    await h.stops.stopAllNow();
+    expect(h.calls.map(c => c.path)).toEqual([STOP_ALL_NOW_PATH, STOP_OBSERVATION_PATH, '/api/v1/coding/sessions/engine%2F1/cancel', STOP_OBSERVATION_PATH]);
+    expect(h.calls[2].body).toEqual({ expected_turn_id: 'engine-turn-1' });
+    expect(h.calls[2].init).toMatchObject({ method: 'POST', redirect: 'error', headers: { Authorization: 'test' } });
+    await h.stops.stopNow('engine/1', false);
+    await h.stops.stopAllNow();
+    expect(h.calls.filter(c => c.path.endsWith('/cancel'))).toHaveLength(1);
+    expect(h.writeKey).not.toHaveBeenCalled();
+    expect(h.outcomes()).toEqual(['authorized', 'awaiting_confirmation']);
+  });
+
+  it('keeps a read timestamp across an unavailable confirmation and never resends the key', async () => {
+    const h = harness();
+    await h.stops.stopNow(id, false);
+    h.read('idle');
+    const at = new Date().toISOString();
+    h.observe.mockResolvedValueOnce(new Response(null, { status: 503 }));
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(h.outcomes()).toEqual(['authorized', 'dispatched', 'stopped', 'stopped']);
+    expect(h.calls.at(-1)?.body.at).toBe(at);
+    expect(h.writeKey.mock.calls).toEqual([['escape']]);
+  });
+
+  it('abandons a lost authorization reply without typing or replaying the grant', async () => {
+    const h = harness();
+    h.observe.mockRejectedValueOnce(new Error('connection lost after commit'));
+    await h.stops.stopNow(id, false);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.writeKey).not.toHaveBeenCalled();
+    expect(h.outcomes()).toEqual(['authorized', 'unconfirmed']);
+  });
+
+  it('checks pending commands after a lost request reply without repeating the click', async () => {
+    const h = harness([]);
+    h.fetch.mockRejectedValueOnce(new Error('connection lost after claim'));
+    await expect(h.stops.stopNow(id, false)).resolves.toBe(false);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.calls.map(c => c.path)).toEqual([STOP_READY_PATH]);
+    expect(h.writeKey).not.toHaveBeenCalled();
+  });
+
+  it('collects a released pending stop, then stops polling', async () => {
+    const h = harness([]);
+    h.setPending(true);
+    await h.stops.stopNow(id, false);
+    expect(h.calls[0]).toMatchObject({ path: STOP_NOW_PATH, body: { session_id: id, force: false, interrupt_pending: false } });
+    h.commands.push(cmd);
+    h.setPending(false);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(h.writeKey.mock.calls).toEqual([['escape']]);
+    expect(h.calls.filter(c => c.path === STOP_READY_PATH)).toHaveLength(1);
+  });
+
+  it.each(['turn', 'conversation'] as const)('declines a changed %s between reservation and final read', async changed => {
+    const h = harness();
+    h.observe.mockImplementationOnce(async () => {
+      h.read('busy', null, changed === 'turn' ? 2 : 1, changed === 'conversation' ? 'new-conversation' : 'conversation');
+      return new Response(null, { status: 204 });
+    });
+    await h.stops.stopNow(id, false);
+    expect(h.outcomes()).toEqual(['authorized', 'unconfirmed']);
+    expect(h.writeKey).not.toHaveBeenCalled();
+  });
+
+  it('stamps delivery only after writing and retries only its receipt if the reply is lost', async () => {
+    const h = harness();
+    h.observe.mockImplementationOnce(async () => {
+      expect(h.writeKey).not.toHaveBeenCalled();
+      return new Response(null, { status: 204 });
+    }).mockImplementationOnce(async () => {
+      expect(h.writeKey.mock.calls).toEqual([['escape']]);
+      throw new Error('receipt lost');
+    });
+    await h.stops.stopNow(id, false);
+    await vi.advanceTimersByTimeAsync(5_000);
+    const receipts = h.calls.filter(call => call.body.outcome === 'dispatched');
+    expect(receipts).toHaveLength(2);
+    expect(receipts[0].body.at).toEqual(receipts[1].body.at);
+    h.read('idle');
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.outcomes().at(-1)).toBe('stopped');
+    expect(h.writeKey.mock.calls).toEqual([['escape']]);
+  });
+
+  it('uses the host write time and keeps an uncertain key reserved without a delivery claim', async () => {
+    for (const delivery of [{ writtenAt: '2026-12-05T00:00:10.123Z' }, 'unknown', false] satisfies StopKeyReceipt[]) {
+      const h = harness();
+      h.writeKey.mockImplementation(() => Promise.resolve(delivery));
+      await h.stops.stopNow(id, false);
+      if (typeof delivery === 'object') {
+        expect(h.calls.at(-1)?.body).toMatchObject({ outcome: 'dispatched', at: delivery.writtenAt });
+      } else {
+        expect(h.outcomes()).toEqual(delivery === 'unknown' ? ['authorized'] : ['authorized', 'unconfirmed']);
+      }
+      expect(h.writeKey.mock.calls).toEqual([['escape']]);
+    }
+  });
+
+  it.each(['original', 'different'])('retries only the receipt in its original store after navigating to %s', async newStore => {
+    const h = harness();
+    h.observe.mockResolvedValueOnce(new Response(null, { status: 204 })).mockImplementationOnce(async () => {
+      h.navigate(newStore);
+      throw new Error('receipt lost on navigation');
+    });
+    await h.stops.stopNow(id, false);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.outcomes().filter(outcome => outcome === 'dispatched')).toHaveLength(newStore === 'original' ? 2 : 1);
+    h.read('idle'); await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.outcomes().includes('stopped')).toBe(newStore === 'original');
+    expect(h.writeKey.mock.calls).toEqual([['escape']]);
+  });
+
+  it('discards a host receipt that arrives after shutdown even when the same store reopens', async () => {
+    const h = harness();
+    let acknowledge!: () => void;
+    const issued = new Promise<void>(resolve => {
+      h.writeKey.mockImplementationOnce(() => new Promise<StopKeyReceipt>(done => {
+        acknowledge = () => done({ writtenAt: new Date().toISOString() });
+        resolve();
+      }));
+    });
+    const pending = h.stops.stopNow(id, false);
+    await issued;
+    h.stops.clear();
+    h.navigate('original');
+    acknowledge();
+    await pending;
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(h.outcomes()).toEqual(['authorized']);
+  });
+
+  it.each(['original', 'different', 'shutdown'])('retains a receipt through unavailable sidecar reads until %s', async recovery => {
+    const h = harness();
+    h.observe.mockResolvedValueOnce(new Response(null, { status: 204 })).mockImplementationOnce(async () => {
+      h.disconnect();
+      throw new Error('sidecar restarted before receipt reply');
+    });
+    await h.stops.stopNow(id, false);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(h.outcomes()).toEqual(['authorized', 'dispatched']);
+    if (recovery === 'shutdown') h.stops.clear();
+    h.navigate(recovery === 'different' ? 'different' : 'original');
+    await vi.advanceTimersByTimeAsync(5_000);
+    const receipts = h.calls.filter(call => call.body.outcome === 'dispatched');
+    expect(receipts).toHaveLength(recovery === 'original' ? 2 : 1);
+    if (recovery === 'original') expect(receipts[1].body.at).toBe(receipts[0].body.at);
+    expect(h.writeKey.mock.calls).toEqual([['escape']]);
+  });
+
+  it('does not report a Force delivery when the final read confirms the original Esc', async () => {
+    const h = harness([{ ...cmd, force: true }]);
+    h.observe.mockImplementationOnce(async () => {
+      h.read('idle');
+      return new Response(null, { status: 204 });
+    });
+    await h.stops.stopNow(id, true);
+    expect(h.outcomes()).toEqual(['force_authorized', 'stopped']);
+    expect(h.calls.at(-1)?.body).not.toHaveProperty('watching');
+    expect(h.writeKey).not.toHaveBeenCalled();
+  });
+
+  it.each(['missing', 'dialog'] as const)('keeps watching an issued Esc across a %s poll', async gap => {
+    const h = harness();
+    await h.stops.stopNow(id, false);
+    if (gap === 'missing') h.failRead();
+    else h.read('busy', 'permission');
+    await vi.advanceTimersByTimeAsync(5_000);
+    await h.stops.stopNow(id, false);
+    h.read('idle');
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.outcomes()).toEqual(['authorized', 'dispatched', gap === 'missing' ? 'no_row' : 'dialog', 'stopped']);
+    expect(h.calls.filter(c => ['no_row', 'dialog', 'stopped'].includes(String(c.body.outcome))).every(c => c.body.watching === true)).toBe(true);
+    expect(h.writeKey.mock.calls).toEqual([['escape']]);
+  });
+
+  it('offers Force again after a missing poll clears its action', async () => {
+    const h = harness();
+    await h.stops.stopNow(id, false);
+    h.read('busy'); await vi.advanceTimersByTimeAsync(5_000);
+    h.read('busy'); await vi.advanceTimersByTimeAsync(5_000);
+    h.failRead(); await vi.advanceTimersByTimeAsync(5_000);
+    h.read('busy'); await vi.advanceTimersByTimeAsync(5_000);
+    h.read('busy'); await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.outcomes()).toEqual(['authorized', 'dispatched', 'force_offered', 'no_row', 'force_offered']);
+    expect(h.writeKey.mock.calls).toEqual([['escape']]);
+  });
+
+  it('reconnects a delivered Esc with Force offered and confirms idle without sending input', async () => {
+    const h = harness([]);
+    h.watches.push({ ...cmd, sent_at: new Date().toISOString(), force_offered: true });
+    await h.stops.ready();
+    h.read('idle');
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.outcomes()).toEqual(['stopped']);
+    expect(h.writeKey).not.toHaveBeenCalled();
+  });
+
+  it('ignores a new turn’s idle poll and stops checking an attempt rejected as stale', async () => {
+    const h = harness();
+    await h.stops.stopNow(id, false);
+    h.read('busy'); await vi.advanceTimersByTimeAsync(5_000);
+    h.observe.mockResolvedValueOnce(new Response(null, { status: 409 }));
+    h.read('busy'); await vi.advanceTimersByTimeAsync(5_000);
+    const reads = h.claudeRow.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(h.claudeRow).toHaveBeenCalledTimes(reads);
+
+    h.commands.push({ ...cmd, attempt_id: 'other' });
+    await h.stops.stopNow(id, false);
+    h.read('idle', null, 2);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.outcomes()).not.toContain('stopped');
+  });
+
+  it.each(['lost', 'server-error', 'refused'] as const)('distinguishes a %s engine cancellation response', async result => {
+    const h = harness([{ ...cmd, harness: 'codex_engine', engine_turn_id: 'engine-turn-1' }]);
+    if (result === 'lost') h.cancel.mockRejectedValueOnce(new Error('no response'));
+    else h.cancel.mockResolvedValueOnce(new Response(null, { status: result === 'refused' ? 409 : 503 }));
+    await h.stops.stopNow(id, false);
+    expect(h.outcomes()).toEqual(['authorized', result === 'refused' ? 'unconfirmed' : 'awaiting_confirmation']);
+    expect(h.cancel).toHaveBeenCalledOnce();
+  });
+
+  it('does not issue a session-wide cancel when the expected engine turn is unknown', async () => {
+    const h = harness([{ ...cmd, harness: 'codex_engine' }]);
+    await h.stops.stopNow(id, false);
+    expect(h.outcomes()).toEqual(['unconfirmed']);
+    expect(h.cancel).not.toHaveBeenCalled();
+  });
+
+  const anton = { ...cmd, session_id: 'conversation-7', harness: 'anton', turn_index: 3, harness_session_id: 'conversation-7',
+    engine_turn_id: '6f1d2c3b-4a5e-4f60-8a71-9b8c7d6e5f40' };
+
+  it("cancels a claimed Anton run through the responses route, by its conversation and the run's id", async () => {
+    const h = harness([anton]);
+    h.cancel.mockResolvedValueOnce(Response.json({ cancelled: true, conversation_id: 'conversation-7' }));
+    await expect(h.stops.stopNow('conversation-7', false)).resolves.toBe(true);
+    expect(h.calls.map(c => c.path)).toEqual([STOP_NOW_PATH, STOP_OBSERVATION_PATH, '/api/v1/responses/cancel', STOP_OBSERVATION_PATH]);
+    expect(h.calls[2].body).toEqual({ conversation_id: 'conversation-7', expected_run_id: anton.engine_turn_id });
+    expect(h.calls[2].init).toMatchObject({ method: 'POST', redirect: 'error', headers: { Authorization: 'test', 'Content-Type': 'application/json' } });
+    expect(h.outcomes()).toEqual(['authorized', 'awaiting_confirmation']);
+    expect(h.writeKey).not.toHaveBeenCalled();
+    expect(h.claudeRow).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a 200 that cancelled the run', 'awaiting_confirmation', () => Response.json({ cancelled: true, conversation_id: 'conversation-7' })],
+    ['a 200 that cancelled nothing', 'unconfirmed', () => Response.json({ cancelled: false, conversation_id: 'conversation-7' })],
+    ['a 404 for a run that is not running', 'unconfirmed', () => Response.json({ status: 'not_found' }, { status: 404 })],
+    ['a 422 for a run id the route refuses', 'unconfirmed', () => Response.json({ detail: [] }, { status: 422 })],
+    ['a 403', 'unconfirmed', () => new Response(null, { status: 403 })],
+    ['a 503 that may follow a cancel', 'awaiting_confirmation', () => new Response(null, { status: 503 })],
+    ['a 500 whose body says it cancelled nothing, which only a 200 is read for', 'awaiting_confirmation',
+      () => Response.json({ cancelled: false }, { status: 500 })],
+    ['a 200 whose body is unreadable', 'awaiting_confirmation', () => new Response('not json', { status: 200 })],
+    ["a 200 whose body isn't cancel_response's answer", 'awaiting_confirmation', () => Response.json({ cancelled: false })],
+  ] as const)('reports %s as %s', async (_name, outcome, answer) => {
+    const h = harness([anton]);
+    h.cancel.mockResolvedValueOnce(answer());
+    await h.stops.stopNow('conversation-7', false);
+    expect(h.outcomes()).toEqual(['authorized', outcome]);
+    expect(h.cancel).toHaveBeenCalledOnce();
+  });
+
+  it('waits for the turn to end after an Anton cancel whose answer was lost', async () => {
+    const h = harness([anton]);
+    h.cancel.mockRejectedValueOnce(new Error('no response'));
+    await h.stops.stopNow('conversation-7', false);
+    expect(h.outcomes()).toEqual(['authorized', 'awaiting_confirmation']);
+  });
+
+  it.each([
+    ['run', { engine_turn_id: null }],
+    ['conversation', { harness_session_id: null }],
+  ] as const)('sends no Anton cancel when the claimed %s is unknown', async (_name, missing) => {
+    const h = harness([{ ...anton, ...missing }]);
+    await h.stops.stopNow('conversation-7', false);
+    expect(h.outcomes()).toEqual(['unconfirmed']);
+    expect(h.cancel).not.toHaveBeenCalled();
+  });
+
+  it("takes Stop all's batch with an Anton command beside a Claude Code one, and stops both", async () => {
+    const h = harness([cmd, anton]);
+    h.cancel.mockResolvedValueOnce(Response.json({ cancelled: true, conversation_id: 'conversation-7' }));
+    await expect(h.stops.stopAllNow()).resolves.toBe(true);
+    expect(h.calls.filter(c => c.path === '/api/v1/responses/cancel').map(c => c.body))
+      .toEqual([{ conversation_id: 'conversation-7', expected_run_id: anton.engine_turn_id }]);
+    expect(h.writeKey.mock.calls).toEqual([['escape']]);
+    expect(h.calls.filter(c => c.path === STOP_OBSERVATION_PATH).map(c => [c.body.session_id, c.body.outcome])).toEqual(expect.arrayContaining([
+      [id, 'dispatched'], ['conversation-7', 'awaiting_confirmation'],
+    ]));
+  });
+
+  it('refuses a force command for Anton, which has no Force stop', async () => {
+    const h = harness([{ ...anton, force: true }]);
+    await expect(h.stops.stopNow('conversation-7', true)).resolves.toBe(false);
+    expect(h.cancel).not.toHaveBeenCalled();
+    expect(h.outcomes()).toEqual([]);
+  });
+
+  it('never types into a different harness or accepts a force command from a bulk stop', async () => {
+    const h = harness([{ ...cmd, force: true }]);
+    await expect(h.stops.stopAllNow()).resolves.toBe(false);
+    h.commands.push(cmd); h.terminal.harness = 'codex_tab';
+    await h.stops.stopNow(id, false);
+    expect(h.outcomes()).toEqual(['unconfirmed']);
+    expect(h.writeKey).not.toHaveBeenCalled();
+  });
+});
+
+describe("Cowork's stop key and a tray send's take-back watch", () => {
+  const SESSION = '3b2f6a9e-1c44-4d5e-9e8a-000000000001';
+  const KEY_AT = new Date('2026-12-05T15:00:07.250Z');
+  const ENTERED_AT = new Date('2026-12-05T15:00:06.000Z');
+  const WRITTEN: TrayDelivery = { result: 'written', reason: null, at: null, entered_at: ENTERED_AT.toISOString(), evidence: null };
+  const TAKEN_BACK: TrayDelivery = {
+    result: 'taken_back', reason: null, at: KEY_AT.toISOString(), entered_at: null, evidence: 'fresh',
+  };
+  /* The writer's screen as the stop key goes in: the send's prompt row, and
+     its turn's spinner and tip, or a reply row once the turn showed one. */
+  const FRESH = ['❯ Notes on the intro (ts_1):', '', '✻ Whirlpooling…', '  ⎿  Tip: Use /btw to ask a side question', ''];
+  const REPLIED = ['❯ Notes on the intro (ts_1):', '', '⏺ The intro reads well.', ''];
+  const TOOLED = ['❯ Notes on the intro (ts_1):', '', '  Bash(ls docs)', '  ⎿  Running… (2s)', ''];
+
+  function hookSeen(event: string): ClaudeHookSeen {
+    return {
+      event, notificationType: null, source: null, reason: null, via: null, toolName: null, toolUseId: null, toolCall: null, agentId: null,
+      startedAt: 0, promptHead: null,
+    };
+  }
+
+  /* A tray send typed into an idle writer through the real redirect counter,
+     whose prompt hook the writer then ran, and the agent stops whose stop
+     key goes into that counter as the launcher's stop terminal writes it. */
+  async function typedSend(atKey: readonly string[] = FRESH) {
+    let clock = 0;
+    const counter = createRedirectCounter({
+      fetch: vi.fn(async () => Response.json({ recorded: true })),
+      origin: () => 'http://127.0.0.1:26866', headers: () => ({}), now: () => KEY_AT, timeoutMs: 1_000,
+    });
+    /* The words in the writer's input, as its screen shows them. */
+    let input = '';
+    const terminal: TypingTerminal = {
+      harness: 'claude_code',
+      running: () => true,
+      inputHold: async () => null,
+      watchRestore: () => () => {},
+      promptInput: (context) => counter.promptInput(SESSION, { ...context, permissionMode: null }),
+      watchTakeBack: (onKey) => counter.watchTakeBack(SESSION, onKey),
+      submitHeld: () => counter.submitHeld(SESSION),
+      editorMode: async () => 'normal',
+      screen: async () => ({ kind: 'read', screen: inputScreen(input) }),
+      stoppedSince: (mark) => counter.stopKeysSince(SESSION, mark),
+      inputMark: () => counter.inputMark(),
+      typedSince: (mark) => counter.keysSince(SESSION, mark),
+      toolPending: () => counter.toolPending(SESSION),
+      async write(data) {
+        input = data === '\r' ? '' : input + data;
+        void counter.input(SESSION, data, { typedByCowork: true });
+        return { writtenAt: KEY_AT.toISOString() };
+      },
+    };
+    const answer: TraySendAnswer = {
+      send_id: 'ts_1', session_id: SESSION, agent_name: 'start-work-12', harness: 'claude_code', delivered: 'to_type', reason: null,
+      writer_state: 'idle', parts: [{ kind: 'typed', text: 'Notes on the intro (ts_1):' }], inline: true, asked_since_prompt: false,
+      recent_prompts: [],
+    };
+    const deliveries: TrayDelivery[] = [];
+    const send = createTrayTyping({
+      fetch: vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (new URL(String(input)).pathname === FACTORY_TRAY_SEND_PATH) return Response.json(answer);
+        /* The notes list, read for the writer's screen turn. */
+        if ((init?.method ?? 'GET') === 'GET') return Response.json({ notes: [], writer: null, returned: null });
+        const delivery = JSON.parse(String(init?.body)) as TrayDelivery;
+        deliveries.push(delivery);
+        return Response.json(delivery.result === 'written' ? { state: 'typed' } : { state: 'returned', reason: 'taken_back' });
+      }),
+      sidecar: () => ({ origin: 'http://127.0.0.1:26866', headers: {}, generation: 'gen-1' }),
+      terminal: () => terminal,
+      readAgent: async () => null,
+      clock: { now: () => clock, sleep: async (ms: number) => { clock += ms; } },
+      wallClock: () => ENTERED_AT,
+      queue: { waiting: () => null, fence: () => ({ scope: null, switches: 0, ends: 0 }), join: () => {} },
+    }).send;
+    expect(await send({ pageId: 'pg_1', notes: [{ note_id: 'tn_1', resolved_version: 3, line: 12 }], sendAnyway: false }))
+      .toEqual({ kind: 'typed', sendId: 'ts_1', agentName: 'start-work-12', state: 'typed' });
+    counter.claudeHook(SESSION, hookSeen('UserPromptSubmit'));
+    const h = harness([{ ...cmd, session_id: SESSION }]);
+    h.writeKey.mockImplementation((key) => {
+      void counter.input(SESSION, key === 'escape' ? '\x1b' : '\x03', {
+        typedByCowork: true, asKey: true, keyScreen: Promise.resolve(transcriptScreen(atKey)),
+      });
+      return true;
+    });
+    return { counter, deliveries, h };
+  }
+
+  /* Claude Code puts the prompt of a turn that has shown nothing yet back in
+     an empty input when Esc stops it, so Cowork's own stop key takes the
+     send back as the user's Esc does. */
+  it("posts taken_back when Cowork's stop Esc stops the turn the send started before it showed anything", async () => {
+    const { deliveries, h } = await typedSend();
+    await h.stops.stopNow(SESSION, false);
+    expect(h.writeKey.mock.calls).toEqual([['escape']]);
+    await vi.waitFor(() => expect(deliveries).toEqual([WRITTEN, TAKEN_BACK]));
+  });
+
+  /* Desktop main reports every take-back key, and the sidecar's own rules
+     judge one with no evidence. */
+  it("posts taken_back with no evidence at Cowork's stop Esc once the send's turn ran a tool step", async () => {
+    const { counter, deliveries, h } = await typedSend(TOOLED);
+    counter.claudeHook(SESSION, hookSeen('PostToolUse'));
+    await h.stops.stopNow(SESSION, false);
+    expect(h.writeKey.mock.calls).toEqual([['escape']]);
+    await vi.waitFor(() => expect(deliveries).toEqual([WRITTEN, { ...TAKEN_BACK, evidence: null }]));
+  });
+
+  /* A streamed reply runs no hook, so only the screen at the key shows the
+     turn already answered and Esc leaves the input empty. */
+  it("posts taken_back with no evidence at Cowork's stop Esc once the send's turn showed a reply row", async () => {
+    const { deliveries, h } = await typedSend(REPLIED);
+    await h.stops.stopNow(SESSION, false);
+    expect(h.writeKey.mock.calls).toEqual([['escape']]);
+    await vi.waitFor(() => expect(deliveries).toEqual([WRITTEN, { ...TAKEN_BACK, evidence: null }]));
+  });
+});

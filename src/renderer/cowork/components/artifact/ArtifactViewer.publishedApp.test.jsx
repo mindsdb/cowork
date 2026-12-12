@@ -381,7 +381,7 @@ describe('ArtifactViewer: a full-stack app on an org deployment', () => {
     expect(hooks.enabled.comments).toBe(false);
     expect(publishedFrameCredential).toHaveBeenCalledTimes(1);
     // No Navigate / Comment switch over the app: with no comment layer in its
-    // frame, Comment would do nothing. Comments go in the inbox's composer.
+    // frame, Comment would do nothing. Comments go in the Comments panel's composer.
     expect(screen.queryByTestId('comments-toolbar')).toBeNull();
   });
 

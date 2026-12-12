@@ -21,9 +21,11 @@ import type {
 } from './shell-update-state';
 import { decideBootShellInstall } from './update-logic';
 import { withUpdateMaintenance } from './update-maintenance';
-import { SERVER_STOP_CEILING_MS, forceReapServer, isServerRunning, startServer, stopServer, withServerMaintenance } from './server-process';
+import { SERVER_STOP_CEILING_MS, forceReapServer, isServerRunning, serverRestartPending, startServer, stopServer, withServerMaintenance } from './server-process';
 import { countRunningTasks } from './running-tasks';
+import { countUserTerminalJobs } from './factory/user-terminal-wiring';
 import { holdQuitWriters, runQuitFlushes } from './quit-flush';
+import { suspendCloseMarker } from './factory/close-marker';
 import type { RestartRequestResult } from '../shared/restart-confirmation';
 
 const CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000;
@@ -385,9 +387,11 @@ export async function installShellAutoUpdate(source: ShellInstallSource = 'user'
   return withUpdateMaintenance(() => withServerMaintenance(async () => {
     const active = controller;
     if (!active?.beginInstall(source)) return false;
-    const wasRunning = isServerRunning();
+    // A sidecar waiting to restart counts: the stop below cancels that restart.
+    const wasRunning = isServerRunning() || serverRestartPending();
     let launched = false;
     let resumeWriters: (() => void) | null = null;
+    let resumeCloseMarker: (() => void) | null = null;
     try {
       await stopServerForInstall();
       // macOS quits inside quitAndInstall before before-quit can drain, so
@@ -397,6 +401,10 @@ export async function installShellAutoUpdate(source: ShellInstallSource = 'user'
       if (!(await runQuitFlushes())) {
         diagnostic("main.shell-auto-update-runtime", "WARNING", "shell_updater_quit_flush_did_not_finish", '[shell-updater] pending writes did not finish before the install');
       }
+      /* An install is a clean quit, and macOS can end this process inside
+         quitAndInstall before the drain that removes the run marker. An
+         install that does not go ahead puts the marker back. */
+      resumeCloseMarker = suspendCloseMarker();
       // Resolves true only once the app has begun quitting. A normal return
       // from electron-updater's quitAndInstall() is not that: the installer
       // can fail and report it as an `error` event, and macOS can fail while
@@ -407,6 +415,7 @@ export async function installShellAutoUpdate(source: ShellInstallSource = 'user'
     }
     if (launched) return true;
     resumeWriters?.();
+    resumeCloseMarker?.();
     if (wasRunning) await restoreServerAfterAbortedInstall();
     return false;
   }));
@@ -422,15 +431,22 @@ async function restoreServerAfterAbortedInstall(): Promise<void> {
 }
 
 /** The renderer's install request (ENG-3291). Unless forced, a restart that
- *  would end running tasks is reported back for confirmation instead of
+ *  would end running work is reported back for confirmation instead of
  *  performed: `runningTasks` is the sidecar's count, or null when it did not
- *  answer in time, and the renderer asks either way. */
+ *  answer in time, and the renderer asks either way. The install also quits
+ *  desktop main, which ends the shell in each of the user's terminal tabs, so
+ *  `terminalJobs` counts the tabs that run a command, and a count above 0
+ *  asks even when no task runs. The two reads run at once:
+ *  RUNNING_TASKS_TIMEOUT_MS bounds the sidecar's, and forkShellHost's
+ *  foreground timeout bounds each tab's answer. */
 export async function requestShellInstall(options: { force?: boolean } = {}): Promise<RestartRequestResult> {
   if (!controller) return false;
   if (controller.getSnapshot().phase !== 'ready-to-install') return false;
   if (!options.force) {
-    const runningTasks = await countRunningTasks();
-    if (runningTasks === null || runningTasks > 0) return { confirm: true, runningTasks };
+    const [runningTasks, terminalJobs] = await Promise.all([countRunningTasks(), countUserTerminalJobs()]);
+    if (runningTasks === null || runningTasks > 0 || terminalJobs > 0) {
+      return { confirm: true, runningTasks, terminalJobs };
+    }
   }
   return installShellAutoUpdate();
 }
@@ -559,7 +575,20 @@ export function periodicCheckIntervalFor(phase: ShellUpdateSnapshot['phase']): n
     : CHECK_INTERVAL_MS;
 }
 
+let periodicTimer: ReturnType<typeof setInterval> | null = null;
+let periodicChecksStopped = false;
+
+/** Stops the periodic shell update checks for the rest of the run. The quit
+ *  drain calls it through updater.ts's stopUpdatePolling, so a quit the user
+ *  cancels keeps them running. */
+export function stopShellAutoUpdatePolling(): void {
+  periodicChecksStopped = true;
+  if (periodicTimer) clearInterval(periodicTimer);
+  periodicTimer = null;
+}
+
 function schedulePeriodicChecks(): void {
+  if (periodicChecksStopped) return;
   let lastCheckAt = Date.now();
   // One timer at the shorter cadence, gated on when a check is actually due.
   const timer = setInterval(() => {
@@ -571,5 +600,5 @@ function schedulePeriodicChecks(): void {
     });
   }, PENDING_REFRESH_INTERVAL_MS);
   timer.unref?.();
-  app.once('before-quit', () => clearInterval(timer));
+  periodicTimer = timer;
 }

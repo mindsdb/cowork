@@ -1,0 +1,106 @@
+/* A stand-in for the desktop bridge's factoryLaunch member, set before
+   platform/host reads it, so a hosted agent's page runs as it does in the
+   desktop app. The registry contains a running agent whose
+   Terminal replays a short Claude Code screen. ?case=exited shows the
+   agent after its process exited with code 0, and ?case=exited-alone after
+   its process was killed without Cowork asking (code 137), so the tab
+   offers Resume. ?case=codex-trust shows a Codex tab's trust step. The
+   folder picker answers `window.fixturePick`, so a capture can pick an
+   Extra folder. */
+
+import type { HostedAgentInfo } from '../../shared/factory-launch';
+
+const params = new URLSearchParams(window.location.search);
+const exitedAlone = params.get('case') === 'exited-alone';
+const exited = params.get('case') === 'exited' || exitedAlone;
+const exitCode = exitedAlone ? 137 : 0;
+const codexTrust = params.get('case') === 'codex-trust';
+
+const E = '\x1b[';
+const RULE = `${E}2m${'─'.repeat(96)}${E}0m`;
+const SCREEN = [
+  '',
+  ` ${E}38;5;174m▐▛███▜▌${E}0m   ${E}1mClaude Code${E}0m v2.1.336`,
+  `${E}38;5;174m▝▜█████▛▘${E}0m  Haiku 5.5 with low effort`,
+  `  ${E}38;5;174m▘▘ ▝▝${E}0m    ~/.cowork-factory/factory/worktrees/workspaces/7f3c2a1e/invoice-app`,
+  '',
+  `${E}2m❯${E}0m Start work on the invoice export: find where totals round, and say what "done" means.`,
+  '',
+  `${E}38;5;250m⏺${E}0m I'll read how an invoice adds up its lines first.`,
+  '',
+  `${E}32m⏺${E}0m ${E}1mRead${E}0m(src/billing/invoice.ts)`,
+  `  ⎿  Read 182 lines`,
+  '',
+  `${E}38;5;250m⏺${E}0m Totals round once per line in ${E}1mlineTotal()${E}0m and again in ${E}1minvoiceTotal()${E}0m, so a`,
+  '  ten-line invoice can drift by a cent. Done means one rounding, at the invoice total,',
+  '  with a test for the ten-line case.',
+  '',
+  RULE,
+  `${E}2m❯${E}0m `,
+  RULE,
+  `  ${E}36m⏸ manual mode on${E}0m ${E}2m(shift+tab to cycle)${E}0m`,
+  '',
+].join('\r\n');
+const CODEX_SCREEN = [
+  '',
+  `${E}33m●${E}0m This folder has hooks from Cowork. Trust them?`,
+  `  ${E}2mRun /hooks, then choose Trust all and continue.${E}0m`,
+  '',
+  '> /hooks',
+].join('\r\n');
+
+export const fixtureAgent: HostedAgentInfo = {
+  ...(codexTrust && { harness: 'codex_tab' as const, trustStep: true }),
+  sessionId: '7f3c2a1e-5b8d-4c1f-9e2a-3d4b5c6d7e8f',
+  name: codexTrust ? 'build-12' : 'start-work-12',
+  flowAgent: codexTrust ? 'build' : 'start_work',
+  workItemId: 'wi_12',
+  cliVersion: '2.1.336',
+  model: 'claude-haiku-5-5',
+  effort: 'low',
+  ultracode: false,
+  permissionMode: 'default',
+  cwd: '/Users/someone/.cowork-factory/factory/worktrees/workspaces/7f3c2a1e-5b8d-4c1f-9e2a-3d4b5c6d7e8f/invoice-app',
+  commit: '6f700e054ec29209fd1bd33d1d39b8d77c6404f4',
+  running: !exited,
+  exitCode: exited ? exitCode : null,
+  resumable: exitedAlone,
+};
+
+Object.assign(window, { antontron: {
+  homeDir: '/Users/alex',
+  pickCodeFolder: async () => ({ ok: true, path: (window as { fixturePick?: string }).fixturePick ?? '/Users/alex/factory-prompts' }),
+  factoryLaunch: {
+    preflight: async () => [],
+    launch: async () => ({ ok: true, agent: fixtureAgent }),
+    agents: async () => [fixtureAgent],
+    page: async (sessionId: string, after: number) => {
+      if (sessionId !== fixtureAgent.sessionId) return null;
+      return {
+        items: after < 1 ? [{ seq: 1, data: codexTrust ? CODEX_SCREEN : SCREEN }] : [],
+        firstSeq: 1,
+        nextSeq: 1,
+        status: exited ? 'exited' : 'running',
+        exitCode: exited ? exitCode : null,
+      };
+    },
+    async setVisible() {},
+    write() {},
+    resize() {},
+    onData: () => () => {},
+    onExit: () => () => {},
+    onOpened: () => () => {},
+    resumeAgent: async () => ({ ok: true }),
+    startAgain: async () => ({ ok: true }),
+    /* The Codex case's Build holds its branch's folder. */
+    worktreeAuthority: async () => ({ kind: 'ok', value: {
+      authorized: true, held_by: null, holder_session_id: null, holder_busy: false, holder_background: false, holder_state_since: null,
+    } }),
+    restoreCard: async () => null,
+    async dismissRestoreCard() {},
+    onRestoreCard: () => () => {},
+    onQuitAsk: () => () => {},
+    async answerQuit() {},
+    onRelaunched: () => () => {},
+  },
+} });

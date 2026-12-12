@@ -301,7 +301,7 @@
       "queued": "In coda",
       "remove": "Rimuovi allegato"
     },
-    "claudeCodeNotDetected": "Claude-Code: non rilevato su questo computer",
+    "claudeCodeNotDetected": "Claude Code non è installato su questo computer",
     "model": {
       "operatorDefaultTitle": "Usa il modello impostato dall’operatore",
       "routerTitle": "Instrada automaticamente al modello configurato per questo account",
@@ -358,7 +358,7 @@
       "fixed": "Il progetto è fisso per questa attività",
       "none": "Nessun progetto"
     },
-    "chooseHarness": "Scegli ambiente di esecuzione",
+    "agents": "Agenti",
     "voiceCall": "Modalità vocale",
     "dictation": {
       "start": "Detta",
@@ -405,9 +405,37 @@
     }
   },
   "codingTerminal": {
+    "close": "Chiudi terminale",
+    "closeFailed": "Cowork non è riuscito a chiudere questo terminale. Riprova.",
+    "relaunchMindsHub": "Riavvia su MindsHub",
+    "wrongOrg": "Claude su MindsHub funziona solo in un’organizzazione che ne dispone. Passa a quell’organizzazione per usarlo.",
+    "wrongKeyOrg": "La chiave API MindsHub salvata appartiene a un’altra organizzazione. Claude su MindsHub richiede una chiave dell’organizzazione che ne dispone.",
+    "retrying": "Impossibile verificare l’accesso a MindsHub. Nuovo tentativo in corso.",
+    "accessEnded": "L’accesso a MindsHub è terminato. Riavvia con il tuo accesso.",
+    "accessEndedRestart": "Il servizio locale di Cowork si è riavviato, quindi l’accesso a MindsHub di questa scheda è terminato. Riavvia su MindsHub per continuare.",
+    "managedLogin": "Le impostazioni di Claude Code su questo computer o in questo progetto richiedono un accesso o un provider specifico. Riavvia con il tuo accesso.",
+    "mintFailed": "Cowork non ha potuto ottenere un token di sessione dal proprio proxy locale. Riavvia con il tuo accesso o riprova.",
+    "missingModel": "Questa attività non ha un modello MindsHub utilizzabile. Riavvia con il tuo accesso.",
+    "mindsHubResumed": "La conversazione salvata è ripresa su MindsHub.",
+    "mindsHubNew": "È stata avviata una nuova conversazione su MindsHub perché non ne è stata trovata una salvata.",
+    "mindsHubProject": "L’attività è ripartita su MindsHub nella cartella del progetto perché non dispone di un albero di lavoro.",
     "unavailable": "Il terminale integrato non è disponibile in questa build.",
     "couldNotStart": "Impossibile avviare Claude Code.",
-    "exited": "Claude Code è terminato (codice {code})."
+    "updateDesktop": "Aggiorna l’app desktop per riavviare questa attività con il tuo accesso.",
+    "oldClaudeCode": "Claude Code {version} non riesce a riaprire una conversazione salvata. Aggiorna Claude Code alla versione {minimum} o successiva, poi riavvia l'attività.",
+    "notInstalled": "Cowork non trova Claude Code su questo computer. Installalo, poi riavvia l’attività.",
+    "recordUnreadable": "Cowork non riesce a leggere il suo registro delle sessioni di Claude Code, {path}. Sposta il file altrove e il prossimo riavvio creerà un nuovo registro.",
+    "timedOut": "Claude Code ha impiegato troppo tempo ad avviarsi. Prova di nuovo a riavviare l’attività.",
+    "hostExited": "Il terminale si è fermato prima dell’avvio di Claude Code. Prova di nuovo a riavviare l’attività.",
+    "stopped": "Il riavvio si è interrotto prima dell’avvio di Claude Code.",
+    "prepareFailed": "Cowork non è riuscito a preparare il riavvio.",
+    "hostError": "Il terminale non è riuscito ad avviare Claude Code.",
+    "exited": "Claude Code è terminato (codice {code}).",
+    "relaunchOwn": "Riavvia con il tuo accesso",
+    "relaunchOwnHint": "Avvia il tuo Claude Code nella cartella di questa attività, con il tuo accesso e le tue impostazioni.",
+    "noticeResumed": "Riavviato con il tuo accesso a Claude Code, nella conversazione salvata.",
+    "noticeNewNoTranscript": "Riavviato con il tuo accesso a Claude Code in una nuova conversazione, perché non ne è stata trovata una salvata.",
+    "noticeNewProjectFolder": "Riavviato con il tuo accesso a Claude Code in una nuova conversazione, nella cartella del progetto, perché questa attività non ha un worktree."
   },
   "turnActions": {
     "copy": "Copia",

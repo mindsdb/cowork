@@ -354,6 +354,11 @@ export async function generatePreviewBundles({
     ['preview-hashes.gen.json', `${JSON.stringify(hashes, null, 2)}\n`],
     ['registry.ts', registrySource(bundles, { outDir, runtimeDir })],
   ]);
+  const libraryHook = path.resolve(renderersDir, '../../factory/library/mermaid/build.mjs');
+  if (existsSync(libraryHook)) {
+    const { addLibraryMermaid } = await import(pathToFileURL(libraryHook).href);
+    await addLibraryMermaid({ buildPreviewBundle, repoRoot, files, packages });
+  }
   mkdirSync(outDir, { recursive: true });
   for (const name of readdirSync(outDir)) {
     if (!files.has(name)) rmSync(path.join(outDir, name), { recursive: true, force: true });

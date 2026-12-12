@@ -11,6 +11,7 @@ import { withDeploymentBrand } from '../shared/deployment-brand';
 import { withDraftLinkFrameSources } from '../shared/draft-link-origins';
 import { orgBrandImageOrigins, withOrgBrandImageSources } from '../shared/org-brand-image-origins';
 import { galleryImageOrigins, withGalleryImageSources } from '../shared/gallery-image-origins';
+import { withLibraryMermaidHash } from './cowork/factory/library/mermaid/windowPolicy';
 
 const pkg = JSON.parse(readFileSync(path.resolve(__dirname, '../../package.json'), 'utf-8'));
 
@@ -164,6 +165,7 @@ export default defineConfig(({ mode, command }) => ({
     // rides @rolldown/plugin-babel with the exported preset.
     react(),
     babel({ presets: [reactCompilerPreset()] }),
+    ...(!IS_WEB ? [{ name: 'library-mermaid-window-policy', transformIndexHtml: withLibraryMermaidHash }] : []),
     ...(IS_WEB ? [webSpaFallback, deploymentBrand] : []),
     ...(IS_WEB && platformUiFor(mode) ? [draftLinkFrameSources, orgBrandImageSourcesFor(mode), galleryImageSourcesFor(mode)] : []),
     devApiProxy.plugin,

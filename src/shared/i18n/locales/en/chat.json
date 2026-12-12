@@ -301,7 +301,7 @@
       "queued": "Queued",
       "remove": "Remove attachment"
     },
-    "claudeCodeNotDetected": "Claude-Code — not detected on this machine",
+    "claudeCodeNotDetected": "Claude Code isn't installed on this computer",
     "model": {
       "operatorDefaultTitle": "Runs on the model your operator set",
       "routerTitle": "Routes to this account's configured model automatically",
@@ -358,7 +358,7 @@
       "fixed": "Project is fixed for this task",
       "none": "No project"
     },
-    "chooseHarness": "Choose harness",
+    "agents": "Agents",
     "voiceCall": "Voice mode",
     "dictation": {
       "start": "Dictate",
@@ -405,9 +405,37 @@
     }
   },
   "codingTerminal": {
+    "close": "Close terminal",
+    "closeFailed": "Cowork couldn’t close this terminal. Try again.",
+    "relaunchMindsHub": "Relaunch on MindsHub",
+    "wrongOrg": "Claude on MindsHub works only in an organization that has it. Switch to that organization to use it.",
+    "wrongKeyOrg": "Your saved MindsHub API key belongs to another organization. Claude on MindsHub needs a key from the organization that has it.",
+    "retrying": "Couldn't check MindsHub access. Retrying.",
+    "accessEnded": "MindsHub access ended: relaunch on your own sign-in",
+    "accessEndedRestart": "Cowork’s local service restarted, so this tab’s MindsHub access ended. Relaunch on MindsHub to continue.",
+    "managedLogin": "Claude Code settings on this computer or in this project require a specific sign-in or provider. Relaunch on your own sign-in.",
+    "mintFailed": "Cowork couldn’t get a session token from its local proxy. Relaunch on your own sign-in or try again.",
+    "missingModel": "This task has no usable MindsHub model. Relaunch on your own sign-in.",
+    "mindsHubResumed": "Relaunched on MindsHub in the saved conversation.",
+    "mindsHubNew": "Relaunched on MindsHub in a new conversation because no saved conversation was found.",
+    "mindsHubProject": "Relaunched on MindsHub in the project folder because this task has no worktree.",
     "unavailable": "Embedded terminal is not available on this build.",
     "couldNotStart": "Could not start Claude Code.",
-    "exited": "Claude Code exited (code {code})."
+    "updateDesktop": "Update the desktop app to relaunch this task on your own sign-in.",
+    "oldClaudeCode": "Claude Code {version} can't reopen a saved conversation. Update Claude Code to {minimum} or later, then relaunch.",
+    "notInstalled": "Cowork can't find Claude Code on this computer. Install it, then relaunch.",
+    "recordUnreadable": "Cowork can't read its record of Claude Code sessions, {path}. Move the file aside, and the next relaunch starts a new record.",
+    "timedOut": "Claude Code took too long to start. Try the relaunch again.",
+    "hostExited": "The terminal stopped before Claude Code started. Try the relaunch again.",
+    "stopped": "The relaunch stopped before Claude Code started.",
+    "prepareFailed": "Cowork couldn't prepare the relaunch.",
+    "hostError": "The terminal couldn't start Claude Code.",
+    "exited": "Claude Code exited (code {code}).",
+    "relaunchOwn": "Relaunch on your own sign-in",
+    "relaunchOwnHint": "Starts your own Claude Code in this task's folder, with your own sign-in and settings.",
+    "noticeResumed": "Relaunched on your own Claude Code sign-in, in the saved conversation.",
+    "noticeNewNoTranscript": "Relaunched on your own Claude Code sign-in in a new conversation, because no saved one was found.",
+    "noticeNewProjectFolder": "Relaunched on your own Claude Code sign-in in a new conversation, in the project folder, because this task has no worktree."
   },
   "turnActions": {
     "copy": "Copy",

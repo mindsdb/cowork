@@ -1,0 +1,31 @@
+/* A work item's progress line: the bar, then its label. The segment colors
+   are the shared states' tokens, so the Inbox, Agents and a work item's page
+   agree in both themes. Running has its own token, which a custom style
+   leaves alone. */
+.factory-progress {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+.factory-progress-bar {
+  display: inline-flex;
+  flex: none;
+  gap: 3px;
+}
+.factory-progress-bar > i {
+  width: 22px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line-2);
+}
+.factory-progress-bar > i[data-state="done"] { background: var(--success); }
+.factory-progress-bar > i[data-state="waiting"] { background: var(--warning); }
+.factory-progress-bar > i[data-state="running"] { background: var(--state-running); opacity: 0.55; }
+.factory-progress-label {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.factory-progress[data-wrap] .factory-progress-label { white-space: normal; }

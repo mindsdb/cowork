@@ -211,6 +211,8 @@ export default defineConfig({
             'src/renderer/cowork/code/CodeView.test.tsx',
             'src/renderer/cowork/code/NewTaskPanel.test.tsx',
             'src/renderer/cowork/code/ProjectSettingsModal.test.tsx',
+            // The Inbox's new-ask count: its update in render must settle compiled.
+            'src/renderer/cowork/factory/inbox/useBelowFoldAsks.test.tsx',
             // The artifact viewer's Stats panel, its hook and the side-panel
             // switching that the panel added to the viewer.
             'src/renderer/cowork/components/artifact/stats/useArtifactStats.test.jsx',
@@ -218,6 +220,9 @@ export default defineConfig({
             'src/renderer/cowork/components/artifact/stats/StatsPanel.test.jsx',
             'src/renderer/cowork/components/artifact/ArtifactViewerHeader.stats.test.jsx',
             'src/renderer/cowork/components/artifact/ArtifactViewer.sidePanel.test.jsx',
+            'src/renderer/cowork/factory/library/usePageImages.test.tsx',
+            'src/renderer/cowork/components/markdown/MarkdownEditor.test.tsx',
+            'src/renderer/cowork/factory/library/PageEditor.test.tsx',
           ],
           setupFiles: ['tests/setup-env.ts', 'tests/setup-renderer.ts'],
         },

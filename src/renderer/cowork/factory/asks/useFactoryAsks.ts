@@ -1,0 +1,830 @@
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ANSWER_REFUSALS, CODEX_START_LINE_SHELL, type AnswerRefusal, type FactoryEventSource } from '../../../../shared/factory-contract';
+import type { WorktreeTarget } from '../../../../shared/factory-worktree';
+import type { BranchTarget } from '../../../../shared/factory-branch';
+import type { CodexCheckout } from '../../../../shared/factory-launch';
+import { sharedTranslator } from '../../../lib/i18n';
+import { parseRefusalBody, readRefusalObject } from '../../lib/httpRefusal';
+import { StartRequestError } from '../start/startRequest';
+import { launchHarness, readFirstStart, readLaunchOpening, samePick } from '../start/firstStart';
+import type { ShownChecks } from '../start/useHostedPreflight';
+import { factoryLaunch } from '../../../platform/host';
+import { authFetch, BASE, submitAnswer, type AnswerSource } from '../../api';
+import { FactoryReadFailed, readFactoryRoute } from '../factoryRead';
+import { IGNORED_FRAME_KINDS, openFactoryStream, type FactoryStream } from '../factoryStream';
+import { FACTORY_STATE_PATH } from '../health/snapshot';
+import { HARNESSES } from '../health/coverage';
+import { record } from '../health/parseHelpers';
+import { parseInboxSnapshot, type InboxSnapshot } from '../inbox/inboxModel';
+import { askRoute } from './askRoute';
+import { antonAnswer, postMoreTime } from './antonAnswer';
+import {
+  askProjectionKey, askSource, hasOpeningSequence, isAgentQuestion, isAntonAsk, isEngineAsk, isPageQuestion,
+  type AntonAsk, type AskAnswer, type AskKind, type AskState, type FactoryAnswerBody, type FactoryAsk, type FactoryAskSnapshot,
+  type LaunchAnswer,
+} from './types';
+
+interface AnswerResult {
+  ask_id: string;
+  state: 'open' | 'answered';
+  sent_at?: string;
+}
+
+export async function getAskSnapshot(signal: AbortSignal): Promise<InboxSnapshot> {
+  const read = await readFactoryRoute(FACTORY_STATE_PATH, signal);
+  if (read.kind !== 'body') throw new FactoryReadFailed('404');
+  /* The card branches on the proposal, so a proposal out of the contract's
+     shape fails the read rather than reach a card (parseInboxSnapshot). */
+  return parseInboxSnapshot(read.body);
+}
+
+/* How long past a Codex engine ask's deadline the sidecar waits for the
+   engine's own record (ENGINE_RECORD_GRACE in cowork-server's
+   cowork/factory/ask_broker.py) before it may withdraw the ask as Hold lost. */
+const ENGINE_RECORD_GRACE_MS = 120_000;
+
+/* Why the agent no longer waits on an answer the sidecar refused, or null
+   when the refusal says something else. A 409 names one of ANSWER_REFUSALS in
+   its reason. A 409 for an ask that the agent's own view already answered
+   carries the ask's state instead (_window_conflict in cowork-server's
+   cowork/factory/ask_broker.py), and that reads as moved_on. */
+function answerRefusal(status: number, body: Record<string, unknown> | null): AnswerRefusal | null {
+  if (status !== 409) return null;
+  if (body?.state === 'answered_in_tab') return 'moved_on';
+  return ANSWER_REFUSALS.find(known => known === body?.reason) ?? null;
+}
+
+/* The sidecar refused an answer. `detail` is its body's string detail, such
+   as `unsupported_start_proposal`, or null when the body names none. `reason`
+   says why the agent no longer waits on the answer (answerRefusal), and is
+   null for every other refusal. `bodyReason` is the body's string reason as
+   sent, such as a page question's `ask_closed` or `page_file_not_text`
+   (cowork-server's AskBroker._reserve, cowork/factory/ask_broker.py), or
+   null when the body names none. */
+export class AskAnswerRefused extends Error {
+  constructor(
+    readonly status: number, readonly detail: string | null, readonly reason: AnswerRefusal | null = null,
+    readonly bodyReason: string | null = null,
+  ) {
+    super(String(status));
+  }
+}
+
+/** Posts an answer and returns the sidecar's receipt. A refused rule answer
+    throws an Error whose message is the body's reason or detail. A Start that
+    the sidecar refuses with a 409 because it can't give the agent a code
+    worktree, or because its go no longer holds, throws a StartRequestError in
+    the card's words. Any other 409 to a Start throws an Error whose message is
+    the status. A Codex tab's Start whose start line Codex would run as a
+    shell command throws a StartRequestError asking for an edit. Every other
+    refusal throws AskAnswerRefused. */
+export async function postFactoryAnswer(askId: string, answer: FactoryAnswerBody, signal: AbortSignal): Promise<AnswerResult> {
+  const response = await authFetch(BASE + askRoute(askId, 'answer'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(answer),
+    signal,
+  });
+  if (!response.ok) {
+    /* A rule's answer says why in its reason; a Start the sidecar can't give
+       a code worktree says so in the card's words, and so does a Start whose
+       go no longer holds, such as an engine pick whose Code Project's mode
+       changed since the card showed it; any other answer's detail names a
+       refusal the card acts on, such as `unsupported_start_proposal`. */
+    if ('items' in answer || 'retry' in answer) throw await ruleRefusal(response);
+    const text = await response.text();
+    if ('pick' in answer && response.status === 409) {
+      const { code, message, body } = parseRefusalBody(text);
+      const reason = code ?? (body && typeof body === 'object' && 'reason' in body ? body.reason : message);
+      if (reason === 'code_worktree_unavailable') throw new StartRequestError(sharedTranslator('factory')('handoff.worktreeUnavailable'));
+      if (reason === 'go_changed') throw new StartRequestError(sharedTranslator('factory')('startBox.proposalChanged'));
+      throw new Error(String(response.status));
+    }
+    const body: Record<string, unknown> | null = readRefusalObject(text);
+    /* The card refuses such a line first (isRefusedCodexStartLine), so this
+       is the sidecar's own check of the same rule, before the go is spent. */
+    if ('pick' in answer && response.status === 422 && body?.detail === CODEX_START_LINE_SHELL) {
+      throw new StartRequestError(sharedTranslator('factory')('handoff.invalidStartLine'));
+    }
+    const named = (value: unknown) => (typeof value === 'string' ? value : null);
+    throw new AskAnswerRefused(response.status, named(body?.detail), answerRefusal(response.status, body), named(body?.reason));
+  }
+  return response.json();
+}
+
+async function ruleRefusal(response: Response) {
+  const body = readRefusalObject(await response.text().catch(() => ''));
+  const reason = body?.reason ?? body?.detail;
+  return new Error(typeof reason === 'string' ? reason : String(response.status));
+}
+
+/** Where the view that calls `answer` shows its cards. The Inbox and a work
+    item's page pass `inbox`; the agent tab and the coordinator panel pass
+    none, which the sidecar records as an answer from the agent's own tab. */
+export interface AnswerOptions {
+  source?: AnswerSource;
+}
+
+/* Posts an Anton ask's answer to Anton's own route and returns the receipt
+   the card shows as Sent until the ask's closing event. A refusal because
+   Anton no longer waits on the answer raises no alert on the card: the
+   question is gone (hold_lost), which the next snapshot shows, or another
+   view answered it first (moved_on). */
+async function postAntonAskAnswer(ask: AntonAsk, body: FactoryAnswerBody, options: AnswerOptions & { signal: AbortSignal }): Promise<AnswerResult> {
+  if (!('answers' in body) || body.answers.length !== 1) throw new Error('Anton takes one answer to its one question');
+  const result = await submitAnswer(ask.conversation_id, ask.question_id, antonAnswer(body.answers[0]), options);
+  const status = 'status' in result ? result.status : result.accepted === true ? 'accepted' : 'error';
+  if (status === 'accepted') return { ask_id: ask.ask_id, state: 'open', sent_at: new Date().toISOString() };
+  if (status === 'not_found') throw new AskAnswerRefused(404, null, 'hold_lost');
+  if (status === 'already_answered') throw new AskAnswerRefused(409, null, 'moved_on');
+  if (status === 'rejected') throw new AskAnswerRefused(400, null);
+  throw new Error('Anton answer not sent');
+}
+
+/* Asks the sidecar for More time on an Anton ask. A 409 means Anton no longer
+   waits on it, which marks the ask moved on, as a refused answer does. */
+async function requestMoreTime(askId: string, signal: AbortSignal): Promise<void> {
+  const outcome = await postMoreTime(askId, signal);
+  if (outcome.kind === 'moved_on') throw new AskAnswerRefused(409, null, 'moved_on', 'moved_on');
+  if (outcome.kind === 'refused') throw new AskAnswerRefused(outcome.status, null);
+}
+
+export async function postFirstStartAnswer(
+  workItemId: string, askId: string, body: LaunchAnswer, signal: AbortSignal, later = false,
+): Promise<AnswerResult> {
+  try {
+    const result = await postFactoryAnswer(askId, body, signal);
+    if (result.ask_id !== askId || result.state !== 'answered') throw new Error('409');
+    return result;
+  } catch (error) {
+    signal.throwIfAborted();
+    if (error instanceof StartRequestError) throw error;
+    // A lost response can follow a committed answer. Recover only the exact
+    // opening and model controls this click submitted.
+    const actual = later ? await readLaunchOpening(workItemId, signal, askId) : await readFirstStart(workItemId, signal);
+    if (later && (!actual || !('start_line' in actual) || actual.start_line !== body.start_line)) throw error;
+    if (actual?.ask_id === askId && actual.opened_seq === body.opened_seq && actual.state !== 'open' && samePick(actual.pick, body.pick)) {
+      if (actual.state === 'approved' && actual.session_id) throw new StartRequestError(sharedTranslator('factory')('startBox.preparing'));
+      return { ask_id: askId, state: 'answered' };
+    }
+    throw error;
+  }
+}
+
+/** A `factory-event` frame as the stream carries it. */
+interface FactoryEventFrame {
+  kind: string;
+  seq: number;
+  /** The project the event belongs to; null when the frame names none. */
+  project_id: string | null;
+  /** The event's producer; null when the frame names none, or one this build doesn't know. */
+  source: FactoryEventSource | null;
+  /** When the event happened, as its producer recorded it; null when the frame carries no readable time. */
+  at: string | null;
+  data: Record<string, unknown>;
+}
+
+/* The frame one `factory-event` message carries, or null for a message that
+   isn't JSON or lacks a kind, a sequence or its data. */
+function parseEventFrame(message: string): FactoryEventFrame | null {
+  try {
+    const frame = record(JSON.parse(message));
+    const { kind, seq, project_id: project, at } = frame;
+    if (typeof kind !== 'string' || typeof seq !== 'number' || !Number.isSafeInteger(seq)) return null;
+    return {
+      kind, seq, data: record(frame.data),
+      project_id: typeof project === 'string' ? project : null,
+      source: askSource(frame.source),
+      at: typeof at === 'string' && Number.isFinite(Date.parse(at)) ? at : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** What an `ask.answered`, `ask.withdrawn` or `ask.expired` frame says of the ask it closes. */
+interface AskClose {
+  ask_id: string;
+  opened_seq: number | null;
+  state: AskState;
+  decision: string | null;
+  reason: string | undefined;
+  /** The label a notification gained while this window was offline. */
+  display: { kind: AskKind; summary: string } | null;
+  closed_at: string | null;
+}
+
+/* The close a frame reports, or null for a frame of another kind or one that
+   names no ask. */
+function askClose(frame: FactoryEventFrame): AskClose | null {
+  const { kind, data } = frame;
+  if ((kind !== 'ask.answered' && kind !== 'ask.withdrawn' && kind !== 'ask.expired') || typeof data.ask_id !== 'string') return null;
+  return {
+    ask_id: data.ask_id,
+    opened_seq: hasOpeningSequence(data.opened_seq) ? data.opened_seq : null,
+    state: kind === 'ask.withdrawn' ? 'withdrawn' : kind === 'ask.expired' ? 'expired'
+      : data.answered_in === 'tab' ? 'answered_in_tab' : 'answered',
+    decision: typeof data.decision === 'string' ? data.decision : null,
+    reason: typeof data.reason === 'string' ? data.reason : undefined,
+    display: isAskKind(data.display_kind) && typeof data.display_summary === 'string'
+      ? { kind: data.display_kind, summary: data.display_summary } : null,
+    closed_at: frame.at,
+  };
+}
+
+const askKinds: ReadonlySet<string> = new Set<AskKind>([
+  'permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'reaches_people',
+  'rule_proposal', 'work_item_change', 'memory_change', 'session_close',
+]);
+
+function isAskKind(value: unknown): value is AskKind {
+  return typeof value === 'string' && askKinds.has(value);
+}
+
+/** A short-lived opening may never appear in a snapshot. Keep its historical
+ * label for a later close. Only a snapshot can supply an actionable card. */
+function openingPreview({ project_id: project, source, seq, data }: FactoryEventFrame): FactoryAsk | undefined {
+  if (project === null || typeof data.ask_id !== 'string' || !data.ask_id || !isAskKind(data.kind)
+    || typeof data.summary !== 'string' || typeof data.opened_at !== 'string'
+    || !Number.isFinite(Date.parse(data.opened_at))) return;
+  return {
+    ask_id: data.ask_id, opened_seq: seq, project_id: project, kind: data.kind, summary: data.summary,
+    harness: HARNESSES.find(harness => harness === data.harness) ?? null,
+    source,
+    session_id: typeof data.session_id === 'string' ? data.session_id : null,
+    work_item_id: typeof data.work_item_id === 'string' ? data.work_item_id : null,
+    agent_name: null, state: 'open', opened_at: data.opened_at,
+    expires_at: typeof data.expires_at === 'string' && Number.isFinite(Date.parse(data.expires_at)) ? data.expires_at : null,
+    expiry_effect: data.expiry_effect === 'model_told' || data.expiry_effect === 'deny'
+      || data.expiry_effect === 'tab_dialog' || data.expiry_effect === 'no_answer' ? data.expiry_effect : null,
+    questions: [], grant: null, secret: data.secret === true, answerable_in: [],
+    sent_at: null, refused_at: null, decision: null, repeatedly_asking: false,
+    repeatedly_asking_until: null, queue_blocked: false,
+    /* A page question's opening names its page and item but not the page's
+       title, which the snapshot read every ask frame triggers brings. */
+    ...(typeof data.page_id === 'string' && data.page_id && {
+      page_id: data.page_id,
+      line: typeof data.line === 'number' && Number.isSafeInteger(data.line) && data.line > 0 ? data.line : null,
+      item_key: typeof data.item_key === 'string' ? data.item_key : null,
+    }),
+  };
+}
+
+/* The longest a frame the Inbox shows waits for the snapshot read it
+   triggers; frames in that window share one read. */
+export const INBOX_FRAME_READ_MS = 250;
+/* The same for a `usage.request` frame while a view follows costs: a busy
+   agent settles several requests a second, and each would otherwise read the
+   whole snapshot. */
+export const INBOX_USAGE_READ_MS = 1_000;
+
+interface FactoryAsksOptions {
+  enabled?: boolean;
+  /* The Inbox shows this snapshot, so a change of any kind but the ignored
+     ones reads it again, within INBOX_FRAME_READ_MS. A `usage.request` frame
+     reads it within INBOX_USAGE_READ_MS while a view follows costs
+     (followUsage). */
+  followInbox?: boolean;
+  onStoreMoved?: () => void;
+}
+
+/** Mount once per active Factory store and pass its projection to each view.
+ * `onStoreMoved` hears each change the factory's stream reports, an ask's or
+ * any other but a model request's telemetry or a tray send's change
+ * (IGNORED_FRAME_KINDS), and a
+ * store that another one replaced, so a view that reads more than asks reads
+ * again with no stream of its own. */
+export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox = false, onStoreMoved }: FactoryAsksOptions = {}) {
+  const storeMoved = useRef(onStoreMoved);
+  useLayoutEffect(() => { storeMoved.current = onStoreMoved; }, [onStoreMoved]);
+  const [snapshot, setSnapshot] = useState<InboxSnapshot | null>(null);
+  const [fileRead, setFileRead] = useState(0);
+  const [syncedAt, setSyncedAt] = useState<number | null>(null);
+  const [asks, setAsks] = useState<FactoryAsk[]>([]);
+  const [error, setError] = useState(false);
+  const [loading, setLoading] = useState(enabled);
+  const refresh = useRef<() => void>(() => {});
+  const receivedAnswer = useRef<(result: AnswerResult, body: AskAnswer) => void>(() => {});
+  const sending = useRef(new Set<string>());
+  /* The open asks whose answer the sidecar refused as moved_on, by
+     askProjectionKey. The store keeps the mark rather than the card, so a card
+     mounted again, as after the user leaves its page and comes back, keeps its
+     answers off until the ask closes. */
+  const movedOn = useRef(new Set<string>());
+  /* When this window sent an answer to each open Anton ask, by
+     askProjectionKey. Anton's answer route keeps no sent_at on the ask, so the
+     store keeps the mark, as it keeps a moved_on mark, until the ask closes. */
+  const antonSent = useRef(new Map<string, string>());
+  const showPending = useRef<() => void>(() => {});
+  const store = useMemo(() => ({ key: storeKey, enabled, followInbox }), [storeKey, enabled, followInbox]);
+  /* Another store starts from nothing. The reset follows the store during
+     render, React's pattern for state that follows a prop, so no render shows
+     the last store's asks. */
+  const [stateStore, setStateStore] = useState(store);
+  if (stateStore !== store) {
+    setStateStore(store);
+    setSnapshot(null);
+    setSyncedAt(null);
+    setAsks([]);
+    setError(false);
+    setLoading(store.enabled);
+  }
+  const activeStore = useRef(store);
+  const activeAnswerSignal = useRef<AbortSignal | null>(null);
+  const openById = useRef<(id: string) => FactoryAsk | undefined>(() => undefined);
+  /* The last row this view holds for an ask, open or closed. */
+  const knownById = useRef<(id: string) => FactoryAsk | undefined>(() => undefined);
+
+  const synchronized = useRef(false);
+  /* How many mounted views follow `usage.request` frames (followUsage). */
+  const usageFollowers = useRef(0);
+  /* The running effect's catch-up read for a first follower, while it follows
+     a stream. */
+  const catchUpUsage = useRef<(() => void) | null>(null);
+
+  useLayoutEffect(() => {
+    activeStore.current = store;
+    if (!store.enabled) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let answerController: AbortController | undefined;
+    let stream: FactoryStream | undefined;
+    let openedStream: FactoryStream | undefined;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
+    let frameTimer: ReturnType<typeof setTimeout> | undefined;
+    /* When the pending frame read runs, on performance.now()'s clock. */
+    let frameDue = 0;
+    let lastDeadline = 0;
+    let writeVersion = 0;
+    /* A reconnect or a state-only frame can change a Library note at the same
+       event cursor. Coalesce these with the Inbox snapshot that follows them. */
+    let filesChanged = true;
+    let reading = false;
+    let dirty = false;
+    let epoch: number | undefined;
+    let lastSeq: number | undefined;
+    let lastAskSeq = 0;
+    /* Keep the card when its resolution arrives on the stream. Snapshots can
+       also restore recently expired MCP questions after the window reopens. */
+    const seen = new Map<string, FactoryAsk>();
+    openById.current = id => Array.from(seen.values()).find(row => row.ask_id === id);
+    const announcements = new Map<string, { opened: boolean; minute: boolean }>();
+    const previews = new Map<string, FactoryAsk>();
+    const closed = new Map<string, FactoryAsk>();
+    const recentHistory = new Map<string, FactoryAsk>();
+    const disappeared = new Map<string, FactoryAsk>();
+    /* A snapshot read or the stream's close can move an ask out of the open
+       cards at any moment, so a lookup by id reads the closed rows too. */
+    function rowById(id: string) {
+      return [seen, disappeared, closed].map(rows => Array.from(rows.values()).find(candidate => candidate.ask_id === id))
+        .find(Boolean);
+    }
+    knownById.current = rowById;
+    /* The text the user sent for each page question this window answered, by
+       its projection key. No event carries it, and the answer's receipt, its
+       `ask.answered` frame and a snapshot read that no longer lists the ask
+       can come in any order, so whichever closes the card adds the text. */
+    const sentText = new Map<string, string>();
+    sending.current = new Set();
+    movedOn.current = new Set();
+    antonSent.current = new Map();
+    synchronized.current = false;
+
+    function remember(map: Map<string, FactoryAsk>, ask: FactoryAsk) {
+      map.set(askProjectionKey(ask), ask);
+      /* Only the open queue is unbounded. Keep the most recent cards that
+         this view saw disappear or close, so it can display the outcome. */
+      if (map.size > 50) map.delete(map.keys().next().value!);
+    }
+
+    /* Closes a card, with the text the user sent when it is a page question this window answered. */
+    function rememberClosed(ask: FactoryAsk) {
+      const text = ask.state === 'answered' && isPageQuestion(ask) ? sentText.get(askProjectionKey(ask)) : undefined;
+      remember(closed, text === undefined ? ask : { ...ask, answer_text: text });
+    }
+
+    function legacyCloseKey(askId: string) {
+      const idKey = askProjectionKey({ ask_id: askId });
+      // Older snapshots lack opening sequences. Prefer their exact record;
+      // a preview's ID can be redacted or shortened for stream display.
+      if (seen.has(idKey) || disappeared.has(idKey) || closed.has(idKey)) return idKey;
+      let match: string | undefined;
+      for (const rows of [seen, disappeared, closed, previews]) {
+        for (const [rowKey, row] of rows) {
+          if (row.ask_id !== askId) continue;
+          if (match && match !== rowKey) return;
+          match = rowKey;
+        }
+      }
+      return match;
+    }
+
+    function show() {
+      const terminal = new Map([...closed, ...recentHistory]);
+      setAsks([...seen.values()].map<FactoryAsk>(ask => {
+        const rowKey = askProjectionKey(ask);
+        let announcementState = announcements.get(rowKey);
+        if (!announcementState) {
+          announcementState = { opened: false, minute: false };
+          announcements.set(rowKey, announcementState);
+        }
+        const sentHere = antonSent.current.get(rowKey);
+        return { ...ask, storeEpoch: epoch, announcementState, disconnected: !synchronized.current,
+          submitting: sending.current.has(ask.ask_id), movedOn: movedOn.current.has(rowKey),
+          ...(sentHere && !ask.sent_at && { sent_at: sentHere }) };
+      }).concat(Array.from(terminal.values(), ask => ({ ...ask, storeEpoch: epoch, disconnected: !synchronized.current }))));
+    }
+
+    function scheduleRefresh(rows: FactoryAsk[]) {
+      clearTimeout(deadlineTimer);
+      let next = Infinity;
+      for (const row of rows) {
+        const deadlines = [];
+        for (const at of [row.repeatedly_asking_until, row.expires_at]) if (at) deadlines.push(Date.parse(at));
+        /* The sidecar asks an engine's broker whether it still waits only once
+           ENGINE_RECORD_GRACE passes the deadline, so the view reads again then. */
+        if (row.expires_at && isEngineAsk(row)) deadlines.push(Date.parse(row.expires_at) + ENGINE_RECORD_GRACE_MS);
+        for (const deadline of deadlines) if (deadline > lastDeadline && deadline < next) next = deadline;
+      }
+      if (next !== Infinity) deadlineTimer = setTimeout(() => {
+        /* SQLite retains microseconds; Date.parse rounds down to milliseconds. */
+        if (Date.now() >= next) lastDeadline = next;
+        void read();
+      }, Math.min(2_147_483_647, Math.max(1, next + 1 - Date.now())));
+    }
+
+    function reconnect() {
+      clearTimeout(frameTimer);
+      frameTimer = undefined;
+      stream?.close();
+      stream = undefined;
+      openedStream = undefined;
+      if (synchronized.current) setSyncedAt(Date.now());
+      synchronized.current = false;
+      if (signal.aborted) return;
+      show();
+      setError(true);
+      if (retry !== undefined) return;
+      retry = setTimeout(() => {
+        retry = undefined;
+        void read();
+      }, 1000);
+    }
+
+    // Coalesce Inbox activity while permission events and their receipts stay
+    // immediate. Frames inside one window share its read, and a frame with a
+    // shorter window brings a pending read forward.
+    function readSoon(delay = INBOX_FRAME_READ_MS) {
+      const due = performance.now() + delay;
+      if (frameTimer !== undefined && frameDue <= due) return;
+      clearTimeout(frameTimer);
+      frameDue = due;
+      frameTimer = setTimeout(() => { frameTimer = undefined; void read(); }, delay);
+    }
+
+    function subscribe(snapshot: FactoryAskSnapshot) {
+      /* A temporary disconnect can hide an answer event. Resume from the last
+         consumed sequence so the view can still show who answered the ask. */
+      lastSeq ??= snapshot.as_of_seq;
+      const source = openFactoryStream(snapshot.epoch, lastSeq);
+      stream = source;
+      source.onopen = () => {
+        if (stream !== source) return;
+        openedStream = source;
+        filesChanged = true;
+        void read();
+      };
+      source.onerror = () => { if (!signal.aborted && stream === source) reconnect(); };
+      source.addEventListener('factory-state-changed', () => {
+        if (stream !== source) return;
+        filesChanged = true;
+        storeMoved.current?.();
+        if (store.followInbox) readSoon();
+        else void read();
+      });
+      source.addEventListener('factory-event', event => {
+        if (signal.aborted || stream !== source) return;
+        const frame = parseEventFrame(event.data);
+        if (!frame) {
+          lastSeq = undefined;
+          reconnect();
+          return;
+        }
+        if (lastSeq !== undefined && frame.seq <= lastSeq) return;
+        lastSeq = frame.seq;
+        if (!IGNORED_FRAME_KINDS.has(frame.kind)) storeMoved.current?.();
+        if (!frame.kind.startsWith('ask.') && frame.kind !== 'security.denied') {
+          // A tray send changes no Inbox row, and a Library page follows it
+          // itself. A settled request changes only costs, so it reads only
+          // while a view shows them, and at most once per INBOX_USAGE_READ_MS.
+          if (frame.kind === 'tray_send.changed') return;
+          const usage = frame.kind === 'usage.request';
+          if (store.followInbox && (!usage || usageFollowers.current > 0)) {
+            readSoon(usage ? INBOX_USAGE_READ_MS : INBOX_FRAME_READ_MS);
+          }
+          return;
+        }
+        lastAskSeq = frame.seq;
+        if (frame.kind === 'ask.opened') {
+          // The opening's producer is the event's own source, not a data field.
+          const preview = openingPreview(frame);
+          if (preview) {
+            const rowKey = askProjectionKey(preview);
+            if (!seen.has(rowKey) && !closed.has(rowKey)) previews.set(rowKey, preview);
+          }
+        }
+        const close = askClose(frame);
+        if (close) {
+          // The terminal frame's display ID need not equal the snapshot ID.
+          // An explicit sequence must never fall back to another ask's text.
+          const rowKey = close.opened_seq !== null ? askProjectionKey(close) : legacyCloseKey(close.ask_id);
+          const previous = rowKey && (seen.get(rowKey) ?? disappeared.get(rowKey) ?? closed.get(rowKey) ?? previews.get(rowKey));
+          if (previous) {
+            seen.delete(rowKey);
+            disappeared.delete(rowKey);
+            previews.delete(rowKey);
+            if (close.opened_seq === null && !hasOpeningSequence(previous.opened_seq)) {
+              // An older snapshot and close can both lack the sequence even
+              // though we saw their SSE opening earlier in the same epoch.
+              for (const [previewKey, preview] of previews) {
+                if (preview.ask_id === previous.ask_id && preview.project_id === previous.project_id
+                  && preview.opened_at === previous.opened_at && preview.kind === previous.kind) previews.delete(previewKey);
+              }
+            }
+            announcements.delete(rowKey);
+            /* A notification can gain its definitive label while this window is offline. */
+            const display = close.display && { ...close.display, grant: previous.kind === close.display.kind ? previous.grant : null };
+            rememberClosed({ ...previous, ...display, state: close.state, decision: close.decision,
+              withdrawal_reason: close.reason, closed_at: close.closed_at });
+            show();
+          }
+        }
+        void read();
+      });
+    }
+
+    async function read() {
+      if (signal.aborted) return;
+      clearTimeout(frameTimer);
+      frameTimer = undefined;
+      if (reading) { dirty = true; return; }
+      reading = true;
+      try {
+        do {
+          dirty = false;
+          const before = writeVersion;
+          const source = stream;
+          const connection = openedStream;
+          const snapshot = await getAskSnapshot(signal);
+          if (signal.aborted || retry !== undefined) return;
+          if (source !== stream || writeVersion !== before) {
+            dirty = true;
+            continue;
+          }
+          if (epoch === snapshot.epoch && stream && snapshot.as_of_seq < lastAskSeq) {
+            /* Do not re-enable a card from before its latest ask or security event. */
+            dirty = true;
+            continue;
+          }
+          if (epoch !== snapshot.epoch || (!stream && lastSeq !== undefined && snapshot.as_of_seq < lastSeq)) {
+            /* A restore replaced the store: nothing in it continues from what
+               this view heard, and no frame tells of the change. */
+            if (epoch !== undefined) storeMoved.current?.();
+            // A restored store may reuse both the ask ID and the opening sequence.
+            // Its pending answers belong to a new generation even in the same window.
+            answerController?.abort();
+            answerController = new AbortController();
+            activeAnswerSignal.current = answerController.signal;
+            sending.current = new Set();
+            movedOn.current = new Set();
+            antonSent.current = new Map();
+            closed.clear();
+            sentText.clear();
+            previews.clear();
+            announcements.clear();
+            disappeared.clear();
+            seen.clear();
+            stream?.close();
+            stream = undefined;
+            openedStream = undefined;
+            synchronized.current = false;
+            lastAskSeq = 0;
+            lastDeadline = 0;
+            lastSeq = undefined;
+          }
+          epoch = snapshot.epoch;
+          setSnapshot(snapshot);
+          if (filesChanged) {
+            filesChanged = false;
+            setFileRead(read => read + 1);
+          }
+          recentHistory.clear();
+          /* An expired MCP question, an engine ask its engine's own record
+             expired, and an Anton ask Anton stopped waiting on close to one
+             row after a reload too, at the time the snapshot's closed_at names. */
+          for (const expired of snapshot.recent_expired_asks ?? []) {
+            if (expired.state !== 'expired' || !(isAgentQuestion(expired) || isEngineAsk(expired) || isAntonAsk(expired))) continue;
+            recentHistory.set(askProjectionKey(expired), expired);
+          }
+          /* An Anton or Codex engine ask that a quit or restart withdrew
+             closes as "Cowork restarted" in a window opened after the
+             relaunch too, which never heard its ask.withdrawn: the snapshot
+             names the close's time and reason. */
+          for (const restarted of snapshot.recent_restarted_asks ?? []) {
+            if (restarted.state !== 'withdrawn' || !(isEngineAsk(restarted) || isAntonAsk(restarted))) continue;
+            recentHistory.set(askProjectionKey(restarted), restarted);
+          }
+          for (const saved of snapshot.recent_rule_saves ?? []) {
+            if (saved.kind === 'rule_proposal' && saved.state === 'answered') {
+              recentHistory.set(askProjectionKey(saved), { ...saved, undoAvailable: true });
+            }
+          }
+          const openKeys = new Set(snapshot.open_asks.map(askProjectionKey));
+          for (const [rowKey, row] of seen) {
+            if (!openKeys.has(rowKey)) {
+              remember(disappeared, row);
+              announcements.delete(rowKey);
+            }
+          }
+          seen.clear();
+          for (const ask of snapshot.open_asks) {
+            const rowKey = askProjectionKey(ask);
+            previews.delete(rowKey);
+            if (!closed.has(rowKey)) seen.set(rowKey, ask);
+          }
+          /* A moved_on mark lasts while its ask stays open. */
+          for (const rowKey of movedOn.current) {
+            if (!seen.has(rowKey)) movedOn.current.delete(rowKey);
+          }
+          for (const rowKey of antonSent.current.keys()) {
+            if (!seen.has(rowKey)) antonSent.current.delete(rowKey);
+          }
+          scheduleRefresh(snapshot.open_asks);
+          if (connection && connection === openedStream) {
+            synchronized.current = true;
+            setSyncedAt(Date.now());
+            setError(false);
+          }
+          show();
+          if (!stream) subscribe(snapshot);
+        } while (dirty && !signal.aborted);
+      } catch {
+        if (!signal.aborted) reconnect();
+      } finally {
+        reading = false;
+        if (!signal.aborted) setLoading(false);
+      }
+    }
+    refresh.current = () => {
+      clearTimeout(retry);
+      retry = undefined;
+      void read();
+    };
+    showPending.current = show;
+    receivedAnswer.current = (result, body) => {
+      writeVersion++;
+      const answerText = result.state === 'answered' && 'answers' in body ? body.answers[0]?.text ?? null : null;
+      /* A snapshot read or the stream's close can come before the answer's
+         receipt and move the row out of the open cards. */
+      const row = rowById(result.ask_id);
+      if (!row || ('opened_seq' in body && body.opened_seq !== row.opened_seq)) return;
+      const rowKey = askProjectionKey(row);
+      if (answerText !== null && isPageQuestion(row)) {
+        sentText.set(rowKey, answerText);
+        if (sentText.size > 50) sentText.delete(sentText.keys().next().value!);
+      }
+      if (!seen.has(rowKey)) {
+        const shut = closed.get(rowKey);
+        if (shut) rememberClosed(shut);
+      } else if (result.state === 'open') seen.set(rowKey, { ...row, sent_at: result.sent_at ?? row.sent_at });
+      else {
+        seen.delete(rowKey);
+        announcements.delete(rowKey);
+        rememberClosed({ ...row, state: result.state, decision: 'decision' in body ? body.decision : null });
+      }
+      show();
+    };
+    function focus() { void read(); }
+    window.addEventListener('focus', focus);
+    /* Before the first snapshot, or while the stream reconnects, the next
+       read already brings the costs up to date. */
+    catchUpUsage.current = () => { if (stream && store.followInbox) readSoon(); };
+    void read();
+    return () => {
+      controller.abort();
+      answerController?.abort();
+      stream?.close();
+      clearTimeout(retry);
+      clearTimeout(deadlineTimer);
+      clearTimeout(frameTimer);
+      window.removeEventListener('focus', focus);
+      catchUpUsage.current = null;
+      if (activeStore.current === store) {
+        synchronized.current = false;
+        activeAnswerSignal.current = null;
+        refresh.current = () => {};
+        receivedAnswer.current = () => {};
+        showPending.current = () => {};
+      }
+    };
+  }, [store]);
+
+  const answer = useCallback(async (askId: string, body: AskAnswer, shownChecks?: ShownChecks, branch?: BranchTarget, worktree?: WorktreeTarget,
+    codexCheckouts?: readonly CodexCheckout[], { source }: AnswerOptions = {}) => {
+    const signal = activeAnswerSignal.current;
+    if (activeStore.current !== store || !signal || signal.aborted) throw new Error('Factory store changed');
+    if (!synchronized.current) throw new Error('Factory is reconnecting');
+    if (sending.current.has(askId)) {
+      if ('decision' in body && body.decision === 'start') throw new Error('Launch already in progress');
+      return;
+    }
+    sending.current.add(askId);
+    showPending.current();
+    const opening = openById.current(askId);
+    /* An Anton ask's answer and More time never go to the Factory's answer
+       route. The ask may have closed since its card drew, so the check reads
+       its last known row too. */
+    const known = opening ?? knownById.current(askId);
+    const anton = known && isAntonAsk(known) ? known : null;
+    try {
+      if ('more_time' in body) {
+        if (!anton) throw new Error('More time is for an Anton ask');
+        await requestMoreTime(askId, signal);
+        return;
+      }
+      if (anton) {
+        const result = await postAntonAskAnswer(anton, body, { source, signal });
+        if (activeAnswerSignal.current !== signal) return;
+        if (opening && result.sent_at) antonSent.current.set(askProjectionKey(opening), result.sent_at);
+        receivedAnswer.current(result, body);
+        return;
+      }
+      const submitted = 'pick' in body ? body : null;
+      const workItemId = opening?.work_item_id;
+      if (submitted && workItemId && branch && opening?.handoff?.kind === 'next') {
+        const launched = await factoryLaunch.launch(askId, undefined, {
+          expectedOpenedSeq: submitted.opened_seq, ...shownChecks, branch, branchApproval: submitted, ...(worktree && { worktree }),
+          ...(submitted.pick.harness === 'codex_engine' && { engineWorkItemId: workItemId }), ...launchHarness(submitted.pick, codexCheckouts),
+        });
+        if (!launched.ok && launched.refusal.code === 'launch_failed' && launched.refusal.reason === 'agent_writes_code') {
+          throw new StartRequestError(sharedTranslator('factory')('handoff.worktreeUnavailable'));
+        }
+        return launched;
+      }
+      const result = submitted && workItemId
+        ? await postFirstStartAnswer(workItemId, askId, submitted, signal, opening?.handoff?.kind === 'next')
+        : await postFactoryAnswer(askId, body, signal);
+      if (activeAnswerSignal.current !== signal) return;
+      if (result.ask_id !== askId) throw new Error('Unexpected ask receipt');
+      receivedAnswer.current(result, body);
+      /* The accepted click belongs to this store. The card can disappear as
+         soon as its answer reaches the event stream, even before this POST
+         returns. Finish the launch here, independently of card rendering. */
+      if (submitted && workItemId && result.state === 'answered') {
+        return await factoryLaunch.launch(askId, undefined, { expectedOpenedSeq: submitted.opened_seq, ...shownChecks,
+          ...(submitted.pick.harness === 'codex_engine' && workItemId && { engineWorkItemId: workItemId }), ...launchHarness(submitted.pick, codexCheckouts),
+          ...(worktree && { worktree }), ...(branch && { branch }) });
+      }
+    } catch (error) {
+      /* The agent's own view answered first. The finally below shows the
+         mark before the card hears of the refusal. */
+      if (error instanceof AskAnswerRefused && error.reason === 'moved_on' && opening && activeAnswerSignal.current === signal) {
+        movedOn.current.add(askProjectionKey(opening));
+      }
+      throw error;
+    } finally {
+      if (activeAnswerSignal.current === signal) {
+        sending.current.delete(askId);
+        showPending.current();
+        refresh.current();
+      }
+    }
+  }, [store]);
+
+  const undoRuleSave = useCallback(async (askId: string) => {
+    const signal = activeAnswerSignal.current;
+    if (activeStore.current !== store || !signal || signal.aborted || !synchronized.current) {
+      throw new Error('Factory store changed or is reconnecting');
+    }
+    const response = await authFetch(BASE + askRoute(askId, 'undo'), { method: 'POST', signal });
+    if (!response.ok) throw await ruleRefusal(response);
+    if (activeAnswerSignal.current === signal) refresh.current();
+  }, [store]);
+
+  const retry = useCallback(() => { refresh.current(); }, []);
+  /* Makes each `usage.request` frame read the snapshot again, for a view that
+     shows costs, until the returned release. The first follower also reads
+     once, since the frames before it read nothing. */
+  const followUsage = useCallback(() => {
+    usageFollowers.current += 1;
+    if (usageFollowers.current === 1) catchUpUsage.current?.();
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      usageFollowers.current -= 1;
+    };
+  }, []);
+  return { asks, loading, error, answer, undoRuleSave, snapshot, syncedAt, fileRead, retry, followUsage };
+}

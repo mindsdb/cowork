@@ -1,0 +1,1601 @@
+import type { HostedAgentInfo, LaunchResult } from '../../../../shared/factory-launch';
+import userEvent from '@testing-library/user-event';
+import { readFirstStart, readLaunchOpening } from './firstStart';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { writeFileSync } from 'node:fs';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { START_HARNESSES, type FactoryLaunchOpening, type FactoryStartPick, type StartHarness } from '../../../../shared/factory-contract';
+import { openFactoryAgentPage } from '../agent/agentPage';
+import matrixFile from './answeredCardMatrix.json';
+import baseColumn from './answeredCardMatrix.base-34dfd7a4.json';
+import codexTabBaseColumn from './answeredCardMatrix.base-0fe98455.json';
+import askFirstFile from './askFirstMatrix.json';
+import askFirstBase from './askFirstMatrix.base-f8d1bb39.json';
+import { agent, ask, minutesAgo } from '../inbox/inboxFixtures';
+import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
+import type { ClaudePermissionReading, CodexPermissionReading } from '../../../../shared/factory-permission';
+import type { WorktreeCall, WorktreePreview } from '../../../../shared/factory-worktree';
+import type { FactoryAsk } from '../asks/types';
+import { PanelLookProvider } from '../workspace/panelVisible';
+import { forgetSettingsCauses } from './PermissionLine';
+import { WorkItemStartAsks } from './WorkItemStartAsks';
+
+const host = vi.hoisted(() => ({
+  previewWorktree: vi.fn(async (): Promise<WorktreeCall<WorktreePreview>> => ({ kind: 'ok', value: {
+    held_by: null, holder_session_id: null, holder_busy: false, holder_background: false, holder_state_since: null, uncommitted: [], ports: {},
+  } })),
+  supportsHostedClaude: () => true, supportsEngine: () => true, readMemory: async () => null,
+  preflight: vi.fn<(harness?: string) => Promise<readonly LaunchCheck[]>>(async () => []),
+  readPermission: vi.fn<(target: { harness: string; workingFolder: string | null; baseRef: string | null }) => Promise<unknown>>(async () => null),
+  checkBranch: vi.fn(async () => ({ ok: false, error: 'unavailable' } as const)),
+  heldSetup: vi.fn(), launch: vi.fn(), onOpened: vi.fn<(listener: (agent: HostedAgentInfo) => void) => () => void>(() => () => {}),
+  agents: async () => [],
+}));
+vi.mock('../../../platform/host', async actual => ({ ...await actual<typeof import('../../../platform/host')>(), factoryLaunch: host }));
+vi.mock('../../code/api', () => ({
+  codingApi: { project: async () => ({ resources: [] }), models: async () => ({ items: [] }) },
+  projectResources: () => [],
+}));
+vi.mock('../agent/agentPage', async actual => ({ ...await actual<typeof import('../agent/agentPage')>(), openFactoryAgentPage: vi.fn() }));
+vi.mock('./firstStart', async actual => ({ ...await actual<typeof import('./firstStart')>(), readFirstStart: vi.fn(), readLaunchOpening: vi.fn() }));
+/* What a Claude Code Start click with no warnings carries: the project its
+   checks ran with. A Codex engine start runs none, so it carries {}. */
+/* The project and agent the checks ran with; each test's own agent. */
+const shown = { checkContext: { projectId: 'p1', flowAgent: expect.any(String) } };
+beforeEach(() => {
+  forgetSettingsCauses();
+  vi.mocked(readLaunchOpening).mockReset().mockResolvedValue(null);
+  vi.mocked(readFirstStart).mockReset().mockResolvedValue(null);
+  host.heldSetup.mockReset().mockResolvedValue(null);
+  host.launch.mockReset();
+  host.onOpened.mockClear();
+  host.readPermission.mockReset().mockResolvedValue(null);
+  host.previewWorktree.mockReset();
+  host.preflight.mockReset().mockResolvedValue([]);
+});
+
+it("shows the current work item’s proposals from the active store, including its answered opening during setup and a later agent's", () => {
+  const proposal = { flow_agent: 'pr_review', harness: 'claude_code', launch_mode: 'own_login',
+    model: 'opus', effort: 'high', ultracode: false, start_line: 'Review the pull request.', proposed_by_session_id: null, proposed_by_name: null } as const;
+  function row(id: string, fields: Partial<FactoryAsk> = {}) {
+    return ask(id, { kind: 'next_agent', work_item_id: 'wi_1', opened_seq: 42, summary: id, proposal, ...fields });
+  }
+  const asks = [
+    row('Review current item'),
+    row('Answer being launched', { state: 'answered', decision: 'start' }),
+    row('Start other item', { work_item_id: 'wi_2', proposal: { ...proposal, flow_agent: 'start_work' } }),
+    row('Unrelated step', { proposal: { ...proposal, flow_agent: 'build' } }),
+    row('Later agent', { proposal: { ...proposal, flow_agent: 'build', proposed_by_session_id: 'coord-1', proposed_by_name: 'coord-alpha' } }),
+    row('Different harness', { proposal: { ...proposal, harness: 'codex_tab' } }),
+    row('Legacy next agent', { proposal: null }),
+  ];
+  const page = render(<WorkItemStartAsks asks={asks} answer={vi.fn()} storeKey="store-a" workItemId="wi_1" />);
+  expect(screen.getByRole('heading', { name: 'Review current item' })).toBeVisible();
+  expect(screen.getByRole('heading', { name: 'Answer being launched' })).toBeVisible();
+  expect(screen.getAllByRole('button', { name: /^Start$/ })).toHaveLength(2);
+  const later = within(screen.getByRole('heading', { name: 'Later agent' }).closest('article')!);
+  expect(later.getByRole('button', { name: /^Start$/ })).toBeDisabled();
+  expect(later.getByText('Start turns on once the work item’s current agent hands off to Build.')).toHaveAttribute('role', 'note');
+  for (const name of ['Start other item', 'Unrelated step', 'Different harness', 'Legacy next agent']) {
+    expect(screen.queryByRole('heading', { name })).toBeNull();
+  }
+  page.rerender(<WorkItemStartAsks asks={asks} answer={vi.fn()} storeKey="store-a" workItemId="wi_2" />);
+  expect(screen.getByRole('heading', { name: 'Start other item' })).toBeVisible();
+  expect(screen.queryByRole('heading', { name: 'Review current item' })).toBeNull();
+  page.rerender(<WorkItemStartAsks asks={[]} answer={vi.fn()} storeKey="store-b" workItemId="wi_2" />);
+  expect(screen.queryByRole('button', { name: /^Start$/ })).toBeNull();
+});
+
+/* The work item's page holds both the coordinator's proposal and the
+   hand-off to the agent it proposes, so the proposal's Start answers that
+   hand-off, and the page refreshes as for any Start. */
+it("starts a coordinator's later agent through the open hand-off on the same page", async () => {
+  const proposal = { flow_agent: 'answer', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null,
+    ultracode: false, start_line: 'Answer the question.', proposed_by_session_id: null, proposed_by_name: null } as const;
+  const asks = [
+    ask('Coordinator proposal', { kind: 'next_agent', work_item_id: 'wi_1', project_id: 'p1', opened_seq: 5, summary: 'Coordinator proposal',
+      proposal: { ...proposal, start_line: 'Answer it from the notes.', proposed_by_session_id: 'coord-1', proposed_by_name: 'coord-alpha' } }),
+    ask('Hand-off', { kind: 'next_agent', work_item_id: 'wi_1', project_id: 'p1', opened_seq: 9, summary: 'Hand-off', proposal,
+      handoff: { kind: 'next', flow_agent: 'start_work', report_written: true } }),
+  ];
+  const answer = vi.fn(async (): Promise<void> => undefined);
+  render(<WorkItemStartAsks asks={asks} answer={answer} storeKey="store-a" projectId="p1" workItemId="wi_1" />);
+  const proposed = within(screen.getByRole('heading', { name: 'Coordinator proposal' }).closest('article')!);
+  await waitFor(() => expect(proposed.getByRole('button', { name: /^Start$/ })).toBeEnabled());
+  await userEvent.click(proposed.getByRole('button', { name: /^Start$/ }));
+  await waitFor(() => expect(answer).toHaveBeenCalledExactlyOnceWith('Hand-off', expect.objectContaining({
+    opened_seq: 9, start_line: 'Answer it from the notes.', coordinator_proposal: { ask_id: 'Coordinator proposal', opened_seq: 5 },
+  }), shown, undefined));
+});
+
+/* A routed go that setup holds is the hand-off's: once both asks are
+   answered, only the hand-off's recovery shows the setup log and Retry, and
+   its Retry launches the hand-off. */
+it("keeps a coordinator card's held go on the hand-off's recovery alone", async () => {
+  const failure = { code: 'setup_failed', timedOut: false, output: 'setup log' } as const;
+  const proposal = { flow_agent: 'answer', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null,
+    ultracode: false, start_line: 'Answer the question.', proposed_by_session_id: null, proposed_by_name: null } as const;
+  const rows = (fields: Partial<FactoryAsk> = {}) => [
+    ask('Coordinator proposal', { kind: 'next_agent', work_item_id: 'wi_1', project_id: 'p1', opened_seq: 5, summary: 'Coordinator proposal',
+      proposal: { ...proposal, start_line: 'Answer it from the notes.', proposed_by_session_id: 'coord-1', proposed_by_name: 'coord-alpha' },
+      ...fields }),
+    ask('Hand-off', { kind: 'next_agent', work_item_id: 'wi_1', project_id: 'p1', opened_seq: 9, summary: 'Hand-off', proposal,
+      handoff: { kind: 'next', flow_agent: 'start_work', report_written: true }, ...fields }),
+  ];
+  const approved = { ask_id: 'Hand-off', work_item_id: 'wi_1', opened_seq: 9, original_opening: false, work_kind: 'general',
+    flow_agent: 'answer', state: 'approved', pick: { model: null, effort: null, ultracode: false }, session_id: null,
+    start_line: 'Answer it from the notes.' } as const;
+  const answer = vi.fn(async (): Promise<LaunchResult> => {
+    vi.mocked(readLaunchOpening).mockResolvedValue(approved);
+    host.heldSetup.mockResolvedValue(failure);
+    return { ok: false, refusal: failure };
+  });
+  const props = { answer, storeKey: 'store-a', projectId: 'p1', workItemId: 'wi_1' };
+  const page = render(<WorkItemStartAsks asks={rows()} {...props} />);
+  const proposed = within(screen.getByRole('heading', { name: 'Coordinator proposal' }).closest('article')!);
+  await waitFor(() => expect(proposed.getByRole('button', { name: /^Start$/ })).toBeEnabled());
+  await userEvent.click(proposed.getByRole('button', { name: /^Start$/ }));
+  await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+  page.rerender(<WorkItemStartAsks asks={rows({ state: 'answered', decision: 'start' })} {...props} />);
+  const handoffCard = within(screen.getByRole('heading', { name: 'Hand-off' }).closest('article')!);
+  const proposalCard = within(screen.getByRole('heading', { name: 'Coordinator proposal' }).closest('article')!);
+  await handoffCard.findByText('setup log');
+  expect(proposalCard.queryByText('setup log')).toBeNull();
+  expect(proposalCard.queryByRole('button', { name: 'Retry' })).toBeNull();
+  expect(screen.getAllByText('setup log')).toHaveLength(1);
+  expect(screen.getAllByRole('button', { name: 'Retry' })).toHaveLength(1);
+  host.launch.mockImplementation(async () => {
+    vi.mocked(readLaunchOpening).mockResolvedValue({ ...approved, state: 'used', session_id: 's1' });
+    host.heldSetup.mockResolvedValue(null);
+    return { ok: true, agent: { workItemId: 'wi_1', sessionId: 's1' } };
+  });
+  await userEvent.click(handoffCard.getByRole('button', { name: 'Retry' }));
+  expect(host.launch).toHaveBeenCalledExactlyOnceWith('Hand-off', 'retry', expect.objectContaining({ expectedOpenedSeq: 9 }));
+  await waitFor(() => expect(screen.queryByText('setup log')).toBeNull());
+  expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+});
+
+it('restores setup recovery after folding and after reopening an item whose ask has left the open snapshot', async () => {
+  const failure = {code: 'setup_failed', timedOut:false, output:'setup log'} as const;
+  const proposal = {flow_agent:'start_work', harness:'claude_code', launch_mode:'own_login', model:'opus', effort:'high', ultracode:false, start_line:'Start the work.', proposed_by_session_id:null, proposed_by_name:null} as const;
+  const row = ask('start-1', {kind:'next_agent', work_item_id:'wi_1', project_id:'p1', opened_seq:8, summary:'Launch', proposal, state:'answered'});
+  vi.mocked(readFirstStart).mockResolvedValue({
+    ask_id:'start-1', work_item_id:'wi_1', opened_seq:8, original_opening:false, state:'used', flow_agent:'start_work', work_kind:'small_fix',
+    pick:{model:'opus',effort:'high',ultracode:false},session_id:'s1',
+  });
+  host.heldSetup.mockResolvedValue(failure);
+  host.launch.mockResolvedValue({ok:true, agent:{workItemId:'wi_1',sessionId:'s1'}});
+  const onStarted = vi.fn();
+  const props = { storeKey:'owner', projectId:'p1', workItemId:'wi_1', onStarted };
+  const page = render(<WorkItemStartAsks asks={[row]} answer={vi.fn()} {...props} />);
+  await screen.findByText('setup log');
+  const fold = screen.getByRole('button',{name:/^Build\b/});
+  fireEvent.click(fold);
+  expect(screen.queryByText('setup log')).toBeNull();
+  fireEvent.click(fold);
+  expect(await screen.findByRole('button',{name:'Start anyway'})).toBeVisible();
+  page.unmount();
+  render(<WorkItemStartAsks asks={[]} answer={vi.fn()} {...props} />);
+  await screen.findByText('setup log');
+  await userEvent.click(await screen.findByRole('button',{name:'Retry'}));
+  expect(host.launch).toHaveBeenCalledExactlyOnceWith('start-1','retry',expect.objectContaining({expectedOpenedSeq:8}));
+  await waitFor(() => expect(onStarted).toHaveBeenCalledOnce());
+});
+
+it('answers an open proposal with the effort currently available in its picker', async () => {
+  const proposal = { flow_agent: 'start_work', harness: 'claude_code', launch_mode: 'own_login',
+    model: 'claude-haiku-4-5', effort: 'high', ultracode: false, start_line: 'Start the work.', proposed_by_session_id: null,
+    proposed_by_name: null } as const;
+  const row = ask('ask1', { kind: 'next_agent', work_item_id: 'wi_1', opened_seq: 1, proposal });
+  const answer = vi.fn().mockResolvedValue({ ok: true, agent: { workItemId: 'wi_1', sessionId: 's1' } });
+  render(<WorkItemStartAsks asks={[row]} answer={answer} storeKey="owner" workItemId="wi_1" projectId="p1" />);
+  const start = await screen.findByRole('button', { name: 'Start' });
+  await waitFor(() => expect(start).toBeEnabled());
+  expect(screen.queryByRole('button', { name: 'Effort' })).toBeNull();
+  await userEvent.click(start);
+  await waitFor(() => expect(answer).toHaveBeenCalledWith('ask1', expect.objectContaining({
+    pick: { model: 'claude-haiku-4-5', effort: null, ultracode: false, ask_first: true },
+  }), shown, undefined));
+});
+
+it('starts the proposed agent with the engine picked in its harness menu', async () => {
+  const proposal = { flow_agent: 'pr_review', harness: 'claude_code', launch_mode: 'own_login',
+    model: null, effort: null, ultracode: false, start_line: 'Review the pull request.', proposed_by_session_id: null,
+    proposed_by_name: null } as const;
+  const row = ask('ask1', { kind: 'next_agent', work_item_id: 'wi_1', opened_seq: 1, proposal });
+  const agent = { harness: 'codex_engine', workItemId: 'wi_1', sessionId: 'engine-session', flowAgent: 'pr_review' };
+  const answer = vi.fn().mockResolvedValue({ ok: true, agent });
+  const onStarted = vi.fn();
+  render(<WorkItemStartAsks asks={[row]} answer={answer} storeKey="owner" workItemId="wi_1" projectId="p1" onStarted={onStarted} />);
+
+  await userEvent.click(screen.getByRole('button', { name: 'Agents Claude · your sign-in' }));
+  const menu = await screen.findByRole('menu', { name: 'Who runs PR review' });
+  const claude = within(menu).getByRole('menuitemradio', { name: 'Claude' });
+  const codex = within(menu).getByRole('menuitemradio', { name: 'Codex · MindsHub' });
+  const ownCodex = within(menu).getByRole('menuitemradio', { name: 'Codex · your sign-in' });
+  expect(within(menu).getAllByRole('menuitemradio')).toEqual([claude, codex, ownCodex]);
+  expect(claude).toHaveTextContent('you pay, on your plan');
+  await userEvent.click(codex);
+  expect(screen.getByRole('button', { name: 'Agents Codex · MindsHub' })).toBeVisible();
+  expect(answer).not.toHaveBeenCalled();
+  expect(host.launch).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole('button', { name: 'Start' }));
+  await waitFor(() => expect(onStarted).toHaveBeenCalledExactlyOnceWith('wi_1', agent));
+  expect(answer).toHaveBeenCalledExactlyOnceWith('ask1', {
+    decision: 'start', opened_seq: 1, pick: { harness: 'codex_engine', model: null, effort: null, ultracode: false }, memory_level: null,
+  }, {}, undefined);
+});
+
+it('offers the same concrete Claude catalog and per-model efforts on a retry proposal', async () => {
+  const proposal = {flow_agent:'start_work',harness:'claude_code',launch_mode:'own_login',model:null,effort:null,ultracode:false,start_line:'Start the work.',proposed_by_session_id:null, proposed_by_name:null} as const;
+  const row = ask('ask1',{kind:'next_agent',work_item_id:'wi_1',opened_seq:1,proposal});
+  render(<WorkItemStartAsks asks={[row]} answer={vi.fn()} storeKey="owner" workItemId="wi_1" projectId="p1"
+    models={[{id:'claude-sonnet-4-5',name:'Sonnet for review'}]}
+    modelMeta={{modelEfforts:{'claude-sonnet-4-5':{efforts:['low','high'],default:'high'}}}} />);
+  await userEvent.click(screen.getByRole('combobox',{name:'Model'}));
+  await userEvent.click(await screen.findByRole('option',{name:/Sonnet for review/i}));
+  await userEvent.click(screen.getByRole('button',{name:'Effort'}));
+  expect(await screen.findByRole('menuitemradio',{name:'High'})).toBeVisible();
+  expect(screen.queryByRole('menuitemradio',{name:'Max'})).toBeNull();
+});
+
+it('restores setup actions when the work item is reopened before preflight consumes the approval', async () => {
+  const failure = { code: 'setup_failed', timedOut: false, output: 'Checkout setup failed' } as const;
+  const agent = { workItemId: 'wi_1', sessionId: 'session-1' };
+  const approved = {
+    ask_id: 'start-1', work_item_id: 'wi_1', opened_seq: 10, original_opening: false,
+    state: 'approved', flow_agent: 'start_work', work_kind: 'small_fix',
+    pick: { model: 'opus', effort: 'high', ultracode: false }, session_id: null,
+    opening: { prefill_source: 'kind_of_work_table', prefill: { harness: 'claude_code', launch_mode: 'own_login',
+      model: 'claude-sonnet-5-5', effort: 'medium', ultracode: false, mode: 'manual' } },
+  } as const;
+  vi.mocked(readFirstStart).mockResolvedValue(approved);
+  let finishSetup!: () => void;
+  const setup = new Promise<void>(resolve => { finishSetup = resolve; });
+  host.launch.mockImplementationOnce(async () => { await setup; return { ok: false, refusal: failure }; })
+    .mockResolvedValueOnce({ ok: true, agent });
+  // Main's read waits for the launch already running for this ask.
+  host.heldSetup.mockImplementation(async () => {
+    if (host.launch.mock.calls.length !== 1) return null;
+    await setup;
+    return failure;
+  });
+  const onStarted = vi.fn();
+  const props = { storeKey: 'owner', projectId: 'p1', workItemId: 'wi_1', onStarted };
+  const firstVisit = render(<WorkItemStartAsks asks={[]} answer={vi.fn()} {...props} />);
+  const start = await screen.findByRole('button', { name: 'Start' });
+  expect(screen.getByText('Defaults for this kind of work')).toBeVisible();
+  expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent(/opus/i);
+  await waitFor(() => expect(start).toBeEnabled());
+  await userEvent.click(start);
+  await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
+  firstVisit.unmount();
+
+  vi.mocked(readFirstStart).mockClear();
+  render(<WorkItemStartAsks asks={[]} answer={vi.fn()} {...props} />);
+  await waitFor(() => expect(readFirstStart).toHaveBeenCalledWith('wi_1', expect.any(AbortSignal)));
+  vi.mocked(readFirstStart).mockResolvedValue({ ...approved, state: 'used', session_id: agent.sessionId });
+  await act(async () => finishSetup());
+
+  expect(await screen.findByText(failure.output)).toBeVisible();
+  expect(await screen.findByRole('button', { name: 'Start anyway' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
+  expect(host.launch).toHaveBeenCalledOnce();
+  expect(onStarted).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(host.launch).toHaveBeenLastCalledWith(approved.ask_id, 'retry', expect.objectContaining({ expectedOpenedSeq: approved.opened_seq }));
+  expect(onStarted).toHaveBeenCalledExactlyOnceWith('wi_1', agent);
+});
+
+it('delivers a late process confirmation after the proposal disappears during launch', async () => {
+  const proposal = {flow_agent:'start_work', harness:'claude_code', launch_mode:'own_login', model:null, effort:null, ultracode:false, start_line:'Start the work.', proposed_by_session_id:null, proposed_by_name:null} as const;
+  const row = ask('ask1',{kind:'next_agent',work_item_id:'wi_1',opened_seq:1,proposal});
+  let complete!: (result: LaunchResult) => void;
+  const answer = vi.fn(() => new Promise<LaunchResult>(resolve => { complete = resolve; }));
+  const onStarted = vi.fn();
+  const props = {storeKey:'owner',workItemId:'wi_1',projectId:'p1',onStarted};
+  const page = render(<WorkItemStartAsks asks={[row]} answer={answer} {...props} />);
+  const start = screen.getByRole('button',{name:/^Start$/});
+  await waitFor(() => expect(start).toBeEnabled());
+  await userEvent.click(start);
+  page.rerender(<WorkItemStartAsks asks={[]} answer={answer} {...props} />);
+  expect(screen.queryByRole('button',{name:/^Start$/})).toBeNull();
+  await act(async () => complete({ok:false,refusal:{code:'row_pending',sessionId:'s1'}}));
+  await waitFor(() => expect(host.onOpened).toHaveBeenCalled());
+  const confirmed = {workItemId:'wi_1',sessionId:'s1'} as HostedAgentInfo;
+  act(() => host.onOpened.mock.lastCall![0](confirmed));
+  expect(onStarted).toHaveBeenCalledExactlyOnceWith('wi_1',confirmed);
+});
+
+it('keeps bare Enter inert and routes Cmd+Enter on a focused proposal through its ready Start control', async () => {
+  const proposal = { flow_agent: 'start_work', harness: 'claude_code', launch_mode: 'own_login', model: 'opus', effort: 'high', ultracode: false,
+    start_line: 'Start the work.', proposed_by_session_id: null, proposed_by_name: null } as const;
+  const row = ask('start-12', { kind: 'next_agent', work_item_id: 'wi_12', opened_seq: 42, proposal });
+  const answer = vi.fn().mockResolvedValue({ ok: true, agent: { workItemId: 'wi_12', sessionId: 's12' } });
+  const onStarted = vi.fn();
+  render(<WorkItemStartAsks asks={[row]} answer={answer} storeKey="owner" workItemId="wi_12" projectId="p1" onStarted={onStarted} />);
+  const card = screen.getByRole('article');
+  card.focus();
+  fireEvent.keyDown(card, { key: 'Enter', metaKey: true });
+  expect(answer).not.toHaveBeenCalled();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled());
+  fireEvent.keyDown(card, { key: 'Enter' });
+  expect(answer).not.toHaveBeenCalled();
+  await act(async () => { fireEvent.keyDown(card, { key: 'Enter', metaKey: true }); });
+  expect(answer).toHaveBeenCalledExactlyOnceWith('start-12', { decision: 'start', opened_seq: 42,
+    pick: { model: 'opus', effort: 'high', ultracode: false, ask_first: true }, memory_level: null }, shown, undefined);
+  expect(onStarted).toHaveBeenCalledExactlyOnceWith('wi_12', { workItemId: 'wi_12', sessionId: 's12' });
+});
+
+it("folds a repeated agent's question and its request to end into one card on the work item's page", () => {
+  const repeated = { session_id: 's1', work_item_id: 'wi_1', agent_name: 'build-1', repeatedly_asking: true } as const;
+  const asks = [
+    ask('question-1', { ...repeated, source: 'mcp', kind: 'question', expiry_effect: 'no_answer', opened_at: minutesAgo(3), opened_seq: 5,
+      summary: 'Which branch?', questions: [{ text: 'Which branch?', options: [], multi_select: false, is_other: true }] }),
+    ask('close-1', { ...repeated, kind: 'session_close', opened_at: minutesAgo(1), opened_seq: 6, summary: 'End Build?',
+      answerable_in: ['inbox'] }),
+  ];
+  const row = agent('s1', 'wi_1', { name: 'build-1' });
+  render(<WorkItemStartAsks storeKey="owner" asks={asks} answer={vi.fn()} workItemId="wi_1" projectId="p1"
+    closeRequests={asks.filter(item => item.kind === 'session_close')} agentRow={sessionId => (sessionId === 's1' ? row : undefined)} />);
+  expect(screen.getAllByRole('heading', { name: 'build-1 is asking repeatedly' })).toHaveLength(1);
+  expect(screen.queryByRole('heading', { name: 'End Build?' })).toBeNull();
+});
+
+it("shows its own page questions on the work item's page, and opens the finding at the item", async () => {
+  const pageQuestion = (id: string, fields: Partial<FactoryAsk> = {}) => ask(id, {
+    kind: 'question', session_id: 'build-1', work_item_id: 'wi_1', answerable_in: ['inbox'], summary: id,
+    questions: [{ text: id, options: [], multi_select: false, is_other: true }], page_id: 'pg_plan', line: 9, item_key: 'q1',
+    page_title: 'Release plan', ...fields,
+  });
+  const onOpenPage = vi.fn();
+  render(<WorkItemStartAsks storeKey="owner" answer={vi.fn()} workItemId="wi_1" projectId="p1" onOpenPage={onOpenPage}
+    asks={[pageQuestion('Ship both together?'), pageQuestion('Another item’s question', { work_item_id: 'wi_2' })]} />);
+  expect(screen.getByRole('heading', { name: 'Ship both together?' })).toBeVisible();
+  expect(screen.queryByRole('heading', { name: 'Another item’s question' })).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: 'Open the finding' }));
+  expect(onOpenPage).toHaveBeenCalledExactlyOnceWith({ id: 'pg_plan', title: 'Release plan', projectId: 'p1', line: 9 }, false);
+});
+
+it('renders one answer form and reads the conflict hunks once when an agent-question banner opens its work item', async () => {
+  const row = ask('mcp-question-1', {
+    source: 'mcp', kind: 'question', expiry_effect: 'no_answer', harness: 'codex_engine', session_id: 'engine-1',
+    work_item_id: 'wi_1', storeEpoch: 2, opened_seq: 17, summary: 'Which side?',
+    questions: [{ text: 'Which side?', multi_select: false, is_other: true,
+      options: [{ label: 'Keep left', description: null }, { label: 'Keep right', description: null }] }],
+    files: ['source.ts'],
+  });
+  const read = vi.spyOn(await import('../factoryRead'), 'readFactoryRoute').mockResolvedValue({
+    kind: 'body', body: { files: [{ repository: 'example', path: 'source.ts', hunks: 'competing lines' }] },
+  });
+  try {
+    const answer = vi.fn().mockResolvedValue(undefined);
+    const notification = { kind: 'agent' as const, workItemId: 'wi_1', sessionId: 'engine-1', askId: row.ask_id, storeEpoch: 2, openedSeq: 17 };
+    const page = render(<WorkItemStartAsks asks={[row]} answer={answer} storeKey="owner" workItemId="wi_1" projectId="p1" notification={notification} />);
+    expect(await screen.findByText('competing lines')).toBeVisible();
+    expect(screen.getAllByRole('group', { name: 'Which side?' })).toHaveLength(1);
+    expect(read).toHaveBeenCalledExactlyOnceWith('/factory/asks/mcp-question-1/hunks', expect.anything());
+    fireEvent.click(screen.getByRole('button', { name: 'Keep left' }));
+    expect(answer).toHaveBeenCalledExactlyOnceWith(row.ask_id, { answers: [{ index: 0, values: ['Keep left'], text: null }] });
+    page.rerender(<WorkItemStartAsks asks={[{ ...row, opened_seq: 18 }]} answer={answer} storeKey="owner" workItemId="wi_1" projectId="p1" notification={notification} />);
+    expect(screen.queryByRole('group', { name: 'Which side?' })).toBeNull();
+  } finally {
+    read.mockRestore();
+  }
+});
+
+it('reveals the clicked question in a repeated group while the first question keeps its place in the answer queue', () => {
+  function question(seq: number, prompt: string, choice: string) {
+    return ask('mcp-' + seq, {
+      source: 'mcp', kind: 'question', expiry_effect: 'no_answer', harness: 'codex_engine', session_id: 'engine-1',
+      work_item_id: 'wi_1', storeEpoch: 2, opened_seq: seq, opened_at: '2026-12-01T10:00:00Z',
+      summary: prompt, questions: [{ text: prompt, options: [{ label: choice, description: null }], multi_select: false, is_other: true }],
+      repeatedly_asking: true, queue_blocked: seq !== 11,
+    });
+  }
+  const first = question(11, 'First question?', 'Answer first');
+  const later = question(12, 'Later question?', 'Answer later');
+  const other = question(13, 'Another question?', 'Answer another');
+  const props = { asks: [first, later, other], answer: vi.fn(), storeKey: 'owner', workItemId: 'wi_1', projectId: 'p1' };
+  const page = render(<WorkItemStartAsks {...props} />);
+  expect(screen.getByRole('button', { name: 'Answer first' })).toBeEnabled();
+  expect(screen.queryByRole('group', { name: 'Later question?' })).toBeNull();
+  page.rerender(<WorkItemStartAsks {...props} notification={{
+    kind: 'agent', workItemId: 'wi_1', sessionId: 'engine-1', askId: later.ask_id, storeEpoch: 2, openedSeq: 12,
+  }} />);
+  expect(screen.getByRole('button', { name: 'Answer first' })).toBeEnabled();
+  expect(screen.getByRole('group', { name: 'Later question?' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Answer later' })).toBeDisabled();
+  expect(screen.queryByRole('group', { name: 'Another question?' })).toBeNull();
+  expect(screen.getByRole('heading', { name: 'Build is asking repeatedly' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Stop now' })).toBeVisible();
+});
+
+it('keeps a notified Claude permission in one card and excludes a later opening of the same ask', () => {
+  const permission = ask('permit', {
+    kind: 'permission', session_id: 'claude-1', harness: 'claude_code', work_item_id: null,
+    storeEpoch: 2, opened_seq: 24, answerable_in: ['tab'], summary: 'Claude needs permission',
+  });
+  const props = {
+    answer: vi.fn(), storeKey: 'owner', workItemId: 'wi_1', projectId: 'p1',
+    notification: { kind: 'agent' as const, workItemId: 'wi_1', sessionId: 'claude-1', askId: 'permit', storeEpoch: 2, openedSeq: 24 },
+  };
+  const page = render(<WorkItemStartAsks {...props} asks={[permission]} prompts={[permission]} />);
+  expect(screen.getByRole('heading', { name: 'Claude needs permission' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Open Terminal' })).toBeVisible();
+  const reopened = { ...permission, opened_seq: 25 };
+  page.rerender(<WorkItemStartAsks {...props} asks={[reopened]} prompts={[reopened]} />);
+  expect(screen.queryByRole('button', { name: 'Open Terminal' })).toBeNull();
+});
+
+it("reveals a coordinator's proposal that its notification opened, beside the work item's other proposal", () => {
+  const proposal = { harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
+    proposed_by_session_id: 'coord-1', proposed_by_name: 'coord-alpha' } as const;
+  const first = ask('propose-start', { kind: 'next_agent', session_id: null, work_item_id: 'wi_1', storeEpoch: 2, opened_seq: 30,
+    summary: 'Start work', proposal: { ...proposal, flow_agent: 'start_work', start_line: 'Fix the flaky login test.' } });
+  const later = ask('propose-build', { kind: 'next_agent', session_id: null, work_item_id: 'wi_1', storeEpoch: 2, opened_seq: 31,
+    summary: 'Build', proposal: { ...proposal, flow_agent: 'build', start_line: 'Build the retry.' } });
+  const scrolled: Element[] = [];
+  const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) { scrolled.push(this); });
+  try {
+    render(<WorkItemStartAsks asks={[first, later]} answer={vi.fn()} storeKey="owner" workItemId="wi_1" projectId="p1"
+      notification={{ kind: 'work-item', workItemId: 'wi_1', askId: 'propose-build', storeEpoch: 2, openedSeq: 31 }} />);
+    const build = screen.getByRole('heading', { name: 'Build' }).closest('article')!;
+    expect(within(build as HTMLElement).getByText('Proposed by coord-alpha')).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Start work' })).toBeVisible();
+    expect(scrolled).toHaveLength(1);
+    expect(scrolled[0]).toContainElement(build as HTMLElement);
+    expect(scrolled[0]).not.toContainElement(screen.getByRole('heading', { name: 'Start work' }));
+  } finally {
+    scroll.mockRestore();
+  }
+});
+
+it("shows a request to end that a notification opened once, beside the page's other requests", () => {
+  const close = ask('close-1', { kind: 'session_close', session_id: 's1', work_item_id: 'wi_1', agent_name: 'build-1',
+    storeEpoch: 2, opened_seq: 6, summary: 'End Build?', answerable_in: ['inbox'] });
+  const row = agent('s1', 'wi_1', { name: 'build-1' });
+  render(<WorkItemStartAsks storeKey="owner" asks={[close]} answer={vi.fn()} workItemId="wi_1" projectId="p1"
+    closeRequests={[close]} agentRow={sessionId => (sessionId === 's1' ? row : undefined)}
+    notification={{ kind: 'agent', workItemId: 'wi_1', sessionId: 's1', askId: 'close-1', storeEpoch: 2, openedSeq: 6 }} />);
+  expect(screen.getAllByRole('heading', { name: 'End Build?' })).toHaveLength(1);
+});
+
+it('shows an engine ask on its work item’s page and rereads the first start only after a proposal answer', async () => {
+  const grant = { type: 'command', command: 'curl -sI https://example.com', paths: [], hosts: [], remember: null };
+  const engine = ask('engine-1', { source: 'engine', harness: 'codex_engine', work_item_id: 'wi_1', session_id: 's1',
+    opened_seq: 5, summary: 'Run curl?', grant });
+  const unsourced = ask('unsourced', { harness: 'codex_engine', work_item_id: 'wi_1', session_id: 's1', opened_seq: 6,
+    summary: 'No producer named', grant });
+  const proposal = { flow_agent: 'start_work', harness: 'claude_code', launch_mode: 'own_login', model: 'opus', effort: 'high', ultracode: false,
+    start_line: 'Start the work.', proposed_by_session_id: null, proposed_by_name: null } as const;
+  const start = ask('start-1', { kind: 'next_agent', work_item_id: 'wi_1', opened_seq: 7, summary: 'Start the agent', proposal });
+  const answer = vi.fn(async () => undefined);
+  render(<WorkItemStartAsks asks={[engine, unsourced, start]} answer={answer} storeKey="owner" workItemId="wi_1" projectId="p1" />);
+  await waitFor(() => expect(readFirstStart).toHaveBeenCalledOnce());
+  /* The card asks the grant's own question. The unsourced ask carries the same grant, so one heading means it stays hidden. */
+  const curl = screen.getAllByRole('heading', { name: /^Run curl -sI https:\/\/example\.com ?\?$/ });
+  expect(curl).toHaveLength(1);
+  expect(curl[0]).toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: 'Allow once' }));
+  expect(answer).toHaveBeenCalledExactlyOnceWith('engine-1', { decision: 'allow_once', rule: null });
+  await act(async () => {});
+  expect(readFirstStart).toHaveBeenCalledOnce();
+  const startButton = screen.getByRole('button', { name: /^Start$/ });
+  await waitFor(() => expect(startButton).toBeEnabled());
+  await userEvent.click(startButton);
+  await waitFor(() => expect(readFirstStart).toHaveBeenCalledTimes(2));
+});
+
+it('shows the proposed agent and lets the user copy or edit the line before Start', async () => {
+  const line = 'Answer work item 12 (general). Read it with work_item_get for wi_12.';
+  const row = ask('handoff', { kind: 'next_agent', work_item_id: 'wi_12', session_id: 'start-12', opened_seq: 42,
+    summary: 'Ready for an answer', handoff: { kind: 'next', flow_agent: 'start_work', report_written: false },
+    proposal: { flow_agent: 'answer', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false, start_line: line,
+      proposed_by_session_id: null, proposed_by_name: null } });
+  const answer = vi.fn().mockResolvedValue({ ok: true, agent: { workItemId: 'wi_12', sessionId: 'answer-12' } });
+  const user = userEvent.setup();
+  const view = render(<WorkItemStartAsks asks={[row]} workItemId="wi_12" storeKey="owner" projectId="p1" answer={answer} />);
+  expect(screen.getByRole('heading', { name: 'Start Answer?' })).toBeVisible();
+  expect(screen.getByText('No report written')).toBeVisible();
+  const input = screen.getByRole('textbox', { name: 'Start line' });
+  expect(input).toHaveValue(line);
+  await user.type(input, ' Check the report.');
+  await user.click(screen.getByRole('button', { name: 'Copy' }));
+  expect(await navigator.clipboard.readText()).toBe(line + ' Check the report.');
+  await user.click(screen.getByRole('button', { name: 'Agents Claude · your sign-in' }));
+  await user.click(screen.getByRole('menuitemradio', { name: 'Codex · MindsHub' }));
+  const fold = screen.getByRole('button', { expanded: true, name: /^Build\b/ });
+  await user.click(fold);
+  expect(screen.queryByRole('textbox', { name: 'Start line' })).toBeNull();
+  await user.click(fold);
+  expect(screen.getByRole('textbox', { name: 'Start line' })).toHaveValue(line + ' Check the report.');
+  expect(screen.getByRole('button', { name: 'Agents Codex · MindsHub' })).toBeVisible();
+  expect(answer).not.toHaveBeenCalled();
+  const start = screen.getByRole('button', { name: 'Start' });
+  await waitFor(() => expect(start).toBeEnabled());
+  await user.click(start);
+  expect(answer).toHaveBeenCalledExactlyOnceWith('handoff', expect.objectContaining({
+    decision: 'start', opened_seq: 42, start_line: line + ' Check the report.', pick: expect.objectContaining({ harness: 'codex_engine' }),
+  }), {}, undefined);
+  view.rerender(<WorkItemStartAsks asks={[{ ...row, opened_seq: 43 }]} workItemId="wi_12" storeKey="owner" projectId="p1" answer={answer} />);
+  expect(screen.getByRole('textbox', { name: 'Start line' })).toHaveValue(line);
+  expect(screen.getByRole('button', { name: 'Agents Claude · your sign-in' })).toBeVisible();
+});
+
+it.each([
+  { session_id: null, setupFailed: false }, { session_id: 'native-claim', setupFailed: false },
+  { session_id: 'native-claim', setupFailed: true },
+])('restores the approved hand-off with session $session_id and a setup refusal $setupFailed', async ({ session_id, setupFailed }) => {
+  const saved = { ask_id: 'gate', opened_seq: 12, original_opening: false, work_kind: 'general', flow_agent: 'answer', state: 'approved',
+    work_item_id: 'wi_12', session_id, start_line: 'Read wi_12 and answer in two sentences.',
+    pick: { model: null, effort: null, ultracode: false } } as const;
+  vi.mocked(readLaunchOpening).mockResolvedValue(saved);
+  host.launch.mockResolvedValue({ ok: true, agent: { workItemId: 'wi_12', sessionId: 'answer-12' } });
+  if (setupFailed) host.heldSetup.mockResolvedValue({ code: 'setup_failed', output: 'Fix the checkout.', timedOut: false });
+  const answer = vi.fn();
+  render(<WorkItemStartAsks asks={[]} storeKey="owner" workItemId="wi_12" projectId="p1" answer={answer} />);
+  expect(await screen.findByRole('textbox', { name: 'Start line' })).toHaveValue(saved.start_line);
+  const start = screen.getByRole('button', { name: 'Start' });
+  if (session_id && !setupFailed) {
+    expect(start).toBeDisabled();
+    expect(screen.getByText('Preparing')).toBeVisible();
+    vi.mocked(readLaunchOpening).mockResolvedValue({ ...saved, state: 'used' });
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Start line' })).toBeNull(), { timeout: 5_000 });
+    expect(host.launch).not.toHaveBeenCalled();
+    expect(answer).not.toHaveBeenCalled();
+    return;
+  }
+  const action = setupFailed ? screen.getByRole('button', { name: 'Retry' }) : start;
+  await waitFor(() => expect(action).toBeEnabled());
+  await userEvent.click(action);
+  expect(readLaunchOpening).toHaveBeenCalledWith('wi_12', expect.any(AbortSignal), 'gate');
+  expect(host.launch).toHaveBeenCalledExactlyOnceWith('gate', setupFailed ? 'retry' : undefined, expect.objectContaining({ expectedOpenedSeq: 12 }));
+  expect(answer).not.toHaveBeenCalled();
+});
+
+/* A Claude Code reading as desktop main sends it. */
+function claudeReading(fields: Partial<ClaudePermissionReading> = {}): ClaudePermissionReading {
+  return { harness: 'claude_code', defaultMode: 'plan', source: 'user', refusedBypassFallback: false, notApplied: null, unreadable: null,
+    sharedSettingsUnread: false, userAllowRules: false, claudeVersion: '2.1.337', settingsFile: '/Users/dev/.claude/settings.json',
+    configDirFromEnv: false, ...fields };
+}
+
+/* A hand-off as the sidecar sends it: every open next-agent ask with a work
+   item carries the engine setting and the Claude Code folder, whatever its
+   proposal's harness, since its card lets the user switch harness. */
+function handoffGate(flow_agent: 'answer' | 'build', fields: Partial<FactoryAsk> = {}, harness: StartHarness = 'claude_code'): FactoryAsk {
+  return ask(`${flow_agent}-gate`, {
+    kind: 'next_agent', work_item_id: 'wi_12', session_id: 'start-12', opened_seq: 42, project_id: 'p1',
+    handoff: { kind: 'next', flow_agent: 'start_work', report_written: true },
+    permission: flow_agent === 'answer' ? { engine_mode: 'read_only', skips_asks: false } : { engine_mode: 'supervised', skips_asks: false },
+    agent_folder: { path: '/work/alpha', base_ref: 'main' },
+    proposal: harness !== 'claude_code'
+      ? { flow_agent, harness, launch_mode: null, model: null, effort: null, ultracode: false, start_line: `Start ${flow_agent} on work item 12.`,
+        proposed_by_session_id: null, proposed_by_name: null }
+      : { flow_agent, harness, launch_mode: 'own_login', model: null, effort: null, ultracode: false, start_line: `Start ${flow_agent} on work item 12.`,
+        proposed_by_session_id: null, proposed_by_name: null },
+    ...fields,
+  });
+}
+
+/* The row's whole text, inline code included. */
+const permissionRow = (text: string) => (_: string, node: Element | null) => node?.tagName === 'SPAN' && node.textContent === text;
+const dontAsk = (agent: string) => `Your Claude Code is in dontAsk mode, so it denies whatever would ask. The Inbox gets no permission asks from ${agent}.`;
+const askFirstDetail = (agent: string) =>
+  `That runs ${agent} with ask-first permissions for this agent only. Your Claude Code settings stay as you set them.`;
+const askInInbox = () => screen.getByRole('button', { name: 'Ask in the Inbox for this agent' });
+function codexReading(fields: Partial<CodexPermissionReading> = {}): CodexPermissionReading {
+  return { harness: 'codex_tab', approvalPolicy: 'on-request', sandboxMode: 'workspace-write', defaultPermissions: null,
+    fileKeys: ['approval_policy', 'sandbox_mode'], unknown: null, adminFile: null, managed: null, configFile: '/Users/dev/.codex/config.toml',
+    rulesFile: '/Users/dev/.codex/rules/default.rules', codexHomeFromEnv: false, ...fields };
+}
+
+/* The permission line codexReading() gives. */
+const CODEX_TAB_LINE = 'Permissions: approval_policy = "on-request", sandbox_mode = "workspace-write", from your Codex settings.';
+const fullAccessLine = 'Permissions: Read only (plan task mode) until your go on the plan, then Full access, from the Code Project’s settings.';
+const engineSkipsAsks = 'This agent runs without Codex’s asks, so the Inbox gets none from it. Its gh and git push run with no ask.';
+const fullAccess = { permission: { engine_mode: 'full_access', skips_asks: true } } as const;
+
+async function pickHarness(user: ReturnType<typeof userEvent.setup>, from: string, to: 'Claude' | 'Codex · MindsHub' | 'Codex · your sign-in') {
+  await user.click(screen.getByRole('button', { name: `Agents ${from}` }));
+  await user.click(await screen.findByRole('menuitemradio', { name: to }));
+}
+
+it('shows the permission line under Before Build starts, read at the ask’s folder and ref, and the engine’s line after a switch to Codex', async () => {
+  host.readPermission.mockResolvedValue(claudeReading());
+  const user = userEvent.setup();
+  render(<WorkItemStartAsks asks={[handoffGate('build')]} workItemId="wi_12" storeKey="owner" projectId="p1" answer={vi.fn()} />);
+  expect(screen.getByText('Before Build starts')).toBeVisible();
+  expect(await screen.findByText(permissionRow('Permissions: plan until your go on the plan, from your Claude Code settings.'))).toBeVisible();
+  expect(host.readPermission).toHaveBeenCalledWith({ harness: 'claude_code', workingFolder: '/work/alpha', baseRef: 'main' });
+  expect(screen.getByRole('button', { name: 'Copy setting' })).toBeVisible();
+  await pickHarness(user, 'Claude · your sign-in', 'Codex · MindsHub');
+  expect(screen.queryByText(/from your Claude Code settings/)).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Copy setting' })).toBeNull();
+  expect(screen.getByText(permissionRow('Permissions: Read only (plan task mode) until your go on the plan, then Ask for approval, '
+    + 'from the Code Project’s settings.'))).toBeVisible();
+});
+
+it('reads Claude Code’s settings where the ask says its agent works, and the user’s own file alone where it names no folder', async () => {
+  host.readPermission.mockResolvedValue(claudeReading());
+  const line = permissionRow('Permissions: plan, from your Claude Code settings.');
+  const folderUnknown = 'Folder settings: unknown, since Cowork can’t tell which folder Answer will start in.';
+  const gate = (agent_folder: FactoryAsk['agent_folder']) => handoffGate('answer', { agent_folder });
+  const view = render(<WorkItemStartAsks asks={[gate(null)]} workItemId="wi_12" storeKey="owner" projectId="p1" answer={vi.fn()} />);
+  expect(await screen.findByText(line)).toBeVisible();
+  expect(screen.getByText(folderUnknown)).toBeVisible();
+  expect(host.readPermission).toHaveBeenCalledExactlyOnceWith({ harness: 'claude_code', workingFolder: null, baseRef: null });
+  view.rerender(<WorkItemStartAsks asks={[gate({ path: null, base_ref: null })]} workItemId="wi_12" storeKey="owner" projectId="p1" answer={vi.fn()} />);
+  await waitFor(() => expect(screen.queryByText(folderUnknown)).toBeNull());
+  expect(screen.getByText(line)).toBeVisible();
+  view.rerender(<WorkItemStartAsks asks={[gate({ path: '/work/notes', base_ref: null })]} workItemId="wi_12" storeKey="owner" projectId="p1"
+    answer={vi.fn()} />);
+  await waitFor(() => expect(host.readPermission).toHaveBeenLastCalledWith({ harness: 'claude_code', workingFolder: '/work/notes', baseRef: null }));
+  view.rerender(<WorkItemStartAsks asks={[gate({ path: '/work/alpha', base_ref: 'refs/heads/wi-12' })]} workItemId="wi_12" storeKey="owner"
+    projectId="p1" answer={vi.fn()} />);
+  await waitFor(() => expect(host.readPermission).toHaveBeenLastCalledWith(
+    { harness: 'claude_code', workingFolder: '/work/alpha', baseRef: 'refs/heads/wi-12' }));
+});
+
+it('asks first by default on Claude Code’s built-in default, which shows no warning, and sends the pick at Start', async () => {
+  host.readPermission.mockResolvedValue(claudeReading({ defaultMode: null, source: 'builtin' }));
+  const answer = vi.fn().mockResolvedValue({ ok: true, agent: { workItemId: 'wi_12', sessionId: 'build-12' } });
+  const user = userEvent.setup();
+  render(<WorkItemStartAsks asks={[handoffGate('build')]} workItemId="wi_12" storeKey="owner" projectId="p1" answer={answer} />);
+  expect(await screen.findByText(permissionRow('Permissions: Claude Code’s built-in default (auto mode on v2.1.283 or later).'))).toBeVisible();
+  expect(document.querySelector('[data-factory-permission] [data-level="warning"]')).toBeNull();
+  expect(askInInbox()).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByText(askFirstDetail('Build'))).toBeVisible();
+  const start = screen.getByRole('button', { name: 'Start' });
+  await waitFor(() => expect(start).toBeEnabled());
+  await user.click(start);
+  await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+  expect(answer.mock.calls[0][1].pick).toEqual({ model: null, effort: null, ultracode: false, ask_first: true });
+});
+
+it('asks first on a Claude Code card before its permission reading answers, and keeps the pick once the reading loads', async () => {
+  let answerRead: (reading: ClaudePermissionReading) => void = () => {};
+  host.readPermission.mockImplementation(() => new Promise(resolve => { answerRead = resolve; }));
+  const answer = vi.fn().mockResolvedValue({ ok: true, agent: { workItemId: 'wi_12', sessionId: 'answer-12' } });
+  const user = userEvent.setup();
+  render(<WorkItemStartAsks asks={[handoffGate('answer')]} workItemId="wi_12" storeKey="owner" projectId="p1" answer={answer} />);
+  await waitFor(() => expect(host.readPermission).toHaveBeenCalled());
+  /* With no reading yet, the card shows no line and no pick. */
+  expect(screen.queryByText(/from your Claude Code settings/)).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Ask in the Inbox for this agent' })).toBeNull();
+  await act(async () => { answerRead(claudeReading()); });
+  expect(await screen.findByText(permissionRow('Permissions: plan, from your Claude Code settings.'))).toBeVisible();
+  await act(async () => {});
+  expect(askInInbox()).toHaveAttribute('aria-pressed', 'true');
+  const start = screen.getByRole('button', { name: 'Start' });
+  await waitFor(() => expect(start).toBeEnabled());
+  await user.click(start);
+  expect(answer).toHaveBeenCalledExactlyOnceWith('answer-gate', expect.objectContaining({
+    decision: 'start', pick: { model: null, effort: null, ultracode: false, ask_first: true },
+  }), shown, undefined);
+});
+
+it('turns the ask-first pick off on a click, drops what it does, and sends a pick with no ask_first', async () => {
+  host.readPermission.mockResolvedValue(claudeReading());
+  const answer = vi.fn().mockResolvedValue({ ok: true, agent: { workItemId: 'wi_12', sessionId: 'answer-12' } });
+  const user = userEvent.setup();
+  render(<WorkItemStartAsks asks={[handoffGate('answer')]} workItemId="wi_12" storeKey="owner" projectId="p1" answer={answer} />);
+  expect(await screen.findByText(permissionRow('Permissions: plan, from your Claude Code settings.'))).toBeVisible();
+  expect(screen.getByText(askFirstDetail('Answer'))).toBeVisible();
+  await user.click(askInInbox());
+  expect(askInInbox()).toHaveAttribute('aria-pressed', 'false');
+  expect(screen.queryByText(askFirstDetail('Answer'))).toBeNull();
+  const start = screen.getByRole('button', { name: 'Start' });
+  await waitFor(() => expect(start).toBeEnabled());
+  await user.click(start);
+  await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+  const pick = answer.mock.calls[0][1].pick;
+  expect(pick).toEqual({ model: null, effort: null, ultracode: false });
+  expect(pick).not.toHaveProperty('ask_first');
+});
+
+/* A Claude Code card asks first unless the user turns the pick off, so Start
+   sends it with no click, beside a warning or not. */
+it.each([
+  ['denies every ask', 'dontAsk', dontAsk('Answer')],
+  ['accepts edits with no ask', 'acceptEdits', 'Permissions: acceptEdits, from your Claude Code settings.'],
+] as const)('sends the ask-first pick for an agent whose Claude Code %s', async (_label, defaultMode, line) => {
+  host.readPermission.mockResolvedValue(claudeReading({ defaultMode }));
+  const answer = vi.fn().mockResolvedValue({ ok: true, agent: { workItemId: 'wi_12', sessionId: 'answer-12' } });
+  const user = userEvent.setup();
+  render(<WorkItemStartAsks asks={[handoffGate('answer')]} workItemId="wi_12" storeKey="owner" projectId="p1" answer={answer} />);
+  expect(await screen.findByText(permissionRow(line))).toBeVisible();
+  expect(screen.getByText(askFirstDetail('Answer'))).toBeVisible();
+  expect(askInInbox()).toHaveAttribute('aria-pressed', 'true');
+  const start = screen.getByRole('button', { name: 'Start' });
+  await waitFor(() => expect(start).toBeEnabled());
+  await user.click(start);
+  expect(answer).toHaveBeenCalledExactlyOnceWith('answer-gate', expect.objectContaining({
+    decision: 'start', pick: { model: null, effort: null, ultracode: false, ask_first: true },
+  }), shown, undefined);
+});
+
+it('sends the engine mode the card showed after a switch from Claude Code to the engine on Full access', async () => {
+  host.readPermission.mockResolvedValue(claudeReading());
+  const answer = vi.fn().mockResolvedValue({ ok: true, agent: { workItemId: 'wi_12', sessionId: 'build-12' } });
+  const user = userEvent.setup();
+  render(<WorkItemStartAsks asks={[handoffGate('build', fullAccess)]} workItemId="wi_12" storeKey="owner" projectId="p1" answer={answer} />);
+  await screen.findByText(permissionRow('Permissions: plan until your go on the plan, from your Claude Code settings.'));
+  /* Claude Code's own pick, on by default, which the switch drops. */
+  expect(askInInbox()).toHaveAttribute('aria-pressed', 'true');
+  await pickHarness(user, 'Claude · your sign-in', 'Codex · MindsHub');
+  expect(screen.getByText(permissionRow(fullAccessLine))).toBeVisible();
+  expect(screen.getByText(permissionRow(engineSkipsAsks))).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Ask in the Inbox for this agent' })).toHaveAttribute('aria-pressed', 'false');
+  const start = screen.getByRole('button', { name: 'Start' });
+  await waitFor(() => expect(start).toBeEnabled());
+  await user.click(start);
+  await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+  expect(answer.mock.calls[0][1]).toMatchObject({ decision: 'start',
+    pick: { harness: 'codex_engine', model: null, effort: null, ultracode: false, engine_permission_mode: 'full_access' } });
+  expect(answer.mock.calls[0][1].pick).not.toHaveProperty('ask_first');
+});
+
+it('sends ask-first with the engine mode for an engine Build on Full access', async () => {
+  const answer = vi.fn().mockResolvedValue({ ok: true, agent: { workItemId: 'wi_12', sessionId: 'build-12' } });
+  const user = userEvent.setup();
+  render(<WorkItemStartAsks asks={[handoffGate('build', fullAccess, 'codex_engine')]} workItemId="wi_12" storeKey="owner" projectId="p1"
+    answer={answer} />);
+  expect(screen.getByText(permissionRow(fullAccessLine))).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Ask in the Inbox for this agent' }));
+  expect(screen.getByText('That runs Build on “Ask for approval” for this agent only. The Code Project’s mode stays as you set it.')).toBeVisible();
+  const start = screen.getByRole('button', { name: 'Start' });
+  await waitFor(() => expect(start).toBeEnabled());
+  await user.click(start);
+  await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+  expect(answer.mock.calls[0][1].pick).toEqual(
+    { harness: 'codex_engine', model: null, effort: null, ultracode: false, ask_first: true, engine_permission_mode: 'full_access' });
+  expect(host.readPermission).not.toHaveBeenCalled();
+});
+
+/* The switch keeps the card mounted, and Claude Code's line warns too. The
+   switch drops the engine's pick and its mode, and Claude Code's own pick,
+   on by default, takes its place. */
+it('takes Claude Code’s own ask-first pick on a switch from the engine to Claude Code, which shows its own dontAsk warning', async () => {
+  host.readPermission.mockResolvedValue(claudeReading({ defaultMode: 'dontAsk' }));
+  const answer = vi.fn().mockResolvedValue({ ok: true, agent: { workItemId: 'wi_12', sessionId: 'build-12' } });
+  const user = userEvent.setup();
+  render(<WorkItemStartAsks asks={[handoffGate('build', fullAccess, 'codex_engine')]} workItemId="wi_12" storeKey="owner" projectId="p1"
+    answer={answer} />);
+  expect(askInInbox()).toHaveAttribute('aria-pressed', 'false');
+  await user.click(askInInbox());
+  expect(askInInbox()).toHaveAttribute('aria-pressed', 'true');
+  await pickHarness(user, 'Codex · MindsHub', 'Claude');
+  expect(await screen.findByText(dontAsk('Build'))).toBeVisible();
+  expect(host.readPermission).toHaveBeenCalledWith({ harness: 'claude_code', workingFolder: '/work/alpha', baseRef: 'main' });
+  expect(screen.queryByText(fullAccessLine)).toBeNull();
+  expect(askInInbox()).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByText(askFirstDetail('Build'))).toBeVisible();
+  const start = screen.getByRole('button', { name: 'Start' });
+  await waitFor(() => expect(start).toBeEnabled());
+  await user.click(start);
+  await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+  const pick = answer.mock.calls[0][1].pick;
+  expect(pick).toMatchObject({ model: null, effort: null, ultracode: false, ask_first: true });
+  expect(pick).not.toHaveProperty('engine_permission_mode');
+  expect(pick.harness ?? 'claude_code').toBe('claude_code');
+});
+
+/* A switch drops the user's click, so each harness shows its own default:
+   off on the engine with no warning, and on again back on Claude Code. */
+it.each([
+  ['left on', false],
+  ['turned off', true],
+] as const)('asks first again back on Claude Code after a switch to the engine, with the pick %s before the switch', async (_label, turnOff) => {
+  host.readPermission.mockResolvedValue(claudeReading());
+  const answer = vi.fn().mockResolvedValue({ ok: true, agent: { workItemId: 'wi_12', sessionId: 'build-12' } });
+  const user = userEvent.setup();
+  const claudeLine = permissionRow('Permissions: plan until your go on the plan, from your Claude Code settings.');
+  render(<WorkItemStartAsks asks={[handoffGate('build')]} workItemId="wi_12" storeKey="owner" projectId="p1" answer={answer} />);
+  await screen.findByText(claudeLine);
+  expect(askInInbox()).toHaveAttribute('aria-pressed', 'true');
+  if (turnOff) {
+    await user.click(askInInbox());
+    expect(askInInbox()).toHaveAttribute('aria-pressed', 'false');
+  }
+  await pickHarness(user, 'Claude · your sign-in', 'Codex · MindsHub');
+  expect(screen.getByText(permissionRow('Permissions: Read only (plan task mode) until your go on the plan, then Ask for approval, '
+    + 'from the Code Project’s settings.'))).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Ask in the Inbox for this agent' })).toBeNull();
+  await pickHarness(user, 'Codex · MindsHub', 'Claude');
+  expect(await screen.findByText(claudeLine)).toBeVisible();
+  expect(askInInbox()).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByText(askFirstDetail('Build'))).toBeVisible();
+  const start = screen.getByRole('button', { name: 'Start' });
+  await waitFor(() => expect(start).toBeEnabled());
+  await user.click(start);
+  await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+  const pick = answer.mock.calls[0][1].pick;
+  expect(pick).toMatchObject({ model: null, effort: null, ultracode: false, ask_first: true });
+  expect(pick).not.toHaveProperty('engine_permission_mode');
+  expect(pick.harness ?? 'claude_code').toBe('claude_code');
+});
+
+/* A Codex tab's and the engine's line offers the pick only beside a warning,
+   so a switch from Claude Code to one with no warning sends none. */
+it.each([
+  ['Codex · your sign-in', 'codex_tab',
+    'Permissions: approval_policy = "on-request", sandbox_mode = "workspace-write", from your Codex settings.'],
+  ['Codex · MindsHub', 'codex_engine',
+    'Permissions: Read only (plan task mode) until your go on the plan, then Ask for approval, from the Code Project’s settings.'],
+] as const)('drops the ask-first pick on a switch from Claude Code to %s with no warning, and sends no ask_first', async (label, harness, line) => {
+  host.readPermission.mockImplementation(async target => target.harness === 'codex_tab' ? codexReading() : claudeReading());
+  const answer = vi.fn().mockResolvedValue({ ok: true, agent: { workItemId: 'wi_12', sessionId: 'build-12' } });
+  const user = userEvent.setup();
+  render(<WorkItemStartAsks asks={[handoffGate('build')]} workItemId="wi_12" storeKey="owner" projectId="p1" answer={answer} />);
+  await screen.findByText(permissionRow('Permissions: plan until your go on the plan, from your Claude Code settings.'));
+  expect(askInInbox()).toHaveAttribute('aria-pressed', 'true');
+  await pickHarness(user, 'Claude · your sign-in', label);
+  expect(await screen.findByText(permissionRow(line))).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Ask in the Inbox for this agent' })).toBeNull();
+  expect(screen.queryByText(/for this agent only/)).toBeNull();
+  const start = screen.getByRole('button', { name: 'Start' });
+  await waitFor(() => expect(start).toBeEnabled());
+  await user.click(start);
+  await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+  const pick = answer.mock.calls[0][1].pick;
+  expect(pick.harness).toBe(harness);
+  expect(pick).not.toHaveProperty('ask_first');
+});
+
+it("sends a coordinator card's ask-first pick through the open hand-off it starts", async () => {
+  host.readPermission.mockResolvedValue(claudeReading({ defaultMode: 'dontAsk' }));
+  const coordinator = handoffGate('answer', { ask_id: 'Coordinator proposal', summary: 'Coordinator proposal', opened_seq: 5, handoff: undefined });
+  const asks = [
+    { ...coordinator, proposal: { ...coordinator.proposal!, start_line: 'Answer it from the notes.', proposed_by_session_id: 'coord-1',
+      proposed_by_name: 'coord-alpha' } } as FactoryAsk,
+    handoffGate('answer', { ask_id: 'Hand-off', summary: 'Hand-off', opened_seq: 9 }),
+  ];
+  const answer = vi.fn(async (): Promise<void> => undefined);
+  const user = userEvent.setup();
+  render(<WorkItemStartAsks asks={asks} answer={answer} storeKey="store-a" projectId="p1" workItemId="wi_12" />);
+  const proposed = within(screen.getByRole('heading', { name: 'Coordinator proposal' }).closest('article')!);
+  expect(await proposed.findByText(dontAsk('Answer'))).toBeVisible();
+  expect(proposed.getByText('Before Answer starts')).toBeVisible();
+  /* On by default on Claude Code, so no click. */
+  expect(proposed.getByRole('button', { name: 'Ask in the Inbox for this agent' })).toHaveAttribute('aria-pressed', 'true');
+  await waitFor(() => expect(proposed.getByRole('button', { name: /^Start$/ })).toBeEnabled());
+  await user.click(proposed.getByRole('button', { name: /^Start$/ }));
+  await waitFor(() => expect(answer).toHaveBeenCalledExactlyOnceWith('Hand-off', expect.objectContaining({
+    opened_seq: 9, start_line: 'Answer it from the notes.', coordinator_proposal: { ask_id: 'Coordinator proposal', opened_seq: 5 },
+    pick: { model: null, effort: null, ultracode: false, ask_first: true },
+  }), shown, undefined));
+});
+
+/* A writer's card shows its permission line, then the check of the branch's
+   folder. A harness switch drops Claude Code's ask-first pick, on by
+   default, and keeps the folder check, and Start sends the new pick with the
+   folder's holder. */
+it('shows the permission line and the folder check on one Build card, and sends ask-first with the folder’s holder after a switch', async () => {
+  host.readPermission.mockResolvedValue(claudeReading({ defaultMode: 'dontAsk' }));
+  host.previewWorktree.mockResolvedValue({ kind: 'ok', value: { held_by: 'build-7', holder_session_id: 'build-session', holder_busy: false,
+    holder_background: false, holder_state_since: null, uncommitted: [], ports: { PORT: 41020 } } });
+  const answer = vi.fn().mockResolvedValue({ ok: true, agent: { workItemId: 'wi_12', sessionId: 'build-12' } });
+  const user = userEvent.setup();
+  render(<WorkItemStartAsks asks={[handoffGate('build', fullAccess)]} workItemId="wi_12" storeKey="owner" projectId="p1" answer={answer} />);
+  const warning = await screen.findByText(dontAsk('Build'));
+  const holder = await screen.findByText('Start stops build-7 and opens this branch’s folder.');
+  expect(screen.getByText('Ports: PORT 41020, free for this worktree.')).toBeVisible();
+  expect(warning.compareDocumentPosition(holder) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const askFirst = () => screen.getByRole('button', { name: 'Ask in the Inbox for this agent' });
+  expect(askFirst()).toHaveAttribute('aria-pressed', 'true');
+  await pickHarness(user, 'Claude · your sign-in', 'Codex · MindsHub');
+  expect(screen.getByText(permissionRow(engineSkipsAsks))).toBeVisible();
+  expect(screen.getByText('Start stops build-7 and opens this branch’s folder.')).toBeVisible();
+  expect(askFirst()).toHaveAttribute('aria-pressed', 'false');
+  await user.click(askFirst());
+  const start = screen.getByRole('button', { name: 'Start' });
+  await waitFor(() => expect(start).toBeEnabled());
+  await user.click(start);
+  await waitFor(() => expect(answer).toHaveBeenCalledExactlyOnceWith('build-gate', expect.objectContaining({
+    pick: { harness: 'codex_engine', model: null, effort: null, ultracode: false, ask_first: true, engine_permission_mode: 'full_access' },
+  }), {}, expect.objectContaining({ workItemId: 'wi_12', flowAgent: 'build' }),
+  { workItemId: 'wi_12', flowAgent: 'build', expectedHolder: 'build-session' }));
+});
+
+/* A routed Start's go is the hand-off's, so its agent starts in the folder
+   made for the hand-off's part, and the coordinator's card reads that
+   folder's settings rather than the ones its own proposal names. */
+it("reads a coordinator card's setting in the folder of the hand-off it starts through", async () => {
+  host.readPermission.mockResolvedValue(claudeReading({ defaultMode: 'dontAsk' }));
+  const coordinator = handoffGate('build', { ask_id: 'Coordinator proposal', summary: 'Coordinator proposal', opened_seq: 5, handoff: undefined });
+  const handoff = handoffGate('build', { ask_id: 'Hand-off', summary: 'Hand-off', opened_seq: 9,
+    agent_folder: { path: '/work/alpha', base_ref: 'refs/heads/wi-12' } });
+  const asks = [
+    { ...coordinator, proposal: { ...coordinator.proposal!, start_line: 'Build the API part.', proposed_by_session_id: 'coord-1',
+      proposed_by_name: 'coord-alpha' } } as FactoryAsk,
+    { ...handoff, proposal: { ...handoff.proposal!, part_label: 'api' } } as FactoryAsk,
+  ];
+  const answer = vi.fn(async (): Promise<void> => undefined);
+  const user = userEvent.setup();
+  render(<WorkItemStartAsks asks={asks} answer={answer} storeKey="store-a" projectId="p1" workItemId="wi_12" />);
+  const proposed = within(screen.getByRole('heading', { name: 'Coordinator proposal' }).closest('article')!);
+  expect(await proposed.findByText(dontAsk('Build'))).toBeVisible();
+  await waitFor(() => expect(host.previewWorktree).toHaveBeenCalledWith(
+    { ask_id: 'Hand-off', opened_seq: 9, work_item_id: 'wi_12', flow_agent: 'build', part_label: 'api' }));
+  expect(host.readPermission).toHaveBeenCalledWith({ harness: 'claude_code', workingFolder: '/work/alpha', baseRef: 'refs/heads/wi-12' });
+  expect(host.readPermission).not.toHaveBeenCalledWith({ harness: 'claude_code', workingFolder: '/work/alpha', baseRef: 'main' });
+  expect(proposed.getByRole('button', { name: 'Ask in the Inbox for this agent' })).toHaveAttribute('aria-pressed', 'true');
+  await waitFor(() => expect(proposed.getByRole('button', { name: /^Start$/ })).toBeEnabled());
+  await user.click(proposed.getByRole('button', { name: /^Start$/ }));
+  await waitFor(() => expect(answer).toHaveBeenCalledExactlyOnceWith('Hand-off', expect.objectContaining({
+    opened_seq: 9, start_line: 'Build the API part.', coordinator_proposal: { ask_id: 'Coordinator proposal', opened_seq: 5 },
+    pick: { model: null, effort: null, ultracode: false, ask_first: true },
+  }), shown, expect.objectContaining({ workItemId: 'wi_12', flowAgent: 'build' }),
+  { workItemId: 'wi_12', flowAgent: 'build', expectedHolder: null, partLabel: 'api' }));
+});
+
+it('reads the setting again when the workspace panel shows the card again, and not while it is hidden', async () => {
+  host.readPermission.mockResolvedValue(claudeReading());
+  const card = (visible: boolean) => <PanelLookProvider value={{ visible, returns: 0 }}>
+    <WorkItemStartAsks asks={[handoffGate('answer')]} workItemId="wi_12" storeKey="owner" projectId="p1" answer={vi.fn()} />
+  </PanelLookProvider>;
+  const view = render(card(false));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Start' })).toBeVisible());
+  expect(host.readPermission).not.toHaveBeenCalled();
+  view.rerender(card(true));
+  await waitFor(() => expect(host.readPermission).toHaveBeenCalledOnce());
+  host.readPermission.mockResolvedValue(claudeReading({ defaultMode: 'dontAsk' }));
+  view.rerender(card(false));
+  view.rerender(card(true));
+  expect(await screen.findByText(dontAsk('Answer'))).toBeVisible();
+  expect(host.readPermission).toHaveBeenCalledTimes(2);
+});
+
+it('reads the setting again each time the user comes back to the workspace’s panels, as after a /config in Factory’s Terminal', async () => {
+  host.readPermission.mockResolvedValue(claudeReading());
+  const card = (returns: number) => <PanelLookProvider value={{ visible: true, returns }}>
+    <WorkItemStartAsks asks={[handoffGate('answer')]} workItemId="wi_12" storeKey="owner" projectId="p1" answer={vi.fn()} />
+  </PanelLookProvider>;
+  const view = render(card(0));
+  expect(await screen.findByText(permissionRow('Permissions: plan, from your Claude Code settings.'))).toBeVisible();
+  host.readPermission.mockResolvedValue(claudeReading({ defaultMode: 'dontAsk' }));
+  view.rerender(card(0));
+  expect(host.readPermission).toHaveBeenCalledOnce();
+  view.rerender(card(1));
+  expect(await screen.findByText(dontAsk('Answer'))).toBeVisible();
+  expect(host.readPermission).toHaveBeenCalledTimes(2);
+});
+
+it('closes Copy setting and clears its failure on a switch of harness, so neither shows on the engine line or back on Claude', async () => {
+  host.readPermission.mockResolvedValue(claudeReading({ defaultMode: 'acceptEdits' }));
+  const user = userEvent.setup();
+  const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('not focused'));
+  const had = document.execCommand;
+  document.execCommand = vi.fn(() => false);
+  const failed = 'Couldn’t copy the setting. Select the lines above and copy them yourself.';
+  const copyBlocks = () => document.querySelectorAll('.factory-permission__copy');
+  try {
+    render(<WorkItemStartAsks asks={[handoffGate('build')]} workItemId="wi_12" storeKey="owner" projectId="p1" answer={vi.fn()} />);
+    await user.click(await screen.findByRole('button', { name: 'Copy setting' }));
+    expect(await screen.findByText(failed)).toBeVisible();
+    expect(copyBlocks().length).toBeGreaterThan(0);
+    await pickHarness(user, 'Claude · your sign-in', 'Codex · MindsHub');
+    expect(screen.getByText(permissionRow('Permissions: Read only (plan task mode) until your go on the plan, then Ask for approval, '
+      + 'from the Code Project’s settings.'))).toBeVisible();
+    expect(screen.queryByText(failed)).toBeNull();
+    expect(copyBlocks()).toHaveLength(0);
+    await pickHarness(user, 'Codex · MindsHub', 'Claude');
+    expect(await screen.findByRole('button', { name: 'Copy setting' })).toBeVisible();
+    expect(screen.queryByText(failed)).toBeNull();
+    expect(copyBlocks()).toHaveLength(0);
+  } finally {
+    document.execCommand = had;
+    writeText.mockRestore();
+  }
+});
+
+it('shows Ask in the Inbox pressed on a held go that asks first, and keeps it as the go recorded it', async () => {
+  host.readPermission.mockResolvedValue(claudeReading({ defaultMode: 'dontAsk' }));
+  const held = { ask_id: 'answer-gate', opened_seq: 42, original_opening: false, work_kind: 'general', flow_agent: 'answer', state: 'approved',
+    work_item_id: 'wi_12', session_id: null, start_line: 'Start answer on work item 12.',
+    pick: { model: null, effort: null, ultracode: false, ask_first: true } } as const;
+  vi.mocked(readLaunchOpening).mockResolvedValue(held);
+  host.heldSetup.mockResolvedValue({ code: 'setup_failed', output: 'Fix the checkout.', timedOut: false });
+  render(<WorkItemStartAsks asks={[handoffGate('answer', { state: 'answered', decision: 'start' })]} workItemId="wi_12" storeKey="owner"
+    projectId="p1" answer={vi.fn()} />);
+  expect(await screen.findByText(dontAsk('Answer'))).toBeVisible();
+  const toggle = screen.getByRole('button', { name: 'Ask in the Inbox for this agent' });
+  await waitFor(() => expect(toggle).toHaveAttribute('aria-pressed', 'true'));
+  expect(toggle).toBeDisabled();
+});
+
+/* A recorded pick holds ask_first only when it was on, so a go saved with it
+   off shows it off, though a Claude Code card's own pick starts on. Its Retry
+   launches only when the card's pick matches the go's. */
+it('shows Ask in the Inbox unpressed on a held go that recorded no ask-first, and its Retry launches the go as recorded', async () => {
+  host.readPermission.mockResolvedValue(claudeReading());
+  const held = { ask_id: 'answer-gate', opened_seq: 42, original_opening: false, work_kind: 'general', flow_agent: 'answer', state: 'approved',
+    work_item_id: 'wi_12', session_id: null, start_line: 'Start answer on work item 12.',
+    pick: { model: null, effort: null, ultracode: false } } as const;
+  vi.mocked(readLaunchOpening).mockResolvedValue(held);
+  host.heldSetup.mockResolvedValue({ code: 'setup_failed', output: 'Fix the checkout.', timedOut: false });
+  host.launch.mockResolvedValue({ ok: true, agent: { workItemId: 'wi_12', sessionId: 'answer-12' } });
+  const answer = vi.fn();
+  render(<WorkItemStartAsks asks={[handoffGate('answer', { state: 'answered', decision: 'start' })]} workItemId="wi_12" storeKey="owner"
+    projectId="p1" answer={answer} />);
+  expect(await screen.findByText(permissionRow('Permissions: plan, from your Claude Code settings.'))).toBeVisible();
+  const toggle = askInInbox();
+  expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  expect(toggle).toBeDisabled();
+  expect(screen.queryByText(askFirstDetail('Answer'))).toBeNull();
+  const retry = await screen.findByRole('button', { name: 'Retry' });
+  await waitFor(() => expect(retry).toBeEnabled());
+  await userEvent.click(retry);
+  await waitFor(() => expect(host.launch).toHaveBeenCalledExactlyOnceWith('answer-gate', 'retry', expect.objectContaining({ expectedOpenedSeq: 42 })));
+  expect(readLaunchOpening).toHaveBeenCalledWith('wi_12', expect.any(AbortSignal), 'answer-gate');
+  expect(screen.queryByText('The launch request changed. Check the picks and click Start to try again.')).toBeNull();
+  expect(answer).not.toHaveBeenCalled();
+});
+
+/* The card keeps only the user's click, with the harness it was made on, so
+   a new proposal for the same ask keeps a click on its harness, and a new
+   proposal on the engine sends no ask_first nobody clicked. */
+it('keeps the user’s ask-first click through a new proposal for the same ask on the same harness', async () => {
+  host.readPermission.mockResolvedValue(claudeReading());
+  const answer = vi.fn().mockResolvedValue({ ok: true, agent: { workItemId: 'wi_12', sessionId: 'answer-12' } });
+  const user = userEvent.setup();
+  const gate = handoffGate('answer');
+  const props = { workItemId: 'wi_12', storeKey: 'owner', projectId: 'p1', answer };
+  const view = render(<WorkItemStartAsks asks={[gate]} {...props} />);
+  await screen.findByText(permissionRow('Permissions: plan, from your Claude Code settings.'));
+  await user.click(askInInbox());
+  expect(askInInbox()).toHaveAttribute('aria-pressed', 'false');
+  view.rerender(<WorkItemStartAsks asks={[{ ...gate, proposal: { ...gate.proposal!, model: 'opus', start_line: 'Answer it from the notes.' } } as FactoryAsk]}
+    {...props} />);
+  expect(screen.getByRole('textbox', { name: 'Start line' })).toHaveValue('Answer it from the notes.');
+  expect(askInInbox()).toHaveAttribute('aria-pressed', 'false');
+  const start = screen.getByRole('button', { name: 'Start' });
+  await waitFor(() => expect(start).toBeEnabled());
+  await user.click(start);
+  await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+  const pick = answer.mock.calls[0][1].pick;
+  expect(pick).toMatchObject({ model: 'opus' });
+  expect(pick).not.toHaveProperty('ask_first');
+});
+
+it('sends no ask_first once a new proposal for the same ask moves the card from Claude Code to the engine', async () => {
+  host.readPermission.mockResolvedValue(claudeReading());
+  const answer = vi.fn().mockResolvedValue({ ok: true, agent: { workItemId: 'wi_12', sessionId: 'build-12' } });
+  const user = userEvent.setup();
+  const props = { workItemId: 'wi_12', storeKey: 'owner', projectId: 'p1', answer };
+  const view = render(<WorkItemStartAsks asks={[handoffGate('build', fullAccess)]} {...props} />);
+  await screen.findByText(permissionRow('Permissions: plan until your go on the plan, from your Claude Code settings.'));
+  expect(askInInbox()).toHaveAttribute('aria-pressed', 'true');
+  view.rerender(<WorkItemStartAsks asks={[handoffGate('build', fullAccess, 'codex_engine')]} {...props} />);
+  expect(screen.getByRole('button', { name: 'Agents Codex · MindsHub' })).toBeVisible();
+  /* The engine's line warns, so it shows the pick, off until the user clicks it. */
+  expect(screen.getByText(permissionRow(engineSkipsAsks))).toBeVisible();
+  expect(askInInbox()).toHaveAttribute('aria-pressed', 'false');
+  const start = screen.getByRole('button', { name: 'Start' });
+  await waitFor(() => expect(start).toBeEnabled());
+  await user.click(start);
+  await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+  const pick = answer.mock.calls[0][1].pick;
+  expect(pick).toEqual({ harness: 'codex_engine', model: null, effort: null, ultracode: false, engine_permission_mode: 'full_access' });
+  expect(pick).not.toHaveProperty('ask_first');
+});
+
+/* A click turns the pick on for the harness it was made on: a new proposal
+   that moves the card to another harness whose line also warns shows that
+   harness's own pick, off, and sends no ask_first. */
+it('drops an ask-first click made on the engine once a new proposal moves the card to a Codex tab that also skips asks', async () => {
+  host.readPermission.mockResolvedValue(codexReading({ approvalPolicy: 'never' }));
+  const answer = vi.fn().mockResolvedValue({ ok: true, agent: { workItemId: 'wi_12', sessionId: 'build-12' } });
+  const user = userEvent.setup();
+  const props = { workItemId: 'wi_12', storeKey: 'owner', projectId: 'p1', answer };
+  const engine = handoffGate('build', fullAccess, 'codex_engine');
+  const view = render(<WorkItemStartAsks asks={[engine]} {...props} />);
+  expect(screen.getByText(permissionRow(engineSkipsAsks))).toBeVisible();
+  await user.click(askInInbox());
+  expect(askInInbox()).toHaveAttribute('aria-pressed', 'true');
+  const codex = { ...engine, proposal: { ...engine.proposal!, harness: 'codex_tab', launch_mode: null } } as FactoryAsk;
+  view.rerender(<WorkItemStartAsks asks={[codex]} {...props} />);
+  expect(screen.getByRole('button', { name: 'Agents Codex · your sign-in' })).toBeVisible();
+  await waitFor(() => expect(host.readPermission).toHaveBeenCalledWith({ harness: 'codex_tab', workingFolder: null, baseRef: null }));
+  await waitFor(() => expect(askInInbox()).toHaveAttribute('aria-pressed', 'false'));
+  const start = screen.getByRole('button', { name: 'Start' });
+  await waitFor(() => expect(start).toBeEnabled());
+  await user.click(start);
+  await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+  const pick = answer.mock.calls[0][1].pick;
+  expect(pick).toMatchObject({ harness: 'codex_tab' });
+  expect(pick).not.toHaveProperty('ask_first');
+});
+
+/* A settings file the card reads as unknown stops the launch only after the
+   branch, the go and the worktree exist, so Start stays off before any of
+   them: a click and ⌘↵ send no answer and launch nothing. */
+const unknownUser = 'Permissions: unknown, since ~/.claude/settings.json isn’t valid JSON. Claude Code skips that file, so the agent can’t start until you fix it.';
+const configRefusal = "Next agent didn't start: Cowork couldn't read the agent's permission settings.";
+
+async function expectNoStart(card: HTMLElement, answer: ReturnType<typeof vi.fn>) {
+  const start = within(card).getByRole('button', { name: /^Start$/ });
+  expect(start).toBeDisabled();
+  await userEvent.click(start);
+  await act(async () => { fireEvent.keyDown(start, { key: 'Enter', metaKey: true }); });
+  expect(answer).not.toHaveBeenCalled();
+  expect(host.launch).not.toHaveBeenCalled();
+  expect(within(card).queryByText(/didn't start/)).toBeNull();
+}
+
+it.each([
+  ['a user settings.json that isn’t JSON', { unreadable: { scope: 'user', problem: 'not_json' } }, unknownUser],
+  ['a repository settings.json Claude Code’s check rejects', { unreadable: { scope: 'project', problem: 'bad_shape' } },
+    'Permissions: unknown, since Claude Code’s settings check rejects .claude/settings.json. Claude Code skips that file, so the agent can’t start until you fix it.'],
+  ['a local settings file Cowork can’t read', { unreadable: { scope: 'local', problem: 'unreadable' } },
+    'Permissions: unknown, since Cowork couldn’t read .claude/settings.local.json. The agent can’t start until Cowork can read it.'],
+  ['a local settings file beside a user bypassPermissions', { defaultMode: 'bypassPermissions', unreadable: { scope: 'local', problem: 'not_json' } },
+    'Cowork couldn’t use .claude/settings.local.json, so the agent can’t start until you fix it.'],
+  ['a repository settings file beside a user dontAsk', { defaultMode: 'dontAsk', unreadable: { scope: 'project', problem: 'bad_shape' } },
+    'Cowork couldn’t use .claude/settings.json, so the agent can’t start until you fix it.'],
+] as const)('keeps Build’s Start off, as a warning, with %s', async (_label, fields, line) => {
+  host.readPermission.mockResolvedValue(claudeReading(fields as Partial<ClaudePermissionReading>));
+  host.previewWorktree.mockResolvedValue({ kind: 'ok', value: { held_by: null, holder_session_id: null, holder_busy: false,
+    holder_background: false, holder_state_since: null, uncommitted: [], ports: {} } });
+  const answer = vi.fn();
+  render(<WorkItemStartAsks asks={[handoffGate('build')]} workItemId="wi_12" storeKey="owner" projectId="p1" answer={answer} />);
+  const row = await screen.findByText(permissionRow(line));
+  expect(row.closest('li')).toHaveAttribute('data-level', 'warning');
+  await expectNoStart(screen.getByRole('heading', { name: 'Start Build?' }).closest('article')!, answer);
+});
+
+it("keeps a coordinator's routed Start off while the hand-off's folder has a settings file Cowork can't use", async () => {
+  host.readPermission.mockResolvedValue(claudeReading({ unreadable: { scope: 'user', problem: 'not_json' } }));
+  const coordinator = handoffGate('answer', { ask_id: 'Coordinator proposal', summary: 'Coordinator proposal', opened_seq: 5, handoff: undefined });
+  const asks = [
+    { ...coordinator, proposal: { ...coordinator.proposal!, start_line: 'Answer it from the notes.', proposed_by_session_id: 'coord-1',
+      proposed_by_name: 'coord-alpha' } } as FactoryAsk,
+    handoffGate('answer', { ask_id: 'Hand-off', summary: 'Hand-off', opened_seq: 9 }),
+  ];
+  const answer = vi.fn();
+  render(<WorkItemStartAsks asks={asks} answer={answer} storeKey="store-a" projectId="p1" workItemId="wi_12" />);
+  const proposed = screen.getByRole('heading', { name: 'Coordinator proposal' }).closest('article')!;
+  expect(await within(proposed).findByText(permissionRow(unknownUser))).toBeVisible();
+  await expectNoStart(proposed, answer);
+});
+
+/* Neither row names a file the launcher refuses: the launcher reads the
+   worktree's own copy and the folder it makes. */
+it.each([
+  ['an ask that names no folder', { agent_folder: null }, {}, 'Folder settings: unknown, since Cowork can’t tell which folder Answer will start in.'],
+  ['a shared file Git couldn’t read at the base ref', {}, { sharedSettingsUnread: true },
+    'Folder settings: unknown, since Cowork couldn’t read .claude/settings.json on the branch Answer will start from.'],
+] as const)('leaves Start on, with the folder row as a note, for %s', async (_label, askFields, readingFields, folderRow) => {
+  host.readPermission.mockResolvedValue(claudeReading(readingFields));
+  const answer = vi.fn().mockResolvedValue({ ok: true, agent: { workItemId: 'wi_12', sessionId: 'answer-12' } });
+  render(<WorkItemStartAsks asks={[handoffGate('answer', askFields)]} workItemId="wi_12" storeKey="owner" projectId="p1" answer={answer} />);
+  const row = await screen.findByText(permissionRow(folderRow));
+  expect(row.closest('li')).not.toHaveAttribute('data-level');
+  expect(screen.getByText(permissionRow('Permissions: plan, from your Claude Code settings.')).closest('li')).not.toHaveAttribute('data-level');
+  const start = screen.getByRole('button', { name: 'Start' });
+  await waitFor(() => expect(start).toBeEnabled());
+  await userEvent.click(start);
+  expect(answer).toHaveBeenCalledOnce();
+});
+
+/* The ask reopens with config_unreadable. Its note goes once a reading taken
+   after the reopen named the file and a later one reads clean. */
+it('drops the settings refusal with no click once the file it named reads again, and turns Start on', async () => {
+  host.readPermission.mockResolvedValue(claudeReading({ unreadable: { scope: 'user', problem: 'not_json' } }));
+  render(<WorkItemStartAsks asks={[handoffGate('answer', { launch_failure_reason: 'config_unreadable' })]} workItemId="wi_12" storeKey="owner"
+    projectId="p1" answer={vi.fn()} />);
+  expect(await screen.findByText(permissionRow(unknownUser))).toBeVisible();
+  expect(screen.getByText(configRefusal)).toBeVisible();
+  let answerRead: (reading: ClaudePermissionReading) => void = () => {};
+  host.readPermission.mockImplementation(() => new Promise(resolve => { answerRead = resolve; }));
+  act(() => { window.dispatchEvent(new Event('focus')); });
+  /* The re-read hasn't answered: the line and the refusal stay. */
+  expect(screen.getByText(configRefusal)).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
+  await act(async () => { answerRead(claudeReading()); });
+  await waitFor(() => expect(screen.queryByText(configRefusal)).toBeNull());
+  expect(screen.getByText(permissionRow('Permissions: plan, from your Claude Code settings.'))).toBeVisible();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled());
+});
+
+/* The work item's page saw the file; the Inbox's copy, hidden then, reads
+   only after the fix, and drops the refusal too. */
+it("drops the settings refusal from a copy of the card that reads only after another copy saw the file and the file was fixed", async () => {
+  host.readPermission.mockResolvedValue(claudeReading({ unreadable: { scope: 'user', problem: 'not_json' } }));
+  const reopened = handoffGate('answer', { launch_failure_reason: 'config_unreadable' });
+  const cards = (inboxShown: boolean) => <>
+    <PanelLookProvider value={{ visible: true, returns: 0 }}>
+      <WorkItemStartAsks asks={[reopened]} workItemId="wi_12" storeKey="owner" projectId="p1" answer={vi.fn()} />
+    </PanelLookProvider>
+    <PanelLookProvider value={{ visible: inboxShown, returns: 0 }}>
+      <WorkItemStartAsks asks={[reopened]} workItemId="wi_12" storeKey="inbox" projectId="p1" answer={vi.fn()} />
+    </PanelLookProvider>
+  </>;
+  const view = render(cards(false));
+  expect(await screen.findByText(permissionRow(unknownUser))).toBeVisible();
+  expect(screen.getAllByText(configRefusal)).toHaveLength(2);
+  host.readPermission.mockResolvedValue(claudeReading());
+  act(() => { window.dispatchEvent(new Event('focus')); });
+  await waitFor(() => expect(screen.getAllByText(configRefusal)).toHaveLength(1));
+  view.rerender(cards(true));
+  await waitFor(() => expect(screen.queryByText(configRefusal)).toBeNull());
+});
+
+/* The other copy's reading from before the refusal says nothing about the
+   file now, so its line stays until its own reading answers. */
+it('keeps the settings refusal on a copy whose reading since the refusal hasn’t answered, though another copy saw the file', async () => {
+  host.readPermission.mockResolvedValue(claudeReading());
+  const gate = handoffGate('answer');
+  const cards = (shown: FactoryAsk) => <>
+    <WorkItemStartAsks asks={[shown]} workItemId="wi_12" storeKey="owner" projectId="p1" answer={vi.fn()} />
+    <WorkItemStartAsks asks={[shown]} workItemId="wi_12" storeKey="inbox" projectId="p1" answer={vi.fn()} />
+  </>;
+  const view = render(cards(gate));
+  await waitFor(() => expect(screen.getAllByText(permissionRow('Permissions: plan, from your Claude Code settings.'))).toHaveLength(2));
+  const reads = host.readPermission.mock.calls.length;
+  host.readPermission.mockResolvedValueOnce(claudeReading({ unreadable: { scope: 'user', problem: 'not_json' } }))
+    .mockImplementationOnce(() => new Promise(() => {}));
+  const reopened = { ...gate, launch_failure_reason: 'config_unreadable' } as const;
+  view.rerender(cards(reopened));
+  expect(await screen.findByText(permissionRow(unknownUser))).toBeVisible();
+  await act(async () => {});
+  /* Draw both copies again, as a new snapshot of the asks does. */
+  view.rerender(cards({ ...reopened }));
+  expect(host.readPermission).toHaveBeenCalledTimes(reads + 2);
+  expect(screen.getAllByText(configRefusal)).toHaveLength(2);
+});
+
+/* The card's own launch refused before the ask reopened: its own line goes
+   the same way. */
+it("drops this card's own settings refusal once the file it named reads again, before the ask reopens", async () => {
+  host.readPermission.mockResolvedValue(claudeReading());
+  host.previewWorktree.mockResolvedValue({ kind: 'ok', value: { held_by: null, holder_session_id: null, holder_busy: false,
+    holder_background: false, holder_state_since: null, uncommitted: [], ports: {} } });
+  const answer = vi.fn().mockImplementation(async () => {
+    host.readPermission.mockResolvedValue(claudeReading({ unreadable: { scope: 'user', problem: 'not_json' } }));
+    return { ok: false, refusal: { code: 'launch_failed', reason: 'config_unreadable' } };
+  });
+  render(<WorkItemStartAsks asks={[handoffGate('answer')]} workItemId="wi_12" storeKey="owner" projectId="p1" answer={answer} />);
+  const start = await screen.findByRole('button', { name: 'Start' });
+  await waitFor(() => expect(start).toBeEnabled());
+  await userEvent.click(start);
+  expect(await screen.findByText(permissionRow(unknownUser))).toBeVisible();
+  expect(screen.getByText("Answer didn't start: Cowork couldn't read the agent's permission settings.")).toBeVisible();
+  host.readPermission.mockResolvedValue(claudeReading());
+  act(() => { window.dispatchEvent(new Event('focus')); });
+  await waitFor(() => expect(screen.queryByText(/didn't start/)).toBeNull());
+});
+
+it.each([
+  ['the first reading after the refusal names no file, as for a worktree .mcp.json that isn’t JSON', 'config_unreadable', configRefusal],
+  ['the refusal had another reason', 'worktree_failed', "Next agent didn't start: Cowork couldn't prepare its worktree."],
+] as const)('keeps the refusal when %s', async (_label, reason, note) => {
+  host.readPermission.mockResolvedValue(claudeReading());
+  render(<WorkItemStartAsks asks={[handoffGate('answer', { launch_failure_reason: reason })]} workItemId="wi_12" storeKey="owner"
+    projectId="p1" answer={vi.fn()} />);
+  expect(await screen.findByText(permissionRow('Permissions: plan, from your Claude Code settings.'))).toBeVisible();
+  act(() => { window.dispatchEvent(new Event('focus')); });
+  await waitFor(() => expect(host.readPermission.mock.calls.length).toBeGreaterThanOrEqual(2));
+  expect(screen.getByText(note)).toBeVisible();
+});
+
+it('keeps the settings refusal while the file still reads as unknown, and while the first reading after it has not answered', async () => {
+  host.readPermission.mockImplementation(() => new Promise(() => {}));
+  render(<WorkItemStartAsks asks={[handoffGate('answer', { launch_failure_reason: 'config_unreadable' })]} workItemId="wi_12" storeKey="owner"
+    projectId="p1" answer={vi.fn()} />);
+  expect(screen.getByText(configRefusal)).toBeVisible();
+  host.readPermission.mockResolvedValue(claudeReading({ unreadable: { scope: 'user', problem: 'not_json' } }));
+  act(() => { window.dispatchEvent(new Event('focus')); });
+  expect(await screen.findByText(permissionRow(unknownUser))).toBeVisible();
+  expect(screen.getByText(configRefusal)).toBeVisible();
+  const reads = host.readPermission.mock.calls.length;
+  act(() => { window.dispatchEvent(new Event('focus')); });
+  await waitFor(() => expect(host.readPermission).toHaveBeenCalledTimes(reads + 1));
+  await act(async () => {});
+  expect(screen.getByText(configRefusal)).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
+});
+
+it("asks to start the next agent, leads its picks with who runs on them and offers Not now under the checks", async () => {
+  const row = ask('handoff-build', { kind: 'next_agent', work_item_id: 'wi_12', session_id: 'start-12', opened_seq: 51,
+    summary: 'Ready to build', handoff: { kind: 'next', flow_agent: 'start_work', report_written: true },
+    proposal: { flow_agent: 'build', harness: 'claude_code', launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'high', ultracode: false,
+      start_line: 'Build work item 12.', proposed_by_session_id: null, proposed_by_name: null } });
+  const answer = vi.fn().mockResolvedValue({ ask_id: 'handoff-build', state: 'answered' });
+  const user = userEvent.setup();
+  render(<WorkItemStartAsks asks={[row]} workItemId="wi_12" storeKey="owner" projectId="p1" answer={answer}
+    models={[{ id: 'claude-opus-5-5', name: 'Opus 5.5' }]}
+    modelMeta={{ modelEfforts: { 'claude-opus-5-5': { efforts: ['low', 'medium', 'high', 'xhigh', 'max'] } } }} />);
+  expect(screen.getByRole('heading', { name: 'Start Build?' })).toBeVisible();
+  expect(screen.queryByText(/suggests these picks/)).toBeNull();
+  const effort = screen.getByRole('button', { name: 'Effort' });
+  expect(effort).toHaveTextContent(/^High$/);
+  const start = screen.getByRole('button', { name: 'Start' });
+  expect(effort.closest('.factory-start__picks')).toContainElement(start);
+  expect(effort.closest('.factory-start__picks')).toContainElement(screen.getByText('Build runs on'));
+  const notNow = screen.getByRole('button', { name: 'Not now' });
+  expect(notNow.closest('.factory-start__picks')).toBeNull();
+  await user.click(effort);
+  await user.click(await screen.findByRole('menuitemradio', { name: 'Medium' }));
+  expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent(/^Medium$/);
+  await waitFor(() => expect(notNow).toBeEnabled());
+  await user.click(notNow);
+  expect(answer).toHaveBeenCalledExactlyOnceWith('handoff-build', { decision: 'not_now', opened_seq: 51 });
+  expect(host.launch).not.toHaveBeenCalled();
+});
+
+/* What an answered hand-off card shows: its picks, Start or Retry, one
+   answered line, or only its heading and summary. */
+type CardView = 'composer' | 'folded' | 'header';
+const CARD_STATES = ['open', 'launching', 'held', 'saved', 'claimed', 'claimed_held', 'used'] as const;
+const CARD_VIEWS: readonly CardView[] = ['composer', 'folded', 'header'];
+
+interface MatrixCell {
+  id: string;
+  harness: StartHarness;
+  state: typeof CARD_STATES[number];
+  expected: CardView;
+}
+
+function matrixCell(raw: { id: string; harness: string; state: string; expected: string }): MatrixCell {
+  if (!START_HARNESSES.includes(raw.harness as StartHarness) || !CARD_STATES.includes(raw.state as MatrixCell['state'])
+    || !CARD_VIEWS.includes(raw.expected as CardView)) throw new Error('Bad matrix cell ' + raw.id);
+  return raw as MatrixCell;
+}
+
+const matrixCells: readonly MatrixCell[] = matrixFile.cells.map(matrixCell);
+
+function cardView(askId: string): CardView {
+  const card = document.querySelector<HTMLElement>(`[data-factory-ask="${askId}"]`);
+  if (!card) throw new Error('No card for ' + askId);
+  if (card.classList.contains('factory-ask--answered-line')) return 'folded';
+  return within(card).queryAllByRole('button', { name: /^(Start|Retry|Agents )/ }).length > 0 ? 'composer' : 'header';
+}
+
+function startedPick(harness: StartHarness): FactoryStartPick {
+  return { ...(harness !== 'claude_code' && { harness }), model: null, effort: null, ultracode: false };
+}
+
+/* The work item's go record for a hand-off, as the sidecar's launch-opening read returns it. */
+function goRecord(flow_agent: 'answer' | 'build', fields: Pick<FactoryLaunchOpening, 'state' | 'session_id' | 'pick'>): FactoryLaunchOpening {
+  return { ask_id: `${flow_agent}-gate`, work_item_id: 'wi_12', opened_seq: 42, original_opening: false, work_kind: 'general', flow_agent,
+    start_line: `Start ${flow_agent} on work item 12.`, ...fields };
+}
+
+const setupFailed = { code: 'setup_failed', output: 'Fix the checkout.', timedOut: false } as const;
+
+async function showCell(cell: MatrixCell): Promise<CardView> {
+  vi.mocked(readLaunchOpening).mockReset().mockResolvedValue(null);
+  host.heldSetup.mockReset().mockResolvedValue(cell.state === 'held' || cell.state === 'claimed_held' ? setupFailed : null);
+  host.readPermission.mockReset().mockImplementation(async target => target.harness === 'codex_tab' ? codexReading() : claudeReading());
+  const open = handoffGate('answer', {}, cell.harness);
+  const answered: FactoryAsk = { ...open, state: 'answered', decision: 'start' };
+  const pick = startedPick(cell.harness);
+  const record = cell.state === 'open' ? null
+    : cell.state === 'used' ? goRecord('answer', { state: 'used', session_id: 'answer-12', pick })
+      : goRecord('answer', { state: 'approved', session_id: cell.state === 'claimed' || cell.state === 'claimed_held' ? 'answer-12' : null, pick });
+  const props = { workItemId: 'wi_12', storeKey: 'owner', projectId: 'p1' };
+  if (cell.state === 'launching') {
+    /* The user's own Start, whose launch hasn't come back when the ask's answer arrives. */
+    const answer = vi.fn(() => new Promise<never>(() => undefined));
+    const view = render(<WorkItemStartAsks asks={[open]} answer={answer} {...props} />);
+    const start = screen.getByRole('button', { name: 'Start' });
+    await waitFor(() => expect(start).toBeEnabled());
+    await userEvent.click(start);
+    await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+    vi.mocked(readLaunchOpening).mockResolvedValue(record);
+    view.rerender(<WorkItemStartAsks asks={[answered]} answer={answer} {...props} />);
+  } else {
+    vi.mocked(readLaunchOpening).mockResolvedValue(record);
+    render(<WorkItemStartAsks asks={[cell.state === 'open' ? open : answered]} answer={vi.fn()} {...props} />);
+  }
+  await waitFor(() => expect(readLaunchOpening).toHaveBeenCalled());
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+  const view = cardView('answer-gate');
+  cleanup();
+  return view;
+}
+
+/* The both-ways check: the head folds a card only once its go started an
+   agent, and every card the base offered Start or Retry on keeps it. With
+   ANSWERED_MATRIX_OUT set, the test writes what this build shows instead,
+   which is how each base column was captured: Claude Code's and Codex ·
+   MindsHub's at the fold's first base, and Codex · your sign-in's at the
+   commit the fold merged onto, the first that had that harness. */
+it('folds only a started go in the answered-card matrix, and keeps Start wherever the base offered it', async () => {
+  const seen: Record<string, CardView> = {};
+  for (const cell of matrixCells) seen[cell.id] = await showCell(cell);
+  const out = process.env.ANSWERED_MATRIX_OUT;
+  if (out) {
+    writeFileSync(out, JSON.stringify(seen, null, 2) + '\n');
+    return;
+  }
+  /* Every harness Start offers has its cells, and each cell its one base. */
+  expect(new Set(matrixCells.map(cell => cell.harness))).toEqual(new Set(START_HARNESSES));
+  const bases: readonly Record<string, string>[] = [baseColumn, codexTabBaseColumn];
+  expect(matrixCells.filter(cell => bases.filter(column => cell.id in column).length !== 1).map(cell => cell.id)).toEqual([]);
+  expect(seen).toEqual(Object.fromEntries(matrixCells.map(cell => [cell.id, cell.expected])));
+  const base: Record<string, string> = Object.assign({}, ...bases);
+  const lostStart = matrixCells.filter(cell => base[cell.id] === 'composer' && seen[cell.id] !== 'composer');
+  expect(lostStart.map(cell => cell.state).filter(state => state !== 'claimed' && state !== 'used')).toEqual([]);
+}, 60_000);
+
+it.each([
+  { harness: 'codex_engine', label: 'Codex · MindsHub' },
+  { harness: 'codex_tab', label: 'Codex · your sign-in' },
+  { harness: 'claude_code', label: 'Claude · your sign-in' },
+] as const)('folds an answered Start Build? to one line naming $label, the harness its go started, with Open Build', async ({ harness, label }) => {
+  vi.mocked(openFactoryAgentPage).mockClear();
+  host.readPermission.mockResolvedValue(claudeReading());
+  vi.mocked(readLaunchOpening).mockResolvedValue(goRecord('build', { state: 'used', session_id: 'build-12', pick: startedPick(harness) }));
+  render(<WorkItemStartAsks asks={[handoffGate('build', { state: 'answered', decision: 'start' })]} workItemId="wi_12" storeKey="owner"
+    projectId="p1" answer={vi.fn()} />);
+  await waitFor(() => expect(cardView('build-gate')).toBe('folded'));
+  const article = document.querySelector<HTMLElement>('[data-factory-ask="build-gate"]')!;
+  const card = within(article);
+  expect(article.querySelector('p')?.textContent).toBe(`Answered · Start Build? Build started on ${label}.`);
+  expect(screen.queryByRole('button', { name: /^Agents / })).toBeNull();
+  expect(screen.queryByText('Before Build starts')).toBeNull();
+  expect(screen.queryByText(/Permissions:/)).toBeNull();
+  await userEvent.click(card.getByRole('button', { name: 'Open Build' }));
+  expect(openFactoryAgentPage).toHaveBeenCalledExactlyOnceWith('build-12', 'p1');
+});
+
+it.each([
+  { go: 'codex_engine', proposal: 'claude_code', agents: 'Codex · MindsHub', line: 'Permissions: Read only (plan task mode) until your go on the plan, '
+    + 'then Ask for approval, from the Code Project’s settings.', other: /from your Claude Code settings/ },
+  { go: 'codex_tab', proposal: 'claude_code', agents: 'Codex · your sign-in', line: CODEX_TAB_LINE, other: /from your Claude Code settings/ },
+  { go: 'claude_code', proposal: 'codex_tab', agents: 'Claude · your sign-in',
+    line: 'Permissions: plan until your go on the plan, from your Claude Code settings.', other: /from your Codex settings/ },
+] as const)("names the permission of $agents, the go it holds, on an answered card whose proposal suggested $proposal",
+  async ({ go, proposal, agents, line, other }) => {
+    host.readPermission.mockImplementation(async target => target.harness === 'codex_tab' ? codexReading() : claudeReading());
+    host.heldSetup.mockResolvedValue(setupFailed);
+    vi.mocked(readLaunchOpening).mockResolvedValue(goRecord('build', { state: 'approved', session_id: null, pick: startedPick(go) }));
+    render(<WorkItemStartAsks asks={[handoffGate('build', { state: 'answered', decision: 'start' }, proposal)]} workItemId="wi_12" storeKey="owner"
+      projectId="p1" answer={vi.fn()} />);
+    expect(await screen.findByRole('button', { name: 'Retry' })).toBeVisible();
+    expect(screen.getByRole('button', { name: `Agents ${agents}` })).toBeVisible();
+    expect(await screen.findByText(permissionRow(line))).toBeVisible();
+    expect(screen.queryByText(other)).toBeNull();
+  });
+
+it("reads Codex's settings and checks after a switch to the user's own Codex, and keeps Start off while its CLI is missing", async () => {
+  host.readPermission.mockImplementation(async target => target.harness === 'codex_tab' ? codexReading() : claudeReading());
+  host.preflight.mockImplementation(async harness => harness === 'codex_tab' ? [{ code: 'codex_missing', level: 'refusal' }] : []);
+  const user = userEvent.setup();
+  render(<WorkItemStartAsks asks={[handoffGate('build')]} workItemId="wi_12" storeKey="owner" projectId="p1" answer={vi.fn()} />);
+  await screen.findByText(permissionRow('Permissions: plan until your go on the plan, from your Claude Code settings.'));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled());
+  await pickHarness(user, 'Claude · your sign-in', 'Codex · your sign-in');
+  expect(screen.getByRole('button', { name: 'Agents Codex · your sign-in' })).toBeVisible();
+  /* Codex reads only its own config, so its read names no folder. */
+  await waitFor(() => expect(host.readPermission).toHaveBeenLastCalledWith({ harness: 'codex_tab', workingFolder: null, baseRef: null }));
+  /* Its config check reads the folder the ask names, with the ref the go makes its worktree at. */
+  expect(host.preflight).toHaveBeenCalledWith('codex_tab', [{ path: '/work/alpha', baseRef: 'main', includeCopy: true }]);
+  expect(await screen.findByText("The Codex CLI isn't installed on this computer")).toBeVisible();
+  expect(screen.queryByText(/from your Claude Code settings/)).toBeNull();
+  expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
+});
+
+/* The answer's launch is pinned in useFactoryAsks.test.tsx. */
+it("answers a hand-off's Build on the user's own Codex with ask-first, sending the Codex tab pick", async () => {
+  host.readPermission.mockResolvedValue(codexReading({ approvalPolicy: 'never' }));
+  const agent = { workItemId: 'wi_12', sessionId: 'build-12' };
+  const answer = vi.fn().mockResolvedValue({ ok: true, agent });
+  const user = userEvent.setup();
+  const gate = handoffGate('build');
+  const codex = { ...gate, proposal: { ...gate.proposal!, harness: 'codex_tab', launch_mode: null, effort: 'ultra' } } as FactoryAsk;
+  render(<WorkItemStartAsks asks={[codex]} workItemId="wi_12" storeKey="owner" projectId="p1" answer={answer} />);
+  expect(screen.getByRole('button', { name: 'Agents Codex · your sign-in' })).toBeVisible();
+  const toggle = await screen.findByRole('button', { name: 'Ask in the Inbox for this agent' });
+  expect(host.readPermission).toHaveBeenCalledExactlyOnceWith({ harness: 'codex_tab', workingFolder: null, baseRef: null });
+  await user.click(toggle);
+  expect(screen.getByText('That runs Build with ask-first permissions for this agent only. Your Codex settings stay as you set them.')).toBeVisible();
+  const start = screen.getByRole('button', { name: 'Start' });
+  await waitFor(() => expect(start).toBeEnabled());
+  await user.click(start);
+  await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+  expect(answer.mock.calls[0][1]).toMatchObject({ decision: 'start', start_line: 'Start build on work item 12.',
+    pick: { harness: 'codex_tab', model: null, effort: 'ultra', ultracode: false, ask_first: true } });
+});
+
+/* What a Build card shows of "Ask in the Inbox for this agent": the button's
+   state before any click, whether the line that says what the pick does
+   shows after the cell's action, and whether Start's pick carries ask_first. */
+type AskFirstShown = 'pressed' | 'unpressed' | 'none';
+const ASK_FIRST_SHOWN: readonly AskFirstShown[] = ['pressed', 'unpressed', 'none'];
+
+interface AskFirstView {
+  shown: AskFirstShown;
+  detail: boolean;
+  sent: boolean;
+}
+
+interface AskFirstCell {
+  id: string;
+  harness: StartHarness;
+  setting: string;
+  action: 'none' | 'click';
+  expected: AskFirstView;
+}
+
+/* Each card setting, by harness and setting: what the settings read answers,
+   and the ask's own fields. The engine reads no setting: its ask carries the
+   Code Project's mode, Ask for approval unless the fields say Full access. */
+const ASK_FIRST_SETTINGS: Readonly<Record<string, { reading: ClaudePermissionReading | CodexPermissionReading | null; fields?: Partial<FactoryAsk> }>> = {
+  'claude_code/builtin': { reading: claudeReading({ defaultMode: null, source: 'builtin' }) },
+  'claude_code/default': { reading: claudeReading({ defaultMode: 'default' }) },
+  'claude_code/acceptEdits': { reading: claudeReading({ defaultMode: 'acceptEdits' }) },
+  'claude_code/plan': { reading: claudeReading({ defaultMode: 'plan' }) },
+  'claude_code/auto': { reading: claudeReading({ defaultMode: 'auto' }) },
+  'claude_code/dontAsk': { reading: claudeReading({ defaultMode: 'dontAsk' }) },
+  'claude_code/bypassPermissions': { reading: claudeReading({ defaultMode: 'bypassPermissions' }) },
+  'claude_code/unreadable_none': { reading: null },
+  'codex_tab/asks': { reading: codexReading() },
+  'codex_tab/skips': { reading: codexReading({ approvalPolicy: 'never' }) },
+  'codex_engine/supervised': { reading: null },
+  'codex_engine/full_access': { reading: null, fields: fullAccess },
+};
+
+function askFirstCell(raw: (typeof askFirstFile.cells)[number]): AskFirstCell {
+  if (!(`${raw.harness}/${raw.setting}` in ASK_FIRST_SETTINGS) || (raw.action !== 'none' && raw.action !== 'click')
+    || !ASK_FIRST_SHOWN.includes(raw.expected.shown as AskFirstShown)) throw new Error('Bad ask-first cell ' + raw.id);
+  return raw as AskFirstCell;
+}
+
+const askFirstCells: readonly AskFirstCell[] = askFirstFile.cells.filter(cell => cell.surface === 'card').map(askFirstCell);
+
+/* Renders the cell's Build card, reads the button once the settings read has
+   answered, clicks it for a 'click' cell where the card shows it, and
+   presses Start. The detail line is found by its words, which all three
+   harnesses' lines share. */
+async function showAskFirstCell(cell: AskFirstCell): Promise<AskFirstView> {
+  const { reading, fields } = ASK_FIRST_SETTINGS[`${cell.harness}/${cell.setting}`];
+  host.readPermission.mockReset().mockResolvedValue(reading);
+  const answer = vi.fn().mockResolvedValue({ ok: true, agent: { workItemId: 'wi_12', sessionId: 'build-12' } });
+  const user = userEvent.setup();
+  render(<WorkItemStartAsks asks={[handoffGate('build', fields, cell.harness)]} workItemId="wi_12" storeKey="owner" projectId="p1"
+    answer={answer} />);
+  const start = screen.getByRole('button', { name: 'Start' });
+  await waitFor(() => expect(start).toBeEnabled());
+  if (cell.harness !== 'codex_engine') await waitFor(() => expect(host.readPermission).toHaveBeenCalled());
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+  /* Every cell shows its permission line, apart from a reading that answers
+     nothing, so a cell with no button can't pass on a line that never drew. */
+  expect(document.querySelector('[data-factory-permission]') !== null).toBe(cell.setting !== 'unreadable_none');
+  const button = screen.queryByRole('button', { name: 'Ask in the Inbox for this agent' });
+  const shown: AskFirstShown = !button ? 'none' : button.getAttribute('aria-pressed') === 'true' ? 'pressed' : 'unpressed';
+  if (cell.action === 'click' && button) await user.click(button);
+  const detail = screen.queryAllByText(/for this agent only\./).length > 0;
+  await user.click(start);
+  await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+  const sent = answer.mock.calls[0][1].pick.ask_first === true;
+  cleanup();
+  return { shown, detail, sent };
+}
+
+/* The both-ways check: every Claude Code card asks first with no click,
+   and every Codex tab and engine cell shows and sends what the base did.
+   With ASK_FIRST_MATRIX_OUT set, the test writes what this build shows to
+   that path plus .card.json instead, which is how the base column was
+   captured, at the commit before Claude Code asked first by default. */
+it('asks first by default on every Claude Code card setting, and moves no Codex tab or engine cell from the base', async () => {
+  const seen: Record<string, AskFirstView> = {};
+  for (const cell of askFirstCells) seen[cell.id] = await showAskFirstCell(cell);
+  const out = process.env.ASK_FIRST_MATRIX_OUT;
+  if (out) {
+    writeFileSync(out + '.card.json', JSON.stringify(seen, null, 2) + '\n');
+    return;
+  }
+  expect(new Set(askFirstCells.map(cell => cell.harness))).toEqual(new Set(START_HARNESSES));
+  expect(seen).toEqual(Object.fromEntries(askFirstCells.map(cell => [cell.id, cell.expected])));
+  const base: Record<string, { shown: string; detail: boolean; sent: boolean }> = askFirstBase;
+  expect(askFirstCells.filter(cell => !(cell.id in base)).map(cell => cell.id)).toEqual([]);
+  const codex = askFirstCells.filter(cell => cell.harness !== 'claude_code');
+  expect(Object.fromEntries(codex.map(cell => [cell.id, seen[cell.id]]))).toEqual(Object.fromEntries(codex.map(cell => [cell.id, base[cell.id]])));
+  expect(askFirstCells.filter(cell => cell.harness === 'claude_code' && cell.action === 'none' && !seen[cell.id].sent).map(cell => cell.id))
+    .toEqual([]);
+}, 60_000);

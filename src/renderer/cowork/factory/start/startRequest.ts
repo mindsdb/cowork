@@ -1,0 +1,85 @@
+import { authFetch } from '../../api';
+import { factoryRouteUrl } from '../factoryRead';
+import {
+  FACTORY_START_PREFILL_PATH, FACTORY_WORK_ITEMS_PATH, START_REFUSALS as UPDATE_PAGE_REFUSALS, type FactoryStartReceipt,
+  type FactoryStartRequest, type StartHarness, type StartRefusal as UpdatePageRefusal, type WorkKind,
+} from '../../../../shared/factory-contract';
+import { sharedTranslator } from '../../../lib/i18n';
+import { parseRefusalBody } from '../../lib/httpRefusal';
+import { validStartPrefill, type ResolvedStartPrefill } from './firstStart';
+
+const t = sharedTranslator('factory');
+
+export class StartRequestError extends Error {}
+/* The sidecar refused the Start request, so nothing was made. `refusal` names
+   a refusal of the request's `update_page_id`, which a retry with the same
+   page repeats. */
+export class StartCreateRefused extends StartRequestError {
+  constructor(message: string, readonly refusal: UpdatePageRefusal | null = null) {
+    super(message);
+  }
+}
+
+export async function readStartPrefill(projectId: string, kind: WorkKind, signal: AbortSignal, harness?: StartHarness): Promise<ResolvedStartPrefill> {
+  const url = factoryRouteUrl(FACTORY_START_PREFILL_PATH);
+  url.searchParams.set('project_id', projectId);
+  url.searchParams.set('work_kind', kind);
+  if (harness) url.searchParams.set('harness', harness);
+  const response = await authFetch(url.href, { signal });
+  if (!response.ok) throw new StartRequestError(t('startBox.prefillUnavailable'));
+  const opening = await response.json();
+  if (!validStartPrefill(opening) || (harness && opening.prefill.harness !== harness)) {
+    throw new StartRequestError(t('startBox.prefillUnavailable'));
+  }
+  return opening;
+}
+
+/* A refused start the user can act on, read from the sidecar's status and
+   body. The Start box and the coordinator's start each put it in their own
+   words. Only the Start box sends `update_page_id`, so only it gets a refusal
+   of that page. */
+export type StartRefusal =
+  | 'request_conflict' | 'sign_in' | 'reopen' | 'project_unavailable' | 'clone_required' | 'invalid_input'
+  | UpdatePageRefusal;
+
+export function startRefusal(status: number, text: string): StartRefusal | null {
+  const { code, message, body } = parseRefusalBody(text);
+  const reason = code || (body && typeof body === 'object' && 'reason' in body ? body.reason : message);
+  if (reason === 'start_request_conflict') return 'request_conflict';
+  if (status === 401) return 'sign_in';
+  if (status === 403) return 'reopen';
+  if (reason === 'project_not_found') return 'project_unavailable';
+  const pageRefusal = UPDATE_PAGE_REFUSALS.find(code => code === reason);
+  if (status === 422 && pageRefusal) return pageRefusal;
+  if (status === 422) return message === 'Clone this repository to start an agent on it.' ? 'clone_required' : 'invalid_input';
+  return null;
+}
+
+const CREATE_REFUSALS: Record<StartRefusal, string> = {
+  request_conflict: 'startBox.errors.existingItem',
+  sign_in: 'startBox.errors.signIn',
+  reopen: 'startBox.errors.reopen',
+  project_unavailable: 'startBox.errors.projectUnavailable',
+  clone_required: 'startBox.cloneRequired',
+  invalid_input: 'startBox.errors.invalidInput',
+  update_page_not_found: 'startBox.errors.updatePageNotFound',
+  update_page_not_in_text: 'startBox.errors.updatePageNotInText',
+};
+
+function createRefusal(status: number, text: string): StartRequestError {
+  const refusal = startRefusal(status, text);
+  if (!refusal) return new StartRequestError(t('startBox.createFailed'));
+  if (refusal === 'request_conflict') return new StartRequestError(t(CREATE_REFUSALS[refusal]));
+  return new StartCreateRefused(t(CREATE_REFUSALS[refusal]), UPDATE_PAGE_REFUSALS.find(code => code === refusal) ?? null);
+}
+
+export async function createStartWorkItem(body: FactoryStartRequest, signal: AbortSignal): Promise<FactoryStartReceipt> {
+  const response = await authFetch(factoryRouteUrl(FACTORY_WORK_ITEMS_PATH).href, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal,
+  });
+  if (!response.ok) throw createRefusal(response.status, await response.text());
+  const result = await response.json().catch(() => null);
+  if (!result || typeof result.id !== 'string' || !result.id || !Number.isSafeInteger(result.number)
+    || typeof result.proposal_ask_id !== 'string' || !result.proposal_ask_id) throw new StartRequestError(t('startBox.createFailed'));
+  return { id: result.id, number: result.number, proposal_ask_id: result.proposal_ask_id };
+}

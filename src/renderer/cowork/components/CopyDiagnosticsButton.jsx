@@ -8,11 +8,18 @@ import { useEffect, useRef, useState } from 'react';
 import { copyText } from '../lib/clipboard';
 import { diagnosticsText } from '../lib/diagnostics';
 import { versionRows } from '../lib/versionRows';
+import { fetchFactoryVersion } from '../factory/factoryVersion';
 import { host, getVersionInfo } from '../../platform/host';
 import { useTranslation } from '../../lib/i18n';
 
 // Message keys; translated at render.
 const LABELS = { idle: 'diagnostics.copy', copied: 'diagnostics.copied', failed: 'diagnostics.copyFailed' };
+/* The /health snapshot does not carry the Factory API version, so the copy
+   reads it, kept short because the turn may have failed with the server gone.
+   A 404 prints the dash that means a cowork-server without Factory routes. A
+   read that fails or runs past the bound prints "unavailable", so a support
+   paste never reads a failed read as such a server. */
+const FACTORY_VERSION_TIMEOUT_MS = 2_000;
 
 /**
  * @param {object} props
@@ -45,9 +52,10 @@ export default function CopyDiagnosticsButton({ requestId, code, health }) {
     // Degrading is right — a missing version must not cost the user the id and
     // the log — but the cause is named so a support paste reading "—" can be
     // explained rather than guessed at.
-    const [versionInfo, diag] = await Promise.all([
+    const [versionInfo, diag, factoryVersion] = await Promise.all([
       getVersionInfo().catch((err) => { console.warn('[diagnostics] versions unavailable', err); return {}; }),
       host.serverDiagnostics().catch((err) => { console.warn('[diagnostics] server diagnostics unavailable', err); return {}; }),
+      fetchFactoryVersion({ timeoutMs: FACTORY_VERSION_TIMEOUT_MS }),
     ]);
     const text = diagnosticsText({
       rows: versionRows({
@@ -55,10 +63,13 @@ export default function CopyDiagnosticsButton({ requestId, code, health }) {
         bakedVersion: baked,
         serverVersion: health?.server_version || '',
         antonVersion: health?.anton_version || '',
+        factoryVersion,
+        factoryPlaceholder: 'unavailable',
       }),
       requestId,
       code,
       log: diag?.recentLog,
+      crash: diag?.lastCrash ?? null,
     });
     setState(await copyText(text) ? 'copied' : 'failed');
   };

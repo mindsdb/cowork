@@ -28,6 +28,8 @@ export interface SelectProps {
   loading?: boolean;
   invalid?: boolean;
   label?: ReactNode;
+  /** false: the pill shows no "Label:" prefix; ariaLabel still names it. */
+  showLabel?: boolean;
   menuLabel?: ReactNode;
   ariaLabel?: string;
   title?: string;

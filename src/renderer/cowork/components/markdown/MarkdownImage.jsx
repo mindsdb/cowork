@@ -14,6 +14,14 @@ import { useEffect, useState } from 'react';
 
 const REMOTE_IMAGE_RE = /^https?:\/\//i;
 
+/* An image shown as its alt text: one this component couldn't load, and a
+   Library reader image with no file to show (factory/library/LibraryImage.tsx). */
+export function ImageAlt({ alt = '', title, className = '' }) {
+  return alt ? (
+    <span role="img" aria-label={alt} title={title} className={`italic text-ink-3 ${className}`.trim()}>{alt}</span>
+  ) : null;
+}
+
 export function MarkdownImage({ src = '', alt = '', title, loadImage }) {
   const remote = REMOTE_IMAGE_RE.test(src);
   const [blob, setBlob] = useState(null);
@@ -49,10 +57,6 @@ export function MarkdownImage({ src = '', alt = '', title, loadImage }) {
   }, [blob]);
 
   if (remote) return <img src={src} alt={alt} title={title} />;
-  if (failed) {
-    return alt ? (
-      <span role="img" aria-label={alt} title={title} className="italic text-ink-3">{alt}</span>
-    ) : null;
-  }
+  if (failed) return <ImageAlt alt={alt} title={title} />;
   return objectUrl ? <img src={objectUrl} alt={alt} title={title} /> : null;
 }

@@ -1,0 +1,472 @@
+/*
+ * The coordinator's panel, beside the current page: its header, the start
+ * card while the Cowork project has no coordinator, the messages area with a
+ * line for each agent the user started from its proposals, its replies and
+ * its own asks, and Cowork's own composer with the coordinator's picks, on
+ * Claude Code or the user's own Codex. The canvas boards R6-A, D-CoordCards
+ * and ST-Panels draw it.
+ *
+ * Send types the text into the coordinator's own tab through desktop main's
+ * send queue, which types it at once or queues it until the coordinator can
+ * take it. The panel lists what waits, and text that comes back from the
+ * queue, as by Remove, a restart or the coordinator's end, goes back into
+ * its box with a line that says why.
+ */
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { CirclePlay, Folder, X } from 'lucide-react';
+import type {
+  FactoryCoordinatorReply, FactoryCoordinatorStart, FactoryCoordinatorStartRequest, FactoryStartPick, MemoryLevel,
+} from '../../../../shared/factory-contract';
+import { isHeldRefusal, type CodexCheckout, type LaunchRefusal, type LaunchResult, type SetupAction } from '../../../../shared/factory-launch';
+import type { ReturnedText, SendRefusal, SendReturnCause, SendTypeOutcome } from '../../../../shared/factory-send-queue';
+import { factoryLaunch } from '../../../platform/host';
+import { currentLocale, useTranslation } from '../../../lib/i18n';
+import Composer from '../../components/Composer';
+import { getDraft } from '../../lib/draftStore';
+import Button from '../../components/ui/Button';
+import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
+import { FactoryAskCards } from '../asks/FactoryAskCards';
+import type { OpenLibraryTab } from '../library/LibraryPage';
+import { writerSession } from '../library/trayModel';
+import { useFactoryAsks } from '../asks/useFactoryAsks';
+import type { InboxSnapshot } from '../inbox/inboxModel';
+import { FAILURE_LINES, REFUSAL_LINES, RETURN_LINES, type SendFailure } from '../queue/queueModel';
+import { SendQueueList } from '../queue/SendQueueList';
+import { returnedTo, useSendQueueStore } from '../queue/sendQueueStore';
+import { LaunchRefusalNote } from '../launch/LaunchChecks';
+import { HostedStartNotes, useHostedStart } from '../start/HostedStartComposer';
+import { launchHarness } from '../start/firstStart';
+import type { ShownChecks } from '../start/useHostedPreflight';
+import { DEFAULT_START_PICK, StartPicks, supportedStartPick, type StartCatalog } from '../start/StartPicks';
+import { startCoordinator } from './coordinatorApi';
+import { useCoordinator } from './useCoordinator';
+
+export interface CoordinatorPanelProps extends StartCatalog {
+  /* The Factory store the window shows, as the Inbox's storeKey. */
+  storeKey: string;
+  /* The active Cowork project, whose coordinator the panel talks to. */
+  projectId: string;
+  projectName: string;
+  open: boolean;
+  /* Closes the panel; the coordinator keeps running as it was. */
+  onClose: () => void;
+  /* Whether Cowork's service answers (App's useServerControl). */
+  serverOnline: boolean;
+  /* Opens a findings page at a question's line, for the coordinator's page questions. */
+  onOpenPage?: OpenLibraryTab;
+}
+
+/* The line under the panel's box: what the last send came to, or why text
+   came back into the box. Each line names the coordinator "Coordinator", as
+   the panel's queue, its tab and its Agents row do, never by its handle,
+   such as coord-general. */
+type FootLine =
+  | { readonly kind: 'typed'; readonly state: 'typed' | 'next_step' }
+  | { readonly kind: 'refused'; readonly refusal: SendRefusal }
+  | { readonly kind: 'failed'; readonly failure: SendFailure }
+  | { readonly kind: 'returned'; readonly cause: SendReturnCause };
+
+/* Whether text that came back to a coordinator's box belongs in this
+   panel's: it went to this coordinator, or to another of this project's,
+   as one that ended. Text for a coordinator the Inbox doesn't list, whose
+   text no other panel would take, comes here only when desktop main names
+   it as this store's (`storeScope`), so text that left another account's
+   or organization's queue never lands in this box. */
+function returnsHere(text: ReturnedText, sessionId: string | null, projectId: string, snapshot: InboxSnapshot | null,
+  storeScope: string | null | undefined): boolean {
+  if (text.sessionId === sessionId) return true;
+  if (snapshot === null) return false;
+  const session = snapshot.sessions.find(candidate => candidate.session_id === text.sessionId);
+  if (session) return session.project_id === projectId;
+  return storeScope != null && text.scope === storeScope;
+}
+
+/* Whether the box's draft already holds `words` on lines of their own, as
+   when the box kept the text of a send a quit cut short and the restart
+   gives the same words back. */
+function draftHolds(draft: string, words: string): boolean {
+  return `\n${draft.trim()}\n`.includes(`\n${words.trim()}\n`);
+}
+
+/* The messages area's lines, oldest first. */
+type PanelLine =
+  | { readonly kind: 'started'; readonly at: number; readonly start: FactoryCoordinatorStart }
+  | { readonly kind: 'reply'; readonly at: number; readonly reply: FactoryCoordinatorReply };
+
+function panelLines(started: readonly FactoryCoordinatorStart[], replies: readonly FactoryCoordinatorReply[]): PanelLine[] {
+  return [
+    ...started.map(start => ({ kind: 'started' as const, at: Date.parse(start.started_at), start })),
+    ...replies.map(reply => ({ kind: 'reply' as const, at: Date.parse(reply.sent_at), reply })),
+  ].sort((a, b) => a.at - b.at);
+}
+
+/* Whether keyboard focus fell out of the page, as when the focused button
+   unmounts. */
+function focusLost(): boolean {
+  const active = document.activeElement;
+  return !active || active === document.body || !active.isConnected;
+}
+
+type StartCoordinator = (pick: FactoryStartPick, memory: MemoryLevel | null, signal: AbortSignal, action: SetupAction | undefined,
+  shownChecks: ShownChecks, codexCheckouts?: readonly CodexCheckout[]) => Promise<LaunchResult | null>;
+
+export function CoordinatorPanel({ open, ...props }: CoordinatorPanelProps) {
+  if (!open) return null;
+  /* Each opening is one panel session: Not now lasts until the panel closes. */
+  return <OpenCoordinatorPanel key={JSON.stringify([props.storeKey, props.projectId])} {...props} />;
+}
+
+function OpenCoordinatorPanel({ storeKey, projectId, projectName, onClose, serverOnline, models, modelMeta, onOpenPage }: Omit<CoordinatorPanelProps, 'open'>) {
+  const { t } = useTranslation('factory');
+  const { t: inbox } = useTranslation('factoryInbox');
+  const { t: writer } = useTranslation('factoryLibrary');
+  const view = useCoordinator(storeKey, projectId);
+  /* The asks' stream also tells the panel when to read the coordinator again. */
+  const { asks, answer, error: streamDown, snapshot } = useFactoryAsks(storeKey, { onStoreMoved: view.reload });
+  const queue = useSendQueueStore();
+  /* Text that came back from the queue, appended to the box's draft. */
+  const [prefill, setPrefill] = useState<{ text: string; bump: number; append: true } | null>(null);
+  const [footLine, setFootLine] = useState<FootLine | null>(null);
+  const [pick, setPick] = useState<FactoryStartPick>(DEFAULT_START_PICK);
+  /* Whether the user's Claude Code takes Ultracode at any effort, as the
+     start card's checks found; false until they answer. */
+  const [flexibleUltracode, setFlexibleUltracode] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
+  /* The ask whose go a launch left unused. The next click launches it again
+     with the pick its go recorded, so the picks stay frozen meanwhile. */
+  const [held, setHeld] = useState<string | null>(null);
+  /* Why the last click's launch started nothing, unless its go is held. The
+     start card unmounts while the coordinator reads as starting, and its own
+     note goes with it, so the panel keeps this one until the next click. */
+  const [refused, setRefused] = useState<LaunchRefusal | null>(null);
+  const [starting, setStarting] = useState(false);
+  /* The start whose answer hasn't come, sent again with its request_id. */
+  const pending = useRef<FactoryCoordinatorStartRequest | null>(null);
+  /* A click in this panel started the coordinator, so focus may follow it. */
+  const startedHere = useRef(false);
+  const panel = useRef<HTMLElement>(null);
+  const openSession = useRef<HTMLButtonElement>(null);
+  const reconnecting = !serverOnline || streamDown;
+  const loaded = view.load.status === 'loaded' ? view.load.coordinator : null;
+  const session = loaded?.coordinator ?? null;
+  const sessionId = session?.session_id ?? null;
+  const lines = loaded ? panelLines(loaded.started, loaded.replies) : [];
+  const agent = writer('writers.coordinator');
+  const failureMessage = t('coordinator.startFailed');
+  const draftKey = JSON.stringify(['factory-coordinator', storeKey, projectId]);
+  /* The send on its way: a second Enter joins it rather than typing the
+     words twice, and returned words wait for it, since the Composer clears
+     the box once it settles. `settled` counts the sends that settled, so the
+     returned-words check runs again after each. */
+  const inFlight = useRef<Promise<void> | null>(null);
+  const [settled, setSettled] = useState(0);
+
+  /* Text that came back to a coordinator's box goes into this one's draft,
+     after what the user typed, with the line of the last to come: what the
+     store holds when the panel opens, and what comes later. Words the draft
+     already holds are taken and not added again. The store's record that a
+     box took it keeps any box from taking it twice, and the take itself
+     changes the store, so the check skips the changes it makes. */
+  useEffect(() => {
+    let live = true;
+    let checking = false;
+    const check = () => {
+      if (!live || checking || inFlight.current) return;
+      const state = queue.getState();
+      const back = returnedTo(state, 'dock').filter(text => returnsHere(text, sessionId, projectId, snapshot, state.snapshot.scope));
+      if (back.length === 0) return;
+      checking = true;
+      try {
+        for (const text of back) void queue.take(text.id);
+      } finally {
+        checking = false;
+      }
+      const draft = getDraft(draftKey);
+      const added = back.filter(text => !draftHolds(draft, text.text));
+      if (added.length > 0) {
+        setPrefill(current => ({ text: added.map(text => text.text).join('\n'), bump: (current?.bump ?? 0) + 1, append: true }));
+      }
+      const last = back[back.length - 1];
+      setFootLine({ kind: 'returned', cause: last.cause });
+    };
+    const stop = queue.subscribe(check);
+    void Promise.resolve().then(check);
+    return () => {
+      live = false;
+      stop();
+    };
+  }, [queue, sessionId, projectId, snapshot, draftKey, settled]);
+
+  /* Send: the box empties once desktop main typed or queued the text. A
+     refusal or failure keeps the text in the box, with its line here, since
+     the Composer shows its own error only in its attach menu. */
+  function send(text: string): Promise<void> {
+    if (inFlight.current) return inFlight.current;
+    const sending = sendNow(text).finally(() => {
+      inFlight.current = null;
+      /* After the Composer's own clear, which follows this promise in the
+         same task, so the words the check adds stay in the box. */
+      setTimeout(() => { setSettled(count => count + 1); }, 0);
+    });
+    inFlight.current = sending;
+    return sending;
+  }
+  async function sendNow(text: string) {
+    if (!sessionId) return;
+    setFootLine(null);
+    let outcome: SendTypeOutcome;
+    try {
+      outcome = await queue.type({ sessionId, box: 'dock', text });
+    } catch {
+      outcome = { kind: 'failed', failure: 'unavailable' };
+    }
+    if (outcome.kind === 'typed') {
+      setFootLine({ kind: 'typed', state: outcome.state });
+    } else if (outcome.kind === 'refused' || outcome.kind === 'failed') {
+      setFootLine(outcome);
+      throw new Error(outcome.kind === 'refused' ? t(REFUSAL_LINES[outcome.refusal], { agent }) : t(FAILURE_LINES[outcome.failure], { agent }));
+    }
+  }
+  const canSend = (text: string) => Boolean(sessionId) && !reconnecting && Boolean(text.trim());
+
+  /* The start card and its Start unmount once the coordinator runs. */
+  useLayoutEffect(() => {
+    if (!sessionId || !startedHere.current) return;
+    startedHere.current = false;
+    if (focusLost()) openSession.current?.focus();
+  }, [sessionId]);
+
+  /* `startPick` is the go's: a held go's picks stay frozen, so the panel's picks are its. */
+  async function launch(askId: string, startPick: FactoryStartPick, action: SetupAction | undefined, shownChecks: ShownChecks,
+    codexCheckouts?: readonly CodexCheckout[]): Promise<LaunchResult> {
+    try {
+      const result = await factoryLaunch.launch(askId, action, { ...shownChecks, ...launchHarness(startPick, codexCheckouts) });
+      /* A held go launches again as recorded, as ProposalStart's does. */
+      setHeld(!result.ok && isHeldRefusal(result.refusal) ? askId : null);
+      setRefused(!result.ok && !isHeldRefusal(result.refusal) ? result.refusal : null);
+      return result;
+    } finally {
+      view.reload();
+    }
+  }
+
+  /* The click's start runs to its launch even if the panel closes, since the
+     sidecar may record the go before it answers and desktop main owns the
+     launch: startCoordinator takes no abort signal. */
+  const start: StartCoordinator = async (startPick, memory, _signal, action, shownChecks, codexCheckouts) => {
+    startedHere.current = true;
+    setStarting(true);
+    setRefused(null);
+    try {
+      if (held) return await launch(held, startPick, action, shownChecks, codexCheckouts);
+      if (action) throw new Error(failureMessage);
+      const request = pending.current ?? { request_id: crypto.randomUUID(), project_id: projectId, pick: startPick, memory_level: memory };
+      pending.current = request;
+      const started = await startCoordinator(request);
+      pending.current = null;
+      if (started.kind === 'running') {
+        view.reload();
+        return null;
+      }
+      return await launch(started.receipt.proposal_ask_id, request.pick, undefined, shownChecks, codexCheckouts);
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  function changePick(next: FactoryStartPick) {
+    pending.current = null;
+    setPick(next);
+  }
+
+  function retry() {
+    /* The load error and its Retry give way to the loading state. */
+    panel.current?.focus();
+    view.retry();
+  }
+
+  const ownAsks = session ? asks.filter(ask => ask.session_id === session.session_id) : [];
+  /* One of its own asks waits on the user, as the Coordinator row's amber dot
+     says. The asks also hold the ones this view saw close. */
+  const needsYou = ownAsks.some(ask => ask.state === 'open' && !ask.sent_at);
+  const stateLabel = needsYou ? inbox('agentStates.needs_you')
+    : session ? inbox('agentStates.' + session.state) : null;
+  const showReconnecting = reconnecting && view.load.status !== 'failed';
+
+  return <aside ref={panel} tabIndex={-1} className="flex h-full min-h-0 flex-col border-l border-y-0 border-r-0 border-solid border-line bg-[color:color-mix(in_srgb,var(--surface)_50%,var(--bg))] focus:outline-none"
+    aria-label={agent}>
+    <header className="flex min-w-0 items-center gap-2 border-b border-t-0 border-x-0 border-solid border-line px-4 py-3.5">
+      <h2 className="m-0 shrink-0 text-[15px] font-semibold text-ink">{agent}</h2>
+      <span className="inline-flex min-w-0 items-center gap-1 rounded-md border border-solid border-line-2 h-[22px] px-2 text-[12px] text-ink-2"
+        title={projectName}>
+        <Folder size={13} aria-hidden className="shrink-0 text-ink-3" />
+        <span className="truncate">{projectName}</span>
+      </span>
+      {stateLabel && <span className={'inline-flex shrink-0 items-center gap-1.5 text-[12px] ' + (needsYou ? 'text-warning-text' : 'text-ink-3')}>
+        <span aria-hidden className="size-2 rounded-full" style={{ background: needsYou ? 'var(--warning)' : 'currentColor' }} />
+        {stateLabel}
+      </span>}
+      {session && <button ref={openSession} type="button" className="ml-auto shrink-0 whitespace-nowrap border-0 bg-transparent p-0 text-sm text-accent hover:underline"
+        onClick={() => openFactoryAgentPage(session.session_id)}>
+        {t('coordinator.openSession')}
+      </button>}
+      <Button type="button" variant="subtle" size="sm" icon className={session ? undefined : 'ml-auto'} aria-label={t('coordinator.close')}
+        onClick={onClose}>
+        <X size={16} aria-hidden />
+      </Button>
+    </header>
+    {/* Mounted throughout, so a screen reader hears the line when it comes. */}
+    <div role="status" className={showReconnecting
+      ? 'flex flex-col items-start gap-1.5 border-b border-t-0 border-x-0 border-solid border-line px-4 py-2 text-sm' : undefined}>
+      {showReconnecting && <>
+        <p className="m-0 inline-flex items-center gap-1.5 self-stretch rounded-md bg-[color-mix(in_srgb,var(--ink)_5%,transparent)] px-2 py-[5px] text-[11.5px] text-ink-3">
+          <span aria-hidden className="size-2 rounded-full bg-ink-4" />{t('coordinator.reconnecting')}
+        </p>
+        <p className="m-0 text-[12px] text-ink-3">{t('coordinator.sendWaits')}</p>
+      </>}
+    </div>
+    <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-4 py-4">
+      {view.load.status === 'loading' && <div role="status" aria-label={t('coordinator.loading')} className="flex flex-col gap-2">
+        {[0, 1, 2].map(row => <div key={row} aria-hidden className="flex items-center gap-2">
+          <span className="size-2 rounded-full bg-surface-3" />
+          <span className="h-2 w-3/4 rounded bg-surface-3" />
+        </div>)}
+      </div>}
+      {view.load.status === 'failed' && <div role="alert" className="flex flex-col items-start gap-2 text-sm">
+        <p className="m-0 font-medium text-danger">{t('coordinator.loadFailed')}</p>
+        <Button type="button" variant="default" size="sm" onClick={retry}>{t('coordinator.retry')}</Button>
+      </div>}
+      {loaded && !session && <CoordinatorStartCard projectId={projectId} projectName={projectName} agent={agent}
+        pick={pick} modelMeta={modelMeta} onFlexibleUltracode={setFlexibleUltracode}
+        ready={!reconnecting} dismissed={dismissed} onDismiss={() => setDismissed(true)}
+        failureMessage={failureMessage} refused={refused} onStart={start} />}
+      {/* An ended coordinator's lines stay, under the start card. */}
+      {lines.length > 0 && <ol aria-label={t('coordinator.messages')} className="m-0 flex list-none flex-col gap-3.5 p-0">
+        {lines.map(line => line.kind === 'started'
+          ? <li key={'started:' + line.start.ask_id} className="flex items-center gap-2 text-[12px] text-ink-3">
+            <CirclePlay size={14} aria-hidden className="shrink-0" />
+            <span>{t('coordinator.started', {
+              agent: writer('writers.' + line.start.flow_agent, { defaultValue: line.start.flow_agent }),
+              title: line.start.work_item_title,
+            })}</span>
+          </li>
+          : <ReplyLine key={'reply:' + line.reply.id} reply={line.reply} sender={agent} />)}
+      </ol>}
+      {session && <>
+        {lines.length === 0 && ownAsks.length === 0 && <p className="m-0 text-sm text-ink-3">{t('coordinator.noMessages')}</p>}
+        {/* Every ask here is this coordinator's own, so its request to end
+            names it by its kind, with a coordinator's lines. */}
+        {ownAsks.length > 0 && <FactoryAskCards asks={ownAsks} onAnswer={answer} onOpenTerminal={openFactoryAgentTerminal} onOpenPage={onOpenPage}
+          agentRow={() => ({ name: session.name, flow_agent: 'coordinator' })} />}
+      </>}
+    </div>
+    <footer className="flex flex-col gap-2 border-t border-b-0 border-x-0 border-solid border-line px-3 py-3">
+      <SendQueueList sessionId={sessionId} session={writerSession(snapshot, sessionId)} className="factory-send-queue--panel shrink-0" />
+      <Composer placeholder={t('coordinator.placeholder')} canSend={canSend} onSend={send} prefill={prefill} hideMeta hideUsage
+        draftKey={draftKey}
+        modelControl={<span className="flex min-w-0 items-center justify-end gap-1">
+          <StartPicks compact agent={agent} pick={supportedStartPick(pick, modelMeta, flexibleUltracode)} onChange={changePick}
+            supported={factoryLaunch.supportsHostedClaude()} flexibleUltracode={flexibleUltracode}
+            disabled={starting || held !== null || Boolean(session)} models={models} modelMeta={modelMeta} />
+        </span>} />
+      {/* Mounted throughout, so a screen reader hears the line when it comes. */}
+      <p role="status" className={'m-0 text-xs empty:hidden ' + (footLine?.kind === 'typed' ? 'text-ink-3' : 'text-warning-text')}>
+        {footLine && footText(t, footLine, agent)}
+      </p>
+    </footer>
+  </aside>;
+}
+
+function footText(t: (key: string, vars?: Record<string, unknown>) => string, line: FootLine, agent: string): string {
+  switch (line.kind) {
+    case 'typed': return t('tray.sent.states.' + line.state, { agent });
+    case 'refused': return t(REFUSAL_LINES[line.refusal], { agent });
+    case 'failed': return t(FAILURE_LINES[line.failure], { agent });
+    case 'returned': return t(RETURN_LINES[line.cause], { agent });
+  }
+}
+
+/* The start card, or its lone Start after Not now, with what holds the start.
+   It mounts only while the project has no coordinator, so the checks before a
+   launch, the memory reading and the project read run only then. */
+function CoordinatorStartCard({ projectId, projectName, agent, pick, modelMeta, onFlexibleUltracode, ready, dismissed, onDismiss, failureMessage,
+  refused, onStart }: Pick<StartCatalog, 'modelMeta'> & {
+  projectId: string;
+  projectName: string;
+  agent: string;
+  /* The panel's picks, which a click sends as this launch can run them. */
+  pick: FactoryStartPick;
+  /* Hears whether the checks found a Claude Code that takes Ultracode at any
+     effort, for the panel's picks. */
+  onFlexibleUltracode: (flexible: boolean) => void;
+  ready: boolean;
+  dismissed: boolean;
+  onDismiss: () => void;
+  failureMessage: string;
+  /* The panel's record of the last launch's refusal, which outlives this card. */
+  refused: LaunchRefusal | null;
+  onStart: StartCoordinator;
+}) {
+  const { t } = useTranslation('factory');
+  const cardTitle = useId();
+  // The coordinator's worktrees, at each repository's default branch, get no include copy.
+  const launcher = useHostedStart({ projectId, flowAgent: 'coordinator', includeCopy: false, pick, modelMeta, ready, failureMessage, onStart });
+  const { flexibleUltracode } = launcher;
+  useLayoutEffect(() => { onFlexibleUltracode(flexibleUltracode); }, [flexibleUltracode, onFlexibleUltracode]);
+  const noCoordinator = useRef<HTMLParagraphElement>(null);
+  const loneStart = useRef<HTMLButtonElement>(null);
+  const focusLoneStart = useRef(false);
+  /* Not now removes the button that had focus. A disabled Start can't take
+     it, as while a launch check refuses, so the line above it does. */
+  useLayoutEffect(() => {
+    if (!dismissed || !focusLoneStart.current) return;
+    focusLoneStart.current = false;
+    if (loneStart.current && !loneStart.current.disabled) loneStart.current.focus();
+    else noCoordinator.current?.focus();
+  }, [dismissed]);
+  /* A warning lets the user start anyway, as on the Start box. */
+  const startLabel = launcher.busy ? t('startBox.preparing')
+    : launcher.gate === 'warned' ? t('launch.startAnyway') : t('coordinator.start');
+  const startButton = (variant: 'primary' | 'default') => <Button ref={variant === 'default' ? loneStart : undefined} type="button"
+    variant={variant} size="sm" disabled={!launcher.canStart || launcher.refusal?.code === 'setup_failed'}
+    onClick={() => { void launcher.submit(); }}>
+    {startLabel}
+  </Button>;
+  return <>
+    <p ref={noCoordinator} tabIndex={-1} className="m-0 text-[13px] font-medium text-ink focus:outline-none">{t('coordinator.none')}</p>
+    {dismissed ? <div>{startButton('default')}</div>
+      : <section aria-labelledby={cardTitle} className="flex flex-col gap-1.5 rounded-card border border-solid border-line-2 bg-surface px-3.5 py-3">
+        <h3 id={cardTitle} className="m-0 text-[13.5px] font-semibold text-ink">{t('coordinator.cardTitle', { project: projectName })}</h3>
+        <p className="m-0 text-sm text-ink-2">{t('coordinator.cardBody')}</p>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {startButton('primary')}
+          <Button type="button" variant="default" size="sm" disabled={launcher.busy}
+            onClick={() => { focusLoneStart.current = true; onDismiss(); }}>
+            {t('coordinator.notNow')}
+          </Button>
+        </div>
+      </section>}
+    {/* The start's notes, such as where the coordinator's permission prompts
+       go, in the card's text rather than the panel's larger default. */}
+    <div className="flex flex-col gap-2 text-sm text-ink-2 empty:hidden [&_p]:m-0">
+      <HostedStartNotes start={launcher} agent={agent} />
+      {/* This card's own note shows a refusal it saw; the panel's shows one
+         that came after an earlier card unmounted. */}
+      {refused && !launcher.refusal && !launcher.busy && <LaunchRefusalNote refusal={refused} agent={agent} harness={launcher.shownPick.harness} projectId={projectId} />}
+    </div>
+  </>;
+}
+
+/* A reply under the board's "Coordinator" label; its time and the sending
+   coordinator's name show on hover and to a screen reader. */
+function ReplyLine({ reply, sender }: { reply: FactoryCoordinatorReply; sender: string }) {
+  const { t } = useTranslation('factory');
+  const time = new Date(reply.sent_at).toLocaleString(currentLocale());
+  return <li className="flex max-w-[94%] flex-col gap-2">
+    <p className="m-0 text-[12px] font-semibold text-ink-3" title={t('coordinator.replyFrom', { sender: reply.sender, time })}>
+      {sender}<span className="sr-only"> {reply.sender} <time dateTime={reply.sent_at}>{time}</time></span>
+    </p>
+    {reply.subject && <p className="m-0 text-[13.5px] font-semibold text-ink">{reply.subject}</p>}
+    <p className="m-0 whitespace-pre-wrap text-[13.5px] leading-normal text-ink-2">{reply.body}</p>
+  </li>;
+}

@@ -36,6 +36,8 @@ const order = vi.hoisted(() => ({ events: [] as string[] }));
 const server = vi.hoisted(() => ({
   stopDelayMs: 5,
   running: true,
+  /** A sidecar that died unasked and waits for its restart timer. */
+  restartPending: false,
   stopServer: vi.fn(),
   startServer: vi.fn(async () => { order.events.push('start'); server.running = true; return { ok: true, port: 26866 }; }),
   forceReapServer: vi.fn(async () => { order.events.push('reap'); }),
@@ -48,10 +50,16 @@ vi.mock('./server-process', () => ({
   forceReapServer: server.forceReapServer,
   getServerOrigin: () => 'http://127.0.0.1:26866',
   isServerRunning: () => server.running,
+  serverRestartPending: () => server.restartPending,
 }));
 
 const tasks = vi.hoisted(() => ({ count: vi.fn(async (): Promise<number | null> => 0) }));
 vi.mock('./running-tasks', () => ({ countRunningTasks: tasks.count }));
+
+// The install quits desktop main, which ends the shell in each of the user's
+// terminal tabs, so it also counts the tabs that run a command.
+const terminals = vi.hoisted(() => ({ jobs: vi.fn(async (): Promise<number> => 0) }));
+vi.mock('./factory/user-terminal-wiring', () => ({ countUserTerminalJobs: terminals.jobs }));
 
 // What the platform installer does after quitAndInstall() returned normally:
 // true = the app began quitting, false = an error event arrived instead.
@@ -148,12 +156,17 @@ beforeEach(() => {
   controller.launchInstall.mockClear();
   controller.beginInstall.mockClear();
   server.running = true;
+  server.restartPending = false;
   server.startServer.mockClear();
   tasks.count.mockClear();
   tasks.count.mockResolvedValue(0);
+  terminals.jobs.mockClear();
+  terminals.jobs.mockResolvedValue(0);
   server.stopServer.mockReset();
   server.stopServer.mockImplementation(() => new Promise<void>((resolve) => {
     order.events.push('stop:begin');
+    // A stop cancels a restart that waits for its timer.
+    server.restartPending = false;
     setTimeout(() => { order.events.push('stop:done'); server.running = false; resolve(); }, server.stopDelayMs);
   }));
   controller.state.snapshot = { ...controller.state.snapshot, phase: 'ready-to-install' };
@@ -246,31 +259,80 @@ describe('installShellAutoUpdate', () => {
     expect(await installShellAutoUpdate()).toBe(false);
     expect(server.startServer).not.toHaveBeenCalled();
   });
+
+  it('starts the sidecar again after an aborted install when it was waiting for a restart', async () => {
+    // The sidecar died unasked and its restart timer had not fired. The
+    // install's stop cancels that restart, so the abort has to start it.
+    server.running = false;
+    server.restartPending = true;
+    controller.launch.mockImplementation(() => { throw new Error('installer launch failed'); });
+    expect(await installShellAutoUpdate()).toBe(false);
+    expect(order.events).toEqual(['begin-install', 'stop:begin', 'stop:done', 'abort', 'start']);
+    expect(server.startServer).toHaveBeenCalledTimes(1);
+    expect(server.running).toBe(true);
+  });
 });
 
 describe('requestShellInstall', () => {
-  it('installs at once when no task is running', async () => {
+  it('installs at once when no task is running and no terminal tab runs a command', async () => {
     expect(await requestShellInstall()).toBe(true);
+    expect(tasks.count).toHaveBeenCalledTimes(1);
+    expect(terminals.jobs).toHaveBeenCalledTimes(1);
     expect(order.events).toEqual(['begin-install', 'stop:begin', 'stop:done', 'quitAndInstall']);
   });
 
   it('asks instead of installing while tasks run', async () => {
     tasks.count.mockResolvedValue(2);
-    expect(await requestShellInstall()).toEqual({ confirm: true, runningTasks: 2 });
+    expect(await requestShellInstall()).toEqual({ confirm: true, runningTasks: 2, terminalJobs: 0 });
     expect(controller.launchInstall).not.toHaveBeenCalled();
     expect(server.stopServer).not.toHaveBeenCalled();
   });
 
   it('asks when the sidecar cannot say, rather than guessing nothing runs', async () => {
     tasks.count.mockResolvedValue(null);
-    expect(await requestShellInstall()).toEqual({ confirm: true, runningTasks: null });
+    expect(await requestShellInstall()).toEqual({ confirm: true, runningTasks: null, terminalJobs: 0 });
     expect(controller.launchInstall).not.toHaveBeenCalled();
+  });
+
+  it('asks while a terminal tab runs a command, even with no task running', async () => {
+    terminals.jobs.mockResolvedValue(1);
+    expect(await requestShellInstall()).toEqual({ confirm: true, runningTasks: 0, terminalJobs: 1 });
+    expect(controller.launchInstall).not.toHaveBeenCalled();
+    expect(server.stopServer).not.toHaveBeenCalled();
+  });
+
+  it('reports both counts when tasks run and terminal tabs run commands', async () => {
+    tasks.count.mockResolvedValue(2);
+    terminals.jobs.mockResolvedValue(3);
+    expect(await requestShellInstall()).toEqual({ confirm: true, runningTasks: 2, terminalJobs: 3 });
+    expect(controller.launchInstall).not.toHaveBeenCalled();
+  });
+
+  it('reads both counts at once, so the question waits on the slower read alone', async () => {
+    let releaseTasks!: (count: number) => void;
+    tasks.count.mockImplementation(() => new Promise<number | null>((resolve) => { releaseTasks = resolve; }));
+    terminals.jobs.mockResolvedValue(1);
+    const request = requestShellInstall();
+    await Promise.resolve();
+    // The terminal count started while the sidecar read is still out.
+    expect(terminals.jobs).toHaveBeenCalledTimes(1);
+    releaseTasks(0);
+    expect(await request).toEqual({ confirm: true, runningTasks: 0, terminalJobs: 1 });
   });
 
   it('installs without counting once the person has confirmed', async () => {
     tasks.count.mockResolvedValue(2);
+    terminals.jobs.mockResolvedValue(1);
     expect(await requestShellInstall({ force: true })).toBe(true);
     expect(tasks.count).not.toHaveBeenCalled();
+    expect(terminals.jobs).not.toHaveBeenCalled();
     expect(order.events).toEqual(['begin-install', 'stop:begin', 'stop:done', 'quitAndInstall']);
+  });
+
+  it('counts nothing when no update is ready to install', async () => {
+    controller.state.snapshot = { ...controller.state.snapshot, phase: 'downloading' };
+    terminals.jobs.mockResolvedValue(1);
+    expect(await requestShellInstall()).toBe(false);
+    expect(terminals.jobs).not.toHaveBeenCalled();
   });
 });

@@ -5,6 +5,7 @@
     "groups": {
       "General": "通用",
       "Code": "代码",
+      "Factory": "Factory",
       "App": "应用",
       "System": "系统"
     },
@@ -19,7 +20,14 @@
       "updates": "更新",
       "backend": "后端",
       "usage": "用量",
-      "account": "账户"
+      "account": "账户",
+      "factoryNotifications": "通知",
+      "factoryTerminal": "终端",
+      "factoryRecords": "记录",
+      "factoryWork": "工作",
+      "factoryProjects": "项目",
+      "factoryHealth": "运行状况",
+      "factoryKinds": "工作类型"
     }
   },
   "header": {
@@ -374,7 +382,9 @@
       "copilot": "需确认",
       "copilotHint": "{agent} 提出记忆更新建议，由你确认。",
       "off": "关闭",
-      "offHint": "停用长期记忆更新。"
+      "offHint": "停用长期记忆更新。",
+      "factoryAutopilotHint": "自动驾驶模式会等待你审核所提议的规则和经验。",
+      "factoryCopilotHint": "副驾驶模式会请你审核每一项提议的记忆更改。"
     },
     "episodic": {
       "title": "情景记忆",
@@ -545,6 +555,22 @@
     "voiceTitle": "语音",
     "voiceHelp": "选择一个即可试听。每换一种新语音，{agent} 都会说一句简短的话。",
     "zdrSubtitle": "零数据保留开启期间此项关闭。"
+  },
+  "factoryWork": {
+    "title": "工作",
+    "unavailable": "此版本的 Cowork 暂不支持分支前缀设置。",
+    "branches": {
+      "title": "分支和智能体",
+      "prefix": {
+        "label": "分支前缀",
+        "description": "每个智能体的分支都以此开头，后面依次是工单和标题。",
+        "invalid": "Git 无法将此用作分支前缀。",
+        "readFailed": "无法读取分支前缀。",
+        "retry": "重试",
+        "saveFailed": "无法保存分支前缀。请重试。",
+        "saved": "已保存"
+      }
+    }
   },
   "zdrUnknownSubtitle": "暂时不可用，请稍后再试。"
 }

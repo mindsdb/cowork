@@ -2,8 +2,9 @@
 // like a document: the name as the title with the description under it and
 // the actions at the right; one quiet line of properties (Project, Shared
 // with, Always on, Owner, Updated), small muted labels before their values,
-// wrapping on narrow widths; then the instructions as markdown at a readable
-// width, the way chat renders it, with no card around them.
+// wrapping on narrow widths; then the instructions at a readable width, in
+// the Library's reader (sanitized, with no charts or forms, and Mermaid drawn
+// in a sandboxed frame), with no card around them.
 //
 // The audience is said once, in the properties line: "Everyone at ‹org›",
 // "Only me", or for a list a compact "Platform, Ana López +2" that
@@ -256,6 +257,7 @@ export default function SkillDetail({
               text={skill.declarative || ''}
               id={`skill-${skill.label}`}
               complete
+              reader
             />
           </div>
         ) : (

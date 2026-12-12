@@ -1,0 +1,58 @@
+/*
+ * "Update it with an agent" outside React: a page's action asks for the Start
+ * box, and the window's hook opens Factory's Start tab with the page's address
+ * typed in, on the page's project, carrying the page as the grant. Nothing is
+ * sent until the user clicks Start.
+ */
+
+import { useEffect, useLayoutEffect, useRef } from 'react';
+import { seedPageUpdateDraft, type PageUpdateOpening } from './FactoryStartBox';
+
+/** A Library page an agent is asked to update. */
+export interface PageUpdateTarget {
+  pageId: string;
+  projectId: string;
+  /** The page's `library:` Markdown address, the text Copy address copies. */
+  address: string;
+}
+
+type PageUpdateListener = (target: PageUpdateTarget) => void;
+
+const listeners = new Set<PageUpdateListener>();
+
+export function requestPageUpdate(target: PageUpdateTarget): void {
+  for (const listener of listeners) listener(target);
+}
+
+export function onPageUpdateRequest(listener: PageUpdateListener): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+/**
+ * The window calls this once. On each request it puts the page's address,
+ * project and grant in `storeKey`'s Start tab draft, and then calls `openStart`
+ * with the page's project and the opening for the Start tab's box. A draft
+ * whose first agent holds a setup stays as it is, and the opening is null.
+ * Only the newest request opens, and only while its store is the window's.
+ */
+export function usePageUpdateStart(
+  storeKey: string,
+  openStart: (projectId: string, opening: PageUpdateOpening | null) => void,
+): void {
+  const latest = useRef({ storeKey, openStart });
+  useLayoutEffect(() => { latest.current = { storeKey, openStart }; });
+  useEffect(() => {
+    let requests = 0;
+    return onPageUpdateRequest(async target => {
+      const request = ++requests;
+      const store = latest.current.storeKey;
+      const opening = await seedPageUpdateDraft(store, {
+        projectId: target.projectId, text: target.address, updatePageId: target.pageId,
+      });
+      const { storeKey: shown, openStart: open } = latest.current;
+      if (request !== requests || shown !== store) return;
+      open(target.projectId, opening);
+    });
+  }, []);
+}

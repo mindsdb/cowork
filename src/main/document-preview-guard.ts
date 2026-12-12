@@ -99,6 +99,9 @@ function isTopSrcdocFrame(frame: GuardedFrame): boolean {
 }
 
 export function guardDocumentPreviewFrames(contents: GuardedContents): DocumentPreviewGuard {
+  /* Keep marks for this window's lifetime. Electron can replace a destroyed
+     renderer host while its frame-tree node, and its credential restrictions,
+     survive. The public API has no frame-tree node deletion event. */
   const previewFrameIds = new Set<number>();
 
   /* Whether this frame or one of its ancestors is a marked preview frame.

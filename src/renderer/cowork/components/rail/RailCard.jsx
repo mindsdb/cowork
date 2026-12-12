@@ -26,6 +26,7 @@ export function RailCard({
   // panel where the only dismissal affordance should be the × in the
   // outer wrapper, not a separate collapse control.
   noChevron = false,
+  keepMounted = false,
   children,
 }) {
   const { t } = useTranslation('shell');
@@ -55,8 +56,9 @@ export function RailCard({
           </span>
         </button>
       )}
-      {open && (
+      {(open || keepMounted) && (
         <div
+          hidden={!open}
           className="pt-1 px-[14px] pb-[14px]"
           style={{
             // slim drops the divider so the header reads as one

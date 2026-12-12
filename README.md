@@ -1,5 +1,7 @@
 # MindsHub Cowork - Frontend
 
+New to the Engineering Factory on this branch? Start at [FACTORY-START.md](FACTORY-START.md).
+
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/mindsdb/cowork)
 
 The Electron desktop app and web SPA for **MindsHub Cowork** — MindsDB's AI coworker platform. Cross-platform: macOS and Windows installers, and an unsigned Linux `.deb` (amd64 and arm64) built on every staging and prod run and on a PR with the `build-linux-deb` label, with no apt repository or update feed. It auto-installs the backend on first run, and provides a chat-based UI backed by a FastAPI server, with Minds integration.
@@ -15,6 +17,14 @@ The frontend and backend are developed and released independently. At runtime, t
 
 ---
 
+## Factory Library
+
+When you send notes to a page’s writer, the reader underlines the passages and opens a thread beside the first one. The writer’s reply appears there and in the tray’s Sent tab. Choose **Open the thread** to jump back to the passage. If the passage changes or disappears, look under **Text changed since** to open the version where you sent the notes. Resolving the thread also resolves the send in the tray.
+
+In the Factory Library, choose **Remind me later** on a page or press **Z** on its row. The reminder filter shows its return time and offers **Remind now**. A due page returns unread, including after a restart. Select rows with their checkboxes, Cmd-click, or Shift-click to mark them read, remind later, or move them to Trash together. One **Undo** reverses changes that still belong to that action. Pages keep any newer read marks, reminders, or moves to Trash. **Edit** on a page opens its Markdown in an editor that saves the file's exact text as a new version, keeps an unsaved draft on this computer, and merges a version saved in the meantime. [The editor, its drafts and its saves](FACTORY-DEV.md#factory-library)
+
+On a Factory work item, click the title or press F2 to rename it. Enter saves and Esc cancels. Press P to change priority or D to change the due date. Click the description or its edit control to edit the Library note in place. Done saves and returns to reading. History opens its versions, including edits made outside Cowork.
+
 ## Shared projects
 
 On deployments with selective project sharing, a recipient sees shared projects in Projects with a read-only file view. Files are addressed by project UUID, so an owned project with the same name stays separate. Received projects show the last eight characters of that UUID on their cards and file views, with the full project ID in a tooltip, to distinguish equal names without revealing owner identities. Shared projects are excluded from task, schedule and move pickers, and send handlers reject them. HTML is shown as text; downloads use authenticated requests. The view rechecks access on focus and every 15 seconds, clearing its contents if access is revoked or a recheck gets no answer within 10 seconds. The server enforces these restrictions and must support `/shared-projects/{id}/files`; older deployments keep their existing project behavior.
@@ -24,6 +34,16 @@ On deployments with selective project sharing, a recipient sees shared projects 
 When the server advertises no local run limit (`max_concurrent_runs: null`), you can start or fork a local Code mode task regardless of how many are running on this computer. Older servers still enforce their advertised local limit. A connected worker advertises how many runs it can handle.
 
 After a restart, reopen an interrupted local task and send a follow-up to continue in its saved workspace. If the app stopped before it created the workspace, a portable Git task in Build mode can reopen on a compatible worker. Choose **Reopen task**, then confirm **Start fresh copy**. Plan tasks stay on the local computer. If the server finds no destination, the composer prompts you to start a new task.
+
+In the Factory, each hosted Claude agent gets a session plugin with the skills for its kind of work and its role. You can see the loaded skills with `/skills` in the agent’s Terminal. [Factory agent skills](FACTORY-DEV.md#factory-agent-skills)
+
+To choose where Factory creates new worktrees on this computer, open **Settings › Factory › Work** and choose **Change folder…**. To use a different folder for one Project, open its **Project settings › Worktrees**. Existing worktrees keep their recorded folders when you change either setting.
+
+Build, Debug, and Review share a worktree for each repository on the work item's branch. The next-agent ask shows the files that carry over, the current holder, and the new agent’s development ports. Start becomes available when the holder finishes its turn. To write again from the stopped agent, choose **Resume agent** when its successor is idle. [Factory worktrees](FACTORY-DEV.md#agent-worktrees)
+
+In Factory Settings, open **Kinds of work** to set the harness, model, effort, and starting mode for any of the twelve kinds. Choose a project in **For** to override your all-projects row there. **Remove project override** brings the all-projects row back into effect. **Reset to the shipped picks** restores Factory’s original settings for the kind in the selected scope.
+
+Under **Work → Your default picks**, set one preference per available harness for all your projects. Start uses these preferences when it finds no usable kind row. For the MindsHub Codex engine, the Code Project’s own default takes precedence over the personal Codex preference. Editing picks starts no agent.
 
 ## Environments
 
@@ -179,7 +199,7 @@ The `DEV_MODE` variable in the app's `.env` controls which renderer the app load
 | Value | Behavior |
 |-------|----------|
 | `full` | Load the bundled renderer only, and skip the OTA cache and the OTA update check |
-| `live` | Unpackaged runs only: load from the Vite dev server (`localhost:5173`), which needs `npm run dev:renderer` running separately. A packaged build ignores it, as it ignores `VITE_DEV`, and never loads its window from the dev server |
+| `live` | Unpackaged runs only: load from the Vite dev server (`localhost:5173`), which needs `npm run dev:renderer` running separately. A packaged build ignores it, as it ignores `VITE_DEV`, and never loads its window from the dev server. A run with `COWORK_DEV_HOME` set, such as the [factory run](FACTORY-DEV.md#what-a-factory-run-is) that `make dev` starts or a [second development checkout](#loopback-authentication), also reads it as unset. `npm run dev` sets `VITE_DEV=1`, which still loads the dev server in such a run |
 | _(unset)_ | Production mode — loads OTA-cached UI if available (`prod` builds only — see [Over-the-Air Updates](#over-the-air-updates)), otherwise bundled |
 
 To test a packaged build against the bundled renderer, add `DEV_MODE=full` to `~/.cowork/.env`. Remove the line to return to production behavior.
@@ -433,6 +453,58 @@ assets/
 
 - **Upload and request errors**: Cowork shows the server’s explanation when it supplies one. If a proxy returns HTTP 413 without an explanation, Cowork gives guidance in the current UI language. File uploads suggest picking a smaller file or sending fewer files together. Other requests, including text-only chats, suggest sending less content. Other statuses keep the caller’s fallback, such as “Upload failed (502)”. Creating a project still succeeds if its files are refused. cowork-server answers with a 4xx before it writes any file, so only a 4xx makes the toast say the files didn’t upload. After a 5xx, a dropped connection or an unreadable answer, the toast asks the user to check the project’s files before retrying. When an upload succeeds but the server reports a file it didn’t save, such as a dotfile, the new-project toast and the project files rail name that file.
 
+### Factory workspace
+
+In Factory, the side bar is the navigation. Open Inbox, Agents, Library, or Start work from it, or a work item's row. The work item in view stays marked and expanded in the side bar, with its agents and its three newest findings, and **Show all** opens the Library list for that work item. Each open is a step in the pane's history, and the bar above the pane shows Back, Forward and a breadcrumb that names the work item and the view. Hold Back, or right-click it, for a **Back to** menu of the earlier steps. An item shows in one pane only: opening it while the other pane shows it moves focus there. Leaving an agent's page leaves its session running. End agent is a separate action on the agent page.
+
+Start work puts its draft in a sign-off card in the Inbox. The draft waits until you choose Sign off or Send back. Sign off offers the next agent. Send back takes a note and offers a new Start work attempt with that note.
+
+Welcome and Start work show the Start box in the same centered column, under a heading and a lead line (`src/renderer/cowork/factory/workspace/FactoryStartColumn.tsx`). In a narrow pane the column shrinks with the pane. When the box is narrower than its picks, the project and kind picks keep the first line, the agent's picks move to the next, and Start sits at the right of the last line (`src/renderer/cowork/factory/start/start-box.css`). Start work, from the side bar or with ⌘N, puts the caret in the box's text.
+
+On the desktop, both boxes carry a "Try it on a sample" card (`src/renderer/cowork/factory/start/TrySample.tsx`). Its "Try it" clones the public `mindsdb/factory-sample` repository into `~/factory-sample` and makes a `factory-sample` Project from the clone's row (`src/renderer/cowork/factory/start/sampleProject.ts`). It then fills the box with a Small fix on that Project. A Project named for the sample that holds that repository is reused. When its checkout's folder is named `factory-sample`, the card clones again into that folder's parent: the sidecar answers a checkout still there as it is, and puts a removed one back in the same place. A failed clone makes no Project, and the card shows the sidecar's reason. Start stays the user's click. An account with no saved Factory window opens on Factory after sign-in.
+
+For Codex · MindsHub, the Start box, next-agent card, and Settings offer Max and Ultra when the selected model advertises them. The engine uses the selected effort on the first turn. An approved proposal keeps its saved effort. If the model stops offering that level, the card explains why Start is unavailable.
+
+Use **Split to the right** in the bar to work side by side, and drag the divider to resize the panes. Command-click a side bar row or a Library link, or right-click a row and choose **Open in split view**, to open it in the other pane. A view moved there keeps its state, and the first pane steps back to the view before it. On relaunch, the desktop app returns to the workspace last selected for that account and organization. In Factory, it restores each pane's history, the split and the active pane. A temporary load failure offers Retry or Back. A confirmed deletion drops the missing item, and its pane shows the step before it.
+
+On macOS, ⌘1, ⌘2 and ⌘3 open Inbox, Agents and Library. ⌘N opens Start work, ⌘B toggles the side bar, ⌘\ splits the workspace and ⌘W closes the split view. Use ⌘[ and ⌘] for the active pane's history. On Windows and Linux use Ctrl for these shortcuts.
+
+### Search in Factory
+
+Press **Cmd+K** from a Factory view to search your work items by number or title, agents by name or work item, Library pages by title, and messages by subject. Enter `12` or `#12` to see work item 12 first, even if other titles mention its number. Work items stay searchable after they close or leave the Inbox.
+
+Select a result to open and focus its destination. Selecting an ended agent reveals its row in Agents. A message opens its sender’s agent page. Press **Esc** to return to where you opened search. In a list with a search field, press **/** to focus that field.
+
+### Factory Inbox rows
+
+For **Codex · your sign-in**, Agents shows **Waiting on trust** while a launch waits for you at a trust prompt. Trust Cowork’s hooks in `/hooks` and choose **Start again** to send the task. An active tab that reports only telemetry says that Codex doesn’t trust Cowork’s hooks yet, and points you to `/hooks` in its terminal. A hook from the tab restores full coverage. A finished turn or Esc moves the tab to Idle. A request that Codex may retry stays Working, and **End agent** records that you ended the session, so its row reads **Ended**.
+
+When a hosted Codex Build, Debug or Review asks for plan approval, choose **Approve plan** in the Cowork window. With **Ask in the Inbox for this agent** selected, a restored tab can write to the workspace after you approve its current plan. A revised plan needs its own approval. When the tab moves to another conversation, as after `/new`, Cowork withdraws the earlier conversation’s plan, and its Inbox card reads **Conversation changed**. Restoring a known conversation keeps the model and reasoning effort you selected in Codex.
+
+When Claude Code reports that managed settings block Cowork’s hooks and Cowork receives no hooks from that agent, its Agents row points to its terminal. Use **Open Terminal** on the row or the work item’s Inbox ask to answer there. Cowork can still show costs from Claude Code’s telemetry. When hooks arrive, the agent returns to full watch.
+
+When the user's last `managed_settings_resolved` shows `disableSideloadFlags`, Claude Code exits 1 on `--plugin-dir` and `--mcp-config`, so the launcher leaves both out and keeps every other argument (`src/main/factory/launch-args.ts`). The agent then gets Cowork's skills and MCP server from the folder the sidecar made for it: a repository's worktree, or the private folder an agent with no repository gets, as on the default Project or for a question work item (`src/main/factory/worktree-sideload.ts`):
+
+- Each skill goes to `<folder>/.claude/skills/cowork-<4 hex of the session id>-<name>/`, beside a `.gitignore` holding `*`, so `git status` stays clean. A name the repository tracks gets a number after it, and Cowork never removes a tracked folder. The folders go when the agent ends. A folder holds only the skills of the agent that holds it: a writer that takes a branch's folder from another agent removes that agent's skills, and the agent gets them back with the folder.
+- One local-scope MCP entry named `cowork` per repository or private folder runs `<cowork home>/bin/cowork-mcp` with no argument. Claude Code files it under the repository's main checkout, so all its worktrees share it, and under a private folder itself. Every hosted Claude Code tab's environment sets `COWORK_SESSION_FOLDER`, and the bridge reads that session's token from the folder it names. A `claude` that Cowork didn't start has no such variable and gets a `cowork` server with no tools.
+- The entry stays while any agent on that repository may come back: a crash keeps it for Resume, and a quit keeps it for the restore. The repository's last agent to end removes it before its folders are released, and the first launch, End or release a quit saved after the app starts removes the entries no agent uses. A `cowork` entry whose command is anything else belongs to someone else, and Cowork never changes it. The agent then starts without Cowork's skills and tools.
+- An agent in its Project's own folder, a plain folder outside Cowork's storage on a Project with no repository, starts without them, since that folder isn't Cowork's. The Start box and the next-agent ask warn that skills and Cowork's tools can't load, except for a writer, which the sidecar refuses such a Project, and the agent starts without them after **Start anyway**. Its Agents row says it started without Cowork's sideload flags. A start that never showed the warning fails with `sideload_unconfirmed`.
+- A launch without the lock removes the Cowork skills its folder still holds, and the entry when no agent uses it.
+
+A Claude Code agent's permission ask offers "Allow once" and "Deny" in the Inbox on Claude Code 2.1.337 and later, and the first answer, from the Inbox or the terminal, wins. Below 2.1.337, Start work warns at launch, and the ask points to the agent's terminal. `CLAUDE_CODE_INBOX_ANSWERS_VERSION` in `src/shared/factory-contract.ts` holds that release, and the sidecar's `cowork/factory/contract.py` holds the same value.
+
+Factory's side bar groups and its Work items list read one snapshot of `GET /api/v1/factory/state`, then reread it on each event-stream frame (`src/renderer/cowork/factory/inbox/useFactoryInbox.ts`). Each work item's row carries a progress line: one bar segment per agent of its kind of work, then the current agent and its step, as "Build · Plan". Three segments mean Start work, then Build (Debug for a Debug), then Review; General has Start work and Answer, and a PR review has one (`src/renderer/cowork/factory/flow.ts`). Each segment reads done, waiting on the user, running, or plain for an idle or not-yet-started agent (`src/renderer/cowork/factory/inbox/progress.ts`). While Build runs parts, the label adds "N of M parts done", or "N failed" while a part has failed. A to-do and a draft show no bar: in Work items, their step column reads "To-do", their kind column their kind of work, and their state column the day each was added, as "added Mon". While the pointer or keyboard focus is on a list, rows keep their place and the "N updates · show them" line counts the changes that would move or rewrite one. Each held row's progress line still changes in place.
+
+When a memory slot changes outside Cowork, open Memories or the project’s Rules filter to review the change. Every open work item in the project shows the same card. Keep records the edit. Revert restores the previous Cowork version, or the initial snapshot before the first save. A removed file opens the same card, and its Revert writes the file back. Managed slots offer Keep only.
+
+An open work-item description refreshes when its Library note changes. The Factory Library refreshes an open page after an outside edit. Versions shows the suspected agent when one can be identified. [Library reader and watcher notices](FACTORY-DEV.md#factory-library)
+
+### When macOS notifications are off for Factory
+
+When macOS has notifications turned off for Cowork, the Factory Inbox shows "macOS shows no notifications from Cowork, so asks reach you only here." with an Open System Settings › Notifications button. Desktop main reads macOS's setting at launch and again each time the main window gains focus (`src/main/factory/notification-wiring.ts`). The read only checks the current setting: it never asks for permission and never posts a notification. A never-prompted install shows no notice, since macOS asks on the first post. A notification that fails later still shows the notice, and one that shows hides it.
+
+The read runs inside desktop main through a small Node addon, `notification-settings.node`, because macOS ties the setting to the app's own bundle. `npm run build` builds the addon on macOS from `scripts/notification-settings.mm` as one universal file (`scripts/build-notification-settings.mjs`), and it ships in `app.asar.unpacked` with the other native modules. A dev run reads the setting of the npm Electron app, not Cowork's, so only a signed package shows Cowork's real setting.
+
 ### Loopback authentication
 
 Desktop main passes the selected MindsHub API origin in the sidecar launch. Packaged builds use their baked API host or channel default. For an unpackaged development run, set `MINDS_API_HOST` in the launching shell to select a private gateway. A sidecar that supports this field uses it for account-authenticated inference and derives the publishing destination from it. Older sidecars need an update to enforce the selection.
@@ -443,7 +515,7 @@ Desktop main makes three values fresh for every launch of the sidecar, each 32 r
 
 - **Its own sidecar only.** Main records each sidecar it spawns, its process id, command and start time, in `.server_process.<key>.json` in the Cowork home, keyed on the app's userData folder (`src/main/server-record.ts`). At the next launch it stops that process and its children (its process group on macOS and Linux, its process tree on Windows), then spawns a fresh one. It stops it only while the record names this build's server command and the process is still the one it spawned: the pid and its recorded start time name one process, also after a version manager's shim `exec`s into the real program, and a record without a start time needs the process to still run the recorded command. A process whose start time or command line can't be read is left running, and its record is kept beside the new one, so the next launch checks it again. The sidecar gets SIGTERM first, and the pipe closes with it, so it drains for 1 s and ends its own children and tasks; what is left of its group goes after it. Main never stops a process it did not start: when anything else holds the sidecar's port at any address, another account's sidecar or a `cowork-server` started from a terminal included, a packaged build leaves it running and starts its own on a free port. A development build fails the start and names the holder instead, since Vite's proxy targets a fixed port. Later starts in the same app process keep the window's port and fail, naming the holder, while another process holds it.
 - **Before either secret goes out**, the start checks that the `/health` answer proves this launch's app secret over a fresh challenge, and that the sidecar it spawned is the only process listening on the port (`src/main/server-os.ts`). A sidecar that binds its process id into the proof (`server_pid` and `app_secret_pid_proof`) must be the only listener; an older sidecar's listeners must belong to the process tree main spawned. A lookup that can't answer gets two retries, and the start error names the tool. On macOS, `lsof` run as this user lists no other user's socket, so the start also opens a fresh connection for every request to the port and drops every pooled one before the credentials go out. A start whose spawned process exits fails, whatever still answers the port. The sidecar's `/health` names no owner: the app stamps none, and the empty `OWNER` in the spawn environment outranks an `OWNER` line in a `.env` file.
-- **One Cowork per build kind.** A second launch focuses the first window and exits (`app.requestSingleInstanceLock()` in `app.ts`), so it never starts a second sidecar or stops the first one's. A launch while the first one quits relaunches the app once the quit ends. A lock refused because the userData folder isn't writable shows an error naming the folder instead of exiting as if Cowork were open. The lock follows the userData folder, which each build kind has its own of, so a release build and a development build run side by side. Two development checkouts share the userData folder, the Cowork home (`~/.cowork-dev`) and port 26866, so a second one needs its own `--user-data-dir`, `COWORK_DEV_HOME`, `COWORK_SERVER_PORT` and `VITE_RENDERER_PORT`.
+- **One Cowork per build kind.** A second launch focuses the first window and exits (`app.requestSingleInstanceLock()` in `app.ts`), so it never starts a second sidecar or stops the first one's. A launch while the first one quits relaunches the app once the quit ends. A lock refused because the userData folder isn't writable shows an error naming the folder instead of exiting as if Cowork were open. The lock follows the userData folder, which each build kind has its own of, so a release build and a development build run side by side. Two development checkouts share the userData folder, the Cowork home (`~/.cowork-dev`) and port 26866, so a second one needs its own `--user-data-dir`, `COWORK_DEV_HOME`, `COWORK_SERVER_PORT` and `VITE_RENDERER_PORT`. A run with `COWORK_DEV_HOME` set reads `DEV_MODE=live` as unset (see [DEV_MODE](#dev_mode-packaged-app-testing)), so the second checkout loads its dev server with `VITE_DEV=1`, which `npm run dev` sets. `npm run dev` starts Electron on the shared userData folder, though, so run `npm run dev:main` and `npm run dev:renderer`, then `VITE_DEV=1 electron --user-data-dir=<dir> dist/main/main/index.js` with that checkout's `COWORK_DEV_HOME`, `COWORK_SERVER_PORT` and `VITE_RENDERER_PORT` exported.
 
 `src/shared/server-launch.ts` holds the flag, the protocol number and the header name, which cowork-server's `cowork/app_secret.py` mirrors.
 
@@ -453,15 +525,28 @@ Desktop main makes three values fresh for every launch of the sidecar, each 32 r
 
 The listener and `authHeader()` get the bearer token and the window proof only once the sidecar has proved over `/health` that it holds the app secret, and lose both when it stops or exits on its own. While a start is pending, the listener holds every renderer request to `127.0.0.1:<port>` and lets it go when the start publishes both values, or ends without them (`untilServerStartSettles` in `src/main/server-process.ts`). So no renderer request reaches whatever holds the port during a start, and one the sidecar would refuse for want of a token waits for the token instead. Desktop main's own requests are not held.
 
+When a sidecar that was healthy exits unasked, whatever its exit code, desktop main starts it again. It waits 1, 2, 4, 8, 16, and 30 seconds before restarts 1 to 6. Each restart is a new launch with three new values, and it runs the port-holder checks, the secret proof, and the listener check above. On macOS and Linux the first restart after a crash ends the dead sidecar's process group first. On Windows it can't end the dead launcher's python, which holds the port until it reads its closed stdin, so it waits up to 5 seconds for the port to free. The count runs from the last stop, or from the last time a sidecar stayed up for 2 minutes, and a restart that comes up keeps it. So after six restarts in that span, whether they failed or came up and died again, main starts nothing more until a person starts or restarts the sidecar from Settings > Backend or the offline help. Every stop cancels a pending restart and resets the count. A person's Stop from Settings > Backend or the sidebar also holds the sidecar down against a window's own start, such as the Code view's before its requests, until a person starts it or another start brings it up. The Code view then says that the person stopped the backend. A quit, the quit before an update installs, and the end of the OS session (a shutdown, a restart or a sign-out) end the restarts. A later start that comes up arms them again, for a quit that did not follow, such as a cancelled logout or an update that failed to install. A server update and a MindsHub sign-out count a sidecar waiting for its restart as running: each stops it, which cancels the restart, and starts the sidecar itself. A child that dies during its own start arms no restart, because that start reports its own failure. A restart's started hook registers the hosted agents' tokens again and restores the stopped agents, so Factory agents come back with the sidecar (`scheduleServerRestart` in `src/main/server-process.ts`). Settings > Backend and the offline help show a crashed sidecar's output under its own time while the current log is empty, until a person's next Start.
+
 cowork-server reads its settings from its environment first and from `.env` files second, and the agent's code can write those files. So desktop main and `scripts/start-server.mjs` set four settings in the sidecar's launch environment, after every inherited variable: `COWORK_REQUIRE_AUTH=true`, `COWORK_TENANCY_MODE=local`, `COWORK_TRUST_IDENTITY_HEADERS=false`, and `COWORK_ALLOWED_ORIGINS` as localhost and `127.0.0.1` on the sidecar's port and on the renderer port. `serverSecuritySwitches` in `src/shared/server-launch.ts` builds them, and the script keeps a copy that a test holds equal. A line in `.env` can't change them for a sidecar the app starts. A server started any other way reads them as before, from its environment and then `.env`.
 
-The Claude Code terminal runs with this app's environment minus `COWORK_*`, `MINDSHUB_*`, `CLAUDE_CODE_*`, `CLAUDECODE` and `ANTHROPIC_*`. The git calls in a task's repository run with it minus `COWORK_*` and `MINDSHUB_*` only. Desktop main sets no `OPENAI_*` or `ANTHROPIC_*` variable, so the user's own `OPENAI_*` values reach both, and their `ANTHROPIC_*` values reach the git calls. On Windows, where variable names ignore case, these names match in any case (`src/main/agent-env.ts`).
+The Claude Code terminal runs with this app's environment minus `COWORK_*` and `MINDSHUB_*`. It also drops what a parent Claude Code session sets on the processes it starts, so a dev who runs this app from inside one doesn't make the terminal a child session: `CLAUDECODE`, `CLAUDE_CODE_SESSION_ID`, `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_CODE_SESSION_ATTENDED`, `CLAUDE_PID`, `CLAUDE_EFFORT`, `AI_AGENT` and `TRACEPARENT`, which it sets on its tools and hooks, and `CLAUDE_CODE_CHROME_MCP_ORG_DENIED`, which it sets on its MCP servers. It drops `CLAUDE_CODE_ENTRYPOINT`, which an IDE extension, the desktop app or the Agent SDK sets on the `claude` it starts, and `CLAUDE_CODE_SSE_PORT`, which an IDE's terminal sets. It drops every `*_FILE_DESCRIPTOR` name, such as `CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR`, since the relaunched `claude` inherits no such descriptor. It drops `CLAUDE_CODE_SANDBOXED`, `CLAUDE_CODE_SESSION_KIND` and `CLAUDE_BG_WORKSPACE_TRUSTED`, which skip the trust prompt. Every other `CLAUDE_CODE_*` name is the user's own setting and reaches the terminal, such as `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS` or `CLAUDE_CODE_MAX_OUTPUT_TOKENS`. A user's own `CLAUDE_CODE_SKIP_PROMPT_HISTORY` reaches it too, so transcript saving stays off for that user, and each relaunch then starts a new conversation. The git calls in a task's repository run with this app's environment minus `COWORK_*` and `MINDSHUB_*` only. Desktop main sets no `OPENAI_*` or `ANTHROPIC_*` variable, so the user's own values, such as a provider key or a gateway URL, reach both. On Windows, where variable names ignore case, these names match in any case (`src/main/agent-env.ts`).
+
+### Saved Claude Code tasks
+
+New tasks can't pick Claude Code. A task saved with the `claude-code` harness opens to an embedded terminal that starts nothing until the user picks "Relaunch on your own sign-in" (`src/renderer/cowork/components/CodingTerminal.jsx`). The relaunch runs the user's own `claude` on their own sign-in and config folder (`src/main/coding-terminal.ts`):
+
+- Cowork sets no credential, base URL or model alias for it, and accepts no trust prompt. It keeps the user's own `CLAUDE_CONFIG_DIR`, except one that points inside the project, such as the `<project>/.claude-mindshub/config` folder earlier builds used, whose `.claude.json` already trusts every saved task.
+- A resume of a transcript that MindsHub's models wrote needs Claude Code 2.1.282 or later. Before 2.1.119, interactive `--resume` reads a transcript's path as a session name. Up to 2.1.281, Claude Code sends the search results and citations MindsHub made up as saved, and some older versions, such as 2.1.119, also send thinking blocks whose signatures Anthropic can't verify: an empty one, another provider's or an altered one. Anthropic then refuses the whole request. 2.1.282 and later leave such blocks out, or send the request again without them after the refusal. An older `claude` still resumes a transcript in the user's own config folder, with `claude --resume <session id>`, since it looks a session id up in that folder. When the relaunch would resume any other transcript on an older `claude`, it starts, records and copies nothing, and the task view names the installed version and the one to update to. A new session starts on any version. Cowork reads the version on the same `PATH` it finds and launches `claude` on (`src/main/coding-mode.ts`).
+- It runs in the task's worktree under `<project>/.claude-mindshub/tasks/<taskId>/` when an earlier build made one, and in the project folder otherwise. It never creates a worktree, a branch, a repository or a `.gitignore` entry, and it refuses a path under `.claude-mindshub` that goes through a link (`src/main/coding-workspace.ts`).
+- The first relaunch resumes the newest transcript in the task's own folder of `<project>/.claude-mindshub/config/projects/`, with `claude --resume <path> --model <model>`. A transcript in that legacy folder or in `<cowork home>/claude-mindshub/<project id>` names a MindsHub model, so its resume passes the model the user's own Claude Code would pick in the task's folder: `ANTHROPIC_MODEL` in the `env` of the highest settings scope that sets it, then `ANTHROPIC_MODEL` in the environment, then `model` from the highest scope that sets it, or `default`, the account's default, when none names one. The scopes, highest first, are the managed settings with their `managed-settings.d` drop-ins, then `.claude/settings.local.json` and `.claude/settings.json` in the task's folder, then the user's own `settings.json`. The repository writes the task folder's two files, so a value there counts only when it looks like a model id. Cowork only reads these files. A resume from the user's own config folder passes no `--model`. A new session gets an id Cowork picks, through `--session-id`. Cowork records each task's last five session ids, newest first, in `claude-code-sessions.json` in the account's data folder. Every later relaunch resumes the newest transcript of those sessions from any of three config folders: the legacy folder, `<cowork home>/claude-mindshub/<project id>`, or the user's own (`src/main/coding-resume.ts`). A session with a repaired copy, described below, resumes the copy instead, on the first relaunch as on every later one. A notice in the task view says whether the relaunch resumed the saved conversation or started a new one.
+- MindsHub saved each tool call's id as the provider sent it, and two kinds break a resume on Anthropic's API. An id outside `^[a-zA-Z0-9_-]+$`, such as a Gemini model's `gsig.<hex>.<signature>` or Kimi's `functions.Bash:0`, makes Anthropic refuse the whole request, on every turn and every relaunch. An id that an earlier call already holds makes Claude Code drop the later call and its result without an error. So before it resumes a transcript from the legacy folder or the MindsHub-backed mode's folder, Cowork reads it, and when it holds either kind, writes a repaired copy to `claude-code/projects/<folder>/<session id>.jsonl` in the account's data folder and resumes the copy (`src/main/coding-transcript-repair.ts`). The copy gives each such call a new, unique, valid id and gives each result the id of the call it answers. Only the conversation's own lines count: Claude Code 2.1.322 and later also save the requests they sent, as `api-request-blob` lines that repeat a request's calls and results, and leave those lines out of every later request. The copy keeps every other line as written, along with the session id, so Claude Code writes the new turns into it. Cowork never changes the transcript itself, the project or the user's Claude config. A transcript in the user's own config folder holds only Anthropic's ids, so Cowork never reads or copies it. A copy whose session the record drops is removed at once, since no relaunch looks that session up again.
+- Deleting the task asks first. The prompt names the worktree folder and its `claude/<taskId>` branch, the worktree's uncommitted changes and ignored files, and the commits that no other local or remote-tracking branch holds. When one delete takes several tasks, the other tasks' branches don't count as holding a commit, so each prompt names the commits that only the selection holds. The worktree and branch go only after the server deletes the conversation. Then desktop main stops the task's `claude` and waits for `claude` itself to exit, since Claude Code runs its SessionEnd hooks as it exits and they can still write into the worktree. A SessionEnd hook's own timeout can raise Claude Code's budget for those hooks to 60 seconds, and Claude Code forces its own exit 5 seconds after the budget, so desktop main waits 65 seconds, or the launch's `CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS` plus 5 seconds when that is longer. When `claude` still runs after that, Cowork keeps the worktree and branch. When the prompt's own check worked, desktop main checks the worktree again. When that second check fails, or finds work the prompt didn't name, Cowork keeps the worktree and branch and says why. When the user deleted under a failed check, which named no commit, the worktree goes and the branch stays if it holds a commit that no other branch holds. Removals in one repository run one at a time, including those of two projects in one repository, such as a nested folder or a linked worktree, since their tasks' branches are the same branches (`removeCodingTask` in `src/main/coding-terminal.ts`). The removal also deletes the folder of repaired copies named for the task's worktree, the copies of the sessions Cowork's record names for the task, and that record. When the record can't be read, the record stays, and so do the copies of a task that ran in the project folder; the log says so. A relaunch that a delete stops while it writes a copy stops within one read block and removes what it wrote.
 
 ---
 
 ## IPC Reference
 
-All channels defined in `src/shared/ipc-channels.ts`:
+The main channels, most of them defined in `src/shared/ipc-channels.ts`:
 
 | Channel                                             | Direction | Purpose                                   |
 | --------------------------------------------------- | --------- | ----------------------------------------- |
@@ -477,6 +562,10 @@ All channels defined in `src/shared/ipc-channels.ts`:
 | `ui:update-apply`                                   | invoke    | Download and apply a pending UI update    |
 | `ui:update-status`                                  | send      | Update status events (available/reloading)|
 | `server:restart`                                    | invoke    | Restart the FastAPI sidecar               |
+| `server:get-info`                                   | invoke    | The sidecar's state (`running`, `starting`, `restarting`, `stopping`), port, and origin |
+| `server:start`                                      | invoke    | Start the sidecar (`startServerForWindow` in `src/main/server-process.ts`). A person's Start passes `{ byPerson: true }`, which resets the restart count and ends the person's Stop. Without it, as from the Code view, main starts nothing while a person's Stop holds the sidecar down and answers `stoppedByPerson: true`, waits for a pending restart, and starts nothing once the restarts gave up or a stop ended the restart it waited for |
+| `server:stop`                                       | invoke    | A person's Stop (`stopServerForPerson`): stops the sidecar and holds it down against a window's own start until a person starts it, or another start brings it up |
+| `server:state`                                      | send      | The same four state fields, sent to every window on each change, a crash and a restart included |
 | `server:update-status`                              | send      | Server OTA update progress (PyPI check)   |
 | `auth:get-access-token`                             | invoke    | Retrieve current access token             |
 | `auth:logout`                                       | invoke    | Clear auth session                        |
@@ -575,15 +664,23 @@ Four consequences worth knowing:
   `config_ready: false` until main pushes again. The renderer paints that answer
   as "Connect a provider to start chatting", so a signed-in user reads a wiring
   gap as a billing prompt. The sidecar goes down far more often than a launch: an
-  over-the-air update and its rollback, the sidebar's stop/start, and the
-  installer's first start on a fresh machine. Wiring the push into each of those
-  is how one gets missed, so it hangs off the single function they all call.
-  `src/main/app.ts` registers `handOffMindsCredentialToStartedSidecar` with
-  `setServerStartedHook`, and `startServer` awaits it after every successful
-  start (`src/main/server-process.ts`). That hook also releases the wake barrier
-  below, because a sidecar restarting mid-hand-over is exactly when a turn is
-  parked waiting for one. It is awaited rather than fired off,
-  because callers read `/health` as soon as `startServer` resolves. Sign-in and
+  over-the-air update and its rollback, the sidebar's stop/start, the automatic
+  restart after it exits unasked, and the installer's first start on a fresh
+  machine. Wiring the push into each of those is how one gets missed, so it
+  hangs off the single function they all call. `src/main/app.ts` registers
+  `handOffMindsCredentialToStartedSidecar` with `setServerStartedHook`, and
+  `startServer` awaits it after every successful start
+  (`src/main/server-process.ts`). An automatic restart is an ordinary start, so
+  it runs the hook too, which also hands over the in-app browser's key, the MCP
+  connections, and the Factory tokens. It also resumes the refresh loops of the
+  OAuth connections on the store the sidecar serves, once per sidecar run
+  (`src/main/oauth-refresh-resume.ts`). Each loop hands its tokens only to the
+  store it started on, and stops once the sidecar serves another store, since
+  that store may hold another account's connection under the same name. The renderer reads the sidecar as
+  running only once the hook has run, and shows a start until then. That hook
+  also releases the wake barrier below, because a sidecar restarting
+  mid-hand-over is exactly when a turn is parked waiting for one. It is awaited
+  rather than fired off, because callers read `/health` as soon as `startServer` resolves. Sign-in and
   the token-refresh tick push on top of that, since both produce a new credential
   without restarting anything.
 - **A wake can hold your next message for up to 12 seconds.** Sleeping past the
@@ -1033,22 +1130,24 @@ Each Get Plus or Upgrade control opens the console's plan confirmation through `
 The left rail carries a usage gauge (`components/usage/UsageGauge.jsx`), decided
 by `deriveUsageGauge` in `lib/usageGauge.js`. Collapsed, it is a ring showing the
 limit closest to running out; in the wide sidebar it is a bar above the account
-row. Each shows a share left and, once a limit is at 20% or less, when more is
-available. The limits refresh continuously (usage stops counting 5 hours or 7 days
-after it happens), so the time is when room starts to come back, never a full
-refill. While the balance pays for the next task (a model the allowance does not
-cover, a used-up limit the balance carries on past, or an account with no
-allowance), the ring carries a "$" badge, or shows a coin alone when there are no
-limits to draw. Colour means the next task is likely to stop, as the banners do:
-amber at 20% or less and red at 10% or less only when nothing would take over.
-Either gauge opens a panel with what pays, the limits, the balance, the plan offer
-for a personal organization's owner, and Manage usage, which opens Settings >
-Usage. The pick the gauge reads is App's `currentTaskModel`, passed through
-`HubUsageContext` as `model` and `coveredByTier`. Free's two windows come from
-auth's `plan.windows`; an older auth sends none and the gauge shows Free's one
-figure. `usage_panel_opened` and `usage_panel_action` count opens and actions.
-Open `/usage-gauge-fixture.html` under `npm run dev:renderer` for every state,
-with `?theme=dark` for the dark pass.
+row. Factory's side bar draws neither, since the gauge reads the Cowork chat's
+usage, not what Factory's agents spend. Each shows a share left and, once a limit
+is at 20% or less, when more is available. The limits refresh continuously (usage
+stops counting 5 hours or 7 days after it happens), so the time is when room
+starts to come back, never a full refill. While the balance pays for the next task
+(a model the allowance does not cover, a used-up limit the balance carries on
+past, or an account with no allowance), the ring carries a "$" badge, or shows a
+coin alone when there are no limits to draw. Colour means the next task is likely
+to stop, as the banners do: amber at 20% or less and red at 10% or less only when
+nothing would take over. Either gauge opens a panel with what pays, the limits,
+the balance, the plan offer for a personal organization's owner, and Manage usage,
+which opens Settings > Usage. The pick the gauge reads is App's
+`currentTaskModel`, passed through `HubUsageContext` as `model` and
+`coveredByTier`. Free's two windows come from auth's `plan.windows`; an older auth
+sends none and the gauge shows Free's one figure. `usage_panel_opened` and
+`usage_panel_action` count opens and actions. Open `/usage-gauge-fixture.html`
+under `npm run dev:renderer` for every state, with `?theme=dark` for the dark
+pass.
 
 Settings carries the same figures under Usage, on desktop and on the hosted web
 build alike: the free grant with its reset date, the balance, the spend for the
@@ -1269,7 +1368,9 @@ The signing job runs in the `ui-signing` GitHub environment, which admits only `
 ```
 App starts
   ├─ If DEV_MODE=full → load the bundled renderer, skip OTA
-  │   (DEV_MODE=live loads the Vite dev server in an unpackaged run only)
+  │   (DEV_MODE=live loads the Vite dev server in an unpackaged run only, and
+  │   a run with COWORK_DEV_HOME set reads it as unset; VITE_DEV=1, as
+  │   npm run dev sets it, still loads the dev server there)
   ├─ Load cached UI (instant, no network needed)
   │   └─ Served only if: OTA enabled (prod build) + signed manifest valid
   │      + signed version strictly newer than bundled + server-compat floor
@@ -1801,7 +1902,7 @@ For a dependency update, review and publish the upstream server lock and its gen
 | `ANTON_CODING_MODEL` | Settings | Model for coding tasks |
 | `ANTON_MEMORY_MODE` | Settings | Memory mode (autopilot/copilot/off) |
 | `ANTON_LANGFUSE_HEADERS` | Manual | Set to `1` to emit Langfuse-* headers on LLM calls |
-| `DEV_MODE` | Manual | Renderer source override (`full` = bundled only, `live` = Vite dev server in an unpackaged run only, since a packaged build ignores it, unset = production with OTA) |
+| `DEV_MODE` | Manual | Renderer source override (`full` = bundled only, `live` = Vite dev server in an unpackaged run without `COWORK_DEV_HOME`, since a packaged build and a run with `COWORK_DEV_HOME` set read it as unset, unset = production with OTA). `npm run dev` sets `VITE_DEV=1`, which loads the dev server in any unpackaged run |
 | `UI_UPDATE_MODE` | Manual | OTA UI update behavior (`auto` / `manual`; default `auto`). Env-only support/QA escape hatch — no Settings UI control (ENG-858) |
 | `COWORK_SERVER_DISABLE_AUTOUPDATE` | Manual | Set to `1` to skip automatic server updates on launch |
 | `COWORK_SERVER_PACKAGE` | Manual | Development override with a literal `uv` spec; bypasses the release contract and channel/ref selection. Unpackaged runs only: a packaged build deletes it at start |

@@ -10,6 +10,10 @@ const healthMock = vi.hoisted(() => ({ impl: null }));
 vi.mock('../../api', () => ({
   fetchHealth: vi.fn((...args) => healthMock.impl(...args)),
 }));
+// The Factory row has its own suite (UpdatesSection.factory.test.jsx). Here it
+// answers at once, so the placeholder counts below are the Server and Agent
+// rows alone.
+vi.mock('../../factory/factoryVersion', () => ({ fetchFactoryVersion: vi.fn(async () => ({ kind: 'version', version: '1' })) }));
 vi.mock('../../../platform/host', () => ({
   host: {
     isElectron: true,
@@ -22,12 +26,16 @@ vi.mock('../../../platform/host', () => ({
 }));
 vi.mock('../../lib/clipboard', () => ({ copyText: vi.fn(async () => true) }));
 
-import UpdatesSection, { BACKEND_VERSION_RETRY_MS, BACKEND_VERSION_TIMEOUT_MS } from './UpdatesSection';
+import UpdatesSection from './UpdatesSection';
+import { BACKEND_VERSION_RETRY_MS, BACKEND_VERSION_TIMEOUT_MS } from '../../lib/useBackendVersions';
 import { copyText } from '../../lib/clipboard';
+import { resetFactoryVersionStoreForTests } from '../../factory/useFactoryVersion';
+import { fetchFactoryVersion } from '../../factory/factoryVersion';
 
 function neverSettles() { return new Promise(() => {}); }
 
-beforeEach(() => { vi.useFakeTimers(); });
+/* The Factory read is one store for the app run: start each test without an answer. */
+beforeEach(() => { vi.useFakeTimers(); resetFactoryVersionStoreForTests(); });
 afterEach(() => { vi.useRealTimers(); });
 
 async function openDetails() {
@@ -89,10 +97,14 @@ describe('UpdatesSection backend versions (ENG-3291)', () => {
 
   it('shows Unavailable, not Loading…, while the backend is stopped', async () => {
     healthMock.impl = vi.fn(() => Promise.resolve({ status: 'ok', server_version: '0.26.10.5.2', anton_version: '2.26.10.5.1' }));
+    /* The shared Factory read runs whatever the backend's state, and a
+       stopped backend fails it. */
+    fetchFactoryVersion.mockResolvedValueOnce({ kind: 'failed' });
     render(<UpdatesSection serverOnline={false} footer={null} />);
     await act(async () => {});
     await openDetails();
-    expect(screen.getAllByText('Unavailable')).toHaveLength(2);
+    // Server, Agent and Factory: /health is not read while the backend is stopped.
+    expect(screen.getAllByText('Unavailable')).toHaveLength(3);
     expect(screen.queryByText('Loading…')).toBeNull();
     expect(healthMock.impl).not.toHaveBeenCalled();
   });

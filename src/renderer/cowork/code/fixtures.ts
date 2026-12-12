@@ -10,6 +10,8 @@ import type {
   ProjectFolder,
   ProjectResource,
   RecoveryPlan,
+  RepositoryCloneRequest,
+  RepositoryCloneStop,
   SkillLibraryItem,
   WorkspaceInspection,
   WorkspaceModeOptions,
@@ -664,7 +666,9 @@ export function getCodeFixtureApi() {
       path, exists: true, is_directory: true, is_git: true, repository_root: path,
       branch: 'staging', revision: '91ef52ea6f3ab14d', dirty: false,
     }),
-    projects: async () => ({ items: copy(projects) }),
+    projects: async () => ({ items: copy(projects), unified_projects: true }),
+    legacyProject: async (id: string) => ({ id }),
+    consumeProjectImportNotice: async () => ({ count: 0 }),
     project: async (id: string) => copy(projects.find((item) => item.id === id) || projects[0]),
     projectFolders: async (id: string) => ({
       items: (projects.find((item) => item.id === id)?.folders || []).map((folder) => ({
@@ -715,6 +719,16 @@ export function getCodeFixtureApi() {
       computer_id: null, default_branch: folder.base_branch, checkout_strategy: 'worktree',
       commands: folder.commands,
     }),
+    /* A clone answers the new checkout's row at once, so a fixture run never
+       reaches the sidecar, and there is never a running clone to stop. */
+    cloneResource: async (body: RepositoryCloneRequest): Promise<ProjectResource> => {
+      const name = body.source_url.replace(/[\\/]+$/, '').replace(/\.git$/i, '').split(/[/:]/).filter(Boolean).at(-1) || 'repository';
+      return {
+        kind: 'repository', id: body.id, name, source_url: body.source_url, local_path: `${body.parent_path}/${name}`,
+        computer_id: null, default_branch: 'main', checkout_strategy: 'worktree', commands: [],
+      };
+    },
+    stopClone: async (): Promise<RepositoryCloneStop> => ({ stopped: false }),
     createProject: async (body: Pick<CodeProject, 'name' | 'resources' | 'skill_sources' | 'connections' | 'environment' | 'default_engine_id' | 'default_model' | 'permission_mode'>) => {
       const created: CodeProject = {
         schema_version: 2, id: `project-${Date.now()}`, ...body,
@@ -733,7 +747,15 @@ export function getCodeFixtureApi() {
       projects = projects.map((item) => item.id === id ? { ...item, ...body, updated_at: NOW } : item);
       return copy(projects.find((item) => item.id === id) || projects[0]);
     },
-    deleteProject: async (id: string) => { projects = projects.filter((item) => item.id !== id); },
+    deleteProject: async (id: string) => {
+      if (sessions.some((item) => item.project_id === id)) throw new Error('Project has coding tasks');
+      projects = projects.map((item) => item.id === id ? {
+        ...item, resources: [], folders: [], connections: [], skill_sources: [], playbook: null,
+        environment: { variables: {}, port_names: ['PORT'] }, default_engine_id: 'codex',
+        default_model: DEFAULT_CODING_AGENT_MODEL, default_reasoning_effort: null,
+        permission_mode: 'supervised', default_workspace_mode: null,
+      } : item);
+    },
     skillLibrary: async () => skillLibraryPage(),
     skillDocument: async (itemId: string, selectedPath?: string) => {
       const item = skillItems.find((candidate) => candidate.id === itemId);

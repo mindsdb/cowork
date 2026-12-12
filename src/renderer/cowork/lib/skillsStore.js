@@ -78,7 +78,7 @@ export async function reloadSkills({ afterCurrent = false } = {}) {
       }
       _skills = data.skills;
       _canShare = data.canShare === true;
-      _skillNames = new Set(_skills.map((s) => s.label).filter(Boolean));
+      _skillNames = new Set(_skills.filter((s) => s.factoryOnly !== true).map((s) => s.label).filter(Boolean));
       _catalogueStatus = 'loaded';
       return { ok: true, skills: _skills };
     } catch (error) {
@@ -133,7 +133,7 @@ export function useSkills() {
 }
 
 /**
- * React hook: stable Set of known skill label strings, rebuilt once per reload.
+ * React hook: stable Set of chat skill labels, rebuilt once per reload.
  * Prefer this over useSkills() when you only need label membership (e.g. for
  * mention highlighting) — all consumers share one Set instead of each building
  * their own inside a useMemo.

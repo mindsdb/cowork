@@ -1,0 +1,107 @@
+import { authFetch, BASE } from '../api';
+import { parseRefusalBody } from '../lib/httpRefusal';
+import type { FlowAgent, WorkKind } from '../../../shared/factory-contract';
+
+export type { WorkKind };
+
+export interface WorkItemRepository {
+  resource_id: string;
+  repo: string;
+  base_branch: string;
+  branch_created_at: string | null;
+}
+
+export interface WorkItemPart {
+  label: string;
+  behavior: string;
+  repository_ids: string[];
+  low_hours: number;
+  high_hours: number;
+  session_id: string | null;
+  branch: string | null;
+  ticket_ref: string | null;
+  state: 'proposed' | 'running' | 'done' | 'failed' | 'merged' | 'dropped';
+  agent_step: string | null;
+}
+
+export interface WorkItem {
+  id: string;
+  number: number;
+  item_type: 'work_item' | 'todo';
+  title: string;
+  state: 'draft' | 'in_progress' | 'done' | 'dropped' | 'combined';
+  flow_step: FlowAgent | null;
+  agent_step: string | null;
+  project_id: string;
+  sources: { provider: 'linear' | 'github'; ref: string; url: string }[];
+  origin: { page_id: string | null; session_id: string | null; url: string | null; line: number | null } | null;
+  repositories: WorkItemRepository[];
+  work_kind: WorkKind | null;
+  owner_user_id: string;
+  session_ids: string[];
+  parts_requested: number | null;
+  parts: WorkItemPart[];
+  branch: string | null;
+  prs: {
+    repo: string;
+    number: number;
+    branch: string;
+    session_id: string;
+    linked_by: 'branch' | 'user';
+    merge_after: string[];
+    state: 'draft' | 'open' | 'merged' | 'closed';
+    ci: 'pending' | 'passing' | 'failing' | 'none';
+  }[];
+  priority: 0 | 1 | 2 | 3 | 4;
+  due: string | null;
+  notes_page_id: string | null;
+  mode: 'manual' | 'auto';
+  prompts: { text: string; session_id: string; saved_at: string }[];
+  combined_into: string | null;
+  combined_from: string[];
+  snoozed_until: string | null;
+  created_at: string;
+  updated_at: string;
+  closed_reason: 'done' | 'dropped' | null;
+}
+
+export interface WorkItemPatch {
+  title?: string;
+  priority?: WorkItem['priority'];
+  due?: string | null;
+  work_kind?: WorkKind;
+  repositories?: { resource_id: string; base_branch?: string | null }[];
+}
+
+export class WorkItemPatchError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string | null,
+    readonly body: unknown,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'WorkItemPatchError';
+  }
+}
+
+/** Omitted fields keep their values. An empty repository selection clears the list. */
+export async function patchWorkItem(id: string, patch: WorkItemPatch): Promise<WorkItem> {
+  const response = await authFetch(`${BASE}/factory/work-items/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(patch),
+  });
+  if (!response.ok) {
+    const text = await response.text().catch(() => '');
+    const refusal = parseRefusalBody(text);
+    const { body, message } = refusal;
+    let code = response.headers.get('X-Cowork-Reason') ?? refusal.code;
+    if (body && typeof body === 'object' && 'error' in body && typeof body.error === 'string') {
+      code ??= body.error;
+    }
+    if (message === 'work_item_not_found' || message === 'signed_in_account_required') code ??= message;
+    throw new WorkItemPatchError(response.status, code, body, message || code || `HTTP ${response.status}`);
+  }
+  return response.json();
+}

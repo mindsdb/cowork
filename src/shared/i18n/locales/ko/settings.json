@@ -5,6 +5,7 @@
     "groups": {
       "General": "일반",
       "Code": "코드",
+      "Factory": "Factory",
       "App": "앱",
       "System": "시스템"
     },
@@ -19,7 +20,14 @@
       "updates": "업데이트",
       "backend": "백엔드",
       "usage": "사용량",
-      "account": "계정"
+      "account": "계정",
+      "factoryNotifications": "알림",
+      "factoryTerminal": "터미널",
+      "factoryRecords": "기록",
+      "factoryWork": "작업",
+      "factoryKinds": "작업 유형",
+      "factoryProjects": "프로젝트",
+      "factoryHealth": "상태"
     }
   },
   "header": {
@@ -374,7 +382,9 @@
       "copilot": "확인 후 적용",
       "copilotHint": "{agent}이(가) 메모리 업데이트를 제안하면 사용자가 확인합니다.",
       "off": "끄기",
-      "offHint": "장기 메모리 업데이트를 사용하지 않습니다."
+      "offHint": "장기 메모리 업데이트를 사용하지 않습니다.",
+      "factoryAutopilotHint": "오토파일럿은 제안된 규칙과 교훈을 검토 대기 상태로 둡니다.",
+      "factoryCopilotHint": "코파일럿은 제안된 메모리 변경을 하나씩 검토하도록 요청합니다."
     },
     "episodic": {
       "title": "에피소드 메모리",
@@ -545,6 +555,22 @@
     "voiceTitle": "음성",
     "voiceHelp": "선택하면 들어 볼 수 있습니다. 새 음성마다 {agent}이(가) 짧은 문장을 말합니다.",
     "zdrSubtitle": "데이터 무보존이 켜져 있는 동안에는 꺼져 있습니다."
+  },
+  "factoryWork": {
+    "title": "작업",
+    "unavailable": "이 버전의 Cowork는 아직 브랜치 접두사 설정을 지원하지 않습니다.",
+    "branches": {
+      "title": "브랜치와 에이전트",
+      "prefix": {
+        "label": "브랜치 접두사",
+        "description": "각 에이전트의 브랜치는 이 접두사로 시작하고, 그 뒤에 티켓과 제목이 붙습니다.",
+        "invalid": "Git에서 이 값을 브랜치 접두사로 쓸 수 없습니다.",
+        "readFailed": "브랜치 접두사를 읽지 못했습니다.",
+        "retry": "다시 시도",
+        "saveFailed": "브랜치 접두사를 저장하지 못했습니다. 다시 시도하세요.",
+        "saved": "저장됨"
+      }
+    }
   },
   "zdrUnknownSubtitle": "지금은 사용할 수 없습니다. 잠시 후 다시 시도해 주세요."
 }

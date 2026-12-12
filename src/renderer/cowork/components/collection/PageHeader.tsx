@@ -15,7 +15,16 @@ import { useTranslation } from '../../../lib/i18n';
 //              Add `title` (and optionally `subtitle`) for a drill-down page
 //              that names itself: the trail sits above the title, the trail
 //              holds only the ancestors (the title is the current page), and
-//              `actions` move beside the title.
+//              `actions` move beside the title. Pass `kicker`, a short label
+//              that names what kind of page this is, or `toolbar`, controls
+//              that would squeeze a long title, or both: they share a row of
+//              its own between the trail and the title, outside the h1, so the
+//              heading's accessible name stays the title alone and the title
+//              keeps the column's full width. The kicker sits at the row's
+//              start and the toolbar at its end, right-aligned and wrapping in
+//              a narrow pane. The row keeps 14 px from the trail and from the
+//              title and 10 px between its items, as the reader boards draw
+//              it.
 //
 // Both shapes own the titlebar-safe inset: paddingTop honours
 // --titlebar-safe-top (set on <main> by the shell) so the header drops below
@@ -50,6 +59,9 @@ export interface PageHeaderProps {
   current?: string;
   onBack?: () => void;
   backLabel?: string;
+  // trail with a title
+  kicker?: ReactNode;
+  toolbar?: ReactNode;
   // both
   actions?: ReactNode;
 }
@@ -57,7 +69,7 @@ export interface PageHeaderProps {
 export function PageHeader({
   title, subtitle,
   crumbs, current, onBack, backLabel: backLabelProp,
-  actions,
+  kicker, toolbar, actions,
 }: PageHeaderProps) {
   const { t } = useTranslation('library');
   const backLabel = backLabelProp ?? t('collection.back');
@@ -91,6 +103,12 @@ export function PageHeader({
         <header className="flex flex-col gap-1.5 shrink-0 min-w-0 pb-5 pt-[max(14px,var(--titlebar-safe-top,0px))]">
           {/* The crumb's own inline padding lines its text up with the title. */}
           <nav aria-label={t('collection.breadcrumb')} className="flex min-w-0 pl-[26px] pr-8">{trail}</nav>
+          {/* The header's 6 px gap and the row's own 8 px margin keep it 14 px
+              from the trail and from the title. */}
+          {(kicker || toolbar) && <div className="my-2 flex flex-wrap items-center justify-between gap-2.5 min-w-0 px-8">
+            {kicker}
+            {toolbar && <div className="ml-auto flex flex-wrap items-center justify-end gap-2.5 min-w-0">{toolbar}</div>}
+          </div>}
           <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 min-w-0 px-8">
             <div className="min-w-0 flex-[1_1_18rem] flex flex-col gap-1">
               <h1 className="s-h1 m-0 text-ink [overflow-wrap:anywhere]">{title}</h1>

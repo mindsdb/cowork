@@ -36,6 +36,81 @@ describe('collection/PageHeader', () => {
     expect(screen.getByRole('button', { name: 'Run now' })).toBeInTheDocument();
   });
 
+  it('trail with a title puts the toolbar in a row of its own between the trail and the title', () => {
+    const { container } = render(
+      <PageHeader
+        crumbs={[{ label: 'Library', onClick: () => {} }]}
+        title="Login flake: the cookie parser throws on an empty Set-Cookie header"
+        subtitle="Written by Build"
+        toolbar={<><button>Read</button><button>Versions</button></>}
+      />,
+    );
+    const header = container.querySelector('header')!;
+    const nav = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    const heading = screen.getByRole('heading', { level: 1 });
+    const row = header.children[1];
+    expect(row).toContainElement(screen.getByRole('button', { name: 'Read' }));
+    expect(row).toContainElement(screen.getByRole('button', { name: 'Versions' }));
+    /* The header's parts in order, so Tab reaches the crumb, then the row's
+       controls, then the title's links. The title's row holds no control. */
+    expect(header.children[0]).toBe(nav);
+    expect(header.children[1]).toBe(row);
+    expect(header.children[2]).toContainElement(heading);
+    expect(header.children).toHaveLength(3);
+    expect(header.children[2].querySelector('button')).toBeNull();
+  });
+
+  it('trail with a title and no toolbar keeps its actions beside the title, with no row above it', () => {
+    const { container } = render(
+      <PageHeader crumbs={[{ label: 'Scheduled Tasks', onClick: () => {} }]} title="Daily digest" actions={<button>Run now</button>} />,
+    );
+    const header = container.querySelector('header')!;
+    expect([...header.children].map(child => child.tagName)).toEqual(['NAV', 'DIV']);
+    expect(header.children[1]).toContainElement(screen.getByRole('heading', { level: 1, name: 'Daily digest' }));
+    expect(header.children[1]).toContainElement(screen.getByRole('button', { name: 'Run now' }));
+  });
+
+  it('trail with a title puts the kicker on its own row between the trail and the h1, outside the heading', () => {
+    render(
+      <PageHeader
+        crumbs={[{ label: 'Library', onClick: () => {} }]}
+        title="Login flake"
+        kicker={<span>Finding</span>}
+      />,
+    );
+    const kicker = screen.getByText('Finding');
+    const heading = screen.getByRole('heading', { level: 1, name: 'Login flake' });
+    const nav = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    expect(heading).not.toContainElement(kicker);
+    expect(nav).not.toContainElement(kicker);
+    expect(nav.compareDocumentPosition(kicker) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(kicker.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('trail with a title and no kicker draws no kicker row', () => {
+    const { container } = render(<PageHeader crumbs={[{ label: 'Library' }]} title="Login flake" />);
+    const header = container.querySelector('header');
+    expect(header?.children).toHaveLength(2);
+  });
+
+  it('trail with a title puts the kicker and the toolbar in one row, the kicker first', () => {
+    const { container } = render(
+      <PageHeader
+        crumbs={[{ label: 'Library', onClick: () => {} }]}
+        title="Login flake"
+        kicker={<span>Finding</span>}
+        toolbar={<button>Read</button>}
+      />,
+    );
+    const header = container.querySelector('header')!;
+    const row = header.children[1];
+    expect(header.children).toHaveLength(3);
+    expect(row).toContainElement(screen.getByText('Finding'));
+    expect(row).toContainElement(screen.getByRole('button', { name: 'Read' }));
+    expect(screen.getByText('Finding').compareDocumentPosition(screen.getByRole('button', { name: 'Read' }))
+      & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('back shape renders a "← label" link that invokes onBack', () => {
     const onBack = vi.fn();
     render(<PageHeader onBack={onBack} backLabel="Skills" current="My skill" />);

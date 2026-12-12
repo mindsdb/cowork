@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import i18n from '../../lib/i18n';
+import { isDirectCodeTask } from '../factory/engineSessions';
 import { codingApi, type CodingSession } from './api';
 import { isAppVisible, subscribeAppVisibility } from './useAppVisible';
 
@@ -112,15 +113,15 @@ export function useCodeTaskList({
       if (activeOnly) {
         items = withKnownArchived((await codingApi.sessions(false)).items, sessionsRef.current);
       }
-      const page = { items: items ?? (await codingApi.sessions(true)).items };
+      const listedTasks = (items ?? (await codingApi.sessions(true)).items).filter(isDirectCodeTask);
       /* An answer applies only when no newer load has applied and none is still
          on its way. So an older poll can't overwrite a newer load, and a newer
          load that fails doesn't discard an older good answer. A dropped answer
          still goes back to its caller. */
       const newerPending = [...pendingLoadsRef.current].some((pending) => pending > generation);
-      if (generation < appliedGenerationRef.current || newerPending) return page.items;
+      if (generation < appliedGenerationRef.current || newerPending) return listedTasks;
       appliedGenerationRef.current = generation;
-      const listed = keepLocalWrites(page.items, before, sessionsRef.current);
+      const listed = keepLocalWrites(listedTasks, before, sessionsRef.current);
       setError('');
       /* Polling returns fresh object identities even when no task changed. Keep
          the existing list in that common case so large histories do not force a

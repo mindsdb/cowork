@@ -169,4 +169,16 @@ describe('useCodeModeLifecycle', () => {
       discoveryFailed: true,
     });
   });
+
+  it.each([false, true])('leaves a Factory turn running on disable (offline: %s)', async (offline) => {
+    const direct = session('direct', 'running');
+    const agent = { ...direct, id: 'factory', factory_owned: true };
+    const rows = [agent, direct];
+    const stopped = { ...direct, status: 'cancelled' as const };
+    const cancel = vi.fn(async () => stopped);
+    const load = offline ? vi.fn().mockRejectedValue(new Error('offline')) : vi.fn().mockResolvedValue(rows);
+    const result = await stopCurrentCodeSessions(rows, load, cancel);
+    expect(cancel.mock.calls).toEqual([[direct.id]]);
+    expect(result.sessions).toEqual([stopped]);
+  });
 });

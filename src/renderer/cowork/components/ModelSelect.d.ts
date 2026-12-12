@@ -3,6 +3,8 @@ import type { CSSProperties, ReactNode } from 'react';
 export interface ModelSelectOption {
   value: string;
   label: string;
+  /** The closed trigger's name for this option, when it differs from the menu row's. */
+  triggerLabel?: string;
   disabled?: boolean;
   /** The wallet or the spent allowance closes the row; an "Add credits" button attaches. */
   locked?: boolean;

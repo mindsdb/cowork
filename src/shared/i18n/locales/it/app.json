@@ -76,7 +76,42 @@
   "deleteTask": {
     "title": "Eliminare questa attività?",
     "message": "La cronologia della conversazione e le eventuali celle del blocco appunti di questa attività verranno rimosse. L’operazione non può essere annullata.",
-    "failed": "Impossibile eliminare questa chat. È tornata nell’elenco; riprova."
+    "failed": "Impossibile eliminare questa chat. È tornata nell’elenco; riprova.",
+    "checkingWork": "Controllo del worktree dell’attività per il lavoro che l’eliminazione farebbe perdere…",
+    "checkFailed": "Cowork non è riuscito a controllare il worktree dell’attività per il lavoro non salvato: {reason}",
+    "notAWorktree": "Git non considera {path} un worktree, quindi l’eliminazione dell’attività rimuove quella cartella e tutto il suo contenuto.",
+    "gitFailed": "Git ha segnalato un errore.",
+    "updateDesktopToCheck": "Aggiorna l’app desktop per controllare il worktree di questa attività. Fino ad allora, se elimini l’attività, il suo worktree e il suo branch restano nel tuo progetto.",
+    "uncommitted": "{count, plural, one {L’eliminazione rimuove # modifica non committata nel worktree dell’attività:} other {L’eliminazione rimuove # modifiche non committate nel worktree dell’attività:}}",
+    "unheldCommits": "{count, plural, one {L’eliminazione rimuove # commit che nessun altro branch contiene:} other {L’eliminazione rimuove # commit che nessun altro branch contiene:}}",
+    "removesWorktreeAndBranch": "L’eliminazione rimuove anche il suo worktree {worktree} e il suo branch {branch}.",
+    "removesWorktree": "L’eliminazione rimuove anche il suo worktree {worktree}.",
+    "removesBranch": "L’eliminazione rimuove anche il suo branch {branch}.",
+    "ignored": "{count, plural, one {Il suo worktree contiene anche # file o cartella che Git ignora:} other {Il suo worktree contiene anche # file o cartelle che Git ignora:}}",
+    "andMore": "e altri {count}",
+    "worktreeNotRemoved": "L’attività è stata eliminata, ma Cowork non è riuscito a rimuovere il suo worktree {worktree}. Il worktree e il suo branch {branch} restano nel tuo progetto.",
+    "worktreeNotRemovedNoBranch": "L’attività è stata eliminata, ma Cowork non è riuscito a rimuovere il suo worktree {worktree}, che resta nel tuo progetto.",
+    "worktreeAndBranchNotRemoved": "L’attività è stata eliminata, ma Cowork non è riuscito a rimuovere né il suo worktree né il suo branch {branch}.",
+    "cleanupStopped": "L’attività è stata eliminata, ma Cowork non è riuscito a finire di ripulire ciò che ha lasciato.",
+    "notAWorktreeKept": "Git non considera {path} un worktree, quindi Cowork ha lasciato quella cartella al suo posto.",
+    "stillRunning": "Claude Code non si è fermato in tempo, quindi Cowork ha lasciato tutto com’era.",
+    "branchNotRemoved": "L’attività è stata eliminata, ma Cowork non è riuscito a rimuovere il suo branch {branch}.",
+    "keptBranchUnheld": "{count, plural, one {L’attività è stata eliminata, ma Cowork ha conservato il suo branch {branch}, perché contiene # commit che nessun altro branch ha.} other {L’attività è stata eliminata, ma Cowork ha conservato il suo branch {branch}, perché contiene # commit che nessun altro branch ha.}}",
+    "keptNewWork": "L’attività è stata eliminata, ma Cowork ha conservato il suo worktree {worktree} e il suo branch {branch}, perché è comparso nuovo lavoro dopo la tua conferma.",
+    "keptNewWorkWorktree": "L’attività è stata eliminata, ma Cowork ha conservato il suo worktree {worktree}, perché è comparso nuovo lavoro dopo la tua conferma.",
+    "keptNewWorkBranch": "L’attività è stata eliminata, ma Cowork ha conservato il suo branch {branch}, perché è comparso nuovo lavoro dopo la tua conferma.",
+    "keptChanges": "{count, plural, one {# file nuovo o modificato: {paths}.} other {# file nuovi o modificati: {paths}.}}",
+    "keptIgnored": "{count, plural, one {# nuovo file o cartella che Git ignora: {paths}.} other {# nuovi file o cartelle che Git ignora: {paths}.}}",
+    "keptCommits": "{count, plural, one {# commit che nessun altro branch contiene: {commits}.} other {# commit che nessun altro branch contiene: {commits}.}}",
+    "keptCommitCount": "{count, plural, one {# commit che nessun altro branch contiene.} other {# commit che nessun altro branch contiene.}}",
+    "leftForUpdate": "L’attività è stata eliminata. Il suo worktree e il suo branch restano nel tuo progetto finché non aggiorni l’app desktop."
+  },
+  "codingFolder": {
+    "link": "Cowork non userà {path}, perché è un collegamento.",
+    "missingProject": "La cartella del progetto {path} non esiste.",
+    "notAFolder": "Cowork non userà {path}, perché non è una cartella.",
+    "badTaskId": "Cowork non può usare l’ID attività «{path}» come nome di cartella.",
+    "badProjectPath": "Cowork non può usare «{path}» come cartella del progetto, perché non è un percorso completo."
   },
   "deleteTurn": {
     "title": "Eliminare questo scambio?",
@@ -247,7 +282,8 @@
       "incompatible": "Il backend ha risposto normalmente, ma è una versione precedente non compatibile; potrebbe non esserci un log degli errori.",
       "credentialClear": "Il backend si è arrestato prima di indicarne il motivo, quindi non c’è alcun log da inviare.",
       "default": "Non è stato ancora acquisito alcun log, quindi non c’è nulla da inviare."
-    }
+    },
+    "crashLog": "Output del backend che si è fermato alle {time}"
   },
   "restartConfirm": {
     "confirm": "Riavvia comunque",
@@ -255,7 +291,9 @@
     "unknownTitle": "Riavviare ora?",
     "unknownBody": "Cowork non riesce a capire se ci sono attività in esecuzione. Il riavvio interrompe tutte le attività in corso.",
     "title": "Interrompere {count, plural, one {# attività in corso} other {# attività in corso}} e riavviare?",
-    "body": "Il riavvio interrompe le attività mentre stanno rispondendo. Puoi riavviare più tardi da Impostazioni o dal banner di aggiornamento."
+    "body": "Il riavvio interrompe le attività mentre stanno rispondendo. Puoi riavviare più tardi da Impostazioni o dal banner di aggiornamento.",
+    "terminalJobsTitle": "Riavviare ora?",
+    "terminalJobs": "{count, plural, one {Una scheda del terminale sta eseguendo un comando. Il riavvio lo interrompe.} other {# schede del terminale stanno eseguendo un comando. Il riavvio li interrompe.}}"
   },
   "bootStatus": {
     "downloading": "Download dell’ultimo aggiornamento…",

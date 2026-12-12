@@ -1,0 +1,116 @@
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
+import { authFetch } from '../../api';
+import { ToastProvider } from '../../components/ui/Toast';
+import { agent, fourGroups } from '../inbox/inboxFixtures';
+import type { InboxSnapshot } from '../inbox/inboxModel';
+import type { WorkspaceLayout } from './workspaceModel';
+import { useFactoryWindow } from './useFactoryWindow';
+
+vi.mock('../../api', () => ({ authFetch: vi.fn(), BASE: 'http://localhost/api/v1' }));
+/* A terminal bridge whose restored count never answers, so no test here toasts. */
+const terminals = vi.hoisted(() => ({ restoredCount: vi.fn(() => new Promise<number | null>(() => {})) }));
+vi.mock('../../../platform/host', async importActual => ({
+  ...await importActual<typeof import('../../../platform/host')>(), userTerminal: terminals,
+}));
+
+class Stream extends EventTarget {
+  onopen?: () => void;
+  onerror?: () => void;
+  close = vi.fn();
+}
+
+let current: InboxSnapshot;
+beforeEach(() => {
+  const base = fourGroups();
+  current = { ...base, sessions: [...base.sessions, agent('conv-1', 'wi_9', { harness: 'anton', name: 'Anton' })] };
+  vi.stubGlobal('EventSource', Stream);
+  vi.mocked(authFetch).mockImplementation(async () => new Response(JSON.stringify(current), { status: 200 }));
+});
+afterEach(() => { vi.resetAllMocks(); vi.unstubAllGlobals(); });
+
+function mount() {
+  return renderHook(() => useFactoryWindow({
+    scope: 'account-1', enabled: true, active: true,
+    bringToFront: vi.fn(), dismissDrawer: vi.fn(), revealSidebar: vi.fn(),
+  }), { wrapper: ToastProvider });
+}
+
+const steps = (layout: WorkspaceLayout, pane = layout.activePane) =>
+  layout.panes[pane].history.map(route => route.id ? `${route.kind}:${route.id}` : route.kind);
+
+const antonAsk = (fields: Partial<Extract<FactoryNotificationTarget, { kind: 'agent' }>> = {}): FactoryNotificationTarget => ({
+  kind: 'agent', workItemId: 'wi_9', sessionId: 'conv-1', askId: 'anton-1', storeEpoch: 1, anton: true, ...fields,
+});
+
+it("opens an Anton agent's ask on the agent's own page as one step, after the views the pane showed", async () => {
+  const { result } = mount();
+  await waitFor(() => expect(result.current.inbox.load.snapshot).not.toBeNull());
+  act(() => result.current.panes.open({ kind: 'workItem', id: 'wi_1' }));
+  act(() => result.current.panes.open({ kind: 'agent', id: 'other-agent' }));
+  const target = antonAsk();
+  act(() => result.current.inbox.showNotification(target));
+  expect(result.current.panes.route).toEqual({ kind: 'agent', id: 'conv-1', notification: target });
+  expect(steps(result.current.panes.layout)).toEqual(['welcome', 'workItem:wi_1', 'agent:other-agent', 'agent:conv-1']);
+  expect(result.current.itemId).toBe('wi_9');
+});
+
+it("opens an Anton agent's ask in the pane that already shows the agent", async () => {
+  const { result } = mount();
+  await waitFor(() => expect(result.current.inbox.load.snapshot).not.toBeNull());
+  act(() => result.current.panes.open({ kind: 'agent', id: 'conv-1' }));
+  act(() => result.current.panes.open({ kind: 'workItem', id: 'wi_1' }, { otherPane: true }));
+  expect(result.current.panes.layout.activePane).toBe(1);
+  const target = antonAsk();
+  act(() => result.current.inbox.showNotification(target));
+  expect(result.current.panes.layout.activePane).toBe(0);
+  expect(result.current.panes.route).toEqual({ kind: 'agent', id: 'conv-1', notification: target });
+  expect(steps(result.current.panes.layout, 0)).toEqual(['welcome', 'agent:conv-1']);
+  expect(steps(result.current.panes.layout, 1)).toEqual(['workItem:wi_1']);
+});
+
+it("opens an Anton agent's ask on its own page when it works on no work item", async () => {
+  const { result } = mount();
+  await waitFor(() => expect(result.current.inbox.load.snapshot).not.toBeNull());
+  act(() => result.current.panes.open({ kind: 'workItem', id: 'wi_1' }));
+  const target = {
+    kind: 'coordinator', projectId: 'p1', sessionId: 'conv-1', askId: 'anton-1', storeEpoch: 1, anton: true,
+  } satisfies FactoryNotificationTarget;
+  act(() => result.current.inbox.showNotification(target));
+  expect(result.current.panes.route).toMatchObject({ kind: 'agent', id: 'conv-1' });
+  expect(steps(result.current.panes.layout)).toEqual(['welcome', 'workItem:wi_1', 'agent:conv-1']);
+});
+
+it("opens an Anton agent's ask clicked before the first snapshot at once, and the snapshot moves nothing after", async () => {
+  let answerRead: () => void = () => {};
+  const read = new Promise<void>(resolve => { answerRead = resolve; });
+  vi.mocked(authFetch).mockImplementation(async () => {
+    await read;
+    return new Response(JSON.stringify(current), { status: 200 });
+  });
+  const { result } = mount();
+  expect(result.current.inbox.load.snapshot).toBeNull();
+  act(() => result.current.inbox.showNotification(antonAsk()));
+  expect(result.current.panes.route).toMatchObject({ kind: 'agent', id: 'conv-1' });
+  act(() => result.current.panes.open({ kind: 'agents' }));
+  await act(async () => { answerRead(); });
+  await waitFor(() => expect(result.current.inbox.load.snapshot).not.toBeNull());
+  expect(result.current.panes.route).toEqual({ kind: 'agents' });
+  expect(steps(result.current.panes.layout)).toEqual(['welcome', 'agent:conv-1', 'agents']);
+});
+
+it('drops the step an Anton ask opened before the first snapshot when that snapshot is from a newer store', async () => {
+  let answerRead: () => void = () => {};
+  const read = new Promise<void>(resolve => { answerRead = resolve; });
+  vi.mocked(authFetch).mockImplementation(async () => {
+    await read;
+    return new Response(JSON.stringify(current), { status: 200 });
+  });
+  const { result } = mount();
+  act(() => result.current.inbox.showNotification(antonAsk({ storeEpoch: 0 })));
+  expect(result.current.panes.route).toMatchObject({ kind: 'agent', id: 'conv-1' });
+  await act(async () => { answerRead(); });
+  await waitFor(() => expect(steps(result.current.panes.layout)).not.toContain('agent:conv-1'));
+  expect(result.current.panes.route).toMatchObject({ kind: 'inbox', listTab: 'open' });
+});

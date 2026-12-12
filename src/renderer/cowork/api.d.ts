@@ -2,15 +2,82 @@
 // members imported from TypeScript are declared — extend as TS callers
 // need more of the surface.
 
+import type { ANSWER_SOURCE_INBOX } from '../../shared/factory-contract';
+import type { ProjectResource } from './code/resourceModels';
+
 export const BASE: string;
+
+/** The Factory sidecar's /factory/projects/{project_id}/connections response. */
+export interface FactoryProjectConnections {
+  connections: { provider: 'github' | 'linear'; name: string }[];
+  repository_connections: Record<string, string | null>;
+  linear_team: string | null;
+}
+
+export type FactoryProjectConnectionsPatch = Partial<FactoryProjectConnections> & {
+  /** API v3 compares this with the saved Linear workspace before applying the patch. */
+  expected_linear_connection?: string | null;
+};
+
+export function fetchFactoryProjectConnections(projectId: string, signal?: AbortSignal): Promise<FactoryProjectConnections>;
+export function updateFactoryProjectConnections(projectId: string, changes: FactoryProjectConnectionsPatch): Promise<FactoryProjectConnections>;
+
+/** A row of GET /projects/: the project's folder is `path`, which a rename moves. */
+export interface ProjectRow {
+  id: string;
+  name: string;
+  path: string;
+  [key: string]: unknown;
+}
+
+/** GET /projects/; rejects when the list can't be read, never answers an empty list for a failure. */
+export function fetchProjectsStrict(signal?: AbortSignal): Promise<ProjectRow[]>;
+
+/** POST /projects/; `repositories` are rows such as a clone's answer. */
+export function createProject(name: string, path?: string, repositories?: readonly ProjectResource[]): Promise<ProjectRow>;
 
 /**
  * fetch() wrapper that attaches the Keycloak Bearer token in web mode (Electron
  * injects the loopback token in main). Use for any direct call to the server.
  */
 export function authFetch(url: string, options?: RequestInit): Promise<Response>;
+/**
+ * GET /api/v1/health, bounded by `timeoutMs`. Any failure answers
+ * `{status: 'offline', anton_available: false}` rather than throwing.
+ */
+export function fetchHealth(options?: { timeoutMs?: number }): Promise<{
+  status?: string;
+  anton_available?: boolean;
+  server_version?: string;
+  anton_version?: string;
+  [key: string]: unknown;
+} | null>;
 export const UI_LOCALE_HEADER: 'X-Cowork-UI-Locale';
 export function withUiLocale<T extends RequestInit>(options?: T): T;
+
+/** Where an answer to a chat's question came from: Factory's Inbox, which
+    includes a work item's page. An answer without one counts as given in the
+    chat's own tab. */
+export type AnswerSource = typeof ANSWER_SOURCE_INBOX;
+
+/** The body of POST /api/v1/responses/answer, past the chat and question it names. */
+export interface ChatAnswer {
+  values?: string[];
+  text?: string;
+  skipped?: boolean;
+}
+
+/** The sidecar took the answer, or why it didn't: the question is gone
+    (404), already answered (409), or refused the answer (400); `error` is any
+    other failure, a stopped request included. */
+export type SubmitAnswerResult = { accepted: true }
+  | { status: 'not_found' | 'already_answered' | 'rejected' | 'error' };
+
+/** POST /api/v1/responses/answer; never throws. */
+export function submitAnswer(
+  conversationId: string, questionId: string, answer: ChatAnswer,
+  options?: { source?: AnswerSource; signal?: AbortSignal },
+): Promise<SubmitAnswerResult>;
 
 /** Per-provider recommended (planning, coding) model id pair. */
 export interface RecommendedModels {
@@ -230,6 +297,30 @@ export function importSharePointFiles(
   projectName: string,
   pick: { connection: string; site: string; driveId: string; folder?: string; itemIds: string[] },
 ): Promise<SharePointImportResult>;
+
+/** One row of GET /projects/{name}/files. `path` is relative to the project's folder. */
+export interface ProjectFileRow {
+  path: string;
+  name: string;
+  size: number;
+  modified: number | null;
+  is_dir: boolean;
+  synthetic?: boolean;
+}
+/** `truncated` when the listing stopped at its cap; the walk lists the shallowest files first. */
+export function listProjectFiles(
+  projectName: string,
+  options?: { forceFresh?: boolean },
+): Promise<{ files: ProjectFileRow[]; truncated?: boolean }>;
+/** One file's result in a project upload's answer (lib/projectUploads.js). */
+export interface ProjectUploadResult {
+  name: string;
+  ok: boolean;
+  size?: number;
+  error?: string;
+}
+/** Keyed by the project's folder name. Throws the route's refusal for a non-2xx answer. */
+export function uploadProjectFiles(projectName: string, files: Iterable<File>): Promise<{ results: ProjectUploadResult[] }>;
 
 export interface LiveAppPreviewLease { id: string; intent: string }
 export function createLiveAppPreview(launchId: string): Promise<LiveAppPreviewLease>;

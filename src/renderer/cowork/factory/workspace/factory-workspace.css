@@ -1,0 +1,381 @@
+/* Factory's side bar, its collapsed rail and its main pane. Rows and rail
+   buttons take Cowork's own .nav-item and .sidebar-rail__btn looks; only the
+   Factory parts live here, all on theme tokens so both themes follow. */
+
+/* Fills the side bar's body like Cowork's Recents, so the footer stays at the bottom. */
+.factory-sidebar {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.factory-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.factory-rail__btn {
+  position: relative;
+}
+
+/* A row whose view is not on this build: dimmed, with no hover, and still focusable for its tooltip. */
+.factory-sidebar .nav-item[aria-disabled="true"],
+.app-sidebar .factory-rail__btn[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+.factory-sidebar .nav-item[aria-disabled="true"]:hover,
+.app-sidebar .factory-rail__btn[aria-disabled="true"]:hover {
+  background: transparent;
+  color: var(--ink-2);
+}
+
+/* A row's count on the rail button's corner, after .sidebar-rail__inbox. */
+.factory-rail__count {
+  position: absolute;
+  top: 1px;
+  right: 0;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--sidebar-bg, var(--surface));
+  border-radius: 999px;
+  font: 600 9.5px/1 var(--font-body);
+  pointer-events: none;
+}
+.factory-rail__count--warning {
+  background: var(--warning);
+  color: var(--surface);
+}
+.factory-rail__count--muted {
+  background: var(--surface-3);
+  color: var(--ink-2);
+}
+
+.factory-workspace {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding-top: var(--titlebar-safe-top, 0px);
+}
+
+/* Each pane's bar: Back and Forward, the breadcrumb, and Split or the
+   split's close at the right end, with the mode switch on the last pane. */
+.factory-workspace__bar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 2px;
+  height: 40px;
+  min-width: 0;
+  padding: 0 8px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--ink);
+  font: 400 13px/1.45 var(--font-sans);
+}
+
+/* The boards' Dark bar sits between the page and the panel surfaces, and the
+   active pane's bar a step lighter; no token holds them. */
+body[data-theme="dark"] .factory-workspace__bar {
+  background: #0B1322;
+}
+body[data-theme="dark"] .factory-workspace__bar[data-active="true"] {
+  background: #0d1627;
+}
+
+.factory-workspace__history {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin-right: 6px;
+}
+
+.factory-workspace__nav {
+  width: 26px;
+  height: 26px;
+  color: var(--ink-2);
+}
+.factory-workspace__nav[data-open="true"] {
+  background: var(--surface-3);
+  color: var(--ink);
+}
+.factory-workspace__nav[aria-disabled="true"] {
+  color: var(--ink-5);
+  cursor: default;
+}
+.factory-workspace__nav[aria-disabled="true"]:hover {
+  background: transparent;
+}
+
+/* Where the pane is: the work item or list as a link, then the view's name. */
+.factory-workspace__crumb {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding-left: 4px;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+/* The work item keeps its name whole, up to 60% of the bar, so a long
+   view name is the part that ends in an ellipsis. */
+.factory-workspace__crumb-link {
+  flex-shrink: 0;
+  max-width: 60%;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--info-text);
+  font: inherit;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.factory-workspace__crumb-link:hover {
+  text-decoration: underline;
+}
+.factory-workspace__crumb-sep {
+  flex: none;
+  color: var(--ink-4);
+}
+.factory-workspace__crumb-here {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+
+/* A view that holds a page edit with unsaved text draws a dot after its name. */
+.factory-workspace__edit-mark {
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  margin-left: 4px;
+  border-radius: 50%;
+  background: var(--ink-2);
+}
+
+/* Forced colors replace a background with the bar's own Canvas, so the dot
+   keeps the text color there. */
+@media (forced-colors: active) {
+  .factory-workspace__edit-mark {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+}
+
+.factory-workspace__bar-end {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.factory-workspace__switch {
+  display: flex;
+  align-items: center;
+}
+
+/* The "Back to" menu: its label, the space beside a step with no state dot, and the keys under the steps. */
+.factory-workspace__menu-label {
+  color: var(--ink-3);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.factory-workspace__menu-space {
+  width: 7px;
+}
+.factory-workspace__menu-step {
+  display: inline-flex;
+  align-items: center;
+}
+.factory-workspace__menu-keys {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.factory-workspace__menu-keys .kbd:not(:first-child) {
+  margin-left: 8px;
+}
+
+/* The page, with the coordinator's panel beside it while it is open. The bar
+   above already cleared the title bar, so neither skips it again. */
+.factory-workspace__body {
+  --titlebar-safe-top: 0px;
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.factory-workspace__panel {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* The coordinator's panel draws its own left border. */
+.factory-workspace__coordinator {
+  display: flex;
+  flex: 0 0 360px;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.factory-start-column {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+  width: 100%;
+  /* The board's 680px column, plus a 24px gutter on each side for a narrow pane. */
+  max-width: 728px;
+  margin: auto;
+  padding: 48px 24px;
+  color: var(--ink);
+  font: 400 13px/1.45 var(--font-sans);
+}
+
+.factory-start-column__title {
+  margin: 0;
+  color: var(--ink);
+  font: 600 26px/1.25 var(--font-display);
+}
+
+.factory-start-column__lead {
+  margin: -4px 0 0;
+  color: var(--ink-3);
+  font-size: 15px;
+}
+
+/* The Inbox's groups sit below a rule, under the side bar's rows. */
+.factory-sidebar__list {
+  /* The 10px inset is the nav list's gutter, so the groups line up with the rows. */
+  margin: 12px 10px 0;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+
+/* The work item in view: a bar on its left, a lighter fill and a heavier
+   title. Under it, indented, its agents and its newest findings, and the one
+   in view carries the same bar. */
+.factory-sidebar .factory-sidebar__item[aria-current] {
+  padding-left: 8px;
+  border-left: 2px solid var(--accent);
+  border-radius: 0 8px 8px 0;
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.factory-sidebar__item[aria-current] .factory-sidebar__item-title {
+  font-weight: 600;
+}
+.factory-sidebar__subrows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 0 4px 14px;
+}
+.factory-sidebar__subrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 10px 0 11px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink-2);
+  font: 400 13px/1.3 var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+.factory-sidebar__subrow:hover {
+  background: var(--ghost-hover);
+  color: var(--ink);
+}
+.factory-sidebar__subrow[aria-current] {
+  padding-left: 9px;
+  border-left: 2px solid var(--accent);
+  border-radius: 0 8px 8px 0;
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
+  font-weight: 600;
+}
+.factory-sidebar__subrow > svg {
+  flex: none;
+  margin: 0 -2px 0 -3px;
+  color: var(--ink-3);
+}
+.factory-sidebar__subrow-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.factory-sidebar__subrow-state {
+  flex: none;
+  margin-left: auto;
+  color: var(--ink-3);
+  font-size: 11.5px;
+}
+.factory-sidebar__findings-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px 2px 11px;
+  color: var(--ink-3);
+  font: 600 11.5px/1.3 var(--font-sans);
+}
+.factory-sidebar__show-all {
+  color: var(--info-text);
+}
+
+/* Both bars and every mounted view share a grid. Repositioning a view keeps its
+   reader, scroll container and Terminal mounted when it moves across the divider. */
+.factory-workspace__grid {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+.factory-workspace__grid[data-split="true"] {
+  grid-template-columns: minmax(0, var(--factory-drag-fraction, var(--factory-pane-fraction))) 5px minmax(0, 1fr);
+}
+.factory-workspace__bar { grid-row: 1; }
+.factory-workspace__panel { grid-row: 2; }
+.factory-workspace__panel[hidden] { display: none; }
+.factory-workspace__panel:focus { outline: none; }
+.factory-workspace__divider, .factory-workspace__terminal-divider {
+  touch-action: none;
+  background: var(--border-01);
+}
+.factory-workspace__divider { grid-row: 1 / -1; grid-column: 2; cursor: col-resize; }
+.factory-workspace__terminal-divider { flex: none; height: 5px; cursor: row-resize; }
+.factory-workspace__divider:is(:hover,:focus-visible),
+.factory-workspace__terminal-divider:is(:hover,:focus-visible) {
+  background: var(--accent);
+  outline: none;
+}
+.factory-workspace__terminal { flex: 0 1 auto; min-height: 0; overflow: auto; }

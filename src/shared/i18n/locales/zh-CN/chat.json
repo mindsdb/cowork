@@ -301,7 +301,7 @@
       "queued": "排队中",
       "remove": "移除附件"
     },
-    "claudeCodeNotDetected": "Claude-Code：未在此电脑上检测到",
+    "claudeCodeNotDetected": "此电脑上未安装 Claude Code",
     "model": {
       "operatorDefaultTitle": "使用运营方设置的模型运行",
       "routerTitle": "自动路由到此账户配置的模型",
@@ -358,7 +358,7 @@
       "fixed": "此任务的项目已固定",
       "none": "无项目"
     },
-    "chooseHarness": "选择运行环境",
+    "agents": "智能体",
     "voiceCall": "语音模式",
     "dictation": {
       "start": "听写",
@@ -405,9 +405,37 @@
     }
   },
   "codingTerminal": {
+    "close": "关闭终端",
+    "closeFailed": "Cowork 无法关闭此终端。请重试。",
+    "relaunchMindsHub": "在 MindsHub 上重新启动",
+    "wrongOrg": "只有在已开通此服务的组织中，才能在 MindsHub 上使用 Claude。请切换到该组织后再使用。",
+    "wrongKeyOrg": "你保存的 MindsHub API 密钥属于其他组织。在 MindsHub 上使用 Claude 需要已开通此服务的组织的密钥。",
+    "retrying": "无法检查 MindsHub 访问权限，正在重试。",
+    "accessEnded": "MindsHub 访问权限已终止。请使用你自己的登录重新启动。",
+    "accessEndedRestart": "Cowork 的本地服务已重新启动，因此此标签页的 MindsHub 访问权限已终止。请在 MindsHub 上重新启动以继续。",
+    "managedLogin": "此电脑或此项目中的 Claude Code 设置要求使用指定的登录方式或提供商。请使用你自己的登录重新启动。",
+    "mintFailed": "Cowork 无法从其本地代理获取会话令牌。请使用你自己的登录重新启动，或重试。",
+    "missingModel": "此任务没有可用的 MindsHub 模型。请使用你自己的登录重新启动。",
+    "mindsHubResumed": "已在 MindsHub 上恢复已保存的对话。",
+    "mindsHubNew": "未找到已保存的对话，已在 MindsHub 上开始新对话。",
+    "mindsHubProject": "此任务没有工作树，已在项目文件夹中通过 MindsHub 重新启动。",
     "unavailable": "此版本不支持内置终端。",
     "couldNotStart": "无法启动 Claude Code。",
-    "exited": "Claude Code 已退出（代码 {code}）。"
+    "updateDesktop": "请更新桌面应用，以使用你自己的登录重新启动此任务。",
+    "oldClaudeCode": "Claude Code {version} 无法重新打开已保存的对话。请将 Claude Code 更新到 {minimum} 或更高版本，然后重新启动此任务。",
+    "notInstalled": "Cowork 在这台电脑上找不到 Claude Code。请先安装它，然后重新启动此任务。",
+    "recordUnreadable": "Cowork 无法读取它的 Claude Code 会话记录 {path}。请将该文件移到别处，下次重新启动时会创建新的记录。",
+    "timedOut": "Claude Code 启动耗时过长。请再次尝试重新启动。",
+    "hostExited": "终端在 Claude Code 启动前就已停止。请再次尝试重新启动。",
+    "stopped": "在 Claude Code 启动之前，重新启动已停止。",
+    "prepareFailed": "Cowork 无法准备重新启动。",
+    "hostError": "终端无法启动 Claude Code。",
+    "exited": "Claude Code 已退出（代码 {code}）。",
+    "relaunchOwn": "使用你自己的登录重新启动",
+    "relaunchOwnHint": "在此任务的文件夹中，使用你自己的登录和设置启动你自己的 Claude Code。",
+    "noticeResumed": "已使用你自己的 Claude Code 登录重新启动，并继续已保存的对话。",
+    "noticeNewNoTranscript": "未找到已保存的对话，因此已使用你自己的 Claude Code 登录在新对话中重新启动。",
+    "noticeNewProjectFolder": "此任务没有 worktree，因此已使用你自己的 Claude Code 登录在项目文件夹的新对话中重新启动。"
   },
   "turnActions": {
     "copy": "复制",

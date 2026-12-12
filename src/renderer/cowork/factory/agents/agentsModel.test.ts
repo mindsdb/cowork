@@ -1,0 +1,206 @@
+import { describe, expect, it } from 'vitest';
+import { agent, minutesAgo, NOW, snapshot, workItem } from '../inbox/inboxFixtures';
+import { MalformedBody } from '../health/parseHelpers';
+import { AGENT_GROUPS, parseInboxSnapshot, type TodayTotals } from '../inbox/inboxModel';
+import {
+  AGENT_HARNESSES, agentsList, canDeleteRecords, countActiveAgents, totalsAreToday, workItemOptions, workItemTitles,
+} from './agentsModel';
+
+const ALL = { work_item_id: null, harness: null };
+
+const rows = [
+  agent('coord', null, { name: 'Coordinator', flow_agent: 'coordinator', group: 'needs_you', state: 'needs_you' }),
+  agent('n1', 'wi_1', { group: 'needs_you', state: 'needs_you', state_since: minutesAgo(2) }),
+  agent('n2', 'wi_2', { group: 'needs_you', state: 'needs_you', state_since: minutesAgo(17) }),
+  agent('w1', 'wi_1', { group: 'working', harness: 'codex_engine', name: 'Review' }),
+  agent('i1', 'wi_2', { group: 'idle', state: 'idle' }),
+  agent('s1', 'wi_3', { group: 'stopped', state: 'stopped' }),
+  agent('e1', 'wi_3', { group: 'ended', state: 'done', state_since: minutesAgo(600) }),
+  agent('e2', 'wi_3', { group: 'ended', state: 'done', state_since: minutesAgo(60) }),
+];
+
+const ids = (list: { session_id: string }[]) => list.map(row => row.session_id);
+
+describe('agentsList', () => {
+  it('groups every agent by its row group, the longest wait first and the latest end first', () => {
+    const list = agentsList(rows, ALL);
+    expect(ids(list.groups.needs_you)).toEqual(['n2', 'n1']);
+    expect(ids(list.groups.working)).toEqual(['w1']);
+    expect(ids(list.groups.idle)).toEqual(['i1']);
+    expect(ids(list.groups.stopped)).toEqual(['s1']);
+    expect(ids(list.groups.ended)).toEqual(['e2', 'e1']);
+    expect(list.total).toBe(7);
+    expect(list.shown).toBe(7);
+  });
+
+  it('pins the coordinator out of the groups and the filters', () => {
+    const list = agentsList(rows, { work_item_id: 'wi_9', harness: 'codex_engine' });
+    expect(ids(list.coordinators)).toEqual(['coord']);
+    for (const group of Object.values(list.groups)) expect(ids(group)).not.toContain('coord');
+    expect(list.total).toBe(7);
+  });
+
+  it('filters by work item and by harness, together', () => {
+    expect(ids(agentsList(rows, { work_item_id: 'wi_1', harness: null }).groups.needs_you)).toEqual(['n1']);
+    const codex = agentsList(rows, { work_item_id: null, harness: 'codex_engine' });
+    expect(codex.shown).toBe(1);
+    expect(ids(codex.groups.working)).toEqual(['w1']);
+    expect(agentsList(rows, { work_item_id: 'wi_2', harness: 'codex_engine' }).shown).toBe(0);
+  });
+
+  it('offers Anton among the harness choices and lists only Anton agents under its filter', () => {
+    expect(AGENT_HARNESSES).toContain('anton');
+    const answer = agent('a1', 'wi_2', { group: 'idle', state: 'idle', harness: 'anton', flow_agent: 'answer', name: 'answer-2' });
+    const anton = agentsList([...rows, answer], { work_item_id: null, harness: 'anton' });
+    expect(anton.shown).toBe(1);
+    expect(ids(anton.groups.idle)).toEqual(['a1']);
+    expect(anton.total).toBe(8);
+    expect(ids(agentsList([...rows, answer], { work_item_id: 'wi_2', harness: 'anton' }).groups.idle)).toEqual(['a1']);
+    expect(agentsList([...rows, answer], { work_item_id: null, harness: 'claude_code' }).groups.idle.map(row => row.session_id))
+      .not.toContain('a1');
+  });
+
+  it('shows no agent for a work item id it has never seen, and keeps that id among the choices', () => {
+    const list = agentsList(rows, { work_item_id: 'wi_gone', harness: null });
+    expect(list.shown).toBe(0);
+    expect(list.total).toBe(7);
+    const titles = workItemTitles(snapshot({ work_items: [workItem(1), workItem(2, { title: 'Add retry' })] }));
+    expect(workItemOptions(rows, titles, 'wi_gone')).toEqual([
+      { id: 'wi_2', title: 'Add retry' },
+      { id: 'wi_3', title: null },
+      { id: 'wi_gone', title: null },
+      { id: 'wi_1', title: 'Work item 1' },
+    ]);
+  });
+});
+
+describe('countActiveAgents', () => {
+  it('counts working and needs-you agents, never the coordinator, an idle, a stopped or an ended one', () => {
+    expect(countActiveAgents(rows)).toBe(3);
+    expect(countActiveAgents([rows[0]])).toBe(0);
+    expect(countActiveAgents([rows[4], rows[5], rows[6]])).toBe(0);
+  });
+});
+
+describe('canDeleteRecords', () => {
+  it('takes a stopped or ended agent, and no agent that runs, an idle one included', () => {
+    const deletable = AGENT_GROUPS.filter(group => canDeleteRecords(agent('a1', 'wi_1', { group })));
+    expect(deletable).toEqual(['stopped', 'ended']);
+    /* Failed and Interrupted sit in Stopped. */
+    expect(canDeleteRecords(agent('f1', 'wi_1', { group: 'stopped', state: 'failed', line_code: 'failed_exit' }))).toBe(true);
+    expect(canDeleteRecords(agent('i1', 'wi_1', { group: 'idle', state: 'idle' }))).toBe(false);
+  });
+});
+
+describe('the snapshot parts the Agents list reads', () => {
+  /* A SessionRow as the sidecar sends it: a Claude Code agent whose managed
+     settings block Cowork's hooks, waiting outside Cowork. */
+  const body = {
+    epoch: 1, as_of_seq: 4,
+    sessions: [{
+      session_id: 's1', project_id: 'p1', work_item_id: 'wi_1', name: 'build-1', harness: 'claude_code', flow_agent: 'build',
+      pick: { model: 'claude-opus-5-5', effort: 'high' }, conversation_count: 2, background_tasks: 1, recurring_crons: 1,
+      pending_wakeups: 1, permission_mode: 'acceptEdits', state: 'waiting_outside', state_since: minutesAgo(3),
+      last_signal_at: minutesAgo(3), launched_at: minutesAgo(160), launch_seq: 41, trust_step: true, owes_start_line: true,
+      watch_level: 'agent_list', watch_cause: 'managed_hooks_only', tools_cause: 'sideload_flags',
+      line_code: 'waiting_outside',
+      line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: 'CI on PR #815', until: minutesAgo(-10) },
+      action_code: 'open_terminal', group: 'idle', watch_codes: ['asks_in_terminal', 'chat_unavailable'],
+      watch_action_code: 'open_terminal', records_deleted: true,
+    }],
+    session_costs: [{
+      session_id: 's1', usd_priced: 3_100_000, unpriced_requests: 0, usd_list: 3_400_000, working_seconds: 2520,
+      served_by: ['claude-opus-5-5'], cost_unavailable: false,
+    }],
+    today: { since: minutesAgo(600), usd_priced: 4_210_000, unpriced_requests: 0, working_seconds: 7500 },
+  };
+
+  it('reads every session field, the costs and today', () => {
+    const parsed = parseInboxSnapshot(body);
+    expect(parsed.sessions[0]).toMatchObject({
+      recurring_crons: 1, permission_mode: 'acceptEdits', conversation_count: 2, harness: 'claude_code', state: 'waiting_outside',
+      line_code: 'waiting_outside', watch_cause: 'managed_hooks_only', tools_cause: 'sideload_flags', launched_at: minutesAgo(160),
+      watch_codes: ['asks_in_terminal', 'chat_unavailable'], watch_action_code: 'open_terminal',
+      records_deleted: true, launch_seq: 41, trust_step: true, owes_start_line: true,
+    });
+    expect(parsed.session_costs[0].usd_priced).toBe(3_100_000);
+    expect(parsed.today?.working_seconds).toBe(7500);
+  });
+
+  it('reads a sidecar without the new fields as their defaults', () => {
+    const older: Record<string, unknown> = { ...body.sessions[0] };
+    delete older.recurring_crons;
+    delete older.permission_mode;
+    delete older.launched_at;
+    delete older.records_deleted;
+    delete older.launch_seq;
+    delete older.trust_step;
+    delete older.owes_start_line;
+    delete older.tools_cause;
+    const parsed = parseInboxSnapshot({ epoch: 1, as_of_seq: 4, sessions: [older] });
+    expect(parsed.sessions[0].recurring_crons).toBe(0);
+    expect(parsed.sessions[0].tools_cause).toBeNull();
+    expect(parsed.sessions[0].records_deleted).toBe(false);
+    expect(parsed.sessions[0].launch_seq).toBeNull();
+    expect(parsed.sessions[0].trust_step).toBe(false);
+    expect(parsed.sessions[0].owes_start_line).toBe(false);
+    expect(parseInboxSnapshot({ epoch: 1, as_of_seq: 4, sessions: [{ ...older, launch_seq: null }] }).sessions[0].launch_seq).toBeNull();
+    expect(parsed.sessions[0].permission_mode).toBeNull();
+    expect(parsed.sessions[0].launched_at).toBeNull();
+    expect(parsed.session_costs).toEqual([]);
+    expect(parsed.today).toBeNull();
+  });
+
+  it("reads an Anton agent's row and its deleted chat's line", () => {
+    const anton = { ...body.sessions[0], harness: 'anton', flow_agent: 'answer', state: 'done', group: 'ended', line_code: 'chat_deleted',
+      pick: { model: 'claude-sonnet-5-5', effort: null }, watch_level: 'full', watch_cause: null, watch_codes: [],
+      action_code: null, watch_action_code: null };
+    expect(parseInboxSnapshot({ ...body, sessions: [anton] }).sessions[0]).toMatchObject({
+      harness: 'anton', state: 'done', group: 'ended', line_code: 'chat_deleted',
+    });
+  });
+
+  it('reads a harness, state, watch cause, tools cause or line code a newer sidecar adds as null, and leaves out a newer watch code', () => {
+    const newer = {
+      ...body.sessions[0], harness: 'gemini_cli', state: 'paused', watch_cause: 'hooks_paused', tools_cause: 'plugins_blocked',
+      line_code: 'paused', watch_codes: ['asks_in_terminal', 'chat_unavailable', 'diff_unavailable'],
+    };
+    expect(parseInboxSnapshot({ ...body, sessions: [newer] }).sessions[0]).toMatchObject({
+      harness: null, state: null, watch_cause: null, tools_cause: null, line_code: null, watch_codes: ['asks_in_terminal', 'chat_unavailable'],
+    });
+  });
+
+  it('reads a null tools cause as null', () => {
+    expect(parseInboxSnapshot({ ...body, sessions: [{ ...body.sessions[0], tools_cause: null }] }).sessions[0].tools_cause).toBeNull();
+  });
+
+  it('fails on a field there with the wrong type', () => {
+    expect(() => parseInboxSnapshot({ ...body, sessions: [{ ...body.sessions[0], recurring_crons: 'two' }] }))
+      .toThrow(MalformedBody);
+    expect(() => parseInboxSnapshot({ ...body, sessions: [{ ...body.sessions[0], launched_at: 1_700_000_000 }] }))
+      .toThrow(MalformedBody);
+    expect(() => parseInboxSnapshot({ ...body, sessions: [{ ...body.sessions[0], launch_seq: '41' }] }))
+      .toThrow(MalformedBody);
+    expect(() => parseInboxSnapshot({ ...body, sessions: [{ ...body.sessions[0], tools_cause: true }] }))
+      .toThrow(MalformedBody);
+    expect(() => parseInboxSnapshot({ ...body, session_costs: [{ ...body.session_costs[0], usd_priced: '3.10' }] }))
+      .toThrow(MalformedBody);
+  });
+});
+
+describe('totalsAreToday', () => {
+  const totals = (since: Date): TodayTotals => ({ since: since.toISOString(), usd_priced: 0, unpriced_requests: 0, working_seconds: 0 });
+  const midnight = new Date(NOW);
+  midnight.setHours(0, 0, 0, 0);
+
+  it("holds the totals for today only while they count from this Mac's last midnight", () => {
+    expect(totalsAreToday(totals(midnight), NOW)).toBe(true);
+    const earlier = new Date(midnight);
+    earlier.setDate(earlier.getDate() - 1);
+    expect(totalsAreToday(totals(earlier), NOW)).toBe(false);
+    /* Once the next midnight passes, the same totals are yesterday's. */
+    const tomorrow = new Date(midnight);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    expect(totalsAreToday(totals(midnight), tomorrow.getTime() + 60_000)).toBe(false);
+  });
+});

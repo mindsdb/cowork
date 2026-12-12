@@ -1,0 +1,417 @@
+/*
+ * The reader's side of the tray: a selection becomes an anchor on the
+ * version the reader shows, each note's passage is marked wherever the
+ * resolver finds it, with its row's number after it, and the keys h, n, ]
+ * and Cmd+Enter act while the reader has focus. The marks never change the
+ * page's DOM text (see trayMarks.ts). A MutationObserver draws them again
+ * whenever MarkdownContent replaces the nodes they covered, as a diagram does
+ * when it finishes drawing, and a ResizeObserver places the numbers again
+ * when the page's lines wrap anew, or when the header above the page in the
+ * reader's column grows or shrinks and moves the page. The selection toolbar
+ * and an open note box follow such a move too. The marks carry nothing a
+ * screen reader reads: a CSS highlight has no semantics, and the numbers'
+ * layer is aria-hidden. The tray panel is the accessible route to each
+ * note's passage and words, since its rows list the quote, the file:line and
+ * the note.
+ */
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import { TRAY_NOTE_MAX_CHARS, type TrayAnchor, type TrayNote, type TraySendRow } from '../../../../shared/factory-contract';
+import { useTranslation } from '../../../lib/i18n';
+import Button from '../../components/ui/Button';
+import Kbd from '../../components/ui/Kbd';
+import { acceptsFactoryShortcut } from '../keys/factoryKeys';
+import { anchorFromRange, readRenderedSegments, resolveAnchor } from './anchorResolver';
+import { paintMarkNumbers, trayMarkLayer, type NumberedMark } from './trayMarks';
+import { placeNote, type TrayPlacement, type TrayPlacements } from './trayModel';
+import { offsetsToRange, rangeToOffsets } from './traySelection';
+import { SendThreads, type PlacedThread } from './SendThreads';
+import './tray.css';
+
+/* What the page hands the reader to attach its tray. */
+export interface ReaderTray {
+  /* The page the notes belong to. The reader attaches the tray only while it
+     shows this page. */
+  pageId: string;
+  /* False while Cowork reconnects: h and n do nothing, and the selection
+     toolbar stays hidden. */
+  connected: boolean;
+  notes: readonly TrayNote[];
+  sends?: readonly TraySendRow[];
+  onResolveSend?: (sendId: string) => Promise<boolean>;
+  onOpenVersion?: (version: number) => void;
+  threadTarget?: { sendId: string; seq: number } | null;
+  /* Resolves true once the highlight is saved. */
+  onHighlight: (anchor: TrayAnchor) => Promise<boolean>;
+  /* Resolves true once the note is saved. */
+  onNote: (anchor: TrayAnchor, note: string) => Promise<boolean>;
+  onToggle: () => void;
+  /* Cmd+Enter. The tray decides whether a send can start. */
+  onSend: () => void;
+  /* Every note's placement on the version the reader rendered, sent again
+     whenever one changes. */
+  onPlaced: (placements: TrayPlacements) => void;
+}
+
+interface Position {
+  top: number;
+  left: number;
+}
+
+/* An open note box. `id` names each box the user opened, so a box that
+   moves keeps its typed words and a box opened again starts empty. */
+interface NoteBoxState {
+  id: number;
+  pageId: string;
+  anchor: TrayAnchor;
+  at: Position;
+}
+
+const NOTE_BOX_WIDTH = 380;
+const TOOLBAR_HEIGHT = 40;
+
+interface UseReaderTrayArgs {
+  /* Null while the reader shows a page without a tray or another page. */
+  tray: ReaderTray | null;
+  pageId: string;
+  version: number | undefined;
+  text: string;
+  ready: boolean;
+  scrollRef: RefObject<HTMLDivElement | null>;
+  bodyRef: RefObject<HTMLDivElement | null>;
+}
+
+function placementKey(byNote: ReadonlyMap<string, TrayPlacement>): string {
+  return JSON.stringify(Array.from(byNote));
+}
+
+/* A range's place in the scroll container, for the toolbar above it and the
+   note box under it. */
+function positionOf(container: HTMLElement | null, range: Range): { top: number; bottom: number; left: number } {
+  if (!container || typeof range.getBoundingClientRect !== 'function') return { top: 0, bottom: 0, left: 0 };
+  const box = container.getBoundingClientRect();
+  const rect = range.getBoundingClientRect();
+  return {
+    top: rect.top - box.top + container.scrollTop,
+    bottom: rect.bottom - box.top + container.scrollTop,
+    left: Math.max(0, Math.min(rect.left - box.left + container.scrollLeft, container.clientWidth - NOTE_BOX_WIDTH)),
+  };
+}
+
+/* The note box's place: 8 px under the range, from its left edge. */
+function belowRange(container: HTMLElement | null, range: Range): Position {
+  const at = positionOf(container, range);
+  return { top: at.bottom + 8, left: at.left };
+}
+
+/* Where a note box for `anchor` goes now, under the passage the reader
+   finds for it, or null when the page no longer holds the passage. */
+function placeUnder(body: HTMLElement, container: HTMLElement | null, anchor: TrayAnchor): Position | null {
+  const { rendered, segments } = readRenderedSegments(body);
+  const found = resolveAnchor(anchor, rendered);
+  const range = found.outcome === 'found' || found.outcome === 'moved' ? offsetsToRange(segments, found) : null;
+  return range && belowRange(container, range);
+}
+
+function sameRange(a: Range, b: Range): boolean {
+  return a.startContainer === b.startContainer && a.startOffset === b.startOffset
+    && a.endContainer === b.endContainer && a.endOffset === b.endOffset;
+}
+
+/* The window's selection when it covers some of the page, or null. */
+function selectedRange(body: HTMLElement | null): Range | null {
+  const selection = window.getSelection();
+  if (!body || !selection || selection.isCollapsed || selection.rangeCount === 0) return null;
+  const range = selection.getRangeAt(0);
+  return range.intersectsNode(body) ? range : null;
+}
+
+export function useReaderTray({ tray, pageId, version, text, ready, scrollRef, bodyRef }: UseReaderTrayArgs) {
+  const latest = useRef(tray);
+  useLayoutEffect(() => { latest.current = tray; });
+  const [noteBox, setNoteBox] = useState<NoteBoxState | null>(null);
+  const [toolbar, setToolbar] = useState<Position | null>(null);
+  const attached = tray !== null && version !== undefined;
+  const connected = tray?.connected ?? false;
+  // A note box belongs to the page it opened on.
+  if (noteBox && (!attached || noteBox.pageId !== pageId)) setNoteBox(null);
+  /* While Cowork reconnects nothing follows the selection, so a toolbar kept
+     from before would come back over a selection that may be gone. The
+     selection is read again on reconnect. */
+  if (toolbar && (!attached || !connected)) setToolbar(null);
+  /* The note box on screen, for a save that answers after the box closed. */
+  const openBox = useRef<NoteBoxState | null>(null);
+  useLayoutEffect(() => { openBox.current = noteBox; });
+  const opened = useRef(0);
+  const numbersRef = useRef<HTMLDivElement>(null);
+
+  const notes = tray?.notes ?? null;
+  const sends = tray?.sends;
+  const [threadTops, setThreadTops] = useState<ReadonlyMap<string, number | null>>(new Map());
+  const pending = noteBox?.anchor ?? null;
+  useLayoutEffect(() => {
+    const body = bodyRef.current;
+    if (!body || !ready || !notes || version === undefined) return;
+    const layer = trayMarkLayer();
+    let reported: string | null = null;
+    let numbered: NumberedMark[] = [];
+    let firstRanges = new Map<string, Range | null>();
+    /* The numbers sit in their own layer beside the page, so the text
+       readRenderedText reads never holds them. */
+    const numbers = numbersRef.current;
+    const container = scrollRef.current;
+    const placeNumbers = () => {
+      if (numbers && container) paintMarkNumbers(numbers, container, numbered);
+      const tops = new Map(Array.from(firstRanges, ([id, range]) =>
+        [id, range === null ? null : positionOf(container, range).top] as const));
+      setThreadTops(previous => previous.size === tops.size && Array.from(tops).every(([id, top]) => previous.get(id) === top)
+        ? previous : tops);
+    };
+    const paint = () => {
+      const { rendered, segments } = readRenderedSegments(body);
+      const byNote = new Map<string, TrayPlacement>();
+      numbered = [];
+      notes.forEach((note, index) => {
+        const placement = placeNote(note.anchor, rendered);
+        byNote.set(note.note_id, placement);
+        if (placement.outcome !== 'found' && placement.outcome !== 'moved') return;
+        const range = offsetsToRange(segments, placement);
+        if (range) numbered.push({ range, number: index + 1 });
+      });
+      const open = pending && resolveAnchor(pending, rendered);
+      const pendingRange = open && (open.outcome === 'found' || open.outcome === 'moved')
+        ? offsetsToRange(segments, open) : null;
+      const sentRanges: Range[] = [];
+      firstRanges = new Map();
+      for (const send of sends ?? []) {
+        if (send.state === 'returned' || send.page_id !== pageId) continue;
+        const passages = send.passages?.filter(passage => passage.anchor.page_id === pageId) ?? [];
+        passages.forEach((passage, index) => {
+          // A note may move before it is sent. When identical quotes remain,
+          // choose the one nearest the line the writer actually received.
+          const sentAnchor = { ...passage.anchor, block_line: passage.line, version: passage.resolved_version };
+          const placed = resolveAnchor(sentAnchor, rendered);
+          const range = 'start' in placed ? offsetsToRange(segments, placed) : null;
+          if (range) sentRanges.push(range);
+          if (index === 0) firstRanges.set(send.send_id, range);
+        });
+      }
+      layer.paint(numbered.map(mark => mark.range), pendingRange, sentRanges);
+      placeNumbers();
+      const key = placementKey(byNote);
+      if (key !== reported) {
+        reported = key;
+        latest.current?.onPlaced({ pageId, version, byNote });
+      }
+    };
+    paint();
+    const observer = new MutationObserver(paint);
+    observer.observe(body, { childList: true, subtree: true, characterData: true });
+    /* The numbers sit at places in the scroll container, so a header above
+       the page that grows, as when an alert or a file's line shows in it,
+       moves the page under them without a new size for the page itself. */
+    const resized = typeof ResizeObserver === 'function' ? new ResizeObserver(placeNumbers) : null;
+    resized?.observe(body);
+    if (body.parentElement && body.parentElement !== container) resized?.observe(body.parentElement);
+    return () => {
+      observer.disconnect();
+      resized?.disconnect();
+      layer.clear();
+      numbers?.replaceChildren();
+    };
+  }, [notes, sends, pending, pageId, version, text, ready, bodyRef, scrollRef]);
+
+  function selectedAnchor(range: Range): TrayAnchor | null {
+    const body = bodyRef.current;
+    if (!body || version === undefined) return null;
+    const { rendered, segments } = readRenderedSegments(body);
+    const offsets = rangeToOffsets(segments, range);
+    return offsets ? anchorFromRange(rendered, offsets, { page_id: pageId, version }) : null;
+  }
+
+  useEffect(() => {
+    if (!attached || !connected) return;
+    const follow = () => {
+      const range = selectedRange(bodyRef.current);
+      if (!range) {
+        setToolbar(null);
+        return;
+      }
+      const at = positionOf(scrollRef.current, range);
+      setToolbar({ top: Math.max(0, at.top - TOOLBAR_HEIGHT), left: at.left });
+    };
+    /* Once Cowork reconnects, the toolbar shows over a selection that is
+       still there, though no selectionchange came. */
+    follow();
+    document.addEventListener('selectionchange', follow);
+    /* A header above the page that grows moves the selection without a
+       selectionchange, so the toolbar follows the page's column too. */
+    const column = bodyRef.current?.parentElement;
+    const resized = column && column !== scrollRef.current && typeof ResizeObserver === 'function'
+      ? new ResizeObserver(follow) : null;
+    if (column) resized?.observe(column);
+    return () => {
+      document.removeEventListener('selectionchange', follow);
+      resized?.disconnect();
+    };
+  }, [attached, connected, bodyRef, scrollRef]);
+
+  /* A header above the page that grows or shrinks moves the passage under
+     an open note box, so the box follows it, as the toolbar follows the
+     selection. It keeps its id, so the words typed in it stay. */
+  const boxId = noteBox?.id ?? null;
+  const boxAnchor = noteBox?.anchor ?? null;
+  useEffect(() => {
+    const body = bodyRef.current;
+    const column = body?.parentElement;
+    if (boxId === null || !boxAnchor || !body || !column || column === scrollRef.current
+      || typeof ResizeObserver !== 'function') return;
+    const follow = () => {
+      const at = placeUnder(body, scrollRef.current, boxAnchor);
+      if (!at) return;
+      setNoteBox(box => box?.id === boxId && (box.at.top !== at.top || box.at.left !== at.left) ? { ...box, at } : box);
+    };
+    const resized = new ResizeObserver(follow);
+    resized.observe(column);
+    return () => resized.disconnect();
+  }, [boxId, boxAnchor, bodyRef, scrollRef]);
+
+  /* Saves the selection as a highlight, and clears the selection once the
+     save succeeds, unless the user selected something else meanwhile. */
+  function highlight(): boolean {
+    const current = latest.current;
+    if (!current?.connected) return false;
+    const range = selectedRange(bodyRef.current);
+    const anchor = range && selectedAnchor(range);
+    if (!range || !anchor) return false;
+    const was = range.cloneRange();
+    void current.onHighlight(anchor).then(saved => {
+      const now = selectedRange(bodyRef.current);
+      if (saved && now && sameRange(now, was)) window.getSelection()?.removeAllRanges();
+    });
+    return true;
+  }
+
+  function openNote(): boolean {
+    if (!latest.current?.connected) return false;
+    const range = selectedRange(bodyRef.current);
+    const anchor = range && selectedAnchor(range);
+    if (!range || !anchor) return false;
+    setToolbar(null);
+    opened.current += 1;
+    setNoteBox({ id: opened.current, pageId, anchor, at: belowRange(scrollRef.current, range) });
+    return true;
+  }
+
+  function closeNote() {
+    setNoteBox(null);
+    scrollRef.current?.focus({ preventScroll: true });
+  }
+
+  /* ] takes Option, since German, Italian, Spanish and French Mac layouts
+     type it with Option, and Chromium reports it as ']' with altKey set.
+     h and n read their letter as Factory's other letter keys do
+     (FactoryKeysHost): Caps Lock still counts, and Shift or Option leaves
+     the key alone. */
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const current = latest.current;
+    if (!current || !acceptsFactoryShortcut(event.nativeEvent)) return;
+    const command = event.metaKey || event.ctrlKey;
+    if (event.key === 'Enter' && command && !event.altKey && !event.shiftKey) {
+      event.preventDefault();
+      current.onSend();
+      return;
+    }
+    if (command) return;
+    if (event.key === ']') {
+      event.preventDefault();
+      current.onToggle();
+      return;
+    }
+    if (event.altKey || event.shiftKey) return;
+    const letter = event.key.toLowerCase();
+    if ((letter === 'h' && highlight()) || (letter === 'n' && openNote())) event.preventDefault();
+  }
+
+  const containerProps = attached ? { tabIndex: 0, 'data-reader-tray': '', onKeyDown } : {};
+  const overlay = attached && <>
+    <div ref={numbersRef} aria-hidden="true" className="library-tray-mark-numbers" />
+    {toolbar && connected && !noteBox && <SelectionToolbar at={toolbar} onHighlight={highlight} onNote={openNote} />}
+    {noteBox && <NoteBox key={noteBox.id} state={noteBox} connected={connected} onClose={closeNote}
+      onAdd={async note => {
+        const saved = await (latest.current?.onNote(noteBox.anchor, note) ?? Promise.resolve(false));
+        /* A save that answers after its box closed, as when the page changed,
+           leaves the user's selection and focus where they are now. A box
+           that moved meanwhile keeps its id, so it still closes. */
+        if (saved && openBox.current?.id === noteBox.id) {
+          window.getSelection()?.removeAllRanges();
+          closeNote();
+        }
+        return saved;
+      }} />}
+  </>;
+  const placed: PlacedThread[] = [];
+  for (const send of sends ?? []) {
+    if (send.page_id !== pageId || send.state === 'returned') continue;
+    const first = send.passages?.find(passage => passage.anchor.page_id === pageId);
+    const top = threadTops.get(send.send_id);
+    if (first && top !== undefined) placed.push({ send, first, top });
+  }
+  const threads = tray && placed.length > 0 ? <SendThreads threads={placed} tray={tray} /> : null;
+  return { containerProps, overlay, threads };
+}
+
+function SelectionToolbar({ at, onHighlight, onNote }: { at: Position; onHighlight: () => void; onNote: () => void }) {
+  const { t } = useTranslation('factory');
+  /* A press on the toolbar keeps the page's selection, which the buttons act on. */
+  const keepSelection = (event: { preventDefault: () => void }) => event.preventDefault();
+  return <div role="toolbar" aria-label={t('tray.toolbar.label')} className="library-tray-toolbar" tabIndex={-1}
+    style={{ top: at.top, left: at.left }} onMouseDown={keepSelection}>
+    <button type="button" onClick={onHighlight}>{t('tray.toolbar.highlight')}<Kbd>h</Kbd></button>
+    <button type="button" onClick={onNote}>{t('tray.toolbar.note')}<Kbd>n</Kbd></button>
+  </div>;
+}
+
+interface NoteBoxProps {
+  state: NoteBoxState;
+  /* False while Cowork reconnects, which holds Add note back. */
+  connected: boolean;
+  onClose: () => void;
+  onAdd: (note: string) => Promise<boolean>;
+}
+
+/* The note box under a selection: the quote, the note and Add note. */
+function NoteBox({ state, connected, onClose, onAdd }: NoteBoxProps) {
+  const { t } = useTranslation('factory');
+  const [note, setNote] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const field = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { field.current?.focus({ preventScroll: true }); }, []);
+  const quote = state.anchor.end_quote === null ? state.anchor.quote : `${state.anchor.quote}…${state.anchor.end_quote}`;
+  async function add() {
+    setSaving(true);
+    setFailed(false);
+    const saved = await onAdd(note.trim());
+    setSaving(false);
+    if (!saved) setFailed(true);
+  }
+  /* Esc from the box bubbles to the wrapper, which only catches it. */
+  return <div role="presentation" className="contents" onKeyDown={event => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopPropagation();
+    onClose();
+  }}>
+    <div role="dialog" aria-label={t('tray.noteBox.label')} className="library-tray-note"
+      style={{ top: state.at.top, left: state.at.left }}>
+      <p className="library-tray-note__quote">{quote}</p>
+      <textarea ref={field} aria-label={t('tray.noteBox.note')} value={note} maxLength={TRAY_NOTE_MAX_CHARS}
+        onChange={event => setNote(event.target.value)} />
+      {failed && <p role="alert" className="library-tray-note__error">{t('tray.noteBox.failed')}</p>}
+      <div className="library-tray-note__actions">
+        <Button size="sm" variant="primary" disabled={saving || !connected || !note.trim()} onClick={add}>
+          {t(saving ? 'tray.noteBox.adding' : 'tray.noteBox.add')}</Button>
+      </div>
+    </div>
+  </div>;
+}

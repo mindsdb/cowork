@@ -83,7 +83,7 @@ vi.mock('./ArtifactViewerHeader', () => ({ ArtifactViewerHeader: () => null }));
 vi.mock('./workspace/ArtifactRevisionBar', () => ({ ArtifactRevisionBar: () => null }));
 vi.mock('../ui/Modal', () => ({ Modal: ({ children }) => <div>{children}</div> }));
 vi.mock('../ConfirmModal', () => ({ ConfirmModal: () => null }));
-// Stands in for the comment inbox: one button that addresses a thread.
+// Stands in for the Comments panel: one button that addresses a thread.
 vi.mock('./ArtifactViewerBody', () => ({
   ArtifactViewerBody: ({ review, preview }) => (
     <div>

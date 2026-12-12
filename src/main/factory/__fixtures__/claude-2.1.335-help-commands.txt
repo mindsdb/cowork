@@ -1,0 +1,52 @@
+# Claude Code 2.1.335 owns this text: the Commands section of its
+# `claude --help`, copied as it printed it. launch-args.test.ts reads each
+# command name and alias from it. Refresh it from a newer claude --help.
+Commands:
+  agents [options]                      Manage background agents
+  attach <id|name>                      Open a background session in this
+                                        terminal. <id> is the short id that
+                                        `claude --bg` prints and `claude agents`
+                                        lists. Part of the session name works
+                                        too
+  auth                                  Manage authentication
+  auto-mode                             Inspect or reset auto mode configuration
+  doctor                                Check the health of your Claude Code
+                                        installation. Reads settings files in
+                                        the current directory without a trust
+                                        prompt.
+  gateway [options]                     Run the enterprise auth/telemetry
+                                        gateway
+  import [options] [source]             Import config from another AI coding
+                                        agent into Claude Code
+  install [options] [target]            Install the Claude Code native build.
+                                        Use [target] to pick a version (stable,
+                                        latest, or a version number)
+  logs <id|name>                        Print a background session's recent
+                                        terminal output
+  mcp                                   Configure and manage MCP servers
+  plugin|plugins                        Manage Claude Code plugins
+  purge [options] [path]                Delete a project's Claude Code data
+                                        (transcripts, tasks, file history, and
+                                        its entry in ~/.claude.json) from this
+                                        computer only
+  respawn [options] [id]                Restart a background session, or all of
+                                        them with --all, so it runs the current
+                                        Claude Code version
+  rm <id>                               If it's safe, remove a background
+                                        session from the list and delete its
+                                        worktree. Its conversation is kept:
+                                        `claude --resume` lists it. Works on
+                                        sessions that have already exited
+  setup-token                           Set up a long-lived authentication token
+                                        (requires Claude subscription)
+  stop|kill <id>                        Stop a background session. Its
+                                        conversation is kept: `claude attach
+                                        <id>` opens it again, `claude --resume`
+                                        works once it is stopped
+  ultrareview [options] [target]        Run a cloud-hosted multi-agent code
+                                        review of the current branch (or a PR
+                                        number / base branch) and print the
+                                        findings
+  update|upgrade                        Check for updates and install if
+                                        available; package-manager installs
+                                        update through the package manager

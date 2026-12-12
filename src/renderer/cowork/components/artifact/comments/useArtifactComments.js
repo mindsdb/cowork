@@ -38,7 +38,7 @@ const reasonFor = (e, action) => (!e?.message || isNetworkError(e) ? failed(acti
 // clears it at once.
 export const COMMENTS_ERROR_MS = 6000;
 // Marking read is housekeeping: it retries quietly a few times, then waits
-// for the next open of the inbox.
+// until the Comments panel opens again.
 const MARK_READ_RETRIES = 3;
 const MARK_READ_RETRY_MS = 4000;
 

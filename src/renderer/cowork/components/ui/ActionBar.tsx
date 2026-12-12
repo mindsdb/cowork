@@ -6,7 +6,8 @@
 //
 // A decision with three answers of rising commitment (Deny · Always allow ·
 // Allow once) adds a ghost `tertiary` on the left; the secondary then takes
-// the outlined treatment, so emphasis steps ghost → outline → filled.
+// the outlined treatment, so emphasis steps ghost → outline → filled. A
+// secondary the design draws bordered with no tertiary sets `outlined`.
 //
 // The overflow trigger trails the primary, as ComposerLip already placed it,
 // so the menu opens flush with the bar's trailing edge (`align="end"`). Bars
@@ -49,6 +50,9 @@ export interface ActionSpec {
   expanded?: boolean;
   /** `submit` when the bar sits inside a form the action submits. */
   type?: 'button' | 'submit';
+  /** A secondary the design draws bordered beside the primary takes the
+   *  outlined treatment, as it does beside a tertiary. */
+  outlined?: boolean;
 }
 
 export type ActionBarSize = 'xs' | 'sm' | 'md';
@@ -132,7 +136,7 @@ export function ActionBar({
     <div className={cn(barVariants({ size, align }), className)} {...rest}>
       {leading && <div className="min-w-0 flex-1">{leading}</div>}
       {tertiary && <ActionButton action={tertiary} size={size} variant={tertiary.tone === 'danger' ? 'danger' : 'subtle'} />}
-      {secondary && <ActionButton action={secondary} size={size} variant={secondary.tone === 'danger' ? 'danger' : tertiary ? 'default' : 'subtle'} />}
+      {secondary && <ActionButton action={secondary} size={size} variant={secondary.tone === 'danger' ? 'danger' : tertiary || secondary.outlined ? 'default' : 'subtle'} />}
       {primary && <ActionButton action={primary} size={size} variant={primary.tone === 'danger' ? 'danger-solid' : 'primary'} />}
       {items.length > 0 && (
         <Menu

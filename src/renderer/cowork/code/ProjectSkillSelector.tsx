@@ -61,6 +61,7 @@ export function ProjectSkillSelector({
   error,
   onChange,
   onOpenSkills,
+  leavingDisabled = false,
 }: {
   items: SkillLibraryItem[];
   selected: ProjectSkillSource[];
@@ -68,6 +69,8 @@ export function ProjectSkillSelector({
   error: string;
   onChange: (sources: ProjectSkillSource[]) => void;
   onOpenSkills: () => void;
+  /** Holds the button that leaves for Skills, as while a clone runs. */
+  leavingDisabled?: boolean;
 }) {
   const { t } = useTranslation('code');
   const [query, setQuery] = useState('');
@@ -194,7 +197,7 @@ export function ProjectSkillSelector({
         ) : (
           <div className="code-project-skill-picker__message code-project-skill-picker__empty">
             <span>{query.trim() ? t('skills.view.noMatch') : t('projectSkills.empty')}</span>
-            {!query.trim() && <Button size="sm" variant="subtle" onClick={onOpenSkills}>{t('projectSkills.openSkills')}</Button>}
+            {!query.trim() && <Button size="sm" variant="subtle" disabled={leavingDisabled} onClick={onOpenSkills}>{t('projectSkills.openSkills')}</Button>}
           </div>
         )}
 

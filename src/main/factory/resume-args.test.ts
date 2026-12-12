@@ -1,0 +1,283 @@
+import { describe, expect, expectTypeOf, it } from 'vitest';
+import type { ClaudeRelaunchAnswer } from '../../shared/factory-contract';
+import {
+  buildClaudeFreshArgs,
+  buildClaudeResumeArgs,
+  buildRelaunchArgs,
+  resumePermissionMode,
+  type ClaudeFreshArgsInput,
+  type ClaudeResumeArgsInput,
+  type RelaunchArgsInput,
+} from './resume-args';
+import type { TranscriptMode } from './transcript-mode';
+
+const FOLDER = '/Users/tester/.cowork/factory/sessions/9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23';
+const HARNESS_ID = '3b2f6a9e-1c44-4d5e-9e8a-6f0b2a1c7d55';
+const NEW_ID = '0b6c9d1e-2f3a-4b5c-8d6e-7f8091a2b3c4';
+const FILE_FLAGS = [
+  '--settings', `${FOLDER}/settings.json`,
+  '--mcp-config', `${FOLDER}/mcp.json`,
+  '--plugin-dir', `${FOLDER}/plugin`,
+  '--append-system-prompt-file', `${FOLDER}/memory.md`,
+];
+
+function resume(overrides: Partial<ClaudeResumeArgsInput> = {}): ClaudeResumeArgsInput {
+  return {
+    name: 'build-12b', harnessSessionId: HARNESS_ID, sessionFolder: FOLDER, resumeEffort: null, resumeModel: null,
+    ultracode: false, permissionMode: null, extraDirs: [], coworkTools: 'flags', ...overrides,
+  };
+}
+
+function resumeArgs(overrides: Partial<ClaudeResumeArgsInput> = {}): readonly string[] {
+  const result = buildClaudeResumeArgs(resume(overrides));
+  if (!result.ok) throw new Error(`refused: ${result.refused}`);
+  return result.args;
+}
+
+function fresh(overrides: Partial<ClaudeFreshArgsInput> = {}): ClaudeFreshArgsInput {
+  return {
+    name: 'build-12b', harnessSessionId: NEW_ID, sessionFolder: FOLDER, model: null, effort: null, ultracode: false,
+    permissionMode: null, extraDirs: [], coworkTools: 'flags', ...overrides,
+  };
+}
+
+function answer(overrides: Partial<ClaudeRelaunchAnswer> = {}): ClaudeRelaunchAnswer {
+  return {
+    session_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', launch_seq: 42, name: 'build-12b', flow_agent: 'build',
+    work_item_id: 'wi_12', harness: 'claude_code', harness_session_id: HARNESS_ID, cwd: '/w/main', worktree: 'wt_1', extra_dirs: ['/w/other'], extra_folders: [],
+    model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, resume_effort: 'high', resume_model: null, permission_pick: null,
+    permission_mode: null, conversation_empty: false, memory_md: '', plugin_skills: [], sideload_locked: false, tab_open: true, ports: {},
+    start_line: null, trust_step: false, ask_first: false, plan_approved: false, pick_hint: null, ...overrides,
+  };
+}
+
+describe('buildClaudeResumeArgs', () => {
+  it('resumes the conversation with the name, the four session-file flags and each extra folder, and no model', () => {
+    expect(resumeArgs({ resumeEffort: 'high', permissionMode: 'acceptEdits', extraDirs: ['/w/one', '/w/two'] })).toEqual([
+      '--name', 'build-12b',
+      '--resume', HARNESS_ID,
+      ...FILE_FLAGS,
+      '--effort', 'high',
+      '--permission-mode', 'acceptEdits',
+      '--add-dir', '/w/one',
+      '--add-dir', '/w/two',
+    ]);
+  });
+
+  it('passes no model, no new session id, no start line and no --', () => {
+    const args = resumeArgs({ resumeEffort: 'max', ultracode: true, permissionMode: 'default', extraDirs: ['/w/one'] });
+    for (const flag of ['--model', '--session-id', '--']) expect(args).not.toContain(flag);
+    expect(args.at(-2)).toBe('--add-dir');
+  });
+
+  it('passes no effort and no Ultracode once an event reported another level', () => {
+    const result = buildClaudeResumeArgs(resume({ resumeEffort: null, ultracode: true }));
+    expect(result).toEqual({ ok: true, ultracode: 'off', args: ['--name', 'build-12b', '--resume', HARNESS_ID, ...FILE_FLAGS] });
+  });
+
+  it('carries Ultracode with the resume effort: as --effort ultracode at xhigh, else in settings.json', () => {
+    const xhigh = buildClaudeResumeArgs(resume({ resumeEffort: 'xhigh', ultracode: true }));
+    expect(xhigh).toMatchObject({ ok: true, ultracode: 'effort_flag' });
+    expect(xhigh.ok && xhigh.args.slice(-2)).toEqual(['--effort', 'ultracode']);
+    const high = buildClaudeResumeArgs(resume({ resumeEffort: 'high', ultracode: true }));
+    expect(high).toMatchObject({ ok: true, ultracode: 'settings' });
+    expect(high.ok && high.args.slice(-2)).toEqual(['--effort', 'high']);
+    expect(buildClaudeResumeArgs(resume({ resumeEffort: 'high', ultracode: false }))).toMatchObject({ ok: true, ultracode: 'off' });
+  });
+
+  it('refuses a resume effort the CLI does not take', () => {
+    expect(buildClaudeResumeArgs(resume({ resumeEffort: 'ultracode' }))).toEqual({ ok: false, refused: 'effort' });
+  });
+
+  it('throws on a value desktop main made wrong', () => {
+    expect(() => buildClaudeResumeArgs(resume({ harnessSessionId: 'not-a-uuid' }))).toThrow('--resume needs a lowercase UUID');
+    expect(() => buildClaudeResumeArgs(resume({ extraDirs: ['relative'] }))).toThrow();
+    expect(() => buildClaudeResumeArgs(resume({ sessionFolder: 'relative' }))).toThrow();
+  });
+});
+
+describe('buildClaudeFreshArgs', () => {
+  it("starts a new session with the agent's current model and effort, and no start line", () => {
+    const result = buildClaudeFreshArgs(fresh({ model: 'opus', effort: 'high', permissionMode: 'default', extraDirs: ['/w/one'] }));
+    expect(result).toEqual({
+      ok: true,
+      ultracode: 'off',
+      args: [
+        '--name', 'build-12b', '--session-id', NEW_ID, ...FILE_FLAGS,
+        '--model', 'opus', '--effort', 'high', '--permission-mode', 'default', '--add-dir', '/w/one',
+      ],
+    });
+  });
+
+  it('carries Ultracode with the effort, per the carrier, and not without one', () => {
+    const xhigh = buildClaudeFreshArgs(fresh({ effort: 'xhigh', ultracode: true }));
+    expect(xhigh).toMatchObject({ ok: true, ultracode: 'effort_flag' });
+    expect(xhigh.ok && xhigh.args.slice(-2)).toEqual(['--effort', 'ultracode']);
+    expect(buildClaudeFreshArgs(fresh({ effort: 'high', ultracode: true }))).toMatchObject({ ok: true, ultracode: 'settings' });
+    expect(buildClaudeFreshArgs(fresh({ effort: null, ultracode: true }))).toMatchObject({ ok: true, ultracode: 'off' });
+  });
+
+  it('refuses a model the go would refuse', () => {
+    expect(buildClaudeFreshArgs(fresh({ model: '-p' }))).toEqual({ ok: false, refused: 'model' });
+  });
+});
+
+const NO_MODE: TranscriptMode = { kind: 'none' };
+const UNREADABLE: TranscriptMode = { kind: 'unreadable' };
+const inTranscript = (mode: string): TranscriptMode => ({ kind: 'mode', mode });
+
+describe('resumePermissionMode', () => {
+  it.each([
+    /* The agent's own pick always wins. */
+    ['acceptEdits', inTranscript('default'), 'default', 'acceptEdits'],
+    ['plan', NO_MODE, null, 'plan'],
+    ['acceptEdits', UNREADABLE, null, 'acceptEdits'],
+    /* Claude Code's manual mode, from the transcript, comes back as default. */
+    [null, inTranscript('default'), null, 'default'],
+    [null, inTranscript('manual'), null, 'default'],
+    /* The transcript wins over the hook: Shift+Tab fires no hook. */
+    [null, inTranscript('default'), 'acceptEdits', 'default'],
+    [null, inTranscript('acceptEdits'), 'default', null],
+    [null, inTranscript('auto'), null, null],
+    /* With no transcript entry, the hook's value decides. */
+    [null, NO_MODE, 'default', 'default'],
+    [null, NO_MODE, 'acceptEdits', null],
+    [null, NO_MODE, null, null],
+    /* An unreadable transcript may hide a Shift+Tab into manual mode, so it
+       comes back as default whatever the hook said. */
+    [null, UNREADABLE, 'acceptEdits', 'default'],
+    [null, UNREADABLE, null, 'default'],
+  ] as const)('pick %s, transcript %j, hook %s: %s', (pick, transcriptMode, hookMode, expected) => {
+    expect(resumePermissionMode({ pick, transcriptMode, hookMode })).toBe(expected);
+  });
+});
+
+describe('buildRelaunchArgs', () => {
+  it('takes only a Claude Code answer, whose conversation id is never null', () => {
+    expectTypeOf<RelaunchArgsInput['answer']>().toEqualTypeOf<ClaudeRelaunchAnswer>();
+    expectTypeOf<RelaunchArgsInput['answer']['harness_session_id']>().toEqualTypeOf<string>();
+  });
+
+  it.each([false, true])('leaves out the sideload flags under the lock for a resume and a fresh session (empty %s)', (empty) => {
+    const result = buildRelaunchArgs({
+      answer: answer({ conversation_empty: empty }), sessionFolder: FOLDER, transcriptMode: NO_MODE, newHarnessSessionId: NEW_ID, coworkTools: 'local_entry', extraFolders: [],
+    });
+    if (!result.ok) throw new Error(result.refused);
+    expect(result.args).not.toContain('--plugin-dir');
+    expect(result.args).not.toContain('--mcp-config');
+    expect(result.args).toContain('--settings');
+    expect(result.args).toContain('--append-system-prompt-file');
+  });
+
+  it('resumes the newest conversation when it holds history, as one /resume or /branch opened does before its first turn', () => {
+    const result = buildRelaunchArgs({ answer: answer(), sessionFolder: FOLDER, transcriptMode: inTranscript('default'), newHarnessSessionId: NEW_ID, coworkTools: 'flags', extraFolders: [] });
+    expect(result).toEqual({
+      ok: true, fresh: false, harnessSessionId: HARNESS_ID, ultracode: 'off', permissionMode: 'default',
+      args: ['--name', 'build-12b', '--resume', HARNESS_ID, ...FILE_FLAGS, '--effort', 'high', '--permission-mode', 'default', '--add-dir', '/w/other'],
+    });
+  });
+
+  it("passes the model the user picked after the last turn as --model, since --resume takes the last reply's", () => {
+    const picked = buildRelaunchArgs({
+      answer: answer({ resume_model: 'claude-sonnet-5-5', model: 'claude-sonnet-5-5' }), sessionFolder: FOLDER,
+      transcriptMode: NO_MODE, newHarnessSessionId: NEW_ID, coworkTools: 'flags', extraFolders: [],
+    });
+    if (!picked.ok) throw new Error(picked.refused);
+    expect(picked.args.slice(0, 6)).toEqual(['--name', 'build-12b', '--resume', HARNESS_ID, '--settings', `${FOLDER}/settings.json`]);
+    expect(picked.args).toContain('--model');
+    expect(picked.args[picked.args.indexOf('--model') + 1]).toBe('claude-sonnet-5-5');
+    const kept = buildRelaunchArgs({ answer: answer({ resume_model: null }), sessionFolder: FOLDER, transcriptMode: NO_MODE, newHarnessSessionId: NEW_ID, coworkTools: 'flags', extraFolders: [] });
+    if (!kept.ok) throw new Error(kept.refused);
+    expect(kept.args).not.toContain('--model');
+    expect(buildRelaunchArgs({
+      answer: answer({ resume_model: '--dangerously-skip-permissions' }), sessionFolder: FOLDER, transcriptMode: NO_MODE, newHarnessSessionId: NEW_ID, coworkTools: 'flags', extraFolders: [],
+    })).toEqual({ ok: false, refused: 'model' });
+  });
+
+  it("starts a fresh session under the new id when the newest conversation is empty, as after /clear with no turn, at the row's resume effort", () => {
+    const result = buildRelaunchArgs({
+      answer: answer({ conversation_empty: true, permission_pick: 'plan', effort: 'high', resume_effort: 'low' }), sessionFolder: FOLDER,
+      transcriptMode: NO_MODE, newHarnessSessionId: NEW_ID, coworkTools: 'flags', extraFolders: [],
+    });
+    expect(result).toEqual({
+      ok: true, fresh: true, harnessSessionId: NEW_ID, ultracode: 'off', permissionMode: 'plan',
+      args: [
+        '--name', 'build-12b', '--session-id', NEW_ID, ...FILE_FLAGS,
+        '--model', 'claude-sonnet-5-5', '--effort', 'low', '--permission-mode', 'plan', '--add-dir', '/w/other',
+      ],
+    });
+  });
+
+  it("passes no effort and no Ultracode to a fresh session once an event cleared the row's resume effort", () => {
+    /* The pick's effort is the launch's level after an /effort change, which
+       no hook reports, so passing it would undo the user's level. */
+    const result = buildRelaunchArgs({
+      answer: answer({ conversation_empty: true, effort: 'high', ultracode: true, resume_effort: null }), sessionFolder: FOLDER,
+      transcriptMode: NO_MODE, newHarnessSessionId: NEW_ID, coworkTools: 'flags', extraFolders: [],
+    });
+    expect(result).toMatchObject({ ok: true, fresh: true, ultracode: 'off' });
+    expect(result.ok && result.args).not.toContain('--effort');
+  });
+
+  it('answers the --permission-mode its list carries, and null when it carries none', () => {
+    const cases = [
+      answer({ permission_pick: 'acceptEdits' }),
+      answer({ permission_mode: 'default' }),
+      answer({ permission_mode: 'acceptEdits' }),
+      answer({ conversation_empty: true, permission_pick: 'plan' }),
+      answer({ conversation_empty: true }),
+    ];
+    for (const relaunch of cases) {
+      const result = buildRelaunchArgs({ answer: relaunch, sessionFolder: FOLDER, transcriptMode: NO_MODE, newHarnessSessionId: NEW_ID, coworkTools: 'flags', extraFolders: [] });
+      if (!result.ok) throw new Error(`refused: ${result.refused}`);
+      const at = result.args.indexOf('--permission-mode');
+      expect(result.permissionMode).toBe(at < 0 ? null : result.args[at + 1]);
+    }
+  });
+
+  it("falls back to the hook's mode when the transcript has no entry, and passes default when it could not be read", () => {
+    const result = buildRelaunchArgs({
+      answer: answer({ permission_mode: 'default' }), sessionFolder: FOLDER, transcriptMode: NO_MODE, newHarnessSessionId: NEW_ID, coworkTools: 'flags', extraFolders: [],
+    });
+    expect(result.ok && result.args).toContain('--permission-mode');
+    const none = buildRelaunchArgs({
+      answer: answer({ permission_mode: 'default' }), sessionFolder: FOLDER, transcriptMode: inTranscript('acceptEdits'), newHarnessSessionId: NEW_ID, coworkTools: 'flags', extraFolders: [],
+    });
+    expect(none.ok && none.args).not.toContain('--permission-mode');
+    const unread = buildRelaunchArgs({
+      answer: answer({ permission_mode: 'acceptEdits' }), sessionFolder: FOLDER, transcriptMode: UNREADABLE, newHarnessSessionId: NEW_ID, coworkTools: 'flags', extraFolders: [],
+    });
+    expect(unread).toMatchObject({ ok: true, permissionMode: 'default' });
+  });
+
+  it("says where Ultracode goes from the resume effort, so settings.json carries it only while that is set", () => {
+    const withEffort = buildRelaunchArgs({
+      answer: answer({ ultracode: true, resume_effort: 'high' }), sessionFolder: FOLDER, transcriptMode: NO_MODE, newHarnessSessionId: NEW_ID, coworkTools: 'flags', extraFolders: [],
+    });
+    expect(withEffort).toMatchObject({ ok: true, ultracode: 'settings' });
+    const cleared = buildRelaunchArgs({
+      answer: answer({ ultracode: true, resume_effort: null }), sessionFolder: FOLDER, transcriptMode: NO_MODE, newHarnessSessionId: NEW_ID, coworkTools: 'flags', extraFolders: [],
+    });
+    expect(cleared).toMatchObject({ ok: true, ultracode: 'off' });
+    expect(cleared.ok && cleared.args).not.toContain('--effort');
+  });
+
+  it.each([false, true])("passes the Project's extra folders after the worktrees, and none the list no longer names (empty conversation: %s)", (empty) => {
+    const tail = (extraFolders: readonly string[]) => {
+      const result = buildRelaunchArgs({
+        answer: answer({ conversation_empty: empty }), sessionFolder: FOLDER, transcriptMode: NO_MODE, newHarnessSessionId: NEW_ID, extraFolders, coworkTools: 'flags',
+      });
+      if (!result.ok) throw new Error(result.refused);
+      return result.args.slice(result.args.indexOf('--add-dir'));
+    };
+    expect(tail(['/notes', '/prompts'])).toEqual(['--add-dir', '/w/other', '--add-dir', '/notes', '--add-dir', '/prompts']);
+    expect(tail(['/prompts'])).toEqual(['--add-dir', '/w/other', '--add-dir', '/prompts']);
+    expect(tail([])).toEqual(['--add-dir', '/w/other']);
+  });
+
+  it('refuses what the builders refuse', () => {
+    expect(buildRelaunchArgs({
+      answer: answer({ resume_effort: 'turbo' as ClaudeRelaunchAnswer['resume_effort'] }), sessionFolder: FOLDER, transcriptMode: NO_MODE, newHarnessSessionId: NEW_ID, coworkTools: 'flags', extraFolders: [],
+    })).toEqual({ ok: false, refused: 'effort' });
+  });
+});

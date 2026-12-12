@@ -1,0 +1,95 @@
+import { expect, it } from 'vitest';
+import i18n, { changeLocale } from '../../../lib/i18n';
+import type { FactoryAgentHit, FactoryMessageHit, FactoryPageHit, FactorySearchHit, FactoryWorkItemHit } from '../../../../shared/factory-contract';
+import type { ModelPickerSource } from '../../lib/modelPickerOptions';
+import { searchGroups } from './searchRows';
+import { parseFactorySearchResponse } from './searchResponse';
+
+const item: FactoryWorkItemHit = {
+  type: 'work_item', id: 'wi_1', number: 1, title: 'Restore tests', state: 'in_progress', item_type: 'work_item',
+  work_kind: 'pr_review', flow_step: 'start_work', agent_step: null, needs_you: false, running: false,
+  created_at: '2026-12-01T12:00:00Z', updated_at: '2026-12-06T15:00:00Z', snoozed_until: null,
+};
+const page: FactoryPageHit = {
+  type: 'page', id: 'pg1', title: 'Onboarding', kind: 'source', writer: null, work_item_title: null,
+};
+const message: FactoryMessageHit = {
+  type: 'message', id: 'msg1', title: 'Status', sender_id: 's1', sender_name: 'Build', recipient_name: 'user',
+  work_item_title: null, created_at: item.created_at,
+};
+function rows(hits: FactorySearchHit[], locale = 'en', models?: ModelPickerSource[]) {
+  return searchGroups(hits, i18n.getFixedT(locale, 'factory'), locale, models).flatMap(group => group.items);
+}
+
+it('shares the Inbox standing and first-agent rules for idle and draft work', () => {
+  expect(rows([item])[0].subtitle).toMatch(/ · Idle$/);
+  expect(rows([{ ...item, state: 'draft' }])[0].subtitle).toBe('PR review · PR review · Draft');
+});
+
+it.each(['done', 'combined', 'dropped'] as const)('shows %s without treating the last edit as a closure date', state => {
+  const before = rows([{ ...item, state }])[0].subtitle;
+  expect(before).toBe('PR review · ' + i18n.t('state.' + state, { ns: 'factoryInbox' }));
+  expect(rows([{ ...item, state, updated_at: '2026-12-07T18:30:00Z' }])[0].subtitle).toBe(before);
+});
+
+it('identifies the actual Library writer, using the role only when a name was unavailable', () => {
+  const finding: FactoryPageHit = { ...page, kind: 'findings', writer: 'build', work_item_title: item.title };
+  expect(rows([
+    { ...finding, writer_name: 'Build 1' }, { ...finding, id: 'pg2', writer_name: 'Build 2' }, finding,
+    { ...page, writer_is_user: true },
+  ]).map(row => row.subtitle)).toEqual([
+    'Finding · Build 1 · Restore tests', 'Finding · Build 2 · Restore tests',
+    'Finding · Build · Restore tests', 'Source · You',
+  ]);
+});
+
+it('adds project labels only to otherwise indistinguishable results, including projects with a shared name', () => {
+  const docs = { ...page, project_id: 'p1', project_name: 'Docs' };
+  const infra = { ...page, id: 'pg2', project_id: 'p2', project_name: 'Infra' };
+  const sameName = { ...page, id: 'pg3', project_id: 'p3', project_name: 'Docs' };
+  const unique = { ...docs, id: 'pg4', title: 'Getting started' };
+  expect(rows([docs, infra, sameName, unique]).map(row => row.subtitle)).toEqual([
+    'Source · Docs · p1', 'Source · Infra', 'Source · Docs · p3', 'Source',
+  ]);
+});
+
+it('uses a project ID for colliding labels when the project was removed', () => {
+  const hits = [
+    page, { ...page, id: 'legacy' },
+    { ...page, id: 'pg2', project_id: 'removed-1', project_name: null },
+    { ...page, id: 'pg3', project_id: 'removed-2', project_name: null },
+  ];
+  expect(rows(hits).map(row => row.subtitle)).toEqual([
+    'Source · pg1', 'Source · legacy', 'Source · removed-1', 'Source · removed-2',
+  ]);
+});
+
+it('uses complete Spanish sentences when the recipient is the user', async () => {
+  try {
+    expect(await changeLocale('es')).toBe('es');
+    const hits = [message, { ...message, id: 'msg2', title: '¿Listo?' }];
+    expect(rows(hits, 'es').map(row => row.title)).toEqual(['De Build para ti: Status', 'Build te preguntó: ¿Listo?']);
+  } finally {
+    await changeLocale('en');
+  }
+});
+
+it('decodes older responses without project or writer details', () => {
+  const legacy = { ...page, writer: 'build' as const, writer_name: ' ', project_name: '' };
+  expect(rows(parseFactorySearchResponse({ results: [legacy] }).results)[0].subtitle).toBe('Source · Build');
+  expect(parseFactorySearchResponse({ results: [page] }).results).toEqual([
+    { ...page, project_name: null, project_id: null, writer_name: null, writer_is_user: false },
+  ]);
+});
+
+it('names an Anton agent as its Agents row does, by the composer catalog and with no effort', () => {
+  const agent: FactoryAgentHit = {
+    type: 'agent', id: 'conv-1', title: 'answer-2', work_item_title: item.title, harness: 'anton',
+    model: 'gpt-sol-6-1', effort: 'high', state: 'idle', group: 'idle',
+  };
+  const models = [{ id: 'gpt-sol-6-1', name: 'GPT-6.1 Sol' }];
+  expect(rows([agent], 'en', models)[0].subtitle).toBe('On Restore tests · Anton · GPT-6.1 Sol');
+  expect(rows([{ ...agent, model: null }], 'en', models)[0].subtitle).toBe('On Restore tests · Anton');
+  expect(rows([{ ...agent, harness: 'claude_code', model: 'claude-opus-5-5' }], 'en', models)[0].subtitle)
+    .toBe('On Restore tests · Claude Code · Opus 5.5 · High');
+});

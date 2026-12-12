@@ -250,17 +250,17 @@ export function ArtifactViewer({
   // shows/hides the floating comments toolbar; the toolbar owns the rest —
   // comment-placement mode, marker visibility, leaving.
   const [commentsOpen, setCommentsOpen] = useState(false);
-  // The docked side panel: the comments inbox or Stats, never both.
+  // The docked side panel: the Comments panel or Stats, never both.
   const [sidePanel, setSidePanel] = useState(null);
-  const inboxOpen = sidePanel === 'comments';
-  // The inbox controls keep their boolean interface. Opening the inbox
+  const commentsPanelOpen = sidePanel === 'comments';
+  // The Comments panel controls keep their boolean interface. Opening the panel
   // replaces Stats; closing it leaves Stats alone.
   const sidePanelRef = useRef(sidePanel);
   sidePanelRef.current = sidePanel;
   const setLayerRef = useRef(null);
-  const setInboxOpen = useCallback((next) => {
+  const setCommentsPanelOpen = useCallback((next) => {
     const value = typeof next === 'function' ? next(sidePanelRef.current === 'comments') : next;
-    // The inbox takes the slot from Stats, so the Stats layer goes off too.
+    // The Comments panel takes the slot from Stats, so the Stats layer goes off too.
     if (value) setLayerRef.current?.('stats', false);
     setSidePanel((current) => {
       if (value) return 'comments';
@@ -402,7 +402,7 @@ export function ArtifactViewer({
   const commentReportId = _akParts.slice(1).join('/') || '';
 
   // Iframe handle + shared comments state. One `useArtifactComments` instance
-  // backs BOTH the inbox panel and the on-artifact marker layer (injected by
+  // backs BOTH the Comments panel and the on-artifact marker layer (injected by
   // cowork-server) — `useArtifactCommentLayer` bridges to that layer over
   // postMessage. Both stay dormant when comments are disabled.
   const iframeRef = useRef(null);
@@ -472,7 +472,7 @@ export function ArtifactViewer({
     return text.length > 60 ? `${text.slice(0, 60)}…` : text;
   }, [blockedBy?.commentThreadId, comments.threads]);
 
-  // Every resolve, from the inbox panel and from the on-artifact pin popover
+  // Every resolve, from the Comments panel and from the on-artifact pin popover
   // alike, releases whatever repair was waiting on that thread. Resolving is
   // the decision the accept-or-reject rule was protecting, and a path that
   // skips this is the wedge itself. Release after the resolve, never before:
@@ -496,7 +496,7 @@ export function ArtifactViewer({
   });
   // The injected layer owns the on-artifact UI (pins, hover highlight, thread
   // popovers) and reports mode changes; this hook pushes the thread list down
-  // and exposes the imperative controls the toolbar + inbox drive. Marker
+  // and exposes the imperative controls the toolbar and Comments panel use. Marker
   // visibility rides the pushed list (Hide comment ⇒ empty list ⇒ no pins),
   // so it works against the layer without a server change.
   const layer = useArtifactCommentLayer(iframeRef, {
@@ -556,8 +556,8 @@ export function ArtifactViewer({
   };
 
   // The Comments layer drives the comments chrome. Turned on (or restored on
-  // open, once comments are available) it opens with the inbox and markers;
-  // turned off it leaves comment mode and closes the inbox.
+  // open, once comments are available) it opens with the Comments panel and markers;
+  // turned off it leaves comment mode and closes the Comments panel.
   useEffect(() => {
     if (open && layers.comments && commentsEnabled) {
       setFeedbackNotice('');
@@ -595,8 +595,8 @@ export function ArtifactViewer({
   }, [open, workspace.repair?.id, workspace.repair?.status, workspace.refreshRepair]);
 
   useEffect(() => {
-    if (inboxOpen && comments.unreadCount > 0) comments.markRead();
-  }, [comments.markRead, comments.unreadCount, inboxOpen]);
+    if (commentsPanelOpen && comments.unreadCount > 0) comments.markRead();
+  }, [comments.markRead, comments.unreadCount, commentsPanelOpen]);
 
   const addressCommentWithAgent = async (thread) => {
     // With the "Ask for a change" bar, the comment is sent there as a message,
@@ -605,7 +605,7 @@ export function ArtifactViewer({
     if (canQuickEdit && thread?.id) {
       if (quickEdit.runningThreadId === thread.id || quickEdit.queuedThreadIds.includes(thread.id)) return;
       const imageFiles = await threadImageFiles(thread, readCommentImage);
-      // Not awaited: the bar shows the run, and the inbox follows it there.
+      // Not awaited: the bar shows the run, and the Comments panel follows it there.
       void quickEdit.send(commentFixMessage(thread), {
         images: imageFiles.map(imageAttachment),
         threadId: thread.id,
@@ -803,7 +803,7 @@ export function ArtifactViewer({
   const stats = useArtifactStats(artifact, { enabled: statsOpen });
   // The Stats layer drives the docked slot. It turns off when Stats stops
   // being available and with the viewer, so the next artifact does not open
-  // and report it unasked. The comments inbox keeps its state across closes.
+  // and report it unasked. The Comments panel keeps its state across closes.
   useEffect(() => {
     if (open && layers.stats && statsAvailable) {
       layer.exitMode();
@@ -1741,7 +1741,7 @@ export function ArtifactViewer({
   // The panel rail on the viewer's right edge (ViewerModeRail, ENG-4455): one
   // tab per layer this person may use, each opening its side panel. Clicking
   // the open one closes it; the unsaved Live edit prompt guards both ways out.
-  // Comments still to review: open ones, as an inbox counts what is in it.
+  // Comments still to review: threads that are still open.
   // Resolved and dismissed ones are done with.
   const openCommentCount = (comments.threads || []).filter(isOpenThread).length;
   const railTabs = [
@@ -1898,8 +1898,8 @@ export function ArtifactViewer({
     layer,
     open: commentsOpen,
     enabled: commentsEnabled,
-    inboxOpen,
-    setInboxOpen,
+    commentsPanelOpen,
+    setCommentsPanelOpen,
     markersShown,
     setMarkersShown,
     onToggle: toggleComments,

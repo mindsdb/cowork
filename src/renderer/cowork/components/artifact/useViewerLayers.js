@@ -1,5 +1,5 @@
 // The artifact viewer's layers (ENG-4227). There is one preview; Live edit
-// (the code editor, `source` here), Comments (pins and the inbox) and Stats
+// (the code editor, `source` here), Comments (pins and the Comments panel) and Stats
 // (viewer analytics, ENG-4455) are layers on it, at most one on at a time
 // (switching one on switches the others off). Live edit and Comments are
 // remembered on this device; Stats is not, since it loads the artifact's

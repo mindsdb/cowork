@@ -1,0 +1,47 @@
+/*
+ * The Inbox's load states, in the words the lists use: first load, a load
+ * error with Retry, empty, and stale while the stream reconnects.
+ */
+import { useTranslation } from '../../../lib/i18n';
+import Alert from '../../components/ui/Alert';
+import Button from '../../components/ui/Button';
+import { StaleBar } from '../StaleBar';
+import type { InboxLoad } from './useFactoryInbox';
+
+/* A stale line's two keys: with the last load's time, and without one. */
+export interface StaleKeys { asOf: string; lastLoaded: string }
+
+const INBOX_STALE: StaleKeys = { asOf: 'load.staleAsOf', lastLoaded: 'load.stale' };
+
+export function staleLine(t: (key: string, vars?: Record<string, unknown>) => string, load: InboxLoad, locale: string,
+  keys: StaleKeys = INBOX_STALE): string {
+  const time = load.syncedAt === null ? null
+    : new Date(load.syncedAt).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
+  return time ? t(keys.asOf, { time }) : t(keys.lastLoaded);
+}
+
+/* The side bar's line: loading, the error with Retry, empty, or stale. With
+   startShortcut, which Factory passes once Start work is on the build, the
+   empty line also says how to start one. showStale={false} leaves the stale
+   bar to another view, as the side bar does while the Work items list shows
+   its own. */
+export function InboxLoadLine({ load, hasEntries, startShortcut, showStale = true }: {
+  load: InboxLoad; hasEntries: boolean; startShortcut?: string; showStale?: boolean;
+}) {
+  const { t, i18n } = useTranslation('factoryInbox');
+  if (load.loading) return <p role="status" className="m-0 px-1 text-xs text-ink-3">{t('load.loading')}</p>;
+  if (load.failed && !load.snapshot) {
+    return <Alert variant="danger" role="alert"
+      actions={<Button size="xs" variant="subtle" onClick={load.retry}>{t('load.retry')}</Button>}>
+      {t('load.error')}
+    </Alert>;
+  }
+  return <>
+    {load.stale && showStale && <StaleBar>{staleLine(t, load, i18n.language)}</StaleBar>}
+    {/* The canvas's empty line: 13px type, 10px in from the list's rule and 14px below it, and
+        "how to start one" on its own line. */}
+    {load.snapshot && !hasEntries && <p className="m-0 mt-3.5 px-2.5 text-[13px] leading-normal text-ink-3">
+      {t('load.empty')}{startShortcut && <><br />{t('load.emptyStart', { shortcut: startShortcut })}</>}
+    </p>}
+  </>;
+}

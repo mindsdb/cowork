@@ -2,20 +2,95 @@ import { describe, it, expect } from 'vitest';
 import { versionRows, BUILD_KIND_LABELS } from './versionRows';
 
 const info = (over = {}) => ({ app: '1.2.3', ui: null, source: 'bundled', buildKind: null, ...over });
+const FACTORY_V1 = { kind: 'version', version: '1' };
 
 describe('versionRows', () => {
-  it('reports the four components in the settings panel order', () => {
+  it('reports the components in the settings panel order', () => {
     expect(versionRows({
       versionInfo: info(),
       bakedVersion: '1.2.3',
       serverVersion: '4.5.6',
       antonVersion: '7.8.9',
+      factoryVersion: FACTORY_V1,
     })).toEqual([
       ['App shell', '1.2.3'],
       ['UI', '1.2.3 (bundled)'],
       ['Server', '4.5.6'],
       ['Agent', '7.8.9'],
+      ['Factory', '1'],
     ]);
+  });
+
+  it('keeps the Factory row right after Agent when the Build row is present', () => {
+    const rows = versionRows({
+      versionInfo: info({ buildKind: 'dev' }),
+      bakedVersion: '1.2.3',
+      serverVersion: '4.5.6',
+      antonVersion: '7.8.9',
+      factoryVersion: FACTORY_V1,
+    });
+    expect(rows.map(([k]) => k)).toEqual(['App shell', 'Build', 'UI', 'Server', 'Agent', 'Factory']);
+  });
+
+  it('shows a dash in the Factory row, whatever the placeholders, when the server has no factory route', () => {
+    /* A cowork-server without Factory routes answers the route with a 404;
+       the dash is how a reader tells that such a server ran, so the row never
+       hides. */
+    const rows = versionRows({
+      versionInfo: info(),
+      bakedVersion: '1.2.3',
+      serverVersion: '4.5.6',
+      antonVersion: '7.8.9',
+      factoryVersion: { kind: 'missing' },
+      backendPlaceholder: 'Loading…',
+      factoryPlaceholder: 'Unavailable',
+    });
+    expect(rows.slice(-3)).toEqual([['Server', '4.5.6'], ['Agent', '7.8.9'], ['Factory', '—']]);
+  });
+
+  it('shows factoryPlaceholder for a failed read and backendPlaceholder before an answer', () => {
+    const factoryRow = (factoryVersion) => versionRows({
+      versionInfo: info(),
+      bakedVersion: '1.2.3',
+      serverVersion: '4.5.6',
+      antonVersion: '7.8.9',
+      factoryVersion,
+      backendPlaceholder: 'Loading…',
+      factoryPlaceholder: 'Unavailable',
+    }).at(-1);
+    expect(factoryRow({ kind: 'failed' })).toEqual(['Factory', 'Unavailable']);
+    expect(factoryRow(null)).toEqual(['Factory', 'Loading…']);
+    expect(factoryRow(undefined)).toEqual(['Factory', 'Loading…']);
+  });
+
+  it('shows factoryPendingPlaceholder before an answer, while the Server row already has its version', () => {
+    expect(versionRows({
+      versionInfo: info(),
+      bakedVersion: '1.2.3',
+      serverVersion: '4.5.6',
+      antonVersion: '7.8.9',
+      factoryVersion: null,
+      backendPlaceholder: '—',
+      factoryPendingPlaceholder: 'Loading…',
+    }).at(-1)).toEqual(['Factory', 'Loading…']);
+  });
+
+  it('shows backendPlaceholder for a failed read when no factoryPlaceholder is given', () => {
+    expect(versionRows({
+      versionInfo: info(),
+      bakedVersion: '1.2.3',
+      serverVersion: '4.5.6',
+      antonVersion: '7.8.9',
+      factoryVersion: { kind: 'failed' },
+      backendPlaceholder: 'Unavailable',
+    }).at(-1)).toEqual(['Factory', 'Unavailable']);
+    expect(versionRows({
+      versionInfo: info(),
+      bakedVersion: '1.2.3',
+      serverVersion: '4.5.6',
+      antonVersion: '7.8.9',
+      factoryVersion: { kind: 'failed' },
+    }).at(-1)).toEqual(['Factory', '—']);
   });
 
   it('carries the Build row only when the build kind is known', () => {
@@ -57,6 +132,7 @@ describe('versionRows', () => {
       ['UI', '—'],
       ['Server', '—'],
       ['Agent', '—'],
+      ['Factory', '—'],
     ]);
   });
 
@@ -90,6 +166,6 @@ describe('versionRows', () => {
       antonVersion: '',
       backendPlaceholder: 'Unavailable',
     });
-    expect(rows.slice(-2)).toEqual([['Server', 'Unavailable'], ['Agent', 'Unavailable']]);
+    expect(rows.slice(-3)).toEqual([['Server', 'Unavailable'], ['Agent', 'Unavailable'], ['Factory', 'Unavailable']]);
   });
 });

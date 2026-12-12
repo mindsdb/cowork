@@ -1,0 +1,15 @@
+{
+  "view": {
+    "back": "项目设置",
+    "kind": "技能",
+    "source": "{skill} · 来自技能库",
+    "readOnly": "此处为只读。请在 Cowork 的技能库中编辑，它的各个版本保存在那里。",
+    "edit": "在技能库中编辑",
+    "whatItDoes": "作用",
+    "noInstructions": "此技能没有说明。",
+    "loading": "正在加载技能…",
+    "notFound": "技能库中没有名为 {skill} 的技能。",
+    "loadFailed": "无法加载技能库。",
+    "retry": "重试"
+  }
+}

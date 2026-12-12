@@ -47,6 +47,7 @@ export interface SwitchProps extends VariantProps<typeof trackVariants> {
   disabled?: boolean;
   className?: string;
   'aria-label'?: string;
+  'aria-describedby'?: string;
   title?: string;
 }
 

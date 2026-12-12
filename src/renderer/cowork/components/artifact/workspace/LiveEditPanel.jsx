@@ -1,6 +1,6 @@
 // Live edit's side panel (ENG-4455): the controls that used to sit in the
-// editor's top toolbar, now in the viewer's shared side panel beside the
-// Comments inbox and Stats. The canvas stays the editing surface; the panel
+// editor's top toolbar, now in the shared side panel for Live edit, Comments,
+// and Stats. The canvas stays the editing surface; the panel
 // holds what the editor is doing (its status line), the unsaved changes (each
 // with its own undo) and Save / Discard; Source code (the HTML) sits in its
 // header beside the close. The Navigate / Edit text switch floats over the

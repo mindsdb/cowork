@@ -1,4 +1,7 @@
 /** Diagnostic output contains stable events and safe metadata, never caller values. */
+import { RELAUNCH_INTENTS, SESSION_ID_PATTERN } from "./factory-contract";
+import { RESUME_FAILURES } from "./factory-launch";
+
 type Level = "DEBUG" | "INFO" | "WARNING" | "ERROR";
 interface RuntimeSettings {
   process?: { env?: Record<string, string | undefined> };
@@ -100,6 +103,11 @@ export function diagnostic(
           "config_field",
           "config_source",
           "setting_key",
+          "reason",
+          "session_id",
+          "intent",
+          "relaunch_reason",
+          "pid",
         ]) {
           const entry = Object.getOwnPropertyDescriptor(value, field)?.value;
           if (
@@ -109,6 +117,8 @@ export function diagnostic(
           )
             payload[field] = entry;
           else if (field === "exit_code" && Number.isSafeInteger(entry))
+            payload[field] = entry;
+          else if (field === "pid" && Number.isSafeInteger(entry) && entry > 0)
             payload[field] = entry;
           else if (
             typeof entry === "string" &&
@@ -146,7 +156,19 @@ export function diagnostic(
                   "intent_model",
                 ].includes(entry)) ||
               (field === "device_key_id" &&
-                /^hub:anton:[a-f0-9]{16,64}$/.test(entry)))
+                /^hub:anton:[a-f0-9]{16,64}$/.test(entry)) ||
+              // AgentListFailure in main/factory/agent-list.ts.
+              (field === "reason" &&
+                ["missing", "exit", "timeout", "not_json", "other"].includes(
+                  entry,
+                )) ||
+              /* A Factory session id is a random UUID that desktop main or
+                 the sidecar makes, never user data. */
+              (field === "session_id" && SESSION_ID_PATTERN.test(entry)) ||
+              (field === "intent" &&
+                (RELAUNCH_INTENTS as readonly string[]).includes(entry)) ||
+              (field === "relaunch_reason" &&
+                (RESUME_FAILURES as readonly string[]).includes(entry)))
           )
             payload[field] = entry;
         }

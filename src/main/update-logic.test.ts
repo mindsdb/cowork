@@ -1116,11 +1116,12 @@ describe('restoreRewritesCredentialClear', () => {
 });
 
 describe('decideMigrationCleanup', () => {
-  it('deletes the backup after a start nothing holds, an accepted update, and a sign-out', () => {
+  it('deletes the backup after a start nothing holds, an accepted update, a sign-out, and a records delete', () => {
     for (const moment of [
       { kind: 'start-succeeded', held: false },
       { kind: 'update-accepted' },
       { kind: 'signed-out' },
+      { kind: 'records-deleted' },
     ] as const) {
       expect(decideMigrationCleanup({ moment, restoreIntentExists: false })).toEqual({ action: 'discard' });
     }
@@ -1137,6 +1138,7 @@ describe('decideMigrationCleanup', () => {
       { kind: 'start-succeeded', held: true },
       { kind: 'update-accepted' },
       { kind: 'signed-out' },
+      { kind: 'records-deleted' },
     ] as const) {
       expect(decideMigrationCleanup({ moment, restoreIntentExists: true })).toEqual({ action: 'keep', reason: 'restore-intent' });
     }

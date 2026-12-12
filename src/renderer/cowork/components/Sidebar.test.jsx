@@ -53,6 +53,7 @@ vi.mock('../lib/workspaceSelectorFlag', () => workspaceFlag);
 const render = (ui, options) => rtlRender(ui, { wrapper: ToastProvider, ...options });
 
 import Sidebar from './Sidebar';
+import { HubUsageContext } from '../lib/hubUsageContext';
 import { deriveUpdateBanner } from '../../../shared/update-banner';
 import { reset as resetOnboarding } from './onboarding/onboardingStore';
 import { EMPTY_UPDATE_INPUT, coordinateUpdates, legacyOtaInput } from '../../../shared/update-coordinator';
@@ -62,6 +63,116 @@ const baseProps = { tasks: [], onNavigate: () => {}, showWorkspaceSwitch: true }
 // Minimal decodable JWT for the signed-in footer tests.
 const jwt = (payload) =>
   `header.${btoa(JSON.stringify(payload)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '')}.sig`;
+
+describe('Factory in the side bar', () => {
+  it.each([false, true])('draws Factory\'s own body in place of Cowork\'s navigation (collapsed = %s)', collapsed => {
+    const props = {
+      ...baseProps,
+      collapsed,
+      showFactory: true,
+      factoryBody: <div>Factory body</div>,
+      factoryRail: <div>Factory rail</div>,
+    };
+    const view = render(<Sidebar {...props} />);
+    expect(screen.queryByText(collapsed ? 'Factory rail' : 'Factory body')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Projects' })).toBeInTheDocument();
+
+    view.rerender(<Sidebar {...props} activeWorkspace="factory" />);
+    expect(screen.getByText(collapsed ? 'Factory rail' : 'Factory body')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Projects' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /New task/ })).toBeNull();
+  });
+
+  // The interim hooks' props, as a caller from before the takeover passed them:
+  // Cowork's side bar takes none of them, so no Library or Inbox row comes back.
+  it.each([false, true])('draws no Library or Inbox row in Cowork, even when handed the old hooks (collapsed = %s)', collapsed => {
+    render(<Sidebar {...baseProps} collapsed={collapsed} showFactory activeWorkspace="cowork"
+      showFactoryLibrary onOpenInbox={() => {}} factoryInbox={<section aria-label="Inbox" />} />);
+    expect(screen.queryByRole('button', { name: 'Library' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Inbox' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Inbox' })).toBeNull();
+  });
+
+  it.each([false, true])('shows the Terminal button only when asked to, beside Settings (collapsed = %s)', collapsed => {
+    hostMock.isWeb = false;
+    try {
+      const view = render(<Sidebar {...baseProps} collapsed={collapsed} />);
+      expect(screen.queryByRole('button', { name: 'Terminal (⌘J)' })).toBeNull();
+      view.rerender(<Sidebar {...baseProps} collapsed={collapsed} terminalToggle />);
+      expect(screen.getByRole('button', { name: 'Terminal (⌘J)' })).toHaveAttribute('aria-pressed', 'false');
+      expect(screen.getByRole('button', { name: /Settings/ })).toBeInTheDocument();
+    } finally {
+      hostMock.isWeb = true;
+    }
+  });
+
+  it('offers Factory on the switch only when asked to, with its dot', async () => {
+    hostMock.isWeb = false;
+    try {
+      const onWorkspaceChange = vi.fn();
+      const view = render(<Sidebar {...baseProps} onWorkspaceChange={onWorkspaceChange} />);
+      expect(screen.queryByRole('button', { name: /^Factory/ })).toBeNull();
+
+      view.rerender(<Sidebar {...baseProps} onWorkspaceChange={onWorkspaceChange} showFactory factoryDot />);
+      expect(screen.getByRole('img', { name: 'Something waits on you' })).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: /^Factory/ }));
+      expect(onWorkspaceChange).toHaveBeenCalledWith('factory');
+    } finally {
+      hostMock.isWeb = true;
+    }
+  });
+});
+
+describe('Factory in the side bar: the usage gauge', () => {
+  /* A reachable MindsHub read with 5% of the free allowance left, so the gauge
+     has a figure to draw in either workspace. Signed in too: the gauge mounts
+     only beside the account, so a signed-out side bar draws none on any route. */
+  const hubUsage = {
+    providerType: 'minds-cloud',
+    usage: {
+      reachable: true,
+      freeTokens: { limit: 100, remaining: 5, resetsAt: '2099-09-11T12:00:00Z' },
+      balance: null,
+      autoTopUp: null,
+    },
+  };
+  const sidebar = (props) => (
+    <HubUsageContext.Provider value={hubUsage}>
+      <Sidebar {...baseProps} serverOnline showFactory onToggleCollapsed={vi.fn()}
+        factoryBody={<div>Factory body</div>} factoryRail={<div>Factory rail</div>} {...props} />
+    </HubUsageContext.Provider>
+  );
+  const gauge = () => screen.queryByRole('button', { name: /^Usage:/ });
+
+  beforeEach(() => {
+    getAccessTokenMock.mockResolvedValue(
+      jwt({ name: 'Hazem Ahmed', email: 'hazem@example.com', active_organization: { displayName: 'MindsDB' } })
+    );
+  });
+
+  afterEach(() => {
+    getAccessTokenMock.mockResolvedValue(null);
+  });
+
+  it.each([false, true])('draws the gauge in Cowork and Code and none in Factory, beside the same account (collapsed = %s)', async collapsed => {
+    const account = collapsed ? 'Account' : /Hazem Ahmed/;
+    const view = render(sidebar({ collapsed }));
+    await screen.findByRole('button', { name: account });
+    /* Collapsed, the gauge is the rail's ring; wide, the bar above the account row. */
+    const drawn = collapsed ? 'usage-gauge__rail-btn' : 'usage-gauge__bar';
+    expect(gauge()).toHaveClass(drawn);
+
+    view.rerender(sidebar({ collapsed, activeWorkspace: 'factory' }));
+    expect(screen.getByText(collapsed ? 'Factory rail' : 'Factory body')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: account })).toBeInTheDocument();
+    expect(gauge()).toBeNull();
+
+    view.rerender(sidebar({ collapsed, activeWorkspace: 'code' }));
+    expect(screen.getByRole('button', { name: account })).toBeInTheDocument();
+    expect(gauge()).toHaveClass(drawn);
+  });
+});
+
 
 describe('Sidebar — persistent Cowork / Code workspace switch', () => {
   it('hides the entire workspace switch until Code Mode is enabled', () => {

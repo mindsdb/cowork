@@ -36,7 +36,122 @@ export const IPC = {
 
   // Server
   SERVER_RESTART: 'server:restart',
+  SERVER_STATE: 'server:state',
   SERVER_UPDATE_STATUS: 'server:update-status',
+
+  /* The start guard's failure screens (src/main/factory/ipc.ts): the state is
+     pushed main → renderer on every change and read on mount, and the screens'
+     Show the log and Quit. */
+  FACTORY_START_STATE: 'factory:start-state',
+  FACTORY_START_STATE_GET: 'factory:start-state-get',
+  FACTORY_SHOW_SERVER_LOG: 'factory:show-server-log',
+  FACTORY_QUIT: 'factory:quit',
+  /* The Factory health pane's read of what `claude --version` and
+     `codex --version` print now (src/main/factory/ipc.ts). */
+  FACTORY_LIBRARY_FILE_ACTION: 'factory:library-file-action',
+  /* Writes the window's local storage, where the Library keeps its drafts,
+     to disk now (src/main/factory/ipc.ts). */
+  FACTORY_LIBRARY_DRAFTS_FLUSH: 'factory:library-drafts-flush',
+  FACTORY_NOTIFICATION_PREFERENCES_GET: 'factory:notification-preferences-get',
+  FACTORY_NOTIFICATION_PREFERENCE_SET: 'factory:notification-preference-set',
+  FACTORY_NOTIFIER_STATUS: 'factory:notifier-status',
+  FACTORY_NOTIFIER_CHANGE: 'factory:notifier-change',
+  FACTORY_NOTIFIER_SYSTEM_SETTINGS: 'factory:notifier-system-settings',
+  FACTORY_CLI_VERSIONS: 'factory:cli-versions',
+  /* The models the installed Codex ships with, for the "Codex · your
+     sign-in" model menu (src/main/factory/ipc.ts). */
+  FACTORY_CODEX_MODELS: 'factory:codex-models',
+  /* Settings › Factory › Records (src/main/factory/ipc.ts): Delete all, and
+     the account's stores that still hold the records marker. */
+  FACTORY_RECORDS_DELETE_ALL: 'factory:records-delete-all',
+  FACTORY_RECORDS_PENDING: 'factory:records-pending',
+
+  /* A Claude Code agent that a go launches in a Cowork tab, and its Terminal
+     (src/main/factory/launch-wiring.ts). Data, exit and opened are pushed
+     main → renderer; the rest are the window's calls. */
+  FACTORY_LAUNCH_PREFLIGHT: 'factory:launch-preflight',
+  FACTORY_LAUNCH_PROJECT_CHECKS: 'factory:launch-project-checks',
+  FACTORY_MEMORY_READ: 'factory:memory-read',
+  /* The next-agent ask's read of the user's own permission setting. */
+  FACTORY_PERMISSION_READ: 'factory:permission-read',
+  FACTORY_LAUNCH: 'factory:launch',
+  FACTORY_HELD_SETUP: 'factory:held-setup',
+  FACTORY_BRANCH_CHECK: 'factory:branch-check',
+  FACTORY_WORKTREE_PREVIEW: 'factory:worktree-preview',
+  FACTORY_WORKTREE_AUTHORITY: 'factory:worktree-authority',
+  FACTORY_WORKTREE_REACQUIRE: 'factory:worktree-reacquire',
+  FACTORY_AGENTS: 'factory:agents',
+  FACTORY_END_AGENT: 'factory:end-agent',
+  FACTORY_STOP_NOW: 'factory:stop-now',
+  FACTORY_STOP_ALL_NOW: 'factory:stop-all-now',
+  FACTORY_WORKSPACE_CAPTURE_CLOSE: 'factory:workspace-capture-close',
+  FACTORY_WORKSPACE_CLOSE_PANE: 'factory:workspace-close-pane',
+  FACTORY_WORKSPACE_READ: 'factory:workspace-read',
+  FACTORY_WORKSPACE_SAVE: 'factory:workspace-save',
+  FACTORY_TERMINAL_PAGE: 'factory:terminal-page',
+  FACTORY_TERMINAL_VISIBILITY: 'factory:terminal-visibility',
+  FACTORY_TERMINAL_INPUT: 'factory:terminal-input',
+  FACTORY_TERMINAL_RESIZE: 'factory:terminal-resize',
+  FACTORY_TERMINAL_DATA: 'factory:terminal-data',
+  FACTORY_TERMINAL_EXIT: 'factory:terminal-exit',
+  FACTORY_AGENT_OPENED: 'factory:agent-opened',
+  FACTORY_TRAY_SEND: 'factory:tray-send',
+  /* The send queue (src/shared/factory-send-queue.ts): the window's text
+     send, its action on a queued item and its snapshot read, and the
+     snapshot main pushes to the window at each change (CHANGED). */
+  FACTORY_SEND_TYPE: 'factory:send-type',
+  FACTORY_SEND_QUEUE_ACT: 'factory:send-queue-act',
+  FACTORY_SEND_QUEUE_SNAPSHOT: 'factory:send-queue-snapshot',
+  FACTORY_SEND_QUEUE_CHANGED: 'factory:send-queue-changed',
+  /* A relaunch that opens no page, as a restore at the start, confirmed its
+     row: main pushes the session id, and a page already open reads the
+     agent again. */
+  FACTORY_AGENT_RELAUNCHED: 'factory:agent-relaunched',
+  /* Resume of an agent whose process exited alone, the restore card after
+     an unexpected close (read, dismiss, and its change pushed
+     main → renderer), and the quit dialog: main pushes the ask, the window
+     says it drew the dialog and answers it, and main withdraws it by id once
+     the ask is over. */
+  FACTORY_RESUME_AGENT: 'factory:resume-agent',
+  /* Start again after a Codex tab's trust step. */
+  FACTORY_START_AGAIN: 'factory:start-again',
+  FACTORY_RESTORE_CARD: 'factory:restore-card',
+  FACTORY_RESTORE_CARD_DISMISS: 'factory:restore-card-dismiss',
+  FACTORY_RESTORE_CARD_CHANGED: 'factory:restore-card-changed',
+  FACTORY_QUIT_ASK: 'factory:quit-ask',
+  FACTORY_QUIT_ASK_SHOWN: 'factory:quit-ask-shown',
+  FACTORY_QUIT_ANSWER: 'factory:quit-answer',
+  FACTORY_QUIT_ASK_CLOSED: 'factory:quit-ask-closed',
+  /* A relaunch that one of the Project's extra folders stopped: main pushes
+     it main → renderer, and the window reads the store's kept ones,
+     dismisses one, or asks for the restore again. */
+  FACTORY_EXTRA_FOLDER_UNAVAILABLE: 'factory:extra-folder-unavailable',
+  FACTORY_EXTRA_FOLDERS_UNAVAILABLE: 'factory:extra-folders-unavailable',
+  FACTORY_EXTRA_FOLDER_UNAVAILABLE_DISMISS: 'factory:extra-folder-unavailable-dismiss',
+  FACTORY_EXTRA_FOLDERS_RETRY: 'factory:extra-folders-retry',
+
+  /* The user's own terminal tabs (src/main/factory/user-terminal-wiring.ts).
+     Data, changed, toggle and new-tab are pushed main → renderer; the rest
+     are the window's calls. */
+  USER_TERMINAL_LIST: 'user-terminal:list',
+  USER_TERMINAL_RESTORED_COUNT: 'user-terminal:restored-count',
+  USER_TERMINAL_OPEN: 'user-terminal:open',
+  USER_TERMINAL_RESTART: 'user-terminal:restart',
+  USER_TERMINAL_CLOSE: 'user-terminal:close',
+  USER_TERMINAL_RENAME: 'user-terminal:rename',
+  USER_TERMINAL_FOREGROUND: 'user-terminal:foreground',
+  USER_TERMINAL_PAGE: 'user-terminal:page',
+  USER_TERMINAL_INPUT: 'user-terminal:input',
+  USER_TERMINAL_RESIZE: 'user-terminal:resize',
+  USER_TERMINAL_CHOOSE_FOLDER: 'user-terminal:choose-folder',
+  USER_TERMINAL_SETTINGS_GET: 'user-terminal:settings-get',
+  USER_TERMINAL_SETTINGS_SET: 'user-terminal:settings-set',
+  USER_TERMINAL_AVAILABLE: 'user-terminal:available',
+  USER_TERMINAL_FOCUS_WINDOW: 'user-terminal:focus-window',
+  USER_TERMINAL_DATA: 'user-terminal:data',
+  USER_TERMINAL_CHANGED: 'user-terminal:changed',
+  USER_TERMINAL_TOGGLE: 'user-terminal:toggle',
+  USER_TERMINAL_NEW_TAB: 'user-terminal:new-tab',
 
   // UI and server update outcomes main journals on disk, because the window
   // reloads mid-apply and a renderer-side capture would be lost with it. The
@@ -162,10 +277,11 @@ export const IPC = {
   // First-class Code workspace (independent from the parked Coding Mode MVP).
   CODE_PICK_FOLDER: 'code:pick-folder',
 
-  // Coding mode (MVP) — detect a local `claude` CLI install, then run it in
-  // a real PTY embedded in the app (a task view's ChatView, for a
-  // claude-code-harness task) instead of the in-app anton chat.
+  // Coding mode: detect a local `claude` CLI install, then relaunch a saved
+  // claude-code-harness task in a real PTY embedded in its task view.
   CODING_DETECT_CLI: 'coding:detect-cli',
+  CODING_MINDSHUB_GRANT: 'coding:mindshub-grant',
+  CODING_TERMINAL_MODE: 'coding:terminal-mode',
   CODING_TERMINAL_START: 'coding:terminal-start',
   CODING_TERMINAL_DATA: 'coding:terminal-data',
   CODING_TERMINAL_INPUT: 'coding:terminal-input',
@@ -173,8 +289,17 @@ export const IPC = {
   CODING_TERMINAL_EXIT: 'coding:terminal-exit',
   CODING_TERMINAL_IS_RUNNING: 'coding:terminal-is-running',
   CODING_TERMINAL_KILL: 'coding:terminal-kill',
-  // Task deletion: stop its PTY host (if running) and remove its git
-  // worktree/branch under <project>/.claude_tasks/<taskId>/.
+  // Task deletion: CODING_INSPECT_TASK lists the work in the task's worktree
+  // under <project>/.claude-mindshub/tasks/<taskId>/ and its branch for the
+  // delete prompt. Once the conversation is deleted, CODING_REMOVE_TASK takes
+  // the work the prompt named, stops the task's claude and waits for claude
+  // itself to exit, and checks the worktree again. It keeps the worktree and
+  // branch when claude doesn't exit in time, or that check fails or finds new
+  // work, removes them otherwise, and answers what happened instead of
+  // throwing. Both take the ids of the other tasks in the same delete, whose
+  // branches don't count as holding a commit, and removals in one project run
+  // one at a time.
+  CODING_INSPECT_TASK: 'coding:inspect-task',
   CODING_REMOVE_TASK: 'coding:remove-task',
 
   /* The in-app browser's pane (browser-host.ts). Main answers these only from

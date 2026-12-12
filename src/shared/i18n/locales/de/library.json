@@ -313,6 +313,9 @@
     "title": "Dienstprogramm"
   },
   "memory": {
+    "draftChanged": "Dieser Eintrag hat sich während der Bearbeitung geändert. Vergleiche deinen Entwurf vor dem Speichern mit der aktuellen Datei unten.",
+    "reviewed": "Ich habe die aktuelle Datei geprüft",
+    "listingTimedOut": "Das Laden der Erinnerungen hat zu lange gedauert.",
     "title": "Erinnerungen",
     "subtitle": "Profil, Regeln und Erkenntnisse, die der Agent aufgabenübergreifend nutzen kann.",
     "scope": {

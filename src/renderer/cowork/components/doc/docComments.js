@@ -94,7 +94,7 @@ export function threadLocations(doc, threads) {
 }
 
 /**
- * The inbox's anchor states (InboxCard `state`): 'orphan' for a comment on
+ * The Comments panel's anchor states (CommentThreadCard `state`): 'orphan' for a comment on
  * blocks that are gone, 'hidden' for one made on the shared page off any
  * block, which the editor cannot point to. General comments have no selector
  * and no state.

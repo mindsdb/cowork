@@ -1,0 +1,300 @@
+.factory-agent {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  color: var(--ink);
+  font: 400 13px/1.45 var(--font-sans);
+}
+
+/* The line naming the agent's own harness: a sans note above the lines.
+   The Terminal panel's own top padding sets it off from the section tabs. */
+.factory-agent__note {
+  margin: 0 16px;
+  color: var(--ink-3);
+  font: 400 12px/1.5 var(--font-sans);
+}
+
+/* A Codex picker's hint: a note like the one above it, then the go's start
+   line with Copy. */
+.factory-agent__pick-hint {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 16px 0;
+}
+
+.factory-agent__pick-hint .factory-agent__note {
+  margin: 0;
+}
+
+.factory-agent__lines {
+  padding: 8px 16px;
+  color: var(--ink-2, var(--ink));
+  font: 400 12px/1.5 var(--font-mono, ui-monospace, monospace);
+}
+
+.factory-agent__lines p {
+  margin: 0;
+}
+
+.factory-agent__setup pre {
+  max-height: 8rem;
+  overflow: auto;
+  margin: 4px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The one gray line above a hosted agent's Terminal and its open cards. */
+.factory-agent__line {
+  margin: 10px 20px 8px;
+  color: var(--ink-3);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.factory-agent__about {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+  vertical-align: -2px;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: none;
+  cursor: pointer;
+}
+
+.factory-agent__about:hover,
+.factory-agent__about:focus-visible {
+  color: var(--ink);
+}
+
+/* A findable Terminal's frame holds its find bar over the terminal's top
+   right corner. It takes the room the queue bar under it leaves, and never
+   less than the Terminal's least height and the box's bottom margin. */
+.factory-agent__terminal-frame {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: calc(var(--factory-agent-terminal-min) + 18px);
+}
+
+/* The agent's Terminal sits in its own box under the line and the cards.
+   Its height comes from the room around it, never from the rows xterm drew
+   last, and never drops under the Terminal's least height. */
+.factory-agent__terminal {
+  flex: 1 1 0;
+  min-height: var(--factory-agent-terminal-min);
+  margin: 0 20px 18px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  /* xterm paints its own background from --surface-0 as the box sets it. */
+  --surface-0: var(--terminal-surface);
+  background: var(--surface-0);
+}
+
+/* The fit measures the screen's whole box and takes off only xterm's own
+   padding, so the padding sits on xterm's element, and the last row stays
+   inside the box. */
+.factory-agent__terminal .xterm {
+  padding: 14px 16px;
+}
+
+.factory-engine-chat .code-composer-dock {
+  position: static;
+}
+
+.factory-engine-chat .code-timeline {
+  padding-bottom: 12px;
+}
+
+.factory-agent-tab__header,
+.factory-agent-tab__steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0 20px;
+}
+
+.factory-agent-tab__header {
+  padding-top: 12px;
+  padding-bottom: 8px;
+}
+
+.factory-agent-tab__title {
+  margin: 0 4px 0 0;
+  font: 600 22px/1.3 var(--font-display, var(--font-sans));
+}
+
+.factory-agent-tab__position {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.factory-agent-tab__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+
+/* Resume's refusal line, beside Resume before End agent. */
+.factory-agent-tab__resume-failed {
+  color: var(--danger-text, var(--danger));
+  font-size: 12px;
+}
+
+.factory-agent-tab__mode,
+.factory-agent-tab__step {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 7px;
+  color: var(--ink-2);
+  background: var(--surface-1);
+  font-size: 12px;
+}
+
+.factory-agent-tab__mode {
+  background: var(--surface-2);
+}
+
+.factory-agent-tab__steps {
+  list-style: none;
+  gap: 5px;
+  padding-top: 2px;
+  padding-bottom: 10px;
+}
+
+.factory-agent-tab__steps li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ink-4);
+}
+
+.factory-agent-tab__step[data-complete] {
+  color: var(--ink-3);
+}
+
+.factory-agent-tab__step svg {
+  color: var(--accent);
+}
+
+.factory-agent-tab__steps [aria-current="step"] .factory-agent-tab__step {
+  border-color: var(--warning-border);
+  color: var(--warning);
+}
+
+.factory-agent-tab__steps [aria-current="step"] .factory-agent-tab__step::before {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  content: '';
+}
+
+.factory-agent-tab__sections { padding-inline: 20px; }
+.factory-agent-tab__empty { margin: 4px 20px; }
+
+/* A hosted agent's Terminal keeps at least eight rows, whatever stacks
+   above or below it. Claude Code draws its input as a rule row, the glyph
+   row and a second rule row over a footer of up to three rows, with the
+   turn's status row and a blank row over the box: eight rows. With fewer,
+   the box's top rule leaves the screen, the screen check (claude-screen.ts)
+   finds no input box, and a queued send holds. The floor stops there, so
+   the queue bar under the Terminal keeps the room for its buttons. A row
+   is at most 21 px (terminalFont.ts), and xterm's padding and the box's
+   border add 30 px. The queue bar at the Terminal's foot keeps its first
+   item's words and buttons. At a Terminal's usual width the item's
+   buttons wrap under its words, so the bar keeps two of the item's 28 px
+   rows and the 10 px gap between them, inside the bar's padding and
+   border (send-queue.css). A second line of words still fits, since a
+   line of words is shorter than a button. A third line, or a heading that
+   stacks over the items in a narrower bar, pushes the buttons past that
+   floor, and the bar scrolls to them. */
+.factory-agent-tab {
+  --factory-agent-terminal-min: calc(8 * 21px + 2 * 14px + 2px);
+  --factory-agent-queue-min: calc(2 * 28px + 10px + 2 * 8px + 2px);
+}
+
+/* The open and answered cards between the line and the Terminal take at
+   most 45% of the sections' height, and give way, scrolling inside, when
+   the Terminal's panel needs the room. */
+.factory-agent-tab__cards {
+  min-height: 0;
+  max-height: 45%;
+  margin-inline: 1.25rem;
+  overflow-y: auto;
+}
+
+/* While the Terminal's panel holds the Terminal, the panel never gets
+   shorter than its top padding, the Terminal's least height and its box's
+   bottom margin. While a queue bar shows, it also holds the bar's first
+   item's words and buttons and the bar's margins, and while the setup
+   script's output or a Codex tab's own lines show, their padding. As room
+   runs out, the Terminal gives rows first, down to its least height, then
+   those lines and the queue bar, down to their padding and the first
+   item's buttons, then the cards. A panel with no Terminal, such as while
+   the registry loads, holds no floor. The rules that set the two rooms
+   come after this one, so they win. */
+.factory-agent-tab__terminal-panel:has(.factory-agent__terminal) {
+  --factory-agent-queue-room: 0px;
+  --factory-agent-lines-room: 0px;
+  min-height: calc(0.75rem + var(--factory-agent-terminal-min) + 18px + var(--factory-agent-queue-room) + var(--factory-agent-lines-room));
+}
+
+.factory-agent-tab__terminal-panel:has(> .factory-send-queue--terminal) {
+  --factory-agent-queue-room: calc(1rem + var(--factory-agent-queue-min));
+}
+
+.factory-agent-tab__terminal-panel:has(> .factory-agent__lines) {
+  --factory-agent-lines-room: 16px;
+}
+
+/* Those lines scroll inside their padding, so they never push the
+   Terminal's foot or the queue bar out of the panel. */
+.factory-agent-tab__terminal-panel > .factory-agent__lines {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* A Codex tab's trust step: the first thing under the section tabs, a
+   warning band with Start again at its right end. */
+.factory-agent__trust {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 16px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--warning-border);
+  border-radius: 10px;
+  background: var(--warning-bg);
+  color: var(--warning-text);
+  font-size: 13px;
+}
+
+.factory-agent__trust p {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+}
+
+.factory-agent__trust-icon,
+.factory-agent__trust-action {
+  flex: none;
+}
+
+.factory-agent__trust-failed {
+  color: var(--danger-text, var(--danger));
+  font-size: 12px;
+}

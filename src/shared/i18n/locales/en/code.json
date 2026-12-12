@@ -424,6 +424,16 @@
     "backToSettings": "Back to project settings",
     "backToTask": "Back to task"
   },
+  "projectMerge": {
+    "saveRemovalsFirst": "Save your removals before adding another folder or repository.",
+    "repositories": "Repositories",
+    "addResources": "Add folder or repository",
+    "noFolder": "No folder selected",
+    "remove": "Remove Code setup",
+    "removeFailed": "Could not remove the Code setup.",
+    "removeDescription": "This clears repositories and Code settings. The project, chats, and folders stay in place. Remove its coding tasks first.",
+    "notice": "{count, plural, one {# Code project joined your Projects} other {# Code projects joined your Projects}}"
+  },
   "projectActions": {
     "settings": "Project settings",
     "delete": "Delete project",
@@ -1355,6 +1365,7 @@
   },
   "api": {
     "serviceStartFailed": "The local Code service could not start.",
+    "serviceStopped": "You stopped the local backend. Click \"Start backend\" in Settings › Backend to bring it back up.",
     "requestFailed": "Coding request failed ({status})",
     "outdatedBackend": "This desktop build is connected to an older backend that does not support Code Mode. Restart the app with the matching cowork-server build."
   },

@@ -1,0 +1,15 @@
+{
+  "view": {
+    "back": "프로젝트 설정",
+    "kind": "스킬",
+    "source": "{skill} · 스킬 라이브러리에서",
+    "readOnly": "여기서는 읽기 전용입니다. 버전이 보관된 Cowork의 스킬 라이브러리에서 편집하세요.",
+    "edit": "스킬 라이브러리에서 편집",
+    "whatItDoes": "하는 일",
+    "noInstructions": "이 스킬에는 지침이 없습니다.",
+    "loading": "스킬을 불러오는 중…",
+    "notFound": "스킬 라이브러리에 {skill} 스킬이 없습니다.",
+    "loadFailed": "스킬 라이브러리를 불러오지 못했습니다.",
+    "retry": "다시 시도"
+  }
+}

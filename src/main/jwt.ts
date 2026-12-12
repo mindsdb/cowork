@@ -74,3 +74,18 @@ export function activeOrgIdFromToken(token: string | null): string | null {
   if (!token) return null;
   return orgIdFromClaim(activeOrgClaim(decodeJwtPayload(token)));
 }
+
+/** The account and active organization of the desktop's session, which the
+ *  sidecar's Claude grant is checked against. */
+export interface DesktopIdentity {
+  readonly accountId: string | null;
+  readonly activeOrganizationId: string | null;
+}
+
+export function desktopIdentityFromToken(token: string | null): DesktopIdentity {
+  return { accountId: accountIdFromToken(token), activeOrganizationId: activeOrgIdFromToken(token) };
+}
+
+export function sameDesktopIdentity(a: DesktopIdentity, b: DesktopIdentity): boolean {
+  return a.accountId === b.accountId && a.activeOrganizationId === b.activeOrganizationId;
+}

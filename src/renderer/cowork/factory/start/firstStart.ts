@@ -1,0 +1,103 @@
+import {
+  CODEX_START_EFFORTS, ENGINE_PERMISSION_MODES, FLOW_AGENTS, WORK_KINDS, MODEL_ID_PATTERN, PREFILL_SOURCES, START_HARNESSES, harnessOffers, isOneOf,
+  type EnginePermissionMode, type FactoryFirstStart, type FactoryLaunchOpening, type FactoryStartPick, type StartHarness, type StartPrefill,
+} from '../../../../shared/factory-contract';
+import type { CodexCheckout, LaunchOptions } from '../../../../shared/factory-launch';
+import { authFetch, BASE } from '../../api';
+
+export function validPick(pick: { harness?: string; model: string | null; effort: string | null; ultracode: boolean; ask_first?: unknown;
+  engine_permission_mode?: EnginePermissionMode | null } | null | undefined): pick is FactoryStartPick {
+  if (!pick || (pick.harness !== undefined && !isOneOf(START_HARNESSES, pick.harness))) return false;
+  const harness = pick.harness ?? 'claude_code';
+  const engine = harness === 'codex_engine';
+  return (pick.model === null || (typeof pick.model === 'string' && MODEL_ID_PATTERN.test(pick.model)))
+    && harnessOffers({ harness, effort: pick.effort })
+    && typeof pick.ultracode === 'boolean' && (harness === 'claude_code' || !pick.ultracode)
+    && (pick.ask_first === undefined || typeof pick.ask_first === 'boolean')
+    && (pick.engine_permission_mode == null || (engine && ENGINE_PERMISSION_MODES.includes(pick.engine_permission_mode)));
+}
+
+export type ResolvedStartPrefill = StartPrefill & { prefill: FactoryStartPick & { harness: StartHarness } };
+
+export function validStartPrefill(opening: StartPrefill | null | undefined): opening is ResolvedStartPrefill {
+  const pick = opening?.prefill;
+  return !!opening && PREFILL_SOURCES.includes(opening.prefill_source) && pick?.mode === 'manual' && validPick(pick)
+    && ((pick.harness === 'claude_code' && pick.launch_mode === 'own_login') || (pick.harness === 'codex_engine' && pick.launch_mode === null
+      && (pick.effort === null || CODEX_START_EFFORTS.some(level => level === pick.effort)))
+      || (pick.harness === 'codex_tab' && pick.launch_mode === null));
+}
+
+/* What a launch names of its pick's harness: a Codex tab names it, so desktop
+   main checks for `codex` and runs it, with the repository checkouts the
+   surface read (`codexCheckouts`), whose Codex config main reads before the
+   go. Claude Code, the default, and the engine, which names its work item
+   instead, name none. */
+export function launchHarness(pick: FactoryStartPick, codexCheckouts: readonly CodexCheckout[] = []): Pick<LaunchOptions, 'harness' | 'codexCheckouts'> {
+  if (pick.harness !== 'codex_tab') return {};
+  return { harness: 'codex_tab', ...(codexCheckouts.length > 0 && { codexCheckouts }) };
+}
+
+/* The picks the menus set, without the permission fields a next-agent ask
+   adds from its permission line. */
+export function menuPick(pick: FactoryStartPick): FactoryStartPick {
+  return { ...(pick.harness && { harness: pick.harness }), model: pick.model, effort: pick.effort, ultracode: pick.ultracode };
+}
+
+/* The pick a Start box start sends. A Claude Code agent the Start box starts
+   asks first, in Claude Code's `default` permission mode for its own session,
+   which cowork-server's cowork/factory/first_start.py sets from `ask_first`.
+   A Codex pick goes as it is: the box adds nothing to it, and a reopened
+   opening keeps the ask-first choice its card recorded. */
+export function startBoxPick(pick: FactoryStartPick): FactoryStartPick {
+  return (pick.harness ?? 'claude_code') === 'claude_code' ? { ...pick, ask_first: true } : pick;
+}
+
+export function samePick(a: FactoryStartPick, b: FactoryStartPick): boolean {
+  return (a.harness ?? 'claude_code') === (b.harness ?? 'claude_code') && a.model === b.model && a.effort === b.effort && a.ultracode === b.ultracode
+    && (a.ask_first ?? false) === (b.ask_first ?? false) && (a.engine_permission_mode ?? null) === (b.engine_permission_mode ?? null);
+}
+
+export type LaunchOpening = FactoryLaunchOpening | (FactoryFirstStart & { start_line?: never });
+
+function validOpeningSession(record: LaunchOpening): boolean {
+  if (record.session_id === null) return record.state !== 'used';
+  if (typeof record.session_id !== 'string' || !record.session_id) return false;
+  // A hosted hand-off reserves its session during setup. The spawn receipt changes approved to used.
+  return record.state === 'used' || (record.state === 'approved' && typeof record.start_line === 'string'
+    && record.pick.harness !== 'codex_engine');
+}
+
+async function readOpening(workItemId: string, route: string, signal: AbortSignal): Promise<LaunchOpening | null> {
+  const response = await authFetch(BASE + '/factory/work-items/' + encodeURIComponent(workItemId) + route, { signal });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(String(response.status));
+  const record: LaunchOpening = await response.json();
+  if (!record || record.work_item_id !== workItemId || typeof record.ask_id !== 'string' || !record.ask_id
+    || !Number.isSafeInteger(record.opened_seq) || record.opened_seq < 1 || typeof record.original_opening !== 'boolean'
+    || !WORK_KINDS.includes(record.work_kind)
+    || !FLOW_AGENTS.includes(record.flow_agent) || !validPick(record.pick)
+    || (record.opening != null && !validStartPrefill(record.opening))
+    || !['open', 'approved', 'used'].includes(record.state)
+    || !validOpeningSession(record)) {
+    throw new Error(String(response.status));
+  }
+  return record;
+}
+
+export async function readFirstStart(workItemId: string, signal: AbortSignal): Promise<FactoryFirstStart | null> {
+  const record = await readOpening(workItemId, '/first-start', signal);
+  if (!record) return null;
+  const flow_agent = record.work_kind === 'pr_review' ? 'pr_review' : 'start_work';
+  if (record.flow_agent !== flow_agent) throw new Error('Unexpected first agent');
+  return { ...record, flow_agent };
+}
+
+export async function readLaunchOpening(workItemId: string, signal: AbortSignal, askId?: string): Promise<FactoryLaunchOpening | null> {
+  const query = askId ? '?ask_id=' + encodeURIComponent(askId) : '';
+  const record = await readOpening(workItemId, '/launch-opening' + query, signal);
+  if (!record) return null;
+  if ((askId && record.ask_id !== askId) || typeof record.start_line !== 'string' || !record.start_line.trim()) {
+    throw new Error('Unexpected hand-off opening');
+  }
+  return record;
+}

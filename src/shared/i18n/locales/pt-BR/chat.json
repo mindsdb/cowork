@@ -301,7 +301,7 @@
       "queued": "Na fila",
       "remove": "Remover anexo"
     },
-    "claudeCodeNotDetected": "Claude-Code: não detectado neste computador",
+    "claudeCodeNotDetected": "O Claude Code não está instalado neste computador",
     "model": {
       "operatorDefaultTitle": "Usa o modelo definido pelo seu operador",
       "routerTitle": "Direciona automaticamente para o modelo configurado nesta conta",
@@ -358,7 +358,7 @@
       "fixed": "O projeto é fixo para esta tarefa",
       "none": "Sem projeto"
     },
-    "chooseHarness": "Escolher ambiente de execução",
+    "agents": "Agentes",
     "voiceCall": "Modo de voz",
     "dictation": {
       "start": "Ditar",
@@ -405,9 +405,37 @@
     }
   },
   "codingTerminal": {
+    "close": "Fechar terminal",
+    "closeFailed": "O Cowork não conseguiu fechar este terminal. Tente novamente.",
+    "relaunchMindsHub": "Reiniciar no MindsHub",
+    "wrongOrg": "O Claude no MindsHub só funciona em uma organização que tenha acesso a ele. Mude para essa organização para usá-lo.",
+    "wrongKeyOrg": "Sua chave de API do MindsHub salva pertence a outra organização. O Claude no MindsHub precisa de uma chave da organização que tem acesso a ele.",
+    "retrying": "Não foi possível verificar o acesso ao MindsHub. Tentando novamente.",
+    "accessEnded": "Seu acesso ao MindsHub terminou. Reinicie com seu próprio login.",
+    "accessEndedRestart": "O serviço local do Cowork foi reiniciado, então o acesso ao MindsHub desta aba terminou. Reinicie no MindsHub para continuar.",
+    "managedLogin": "As configurações do Claude Code neste computador ou neste projeto exigem um login ou provedor específico. Reinicie com seu próprio login.",
+    "mintFailed": "O Cowork não conseguiu obter um token de sessão do próprio proxy local. Reinicie com seu próprio login ou tente novamente.",
+    "missingModel": "Esta tarefa não tem um modelo válido do MindsHub. Reinicie com seu próprio login.",
+    "mindsHubResumed": "A conversa salva foi retomada no MindsHub.",
+    "mindsHubNew": "Uma nova conversa foi iniciada no MindsHub porque nenhuma conversa salva foi encontrada.",
+    "mindsHubProject": "A tarefa foi reiniciada no MindsHub na pasta do projeto porque não tem uma árvore de trabalho.",
     "unavailable": "O terminal integrado não está disponível nesta versão.",
     "couldNotStart": "Não foi possível iniciar o Claude Code.",
-    "exited": "O Claude Code foi encerrado (código {code})."
+    "updateDesktop": "Atualize o app para desktop para reiniciar esta tarefa com seu próprio login.",
+    "oldClaudeCode": "O Claude Code {version} não consegue reabrir uma conversa salva. Atualize o Claude Code para a versão {minimum} ou posterior e reinicie a tarefa.",
+    "notInstalled": "O Cowork não encontra o Claude Code neste computador. Instale-o e depois reinicie a tarefa.",
+    "recordUnreadable": "O Cowork não consegue ler o registro dele das sessões do Claude Code, {path}. Mova o arquivo para outro lugar, e o próximo reinício cria um registro novo.",
+    "timedOut": "O Claude Code demorou demais para iniciar. Tente reiniciar a tarefa de novo.",
+    "hostExited": "O terminal parou antes de o Claude Code iniciar. Tente reiniciar a tarefa de novo.",
+    "stopped": "O reinício parou antes de o Claude Code iniciar.",
+    "prepareFailed": "O Cowork não conseguiu preparar o reinício.",
+    "hostError": "O terminal não conseguiu iniciar o Claude Code.",
+    "exited": "O Claude Code foi encerrado (código {code}).",
+    "relaunchOwn": "Reiniciar com seu próprio login",
+    "relaunchOwnHint": "Inicia o seu próprio Claude Code na pasta desta tarefa, com seu próprio login e suas configurações.",
+    "noticeResumed": "Reiniciado com seu próprio login do Claude Code, na conversa salva.",
+    "noticeNewNoTranscript": "Reiniciado com seu próprio login do Claude Code em uma nova conversa, porque nenhuma conversa salva foi encontrada.",
+    "noticeNewProjectFolder": "Reiniciado com seu próprio login do Claude Code em uma nova conversa, na pasta do projeto, porque esta tarefa não tem worktree."
   },
   "turnActions": {
     "copy": "Copiar",

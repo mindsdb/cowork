@@ -5,6 +5,7 @@
     "groups": {
       "General": "General",
       "Code": "Code",
+      "Factory": "Factory",
       "App": "App",
       "System": "System"
     },
@@ -19,7 +20,14 @@
       "updates": "Updates",
       "backend": "Backend",
       "usage": "Usage",
-      "account": "Account"
+      "account": "Account",
+      "factoryNotifications": "Notifications",
+      "factoryTerminal": "Terminal",
+      "factoryRecords": "Records",
+      "factoryWork": "Work",
+      "factoryProjects": "Projects",
+      "factoryHealth": "Health",
+      "factoryKinds": "Kinds of work"
     }
   },
   "header": {
@@ -374,7 +382,9 @@
       "copilot": "Copilot",
       "copilotHint": "{agent} suggests memory updates for you to confirm.",
       "off": "Off",
-      "offHint": "Disable long-term memory updates."
+      "offHint": "Disable long-term memory updates.",
+      "factoryAutopilotHint": "Autopilot holds proposed rules and lessons for your review.",
+      "factoryCopilotHint": "Copilot asks you to review each proposed memory change."
     },
     "episodic": {
       "title": "Episodic memory",
@@ -545,6 +555,22 @@
     "voiceTitle": "Voice",
     "voiceHelp": "Pick one to hear it. {agent} says a short line in each new voice.",
     "zdrSubtitle": "Off while zero data retention is on."
+  },
+  "factoryWork": {
+    "title": "Work",
+    "unavailable": "This version of Cowork doesn’t have branch prefix settings yet.",
+    "branches": {
+      "title": "Branches and agents",
+      "prefix": {
+        "label": "Branch prefix",
+        "description": "Each agent’s branch starts with this, then the ticket and the title.",
+        "invalid": "Git can’t use this as a branch prefix.",
+        "readFailed": "Couldn’t read the branch prefix.",
+        "retry": "Try again",
+        "saveFailed": "Couldn’t save the branch prefix. Try again.",
+        "saved": "Saved"
+      }
+    }
   },
   "zdrUnknownSubtitle": "Unavailable right now. Try again in a moment."
 }

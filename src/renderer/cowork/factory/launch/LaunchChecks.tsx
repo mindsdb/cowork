@@ -1,0 +1,256 @@
+import { useState, type ReactNode } from 'react';
+import type { LaunchRefusal } from '../../../../shared/factory-launch';
+import type { CodexSettingFix, LaunchCheck } from '../../../../shared/factory-launch-checks';
+import { useTranslation } from '../../../lib/i18n';
+import { host } from '../../../platform/host';
+import Button from '../../components/ui/Button';
+import { useOpenFactoryProjectSettings } from '../projectSettings/FactoryProjectSettings';
+import { displayFolder } from '../../terminal/userTerminalLabels';
+import { isWorktreesFolderUnavailable } from '../../../../shared/factory-contract';
+import type { AskProposal, AskReopenReason } from '../asks/types';
+import './launch-checks.css';
+
+/*
+ * The checks before a Claude Code or Codex tab agent starts, and why a
+ * launch started nothing. The Start box shows them under itself for Start work, and the
+ * next-agent ask under "Before <agent> starts". `agent` is the agent's
+ * display name, such as "Build".
+ */
+
+/* What the checks allow: `refused` and `waiting` keep Start off; `warned`
+   labels it Start anyway. */
+export type LaunchGate = 'refused' | 'waiting' | 'warned' | 'clear';
+
+export function launchGate(checks: readonly LaunchCheck[]): LaunchGate {
+  if (checks.some((check) => check.level === 'refusal')) return 'refused';
+  if (checks.some((check) => check.level === 'wait')) return 'waiting';
+  return checks.length > 0 ? 'warned' : 'clear';
+}
+
+type Translate = (key: string, options?: Record<string, unknown>) => string;
+
+type RefusingCheck = Extract<LaunchCheck, { level: 'refusal' }>;
+
+/* The checks of a Codex setting Codex won't start on, whose fix depends on
+   the file that sets it (SETTING_FIX_BODY). */
+type SettingCheck = Extract<LaunchCheck, { code: 'codex_config_retired_setting' | 'codex_config_invalid_setting' }>;
+
+function isSettingCheck(check: RefusingCheck): check is SettingCheck {
+  return check.code === 'codex_config_retired_setting' || check.code === 'codex_config_invalid_setting';
+}
+
+/* The fix each other refusing check's card names under its title. */
+const REFUSAL_BODY: Record<Exclude<RefusingCheck['code'], SettingCheck['code']>, string> = {
+  cli_missing: 'cliMissingBody',
+  codex_missing: 'codexMissingBody',
+  codex_folder_untrusted: 'codexFolderUntrustedBody',
+  codex_project_config_untrusted: 'codexProjectConfigUntrustedBody',
+  codex_project_server_url_private: 'codexProjectServerUrlPrivateBody',
+  codex_server_name_unaddressable: 'codexServerNameUnaddressableBody',
+  codex_server_name_reserved: 'codexServerNameReservedBody',
+  codex_managed_config_skips_asks: 'codexManagedConfigSkipsAsksBody',
+};
+
+/* A retired setting and a value Codex never took share these: the outrank
+   fix names the setting's key. */
+const SETTING_FIX_BODY: Record<CodexSettingFix, string> = {
+  remove: 'codexConfigRetiredRemoveBody',
+  outrank: 'codexConfigRetiredOutrankBody',
+  administrator: 'codexConfigRetiredAdminBody',
+};
+
+function refusalBody(check: RefusingCheck, agent: string, t: Translate): string {
+  if (isSettingCheck(check)) return t(`launch.checks.${SETTING_FIX_BODY[check.detail.fix]}`, { agent, key: check.detail.key });
+  return t(`launch.checks.${REFUSAL_BODY[check.code]}`, { agent });
+}
+
+function checkText(check: LaunchCheck, agent: string, t: Translate): string {
+  switch (check.code) {
+    /* A Codex whose version Cowork couldn't read may be current, so the line
+       doesn't tell the user to update it. */
+    case 'codex_below_minimum':
+      return t(check.detail.version === null ? 'launch.checks.codexVersionUnread' : 'launch.checks.codex_below_minimum');
+    case 'shell_read_failed': {
+      const { reason, shell, shellFile, exit } = check.detail;
+      const file = shellFile ?? shell;
+      if (reason === 'unsupported_platform') return t('launch.checks.shellReadUnsupported', { agent });
+      if (reason === 'timed_out') return t('launch.checks.shellReadTimedOut', { file, agent });
+      if (reason === 'shell_failed' && exit !== null) return t('launch.checks.shellReadExited', { file, exit, agent });
+      return t('launch.checks.shellReadEmpty', { file, agent });
+    }
+    case 'shim_missing':
+      return t('launch.checks.shim_missing', { helpers: check.detail.helpers.join(', '), agent });
+    case 'codex_server_name_unaddressable':
+    case 'codex_server_name_reserved':
+      return t(`launch.checks.${check.code}`, { name: check.detail.name, agent });
+    case 'codex_project_config_untrusted':
+    case 'codex_project_server_url_private':
+      return t(`launch.checks.${check.code}`, { name: check.detail.name, file: check.detail.file, agent });
+    case 'codex_managed_config_skips_asks':
+    case 'codex_config_retired_setting':
+    case 'codex_config_invalid_setting':
+      return t(`launch.checks.${check.code}`, { file: check.detail.file, setting: check.detail.setting, agent });
+    default:
+      return t(`launch.checks.${check.code}`, { agent });
+  }
+}
+
+function ShellReadError({ stderr }: { stderr: string }) {
+  const { t } = useTranslation('factory');
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" className="factory-launch-checks__action" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {open ? t('launch.hideError') : t('launch.showError')}
+      </button>
+      {open && <pre className="factory-launch-checks__error">{stderr}</pre>}
+    </>
+  );
+}
+
+/* The fix a refusal offers, as the card's one button. */
+export interface RefusalAction {
+  label: string;
+  onClick: () => void;
+}
+
+/* A refusal as D-Refusals draws it: the "Refused" kicker, a title, a body
+   line and, where the refusal has a fix, its button, with a second one beside
+   it where the board draws two. Start stays off or on as its caller decides;
+   the card only says why. A note that is there when the surface opens takes
+   role "note", so a screen reader doesn't announce it. */
+export function RefusalCard({ title, body, action, secondary, role = 'alert' }: {
+  title: string;
+  body: ReactNode;
+  action?: RefusalAction;
+  secondary?: RefusalAction;
+  role?: 'alert' | 'note';
+}) {
+  const { t } = useTranslation('factory');
+  const primary = action && <Button type="button" variant="primary" size="sm" onClick={action.onClick}>{action.label}</Button>;
+  return <div className="factory-launch-checks__card" data-level="refusal" role={role}>
+    <p className="factory-launch-checks__kicker">{t('launch.refused')}</p>
+    <p className="factory-launch-checks__title">{title}</p>
+    <p className="factory-launch-checks__body">{body}</p>
+    {secondary ? <div className="factory-launch-checks__actions">
+      {primary}
+      <Button type="button" variant="default" size="sm" onClick={secondary.onClick}>{secondary.label}</Button>
+    </div> : primary}
+  </div>;
+}
+
+export function LaunchChecks({ checks, agent, heading = false, onRetry }: {
+  checks: readonly LaunchCheck[];
+  agent: string;
+  /* The next-agent ask's "Before <agent> starts". */
+  heading?: boolean;
+  /* Reads the checks again, for the wait on Cowork's service and a missing
+     Claude Code or Codex. */
+  onRetry?: () => void;
+}) {
+  const { t } = useTranslation('factory');
+  /* Nothing to say: render nothing, so the composer's flex gap adds no space. */
+  if (!heading && checks.length === 0) return null;
+  /* A check that refuses shows as a card, with its fix and, on the last
+     card, Retry; the waits and warnings stay lines. */
+  const refusals = checks.filter((check): check is RefusingCheck => check.level === 'refusal');
+  const lines = checks.filter((check) => check.level !== 'refusal');
+  return (
+    <div>
+      {heading && <p className="factory-launch-checks__heading">{t('launch.before', { agent })}</p>}
+      {refusals.map((check, index) => <RefusalCard key={check.code} title={checkText(check, agent, t)}
+        body={refusalBody(check, agent, t)}
+        action={onRetry && index === refusals.length - 1 ? { label: t('launch.retry'), onClick: onRetry } : undefined} />)}
+      {lines.length > 0 && <ul className="factory-launch-checks">
+        {lines.map((check) => (
+          <li key={check.code} className="factory-launch-checks__check" data-level={check.level}>
+            {check.code === 'shell_read_failed' && <strong>{t('launch.checks.shellReadTitle')} </strong>}
+            {checkText(check, agent, t)}
+            {check.code === 'sidecar_waiting' && onRetry && (
+              <button type="button" className="factory-launch-checks__action" onClick={onRetry}>{t('launch.retry')}</button>
+            )}
+            {check.code === 'shell_read_failed' && check.detail.stderr && <ShellReadError stderr={check.detail.stderr} />}
+          </li>
+        ))}
+      </ul>}
+    </div>
+  );
+}
+
+/* The harness a launch ran on. Absent means Claude Code, as in a
+   FactoryStartPick from before the pick named one. */
+type LaunchHarness = AskProposal['harness'] | undefined;
+
+/* Why a launch failed after the go. A reason the agent's CLI gives names
+   that CLI, and Codex refuses a start line for what it holds (codex-args.ts
+   isRefusedCodexStartLine), never for naming a command. */
+function failedReason(reason: AskReopenReason, harness: LaunchHarness, t: Translate): string {
+  const codex = harness === 'codex_tab';
+  if (codex && reason === 'start_line_refused') return t('launch.failed.codexStartLineRefused');
+  return t(`launch.failed.${reason}`, { cli: t(codex ? 'agent.codex' : 'agent.claudeCode') });
+}
+
+/* A launch that one of the Project's extra folders stopped, with Project
+   settings beside its Retry, where the user takes the folder off the list.
+   `folder` is null when the refusal came from the sidecar's reopened ask,
+   which never holds the folder. The card reads App's Project settings
+   opener, so it mounts only for this refusal. */
+function ExtraFolderRefusal({ folder, body, projectId, agent, onRetry }: {
+  folder: string | null;
+  body: string;
+  projectId: string;
+  agent: string;
+  onRetry?: () => void;
+}) {
+  const { t } = useTranslation('factory');
+  const openProjectSettings = useOpenFactoryProjectSettings();
+  const settings = { label: t('launch.projectSettings'), onClick: () => openProjectSettings(projectId) };
+  const retry = onRetry && { label: t('launch.retry'), onClick: onRetry };
+  return <RefusalCard
+    title={folder === null ? t('launch.refusals.title', { agent }) : t('launch.refusals.extraFolderTitle', { folder: displayFolder(folder, host.homeDir) })}
+    body={body} action={retry ?? settings} secondary={retry ? settings : undefined} />;
+}
+
+/* Why a launch started nothing, under the Start box or on the ask. */
+export function LaunchRefusalNote({ refusal, agent, harness, projectId, onRetry, onStartAnyway }: {
+  /* A launch's refusal, or the reason a reopened ask's card names. */
+  refusal: LaunchRefusal | { readonly code: 'launch_failed'; readonly reason: AskReopenReason };
+  agent: string;
+  /* The harness the refused launch ran on, so a failure names its CLI. */
+  harness: LaunchHarness;
+  /* The launch's Project, so a missing extra folder's card opens its
+     Project settings. */
+  projectId?: string;
+  onStartAnyway?: () => void;
+  onRetry?: () => void;
+}) {
+  const { t } = useTranslation('factory');
+  if (projectId !== undefined && refusal.code === 'extra_folder_unavailable') {
+    return <ExtraFolderRefusal folder={refusal.folder} projectId={projectId} agent={agent} onRetry={onRetry}
+      body={t('launch.refusals.extraFolderBody', { agent })} />;
+  }
+  if (projectId !== undefined && refusal.code === 'launch_failed' && refusal.reason === 'extra_folder_unavailable') {
+    return <ExtraFolderRefusal folder={null} projectId={projectId} agent={agent} onRetry={onRetry}
+      body={t('launch.refusals.launch_failed', { agent, reason: failedReason(refusal.reason, harness, t) })} />;
+  }
+  if (refusal.code === 'checks' || refusal.code === 'spawn_checks') return <LaunchChecks checks={refusal.checks} agent={agent} onRetry={onRetry} />;
+  if (refusal.code === 'setup_failed') return (
+    <div className="factory-launch-checks__check" data-level="refusal" role="alert">
+      <p>{t(refusal.timedOut ? 'launch.refusals.setup_timed_out' : 'launch.refusals.setup_failed')}</p>
+      {refusal.output && <pre className="factory-launch-checks__error">{refusal.output}</pre>}
+      {onRetry && <button type="button" className="factory-launch-checks__action" onClick={onRetry}>{t('launch.retry')}</button>}
+      {onStartAnyway && <button type="button" className="factory-launch-checks__action" onClick={onStartAnyway}>{t('launch.startAnyway')}</button>}
+    </div>
+  );
+  if (refusal.code === 'row_pending') return <p role="status">{t('launch.refusals.row_pending')}</p>;
+  /* The ask's branch line (start/BranchLine.tsx) shows a branch refusal. */
+  if (refusal.code === 'branch_refused') return null;
+  let text: string;
+  if (refusal.code === 'go_refused') text = refusal.go === 'go_changed'
+    ? t('startBox.proposalChanged') : t(`launch.refusals.${refusal.go}`, { agent });
+  else if (refusal.code === 'launch_failed' && isWorktreesFolderUnavailable(refusal.reason)) text = t(`worktreesFolder.${refusal.reason}`);
+  else if (refusal.code === 'launch_failed') text = t('launch.refusals.launch_failed', { agent, reason: failedReason(refusal.reason, harness, t) });
+  else text = t(`launch.refusals.${refusal.code}`, { agent });
+  return <RefusalCard title={t('launch.refusals.title', { agent })} body={text}
+    action={onRetry && { label: t('launch.retry'), onClick: onRetry }} />;
+}

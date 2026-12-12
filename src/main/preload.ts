@@ -1,7 +1,12 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import { IPC } from '../shared/ipc-channels';
 import type { UpdateAction } from '../shared/update-coordinator';
+import type { ServerStartOptions, ServerState } from '../shared/server-status';
+import type { CodeFolderPickOptions } from '../shared/code-folder-pick';
+import type { TaskWork } from './coding-workspace';
 import { electronHostsInAppBrowser, type BrowserLoginAnswer, type BrowserViewState, type InAppBrowserBridge, type StageBounds } from '../shared/browser-contract';
+import { factoryWorkspaceBridge, factoryNotificationBridge, factoryHealthBridge, factoryLaunchBridge, factoryRecordsBridge, factoryStartBridge, factoryTrayBridge, factorySendQueueBridge } from './factory/preload-bridge';
+import { userTerminalBridge } from './factory/user-terminal-bridge';
 
 /* The in-app browser's pane (browser-host.ts). The renderer reaches it only
    through platform/host.ts, and main answers it only from this window's main
@@ -63,6 +68,8 @@ contextBridge.exposeInMainWorld('antontron', {
   // switch explicitly disables it; hosted web receives no Electron bridge
   // and therefore cannot expose the feature.
   codeModeAvailable: process.env.COWORK_CODE_MODE_AVAILABLE !== 'false',
+  // The user's home folder, which a Factory agent's line shows as "~".
+  homeDir: process.env.HOME || process.env.USERPROFILE || null,
   // This shell's main process guards the document preview frame
   // (document-preview-guard.ts). The renderer previews .xlsx, .docx, .pptx
   // and .pdf files only when this is true, so an older shell keeps opening
@@ -88,12 +95,17 @@ contextBridge.exposeInMainWorld('antontron', {
 
   // Anton python server lifecycle
   serverInfo:   () => ipcRenderer.invoke('server:get-info'),
-  serverStart:  () => ipcRenderer.invoke('server:start'),
+  serverStart:  (opts?: ServerStartOptions) => ipcRenderer.invoke('server:start', opts),
   serverStop:   () => ipcRenderer.invoke('server:stop'),
-  serverToggle: () => ipcRenderer.invoke('server:toggle'),
   // Diagnostics — last start error + tail of stdout/stderr. Used
   // by the renderer's "why is the backend offline?" help modal.
   serverDiagnostics: () => ipcRenderer.invoke('server:get-diagnostics'),
+  // Main sends the sidecar's state on every change, a crash and a restart included.
+  onServerState: (cb: (state: ServerState) => void) => {
+    const listener = (_: unknown, state: ServerState) => cb(state);
+    ipcRenderer.on(IPC.SERVER_STATE, listener);
+    return () => ipcRenderer.removeListener(IPC.SERVER_STATE, listener);
+  },
   // PKCE OAuth — accepts either the builtin shape { engine, name } (main
   // handles credentials + full flow) or the BYOK shape { authUrl, ... }
   // (returns tokens to renderer). Returns the resulting tokens or an error.
@@ -182,14 +194,19 @@ contextBridge.exposeInMainWorld('antontron', {
 
   // Open a local file/folder in the OS default handler.
   openPath:     (p: string) => ipcRenderer.invoke('shell:open-path', p),
+  supportsLibraryAttachmentActions: process.platform === 'darwin',
+  actOnLibraryAttachment: (id: string, action: string) => ipcRenderer.invoke(IPC.FACTORY_LIBRARY_FILE_ACTION, id, action),
+  flushLibraryDrafts: () => ipcRenderer.invoke(IPC.FACTORY_LIBRARY_DRAFTS_FLUSH),
   showItemInFolder: (p: string) => ipcRenderer.invoke(IPC.SHOW_ITEM_IN_FOLDER, p),
-  pickCodeFolder: () => ipcRenderer.invoke(IPC.CODE_PICK_FOLDER),
+  pickCodeFolder: (options?: CodeFolderPickOptions) => ipcRenderer.invoke(IPC.CODE_PICK_FOLDER, options),
 
-  // Coding mode (MVP): detect a local `claude` CLI, run it in an embedded PTY.
+  // Coding mode: detect a local `claude` CLI, relaunch a saved task in an embedded PTY.
   detectClaudeCode: () => ipcRenderer.invoke(IPC.CODING_DETECT_CLI),
+  getMindsHubGrant: () => ipcRenderer.invoke(IPC.CODING_MINDSHUB_GRANT),
+  getCodingTerminalMode: (taskId: string) => ipcRenderer.invoke(IPC.CODING_TERMINAL_MODE, taskId),
   startCodingTerminal: (
     taskId: string,
-    opts: { projectPath: string; message: string; model: string },
+    opts: { projectPath: string; projectId?: string | null; mode?: 'mindshub' | 'own_login'; model?: string },
     cols: number,
     rows: number,
   ) => ipcRenderer.invoke(IPC.CODING_TERMINAL_START, taskId, opts, cols, rows),
@@ -201,8 +218,11 @@ contextBridge.exposeInMainWorld('antontron', {
     ipcRenderer.invoke(IPC.CODING_TERMINAL_IS_RUNNING, taskId),
   killCodingTerminal: (taskId: string) =>
     ipcRenderer.invoke(IPC.CODING_TERMINAL_KILL, taskId),
-  removeCodingTask: (taskId: string, projectPath: string) =>
-    ipcRenderer.invoke(IPC.CODING_REMOVE_TASK, taskId, projectPath),
+  // alsoDeleting: the ids of the other tasks in the same delete.
+  inspectCodingTask: (taskId: string, projectPath: string, alsoDeleting: readonly string[] = []) =>
+    ipcRenderer.invoke(IPC.CODING_INSPECT_TASK, taskId, projectPath, alsoDeleting),
+  removeCodingTask: (taskId: string, projectPath: string, confirmed: TaskWork | null, alsoDeleting: readonly string[] = []) =>
+    ipcRenderer.invoke(IPC.CODING_REMOVE_TASK, taskId, projectPath, confirmed, alsoDeleting),
   onCodingTerminalData: (cb: (taskId: string, data: string) => void) => {
     const listener = (_: any, taskId: string, data: string) => cb(taskId, data);
     ipcRenderer.on(IPC.CODING_TERMINAL_DATA, listener);
@@ -275,6 +295,15 @@ contextBridge.exposeInMainWorld('antontron', {
 
   // Server
   restartServer: () => ipcRenderer.invoke(IPC.SERVER_RESTART),
+  factoryStart: factoryStartBridge(ipcRenderer),
+  factoryHealth: factoryHealthBridge(ipcRenderer),
+  factoryRecords: factoryRecordsBridge(ipcRenderer),
+  factoryWorkspace: factoryWorkspaceBridge(ipcRenderer),
+  factoryNotifications: factoryNotificationBridge(ipcRenderer),
+  factoryLaunch: factoryLaunchBridge(ipcRenderer),
+  factoryTray: factoryTrayBridge(ipcRenderer),
+  factorySendQueue: factorySendQueueBridge(ipcRenderer),
+  userTerminal: userTerminalBridge(ipcRenderer),
 
   // UI Updates
   checkForUpdate: () => ipcRenderer.invoke(IPC.UI_UPDATE_CHECK),

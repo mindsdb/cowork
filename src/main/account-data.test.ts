@@ -924,12 +924,13 @@ describe('resolving an organization store root', () => {
   it('points every store at the organization subtree', () => {
     claimOrgRoot(root, ORG_A);
     const env = orgStoreEnv(root, ORG_B);
-    // Ten, and all of them: a store left out shares across organizations.
+    // A missing store override would share that store across organizations.
     expect(Object.keys(env).sort()).toEqual([
       'ANTON_COWORK_STATE_DIR',
       'ANTON_SKILLS_ROOT_DIR',
       'COWORK_CODING_DIR',
       'COWORK_FILES_DIR',
+      'COWORK_LIBRARY_DIR',
       'COWORK_MEMORY_DIR',
       'COWORK_PROJECTS_DIR',
       'COWORK_SKILLS_DIR',
@@ -937,6 +938,7 @@ describe('resolving an organization store root', () => {
       'COWORK_VAULT_DIR',
       'DATABASE_URI',
     ]);
+    expect(env.COWORK_LIBRARY_DIR).toBe(path.join(orgRoot(ORG_B), 'library'));
     for (const [key, value] of Object.entries(env)) {
       const bare = key === 'DATABASE_URI' ? value.replace('sqlite:///', '') : value;
       expect(bare.startsWith(orgRoot(ORG_B))).toBe(true);

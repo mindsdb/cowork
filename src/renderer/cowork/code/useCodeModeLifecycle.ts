@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { isDirectCodeTask } from '../factory/engineSessions';
 
 import { codingApi, type CodingSession, type TaskRunStatus } from './api';
 import { isActiveStatus } from './presentation';
@@ -44,7 +45,8 @@ export async function stopActiveCodeSessions(
   sessions: CodingSession[],
   cancel: (id: string) => Promise<CodingSession> = codingApi.cancel,
 ): Promise<StopActiveCodeSessionsResult> {
-  const activeSessions = sessions.filter(isCodeSessionActive);
+  const direct = sessions.filter(isDirectCodeTask);
+  const activeSessions = direct.filter(isCodeSessionActive);
   const results = await Promise.all(activeSessions.map((session) => (
     cancel(session.id).then(
       (value) => ({ ok: true as const, value }),
@@ -57,8 +59,8 @@ export async function stopActiveCodeSessions(
   });
   return {
     sessions: updates.size > 0
-      ? sessions.map((session) => updates.get(session.id) || session)
-      : sessions,
+      ? direct.map((session) => updates.get(session.id) || session)
+      : direct,
     stopped: updates.size,
     failed: results.filter((result) => !result.ok).length,
   };

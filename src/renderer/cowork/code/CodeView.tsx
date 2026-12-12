@@ -7,6 +7,7 @@ import { codingApi, codingErrorCode, type CodingSession, type InputReference, ty
 import { ApprovalCard } from './ApprovalCard';
 import { QuestionCard } from './QuestionCard';
 import { PlanDecision } from './PlanDecision';
+import { isDirectCodeTask } from '../factory/engineSessions';
 import { TaskAttentionBar } from './TaskAttentionBar';
 import { WorkspaceCleanupNotice } from './WorkspaceCleanupNotice';
 import { CodeComposer } from './CodeComposer';
@@ -26,6 +27,7 @@ import { NewTaskPanel } from './NewTaskPanel';
 import { PreviewPanel } from './PreviewPanel';
 import { ReviewPanel } from './ReviewPanel';
 import { RuntimeControlsModal } from './RuntimeControlsModal';
+import NewProjectModal from '../components/project/NewProjectModal';
 import { DeleteProjectModal } from './DeleteProjectModal';
 import { ProjectSettingsModal } from './ProjectSettingsModal';
 import type { CodeTaskListActions } from './useCodeTaskMenu';
@@ -71,6 +73,7 @@ export default function CodeView({
   tasksProjectId = null,
   connectorsOpen = false,
   skillsOpen = false,
+  settingsOpen = false,
   defaultEngineId,
   defaultModel,
   models,
@@ -85,6 +88,7 @@ export default function CodeView({
   onOpenProjects = () => {},
   onOpenTasks = () => {},
   onOpenSkills = () => {},
+  onOpenProjectKinds,
   onOpenNewTask = () => {},
   onConnectMindsHub,
   active = true,
@@ -103,6 +107,7 @@ export default function CodeView({
   tasksProjectId?: string | null;
   connectorsOpen?: boolean;
   skillsOpen?: boolean;
+  settingsOpen?: boolean;
   defaultEngineId: string;
   defaultModel: string;
   models: ModelPickerSource[];
@@ -120,6 +125,7 @@ export default function CodeView({
   onOpenProjects?: () => void;
   onOpenTasks?: (projectId?: string | null) => void;
   onOpenSkills?: () => void;
+  onOpenProjectKinds?: (projectId: string) => void;
   onOpenNewTask?: () => void;
   onConnectMindsHub?: () => Promise<void>;
   active?: boolean;
@@ -178,7 +184,8 @@ export default function CodeView({
   // The session list already contains enough information to render the task
   // shell. Keep it interactive while detailed history and review data load in
   // the background instead of replacing the whole workspace with a spinner.
-  const session = detail.session?.id === selectedId ? detail.session : cachedSession;
+  const selected = detail.session?.id === selectedId ? detail.session : cachedSession;
+  const session = selected && isDirectCodeTask(selected) ? selected : null;
   const projects = useCodeProjects(newTask || draftSuspended ? null : session?.project_id);
   const taskList = useCodeTaskList({
     active,
@@ -266,7 +273,9 @@ export default function CodeView({
   // editor open, and a Base UI dialog opened and closed in consecutive commits
   // never unmounts, leaving its backdrop over the app.
   const resumeProjectEditor = useRef<{ id: string | null } | null>(null);
-  const editorRoute = [newTask, projectsOpen, tasksOpen, tasksProjectId, connectorsOpen, skillsOpen, selectedId].join('|');
+  const [connectorWrite, setConnectorWrite] = useState<{ projectId: string; from: string; to: string }>();
+  const editorRoute = [skillScopeKey, newTask, projectsOpen, tasksOpen, tasksProjectId, connectorsOpen, skillsOpen, selectedId].join('|');
+  const editorSuspended = connectorsOpen || skillsOpen || settingsOpen || !active;
   const [projectEditorRoute, setProjectEditorRoute] = useState(editorRoute);
   if (projectEditorRoute !== editorRoute) {
     setProjectEditorRoute(editorRoute);
@@ -275,6 +284,20 @@ export default function CodeView({
   useEffect(() => {
     resumeProjectEditor.current = null;
   }, [editorRoute]);
+
+  function openConnectorsFromProjectEditor() {
+    setConnectorWrite(undefined);
+    resumeProjectEditor.current = projectEditor;
+    const projectId = projectEditor?.id ?? null;
+    if (projectsOpen) {
+      setConnectorReturn({ projectId, destination: 'settings' });
+    } else if (!newTask && selectedId) {
+      setConnectorReturn({ projectId, destination: 'session', sessionId: selectedId });
+    } else {
+      setConnectorReturn({ projectId, destination: 'task' });
+    }
+    onOpenConnectors();
+  }
 
   // Leaving Connectors by any other route (the sidebar, opening a task) ends
   // the hand-back, so a later standalone visit adds nothing to that project.
@@ -479,7 +502,21 @@ export default function CodeView({
               if (!project) return;
               const connections = withProjectConnection(project, provider, connection);
               if (!connections) return;
-              const saved = await codingApi.updateProject(project.id, { connections });
+              const revision = project.settings_revision;
+              const saved = await codingApi.updateProject(project.id, {
+                connections, ...(revision ? { expected_settings_revision: revision } : {}),
+              }).catch(async (error) => {
+                if (error?.status === 409) await projects.load();
+                throw error;
+              });
+              if (revision && saved.settings_revision) {
+                const savedRevision = saved.settings_revision;
+                setConnectorWrite((prior) => ({
+                  projectId: project.id,
+                  from: prior?.projectId === project.id && prior.to === revision ? prior.from : revision,
+                  to: savedRevision,
+                }));
+              }
               // Keep the saved list even if the refresh fails, so the next
               // account is added on top of this one rather than replacing it.
               projects.replace(saved);
@@ -493,6 +530,7 @@ export default function CodeView({
         ) : connectorsOpen && !draftSuspended ? null : projectsOpen ? (
           <CodeProjectsView
             projects={projects.projects}
+            unified={projects.unified}
             loading={projects.loading}
             error={projects.error}
             onOpen={onOpenTasks}
@@ -507,6 +545,7 @@ export default function CodeView({
             sessions={sessions}
             projects={projects.projects}
             projectId={tasksProjectId}
+            unified={projects.unified}
             loading={taskList.loading || projects.loading}
             error={taskList.error || projects.error}
             onOpen={(id) => onSelectionChange(id, false)}
@@ -840,9 +879,21 @@ export default function CodeView({
             }}
           />
         )}
-        <ProjectSettingsModal
-          open={projectEditor !== null && !connectorsOpen && !skillsOpen}
-          suspended={projectEditor !== null && (connectorsOpen || skillsOpen)}
+        {projectEditor && !projectEditor.id && projects.unified ? (
+          <NewProjectModal
+            open={!connectorsOpen && !skillsOpen}
+            suspended={connectorsOpen || skillsOpen}
+            onClose={() => setProjectEditor(null)}
+            unified
+            connections={connections}
+            onCreated={(project: { id: string }) => projects.setSelectedId(project.id)}
+            onOpenConnectors={openConnectorsFromProjectEditor}
+          />
+        ) : <ProjectSettingsModal
+          connectorWrite={connectorWrite}
+          unified={projects.unified}
+          open={projectEditor !== null && !editorSuspended}
+          suspended={projectEditor !== null && editorSuspended}
           project={projectEditor?.id ? projects.projects.find((project) => project.id === projectEditor.id) || null : null}
           connections={connections}
           busy={projectBusy}
@@ -852,6 +903,9 @@ export default function CodeView({
           modelMeta={modelMeta}
           catalog={catalog}
           onClose={() => setProjectEditor(null)}
+          onReload={async () => {
+            if (projectEditor?.id) projects.replace(await codingApi.project(projectEditor.id));
+          }}
           onSave={async (values) => {
             setProjectBusy(true);
             try {
@@ -868,30 +922,20 @@ export default function CodeView({
               setProjectBusy(false);
             }
           }}
-          onOpenConnectors={() => {
-            resumeProjectEditor.current = projectEditor;
-            const projectId = projectEditor?.id ?? null;
-            if (projectsOpen) {
-              setConnectorReturn({ projectId, destination: 'settings' });
-            } else if (!newTask && selectedId) {
-              setConnectorReturn({ projectId, destination: 'session', sessionId: selectedId });
-            } else {
-              setConnectorReturn({ projectId, destination: 'task' });
-            }
-            onOpenConnectors();
-          }}
+          onOpenConnectors={openConnectorsFromProjectEditor}
+          onOpenProjectKinds={projects.unified ? onOpenProjectKinds : undefined}
           onOpenSkills={() => {
             setProjectEditor(null);
             onOpenSkills();
           }}
-        />
+        />}
         <DeleteProjectModal
+          unified={projects.unified}
           open={deletingProjectId !== null}
           onClose={() => setDeletingProjectId(null)}
           onDelete={async () => {
             await projects.remove(deletingProjectId!);
-            // The project's own page has nothing left to show.
-            if (tasksOpen && tasksProjectId === deletingProjectId) onOpenProjects();
+            if (!projects.unified && tasksOpen && tasksProjectId === deletingProjectId) onOpenProjects();
           }}
         />
         {session && can('extensions') && (

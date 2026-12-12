@@ -1,0 +1,220 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import {
+  CLAUDE_AI_CONNECTOR_RULES,
+  COWORK_WRITE_TOOL_RULES,
+  GH_ASK_GROUPS,
+  GH_WRITE_COMMANDS,
+  GIT_PUSH_RULE,
+  buildAskRules,
+  ghAskRules,
+} from './ask-rules';
+
+/* One gh command from gh 2.103.0's `gh help reference`: the words after
+   `gh` in its heading, and the alias paths its Aliases block lists. */
+interface GhCommand {
+  readonly path: string;
+  readonly aliases: readonly string[];
+}
+
+function ghReference(): GhCommand[] {
+  const text = readFileSync(join(__dirname, '__fixtures__', 'gh-2.103.0-reference.md'), 'utf8');
+  const commands: { path: string; aliases: string[] }[] = [];
+  let inAliases = false;
+  for (const line of text.split('\n')) {
+    const heading = /^#{2,} gh (.*)$/.exec(line);
+    if (heading) {
+      const words: string[] = [];
+      for (const word of heading[1].split(' ')) {
+        if (!/^[a-z][a-z0-9-]*$/.test(word)) break;
+        words.push(word);
+      }
+      commands.push({ path: words.join(' '), aliases: [] });
+      inAliases = false;
+    } else if (line === 'Aliases') {
+      inAliases = true;
+    } else if (inAliases && line.startsWith('gh ')) {
+      commands.at(-1)!.aliases.push(...line.split(', ').map((alias) => alias.replace(/^gh /, '')));
+      inAliases = false;
+    }
+  }
+  return commands;
+}
+
+const REFERENCE = ghReference();
+const PATHS = REFERENCE.flatMap((command) => [command.path, ...command.aliases]);
+
+/* The gh commands that only read GitHub or change only this machine, which
+   run with no ask. Every other path in the reference asks. */
+const EXPECTED_READS = [
+  'attestation', 'at', 'attestation download', 'attestation trusted-root', 'attestation verify',
+  'browse',
+  'completion',
+  'config', 'config clear-cache', 'config get', 'config list', 'config ls', 'config set',
+  'issue', 'issue artifact', 'issue artifact download', 'issue artifact list', 'issue artifact ls',
+  'issue artifact view', 'issue list', 'issue ls', 'issue status', 'issue view',
+  'licenses',
+  'org', 'org list', 'org ls',
+  'pr', 'pr checkout', 'pr co', 'pr checks', 'pr diff', 'pr list', 'pr ls', 'pr status', 'pr view',
+  'preview', 'preview prompter',
+  'ruleset', 'rs', 'ruleset check', 'ruleset list', 'rs ls', 'ruleset ls', 'ruleset view',
+  'run', 'run download', 'run list', 'run ls', 'run view', 'run watch',
+  'search', 'search code', 'search commits', 'search issues', 'search prs', 'search repos',
+  'status',
+  'workflow', 'workflow list', 'workflow ls', 'workflow view',
+];
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/* Claude Code's Bash rule matching, as code.claude.com/docs/en/permissions
+   ("Wildcard patterns") describes it: `:*` at the end is the same as ` *`; a
+   rule whose only wildcard is a trailing ` *` matches the bare command and
+   the command followed by a space and anything; otherwise each `*` matches
+   any text, spaces included, and the rest must match exactly. */
+function bashRuleMatches(rule: string, command: string): boolean {
+  const body = /^Bash\((.*)\)$/s.exec(rule)?.[1];
+  if (body === undefined) return false;
+  const pattern = body.endsWith(':*') ? `${body.slice(0, -2)} *` : body;
+  const stars = pattern.split('*').length - 1;
+  if (stars === 1 && pattern.endsWith(' *')) {
+    const prefix = pattern.slice(0, -2);
+    return command === prefix || command.startsWith(`${prefix} `);
+  }
+  return new RegExp(`^${pattern.split('*').map(escapeRegExp).join('.*')}$`, 's').test(command);
+}
+
+const RULES = buildAskRules([]);
+
+function asks(command: string): boolean {
+  return RULES.some((rule) => bashRuleMatches(rule, command));
+}
+
+/* The ways an agent can type a gh command: bare, with arguments, and with a
+   repository flag before the group, between its words, or after it, in each
+   spelling cobra accepts. */
+function forms(path: string): string[] {
+  const words = path.split(' ');
+  const found = [
+    `gh ${path}`,
+    `gh ${path} 12`,
+    `gh ${path} -R o/r 12`,
+    `gh -R o/r ${path}`,
+    `gh -R o/r ${path} 12 --body x`,
+    `gh -Ro/r ${path}`,
+    `gh --repo=o/r ${path} 12`,
+    `gh --repo o/r ${path}`,
+  ];
+  for (let at = 1; at < words.length; at++) {
+    const before = words.slice(0, at).join(' ');
+    const after = words.slice(at).join(' ');
+    found.push(`gh ${before} -R o/r ${after}`, `gh ${before} --repo=o/r ${after} 12`, `gh ${before} -Ro/r ${after} 12`);
+  }
+  return found;
+}
+
+describe('the gh ask rules against gh 2.103.0', () => {
+  it('reads every command of the reference, aliases included', () => {
+    expect(REFERENCE).toHaveLength(235);
+    expect(PATHS).toHaveLength(293);
+    expect(new Set(PATHS).size).toBe(PATHS.length);
+  });
+
+  it('asks for every command but the reads, so a new gh write shows up here', () => {
+    const free = PATHS.filter((path) => !asks(`gh ${path}`));
+    expect(free.sort()).toEqual([...EXPECTED_READS].sort());
+  });
+
+  it('names only groups and commands the reference has', () => {
+    for (const group of GH_ASK_GROUPS) expect(PATHS).toContain(group);
+    for (const words of GH_WRITE_COMMANDS) expect(PATHS).toContain(words.join(' '));
+  });
+
+  it('asks for each write however its repository flag is placed', () => {
+    for (const path of PATHS.filter((p) => !EXPECTED_READS.includes(p))) {
+      for (const command of forms(path)) expect({ command, asks: asks(command) }).toEqual({ command, asks: true });
+    }
+  });
+
+  it('never asks for a read, however its repository flag is placed', () => {
+    for (const path of EXPECTED_READS) {
+      for (const command of forms(path)) expect({ command, asks: asks(command) }).toEqual({ command, asks: false });
+    }
+    for (const command of [
+      'gh pr -R o/r view 12 --json mergeable',
+      'gh -R o/r pr view 12 --json title,mergeable',
+      'gh pr checks 12 --watch',
+      'gh run view 99 --log-failed',
+      'gh issue view 7 --comments',
+      'gh search prs --merged review',
+    ]) {
+      expect({ command, asks: asks(command) }).toEqual({ command, asks: false });
+    }
+  });
+
+  it('gives a group alias the answer of its group', () => {
+    const groupAliases = REFERENCE.filter((command) => !command.path.includes(' ')).flatMap((command) =>
+      command.aliases.filter((alias) => !alias.includes(' ')).map((alias) => ({ group: command.path, alias })),
+    );
+    expect(groupAliases.map(({ alias }) => alias).sort()).toEqual(
+      ['agent', 'agent-tasks', 'agents', 'at', 'cs', 'ext', 'extensions', 'rs', 'skills'].sort(),
+    );
+    for (const { group, alias } of groupAliases) {
+      for (const path of PATHS.filter((p) => p.startsWith(`${group} `))) {
+        const aliased = `${alias} ${path.slice(group.length + 1)}`;
+        expect({ aliased, asks: asks(`gh ${aliased}`) }).toEqual({ aliased, asks: asks(`gh ${path}`) });
+      }
+    }
+  });
+
+  it('retains combined option positions and keeps ordinary PR views available', () => {
+    expect(ghAskRules()).toContain('Bash(gh -* pr -* review *)');
+    expect(asks('gh --repo example/sample pr view 2 --json title')).toBe(false);
+  });
+
+  it('holds each rule once', () => {
+    const rules = ghAskRules();
+    expect(new Set(rules).size).toBe(rules.length);
+    expect(rules).toHaveLength(GH_ASK_GROUPS.length * 3 + GH_WRITE_COMMANDS.reduce((sum, words) => sum + 1 + 2 * (2 ** words.length - 1), 0));
+  });
+});
+
+describe('buildAskRules', () => {
+  it('asks for git push in every spelling Claude Code matches', () => {
+    for (const command of ['git push', 'git push origin main', 'git push --force-with-lease']) expect(asks(command)).toBe(true);
+    for (const command of ['git pushx', 'git status', 'git log --grep push']) expect(asks(command)).toBe(false);
+  });
+
+  it('starts with the fixed entries and then each Linear or GitHub server, sorted and once', () => {
+    const rules = buildAskRules(['linear', 'github-enterprise', 'linear', 'plugin_tools_linear']);
+    expect(rules.slice(0, 8)).toEqual([
+      ...COWORK_WRITE_TOOL_RULES,
+      ...CLAUDE_AI_CONNECTOR_RULES,
+      'mcp__github-enterprise__*',
+      'mcp__linear__*',
+      'mcp__plugin_tools_linear__*',
+      GIT_PUSH_RULE,
+    ]);
+    expect(rules).toEqual([
+      'mcp__cowork__pr_create_draft',
+      'mcp__cowork__linear_issue_create',
+      'mcp__claude_ai_Linear__*',
+      'mcp__claude_ai_GitHub__*',
+      'mcp__github-enterprise__*',
+      'mcp__linear__*',
+      'mcp__plugin_tools_linear__*',
+      'Bash(git push:*)',
+      'Bash(git -* push)',
+      'Bash(git -* push *)',
+      ...ghAskRules(),
+    ]);
+  });
+
+  it('throws on a server name that is not its tool-name form', () => {
+    for (const server of ['', 'claude.ai Linear', 'plugin:tools:linear', 'linear*', 'a b', 'x__y)']) {
+      expect(() => buildAskRules([server])).toThrow();
+    }
+  });
+});

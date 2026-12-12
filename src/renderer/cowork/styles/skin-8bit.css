@@ -156,6 +156,7 @@ body[data-skin="8bit"][data-theme="dark"] {
   --accent-3:     #1a93ac;
   --accent-bg:    rgba(61, 214, 245, 0.10);
   --accent-glow:  rgba(61, 214, 245, 0.45);
+  --state-running: #3dd6f5;
 
   --danger:       #f87168;
   --danger-bg:    rgba(248, 113, 104, 0.12);
@@ -199,6 +200,8 @@ body[data-skin="8bit"][data-theme="light"] {
   --accent-3:     #17492c;
   --accent-bg:    rgba(46, 125, 79, 0.12);
   --accent-glow:  rgba(46, 125, 79, 0.30);
+  /* This skin's accent is its success green, so running takes its indigo. */
+  --state-running: #4b5e9e;
 
   --danger:       #a8362c;
   --danger-bg:    rgba(168, 54, 44, 0.12);

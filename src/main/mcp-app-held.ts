@@ -216,7 +216,7 @@ async function freshAccessToken(
 ): Promise<{ kind: 'ok'; token: { access_token: string; expires_at: string } } | { kind: 'none' } | { kind: 'failed' }> {
   const accountEmail = fields.account_email;
   if (!accountEmail) return { kind: 'none' };
-  if (!hasRefreshLoop(engine, accountEmail)) {
+  if (!hasRefreshLoop(engine, accountEmail, name)) {
     const specRes = await fetch(`http://127.0.0.1:${getServerPort()}/api/v1/connectors/specs/${engine}`, { headers: authHeader() });
     if (!specRes.ok) return { kind: 'failed' };
     const spec = await specRes.json() as Record<string, any>;

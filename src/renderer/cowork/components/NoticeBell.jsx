@@ -10,14 +10,13 @@ import { Icon } from './ui/Icon';
 import { noticeText } from '../lib/noticeText';
 import { relativeAge } from '../lib/formatTime';
 import { useTranslation } from '../../lib/i18n';
+import { badgeText } from '../lib/badgeText';
 
 const UNREAD_DOT = <span className="inline-block w-[6px] h-[6px] rounded-full bg-accent" aria-hidden="true" />;
 // Read notices keep the dot's width so the lines stay aligned.
 const NO_DOT = <span className="inline-block w-[6px]" aria-hidden="true" />;
 
-export function badgeText(count) {
-  return count > 99 ? '99+' : String(count);
-}
+export { badgeText };
 
 // The notices as menu rows: the bell's own menu, and the Notifications
 // fly-out in the collapsed rail's More menu (ENG-4923).

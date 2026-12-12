@@ -1,0 +1,165 @@
+{
+  "title": "Agenti",
+  "header": {
+    "active": "{count, plural, one {# al lavoro o in attesa su questo Mac} other {# al lavoro o in attesa su questo Mac}}",
+    "memoryPressure": "pressione della memoria {level}",
+    "today": "oggi {cost} e {time}"
+  },
+  "memoryPressure": {
+    "normal": "normale",
+    "warning": "elevata",
+    "critical": "critica"
+  },
+  "filters": {
+    "workItem": "Elemento di lavoro",
+    "otherAccountWorkItem": "Elemento di lavoro di un altro account",
+    "savedWorkItem": "Elemento di lavoro salvato",
+    "harness": "Ambiente",
+    "allWorkItems": "Tutti gli elementi di lavoro",
+    "allHarnesses": "Tutti gli ambienti",
+    "showCost": "Mostra costo"
+  },
+  "preferences": {
+    "error": "Impossibile caricare o salvare i tuoi filtri."
+  },
+  "load": {
+    "retry": "Riprova",
+    "error": "Impossibile caricare i tuoi agenti.",
+    "empty": "Ancora nessun agente.",
+    "emptyDescription": "Un agente compare qui quando un elemento di lavoro ne avvia uno.",
+    "noMatch": "Nessun agente corrisponde a questi filtri.",
+    "clearFilters": "Cancella filtri",
+    "stale": "Riconnessione… stati dell’ultimo caricamento",
+    "staleAsOf": "Riconnessione… stati alle {time}",
+    "staleRows": "Ogni riga mantiene il suo ultimo stato."
+  },
+  "groups": {
+    "needs_you": "Hanno bisogno di te",
+    "working": "Al lavoro",
+    "idle": "Inattivi",
+    "stopped": "Arrestati",
+    "ended": "Terminati"
+  },
+  "coordinator": {
+    "region": "Il coordinamento",
+    "openLabel": "Apri il coordinamento: {details}",
+    "open": "aperto da {time}",
+    "project": "Il progetto {name}"
+  },
+  "row": {
+    "open": "Apri",
+    "menu": "Altre azioni per {agent}",
+    "actions": "Azioni dell’agente",
+    "tabLater": "Questo agente si aprirà nella sua scheda agente quando Factory avrà le schede.",
+    "deleteRecords": "Elimina record…",
+    "deleteRecordsOnceStopped": "Elimina record… (quando si ferma)"
+  },
+  "time": {
+    "waiting": "in attesa da {time}",
+    "running": "in esecuzione da {time}",
+    "idle": "inattivo da {time}",
+    "stopped": "arrestato {day}",
+    "ended": "terminato {day}",
+    "noNewsSince": "nessuna novità da {day}",
+    "recordsDeleted": "record eliminati"
+  },
+  "line": {
+    "codexMayRetry": "Richiesta al modello non riuscita, Codex potrebbe riprovare",
+    "endedByUser": "Terminato",
+    "starting": "Avvio…",
+    "waitingOnTrust": "Rispondi alla richiesta di attendibilità nel suo terminale",
+    "waitingOnApproval": "Approva le impostazioni gestite della tua organizzazione nel suo terminale",
+    "waitingOutside": "Attende {reason}",
+    "waitingOutsideUntil": "Attende {reason} · fino a {time}",
+    "backgroundTasks": "{count, plural, one {# attività in background in esecuzione} other {# attività in background in esecuzione}}",
+    "recurringCrons": "{count, plural, one {# riattivazione pianificata in sospeso} other {# riattivazioni pianificate in sospeso}}",
+    "waitEnded": "La sua attesa è finita: {reason}",
+    "waitEndedNoReason": "La sua attesa è finita",
+    "limitReached": "Ha raggiunto un limite di utilizzo. Può riprendere da solo al ripristino.",
+    "limitReachedAt": "Ha raggiunto un limite di utilizzo. Riprova a partire da {time}.",
+    "interrupted": "Interrotto a metà di un passaggio alla chiusura di Cowork",
+    "turnCut": "Il suo turno è stato interrotto prima della fine. Invia un messaggio per continuare.",
+    "failed": "Non riuscito",
+    "failedExit": "Non riuscito: è terminato con il codice {code}",
+    "trustNotAccepted": "Non riuscito: attendibilità non accettata",
+    "managedSettingsRejected": "Claude Code si chiude quando le impostazioni gestite della tua organizzazione vengono rifiutate",
+    "taskDeleted": "La sua attività è stata eliminata",
+    "chatDeleted": "La sua chat è stata eliminata",
+    "archived": "La sua attività è stata archiviata",
+    "recordsDeleted": "Record eliminati · i suoi risultati e le PR restano"
+  },
+  "watch": {
+    "trustCodexHooks": "Codex non considera ancora attendibili gli hook di Cowork; considerali attendibili in /hooks",
+    "asksInTerminal": "Le richieste compaiono nel suo terminale",
+    "chatAndCost": "vista della chat e costo non disponibili",
+    "chat": "vista della chat non disponibile",
+    "asksInTerminalCause": "Le richieste compaiono nel suo terminale: {cause}",
+    "causes": {
+      "managed_hooks_only": "le impostazioni gestite bloccano gli hook di Cowork",
+      "all_hooks_off": "le impostazioni gestite bloccano gli hook di Cowork",
+      "trust_declined": "la sua cartella non è attendibile",
+      "sidecar_restarted": "Cowork si è riavviato durante la sua esecuzione",
+      "agent_view_disabled": "la vista agenti di Claude Code è disattivata",
+      "no_hooks": "gli hook di Cowork non lo raggiungono"
+    }
+  },
+  "tools": {
+    "causes": {
+      "sideload_flags": "Avviato senza le opzioni di sideload di Cowork, quindi Cowork vede solo il suo terminale"
+    }
+  },
+  "cost": {
+    "line": "{cost} · {time}",
+    "conversations": "{count, plural, one {# conversazione} other {# conversazioni}}",
+    "servedBy": "servito da {models}",
+    "unpriced": "{count, plural, one {# richiesta non ha un prezzo} other {# richieste non hanno un prezzo}}",
+    "unavailable": "costo non disponibile"
+  },
+  "end": {
+    "title": "Terminare {name}?",
+    "changed": "Questo è cambiato da quando l’hai aperto.",
+    "stopsNow": "Si ferma subito, senza scrivere una nota. I suoi risultati restano su questo elemento di lavoro.",
+    "stopsNowAskCloses": "{count, plural, one {Si ferma subito, senza scrivere una nota, e la sua richiesta aperta si chiude. I suoi risultati restano su questo elemento di lavoro.} other {Si ferma subito, senza scrivere una nota, e le sue richieste aperte si chiudono. I suoi risultati restano su questo elemento di lavoro.}}",
+    "stopsNowAnyAskCloses": "Si ferma subito, senza scrivere una nota, e qualsiasi richiesta aperta si chiude. I suoi risultati restano su questo elemento di lavoro.",
+    "keepsGoing": "L’elemento di lavoro continua. Puoi avviare un nuovo {name} dalla sua pagina. Per fermarlo e riprenderlo più tardi, usa invece Arresta.",
+    "coordinatorStopsNow": "Si ferma subito, senza scrivere una nota.",
+    "coordinatorStopsNowAskCloses": "{count, plural, one {Si ferma subito, senza scrivere una nota, e la sua richiesta aperta si chiude.} other {Si ferma subito, senza scrivere una nota, e le sue richieste aperte si chiudono.}}",
+    "coordinatorStopsNowAnyAskCloses": "Si ferma subito, senza scrivere una nota, e qualsiasi richiesta aperta si chiude.",
+    "coordinatorKeepsGoing": "Gli elementi di lavoro del suo progetto continuano. Puoi avviare un nuovo coordinatore dal pannello del coordinatore.",
+    "checking": "Verifica di ciò che è ancora aperto…",
+    "checkFailed": "Impossibile verificare ciò che è ancora aperto per {name}.",
+    "asksOpen": "{count, plural, one {Una richiesta è ancora aperta.} other {# richieste sono ancora aperte.}}",
+    "asksOpenList": "Richieste aperte",
+    "midTurn": "{name} è a metà di un turno.",
+    "backgroundTasks": "{count, plural, one {# attività in background è ancora in esecuzione.} other {# attività in background sono ancora in esecuzione.}}",
+    "wakeups": "{count, plural, one {Una riattivazione pianificata è ancora in sospeso.} other {# riattivazioni pianificate sono ancora in sospeso.}}",
+    "confirm": "Termina agente",
+    "cancel": "Annulla",
+    "ending": "Terminazione in corso…",
+    "keeping": "Prosecuzione in corso…",
+    "notFound": "Cowork non ha trovato {name}. Potrebbe essere già terminato.",
+    "failed": "Impossibile terminare {name}. Riprova.",
+    "keepFailed": "Impossibile dire a {name} di continuare. Riprova."
+  },
+  "deleteRecords": {
+    "title": "Eliminare i record di {name}?",
+    "removes": "Vengono eliminati la vista della chat di {name}, il suo tempo e costo e la copia della sua trascrizione in Cowork. L’elemento di lavoro, i suoi risultati, le sue note e le sue PR restano.",
+    "onlyStopped": "Si possono eliminare solo i record di un agente arrestato o terminato. Un agente in esecuzione ti chiede prima di fermarlo.",
+    "confirm": "Elimina record",
+    "deleting": "Eliminazione in corso…",
+    "running": "{name} è in esecuzione. Prima fermalo, poi elimina i suoi record.",
+    "notFound": "Cowork non ha trovato {name}.",
+    "failed": "Impossibile eliminare i record di {name}. Riprova.",
+    "cleanupFailed": "Cowork ha eliminato i record di {name}, ma non è riuscito a finire di rimuoverne le copie. Riprova.",
+    "tryAgain": "Riprova",
+    "dismiss": "Ignora"
+  },
+  "chat": {
+    "recordsDeleted": "I record di {name} sono stati eliminati, quindi non può continuare. Avvia un nuovo agente."
+  },
+  "harnesses": {
+    "claude_code": "Claude Code",
+    "codex_engine": "Codex",
+    "codex_tab": "Codex · il tuo account"
+  }
+}

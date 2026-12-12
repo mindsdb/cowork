@@ -1,0 +1,2134 @@
+import { execFileSync } from 'node:child_process';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { MAX_INPUT_SPANS, type WindowSpan } from './factory-input';
+import { RULE_KINDS, type AskAnswer, type AskOption, type AskQuestion, type RuleItem, type MemoryChange } from '../renderer/cowork/factory/asks/types';
+import english from './i18n/locales/en/factory.json';
+import { readSubmitVectors, SUBMIT_VECTORS_FILE } from '../../tests/helpers/claudeSubmitVectors';
+import { promptDigest, submittedText } from './claude-submit-text';
+import { describe, expect, expectTypeOf, it, vi } from 'vitest';
+
+vi.mock('../main/server-process', () => ({ getServerOrigin: () => null, activeStoreRoot: () => null }));
+import { prepareBody, type PrepareRequest } from '../main/factory/worktrees';
+import { sidecarTakesCodexHome } from '../main/factory/launch-client';
+import { START_AGAIN_INTENTS, type LaunchAnswer } from './factory-launch';
+import { startLineForHarness } from './factory-start-line';
+import { parseAskAgentFolder, parseAskPermission, parseAskProposal } from '../renderer/cowork/factory/asks/types';
+import { MalformedBody } from '../renderer/cowork/factory/health/parseHelpers';
+import {
+  ASK_ID_MAX_CHARS,
+  CODEX_HOME_MAX_CHARS,
+  COWORK_MCP_SERVER,
+  COWORK_SESSION_FOLDER_ENV,
+  COWORK_WRITE_TOOLS,
+  CLAUDE_EFFORT_LEVELS,
+  isOneOf,
+  CODEX_EFFORT_LEVELS,
+  CODEX_START_EFFORTS,
+  PROPOSAL_LAUNCH_MODES,
+  START_HARNESSES,
+  type StartHarness,
+  ENGINE_EFFORT_PATTERN,
+  FACTORY_WORK_ITEMS_PATH,
+  FACTORY_SEARCH_PATH,
+  FACTORY_SEARCH_TYPES,
+  type FactorySearchHit,
+  FACTORY_KIND_OF_WORK_PATH,
+  FACTORY_START_PREFILL_PATH,
+  FACTORY_DEFAULT_PICKS_PATH,
+  DEFAULT_FAMILY,
+  DEFAULT_PICK_FAMILIES,
+  harnessOffers,
+  type DefaultPickRow,
+  type KindPickRow,
+  PREFILL_SOURCES,
+  type StartPrefill,
+  MEMORY_LEVELS,
+  type MemoryLevel,
+  WORK_KINDS,
+  type FactoryFirstStart,
+  type FactoryStartPick,
+  type FactoryStartRequest,
+  type FactoryStartReceipt,
+  type FactoryProposalAnswer,
+  type CoordinatorProposalLink,
+  type FactoryCoordinator,
+  type FactoryCoordinatorStartReceipt,
+  type FactoryCoordinatorStartRequest,
+  type AgentWorkItem,
+  type FirstAgent,
+  type SessionState,
+  COORDINATOR_RUNNING,
+  FIRST_AGENTS,
+  SESSION_STATES,
+  FACTORY_COORDINATOR_PATH,
+  FACTORY_BACKUP_SUFFIX,
+  FACTORY_BACKUP_TEMP_SUFFIX,
+  FACTORY_NOTIFIER_CURSOR_PATH,
+  FACTORY_LIBRARY_ATTACHMENT_PATH,
+  FACTORY_LIBRARY_PAGES_PATH,
+  LIBRARY_MAX_TITLE_CHARS,
+  FACTORY_NEWER_REFUSAL,
+  LIBRARY_MAX_BODY_BYTES,
+  FACTORY_REDIRECTS_PATH,
+  CLAUDE_CODE_INBOX_ANSWERS_VERSION,
+  ANSWER_REFUSALS,
+  ANSWER_SOURCE_HEADER,
+  ANSWER_SOURCE_INBOX,
+  ASK_MORE_TIME_PATH,
+  ASK_USER_EXTENDED_EVENT,
+  MORE_TIME_SECONDS,
+  ENGINE_RECORDS_DELETED,
+  ENGINE_WITHDRAWALS,
+  ERROR_CODE_HEADER,
+  ERROR_FOLDER_HEADER,
+  EXTRA_FOLDER_MAX_CHARS,
+  EXTRA_FOLDER_REFUSAL_CODES,
+  EXTRA_FOLDERS_MAX,
+  FACTORY_PROJECT_EXTRA_FOLDERS_PATH,
+  type ExtraFolderRefusalDetail,
+  type ExtraFolders,
+  type ExtraFoldersWrite,
+  type GoCheckPick,
+  EVENT_SOURCES,
+  CODE_FIRST_FLOW_AGENTS,
+  ENGINE_PERMISSION_MODES,
+  FLOW_AGENTS,
+  NO_CODE_FLOW_AGENTS,
+  GO_CHECK_BUDGET_SECONDS,
+  GO_CHECK_PATH,
+  GO_CHECK_TIMEOUT_SECONDS,
+  GO_REFUSALS,
+  START_REFUSALS,
+  HOSTED_TAB_EXIT_PATH,
+  HOSTED_TAB_PATH,
+  HOSTED_TAB_RELAUNCH_PATH,
+  HOSTED_TABS_RESTORABLE_PATH,
+  NEWEST_LAUNCH_SEQ_HEADER,
+  RELAUNCH_INTENTS,
+  RELAUNCH_REFUSALS,
+  type ClaudeEffortLevel,
+  type CodexEffortLevel,
+  type HostedHarness,
+  type ClaudeRelaunchAnswer,
+  type CodexRelaunchAnswer,
+  type GoCheckRequest,
+  type HostedTabSpawned,
+  HOSTED_HARNESSES,
+  CODEX_CONVERSATION_ID_PATTERN,
+  CODEX_START_LINE_SHELL,
+  type PermissionModeFlag,
+  type RelaunchAnswer,
+  type RelaunchRequest,
+  type RestorableTab,
+  type RestorableTabs,
+  LAUNCH_FAILED_PATH,
+  LAUNCH_SEQ_HEADER,
+  LAUNCH_FAILED_REASONS,
+  MCP_TOKEN_KEY,
+  MODEL_ID_PATTERN,
+  OTLP_PATH,
+  PERMISSION_MODE_FLAGS,
+  PLUGIN_SKILL_NAME_PATTERN,
+  PLUGIN_SKILLS_MAX,
+  FACTORY_RECORDS_PATH,
+  ORGS_FOLDER,
+  PENDING_RECORDS_DELETE_MARKER,
+  QUARANTINE_PREFIX,
+  PROCESS_QUARANTINE_BUCKET_ENV,
+  RECORDS_DELETE_CLEANUP_FAILED,
+  RECORDS_DELETE_REFUSAL_STATUS,
+  RECORDS_DELETE_REFUSALS,
+  RESTORE_MARKER_SUFFIX,
+  RESTORE_TEMP_SUFFIX,
+  SET_ASIDE_SUFFIX,
+  SQLITE_COMPANION_SUFFIXES,
+  SESSION_CLOSE_CHECK_PATH,
+  SESSION_RECORDS_PATH,
+  SESSION_CLOSE_KEEP_PATH,
+  SESSION_END_PATH,
+  SESSION_ID_PATTERN,
+  SESSION_TOKENS_FILE,
+  STORE_CODING_FOLDER,
+  TELEMETRY_CHOICES,
+  STOP_NOW_PATH, STOP_ALL_NOW_PATH, STOP_READY_PATH, STOP_OBSERVATION_PATH, STOP_SESSION_ID_MAX_CHARS,
+  STOP_HARNESSES, STOP_OBSERVATION_OUTCOMES,
+  AGENT_VIEW_PATH, AGENT_VIEW_SESSIONS_MAX, AGENT_VIEW_STATUSES, AGENT_VIEW_WAITING_FOR_MAX_CHARS,
+  factoryRedirectsPath,
+  keptUpdatePage,
+  LIBRARY_PAGE_ID_PATTERN,
+  pendingRecordsDeleteJson,
+  restoreMarkerJson,
+  type GoCheckAnswer,
+  type HostedTabExit,
+  type CodeFirstFlowAgent,
+  type FlowAgent,
+  type NoCodeFlowAgent,
+  FACTORY_TRAY_PATH, FACTORY_TRAY_NOTES_PATH, FACTORY_TRAY_NOTE_PATH, FACTORY_TRAY_SEND_PATH, FACTORY_TRAY_SENDS_PATH,
+  FACTORY_TRAY_DELIVERY_PATH, FACTORY_TRAY_RESOLVE_PATH, FACTORY_TRAY_TAKE_BACK_PATH, TRAY_TYPED_MAX_CHARS, TRAY_NOTE_MAX_CHARS,
+  TRAY_SEND_MAX_NOTES, TRAY_LINE_MAX, TRAY_SEND_STATES, TRAY_REOPENABLE_REASONS, TRAY_REOPENABLE_KEPT, TRAY_OPEN_STATES, TRAY_REASONS, TRAY_DELIVERY_RESULTS, TRAY_DELIVERED, TRAY_PART_KINDS,
+  TRAY_QUEUED_REASONS, TRAY_REFUSALS, TRAY_WRITER_HARNESSES, TRAY_RECENT_PROMPTS, DIALOG_PROMPT_GRACE_SECONDS,
+  TRAY_DRAIN_MARGIN_SECONDS, TRAY_SENDING_TIMEOUT_SECONDS, TRAY_SCREEN_TURNS, TRAY_TAKE_BACK_EVIDENCE, type TrayNoteList,
+  type TrayWriter, type TraySendRequest, type TrayScreenRead,
+  type TrayReturned, trayNotePath, trayDeliveryPath, trayResolvePath, trayTakeBackPath,
+  type TrayPrompt, type TraySentPassage, type TraySendAnswer, type TraySendRow, type TraySendChangedData, type TrayDelivery,
+  type TrayAnchor, type TrayNote, type TrayNoteCreate, type TrayPart, type TraySendList, type TraySendNote, type TrayStaleNotes,
+  FACTORY_TRAY_RELEASE_PATH, FACTORY_TRAY_SEND_NOTES_PATH, TRAY_HOLD_REASONS, TRAY_REMOVED_REASONS, trayReleasePath,
+  traySendNotesPath, type TraySendRowNote, type TrayRelease, type TrayNoteEdit, type TrayNotesEdit,
+  FACTORY_QUEUED_SENDS_PATH, FACTORY_SEND_RECORDS_PATH, FACTORY_SEND_RECORD_PATH, SEND_BOXES, SEND_RECORD_ID_PATTERN,
+  SEND_RECORD_REASONS, SEND_RECORD_REFUSALS, SEND_RECORD_STATES, SEND_RECORD_TEXT_MAX_CHARS, sendRecordPath,
+  FACTORY_SEND_RECORD_TAKEN_PATH, TRAY_RELEASE_ATTEMPT_ID_PATTERN, SEND_QUEUE_ROUTES, sendRecordTakenPath,
+  type QueuedSends, type SendRecordAnswer, type SendRecordList, type SendRecordRow, type SendRecordWrite,
+  type SessionEndRequest,
+  type AgentViewRequest,
+  COWORK_TOOLS, SIDELOAD_PATH, type SideloadAnswer,
+} from './factory-contract';
+import { agentViewSession, type ClaudeProcess } from '../main/factory/agent-list';
+import type { AntonCancelRequest } from '../main/factory/agent-stop';
+import {
+  ORGS_DIR as ACCOUNT_DATA_ORGS_DIR, QUARANTINE_PREFIX as ACCOUNT_DATA_QUARANTINE_PREFIX, claimOrgRoot, orgStoreEnv,
+} from '../main/account-data';
+import { parseRelaunchAnswer, parseRestorableTabs } from '../main/factory/launch-client';
+import type { AgentsPreferences } from '../renderer/cowork/factory/agents/agentsModel';
+import { ASK_TERMINAL_REASONS } from '../renderer/cowork/factory/asks/types';
+import type { CloseCheck, CloseCheckAsk } from '../renderer/cowork/factory/agents/agentsRequests';
+import {
+  AGENT_GROUPS, AGENT_HARNESSES, BLOCKING_ASK_KINDS, LINE_CODES, TERMINAL_PROMPTS, TOOLS_CAUSES, WATCH_CAUSES, WATCH_CODES, parseInboxSnapshot,
+  stoppedStartAgain, type InboxAgent, type LineArgs, type SessionCost, type TodayTotals,
+} from '../renderer/cowork/factory/inbox/inboxModel';
+import { agent, snapshot } from '../renderer/cowork/factory/inbox/inboxFixtures';
+import { parseFactorySearchResponse } from '../renderer/cowork/factory/search/searchResponse';
+import { openFactorySearchResult } from '../renderer/cowork/factory/search/openFactorySearchResult';
+
+/* cowork-server's cowork/factory/contract.py holds the same values under
+   the same names, the marker's body as its RestoreMarker model, and the
+   redirect route's body and answer as RedirectSent and RedirectCounted, which
+   redirects.test.ts pins on the wire. A change here without the same change
+   there breaks silently: desktop main looks for a backup the sidecar never
+   writes, misses the refusal it must never restore over, posts redirects
+   the sidecar never counts, or leaves a restore copy that another store's
+   start doesn't see, so that start applies the store's records marker before
+   the restore brings the records back. */
+describe('the factory contract with the sidecar', () => {
+  it('names the backup cowork.db.factory-backup, written through cowork.db.factory-backup.tmp', () => {
+    expect(FACTORY_BACKUP_SUFFIX).toBe('.factory-backup');
+    expect(FACTORY_BACKUP_TEMP_SUFFIX).toBe('.factory-backup.tmp');
+  });
+
+  it('pins the desktop notifier cursor route', () => {
+    expect(FACTORY_NOTIFIER_CURSOR_PATH).toBe('/api/v1/factory/notifier/cursor');
+  });
+
+  it('names the restore marker cowork.db.restored', () => {
+    expect(RESTORE_MARKER_SUFFIX).toBe('.restored');
+  });
+
+  it("names the restore's copy cowork.db.factory-restore.tmp and sets SQLite's companions aside as cowork.db-wal.factory-restore-old", () => {
+    expect(RESTORE_TEMP_SUFFIX).toBe('.factory-restore.tmp');
+    expect(SET_ASIDE_SUFFIX).toBe('.factory-restore-old');
+    expect(SQLITE_COMPANION_SUFFIXES).toEqual(['-journal', '-wal', '-shm']);
+  });
+
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)('matches the paired sidecar’s backup, restore marker and restore file names', () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json',
+      'from cowork.factory import contract',
+      'print(json.dumps([contract.FACTORY_BACKUP_SUFFIX, contract.FACTORY_BACKUP_TEMP_SUFFIX, contract.RESTORE_MARKER_SUFFIX,',
+      '                  contract.RESTORE_TEMP_SUFFIX, contract.SET_ASIDE_SUFFIX, list(contract.SQLITE_COMPANION_SUFFIXES)]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([
+      FACTORY_BACKUP_SUFFIX, FACTORY_BACKUP_TEMP_SUFFIX, RESTORE_MARKER_SUFFIX, RESTORE_TEMP_SUFFIX, SET_ASIDE_SUFFIX,
+      [...SQLITE_COMPANION_SUFFIXES],
+    ]);
+  }, 30_000);
+
+  it('pins the newer-data refusal text', () => {
+    expect(FACTORY_NEWER_REFUSAL).toBe('factory data is from a newer factory-m0 commit');
+  });
+
+  it('writes the marker as {"restored_at": ISO 8601 UTC}', () => {
+    const json = restoreMarkerJson(new Date(Date.UTC(2026, 10, 30, 14, 5, 9, 120)));
+    expect(JSON.parse(json)).toEqual({ restored_at: '2026-11-30T14:05:09.120Z' });
+  });
+
+  it('pins the redirect route', () => {
+    expect(FACTORY_REDIRECTS_PATH).toBe('/api/v1/factory/sessions/{session_id}/redirects');
+  });
+
+  it("puts a session's id into the redirect route as one encoded segment", () => {
+    expect(factoryRedirectsPath('team/s 1')).toBe('/api/v1/factory/sessions/team%2Fs%201/redirects');
+    expect(factoryRedirectsPath("a$'b$&")).toBe("/api/v1/factory/sessions/a%24'b%24%26/redirects");
+  });
+
+  it('caps one Library page version at 2 MiB of UTF-8', () => {
+    expect(LIBRARY_MAX_BODY_BYTES).toBe(2_097_152);
+  });
+
+  it('pins the Library page route', () => {
+    expect(FACTORY_LIBRARY_ATTACHMENT_PATH).toBe('/api/v1/factory/library/pages/attachment');
+    expect(LIBRARY_MAX_TITLE_CHARS).toBe(512);
+    expect(FACTORY_LIBRARY_PAGES_PATH).toBe('/api/v1/factory/library/pages');
+  });
+
+  it("keeps a Start's page only while its text holds the page's library: address", () => {
+    const id = 'pg_0123456789abcdef0123456789abcdef';
+    expect(keptUpdatePage('[Clock drift](library:' + id + ')', id)).toBe(id);
+    expect(keptUpdatePage('Update library:' + id, id)).toBe(id);
+    expect(keptUpdatePage('See [the heading](library:' + id + '#cause).', id)).toBe(id);
+    /* A bare id, the address of a longer id, and an id that isn't a page's keep nothing. */
+    expect(keptUpdatePage('Update ' + id, id)).toBeUndefined();
+    expect(keptUpdatePage('[Clock drift](' + id + ')', id)).toBeUndefined();
+    expect(keptUpdatePage('library:' + id + '0', id)).toBeUndefined();
+    expect(keptUpdatePage('library:pg_NOT-A-PAGE', 'pg_NOT-A-PAGE')).toBeUndefined();
+    expect(keptUpdatePage('library:' + id, undefined)).toBeUndefined();
+  });
+
+  /* Checked by `npm run typecheck:test`; the assertions do nothing at run time. */
+  it("pins the flow agents as cowork/factory/work_item_contracts.py's FlowAgent names them", () => {
+    expectTypeOf<FlowAgent>().toEqualTypeOf<'start_work' | 'build' | 'review' | 'debug' | 'answer' | 'pr_review' | 'coordinator'>();
+  });
+
+  it("pins the agents that write no code as cowork/factory/work_item_contracts.py's NO_CODE_AGENTS names them", () => {
+    expectTypeOf<NoCodeFlowAgent>().toEqualTypeOf<'start_work' | 'answer' | 'pr_review' | 'coordinator'>();
+  });
+
+  /* The coordinator works for its whole Cowork project, so the go check's yes
+     carries no work item for it, and every other agent's carries one
+     (launch-client.test.ts pins the parse). */
+  it("lets the go check's yes name no work item for the coordinator alone", () => {
+    expectTypeOf<GoCheckAnswer['work_item_id']>().toEqualTypeOf<string | null>();
+    expectTypeOf<Extract<AgentWorkItem, { flow_agent: 'coordinator' }>['work_item_id']>().toEqualTypeOf<null>();
+    expectTypeOf<Exclude<AgentWorkItem, { flow_agent: 'coordinator' }>['work_item_id']>().toEqualTypeOf<string>();
+    expectTypeOf<Exclude<AgentWorkItem, { flow_agent: 'coordinator' }>['flow_agent']>()
+      .toEqualTypeOf<Exclude<FlowAgent, 'coordinator'>>();
+  });
+
+  it("pins a first Start's agents as cowork/factory/contract.py's FIRST_AGENTS names them", () => {
+    expect(FIRST_AGENTS).toEqual(['start_work', 'pr_review']);
+    expectTypeOf<FirstAgent>().toEqualTypeOf<'start_work' | 'pr_review'>();
+  });
+
+  it("pins an agent's states as cowork/factory/contract.py's SessionState names them", () => {
+    expect(SESSION_STATES).toEqual([
+      'starting', 'waiting_on_trust', 'waiting_on_approval', 'working', 'needs_you', 'waiting_outside',
+      'limit_reached', 'idle', 'stopping', 'stopped', 'interrupted', 'failed', 'done',
+    ]);
+  });
+});
+
+/* cowork-server's cowork/factory/start_box.py and contract.py hold the
+   answer to a next-agent ask and the coordinator's routes under the same
+   names. A drift turns Not now or the coordinator's start into a 422. */
+describe('the proposal answer and the coordinator contract with the sidecar', () => {
+  it('pins the two answers to a next-agent ask', () => {
+    expectTypeOf<FactoryProposalAnswer['decision']>().toEqualTypeOf<'start' | 'not_now'>();
+    expectTypeOf<Extract<FactoryProposalAnswer, { decision: 'not_now' }>>()
+      .toEqualTypeOf<{ readonly decision: 'not_now'; readonly opened_seq: number }>();
+    expectTypeOf<Extract<FactoryProposalAnswer, { decision: 'start' }>>().toEqualTypeOf<{
+      readonly decision: 'start'; readonly opened_seq: number; readonly pick: FactoryStartPick; readonly memory_level: MemoryLevel | null;
+    }>();
+  });
+
+  /* cowork/factory/handoff_answers.py's HandoffStart takes a hand-off's
+     Start, and its coordinator_proposal names the coordinator's proposal
+     whose card sent it. */
+  it("pins a hand-off's Start and the coordinator proposal it names", () => {
+    expectTypeOf<CoordinatorProposalLink>().toEqualTypeOf<{ readonly ask_id: string; readonly opened_seq: number }>();
+    expectTypeOf<Omit<LaunchAnswer, keyof Extract<FactoryProposalAnswer, { decision: 'start' }>>>().toEqualTypeOf<{
+      readonly start_line?: string; readonly coordinator_proposal?: CoordinatorProposalLink;
+    }>();
+  });
+
+  it("pins the coordinator's route, its refusal and its bodies", () => {
+    expect(FACTORY_COORDINATOR_PATH).toBe('/api/v1/factory/coordinator');
+    expect(COORDINATOR_RUNNING).toBe('coordinator_running');
+    expectTypeOf<FactoryCoordinatorStartRequest>().toEqualTypeOf<{
+      readonly request_id: string; readonly project_id: string; readonly pick: FactoryStartPick; readonly memory_level: MemoryLevel | null;
+    }>();
+    expectTypeOf<FactoryCoordinatorStartReceipt>().toEqualTypeOf<{ readonly proposal_ask_id: string; readonly name: string }>();
+    expectTypeOf<FactoryCoordinator>().toEqualTypeOf<{
+      readonly project_id: string;
+      readonly name: string;
+      readonly coordinator: {
+        readonly session_id: string; readonly name: string; readonly state: SessionState; readonly launched_at: string;
+      } | null;
+      readonly replies: readonly {
+        readonly id: string; readonly sender: string; readonly subject: string; readonly body: string; readonly sent_at: string;
+      }[];
+      readonly started: readonly {
+        readonly ask_id: string; readonly flow_agent: FlowAgent; readonly work_item_id: string; readonly work_item_title: string;
+        readonly started_at: string;
+      }[];
+    }>();
+  });
+
+  it("pins the event sources as cowork/factory/measurement_contracts.py's EventSource names them", () => {
+    expect(EVENT_SOURCES).toEqual([
+      'hook', 'agent_view', 'otel', 'engine', 'anton_stream', 'window', 'mcp', 'launcher', 'pr_worker', 'mod', 'sidecar',
+    ]);
+  });
+
+  it("pins the reasons an Inbox answer's 409 gives as cowork/factory/contract.py's AnswerRefusal names them", () => {
+    expect(ANSWER_REFUSALS).toEqual(['moved_on', 'hold_lost']);
+  });
+
+  it("pins the reasons the sidecar withdraws an engine ask with as cowork/factory/contract.py's EngineWithdrawal names them", () => {
+    expect(ENGINE_WITHDRAWALS).toEqual([
+      'Agent withdrew the request', 'Approval could not start', 'Agent withdrew the question', 'Agent interrupted',
+      'Cowork restarted', 'Hold lost', 'Agent ended', 'Agent relaunched', 'Agent failed',
+    ]);
+  });
+
+  it("pins the agents whose first start makes the branch as cowork/factory/work_item_contracts.py's CODE_FIRST_AGENTS names them", () => {
+    expectTypeOf<CodeFirstFlowAgent>().toEqualTypeOf<'build' | 'debug'>();
+  });
+
+  const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
+  it.skipIf(!sidecar)('matches the paired sidecar’s agent sets', () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from cowork.factory.work_item_contracts import CODE_FIRST_AGENTS, NO_CODE_AGENTS',
+      'print(json.dumps([sorted(CODE_FIRST_AGENTS), sorted(NO_CODE_AGENTS)]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([[...CODE_FIRST_FLOW_AGENTS].sort(), [...NO_CODE_FLOW_AGENTS].sort()]);
+  }, 30_000);
+
+  /* Code mode's PermissionMode sits outside the Factory contract, so a change
+     there bumps no Factory API version; one unknown mode on an ask makes the
+     whole Inbox snapshot fail to parse, which is how such a drift shows. */
+  it.skipIf(!sidecar)('matches the paired sidecar’s engine modes, and parses the permission and folder its asks carry', () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from cowork.coding.contracts import PermissionMode',
+      'from cowork.factory.ask_records import AgentFolder, EnginePermission',
+      'modes = [mode.value for mode in PermissionMode]',
+      'permissions = [EnginePermission(engine_mode=mode, skips_asks=mode in ("workspace", "full_access")).model_dump(mode="json") for mode in modes]',
+      'folders = [AgentFolder(path=path, base_ref=ref).model_dump(mode="json") for path, ref in [("/w/repo", "main"), ("/w/notes", None), (None, None)]]',
+      'print(json.dumps([modes, permissions, folders]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const [modes, permissions, folders] = JSON.parse(output) as [string[], unknown[], unknown[]];
+    expect([...modes].sort()).toEqual([...ENGINE_PERMISSION_MODES].sort());
+    for (const permission of permissions) expect(parseAskPermission(permission)).toEqual(permission);
+    for (const folder of folders) expect(parseAskAgentFolder(folder)).toEqual(folder);
+    expect(() => parseAskPermission({ engine_mode: 'unknown_mode', skips_asks: false })).toThrow(MalformedBody);
+  }, 30_000);
+});
+
+/* The Claude Code launch's routes and values, which cowork-server's
+   cowork/factory/contract.py holds under the same names. A change on one
+   side only turns a launch into a 404 or 422 from the sidecar, or records a
+   failure reason the sidecar refuses. */
+describe('harnessOffers', () => {
+  it("takes each harness's own efforts, any engine level of its shape, and no effort on every harness", () => {
+    expect(harnessOffers({ harness: 'claude_code', effort: 'xhigh' })).toBe(true);
+    expect(harnessOffers({ harness: 'claude_code', effort: 'ultra' })).toBe(false);
+    expect(harnessOffers({ harness: 'codex_tab', effort: 'ultra' })).toBe(true);
+    expect(harnessOffers({ harness: 'codex_tab', effort: 'none' })).toBe(false);
+    expect(harnessOffers({ harness: 'codex_engine', effort: 'none' })).toBe(true);
+    expect(harnessOffers({ harness: 'codex_engine', effort: 'High' })).toBe(false);
+    expect(harnessOffers({ harness: 'anton', effort: 'high' })).toBe(false);
+    for (const harness of [...START_HARNESSES, 'anton'] as const) {
+      expect(harnessOffers({ harness, effort: null })).toBe(true);
+      expect(harnessOffers({ harness, effort: 3 })).toBe(false);
+    }
+  });
+});
+
+describe('isOneOf', () => {
+  it("answers whether a value is one of a list's strings, and refuses anything that is not a string", () => {
+    expect(isOneOf(CLAUDE_EFFORT_LEVELS, 'high')).toBe(true);
+    expect(isOneOf(CLAUDE_EFFORT_LEVELS, 'turbo')).toBe(false);
+    expect(isOneOf(FLOW_AGENTS, 'coordinator')).toBe(true);
+    for (const value of [null, undefined, 3, ['high'], { level: 'high' }]) expect(isOneOf(CLAUDE_EFFORT_LEVELS, value)).toBe(false);
+  });
+});
+
+describe('the factory launch contract with the sidecar', () => {
+  it('pins the launch routes', () => {
+    expect(GO_CHECK_PATH).toBe('/api/v1/factory/launches/go');
+    expect(LAUNCH_FAILED_PATH).toBe('/api/v1/factory/launches/{session_id}/failed');
+    expect(HOSTED_TAB_PATH).toBe('/api/v1/factory/hosted-tabs/{session_id}');
+    expect(LAUNCH_SEQ_HEADER).toBe('X-Cowork-Launch-Seq');
+    expect(HOSTED_TAB_EXIT_PATH).toBe('/api/v1/factory/hosted-tabs/{session_id}/exit');
+    expect(SESSION_END_PATH).toBe('/api/v1/factory/sessions/{session_id}/end');
+  });
+
+  it("pins End agent's close routes", () => {
+    expect(SESSION_CLOSE_CHECK_PATH).toBe('/api/v1/factory/sessions/{session_id}/close-check');
+    expect(SESSION_CLOSE_KEEP_PATH).toBe('/api/v1/factory/sessions/{session_id}/close-request/keep');
+  });
+
+  it('pins every harness Stop now and Stop all reach, Anton included', () => {
+    expect(STOP_HARNESSES).toEqual(['claude_code', 'codex_tab', 'codex_engine', 'anton']);
+  });
+
+  it('pins the header that marks an answer to Anton as given in the Inbox', () => {
+    expect(ANSWER_SOURCE_HEADER).toBe('X-Cowork-Answer-Source');
+    expect(ANSWER_SOURCE_INBOX).toBe('inbox');
+  });
+
+  /* The waits lines state More time's minutes in words, so a new
+     MORE_TIME_SECONDS needs new copy in every locale. */
+  it("pins More time's route, its seconds, the copy that states them, and the frame it puts on the chat's stream", () => {
+    expect(ASK_MORE_TIME_PATH).toBe('/api/v1/factory/asks/{ask_id}/more-time');
+    expect(MORE_TIME_SECONDS).toBe(300);
+    expect(english.asks.anton.waitsQuestion).toContain(`More time adds ${MORE_TIME_SECONDS / 60} minutes`);
+    expect(english.asks.anton.waitsApproval).toContain(`More time adds ${MORE_TIME_SECONDS / 60} minutes`);
+    expect(ASK_USER_EXTENDED_EVENT).toBe('response.ask_user_extended');
+  });
+
+  it("pins the records routes, their refusals, the cleanup failure, the pending delete marker, Code's refusal of a deleted engine agent and the header that names a refusal's code", () => {
+    expect(SESSION_RECORDS_PATH).toBe('/api/v1/factory/sessions/{session_id}/records');
+    expect(FACTORY_RECORDS_PATH).toBe('/api/v1/factory/records');
+    expect(RECORDS_DELETE_REFUSALS).toEqual(['agent_running', 'unknown_agent']);
+    expect(RECORDS_DELETE_REFUSAL_STATUS).toEqual({ agent_running: 409, unknown_agent: 404 });
+    expect(RECORDS_DELETE_CLEANUP_FAILED).toBe('records_delete_cleanup_failed');
+    expect(PENDING_RECORDS_DELETE_MARKER).toBe('.pending-records-delete');
+    expect(ENGINE_RECORDS_DELETED).toBe('records_deleted');
+    expect(ERROR_CODE_HEADER).toBe('X-MindsHub-Error-Code');
+  });
+
+  it('writes the pending delete marker as {"user_id", "requested_at": ISO 8601 UTC, "served_again"}', () => {
+    const at = new Date(Date.UTC(2026, 11, 7, 4, 0, 0, 0));
+    expect(JSON.parse(pendingRecordsDeleteJson('user-1', at, true)))
+      .toEqual({ user_id: 'user-1', requested_at: '2026-12-07T04:00:00.000Z', served_again: true });
+    expect(JSON.parse(pendingRecordsDeleteJson('user-1', at, false)))
+      .toEqual({ user_id: 'user-1', requested_at: '2026-12-07T04:00:00.000Z', served_again: false });
+  });
+
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)('matches the paired sidecar’s records routes, refusal statuses, cleanup failure, marker, deleted engine agent’s refusal and error code header', () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json',
+      'from typing import get_args',
+      'from cowork.coding.control_errors import EngineRecordsDeleted',
+      'from cowork.factory import contract',
+      'print(json.dumps([contract.SESSION_RECORDS_PATH, contract.FACTORY_RECORDS_PATH, list(get_args(contract.RecordsDeleteRefusal)),',
+      '                  contract.PENDING_RECORDS_DELETE_MARKER, list(contract.PendingRecordsDelete.model_fields),',
+      '                  dict(contract.RECORDS_DELETE_REFUSAL_STATUS), contract.RECORDS_DELETE_CLEANUP_FAILED,',
+      '                  EngineRecordsDeleted.code, contract.ERROR_CODE_HEADER]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const marker = JSON.parse(pendingRecordsDeleteJson('u', new Date(0), false)) as Record<string, unknown>;
+    expect(JSON.parse(output)).toEqual([
+      SESSION_RECORDS_PATH, FACTORY_RECORDS_PATH, [...RECORDS_DELETE_REFUSALS], PENDING_RECORDS_DELETE_MARKER, Object.keys(marker),
+      RECORDS_DELETE_REFUSAL_STATUS, RECORDS_DELETE_CLEANUP_FAILED, ENGINE_RECORDS_DELETED, ERROR_CODE_HEADER,
+    ]);
+    expect(Object.keys(marker)).toEqual(['user_id', 'requested_at', 'served_again']);
+  }, 30_000);
+
+  /* The sidecar parses each marker this side writes, a store that is never
+     served again included. A marker it refuses keeps that store's records. */
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)('writes markers the paired sidecar reads, served again or not', () => {
+    const bodies = [true, false].map((servedAgain) => pendingRecordsDeleteJson('user-1', new Date(0), servedAgain));
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory.contract import PendingRecordsDelete',
+      'print(json.dumps([PendingRecordsDelete.model_validate_json(body).served_again for body in json.loads(sys.argv[1])]))',
+    ].join('\n'), JSON.stringify(bodies)], { encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([true, false]);
+  }, 30_000);
+
+  it("pins the quarantine bucket's prefix, which the app's account-data.ts names its buckets with", () => {
+    expect(QUARANTINE_PREFIX).toBe('_unresolved-');
+    expect(ACCOUNT_DATA_QUARANTINE_PREFIX).toBe(QUARANTINE_PREFIX);
+  });
+
+  it("pins the store layout a start walks: organizations' stores under orgs, each Code root in coding", () => {
+    expect(ORGS_FOLDER).toBe('orgs');
+    expect(ACCOUNT_DATA_ORGS_DIR).toBe(ORGS_FOLDER);
+    expect(STORE_CODING_FOLDER).toBe('coding');
+    const accountRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-store-layout-'));
+    try {
+      expect(claimOrgRoot(accountRoot, 'org-a').kind).toBe('claimed');
+      expect(orgStoreEnv(accountRoot, 'org-b').COWORK_CODING_DIR)
+        .toBe(path.join(accountRoot, ORGS_FOLDER, 'org-b', STORE_CODING_FOLDER));
+    } finally {
+      fs.rmSync(accountRoot, { recursive: true, force: true });
+    }
+  });
+
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)('matches the paired sidecar’s store layout names', () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json',
+      'from cowork.factory import contract',
+      'print(json.dumps([contract.ORGS_FOLDER, contract.STORE_CODING_FOLDER]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([ORGS_FOLDER, STORE_CODING_FOLDER]);
+  }, 30_000);
+
+  it("pins the variable that names this process's quarantine bucket to the sidecar", () => {
+    expect(PROCESS_QUARANTINE_BUCKET_ENV).toBe('COWORK_PROCESS_QUARANTINE_BUCKET');
+  });
+
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)('matches the paired sidecar’s quarantine bucket prefix and the variable that names the live bucket', () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json',
+      'from cowork.factory import contract',
+      'print(json.dumps([contract.QUARANTINE_PREFIX, contract.PROCESS_QUARANTINE_BUCKET_ENV]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([QUARANTINE_PREFIX, PROCESS_QUARANTINE_BUCKET_ENV]);
+  }, 30_000);
+
+  it('pins the restore routes, the relaunch intents and its refusals', () => {
+    expect(HOSTED_TABS_RESTORABLE_PATH).toBe('/api/v1/factory/hosted-tabs/restorable');
+    expect(HOSTED_TAB_RELAUNCH_PATH).toBe('/api/v1/factory/hosted-tabs/{session_id}/relaunch');
+    expect(NEWEST_LAUNCH_SEQ_HEADER).toBe('X-Cowork-Newest-Launch-Seq');
+    expect(RELAUNCH_INTENTS).toEqual(['restore', 'resume', 'reopen', 'start_again']);
+    expect(RELAUNCH_REFUSALS).toEqual([
+      'session_not_found', 'relaunch_unsupported', 'launch_cancelled', 'not_restorable', 'not_resumable', 'not_reopenable',
+      'not_startable_again', 'branch_not_held', 'conversation_unknown', 'mcp_shim_unavailable', 'extra_folder_unavailable',
+    ]);
+    expectTypeOf<RelaunchAnswer>().toEqualTypeOf<ClaudeRelaunchAnswer | CodexRelaunchAnswer>();
+    expectTypeOf<RelaunchAnswer['harness']>().toEqualTypeOf<HostedHarness>();
+    expectTypeOf<RestorableTab['harness']>().toEqualTypeOf<HostedHarness>();
+    expectTypeOf<RelaunchAnswer['conversation_empty']>().toEqualTypeOf<boolean>();
+    expectTypeOf<ClaudeRelaunchAnswer['harness_session_id']>().toEqualTypeOf<string>();
+    expectTypeOf<ClaudeRelaunchAnswer['effort']>().toEqualTypeOf<ClaudeEffortLevel | null>();
+    expectTypeOf<ClaudeRelaunchAnswer['resume_effort']>().toEqualTypeOf<ClaudeEffortLevel | null>();
+    expectTypeOf<ClaudeRelaunchAnswer['resume_model']>().toEqualTypeOf<string | null>();
+    expectTypeOf<ClaudeRelaunchAnswer['permission_pick']>().toEqualTypeOf<PermissionModeFlag | null>();
+    expectTypeOf<ClaudeRelaunchAnswer['permission_mode']>().toEqualTypeOf<PermissionModeFlag | null>();
+    expectTypeOf<ClaudeRelaunchAnswer['pick_hint']>().toEqualTypeOf<null>();
+    expectTypeOf<CodexRelaunchAnswer['harness_session_id']>().toEqualTypeOf<string | null>();
+    expectTypeOf<CodexRelaunchAnswer['effort']>().toEqualTypeOf<CodexEffortLevel | null>();
+    expectTypeOf<CodexRelaunchAnswer['resume_effort']>().toEqualTypeOf<CodexEffortLevel | null>();
+    expectTypeOf<CodexRelaunchAnswer['start_line']>().toEqualTypeOf<string | null>();
+    expectTypeOf<CodexRelaunchAnswer['pick_hint']>().toEqualTypeOf<string | null>();
+    expectTypeOf<CodexRelaunchAnswer['permission_pick']>().toEqualTypeOf<null>();
+    expectTypeOf<RestorableTab['state']>().toEqualTypeOf<SessionState>();
+  });
+
+  const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
+
+  /* The sidecar's restore models, each validated with a body the desktop
+     types accept, and their dumps read back through the desktop parsers.
+     A field renamed on one side fails every restore and every Resume. The
+     relaunch answer is a union on harness, so each variant takes its own
+     bodies, and both name every field. */
+  it.skipIf(!sidecar)("matches the paired sidecar's restore routes, literals and models", () => {
+    const codexId = '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31';
+    const tab = {
+      session_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', launch_seq: 41, name: 'build-12b', flow_agent: 'build',
+      work_item_id: 'wi_12', work_item_title: 'Fix the export', project_label: null, state: 'working', tab_open: true,
+      pid: 4242, harness: 'claude_code', harness_session_id: '3b2f6a9e-1c44-4d5e-9e8a-6f0b2a1c7d55',
+    } satisfies RestorableTab;
+    const coordinator = {
+      ...tab, session_id: '0b6c9d1e-2f3a-4b5c-8d6e-7f8091a2b3c4', name: 'coord-alpha', flow_agent: 'coordinator',
+      work_item_id: null, work_item_title: null, project_label: 'alpha', state: 'idle', tab_open: false, pid: null,
+      harness_session_id: null,
+    } satisfies RestorableTab;
+    const codexTab = {
+      ...tab, session_id: '5d1e7a2b-3c4d-4e5f-8a6b-7c8d9e0f1a2b', name: 'build-13', harness: 'codex_tab', harness_session_id: codexId,
+    } satisfies RestorableTab;
+    const list = { tabs: [tab, coordinator, codexTab] } satisfies RestorableTabs;
+    const request = { intent: 'resume', harness_version: '2.1.336', telemetry: 'cowork', shell_effort_override: 'high' } satisfies RelaunchRequest;
+    const bare = { intent: 'restore', harness_version: null, telemetry: 'user_exporter' } satisfies RelaunchRequest;
+    const shared = {
+      session_id: tab.session_id, launch_seq: 42, name: tab.name, flow_agent: 'build', work_item_id: 'wi_12',
+      cwd: '/Users/me/wt/wi_12', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'], conversation_empty: false, memory_md: '# Memory\n',
+      plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }], sideload_locked: false, tab_open: true,
+      ports: { PORT: 41000 }, extra_folders: ['/Users/me/notes'],
+    } as const;
+    const answer = {
+      ...shared, harness: 'claude_code', harness_session_id: tab.harness_session_id, model: 'claude-sonnet-5-5', effort: 'xhigh',
+      ultracode: true, resume_effort: 'xhigh', resume_model: 'claude-sonnet-5-5', permission_pick: 'acceptEdits', permission_mode: 'default',
+      start_line: null, trust_step: false, ask_first: false, plan_approved: false, pick_hint: null,
+    } satisfies ClaudeRelaunchAnswer;
+    const codexResume = {
+      ...shared, harness: 'codex_tab', harness_session_id: codexId, model: 'gpt-6-astra', effort: 'ultra', resume_effort: 'high',
+      ultracode: false, resume_model: null, permission_pick: null, permission_mode: null, start_line: null, trust_step: false,
+      ask_first: true, plan_approved: false, pick_hint: null,
+    } satisfies CodexRelaunchAnswer;
+    const codexAnswers = [
+      codexResume,
+      { ...codexResume, plan_approved: true },
+      { ...codexResume, harness_session_id: null },
+      { ...codexResume, harness_session_id: null, pick_hint: 'Start work on work item 12 (small fix).' },
+      { ...codexResume, harness_session_id: null, start_line: 'Start work on work item 12 (small fix).' },
+      { ...codexResume, harness_session_id: null, trust_step: true, ask_first: false },
+    ] satisfies CodexRelaunchAnswer[];
+    const answers: RelaunchAnswer[] = [answer, ...codexAnswers];
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from typing import Literal, get_args, get_origin',
+      'from pydantic import TypeAdapter',
+      'from cowork.factory.contract import (HOSTED_TAB_RELAUNCH_PATH, HOSTED_TABS_RESTORABLE_PATH, NEWEST_LAUNCH_SEQ_HEADER,',
+      '    ClaudeRelaunchAnswer, CodexRelaunchAnswer, RelaunchAnswer, RelaunchIntent, RelaunchRefusal, RelaunchRequest,',
+      '    RestorableTab, RestorableTabs)',
+      'listed, request, bare, answers = json.load(sys.stdin)',
+      'for model, body in [(RestorableTabs, listed), *((RestorableTab, row) for row in listed["tabs"]), (RelaunchRequest, request)]:',
+      '    model.model_validate(body)',
+      '    assert set(body) == set(model.model_fields), (model.__name__, tuple(body), tuple(model.model_fields))',
+      'RelaunchRequest.model_validate(bare)',
+      'relaunch = TypeAdapter(RelaunchAnswer)',
+      'dumps = []',
+      'for body in answers:',
+      '    model = ClaudeRelaunchAnswer if body["harness"] == "claude_code" else CodexRelaunchAnswer',
+      '    parsed = relaunch.validate_python(body)',
+      '    assert type(parsed) is model, (body["harness"], type(parsed).__name__)',
+      '    assert set(body) == set(model.model_fields), (model.__name__, tuple(body), tuple(model.model_fields))',
+      '    dumps.append(relaunch.dump_python(parsed, mode="json"))',
+      'def values(annotation):',
+      '    if get_origin(annotation) is Literal:',
+      '        return list(get_args(annotation))',
+      '    return [value for arg in get_args(annotation) for value in values(arg)]',
+      'claude, codex = ClaudeRelaunchAnswer.model_fields, CodexRelaunchAnswer.model_fields',
+      'print(json.dumps([HOSTED_TABS_RESTORABLE_PATH, HOSTED_TAB_RELAUNCH_PATH, NEWEST_LAUNCH_SEQ_HEADER, values(RelaunchIntent), values(RelaunchRefusal),',
+      '    values(RestorableTab.model_fields["state"].annotation), [values(fields[name].annotation) for fields in (claude, codex) for name in ("effort", "resume_effort")],',
+      '    values(claude["permission_pick"].annotation), values(claude["permission_mode"].annotation), sorted(claude) == sorted(codex),',
+      '    RestorableTabs.model_validate(listed).model_dump(mode="json"), dumps]))',
+    ].join('\n')], { input: JSON.stringify([list, request, bare, answers]), encoding: 'utf8', timeout: 25_000 });
+    const [listPath, relaunchPath, newestHeader, intents, refusals, states, efforts, picks, modes, sameFields, listDump, answerDumps] = JSON.parse(output);
+    expect([listPath, relaunchPath, newestHeader]).toEqual([HOSTED_TABS_RESTORABLE_PATH, HOSTED_TAB_RELAUNCH_PATH, NEWEST_LAUNCH_SEQ_HEADER]);
+    expect(intents).toEqual([...RELAUNCH_INTENTS]);
+    expect([...refusals].sort()).toEqual([...RELAUNCH_REFUSALS].sort());
+    expect(states).toEqual([...SESSION_STATES]);
+    /* Each harness's answer takes its own efforts. */
+    expect(efforts).toEqual([[...CLAUDE_EFFORT_LEVELS], [...CLAUDE_EFFORT_LEVELS], [...CODEX_EFFORT_LEVELS], [...CODEX_EFFORT_LEVELS]]);
+    expect([...picks].sort()).toEqual([...PERMISSION_MODE_FLAGS].sort());
+    expect([...modes].sort()).toEqual([...PERMISSION_MODE_FLAGS].sort());
+    expect(sameFields).toBe(true);
+    expect(parseRestorableTabs(listDump)).toEqual(list.tabs);
+    expect(answerDumps.map((dump: unknown) => parseRelaunchAnswer(dump, tab.session_id))).toEqual(answers);
+  }, 30_000);
+
+  /* The go check's body on a Codex tab's trust step, and the spawn row a
+     Codex tab sends with no conversation id yet or the Codex one a restore
+     resumed, each with the Codex home its process runs with, and one that
+     runs the trust step. A Claude Code row leaves the home and trust_step
+     out, and so does a Codex row past its trust step or whose home the
+     sidecar would refuse. The sidecar's verdict on each home, under its
+     macOS and Linux rule and its Windows one, is desktop main's
+     (sidecarTakesCodexHome), except that desktop main also leaves off some
+     Windows homes the sidecar takes, never the other way round. The sidecar
+     refuses a Claude Code spawn with no v4 id in record_spawned, past the
+     model. */
+  it.skipIf(!sidecar)("matches the paired sidecar's Codex go check and spawn bodies, harnesses and conversation id", () => {
+    const go = {
+      ask_id: 'ask_1', session_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', telemetry: 'cowork', harness_version: '0.174.0',
+      harness: 'codex_tab', trust_step: true,
+    } satisfies GoCheckRequest;
+    const homeless = {
+      harness_session_id: null, pid: 4242, cwd: '/Users/me/wt/wi_12', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'],
+      resume_effort: 'high', permission_pick: null, cowork_tools: 'flags',
+    } satisfies HostedTabSpawned;
+    const spawned = { ...homeless, codex_home: '/Users/me/.codex', trust_step: false } satisfies HostedTabSpawned;
+    const resumed = { ...spawned, harness_session_id: '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31' } satisfies HostedTabSpawned;
+    const trustStep = { ...spawned, trust_step: true } satisfies HostedTabSpawned;
+    const longest = { ...spawned, codex_home: '/' + 'a'.repeat(CODEX_HOME_MAX_CHARS - 1) } satisfies HostedTabSpawned;
+    const posixHomes = [
+      '/Users/me/.codex', '//codex', longest.codex_home, longest.codex_home + 'a', '', 'codex', '~/.codex', '/Users/me/\0/.codex',
+      'C:\\Users\\me\\.codex',
+    ];
+    /* The sidecar's own Windows cases come first, and both sides must agree on each. */
+    const windowsCases = ['C:\\Users\\me\\.codex', 'D:/codex', '\\\\server\\share\\codex', '\\codex-home', '/codex-home', 'C:codex', 'codex'];
+    const windowsEdges = [
+      'C:\\', 'c:/codex', '\\\\server\\share', '//server/share/codex', '\\\\server\\\\share', '\\\\server', '\\\\server\\', '\\\\\\codex',
+      '\\\\?\\C:\\codex', '\\\\?\\C:', '\\\\?\\UNC\\server', '\\\\?\\UNC\\server\\share\\codex', '\\\\.\\pipe', '\\\\.\\pipe\\codex',
+      '\\\\?.\\codex', '?:\\codex', 'C:\\Users\\me\\\0codex', 'C:\\' + 'a'.repeat(CODEX_HOME_MAX_CHARS - 3), 'C:\\' + 'a'.repeat(CODEX_HOME_MAX_CHARS - 2),
+    ];
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from pathlib import PurePosixPath, PureWindowsPath',
+      'from typing import get_args',
+      'from pydantic import TypeAdapter, ValidationError',
+      'from cowork.factory import contract',
+      'from cowork.factory.contract import CODEX_CONVERSATION_ID_PATTERN, CODEX_HOME_MAX_CHARS, GoCheckRequest, HostedHarness, HostedTabSpawned',
+      'from cowork.factory.go_records import CODEX_START_LINE_SHELL',
+      'go, spawns, homeless, posix_homes, windows_homes = json.load(sys.stdin)',
+      'assert GoCheckRequest.model_validate(go).model_dump(include=set(go)) == go',
+      'for body in spawns:',
+      '    assert HostedTabSpawned.model_validate(body).model_dump() == body',
+      '    assert set(body) == set(HostedTabSpawned.model_fields)',
+      'bare = HostedTabSpawned.model_validate(homeless)',
+      'assert (bare.codex_home, bare.trust_step) == (None, False)',
+      'try:',
+      '    HostedTabSpawned.model_validate({**homeless, "trust_step": "true"})',
+      'except ValidationError:',
+      '    pass',
+      'else:',
+      '    raise AssertionError("took a trust_step that is no boolean")',
+      'def takes(flavor, homes):',
+      '    contract.PurePath = flavor',
+      '    verdicts = []',
+      '    for home in homes:',
+      '        try:',
+      '            HostedTabSpawned.model_validate({**homeless, "codex_home": home})',
+      '        except ValidationError:',
+      '            verdicts.append(False)',
+      '        else:',
+      '            verdicts.append(True)',
+      '    return verdicts',
+      'verdicts = [takes(PurePosixPath, posix_homes), takes(PureWindowsPath, windows_homes)]',
+      'print(json.dumps([get_args(HostedHarness), CODEX_CONVERSATION_ID_PATTERN, CODEX_START_LINE_SHELL, CODEX_HOME_MAX_CHARS, verdicts]))',
+    ].join('\n')], {
+      input: JSON.stringify([go, [spawned, resumed, trustStep, longest], homeless, posixHomes, [...windowsCases, ...windowsEdges]]),
+      encoding: 'utf8', timeout: 25_000,
+    });
+    const [harnesses, pattern, shell, homeMax, [posixTakes, windowsTakes]] = JSON.parse(output);
+    expect(harnesses).toEqual([...HOSTED_HARNESSES]);
+    expect(pattern).toBe(CODEX_CONVERSATION_ID_PATTERN.source);
+    expect(shell).toBe(CODEX_START_LINE_SHELL);
+    expect(homeMax).toBe(CODEX_HOME_MAX_CHARS);
+    for (const platform of ['darwin', 'linux'] as const) {
+      expect(posixHomes.map((home) => sidecarTakesCodexHome(home, platform))).toEqual(posixTakes);
+    }
+    const windowsSends = [...windowsCases, ...windowsEdges].map((home) => sidecarTakesCodexHome(home, 'win32'));
+    expect(windowsSends.slice(0, windowsCases.length)).toEqual(windowsTakes.slice(0, windowsCases.length));
+    expect(windowsCases.filter((_home, i) => windowsTakes[i])).toEqual(['C:\\Users\\me\\.codex', 'D:/codex', '\\\\server\\share\\codex']);
+    expect([...windowsCases, ...windowsEdges].filter((_home, i) => windowsSends[i] && !windowsTakes[i])).toEqual([]);
+    /* Of the edges, desktop main sends a drive's root and a UNC share in each spelling. It leaves off a server with no
+       share, which Python 3.13 takes and 3.12 refuses, the device namespace, a drive that is no letter, a NUL, and a
+       home past the bound. */
+    expect(windowsEdges.filter((_home, i) => windowsSends[windowsCases.length + i])).toEqual([
+      'C:\\', 'c:/codex', '\\\\server\\share', '//server/share/codex', '\\\\server\\\\share', 'C:\\' + 'a'.repeat(CODEX_HOME_MAX_CHARS - 3),
+    ]);
+  }, 30_000);
+
+  it("pins the Project's extra folders: their route, bounds and Save's refusals, the header that names a refused folder, and the launch answers' field", () => {
+    expect(FACTORY_PROJECT_EXTRA_FOLDERS_PATH).toBe('/api/v1/factory/projects/{project_id}/extra-folders');
+    expect([EXTRA_FOLDERS_MAX, EXTRA_FOLDER_MAX_CHARS]).toEqual([16, 1024]);
+    expect(EXTRA_FOLDER_REFUSAL_CODES).toEqual([
+      'folder_not_absolute', 'folder_missing', 'not_a_folder', 'inside_private_storage', 'contains_private_storage',
+      'user_config_folder', 'overlaps_project_folder', 'unsupported_characters',
+    ]);
+    expect(ERROR_FOLDER_HEADER).toBe('X-MindsHub-Error-Folder');
+    for (const refusals of [GO_REFUSALS, RELAUNCH_REFUSALS, LAUNCH_FAILED_REASONS]) expect(refusals).toContain('extra_folder_unavailable');
+    expectTypeOf<GoCheckPick['extra_folders']>().toEqualTypeOf<readonly string[]>();
+    expectTypeOf<RelaunchAnswer['extra_folders']>().toEqualTypeOf<readonly string[]>();
+  });
+
+  /* Save's bodies, each validated by the sidecar model that takes it, with
+     the route, the bounds, the refusal codes in Save's order and the folder
+     header read from the paired sidecar. */
+  it.skipIf(!sidecar)("matches the paired sidecar's extra folders route, bounds, refusals and models", () => {
+    const listed = { project_id: '75ede942-5d41-457a-83bb-ac8ca2a5ec20', folders: ['/Users/me/notes', '/Users/me/prompts'] } satisfies ExtraFolders;
+    const write = { folders: ['/Users/me/notes'] } satisfies ExtraFoldersWrite;
+    const refused = { code: 'folder_missing', folder: 'notes' } satisfies ExtraFolderRefusalDetail;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory import contract',
+      'listed, write, refused = json.load(sys.stdin)',
+      'for model, body in [(contract.ExtraFolders, listed), (contract.ExtraFoldersWrite, write), (contract.ExtraFolderRefusalDetail, refused)]:',
+      '    model.model_validate(body)',
+      '    assert set(body) == set(model.model_fields), (model.__name__, tuple(body), tuple(model.model_fields))',
+      'print(json.dumps([contract.FACTORY_PROJECT_EXTRA_FOLDERS_PATH, contract.EXTRA_FOLDERS_MAX, contract.EXTRA_FOLDER_MAX_CHARS,',
+      '    [code.value for code in contract.ExtraFolderRefusalCode], contract.ERROR_FOLDER_HEADER]))',
+    ].join('\n')], { input: JSON.stringify([listed, write, refused]), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([
+      FACTORY_PROJECT_EXTRA_FOLDERS_PATH, EXTRA_FOLDERS_MAX, EXTRA_FOLDER_MAX_CHARS, [...EXTRA_FOLDER_REFUSAL_CODES], ERROR_FOLDER_HEADER,
+    ]);
+  }, 30_000);
+
+  it.skipIf(!sidecar)('matches submitted input and rule decisions in the paired sidecar', () => {
+    const origins = ['typed', 'pasted'] as const;
+    const decisions = ['save', 'drop'] as const;
+    const recorded = ['save', 'edit', 'drop'] as const;
+    type RuleAnswer = Extract<AskAnswer, { items: unknown }>;
+    expectTypeOf<typeof origins[number]>().toEqualTypeOf<WindowSpan['origin']>();
+    expectTypeOf<typeof decisions[number]>().toEqualTypeOf<RuleAnswer['items'][number]['decision']>();
+    expectTypeOf<typeof recorded[number]>().toEqualTypeOf<NonNullable<RuleItem['decision']>>();
+    const source = [
+      'import json',
+      'from cowork.factory.input_contracts import SubmittedInput, WindowSpan',
+      'from cowork.factory.rule_decisions import RuleChoice',
+      'from cowork.factory.ask_records import RuleItem',
+      'choice = RuleChoice.model_json_schema()["properties"]',
+      'item = RuleItem.model_json_schema()["properties"]',
+      'def choices(prop): return next(option["enum"] for option in prop["anyOf"] if "enum" in option)',
+      'print(json.dumps([SubmittedInput.model_json_schema()["properties"]["spans"]["maxItems"],',
+      '    WindowSpan.model_json_schema()["properties"]["origin"]["enum"], choices(choice["rule_kind"]),',
+      '    choice["decision"]["enum"], choices(item["decision"])]))',
+    ].join('\n');
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', source],
+      { encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([MAX_INPUT_SPANS, origins, RULE_KINDS, decisions, recorded]);
+  }, 30_000);
+
+  it.skipIf(!sidecar)('matches the paired sidecar stop routes and session-id bound', () => {
+    const mirrors = { STOP_NOW_PATH, STOP_ALL_NOW_PATH, STOP_READY_PATH, STOP_OBSERVATION_PATH, STOP_SESSION_ID_MAX_CHARS };
+    const result = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c',
+      'import json, sys; from cowork.factory import contract; print(json.dumps({k: getattr(contract, k) for k in sys.argv[1:]}))',
+      ...Object.keys(mirrors),
+    ], { encoding: 'utf8', timeout: 25000 });
+    expect(JSON.parse(result)).toEqual(mirrors);
+  }, 30000);
+
+  it('pins the agent-view route and its bounds', () => {
+    expect(AGENT_VIEW_PATH).toBe('/api/v1/factory/agent-view');
+    expect(AGENT_VIEW_SESSIONS_MAX).toBe(256);
+    expect(AGENT_VIEW_WAITING_FOR_MAX_CHARS).toBe(200);
+    expect(AGENT_VIEW_STATUSES).toEqual(['busy', 'waiting', 'idle']);
+  });
+
+  it.skipIf(!sidecar)('matches the paired sidecar agent-view route and bounds', () => {
+    const mirrors = { AGENT_VIEW_PATH, AGENT_VIEW_SESSIONS_MAX, AGENT_VIEW_WAITING_FOR_MAX_CHARS };
+    const result = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c',
+      'import json, sys; from cowork.factory import contract; print(json.dumps({k: getattr(contract, k) for k in sys.argv[1:]}))',
+      ...Object.keys(mirrors),
+    ], { encoding: 'utf8', timeout: 25000 });
+    expect(JSON.parse(result)).toEqual(mirrors);
+  }, 30000);
+
+  /* The sidecar's agent-view models forbid unknown fields, so a field renamed
+     on one side turns every post into a 422 and every read into none. */
+  it.skipIf(!sidecar)('accepts the desktop agent-view body in the paired sidecar, and matches its statuses and terminal reasons', () => {
+    const listed: ClaudeProcess = {
+      sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000001', launchSeq: 41, pid: 4242,
+      spawnedAt: Date.UTC(2026, 11, 6, 9, 29, 30, 120), claudePath: '/Users/me/.local/bin/claude', env: {},
+    };
+    const unlisted: ClaudeProcess = {
+      ...listed, sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000002', launchSeq: 7, pid: 4243, spawnedAt: Date.UTC(2026, 11, 6, 9, 30, 1),
+    };
+    const body = {
+      polled_at: '2026-12-06T09:30:05.000Z',
+      sessions: [
+        agentViewSession(listed, { pid: listed.pid, status: 'waiting', waitingFor: 'permission prompt' }),
+        agentViewSession(unlisted, null),
+      ],
+    } satisfies AgentViewRequest;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from typing import get_args',
+      'from cowork.factory.ask_records import TerminalReason',
+      'from cowork.factory.contract import AgentViewPoll, AgentViewRow, AgentViewSession, AgentViewStatus',
+      'raw = sys.stdin.read()',
+      'poll = AgentViewPoll.model_validate_json(raw)',
+      'body = json.loads(raw)',
+      'pairs = [(AgentViewPoll, body)] + [(AgentViewSession, s) for s in body["sessions"]]',
+      'pairs += [(AgentViewRow, s["row"]) for s in body["sessions"] if s["row"] is not None]',
+      'for model, fields in pairs:',
+      '    assert set(fields) == set(model.model_fields), (model.__name__, tuple(fields), tuple(model.model_fields))',
+      'spawns = [round(s.spawned_at.timestamp() * 1000) for s in poll.sessions]',
+      'print(json.dumps([list(get_args(AgentViewStatus)), list(get_args(TerminalReason)), spawns]))',
+    ].join('\n')], { input: JSON.stringify(body), encoding: 'utf8', timeout: 25_000 });
+    const [statuses, reasons, spawns] = JSON.parse(output) as [string[], string[], number[]];
+    expect([...AGENT_VIEW_STATUSES].sort()).toEqual(statuses.sort());
+    expect([...ASK_TERMINAL_REASONS].sort()).toEqual(reasons.sort());
+    expect(spawns).toEqual([listed.spawnedAt, unlisted.spawnedAt]);
+  }, 30_000);
+
+  it.skipIf(!sidecar)('matches the sidecar stop protocol and every stop row label', () => {
+    const source = [
+      'import json',
+      'from typing import get_args',
+      'from cowork.factory.stop_commands import StopCommand, StopObservation',
+      'from cowork.factory.session_state import ActionCode, LineCode',
+      'print(json.dumps([StopCommand.model_json_schema()["properties"]["harness"]["enum"],',
+      '  StopObservation.model_json_schema()["properties"]["outcome"]["enum"],',
+      '  [key for key in get_args(LineCode) if key.startswith("stop")],',
+      '  [key for key in get_args(ActionCode) if "stop" in key]]))',
+    ].join('\n');
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', source],
+      { encoding: 'utf8', timeout: 25_000 });
+    const [harnesses, observations, lines, actions] = JSON.parse(output) as string[][];
+    expect([...STOP_HARNESSES].sort()).toEqual(harnesses.sort());
+    expect([...STOP_OBSERVATION_OUTCOMES].sort()).toEqual(observations.sort());
+    expect(Object.keys(english.stop.lines).sort()).toEqual(lines.sort());
+    expect(Object.keys(english.stop.actions).sort()).toEqual(actions.sort());
+  }, 30_000);
+
+  it.skipIf(!sidecar)('accepts the desktop Start and proposal payloads in the paired sidecar', () => {
+    const pick = { harness: 'codex_engine', model: 'gpt-example', effort: 'ultra', ultracode: false, ask_first: false,
+      engine_permission_mode: 'full_access' } satisfies FactoryStartPick;
+    const opening = {
+      prefill: { harness: 'codex_engine', launch_mode: null, model: 'gpt-example',
+        effort: 'ultra', ultracode: false, mode: 'manual' },
+      prefill_source: 'kind_of_work_table',
+    } satisfies StartPrefill;
+    const request = {
+      request_id: '8e705e74-90bd-4736-aaf6-785421a2f263', project_id: '75ede942-5d41-457a-83bb-ac8ca2a5ec20',
+      text: 'Fix the export', work_kind: 'small_fix', opening, pick, memory_level: 'normal',
+      update_page_id: 'pg_0123456789abcdef0123456789abcdef',
+    } satisfies FactoryStartRequest;
+    const receipt = { id: 'wi_12', number: 12, proposal_ask_id: 'ask_12' } satisfies FactoryStartReceipt;
+    const answer = { decision: 'start', opened_seq: 18, pick, memory_level: null } satisfies FactoryProposalAnswer;
+    const firstStart = {
+      work_item_id: receipt.id, ask_id: receipt.proposal_ask_id, opened_seq: answer.opened_seq, original_opening: true, state: 'approved',
+      work_kind: request.work_kind, flow_agent: 'start_work', opening, pick, session_id: null,
+    } satisfies FactoryFirstStart;
+    const notNow = { decision: 'not_now', opened_seq: 18 } satisfies FactoryProposalAnswer;
+    const panel = {
+      project_id: request.project_id, name: 'coord-alpha',
+      coordinator: { session_id: 's1', name: 'coord-alpha', state: 'working', launched_at: '2026-12-04T11:00:00Z' },
+      replies: [{ id: 'mail_1', sender: 'coord-alpha', subject: 'Work item 12', body: 'Build waits on your go.', sent_at: '2026-12-04T11:05:00Z' }],
+      started: [{ ask_id: 'ask_1', flow_agent: 'start_work', work_item_id: 'wi_13', work_item_title: 'Fix the login test', started_at: '2026-12-04T11:06:00Z' }],
+    } satisfies FactoryCoordinator;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from pydantic import TypeAdapter',
+      'from cowork.factory.contract import FACTORY_WORK_ITEMS_PATH',
+      'from cowork.factory.events import MemoryLevel, PrefillSource',
+      'from cowork.factory.kind_pick_contract import CODEX_START_EFFORTS, FACTORY_KIND_OF_WORK_PATH, FACTORY_START_PREFILL_PATH, StartPrefill',
+      'from cowork.factory.work_item_contracts import WorkKind',
+      'from cowork.factory.start_box import FactoryStartRequest, FactoryStartReceipt, FactoryProposalAnswer, FactoryStartPick',
+      'from cowork.factory.first_start import FactoryFirstStart',
+      'from cowork.factory.library_contracts import PAGE_ID_PATTERN',
+      'from cowork.factory.coordinator import FactoryCoordinator, FactoryCoordinatorReply, FactoryCoordinatorSession, FactoryCoordinatorStart',
+      'request, receipt, answers, first_start, panel = json.load(sys.stdin)',
+      'for model, body in [(FactoryStartRequest, request), (FactoryStartReceipt, receipt), (FactoryStartPick, request["pick"]),',
+      '                    (StartPrefill, request["opening"]), (FactoryFirstStart, first_start),',
+      '                    (FactoryCoordinator, panel), (FactoryCoordinatorSession, panel["coordinator"]),',
+      '                    (FactoryCoordinatorReply, panel["replies"][0]), (FactoryCoordinatorStart, panel["started"][0])]:',
+      '    model.model_validate(body)',
+      '    assert set(body) == set(model.model_fields), (model.__name__, body, tuple(model.model_fields))',
+      'for body in answers:',
+      '    parsed = TypeAdapter(FactoryProposalAnswer).validate_python(body)',
+      '    assert set(body) == set(type(parsed).model_fields), (body, tuple(type(parsed).model_fields))',
+      'from cowork.factory.contract import ClaudeStartEffort, StartHarness',
+      'from cowork.coding.contracts import ReasoningEffort',
+      'legacy = dict(request["pick"], effort="high")',
+      'del legacy["harness"], legacy["engine_permission_mode"]',
+      'assert FactoryStartPick.model_validate(legacy).harness == "claude_code"',
+      'enums = [TypeAdapter(t).json_schema()["enum"] for t in (WorkKind, MemoryLevel, ClaudeStartEffort, StartHarness)]',
+      'print(json.dumps([FACTORY_WORK_ITEMS_PATH, *enums, TypeAdapter(ReasoningEffort).json_schema()["pattern"], FACTORY_KIND_OF_WORK_PATH, FACTORY_START_PREFILL_PATH, TypeAdapter(PrefillSource).json_schema()["enum"], CODEX_START_EFFORTS, PAGE_ID_PATTERN]))',
+    ].join('\n')], { input: JSON.stringify([request, receipt, [answer, notNow], firstStart, panel]), encoding: 'utf8', timeout: 90_000 });
+    const [path, kinds, levels, efforts, harnesses, effortPattern, rowPath, prefillPath, sources, codexEfforts, pageIdPattern] = JSON.parse(output);
+    expect(path).toBe(FACTORY_WORK_ITEMS_PATH);
+    expect([rowPath, prefillPath]).toEqual([FACTORY_KIND_OF_WORK_PATH, FACTORY_START_PREFILL_PATH]);
+    expect(sources.sort()).toEqual([...PREFILL_SOURCES].sort());
+    expect(codexEfforts).toEqual(CODEX_START_EFFORTS);
+    expect(kinds.sort()).toEqual([...WORK_KINDS].sort());
+    expect(levels.sort()).toEqual([...MEMORY_LEVELS].sort());
+    expect(efforts.sort()).toEqual([...CLAUDE_EFFORT_LEVELS].sort());
+    expect(harnesses.sort()).toEqual([...START_HARNESSES].sort());
+    expect(effortPattern).toBe(ENGINE_EFFORT_PATTERN.source);
+    expect(pageIdPattern).toBe(LIBRARY_PAGE_ID_PATTERN.source);
+  }, 95_000);
+
+  /* A coordinator proposal's card starts its later agent with the
+     hand-off's Start, which names the proposal. The sidecar takes the body
+     as HandoffStart, refuses a malformed link, and bounds its ask id as
+     desktop main does. */
+  it.skipIf(!sidecar)("accepts a coordinator proposal's hand-off Start in the paired sidecar", () => {
+    const answer = {
+      decision: 'start', opened_seq: 41, pick: { harness: 'claude_code', model: 'sonnet', effort: 'high', ultracode: false },
+      memory_level: 'normal', start_line: 'Answer the question in the work item.',
+      coordinator_proposal: { ask_id: 'ask-proposal', opened_seq: 5 },
+    } satisfies LaunchAnswer;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from pydantic import ValidationError',
+      'from cowork.factory.contract import ASK_ID_MAX_CHARS',
+      'from cowork.factory.handoff_answers import CoordinatorProposalLink, HandoffStart',
+      'answer = json.load(sys.stdin)',
+      'HandoffStart.model_validate(answer)',
+      'assert set(answer) == set(HandoffStart.model_fields), (answer, tuple(HandoffStart.model_fields))',
+      'assert set(answer["coordinator_proposal"]) == set(CoordinatorProposalLink.model_fields)',
+      'link = answer["coordinator_proposal"]',
+      'HandoffStart.model_validate({**answer, "coordinator_proposal": {**link, "ask_id": "a" * ASK_ID_MAX_CHARS}})',
+      'too_long = {**link, "ask_id": "a" * (ASK_ID_MAX_CHARS + 1)}',
+      'for bad in [{**link, "opened_seq": "5"}, {**link, "opened_seq": 0}, {**link, "ask_id": ""}, too_long, {**link, "extra": 1}, {"ask_id": "a"}]:',
+      '    try:',
+      '        HandoffStart.model_validate({**answer, "coordinator_proposal": bad})',
+      '    except ValidationError:',
+      '        continue',
+      '    raise AssertionError(("took a malformed link", bad))',
+      'print(json.dumps(ASK_ID_MAX_CHARS))',
+    ].join('\n')], { input: JSON.stringify(answer), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toBe(ASK_ID_MAX_CHARS);
+  }, 30_000);
+
+  it.skipIf(!sidecar)('matches the routes, families, and rows used by the Factory settings editors', () => {
+    const kind: KindPickRow = {
+      id: 'row', owner_user_id: 'owner', project_id: null, work_kind: 'refactor',
+      harness: 'claude_code', launch_mode: 'own_login', model: 'sonnet', effort: 'high', ultracode: false, mode: 'auto',
+    };
+    const personal: DefaultPickRow = { harness: 'codex', model: null, effort: null, ultracode: false };
+    const script = [
+      'import json, sys',
+      'from typing import get_args',
+      'from cowork.factory.kind_pick_contract import (FACTORY_DEFAULT_PICKS_PATH, DefaultFamily, KindOfWorkPick, KindPickWrite, UserDefaultPick, DefaultPickWrite)',
+      'kind, personal = json.load(sys.stdin)',
+      'for record, write, data in [(KindOfWorkPick, KindPickWrite, kind), (UserDefaultPick, DefaultPickWrite, personal)]:',
+      '    assert record.model_validate(data).model_dump(mode="json") == data',
+      '    values = {key: data[key] for key in write.model_fields}',
+      '    assert write.model_validate(values).model_dump(mode="json") == values',
+      'from cowork.factory.kind_of_work import _DEFAULT_FAMILY',
+      'print(json.dumps([FACTORY_DEFAULT_PICKS_PATH, get_args(DefaultFamily), _DEFAULT_FAMILY]))',
+    ].join('\n');
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', script],
+      { input: JSON.stringify([kind, personal]), encoding: 'utf8', timeout: 30_000 });
+    const [path, families, harnessFamilies] = JSON.parse(output);
+    expect(path).toBe(FACTORY_DEFAULT_PICKS_PATH);
+    expect(families.sort()).toEqual([...DEFAULT_PICK_FAMILIES].sort());
+    /* The line Settings edits for each harness is the one its Start reads. */
+    expect(harnessFamilies).toEqual(DEFAULT_FAMILY);
+  }, 35_000);
+
+  /* The Start box's picks, the next-agent card and Resume's answer each read
+     an effort through harnessOffers, so it must take the pairs the sidecar
+     stores and refuse the ones it refuses. */
+  it.skipIf(!sidecar)("takes the same efforts on each harness as the paired sidecar's harness_offers", () => {
+    const efforts = [...new Set([null, ...CLAUDE_EFFORT_LEVELS, ...CODEX_EFFORT_LEVELS, 'none', 'x-high', 'High', '', '1x'])];
+    const pairs = [...START_HARNESSES, 'anton' as const].flatMap(harness => efforts.map(effort => ({ harness, effort })));
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory.ask_records import harness_offers',
+      'print(json.dumps([harness_offers(**pair) for pair in json.load(sys.stdin)]))',
+    ].join('\n')], { input: JSON.stringify(pairs), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual(pairs.map(pair => harnessOffers(pair)));
+  }, 30_000);
+
+  /* The coordinator's start, its receipt, its go and its worktrees, each
+     validated by the sidecar model that takes it. The sidecar must also
+     refuse a coordinator with a work item and another agent without one, as
+     parseGoCheckAnswer does. */
+  it.skipIf(!sidecar)("accepts the coordinator's start, go and worktree bodies in the paired sidecar", () => {
+    const request = {
+      request_id: '8e705e74-90bd-4736-aaf6-785421a2f263', project_id: '75ede942-5d41-457a-83bb-ac8ca2a5ec20',
+      pick: { model: 'sonnet', effort: 'high', ultracode: false }, memory_level: 'normal',
+    } satisfies FactoryCoordinatorStartRequest;
+    const receipt = { proposal_ask_id: 'coordinator-5b1f', name: 'coord-alpha' } satisfies FactoryCoordinatorStartReceipt;
+    const go = {
+      session_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', launch_seq: 41, name: receipt.name, flow_agent: 'coordinator',
+      work_item_id: null, harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
+      mode: 'manual', permission_mode: null, ask_first: false, start_line: 'You are the coordinator for the Cowork project "alpha".',
+      memory_md: '', plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings' }], sideload_locked: false,
+      extra_folders: ['/Users/me/notes'],
+    } satisfies GoCheckAnswer;
+    const env = { PATH: '/usr/bin' };
+    const coordinator: PrepareRequest = { sessionId: go.session_id, workItemId: null, flowAgent: 'coordinator' };
+    const prepare = prepareBody(coordinator, env);
+    const retry = prepareBody({ ...coordinator, retrySetup: true }, env);
+    /* A writer's first prepare names its opening and the holder it takes the
+       folder from; with the coordinator's retry it sends every field the model has. */
+    const writer = prepareBody({ sessionId: '1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f', workItemId: 'wi_12', flowAgent: 'review', opening: {
+      ask_id: 'ask_1', opened_seq: 7, expected_holder_session_id: go.session_id, part_label: 'api' } }, env);
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from typing import get_args',
+      'from pydantic import ValidationError',
+      'from cowork.factory import contract',
+      'from cowork.factory.contract import SessionState',
+      'from cowork.factory.start_box import FactoryCoordinatorStartRequest, FactoryCoordinatorStartReceipt',
+      'from cowork.factory.worktree_routes import PrepareRequest',
+      'request, receipt, go, prepare, retry, writer = json.load(sys.stdin)',
+      'PrepareRequest.model_validate(prepare)',
+      'PrepareRequest.model_validate(writer)',
+      'assert set(retry) | set(writer) == set(PrepareRequest.model_fields), (sorted(set(retry) | set(writer)), tuple(PrepareRequest.model_fields))',
+      'for model, body in [(FactoryCoordinatorStartRequest, request), (FactoryCoordinatorStartReceipt, receipt),',
+      '                    (contract.GoCheckAnswer, go), (PrepareRequest, retry)]:',
+      '    model.model_validate(body)',
+      '    if model is not PrepareRequest:',
+      '        assert set(body) == set(model.model_fields), (model.__name__, body, tuple(model.model_fields))',
+      'for model, body in [(contract.GoCheckAnswer, {**go, "work_item_id": "wi_13"}), (contract.GoCheckAnswer, {**go, "flow_agent": "start_work"}),',
+      '                    (PrepareRequest, {**prepare, "work_item_id": "wi_13"}), (PrepareRequest, {**prepare, "flow_agent": "start_work"})]:',
+      '    try:',
+      '        model.model_validate(body)',
+      '    except ValidationError:',
+      '        continue',
+      '    raise AssertionError(("took a wrong pairing", model.__name__, body))',
+      'print(json.dumps([sorted(contract.FIRST_AGENTS), list(get_args(SessionState)), contract.COORDINATOR_RUNNING]))',
+    ].join('\n')], { input: JSON.stringify([request, receipt, go, prepare, retry, writer]), encoding: 'utf8', timeout: 25_000 });
+    const [firstAgents, states, running] = JSON.parse(output);
+    expect(firstAgents).toEqual([...FIRST_AGENTS].sort());
+    expect(states).toEqual([...SESSION_STATES]);
+    expect(running).toBe(COORDINATOR_RUNNING);
+  }, 30_000);
+
+  /* The next-agent card reads each open ask's proposal as the sidecar's
+     Proposal model dumps it into the snapshot, so a dump it can't read fails
+     the whole Inbox read. Claude Code's proposal carries Claude's effort and
+     the coordinator's name; a Codex tab proposal carries Codex's own effort,
+     a Codex engine proposal any level its model advertises, such as none,
+     and Anton's none. Each dump carries the repositories the opening
+     selected, which the card reads by resource id. The sidecar refuses to
+     store an effort its harness never takes, as the card refuses to read one,
+     so no stored proposal fails it. */
+  it.skipIf(!sidecar)("reads the paired sidecar's stored proposals, and its launch modes and Codex efforts", () => {
+    const mismatched = [['claude_code', 'ultra'], ['anton', 'high'], ['codex_tab', 'none']];
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from typing import get_args',
+      'from pydantic import ValidationError',
+      'from cowork.factory import contract',
+      'from cowork.factory.ask_records import Proposal',
+      'def later(harness, effort):',
+      '    return Proposal(flow_agent="build", work_item_id="wi_13", start_line="Build work item 13.", harness=harness,',
+      '                    effort=effort, working_folder="")',
+      'claude = Proposal(flow_agent="start_work", work_item_id="wi_13", work_kind="small_fix", start_line="Fix the flaky login test.",',
+      '                  harness="claude_code", launch_mode="own_login", model="opus", effort="high", working_folder="",',
+      '                  proposed_by_session_id="coord-1", proposed_by_name="coord-alpha")',
+      'codex, anton = later("codex_tab", "ultra"), later("anton", None)',
+      'engine = Proposal(flow_agent="start_work", work_item_id="wi_13", work_kind="small_fix", start_line="Fix the flaky login test.",',
+      '                  harness="codex_engine", effort="none", working_folder="",',
+      '                  repositories=[{"resource_id": "res-1", "repo": "mindsdb/cowork", "base_branch": "main"}])',
+      'refused = []',
+      'for harness, effort in json.load(sys.stdin):',
+      '    try:',
+      '        later(harness, effort)',
+      '    except ValidationError:',
+      '        refused.append([harness, effort])',
+      'modes = [field["enum"] for field in Proposal.model_json_schema()["properties"]["launch_mode"]["anyOf"] if "enum" in field]',
+      'print(json.dumps([[proposal.model_dump(mode="json") for proposal in (claude, codex, anton, engine)], refused, modes[0],',
+      '                  list(get_args(contract.CodexEffort))]))',
+    ].join('\n')], { input: JSON.stringify(mismatched), encoding: 'utf8', timeout: 25_000 });
+    const [[claude, codex, anton, engine], refused, modes, codexEfforts] = JSON.parse(output);
+    expect(parseAskProposal(claude)).toEqual({
+      flow_agent: 'start_work', harness: 'claude_code', launch_mode: 'own_login', model: 'opus', effort: 'high', ultracode: false,
+      start_line: 'Fix the flaky login test.', repositories: [], proposed_by_session_id: 'coord-1', proposed_by_name: 'coord-alpha',
+    });
+    expect(parseAskProposal(codex)).toMatchObject({ harness: 'codex_tab', effort: 'ultra', proposed_by_name: null });
+    expect(parseAskProposal(anton)).toMatchObject({ harness: 'anton', effort: null });
+    expect(parseAskProposal(engine)).toMatchObject({
+      flow_agent: 'start_work', harness: 'codex_engine', launch_mode: null, effort: 'none', repositories: [{ resource_id: 'res-1' }],
+    });
+    expect(refused).toEqual(mismatched);
+    for (const [harness, effort] of mismatched) {
+      expect(() => parseAskProposal({ ...codex, harness, effort })).toThrow(MalformedBody);
+    }
+    expect([...PROPOSAL_LAUNCH_MODES].sort()).toEqual(modes.sort());
+    expect(codexEfforts).toEqual([...CODEX_EFFORT_LEVELS]);
+  }, 30_000);
+
+  /* A hand-off's card shows and sends its line for the harness it picks:
+     the proposal carries the sidecar's own opening words on each harness the
+     card can pick, and the card puts the picked harness's in place
+     (startLineForHarness). The line the card then sends is the line the
+     sidecar's start_line_for_harness records, which leaves it unchanged, so
+     a retry or a lost answer's recovery reads back the line that was sent.
+     A first agent's line is all the sidecar's words, so the card's read-only
+     line on each harness is the line the Start box's go records there. */
+  it.skipIf(!sidecar)("swaps a hand-off's opening words for the picked harness as the paired sidecar records them", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from datetime import UTC, datetime',
+      'from cowork.factory.first_start import FactoryStartPick, first_proposal',
+      'from cowork.factory.handoffs import _proposal, start_line_for_harness',
+      'from cowork.factory.kind_pick_contract import StartPrefill',
+      'from cowork.factory.work_item_contracts import WorkItem',
+      'now = datetime.now(UTC)',
+      'def item(kind):',
+      '    return WorkItem(id="wi_13", number=13, title="Answer it", project_id="p1", owner_user_id="u1", work_kind=kind,',
+      '                    created_at=now, updated_at=now)',
+      'harnesses = ("claude_code", "codex_engine", "codex_tab")',
+      'handoffs = []',
+      'for proposed in harnesses:',
+      '    opening = StartPrefill.model_validate({"prefill_source": "harness_default", "prefill": {"harness": proposed,',
+      '        "launch_mode": "own_login" if proposed == "claude_code" else None, "model": None, "effort": None, "mode": "manual"}})',
+      '    for agent, page in (("answer", None), ("start_work", "pg_" + "a" * 32)):',
+      '        general = item("general")',
+      '        proposal = _proposal(item=general, next_agent=agent, note="Check the release notes first.", opening=opening,',
+      '                             update_page_id=page)',
+      '        recorded = {}',
+      '        for picked in harnesses:',
+      '            def record(line):',
+      '                return start_line_for_harness(start_line=line, item=general, next_agent=agent, update_page_id=page,',
+      '                                              proposed=proposed, picked=picked)',
+      '            line = record(proposal.start_line)',
+      '            assert record(line) == line, (proposed, picked, line)',
+      '            recorded[picked] = line',
+      '        handoffs.append([proposal.model_dump(mode="json"), recorded])',
+      'docs = item("docs")',
+      'first = first_proposal(item=docs, pick=FactoryStartPick(model=None, effort=None, ultracode=False, harness="claude_code"))',
+      'first_lines = {picked: first_proposal(item=docs, pick=FactoryStartPick(model=None, effort=None, ultracode=False, harness=picked)).start_line',
+      '               for picked in harnesses}',
+      'print(json.dumps([handoffs, first.model_dump(mode="json"), first_lines]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const [handoffs, first, firstLines] = JSON.parse(output) as [[unknown, Record<StartHarness, string>][], unknown, Record<StartHarness, string>];
+    expect(handoffs).toHaveLength(6);
+    for (const [dump, recorded] of handoffs) {
+      const proposal = parseAskProposal(dump)!;
+      expect(Object.keys(proposal.start_line_heads ?? {}).sort()).toEqual([...START_HARNESSES].sort());
+      const proposed = proposal.harness as StartHarness;
+      for (const picked of START_HARNESSES) {
+        expect(startLineForHarness(proposal.start_line, proposal.start_line_heads, proposed, picked)).toBe(recorded[picked]);
+      }
+      /* A Codex tab's line names no skill, and every other harness's does. */
+      expect(recorded.codex_tab).not.toContain('Factory skills');
+      expect(recorded.claude_code).toContain('load your Factory skills');
+    }
+    const firstProposal = parseAskProposal(first)!;
+    for (const picked of START_HARNESSES) {
+      expect(startLineForHarness(firstProposal.start_line, firstProposal.start_line_heads, 'claude_code', picked)).toBe(firstLines[picked]);
+    }
+  }, 30_000);
+
+  it.skipIf(!sidecar)('matches the paired sidecar’s refusal values and accepted exit payloads', () => {
+    const schema = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from typing import get_args',
+      'from cowork.factory.contract import GoRefusal, LaunchFailedReason, HostedTabExit, LAUNCH_SEQ_HEADER, StartRefusal',
+      'print(json.dumps([get_args(GoRefusal), get_args(LaunchFailedReason), HostedTabExit.model_json_schema(), LAUNCH_SEQ_HEADER, get_args(StartRefusal)]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25000 });
+    const [refusals, reasons, exit, seqHeader, startRefusals] = JSON.parse(schema);
+    expect(seqHeader).toBe(LAUNCH_SEQ_HEADER);
+    expect([...GO_REFUSALS].sort()).toEqual(refusals.sort());
+    expect([...START_REFUSALS].sort()).toEqual(startRefusals.sort());
+    expect([...LAUNCH_FAILED_REASONS].sort()).toEqual(reasons.sort());
+    const exits = [
+      { quitting: false, exit_code: 7, pid: 123 },
+      { quitting: true, exit_code: null },
+    ] satisfies HostedTabExit[];
+    expect(Object.keys(exit.properties).sort()).toEqual(Object.keys(exits[0]).sort());
+    expect(exit.required).toEqual(['quitting']);
+    expect(exit.properties.quitting.type).toBe('boolean');
+    for (const key of ['pid', 'exit_code']) {
+      expect(exit.properties[key].anyOf.map((field: { type: string }) => field.type).sort()).toEqual(['integer', 'null']);
+    }
+  }, 30000);
+
+  it.skipIf(!sidecar)('matches the paired sidecar’s sideload route, answer, tools values, row cause and session folder variable', () => {
+    const answer = { sideload_locked: true, project_folder: false } satisfies SideloadAnswer;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from typing import get_args',
+      'from cowork.factory import contract, mcp_bridge, session_state',
+      'answer = contract.SideloadAnswer.model_validate(json.load(sys.stdin))',
+      'print(json.dumps([contract.SIDELOAD_PATH, list(contract.SideloadAnswer.model_fields), answer.model_dump(mode="json"),',
+      '                  get_args(contract.CoworkTools), get_args(contract.HostedTabSpawned.model_fields["cowork_tools"].annotation),',
+      '                  get_args(session_state.ToolsCause), contract.SESSION_FOLDER_ENV, mcp_bridge.SESSION_FOLDER_ENV]))',
+    ].join('\n')], { encoding: 'utf8', input: JSON.stringify(answer), timeout: 25_000 });
+    const [path, fields, parsed, tools, spawnedTools, causes, folderEnv, bridgeEnv] = JSON.parse(output);
+    expect(path).toBe(SIDELOAD_PATH);
+    expect(fields.sort()).toEqual(Object.keys(answer).sort());
+    expect(parsed).toEqual(answer);
+    expect(tools).toEqual([...COWORK_TOOLS]);
+    expect(spawnedTools).toEqual([...COWORK_TOOLS]);
+    expect(causes).toEqual([...TOOLS_CAUSES]);
+    expect([folderEnv, bridgeEnv]).toEqual([COWORK_SESSION_FOLDER_ENV, COWORK_SESSION_FOLDER_ENV]);
+  }, 30_000);
+
+  it.skipIf(!sidecar)('matches the paired sidecar’s event sources', () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from typing import get_args',
+      'from cowork.factory.measurement_contracts import EventSource',
+      'print(json.dumps(get_args(EventSource)))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([...EVENT_SOURCES]);
+  }, 30_000);
+
+  /* A header or source renamed on one side records every Inbox answer to
+     Anton as given in the agent's tab, without an error. A renamed extend
+     frame lets the chat's idle window cut a question More time extended, and
+     a renamed path takes More time's window proof away. CancelRequest ignores
+     a field it doesn't declare, so a renamed run guard would let Stop cancel
+     whatever turn the chat runs now. */
+  it.skipIf(!sidecar)('matches the paired sidecar’s Anton answer, More time and cancel names', () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from cowork.streaming.turn_observers import ANSWER_SOURCE_HEADER, ANSWER_SOURCE_INBOX, ASK_USER_EXTENDED_EVENT',
+      'from cowork.factory.anton_asks import MORE_TIME_SECONDS',
+      'from cowork.factory.contract import ASK_MORE_TIME_PATH',
+      'from cowork.api.v1.endpoints.responses import CancelRequest',
+      'print(json.dumps([ANSWER_SOURCE_HEADER, ANSWER_SOURCE_INBOX, ASK_USER_EXTENDED_EVENT, MORE_TIME_SECONDS,',
+      '  ASK_MORE_TIME_PATH, list(CancelRequest.model_fields)]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const [header, source, extended, seconds, moreTime, cancelFields] =
+      JSON.parse(output) as [string, string, string, number, string, string[]];
+    expect([header, source, extended, seconds, moreTime]).toEqual([
+      ANSWER_SOURCE_HEADER, ANSWER_SOURCE_INBOX, ASK_USER_EXTENDED_EVENT, MORE_TIME_SECONDS, ASK_MORE_TIME_PATH,
+    ]);
+    /* Every field desktop main posts, which the type checker holds to AntonCancelRequest's keys. */
+    const posted = Object.keys({ conversation_id: true, expected_run_id: true } satisfies Record<keyof AntonCancelRequest, true>);
+    expect(cancelFields).toEqual(expect.arrayContaining(posted));
+  }, 30_000);
+
+  it.skipIf(!sidecar)('matches the paired sidecar’s answer refusals', () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from typing import get_args',
+      'from cowork.factory.contract import AnswerRefusal',
+      'print(json.dumps(get_args(AnswerRefusal)))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([...ANSWER_REFUSALS]);
+  }, 30_000);
+
+  it.skipIf(!sidecar)('matches the paired sidecar’s engine withdrawals', () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from typing import get_args',
+      'from cowork.factory.contract import EngineWithdrawal',
+      'print(json.dumps(get_args(EngineWithdrawal)))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([...ENGINE_WITHDRAWALS]);
+  }, 30_000);
+
+  it.skipIf(!sidecar)('reads the paired outside-edit body, diff and answer for the displayed version', () => {
+    const change = { scope: 'project', slot: 'rules', external_version_id: '2', diff: '+outside',
+      initial_snapshot: true, removed: true, revert_pending: true, suspected_writer: null, changed_at: null,
+    } satisfies Required<MemoryChange>;
+    const answers = (['keep', 'revert'] as const).map(decision =>
+      ({ decision, external_version_id: change.external_version_id } satisfies AskAnswer));
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory.ask_records import MemoryChange',
+      'from cowork.factory.memory_change_asks import MemoryChangeAnswer, MemoryChangeDiff',
+      'from cowork.factory.ask_routes import get_memory_change_diff, router',
+      'change, answers = json.load(sys.stdin)',
+      'route = next(r for r in router.routes if r.endpoint is get_memory_change_diff)',
+      'diff = MemoryChangeDiff(external_version_id=change["external_version_id"], diff=change["diff"])',
+      'print(json.dumps([MemoryChange.model_validate(change).model_dump(mode="json"), diff.model_dump(),',
+      '    [MemoryChangeAnswer.model_validate(a).model_dump() for a in answers], route.path, sorted(route.methods)]))',
+    ].join('\n')], { input: JSON.stringify([change, answers]), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([change, { external_version_id: '2', diff: '+outside' }, answers,
+      '/asks/{ask_id}/memory-change/diff', ['GET']]);
+  }, 30_000);
+
+  it.skipIf(!sidecar)('matches the paired sidecar’s question and option fields', () => {
+    const option = { label: 'peg', description: null, value: null } satisfies AskOption;
+    const question = { text: 'Which parser?', options: [option], multi_select: false, is_other: true } satisfies AskQuestion;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from cowork.factory.ask_records import AskOption, AskQuestion',
+      'print(json.dumps([sorted(AskQuestion.model_fields), sorted(AskOption.model_fields)]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([Object.keys(question).sort(), Object.keys(option).sort()]);
+  }, 30_000);
+
+  it('pins the --permission-mode values a go can pick', () => {
+    expect(PERMISSION_MODE_FLAGS).toEqual(['default', 'acceptEdits', 'plan', 'auto', 'dontAsk', 'bypassPermissions']);
+    expect(FLOW_AGENTS).toEqual(['start_work', 'build', 'review', 'debug', 'answer', 'pr_review', 'coordinator']);
+    expect(NO_CODE_FLOW_AGENTS).toEqual(['start_work', 'answer', 'pr_review', 'coordinator']);
+    expect(TELEMETRY_CHOICES).toEqual(['cowork', 'user_exporter']);
+    expect(PLUGIN_SKILL_NAME_PATTERN.source).toBe('^[a-z0-9][a-z0-9-]{0,63}$');
+  });
+
+  it('pins the launch bounds', () => {
+    expect(MODEL_ID_PATTERN.source).toBe('^[A-Za-z][A-Za-z0-9._:[\\]-]{0,255}$');
+    expect(ASK_ID_MAX_CHARS).toBe(256);
+    expect(CODEX_HOME_MAX_CHARS).toBe(4096);
+    expect(PLUGIN_SKILLS_MAX).toBe(32);
+    expect([GO_CHECK_BUDGET_SECONDS, GO_CHECK_TIMEOUT_SECONDS]).toEqual([10, 15]);
+    expect(CLAUDE_CODE_INBOX_ANSWERS_VERSION).toBe('2.1.337');
+  });
+
+  it('pins the session files the sidecar reads, and the tools that ask', () => {
+    expect([SESSION_TOKENS_FILE, MCP_TOKEN_KEY]).toEqual(['tokens.json', 'mcp']);
+    expect(COWORK_MCP_SERVER).toBe('cowork');
+    expect(COWORK_WRITE_TOOLS).toEqual(['pr_create_draft', 'linear_issue_create']);
+    expect(OTLP_PATH).toBe('/api/v1/factory/otlp');
+  });
+
+  /* A yes that commits after desktop main stops waiting would leave a go used
+     by no running agent. */
+  it('ends the go check before desktop main stops waiting', () => {
+    expect(GO_CHECK_BUDGET_SECONDS).toBeLessThan(GO_CHECK_TIMEOUT_SECONDS);
+  });
+
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)('warns below the release from which the paired sidecar answers asks in the Inbox', () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c',
+      'from cowork.factory.contract import CLAUDE_CODE_INBOX_ANSWERS_VERSION; print(CLAUDE_CODE_INBOX_ANSWERS_VERSION)'],
+    { encoding: 'utf8', timeout: 25_000 });
+    expect(output.trim()).toBe(CLAUDE_CODE_INBOX_ANSWERS_VERSION);
+  }, 30_000);
+
+  it('pins the session id as a lowercase UUID4', () => {
+    expect(SESSION_ID_PATTERN.source).toBe('^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$');
+    expect(SESSION_ID_PATTERN.flags).toBe('');
+    for (const id of ['9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', '00000000-0000-4000-b000-000000000000']) {
+      expect(SESSION_ID_PATTERN.test(id)).toBe(true);
+    }
+    for (const id of [
+      '9E4A6B1C-2D3E-4F50-8A61-7B8C9D0E1F23',
+      '9e4a6b1c-2d3e-1f50-8a61-7b8c9d0e1f23',
+      '9e4a6b1c-2d3e-4f50-c a61-7b8c9d0e1f23',
+      '9e4a6b1c-2d3e-4f50-7a61-7b8c9d0e1f23',
+      '9e4a6b1c2d3e4f508a617b8c9d0e1f23',
+      '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23\n',
+      '../9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23',
+    ]) {
+      expect(SESSION_ID_PATTERN.test(id)).toBe(false);
+    }
+  });
+});
+
+/* The Library tray's routes, limits, literals and bodies, which cowork-server's
+   cowork/factory/contract.py and cowork/factory/tray_contracts.py hold under the
+   same names. A change on one side only turns a send into a 404 or 422, or a
+   state the window can't draw. */
+describe('the tray contract with the sidecar', () => {
+  const trayValues = {
+    FACTORY_TRAY_PATH, FACTORY_TRAY_NOTES_PATH, FACTORY_TRAY_NOTE_PATH, FACTORY_TRAY_SEND_PATH, FACTORY_TRAY_SENDS_PATH,
+    FACTORY_TRAY_DELIVERY_PATH, FACTORY_TRAY_RESOLVE_PATH, FACTORY_TRAY_TAKE_BACK_PATH, FACTORY_TRAY_RELEASE_PATH,
+    FACTORY_TRAY_SEND_NOTES_PATH, TRAY_TYPED_MAX_CHARS,
+    TRAY_NOTE_MAX_CHARS, TRAY_SEND_MAX_NOTES, TRAY_LINE_MAX, TRAY_RECENT_PROMPTS, DIALOG_PROMPT_GRACE_SECONDS,
+    TRAY_DRAIN_MARGIN_SECONDS, TRAY_SENDING_TIMEOUT_SECONDS,
+  };
+
+  it('pins the tray routes and limits', () => {
+    expect(trayValues).toEqual({
+      FACTORY_TRAY_PATH: '/api/v1/factory/library/tray',
+      FACTORY_TRAY_NOTES_PATH: '/api/v1/factory/library/tray/notes',
+      FACTORY_TRAY_NOTE_PATH: '/api/v1/factory/library/tray/notes/{note_id}',
+      FACTORY_TRAY_SEND_PATH: '/api/v1/factory/library/tray/send',
+      FACTORY_TRAY_SENDS_PATH: '/api/v1/factory/library/tray/sends',
+      FACTORY_TRAY_DELIVERY_PATH: '/api/v1/factory/library/tray/sends/{send_id}/delivery',
+      FACTORY_TRAY_RESOLVE_PATH: '/api/v1/factory/library/tray/sends/{send_id}/resolve',
+      FACTORY_TRAY_TAKE_BACK_PATH: '/api/v1/factory/library/tray/sends/{send_id}/take_back',
+      FACTORY_TRAY_RELEASE_PATH: '/api/v1/factory/library/tray/sends/{send_id}/release',
+      FACTORY_TRAY_SEND_NOTES_PATH: '/api/v1/factory/library/tray/sends/{send_id}/notes',
+      TRAY_TYPED_MAX_CHARS: 16_000,
+      TRAY_NOTE_MAX_CHARS: 4_000,
+      TRAY_SEND_MAX_NOTES: 200,
+      TRAY_LINE_MAX: 10_000_000,
+      TRAY_RECENT_PROMPTS: 20,
+      DIALOG_PROMPT_GRACE_SECONDS: 2,
+      TRAY_DRAIN_MARGIN_SECONDS: 2,
+      TRAY_SENDING_TIMEOUT_SECONDS: 120,
+    });
+  });
+
+  it("puts a note's or a send's id into its route as one encoded segment", () => {
+    expect(trayNotePath('a/b c')).toBe('/api/v1/factory/library/tray/notes/a%2Fb%20c');
+    expect(trayDeliveryPath("s$'1")).toBe("/api/v1/factory/library/tray/sends/s%24'1/delivery");
+    expect(trayResolvePath('s/1')).toBe('/api/v1/factory/library/tray/sends/s%2F1/resolve');
+    expect(trayTakeBackPath('s/1')).toBe('/api/v1/factory/library/tray/sends/s%2F1/take_back');
+    expect(trayReleasePath("s$'1")).toBe("/api/v1/factory/library/tray/sends/s%24'1/release");
+    expect(traySendNotesPath('s/1 2')).toBe('/api/v1/factory/library/tray/sends/s%2F1%202/notes');
+  });
+
+  /* A queued send's state, the reasons it waits or leaves the queue unsent,
+     and the refusals and results that come with it, as both sides name them. */
+  it("pins the send queue's states, reasons, refusals and results", () => {
+    expect(TRAY_SEND_STATES).toEqual(['sending', 'queued', 'typed', 'next_step', 'read', 'answered', 'returned', 'resolved']);
+    expect(TRAY_OPEN_STATES).toEqual(['sending', 'queued', 'typed', 'next_step', 'read', 'answered']);
+    expect(TRAY_HOLD_REASONS).toEqual(['needs_you', 'no_input_state', 'stopped', 'unsent_text', 'input_not_clear', 'writer_paused']);
+    expect(TRAY_REMOVED_REASONS).toEqual(['removed_by_user', 'restarted', 'switched_accounts']);
+    expect(TRAY_REASONS.slice(-3)).toEqual(['removed_by_user', 'restarted', 'switched_accounts']);
+    expect(TRAY_REFUSALS.slice(-2)).toEqual(['send_queued', 'send_not_queued']);
+    expect(TRAY_DELIVERY_RESULTS).toEqual(['written', 'queued', 'tab_gone', 'taken_back', 'hooks_running', 'hooks_done', 'removed']);
+    expect(TRAY_DELIVERED).toEqual(['to_type', 'queued', 'held']);
+    /* The queued report keeps its members: `not_delivered` and
+       `open_sends_limit` still return the send. `stopped` comes last, for a
+       send behind a queue that waits for Resume, so every hold reason is
+       one. */
+    expect(TRAY_QUEUED_REASONS).toEqual([
+      'unsent_text', 'input_not_clear', 'not_delivered', 'needs_you', 'no_input_state', 'writer_paused', 'open_sends_limit', 'stopped',
+    ]);
+    expect(TRAY_HOLD_REASONS.filter((reason) => !(TRAY_QUEUED_REASONS as readonly string[]).includes(reason))).toEqual([]);
+  });
+
+  /* Checked by `npm run typecheck:test`; the assertions do nothing at run time. */
+  it('keeps every field of each body the sidecar reads or writes', () => {
+    expectTypeOf<keyof TraySendAnswer>().toEqualTypeOf<
+      'send_id' | 'session_id' | 'agent_name' | 'harness' | 'delivered' | 'reason' | 'writer_state' | 'parts' | 'inline'
+      | 'asked_since_prompt' | 'recent_prompts'>();
+    expectTypeOf<keyof TrayPrompt>().toEqualTypeOf<'at' | 'digest' | 'queued' | 'drained_at'>();
+    expectTypeOf<keyof TrayDelivery>().toEqualTypeOf<'result' | 'reason' | 'at' | 'entered_at' | 'evidence' | 'send_now' | 'after_keys'>();
+    expectTypeOf<TrayDelivery['reason']>().toEqualTypeOf<
+      (typeof TRAY_QUEUED_REASONS)[number] | (typeof TRAY_REMOVED_REASONS)[number] | null>();
+    expectTypeOf<keyof TraySendRowNote>().toEqualTypeOf<'note_id' | 'anchor' | 'note' | 'line'>();
+    expectTypeOf<keyof TrayRelease>().toEqualTypeOf<'screen' | 'send_now' | 'attempt_id'>();
+    expectTypeOf<keyof TrayNoteEdit>().toEqualTypeOf<'note_id' | 'note'>();
+    expectTypeOf<keyof TrayNotesEdit>().toEqualTypeOf<'notes'>();
+    expectTypeOf<keyof TraySendRequest>().toEqualTypeOf<'page_id' | 'to' | 'notes' | 'screen'>();
+    expectTypeOf<keyof TrayScreenRead>().toEqualTypeOf<'session_id' | 'turn'>();
+    expectTypeOf<keyof TrayNoteList>().toEqualTypeOf<'notes' | 'writer' | 'returned'>();
+    expectTypeOf<keyof TrayWriter>().toEqualTypeOf<'session_id' | 'agent_name' | 'harness'>();
+    expectTypeOf<keyof TrayReturned>().toEqualTypeOf<'send_id' | 'agent_name' | 'reason' | 'returned_at'>();
+    expectTypeOf<keyof TraySendRow>().toEqualTypeOf<
+      'send_id' | 'page_id' | 'project_id' | 'session_id' | 'agent_name' | 'state' | 'reason' | 'note_count' | 'created_at'
+      | 'updated_at' | 'read_at' | 'answered_at' | 'resolved_at' | 'reply' | 'answered_version' | 'closed' | 'notes'
+      | 'passages'>();
+    expectTypeOf<keyof TraySentPassage>().toEqualTypeOf<'note_id' | 'line' | 'resolved_version' | 'anchor'>();
+    expectTypeOf<keyof TraySendChangedData>().toEqualTypeOf<'send_id' | 'page_id' | 'state' | 'reason' | 'note_count'>();
+    expectTypeOf<keyof TrayPart>().toEqualTypeOf<'kind' | 'text'>();
+    expectTypeOf<keyof TrayStaleNotes>().toEqualTypeOf<'notes'>();
+    expectTypeOf<keyof TraySendList>().toEqualTypeOf<'sends'>();
+    expectTypeOf<keyof TrayAnchor>().toEqualTypeOf<
+      'page_id' | 'version' | 'block_line' | 'quote' | 'end_quote' | 'prefix' | 'suffix' | 'block_id'>();
+    expectTypeOf<keyof TrayNote>().toEqualTypeOf<'note_id' | 'page_id' | 'project_id' | 'anchor' | 'note' | 'created_at'>();
+    expectTypeOf<keyof TrayNoteCreate>().toEqualTypeOf<'page_id' | 'anchor' | 'note' | 'request_id'>();
+    expectTypeOf<keyof TraySendNote>().toEqualTypeOf<'note_id' | 'resolved_version' | 'line'>();
+    expectTypeOf<TraySendAnswer['harness']>().toEqualTypeOf<'claude_code' | 'codex_tab'>();
+    expectTypeOf<TraySendAnswer['writer_state']>().toEqualTypeOf<'idle' | 'working' | null>();
+    expectTypeOf<TraySendRequest['to']>().toEqualTypeOf<'writer'>();
+  });
+
+  const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
+  it.skipIf(!sidecar)('matches the paired sidecar tray routes, limits, literals and body fields', () => {
+    const source = [
+      'import json, sys',
+      'from typing import Literal, get_args, get_origin',
+      'from cowork.factory import contract, hook_inputs, tray_contracts as tray',
+      'from cowork.factory.events import TraySendChangedData',
+      'from cowork.factory.library_contracts import Anchor',
+      'def literals(annotation):',
+      '  if get_origin(annotation) is Literal:',
+      '    return list(get_args(annotation))',
+      '  return [value for arg in get_args(annotation) for value in literals(arg)]',
+      'print(json.dumps({',
+      '  "values": {k: next(getattr(m, k) for m in (contract, tray) if hasattr(m, k)) for k in sys.argv[1:]},',
+      '  "states": list(get_args(tray.TraySendState)),',
+      '  "open": sorted(tray.TRAY_OPEN_STATES),',
+      '  "reopenable": sorted(tray.TRAY_REOPENABLE_REASONS),',
+      '  "reopenable_kept": tray.TRAY_REOPENABLE_KEPT,',
+      '  "reasons": list(get_args(tray.TrayReason)),',
+      '  "queued": list(get_args(tray.TrayQueuedReason)),',
+      '  "screen_turns": list(get_args(tray.TrayScreenTurn)),',
+      '  "evidence": list(get_args(tray.TrayTakeBackEvidence)),',
+      '  "screen_read": sorted(tray.TrayScreenRead.model_fields),',
+      '  "hook_input": sorted(hook_inputs.HookInput.model_fields),',
+      '  "refusals": list(get_args(tray.TrayRefusal)),',
+      '  "harnesses": list(get_args(tray.TrayWriterHarness)),',
+      '  "note_list": sorted(tray.TrayNoteList.model_fields),',
+      '  "writer": sorted(tray.TrayWriter.model_fields),',
+      '  "returned": sorted(tray.TrayReturned.model_fields),',
+      '  "results": list(get_args(tray.TrayDeliveryResult)),',
+      '  "delivered": list(get_args(tray.TrayDelivered)),',
+      '  "parts": list(get_args(tray.TrayPartKind)),',
+      '  "answer": sorted(tray.TraySendAnswer.model_fields),',
+      '  "prompt": sorted(tray.TrayPrompt.model_fields),',
+      '  "row": sorted(tray.TraySendRow.model_fields),',
+      '  "passage": sorted(tray.TraySentPassage.model_fields),',
+      '  "note": sorted(tray.TrayNote.model_fields),',
+      '  "create": sorted(tray.TrayNoteCreate.model_fields),',
+      '  "send_note": sorted(tray.TraySendNote.model_fields),',
+      '  "request": sorted(tray.TraySendRequest.model_fields),',
+      '  "delivery": sorted(tray.TrayDelivery.model_fields),',
+      '  "changed": sorted(TraySendChangedData.model_fields),',
+      '  "part": sorted(tray.TrayPart.model_fields),',
+      '  "stale": sorted(tray.TrayStaleNotes.model_fields),',
+      '  "send_list": sorted(tray.TraySendList.model_fields),',
+      '  "anchor": sorted(Anchor.model_fields),',
+      '  "answer_harness": sorted(literals(tray.TraySendAnswer.model_fields["harness"].annotation)),',
+      '  "writer_state": sorted(literals(tray.TraySendAnswer.model_fields["writer_state"].annotation)),',
+      '  "request_to": literals(tray.TraySendRequest.model_fields["to"].annotation),',
+      '  "hold": list(get_args(tray.TrayHoldReason)),',
+      '  "removed": list(get_args(tray.TrayRemovedReason)),',
+      '  "delivery_reason": sorted(literals(tray.TrayDelivery.model_fields["reason"].annotation)),',
+      '  "row_note": sorted(tray.TraySendRowNote.model_fields),',
+      '  "release": sorted(tray.TrayRelease.model_fields),',
+      '  "note_edit": sorted(tray.TrayNoteEdit.model_fields),',
+      '  "notes_edit": sorted(tray.TrayNotesEdit.model_fields),',
+      '}))',
+    ].join('\n');
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', source,
+      ...Object.keys(trayValues)], { encoding: 'utf8', timeout: 25_000 });
+    const contract = JSON.parse(output);
+    expect(contract.values).toEqual(trayValues);
+    expect(contract.states).toEqual([...TRAY_SEND_STATES]);
+    expect(contract.open).toEqual([...TRAY_OPEN_STATES].sort());
+    expect(contract.reopenable).toEqual([...TRAY_REOPENABLE_REASONS].sort());
+    expect(contract.reopenable_kept).toBe(TRAY_REOPENABLE_KEPT);
+    expect(contract.reasons).toEqual([...TRAY_REASONS]);
+    expect(contract.queued).toEqual([...TRAY_QUEUED_REASONS]);
+    expect(contract.screen_turns).toEqual([...TRAY_SCREEN_TURNS]);
+    expect(contract.evidence).toEqual([...TRAY_TAKE_BACK_EVIDENCE]);
+    expect(contract.screen_read).toEqual(['session_id', 'turn']);
+    /* The hook relay adds started_at to every hook it posts (cowork-hook.ts),
+       and the sidecar reads it on every hook. */
+    expect(contract.hook_input).toContain('started_at');
+    expect(contract.refusals).toEqual([...TRAY_REFUSALS]);
+    expect(contract.harnesses).toEqual([...TRAY_WRITER_HARNESSES]);
+    expect(contract.note_list).toEqual(['notes', 'returned', 'writer']);
+    expect(contract.writer).toEqual(['agent_name', 'harness', 'session_id']);
+    expect(contract.returned).toEqual(['agent_name', 'reason', 'returned_at', 'send_id']);
+    expect(contract.results).toEqual([...TRAY_DELIVERY_RESULTS]);
+    expect(contract.delivered).toEqual([...TRAY_DELIVERED]);
+    expect(contract.parts).toEqual([...TRAY_PART_KINDS]);
+    expect(contract.answer).toEqual([
+      'agent_name', 'asked_since_prompt', 'delivered', 'harness', 'inline', 'parts', 'reason', 'recent_prompts', 'send_id',
+      'session_id', 'writer_state',
+    ]);
+    expect(contract.prompt).toEqual(['at', 'digest', 'drained_at', 'queued']);
+    expect(contract.row).toEqual([
+      'agent_name', 'answered_at', 'answered_version', 'closed', 'created_at', 'note_count', 'notes', 'page_id',
+      'passages', 'project_id', 'read_at', 'reason', 'reply', 'resolved_at', 'send_id', 'session_id', 'state',
+      'updated_at',
+    ]);
+    expect(contract.note).toEqual(['anchor', 'created_at', 'note', 'note_id', 'page_id', 'project_id']);
+    expect(contract.create).toEqual(['anchor', 'note', 'page_id', 'request_id']);
+    expect(contract.passage).toEqual(['anchor', 'line', 'note_id', 'resolved_version']);
+    expect(contract.send_note).toEqual(['line', 'note_id', 'resolved_version']);
+    expect(contract.request).toEqual(['notes', 'page_id', 'screen', 'to']);
+    expect(contract.delivery).toEqual(['after_keys', 'at', 'entered_at', 'evidence', 'reason', 'result', 'send_now']);
+    expect(contract.changed).toEqual(['note_count', 'page_id', 'reason', 'send_id', 'state']);
+    expect(contract.part).toEqual(['kind', 'text']);
+    expect(contract.stale).toEqual(['notes']);
+    expect(contract.send_list).toEqual(['sends']);
+    expect(contract.anchor).toEqual(['block_id', 'block_line', 'end_quote', 'page_id', 'prefix', 'quote', 'suffix', 'version']);
+    expect(contract.answer_harness).toEqual(['claude_code', 'codex_tab']);
+    expect(contract.writer_state).toEqual(['idle', 'working']);
+    expect(contract.request_to).toEqual(['writer']);
+    expect(contract.hold).toEqual([...TRAY_HOLD_REASONS]);
+    expect(contract.removed).toEqual([...TRAY_REMOVED_REASONS]);
+    expect(contract.delivery_reason).toEqual([...new Set([...TRAY_QUEUED_REASONS, ...TRAY_REMOVED_REASONS])].sort());
+    expect(contract.row_note).toEqual(['anchor', 'line', 'note', 'note_id']);
+    expect(contract.release).toEqual(['attempt_id', 'screen', 'send_now']);
+    expect(contract.note_edit).toEqual(['note', 'note_id']);
+    expect(contract.notes_edit).toEqual(['notes']);
+  }, 30_000);
+
+  /* The bodies desktop main posts for a queued send, each validated by the
+     sidecar model that takes it, and a queued send's row as the window reads
+     it. The sidecar forbids unknown fields in each body, so a field renamed
+     on one side turns a release, an Edit or a Send now's report into a 422. */
+  it.skipIf(!sidecar)('accepts the desktop release, notes edit and queued delivery bodies in the paired sidecar', () => {
+    const screen = { session_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', turn: 'idle' } satisfies TrayScreenRead;
+    const release = { screen, send_now: true, attempt_id: `ra_${'0123456789abcdef'.repeat(2)}` } satisfies TrayRelease;
+    const edit = { notes: [{ note_id: 'tn_1', note: 'Is this cached?' }, { note_id: 'tn_2', note: null }] } satisfies TrayNotesEdit;
+    const sendNow = {
+      result: 'written', reason: null, at: null, entered_at: '2026-12-09T15:00:00Z', evidence: null, send_now: true,
+    } satisfies TrayDelivery;
+    const removed = { result: 'removed', reason: 'removed_by_user', at: null, entered_at: null, evidence: null } satisfies TrayDelivery;
+    const held = { result: 'queued', reason: 'unsent_text', at: null, entered_at: null, evidence: null } satisfies TrayDelivery;
+    /* A hold after Cowork's first key, which returns the send: every field
+       of the model, so a field renamed on either side fails here. */
+    const afterKeys = {
+      result: 'queued', reason: 'input_not_clear', at: null, entered_at: null, evidence: null, send_now: false, after_keys: true,
+    } satisfies TrayDelivery;
+    const anchor = {
+      page_id: 'pg_0123456789abcdef0123456789abcdef', version: 3, block_line: 11, quote: 'adds about 24 ms', end_quote: null,
+      prefix: '', suffix: '',
+    } satisfies TrayAnchor;
+    const row = {
+      send_id: 'ts_1', page_id: anchor.page_id, project_id: 'p1', session_id: screen.session_id, agent_name: 'Build',
+      state: 'queued', reason: 'needs_you', note_count: 1, created_at: '2026-12-09T15:00:00Z', updated_at: '2026-12-09T15:00:00Z',
+      read_at: null, answered_at: null, resolved_at: null, reply: null, answered_version: null, closed: false,
+      notes: [{ note_id: 'tn_1', anchor, note: 'Is this cached?', line: 11 }],
+    } satisfies TraySendRow;
+    const source = [
+      'import json, sys',
+      'from pydantic import ValidationError',
+      'from cowork.factory import tray_contracts as tray',
+      'release, edit, send_now, removed, held, after_keys, row = json.load(sys.stdin)',
+      'for model, body in [(tray.TrayRelease, release), (tray.TrayNotesEdit, edit), (tray.TrayDelivery, after_keys),',
+      '                    (tray.TraySendRow, row)]:',
+      '    model.model_validate(body)',
+      '    assert set(body) == set(model.model_fields), (model.__name__, tuple(body), tuple(model.model_fields))',
+      'for body in (send_now, removed, held):',
+      '    tray.TrayDelivery.model_validate(body)',
+      '# A release with no attempt reads as one with none.',
+      'tray.TrayRelease.model_validate({key: release[key] for key in ("screen", "send_now")})',
+      'refused = []',
+      'def is_refused(model, body):',
+      '    try:',
+      '        model.model_validate(body)',
+      '    except ValidationError:',
+      '        return True',
+      '    return False',
+      'for body in ({**held, "send_now": True}, {**removed, "reason": "needs_you"}, {**held, "reason": "restarted"},',
+      '             {**send_now, "after_keys": True}, {**removed, "after_keys": True}):',
+      '    refused.append(is_refused(tray.TrayDelivery, body))',
+      'for attempt in ("ra_" + "0" * 31, "ra_" + "A" * 32, "rec_" + "0" * 32):',
+      '    refused.append(is_refused(tray.TrayRelease, {**release, "attempt_id": attempt}))',
+      'print(json.dumps([refused, tray.TraySendRow.model_validate(row).model_dump(mode="json")["notes"]]))',
+    ].join('\n');
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', source], {
+      encoding: 'utf8', timeout: 25_000, input: JSON.stringify([release, edit, sendNow, removed, held, afterKeys, row]),
+    });
+    const [refused, notes] = JSON.parse(output) as [boolean[], unknown[]];
+    /* Send now comes with `written` only, and each of `queued` and `removed`
+       takes only its own reasons, and `after_keys` comes with `queued`
+       only. A release attempt id is `ra_` and 32 lowercase hex digits. */
+    expect(refused).toEqual([true, true, true, true, true, true, true, true]);
+    expect(notes).toEqual([{ note_id: 'tn_1', anchor: { ...anchor, block_id: null }, note: 'Is this cached?', line: 11 }]);
+  }, 30_000);
+
+  /* recent_prompts carries the sidecar's prompt_digest, which a line main
+     saw typed matches only when both sides read the text the same way. */
+  it.skipIf(!sidecar)("reads the shared vectors as the paired sidecar's submitted_text and prompt_digest do", () => {
+    const source = [
+      'import json, sys',
+      'from cowork.factory.tray_message import prompt_digest, submitted_text',
+      'texts = json.loads(sys.stdin.read())',
+      'print(json.dumps([{"submitted": submitted_text(text=t), "digest": prompt_digest(text=t)} for t in texts]))',
+    ].join('\n');
+    const submitVectors = readSubmitVectors();
+    const inputs = submitVectors.map((vector) => vector.input);
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', source], {
+      encoding: 'utf8', timeout: 25_000, input: JSON.stringify(inputs),
+    });
+    const expected = inputs.map((text) => ({ submitted: submittedText(text), digest: promptDigest(text) }));
+    expect(JSON.parse(output)).toEqual(expected);
+    expect(expected).toEqual(submitVectors.map(({ submitted, digest }) => ({ submitted, digest })));
+  }, 30_000);
+
+  it.skipIf(!sidecar)("keeps the shared vectors byte for byte as the paired sidecar's copy holds them", () => {
+    const theirs = fs.readFileSync(path.join(sidecar!, 'tests', 'factory', 'claude_submit_vectors.json'));
+    expect(fs.readFileSync(SUBMIT_VECTORS_FILE)).toEqual(theirs);
+  });
+});
+
+/* The send records' routes, text bound, literals and bodies, which
+   cowork-server holds under the same names, the literals and bodies in
+   cowork/factory/send_record_contracts.py. A change on one side only turns a
+   text send's record write into a 404 or 422, and Cowork types nothing. */
+describe('the send record contract with the sidecar', () => {
+  const recordValues = {
+    FACTORY_SEND_RECORDS_PATH, FACTORY_SEND_RECORD_PATH, FACTORY_SEND_RECORD_TAKEN_PATH, FACTORY_QUEUED_SENDS_PATH, SEND_RECORD_TEXT_MAX_CHARS,
+  };
+
+  it('pins the send record routes, the text bound and the literals', () => {
+    expect(recordValues).toEqual({
+      FACTORY_SEND_RECORDS_PATH: '/api/v1/factory/send-records',
+      FACTORY_SEND_RECORD_PATH: '/api/v1/factory/send-records/{record_id}',
+      FACTORY_SEND_RECORD_TAKEN_PATH: '/api/v1/factory/send-records/{record_id}/taken',
+      FACTORY_QUEUED_SENDS_PATH: '/api/v1/factory/queued-sends',
+      SEND_RECORD_TEXT_MAX_CHARS: TRAY_TYPED_MAX_CHARS,
+    });
+    expect(SEND_RECORD_ID_PATTERN.source).toBe('^rec_[0-9a-f]{32}$');
+    expect(TRAY_RELEASE_ATTEMPT_ID_PATTERN.source).toBe('^ra_[0-9a-f]{32}$');
+    expect(SEND_BOXES).toEqual(['chat_view', 'dock']);
+    expect(SEND_RECORD_STATES).toEqual(['queued', 'written', 'tab_gone', 'removed']);
+    expect(SEND_RECORD_REASONS).toEqual([...TRAY_HOLD_REASONS, ...TRAY_REMOVED_REASONS, 'not_delivered']);
+    expect(SEND_RECORD_REFUSALS).toEqual(['not_found', 'send_record_closed', 'invalid_argument', 'harness_not_supported', 'send_record_queued']);
+  });
+
+  it("puts a record's id into its routes as one encoded segment", () => {
+    const id = `rec_${'0123456789abcdef'.repeat(2)}`;
+    expect(sendRecordPath(id)).toBe(`/api/v1/factory/send-records/${id}`);
+    expect(sendRecordPath('r/1 2')).toBe('/api/v1/factory/send-records/r%2F1%202');
+    expect(sendRecordTakenPath(id)).toBe(`/api/v1/factory/send-records/${id}/taken`);
+    expect(sendRecordTakenPath('r/1 2')).toBe('/api/v1/factory/send-records/r%2F1%202/taken');
+  });
+
+  it("pins the method of each route desktop main's send queue calls", () => {
+    expect(Object.fromEntries(Object.entries(SEND_QUEUE_ROUTES).map(([name, route]) => [name, [route.method, route.path]]))).toEqual({
+      release: ['POST', FACTORY_TRAY_RELEASE_PATH],
+      deliver: ['POST', FACTORY_TRAY_DELIVERY_PATH],
+      editNotes: ['POST', FACTORY_TRAY_SEND_NOTES_PATH],
+      writeRecord: ['PUT', FACTORY_SEND_RECORD_PATH],
+      takeRecord: ['POST', FACTORY_SEND_RECORD_TAKEN_PATH],
+      queuedSends: ['GET', FACTORY_QUEUED_SENDS_PATH],
+    });
+  });
+
+  /* Checked by `npm run typecheck:test`; the assertions do nothing at run time. */
+  it('keeps every field of each body the sidecar reads or writes', () => {
+    expectTypeOf<keyof SendRecordWrite>().toEqualTypeOf<
+      'state' | 'session_id' | 'box' | 'text' | 'reason' | 'screen' | 'send_now' | 'entered_at'>();
+    expectTypeOf<keyof SendRecordRow>().toEqualTypeOf<
+      'record_id' | 'session_id' | 'agent_name' | 'box' | 'state' | 'reason' | 'text' | 'created_at' | 'updated_at' | 'written_at'
+      | 'taken_at'>();
+    expectTypeOf<keyof SendRecordAnswer>().toEqualTypeOf<
+      'record' | 'delivered' | 'harness' | 'writer_state' | 'asked_since_prompt' | 'recent_prompts'>();
+    expectTypeOf<keyof SendRecordList>().toEqualTypeOf<'records'>();
+    expectTypeOf<keyof QueuedSends>().toEqualTypeOf<'tray' | 'records' | 'returned'>();
+    expectTypeOf<SendRecordAnswer['delivered']>().toEqualTypeOf<'to_type' | 'queued' | null>();
+    expectTypeOf<SendRecordAnswer['harness']>().toEqualTypeOf<'claude_code' | 'codex_tab'>();
+    expectTypeOf<SendRecordAnswer['writer_state']>().toEqualTypeOf<'idle' | 'working' | null>();
+  });
+
+  /* Each body the desktop types accept, validated by the sidecar model that
+     takes or gives it, and the writes the sidecar must refuse. */
+  const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
+  it.skipIf(!sidecar)('matches the paired sidecar send record routes, literals and models', () => {
+    const session = '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23';
+    const at = '2026-12-09T15:00:00Z';
+    const queuedWrite = {
+      state: 'queued', session_id: session, box: 'dock', text: 'Check the export too.', reason: null,
+      screen: { session_id: session, turn: 'working' }, send_now: false, entered_at: null,
+    } satisfies SendRecordWrite;
+    const writtenWrite = {
+      state: 'written', session_id: session, box: 'dock', text: null, reason: null, screen: null, send_now: true, entered_at: at,
+    } satisfies SendRecordWrite;
+    const removedWrite = {
+      state: 'removed', session_id: session, box: 'chat_view', text: null, reason: 'switched_accounts', screen: null,
+      send_now: false, entered_at: null,
+    } satisfies SendRecordWrite;
+    const row = {
+      record_id: `rec_${'0123456789abcdef'.repeat(2)}`, session_id: session, agent_name: 'Coordinator', box: 'dock',
+      state: 'queued', reason: 'needs_you', text: 'Check the export too.', created_at: at, updated_at: at, written_at: null, taken_at: null,
+    } satisfies SendRecordRow;
+    const closed = {
+      ...row, record_id: `rec_${'fedcba9876543210'.repeat(2)}`, state: 'tab_gone', reason: null,
+    } satisfies SendRecordRow;
+    const answer = {
+      record: row, delivered: 'to_type', harness: 'claude_code', writer_state: 'idle', asked_since_prompt: false,
+      recent_prompts: [{ at, digest: 'a'.repeat(64), queued: false, drained_at: null }],
+    } satisfies SendRecordAnswer;
+    const list = { records: [row] } satisfies SendRecordList;
+    const queued = { tray: [], records: [row], returned: [closed] } satisfies QueuedSends;
+    const refused = [
+      { ...queuedWrite, text: null },
+      { ...queuedWrite, text: '' },
+      { ...queuedWrite, text: 'x'.repeat(SEND_RECORD_TEXT_MAX_CHARS + 1) },
+      { ...queuedWrite, reason: 'needs_you' },
+      { ...writtenWrite, text: 'Check the export too.' },
+      { ...writtenWrite, entered_at: null },
+      { ...removedWrite, reason: null },
+      { ...removedWrite, reason: 'needs_you' },
+    ];
+    const source = [
+      'import json, sys',
+      'from typing import Literal, get_args, get_origin',
+      'from pydantic import ValidationError',
+      'from cowork.factory import contract, send_record_contracts as records',
+      'names, bodies, refused = json.load(sys.stdin)',
+      'queued_write, written_write, removed_write, row, answer, record_list, queued = bodies',
+      'for model, body in [(records.SendRecordWrite, queued_write), (records.SendRecordRow, row),',
+      '                    (records.SendRecordAnswer, answer), (records.SendRecordList, record_list), (records.QueuedSends, queued)]:',
+      '    model.model_validate(body)',
+      '    assert set(body) == set(model.model_fields), (model.__name__, tuple(body), tuple(model.model_fields))',
+      'for body in (written_write, removed_write):',
+      '    records.SendRecordWrite.model_validate(body)',
+      'def is_refused(body):',
+      '    try:',
+      '        records.SendRecordWrite.model_validate(body)',
+      '    except ValidationError:',
+      '        return True',
+      '    return False',
+      'def literals(annotation):',
+      '    if get_origin(annotation) is Literal:',
+      '        return list(get_args(annotation))',
+      '    return [value for arg in get_args(annotation) for value in literals(arg)]',
+      'fields = records.SendRecordAnswer.model_fields',
+      'print(json.dumps({',
+      '  "values": {k: next(getattr(m, k) for m in (contract, records) if hasattr(m, k)) for k in names},',
+      '  "id_pattern": records.SEND_RECORD_ID_PATTERN,',
+      '  "boxes": list(get_args(records.SendBox)),',
+      '  "states": list(get_args(records.SendRecordState)),',
+      '  "reasons": list(get_args(records.SendRecordReason)),',
+      '  "refusals": list(get_args(records.SendRecordRefusal)),',
+      '  "delivered": literals(fields["delivered"].annotation),',
+      '  "harness": literals(fields["harness"].annotation),',
+      '  "writer_state": literals(fields["writer_state"].annotation),',
+      '  "refused": [is_refused(body) for body in refused],',
+      '}))',
+    ].join('\n');
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', source], {
+      encoding: 'utf8', timeout: 25_000,
+      input: JSON.stringify([Object.keys(recordValues), [queuedWrite, writtenWrite, removedWrite, row, answer, list, queued], refused]),
+    });
+    const contract = JSON.parse(output);
+    expect(contract.values).toEqual(recordValues);
+    expect(contract.id_pattern).toBe(SEND_RECORD_ID_PATTERN.source);
+    expect(contract.boxes).toEqual([...SEND_BOXES]);
+    expect(contract.states).toEqual([...SEND_RECORD_STATES]);
+    expect(contract.reasons).toEqual([...SEND_RECORD_REASONS]);
+    expect(contract.refusals).toEqual([...SEND_RECORD_REFUSALS]);
+    expect(contract.delivered).toEqual(['to_type', 'queued']);
+    expect(contract.harness).toEqual(['claude_code', 'codex_tab']);
+    expect(contract.writer_state).toEqual(['idle', 'working']);
+    expect(contract.refused).toEqual(refused.map(() => true));
+  }, 30_000);
+
+  /* A route whose method changed on one side answers 405, which desktop
+     main reads as no sidecar, so a queued item never types and a closed
+     record's words never leave it. */
+  it.skipIf(!sidecar)("serves each route desktop main's send queue calls with the method it calls", () => {
+    const routes = Object.values(SEND_QUEUE_ROUTES);
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory.launch_routes import FACTORY_PREFIX',
+      'from cowork.factory.router import router',
+      'paths = set(json.load(sys.stdin))',
+      'methods = {}',
+      'for route in router.routes:',
+      '    path = FACTORY_PREFIX + route.path',
+      '    if path in paths:',
+      '        methods[path] = sorted({*methods.get(path, []), *route.methods})',
+      'print(json.dumps(methods))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000, input: JSON.stringify(routes.map((route) => route.path)) });
+    const served = JSON.parse(output) as Record<string, string[]>;
+    for (const route of routes) expect([route.path, served[route.path] ?? []]).toEqual([route.path, expect.arrayContaining([route.method])]);
+  }, 30_000);
+});
+
+/* The fields of the Agents list's sidecar models, as the window's types
+   declare them. The `satisfies` clause refuses a name the type lacks, and the
+   type test below refuses a list that misses one of the type's names. */
+const SESSION_COST_FIELDS = [
+  'session_id', 'usd_priced', 'unpriced_requests', 'usd_list', 'working_seconds', 'served_by', 'cost_unavailable',
+] as const satisfies readonly (keyof SessionCost)[];
+const TODAY_TOTALS_FIELDS = ['since', 'usd_priced', 'unpriced_requests', 'working_seconds'] as const satisfies readonly (keyof TodayTotals)[];
+const CLOSE_CHECK_FIELDS = [
+  'session_id', 'name', 'open_asks', 'running_turn', 'background_tasks', 'recurring_crons', 'pending_wakeups',
+] as const satisfies readonly (keyof CloseCheck)[];
+const CLOSE_CHECK_ASK_FIELDS = ['ask_id', 'kind', 'summary'] as const satisfies readonly (keyof CloseCheckAsk)[];
+const AGENTS_PREFERENCES_FIELDS = ['work_item_id', 'harness', 'show_cost'] as const satisfies readonly (keyof AgentsPreferences)[];
+const SESSION_END_REQUEST_FIELDS = ['ask_ids'] as const satisfies readonly (keyof SessionEndRequest)[];
+
+/* The Agents list reads these sidecar models and paths, which
+   cowork-server holds in cowork/factory/schemas.py (SessionCost,
+   TodayTotals), session_end.py (CloseCheck and each of its open asks,
+   CloseCheckAsk), agents_preferences.py (AgentsPreferences) and contract.py
+   (SessionEndRequest and the paths). A field or a path renamed on one side
+   shows as a missing cost, a confirm whose check failed, an end the sidecar
+   refuses, or a saved view that never loads. */
+describe('the Agents list contract with the sidecar', () => {
+  /* Checked by `npm run typecheck:test`; the assertions do nothing at run time. */
+  it("lists every field of the window's Agents types", () => {
+    expectTypeOf<(typeof SESSION_COST_FIELDS)[number]>().toEqualTypeOf<keyof SessionCost>();
+    expectTypeOf<(typeof TODAY_TOTALS_FIELDS)[number]>().toEqualTypeOf<keyof TodayTotals>();
+    expectTypeOf<(typeof CLOSE_CHECK_FIELDS)[number]>().toEqualTypeOf<keyof CloseCheck>();
+    expectTypeOf<(typeof CLOSE_CHECK_ASK_FIELDS)[number]>().toEqualTypeOf<keyof CloseCheckAsk>();
+    expectTypeOf<(typeof AGENTS_PREFERENCES_FIELDS)[number]>().toEqualTypeOf<keyof AgentsPreferences>();
+    expectTypeOf<(typeof SESSION_END_REQUEST_FIELDS)[number]>().toEqualTypeOf<keyof SessionEndRequest>();
+  });
+
+  const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
+  it.skipIf(!sidecar)('matches the paired sidecar’s session paths and the fields of its Agents models', () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from cowork.factory.agents_preferences import AgentsPreferences',
+      'from cowork.factory.contract import SESSION_CLOSE_CHECK_PATH, SESSION_CLOSE_KEEP_PATH, SESSION_END_PATH, SessionEndRequest',
+      'from cowork.factory.schemas import SessionCost, TodayTotals',
+      'from cowork.factory.session_end import CloseCheck, CloseCheckAsk',
+      'models = (SessionCost, TodayTotals, CloseCheck, CloseCheckAsk, AgentsPreferences, SessionEndRequest)',
+      'print(json.dumps([[SESSION_END_PATH, SESSION_CLOSE_CHECK_PATH, SESSION_CLOSE_KEEP_PATH], {model.__name__: list(model.model_fields) for model in models}]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const [paths, fields] = JSON.parse(output) as [string[], Record<string, string[]>];
+    expect(paths).toEqual([SESSION_END_PATH, SESSION_CLOSE_CHECK_PATH, SESSION_CLOSE_KEEP_PATH]);
+    const windowFields: Record<string, readonly string[]> = {
+      SessionCost: SESSION_COST_FIELDS,
+      TodayTotals: TODAY_TOTALS_FIELDS,
+      CloseCheck: CLOSE_CHECK_FIELDS,
+      CloseCheckAsk: CLOSE_CHECK_ASK_FIELDS,
+      AgentsPreferences: AGENTS_PREFERENCES_FIELDS,
+      SessionEndRequest: SESSION_END_REQUEST_FIELDS,
+    };
+    expect(Object.keys(fields).sort()).toEqual(Object.keys(windowFields).sort());
+    for (const [model, names] of Object.entries(windowFields)) {
+      expect([...fields[model]].sort(), model).toEqual([...names].sort());
+    }
+  }, 30_000);
+
+  /* A value the window doesn't know reads as no line, no group or no
+     harness, so a row loses its words without an error. */
+  it.skipIf(!sidecar)('knows every literal the paired sidecar puts on an agent row', () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from typing import get_args',
+      'from cowork.factory.contract import SessionState',
+      'from cowork.factory.session_state import AgentHarness, LineCode, StateGroup, WatchCause, WatchCode, state_group',
+      'prompts = [s for s in get_args(SessionState) if s != "needs_you" and state_group(state=s) == "needs_you"]',
+      'print(json.dumps([list(get_args(t)) for t in (StateGroup, AgentHarness, WatchCause, WatchCode, LineCode)] + [prompts]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const [groups, harnesses, causes, codes, lines, prompts] = JSON.parse(output) as string[][];
+    expect([...AGENT_GROUPS].sort()).toEqual(groups.sort());
+    expect([...AGENT_HARNESSES].sort()).toEqual(harnesses.sort());
+    expect([...WATCH_CAUSES].sort()).toEqual(causes.sort());
+    expect([...WATCH_CODES].sort()).toEqual(codes.sort());
+    expect([...LINE_CODES].sort()).toEqual(lines.sort());
+    /* A prompt the sidecar adds to its needs-you group would put a row under
+       Needs you with no line until the side bar learns to name it. */
+    expect([...TERMINAL_PROMPTS].sort()).toEqual(prompts.sort());
+  }, 30_000);
+
+  /* The window reads records_deleted off each row (inboxModel.ts). A field
+     the sidecar renamed or dropped would read as false on every row, so a
+     deleted agent would show its time and cost again. */
+  it.skipIf(!sidecar)('reads the records-deleted flag the paired sidecar puts on an agent row', () => {
+    const field = 'records_deleted' satisfies keyof InboxAgent;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory.session_state import SessionRow',
+      'info = SessionRow.model_fields.get(sys.argv[1])',
+      'print(json.dumps(None if info is None else [info.annotation.__name__, info.default]))',
+    ].join('\n'), field], { encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual(['bool', false]);
+  }, 30_000);
+
+  /* Start again on an agent desktop main holds no tab of, as after a
+     restart, reads owes_start_line and launch_seq off its row
+     (inboxModel.ts). A field the sidecar renamed or dropped would read as no
+     owed start line and no launch, so a Codex tab's stopped trust step, or a
+     Start again that failed to start, would offer no Start again. */
+  it.skipIf(!sidecar)('reads the trust step, the owed start line and the launch seq the paired sidecar puts on an agent row', () => {
+    const fields = ['trust_step', 'owes_start_line', 'launch_seq'] as const satisfies readonly (keyof InboxAgent)[];
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory.schemas import FactoryState, SnapshotSessionRow',
+      'schema = SnapshotSessionRow.model_json_schema()',
+      'rows = FactoryState.model_json_schema()["properties"]["sessions"]["items"]["$ref"]',
+      'print(json.dumps([[schema["properties"].get(name), name in schema.get("required", [])] for name in sys.argv[1:]] + [rows]))',
+    ].join('\n'), ...fields], { encoding: 'utf8', timeout: 25_000 });
+    const [[trustStep], [owesStartLine, owedRequired], [launchSeq], rows] = JSON.parse(output);
+    expect(trustStep).toMatchObject({ type: 'boolean', default: false });
+    expect(owesStartLine).toMatchObject({ type: 'boolean' });
+    expect(owedRequired).toBe(true);
+    expect(launchSeq).toMatchObject({ anyOf: [{ type: 'integer' }, { type: 'null' }], default: null });
+    expect(rows).toBe('#/$defs/SnapshotSessionRow');
+  }, 30_000);
+
+  /* Start again with no tab of the agent reads the row's action, state and
+     group (stoppedStartAgain() in inboxModel.ts) and sends one of the
+     relaunch intents. A trust step desktop main opened in place of a resume
+     leaves the row Stopped with action `resume` and trust_step, and owes no
+     start line (SnapshotSessionRow.owes_start_line in cowork-server's
+     cowork/factory/schemas.py). A renamed action, a Stopped or Failed state
+     in another group, or an intent the sidecar dropped would offer no Start
+     again, or one the relaunch refuses with 422. */
+  it.skipIf(!sidecar)("reads the action, the groups and the intents of the paired sidecar's Start again with no tab", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from typing import get_args',
+      'from cowork.factory.contract import RelaunchIntent',
+      'from cowork.factory.session_state import ActionCode, state_group',
+      'print(json.dumps([list(get_args(ActionCode)), [state_group(state=s) for s in ("stopped", "failed")], list(get_args(RelaunchIntent))]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const [actions, groups, intents] = JSON.parse(output) as [string[], string[], string[]];
+    expect(actions).toContain('resume');
+    expect(groups).toEqual(['stopped', 'stopped']);
+    expect(intents).toEqual(expect.arrayContaining([...START_AGAIN_INTENTS]));
+    const row = { harness: 'codex_tab', state: 'stopped', group: 'stopped', action_code: 'resume', trust_step: true, launch_seq: 41 } as const;
+    const [inPlace, owed] = parseInboxSnapshot(snapshot({
+      sessions: [agent('s1', null, { ...row, owes_start_line: false }), agent('s2', null, { ...row, owes_start_line: true })],
+    })).sessions;
+    expect([stoppedStartAgain(inPlace), stoppedStartAgain(owed)]).toEqual([
+      { launchSeq: 41, intent: 'resume' }, { launchSeq: 41, intent: 'start_again' },
+    ]);
+  }, 30_000);
+
+  /* A usage limit's reset time rides on line_args.until. A field the window
+     doesn't read, or an until it can't parse, drops the time from the row's
+     line without an error. */
+  it.skipIf(!sidecar)("reads the paired sidecar's line arguments, a usage limit's reset time included", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'from datetime import UTC, datetime',
+      'from cowork.factory.session_state import LineArguments',
+      'print(LineArguments(until=datetime(2026, 12, 1, 15, tzinfo=UTC)).model_dump_json())',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const wire = JSON.parse(output) as LineArgs;
+    const windowFields: Record<keyof LineArgs, true> = {
+      exit_code: true, background_tasks: true, recurring_crons: true, reason: true, until: true,
+    };
+    expect(Object.keys(wire).sort()).toEqual(Object.keys(windowFields).sort());
+    const row = agent('s1', null, { state: 'limit_reached', line_code: 'limit_reached', line_args: wire });
+    const [read] = parseInboxSnapshot(snapshot({ sessions: [row] })).sessions;
+    expect(read.line_args.until === null ? null : Date.parse(read.line_args.until)).toBe(Date.UTC(2026, 11, 1, 15));
+  }, 30_000);
+});
+
+const searchSidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
+const searchTimestamp = '2026-11-26T12:00:00Z';
+
+const searchProject = { project_id: 'p1', project_name: 'Auth' };
+const searchHits = [
+  { ...searchProject, type: 'work_item', id: 'wi_31', number: 12, title: 'Fix the login flake', item_type: 'work_item',
+    state: 'in_progress', work_kind: 'small_fix', flow_step: 'review', agent_step: 'fix_plan',
+    needs_you: true, running: false, created_at: searchTimestamp, updated_at: searchTimestamp, snoozed_until: null },
+  { ...searchProject, type: 'agent', id: 'session-12', title: 'start-12', work_item_title: 'Fix the login flake',
+    harness: 'claude_code', model: 'opus', effort: 'high', state: 'working', group: 'working' },
+  { ...searchProject, type: 'page', id: 'pg_12', title: 'Login flake findings', kind: 'findings', writer: 'build', writer_name: 'Build 2', writer_is_user: false,
+    work_item_title: 'Fix the login flake' },
+  { ...searchProject, type: 'message', id: 'mail_12', title: 'Login flake fixture', sender_id: 'session-12',
+    sender_name: 'start-12', recipient_name: 'user', work_item_title: 'Fix the login flake', created_at: searchTimestamp },
+] satisfies FactorySearchHit[];
+
+it.skipIf(!searchSidecar)('can open all four search result shapes from the paired sidecar', () => {
+  const script = `
+import json, sys
+from cowork.factory.search import FACTORY_SEARCH_PATH, SEARCH_BLOCKING_ASK_KINDS, FactorySearchResponse
+response = FactorySearchResponse.model_validate_json(sys.stdin.read())
+variants = []
+for hit in response.results:
+    for name, schema in type(hit).model_json_schema()["properties"].items():
+        for choice in schema.get("anyOf", [schema]):
+            for value in choice.get("enum", []):
+                variants.append(hit.model_copy(update={name: value}).model_dump(mode="json"))
+print(json.dumps({"path": FACTORY_SEARCH_PATH, "response": response.model_dump(mode="json"),
+                  "variants": variants, "blockingAskKinds": sorted(SEARCH_BLOCKING_ASK_KINDS)}))
+`;
+  const contract = JSON.parse(execFileSync('uv', [
+    'run', '--locked', '--inexact', '--directory', searchSidecar!, 'python', '-c', script,
+  ], { encoding: 'utf8', input: JSON.stringify({ results: searchHits }) }));
+  expect(contract.path).toBe(FACTORY_SEARCH_PATH);
+  expect(searchHits.map(hit => hit.type)).toEqual(FACTORY_SEARCH_TYPES);
+  expect(contract.blockingAskKinds).toEqual([...BLOCKING_ASK_KINDS].sort());
+  const { results } = parseFactorySearchResponse(contract.response);
+  expect(results).toEqual(searchHits);
+  expect(parseFactorySearchResponse({ results: contract.variants }).results).toEqual(contract.variants);
+  const open = vi.fn();
+  for (const hit of results) openFactorySearchResult(hit, open);
+  expect(open.mock.calls.map(([route]) => route)).toEqual([
+    { kind: 'workItem', id: 'wi_31' }, { kind: 'agent', id: 'session-12' },
+    { kind: 'page', id: 'pg_12' }, { kind: 'agent', id: 'session-12' },
+  ]);
+}, 30_000);

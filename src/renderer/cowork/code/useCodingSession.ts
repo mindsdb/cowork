@@ -79,12 +79,12 @@ export function reconcileDelayMs(streamHealthy: boolean, failures: number): numb
 }
 
 
-export function useCodingSession(sessionId: string | null, active = true) {
+export function useCodingSession(sessionId: string | null, active = true, { includeReview = true } = {}) {
   const [session, setSession] = useState<CodingSession | null>(null);
   const [timeline, setTimeline] = useState<Timeline>(EMPTY_TIMELINE);
   const [git, setGit] = useState<GitState | null>(null);
   const [diff, setDiff] = useState<DiffFile[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(Boolean(sessionId && active));
   const [error, setError] = useState('');
   const cursor = useRef(0);
   const pendingEvents = useRef<Map<number, CodingEvent>>(new Map());
@@ -92,6 +92,7 @@ export function useCodingSession(sessionId: string | null, active = true) {
   const reviewScheduleTimer = useRef<number | null>(null);
   const requestedReviewId = useRef<string | null>(null);
   const reviewInFlight = useRef<Promise<void> | null>(null);
+  const loadedSessionId = useRef<string | null>(null);
   const activeSessionId = useRef(sessionId);
   activeSessionId.current = sessionId;
 
@@ -134,6 +135,7 @@ export function useCodingSession(sessionId: string | null, active = true) {
   }, [flushEvents]);
 
   const refreshReview = useCallback(async (id: string) => {
+    if (!includeReview) return;
     requestedReviewId.current = id;
     if (reviewInFlight.current) return reviewInFlight.current;
     const run = async () => {
@@ -151,16 +153,17 @@ export function useCodingSession(sessionId: string | null, active = true) {
     };
     reviewInFlight.current = run().finally(() => { reviewInFlight.current = null; });
     return reviewInFlight.current;
-  }, []);
+  }, [includeReview]);
 
   const scheduleReview = useCallback((id: string) => {
+    if (!includeReview) return;
     requestedReviewId.current = id;
     if (reviewScheduleTimer.current != null) return;
     reviewScheduleTimer.current = window.setTimeout(() => {
       reviewScheduleTimer.current = null;
       void refreshReview(id);
     }, 150);
-  }, [refreshReview]);
+  }, [includeReview, refreshReview]);
 
   const refresh = useCallback(async () => {
     if (!sessionId) return;
@@ -185,27 +188,21 @@ export function useCodingSession(sessionId: string | null, active = true) {
   }, [applySession, ingestEvents, refreshReview, sessionId]);
 
   useEffect(() => {
-    if (!active) {
+    if (loadedSessionId.current !== sessionId) {
+      loadedSessionId.current = sessionId;
+      setSession(null);
+      setTimeline(EMPTY_TIMELINE);
+      setGit(null);
+      setDiff([]);
+      setError('');
+      cursor.current = 0;
+      pendingEvents.current.clear();
+      requestedReviewId.current = null;
+    }
+    if (!active || !sessionId) {
       setLoading(false);
       return undefined;
     }
-    setSession(null);
-    setTimeline(EMPTY_TIMELINE);
-    setGit(null);
-    setDiff([]);
-    setError('');
-    cursor.current = 0;
-    pendingEvents.current.clear();
-    requestedReviewId.current = null;
-    if (liveFlushTimer.current != null) {
-      window.clearTimeout(liveFlushTimer.current);
-      liveFlushTimer.current = null;
-    }
-    if (reviewScheduleTimer.current != null) {
-      window.clearTimeout(reviewScheduleTimer.current);
-      reviewScheduleTimer.current = null;
-    }
-    if (!sessionId) return undefined;
 
     let alive = true;
     let historyLoaded = false;
@@ -226,7 +223,10 @@ export function useCodingSession(sessionId: string | null, active = true) {
           if (!alive) return;
           setError('');
           ingestEvents(sessionId, [event]);
-          if (event.type === 'session' || event.type === 'approval' || event.type === 'error' || event.type === 'command_result') {
+          /* An answer from outside this view, such as the Factory Inbox, arrives
+             as a user_message. Read the task again so its question card closes. */
+          if (event.type === 'session' || event.type === 'approval' || event.type === 'error' || event.type === 'command_result'
+            || event.type === 'user_message') {
             codingApi.session(sessionId).then((value) => { if (alive) applySession(value); }).catch(() => {});
           }
           if (event.type === 'file_change' || event.type === 'diff' || event.type === 'session') {
@@ -245,15 +245,21 @@ export function useCodingSession(sessionId: string | null, active = true) {
     setLoading(true);
     codingApi.session(sessionId).then((value) => {
       if (!alive) return;
-      setSession(value);
+      applySession(value);
       setError('');
     }).catch((reason) => {
-      if (alive) setError(reason instanceof Error ? reason.message : i18n.t('session.loadFailed', { ns: 'code' }));
+      if (alive) {
+        setSession(null);
+        setError(reason instanceof Error ? reason.message : i18n.t('session.loadFailed', { ns: 'code' }));
+      }
     }).finally(() => {
       if (alive) setLoading(false);
     });
 
-    codingApi.events(sessionId).then((page) => {
+    // A hidden reader retains its transcript. Resume after the last received
+    // event so returning to a tab keeps its composer and reading position.
+    const history = cursor.current ? codingApi.events(sessionId, cursor.current) : codingApi.events(sessionId);
+    history.then((page) => {
       if (!alive) return;
       ingestEvents(sessionId, page.items, page.next_seq, true);
     }).catch(() => {
@@ -321,10 +327,10 @@ export function useCodingSession(sessionId: string | null, active = true) {
         window.clearTimeout(reviewScheduleTimer.current);
         reviewScheduleTimer.current = null;
       }
-      pendingEvents.current.clear();
+      flushEvents(sessionId);
       closeStream();
     };
-  }, [active, applySession, ingestEvents, refreshReview, scheduleReview, sessionId]);
+  }, [active, applySession, flushEvents, ingestEvents, refreshReview, scheduleReview, sessionId]);
 
   return { session, events: timeline.events, latestEvents: timeline.latest, git, diff, loading, error, refresh, refreshReview };
 }

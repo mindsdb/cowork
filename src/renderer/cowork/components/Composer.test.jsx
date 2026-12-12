@@ -9,6 +9,10 @@ import Composer from './Composer';
 import { ToastProvider } from './ui/Toast';
 import { MINDS_BILLING_URL, consoleUrlFor } from '../../lib/mindsUrls';
 import { setDocsEnabled } from '../../lib/docsEnabled';
+import { fetchSkills } from '../api';
+import { reloadSkills } from '../lib/skillsStore';
+import { HubUsageContext } from '../lib/hubUsageContext';
+import { resetUsageBarDismissForTests } from '../lib/usageBarDismiss';
 
 // Console links name the session's organization and account (ENG-4333).
 const forOrg = (url) => consoleUrlFor(url, { organizationId: 'org-1', subject: 'u1' });
@@ -25,25 +29,26 @@ vi.mock('../api', async (importOriginal) => {
   };
 });
 
-// The coding-mode harness pill only renders on desktop (`!host.isWeb`) —
-// jsdom's default host reads as web, which would hide it from every test
-// in this file. Only the "Model Router" harness-switch test below
-// exercises it; everything else (api.js's getApiOrigin() at import time,
-// etc.) keeps the real host.
-// Spread the real modules and override only what these tests assert on, so a
-// new export never has to be added here to keep the file importable.
-const hostSpies = vi.hoisted(() => ({ openExternal: vi.fn() }));
+/* Exercise the desktop-only chat picker with the same probe used by Factory. */
+const hostSpies = vi.hoisted(() => ({
+  openExternal: vi.fn(),
+  cliVersions: vi.fn(async () => ({
+    claude: { kind: 'version', version: '2.1.322' },
+    codex: { kind: 'not_installed' },
+  })),
+}));
 const accountMock = vi.hoisted(() => ({ user: { orgId: 'org-1', sub: 'u1' } }));
 vi.mock('../hooks/useAccountUser', () => ({ useAccountUser: () => accountMock.user }));
 vi.mock('../../platform/host', async (importOriginal) => {
   const actual = await importOriginal();
   return {
     ...actual,
+    factoryLaunch: { ...actual.factoryLaunch, supportsHostedClaude: () => true },
     host: {
       ...actual.host,
       isWeb: false,
+      factoryHealth: { cliVersions: hostSpies.cliVersions },
       openExternal: hostSpies.openExternal,
-      detectClaudeCode: vi.fn(async () => ({ installed: true, path: '/usr/local/bin/claude' })),
     },
   };
 });
@@ -54,7 +59,9 @@ vi.mock('../lib/analytics', async (importOriginal) => {
   return { ...actual, trackBillingOpened: analyticsSpies.trackBillingOpened };
 });
 
-const renderComposer = (overrides = {}) => {
+/* `hubUsage` is the usage App provides; null, the context's own default,
+   renders as if no provider were there. */
+const renderComposer = (overrides = {}, { hubUsage = null } = {}) => {
   const props = {
     onSend: vi.fn(),
     project: { name: 'general' },
@@ -67,9 +74,22 @@ const renderComposer = (overrides = {}) => {
   /* The "+ New project" modal calls useToastManager(), which throws outside a
      provider. The real tree always has one (App wraps AppCore), so the
      composer renders inside one here too. */
-  render(<Composer {...props} />, { wrapper: ToastProvider });
+  render(
+    <HubUsageContext.Provider value={hubUsage}><Composer {...props} /></HubUsageContext.Provider>,
+    { wrapper: ToastProvider },
+  );
   return props;
 };
+
+async function openAgents(user) {
+  await user.click(screen.getByRole('button', { name: 'Agents Anton' }));
+  return screen.findByRole('menu', { name: /Who runs/ });
+}
+
+async function pickClaude(user) {
+  const menu = await openAgents(user);
+  await user.click(within(menu).getByRole('menuitemradio', { name: /^Claude\b/ }));
+}
 
 const openSlash = () => {
   const ta = screen.getByRole('textbox');
@@ -494,12 +514,11 @@ describe('Composer — "Model Router" default option (ENG-1656 follow-up)', () =
 
     // Coding mode defaults to the Anton harness pill until switched —
     // Model Router is still offered until Claude Code is actually picked.
-    // The harness pill is a ToggleGroup (radiogroup semantics), not a combobox.
     await user.click(screen.getByRole('combobox', { name: 'Choose model' }));
     expect(screen.queryByRole('option', { name: 'Model Router' })).not.toBeNull();
     await user.keyboard('{Escape}');
 
-    await user.click(await screen.findByRole('button', { name: 'Claude-Code' }));
+    await pickClaude(user);
 
     await user.click(screen.getByRole('combobox', { name: 'Choose model' }));
     expect(screen.queryByRole('option', { name: 'Model Router' })).toBeNull();
@@ -558,7 +577,7 @@ describe('Composer — Claude Code falls back to the Coding model default (ENG-1
       codingModelDefault: 'claude-sonnet-4-6',
     });
 
-    await user.click(await screen.findByRole('button', { name: 'Claude-Code' }));
+    await pickClaude(user);
 
     expect(props.onModelChange).toHaveBeenCalledWith({ id: 'claude-sonnet-4-6', name: 'claude-sonnet-4-6' });
   });
@@ -570,7 +589,7 @@ describe('Composer — Claude Code falls back to the Coding model default (ENG-1
       codingModelDefault: 'kimi',
     });
 
-    await user.click(await screen.findByRole('button', { name: 'Claude-Code' }));
+    await pickClaude(user);
 
     expect(props.onModelChange).toHaveBeenCalledWith({ id: 'kimi', name: 'Kimi K3' });
   });
@@ -582,7 +601,7 @@ describe('Composer — Claude Code falls back to the Coding model default (ENG-1
       onModelChange: vi.fn(), codingModelDefault: 'claude-sonnet-4-6',
     });
 
-    await user.click(await screen.findByRole('button', { name: 'Claude-Code' }));
+    await pickClaude(user);
 
     expect(props.onModelChange).not.toHaveBeenCalled();
   });
@@ -593,7 +612,7 @@ describe('Composer — Claude Code falls back to the Coding model default (ENG-1
       models: [], codingModeEnabled: true, onModelChange: vi.fn(),
     });
 
-    await user.click(await screen.findByRole('button', { name: 'Claude-Code' }));
+    await pickClaude(user);
 
     expect(props.onModelChange).not.toHaveBeenCalled();
   });
@@ -613,7 +632,7 @@ describe('Composer — Claude Code falls back to the Coding model default (ENG-1
       draftKey: 'claude-code-safety-net-test',
     });
 
-    await user.click(await screen.findByRole('button', { name: 'Claude-Code' }));
+    await pickClaude(user);
     await user.type(screen.getByRole('textbox'), 'fix the bug');
     await user.keyboard('{Enter}');
 
@@ -811,26 +830,43 @@ describe('Composer: MindsHub models still loading', () => {
 //
 // The pill's options come from the harnessClaudeCodeEnabled prop (default
 // true), not a fixed list. Anton has no enable prop and is always offered,
-// so with Claude-Code off there is one option and the picker is hidden
+// so with Claude off there is one option and the picker is hidden
 // rather than shown as a control that cannot change anything.
 
 describe('Composer — harness picker honors the per-harness enable flags', () => {
-  it('offers both harnesses by default', async () => {
-    renderComposer({ models: MODELS, modelMeta: MODEL_META, model: MODELS[0], codingModeEnabled: true });
+  it('names the two chat paths and their payers in the shared Agents menu', async () => {
+    renderComposer({ codingModeEnabled: true });
 
-    expect(await screen.findByRole('button', { name: 'Anton' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Claude-Code' })).toBeInTheDocument();
+    const menu = await openAgents(userEvent.setup());
+    const rows = within(menu).getAllByRole('menuitemradio');
+    expect(rows).toHaveLength(2);
+    expect(within(rows[0]).getByText('Claude', { exact: true })).toBeVisible();
+    expect(rows[0]).toHaveTextContent('you pay, on your plan');
+    expect(within(rows[1]).getByText('Anton', { exact: true })).toBeVisible();
+    expect(rows[1]).toHaveTextContent('MindsHub, or your provider key');
+    await userEvent.click(rows[0]);
+    expect(screen.getByRole('button', { name: 'Agents Claude' })).toBeVisible();
   });
 
-  it('hides the picker entirely when Claude-Code is disabled and Anton is the only option', async () => {
-    renderComposer({
-      models: MODELS, modelMeta: MODEL_META, model: MODELS[0], codingModeEnabled: true,
-      harnessClaudeCodeEnabled: false,
+  it('keeps a missing Claude selectable in chat and identifies it in the tooltip', async () => {
+    hostSpies.cliVersions.mockResolvedValueOnce({
+      claude: { kind: 'not_installed' }, codex: { kind: 'not_installed' },
     });
+    renderComposer({ codingModeEnabled: true });
 
+    const menu = await openAgents(userEvent.setup());
+    const claude = within(menu).getByRole('menuitemradio', { name: /^Claude\b/ });
+    await waitFor(() => expect(claude).toHaveAttribute('title', "Claude Code isn't installed on this computer"));
+    expect(claude).toBeEnabled();
+  });
+
+  it.each([
+    ['ordinary chat', { codingModeEnabled: false }],
+    ['settings allow only Anton', { codingModeEnabled: true, harnessClaudeCodeEnabled: false }],
+  ])('hides the harness menu in %s', async (_label, props) => {
+    renderComposer(props);
     await screen.findByRole('textbox');
-    expect(screen.queryByRole('button', { name: 'Claude-Code' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Anton' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Agents\b/ })).toBeNull();
   });
 
   it('never sends a harness that got disabled after it was picked (e.g. Settings changed elsewhere)', async () => {
@@ -844,11 +880,11 @@ describe('Composer — harness picker honors the per-harness enable flags', () =
     };
     const { rerender } = render(<Composer {...baseProps} />);
 
-    await user.click(await screen.findByRole('button', { name: 'Claude-Code' }));
-    // Claude-Code gets disabled from underneath the already-open composer.
+    await pickClaude(user);
+    // Claude gets disabled from underneath the already-open composer.
     rerender(<Composer {...baseProps} harnessClaudeCodeEnabled={false} />);
 
-    expect(screen.queryByRole('button', { name: 'Claude-Code' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Agents\b/ })).toBeNull();
 
     // The send falls back to what is still offered, never the disabled pick.
     await user.type(screen.getByRole('textbox'), 'hello');
@@ -978,6 +1014,28 @@ describe('Composer — slash menu entrance direction', () => {
   it('keeps the upward entrance when it opens above the composer', () => {
     expect(openSlashWithComposerAt(600)).not.toHaveClass('menu--drop-down');
   });
+});
+
+it('offers and highlights chat skills while leaving Factory guidance out of the composer', async () => {
+  fetchSkills.mockResolvedValueOnce({ skills: [
+    { label: 'docs' },
+    { label: 'cowork-factory:docs', isBuiltin: true, factoryOnly: true },
+    { label: 'renamed-agent', factoryOnly: true },
+    { label: 'operator-guide', isBuiltin: true },
+  ] });
+  await act(() => reloadSkills());
+  renderComposer();
+  const input = openSlash();
+  const picker = within(screen.getByRole('listbox', { name: 'Skills and actions' }));
+  expect(picker.getByRole('option', { name: 'docs' })).toBeInTheDocument();
+  expect(picker.getByRole('option', { name: 'operator-guide' })).toBeInTheDocument();
+  expect(picker.queryByRole('option', { name: 'cowork-factory:docs' })).toBeNull();
+  expect(picker.queryByRole('option', { name: 'renamed-agent' })).toBeNull();
+
+  fireEvent.click(picker.getByRole('option', { name: 'docs' }));
+  expect(input).toHaveValue('/docs ');
+  fireEvent.change(input, { target: { value: '/renamed-agent /docs' } });
+  expect([...document.querySelectorAll('.overlay-slash-mention')].map((node) => node.textContent)).toEqual(['/docs']);
 });
 
 describe('Composer — slash menu closing on blur', () => {
@@ -1133,6 +1191,33 @@ describe('Composer — a caller\'s send rule', () => {
   it('keeps the usual rule without one: text is needed', () => {
     renderComposer();
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+  });
+});
+
+describe('Composer: the usage bar', () => {
+  /* A chat on MindsHub with 5% of the free allowance left and no balance,
+     which the bar warns about. */
+  const hubUsage = {
+    providerType: 'minds-cloud',
+    usage: {
+      reachable: true,
+      freeTokens: { limit: 100, remaining: 5, resetsAt: '2099-09-11T12:00:00Z' },
+      balance: null,
+      autoTopUp: null,
+    },
+  };
+  beforeEach(() => { resetUsageBarDismissForTests(); });
+
+  it('warns above the box by default', () => {
+    renderComposer({}, { hubUsage });
+    expect(screen.getByText('5% of your free allowance left.')).toBeInTheDocument();
+  });
+
+  it('draws no bar, and announces nothing, with hideUsage', () => {
+    renderComposer({ hideUsage: true }, { hubUsage });
+    expect(screen.getByRole('textbox')).toBeInTheDocument();
+    /* Neither the bar's title nor its announcement region. */
+    expect(screen.queryAllByText(/of your free allowance left/)).toEqual([]);
   });
 });
 

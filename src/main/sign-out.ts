@@ -29,6 +29,9 @@ export interface SignOutStores {
 }
 
 export interface SignOutDeps {
+  // The hosted Factory agents, stopped as a quit stops them: each one's row is
+  // kept, so the account's next sign-in brings it back.
+  stopHostedAgentsKeepingRows: () => Promise<void>;
   // Keycloak session and token store.
   getRevokeToken: () => Promise<string | null>;
   getRefreshToken: () => string | null;
@@ -99,7 +102,18 @@ export function isSignOutRoutingActive(): boolean {
 }
 
 export async function performSignOutCleanup(deps: SignOutDeps): Promise<void> {
-  // First, before anything can move the account record: `clearTokens` lifts the
+  /* The hosted agents go first, while the account's scope and its sidecar
+     are still current: their exit receipts and held writes belong to this
+     account's store, and after `clearTokens` the launcher no longer sees
+     them. Awaited, so the agents have stopped before the reply says "signed
+     out". */
+  try {
+    await deps.stopHostedAgentsKeepingRows();
+  } catch (err) {
+    diagnostic("main.sign-out", "WARNING", "logout_could_not_stop_the_hosted_agents", '[logout] could not stop the hosted agents:', err);
+  }
+
+  // Then, before anything can move the account record: `clearTokens` lifts the
   // in-memory quarantine, after which the record on disk may name another
   // account, and every path below would then point at that account's files.
   const signOutStores = deps.captureSignOutStores();

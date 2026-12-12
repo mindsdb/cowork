@@ -69,6 +69,26 @@ function renderComposer(session: CodingSession = baseSession, history: string[] 
 
 
 describe('CodeComposer', () => {
+  it('shares an unsent draft, attachments and mode between two views and clears both on send', async () => {
+    const idle = { ...baseSession, status: 'completed' as const };
+    const attachment: InputReference = { kind: 'mention', name: 'notes.md', path: '/repo/notes.md' };
+    renderComposer(idle, [], { id: 1, item: attachment }, true);
+    const other = renderComposer(idle, [], null, true);
+    const [first, second] = screen.getAllByRole('textbox', { name: 'Follow-up instruction' });
+    fireEvent.change(first, { target: { value: '/plan' } });
+    fireEvent.keyDown(first, { key: 'Enter' });
+    fireEvent.change(first, { target: { value: 'Compare the notes' } });
+    expect(second).toHaveValue('Compare the notes');
+    expect(screen.getAllByText('notes.md')).toHaveLength(2);
+    fireEvent.change(second, { target: { value: 'Compare the notes today' } });
+    expect(first).toHaveValue('Compare the notes today');
+    fireEvent.keyDown(second, { key: 'Enter' });
+    await waitFor(() => expect(other.onModeSend).toHaveBeenCalledExactlyOnceWith('Compare the notes today', 'plan', [attachment]));
+    expect(first).toHaveValue('');
+    expect(second).toHaveValue('');
+    expect(screen.queryByText('notes.md')).toBeNull();
+  });
+
   it('keeps a Plan draft and attachments while capabilities reload or become unavailable', async () => {
     const user = userEvent.setup();
     const attachment: InputReference = { kind: 'mention', name: 'notes.md', path: '/repo/notes.md' };

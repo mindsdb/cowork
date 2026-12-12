@@ -1,0 +1,126 @@
+import { render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { FactoryAskCards } from './FactoryAskCards';
+import type { FactoryAsk } from './types';
+
+/* Every answer a card offers, by kind of ask and grant, so a change to how a
+   card looks can't add or drop a way to answer it. The same table holds at
+   factory-m0 before the one-box card and after it. */
+
+const base: FactoryAsk = {
+  ask_id: 'ask', kind: 'permission', project_id: 'demo', session_id: 'build-2', agent_name: 'build-2', harness: 'claude_code',
+  work_item_id: '12', summary: 'Bash', opened_at: '2026-12-01T09:30:00Z', opened_seq: 4,
+  state: 'open', grant: { type: 'command', command: 'make deploy', paths: [], hosts: [], remember: 'Bash(make deploy)' },
+  questions: [], secret: false, answerable_in: ['inbox', 'tab'], expires_at: null, decision: null,
+  sent_at: null, refused_at: null, repeatedly_asking: false, repeatedly_asking_until: null, queue_blocked: false,
+};
+const grant = (fields: Partial<NonNullable<FactoryAsk['grant']>>) => ({ ...base.grant!, remember: null, ...fields });
+const options = (...labels: string[]) => labels.map(label => ({ label, description: null }));
+const longCommand = 'pnpm test --filter ' + 'sync-job-'.repeat(220) + 'end';
+const antonQuestion: FactoryAsk = {
+  ...base, kind: 'question', grant: null, source: 'anton_stream', harness: 'anton', session_id: 'conv-1', agent_name: 'Anton',
+  conversation_id: 'conv-1', question_id: 'ask:1', summary: 'Which database?', expiry_effect: 'model_told',
+  expires_at: new Date(Date.now() + 4 * 60_000).toISOString(),
+  questions: [{ text: 'Which database?', multi_select: false, is_other: true, options: [
+    { label: 'Postgres', description: null, value: 'pg' }, { label: 'MySQL', description: null, value: 'my' }] }],
+};
+
+const fixtures: Record<string, FactoryAsk> = {
+  command: base,
+  fileWrite: { ...base, summary: 'Write', grant: grant({ type: 'file_write', command: null, paths: ['/repo/src/sync.ts'] }) },
+  network: { ...base, summary: 'WebFetch', grant: grant({ type: 'network', command: null, hosts: ['api.example.org'] }) },
+  mcpTool: { ...base, summary: 'mcp__docs__read', grant: grant({ type: 'mcp_tool', command: null, tool_name: 'mcp__docs__read', hosts: ['docs.example.org'] }) },
+  readPath: { ...base, summary: 'Read', grant: grant({ type: 'other', command: null, tool_name: 'Read', paths: ['/repo/README.md'] }) },
+  longCommand: { ...base, grant: grant({ command: longCommand }) },
+  codexEngine: { ...base, harness: 'codex_engine', grant: grant({ command: 'pnpm test --filter sync' }) },
+  tabOnly: { ...base, answerable_in: ['tab'] },
+  secret: { ...base, secret: true },
+  noGrant: { ...base, grant: null },
+  redacted: { ...base, grant: grant({ command: 'read [redacted]' }) },
+  sent: { ...base, sent_at: base.opened_at },
+  disconnected: { ...base, disconnected: true },
+  allowed: { ...base, state: 'answered', decision: 'allow_once' },
+  withdrawn: { ...base, state: 'withdrawn', withdrawal_reason: 'Agent ended' },
+  expired: { ...base, state: 'expired' },
+  question: { ...base, kind: 'question', grant: null, summary: 'Back off exponentially, or retry every 30 seconds?',
+    questions: [{ text: 'Back off exponentially, or retry every 30 seconds?', options: options('Exponential', 'Every 30 s'), multi_select: false, is_other: true }] },
+  agentQuestion: { ...base, kind: 'question', source: 'mcp', grant: null, expiry_effect: 'no_answer', summary: 'Which side?',
+    questions: [{ text: 'Which side?', options: options('left', 'right'), multi_select: false, is_other: true }] },
+  multiQuestion: { ...base, kind: 'question', grant: null, summary: 'Which branches?',
+    questions: [{ text: 'Which branches?', options: options('main', 'release'), multi_select: true, is_other: true }] },
+  plan: { ...base, kind: 'plan_review', grant: null, summary: 'Retry three times with backoff', plan: 'Retry three times with backoff',
+    source: 'sidecar', handoff: { kind: 'plan', flow_agent: 'build', report_written: false },
+    parts: [{ label: 'Retry', behavior: 'Wrap the call.', repository_ids: ['app'], low_hours: 2, high_hours: 3 }] },
+  codexPlan: { ...base, kind: 'plan_review', grant: null, harness: 'codex_engine', source: 'sidecar',
+    summary: 'Retry three times with backoff', plan: 'Retry three times with backoff',
+    handoff: { kind: 'plan', flow_agent: 'debug', report_written: false }, parts: [] },
+  signOff: { ...base, kind: 'sign_off', grant: null, summary: 'Build opened PR #812.',
+    handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true } },
+  ended: { ...base, kind: 'next_agent', grant: null, summary: 'Build ended without a hand-off.',
+    handoff: { kind: 'ended', flow_agent: 'build', report_written: false },
+    proposal: { flow_agent: 'review', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
+      start_line: '', proposed_by_session_id: null, proposed_by_name: null } },
+  final: { ...base, kind: 'next_agent', grant: null, summary: 'Answer written.',
+    handoff: { kind: 'final', flow_agent: 'answer', report_written: true } },
+  /* As cowork-server's anton_stream adapter opens them: a question whose
+     options carry Anton's values, and a write approval, whose expiry lets
+     Anton go on without the write. */
+  antonQuestion,
+  antonApproval: { ...antonQuestion, summary: 'Write config.yaml?', expiry_effect: 'deny',
+    questions: [{ text: 'Write config.yaml?', multi_select: false, is_other: false, options: [
+      { label: 'Approve', description: null, value: 'approve' }, { label: 'Deny', description: null, value: 'deny' }] }] },
+  antonSent: { ...antonQuestion, sent_at: base.opened_at },
+  antonDisconnected: { ...antonQuestion, disconnected: true },
+  antonExpired: { ...antonQuestion, state: 'expired', closed_at: '2026-12-01T10:29:30Z' },
+};
+
+const ANSWERS = ['Allow once', 'Deny', 'Allow and remember', 'Send answer', 'Exponential', 'Every 30 s', 'left', 'right',
+  'Approve plan', 'Sign off', 'Send back', 'Rerun', 'Start', 'Not now', 'Open Terminal', 'Open the agent',
+  'Postgres', 'MySQL', 'Approve', 'More time'];
+
+/* Each offered answer, with "off" when it shows but can't be clicked. */
+function answers(ask: FactoryAsk): string[] {
+  render(<FactoryAskCards asks={[ask]} workItemTitle={() => 'Add retry to the sync job'} onAnswer={vi.fn(async () => {})}
+    onOpenTerminal={vi.fn()} onOpenAgent={vi.fn()} />);
+  const card = within(screen.getByRole('article'));
+  return ANSWERS.flatMap(name => card.queryAllByRole('button', { name }).map(button =>
+    (button as HTMLButtonElement).disabled ? `${name} (off)` : name));
+}
+
+afterEach(() => { vi.restoreAllMocks(); });
+
+describe('the answers each ask card offers', () => {
+  it.each(Object.entries({
+    command: ['Allow once', 'Deny', 'Allow and remember', 'Open Terminal'],
+    fileWrite: ['Allow once', 'Deny', 'Open Terminal'],
+    network: ['Allow once', 'Deny', 'Open Terminal'],
+    mcpTool: ['Allow once', 'Deny', 'Open Terminal'],
+    readPath: ['Allow once', 'Deny', 'Open Terminal'],
+    longCommand: ['Allow once', 'Deny', 'Open Terminal'],
+    codexEngine: ['Allow once', 'Deny'],
+    tabOnly: ['Open Terminal'],
+    secret: ['Open Terminal'],
+    noGrant: ['Open Terminal'],
+    redacted: ['Open Terminal'],
+    sent: ['Allow once (off)', 'Deny (off)', 'Allow and remember (off)', 'Open Terminal'],
+    disconnected: ['Allow once (off)', 'Deny (off)', 'Allow and remember (off)', 'Open Terminal'],
+    allowed: [],
+    withdrawn: [],
+    expired: [],
+    question: ['Send answer (off)'],
+    agentQuestion: ['Send answer (off)', 'left', 'right'],
+    multiQuestion: ['Send answer (off)'],
+    plan: ['Approve plan'],
+    codexPlan: ['Approve plan', 'Open the agent'],
+    signOff: ['Sign off', 'Send back'],
+    ended: ['Rerun', 'Start'],
+    final: [],
+    antonQuestion: ['Send answer (off)', 'Postgres', 'MySQL', 'More time'],
+    antonApproval: ['Deny', 'Send answer (off)', 'Approve', 'More time'],
+    antonSent: ['Send answer (off)', 'More time (off)'],
+    antonDisconnected: ['Send answer (off)', 'Postgres (off)', 'MySQL (off)', 'More time (off)'],
+    antonExpired: ['Open the agent'],
+  }))('%s', (name, expected) => {
+    expect(answers(fixtures[name])).toEqual(expected);
+  });
+});

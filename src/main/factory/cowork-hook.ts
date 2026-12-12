@@ -1,0 +1,429 @@
+/* Runs in the checkout's Electron with ELECTRON_RUN_AS_NODE=1. Keep this entry
+ * point independent of Electron and desktop main: every Claude and Codex hook
+ * starts it. */
+import { createHash } from 'node:crypto';
+import { constants, closeSync, fstatSync, lstatSync, openSync, readFileSync, readSync } from 'node:fs';
+import { type IncomingMessage, request } from 'node:http';
+import { basename, dirname, isAbsolute, join } from 'node:path';
+import { type Readable } from 'node:stream';
+import { SESSION_TOKENS_FILE } from '../../shared/factory-contract';
+import { promptHead } from './screen-skeleton';
+
+// Wire contract shared with the sidecar's private Factory listener.
+const HOOK_ROUTE = '/api/v1/factory/hooks';
+const HOOK_TOKEN_HEADER = 'X-Cowork-Hook-Token';
+export const MAX_HOOK_BYTES = 4 * 1024 * 1024;
+const UNIX_PATH_LIMIT_BYTES = 104;
+
+function privateDirectory(path: string): boolean {
+  const dir = lstatSync(path);
+  return dir.isDirectory() && dir.uid === process.getuid?.() && (dir.mode & 0o077) === 0;
+}
+
+// Read through the checked descriptor. In particular, opening a FIFO in place
+// of the file must not leave the CLI waiting past the hook's deadline.
+function privateFile(path: string, maxBytes: number): string {
+  const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const stat = fstatSync(fd);
+    if (!stat.isFile() || stat.uid !== process.getuid?.() || (stat.mode & 0o077) !== 0 || stat.size > maxBytes) {
+      throw new Error('Invalid hook configuration file');
+    }
+    return readFileSync(fd, 'utf8');
+  } finally {
+    closeSync(fd);
+  }
+}
+
+export function factoryHookSocket(factory: string): string {
+  if (!privateDirectory(factory)) throw new Error('Invalid Factory directory');
+  let path = join(factory, 'cowork.sock');
+  if (Buffer.byteLength(path) >= UNIX_PATH_LIMIT_BYTES) {
+    const pointer = privateFile(join(factory, 'cowork.sock.path'), 4096);
+    path = pointer.replace(/\n$/, '');
+    if (!isAbsolute(path) || path.includes('\n') || Buffer.byteLength(path) >= UNIX_PATH_LIMIT_BYTES || !privateDirectory(dirname(path))) {
+      throw new Error('Invalid Factory socket location');
+    }
+  }
+  const socket = lstatSync(path);
+  if (!socket.isSocket() || socket.uid !== process.getuid?.()) throw new Error('Invalid Factory socket');
+  return path;
+}
+
+/* Reads `stream` up to MAX_HOOK_BYTES and throws past it. With `drain`, it
+   first reads the rest to the end and keeps none of it: Codex writes a hook's
+   whole input to its stdin, and a reader that stops early leaves that write
+   to fail on a closed pipe, which Codex 0.175.0 reports as "failed to write
+   hook stdin". The caller's stdin timer still ends the read. */
+async function readBounded(stream: Readable, drain = false): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const piece of stream) {
+    const chunk = Buffer.isBuffer(piece) ? piece : Buffer.from(piece);
+    size += chunk.length;
+    if (size <= MAX_HOOK_BYTES) chunks.push(chunk);
+    else if (!drain) throw new Error('Hook exceeds size limit');
+  }
+  if (size > MAX_HOOK_BYTES) throw new Error('Hook exceeds size limit');
+  return Buffer.concat(chunks, size);
+}
+
+interface HookInput {
+  hook_event_name?: unknown;
+  notification_type?: unknown;
+  source?: unknown;
+  reason?: unknown;
+  via?: unknown;
+  tool_name?: unknown;
+  tool_input?: unknown;
+  tool_use_id?: unknown;
+  agent_id?: unknown;
+  prompt?: unknown;
+}
+
+/* What desktop main's relay hands its hook tap: the hook's event, a
+   Notification's type, an Interrupt's source, reason and via (Claude Code
+   2.1.337 sends `user`, `session` or `system`; `stop`, `permission_denied`,
+   `rewind` or `other`; and `terminal` or `client`, or leaves via out), the
+   tool a PreToolUse or PermissionRequest names, the tool_use_id a
+   PreToolUse, PermissionRequest, PostToolUse, PostToolUseFailure or
+   PermissionDenied names (Claude Code 2.1.337's PermissionRequest names
+   none), the tool call a PreToolUse, PermissionRequest, PostToolUse or
+   PostToolUseFailure is about (toolCallOf), and the subagent or teammate
+   whose hook it is (null for the main thread's). A UserPromptSubmit carries no source, so the tap
+   reads none from it. Each is null when the hook's input doesn't carry it
+   as a string, and toolUseId is null for an empty one too. */
+export interface ClaudeHookSeen {
+  readonly event: string;
+  readonly notificationType: string | null;
+  readonly source: string | null;
+  readonly reason: string | null;
+  readonly via: string | null;
+  readonly toolName: string | null;
+  readonly toolUseId: string | null;
+  readonly toolCall: string | null;
+  readonly agentId: string | null;
+  /* When the hook's client started, in epoch milliseconds on the machine's
+     wall clock: the same time its posted body's `started_at` names. */
+  readonly startedAt: number;
+  /* A UserPromptSubmit's prompt's first line as the restore watch matches
+     it (screen-skeleton.ts's promptHead), and null for any other hook. It
+     stays in desktop main's memory. */
+  readonly promptHead: string | null;
+}
+
+function stringOrNull(value: unknown): string | null {
+  return typeof value === 'string' ? value : null;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/* The body posted for a hook: its input with `started_at`, the ISO time the
+   relay started for it on the machine's wall clock, which desktop main's own
+   times share, ahead of the input's own fields, which go as they came. An
+   input that carries a `started_at` of its own goes re-serialized with the
+   relay's in its place. A body the field would take over MAX_HOOK_BYTES, the
+   sidecar's cap too, goes as it came, since the sidecar reads a hook with no
+   `started_at`. The input is a JSON object with a `hook_event_name`, so the
+   field always goes ahead of another. */
+function postedBody(body: Buffer, input: HookInput, startedAt: string): Buffer {
+  const stamped = 'started_at' in input
+    ? Buffer.from(JSON.stringify({ ...input, started_at: startedAt }), 'utf8')
+    : Buffer.concat([
+      body.subarray(0, body.indexOf('{') + 1), Buffer.from(`"started_at":${JSON.stringify(startedAt)},`, 'utf8'),
+      body.subarray(body.indexOf('{') + 1),
+    ]);
+  return stamped.length > MAX_HOOK_BYTES ? body : stamped;
+}
+
+/* The hooks that name one tool call by its tool and input. */
+const TOOL_CALL_HOOKS = new Set(['PreToolUse', 'PermissionRequest', 'PostToolUse', 'PostToolUseFailure']);
+/* The hooks that may name one tool call by its tool_use_id. */
+const TOOL_USE_HOOKS = new Set(['PreToolUse', 'PermissionRequest', 'PostToolUse', 'PostToolUseFailure', 'PermissionDenied']);
+/* The hooks whose tool the tap reads: a PermissionRequest's for its dialog,
+   and a PreToolUse's for its pending mark (redirects.ts). */
+const TOOL_NAME_HOOKS = new Set(['PreToolUse', 'PermissionRequest']);
+/* The hooks only desktop main's tap reads: Cowork's tool gate
+   (session-settings.ts). The sidecar has no model for them, so they post
+   nothing and answer with no output, on the relay and on the cold path. */
+const TAP_ONLY_HOOKS = new Set(['PreToolUse', 'PermissionDenied']);
+
+/* What a hook's observer may answer: a wait the hook's answer follows, as
+   for a PreToolUse while Cowork's Enter is on its way to the pty
+   (hook-relay.ts), or nothing. */
+export type HookObserver = (hook: ClaudeHookSeen) => Promise<void> | null | void;
+
+/* How a hook's run through the relay ended, which tells whether a
+   PermissionRequest's ask closed: `answered` with a decision Claude Code
+   applies, which closes the dialog; `cancelled` when Claude Code left
+   before any answer, as it aborts the turn's hooks when the user denies the
+   dialog in the tab; or `no_decision` when the run ended with no decision,
+   which leaves any dialog to the user. */
+export type HookRunEnd = 'answered' | 'cancelled' | 'no_decision';
+
+/* JSON with every object's keys in code unit order, so two hooks that carry
+   the same input give the same text. */
+function sortedJson(value: unknown): string {
+  return JSON.stringify(value, (_key, item: unknown) => (isRecord(item)
+    ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+    : item));
+}
+
+/* A SHA-256 of the tool's name and input that a PreToolUse, its
+   PermissionRequest and the PostToolUse or PostToolUseFailure of the same
+   call share, or null for another hook or one without them. Claude Code 2.1.337 adds the user's
+   `answers` and `annotations` to an AskUserQuestion's input after its
+   PermissionRequest, so a question's call is named by its `questions`
+   alone. The digest keeps none of the input's text. */
+function toolCallOf(input: HookInput): string | null {
+  if (typeof input.hook_event_name !== 'string' || !TOOL_CALL_HOOKS.has(input.hook_event_name)) return null;
+  if (typeof input.tool_name !== 'string' || !isRecord(input.tool_input)) return null;
+  const fields = input.tool_name === 'AskUserQuestion' ? { questions: input.tool_input.questions } : input.tool_input;
+  return createHash('sha256').update(sortedJson([input.tool_name, fields])).digest('hex');
+}
+
+/* Hands the tap what it sees of a hook, and answers the wait it gives, if
+   any. The tap only observes otherwise, so its error never reaches the
+   hook's answer, and neither does its wait's. */
+function tapHook(observe: HookObserver | undefined, input: HookInput, startedAt: number): Promise<void> | null {
+  if (!observe || typeof input.hook_event_name !== 'string') return null;
+  const event = input.hook_event_name;
+  const interrupt = event === 'Interrupt';
+  try {
+    const wait = observe({
+      event,
+      notificationType: stringOrNull(input.notification_type),
+      source: interrupt ? stringOrNull(input.source) : null,
+      reason: interrupt ? stringOrNull(input.reason) : null,
+      via: interrupt ? stringOrNull(input.via) : null,
+      toolName: TOOL_NAME_HOOKS.has(event) ? stringOrNull(input.tool_name) : null,
+      toolUseId: TOOL_USE_HOOKS.has(event) ? stringOrNull(input.tool_use_id) || null : null,
+      toolCall: toolCallOf(input),
+      agentId: stringOrNull(input.agent_id),
+      startedAt,
+      promptHead: event === 'UserPromptSubmit' && typeof input.prompt === 'string' ? promptHead(input.prompt) : null,
+    });
+    return wait ? wait.catch(() => undefined) : null;
+  } catch {
+    // An observer's failure leaves the hook as it is.
+    return null;
+  }
+}
+
+interface SessionTokens {
+  hooks?: unknown;
+}
+
+function deadlineMs(event: string): number {
+  // Leave time for the shim, process startup and exit before Claude's deadline.
+  if (event === 'SessionEnd') return 1_200;
+  if (event === 'PermissionRequest') return 86_399_500;
+  return 2_500;
+}
+
+function postHook(socketPath: string, token: string, body: Buffer, signal: AbortSignal): Promise<IncomingMessage> {
+  return new Promise((resolve, reject) => {
+    const post = request({
+      method: 'POST', socketPath, path: HOOK_ROUTE, agent: false, signal,
+      headers: {
+        'Content-Type': 'application/json',
+        'Content-Length': body.length,
+        [HOOK_TOKEN_HEADER]: token,
+      },
+    }, resolve);
+    post.on('error', reject);
+    post.end(body);
+  });
+}
+
+export async function runClaudeHook(
+  sessionFolder: string,
+  input: Readable,
+  startedAt = performance.now(),
+  disconnect?: AbortSignal,
+  observe?: HookObserver,
+): Promise<string | undefined> {
+  /* The wall time of `startedAt`, which is on performance.now()'s clock. */
+  const startedWallMs = Date.now() - (performance.now() - startedAt);
+  const startedWall = new Date(startedWallMs).toISOString();
+  /* Until stdin identifies the event, respect the shortest possible
+     deadline. The timer counts from this call, as runCodexHook's does: it
+     bounds a read that stalls, and the cold form's `startedAt` is the
+     process's start, so from there an Electron that took 1.2 s to start
+     would destroy stdin before its first read. The post's budget still
+     counts from `startedAt`. */
+  const stdinTimer = setTimeout(() => input.destroy(), deadlineMs('SessionEnd'));
+  try {
+    const body = await readBounded(input);
+    clearTimeout(stdinTimer);
+    const event: HookInput | null = JSON.parse(body.toString('utf8'));
+    if (typeof event?.hook_event_name !== 'string') return;
+    const wait = tapHook(observe, event, startedWallMs);
+    if (TAP_ONLY_HOOKS.has(event.hook_event_name)) {
+      await wait;
+      return;
+    }
+    const posted = postedBody(body, event, startedWall);
+    const sessions = dirname(sessionFolder);
+    const factory = dirname(sessions);
+    if (!isAbsolute(sessionFolder) || basename(sessions) !== 'sessions' || basename(factory) !== 'factory') return;
+    const socketPath = factoryHookSocket(factory);
+    const tokens: SessionTokens | null = JSON.parse(privateFile(join(sessionFolder, SESSION_TOKENS_FILE), 16 * 1024));
+    const token = tokens?.hooks;
+    if (typeof token !== 'string' || !token) return;
+
+    const remaining = Math.floor(deadlineMs(event.hook_event_name) - (performance.now() - startedAt));
+    if (remaining <= 0) return;
+    const timeout = AbortSignal.timeout(remaining);
+    const response = await postHook(socketPath, token, posted, disconnect ? AbortSignal.any([timeout, disconnect]) : timeout);
+    if (response.statusCode !== 200 || event.hook_event_name !== 'PermissionRequest') {
+      response.destroy();
+      return;
+    }
+    const answer = (await readBounded(response)).toString('utf8');
+    const parsed: unknown = JSON.parse(answer);
+    if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) return answer;
+  } catch {
+    // The Claude hook is observational. A missing or unresponsive sidecar must
+    // let the CLI carry on, including its native dialog for a permission ask.
+  } finally {
+    clearTimeout(stdinTimer);
+  }
+}
+
+/* The one answer a Codex hook prints: a SessionStart's additionalContext. */
+interface CodexSessionStartOutput {
+  readonly hookSpecificOutput: { readonly hookEventName: 'SessionStart'; readonly additionalContext: string };
+}
+
+/* The sidecar's answer to a SessionStart as the output Codex reads, or null
+   for an answer that isn't JSON or names no SessionStart additionalContext.
+   Nothing else the answer carries reaches Codex. */
+function codexSessionStartOutput(answer: string): CodexSessionStartOutput | null {
+  let value: unknown;
+  try {
+    value = JSON.parse(answer);
+  } catch {
+    return null;
+  }
+  if (!isRecord(value) || !isRecord(value.hookSpecificOutput)) return null;
+  const { hookEventName, additionalContext } = value.hookSpecificOutput;
+  if (hookEventName !== 'SessionStart' || typeof additionalContext !== 'string') return null;
+  return { hookSpecificOutput: { hookEventName, additionalContext } };
+}
+
+/* The form of a Codex hook's credential the hook's run takes. Desktop main
+   mints each as 43 base64url characters (session-files.ts's
+   mintCapabilityTokens). cowork-hook's shim and the relay's native client
+   check the same form (hook-shim.ts, scripts/factory-hook-relay-client.m's
+   read_credential), and the relay checks it on each Codex frame. */
+export const CODEX_HOOK_CREDENTIAL = /^[A-Za-z0-9_-]{1,128}$/;
+
+/* The Codex hook's credential, which cowork-hook's shim pipes to fd 3, or ''
+   when fd 3 can't be read. It closes fd 3 either way. */
+function codexHookCredential(): string {
+  const credential = Buffer.alloc(129);
+  try {
+    return credential.toString('utf8', 0, readSync(3, credential));
+  } catch {
+    return '';
+  } finally {
+    try {
+      closeSync(3);
+    } catch {
+      // fd 3 was never open.
+    }
+  }
+}
+
+/* Observational Codex hooks share Claude's private listener. Codex may
+   put stdout directly into model context, so only SessionStart can deliver
+   an explicit additionalContext response. An unavailable sidecar is quiet.
+   `startedAt` is on performance.now()'s clock: by default the process's
+   own start, as the Claude hook's cold form counts, so the time Electron
+   takes to start counts against Codex's timeout too. Desktop main's relay
+   runs it with the native client's start (hook-relay.ts). The post's
+   budget counts from `startedAt`. The stdin timer counts from this call,
+   since it bounds a read that stalls, and a read that hasn't started can't
+   stall: from `startedAt`, an Electron that took the timer's 1.2 s to start
+   would drop its input unread, though the post's 2.5 s still had room. */
+export async function runCodexHook(factory: string, token: string, input: Readable, startedAt = 0): Promise<string | undefined> {
+  const elapsed = () => performance.now() - startedAt;
+  const startedWall = new Date(Date.now() - elapsed()).toISOString();
+  // Until stdin identifies the event, respect the shortest possible deadline.
+  const timer = setTimeout(() => input.destroy(), deadlineMs('SessionEnd'));
+  try {
+    const body = await readBounded(input, true);
+    clearTimeout(timer);
+    if (!CODEX_HOOK_CREDENTIAL.test(token) || !isAbsolute(factory)) return;
+    const event: HookInput | null = JSON.parse(body.toString('utf8'));
+    if (typeof event?.hook_event_name !== 'string') return;
+    const remaining = Math.floor(Math.min(2_500, deadlineMs(event.hook_event_name)) - elapsed());
+    if (remaining <= 0) return;
+    const response = await postHook(factoryHookSocket(factory), token, postedBody(body, event, startedWall), AbortSignal.timeout(remaining));
+    if (event.hook_event_name !== 'SessionStart' || response.statusCode !== 200) {
+      response.destroy();
+      return;
+    }
+    const output = codexSessionStartOutput((await readBounded(response)).toString('utf8'));
+    return output === null ? undefined : JSON.stringify(output);
+  } catch {
+    // Hook trust, CLI progress and the user's terminal do not depend on Cowork being available.
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/* How long the shell check waits for its input: half of Codex's timeout
+   for the hook (CODEX_SHELL_HOOK_TIMEOUT_SECONDS), so that a stalled input
+   gets a deny before Codex gives up on the hook and runs the command. */
+const CODEX_SHELL_INPUT_MS = 5_000;
+
+/* The argument cowork-hook takes for the shell check. */
+export const CODEX_SHELL_HOOK_ARG = 'codex-shell';
+
+/* The shell check's answer to the PreToolUse input on `input`, as the JSON
+   Codex reads, or undefined to let the command run. It reads no file and
+   no socket. An input it can't read in time is denied, since Codex runs the
+   command when a hook fails. */
+export async function runCodexShellHook(input: Readable, waitMs = CODEX_SHELL_INPUT_MS): Promise<string | undefined> {
+  /* Loaded here, so that a Claude hook's cold start never loads the shell reader. */
+  const { codexShellHookAnswer, UNCHECKED_DENY } = await import('./codex-shell-check');
+  const timer = setTimeout(() => input.destroy(), waitMs);
+  let body: string;
+  try {
+    body = (await readBounded(input, true)).toString('utf8');
+  } catch {
+    return JSON.stringify(UNCHECKED_DENY);
+  } finally {
+    clearTimeout(timer);
+  }
+  const answer = codexShellHookAnswer(body);
+  return answer === null ? undefined : JSON.stringify(answer);
+}
+
+if (typeof require !== 'undefined' && typeof module !== 'undefined' && require.main === module) {
+  const [harness, folder] = process.argv.slice(2);
+  // A relay connection can fail before stdin is read. Include the time the
+  // native client already spent connecting when it execs this fallback.
+  const launchTime = Number(process.env.COWORK_HOOK_START_MS);
+  const startedAt = launchTime > 0 ? Math.min(0, performance.now() - (Date.now() - launchTime)) : 0;
+  if (harness === CODEX_SHELL_HOOK_ARG && folder === undefined) {
+    process.stdout.on('error', () => { /* Codex stopped waiting. */ });
+    void runCodexShellHook(process.stdin).then((answer) => {
+      if (answer !== undefined) process.stdout.write(answer);
+    });
+  } else if (harness === 'codex' && folder) {
+    process.stdout.on('error', () => { /* Codex disconnected. */ });
+    void runCodexHook(folder, codexHookCredential(), process.stdin, startedAt).then(body => {
+      if (body !== undefined) process.stdout.write(body);
+    });
+  } else if (harness === 'claude' && folder) {
+    process.stdout.on('error', () => { /* The waiting harness disconnected. */ });
+    void runClaudeHook(folder, process.stdin, startedAt).then(body => {
+      if (body !== undefined) process.stdout.write(body);
+    });
+  }
+}

@@ -3,7 +3,7 @@ import { projectLabel } from '../lib/projectLabel';
 import Ico from './Icons';
 import { ComposerFrame } from './chat/ComposerFrame';
 import { Spinner, Tooltip } from './ui';
-import { ToggleGroup } from './ui/ToggleGroup';
+import { ChatHarnessMenu, chatHarnessPickerEnabled } from '../factory/harness/ChatHarnessMenu';
 import ProjectPicker from './ProjectPicker';
 import {
   parseFences,
@@ -26,10 +26,9 @@ import ProviderIcon from './ProviderIcon.jsx';
 import { useFileDrop, FileDropOverlay, extractClipboardFiles } from '../lib/useFileDrop';
 import { renameClipboardImages } from '../lib/clipboardImageName';
 import { AttachmentChip } from './AttachmentChip';
-import { useSkills } from '../lib/skillsStore';
+import { useSkillNames, useSkills } from '../lib/skillsStore';
 import { useDraft } from '../hooks/useDraft';
 import { joinDictated, useDictation } from '../lib/voice/useDictation';
-import { host } from '../../platform/host';
 import { PLATFORM_UI } from '../../lib/deployment';
 import { modelPickerMode, operatorEffortLevels } from '../../lib/modelPicker';
 import UsageBar from './UsageBar';
@@ -201,6 +200,9 @@ export default function Composer({
   // is only about locking the project, not the model.
   modelReadOnly = metaReadOnly,
   hideMeta = false,
+  /** Leaves out the usage bar above the box, for a surface that does not
+      spend the Cowork chat's usage (Factory's coordinator panel). */
+  hideUsage = false,
   // Quiet text beside the fixed project pill, such as the project page's
   // "· Created by you · <date>". Only the read-only pill takes it.
   metaTrailing = null,
@@ -292,21 +294,6 @@ export default function Composer({
   const docOutput = docsEnabled && docPick === surface;
   const setDocOutput = (on) => setDocPick(on ? surface : null);
   const [codingHarness, setCodingHarness] = useState('anton');
-  // Detected but not gating: shown as a non-blocking hint on the Claude Code
-  // option rather than hiding the picker. A user should be able to configure
-  // coding mode (and see what it'd send) regardless of whether detection
-  // succeeded on this machine — the actual launch still surfaces a clear
-  // "command not found" in the opened terminal if the CLI truly isn't there.
-  const [claudeCodeInfo, setClaudeCodeInfo] = useState({ installed: false, path: null });
-
-  useEffect(() => {
-    if (!codingModeEnabled) return;
-    let cancelled = false;
-    host.detectClaudeCode().then((info) => {
-      if (!cancelled) setClaudeCodeInfo(info || { installed: false, path: null });
-    });
-    return () => { cancelled = true; };
-  }, [codingModeEnabled]);
   /** Project-picker menu state. The menu is a search-first picker:
       one input at the top filters the project list AND doubles as
       the "+ Create '<typed>'" entry when no results match — same
@@ -336,6 +323,7 @@ export default function Composer({
   const [slashIndex, setSlashIndex] = useState(0);
   const slashTokenStartRef = useRef(0);
   const { skills: allSkills } = useSkills();
+  const mentionNames = useSkillNames();
   const taRef = useRef(null);
   /** Mirror element for the source-mode highlight overlay. Sized and
       styled to match the textarea exactly so the overlay aligns with
@@ -428,22 +416,6 @@ export default function Composer({
     Promise.resolve(modelMeta.onRefresh()).catch(() => {});
   }, [modelMeta]);
 
-  // Which harnesses the pill offers — Settings → Coding Mode's per-harness
-  // enable flags, filtered live. Claude Code's detection hint (installed?)
-  // stays a non-blocking title tooltip, not a gate — see claudeCodeInfo above.
-  const harnessPickerOptions = useMemo(() => {
-    // Anton is always offered — the default agent, with no enable flag.
-    const opts = [{ value: 'anton', label: 'Anton' }];
-    if (harnessClaudeCodeEnabled) {
-      opts.push({
-        value: 'claude-code',
-        label: 'Claude-Code',
-        title: claudeCodeInfo.installed ? undefined : t('composer.claudeCodeNotDetected'),
-      });
-    }
-    return opts;
-  }, [harnessClaudeCodeEnabled, claudeCodeInfo.installed, t]);
-
   // Claude Code needs a real, concrete model for its `--model` flag — no
   // auto-routing concept in the CLI — so Model Router is hidden whenever
   // that harness is the one about to send. Computed once, reused by both
@@ -452,17 +424,14 @@ export default function Composer({
   // Requires harnessClaudeCodeEnabled too, not just a stale codingHarness
   // value — e.g. an admin disabling it after it was already selected must
   // not leave the composer still routing to it.
-  const isClaudeCode = codingModeEnabled && harnessClaudeCodeEnabled && codingHarness === 'claude-code';
+  const showHarnessPicker = chatHarnessPickerEnabled(codingModeEnabled, harnessClaudeCodeEnabled);
+  const isClaudeCode = showHarnessPicker && codingHarness === 'claude-code';
 
   // What actually gets sent (handleSend below) — never the raw codingHarness
   // state directly, so a pick that has since been disabled (an admin turned
   // Claude Code off between page loads) can't slip through and launch the
   // external CLI despite the toggle being off.
-  const effectiveHarness = !codingModeEnabled
-    ? 'anton'
-    : (harnessPickerOptions.some((o) => o.value === codingHarness)
-      ? codingHarness
-      : (harnessPickerOptions[0]?.value || 'anton'));
+  const effectiveHarness = isClaudeCode ? 'claude-code' : 'anton';
 
   // Effort levels the picked model advertises; null (no pill) when it has
   // none or the catalog hasn't loaded. The
@@ -754,7 +723,7 @@ export default function Composer({
     const currentProject = project?.name;
     const skillRows = (allSkills || [])
       .filter((s) => {
-        if (s.enabled === false) return false;
+        if (s.factoryOnly === true || s.enabled === false) return false;
         const skillProject = s.projects?.[0] || s.project;
         if (!skillProject) return true;
         return skillProject === currentProject;
@@ -780,14 +749,6 @@ export default function Composer({
     closeSlashTimerRef.current = setTimeout(closeSlash, 120);
   };
   useEffect(() => () => clearTimeout(closeSlashTimerRef.current), []);
-
-  // Known skill names — the overlay colours only "/<known-skill>" tokens (not
-  // arbitrary slashes like a file path), matching how the sent message tints
-  // mentions. Kept as a Set for O(1) membership in the highlighter.
-  const mentionNames = useMemo(
-    () => new Set((allSkills || []).map((s) => s.label).filter(Boolean)),
-    [allSkills],
-  );
 
   // Accept an item: actions run after stripping the "/frag" token; skills are
   // inserted as a plain "/slug " mention (no backticks). The overlay + the sent
@@ -1083,20 +1044,21 @@ export default function Composer({
   // On Plus or Pro, a pick the plan does not cover runs on the wallet, so its
   // bar speaks of the wallet rather than the plan's windows (ENG-4186).
   const pickCoveredByTier = modelMeta?.modelCoveredByTier?.[model?.id ?? model] ?? null;
+  // With hideUsage, no bar shows, so neither memo works anything out.
   const usageWarning = useMemo(
-    () => (hubUsage ? deriveComposerWarning(hubUsage.usage, {
+    () => (hubUsage && !hideUsage ? deriveComposerWarning(hubUsage.usage, {
       providerType: hubUsage.providerType, model, coveredByTier: pickCoveredByTier,
     }) : null),
-    [hubUsage, model, pickCoveredByTier],
+    [hubUsage, hideUsage, model, pickCoveredByTier],
   );
   // What the bar would say for ANY pick, not just the current one. Two things
   // read it: "healthy" for forgetting closed bars, and the height reservation
   // below.
   const anyPickWarning = useMemo(
-    () => (hubUsage?.usage?.reachable
+    () => (hubUsage?.usage?.reachable && !hideUsage
       ? deriveComposerWarning(hubUsage.usage, { providerType: hubUsage.providerType, model: null })
       : null),
-    [hubUsage],
+    [hubUsage, hideUsage],
   );
   // "Healthy" means nothing to WARN about for any pick, not merely that the
   // current paid model hides the free-token warnings.
@@ -1127,12 +1089,14 @@ export default function Composer({
         {/* Usage bar (ENG-1782): free tokens / balance running low, shown
             here rather than in the conversation so it is in view when the
             next task starts and never becomes part of the task history. */}
-        <UsageBar
-          warning={usageWarning}
-          isBillingOwner={!!hubUsage?.usage?.isBillingOwner}
-          usageKnown={usageHealthy}
-          onViewUsage={onOpenSettings ? () => onOpenSettings('usage') : null}
-        />
+        {!hideUsage && (
+          <UsageBar
+            warning={usageWarning}
+            isBillingOwner={!!hubUsage?.usage?.isBillingOwner}
+            usageKnown={usageHealthy}
+            onViewUsage={onOpenSettings ? () => onOpenSettings('usage') : null}
+          />
+        )}
         <ComposerFrame className={`composer-wrap${inFence ? ' in-fence' : ''}`} focused={focused}>
 
           {/* "/" slash-command menu — anchored to composer-wrap so it appears
@@ -1688,7 +1652,7 @@ export default function Composer({
                 menuLabel={t('composer.model.effort')}
               />
             )}
-            {operatorPicker && !modelReadOnly && operatorLevels.length > 0 && (
+            {!modelControl && operatorPicker && !modelReadOnly && operatorLevels.length > 0 && (
               <Select
                 value={operatorLevels.includes(effort) ? effort : MODEL_DEFAULT_VALUE}
                 onValueChange={(value) => onEffortChange?.(value === MODEL_DEFAULT_VALUE ? '' : value)}
@@ -1829,28 +1793,7 @@ export default function Composer({
             </>
           )}
 
-          {/* Coding mode (MVP): the harness choice itself still gates on the
-              setting — offering it at all only makes sense once it's turned
-              on. Options come from Settings → Coding Mode's per-harness
-              enable flags (harnessPickerOptions above), not a fixed list —
-              e.g. Claude Code disappears entirely once its toggle is off.
-              Model selection above applies regardless of which harness is
-              picked. Desktop-only regardless of the setting's value: it's
-              an account-wide setting, so a web session for the same account
-              would otherwise still see the option — launching a terminal
-              is an Electron capability the web build has no equivalent
-              for. A ToggleGroup, not a dropdown — a segmented toggle reads
-              better for a small choice. Hidden when Anton is the only
-              option: a one-item toggle cannot do anything. */}
-          {codingModeEnabled && !host.isWeb && harnessPickerOptions.length > 1 && (
-            <ToggleGroup
-              value={codingHarness}
-              onValueChange={setCodingHarness}
-              aria-label={t('composer.chooseHarness')}
-              size="sm"
-              options={harnessPickerOptions}
-            />
-          )}
+          {showHarnessPicker && <ChatHarnessMenu wrapper={wrapRef} value={codingHarness} onChange={setCodingHarness} />}
           {/* Opposite the project picker: Home's Cowork | Compare | Code
               switch while the sidebar is folded (ENG-4923). */}
           {metaEnd && <span className="ml-auto inline-flex">{metaEnd}</span>}

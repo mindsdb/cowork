@@ -120,7 +120,7 @@ describe('a comment made on the shared page', () => {
   });
 });
 
-describe('the inbox and the page', () => {
+describe('the Comments panel and the page', () => {
   const threads = [
     { id: 'general', selector: null, status: 'open' },
     { id: 'here', selector: docCommentSelector({ tab: 't_1', blockIds: ['b_1'] }), status: 'open' },

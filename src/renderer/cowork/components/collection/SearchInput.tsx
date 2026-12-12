@@ -17,6 +17,7 @@ export interface SearchInputProps {
   ariaLabel?: string;
   /** Shortcut hint; "" or null hides it. */
   shortcut?: string | null;
+  disabled?: boolean;
 }
 
 export function SearchInput({
@@ -26,6 +27,7 @@ export function SearchInput({
   placeholder: placeholderProp,
   ariaLabel: ariaLabelProp,
   shortcut = '⌘K',
+  disabled,
 }: SearchInputProps) {
   const { t } = useTranslation('library');
   const placeholder = placeholderProp ?? t('collection.search');
@@ -38,6 +40,7 @@ export function SearchInput({
       value={value || ''}
       onChange={(next) => onChange?.(next)}
       placeholder={placeholder}
+      disabled={disabled}
       leading={Ico.search(14)}
       trailing={shortcut && <Kbd>{shortcut}</Kbd>}
       wrapperClassName="flex-[0_1_320px] min-w-[220px]"

@@ -1,0 +1,122 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  ENGINEER_HARNESSES,
+  FACTORY_COVERAGE_PATH,
+  HARNESSES,
+  LAUNCH_PATHS,
+  MAKERS,
+  TELEMETRY_STATES,
+  TURN_SOURCES,
+  parseFactoryCoverage,
+} from './coverage';
+import { parseHealthSnapshot } from './snapshot';
+
+const SESSION = {
+  session_id: 's-1',
+  harness: 'claude_code',
+  name: 'Start work',
+  flow_agent: 'start_work',
+  work_item_id: 'wi-1',
+  state: 'working',
+  watch_level: 'full',
+  last_signal_at: '2026-12-08T15:42:00Z',
+};
+
+/* A group that parses; each failure case below changes one field. */
+const ANTON_GROUP = {
+  agent: 'anton', user_id: 'u-1', launch_path: 'anton', source: 'anton', turns: 1, turns_with_requests: 0, incomplete_turns: 0,
+};
+
+describe('the coverage contract', () => {
+  it('mirrors the sidecar contract module, value for value', () => {
+    /* cowork-server's tests/factory/test_factory_coverage_contract.py pins
+       the same values on the other side. */
+    expect(FACTORY_COVERAGE_PATH).toBe('/factory/coverage');
+    expect(TELEMETRY_STATES).toEqual(['on', 'off_user_exporter', 'off_nothing_arriving', 'codex_not_arriving', 'not_used']);
+    expect(LAUNCH_PATHS).toEqual(['claude_own_login', 'claude_mindshub', 'codex_tab', 'codex_engine', 'anton']);
+    expect(TURN_SOURCES).toEqual(['hook', 'engine', 'anton', 'agent_view']);
+    expect(MAKERS).toEqual(['session', 'subagent', 'workflow']);
+    /* Harness in cowork/factory/ask_records.py, which asks use too. */
+    expect(HARNESSES).toEqual(['claude_code', 'codex_tab', 'codex_engine', 'anton']);
+    /* EngineerCount.harness in cowork/factory/schemas.py. */
+    expect(ENGINEER_HARNESSES).toEqual(['claude_code', 'codex', 'anton']);
+  });
+
+  it('reads a full body, with two groups apart only by their user', () => {
+    const body = {
+      groups: [{
+        agent: 'claude_code', user_id: 'u-1', launch_path: 'claude_own_login', harness_version: '2.1.322', source: 'hook',
+        turns: 4, turns_with_requests: 0, incomplete_turns: 1, requests_by_maker: {},
+      }, {
+        agent: 'claude_code', user_id: 'u-2', launch_path: 'claude_own_login', harness_version: '2.1.322', source: 'hook',
+        turns: 10, turns_with_requests: 10, incomplete_turns: 0, requests_by_maker: { session: 31, subagent: 6 },
+      }],
+      engineers: [{ harness: 'codex', engineers: 1, per_path: { codex_engine: 1, codex_tab: 0 } }],
+      sessions: [{ session_id: 's-1', hook_turn_share: 0.98, telemetry: 'off_user_exporter' }],
+    };
+
+    expect(parseFactoryCoverage(body)).toEqual(body);
+  });
+
+  it('reads missing lists as empty and a missing version as null', () => {
+    expect(parseFactoryCoverage({})).toEqual({ groups: [], engineers: [], sessions: [] });
+    expect(parseFactoryCoverage({
+      groups: [{ agent: 'anton', user_id: 'u-1', launch_path: 'anton', source: 'anton', turns: 1, turns_with_requests: 1, incomplete_turns: 0 }],
+    })?.groups[0]).toMatchObject({ harness_version: null, requests_by_maker: {} });
+  });
+
+  it.each([
+    ['an unknown telemetry code', { sessions: [{ session_id: 's', hook_turn_share: 0.5, telemetry: 'maybe' }] }],
+    ['a share above one', { sessions: [{ session_id: 's', hook_turn_share: 1.5, telemetry: 'on' }] }],
+    ['a negative count', { groups: [{ ...ANTON_GROUP, turns: -1 }] }],
+    ['an unknown maker', { groups: [{ ...ANTON_GROUP, requests_by_maker: { robot: 1 } }] }],
+    ['a group without a user', { groups: [{ ...ANTON_GROUP, user_id: undefined }] }],
+    ['a group with an empty user', { groups: [{ ...ANTON_GROUP, user_id: '' }] }],
+    ['an unknown harness', { groups: [{ ...ANTON_GROUP, agent: 'gemini' }] }],
+    ['an unknown engineer harness', { engineers: [{ harness: 'codex_tab', engineers: 1 }] }],
+    ['a list that is an object', { sessions: {} }],
+    ['a body that is not an object', []],
+  ])('reads %s as a failed read, never as no data', (_case, body) => {
+    expect(parseFactoryCoverage(body)).toBeNull();
+  });
+
+  it('reads the group the failure cases start from', () => {
+    expect(parseFactoryCoverage({ groups: [ANTON_GROUP] })?.groups).toHaveLength(1);
+  });
+});
+
+describe('the state snapshot parts', () => {
+  it('reads a snapshot with no sessions or work items part as both left out', () => {
+    expect(parseHealthSnapshot({ as_of_seq: 4, epoch: 1, open_asks: [] })).toEqual({ agents: null, workItemTitles: null });
+  });
+
+  it('reads open agents and work item titles', () => {
+    const parsed = parseHealthSnapshot({
+      as_of_seq: 4,
+      epoch: 1,
+      sessions: [SESSION, { ...SESSION, session_id: 's-2', state: 'done' }],
+      work_items: [{ id: 'wi-1', title: 'Add retry to the sync job', state: 'in_progress' }],
+    });
+
+    expect(parsed?.agents).toEqual([{
+      session_id: 's-1', harness: 'claude_code', name: 'Start work', work_item_id: 'wi-1',
+      state: 'working', watch_level: 'full', last_signal_at: '2026-12-08T15:42:00Z',
+    }]);
+    expect(parsed?.workItemTitles?.get('wi-1')).toBe('Add retry to the sync job');
+  });
+
+  it('reads an empty sessions part as no open agents, not as a left-out part', () => {
+    expect(parseHealthSnapshot({ sessions: [] })?.agents).toEqual([]);
+  });
+
+  it.each([
+    ['an unknown watch level', { sessions: [{ ...SESSION, watch_level: 'some' }] }],
+    ['an unknown state', { sessions: [{ ...SESSION, state: 'sleeping' }] }],
+    ['an unknown harness', { sessions: [{ ...SESSION, harness: 'gemini' }] }],
+    ['a bad timestamp', { sessions: [{ ...SESSION, last_signal_at: 'yesterday' }] }],
+    ['a work item without a title', { sessions: [], work_items: [{ id: 'wi-1' }] }],
+  ])('reads %s as a failed read', (_case, body) => {
+    expect(parseHealthSnapshot(body)).toBeNull();
+  });
+});

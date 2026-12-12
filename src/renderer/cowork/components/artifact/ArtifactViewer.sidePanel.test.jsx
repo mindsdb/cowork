@@ -1,4 +1,4 @@
-// The comments inbox and Stats share one side panel. Stats is the third
+// The Comments panel and Stats share one side panel. Stats is the third
 // viewer layer (ENG-4455): Live edit, Comments and Stats are exclusive tabs on
 // the panel rail, and comment mode is off while Stats is open.
 
@@ -86,13 +86,13 @@ vi.mock('./ArtifactViewerBody', () => ({
       <output
         data-testid="panels"
         data-comments={String(!!review.open)}
-        data-inbox={String(!!(review.open && review.inboxOpen))}
+        data-comments-panel={String(!!(review.open && review.commentsPanelOpen))}
         data-stats={String(!!stats?.open)}
       />
-      <button type="button" onClick={() => review.setInboxOpen(true)}>Open inbox</button>
+      <button type="button" onClick={() => review.setCommentsPanelOpen(true)}>Open Comments panel</button>
       {/* The same calls CommentsToolbar and CommentsPanel make. */}
-      <button type="button" onClick={() => review.setInboxOpen((v) => !v)}>Toggle inbox</button>
-      <button type="button" onClick={() => review.setInboxOpen(false)}>Close inbox</button>
+      <button type="button" onClick={() => review.setCommentsPanelOpen((v) => !v)}>Toggle Comments panel</button>
+      <button type="button" onClick={() => review.setCommentsPanelOpen(false)}>Close Comments panel</button>
       <button type="button" onClick={() => stats.onClose()}>Close stats</button>
     </>
   ),
@@ -191,16 +191,16 @@ describe('ArtifactViewer side panel', () => {
     expect(screen.getByRole('button', { name: 'Stats' })).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('turns comment mode and the inbox off when Stats opens', async () => {
+  it('turns comment mode and the Comments panel off when Stats opens', async () => {
     renderViewer();
     await settle();
     click('Comments');
-    click('Open inbox');
-    expect(panels()).toMatchObject({ comments: 'true', inbox: 'true', stats: 'false' });
+    click('Open Comments panel');
+    expect(panels()).toMatchObject({ comments: 'true', commentsPanel: 'true', stats: 'false' });
 
     click('Stats');
 
-    expect(panels()).toMatchObject({ comments: 'false', inbox: 'false', stats: 'true' });
+    expect(panels()).toMatchObject({ comments: 'false', commentsPanel: 'false', stats: 'true' });
     expect(layerMock.exitMode).toHaveBeenCalled();
   });
 
@@ -214,17 +214,17 @@ describe('ArtifactViewer side panel', () => {
     expect(panels()).toMatchObject({ comments: 'true', stats: 'false' });
   });
 
-  it('closes Stats when the inbox opens', async () => {
+  it('closes Stats when the Comments panel opens', async () => {
     renderViewer();
     await settle();
     click('Stats');
 
-    click('Open inbox');
+    click('Open Comments panel');
 
     expect(panels().stats).toBe('false');
   });
 
-  it("opens Comments with its inbox and closes Stats on setMode('review')", async () => {
+  it("opens the comment controls and panel after closing Stats on setMode('review')", async () => {
     renderViewer();
     await settle();
     click('Stats');
@@ -232,7 +232,7 @@ describe('ArtifactViewer side panel', () => {
     click('Review mode');
     await settle();
 
-    expect(panels()).toMatchObject({ comments: 'true', inbox: 'true', stats: 'false' });
+    expect(panels()).toMatchObject({ comments: 'true', commentsPanel: 'true', stats: 'false' });
   });
 
   it("turns Comments off for Source: setMode('edit') turns Source on and closes Comments", async () => {
@@ -243,7 +243,7 @@ describe('ArtifactViewer side panel', () => {
     click('Edit mode');
     await settle();
 
-    expect(panels()).toMatchObject({ comments: 'false', inbox: 'false', stats: 'false' });
+    expect(panels()).toMatchObject({ comments: 'false', commentsPanel: 'false', stats: 'false' });
   });
 
   it('loads stats only while the panel is open', async () => {
@@ -268,37 +268,37 @@ describe('ArtifactViewer side panel', () => {
     expect(panels().stats).toBe('false');
   });
 
-  it('toggles the inbox through an updater without touching Stats', async () => {
+  it('toggles the Comments panel through an updater without touching Stats', async () => {
     renderViewer();
     await settle();
     click('Comments');
-    // Comments opens with its inbox.
-    expect(panels()).toMatchObject({ comments: 'true', inbox: 'true', stats: 'false' });
+    // The Comments tab opens the toolbar and panel.
+    expect(panels()).toMatchObject({ comments: 'true', commentsPanel: 'true', stats: 'false' });
 
-    click('Toggle inbox');
-    expect(panels()).toMatchObject({ comments: 'true', inbox: 'false', stats: 'false' });
-    click('Toggle inbox');
-    expect(panels()).toMatchObject({ comments: 'true', inbox: 'true', stats: 'false' });
-    click('Toggle inbox');
+    click('Toggle Comments panel');
+    expect(panels()).toMatchObject({ comments: 'true', commentsPanel: 'false', stats: 'false' });
+    click('Toggle Comments panel');
+    expect(panels()).toMatchObject({ comments: 'true', commentsPanel: 'true', stats: 'false' });
+    click('Toggle Comments panel');
 
     click('Stats');
-    click('Close inbox');
-    expect(panels()).toMatchObject({ comments: 'false', inbox: 'false', stats: 'true' });
+    click('Close Comments panel');
+    expect(panels()).toMatchObject({ comments: 'false', commentsPanel: 'false', stats: 'true' });
   });
 
-  it('keeps the comments inbox open across a viewer close', async () => {
+  it('keeps the Comments panel open across a viewer close', async () => {
     const props = { onClose: vi.fn(), onChange: vi.fn(), artifact: CARD };
     const view = render(<ArtifactViewer {...props} open />);
     await settle();
     click('Comments');
-    click('Open inbox');
+    click('Open Comments panel');
 
     view.rerender(<ArtifactViewer {...props} open={false} />);
     await settle();
     view.rerender(<ArtifactViewer {...props} open />);
     await settle();
 
-    expect(panels()).toMatchObject({ comments: 'true', inbox: 'true' });
+    expect(panels()).toMatchObject({ comments: 'true', commentsPanel: 'true' });
   });
 
   it('closes Stats when the artifact stops being published', async () => {
@@ -424,7 +424,7 @@ describe('ArtifactViewer stats analytics', () => {
     const view = render(<ArtifactViewer {...props} open commentsRequest={{}} />);
     await settle();
 
-    expect(panels()).toMatchObject({ comments: 'true', inbox: 'true', stats: 'false' });
+    expect(panels()).toMatchObject({ comments: 'true', commentsPanel: 'true', stats: 'false' });
     expect(screen.getByRole('button', { name: 'Comments' })).toHaveAttribute('aria-pressed', 'true');
     expect(window.localStorage.getItem('cowork.artifactViewer.layers.v1')).toBeNull();
 
@@ -433,7 +433,7 @@ describe('ArtifactViewer stats analytics', () => {
     view.rerender(<ArtifactViewer {...props} open />);
     await settle();
 
-    expect(panels()).toMatchObject({ comments: 'false', inbox: 'false' });
+    expect(panels()).toMatchObject({ comments: 'false', commentsPanel: 'false' });
   });
 });
 

@@ -36,6 +36,11 @@ export const HANDOFF_PROTOCOL = 2;
    from desktop main, and not from a frame, a page or a process on the machine. */
 export const WINDOW_PROOF_HEADER = 'X-Cowork-Window-Proof';
 
+/* Mirrored by cowork/factory/contract.py. Desktop main adds this alongside the
+   window proof for a work item edit (a PATCH) or a new Library page (a POST)
+   while the session owns the running Factory store. */
+export const FACTORY_SIGNED_IN_HEADER = 'X-Cowork-Factory-Signed-In';
+
 /* The prefix on the one line cowork-server prints when it refuses to start,
    for example over a launch hand-off that is missing, late or malformed.
    cowork-server's cowork/app_secret.py mirrors it as SERVER_REFUSAL_PREFIX. */

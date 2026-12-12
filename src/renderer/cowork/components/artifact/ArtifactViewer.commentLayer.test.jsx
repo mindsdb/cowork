@@ -131,7 +131,7 @@ describe('ArtifactViewer comment layer', () => {
     expect(bodyMock.urls).toHaveLength(2);
   });
 
-  // The Comments tab counts what is still to review, as an inbox does.
+  // The Comments tab counts what is still to review.
   it('badges the Comments tab with the open comments, not resolved or dismissed ones', async () => {
     publishMock.key = KEY;
     commentsMock.threads = [

@@ -76,7 +76,42 @@
   "deleteTask": {
     "title": "Excluir esta tarefa?",
     "message": "O histórico da conversa e as células do scratchpad desta tarefa serão removidos. Isso não pode ser desfeito.",
-    "failed": "Não foi possível excluir este chat. Ele voltou para sua lista; tente novamente."
+    "failed": "Não foi possível excluir este chat. Ele voltou para sua lista; tente novamente.",
+    "checkingWork": "Verificando se o worktree da tarefa tem trabalho que a exclusão perderia…",
+    "checkFailed": "O Cowork não conseguiu verificar se o worktree da tarefa tem trabalho não salvo: {reason}",
+    "notAWorktree": "O Git não trata {path} como um worktree, então excluir a tarefa remove essa pasta e tudo o que há nela.",
+    "gitFailed": "O Git informou um erro.",
+    "updateDesktopToCheck": "Atualize o app para desktop para verificar o worktree desta tarefa. Até lá, excluir a tarefa deixa o worktree e o branch dela no seu projeto.",
+    "uncommitted": "{count, plural, one {A exclusão remove # alteração não confirmada no worktree da tarefa:} other {A exclusão remove # alterações não confirmadas no worktree da tarefa:}}",
+    "unheldCommits": "{count, plural, one {A exclusão remove # commit que nenhum outro branch contém:} other {A exclusão remove # commits que nenhum outro branch contém:}}",
+    "removesWorktreeAndBranch": "A exclusão também remove o worktree {worktree} e o branch {branch} dela.",
+    "removesWorktree": "A exclusão também remove o worktree {worktree} dela.",
+    "removesBranch": "A exclusão também remove o branch {branch} dela.",
+    "ignored": "{count, plural, one {O worktree dela também contém # arquivo ou pasta que o Git ignora:} other {O worktree dela também contém # arquivos ou pastas que o Git ignora:}}",
+    "andMore": "e mais {count}",
+    "worktreeNotRemoved": "A tarefa foi excluída, mas o Cowork não conseguiu remover o worktree {worktree} dela. O worktree e o branch {branch} ficam no seu projeto.",
+    "worktreeNotRemovedNoBranch": "A tarefa foi excluída, mas o Cowork não conseguiu remover o worktree {worktree} dela, que fica no seu projeto.",
+    "worktreeAndBranchNotRemoved": "A tarefa foi excluída, mas o Cowork não conseguiu remover o worktree nem o branch {branch} dela.",
+    "cleanupStopped": "A tarefa foi excluída, mas o Cowork não conseguiu terminar de limpar o que ela deixou.",
+    "notAWorktreeKept": "O Git não trata {path} como um worktree, então o Cowork deixou essa pasta onde estava.",
+    "stillRunning": "O Claude Code não parou a tempo, então o Cowork deixou tudo como estava.",
+    "branchNotRemoved": "A tarefa foi excluída, mas o Cowork não conseguiu remover o branch {branch} dela.",
+    "keptBranchUnheld": "{count, plural, one {A tarefa foi excluída, mas o Cowork manteve o branch {branch} dela, porque ele contém # commit que nenhum outro branch tem.} other {A tarefa foi excluída, mas o Cowork manteve o branch {branch} dela, porque ele contém # commits que nenhum outro branch tem.}}",
+    "keptNewWork": "A tarefa foi excluída, mas o Cowork manteve o worktree {worktree} e o branch {branch} dela, porque surgiu trabalho novo depois que você confirmou.",
+    "keptNewWorkWorktree": "A tarefa foi excluída, mas o Cowork manteve o worktree {worktree} dela, porque surgiu trabalho novo depois que você confirmou.",
+    "keptNewWorkBranch": "A tarefa foi excluída, mas o Cowork manteve o branch {branch} dela, porque surgiu trabalho novo depois que você confirmou.",
+    "keptChanges": "{count, plural, one {# arquivo novo ou alterado: {paths}.} other {# arquivos novos ou alterados: {paths}.}}",
+    "keptIgnored": "{count, plural, one {# arquivo ou pasta novo que o Git ignora: {paths}.} other {# arquivos ou pastas novos que o Git ignora: {paths}.}}",
+    "keptCommits": "{count, plural, one {# commit que nenhum outro branch contém: {commits}.} other {# commits que nenhum outro branch contém: {commits}.}}",
+    "keptCommitCount": "{count, plural, one {# commit que nenhum outro branch contém.} other {# commits que nenhum outro branch contém.}}",
+    "leftForUpdate": "A tarefa foi excluída. O worktree e o branch dela ficam no seu projeto até você atualizar o app para desktop."
+  },
+  "codingFolder": {
+    "link": "O Cowork não vai usar {path}, porque é um link.",
+    "missingProject": "A pasta do projeto {path} não existe.",
+    "notAFolder": "O Cowork não vai usar {path}, porque não é uma pasta.",
+    "badTaskId": "O Cowork não pode usar o ID da tarefa \"{path}\" como nome de pasta.",
+    "badProjectPath": "O Cowork não pode usar \"{path}\" como pasta do projeto, porque não é um caminho completo."
   },
   "deleteTurn": {
     "title": "Excluir esta troca?",
@@ -247,7 +282,8 @@
       "incompatible": "O backend respondeu normalmente, mas é uma versão antiga incompatível; pode não haver log de erros.",
       "credentialClear": "O backend parou antes de escrever o motivo, então não há log para enviar.",
       "default": "Nenhum log foi capturado ainda, então não há nada para enviar."
-    }
+    },
+    "crashLog": "Saída do backend que parou às {time}"
   },
   "restartConfirm": {
     "confirm": "Reiniciar mesmo assim",
@@ -255,7 +291,9 @@
     "unknownTitle": "Reiniciar agora?",
     "unknownBody": "O Cowork não consegue saber se há tarefas em andamento. Reiniciar interrompe todas as tarefas em andamento.",
     "title": "Interromper {count, plural, one {# tarefa em andamento} other {# tarefas em andamento}} e reiniciar?",
-    "body": "Reiniciar interrompe as tarefas no meio da resposta. Você pode reiniciar depois em Configurações ou no aviso de atualização."
+    "body": "Reiniciar interrompe as tarefas no meio da resposta. Você pode reiniciar depois em Configurações ou no aviso de atualização.",
+    "terminalJobsTitle": "Reiniciar agora?",
+    "terminalJobs": "{count, plural, one {Uma aba do terminal está executando um comando. Reiniciar o interrompe.} other {# abas do terminal estão executando um comando. Reiniciar os interrompe.}}"
   },
   "bootStatus": {
     "downloading": "Baixando a atualização mais recente…",

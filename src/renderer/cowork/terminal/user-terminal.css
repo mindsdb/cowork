@@ -1,0 +1,280 @@
+/* The Terminal panel: a header with the tabs, New terminal, the folder menu
+   and Hide, over the active tab's terminal. The resize handle above it draws
+   its top line. */
+.user-terminal {
+  position: relative;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-0);
+}
+
+/* In Cowork and Code, the panel sits under the main area, below its resize
+   handle, at the height the handle sets. The main area's content can run far
+   taller than the window, and a frame that shrank beside it would shrink in
+   proportion, down past its header, so the frame keeps its height. A cap
+   keeps room for the main area in a short window, and the panel gives way
+   inside the capped frame. */
+.user-terminal-dock {
+  min-height: 0;
+  max-height: calc(100% - 120px);
+  flex: none;
+  display: flex;
+  flex-direction: column;
+}
+.user-terminal-dock > .user-terminal { height: var(--user-terminal-height); flex: 0 1 auto; }
+
+/* In Factory's Terminal slot, the slot sets the height. */
+.user-terminal-slot { height: 100%; display: flex; flex-direction: column; }
+.user-terminal-slot > .user-terminal { flex: 1 1 auto; }
+
+/* Dark draws the panel on the window's own navy; no token holds it. */
+body[data-theme="dark"] .user-terminal {
+  background: #0a1426;
+}
+
+.user-terminal__header {
+  height: 38px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px 0 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.user-terminal__title {
+  margin-right: 8px;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.user-terminal__tabs {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.user-terminal__tabs.is-cut-start {
+  mask-image: linear-gradient(to right, transparent, #000 24px);
+}
+
+.user-terminal__tabs.is-cut-end {
+  mask-image: linear-gradient(to left, transparent, #000 24px);
+}
+
+.user-terminal__tabs.is-cut-start.is-cut-end {
+  mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+}
+
+.user-terminal__tab {
+  max-width: 220px;
+  height: 26px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 6px;
+  color: var(--ink-3);
+}
+
+.user-terminal__tab.is-active {
+  background: var(--surface-3);
+  color: var(--ink);
+}
+
+.user-terminal__tab-select {
+  min-width: 0;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px 0 10px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 500 12.5px var(--font-sans);
+  white-space: nowrap;
+  cursor: default;
+}
+
+/* A long name or folder ends in an ellipsis; the tab's title holds it whole. */
+.user-terminal__tab-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.user-terminal__rename {
+  width: 160px;
+  height: 24px;
+  margin: 0 2px 0 4px;
+  padding: 0 6px;
+  border: 1px solid var(--accent);
+  border-radius: 5px;
+  outline: none;
+  background: var(--surface-0);
+  color: var(--ink);
+  font: 500 12.5px var(--font-sans);
+}
+
+/* Menu draws a heading as its caller styles it: here a small grey label. */
+.user-terminal__menu-heading {
+  color: var(--ink-3);
+  font: 600 11.5px var(--font-sans);
+}
+
+.user-terminal__exited {
+  color: var(--danger);
+  font-size: 11px;
+}
+
+.user-terminal__icon-btn {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--ink-3);
+}
+
+.user-terminal__tab > .user-terminal__icon-btn {
+  margin-right: 6px;
+}
+
+.user-terminal__icon-btn:hover,
+.user-terminal__hide:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.user-terminal__hide {
+  height: 26px;
+  margin-left: auto;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink-2);
+  font: 400 12.5px var(--font-sans);
+}
+
+.user-terminal__hide kbd {
+  color: var(--ink-3);
+  font: inherit;
+  font-size: 11.5px;
+}
+
+.user-terminal__body {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.user-terminal__screen {
+  min-height: 0;
+  flex: 1;
+  padding: 0;
+  overflow: hidden;
+}
+
+/* The padding sits on xterm's own element, which the fit subtracts, so every
+   row, and the scrollbar, fit inside the screen. */
+.user-terminal__screen .xterm {
+  padding: 12px 16px;
+}
+
+.user-terminal__screen .xterm-viewport {
+  background-color: transparent !important;
+}
+
+/* While a new tab opens, its label stands alone: xterm's rows, and the
+   cursor on them, stay hidden until the shell runs. The label sits where
+   the first row starts, inside xterm's padding. */
+.user-terminal__screen.is-opening .xterm-rows {
+  visibility: hidden;
+}
+
+.user-terminal__opening {
+  position: absolute;
+  top: 12px;
+  left: 16px;
+  color: var(--ink-3);
+  font: 400 13px/1.6 var(--font-mono);
+  pointer-events: none;
+}
+
+/* A load state in the panel: its message, a line under it, then its button,
+   stacked at the top left where a terminal's first line starts. */
+.user-terminal__state {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 12px 16px;
+}
+
+.user-terminal__message {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.user-terminal__error {
+  color: var(--danger);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+/* A shell path can be long: it wraps inside the panel, never past it. */
+.user-terminal__detail {
+  max-width: 100%;
+  color: var(--ink-3);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.user-terminal__bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 16px;
+  border-top: 1px solid var(--line);
+}
+
+.user-terminal__program {
+  font: 400 12.5px var(--font-mono);
+  color: var(--ink);
+}
+
+/* One line under the header when a New terminal, rename or close fails, or a
+   new tab opens in the home folder instead. */
+.user-terminal__notice {
+  flex: none;
+  padding: 5px 16px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-2);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-terminal__notice.is-error {
+  color: var(--danger);
+}

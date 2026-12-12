@@ -1,0 +1,260 @@
+/* The tray's marks on the page. Electron paints the named highlights; the
+   classes stand in where the CSS Custom Highlight API is missing. */
+::highlight(library-tray) { background-color: color-mix(in srgb, var(--warning) 20%, transparent); }
+::highlight(library-tray-pending) { background-color: color-mix(in srgb, var(--accent) 30%, transparent); }
+.library-reader .library-tray { background: color-mix(in srgb, var(--warning) 12%, transparent); border-radius: 3px; }
+.library-reader .library-tray-pending { background: color-mix(in srgb, var(--accent) 18%, transparent); border-radius: 3px; }
+
+.library-reader[data-reader-tray] { position: relative; }
+
+/* Each mark's note number, an amber superscript at the mark's end, in a
+   layer beside the page's text that a selection never copies. The number
+   takes no room in the line, so it rises out of the way of the lowercase
+   letters and punctuation after the mark. paintMarkNumbers places the
+   number's box at the top of the line's glyph box and names its lift into
+   the line's leading in --library-tray-lift: the 0.17em puts the digits'
+   tops at the glyph box's top, and the lift raises them to 0.75px below
+   the line above, whatever the text's size and line height. A heading's
+   tight leading leaves the digits lower, over the tops of its capitals. */
+.library-tray-mark-numbers {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  overflow: visible;
+  pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.library-tray-mark-number {
+  position: absolute;
+  transform: translate(1px, calc(-0.17em - var(--library-tray-lift, 0px)));
+  color: var(--warning-text);
+  font: 600 10px/1 var(--font-body, inherit);
+  white-space: nowrap;
+}
+.library-reader[data-reader-tray]:focus { outline: none; }
+.library-reader[data-reader-tray]:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: -2px; }
+
+.library-tray-toolbar {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: var(--surface-2);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+.library-tray-toolbar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink);
+  font: 500 12.5px var(--font-body, inherit);
+  cursor: pointer;
+}
+.library-tray-toolbar button:hover, .library-tray-toolbar button:focus-visible { background: var(--surface-3); }
+.library-tray-toolbar .kbd { font-size: 10.5px; }
+
+.library-tray-note {
+  position: absolute;
+  z-index: 5;
+  display: grid;
+  gap: 8px;
+  width: 380px;
+  max-width: calc(100% - 16px);
+  box-sizing: border-box;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+}
+.library-tray-note__quote {
+  margin: 0;
+  padding-left: 8px;
+  border-left: 2px solid var(--accent);
+  color: var(--ink-2);
+  font: 12px var(--font-body, inherit);
+  overflow-wrap: anywhere;
+}
+.library-tray-note textarea {
+  min-height: 64px;
+  resize: vertical;
+  box-sizing: border-box;
+  padding: 8px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--ink);
+  font: 13px var(--font-body, inherit);
+}
+.library-tray-note__error { margin: 0; color: var(--danger); font: 500 12px var(--font-body, inherit); }
+.library-tray-note__actions { display: flex; justify-content: flex-end; }
+
+.library-tray-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: 9px;
+  background: var(--warning);
+  color: var(--surface);
+  font-size: 11px;
+  font-weight: 600;
+}
+/* On the dark theme's solid amber, the boards' near-black numerals. */
+body[data-theme="dark"] .library-tray-pill { color: #1a1300; }
+
+/* The tray's cyan for the note rows' actions: the accent a third of the way
+   to the ink, so a custom accent tints it too. The light theme's dark ink
+   darkens it; on the dark theme's light ink it comes out at about the
+   boards' cyan-300. */
+[data-tray] { --library-tray-cyan: color-mix(in srgb, var(--accent) 66%, var(--ink)); }
+
+.library-tray-tabs { gap: 4px; border: 0; }
+.library-tray-tabs [role="tab"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  font-size: 12.5px;
+}
+.library-tray-tabs [role="tab"][aria-selected="true"] { background: var(--surface-3); }
+.library-tray-tabs b { font-weight: 600; }
+
+.library-tray-row {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.library-tray-number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--warning-bg);
+  color: var(--warning-text);
+  font: 600 11px var(--font-body, inherit);
+}
+.library-tray-row[data-held] .library-tray-number { background: var(--surface-3); color: var(--ink-3); }
+.library-tray-actions { display: flex; gap: 12px; }
+.library-tray-actions button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--library-tray-cyan);
+  font: 500 12px var(--font-body, inherit);
+  cursor: pointer;
+}
+.library-tray-actions button:disabled { opacity: 0.45; cursor: default; }
+
+.library-tray-footer {
+  display: grid;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.library-tray-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--line-2);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 500 12.5px var(--font-body, inherit);
+  cursor: pointer;
+}
+.library-tray-picker[aria-expanded="true"] { border-color: var(--accent); }
+.library-tray-picker:disabled { opacity: 0.5; cursor: default; }
+/* The Send menu's option: the writer's name over its line, which wraps
+   inside the canonical Select's one-line label. Its inline-size
+   containment keeps the line out of the menu's width, so the menu stays at
+   the width TrayPanel gives it and the line wraps in it. The Select draws
+   the option's padding, its highlight and the menu around it. */
+.library-tray-option { display: grid; gap: 2px; white-space: normal; contain: inline-size; }
+
+.library-tray-sent {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+/* A returned or taken-back send's row, in the boards' amber attention
+   border (E-Sends-Back's .sdi.att, rgba(251,191,36,0.35) on the dark
+   theme's amber). */
+.library-tray-sent[data-attention] { border-color: color-mix(in srgb, var(--warning) 35%, transparent); }
+
+::highlight(library-tray-sent-passage) { text-decoration: underline dashed var(--accent); }
+.library-reader .library-tray-sent-passage { text-decoration: underline dashed var(--accent); }
+
+.library-reader-thread-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, min(32%, 210px));
+  column-gap: 8px;
+  padding-inline-end: 12px;
+}
+.library-reader-thread-layout > .library-reader-column { align-self: start; width: min(640px, calc(100% - 32px)); }
+.library-thread-margin { min-width: 0; padding-block-end: 24px; }
+.library-thread-stack, .library-thread-group { display: grid; align-content: start; gap: 8px; }
+.library-thread-group { margin-block-start: 8px; }
+.library-thread-group h3 { margin: 0; font-size: 13px; color: var(--ink-2); }
+.library-send-thread {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.library-send-thread:focus-visible { outline: 2px solid var(--accent); }
+.library-send-thread > blockquote {
+  margin: 0;
+  padding-inline-start: 8px;
+  border-inline-start: 2px solid var(--accent);
+  color: var(--ink-3);
+}
+.library-thread-answer { min-width: 0; overflow-x: auto; }
+.library-thread-answer > strong { color: var(--ink); }
+.library-thread-version {
+  justify-self: start;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  text-align: start;
+  text-decoration: underline;
+  cursor: pointer;
+}

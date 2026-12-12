@@ -424,6 +424,16 @@
     "backToSettings": "プロジェクト設定に戻る",
     "backToTask": "タスクに戻る"
   },
+  "projectMerge": {
+    "saveRemovalsFirst": "別のフォルダーやリポジトリを追加する前に、削除内容を保存してください。",
+    "repositories": "リポジトリ",
+    "addResources": "フォルダーまたはリポジトリを追加",
+    "noFolder": "フォルダー未選択",
+    "remove": "コード設定を削除",
+    "removeFailed": "Code の設定を削除できませんでした。",
+    "removeDescription": "リポジトリとコード設定を削除します。プロジェクト、チャット、フォルダーは保持されます。先にこのプロジェクトのコードタスクを削除してください。",
+    "notice": "{count, plural, other {# 件のコードプロジェクトが「プロジェクト」に追加されました}}"
+  },
   "projectActions": {
     "settings": "プロジェクト設定",
     "delete": "プロジェクトを削除",
@@ -1355,6 +1365,7 @@
   },
   "api": {
     "serviceStartFailed": "ローカルのCodeサービスを起動できませんでした。",
+    "serviceStopped": "ローカルのバックエンドを停止しました。再開するには、設定 › バックエンドで「バックエンドを起動」をクリックしてください。",
     "requestFailed": "コーディングのリクエストに失敗しました（{status}）",
     "outdatedBackend": "このデスクトップビルドは、コードモードに対応していない古いバックエンドに接続されています。対応するcowork-serverビルドでアプリを再起動してください。"
   },

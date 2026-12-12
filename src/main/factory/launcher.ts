@@ -1,0 +1,2929 @@
+import { createHash } from 'node:crypto';
+import { dirname } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
+import { diagnostic } from '../../shared/diagnostics';
+import {
+  COWORK_SESSION_FOLDER_ENV, isWorktreesFolderUnavailable,
+  CLAUDE_EFFORT_LEVELS, CODEX_START_LINE_SHELL, type FlowAgent,
+  type GoCheckAnswer,
+  type HostedHarness,
+  type HostedTabSpawned,
+  type HostedTabExit,
+  type CoworkTools,
+  type LaunchFailedReason,
+  type PluginSkill,
+  type RelaunchIntent,
+  type TelemetryChoice,
+} from '../../shared/factory-contract';
+import { makesBranch, type BranchCheckAnswer, type BranchTarget } from '../../shared/factory-branch';
+import { codexRecommendation, effectiveClaudeMode, type PermissionAgent } from '../../shared/factory-permission';
+import type {
+  CodexCheckout, EndAgentResult, ExtraFolderUnavailable, HeldBranch, HeldSetup, HostedAgentInfo, LaunchOptions, LaunchRefusal, LaunchResult,
+  ResumeFailure, ResumeResult, SetupAction, StartAgainIntent, StartAgainRow, TerminalChunk, TerminalPage, TerminalSize,
+} from '../../shared/factory-launch';
+import type { LaunchCheck, LaunchCheckContext } from '../../shared/factory-launch-checks';
+import {
+  WORKTREE_UNREACHABLE, writesCode, type WorktreeAuthority, type WorktreeCall, type WorktreeCallRefused, type WorktreeOpening,
+  type WorktreePreview, type WorktreeTarget,
+} from '../../shared/factory-worktree';
+import type { PtyHostForeground } from '../../shared/user-terminal';
+import type { ClaudeProcess } from './agent-list';
+import type { StopTerminal } from './agent-stop';
+import { buildAskRules } from './ask-rules';
+import type { FactoryBranch } from './branch';
+import type { LaunchPreflight } from './launch-checks';
+import { TERMINAL_ENV, withWorktreePorts } from './launch-env';
+import { relaunchNoReason, sidecarTakesCodexHome, type CallResult, type GoCheckNo, type LaunchClient, type TokenHashes } from './launch-client';
+import { ARGS_REFUSAL_REASONS, buildClaudeArgs, type ClaudeArgsInput, type UltracodeCarrier } from './launch-args';
+import {
+  buildCodexArgs, buildCodexResumeArgs, codexAskFirstArgs, codexTrustArgs, type CodexArgsResult, type CodexSessionInput,
+} from './codex-args';
+import {
+  codexCheckoutChecks, codexCheckoutConfigChecks, codexConfigChecks, type CodexFolderTrust, type CodexLaunchConfig, type CodexRefFolder,
+  type CodexTabFolder,
+} from './codex-config';
+import type { CodexRulesRequest, CodexRulesWrite } from './codex-rules';
+import type { CodexHookTrust, CodexHookTrustRequest } from './codex-hook-trust';
+import { autoModeDisabled, isLinearOrGitHubServer, scopedDefaultModes, type ClaudePermissionKeys } from './permission-keys';
+import {
+  buildMcpConfig,
+  buildPluginManifest,
+  buildTokensFile,
+  capabilityTokenHashes,
+  sessionFilePaths,
+  sessionFolderPath,
+  type CapabilityTokens,
+  type SessionFilePaths,
+  type SessionFolderContents,
+  type SessionFolderRewrite,
+  type SessionFolderWrite,
+} from './session-files';
+import { buildRelaunchArgs } from './resume-args';
+import type { TranscriptMode } from './transcript-mode';
+import { screenOf, type ScreenRead, type ScreenSnapshot, type ScreenUnread } from './claude-screen';
+import { buildSessionSettings, type SessionTelemetry } from './session-settings';
+import { TerminalBuffer } from './terminal-buffer';
+import { mayTakeBack, type EditorMode, type PromptInput, type RedirectCounter, type SendContext, type TakeBackKey } from './redirects';
+import { RESTORE_WATCHES_MAX, type RestoreArm, type RestoreReportKind } from './restore-watch';
+import type { ClaudeHookSeen } from './cowork-hook';
+import { ENTER_WRITE_WINDOW_MS } from './hook-relay';
+import type { TerminalWriteReceipt, TypingHarness, TypingTarget } from './terminal-typing';
+import type { PrepareRequest, ReleaseResult, WorktreesFailure, WorktreesResult, WorktreesSuccess } from './worktrees';
+import { coworkToolsFor, type SideloadDelivery, type SweepLaunch } from './worktree-sideload';
+
+/*
+ * The Claude Code launch on a go. For a writing hand-off, the window supplies
+ * the exact approval to record with the branch. Every launch reads its pick
+ * and start line from the resulting sidecar record. In order, a launch
+ * runs the checks, makes the work item's branch at the first start of an
+ * agent that writes code, asks the sidecar whether the go is recorded and unused
+ * (a yes marks it used and writes session.launching), registers the session's
+ * token hashes, prepares its worktrees, writes its folder and spawns `claude`
+ * in the pty host, then records the tab-to-session row. A step that fails
+ * after the yes undoes what ran and tells the sidecar, which ends the launch
+ * and reopens the ask, so one go starts at most one process.
+ *
+ * Each chunk the user types into a running agent's Terminal also goes to the
+ * redirect counter (redirects.ts), which forgets the session's input when its
+ * process starts and when it exits. The start line goes in as an argument.
+ * Cowork writes into the pty in two places, each write with the host's
+ * receipt, one at a time in a queue per tab: typingTerminal for a tray send
+ * the user clicked, and stopTerminal's stop keys. A tray send's words and its
+ * Enter reach the counter as Cowork's own as they go to the host, in order
+ * with the user's keys, so they never count as the user's redirect. When the
+ * host answers that the pty never took the Enter, or no receipt came, the
+ * counter reads Cowork's words as still in the prompt until a prompt the
+ * writer reports shows otherwise (coworkEnterRefused). A stop key reaches
+ * the counter as a key Cowork pressed for the user when it joins the queue,
+ * so a tray send typing ahead of it stops. Typing reaches a running agent
+ * whose tab the user closed, since closing the tab leaves its process
+ * running.
+ *
+ * At the process's exit the launcher revokes the tokens at once and clears
+ * the row's pid. A process that a signal or a non-zero code ends without
+ * Cowork asking keeps its worktrees, and its page offers Resume, which
+ * relaunches the conversation in the same Terminal; End agent releases them.
+ * A clean exit 0, as `/exit` makes, releases them as a stop Cowork asks for
+ * does, since the sidecar reads it as the agent's end. A stop Cowork asks for
+ * releases them, unless Cowork quits, signs out or switches accounts, which
+ * keep the row open for the next start. Closing the agent's tab calls nothing here:
+ * the process keeps running, and its output stays in a bounded buffer the page
+ * replays when it mounts again.
+ *
+ * A relaunch (restore.ts after Cowork closed, Resume after the process's own
+ * exit, or a reopen after End) asks the sidecar for a new launch of the same
+ * session, registers new tokens, rewrites the session folder in place and
+ * starts `claude --resume` with no start line, so no turn starts until the
+ * user types. A relaunch that fails after the sidecar's answer closes that
+ * launch with an exit receipt and keeps the folder and the worktrees. One
+ * whose answer was lost leaves alone the newer launch the sidecar may have
+ * written: the next start's restore pass lists and relaunches it, and a
+ * relaunch the sidecar refuses for naming an older launch asks once more,
+ * naming the newest launch the refusal names. A restore, which opens no page,
+ * tells the window once its row is confirmed, so a page already open reads
+ * the agent again.
+ *
+ * End agent stops nothing until the sidecar records the end. Then a running
+ * `claude` gets a hang-up and up to CLAUDE_EXIT_WAIT_MS to exit, since its
+ * SessionEnd hooks can still write into the worktree, then SIGKILL to its
+ * process group, and only then are its worktrees released. A quit during that
+ * wait waits for it too, as it waits for an End still on its way to the
+ * sidecar. releaseFactoryWorktrees (worktrees.ts) sends no release while
+ * Cowork quits, so the quit saves the release for the next run. A tab that
+ * stopped for the quit kept its worktrees for a restore; once the sidecar
+ * holds its end, from End or from a launch_ended answer to its row, they go
+ * the same way. A launch the user ends before its tab is confirmed stops at
+ * its next step and undoes what ran without telling the sidecar the launch
+ * failed, since the sidecar already holds the end. End also drops a launch
+ * failure still queued for the agent, which the sidecar refuses once the end
+ * closed the launch. Once the sidecar holds the end, a release that no running
+ * tab sends names no launch, and the sidecar resolves the launch the end
+ * closed.
+ */
+
+/* A message from the pty host (coding-pty-host.ts). */
+export type PtyHostMessage =
+  | { readonly type: 'started'; readonly pid: number }
+  /* `size`: the pty's size when claude wrote the data; an older host omits it. */
+  | { readonly type: 'data'; readonly data: string; readonly size?: TerminalSize }
+  /* `signal`: the signal that ended claude, when one did; node-pty then
+     reports exitCode 0. */
+  | { readonly type: 'exit'; readonly exitCode: number; readonly signal?: number }
+  | { readonly type: 'error'; readonly reason: string; readonly where: string }
+  /* A receipted write's answer: when the key reached the pty, false when it
+     didn't, or null when a failed write may have reached it. */
+  | { readonly type: 'write-receipt'; readonly receiptId: string; readonly writtenAt: string | false | null }
+  /* A terminal tab's close check answer. */
+  | { readonly type: 'process'; readonly requestId: string; readonly foreground: PtyHostForeground }
+  /* A screen read's answer: the mirror's rows, or null with why: the host
+     has no mirror, its mirror went, or its answer wasn't well formed, which
+     reads as no mirror. */
+  | {
+    readonly type: 'screen'; readonly requestId: string; readonly screen: ScreenSnapshot | null;
+    readonly unread: Exclude<ScreenUnread, 'timeout' | 'host_gone'> | null;
+  }
+  /* The restore watch saw the input box hold a send's message again, or
+     Claude Code's "Operation stopped by hook" row under its entry
+     (restore-watch.ts): the watch's id, what it saw, and when the mirror got
+     the chunk that drew it, in epoch milliseconds. */
+  | { readonly type: 'restored'; readonly id: string; readonly kind: RestoreReportKind; readonly at: number };
+
+/* Desktop main's word on the host's restore watches: the sidecar closed a
+   send for good (`unwatch`), or a UserPromptSubmit hook of the writer's started at
+   `startedAt` (epoch milliseconds) for a prompt whose first line's letters
+   and digits are `head` (`hook`). */
+export type RestoreWatchUpdate =
+  | { readonly kind: 'unwatch'; readonly id: string }
+  | { readonly kind: 'hook'; readonly startedAt: number; readonly head: string };
+
+/* The program the pty runs: an agent's claude or codex, or a terminal tab's
+   shell. */
+export interface PtyStartRequest {
+  readonly cliPath: string;
+  readonly args: readonly string[];
+  readonly cwd: string;
+  readonly env: Readonly<Record<string, string>>;
+  readonly cols: number;
+  readonly rows: number;
+}
+
+/* A request to the pty host (coding-pty-host.ts). */
+export type PtyHostRequest =
+  /* `screen` asks the host to mirror the screen (claude-screen.ts). Only an
+     agent's start asks, never a terminal tab's. */
+  | ({ readonly type: 'start'; readonly screen?: true } & PtyStartRequest)
+  | { readonly type: 'write'; readonly data: string }
+  /* `restore` arms the restore watch of the message this write starts
+     typing, once the pty took it (restore-watch.ts). `enter` marks Cowork's
+     Enter, which the host refuses while its mirror shows a dialog
+     (pty-host-screen.ts). The host writes nothing at or after `expiresAt`. */
+  | {
+    readonly type: 'write'; readonly data: string; readonly receiptId: string; readonly expiresAt: number; readonly restore?: RestoreArm;
+    readonly enter?: true;
+  }
+  | { readonly type: 'resize'; readonly cols: number; readonly rows: number }
+  | { readonly type: 'process'; readonly requestId: string }
+  | { readonly type: 'screen'; readonly requestId: string }
+  | { readonly type: 'restore-unwatch'; readonly id: string }
+  | { readonly type: 'restore-hook'; readonly startedAt: number; readonly head: string }
+  | { readonly type: 'kill' };
+
+/* One pty host process, which runs one `claude`. */
+export interface PtyHost {
+  start(request: PtyStartRequest): void;
+  /* The user's keys from the window, with no receipt. */
+  write(data: string): void;
+  /* Cowork's own write, such as a stop key or a tray send's parts, which the
+     host answers with a receipt. `restore` arms the host's restore watch for
+     the message a tray send's write starts typing (restore-watch.ts).
+     `enterBy` marks a tray send's Enter, which the host answers false
+     without writing while its mirror shows a dialog, since a lone Enter
+     there would answer it, and gives the time, in milliseconds since the
+     epoch, from which the host refuses it the same way. */
+  writeWithReceipt(data: string, restore?: RestoreArm, enterBy?: number): Promise<TerminalWriteReceipt>;
+  /* The screen as the host's headless mirror renders it once every chunk the
+     host got so far is parsed and no frame Claude Code draws is open
+     (pty-host-screen.ts), or why there is none (claude-screen.ts). */
+  readScreen(): Promise<ScreenRead>;
+  /* Updates the host's restore watches. */
+  updateRestoreWatch(update: RestoreWatchUpdate): void;
+  resize(cols: number, rows: number): void;
+  /* Stops the pty, so `claude` gets SIGHUP, and keeps the host process, so
+     claude's exit message can still arrive. */
+  hangUp(): void;
+  /* Stops the pty, so `claude` gets SIGHUP, then the host process. */
+  stop(): void;
+  onMessage(listener: (message: PtyHostMessage) => void): void;
+  /* The host process ended, with or without an exit message before. */
+  onGone(listener: () => void): void;
+}
+
+export interface PermissionKeysRequest {
+  readonly workingFolder: string;
+  readonly mainCheckoutRoot: string | null;
+  readonly env: Readonly<Record<string, string>>;
+}
+
+/* Where Claude Code reads a tab's editor mode: the permission keys' folders
+   and env, and the settings file Cowork passes `claude` with --settings. */
+export interface EditorModeRequest extends PermissionKeysRequest {
+  readonly flagSettingsFile: string;
+}
+
+export type LauncherEvent =
+  | { readonly type: 'opened'; readonly agent: HostedAgentInfo }
+  /* A relaunch that opens no page, as a restore at the start, has its row
+     confirmed, so a page already open for the agent reads it again. */
+  | { readonly type: 'relaunched'; readonly sessionId: string }
+  | { readonly type: 'data'; readonly sessionId: string; readonly chunk: TerminalChunk }
+  /* `resumable`: a signal or a non-zero code ended the process without
+     Cowork asking, so the page offers Resume. */
+  | { readonly type: 'exit'; readonly sessionId: string; readonly exitCode: number | null; readonly resumable: boolean }
+  /* One of the Project's extra folders stopped a relaunch, and the agent
+     stays restorable. Only the window hears the folder. */
+  | { readonly type: 'extra_folder_unavailable'; readonly notice: ExtraFolderUnavailable };
+
+// An orderly quit can happen while another account owns the sidecar. Keep
+// only the sidecar operations required to finish that account's cleanup.
+// These records contain neither credentials nor terminal output.
+export interface LaunchRecovery {
+  readonly scope: string;
+  readonly sessionId: string;
+  readonly operation:
+    | { kind: 'revoke'; seq: number }
+    | { kind: 'release'; seq?: number }
+    | { kind: 'failure'; reason: LaunchFailedReason; askId?: string; expectedOpenedSeq?: number }
+    | { kind: 'unconfirmed'; askId: string; openedSeq: number; seq?: number }
+    | { kind: 'row'; seq?: number; spawn: HostedTabSpawned | null; visible: boolean | null; exit: HostedTabExit | null };
+}
+
+/* What a Codex tab's launch reads and writes besides a Claude Code tab's. */
+export interface CodexLaunchDeps {
+  /* readCodexLaunchConfig() in codex-config.ts: Codex's system file and the
+     user's config.toml, with the folder's trust and its project file when
+     `folder` names the tab's folder or the worktree the go will make at a
+     ref, or null when a file can't be read. */
+  readonly config: (env: Readonly<Record<string, string>>, folder: CodexTabFolder | CodexRefFolder | null) => Promise<CodexLaunchConfig | null>;
+  /* readCodexCheckoutTrust() in codex-config.ts: Codex's trust for each
+     main checkout root, or null when the system file or config.toml can't
+     be read. */
+  readonly checkoutTrust: (env: Readonly<Record<string, string>>, roots: readonly string[]) => Promise<readonly CodexFolderTrust[] | null>;
+  /* readCodexHookTrust() in codex-hook-trust.ts: whether the tab's Codex
+     trusts Cowork's hooks, as Codex answers it. */
+  readonly hookTrust: (request: CodexHookTrustRequest) => Promise<CodexHookTrust>;
+  /* Installs <cowork home>/bin/cowork-otel-headers (hook-shim.ts). */
+  readonly installHeadersHelper: (accountHome: string) => void;
+  /* Installs <cowork home>/bin/cowork-codex-shell, the shell check's
+     helper (installCodexShellHelper() in hook-shim.ts). */
+  readonly installShellHelper: (accountHome: string) => void;
+  /* writeCodexRules() in codex-rules.ts. */
+  readonly writeRules: (request: CodexRulesRequest) => Promise<CodexRulesWrite>;
+}
+
+export interface FactoryLauncherDeps {
+  readonly recovery?: { load(): LaunchRecovery[]; save(records: LaunchRecovery[]): boolean | void };
+  readonly client: LaunchClient;
+  readonly currentScope: () => string | null;
+  readonly generation: () => string | null;
+  /* The launch checks for `harness`'s CLI, Claude Code when absent; with a
+     context, those that depend on the start's project and agent too. */
+  readonly preflight: (harness?: HostedHarness, context?: LaunchCheckContext) => Promise<LaunchPreflight>;
+  /* The checks that depend on the start's project and agent alone. */
+  readonly projectChecks: (context: LaunchCheckContext) => Promise<readonly LaunchCheck[]>;
+  /* Absent, a Codex go fails before anything is written. */
+  readonly codex?: CodexLaunchDeps;
+  /* The account data root of the running sidecar, or null. */
+  readonly accountHome: () => string | null;
+  /* The running sidecar's port, for the telemetry endpoint. */
+  readonly sidecarPort: () => number | null;
+  /* The work item branch routes (branch.ts). */
+  readonly branch: FactoryBranch;
+  /* An older approval without a bound branch operation cannot start a writer by default. */
+  readonly launchable?: (agent: FlowAgent) => boolean;
+  readonly prepareWorktrees: (request: PrepareRequest) => Promise<WorktreesResult>;
+  readonly releaseWorktrees: (sessionId: string, launchSeq?: number) => Promise<ReleaseResult>;
+  readonly mainCheckoutRoot: (workingFolder: string, env: Readonly<Record<string, string>>) => Promise<string | null>;
+  readonly readPermissionKeys: (request: PermissionKeysRequest) => Promise<ClaudePermissionKeys>;
+  readonly telemetryChoice: (env: Readonly<Record<string, string>>) => Promise<TelemetryChoice>;
+  readonly writeFolder: (paths: SessionFilePaths, contents: SessionFolderContents) => Promise<SessionFolderWrite>;
+  /* Rewrites a relaunched agent's existing folder in place, or makes it
+     when it is missing (rewriteSessionFolder in session-files.ts). */
+  readonly rewriteFolder: (paths: SessionFilePaths, contents: SessionFolderContents) => Promise<SessionFolderRewrite>;
+  readonly removeFolder: (folder: string) => Promise<void>;
+  /* Cowork's skills and MCP entry in the folder the sidecar made for the
+     agent, under disableSideloadFlags (worktree-sideload.ts). */
+  readonly sideload: SideloadDelivery;
+  /* Puts a relaunched agent's missing worktrees back at their recorded paths
+     (restoreFactoryWorktrees in worktrees.ts). `signal` aborts the call when
+     a quit or a sign-out stops the relaunch. */
+  readonly restoreWorktrees: (sessionId: string, maySend: () => boolean, signal?: AbortSignal) => Promise<WorktreesResult>;
+  /* Whether a directory is at `path`. It rejects when the path can't be
+     read, which is not an answer that the folder is gone. */
+  readonly folderExists: (path: string) => Promise<boolean>;
+  /* `path` with every link resolved, keeping each component's spelling as
+     the sidecar's Path.resolve() does, so a case-insensitive disk's other
+     spelling of a name reads the same. It rejects when a component is
+     missing or can't be read. */
+  readonly realpath: (path: string) => Promise<string>;
+  /* The newest permission mode the conversation's transcript records
+     (lastPermissionMode in transcript-mode.ts). */
+  readonly transcriptPermissionMode: (harnessSessionId: string, env: Readonly<Record<string, string>>) => Promise<TranscriptMode>;
+  readonly mintTokens: () => CapabilityTokens;
+  readonly newUuid: () => string;
+  readonly forkPtyHost: () => PtyHost;
+  /* SIGSTOP or SIGCONT to a writer's process group, and whether it was sent. */
+  readonly signalWriter: (pid: number, signal: 'SIGSTOP' | 'SIGCONT') => boolean;
+  /* SIGKILL to the process group `pid` leads. The pty host starts `claude` as
+     its own session's leader, so the group holds claude and what it started. */
+  readonly killProcessGroup: (pid: number) => void;
+  readonly redirects: Pick<RedirectCounter,
+    'input' | 'forget' | 'pause' | 'promptInput' | 'inputMark' | 'keysSince' | 'stopKeysSince' | 'coworkEnterRefused' | 'watchTakeBack'
+    | 'resize' | 'submitHeld' | 'toolPending' | 'coworkEnterSent'>;
+  /* The editor mode Claude Code's settings set for a tab (editor-mode.ts). */
+  readonly readEditorMode: (request: EditorModeRequest) => Promise<EditorMode>;
+  readonly quitting: () => boolean;
+  readonly emit: (event: LauncherEvent) => void;
+  /* Called when the session's current tab ended outside a quit or a stop
+     that keeps its row, with `resumable` as ended() computes it, and when
+     End agent ended the agent, with false, once the sidecar recorded the
+     end. The send queue (send-queue.ts) keeps a resumable agent's items and
+     drains the others. A call may repeat for one end. */
+  readonly agentEnded?: (sessionId: string, resumable: boolean) => void;
+  /* Called when a `claude` spawns or exits, so the agent-list poll
+     (agent-list.ts) starts and stops with them. */
+  readonly claudeProcessesChanged?: () => void;
+  readonly startTimeoutMs?: number;
+  readonly claudeExitWaitMs?: number;
+  /* The first wait before a writer's held keys ask for its folder again. */
+  readonly inputRetryMs?: number;
+  readonly now?: () => number;
+}
+
+/* A running agent's terminal, for Cowork's own typing. */
+export interface TypingTerminal extends TypingTarget {
+  /* The harness the tab runs, as StopTerminal names it. tray-send.ts keys
+     its screen and agent-list checks on it, and types nothing when the
+     sidecar's answer names another. */
+  readonly harness: TypingHarness;
+  /* What the user's prompt holds (redirects.ts). The terminal adds its
+     launch's permission mode to the send's context. */
+  promptInput(context: SendContext): PromptInput;
+  /* Calls `onKey` with each key in this tab from Cowork's next Enter on,
+     its time, kind and, for a key that may take Cowork's message back into
+     the input, the screen right before it (redirects.ts's watchTakeBack).
+     Returns the unwatch. */
+  watchTakeBack(onKey: (key: TakeBackKey) => void): () => void;
+  /* Whether the window may still hold an Enter of the user's in this tab
+     while it attests the line (redirects.ts's submitHeld). */
+  submitHeld(): boolean;
+  /* The editor mode Claude Code's config sets for this tab. */
+  editorMode(): Promise<EditorMode>;
+  /* The tab's rendered screen, for the screen check (claude-screen.ts), or
+     why it can't be read. */
+  screen(): Promise<ScreenRead>;
+  /* Whether Cowork's stop key (agent-stop.ts) went to this tab after
+     `mark` (redirects.ts's stopKeysSince). */
+  stoppedSince(mark: number): boolean;
+  /* The terminal's process still runs under the same launch and store. */
+  running(): boolean;
+  /* Why factory-m0 holds the writer's input, so Cowork types nothing, or
+     null: `writer_paused` while its tab is frozen as another agent's Start
+     takes its branch's folder (withHolderStopped) or its folder moves to
+     that Start (transferring), or for a writer that writes code, while the
+     sidecar doesn't answer that it holds its folder under the generation
+     this app launched it with; `keys_waiting` while keys the user typed
+     wait for the folder's authority (pendingInput) and must reach the pty
+     before Cowork's words. A write while the input is held writes nothing. */
+  inputHold(): Promise<InputHold | null>;
+  /* Arms the pty host's restore watch with the next write, for the message
+     this terminal's writes from then on type and its next Enter submits
+     (restore-watch.ts), and calls `onReport` with what the host's mirror
+     drew and when: each restore of the message, and each "Operation stopped
+     by hook" row under its entry. The watch lives until the answered stop
+     runs, the tab's process ends, or the tab arms RESTORE_WATCHES_MAX newer
+     watches. */
+  watchRestore(arm: RestoreArm, onReport: (at: Date, kind: RestoreReportKind) => void): () => void;
+}
+
+/* Why factory-m0 holds a writer's input (TypingTerminal.inputHold). */
+export type InputHold = 'writer_paused' | 'keys_waiting';
+
+export interface FactoryLauncher {
+  stopTerminal(sessionId: string): StopTerminal | null;
+  /* A hook the session's Claude Code ran, as the hook relay saw it. A
+     UserPromptSubmit goes on to the tab's restore watch. */
+  claudeHook(sessionId: string, hook: ClaudeHookSeen): void;
+  /* The session's terminal in the current store, whether or not its tab is
+     open, or null when it is gone: its process exited, a newer launch took
+     the session, or this app run never hosted it. */
+  typingTerminal(sessionId: string): TypingTerminal | null;
+  /* The checks for `harness`'s CLI, and those of Codex's config for a Codex
+     tab's `checkouts` (LaunchOptions.codexCheckouts), with `~` expanded in
+     their paths. */
+  preflight(harness?: HostedHarness, checkouts?: readonly CodexCheckout[]): Promise<readonly LaunchCheck[]>;
+  /* The checks that depend on the start's project and agent, which the
+     window reads per project. */
+  projectChecks(context: LaunchCheckContext): Promise<readonly LaunchCheck[]>;
+  launch(askId: string, action?: SetupAction, options?: LaunchOptions): Promise<LaunchResult>;
+  heldSetup(askId: string): Promise<HeldSetup | HeldBranch | null>;
+  /* Whether the branch name is free, asked by the next-agent ask. */
+  checkBranch(target: BranchTarget): Promise<BranchCheckAnswer>;
+  previewWorktree(opening: WorktreeOpening): Promise<WorktreeCall<WorktreePreview>>;
+  worktreeAuthority(sessionId: string): Promise<WorktreeCall<WorktreeAuthority>>;
+  reacquireWorktree(sessionId: string, expectedHolder: string | null): Promise<WorktreeCall<true>>;
+  agents(): HostedAgentInfo[];
+  setVisible(sessionId: string, visible: boolean): Promise<void>;
+  /* Ends the agent for good after the user's confirm: the sidecar records the
+     end first, then a hosted agent's process stops and its worktrees go.
+     `askIds` are the asks the confirm named, or null after a failed check. */
+  end(sessionId: string, askIds: readonly string[] | null): Promise<EndAgentResult>;
+  page(sessionId: string, after: number): TerminalPage | null;
+  /* Drops the Terminal output desktop main keeps for `sessionId`'s exited
+     tabs in the current scope once the sidecar deleted that agent's records.
+     A tab whose `claude` still runs keeps its output. */
+  forgetExitedTerminals(sessionId: string): void;
+  /* Drops the kept Terminal output of every exited tab in each scope
+     `inScope` accepts, after Delete all, which deletes the records of every
+     store of the account: the served one's at once, and each other one's at
+     its next start. A tab whose `claude` still runs keeps its output. */
+  forgetAllExitedTerminals(inScope: (scope: string) => boolean): void;
+  write(sessionId: string, data: string, launchSeq?: number): void;
+  resize(sessionId: string, cols: number, rows: number): void;
+  /* The current scope's running `claude` processes whose row the sidecar
+     confirmed, open tab or closed, oldest launch first, each with its spawn
+     time and the path and environment it started with. The environment holds
+     the user's credentials and stays in desktop main. */
+  claudeProcesses(): ClaudeProcess[];
+  /* Whether a CLI this launcher started, `claude` or `codex`, still runs, in
+     any scope. */
+  cliRunning(): boolean;
+  /* Registers every running agent's token hashes with a sidecar that just
+     started, since the sidecar keeps its registry in memory. */
+  reregisterTokens(): Promise<void>;
+  /* Starts the session's agent again from its row in the session's newest
+     launch, `seq`. Refused while the session has a live process or a start
+     under way, and while Cowork quits or stops its agents. */
+  relaunch(sessionId: string, options: RelaunchOptions): Promise<ResumeResult>;
+  /* Start again after a Codex tab's trust step: once Codex trusts Cowork's
+     hooks, stops the trust process, keeping its worktrees, and starts the
+     agent with its start line, or resumes it (HostedTab.afterTrust). When
+     this run holds no tab of the agent, as after a restart, `row` names the
+     newest launch its agent row names (SessionRow.launch_seq) and the intent
+     that row needs (StartAgainRow), and the sidecar refuses that intent on a
+     launch that doesn't take it. */
+  startAgain(sessionId: string, row?: StartAgainRow): Promise<ResumeResult>;
+  /* The current scope's relaunches that one of the Project's extra folders
+     stopped, newest per agent. Each stays until the agent starts again,
+     ends, or the window dismisses it, so a window that opens after a
+     restore still shows it. */
+  extraFoldersUnavailable(): ExtraFolderUnavailable[];
+  dismissExtraFolderUnavailable(sessionId: string): void;
+  /* Whether this run holds a live process, or a start under way, for the
+     session. */
+  holdsSession(sessionId: string): boolean;
+  /* Stops every running agent, as Cowork quits. `keepRows` stops them as a
+     quit does while Cowork keeps running (a sign-out, or an account or
+     organization switch): the exit receipts say quitting, the worktrees stay,
+     and the writes are saved, so the account's next start brings them back. */
+  stopAll(options?: { readonly keepRows?: boolean }): Promise<void>;
+  /* How many stops (stopAll) have begun in this run. A restore pass that
+     sees it change stops relaunching, so no agent starts after a sign-out or
+     a switch stopped them. */
+  stopCount(): number;
+}
+
+export interface RelaunchOptions {
+  /* `restore` after Cowork closed, `resume` after the process exited alone,
+     `reopen` after End agent, `start_again` after a Codex tab's trust step. */
+  readonly intent: RelaunchIntent;
+  /* The harness the session's newest launch ran, whose CLI the checks look
+     for. Claude Code when absent. */
+  readonly harness?: HostedHarness;
+  /* Whether the window opens the agent's page once the sidecar confirms the
+     row. A restore at the start opens none, so it never takes over the view. */
+  readonly announce: boolean;
+  /* The session's newest launch, which the sidecar requires. */
+  readonly seq: number;
+}
+
+const LOGGER = 'main.factory.launch';
+const START_TIMEOUT_MS = 15_000;
+/* How long End waits for `claude` to exit after the hang-up before it kills
+   claude's process group. Claude Code runs its SessionEnd hooks as it exits,
+   for 1.5 s by default. */
+const CLAUDE_EXIT_WAIT_MS = 5_000;
+/* What a launch the user ended answers: the start reads as canceled, and the
+   sidecar is told nothing more. */
+const LAUNCH_ENDED: LaunchResult = { ok: false, refusal: { code: 'go_refused', go: 'go_cancelled' } };
+/* A screen read of a terminal that no longer runs. */
+const HOST_GONE: ScreenRead = { kind: 'unread', reason: 'host_gone' };
+/* What Start again answers while Codex doesn't trust Cowork's hooks. */
+const START_AGAIN_REFUSALS: Readonly<Record<Exclude<CodexHookTrust, 'trusted'>, Exclude<ResumeFailure, 'extra_folder_unavailable'>>> = {
+  untrusted: 'hooks_untrusted',
+  not_listed: 'hooks_not_listed',
+  unread: 'hooks_unread',
+};
+/* What a Start answers when the agent it would take the branch's folder from
+   is working: nothing ran, so Start can try again when the agent is idle. */
+const WORKTREE_BUSY: LaunchResult = { ok: false, refusal: { code: 'worktree_busy' } };
+const INITIAL_COLS = 120;
+const INITIAL_ROWS = 32;
+/* An Enter this recent, typed after the holder last went idle, may have
+   started a turn the sidecar hasn't heard of yet. */
+const ENTER_SETTLE_MS = 10_000;
+/* The longest wait between a writer's held keys' asks for its folder. */
+const INPUT_RETRY_MAX_MS = 5_000;
+/* The most key batches a writer holds while its folder can't be checked. */
+const HELD_INPUT_LIMIT = 1_000;
+/* Keys that stop the agent: they reach a tab that isn't frozen at once, and
+   drop the keys held before them. */
+const INTERRUPT_KEYS: ReadonlySet<string> = new Set(['\x03', '\x1b']);
+const HOLDER_BUSY: WorktreeCallRefused = { kind: 'refused', status: 409, error: 'holder_changed', detail: null };
+
+interface HostedTab {
+  readonly scope: string;
+  /* null for a relaunch, which no ask started. */
+  readonly askId: string | null;
+  frozen?: boolean;
+  pendingInput?: string[];
+  /* When the user's last Enter reached the pty, by deps.now. */
+  lastEnterAt?: number;
+  readonly openedSeq?: number;
+  info: HostedAgentInfo;
+  readonly buffer: TerminalBuffer;
+  host: PtyHost | null;
+  /* Settles at the CLI's exit message. */
+  readonly cliExited: Promise<void>;
+  readonly launchSeq: number;
+  rowState: 'pending' | 'confirmed' | 'superseded';
+  /* The sidecar refused the row with launch_ended: the user ended the launch,
+     so neither the row nor its visibility can land. Its exit's receipt still
+     does. */
+  launchEnded: boolean;
+  visible: boolean;
+  savedVisible: boolean;
+  exit: HostedTabExit | null;
+  exitSaved: boolean;
+  /* A Codex trust step that exited alone, whose worktrees wait for Start
+     again; End releases them. */
+  keptForStartAgain?: boolean;
+  /* What a Codex trust step's Start again relaunches with: `start_again`
+     for a trust step that still owes the go's start line, `resume` for one
+     a relaunch opened in place of `codex resume` because Codex didn't trust
+     Cowork's hooks. */
+  afterTrust?: StartAgainIntent;
+  row: HostedTabSpawned;
+  /* Where `claude` reads its editor mode, or null for a Codex tab, which
+     Cowork never types into. */
+  readonly editorModeRequest: EditorModeRequest | null;
+  /* Cowork's last write to this tab, which the next one waits for. */
+  coworkWrites: Promise<unknown>;
+  /* Each armed restore watch's listener, by its id (watchRestore). */
+  readonly restores: Map<string, (at: Date, kind: RestoreReportKind) => void>;
+  /* The CLI the tab started, claude or codex, and its environment, for the
+     agent-list poll. The environment holds the user's credentials and stays
+     in desktop main's memory until the process exits, when the tab drops it. */
+  readonly cliPath: string;
+  env: Readonly<Record<string, string>>;
+  /* When the pty host reported claude's pid, in epoch ms. */
+  readonly spawnedAt: number;
+  /* Whether the window opens the agent's page once the row is confirmed. */
+  readonly announce: boolean;
+}
+
+/* Why a tab's process ends. `alone`: it exited, or its host went, without
+   Cowork asking. `asked`: End agent, a quit, or a launch the sidecar ended.
+   `kept`: a sign-out or an account or organization switch, which stops it as
+   a quit does while Cowork keeps running. */
+type EndCause = 'alone' | 'asked' | 'kept';
+
+/* What a launch and a relaunch hand the shared spawn half. */
+interface TabSpawn {
+  readonly scope: string;
+  /* null for a relaunch, which no ask started. */
+  readonly askId: string | null;
+  readonly openedSeq?: number;
+  readonly launchSeq: number;
+  readonly registration: Registration;
+  readonly telemetry: SessionTelemetry;
+  readonly cliPath: string;
+  readonly args: readonly string[];
+  readonly env: Readonly<Record<string, string>>;
+  /* The page's header; the spawn adds running and exitCode. */
+  readonly info: Omit<HostedAgentInfo, 'running' | 'exitCode'>;
+  /* The tab row; the spawn adds claude's pid. */
+  readonly row: Omit<HostedTabSpawned, 'pid'>;
+  readonly visible: boolean;
+  readonly announce: boolean;
+  /* Where the new `claude` reads its editor mode, or null for Codex. */
+  readonly editorModeRequest: EditorModeRequest | null;
+  readonly assertActive: () => void;
+  /* Hands the caller the forked host, so a failure before the tab exists
+     stops it. */
+  readonly forked: (host: PtyHost) => void;
+  /* A Codex trust step's HostedTab.afterTrust. */
+  readonly afterTrust?: StartAgainIntent;
+}
+
+/* What the session folder's settings.json and files carry for a spawn. */
+interface SessionFilesRequest {
+  readonly accountHome: string;
+  readonly folder: string;
+  readonly keys: ClaudePermissionKeys;
+  readonly tokens: CapabilityTokens;
+  readonly telemetryChoice: TelemetryChoice;
+  readonly harnessVersion: string | null;
+  readonly ultracode: UltracodeCarrier;
+  readonly memoryMd: string;
+  readonly pluginSkills: readonly PluginSkill[];
+}
+
+/* What a Codex go decides before the go check. The spawn reads
+   config.toml again, so its arguments follow the file as it is then. */
+interface CodexStart {
+  readonly askServers: CodexLaunchConfig['askServers'];
+  readonly apps: CodexLaunchConfig['apps'];
+  readonly telemetry: TelemetryChoice;
+  /* Whether the tab's Codex trusts Cowork's hooks, or null where the
+     caller read none. */
+  readonly hooks: CodexHookTrust | null;
+  /* A go opens the trust step when Codex doesn't trust Cowork's hooks. */
+  readonly trustStep: boolean;
+}
+
+/* A Codex launch's config read before the go, with the checks it gives. */
+interface CodexRead {
+  readonly config: CodexLaunchConfig;
+  readonly checks: LaunchCheck[];
+}
+
+/* What a Codex launch and relaunch hand spawnCodex(), past the shared spawn's. */
+interface CodexSpawn extends Omit<TabSpawn, 'telemetry' | 'cliPath' | 'args' | 'editorModeRequest'> {
+  readonly accountHome: string;
+  readonly folder: string;
+  readonly tokens: CapabilityTokens;
+  readonly telemetryChoice: TelemetryChoice;
+  readonly codex: CodexStart;
+  readonly codexPath: string;
+  readonly memoryMd: string;
+  /* A relaunch rewrites the folder that is already there. */
+  readonly rewrite: boolean;
+  /* What a trust step's Start again relaunches with (HostedTab.afterTrust). */
+  readonly afterTrust: StartAgainIntent;
+  /* The agent whose recommended setting an ask-first agent gets, or null. */
+  readonly askFirstAgent: PermissionAgent | null;
+  /* Whether the user approved the current plan of the conversation a
+     restore or a Resume reopens by id (the relaunch answer's plan_approved,
+     which parseRelaunchAnswer takes only for an ask-first agent that writes
+     code). It gives the agent's after-approval setting, past a trust step
+     only: a trust step passes the starting setting. A go, a reopen and Start
+     again pass false. */
+  readonly planApproved: boolean;
+  /* The arguments of a launch past its trust step: a go's or Start again's
+     start line, or a restore's resume. */
+  readonly args: (session: CodexSessionInput) => CodexArgsResult;
+  /* The Project's extra folders the launcher checked, which follow the
+     worktrees on the --add-dir line and in cowork.rules' push folders. The
+     trust step passes no folder. */
+  readonly extraFolders: readonly string[];
+  /* Called once the session folder is written, so a failure removes it. */
+  readonly written?: (folder: string) => void;
+}
+
+interface Registration {
+  readonly sessionId: string;
+  readonly scope: string;
+  readonly launchSeq: number;
+  readonly hashes: TokenHashes;
+  generation: string | null;
+  sending?: Promise<boolean>;
+}
+
+interface PendingWrite {
+  readonly scope: string;
+  send(): Promise<boolean>;
+  recovery(): LaunchRecovery;
+  sending?: Promise<void>;
+  revision: number;
+}
+
+function staleLaunch(result: CallResult): boolean {
+  return !result.ok && (result.status === 412 || result.status === 428);
+}
+
+class LaunchStepFailed extends Error {
+  constructor(readonly reason: LaunchFailedReason) {
+    super(reason);
+  }
+}
+
+/* A check the spawn's own config read refused, after the go: nothing
+   started, and the window shows the checks with the failure. */
+class SpawnChecksRefused extends LaunchStepFailed {
+  constructor(readonly checks: readonly LaunchCheck[]) {
+    super('spawn_failed');
+  }
+}
+
+/* A relaunch found a folder it couldn't read, which is not a missing folder
+   the restore route can put back. */
+class FolderUnreadable extends Error {
+  readonly reason = 'folder_unreadable' as const;
+}
+
+/* foldersBack's answer. `back`: every folder is there, and `restored` is the
+   restore route's answer when it put any back. `refused`: the route refused
+   (`failure`), or it answered and a folder is still missing (null).
+   `unreachable`: the route's call got no answer, as when the sidecar stopped
+   or the deadline passed. */
+type FoldersCheck =
+  | { readonly kind: 'back'; readonly restored: WorktreesSuccess | null }
+  | { readonly kind: 'refused'; readonly failure: WorktreesFailure | null }
+  | { readonly kind: 'unreachable'; readonly failure: WorktreesFailure };
+
+/* A relaunch's folders are not back. The reason names the restore route's
+   error, as `restore_<error>`. */
+class FoldersNotBack extends Error {
+  readonly reason: ResumeFailure;
+  constructor(readonly check: Exclude<FoldersCheck, { readonly kind: 'back' }>) {
+    const reason: ResumeFailure = check.failure ? `restore_${check.failure.error}` : 'worktree_failed';
+    super(reason);
+    this.reason = reason;
+  }
+}
+
+/* How closeRelaunch ends a relaunch that started no process. `ended`: the
+   user ended the agent meanwhile. `kept`: a stop, a store change or a new
+   sidecar cut it, or the restore route got no answer, so the agent stays
+   restorable. `down`: any other failure. */
+type RelaunchEnd = 'ended' | 'kept' | 'down';
+
+/* One of the Project's extra folders is missing, can't be read, or resolves
+   somewhere other than the answer's path. Only the window hears `folder`. */
+class ExtraFolderUnavailableError extends LaunchStepFailed {
+  constructor(readonly folder: string) {
+    super('extra_folder_unavailable');
+  }
+}
+
+/* The window's refusal for the go check's. A refused extra folder names
+   the folder when the sidecar's header held one desktop main could read. */
+function goRefusal(no: Extract<GoCheckNo, { readonly kind: 'refused' }>): LaunchRefusal {
+  if (no.code === 'extra_folder_unavailable' && no.folder !== null) return { code: 'extra_folder_unavailable', folder: no.folder };
+  return { code: 'go_refused', go: no.code };
+}
+
+/* The agent Start would take the branch's folder from is no longer the idle
+   one the card showed. */
+class WorktreeBusy extends LaunchStepFailed {
+  constructor() {
+    super('worktree_failed');
+  }
+}
+
+/* The tab's environment. The shared `cowork` entry has no argument, so its
+   cowork-mcp finds the session folder here, whichever way the agent got
+   Cowork's tools: an agent started with --mcp-config in a repository whose
+   entry an earlier locked launch added may still load the entry. */
+function withSessionFolder(env: Readonly<Record<string, string>>, folder: string): Readonly<Record<string, string>> {
+  return { ...env, [COWORK_SESSION_FOLDER_ENV]: folder };
+}
+
+function needsReview(checks: readonly LaunchCheck[], acknowledged: readonly LaunchCheck[]): boolean {
+  return checks.some(check => check.level !== 'warning' || !acknowledged.some(seen => isDeepStrictEqual(seen, check)));
+}
+
+/* The mode a claude started with no --permission-mode runs in: the user's
+   own defaultMode, as this Claude Code version applies the settings scopes. */
+function startingMode(keys: ClaudePermissionKeys, harnessVersion: string | null): string | null {
+  return effectiveClaudeMode(scopedDefaultModes(keys.settings), {
+    version: harnessVersion, autoModeDisabled: autoModeDisabled(keys.settings),
+  }).defaultMode;
+}
+
+function linearOrGitHubToolServers(keys: ClaudePermissionKeys): string[] {
+  return keys.mcpServers.filter(isLinearOrGitHubServer).map((server) => server.toolServer);
+}
+
+export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLauncher {
+  const tabs = new Map<string, HostedTab>();
+  const launching = new Map<string, Promise<LaunchResult>>();
+  const heldSetups = new Map<string, {
+    sessionId: string;
+    refusal: HeldSetup;
+    openedSeq?: number;
+    resume(action: SetupAction): Promise<LaunchResult>;
+    cancel(): Promise<void>;
+  }>();
+  /* The last branch refusal of each ask's start, so a card that remounts
+     after the answer still shows it and offers Start. The next launch of the
+     ask replaces it. */
+  const heldBranches = new Map<string, HeldBranch>();
+  const registrations = new Map<string, Registration>();
+  const writes = new Map<string, PendingWrite>();
+  const preparing = new Map<string, AbortController>();
+  /* The agents the user ended in this run, or whose row the sidecar refused
+     with launch_ended. A launch of one stops at its next step. */
+  const endedSessions = new Set<string>();
+  /* The stops still waiting for claude to exit before they release. A quit
+     waits for them, so it saves a release it couldn't send for the next run. */
+  const stopsUnderway = new Set<Promise<void>>();
+  /* The same stops per session. A relaunch of the session waits for its
+     stop, so a new claude never runs beside one that is still exiting. */
+  const stopsBySession = new Map<string, Promise<void>>();
+  /* The Ends under way, from the post to the sidecar to the release. A quit
+     waits for them too, so the release of a tab the quit stopped lands in the
+     quit's own save. */
+  const endsUnderway = new Set<Promise<EndAgentResult>>();
+  const startTimeoutMs = deps.startTimeoutMs ?? START_TIMEOUT_MS;
+  const claudeExitWaitMs = deps.claudeExitWaitMs ?? CLAUDE_EXIT_WAIT_MS;
+  const recent: HostedTab[] = [];
+  // Replayed only after a main-process restart. Reconciliation in this
+  // process must never cancel setup that is still waiting for the user.
+  const starting = new Map<string, LaunchRecovery>();
+  const savedWrites = new Set<string>();
+  /* The relaunches under way, per session. A quit waits for them too. */
+  const relaunches = new Map<string, Promise<ResumeResult>>();
+  /* The launch a failed relaunch closed, per session, which is then the
+     session's newest: the next relaunch names it (newestSeq). */
+  const closedRelaunchSeqs = new Map<string, number>();
+  /* The relaunches one of the Project's extra folders stopped, per session,
+     with the store each belongs to. Memory only: the folder never goes to
+     disk or a log. */
+  const extraFolderNotices = new Map<string, { readonly scope: string; readonly folder: string }>();
+  let stopping = false;
+  /* Whether the stop under way keeps the rows (stopAll's keepRows). */
+  let keepingRows = false;
+  /* How many stops have begun (stopCount). */
+  let stopEpoch = 0;
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function scheduleRetry(): void {
+    if (retryTimer || deps.quitting()) return;
+    retryTimer = setTimeout(() => {
+      retryTimer = undefined;
+      void reconcile();
+    }, 2000);
+    retryTimer.unref?.();
+  }
+
+  function sendWrite(key: string, job: PendingWrite): Promise<void> {
+    if (job.sending) return job.sending;
+    if (deps.currentScope() !== job.scope || !deps.generation()) return Promise.resolve();
+    const revision = job.revision;
+    job.sending = job.send().then((ok) => {
+      if (ok && revision === job.revision && writes.get(key) === job) {
+        writes.delete(key);
+        if (key.startsWith('recovery/') || savedWrites.has(key)) checkpoint();
+      }
+    }).catch(() => {}).finally(() => {
+      job.sending = undefined;
+      if (writes.has(key)) scheduleRetry();
+    });
+    return job.sending;
+  }
+
+  function write(key: string, scope: string, send: PendingWrite['send'], recovery: PendingWrite['recovery']): Promise<void> {
+    const job = writes.get(key) ?? { scope, send, recovery, revision: 0 };
+    job.revision++;
+    writes.set(key, job);
+    return sendWrite(key, job);
+  }
+
+  function ensureTokens(r: Registration): Promise<boolean> {
+    if (registrations.get(r.sessionId) !== r || deps.currentScope() !== r.scope) return Promise.resolve(false);
+    if (r.sending) return r.sending;
+    const generation = deps.generation();
+    if (!generation) return Promise.resolve(false);
+    if (generation === r.generation) return Promise.resolve(true);
+    r.sending = deps.client.registerTokens(r.sessionId, r.launchSeq, r.hashes).then((result) => {
+      if (!result.ok || generation !== deps.generation() || deps.currentScope() !== r.scope) return false;
+      r.generation = generation;
+      return true;
+    }).finally(() => { r.sending = undefined; });
+    return r.sending;
+  }
+
+  function revoke(sessionId: string, r: Registration): Promise<void> {
+    if (registrations.get(sessionId) === r) registrations.delete(sessionId);
+    return write('tokens/' + JSON.stringify([r.scope, sessionId, r.launchSeq]), r.scope, async () => {
+      if (r.sending) await r.sending;
+      if (deps.currentScope() !== r.scope) return false;
+      const result = await deps.client.revokeTokens(sessionId, r.launchSeq);
+      return result.ok || staleLaunch(result);
+    }, () => ({ scope: r.scope, sessionId, operation: { kind: 'revoke', seq: r.launchSeq } }));
+  }
+
+  async function sendRelease(sessionId: string, seq?: number): Promise<boolean> {
+    const result = await deps.releaseWorktrees(sessionId, seq);
+    return !result.skipped && (result.error === null || result.error === 'unknown_session' || result.error === 'launch_precondition_failed');
+  }
+
+  /* Every end of an agent releases its worktrees here. The release is
+     queued at once, so a quit's records keep it, and its send waits for the
+     agent's skills and its share of the MCP entry to go while the folder is
+     still its: the sidecar deletes a private folder, under which its entry
+     is filed. `sideloadGone` is that cleanup, which an End after a restart
+     starts with the sweep. */
+  function release(sessionId: string, scope: string, seq?: number, sideloadGone = deps.sideload.end(sessionId)): Promise<void> {
+    const cleaned = sideloadGone.catch(() => {});
+    const sent = write('release/' + JSON.stringify([scope, sessionId, seq]), scope, async () => {
+      await cleaned;
+      return sendRelease(sessionId, seq);
+    }, () => ({ scope, sessionId, operation: { kind: 'release', seq } }));
+    return Promise.all([cleaned, sent]).then(() => {});
+  }
+
+  /* The claude and the tab environment a launch would use, for a sweep
+     before any launch of this run. */
+  async function sweepLaunch(): Promise<SweepLaunch | null> {
+    const launch = (await deps.preflight()).launch;
+    return launch && { claudePath: launch.cliPath, env: { ...launch.tabEnv.env, ...TERMINAL_ENV } };
+  }
+
+  /* The entries no agent of this run uses go before a release this run
+     didn't start, such as one a quit saved, so a private folder's entry goes
+     before the sidecar deletes the folder it is filed under. It never
+     rejects: a preflight that fails leaves the entries for the next sweep. */
+  function sweepBeforeRelease(): Promise<void> {
+    return deps.sideload.sweep(sweepLaunch).catch(() => {});
+  }
+
+  /* An End for an agent this run never started, as after a quit or a crash. */
+  async function sweepThenEnd(sessionId: string): Promise<void> {
+    await sweepBeforeRelease();
+    await deps.sideload.end(sessionId);
+  }
+
+  function reportFailure(scope: string, sessionId: string, reason: LaunchFailedReason, askId?: string, expectedOpenedSeq?: number): Promise<void> {
+    return write('failed/' + sessionId, scope, async () => {
+      const result = await deps.client.launchFailed(sessionId, reason, askId, expectedOpenedSeq);
+      return result.ok;
+    }, () => ({ scope, sessionId, operation: { kind: 'failure', reason, askId, expectedOpenedSeq } }));
+  }
+
+  async function replay(record: LaunchRecovery): Promise<boolean> {
+    const { scope, sessionId, operation: op } = record;
+    const stillCurrent = () => deps.currentScope() === scope && deps.generation() !== null;
+    if (!stillCurrent()) return false;
+    switch (op.kind) {
+      case 'revoke': {
+        const result = await deps.client.revokeTokens(sessionId, op.seq);
+        return result.ok || staleLaunch(result);
+      }
+      case 'failure': return (await deps.client.launchFailed(sessionId, op.reason, op.askId, op.expectedOpenedSeq)).ok;
+      case 'unconfirmed': {
+        const result = await deps.client.launchFailed(sessionId, 'go_check_unanswered', op.askId, op.openedSeq);
+        if (!result.ok) return staleLaunch(result);
+        if (op.seq !== undefined) {
+          const revoked = await deps.client.revokeTokens(sessionId, op.seq);
+          if (!revoked.ok && !staleLaunch(revoked)) return false;
+        }
+        await sweepBeforeRelease();
+        return sendRelease(sessionId, op.seq);
+      }
+      case 'release':
+        await sweepBeforeRelease();
+        return sendRelease(sessionId, op.seq);
+      case 'row': {
+        let launchEnded = false;
+        if (op.spawn) {
+          const put = await deps.client.putHostedTab(sessionId, op.spawn, op.seq);
+          if (!put.ok && !put.launchEnded) return staleLaunch(put);
+          launchEnded = !put.ok;
+          // The quit kept the worktrees for a restore, and the launch has
+          // ended, so they go.
+          if (launchEnded && op.exit?.quitting) await release(sessionId, scope, op.seq, sweepThenEnd(sessionId));
+        }
+        // A launch the user ended has no row for its visibility, but the
+        // sidecar still keeps its exit's receipt.
+        if (!launchEnded && op.visible !== null) {
+          if (!stillCurrent()) return false;
+          const result = await deps.client.setVisible(sessionId, op.visible, op.seq);
+          if (!result.ok) return staleLaunch(result);
+        }
+        if (!op.exit) return true;
+        if (!stillCurrent()) return false;
+        const result = await deps.client.hostedTabExit(sessionId, op.exit, op.seq);
+        return result.ok || staleLaunch(result);
+      }
+    }
+  }
+
+  for (const record of deps.recovery?.load() ?? []) {
+    const op = record.operation;
+    const key = [record.scope, record.sessionId, op.kind, 'seq' in op ? op.seq : null];
+    writes.set('recovery/' + JSON.stringify(key), {
+      scope: record.scope, revision: 0, send: () => replay(record), recovery: () => record,
+    });
+  }
+
+  function checkpoint(): boolean {
+    savedWrites.clear();
+    for (const key of writes.keys()) savedWrites.add(key);
+    return deps.recovery?.save([...starting.values(), ...[...writes.values()].map(job => job.recovery())]) !== false;
+  }
+
+  function forgetStarting(sessionId: string) {
+    if (starting.delete(sessionId)) checkpoint();
+  }
+
+  async function reconcile(): Promise<void> {
+    const scope = deps.currentScope();
+    const active = [...registrations.values()].filter((r) => r.scope === scope);
+    await Promise.allSettled([
+      ...active.map(async (r) => { if (!await ensureTokens(r)) scheduleRetry(); }),
+      ...[...writes].map(([key, job]) => sendWrite(key, job)),
+    ]);
+  }
+
+  function finishHistory(tab: HostedTab): void {
+    if (recent.includes(tab)) return;
+    recent.push(tab);
+    while (recent.length > 16) {
+      const oldest = recent.shift()!;
+      oldest.buffer.clear();
+      if (tabs.get(oldest.info.sessionId) === oldest) tabs.delete(oldest.info.sessionId);
+    }
+  }
+
+  /* The spawn, the last view choice, and the exit share one ordered writer.
+     A delayed response can never reopen or republish a running tab. A row the
+     sidecar refuses with launch_ended is final: the write never sends the row
+     again, stops the process and releases its worktrees once it settles, and
+     still sends the exit's receipt. */
+  function persist(tab: HostedTab): Promise<void> {
+    const sessionId = tab.info.sessionId;
+    const { launchSeq, scope } = tab;
+    function retireIfStale(result: CallResult): boolean {
+      if (!staleLaunch(result)) return false;
+      tab.rowState = 'superseded';
+      const registration = registrations.get(sessionId);
+      if (registration?.launchSeq === launchSeq && registration.scope === scope) registrations.delete(sessionId);
+      // Retire this PTY only. The newer launch owns the session's files and worktrees.
+      tab.host?.stop();
+      tab.host = null;
+      tab.env = {};
+      deps.claudeProcessesChanged?.();
+      if (tabs.get(sessionId) === tab) finishHistory(tab);
+      return true;
+    }
+    return write('row/' + JSON.stringify([scope, sessionId, launchSeq]), scope, async () => {
+      if (tab.rowState === 'superseded') return true;
+      if (tab.rowState === 'pending' && !tab.launchEnded) {
+        const put = await deps.client.putHostedTab(sessionId, tab.row, launchSeq);
+        if (!put.ok && !put.launchEnded) return retireIfStale(put);
+        if (put.ok) {
+          tab.rowState = 'confirmed';
+          if (tabs.get(sessionId) === tab && deps.currentScope() === scope && !deps.quitting() && !endedSessions.has(sessionId)) {
+            deps.emit(tab.announce ? { type: 'opened', agent: tab.info } : { type: 'relaunched', sessionId });
+          }
+        } else {
+          tab.launchEnded = true;
+          endedSessions.add(sessionId);
+          /* ended() releases nothing for a tab the quit stops, or stopped, or
+             whose process exited alone, since its agent could come back. This
+             one can't. */
+          const kept = tab.exit ? tab.exit.quitting || tab.info.resumable === true : deps.quitting();
+          if (tab.info.resumable) tab.info = { ...tab.info, resumable: false };
+          if (kept) await release(sessionId, scope, launchSeq);
+        }
+      }
+      // A launch the user ended has no row for its visibility to land on. The
+      // sidecar still keeps the exit's receipt, which closes a row that
+      // registered before the end.
+      while (!tab.launchEnded && tab.savedVisible !== tab.visible) {
+        if (deps.currentScope() !== scope) return false;
+        const next = tab.visible;
+        const result = await deps.client.setVisible(sessionId, next, launchSeq);
+        if (!result.ok) return retireIfStale(result);
+        tab.savedVisible = next;
+      }
+      if (tab.exit && !tab.exitSaved) {
+        if (deps.currentScope() !== scope) return false;
+        const result = await deps.client.hostedTabExit(sessionId, tab.exit, launchSeq);
+        if (!result.ok) return retireIfStale(result);
+        tab.exitSaved = true;
+      }
+      return true;
+    }, () => ({ scope, sessionId, operation: {
+      kind: 'row', seq: launchSeq, spawn: tab.rowState === 'pending' && !tab.launchEnded ? tab.row : null,
+      visible: tab.launchEnded || tab.savedVisible === tab.visible ? null : tab.visible, exit: tab.exitSaved ? null : tab.exit,
+    } })).then(() => (tab.launchEnded ? ended(tab, null) : undefined));
+  }
+
+  function launchResult(tab: HostedTab): LaunchResult {
+    if (tab.scope !== deps.currentScope()) return { ok: false, refusal: { code: 'go_unanswered' } };
+    if (tab.rowState === 'superseded') return { ok: false, refusal: { code: 'go_refused', go: 'go_changed' } };
+    if (tab.rowState === 'pending') return { ok: false, refusal: { code: 'row_pending', sessionId: tab.info.sessionId } };
+    return { ok: true, agent: tab.info };
+  }
+
+  /* Checks the Project's extra folders a launch or a relaunch passes with
+     --add-dir, right before the spawn. Each must still be a folder at the
+     very path the sidecar checked. One that is missing, can't be read
+     (EACCES, EIO or any other failure, which says only that the folder
+     can't be used), or now resolves somewhere else, as when a link replaced
+     one of its components, throws ExtraFolderUnavailableError naming it. */
+  async function checkExtraFolders(sessionId: string, extraFolders: readonly string[]): Promise<void> {
+    for (const folder of extraFolders) {
+      let available: boolean;
+      try {
+        available = await deps.realpath(folder) === folder && await deps.folderExists(folder);
+      } catch (error) {
+        /* The error's type and frames only: its message names the folder. */
+        diagnostic(LOGGER, 'WARNING', 'factory_extra_folder_unreadable', { session_id: sessionId }, error);
+        available = false;
+      }
+      if (!available) throw new ExtraFolderUnavailableError(folder);
+    }
+  }
+
+  /* The checked extra folders the --add-dir line takes after the worktrees.
+     A folder that is the agent's working folder or one of its worktrees, by
+     realpath, or one the list names twice, goes only once. */
+  async function extraFoldersBeside(extraFolders: readonly string[], worktrees: readonly string[]): Promise<string[]> {
+    if (extraFolders.length === 0) return [];
+    const taken = new Set(await Promise.all(worktrees.map((worktree) => deps.realpath(worktree))));
+    const added: string[] = [];
+    for (const folder of extraFolders) {
+      if (taken.has(folder)) continue;
+      taken.add(folder);
+      added.push(folder);
+    }
+    return added;
+  }
+
+  /* Keeps the notice of a relaunch an extra folder stopped, replacing the
+     agent's older one, and tells the window while the store is current. */
+  function extraFolderStopped(scope: string, sessionId: string, folder: string): void {
+    extraFolderNotices.set(sessionId, { scope, folder });
+    if (deps.currentScope() === scope) deps.emit({ type: 'extra_folder_unavailable', notice: { sessionId, folder } });
+  }
+
+  /* How this launch gives the agent Cowork's tools. Under the lock, the
+     folder the sidecar made for it, a worktree or a private folder, gets the
+     skills and the shared entry, or the agent goes without them when that
+     fails; without it, the folder loses the Cowork skills it still holds.
+     `worktree` is null for a Project's own folder. */
+  async function sideloadTools(
+    sessionId: string, planned: CoworkTools, worktree: string | null, skills: readonly PluginSkill[], claudePath: string,
+    env: Readonly<Record<string, string>>,
+  ): Promise<CoworkTools> {
+    if (worktree === null) return planned;
+    if (planned === 'local_entry') return deps.sideload.deliver({ sessionId, worktree, skills, claudePath, env });
+    if (planned === 'flags') await deps.sideload.clear({ sessionId, worktree, claudePath, env });
+    return planned;
+  }
+
+  function argsInput(
+    answer: GoCheckAnswer, harnessSessionId: string, folder: string, extraDirs: readonly string[], coworkTools: CoworkTools,
+  ): ClaudeArgsInput {
+    return {
+      name: answer.name,
+      harnessSessionId,
+      sessionFolder: folder,
+      model: answer.model,
+      effort: answer.effort,
+      ultracode: answer.ultracode,
+      permissionMode: answer.permission_mode,
+      extraDirs,
+      coworkTools,
+      startLine: answer.start_line,
+    };
+  }
+
+  function waitForStart(host: PtyHost): Promise<number> {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new LaunchStepFailed('spawn_failed')), startTimeoutMs);
+      host.onMessage((message) => {
+        if (message.type === 'started' && Number.isSafeInteger(message.pid) && message.pid > 0) {
+          clearTimeout(timer);
+          resolve(message.pid);
+        } else if (message.type === 'error' || message.type === 'exit') {
+          clearTimeout(timer);
+          reject(new LaunchStepFailed('spawn_failed'));
+        }
+      });
+      host.onGone(() => {
+        clearTimeout(timer);
+        reject(new LaunchStepFailed('spawn_failed'));
+      });
+    });
+  }
+
+  /* `cause` says why the process ends (EndCause). A quit, and a stop that
+     keeps the row, leave the worktrees and the row open for the next start.
+     A process that a signal or a non-zero code ends alone keeps its worktrees
+     for Resume, and its exit receipt closes the row. A clean exit 0 alone,
+     as `/exit` makes, is the agent's end: the sidecar reads it as done, and
+     the page offers no Resume. It, and every other stop, releases the
+     worktrees once claude is gone. A Codex trust step that exits alone, as
+     the user quits Codex after trusting its hooks, keeps its worktrees for
+     Start again, and offers no Resume. Its receipt says what happened, as
+     any other's does: the sidecar reads the exit of a process whose spawn
+     record said trust_step as the trust step's, whatever its code, and
+     leaves the agent Stopped with its folders
+     (session_launches.runs_the_trust_step in cowork-server), and a quit
+     leaves its launch open for the next start's restore. */
+  function ended(tab: HostedTab, exitCode: number | null, cause: EndCause = 'asked'): Promise<void> {
+    if (tab.exit || tab.rowState === 'superseded') return Promise.resolve();
+    const { sessionId } = tab.info;
+    const quitting = deps.quitting() || cause === 'kept';
+    tab.exit = { quitting, exit_code: exitCode, pid: tab.row.pid };
+    tab.buffer.finish(exitCode);
+    const current = tabs.get(sessionId) === tab;
+    if (current) finishHistory(tab);
+    const trustStep = tab.info.trustStep === true;
+    const resumable = !trustStep && cause === 'alone' && current && !quitting && exitCode !== 0;
+    tab.keptForStartAgain = trustStep && cause === 'alone' && current && !quitting;
+    tab.info = { ...tab.info, running: false, exitCode, resumable };
+    if (current && tab.rowState === 'confirmed' && deps.currentScope() === tab.scope) deps.emit({ type: 'exit', sessionId, exitCode, resumable });
+    if (current && !quitting) deps.agentEnded?.(sessionId, resumable);
+    const host = tab.host;
+    tab.host = null;
+    tab.env = {};
+    deps.claudeProcessesChanged?.();
+    /* A frozen holder can't take the hang-up, so a quit ends its process group. */
+    if (quitting && tab.frozen) deps.killProcessGroup(tab.row.pid);
+    /* A tab a newer launch superseded stops at once: the newer launch owns
+       the session's worktrees, so nothing waits to release them. */
+    if (quitting || !current) host?.stop();
+    if (current) deps.redirects.forget(sessionId);
+    const r = registrations.get(sessionId);
+    return Promise.allSettled([
+      r?.launchSeq === tab.launchSeq && r.scope === tab.scope && revoke(sessionId, r),
+      current && !quitting && trackStop(sessionId, stopThenRelease(tab, host, exitCode !== null, !resumable && !tab.keptForStartAgain)),
+      persist(tab),
+    ]).then(() => {});
+  }
+
+  function trackStop(sessionId: string, stop: Promise<void>): Promise<void> {
+    stopsUnderway.add(stop);
+    stopsBySession.set(sessionId, stop);
+    return stop.finally(() => {
+      stopsUnderway.delete(stop);
+      if (stopsBySession.get(sessionId) === stop) stopsBySession.delete(sessionId);
+    });
+  }
+
+  /* Whether claude's exit message arrives within `ms`. */
+  function exitWithin(exited: Promise<void>, ms: number): Promise<boolean> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<boolean>((resolve) => { timer = setTimeout(() => resolve(false), ms); });
+    return Promise.race([exited.then(() => true), late]).finally(() => clearTimeout(timer));
+  }
+
+  /* Stops the host, then releases the worktrees when `releaseAfter`. claude
+     runs its SessionEnd hooks as it exits, and they can still write into the
+     worktree, so a CLI that hasn't exited, claude or codex, gets the hang-up
+     and up to claudeExitWaitMs to exit, then SIGKILL to its process group,
+     before anything is released. A host that is gone can't report the exit,
+     so its CLI gets the whole wait, since the closed pty hung it up. A process
+     that exited alone keeps its worktrees, and its CLI still gets the wait; a
+     relaunch of the session waits for this stop (stopsBySession), so a Resume
+     never runs beside it. */
+  async function stopThenRelease(tab: HostedTab, host: PtyHost | null, exited: boolean, releaseAfter: boolean): Promise<void> {
+    if (host && !exited) {
+      host.hangUp();
+      if (!await exitWithin(tab.cliExited, claudeExitWaitMs)) deps.killProcessGroup(tab.row.pid);
+    }
+    host?.stop();
+    if (releaseAfter) await release(tab.info.sessionId, tab.scope, tab.launchSeq);
+  }
+
+  async function launchTelemetry(env: Readonly<Record<string, string>>): Promise<TelemetryChoice> {
+    const read = await deps.telemetryChoice(env);
+    return read === 'cowork' && deps.sidecarPort() !== null ? 'cowork' : 'user_exporter';
+  }
+
+  /* A spawn's telemetry block. Cowork's names the running sidecar's port,
+     which setup may have outlived. */
+  function sessionTelemetry(choice: TelemetryChoice, tokens: CapabilityTokens): SessionTelemetry {
+    if (choice !== 'cowork') return { choice: 'user_exporter' };
+    const port = deps.sidecarPort();
+    if (port === null || deps.generation() === null) throw new LaunchStepFailed('tokens_failed');
+    return { choice: 'cowork', sidecarPort: port, token: tokens.telemetry };
+  }
+
+  /* The settings and files a spawn writes into its session folder. */
+  function sessionFiles(request: SessionFilesRequest): { telemetry: SessionTelemetry; contents: SessionFolderContents } {
+    const telemetry = sessionTelemetry(request.telemetryChoice, request.tokens);
+    const settings = buildSessionSettings({
+      accountHome: request.accountHome,
+      sessionFolder: request.folder,
+      claudeVersion: request.harnessVersion,
+      askRules: buildAskRules(linearOrGitHubToolServers(request.keys)),
+      telemetry,
+      ultracodeInSettings: request.ultracode === 'settings',
+    });
+    return {
+      telemetry,
+      contents: {
+        settings,
+        mcpConfig: buildMcpConfig(request.accountHome, request.folder),
+        pluginManifest: buildPluginManifest(),
+        memoryMd: request.memoryMd,
+        tokens: buildTokensFile(request.tokens),
+        pluginSkills: request.pluginSkills,
+      },
+    };
+  }
+
+  /* A first launch's config read before the go, with its checks. With the
+     one checkout a window names, it reads what the spawn will read
+     (codexCheckoutConfigChecks()):
+     - With a base ref, the go makes a new worktree at that ref. It has no
+       trust entry of its own, so Codex takes the main checkout root's, and
+       its .codex/config.toml is the one the ref holds, which the read takes
+       through Git and never from the checkout's working copy, or, when the
+       ref holds none, the checkout's ignored one that the go copies in.
+     - With none, the tab starts in the checkout itself, as an in-place
+       writer's branch folder or a main checkout, and the read names it and
+       its main checkout root, as spawnCodex() will.
+     With several, it reads Codex's files with no folder and the trust of
+     each checkout's main checkout root alone. null when a file can't be
+     read. */
+  async function codexFirstRead(codex: CodexLaunchDeps, env: Readonly<Record<string, string>>, checkouts: readonly CodexCheckout[]): Promise<CodexRead | null> {
+    if (checkouts.length === 1) {
+      const [{ path, baseRef, includeCopy }] = checkouts;
+      const root = await deps.mainCheckoutRoot(path, env);
+      const config = await codex.config(env, baseRef === null
+        ? { cwd: path, mainCheckoutRoot: root }
+        : { checkout: path, mainCheckoutRoot: root ?? path, ref: baseRef, includeCopy });
+      return config === null ? null : { config, checks: codexCheckoutConfigChecks(config) };
+    }
+    const roots = await Promise.all(checkouts.map(async ({ path }) => (await deps.mainCheckoutRoot(path, env)) ?? path));
+    const config = await codex.config(env, null);
+    const trust = roots.length === 0 ? [] : await codex.checkoutTrust(env, roots);
+    if (config === null || trust === null) return null;
+    return { config, checks: [...codexConfigChecks(config), ...codexCheckoutChecks(trust)] };
+  }
+
+  /* A Codex launch's config read, telemetry choice and trust decision. A
+     config file Cowork can't read stops it before the go: Codex wouldn't
+     start on it, and its Linear and GitHub servers would go unasked. So
+     does codexConfigChecks()'s refusal: a name the launch can't make ask
+     first, a server named as Cowork's own, or, where `cwd` names the tab's
+     folder, a folder Codex doesn't trust, a Linear or GitHub server only
+     its project file defines while it has no trust entry, or one only a
+     trusted folder's file defines at a url that may hold a secret. A
+     first launch learns its folder only from the go, so it reads the
+     `checkouts` the window names instead (codexFirstRead()): a refusal
+     there stops it, and a warning goes on only once the window showed it
+     (`acknowledged`), as the preflight's do. The spawn reads the folder
+     itself again. With `codexPath`, it also asks that codex whether it
+     trusts Cowork's hooks (codex-hook-trust.ts), and anything short of
+     trusted opens the trust step. */
+  async function codexStart(env: Readonly<Record<string, string>>, request: {
+    readonly cwd: string | null;
+    readonly checkouts: readonly CodexCheckout[];
+    readonly acknowledged: readonly LaunchCheck[];
+    readonly codexPath: string | null;
+  }): Promise<
+    { readonly ok: true; readonly start: CodexStart } | { readonly ok: false; readonly refusal: Extract<LaunchResult, { ok: false }>['refusal'] }
+  > {
+    const { cwd, codexPath } = request;
+    const accountHome = deps.accountHome();
+    if (!deps.codex || !accountHome) return { ok: false, refusal: { code: 'launch_failed', reason: 'spawn_failed' } };
+    let read: CodexRead | null;
+    if (cwd === null) read = await codexFirstRead(deps.codex, env, request.checkouts);
+    else {
+      const config = await deps.codex.config(env, { cwd, mainCheckoutRoot: await deps.mainCheckoutRoot(cwd, env) });
+      read = config === null ? null : { config, checks: codexConfigChecks(config) };
+    }
+    if (!read) return { ok: false, refusal: { code: 'launch_failed', reason: 'config_unreadable' } };
+    const { config, checks } = read;
+    if (needsReview(checks, request.acknowledged)) return { ok: false, refusal: { code: 'checks', checks } };
+    const hooks = codexPath === null ? null : await deps.codex.hookTrust({ codexPath, env, accountHome });
+    return { ok: true, start: {
+      askServers: config.askServers,
+      apps: config.apps,
+      telemetry: !config.userExporter && deps.sidecarPort() !== null ? 'cowork' : 'user_exporter',
+      hooks,
+      trustStep: hooks !== null && hooks !== 'trusted',
+    } };
+  }
+
+  /* A go's arguments for the start line, the model and the effort its pick names. */
+  function codexGoArgs(answer: Pick<GoCheckAnswer, 'model' | 'effort' | 'start_line'>): (session: CodexSessionInput) => CodexArgsResult {
+    return (session) => buildCodexArgs({ ...session, model: answer.model, effort: answer.effort, startLine: answer.start_line });
+  }
+
+  /* A Codex tab's session folder. Codex reads none of it: the bridge reads
+     tokens.json, as a Claude Code tab's does, and the rest keeps the folder
+     in the one shape a relaunch rewrites. */
+  function codexFiles(request: Pick<SessionFilesRequest, 'accountHome' | 'folder' | 'tokens' | 'telemetryChoice' | 'memoryMd'>):
+    { telemetry: SessionTelemetry; contents: SessionFolderContents } {
+    const telemetry = sessionTelemetry(request.telemetryChoice, request.tokens);
+    return {
+      telemetry,
+      contents: {
+        settings: {},
+        mcpConfig: buildMcpConfig(request.accountHome, request.folder),
+        pluginManifest: buildPluginManifest(),
+        memoryMd: request.memoryMd,
+        tokens: buildTokensFile(request.tokens),
+        pluginSkills: [],
+      },
+    };
+  }
+
+  /* The spawn half of a Codex tab's launch and relaunch: the rules in its
+     worktree, the session folder for the bridge, the headers helper, the
+     arguments, and the tokens in Codex's environment, which the commands
+     Codex runs see blank. The trust step writes the rules and the folder
+     too, so Start again finds them. */
+  async function spawnCodex(spawn: CodexSpawn): Promise<{ tab: HostedTab; registrationWrite: Promise<void> }> {
+    const codexDeps = deps.codex;
+    if (!codexDeps) throw new LaunchStepFailed('spawn_failed');
+    const { accountHome, folder, tokens, codex } = spawn;
+    /* The spawn reads Codex's config files once, here, for the launch's
+       arguments and its ask-first flags. The folder exists now, so the same
+       read checks Codex's trust for it and its project file before anything
+       is written, the trust step's too: Codex loads no cowork.rules in an
+       untrusted folder. This is the backstop for the read before the go. */
+    const cwd = spawn.info.cwd;
+    const config = await codexDeps.config(spawn.env, { cwd, mainCheckoutRoot: await deps.mainCheckoutRoot(cwd, spawn.env) });
+    spawn.assertActive();
+    if (!config) throw new LaunchStepFailed('config_unreadable');
+    const checks = codexConfigChecks(config);
+    if (checks.length > 0) throw new SpawnChecksRefused(checks);
+    const rules = await codexDeps.writeRules({
+      folder: spawn.info.cwd, sidecarMade: spawn.row.worktree !== null, extraDirs: [...spawn.row.extra_dirs, ...spawn.extraFolders],
+      env: spawn.env,
+    });
+    if (!rules.ok) {
+      diagnostic(LOGGER, 'WARNING', `factory_codex_rules_${rules.cause}`, { session_id: spawn.info.sessionId }, rules.error);
+      throw new LaunchStepFailed('files_failed');
+    }
+    spawn.assertActive();
+    const files = codexFiles({ accountHome, folder, tokens, telemetryChoice: spawn.telemetryChoice, memoryMd: spawn.memoryMd });
+    const written = await (spawn.rewrite ? deps.rewriteFolder : deps.writeFolder)(sessionFilePaths(folder), files.contents);
+    if (!written.ok) throw new LaunchStepFailed('files_failed');
+    spawn.written?.(folder);
+    if (files.telemetry.choice === 'cowork') {
+      try {
+        codexDeps.installHeadersHelper(accountHome);
+      } catch {
+        throw new LaunchStepFailed('files_failed');
+      }
+    }
+    /* The shell check's helper, written again for this spawn, the trust
+       step's too, since Codex runs the agent there once the user trusts
+       the hooks. Every checkout of a Cowork home shares the file, so the
+       one Codex runs is this build's. */
+    try {
+      codexDeps.installShellHelper(accountHome);
+    } catch {
+      throw new LaunchStepFailed('files_failed');
+    }
+    /* The trust step uses the starting permissions. A working writer can resume
+       with the permissions granted by approval of its current plan. */
+    const recommendation = spawn.askFirstAgent === null ? null : codexRecommendation(spawn.askFirstAgent, config.reading);
+    const setting = spawn.planApproved && !codex.trustStep ? recommendation?.afterPlanGo : recommendation?.start;
+    const askFirst = spawn.askFirstAgent === null ? [] : codexAskFirstArgs(setting ?? null);
+    let args: readonly string[];
+    let env = spawn.env;
+    if (codex.trustStep) {
+      args = codexTrustArgs({ accountHome, askServers: config.askServers, apps: config.apps, askFirst });
+    } else {
+      const built = spawn.args({
+        accountHome, sessionFolder: folder, askServers: config.askServers, apps: config.apps, telemetry: files.telemetry,
+        extraDirs: spawn.row.extra_dirs, extraFolders: spawn.extraFolders, askFirst,
+      });
+      if (!built.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[built.refused]);
+      args = built.args;
+      env = { ...env, COWORK_SESSION_TOKEN: tokens.mcp, COWORK_HOOK_TOKEN: tokens.hooks, COWORK_TELEMETRY_TOKEN: tokens.telemetry };
+    }
+    /* The Codex home the process runs with, where Codex writes the
+       conversation's rollout: the folder of the config.toml the spawn's
+       read names (codexLocations() in permission-reading.ts, from the tab's
+       login-shell environment). The sidecar's own environment may name
+       another, so the row carries it for the reader of a usage limit's
+       reset time. A home the sidecar would refuse goes unsent, and the
+       sidecar falls back to its own. The row also says when the process
+       runs Codex's trust step, a go's or one opened in place of a resume,
+       since the sidecar's trust watcher counts its ten seconds from it and
+       a relaunch's answer may not say so. */
+    const codexHome = dirname(config.reading.configFile);
+    const row: TabSpawn['row'] = {
+      ...spawn.row,
+      ...(sidecarTakesCodexHome(codexHome) && { codex_home: codexHome }),
+      ...(codex.trustStep && { trust_step: true }),
+    };
+    return spawnTab({
+      ...spawn, row, info: rules.written ? spawn.info : { ...spawn.info, noWriteAsks: true },
+      telemetry: files.telemetry, cliPath: spawn.codexPath, args, env, editorModeRequest: null,
+      ...(codex.trustStep && { afterTrust: spawn.afterTrust }),
+    });
+  }
+
+  /* The spawn half a launch and a relaunch share: the last token and port
+     check, the fork and its listeners, claude's start, and the tab's install.
+     It returns once the tab is installed, with the row write, or the end of a
+     process that is already gone, under way. */
+  async function spawnTab(spawn: TabSpawn): Promise<{ tab: HostedTab; registrationWrite: Promise<void> }> {
+    const { scope, registration, telemetry } = spawn;
+    const { sessionId } = spawn.info;
+    spawn.assertActive();
+    if (!await ensureTokens(registration)) throw new LaunchStepFailed('tokens_failed');
+    spawn.assertActive();
+    if (registration.generation !== deps.generation() ||
+        (telemetry.choice === 'cowork' && telemetry.sidecarPort !== deps.sidecarPort())) {
+      throw new LaunchStepFailed('tokens_failed');
+    }
+    const host = deps.forkPtyHost();
+    spawn.forked(host);
+    const buffer = new TerminalBuffer();
+    let ownedTab: HostedTab | null = null;
+    let earlyExit: { code: number | null } | undefined;
+    let cliGone!: () => void;
+    const cliExited = new Promise<void>((resolve) => { cliGone = resolve; });
+    const onExit = (code: number | null) => {
+      if (ownedTab) void ended(ownedTab, code, 'alone');
+      else earlyExit ??= { code };
+    };
+    host.onMessage((message) => {
+      if (message.type === 'exit') {
+        cliGone();
+        // A shell reports a process a signal ended as 128 plus the signal.
+        onExit(message.signal ? 128 + message.signal : message.exitCode);
+      }
+      if (message.type === 'data') {
+        const chunk = buffer.append(message.data, message.size);
+        if (chunk && ownedTab?.rowState === 'confirmed' && tabs.get(sessionId) === ownedTab && deps.currentScope() === scope) deps.emit({ type: 'data', sessionId, chunk });
+      }
+      if (message.type === 'restored') ownedTab?.restores.get(message.id)?.(new Date(message.at), message.kind);
+    });
+    host.onGone(() => onExit(null));
+    const started = waitForStart(host);
+    host.start({ cliPath: spawn.cliPath, args: spawn.args, cwd: spawn.info.cwd, env: spawn.env, cols: INITIAL_COLS, rows: INITIAL_ROWS });
+    const pid = await started;
+    const spawnedAt = Date.now();
+    const tab: HostedTab = {
+      scope, askId: spawn.askId, openedSeq: spawn.openedSeq, info: { ...spawn.info, running: true, exitCode: null }, host, buffer,
+      cliExited, launchSeq: spawn.launchSeq, rowState: 'pending', launchEnded: false, visible: spawn.visible,
+      savedVisible: spawn.visible, exit: null, exitSaved: false, row: { ...spawn.row, pid },
+      editorModeRequest: spawn.editorModeRequest, coworkWrites: Promise.resolve(), restores: new Map(),
+      cliPath: spawn.cliPath, env: spawn.env, spawnedAt, announce: spawn.announce, afterTrust: spawn.afterTrust,
+    };
+    deps.redirects.forget(sessionId);
+    deps.redirects.resize(sessionId, INITIAL_COLS);
+    ownedTab = tab;
+    tabs.set(sessionId, tab);
+    deps.claudeProcessesChanged?.();
+    /* An end that lands while claude starts stops it here, past the last
+       check. The durable obligation changes from cancelling setup to
+       registering the spawned PTY. persist/ended enqueues the row before its
+       first await. A stop that keeps the rows (a sign-out, or an account or
+       organization switch) stops it as it stops a running tab, unless the
+       user ended the agent. */
+    const asked = stopping || deps.quitting() || endedSessions.has(sessionId);
+    const kept = stopping && keepingRows && !endedSessions.has(sessionId);
+    const registrationWrite = earlyExit || asked
+      ? ended(tab, earlyExit?.code ?? null, kept ? 'kept' : asked ? 'asked' : 'alone') : persist(tab);
+    return { tab, registrationWrite };
+  }
+
+  const now = deps.now ?? Date.now;
+
+  /* Whether the user pressed Enter in the holder's tab after the holder last
+     went idle, recently enough that the turn it started may not have reached
+     the sidecar yet. */
+  function enteredSince(tab: HostedTab, since: string | null): boolean {
+    if (tab.lastEnterAt === undefined || since === null) return false;
+    return tab.lastEnterAt > Date.parse(since) && now() - tab.lastEnterAt < ENTER_SETTLE_MS;
+  }
+
+  /* All hosted writes pass through the pty. Freeze its process group before the
+     sidecar checks and transfers the branch. This also holds background work
+     and already-buffered terminal input until a deliberate reacquisition.
+     `since` is when the sidecar last saw the holder go idle: an Enter the
+     user pressed after it thaws the holder and leaves its folder alone. */
+  const transferring = new Set<string>();
+  async function withHolderStopped<T>(holder: string | null, since: string | null, run: () => Promise<T>): Promise<T> {
+    const tab = holder && currentTab(holder);
+    if (!tab || !tab.host) return run();
+    if (transferring.has(tab.info.sessionId)) throw new LaunchStepFailed('worktree_failed');
+    if (!tab.frozen) {
+      if (!deps.signalWriter(tab.row.pid, 'SIGSTOP')) throw new LaunchStepFailed('worktree_failed');
+      if (enteredSince(tab, since)) {
+        if (!deps.signalWriter(tab.row.pid, 'SIGCONT')) tab.frozen = true;
+        throw new WorktreeBusy();
+      }
+    }
+    tab.frozen = true;
+    tab.pendingInput = undefined;
+    /* The writer's claude and its input box outlive the freeze, so the
+       counter reads its input as unknown until a confirmed submit rather
+       than as clear. */
+    deps.redirects.pause(tab.info.sessionId);
+    transferring.add(tab.info.sessionId);
+    try {
+      return await run();
+    } finally {
+      try {
+        const state = await deps.client.worktreeAuthority(tab.info.sessionId);
+        if (state.kind === 'ok' && state.value.authorized && currentTab(tab.info.sessionId) === tab && tab.host
+          && deps.signalWriter(tab.row.pid, 'SIGCONT')) {
+          tab.frozen = false;
+        }
+      } finally {
+        transferring.delete(tab.info.sessionId);
+      }
+    }
+  }
+
+  /* Gives the branch's folder back to the agent a failed Start may have taken
+     it from, and lets that agent run again. A hosted holder that still runs
+     kept its folder. The sidecar refuses while anyone else holds the folder;
+     the agent then stays frozen and its page offers Resume. */
+  async function giveBack(holder: string): Promise<void> {
+    const before = currentTab(holder);
+    if (deps.quitting() || transferring.has(holder) || (before && !before.frozen)) return;
+    const call = await deps.client.reacquireWorktree(holder, null);
+    if (call.kind === 'ok') await deps.sideload.reclaim(holder);
+    const tab = currentTab(holder);
+    if (call.kind === 'ok' && tab?.frozen && tab.host && deps.signalWriter(tab.row.pid, 'SIGCONT')) tab.frozen = false;
+  }
+
+  function sendTerminalInput(tab: HostedTab, data: string) {
+    /* Asked before the write, so the read shows the screen before the key
+       reached Claude Code. */
+    const keyScreen = tab.host && mayTakeBack(data) ? tab.host.readScreen().then(screenOf) : undefined;
+    tab.host?.write(data);
+    if (data.includes('\r')) tab.lastEnterAt = now();
+    void deps.redirects.input(tab.info.sessionId, data, {
+      typedByCowork: false, keyScreen, mayPost: () => !tab.frozen && deps.currentScope() === tab.scope && deps.generation() !== null,
+    });
+  }
+
+  function writerInputLive(tab: HostedTab, queued: string[]): boolean {
+    return tab.pendingInput === queued && currentTab(tab.info.sessionId) === tab && !tab.frozen && Boolean(tab.host)
+      && deps.currentScope() === tab.scope;
+  }
+
+  /* A sidecar restart or transfer invalidates pending keystrokes. Authorize a
+     batch against the current owner and keep the pty's input in arrival order.
+     While the sidecar can't answer, the batch waits and asks again; the
+     agent's page says Cowork is reconnecting. A refusal drops the batch. */
+  async function flushWriterInput(tab: HostedTab, queued: string[]) {
+    let wait = deps.inputRetryMs ?? 500;
+    while (writerInputLive(tab, queued)) {
+      const generation = deps.generation();
+      let state: WorktreeCall<WorktreeAuthority> = WORKTREE_UNREACHABLE;
+      if (generation) {
+        try { state = await deps.client.worktreeAuthority(tab.info.sessionId); } catch { /* Asked again below. */ }
+      }
+      if (!writerInputLive(tab, queued)) return;
+      if (state.kind === 'refused' || (state.kind === 'ok' && generation === deps.generation())) {
+        tab.pendingInput = undefined;
+        if (state.kind === 'ok' && state.value.authorized) for (const data of queued) sendTerminalInput(tab, data);
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, wait));
+      wait = Math.min(wait * 2, INPUT_RETRY_MAX_MS);
+    }
+  }
+
+  function openingOf(askId: string, openedSeq: number, target: WorktreeTarget): WorktreeOpening {
+    return { work_item_id: target.workItemId, ask_id: askId, opened_seq: openedSeq, flow_agent: target.flowAgent,
+      ...(target.partLabel && { part_label: target.partLabel }) };
+  }
+
+  /* The preview, when the holder Start would take the folder from is still
+     the idle one the card showed, with no Enter typed since it went idle. */
+  async function idleHolder(askId: string, openedSeq: number, target: WorktreeTarget): Promise<WorktreePreview | null> {
+    const check = await deps.client.previewWorktree(openingOf(askId, openedSeq, target));
+    if (check.kind !== 'ok' || check.value.holder_busy || check.value.holder_session_id !== target.expectedHolder) return null;
+    const tab = target.expectedHolder ? currentTab(target.expectedHolder) : undefined;
+    return tab && !tab.frozen && enteredSince(tab, check.value.holder_state_since) ? null : check.value;
+  }
+
+  /* `resuming`: the user chose Retry or Start anyway on this launch's held
+     setup, so it already took the folder, and the preview no longer names
+     the holder it took it from. That holder is checked again only when it
+     runs unfrozen, after the user gave it the folder back. */
+  async function prepare(request: PrepareRequest, askId: string, openedSeq: number | undefined, target: WorktreeTarget | undefined,
+    resuming: boolean) {
+    if (!writesCode(request.flowAgent)) return deps.prepareWorktrees(request);
+    if (!openedSeq || !request.workItemId
+      || (target && (target.workItemId !== request.workItemId || target.flowAgent !== request.flowAgent))) {
+      throw new LaunchStepFailed('worktree_failed');
+    }
+    const expected = target?.expectedHolder ?? null;
+    const holderTab = expected ? currentTab(expected) : undefined;
+    let since: string | null = null;
+    /* The sidecar compares this opening's holder under the same lock as the
+       checkout. An older card that showed no holder cannot stop an unseen one. */
+    if (target && expected && !(resuming && (!holderTab || holderTab.frozen))) {
+      const idle = await idleHolder(askId, openedSeq, target);
+      if (!idle || !request.maySend?.()) throw new WorktreeBusy();
+      since = idle.holder_state_since;
+    }
+    return withHolderStopped(expected, since, () => deps.prepareWorktrees({ ...request, opening: {
+      ask_id: askId, opened_seq: openedSeq, expected_holder_session_id: expected,
+      ...(target?.partLabel && { part_label: target.partLabel }),
+    } }));
+  }
+
+  async function launchAfterYes(
+    scope: string, askId: string, key: string, answer: GoCheckAnswer, preflight: LaunchPreflight,
+    env: Readonly<Record<string, string>>, effectiveEffort: string | null, telemetryChoice: TelemetryChoice, openedSeq: number | undefined,
+    branched: BranchTarget | undefined, target: WorktreeTarget | undefined, codex: CodexStart | undefined, acknowledged: readonly LaunchCheck[],
+  ): Promise<LaunchResult> {
+    const sessionId = answer.session_id;
+    const accountHome = deps.accountHome();
+    const launch = preflight.launch;
+    const abort = new AbortController();
+    let registration: Registration | undefined;
+    let mayHaveTokens = false;
+    let releaseNeeded = false;
+    let writtenFolder: string | undefined;
+    let pendingHost: PtyHost | undefined;
+    let prepared: Extract<WorktreesResult, { ok: true }> | undefined;
+    /* The holder a prepare may have taken the branch's folder from. */
+    let tookFrom: string | null = null;
+    let tokens!: CapabilityTokens;
+    let folder!: string;
+    /* Claude Code's new conversation id; a Codex tab's first id reaches Cowork later. */
+    let harnessSessionId: string | null = null;
+
+    function assertActive(): void {
+      if (deps.currentScope() !== scope || stopping || deps.quitting() || abort.signal.aborted || endedSessions.has(sessionId)) {
+        throw new LaunchStepFailed('spawn_failed');
+      }
+    }
+
+    /* `refusal` is what the window hears, and the sidecar hears only `reason`. */
+    async function fail(reason: LaunchFailedReason, refusal: LaunchRefusal = { code: 'launch_failed', reason }): Promise<LaunchResult> {
+      heldSetups.delete(key);
+      if (!mayHaveTokens) registrations.delete(sessionId);
+      pendingHost?.stop();
+      await Promise.allSettled([
+        registration && mayHaveTokens && revoke(sessionId, registration),
+        releaseNeeded && release(sessionId, scope, answer.launch_seq),
+        writtenFolder && deps.removeFolder(writtenFolder),
+      ]);
+      if (tookFrom) await giveBack(tookFrom);
+      // The sidecar already holds the user's end, and a launch failure would
+      // move the agent's Ended row to Failed.
+      if (endedSessions.has(sessionId)) {
+        forgetStarting(sessionId);
+        return LAUNCH_ENDED;
+      }
+      await reportFailure(scope, sessionId, reason);
+      forgetStarting(sessionId);
+      return { ok: false, refusal };
+    }
+
+    async function proceed(action?: SetupAction): Promise<LaunchResult> {
+      preparing.set(sessionId, abort);
+      try {
+        assertActive();
+        if (!accountHome || !launch) throw new LaunchStepFailed('spawn_failed');
+        const flowAgent = answer.flow_agent;
+        // The coordinator works for its whole project, on no work item: its
+        // worktrees sit one per repository of its Cowork project, so it starts
+        // in the first and gets the others with --add-dir, as any agent does.
+        // A coordinator go that names a work item starts nothing. Work-item
+        // agents obtain the working folders the sidecar prepares for their role.
+        if (flowAgent === 'coordinator' && answer.work_item_id !== null) throw new LaunchStepFailed('agent_writes_code');
+        /* The go's own work item and agent decide whether this start needed
+           the branch, never the window's target alone: a Build or Debug go
+           whose branch step didn't run for that work item starts nothing. */
+        if (makesBranch(flowAgent) && (branched?.workItemId !== answer.work_item_id || branched.flowAgent !== flowAgent)) {
+          throw new LaunchStepFailed('branch_missing');
+        }
+        /* The go answers for the harness its pick names, which the go check
+           compared with the one these checks looked for. */
+        if (answer.harness !== (codex ? 'codex_tab' : 'claude_code')) throw new LaunchStepFailed('spawn_failed');
+        if (!registration) {
+          folder = sessionFolderPath(accountHome, sessionId);
+          if (codex) {
+            /* The full launch's arguments, the trust step's too, so a start
+               line Start again would refuse fails here. */
+            const check = codexGoArgs(answer)({
+              accountHome, sessionFolder: folder, askServers: codex.askServers, apps: codex.apps, telemetry: { choice: 'user_exporter' },
+              extraDirs: [], extraFolders: [], askFirst: [],
+            });
+            if (!check.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[check.refused]);
+          } else {
+            harnessSessionId = deps.newUuid();
+            const check = buildClaudeArgs(argsInput(answer, harnessSessionId, folder, [], 'flags'));
+            if (!check.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[check.refused]);
+          }
+          tokens = deps.mintTokens();
+          registration = { scope, sessionId, launchSeq: answer.launch_seq, hashes: capabilityTokenHashes(tokens), generation: null };
+          registrations.set(sessionId, registration);
+          mayHaveTokens = true;
+          if (!await ensureTokens(registration)) throw new LaunchStepFailed('tokens_failed');
+        }
+        assertActive();
+        if (!prepared || action === 'retry') {
+          const request: PrepareRequest = {
+            sessionId, workItemId: answer.work_item_id, flowAgent,
+            maySend: () => deps.currentScope() === scope && deps.generation() !== null, signal: abort.signal, retrySetup: action === 'retry',
+          };
+          tookFrom = writesCode(flowAgent) ? target?.expectedHolder ?? null : null;
+          const result = await prepare(request, askId, openedSeq, target, action !== undefined);
+          if (!result.ok) {
+            releaseNeeded ||= result.status === 0 || result.status >= 500 || result.error === 'unexpected_answer';
+            const reason = isWorktreesFolderUnavailable(result.error) || result.error === 'agent_writes_code' ? result.error : 'worktree_failed';
+            throw new LaunchStepFailed(reason);
+          }
+          releaseNeeded = true;
+          prepared = result;
+        }
+        assertActive();
+        const setup = prepared.answer.setup;
+        if (setup && !setup.ok && action !== 'start_anyway') {
+          const refusal: HeldSetup = { code: 'setup_failed', output: setup.output, timedOut: setup.timedOut };
+          heldSetups.set(key, { sessionId, refusal, openedSeq, resume: proceed, cancel: async () => { await fail('worktree_failed'); } });
+          return { ok: false, refusal };
+        }
+        heldSetups.delete(key);
+        const withPorts = withWorktreePorts(env, prepared.answer.ports ?? {});
+        if (!withPorts.ok) throw new LaunchStepFailed('port_name_reserved');
+        const agentEnv = withPorts.env;
+        const [working, ...others] = prepared.answer.worktrees;
+        if (!working) throw new LaunchStepFailed('worktree_failed');
+        const extraDirs = others.map((entry) => entry.path);
+        if (codex) {
+          /* A Codex tab takes the Project's extra folders as Claude Code
+             does: checked right before the spawn, after the worktrees, and
+             never in the row's extra_dirs. */
+          await checkExtraFolders(sessionId, answer.extra_folders);
+          const extraFolders = await extraFoldersBeside(answer.extra_folders, [working.path, ...extraDirs]);
+          assertActive();
+          const spawned = await spawnCodex({
+            scope, askId, openedSeq, launchSeq: answer.launch_seq, registration, accountHome, folder, tokens, env: agentEnv,
+            telemetryChoice, codex, codexPath: launch.cliPath, memoryMd: answer.memory_md, rewrite: false, afterTrust: 'start_again',
+            /* A Build part starts only from a coordinator's proposal, which
+               cowork-server starts on Claude Code alone (start_box.py's
+               _record_click and handoff_answers.py's _routed_proposal), so a
+               Codex tab's ask-first agent is its flow agent, at the go as at
+               every relaunch. */
+            askFirstAgent: answer.ask_first ? flowAgent : null, planApproved: false,
+            args: codexGoArgs(answer), extraFolders, visible: true, announce: true, assertActive,
+            forked: (host) => { pendingHost = host; },
+            written: (path) => { writtenFolder = path; },
+            info: {
+              harness: 'codex_tab', trustStep: codex.trustStep, ...(codex.hooks === 'not_listed' && { hooksNotListed: true }),
+              sessionId, launchSeq: answer.launch_seq, name: answer.name,
+              flowAgent: answer.flow_agent, workItemId: answer.work_item_id, cliVersion: preflight.harnessVersion, model: answer.model,
+              effort: answer.effort, ultracode: false, permissionMode: null, cwd: working.path, commit: working.commit,
+              ...(setup?.ok && setup.output ? { setupOutput: setup.output } : {}),
+            },
+            /* A Codex tab gets Cowork's tools through its own launch config,
+               never through Claude Code's sideload flags, so the lock never
+               takes them. */
+            row: { harness_session_id: null, cwd: working.path, worktree: working.worktreeId, extra_dirs: extraDirs,
+              resume_effort: answer.effort, permission_pick: null, cowork_tools: 'flags' },
+          });
+          pendingHost = undefined;
+          forgetStarting(sessionId);
+          await spawned.registrationWrite;
+          if (endedSessions.has(sessionId)) return LAUNCH_ENDED;
+          return launchResult(spawned.tab);
+        }
+        const permissionKeysRequest: PermissionKeysRequest = {
+          workingFolder: working.path,
+          mainCheckoutRoot: await deps.mainCheckoutRoot(working.path, env),
+          env,
+        };
+        const keys = await deps.readPermissionKeys(permissionKeysRequest);
+        assertActive();
+        /* Any file that can't be read stops the launch: the MCP servers a
+           file names get ask-first rules, and Claude Code 2.1.337 skips a
+           settings file that isn't JSON or that its schema rejects (its
+           parseSettingsContent returns no settings once the schema's
+           safeParse fails, and its Settings Error dialog says "Files with
+           errors are skipped entirely, not just the invalid settings"), then
+           waits at that dialog in the tab, which no ask reaches. */
+        if (keys.unreadable.length > 0) throw new LaunchStepFailed('config_unreadable');
+        if (harnessSessionId === null) throw new LaunchStepFailed('spawn_failed');
+        /* An agent in its Project's own folder starts without Cowork's tools
+           under the lock only after the user saw the check that says so. */
+        const planned = coworkToolsFor(answer.sideload_locked, working.worktreeId);
+        if (planned === 'none' && !acknowledged.some((check) => check.code === 'sideload_no_worktree')) {
+          throw new LaunchStepFailed('sideload_unconfirmed');
+        }
+        const coworkTools = await sideloadTools(sessionId, planned, working.worktreeId === null ? null : working.path,
+          answer.plugin_skills, launch.cliPath, env);
+        /* The Project's extra folders follow the worktrees on the --add-dir
+           line, and only there: the row's extra_dirs stays worktrees only.
+           A held setup's Retry or Start anyway checks them again. */
+        await checkExtraFolders(sessionId, answer.extra_folders);
+        const extraFolders = await extraFoldersBeside(answer.extra_folders, [working.path, ...extraDirs]);
+        assertActive();
+        const args = buildClaudeArgs(argsInput(answer, harnessSessionId, folder, [...extraDirs, ...extraFolders], coworkTools));
+        if (!args.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[args.refused]);
+        const files = sessionFiles({
+          accountHome, folder, keys, tokens, telemetryChoice, harnessVersion: preflight.harnessVersion,
+          ultracode: args.ultracode, memoryMd: answer.memory_md, pluginSkills: answer.plugin_skills,
+        });
+        const paths = sessionFilePaths(folder);
+        const written = await deps.writeFolder(paths, files.contents);
+        if (!written.ok) throw new LaunchStepFailed('files_failed');
+        writtenFolder = folder;
+        const spawned = await spawnTab({
+          scope, askId, openedSeq, launchSeq: answer.launch_seq, registration, telemetry: files.telemetry,
+          cliPath: launch.cliPath, args: args.args, env: withSessionFolder(agentEnv, folder), visible: true, announce: true,
+          assertActive, editorModeRequest: { ...permissionKeysRequest, flagSettingsFile: paths.settings },
+          forked: (host) => { pendingHost = host; },
+          info: {
+            sessionId, launchSeq: answer.launch_seq, name: answer.name, flowAgent: answer.flow_agent, workItemId: answer.work_item_id,
+            cliVersion: preflight.harnessVersion, model: answer.model,
+            effort: effectiveEffort, ultracode: answer.ultracode,
+            permissionMode: answer.permission_mode ?? startingMode(keys, preflight.harnessVersion), cwd: working.path, commit: working.commit,
+            ...(setup?.ok && setup.output ? { setupOutput: setup.output } : {}),
+          },
+          row: { harness_session_id: harnessSessionId, cwd: working.path, worktree: working.worktreeId,
+            extra_dirs: extraDirs, resume_effort: answer.effort, permission_pick: answer.permission_mode, cowork_tools: coworkTools },
+        });
+        pendingHost = undefined;
+        forgetStarting(sessionId);
+        await spawned.registrationWrite;
+        if (endedSessions.has(sessionId)) return LAUNCH_ENDED;
+        return launchResult(spawned.tab);
+      } catch (error) {
+        if (error instanceof ExtraFolderUnavailableError) return await fail(error.reason, { code: 'extra_folder_unavailable', folder: error.folder });
+        const failed = await fail(error instanceof LaunchStepFailed ? error.reason : 'spawn_failed');
+        /* The sidecar reopened the ask, so its next Start makes a new go. */
+        return error instanceof SpawnChecksRefused && !failed.ok && failed.refusal.code === 'launch_failed'
+          ? { ok: false, refusal: { code: 'spawn_checks', checks: error.checks } } : failed;
+      } finally {
+        preparing.delete(sessionId);
+      }
+    }
+    return proceed();
+  }
+
+  async function launchEngine(scope: string, askId: string, key: string, workItemId: string, openedSeq: number, branched?: BranchTarget, target?: WorktreeTarget): Promise<LaunchResult> {
+    /* A retry after a lost reply or a desktop restart must address the same
+       prepared worktree. The opening is unique within its store. The worktree
+       API accepts UUIDv4-shaped session IDs. */
+    const hash = createHash('sha256').update(JSON.stringify([scope, askId, openedSeq])).digest('hex');
+    const sessionId = [hash.slice(0, 8), hash.slice(8, 12), '4' + hash.slice(13, 16),
+      ((parseInt(hash[16], 16) & 3) | 8).toString(16) + hash.slice(17, 20), hash.slice(20, 32)].join('-');
+    const abort = new AbortController();
+    const unavailable: LaunchResult = { ok: false, refusal: { code: 'go_unanswered' } };
+    const changed: LaunchResult = { ok: false, refusal: { code: 'go_refused', go: 'go_changed' } };
+    /* The holder a prepare may have taken the branch's folder from. */
+    let tookFrom: string | null = null;
+    async function releaseAndGiveBack(): Promise<void> {
+      await release(sessionId, scope);
+      if (tookFrom) await giveBack(tookFrom);
+    }
+    async function proceed(action?: SetupAction): Promise<LaunchResult> {
+      const generation = deps.generation();
+      const active = () => generation !== null && deps.generation() === generation && deps.currentScope() === scope
+        && !stopping && !deps.quitting() && !abort.signal.aborted;
+      preparing.set(sessionId, abort);
+      try {
+        const opening = await deps.client.engineOpening(workItemId, askId, openedSeq);
+        if (!active()) return unavailable;
+        if (!opening) return changed;
+        const info = { harness: 'codex_engine', workItemId, flowAgent: opening.flowAgent } as const;
+        if (opening.sessionId) return { ok: true, agent: { ...info, sessionId: opening.sessionId } };
+        if (makesBranch(opening.flowAgent) && (branched?.workItemId !== workItemId || branched.flowAgent !== opening.flowAgent)) {
+          return { ok: false, refusal: { code: 'launch_failed', reason: 'branch_missing' } };
+        }
+        // A failed release can remain queued across desktop restarts. Finish
+        // it before reusing this reservation so it cannot remove the new turn's folders.
+        for (const [cleanupKey, cleanup] of writes) {
+          if (cleanup.scope !== scope) continue;
+          const record = cleanup.recovery();
+          if (record.sessionId !== sessionId || record.operation.kind !== 'release') continue;
+          await sendWrite(cleanupKey, cleanup);
+          if (writes.has(cleanupKey) || !active()) return unavailable;
+        }
+        tookFrom = writesCode(opening.flowAgent) ? target?.expectedHolder ?? null : null;
+        const prepared = await prepare({
+          sessionId, workItemId, flowAgent: opening.flowAgent, retrySetup: action === 'retry', maySend: active, signal: abort.signal,
+        }, askId, openedSeq, target, action !== undefined);
+        if (!active() || !prepared.ok) {
+          await releaseAndGiveBack();
+          const reason = active() && !prepared.ok && isWorktreesFolderUnavailable(prepared.error) ? prepared.error : 'worktree_failed';
+          return { ok: false, refusal: { code: 'launch_failed', reason } };
+        }
+        const setup = prepared.answer.setup;
+        if (setup && !setup.ok && action !== 'start_anyway') {
+          const refusal: HeldSetup = { code: 'setup_failed', output: setup.output, timedOut: setup.timedOut };
+          heldSetups.set(key, { sessionId, openedSeq, refusal, resume: proceed, cancel: releaseAndGiveBack });
+          return { ok: false, refusal };
+        }
+        heldSetups.delete(key);
+        const go = await deps.client.goCheck({
+          ask_id: askId, expected_opened_seq: openedSeq, session_id: sessionId,
+          harness: 'codex_engine', harness_version: null, telemetry: 'cowork',
+          ...(setup && !setup.ok && action === 'start_anyway' && { allow_failed_setup: true }),
+        });
+        if (!active()) return unavailable;
+        if (go.ok) return { ok: true, agent: { ...info, sessionId, name: go.answer.name } };
+        if (go.no.kind === 'unanswered' || (go.no.kind === 'refused' && go.no.code === 'go_used')) {
+          const latest = await deps.client.engineOpening(workItemId, askId, openedSeq);
+          if (active() && latest?.sessionId) return { ok: true, agent: { ...info, sessionId: latest.sessionId } };
+          /* An in-flight commit can still win. Keep its worktree for a retry. */
+          return unavailable;
+        }
+        if (go.no.kind !== 'refused') return unavailable;
+        await releaseAndGiveBack();
+        return { ok: false, refusal: goRefusal(go.no) };
+      } catch (error) {
+        return error instanceof WorktreeBusy ? WORKTREE_BUSY : unavailable;
+      } finally {
+        preparing.delete(sessionId);
+      }
+    }
+    return proceed();
+  }
+
+  async function run(scope: string, askId: string, key: string, action: SetupAction | undefined, options: LaunchOptions): Promise<LaunchResult> {
+    const expected = options.expectedOpenedSeq;
+    heldBranches.delete(key);
+    const held = heldSetups.get(key);
+    if (held) {
+      if (expected !== undefined && expected !== held.openedSeq) return { ok: false, refusal: { code: 'go_refused', go: 'go_changed' } };
+      return action ? held.resume(action) : { ok: false, refusal: held.refusal };
+    }
+    if (action) return { ok: false, refusal: { code: 'go_refused', go: 'go_not_found' } };
+    // A confirmed receipt belongs to one approval. A later opening on the
+    // same ask must be checked against the sidecar before it can launch.
+    const existing = [...tabs.values()].find(tab => tab.scope === scope && tab.askId === askId
+      && (tab.rowState === 'pending' || (expected !== undefined && tab.openedSeq === expected)));
+    if (existing) {
+      if (expected !== undefined && expected !== existing.openedSeq) return { ok: false, refusal: { code: 'go_refused', go: 'go_changed' } };
+      if (existing.rowState === 'pending') await persist(existing);
+      if (existing.scope === deps.currentScope() && endedSessions.has(existing.info.sessionId)) return LAUNCH_ENDED;
+      return launchResult(existing);
+    }
+    const branch = options.branch && makesBranch(options.branch.flowAgent) ? options.branch : undefined;
+    /* Refused before the checks, the branch and the go, so a start desktop
+       can't launch spends nothing and leaves nothing behind. */
+    if (branch && !options.branchApproval && !deps.launchable?.(branch.flowAgent)) return { ok: false, refusal: { code: 'launch_failed', reason: 'agent_writes_code' } };
+    async function prepareBranch(branch: BranchTarget): Promise<LaunchResult | null> {
+      const active = () => deps.currentScope() === scope && !stopping && !deps.quitting();
+      const approval = options.branchApproval === 'approved' ? options.expectedOpenedSeq : options.branchApproval;
+      if (!active()) return { ok: false, refusal: { code: 'go_unanswered' } };
+      const made = approval === undefined ? await deps.branch.create(branch, askId, active)
+        : await deps.branch.create(branch, askId, active, approval);
+      if (!active()) return { ok: false, refusal: { code: 'go_unanswered' } };
+      if (made.ok) return null;
+      if (made.refusal.error === 'ask_changed') return { ok: false, refusal: { code: 'go_refused', go: 'go_changed' } };
+      if (made.refusal.error === 'code_worktree_unavailable') return { ok: false, refusal: { code: 'launch_failed', reason: 'agent_writes_code' } };
+      /* The sidecar refused the hand-off's Codex start line before the go,
+         as the window refuses it first. */
+      if (made.refusal.error === CODEX_START_LINE_SHELL) return { ok: false, refusal: { code: 'launch_failed', reason: 'start_line_refused' } };
+      const refusal: HeldBranch = { code: 'branch_refused', refusal: made.refusal };
+      heldBranches.set(key, refusal);
+      return { ok: false, refusal };
+    }
+    if (options.engineWorkItemId && expected !== undefined) {
+      if (branch) {
+        const refused = await prepareBranch(branch);
+        if (refused) return refused;
+      }
+      return launchEngine(scope, askId, key, options.engineWorkItemId, expected, branch, options.worktree);
+    }
+    const harness = options.harness ?? 'claude_code';
+    /* The context goes only when set, as the window's own read sends it. */
+    const preflight = await (options.checkContext ? deps.preflight(harness, options.checkContext) : deps.preflight(harness));
+    if (needsReview(preflight.checks, options.acknowledgedWarnings ?? []) || !preflight.launch) {
+      return { ok: false, refusal: { code: 'checks', checks: preflight.checks } };
+    }
+    const env: Readonly<Record<string, string>> = { ...preflight.launch.tabEnv.env, ...TERMINAL_ENV };
+    const exportedEffort = harness === 'claude_code' ? env.CLAUDE_CODE_EFFORT_LEVEL?.trim() : undefined;
+    const shellEffortOverride = CLAUDE_EFFORT_LEVELS.find(level => level === exportedEffort);
+    let codex: CodexStart | undefined;
+    if (harness === 'codex_tab') {
+      const start = await codexStart(env, {
+        cwd: null, checkouts: options.codexCheckouts ?? [], acknowledged: options.acknowledgedWarnings ?? [], codexPath: preflight.launch.cliPath,
+      });
+      if (!start.ok) {
+        return { ok: false, refusal: start.refusal.code === 'checks' ? { code: 'checks', checks: [...preflight.checks, ...start.refusal.checks] } : start.refusal };
+      }
+      codex = start.start;
+    }
+    const telemetry = codex ? codex.telemetry : await launchTelemetry(env);
+    if (deps.currentScope() !== scope || stopping || deps.quitting()) return { ok: false, refusal: { code: 'go_unanswered' } };
+    if (branch) {
+      const refused = await prepareBranch(branch);
+      if (refused) return refused;
+    }
+    /* A holder that turned busy since the card drew leaves Start off rather
+       than spend the go on a launch the sidecar would refuse. */
+    if (options.worktree?.expectedHolder && expected !== undefined) {
+      const idle = await idleHolder(askId, expected, options.worktree);
+      if (deps.currentScope() !== scope || stopping || deps.quitting()) return { ok: false, refusal: { code: 'go_unanswered' } };
+      if (!idle) return WORKTREE_BUSY;
+    }
+    const sessionId = deps.newUuid();
+    if (expected !== undefined) {
+      starting.set(sessionId, { scope, sessionId, operation: { kind: 'unconfirmed', askId, openedSeq: expected } });
+      if (!checkpoint()) {
+        starting.delete(sessionId);
+        return { ok: false, refusal: { code: 'go_unanswered' } };
+      }
+    }
+    const go = await deps.client.goCheck({
+      ask_id: askId, session_id: sessionId, telemetry, harness_version: preflight.harnessVersion,
+      ...(harness !== 'claude_code' && { harness }),
+      ...(codex?.trustStep && { trust_step: true }),
+      ...(shellEffortOverride && { shell_effort_override: shellEffortOverride }),
+      ...(expected !== undefined && { expected_opened_seq: expected }),
+    });
+    if (!go.ok) {
+      // A launch the user ended while the check waited keeps its end.
+      if (go.no.kind === 'unanswered' && !endedSessions.has(sessionId)) {
+        await reportFailure(scope, sessionId, 'go_check_unanswered', askId, expected);
+      }
+      forgetStarting(sessionId);
+      return { ok: false, refusal: go.no.kind === 'refused' ? goRefusal(go.no) : { code: 'go_unanswered' } };
+    }
+    if (expected !== undefined) {
+      starting.set(sessionId, { scope, sessionId, operation: { kind: 'unconfirmed', askId, openedSeq: expected, seq: go.answer.launch_seq } });
+      checkpoint();
+    }
+    return launchAfterYes(scope, askId, key, go.answer, preflight, env, shellEffortOverride ?? go.answer.effort, telemetry, expected, branch,
+      options.worktree, codex, options.acknowledgedWarnings ?? []);
+  }
+
+  async function endAgent(sessionId: string, askIds: readonly string[] | null): Promise<EndAgentResult> {
+    const scope = deps.currentScope();
+    if (!scope) return { ok: false, reason: 'failed' };
+    let recorded = await deps.client.endSession(sessionId, askIds);
+    // A post with no answer or a 5xx may still have ended the agent. A
+    // second end writes nothing and answers 204, so asking again is safe.
+    if (!recorded.ok && (recorded.status === null || recorded.status >= 500)) recorded = await deps.client.endSession(sessionId, askIds);
+    if (!recorded.ok) return { ok: false, reason: recorded.reason };
+    endedSessions.add(sessionId);
+    /* The agent can't come back, so its send queue drains before its
+       process stops, whatever state its tab is in. */
+    deps.agentEnded?.(sessionId, false);
+    extraFolderNotices.delete(sessionId);
+    // The end closed the launch, so the sidecar answers a launch failure still
+    // queued for it with 404 at every retry and every later start. It goes,
+    // and so does its saved copy.
+    const droppedReport = writes.delete('failed/' + sessionId);
+    const droppedRecord = writes.delete('recovery/' + JSON.stringify([scope, sessionId, 'failure', null]));
+    if (droppedReport || droppedRecord) checkpoint();
+    const tab = tabs.get(sessionId);
+    const launch = preparing.get(sessionId);
+    const held = [...heldSetups.values()].find((entry) => entry.sessionId === sessionId);
+    if (launch && relaunches.has(sessionId) && !(tab?.host && !tab.exit)) {
+      /* A relaunch that has no live tab yet stops at its next step, and
+         releases the worktrees itself. The tab a Resume came from loses its
+         Resume now, as below. */
+      if (tab?.info.resumable) clearResume(tab);
+      launch.abort();
+    } else if (tab?.scope === scope) {
+      await ended(tab, null);
+      /* A tab that stopped for the quit kept its worktrees for a restore, one
+         whose process exited alone kept them for a Resume, and a trust step
+         that exited alone kept them for Start again. The end rules all three
+         out, so they go. The release names no launch: a relaunch whose
+         answer was lost may have written a newer one than this run knows,
+         and the sidecar resolves the launch the end closed. */
+      if (tab.exit?.quitting || tab.info.resumable || tab.keptForStartAgain) {
+        tab.keptForStartAgain = false;
+        clearResume(tab);
+        await release(sessionId, tab.scope);
+      }
+    } else if (launch) {
+      // The launch stops at its next step, and undoes and releases what it ran.
+      launch.abort();
+    } else if (held) {
+      await held.cancel();
+    } else {
+      /* Nothing of this run holds the agent, as after a quit, a crash or a
+         relaunch that failed. The release names no launch, and the sidecar
+         resolves the launch the end closed. An engine agent's release
+         answers unknown_session, which counts as done. */
+      await release(sessionId, scope, undefined, sweepThenEnd(sessionId));
+    }
+    // An End that settles after the quit saved its records saves them again,
+    // so the release the quit can't send reaches the next run.
+    if (deps.quitting()) checkpoint();
+    return { ok: true };
+  }
+
+  /* Takes the tab's Resume away and sends its exit event again with none, so
+     an End from the Agents list or an Inbox card clears an open page's
+     Resume and End agent at once. */
+  function clearResume(tab: HostedTab): void {
+    const { sessionId } = tab.info;
+    tab.info = { ...tab.info, resumable: false };
+    if (tabs.get(sessionId) === tab && tab.rowState === 'confirmed' && deps.currentScope() === tab.scope) {
+      deps.emit({ type: 'exit', sessionId, exitCode: tab.info.exitCode, resumable: false });
+    }
+  }
+
+  /* The session's newest launch this run knows of: `seq`, or a later one a
+     failed relaunch closed. A relaunch names it. */
+  function newestSeq(sessionId: string, seq: number): number {
+    return Math.max(seq, closedRelaunchSeqs.get(sessionId) ?? 0);
+  }
+
+  /* Whether a tab of this run holds the session's live process. */
+  function liveTab(sessionId: string): boolean {
+    const tab = tabs.get(sessionId);
+    return Boolean(tab?.host && !tab.exit);
+  }
+
+  /* Whether a live process or a start under way holds the session. */
+  function holds(sessionId: string): boolean {
+    return liveTab(sessionId) || preparing.has(sessionId) || relaunches.has(sessionId);
+  }
+
+  /* Sends the session's queued releases, recovery records and row writes
+     before a relaunch, so a saved release can't remove the folders the new
+     process runs in, and the sidecar holds the last launch's exit receipt.
+     False while one stays queued. */
+  async function flushSessionWrites(scope: string, sessionId: string): Promise<boolean> {
+    for (const [key, job] of [...writes]) {
+      if (job.scope !== scope || job.recovery().sessionId !== sessionId) continue;
+      if (!key.startsWith('release/') && !key.startsWith('recovery/') && !key.startsWith('row/')) continue;
+      await sendWrite(key, job);
+      if (writes.has(key)) return false;
+    }
+    return true;
+  }
+
+  /* Whether the working folder and every extra folder are there, after the
+     sidecar's restore route put back any that were missing. The route,
+     restore_worktrees in cowork-server's cowork/factory/worktrees.py,
+     re-adds a worktree at its recorded commit, so a folder it puts back holds
+     the commit the agent last ran on. A folder that can't be read throws
+     FolderUnreadable. */
+  async function foldersBack(sessionId: string, folders: readonly string[], maySend: () => boolean, signal: AbortSignal): Promise<FoldersCheck> {
+    const missing = async () => {
+      try {
+        return (await Promise.all(folders.map((folder) => deps.folderExists(folder)))).includes(false);
+      } catch (error) {
+        diagnostic(LOGGER, 'WARNING', 'factory_relaunch_folder_unreadable', { session_id: sessionId }, error);
+        throw new FolderUnreadable();
+      }
+    };
+    if (!await missing()) return { kind: 'back', restored: null };
+    const restored = await deps.restoreWorktrees(sessionId, maySend, signal);
+    if (!restored.ok) return restored.status === 0 ? { kind: 'unreachable', failure: restored } : { kind: 'refused', failure: restored };
+    return await missing() ? { kind: 'refused', failure: null } : { kind: 'back', restored };
+  }
+
+  /* Closes a relaunch that started no process. The new launch's tokens go.
+     A `down` relaunch sends an exit receipt with no exit code, which closes
+     the launch, and the sidecar's restore gate then refuses the agent at
+     later starts. A tab this run holds for it, as the page a Resume came
+     from, still offers Resume; a startup restore holds none. The folder and
+     the worktrees stay. A `kept` one sends a quitting receipt instead, so the
+     store's next start restores the agent. An `ended` one, which the user
+     ended meanwhile, gets its worktrees released, since End found no tab to
+     release them from. */
+  function closeRelaunch(scope: string, sessionId: string, launchSeq: number, registration: Registration | undefined, end: RelaunchEnd): Promise<void> {
+    const steps: Array<Promise<void>> = [];
+    if (registration) steps.push(revoke(sessionId, registration));
+    if (end === 'ended') {
+      steps.push(release(sessionId, scope, launchSeq));
+    } else {
+      closedRelaunchSeqs.set(sessionId, launchSeq);
+      const exit: HostedTabExit = { quitting: end === 'kept', exit_code: null };
+      steps.push(write('row/' + JSON.stringify([scope, sessionId, launchSeq]), scope, async () => {
+        if (deps.currentScope() !== scope) return false;
+        const result = await deps.client.hostedTabExit(sessionId, exit, launchSeq);
+        return result.ok || staleLaunch(result);
+      }, () => ({ scope, sessionId, operation: { kind: 'row', seq: launchSeq, spawn: null, visible: null, exit } })));
+    }
+    return Promise.allSettled(steps).then(() => {});
+  }
+
+  async function relaunchAgent(scope: string, sessionId: string, options: RelaunchOptions, abort: AbortController): Promise<ResumeResult> {
+    /* `status` is the restore route's, when its answer is the reason.
+       `folder` is the extra folder that stopped the relaunch, which only the
+       window hears, and null when the sidecar's refusal named none. Only a
+       restore keeps a notice: a Resume or a reopen answers the agent's page,
+       which shows the refusal itself. */
+    const no = (reason: ResumeFailure, status: number | null = null, folder: string | null = null): ResumeResult => {
+      diagnostic(LOGGER, 'WARNING', 'factory_relaunch_failed', { session_id: sessionId, intent: options.intent, relaunch_reason: reason, status });
+      if (reason !== 'extra_folder_unavailable') return { ok: false, reason };
+      if (folder !== null && options.intent === 'restore') extraFolderStopped(scope, sessionId, folder);
+      return { ok: false, reason, folder };
+    };
+    const endedNow = () => abort.signal.aborted && endedSessions.has(sessionId);
+    const active = () => deps.currentScope() === scope && !stopping && !deps.quitting() && !abort.signal.aborted && !endedSessions.has(sessionId);
+    /* Before the sidecar answers, an End that lands releases the worktrees
+       here: End found a start under way, which owns them. The launch may
+       have moved, so the release names none. */
+    const refused = async (reason: ResumeFailure): Promise<ResumeResult> => {
+      if (endedNow()) await release(sessionId, scope);
+      return no(endedNow() ? 'ended' : reason);
+    };
+    /* A claude of the session that is still exiting gets its whole wait
+       first. The stop's own outcome is ended()'s to settle. */
+    await Promise.allSettled([stopsBySession.get(sessionId)]);
+    if (!await flushSessionWrites(scope, sessionId)) return refused('cleanup_pending');
+    if (!active()) return refused('unavailable');
+    const harness = options.harness ?? 'claude_code';
+    const preflight = await deps.preflight(harness);
+    const launch = preflight.launch;
+    if (!launch || preflight.checks.some((check) => check.level !== 'warning')) return refused('checks');
+    const env: Readonly<Record<string, string>> = { ...launch.tabEnv.env, ...TERMINAL_ENV };
+    const exportedEffort = harness === 'claude_code' ? env.CLAUDE_CODE_EFFORT_LEVEL?.trim() : undefined;
+    const shellEffortOverride = CLAUDE_EFFORT_LEVELS.find((level) => level === exportedEffort);
+    let codexRead: CodexStart | undefined;
+    /* The folder of this run's tab for the session. A restore after Cowork
+       restarted holds none. */
+    const heldCwd = tabs.get(sessionId)?.info.cwd ?? null;
+    if (harness === 'codex_tab') {
+      /* A Start again or a Resume of this run's tab knows its folder before
+         the relaunch, so a folder Codex doesn't trust refuses it there and
+         the agent keeps its launch. Every relaunch asks whether Codex
+         trusts Cowork's hooks. */
+      const start = await codexStart(env, { cwd: heldCwd, checkouts: [], acknowledged: [], codexPath: launch.cliPath });
+      if (!start.ok) {
+        return refused(start.refusal.code === 'launch_failed' ? start.refusal.reason : start.refusal.code === 'checks' ? 'checks' : 'unavailable');
+      }
+      codexRead = start.start;
+    }
+    /* Start again waits for Codex to trust Cowork's hooks. Until then it
+       asks for a Resume, which the sidecar answers for a trust step with the
+       trust step again, so the go's start line stays owed. */
+    const intent = options.intent === 'start_again' && codexRead !== undefined && codexRead.hooks !== 'trusted' ? 'resume' : options.intent;
+    const telemetryChoice = codexRead ? codexRead.telemetry : await launchTelemetry(env);
+    if (!active()) return refused('unavailable');
+    const ask = (seq: number) => deps.client.relaunch(sessionId, {
+      intent, harness_version: preflight.harnessVersion, telemetry: telemetryChoice,
+      ...(shellEffortOverride && { shell_effort_override: shellEffortOverride }),
+    }, seq);
+    let relaunched = await ask(options.seq);
+    /* A relaunch whose answer was lost may have written a newer launch,
+       which this run never closes: the next start's restore pass lists it.
+       A later relaunch names the older launch, and the sidecar's refusal
+       names the newest. Unless a live tab of this run holds the session, it
+       asks once more, naming that launch, and only once. */
+    if (!relaunched.ok && relaunched.no.kind === 'stale_launch' && relaunched.no.newestSeq !== null
+      && relaunched.no.newestSeq > options.seq && !liveTab(sessionId)) {
+      if (!active()) return refused('unavailable');
+      relaunched = await ask(relaunched.no.newestSeq);
+    }
+    /* The sidecar refuses an extra folder before it writes anything, so the
+       agent stays as restorable as it was, and no receipt is due. */
+    if (!relaunched.ok && relaunched.no.kind === 'refused' && relaunched.no.code === 'extra_folder_unavailable' && !endedNow()) {
+      return no(relaunched.no.code, null, relaunched.no.folder);
+    }
+    if (!relaunched.ok) return refused(relaunchNoReason(relaunched.no));
+    const { answer } = relaunched;
+    closedRelaunchSeqs.delete(sessionId);
+    /* A relaunch with no tab in this run, as a restore after Cowork
+       restarted, learns the agent's folder from the answer alone. A folder
+       Codex doesn't trust, or a refusal of its project file's names, ends it
+       here, before its worktrees come back or any token or file is made, and
+       the launch closes as a quit closes it, so the agent stays restorable,
+       as a refusal before the relaunch leaves it. The spawn reads the
+       folder's config again. */
+    if (codexRead && heldCwd === null) {
+      const recheck = await codexStart(env, { cwd: answer.cwd, checkouts: [], acknowledged: [], codexPath: null });
+      if (!recheck.ok && recheck.refusal.code === 'checks') {
+        const end: RelaunchEnd = endedNow() ? 'ended' : 'kept';
+        await closeRelaunch(scope, sessionId, answer.launch_seq, undefined, end);
+        return no(end === 'ended' ? 'ended' : 'checks');
+      }
+    }
+    /* The sidecar that answered. Another one later means this one stopped
+       under the relaunch. */
+    const generation = deps.generation();
+    let registration: Registration | undefined;
+    let pendingHost: PtyHost | undefined;
+    const assertActive = () => { if (!active()) throw new LaunchStepFailed('spawn_failed'); };
+    try {
+      /* A writer's process gets the ports its go reserved, as the go's
+         process did. A name it can't take fails before any other step. */
+      const withPorts = withWorktreePorts(env, answer.ports);
+      if (!withPorts.ok) throw new LaunchStepFailed('port_name_reserved');
+      /* The Project's extra folders are the user's own, which the restore
+         route never puts back: one that is missing stops the relaunch here,
+         before any token. The worktrees' realpaths come after foldersBack. */
+      await checkExtraFolders(sessionId, answer.extra_folders);
+      const accountHome = deps.accountHome();
+      if (!accountHome) throw new LaunchStepFailed('spawn_failed');
+      assertActive();
+      const folder = sessionFolderPath(accountHome, sessionId);
+      const tokens = deps.mintTokens();
+      registration = { scope, sessionId, launchSeq: answer.launch_seq, hashes: capabilityTokenHashes(tokens), generation: null };
+      registrations.set(sessionId, registration);
+      if (!await ensureTokens(registration)) throw new LaunchStepFailed('tokens_failed');
+      assertActive();
+      const maySend = () => deps.currentScope() === scope && deps.generation() !== null;
+      const folders = await foldersBack(sessionId, [answer.cwd, ...answer.extra_dirs], maySend, abort.signal);
+      if (folders.kind !== 'back') throw new FoldersNotBack(folders);
+      /* A setup that failed still leaves the folders back. A relaunch has
+         nobody to ask for Start anyway, as a first launch does, so the agent
+         launches in them and the failure is logged. */
+      const setup = folders.restored?.answer.setup ?? null;
+      if (setup && !setup.ok) diagnostic(LOGGER, 'WARNING', 'factory_relaunch_setup_failed', { session_id: sessionId, intent: options.intent });
+      const extraFolders = await extraFoldersBeside(answer.extra_folders, [answer.cwd, ...answer.extra_dirs]);
+      assertActive();
+      /* The restore route names the commit of a worktree it put back. A
+         folder that was there keeps the commit this run's tab showed. */
+      const commit = folders.restored?.answer.worktrees.find((worktree) => worktree.path === answer.cwd)?.commit
+        ?? tabs.get(sessionId)?.info.commit ?? null;
+      if (answer.harness !== harness) throw new LaunchStepFailed('spawn_failed');
+      if (answer.harness === 'codex_tab') {
+        /* The checks above read the user's Codex config for a Codex tab. */
+        if (!codexRead) throw new LaunchStepFailed('spawn_failed');
+        /* A relaunched trust step opens the trust step again; Start again
+           starts fresh with the go's start line; any other relaunch resumes.
+           While Codex doesn't trust Cowork's hooks, a resume opens the trust
+           step instead, with no picker and so no pick hint, and its Start
+           again resumes. No start line waits behind a trust step opened
+           here: until Codex trusts the hooks, Start again asks for a resume
+           (`intent` above), which the sidecar answers with trust_step for a
+           launch that still owes its start line. */
+        const trustStep = answer.trust_step || codexRead.hooks !== 'trusted';
+        const startLine = answer.start_line;
+        const spawned = await spawnCodex({
+          scope, askId: null, launchSeq: answer.launch_seq, registration, accountHome, folder, tokens, env: withPorts.env,
+          telemetryChoice, codex: { ...codexRead, trustStep }, codexPath: launch.cliPath, memoryMd: answer.memory_md, rewrite: true,
+          afterTrust: answer.trust_step ? 'start_again' : 'resume',
+          askFirstAgent: answer.ask_first ? answer.flow_agent : null,
+          planApproved: answer.plan_approved && (intent === 'restore' || intent === 'resume'),
+          args: startLine !== null
+            ? codexGoArgs({ model: answer.model, effort: answer.effort, start_line: startLine })
+            : (session) => buildCodexResumeArgs({
+              ...session, harnessSessionId: answer.harness_session_id, resumeEffort: answer.resume_effort, model: answer.model,
+            }),
+          extraFolders, visible: answer.tab_open, announce: options.announce, assertActive,
+          forked: (host) => { pendingHost = host; },
+          info: {
+            harness: 'codex_tab', trustStep, ...(codexRead.hooks === 'not_listed' && { hooksNotListed: true }),
+            ...(trustStep && !answer.trust_step && { resumesConversation: true }),
+            pickHint: trustStep ? null : answer.pick_hint, sessionId, launchSeq: answer.launch_seq, name: answer.name,
+            flowAgent: answer.flow_agent, workItemId: answer.work_item_id, cliVersion: preflight.harnessVersion, model: answer.model,
+            effort: startLine !== null ? answer.effort : answer.resume_effort, ultracode: false, permissionMode: null, cwd: answer.cwd, commit,
+          },
+          row: { harness_session_id: answer.harness_session_id, cwd: answer.cwd, worktree: answer.worktree, extra_dirs: answer.extra_dirs,
+            resume_effort: startLine !== null ? answer.effort : answer.resume_effort, permission_pick: null, cowork_tools: 'flags' },
+        });
+        pendingHost = undefined;
+        await spawned.registrationWrite;
+        if (spawned.tab.rowState === 'superseded') return no('superseded');
+        if (endedSessions.has(sessionId)) return no('ended');
+        if (spawned.tab.exit) return no('exited');
+        return { ok: true };
+      }
+      const transcriptMode = await deps.transcriptPermissionMode(answer.harness_session_id, env);
+      const coworkTools = await sideloadTools(sessionId, coworkToolsFor(answer.sideload_locked, answer.worktree),
+        answer.worktree === null ? null : answer.cwd, answer.plugin_skills, launch.cliPath, env);
+      assertActive();
+      const built = buildRelaunchArgs({
+        answer, extraFolders, sessionFolder: folder, transcriptMode, newHarnessSessionId: deps.newUuid(), coworkTools,
+      });
+      if (!built.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[built.refused]);
+      const permissionKeysRequest: PermissionKeysRequest = {
+        workingFolder: answer.cwd,
+        mainCheckoutRoot: await deps.mainCheckoutRoot(answer.cwd, env),
+        env,
+      };
+      const keys = await deps.readPermissionKeys(permissionKeysRequest);
+      assertActive();
+      if (keys.unreadable.length) throw new LaunchStepFailed('config_unreadable');
+      const files = sessionFiles({
+        accountHome, folder, keys, tokens, telemetryChoice, harnessVersion: preflight.harnessVersion,
+        ultracode: built.ultracode, memoryMd: answer.memory_md, pluginSkills: answer.plugin_skills,
+      });
+      const paths = sessionFilePaths(folder);
+      const rewritten = await deps.rewriteFolder(paths, files.contents);
+      if (!rewritten.ok) throw new LaunchStepFailed('files_failed');
+      /* A resume and a fresh session both pass effort only while
+         resume_effort is set (resume-args.ts), and the new row records it. An
+         exported effort wins over it on the page. */
+      const resumeEffort = answer.resume_effort;
+      const effort = shellEffortOverride ?? resumeEffort;
+      const spawned = await spawnTab({
+        scope, askId: null, launchSeq: answer.launch_seq, registration, telemetry: files.telemetry,
+        cliPath: launch.cliPath, args: built.args, env: withSessionFolder(withPorts.env, folder), visible: answer.tab_open,
+        announce: options.announce, assertActive, editorModeRequest: { ...permissionKeysRequest, flagSettingsFile: paths.settings },
+        forked: (host) => { pendingHost = host; },
+        info: {
+          sessionId, launchSeq: answer.launch_seq, name: answer.name, flowAgent: answer.flow_agent, workItemId: answer.work_item_id,
+          cliVersion: preflight.harnessVersion, model: answer.model, effort, ultracode: answer.ultracode,
+          permissionMode: built.permissionMode ?? startingMode(keys, preflight.harnessVersion), cwd: answer.cwd, commit,
+        },
+        row: { harness_session_id: built.harnessSessionId, cwd: answer.cwd, worktree: answer.worktree,
+          extra_dirs: answer.extra_dirs, resume_effort: resumeEffort, permission_pick: answer.permission_pick, cowork_tools: coworkTools },
+      });
+      pendingHost = undefined;
+      await spawned.registrationWrite;
+      if (spawned.tab.rowState === 'superseded') return no('superseded');
+      if (endedSessions.has(sessionId)) return no('ended');
+      /* claude exited at once, as for a conversation it can't open. Its exit
+         receipt closed the launch, and its page offers Resume again. */
+      if (spawned.tab.exit) return no('exited');
+      extraFolderNotices.delete(sessionId);
+      return { ok: true };
+    } catch (error) {
+      pendingHost?.stop();
+      const reason = error instanceof SpawnChecksRefused ? 'checks'
+        : error instanceof LaunchStepFailed || error instanceof FolderUnreadable || error instanceof FoldersNotBack ? error.reason : 'spawn_failed';
+      const notBack = error instanceof FoldersNotBack ? error.check : null;
+      /* A new sidecar's started hook sends this receipt before its restore
+         pass reads the list, so a sidecar that stopped under the relaunch,
+         or a restore route that got no answer, keeps the agent restorable. */
+      const cut = stopping || deps.quitting() || deps.currentScope() !== scope || deps.generation() !== generation
+        || notBack?.kind === 'unreachable';
+      /* A missing extra folder is the user's to put back or take off the
+         list, so the agent stays restorable too. */
+      const unavailable = error instanceof ExtraFolderUnavailableError ? error.folder : null;
+      const end: RelaunchEnd = endedNow() ? 'ended' : cut || unavailable !== null ? 'kept' : 'down';
+      await closeRelaunch(scope, sessionId, answer.launch_seq, registration, end);
+      return end === 'ended' ? no('ended') : no(reason, notBack?.failure?.status ?? null, unavailable);
+    }
+  }
+
+  async function relaunch(sessionId: string, options: RelaunchOptions): Promise<ResumeResult> {
+    const scope = deps.currentScope();
+    if (!scope || stopping || deps.quitting()) return { ok: false, reason: 'unavailable' };
+    if (holds(sessionId)) return { ok: false, reason: 'running' };
+    /* End agent marks the session for this run. A Resume or a reopen asks
+       the sidecar again, which refuses an agent End rules out. */
+    if (options.intent !== 'restore') endedSessions.delete(sessionId);
+    const abort = new AbortController();
+    preparing.set(sessionId, abort);
+    const attempt = relaunchAgent(scope, sessionId, { ...options, seq: newestSeq(sessionId, options.seq) }, abort);
+    relaunches.set(sessionId, attempt);
+    try {
+      return await attempt;
+    } finally {
+      relaunches.delete(sessionId);
+      if (preparing.get(sessionId) === abort) preparing.delete(sessionId);
+    }
+  }
+
+  function currentTab(sessionId: string): HostedTab | undefined {
+    const tab = tabs.get(sessionId);
+    return tab?.rowState === 'confirmed' && tab.scope === deps.currentScope() ? tab : undefined;
+  }
+
+  /* Runs one of Cowork's writes to a tab after the ones before it settle. */
+  function writeInTurn(tab: HostedTab, write: () => Promise<TerminalWriteReceipt>): Promise<TerminalWriteReceipt> {
+    const turn = tab.coworkWrites.then(write);
+    tab.coworkWrites = turn.catch(() => undefined);
+    return turn;
+  }
+
+  /* Clears the kept output of each exited tab `chosen` accepts, open or among
+     the recent ones. */
+  function forgetExited(chosen: (tab: HostedTab) => boolean): void {
+    for (const tab of new Set([...tabs.values(), ...recent])) {
+      if (tab.exit !== null && chosen(tab)) tab.buffer.clear();
+    }
+  }
+
+  return {
+    /* A Codex tab's checkouts add the first launch's checks before the go
+       (codexFirstRead()), so the window keeps Start off for a checkout
+       Codex doesn't trust or whose config the launch refuses, and shows the
+       warning for one with no trust entry, before the click. A config file
+       that can't be read adds nothing here: the click's launch refuses it
+       before the go. */
+    async preflight(harness, checkouts = []) {
+      const preflight = await deps.preflight(harness);
+      if (harness !== 'codex_tab' || !preflight.launch || checkouts.length === 0 || !deps.codex) return preflight.checks;
+      const read = await codexFirstRead(deps.codex, { ...preflight.launch.tabEnv.env, ...TERMINAL_ENV }, checkouts);
+      return [...preflight.checks, ...read?.checks ?? []];
+    },
+    projectChecks: (context) => deps.projectChecks(context),
+    async heldSetup(askId) {
+      const scope = deps.currentScope();
+      if (!scope) return null;
+      const key = JSON.stringify([scope, askId]);
+      // A view can remount before worktree setup finishes. Its read must
+      // include the eventual failure of the start already in progress.
+      await launching.get(key);
+      return deps.currentScope() === scope ? heldSetups.get(key)?.refusal ?? heldBranches.get(key) ?? null : null;
+    },
+    async launch(askId, action, options = {}) {
+      const scope = deps.currentScope();
+      if (!scope || stopping || deps.quitting()) return { ok: false, refusal: { code: 'go_unanswered' } };
+      const key = JSON.stringify([scope, askId]);
+      if (launching.has(key)) return { ok: false, refusal: { code: 'launch_running' } };
+      const attempt = run(scope, askId, key, action, options);
+      launching.set(key, attempt);
+      try { return await attempt; } finally { launching.delete(key); }
+    },
+    async checkBranch(target) {
+      const scope = deps.currentScope();
+      if (!scope) return { ok: false, error: 'unavailable' };
+      const answer = await deps.branch.check(target, () => deps.currentScope() === scope && !stopping && !deps.quitting());
+      return deps.currentScope() === scope ? answer : { ok: false, error: 'unavailable' };
+    },
+    async previewWorktree(opening) {
+      const scope = deps.currentScope();
+      const generation = deps.generation();
+      if (!scope || !generation) return WORKTREE_UNREACHABLE;
+      const preview = await deps.client.previewWorktree(opening);
+      return scope === deps.currentScope() && generation === deps.generation() ? preview : WORKTREE_UNREACHABLE;
+    },
+    async worktreeAuthority(sessionId) {
+      const scope = deps.currentScope();
+      const generation = deps.generation();
+      if (!scope || !generation) return WORKTREE_UNREACHABLE;
+      const state = await deps.client.worktreeAuthority(sessionId);
+      if (scope !== deps.currentScope() || generation !== deps.generation()) return WORKTREE_UNREACHABLE;
+      return state.kind === 'ok' && currentTab(sessionId)?.frozen ? { kind: 'ok', value: { ...state.value, authorized: false } } : state;
+    },
+    async reacquireWorktree(sessionId, expectedHolder) {
+      const scope = deps.currentScope();
+      const generation = deps.generation();
+      const active = () => scope !== null && generation !== null && deps.currentScope() === scope && deps.generation() === generation && !deps.quitting();
+      if (!active() || transferring.has(sessionId)) return WORKTREE_UNREACHABLE;
+      const state = await deps.client.worktreeAuthority(sessionId);
+      if (!active()) return WORKTREE_UNREACHABLE;
+      if (state.kind !== 'ok') return state;
+      if (state.value.holder_busy || state.value.holder_session_id !== expectedHolder) return HOLDER_BUSY;
+      const resume = async (): Promise<WorktreeCall<true>> => {
+        const call = await deps.client.reacquireWorktree(sessionId, expectedHolder);
+        if (call.kind !== 'ok') return call;
+        await deps.sideload.reclaim(sessionId);
+        if (!active()) return WORKTREE_UNREACHABLE;
+        const tab = currentTab(sessionId);
+        if (tab?.frozen && tab.host) {
+          if (!deps.signalWriter(tab.row.pid, 'SIGCONT')) return WORKTREE_UNREACHABLE;
+          tab.frozen = false;
+        }
+        return call;
+      };
+      try { return await withHolderStopped(expectedHolder === sessionId ? null : expectedHolder, state.value.holder_state_since, resume); }
+      catch (error) { return error instanceof WorktreeBusy ? HOLDER_BUSY : WORKTREE_UNREACHABLE; }
+    },
+    agents() { return [...tabs.values()].filter((tab) => tab.rowState === 'confirmed' && tab.scope === deps.currentScope()).map((tab) => tab.info); },
+    page(sessionId, after) { return currentTab(sessionId)?.buffer.page(after) ?? null; },
+    forgetExitedTerminals(sessionId) {
+      const scope = deps.currentScope();
+      forgetExited((tab) => tab.scope === scope && tab.info.sessionId === sessionId);
+    },
+    forgetAllExitedTerminals(inScope) {
+      forgetExited((tab) => inScope(tab.scope));
+    },
+    end(sessionId, askIds) {
+      const ending = endAgent(sessionId, askIds);
+      endsUnderway.add(ending);
+      return ending.finally(() => { endsUnderway.delete(ending); });
+    },
+    async setVisible(sessionId, visible) {
+      const tab = currentTab(sessionId);
+      if (!tab || tab.visible === visible) return;
+      tab.visible = visible;
+      await persist(tab);
+    },
+    claudeHook(sessionId, hook) {
+      /* Only the main thread's prompt is one Cowork typed. */
+      if (hook.event !== 'UserPromptSubmit' || hook.promptHead === null || hook.agentId !== null) return;
+      const tab = tabs.get(sessionId);
+      if (!tab?.host || tab.restores.size === 0) return;
+      tab.host.updateRestoreWatch({ kind: 'hook', startedAt: hook.startedAt, head: hook.promptHead });
+    },
+    stopTerminal(sessionId) {
+      const tab = currentTab(sessionId);
+      const host = tab?.host;
+      if (!tab || !host) return null;
+      /* A frozen writer takes no key; one whose keys wait for its folder's
+         authority takes Cowork's stop key as it takes the user's own Esc or
+         Ctrl+C (INTERRUPT_KEYS): the key drops the waiting keys and goes. */
+      const current = () => currentTab(sessionId) === tab && tab.host === host && !tab.frozen;
+      return {
+        harness: tab.info.harness ?? 'claude_code',
+        writeKey(key) {
+          if (!current()) return false;
+          tab.pendingInput = undefined;
+          const data = key === 'escape' ? '\x1b' : '\x03';
+          /* The counter takes the key now, so a send's typing stops before its
+             next write, and the screen read waits for the key's own turn. */
+          let readKeyScreen: (screen: Promise<ScreenSnapshot | null>) => void = () => undefined;
+          const keyScreen = new Promise<ScreenSnapshot | null>((resolve) => {
+            let asked = false;
+            readKeyScreen = (screen) => {
+              if (asked) return;
+              asked = true;
+              screen.then(resolve, () => resolve(null));
+            };
+          });
+          void deps.redirects.input(sessionId, data, { typedByCowork: true, asKey: true, keyScreen });
+          const written = writeInTurn(tab, async () => {
+            if (!current()) return false;
+            tab.pendingInput = undefined;
+            readKeyScreen(host.readScreen().then(screenOf));
+            return host.writeWithReceipt(data);
+          });
+          /* A key never written has no screen. */
+          const noScreen = () => readKeyScreen(Promise.resolve(null));
+          written.then(noScreen, noScreen);
+          return written;
+        },
+      };
+    },
+    typingTerminal(sessionId) {
+      const tab = tabs.get(sessionId);
+      const host = tab?.host;
+      if (!tab || !host) return null;
+      const running = () => tabs.get(sessionId) === tab && tab.host === host && !tab.exit
+        && tab.rowState !== 'superseded' && tab.scope === deps.currentScope();
+      if (!running()) return null;
+      /* factory-m0 paused the writer: its tab is frozen, or its folder moves
+         to another agent's Start. */
+      const frozen = () => Boolean(tab.frozen) || transferring.has(sessionId);
+      /* Cowork writes nothing while paused, or while keys the user typed wait
+         for the folder's authority and must reach the pty first. */
+      const paused = () => frozen() || tab.pendingInput !== undefined;
+      /* The restore watch the next write this terminal writes arms. */
+      let nextArm: RestoreArm | undefined;
+      return {
+        /* Every tab spawnTab starts runs Claude Code. */
+        harness: 'claude_code',
+        running,
+        async inputHold() {
+          const held = (): InputHold | null => (frozen() ? 'writer_paused' : tab.pendingInput !== undefined ? 'keys_waiting' : null);
+          if (held()) return held();
+          if (!writesCode(tab.info.flowAgent)) return null;
+          const generation = deps.generation();
+          if (!generation) return 'writer_paused';
+          let state: WorktreeCall<WorktreeAuthority> = WORKTREE_UNREACHABLE;
+          try { state = await deps.client.worktreeAuthority(sessionId); } catch { /* Holds below. */ }
+          if (state.kind !== 'ok' || !state.value.authorized || generation !== deps.generation()) return 'writer_paused';
+          return held();
+        },
+        watchRestore(arm, onReport) {
+          tab.restores.delete(arm.id);
+          tab.restores.set(arm.id, onReport);
+          while (tab.restores.size > RESTORE_WATCHES_MAX) tab.restores.delete(tab.restores.keys().next().value!);
+          nextArm = arm;
+          return () => {
+            if (nextArm === arm) nextArm = undefined;
+            if (tab.restores.get(arm.id) !== onReport) return;
+            tab.restores.delete(arm.id);
+            host.updateRestoreWatch({ kind: 'unwatch', id: arm.id });
+          };
+        },
+        promptInput: (context) => deps.redirects.promptInput(sessionId, { ...context, permissionMode: tab.info.permissionMode }),
+        watchTakeBack: (onKey) => deps.redirects.watchTakeBack(sessionId, onKey),
+        submitHeld: () => deps.redirects.submitHeld(sessionId),
+        editorMode: () => (tab.editorModeRequest ? deps.readEditorMode(tab.editorModeRequest) : Promise.resolve('unknown')),
+        screen: () => (running() ? host.readScreen() : Promise.resolve(HOST_GONE)),
+        stoppedSince: (mark) => deps.redirects.stopKeysSince(sessionId, mark),
+        inputMark: () => deps.redirects.inputMark(),
+        typedSince: (mark) => deps.redirects.keysSince(sessionId, mark),
+        toolPending: () => deps.redirects.toolPending(sessionId),
+        write(data) {
+          if (!running() || paused()) return Promise.resolve(false);
+          const enter = data.includes('\r');
+          /* The relay holds a PreToolUse for this Enter's receipt for at most
+             ENTER_RECEIPT_WAIT_MS from its tap, so the host refuses the Enter
+             ENTER_WRITE_WINDOW_MS after it registers here, even when it waits
+             behind an earlier write. */
+          const enterBy = enter ? now() + ENTER_WRITE_WINDOW_MS : undefined;
+          const written = writeInTurn(tab, async () => {
+            if (!running() || paused()) return false;
+            const arm = nextArm;
+            nextArm = undefined;
+            /* No await between the two, so the counter reads Cowork's data
+               in the pty's order among the user's keys. */
+            void deps.redirects.input(sessionId, data, { typedByCowork: true });
+            const receipt = await host.writeWithReceipt(data, arm, enterBy);
+            /* An Enter that may have gone in starts a turn the sidecar may
+               not have heard of yet, as the user's own does. */
+            if (enter && receipt !== false) tab.lastEnterAt = now();
+            if (receipt === false || receipt === 'unknown') {
+              if (enter) deps.redirects.coworkEnterRefused(sessionId);
+            }
+            return receipt;
+          });
+          /* The Enter is on its way from its write's start, in the same step
+             as typing's last check of toolPending, so a PreToolUse the relay
+             taps from here on answers once this receipt came (redirects.ts). */
+          if (enter) deps.redirects.coworkEnterSent(sessionId, written);
+          return written;
+        },
+      };
+    },
+    write(sessionId, data, launchSeq) {
+      const tab = currentTab(sessionId);
+      if (!tab?.host || tab.frozen || (launchSeq !== undefined && tab.launchSeq !== launchSeq)) return;
+      if (!writesCode(tab.info.flowAgent)) return sendTerminalInput(tab, data);
+      if (INTERRUPT_KEYS.has(data)) {
+        tab.pendingInput = undefined;
+        return sendTerminalInput(tab, data);
+      }
+      if (tab.pendingInput) {
+        if (tab.pendingInput.length < HELD_INPUT_LIMIT) tab.pendingInput.push(data);
+        return;
+      }
+      tab.pendingInput = [data];
+      void flushWriterInput(tab, tab.pendingInput);
+    },
+    resize(sessionId, cols, rows) {
+      const tab = currentTab(sessionId);
+      if (!tab?.host || !Number.isSafeInteger(cols) || !Number.isSafeInteger(rows) || cols < 1 || rows < 1) return;
+      tab.host.resize(Math.min(cols, 1000), Math.min(rows, 1000));
+      deps.redirects.resize(sessionId, Math.min(cols, 1000));
+    },
+    /* Claude Code tabs only: the agent-list poll runs `claude agents`, and a
+       Codex tab's environment holds its tokens. */
+    claudeProcesses() {
+      return [...tabs.values()]
+        .filter(tab => (tab.info.harness ?? 'claude_code') === 'claude_code'
+          && tab.host !== null && tab.exit === null && tab.rowState === 'confirmed' && tab.scope === deps.currentScope())
+        .map(tab => ({
+          sessionId: tab.info.sessionId, launchSeq: tab.launchSeq, pid: tab.row.pid, spawnedAt: tab.spawnedAt,
+          claudePath: tab.cliPath, env: tab.env,
+        }));
+    },
+    cliRunning() {
+      return [...tabs.values()].some(tab => tab.host !== null && tab.exit === null);
+    },
+    async reregisterTokens() {
+      for (const r of registrations.values()) r.generation = null;
+      await reconcile();
+    },
+    holdsSession: holds,
+    relaunch,
+    async startAgain(sessionId, row) {
+      const scope = deps.currentScope();
+      if (!scope || stopping || deps.quitting()) return { ok: false, reason: 'unavailable' };
+      const tab = currentTab(sessionId);
+      if (!tab) {
+        /* No tab of this run holds the agent, as after a restart that left
+           its trust step stopped: Start again names the launch the row read,
+           with the intent the row needs. The sidecar refuses `start_again`
+           on a launch that owes no start line. While Codex doesn't trust
+           Cowork's hooks, either intent opens the trust step again, as a
+           relaunch does. */
+        if (row === undefined) return { ok: false, reason: 'not_found' };
+        return relaunch(sessionId, { intent: row.intent, harness: 'codex_tab', announce: true, seq: row.launchSeq });
+      }
+      if (tab.info.trustStep !== true || tab.info.harness !== 'codex_tab') return { ok: false, reason: 'not_found' };
+      if (relaunches.has(sessionId) || preparing.has(sessionId)) return { ok: false, reason: 'running' };
+      if (tab.host && tab.exit === null) {
+        /* A trust step whose Codex runs stays open until Codex trusts
+           Cowork's hooks, so the user can trust them there. A relaunch asks
+           again before it starts anything. */
+        const accountHome = deps.accountHome();
+        const hooks = accountHome === null ? 'unread'
+          : await deps.codex?.hookTrust({ codexPath: tab.cliPath, env: tab.env, accountHome }) ?? 'unread';
+        if (hooks !== 'trusted') return { ok: false, reason: START_AGAIN_REFUSALS[hooks] };
+        if (stopping || deps.quitting() || deps.currentScope() !== scope) return { ok: false, reason: 'unavailable' };
+        if (currentTab(sessionId) !== tab || relaunches.has(sessionId) || preparing.has(sessionId)) return { ok: false, reason: 'running' };
+        /* Stopped as a quit stops it: the receipt says quitting, and the
+           worktrees stay for the start that follows. */
+        if (tab.host && tab.exit === null) await ended(tab, null, 'kept');
+      }
+      return relaunch(sessionId, { intent: tab.afterTrust ?? 'start_again', harness: 'codex_tab', announce: true, seq: tab.launchSeq });
+    },
+    extraFoldersUnavailable() {
+      const scope = deps.currentScope();
+      return [...extraFolderNotices].filter(([, notice]) => notice.scope === scope).map(([sessionId, notice]) => ({ sessionId, folder: notice.folder }));
+    },
+    dismissExtraFolderUnavailable(sessionId) {
+      if (extraFolderNotices.get(sessionId)?.scope === deps.currentScope()) extraFolderNotices.delete(sessionId);
+    },
+    async stopAll(options = {}) {
+      const keepRows = options.keepRows === true;
+      stopEpoch += 1;
+      stopping = true;
+      keepingRows = keepRows;
+      heldBranches.clear();
+      for (const abort of preparing.values()) abort.abort();
+      const closed = [...tabs.values()].map((tab) => ended(tab, null, keepRows ? 'kept' : 'asked'));
+      await Promise.allSettled([
+        ...closed, ...stopsUnderway, ...endsUnderway, ...launching.values(), ...relaunches.values(),
+        ...[...heldSetups.values()].map((held) => held.cancel()),
+      ]);
+      await reconcile();
+      if (deps.quitting() || keepRows) checkpoint();
+      stopping = false;
+      keepingRows = false;
+    },
+    stopCount: () => stopEpoch,
+  };
+}

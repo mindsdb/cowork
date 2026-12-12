@@ -1,0 +1,830 @@
+import { act, fireEvent, render, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { TerminalChunk, TerminalPage } from '../../../shared/factory-launch';
+
+type KeyHandler = (event: KeyboardEvent) => boolean;
+
+const xterm = vi.hoisted(() => ({
+  written: [] as string[],
+  /* Each write's data and each resize, in order. */
+  drawn: [] as string[],
+  options: {} as Record<string, unknown>,
+  /* The class's localizable strings, which the view sets before it builds a
+     terminal. */
+  strings: { promptLabel: '', tooMuchOutput: '' },
+  /* The last terminal's key handler and data handler. */
+  keyHandler: null as ((event: KeyboardEvent) => boolean) | null,
+  onData: null as ((data: string) => void) | null,
+  focus: vi.fn(),
+  blur: vi.fn(),
+  selection: '',
+  /* The columns the fit addon measures. */
+  fitCols: 80,
+  failToOpen: false,
+  /* Holds each write's callback in `held` until the test calls it. */
+  holdWrites: false,
+  held: [] as Array<() => void>,
+}));
+
+const { KEY_DATA, CURSOR_QUERY, CURSOR_ANSWER, WHEEL_DOWN, MOVE_REPORT } = vi.hoisted(() => ({
+  /* What xterm sends the process for a key its handler lets through. */
+  KEY_DATA: { Escape: '\x1b', Tab: '\t', Enter: '\r' } as Record<string, string>,
+  /* A cursor position query, and xterm's answer to it. */
+  CURSOR_QUERY: '\x1b[6n',
+  CURSOR_ANSWER: '\x1b[1;1R',
+  /* What xterm sends a program in the alternate buffer for a wheel down,
+     and its SGR report of a mouse move with no button held. */
+  WHEEL_DOWN: '\x1b[B',
+  MOVE_REPORT: '\x1b[<35;1;1M',
+}));
+
+vi.mock('@xterm/xterm', () => ({
+  Terminal: class {
+    static strings = xterm.strings;
+    cols = 80;
+    rows = 24;
+    options: Record<string, unknown>;
+    textarea: HTMLTextAreaElement | undefined;
+    keyHandler: KeyHandler | null = null;
+    dataHandler: ((data: string) => void) | null = null;
+    constructor(options: Record<string, unknown>) {
+      if (xterm.failToOpen) throw new Error('xterm failed to load');
+      this.options = { ...options };
+      xterm.options = this.options;
+    }
+    loadAddon(addon: { term?: unknown }) { addon.term = this; }
+    /* Like xterm, it reads keys in a textarea inside the container, and a
+       key its handler lets through reaches onData. */
+    open(container: HTMLElement) {
+      const textarea = document.createElement('textarea');
+      container.appendChild(textarea);
+      this.textarea = textarea;
+      textarea.addEventListener('keydown', (event) => {
+        if (!this.keyHandler?.(event)) return;
+        const data = KEY_DATA[event.key] ?? (event.key.length === 1 ? event.key : '');
+        if (data) this.dataHandler?.(data);
+      });
+      /* Like xterm over a program in the alternate buffer, a wheel sends
+         arrow keys through onData, and the wheel stops there. Like xterm
+         with mouse reporting on, a mouse move sends a report. */
+      textarea.addEventListener('wheel', (event) => {
+        this.dataHandler?.(WHEEL_DOWN);
+        event.stopPropagation();
+      });
+      textarea.addEventListener('mousemove', () => { this.dataHandler?.(MOVE_REPORT); });
+    }
+    focus() { xterm.focus(); }
+    blur() { xterm.blur(); }
+    attachCustomKeyEventHandler(handler: KeyHandler) {
+      this.keyHandler = handler;
+      xterm.keyHandler = handler;
+    }
+    onData(handler: (data: string) => void) {
+      this.dataHandler = handler;
+      xterm.onData = handler;
+    }
+    hasSelection() { return xterm.selection !== ''; }
+    getSelection() { return xterm.selection; }
+    /* Like xterm, it parses a write later, answers a cursor position query
+       through onData while it parses, then calls the write's callback. */
+    write(data: string, callback?: () => void) {
+      xterm.written.push(data);
+      xterm.drawn.push(data);
+      if (xterm.holdWrites) {
+        if (callback) xterm.held.push(callback);
+        return;
+      }
+      queueMicrotask(() => {
+        if (data.includes(CURSOR_QUERY)) this.dataHandler?.(CURSOR_ANSWER);
+        callback?.();
+      });
+    }
+    resize(cols: number, rows: number) {
+      this.cols = cols;
+      this.rows = rows;
+      xterm.drawn.push(`resize ${cols}x${rows}`);
+    }
+    dispose() {}
+  },
+}));
+vi.mock('@xterm/addon-fit', () => ({
+  FitAddon: class {
+    term: { cols: number } | undefined;
+    fit() { if (this.term) this.term.cols = xterm.fitCols; }
+  },
+}));
+vi.mock('@xterm/xterm/css/xterm.css', () => ({}));
+
+import { terminalKeyAction, TerminalView, type TerminalSource } from './TerminalView';
+import { PROMPT_ICON_FONTS } from './terminalFont';
+
+function page(items: TerminalChunk[], nextSeq: number): TerminalPage {
+  return { items, firstSeq: items[0]?.seq ?? nextSeq, nextSeq, status: 'running', exitCode: null };
+}
+
+function source(initial: TerminalPage) {
+  const listeners = new Set<(chunk: TerminalChunk) => void>();
+  return {
+    listeners,
+    page: vi.fn(async () => initial),
+    subscribe: vi.fn((listener: (chunk: TerminalChunk) => void) => {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    }),
+    write: vi.fn(),
+    resize: vi.fn(),
+  } satisfies TerminalSource & { listeners: Set<(chunk: TerminalChunk) => void> };
+}
+
+function key(init: Partial<KeyboardEvent> & { key: string }): KeyboardEvent {
+  return { type: 'keydown', metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, preventDefault: vi.fn(), stopPropagation: vi.fn(), ...init } as unknown as KeyboardEvent;
+}
+
+/* Presses a key in the terminal's textarea, as the browser does. */
+function press(view: { container: HTMLElement }, init: KeyboardEventInit & { key: string }): KeyboardEvent {
+  const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
+  view.container.querySelector('.screen textarea')!.dispatchEvent(event);
+  return event;
+}
+
+/* Focus moves into the terminal from `from`, or from no element when null. */
+function focusInto(view: { container: HTMLElement }, from: HTMLElement | null) {
+  const textarea = view.container.querySelector<HTMLTextAreaElement>('.screen textarea')!;
+  from?.focus();
+  textarea.dispatchEvent(new FocusEvent('focusin', { bubbles: true, relatedTarget: from }));
+  textarea.focus();
+}
+
+/* Mounts two views of one process, as both panes of the split show an
+   agent: the left one sizes the process, and the right one neither sizes it
+   nor takes focus. The right view mounts once the left has opened, since two
+   views that load xterm in the same tick can get the real module past the
+   mock. */
+async function renderSplit(terminal: TerminalSource) {
+  const left = <TerminalView key="left" source={terminal} label="left" className="screen left" processKey="agent" />;
+  const right = <TerminalView key="right" source={terminal} label="right" className="screen right" processKey="agent" focusOnReady={false} sizesProcess={false} />;
+  const view = render(<>{left}</>);
+  await waitFor(() => expect(view.container.querySelectorAll('.screen:not([inert]) textarea')).toHaveLength(1));
+  view.rerender(<>{left}{right}</>);
+  await waitFor(() => expect(view.container.querySelectorAll('.screen:not([inert]) textarea')).toHaveLength(2));
+  return { view, right };
+}
+
+beforeEach(() => {
+  xterm.written = [];
+  xterm.drawn = [];
+  xterm.strings.promptLabel = '';
+  xterm.strings.tooMuchOutput = '';
+  xterm.keyHandler = null;
+  xterm.onData = null;
+  xterm.focus.mockClear();
+  xterm.blur.mockClear();
+  xterm.selection = '';
+  xterm.fitCols = 80;
+  xterm.failToOpen = false;
+  xterm.holdWrites = false;
+  xterm.held = [];
+});
+
+describe('terminalKeyAction, both ways', () => {
+  /* Keys from macOS Terminal and xterm.js's own bindings: the chords that
+     must reach the window, and the keys the shell must keep. */
+  it.each([
+    ['Cmd+K opens search', { key: 'k', metaKey: true }, false, 'window'],
+    ['Cmd+T opens a tab', { key: 't', metaKey: true }, false, 'window'],
+    ['Cmd+J hides the panel', { key: 'j', metaKey: true }, false, 'window'],
+    ['Cmd+B hides the side bar', { key: 'b', metaKey: true }, false, 'window'],
+    ['Cmd+N starts work', { key: 'n', metaKey: true }, false, 'window'],
+    ['Cmd+V pastes through the browser', { key: 'v', metaKey: true }, false, 'window'],
+    ['Cmd+C with nothing selected', { key: 'c', metaKey: true }, false, 'window'],
+    ['Cmd+Esc leaves', { key: 'Escape', metaKey: true }, false, 'leave'],
+    ['Cmd+C copies a selection', { key: 'c', metaKey: true }, true, 'copy'],
+    ['Ctrl+C interrupts even with a selection', { key: 'C', ctrlKey: true }, true, 'terminal'],
+  ] as const)('%s', (_name, init, selection, expected) => {
+    expect(terminalKeyAction(key(init), selection)).toBe(expected);
+  });
+
+  it.each([
+    ['Tab completes', { key: 'Tab' }],
+    ['Esc reaches the shell', { key: 'Escape' }],
+    ['Ctrl+C interrupts', { key: 'c', ctrlKey: true }],
+    ['Ctrl+R searches history', { key: 'r', ctrlKey: true }],
+    ['Ctrl+D ends input', { key: 'd', ctrlKey: true }],
+    ['Cmd+A selects all in the terminal', { key: 'a', metaKey: true }],
+    ['a letter', { key: 'x' }],
+    ['Shift+Tab', { key: 'Tab', shiftKey: true }],
+    ['Option+B moves a word', { key: 'b', altKey: true }],
+    ['Enter', { key: 'Enter' }],
+  ] as const)('%s stays in the terminal', (_name, init) => {
+    expect(terminalKeyAction(key(init), false)).toBe('terminal');
+  });
+});
+
+describe('TerminalView', () => {
+  it('draws the preface, the buffered page, then what arrived meanwhile past its last seq', async () => {
+    const terminal = source(page([], 0));
+    terminal.page.mockImplementation(async () => {
+      for (const listener of terminal.listeners) listener({ seq: 2, data: 'b' });
+      return page([{ seq: 1, data: 'a' }, { seq: 2, data: 'b' }], 2);
+    });
+    render(<TerminalView source={terminal} label="zsh · cowork" className="screen" preface="New shell in ~/cowork." />);
+    await waitFor(() => expect(xterm.onData).not.toBeNull());
+    act(() => { for (const listener of terminal.listeners) listener({ seq: 3, data: 'c' }); });
+    expect(xterm.written).toEqual(['\x1b[2mNew shell in ~/cowork.\x1b[0m\r\n', 'a', 'b', 'c']);
+  });
+
+  it("draws once a chunk past the page's last seq that arrived while the page was read", async () => {
+    const terminal = source(page([], 0));
+    terminal.page.mockImplementation(async () => {
+      for (const listener of terminal.listeners) listener({ seq: 3, data: 'c' });
+      return page([{ seq: 1, data: 'a' }, { seq: 2, data: 'b' }], 2);
+    });
+    render(<TerminalView source={terminal} label="zsh" className="screen" />);
+    await waitFor(() => expect(xterm.onData).not.toBeNull());
+    act(() => { for (const listener of terminal.listeners) listener({ seq: 4, data: 'd' }); });
+    expect(xterm.written).toEqual(['a', 'b', 'c', 'd']);
+  });
+
+  it('returns focus on Cmd+Esc to the element that had it, and the process gets no keystroke', async () => {
+    const terminal = source(page([], 0));
+    const view = render(<div><button type="button">Work items</button><TerminalView source={terminal} label="zsh" className="screen" /></div>);
+    await waitFor(() => expect(xterm.onData).not.toBeNull());
+    const before = view.getByRole('button', { name: 'Work items' });
+    focusInto(view, before);
+
+    const event = press(view, { key: 'Escape', metaKey: true });
+    expect(event.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(before);
+    expect(terminal.write).not.toHaveBeenCalled();
+    /* The mock passes a key the handler lets through to the process. */
+    press(view, { key: 'Escape' });
+    expect(terminal.write).toHaveBeenCalledWith('\x1b');
+  });
+
+  it('keeps Cmd+Esc from window Escape handlers and lets other Cmd chords reach them', async () => {
+    const view = render(<TerminalView source={source(page([], 0))} label="zsh" className="screen" />);
+    await waitFor(() => expect(xterm.onData).not.toBeNull());
+    const seen: string[] = [];
+    const onWindowKey = (event: KeyboardEvent) => { seen.push(`${event.metaKey ? 'Cmd+' : ''}${event.key}`); };
+    window.addEventListener('keydown', onWindowKey);
+    try {
+      press(view, { key: 'Escape', metaKey: true });
+      press(view, { key: 'k', metaKey: true });
+      expect(seen).toEqual(['Cmd+k']);
+    } finally {
+      window.removeEventListener('keydown', onWindowKey);
+    }
+  });
+
+  it('leaves the terminal on Cmd+Esc when focus last came from no element', async () => {
+    const view = render(<div><button type="button">Work items</button><TerminalView source={source(page([], 0))} label="zsh" className="screen" /></div>);
+    await waitFor(() => expect(xterm.onData).not.toBeNull());
+    const before = view.getByRole('button', { name: 'Work items' });
+    focusInto(view, before);
+    focusInto(view, null);
+    press(view, { key: 'Escape', metaKey: true });
+    expect(document.activeElement).not.toBe(before);
+    expect(xterm.blur).toHaveBeenCalled();
+  });
+
+  it('leaves the terminal on Cmd+Esc when the element that had focus refuses it', async () => {
+    const view = render(<div><button type="button">Work items</button><TerminalView source={source(page([], 0))} label="zsh" className="screen" /></div>);
+    await waitFor(() => expect(xterm.onData).not.toBeNull());
+    const before = view.getByRole('button', { name: 'Work items' });
+    focusInto(view, before);
+    before.focus = () => {};
+    press(view, { key: 'Escape', metaKey: true });
+    expect(xterm.blur).toHaveBeenCalled();
+  });
+
+  it('keeps where focus came from when focus comes back with the window, and forgets it on a later move from no element', async () => {
+    const view = render(<div><button type="button">Work items</button><TerminalView source={source(page([], 0))} label="zsh" className="screen" /></div>);
+    await waitFor(() => expect(xterm.onData).not.toBeNull());
+    const before = view.getByRole('button', { name: 'Work items' });
+    focusInto(view, before);
+    window.dispatchEvent(new FocusEvent('focus'));
+    focusInto(view, null);
+    press(view, { key: 'Escape', metaKey: true });
+    expect(document.activeElement).toBe(before);
+    expect(xterm.blur).not.toHaveBeenCalled();
+
+    focusInto(view, before);
+    window.dispatchEvent(new FocusEvent('focus'));
+    await new Promise((resolve) => window.setTimeout(resolve, 0));
+    focusInto(view, null);
+    press(view, { key: 'Escape', metaKey: true });
+    expect(document.activeElement).not.toBe(before);
+    expect(xterm.blur).toHaveBeenCalled();
+  });
+
+  it('returns Cmd+Esc to the element its holder keeps when the view mounts again, and writes each origin back', async () => {
+    const holder: { current: HTMLElement | null } = { current: null };
+    const terminal = source(page([], 0));
+    const layout = (run: number) => (
+      <div>
+        <button type="button">Composer</button>
+        <TerminalView key={run} source={terminal} label="zsh" className="screen" returnFocusRef={holder} />
+      </div>
+    );
+    const view = render(layout(1));
+    await waitFor(() => expect(xterm.onData).not.toBeNull());
+    const composer = view.getByRole('button', { name: 'Composer' });
+    focusInto(view, composer);
+    expect(holder.current).toBe(composer);
+
+    xterm.onData = null;
+    view.rerender(layout(2));
+    await waitFor(() => expect(xterm.onData).not.toBeNull());
+    /* The old view took focus with it, so focus comes into the new one from
+       no element, as when the panel focuses a restarted tab. */
+    view.container.querySelector<HTMLTextAreaElement>('.screen textarea')!.focus();
+    press(view, { key: 'Escape', metaKey: true });
+    expect(document.activeElement).toBe(composer);
+    expect(holder.current).toBeNull();
+  });
+
+  it("drops xterm's answers to queries in the replay, and passes on its answers to live output", async () => {
+    const terminal = source(page([{ seq: 1, data: `fish ${CURSOR_QUERY}` }], 1));
+    render(<TerminalView source={terminal} label="zsh" className="screen" />);
+    await waitFor(() => expect(xterm.onData).not.toBeNull());
+    await act(async () => {});
+    expect(xterm.written).toEqual([`fish ${CURSOR_QUERY}`]);
+    expect(terminal.write).not.toHaveBeenCalled();
+
+    act(() => { for (const listener of terminal.listeners) listener({ seq: 2, data: CURSOR_QUERY }); });
+    await waitFor(() => expect(terminal.write).toHaveBeenCalledWith(CURSOR_ANSWER));
+  });
+
+  it('takes focus, its focus function and the ready call only once the replay is drawn, and passes on keys typed after it', async () => {
+    xterm.holdWrites = true;
+    const terminal = source(page([{ seq: 1, data: 'fish ' }], 1));
+    const onReady = vi.fn();
+    const focusRef: { current: (() => void) | null } = { current: null };
+    const view = render(<TerminalView source={terminal} label="zsh" className="screen" onReady={onReady} focusRef={focusRef} />);
+    await waitFor(() => expect(xterm.held).toHaveLength(1));
+    expect(xterm.focus).not.toHaveBeenCalled();
+    expect(focusRef.current).toBeNull();
+    expect(onReady).not.toHaveBeenCalled();
+
+    await act(async () => { xterm.held.shift()!(); });
+    expect(xterm.focus).toHaveBeenCalledTimes(1);
+    expect(focusRef.current).not.toBeNull();
+    expect(onReady).toHaveBeenCalledExactlyOnceWith({ interrupted: false });
+    press(view, { key: 'x' });
+    expect(terminal.write).toHaveBeenCalledWith('x');
+  });
+
+  it("passes on xterm's answers in a replay from the run's first output when it answers startup queries", async () => {
+    const terminal = source(page([{ seq: 1, data: `fish ${CURSOR_QUERY}` }], 1));
+    render(<TerminalView source={terminal} label="zsh" className="screen" answersStartupQueries />);
+    await waitFor(() => expect(terminal.write).toHaveBeenCalledWith(CURSOR_ANSWER));
+  });
+
+  it("passes on xterm's answer to a startup query that arrived while an empty page was read", async () => {
+    const terminal = source(page([], 0));
+    terminal.page.mockImplementation(async () => {
+      for (const listener of terminal.listeners) listener({ seq: 1, data: CURSOR_QUERY });
+      return page([], 0);
+    });
+    render(<TerminalView source={terminal} label="zsh" className="screen" answersStartupQueries />);
+    await waitFor(() => expect(terminal.write).toHaveBeenCalledWith(CURSOR_ANSWER));
+  });
+
+  it("drops xterm's answers in a replay whose start the buffer cut, even when it answers startup queries", async () => {
+    const terminal = source(page([{ seq: 5, data: `fish ${CURSOR_QUERY}` }], 5));
+    render(<TerminalView source={terminal} label="zsh" className="screen" answersStartupQueries />);
+    await waitFor(() => expect(xterm.onData).not.toBeNull());
+    await act(async () => {});
+    expect(xterm.written).toEqual([`fish ${CURSOR_QUERY}`]);
+    expect(terminal.write).not.toHaveBeenCalled();
+  });
+
+  it("calls onReady after xterm's write callback returns, and reports a throw from it through onError", async () => {
+    xterm.holdWrites = true;
+    const onReady = vi.fn(() => { throw new Error('onReady failed'); });
+    const onError = vi.fn();
+    render(<TerminalView source={source(page([{ seq: 1, data: 'fish ' }], 1))} label="zsh" className="screen" onReady={onReady} onError={onError} />);
+    await waitFor(() => expect(xterm.held).toHaveLength(1));
+    const endReplay = xterm.held.shift()!;
+    expect(() => endReplay()).not.toThrow();
+    expect(onReady).not.toHaveBeenCalled();
+    await act(async () => {});
+    expect(onReady).toHaveBeenCalledOnce();
+    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'onReady failed' }));
+  });
+
+  it('stays inert, so it takes no focus and no keys, until the replay is drawn', async () => {
+    xterm.holdWrites = true;
+    const terminal = source(page([{ seq: 1, data: 'fish ' }], 1));
+    const view = render(<TerminalView source={terminal} label="zsh" className="screen" focusOnReady={false} />);
+    await waitFor(() => expect(xterm.held).toHaveLength(1));
+    const screenElement = view.container.querySelector<HTMLElement>('.screen')!;
+    const textarea = screenElement.querySelector('textarea')!;
+    expect(screenElement.inert).toBe(true);
+    textarea.focus();
+    expect(document.activeElement).not.toBe(textarea);
+
+    await act(async () => { xterm.held.shift()!(); });
+    expect(screenElement.inert).toBe(false);
+    textarea.focus();
+    expect(document.activeElement).toBe(textarea);
+    press(view, { key: 'x' });
+    expect(terminal.write).toHaveBeenCalledWith('x');
+  });
+
+  it('lets the screen take focus again when a new source fails to open mid-replay', async () => {
+    xterm.holdWrites = true;
+    const onError = vi.fn();
+    const view = render(<TerminalView source={source(page([{ seq: 1, data: 'fish ' }], 1))} label="zsh" className="screen" onError={onError} />);
+    await waitFor(() => expect(xterm.held).toHaveLength(1));
+    const screenElement = view.container.querySelector<HTMLElement>('.screen')!;
+    expect(screenElement.inert).toBe(true);
+    xterm.failToOpen = true;
+    view.rerender(<TerminalView source={source(page([], 0))} label="zsh" className="screen" onError={onError} />);
+    await waitFor(() => expect(onError).toHaveBeenCalled());
+    expect(screenElement.inert).toBe(false);
+  });
+
+  it.each([
+    ['focus moves', (button: HTMLElement) => { button.focus(); }],
+    ['a key is pressed', (button: HTMLElement) => { fireEvent.keyDown(button, { key: 'k', metaKey: true }); }],
+    ['the pointer is pressed', (button: HTMLElement) => { fireEvent.pointerDown(button); }],
+  ])('leaves focus where it is when %s outside the view during the replay', async (_name, moveOn) => {
+    xterm.holdWrites = true;
+    const onReady = vi.fn();
+    const focusRef: { current: (() => void) | null } = { current: null };
+    const view = render(<div><button type="button">Search</button><TerminalView source={source(page([{ seq: 1, data: 'fish ' }], 1))} label="zsh" className="screen" onReady={onReady} focusRef={focusRef} /></div>);
+    await waitFor(() => expect(xterm.held).toHaveLength(1));
+    moveOn(view.getByRole('button', { name: 'Search' }));
+
+    await act(async () => { xterm.held.shift()!(); });
+    expect(xterm.focus).not.toHaveBeenCalled();
+    expect(onReady).toHaveBeenCalledExactlyOnceWith({ interrupted: true });
+    expect(focusRef.current).not.toBeNull();
+  });
+
+  it('takes focus after the window comes back during the replay and gives focus back to an element', async () => {
+    xterm.holdWrites = true;
+    const onReady = vi.fn();
+    const view = render(<div><button type="button">Composer</button><TerminalView source={source(page([{ seq: 1, data: 'fish ' }], 1))} label="zsh" className="screen" onReady={onReady} /></div>);
+    await waitFor(() => expect(xterm.held).toHaveLength(1));
+    window.dispatchEvent(new FocusEvent('focus'));
+    view.getByRole('button', { name: 'Composer' }).focus();
+
+    await act(async () => { xterm.held.shift()!(); });
+    expect(xterm.focus).toHaveBeenCalledTimes(1);
+    expect(onReady).toHaveBeenCalledExactlyOnceWith({ interrupted: false });
+  });
+
+  it('takes focus after a press on one of its own ancestors during the replay, where a press on the inert terminal lands', async () => {
+    xterm.holdWrites = true;
+    const onReady = vi.fn();
+    const view = render(<div className="pane"><TerminalView source={source(page([{ seq: 1, data: 'fish ' }], 1))} label="zsh" className="screen" onReady={onReady} /></div>);
+    await waitFor(() => expect(xterm.held).toHaveLength(1));
+    fireEvent.pointerDown(view.container.querySelector('.pane')!);
+
+    await act(async () => { xterm.held.shift()!(); });
+    expect(xterm.focus).toHaveBeenCalledTimes(1);
+    expect(onReady).toHaveBeenCalledExactlyOnceWith({ interrupted: false });
+  });
+
+  it('passes on live answers only from the view that sizes the process, and keys from a view that holds focus', async () => {
+    const terminal = source(page([], 0));
+    const { view } = await renderSplit(terminal);
+    act(() => { for (const listener of terminal.listeners) listener({ seq: 1, data: CURSOR_QUERY }); });
+    await waitFor(() => expect(terminal.write).toHaveBeenCalledWith(CURSOR_ANSWER));
+    await act(async () => {});
+    expect(terminal.write).toHaveBeenCalledOnce();
+
+    const right = view.container.querySelector<HTMLTextAreaElement>('.right textarea')!;
+    right.focus();
+    right.dispatchEvent(new KeyboardEvent('keydown', { key: 'x', bubbles: true, cancelable: true }));
+    expect(terminal.write).toHaveBeenLastCalledWith('x');
+  });
+
+  it('passes on live answers from a lone view of its process that neither sizes it nor holds focus', async () => {
+    const terminal = source(page([], 0));
+    render(<TerminalView source={terminal} label="zsh" className="screen" processKey="agent" focusOnReady={false} sizesProcess={false} />);
+    await waitFor(() => expect(xterm.onData).not.toBeNull());
+    act(() => { for (const listener of terminal.listeners) listener({ seq: 1, data: CURSOR_QUERY }); });
+    await waitFor(() => expect(terminal.write).toHaveBeenCalledWith(CURSOR_ANSWER));
+  });
+
+  it('passes on live answers from the view left once the other view of its process unmounts', async () => {
+    const terminal = source(page([], 0));
+    const { view, right } = await renderSplit(terminal);
+    view.rerender(<>{right}</>);
+    act(() => { for (const listener of terminal.listeners) listener({ seq: 1, data: CURSOR_QUERY }); });
+    await waitFor(() => expect(terminal.write).toHaveBeenCalledWith(CURSOR_ANSWER));
+    await act(async () => {});
+    expect(terminal.write).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['a wheel', (target: Element) => { fireEvent.wheel(target, { deltaY: 100 }); }, WHEEL_DOWN],
+    ['a mouse move', (target: Element) => { fireEvent.mouseMove(target); }, MOVE_REPORT],
+  ])('passes on input from %s over a view that neither sizes its process nor holds focus, and drops its live answers after', async (_name, move, input) => {
+    const terminal = source(page([], 0));
+    const { view } = await renderSplit(terminal);
+    move(view.container.querySelector('.right textarea')!);
+    expect(terminal.write.mock.calls).toEqual([[input]]);
+
+    act(() => { for (const listener of terminal.listeners) listener({ seq: 1, data: CURSOR_QUERY }); });
+    await waitFor(() => expect(terminal.write).toHaveBeenLastCalledWith(CURSOR_ANSWER));
+    await act(async () => {});
+    expect(terminal.write.mock.calls).toEqual([[input], [CURSOR_ANSWER]]);
+  });
+
+  it("writes the preface's text without its control characters", async () => {
+    const terminal = source(page([], 0));
+    render(<TerminalView source={terminal} label="zsh" className="screen" preface={`New shell in ~/a${CURSOR_QUERY}\u009b6n\u0007b.`} />);
+    await waitFor(() => expect(xterm.onData).not.toBeNull());
+    await act(async () => {});
+    expect(xterm.written).toEqual(['\x1b[2mNew shell in ~/a[6n6nb.\x1b[0m\r\n']);
+    expect(terminal.write).not.toHaveBeenCalled();
+  });
+
+  it('takes input when the buffered page fails to load', async () => {
+    const terminal = source(page([], 0));
+    terminal.page.mockRejectedValue(new Error('The host is gone.'));
+    const view = render(<TerminalView source={terminal} label="zsh" className="screen" />);
+    await waitFor(() => expect(xterm.onData).not.toBeNull());
+    press(view, { key: 'x' });
+    expect(terminal.write).toHaveBeenCalledWith('x');
+  });
+
+  it('reports a terminal that fails to open', async () => {
+    xterm.failToOpen = true;
+    const onError = vi.fn();
+    render(<TerminalView source={source(page([], 0))} label="zsh" className="screen" onError={onError} />);
+    await waitFor(() => expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'xterm failed to load' })));
+  });
+
+  it("replays each chunk at the pty's size when the program wrote it, then fits and sizes the process", async () => {
+    const terminal = source(page([
+      { seq: 1, data: 'a', size: { cols: 120, rows: 32 } },
+      { seq: 2, data: 'b', size: { cols: 60, rows: 32 } },
+      { seq: 3, data: 'c', size: { cols: 60, rows: 32 } },
+      { seq: 4, data: 'd' },
+      { seq: 5, data: 'e', size: { cols: 120, rows: 20 } },
+    ], 5));
+    render(<TerminalView source={terminal} label="zsh" className="screen" />);
+    await waitFor(() => expect(terminal.resize).toHaveBeenCalled());
+    expect(xterm.drawn).toEqual(['resize 120x32', 'a', 'resize 60x32', 'b', 'c', 'd', 'resize 120x20', 'e']);
+    expect(terminal.resize.mock.calls).toEqual([[80, 20]]);
+  });
+
+  it('holds a resize in the replay until xterm has parsed the chunk before it', async () => {
+    xterm.holdWrites = true;
+    const terminal = source(page([{ seq: 1, data: 'a', size: { cols: 60, rows: 24 } }, { seq: 2, data: 'b', size: { cols: 120, rows: 24 } }], 2));
+    render(<TerminalView source={terminal} label="zsh" className="screen" />);
+    await waitFor(() => expect(xterm.held).toHaveLength(1));
+    expect(xterm.drawn).toEqual(['resize 60x24', 'a']);
+    await act(async () => { xterm.held.shift()!(); });
+    await waitFor(() => expect(xterm.drawn).toEqual(['resize 60x24', 'a', 'resize 120x24', 'b']));
+    expect(terminal.resize).not.toHaveBeenCalled();
+    await act(async () => { xterm.held.shift()!(); });
+    await waitFor(() => expect(terminal.resize.mock.calls).toEqual([[80, 24]]));
+  });
+
+  it('neither fits nor sizes the process while it is hidden, and does once it shows', async () => {
+    const terminal = source(page([{ seq: 1, data: 'a', size: { cols: 120, rows: 32 } }], 1));
+    const shown = (hidden: boolean, sizesProcess: boolean) => <div hidden={hidden}>
+      <TerminalView source={terminal} label="zsh" className="screen" sizesProcess={sizesProcess} />
+    </div>;
+    const view = render(shown(true, true));
+    await waitFor(() => expect(view.container.querySelector('.screen[inert]')).toBeNull());
+    expect(terminal.resize).not.toHaveBeenCalled();
+    view.rerender(shown(false, false));
+    view.rerender(shown(false, true));
+    await waitFor(() => expect(terminal.resize.mock.calls).toEqual([[80, 32]]));
+  });
+
+  it('sizes the process only at the size its pane settles on after it shows, never a size held for one frame', async () => {
+    const observed: ResizeObserverCallback[] = [];
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: ResizeObserverCallback) { observed.push(callback); }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    });
+    try {
+      const terminal = source(page([{ seq: 1, data: 'a', size: { cols: 80, rows: 32 } }], 1));
+      const shown = (hidden: boolean) => <div hidden={hidden}>
+        <TerminalView source={terminal} label="zsh" className="screen" sizesProcess={!hidden} />
+      </div>;
+      const view = render(shown(false));
+      await waitFor(() => expect(terminal.resize.mock.calls).toEqual([[80, 32]]));
+      view.rerender(shown(true));
+      xterm.fitCols = 50;
+      view.rerender(shown(false));
+      xterm.fitCols = 120;
+      act(() => { for (const callback of observed) callback([], {} as ResizeObserver); });
+      await waitFor(() => expect(terminal.resize.mock.calls).toEqual([[80, 32], [120, 32]]));
+      await new Promise(resolve => setTimeout(resolve, 150));
+      expect(terminal.resize.mock.calls).toEqual([[80, 32], [120, 32]]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('refits and resizes the process when a language change brings a new font', async () => {
+    const terminal = source(page([], 0));
+    render(<TerminalView source={terminal} label="zsh" className="screen" />);
+    await waitFor(() => expect(terminal.resize).toHaveBeenLastCalledWith(80, 24));
+    try {
+      document.body.style.setProperty('--font-mono', '"Noto Sans Mono CJK JP", monospace');
+      xterm.fitCols = 96;
+      document.documentElement.lang = 'ja';
+      await waitFor(() => expect(xterm.options.fontFamily).toBe(`"Noto Sans Mono CJK JP", monospace, ${PROMPT_ICON_FONTS}`));
+      await waitFor(() => expect(terminal.resize).toHaveBeenLastCalledWith(96, 24));
+    } finally {
+      document.body.style.removeProperty('--font-mono');
+      document.documentElement.removeAttribute('lang');
+    }
+  });
+
+  it('lets go of its observers, its focus listeners and its focus function when it unmounts', async () => {
+    const focusRef: { current: (() => void) | null } = { current: null };
+    const view = render(<TerminalView source={source(page([], 0))} label="zsh" className="screen" focusRef={focusRef} />);
+    await waitFor(() => expect(focusRef.current).not.toBeNull());
+    const resizeDisconnect = vi.spyOn(ResizeObserver.prototype, 'disconnect');
+    const themeDisconnect = vi.spyOn(MutationObserver.prototype, 'disconnect');
+    const removed = vi.spyOn(view.container.querySelector('.screen')!, 'removeEventListener');
+    const windowRemoved = vi.spyOn(window, 'removeEventListener');
+    try {
+      view.unmount();
+      expect(resizeDisconnect).toHaveBeenCalled();
+      expect(themeDisconnect).toHaveBeenCalled();
+      expect(removed).toHaveBeenCalledWith('focusin', expect.any(Function));
+      expect(removed).toHaveBeenCalledWith('wheel', expect.any(Function), true);
+      expect(removed).toHaveBeenCalledWith('mousemove', expect.any(Function), true);
+      expect(windowRemoved).toHaveBeenCalledWith('focus', expect.any(Function));
+      expect(focusRef.current).toBeNull();
+    } finally {
+      resizeDisconnect.mockRestore();
+      themeDisconnect.mockRestore();
+      windowRemoved.mockRestore();
+    }
+  });
+
+  it('names the terminal as a group', async () => {
+    const view = render(<TerminalView source={source(page([], 0))} label="zsh · cowork" className="screen" />);
+    await waitFor(() => expect(xterm.onData).not.toBeNull());
+    expect(view.getByRole('group', { name: 'zsh · cowork' })).toBeTruthy();
+  });
+
+  it('leaves the terminal on Cmd+Esc when no element had focus before it', async () => {
+    const terminal = source(page([], 0));
+    render(<TerminalView source={terminal} label="zsh" className="screen" />);
+    await waitFor(() => expect(xterm.onData).not.toBeNull());
+    expect(xterm.keyHandler?.(key({ key: 'Escape', metaKey: true }))).toBe(false);
+    expect(xterm.blur).toHaveBeenCalled();
+  });
+
+  it('hands Tab and Esc to the shell and lets Cmd chords through to the window', async () => {
+    const terminal = source(page([], 0));
+    render(<TerminalView source={terminal} label="zsh" className="screen" />);
+    await waitFor(() => expect(xterm.keyHandler).not.toBeNull());
+    expect(xterm.keyHandler?.(key({ key: 'Tab' }))).toBe(true);
+    expect(xterm.keyHandler?.(key({ key: 'Escape' }))).toBe(true);
+    const search = key({ key: 'k', metaKey: true });
+    expect(xterm.keyHandler?.(search)).toBe(false);
+    expect(search.preventDefault).not.toHaveBeenCalled();
+  });
+
+  it('keeps Tab and Shift+Tab from moving focus out with screen reader mode on, and hands them to the shell', async () => {
+    const terminal = source(page([], 0));
+    const view = render(<TerminalView source={terminal} label="zsh" className="screen" screenReaderMode />);
+    await waitFor(() => expect(xterm.onData).not.toBeNull());
+    expect(xterm.options.screenReaderMode).toBe(true);
+    const tab = press(view, { key: 'Tab' });
+    const shiftTab = press(view, { key: 'Tab', shiftKey: true });
+    expect(tab.defaultPrevented).toBe(true);
+    expect(shiftTab.defaultPrevented).toBe(true);
+    expect(terminal.write.mock.calls).toEqual([['\t'], ['\t']]);
+  });
+
+  it('turns screen reader mode on in an open terminal', async () => {
+    const terminal = source(page([], 0));
+    const view = render(<TerminalView source={terminal} label="zsh" className="screen" />);
+    await waitFor(() => expect(xterm.onData).not.toBeNull());
+    expect(xterm.options.screenReaderMode).toBe(false);
+    view.rerender(<TerminalView source={terminal} label="zsh" className="screen" screenReaderMode />);
+    expect(xterm.options.screenReaderMode).toBe(true);
+  });
+
+  it('builds the terminal with screen reader mode off and turns it on once the replay is drawn', async () => {
+    xterm.holdWrites = true;
+    render(<TerminalView source={source(page([{ seq: 1, data: 'fish ' }], 1))} label="zsh" className="screen" screenReaderMode />);
+    await waitFor(() => expect(xterm.held).toHaveLength(1));
+    expect(xterm.options.screenReaderMode).toBe(false);
+    await act(async () => { xterm.held.shift()!(); });
+    expect(xterm.options.screenReaderMode).toBe(true);
+  });
+
+  it('applies a screen reader change made during the replay only once the replay is drawn', async () => {
+    xterm.holdWrites = true;
+    const terminal = source(page([{ seq: 1, data: 'fish ' }], 1));
+    const view = render(<TerminalView source={terminal} label="zsh" className="screen" />);
+    await waitFor(() => expect(xterm.held).toHaveLength(1));
+    view.rerender(<TerminalView source={terminal} label="zsh" className="screen" screenReaderMode />);
+    expect(xterm.options.screenReaderMode).toBe(false);
+    await act(async () => { xterm.held.shift()!(); });
+    expect(xterm.options.screenReaderMode).toBe(true);
+  });
+
+  it('hands xterm the family --font-mono names, never the CSS variable its canvas cannot resolve, then the prompt icon fonts', async () => {
+    document.body.style.setProperty('--font-mono', '"JetBrains Mono", Menlo, monospace');
+    try {
+      render(<TerminalView source={source(page([], 0))} label="zsh" className="screen" />);
+      await waitFor(() => expect(xterm.onData).not.toBeNull());
+      expect(xterm.options.fontFamily).toBe(`"JetBrains Mono", Menlo, monospace, ${PROMPT_ICON_FONTS}`);
+    } finally {
+      document.body.style.removeProperty('--font-mono');
+    }
+  });
+
+  it('draws 13 px text in taller rows', async () => {
+    render(<TerminalView source={source(page([], 0))} label="zsh" className="screen" />);
+    await waitFor(() => expect(xterm.onData).not.toBeNull());
+    expect(xterm.options.fontSize).toBe(13);
+    expect(xterm.options.lineHeight).toBe(1.22);
+  });
+
+  it('has xterm raise any color below WCAG AA contrast, as the light theme needs', async () => {
+    render(<TerminalView source={source(page([], 0))} label="zsh" className="screen" />);
+    await waitFor(() => expect(xterm.onData).not.toBeNull());
+    expect(xterm.options.minimumContrastRatio).toBe(4.5);
+  });
+
+  it("takes xterm's input label and screen reader notice from the catalog", async () => {
+    render(<TerminalView source={source(page([], 0))} label="zsh" className="screen" />);
+    await waitFor(() => expect(xterm.onData).not.toBeNull());
+    expect(xterm.strings).toEqual({
+      promptLabel: 'Terminal input',
+      tooMuchOutput: 'Too much output to announce, navigate to rows manually to read',
+    });
+  });
+
+  it('draws output in --ink-2 and the cursor in --ink', async () => {
+    document.body.style.setProperty('--ink', '#F2F6FF');
+    document.body.style.setProperty('--ink-2', '#C7D2E5');
+    try {
+      render(<TerminalView source={source(page([], 0))} label="zsh" className="screen" />);
+      await waitFor(() => expect(xterm.onData).not.toBeNull());
+      expect(xterm.options.theme).toMatchObject({ foreground: '#C7D2E5', cursor: '#F2F6FF' });
+    } finally {
+      document.body.style.removeProperty('--ink');
+      document.body.style.removeProperty('--ink-2');
+    }
+  });
+
+  it("draws an agent Terminal's output in --ink, through a theme change too", async () => {
+    document.body.style.setProperty('--ink', '#F2F6FF');
+    document.body.style.setProperty('--ink-2', '#C7D2E5');
+    try {
+      render(<TerminalView source={source(page([], 0))} label="claude" className="screen" foreground="--ink" />);
+      await waitFor(() => expect(xterm.onData).not.toBeNull());
+      expect(xterm.options.theme).toMatchObject({ foreground: '#F2F6FF' });
+      xterm.options.theme = {};
+      document.body.setAttribute('data-theme', 'dark');
+      await waitFor(() => expect(xterm.options.theme).toMatchObject({ foreground: '#F2F6FF' }));
+    } finally {
+      document.body.removeAttribute('data-theme');
+      document.body.style.removeProperty('--ink');
+      document.body.style.removeProperty('--ink-2');
+    }
+  });
+
+  it('paints the background a box around it sets, and the app background elsewhere', async () => {
+    document.body.style.setProperty('--surface-0', '#0E1626');
+    const box = document.head.appendChild(document.createElement('style'));
+    box.textContent = '.boxed, .boxed * { --surface-0: #05080f; }';
+    try {
+      const boxed = render(<TerminalView source={source(page([], 0))} label="claude" className="screen boxed" foreground="--ink" />);
+      await waitFor(() => expect(xterm.onData).not.toBeNull());
+      expect(xterm.options.theme).toMatchObject({ background: '#05080f', cursorAccent: '#05080f' });
+      boxed.unmount();
+      xterm.onData = null;
+      render(<TerminalView source={source(page([], 0))} label="zsh" className="screen" />);
+      await waitFor(() => expect(xterm.onData).not.toBeNull());
+      expect(xterm.options.theme).toMatchObject({ background: '#0E1626' });
+    } finally {
+      document.body.style.removeProperty('--surface-0');
+      box.remove();
+    }
+  });
+
+  it('falls back to a system monospace family when --font-mono is unset', async () => {
+    render(<TerminalView source={source(page([], 0))} label="zsh" className="screen" />);
+    await waitFor(() => expect(xterm.onData).not.toBeNull());
+    expect(xterm.options.fontFamily).toBe(`ui-monospace, Menlo, monospace, ${PROMPT_ICON_FONTS}`);
+  });
+
+  it('takes focus on mount only when asked', async () => {
+    render(<TerminalView source={source(page([], 0))} label="zsh" className="screen" focusOnReady={false} />);
+    await waitFor(() => expect(xterm.onData).not.toBeNull());
+    expect(xterm.focus).not.toHaveBeenCalled();
+  });
+});

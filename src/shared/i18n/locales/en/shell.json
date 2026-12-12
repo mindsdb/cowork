@@ -268,7 +268,11 @@
     "code": "Code",
     "coworkHint": "Cowork Mode: Assign tasks",
     "codeHint": "Code Mode: Code with AI",
-    "compareHint": "Compare Mode: Compare how models perform on a task"
+    "compareHint": "Compare Mode: Compare how models perform on a task",
+    "factory": "Factory",
+    "factoryHint": "Factory Mode: Run agents on work items",
+    "factoryWaiting": "Something waits on you",
+    "factoryWaitingName": "Factory, something waits on you"
   },
   "search": {
     "label": "Search {product}",

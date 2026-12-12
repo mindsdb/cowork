@@ -27,6 +27,7 @@ declare const Ico: {
   download: IconRenderer;
   edit: IconRenderer;
   externalLink: IconRenderer;
+  flask: IconRenderer;
   folder: IconRenderer;
   globe: IconRenderer;
   grid: IconRenderer;
@@ -47,6 +48,7 @@ declare const Ico: {
   play: IconRenderer;
   phone: IconRenderer;
   reload: IconRenderer;
+  robot: IconRenderer;
   send: IconRenderer;
   settings: IconRenderer;
   slider: IconRenderer;

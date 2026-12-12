@@ -1,7 +1,7 @@
 import type { IncomingHttpHeaders } from 'http';
 import type { Plugin } from 'vite';
 
-import { WINDOW_PROOF_HEADER } from '../shared/server-launch';
+import { FACTORY_SIGNED_IN_HEADER, WINDOW_PROOF_HEADER } from '../shared/server-launch';
 
 /*
  * Vite's /api proxy under `npm run dev:web`, factored out of vite.config.ts so
@@ -101,6 +101,9 @@ export function devApiProxyHook(vitePort: number): { plugin: Plugin; configure: 
 export function addDevProxyCredentials(proxy: DevProxyEvents, vitePort: number, credentials: DevProxyCredentials): void {
   proxy.on('proxyReq', (proxyReq, req) => {
     proxyReq.removeHeader(WINDOW_PROOF_HEADER);
+    // dev:web has no desktop session to attest to. Electron's dev proxy
+    // leaves the request alone and forwards desktop main's headers instead.
+    proxyReq.removeHeader(FACTORY_SIGNED_IN_HEADER);
     if (!isFromDevOrigin(req.headers, vitePort)) return;
     proxyReq.setHeader('Authorization', `Bearer ${credentials.authToken}`);
     proxyReq.setHeader(WINDOW_PROOF_HEADER, credentials.windowProof);

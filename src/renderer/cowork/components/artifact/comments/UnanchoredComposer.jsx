@@ -1,8 +1,8 @@
-// Pinned composer at the bottom of the comments inbox — creates UNANCHORED
+// Pinned composer at the bottom of the Comments panel — creates UNANCHORED
 // (general) threads: comments not attached to any element on the page
 // (selector: null). Anchored comments are still created on the artifact via
 // comment mode; this is the only UI path that posts without a selector.
-// An inbox card that holds its thread (a doc's) reuses it as the reply box.
+// A comment thread card in the Docs pane reuses this as its reply box.
 //
 // Enter posts, Shift+Enter inserts a newline. On failure the draft stays in
 // the field (the hook surfaces the error banner) so the user can retry.

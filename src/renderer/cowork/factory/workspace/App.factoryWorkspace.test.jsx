@@ -1,0 +1,1484 @@
+// Factory as the third workspace on Cowork's switch. Only a mount proves App
+// gates it on Code mode and the factory version route, keeps it mounted across
+// switches, and keeps Cowork's and Code's state while it is on screen.
+//
+// Mounting pattern copied from App.codeVisit.test.jsx.
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+const spies = vi.hoisted(() => ({
+  codeModeEnabled: true,
+  /* The agents main's launch registry holds, as Electron answers them. */
+  hostedAgents: [],
+  account: null,
+  organization: null,
+  readWorkspace: vi.fn(),
+  saveWorkspace: vi.fn(),
+  factoryVersion: { kind: 'version' },
+  fetchSessions: vi.fn(),
+  fetchSessionResult: vi.fn(),
+  fetchProjects: vi.fn(),
+  codeMounts: 0,
+  codeUnmounts: 0,
+  codeActive: [],
+  codeNewTask: [],
+  codeSelection: null,
+  inboxState: null,
+  narrow: false,
+  startBox: vi.fn(),
+  carries: 0,
+  openNotification: null,
+  /* The launch registry's calls that end or stop an agent. */
+  endAgent: vi.fn(),
+  stopNow: vi.fn(),
+  stopAllNow: vi.fn(),
+}));
+
+// The Inbox's two reads, answered from the test's snapshot, and a project's
+// coordinator, read from the same snapshot.
+const answer = (body) => new Response(JSON.stringify(body), { status: 200 });
+const coordinatorOf = (projectId) => {
+  const row = spies.inboxState.sessions.find((session) => session.flow_agent === 'coordinator' && session.project_id === projectId);
+  return row ? { session_id: row.session_id, name: row.name, state: row.state, launched_at: row.launched_at } : null;
+};
+vi.mock('../../api', async (importOriginal) => ({
+  ...(await importOriginal()),
+  authFetch: vi.fn(async (url) => {
+    const path = String(url);
+    if (path.endsWith('/factory/state')) return answer(spies.inboxState);
+    if (path.endsWith('/security/events')) return answer({ events: [] });
+    const coordinator = path.match(/\/factory\/coordinator\?project_id=([^&]+)/);
+    if (coordinator) {
+      const projectId = decodeURIComponent(coordinator[1]);
+      return answer({ project_id: projectId, name: 'coord-' + projectId, coordinator: coordinatorOf(projectId), replies: [], started: [] });
+    }
+    return new Response('{}', { status: 404 });
+  }),
+  fetchHealth: vi.fn(async () => ({ status: 'ok', config_ready: true })),
+  fetchSessions: (...args) => spies.fetchSessions(...args),
+  fetchSession: vi.fn(async (id) => ({ id, messages: [], hasMoreMessages: false, messagesCursor: null })),
+  fetchSessionResult: (...args) => spies.fetchSessionResult(...args),
+  fetchConversationList: vi.fn(async () => []),
+  fetchProjects: (...args) => spies.fetchProjects(...args),
+  fetchArtifacts: vi.fn(async () => []),
+  fetchSettings: vi.fn(async () => ({})),
+  fetchPins: vi.fn(async () => ({ pins: [] })),
+  fetchSchedules: vi.fn(async () => []),
+  fetchDatasources: vi.fn(async () => ({ connections: [] })),
+  fetchInFlightList: vi.fn(async () => []),
+  fetchInFlightStatus: vi.fn(async () => ({ in_flight: false })),
+  fetchRecommendedModels: vi.fn(async () => []),
+  fetchConnector: vi.fn(async () => ({})),
+  fetchSavedConnection: vi.fn(async () => ({})),
+  updateSettings: vi.fn(async () => ({})),
+  recordTaskVisit: vi.fn(async () => ({})),
+}));
+
+// The workspace switch only renders off the web, so isWeb is false here.
+vi.mock('../../../platform/host', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    host: {
+      ...actual.host,
+      isElectron: false,
+      isWeb: false,
+      isMac: () => false,
+      getApiOrigin: () => 'http://localhost:1',
+      openPath: vi.fn(),
+      openExternal: vi.fn(),
+      onUpdateStatus: () => () => {},
+      onOAuthRefreshError: () => () => {},
+      onMindsHubAuthChanged: () => () => {},
+      serverDiagnostics: vi.fn(async () => ({})),
+      getShellUpdate: vi.fn(async () => null),
+    },
+    getAccessToken: vi.fn(async () => spies.account && ('header.' + btoa(JSON.stringify({ sub: spies.account, activate_organization: spies.organization && { id: spies.organization } })) + '.sig')),
+    factoryLaunch: { ...actual.factoryLaunch, agents: async () => spies.hostedAgents,
+      endAgent: spies.endAgent, stopNow: spies.stopNow, stopAllNow: spies.stopAllNow },
+    factoryWorkspace: { read: spies.readWorkspace, save: spies.saveWorkspace, captureClose: vi.fn(async () => {}), onClosePane: () => () => {} },
+    getVersionInfo: vi.fn(async () => ({ app: '', ui: null, source: 'web' })),
+    isElectron: false,
+  };
+});
+
+vi.mock('../../code/codeModeAccess', async (importOriginal) => ({
+  ...(await importOriginal()),
+  useCodeModeAccess: () => ({
+    available: true,
+    enabled: spies.codeModeEnabled,
+    state: spies.codeModeEnabled ? 'enabled' : 'disabled',
+    setEnabled: () => {},
+  }),
+}));
+
+// A Code workspace with state of its own: a draft, and a record of every
+// mount and every `active` it was drawn with. The live stream's own behavior
+// while hidden is covered in codeStreamAcrossSwitch.test.tsx.
+vi.mock('../../code/CodeView', async () => {
+  const { useEffect, useState } = await import('react');
+  return {
+    default: function CodeViewMock({ active, newTask }) {
+      const [draft, setDraft] = useState('');
+      spies.codeNewTask.push(newTask);
+      useEffect(() => {
+        spies.codeMounts += 1;
+        return () => { spies.codeUnmounts += 1; };
+      }, []);
+      spies.codeActive.push(active);
+      return <input aria-label="Code draft" value={draft} onChange={(event) => setDraft(event.target.value)} />;
+    },
+  };
+});
+vi.mock('../../code/useCodeModeLifecycle', () => ({ useCodeModeLifecycle: () => {} }));
+
+vi.mock('../useFactoryVersion', async (importOriginal) => ({
+  ...(await importOriginal()),
+  useFactoryVersion: () => ({ result: spies.factoryVersion, refresh: vi.fn() }),
+}));
+// Like the real window, it reads its first project once, on mount. Its byline
+// button stands in for a Library page's work item title.
+vi.mock('../library/FactoryLibrary', async () => {
+  const { useState } = await import('react');
+  const { useWorkItemOpener } = await import('../inbox/workItemOpener');
+  return {
+    FactoryLibraryWindow: function FactoryLibraryWindowMock({ initialProjectId }) {
+      const [project] = useState(initialProjectId ?? 'none');
+      const openWorkItem = useWorkItemOpener();
+      return <>
+        <output>Library project: {project}</output>
+        <button type="button" disabled={!openWorkItem} onClick={() => openWorkItem('wi_2')}>B runs</button>
+      </>;
+    },
+  };
+});
+vi.mock('../../hooks/useBreakpoint', () => ({
+  useBreakpoint: () => ({ isMobile: false, isNarrow: spies.narrow, paneFloats: false }),
+}));
+vi.mock('../agent/AgentTerminal', () => ({
+  AgentTerminal: ({ sessionId }) => <output>Terminal {sessionId}</output>,
+}));
+vi.mock('../start/FactoryStartBox', () => ({
+  FactoryStartBox: (props) => {
+    spies.startBox(props);
+    return <h2>Start in {props.initialProjectId}</h2>;
+  },
+}));
+// The words New task carries into Code, counted.
+vi.mock('../../lib/modeSwitchDraft', async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, carryToCode: (text) => { spies.carries += 1; actual.carryToCode(text); } };
+});
+// Code's selected task, when a test picks one: a task in its own project.
+vi.mock('../../code/useCodeWorkspace', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    useCodeWorkspace: (...args) => {
+      const workspace = actual.useCodeWorkspace(...args);
+      return spies.codeSelection ? { ...workspace, ...spies.codeSelection } : workspace;
+    },
+  };
+});
+vi.mock('../../views/ChatView', () => ({ default: () => <div>Chat</div> }));
+// A system notification's click, delivered as main would deliver it.
+vi.mock('../inbox/useNotificationClicks', () => ({
+  useNotificationClicks: (_enabled, _store, open) => { spies.openNotification = open; return false; },
+}));
+
+import App from '../../App';
+import { notifyOrganizationChanged } from '../../lib/organizationChanges';
+import { initialWorkspace, workspaceReducer } from './workspaceModel';
+import { __resetDraftsForTests } from '../../lib/draftStore';
+import { agent, ask, fourGroups, minutesAgo, snapshot, workItem } from '../inbox/inboxFixtures';
+
+const general = { id: 'general-id', name: 'general', path: '/projects/general' };
+// The side bar's switch comes first; New task also draws an icon-only one.
+// App boots slowly under load, so the first lookups wait longer than 1 second.
+const BOOT = { timeout: 5_000 };
+const workspace = async (name) => (await screen.findAllByRole('button', { name }, BOOT))[0];
+const factorySwitch = async () => (await screen.findAllByRole('button', { name: /^Factory/ }, BOOT))[0];
+const firstTask = () => screen.findByText(task.title, {}, BOOT);
+const factoryNav = () => screen.getByRole('navigation', { name: 'Factory' });
+const welcome = () => screen.queryByRole('heading', { name: 'Start your first work item' });
+/* The view the workspace shows, by its name. A view kept hidden behind another step has no role. */
+const shownView = (name) => {
+  const [view, ...more] = screen.getAllByRole('region', { name }).filter(region => region.classList.contains('factory-workspace__panel'));
+  expect(more).toEqual([]);
+  return view;
+};
+/* The active pane's breadcrumb, which names its work item or list, then its view. */
+const breadcrumb = () => screen.getAllByRole('navigation', { name: 'Where you are' })[0];
+const paneBack = () => within(screen.getAllByRole('group', { name: 'History' })[0]).getByRole('button', { name: 'Back' });
+// The panel itself, hidden or not: role queries skip a hidden panel.
+const factoryPanel = () => document.querySelector('.factory-workspace');
+const groups = () => within(factoryNav()).getByRole('region', { name: 'Inbox' });
+// The Inbox row, named with its open-ask count when one waits.
+const inboxRow = () => within(factoryNav()).getByRole('button', { name: /^Inbox(, \d+ open asks?)?$/ });
+const foldSideBar = () => fireEvent.keyDown(window, { key: 'b', ctrlKey: true });
+const other = { id: 'other-id', name: 'engineering', path: '/projects/engineering' };
+const task = {
+  id: 'c1', title: 'Find the issue', status: 'idle', projectName: other.name, projectId: other.id,
+  projectPath: other.path, messages: [], hasMoreMessages: false, messagesCursor: null,
+};
+const coworkComposer = () => waitFor(() => {
+  const box = document.querySelector('textarea');
+  if (!box) throw new Error('composer not mounted');
+  return box;
+});
+// Opens a task, so App has seen the backend online, then goes Home, where
+// HomeView mounts straight at its composer.
+async function openHomeComposer(user) {
+  await user.click(await firstTask());
+  await user.click(screen.getByRole('button', { name: /new task/i }));
+  return coworkComposer();
+}
+
+beforeEach(() => {
+  __resetDraftsForTests();
+  spies.hostedAgents = [];
+  window.history.replaceState(null, '', '/');
+  spies.account = null;
+  spies.organization = null;
+  spies.readWorkspace.mockReset();
+  spies.saveWorkspace.mockReset().mockResolvedValue(undefined);
+  spies.codeModeEnabled = true;
+  spies.factoryVersion = { kind: 'version' };
+  spies.fetchSessions.mockReset().mockResolvedValue([task]);
+  spies.fetchSessionResult.mockReset().mockResolvedValue({ status: 'ok', task });
+  spies.fetchProjects.mockReset().mockResolvedValue([general, other]);
+  spies.codeMounts = 0;
+  spies.codeUnmounts = 0;
+  spies.codeActive = [];
+  spies.codeNewTask = [];
+  spies.codeSelection = null;
+  spies.inboxState = snapshot();
+  spies.narrow = false;
+  spies.startBox.mockReset();
+  spies.carries = 0;
+  spies.openNotification = null;
+  spies.endAgent.mockReset();
+  spies.stopNow.mockReset();
+  spies.stopAllNow.mockReset();
+  window.localStorage.clear();
+  vi.stubGlobal('EventSource', class extends EventTarget { close() {} });
+});
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+
+describe('Factory on the switch', { timeout: 30_000 }, () => {
+  it('restores the last Factory work item when the sidecar becomes available', async () => {
+    spies.account = 'alice';
+    const item = workItem(7, { id: 'saved-item', title: 'Saved work' });
+    spies.inboxState = snapshot({ work_items: [item] });
+    const layout = workspaceReducer(initialWorkspace(), { type: 'open', route: { kind: 'workItem', id: item.id }, options: {} });
+    spies.readWorkspace.mockResolvedValue({ scope: 'alice-store', layout: { ...layout, mode: 'factory' } });
+    spies.factoryVersion = { kind: 'failed' };
+    const view = render(<App />);
+    await waitFor(() => expect(spies.readWorkspace).toHaveBeenCalled());
+    expect(factoryPanel()).toBeNull();
+    spies.factoryVersion = { kind: 'version' };
+    view.rerender(<App />);
+    expect(await screen.findByRole('region', { name: 'Saved work' })).toBeVisible();
+    expect(document.documentElement.dataset.workspace).toBe('factory');
+    expect(spies.saveWorkspace).not.toHaveBeenCalled();
+  });
+
+  it.each(['code', 'cowork'])('keeps the saved %s workspace in front', async mode => {
+    spies.account = 'alice';
+    spies.readWorkspace.mockResolvedValue({ scope: 'alice-store', layout: { ...initialWorkspace(), mode } });
+    render(<App />);
+    await waitFor(() => expect(spies.readWorkspace).toHaveBeenCalled());
+    await waitFor(() => expect(document.documentElement.dataset.workspace).toBe(mode));
+    expect(factoryPanel()).toBeNull();
+    expect(spies.saveWorkspace).not.toHaveBeenCalled();
+  });
+
+  // A fresh home has no saved Factory window yet.
+  it('opens a fresh home on Factory\'s Welcome, with the Start box on General', async () => {
+    spies.account = 'alice';
+    spies.readWorkspace.mockResolvedValue({ scope: 'alice-store', layout: null });
+    render(<App />);
+    await waitFor(() => expect(document.documentElement.dataset.workspace).toBe('factory'), BOOT);
+    expect(await screen.findByRole('heading', { name: 'Start in general-id' }, BOOT)).toBeVisible();
+    expect(welcome()).toBeVisible();
+    // Nothing changed, so nothing is written until the user moves.
+    expect(spies.saveWorkspace).not.toHaveBeenCalled();
+  });
+
+  it('restores each organization when the window moves away and back', async () => {
+    spies.account = 'alice';
+    spies.organization = 'first';
+    const layouts = { first: { ...initialWorkspace(), mode: 'cowork' }, second: { ...initialWorkspace(), mode: 'cowork' } };
+    spies.readWorkspace.mockImplementation(async () => ({ scope: spies.organization, layout: layouts[spies.organization] }));
+    spies.saveWorkspace.mockImplementation(async (scope, layout) => { layouts[scope] = layout; });
+    render(<App />);
+    await waitFor(() => expect(spies.readWorkspace).toHaveBeenCalled());
+    await userEvent.click(await workspace('Code'));
+    await waitFor(() => expect(layouts.first.mode).toBe('code'));
+    for (const [scope, mode] of [['second', 'cowork'], ['first', 'code']]) {
+      spies.organization = scope;
+      await act(async () => notifyOrganizationChanged('alice'));
+      await waitFor(() => expect(document.documentElement.dataset.workspace).toBe(mode));
+    }
+    expect(spies.saveWorkspace).toHaveBeenCalledTimes(1);
+  });
+
+  it('saves a selection made while reading and leaves that workspace in front', async () => {
+    spies.account = 'alice';
+    let finishRead;
+    spies.readWorkspace.mockImplementation(() => new Promise(resolve => { finishRead = resolve; }));
+    render(<App />);
+    await waitFor(() => expect(spies.readWorkspace).toHaveBeenCalled());
+    await userEvent.click(await workspace('Code'));
+    await act(async () => finishRead({ scope: 'alice-store', layout: { ...initialWorkspace(), mode: 'factory' } }));
+    await waitFor(() => expect(spies.saveWorkspace).toHaveBeenCalledWith('alice-store', expect.objectContaining({ mode: 'code' })));
+    expect(document.documentElement.dataset.workspace).toBe('code');
+    expect(factoryPanel()).toBeNull();
+  });
+
+  it('shows only with Code mode on and the factory version route answering', async () => {
+    const view = render(<App />);
+    await workspace('Code');
+    expect(await factorySwitch()).toBeInTheDocument();
+
+    spies.factoryVersion = { kind: 'missing' };
+    view.rerender(<App />);
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Factory/ })).toBeNull());
+
+    spies.factoryVersion = { kind: 'version' };
+    spies.codeModeEnabled = false;
+    view.rerender(<App />);
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Factory/ })).toBeNull());
+    expect(screen.queryByRole('button', { name: 'Code' })).toBeNull();
+  });
+
+  it.each([
+    ['while the first read runs', null],
+    ['after a failed read', { kind: 'failed' }],
+    ['on a sidecar with no factory route', { kind: 'missing' }],
+  ])('offers no Factory and mounts no panel %s', async (_, answerKind) => {
+    spies.factoryVersion = answerKind;
+    render(<App />);
+    expect(await workspace('Code')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Factory/ })).toBeNull();
+    expect(factoryPanel()).toBeNull();
+  });
+
+  it('mounts the panel on the first pick, and keeps it mounted and hidden in Cowork', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await factorySwitch();
+    expect(factoryPanel()).toBeNull();
+
+    await user.click(await factorySwitch());
+    expect(factoryPanel()).not.toBeNull();
+    await user.click(await workspace('Cowork'));
+    const panel = factoryPanel();
+    expect(panel).not.toBeNull();
+    expect(panel.closest('.workspace-mode-panel')).toHaveAttribute('hidden');
+  });
+
+  it('puts Factory after Code on the folded switch, and leaves it off with Code mode off', async () => {
+    const user = userEvent.setup();
+    const view = render(<App />);
+    await user.click(await factorySwitch());
+    foldSideBar();
+    const folded = await waitFor(() => {
+      const names = screen.getAllByRole('button').map((button) => button.getAttribute('aria-label'));
+      const code = names.indexOf('Code');
+      if (code < 0 || !names.includes('Factory')) throw new Error('no folded switch yet');
+      return names;
+    });
+    expect(folded.indexOf('Factory')).toBe(folded.indexOf('Code') + 1);
+    expect(folded.indexOf('Cowork')).toBeLessThan(folded.indexOf('Code'));
+
+    spies.codeModeEnabled = false;
+    view.rerender(<App />);
+    await waitFor(() => expect(factoryPanel()).toBeNull());
+    expect(screen.queryByRole('button', { name: /^Factory/ })).toBeNull();
+  });
+
+  it('opens on Welcome with Factory\'s side bar and no amber dot', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    expect(welcome()).toBeNull();
+
+    await user.click(await factorySwitch());
+
+    expect(welcome()).toBeVisible();
+    expect(shownView('Welcome')).toBeVisible();
+    const nav = factoryNav();
+    for (const name of ['Inbox', 'Agents', 'Library', 'Coordinator']) {
+      expect(within(nav).getByRole('button', { name })).not.toHaveAttribute('aria-disabled');
+    }
+    expect(screen.getByRole('button', { name: 'Back' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('button', { name: 'Forward' })).toHaveAttribute('aria-disabled', 'true');
+    // The footer stays: Settings sits below Factory's rows.
+    const settings = screen.getByRole('button', { name: /Settings/ });
+    expect(settings).toBeVisible();
+    expect(within(nav).getByRole('button', { name: 'Coordinator' }).compareDocumentPosition(settings)
+      & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Start work sits above the rows, and the Start box on the Welcome tab.
+    expect(within(nav).getAllByRole('button', { name: /Start work/ })).toHaveLength(1);
+    expect(screen.getByRole('heading', { name: 'Start in general-id' })).toBeVisible();
+    expect(screen.queryByRole('img', { name: 'Something waits on you' })).toBeNull();
+    // Cowork's own navigation is not on screen in Factory.
+    expect(screen.queryByRole('button', { name: 'Projects' })).toBeNull();
+  });
+
+  it('keeps a Cowork draft across a switch to Factory and back', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    const composer = await openHomeComposer(user);
+    await user.type(composer, 'half a thought');
+
+    await user.click(await factorySwitch());
+    expect(composer).not.toBeVisible();
+    await user.click(await workspace('Cowork'));
+
+    expect(document.querySelector('textarea')).toBe(composer);
+    expect(composer).toHaveValue('half a thought');
+    expect(composer).toBeVisible();
+  });
+
+  it('keeps the Code workspace mounted, hidden while Factory is on screen', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await workspace('Code'));
+    const draft = await screen.findByRole('textbox', { name: 'Code draft' });
+    await user.type(draft, 'fix the parser');
+
+    await user.click(await factorySwitch());
+    expect(draft).not.toBeVisible();
+    expect(spies.codeActive.at(-1)).toBe(false);
+    await user.click(await workspace('Code'));
+
+    expect(screen.getByRole('textbox', { name: 'Code draft' })).toBe(draft);
+    expect(draft).toHaveValue('fix the parser');
+    expect(spies.codeActive.at(-1)).toBe(true);
+    expect(spies.codeMounts).toBe(1);
+    expect(spies.codeUnmounts).toBe(0);
+  });
+
+  it('keeps Factory mounted across switches, on the view it was left on', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await factorySwitch());
+    await user.click(within(factoryNav()).getByRole('button', { name: 'Library' }));
+    expect(await screen.findByText(/Library project:/)).toBeVisible();
+
+    await user.click(await workspace('Cowork'));
+    expect(screen.getByText(/Library project:/)).not.toBeVisible();
+    await user.click(await factorySwitch());
+
+    expect(screen.getByText(/Library project:/)).toBeVisible();
+    expect(shownView('Library')).toBeVisible();
+  });
+
+  it('opens the Library in Factory on the project of the Cowork task it came from', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await firstTask());
+    await screen.findByText('Chat');
+
+    await user.click(await factorySwitch());
+    await user.click(within(factoryNav()).getByRole('button', { name: 'Library' }));
+
+    expect(await screen.findByText('Library project: other-id')).toBeVisible();
+    // The Library is Factory's view, not a Cowork route.
+    expect(window.location.pathname).not.toBe('/library');
+  });
+
+  it('opens the Start box on Cmd+N in Factory, on the task\'s project, and leaves the Cowork task open', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await firstTask());
+    await screen.findByText('Chat');
+    await user.click(await factorySwitch());
+    await user.click(within(factoryNav()).getByRole('button', { name: 'Library' }));
+
+    fireEvent.keyDown(window, { key: 'n', ctrlKey: true });
+
+    expect(await screen.findByRole('heading', { name: 'Start in other-id' })).toBeVisible();
+    expect(shownView('Start work')).toBeVisible();
+    expect(screen.getAllByRole('button', { name: /^Factory/ })[0]).toHaveAttribute('aria-pressed', 'true');
+    // Cowork's new task would have left the task for Home behind Factory.
+    await user.click(await workspace('Cowork'));
+    expect(screen.getByText('Chat')).toBeVisible();
+  });
+
+  it('keeps Cowork\'s Cmd+N, which leaves a task for a new one', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await firstTask());
+    await screen.findByText('Chat');
+
+    fireEvent.keyDown(window, { key: 'n', ctrlKey: true });
+
+    await waitFor(() => expect(screen.queryByText('Chat')).toBeNull());
+    expect(await coworkComposer()).toBeVisible();
+  });
+
+  it('keeps Code\'s Cmd+N, which opens a new Code task', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await workspace('Code'));
+    await screen.findByRole('textbox', { name: 'Code draft' });
+    // Code opens on its task list here, so a new task can only come from Cmd+N.
+    expect(spies.codeNewTask.at(-1)).toBeFalsy();
+    spies.codeNewTask = [];
+
+    fireEvent.keyDown(window, { key: 'n', ctrlKey: true });
+
+    await waitFor(() => expect(spies.codeNewTask.at(-1)).toBe(true));
+  });
+
+  it('returns the window to Cowork and unmounts Factory when Code mode turns off', async () => {
+    const user = userEvent.setup();
+    const view = render(<App />);
+    const composer = await openHomeComposer(user);
+    await user.click(await factorySwitch());
+    expect(welcome()).toBeVisible();
+
+    spies.codeModeEnabled = false;
+    view.rerender(<App />);
+
+    await waitFor(() => expect(factoryPanel()).toBeNull());
+    expect(screen.queryByRole('navigation', { name: 'Factory' })).toBeNull();
+    expect(composer).toBeVisible();
+
+    // Turning it back on does not bring Factory back by itself.
+    spies.codeModeEnabled = true;
+    view.rerender(<App />);
+    await factorySwitch();
+    expect(factoryPanel()).toBeNull();
+  });
+});
+
+// The amber dot and the Inbox count read the Inbox's open-ask count, the
+// Dock badge's, which App loads while Factory is offered, even unopened.
+describe('the open-ask count', { timeout: 30_000 }, () => {
+  const dotted = () => screen.queryAllByRole('img', { name: 'Something waits on you' });
+
+  it('shows 1 on Inbox and the dot on Factory in Cowork, Code and Factory', async () => {
+    spies.inboxState = fourGroups();
+    const user = userEvent.setup();
+    render(<App />);
+    await factorySwitch();
+    await waitFor(() => expect(dotted()).toHaveLength(1));
+    await user.click(await workspace('Code'));
+    expect(dotted()).toHaveLength(1);
+    await user.click(await factorySwitch());
+    expect(dotted()).toHaveLength(1);
+    expect(within(factoryNav()).getByRole('button', { name: 'Inbox, 1 open ask' })).toHaveTextContent('1');
+    // a1 needs you and b1 works; c1 is stopped.
+    expect(within(factoryNav()).getByRole('button', { name: 'Agents, 2 running' })).toHaveTextContent('2');
+
+    // Folded, Factory's bar draws the icon-only switch, which names the waiting.
+    foldSideBar();
+    expect(await screen.findByRole('button', { name: 'Factory, something waits on you' })).toBeVisible();
+  });
+
+  it.each([
+    ['no open ask', () => snapshot()],
+    ['only answered asks', () => snapshot({ open_asks: [ask('done', { state: 'answered' })] })],
+    ['only a rule card', () => snapshot({ open_asks: [ask('rule', { kind: 'rule_proposal' })] })],
+  ])('shows neither the count nor the dot with %s', async (_, state) => {
+    spies.inboxState = state();
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await factorySwitch());
+    await within(groups()).findByText(/No work items yet/);
+    expect(dotted()).toHaveLength(0);
+    expect(within(factoryNav()).getByRole('button', { name: 'Inbox' })).not.toHaveTextContent(/\d/);
+    foldSideBar();
+    expect(await screen.findByRole('button', { name: 'Factory' })).toBeVisible();
+  });
+
+  it('drops the dot and the Inbox count when the last open ask is answered', async () => {
+    const streams = [];
+    vi.stubGlobal('EventSource', class extends EventTarget {
+      constructor() { super(); streams.push(this); }
+      close() {}
+    });
+    spies.inboxState = fourGroups();
+    render(<App />);
+    // Factory hasn't been opened, and the switch in Cowork already shows the dot.
+    await waitFor(() => expect(dotted()).toHaveLength(1));
+    await waitFor(() => expect(streams.length).toBeGreaterThan(0));
+
+    // The ask is answered anywhere (its card, its tab); the stream says so,
+    // and the next snapshot holds no open ask.
+    spies.inboxState = { ...fourGroups(), as_of_seq: 41, open_asks: [] };
+    const answered = JSON.stringify({ kind: 'ask.answered', seq: 41, project_id: 'p1', data: { ask_id: 'ask-a', decision: 'allow' } });
+    await act(async () => {
+      for (const stream of streams) stream.dispatchEvent(new MessageEvent('factory-event', { data: answered }));
+    });
+    await waitFor(() => expect(dotted()).toHaveLength(0));
+    fireEvent.click(await factorySwitch());
+    expect(within(factoryNav()).getByRole('button', { name: 'Inbox' })).not.toHaveTextContent(/\d/);
+  });
+});
+
+// ENG-4532's Library and ENG-4527's Inbox moved from Cowork into Factory.
+describe('the takeover of the interim Factory hooks', { timeout: 30_000 }, () => {
+  it.each([true, false])('leaves Cowork with no Library or Inbox, open or folded (Code mode %s)', async (codeMode) => {
+    spies.codeModeEnabled = codeMode;
+    render(<App />);
+    await firstTask();
+    for (const fold of [false, true]) {
+      if (fold) foldSideBar();
+      await waitFor(() => expect(screen.queryByRole('button', { name: /^Library$|^Inbox/ })).toBeNull());
+      expect(screen.queryByRole('region', { name: 'Inbox' })).toBeNull();
+      expect(screen.queryByTestId('factory-inbox-groups')).toBeNull();
+    }
+  });
+
+
+  it('says only "No work items yet." and, on its own line, "Start one with Ctrl+N." in Factory\'s groups slot while the Inbox is empty', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await factorySwitch());
+    const line = await within(groups()).findByText((_, el) => el?.tagName === 'P' && el.textContent === 'No work items yet.Start one with Ctrl+N.');
+    expect(line).toBeVisible();
+    // The canvas breaks the line after its first sentence.
+    expect(line.innerHTML).toBe('No work items yet.<br>Start one with Ctrl+N.');
+    expect(within(groups()).getAllByText(/No work items yet/)).toHaveLength(1);
+    // "Factory, first open" draws no group headings under the empty line.
+    for (const heading of ['Needs you', 'In progress', 'Idle', 'To-dos']) {
+      expect(within(groups()).queryByRole('button', { name: new RegExp(`^${heading}`) })).toBeNull();
+    }
+  });
+
+  it('shows the groups beside the open-ask count on Inbox and the dot on Factory', async () => {
+    spies.inboxState = fourGroups();
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await factorySwitch());
+    expect(await within(groups()).findByText('A asks')).toBeVisible();
+    expect(within(factoryNav()).getByRole('button', { name: 'Inbox, 1 open ask' })).toHaveTextContent('1');
+    expect(screen.queryAllByRole('img', { name: 'Something waits on you' })).toHaveLength(1);
+  });
+
+  it('opens Work items and a work item inside Factory, and Inbox returns to Open', async () => {
+    spies.inboxState = fourGroups();
+    spies.inboxState.work_items.push({ ...spies.inboxState.work_items[1], id: 'wi_9', number: 9, title: 'E done', state: 'done', closed_reason: 'done', session_ids: [] });
+    render(<App />);
+    fireEvent.click(await factorySwitch());
+
+    fireEvent.click(inboxRow());
+    const list = await screen.findByRole('tablist', { name: 'Work items' });
+    expect(inboxRow()).toHaveAttribute('aria-current', 'page');
+    expect(shownView('Work items')).toBeVisible();
+    expect(window.location.pathname).toBe('/');
+    fireEvent.click(within(list).getByRole('tab', { name: /^Done/ }));
+    fireEvent.click(await within(groups()).findByText('B runs'));
+    fireEvent.click(paneBack());
+    expect(within(list).getByRole('tab', { name: /^Done/ })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(inboxRow());
+    expect(within(screen.getByRole('tablist', { name: 'Work items' })).getByRole('tab', { name: /^Open/ })).toHaveAttribute('aria-selected', 'true');
+
+    fireEvent.click(await within(groups()).findByText('B runs'));
+    expect(await screen.findByRole('heading', { name: 'B runs' })).toBeVisible();
+    expect(screen.getAllByRole('button', { name: /^Factory/ })[0]).toHaveAttribute('aria-pressed', 'true');
+    // The open item's own row marks it; the Inbox row stays unmarked on a page.
+    expect(inboxRow()).not.toHaveAttribute('aria-current');
+  });
+
+  it('routes F2, P and D to the active work item and shows a saved title across Factory', async () => {
+    const user = userEvent.setup();
+    const { authFetch } = await import('../../api');
+    const normalRead = authFetch.getMockImplementation();
+    const patches = [];
+    spies.inboxState = fourGroups();
+    await authFetch.withImplementation(async (url, options) => {
+      if (options?.method !== 'PATCH') return normalRead(url, options);
+      const item = spies.inboxState.work_items.find(row => String(url).endsWith('/factory/work-items/' + row.id));
+      if (!item) return new Response('{}', { status: 404 });
+      const patch = JSON.parse(options.body);
+      patches.push([item.id, patch]);
+      Object.assign(item, patch);
+      return answer(item);
+    }, async () => {
+      render(<App />);
+      fireEvent.click(await factorySwitch());
+      const sidebar = within(groups());
+      fireEvent.click(await sidebar.findByText('B runs'));
+      fireEvent.click(await sidebar.findByText('A asks'));
+      /* Back returns the pane to B, the work item the keys then act on. */
+      fireEvent.click(paneBack());
+      await waitFor(() => expect(breadcrumb()).toHaveTextContent(/^B runs$/));
+      const pane = within(document.querySelector('[data-factory-key-view]'));
+      const dueChip = pane.getByRole('button', { name: 'Set due date' });
+      act(() => dueChip.focus());
+      await user.keyboard('{F2}');
+      const field = pane.getByRole('textbox', { name: 'Work item title' });
+      expect(field).toHaveFocus();
+      await user.clear(field);
+      await user.type(field, 'Updated import');
+      expect(field).toHaveValue('Updated import');
+      expect(screen.queryByRole('menuitemradio')).toBeNull();
+      expect(pane.queryByLabelText('Due')).toBeNull();
+      await user.keyboard('{Enter}');
+      const renamed = await pane.findByRole('heading', { name: 'Updated import' });
+      expect(patches).toEqual([['wi_2', { title: 'Updated import' }]]);
+      expect(await sidebar.findByText('Updated import')).toBeVisible();
+      expect(breadcrumb()).toHaveTextContent(/^Updated import$/);
+      expect(sidebar.getByText('A asks')).toBeVisible();
+
+      act(() => within(renamed).getByRole('button').focus());
+      await user.keyboard('p');
+      expect(await screen.findByRole('menu')).toBeVisible();
+      await user.keyboard('{Escape}');
+      act(() => within(renamed).getByRole('button').focus());
+      await user.keyboard('d');
+      expect(pane.getByLabelText('Due')).toBeVisible();
+      expect(pane.getByTitle('Set priority (P)')).toBeVisible();
+      expect(pane.getByTitle('Set due date (D)')).toBeVisible();
+      expect(pane.getByTitle('Rename (F2)')).toBeVisible();
+      for (const key of ['e', 'x', 'z', 's']) {
+        expect(fireEvent.keyDown(within(renamed).getByRole('button'), { key })).toBe(true);
+      }
+
+      fireEvent.click(inboxRow());
+      const list = within(await screen.findByTestId('factory-work-items'));
+      const row = await list.findByRole('button', { name: 'Updated import' });
+      act(() => row.focus());
+      for (const key of ['F2', 'p', 'd', 'e', 'x', 'z', 's']) {
+        expect(fireEvent.keyDown(row, { key })).toBe(true);
+      }
+      expect(row).toHaveFocus();
+    });
+  });
+
+  it('opens a Library byline\'s work item in Factory\'s Inbox view', async () => {
+    spies.inboxState = fourGroups();
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await factorySwitch());
+    await user.click(within(factoryNav()).getByRole('button', { name: 'Library' }));
+    const byline = await screen.findByRole('button', { name: 'B runs' });
+    await waitFor(() => expect(byline).toBeEnabled());
+
+    await user.click(byline);
+
+    expect(await screen.findByRole('heading', { name: 'B runs' })).toBeVisible();
+    expect(shownView('B runs')).toBeVisible();
+    expect(screen.getAllByRole('button', { name: /^Factory/ })[0]).toHaveAttribute('aria-pressed', 'true');
+  });
+});
+
+describe('Factory\'s side bar in the window', { timeout: 30_000 }, () => {
+  it('follows the project of the task the user comes from on each entry to the Library', async () => {
+    const second = { ...task, id: 'c2', title: 'Plan the launch', projectName: general.name, projectId: general.id, projectPath: general.path };
+    spies.fetchSessions.mockResolvedValue([task, second]);
+    spies.fetchSessionResult.mockImplementation(async (id) => ({ status: 'ok', task: id === second.id ? second : task }));
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await firstTask());
+    await user.click(await factorySwitch());
+    await user.click(within(factoryNav()).getByRole('button', { name: 'Library' }));
+    expect(await screen.findByText('Library project: other-id')).toBeVisible();
+
+    await user.click(await workspace('Cowork'));
+    await user.click(await screen.findByText(second.title));
+    await user.click(await factorySwitch());
+    await user.click(within(factoryNav()).getByRole('button', { name: 'Library' }));
+
+    expect(await screen.findByText('Library project: general-id')).toBeVisible();
+  });
+
+  it('opens the Library on the Code task\'s project when the user comes from Code', async () => {
+    spies.codeSelection = {
+      selectedId: 's1',
+      sessions: [{
+        schema_version: 1, id: 's1', title: 'Fix the parser', engine_id: 'codex', engine_adapter_version: '1',
+        model: 'gpt-5', permission_mode: 'default', status: 'ready', project_id: 'code-project', project_name: 'Parser',
+        source_path: '/work/parser', workspace_path: '/work/parser', workspace_kind: 'direct_folder', source_dirty: false,
+        created_at: '2026-12-04T10:00:00Z', updated_at: '2026-12-04T10:00:00Z',
+      }],
+    };
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await firstTask());
+    await user.click(await workspace('Code'));
+    await user.click(await factorySwitch());
+    await user.click(within(factoryNav()).getByRole('button', { name: 'Library' }));
+
+    expect(await screen.findByText('Library project: code-project')).toBeVisible();
+  });
+
+  it('closes the narrow window\'s drawer when a Factory row opens its view', async () => {
+    spies.narrow = true;
+    const user = userEvent.setup();
+    render(<App />);
+    const hamburger = await screen.findByRole('button', { name: 'Open sidebar' });
+    await user.click(hamburger);
+    await user.click(await factorySwitch());
+    await user.click(hamburger);
+    expect(hamburger).toHaveStyle({ opacity: '0' });
+
+    await user.click(within(factoryNav()).getByRole('button', { name: 'Library' }));
+
+    await waitFor(() => expect(hamburger).toHaveStyle({ opacity: '1' }));
+  });
+
+  it('opens the Library as a step after Welcome, and Back returns to Welcome', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await factorySwitch());
+    await user.click(within(factoryNav()).getByRole('button', { name: 'Library' }));
+    expect(shownView('Library')).toBeVisible();
+    expect(screen.queryByRole('region', { name: 'Welcome' })).toBeNull();
+    await user.keyboard('{Control>}[[{/Control}');
+    expect(shownView('Welcome')).toBeVisible();
+  });
+
+  it('keeps a Cowork draft and the Code workspace across 30 seconds in Factory', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await workspace('Code'));
+    const draft = await screen.findByRole('textbox', { name: 'Code draft' });
+    await user.type(draft, 'fix the parser');
+    await user.click(await workspace('Cowork'));
+    const composer = await openHomeComposer(user);
+    await user.type(composer, 'half a thought');
+
+    const factoryButton = await factorySwitch();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+    fireEvent.click(factoryButton);
+    await act(async () => { vi.advanceTimersByTime(30_000); });
+    vi.useRealTimers();
+    expect(welcome()).toBeVisible();
+
+    await user.click(await workspace('Cowork'));
+    expect(document.querySelector('textarea')).toBe(composer);
+    expect(composer).toHaveValue('half a thought');
+    await user.click(await workspace('Code'));
+    expect(screen.getByRole('textbox', { name: 'Code draft' })).toBe(draft);
+    expect(draft).toHaveValue('fix the parser');
+    expect(spies.codeMounts).toBe(1);
+    expect(spies.codeUnmounts).toBe(0);
+  });
+
+  it('ends and stops no agent the user leaves by the side bar or Back, and still counts it running', async () => {
+    spies.inboxState = fourGroups();
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await factorySwitch());
+    await user.click(await within(groups()).findByRole('button', { name: /^B runs/ }));
+    const agents = await within(groups()).findByRole('group', { name: 'Agents on B runs' });
+    await user.click(within(agents).getByRole('button', { name: /^Build/ }));
+    await waitFor(() => expect(breadcrumb()).toHaveTextContent('B runs›Build'));
+
+    await user.click(within(groups()).getByRole('button', { name: /A asks/ }));
+    await waitFor(() => expect(breadcrumb()).toHaveTextContent(/^A asks$/));
+    await user.click(paneBack());
+    await waitFor(() => expect(breadcrumb()).toHaveTextContent('B runs›Build'));
+
+    expect(spies.endAgent).not.toHaveBeenCalled();
+    expect(spies.stopNow).not.toHaveBeenCalled();
+    expect(spies.stopAllNow).not.toHaveBeenCalled();
+    expect(within(factoryNav()).getByRole('button', { name: 'Agents, 2 running' })).toBeVisible();
+  });
+});
+
+// ENG-4519's Start box, taken over from Cowork's side bar into Factory.
+describe('Start work in Factory', { timeout: 30_000 }, () => {
+  const launched = {
+    sessionId: 'session-2', name: 'Start B', flowAgent: 'start_work', workItemId: 'wi_2',
+    cliVersion: null, model: null, effort: null, ultracode: false, permissionMode: null,
+    cwd: '/project', commit: null, running: true, exitCode: null,
+  };
+  const startWork = () => within(factoryNav()).getByRole('button', { name: /^Start work/ });
+
+  it.each([
+    ['a Cowork task', 'other-id'],
+    ['a work item\'s page', 'general-id'],
+    ['an agent inside a work item', 'general-id'],
+  ])('opens the Start box on the project of %s', async (origin, expected) => {
+    spies.inboxState = fourGroups();
+    spies.inboxState.work_items[1].project_id = 'general-id';
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await firstTask());
+    await user.click(await factorySwitch());
+    if (origin !== 'a Cowork task') {
+      await user.click(await within(groups()).findByText('B runs'));
+      await screen.findByRole('heading', { name: 'B runs' });
+      if (origin === 'an agent inside a work item') {
+        const item = shownView('B runs');
+        await user.click(within(item).getByRole('button', { name: /^Build/ }));
+        expect(await screen.findByRole('tab', { name: 'Terminal' })).toBeVisible();
+      }
+    }
+    await user.click(startWork());
+    expect(await screen.findByRole('heading', { name: `Start in ${expected}` })).toBeVisible();
+    expect(shownView('Start work')).toBeVisible();
+  });
+
+  it('lays out Start work as Welcome is laid out: one column with the heading, the lead and the box', async () => {
+    spies.inboxState = fourGroups();
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await factorySwitch());
+    await user.click(startWork());
+    const box = await screen.findByRole('heading', { name: 'Start in general-id' });
+    const panel = shownView('Start work');
+    const title = within(panel).getByRole('heading', { level: 1, name: 'Start work' });
+    const column = title.parentElement;
+    expect(column).toHaveClass('factory-start-column');
+    expect(within(column).getByText(/^Say what you want done\./)).toHaveClass('factory-start-column__lead');
+    expect(column).toContainElement(box);
+  });
+
+  it('asks the Start box to take the caret each time Start work runs', async () => {
+    spies.inboxState = fourGroups();
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await factorySwitch());
+    await user.click(startWork());
+    await screen.findByRole('heading', { name: 'Start in general-id' });
+    const first = spies.startBox.mock.lastCall[0].focusRequest;
+    expect(first).toBeTruthy();
+    await user.click(inboxRow());
+    await user.click(startWork());
+    expect(spies.startBox.mock.lastCall[0].focusRequest).toBeTruthy();
+    expect(spies.startBox.mock.lastCall[0].focusRequest).not.toBe(first);
+  });
+
+  it('opens the Start box on the Code task\'s project when the user comes from Code', async () => {
+    spies.codeSelection = { selectedId: 's1', sessions: [{
+      schema_version: 1, id: 's1', title: 'Fix the parser', engine_id: 'codex', engine_adapter_version: '1',
+      model: 'gpt-5', permission_mode: 'default', status: 'ready', project_id: 'other-id', project_name: 'engineering',
+      source_path: '/work/parser', workspace_path: '/work/parser', workspace_kind: 'direct_folder', source_dirty: false,
+      created_at: '2026-12-04T10:00:00Z', updated_at: '2026-12-04T10:00:00Z',
+    }] };
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await workspace('Code'));
+    await user.click(await factorySwitch());
+    await user.click(startWork());
+    expect(await screen.findByRole('heading', { name: 'Start in other-id' })).toBeVisible();
+  });
+
+  it('offers only runnable projects and opens the new agent as a step after its work item', async () => {
+    spies.inboxState = fourGroups();
+    const shared = { id: 'shared-id', shared: true, capabilities: { canRun: false } };
+    spies.fetchProjects.mockResolvedValue([general, shared, other]);
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await firstTask());
+    await user.click(await factorySwitch());
+    await user.click(startWork());
+    await screen.findByRole('heading', { name: 'Start in other-id' });
+    const { onStarted, projects } = spies.startBox.mock.lastCall[0];
+    expect(projects.map((project) => project.id)).toEqual(['general-id', 'other-id']);
+    spies.hostedAgents = [launched];
+    act(() => onStarted('wi_2', launched));
+    /* The new agent opens on its Terminal, after its work item, so Back from it shows the work item's page. */
+    expect(await screen.findByText('Terminal session-2')).toBeVisible();
+    expect(screen.queryByRole('heading', { name: 'Start in other-id' })).toBeNull();
+    expect(breadcrumb()).toHaveTextContent(/^B runs›/);
+    expect(screen.getByRole('tab', { name: 'Terminal' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('tab', { name: 'Chat' })).toBeNull();
+    await user.click(paneBack());
+    expect(shownView('B runs')).toBeVisible();
+  });
+
+  it('discards a receipt that comes back after the user moved on', async () => {
+    spies.inboxState = fourGroups();
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await factorySwitch());
+    await user.click(startWork());
+    await screen.findByRole('heading', { name: 'Start in general-id' });
+    const previousVisit = spies.startBox.mock.lastCall[0];
+    await user.click(inboxRow());
+    await user.click(startWork());
+
+    act(() => previousVisit.onStarted('wi_2', launched));
+
+    expect(breadcrumb()).toHaveTextContent(/^Start work$/);
+    expect(screen.queryByText('Terminal session-2')).toBeNull();
+  });
+});
+
+// Factory's keys (ENG-4801) and the A key's proposal visit (ENG-4742) belong
+// to Factory's panel and side bar, not to Cowork's routes.
+describe('Factory\'s keys', { timeout: 30_000 }, () => {
+  const launched = {
+    sessionId: 'session-2', name: 'Start B', flowAgent: 'start_work', workItemId: 'wi_2',
+    cliVersion: null, model: null, effort: null, ultracode: false, permissionMode: null,
+    cwd: '/project', commit: null, running: true, exitCode: null,
+  };
+  const withProposal = () => {
+    const state = fourGroups();
+    state.open_asks = [ask('first-review', {
+      kind: 'next_agent', work_item_id: 'wi_2', opened_seq: 7, summary: 'Review the change?',
+      proposal: {
+        flow_agent: 'pr_review', harness: 'claude_code', launch_mode: 'own_login', model: 'opus', effort: 'high', ultracode: false,
+        start_line: 'Review the change.', proposed_by_session_id: null, proposed_by_name: null,
+      },
+    })];
+    return state;
+  };
+  const startWork = () => within(factoryNav()).getByRole('button', { name: /^Start work/ });
+
+  it('opens the Keys sheet from Factory\'s Library and leaves Cowork\'s keys alone', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await firstTask();
+    expect(fireEvent.keyDown(document.body, { key: '?', shiftKey: true })).toBe(true);
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    await user.click(await factorySwitch());
+    const library = within(factoryNav()).getByRole('button', { name: 'Library' });
+    await user.click(library);
+    await screen.findByText(/Library project:/);
+    expect(fireEvent.keyDown(library, { key: '?', shiftKey: true })).toBe(false);
+    expect(await screen.findByRole('dialog', { name: 'Keys' })).toBeVisible();
+  });
+
+  it('takes ? and A with focus on the side bar\'s switch while Factory is on screen', async () => {
+    spies.inboxState = withProposal();
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await factorySwitch());
+    await within(groups()).findByText('B runs');
+    const factory = await factorySwitch();
+    act(() => factory.focus());
+    await user.keyboard('?');
+    expect(await screen.findByRole('dialog', { name: 'Keys' })).toBeVisible();
+    await user.keyboard('{Escape}');
+    act(() => factory.focus());
+    await user.keyboard('a');
+    const heading = await screen.findByRole('heading', { name: 'Review the change?' });
+    await waitFor(() => expect(heading.closest('article')).toHaveFocus());
+  });
+
+  it('keeps A and ? on a Factory side bar control whose view is not open', async () => {
+    spies.inboxState = withProposal();
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await factorySwitch());
+    await user.click(within(factoryNav()).getByRole('button', { name: 'Library' }));
+    await screen.findByText(/Library project:/);
+    await within(groups()).findByText('B runs');
+    act(() => startWork().focus());
+    await user.keyboard('?');
+    expect(await screen.findByRole('dialog', { name: 'Keys' })).toBeVisible();
+    await user.keyboard('{Escape}');
+    act(() => startWork().focus());
+    await user.keyboard('a');
+    const heading = await screen.findByRole('heading', { name: 'Review the change?' });
+    await waitFor(() => expect(heading.closest('article')).toHaveFocus());
+    expect(shownView('B runs')).toBeVisible();
+  });
+
+  it.each(['Start work', 'a hosted agent'])('opens Keys from %s, and A focuses the oldest proposal on its work item', async (origin) => {
+    spies.inboxState = withProposal();
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await factorySwitch());
+    await within(groups()).findByText('B runs');
+    await user.click(startWork());
+    await screen.findByRole('heading', { name: /Start in/ });
+    if (origin === 'a hosted agent') {
+      spies.hostedAgents = [launched];
+      act(() => spies.startBox.mock.lastCall[0].onStarted('wi_2', launched));
+      const terminal = await screen.findByRole('tab', { name: 'Terminal' });
+      act(() => terminal.focus());
+    }
+    await user.keyboard('?');
+    expect(await screen.findByRole('dialog', { name: 'Keys' })).toBeVisible();
+    await user.keyboard('{Escape}a');
+    const heading = await screen.findByRole('heading', { name: 'Review the change?' });
+    const card = heading.closest('article');
+    await waitFor(() => expect(card).toHaveFocus());
+    expect(shownView('B runs')).toBeVisible();
+    expect(screen.queryByText('Terminal session-2', { ignore: '[hidden] *' })).toBeNull();
+    await user.keyboard('{Enter}');
+    expect(card).toHaveAttribute('data-factory-ask-state', 'open');
+  });
+
+  it('leaves A and ? to Code after an open Factory Inbox', async () => {
+    spies.inboxState = withProposal();
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await factorySwitch());
+    await user.click(inboxRow());
+    await screen.findByRole('heading', { name: 'Work items' });
+    await user.click(await workspace('Code'));
+    act(() => document.activeElement.blur());
+    expect(fireEvent.keyDown(document.body, { key: '?', shiftKey: true })).toBe(true);
+    expect(screen.queryByRole('dialog', { name: 'Keys' })).toBeNull();
+    expect(fireEvent.keyDown(document.body, { key: 'a' })).toBe(true);
+  });
+});
+
+describe('leaving and coming back to Factory', { timeout: 30_000 }, () => {
+  it('carries New task\'s words into Code only from Cowork, never from Factory', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    const composer = await openHomeComposer(user);
+    await user.type(composer, 'Summarize Q3');
+    await user.click(await workspace('Code'));
+    expect(spies.carries).toBe(1);
+
+    await user.click(await factorySwitch());
+    await user.click(await workspace('Code'));
+
+    expect(spies.carries).toBe(1);
+  });
+
+  it('returns from the folded strip\'s switch to the Cowork task the user left', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await firstTask());
+    await screen.findByText('Chat');
+    await user.click(await factorySwitch());
+    foldSideBar();
+    const strip = await waitFor(() => {
+      const found = document.querySelector('.factory-workspace__switch');
+      if (!found) throw new Error('no strip switch yet');
+      return found;
+    });
+
+    await user.click(within(strip).getByRole('button', { name: 'Cowork' }));
+
+    expect(await screen.findByText('Chat')).toBeVisible();
+  });
+
+  it('returns from the folded strip\'s switch to Code without opening a new Code task', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await workspace('Code'));
+    await screen.findByRole('textbox', { name: 'Code draft' });
+    await user.click(await factorySwitch());
+    foldSideBar();
+    const strip = await waitFor(() => {
+      const found = document.querySelector('.factory-workspace__switch');
+      if (!found) throw new Error('no strip switch yet');
+      return found;
+    });
+
+    await user.click(within(strip).getByRole('button', { name: 'Code' }));
+
+    expect(screen.getByRole('textbox', { name: 'Code draft' })).toBeVisible();
+    expect(spies.codeNewTask.at(-1)).toBeFalsy();
+  });
+
+  it('closes the narrow window\'s drawer when a group row opens its work item', async () => {
+    spies.narrow = true;
+    spies.inboxState = fourGroups();
+    const user = userEvent.setup();
+    render(<App />);
+    const hamburger = await screen.findByRole('button', { name: 'Open sidebar' }, BOOT);
+    await user.click(hamburger);
+    await user.click(await factorySwitch());
+    await user.click(hamburger);
+    expect(hamburger).toHaveStyle({ opacity: '0' });
+
+    await user.click(await within(groups()).findByText('B runs'));
+
+    await waitFor(() => expect(hamburger).toHaveStyle({ opacity: '1' }));
+    expect(await screen.findByRole('heading', { name: 'B runs' })).toBeInTheDocument();
+  });
+
+  it('opens the coordinator\'s panel beside Welcome from its row, and Close clears the row\'s mark', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await factorySwitch());
+    const row = within(factoryNav()).getByRole('button', { name: 'Coordinator' });
+    expect(row).toHaveAttribute('aria-pressed', 'false');
+
+    await user.click(row);
+
+    const panel = await screen.findByRole('complementary', { name: 'Coordinator' });
+    expect(within(panel).getByRole('heading', { name: 'Coordinator' })).toBeVisible();
+    // The panel reads the project the user came from: Cowork's, general.
+    expect(await within(panel).findByRole('heading', { name: 'Start a coordinator for general?' })).toBeVisible();
+    expect(row).toHaveAttribute('aria-pressed', 'true');
+    expect(row).toHaveClass('active');
+    expect(welcome()).toBeVisible();
+    expect(shownView('Welcome')).toBeVisible();
+
+    await user.click(within(panel).getByRole('button', { name: 'Close the panel' }));
+
+    expect(screen.queryByRole('complementary', { name: 'Coordinator' })).toBeNull();
+    expect(row).toHaveAttribute('aria-pressed', 'false');
+    expect(row).not.toHaveClass('active');
+    expect(welcome()).toBeVisible();
+  });
+
+  it('opens each list by shortcut and shares the working-agent count with the side bar', async () => {
+    const state = fourGroups();
+    state.sessions = [agent('working', 'wi_2'), agent('idle', 'wi_1', { state: 'idle', group: 'idle' })];
+    spies.inboxState = state;
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await factorySwitch());
+    await within(factoryNav()).findByRole('button', { name: 'Agents, 1 running' });
+    for (const [key, title] of [['1', 'Work items'], ['2', 'Agents'], ['3', 'Library'], ['2', 'Agents']]) {
+      fireEvent.keyDown(window, { key, metaKey: true });
+      await waitFor(() => expect(shownView(title)).toBeVisible());
+    }
+    const pane = shownView('Agents');
+    expect(await within(pane).findByText(/1 working or waiting on this Mac/)).toBeVisible();
+    /* Agents opened twice is two steps in the pane's history, with one view mounted. */
+    expect(document.querySelectorAll('.factory-workspace__panel[aria-label="Agents"]')).toHaveLength(1);
+  });
+
+  it('opens the Agents list from the Agents row, on the Inbox\'s snapshot, and keeps it across a switch to Cowork', async () => {
+    spies.inboxState = fourGroups();
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await factorySwitch());
+    await user.click(within(factoryNav()).getByRole('button', { name: /^Agents/ }));
+
+    expect(shownView('Agents')).toBeVisible();
+    expect(welcome()).toBeNull();
+    const panel = shownView('Agents');
+    expect(await within(panel).findByRole('heading', { name: 'Agents' })).toBeVisible();
+    // The list draws the agents the Inbox's snapshot names.
+    expect(await within(panel).findAllByText('B runs')).not.toHaveLength(0);
+
+    await user.click(await workspace('Cowork'));
+    await user.click(await factorySwitch());
+    expect(shownView('Agents')).toBeVisible();
+  });
+
+  it('opens a coordinator\'s panel on its own project from the Agents list\'s Open, and marks its row', async () => {
+    const state = fourGroups();
+    state.sessions.push(agent('coord', null, { name: 'coord-other-id', flow_agent: 'coordinator', project_id: other.id,
+      launched_at: minutesAgo(30) }));
+    spies.inboxState = state;
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await factorySwitch());
+    await user.click(within(factoryNav()).getByRole('button', { name: /^Agents/ }));
+    const pinned = await screen.findByRole('region', { name: 'The coordinator' });
+
+    await user.click(within(pinned).getByRole('button', { name: /^Open the coordinator/ }));
+
+    const panel = await screen.findByRole('complementary', { name: 'Coordinator' });
+    expect(within(panel).getByTitle(other.name)).toBeVisible();
+    expect(await within(panel).findByRole('button', { name: 'Open its session' })).toBeVisible();
+    const row = within(factoryNav()).getByRole('button', { name: 'Coordinator' });
+    expect(row).toHaveAttribute('aria-pressed', 'true');
+    expect(shownView('Agents')).toBeVisible();
+  });
+
+  it('offers no Open on a coordinator whose project the project list lacks, so no other project\'s panel opens', async () => {
+    const state = fourGroups();
+    state.sessions.push(
+      agent('coord-gone', null, { name: 'coord-gone-id', flow_agent: 'coordinator', project_id: 'gone-id', launched_at: minutesAgo(30) }),
+      agent('coord', null, { name: 'coord-other-id', flow_agent: 'coordinator', project_id: other.id, launched_at: minutesAgo(30) }),
+    );
+    spies.inboxState = state;
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await factorySwitch());
+    await user.click(within(factoryNav()).getByRole('button', { name: /^Agents/ }));
+    const pinned = await screen.findByRole('region', { name: 'The coordinator' });
+    const pinnedRow = (sessionId) => pinned.querySelector(`[data-session-id="${sessionId}"]`);
+    // The projects have loaded once the runnable project's row offers Open.
+    expect(await within(pinnedRow('coord')).findByRole('button', { name: /^Open the coordinator/ })).toBeVisible();
+
+    expect(within(pinnedRow('coord-gone')).queryByRole('button', { name: /^Open the coordinator/ })).toBeNull();
+    expect(screen.queryByRole('complementary', { name: 'Coordinator' })).toBeNull();
+  });
+});
+
+// ENG-4849's notification clicks open their target in Factory's Inbox, from any workspace.
+describe('a notification click', { timeout: 30_000 }, () => {
+  const launched = {
+    sessionId: 'session-2', name: 'Start B', flowAgent: 'start_work', workItemId: 'wi_2',
+    cliVersion: null, model: null, effort: null, ultracode: false, permissionMode: null,
+    cwd: '/project', commit: null, running: true, exitCode: null,
+  };
+  const withAsks = (...asks) => {
+    const state = fourGroups();
+    state.open_asks = [...state.open_asks, ...asks];
+    return state;
+  };
+
+  it('brings Factory on screen from Cowork with the work item open', async () => {
+    spies.inboxState = fourGroups();
+    render(<App />);
+    await firstTask();
+    await waitFor(() => expect(spies.openNotification).toBeTypeOf('function'));
+
+    act(() => spies.openNotification({ kind: 'work-item', workItemId: 'wi_2' }));
+
+    expect(await screen.findByRole('heading', { name: 'B runs' })).toBeVisible();
+    expect(screen.getAllByRole('button', { name: /^Factory/ })[0]).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('returns to the list when the Inbox breadcrumb closes a Coordinator notification', async () => {
+    spies.inboxState = fourGroups();
+    const user = userEvent.setup();
+    render(<App />);
+    await waitFor(() => expect(spies.openNotification).toBeTypeOf('function'));
+    act(() => spies.openNotification({ kind: 'coordinator', projectId: general.id }));
+    const panel = await waitFor(() => shownView('Coordinator'));
+    expect(breadcrumb()).toHaveTextContent('Agents›Coordinator');
+    const back = await within(panel).findByRole('button', { name: 'Inbox' });
+    await user.click(back);
+    expect(await within(await waitFor(() => shownView('Work items'))).findByRole('heading', { name: 'Work items' })).toBeVisible();
+  });
+
+  it('reveals the item behind its open Terminal and shows one first-agent proposal', async () => {
+    spies.inboxState = withAsks(
+      ask('proposal', { kind: 'next_agent', opened_seq: 38, work_item_id: 'wi_2', summary: 'Review this change',
+        proposal: { flow_agent: 'pr_review', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
+          start_line: 'Review this change.', proposed_by_session_id: null, proposed_by_name: null } }),
+      ask('permission', { opened_seq: 39, work_item_id: 'wi_2', session_id: 'b1', summary: 'Run this check?' }),
+    );
+    render(<App />);
+    fireEvent.click(await factorySwitch());
+    fireEvent.click(within(factoryNav()).getByRole('button', { name: /^Start work/ }));
+    await screen.findByRole('heading', { name: /Start in/ });
+    spies.hostedAgents = [launched];
+    act(() => spies.startBox.mock.lastCall[0].onStarted('wi_2', launched));
+    const terminal = await screen.findByRole('tab', { name: 'Terminal' });
+    expect(terminal).toHaveAttribute('aria-selected', 'true');
+
+    act(() => spies.openNotification({ kind: 'work-item', workItemId: 'wi_2', askId: 'proposal', openedSeq: 38 }));
+
+    expect(screen.queryByRole('tab', { name: 'Terminal' })).toBeNull();
+    expect(await screen.findByRole('heading', { name: 'B runs' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Review this change' })).toBeVisible();
+    expect(screen.getAllByRole('button', { name: 'Start' })).toHaveLength(1);
+    /* A Claude Code agent's ask opens that agent on its Terminal as one step, with the card above. */
+    act(() => spies.openNotification({ kind: 'agent', workItemId: 'wi_2', sessionId: 'b1', askId: 'permission', openedSeq: 39 }));
+    expect(await screen.findByRole('heading', { name: 'Run this check?' })).toBeVisible();
+    expect(screen.getByRole('tab', { name: 'Terminal' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('tab', { name: 'Chat' })).toBeNull();
+    expect(breadcrumb()).toHaveTextContent(/^B runs›/);
+  });
+
+  it('opens Work items from the folded side bar, and unfolds it only for Needs you', async () => {
+    spies.inboxState = fourGroups();
+    window.localStorage.setItem('cowork.sidebarCollapsed', '1');
+    render(<App />);
+    await waitFor(() => expect(spies.openNotification).toBeTypeOf('function'), BOOT);
+    const sidebar = document.querySelector('aside.app-sidebar');
+    expect(sidebar).toHaveClass('collapsed');
+
+    act(() => spies.openNotification({ kind: 'inbox', needsYou: false }));
+    expect(await screen.findByRole('heading', { name: 'Work items' })).toBeVisible();
+    expect(sidebar).toHaveClass('collapsed');
+
+    act(() => spies.openNotification({ kind: 'inbox', needsYou: true }));
+    const needsYou = await screen.findByRole('list', { name: 'Needs you' });
+    expect(needsYou).toHaveTextContent('A asks');
+    expect(sidebar).not.toHaveClass('collapsed');
+  });
+
+  it('opens the narrow window\'s drawer only for Needs you', async () => {
+    spies.narrow = true;
+    spies.inboxState = fourGroups();
+    render(<App />);
+    const hamburger = await screen.findByRole('button', { name: 'Open sidebar' });
+    await waitFor(() => expect(spies.openNotification).toBeTypeOf('function'));
+
+    act(() => spies.openNotification({ kind: 'inbox', needsYou: false }));
+    expect(await screen.findByRole('heading', { name: 'Work items' })).toBeVisible();
+    expect(hamburger).toHaveStyle({ opacity: '1' });
+
+    act(() => spies.openNotification({ kind: 'inbox', needsYou: true }));
+    await waitFor(() => expect(hamburger).toHaveStyle({ opacity: '0' }));
+    expect(await screen.findByRole('list', { name: 'Needs you' })).toHaveTextContent('A asks');
+    const preference = window.localStorage.getItem('cowork.sidebarCollapsed');
+    fireEvent.keyDown(window, { key: 'b', metaKey: true });
+    await waitFor(() => expect(hamburger).toHaveStyle({ opacity: '1' }));
+    expect(window.localStorage.getItem('cowork.sidebarCollapsed')).toBe(preference);
+  });
+
+  it('keeps an in-view Needs you ask new until the Settings modal uncovers its row', async () => {
+    spies.inboxState = fourGroups();
+    const user = userEvent.setup();
+    const page = render(<App />);
+    let bounds;
+    try {
+      await user.click(await factorySwitch());
+      await within(factoryNav()).findByRole('list', { name: 'Needs you' });
+      await user.click(await screen.findByRole('button', { name: /^(Open )?Settings$/ }));
+      await screen.findByRole('dialog', { name: 'Settings' });
+      // The row and its clipping ancestors sit inside the window while the modal covers them.
+      bounds = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 10, 240, 300));
+      spies.inboxState = withAsks(ask('covered', { work_item_id: 'wi_2', opened_seq: 39 }));
+      await act(async () => { window.dispatchEvent(new Event('focus')); });
+      expect(await screen.findByText('1 new')).toBeInTheDocument();
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull());
+      await waitFor(() => expect(screen.queryByText('1 new')).toBeNull());
+    } finally {
+      page.unmount();
+      bounds?.mockRestore();
+    }
+  });
+});
+
+describe('the Factory connection', () => {
+  it('keeps cached work items marked stale in the lists and footer until a fresh read completes', { timeout: 60_000 }, async () => {
+    const streams = [];
+    vi.stubGlobal('EventSource', class extends EventTarget {
+      constructor(url) {
+        super();
+        if (String(url).includes('/factory/stream?')) streams.push(this);
+      }
+      close() {}
+    });
+    spies.inboxState = fourGroups();
+    render(<App />);
+    await waitFor(() => expect(spies.openNotification).toBeTypeOf('function'), BOOT);
+    act(() => spies.openNotification({ kind: 'inbox', needsYou: false }));
+    const workItems = within(await screen.findByTestId('factory-work-items'));
+    const sidebar = within(groups());
+    const footer = within(document.querySelector('aside.app-sidebar .anton-sidebar__footer'));
+    await waitFor(() => expect(streams).toHaveLength(1));
+    await act(async () => { streams[0].onopen(); });
+    expect(await workItems.findByText('B runs')).toBeVisible();
+    expect(footer.queryByRole('status')).toBeNull();
+
+    await act(async () => { streams[0].onerror(); });
+    /* With the Work items list open, the list carries the stale bar and the side bar closes its rows with the foot line. */
+    expect(sidebar.queryByText(/^Reconnecting… showing the Inbox/)).toBeNull();
+    const sidebarNotice = sidebar.getByText('Reconnecting to Cowork…');
+    const listNotice = workItems.getByText(/^Reconnecting… showing the list as of .+ Answers wait until Cowork reconnects\.$/);
+    const footerNotice = footer.getByText(/^Reconnecting to Cowork’s service/);
+    for (const notice of [footerNotice, sidebarNotice, listNotice]) expect(notice).toBeVisible();
+    expect(screen.getAllByText(/^Reconnecting/)).toHaveLength(3);
+    expect(workItems.getByText('B runs')).toBeVisible();
+    expect(sidebar.getByText('B runs')).toBeVisible();
+
+    await waitFor(() => expect(streams).toHaveLength(2), { timeout: 5_000 });
+    const { authFetch } = await import('../../api');
+    const normalRead = authFetch.getMockImplementation();
+    let finishRead;
+    const freshRead = new Promise(resolve => { finishRead = resolve; });
+    await authFetch.withImplementation((url, ...args) =>
+      String(url).endsWith('/factory/state') ? freshRead.then(answer) : normalRead(url, ...args), async () => {
+      await act(async () => { streams[1].onopen(); });
+      expect(footerNotice).toBeVisible();
+      expect(listNotice).toBeVisible();
+      expect(workItems.getByText('B runs')).toBeVisible();
+
+      const updated = fourGroups();
+      updated.as_of_seq += 1;
+      updated.work_items[1].title = 'Build completed during the outage';
+      await act(async () => { finishRead(updated); });
+      expect(await workItems.findByText('Build completed during the outage')).toBeVisible();
+      expect(sidebar.getByText('Build completed during the outage')).toBeVisible();
+      expect(workItems.queryByText('B runs')).toBeNull();
+      expect(sidebar.queryByText('B runs')).toBeNull();
+      expect(screen.queryAllByText(/^Reconnecting/)).toHaveLength(0);
+      expect(footer.queryByRole('status')).toBeNull();
+      expect(within(factoryPanel()).queryByRole('status')).toBeNull();
+    });
+  });
+});

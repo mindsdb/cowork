@@ -424,6 +424,16 @@
     "backToSettings": "Voltar às configurações do projeto",
     "backToTask": "Voltar à tarefa"
   },
+  "projectMerge": {
+    "saveRemovalsFirst": "Salve as remoções antes de adicionar outra pasta ou outro repositório.",
+    "repositories": "Repositórios",
+    "addResources": "Adicionar pasta ou repositório",
+    "noFolder": "Nenhuma pasta selecionada",
+    "remove": "Remover configuração de Código",
+    "removeFailed": "Não foi possível remover a configuração do Code.",
+    "removeDescription": "Os repositórios e as configurações de Código serão removidos. O projeto, as conversas e as pastas serão preservados. Remova primeiro as tarefas de código do projeto.",
+    "notice": "{count, plural, one {# projeto de Código foi adicionado aos seus projetos} other {# projetos de Código foram adicionados aos seus projetos}}"
+  },
   "projectActions": {
     "settings": "Configurações do projeto",
     "delete": "Excluir projeto",
@@ -1355,6 +1365,7 @@
   },
   "api": {
     "serviceStartFailed": "Não foi possível iniciar o serviço local do Code.",
+    "serviceStopped": "Você parou o backend local. Clique em \"Iniciar backend\" em Configurações › Backend para iniciá-lo novamente.",
     "requestFailed": "A solicitação de código falhou ({status})",
     "outdatedBackend": "Esta versão para desktop está conectada a um backend mais antigo que não oferece suporte ao Modo Código. Reinicie o app com a versão correspondente do cowork-server."
   },

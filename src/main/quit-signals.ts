@@ -18,12 +18,25 @@ import { diagnostic } from '../shared/diagnostics';
 // and a repeat signal still killed main mid-drain.
 export const QUIT_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
 
+let signalled = false;
+
+/* Whether a termination signal started the quit. The quit dialog reads it in
+   before-quit: a signal comes from a terminal or the system, not the window,
+   so that quit goes ahead without asking. */
+export function quitSignalled(): boolean {
+  return signalled;
+}
+
+/* Tests install the handlers more than once in one process. */
+export function resetQuitSignalsForTests(): void {
+  signalled = false;
+}
+
 export async function installQuitSignalHandlers(
   app: { whenReady: () => Promise<unknown>; quit: () => void },
   proc: Pick<NodeJS.Process, 'on'> = process,
 ): Promise<void> {
   await app.whenReady();
-  let signalled = false;
   for (const signal of QUIT_SIGNALS) {
     proc.on(signal, () => {
       if (signalled) return;

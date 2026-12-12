@@ -41,6 +41,7 @@ import {
 import { browserViewPreferences, guardNavigation, navigationAllowed, refusedDestination } from './browser-profile';
 import { renderScreenshot, type Screenshot } from './browser-screenshot';
 import type { TabFactory, TabHooks, TabView, ViewBounds } from './browser-sessions';
+import { takeUserTerminalChord } from './factory/user-terminal-keys';
 
 /* A navigation the agent asks for answers once the page loads, or after this
    long with the page still loading; anton reads the page either way. It is
@@ -153,6 +154,16 @@ export class ElectronTab implements TabView {
       if (process.platform !== 'darwin' && input.control && isLetterKey(input, 'w')) {
         event.preventDefault();
         return;
+      }
+      /* Cmd+J and Cmd+T alone are the Terminal's, which runs on macOS only.
+         The window's own key handler can't see this view's keys, so main
+         sends the chord to the window while it shows the Terminal. */
+      if (process.platform === 'darwin' && input.meta && !input.control && !input.shift && !input.isComposing) {
+        const chord = isLetterKey(input, 'j') ? 'toggle' : isLetterKey(input, 't') ? 'new' : null;
+        if (chord && takeUserTerminalChord(ctx.window(), chord, input.isAutoRepeat)) {
+          event.preventDefault();
+          return;
+        }
       }
       /* The person's reload chord, Command+R on macOS and Control+R
          elsewhere, reloads the site as a browser does, past the cache with

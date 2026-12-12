@@ -1,5 +1,6 @@
+import type { WindowSpan } from '../../../shared/factory-input';
 import i18n from '../../lib/i18n';
-import { getApiOrigin, isElectron, serverStart } from '../../platform/host';
+import { getApiOrigin, isElectron, serverStart, type ServerControlResult } from '../../platform/host';
 import { getCodeFixtureApi } from './fixtures';
 import type { RepositoryStatus, TaskRepositorySetup } from './repositorySetupModels';
 import { workspaceReasonText } from './workspaceMode';
@@ -10,6 +11,8 @@ import type {
   ProjectFolder,
   ProjectResource,
   ProjectResourceState,
+  RepositoryCloneRequest,
+  RepositoryCloneStop,
   ResourceAvailability,
   TaskRunStatus,
 } from './resourceModels';
@@ -23,10 +26,23 @@ export type {
   ProjectFolder,
   ProjectResource,
   ProjectResourceState,
+  RepositoryCloneRequest,
+  RepositoryCloneStop,
   RepositoryResource,
   ResourceAvailability,
   TaskRunStatus,
 } from './resourceModels';
+
+/* The sidecar route that clones a repository into a new folder; the Factory
+   editors call it for a repository added by URL. */
+export const REPOSITORY_CLONE_PATH = '/project-resources/clone';
+/* The sidecar route that stops a running clone, as the sidecar's router
+   names it; `clone_id` is the clone request's `id`. */
+export const REPOSITORY_CLONE_STOP_PATH = `${REPOSITORY_CLONE_PATH}/{clone_id}/stop`;
+
+export function repositoryCloneStopPath(cloneId: string): string {
+  return REPOSITORY_CLONE_STOP_PATH.replace('{clone_id}', encodeURIComponent(cloneId));
+}
 
 export type CodingStatus =
   | 'ready'
@@ -217,6 +233,8 @@ export interface TaskCapabilities {
 export interface CodingSession {
   schema_version: number;
   id: string;
+  /** Set by the sidecar when Factory creates an engine session. */
+  factory_owned?: boolean;
   title: string;
   engine_id: string;
   engine_adapter_version: string;
@@ -480,6 +498,7 @@ export interface ProjectSkillSource {
 
 export interface CodeProject {
   schema_version: number;
+  settings_revision?: string;
   id: string;
   name: string;
   resources: ProjectResource[];
@@ -497,6 +516,8 @@ export interface CodeProject {
   created_at: string;
   updated_at: string;
 }
+
+export type CodeProjectUpdate = Partial<Omit<CodeProject, 'settings_revision'>> & { expected_settings_revision?: string };
 
 export interface SkillLibraryItem {
   id: string;
@@ -811,9 +832,7 @@ export async function requestJson<T>(path: string, init?: RequestInit, policy: R
     // the server may have committed one before the connection dropped.
     if (!isElectron || (method !== 'GET' && method !== 'HEAD')) throw error;
     const recovered = await serverStart();
-    if (!recovered.running) {
-      throw new Error(recovered.error || i18n.t('api.serviceStartFailed', { ns: 'code' }));
-    }
+    if (!recovered.running) throw new Error(serviceDownText(recovered));
     response = await fetch(url, request);
   }
   if (!response.ok) {
@@ -821,6 +840,10 @@ export async function requestJson<T>(path: string, init?: RequestInit, policy: R
     try {
       const body = await response.json();
       if (typeof body?.detail === 'string') detail = body.detail;
+      // FastAPI answers a refused body (422) with a list of errors.
+      else if (Array.isArray(body?.detail) && typeof body.detail[0]?.msg === 'string') {
+        detail = body.detail[0].msg.replace(/^Value error, /, '');
+      }
     } catch {
       // Preserve the status-based message when an intermediary returns HTML.
     }
@@ -854,9 +877,13 @@ function errorFolder(response: Response): string | null {
 async function ensureCodeService(): Promise<void> {
   if (!isElectron) return;
   const result = await serverStart();
-  if (!result.running) {
-    throw new Error(result.error || i18n.t('api.serviceStartFailed', { ns: 'code' }));
-  }
+  if (!result.running) throw new Error(serviceDownText(result));
+}
+
+// Why the local service is down: the person stopped it, or a start failed.
+function serviceDownText(result: ServerControlResult): string {
+  if (result.stoppedByPerson) return i18n.t('api.serviceStopped', { ns: 'code' });
+  return result.error || i18n.t('api.serviceStartFailed', { ns: 'code' });
 }
 
 const liveCodingApi = {
@@ -866,7 +893,9 @@ const liveCodingApi = {
   ),
   models: (engineId: string) => requestJson<{ items: string[] }>(`/models?engineId=${encodeURIComponent(engineId)}`),
   inspect: (path: string) => requestJson<WorkspaceInspection>(`/workspace/inspect?path=${encodeURIComponent(path)}`),
-  projects: () => requestJson<{ items: CodeProject[] }>('/projects'),
+  projects: () => requestJson<{ items: CodeProject[]; unified_projects?: boolean }>('/projects'),
+  legacyProject: (id: string) => requestJson<{ id: string }>(`/projects/legacy/${encodeURIComponent(id)}`),
+  consumeProjectImportNotice: () => requestJson<{ count: number }>('/projects/import-notice/consume', { method: 'POST' }, { ensureService: false }),
   project: (id: string) => requestJson<CodeProject>(`/projects/${encodeURIComponent(id)}`),
   projectFolders: (id: string) => requestJson<{ items: ProjectFolderInspection[] }>(`/projects/${encodeURIComponent(id)}/folders`),
   repositoryStatus: (id: string) => requestJson<{ items: RepositoryStatus[] }>(`/projects/${encodeURIComponent(id)}/repository-status`),
@@ -909,9 +938,13 @@ const liveCodingApi = {
   resolveLocalResource: (body: ProjectFolder) => requestJson<ProjectResource>('/project-resources/inspect', {
     method: 'POST', body: JSON.stringify(body),
   }),
+  cloneResource: (body: RepositoryCloneRequest) => requestJson<ProjectResource>(REPOSITORY_CLONE_PATH, {
+    method: 'POST', body: JSON.stringify(body),
+  }),
+  stopClone: (id: string) => requestJson<RepositoryCloneStop>(repositoryCloneStopPath(id), { method: 'POST' }),
   createProject: (body: Pick<CodeProject, 'name' | 'resources' | 'connections' | 'environment' | 'skill_sources' | 'default_engine_id' | 'default_model' | 'default_reasoning_effort' | 'permission_mode' | 'default_workspace_mode'>) =>
     requestJson<CodeProject>('/projects', { method: 'POST', body: JSON.stringify(body) }),
-  updateProject: (id: string, body: Partial<CodeProject>) => requestJson<CodeProject>(`/projects/${encodeURIComponent(id)}`, {
+  updateProject: (id: string, body: CodeProjectUpdate) => requestJson<CodeProject>(`/projects/${encodeURIComponent(id)}`, {
     method: 'PATCH', body: JSON.stringify(body),
   }),
   deleteProject: (id: string) => requestJson<void>(`/projects/${encodeURIComponent(id)}`, { method: 'DELETE' }),
@@ -973,16 +1006,16 @@ const liveCodingApi = {
   events: (id: string, after = 0) => requestJson<{ items: CodingEvent[]; next_seq: number }>(`/sessions/${encodeURIComponent(id)}/events?after=${after}`),
   create: (body: SessionCreateBody) =>
     requestJson<CodingSession>('/sessions', { method: 'POST', body: JSON.stringify(body) }),
-  turn: (id: string, prompt: string, attachments: InputReference[] = []) =>
-    requestJson<CodingSession>(`/sessions/${encodeURIComponent(id)}/turns`, { method: 'POST', body: JSON.stringify({ prompt, attachments }) }),
+  turn: (id: string, prompt: string, attachments: InputReference[] = [], spans?: WindowSpan[]) =>
+    requestJson<CodingSession>(`/sessions/${encodeURIComponent(id)}/turns`, { method: 'POST', body: JSON.stringify({ prompt, attachments, factory_input: spans?.length ? { spans } : undefined }) }),
   modeTurn: (id: string, prompt: string, taskMode: TaskMode, expectedEventCount: number, attachments: InputReference[] = []) =>
     requestJson<CodingSession>(`/sessions/${encodeURIComponent(id)}/mode-turns`, { method: 'POST', body: JSON.stringify({ prompt, task_mode: taskMode, expected_event_count: expectedEventCount, attachments }) }),
   answerQuestion: (id: string, questionId: string, answers: Record<string, string[]>) =>
     requestJson<CodingSession>(`/sessions/${encodeURIComponent(id)}/questions/${encodeURIComponent(questionId)}`, { method: 'POST', body: JSON.stringify({ answers }) }),
-  steer: (id: string, prompt: string, attachments: InputReference[] = []) =>
-    requestJson<CodingSession>(`/sessions/${encodeURIComponent(id)}/steer`, { method: 'POST', body: JSON.stringify({ prompt, attachments }) }),
-  queue: (id: string, prompt: string, attachments: InputReference[] = []) =>
-    requestJson<CodingSession>(`/sessions/${encodeURIComponent(id)}/queue`, { method: 'POST', body: JSON.stringify({ prompt, attachments }) }),
+  steer: (id: string, prompt: string, attachments: InputReference[] = [], spans?: WindowSpan[]) =>
+    requestJson<CodingSession>(`/sessions/${encodeURIComponent(id)}/steer`, { method: 'POST', body: JSON.stringify({ prompt, attachments, factory_input: spans?.length ? { spans } : undefined }) }),
+  queue: (id: string, prompt: string, attachments: InputReference[] = [], spans?: WindowSpan[]) =>
+    requestJson<CodingSession>(`/sessions/${encodeURIComponent(id)}/queue`, { method: 'POST', body: JSON.stringify({ prompt, attachments, factory_input: spans?.length ? { spans } : undefined }) }),
   removeQueued: (id: string, instructionId: string) =>
     requestJson<CodingSession>(`/sessions/${encodeURIComponent(id)}/queue/${encodeURIComponent(instructionId)}`, { method: 'DELETE' }),
   steerQueued: (id: string, instructionId: string) =>

@@ -465,8 +465,8 @@ export function canEditSkill(skill) {
     dialog alike: its owner or an admin, which the server already folds into
     the skill's own `capabilities.canShare`. Never a built-in. */
 export function canChangeSkillAudience(skill) {
-  if (skill?.isBuiltin || !canEditSkill(skill)) return false;
-  return skill?.capabilities?.canShare !== false;
+  if (skill?.isBuiltin) return false;
+  return skill?.capabilities?.canShare ?? canEditSkill(skill);
 }
 
 /** The owner's email, or null when the server didn't name them. */

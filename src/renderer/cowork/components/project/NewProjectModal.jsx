@@ -14,11 +14,14 @@ import { diagnostic } from '../../../../shared/diagnostics';
 // — we show a status line if a step fails but don't roll back the
 // already-completed steps. The user can finish the rest manually.
 
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import Ico from '../Icons';
 import { Alert, Button, Field, Input, Textarea, Tooltip } from '../ui';
 import { Modal, ModalHeader, ModalBody, ModalFooter } from '../ui/Modal';
 import { useToastManager } from '../ui/Toast';
+import { applyCommandDrafts, ProjectResourcesEditor } from '../../code/ProjectResourcesEditor';
+import { rowsMissingBranch } from './repositoryRules';
+import { UnifiedProjectsContext } from '../../code/UnifiedProjectsContext';
 import { projectLabel } from '../../lib/projectLabel';
 import { notUploadedSentence } from '../../lib/projectUploads';
 import {
@@ -67,24 +70,37 @@ function FileList({ files, onRemove }) {
   );
 }
 
-export default function NewProjectModal({ open, onClose, onCreated }) {
+/* `cloneRepositories`: a repository added by URL is cloned into a folder the
+   user picks, and every repository row needs a base branch, as Factory starts
+   agents only on a checkout on this computer. Without it, as in Code mode, a
+   URL row is saved and cloned later. */
+export default function NewProjectModal({ open, suspended = false, onClose, onCreated, onOpenConnectors, unified, connections, cloneRepositories = false }) {
+  const shared = useContext(UnifiedProjectsContext);
+  const unifiedProjects = unified ?? shared.enabled;
+  const { t: tCode } = useTranslation('code');
+  const { t: tFactory } = useTranslation('factory');
+  const [repositories, setRepositories] = useState([]);
+  const [commandDrafts, setCommandDrafts] = useState({});
+  const initialized = useRef(false);
   const { t } = useTranslation('projects');
   const toastManager = useToastManager();
   const [name, setName] = useState('');
   const [instructions, setInstructions] = useState('');
   const [files, setFiles] = useState([]);
   const [busy, setBusy] = useState(false);
+  const [cloning, setCloning] = useState(false);
   const [error, setError] = useState('');
   const [dragActive, setDragActive] = useState(false);
   const [folderPath, setFolderPath] = useState('');
   const nameRef = useRef(null);
   const fileInputRef = useRef(null);
+  const missingBranch = cloneRepositories ? rowsMissingBranch(repositories) : [];
 
   // A chosen folder is a desktop capability: the server has to be on the same
   // machine as the folder, and it refuses the path in org mode anyway. Hidden
   // rather than offered and refused.
   const orgMode = useOrgMode();
-  const canChooseFolder = host.isElectron && !orgMode;
+  const canChooseFolder = (host.isElectron || unified === true) && !orgMode;
   // The web build keeps the field, and its button offers the desktop app.
   const offersFolder = !canChooseFolder && desktopOfferAvailable();
   const [folderOfferOpen, setFolderOfferOpen] = useState(false);
@@ -92,7 +108,14 @@ export default function NewProjectModal({ open, onClose, onCreated }) {
   // Reset everything when the modal opens — `open` flipping false→true
   // should always present a clean form.
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      if (!suspended) initialized.current = false;
+      return;
+    }
+    if (initialized.current) return;
+    initialized.current = true;
+    setRepositories([]);
+    setCommandDrafts({});
     setName('');
     setInstructions('');
     setFiles([]);
@@ -103,7 +126,7 @@ export default function NewProjectModal({ open, onClose, onCreated }) {
     setFolderOfferOpen(false);
     const id = requestAnimationFrame(() => nameRef.current?.focus());
     return () => cancelAnimationFrame(id);
-  }, [open]);
+  }, [open, suspended]);
 
   // Esc, backdrop and X dismissal are <Modal>'s job (suppressed while busy
   // via `dismissible`). The name field auto-focuses on open.
@@ -130,6 +153,10 @@ export default function NewProjectModal({ open, onClose, onCreated }) {
   };
 
   const create = async () => {
+    /* A repository still cloning would be missing from the new project, and
+       one with no base branch can't start work. Enter in the name field
+       reaches here past the disabled Create button. */
+    if (cloning || missingBranch.length) return;
     const trimmed = name.trim();
     if (!trimmed) {
       setError(t('newProjectModal.nameRequired'));
@@ -143,9 +170,11 @@ export default function NewProjectModal({ open, onClose, onCreated }) {
       //    is the canonical name the rest of the steps must use.
       // Called with the name alone when no folder was chosen, so the
       // request body stays exactly what it was before this option existed.
-      const result = folderPath
-        ? await createProject(trimmed, folderPath)
-        : await createProject(trimmed);
+      const resources = applyCommandDrafts(repositories, commandDrafts);
+      let result;
+      if (resources.length) result = await createProject(trimmed, folderPath || undefined, resources);
+      else if (folderPath) result = await createProject(trimmed, folderPath);
+      else result = await createProject(trimmed);
       const finalName = result?.name || trimmed;
 
       // A server without this capability drops the unknown `path` and
@@ -245,7 +274,7 @@ export default function NewProjectModal({ open, onClose, onCreated }) {
       width="min(560px, 92vw)"
       maxHeight="min(680px, 88vh)"
       labelledBy="new-project-title"
-      dismissible={!busy}
+      dismissible={!busy && !cloning}
     >
       <ModalHeader
         id="new-project-title"
@@ -277,6 +306,26 @@ export default function NewProjectModal({ open, onClose, onCreated }) {
               }}
             />
           </Field>
+
+          {canChooseFolder && unifiedProjects && (
+            <ProjectResourcesEditor
+              title={<>{tCode('projectMerge.addResources')} <span className="font-normal text-ink-4">{t('newProjectModal.optional')}</span></>}
+              resources={repositories}
+              connections={connections ?? shared.connections}
+              onOpenConnectors={onOpenConnectors}
+              computers={[]}
+              availability={[]}
+              commandDrafts={commandDrafts}
+              disabled={busy}
+              onChange={setRepositories}
+              onCommandChange={(id, phase, value) => setCommandDrafts((current) => ({ ...current, [`${id}:${phase}`]: value }))}
+              onFirstResource={(resourceName) => setName((current) => current || resourceName)}
+              onError={setError}
+              checkout={cloneRepositories ? { updateResources: setRepositories } : undefined}
+              baseBranchPlaceholder={cloneRepositories ? tFactory('repositories.baseBranchPlaceholder') : undefined}
+              onBusyChange={setCloning}
+            />
+          )}
 
           <Field
             label={t('newProjectModal.instructionsLabel')}
@@ -409,6 +458,11 @@ export default function NewProjectModal({ open, onClose, onCreated }) {
             <FileList files={files} onRemove={removeFile} />
           </div>
 
+          {missingBranch.length > 0 && (
+            <p className="text-sm text-ink-3" role="status">
+              {tFactory('repositories.dialog.missingBranch', { names: missingBranch.map((resource) => resource.name).join(', ') })}
+            </p>
+          )}
           {error && (
             <Alert variant="danger">{error}</Alert>
           )}
@@ -419,15 +473,15 @@ export default function NewProjectModal({ open, onClose, onCreated }) {
         cancel={(
           <Button
             variant="subtle"
-            onClick={() => !busy && onClose?.()}
-            disabled={busy}
+            onClick={() => !busy && !cloning && onClose?.()}
+            disabled={busy || cloning}
           >{t('newProjectModal.cancel')}</Button>
         )}
       >
         <Button
           variant="primary"
           onClick={create}
-          disabled={busy || !name.trim()}
+          disabled={busy || cloning || missingBranch.length > 0 || !name.trim()}
         >
           {!busy && Ico.plus(14)}
           {busy ? t('newProjectModal.creating') : t('newProjectModal.create')}

@@ -7,7 +7,7 @@ import { diagnostic } from '../shared/diagnostics';
 // Holds the update coordinator and pushes its state on UPDATE_STATE; the legacy
 // status channels keep emitting for older renderers.
 
-import { app, BrowserWindow } from 'electron';
+import { BrowserWindow } from 'electron';
 import { IPC } from '../shared/ipc-channels';
 import { checkForUIUpdate, applyUIUpdate, getRendererPath, resolveRendererLoad, hasInternet, rollbackUI, isServingOta, verifyServedUiCompat, fetchManifest, getCachedVersion, activatedUiVersion, lastUiApplyAttempt } from './ui-updater';
 import type { UpdateCheckResult } from './ui-updater';
@@ -50,6 +50,7 @@ import {
   registerShellAutoUpdateHandlers,
   requestShellInstall,
   startShellAutoUpdatePolling,
+  stopShellAutoUpdatePolling,
 } from './shell-auto-update-runtime';
 import type { ShellUpdateSnapshot } from './shell-update-state';
 import { macosBlocksShellOffers } from '../shared/shell-support';
@@ -548,6 +549,9 @@ export async function handleApplyRequest(
   // A server update stops the sidecar, which ends every running turn. Unless
   // the renderer has already asked, report the count back and let it ask
   // (ENG-3291). A UI-only apply reloads the window and leaves turns running.
+  // Neither the sidecar restart nor the reload ends desktop main, so the
+  // shells in the user's terminal tabs keep running and their commands are
+  // not counted here; requestShellInstall, which quits the app, counts them.
   // The last check already says whether a server update is pending (it is
   // what put the Restart in front of the user), so ask BEFORE the remote
   // re-check below: that check can take ten seconds, and the dialog must
@@ -760,6 +764,21 @@ export async function runUpdatePoll(deps: UpdatePollDeps, autoApply: boolean): P
   }
 }
 
+let otaPollTimer: ReturnType<typeof setInterval> | null = null;
+let updatePollingStopped = false;
+
+/* The quit drain's step. A quit that goes ahead stops the OTA and shell update
+   polls before the drain stops the sidecar: a periodic check that found the
+   sidecar down would otherwise apply a server update in the middle of the
+   quit. A quit the user cancels never reaches the drain, so its polls keep
+   running. */
+export function stopUpdatePolling(): void {
+  updatePollingStopped = true;
+  if (otaPollTimer) clearInterval(otaPollTimer);
+  otaPollTimer = null;
+  stopShellAutoUpdatePolling();
+}
+
 // Start update polling: a boot check (may auto-apply in auto mode) plus a
 // periodic re-check every 4h (banner only, never auto-applies). Gated by the
 // caller to packaged, non-DEV builds.
@@ -817,13 +836,16 @@ export function initUpdater(
       onBootPollComplete(); // release the loading gate, whatever the poll did
     }
 
+    // A quit that began during the boot poll has already stopped polling.
+    if (updatePollingStopped) return;
     const timer = setInterval(() => {
       diagnostic("main.updater", "INFO", "updater_periodic_check_mode", `[updater] periodic check (mode: ${getMode()})...`);
       poll(false).catch(err => diagnostic("main.updater", "ERROR", "updater_periodic_check_failed", '[updater] periodic check failed:', err));
     }, UPDATE_POLL_MS);
 
-    // Don't let the interval keep the process alive, and stop polling on quit.
+    // Don't let the interval keep the process alive. The quit drain stops it
+    // (stopUpdatePolling).
     timer.unref?.();
-    app.on('before-quit', () => clearInterval(timer));
+    otaPollTimer = timer;
   });
 }

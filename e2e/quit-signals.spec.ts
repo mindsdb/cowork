@@ -19,15 +19,20 @@ import { test, expect } from '@playwright/test';
 
 const requireElectron = createRequire(path.join(__dirname, 'quit-signals.spec.ts'));
 
-// Compile the real helper and its one dependency next to the fixture app.
+// Compile the real helper, its dependency and the shared modules they require next to the fixture app.
 function buildFixture(dir: string): string {
   const compile = (from: string, to: string) => {
+    if (fs.existsSync(path.join(dir, to))) return;
     const source = fs.readFileSync(path.join(__dirname, '../src/main', from), 'utf8');
     const { outputText } = ts.transpileModule(source, {
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
     });
     fs.mkdirSync(path.dirname(path.join(dir, to)), { recursive: true });
     fs.writeFileSync(path.join(dir, to), outputText);
+    // Type-only imports compile away, so only the modules the file runs are followed.
+    for (const [, relative] of outputText.matchAll(/require\("(\.{1,2}\/[^"]+)"\)/g)) {
+      compile(path.join(path.dirname(from), `${relative}.ts`), path.join(path.dirname(to), `${relative}.js`));
+    }
   };
   compile('quit-signals.ts', 'main/quit-signals.js');
   compile('../shared/diagnostics.ts', 'shared/diagnostics.js');

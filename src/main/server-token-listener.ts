@@ -1,8 +1,15 @@
 import type { BeforeSendResponse, OnBeforeSendHeadersListenerDetails } from 'electron';
 
-import { WINDOW_PROOF_HEADER } from '../shared/server-launch';
+import {
+  ASK_MORE_TIME_PATH, DEFAULT_PICK_FAMILIES, ERROR_CODE_HEADER, FACTORY_COORDINATOR_PATH, FACTORY_DEFAULT_PICKS_PATH,
+  FACTORY_KIND_OF_WORK_PATH, FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_SEARCH_PATH, FACTORY_WORK_ITEMS_PATH,
+  isLibraryCreatePath, RECORDS_DELETE_CLEANUP_FAILED, SESSION_RECORDS_PATH, WORK_KINDS,
+} from '../shared/factory-contract';
+import { FACTORY_SIGNED_IN_HEADER, WINDOW_PROOF_HEADER } from '../shared/server-launch';
 import type { DocumentPreviewGuard, GuardedFrame } from './document-preview-guard';
+import { documentStoreRequest, trayStoreRequest } from './factory/library-document';
 import { routesThroughProxy } from './loopback-proxy';
+import type { FactoryEditScope } from './server-process';
 
 /*
  * The listener that adds the server's bearer token and the window proof to the
@@ -64,6 +71,10 @@ export interface ServerTokenListenerDeps {
   readonly token: () => string | null;
   /* The server launch's window proof, or null when no server was launched. */
   readonly windowProof: () => string | null;
+  readonly factoryEditScope: () => FactoryEditScope | null;
+  readonly factoryLaunchDocumentScope: () => (() => boolean) | null;
+  readonly libraryDocumentScope: () => (() => boolean) | null;
+  readonly canEditFactoryStore: (scope: FactoryEditScope) => boolean;
   /* The main window's contents, or null once the window is gone. */
   readonly mainWindow: () => MainWindowContents | null;
   /* Vite's port when the renderer is served from Vite, else null. */
@@ -74,6 +85,11 @@ export interface ServerTokenListenerDeps {
   /* Returns false to let the request go now, or true after taking it to
      settle later. */
   readonly gate: (details: TokenRequestDetails, settle: SettleHeldRequest) => boolean;
+  /* Told of the main window's first request of a submitted line's attest
+     (the GET of a session's submitted-input), which holds the user's Enter
+     in that session's tab until the attest settles (redirects.ts's
+     submitHeld). */
+  readonly submitAttesting?: (sessionId: string) => void;
 }
 
 export type ServerTokenListener = (
@@ -104,6 +120,118 @@ function isMainWindowFetch(details: TokenRequestDetails, mainWindow: () => MainW
    another process can listen on the same port. */
 function isServerAddress(url: URL, serverPort: number): boolean {
   return url.hostname === '127.0.0.1' && url.port === String(serverPort);
+}
+
+/* The session a main window's attest of a submitted line names, from its
+   first request, or null for any other request. */
+const SUBMITTED_INPUT_PATH = /^\/api\/v1\/factory\/sessions\/([^/]+)\/submitted-input$/;
+function attestedSession(method: string, path: string): string | null {
+  const match = method === 'GET' ? SUBMITTED_INPUT_PATH.exec(path) : null;
+  if (!match) return null;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return null;
+  }
+}
+
+/* A path template as a pattern, its placeholder one path segment, which the
+   first group captures still encoded. */
+function routePattern(template: string, placeholder: string): RegExp {
+  return new RegExp('^' + template
+    .split(placeholder)
+    .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .join('([^/]+)') + '$');
+}
+
+const SESSION_RECORDS_ROUTE = routePattern(SESSION_RECORDS_PATH, '{session_id}');
+const ASK_MORE_TIME_ROUTE = routePattern(ASK_MORE_TIME_PATH, '{ask_id}');
+
+/* Launches, ask answers, workspace file reads and an agent's records delete
+   belong to the signed-in document: the Start box, the coordinator's start,
+   the first-start and launch-opening reads, a work item's manual gate, a
+   session's submitted input, an ask's conflict hunks, rule sources, memory
+   diff and undo, an Anton ask's More time (cowork-server's more_time,
+   cowork/factory/ask_routes.py, which checks the account through
+   start_owner), the ask-answer route, where the sidecar reads the body and
+   distinguishes a Start from ordinary answers, Delete records… on an
+   agent's row, and Save on a Project's Extra folders row, which widens what
+   every agent of the Project can write. */
+function isFactorySessionRequest(method: string, path: string): boolean {
+  if ((method === 'GET' || method === 'POST') && /^\/api\/v1\/factory\/sessions\/[^/]+\/submitted-input$/.test(path)) return true;
+  if (method === 'DELETE' && SESSION_RECORDS_ROUTE.test(path)) return true;
+  if (method === 'POST' && /^\/api\/v1\/coding\/sessions\/[^/]+\/(turns|steer|queue)$/.test(path)) return true;
+  if (method === 'GET') {
+    return path === FACTORY_SEARCH_PATH
+      || /^\/api\/v1\/factory\/work-items\/[^/]+\/(first-start|launch-opening)$/.test(path)
+      || /^\/api\/v1\/factory\/asks\/[^/]+\/(?:hunks|rules\/\d+\/source|memory-change\/diff)$/.test(path);
+  }
+  if (method === 'PUT' && /^\/api\/v1\/factory\/projects\/[^/]+\/extra-folders$/.test(path)) return true;
+  if (method === 'PUT' || method === 'DELETE') {
+    return WORK_KINDS.some(kind => path === `${FACTORY_KIND_OF_WORK_PATH}/${kind}`)
+      || DEFAULT_PICK_FAMILIES.some(line => path === `${FACTORY_DEFAULT_PICKS_PATH}/${line}`);
+  }
+  return method === 'POST'
+    && (path === FACTORY_WORK_ITEMS_PATH || path === FACTORY_COORDINATOR_PATH
+      || /^\/api\/v1\/factory\/asks\/[^/]+\/(?:answer|undo)$/.test(path) || ASK_MORE_TIME_ROUTE.test(path)
+      || /^\/api\/v1\/factory\/work-items\/[^/]+\/gate$/.test(path)
+      || WORK_KINDS.some(kind => path === `${FACTORY_KIND_OF_WORK_PATH}/${kind}/reset`));
+}
+
+function needsFactoryAssertion(method: string, path: string): boolean {
+  return method === 'PATCH' || (method === 'POST' && isLibraryCreatePath(path))
+    || (method === 'GET' && path === FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH) || trayStoreRequest(path, method) === 'write';
+}
+
+/* In development the listener sees the request to Vite, which proxies only
+   /api/ to the configured sidecar port. */
+function isSidecarCall(url: URL, deps: Pick<ServerTokenListenerDeps, 'serverPort' | 'viteDevPort' | 'viteProxyPort'>): boolean {
+  const port = deps.serverPort();
+  return isServerAddress(url, port) || (
+    deps.viteDevPort !== null && url.port === deps.viteDevPort && url.pathname.startsWith('/api/')
+    && deps.viteProxyPort === port
+  );
+}
+
+/* The parts of Electron's onCompleted details sessionRecordsDeleted reads.
+   A header's name may come in any capitalization. */
+export interface CompletedRequestDetails {
+  readonly url: string;
+  readonly method: string;
+  readonly statusCode: number;
+  readonly responseHeaders?: Readonly<Record<string, readonly string[]>>;
+}
+
+/* Whether the answer names RECORDS_DELETE_CLEANUP_FAILED in ERROR_CODE_HEADER,
+   under any capitalization of the header's name. */
+function namesCleanupFailure(headers: CompletedRequestDetails['responseHeaders']): boolean {
+  const name = ERROR_CODE_HEADER.toLowerCase();
+  return Object.entries(headers ?? {})
+    .some(([key, values]) => key.toLowerCase() === name && values.includes(RECORDS_DELETE_CLEANUP_FAILED));
+}
+
+/**
+ * The agent whose records the sidecar just deleted, when a finished request is
+ * a row's Delete records… that the local server answered 204, or 500 with
+ * RECORDS_DELETE_CLEANUP_FAILED in ERROR_CODE_HEADER, which says the rows are
+ * gone and a step after the commit failed; otherwise null. app.ts reads it
+ * from the session's onCompleted, so desktop main can drop that agent's kept
+ * Terminal output (forgetExitedFactoryTerminals in factory/launch-wiring.ts).
+ * Delete all's request is desktop main's own, which reads its answer where it
+ * sends it (factory/records-delete.ts).
+ */
+export function sessionRecordsDeleted(
+  details: CompletedRequestDetails,
+  deps: Pick<ServerTokenListenerDeps, 'serverPort' | 'viteDevPort' | 'viteProxyPort'>,
+): string | null {
+  if (details.method !== 'DELETE') return null;
+  if (details.statusCode !== 204 && !(details.statusCode === 500 && namesCleanupFailure(details.responseHeaders))) return null;
+  let url: URL;
+  try { url = new URL(details.url); } catch { return null; }
+  if (!isSidecarCall(url, deps)) return null;
+  const encoded = SESSION_RECORDS_ROUTE.exec(url.pathname)?.[1];
+  if (encoded === undefined) return null;
+  try { return decodeURIComponent(encoded); } catch { return null; }
 }
 
 export type RequestGate = ServerTokenListenerDeps['gate'];
@@ -195,31 +323,44 @@ export function serverTokenListener(deps: ServerTokenListenerDeps): ServerTokenL
   return (details, callback) => {
     const tokenAllowed = deps.guard.mayCarryServerToken(details.frame);
     const proofAllowed = tokenAllowed && isMainWindowFetch(details, deps.mainWindow);
+    let url: URL | null;
+    try { url = new URL(details.url); } catch { url = null; }
+    const documentRequest = proofAllowed && url ? documentStoreRequest(url.pathname, details.method) : null;
+    const mayUseDocumentStore = documentRequest && url && isSidecarCall(url, deps) ? deps.libraryDocumentScope() : null;
+    const sessionRequest = proofAllowed && url && isSidecarCall(url, deps) && isFactorySessionRequest(details.method, url.pathname);
+    const attested = sessionRequest && url ? attestedSession(details.method, url.pathname) : null;
+    if (attested !== null) deps.submitAttesting?.(attested);
+    const editScope = proofAllowed && url && (sessionRequest || needsFactoryAssertion(details.method, url.pathname)) ? deps.factoryEditScope() : null;
+    const sessionDocument = sessionRequest ? deps.factoryLaunchDocumentScope() : null;
     const forward = () => {
-      try {
-        const url = new URL(details.url);
-        const isDirectServerCall = isServerAddress(url, deps.serverPort());
-        /* In dev mode the renderer loads from Vite, so its API calls go to
-           Vite's own port and Vite proxies them to the sidecar. This
-           listener never sees the proxied request, so it adds the headers to
-           the call to Vite. Only /api/ paths, so Vite's static asset and
-           module requests go without them, and only while Vite forwards to
-           the server's own port: otherwise the call reaches whatever else
-           listens on the port Vite forwards to. */
-        const isViteProxiedApiCall =
-          deps.viteDevPort !== null && url.port === deps.viteDevPort && url.pathname.startsWith('/api/')
-          && deps.viteProxyPort === deps.serverPort();
-        if (isDirectServerCall || isViteProxiedApiCall) {
-          removeHeader(details.requestHeaders, WINDOW_PROOF_HEADER);
-          const token = tokenAllowed ? deps.token() : null;
-          if (token) {
-            details.requestHeaders['Authorization'] = `Bearer ${token}`;
-            const proof = proofAllowed ? deps.windowProof() : null;
-            if (proof) details.requestHeaders[WINDOW_PROOF_HEADER] = proof;
+      if (url && isSidecarCall(url, deps)) {
+        // Bound requests use the store that supplied the document's data.
+        if (mayUseDocumentStore ? !mayUseDocumentStore() : documentRequest === 'write') {
+          callback({ cancel: true });
+          return;
+        }
+        removeHeader(details.requestHeaders, WINDOW_PROOF_HEADER);
+        removeHeader(details.requestHeaders, FACTORY_SIGNED_IN_HEADER);
+        // A read begun signed out must still receive a 401 if a signed-in
+        // sidecar starts while it waits. It cannot supply unbound store data.
+        if (documentRequest === 'read' && !mayUseDocumentStore) {
+          removeHeader(details.requestHeaders, 'Authorization');
+          callback({ requestHeaders: details.requestHeaders });
+          return;
+        }
+        const token = tokenAllowed ? deps.token() : null;
+        if (token) {
+          details.requestHeaders['Authorization'] = `Bearer ${token}`;
+          const proof = proofAllowed ? deps.windowProof() : null;
+          if (proof) {
+            details.requestHeaders[WINDOW_PROOF_HEADER] = proof;
+            // The sidecar checks this on its Factory write routes. No route
+            // spelling or signed-in user identifier travels in the assertion.
+            if (editScope && deps.canEditFactoryStore(editScope) && (!sessionRequest || sessionDocument?.())) {
+              details.requestHeaders[FACTORY_SIGNED_IN_HEADER] = '1';
+            }
           }
         }
-      } catch {
-        /* A malformed URL leaves the headers untouched. */
       }
       callback({ requestHeaders: details.requestHeaders });
     };

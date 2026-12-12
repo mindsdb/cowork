@@ -1,8 +1,9 @@
-// A restart that stops the sidecar ends every running turn (ENG-3291). Before
-// main does that on a user's click, it reports how many tasks are running and
-// lets the renderer ask. This is the shape of that report and the copy the
-// renderer shows for it. Shared so the main-process handlers and the renderer
-// guard agree on one contract.
+// A restart that stops the sidecar ends every running turn, and a
+// restart that quits desktop main also ends the shell in each of the user's
+// terminal tabs. Before main does either on a user's click, it reports what is
+// running and lets the renderer ask. This is the shape of that report and the
+// copy the renderer shows for it. Shared so the main-process handlers and the
+// renderer guard agree on one contract.
 
 import { sourceTranslator, type Translate } from './i18n/translate';
 import appSource from './i18n/locales/en/app.json';
@@ -15,6 +16,11 @@ export interface RestartConfirmation {
   confirm: true;
   /** Running tasks, or null when the sidecar did not answer in time. */
   runningTasks: number | null;
+  /** The user's terminal tabs that run a command. Of the restarts that ask,
+   *  only the shell install quits desktop main and ends their shells, so only
+   *  it counts them. A report without it, from another restart or from a
+   *  shell older than this count, means none. */
+  terminalJobs?: number;
 }
 
 /** `'stale'`: the clicked action was no longer offered and nothing ran. Old
@@ -27,27 +33,44 @@ export function needsRestartConfirmation(result: unknown): result is RestartConf
 
 export interface RestartConfirmationCopy {
   title: string;
-  body: string;
+  /** The dialog's paragraphs, in order. */
+  body: string[];
   confirmLabel: string;
   cancelLabel: string;
 }
 
-/** The dialog copy. One running task is named in the singular; an unknown
- *  count says so instead of guessing. */
-export function restartConfirmationCopy(runningTasks: number | null, t: Translate = english): RestartConfirmationCopy {
+/** The dialog copy. One running task or terminal tab is named in the
+ *  singular; an unknown task count says so instead of guessing. Terminal tabs
+ *  that run a command add a paragraph, and when no task runs, that paragraph
+ *  is the whole question. With a known task count it comes before the tasks'
+ *  paragraph, so the tasks' advice to restart later comes last. */
+export function restartConfirmationCopy(
+  report: Pick<RestartConfirmation, 'runningTasks' | 'terminalJobs'>,
+  t: Translate = english,
+): RestartConfirmationCopy {
   const confirmLabel = t('restartConfirm.confirm');
   const cancelLabel = t('restartConfirm.cancel');
-  if (runningTasks === null) {
+  const terminalJobs = report.terminalJobs ?? 0;
+  const terminals = terminalJobs > 0 ? [t('restartConfirm.terminalJobs', { count: terminalJobs })] : [];
+  if (report.runningTasks === null) {
     return {
       title: t('restartConfirm.unknownTitle'),
-      body: t('restartConfirm.unknownBody'),
+      body: [t('restartConfirm.unknownBody'), ...terminals],
+      confirmLabel,
+      cancelLabel,
+    };
+  }
+  if (report.runningTasks === 0) {
+    return {
+      title: t('restartConfirm.terminalJobsTitle'),
+      body: terminals,
       confirmLabel,
       cancelLabel,
     };
   }
   return {
-    title: t('restartConfirm.title', { count: runningTasks }),
-    body: t('restartConfirm.body'),
+    title: t('restartConfirm.title', { count: report.runningTasks }),
+    body: [...terminals, t('restartConfirm.body')],
     confirmLabel,
     cancelLabel,
   };

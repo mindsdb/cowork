@@ -224,6 +224,18 @@ describe('MindsHub organizations', () => {
     expect(keycloakMock.switchWebOrganization).not.toHaveBeenCalled();
   });
 
+  it('passes on a partial desktop read and marks a refused desktop call unreachable, so the hook retries both', async () => {
+    const mindshubListOrgs = vi.fn()
+      .mockResolvedValueOnce({ orgs: ORGS.slice(0, 1), activeOrgId: 'org-acme', complete: false })
+      .mockRejectedValueOnce(new Error('no handler'));
+    (window as unknown as Record<string, unknown>).antontron = { mindshubListOrgs };
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const host = await importHost();
+
+    await expect(host.mindshubListOrgs()).resolves.toEqual({ orgs: ORGS.slice(0, 1), activeOrgId: 'org-acme', complete: false });
+    await expect(host.mindshubListOrgs()).resolves.toEqual({ orgs: [], activeOrgId: null, reachable: false });
+  });
+
   it('fails closed on an older Electron bridge instead of falling through to web', async () => {
     (window as unknown as Record<string, unknown>).antontron = {};
     const host = await importHost();
@@ -343,9 +355,21 @@ describe('web mode (no bridge)', () => {
     await expect(host.serverInfo()).resolves.toEqual({
       running: true,
       starting: false,
+      restarting: false,
+      stopping: false,
       port: 3000,
       origin: 'http://localhost:3000',
     });
+  });
+
+  it('has no server state push on the web', async () => {
+    const host = await importHost();
+    expect(host.pushesServerState).toBe(false);
+    const cb = vi.fn();
+    const off = host.onServerState(cb);
+    expect(typeof off).toBe('function');
+    off();
+    expect(cb).not.toHaveBeenCalled();
   });
 
   it('openExternal falls back to window.open with noopener', async () => {
@@ -570,6 +594,8 @@ describe('electron mode (bridge present)', () => {
     expect(host.getOAuthRedirectUri('gmail')).toBeNull();
     await expect(host.serverStart()).resolves.toEqual({ running: true });
     expect(serverStart).toHaveBeenCalledOnce();
+    await host.serverStart({ byPerson: true });
+    expect(serverStart).toHaveBeenLastCalledWith({ byPerson: true });
     await expect(host.oauthConnect({ authUrl: 'a' } as never)).resolves.toMatchObject({ ok: true });
     expect(oauthConnect).toHaveBeenCalledWith({ authUrl: 'a' });
   });
@@ -580,10 +606,32 @@ describe('electron mode (bridge present)', () => {
     let host = await importHost();
     await expect(host.pickCodeFolder()).resolves.toEqual({ ok: true, path: 'C:\\work\\repo' });
     expect(pickCodeFolder).toHaveBeenCalledOnce();
+    const options = { title: 'Choose where to clone repo', buttonLabel: 'Clone here', message: 'Cowork makes a repo folder.', parent: true };
+    await host.pickCodeFolder(options);
+    expect(pickCodeFolder).toHaveBeenLastCalledWith(options);
 
     (window as unknown as Record<string, unknown>).antontron = {};
     host = await importHost();
     await expect(host.pickCodeFolder()).resolves.toMatchObject({ ok: false });
+  });
+
+  /* The Library's draft survives a force-quit only when this call reaches
+     desktop main, which writes the window's local storage to disk. */
+  it('flushLibraryDrafts asks the desktop bridge to write the drafts to disk, and a failed write throws nothing', async () => {
+    const flushLibraryDrafts = vi.fn(async () => {});
+    (window as unknown as Record<string, unknown>).antontron = { flushLibraryDrafts };
+    let host = await importHost();
+    host.flushLibraryDrafts();
+    expect(flushLibraryDrafts).toHaveBeenCalledOnce();
+
+    flushLibraryDrafts.mockRejectedValueOnce(new Error('No window'));
+    host.flushLibraryDrafts();
+    await tick();
+    expect(flushLibraryDrafts).toHaveBeenCalledTimes(2);
+
+    (window as unknown as Record<string, unknown>).antontron = {};
+    host = await importHost();
+    expect(() => host.flushLibraryDrafts()).not.toThrow();
   });
 
   it('a partial bridge (method missing) falls back to the web stub, never throws', async () => {
@@ -594,6 +642,27 @@ describe('electron mode (bridge present)', () => {
     expect(host.getPlatform()).toBe('web');
     await expect(host.serverStart()).resolves.toEqual({ running: false, error: 'unsupported' });
     await expect(host.mindshubGetCachedToken()).resolves.toBeNull();
+    // An older shell sends no server state, so the renderer keeps reading /health.
+    expect(host.pushesServerState).toBe(false);
+    expect(() => host.onServerState(() => {})()).not.toThrow();
+  });
+
+  it('serverInfo maps the restart and stop states, and onServerState subscribes through the bridge', async () => {
+    const off = vi.fn();
+    const onServerState = vi.fn(() => off);
+    const serverInfo = vi.fn(async () => ({
+      running: false, starting: false, restarting: true, stopping: false, port: 26866, origin: 'http://127.0.0.1:26866',
+    }));
+    (window as unknown as Record<string, unknown>).antontron = { serverInfo, onServerState };
+    const host = await importHost();
+
+    await expect(host.serverInfo()).resolves.toEqual({
+      running: false, starting: false, restarting: true, stopping: false, port: 26866, origin: 'http://127.0.0.1:26866',
+    });
+    expect(host.pushesServerState).toBe(true);
+    const cb = vi.fn();
+    expect(host.onServerState(cb)).toBe(off);
+    expect(onServerState).toHaveBeenCalledWith(cb);
   });
 
   it('awaitBootReady delegates to the bridge and resolves (ENG-749)', async () => {
@@ -1920,6 +1989,99 @@ describe('mindshubArtifactSharePermission', () => {
     const host = await importHost();
     await expect(host.mindshubArtifactSharePermission()).resolves.toEqual({
       sessionCredential: true, known: false, canShareArtifactsOrg: false,
+    });
+  });
+});
+
+describe('saved Claude Code tasks across shell versions', () => {
+  const NOTHING = {
+    worktree: null, branch: null, uncommitted: [], ignored: [],
+    unheldCommits: [], unheldCommitCount: 0, unheldShas: [], head: null, branchTip: null,
+  };
+  const CONFIRMED = {
+    ...NOTHING,
+    worktree: '/repo/.claude-mindshub/tasks/task-1',
+    branch: 'claude/task-1',
+    uncommitted: ['notes.md'],
+    head: 'a'.repeat(40),
+    branchTip: 'a'.repeat(40),
+  };
+
+  /* An older shell's main still removes a worktree with no link check and
+     relaunches on MindsHub, so none of its coding calls may run. */
+  it('treats a desktop shell without inspectCodingTask as one to update, and never calls its removal or relaunch', async () => {
+    const removeCodingTask = vi.fn(async () => {});
+    const startCodingTerminal = vi.fn(async () => ({ ok: false, reason: 'No model selected' }));
+    (window as unknown as Record<string, unknown>).antontron = { removeCodingTask, startCodingTerminal };
+    const host = await importHost();
+
+    await expect(host.inspectCodingTask('task-1', '/repo')).resolves.toEqual({ ok: false, reason: 'updateDesktop', code: 'updateDesktop' });
+    await expect(host.removeCodingTask('task-1', '/repo', null)).resolves.toEqual({ ok: false, step: 'updateDesktop' });
+    await expect(host.startCodingTerminal('task-1', { projectPath: '/repo' }, 80, 24)).resolves.toEqual({
+      ok: false, reason: 'updateDesktop', code: 'updateDesktop',
+    });
+    expect(removeCodingTask).not.toHaveBeenCalled();
+    expect(startCodingTerminal).not.toHaveBeenCalled();
+  });
+
+  it('passes a current shell its calls, the confirmed work included, and its answers back', async () => {
+    const newWork = { ...NOTHING, uncommitted: ['later.md'] };
+    const inspectCodingTask = vi.fn(async () => ({ ok: true, work: CONFIRMED }));
+    const removeCodingTask = vi.fn(async () => ({ ok: false, step: 'newWork', newWork }));
+    const startCodingTerminal = vi.fn(async () => ({ ok: true, notice: 'resumed' }));
+    (window as unknown as Record<string, unknown>).antontron = { inspectCodingTask, removeCodingTask, startCodingTerminal };
+    const host = await importHost();
+
+    await expect(host.inspectCodingTask('task-1', '/repo')).resolves.toEqual({ ok: true, work: CONFIRMED });
+    await expect(host.removeCodingTask('task-1', '/repo', CONFIRMED)).resolves.toEqual({ ok: false, step: 'newWork', newWork });
+    expect(inspectCodingTask).toHaveBeenCalledWith('task-1', '/repo', []);
+    expect(removeCodingTask).toHaveBeenCalledWith('task-1', '/repo', CONFIRMED, []);
+    await expect(host.startCodingTerminal('task-1', { projectPath: '/repo' }, 80, 24)).resolves.toEqual({ ok: true, notice: 'resumed' });
+  });
+
+  it('hides MindsHub on an own-sign-in-only shell and refuses a hosted start', async () => {
+    const startCodingTerminal = vi.fn();
+    (window as unknown as Record<string, unknown>).antontron = { inspectCodingTask: vi.fn(), startCodingTerminal };
+    const host = await importHost();
+    await expect(host.getMindsHubGrant()).resolves.toEqual({ state: 'hidden' });
+    await expect(host.startCodingTerminal('task-1', { projectPath: '/repo', mode: 'mindshub' }, 80, 24))
+      .resolves.toMatchObject({ ok: false, code: 'updateDesktop' });
+    expect(startCodingTerminal).not.toHaveBeenCalled();
+  });
+
+  /* A commit that only the branches of tasks deleted together hold goes with
+     them, so main has to know the other tasks of the same delete, in the
+     check and again in the removal. */
+  it('passes the other tasks of the same delete to the check and the removal', async () => {
+    const inspectCodingTask = vi.fn(async () => ({ ok: true, work: CONFIRMED }));
+    const removeCodingTask = vi.fn(async () => ({ ok: true }));
+    (window as unknown as Record<string, unknown>).antontron = { inspectCodingTask, removeCodingTask };
+    const host = await importHost();
+
+    await host.inspectCodingTask('task-1', '/repo', ['task-2', 'task-3']);
+    await host.removeCodingTask('task-1', '/repo', CONFIRMED, ['task-2', 'task-3']);
+
+    expect(inspectCodingTask).toHaveBeenCalledWith('task-1', '/repo', ['task-2', 'task-3']);
+    expect(removeCodingTask).toHaveBeenCalledWith('task-1', '/repo', CONFIRMED, ['task-2', 'task-3']);
+  });
+
+  it('answers a removal that throws as a worktree step, without the IPC wrapper', async () => {
+    const removeCodingTask = vi.fn(async () => {
+      throw new Error("Error invoking remote method 'coding:remove-task': Error: Permission denied");
+    });
+    (window as unknown as Record<string, unknown>).antontron = { inspectCodingTask: vi.fn(), removeCodingTask };
+    const host = await importHost();
+
+    await expect(host.removeCodingTask('task-1', '/repo', null)).resolves.toEqual({ ok: false, step: 'worktree', reason: 'Permission denied' });
+  });
+
+  it('keeps the web on an empty check, a removal with nothing to remove and an unsupported start', async () => {
+    const host = await importHost();
+
+    await expect(host.inspectCodingTask('task-1', '/repo')).resolves.toEqual({ ok: true, work: NOTHING });
+    await expect(host.removeCodingTask('task-1', '/repo', null)).resolves.toEqual({ ok: true });
+    await expect(host.startCodingTerminal('task-1', { projectPath: '/repo' }, 80, 24)).resolves.toEqual({
+      ok: false, reason: 'unsupported', code: 'unsupported',
     });
   });
 });

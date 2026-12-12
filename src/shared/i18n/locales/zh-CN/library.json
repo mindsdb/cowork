@@ -313,6 +313,9 @@
     "title": "实用工具"
   },
   "memory": {
+    "draftChanged": "编辑期间，此条目发生了更改。保存前请将草稿与下方的当前文件进行比较。",
+    "reviewed": "我已查看当前文件",
+    "listingTimedOut": "加载记忆的时间过长。",
     "title": "记忆",
     "subtitle": "智能体可在各个任务中重复使用的个人资料、规则和经验。",
     "scope": {

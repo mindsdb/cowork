@@ -9,6 +9,7 @@
 // same reason: killTree's POSIX branch signals a process GROUP, and the fake
 // child's pid is not ours to signal.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { AsyncResource } from 'async_hooks';
 import { EventEmitter } from 'events';
 import * as cp from 'child_process';
 import * as fs from 'fs';
@@ -17,6 +18,18 @@ import * as net from 'net';
 import * as os from 'os';
 import * as path from 'path';
 import type { BeforeSendResponse } from 'electron';
+import type { HookRunEnd } from './factory/cowork-hook';
+import type { TerminalWriteReceipt } from './factory/terminal-typing';
+import { installHookShim } from './factory/hook-shim';
+import { installWarmHookShim } from './factory/hook-relay';
+import { listenToClaudeHooks } from './factory/hook-taps';
+import { terminalInputCounter } from './factory/redirects';
+import * as accountData from './account-data';
+import { factorySessionAccountId } from './token-store';
+
+vi.mock('./token-store', () => ({ factorySessionAccountId: vi.fn(() => null) }));
+vi.mock('./factory/hook-shim', () => ({ installHookShim: vi.fn() }));
+vi.mock('./factory/hook-relay', () => ({ installWarmHookShim: vi.fn() }));
 
 /** The window session's connection drop (B5), called before credentials go out. */
 const electronState = vi.hoisted(() => ({ closeAllConnections: vi.fn(async () => {}) }));
@@ -89,6 +102,23 @@ vi.mock('./uv-paths', () => ({
 vi.mock('./credential-provisioning', () => ({
   loadBundledServerCredentials: vi.fn().mockResolvedValue({}),
 }));
+/* The factory start guard works on real files, and fs is automocked here, so
+   the guard is mocked as a whole. These tests pin only what the start hands it
+   and when; restore-guard.test.ts runs it on real files. */
+const FACTORY_START = vi.hoisted(() => ({
+  databasePath: '/tmp/cowork-test-home/cowork.db',
+  startedAtMs: 0,
+  pendingCredentialClear: false,
+  pendingRecordsDelete: { kind: 'none' as const },
+  unfinishedRestore: false,
+}));
+vi.mock('./factory/restore-guard', () => ({
+  UNFINISHED_RESTORE_ERROR: 'a cut-off restore could not be finished',
+  prepareFactoryStart: vi.fn(async () => FACTORY_START),
+  settleFailedFactoryStart: vi.fn(async () => {}),
+  settleStartedFactoryStart: vi.fn(async () => {}),
+  clearFactoryStartState: vi.fn(),
+}));
 /** What the operating system answers about processes and ports. The
  *  lookups run for real in server-os.test.ts and against real processes in
  *  server-process.real-listeners.test.ts; here each test sets the answer. */
@@ -144,6 +174,7 @@ import {
   resolveServerPort,
   stopServer,
   setServerStartedHook,
+  setServerStoreMoveHook,
   ensureSidecarOnCurrentAccountRoot,
   sidecarIsOnCurrentStores,
   getRunningSidecarOrgId,
@@ -156,16 +187,37 @@ import {
   SERVER_STOP_CEILING_MS,
   forceReapServer,
   untilServerStartSettles,
+  factoryEditScope, canEditFactoryStore, restoreFactoryOwnerAfterRefresh,
   acceptMigrationBackup,
   restoreMigrationBackupAfterStop,
+  placeSidecarOnCurrentAccountRoot,
+  withServerMaintenance,
+  getServerLogPath,
+  serverState,
+  setServerStateListener,
+  serverRestartPending,
+  serverRestartGaveUp,
+  untilServerRestartSettles,
+  resetServerRestartBudget,
+  startServerForWindow,
+  stopServerForPerson,
+  endServerSupervision,
+  __resetServerSupervisionForTests,
+  SERVER_RESTART_DELAYS_MS,
+  SERVER_RESTART_BUDGET_RESET_MS,
+  noOtherServerLeft,
 } from './server-process';
+import { withServerLifecycle } from './server-lifecycle';
+import type { ServerState } from '../shared/server-status';
 import { cleanUpMigrationBackup, finishInterruptedRestore, restoreMigrationBackup } from './migration-backup';
 import { credentialClearState } from './pending-credential-clear';
 import { NON_PROD_POSTHOG_KEY } from './analytics-env';
+import { clearFactoryStartState, prepareFactoryStart, settleFailedFactoryStart, settleStartedFactoryStart } from './factory/restore-guard';
+import { FACTORY_NEWER_REFUSAL, PROCESS_QUARANTINE_BUCKET_ENV } from '../shared/factory-contract';
 import { authHeader, getServerAuthToken, getWindowProof } from './server-auth';
 import { holdWhileServerStarts, serverTokenListener } from './server-token-listener';
 import { APP_SECRET_HEADER, appSecretHeader, isAppSecretProtected, isCustomMcpAvailable, serverMayReceiveTokens } from './app-secret';
-import { HANDOFF_PROTOCOL, WINDOW_PROOF_HEADER } from '../shared/server-launch';
+import { HANDOFF_PROTOCOL, SERVER_REFUSAL_PREFIX, WINDOW_PROOF_HEADER } from '../shared/server-launch';
 import * as serverOs from './server-os';
 import { serverRecordFile } from './server-record';
 import * as crypto from 'crypto';
@@ -424,6 +476,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  // A healthy sidecar a test leaves dead arms a restart, which would otherwise
+  // spawn inside a later test.
+  __resetServerSupervisionForTests();
   setPlatform(originalPlatform);
   vi.unstubAllGlobals();
   vi.clearAllMocks();
@@ -885,6 +940,95 @@ describe('dev-mode uv resolution', () => {
     vi.mocked(fs.existsSync).mockImplementation((p) => String(p).endsWith('pyproject.toml'));
   }
 
+  it('installs the account hook shim, starts its relay when healthy, and closes it with that sidecar', async () => {
+    enterDevMode();
+    setPlatform('darwin');
+    envState.kind = 'dev';
+    accountState.dataRoot = '/tmp/cowork-test-home/accounts/second';
+    const child = makeChild();
+    const stop = vi.fn(async () => {});
+    vi.mocked(installWarmHookShim).mockResolvedValueOnce({ socketPath: '/tmp/fixture-relay', stop });
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      setTimeout(() => { healthUp = true; }, 0);
+      return child as never;
+    }) as never);
+    try {
+      expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
+      expect(installHookShim).toHaveBeenCalledWith(accountState.dataRoot);
+      expect(installWarmHookShim).toHaveBeenCalledWith(accountState.dataRoot, expect.any(Function));
+      expect(installWarmHookShim).toHaveBeenCalledTimes(1);
+      /* The relay's tap tells the shared counter of a dialog a hook opened. */
+      const tap = vi.mocked(installWarmHookShim).mock.calls[0][1]!;
+      const mark = terminalInputCounter().inputMark();
+      /* And every hook listener, as the launcher's restore watch. */
+      const listener = vi.fn();
+      const unlisten = listenToClaudeHooks(listener);
+      const hook = {
+        event: 'PermissionRequest', notificationType: null, source: null, reason: null, via: null, toolName: 'Bash', toolUseId: null,
+        toolCall: null, agentId: null, startedAt: 0, promptHead: null,
+      };
+      /* The end of a hook's run that has not ended. */
+      const running = new Promise<HookRunEnd>(() => undefined);
+      expect(tap('relay-session', hook, running)).toBeNull();
+      unlisten();
+      expect(terminalInputCounter().keysSince('relay-session', mark)).toBe(true);
+      expect(listener).toHaveBeenCalledExactlyOnceWith('relay-session', hook);
+      /* A PreToolUse marks the tool pending, and the relay answers it once
+         Cowork's Enter on its way to the pty has its receipt. */
+      let land: (receipt: TerminalWriteReceipt) => void = () => undefined;
+      terminalInputCounter().coworkEnterSent('relay-session', new Promise<TerminalWriteReceipt>((resolve) => { land = resolve; }));
+      const wait = tap('relay-session', { ...hook, event: 'PreToolUse', toolName: null, toolUseId: 'toolu_1' }, running);
+      expect(wait).toBeInstanceOf(Promise);
+      expect(terminalInputCounter().toolPending('relay-session')).toBe(true);
+      land({ writtenAt: new Date().toISOString() });
+      await wait;
+      /* A call's mark clears once its ask closes, from the end of the hook's
+         run that the relay hands over. */
+      tap('relay-session', { ...hook, event: 'PostToolUse', toolName: null, toolUseId: 'toolu_1' }, running);
+      tap('relay-session', { ...hook, event: 'PreToolUse', toolUseId: 'toolu_2', toolCall: 'call-2' }, running);
+      tap('relay-session', { ...hook, toolCall: 'call-2' }, Promise.resolve<HookRunEnd>('cancelled'));
+      expect(terminalInputCounter().toolPending('relay-session')).toBe(true);
+      await vi.waitFor(() => expect(terminalInputCounter().toolPending('relay-session')).toBe(false));
+      terminalInputCounter().forget('relay-session');
+      child.emit('exit', 0, null);
+      expect(stop).toHaveBeenCalledOnce();
+    } finally {
+      envState.kind = 'prod';
+    }
+  });
+
+  it('keeps the installed cold hook command when the optional relay cannot bind, and logs why', async () => {
+    enterDevMode();
+    setPlatform('darwin');
+    envState.kind = 'dev';
+    const child = makeChild();
+    vi.mocked(installWarmHookShim).mockRejectedValueOnce(new Error('socket unavailable'));
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      setTimeout(() => { healthUp = true; }, 0);
+      return child as never;
+    }) as never);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
+      expect(installHookShim).toHaveBeenCalledWith(accountState.dataRoot);
+      expect(installWarmHookShim).toHaveBeenCalledWith(accountState.dataRoot, expect.any(Function));
+      /* A relay that can't start leaves the hooks without the tap, which the
+         warning names. */
+      const logged = warn.mock.calls.flatMap(([line]) => {
+        try {
+          return [JSON.parse(String(line)) as { event: string; log_level: string }];
+        } catch {
+          return [];
+        }
+      });
+      expect(logged).toContainEqual(expect.objectContaining({ event: 'factory_hook_relay_unavailable', log_level: 'WARNING' }));
+      child.emit('exit', 0, null);
+    } finally {
+      warn.mockRestore();
+      envState.kind = 'prod';
+    }
+  });
+
   it('spawns `uv run` with the resolveUv-resolved binary (PATH-only uv included)', async () => {
     enterDevMode();
     uvState.resolveUv = '/custom/tools/uv';
@@ -928,6 +1072,88 @@ describe('dev-mode uv resolution', () => {
 
     expect(result.ok).toBe(false);
     expect(result.reason).toContain('uv not found');
+    expect(cp.spawn).not.toHaveBeenCalled();
+    /* An earlier start's factory screen doesn't describe this failure. */
+    expect(clearFactoryStartState).toHaveBeenCalledOnce();
+    expect(prepareFactoryStart).not.toHaveBeenCalled();
+  });
+});
+
+describe('the factory start guard hooks', () => {
+  it('prepares the factory start with the spawn environment, before the spawn', async () => {
+    const child = makeChild();
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      setTimeout(() => child.emit('error', new Error('stop after env capture')), 0);
+      return child as never;
+    }) as never);
+
+    await startServer({ port: PORT, readyTimeoutMs: 5_000 });
+
+    const spawnEnv = (vi.mocked(cp.spawn).mock.calls[0]?.[2] as cp.SpawnOptions).env;
+    expect(prepareFactoryStart).toHaveBeenCalledOnce();
+    expect(vi.mocked(prepareFactoryStart).mock.calls[0][0]).toBe(spawnEnv);
+    expect(vi.mocked(prepareFactoryStart).mock.invocationCallOrder[0])
+      .toBeLessThan(vi.mocked(cp.spawn).mock.invocationCallOrder[0]);
+  });
+
+  it("hands an early exit's output to settleFailedFactoryStart, once the child has exited", async () => {
+    const refusal = `${SERVER_REFUSAL_PREFIX}${FACTORY_NEWER_REFUSAL}: 4af18a03 (revision 0044).\n`;
+    const child = makeChild();
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      setTimeout(() => {
+        child.stderr.emit('data', Buffer.from(refusal));
+        child.exitCode = 1;
+        child.emit('exit', 1);
+      }, 0);
+      return child as never;
+    }) as never);
+
+    const result = await startServer({ port: PORT, readyTimeoutMs: 60_000 });
+
+    expect(result.ok).toBe(false);
+    expect(settleFailedFactoryStart).toHaveBeenCalledOnce();
+    expect(settleFailedFactoryStart).toHaveBeenCalledWith(FACTORY_START, expect.objectContaining({
+      output: expect.stringContaining(refusal.trimEnd()),
+      exitMessage: getServerDiagnostics().lastError,
+      sidecarExited: true,
+    }));
+    expect(settleStartedFactoryStart).not.toHaveBeenCalled();
+  });
+
+  it('settles a healthy start once, and never as a failure', async () => {
+    const child = makeChild();
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      setTimeout(() => { healthUp = true; }, 0);
+      return child as never;
+    }) as never);
+
+    expect((await startServer({ port: PORT, readyTimeoutMs: 60_000 })).ok).toBe(true);
+
+    expect(settleStartedFactoryStart).toHaveBeenCalledExactlyOnceWith(FACTORY_START);
+    expect(settleFailedFactoryStart).not.toHaveBeenCalled();
+    await stopServer();
+  });
+
+  it('never spawns over a cut-off restore it could not finish', async () => {
+    vi.mocked(prepareFactoryStart).mockResolvedValueOnce({ ...FACTORY_START, unfinishedRestore: true });
+
+    const result = await startServer({ port: PORT, readyTimeoutMs: 5_000 });
+
+    expect(result.ok).toBe(false);
+    expect(result.reason).toBe('a cut-off restore could not be finished');
+    expect(cp.spawn).not.toHaveBeenCalled();
+    expect(clearFactoryStartState).toHaveBeenCalledOnce();
+  });
+
+  it('clears the published factory failure when the installed server is missing', async () => {
+    /* The packaged binary does not exist. */
+    vi.mocked(fs.existsSync).mockImplementation(() => false);
+
+    const result = await startServer({ port: PORT, readyTimeoutMs: 5_000 });
+
+    expect(result.reason).toContain('not installed');
+    expect(clearFactoryStartState).toHaveBeenCalledOnce();
+    expect(prepareFactoryStart).not.toHaveBeenCalled();
     expect(cp.spawn).not.toHaveBeenCalled();
   });
 });
@@ -1152,6 +1378,8 @@ describe('the port across starts', () => {
     expect(restart.port).toBe(first.port);
     expect(restart.reason).toContain('this window reaches the backend on that port');
     expect(cp.spawn).not.toHaveBeenCalled();
+    /* An earlier start's factory screen doesn't describe this failure. */
+    expect(clearFactoryStartState).toHaveBeenCalledOnce();
   });
 
   it('fails a development start, without spawning or moving, while another process holds the fixed port', async () => {
@@ -1583,6 +1811,44 @@ describe('the sidecar account root', () => {
     expect(handoffOf(second).window_proof).not.toBe(handoffOf(first).window_proof);
   });
 
+  it('ends the hosted agents once, keeping their rows, before it stops the sidecar it moves to another root', async () => {
+    /* A sign-in to another account moves the sidecar here, before
+       commitMindsSignIn sees the move, so the stop has to run here too. */
+    accountState.root = null;
+    spawnHealthy();
+    await startServer({ port: PORT, readyTimeoutMs: 60_000 });
+    const runningAtStop: boolean[] = [];
+    const hook = vi.fn(async () => { runningAtStop.push(isServerRunning()); });
+    setServerStoreMoveHook(hook);
+    try {
+      await ensureSidecarOnCurrentAccountRoot();
+      expect(hook).not.toHaveBeenCalled();
+
+      accountState.root = 'accounts/second-account';
+      spawnHealthy();
+      await expect(ensureSidecarOnCurrentAccountRoot()).resolves.toBe(true);
+      expect(hook).toHaveBeenCalledOnce();
+      expect(runningAtStop).toEqual([true]);
+    } finally {
+      setServerStoreMoveHook(null);
+    }
+  });
+
+  it('moves the sidecar even when the hook that ends the hosted agents fails', async () => {
+    accountState.root = null;
+    spawnHealthy();
+    await startServer({ port: PORT, readyTimeoutMs: 60_000 });
+    setServerStoreMoveHook(async () => { throw new Error('stop failed'); });
+    try {
+      accountState.root = 'accounts/second-account';
+      const moved = spawnHealthy();
+      await expect(ensureSidecarOnCurrentAccountRoot()).resolves.toBe(true);
+      expect(getServerAuthToken()).toBe(handoffOf(moved).auth_token);
+    } finally {
+      setServerStoreMoveHook(null);
+    }
+  });
+
   it('leaves a running sidecar and its token alone when the root has not moved', async () => {
     accountState.root = 'accounts/second-account';
     const child = spawnHealthy();
@@ -1647,6 +1913,26 @@ describe('the sidecar organization stores', () => {
   const spawnedEnv = (): Record<string, string> =>
     (vi.mocked(cp.spawn).mock.calls.at(-1)?.[2] as { env: Record<string, string> }).env;
 
+  it('names this process’s quarantine bucket to every sidecar it spawns, in place of an inherited value', async () => {
+    const bucket = path.basename(accountData.accountDataHome('/tmp/cowork-test-home', { kind: 'unresolved' }));
+    expect(bucket).toMatch(/^_unresolved-[0-9a-f]{8}$/);
+    vi.stubEnv(PROCESS_QUARANTINE_BUCKET_ENV, '_unresolved-inherited');
+    try {
+      spawnHealthy();
+      expect((await startServer({ port: PORT, readyTimeoutMs: 60_000 })).ok).toBe(true);
+      expect(spawnedEnv()[PROCESS_QUARANTINE_BUCKET_ENV]).toBe(bucket);
+
+      await stopServer();
+      accountState.orgStoreRoot = '/root/orgs/org-b';
+      accountState.orgEnv = { DATABASE_URI: 'sqlite:////root/orgs/org-b/cowork.db' };
+      spawnHealthy();
+      expect((await startServer({ port: PORT, readyTimeoutMs: 60_000 })).ok).toBe(true);
+      expect(spawnedEnv()[PROCESS_QUARANTINE_BUCKET_ENV]).toBe(bucket);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('hands the organization store overrides to the spawned sidecar', async () => {
     accountState.orgStoreRoot = '/root/orgs/org-b';
     accountState.orgEnv = {
@@ -1658,6 +1944,105 @@ describe('the sidecar organization stores', () => {
 
     expect(spawnedEnv().DATABASE_URI).toBe('sqlite:////root/orgs/org-b/cowork.db');
     expect(spawnedEnv().COWORK_CODING_DIR).toBe('/root/orgs/org-b/coding');
+  });
+
+  it.each([
+    ['sign-in', { kind: 'unknown' }, '', { kind: 'signed-in', accountId: 'owner-a' }, 'owner-a'],
+    ['switch', { kind: 'signed-in', accountId: 'owner-a' }, 'owner-a', { kind: 'signed-in', accountId: 'owner-b' }, 'owner-b'],
+    ['sign-out', { kind: 'signed-in', accountId: 'owner-b' }, 'owner-b', { kind: 'signed-out', lastAccountId: 'owner-b' }, ''],
+  ] as const)('restarts on %s on the same store and replaces the inherited Factory owner', async (_change, from, before, to, after) => {
+    const readAccount = vi.spyOn(accountData, 'readActiveAccount').mockReturnValue(from);
+    vi.stubEnv('COWORK_FACTORY_OWNER_USER_ID', 'inherited-owner');
+    try {
+      vi.mocked(factorySessionAccountId).mockReturnValue(before || null);
+      spawnHealthy();
+      expect((await startServer({ port: PORT, readyTimeoutMs: 60_000 })).ok).toBe(true);
+      expect(spawnedEnv().COWORK_FACTORY_OWNER_USER_ID).toBe(before);
+      const initialScope = factoryEditScope();
+
+      readAccount.mockReturnValue(to);
+      vi.mocked(factorySessionAccountId).mockReturnValue(after || null);
+      if (initialScope) expect(canEditFactoryStore(initialScope)).toBe(false);
+      expect(sidecarIsOnCurrentStores()).toBe(false);
+      spawnHealthy();
+      expect(await ensureSidecarOnCurrentAccountRoot()).toBe(true);
+      expect(spawnedEnv().COWORK_FACTORY_OWNER_USER_ID).toBe(after);
+      expect(sidecarIsOnCurrentStores()).toBe(true);
+    } finally {
+      readAccount.mockRestore();
+      vi.mocked(factorySessionAccountId).mockReturnValue(null);
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it.each([null, 'other-account'])('keeps the remembered store with no matching login (%s)', async (sessionId) => {
+    const readAccount = vi.spyOn(accountData, 'readActiveAccount').mockReturnValue({ kind: 'signed-in', accountId: 'owner' });
+    try {
+      vi.mocked(factorySessionAccountId).mockReturnValue(sessionId);
+      spawnHealthy();
+      expect((await startServer({ port: PORT })).ok).toBe(true);
+      expect(spawnedEnv().COWORK_FACTORY_OWNER_USER_ID).toBe('');
+      expect(factoryEditScope()).toBeNull();
+    } finally {
+      readAccount.mockRestore();
+      vi.mocked(factorySessionAccountId).mockReturnValue(null);
+    }
+  });
+
+  it('leaves the Factory owner empty when the signed-in account cannot be resolved', async () => {
+    const readAccount = vi.spyOn(accountData, 'readActiveAccount').mockReturnValue({ kind: 'unresolved' });
+    try {
+      spawnHealthy();
+      expect((await startServer({ port: PORT, readyTimeoutMs: 60_000 })).ok).toBe(true);
+      expect(spawnedEnv().COWORK_FACTORY_OWNER_USER_ID).toBe('');
+    } finally {
+      readAccount.mockRestore();
+    }
+  });
+
+  it('binds an unidentified launch after refresh and keeps a queued edit in its original organization', async () => {
+    const readAccount = vi.spyOn(accountData, 'readActiveAccount').mockReturnValue({ kind: 'signed-in', accountId: 'owner' });
+    try {
+      spawnHealthy();
+      expect((await startServer({ port: PORT })).ok).toBe(true);
+      expect(spawnedEnv().COWORK_FACTORY_OWNER_USER_ID).toBe('');
+      vi.mocked(factorySessionAccountId).mockReturnValue('owner');
+      const original = { owner: 'owner', orgId: null, storeRoot: accountState.dataRoot };
+      expect(factoryEditScope()).toEqual(original);
+      accountState.orgStoreRoot = '/root/orgs/org-b';
+      spawnHealthy();
+      await restoreFactoryOwnerAfterRefresh();
+      const destination = { owner: 'owner', orgId: 'org-b', storeRoot: accountState.orgStoreRoot };
+      expect(canEditFactoryStore(destination)).toBe(true);
+      expect(canEditFactoryStore(original)).toBe(false);
+      expect(canEditFactoryStore({ ...destination, orgId: 'previous-org' })).toBe(false);
+      expect(spawnedEnv().COWORK_FACTORY_OWNER_USER_ID).toBe('owner');
+    } finally {
+      readAccount.mockRestore();
+      vi.mocked(factorySessionAccountId).mockReturnValue(null);
+    }
+  });
+
+  it('recovers a login that refreshes while the unidentified sidecar is starting', async () => {
+    const readAccount = vi.spyOn(accountData, 'readActiveAccount').mockReturnValue({ kind: 'signed-in', accountId: 'owner' });
+    try {
+      const child = makeChild();
+      vi.mocked(cp.spawn).mockReturnValueOnce(child as never);
+      const starting = startServer({ port: PORT, readyTimeoutMs: 60_000 });
+      await vi.waitFor(() => expect(cp.spawn).toHaveBeenCalled());
+      expect(spawnedEnv().COWORK_FACTORY_OWNER_USER_ID).toBe('');
+      vi.mocked(factorySessionAccountId).mockReturnValue('owner');
+      const restored = restoreFactoryOwnerAfterRefresh();
+      spawnHealthy();
+      healthUp = true;
+      expect((await starting).ok).toBe(true);
+      await restored;
+      expect(canEditFactoryStore({ owner: 'owner', orgId: null, storeRoot: accountState.dataRoot })).toBe(true);
+      expect(spawnedEnv().COWORK_FACTORY_OWNER_USER_ID).toBe('owner');
+    } finally {
+      readAccount.mockRestore();
+      vi.mocked(factorySessionAccountId).mockReturnValue(null);
+    }
   });
 
   it('remembers the organization it was started on, not a later record', async () => {
@@ -2138,6 +2523,8 @@ describe('a store with a pending credential clear', () => {
     expect(cp.spawn).not.toHaveBeenCalled();
     expect(getServerDiagnostics().lastErrorKind).toBe('credential-clear');
     expect(getServerDiagnostics().portHolderPid).toBe(777);
+    /* An earlier start's factory screen doesn't describe this failure. */
+    expect(clearFactoryStartState).toHaveBeenCalledOnce();
   });
 
   it('names a start that died on a failed credential clear', async () => {
@@ -2456,6 +2843,27 @@ describe('app secret handoff', () => {
     }
   });
 
+  it("keeps a factory dev run's desktop main values out of the server environment, and passes UV_NO_SYNC to uv", async () => {
+    vi.stubEnv('COWORK_DEV_HOME', '/tmp/factory-home');
+    vi.stubEnv('COWORK_SERVER_DIR', '/tmp/cowork-server');
+    vi.stubEnv('MINDS_API_HOST', 'https://api.mindshub.ai');
+    vi.stubEnv('UV_NO_SYNC', '1');
+    try {
+      spawnAnswering({ app_secret_protocol: HANDOFF_PROTOCOL });
+
+      expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
+
+      const opts = vi.mocked(cp.spawn).mock.calls[0][2] as cp.SpawnOptions;
+      expect(opts.env).not.toHaveProperty('COWORK_DEV_HOME');
+      expect(opts.env).not.toHaveProperty('COWORK_SERVER_DIR');
+      expect(opts.env).not.toHaveProperty('MINDS_API_HOST');
+      // `uv run cowork-server` needs it; the server drops it at launch.
+      expect(opts.env).toHaveProperty('UV_NO_SYNC', '1');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("sends the stop's shutdown checkpoint with the launch's token and proof, and drops both after it", async () => {
     const child = makeChild();
     vi.mocked(cp.spawn).mockImplementation((() => {
@@ -2682,6 +3090,10 @@ describe("the window's requests to the server across a start and an exit", () =>
       serverPort: () => PORT,
       token: getServerAuthToken,
       windowProof: getWindowProof,
+      factoryEditScope,
+      factoryLaunchDocumentScope: () => null,
+      libraryDocumentScope: () => null,
+      canEditFactoryStore,
       mainWindow: () => ({ id: 1, mainFrame: { frameTreeNodeId: 7 } }),
       viteDevPort: null,
       viteProxyPort: null,
@@ -2880,6 +3292,7 @@ describe('the pre-migration backup around a start', () => {
     expect(spawn).toEqual({
       databasePath: DB,
       credentialClearAtSpawn: { markerPath: path.join(path.dirname(DB), '.pending-credential-clear'), marked: false, markSequence: 0 },
+      recordsDeleteAtSpawn: { kind: 'none' },
       copyAtSpawn: null,
     });
     expect(moment).toBe('start-failed');
@@ -2935,6 +3348,51 @@ describe('the pre-migration backup around a start', () => {
     await startServer({ port: PORT, readyTimeoutMs: 5_000 });
 
     expect(vi.mocked(restoreMigrationBackup).mock.calls[0][2]).toBe(false);
+  });
+
+  it('proves for Delete all that no server but the sidecar is left, until a recorded server is left unchecked', async () => {
+    await expect(noOtherServerLeft()).resolves.toBe(true);
+
+    leaveUncheckedServer();
+
+    await expect(noOtherServerLeft()).resolves.toBe(false);
+  });
+
+  it('proves for Delete all only once a Windows tree kill has finished', async () => {
+    setPlatform('win32');
+    const child = makeChild();
+    vi.mocked(cp.spawn).mockImplementation((() => child) as never);
+    let finishTaskkill: () => void = () => {};
+    vi.mocked(cp.execFile).mockImplementation(((cmd: string, args: string[], _opts: unknown, cb: (e: Error | null, o: string, s: string) => void) => {
+      execCalls.push({ cmd, args });
+      if (cmd === 'taskkill') {
+        // The launcher exits at once; its python goes only when taskkill ends.
+        child.exitCode = 0;
+        setTimeout(() => child.emit('exit', 0), 0);
+        finishTaskkill = () => cb(null, '', '');
+      } else {
+        setTimeout(() => cb(null, '\r\nActive Connections\r\n\r\n  Proto  Local Address          Foreign Address        State           PID\r\n', ''), 0);
+      }
+      return {} as never;
+    }) as never);
+    const start = startServer({ port: PORT, readyTimeoutMs: 0 });
+    await vi.waitFor(() => expect(execCalls.some((c) => c.cmd === 'taskkill')).toBe(true));
+
+    let proven: boolean | null = null;
+    let provenBeforeTaskkillEnded: boolean | null;
+    try {
+      const proof = noOtherServerLeft().then((answer) => { proven = answer; });
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      provenBeforeTaskkillEnded = proven;
+      finishTaskkill();
+      await proof;
+    } finally {
+      finishTaskkill();
+      await start;
+    }
+
+    expect(provenBeforeTaskkillEnded).toBeNull();
+    expect(proven).toBe(true);
   });
 
   it('restores after a start that answered /health but failed the app-secret proof', async () => {
@@ -3062,5 +3520,938 @@ describe('the pre-migration backup around a start', () => {
     expect((await start).databaseRestore).toEqual({ status: 'restored' });
     expect(restoredBeforeTaskkillEnded).toBe(0);
     expect(vi.mocked(restoreMigrationBackup).mock.calls[0][2]).toBe(true);
+  });
+});
+
+/*
+ * A sign-in that lands while the sidecar starts. The start read the account and
+ * the Factory owner when it spawned, so the sign-in is not in it. The placement
+ * waits for the start, then moves the sidecar if it came up on another owner or
+ * on another account's data.
+ *
+ * Regression: a guard that answered "not placed" for any start in flight failed
+ * this sign-in with one spawn, and left the sidecar on the signed-out owner.
+ */
+describe('placing the sidecar on the account that signed in', () => {
+  beforeEach(() => {
+    setServerStartedHook(null);
+  });
+
+  afterEach(async () => {
+    vi.mocked(factorySessionAccountId).mockReturnValue(null);
+    if (isServerRunning()) await stopServer();
+  });
+
+  /** Each spawn makes its child at spawn time. A child made earlier would wait
+   *  unspawned through the move's stop, where the process.kill stub's group
+   *  probe counts it as a live member of the stopped group. */
+  function spawnEach(behavior: 'healthy' | 'dies'): void {
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      const child = makeChild();
+      if (behavior === 'healthy') {
+        setTimeout(() => { healthUp = true; }, 0);
+      } else {
+        healthUp = false;
+        setTimeout(() => { child.exitCode = 1; child.emit('exit', 1, null); }, 0);
+      }
+      return child as never;
+    }) as never);
+  }
+
+  const spawnedEnv = (): Record<string, string> =>
+    (vi.mocked(cp.spawn).mock.calls.at(-1)?.[2] as { env: Record<string, string> }).env;
+
+  it.each([
+    ['placeSidecarOnCurrentAccountRoot', placeSidecarOnCurrentAccountRoot, { kind: 'placed', movedDataRoot: false }],
+    ['ensureSidecarOnCurrentAccountRoot', ensureSidecarOnCurrentAccountRoot, true],
+  ] as const)('%s waits for a start in flight and moves the sidecar onto the owner who signed in during it', async (_name, place, placed) => {
+    const readAccount = vi.spyOn(accountData, 'readActiveAccount').mockReturnValue({ kind: 'signed-out', lastAccountId: 'owner' });
+    try {
+      spawnEach('healthy');
+      const first = makeChild();
+      vi.mocked(cp.spawn).mockReturnValueOnce(first as never);
+      const starting = startServer({ port: PORT, readyTimeoutMs: 60_000 });
+      await vi.waitFor(() => expect(cp.spawn).toHaveBeenCalledTimes(1));
+      expect(spawnedEnv().COWORK_FACTORY_OWNER_USER_ID).toBe('');
+
+      // The sign-in lands after the spawn read the owner.
+      readAccount.mockReturnValue({ kind: 'signed-in', accountId: 'owner' });
+      vi.mocked(factorySessionAccountId).mockReturnValue('owner');
+      const placing = place();
+      healthUp = true;
+
+      expect((await starting).ok).toBe(true);
+      await expect(placing).resolves.toEqual(placed);
+      expect(cp.spawn).toHaveBeenCalledTimes(2);
+      expect(spawnedEnv().COWORK_FACTORY_OWNER_USER_ID).toBe('owner');
+      expect(sidecarIsOnCurrentStores()).toBe(true);
+    } finally {
+      readAccount.mockRestore();
+    }
+  });
+
+  it('answers not-running, and spawns nothing more, when the start it waited for fails', async () => {
+    const readAccount = vi.spyOn(accountData, 'readActiveAccount').mockReturnValue({ kind: 'signed-out', lastAccountId: 'owner' });
+    try {
+      spawnEach('healthy');
+      const first = makeChild();
+      vi.mocked(cp.spawn).mockReturnValueOnce(first as never);
+      const starting = startServer({ port: PORT, readyTimeoutMs: 60_000 });
+      await vi.waitFor(() => expect(cp.spawn).toHaveBeenCalledTimes(1));
+
+      readAccount.mockReturnValue({ kind: 'signed-in', accountId: 'owner' });
+      vi.mocked(factorySessionAccountId).mockReturnValue('owner');
+      const placing = placeSidecarOnCurrentAccountRoot();
+      first.exitCode = 1;
+      first.emit('exit', 1, null);
+
+      expect((await starting).ok).toBe(false);
+      await expect(placing).resolves.toEqual({ kind: 'not-running' });
+      expect(cp.spawn).toHaveBeenCalledTimes(1);
+    } finally {
+      readAccount.mockRestore();
+    }
+  });
+
+  it("answers move-failed with the start's reason when the moved sidecar does not come up", async () => {
+    const readAccount = vi.spyOn(accountData, 'readActiveAccount').mockReturnValue({ kind: 'signed-out', lastAccountId: 'owner' });
+    try {
+      spawnEach('healthy');
+      expect((await startServer({ port: PORT, readyTimeoutMs: 60_000 })).ok).toBe(true);
+
+      readAccount.mockReturnValue({ kind: 'signed-in', accountId: 'owner' });
+      vi.mocked(factorySessionAccountId).mockReturnValue('owner');
+      spawnEach('dies');
+      const placement = await placeSidecarOnCurrentAccountRoot();
+
+      expect(placement).toEqual({ kind: 'move-failed', reason: getServerDiagnostics().lastError });
+      expect(getServerDiagnostics().lastError).toContain('code 1');
+      expect(cp.spawn).toHaveBeenCalledTimes(2);
+      expect(isServerRunning()).toBe(false);
+    } finally {
+      readAccount.mockRestore();
+    }
+  });
+
+  it('says the data root moved when it moves the sidecar to another account', async () => {
+    const SECOND = '/tmp/cowork-test-home/accounts/second-account';
+    spawnEach('healthy');
+    expect((await startServer({ port: PORT, readyTimeoutMs: 60_000 })).ok).toBe(true);
+    expect(activeAccountDataRoot()).toBe('/tmp/cowork-test-home');
+
+    accountState.root = 'accounts/second-account';
+    accountState.dataRoot = SECOND;
+    await expect(placeSidecarOnCurrentAccountRoot()).resolves.toEqual({ kind: 'placed', movedDataRoot: true });
+
+    expect(cp.spawn).toHaveBeenCalledTimes(2);
+    expect(activeAccountDataRoot()).toBe(SECOND);
+  });
+
+  it('answers at once for a sidecar already in place, without waiting for the lifecycle lock', async () => {
+    spawnEach('healthy');
+    expect((await startServer({ port: PORT, readyTimeoutMs: 60_000 })).ok).toBe(true);
+
+    let entered = false;
+    let release!: () => void;
+    const held = withServerLifecycle(async () => {
+      entered = true;
+      await new Promise<void>((resolve) => { release = resolve; });
+    });
+    try {
+      await vi.waitFor(() => expect(entered).toBe(true));
+      const waited = new Promise<'waited'>((resolve) => setTimeout(() => resolve('waited'), 200));
+      await expect(Promise.race([placeSidecarOnCurrentAccountRoot(), waited]))
+        .resolves.toEqual({ kind: 'placed', movedDataRoot: false });
+      expect(cp.spawn).toHaveBeenCalledTimes(1);
+    } finally {
+      release();
+      await held;
+    }
+  });
+});
+
+/*
+ * The restart supervisor. A sidecar that proved the secret and then exits
+ * unasked comes back after 1, 2, 4, 8, 16 and 30 s, and main gives up after the
+ * sixth failed attempt. These run on a fake clock. Besides setTimeout, the
+ * clock fakes clearTimeout, so a cancelled restart's timer is really gone, and
+ * Date, so the 120 s budget reset reads the clock the timers run on. Every
+ * spawn's child gets its own pid, as real processes do, so the stub can tell a
+ * dead sidecar's process group from the one that replaced it.
+ */
+describe('the restart supervisor', () => {
+  type FakeChild = ReturnType<typeof makeChild>;
+  type Logged = { readonly at: number; readonly event: Record<string, unknown> };
+
+  const BACKOFF_MS = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000];
+  const RUNNING: ServerState = { running: true, starting: false, restarting: false, stopping: false };
+  const STARTING: ServerState = { running: false, starting: true, restarting: false, stopping: false };
+  const RESTARTING: ServerState = { running: false, starting: false, restarting: true, stopping: false };
+  const STOPPING: ServerState = { running: false, starting: false, restarting: false, stopping: true };
+  const STOPPED: ServerState = { running: false, starting: false, restarting: false, stopping: false };
+
+  /** Each spawn, with its child and the fake clock's time. */
+  let spawns: Array<{ readonly at: number; readonly child: FakeChild }> = [];
+  /** What the next spawned child does: answer /health, or exit before it. */
+  let nextChild: 'healthy' | 'dies' = 'healthy';
+  /** Children that ignore SIGTERM and SIGKILL, as a wedged process does. */
+  let stubborn = new Set<FakeChild>();
+  /** The diagnostics main wrote to the console, with the fake clock's time. */
+  let logged: Logged[] = [];
+  let consoleSpies: Array<{ mockRestore: () => void }> = [];
+
+  function record(line: unknown): void {
+    try {
+      const event: unknown = JSON.parse(String(line));
+      if (event !== null && typeof event === 'object') logged.push({ at: Date.now(), event: event as Record<string, unknown> });
+    } catch {
+      // Not a diagnostic line.
+    }
+  }
+
+  function eventsNamed(name: string): Logged[] {
+    return logged.filter(({ event }) => event.event === name);
+  }
+
+  /** The child exits on its own, as a crash or an outside kill ends it. */
+  function exitUnasked(child: FakeChild, code: number | null, signal: NodeJS.Signals | null = null): void {
+    child.exitCode = code;
+    child.signalCode = signal;
+    child.emit('exit', code, signal);
+  }
+
+  /** Moves the fake clock until `promise` settles: a start polls /health and a
+   *  stop waits out its grace on the clock. */
+  async function settle<T>(promise: Promise<T>, stepMs = 10, limitMs = 300_000): Promise<T> {
+    let done = false;
+    void promise.then(() => { done = true; }, () => { done = true; });
+    for (let waited = 0; !done && waited < limitMs; waited += stepMs) {
+      await vi.advanceTimersByTimeAsync(stepMs);
+    }
+    // Fail here rather than hang the test on a promise that never settles.
+    if (!done) throw new Error(`still pending after ${limitMs} ms on the fake clock`);
+    return promise;
+  }
+
+  async function startHealthy(): Promise<FakeChild> {
+    nextChild = 'healthy';
+    expect((await settle(startServer({ port: PORT }))).ok).toBe(true);
+    return spawns[spawns.length - 1].child;
+  }
+
+  /** Holds the lifecycle lock until `release`, as a start, a stop or an update does. */
+  function holdLifecycle(): { readonly entered: Promise<void>; readonly release: () => void; readonly done: Promise<void> } {
+    let enter!: () => void;
+    let release!: () => void;
+    const entered = new Promise<void>((resolve) => { enter = resolve; });
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const done = withServerLifecycle(async () => { enter(); await gate; });
+    return { entered, release, done };
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    /* A real timer's callback runs in the async context that set it, and the
+       fake clock's would run in the test's. Keep the real behavior, so a timer
+       set inside a lifecycle scope stays in it, as in production. */
+    const fakeSetTimeout = globalThis.setTimeout;
+    globalThis.setTimeout = ((callback: (...args: unknown[]) => void, ms?: number, ...args: unknown[]) =>
+      fakeSetTimeout(AsyncResource.bind(callback), ms, ...args)) as typeof setTimeout;
+    // The supervisor's events are warnings; a shell's LOG_LEVEL must not hide them.
+    vi.stubEnv('LOG_LEVEL', 'WARNING');
+    spawns = [];
+    nextChild = 'healthy';
+    stubborn = new Set();
+    logged = [];
+    consoleSpies = [
+      vi.spyOn(console, 'warn').mockImplementation(record),
+      vi.spyOn(console, 'error').mockImplementation(record),
+    ];
+    setServerStartedHook(null);
+
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      const child = makeChild();
+      child.pid = 5000 + spawns.length;
+      /* Node runs a child's listeners in the async context of its spawn(),
+         which is inside the start's lifecycle scope. So do these, wherever a
+         test emits the event from, or a timer set in a listener would escape
+         the lock as it can't in production. */
+      const spawnedIn = new AsyncResource('FakeChild');
+      const emit = child.emit.bind(child);
+      child.emit = ((event: string | symbol, ...args: unknown[]) => spawnedIn.runInAsyncScope(() => emit(event, ...args))) as typeof child.emit;
+      spawns.push({ at: Date.now(), child });
+      if (nextChild === 'healthy') {
+        healthUp = true;
+      } else {
+        healthUp = false;
+        setTimeout(() => exitUnasked(child, 1), 0);
+      }
+      return child as never;
+    }) as never);
+
+    // lsof answers within the same turn, so nothing between a restart's timer
+    // and its spawn waits on the clock.
+    vi.mocked(cp.execFile).mockImplementation(((cmd: string, args: string[], _opts: unknown, cb: unknown) => {
+      execCalls.push({ cmd, args });
+      const { err, stdout, stderr = '' } = execHandler(cmd, args);
+      if (typeof cb === 'function') queueMicrotask(() => (cb as (e: Error | null, o: string, s: string) => void)(err, stdout, stderr));
+      return {} as never;
+    }) as never);
+
+    // A child is gone once it has an exit code or a signal, as Node reports it.
+    vi.mocked(process.kill).mockImplementation(((pid: number, signal?: string | number) => {
+      const live = (child: FakeChild) => child.pid === Math.abs(pid) && child.exitCode === null && child.signalCode === null;
+      if (signal === 0) {
+        if (fakeChildren.some(live)) return true;
+        throw Object.assign(new Error('ESRCH'), { code: 'ESRCH' });
+      }
+      signals.push([pid, String(signal)]);
+      if (signal === 'SIGTERM' || signal === 'SIGKILL') {
+        for (const { child } of spawns) {
+          if (!live(child) || stubborn.has(child)) continue;
+          child.signalCode = signal;
+          setTimeout(() => child.emit('exit', null, signal), 0);
+        }
+      }
+      return true;
+    }) as never);
+  });
+
+  afterEach(async () => {
+    try {
+      // Whatever a failed assertion left running ends here, on the fake clock.
+      endServerSupervision();
+      await settle(stopServer(), 1_000, 250_000);
+    } finally {
+      setServerStartedHook(null);
+      for (const spy of consoleSpies) spy.mockRestore();
+      vi.unstubAllEnvs();
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    { how: 'with code 1', code: 1, signal: null, fields: { exit_code: 1 } },
+    { how: 'on SIGTERM', code: null, signal: 'SIGTERM', fields: { exit_signal: 'SIGTERM' } },
+    { how: 'with code 0', code: 0, signal: null, fields: { exit_code: 0 } },
+  ] as const)('restarts a healthy sidecar that exits $how unasked one second later', async ({ code, signal, fields }) => {
+    const hook = vi.fn(async () => {});
+    setServerStartedHook(hook);
+    const child = await startHealthy();
+
+    const crashAt = Date.now();
+    exitUnasked(child, code, signal);
+    expect(isServerRunning()).toBe(false);
+    expect(serverRestartPending()).toBe(true);
+    const restarted = untilServerRestartSettles();
+    expect(restarted).not.toBeNull();
+
+    await vi.advanceTimersByTimeAsync(999);
+    expect(spawns).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(spawns).toHaveLength(2);
+    expect(spawns[1].at - crashAt).toBe(1_000);
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(isServerRunning()).toBe(true);
+    expect(hook).toHaveBeenCalledTimes(2);
+    expect(serverRestartPending()).toBe(false);
+    await expect(restarted).resolves.toBe('started');
+    expect(eventsNamed('backend_restart_scheduled').map(({ event }) => event)).toEqual([
+      expect.objectContaining({ log_level: 'WARNING', ...fields }),
+    ]);
+  });
+
+  it('logs the attempt and its wait with each scheduled restart', async () => {
+    // docs/structured-logging.md promises both fields on backend_restart_scheduled.
+    const child = await startHealthy();
+    exitUnasked(child, 1);
+
+    expect(eventsNamed('backend_restart_scheduled').map(({ event }) => event)).toEqual([
+      expect.objectContaining({ count: 1, duration_ms: 1_000, exit_code: 1 }),
+    ]);
+  });
+
+  it('backs off 1, 2, 4, 8, 16 and 30 s between restarts that die before /health, then gives up once', async () => {
+    expect(SERVER_RESTART_DELAYS_MS).toEqual(BACKOFF_MS);
+    const child = await startHealthy();
+    nextChild = 'dies';
+    exitUnasked(child, 1);
+    await vi.advanceTimersByTimeAsync(70_000);
+
+    // The first spawn and six restarts.
+    expect(spawns).toHaveLength(7);
+    const scheduledAt = eventsNamed('backend_restart_scheduled').map(({ at }) => at);
+    expect(scheduledAt).toHaveLength(6);
+    // Each restart spawns its wait after the failure that scheduled it.
+    expect(spawns.slice(1).map(({ at }, i) => at - scheduledAt[i])).toEqual(BACKOFF_MS);
+    expect(eventsNamed('backend_restart_gave_up')).toHaveLength(1);
+    expect(serverRestartGaveUp()).toBe(true);
+    expect(serverRestartPending()).toBe(false);
+    expect(untilServerRestartSettles()).toBeNull();
+
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(spawns).toHaveLength(7);
+    expect(eventsNamed('backend_restart_gave_up')).toHaveLength(1);
+
+    // A person's start gets the whole budget back.
+    resetServerRestartBudget();
+    expect(serverRestartGaveUp()).toBe(false);
+    nextChild = 'healthy';
+    expect((await settle(startServer({ port: PORT }))).ok).toBe(true);
+    expect(spawns).toHaveLength(8);
+  });
+
+  it.each([
+    [120_000, 1_000],
+    [119_999, 2_000],
+  ])('gives a sidecar that stayed healthy %i ms before it died a restart after %i ms', async (healthyMs, delayMs) => {
+    let healthyAt = 0;
+    // The hook takes a while, so an anchor moved to its end would miss by 50 ms.
+    setServerStartedHook(async () => {
+      healthyAt = Date.now();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    const first = await startHealthy();
+    exitUnasked(first, 1);
+    // The first restart comes up.
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(spawns).toHaveLength(2);
+    expect(isServerRunning()).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(healthyAt + healthyMs - Date.now());
+    const crashAt = Date.now();
+    exitUnasked(spawns[1].child, 1);
+    await vi.advanceTimersByTimeAsync(delayMs - 1);
+    expect(spawns).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(spawns).toHaveLength(3);
+    expect(spawns[2].at - crashAt).toBe(delayMs);
+  });
+
+  it('does not restart once a stop lands before the timer fires', async () => {
+    const child = await startHealthy();
+    exitUnasked(child, 1);
+    const restarted = untilServerRestartSettles();
+
+    await settle(stopServer());
+    expect(serverRestartPending()).toBe(false);
+    expect(serverState().restarting).toBe(false);
+    await expect(restarted).resolves.toBe('cancelled');
+    await vi.advanceTimersByTimeAsync(SERVER_RESTART_BUDGET_RESET_MS);
+    expect(spawns).toHaveLength(1);
+  });
+
+  /* The Code view asks for a start before its requests, with no byPerson. */
+  describe("a window's start", () => {
+    it('waits for a pending restart and starts nothing beside it', async () => {
+      const child = await startHealthy();
+      exitUnasked(child, 1);
+
+      const result = await settle(startServerForWindow());
+
+      expect(result.ok).toBe(true);
+      expect(spawns).toHaveLength(2);
+      expect(isServerRunning()).toBe(true);
+    });
+
+    it('starts nothing once a Stop ends the restart it waited for', async () => {
+      const child = await startHealthy();
+      exitUnasked(child, 1);
+      const viewStart = startServerForWindow();
+
+      await settle(stopServer());
+      const result = await settle(viewStart);
+      await vi.advanceTimersByTimeAsync(SERVER_RESTART_BUDGET_RESET_MS);
+
+      expect(result.ok).toBe(false);
+      expect(spawns).toHaveLength(1);
+      expect(isServerRunning()).toBe(false);
+      // The person stopped a crash, and its output stays for the panel they open next.
+      expect(getServerDiagnostics().lastCrash).not.toBeNull();
+    });
+
+    it("starts nothing after a person's Stop until the person starts the sidecar", async () => {
+      const child = await startHealthy();
+      exitUnasked(child, 1);
+      const viewStart = startServerForWindow();
+
+      await settle(stopServerForPerson());
+      const waited = await settle(viewStart);
+      // The Code view asks again on each read that fails after the Stop.
+      const later = await settle(startServerForWindow());
+      await vi.advanceTimersByTimeAsync(SERVER_RESTART_BUDGET_RESET_MS);
+      const muchLater = await settle(startServerForWindow());
+
+      expect(waited).toEqual({ ok: false, stoppedByPerson: true });
+      expect(later).toEqual({ ok: false, stoppedByPerson: true });
+      expect(muchLater).toEqual({ ok: false, stoppedByPerson: true });
+      expect(spawns).toHaveLength(1);
+      expect(isServerRunning()).toBe(false);
+
+      expect((await settle(startServerForWindow({ byPerson: true }))).ok).toBe(true);
+      expect((await settle(startServerForWindow())).ok).toBe(true);
+      expect(spawns).toHaveLength(2);
+    });
+
+    it("ends a person's Stop once another start brings the sidecar up", async () => {
+      await startHealthy();
+      await settle(stopServerForPerson());
+      expect((await settle(startServerForWindow())).ok).toBe(false);
+
+      // A start main runs itself, such as an install's, brings the sidecar back.
+      expect((await settle(startServer())).ok).toBe(true);
+      exitUnasked(spawns[1].child, 1);
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      // The supervisor restarts it, and a window's start finds it up.
+      expect(spawns).toHaveLength(3);
+      expect((await settle(startServerForWindow())).ok).toBe(true);
+      expect(spawns).toHaveLength(3);
+    });
+
+    it("starts nothing after a give-up, while a person's Start starts with the whole budget", async () => {
+      const child = await startHealthy();
+      nextChild = 'dies';
+      exitUnasked(child, 1);
+      const viewStart = startServerForWindow();
+      await vi.advanceTimersByTimeAsync(70_000);
+      expect(serverRestartGaveUp()).toBe(true);
+
+      expect((await settle(viewStart)).ok).toBe(false);
+      expect((await settle(startServerForWindow())).ok).toBe(false);
+      expect(spawns).toHaveLength(7);
+
+      nextChild = 'healthy';
+      expect(getServerDiagnostics().lastCrash).not.toBeNull();
+      expect((await settle(startServerForWindow({ byPerson: true }))).ok).toBe(true);
+      expect(spawns).toHaveLength(8);
+      expect(serverRestartGaveUp()).toBe(false);
+      // A person's Start drops the crash they have seen, so a later failure shows only its own log.
+      expect(getServerDiagnostics().lastCrash).toBeNull();
+      // The whole budget: the next crash waits the first delay again.
+      const crashAt = Date.now();
+      exitUnasked(spawns[7].child, 1);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(spawns).toHaveLength(9);
+      expect(spawns[8].at - crashAt).toBe(1_000);
+    });
+  });
+
+  it('gives the next crash the whole budget after a stop, and keeps the spent budget when supervision ends', async () => {
+    // Each restart waits its delay, then comes up.
+    async function crashAndComeBack(delayMs: number): Promise<void> {
+      exitUnasked(spawns[spawns.length - 1].child, 1);
+      await vi.advanceTimersByTimeAsync(delayMs + 500);
+      expect(isServerRunning()).toBe(true);
+    }
+    await startHealthy();
+
+    // Supervision ends, as for a quit that did not follow, so a crash stays
+    // down until a view's start brings the sidecar up and arms it again.
+    await crashAndComeBack(1_000);
+    await crashAndComeBack(2_000);
+    endServerSupervision();
+    exitUnasked(spawns[spawns.length - 1].child, 1);
+    expect(serverRestartPending()).toBe(false);
+    expect((await settle(startServerForWindow())).ok).toBe(true);
+    let crashAt = Date.now();
+    exitUnasked(spawns[spawns.length - 1].child, 1);
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(spawns[spawns.length - 1].at - crashAt).toBe(4_000);
+
+    // A stop gives the budget back.
+    await settle(stopServer());
+    await startHealthy();
+    crashAt = Date.now();
+    exitUnasked(spawns[spawns.length - 1].child, 1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(spawns[spawns.length - 1].at - crashAt).toBe(1_000);
+  });
+
+  it('does not restart when a stop lands while the restart waits behind a held scope', async () => {
+    const child = await startHealthy();
+    exitUnasked(child, 1);
+    const scope = holdLifecycle();
+    try {
+      await scope.entered;
+      await vi.advanceTimersByTimeAsync(1_000);
+      // The timer fired, and its start waits behind the scope.
+      expect(spawns).toHaveLength(1);
+      expect(serverRestartPending()).toBe(true);
+
+      const stopping = stopServer();
+      expect(serverRestartPending()).toBe(false);
+      scope.release();
+      await settle(Promise.all([stopping, scope.done]));
+      await vi.advanceTimersByTimeAsync(SERVER_RESTART_BUDGET_RESET_MS);
+      expect(spawns).toHaveLength(1);
+    } finally {
+      // A scope left held would block every later test's start and stop.
+      scope.release();
+    }
+  });
+
+  it.each([
+    ['before the restart timer fires', 0],
+    ['after the restart timer queued its start behind the stop', 1_000],
+  ] as const)('lets a queued stop win over a crash that lands while it waits behind a held scope (%s)', async (_when, waitMs) => {
+    const child = await startHealthy();
+    const scope = holdLifecycle();
+    try {
+      await scope.entered;
+      const stopping = stopServer();
+      exitUnasked(child, 1);
+      expect(serverRestartPending()).toBe(true);
+      await vi.advanceTimersByTimeAsync(waitMs);
+      expect(spawns).toHaveLength(1);
+
+      scope.release();
+      await settle(Promise.all([stopping, scope.done]));
+      expect(serverRestartPending()).toBe(false);
+      await vi.advanceTimersByTimeAsync(SERVER_RESTART_BUDGET_RESET_MS);
+      expect(spawns).toHaveLength(1);
+    } finally {
+      scope.release();
+    }
+  });
+
+  it('does not restart after a forced reap, of a dead sidecar or of a live one', async () => {
+    const first = await startHealthy();
+    exitUnasked(first, 1);
+    await forceReapServer();
+    expect(serverRestartPending()).toBe(false);
+    await vi.advanceTimersByTimeAsync(SERVER_RESTART_BUDGET_RESET_MS);
+    expect(spawns).toHaveLength(1);
+
+    await startHealthy();
+    await forceReapServer();
+    await vi.advanceTimersByTimeAsync(SERVER_RESTART_BUDGET_RESET_MS);
+    expect(spawns).toHaveLength(2);
+    expect(serverRestartPending()).toBe(false);
+  });
+
+  it('starts nothing once supervision ends, for a restart already waiting', async () => {
+    const child = await startHealthy();
+    exitUnasked(child, 1);
+    endServerSupervision();
+    expect(serverRestartPending()).toBe(false);
+    await vi.advanceTimersByTimeAsync(SERVER_RESTART_BUDGET_RESET_MS);
+    expect(spawns).toHaveLength(1);
+    expect(eventsNamed('backend_restart_scheduled')).toHaveLength(1);
+  });
+
+  it('starts nothing for a sidecar that dies after supervision ended', async () => {
+    const child = await startHealthy();
+    endServerSupervision();
+    exitUnasked(child, 1);
+    expect(serverRestartPending()).toBe(false);
+    await vi.advanceTimersByTimeAsync(SERVER_RESTART_BUDGET_RESET_MS);
+    expect(spawns).toHaveLength(1);
+    expect(eventsNamed('backend_restart_scheduled')).toHaveLength(0);
+  });
+
+  /* A quit that did not follow, such as a cancelled logout or an update that
+     failed to install, ends with a start. That start arms the supervisor again. */
+  it('arms the supervisor again once a start comes up after supervision ended', async () => {
+    await startHealthy();
+    endServerSupervision();
+    await settle(stopServer());
+    const second = await startHealthy();
+    exitUnasked(second, 1);
+    expect(serverRestartPending()).toBe(true);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(spawns).toHaveLength(3);
+  });
+
+  it('does not restart when a stop inside a maintenance scope lands while the restart waits', async () => {
+    const child = await startHealthy();
+    exitUnasked(child, 1);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const maintenance = withServerMaintenance(async () => { await gate; await stopServer(); });
+    try {
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(spawns).toHaveLength(1);
+
+      release();
+      await settle(maintenance);
+      await vi.advanceTimersByTimeAsync(SERVER_RESTART_BUDGET_RESET_MS);
+      expect(spawns).toHaveLength(1);
+      expect(serverRestartPending()).toBe(false);
+    } finally {
+      release();
+    }
+  });
+
+  /* Windows doesn't spawn the sidecar detached, and the restart can't end a
+     dead launcher's python, which keeps the port until it reads its closed stdin. */
+  describe('on Windows', () => {
+    beforeEach(() => {
+      execHandler = (cmd) => (cmd === 'netstat' ? { err: null, stdout: '' } : { err: new Error('nothing found'), stdout: '' });
+    });
+    afterEach(() => {
+      // Before the suite's own stop, which takes the POSIX path.
+      setPlatform(originalPlatform);
+      osState.portHeld = false;
+    });
+
+    it('waits for the port the dead sidecar held before the first restart', async () => {
+      const child = await startHealthy();
+      setPlatform('win32');
+      osState.portHeld = true;
+      exitUnasked(child, 1);
+
+      await vi.advanceTimersByTimeAsync(1_000 + 2_000);
+      expect(spawns).toHaveLength(1);
+      osState.portHeld = false;
+      await vi.advanceTimersByTimeAsync(500);
+      expect(spawns).toHaveLength(2);
+      expect(eventsNamed('backend_restart_scheduled')).toHaveLength(1);
+    });
+
+    it('waits at most 5 s for the port, and then starts anyway', async () => {
+      const child = await startHealthy();
+      setPlatform('win32');
+      osState.portHeld = true;
+      exitUnasked(child, 1);
+
+      await vi.advanceTimersByTimeAsync(1_000 + 4_900);
+      expect(spawns).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(600);
+      expect(spawns).toHaveLength(2);
+    });
+  });
+
+  it('does not restart a child that dies during its own start', async () => {
+    nextChild = 'dies';
+    expect((await settle(startServer({ port: PORT }))).ok).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(SERVER_RESTART_BUDGET_RESET_MS);
+    expect(spawns).toHaveLength(1);
+    expect(serverRestartPending()).toBe(false);
+    expect(eventsNamed('backend_restart_scheduled')).toEqual([]);
+  });
+
+  it('does not restart for an old child that exits after its replacement came up', async () => {
+    const old = await startHealthy();
+    // It ignores both signals, so the stop gives up on it and clears the slot.
+    stubborn.add(old);
+    await settle(stopServer(), 100);
+    const replacement = await startHealthy();
+
+    exitUnasked(old, 1);
+    await vi.advanceTimersByTimeAsync(SERVER_RESTART_BUDGET_RESET_MS);
+    expect(spawns).toHaveLength(2);
+    expect(spawns[1].child).toBe(replacement);
+    expect(isServerRunning()).toBe(true);
+    expect(serverRestartPending()).toBe(false);
+  });
+
+  it.each([500, 999])('makes one new spawn when a start at +%i ms races the restart timer', async (atMs) => {
+    const child = await startHealthy();
+    exitUnasked(child, 1);
+    await vi.advanceTimersByTimeAsync(atMs);
+
+    expect((await settle(startServer({ port: PORT }))).ok).toBe(true);
+    await vi.advanceTimersByTimeAsync(SERVER_RESTART_BUDGET_RESET_MS);
+    expect(spawns).toHaveLength(2);
+    expect(isServerRunning()).toBe(true);
+    expect(serverRestartPending()).toBe(false);
+  });
+
+  it('holds a restart that comes due during a maintenance scope until the scope ends', async () => {
+    const child = await startHealthy();
+    exitUnasked(child, 1);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const maintenance = withServerMaintenance(() => gate);
+    try {
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(spawns).toHaveLength(1);
+
+      release();
+      await settle(maintenance);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(spawns).toHaveLength(2);
+      expect(isServerRunning()).toBe(true);
+      expect(serverRestartPending()).toBe(false);
+    } finally {
+      release();
+    }
+  });
+
+  it('starts nothing more when the maintenance scope a restart waited behind started a sidecar itself', async () => {
+    const child = await startHealthy();
+    exitUnasked(child, 1);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const maintenance = withServerMaintenance(async () => { await gate; return startServer({ port: PORT }); });
+    try {
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(spawns).toHaveLength(1);
+
+      release();
+      expect((await settle(maintenance)).ok).toBe(true);
+      await vi.advanceTimersByTimeAsync(SERVER_RESTART_BUDGET_RESET_MS);
+      expect(spawns).toHaveLength(2);
+      expect(isServerRunning()).toBe(true);
+      expect(serverRestartPending()).toBe(false);
+    } finally {
+      release();
+    }
+  });
+
+  it('pushes a crash, a restart that runs only once its hand-over ends, and a stop', async () => {
+    const states: ServerState[] = [];
+    setServerStateListener((state) => { states.push(state); });
+    let gateHandOver = false;
+    let handingOver = false;
+    let handOver!: () => void;
+    setServerStartedHook(() => (gateHandOver
+      ? new Promise<void>((resolve) => { handingOver = true; handOver = resolve; })
+      : Promise.resolve()));
+
+    const child = await startHealthy();
+    expect(states).toEqual([STARTING, RUNNING]);
+
+    exitUnasked(child, 1);
+    expect(states.at(-1)).toEqual(RESTARTING);
+    expect(serverState()).toEqual(RESTARTING);
+
+    // The restart proves the secret; its credential hand-over waits.
+    gateHandOver = true;
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(handingOver).toBe(true);
+    expect(states.slice(2)).toEqual([RESTARTING, STARTING]);
+    expect(serverState()).toEqual(STARTING);
+
+    handOver();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(states.slice(2)).toEqual([RESTARTING, STARTING, RUNNING]);
+    expect(serverState()).toEqual(RUNNING);
+
+    await settle(stopServer());
+    expect(states.slice(2)).toEqual([RESTARTING, STARTING, RUNNING, STOPPING, STOPPED]);
+    expect(serverState()).toEqual(STOPPED);
+  });
+
+  it('pushes the give-up as neither running nor restarting', async () => {
+    const states: ServerState[] = [];
+    setServerStateListener((state) => { states.push(state); });
+    const child = await startHealthy();
+    nextChild = 'dies';
+    exitUnasked(child, 1);
+    await vi.advanceTimersByTimeAsync(70_000);
+
+    expect(serverRestartGaveUp()).toBe(true);
+    expect(states).toEqual([STARTING, RUNNING, RESTARTING, STOPPED]);
+    expect(serverState()).toEqual(STOPPED);
+  });
+
+  it('shows a start that races the restart as running only once its hand-over ends', async () => {
+    const child = await startHealthy();
+    const states: ServerState[] = [];
+    setServerStateListener((state) => { states.push(state); });
+    let handingOver = false;
+    let handOver!: () => void;
+    setServerStartedHook(() => new Promise<void>((resolve) => { handingOver = true; handOver = resolve; }));
+
+    exitUnasked(child, 1);
+    await vi.advanceTimersByTimeAsync(999);
+    // A start lands just before the restart's timer, whose start then queues
+    // behind it and finds nothing to do.
+    const started = startServer({ port: PORT });
+    try {
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(handingOver).toBe(true);
+      expect(states.filter((state) => state.running)).toEqual([]);
+      expect(serverState()).toEqual(STARTING);
+
+      handOver();
+      expect((await settle(started)).ok).toBe(true);
+      expect(serverState()).toEqual(RUNNING);
+    } finally {
+      if (handingOver) handOver();
+    }
+  });
+
+  it('appends a restart to the log of the crash it recovers from, and keeps that output as lastCrash', async () => {
+    const logPath = getServerLogPath();
+    const output = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    try {
+      const child = await startHealthy();
+      expect(fs.renameSync).toHaveBeenCalledWith(logPath, `${logPath}.1`);
+      expect(fs.createWriteStream).toHaveBeenLastCalledWith(logPath, { flags: 'w' });
+      child.stderr.emit('data', Buffer.from('Traceback (most recent call last): boom\n'));
+
+      const crashAt = Date.now();
+      exitUnasked(child, 1);
+      vi.mocked(fs.renameSync).mockClear();
+      vi.mocked(fs.createWriteStream).mockClear();
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(isServerRunning()).toBe(true);
+      expect(fs.createWriteStream).toHaveBeenCalledWith(logPath, { flags: 'a' });
+      expect(fs.renameSync).not.toHaveBeenCalledWith(logPath, expect.anything());
+
+      spawns[1].child.stderr.emit('data', Buffer.from('restarted\n'));
+      const diagnostics = getServerDiagnostics();
+      expect(diagnostics.recentLog).toBe('restarted\n');
+      expect(diagnostics.lastCrash).toEqual({
+        at: crashAt, exitCode: 1, exitSignal: null, log: expect.stringContaining('boom'),
+      });
+
+      // A start the supervisor did not make still rotates the log.
+      await settle(stopServer());
+      vi.mocked(fs.renameSync).mockClear();
+      vi.mocked(fs.createWriteStream).mockClear();
+      await startHealthy();
+      expect(fs.renameSync).toHaveBeenCalledWith(logPath, `${logPath}.1`);
+      expect(fs.createWriteStream).toHaveBeenCalledWith(logPath, { flags: 'w' });
+    } finally {
+      output.mockRestore();
+    }
+  });
+
+  it.skipIf(process.platform === 'win32')('ends what is left of the dead sidecar\'s process group before the restart spawns', async () => {
+    let groupEnding = false;
+    let groupEnded!: (gone: boolean) => void;
+    const endGroup = vi.spyOn(serverOs, 'endGroup').mockImplementation(() => new Promise<boolean>((resolve) => {
+      groupEnding = true;
+      groupEnded = resolve;
+    }));
+    try {
+      const child = await startHealthy();
+      exitUnasked(child, 1);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(groupEnding).toBe(true);
+      expect(endGroup).toHaveBeenCalledWith(child.pid, expect.any(Number));
+
+      // A member of the group may still hold the port, so the start waits.
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(spawns).toHaveLength(1);
+      groupEnded(true);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(spawns).toHaveLength(2);
+      expect(endGroup).toHaveBeenCalledTimes(1);
+    } finally {
+      endGroup.mockRestore();
+    }
+  });
+
+  it('no longer reports a give-up once another start brings the sidecar up', async () => {
+    // app.ts answers server:start (not a person's) with running: false while
+    // serverRestartGaveUp() holds, so a stale give-up hides a running sidecar.
+    const child = await startHealthy();
+    nextChild = 'dies';
+    exitUnasked(child, 1);
+    await vi.advanceTimersByTimeAsync(70_000);
+    expect(serverRestartGaveUp()).toBe(true);
+
+    // A start that is not a person's, such as the one a sign-in makes.
+    nextChild = 'healthy';
+    expect((await settle(startServer({ port: PORT }))).ok).toBe(true);
+    expect(isServerRunning()).toBe(true);
+    expect(serverRestartGaveUp()).toBe(false);
   });
 });

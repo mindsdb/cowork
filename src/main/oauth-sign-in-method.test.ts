@@ -74,11 +74,9 @@ describe('the OAuth wiring in app.ts', () => {
     return end > start ? source.slice(start, end) : '';
   };
   const connect = slice('ipcMain.handle(IPC.OAUTH_CONNECT,', 'const pkceResult = await oauthConnect(');
-  const refresh = slice('async function startOrphanRefreshLoops()', 'startRefreshLoop(engine, name');
 
-  it('finds the connect handler and the refresh loop', () => {
+  it('finds the connect handler', () => {
     expect(connect).not.toBe('');
-    expect(refresh).not.toBe('');
   });
 
   it('connects with the sign-in the served spec shows', () => {
@@ -92,8 +90,16 @@ describe('the OAuth wiring in app.ts', () => {
     expect(call).toMatch(/\n\s*redirectUri,\n/);
   });
 
-  it("refreshes with the connection's own method", () => {
-    expect(refresh).toContain('signInMethodForSpec(spec, detail.method)');
-    expect(refresh).not.toMatch(/methods\??\.find\(/);
+  // A sign-in during the sidecar's start moves it onto the account's data right
+  // after boot, so a boot-only pass would miss that account's connections.
+  // oauth-refresh-resume.test.ts runs the pass itself.
+  it('resumes the refresh loops after every sidecar start', () => {
+    const hook = slice('setServerStartedHook(composeStartedHook(', '));');
+    expect(hook).toContain('async () => { void resumeOAuthRefreshLoops(); },');
+  });
+
+  it('clears an earlier disconnect of the account when it connects again', () => {
+    const save = slice('const vaultSlug = saved.name || labelName;', 'startRefreshLoop(engine, vaultSlug');
+    expect(save).toContain('revokedConnections.delete(refreshLoopKey(engine, accountEmail));');
   });
 });

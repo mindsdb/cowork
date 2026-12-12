@@ -424,6 +424,16 @@
     "backToSettings": "返回项目设置",
     "backToTask": "返回任务"
   },
+  "projectMerge": {
+    "saveRemovalsFirst": "请先保存删除操作，再添加其他文件夹或代码仓库。",
+    "repositories": "代码仓库",
+    "addResources": "添加文件夹或代码仓库",
+    "noFolder": "未选择文件夹",
+    "remove": "移除代码配置",
+    "removeFailed": "无法移除 Code 设置。",
+    "removeDescription": "这会清除代码仓库和代码设置。项目、聊天和文件夹将保留。请先移除此项目中的代码任务。",
+    "notice": "{count, plural, other {# 个代码项目已加入你的项目列表}}"
+  },
   "projectActions": {
     "settings": "项目设置",
     "delete": "删除项目",
@@ -1355,6 +1365,7 @@
   },
   "api": {
     "serviceStartFailed": "无法启动本地代码模式服务。",
+    "serviceStopped": "你已停止本地后端。在“设置 › 后端”中点击“启动后端”即可重新启动。",
     "requestFailed": "编程请求失败（{status}）",
     "outdatedBackend": "此桌面版本连接的后端版本较旧，不支持代码模式。请使用匹配的 cowork-server 版本重启应用。"
   },

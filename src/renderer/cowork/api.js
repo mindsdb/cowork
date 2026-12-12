@@ -3,6 +3,7 @@ import { planFailureFields } from './lib/subscriptionPlan';
 import { PLATFORM_UI } from '../lib/deployment';
 import { modelPickerMode, operatorEffortLevels } from '../lib/modelPicker';
 import { STOCK_PRODUCT_NAME } from '../../shared/product-name';
+import { ANSWER_SOURCE_HEADER, ANSWER_SOURCE_INBOX, ASK_USER_EXTENDED_EVENT } from '../../shared/factory-contract';
 // API client — talks to the FastAPI backend at /v1/*.
 // The origin comes from the host abstraction: packaged Electron addresses
 // the loopback server on the per-OS-user port main resolved (ENG-439); Vite
@@ -808,8 +809,11 @@ const ASK_USER_DEFAULT_TIMEOUT_S = 300;
 // server's own deadline passes, and that deadline equals the normal idle
 // window — so the two timers raced and the client cancelled a healthy turn
 // as "stalled". Past the question's deadline the usual window applies again.
+// More time moves an open question's deadline, and its live-only
+// ASK_USER_EXTENDED_EVENT frame states the seconds left in its own
+// `timeout_s`, so it restarts the window as a new question does.
 function idleWindowAfter(msg, idleTimeoutMs) {
-  if (msg?.type !== 'response.ask_user') return idleTimeoutMs;
+  if (msg?.type !== 'response.ask_user' && msg?.type !== ASK_USER_EXTENDED_EVENT) return idleTimeoutMs;
   const timeoutS = Number(msg.timeout_s) > 0 ? Number(msg.timeout_s) : ASK_USER_DEFAULT_TIMEOUT_S;
   return timeoutS * 1000 + idleTimeoutMs;
 }
@@ -1225,11 +1229,16 @@ export function streamMessage(sessionId, text, opts = {}) {
 // ─── Projects ─────────────────────────────────────────────────────────────────
 // Server returns a flat array of project objects (with id, name, path,
 // is_active). Older servers wrapped in { projects: [...] } — handle both.
+export async function fetchProjectsStrict(signal) {
+  const data = await req('/projects/', { signal });
+  const rows = Array.isArray(data) ? data : data?.projects;
+  if (!Array.isArray(rows)) throw new Error('Invalid project list');
+  return rows;
+}
+
 export async function fetchProjects() {
   try {
-    const data = await req('/projects/');
-    if (Array.isArray(data)) return data;
-    return Array.isArray(data?.projects) ? data.projects : [];
+    return await fetchProjectsStrict();
   } catch {
     return [];
   }
@@ -1238,9 +1247,11 @@ export async function fetchProjects() {
 // `path` points the project at a folder the user already has, instead of
 // letting the server allocate one under its projects root. Desktop only: the
 // server refuses it on an org deployment and off loopback.
-export async function createProject(name, path) {
-  const body = path ? { name, path } : { name };
-  return req('/projects/', { method: 'POST', body: JSON.stringify(body) });
+export async function createProject(name, path, repositories) {
+  const body = { name, ...(path && { path }), ...(repositories?.length && { repositories }) };
+  const project = await req('/projects/', { method: 'POST', body: JSON.stringify(body) });
+  window.dispatchEvent(new Event('anton:projects-changed'));
+  return project;
 }
 
 // Rename — backed by PATCH /api/v1/projects/{id}. Server moves the
@@ -1345,12 +1356,19 @@ export async function cancelResponse(conversationId, { reason } = {}) {
  * swallow failures: 404 means the question is gone (the card should become
  * inert and the composer should stop redirecting), 409 means somebody else
  * already answered.
+ *
+ * `source: ANSWER_SOURCE_INBOX` names Factory's Inbox, or a work item's page,
+ * as where the answer came from, in ANSWER_SOURCE_HEADER; the sidecar records
+ * any answer without it as given in the chat's own tab. `signal` stops the
+ * request.
  */
-export async function submitAnswer(conversationId, questionId, answer) {
+export async function submitAnswer(conversationId, questionId, answer, { source, signal } = {}) {
   if (!conversationId || !questionId) return { status: 'not_found' };
   try {
     return await req('/responses/answer', {
       method: 'POST',
+      signal,
+      headers: source === ANSWER_SOURCE_INBOX ? { [ANSWER_SOURCE_HEADER]: ANSWER_SOURCE_INBOX } : undefined,
       body: JSON.stringify({
         conversation_id: conversationId,
         question_id: questionId,
@@ -1491,6 +1509,19 @@ export async function deleteArtifact(artifact) {
   return { status: 'deleted' };
 }
 
+export function fetchFactoryProjectConnections(projectId, signal) {
+  return req(`/factory/projects/${encodeURIComponent(projectId)}/connections`, { signal });
+}
+
+export async function updateFactoryProjectConnections(projectId, changes) {
+  const settings = await req(`/factory/projects/${encodeURIComponent(projectId)}/connections`, {
+    method: 'PATCH',
+    body: JSON.stringify(changes),
+  });
+  window.dispatchEvent(new Event('anton:projects-changed'));
+  return settings;
+}
+
 // Delete a project by object (with id) or name string.
 // `othersWork` (ENG-4943): what happens to other people's work in the
 // project. 'return' (the server's default) gives it back to them; 'delete'
@@ -1510,6 +1541,7 @@ export async function deleteProject(projectOrName, { othersWork } = {}) {
     method: 'DELETE',
     headers: { 'Content-Type': 'application/json' },
   });
+  if (res.ok || res.status === 404) window.dispatchEvent(new Event('anton:projects-changed'));
   if (res.status === 404) return { status: 'gone', name };
   if (res.status === 204) return { status: 'deleted', name };
   if (!res.ok) throw await responseError(res, `Delete failed (${res.status})`);
@@ -2333,7 +2365,8 @@ export async function fetchMemory(projectRef, { forceFresh = false } = {}) {
   // listing at the same moment; this collapses the duplicates.
   return dedupe(`memory${suffix}`, async () => {
     const [items, projects] = await Promise.all([
-      req(`/memory/${suffix}`),
+      // Memories offers Retry and keeps pending decisions answerable after a failure.
+      req(`/memory/${suffix}`, { timeoutMs: SHORT_REQUEST_TIMEOUT_MS }),
       fetchProjectsShared(),
     ]);
     const list = Array.isArray(items) ? items : [];
@@ -4306,7 +4339,7 @@ export const MOCK_DATA = {
     codingProvider: 'minds-cloud',
     codingModel: 'latest:haiku',
     memoryEnabled: true,
-    memoryMode: 'autopilot',
+    memoryMode: 'off',
     episodicMemory: true,
     proactiveDashboards: false,
     actFirst: true,

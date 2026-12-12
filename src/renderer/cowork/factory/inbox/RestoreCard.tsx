@@ -1,0 +1,226 @@
+/*
+ * The card at the top of the work items list after Cowork closed
+ * unexpectedly: when it closed, how many agents were open, and each agent by
+ * its kind, with its work item's title or, for the coordinator, its project.
+ * An agent the restore brought back reads "Back", or "Back, idle" when it
+ * came back idle. An agent that one of its Project's extra folders kept from
+ * coming back names the folder, with Retry and Project settings. When no
+ * unexpected close left a card, as after a quit and a reopen, such agents
+ * show on a card of their own. Dismiss closes the card until Cowork closes
+ * unexpectedly again, or an extra folder stops a restore again, and changes
+ * no agent. Desktop main keeps the card and the notices per store.
+ */
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { Check, X } from 'lucide-react';
+import { diagnostic } from '../../../../shared/diagnostics';
+import type { ExtraFolderUnavailable, RestoreCard as RestoreCardData, RestoreCardAgent } from '../../../../shared/factory-launch';
+import { useTranslation } from '../../../lib/i18n';
+import { factoryLaunch, host } from '../../../platform/host';
+import Button from '../../components/ui/Button';
+import { displayFolder } from '../../terminal/userTerminalLabels';
+import { agentTitle } from '../agents/agentsLabels';
+import { useOpenFactoryProjectSettings } from '../projectSettings/FactoryProjectSettings';
+import type { Translate } from './inboxLabels';
+import './RestoreCard.css';
+
+const LOGGER = 'renderer.factory';
+/* The Work items heading above the card (WorkItemsList.tsx). */
+const WORK_ITEMS_HEADING = '[data-work-items-heading]';
+
+async function reportFailure(action: () => Promise<void>, event: string): Promise<void> {
+  try {
+    await action();
+  } catch (error) {
+    diagnostic(LOGGER, 'WARNING', event, error);
+  }
+}
+
+/* The card desktop main holds for the current store, or null while none
+   shows. It reads the card on mount, since the restore can save it before
+   the list mounts, and follows every change after that. */
+function useRestoreCard(): [RestoreCardData | null, (card: RestoreCardData | null) => void] {
+  const [card, setCard] = useState<RestoreCardData | null>(null);
+  useEffect(() => {
+    let active = true;
+    /* A card pushed while the read is in flight is newer than its answer. */
+    let pushed = false;
+    const unsubscribe = factoryLaunch.onRestoreCard?.((next) => {
+      pushed = true;
+      if (active) setCard(next);
+    });
+    void reportFailure(async () => {
+      const current = await factoryLaunch.restoreCard?.();
+      if (active && !pushed && current !== undefined) setCard(current);
+    }, 'restore_card_read_failed');
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
+  }, []);
+  return [card, setCard];
+}
+
+/* The agents whose restore one of their Project's extra folders stopped, as
+   desktop main keeps them for the current store: read on mount, since the
+   restore can stop one before the list mounts, then each new one as main
+   pushes it. An agent that comes back leaves the list. Retry runs the
+   restore pass again and reads the list once it ends, so an agent whose
+   folder is still missing keeps its notice. */
+function useExtraFolderNotices() {
+  const [notices, setNotices] = useState<readonly ExtraFolderUnavailable[]>([]);
+  const [retrying, setRetrying] = useState(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    const offNotice = factoryLaunch.onExtraFolderUnavailable?.((notice) => {
+      if (mounted.current) setNotices((current) => [...current.filter((item) => item.sessionId !== notice.sessionId), notice]);
+    });
+    const offRelaunched = factoryLaunch.onRelaunched?.((sessionId) => {
+      if (mounted.current) setNotices((current) => current.filter((item) => item.sessionId !== sessionId));
+    });
+    void reportFailure(async () => {
+      const kept = await factoryLaunch.extraFoldersUnavailable?.();
+      /* A notice pushed while the read was in flight is newer than its answer. */
+      if (mounted.current && kept) {
+        setNotices((current) => [...kept.filter((item) => !current.some((pushed) => pushed.sessionId === item.sessionId)), ...current]);
+      }
+    }, 'extra_folder_notices_read_failed');
+    return () => {
+      mounted.current = false;
+      offNotice?.();
+      offRelaunched?.();
+    };
+  }, []);
+  const dismiss = (sessionIds: readonly string[]) => {
+    setNotices((current) => current.filter((item) => !sessionIds.includes(item.sessionId)));
+    for (const sessionId of sessionIds) {
+      void reportFailure(async () => { await factoryLaunch.dismissExtraFolderUnavailable?.(sessionId); }, 'extra_folder_notice_dismiss_failed');
+    }
+  };
+  const retry = async () => {
+    setRetrying(true);
+    await reportFailure(async () => {
+      await factoryLaunch.retryExtraFolders?.();
+      const kept = await factoryLaunch.extraFoldersUnavailable?.();
+      if (mounted.current && kept) setNotices(kept);
+    }, 'extra_folders_retry_failed');
+    if (mounted.current) setRetrying(false);
+  };
+  return { notices, retrying, dismiss, retry };
+}
+
+/* An agent as a notice row names it, from the Inbox's snapshot. */
+export interface RestoreNoticeAgent {
+  readonly name: string;
+  readonly flowAgent: string;
+  readonly workItemTitle: string | null;
+  readonly projectLabel: string | null;
+  readonly projectId: string;
+}
+
+/* The notice's Project settings. It reads App's Project settings opener, so
+   it mounts only on a notice row. */
+function ProjectSettingsButton({ projectId }: { projectId: string }) {
+  const { t } = useTranslation('factoryInbox');
+  const openProjectSettings = useOpenFactoryProjectSettings();
+  return <Button size="sm" variant="default" onClick={() => openProjectSettings(projectId)}>{t('restoreCard.projectSettings')}</Button>;
+}
+
+/* What follows an agent's name on its row: why it isn't back, with Retry
+   and Project settings, or how it came back. */
+function RowEnd({ t, agent, notice, projectId, retrying, onRetry }: {
+  t: Translate;
+  agent: RestoreCardAgent | null;
+  notice: ExtraFolderUnavailable | undefined;
+  projectId: string | undefined;
+  retrying: boolean;
+  onRetry: () => void;
+}) {
+  if (notice) {
+    return <>
+      <span className="factory-restore__missing">{t('restoreCard.extraFolder', { folder: displayFolder(notice.folder, host.homeDir) })}</span>
+      <Button size="sm" variant="primary" disabled={retrying} focusableWhenDisabled onClick={onRetry}>{t('restoreCard.retry')}</Button>
+      {projectId !== undefined && <ProjectSettingsButton projectId={projectId} />}
+    </>;
+  }
+  const back = agent && backLabel(t, agent);
+  return back && <span className="factory-restore__status">
+    <Check size={14} className="factory-restore__check" aria-hidden />{back}
+  </span>;
+}
+
+function backLabel(t: Translate, agent: RestoreCardAgent): string | null {
+  if (agent.back === 'back') return t('restoreCard.back');
+  if (agent.back === 'back_idle') return t('restoreCard.backIdle');
+  return null;
+}
+
+export function RestoreCard({ noticeAgent }: {
+  /* The agent a notice names, as the Inbox's snapshot lists it. A notice
+     for an agent the snapshot doesn't list yet waits for it, unless the
+     card lists that agent. */
+  noticeAgent?: (sessionId: string) => RestoreNoticeAgent | undefined;
+}) {
+  const { t, i18n } = useTranslation('factoryInbox');
+  const [card, setCard] = useRestoreCard();
+  const { notices, retrying, dismiss: dismissNotices, retry } = useExtraFolderNotices();
+  const headerId = useId();
+  const section = useRef<HTMLElement>(null);
+  /* Set when a Retry held focus, so focus that its row's going dropped
+     moves to the Work items heading. */
+  const refocus = useRef(false);
+  useLayoutEffect(() => {
+    if (!refocus.current || retrying) return;
+    refocus.current = false;
+    const document = section.current?.ownerDocument ?? window.document;
+    if (!document.activeElement || document.activeElement === document.body) {
+      document.querySelector<HTMLElement>(WORK_ITEMS_HEADING)?.focus();
+    }
+  });
+  const onCard = new Set(card?.agents.map((agent) => agent.sessionId));
+  const shown = notices.filter((notice) => onCard.has(notice.sessionId) || noticeAgent?.(notice.sessionId));
+  if (!card && shown.length === 0) return null;
+
+  const noticeFor = (sessionId: string) => shown.find((notice) => notice.sessionId === sessionId);
+  const onRetry = () => {
+    refocus.current = section.current?.contains(section.current.ownerDocument.activeElement) ?? false;
+    void retry();
+  };
+  const dismiss = () => {
+    /* The Dismiss button goes with the card, so focus moves to the heading
+       first rather than dropping to the page. */
+    section.current?.ownerDocument.querySelector<HTMLElement>(WORK_ITEMS_HEADING)?.focus();
+    dismissNotices(shown.map((notice) => notice.sessionId));
+    if (!card) return;
+    setCard(null);
+    void reportFailure(async () => { await factoryLaunch.dismissRestoreCard?.(); }, 'restore_card_dismiss_failed');
+  };
+  const rows = [
+    ...(card?.agents ?? []).map((agent) => ({ sessionId: agent.sessionId, agent, listed: noticeAgent?.(agent.sessionId) })),
+    ...shown.filter((notice) => !onCard.has(notice.sessionId))
+      .map((notice) => ({ sessionId: notice.sessionId, agent: null, listed: noticeAgent?.(notice.sessionId) })),
+  ];
+  const header = card
+    ? t('restoreCard.header', { time: new Date(card.closedAt).toLocaleTimeString(i18n.language, { hour: 'numeric', minute: '2-digit' }), count: card.agentCount })
+    : t('restoreCard.notBack', { count: shown.length });
+  return <section ref={section} className="factory-restore" aria-labelledby={headerId}>
+    <div className="factory-restore__header">
+      <p id={headerId} className="factory-restore__title">{header}</p>
+      <button type="button" className="factory-restore__dismiss" aria-label={t('restoreCard.dismiss')} title={t('restoreCard.dismiss')}
+        onClick={dismiss}>
+        <X size={18} aria-hidden />
+      </button>
+    </div>
+    {rows.length > 0 && <ul className="factory-restore__rows">
+      {rows.map(({ sessionId, agent, listed }) => {
+        const name = agent ? { name: agent.name, flow_agent: agent.flowAgent } : { name: listed!.name, flow_agent: listed!.flowAgent };
+        const detail = agent ? agent.workItemTitle ?? agent.projectLabel : listed!.workItemTitle ?? listed!.projectLabel;
+        return <li key={sessionId} className="factory-restore__row">
+          <span className="factory-restore__name">{agentTitle(t, name)}</span>
+          {detail && <span className="factory-restore__detail">· {detail}</span>}
+          <RowEnd t={t} agent={agent} notice={noticeFor(sessionId)} projectId={listed?.projectId} retrying={retrying} onRetry={onRetry} />
+        </li>;
+      })}
+    </ul>}
+  </section>;
+}

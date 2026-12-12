@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react';
 import Ico from '../../components/Icons';
 import { Alert, Button } from '../../components/ui';
 import { copyText as copyToClipboard } from '../../lib/clipboard';
-import { fetchHealth } from '../../api';
+import { useFactoryVersion } from '../../factory/useFactoryVersion';
+import { useBackendVersions } from '../../lib/useBackendVersions';
 import { host, getVersionInfo, isElectron } from '../../../platform/host';
 import { unifiedVersion, SKEW_WARN_DAYS } from '../../../../shared/version';
 import { versionRows } from '../../lib/versionRows';
@@ -23,12 +24,6 @@ const UPDATE_CARD_CLASS =
   'border-[color-mix(in_srgb,var(--sage-500)_30%,transparent)] bg-[color-mix(in_srgb,var(--sage-500)_12%,transparent)] rounded-lg';
 const UPDATE_CARD_BODY_CLASS = 'flex flex-col gap-0.5 flex-1 min-w-[160px]';
 
-// How long one /health read may take before the Server and Agent rows say so,
-// and how soon the panel tries again (ENG-3291). The bound equals api.js's
-// SHORT_REQUEST_TIMEOUT_MS; it is restated here because the Settings tests
-// mock that module wholesale.
-export const BACKEND_VERSION_TIMEOUT_MS = 10_000;
-export const BACKEND_VERSION_RETRY_MS = 5_000;
 // What the rows show while no version has answered (keys under
 // updates.backendVersion). Copied into the details text as-is, so a bug report
 // says "Server: Unavailable" rather than a dash.
@@ -45,13 +40,20 @@ export default function UpdatesSection({
   const { t } = useTranslation('settingsSystem');
   const shortName = productName(STOCK_SHORT_NAME);
   const [versionInfo, setVersionInfo] = useState({ app: '', ui: null, source: 'web', buildKind: null });
-  // Backend (server + agent) versions, read from /health. `state` is
-  // 'loading' until the first answer, 'ok' once it has one, 'unavailable' when
-  // a read failed or ran past the bound; the rows never show a bare dash for a
-  // read that is merely slow or broken (ENG-3291).
-  const [backendVersions, setBackendVersions] = useState({ state: 'loading', server: '', anton: '' });
+  // Backend (server + agent) versions, read from /health, bounded and retried
+  // (useBackendVersions). Its `state` puts a placeholder on the rows, so they
+  // never show a bare dash for a read that is merely slow or broken.
+  const backendVersions = useBackendVersions(serverOnline);
   const serverVersion = backendVersions.server;
   const antonVersion = backendVersions.anton;
+  /* The sidecar's Factory API version: null until the first answer, then
+     the shared read's result (useFactoryVersion), which the Factory group in
+     Settings' nav reads too. Kept apart from backendVersions: a cowork-server
+     without Factory routes answers its route with a 404, which puts only the
+     Factory row on its dash, and a failed read marks only the Factory row
+     unavailable. Neither marks Server and Agent unavailable or starts the
+     /health retry. */
+  const { result: factoryVersion } = useFactoryVersion();
   const [showVersionDetails, setShowVersionDetails] = useState(false);
   // 'idle' | 'copied' | 'failed' — 'failed' surfaces feedback when the
   // clipboard helper's fallback chain (see lib/clipboard.js) also fails,
@@ -92,52 +94,6 @@ export default function UpdatesSection({
       .catch(() => { });
     return () => { cancelled = true; };
   }, []);
-  // Backend (server + agent) versions come from /health, which is only
-  // reachable when the backend is up. Re-read whenever the section mounts and
-  // the backend is online, so versions populate after a cold open or a
-  // start/restart from the Backend section instead of staying blank.
-  //
-  // The read is bounded and retried while the panel is open (ENG-3291). On
-  // 6 October one hung request left the rows at a dash for the whole session:
-  // the sidecar's connection pool was full, `fetchHealth` has no timeout of
-  // its own, and the effect never ran again. Now a read that fails or exceeds
-  // the bound marks the rows unavailable and tries again a few seconds later,
-  // until one answers.
-  useEffect(() => {
-    if (!serverOnline) {
-      // A stopped backend has no versions to read. Say so, rather than
-      // leaving the rows on the initial "Loading…" for as long as it is down.
-      setBackendVersions((prev) => ({ ...prev, state: 'unavailable' }));
-      return undefined;
-    }
-    let cancelled = false;
-    let retry = null;
-    const read = async () => {
-      let timer = null;
-      const timeout = new Promise((resolve) => {
-        timer = setTimeout(() => resolve({ status: 'timeout' }), BACKEND_VERSION_TIMEOUT_MS);
-      });
-      const health = await Promise.race([
-        fetchHealth({ timeoutMs: BACKEND_VERSION_TIMEOUT_MS }).catch(() => null),
-        timeout,
-      ]);
-      clearTimeout(timer);
-      if (cancelled) return;
-      const server = health?.server_version || '';
-      const anton = health?.anton_version || '';
-      if (server || anton) {
-        setBackendVersions({ state: 'ok', server, anton });
-        return;
-      }
-      setBackendVersions((prev) => ({ ...prev, state: 'unavailable' }));
-      retry = setTimeout(read, BACKEND_VERSION_RETRY_MS);
-    };
-    read();
-    return () => {
-      cancelled = true;
-      clearTimeout(retry);
-    };
-  }, [serverOnline]);
 
   const handleCheckForUpdates = async () => {
     if (checkingUpdates || applyingUpdate) return;
@@ -204,9 +160,16 @@ export default function UpdatesSection({
               ? (BACKEND_VERSION_PLACEHOLDER[backendVersions.state] ? t(BACKEND_VERSION_PLACEHOLDER[backendVersions.state]) : '—')
               : '—';
             const rows = versionRows({
-              versionInfo, bakedVersion: baked, serverVersion, antonVersion,
+              versionInfo, bakedVersion: baked, serverVersion, antonVersion, factoryVersion,
               shellTooOld, osCappedMacosMajor: osCappedNotice ? shellSupport.macosMajor : null,
               backendPlaceholder,
+              /* A failed Factory read says so on web too, where a dash would
+                 read as a cowork-server without Factory routes. So does a
+                 read still on its way after /health has answered. */
+              factoryPlaceholder: t(BACKEND_VERSION_PLACEHOLDER.unavailable),
+              factoryPendingPlaceholder: backendVersions.state === 'ok'
+                ? t(BACKEND_VERSION_PLACEHOLDER.loading)
+                : backendPlaceholder,
             });
             const copyText = rows.map(([k, v]) => `${k}: ${v}`).join('\n');
             return (

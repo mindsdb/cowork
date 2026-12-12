@@ -301,7 +301,7 @@
       "queued": "En attente",
       "remove": "Retirer la pièce jointe"
     },
-    "claudeCodeNotDetected": "Claude-Code — introuvable sur cet ordinateur",
+    "claudeCodeNotDetected": "Claude Code n’est pas installé sur cet ordinateur",
     "model": {
       "operatorDefaultTitle": "Utilise le modèle défini par votre opérateur",
       "routerTitle": "Redirige automatiquement vers le modèle configuré pour ce compte",
@@ -358,7 +358,7 @@
       "fixed": "Le projet est fixé pour cette tâche",
       "none": "Aucun projet"
     },
-    "chooseHarness": "Choisir l’environnement d’exécution",
+    "agents": "Agents",
     "voiceCall": "Mode vocal",
     "dictation": {
       "start": "Dicter",
@@ -405,9 +405,37 @@
     }
   },
   "codingTerminal": {
+    "close": "Fermer le terminal",
+    "closeFailed": "Cowork n’a pas pu fermer ce terminal. Réessayez.",
+    "relaunchMindsHub": "Relancer sur MindsHub",
+    "wrongOrg": "Claude sur MindsHub fonctionne uniquement dans une organisation qui y a accès. Passez à cette organisation pour l’utiliser.",
+    "wrongKeyOrg": "Votre clé API MindsHub enregistrée appartient à une autre organisation. Claude sur MindsHub nécessite une clé de l’organisation qui y a accès.",
+    "retrying": "Impossible de vérifier l’accès à MindsHub. Nouvelle tentative en cours.",
+    "accessEnded": "Votre accès à MindsHub a pris fin. Relancez la tâche avec votre propre connexion.",
+    "accessEndedRestart": "Le service local de Cowork a redémarré, l’accès à MindsHub de cet onglet a donc pris fin. Relancez sur MindsHub pour continuer.",
+    "managedLogin": "Des paramètres Claude Code de cet ordinateur ou de ce projet imposent une connexion ou un fournisseur précis. Relancez la tâche avec votre propre connexion.",
+    "mintFailed": "Cowork n’a pas pu obtenir de jeton de session auprès de son proxy local. Relancez la tâche avec votre propre connexion ou réessayez.",
+    "missingModel": "Aucun modèle MindsHub utilisable n’est enregistré pour cette tâche. Relancez la tâche avec votre propre connexion.",
+    "mindsHubResumed": "La conversation enregistrée a repris sur MindsHub.",
+    "mindsHubNew": "Une nouvelle conversation a démarré sur MindsHub, car aucune conversation enregistrée n’a été trouvée.",
+    "mindsHubProject": "La tâche a redémarré sur MindsHub dans le dossier du projet, car elle n’a pas d’arbre de travail.",
     "unavailable": "Le terminal intégré n’est pas disponible dans cette version.",
     "couldNotStart": "Impossible de démarrer Claude Code.",
-    "exited": "Claude Code s’est arrêté (code {code})."
+    "updateDesktop": "Mettez à jour l’application de bureau pour relancer cette tâche avec votre propre connexion.",
+    "oldClaudeCode": "Claude Code {version} ne peut pas rouvrir une conversation enregistrée. Mettez à jour Claude Code vers la version {minimum} ou ultérieure, puis relancez la tâche.",
+    "notInstalled": "Cowork ne trouve pas Claude Code sur cet ordinateur. Installez-le, puis relancez la tâche.",
+    "recordUnreadable": "Cowork ne peut pas lire son registre des sessions Claude Code, {path}. Déplacez ce fichier ailleurs, et la prochaine relance créera un nouveau registre.",
+    "timedOut": "Claude Code a mis trop de temps à démarrer. Réessayez de relancer la tâche.",
+    "hostExited": "Le terminal s’est arrêté avant le démarrage de Claude Code. Réessayez de relancer la tâche.",
+    "stopped": "La relance s’est arrêtée avant le démarrage de Claude Code.",
+    "prepareFailed": "Cowork n’a pas pu préparer la relance.",
+    "hostError": "Le terminal n’a pas pu démarrer Claude Code.",
+    "exited": "Claude Code s’est arrêté (code {code}).",
+    "relaunchOwn": "Relancer avec votre propre connexion",
+    "relaunchOwnHint": "Lance votre propre Claude Code dans le dossier de cette tâche, avec votre propre connexion et vos réglages.",
+    "noticeResumed": "Relancé avec votre propre connexion Claude Code, dans la conversation enregistrée.",
+    "noticeNewNoTranscript": "Relancé avec votre propre connexion Claude Code dans une nouvelle conversation, car aucune conversation enregistrée n’a été trouvée.",
+    "noticeNewProjectFolder": "Relancé avec votre propre connexion Claude Code dans une nouvelle conversation, dans le dossier du projet, car cette tâche n’a pas de worktree."
   },
   "turnActions": {
     "copy": "Copier",

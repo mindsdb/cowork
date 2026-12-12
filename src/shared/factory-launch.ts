@@ -1,0 +1,482 @@
+/*
+ * What the window and desktop main share about a Claude Code or Codex agent
+ * that a go launches in a Cowork tab: the launch's answer, the agent's Terminal output
+ * and the preload's `factoryLaunch` member. src/main/factory/launcher.ts makes
+ * the launch; the agent's page is in src/renderer/cowork/factory/agent/.
+ */
+
+import {
+  REFUSAL_CODES, WORKTREE_CALL_FAILURES, type WorktreeAuthority, type WorktreeCall, type WorktreeCallFailure, type WorktreeOpening,
+  type WorktreePreview, type WorktreeRefusalCode, type WorktreeTarget,
+} from './factory-worktree';
+import type { BranchCheckAnswer, BranchRefusal, BranchTarget } from './factory-branch';
+import {
+  LAUNCH_FAILED_REASONS, RELAUNCH_REFUSALS, type CoordinatorProposalLink, type FactoryProposalStart, type FlowAgent, type GoRefusal,
+  type HostedHarness, type LaunchFailedReason, type MemoryLevel, type RelaunchIntent, type RelaunchRefusal,
+} from './factory-contract';
+import type { LaunchCheck, LaunchCheckContext } from './factory-launch-checks';
+import type { PermissionReading, PermissionReadRequest } from './factory-permission';
+
+/* Why a launch started nothing. */
+export type SetupAction = 'retry' | 'start_anyway';
+
+/* A next-agent ask's Start, with a hand-off's edited start line. A coordinator
+   proposal's card that starts the hand-off names that proposal and sends the
+   start line it shows. */
+export type LaunchAnswer = FactoryProposalStart & {
+  readonly start_line?: string;
+  readonly coordinator_proposal?: CoordinatorProposalLink;
+};
+
+export interface LaunchOptions {
+  /** The exact click to record after Git succeeds, or a read-only resume of its recorded branch. */
+  readonly branchApproval?: LaunchAnswer | 'approved';
+  /** Main re-reads the approved opening for this work item before preparing its worktrees. */
+  readonly engineWorkItemId?: string;
+  readonly expectedOpenedSeq?: number;
+  /* A writer's opening and the agent it takes the branch's folder from. */
+  readonly worktree?: WorktreeTarget;
+  readonly acknowledgedWarnings?: readonly LaunchCheck[];
+  /* The context the window ran the checks with, so the go runs them the same way. */
+  readonly checkContext?: LaunchCheckContext;
+  /* The work item's branch, for an agent whose first start makes it. Desktop
+     main makes it after the checks and before the go check. */
+  readonly branch?: BranchTarget;
+  /* The hosted harness the go's pick names, so the checks look for its CLI.
+     Absent means Claude Code. The sidecar refuses a go whose pick differs. */
+  readonly harness?: HostedHarness;
+  /* A Codex tab's repository checkouts (CodexCheckout). Desktop main reads
+     Codex's config for them before the go: one Codex doesn't trust refuses
+     the launch, and one with no entry is a warning the window
+     acknowledges. */
+  readonly codexCheckouts?: readonly CodexCheckout[];
+}
+
+/* A repository checkout a Codex tab's launch names before the go, as the
+   Project names it or as a next-agent ask's agent_folder does. With one
+   checkout, desktop main reads Codex's config as the spawn will
+   (codexFirstRead() in launcher.ts). */
+export interface CodexCheckout {
+  /* The checkout's folder (isCheckoutPath). */
+  readonly path: string;
+  /* The ref the go makes the agent's worktree at: agent_folder's base_ref,
+     or the base branch of the repository the go makes it from. null when
+     the go works in `path` itself, as an in-place writer does and as a
+     checkout with no remote runs, or the window doesn't know the ref. */
+  readonly baseRef: string | null;
+  /* Whether the go copies into that worktree the ignored files the
+     checkout's .worktreeinclude lists, as it does for a work item's agent
+     and never for the coordinator. false with no baseRef. */
+  readonly includeCopy: boolean;
+}
+
+/* The most checkouts a launch or a preflight names, and the longest path. */
+export const CODEX_CHECKOUTS_MAX = 64;
+const CHECKOUT_PATH_MAX_CHARS = 4096;
+
+/* A repository checkout's folder as a Project stores it, which the sidecar
+   expands with Python's expanduser() before it makes a worktree there: an
+   absolute path, or `~` or a path under `~/`, with no `..` segment. */
+export function isCheckoutPath(value: unknown): value is string {
+  if (typeof value !== 'string' || value.length > CHECKOUT_PATH_MAX_CHARS || value.includes('\0')) return false;
+  if (!value.startsWith('/') && value !== '~' && !value.startsWith('~/')) return false;
+  return !value.split('/').includes('..');
+}
+
+export type HeldSetup = { readonly code: 'setup_failed'; readonly output: string; readonly timedOut: boolean };
+
+/* The branch route made no branch, so the go stays unused and the ask shows
+   why. Start stays off while the refusal holds it (branchRefusalHoldsStart);
+   otherwise Start tries again. */
+export type HeldBranch = { readonly code: 'branch_refused'; readonly refusal: BranchRefusal };
+
+export type LaunchRefusal =
+  | HeldSetup
+  | HeldBranch
+  | { readonly code: 'row_pending'; readonly sessionId: string }
+  /* The call came from a subframe or another window. */
+  | { readonly code: 'not_main_frame' }
+  /* A launch of this ask is already running. */
+  | { readonly code: 'launch_running' }
+  /* A check refused, or the sidecar isn't ready: the Start box or the ask
+     shows these checks, and Start stays off. */
+  | { readonly code: 'checks'; readonly checks: readonly LaunchCheck[] }
+  /* The sidecar answered no for this go. */
+  | { readonly code: 'go_refused'; readonly go: GoRefusal }
+  /* The go check got no yes from the sidecar this app started: no answer, a
+     refusal of the call itself, or a sidecar that isn't proven. */
+  | { readonly code: 'go_unanswered' }
+  /* A step after the go check's yes failed; the ask stays open with this. */
+  | { readonly code: 'launch_failed'; readonly reason: LaunchFailedReason }
+  /* The spawn's own read of the user's Codex config refused these checks
+     after the go check's yes, as a folder Codex doesn't trust: nothing
+     started, the sidecar reopened the ask, and Start makes a new go. */
+  | { readonly code: 'spawn_checks'; readonly checks: readonly LaunchCheck[] }
+  /* One of the Project's extra folders is missing, can't be read, or moved,
+     and `folder` names it: the sidecar's go check refused, and the ask
+     stays open, or desktop main's own check right before the spawn did, and
+     the sidecar reopens the ask with launch_failed's reason. Only the window
+     hears the folder. */
+  | { readonly code: 'extra_folder_unavailable'; readonly folder: string }
+  /* The agent Start would take the branch's folder from is working, or its
+     user just pressed Enter: nothing started, and Start tries again later. */
+  | { readonly code: 'worktree_busy' };
+
+export type LaunchResult =
+  | { readonly ok: true; readonly agent: FactoryAgentInfo }
+  | { readonly ok: false; readonly refusal: LaunchRefusal };
+
+/* A refusal that leaves the ask's go in place: a held setup, a tab row the
+   sidecar hasn't confirmed yet, a check that refused before the go check, or
+   a work item branch desktop main couldn't make.
+   The next click launches the same ask again with the pick its go recorded,
+   so a Start surface freezes its picks until then. */
+export function isHeldRefusal(refusal: LaunchRefusal): boolean {
+  return refusal.code === 'setup_failed' || refusal.code === 'row_pending' || refusal.code === 'checks'
+    || refusal.code === 'branch_refused' || refusal.code === 'worktree_busy';
+}
+
+/* End agent's outcome. `not_found`: the sidecar holds no agent with that id.
+   `close_check_changed`: the asks the end would withdraw differ from the ones
+   the confirm sent, so nothing ended, and the window reads the check again.
+   `failed`: the sidecar refused, or gave no answer even when main asked a
+   second time. A post that got no answer may still be recorded, so the end
+   may land later. Ending again is safe: an agent already ended answers ok. */
+export type EndAgentResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: 'not_found' | 'failed' | 'close_check_changed' };
+
+export type FactoryAgentInfo = HostedAgentInfo | EngineAgentInfo;
+
+export interface EngineAgentInfo {
+  readonly harness: 'codex_engine';
+  readonly sessionId: string;
+  readonly workItemId: string | null;
+  readonly flowAgent: string;
+  readonly name?: string;
+}
+
+/* What the agent's page shows above Terminal. */
+export interface HostedAgentInfo {
+  /* Absent from an older shell's receipts, which ran only Claude Code. */
+  readonly harness?: HostedHarness;
+  /* A Codex tab's trust step: Codex opened with Cowork's hook definitions
+     and no start line. The Terminal shows the trust line with Start again,
+     running or exited, and never Resume. */
+  readonly trustStep?: boolean;
+  /* A trust step whose Codex lists none of Cowork's hooks, as when its
+     hooks are turned off: the trust line says to turn them on, since Codex
+     offers no trust to pick. */
+  readonly hooksNotListed?: boolean;
+  /* A Codex tab whose folder holds no Cowork rules (codex-rules.ts), as a
+     Project's own folder: Codex asks before no git push or GitHub write
+     there, so the trust line promises none. */
+  readonly noWriteAsks?: boolean;
+  /* A trust step desktop main opened in place of a restore's or Resume's
+     `codex resume`: its Start again resumes the conversation, and no start
+     line waits behind it, so the trust line says so. */
+  readonly resumesConversation?: boolean;
+  /* A Codex tab relaunched into Codex's picker, as a restore or Resume with
+     no conversation id: the go's start line (the relaunch's pick_hint), which
+     the agent's own conversation starts with. The Terminal shows it with
+     Copy, so the user can paste it when the picker lists no conversation that
+     starts with it. null on every other Codex relaunch, and absent on a go
+     and on Claude Code. */
+  readonly pickHint?: string | null;
+  readonly sessionId: string;
+  /* Older shells omit the launch sequence from their Terminal receipts. */
+  readonly launchSeq?: number;
+  readonly name: string;
+  readonly flowAgent: string;
+  /* null for the coordinator, which works on no work item. */
+  readonly workItemId: string | null;
+  /* `claude --version` or `codex --version` at the go, or null when it gave none. */
+  readonly cliVersion: string | null;
+  /* null: the harness default. */
+  readonly model: string | null;
+  readonly effort: string | null;
+  readonly ultracode: boolean;
+  /* The mode the process starts in: the go's pick, else the defaultMode
+     Claude Code applies from the settings files (effectiveClaudeMode() in
+     factory-permission.ts), else null for Claude Code's built-in default. */
+  readonly permissionMode: string | null;
+  /* The agent's working folder. */
+  readonly cwd: string;
+  /* The commit a detached worktree sits at, or null for a Project's folder. */
+  readonly commit: string | null;
+  readonly setupOutput?: string;
+  readonly running: boolean;
+  readonly exitCode: number | null;
+  /* The process exited without Cowork asking, and the agent was not ended,
+     so its page offers Resume. Absent on an older shell. */
+  readonly resumable?: boolean;
+}
+
+/* One agent the quit dialog names: its kind, with its work item's title, or
+   the coordinator's project label. */
+export interface QuitAskAgent {
+  readonly flowAgent: FlowAgent;
+  readonly name: string;
+  readonly workItemTitle: string | null;
+  readonly projectLabel: string | null;
+}
+
+/* The running hosted agents a quit ends: each agent that comes back at the
+   next open, by name, and how many stay stopped. */
+export interface QuitAskAgents {
+  readonly agents: readonly QuitAskAgent[];
+  /* Running agents the restore leaves down, as a Stopped agent, which comes
+     back only on a Resume. */
+  readonly stoppedCount: number;
+}
+
+/* Main's question before a quit while hosted agents run. The window says it
+   drew the dialog with `quitAskShown` and answers it with `answerQuit`, both
+   by id. */
+export interface QuitAsk extends QuitAskAgents {
+  readonly id: string;
+}
+
+/* Whether a restore after an unexpected close brought the agent back, and
+   whether it came back idle. */
+export type RestoreCardBack = 'back' | 'back_idle' | 'not_back';
+
+export interface RestoreCardAgent {
+  readonly sessionId: string;
+  readonly name: string;
+  readonly flowAgent: FlowAgent;
+  readonly workItemTitle: string | null;
+  readonly projectLabel: string | null;
+  readonly back: RestoreCardBack;
+}
+
+/* The card at the top of the work items list after Cowork closed
+   unexpectedly, until the user dismisses it. */
+export interface RestoreCard {
+  /* ISO 8601: when the last run closed. */
+  readonly closedAt: string;
+  readonly agentCount: number;
+  readonly agents: readonly RestoreCardAgent[];
+}
+
+/* Why a write to the sidecar got no answer that says what it wrote. An
+   `unanswered` write may have been written: a timeout, a lost connection, a
+   sidecar that restarted meanwhile, a body that couldn't be read, or a 5xx.
+   An `unavailable` one wrote nothing: a refused connection, a redirect, or
+   another status. */
+export const WRITE_UNANSWERED_REASONS = ['transport', 'timeout', 'unreadable', 'restarted', 'server_error'] as const;
+export type WriteUnansweredReason = (typeof WRITE_UNANSWERED_REASONS)[number];
+export const WRITE_UNAVAILABLE_REASONS = ['unreachable', 'redirect', 'status'] as const;
+export type WriteUnavailableReason = (typeof WRITE_UNAVAILABLE_REASONS)[number];
+
+/* Why the sidecar's relaunch launched nothing (relaunchNoReason in
+   launch-client.ts). */
+export type RelaunchNoReason =
+  | RelaunchRefusal | 'stale_launch' | 'sidecar_untrusted'
+  | `relaunch_unanswered_${WriteUnansweredReason}` | `relaunch_unavailable_${WriteUnavailableReason}`;
+
+/* Why the restore route left a relaunch's missing folder missing: the
+   `error` of its refusal, or why its call got no answer desktop main can use
+   (WorktreesFailure in src/main/factory/worktrees.ts). */
+export type RestoreRouteFailure = `restore_${WorktreeRefusalCode | WorktreeCallFailure}`;
+
+/* Why a Resume, or a restore, launched nothing: the sidecar's no, the
+   restore route's, a launch step that failed, a folder that couldn't be
+   read, a process that exited as it started, or desktop main's own refusal.
+   A relaunch's failure log names it (relaunch_reason in diagnostics.ts). */
+export const RESUME_FAILURES = [
+  ...RELAUNCH_REFUSALS, 'stale_launch', 'sidecar_untrusted',
+  ...WRITE_UNANSWERED_REASONS.map((reason) => `relaunch_unanswered_${reason}` as const),
+  ...WRITE_UNAVAILABLE_REASONS.map((reason) => `relaunch_unavailable_${reason}` as const),
+  ...[...REFUSAL_CODES, ...WORKTREE_CALL_FAILURES].map((error) => `restore_${error}` as const),
+  ...LAUNCH_FAILED_REASONS, 'folder_unreadable',
+  'unavailable', 'running', 'cleanup_pending', 'checks', 'ended', 'superseded', 'exited',
+  'not_main_frame', 'not_found',
+  /* Start again on a running trust step whose Codex doesn't trust Cowork's
+     hooks, lists none of them, or couldn't say. */
+  'hooks_untrusted', 'hooks_not_listed', 'hooks_unread',
+] as const;
+export type ResumeFailure = (typeof RESUME_FAILURES)[number];
+
+/* Resume's outcome. `reason` says why nothing launched. A relaunch that one
+   of the Project's extra folders stopped, by the sidecar's refusal or by
+   desktop main's own check, names that folder, or null when the sidecar's
+   refusal named none it could read. */
+export type ResumeResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: Exclude<ResumeFailure, 'extra_folder_unavailable'> }
+  | { readonly ok: false; readonly reason: 'extra_folder_unavailable'; readonly folder: string | null };
+
+/* A relaunch that one of the Project's extra folders stopped, as a restore
+   at the start, which opens no page. Desktop main keeps the newest one per
+   agent, in the store it belongs to, until the agent starts again, ends, or
+   the window dismisses it. */
+export interface ExtraFolderUnavailable {
+  readonly sessionId: string;
+  readonly folder: string;
+}
+
+/* The relaunch intents a Codex tab's Start again sends. `start_again` sends
+   the go's start line, which the launch still owes after a go's trust step
+   or a Start again whose start line no process received. `resume` resumes
+   the conversation after a trust step desktop main opened in place of a
+   restore's, Resume's or Reopen's `codex resume`, which owes no start
+   line. */
+export const START_AGAIN_INTENTS = ['start_again', 'resume'] as const satisfies readonly RelaunchIntent[];
+export type StartAgainIntent = (typeof START_AGAIN_INTENTS)[number];
+
+/* Start again on an agent this run holds no tab of, as after a restart. The
+   window reads both fields off the agent's row (stoppedStartAgain() in
+   src/renderer/cowork/factory/inbox/inboxModel.ts): `launchSeq` is the
+   newest launch it names (InboxAgent.launch_seq), and `intent` is the one
+   that launch needs, `start_again` while it owes its start line
+   (InboxAgent.owes_start_line) and `resume` otherwise. The sidecar refuses
+   either intent on a launch that doesn't take it. */
+export interface StartAgainRow {
+  readonly launchSeq: number;
+  readonly intent: StartAgainIntent;
+}
+
+/* A terminal's size in cells. */
+export interface TerminalSize {
+  readonly cols: number;
+  readonly rows: number;
+}
+
+export interface TerminalChunk {
+  readonly seq: number;
+  readonly data: string;
+  /* The pty's size when the program wrote the chunk, so a view that replays
+     it draws it at the size it was drawn for. Absent from a source that
+     doesn't track it. */
+  readonly size?: TerminalSize;
+}
+
+export interface TerminalPage {
+  readonly items: readonly TerminalChunk[];
+  /* The oldest seq still held. */
+  readonly firstSeq: number;
+  /* The newest seq, 0 before any output; the live stream continues after it. */
+  readonly nextSeq: number;
+  readonly status: 'running' | 'exited';
+  readonly exitCode: number | null;
+}
+
+/* Where hosted agents run: Apple silicon Macs. The preload's
+   supportsHostedClaude tells the window, and desktop main answers the
+   permission read only here. */
+export function hostedAgentsRun(platform: string, arch: string): boolean {
+  return platform === 'darwin' && arch === 'arm64';
+}
+
+/* The preload's `factoryLaunch` member. Every call answers only the main
+   window's top-level frame. */
+export interface FactoryLaunchBridge {
+  supportsHostedClaude(): boolean;
+  /** Absent on an older preload. */
+  supportsEngine?(): boolean;
+  readMemory(): Promise<FactoryMemoryReading | null>;
+  /* The user's own permission setting for the next-agent ask's harness, read
+     from the user's files at each call, or null where hosted agents can't
+     run. A shell from before the permission line answers null. */
+  readPermission(request: PermissionReadRequest): Promise<PermissionReading | null>;
+  /* The checks for a hosted agent on `harness` (Claude Code when absent),
+     run when the Start box or the next-agent ask opens. A Codex tab's
+     `checkouts` add the checks of Codex's config for them
+     (LaunchOptions.codexCheckouts); an older shell reads none. */
+  preflight(harness?: HostedHarness, checkouts?: readonly CodexCheckout[]): Promise<readonly LaunchCheck[]>;
+  /* The checks that depend on the project and agent a card starts. A shell
+     from before them has none. */
+  projectChecks?(context: LaunchCheckContext): Promise<readonly LaunchCheck[]>;
+  /* Launches from the sidecar’s go. A branch approval first records the exact click in the branch transaction. */
+  launch(askId: string, setupAction?: SetupAction, options?: LaunchOptions): Promise<LaunchResult>;
+  /* The ask's held setup, or the branch refusal its last start got, so a
+     card that remounts still shows it. */
+  heldSetup(askId: string): Promise<HeldSetup | HeldBranch | null>;
+  /* Whether the work item's branch name is free in each of its repositories,
+     asked while the next-agent ask shows. An older shell answers
+     `unavailable`. */
+  checkBranch(target: BranchTarget): Promise<BranchCheckAnswer>;
+  /* The branch folder's holder, uncommitted files and ports for a writer's
+     opening, as the sidecar reads them now. */
+  previewWorktree(opening: WorktreeOpening): Promise<WorktreeCall<WorktreePreview>>;
+  /* Whether a writer may use its branch's folder now. */
+  worktreeAuthority(sessionId: string): Promise<WorktreeCall<WorktreeAuthority>>;
+  /* Takes the branch's folder back for a stopped writer from `expectedHolder`. */
+  reacquireWorktree(sessionId: string, expectedHolder: string | null): Promise<WorktreeCall<true>>;
+  /* Ends the agent for good, after the user's confirm: the sidecar records
+     the end and withdraws its asks, then main stops a hosted agent's process.
+     `askIds` are the open asks the confirm named, which the sidecar compares
+     with the asks the end would withdraw. null ends without that comparison,
+     after a close check that failed and a confirm that said every open ask
+     closes. */
+  endAgent(sessionId: string, askIds: readonly string[] | null): Promise<EndAgentResult>;
+  /* Saves the terminal's visibility without stopping its process. */
+  setVisible(sessionId: string, visible: boolean): Promise<void>;
+  /* Running agents and retained finished terminals in the current store. */
+  agents(): Promise<readonly HostedAgentInfo[]>;
+  /** Interrupt one agent, or every agent in the current store. */
+  stopNow(sessionId: string, force?: boolean, interruptPending?: boolean): Promise<boolean>;
+  stopAllNow(): Promise<boolean>;
+  /* The buffered output after `after`, or null for an unknown agent. */
+  page(sessionId: string, after: number): Promise<TerminalPage | null>;
+  write(sessionId: string, data: string, launchSeq?: number): void;
+  resize(sessionId: string, cols: number, rows: number): void;
+  /* Each returns its unsubscribe. */
+  onData(callback: (sessionId: string, chunk: TerminalChunk) => void): () => void;
+  /* `resumable`: the process exited without Cowork asking, and an older
+     shell omits it. */
+  onExit(callback: (sessionId: string, exitCode: number | null, resumable?: boolean) => void): () => void;
+  /* A go launched an agent: the window opens its page. */
+  onOpened(callback: (agent: HostedAgentInfo) => void): () => void;
+  /* The members below are absent on an older shell, so the window calls
+     them with `?.`. Resume relaunches an agent whose process exited without
+     Cowork asking, in the same Terminal. */
+  resumeAgent?(sessionId: string): Promise<ResumeResult>;
+  /* Start again after a Codex tab's trust step: once Codex trusts Cowork's
+     hooks, stops the trust process and starts the agent with its start line,
+     or resumes it, in the same Terminal. While Codex doesn't, it answers
+     hooks_untrusted, hooks_not_listed or hooks_unread and leaves the trust
+     step open. When this run holds no tab of the agent, as after a restart,
+     `row` names the launch the agent row reads and the intent that row
+     needs (StartAgainRow), and desktop main relaunches that launch with
+     that intent. An older shell reads no row and answers not_found. */
+  startAgain?(sessionId: string, row?: StartAgainRow): Promise<ResumeResult>;
+  /* The restore card for the current store, or null when none shows. */
+  restoreCard?(): Promise<RestoreCard | null>;
+  /* Closes the card until Cowork closes unexpectedly again. */
+  dismissRestoreCard?(): Promise<void>;
+  onRestoreCard?(callback: (card: RestoreCard | null) => void): () => void;
+  /* Main asks before a quit while hosted agents run. */
+  onQuitAsk?(callback: (ask: QuitAsk) => void): () => void;
+  /* Main withdraws the ask with this id: the quit went on, as when the
+     window never said it drew the dialog, or the window answered it. */
+  onQuitAskClosed?(callback: (id: string) => void): () => void;
+  /* A relaunch that opened no page, as a restore at the start, has its row
+     confirmed: a page already open for the session reads the agent again. */
+  onRelaunched?(callback: (sessionId: string) => void): () => void;
+  /* The relaunches of the current store that a Project's extra folder
+     stopped, newest per agent, so a window that opens after the restore
+     still shows them. */
+  extraFoldersUnavailable?(): Promise<readonly ExtraFolderUnavailable[]>;
+  /* Drops the agent's notice until a relaunch is stopped again. */
+  dismissExtraFolderUnavailable?(sessionId: string): Promise<void>;
+  /* The notice's Retry: a new restore pass for the current store, which
+     brings back each agent still restorable and leaves every running one
+     alone. An agent whose folder is still missing gets its notice again. */
+  retryExtraFolders?(): Promise<void>;
+  /* A relaunch, as a restore at the start, was stopped by one of the
+     Project's extra folders. */
+  onExtraFolderUnavailable?(callback: (notice: ExtraFolderUnavailable) => void): () => void;
+  /* Tells main the dialog for the quit ask with this id is drawn, so the
+     quit waits for its answer. */
+  quitAskShown?(id: string): Promise<void>;
+  /* Answers the quit ask with this id: true quits, false cancels. */
+  answerQuit?(id: string, quit: boolean): Promise<void>;
+}
+
+export interface FactoryMemoryReading {
+  readonly level: MemoryLevel;
+  /** The amount of swap in use with the unit sysctl reported, such as 512.00M. */
+  readonly swap: string;
+}

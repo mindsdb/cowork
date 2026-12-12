@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import Ico from '../components/Icons';
 import ModelSelect from '../components/ModelSelect';
@@ -7,10 +7,13 @@ import { Alert } from '../components/ui/Alert';
 import Badge from '../components/ui/Badge';
 import Checkbox from '../components/ui/Checkbox';
 import { Collapsible } from '../components/ui/Collapsible';
+import type { PendingExtraFoldersSave } from '../factory/projectSettings/FactoryProjectExtraFoldersRow';
+import { FactoryProjectKindsRow } from '../factory/projectSettings/FactoryProjectKindsRow';
 import { Field, FieldSet } from '../components/ui/Field';
 import Input, { Textarea } from '../components/ui/Input';
 import Select from '../components/ui/Select';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '../components/ui/Modal';
+import { rowsMissingBranch } from '../components/project/repositoryRules';
 import type { ConnectorConnection } from '../api';
 import {
   buildModelPickerOptions,
@@ -22,6 +25,8 @@ import {
   codingApi,
   type CodeComputer,
   type CodeProject,
+  type CodeProjectUpdate,
+  type CodingRequestError,
   type PermissionMode,
   type PlaybookStatus,
   type ProjectCommand,
@@ -31,28 +36,22 @@ import {
   ReasoningEffort,
   type WorkspaceMode,
 } from './api';
-import { formatCommandLine, parseCommandLine } from './commandLine';
 import { DEFAULT_CODING_AGENT_MODEL, preferredCodingModel } from './defaults';
 import { isPermissionMode, permissionOptions } from './permissions';
 import { DEFAULT_WORKSPACE_MODE_VALUE, isWorkspaceMode, projectWorkspaceModeOptions, offersWorkspaceChoice } from './workspaceMode';
 import { MODEL_DEFAULT_VALUE, effortLevelsFor, projectEffortOptions } from './reasoning';
 import { parseEnvironmentVariables, parsePortNames } from './projectDefaults';
 import { ProjectConnectedTools } from './ProjectConnectedTools';
-import { ProjectResourcesEditor } from './ProjectResourcesEditor';
+import { applyCommandDrafts, ProjectResourcesEditor } from './ProjectResourcesEditor';
 import { ProjectSkillSelector } from './ProjectSkillSelector';
 import { openCodePath, openCodeRepository } from './shellLinks';
 import { useCodingCatalog, type CodingCatalog } from './useCodingCatalog';
-import { useSkillLibrary } from './useSkillLibrary';
+import { SkillScopeContext, useSkillLibrary } from './useSkillLibrary';
 import { useTranslation } from '../../lib/i18n';
 
 const supportedProviders = new Set(['github', 'linear']);
 
 type CommandPhase = ProjectCommand['phase'];
-
-function command(id: string, phase: CommandPhase): ProjectCommand {
-  const labels: Record<CommandPhase, string> = { setup: 'Set up', validate: 'Validate', run: 'Run' };
-  return { id, label: labels[phase], argv: [], phase };
-}
 
 function repositoryLabel(repository: string): string {
   const normalized = repository.replace(/[\\/]+$/, '').replace(/\.git$/i, '');
@@ -61,40 +60,60 @@ function repositoryLabel(repository: string): string {
 
 export function ProjectSettingsModal({
   open,
+  unified = false,
   suspended = false,
   project,
   connections,
   busy,
   onClose,
   onSave,
+  onReload,
+  connectorWrite,
   onOpenConnectors = () => {},
   onOpenSkills = () => {},
+  onOpenProjectKinds,
   defaultEngineId = 'codex',
   defaultModel = DEFAULT_CODING_AGENT_MODEL,
   models = [],
   modelMeta = {},
   catalog,
+  requireBaseBranch = false,
+  cloneRepositories = false,
+  baseBranchPlaceholder,
 }: {
   open: boolean;
+  unified?: boolean;
   suspended?: boolean;
   project: CodeProject | null;
   connections: ConnectorConnection[];
   busy: boolean;
   onClose: () => void;
-  onSave: (values: Partial<CodeProject> & Pick<CodeProject, 'name' | 'resources'>) => Promise<CodeProject>;
+  onSave: (values: CodeProjectUpdate & Pick<CodeProject, 'name' | 'resources'>) => Promise<CodeProject>;
+  onReload?: () => Promise<void>;
+  connectorWrite?: { projectId: string; from: string; to: string };
   onOpenConnectors?: () => void;
   onOpenSkills?: () => void;
+  onOpenProjectKinds?: (projectId: string) => void;
   defaultEngineId?: string;
   defaultModel?: string;
   models?: ModelPickerSource[];
   modelMeta?: ModelPickerMeta;
   catalog?: CodingCatalog;
+  /** Keep Save off while a repository row has no default branch, as the Repositories card does. */
+  requireBaseBranch?: boolean;
+  /** Clone a repository added by URL into a folder the user picks, as Factory needs a checkout on this computer. */
+  cloneRepositories?: boolean;
+  baseBranchPlaceholder?: string;
 }) {
   const { t } = useTranslation('code');
+  const { t: tFactory } = useTranslation('factory');
+  const accountScope = useContext(SkillScopeContext);
   const localCatalog = useCodingCatalog(catalog === undefined);
   const codingCatalog = catalog || localCatalog;
   const [name, setName] = useState('');
   const [resources, setResources] = useState<ProjectResource[]>([]);
+  // A running clone holds Save, Cancel and dismissal until its row lands.
+  const [cloning, setCloning] = useState(false);
   const [computers, setComputers] = useState<CodeComputer[]>([]);
   const [availability, setAvailability] = useState<ResourceAvailability[]>([]);
   const [commandDrafts, setCommandDrafts] = useState<Record<string, string>>({});
@@ -112,6 +131,9 @@ export function ProjectSettingsModal({
   // Offer the setting only where a task can choose, as the composer does.
   const [workspaceModeChoice, setWorkspaceModeChoice] = useState(false);
   const [error, setError] = useState('');
+  const [settingsConflict, setSettingsConflict] = useState(false);
+  const [reloadCount, setReloadCount] = useState(0);
+  const initialRevision = useRef<string | undefined>(undefined);
   const [playbookBusy, setPlaybookBusy] = useState(false);
   const [playbookStatus, setPlaybookStatus] = useState<PlaybookStatus | null>(null);
   const initializedProjectId = useRef<string | null | undefined>(undefined);
@@ -164,10 +186,16 @@ export function ProjectSettingsModal({
     if (resumeWithoutReset.current) {
       resumeWithoutReset.current = false;
       initializedProjectId.current = nextProjectId;
+      // An account attached during this editor's Connectors detour is already in the draft.
+      if (connectorWrite && connectorWrite.projectId === nextProjectId && connectorWrite.from === initialRevision.current) {
+        initialRevision.current = connectorWrite.to;
+      }
       return;
     }
     const projectWasJustCreated = initializedProjectId.current === null && nextProjectId !== null;
     initializedProjectId.current = nextProjectId;
+    initialRevision.current = project?.settings_revision;
+    setSettingsConflict(false);
     if (projectWasJustCreated) return;
     setName(project?.name || '');
     const nextResources = project?.resources || (project?.folders || []).map((folder) => ({
@@ -179,11 +207,7 @@ export function ProjectSettingsModal({
       commands: folder.commands,
     }));
     setResources(nextResources);
-    setCommandDrafts(Object.fromEntries(nextResources.flatMap((resource) => [
-      [`${resource.id}:setup`, formatCommandLine(resource.commands.find((item) => item.phase === 'setup')?.argv || [])],
-      [`${resource.id}:validate`, formatCommandLine(resource.commands.find((item) => item.phase === 'validate')?.argv || [])],
-      [`${resource.id}:run`, formatCommandLine(resource.commands.find((item) => item.phase === 'run')?.argv || [])],
-    ])));
+    setCommandDrafts({});
     setSelectedConnections((project?.connections || []).map((item) => `${item.provider}:${item.name}`));
     setSelectedSkillSources((project?.skill_sources || []).map((source) => ({
       ...source,
@@ -210,13 +234,15 @@ export function ProjectSettingsModal({
   // project object before slower playbook work finishes; depending on the full
   // object here would erase the in-progress playbook fields on a recoverable
   // clone/fetch error.
-  }, [defaultEngineId, defaultModel, open, project?.id, suspended]);
+  }, [defaultEngineId, defaultModel, open, project?.id, suspended, reloadCount]);
 
   // Connecting an account from the Connectors detour adds it to the saved
   // project; carry it into a draft that survived the detour so Save keeps it.
   // Only newly saved accounts are added: a project refresh must not re-tick
   // one the user cleared in this draft.
   const savedConnectionKeys = useRef<string[]>([]);
+  /* The Extra folders row's Save while its list is unsaved, so Save changes saves it too. */
+  const pendingExtraFoldersRef: PendingExtraFoldersSave = useRef(null);
   useEffect(() => {
     const keys = (project?.connections || []).map((item) => `${item.provider}:${item.name}`);
     const added = keys.filter((key) => !savedConnectionKeys.current.includes(key));
@@ -268,6 +294,7 @@ export function ProjectSettingsModal({
   }, [projectEffortLevels]);
 
   const availableEngines = engines.filter((engine) => engine.available);
+  const missingBranch = requireBaseBranch ? rowsMissingBranch(resources) : [];
 
   const updateCommand = (folderId: string, phase: CommandPhase, value: string) => {
     setCommandDrafts((current) => ({ ...current, [`${folderId}:${phase}`]: value }));
@@ -276,18 +303,10 @@ export function ProjectSettingsModal({
 
   const save = async () => {
     if (!name.trim()) { setError(t('projectSettings.errors.nameRequired')); return; }
-    if (!resources.length) { setError(t('projectSettings.errors.resourceRequired')); return; }
+    if (!unified && !resources.length) { setError(t('projectSettings.errors.resourceRequired')); return; }
     setSkillsSaving(true);
     try {
-      const normalizedResources = resources.map((resource) => {
-        const commands = (['setup', 'validate', 'run'] as const).flatMap((phase) => {
-          const value = commandDrafts[`${resource.id}:${phase}`]?.trim() || '';
-          if (!value) return [];
-          const existing = resource.commands.find((item) => item.phase === phase) || command(`${resource.id}-${phase}`, phase);
-          return [{ ...existing, argv: parseCommandLine(value) }];
-        });
-        return { ...resource, commands };
-      });
+      const normalizedResources = applyCommandDrafts(resources, commandDrafts);
       const projectConnections = availableConnections.filter((item) => selectedConnections.includes(`${item.engine}:${item.name}`)).map((item) => ({
         provider: item.engine as 'github' | 'linear' | 'slack',
         name: item.name,
@@ -295,7 +314,10 @@ export function ProjectSettingsModal({
       }));
       const variables = Object.fromEntries(parseEnvironmentVariables(environmentText));
       const parsedPortNames = parsePortNames(portNames);
+      /* A refused list shows on its row, and the dialog stays open with nothing else saved. */
+      if (pendingExtraFoldersRef.current && !await pendingExtraFoldersRef.current()) return;
       await onSave({
+        ...(project && initialRevision.current ? { expected_settings_revision: initialRevision.current } : {}),
         name: name.trim(), resources: normalizedResources, connections: projectConnections,
         environment: { variables, port_names: parsedPortNames },
         skill_sources: selectedSkillSources,
@@ -307,9 +329,26 @@ export function ProjectSettingsModal({
       });
       onClose();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : t('projectSettings.errors.save'));
+      if (initialRevision.current && (reason as CodingRequestError)?.status === 409) {
+        setSettingsConflict(true);
+        setError(t('factory:repositories.dialog.settingsChanged'));
+        window.dispatchEvent(new Event('anton:projects-changed'));
+      } else setError(reason instanceof Error ? reason.message : t('projectSettings.errors.save'));
     } finally {
       setPlaybookBusy(false);
+      setSkillsSaving(false);
+    }
+  };
+
+  const reload = async () => {
+    if (!onReload) return;
+    setSkillsSaving(true);
+    try {
+      await onReload();
+      setReloadCount((value) => value + 1);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t('projects.loadFailed'));
+    } finally {
       setSkillsSaving(false);
     }
   };
@@ -323,7 +362,7 @@ export function ProjectSettingsModal({
       width={project ? undefined : 'min(560px, 92vw)'}
       maxHeight="min(720px, 88vh)"
       labelledBy="code-project-settings-title"
-      dismissible={!busy && !skillsSaving}
+      dismissible={!busy && !skillsSaving && !cloning}
     >
       <ModalHeader
         id="code-project-settings-title"
@@ -350,7 +389,12 @@ export function ProjectSettingsModal({
             onCommandChange={updateCommand}
             onFirstResource={(resourceName) => { if (!name) setName(resourceName); }}
             onError={setError}
+            title={unified ? t('projectMerge.repositories') : undefined}
             allowMultiple={!!project}
+            savedResourceCount={project?.resources?.length}
+            checkout={cloneRepositories ? { updateResources: setResources } : undefined}
+            baseBranchPlaceholder={baseBranchPlaceholder}
+            onBusyChange={setCloning}
           />
 
           {/* Creating asks only for a name and code. Connectors, skills and
@@ -363,6 +407,7 @@ export function ProjectSettingsModal({
             selected={selectedConnections}
             onChange={setSelectedConnections}
             onOpenConnectors={onOpenConnectors}
+            leavingDisabled={cloning}
           />}
 
           {project && <>
@@ -374,8 +419,11 @@ export function ProjectSettingsModal({
                 error={skillsError}
                 onChange={setSelectedSkillSources}
                 onOpenSkills={onOpenSkills}
+                leavingDisabled={cloning}
               />
             </FieldSet>
+
+            {open && onOpenProjectKinds && <FactoryProjectKindsRow key={JSON.stringify([accountScope, project.id])} projectId={project.id} onEdit={onOpenProjectKinds} disabled={busy || skillsSaving || cloning} pendingExtraFoldersRef={pendingExtraFoldersRef} />}
 
             {project.playbook && (
               <FieldSet legend={t('projectSettings.teamSetup.title')}>
@@ -481,11 +529,17 @@ export function ProjectSettingsModal({
               </div>
             </FieldSet>
           </>}
+          {missingBranch.length > 0 && (
+            <p className="text-sm text-ink-3" role="status">
+              {tFactory('repositories.dialog.missingBranch', { names: missingBranch.map((resource) => resource.name).join(', ') })}
+            </p>
+          )}
           {error && <Alert variant="danger">{error}</Alert>}
+          {settingsConflict && onReload && <Button size="sm" onClick={reload} disabled={busy || skillsSaving}>{t('repositoryDrawer.refresh')}</Button>}
         </div>
       </ModalBody>
-      <ModalFooter cancel={<Button variant="subtle" onClick={onClose} disabled={busy || skillsSaving}>{t('projectSettings.cancel')}</Button>}>
-        <Button variant="primary" onClick={() => void save()} disabled={busy || skillsSaving || playbookBusy || !name.trim() || !resources.length}>
+      <ModalFooter cancel={<Button variant="subtle" onClick={onClose} disabled={busy || skillsSaving || cloning}>{t('projectSettings.cancel')}</Button>}>
+        <Button variant="primary" onClick={() => void save()} disabled={busy || skillsSaving || playbookBusy || cloning || settingsConflict || !name.trim() || (!unified && !resources.length) || missingBranch.length > 0}>
           {busy || skillsSaving || playbookBusy
             ? (project ? t('projectSettings.saving') : t('projectSettings.creating'))
             : project ? t('projectSettings.save') : <>{Ico.plus(14)} {t('projectSettings.create')}</>}

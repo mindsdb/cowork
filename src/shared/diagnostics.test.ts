@@ -68,4 +68,50 @@ describe("safe diagnostic events", () => {
     );
     expect(durations).toEqual([42, undefined, undefined, undefined]);
   });
+  it("keeps a known agent-list failure reason and drops any other text", () => {
+    const output = vi.spyOn(console, "warn").mockImplementation(() => {});
+    diagnostic("test", "WARNING", "run_failed", { reason: "timeout" });
+    diagnostic("test", "WARNING", "run_failed", { reason: "sk-ant-private" });
+    const reasons = output.mock.calls.map(
+      (call) => JSON.parse(String(call[0])).reason,
+    );
+    expect(reasons).toEqual(["timeout", undefined]);
+  });
+  it("keeps a relaunch's session id, intent, reason and pid, and drops anything else in those fields", () => {
+    const output = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const session = "3b2f6a9e-1c44-4d5e-9e8a-000000000001";
+    diagnostic("test", "WARNING", "factory_relaunch_failed", {
+      session_id: session,
+      intent: "restore",
+      relaunch_reason: "restore_session_not_found",
+      pid: 4242,
+      status: 404,
+    });
+    diagnostic("test", "WARNING", "factory_relaunch_failed", {
+      session_id: "../private-path",
+      intent: "private-intent",
+      relaunch_reason: "private-reason",
+      pid: -1,
+      status: 0,
+    });
+    const [kept, dropped] = output.mock.calls.map((call) =>
+      JSON.parse(String(call[0])),
+    );
+    expect(kept).toMatchObject({
+      session_id: session,
+      intent: "restore",
+      relaunch_reason: "restore_session_not_found",
+      pid: 4242,
+      status_code: 404,
+    });
+    for (const field of [
+      "session_id",
+      "intent",
+      "relaunch_reason",
+      "pid",
+      "status_code",
+    ])
+      expect(dropped).not.toHaveProperty(field);
+    expect(JSON.stringify(dropped)).not.toContain("private-");
+  });
 });

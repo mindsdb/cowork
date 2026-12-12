@@ -1,0 +1,245 @@
+/* In Factory the tray lives in a standalone card, outside the Code composer:
+   one amber box, its text at the left and its buttons at the right. */
+.factory-ask {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--warning) 35%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--warning) 6%, transparent);
+  color: var(--ink);
+  font: 400 13px/1.45 var(--font-sans);
+}
+
+/* The session-close card keeps its band (SessionCloseCard), and the Retry
+   and Open links keep the link style. */
+.factory-ask__header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 8px 12px;
+  background: color-mix(in srgb, var(--warning) 6%, var(--surface-0));
+}
+
+.factory-ask__toggle, .factory-ask__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  padding: 2px 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.factory-ask__work { flex: 1; color: var(--ink-2); overflow-wrap: anywhere; }
+.factory-ask__link { color: var(--ink-2); text-decoration: underline; }
+.factory-ask__toggle:focus-visible, .factory-ask__link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The buttons share the text's row and wrap under it, aligned right, once
+   the card is too narrow for both. */
+.factory-ask > .code-decision-tray {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: 8px 12px;
+  width: auto;
+  margin: 0;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.factory-ask__body { display: grid; flex: 1 1 22rem; gap: 6px; min-width: 0; }
+.factory-ask__rest { display: grid; gap: 6px; min-width: 0; }
+.factory-ask__rest[hidden] { display: none; }
+
+/* Who asks, on which work item, and any state but Open. It is also the
+   fold's button, so it reads as text. */
+.factory-ask__line {
+  justify-self: start;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  font: 400 11.5px/1.4 var(--font-sans);
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.factory-ask__line:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.factory-ask .code-decision-tray__question { color: var(--ink); font: 500 13.5px/1.45 var(--font-sans); }
+/* An Anton ask's wait, in D-Expiry's muted sub line: 12px --ink-3. In the
+   light theme --ink-3 falls to 4.48:1 on the card's amber tint over --bg,
+   below WCAG AA, so the line takes --ink-2 there. */
+.factory-ask .factory-ask__waits { color: var(--ink-3); font-size: 12px; }
+body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--ink-2); }
+/* A grant's command, paths and hosts show in full, wrapped, never cut short. */
+.factory-ask .code-decision-tray__question code {
+  color: var(--ink);
+  font: 400 12px/1.45 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.factory-ask .code-decision-tray__actions,
+.factory-ask .code-decision-tray__actions:last-child {
+  position: static;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin: 0;
+  padding: 0;
+  background: none;
+}
+.factory-ask__terminal { flex-shrink: 0; }
+/* Under a card above its agent's Terminal, which takes the same answer. */
+.factory-ask__answer-below {
+  margin: 6px 0 0;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.factory-ask .code-decision-tray__detail:empty,
+.factory-ask .code-decision-tray__actions:empty { display: none; }
+.factory-ask .code-decision-tray__detail { margin: 0; }
+.factory-ask .code-decision-tray__detail pre {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+}
+.factory-ask .code-decision-tray p { margin: 0; }
+.factory-ask__files { display: grid; gap: 8px; min-width: 0; }
+.factory-ask__files figure { min-width: 0; margin: 0; }
+.factory-ask__files figcaption { overflow-wrap: anywhere; }
+.factory-ask__files pre {
+  overflow: auto;
+  max-height: 18rem;
+  margin: 4px 0 0;
+  padding: 8px;
+  border: 1px solid var(--border-01);
+  border-radius: var(--r-md);
+}
+.factory-ask__question {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.factory-ask__question legend { margin-bottom: 4px; padding: 0; }
+.factory-ask__choices { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.factory-ask__choices .btn { max-width: 100%; height: auto; white-space: normal; overflow-wrap: anywhere; }
+/* An option's label, with the engine's description of it on a second line in
+   smaller, quieter text. The description takes --ink-2, since --ink-3 falls
+   to 4.49:1 on a picked option's light tinted fill, below WCAG AA. */
+.factory-ask__option { display: grid; justify-items: start; gap: 2px; min-width: 0; text-align: start; }
+.factory-ask__choices .factory-ask__option { padding: 4px 0; }
+.factory-ask .factory-ask__option small { margin: 0; color: var(--ink-2); font-size: 12px; font-weight: 400; line-height: 1.35; }
+.factory-ask__question label { display: grid; gap: 4px; color: var(--ink-2); font-size: 12px; }
+.factory-ask__question textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 8px;
+  resize: vertical;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+  background: var(--surface-0);
+  color: var(--ink);
+  font: 400 13px/1.4 var(--font-sans);
+}
+.factory-ask__question textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* D-Expiry's closed row: a fainter frame sets it apart from an open card,
+   and its text and button keep full strength. Dimming the whole row would
+   drop its 12px --ink-3 line below WCAG AA contrast in both themes. */
+.factory-ask--expired {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--border-01) 60%, transparent);
+  border-radius: 12px;
+  background: none;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+/* A closed Anton card keeps its text and takes the closed row's frame. */
+.factory-ask--closed {
+  border-color: color-mix(in srgb, var(--border-01) 60%, transparent);
+  background: none;
+}
+.factory-ask--expired h3 { margin-bottom: 2px; color: var(--ink); font-size: 13.5px; font-weight: 500; }
+.factory-ask--expired h3 code { font-family: var(--font-mono); font-size: 12px; }
+.factory-ask--expired .btn { flex-shrink: 0; }
+/* An answered page question, folded into one line beside Open the finding. */
+.factory-ask--answered-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--border-01);
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.factory-ask--answered-line strong { color: var(--ink); font-weight: 500; }
+/* The board's one-line answer box: it grows only as far as the field's own resize. */
+.factory-ask .factory-ask__page-answer { min-height: 34px; padding-block: 6px; }
+.factory-ask--answered-line p { margin: 0; }
+.factory-ask__answered { color: var(--success); }
+.factory-ask__refusal {
+  padding: 6px 8px;
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--warning) 8%, var(--surface-0));
+}
+.factory-asks__repeated { display: grid; gap: 6px; justify-items: start; }
+.factory-asks__repeated h3 { margin: 0; font: 600 13px/1.4 var(--font-sans); }
+/* An open card sits in a display: contents wrapper that catches its keys. */
+.factory-asks__repeated .factory-ask { justify-self: stretch; }
+.factory-asks__agent-actions { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
+.factory-asks__agent-actions button:disabled { opacity: 0.5; cursor: default; }
+
+.factory-handoff__line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.factory-handoff__line label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-2);
+}
+.factory-handoff__line textarea {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  /* It grows with its text, as the Start box's text does, so a narrow card
+     shows all of it. */
+  min-height: calc(2lh + 12px);
+  max-height: 240px;
+  field-sizing: content;
+  resize: vertical;
+  border: 1px solid var(--border-01);
+  border-radius: var(--r-md);
+  background: var(--surface-0);
+  color: var(--ink);
+  font: inherit;
+}
+
+/* A hand-off's question, at the board's size and weight. */
+.factory-ask .code-decision-tray__question.factory-ask__next { font: 600 14px/1.4 var(--font-sans); }

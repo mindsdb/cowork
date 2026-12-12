@@ -1,0 +1,1628 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useEffect } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { authFetch, submitAnswer } from '../../api';
+import { ToastProvider } from '../../components/ui/Toast';
+import type { ModelPickerSource } from '../../lib/modelPickerOptions';
+import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
+import { factoryLaunch } from '../../../platform/host';
+import { FactoryAgentTab } from '../agent/FactoryAgentTab';
+import { useWorkspacePanes } from '../workspace/useWorkspacePanes';
+import { useWorkspaceItems } from '../workspace/useWorkspaceItems';
+import { onOpenFactoryAgentPage } from '../agent/agentPage';
+import { INBOX_FRAME_READ_MS } from '../asks/useFactoryAsks';
+import { LibraryPage, type OpenLibraryTab } from '../library/LibraryPage';
+import type { PageSummary } from '../library/pages';
+import { FactoryAskCards } from '../asks/FactoryAskCards';
+import type { AskProposal, FactoryAsk } from '../asks/types';
+import { factoryCountsOf } from '../workspace/counts';
+import agentWords from '../../../../shared/i18n/locales/en/factoryAgents.json';
+import { usesMacShortcuts } from '../../lib/shortcutLabel';
+import { resetDismissedEnvLines } from './EnvNotice';
+import { FactoryInboxMain, InboxSidebarSection, useFactoryInbox, useIgnoredEnvLines, WorkItemOpenerProvider } from './FactoryInbox';
+import { agent, ask, fourGroups, minutesAgo, NOW, snapshot, trustAndPermission, workItem } from './inboxFixtures';
+import { buildEntries, type InboxSnapshot } from './inboxModel';
+import type { SideBarSelection } from './InboxSidebarSection';
+import { notificationOpensAgent } from './useFactoryInbox';
+import { WorkItemPage } from './WorkItemPage';
+import { WorkItemActionsProvider } from '../keys/workItemActions';
+
+vi.mock('../../api', () => ({ authFetch: vi.fn(), submitAnswer: vi.fn(), BASE: 'http://localhost/api/v1' }));
+vi.mock('../agent/AgentTerminal', () => ({
+  AgentTerminal: ({ sessionId }: { sessionId: string }) => <div data-testid="terminal">{sessionId}</div>,
+}));
+
+class Stream extends EventTarget {
+  static instances: Stream[] = [];
+  onopen?: () => void;
+  onerror?: () => void;
+  close = vi.fn();
+  constructor(readonly url: string) { super(); Stream.instances.push(this); }
+  frame(kind: string, seq: number, data: unknown = {}) {
+    this.dispatchEvent(new MessageEvent('factory-event', { data: JSON.stringify({ kind, seq, data, project_id: 'p1' }) }));
+  }
+}
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+const ignoredLine = { kind: 'env_line_ignored', file: '/Users/tester/.cowork-factory/.env', name: 'COWORK_TRUST_IDENTITY_HEADERS', value: 'true', at: '2026-12-04T11:00:00Z' };
+
+let state: InboxSnapshot;
+let envAnswer: () => Response;
+let stateStatus = 200;
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+  Stream.instances = [];
+  vi.stubGlobal('EventSource', Stream);
+  resetDismissedEnvLines();
+  state = fourGroups();
+  stateStatus = 200;
+  envAnswer = () => json({ events: [] });
+  vi.mocked(authFetch).mockImplementation(async (url: RequestInfo | URL) => {
+    const path = String(url);
+    if (path.endsWith('/factory/state')) return json(state, stateStatus);
+    if (path.endsWith('/security/events')) return envAnswer();
+    return json({ detail: 'not_found' }, 404);
+  });
+});
+afterEach(() => { vi.restoreAllMocks(); vi.resetAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
+
+function Window({ onOpen = () => {}, storeKey = 'account-1', projectName = id => id === 'p1' ? 'Engineering' : undefined,
+  inboxEnabled = true, showInbox = true, sidebar = true, visible = true, notificationsUnavailable, target, onOpenPage, models }: {
+  onOpen?: (next: Parameters<Parameters<typeof useFactoryInbox>[0]['onOpen']>[0]) => void; storeKey?: string; projectName?: (id: string) => string | undefined;
+  inboxEnabled?: boolean; showInbox?: boolean; sidebar?: boolean; visible?: boolean;
+  notificationsUnavailable?: boolean; target?: FactoryNotificationTarget; onOpenPage?: OpenLibraryTab;
+  models?: ModelPickerSource[];
+}) {
+  const inbox = useFactoryInbox({ enabled: inboxEnabled, storeKey, onOpen });
+  const lines = useIgnoredEnvLines(true, true);
+  return <>
+    <nav aria-label="Test sidebar">
+      <button type="button" onClick={inbox.showList}>Inbox</button>
+      {target && <button type="button" onClick={() => inbox.showNotification(target)}>Notification</button>}
+      {sidebar && <InboxSidebarSection inbox={inbox} active visible={visible} envLines={lines}
+        notificationsUnavailable={notificationsUnavailable} />}
+    </nav>
+    <main>{showInbox && <FactoryInboxMain inbox={inbox} storeKey={storeKey} projectName={projectName} onOpenPage={onOpenPage}
+      models={models} />}</main>
+  </>;
+}
+
+/* This window runs the same pane controller and agent routing as the app while
+   keeping the Inbox stream alive as the selected work item changes. */
+function InboxWithAgentTabs() {
+  const panes = useWorkspacePanes('account-1');
+  const inbox = useFactoryInbox({ enabled: true, storeKey: 'account-1', onOpen: next => {
+    if (next.kind === 'item') panes.open({ kind: 'workItem', id: next.id });
+  } });
+  const lines = useIgnoredEnvLines(true, true);
+  const items = useWorkspaceItems('account-1', panes, inbox, 0, true, true, () => {});
+  const route = panes.route;
+  return <>
+    <nav aria-label="Test sidebar"><InboxSidebarSection inbox={inbox} active visible envLines={lines} /></nav>
+    <main>{route?.kind === 'agent' && route.id
+      ? <FactoryAgentTab sessionId={route.id} section={route.section} active inbox={inbox}
+        receipt={items.receipts.get(route.id)} onOutcome={() => {}} onBack={() => panes.history(-1)} />
+      : <FactoryInboxMain inbox={inbox} storeKey="account-1" />}</main>
+  </>;
+}
+
+const group = (name: string) => screen.getByRole('list', { name });
+const rowTitles = (name: string) => within(group(name)).getAllByRole('button').map(button => button.textContent);
+
+async function openStream() {
+  await waitFor(() => expect(Stream.instances[0]).toBeDefined());
+  await act(async () => { Stream.instances.forEach(stream => stream.onopen?.()); });
+}
+
+async function frame(next: InboxSnapshot, kind = 'ask.opened', data: unknown = {}) {
+  state = next;
+  await act(async () => { Stream.instances.forEach(stream => stream.frame(kind, next.as_of_seq, data)); });
+}
+
+describe('the side bar', () => {
+  it.each(['Inbox', 'agent tab'])('keeps setup retry in the %s after the answered hand-off closes', async surface => {
+    const row = ask('offer', { kind: 'next_agent', work_item_id: 'wi_1', session_id: 'a1', opened_seq: 39,
+      summary: 'Ready for Answer', handoff: { kind: 'next', flow_agent: 'start_work', report_written: true },
+      proposal: { flow_agent: 'answer', harness: 'claude_code', launch_mode: 'own_login', model: null,
+        effort: null, ultracode: false, start_line: 'Inspect parser.', repositories: [], proposed_by_session_id: null, proposed_by_name: null } });
+    state.open_asks = [row];
+    const prior = vi.mocked(authFetch).getMockImplementation()!;
+    vi.mocked(authFetch).mockImplementation(async (url, init) => {
+      if (url.endsWith('/factory/asks/offer/answer') && init?.method === 'POST') {
+        state.open_asks = [];
+        return json({ ask_id: row.ask_id, state: 'answered' });
+      }
+      return prior(url, init);
+    });
+    const current = { sessionId: 'a1', name: 'start-work-1', workItemId: 'wi_1', flowAgent: 'start_work', cliVersion: '2.1.322',
+      model: null, effort: null, ultracode: false, permissionMode: 'default', cwd: '/work', commit: null, running: true, exitCode: null };
+    vi.spyOn(factoryLaunch, 'agents').mockResolvedValue([current]);
+    vi.spyOn(factoryLaunch, 'supportsHostedClaude').mockReturnValue(true);
+    vi.spyOn(factoryLaunch, 'preflight').mockResolvedValue([]);
+    let refuse!: () => void;
+    const launch = vi.spyOn(factoryLaunch, 'launch').mockImplementationOnce(() => new Promise(done => {
+      refuse = () => done({ ok: false, refusal: { code: 'setup_failed', output: 'Checkout needs attention.', timedOut: false } });
+    }));
+    function Surface() {
+      const inbox = useFactoryInbox({ enabled: true, storeKey: 'test', onOpen: () => {} });
+      return surface === 'Inbox' ? <FactoryInboxMain inbox={inbox} storeKey="test" />
+        : <FactoryAgentTab sessionId={current.sessionId} receipt={current} inbox={inbox} active
+            onOutcome={() => {}} onBack={() => {}} />;
+    }
+    render(<Surface />);
+    await openStream();
+    const start = await screen.findByRole('button', { name: 'Start' });
+    await waitFor(() => expect(start).toBeEnabled());
+    await userEvent.click(start);
+    await waitFor(() => expect(launch).toHaveBeenCalledOnce());
+    await act(async () => refuse());
+    expect(await screen.findByText('Checkout needs attention.')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled();
+  });
+
+  it('shares one snapshot and stream across the list and cards and releases them when Factory closes', async () => {
+    const view = render(<Window inboxEnabled={false} />);
+    const reads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => url.endsWith('/factory/state'));
+    expect(reads()).toHaveLength(0);
+    view.rerender(<Window storeKey="account-1" />);
+    await openStream();
+    expect(reads()).toHaveLength(2); // initial snapshot plus stream-open reconciliation
+    expect(Stream.instances).toHaveLength(1);
+    view.rerender(<Window inboxEnabled={false} />);
+    expect(Stream.instances[0].close).toHaveBeenCalledOnce();
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    expect(reads()).toHaveLength(2);
+  });
+
+  it('shows the same sign-off in the Inbox and work-item page, and one answer closes both', async () => {
+    const handoff = ask('signoff', { kind: 'sign_off', session_id: 'a1', work_item_id: 'wi_1', opened_seq: 39,
+      summary: 'Review the parser change.', handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true } });
+    state.open_asks = [handoff];
+    const calls = vi.mocked(authFetch);
+    const original = calls.getMockImplementation()!;
+    calls.mockImplementation(async (url, init) => {
+      if (url.endsWith('/factory/asks/signoff/answer') && init?.method === 'POST') {
+        state.open_asks = [];
+        return json({ ask_id: handoff.ask_id, state: 'answered' });
+      }
+      return original(url, init);
+    });
+    render(<Window />);
+    await openStream();
+    expect(await screen.findByRole('button', { name: 'Sign off' })).toBeEnabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Rules' }));
+    expect(screen.queryByRole('button', { name: 'Sign off' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Rules' }));
+    for (const tab of [/^Done/, /^Dropped/]) {
+      await userEvent.click(screen.getByRole('tab', { name: tab }));
+      expect(screen.queryByRole('button', { name: 'Sign off' })).toBeNull();
+    }
+    await userEvent.click(screen.getByRole('tab', { name: /^All/ }));
+    expect(screen.getByRole('button', { name: 'Sign off' })).toBeVisible();
+    await userEvent.click(within(group('Needs you')).getByRole('button', { name: /A asks/ }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign off' }));
+    expect(await screen.findByText(/· Answered$/)).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: /^Inbox$/ }));
+    expect(screen.queryByRole('button', { name: 'Sign off' })).toBeNull();
+    const posts = calls.mock.calls.filter(([, init]) => init?.method === 'POST');
+    expect(posts.map(([, init]) => JSON.parse(String(init?.body)))).toEqual([{ decision: 'sign_off', opened_seq: 39 }]);
+  });
+
+  it('refreshes the open description after an outside edit at the same event cursor', async () => {
+    state.work_items[1] = { ...state.work_items[1], notes_page_id: 'note-2' };
+    let version = 1;
+    const fetch = vi.mocked(authFetch);
+    const original = fetch.getMockImplementation()!;
+    fetch.mockImplementation(async (url, init) => {
+      if (url.endsWith('/factory/library/pages/note-2')) {
+        return json({ page_id: 'note-2', kind: 'note', project_id: 'p1', version, head_version: version,
+          file_state: 'ok', body_markdown: 'Description version ' + version });
+      }
+      return original(url, init);
+    });
+    render(<Window />);
+    await openStream();
+    await userEvent.click(within(group('In progress')).getByRole('button', { name: /B runs/ }));
+    expect(await screen.findByText('Description version 1')).toBeInTheDocument();
+
+    const snapshotReads = () => fetch.mock.calls.filter(([url]) => url.endsWith('/factory/state')).length;
+    const previousReads = snapshotReads();
+    const noteReads = () => fetch.mock.calls.filter(([url]) => url.endsWith('/factory/library/pages/note-2')).length;
+    const previousNoteReads = noteReads();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    await act(async () => {
+      Stream.instances[0].frame('work_item.changed', state.as_of_seq + 1);
+      await vi.advanceTimersByTimeAsync(INBOX_FRAME_READ_MS);
+    });
+    expect(snapshotReads()).toBeGreaterThan(previousReads);
+    expect(noteReads()).toBe(previousNoteReads);
+
+    version = 2;
+    await act(async () => {
+      Stream.instances[0].dispatchEvent(new Event('factory-state-changed'));
+      await vi.advanceTimersByTimeAsync(INBOX_FRAME_READ_MS);
+    });
+    expect(screen.getByText('Description version 2')).toBeInTheDocument();
+    expect(Stream.instances).toHaveLength(1);
+  });
+
+  it('answers a coordinator question directly in its project when there are no work items', async () => {
+    const question = ask('coordinator-question', {
+      kind: 'question', harness: 'codex_engine', session_id: 'coordinator-1', work_item_id: null, opened_seq: 40,
+      summary: 'Which milestone comes first?', questions: [{ text: 'Milestone', options: [], multi_select: false, is_other: true }],
+      source: 'mcp', expiry_effect: 'no_answer', expires_at: minutesAgo(-10),
+    });
+    state = snapshot({ open_asks: [question,
+      ask('unrelated', { kind: 'question', project_id: 'other', summary: 'Library question' }),
+      { ...question, ask_id: 'item-question', opened_seq: 39, work_item_id: 'wi_1', summary: 'For the item' },
+    ], sessions: [agent('coordinator-1', null, { harness: 'codex_engine', flow_agent: 'coordinator' })] });
+    const calls = vi.mocked(authFetch);
+    const original = calls.getMockImplementation()!;
+    calls.mockImplementation(async (url, init) => {
+      if (url.endsWith('/factory/asks/coordinator-question/answer') && init?.method === 'POST') {
+        state.open_asks = state.open_asks.filter(row => row.ask_id !== question.ask_id);
+        return json({ ask_id: question.ask_id, state: 'answered' });
+      }
+      return original(url, init);
+    });
+    render(<Window storeKey="account-1" projectName={id => id === 'p1' ? 'Compiler' : undefined} />);
+    await openStream();
+    const section = await screen.findByRole('region', { name: 'Compiler' });
+    expect(within(section).getByRole('button', { name: /Coordinator/ })).toBeVisible();
+    expect(within(section).getByText('Which milestone comes first?')).toBeVisible();
+    expect(screen.queryByText('For the item')).toBeNull();
+    expect(screen.queryByText('Library question')).toBeNull();
+    const answer = within(section).getByRole('textbox');
+    await waitFor(() => expect(answer).toBeEnabled());
+    await userEvent.type(answer, 'Compile → verify');
+    await userEvent.click(within(section).getByRole('button', { name: 'Send answer' }));
+    expect(await within(section).findByText(/· Answered$/)).toBeVisible();
+    const posts = calls.mock.calls.filter(([, init]) => init?.method === 'POST');
+    expect(posts).toHaveLength(1);
+    expect(posts[0][0]).toBe('http://localhost/api/v1/factory/asks/coordinator-question/answer');
+    expect(JSON.parse(String(posts[0][1]?.body))).toEqual({ answers: [{ index: 0, values: [], text: 'Compile → verify' }] });
+  });
+
+  it("shows the coordinator's request to end in its project, named by its kind", async () => {
+    state = snapshot({ open_asks: [ask('coordinator-close', {
+      kind: 'session_close', harness: 'codex_engine', session_id: 'coordinator-1', work_item_id: null, opened_seq: 40,
+      agent_name: 'coordinator-1', summary: 'End Coordinator?', answerable_in: ['inbox'],
+    })], sessions: [agent('coordinator-1', null, { harness: 'codex_engine', flow_agent: 'coordinator', name: 'coordinator-1' })] });
+    const original = vi.mocked(authFetch).getMockImplementation()!;
+    vi.mocked(authFetch).mockImplementation(async (url, init) => String(url).endsWith('/factory/sessions/coordinator-1/close-check')
+      ? json({ session_id: 'coordinator-1', name: 'coordinator-1', open_asks: [], running_turn: false, background_tasks: 0,
+        recurring_crons: 0, pending_wakeups: 0 })
+      : original(url, init));
+    render(<Window storeKey="account-1" projectName={id => id === 'p1' ? 'Compiler' : undefined} />);
+    await openStream();
+    const section = await screen.findByRole('region', { name: 'Compiler' });
+    const tray = within(await within(section).findByRole('region', { name: 'Coordinator · End agent' }));
+    expect(tray.getByRole('heading', { name: 'End Coordinator?' })).toBeVisible();
+    expect(tray.getByRole('button', { name: 'End agent' })).toBeVisible();
+    expect(tray.getByRole('button', { name: 'Cancel' })).toBeVisible();
+  });
+
+  /* An Anton coordinator's question stays in its Chat, so the Inbox gains no
+     row for it, unlike an MCP coordinator's question (above). */
+  it("lists no card for an Anton coordinator's question, and still counts it as open", async () => {
+    state = snapshot({ open_asks: [ask('anton-coordinator', {
+      kind: 'question', harness: 'anton', source: 'anton_stream', session_id: 'coordinator-1', work_item_id: null, opened_seq: 40,
+      conversation_id: 'coordinator-1', question_id: 'ask:1', summary: 'Which milestone comes first?', expiry_effect: 'model_told',
+      expires_at: minutesAgo(-10), questions: [{ text: 'Which milestone comes first?', options: [], multi_select: false, is_other: true }],
+    })], sessions: [agent('coordinator-1', null, { harness: 'anton', flow_agent: 'coordinator', name: 'Anton' })] });
+    let openAskCount: number | undefined;
+    function Counted() {
+      const inbox = useFactoryInbox({ enabled: true, storeKey: 'account-1', onOpen: () => {} });
+      const lines = useIgnoredEnvLines(true, true);
+      useEffect(() => { openAskCount = inbox.openAskCount; });
+      return <>
+        <nav aria-label="Test sidebar"><InboxSidebarSection inbox={inbox} active visible envLines={lines} /></nav>
+        <main><FactoryInboxMain inbox={inbox} storeKey="account-1" projectName={id => id === 'p1' ? 'Compiler' : undefined} /></main>
+      </>;
+    }
+    render(<Counted />);
+    await openStream();
+    await waitFor(() => expect(openAskCount).toBe(1));
+    expect(screen.getByRole('heading', { name: 'Work items' })).toBeVisible();
+    expect(screen.queryByRole('region', { name: 'Compiler' })).toBeNull();
+    expect(screen.queryByText('Which milestone comes first?')).toBeNull();
+  });
+
+  it.each(['codex_engine', 'codex_tab', 'claude_code'] as const)('opens the expired %s question in its session', async harness => {
+    const question = ask('coordinator-question', {
+      kind: 'question', harness, session_id: 'coordinator-1', work_item_id: null, opened_seq: 40,
+      summary: 'Pick a milestone', questions: [{ text: 'Milestone', multi_select: false, is_other: true,
+        options: [{ label: 'First', description: null }, { label: 'Next', description: null }] }],
+      source: 'mcp', expiry_effect: 'no_answer', expires_at: minutesAgo(-10),
+    });
+    state = snapshot({ open_asks: [question] });
+    const openAgent = vi.fn();
+    const unsubscribe = onOpenFactoryAgentPage(openAgent);
+    try {
+      render(<Window storeKey="account-1" />);
+      await openStream();
+      expect(await screen.findByRole('button', { name: 'First' })).toBeVisible();
+      state = snapshot({ as_of_seq: 41 });
+      await act(async () => {
+        Stream.instances[0].dispatchEvent(new MessageEvent('factory-event', { data: JSON.stringify({
+          kind: 'ask.expired', seq: 41, data: { ask_id: question.ask_id, opened_seq: 40 },
+        }) }));
+      });
+      await userEvent.click(await screen.findByRole('button', { name: 'Open the agent' }));
+      expect(screen.queryByRole('button', { name: 'First' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Send answer' })).toBeNull();
+      expect(openAgent).toHaveBeenCalledExactlyOnceWith('coordinator-1');
+    } finally { unsubscribe(); }
+  });
+
+  it('recovers a question that expired before the first visit and drops it on account change', async () => {
+    const expired = ask('ended', {
+      kind: 'question', harness: 'claude_code', session_id: 'a1', work_item_id: 'wi_1', state: 'expired',
+      summary: 'Which commit?', opened_seq: 20, source: 'mcp', expiry_effect: 'no_answer', expires_at: minutesAgo(12),
+    });
+    state.recent_expired_asks = [expired];
+    const view = render(<Window storeKey="account-1" />);
+    await openStream();
+    await userEvent.click(within(screen.getByRole('list', { name: 'Needs you' })).getByRole('button', { name: /A asks/ }));
+    expect(await screen.findByText('Which commit?')).toBeVisible();
+    expect(screen.getByText(/^Expired at /)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Open the agent' })).toBeVisible();
+    expect(screen.queryByRole('textbox', { name: 'Your answer' })).toBeNull();
+    state = fourGroups();
+    view.rerender(<Window storeKey="account-2" />);
+    await waitFor(() => expect(Stream.instances).toHaveLength(2));
+    await userEvent.click(within(screen.getByRole('list', { name: 'Needs you' })).getByRole('button', { name: /A asks/ }));
+    expect(screen.queryByText('Which commit?')).toBeNull();
+  });
+
+  it.each(['work item page', 'agent tab'])(
+    'shows an Anton ask that a quit withdrew as Cowork restarted on the %s, from the snapshot alone',
+    async surface => {
+      /* A window that loads after a quit and relaunch never hears the
+         ask.withdrawn, so only the snapshot names the close: its
+         recent_restarted_asks, as FactoryState in cowork-server's
+         cowork/factory/schemas.py sends it. */
+      const withdrawn = ask('anton-1', {
+        kind: 'question', harness: 'anton', source: 'anton_stream', session_id: 'a1', work_item_id: 'wi_1', opened_seq: 30,
+        conversation_id: 'a1', question_id: 'ask:1', summary: 'Which database?', expires_at: minutesAgo(1), expiry_effect: 'model_told',
+        questions: [{ text: 'Which database?', multi_select: false, is_other: true,
+          options: [{ label: 'Postgres', description: null, value: 'pg' }, { label: 'MySQL', description: null, value: 'my' }] }],
+        state: 'withdrawn', withdrawal_reason: 'Cowork restarted', closed_at: minutesAgo(4),
+      });
+      state.open_asks = [];
+      state.sessions[0] = agent('a1', 'wi_1', { name: 'answer-1', flow_agent: 'answer', harness: 'anton', state: 'interrupted',
+        group: 'stopped', line_code: 'interrupted' });
+      state.recent_restarted_asks = [withdrawn];
+      vi.spyOn(factoryLaunch, 'agents').mockResolvedValue([]);
+      function AgentTab() {
+        const inbox = useFactoryInbox({ enabled: true, storeKey: 'account-1', onOpen: () => {} });
+        return <FactoryAgentTab sessionId="a1" inbox={inbox} active onOutcome={() => {}} onBack={() => {}} />;
+      }
+      render(surface === 'agent tab' ? <AgentTab /> : <Window storeKey="account-1" />);
+      await openStream();
+      if (surface === 'work item page') {
+        const sidebar = within(screen.getByRole('navigation', { name: 'Test sidebar' }));
+        await userEvent.click(await sidebar.findByRole('button', { name: /A asks/ }));
+      }
+      expect(await screen.findByText(/· Cowork restarted$/)).toBeVisible();
+      expect(screen.getByRole('heading', { name: 'Anton asked: Which database?' })).toBeVisible();
+      expect(screen.queryByRole('button', { name: 'Postgres' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'More time' })).toBeNull();
+      expect(screen.queryByText(/Anton waits/)).toBeNull();
+    });
+
+  it('keeps an arriving coordinator card below the work-item rows while the pointer is over a row', async () => {
+    render(<Window storeKey="account-1" />);
+    await openStream();
+    const list = screen.getByTestId('factory-work-items');
+    const row = within(list).getByRole('button', { name: 'B runs' });
+    fireEvent.pointerEnter(list);
+    const question = ask('coordinator', { session_id: 'c', summary: 'Where next?', opened_seq: 41,
+      kind: 'question', source: 'mcp', expiry_effect: 'no_answer', work_item_id: null });
+    await frame({ ...state, as_of_seq: 41, open_asks: [...state.open_asks, question] });
+    const heading = await within(list).findByText('Where next?');
+    expect(row.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(list).getByRole('button', { name: 'B runs' })).toBe(row);
+  });
+
+  it('answers the agent question from its Inbox row and reads only that ask’s conflict hunks', async () => {
+    const question = ask('merge/12', {
+      kind: 'question', harness: 'claude_code', session_id: 'a1', work_item_id: 'wi_1', opened_seq: 40,
+      summary: 'Merge conflict', questions: [{ text: 'Which side wins?', multi_select: false, is_other: true,
+        options: [{ label: 'part a', description: null }, { label: 'part b', description: null }] }],
+      files: ['src/auth.ts'], expires_at: minutesAgo(-10), source: 'mcp', expiry_effect: 'no_answer',
+    });
+    state.open_asks = [question];
+    const calls = vi.mocked(authFetch);
+    const original = calls.getMockImplementation()!;
+    calls.mockImplementation(async (url, options) => {
+      if (url.endsWith('/factory/asks/~bWVyZ2UvMTI/hunks?id_encoding=base64url')) {
+        return json({ files: [{ path: 'src/auth.ts', repository: 'auth', hunks: '<<<<<<< HEAD\nleft\n=======\nright\n>>>>>>> part-b' }] });
+      }
+      if (url.endsWith('/factory/asks/~bWVyZ2UvMTI/answer?id_encoding=base64url') && options?.method === 'POST') {
+        state.open_asks = [];
+        return json({ ask_id: question.ask_id, state: 'answered' });
+      }
+      return original(url, options);
+    });
+    render(<Window storeKey="account-1" />);
+    await openStream();
+    const needsYou = await screen.findByRole('list', { name: 'Needs you' });
+    await userEvent.click(within(needsYou).getByRole('button', { name: /A asks/ }));
+    expect(await screen.findByText('src/auth.ts')).toBeVisible();
+    expect(screen.getByText('auth')).toBeVisible();
+    expect(within(document.querySelector<HTMLElement>('[data-factory-ask="merge/12"]')!).getByText(/(^|· )A asks$/)).toBeVisible();
+    expect(screen.getByText(/<<<<<<< HEAD/)).toHaveTextContent('left ======= right');
+    const choice = screen.getByRole('button', { name: 'part b' });
+    await waitFor(() => expect(choice).toBeEnabled());
+    await userEvent.click(choice);
+    expect(await screen.findByText(/· Answered$/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'part b' })).toBeNull();
+    const posts = calls.mock.calls.filter(([, options]) => options?.method === 'POST');
+    expect(posts).toHaveLength(1);
+    expect(JSON.parse(String(posts[0][1]?.body))).toEqual({ answers: [{ index: 0, values: ['part b'], text: null }] });
+  });
+
+  it("answers an Anton agent's question on its work item's page as given in the Inbox, on Anton's own route", async () => {
+    /* As cowork-server's anton_stream adapter opens it: the agent's
+       session is its chat, and each option carries Anton's value. */
+    const question = ask('anton-1', {
+      kind: 'question', harness: 'anton', source: 'anton_stream', session_id: 'a1', work_item_id: 'wi_1', opened_seq: 40,
+      conversation_id: 'a1', question_id: 'ask:1', summary: 'Which database?', expires_at: minutesAgo(-4), expiry_effect: 'model_told',
+      questions: [{ text: 'Which database?', multi_select: false, is_other: true,
+        options: [{ label: 'Postgres', description: null, value: 'pg' }, { label: 'MySQL', description: null, value: 'my' }] }],
+    });
+    state.open_asks = [question];
+    state.sessions = state.sessions.map(row => row.session_id === 'a1' ? { ...row, harness: 'anton' } : row);
+    vi.mocked(submitAnswer).mockResolvedValue({ accepted: true });
+    render(<Window storeKey="account-1" />);
+    await openStream();
+    const needsYou = await screen.findByRole('list', { name: 'Needs you' });
+    await userEvent.click(within(needsYou).getByRole('button', { name: /A asks/ }));
+    const choice = await screen.findByRole('button', { name: 'Postgres' });
+    await waitFor(() => expect(choice).toBeEnabled());
+    await userEvent.click(choice);
+    await waitFor(() => expect(submitAnswer).toHaveBeenCalledOnce());
+    expect(submitAnswer).toHaveBeenCalledWith('a1', 'ask:1', { values: ['pg'] }, { source: 'inbox', signal: expect.any(AbortSignal) });
+    expect(vi.mocked(authFetch).mock.calls.filter(([, options]) => options?.method === 'POST')).toEqual([]);
+  });
+
+  it('keeps an opening seen while collapsed pending until its drawer row is on screen', async () => {
+    const page = render(<Window sidebar={false} />);
+    await openStream();
+    screen.getByRole('button', { name: 'Inbox' }).focus();
+    const next = fourGroups();
+    next.as_of_seq = 41;
+    next.open_asks.push(ask('new-b', { session_id: 'b1', opened_seq: 41 }));
+    await frame(next);
+    await waitFor(() => expect(within(screen.getByRole('main')).getAllByText(/^Needs you ·/)).toHaveLength(2));
+    page.rerender(<Window visible={false} />);
+    expect(await screen.findByText('1 new')).toBeInTheDocument();
+    const row = within(group('Needs you')).getByText('B runs').closest('li')!;
+    const bounds = vi.spyOn(row, 'getBoundingClientRect').mockReturnValue(new DOMRect(-230, 50, 230, 30));
+    page.rerender(<Window />);
+    fireEvent.scroll(window);
+    expect(screen.getByText('1 new')).toBeInTheDocument();
+    bounds.mockReturnValue(new DOMRect(10, 50, 230, 30));
+    fireEvent.transitionEnd(row);
+    await waitFor(() => expect(screen.queryByText('1 new')).toBeNull());
+  });
+
+  it.each(['inert', 'aria-hidden'])('waits for a sidebar covered by %s and an active window before clearing the cue', async attribute => {
+    render(<Window />);
+    await openStream();
+    const button = screen.getByRole('button', { name: 'Inbox' });
+    button.focus();
+    const nav = screen.getByRole('navigation');
+    nav.setAttribute(attribute, attribute === 'inert' ? '' : 'true');
+    const next = fourGroups();
+    next.as_of_seq = 41;
+    next.open_asks.push(ask('covered', { session_id: 'b1', opened_seq: 41 }));
+    await frame(next);
+    expect(await screen.findByText('1 new')).toBeInTheDocument();
+    const row = nav.querySelector<HTMLElement>('[data-needs-you-item="wi_2"]')!;
+    vi.spyOn(row, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 50, 230, 30));
+    fireEvent.scroll(window);
+    expect(screen.getByText('1 new')).toBeInTheDocument();
+    // The OS can close a dialog while another application has focus.
+    const inactive = attribute === 'inert' ? vi.spyOn(document, 'hasFocus').mockReturnValue(false) : undefined;
+    try {
+      await act(async () => { nav.removeAttribute(attribute); });
+      if (inactive) expect(screen.getByText('1 new')).toBeInTheDocument();
+    } finally { inactive?.mockRestore(); }
+    if (inactive) fireEvent.focus(window);
+    await waitFor(() => expect(screen.queryByText('1 new')).toBeNull());
+  });
+
+  it('shows a polite notification status with its Settings action only while delivery is unavailable', async () => {
+    const page = render(<Window notificationsUnavailable />);
+    const message = screen.getByText(/macOS shows no notifications/).closest('[role=status]')!;
+    expect(within(message as HTMLElement).getByRole('button', { name: 'Open System Settings › Notifications' })).toBeVisible();
+    page.rerender(<Window />);
+    expect(screen.queryByText(/macOS shows no notifications/)).toBeNull();
+  });
+
+  it('releases held rows and unfolds Needs you on a grouped notification click', async () => {
+    render(<Window target={{ kind: 'inbox', needsYou: true }} />);
+    await openStream();
+    const toggle = await screen.findByRole('button', { name: /^Needs you/ });
+    await userEvent.click(toggle);
+    fireEvent.pointerEnter(screen.getByTestId('factory-inbox-groups'));
+    const next = fourGroups();
+    next.as_of_seq = 41;
+    next.open_asks.push(ask('new-b', { session_id: 'b1', opened_seq: 41 }));
+    await frame(next);
+    await screen.findByRole('button', { name: '1 update · show it' });
+    fireEvent.click(screen.getByRole('button', { name: 'Notification' }));
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(within(group('Needs you')).getByText('B runs')).toBeVisible();
+  });
+
+  it('shows the coordinator card and session for the target project and leaves it on an epoch change', async () => {
+    state.sessions.push(agent('planner', null, { project_id: 'p1', name: 'Planning session', flow_agent: 'coordinator' }));
+    state.open_asks.push(ask('change', { kind: 'work_item_change', session_id: 'planner', opened_seq: 35, summary: 'Move this task?' }));
+    const target = { kind: 'coordinator' as const, projectId: 'p1', sessionId: 'planner', askId: 'change', openedSeq: 35, storeEpoch: 1 };
+    render(<Window target={target} />);
+    await openStream();
+    fireEvent.click(screen.getByRole('button', { name: 'Notification' }));
+    expect(await screen.findByRole('heading', { name: 'Coordinator · Engineering' })).toBeVisible();
+    expect(screen.getByText(/Planning session ·/)).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Move this task?' })).toBeVisible();
+    const restored = structuredClone(state);
+    restored.epoch = 2;
+    restored.open_asks[1].summary = 'Replacement proposal';
+    state = restored;
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    expect(await screen.findByRole('heading', { name: 'Work items' })).toBeVisible();
+    expect(screen.queryByRole('heading', { name: 'Replacement proposal' })).toBeNull();
+  });
+
+  /* A question on a coordinator's page belongs to no work item: the list
+     shows it under its project, and its notification opens the finding too. */
+  const pageQuestion = ask('page-question', {
+    kind: 'question', session_id: 'coordinator-1', work_item_id: null, opened_seq: 42, answerable_in: ['inbox'],
+    summary: 'Ship both together?', questions: [{ text: 'Ship both together?', options: [], multi_select: false, is_other: true }],
+    page_id: 'pg_plan', line: 9, item_key: 'q1', page_title: 'Release plan',
+  });
+
+  it("lists a page question with no work item under its project, and opens its finding", async () => {
+    state = snapshot({ open_asks: [pageQuestion],
+      sessions: [agent('coordinator-1', null, { harness: 'codex_engine', flow_agent: 'coordinator' })] });
+    const onOpenPage = vi.fn();
+    render(<Window onOpenPage={onOpenPage} projectName={id => id === 'p1' ? 'Compiler' : undefined} />);
+    await openStream();
+    const section = await screen.findByRole('region', { name: 'Compiler' });
+    expect(within(section).getByRole('heading', { name: 'Ship both together?' })).toBeVisible();
+    await userEvent.click(within(section).getByRole('button', { name: 'Open the finding' }));
+    expect(onOpenPage).toHaveBeenCalledExactlyOnceWith({ id: 'pg_plan', title: 'Release plan', projectId: 'p1', line: 9 }, false);
+  });
+
+  it("opens a coordinator page question's finding from its notification", async () => {
+    state.sessions.push(agent('coordinator-1', null, { project_id: 'p1', name: 'Planning session', flow_agent: 'coordinator' }));
+    state.open_asks.push(pageQuestion);
+    const target = { kind: 'coordinator' as const, projectId: 'p1', sessionId: 'coordinator-1', askId: 'page-question', openedSeq: 42, storeEpoch: 1 };
+    const onOpenPage = vi.fn();
+    render(<Window target={target} onOpenPage={onOpenPage} />);
+    await openStream();
+    fireEvent.click(screen.getByRole('button', { name: 'Notification' }));
+    expect(await screen.findByRole('heading', { name: 'Ship both together?' })).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Open the finding' }));
+    expect(onOpenPage).toHaveBeenCalledExactlyOnceWith({ id: 'pg_plan', title: 'Release plan', projectId: 'p1', line: 9 }, false);
+  });
+
+  it.each(['claude_code', 'codex_engine'] as const)("opens a %s agent's ask notification where that agent answers", async harness => {
+    state.sessions = state.sessions.map(row => row.session_id === 'b1' ? { ...row, harness } : row);
+    state.open_asks.push(ask('permission', { session_id: 'b1', opened_seq: 39, work_item_id: 'wi_2', summary: 'Run this check?' }));
+    const target = { kind: 'agent' as const, workItemId: 'wi_2', sessionId: 'b1', askId: 'permission', openedSeq: 39, storeEpoch: 1 };
+    const onOpen = vi.fn();
+    render(<Window target={target} onOpen={onOpen} />);
+    await openStream();
+    fireEvent.click(screen.getByRole('button', { name: 'Notification' }));
+    /* Claude Code opens the agent on its Terminal; the engine's ask stays on the work item's page. */
+    if (harness === 'claude_code') {
+      expect(onOpen).toHaveBeenCalledExactlyOnceWith({ kind: 'agent', sessionId: 'b1', workItemId: 'wi_2', notification: target });
+      /* The Inbox's own view stays on its list. */
+      expect(screen.getByRole('heading', { name: 'Work items' })).toBeVisible();
+    } else {
+      expect(onOpen).toHaveBeenCalledExactlyOnceWith({ kind: 'item', id: 'wi_2', notification: target });
+      expect(await screen.findByRole('heading', { name: 'Run this check?' })).toBeVisible();
+    }
+  });
+
+  describe("an agent ask notification's landing", () => {
+    const target = { kind: 'agent' as const, workItemId: 'wi_2', sessionId: 'b1', askId: 'clicked', openedSeq: 39, storeEpoch: 1 };
+    const clicked = (fields: Parameters<typeof ask>[1] = {}) =>
+      ask('clicked', { session_id: 'b1', work_item_id: 'wi_2', opened_seq: 39, storeEpoch: 1, ...fields });
+    const known = () => fourGroups();
+
+    it("opens the agent for an ask its page shows, and the work item's page for any other", () => {
+      expect(notificationOpensAgent(target, known(), [clicked()])).toBe(true);
+      expect(notificationOpensAgent(target, known(), [clicked({ kind: 'question', answerable_in: ['inbox', 'tab'] })])).toBe(false);
+      expect(notificationOpensAgent(target, known(), [clicked({ kind: 'reaches_people' })])).toBe(false);
+    });
+
+    it("opens the work item's page before the first snapshot, for another harness, and when the agent's work item is gone", () => {
+      expect(notificationOpensAgent(target, null, [clicked()])).toBe(false);
+      const codex = known();
+      codex.sessions = codex.sessions.map(row => row.session_id === 'b1' ? { ...row, harness: 'codex_tab' } : row);
+      expect(notificationOpensAgent(target, codex, [clicked()])).toBe(false);
+      const gone = known();
+      gone.work_items = gone.work_items.filter(item => item.id !== 'wi_2');
+      expect(notificationOpensAgent(target, gone, [clicked()])).toBe(false);
+    });
+
+    it('opens the agent for an ask the store no longer holds', () => {
+      expect(notificationOpensAgent(target, known(), [])).toBe(true);
+    });
+  });
+
+  it('refreshes the shared Inbox and selected work-item ask with one read on focus', async () => {
+    state.open_asks.push(ask('permission', { opened_seq: 39, work_item_id: 'wi_2', summary: 'Run this check?' }));
+    const target = { kind: 'work-item' as const, workItemId: 'wi_2', askId: 'permission', openedSeq: 39, storeEpoch: 1 };
+    render(<Window target={target} />);
+    await openStream();
+    fireEvent.click(screen.getByRole('button', { name: 'Notification' }));
+    expect(await screen.findByRole('heading', { name: 'Run this check?' })).toBeVisible();
+    vi.mocked(authFetch).mockClear();
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    const snapshots = vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).endsWith('/factory/state'));
+    expect(snapshots).toHaveLength(1);
+  });
+
+  it('marks a newly arrived ask below the fold, then clears its cue when it scrolls into view', async () => {
+    render(<Window />);
+    await openStream();
+    const button = screen.getByRole('button', { name: 'Inbox' });
+    button.focus();
+    const next = fourGroups();
+    next.as_of_seq = 41;
+    next.open_asks.push(ask('new-b', { session_id: 'b1', opened_seq: 41 }));
+    await frame(next);
+    expect(await screen.findByText('1 new')).toBeVisible();
+    expect(button).toHaveFocus();
+    const needsYou = screen.getByRole('list', { name: 'Needs you' });
+    const row = within(needsYou).getByText('B runs').closest('li')!;
+    vi.spyOn(row, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 50, 230, 30));
+    fireEvent.scroll(window);
+    await waitFor(() => expect(screen.queryByText('1 new')).not.toBeInTheDocument());
+  });
+
+  it('groups the four work items, follows the stream from the snapshot cursor, and moves an answered ask to In progress', async () => {
+    render(<Window />);
+    await waitFor(() => expect(rowTitles('Needs you')).toEqual([expect.stringContaining('A asks')]));
+    expect(rowTitles('In progress')).toEqual([expect.stringContaining('B runs')]);
+    expect(rowTitles('Idle')).toEqual([expect.stringContaining('C stopped')]);
+    expect(rowTitles('To-dos')).toEqual([expect.stringContaining('D to-do')]);
+    expect(Stream.instances[0].url).toBe('http://localhost/api/v1/factory/stream?after=1%3A40');
+    await openStream();
+
+    const answered = fourGroups();
+    answered.as_of_seq = 41;
+    answered.open_asks = [];
+    answered.sessions[0] = agent('a1', 'wi_1', { state_since: minutesAgo(0) });
+    /* The sidecar moves A's changed seq to the answer. */
+    answered.work_items[0] = { ...answered.work_items[0], changed_seq: 41 };
+    const started = performance.now();
+    await frame(answered, 'ask.answered');
+    await waitFor(() => expect(screen.queryByRole('list', { name: 'Needs you' })).toBeNull(), { timeout: 1_000 });
+    expect(performance.now() - started).toBeLessThan(1_000);
+    /* The user's answer is the user's last action on A, so A, changed last, leads. */
+    expect(rowTitles('In progress')).toEqual([expect.stringContaining('A asks'), expect.stringContaining('B runs')]);
+  });
+
+  it("shows a row's title, its amber dot, its agent and step, and its time in its group", async () => {
+    render(<Window />);
+    const needs = await waitFor(() => within(group('Needs you')).getByRole('button'));
+    expect(needs).toHaveTextContent('A asks');
+    expect(within(needs).getByText('Waits on you')).toBeInTheDocument();
+    expect(within(needs).getByText('Build · Plan')).toBeInTheDocument();
+    expect(within(needs).getByText('waiting 2 min')).toBeInTheDocument();
+    const running = within(group('In progress')).getByRole('button');
+    expect(within(running).getByText('Build · Plan')).toBeInTheDocument();
+    expect(within(running).getByText('running 31 min')).toBeInTheDocument();
+    expect(within(running).queryByText('Waits on you')).toBeNull();
+    const todo = within(group('To-dos')).getByRole('button');
+    expect(todo).toHaveTextContent(/^D to-doStart workadded /);
+  });
+
+  it('counts each group in its header and folds it', async () => {
+    render(<Window />);
+    const header = await screen.findByRole('button', { name: /^Needs you\s*1$/ });
+    expect(header).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.click(header);
+    expect(header).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('list', { name: 'Needs you' })).toBeNull();
+  });
+
+  it('counts the To-dos in their heading and offers no Capture button in the side bar', async () => {
+    render(<Window />);
+    const sidebar = within(screen.getByRole('navigation', { name: 'Test sidebar' }));
+    expect(await sidebar.findByRole('button', { name: /^To-dos\s*1$/ })).toBeVisible();
+    expect(rowTitles('To-dos')).toEqual([expect.stringContaining('D to-do')]);
+    expect(sidebar.queryByRole('button', { name: 'Capture a to-do (C)' })).toBeNull();
+  });
+
+  it('counts no To-dos in their heading while every work item stands elsewhere', async () => {
+    state = fourGroups();
+    state.work_items = state.work_items.filter(item => item.title !== 'D to-do');
+    render(<Window />);
+    const sidebar = within(screen.getByRole('navigation', { name: 'Test sidebar' }));
+    expect(await sidebar.findByRole('button', { name: /^To-dos\s*0$/ })).toBeVisible();
+    expect(sidebar.getByRole('button', { name: /^Needs you\s*1$/ })).toBeVisible();
+  });
+
+  it('holds the rows while the pointer is on the groups, counts the change, and applies it on click', async () => {
+    render(<Window />);
+    await waitFor(() => expect(rowTitles('In progress')).toHaveLength(1));
+    await openStream();
+    fireEvent.pointerEnter(screen.getByTestId('factory-inbox-groups'));
+    const asked = fourGroups();
+    asked.as_of_seq = 41;
+    asked.open_asks.push(ask('ask-b', { session_id: 'b1', opened_at: minutesAgo(0) }));
+    await frame(asked);
+    const updates = await screen.findByRole('button', { name: '1 update · show it' });
+    expect(rowTitles('In progress')).toEqual([expect.stringContaining('B runs')]);
+    expect(rowTitles('Needs you')).toEqual([expect.stringContaining('A asks')]);
+    await userEvent.click(updates);
+    expect(rowTitles('Needs you')).toEqual([expect.stringContaining('A asks'), expect.stringContaining('B runs')]);
+    expect(screen.queryByRole('button', { name: /update/ })).toBeNull();
+  });
+
+  it('drops focused item 14 when a new ask moves 9 behind the updates line', async () => {
+    const drop = vi.fn();
+    state = snapshot({
+      work_items: [workItem(9), workItem(12), workItem(14)],
+      sessions: [agent('start-9', 'wi_9'), agent('start-12', 'wi_12'), agent('start-14', 'wi_14')],
+    });
+    render(<WorkItemActionsProvider value={{ drop }}><Window /></WorkItemActionsProvider>);
+    const list = await screen.findByRole('list', { name: 'In progress' });
+    await openStream();
+    // 14 is first in this group. The ask will put 9 first across the visible groups.
+    const title = within(list).getByRole('button', { name: /Work item 14/ });
+    await act(async () => { title.focus(); });
+    await frame({ ...state, as_of_seq: 41, open_asks: [ask('ask-9', { session_id: 'start-9' })] });
+    expect(await screen.findByRole('button', { name: '1 update · show it' })).toBeVisible();
+    expect(title).toHaveFocus();
+    await userEvent.keyboard('x');
+    expect(drop).toHaveBeenCalledExactlyOnceWith(['wi_14']);
+    await userEvent.click(screen.getByRole('button', { name: '1 update · show it' }));
+    expect(document.activeElement).toHaveAttribute('data-work-item-id', 'wi_14');
+    await userEvent.keyboard('x');
+    expect(drop).toHaveBeenCalledTimes(2);
+    expect(drop).toHaveBeenLastCalledWith(['wi_14']);
+  });
+
+  it('keeps the last list marked stale while the stream reconnects, then catches up from its cursor', async () => {
+    render(<Window />);
+    await openStream();
+    await waitFor(() => expect(rowTitles('Needs you')).toHaveLength(1));
+    await act(async () => { Stream.instances[0].onerror?.(); });
+    /* The Work items list shows its own bar over rows at 60%; the side bar leaves its bar out and closes with the foot line. */
+    const main = within(screen.getByRole('main'));
+    const sidebar = within(screen.getByRole('navigation', { name: 'Test sidebar' }));
+    expect(await main.findByText(/^Reconnecting… showing the list as of .+\. Answers wait until Cowork reconnects\.$/)).toBeVisible();
+    expect(main.getByRole('list', { name: 'Open' })).toHaveClass('opacity-60');
+    expect(sidebar.queryByText(/^Reconnecting… showing the Inbox/)).toBeNull();
+    expect(sidebar.getByRole('list', { name: 'Needs you' }).parentElement).not.toHaveClass('opacity-[.55]');
+    expect(sidebar.getByText('Reconnecting to Cowork…')).toBeVisible();
+    expect(rowTitles('Needs you')).toEqual([expect.stringContaining('A asks')]);
+
+    const later = fourGroups();
+    later.as_of_seq = 44;
+    later.work_items.push(workItem(5, { title: 'E new', state: 'draft', flow_step: 'start_work', agent_step: null }));
+    state = later;
+    await waitFor(() => expect(Stream.instances[1]).toBeDefined(), { timeout: 2_000 });
+    /* Replay from the last consumed event to recover receipts missed during the outage. */
+    expect(Stream.instances[1].url).toBe('http://localhost/api/v1/factory/stream?after=1%3A40');
+    /* Until the new stream opens, the lists stay stale. */
+    expect(screen.getAllByText(/^Reconnecting…/)).not.toHaveLength(0);
+    await act(async () => { Stream.instances[1].onopen?.(); });
+    await waitFor(() => expect(screen.queryAllByText(/^Reconnecting…/)).toHaveLength(0));
+    expect(main.getByRole('list', { name: 'Open' })).not.toHaveClass('opacity-60');
+    expect(rowTitles('Needs you')).toEqual([expect.stringContaining('A asks')]);
+    expect(rowTitles('To-dos')).toEqual([expect.stringContaining('D to-do'), expect.stringContaining('E new')]);
+  });
+
+  it('shows the side bar’s own stale bar over faded groups while a work item’s page is open', async () => {
+    render(<Window />);
+    await openStream();
+    const sidebar = within(screen.getByRole('navigation', { name: 'Test sidebar' }));
+    await userEvent.click(await sidebar.findByRole('button', { name: /A asks/ }));
+    await act(async () => { Stream.instances[0].onerror?.(); });
+    expect(await sidebar.findByText(/^Reconnecting… showing the Inbox as of /)).toBeVisible();
+    expect(sidebar.getByRole('list', { name: 'Needs you' }).parentElement).toHaveClass('opacity-[.55]');
+    expect(sidebar.getByText('Reconnecting to Cowork…')).toBeVisible();
+    await waitFor(() => expect(Stream.instances[1]).toBeDefined(), { timeout: 2_000 });
+    await act(async () => { Stream.instances[1].onopen?.(); });
+    await waitFor(() => expect(sidebar.queryAllByText(/^Reconnecting/)).toHaveLength(0));
+    expect(sidebar.getByRole('list', { name: 'Needs you' }).parentElement).not.toHaveClass('opacity-[.55]');
+  });
+
+  it('follows a new epoch from its own start when the store is restored', async () => {
+    render(<Window />);
+    await openStream();
+    const main = within(screen.getByTestId('factory-work-items'));
+    fireEvent.pointerEnter(screen.getByTestId('factory-work-items'));
+    fireEvent.click(main.getByRole('button', { name: 'B runs' }), { metaKey: true });
+    const oldBox = main.getByRole('checkbox', { name: 'Select B runs' });
+    expect(oldBox).toBeChecked();
+    expect(main.getByRole('button', { name: 'Due' })).toBeVisible();
+    const restored = fourGroups();
+    restored.work_items[1].title = 'Restored item';
+    restored.epoch = 2;
+    restored.as_of_seq = 5;
+    state = restored;
+    /* A restore reaches the stream as a state change, not as an event. */
+    await act(async () => { Stream.instances[0].dispatchEvent(new MessageEvent('factory-state-changed', { data: '{}' })); });
+    await waitFor(() => expect(Stream.instances[1]).toBeDefined());
+    expect(Stream.instances[0].close).toHaveBeenCalled();
+    expect(Stream.instances[1].url).toBe('http://localhost/api/v1/factory/stream?after=2%3A5');
+    expect(oldBox).not.toBeInTheDocument();
+    expect(main.queryByRole('checkbox', { name: 'Select B runs' })).toBeNull();
+    expect(main.queryByRole('button', { name: 'Due' })).toBeNull();
+    /* The restore cleared the selection, so the checkboxes went with it. */
+    expect(main.queryAllByRole('checkbox')).toHaveLength(0);
+    fireEvent.click(main.getByRole('button', { name: 'Restored item' }), { metaKey: true });
+    expect(main.getByRole('checkbox', { name: 'Select Restored item' })).toBeChecked();
+    expect(main.getByRole('button', { name: 'Due' })).toBeVisible();
+    expect(rowTitles('Needs you')).toEqual([expect.stringContaining('A asks')]);
+  });
+
+  it('lets go of the hold when a row click swaps Work items for the page, so the side bar moves again', async () => {
+    render(<Window />);
+    await waitFor(() => expect(rowTitles('In progress')).toHaveLength(1));
+    await openStream();
+    const list = screen.getByTestId('factory-work-items');
+    fireEvent.pointerEnter(list);
+    await userEvent.click(within(list).getByRole('button', { name: 'B runs' }));
+    expect(screen.queryByTestId('factory-work-items')).toBeNull();
+    const asked = fourGroups();
+    asked.as_of_seq = 41;
+    asked.open_asks.push(ask('ask-b', { session_id: 'b1', opened_at: minutesAgo(0) }));
+    await frame(asked);
+    await waitFor(() => expect(rowTitles('Needs you')).toEqual([expect.stringContaining('A asks'), expect.stringContaining('B runs')]),
+      { timeout: 1_000 });
+    expect(screen.queryByRole('button', { name: /update/ })).toBeNull();
+  });
+
+  it('shows the load error with Retry when the first read fails, and the empty state with no work items', async () => {
+    stateStatus = 500;
+    render(<Window />);
+    const retry = (await screen.findAllByRole('button', { name: 'Retry' }))[0];
+    /* The Work items list words its error for itself; the side bar keeps the Inbox's. */
+    expect(within(screen.getByRole('main')).getByText('Couldn’t load your work items.')).toBeVisible();
+    expect(within(screen.getByRole('navigation', { name: 'Test sidebar' })).getByText('Couldn’t load the Inbox.')).toBeVisible();
+    stateStatus = 200;
+    state = snapshot();
+    await userEvent.click(retry);
+    expect(await screen.findAllByText('No work items yet.')).toHaveLength(2);
+  });
+});
+
+describe('the Needs you line', () => {
+  /* A side bar row, and the line under its title. */
+  const sideBarRow = (id: string) => document.querySelector<HTMLElement>(`[data-factory-inbox-sidebar] [data-work-item-id="${id}"]`)!;
+  const waitLine = (id: string) => sideBarRow(id).querySelector<HTMLElement>('[data-wait-line]');
+  const codes = (element: Element) => Array.from(element.querySelectorAll('code'), code => code.textContent);
+
+  it('lists a trust wait above a newer ask, each with its own time, and the Work items list names both Needs you', async () => {
+    state = trustAndPermission();
+    render(<Window />);
+    await waitFor(() => expect(rowTitles('Needs you')).toEqual([expect.stringContaining('Work item 13'), expect.stringContaining('Work item 14')]));
+    expect(within(sideBarRow('wi_13')).getByText('waiting in its terminal 5 min')).toBeVisible();
+    expect(within(sideBarRow('wi_14')).getByText('waiting 2 min')).toBeVisible();
+    const state13 = screen.getByRole('main').querySelector('[data-work-item-id="wi_13"] .factory-work-state');
+    expect(state13).toHaveTextContent(/^Needs you · 5 min$/);
+  });
+
+  it.each([
+    ['the trust prompt', 'waiting_on_trust', agentWords.line.waitingOnTrust],
+    ["the managed settings' approval", 'waiting_on_approval', agentWords.line.waitingOnApproval],
+  ] as const)('words a wait at %s as the Agents list does', async (_, line, words) => {
+    state = trustAndPermission();
+    state.sessions[0] = { ...state.sessions[0], state: line, line_code: line };
+    render(<Window />);
+    await waitFor(() => expect(waitLine('wi_13')?.textContent).toBe(words));
+  });
+
+  it("takes the time and place of an entry with an open ask and an older terminal wait from the wait, and its line from the ask", async () => {
+    state = trustAndPermission();
+    state.work_items[1] = workItem(14, { session_ids: ['build-14', 'trust-14'] });
+    state.sessions.push(agent('trust-14', 'wi_14', {
+      state: 'waiting_on_trust', group: 'needs_you', line_code: 'waiting_on_trust', state_since: minutesAgo(9),
+    }));
+    render(<Window />);
+    await waitFor(() => expect(rowTitles('Needs you')).toEqual([expect.stringContaining('Work item 14'), expect.stringContaining('Work item 13')]));
+    expect(waitLine('wi_14')?.textContent).toBe('Run git push --dry-run?');
+    expect(within(sideBarRow('wi_14')).getByText('waiting 9 min')).toBeVisible();
+  });
+
+  it("names the trust prompt of a row whose joined agent has waited longer on another work item's ask", async () => {
+    state = snapshot({
+      work_items: [workItem(12, { session_ids: [] }), workItem(13, { session_ids: ['build-13', 'review-12'] })],
+      sessions: [agent('build-13', 'wi_13', { state: 'waiting_on_trust', group: 'needs_you', line_code: 'waiting_on_trust', state_since: minutesAgo(3) }),
+        agent('review-12', 'wi_12', { name: 'Review', flow_agent: 'review', state: 'needs_you', group: 'needs_you', line_code: 'needs_you', state_since: minutesAgo(5) })],
+      open_asks: [ask('ask-12', { session_id: 'review-12', opened_at: minutesAgo(5), summary: 'Merge into 12?' })],
+    });
+    render(<Window />);
+    await waitFor(() => expect(waitLine('wi_13')?.textContent).toBe(agentWords.line.waitingOnTrust));
+    expect(within(sideBarRow('wi_13')).getByText('waiting in its terminal 5 min')).toBeVisible();
+    expect(waitLine('wi_12')?.textContent).toBe('Merge into 12?');
+  });
+
+  const proposal: AskProposal = {
+    flow_agent: 'review', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
+    start_line: 'Review work item 14.', repositories: [], proposed_by_session_id: null, proposed_by_name: null,
+  };
+  it.each<[string, Partial<FactoryAsk>, string, string[]]>([
+    ['a command permission', {}, 'Run git push --dry-run?', ['git push --dry-run']],
+    ['a file write', { summary: 'Write', grant: { type: 'file_write', command: null, paths: ['/repo/a.ts'], hosts: [], remember: null } },
+      'Write to /repo/a.ts?', ['/repo/a.ts']],
+    ['a next-agent ask', { kind: 'next_agent', opened_seq: 39, summary: 'Build is done.', grant: null,
+      handoff: { kind: 'next', flow_agent: 'build', report_written: true }, proposal }, 'Start Review?', []],
+    ['a question', { kind: 'question', source: 'mcp', expiry_effect: 'no_answer', summary: 'Which parser?', grant: null,
+      questions: [{ text: 'Which parser?', options: [{ label: 'peg', description: null }], multi_select: false, is_other: true }] },
+      'Which parser?', []],
+    ['a request to end an agent', { kind: 'session_close', summary: 'End build-14?', grant: null }, 'End Build?', []],
+  ])("reads the card's heading under the row for %s", async (_, fields, words, values) => {
+    state = trustAndPermission();
+    const open = { ...state.open_asks[0], ...fields };
+    state.open_asks = [open];
+    const sessions = state.sessions;
+    render(<Window showInbox={false} />);
+    const card = render(<FactoryAskCards asks={[open]} onAnswer={vi.fn()} onOpenTerminal={vi.fn()}
+      agentRow={id => sessions.find(a => a.session_id === id)} />).container;
+    const heading = card.querySelector('h3')!;
+    expect(heading.textContent).toBe(words);
+    expect(codes(heading)).toEqual(values);
+    await waitFor(() => expect(waitLine('wi_14')).not.toBeNull());
+    expect(waitLine('wi_14')!.textContent).toBe(heading.textContent);
+    expect(codes(waitLine('wi_14')!)).toEqual(codes(heading));
+    /* An ellipsis may cut the line, so its tooltip holds all of it. */
+    expect(waitLine('wi_14')!.title).toBe(heading.textContent);
+  });
+
+  it("shows the older of a work item's two open asks", async () => {
+    state = trustAndPermission();
+    state.open_asks.unshift(ask('ask-14-newer', { session_id: 'build-14', opened_at: minutesAgo(1), summary: 'Run the release check?' }));
+    render(<Window />);
+    await waitFor(() => expect(waitLine('wi_14')?.textContent).toBe('Run git push --dry-run?'));
+  });
+
+  it('shows no line under a row in In progress, Idle or To-dos', async () => {
+    /* Lines the Agents list words, so a row that showed any agent's line would fail. */
+    state = fourGroups();
+    state.sessions[1] = { ...state.sessions[1], state: 'starting', line_code: 'starting' };
+    state.sessions[2] = { ...state.sessions[2], line_code: 'trust_not_accepted' };
+    render(<Window />);
+    await waitFor(() => expect(waitLine('wi_1')?.textContent).toBe('Run npm test?'));
+    for (const name of ['In progress', 'Idle', 'To-dos']) expect(rowTitles(name)).toHaveLength(1);
+    for (const id of ['wi_2', 'wi_3', 'wi_4']) expect(waitLine(id)).toBeNull();
+  });
+
+  /* A stop the user asked for gives the waiting agent a stop line, which names no prompt in its terminal. */
+  it.each(['needs_you', 'stop_pending_ask'] as const)('lists the work item of an agent whose ask counts toward another work item with no line, waiting in its terminal (line %s)', async lineCode => {
+    state = snapshot({
+      work_items: [workItem(15, { session_ids: ['review-15'] }), workItem(16)],
+      sessions: [agent('review-15', 'wi_15', { state: 'needs_you', group: 'needs_you', line_code: lineCode, state_since: minutesAgo(4) })],
+      open_asks: [ask('ask-16', { session_id: 'review-15', work_item_id: 'wi_16', opened_at: minutesAgo(3), summary: 'Merge into 16?' })],
+    });
+    render(<Window />);
+    await waitFor(() => expect(rowTitles('Needs you')).toEqual([expect.stringContaining('Work item 15'), expect.stringContaining('Work item 16')]));
+    expect(waitLine('wi_15')).toBeNull();
+    expect(within(sideBarRow('wi_15')).getByText('waiting in its terminal 4 min')).toBeVisible();
+    expect(waitLine('wi_16')?.textContent).toBe('Merge into 16?');
+  });
+
+  it('counts only open asks on the Inbox and the switch while a trust wait adds a Needs you row', async () => {
+    state = trustAndPermission();
+    let openAsks: number | null | undefined;
+    function Counted() {
+      const inbox = useFactoryInbox({ enabled: true, storeKey: 'account-1', onOpen: () => {} });
+      useEffect(() => { openAsks = factoryCountsOf(inbox).openAsks; });
+      return <InboxSidebarSection inbox={inbox} active visible envLines={[]} />;
+    }
+    render(<Counted />);
+    await waitFor(() => expect(rowTitles('Needs you')).toHaveLength(2));
+    expect(openAsks).toBe(1);
+  });
+});
+
+describe('the .env notice', () => {
+  it('names the ignored line once for a fixture body, with Why and Dismiss', async () => {
+    envAnswer = () => json({ events: [ignoredLine] });
+    render(<Window />);
+    expect(await screen.findByText('Cowork ignored a line in .env')).toBeVisible();
+    expect(screen.getByText('COWORK_TRUST_IDENTITY_HEADERS in /Users/tester/.cowork-factory/.env')).toBeVisible();
+    expect(screen.queryByText('true')).toBeNull();
+    expect(screen.getAllByText('Cowork ignored a line in .env')).toHaveLength(1);
+    await userEvent.click(screen.getByRole('button', { name: 'Why' }));
+    expect(screen.getByText(/doesn’t change them/)).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByText('Cowork ignored a line in .env')).toBeNull();
+    expect(rowTitles('Needs you')).toHaveLength(1);
+  });
+
+  it.each([
+    ['an empty list', () => json({ events: [] })],
+    ['a 404', () => json({ detail: 'Not Found' }, 404)],
+    ['a failed read', () => json({ detail: 'boom' }, 500)],
+  ])('shows no notice for %s, and the groups still load', async (_name, answer) => {
+    envAnswer = answer;
+    render(<Window />);
+    await waitFor(() => expect(rowTitles('Needs you')).toHaveLength(1));
+    await waitFor(() => expect(authFetch).toHaveBeenCalledWith('http://localhost/api/v1/security/events', expect.anything()));
+    expect(screen.queryByText('Cowork ignored a line in .env')).toBeNull();
+  });
+});
+
+describe('Work items and the work item page', () => {
+  function withClosed() {
+    const all = fourGroups();
+    all.work_items.push(workItem(5, { title: 'E done', state: 'done', closed_reason: 'done' }),
+      workItem(6, { title: 'F dropped', state: 'dropped', closed_reason: 'dropped' }));
+    return all;
+  }
+
+  it('opens on Open again when Inbox is clicked while another tab shows', async () => {
+    state = withClosed();
+    render(<Window />);
+    const main = screen.getByRole('main');
+    await userEvent.click(await within(main).findByRole('tab', { name: /^Done/ }));
+    expect(within(main).getByRole('tab', { name: /^Done/ })).toHaveAttribute('aria-selected', 'true');
+    await userEvent.click(screen.getByRole('button', { name: 'Inbox' }));
+    expect(within(main).getByRole('tab', { name: /^Open/ })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it("shows main's restore card above the tabs, and reads it again for another store", async () => {
+    const read = vi.spyOn(factoryLaunch, 'restoreCard').mockResolvedValue({
+      closedAt: new Date(NOW).toISOString(), agentCount: 1,
+      agents: [{ sessionId: 'a1', name: 'build-1', flowAgent: 'build', workItemTitle: 'A asks', projectLabel: null, back: 'back' }],
+    });
+    const view = render(<Window />);
+    const main = within(screen.getByRole('main'));
+    const header = await main.findByText(/^Cowork closed unexpectedly at .+\. 1 agent was open\.$/);
+    expect(header.compareDocumentPosition(await main.findByRole('tablist')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(read).toHaveBeenCalledOnce();
+    view.rerender(<Window storeKey="account-2" />);
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  });
+
+  it('moves keyboard focus to the Work items heading when the restore card is dismissed', async () => {
+    vi.spyOn(factoryLaunch, 'restoreCard').mockResolvedValue({
+      closedAt: new Date(NOW).toISOString(), agentCount: 1,
+      agents: [{ sessionId: 'a1', name: 'build-1', flowAgent: 'build', workItemTitle: 'A asks', projectLabel: null, back: 'back' }],
+    });
+    render(<Window />);
+    const main = within(screen.getByRole('main'));
+    const dismiss = await main.findByRole('button', { name: 'Dismiss' });
+    dismiss.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(main.queryByText(/^Cowork closed unexpectedly/)).toBeNull();
+    expect(main.getByRole('heading', { name: 'Work items' })).toHaveFocus();
+  });
+
+  function commandAsk() {
+    return ask('ask-a', { opened_seq: 37, harness: 'claude_code', session_id: 'a1',
+      grant: { type: 'command', command: 'touch probe.txt', remember: null, paths: [], hosts: [] } });
+  }
+
+  async function openFirstItem() {
+    const sidebar = screen.getByRole('navigation', { name: 'Test sidebar' });
+    await userEvent.click(await within(sidebar).findByRole('button', { name: /A asks/ }));
+    return within(screen.getByRole('main'));
+  }
+
+  it.each([
+    ['Allow once', 'allow_once', 'Allowed once by you'],
+    ['Deny', 'deny', 'Denied by you'],
+  ])('answers %s on the work item and keeps the outcome after the ask leaves Needs you', async (label, decision, outcome) => {
+    state.open_asks = [commandAsk(), ask('ask-b', {
+      work_item_id: 'wi_2', session_id: 'a1', harness: 'claude_code', summary: 'Another work item',
+    }), ask('wrong-project', {
+      project_id: 'other', work_item_id: 'wi_1', session_id: 'a1', harness: 'claude_code', summary: 'Another project',
+    })];
+    const fetch = vi.mocked(authFetch);
+    const read = fetch.getMockImplementation()!;
+    fetch.mockImplementation(async (url, options) => {
+      if (!url.endsWith('/asks/ask-a/answer')) return read(url, options);
+      const sentAt = minutesAgo(0);
+      state.open_asks = state.open_asks.map(open => open.ask_id === 'ask-a' ? { ...open, sent_at: sentAt } : open);
+      return json({ ask_id: 'ask-a', state: 'open', sent_at: sentAt });
+    });
+    render(<Window />);
+    await openStream();
+    const page = await openFirstItem();
+    expect(await page.findByText('touch probe.txt')).toBeVisible();
+    expect(page.queryByText('Another work item')).toBeNull();
+    expect(page.queryByText('Another project')).toBeNull();
+    await userEvent.click(page.getByRole('button', { name: label }));
+    expect(fetch).toHaveBeenCalledWith('http://localhost/api/v1/factory/asks/ask-a/answer', expect.objectContaining({
+      method: 'POST', body: JSON.stringify({ decision, rule: null }),
+    }));
+    expect(await page.findByText(/· Sent$/)).toBeVisible();
+    await frame({ ...state, as_of_seq: 41, open_asks: [] }, 'ask.answered', {
+      ask_id: 'ask-a', opened_seq: 37, answered_in: 'inbox', decision,
+    });
+    expect(await page.findByText(new RegExp(`· ${outcome}$`))).toBeVisible();
+    expect(page.queryByRole('button', { name: 'Allow once' })).toBeNull();
+  });
+
+  it('keeps the Start proposal, agent question and incoming Claude permission on the same work item', async () => {
+    const proposal = ask('start-work', {
+      kind: 'next_agent', summary: 'Start the first agent', work_item_id: 'wi_1', opened_seq: 36,
+      proposal: { flow_agent: 'start_work', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
+        start_line: 'Start the work.', proposed_by_session_id: null, proposed_by_name: null },
+    });
+    const question = ask('agent-question', {
+      kind: 'question', summary: 'Which task comes first?', work_item_id: 'wi_1', opened_seq: 35,
+      source: 'mcp', expiry_effect: 'no_answer', harness: 'claude_code', answerable_in: ['inbox'],
+      questions: [{ text: 'Which task comes first?', options: [{ label: 'Run tests', description: null }], multi_select: false, is_other: true }],
+    });
+    state.open_asks = [proposal, question];
+    render(<Window />);
+    await openStream();
+    const page = await openFirstItem();
+    expect(await page.findByRole('heading', { name: proposal.summary })).toBeVisible();
+    const reads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => url.endsWith('/factory/state')).length;
+    const prior = reads();
+    const permission = commandAsk();
+    await frame({ ...state, as_of_seq: 41, open_asks: [proposal, question, permission] }, 'ask.opened', permission);
+    expect(await page.findByText('touch probe.txt')).toBeVisible();
+    expect(page.getByRole('button', { name: 'Open Terminal' })).toBeEnabled();
+    expect(page.getByRole('button', { name: 'Run tests' })).toBeEnabled();
+    expect(page.getByRole('heading', { name: proposal.summary })).toBeVisible();
+    expect(reads()).toBe(prior + 1);
+    expect(Stream.instances).toHaveLength(1);
+  });
+
+  it('keeps a Terminal receipt while another route is open and shares one snapshot read per ask event', async () => {
+    state.open_asks = [commandAsk()];
+    const view = render(<Window />);
+    await openStream();
+    await openFirstItem();
+    expect(Stream.instances).toHaveLength(1);
+    view.rerender(<Window showInbox={false} />);
+    const reads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => url.endsWith('/factory/state')).length;
+    const before = reads();
+    await frame({ ...state, as_of_seq: 41, open_asks: [] }, 'ask.answered', {
+      ask_id: 'ask-a', opened_seq: 37, answered_in: 'tab',
+    });
+    view.rerender(<Window />);
+    expect(await screen.findByText(/· Agent reports it moved on$/)).toBeVisible();
+    expect(reads()).toBe(before + 1);
+    expect(Stream.instances).toHaveLength(1);
+  });
+
+  it('shows an interrupted refresh on the work item and disables stale Inbox decisions', async () => {
+    state.open_asks = [commandAsk()];
+    render(<Window />);
+    await openStream();
+    const page = await openFirstItem();
+    expect(await page.findByRole('button', { name: 'Allow once' })).toBeEnabled();
+    act(() => Stream.instances[0].onerror?.());
+    expect(page.getByText(/^Reconnecting… showing the Inbox/)).toBeVisible();
+    expect(page.getByRole('button', { name: 'Allow once' })).toBeDisabled();
+  });
+
+  it('opens the requesting agent’s Terminal and keeps its tab answer on the work-item card', async () => {
+    state.open_asks = [commandAsk()];
+    const agent = {
+      sessionId: 'b1', name: 'build-2', workItemId: 'wi_2', flowAgent: 'build', cliVersion: '2.1.322',
+      model: null, effort: null, ultracode: false, permissionMode: 'default', cwd: '/work', commit: null,
+      running: true, exitCode: null,
+    };
+    vi.spyOn(factoryLaunch, 'agents').mockResolvedValue([agent, { ...agent, sessionId: 'a1', name: 'build-1', workItemId: 'wi_1' }]);
+    render(<InboxWithAgentTabs />, { wrapper: ToastProvider });
+    await openStream();
+    const page = await openFirstItem();
+    await userEvent.click(await page.findByRole('button', { name: 'Open Terminal' }));
+    expect(await screen.findByTestId('terminal')).toHaveTextContent('a1');
+    const sidebar = within(screen.getByRole('navigation', { name: 'Test sidebar' }));
+    await userEvent.click(sidebar.getByRole('button', { name: /B runs/ }));
+    expect(screen.queryByTestId('terminal')).toBeNull();
+    expect(page.getByRole('heading', { name: 'B runs' })).toBeVisible();
+    await openFirstItem();
+    await userEvent.click(page.getByRole('button', { name: 'Open Terminal' }));
+    expect(await screen.findByTestId('terminal')).toHaveTextContent('a1');
+    await frame({ ...state, as_of_seq: 41, open_asks: [] }, 'ask.answered', {
+      ask_id: 'ask-a', opened_seq: 37, answered_in: 'tab',
+    });
+    await userEvent.click(sidebar.getByRole('button', { name: /A asks/ }));
+    expect(screen.queryByTestId('terminal')).toBeNull();
+    expect(await page.findByText(/· Agent reports it moved on$/)).toBeVisible();
+    expect(page.queryByRole('button', { name: 'Allow once' })).toBeNull();
+    expect(vi.mocked(authFetch).mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false);
+  });
+
+  it('offers only Open Terminal when Claude Code keeps its own question', async () => {
+    state.open_asks = [ask('question', {
+      kind: 'question', harness: 'claude_code', work_item_id: 'wi_1', session_id: 'a1',
+      summary: 'Which branch?', answerable_in: ['tab'],
+    })];
+    render(<Window />);
+    await openStream();
+    const page = await openFirstItem();
+    expect(await page.findByText('Which branch?')).toBeVisible();
+    expect(page.getByRole('button', { name: 'Open Terminal' })).toBeEnabled();
+    expect(page.queryByRole('button', { name: 'Send answer' })).toBeNull();
+    expect(page.queryByRole('button', { name: 'Allow once' })).toBeNull();
+  });
+
+  it('opens on Open, counts each tab, and lists a done work item under Done and All but not Open', async () => {
+    state = withClosed();
+    render(<Window />);
+    const main = screen.getByRole('main');
+    const tabs = within(main).getAllByRole('tab');
+    await waitFor(() => expect(tabs.map(tab => tab.textContent)).toEqual(['Open 4', 'Done 1', 'Dropped or combined 1', 'All 6']));
+    expect(within(main).getByRole('tab', { name: /^Open/ })).toHaveAttribute('aria-selected', 'true');
+    expect(within(main).queryByText('E done')).toBeNull();
+    await userEvent.click(within(main).getByRole('tab', { name: /^Done/ }));
+    expect(within(main).getByText('E done')).toBeVisible();
+    await userEvent.click(within(main).getByRole('tab', { name: /^All/ }));
+    expect(within(main).getByText('E done')).toBeVisible();
+    expect(within(main).getByText('F dropped')).toBeVisible();
+  });
+
+  it('shows each due date bare: "today" marked as today, the weekday within six days, else the month and day', async () => {
+    state = fourGroups();
+    const dues = ['2026-12-04', '2026-12-09', '2026-12-18', '2026-12-01'];
+    state.work_items.forEach((item, index) => { item.due = dues[index]; });
+    render(<Window />);
+    const main = screen.getByRole('main');
+    await within(main).findByText('A asks');
+    const dueCell = (id: string) => main.querySelector(`[data-work-item-id="${id}"] .factory-work-due`);
+    expect(dueCell('wi_1')).toHaveTextContent(/^today$/);
+    expect(dueCell('wi_1')).toHaveAttribute('data-today');
+    expect(dueCell('wi_2')).toHaveTextContent(/^Wed$/);
+    expect(dueCell('wi_3')).toHaveTextContent(/^Dec 18$/);
+    expect(dueCell('wi_4')).toHaveTextContent(/^Dec 1$/);
+    for (const id of ['wi_2', 'wi_3', 'wi_4']) expect(dueCell(id)).not.toHaveAttribute('data-today');
+    expect(main.textContent).not.toMatch(/Due /);
+  });
+
+  it('names each row\'s state with its time, and no row reads "Running"', async () => {
+    render(<Window />);
+    const main = screen.getByRole('main');
+    expect(await within(main).findByText('Needs you · 2 min')).toBeVisible();
+    expect(within(main).getByText('In progress · 31 min')).toBeVisible();
+    expect(within(main).getByText(/^Idle since /)).toBeVisible();
+    expect(within(main).getByText('To-do', { selector: 'span' })).toBeVisible();
+    expect(within(main).getByText(/^added /)).toBeVisible();
+    expect(main.textContent).not.toMatch(/Running/);
+  });
+
+  it('reopens a Factory engine Chat from the work item agent list', async () => {
+    const { onOpenFactoryAgentPage } = await import('../agent/agentPage');
+    const opened = vi.fn();
+    const stop = onOpenFactoryAgentPage(opened);
+    try {
+      state = fourGroups();
+      state.sessions = state.sessions.map(row => row.session_id === 'b1' ? { ...row, harness: 'codex_engine' } : row);
+      render(<Window />);
+      await userEvent.click(await waitFor(() => within(group('In progress')).getByRole('button')));
+      await userEvent.click(within(screen.getByRole('main')).getByRole('button', { name: /^Build · Codex · / }));
+      expect(opened).toHaveBeenCalledExactlyOnceWith({
+        harness: 'codex_engine', sessionId: 'b1', name: 'Build', workItemId: 'wi_2', flowAgent: 'build',
+      });
+    } finally { stop(); }
+  });
+
+  it("names an Anton agent on its work item's page as the Agents list does: Anton, the composer's model name and no effort", async () => {
+    state = fourGroups();
+    state.sessions[1] = agent('b1', 'wi_2', { name: 'answer-2', flow_agent: 'answer', harness: 'anton', state: 'idle', group: 'idle',
+      pick: { model: 'gpt-sol-6-1', effort: 'high' } });
+    render(<Window models={[{ id: 'sonnet-5-5', name: 'Claude Sonnet 5.5' }, { id: 'gpt-sol-6-1', name: 'GPT-6.1 Sol' }]} />);
+    const sidebar = within(screen.getByRole('navigation', { name: 'Test sidebar' }));
+    await userEvent.click(await sidebar.findByRole('button', { name: /B runs/ }));
+    const main = within(screen.getByRole('main'));
+    expect(main.getByRole('button', { name: 'Answer · Anton · GPT-6.1 Sol · Idle' })).toBeVisible();
+  });
+
+  it('opens the page from a row, shows the same page on a second click, and lays out its chips, description, agents and folded Details', async () => {
+    state = fourGroups();
+    state.work_items[1] = workItem(2, { title: 'B runs', session_ids: ['b1', 'b2', 'b3', 'b4'], priority: 2, notes_page_id: 'note-2',
+      work_kind: 'feature' });
+    state.sessions.push(agent('b2', 'wi_2', { name: 'review-2', flow_agent: 'review', state: 'idle', group: 'idle' }),
+      agent('b3', 'wi_2', { name: 'debug-2', flow_agent: 'debug', state: 'done', group: 'ended',
+        pick: { model: 'Opus 5.5', effort: 'xhigh', ultracode: true } }),
+      agent('b4', 'wi_2', { name: 'build-3', state: 'needs_you', group: 'needs_you' }));
+    const onOpen = vi.fn();
+    render(<Window onOpen={onOpen} />);
+    /* b4 waits on the user, so B runs sits under Needs you. */
+    const row = await waitFor(() => within(group('Needs you')).getByRole('button', { name: /B runs/ }));
+    await userEvent.click(row);
+    await userEvent.click(row);
+    const main = screen.getByRole('main');
+    expect(within(main).getAllByRole('heading', { name: 'B runs' })).toHaveLength(1);
+    expect(onOpen).toHaveBeenCalledTimes(2);
+    expect(within(main).queryByRole('button', { name: 'Work items' })).toBeNull();
+    expect(within(main).getByRole('button', { name: 'High' })).toBeVisible();
+    expect(within(main).getByRole('button', { name: 'Set due date' })).toBeVisible();
+    expect(within(main).getByText('Feature · Engineering')).toBeVisible();
+    expect(within(main).getByRole('region', { name: 'Description' })).toBeVisible();
+    expect(within(main).getByRole('heading', { name: 'Description' })).toHaveClass('sr-only');
+    const agentsToggle = within(main).getByRole('button', { name: /^Agents/ });
+    expect(agentsToggle).toHaveTextContent('Agents4');
+    expect(agentsToggle).toHaveAttribute('aria-expanded', 'true');
+    const agents = within(main).getAllByRole('listitem').filter(item => item.closest('[data-panel-open], [data-open]'));
+    expect(agents.map(item => item.textContent)).toEqual([
+      'BuildClaude Code · Opus 5.5 · HighWorking',
+      'ReviewClaude Code · Opus 5.5 · HighIdle',
+      'DebugClaude Code · Opus 5.5 · XhighUltracodeDone',
+      'BuildClaude Code · Opus 5.5 · HighNeeds you',
+    ]);
+    expect(agents.map(item => within(item).getByRole('button')).map(button => button.getAttribute('aria-label'))).toEqual([
+      'Build · Claude Code · Opus 5.5 · High · Working',
+      'Review · Claude Code · Opus 5.5 · High · Idle',
+      'Debug · Claude Code · Opus 5.5 · Xhigh · Ultracode · Done',
+      'Build · Claude Code · Opus 5.5 · High · Needs you',
+    ]);
+    const details = within(main).getByRole('button', { name: /^Details/ });
+    expect(details).toHaveTextContent('Detailsticket, branch, PRs, created');
+    expect(details).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(details);
+    const fields = details.closest('[data-open]') as HTMLElement;
+    expect(within(fields).getByText('Number')).toBeVisible();
+    for (const gone of ['Priority', 'Due date', 'Kind of work', 'Project', 'Agents']) {
+      expect(within(fields).queryByText(gone)).toBeNull();
+    }
+    for (const empty of ['Branch', 'Sources', 'Repositories', 'Parts', 'PRs and CI', 'Open asks', 'Combined from']) {
+      expect(within(fields).queryByText(empty)).toBeNull();
+    }
+    await userEvent.click(within(screen.getByRole('navigation', { name: 'Test sidebar' })).getByRole('button', { name: 'Inbox' }));
+    expect(within(main).getByRole('tab', { name: /^Open/ })).toHaveAttribute('aria-selected', 'true');
+  });
+});
+
+it.each([
+  ['names its work item', 'wi_2'],
+  ['names only its agent', null],
+] as const)("shows an agent's request to end on its work item's page, named by the agent's kind, when the ask %s", async (_case, workItemId) => {
+  state = fourGroups();
+  /* a1 also sits on B runs' list of agents, while its own work item stays A
+     asks, where its request to end counts. */
+  state.work_items[1] = workItem(2, { title: 'B runs', session_ids: ['b1', 'a1'] });
+  state.sessions[0] = agent('a1', 'wi_1', { name: 'review-1', flow_agent: 'review', state: 'needs_you', group: 'needs_you' });
+  state.sessions[1] = agent('b1', 'wi_2', { name: 'build-2' });
+  state.open_asks.push(ask('close-a', {
+    kind: 'session_close', session_id: 'a1', work_item_id: null, agent_name: 'review-1', summary: 'End Review?',
+    answerable_in: ['inbox'],
+  }), ask('close-b', {
+    kind: 'session_close', session_id: 'b1', work_item_id: workItemId, agent_name: 'build-2', summary: 'End Build?',
+    answerable_in: ['inbox'],
+  }));
+  const inboxAnswer = vi.mocked(authFetch).getMockImplementation()!;
+  vi.mocked(authFetch).mockImplementation(async (url, options) => String(url).endsWith('/factory/sessions/b1/close-check')
+    ? json({ session_id: 'b1', name: 'build-2', open_asks: [], running_turn: true, background_tasks: 0, recurring_crons: 0, pending_wakeups: 0 })
+    : inboxAnswer(url, options));
+  render(<Window storeKey="account-1" />);
+  /* The request puts its work item under Needs you. */
+  await waitFor(() => expect(rowTitles('Needs you')).toContainEqual(expect.stringContaining('B runs')));
+  const row = within(group('Needs you')).getAllByRole('button').find(button => button.textContent?.includes('B runs'));
+  await userEvent.click(row!);
+  const main = screen.getByRole('main');
+  expect(within(main).getByRole('heading', { name: 'B runs' })).toBeVisible();
+  const tray = within(await within(main).findByRole('region', { name: 'Build · End agent' }));
+  expect(tray.getByRole('heading', { name: 'End Build?' })).toBeVisible();
+  expect(await tray.findByText('build-2 is mid-turn.')).toBeVisible();
+  expect(tray.getByRole('button', { name: 'End agent' })).toBeVisible();
+  expect(tray.getByRole('button', { name: 'Cancel' })).toBeVisible();
+  /* The same read brought a1's request, which stays on A asks' page. */
+  expect(within(main).getAllByRole('region', { name: / · End agent$/ })).toHaveLength(1);
+  expect(within(main).queryByRole('heading', { name: 'End Review?' })).toBeNull();
+});
+
+it("opens the work item's page from its title in a Library page's byline", async () => {
+  const summary: PageSummary = {
+    page_id: 'p1', project_id: 'auth', project_name: 'Auth', kind: 'findings', title: 'The retry race', path: 'findings/retry-race.md',
+    work_item_id: 'wi_12', work_item_title: 'Fix login', work_item_number: 12, writer_session_id: 'start-12',
+    writer_flow_agent: 'start_work', read_at: null, asked: null, head_version: 1, updated_at: '2026-12-03T11:10:00Z',
+    trashed_at: null, purge_at: null, file_missing: false,
+  };
+  const open = vi.fn();
+  render(<WorkItemOpenerProvider value={open}>
+    <LibraryPage summary={summary} listed connected onList={() => {}} onLinkedPage={() => {}} onDisplayed={() => {}}
+      onMarkUnread={() => {}} markDisabled markError={null} />
+  </WorkItemOpenerProvider>);
+  const title = screen.getByRole('button', { name: 'Fix login' });
+  expect(title).toHaveClass('text-accent-2', 'dark:text-cyan-300', 'hover:underline', 'focus-visible:underline');
+  expect(title).not.toHaveClass('underline');
+  expect(title).not.toHaveClass('text-inherit');
+  await userEvent.click(title);
+  expect(open).toHaveBeenCalledWith('wi_12');
+  expect(screen.getByText(/Written by Start work on/)).toBeVisible();
+});
+
+it("says the Inbox is loading, or failed with Retry, for a page opened before the Inbox loads", async () => {
+  const retry = vi.fn();
+  const { rerender } = render(<WorkItemPage entry={undefined} load={{ loading: true, failed: false, snapshot: null, retry }}
+    titleOf={() => undefined} models={undefined} />);
+  expect(screen.getByRole('heading', { name: 'Loading the Inbox…' })).toBeVisible();
+  rerender(<WorkItemPage entry={undefined} load={{ loading: false, failed: true, snapshot: null, retry }}
+    titleOf={() => undefined} models={undefined} />);
+  await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(retry).toHaveBeenCalledOnce();
+  rerender(<WorkItemPage entry={undefined} load={{ loading: false, failed: false, snapshot: snapshot(), retry }}
+    titleOf={() => undefined} models={undefined} />);
+  expect(screen.getByRole('heading', { name: 'This work item isn’t in the Inbox.' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Work items' })).toBeNull();
+});
+
+it('shows no breadcrumb while loading or after a failed load, and no empty box or Agents section for a bare work item', () => {
+  const retry = vi.fn();
+  const { rerender } = render(<WorkItemPage entry={undefined} load={{ loading: true, failed: false, snapshot: null, retry }}
+    titleOf={() => undefined} models={undefined} />);
+  expect(screen.queryByRole('button', { name: 'Work items' })).toBeNull();
+  rerender(<WorkItemPage entry={undefined} load={{ loading: false, failed: true, snapshot: null, retry }}
+    titleOf={() => undefined} models={undefined} />);
+  expect(screen.queryByRole('button', { name: 'Work items' })).toBeNull();
+  const [entry] = buildEntries(snapshot({ work_items: [workItem(1, { priority: 0, due: null, notes_page_id: null })], sessions: [] }));
+  rerender(<WorkItemPage entry={entry} titleOf={() => undefined} models={undefined} />);
+  expect(screen.queryByRole('button', { name: 'Work items' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'No priority' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Set due date' })).toBeVisible();
+  expect(screen.queryByRole('region', { name: 'Description' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Agents/ })).toBeNull();
+  expect(screen.getByRole('button', { name: /^Details/ })).toHaveAttribute('aria-expanded', 'false');
+});
+
+it("shows where a captured work item came from beside its times", async () => {
+  const entries = buildEntries(snapshot({ work_items: [workItem(1, {
+    origin: { page_id: null, session_id: null, url: 'https://github.com/example/repo/issues/7', line: null },
+  })] }));
+  render(<WorkItemPage entry={entries[0]} titleOf={() => undefined} models={undefined} />);
+  await userEvent.click(screen.getByRole('button', { name: /^Details/ }));
+  expect(screen.getByText('Captured from')).toBeVisible();
+  expect(screen.getByRole('link', { name: 'https://github.com/example/repo/issues/7' })).toBeVisible();
+});
+
+it("links a source only when its address is http or https", async () => {
+  const entries = buildEntries(snapshot({ work_items: [workItem(1, { sources: [
+    { provider: 'linear', ref: 'ENG-1', url: 'https://linear.app/example/issue/ENG-1' },
+    { provider: 'github', ref: 'PR 2', url: 'javascript:alert(1)' },
+  ] })] }));
+  render(<WorkItemPage entry={entries[0]} titleOf={() => undefined} models={undefined} />);
+  await userEvent.click(screen.getByRole('button', { name: /^Details/ }));
+  expect(screen.getByRole('link', { name: 'ENG-1' })).toHaveAttribute('href', 'https://linear.app/example/issue/ENG-1');
+  expect(screen.queryByRole('link', { name: 'PR 2' })).toBeNull();
+  expect(screen.getByText('PR 2')).toBeVisible();
+});
+
+it('filters work items by open rules, shows their chip and opens the card on an in-progress item', async () => {
+  state.open_asks.push(ask('rule-3', { kind: 'rule_proposal', session_id: 'b1', work_item_id: null,
+    rules: [{ slot: 'rules', rule_kind: 'always', text: 'Log retries.', quote: 'please log each retry', quote_turn_id: 't1',
+      scope: 'project', replaces: null, learned_by_anton: false }] }));
+  state.open_asks.push({ ...state.open_asks.at(-1)!, ask_id: 'another-project', project_id: 'another-project' });
+  render(<Window />);
+  await openStream();
+  const main = screen.getByRole('main');
+  await userEvent.click(within(main).getByRole('button', { name: 'Rules' }));
+  expect(within(main).queryByRole('button', { name: 'A asks' })).toBeNull();
+  expect(rowTitles('In progress')).toContainEqual(expect.stringContaining('B runs'));
+  await userEvent.click(within(main).getByRole('button', { name: '1 rule to review' }));
+  const chip = await within(main).findByRole('button', { name: '1 rule to review' });
+  await userEvent.click(chip);
+  expect(within(main).getByText('Log retries.').closest('article')).toHaveFocus();
+  await userEvent.click(within(screen.getByRole('navigation', { name: 'Test sidebar' })).getByRole('button', { name: 'Inbox' }));
+  expect(within(main).getByRole('button', { name: 'Rules' })).toHaveAttribute('aria-pressed', 'true');
+  await userEvent.click(within(main).getByRole('button', { name: 'B runs' }));
+  expect(within(main).getByRole('heading', { name: 'Build wants to remember 1 rule' })).toBeVisible();
+});
+
+it('projects one outside edit onto each open project item and closes every projection on the first answer', async () => {
+  const row = ask('mem1', { kind: 'memory_change', work_item_id: null, session_id: null, opened_seq: 35,
+    memory_change: { scope: 'project', slot: 'rules', external_version_id: '2', diff: '+rule', initial_snapshot: true } });
+  state = snapshot({ open_asks: [row], work_items: [
+    workItem(1), workItem(2), workItem(3, { project_id: 'p2' }), workItem(4, { state: 'done' }),
+  ] });
+  const prior = vi.mocked(authFetch).getMockImplementation()!;
+  vi.mocked(authFetch).mockImplementation(async (url, init) => {
+    if (url.endsWith('/factory/asks/mem1/answer') && init?.method === 'POST') {
+      expect(JSON.parse(String(init.body))).toEqual({ decision: 'keep', external_version_id: '3' });
+      state = { ...state, open_asks: [], as_of_seq: state.as_of_seq + 1 };
+      return json({ ask_id: 'mem1', state: 'answered' });
+    }
+    return prior(url, init);
+  });
+  render(<Window />);
+  await openStream();
+  const main = within(screen.getByRole('main'));
+  await userEvent.click(main.getByRole('button', { name: 'Rules' }));
+  expect(main.getByRole('button', { name: 'Work item 1' })).toBeVisible();
+  expect(main.getByRole('button', { name: 'Work item 2' })).toBeVisible();
+  expect(main.queryByRole('button', { name: 'Work item 3' })).toBeNull();
+  expect(main.queryByRole('button', { name: /rule to review/i })).toBeNull();
+  await userEvent.click(main.getByRole('button', { name: 'Work item 1' }));
+  expect(await main.findByRole('heading', { name: 'Your rules changed outside Cowork' })).toBeVisible();
+  await userEvent.click(within(screen.getByRole('navigation', { name: 'Test sidebar' })).getByRole('button', { name: 'Inbox' }));
+  await userEvent.click(main.getByRole('button', { name: 'Work item 2' }));
+  const updated = { ...row, refused_at: new Date().toISOString(), memory_change: { ...row.memory_change!, external_version_id: '3', suspected_writer: 'Build' } };
+  await frame({ ...state, open_asks: [updated], as_of_seq: state.as_of_seq + 1 }, 'ask.updated', {
+    ask_id: row.ask_id, opened_seq: row.opened_seq, external_version_id: '3',
+  });
+  expect(await main.findByText(/Build may have edited/)).toBeVisible();
+  expect(main.getByText('An answer came from outside this window. Cowork refused it.')).toBeVisible();
+  expect(main.getAllByRole('heading', { name: 'Your rules changed outside Cowork' })).toHaveLength(1);
+  await userEvent.click(main.getByRole('button', { name: 'Keep' }));
+  await waitFor(() => expect(main.queryByRole('button', { name: 'Keep' })).toBeNull());
+  await userEvent.click(within(screen.getByRole('navigation', { name: 'Test sidebar' })).getByRole('button', { name: 'Inbox' }));
+  await waitFor(() => expect(main.queryByRole('button', { name: 'Work item 1' })).toBeNull());
+});
+
+describe("the side bar's work item in view", () => {
+  const finding = (id: string, workItemId: string, updated: string): PageSummary => ({
+    page_id: id, project_id: 'p1', project_name: 'Engineering', kind: 'findings', title: `Finding ${id}`, path: `findings/${id}.md`,
+    work_item_id: workItemId, work_item_title: null, work_item_number: null, writer_session_id: 'b1', writer_flow_agent: 'build',
+    read_at: null, asked: null, head_version: 1, updated_at: updated, trashed_at: null, purge_at: null, file_missing: false,
+  });
+  const pages = [
+    finding('f1', 'wi_2', '2026-12-03T09:00:00Z'), finding('f2', 'wi_2', '2026-12-03T12:00:00Z'),
+    finding('f3', 'wi_2', '2026-12-03T10:00:00Z'), finding('f4', 'wi_2', '2026-12-03T11:00:00Z'),
+    finding('other', 'wi_1', '2026-12-03T13:00:00Z'),
+  ];
+  beforeEach(() => {
+    const original = vi.mocked(authFetch).getMockImplementation()!;
+    vi.mocked(authFetch).mockImplementation(async (url, init) =>
+      String(url).includes('/factory/library/pages?') ? json({ pages }) : original(url, init));
+  });
+
+  function SideBar({ selection, onOpen }: { selection: SideBarSelection; onOpen: () => void }) {
+    const inbox = useFactoryInbox({ enabled: true, storeKey: 'account-1', onOpen: () => {} });
+    return <nav aria-label="Test sidebar">
+      <InboxSidebarSection inbox={inbox} active visible envLines={[]} selection={selection} onOpen={onOpen} online />
+    </nav>;
+  }
+  const row = (name: RegExp) => within(screen.getByRole('navigation', { name: 'Test sidebar' })).getByRole('button', { name });
+  const otherPaneClick = usesMacShortcuts() ? { metaKey: true } : { ctrlKey: true };
+
+  it('expands with its agents, then its three newest findings, and Show all opens its Library list', async () => {
+    const onOpen = vi.fn();
+    render(<SideBar selection={{ workItemId: 'wi_2' }} onOpen={onOpen} />);
+    await openStream();
+    expect(row(/^B runs/)).toHaveAttribute('aria-current', 'page');
+    const agents = await screen.findByRole('group', { name: 'Agents on B runs' });
+    expect(within(agents).getByRole('button')).toHaveTextContent(/Build.*working/);
+    const findings = await screen.findByRole('group', { name: 'Findings from B runs' });
+    expect(within(findings).getAllByRole('button').map(button => button.textContent))
+      .toEqual(['Finding f2', 'Finding f4', 'Finding f3', 'Show all']);
+    expect(screen.queryByRole('group', { name: 'Agents on A asks' })).toBeNull();
+    expect(row(/A asks/)).not.toHaveAttribute('aria-current');
+    await userEvent.click(within(findings).getByRole('button', { name: 'Show all' }));
+    expect(onOpen).toHaveBeenCalledWith({ kind: 'library', projectId: 'p1', workItemId: 'wi_2' }, { otherPane: false });
+    await userEvent.click(within(agents).getByRole('button'));
+    expect(onOpen).toHaveBeenLastCalledWith({ kind: 'agent', id: 'b1' }, { otherPane: false });
+  });
+
+  it('lists three or fewer findings with no Show all', async () => {
+    render(<SideBar selection={{ workItemId: 'wi_1' }} onOpen={vi.fn()} />);
+    await openStream();
+    const findings = await screen.findByRole('group', { name: 'Findings from A asks' });
+    expect(within(findings).getAllByRole('button').map(button => button.textContent)).toEqual(['Finding other']);
+  });
+
+  it("marks the agent in view, and its work item's row as the current work item", async () => {
+    render(<SideBar selection={{ workItemId: 'wi_2', agentId: 'b1' }} onOpen={vi.fn()} />);
+    await openStream();
+    expect(row(/^B runs/)).toHaveAttribute('aria-current', 'true');
+    const agents = await screen.findByRole('group', { name: 'Agents on B runs' });
+    expect(within(agents).getByRole('button')).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('opens a row, an agent or a finding in the other pane on a modifier click, and from the right-click menu', async () => {
+    const onOpen = vi.fn();
+    render(<SideBar selection={{ workItemId: 'wi_2' }} onOpen={onOpen} />);
+    await openStream();
+    const findings = await screen.findByRole('group', { name: 'Findings from B runs' });
+    fireEvent.click(within(findings).getByRole('button', { name: 'Finding f2' }), otherPaneClick);
+    expect(onOpen).toHaveBeenLastCalledWith({ kind: 'page', id: 'f2', workItemId: 'wi_2' }, { otherPane: true });
+    fireEvent.click(row(/A asks/), otherPaneClick);
+    expect(onOpen).toHaveBeenLastCalledWith({ kind: 'workItem', id: 'wi_1' }, { otherPane: true });
+    fireEvent.contextMenu(within(screen.getByRole('group', { name: 'Agents on B runs' })).getByRole('button'));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Open in split view' }));
+    expect(onOpen).toHaveBeenLastCalledWith({ kind: 'agent', id: 'b1' }, { otherPane: true });
+  });
+});

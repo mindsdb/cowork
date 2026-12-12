@@ -1,0 +1,369 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { sharedTranslator } from '../../../lib/i18n';
+import { agent, minutesAgo, NOW } from '../inbox/inboxFixtures';
+import type { Translate } from '../inbox/inboxLabels';
+import { TOOLS_CAUSES, type InboxAgent, type SessionCost } from '../inbox/inboxModel';
+import {
+  agentTitle, costCell, harnessLabel, lineTone, pickLine, recordsLine, stateLine, timeInState, toolsLine, watchLine,
+  workItemLabel,
+} from './agentsLabels';
+
+const t = sharedTranslator('factoryAgents');
+const inbox = sharedTranslator('factoryInbox');
+const clock = (at: string) => new Intl.DateTimeFormat('en', { timeStyle: 'short' }).format(Date.parse(at));
+const time = (row: InboxAgent) => timeInState(t, inbox, row, NOW, 'en');
+
+/* An agent at a usage limit since 20 minutes ago, whose last news came then,
+   with the reset the sidecar sends in line_args.until. */
+const atLimit = (until: string | null, fields: Partial<InboxAgent> = {}) => agent('w1', 'wi_1', {
+  state: 'limit_reached', line_code: 'limit_reached', state_since: minutesAgo(20), last_signal_at: minutesAgo(20),
+  line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: null, until }, ...fields,
+});
+const RESET_TONIGHT = '2026-12-04T23:30:00Z';
+
+const ALL_WATCH_CODES: InboxAgent['watch_codes'] = ['asks_in_terminal', 'chat_unavailable', 'cost_unavailable'];
+
+describe('agentTitle', () => {
+  it('names an agent by its kind, never by its handle', () => {
+    expect(agentTitle(t, { name: 'start-work-12', flow_agent: 'start_work' })).toBe('Start work');
+    expect(agentTitle(t, { name: 'pr-review-12', flow_agent: 'pr_review' })).toBe('PR review');
+    /* A letter after the number marks another open launch of the same kind
+       on the same work item, not a part, so the title adds none. */
+    expect(agentTitle(t, { name: 'build-12b', flow_agent: 'build' })).toBe('Build');
+    expect(agentTitle(t, { name: 'build-12-27', flow_agent: 'build' })).toBe('Build');
+  });
+
+  it("reads the Inbox's label whatever namespace the caller's translator belongs to", () => {
+    expect(agentTitle(sharedTranslator('factory'), { name: 'review-4', flow_agent: 'review' })).toBe('Review');
+  });
+
+  it('keeps the handle for a kind this build has no label for', () => {
+    expect(agentTitle(t, { name: 'triage-4', flow_agent: 'triage' })).toBe('triage-4');
+  });
+});
+
+describe('workItemLabel', () => {
+  it('names a work item by its title, and one the snapshot doesn’t list by whose it is, never by its id', () => {
+    expect(workItemLabel(t, { id: 'wi_1', title: 'Fix the flaky login test' }, true)).toBe('Fix the flaky login test');
+    /* wi_6 holds the sidecar's row id, not the number the other account's
+       page shows, so the label claims no number. */
+    expect(workItemLabel(t, { id: 'wi_6', title: null }, true)).toBe('Another account’s work item');
+  });
+
+  it('names the saved work item neutrally before the snapshot loads', () => {
+    expect(workItemLabel(t, { id: 'wi_1', title: null }, false)).toBe('Saved work item');
+  });
+});
+
+describe('harnessLabel and pickLine', () => {
+  it('names Anton as it is, in the filter and on a row', () => {
+    expect(harnessLabel(t, 'anton')).toBe('Anton');
+    expect(harnessLabel(t, 'claude_code')).toBe('Claude Code');
+    expect(harnessLabel(t, 'codex_engine')).toBe('Codex');
+  });
+
+  it("names an Anton agent's model and never an effort, though its chat picked one", () => {
+    const anton = (pick: InboxAgent['pick']) => agent('a1', 'wi_1', { harness: 'anton', flow_agent: 'answer', pick });
+    expect(pickLine(t, anton({ model: 'claude-sonnet-5-5', effort: null }), undefined)).toBe('Anton · Sonnet 5.5');
+    expect(pickLine(t, anton({ model: 'claude-sonnet-5-5', effort: 'medium' }), undefined)).toBe('Anton · Sonnet 5.5');
+    /* A chat reset to Model Router holds no model, and the row names none. */
+    expect(pickLine(t, anton({ model: null, effort: null }), undefined)).toBe('Anton');
+    expect(pickLine(t, agent('b1', 'wi_1', { pick: { model: 'claude-opus-5-5', effort: 'high' } }), undefined))
+      .toBe('Claude Code · Opus 5.5 · High');
+  });
+
+  it("names an Anton agent's MindsHub model as Cowork's composer does, and an id its catalog doesn't list as before", () => {
+    /* A composer catalog: names from MindsHub's labels for the ids an Anton
+       chat picks (displayModelLabel). */
+    const catalog = [{ id: 'sonnet-5-5', name: 'Claude Sonnet 5.5' }, { id: 'gpt-sol-6-1', name: 'GPT-6.1 Sol' }];
+    const anton = (model: string) => agent('a1', 'wi_1', { harness: 'anton', flow_agent: 'answer', pick: { model, effort: 'high' } });
+    expect(pickLine(t, anton('gpt-sol-6-1'), catalog)).toBe('Anton · GPT-6.1 Sol');
+    expect(pickLine(t, anton('sonnet-5-5'), catalog)).toBe('Anton · Sonnet 5.5');
+    expect(pickLine(t, anton('gpt-sol-7-0'), catalog)).toBe('Anton · GPT Sol 7 0');
+  });
+});
+
+describe('stateLine for an agent whose chat was deleted', () => {
+  const deleted = agent('a1', 'wi_1', {
+    harness: 'anton', flow_agent: 'answer', group: 'ended', state: 'done', line_code: 'chat_deleted', state_since: minutesAgo(30),
+  });
+
+  it('says so in plain ink, and shows only when it ended', () => {
+    expect(stateLine(t, inbox, deleted, NOW)).toBe('Its chat was deleted');
+    expect(lineTone('chat_deleted')).toBe('plain');
+    expect(time(deleted)).toBe(clock(minutesAgo(30)));
+  });
+});
+
+describe('stateLine for an Anton agent whose turn was cut off', () => {
+  /* As cowork-server's session_state.py ends a cut turn: the row is
+     interrupted, in the stopped group, with the turn_cut line. */
+  const cut = agent('a1', 'wi_1', {
+    harness: 'anton', flow_agent: 'answer', group: 'stopped', state: 'interrupted', line_code: 'turn_cut', state_since: minutesAgo(5),
+  });
+
+  it('says the turn was cut off and how to go on, in plain ink', () => {
+    expect(stateLine(t, inbox, cut, NOW)).toBe('Its turn was cut off before it finished. Send a message to continue.');
+    expect(lineTone('turn_cut')).toBe('plain');
+  });
+});
+
+describe('stateLine for a Codex tab', () => {
+  const tab = agent('c1', 'wi_1', { harness: 'codex_tab' });
+
+  it('says a failed model request may be retried, on a row that stays Working', () => {
+    expect(stateLine(t, inbox, { ...tab, line_code: 'model_request_failed' }, NOW)).toBe('Model request failed, Codex may retry');
+  });
+
+  it('reads one ended agent with its own singular line, never the plural group heading', () => {
+    const ended: InboxAgent = { ...tab, group: 'ended', state: 'done', line_code: 'ended_by_user' };
+    const keys: Translate = key => key;
+    expect(stateLine(keys, inbox, ended, NOW)).toBe('line.endedByUser');
+    expect(stateLine(t, inbox, ended, NOW)).toBe('Ended');
+    /* An ordinary exit 0 reads Done, which the Ended group and "ended
+       {time}" already say, so its row has no line of its own. */
+    expect(stateLine(t, inbox, { ...ended, line_code: 'done' }, NOW)).toBeNull();
+    expect(time({ ...ended, line_code: 'done', state_since: minutesAgo(5) })).toBe(`ended ${clock(minutesAgo(5))}`);
+  });
+});
+
+describe('watchLine', () => {
+  it('says Codex doesn’t trust Cowork’s hooks yet on a Codex tab that reports only telemetry', () => {
+    const tab = agent('c1', 'wi_1', {
+      harness: 'codex_tab', watch_level: 'telemetry', watch_cause: 'no_hooks', watch_codes: ALL_WATCH_CODES,
+      watch_action_code: 'open_terminal',
+    });
+    expect(watchLine(t, tab)).toBe('Asks show in its terminal: Codex doesn’t trust Cowork’s hooks yet; trust them in /hooks'
+      + ' · chat view and cost unavailable');
+  });
+
+  it('keeps the /hooks clause off every other row', () => {
+    const codex = (fields: Partial<InboxAgent>) => agent('c2', 'wi_1', {
+      harness: 'codex_tab', watch_codes: ALL_WATCH_CODES, watch_action_code: 'open_terminal', ...fields,
+    });
+    expect(watchLine(t, codex({ state: 'starting', line_code: 'starting', watch_level: 'none' })))
+      .toBe('Asks show in its terminal · chat view and cost unavailable');
+    expect(watchLine(t, codex({ watch_level: 'none', watch_cause: 'sidecar_restarted' })))
+      .toBe('Asks show in its terminal: Cowork restarted while it ran · chat view and cost unavailable');
+    expect(watchLine(t, codex({ group: 'ended', state: 'done', line_code: 'done', watch_level: 'telemetry', watch_cause: 'no_hooks' })))
+      .toBe('chat view and cost unavailable');
+    const claude = agent('h2', 'wi_1', {
+      watch_level: 'agent_list', watch_cause: 'no_hooks', watch_codes: ['asks_in_terminal', 'chat_unavailable'],
+      watch_action_code: 'open_terminal',
+    });
+    expect(watchLine(t, claude)).toBe('Asks show in its terminal: Cowork’s hooks don’t reach it · chat view unavailable');
+  });
+
+  it.each(['managed_hooks_only', 'all_hooks_off'] as const)('explains %s while telemetry still measures cost', cause => {
+    const blocked = agent('w2', 'wi_1', {
+      watch_level: 'agent_list', watch_cause: cause, watch_codes: ['asks_in_terminal', 'chat_unavailable'], watch_action_code: 'open_terminal',
+    });
+    expect(watchLine(t, blocked)).toBe(
+      'Asks show in its terminal: managed settings block Cowork’s hooks · chat view unavailable');
+  });
+
+  it('names the cause of a listed agent whose hooks never arrive', () => {
+    const hookless = agent('h1', 'wi_1', {
+      watch_level: 'agent_list', watch_cause: 'no_hooks', watch_codes: ['asks_in_terminal', 'chat_unavailable'], watch_action_code: 'open_terminal',
+    });
+    expect(watchLine(t, hookless)).toBe(
+      'Asks show in its terminal: Cowork’s hooks don’t reach it · chat view unavailable');
+  });
+
+  it('names no cause when the sidecar sends none, as for an agent before its first hook', () => {
+    const unseen = agent('s1', 'wi_1', {
+      state: 'starting', line_code: 'starting', watch_level: 'none', watch_cause: null, watch_codes: ALL_WATCH_CODES,
+      watch_action_code: 'open_terminal',
+    });
+    expect(watchLine(t, unseen)).toBe('Asks show in its terminal · chat view and cost unavailable');
+  });
+
+  it('leaves the asks clause out for an ended agent, which asks nothing', () => {
+    const ended = agent('e1', 'wi_1', {
+      group: 'ended', state: 'done', line_code: 'done', watch_level: 'agent_list', watch_cause: 'sidecar_restarted',
+      watch_codes: ['asks_in_terminal', 'chat_unavailable'],
+    });
+    expect(watchLine(t, ended)).toBe('chat view unavailable');
+  });
+
+  it('says nothing for a row whose own line sends the user to a prompt in its terminal', () => {
+    for (const line of ['waiting_on_trust', 'waiting_on_approval'] as const) {
+      const prompt = agent('n1', 'wi_1', {
+        group: 'needs_you', state: line, line_code: line, watch_level: 'agent_list',
+        watch_codes: ['asks_in_terminal', 'chat_unavailable'], action_code: 'open_terminal', watch_action_code: 'open_terminal',
+      });
+      expect(watchLine(t, prompt)).toBeNull();
+    }
+  });
+
+  it('says nothing at full watch', () => {
+    expect(watchLine(t, agent('w1', 'wi_1'))).toBeNull();
+  });
+});
+
+describe('toolsLine', () => {
+  it("says an agent started without Cowork's sideload flags, and leaves its watch line as it reads", () => {
+    const sideloadOff = agent('w1', 'wi_1', { tools_cause: 'sideload_flags' });
+    expect(toolsLine(t, sideloadOff)).toBe('Started without Cowork’s sideload flags, so Cowork sees its terminal only');
+    expect(watchLine(t, sideloadOff)).toBeNull();
+    expect(stateLine(t, inbox, sideloadOff, NOW)).toBeNull();
+  });
+
+  it('says nothing for an agent that started with them', () => {
+    expect(toolsLine(t, agent('w1', 'wi_1'))).toBeNull();
+  });
+
+  it.each([...TOOLS_CAUSES])('has a line for %s in the catalog', cause => {
+    expect(toolsLine(t, agent('w1', 'wi_1', { tools_cause: cause }))).not.toMatch(/^tools\.causes\./);
+  });
+});
+
+describe('stateLine at a usage limit', () => {
+  const line = (row: InboxAgent, now = NOW) => stateLine(t, inbox, row, now);
+
+  it('says when the limit resets, as the time alone when that is later today', () => {
+    expect(line(atLimit(RESET_TONIGHT))).toBe('Hit a usage limit. Try again at 11:30 PM.');
+    /* A stamp in another zone names the same instant. */
+    expect(line(atLimit('2026-12-05T01:30:00+02:00'))).toBe('Hit a usage limit. Try again at 11:30 PM.');
+  });
+
+  it('adds the date when the reset falls on another day', () => {
+    expect(line(atLimit('2026-12-05T23:30:00Z'))).toBe('Hit a usage limit. Try again at Dec 5, 11:30 PM.');
+  });
+
+  it('adds the date to a reset just past midnight, though it is under an hour away', () => {
+    expect(line(atLimit('2026-12-05T00:30:00Z'), Date.parse('2026-12-04T23:50:00Z')))
+      .toBe('Hit a usage limit. Try again at Dec 5, 12:30 AM.');
+  });
+
+  it('names no time when the sidecar knows no reset, or the reset is already past', () => {
+    expect(line(atLimit(null))).toBe('Hit a usage limit. It may go on by itself at the reset.');
+    expect(line(atLimit(minutesAgo(5)))).toBe('Hit a usage limit. It may go on by itself at the reset.');
+  });
+
+  describe('west of UTC', () => {
+    const realTz = process.env.TZ;
+    beforeEach(() => { process.env.TZ = 'America/Los_Angeles'; });
+    afterEach(() => { process.env.TZ = realTz; });
+
+    it('reads "today" on the user’s clock, not on UTC’s', () => {
+      /* 3 PM and 10:30 PM on Dec 4 in Los Angeles fall on two UTC days. */
+      expect(line(atLimit('2026-12-05T06:30:00Z'), Date.parse('2026-12-04T23:00:00Z')))
+        .toBe('Hit a usage limit. Try again at 10:30 PM.');
+    });
+  });
+});
+
+describe('timeInState', () => {
+  it('says how long a running, waiting or idle agent has been in its state', () => {
+    expect(time(agent('w1', 'wi_1', { state_since: minutesAgo(31) }))).toBe('running 31 min');
+    expect(time(agent('n1', 'wi_1', { group: 'needs_you', state: 'needs_you', line_code: 'needs_you', state_since: minutesAgo(17) })))
+      .toBe('waiting 17 min');
+    expect(time(agent('i1', 'wi_1', { group: 'idle', state: 'idle', line_code: 'idle', state_since: minutesAgo(180) })))
+      .toBe('idle 3 h');
+  });
+
+  it('says "just now" for an agent less than a minute in its state', () => {
+    const starting = agent('w1', 'wi_1', { state: 'starting', line_code: 'starting', state_since: new Date(NOW - 20_000).toISOString() });
+    expect(time(starting)).toBe('just now');
+  });
+
+  it('reads an agent at a usage limit as waiting while its last news is under an hour old', () => {
+    const fresh = { state_since: minutesAgo(12), last_signal_at: minutesAgo(12) };
+    expect(time(atLimit(null, fresh))).toBe('waiting 12 min');
+    expect(time(atLimit(RESET_TONIGHT, fresh))).toBe('waiting 12 min');
+  });
+
+  it('says when an agent at a usage limit last sent anything once an hour has passed without news', () => {
+    for (const minutes of [61, 60]) {
+      const quiet = { state_since: minutesAgo(90), last_signal_at: minutesAgo(minutes) };
+      expect(time(atLimit(null, quiet))).toBe(`no news since ${clock(minutesAgo(minutes))}`);
+      expect(time(atLimit(RESET_TONIGHT, quiet))).toBe(`no news since ${clock(minutesAgo(minutes))}`);
+    }
+    /* With no signal yet, its news is its entry into the state. */
+    expect(time(atLimit(null, { state_since: minutesAgo(90), last_signal_at: null })))
+      .toBe(`no news since ${clock(minutesAgo(90))}`);
+  });
+
+  it('shows only when a stopped agent stopped once its own line says how', () => {
+    const stoppedAt = minutesAgo(30);
+    const stopped = (fields: Partial<InboxAgent>) => agent('s1', 'wi_1', { group: 'stopped', state_since: stoppedAt, ...fields });
+    expect(time(stopped({ state: 'interrupted', line_code: 'interrupted' }))).toBe(clock(stoppedAt));
+    expect(time(stopped({ state: 'failed', line_code: 'failed_exit',
+      line_args: { exit_code: 1, background_tasks: 0, recurring_crons: 0, reason: null, until: null } }))).toBe(clock(stoppedAt));
+    expect(time(stopped({ state: 'stopped', line_code: 'stopped' }))).toBe(`stopped ${clock(stoppedAt)}`);
+    const monday = minutesAgo(3 * 24 * 60);
+    expect(time(stopped({ state: 'stopped', line_code: 'stopped', state_since: monday })))
+      .toBe(`stopped ${new Date(monday).toLocaleDateString('en', { weekday: 'short' })}`);
+  });
+});
+
+describe('costCell', () => {
+  const cost: SessionCost = {
+    session_id: 'n1', usd_priced: 3_100_000, unpriced_requests: 0, usd_list: 3_400_000, working_seconds: 2520,
+    served_by: [], cost_unavailable: false,
+  };
+  const cell = (row: InboxAgent, entry: SessionCost = cost) => costCell(t, inbox, row, entry);
+
+  it('names the cost and the time the agent worked for it, which the row shows beside its time in state', () => {
+    const waiting = agent('n1', 'wi_1', { group: 'needs_you', state: 'needs_you', line_code: 'needs_you', state_since: minutesAgo(17) });
+    expect(time(waiting)).toBe('waiting 17 min');
+    expect(cell(waiting)).toMatchObject({ kind: 'cost', line: '$3.10 · 42 min' });
+  });
+
+  it('says a cost Cowork can’t count once: in the watch line when it names it, else on its own line', () => {
+    const unavailable = { ...cost, cost_unavailable: true };
+    const starting = agent('w2', 'wi_1', {
+      state: 'starting', line_code: 'starting', watch_level: 'none', watch_cause: null,
+      watch_codes: ALL_WATCH_CODES, watch_action_code: 'open_terminal',
+    });
+    expect(watchLine(t, starting)).toContain('cost unavailable');
+    expect(cell(starting, unavailable)).toEqual({ kind: 'none' });
+    /* A user with an external exporter has no measured cost while waiting on trust. */
+    const trust = agent('n1', 'wi_1', {
+      group: 'needs_you', state: 'waiting_on_trust', line_code: 'waiting_on_trust', watch_level: 'agent_list',
+      watch_cause: null, watch_codes: ['asks_in_terminal', 'chat_unavailable'], action_code: 'open_terminal', watch_action_code: 'open_terminal',
+    });
+    expect(watchLine(t, trust)).toBeNull();
+    expect(cell(trust, unavailable)).toEqual({ kind: 'unavailable' });
+  });
+
+  it('shows no cost, nor its notes, for an agent whose records the user deleted, even a record started again', () => {
+    const deleted = agent('s1', 'wi_1', { group: 'stopped', state: 'stopped', line_code: 'stopped', records_deleted: true });
+    expect(cell(deleted)).toEqual({ kind: 'none' });
+    expect(cell(deleted, { ...cost, usd_priced: 0, working_seconds: 0 })).toEqual({ kind: 'none' });
+    expect(cell(deleted, { ...cost, cost_unavailable: true })).toEqual({ kind: 'none' });
+  });
+});
+
+describe('recordsLine', () => {
+  it('says the records were deleted and what stays, under the line that says how the agent ended', () => {
+    const failed = agent('f1', 'wi_1', {
+      group: 'stopped', state: 'failed', line_code: 'failed_exit', records_deleted: true,
+      line_args: { exit_code: 1, background_tasks: 0, recurring_crons: 0, reason: null, until: null },
+    });
+    expect(stateLine(t, inbox, failed, NOW)).toBe('Failed: it exited with code 1');
+    expect(recordsLine(t, failed)).toBe('Records deleted · its findings and PRs stay');
+  });
+
+  it('says nothing for an agent that keeps its records', () => {
+    expect(recordsLine(t, agent('s1', 'wi_1', { group: 'stopped', state: 'stopped', line_code: 'stopped' }))).toBeNull();
+  });
+});
+
+describe('lineTone', () => {
+  it('colors a line by what the agent waits on, as the Agents boards do', () => {
+    expect(lineTone('waiting_on_trust')).toBe('prompt');
+    expect(lineTone('waiting_on_approval')).toBe('prompt');
+    for (const code of ['starting', 'stopping_now', 'stop_force_offered', 'stop_pending_ask', 'stop_pending_limit', 'stop_codex_unconfirmed'] as const) {
+      expect(lineTone(code)).toBe('progress');
+    }
+    for (const code of ['failed', 'failed_exit', 'trust_not_accepted', 'managed_settings_rejected'] as const) {
+      expect(lineTone(code)).toBe('failure');
+    }
+    for (const code of ['interrupted', 'limit_reached', 'waiting_outside', 'wait_ended', 'stopped_then_sent', 'archived'] as const) {
+      expect(lineTone(code)).toBe('plain');
+    }
+    expect(lineTone(null)).toBe('plain');
+  });
+});
