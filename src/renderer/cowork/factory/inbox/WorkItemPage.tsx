@@ -1,7 +1,8 @@
 /*
  * A work item's page, opened from a row in the side bar or in Work items. It
  * runs across the main area: the title, a chip row that edits the priority and
- * the due date, the description in its box, the asks, the agents, and then
+ * the due date, the open asks and errors as rows, the description in its box,
+ * the rest of the asks, the agents, and then
  * Details, folded, with the rest of the Inbox design's Appendix A.2 fields in
  * their order, each shown only when it holds a value.
  */
@@ -38,6 +39,8 @@ export interface WorkItemPageProps {
   /* Cowork's composer catalog, which names an Anton agent's model
      (WorkItemAgents), or undefined when the host has none. */
   models: readonly ModelPickerSource[] | undefined;
+  /* The open asks and errors, one row each, under the chips. */
+  asks?: ReactNode;
   children?: ReactNode;
 }
 
@@ -52,7 +55,7 @@ function Lines({ items }: { items: ReactNode[] }) {
   return <ul className="m-0 p-0 list-none grid gap-1">{items.map((item, index) => <li key={index}>{item}</li>)}</ul>;
 }
 
-export function WorkItemPage({ entry, load, titleOf, projectName, onOpenPage, navigationActive, visible, connected, models, children }: WorkItemPageProps) {
+export function WorkItemPage({ entry, load, titleOf, projectName, onOpenPage, navigationActive, visible, connected, models, asks, children }: WorkItemPageProps) {
   const { t, i18n } = useTranslation('factoryInbox');
   const now = useNow();
   const locale = i18n.language;
@@ -99,6 +102,7 @@ export function WorkItemPage({ entry, load, titleOf, projectName, onOpenPage, na
     <div className="px-8 pb-8 flex flex-col gap-6 min-h-0 flex-1 overflow-y-auto select-text">
       <div className="flex flex-col gap-3">
         <WorkItemChips item={item} navigationActive={navigationActive} projectName={projectName?.(item.project_id)} />
+        {asks}
         {item.notes_page_id && <WorkItemDescription notesPageId={item.notes_page_id} fileRead={load?.fileRead} onOpenPage={onOpenPage} navigationActive={navigationActive} visible={visible} connected={connected} />}
       </div>
       {children}

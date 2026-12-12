@@ -27,13 +27,19 @@ describe('the rows of open asks', () => {
   it('shows four 44 px rows and scrolls a fifth', () => {
     const list = declarations(asks, '.factory-ask-rows__list');
     expect(list.get('--factory-ask-row-height')).toBe('44px');
-    /* Four rows and the three 1 px lines between them. */
-    expect(list.get('max-height')).toBe('calc(4 * var(--factory-ask-row-height) + 3px)');
+    /* Four rows, the three 1 px lines between them, and the list's 1 px
+       top and bottom border inside its border-box height. */
+    expect(list.get('border')).toBe('1px solid var(--line)');
+    expect(list.get('max-height')).toBe('calc(4 * var(--factory-ask-row-height) + 5px)');
     expect(list.get('overflow-y')).toBe('auto');
     const row = declarations(asks, '.factory-ask-row');
     expect(row.get('min-height')).toBe('var(--factory-ask-row-height, 44px)');
     expect(row.get('box-sizing')).toBe('border-box');
     expect(declarations(asks, '.factory-ask-rows__list > * + *').get('border-top')).toBe('1px solid var(--surface-3)');
+  });
+
+  it('draws the count in amber over the dark theme rule for b', () => {
+    expect(declarations(asks, '.factory-ask-rows .factory-ask-rows__head b').get('color')).toBe('var(--warning-text)');
   });
 
   /* The app's thin standard scrollbar on every element turns Chromium's

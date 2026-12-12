@@ -1327,10 +1327,11 @@ describe('Work items and the work item page', () => {
     expect(main.getByRole('button', { name: 'Answer · Anton · GPT-6.1 Sol · Idle' })).toBeVisible();
   });
 
-  it('opens the page from a row, shows the same page on a second click, and lays out its chips, description, agents and folded Details', async () => {
+  it('opens the page from a row, shows the same page on a second click, and lays out its chips, rows, description, agents and folded Details', async () => {
     state = fourGroups();
     state.work_items[1] = workItem(2, { title: 'B runs', session_ids: ['b1', 'b2', 'b3', 'b4'], priority: 2, notes_page_id: 'note-2',
       work_kind: 'feature' });
+    state.open_asks = [ask('b4-permission', { session_id: 'b4', work_item_id: 'wi_2', opened_seq: 41, harness: 'claude_code' })];
     state.sessions.push(agent('b2', 'wi_2', { name: 'review-2', flow_agent: 'review', state: 'idle', group: 'idle' }),
       agent('b3', 'wi_2', { name: 'debug-2', flow_agent: 'debug', state: 'done', group: 'ended',
         pick: { model: 'Opus 5.5', effort: 'xhigh', ultracode: true } }),
@@ -1348,8 +1349,14 @@ describe('Work items and the work item page', () => {
     expect(within(main).getByRole('button', { name: 'High' })).toBeVisible();
     expect(within(main).getByRole('button', { name: 'Set due date' })).toBeVisible();
     expect(within(main).getByText('Feature · Engineering')).toBeVisible();
-    expect(within(main).getByRole('region', { name: 'Description' })).toBeVisible();
+    const description = within(main).getByRole('region', { name: 'Description' });
+    expect(description).toBeVisible();
     expect(within(main).getByRole('heading', { name: 'Description' })).toHaveClass('sr-only');
+    /* The open asks sit under the chips, above the description. */
+    const rows = within(main).getByRole('region', { name: '1 waiting on you' });
+    expect(within(rows).getByRole('group', { name: /Run npm test\?$/ })).toBeVisible();
+    expect(within(main).getByRole('button', { name: 'Set due date' }).compareDocumentPosition(rows) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(rows.compareDocumentPosition(description) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const agentsToggle = within(main).getByRole('button', { name: /^Agents/ });
     expect(agentsToggle).toHaveTextContent('Agents4');
     expect(agentsToggle).toHaveAttribute('aria-expanded', 'true');
@@ -1366,7 +1373,7 @@ describe('Work items and the work item page', () => {
       'Debug · Claude Code · Opus 5.5 · Xhigh · Ultracode · Done',
       'Build · Claude Code · Opus 5.5 · High · Needs you',
     ]);
-    const details = within(main).getByRole('button', { name: /^Details/ });
+    const details = within(main).getByRole('button', { name: /^Details ?ticket/ });
     expect(details).toHaveTextContent('Detailsticket, branch, PRs, created');
     expect(details).toHaveAttribute('aria-expanded', 'false');
     await userEvent.click(details);
@@ -1375,7 +1382,8 @@ describe('Work items and the work item page', () => {
     for (const gone of ['Priority', 'Due date', 'Kind of work', 'Project', 'Agents']) {
       expect(within(fields).queryByText(gone)).toBeNull();
     }
-    for (const empty of ['Branch', 'Sources', 'Repositories', 'Parts', 'PRs and CI', 'Open asks', 'Combined from']) {
+    expect(within(fields).getByText('Open asks')).toBeVisible();
+    for (const empty of ['Branch', 'Sources', 'Repositories', 'Parts', 'PRs and CI', 'Combined from']) {
       expect(within(fields).queryByText(empty)).toBeNull();
     }
     await userEvent.click(within(screen.getByRole('navigation', { name: 'Test sidebar' })).getByRole('button', { name: 'Inbox' }));

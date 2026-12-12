@@ -129,6 +129,8 @@ export function useKeptContent(): HTMLDivElement {
   return node;
 }
 
+const DETAILS_HEIGHT = 'min(690px, 86vh)';
+
 export interface AskDetailsProps {
   open: boolean;
   onClose: () => void;
@@ -137,6 +139,9 @@ export interface AskDetailsProps {
   /* The kept node from useKeptContent, and what renders into it. */
   content: HTMLDivElement;
   children: ReactNode;
+  /* A popup with tabs keeps one height, so a short tab doesn't shrink it;
+     one without takes its content's height up to the same cap. */
+  tabbed?: boolean;
 }
 
 /**
@@ -144,7 +149,7 @@ export interface AskDetailsProps {
  * closes it too (Modal). While closed, the body waits in a hidden holder
  * beside the row.
  */
-export function AskDetails({ open, onClose, title, subtitle, content, children }: AskDetailsProps) {
+export function AskDetails({ open, onClose, title, subtitle, content, children, tabbed = false }: AskDetailsProps) {
   const holder = useRef<HTMLDivElement>(null);
   const titleId = useId();
   /* Closing moves the body back before the popup unmounts, so nothing in it
@@ -155,7 +160,8 @@ export function AskDetails({ open, onClose, title, subtitle, content, children }
   return <>
     <div ref={holder} hidden className="factory-ask-details__holder" />
     {createPortal(children, content)}
-    <Modal open={open} onClose={onClose} labelledBy={titleId} width="min(900px, 92vw)" maxHeight="min(690px, 86vh)">
+    <Modal open={open} onClose={onClose} labelledBy={titleId} width="min(900px, 92vw)"
+      {...(tabbed ? { height: DETAILS_HEIGHT } : { maxHeight: DETAILS_HEIGHT })}>
       <ModalHeader id={titleId} title={<h2 className="factory-ask-details__title">{title}</h2>} subtitle={subtitle} onClose={onClose} />
       <div className="factory-ask-details" ref={slot => { if (slot && open && content.parentElement !== slot) slot.appendChild(content); }} />
     </Modal>

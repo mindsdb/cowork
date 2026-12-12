@@ -249,14 +249,18 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
    rows in one box. */
 .factory-ask-rows { display: grid; gap: 0; min-width: 0; }
 .factory-ask-rows__head { margin: 0; padding: 0 2px 6px; color: var(--ink-3); font-size: 12px; }
-.factory-ask-rows__head b { color: var(--warning-text); font-weight: 600; }
+/* Two classes, so the count stays amber over the dark theme's
+   body[data-theme="dark"] b. */
+.factory-ask-rows .factory-ask-rows__head b { color: var(--warning-text); font-weight: 600; }
 /* Four rows show. A fifth makes the rows scroll, and then the scrollbar
    always shows: the list sets its own WebKit scrollbar, which Chromium draws
    in place of the overlay one once the standard scrollbar properties are
    back to auto. */
 .factory-ask-rows__list {
   --factory-ask-row-height: 44px;
-  max-height: calc(4 * var(--factory-ask-row-height) + 3px);
+  /* Four rows, the three 1 px lines between them, and the list's own top
+     and bottom border, since the box is border-box. */
+  max-height: calc(4 * var(--factory-ask-row-height) + 5px);
   overflow-y: auto;
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -309,7 +313,7 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
    draws it. The popup frame and its header are Cowork's Modal. */
 .factory-ask-details, .factory-ask-details__content { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
 .factory-ask-details__holder { display: none; }
-.factory-ask-details__title { margin: 0; font: inherit; }
+.factory-ask-details__title { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.3; }
 /* A repeated agent's heading and its Stop now sit in the list above its row. */
 .factory-ask-rows__list .factory-asks__repeated > h3 { margin: 0; padding: 8px 12px 0; font-size: 12px; }
 .factory-ask-rows__list .factory-asks__agent-actions { padding: 4px 12px 0; }
@@ -346,7 +350,7 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
 }
 .factory-ask-details__tab[aria-selected="true"] { border-color: var(--ink-5); background: var(--surface-3); color: var(--ink); }
 .factory-ask-details__tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.factory-ask-details__refused { color: var(--danger-text); font-size: 11.5px; }
+.factory-ask-details__refused { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border: 1px solid var(--line-2); border-radius: 6px; color: var(--danger-text); font-size: 11.5px; }
 .factory-ask-details__start { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
 .factory-ask-details__panel {
   display: grid;
@@ -367,6 +371,9 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
 .factory-ask-details__text { color: var(--ink-2); font-size: 13.5px; line-height: 1.55; }
 .factory-ask-details__text :is(h1, h2, h3, h4, h5, h6) { margin: 10px 0 3px; color: var(--ink); font-size: 13.5px; font-weight: 600; }
 .factory-ask-details__text :is(h1, h2, h3, h4, h5, h6):first-child { margin-top: 0; }
+/* MarkdownContent sets .text-body's 14 px on its wrapper and on each
+   paragraph and item. */
+.factory-ask-details__text :is(.markdown-content, p, li) { font-size: 13.5px; line-height: 1.55; }
 .factory-ask-details__text p { margin: 0 0 6px; }
 .factory-ask-details__text :is(ol, ul) { margin: 0 0 6px; padding-left: 22px; }
 .factory-ask-details__text li { margin: 0 0 3px; }
@@ -393,4 +400,5 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
   font-size: 12px;
 }
 .factory-ask-details__actions .factory-start__spacer { flex: 1 1 auto; }
-.factory-ask-details__fix.btn { border-color: color-mix(in srgb, var(--accent) 50%, transparent); color: color-mix(in srgb, var(--accent) 65%, var(--ink)); }
+/* Over the theme's body[data-theme] .btn.default. */
+.factory-ask-details__actions .factory-ask-details__fix.btn.default { border-color: color-mix(in srgb, var(--accent) 50%, transparent); color: color-mix(in srgb, var(--accent) 65%, var(--ink)); }
