@@ -99,9 +99,10 @@ export function barLabel(t: Translate, segments: readonly ProgressSegment[]): st
   return formatList(segments.map(segment => t('progress.segment.' + segment.state, { agent: t('agents.' + segment.agent) })));
 }
 
-/* The side bar row's time: "waiting 2 min" on an open ask, "waiting in its
-   terminal 3 min" on a wait in a terminal with no open ask, "running 31
-   min", "Idle since Mon" or "added Mon". */
+/* A work item's time in words, as its page shows it: "waiting 2 min" on an
+   open ask, "waiting in its terminal 3 min" on a wait in a terminal with no
+   open ask, "running 31 min", "Idle since Mon" or "added Mon". The side bar
+   row draws its time with sideBarTimePart instead. */
 export function sideBarTime(t: Translate, entry: InboxEntry, now: number, locale: string): string | null {
   switch (entry.standing) {
     case 'needs_you': return t(entry.asks.length ? 'row.waiting' : 'row.waitingInTerminal', { time: duration(t, entry.since, now) });

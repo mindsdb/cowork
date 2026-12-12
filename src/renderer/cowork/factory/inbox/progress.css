@@ -28,8 +28,9 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-/* What a side bar row waits for, in the step's place: a step brighter than
-   the step, on one line cut with …, a command in it monospace. */
+/* What a side bar row waits for, in the step label's place: one step
+   brighter in ink than the label, on one line cut with …, a command in it
+   monospace. */
 .factory-progress-wait {
   min-width: 0;
   overflow: hidden;

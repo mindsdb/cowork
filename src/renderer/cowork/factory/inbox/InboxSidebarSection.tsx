@@ -41,17 +41,12 @@ const GROUP_KEYS: Record<SideBarGroup, string> = {
   needs_you: 'groups.needsYou', in_progress: 'groups.inProgress', idle: 'groups.idle', todos: 'groups.todos',
 };
 
-/* The amber dot of a row that waits on the user, named for screen readers. */
-export function WaitingDot() {
-  const { t } = useTranslation('factoryInbox');
-  return <StatusDot tone="warning"><span className="sr-only">{t('row.waitsOnYou')}</span></StatusDot>;
-}
-
 /* The line under a Needs you row's title: the first heading of its oldest
    ask's card (askCardHeading), else the Agents list's line for the prompt
    its longest-waiting agent at one answers in its terminal (InboxEntry.prompt).
-   A row whose agents wait only on asks that count toward other work items
-   shows none. A row in any other group has neither, so it shows none either. */
+   A row whose agents wait only on asks that count toward other work items,
+   or on a dialog Cowork can't name, gets none here, and Row says "Waiting in
+   its terminal". A row in any other group has neither, so it gets none either. */
 function waitLine(entry: InboxEntry, now: number, locale: string, factory: Translate, agents: Translate, inbox: Translate): ReactNode {
   const ask = entry.asks.at(0);
   if (ask) return askCardHeading(ask, entry.agents.find(a => a.session_id === ask.session_id), factory);
@@ -101,7 +96,7 @@ function ItemViews({ entry, selection, online, onOpen, splitMenu }: {
       {entry.agents.map(agent => {
         const route: WorkspaceRoute = { kind: 'agent', id: agent.session_id };
         const here = selection.agentId === agent.session_id;
-        /* Lowercase, as the row's own "waiting 34 min" reads. */
+        /* Lowercase, since the state follows the agent's name, as in "Build needs you". */
         const state = agent.state ? t('sideBarAgentStates.' + agent.state) : agentsT('groups.' + agent.group);
         return <button key={agent.session_id} type="button" className="factory-sidebar__subrow"
           aria-current={here ? 'page' : undefined} onClick={open(route)} onContextMenu={splitMenu(route)}>

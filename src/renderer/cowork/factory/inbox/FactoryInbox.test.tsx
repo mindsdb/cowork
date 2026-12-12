@@ -955,6 +955,24 @@ describe('the Needs you line', () => {
     expect(within(sideBarRow('wi_14')).getByText('Waiting 9 min')).toBeInTheDocument();
   });
 
+  it('names the step on the wait line of a row with no bar, such as a work item with no kind', async () => {
+    state = snapshot({
+      work_items: [workItem(20, { work_kind: null, flow_step: 'start_work', agent_step: 'picks', session_ids: ['start-20'] })],
+      sessions: [agent('start-20', 'wi_20', { name: 'Start work', state: 'needs_you', group: 'needs_you', line_code: 'needs_you' })],
+      open_asks: [ask('ask-20', {
+        session_id: 'start-20', agent_name: 'Start work', summary: 'Bash',
+        grant: { type: 'command', command: 'git status', paths: [], hosts: [], remember: null },
+      })],
+    });
+    render(<Window />);
+    await waitFor(() => expect(waitLine('wi_20')?.textContent).toBe('Run git status?'));
+    expect(sideBarRow('wi_20').querySelector('.factory-progress-bar')).toBeNull();
+    /* With no bar to hover, the line's tooltip and a screen reader name the step before the wait. */
+    expect(waitLine('wi_20')).toHaveAttribute('title', 'Start work · Picks. Run git status?');
+    expect(waitLine('wi_20')).toHaveAttribute('aria-hidden', 'true');
+    expect(within(sideBarRow('wi_20')).getByText('Start work · Picks. Run git status?', { selector: '.sr-only' })).toBeInTheDocument();
+  });
+
   it("names the trust prompt of a row whose joined agent has waited longer on another work item's ask", async () => {
     state = snapshot({
       work_items: [workItem(12, { session_ids: [] }), workItem(13, { session_ids: ['build-13', 'review-12'] })],
