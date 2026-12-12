@@ -4,9 +4,11 @@ import { WORKTREE_UNREACHABLE, type WorktreeAuthority, type WorktreeCall } from 
 import type { WatchLevel } from '../health/snapshot';
 import { WATCH_CAUSES, type InboxAgent, type InboxSnapshot, type WatchCause } from '../inbox/inboxModel';
 import type { RenderedText } from './anchorResolver';
+import { changeLocale, sharedTranslator } from '../../../lib/i18n';
 import {
-  CONTEXT_CHARS, fileName, folderPaused, folderWriter, isOpenSend, placeNote, quoteContext, rowAnswer, trayCount, trayRecipient,
-  WAITING_ASK_KINDS, withFolder, writerOpenAsk, writerState, writerWatchCause, type TrayRowAnswer, type TrayWriterState,
+  CONTEXT_CHARS, fileName, folderPaused, folderWriter, handleSession, isOpenSend, placeNote, quoteContext, rowAnswer, trayAgentName,
+  trayCount, trayRecipient, WAITING_ASK_KINDS, withFolder, writerOpenAsk, writerState, writerWatchCause, type TrayRowAnswer,
+  type TrayWriterState,
 } from './trayModel';
 
 function anchor(quote: string, more: Partial<TrayAnchor> = {}): TrayAnchor {
@@ -38,10 +40,17 @@ describe('the tray count', () => {
     expect(trayCount(notes, open)).toEqual(count);
   });
 
-  it('counts a send as open from Sending to Answered, and never Returned or Resolved', () => {
-    const open = (['sending', 'typed', 'next_step', 'read', 'answered', 'returned', 'resolved'] as const)
+  it('counts a send as open from Sending to Answered, Queued included, and never Returned or Resolved', () => {
+    const open = (['sending', 'queued', 'typed', 'next_step', 'read', 'answered', 'returned', 'resolved'] as const)
       .filter(state => isOpenSend({ state }));
-    expect(open).toEqual(['sending', 'typed', 'next_step', 'read', 'answered']);
+    expect(open).toEqual(['sending', 'queued', 'typed', 'next_step', 'read', 'answered']);
+  });
+
+  /* A queued send holds its notes out of the tray until it types or comes
+     back, so the Tray button counts it as sent, as the boards' Sent count
+     does. */
+  it('reads a page whose only send waits in the queue as one sent', () => {
+    expect(trayCount(0, [{ state: 'queued' as const }].filter(isOpenSend).length)).toEqual({ kind: 'sent', count: 1 });
   });
 });
 
@@ -94,11 +103,13 @@ describe('who Send reaches', () => {
     inbox(state, watch, 'Snapshot name', cause).sessions[0] as InboxAgent;
 
   /* cowork-server's STATE_ANSWERS in cowork/factory/tray.py, with `done`
-     read as a gone tab. The Inbox reads a state this build lacks as null. */
+     read as a gone tab. A Stopped writer, whose turn the user's Stop ended,
+     takes text as an idle one does. The Inbox reads a state this build
+     lacks as null. */
   const answers: [string | null, TrayWriterState][] = [
     ['idle', 'idle'], ['working', 'working'],
     ['needs_you', 'needs_you'], ['waiting_on_trust', 'needs_you'], ['waiting_on_approval', 'needs_you'],
-    ['stopped', 'stopped'], ['interrupted', 'stopped'], ['failed', 'stopped'],
+    ['stopped', 'idle'], ['interrupted', 'stopped'], ['failed', 'stopped'],
     ['starting', 'no_input_state'], ['stopping', 'no_input_state'], ['waiting_outside', 'no_input_state'],
     ['limit_reached', 'no_input_state'], ['done', 'tab_gone'], [null, 'no_input_state'],
   ];
@@ -119,7 +130,7 @@ describe('who Send reaches', () => {
   /* Below full watch the sidecar holds every send but a restarted writer's
      whose screen reads idle, so the menu says the case it can see. */
   it.each([null, ...WATCH_CAUSES])('reads a writer whose process ended below full watch, for cause %s, as its row does', cause => {
-    for (const [state, answer] of [['stopped', 'stopped'], ['interrupted', 'stopped'], ['failed', 'stopped'], ['done', 'tab_gone']]) {
+    for (const [state, answer] of [['interrupted', 'stopped'], ['failed', 'stopped'], ['done', 'tab_gone']]) {
       expect(writerState(session(state, 'agent_list', cause)), state).toBe(answer);
       expect(writerState(session(state, 'agent_list', cause), true), state).toBe(answer);
     }
@@ -128,6 +139,7 @@ describe('who Send reaches', () => {
   it('reads a writer that ran while Cowork restarted by its row and its open ask', () => {
     const restarted = (state: string) => session(state, 'agent_list', 'sidecar_restarted');
     expect(writerState(restarted('idle'))).toBe('restarted');
+    expect(writerState(restarted('stopped'))).toBe('restarted');
     expect(writerState(restarted('working'))).toBe('restarted');
     expect(writerState(restarted('working'), true)).toBe('needs_you');
     expect(writerState(restarted('needs_you'))).toBe('needs_you');
@@ -137,7 +149,7 @@ describe('who Send reaches', () => {
   });
 
   it.each(WATCH_CAUSES.filter(cause => cause !== 'sidecar_restarted'))('reads a running writer below full for cause %s as unwatched', cause => {
-    for (const state of ['idle', 'working', 'needs_you', 'starting']) {
+    for (const state of ['idle', 'stopped', 'working', 'needs_you', 'starting']) {
       expect(writerState(session(state, 'agent_list', cause)), state).toBe('unwatched');
       expect(writerState(session(state, 'agent_list', cause), true), state).toBe('unwatched');
     }
@@ -173,7 +185,8 @@ describe('who Send reaches', () => {
     expect(writerState(session('working'), true)).toBe('needs_you');
     expect(writerState(session('working'), false)).toBe('working');
     expect(writerState(session('idle'), true)).toBe('idle');
-    expect(writerState(session('stopped'), true)).toBe('stopped');
+    expect(writerState(session('stopped'), true)).toBe('idle');
+    expect(writerState(session('interrupted'), true)).toBe('stopped');
     expect(trayRecipient(page, listed('claude_code'), asked('question'))).toMatchObject({ state: 'needs_you', row: 'working', openAsk: true });
     expect(trayRecipient(page, listed('claude_code'), asked('next_agent'))).toMatchObject({ state: 'working', openAsk: false });
   });
@@ -214,7 +227,7 @@ describe('who Send reaches', () => {
   });
 
   it.each(['codex_tab', 'codex_engine', 'anton'] as const)('reads a %s writer as one tray sends don’t reach yet', harness => {
-    expect(trayRecipient(page, listed(harness), inbox('idle'))).toEqual({ kind: 'unsupported', name: 'Start work' });
+    expect(trayRecipient(page, listed(harness), inbox('idle'))).toEqual({ kind: 'unsupported', sessionId: 'build-1', name: 'Start work' });
   });
 
   it('follows the notes list when it says the page has no writer, whatever the page record says', () => {
@@ -271,7 +284,7 @@ describe('a writer factory-m0 paused', () => {
   });
 
   it.each(['build', 'debug', 'review'])('reads the folder of a running %s writer', flowAgent => {
-    for (const state of ['idle', 'working', 'needs_you', 'starting']) {
+    for (const state of ['idle', 'stopped', 'working', 'needs_you', 'starting']) {
       const snapshot = inbox(state, flowAgent);
       expect(folderWriter(trayRecipient(page, listed, snapshot), snapshot)).toBe('build-1');
     }
@@ -284,7 +297,7 @@ describe('a writer factory-m0 paused', () => {
       const snapshot = inbox('idle', flowAgent);
       expect(folderWriter(trayRecipient(page, listed, snapshot), snapshot)).toBeNull();
     }
-    for (const state of ['stopped', 'failed', 'interrupted', 'done']) {
+    for (const state of ['failed', 'interrupted', 'done']) {
       for (const watch of ['full', 'agent_list', 'telemetry', 'none'] as const) {
         const snapshot = inbox(state, 'build', watch);
         expect(folderWriter(trayRecipient(page, listed, snapshot), snapshot), `${state} at ${watch}`).toBeNull();
@@ -304,11 +317,56 @@ describe('a writer factory-m0 paused', () => {
   });
 
   it('never pauses a writer whose folder it doesn’t read, whatever the read says', () => {
-    for (const snapshot of [inbox('idle', 'plan'), inbox('stopped'), inbox('done'), inbox('failed', 'build', 'agent_list'),
+    for (const snapshot of [inbox('idle', 'plan'), inbox('interrupted'), inbox('done'), inbox('failed', 'build', 'agent_list'),
       inbox('interrupted', 'build', 'agent_list'), inbox('done', 'build', 'agent_list')]) {
       const recipient = trayRecipient(page, listed, snapshot);
       expect(withFolder(recipient, snapshot, authority(false))).toBe(recipient);
     }
     expect(withFolder({ kind: 'none' }, inbox('idle'), authority(false))).toEqual({ kind: 'none' });
+  });
+});
+
+describe('the name the tray gives an agent', () => {
+  const t = sharedTranslator('factory');
+  /* Two Build agents, on work items 1 and 2: the sidecar names them build-1
+     and build-2 (_launch_names in cowork-server's
+     cowork/factory/launches.py), and their tabs "Build · <work item>". */
+  const snapshot = {
+    epoch: 1, as_of_seq: 1, open_asks: [],
+    sessions: [
+      { session_id: 's-1', work_item_id: 'w1', name: 'build-1', harness: 'claude_code', state: 'idle', flow_agent: 'build' },
+      { session_id: 's-2', work_item_id: 'w2', name: 'build-2', harness: 'claude_code', state: 'idle', flow_agent: 'build' },
+      { session_id: 's-3', work_item_id: 'w2', name: 'plan-2', harness: 'claude_code', state: 'idle', flow_agent: 'plan' },
+    ],
+    work_items: [],
+  } as unknown as InboxSnapshot;
+  const writer = (sessionId: string, name: string) => ({
+    kind: 'writer' as const, sessionId, name, state: 'idle' as const, row: 'idle' as const, item: null, watchCause: null, openAsk: false,
+  });
+
+  it('names an agent the Inbox snapshot lists by its title, as its tab does, and any other by its handle', () => {
+    expect(trayAgentName(t, snapshot, 's-1', 'build-1')).toBe('Build');
+    expect(trayAgentName(t, snapshot, 's-2', 'build-2')).toBe('Build');
+    expect(trayAgentName(t, snapshot, 's-9', 'review-4')).toBe('review-4');
+    expect(trayAgentName(t, snapshot, null, 'build-1')).toBe('build-1');
+    expect(trayAgentName(t, null, 's-1', 'build-1')).toBe('build-1');
+    /* A kind this build doesn't name keeps the handle, as agentTitle does. */
+    expect(trayAgentName(t, snapshot, 's-3', 'plan-2')).toBe('plan-2');
+  });
+
+  it('names an agent in the window’s language', async () => {
+    await changeLocale('de');
+    try {
+      expect(trayAgentName(t, snapshot, 's-1', 'build-1')).toBe('Umsetzung');
+    } finally {
+      await changeLocale('en');
+    }
+  });
+
+  it('reads the page’s writer’s session for a line that names it by its handle alone', () => {
+    expect(handleSession(writer('s-2', 'build-2'), 'build-2')).toBe('s-2');
+    expect(handleSession(writer('s-2', 'build-2'), 'build-1')).toBeNull();
+    expect(handleSession({ kind: 'unsupported', sessionId: 's-2', name: 'build-2' }, 'build-2')).toBe('s-2');
+    expect(handleSession({ kind: 'none' }, 'build-2')).toBeNull();
   });
 });

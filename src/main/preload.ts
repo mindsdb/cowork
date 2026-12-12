@@ -5,7 +5,7 @@ import type { ServerStartOptions, ServerState } from '../shared/server-status';
 import type { CodeFolderPickOptions } from '../shared/code-folder-pick';
 import type { TaskWork } from './coding-workspace';
 import { electronHostsInAppBrowser, type BrowserLoginAnswer, type BrowserViewState, type InAppBrowserBridge, type StageBounds } from '../shared/browser-contract';
-import { factoryWorkspaceBridge, factoryNotificationBridge, factoryHealthBridge, factoryLaunchBridge, factoryRecordsBridge, factoryStartBridge, factoryTrayBridge } from './factory/preload-bridge';
+import { factoryWorkspaceBridge, factoryNotificationBridge, factoryHealthBridge, factoryLaunchBridge, factoryRecordsBridge, factoryStartBridge, factoryTrayBridge, factorySendQueueBridge } from './factory/preload-bridge';
 import { userTerminalBridge } from './factory/user-terminal-bridge';
 
 /* The in-app browser's pane (browser-host.ts). The renderer reaches it only
@@ -302,6 +302,7 @@ contextBridge.exposeInMainWorld('antontron', {
   factoryNotifications: factoryNotificationBridge(ipcRenderer),
   factoryLaunch: factoryLaunchBridge(ipcRenderer),
   factoryTray: factoryTrayBridge(ipcRenderer),
+  factorySendQueue: factorySendQueueBridge(ipcRenderer),
   userTerminal: userTerminalBridge(ipcRenderer),
 
   // UI Updates

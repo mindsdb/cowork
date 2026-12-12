@@ -324,6 +324,7 @@
       "engineFailed": "Cowork non è riuscito ad avviare l’approvazione",
       "questionCanceled": "Il motore ha annullato la domanda",
       "planRevised": "Piano rivisto",
+      "conversationChanged": "Conversazione cambiata",
       "notStarted": "Non avviato",
       "workItemChanged": "Non avviato: l’attività è cambiata",
       "workItemClosed": "Non avviato: l’attività è stata chiusa",
@@ -583,8 +584,11 @@
     "resume": "Riprendi",
     "resumeFailed": "Impossibile riprendere questo agente.",
     "trustHooks": "Codex ti chiede conferma prima di ogni git push e di ogni scrittura su GitHub solo quando considera attendibili gli hook di Cowork. Scegli «Trust all and continue» in Codex, oppure considerali attendibili in /hooks, poi riavvialo. Codex si è aperto senza riga iniziale.",
+    "trustHooksResume": "Codex ti chiede conferma prima di ogni git push e di ogni scrittura su GitHub solo quando considera attendibili gli hook di Cowork. Scegli «Trust all and continue» in Codex, oppure considerali attendibili in /hooks, poi riavvialo. Riavvia riprende la sua conversazione.",
     "trustHooksNotListed": "Gli hook di Codex sono disattivati o non caricati: Codex non elenca nessuno degli hook di Cowork, quindi non può chiederti conferma prima di un git push o di una scrittura su GitHub. Attiva gli hook nel config.toml di Codex, poi riavvialo. Codex si è aperto senza riga iniziale.",
+    "trustHooksNotListedResume": "Gli hook di Codex sono disattivati o non caricati: Codex non elenca nessuno degli hook di Cowork, quindi non può chiederti conferma prima di un git push o di una scrittura su GitHub. Attiva gli hook nel config.toml di Codex, poi riavvialo. Riavvia riprende la sua conversazione.",
     "trustHooksNoWriteAsks": "Codex esegue gli hook di Cowork solo quando li considera attendibili. Scegli «Trust all and continue» in Codex, oppure considerali attendibili in /hooks, poi riavvialo. Cowork non ha creato un worktree per questo agente, quindi qui Codex non ti chiederà conferma prima di un git push o di una scrittura su GitHub. Codex si è aperto senza riga iniziale.",
+    "trustHooksNoWriteAsksResume": "Codex esegue gli hook di Cowork solo quando li considera attendibili. Scegli «Trust all and continue» in Codex, oppure considerali attendibili in /hooks, poi riavvialo. Cowork non ha creato un worktree per questo agente, quindi qui Codex non ti chiederà conferma prima di un git push o di una scrittura su GitHub. Riavvia riprende la sua conversazione.",
     "startAgain": "Riavvia",
     "startAgainFailed": "Impossibile riavviare questo agente.",
     "startAgainUntrusted": "Codex non considera ancora attendibili gli hook di Cowork. Considerali attendibili in Codex, poi riavvialo.",
@@ -797,20 +801,20 @@
       "idleNoItem": "L’agente che ha scritto questa pagina. È inattivo, quindi le tue note vanno nel suo input.",
       "working": "L’agente di {item} che ha scritto questa pagina · al lavoro: le legge al prossimo passo",
       "workingNoItem": "L’agente che ha scritto questa pagina · al lavoro: le legge al prossimo passo",
-      "needs_you": "L’agente di {item} che ha scritto questa pagina · ha bisogno di te: le tue note restano nel vassoio",
-      "needs_youNoItem": "L’agente che ha scritto questa pagina · ha bisogno di te: le tue note restano nel vassoio",
-      "stopped": "L’agente di {item} che ha scritto questa pagina · fermo: le tue note restano nel vassoio",
-      "stoppedNoItem": "L’agente che ha scritto questa pagina · fermo: le tue note restano nel vassoio",
-      "no_input_state": "L’agente di {item} che ha scritto questa pagina · non può ricevere input adesso: le tue note restano nel vassoio",
-      "no_input_stateNoItem": "L’agente che ha scritto questa pagina · non può ricevere input adesso: le tue note restano nel vassoio",
-      "tab_gone": "L’agente di {item} che ha scritto questa pagina · il suo terminale si è chiuso: le tue note restano nel vassoio",
-      "tab_goneNoItem": "L’agente che ha scritto questa pagina · il suo terminale si è chiuso: le tue note restano nel vassoio",
-      "paused": "L’agente di {item} che ha scritto questa pagina · in pausa senza la cartella del suo branch: le tue note restano nel vassoio",
-      "pausedNoItem": "L’agente che ha scritto questa pagina · in pausa senza la cartella del suo branch: le tue note restano nel vassoio",
-      "restarted": "L’agente di {item} che ha scritto questa pagina · Cowork si è riavviato mentre era in esecuzione: le tue note entrano solo se la sua scheda lo mostra inattivo, altrimenti restano nel vassoio",
-      "restartedNoItem": "L’agente che ha scritto questa pagina · Cowork si è riavviato mentre era in esecuzione: le tue note entrano solo se la sua scheda lo mostra inattivo, altrimenti restano nel vassoio",
-      "unwatched": "L’agente di {item} che ha scritto questa pagina · Cowork non sa quando riceve input: le tue note restano nel vassoio",
-      "unwatchedNoItem": "L’agente che ha scritto questa pagina · Cowork non sa quando riceve input: le tue note restano nel vassoio",
+      "needs_you": "L’agente di {item} che ha scritto questa pagina · ha bisogno di te: le tue note attendono nella sua coda finché non rispondi",
+      "needs_youNoItem": "L’agente che ha scritto questa pagina · ha bisogno di te: le tue note attendono nella sua coda finché non rispondi",
+      "stopped": "L’agente di {item} che ha scritto questa pagina · fermo finché non riprende: le tue note attendono nella sua coda",
+      "stoppedNoItem": "L’agente che ha scritto questa pagina · fermo finché non riprende: le tue note attendono nella sua coda",
+      "no_input_state": "L’agente di {item} che ha scritto questa pagina · non può ricevere input adesso: le tue note attendono nella sua coda",
+      "no_input_stateNoItem": "L’agente che ha scritto questa pagina · non può ricevere input adesso: le tue note attendono nella sua coda",
+      "tab_gone": "L’agente di {item} che ha scritto questa pagina · il suo terminale non c’è più: le tue note restano nel vassoio",
+      "tab_goneNoItem": "L’agente che ha scritto questa pagina · il suo terminale non c’è più: le tue note restano nel vassoio",
+      "paused": "L’agente di {item} che ha scritto questa pagina · in pausa senza la cartella del suo branch: le tue note attendono nella sua coda",
+      "pausedNoItem": "L’agente che ha scritto questa pagina · in pausa senza la cartella del suo branch: le tue note attendono nella sua coda",
+      "restarted": "L’agente di {item} che ha scritto questa pagina · Cowork si è riavviato mentre era in esecuzione: le tue note entrano solo se la sua scheda lo mostra inattivo, altrimenti attendono nella sua coda",
+      "restartedNoItem": "L’agente che ha scritto questa pagina · Cowork si è riavviato mentre era in esecuzione: le tue note entrano solo se la sua scheda lo mostra inattivo, altrimenti attendono nella sua coda",
+      "unwatched": "L’agente di {item} che ha scritto questa pagina · Cowork non sa quando riceve input: le tue note attendono nella sua coda",
+      "unwatchedNoItem": "L’agente che ha scritto questa pagina · Cowork non sa quando riceve input: le tue note attendono nella sua coda",
       "unknown": "L’agente di {item} che ha scritto questa pagina.",
       "unknownNoItem": "L’agente che ha scritto questa pagina.",
       "none": "nessun autore: hai scritto tu questa pagina",
@@ -822,7 +826,7 @@
       "input_not_clear": "Non inviato: in {agent}, chiudi menu e dialoghi, premi Ctrl+U almeno una volta e finché l’input è vuoto, poi Backspace, e invia un messaggio. In vim, dopo G e A, tutto in modalità inserimento. Poi reinvia le note.",
       "stopped": "Non inviato: {agent} è fermo",
       "no_input_state": "Non inviato: {agent} non può ricevere input adesso. Forse si sta avviando, si sta fermando, è occupato o ha raggiunto un limite d’uso. Reinvia le note quando è inattivo.",
-      "tab_gone": "Non inviato: il terminale di {agent} si è chiuso",
+      "tab_gone": "Non inviato: il terminale di {agent} non c’è più",
       "not_delivered": "{agent} potrebbe non aver letto il messaggio di Cowork: la sua sessione è finita o si è riavviata, o Cowork ha perso traccia dell’invio. Guarda prima nella sua scheda, se è aperta, e reinvia le note solo se il messaggio non c’è.",
       "taken_back": "{agent} potrebbe non aver letto il messaggio di Cowork: è tornato nell’input, o il turno si è fermato prima che {agent} agisse. Le tue note sono di nuovo nel vassoio.",
       "stale_passage": "Non inviato: la pagina è cambiata da quando hai annotato alcuni passaggi. Controlla le note segnate, poi invia di nuovo.",
@@ -833,7 +837,10 @@
       "writer_paused": "Non inviato: {agent} non riceve input finché Cowork non conferma che detiene la cartella del suo branch. Nella sua scheda premi «Riprendi agente», se compare, o attendi la riconnessione. Poi reinvia le note.",
       "taken_back_by_user": "Hai ripreso queste note da {agent}. Se {agent} ha già letto il messaggio di Cowork, potrebbe riceverle due volte.",
       "stopped_by_hook": "Un tuo hook ha fermato {agent} prima che rispondesse. Ha ancora il messaggio di Cowork e potrebbe agire su queste note, tornate nel vassoio. Se le reinvii, potrebbe riceverle due volte.",
-      "open_sends_limit": "Non inviato: {agent} ha troppi invii aperti. Nella scheda Inviati delle pagine da cui li hai inviati, premi Risolvi o Riporta nel vassoio su alcuni, poi reinvia le note."
+      "open_sends_limit": "Non inviato: {agent} ha troppi invii aperti. Nella scheda Inviati delle pagine da cui li hai inviati, premi Risolvi o Riporta nel vassoio su alcuni, poi reinvia le note.",
+      "removed_by_user": "Rimosso dalla coda. Le tue note sono di nuovo nel vassoio.",
+      "restarted": "Cowork si è riavviato prima dell’invio.",
+      "switched_accounts": "Cowork ha cambiato account prima dell’invio."
     },
     "screen": {
       "menuOrDialog": "Non inviato: Cowork ha visto un menu o un dialogo in {agent}. Chiudilo, premi Ctrl+U finché l’input è vuoto, poi reinvia le note. Se non ce n’è nessuno, Cowork non sa ancora leggere questa scheda.",
@@ -877,7 +884,9 @@
         "read": "{agent} sta lavorando alle tue note",
         "working": "{agent} sta lavorando alle tue note · {time}",
         "answered": "Risposto",
-        "resolved": "Risolto"
+        "resolved": "Risolto",
+        "queued": "In coda",
+        "queuedWhy": "In coda: {reason}"
       },
       "notDelivered": "{agent} potrebbe non aver letto il messaggio di Cowork: la sua sessione è finita o si è riavviata, o Cowork ha perso traccia dell’invio. Le tue note sono di nuovo nel vassoio.",
       "resolve": "Risolvi",
@@ -901,6 +910,67 @@
       "note": "Nota"
     }
   },
+  "sendQueue": {
+    "heading": "In coda per {agent}:",
+    "reasons": {
+      "needs_you": "Attende la tua risposta in {agent}.",
+      "no_input_state": "Attende finché {agent} non può ricevere testo.",
+      "stopped": "Attende finché {agent} non riprende.",
+      "writer_paused": "Attende mentre Factory mette in pausa {agent}.",
+      "unsent_text": "{agent} potrebbe avere tuo testo non inviato o un menu aperto: Invia comunque, oppure Copia come Markdown.",
+      "input_not_clear": "L’input di {agent} contiene un menu, un comando o un testo incollato. Verrà digitato appena si libera, oppure Copia come Markdown."
+    },
+    "watch": {
+      "hooks": "Attende finché Cowork non sa quando {agent} riceve input: {cause}. Riavvia {agent} quando è risolto, oppure usa Invia ora.",
+      "restarted": "Attende finché {agent} non è inattivo nella sua scheda, senza dialoghi: {cause}."
+    },
+    "screen": {
+      "no_mirror": "Attende finché {agent} non si riavvia: Cowork non riesce a leggere la sua scheda. Riavvia {agent}, oppure Copia come Markdown.",
+      "mirror_dropped": "Attende finché {agent} non si riavvia: Cowork ha perso la sua copia dello schermo di {agent}. Riavvia {agent}, oppure Copia come Markdown.",
+      "host_gone": "Attende finché {agent} non si riavvia: il processo dietro la sua scheda si è fermato. Riavvia {agent}, oppure Copia come Markdown.",
+      "insert_unseen": "Attende finché sotto l’input di {agent} non compare -- INSERT -- di vim. Premi lì G poi A, oppure Copia come Markdown. Se non compare mai, Cowork non può scriverci.",
+      "mode": "Attende finché l’input di {agent} è in modalità shell. Premi lì Ctrl+U finché è vuoto, poi Backspace una volta, oppure Copia come Markdown.",
+      "unrecognized": "Attende finché Cowork non trova la casella di input nella scheda di {agent}. Rispondi o chiudi ciò che appare al suo posto, oppure Copia come Markdown.",
+      "dialog": "Attende finché il dialogo nella scheda di {agent} non si chiude. Rispondi o chiudilo lì, oppure Copia come Markdown."
+    },
+    "sendNowOff": "Invia ora resta disattivato finché è aperta una finestra di autorizzazione o di attendibilità.",
+    "sending": "Invio in corso…",
+    "actions": {
+      "sendNow": "Invia ora",
+      "sendAnyway": "Invia comunque",
+      "copyMarkdown": "Copia come Markdown",
+      "edit": "Modifica",
+      "remove": "Rimuovi",
+      "save": "Salva",
+      "cancel": "Annulla"
+    },
+    "returned": {
+      "removed_by_user": "Rimosso dalla coda. Il tuo testo è di nuovo nella casella.",
+      "restarted": "Cowork si è riavviato prima dell’invio.",
+      "switched_accounts": "Cowork ha cambiato account prima dell’invio.",
+      "agent_ended": "{agent} è terminato prima dell’invio.",
+      "not_delivered": "Non inviato: {agent} è stato fermato mentre Cowork scriveva, e alcune di queste parole potrebbero essere nel suo input. Lì premi Ctrl+U finché è vuoto, poi invia di nuovo questo testo."
+    },
+    "refusals": {
+      "command": "Cowork non digita un comando. Digitalo nel Terminale di {agent}.",
+      "empty": "Non c’è niente da inviare.",
+      "too_long": "È troppo lungo perché Cowork lo digiti in {agent}. Accorcialo, poi invialo di nuovo.",
+      "no_agent": "{agent} non è in esecuzione in una scheda di Cowork, quindi Cowork non può digitare lì.",
+      "not_queued": "Questo ha già lasciato la coda."
+    },
+    "failures": {
+      "not_main_frame": "Cowork accetta questa azione solo dalla sua finestra.",
+      "unavailable": "Cowork non è riuscito a raggiungere la coda di {agent}. Riprova tra poco.",
+      "not_delivered": "Non inviato: {agent} è stato fermato mentre Cowork scriveva, e alcune di queste parole potrebbero essere nel suo input. Lì premi Ctrl+U finché è vuoto, poi invia di nuovo questo testo."
+    },
+    "copied": "Copiato come Markdown.",
+    "copyFailed": "Impossibile copiare. Riprova.",
+    "notesUnread": "Impossibile leggere queste note. Riprova tra poco.",
+    "lineLink": "Riga {line}",
+    "textLabel": "Testo in coda per {agent}",
+    "noteLabel": "Testo della nota {number}",
+    "itemNotes": "{count, plural, one {# nota} other {# note}}"
+  },
   "coordinator": {
     "openSession": "Apri la sua sessione",
     "close": "Chiudi il pannello",
@@ -917,7 +987,6 @@
     "startFailed": "Impossibile avviare il coordinatore. Riprova.",
     "checkRepositories": "Controlla le impostazioni dei repository del progetto, poi riprova.",
     "placeholder": "Chiedi al coordinatore",
-    "sendOff": "L’invio è disattivato in questa build. Per parlare con il coordinatore, usa Apri la sua sessione.",
     "noMessages": "Ancora nessun messaggio.",
     "started": "{agent} avviato su {title}, dopo il tuo via libera",
     "messages": "Messaggi",

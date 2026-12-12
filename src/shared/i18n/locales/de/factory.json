@@ -324,6 +324,7 @@
       "engineFailed": "Cowork konnte die Genehmigung nicht starten",
       "questionCanceled": "Die Engine hat die Frage abgebrochen",
       "planRevised": "Plan überarbeitet",
+      "conversationChanged": "Unterhaltung gewechselt",
       "notStarted": "Nicht gestartet",
       "workItemChanged": "Nicht gestartet: Das Arbeitselement hat sich geändert",
       "workItemClosed": "Nicht gestartet: Das Arbeitselement wurde geschlossen",
@@ -583,8 +584,11 @@
     "resume": "Fortsetzen",
     "resumeFailed": "Dieser Agent konnte nicht fortgesetzt werden.",
     "trustHooks": "Codex fragt Sie vor jedem git push und jedem Schreibzugriff auf GitHub erst, wenn es den Hooks von Cowork vertraut. Wählen Sie in Codex „Trust all and continue“ oder vertrauen Sie ihnen in /hooks, und starten Sie dann erneut. Codex wurde ohne Startzeile geöffnet.",
+    "trustHooksResume": "Codex fragt Sie vor jedem git push und jedem Schreibzugriff auf GitHub erst, wenn es den Hooks von Cowork vertraut. Wählen Sie in Codex „Trust all and continue“ oder vertrauen Sie ihnen in /hooks, und starten Sie dann erneut. Erneut starten setzt seine Unterhaltung fort.",
     "trustHooksNotListed": "Die Hooks von Codex sind ausgeschaltet oder nicht geladen: Codex führt keinen der Hooks von Cowork auf und kann Sie daher nicht vor einem git push oder einem Schreibzugriff auf GitHub fragen. Schalten Sie die Hooks in der config.toml von Codex ein und starten Sie dann erneut. Codex wurde ohne Startzeile geöffnet.",
+    "trustHooksNotListedResume": "Die Hooks von Codex sind ausgeschaltet oder nicht geladen: Codex führt keinen der Hooks von Cowork auf und kann Sie daher nicht vor einem git push oder einem Schreibzugriff auf GitHub fragen. Schalten Sie die Hooks in der config.toml von Codex ein und starten Sie dann erneut. Erneut starten setzt seine Unterhaltung fort.",
     "trustHooksNoWriteAsks": "Codex führt die Hooks von Cowork erst aus, wenn es ihnen vertraut. Wählen Sie in Codex „Trust all and continue“ oder vertrauen Sie ihnen in /hooks, und starten Sie dann erneut. Cowork hat für diesen Agenten keinen Worktree angelegt, daher fragt Codex Sie hier nicht vor einem git push oder einem Schreibzugriff auf GitHub. Codex wurde ohne Startzeile geöffnet.",
+    "trustHooksNoWriteAsksResume": "Codex führt die Hooks von Cowork erst aus, wenn es ihnen vertraut. Wählen Sie in Codex „Trust all and continue“ oder vertrauen Sie ihnen in /hooks, und starten Sie dann erneut. Cowork hat für diesen Agenten keinen Worktree angelegt, daher fragt Codex Sie hier nicht vor einem git push oder einem Schreibzugriff auf GitHub. Erneut starten setzt seine Unterhaltung fort.",
     "startAgain": "Erneut starten",
     "startAgainFailed": "Dieser Agent konnte nicht erneut gestartet werden.",
     "startAgainUntrusted": "Codex vertraut den Hooks von Cowork noch nicht. Vertrauen Sie ihnen in Codex und starten Sie dann erneut.",
@@ -797,20 +801,20 @@
       "idleNoItem": "Der Agent, der diese Seite geschrieben hat. Er ist inaktiv, also gehen Ihre Notizen in seine Eingabe.",
       "working": "Der Agent zu {item}, der diese Seite geschrieben hat · arbeitet: liest sie bei seinem nächsten Schritt",
       "workingNoItem": "Der Agent, der diese Seite geschrieben hat · arbeitet: liest sie bei seinem nächsten Schritt",
-      "needs_you": "Der Agent zu {item}, der diese Seite geschrieben hat · braucht Sie: Ihre Notizen bleiben in der Ablage",
-      "needs_youNoItem": "Der Agent, der diese Seite geschrieben hat · braucht Sie: Ihre Notizen bleiben in der Ablage",
-      "stopped": "Der Agent zu {item}, der diese Seite geschrieben hat · gestoppt: Ihre Notizen bleiben in der Ablage",
-      "stoppedNoItem": "Der Agent, der diese Seite geschrieben hat · gestoppt: Ihre Notizen bleiben in der Ablage",
-      "no_input_state": "Der Agent zu {item}, der diese Seite geschrieben hat · kann gerade keine Eingabe annehmen: Ihre Notizen bleiben in der Ablage",
-      "no_input_stateNoItem": "Der Agent, der diese Seite geschrieben hat · kann gerade keine Eingabe annehmen: Ihre Notizen bleiben in der Ablage",
-      "tab_gone": "Der Agent zu {item}, der diese Seite geschrieben hat · sein Terminal wurde beendet: Ihre Notizen bleiben in der Ablage",
-      "tab_goneNoItem": "Der Agent, der diese Seite geschrieben hat · sein Terminal wurde beendet: Ihre Notizen bleiben in der Ablage",
-      "paused": "Der Agent zu {item}, der diese Seite geschrieben hat · pausiert ohne den Ordner seines Branches: Ihre Notizen bleiben in der Ablage",
-      "pausedNoItem": "Der Agent, der diese Seite geschrieben hat · pausiert ohne den Ordner seines Branches: Ihre Notizen bleiben in der Ablage",
-      "restarted": "Der Agent zu {item}, der diese Seite geschrieben hat · Cowork startete neu, während er lief: Ihre Notizen gehen nur hinein, wenn sein Tab ihn inaktiv zeigt, sonst bleiben sie in der Ablage",
-      "restartedNoItem": "Der Agent, der diese Seite geschrieben hat · Cowork startete neu, während er lief: Ihre Notizen gehen nur hinein, wenn sein Tab ihn inaktiv zeigt, sonst bleiben sie in der Ablage",
-      "unwatched": "Der Agent zu {item}, der diese Seite geschrieben hat · Cowork erkennt nicht, wann er Eingaben annimmt: Ihre Notizen bleiben in der Ablage",
-      "unwatchedNoItem": "Der Agent, der diese Seite geschrieben hat · Cowork erkennt nicht, wann er Eingaben annimmt: Ihre Notizen bleiben in der Ablage",
+      "needs_you": "Der Agent zu {item}, der diese Seite geschrieben hat · braucht Sie: Ihre Notizen warten in seiner Warteschlange, bis Sie antworten",
+      "needs_youNoItem": "Der Agent, der diese Seite geschrieben hat · braucht Sie: Ihre Notizen warten in seiner Warteschlange, bis Sie antworten",
+      "stopped": "Der Agent zu {item}, der diese Seite geschrieben hat · gestoppt, bis er fortgesetzt wird: Ihre Notizen warten in seiner Warteschlange",
+      "stoppedNoItem": "Der Agent, der diese Seite geschrieben hat · gestoppt, bis er fortgesetzt wird: Ihre Notizen warten in seiner Warteschlange",
+      "no_input_state": "Der Agent zu {item}, der diese Seite geschrieben hat · kann gerade keine Eingabe annehmen: Ihre Notizen warten in seiner Warteschlange",
+      "no_input_stateNoItem": "Der Agent, der diese Seite geschrieben hat · kann gerade keine Eingabe annehmen: Ihre Notizen warten in seiner Warteschlange",
+      "tab_gone": "Der Agent zu {item}, der diese Seite geschrieben hat · sein Terminal ist nicht mehr da: Ihre Notizen bleiben in der Ablage",
+      "tab_goneNoItem": "Der Agent, der diese Seite geschrieben hat · sein Terminal ist nicht mehr da: Ihre Notizen bleiben in der Ablage",
+      "paused": "Der Agent zu {item}, der diese Seite geschrieben hat · pausiert ohne den Ordner seines Branches: Ihre Notizen warten in seiner Warteschlange",
+      "pausedNoItem": "Der Agent, der diese Seite geschrieben hat · pausiert ohne den Ordner seines Branches: Ihre Notizen warten in seiner Warteschlange",
+      "restarted": "Der Agent zu {item}, der diese Seite geschrieben hat · Cowork startete neu, während er lief: Ihre Notizen gehen nur hinein, wenn sein Tab ihn inaktiv zeigt, sonst warten sie in seiner Warteschlange",
+      "restartedNoItem": "Der Agent, der diese Seite geschrieben hat · Cowork startete neu, während er lief: Ihre Notizen gehen nur hinein, wenn sein Tab ihn inaktiv zeigt, sonst warten sie in seiner Warteschlange",
+      "unwatched": "Der Agent zu {item}, der diese Seite geschrieben hat · Cowork erkennt nicht, wann er Eingaben annimmt: Ihre Notizen warten in seiner Warteschlange",
+      "unwatchedNoItem": "Der Agent, der diese Seite geschrieben hat · Cowork erkennt nicht, wann er Eingaben annimmt: Ihre Notizen warten in seiner Warteschlange",
       "unknown": "Der Agent zu {item}, der diese Seite geschrieben hat.",
       "unknownNoItem": "Der Agent, der diese Seite geschrieben hat.",
       "none": "kein Verfasser: Sie haben diese Seite geschrieben",
@@ -822,7 +826,7 @@
       "input_not_clear": "Nicht gesendet: Schließen Sie in {agent} Menüs und Dialoge, leeren Sie die Eingabe mit mindestens einem Ctrl+U, einmal Rücktaste, und schicken Sie eine Nachricht, in vim alles nach G und A im Einfügemodus. Neu senden.",
       "stopped": "Nicht gesendet: {agent} ist gestoppt",
       "no_input_state": "Nicht gesendet: {agent} kann gerade keine Eingabe annehmen. Er startet vielleicht, stoppt, ist beschäftigt oder am Nutzungslimit. Senden Sie die Notizen neu, wenn er inaktiv ist.",
-      "tab_gone": "Nicht gesendet: Das Terminal von {agent} wurde beendet",
+      "tab_gone": "Nicht gesendet: Das Terminal von {agent} ist nicht mehr da",
       "not_delivered": "{agent} hat Coworks Nachricht vielleicht nicht gelesen: Die Sitzung endete oder startete neu, oder Cowork verlor die Sendung aus den Augen. Prüfen Sie zuerst seinen Tab, falls offen, und senden Sie nur neu, wenn sie dort fehlt.",
       "taken_back": "{agent} hat die Nachricht von Cowork vielleicht nicht gelesen, weil sie zurück in die Eingabe kam oder der Schritt endete, bevor {agent} darauf reagierte. Ihre Notizen sind wieder in der Ablage.",
       "stale_passage": "Nicht gesendet: Die Seite hat sich geändert, seit Sie einige Passagen notiert haben. Prüfen Sie die markierten Notizen und senden Sie erneut.",
@@ -833,7 +837,10 @@
       "writer_paused": "Nicht gesendet: {agent} nimmt keine Eingaben an, bis Cowork bestätigt, dass er den Ordner seines Branches hält. Klicken Sie in seinem Tab ggf. auf „Agent fortsetzen“ oder warten Sie auf die Verbindung. Senden Sie dann neu.",
       "taken_back_by_user": "Sie haben diese Notizen von {agent} zurückgeholt. Falls {agent} Coworks Nachricht schon gelesen hat, erhält er sie vielleicht doppelt.",
       "stopped_by_hook": "Ein Hook von Ihnen hat {agent} vor der Antwort gestoppt. Er hat Coworks Nachricht noch und reagiert vielleicht auf diese Notizen, die wieder in der Ablage sind. Neu gesendet erhält er sie vielleicht doppelt.",
-      "open_sends_limit": "Nicht gesendet: {agent} hat zu viele offene Sendungen. Wählen Sie bei einigen im Tab „Gesendet“ ihrer Seiten „Erledigen“ oder „Zurück in die Ablage“, und senden Sie die Notizen dann neu."
+      "open_sends_limit": "Nicht gesendet: {agent} hat zu viele offene Sendungen. Wählen Sie bei einigen im Tab „Gesendet“ ihrer Seiten „Erledigen“ oder „Zurück in die Ablage“, und senden Sie die Notizen dann neu.",
+      "removed_by_user": "Aus der Warteschlange entfernt. Ihre Notizen sind wieder in der Ablage.",
+      "restarted": "Cowork wurde neu gestartet, bevor dies gesendet wurde.",
+      "switched_accounts": "Cowork hat das Konto gewechselt, bevor dies gesendet wurde."
     },
     "screen": {
       "menuOrDialog": "Nicht gesendet: Cowork sah in {agent} ein Menü oder einen Dialog. Schließen Sie, was offen ist, leeren Sie die Eingabe mit Ctrl+U und senden Sie dann neu. Ist nichts offen, kann Cowork den Tab noch nicht lesen.",
@@ -877,7 +884,9 @@
         "read": "{agent} arbeitet an Ihren Notizen",
         "working": "{agent} arbeitet an Ihren Notizen · {time}",
         "answered": "Beantwortet",
-        "resolved": "Erledigt"
+        "resolved": "Erledigt",
+        "queued": "In der Warteschlange",
+        "queuedWhy": "In der Warteschlange: {reason}"
       },
       "notDelivered": "{agent} hat Coworks Nachricht vielleicht nicht gelesen: Die Sitzung endete oder startete neu, oder Cowork verlor die Sendung aus den Augen. Ihre Notizen sind wieder in der Ablage.",
       "resolve": "Erledigen",
@@ -901,6 +910,67 @@
       "note": "Notiz"
     }
   },
+  "sendQueue": {
+    "heading": "Für {agent} in der Warteschlange:",
+    "reasons": {
+      "needs_you": "Wartet auf Ihre Antwort in {agent}.",
+      "no_input_state": "Wartet, bis {agent} Text annehmen kann.",
+      "stopped": "Wartet, bis {agent} fortgesetzt wird.",
+      "writer_paused": "Wartet, solange Factory {agent} pausiert.",
+      "unsent_text": "{agent} hat vielleicht Ihren nicht gesendeten Text oder ein offenes Menü: Trotzdem senden oder Als Markdown kopieren.",
+      "input_not_clear": "In der Eingabe von {agent} steht ein Menü, ein Befehl oder eingefügter Text. Dies wird eingegeben, sobald sie frei ist, oder Als Markdown kopieren."
+    },
+    "watch": {
+      "hooks": "Wartet, bis Cowork erkennt, wann {agent} Eingaben annimmt: {cause}. Starten Sie {agent} neu, sobald das behoben ist, oder wählen Sie Jetzt senden.",
+      "restarted": "Wartet, bis {agent} in seinem Tab inaktiv ist und kein Dialog offen ist: {cause}."
+    },
+    "screen": {
+      "no_mirror": "Wartet, bis {agent} neu startet: Cowork kann den Tab nicht lesen. Starten Sie {agent} neu, oder Als Markdown kopieren.",
+      "mirror_dropped": "Wartet, bis {agent} neu startet: Cowork hat seine Kopie des Bildschirms von {agent} verloren. Starten Sie {agent} neu, oder Als Markdown kopieren.",
+      "host_gone": "Wartet, bis {agent} neu startet: Der Prozess hinter dem Tab wurde beendet. Starten Sie {agent} neu, oder Als Markdown kopieren.",
+      "insert_unseen": "Wartet, bis unter der Eingabe von {agent} -- INSERT -- von vim steht. Drücken Sie dort G und A, oder Als Markdown kopieren. Erscheint es nie, kann Cowork dort nicht tippen.",
+      "mode": "Wartet, solange die Eingabe von {agent} im Shell-Modus ist. Leeren Sie sie dort mit Ctrl+U, dann einmal die Rücktaste, oder Als Markdown kopieren.",
+      "unrecognized": "Wartet, bis Cowork das Eingabefeld im Tab von {agent} findet. Beantworten oder schließen Sie, was an seiner Stelle steht, oder Als Markdown kopieren.",
+      "dialog": "Wartet, bis der Dialog im Tab von {agent} geschlossen ist. Beantworten oder schließen Sie ihn dort, oder Als Markdown kopieren."
+    },
+    "sendNowOff": "„Jetzt senden“ bleibt aus, solange ein Berechtigungs- oder Vertrauensdialog offen ist.",
+    "sending": "Wird gesendet…",
+    "actions": {
+      "sendNow": "Jetzt senden",
+      "sendAnyway": "Trotzdem senden",
+      "copyMarkdown": "Als Markdown kopieren",
+      "edit": "Bearbeiten",
+      "remove": "Entfernen",
+      "save": "Speichern",
+      "cancel": "Abbrechen"
+    },
+    "returned": {
+      "removed_by_user": "Aus der Warteschlange entfernt. Ihr Text steht wieder im Eingabefeld.",
+      "restarted": "Cowork wurde neu gestartet, bevor dies gesendet wurde.",
+      "switched_accounts": "Cowork hat das Konto gewechselt, bevor dies gesendet wurde.",
+      "agent_ended": "{agent} wurde beendet, bevor dies gesendet wurde.",
+      "not_delivered": "Nicht gesendet: {agent} wurde gestoppt, als Cowork tippte, und einige dieser Worte sind vielleicht in seiner Eingabe. Drücken Sie dort Ctrl+U, bis sie leer ist, und senden Sie dies dann erneut."
+    },
+    "refusals": {
+      "command": "Cowork gibt keinen Befehl ein. Geben Sie ihn im Terminal von {agent} ein.",
+      "empty": "Es gibt nichts zu senden.",
+      "too_long": "Das ist zu lang, als dass Cowork es in {agent} eingeben könnte. Kürzen Sie es und senden Sie es dann erneut.",
+      "no_agent": "{agent} läuft in keinem Cowork-Tab, daher kann Cowork dort nichts eingeben.",
+      "not_queued": "Dies hat die Warteschlange bereits verlassen."
+    },
+    "failures": {
+      "not_main_frame": "Cowork nimmt dies nur aus seinem eigenen Fenster an.",
+      "unavailable": "Cowork hat die Warteschlange von {agent} nicht erreicht. Versuchen Sie es gleich noch einmal.",
+      "not_delivered": "Nicht gesendet: {agent} wurde gestoppt, als Cowork tippte, und einige dieser Worte sind vielleicht in seiner Eingabe. Drücken Sie dort Ctrl+U, bis sie leer ist, und senden Sie dies dann erneut."
+    },
+    "copied": "Als Markdown kopiert.",
+    "copyFailed": "Kopieren fehlgeschlagen. Versuchen Sie es erneut.",
+    "notesUnread": "Diese Notizen konnten nicht gelesen werden. Versuchen Sie es gleich noch einmal.",
+    "lineLink": "Zeile {line}",
+    "textLabel": "Text in der Warteschlange für {agent}",
+    "noteLabel": "Text von Notiz {number}",
+    "itemNotes": "{count, plural, one {# Notiz} other {# Notizen}}"
+  },
   "coordinator": {
     "openSession": "Seine Sitzung öffnen",
     "close": "Bereich schließen",
@@ -917,7 +987,6 @@
     "startFailed": "Der Koordinator konnte nicht gestartet werden. Versuchen Sie es erneut.",
     "checkRepositories": "Prüfen Sie die Repository-Einstellungen des Projekts und versuchen Sie es erneut.",
     "placeholder": "Frag den Koordinator",
-    "sendOff": "Senden ist in diesem Build aus. Um mit dem Koordinator zu sprechen, nutze „Seine Sitzung öffnen“.",
     "noMessages": "Noch keine Nachrichten.",
     "started": "{agent} für {title} gestartet, nach Ihrer Zustimmung",
     "messages": "Nachrichten",
