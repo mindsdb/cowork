@@ -437,3 +437,27 @@ describe('ArtifactViewer stats analytics', () => {
   });
 });
 
+
+// A phone edits by chatting (the bar at the bottom) only: no Live edit, no
+// Comments on its rail. Stats stays.
+describe('ArtifactViewer on a phone', () => {
+  let wide;
+  beforeEach(() => {
+    wide = window.innerWidth;
+    act(() => { window.innerWidth = 390; window.dispatchEvent(new Event('resize')); });
+  });
+  afterEach(() => {
+    act(() => { window.innerWidth = wide; window.dispatchEvent(new Event('resize')); });
+  });
+
+  it('offers neither Comments nor Live edit on its rail, and opens with comments off', async () => {
+    window.localStorage.setItem('cowork.artifactViewer.layers.v1', JSON.stringify({ comments: true }));
+    renderViewer();
+    await settle();
+    const rail = screen.getByRole('toolbar', { name: 'Viewer panels' });
+    expect(within(rail).queryByRole('button', { name: 'Comments' })).toBeNull();
+    expect(within(rail).queryByRole('button', { name: 'Live edit' })).toBeNull();
+    expect(within(rail).getByRole('button', { name: 'Stats' })).toBeInTheDocument();
+    expect(panels().comments).toBe('false');
+  });
+});

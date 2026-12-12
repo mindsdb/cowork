@@ -3,7 +3,7 @@
 // (instruction APPENDED so titles/search stay on the user's words), the mode
 // clears only on a successful send, and sample picks flow through onPrefill.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import HomeView from './HomeView';
 import { __resetDraftsForTests } from '../lib/draftStore';
@@ -267,4 +267,18 @@ it('offers task notifications while the first prompt is still a draft', async ()
   await user.type(screen.getByRole('textbox'), 'Draft a launch email');
   expect(onComposeTask).toHaveBeenCalledOnce();
   expect(props.onSend).not.toHaveBeenCalled();
+});
+
+describe('HomeView on a phone', () => {
+  it('shows the box alone, without the use case bubbles', () => {
+    const wide = window.innerWidth;
+    act(() => { window.innerWidth = 390; window.dispatchEvent(new Event('resize')); });
+    try {
+      renderHome();
+      expect(screen.getByRole('textbox')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Create slides' })).toBeNull();
+    } finally {
+      act(() => { window.innerWidth = wide; window.dispatchEvent(new Event('resize')); });
+    }
+  });
 });

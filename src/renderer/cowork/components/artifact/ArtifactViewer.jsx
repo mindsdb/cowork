@@ -94,6 +94,7 @@ import { MODEL_ROUTER } from '../../lib/modelCatalog';
 import { useArtifactStats } from './stats/useArtifactStats';
 import { canPreviewDocument, documentPreviewType } from '../../preview/kinds';
 import { useTranslation } from '../../../lib/i18n';
+import { useBreakpoint } from '../../hooks/useBreakpoint';
 import { htmlText, showArtifactOnScreen } from '../../lib/voice/screenArtifacts';
 import { showWidgetOnScreen } from '../../lib/voice/screenWidgets';
 import './artifactWorkspace.css';
@@ -336,12 +337,18 @@ export function ArtifactViewer({
   useEffect(() => {
     if (!open) restoreLayers();
   }, [open, restoreLayers]);
+  // A phone edits by chatting (the bar at the bottom) only: Live edit's code
+  // editor and pinning comments onto the page don't work on a small touch
+  // screen, so neither is offered there.
+  const { isMobile: phone } = useBreakpoint();
   const sidePanelId = useId();
   const { layout, toggle: toggleLayout, modalProps } = useViewerModal(open);
   // The bar takes the caret when the viewer opens (QuickEditBar), once per open.
   const [barFocusRequest, setBarFocusRequest] = useState(0);
   const barFocusUsed = useRef(0);
-  useEffect(() => { if (open) setBarFocusRequest((n) => n + 1); }, [open, artifact?.id]);
+  // Not on a phone, where the caret brings the keyboard up over the artifact
+  // before the person has seen it.
+  useEffect(() => { if (open && !phone) setBarFocusRequest((n) => n + 1); }, [open, artifact?.id, phone]);
   const [sourceOffPrompt, setSourceOffPrompt] = useState(false);
   // Fallback target for a repair: a brand-new chat. Used when the viewer has no
   // host chat (opened from the artifacts list) and the host either offers no
@@ -378,14 +385,14 @@ export function ArtifactViewer({
   const artifactKey = artifact?.artifactKey
     || pub.artifactKey
     || artifactCommentsKey(artifactIdentity(artifact));
-  const commentsEnabled = !documentType && !!artifactKey && (
+  const commentsEnabled = !phone && !documentType && !!artifactKey && (
     workspace.commentsReady
     || (!!pub.publishedUrl && pub.accessMode === 'restricted')
   );
   // Injecting the inert marker bridge only needs the stable comment identity;
   // it does not need to wait for the comments transport to finish provisioning.
   // Waiting used to remount the whole HTML artifact as commentsReady flipped.
-  const commentLayerRequested = !documentType && !!artifactKey;
+  const commentLayerRequested = !phone && !documentType && !!artifactKey;
   // Read by the load effect below rather than listed as its dependency. The key
   // can arrive from the status refresh after the preview painted — late on a
   // slow connection — and swapping `src` then reloads the page the user is
@@ -1463,7 +1470,7 @@ export function ArtifactViewer({
   // width. Turning it off with unsaved text asks first.
   // A document (ENG-4687) has no text to edit: its source is binary, and a
   // text file an older server sends beside it isn't the document.
-  const canSource = !!workspace.source && !workspace.source.binary && !documentType
+  const canSource = !phone && !!workspace.source && !workspace.source.binary && !documentType
     && workspace.capabilities?.canEdit !== false;
   const sourceOn = layers.source && canSource;
   sourceOnRef.current = sourceOn;
