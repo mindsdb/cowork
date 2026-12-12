@@ -15,6 +15,45 @@ permissions:
   contents: read
 
 jobs:
+  factory-contract:
+    if: github.base_ref == 'factory-m0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: cowork
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: mindsdb/cowork-server
+          ref: factory-m0
+          path: cowork-server
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: cowork/package-lock.json
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.11.30"
+          python-version: "3.12"
+          cache-dependency-glob: cowork-server/uv.lock
+      - run: npm ci --ignore-scripts
+        working-directory: cowork
+      - run: uv sync --locked --directory cowork-server
+      - name: Run the paired Factory contract
+        working-directory: cowork
+        env:
+          FACTORY_SIDECAR_CHECKOUT: ${{ github.workspace }}/cowork-server
+        run: |
+          git log -1 --format='Cowork %H'
+          git -C "$FACTORY_SIDECAR_CHECKOUT" log -1 --format='cowork-server %H'
+          npm test -- src/shared/factory-contract.test.ts --reporter=default --reporter=junit --outputFile.junit=factory-contract.xml
+          python3 scripts/check-native-results.py factory-contract.xml --all 1
+
   evidence:
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository &&
