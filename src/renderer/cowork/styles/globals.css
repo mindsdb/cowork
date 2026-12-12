@@ -611,18 +611,12 @@ input, textarea { font-family: inherit; }
   gap: 2px;
   padding-right: 10px;
   box-sizing: border-box;
-  container: brand-zone / inline-size;
   -webkit-app-region: drag;
 }
 .app-sidebar__head > .icon-btn { width: 32px; height: 32px; border-radius: var(--r-8); color: var(--ink-3); }
 .app-sidebar__head .workspace-mode-switcher { margin-left: auto; padding: 0; }
 .app-sidebar__head .workspace-mode-switch { width: auto; }
 .app-sidebar__head .workspace-mode-switch > button { flex: none; min-height: 28px; }
-/* Labels show only where they fit beside the toggle (~196px of the row's
-   content box, the macOS window-controls inset already taken off). */
-@container brand-zone (max-width: 196px) {
-  .workspace-mode-switch__label { display: none; }
-}
 .app-titlebar__slot {
   flex: 1;
   min-width: 0;
@@ -2198,13 +2192,6 @@ body .first-artifact-tip .btn:focus-visible { box-shadow: 0 0 0 2px var(--surfac
   justify-content: center;
   font-weight: 500;
   letter-spacing: -0.01em;
-}
-/* With a tag beside Code (the web build's Desktop tag), equal halves are too
-   narrow for Code in a 240px sidebar, and it runs into Cowork. Each half
-   sizes to its content, on one line, and shares what is left. */
-.workspace-mode-switch--tagged > button {
-  flex: 1 1 auto;
-  white-space: nowrap;
 }
 /* New task is the first nav row, spaced like the rows below it. */
 .anton-sidebar__cta-wrap { padding: 2px 10px 1px; }
