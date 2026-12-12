@@ -433,16 +433,6 @@
     "signedIn": "Accesso effettuato",
     "logOut": "Esci"
   },
-  "dispatch": {
-    "qrAriaLabel": "Codice di abbinamento decorativo",
-    "defaultAgent": "l’agente",
-    "title": "Dispatch",
-    "heading": "Abbina l’app {product} Mobile",
-    "body": "Usa l’app mobile per parlare con {agent} mentre lavora dal tuo computer. Scansiona il codice per scaricarla sul telefono.",
-    "signedIn": "Ho effettuato l’accesso sul telefono",
-    "comingSoon": "Presto disponibile",
-    "later": "Configura più tardi"
-  },
   "tasks": {
     "sort": {
       "recent": "Recenti",

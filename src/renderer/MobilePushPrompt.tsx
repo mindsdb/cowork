@@ -55,5 +55,3 @@ export function MobilePushPrompt({ controller }: { controller: MobilePushControl
     </Card>
   );
 }
-
-export default MobilePushPrompt;

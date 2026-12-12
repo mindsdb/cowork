@@ -52,5 +52,3 @@ export function CommentImages({ images, loadImage }) {
     </div>
   );
 }
-
-export default CommentImages;

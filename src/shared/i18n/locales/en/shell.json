@@ -433,16 +433,6 @@
     "signedIn": "Signed in",
     "logOut": "Log out"
   },
-  "dispatch": {
-    "qrAriaLabel": "Decorative pairing code",
-    "defaultAgent": "the agent",
-    "title": "Dispatch",
-    "heading": "Pair with the {product} Mobile app",
-    "body": "Use the mobile app to talk to {agent} while it works from your desktop. Scan the code to download it on your phone.",
-    "signedIn": "I'm signed in on my phone",
-    "comingSoon": "Coming soon",
-    "later": "Set up later"
-  },
   "tasks": {
     "sort": {
       "recent": "Recent",

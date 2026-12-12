@@ -230,7 +230,6 @@
 .artifact-source-textarea::selection { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .artifact-source-textarea:focus-visible { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent); }
 .artifact-markdown-preview { flex: 1; min-height: 0; overflow: auto; padding: 24px 30px 80px; }
-.artifact-source-iframe { flex: 1; min-height: 0; width: 100%; border: 0; background: white; }
 
 .artifact-html-visual-editor {
   height: 100%;

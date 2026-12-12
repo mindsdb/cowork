@@ -59,5 +59,3 @@ export function AttachmentStrip({ attachments, onRemove, className = '' }) {
     </div>
   );
 }
-
-export default AttachmentChip;

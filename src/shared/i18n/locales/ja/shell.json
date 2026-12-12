@@ -433,16 +433,6 @@
     "signedIn": "サインイン済み",
     "logOut": "ログアウト"
   },
-  "dispatch": {
-    "qrAriaLabel": "装飾用のペアリングコード",
-    "defaultAgent": "エージェント",
-    "title": "Dispatch",
-    "heading": "{product} Mobileアプリとペアリング",
-    "body": "モバイルアプリを使えば、デスクトップで作業中の{agent}とやり取りできます。コードをスキャンして、スマートフォンにアプリをダウンロードしてください。",
-    "signedIn": "スマートフォンでサインインしました",
-    "comingSoon": "近日公開",
-    "later": "後で設定"
-  },
   "tasks": {
     "sort": {
       "recent": "最近",

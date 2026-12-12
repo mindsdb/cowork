@@ -264,5 +264,3 @@ export function useArtifactComments(userDir, reportId, { enabled = true, onUnrea
     editThread, deleteThread, editReply, deleteReply,
   };
 }
-
-export default useArtifactComments;

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const api = vi.hoisted(() => ({ loadArtifactAudience: vi.fn() }));
 vi.mock('../lib/artifactWorkspaceApi', () => api);
 
-import { needsAudience, resetArtifactAudiences, useArtifactAudiences, useArtifactAudiencesState } from './useArtifactAudiences';
+import { needsAudience, resetArtifactAudiences, useArtifactAudiencesState } from './useArtifactAudiences';
 
 // A restricted card in MindsHub mode doesn't say who it reaches; the list
 // reads it once and fills it in (ENG-4560).
@@ -29,7 +29,7 @@ describe('useArtifactAudiences', () => {
       accessMode: 'restricted', orgAllowed: true, ownerOnly: false, allowedTeamIds: [], allowedUserIds: [], accessEmails: [], names: true,
     });
     const list = [card('a')];
-    const { result, rerender } = renderHook(({ items }) => useArtifactAudiences(items), { initialProps: { items: list } });
+    const { result, rerender } = renderHook(({ items }) => useArtifactAudiencesState(items).list, { initialProps: { items: list } });
 
     await waitFor(() => expect(result.current[0].orgAllowed).toBe(true));
     expect(result.current[0].audienceRead).toBe(true);
@@ -39,7 +39,7 @@ describe('useArtifactAudiences', () => {
 
   it('leaves a card unknown when the answer names nobody (outside the org)', async () => {
     api.loadArtifactAudience.mockResolvedValue({ accessMode: 'restricted', orgAllowed: false, names: false });
-    const { result } = renderHook(() => useArtifactAudiences([card('a')]));
+    const { result } = renderHook(() => useArtifactAudiencesState([card('a')]).list);
     await waitFor(() => expect(api.loadArtifactAudience).toHaveBeenCalled());
     await new Promise((resolve) => { setTimeout(resolve, 0); });
     expect(result.current[0].orgAllowed).toBeNull();
@@ -74,7 +74,7 @@ describe('useArtifactAudiences', () => {
 
   it('reads nothing when off (desktop)', () => {
     const list = [card('a')];
-    const { result } = renderHook(() => useArtifactAudiences(list, { enabled: false }));
+    const { result } = renderHook(() => useArtifactAudiencesState(list, { enabled: false }).list);
     expect(result.current).toBe(list);
     expect(api.loadArtifactAudience).not.toHaveBeenCalled();
   });

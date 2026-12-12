@@ -244,11 +244,6 @@ export function readAudienceRequest(payload) {
   };
 }
 
-/** Whether a skill request body sets the audience, not only `always_on`. */
-export function setsAudience(payload) {
-  return !!payload && typeof payload === 'object' && Object.hasOwn(payload, AUDIENCE_FIELD.ORG_ALLOWED);
-}
-
 /**
  * `GET /skills/sharing-capabilities`'s answer. Only `permissionsKnown: false`
  * or `teamsKnown: false` says MindsHub couldn't be asked; a missing one reads

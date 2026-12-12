@@ -119,5 +119,3 @@ export function useSkillSharing({ showToast, reloadSkills }) {
     retryMindsHub,
   };
 }
-
-export default useSkillSharing;

@@ -16,5 +16,3 @@ export function ArtifactAuthorshipBadge({ authorship, className }) {
     </Tooltip>
   );
 }
-
-export default ArtifactAuthorshipBadge;

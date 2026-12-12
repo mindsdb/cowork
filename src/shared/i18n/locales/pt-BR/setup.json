@@ -30,63 +30,6 @@
     "privacyHeading": "POLÍTICA DE PRIVACIDADE",
     "back": "← VOLTAR"
   },
-  "terms": {
-    "title": "CONTRATO DE LICENÇA",
-    "subtitle": "toda aventura começa com um pergaminho",
-    "spriteTitle": "Pergaminho da licença",
-    "intro": "Antes de começar, leia e aceite nossas políticas.",
-    "readTerms": "→ LER TERMOS DE SERVIÇO",
-    "readPrivacy": "→ LER POLÍTICA DE PRIVACIDADE",
-    "consentAriaLabel": "Li e concordo com os Termos de Serviço e a Política de Privacidade da MindsDB",
-    "consentBefore": "Li e concordo com os documentos da MindsDB:",
-    "consentAnd": "e",
-    "consentAfter": "Entendo que, ao marcar esta caixa, estou dando meu consentimento para ficar vinculado a estes termos.",
-    "accept": "ACEITAR E CONTINUAR ▶",
-    "nextInstall": "Agora vamos instalar as dependências do sistema de que o {product} precisa.",
-    "takesAMinute": "Leva cerca de um minuto."
-  },
-  "theme": {
-    "title": "ESCOLHA SUA TELA",
-    "subtitle": "escolha sua tela · mude quando quiser",
-    "groupAriaLabel": "Escolha o tema da sua tela",
-    "presets": {
-      "midnight": {
-        "name": "MEIA-NOITE",
-        "sub": "PADRÃO · ESCURO",
-        "desc": "O visual padrão em superfícies azul-noite com destaque ciano neon."
-      },
-      "daylight": {
-        "name": "LUZ DO DIA",
-        "sub": "PADRÃO · CLARO",
-        "desc": "O visual padrão em superfícies brancas e limpas com destaque verde-azulado."
-      },
-      "gameboy": {
-        "name": "GAME BOY",
-        "sub": "8-BIT · CLARO",
-        "desc": "Papel oliva e tinta verde-escura, fonte monoespaçada. Nostalgia portátil para ambientes claros."
-      },
-      "arcade": {
-        "name": "ARCADE",
-        "sub": "8-BIT · ESCURO",
-        "desc": "Ciano fosforescente sobre azul-marinho, linhas de CRT e fonte monoespaçada robusta. O clássico dos fliperamas."
-      }
-    },
-    "custom": {
-      "name": "CRIE O SEU",
-      "sub": "PERSONALIZADO",
-      "desc": "Crie seu próprio tema dentro do app: destaque, fundo, cantos, fonte e linhas de varredura. Configurações → Aparência → Estilo → Personalizado."
-    },
-    "cardAriaLabel": "{name} — {sub}",
-    "customAriaLabel": "{name} — crie seu próprio tema dentro do app",
-    "pick": "PRESSIONE ⏎ PARA ESCOLHER {name}",
-    "customPrompt": "CRIE DENTRO DO APP — ESCOLHA UM TEMA PARA COMEÇAR",
-    "back": "← voltar"
-  },
-  "launch": {
-    "tagline": "UM APP. QUALQUER AGENTE.",
-    "nowPlaying": "jogando agora:",
-    "nowLoading": "CARREGANDO…"
-  },
   "onboarding": {
     "errors": {
       "saveFailed": "Não foi possível salvar suas configurações. Tente novamente.",

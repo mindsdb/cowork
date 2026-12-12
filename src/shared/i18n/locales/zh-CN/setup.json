@@ -30,63 +30,6 @@
     "privacyHeading": "隐私政策",
     "back": "← 返回"
   },
-  "terms": {
-    "title": "许可协议",
-    "subtitle": "每段冒险都从一卷羊皮纸开始",
-    "spriteTitle": "许可协议卷轴",
-    "intro": "开始之前，请阅读并接受我们的政策。",
-    "readTerms": "→ 阅读服务条款",
-    "readPrivacy": "→ 阅读隐私政策",
-    "consentAriaLabel": "我已阅读并同意 MindsDB 的服务条款和隐私政策",
-    "consentBefore": "我已阅读并同意 MindsDB 的",
-    "consentAnd": "和",
-    "consentAfter": "我理解，勾选此框即表示我同意受这些条款的约束。",
-    "accept": "接受并继续 ▶",
-    "nextInstall": "接下来，我们将安装 {product} 所需的系统依赖项。",
-    "takesAMinute": "大约需要一分钟。"
-  },
-  "theme": {
-    "title": "选择你的显示风格",
-    "subtitle": "选择屏幕风格 · 随时可以更改",
-    "groupAriaLabel": "选择显示主题",
-    "presets": {
-      "midnight": {
-        "name": "午夜",
-        "sub": "标准 · 深色",
-        "desc": "标准外观，深夜色调背景，搭配霓虹青色强调色。"
-      },
-      "daylight": {
-        "name": "日光",
-        "sub": "标准 · 浅色",
-        "desc": "标准外观，简洁的白色背景，搭配青绿色强调色。"
-      },
-      "gameboy": {
-        "name": "GAME BOY",
-        "sub": "8-BIT · 浅色",
-        "desc": "橄榄色纸面配深绿色墨迹，等宽字体。适合明亮环境的掌机怀旧风。"
-      },
-      "arcade": {
-        "name": "街机",
-        "sub": "8-BIT · 深色",
-        "desc": "深海军蓝底上的荧光青色，CRT 扫描线，粗犷的等宽字体。经典投币街机风格。"
-      }
-    },
-    "custom": {
-      "name": "自己设计",
-      "sub": "自定义",
-      "desc": "在应用内设计你自己的主题：强调色、背景、圆角、字体和扫描线。设置 → 外观 → 风格 → 自定义。"
-    },
-    "cardAriaLabel": "{name} — {sub}",
-    "customAriaLabel": "{name} — 在应用内设计你自己的主题",
-    "pick": "按 ⏎ 选择 {name}",
-    "customPrompt": "可在应用内设计，先选择一个预设开始",
-    "back": "← 返回"
-  },
-  "launch": {
-    "tagline": "一个应用，任意智能体。",
-    "nowPlaying": "正在运行：",
-    "nowLoading": "正在载入…"
-  },
   "onboarding": {
     "errors": {
       "saveFailed": "无法保存你的设置，请重试。",

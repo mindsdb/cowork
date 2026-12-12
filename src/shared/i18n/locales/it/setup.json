@@ -30,63 +30,6 @@
     "privacyHeading": "INFORMATIVA SULLA PRIVACY",
     "back": "← INDIETRO"
   },
-  "terms": {
-    "title": "CONTRATTO DI LICENZA",
-    "subtitle": "ogni avventura inizia con una pergamena",
-    "spriteTitle": "Pergamena della licenza",
-    "intro": "Prima di iniziare, leggi e accetta le nostre condizioni.",
-    "readTerms": "→ LEGGI I TERMINI DI SERVIZIO",
-    "readPrivacy": "→ LEGGI L’INFORMATIVA SULLA PRIVACY",
-    "consentAriaLabel": "Ho letto e accetto i Termini di servizio e l’Informativa sulla privacy di MindsDB",
-    "consentBefore": "Ho letto e accetto i seguenti documenti di MindsDB:",
-    "consentAnd": "e",
-    "consentAfter": "Selezionando questa casella, dichiaro di accettare di essere vincolato da queste condizioni.",
-    "accept": "ACCETTA E CONTINUA ▶",
-    "nextInstall": "Ora installeremo le dipendenze di sistema necessarie per {product}.",
-    "takesAMinute": "Ci vorrà circa un minuto."
-  },
-  "theme": {
-    "title": "SCEGLI IL TUO DISPLAY",
-    "subtitle": "scegli lo schermo · puoi cambiarlo quando vuoi",
-    "groupAriaLabel": "Scegli il tema del display",
-    "presets": {
-      "midnight": {
-        "name": "MEZZANOTTE",
-        "sub": "STANDARD · SCURO",
-        "desc": "L’aspetto standard su superfici blu notte, con un accento ciano neon."
-      },
-      "daylight": {
-        "name": "GIORNO",
-        "sub": "STANDARD · CHIARO",
-        "desc": "L’aspetto standard su superfici bianche e pulite, con un accento verde acqua."
-      },
-      "gameboy": {
-        "name": "GAME BOY",
-        "sub": "8-BIT · CHIARO",
-        "desc": "Carta color oliva e inchiostro verde scuro, carattere monospazio. La nostalgia delle console portatili, per ambienti luminosi."
-      },
-      "arcade": {
-        "name": "ARCADE",
-        "sub": "8-BIT · SCURO",
-        "desc": "Ciano fosforescente su blu notte, linee di scansione CRT e un carattere monospazio corposo. Il classico da sala giochi."
-      }
-    },
-    "custom": {
-      "name": "CREA IL TUO",
-      "sub": "PERSONALIZZATO",
-      "desc": "Crea il tuo tema direttamente nell’app: accento, sfondo, angoli, carattere e linee di scansione. Impostazioni → Aspetto → Stile → Personalizzato."
-    },
-    "cardAriaLabel": "{name} — {sub}",
-    "customAriaLabel": "{name} — crea il tuo tema nell’app",
-    "pick": "PREMI ⏎ PER SCEGLIERE {name}",
-    "customPrompt": "LO CREI NELL’APP: SCEGLI UN TEMA PER INIZIARE",
-    "back": "← indietro"
-  },
-  "launch": {
-    "tagline": "UN’APP. QUALSIASI AGENTE.",
-    "nowPlaying": "in gioco:",
-    "nowLoading": "CARICAMENTO…"
-  },
   "onboarding": {
     "errors": {
       "saveFailed": "Impossibile salvare le impostazioni. Riprova.",

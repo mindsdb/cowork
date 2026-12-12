@@ -65,5 +65,3 @@ export function QuickEditGroupCard({ group, onOpenArtifact, conversationId }) {
     </section>
   );
 }
-
-export default QuickEditGroupCard;

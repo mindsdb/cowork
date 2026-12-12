@@ -157,5 +157,3 @@ export function CollectionState({
   }
   return <>{children}</>;
 }
-
-export default CollectionState;

@@ -13,5 +13,3 @@ export function DatasourceApprovalNotice({ pending, className = '' }) {
     </Alert>
   );
 }
-
-export default DatasourceApprovalNotice;

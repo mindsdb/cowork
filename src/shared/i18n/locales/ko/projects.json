@@ -617,13 +617,8 @@
       "switchStyle": "{style} 스타일로 전환"
     },
     "conversationHistory": {
-      "thinkingDots": "생각 중...",
       "thinking": "생각 중…",
       "runningTask": "작업 실행 중…",
-      "finishedReasoning": "추론 완료",
-      "updatedContext": "컨텍스트 업데이트됨",
-      "agentPhase": "{agent}: {phase}",
-      "agentWorking": "{agent} 작업 중",
       "unexpectedError": "예기치 않은 오류가 발생했습니다."
     },
     "cloudConnector": {

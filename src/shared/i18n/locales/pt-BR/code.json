@@ -1391,10 +1391,6 @@
     "steer": "Redirecionar",
     "removeAriaLabel": "Remover a instrução na fila {position}"
   },
-  "slashMenu": {
-    "ariaLabel": "Comandos de código",
-    "label": "Comandos"
-  },
   "mentionMenu": {
     "ariaLabel": "Arquivos da tarefa",
     "label": "Arquivos e pastas desta tarefa"

@@ -16,7 +16,7 @@ import { MINDS_API_BASE, MINDS_DOWNLOAD_URL, mindsRegisterUrl } from '../../lib/
 import { syncSettingsToDb, syncModelsToDb, modelLinesFrom } from '../../lib/syncSettings';
 import { ArcadeShell, PixelMarquee } from './components';
 import { PixelSprite } from './sprites';
-import { LegalViewer } from './TermsScreen';
+import { LegalViewer } from './LegalViewer';
 import { STOCK_PRODUCT_NAME } from '../../../shared/product-name';
 import i18n, { sharedTranslator, useTranslation } from '../../lib/i18n';
 

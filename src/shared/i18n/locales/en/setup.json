@@ -30,63 +30,6 @@
     "privacyHeading": "PRIVACY POLICY",
     "back": "← BACK"
   },
-  "terms": {
-    "title": "LICENSE AGREEMENT",
-    "subtitle": "every quest begins with a scroll",
-    "spriteTitle": "License scroll",
-    "intro": "Before we get started, please review and accept our policies.",
-    "readTerms": "→ READ TERMS OF SERVICE",
-    "readPrivacy": "→ READ PRIVACY POLICY",
-    "consentAriaLabel": "I have read and agree with the MindsDB Terms of Service and Privacy Policy",
-    "consentBefore": "I have read and agree with MindsDB",
-    "consentAnd": "and",
-    "consentAfter": "I understand that by checking this box, I am providing my consent to be bound by these terms.",
-    "accept": "ACCEPT & CONTINUE ▶",
-    "nextInstall": "Next we’ll install the system dependencies {product} needs.",
-    "takesAMinute": "Takes about a minute."
-  },
-  "theme": {
-    "title": "CHOOSE YOUR DISPLAY",
-    "subtitle": "pick your screen · change it anytime",
-    "groupAriaLabel": "Choose your display theme",
-    "presets": {
-      "midnight": {
-        "name": "MIDNIGHT",
-        "sub": "STANDARD · DARK",
-        "desc": "The standard look on deep-night surfaces with a neon cyan accent."
-      },
-      "daylight": {
-        "name": "DAYLIGHT",
-        "sub": "STANDARD · LIGHT",
-        "desc": "The standard look on clean white surfaces with a teal accent."
-      },
-      "gameboy": {
-        "name": "GAME BOY",
-        "sub": "8-BIT · LIGHT",
-        "desc": "Olive paper and deep-green ink, mono type. Handheld nostalgia for bright rooms."
-      },
-      "arcade": {
-        "name": "ARCADE",
-        "sub": "8-BIT · DARK",
-        "desc": "Phosphor cyan on deep navy, CRT scanlines, chunky mono type. The coin-op classic."
-      }
-    },
-    "custom": {
-      "name": "CREATE YOUR OWN",
-      "sub": "CUSTOM",
-      "desc": "Design your own theme inside the app — accent, background, corners, type and scanlines. Settings → Appearance → Style → Custom."
-    },
-    "cardAriaLabel": "{name} — {sub}",
-    "customAriaLabel": "{name} — design your own theme inside the app",
-    "pick": "PRESS ⏎ TO PICK {name}",
-    "customPrompt": "DESIGN IT INSIDE THE APP — PICK A PRESET TO START",
-    "back": "← back"
-  },
-  "launch": {
-    "tagline": "ONE APP. ANY AGENT.",
-    "nowPlaying": "now playing:",
-    "nowLoading": "NOW LOADING…"
-  },
   "onboarding": {
     "errors": {
       "saveFailed": "Could not save your settings. Please try again.",

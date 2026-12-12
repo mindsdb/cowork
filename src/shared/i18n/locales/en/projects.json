@@ -617,13 +617,8 @@
       "switchStyle": "Switch to {style} style"
     },
     "conversationHistory": {
-      "thinkingDots": "Thinking...",
       "thinking": "Thinking…",
       "runningTask": "Running task…",
-      "finishedReasoning": "Finished reasoning",
-      "updatedContext": "Updated context",
-      "agentPhase": "{agent} is {phase}",
-      "agentWorking": "{agent} is working",
       "unexpectedError": "An unexpected error occurred."
     },
     "cloudConnector": {

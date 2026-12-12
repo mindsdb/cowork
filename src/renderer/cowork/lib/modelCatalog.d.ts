@@ -37,7 +37,6 @@ export const MODEL_ROUTER_ID: 'model-router';
 export const MODEL_RESTRICTED_REASON: 'model_restricted';
 export const RESTRICTED_MODEL_TITLE: string;
 export const ZDR_RESTRICTED_REASON: 'zdr_restricted';
-export const ZDR_RESTRICTED_MODEL_TITLE: string;
 export function zdrRestrictedModelTitle(): string;
 export function restrictedModelTitle(): string;
 export function modelRouterLabel(): string;
@@ -52,7 +51,6 @@ export function isModelNotInTier(
   modelDisabledReasons: Record<string, ModelDisabledReason> | undefined,
   id: string,
 ): boolean;
-export const BUDGET_REACHED_MODEL_TITLE: string;
 export function budgetReachedModelTitle(): string;
 
 /**
