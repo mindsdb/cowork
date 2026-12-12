@@ -736,12 +736,43 @@
     "agentsCount": "{count, plural, one {Agenten, # läuft} other {Agenten, # laufen}}",
     "back": "Zurück",
     "forward": "Vorwärts",
+    "search": "Suchen",
+    "searchPrefix": "Suche:",
+    "searchLast": "Suchen, letzte Suche: {query}",
+    "searchTitle": "Suchen ({shortcut})",
     "backTo": "Zurück zu",
     "history": "Verlauf",
     "whereYouAre": "Aktueller Ort",
     "welcome": "Willkommen",
     "welcomeTitle": "Starten Sie Ihr erstes Arbeitselement",
     "welcomeLead": "Sagen Sie, was erledigt werden soll. Factory plant es, lässt Agenten daran arbeiten und fragt Sie, wenn eine Entscheidung nötig ist."
+  },
+  "parts": {
+    "asks": "{count, plural, one {# Frage} other {# Fragen}}",
+    "access": {
+      "fullAccessTip": "Führt Befehle aus und bearbeitet Dateien, ohne Sie zu fragen"
+    },
+    "kind": {
+      "label": "Art: {name}"
+    },
+    "effort": {
+      "label": "Aufwand: {level}, {filled} von {total}",
+      "labelCodex": "Aufwand: {level}, {filled} von {total}, Codex"
+    },
+    "time": {
+      "waiting": "Wartet {value}",
+      "running": "Läuft {value}",
+      "idle": "Inaktiv {value}",
+      "stopped": "Gestoppt {value}",
+      "due": "Fällig {value}",
+      "dueToday": "Heute fällig",
+      "done": "Fertig {value}",
+      "failed": "Fehlgeschlagen {value}"
+    },
+    "group": {
+      "count": "{shown} / {total}",
+      "countLabel": "{shown} von {total} angezeigt"
+    }
   },
   "stop": {
     "actions": {

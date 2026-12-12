@@ -1286,7 +1286,8 @@
       "medium": "Medio",
       "high": "Alto",
       "xhigh": "Molto alto",
-      "max": "Massimo"
+      "max": "Massimo",
+      "ultra": "Ultra"
     },
     "levelEffort": "Livello: {level}",
     "projectDefault": "Predefinito del progetto",

@@ -1286,7 +1286,8 @@
       "medium": "Medium",
       "high": "High",
       "xhigh": "Xhigh",
-      "max": "Max"
+      "max": "Max",
+      "ultra": "Ultra"
     },
     "levelEffort": "{level} effort",
     "projectDefault": "Project default",

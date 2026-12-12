@@ -776,12 +776,43 @@
     "agentsCount": "{count, plural, other {에이전트, #개 실행 중}}",
     "back": "뒤로",
     "forward": "앞으로",
+    "search": "검색",
+    "searchPrefix": "검색:",
+    "searchLast": "검색, 마지막 검색: {query}",
+    "searchTitle": "검색 ({shortcut})",
     "backTo": "돌아갈 위치",
     "history": "기록",
     "whereYouAre": "현재 위치",
     "welcome": "환영합니다",
     "welcomeTitle": "첫 작업 항목을 시작하세요",
     "welcomeLead": "원하는 작업을 말해 주세요. Factory가 계획을 세우고 에이전트가 작업하게 하며, 결정이 필요하면 물어봅니다."
+  },
+  "parts": {
+    "asks": "{count, plural, other {질문 #개}}",
+    "access": {
+      "fullAccessTip": "묻지 않고 명령을 실행하고 파일을 편집합니다"
+    },
+    "kind": {
+      "label": "종류: {name}"
+    },
+    "effort": {
+      "label": "노력: {level}, {total}단계 중 {filled}",
+      "labelCodex": "노력: {level}, {total}단계 중 {filled}, Codex"
+    },
+    "time": {
+      "waiting": "대기 {value}",
+      "running": "실행 중 {value}",
+      "idle": "유휴 {value}",
+      "stopped": "중지됨 {value}",
+      "due": "마감 {value}",
+      "dueToday": "오늘 마감",
+      "done": "완료 {value}",
+      "failed": "실패 {value}"
+    },
+    "group": {
+      "count": "{shown} / {total}",
+      "countLabel": "{total}개 중 {shown}개 표시"
+    }
   },
   "stop": {
     "actions": {

@@ -1,0 +1,38 @@
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { PartTime, type PartTimeKind } from './PartTime';
+
+const TIMES: readonly [PartTimeKind, string, string][] = [
+  ['waiting', '34 min', 'Waiting 34 min'],
+  ['running', '49 min', 'Running 49 min'],
+  ['idle', '3 h', 'Idle 3 h'],
+  ['stopped', 'Mon', 'Stopped Mon'],
+  ['due', 'Fri', 'Due Fri'],
+  ['dueToday', 'Today', 'Due today'],
+  ['done', '9:52 AM', 'Done 9:52 AM'],
+  ['failed', '8:14 AM', 'Failed 8:14 AM'],
+];
+
+describe('PartTime', () => {
+  it.each(TIMES)('reads %s as its word and value, and hides what it shows', (kind, value, spoken) => {
+    const { container } = render(<PartTime kind={kind} value={value} />);
+    expect(screen.getByText(spoken)).toHaveClass('sr-only');
+    expect(screen.getByText(value)).toHaveAttribute('aria-hidden', 'true');
+    const icon = container.querySelector('svg');
+    expect(icon).toHaveClass('factory-time__icon');
+    expect(icon).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('draws a failed time with a circle and an x in the muted ink, as every time', () => {
+    const { container } = render(<PartTime kind="failed" value="8:14 AM" />);
+    expect(container.firstElementChild?.className).toBe('factory-time');
+    expect(container.querySelector('svg')).toHaveClass('lucide-circle-x');
+  });
+
+  it('draws a due date of today in amber', () => {
+    const { container, rerender } = render(<PartTime kind="dueToday" value="Today" />);
+    expect(container.firstElementChild).toHaveClass('factory-time', 'factory-time--due-today');
+    rerender(<PartTime kind="due" value="Fri" />);
+    expect(container.firstElementChild).not.toHaveClass('factory-time--due-today');
+  });
+});

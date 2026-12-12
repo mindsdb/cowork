@@ -1286,7 +1286,8 @@
       "medium": "보통",
       "high": "높음",
       "xhigh": "매우 높음",
-      "max": "최대"
+      "max": "최대",
+      "ultra": "울트라"
     },
     "levelEffort": "추론 수준: {level}",
     "projectDefault": "프로젝트 기본값",

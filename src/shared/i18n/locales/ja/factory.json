@@ -776,12 +776,43 @@
     "agentsCount": "{count, plural, other {エージェント、#件実行中}}",
     "back": "戻る",
     "forward": "進む",
+    "search": "検索",
+    "searchPrefix": "検索:",
+    "searchLast": "検索、前回の検索: {query}",
+    "searchTitle": "検索 ({shortcut})",
     "backTo": "戻り先",
     "history": "履歴",
     "whereYouAre": "現在の場所",
     "welcome": "ようこそ",
     "welcomeTitle": "最初の作業項目を始めましょう",
     "welcomeLead": "やりたいことを入力してください。Factoryが計画を立て、エージェントに作業させ、判断が必要なときに確認します。"
+  },
+  "parts": {
+    "asks": "{count, plural, other {質問 #件}}",
+    "access": {
+      "fullAccessTip": "確認せずにコマンドを実行し、ファイルを編集します"
+    },
+    "kind": {
+      "label": "種類: {name}"
+    },
+    "effort": {
+      "label": "推論量: {level}、{total} 段階中 {filled}",
+      "labelCodex": "推論量: {level}、{total} 段階中 {filled}、Codex"
+    },
+    "time": {
+      "waiting": "待ち {value}",
+      "running": "実行中 {value}",
+      "idle": "待機中 {value}",
+      "stopped": "停止 {value}",
+      "due": "期限 {value}",
+      "dueToday": "今日が期限",
+      "done": "完了 {value}",
+      "failed": "失敗 {value}"
+    },
+    "group": {
+      "count": "{shown} / {total}",
+      "countLabel": "{total} 件中 {shown} 件を表示"
+    }
   },
   "stop": {
     "actions": {

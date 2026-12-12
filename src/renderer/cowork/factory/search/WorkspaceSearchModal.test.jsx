@@ -6,6 +6,7 @@ import { FACTORY_SEARCH_PATH } from '../../../../shared/factory-contract';
 import { authFetch } from '../../api';
 import { FactoryWorkspace } from '../workspace/FactoryWorkspace';
 import { useWorkspacePanes } from '../workspace/useWorkspacePanes';
+import { createFactorySearchStore, useFactorySearchStore } from './useFactorySearchQuery';
 import { WorkspaceSearchModal } from './WorkspaceSearchModal';
 
 vi.mock('../../api', async importOriginal => ({
@@ -24,10 +25,16 @@ const recent = { type: 'task', id: 't12', title: 'Cowork confidential' };
 const json = results => new Response(JSON.stringify({ results }));
 const input = () => screen.getByRole('combobox');
 
+/* The modal as App mounts it, with Factory's query kept for the account. */
+function AppSearch(props) {
+  const searchStore = useFactorySearchStore(props.accountKey);
+  return <WorkspaceSearchModal {...props} searchStore={searchStore} />;
+}
+
 function setup() {
   const props = { factory: true, accountKey: 'alice', open: true, openView: vi.fn(), onClose: vi.fn(),
     onSelect: vi.fn(), onSearch: vi.fn(async () => ({ results: [recent] })), recents: [recent] };
-  const view = render(<WorkspaceSearchModal {...props} />);
+  const view = render(<AppSearch {...props} />);
   return { ...view, props };
 }
 
@@ -104,7 +111,7 @@ it.each(['another account', 'Cowork'])('discards a late result when switching to
   query('alice');
   await waitFor(() => expect(authFetch).toHaveBeenCalledOnce());
   const { signal } = authFetch.mock.calls[0][1];
-  rerender(<WorkspaceSearchModal {...props} factory={scope !== 'Cowork'} accountKey="bob" />);
+  rerender(<AppSearch {...props} factory={scope !== 'Cowork'} accountKey="bob" />);
   expect(input()).toHaveValue('');
   expect(signal.aborted).toBe(true);
   if (scope === 'Cowork') expect(screen.getByText(recent.title)).toBeVisible();
@@ -121,8 +128,8 @@ it('starts a fresh lookup when reopening the same query or returning to it after
   const { props, rerender } = setup();
   query('login');
   expect(await screen.findByRole('option')).toHaveTextContent(page.title);
-  rerender(<WorkspaceSearchModal {...props} open={false} />);
-  rerender(<WorkspaceSearchModal {...props} />);
+  rerender(<AppSearch {...props} open={false} />);
+  rerender(<AppSearch {...props} />);
   expect(screen.queryByRole('option')).toBeNull();
   expect(await screen.findByRole('option')).toHaveTextContent('Reopened page');
   query('different');
@@ -163,11 +170,13 @@ it.each([
 function SearchWorkspace() {
   const panes = useWorkspacePanes('alice');
   const [open, setOpen] = useState(false);
+  const searchStore = useFactorySearchStore('alice');
   return <>
     <button onClick={() => panes.open({ kind: 'page', id: page.id }, { otherPane: true })}>Open page in split</button>
-    <FactoryWorkspace panes={panes} keysActive onOpenSearch={() => setOpen(true)}
+    <FactoryWorkspace panes={panes} keysActive onOpenSearch={() => setOpen(true)} searchStore={searchStore}
       startBox={<input aria-label="Welcome input" />} renderRoute={route => <p>{route.id}</p>} />
-    <WorkspaceSearchModal factory accountKey="alice" open={open} openView={panes.open} onClose={() => setOpen(false)} />
+    <WorkspaceSearchModal factory accountKey="alice" open={open} openView={panes.open} onClose={() => setOpen(false)}
+      searchStore={searchStore} />
   </>;
 }
 
@@ -193,6 +202,47 @@ it.each([false, true])('returns focus on cancel and focuses the view of the sele
   expect(screen.getAllByText(page.id)).toHaveLength(1);
 });
 
+it('shows the query in the store it is given in Factory, looks it up, and writes each edit back to the store', async () => {
+  authFetch.mockResolvedValue(json([page]));
+  const searchStore = createFactorySearchStore();
+  searchStore.set('sync');
+  render(<WorkspaceSearchModal factory accountKey="alice" open searchStore={searchStore} openView={vi.fn()} onClose={vi.fn()} />);
+  expect(input()).toHaveValue('sync');
+  await waitFor(() => expect(authFetch).toHaveBeenCalledOnce());
+  expect(new URL(authFetch.mock.calls[0][0]).searchParams.get('q')).toBe('sync');
+  query('sync now');
+  expect(searchStore.get()).toBe('sync now');
+  expect(input()).toHaveValue('sync now');
+  /* The store is the caller's: a change there reaches the input. */
+  act(() => searchStore.set('retry'));
+  expect(input()).toHaveValue('retry');
+});
+
+it('keeps Factory\'s query through a visit to Cowork search, which keeps its own', () => {
+  authFetch.mockResolvedValue(json([]));
+  const { props, rerender } = setup();
+  query('login');
+  rerender(<AppSearch {...props} factory={false} />);
+  expect(input()).toHaveValue('');
+  rerender(<AppSearch {...props} />);
+  expect(input()).toHaveValue('login');
+});
+
+it('opens from a pane bar\'s search field, which shows the query typed last', async () => {
+  authFetch.mockImplementation(async () => json([page]));
+  render(<SearchWorkspace />);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: 'Search' }));
+  await waitFor(() => expect(input()).toHaveFocus());
+  query('login');
+  await user.keyboard('{Escape}');
+  const field = await screen.findByRole('button', { name: 'Search, last search: login' });
+  expect(field).toHaveTextContent('Search: login');
+  await user.click(field);
+  await waitFor(() => expect(input()).toHaveFocus());
+  expect(input()).toHaveValue('login');
+});
+
 it('discards a late Cowork answer and keeps the current query visible', async () => {
   let finish;
   const onSearch = vi.fn()
@@ -213,7 +263,7 @@ it('keeps a failed Factory request inside the dialog and leaves Cowork search av
   query('login');
   expect(await screen.findByText('Search failed.')).toBeVisible();
   expect(props.onSearch).not.toHaveBeenCalled();
-  rerender(<WorkspaceSearchModal {...props} factory={false} />);
+  rerender(<AppSearch {...props} factory={false} />);
   expect(screen.getByText(recent.title)).toBeVisible();
   await userEvent.setup().type(input(), 'cowork');
   await waitFor(() => expect(props.onSearch).toHaveBeenCalledWith('cowork'));

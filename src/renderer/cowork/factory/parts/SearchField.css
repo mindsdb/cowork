@@ -1,0 +1,64 @@
+/* The search field: a button drawn as a field, with the magnifier, the
+   placeholder or the last search, and the Cmd-K hint at its right end. Its
+   focus ring is the browser's own, as Back's and Forward's are. It is a size
+   container, so it drops the hint when a narrow bar shrinks it. */
+.factory-search-field {
+  container-type: inline-size;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  width: 220px;
+  height: 28px;
+  padding: 0 4px 0 9px;
+  overflow: hidden;
+  border: 1px solid var(--line-2);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 400 12.5px/1.5 var(--font-sans);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.factory-search-field__icon {
+  flex: none;
+  color: var(--ink-3);
+}
+
+/* The placeholder, or "Search:" and the query, fill the room left and end in an ellipsis. */
+.factory-search-field__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.factory-search-field__placeholder {
+  color: var(--factory-ink-idle);
+}
+.factory-search-field__prefix {
+  color: var(--ink-3);
+}
+.factory-search-field__query {
+  color: var(--ink);
+}
+
+/* The two classes outrank the shared .kbd chip, so other screens keep its look. */
+.factory-search-field .factory-search-field__kbd {
+  flex: none;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border: 1px solid var(--line-2);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font: 500 11px ui-monospace, Menlo, monospace;
+}
+
+/* Under 160px the query or the placeholder keeps the room the hint took. */
+@container (width < 160px) {
+  .factory-search-field .factory-search-field__kbd {
+    display: none;
+  }
+}

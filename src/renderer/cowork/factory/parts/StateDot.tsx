@@ -1,0 +1,52 @@
+/*
+ * The state dot: 7px and round. Needs you is amber, Working cyan, Idle a dim
+ * ink, Done green and Failed red. Stopped is the one hollow ring, so it never
+ * reads as Idle's filled dot. With a label, a screen reader hears it from
+ * visually hidden text; without one, the dot is hidden from it.
+ */
+import type { SessionState } from '../../../../shared/factory-contract';
+import { cn } from '../../lib/cn';
+import './parts.css';
+
+export type DotState = 'needs_you' | 'working' | 'idle' | 'done' | 'stopped' | 'failed';
+
+/*
+ * The dot for each state an agent's row carries. It follows the sidecar's
+ * groups (state_group in cowork-server's cowork/factory/session_state.py),
+ * which AgentRow's GROUP_TONES colors, except that Failed and Done take
+ * their own dots where the sidecar files failed under stopped and done under
+ * ended.
+ */
+const DOT_STATES: Readonly<Record<SessionState, DotState>> = {
+  starting: 'working',
+  working: 'working',
+  stopping: 'working',
+  limit_reached: 'working',
+  needs_you: 'needs_you',
+  waiting_on_trust: 'needs_you',
+  waiting_on_approval: 'needs_you',
+  idle: 'idle',
+  waiting_outside: 'idle',
+  stopped: 'stopped',
+  interrupted: 'stopped',
+  failed: 'failed',
+  done: 'done',
+};
+
+export function dotState(state: SessionState): DotState {
+  return DOT_STATES[state];
+}
+
+export interface StateDotProps {
+  state: DotState;
+  label?: string;
+}
+
+export function StateDot({ state, label }: StateDotProps) {
+  return (
+    <span className={cn('factory-dot', state === 'stopped' && 'factory-dot--hollow')} data-state={state}
+      aria-hidden={label ? undefined : true}>
+      {label && <span className="sr-only">{label}</span>}
+    </span>
+  );
+}
