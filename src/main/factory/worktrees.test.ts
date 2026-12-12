@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'v
 
 const electronState = vi.hoisted(() => ({ isPackaged: false }));
 const homeState = vi.hoisted(() => ({ kind: 'dev' }));
+const install = vi.hoisted(() => ({ channel: 'git', ref: 'factory-m0' }));
+vi.mock('../server-source', () => ({ getChannel: () => install.channel, getCoworkRef: () => install.ref }));
 const serverState = vi.hoisted(() => ({ origin: 'http://127.0.0.1:1', store: null as string | null }));
 const shellRead = vi.hoisted(() => vi.fn());
 const diagnosticMock = vi.hoisted(() => vi.fn());
@@ -839,6 +841,21 @@ describe("the module's default calls", () => {
     const worktrees = await loadModules();
     await worktrees.initFactoryWorktrees(() => false);
     expect(shellRead).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['preview', 'git', 'factory-m0', 'darwin', true],
+    ['preview', 'git', 'staging', 'darwin', false],
+    ['preview', 'pypi', 'factory-m0', 'darwin', false],
+    ['stable', 'git', 'factory-m0', 'darwin', false],
+    ['prod', 'git', 'factory-m0', 'darwin', false],
+    ['preview', 'git', 'factory-m0', 'linux', false],
+  ] as const)('enables a packaged %s/%s/%s build on %s: %s', async (kind, channel, ref, platform, expected) => {
+    electronState.isPackaged = true;
+    homeState.kind = kind;
+    Object.assign(install, { channel, ref });
+    Object.defineProperty(process, 'platform', { value: platform });
+    expect((await loadModules()).factoryRunEnabled()).toBe(expected);
   });
 
   it('leave the login shell read to the first prepare outside a factory run', async () => {

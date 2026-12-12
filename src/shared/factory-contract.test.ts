@@ -1716,6 +1716,7 @@ describe('the tray contract with the sidecar', () => {
       state: 'queued', reason: 'needs_you', note_count: 1, created_at: '2026-12-09T15:00:00Z', updated_at: '2026-12-09T15:00:00Z',
       read_at: null, answered_at: null, resolved_at: null, reply: null, answered_version: null, closed: false,
       notes: [{ note_id: 'tn_1', anchor, note: 'Is this cached?', line: 11 }],
+      passages: [{ note_id: 'tn_1', anchor, line: 11, resolved_version: 3 }],
     } satisfies TraySendRow;
     const source = [
       'import json, sys',
