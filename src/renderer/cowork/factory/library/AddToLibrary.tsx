@@ -10,7 +10,7 @@ import { Modal, ModalBody, ModalFooter, ModalHeader } from '../../components/ui/
 import Select from '../../components/ui/Select';
 import { FileDropOverlay, useFileDrop } from '../../lib/useFileDrop';
 import { LIBRARY_MAX_BODY_BYTES, LIBRARY_MAX_TITLE_CHARS } from '../../../../shared/factory-contract';
-import { shortWorkItemId } from '../../../../shared/factory-worktree';
+import { workItemOptionLabels } from './pages';
 import {
   attachmentNameAvailable, createLibrarySourcePage, defaultTitle, isPendingSourcePage, formatMegabytes, LibraryCreateError,
   readProjectWorkItems, readSourceFile,
@@ -75,9 +75,10 @@ function WorkItemField({ projectId, value, onChange, disabled }: {
   const { t } = useTranslation('factoryLibrary');
   const load = useWorkItems(projectId);
   const items = load.kind === 'ready' ? load.items : [];
+  const labels = workItemOptionLabels(new Map(items.map(item => [item.id, item.title])));
   const options = [
     { value: NO_WORK_ITEM, label: t('add.noWorkItem') },
-    ...items.map(item => ({ value: item.id, label: item.title || shortWorkItemId(item.id) })),
+    ...Array.from(labels, ([value, label]) => ({ value, label })),
   ];
   return <Field label={t('add.workItem')} help={load.kind === 'failed' ? t('add.workItemsFailed') : undefined}>
     <Select ariaLabel={t('add.workItem')} value={value} options={options} onValueChange={onChange}

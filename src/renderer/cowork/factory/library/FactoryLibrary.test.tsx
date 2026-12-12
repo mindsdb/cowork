@@ -894,11 +894,33 @@ it("names a work item by its short ID where its pages carry no title: on a row, 
   expect(screen.queryByText(new RegExp(SYNC))).toBeNull();
 });
 
-it('names a saved work item filter that no page carries by its short ID when nothing matches', async () => {
+it('adds the short ID to each work item whose title another shares in the filter, and keeps a title no other has alone', async () => {
+  const user = userEvent.setup();
+  const state = fixture([
+    summary,
+    { ...summary, page_id: 'retried', title: 'Retried findings', work_item_id: SYNC },
+    { ...summary, page_id: 'other', title: 'Other ticket', work_item_id: OTHER, work_item_title: 'Other' },
+  ]);
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await screen.findByRole('button', { name: summary.title });
+  await user.click(screen.getByRole('combobox', { name: 'Work item' }));
+  const [all, ...items] = screen.getAllByRole('option').map(option => option.textContent);
+  expect(all).toBe('All work items');
+  expect(items.sort()).toEqual(['Fix login · 3f9a1c2e', 'Fix login · 8b2d4e6f', 'Other']);
+  await user.click(screen.getByRole('option', { name: 'Fix login · 8b2d4e6f' }));
+  await waitFor(() => expect(state.preferences.work_item_id).toBe(SYNC));
+  expect(screen.getByRole('combobox', { name: 'Work item' })).toHaveTextContent(/^Fix login · 8b2d4e6f$/);
+  expect(screen.getByRole('button', { name: 'Retried findings' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: summary.title })).toBeNull();
+});
+
+it('names a saved work item filter that no page carries by its short ID, on the closed selector and when nothing matches', async () => {
   const state = fixture([summary]);
   state.preferences.work_item_id = SYNC;
   render(<FactoryLibrary projects={[project]} serverOnline />);
   expect(await screen.findByText('No pages in All match 8b2d4e6f.')).toBeInTheDocument();
+  expect(screen.getByRole('combobox', { name: 'Work item' })).toHaveTextContent(/^8b2d4e6f$/);
+  expect(screen.queryByText(new RegExp(SYNC))).toBeNull();
   fireEvent.change(screen.getByRole('textbox', { name: 'Search the Library' }), { target: { value: 'timeout' } });
   expect(await screen.findByText('No pages match “timeout” with these filters: All · 8b2d4e6f.')).toBeInTheDocument();
 });

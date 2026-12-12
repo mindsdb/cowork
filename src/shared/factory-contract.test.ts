@@ -14,7 +14,7 @@ import { prepareBody, type PrepareRequest } from '../main/factory/worktrees';
 import { sidecarTakesCodexHome } from '../main/factory/launch-client';
 import { START_AGAIN_INTENTS, type LaunchAnswer } from './factory-launch';
 import { startLineForHarness } from './factory-start-line';
-import { shortWorkItemId, WORK_ITEM_ID_PATTERN } from './factory-worktree';
+import { SHORT_WORK_ITEM_ID_CHARS, shortWorkItemId, WORK_ITEM_ID_PATTERN } from './factory-worktree';
 import { parseAskAgentFolder, parseAskPermission, parseAskProposal } from '../renderer/cowork/factory/asks/types';
 import { MalformedBody } from '../renderer/cowork/factory/health/parseHelpers';
 import {
@@ -202,6 +202,8 @@ import {
 import { agent, snapshot } from '../renderer/cowork/factory/inbox/inboxFixtures';
 import { parseFactorySearchResponse } from '../renderer/cowork/factory/search/searchResponse';
 import { openFactorySearchResult } from '../renderer/cowork/factory/search/openFactorySearchResult';
+import type { WorkItem } from '../renderer/cowork/factory/workItems';
+import type { PageSummary } from '../renderer/cowork/factory/library/pages';
 
 /* cowork-server's cowork/factory/contract.py holds the same values under
    the same names, the marker's body as its RestoreMarker model, and the
@@ -1498,14 +1500,64 @@ describe('the factory launch contract with the sidecar', () => {
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)('takes and refuses the same work item ID spellings as the paired sidecar, and shortens an ID as it does', () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
       'import json, sys',
-      'from cowork.factory.work_item_contracts import canonical_work_item_id, short_work_item_id',
+      'from cowork.factory.work_item_contracts import SHORT_WORK_ITEM_ID_CHARS, canonical_work_item_id, short_work_item_id',
       'spellings = json.load(sys.stdin)',
       'answers = [canonical_work_item_id(work_item_id=value) for value in spellings]',
-      'print(json.dumps([answers, short_work_item_id(work_item_id=spellings[0])]))',
+      'print(json.dumps([answers, short_work_item_id(work_item_id=spellings[0]), SHORT_WORK_ITEM_ID_CHARS]))',
     ].join('\n')], { input: JSON.stringify(WORK_ITEM_ID_SPELLINGS.map(([id]) => id)), encoding: 'utf8', timeout: 25_000 });
-    const [answers, short] = JSON.parse(output) as [(string | null)[], string];
+    const [answers, short, shortChars] = JSON.parse(output) as [(string | null)[], string, number];
     expect(answers).toEqual(WORK_ITEM_ID_SPELLINGS.map(([id]) => WORK_ITEM_ID_PATTERN.test(id) ? id : null));
     expect(short).toBe(shortWorkItemId(WORK_ITEM_ID));
+    expect(shortChars).toBe(SHORT_WORK_ITEM_ID_CHARS);
+  }, 30_000);
+
+  /* The window casts a work item to WorkItem after checking some of its
+     fields, and a Library page summary to PageSummary after checking none, so
+     a field that one side renames, adds or drops reads as undefined with no
+     error. Each fixture below holds every field its type names, and the
+     sidecar must take it and send it back under the same names. The window
+     reads only some of a page summary's fields, and the test names the
+     sidecar's others. */
+  const windowWorkItem = {
+    id: WORK_ITEM_ID, item_type: 'work_item', title: 'Fix the flaky login test', state: 'in_progress', flow_step: 'build',
+    agent_step: 'code', project_id: '75ede942-5d41-457a-83bb-ac8ca2a5ec20',
+    sources: [{ provider: 'linear', ref: 'EX-1', url: 'https://linear.app/example/issue/EX-1' }],
+    origin: { page_id: 'pg_0123456789abcdef0123456789abcdef', session_id: null, url: null, line: 3 },
+    repositories: [{ resource_id: 'r1', repo: 'example/auth', base_branch: 'main', branch_created_at: '2026-12-04T11:00:00Z' }],
+    work_kind: 'small_fix', owner_user_id: 'owner', session_ids: ['s1'], parts_requested: 1,
+    parts: [{ label: 'Login', behavior: 'The test passes', repository_ids: ['r1'], low_hours: 1, high_hours: 2, session_id: 's1',
+      branch: 'alex/wi-3f9a1c2e-fix-the-flaky-login-test', ticket_ref: null, state: 'running', agent_step: 'code' }],
+    branch: 'alex/wi-3f9a1c2e-fix-the-flaky-login-test',
+    prs: [{ repo: 'example/auth', number: 7, branch: 'alex/wi-3f9a1c2e-fix-the-flaky-login-test', session_id: 's1', linked_by: 'branch',
+      merge_after: [], state: 'open', ci: 'passing' }],
+    priority: 2, due: '2026-12-20', notes_page_id: null, mode: 'manual',
+    prompts: [{ text: 'Fix it', session_id: 's1', saved_at: '2026-12-04T11:00:00Z' }],
+    combined_into: null, combined_from: [], snoozed_until: null, created_at: '2026-12-04T10:00:00Z', updated_at: '2026-12-04T11:00:00Z',
+    closed_reason: null,
+  } satisfies Required<WorkItem>;
+  const windowPageSummary = {
+    page_id: 'pg_0123456789abcdef0123456789abcdef', project_id: windowWorkItem.project_id, project_name: 'Auth', kind: 'findings',
+    title: 'The retry race', path: 'findings/2026-12-04-the-retry-race-pg_0123456789abcdef0123456789abcdef.md', writer_name: 'Build',
+    writer_session_id: 's1', writer_flow_agent: 'build', work_item_id: WORK_ITEM_ID, work_item_title: windowWorkItem.title,
+    head_version: 1, updated_at: '2026-12-04T11:00:00Z', read_at: null, remind_later: { until: '2026-12-05T09:00:00Z' },
+    asked: null, answered_at: null, trashed_at: null, purge_at: null, file_missing: false, file_link: false,
+  } satisfies Required<PageSummary>;
+
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("reads a work item and a Library page summary under the paired sidecar's field names", () => {
+    const pageOnlySidecarFields = { open_asks: 0, docs_artifact_id: null, created_at: '2026-12-04T10:00:00Z', body_markdown: null };
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory.library_contracts import PageListItem, PageReminder',
+      'from cowork.factory.work_item_contracts import Origin, Part, PullRequestRef, SavedPrompt, SourceLink, WorkItem, WorkItemRepository',
+      'item, page = json.load(sys.stdin)',
+      'WorkItem.model_validate(item)',
+      'for model, body in [(WorkItem, item), (SourceLink, item["sources"][0]), (Origin, item["origin"]),',
+      '                    (WorkItemRepository, item["repositories"][0]), (Part, item["parts"][0]), (PullRequestRef, item["prs"][0]),',
+      '                    (SavedPrompt, item["prompts"][0]), (PageReminder, page["remind_later"])]:',
+      '    assert set(body) == set(model.model_fields), (model.__name__, sorted(body), sorted(model.model_fields))',
+      'print(json.dumps(sorted(PageListItem.model_validate(page).model_dump(mode="json"))))',
+    ].join('\n')], { input: JSON.stringify([windowWorkItem, { ...windowPageSummary, ...pageOnlySidecarFields }]), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual(Object.keys({ ...windowPageSummary, ...pageOnlySidecarFields }).sort());
   }, 30_000);
 });
 

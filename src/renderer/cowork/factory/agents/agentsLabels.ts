@@ -11,6 +11,7 @@ import { formatResetTime, formatUsd } from '../../lib/usageWarnings';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { modelName } from '../agent/agentPage';
 import type { SessionState } from '../../../../shared/factory-contract';
+import { shortWorkItemId } from '../../../../shared/factory-worktree';
 import type { InboxAgent, LineCode, SessionCost, WatchCode } from '../inbox/inboxModel';
 import { ANTON_NAME, clockTime, dayLabel, duration, hoursAndMinutes, pickParts, type Translate } from '../inbox/inboxLabels';
 import type { WorkItemOption } from './agentsModel';
@@ -41,15 +42,20 @@ export function agentTitle(t: Translate, agent: { name: string; flow_agent: stri
   return t('agents.' + agent.flow_agent, { ns: 'factoryInbox', defaultValue: agent.name });
 }
 
-/* The work item filter's name for a work item: its title, never its ID. The
-   snapshot lists only this account's work items, so once it has loaded, a
-   work item it doesn't list is another account's on this Mac, whose agent
-   the list still shows but whose title the snapshot doesn't carry. Before
-   the snapshot loads, nothing says whose it is, so the saved filter's work
-   item reads "Saved work item". */
-export function workItemLabel(t: Translate, option: WorkItemOption, loaded: boolean): string {
-  if (option.title !== null) return option.title;
-  return loaded ? t('filters.otherAccountWorkItem') : t('filters.savedWorkItem');
+/* The work item filter's name for a work item: its title, with " · " and its
+   short ID after a title another option shares ("Fix login · 3f9a1c2e"), or,
+   with no title, whose it is and its short ID. The snapshot lists only this account's work
+   items, so once it has loaded, a work item it doesn't list is another
+   account's on this Mac, whose agent the list still shows but whose title the
+   snapshot doesn't carry: "Another account's work item · 3f9a1c2e". A short
+   ID reads the same on every account, so it matches what that account's
+   pages and branch names show, and it tells two such work items apart.
+   Before the snapshot loads, nothing says whose it is, so the saved filter's
+   work item reads "Saved work item · 3f9a1c2e". */
+export function workItemLabel(t: Translate, option: WorkItemOption, loaded: boolean, titleShared: boolean): string {
+  if (option.title !== null) return titleShared ? option.title + ' · ' + shortWorkItemId(option.id) : option.title;
+  const whose = loaded ? t('filters.otherAccountWorkItem') : t('filters.savedWorkItem');
+  return whose + ' · ' + shortWorkItemId(option.id);
 }
 
 /* "Claude Code", "Codex" for the engine, "Codex · your sign-in" for the

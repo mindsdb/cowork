@@ -43,14 +43,17 @@ describe('agentTitle', () => {
 });
 
 describe('workItemLabel', () => {
-  it('names a work item by its title, and one the snapshot doesn’t list by whose it is, never by its id', () => {
-    expect(workItemLabel(t, { id: '00000001-0000-4000-8000-000000000001', title: 'Fix the flaky login test' }, true)).toBe('Fix the flaky login test');
-    /* The label shows neither the other account's work item ID nor its short ID. */
-    expect(workItemLabel(t, { id: '00000006-0000-4000-8000-000000000006', title: null }, true)).toBe('Another account’s work item');
+  it('names a work item by its title, and one the snapshot doesn’t list by whose it is and its short ID', () => {
+    expect(workItemLabel(t, { id: '00000001-0000-4000-8000-000000000001', title: 'Fix the flaky login test' }, true, false)).toBe('Fix the flaky login test');
+    expect(workItemLabel(t, { id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f', title: null }, true, false)).toBe('Another account’s work item · 3f9a1c2e');
   });
 
-  it('names the saved work item neutrally before the snapshot loads', () => {
-    expect(workItemLabel(t, { id: '00000001-0000-4000-8000-000000000001', title: null }, false)).toBe('Saved work item');
+  it('adds the short ID to a title another option shares', () => {
+    expect(workItemLabel(t, { id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f', title: 'Fix login' }, true, true)).toBe('Fix login · 3f9a1c2e');
+  });
+
+  it('names the saved work item neutrally, with its short ID, before the snapshot loads', () => {
+    expect(workItemLabel(t, { id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f', title: null }, false, false)).toBe('Saved work item · 3f9a1c2e');
   });
 });
 

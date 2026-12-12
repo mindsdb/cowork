@@ -19,11 +19,15 @@ export const WORKTREE_PORT_LAST = 49999;
    id has the same shape, so both names hold one pattern. */
 export const WORK_ITEM_ID_PATTERN = SESSION_ID_PATTERN;
 
+/* How many characters of a work item's ID its short ID keeps. Mirrors
+   cowork.factory.work_item_contracts.SHORT_WORK_ITEM_ID_CHARS. */
+export const SHORT_WORK_ITEM_ID_CHARS = 8;
+
 /* The short ID people read in branch and launch names: the first 8 hex
    characters of the work item's ID, as
    cowork.factory.work_item_contracts.short_work_item_id cuts it. */
 export function shortWorkItemId(workItemId: string): string {
-  return workItemId.slice(0, 8);
+  return workItemId.slice(0, SHORT_WORK_ITEM_ID_CHARS);
 }
 
 /* The most changed files the preview lists per repository. Mirrors

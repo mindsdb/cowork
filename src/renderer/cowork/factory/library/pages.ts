@@ -86,11 +86,42 @@ export interface PageSummary {
   file_link?: boolean;
 }
 
-/* How the Library names a page's work item: its title, or its short ID when
-   the page carries no title for it. Empty for a page with no work item. */
+/* How the Library names one page's work item, on the page's row and on the
+   page itself: its title, or its short ID when the page carries no title for
+   it. Empty for a page with no work item. */
 export function pageWorkItemLabel(page: Pick<PageSummary, 'work_item_id' | 'work_item_title'>): string {
   if (page.work_item_title) return page.work_item_title;
   return page.work_item_id ? shortWorkItemId(page.work_item_id) : '';
+}
+
+/* The labels a list of work item options shows, by ID, from each work item's
+   title by ID (empty or null for none): the title alone, or the short ID
+   alone for a work item with no title. A title that two or more of the work
+   items share takes " · " and the short ID after it on each of them, so each
+   option still says which work item it picks: "Fix login · 3f9a1c2e". */
+export function workItemOptionLabels(titles: ReadonlyMap<string, string | null>): Map<string, string> {
+  const shared = sharedTitles(titles.values());
+  const labels = new Map<string, string>();
+  for (const [id, title] of titles) {
+    if (!title) labels.set(id, shortWorkItemId(id));
+    else if (shared.has(title)) labels.set(id, title + ' · ' + shortWorkItemId(id));
+    else labels.set(id, title);
+  }
+  return labels;
+}
+
+/* The titles that two or more of a list of work item options share, which a
+   filter or picker names with the short ID after them. Empty and null titles
+   are no title. */
+export function sharedTitles(titles: Iterable<string | null>): Set<string> {
+  const seen = new Set<string>();
+  const shared = new Set<string>();
+  for (const title of titles) {
+    if (!title) continue;
+    if (seen.has(title)) shared.add(title);
+    seen.add(title);
+  }
+  return shared;
 }
 
 export interface PageDetail extends PageSummary {

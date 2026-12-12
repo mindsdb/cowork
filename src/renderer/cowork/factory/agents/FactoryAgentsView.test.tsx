@@ -399,7 +399,7 @@ describe('the Agents list', () => {
     expect(patches).toEqual([{ work_item_id: null, harness: null }]);
   });
 
-  it("names a saved work item as saved until the snapshot loads, then as another account's if the snapshot doesn't list it", async () => {
+  it("names a saved work item as saved until the snapshot loads, then as another account's if the snapshot doesn't list it, each with its short ID", async () => {
     saved = { work_item_id: workItemUuid(6), harness: null, show_cost: false };
     let answer!: () => void;
     const held = new Promise<void>(done => { answer = done; });
@@ -409,13 +409,26 @@ describe('the Agents list', () => {
       return answerState(url, init);
     });
     render(<Window />);
-    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Work item' })).toHaveTextContent('Saved work item'));
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Work item' })).toHaveTextContent(/^Saved work item · 00000006$/));
     answer();
     expect(await screen.findByText('No agents match these filters.')).toBeVisible();
-    const filter = screen.getByRole('combobox', { name: 'Work item' });
-    expect(filter).toHaveTextContent('Another account’s work item');
-    /* The label shows neither the work item's ID nor its short ID. */
-    expect(filter).not.toHaveTextContent(/\d/);
+    expect(screen.getByRole('combobox', { name: 'Work item' })).toHaveTextContent(/^Another account’s work item · 00000006$/);
+  });
+
+  it('adds the short ID to each work item whose title another shares, and keeps a title no other has alone', async () => {
+    state = snapshot({
+      work_items: [workItem(1, { title: 'Fix login' }), workItem(2, { title: 'Fix login' }), workItem(3, { title: 'Other' })],
+      sessions: [agent('b1', workItemUuid(1), { name: 'build-00000001' }), agent('b2', workItemUuid(2), { name: 'build-00000002' }),
+        agent('b3', workItemUuid(3), { name: 'build-00000003' })],
+    });
+    render(<Window />);
+    await userEvent.click(await screen.findByRole('combobox', { name: 'Work item' }));
+    expect(screen.getAllByRole('option').map(option => option.textContent))
+      .toEqual(['All work items', 'Fix login · 00000001', 'Fix login · 00000002', 'Other']);
+    await userEvent.click(screen.getByRole('option', { name: 'Fix login · 00000002' }));
+    await waitFor(() => expect(row('b1')).toBeNull());
+    expect(row('b2')).not.toBeNull();
+    expect(screen.getByRole('combobox', { name: 'Work item' })).toHaveTextContent(/^Fix login · 00000002$/);
   });
 
   it('shows the load error with Retry, and Retry loads the list', async () => {

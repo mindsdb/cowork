@@ -330,6 +330,31 @@ it("lists only the selected project's work items by title, or short ID when unti
   expect(state.created[0].work_item_id).toBe(fixLogin);
 });
 
+it('adds the short ID to the title of each work item that shares its title with another, and sends the chosen one', async () => {
+  const dropped = '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f';
+  const retried = '8b2d4e6f-1a3c-4e5d-8f7a-9b0c1d2e3f4a';
+  const state = server([
+    { id: dropped, title: 'Fix the flaky login test', project_id: 'auth' },
+    { id: 'c4e8a2f6-3b1d-4f7e-a9c5-2d6b8e0f1a3c', title: 'Billing export', project_id: 'auth' },
+    { id: retried, title: 'Fix the flaky login test', project_id: 'auth' },
+  ]);
+  render(<AddToLibrary project={project} serverOnline />);
+  const { user, dialog } = await openPaste();
+  await user.click(within(dialog).getByLabelText(/Title/));
+  await user.paste('Notes');
+  await user.click(within(dialog).getByLabelText('Text'));
+  await user.paste('Quoted text');
+  await user.click(within(dialog).getByRole('combobox', { name: 'Work item (optional)' }));
+  const item = await screen.findByRole('option', { name: 'Fix the flaky login test · 8b2d4e6f' });
+  expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual([
+    'No work item', 'Fix the flaky login test · 3f9a1c2e', 'Billing export', 'Fix the flaky login test · 8b2d4e6f',
+  ]);
+  await user.click(item);
+  await user.click(addButton(dialog));
+  await waitFor(() => expect(state.created).toHaveLength(1));
+  expect(state.created[0].work_item_id).toBe(retried);
+});
+
 it('refreshes a rejected work item and preserves the pasted content on retry', async () => {
   const oldItem = '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f';
   const newItem = '8b2d4e6f-1a3c-4e5d-8f7a-9b0c1d2e3f4a';

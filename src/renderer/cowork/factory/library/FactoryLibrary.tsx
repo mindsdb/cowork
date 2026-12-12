@@ -19,7 +19,7 @@ import type { PaneProject } from '../projects/FactoryProjectsPane';
 import { AddToLibrary } from './AddToLibrary';
 import {
   defaultPreferences, groups, isDeletable, LibraryHttpError, pageGroup, pageWorkItemLabel, readPage, restoreFromTrash, TRASH_RETENTION_DAYS, type LibraryGroup,
-  type PageDetail, type PageSummary,
+  type PageDetail, type PageSummary, workItemOptionLabels,
 } from './pages';
 import { focusLibraryHeading, LibraryPage, type OpenLibraryTab } from './LibraryPage';
 import { libraryMarkdownAddress } from '../../components/markdown/markdownReader';
@@ -577,14 +577,17 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
     onRestoreFile={() => restoreListedFile(page)}
     onRemove={isDeletable(page.kind) ? () => movePageFromList(page, 'trashed') : undefined}
     removeDisabled={!serverOnline || moving.has(page.page_id)} />);
-  const items = new Map<string, string>();
+  const itemTitles = new Map<string, string | null>();
   for (const page of listPages) {
-    if (page.work_item_id) items.set(page.work_item_id, pageWorkItemLabel(page));
+    if (page.work_item_id) itemTitles.set(page.work_item_id, page.work_item_title);
   }
-  if (itemId && !items.has(itemId)) {
+  /* The saved pick is always an option, so the closed selector names it by its
+     short ID while no loaded page gives it a title, never by its full ID. */
+  if (itemId && !itemTitles.has(itemId)) {
     const picked = listing.find(page => page.work_item_id === itemId) ?? trash.find(page => page.work_item_id === itemId);
-    if (picked) items.set(itemId, pageWorkItemLabel(picked));
+    itemTitles.set(itemId, picked?.work_item_title ?? null);
   }
+  const items = workItemOptionLabels(itemTitles);
   const options = [{ value: allWorkItems, label: t('allWorkItems') },
     ...Array.from(items, ([value, label]) => ({ value, label }))];
   const tab = t('kinds.' + filter);

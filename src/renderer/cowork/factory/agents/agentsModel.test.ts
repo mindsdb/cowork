@@ -67,10 +67,27 @@ describe('agentsList', () => {
     expect(list.total).toBe(7);
     const titles = workItemTitles(snapshot({ work_items: [workItem(1), workItem(2, { title: 'Add retry' })] }));
     expect(workItemOptions(rows, titles, gone)).toEqual([
-      { id: workItemUuid(3), title: null },
-      { id: gone, title: null },
       { id: workItemUuid(2), title: 'Add retry' },
       { id: workItemUuid(1), title: 'Work item 1' },
+      { id: workItemUuid(3), title: null },
+      { id: gone, title: null },
+    ]);
+  });
+
+  it('lists the titled work items first by title, then the untitled ones by ID, whatever their IDs', () => {
+    /* Sorted by title, or by ID where there is none, the saved ID would come
+       before "Add retry" and the other account's between the two titles. */
+    const fixLogin = 'c4e8a2f6-3b1d-4f7e-a9c5-2d6b8e0f1a3c';
+    const addRetry = 'e1f2a3b4-5c6d-4e7f-8a9b-0c1d2e3f4a5b';
+    const otherAccount = 'b2c3d4e5-6f7a-4b8c-9d0e-1f2a3b4c5d6e';
+    const saved = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
+    const agents = [agent('a1', otherAccount), agent('a2', fixLogin), agent('a3', addRetry)];
+    const titles = new Map([[fixLogin, 'Fix login'], [addRetry, 'Add retry']]);
+    expect(workItemOptions(agents, titles, saved)).toEqual([
+      { id: addRetry, title: 'Add retry' },
+      { id: fixLogin, title: 'Fix login' },
+      { id: saved, title: null },
+      { id: otherAccount, title: null },
     ]);
   });
 });
