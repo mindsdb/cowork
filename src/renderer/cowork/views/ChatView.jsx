@@ -88,6 +88,7 @@ import { nextScrollAnchor } from '../lib/scrollAnchor';
 import { host, isWeb } from '../../platform/host';
 import { PLATFORM_UI } from '../../lib/deployment';
 import { Crumb as CrumbButton, CrumbSep } from '../components/ui/Crumb';
+import { OPEN_TASK_MENU_EVENT } from '../components/MobileShell';
 import { useBreakpoint } from '../hooks/useBreakpoint';
 import { useIntersection } from '../hooks/useIntersection';
 import { useRevealOnHover } from '../hooks/useRevealOnHover';
@@ -2829,6 +2830,17 @@ export default function ChatView({
   const settingsBtnRef = useRef(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsAnchor, setSettingsAnchor] = useState(null);
+  // On a phone the task menu opens from the top bar's title (MobileShell),
+  // anchored under it. A Compare pane has no task menu of its own.
+  useEffect(() => {
+    if (!isMobile || pane) return undefined;
+    const onOpen = (e) => {
+      setSettingsAnchor(e.detail?.rect || null);
+      setSettingsOpen(true);
+    };
+    window.addEventListener(OPEN_TASK_MENU_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_TASK_MENU_EVENT, onOpen);
+  }, [isMobile, pane]);
   // Whether a data-vault form is currently active for this conversation.
   // useSyncExternalStore keeps this in sync without useEffect: React
   // re-reads the snapshot whenever the formStore notifies subscribers.
@@ -3320,6 +3332,14 @@ export default function ChatView({
   ) : null;
   // The floating Expand button's spot, when it shows; the icons sit beside it.
   const expandShown = !pane && !railHidden && !(effectiveRailOpen || railOverlayOpen);
+  // A phone's top bar already names the task, and its title opens the task
+  // menu (MobileShell's 'anton:open-task-menu'), so the chat starts with the
+  // conversation, not a second header. Rename edits the title in place, so
+  // the header comes back for as long as that takes.
+  const showHeader = !pane && (!isMobile || titleEditing);
+  const headerRows = showHeader
+    ? (phoneDock ? 'grid-rows-[auto_auto_1fr]' : 'grid-rows-[auto_1fr]')
+    : (phoneDock ? 'grid-rows-[auto_1fr]' : 'grid-rows-[1fr]');
   /* The web browser takes a while to wake, so a task that used it starts it
      when it opens and when the person types. The desktop has nothing to
      start. */
@@ -3630,7 +3650,7 @@ export default function ChatView({
         // for the "header + scrollable body" layout — the 1fr row pins
         // the scroll area to the column's available height, so the inner
         // overflowY can actually scroll.
-        className={`relative overflow-hidden grid ${pane ? 'grid-rows-[1fr]' : phoneDock ? 'grid-rows-[auto_auto_1fr]' : 'grid-rows-[auto_1fr]'} min-w-0 min-h-0`}
+        className={`relative overflow-hidden grid ${pane ? 'grid-rows-[1fr]' : headerRows} min-w-0 min-h-0`}
       >
         {/* Floating expand-rail button — appears on the right edge of
             the conv column when the rail is collapsed. Mirror of the
@@ -3675,7 +3695,7 @@ export default function ChatView({
             corner, staying left-aligned with the transcript below. `--titlebar-
             safe-top` is set on <main> by the shell and is 0 when the sidebar/
             rail covers the zone, so max() keeps the normal 14px padding then. */}
-        {!pane && (<div
+        {showHeader && (<div
           // Belt + suspenders: even if a flex child miscalculates by a
           // pixel, min-w-0 + overflow-hidden prevents the header from
           // visually pushing past the conv-col grid track (which is what

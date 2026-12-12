@@ -62,6 +62,11 @@ function MobileOrganizationPicker({ user }) {
 // How many chats the drawer lists under Chat before See all.
 export const RECENT_CHATS = 4;
 
+// In a chat the top bar's title opens the task menu (Pin, Rename, Move,
+// Delete), which ChatView owns: it listens for this, with the title's rect
+// to anchor the menu under.
+export const OPEN_TASK_MENU_EVENT = 'anton:open-task-menu';
+
 // `label` is a message key; translated at render.
 const SECTIONS = [
   { key: 'projects',  label: 'sidebar.nav.projects',  route: 'projects' },
@@ -317,37 +322,55 @@ export default function MobileShell({
           <span />
           <span />
         </button>
-        <div className="mshell__title" title={title}>{title}</div>
-        {/* Top-bar "+" removed — the FAB is now the universal create
-            entry, so two affordances would just duplicate each other. */}
-        {onShowBrowser && (
-          <button type="button" className="mshell__theme-toggle mshell__browser" aria-label={t('shortcuts.showBrowser')} onClick={onShowBrowser}>
-            {Ico.globe(16)}
-          </button>
-        )}
-        {callShortcut && !fabCall && (
+        {route === 'task' && currentTask ? (
           <button
             type="button"
-            className={`mshell__theme-toggle mshell__call${callShortcut.live ? ' is-live' : ''}`}
-            aria-label={callShortcut.label}
-            aria-disabled={callShortcut.disabled || undefined}
-            onClick={callShortcut.disabled ? undefined : callShortcut.onClick}
+            className="mshell__title mshell__title--menu"
+            title={title}
+            aria-haspopup="menu"
+            aria-label={t('mobile.taskMenu', { title })}
+            onClick={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              window.dispatchEvent(new CustomEvent(OPEN_TASK_MENU_EVENT, { detail: { rect } }));
+            }}
           >
-            {Ico.voice(16)}
-          </button>
-        )}
-        {showThemeToggle ? (
-          <button
-            type="button"
-            className="mshell__theme-toggle"
-            aria-label={theme === 'dark' ? t('mobile.switchToLight') : t('mobile.switchToDark')}
-            onClick={onToggleTheme}
-          >
-            {theme === 'dark' ? Ico.sun(16) : Ico.moon(16)}
+            <span className="mshell__title-text">{title}</span>
+            <span className="mshell__title-chev" aria-hidden="true">{Ico.chevDown(12)}</span>
           </button>
         ) : (
-          <span className="mshell__top-spacer" aria-hidden="true" />
+          <div className="mshell__title" title={title}>{title}</div>
         )}
+        {/* Right side, least used first so the call sits in the corner. The
+            theme toggle stays out of a chat, where the space goes to the
+            call; Settings → Appearance still has it. */}
+        <div className="mshell__actions">
+          {showThemeToggle && route !== 'task' && (
+            <button
+              type="button"
+              className="mshell__icon-btn"
+              aria-label={theme === 'dark' ? t('mobile.switchToLight') : t('mobile.switchToDark')}
+              onClick={onToggleTheme}
+            >
+              {theme === 'dark' ? Ico.sun(16) : Ico.moon(16)}
+            </button>
+          )}
+          {onShowBrowser && (
+            <button type="button" className="mshell__icon-btn mshell__browser" aria-label={t('shortcuts.showBrowser')} onClick={onShowBrowser}>
+              {Ico.globe(16)}
+            </button>
+          )}
+          {callShortcut && !fabCall && (
+            <button
+              type="button"
+              className={`mshell__call${callShortcut.live ? ' is-live' : ''}`}
+              aria-label={callShortcut.label}
+              aria-disabled={callShortcut.disabled || undefined}
+              onClick={callShortcut.disabled ? undefined : callShortcut.onClick}
+            >
+              {Ico.voice(16)}
+            </button>
+          )}
+        </div>
       </header>
 
       <div className="mshell__body">{children}</div>

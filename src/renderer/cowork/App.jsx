@@ -7558,7 +7558,9 @@ function AppCore() {
   // on <main> and consumed by PageHeader / view headers.
   // A collapsed sidebar is a rail that still covers the traffic lights and
   // holds the expand control (ENG-4923), so it exposes neither.
-  const contentChromeExposed = sidebarPopout;
+  // A phone has neither: MobileShell's top bar sits above the content, so
+  // the inset there is only an empty band over the chat.
+  const contentChromeExposed = sidebarPopout && !isMobile;
   const titlebarSafeTop = contentChromeExposed ? 52 : 0;
 
   // Model Router isn't a real catalog model — Composer.jsx injects its own

@@ -408,6 +408,7 @@
     },
     "closeMenu": "Menü schließen",
     "openMenu": "Menü öffnen",
+    "taskMenu": "Aufgabenmenü: {title}",
     "switchToLight": "Zum hellen Design wechseln",
     "switchToDark": "Zum dunklen Design wechseln",
     "inProject": "in {project}",

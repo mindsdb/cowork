@@ -199341,6 +199341,40 @@
       "text": "ffb7e9c3af91"
     }
   },
+  "shell:mobile.taskMenu": {
+    "de": {
+      "from": "a89c7c9b54c2",
+      "text": "c4535aa1d8e6"
+    },
+    "es": {
+      "from": "a89c7c9b54c2",
+      "text": "fc06fa64f76b"
+    },
+    "fr": {
+      "from": "a89c7c9b54c2",
+      "text": "b93b37293e9b"
+    },
+    "it": {
+      "from": "a89c7c9b54c2",
+      "text": "555c546202e6"
+    },
+    "ja": {
+      "from": "a89c7c9b54c2",
+      "text": "7cc4f4886bf1"
+    },
+    "ko": {
+      "from": "a89c7c9b54c2",
+      "text": "aa9b77fe1c69"
+    },
+    "pt-BR": {
+      "from": "a89c7c9b54c2",
+      "text": "791d005e3440"
+    },
+    "zh-CN": {
+      "from": "a89c7c9b54c2",
+      "text": "80874f22441f"
+    }
+  },
   "shell:mobile.tasks": {
     "de": {
       "from": "b3a60e61a523",

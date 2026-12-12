@@ -1,7 +1,7 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 
-import MobileShell from './MobileShell';
+import MobileShell, { OPEN_TASK_MENU_EVENT } from './MobileShell';
 import { HubUsageContext } from '../lib/hubUsageContext';
 import { rememberLastOrg } from '../lib/orgLanding';
 import { useMindsOrgs } from '../hooks/useMindsOrgs';
@@ -49,9 +49,10 @@ describe('MobileShell — top-bar theme toggle', () => {
     expect(onToggleTheme).toHaveBeenCalledTimes(1);
   });
 
-  it('falls back to a plain spacer (no toggle) when showThemeToggle is false', () => {
+  it('leaves no empty slot in the corner when showThemeToggle is false', () => {
     render(<MobileShell {...baseProps} showThemeToggle={false}>content</MobileShell>);
     expect(screen.queryByRole('button', { name: /switch to (light|dark) mode/i })).toBeNull();
+    expect(document.querySelector('.mshell__actions').children).toHaveLength(0);
   });
 
   it('never renders a coding-mode toggle in the mobile chrome', () => {
@@ -61,12 +62,12 @@ describe('MobileShell — top-bar theme toggle', () => {
 });
 
 describe('MobileShell — call button and recent chats', () => {
-  it('puts the browser and call buttons left of the theme toggle', () => {
+  it('puts the call in the corner, after the theme toggle and the browser', () => {
     const onClick = vi.fn();
     const onShowBrowser = vi.fn();
     render(<MobileShell {...baseProps} onShowBrowser={onShowBrowser} callShortcut={{ label: 'Call Anton', onClick }}>content</MobileShell>);
     const order = [...document.querySelectorAll('.mshell__top button')].map((b) => b.getAttribute('aria-label'));
-    expect(order.slice(-3)).toEqual(['Show browser', 'Call Anton', 'Switch to light mode']);
+    expect(order.slice(-3)).toEqual(['Switch to light mode', 'Show browser', 'Call Anton']);
     screen.getByRole('button', { name: 'Call Anton' }).click();
     screen.getByRole('button', { name: 'Show browser' }).click();
     expect(onClick).toHaveBeenCalledTimes(1);
@@ -82,6 +83,36 @@ describe('MobileShell — call button and recent chats', () => {
     await act(async () => { screen.getByRole('button', { name: 'See all 6' }).click(); });
     expect(chats()).toHaveLength(6);
     expect(screen.getByRole('button', { name: 'Show fewer' })).toHaveAttribute('aria-expanded', 'true');
+  });
+});
+
+describe('MobileShell — in a chat', () => {
+  const task = { id: 't1', title: 'What are the type of questions' };
+  const chatProps = { ...baseProps, route: 'task', currentTask: task, tasks: [task] };
+
+  it('gives the call the corner and drops the theme toggle', () => {
+    render(<MobileShell {...chatProps} onShowBrowser={vi.fn()} callShortcut={{ label: 'Call Anton', onClick: vi.fn() }}>content</MobileShell>);
+    const order = [...document.querySelectorAll('.mshell__actions button')].map((b) => b.getAttribute('aria-label'));
+    expect(order).toEqual(['Show browser', 'Call Anton']);
+    expect(screen.queryByRole('button', { name: /switch to (light|dark) mode/i })).toBeNull();
+  });
+
+  it('opens the task menu from the title, anchored under it', () => {
+    const opened = vi.fn();
+    window.addEventListener(OPEN_TASK_MENU_EVENT, opened);
+    try {
+      render(<MobileShell {...chatProps}>content</MobileShell>);
+      fireEvent.click(screen.getByRole('button', { name: `Task menu: ${task.title}` }));
+      expect(opened).toHaveBeenCalledOnce();
+      expect(opened.mock.calls[0][0].detail.rect).toBeDefined();
+    } finally {
+      window.removeEventListener(OPEN_TASK_MENU_EVENT, opened);
+    }
+  });
+
+  it('keeps a plain title outside a chat', () => {
+    render(<MobileShell {...baseProps} route="projects">content</MobileShell>);
+    expect(screen.queryByRole('button', { name: /^Task menu/ })).toBeNull();
   });
 });
 

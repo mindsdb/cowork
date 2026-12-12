@@ -408,6 +408,7 @@
     },
     "closeMenu": "메뉴 닫기",
     "openMenu": "메뉴 열기",
+    "taskMenu": "작업 메뉴: {title}",
     "switchToLight": "라이트 모드로 전환",
     "switchToDark": "다크 모드로 전환",
     "inProject": "{project}에서",

@@ -408,6 +408,7 @@
     },
     "closeMenu": "Fechar menu",
     "openMenu": "Abrir menu",
+    "taskMenu": "Menu da tarefa: {title}",
     "switchToLight": "Mudar para o modo claro",
     "switchToDark": "Mudar para o modo escuro",
     "inProject": "em {project}",
