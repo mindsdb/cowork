@@ -747,6 +747,28 @@ describe.skipIf(process.platform === 'win32')('the checkout Electron hook relay'
     const install = (warm: boolean, electron = process.execPath) =>
       installHookShim(home, electron, helper, warm ? { client: peerChecker, socketPath: relay.socketPath } : undefined);
 
+    it.each(forms)('delivers the complete launch memory on startup and after compaction (relay installed: %s)', async warm => {
+      // Codex's default spill keeps both ends of a long answer. The middle rule must reach the CLI too.
+      const paragraph = 'Use the project notes. '.repeat(350);
+      const memory = [paragraph, 'Ask before changing the schema.', paragraph, 'Prefix branches with eng-.'].join('\n');
+      const sources: string[] = [];
+      sidecar.on('request', async (req, res) => {
+        const chunks: Buffer[] = [];
+        for await (const chunk of req) chunks.push(chunk);
+        sources.push(JSON.parse(Buffer.concat(chunks).toString()).source);
+        res.end(JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: memory } }));
+      });
+      install(warm);
+      for (const source of ['startup', 'compact']) {
+        const input = JSON.stringify({ hook_event_name: 'SessionStart', session_id: CODEX_SESSION, source });
+        const run = await runClient(join(home, 'bin', 'cowork-hook'), ['codex'], input, { COWORK_HOOK_TOKEN: CODEX_TOKEN });
+        expect(run.code).toBe(0);
+        expect(run.stderr).toBe('');
+        expect(JSON.parse(run.stdout)).toEqual({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: memory } });
+      }
+      expect(sources).toEqual(['startup', 'compact']);
+    });
+
     /* The sidecar answers each hook with its own event's output, and with
        fields that would stop Codex or reach the user, so the test pins what
        may reach Codex: SessionStart's additionalContext alone. */
@@ -787,6 +809,10 @@ describe.skipIf(process.platform === 'win32')('the checkout Electron hook relay'
       ['the sidecar answers 401', answering(401, SESSION_START_OUTPUT), 1],
       ['the sidecar answers 413', answering(413, SESSION_START_OUTPUT), 1],
       ['the sidecar answers 500', answering(500, SESSION_START_OUTPUT), 1],
+      ['the sidecar returns no launch memory', answering(200, '{}'), 1],
+      ['the serialized memory exceeds the hook response limit', answering(200, JSON.stringify({
+        hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: 'x'.repeat(MAX_HOOK_BYTES) },
+      })), 1],
       ['the sidecar answers with no JSON', answering(200, '{not json'), 1],
       ['the sidecar never answers', () => { sidecar.on('request', (req) => { req.resume(); }); }, 1],
     ];

@@ -79,6 +79,7 @@ import {
   COWORK_MCP_SERVER,
   COWORK_WRITE_TOOLS,
   isOneOf,
+  MAX_HOOK_BYTES,
   MODEL_ID_PATTERN,
   OTLP_PATH,
 } from '../../shared/factory-contract';
@@ -93,6 +94,9 @@ import type { SessionTelemetry } from './session-settings';
 export const COWORK_HOOKS_SERVER = 'cowork_hooks';
 export const COWORK_TOOL_TIMEOUT_SECONDS = 600;
 export const OBSERVATIONAL_CODEX_HOOK_TIMEOUT_SECONDS = 3;
+/* The CLI estimates one token per four encoded bytes when deciding whether to
+   spill hook context. Keep every memory response runCodexHook accepts inline. */
+const SESSION_START_CONTEXT_TOKENS = Math.ceil(MAX_HOOK_BYTES / 4);
 /* The shell check starts an Electron for each command, and Codex runs the
    command when the hook times out, so the timeout leaves room for a slow
    start. */
@@ -224,8 +228,9 @@ function hookCommand(accountHome: string): string {
 }
 
 /* A matcher group of one command hook. */
-function hookGroup(matcher: string | undefined, command: string, timeoutSeconds: number): string {
-  const hooks = `hooks=[{type="command", command=${tomlString(command)}, timeout=${timeoutSeconds}}]`;
+function hookGroup(event: CodexHookEvent, command: string, timeoutSeconds: number, matcher = HOOK_MATCHERS[event]): string {
+  const context = event === 'SessionStart' ? `, additionalContextLimit=${SESSION_START_CONTEXT_TOKENS}` : '';
+  const hooks = `hooks=[{type="command", command=${tomlString(command)}, timeout=${timeoutSeconds}${context}}]`;
   return `{${matcher ? `matcher=${tomlString(matcher)}, ` : ''}${hooks}}`;
 }
 
@@ -240,10 +245,10 @@ export function codexShellHookCommand(accountHome: string): string {
    each command of Codex's shell tool. */
 export function codexHookDefinitions(accountHome: string): string[] {
   const observe = hookCommand(accountHome);
-  const shellCheck = hookGroup(`^${CODEX_SHELL_TOOL}$`, codexShellHookCommand(accountHome), CODEX_SHELL_HOOK_TIMEOUT_SECONDS);
+  const shellCheck = hookGroup('PreToolUse', codexShellHookCommand(accountHome), CODEX_SHELL_HOOK_TIMEOUT_SECONDS, `^${CODEX_SHELL_TOOL}$`);
   const args: string[] = [];
   for (const event of CODEX_HOOK_EVENTS) {
-    const groups = [hookGroup(HOOK_MATCHERS[event], observe, OBSERVATIONAL_CODEX_HOOK_TIMEOUT_SECONDS)];
+    const groups = [hookGroup(event, observe, OBSERVATIONAL_CODEX_HOOK_TIMEOUT_SECONDS)];
     if (event === 'PreToolUse') groups.push(shellCheck);
     args.push(...config(`hooks.${event}`, `[${groups.join(', ')}]`));
   }
