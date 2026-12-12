@@ -381,6 +381,22 @@
       "moreTimeFailed": "O Cowork não conseguiu adicionar mais tempo.",
       "expiredQuestion": "Expirou às {time} · Anton foi informado de que não houve resposta",
       "expiredApproval": "Expirou às {time} · Anton continuou sem a alteração"
+    },
+    "questionCount": "{count, plural, one {# pergunta} other {# perguntas}}",
+    "plan": {
+      "keepPlanning": "Continuar planejando",
+      "approveFix": "Aprovar plano de correção",
+      "fixQuestion": "Aprovar o plano de correção de {agent}?",
+      "questionNoAgent": "Aprovar o plano?",
+      "ready": "O plano de {agent} está pronto",
+      "fixReady": "O plano de correção de {agent} está pronto",
+      "readyNoAgent": "Um plano está pronto",
+      "effort": "Esforço para o build: {effort}",
+      "input": "Adicione seu comentário (opcional)",
+      "keys": "Tab passa de um botão para outro · Esc fecha sem responder",
+      "openPlan": "Abrir o plano",
+      "waiting": "Aguardando há {time}",
+      "noteNotTyped": "{agent} tem sua aprovação do plano, mas o Cowork não digitou seu comentário no terminal dele."
     }
   },
   "reader": {

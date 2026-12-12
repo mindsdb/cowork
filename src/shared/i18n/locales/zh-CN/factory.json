@@ -381,6 +381,22 @@
       "moreTimeFailed": "Cowork 无法延长时间。",
       "expiredQuestion": "已于 {time} 过期 · Anton 已收到未获答复的通知",
       "expiredApproval": "已于 {time} 过期 · Anton 未做此更改并继续"
+    },
+    "questionCount": "{count, plural, other {# 个问题}}",
+    "plan": {
+      "keepPlanning": "继续规划",
+      "approveFix": "批准修复计划",
+      "fixQuestion": "批准{agent}的修复计划？",
+      "questionNoAgent": "批准该计划？",
+      "ready": "{agent}的计划已就绪",
+      "fixReady": "{agent}的修复计划已就绪",
+      "readyNoAgent": "有计划已就绪",
+      "effort": "构建的推理强度：{effort}",
+      "input": "添加补充说明（可选）",
+      "keys": "按 Tab 在按钮间切换 · 按 Esc 关闭且不作答",
+      "openPlan": "打开计划",
+      "waiting": "已等待 {time}",
+      "noteNotTyped": "{agent}已收到你对计划的批准，但 Cowork 未将你的补充说明输入其终端。"
     }
   },
   "reader": {

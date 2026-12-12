@@ -355,9 +355,12 @@ function OpenCoordinatorPanel({ storeKey, projectId, projectName, onClose, serve
       {session && <>
         {lines.length === 0 && ownAsks.length === 0 && <p className="m-0 text-sm text-ink-3">{t('coordinator.noMessages')}</p>}
         {/* Every ask here is this coordinator's own, so its request to end
-            names it by its kind, with a coordinator's lines. */}
-        {ownAsks.length > 0 && <FactoryAskCards asks={ownAsks} onAnswer={answer} onOpenTerminal={openFactoryAgentTerminal} onOpenPage={onOpenPage}
-          agentRow={() => ({ name: session.name, flow_agent: 'coordinator' })} />}
+            names it by its kind, with a coordinator's lines, and its plan
+            reads the effort it runs at from its Agents row. The panel is the
+            coordinator's own view, whose header already opens its session, so
+            its cards offer no Open the agent. */}
+        {ownAsks.length > 0 && <FactoryAskCards asks={ownAsks} inAgentView onAnswer={answer} onOpenTerminal={openFactoryAgentTerminal}
+          onOpenPage={onOpenPage} agentRow={() => ({ name: session.name, flow_agent: 'coordinator', pick: writerSession(snapshot, session.session_id)?.pick })} />}
       </>}
     </div>
     <footer className="flex flex-col gap-2 border-t border-b-0 border-x-0 border-solid border-line px-3 py-3">

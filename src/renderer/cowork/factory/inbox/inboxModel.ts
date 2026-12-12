@@ -9,8 +9,8 @@
  * groups never mix an ask from one moment with a work item from another.
  */
 import {
-  ASK_TERMINAL_REASONS, askSource, isAgentQuestion, isOpenMemoryChange, isPageQuestion, parseAskAgentFolder, parseAskPermission, parseAskProposal,
-  RULE_KINDS, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot,
+  ASK_TERMINAL_REASONS, askSource, isAgentQuestion, isHookPlan, isHookQuestion, isOpenMemoryChange, isPageQuestion, parseAskAgentFolder,
+  parseAskPermission, parseAskProposal, RULE_KINDS, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot,
 } from '../asks/types';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
 import { SESSION_STATES, type SessionState } from '../../../../shared/factory-contract';
@@ -615,16 +615,17 @@ export interface TerminalPromptScope {
 
 /**
  * A Claude Code prompt a work item's agents wait on in their terminals: each
- * permission ask, and each question or plan review the window can't answer.
- * The work item's page shows them all, and an agent's page shows its own, so
- * both pages pick them with this one rule.
+ * permission ask, each question or plan the agent's hook opened, which the
+ * window may answer too, and each other question or plan review the window
+ * can't answer. The work item's page shows them all, and an agent's page
+ * shows its own, so both pages pick them with this one rule.
  */
 export function terminalPrompts(asks: readonly FactoryAsk[], scope: TerminalPromptScope): FactoryAsk[] {
   return asks.filter(ask => {
     if (ask.project_id !== scope.projectId || ask.storeEpoch !== scope.epoch) return false;
     const agent = ask.session_id ? scope.agent(ask.session_id) : undefined;
     if (askWorkItemId(ask, agent) !== scope.workItemId || (ask.harness ?? agent?.harness) !== 'claude_code') return false;
-    if (ask.kind === 'permission') return true;
+    if (ask.kind === 'permission' || isHookQuestion(ask) || isHookPlan(ask)) return true;
     const terminalPrompt = (ask.kind === 'question' && !isAgentQuestion(ask)) || ask.kind === 'plan_review';
     return terminalPrompt && !ask.answerable_in.includes('inbox');
   });

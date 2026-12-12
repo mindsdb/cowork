@@ -4,7 +4,8 @@
    Terminal replays a short Claude Code screen. ?case=exited shows the
    agent after its process exited with code 0, and ?case=exited-alone after
    its process was killed without Cowork asking (code 137), so the tab
-   offers Resume. ?case=codex-trust shows a Codex tab's trust step. The
+   offers Resume. ?case=codex-trust shows a Codex tab's trust step, and
+   ?case=plan and ?case=fix-plan run Build and Review in plan mode. The
    folder picker answers `window.fixturePick`, so a capture can pick an
    Extra folder. */
 
@@ -15,6 +16,8 @@ const exitedAlone = params.get('case') === 'exited-alone';
 const exited = params.get('case') === 'exited' || exitedAlone;
 const exitCode = exitedAlone ? 137 : 0;
 const codexTrust = params.get('case') === 'codex-trust';
+/* ?case=plan and ?case=fix-plan: Build's and Review's own plan wait above the Terminal. */
+const planAgent = params.get('case') === 'plan' ? 'build' as const : params.get('case') === 'fix-plan' ? 'review' as const : null;
 
 const E = '\x1b[';
 const RULE = `${E}2m${'─'.repeat(96)}${E}0m`;
@@ -52,8 +55,8 @@ const CODEX_SCREEN = [
 export const fixtureAgent: HostedAgentInfo = {
   ...(codexTrust && { harness: 'codex_tab' as const, trustStep: true }),
   sessionId: '7f3c2a1e-5b8d-4c1f-9e2a-3d4b5c6d7e8f',
-  name: codexTrust ? 'build-12' : 'start-work-12',
-  flowAgent: codexTrust ? 'build' : 'start_work',
+  name: planAgent ? planAgent + '-12' : codexTrust ? 'build-12' : 'start-work-12',
+  flowAgent: planAgent ?? (codexTrust ? 'build' : 'start_work'),
   workItemId: 'wi_12',
   cliVersion: '2.1.336',
   model: 'claude-haiku-5-5',

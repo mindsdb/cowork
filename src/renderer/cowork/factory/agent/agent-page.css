@@ -236,6 +236,11 @@
   margin-inline: 1.25rem;
   overflow-y: auto;
 }
+/* A Claude Code agent's own plan scrolls in its own box, which leaves the
+   rest of its card (its effort, input, buttons, keys and the line under it,
+   about 17rem) in the cards' 45% of the page, so its buttons show without a
+   second scroll down to a window about 800px tall. */
+.factory-agent-tab__cards .factory-ask__plan { max-height: clamp(6rem, calc(45vh - 17rem), 18rem); }
 
 /* While the Terminal's panel holds the Terminal, the panel never gets
    shorter than its top padding, the Terminal's least height and its box's

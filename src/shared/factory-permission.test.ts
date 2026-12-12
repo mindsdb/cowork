@@ -261,9 +261,9 @@ describe('the recommendation', () => {
     ['answer', 'plan', null],
     ['pr_review', 'default', null],
     ['coordinator', 'default', null],
-    ['build', 'plan', 'acceptEdits'],
-    ['debug', 'plan', 'acceptEdits'],
-    ['review', 'plan', 'acceptEdits'],
+    ['build', 'plan', 'default'],
+    ['debug', 'plan', 'default'],
+    ['review', 'plan', 'default'],
     ['build_part', 'acceptEdits', null],
   ] as const)('starts Claude Code’s %s in %s, then %s after the go on its plan', (agent, start, afterPlanGo) => {
     expect(claudeRecommendation(agent)).toEqual({ harness: 'claude_code', start, afterPlanGo });

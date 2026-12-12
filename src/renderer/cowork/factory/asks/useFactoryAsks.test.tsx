@@ -1,4 +1,5 @@
-import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ASK_MORE_TIME_PATH } from '../../../../shared/factory-contract';
@@ -7,6 +8,8 @@ import { type FactoryAsk, type FactoryAskSnapshot } from './types';
 import { AskAnswerRefused, postFactoryAnswer, useFactoryAsks } from './useFactoryAsks';
 import { FactoryAskCards } from './FactoryAskCards';
 import type { ShownChecks } from '../start/useHostedPreflight';
+import { createSendQueueStore, SendQueueStoreProvider } from '../queue/sendQueueStore';
+import type { FactorySendQueueBridge } from '../../../../shared/factory-send-queue';
 
 const hostedLaunch = vi.hoisted(() => vi.fn());
 vi.mock('../../../platform/host', async importActual => ({
@@ -1201,4 +1204,87 @@ it('closes a Codex engine ask and an Anton ask a restart withdrew as Cowork rest
   await waitFor(() => expect(screen.getAllByText(/· Cowork restarted$/)).toHaveLength(2));
   expect(screen.getByRole('heading', { name: 'Anton asked: Which database?' })).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull();
+});
+
+describe("a Claude Code agent's own plan", () => {
+  const plan: FactoryAsk = { ...open, ask_id: 'plan-1', kind: 'plan_review', source: 'hook', harness: 'claude_code', grant: null,
+    handoff: null, summary: 'ExitPlanMode', plan: 'Retry the sync job on network errors.' };
+  /* Desktop main's send queue, as the window's type IPC answers. */
+  function queue() {
+    const bridge = {
+      type: vi.fn<FactorySendQueueBridge['type']>(), act: vi.fn<FactorySendQueueBridge['act']>(),
+      snapshot: vi.fn(async () => ({ queues: [], returned: [] })), onChanged: () => () => {},
+    };
+    return { bridge, store: createSendQueueStore(bridge) };
+  }
+  function answering(row: FactoryAsk) {
+    let current = snapshot([row]);
+    vi.mocked(authFetch).mockImplementation(async (_url, init) => {
+      if (init?.method !== 'POST') return json(current);
+      current = snapshot([], 13);
+      return json({ ask_id: row.ask_id, state: 'answered', sent_at: null });
+    });
+  }
+  function Views() {
+    const { asks, answer } = useFactoryAsks('one');
+    return <>
+      <section aria-label="Work item page"><FactoryAskCards asks={asks} onAnswer={answer} onOpenTerminal={vi.fn()} /></section>
+      <section aria-label="Agent page"><FactoryAskCards inAgentView asks={asks} onAnswer={answer} onOpenTerminal={vi.fn()} /></section>
+    </>;
+  }
+
+  it('types the input added to Approve plan into the agent’s Terminal after the receipt: Chat’s box for a work item’s agent, the panel’s for the coordinator', async () => {
+    const { bridge, store } = queue();
+    bridge.type.mockResolvedValue({ kind: 'queued', id: 'rec_' + 'a'.repeat(32), agentName: 'Build', reason: 'needs_you' });
+    answering(plan);
+    const view = renderHook(() => useFactoryAsks('one'), { wrapper: ({ children }) =>
+      <SendQueueStoreProvider value={store}>{children}</SendQueueStoreProvider> });
+    await openStream();
+    await waitFor(() => expect(view.result.current.asks).toHaveLength(1));
+    await act(() => view.result.current.answer(plan.ask_id, { decision: 'plan_accepted', note: 'Run the migration first.' }));
+    const posted = vi.mocked(authFetch).mock.calls.findIndex(([, init]) => init?.method === 'POST');
+    expect(JSON.parse(String(vi.mocked(authFetch).mock.calls[posted][1]!.body))).toEqual(
+      { decision: 'plan_accepted', note: 'Run the migration first.' });
+    expect(bridge.type).toHaveBeenCalledExactlyOnceWith({ sessionId: 's1', box: 'chat_view', text: 'Run the migration first.' });
+    /* A queued send is a send: nothing shows. */
+    expect(view.result.current.asks.every(ask => !ask.untypedNote)).toBe(true);
+    view.unmount();
+
+    const coordinator = { ...plan, ask_id: 'plan-2', work_item_id: null, session_id: 'coordinator-1' };
+    answering(coordinator);
+    const panel = renderHook(() => useFactoryAsks('two'), { wrapper: ({ children }) =>
+      <SendQueueStoreProvider value={store}>{children}</SendQueueStoreProvider> });
+    await openStream(1);
+    await waitFor(() => expect(panel.result.current.asks).toHaveLength(1));
+    await act(() => panel.result.current.answer(coordinator.ask_id, { decision: 'plan_accepted', note: 'Ask Review next.' }));
+    expect(bridge.type).toHaveBeenLastCalledWith({ sessionId: 'coordinator-1', box: 'dock', text: 'Ask Review next.' });
+  });
+
+  it('types nothing for Keep planning or for Approve plan without input', async () => {
+    const { bridge, store } = queue();
+    answering(plan);
+    const view = renderHook(() => useFactoryAsks('one'), { wrapper: ({ children }) =>
+      <SendQueueStoreProvider value={store}>{children}</SendQueueStoreProvider> });
+    await openStream();
+    await waitFor(() => expect(view.result.current.asks).toHaveLength(1));
+    await act(() => view.result.current.answer(plan.ask_id, { decision: 'send_back', note: 'Split the parser change out.' }));
+    answering(plan);
+    await act(() => view.result.current.answer(plan.ask_id, { decision: 'plan_accepted' }));
+    expect(bridge.type).not.toHaveBeenCalled();
+  });
+
+  it('shows the input it couldn’t type, and why, in both copies of the card', async () => {
+    const { bridge, store } = queue();
+    bridge.type.mockResolvedValue({ kind: 'refused', refusal: 'no_agent' });
+    answering(plan);
+    render(<SendQueueStoreProvider value={store}><Views /></SendQueueStoreProvider>);
+    await openStream();
+    const agentPage = within(await screen.findByRole('region', { name: 'Agent page' }));
+    await userEvent.type(await agentPage.findByRole('textbox', { name: 'Add your input (optional)' }), 'Run the migration first.');
+    await userEvent.click(agentPage.getByRole('button', { name: 'Approve plan' }));
+    await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(2));
+    expect(bridge.type).toHaveBeenCalledExactlyOnceWith({ sessionId: 's1', box: 'chat_view', text: 'Run the migration first.' });
+    expect(screen.getAllByDisplayValue('Run the migration first.')).toHaveLength(2);
+    for (const alert of screen.getAllByRole('alert')) expect(alert).toHaveTextContent(/didn’t type your input into its Terminal/);
+  });
 });

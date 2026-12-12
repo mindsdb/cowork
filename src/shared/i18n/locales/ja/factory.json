@@ -421,6 +421,22 @@
       "moreTimeFailed": "Coworkは時間を延長できませんでした。",
       "expiredQuestion": "{time}に期限切れ · Antonに回答がなかったことが通知されました",
       "expiredApproval": "{time}に期限切れ · Antonは変更なしで続行しました"
+    },
+    "questionCount": "{count, plural, other {# 件の質問}}",
+    "plan": {
+      "keepPlanning": "計画を続ける",
+      "approveFix": "修正プランを承認",
+      "fixQuestion": "{agent}の修正プランを承認しますか？",
+      "questionNoAgent": "プランを承認しますか？",
+      "ready": "{agent}のプランができました",
+      "fixReady": "{agent}の修正プランができました",
+      "readyNoAgent": "プランができました",
+      "effort": "ビルドの推論の強度: {effort}",
+      "input": "補足を入力（任意）",
+      "keys": "Tab でボタン間を移動 · Esc で回答せずに閉じます",
+      "openPlan": "プランを開く",
+      "waiting": "{time} 待機中",
+      "noteNotTyped": "{agent}はプランの承認を受け取りましたが、Cowork は補足をターミナルに入力しませんでした。"
     }
   },
   "reader": {

@@ -381,6 +381,22 @@
       "moreTimeFailed": "Cowork konnte keine zusätzliche Zeit hinzufügen.",
       "expiredQuestion": "Um {time} abgelaufen · Anton hat erfahren, dass keine Antwort kam",
       "expiredApproval": "Um {time} abgelaufen · Anton hat ohne die Änderung weitergemacht"
+    },
+    "questionCount": "{count, plural, one {# Frage} other {# Fragen}}",
+    "plan": {
+      "keepPlanning": "Weiter planen",
+      "approveFix": "Korrekturplan genehmigen",
+      "fixQuestion": "Korrekturplan von {agent} genehmigen?",
+      "questionNoAgent": "Plan genehmigen?",
+      "ready": "Der Plan von {agent} ist fertig",
+      "fixReady": "Der Korrekturplan von {agent} ist fertig",
+      "readyNoAgent": "Ein Plan ist fertig",
+      "effort": "Aufwand für den Build: {effort}",
+      "input": "Ihre Ergänzung (optional)",
+      "keys": "Mit Tab wechseln Sie zwischen den Schaltflächen · Esc schließt es ohne Antwort",
+      "openPlan": "Plan öffnen",
+      "waiting": "Wartet seit {time}",
+      "noteNotTyped": "{agent} hat Ihre Freigabe für den Plan, aber Cowork hat Ihre Ergänzung nicht in sein Terminal eingegeben."
     }
   },
   "reader": {

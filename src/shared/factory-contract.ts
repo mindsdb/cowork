@@ -399,6 +399,11 @@ export const GO_CHECK_TIMEOUT_SECONDS = 15;
    it (claude_below_2_1_337). */
 export const CLAUDE_CODE_INBOX_ANSWERS_VERSION = '2.1.337';
 
+/* Mirrored in cowork-server's cowork/factory/contract.py. The most code
+   points in the input a person adds to a Claude Code agent's own plan, with
+   Keep planning or Approve plan (PlanAnswer in cowork/factory/ask_answers.py). */
+export const PLAN_NOTE_MAX_CHARS = 4_000;
+
 /* Mirrored in cowork-server's cowork/factory/contract.py. Whether the launch
    writes Cowork's telemetry block into the session's settings.json (cowork)
    or leaves it out because the user already exports telemetry (user_exporter). */

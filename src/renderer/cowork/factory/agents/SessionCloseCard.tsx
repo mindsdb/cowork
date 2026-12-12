@@ -9,7 +9,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import { DecisionTray } from '../../code/DecisionTray';
-import { sessionCloseName, sessionCloseTitle, type SessionCloseAgent } from '../asks/askHeading';
+import { sessionCloseName, sessionCloseTitle, type AskAgentRow } from '../asks/askHeading';
 import type { FactoryAsk } from '../asks/types';
 import { keepRunning } from './agentsRequests';
 import { EndAgentBody, useCloseCheck, useEndAgent } from './EndAgentConfirm';
@@ -19,7 +19,7 @@ export interface SessionCloseCardProps {
   ask: FactoryAsk;
   /* The agent's row, when the caller knows it: the card names the agent by
      its kind. Without it, the card names the ask's agent_name. */
-  agent?: SessionCloseAgent;
+  agent?: AskAgentRow;
   workItem?: string;
   /* Only the visible view announces when the same ask appears in several tabs. */
   announce?: boolean;

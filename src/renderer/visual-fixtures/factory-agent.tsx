@@ -12,6 +12,10 @@ import { FactoryProjectExtraFoldersRow } from '../cowork/factory/projectSettings
 import { EXTRA_FOLDER_REFUSAL_CODES, type ExtraFolderRefusalCode } from '../../shared/factory-contract';
 import { useTranslation } from '../lib/i18n';
 import type { LaunchCheck } from '../../shared/factory-launch-checks';
+import { FactoryAskCards } from '../cowork/factory/asks/FactoryAskCards';
+import type { FactoryAsk } from '../cowork/factory/asks/types';
+import type { AskAgentRow } from '../cowork/factory/asks/askHeading';
+import { agent, ask, snapshot, workItem } from '../cowork/factory/inbox/inboxFixtures';
 
 /* A hosted Claude Code agent's page, and the checks and refusals the Start
    box and the next-agent ask show. The fixture’s bridge supplies a recorded
@@ -22,8 +26,12 @@ import type { LaunchCheck } from '../../shared/factory-launch-checks';
    agent in its tab's header, ?case=codex-trust a Codex tab's trust step,
    ?case=checks the checks and refusals, a missing extra folder's included,
    ?case=extra-folders Project settings' Extra folders row in each state of
-   R12-ExtraFolders (a capture picks, removes and saves to reach them), and
-   ?theme=dark the dark pass. */
+   R12-ExtraFolders (a capture picks, removes and saves to reach them),
+   ?case=plan Build's own plan in full above its Terminal (R14-AgentTerm),
+   ?case=fix-plan Review's fix plan there, ?case=plan-cards a Claude Code
+   agent's own plan and question cards alone: in full, as a work item's line,
+   at the narrowest width, for Review, after a restart and with input that
+   didn't type, and ?theme=dark the dark pass. */
 
 const params = new URLSearchParams(window.location.search);
 document.body.dataset.theme = params.get('theme') === 'dark' ? 'dark' : 'light';
@@ -93,6 +101,90 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   return Response.json({ project_id: state.id, folders });
 };
 
+/* A Claude Code agent's own plan, as its ExitPlanMode hook opens it: long
+   enough to scroll. */
+const PLAN = `## Retry the sync job on network errors
+
+The sync job fails the whole run on one dropped connection. Retry the fetch, and make the write safe to repeat.
+
+### Steps
+
+1. Wrap \`fetchPage()\` in a retry with exponential backoff: wait 1, 2 and 4 s between three tries.
+2. Stop on a **4xx**, so a bad request fails at once instead of three times.
+3. Make the row write an upsert on the record id, so a retried page writes each row once.
+4. Log each retry at \`warn\` with the attempt number and the status.
+
+### Tests
+
+- A timeout, then a success on the second try.
+- A 503 three times, which fails the run with the last error.
+- A 400, which fails at once without a retry.
+- A retried page whose rows were half written, which ends with one row per record.
+
+### Out of scope
+
+- The scheduler's own retries, which stay as they are.
+- Alerting, which the on-call runbook covers.`;
+const FIX_PLAN = `## Handle the empty Set-Cookie header
+
+- Treat an empty header as no cookie, not as a malformed one.
+- Add a test for the third timeout.`;
+const opened = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+const ITEM = workItem(12, { title: 'Add retry to the sync job' });
+const planAsk = (fields: Partial<FactoryAsk> = {}): FactoryAsk => ask('plan-12', {
+  kind: 'plan_review', source: 'hook', harness: 'claude_code', handoff: null, session_id: fixtureAgent.sessionId,
+  agent_name: fixtureAgent.name, work_item_id: ITEM.id, summary: 'ExitPlanMode', plan: PLAN, opened_at: opened(2), opened_seq: 9,
+  storeEpoch: 1, ...fields,
+});
+const questionAsk = (fields: Partial<FactoryAsk> = {}): FactoryAsk => ask('question-12', {
+  kind: 'question', source: 'hook', harness: 'claude_code', session_id: fixtureAgent.sessionId, agent_name: fixtureAgent.name,
+  work_item_id: ITEM.id, summary: 'AskUserQuestion', opened_at: opened(3), opened_seq: 8, storeEpoch: 1,
+  questions: [{ text: 'Back off exponentially, or retry every 30 seconds?', multi_select: false, is_other: true, options: [
+    { label: 'Exponential', description: 'Wait 1, 2 and 4 s between three tries.' },
+    { label: 'Every 30 s', description: 'Simpler, but a long outage takes three full waits.' }] }],
+  ...fields,
+});
+const buildRow: AskAgentRow = { name: 'build-12', flow_agent: 'build', pick: { model: 'claude-opus-5-5', effort: 'xhigh' } };
+const reviewRow: AskAgentRow = { name: 'review-12', flow_agent: 'review', pick: { model: 'claude-opus-5-5', effort: 'high' } };
+const noop = () => {};
+const answerNothing = async () => {};
+
+/* The cards alone, each at the width a view gives it. */
+function PlanCards() {
+  const frame = (label: string, width: number, asks: FactoryAsk[], row = buildRow, inAgentView = true) =>
+    <section key={label} data-state={label} style={{ display: 'grid', gap: 6, width, alignContent: 'start' }}>
+      <p className="font-body text-xs text-ink-3 m-0">{label} · {width}px</p>
+      <FactoryAskCards asks={asks} inAgentView={inAgentView} agentRow={() => row} workItemTitle={() => ITEM.title}
+        onAnswer={answerNothing} onOpenTerminal={noop} onOpenAgent={noop} />
+    </section>;
+  return <main data-shot="plan-cards" style={{ display: 'flex', flexWrap: 'wrap', gap: 24, padding: 30, alignItems: 'start' }}>
+    {frame('1 · Agent page: the plan in full', 680, [planAsk()])}
+    {frame('2 · Work item page: the plan as its line', 680, [planAsk()], buildRow, false)}
+    {frame('3 · Review: the fix plan as its line', 680, [planAsk({ plan: FIX_PLAN, opened_at: opened(34) })], reviewRow, false)}
+    {frame('4 · Review: the fix plan in full', 680, [planAsk({ plan: FIX_PLAN })], reviewRow)}
+    {frame('5 · Narrowest: the plan in full', 300, [planAsk()])}
+    {frame('6 · Narrowest: the line', 300, [planAsk()], buildRow, false)}
+    {frame('7 · Coordinator panel: its own plan', 360, [planAsk({ work_item_id: null, plan: FIX_PLAN })],
+      { name: 'coord-1', flow_agent: 'coordinator', pick: { model: null, effort: 'high' } })}
+    {frame('8 · After a sidecar restart: Terminal only', 680, [planAsk({ answerable_in: ['tab'] })], buildRow, false)}
+    {frame('9 · Approved, input not typed', 680, [planAsk({ state: 'answered', decision: 'plan_accepted',
+      untypedNote: { note: 'Run the migration before the deploy.', outcome: { kind: 'refused', refusal: 'no_agent' } } })])}
+    {frame('10 · A question: one click answers', 680, [questionAsk()], buildRow, false)}
+    {frame('11 · Two questions: Send answer', 680, [questionAsk({ questions: [questionAsk().questions[0],
+      { text: 'Which branches?', multi_select: true, is_other: true,
+        options: [{ label: 'main', description: null }, { label: 'release', description: null }] }] })], buildRow, false)}
+    {frame('12 · Narrowest: a question', 300, [questionAsk()], buildRow, false)}
+  </main>;
+}
+
+/* Build's or Review's page, with its own plan waiting above the Terminal. */
+const planPage = fixtureAgent.flowAgent === 'build' || fixtureAgent.flowAgent === 'review' ? snapshot({
+  work_items: [ITEM],
+  sessions: [agent(fixtureAgent.sessionId, ITEM.id, { ...(fixtureAgent.flowAgent === 'review' ? reviewRow : buildRow),
+    group: 'needs_you', state: 'needs_you', state_since: opened(2) })],
+}) : null;
+const planCards = fixtureAgent.flowAgent === 'review' ? [planAsk({ plan: FIX_PLAN })] : [planAsk()];
+
 function ExtraFolderStates() {
   return <FactoryProjectSettingsProvider connections={[]} defaultEngineId="" defaultModel="" models={[]} modelMeta={{}}
     skillScopeKey="fixture" onOpenConnectors={() => {}} onOpenSkills={() => {}}>
@@ -107,7 +199,7 @@ function ExtraFolderStates() {
   </FactoryProjectSettingsProvider>;
 }
 
-const page = params.get('case') === 'setup' ? (
+const page = params.get('case') === 'plan-cards' ? <PlanCards /> : params.get('case') === 'setup' ? (
   <main style={{ padding: 24, maxWidth: 560 }} data-shot="setup-failure">
     <LaunchRefusalNote agent="Start work" harness="claude_code" refusal={{ code: 'setup_failed', output: 'Repository setup exited with code 1.', timedOut: false }}
       onRetry={() => {}} onStartAnyway={() => {}} />
@@ -138,11 +230,12 @@ const page = params.get('case') === 'setup' ? (
     </FactoryProjectSettingsProvider>
   </main>
 ) : (
-  <main data-shot={params.get('case') === 'exited-alone' ? 'agent-exited-alone' : params.get('case') === 'codex-trust' ? 'agent-codex-trust' : 'agent-page'}
-    style={{ height: 620, width: 1100, display: 'flex', border: '1px solid var(--line)' }}>
+  <main data-shot={params.get('case') === 'exited-alone' ? 'agent-exited-alone' : params.get('case') === 'codex-trust' ? 'agent-codex-trust'
+    : planPage ? 'agent-' + params.get('case') : 'agent-page'}
+    style={{ height: planPage ? '100vh' : 620, width: 1100, display: 'flex', border: '1px solid var(--line)' }}>
     <FactoryAgentTab sessionId={fixtureAgent.sessionId} section="terminal" active receipt={fixtureAgent}
-      inbox={{ load: { snapshot: null, loading: false, stale: false, failed: false, syncedAt: null, retry() {} },
-        latest: [], asks: [], answer: async () => undefined }} onBack={() => {}} onOutcome={() => {}} />
+      inbox={{ load: { snapshot: planPage, loading: false, stale: false, failed: false, syncedAt: null, retry() {} },
+        latest: [], asks: planPage ? planCards : [], answer: async () => undefined }} onBack={() => {}} onOutcome={() => {}} />
   </main>
 );
 

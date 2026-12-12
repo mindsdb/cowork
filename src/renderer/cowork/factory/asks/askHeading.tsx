@@ -10,7 +10,7 @@ import { currentLocale } from '../../../lib/i18n';
 import { agentTitle } from '../agents/agentsLabels';
 import type { InboxAgent } from '../inbox/inboxModel';
 import type { Translate } from '../inbox/inboxLabels';
-import { isAntonAsk, type FactoryAsk } from './types';
+import { isAntonAsk, isHookPlan, isHookQuestion, type FactoryAsk } from './types';
 
 function usableDetails(values: string[]) {
   return values.length > 0 && values.every(value => value.trim() && !value.includes('[redacted]') && !value.includes('[truncated]'));
@@ -103,8 +103,44 @@ export interface AskHeadings {
      next agent. */
   next: string | null;
   /* The question the card asks: the grant's, Approve plan's while the plan
-     shows, or Anton's, else the summary. */
+     shows or on a Claude Code agent's own plan, Anton's, a Claude Code
+     agent's own question, else the summary. */
   question: ReactNode;
+}
+
+/* What a card reads of its agent's row: its kind, which names a request to
+   end and a plan's buttons, and its picks, whose effort a plan's card shows. */
+export type AskAgentRow = Pick<InboxAgent, 'name' | 'flow_agent'> & { pick?: InboxAgent['pick'] };
+
+/* The words of a Claude Code agent's own plan (isHookPlan), by the asking
+   agent's row. Review's ExitPlanMode is its Fix plan step, so Review's plan
+   reads as a fix plan. Without the row they name no agent. */
+export interface HookPlanWords {
+  /* "Build's plan is ready": the work item's line, and the Needs you row. */
+  ready: string;
+  /* "Approve Build's plan?": the full card's question. */
+  question: string;
+  /* "Approve plan", or "Approve fix plan" at Review. */
+  approve: string;
+}
+
+export function hookPlanWords(t: Translate, agent: AskAgentRow | undefined): HookPlanWords {
+  if (!agent) return { ready: t('asks.plan.readyNoAgent'), question: t('asks.plan.questionNoAgent'), approve: t('handoff.approvePlan') };
+  const name = agentTitle(t, agent);
+  const fix = agent.flow_agent === 'review';
+  return {
+    ready: t(fix ? 'asks.plan.fixReady' : 'asks.plan.ready', { agent: name }),
+    question: t(fix ? 'asks.plan.fixQuestion' : 'handoff.approvePlanQuestion', { agent: name }),
+    approve: t(fix ? 'asks.plan.approveFix' : 'handoff.approvePlan'),
+  };
+}
+
+/* A Claude Code agent's own question names its tool in the summary, so the
+   card asks its one question's text, or counts several. A form an MCP server
+   asks for keeps the summary, which names the server. */
+function hookQuestionHeading(ask: FactoryAsk, t: Translate): string | null {
+  if (!isHookQuestion(ask) || ask.questions.length === 0) return null;
+  return ask.questions.length === 1 ? ask.questions[0].text : t('asks.questionCount', { count: ask.questions.length });
 }
 
 /**
@@ -112,7 +148,7 @@ export interface AskHeadings {
  * the Inbox row that repeats the card's first heading (`next`, else
  * `question`) reads what the card shows.
  */
-export function askHeadings(ask: FactoryAsk, t: Translate): AskHeadings {
+export function askHeadings(ask: FactoryAsk, t: Translate, agent?: AskAgentRow): AskHeadings {
   const writer = (flowAgent: string) => t('writers.' + flowAgent, { ns: 'factoryLibrary' });
   const handoff = ask.handoff;
   const ended = handoff?.kind === 'ended' ? t('handoff.ended', { agent: writer(handoff.flow_agent) }) : null;
@@ -124,32 +160,32 @@ export function askHeadings(ask: FactoryAsk, t: Translate): AskHeadings {
   return {
     ended, summary, asked, anton, grant,
     next: proposed ? t('handoff.startNext', { agent: writer(proposed.flow_agent) }) : null,
-    question: grant || (handoff && showsPlan(ask) ? t('handoff.approvePlanQuestion', { agent: writer(handoff.flow_agent) }) : anton ?? summary),
+    question: grant || (handoff && showsPlan(ask) ? t('handoff.approvePlanQuestion', { agent: writer(handoff.flow_agent) })
+      : isHookPlan(ask) ? hookPlanWords(t, agent).question : anton ?? hookQuestionHeading(ask, t) ?? summary),
   };
 }
 
-/* What a request to end an agent reads of the agent's row to name it. */
-export type SessionCloseAgent = Pick<InboxAgent, 'name' | 'flow_agent'>;
-
 /* The agent a request to end names: by its kind when the caller knows its
    row, else by the ask's agent_name. */
-export function sessionCloseName(t: Translate, ask: FactoryAsk, agent: SessionCloseAgent | undefined): string {
+export function sessionCloseName(t: Translate, ask: FactoryAsk, agent: AskAgentRow | undefined): string {
   return agent ? agentTitle(t, agent) : ask.agent_name ?? '';
 }
 
 /* End agent's question on an agent's request to end, "End Build?". */
-export function sessionCloseTitle(t: Translate, ask: FactoryAsk, agent: SessionCloseAgent | undefined): string {
+export function sessionCloseTitle(t: Translate, ask: FactoryAsk, agent: AskAgentRow | undefined): string {
   return t('end.title', { ns: 'factoryAgents', name: sessionCloseName(t, ask, agent) });
 }
 
 /**
  * The first heading of `ask`'s card: End agent's question on a request to end
- * an agent (SessionCloseCard), else "Start Review?" over a proposed next
- * agent, else the question (FactoryAskCard). FactoryAskCards picks the card by
- * the same kind, so a kind that gets its own card changes both.
+ * an agent (SessionCloseCard), "Build's plan is ready" on a Claude Code
+ * agent's own plan, as the work item's line reads, else "Start Review?" over a
+ * proposed next agent, else the question (FactoryAskCard). FactoryAskCards
+ * picks the card by the same kind, so a kind that gets its own card changes both.
  */
-export function askCardHeading(ask: FactoryAsk, agent: SessionCloseAgent | undefined, t: Translate): ReactNode {
+export function askCardHeading(ask: FactoryAsk, agent: AskAgentRow | undefined, t: Translate): ReactNode {
   if (ask.kind === 'session_close') return sessionCloseTitle(t, ask, agent);
-  const { next, question } = askHeadings(ask, t);
+  if (isHookPlan(ask)) return hookPlanWords(t, agent).ready;
+  const { next, question } = askHeadings(ask, t, agent);
   return next ?? question;
 }

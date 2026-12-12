@@ -3,7 +3,9 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { MAX_INPUT_SPANS, type WindowSpan } from './factory-input';
-import { RULE_KINDS, type AskAnswer, type AskOption, type AskQuestion, type RuleItem, type MemoryChange } from '../renderer/cowork/factory/asks/types';
+import {
+  RULE_KINDS, type AskAnswer, type AskOption, type AskQuestion, type PlanAnswer, type QuestionReply, type RuleItem, type MemoryChange,
+} from '../renderer/cowork/factory/asks/types';
 import english from './i18n/locales/en/factory.json';
 import { readSubmitVectors, SUBMIT_VECTORS_FILE } from '../../tests/helpers/claudeSubmitVectors';
 import { promptDigest, submittedText } from './claude-submit-text';
@@ -74,6 +76,7 @@ import {
   LIBRARY_MAX_BODY_BYTES,
   FACTORY_REDIRECTS_PATH,
   CLAUDE_CODE_INBOX_ANSWERS_VERSION,
+  PLAN_NOTE_MAX_CHARS,
   ANSWER_REFUSALS,
   ANSWER_SOURCE_HEADER,
   ANSWER_SOURCE_INBOX,
@@ -1422,6 +1425,39 @@ describe('the factory launch contract with the sidecar', () => {
     expect(JSON.parse(output)).toEqual([Object.keys(question).sort(), Object.keys(option).sort()]);
   }, 30_000);
 
+  /* Every body a Claude Code agent's own plan and question card sends, as
+     the sidecar's PlanAnswer and QuestionAnswer read them, and the notes the
+     plan's models refuse. The bound counts code points on both sides. */
+  it.skipIf(!sidecar)("takes the plan and question cards' bodies in the paired sidecar, and refuses the notes it refuses", () => {
+    const emoji = '\u{1F33F}';
+    const plans = [
+      { decision: 'plan_accepted' }, { decision: 'plan_accepted', note: 'Run the migration first.' },
+      { decision: 'send_back' }, { decision: 'send_back', note: 'Split the parser change out.' },
+      { decision: 'send_back', note: emoji.repeat(PLAN_NOTE_MAX_CHARS) },
+    ] satisfies PlanAnswer[];
+    const refused = [
+      { decision: 'send_back', note: emoji.repeat(PLAN_NOTE_MAX_CHARS + 1) }, { decision: 'plan_accepted', note: '   ' },
+      { decision: 'plan_accepted', note: 'a\u0000b' },
+    ] satisfies PlanAnswer[];
+    const replies: QuestionReply[] = [{ index: 0, values: ['streaming'], text: null }, { index: 1, values: [], text: 'typed answer' },
+      { index: 2, values: ['a', 'b'], text: null }];
+    const question = { answers: replies } satisfies AskAnswer;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from pydantic import ValidationError',
+      'from cowork.factory.ask_answers import PlanAnswer, QuestionAnswer',
+      'from cowork.factory.contract import PLAN_NOTE_MAX_CHARS',
+      'plans, refused, question = json.load(sys.stdin)',
+      'def refuses(body):',
+      '    try: PlanAnswer.model_validate(body)',
+      '    except ValidationError: return True',
+      '    return False',
+      'print(json.dumps([PLAN_NOTE_MAX_CHARS, [PlanAnswer.model_validate(body).model_dump(exclude_unset=True) for body in plans],',
+      '    [refuses(body) for body in refused], QuestionAnswer.model_validate(question).model_dump()]))',
+    ].join('\n')], { input: JSON.stringify([plans, refused, question]), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([PLAN_NOTE_MAX_CHARS, plans, refused.map(() => true), question]);
+  }, 30_000);
+
   it('pins the --permission-mode values a go can pick', () => {
     expect(PERMISSION_MODE_FLAGS).toEqual(['default', 'acceptEdits', 'plan', 'auto', 'dontAsk', 'bypassPermissions']);
     expect(FLOW_AGENTS).toEqual(['start_work', 'build', 'review', 'debug', 'answer', 'pr_review', 'coordinator']);
@@ -1437,6 +1473,7 @@ describe('the factory launch contract with the sidecar', () => {
     expect(PLUGIN_SKILLS_MAX).toBe(32);
     expect([GO_CHECK_BUDGET_SECONDS, GO_CHECK_TIMEOUT_SECONDS]).toEqual([10, 15]);
     expect(CLAUDE_CODE_INBOX_ANSWERS_VERSION).toBe('2.1.337');
+    expect(PLAN_NOTE_MAX_CHARS).toBe(4_000);
   });
 
   it('pins the session files the sidecar reads, and the tools that ask', () => {

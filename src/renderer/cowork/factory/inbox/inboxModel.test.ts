@@ -506,6 +506,16 @@ describe("the asks only a Claude Code agent's Terminal shows", () => {
     ])).toEqual(['permission', 'tab-question', 'plan']);
   });
 
+  it("takes each question and plan the agent's hook opened, which the Inbox may answer too", () => {
+    expect(ids([
+      own('hook-question', { kind: 'question', source: 'hook', harness: 'claude_code', answerable_in: ['inbox', 'tab'] }),
+      own('hook-plan', { kind: 'plan_review', source: 'hook', harness: 'claude_code', handoff: null, plan: 'Retry', answerable_in: ['inbox', 'tab'] }),
+      own('hook-plan-restarted', { kind: 'plan_review', source: 'hook', harness: 'claude_code', handoff: null, plan: 'Retry', answerable_in: ['tab'] }),
+      own('sidecar-plan', { kind: 'plan_review', source: 'sidecar', answerable_in: ['inbox', 'tab'],
+        handoff: { kind: 'plan', flow_agent: 'build', report_written: false } }),
+    ])).toEqual(['hook-question', 'hook-plan', 'hook-plan-restarted']);
+  });
+
   it("leaves out another store's, another project's, another work item's and another harness's asks", () => {
     expect(ids([
       own('older-store', { storeEpoch: 0 }),
@@ -548,6 +558,12 @@ describe("the asks an agent's page shows above its Terminal", () => {
     const { prompts, cards } = agentPageAsks(asks, { ...scope, terminalOnly: false });
     expect(prompts).toEqual([]);
     expect(cards.map(row => row.ask_id)).toEqual(['sign-off', 'page-question']);
+  });
+
+  it("shows its own hook question and plan above its Terminal, answerable there or in the Inbox", () => {
+    const hook = [own('hook-question', { kind: 'question', source: 'hook', harness: 'claude_code', answerable_in: ['inbox', 'tab'] }),
+      own('hook-plan', { kind: 'plan_review', source: 'hook', harness: 'claude_code', handoff: null, plan: 'Retry', answerable_in: ['inbox', 'tab'] })];
+    expect(agentPageAsks(hook, scope).prompts.map(row => row.ask_id)).toEqual(['hook-question', 'hook-plan']);
   });
 
   it("shows no terminal prompt before the agent's row arrives", () => {

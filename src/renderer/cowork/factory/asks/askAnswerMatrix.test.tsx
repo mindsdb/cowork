@@ -72,11 +72,39 @@ const fixtures: Record<string, FactoryAsk> = {
   antonSent: { ...antonQuestion, sent_at: base.opened_at },
   antonDisconnected: { ...antonQuestion, disconnected: true },
   antonExpired: { ...antonQuestion, state: 'expired', closed_at: '2026-12-01T10:29:30Z' },
+  /* As cowork-server's Claude Code hooks open them: AskUserQuestion's
+     questions and ExitPlanMode's plan, answerable in the Inbox on a Claude
+     Code that takes an answer from it, and in the Terminal alone otherwise
+     or after the sidecar restarts. */
+  ...hookFixtures(),
 };
+
+function hookFixtures(): Record<string, FactoryAsk> {
+  const hookQuestion: FactoryAsk = { ...base, kind: 'question', source: 'hook', grant: null, summary: 'AskUserQuestion',
+    questions: [{ text: 'Back off exponentially, or retry every 30 seconds?', options: options('Exponential', 'Every 30 s'),
+      multi_select: false, is_other: true }] };
+  const hookPlan: FactoryAsk = { ...base, kind: 'plan_review', source: 'hook', grant: null, summary: 'ExitPlanMode', handoff: null,
+    plan: '# Retry the sync job\n\n- Wait 1, 2 and 4 s between three tries.' };
+  const coordinatorPlan: FactoryAsk = { ...hookPlan, work_item_id: null, session_id: 'coordinator-1' };
+  return {
+    hookQuestion,
+    hookQuestionTabOnly: { ...hookQuestion, answerable_in: ['tab'] },
+    hookMultiQuestion: { ...hookQuestion, questions: [hookQuestion.questions[0],
+      { text: 'Which branches?', options: options('main', 'release'), multi_select: true, is_other: true }] },
+    hookQuestionSent: { ...hookQuestion, sent_at: base.opened_at },
+    hookPlan,
+    hookPlanTabOnly: { ...hookPlan, answerable_in: ['tab'] },
+    hookPlanSent: { ...hookPlan, sent_at: base.opened_at },
+    hookPlanDisconnected: { ...hookPlan, disconnected: true },
+    hookPlanAccepted: { ...hookPlan, state: 'answered', decision: 'plan_accepted' },
+    coordinatorPlan,
+    coordinatorQuestion: { ...hookQuestion, work_item_id: null, session_id: 'coordinator-1' },
+  };
+}
 
 const ANSWERS = ['Allow once', 'Deny', 'Allow and remember', 'Send answer', 'Exponential', 'Every 30 s', 'left', 'right',
   'Approve plan', 'Sign off', 'Send back', 'Rerun', 'Start', 'Not now', 'Open Terminal', 'Open the agent',
-  'Postgres', 'MySQL', 'Approve', 'More time'];
+  'Postgres', 'MySQL', 'Approve', 'More time', 'Keep planning', 'Open the plan', 'Approve fix plan'];
 
 /* Each offered answer, with "off" when it shows but can't be clicked. */
 function answers(ask: FactoryAsk): string[] {
@@ -120,6 +148,18 @@ describe('the answers each ask card offers', () => {
     antonSent: ['Send answer (off)', 'More time (off)'],
     antonDisconnected: ['Send answer (off)', 'Postgres (off)', 'MySQL (off)', 'More time (off)'],
     antonExpired: ['Open the agent'],
+    hookQuestion: ['Send answer (off)', 'Exponential', 'Every 30 s'],
+    hookQuestionTabOnly: ['Open Terminal'],
+    hookMultiQuestion: ['Send answer (off)'],
+    hookQuestionSent: ['Send answer (off)'],
+    /* A work item's page shows a plan as its line; the agent's page shows it in full. */
+    hookPlan: ['Approve plan', 'Open the plan'],
+    hookPlanTabOnly: ['Open Terminal'],
+    hookPlanSent: ['Approve plan (off)', 'Open the plan'],
+    hookPlanDisconnected: ['Approve plan (off)', 'Open the plan'],
+    hookPlanAccepted: [],
+    coordinatorPlan: ['Approve plan', 'Open the agent', 'Keep planning'],
+    coordinatorQuestion: ['Send answer (off)', 'Exponential', 'Every 30 s'],
   }))('%s', (name, expected) => {
     expect(answers(fixtures[name])).toEqual(expected);
   });

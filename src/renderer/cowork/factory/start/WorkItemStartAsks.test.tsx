@@ -338,7 +338,7 @@ it("folds a repeated agent's question and its request to end into one card on th
   const row = agent('s1', 'wi_1', { name: 'build-1' });
   render(<WorkItemStartAsks storeKey="owner" asks={asks} answer={vi.fn()} workItemId="wi_1" projectId="p1"
     closeRequests={asks.filter(item => item.kind === 'session_close')} agentRow={sessionId => (sessionId === 's1' ? row : undefined)} />);
-  expect(screen.getAllByRole('heading', { name: 'build-1 is asking repeatedly' })).toHaveLength(1);
+  expect(screen.getAllByRole('heading', { name: 'Build is asking repeatedly' })).toHaveLength(1);
   expect(screen.queryByRole('heading', { name: 'End Build?' })).toBeNull();
 });
 

@@ -283,7 +283,12 @@ export interface ClaudeRecommendation {
   readonly harness: 'claude_code';
   readonly start: ClaudeRecommendedMode;
   /* The mode the user's go on the agent's plan moves it to, or null for an
-     agent that keeps its starting mode. */
+     agent that keeps its starting mode. The go sets `default` under "Ask in
+     the Inbox for this agent", and otherwise the mode the agent started in,
+     where plan, bypassPermissions and an unknown mode read as `default`
+     (go_mode in cowork-server's cowork/factory/claude_permission_asks.py).
+     The recommended start is plan, so the go leaves the agent in `default`
+     either way. */
   readonly afterPlanGo: ClaudeRecommendedMode | null;
 }
 
@@ -292,9 +297,9 @@ const CLAUDE_RECOMMENDATIONS = {
   answer: { start: 'plan', afterPlanGo: null },
   pr_review: { start: 'default', afterPlanGo: null },
   coordinator: { start: 'default', afterPlanGo: null },
-  build: { start: 'plan', afterPlanGo: 'acceptEdits' },
-  debug: { start: 'plan', afterPlanGo: 'acceptEdits' },
-  review: { start: 'plan', afterPlanGo: 'acceptEdits' },
+  build: { start: 'plan', afterPlanGo: 'default' },
+  debug: { start: 'plan', afterPlanGo: 'default' },
+  review: { start: 'plan', afterPlanGo: 'default' },
   build_part: { start: 'acceptEdits', afterPlanGo: null },
 } as const satisfies Record<PermissionAgent, Omit<ClaudeRecommendation, 'harness'>>;
 

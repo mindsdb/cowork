@@ -128,7 +128,18 @@ const inTranscript = (mode: string): TranscriptMode => ({ kind: 'mode', mode });
 
 describe('resumePermissionMode', () => {
   it.each([
-    /* The agent's own pick always wins. */
+    /* Plan mode the last hook reported wins over the pick and the
+       transcript, whose entry still names the mode before EnterPlanMode
+       until Claude Code's next flush: Build waits on its go after a restore. */
+    ['default', inTranscript('default'), 'plan', 'plan'],
+    ['acceptEdits', NO_MODE, 'plan', 'plan'],
+    [null, inTranscript('acceptEdits'), 'plan', 'plan'],
+    [null, UNREADABLE, 'plan', 'plan'],
+    /* After the go, the hook names the new mode while the transcript still
+       says plan, so the pick, or the transcript's rule, decides. */
+    ['default', inTranscript('plan'), 'default', 'default'],
+    [null, inTranscript('plan'), 'acceptEdits', null],
+    /* Otherwise the agent's own pick wins. */
     ['acceptEdits', inTranscript('default'), 'default', 'acceptEdits'],
     ['plan', NO_MODE, null, 'plan'],
     ['acceptEdits', UNREADABLE, null, 'acceptEdits'],

@@ -286,6 +286,42 @@ describe('the side bar', () => {
     expect(JSON.parse(String(posts[0][1]?.body))).toEqual({ answers: [{ index: 0, values: [], text: 'Compile → verify' }] });
   });
 
+  it("shows a Claude Code coordinator's own plan in full in its project, and answers it there", async () => {
+    const plan = ask('coordinator-plan', {
+      kind: 'plan_review', source: 'hook', harness: 'claude_code', session_id: 'coordinator-1', work_item_id: null, opened_seq: 40,
+      agent_name: 'coordinator-1', summary: 'ExitPlanMode', handoff: null, plan: '## Split the epic\n\nOne item per service.',
+      answerable_in: ['inbox', 'tab'],
+    });
+    const question = ask('coordinator-hook-question', {
+      kind: 'question', source: 'hook', harness: 'claude_code', session_id: 'coordinator-1', work_item_id: null, opened_seq: 41,
+      summary: 'AskUserQuestion', answerable_in: ['inbox', 'tab'],
+      questions: [{ text: 'Which milestone comes first?', options: [{ label: 'Compile', description: null },
+        { label: 'Verify', description: null }], multi_select: false, is_other: true }],
+    });
+    state = snapshot({ open_asks: [plan, question], sessions: [agent('coordinator-1', null,
+      { harness: 'claude_code', flow_agent: 'coordinator', name: 'coordinator-1' })] });
+    const original = vi.mocked(authFetch).getMockImplementation()!;
+    vi.mocked(authFetch).mockImplementation(async (url, init) => {
+      if (String(url).endsWith('/factory/asks/coordinator-plan/answer') && init?.method === 'POST') {
+        state.open_asks = state.open_asks.filter(row => row.ask_id !== plan.ask_id);
+        return json({ ask_id: plan.ask_id, state: 'answered' });
+      }
+      return original(url, init);
+    });
+    render(<Window storeKey="account-1" projectName={id => id === 'p1' ? 'Compiler' : undefined} />);
+    await openStream();
+    const section = within(await screen.findByRole('region', { name: 'Compiler' }));
+    expect(await section.findByRole('heading', { name: 'Approve Coordinator’s plan?' })).toBeVisible();
+    expect(section.getByRole('heading', { name: 'Split the epic' })).toBeVisible();
+    expect(section.getByRole('button', { name: 'Compile' })).toBeVisible();
+    const approve = section.getByRole('button', { name: 'Approve plan' });
+    await waitFor(() => expect(approve).toBeEnabled());
+    await userEvent.click(section.getByRole('button', { name: 'Keep planning' }));
+    const posts = vi.mocked(authFetch).mock.calls.filter(([, init]) => init?.method === 'POST');
+    expect(posts.map(([url, init]) => [url, JSON.parse(String(init?.body))])).toEqual([
+      ['http://localhost/api/v1/factory/asks/coordinator-plan/answer', { decision: 'send_back' }]]);
+  });
+
   it("shows the coordinator's request to end in its project, named by its kind", async () => {
     state = snapshot({ open_asks: [ask('coordinator-close', {
       kind: 'session_close', harness: 'codex_engine', session_id: 'coordinator-1', work_item_id: null, opened_seq: 40,

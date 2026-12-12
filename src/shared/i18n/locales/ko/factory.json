@@ -421,6 +421,22 @@
       "moreTimeFailed": "Cowork가 시간을 연장하지 못했습니다.",
       "expiredQuestion": "{time}에 만료됨 · Anton에게 답변이 없었다고 알렸습니다",
       "expiredApproval": "{time}에 만료됨 · Anton이 변경 없이 계속 진행했습니다"
+    },
+    "questionCount": "{count, plural, other {질문 #개}}",
+    "plan": {
+      "keepPlanning": "계속 계획하기",
+      "approveFix": "수정 계획 승인",
+      "fixQuestion": "{agent}의 수정 계획을 승인할까요?",
+      "questionNoAgent": "계획을 승인할까요?",
+      "ready": "{agent}의 계획이 준비되었습니다",
+      "fixReady": "{agent}의 수정 계획이 준비되었습니다",
+      "readyNoAgent": "계획이 준비되었습니다",
+      "effort": "빌드 추론 강도: {effort}",
+      "input": "의견 추가(선택)",
+      "keys": "Tab으로 버튼 사이를 이동 · Esc로 답하지 않고 닫기",
+      "openPlan": "계획 열기",
+      "waiting": "{time} 대기 중",
+      "noteNotTyped": "{agent}이(가) 계획 승인을 받았지만, Cowork가 입력한 의견을 터미널에 입력하지 못했습니다."
     }
   },
   "reader": {

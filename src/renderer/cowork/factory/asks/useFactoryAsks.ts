@@ -16,12 +16,14 @@ import { FACTORY_STATE_PATH } from '../health/snapshot';
 import { HARNESSES } from '../health/coverage';
 import { record } from '../health/parseHelpers';
 import { parseInboxSnapshot, type InboxSnapshot } from '../inbox/inboxModel';
+import { useSendQueueStore } from '../queue/sendQueueStore';
+import type { SendTypeOutcome } from '../../../../shared/factory-send-queue';
 import { askRoute } from './askRoute';
 import { antonAnswer, postMoreTime } from './antonAnswer';
 import {
-  askProjectionKey, askSource, hasOpeningSequence, isAgentQuestion, isAntonAsk, isEngineAsk, isPageQuestion,
+  askProjectionKey, askSource, hasOpeningSequence, isAgentQuestion, isAntonAsk, isEngineAsk, isHookPlan, isPageQuestion,
   type AntonAsk, type AskAnswer, type AskKind, type AskState, type FactoryAnswerBody, type FactoryAsk, type FactoryAskSnapshot,
-  type LaunchAnswer,
+  type LaunchAnswer, type UntypedNote,
 } from './types';
 
 interface AnswerResult {
@@ -315,6 +317,11 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
      askProjectionKey. Anton's answer route keeps no sent_at on the ask, so the
      store keeps the mark, as it keeps a moved_on mark, until the ask closes. */
   const antonSent = useRef(new Map<string, string>());
+  /* The input of each approved Claude Code plan that desktop main neither
+     typed nor queued, by askProjectionKey, so every copy of its card shows
+     the words and why, open or closed, until the store changes. */
+  const untypedNotes = useRef(new Map<string, UntypedNote>());
+  const sendQueue = useSendQueueStore();
   const showPending = useRef<() => void>(() => {});
   const store = useMemo(() => ({ key: storeKey, enabled, followInbox }), [storeKey, enabled, followInbox]);
   /* Another store starts from nothing. The reset follows the store during
@@ -389,6 +396,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
     sending.current = new Set();
     movedOn.current = new Set();
     antonSent.current = new Map();
+    untypedNotes.current = new Map();
     synchronized.current = false;
 
     function remember(map: Map<string, FactoryAsk>, ask: FactoryAsk) {
@@ -430,10 +438,14 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
           announcements.set(rowKey, announcementState);
         }
         const sentHere = antonSent.current.get(rowKey);
+        const untypedNote = untypedNotes.current.get(rowKey);
         return { ...ask, storeEpoch: epoch, announcementState, disconnected: !synchronized.current,
           submitting: sending.current.has(ask.ask_id), movedOn: movedOn.current.has(rowKey),
-          ...(sentHere && !ask.sent_at && { sent_at: sentHere }) };
-      }).concat(Array.from(terminal.values(), ask => ({ ...ask, storeEpoch: epoch, disconnected: !synchronized.current }))));
+          ...(sentHere && !ask.sent_at && { sent_at: sentHere }), ...(untypedNote && { untypedNote }) };
+      }).concat(Array.from(terminal.values(), ask => {
+        const untypedNote = untypedNotes.current.get(askProjectionKey(ask));
+        return { ...ask, storeEpoch: epoch, disconnected: !synchronized.current, ...(untypedNote && { untypedNote }) };
+      })));
     }
 
     function scheduleRefresh(rows: FactoryAsk[]) {
@@ -730,6 +742,21 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
     };
   }, [store]);
 
+  /* Types an approved plan's input through desktop main's send queue, from the
+     coordinator's panel box for the coordinator and from Chat's box for a
+     work item's agent, where words a queue gives back belong. */
+  const typePlanNote = useCallback(async (row: FactoryAsk, sessionId: string, note: string) => {
+    let outcome: SendTypeOutcome;
+    try {
+      outcome = await sendQueue.type({ sessionId, box: row.work_item_id === null ? 'dock' : 'chat_view', text: note });
+    } catch {
+      outcome = { kind: 'failed', failure: 'unavailable' };
+    }
+    if (outcome.kind !== 'refused' && outcome.kind !== 'failed') return;
+    untypedNotes.current.set(askProjectionKey(row), { note, outcome });
+    showPending.current();
+  }, [sendQueue]);
+
   const answer = useCallback(async (askId: string, body: AskAnswer, shownChecks?: ShownChecks, branch?: BranchTarget, worktree?: WorktreeTarget,
     codexCheckouts?: readonly CodexCheckout[], { source }: AnswerOptions = {}) => {
     const signal = activeAnswerSignal.current;
@@ -778,6 +805,13 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
       if (activeAnswerSignal.current !== signal) return;
       if (result.ask_id !== askId) throw new Error('Unexpected ask receipt');
       receivedAnswer.current(result, body);
+      /* The hook's allow that ends a Claude Code agent's plan mode carries no
+         words, so the input added to Approve plan types into the agent's
+         Terminal after the receipt, as the user's own words. A queued send
+         types once the agent can take it. */
+      if (opening?.session_id && isHookPlan(opening) && 'decision' in body && body.decision === 'plan_accepted' && body.note) {
+        await typePlanNote(opening, opening.session_id, body.note);
+      }
       /* The accepted click belongs to this store. The card can disappear as
          soon as its answer reaches the event stream, even before this POST
          returns. Finish the launch here, independently of card rendering. */
@@ -800,7 +834,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
         refresh.current();
       }
     }
-  }, [store]);
+  }, [store, typePlanNote]);
 
   const undoRuleSave = useCallback(async (askId: string) => {
     const signal = activeAnswerSignal.current;

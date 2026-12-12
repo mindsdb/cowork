@@ -4,6 +4,7 @@ import {
   type EnginePermissionMode, type HarnessEffort,
   type FactoryEventSource, type FlowAgent, type ProposalLaunchMode, type StartHarness,
 } from '../../../../shared/factory-contract';
+import type { SendTypeOutcome } from '../../../../shared/factory-send-queue';
 import type { StartLineHeads } from '../../../../shared/factory-start-line';
 import { HARNESSES } from '../health/coverage';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
@@ -161,6 +162,10 @@ export interface FactoryAsk {
   /** The sidecar refused an answer to this open ask as moved_on: the agent's
       own view answered first. The store keeps the mark until the ask closes. */
   movedOn?: boolean;
+  /** The input the user added to an approved Claude Code plan, when desktop
+      main neither typed nor queued it into the agent's Terminal. The store
+      keeps it, so every copy of the card says so and shows the words. */
+  untypedNote?: UntypedNote;
   disconnected?: boolean;
   /** Restore starts another stream epoch, which may reuse opening sequences. */
   storeEpoch?: number;
@@ -389,6 +394,19 @@ export function isPageQuestion(ask: FactoryAsk): boolean {
   return ask.kind === 'question' && ask.page_id != null;
 }
 
+/** A Claude Code agent's own plan, its ExitPlanMode, which its hook opened.
+ * Cowork's own plan asks carry a hand-off. Mirrors _hook_plan in
+ * cowork-server's cowork/factory/ask_answers.py. */
+export function isHookPlan(ask: FactoryAsk): boolean {
+  return ask.kind === 'plan_review' && ask.harness === 'claude_code' && !ask.handoff;
+}
+
+/** A Claude Code agent's own question, its AskUserQuestion or an MCP
+ * server's form, which its hook opened. */
+export function isHookQuestion(ask: FactoryAsk): boolean {
+  return ask.kind === 'question' && ask.source === 'hook' && ask.harness === 'claude_code';
+}
+
 export function isWorkItemCard(ask: FactoryAsk): boolean {
   return Boolean(ask.handoff) || isAgentQuestion(ask) || isPageQuestion(ask) || isEngineAsk(ask) || isAntonAsk(ask)
     || Boolean(agentProposal(ask));
@@ -421,6 +439,25 @@ export type { LaunchAnswer } from '../../../../shared/factory-launch';
 export type HandoffDecision = { decision: 'not_now' | 'sign_off' | 'rerun' | 'start' | 'approve_review_edits'; opened_seq: number }
   | { decision: 'send_back'; opened_seq: number; note: string };
 
+/** The answer to a Claude Code agent's own plan (isHookPlan): Approve plan
+    (`plan_accepted`), or Keep planning (`send_back`). Mirrors PlanAnswer in
+    cowork-server's cowork/factory/ask_answers.py. */
+export interface PlanAnswer {
+  decision: 'plan_accepted' | 'send_back';
+  /** The input the user added: some words, at most PLAN_NOTE_MAX_CHARS code
+      points, with no NUL. Keep planning hands it to the agent with the deny.
+      After Approve plan's receipt, desktop main types it into the agent's
+      Terminal as the user's own words, since the hook's allow carries none. */
+  note?: string;
+}
+
+/** The input of an approved plan that desktop main neither typed nor queued:
+    the words, and its refusal or failure (SendTypeOutcome). */
+export interface UntypedNote {
+  note: string;
+  outcome: Extract<SendTypeOutcome, { kind: 'refused' | 'failed' }>;
+}
+
 /** An Anton ask's More time: the sidecar moves the ask's deadline, and
     Anton's own, by five minutes. It goes through the views' answer function,
     so every copy of the card shares its outcome, but it answers nothing and
@@ -429,7 +466,7 @@ export interface MoreTimeRequest { more_time: true }
 
 /** What the Factory's answer route takes. */
 export type FactoryAnswerBody = { decision: 'allow_once' | 'deny' | 'allow_rule'; rule: string | null }
-  | { answers: QuestionReply[] } | LaunchAnswer | HandoffDecision
+  | { answers: QuestionReply[] } | LaunchAnswer | HandoffDecision | PlanAnswer
   | { decision: 'keep' | 'revert'; external_version_id: string }
   | { retry: true }
   | { items: { index: number; decision: 'save' | 'drop'; text?: string; rule_kind?: RuleKind }[] };

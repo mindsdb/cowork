@@ -381,6 +381,22 @@
       "moreTimeFailed": "Cowork could not add more time.",
       "expiredQuestion": "Expired at {time} · Anton was told no answer came",
       "expiredApproval": "Expired at {time} · Anton went on without the change"
+    },
+    "questionCount": "{count, plural, one {# question} other {# questions}}",
+    "plan": {
+      "keepPlanning": "Keep planning",
+      "approveFix": "Approve fix plan",
+      "fixQuestion": "Approve {agent}’s fix plan?",
+      "questionNoAgent": "Approve the plan?",
+      "ready": "{agent}’s plan is ready",
+      "fixReady": "{agent}’s fix plan is ready",
+      "readyNoAgent": "A plan is ready",
+      "effort": "Effort for the build: {effort}",
+      "input": "Add your input (optional)",
+      "keys": "Tab moves between the buttons · Esc closes it without answering",
+      "openPlan": "Open the plan",
+      "waiting": "Waiting {time}",
+      "noteNotTyped": "{agent} has your go on the plan, but Cowork didn’t type your input into its Terminal."
     }
   },
   "reader": {
