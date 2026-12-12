@@ -12,7 +12,7 @@ import {
 import type { BranchCheckAnswer, BranchRefusal, BranchTarget } from './factory-branch';
 import {
   LAUNCH_FAILED_REASONS, RELAUNCH_REFUSALS, type CoordinatorProposalLink, type FactoryProposalStart, type FlowAgent, type GoRefusal,
-  type HostedHarness, type LaunchFailedReason, type MemoryLevel, type RelaunchRefusal,
+  type HostedHarness, type LaunchFailedReason, type MemoryLevel, type RelaunchIntent, type RelaunchRefusal,
 } from './factory-contract';
 import type { LaunchCheck, LaunchCheckContext } from './factory-launch-checks';
 import type { PermissionReading, PermissionReadRequest } from './factory-permission';
@@ -172,6 +172,10 @@ export interface HostedAgentInfo {
      Project's own folder: Codex asks before no git push or GitHub write
      there, so the trust line promises none. */
   readonly noWriteAsks?: boolean;
+  /* A trust step desktop main opened in place of a restore's or Resume's
+     `codex resume`: its Start again resumes the conversation, and no start
+     line waits behind it, so the trust line says so. */
+  readonly resumesConversation?: boolean;
   /* A Codex tab relaunched into Codex's picker, as a restore or Resume with
      no conversation id: the go's start line (the relaunch's pick_hint), which
      the agent's own conversation starts with. The Terminal shows it with
@@ -312,6 +316,27 @@ export interface ExtraFolderUnavailable {
   readonly folder: string;
 }
 
+/* The relaunch intents a Codex tab's Start again sends. `start_again` sends
+   the go's start line, which the launch still owes after a go's trust step
+   or a Start again whose start line no process received. `resume` resumes
+   the conversation after a trust step desktop main opened in place of a
+   restore's, Resume's or Reopen's `codex resume`, which owes no start
+   line. */
+export const START_AGAIN_INTENTS = ['start_again', 'resume'] as const satisfies readonly RelaunchIntent[];
+export type StartAgainIntent = (typeof START_AGAIN_INTENTS)[number];
+
+/* Start again on an agent this run holds no tab of, as after a restart. The
+   window reads both fields off the agent's row (stoppedStartAgain() in
+   src/renderer/cowork/factory/inbox/inboxModel.ts): `launchSeq` is the
+   newest launch it names (InboxAgent.launch_seq), and `intent` is the one
+   that launch needs, `start_again` while it owes its start line
+   (InboxAgent.owes_start_line) and `resume` otherwise. The sidecar refuses
+   either intent on a launch that doesn't take it. */
+export interface StartAgainRow {
+  readonly launchSeq: number;
+  readonly intent: StartAgainIntent;
+}
+
 /* A terminal's size in cells. */
 export interface TerminalSize {
   readonly cols: number;
@@ -417,11 +442,10 @@ export interface FactoryLaunchBridge {
      or resumes it, in the same Terminal. While Codex doesn't, it answers
      hooks_untrusted, hooks_not_listed or hooks_unread and leaves the trust
      step open. When this run holds no tab of the agent, as after a restart,
-     `launchSeq` names the launch the agent row reads
-     (InboxAgent.launch_seq), and the sidecar decides whether that launch
-     still owes its start line. An older shell ignores it and answers
-     not_found. */
-  startAgain?(sessionId: string, launchSeq?: number): Promise<ResumeResult>;
+     `row` names the launch the agent row reads and the intent that row
+     needs (StartAgainRow), and desktop main relaunches that launch with
+     that intent. An older shell reads no row and answers not_found. */
+  startAgain?(sessionId: string, row?: StartAgainRow): Promise<ResumeResult>;
   /* The restore card for the current store, or null when none shows. */
   restoreCard?(): Promise<RestoreCard | null>;
   /* Closes the card until Cowork closes unexpectedly again. */

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { sharedTranslator } from '../../../lib/i18n';
 import { agent, minutesAgo, NOW } from '../inbox/inboxFixtures';
+import type { Translate } from '../inbox/inboxLabels';
 import { TOOLS_CAUSES, WRAP_UP_CAUSES, type InboxAgent, type SessionCost } from '../inbox/inboxModel';
 import {
   agentTitle, costCell, harnessLabel, lineTone, offersStop, offersStopNow, pickLine, recordsLine, stateLine, timeInState,
@@ -107,7 +108,52 @@ describe('stateLine for an Anton agent whose turn was cut off', () => {
   });
 });
 
+describe('stateLine for a Codex tab', () => {
+  const tab = agent('c1', 'wi_1', { harness: 'codex_tab' });
+
+  it('says a failed model request may be retried, on a row that stays Working', () => {
+    expect(stateLine(t, inbox, { ...tab, line_code: 'model_request_failed' }, NOW, 'en')).toBe('Model request failed, Codex may retry');
+  });
+
+  it('reads one ended agent with its own singular line, never the plural group heading', () => {
+    const ended: InboxAgent = { ...tab, group: 'ended', state: 'done', line_code: 'ended_by_user' };
+    const keys: Translate = key => key;
+    expect(stateLine(keys, inbox, ended, NOW, 'en')).toBe('line.endedByUser');
+    expect(stateLine(t, inbox, ended, NOW, 'en')).toBe('Ended');
+    /* An ordinary exit 0 reads Done, which the Ended group and "ended
+       {time}" already say, so its row has no line of its own. */
+    expect(stateLine(t, inbox, { ...ended, line_code: 'done' }, NOW, 'en')).toBeNull();
+    expect(time({ ...ended, line_code: 'done', state_since: minutesAgo(5) })).toBe(`ended ${clock(minutesAgo(5))}`);
+  });
+});
+
 describe('watchLine', () => {
+  it('says Codex doesn’t trust Cowork’s hooks yet on a Codex tab that reports only telemetry', () => {
+    const tab = agent('c1', 'wi_1', {
+      harness: 'codex_tab', watch_level: 'telemetry', watch_cause: 'no_hooks', watch_codes: ALL_WATCH_CODES,
+      watch_action_code: 'open_terminal',
+    });
+    expect(watchLine(t, tab)).toBe('Asks show in its terminal: Codex doesn’t trust Cowork’s hooks yet; trust them in /hooks'
+      + ' · chat view and cost unavailable');
+  });
+
+  it('keeps the /hooks clause off every other row', () => {
+    const codex = (fields: Partial<InboxAgent>) => agent('c2', 'wi_1', {
+      harness: 'codex_tab', watch_codes: ALL_WATCH_CODES, watch_action_code: 'open_terminal', ...fields,
+    });
+    expect(watchLine(t, codex({ state: 'starting', line_code: 'starting', watch_level: 'none' })))
+      .toBe('Asks show in its terminal · chat view and cost unavailable');
+    expect(watchLine(t, codex({ watch_level: 'none', watch_cause: 'sidecar_restarted' })))
+      .toBe('Asks show in its terminal: Cowork restarted while it ran · chat view and cost unavailable');
+    expect(watchLine(t, codex({ group: 'ended', state: 'done', line_code: 'done', watch_level: 'telemetry', watch_cause: 'no_hooks' })))
+      .toBe('chat view and cost unavailable');
+    const claude = agent('h2', 'wi_1', {
+      watch_level: 'agent_list', watch_cause: 'no_hooks', watch_codes: ['asks_in_terminal', 'chat_unavailable'],
+      watch_action_code: 'open_terminal',
+    });
+    expect(watchLine(t, claude)).toBe('Asks show in its terminal: Cowork’s hooks don’t reach it · chat view unavailable');
+  });
+
   it.each(['managed_hooks_only', 'all_hooks_off'] as const)('explains %s while telemetry still measures cost', cause => {
     const blocked = agent('w2', 'wi_1', {
       watch_level: 'agent_list', watch_cause: cause, watch_codes: ['asks_in_terminal', 'chat_unavailable'], watch_action_code: 'open_terminal',

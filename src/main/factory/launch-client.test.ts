@@ -1,14 +1,14 @@
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 
 import {
-  ENGINE_RECORDS_DELETED, ERROR_CODE_HEADER, ERROR_FOLDER_HEADER, GO_CHECK_PATH, NEWEST_LAUNCH_SEQ_HEADER, RELAUNCH_REFUSALS, type FlowAgent, type GoCheckAnswer,
-  type GoCheckPick, type RelaunchRequest, type ClaudeRelaunchAnswer, type CodexRelaunchAnswer, type RestorableTab,
+  CODEX_HOME_MAX_CHARS, ENGINE_RECORDS_DELETED, ERROR_CODE_HEADER, ERROR_FOLDER_HEADER, GO_CHECK_PATH, NEWEST_LAUNCH_SEQ_HEADER, RELAUNCH_REFUSALS,
+  type FlowAgent, type GoCheckAnswer, type GoCheckPick, type RelaunchRequest, type ClaudeRelaunchAnswer, type CodexRelaunchAnswer, type RestorableTab,
 } from '../../shared/factory-contract';
 import type { RelaunchNoReason, ResumeFailure, ResumeResult } from '../../shared/factory-launch';
 import { FACTORY_SIGNED_IN_HEADER, WINDOW_PROOF_HEADER } from '../../shared/server-launch';
 import { WORKTREE_RECORDS_DELETED, WORKTREE_UNREACHABLE, type WorktreeOpening } from '../../shared/factory-worktree';
 import {
-  createLaunchClient, parseGoCheckAnswer, parseRelaunchAnswer, parseRestorableTabs, relaunchNoReason, type SidecarTarget,
+  createLaunchClient, parseGoCheckAnswer, parseRelaunchAnswer, parseRestorableTabs, relaunchNoReason, sidecarTakesCodexHome, type SidecarTarget,
 } from './launch-client';
 
 const SESSION = '3b2f6a9e-1c44-4d5e-9e8a-6f0b2a1c7d55';
@@ -503,7 +503,7 @@ function relaunched(overrides: Partial<ClaudeRelaunchAnswer> = {}): ClaudeRelaun
     model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, resume_effort: 'high', resume_model: null, permission_pick: null,
     permission_mode: 'default', conversation_empty: false, memory_md: '# Memory\n',
     plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }], sideload_locked: true, tab_open: false, ports: { PORT: 41000 },
-    start_line: null, trust_step: false, ask_first: false, pick_hint: null, ...overrides,
+    start_line: null, trust_step: false, ask_first: false, plan_approved: false, pick_hint: null, ...overrides,
   };
 }
 
@@ -731,7 +731,7 @@ describe('a Codex tab’s answers', () => {
   const codexRelaunch = (overrides: Partial<CodexRelaunchAnswer> = {}): CodexRelaunchAnswer => ({
     ...relaunched(), harness: 'codex_tab', harness_session_id: null, model: 'gpt-6-astra', effort: 'ultra', resume_effort: 'ultra',
     ultracode: false, resume_model: null, permission_pick: null, permission_mode: null, start_line: null, trust_step: false,
-    ask_first: true, pick_hint: null, ...overrides,
+    ask_first: true, plan_approved: false, pick_hint: null, ...overrides,
   });
   /* A body as a sidecar from before these fields sends it. */
   const without = (body: object, fields: readonly string[]) => Object.fromEntries(Object.entries(body).filter(([key]) => !fields.includes(key)));
@@ -745,15 +745,22 @@ describe('a Codex tab’s answers', () => {
 
   it('takes a Codex relaunch with no conversation id, or a Codex one, and its trust step, start line or pick hint', () => {
     for (const answer of [
+      ...(['build', 'debug', 'review'] as const).map((flowAgent) => codexRelaunch({ flow_agent: flowAgent, plan_approved: true, harness_session_id: CODEX_ID })),
       codexRelaunch(), codexRelaunch({ harness_session_id: CODEX_ID }), codexRelaunch({ trust_step: true }),
       codexRelaunch({ start_line: 'Start work item 12.' }), codexRelaunch({ pick_hint: 'Start work item 12.' }),
     ]) expect(parseRelaunchAnswer(answer, SESSION)).toEqual(answer);
   });
 
   it('reads a Codex field an older sidecar leaves out as empty', () => {
-    const older = without(codexRelaunch(), ['start_line', 'trust_step', 'ask_first', 'pick_hint']);
+    const older = without(codexRelaunch(), ['start_line', 'trust_step', 'ask_first', 'plan_approved', 'pick_hint']);
     expect(parseRelaunchAnswer(older, SESSION)).toEqual(codexRelaunch({ ask_first: false }));
-    expect(parseRelaunchAnswer(without(relaunched(), ['start_line', 'trust_step', 'ask_first', 'pick_hint']), SESSION)).toEqual(relaunched());
+    expect(parseRelaunchAnswer(without(relaunched(), ['start_line', 'trust_step', 'ask_first', 'plan_approved', 'pick_hint']), SESSION)).toEqual(relaunched());
+  });
+
+  it('reads a null Codex field as empty, plan_approved as its siblings', () => {
+    const nulls = { start_line: null, trust_step: null, ask_first: null, plan_approved: null, pick_hint: null };
+    expect(parseRelaunchAnswer({ ...codexRelaunch(), ...nulls }, SESSION)).toEqual(codexRelaunch({ ask_first: false }));
+    expect(parseRelaunchAnswer({ ...relaunched(), ...nulls }, SESSION)).toEqual(relaunched());
   });
 
   it.each([
@@ -771,6 +778,12 @@ describe('a Codex tab’s answers', () => {
     ['pick hint beside a start line', { pick_hint: 'Start.', start_line: 'Start.' }],
     ['pick hint beside a trust step', { pick_hint: 'Start.', trust_step: true }],
     ['ask_first', { ask_first: 'yes' }],
+    ['plan approval type', { plan_approved: 'yes' }],
+    ['plan approval on the picker', { plan_approved: true, flow_agent: 'debug' }],
+    ['plan approval without the go’s ask-first selection', { plan_approved: true, flow_agent: 'review', ask_first: false, harness_session_id: CODEX_ID }],
+    ['plan approval for a non-writer', { plan_approved: true, flow_agent: 'start_work', harness_session_id: CODEX_ID }],
+    ['plan approval on a trust step', { plan_approved: true, flow_agent: 'build', trust_step: true, harness_session_id: CODEX_ID }],
+    ['plan approval with a start line', { plan_approved: true, flow_agent: 'build', start_line: 'Start.', harness_session_id: CODEX_ID }],
   ])('refuses a Codex relaunch with a bad %s', (_field, override) => {
     expect(parseRelaunchAnswer({ ...codexRelaunch(), ...override }, SESSION)).toBeNull();
   });
@@ -783,6 +796,7 @@ describe('a Codex tab’s answers', () => {
     ['null harness_session_id', { harness_session_id: null }],
     ['non-v4 harness_session_id', { harness_session_id: CODEX_ID }],
     ['pick_hint', { pick_hint: 'Start.' }],
+    ['plan_approved', { plan_approved: true }],
   ])('refuses a Claude relaunch that carries a Codex %s', (_field, override) => {
     expect(parseRelaunchAnswer({ ...relaunched(), ...override }, SESSION)).toBeNull();
   });
@@ -791,5 +805,38 @@ describe('a Codex tab’s answers', () => {
     const row = restorable({ harness: 'codex_tab', harness_session_id: null });
     expect(parseRestorableTabs({ tabs: [row] })).toEqual([row]);
     expect(parseRestorableTabs({ tabs: [{ ...restorable(), harness: undefined }] })).toBeNull();
+  });
+});
+
+/* The sidecar answers 422 to a spawn record whose codex_home Python's pathlib
+   doesn't read as absolute on its platform (PureWindowsPath on Windows,
+   PurePosixPath elsewhere), so desktop main names a home only where it does.
+   factory-contract.test.ts checks these Windows verdicts against the paired
+   sidecar's own rule. */
+describe('the Codex home a spawn record names', () => {
+  it.each([
+    /* Must be sent: a drive with a root, either separator, and a UNC share. */
+    ['C:\\Users\\me\\.codex', true], ['D:/codex', true], ['c:\\codex', true], ['C:\\', true],
+    ['\\\\server\\share\\codex', true], ['\\\\server\\share', true], ['//server/share/codex', true],
+    /* Must stay off: a rooted path with no drive, which path.win32.isAbsolute takes, a drive-relative path, a
+       relative one, a server with no share, and the device namespace, where Python 3.12 refuses some roots. */
+    ['\\codex-home', false], ['/codex-home', false], ['C:codex', false], ['C:', false], ['codex', false], ['', false],
+    ['\\\\server', false], ['\\\\server\\', false], ['\\\\?\\UNC\\server', false], ['\\\\.\\pipe', false],
+    ['\\\\?\\C:\\codex', false], ['C:\\Users\\\0codex', false],
+  ])('on Windows, names %j: %s', (home, sent) => {
+    expect(sidecarTakesCodexHome(home, 'win32')).toBe(sent);
+  });
+
+  it.each(['darwin', 'linux'] as const)('on %s, names an absolute home with no NUL', (platform) => {
+    for (const home of ['/Users/me/.codex', '//codex', '/']) expect(sidecarTakesCodexHome(home, platform)).toBe(true);
+    for (const home of ['.codex', '~/.codex', '', 'C:\\Users\\me\\.codex', 'C:/codex', '\\\\server\\share', '/Users/me/\0codex']) {
+      expect(sidecarTakesCodexHome(home, platform)).toBe(false);
+    }
+  });
+
+  it.each(['win32', 'darwin'] as const)('on %s, names a home up to CODEX_HOME_MAX_CHARS', (platform) => {
+    const root = platform === 'win32' ? 'C:\\' : '/';
+    expect(sidecarTakesCodexHome(root + 'a'.repeat(CODEX_HOME_MAX_CHARS - root.length), platform)).toBe(true);
+    expect(sidecarTakesCodexHome(root + 'a'.repeat(CODEX_HOME_MAX_CHARS - root.length + 1), platform)).toBe(false);
   });
 });

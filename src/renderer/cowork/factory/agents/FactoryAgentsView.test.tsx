@@ -160,12 +160,12 @@ afterEach(() => { vi.resetAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers();
 
 const onOpenCoordinator = vi.fn();
 
-function Window({ storeKey = 'account-1', canOpenCoordinator, revealAgent, models }: {
+function Window({ storeKey = 'account-1', canOpenCoordinator, revealAgent, models, serverOnline = true }: {
   storeKey?: string; canOpenCoordinator?: (projectId: string) => boolean; revealAgent?: { id: string };
-  models?: ModelPickerSource[];
+  models?: ModelPickerSource[]; serverOnline?: boolean;
 }) {
   const { load } = useFactoryInbox({ enabled: true, storeKey, onOpen: () => {} });
-  return <FactoryAgentsView load={load} storeKey={storeKey} serverOnline onOpenCoordinator={onOpenCoordinator}
+  return <FactoryAgentsView load={load} storeKey={storeKey} serverOnline={serverOnline} onOpenCoordinator={onOpenCoordinator}
     canOpenCoordinator={canOpenCoordinator} revealAgent={revealAgent} projectName={id => (id === 'p1' ? 'general' : undefined)}
     models={models} />;
 }
@@ -225,6 +225,71 @@ describe('the Agents list', () => {
     /* An ended agent asks nothing: its row says only what Cowork can't see. */
     expect(row('e1')).toHaveTextContent('chat view unavailable');
     expect(row('e1')).not.toHaveTextContent('Asks show in its terminal');
+  });
+
+  it('keeps the last state and drops live Codex watch while the sidecar is disconnected', async () => {
+    state.sessions = [
+      agent('codex', 'wi_1', { harness: 'codex_tab' }),
+      agent('stopped', 'wi_1', { harness: 'codex_tab', state: 'stopped', line_code: 'stopped', group: 'stopped' }),
+      agent('ended', 'wi_1', { harness: 'codex_tab', state: 'done', line_code: 'done', group: 'ended' }),
+      agent('claude', 'wi_1'),
+    ];
+    const view = render(<Window />);
+    await screen.findByRole('region', { name: 'Working' });
+    await openStream();
+    await userEvent.click(screen.getByRole('button', { name: /^Ended\s*1$/ }));
+    const unavailable = 'Asks show in its terminal · chat view and cost unavailable';
+    expect(row('codex')).not.toHaveTextContent(unavailable);
+    stateStatus = 503;
+    await act(async () => { Stream.instances[0].onerror?.(); });
+    view.rerender(<Window serverOnline={false} />);
+    expect(row('codex')).toHaveTextContent(unavailable);
+    expect(within(row('codex')).getByRole('button', { name: 'Open Terminal' })).toBeVisible();
+    expect(group('Working')).toContainElement(row('codex'));
+    for (const id of ['claude', 'stopped', 'ended']) expect(row(id)).not.toHaveTextContent('cost unavailable');
+
+    stateStatus = 200;
+    view.rerender(<Window />);
+    expect(row('codex')).toHaveTextContent(unavailable);
+    state = { ...state, as_of_seq: state.as_of_seq + 1, sessions: state.sessions.map((agent): InboxAgent => agent.session_id === 'codex'
+      ? { ...agent, state: 'idle', group: 'idle', line_code: 'idle' } : agent) };
+    await waitFor(() => expect(Stream.instances[1]).toBeDefined(), { timeout: 2_000 });
+    await openStream(1);
+    expect(group('Idle')).toContainElement(row('codex'));
+    expect(row('codex')).not.toHaveTextContent(unavailable);
+  });
+
+  it("shows a Codex tab's trust prompt, its telemetry-only coverage and its failed exit, each with Open Terminal", async () => {
+    /* As cowork-server's SessionRow gives a Codex tab below full watch. */
+    const codex: Partial<InboxAgent> = {
+      harness: 'codex_tab', watch_level: 'none', watch_codes: ['asks_in_terminal', 'chat_unavailable', 'cost_unavailable'],
+      watch_action_code: 'open_terminal',
+    };
+    state.sessions = [
+      agent('trust', 'wi_1', {
+        ...codex, group: 'needs_you', state: 'waiting_on_trust', line_code: 'waiting_on_trust', action_code: 'open_terminal',
+      }),
+      agent('telemetry', 'wi_1', { ...codex, watch_level: 'telemetry', watch_cause: 'no_hooks' }),
+      agent('exited', 'wi_1', {
+        ...codex, group: 'stopped', state: 'failed', line_code: 'failed_exit',
+        line_args: { exit_code: 1, background_tasks: 0, recurring_crons: 0, reason: null, until: null, cause: null },
+      }),
+    ];
+    render(<Window />);
+    await screen.findByRole('region', { name: 'Needs you' });
+
+    expect(group('Needs you')).toContainElement(row('trust'));
+    expect(within(row('trust')).getByText('Answer the trust prompt in its terminal')).toBeVisible();
+    expect(row('trust')).not.toHaveTextContent('Asks show in its terminal');
+    expect(group('Working')).toContainElement(row('telemetry'));
+    expect(within(row('telemetry')).getByText('Asks show in its terminal: Codex doesn’t trust Cowork’s hooks yet; '
+      + 'trust them in /hooks · chat view and cost unavailable')).toBeVisible();
+    expect(group('Stopped')).toContainElement(row('exited'));
+    expect(within(row('exited')).getByText('Failed: it exited with code 1')).toBeVisible();
+    expect(row('exited')).not.toHaveTextContent('/hooks');
+    for (const id of ['trust', 'telemetry', 'exited']) {
+      expect(within(row(id)).getByRole('button', { name: 'Open Terminal' })).toBeVisible();
+    }
   });
 
   it("names this Mac's memory pressure from desktop main's reading", async () => {

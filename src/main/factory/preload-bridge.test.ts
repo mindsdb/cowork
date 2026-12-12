@@ -191,7 +191,7 @@ describe('factoryLaunchBridge', () => {
 
     await expect(bridge.resumeAgent?.('s1')).resolves.toBe(`answer from ${IPC.FACTORY_RESUME_AGENT}`);
     await bridge.startAgain?.('s1');
-    await bridge.startAgain?.('s1', 43);
+    await bridge.startAgain?.('s1', { launchSeq: 43, intent: 'resume' });
     await bridge.restoreCard?.();
     await bridge.dismissRestoreCard?.();
     await bridge.quitAskShown?.('quit-1');
@@ -201,7 +201,7 @@ describe('factoryLaunchBridge', () => {
     expect(ipc.invoke.mock.calls).toEqual([
       [IPC.FACTORY_RESUME_AGENT, 's1'],
       [IPC.FACTORY_START_AGAIN, 's1'],
-      [IPC.FACTORY_START_AGAIN, 's1', 43],
+      [IPC.FACTORY_START_AGAIN, 's1', { launchSeq: 43, intent: 'resume' }],
       [IPC.FACTORY_RESTORE_CARD],
       [IPC.FACTORY_RESTORE_CARD_DISMISS],
       [IPC.FACTORY_QUIT_ASK_SHOWN, 'quit-1'],

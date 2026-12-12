@@ -107,7 +107,7 @@ export function factoryLaunchBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 're
     onExit: (callback) => subscribe<[string, number | null, boolean?]>(IPC.FACTORY_TERMINAL_EXIT, callback),
     onOpened: (callback) => subscribe<[HostedAgentInfo]>(IPC.FACTORY_AGENT_OPENED, callback),
     resumeAgent: (sessionId) => ipc.invoke(IPC.FACTORY_RESUME_AGENT, sessionId),
-    startAgain: (sessionId, launchSeq) => ipc.invoke(IPC.FACTORY_START_AGAIN, sessionId, ...(launchSeq === undefined ? [] : [launchSeq])),
+    startAgain: (sessionId, row) => ipc.invoke(IPC.FACTORY_START_AGAIN, sessionId, ...(row === undefined ? [] : [row])),
     restoreCard: () => ipc.invoke(IPC.FACTORY_RESTORE_CARD),
     dismissRestoreCard: () => ipc.invoke(IPC.FACTORY_RESTORE_CARD_DISMISS),
     onRestoreCard: (callback) => subscribe<[RestoreCard | null]>(IPC.FACTORY_RESTORE_CARD_CHANGED, callback),

@@ -352,7 +352,7 @@ async function captureOne(shape: ExtraFolderShape, sidecar: SidecarFolders, pare
       result = await launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 });
       break;
     case 'codex_start_again':
-      result = await launcher.startAgain(SESSION, 41);
+      result = await launcher.startAgain(SESSION, { launchSeq: 41, intent: 'start_again' });
       break;
     default:
       result = await launcher.launch('ask_1');

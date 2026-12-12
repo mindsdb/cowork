@@ -376,6 +376,11 @@ export const CODEX_CONVERSATION_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{
    the go check takes; desktop main refuses a longer one before it asks. */
 export const ASK_ID_MAX_CHARS = 256;
 
+/* Mirrored in cowork-server's cowork/factory/contract.py. The longest Codex
+   home a spawn record names, in characters; desktop main leaves a longer one
+   off the row. */
+export const CODEX_HOME_MAX_CHARS = 4096;
+
 /* Mirrored in cowork-server's cowork/factory/contract.py. A go check that
    runs past the budget writes nothing and answers 503 go_check_late. The
    budget stays below desktop main's timeout, so a yes never commits after
@@ -500,6 +505,21 @@ export interface HostedTabSpawned {
   readonly resume_effort: string | null;
   readonly permission_pick: PermissionModeFlag | null;
   readonly cowork_tools: CoworkTools;
+  /* A Codex tab's Codex home: $CODEX_HOME when the tab's login shell sets it
+     to an absolute path, else ~/.codex (codexLocations() in
+     permission-reading.ts). The sidecar reads a usage limit's reset time in
+     the rollout under it. Absent on a Claude Code tab, and on a Codex tab
+     whose home the sidecar would refuse (sidecarTakesCodexHome() in
+     src/main/factory/launch-client.ts). */
+  readonly codex_home?: string;
+  /* True when the process runs Codex's trust step: a go's, or one desktop
+     main opens in place of a relaunch's resume while Codex doesn't trust
+     Cowork's hooks. The sidecar's trust watcher counts its ten seconds from
+     it. The process's own exit, whatever its code, then leaves the agent
+     Stopped with its folders, and a quit's receipt leaves its launch open
+     for the next start's restore. Absent otherwise, which the sidecar reads
+     as false. */
+  readonly trust_step?: boolean;
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. How a launch gave
@@ -697,6 +717,7 @@ export interface ClaudeRelaunchAnswer extends RelaunchAnswerFields {
   readonly start_line: null;
   readonly trust_step: false;
   readonly ask_first: false;
+  readonly plan_approved: false;
   readonly pick_hint: null;
 }
 
@@ -720,6 +741,8 @@ export interface CodexRelaunchAnswer extends RelaunchAnswerFields {
   /* The go's "Ask in the Inbox for this agent", so the new process gets the
      same ask-first flags. */
   readonly ask_first: boolean;
+  /* The window approved the current plan on this writer’s resumed conversation. */
+  readonly plan_approved: boolean;
   /* The go's start line on a relaunch that opens Codex's picker: no
      conversation id, no start line and no trust step. Codex shows each
      conversation by its first message, so the user picks the one that
