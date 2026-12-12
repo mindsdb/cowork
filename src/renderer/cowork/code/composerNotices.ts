@@ -3,12 +3,16 @@ import type { RecreationPlan } from './useRecreationPlan';
 import { isActiveStatus } from './presentation';
 import i18n from '../../lib/i18n';
 import { budgetPeriodOf, budgetScopeOf, type BudgetPeriod, type BudgetScope } from '../lib/budgetScope';
+import { formatResetTime } from '../lib/usageWarnings';
 
 
 export interface FailureRecovery {
   // `budgetScope` is only read by budget_exceeded, which names whose budget is spent and who can raise it.
-  title: (modelName: string, budgetScope: BudgetScope, budgetPeriod: BudgetPeriod) => string;
-  body: (budgetScope: BudgetScope, budgetModelLabel: string | null) => string;
+  title: (modelName: string, budgetScope: BudgetScope, budgetPeriod: BudgetPeriod, allowanceWindow: string) => string;
+  body: (budgetScope: BudgetScope, budgetModelLabel: string | null, resetTime: string | null, walletEmpty: boolean) => string;
+  // What the body says to someone who can't take the step (add funds, or turn
+  // on balance use): it asks an admin, or the plan's owner, to.
+  bodyMember?: (resetTime: string | null, walletEmpty: boolean) => string;
   addCredits?: boolean;
   // A spent budget: credits do not lift it, so the action opens Budgets instead.
   viewBudgets?: boolean;
@@ -20,6 +24,8 @@ export interface FailureRecovery {
   // The billing_opened trigger for "Add credits", in the vocabulary chat mode
   // already reports, so a Code Mode click lands in the same series.
   billingTrigger?: BillingTrigger;
+  // Balance use beyond the plan is off: the action opens that Billing setting.
+  turnOnBalanceUse?: boolean;
 }
 
 export type BillingTrigger =
@@ -28,12 +34,14 @@ export type BillingTrigger =
   | 'included_allowance_exhausted'
   | 'free_serving_paused'
   | 'window_allowance_exhausted'
-  | 'model_not_in_tier';
+  | 'model_not_in_tier'
+  | 'balance_use_off';
 
 export const FAILURE_RECOVERY: Partial<Record<string, FailureRecovery>> = {
   insufficient_credits: {
     title: (modelName) => i18n.t('composerNotices.insufficientCredits.title', { ns: 'code', model: modelName }),
     body: () => i18n.t('composerNotices.insufficientCredits.body', { ns: 'code' }),
+    bodyMember: () => i18n.t('composerNotices.insufficientCredits.bodyMember', { ns: 'code' }),
     addCredits: true,
     billingTrigger: 'token_limit',
   },
@@ -45,6 +53,11 @@ export const FAILURE_RECOVERY: Partial<Record<string, FailureRecovery>> = {
     title: (modelName) => i18n.t('composerNotices.modelUnavailable.title', { ns: 'code', model: modelName }),
     body: () => i18n.t('composerNotices.modelUnavailable.body', { ns: 'code' }),
   },
+  // Zero data retention rules the model out; no credit or sign-in lifts it.
+  zdr_restricted: {
+    title: (modelName) => i18n.t('composerNotices.zdrRestricted.title', { ns: 'code', model: modelName }),
+    body: () => i18n.t('composerNotices.zdrRestricted.body', { ns: 'code' }),
+  },
   rate_limited: {
     title: () => i18n.t('composerNotices.rateLimited.title', { ns: 'code' }),
     body: () => i18n.t('composerNotices.rateLimited.body', { ns: 'code' }),
@@ -54,20 +67,29 @@ export const FAILURE_RECOVERY: Partial<Record<string, FailureRecovery>> = {
   included_allowance_exhausted: {
     title: () => i18n.t('composerNotices.allowanceExhausted.title', { ns: 'code' }),
     body: () => i18n.t('composerNotices.allowanceExhausted.body', { ns: 'code' }),
+    bodyMember: () => i18n.t('composerNotices.allowanceExhausted.bodyMember', { ns: 'code' }),
     addCredits: true,
     billingTrigger: 'included_allowance_exhausted',
   },
   free_air_daily_spend_fuse_exceeded: {
     title: () => i18n.t('composerNotices.freeAirPaused.title', { ns: 'code' }),
     body: () => i18n.t('composerNotices.freeAirPaused.body', { ns: 'code' }),
+    bodyMember: () => i18n.t('composerNotices.freeAirPaused.bodyMember', { ns: 'code' }),
     addCredits: true,
     billingTrigger: 'free_serving_paused',
   },
-  // A Plus or Pro window is used up and the wallet is empty: the window is
-  // the plan's included allowance, so it reads like the free one running out.
+  // A plan window is used up and the wallet is empty. The window rolls rather
+  // than resets, so the wait is until more is available, or until the time the
+  // event gives.
   window_allowance_exhausted: {
-    title: () => i18n.t('composerNotices.allowanceExhausted.title', { ns: 'code' }),
-    body: () => i18n.t('composerNotices.allowanceExhausted.body', { ns: 'code' }),
+    title: (_modelName, _scope, _period, allowanceWindow) =>
+      i18n.t('composerNotices.windowExhausted.title', { ns: 'code', window: allowanceWindow }),
+    body: (_scope, _model, resetTime) => (resetTime
+      ? i18n.t('composerNotices.windowExhausted.bodyUntil', { ns: 'code', time: resetTime })
+      : i18n.t('composerNotices.windowExhausted.body', { ns: 'code' })),
+    bodyMember: (resetTime) => (resetTime
+      ? i18n.t('composerNotices.windowExhausted.bodyUntilMember', { ns: 'code', time: resetTime })
+      : i18n.t('composerNotices.windowExhausted.bodyMember', { ns: 'code' })),
     addCredits: true,
     billingTrigger: 'window_allowance_exhausted',
   },
@@ -76,6 +98,7 @@ export const FAILURE_RECOVERY: Partial<Record<string, FailureRecovery>> = {
   model_not_in_tier: {
     title: (modelName) => i18n.t('composerNotices.insufficientCredits.title', { ns: 'code', model: modelName }),
     body: () => i18n.t('composerNotices.insufficientCredits.body', { ns: 'code' }),
+    bodyMember: () => i18n.t('composerNotices.insufficientCredits.bodyMember', { ns: 'code' }),
     addCredits: true,
     billingTrigger: 'model_not_in_tier',
   },
@@ -87,6 +110,32 @@ export const FAILURE_RECOVERY: Partial<Record<string, FailureRecovery>> = {
       ns: 'code', scope: budgetScope, hasModel: budgetModelLabel ? 'true' : 'other', model: budgetModelLabel || '',
     }),
     viewBudgets: true,
+  },
+};
+
+
+// Plan stops made only because balance use beyond the plan is off (ENG-4707).
+export const BALANCE_OFF_RECOVERY: Partial<Record<string, FailureRecovery>> = {
+  window_allowance_exhausted: {
+    title: (_modelName, _scope, _period, allowanceWindow) =>
+      i18n.t('composerNotices.windowBalanceOff.title', { ns: 'code', window: allowanceWindow }),
+    body: (_scope, _model, resetTime, walletEmpty) => (resetTime
+      ? i18n.t(walletEmpty ? 'composerNotices.windowBalanceOff.bodyUntilFunds' : 'composerNotices.windowBalanceOff.bodyUntil', { ns: 'code', time: resetTime })
+      : i18n.t(walletEmpty ? 'composerNotices.windowBalanceOff.bodyFunds' : 'composerNotices.windowBalanceOff.body', { ns: 'code' })),
+    bodyMember: (resetTime, walletEmpty) => (resetTime
+      ? i18n.t(walletEmpty ? 'composerNotices.windowBalanceOff.bodyUntilFundsMember' : 'composerNotices.windowBalanceOff.bodyUntilMember', { ns: 'code', time: resetTime })
+      : i18n.t(walletEmpty ? 'composerNotices.windowBalanceOff.bodyFundsMember' : 'composerNotices.windowBalanceOff.bodyMember', { ns: 'code' })),
+    turnOnBalanceUse: true,
+    billingTrigger: 'balance_use_off',
+  },
+  model_not_in_tier: {
+    title: (modelName) => i18n.t('composerNotices.notInTierBalanceOff.title', { ns: 'code', model: modelName }),
+    body: (_scope, _model, _reset, walletEmpty) =>
+      i18n.t(walletEmpty ? 'composerNotices.notInTierBalanceOff.bodyFunds' : 'composerNotices.notInTierBalanceOff.body', { ns: 'code' }),
+    bodyMember: (_reset, walletEmpty) =>
+      i18n.t(walletEmpty ? 'composerNotices.notInTierBalanceOff.bodyFundsMember' : 'composerNotices.notInTierBalanceOff.bodyMember', { ns: 'code' }),
+    turnOnBalanceUse: true,
+    billingTrigger: 'balance_use_off',
   },
 };
 
@@ -121,6 +170,10 @@ export interface TurnFailure {
   budgetPeriod: BudgetPeriod;
   // A per-model budget's alias; null for a budget on every model.
   budgetModel: string | null;
+  // Which plan window a window stop names ('5h', '7d'); null when unsent.
+  allowanceWindow: string | null;
+  // When a spent window frees up, as the gate's ISO string; null when unsent.
+  resetAt: string | null;
 }
 
 
@@ -137,8 +190,12 @@ export function accountFailure(
   if (recovering || session.run_status === 'recovering' || !turnEndedOnFailure(session)) return null;
   const failure = failureEvent(latestSession, latestError);
   const code = failure?.data.code;
-  const recovery = typeof code === 'string' ? FAILURE_RECOVERY[code] : undefined;
-  if (typeof code !== 'string' || !recovery) return null;
+  if (typeof code !== 'string') return null;
+  const balanceOff = failure?.data.balance_use === 'off' ? BALANCE_OFF_RECOVERY[code] : undefined;
+  const recovery = balanceOff || FAILURE_RECOVERY[code];
+  if (!recovery) return null;
+  const window = failure?.data.window;
+  const resetAt = failure?.data.reset_at;
   return {
     code,
     recovery,
@@ -146,6 +203,8 @@ export function accountFailure(
     budgetScope: budgetScopeOf(failure?.data.budget_scope),
     budgetPeriod: budgetPeriodOf(failure?.data.budget_period),
     budgetModel: typeof failure?.data.budget_model === 'string' && failure.data.budget_model ? failure.data.budget_model : null,
+    allowanceWindow: window === '5h' || window === '7d' ? window : null,
+    resetAt: typeof resetAt === 'string' && resetAt ? resetAt : null,
   };
 }
 
@@ -174,6 +233,10 @@ export interface ComposerNotice {
   addCredits?: boolean;
   viewBudgets?: boolean;
   billingTrigger?: BillingTrigger;
+  /** Opens Billing at the "Use my balance beyond my plan" setting. */
+  turnOnBalanceUse?: boolean;
+  /** With turnOnBalanceUse, Add credits is offered too, under this trigger. */
+  fundsTrigger?: BillingTrigger;
   /** The remote run stopped but kept its work; Reopen task restores it. */
   reopen?: boolean;
   reopening?: boolean;
@@ -208,20 +271,35 @@ export function failureNotice(
   modelName: string,
   // Catalog label for a model alias; the alias itself when the catalog has none.
   labelFor: (id: string) => string = (id) => id,
+  // The usage read shows an empty balance, so a balance-off stop needs funds too (ENG-4707).
+  walletEmpty = false,
+  // A member who can't add funds is asked to get an admin to, with no Add
+  // credits; one who can't change the plan, to get its owner to turn on balance use.
+  { asksAdmin = false, asksOwner = false }: { asksAdmin?: boolean; asksOwner?: boolean } = {},
 ): ComposerNotice | null {
   if (!failure) return null;
   const { recovery } = failure;
+  const fundsToo = !!recovery.turnOnBalanceUse && walletEmpty;
+  const member = asksAdmin && (!!recovery.addCredits || fundsToo);
+  const ownerAsked = asksOwner && !!recovery.turnOnBalanceUse;
   return {
     key: `failure:${failure.code}`,
     tone: recovery.temporary ? 'warning' : 'danger',
     icon: recovery.temporary ? 'clock' : 'warning',
-    title: sentenceCase(recovery.title(modelName || i18n.t('composerNotices.thisModel', { ns: 'code' }), failure.budgetScope, failure.budgetPeriod)),
-    body: recovery.body(failure.budgetScope, failure.budgetModel ? labelFor(failure.budgetModel) : null),
+    title: sentenceCase(recovery.title(
+      modelName || i18n.t('composerNotices.thisModel', { ns: 'code' }), failure.budgetScope, failure.budgetPeriod, failure.allowanceWindow || 'other',
+    )),
+    body: (member || ownerAsked) && recovery.bodyMember
+      ? recovery.bodyMember(formatResetTime(failure.resetAt) || null, fundsToo && asksAdmin)
+      : recovery.body(failure.budgetScope, failure.budgetModel ? labelFor(failure.budgetModel) : null, formatResetTime(failure.resetAt) || null, fundsToo),
     detail: failure.detail,
     chooseModel: !recovery.hideModelChoice,
-    addCredits: recovery.addCredits,
+    addCredits: member ? false : recovery.addCredits || fundsToo || undefined,
+    // Add credits beside the setting reports under the stop's own trigger.
+    fundsTrigger: fundsToo && !member ? failure.code as BillingTrigger : undefined,
     viewBudgets: recovery.viewBudgets,
     billingTrigger: recovery.billingTrigger,
+    turnOnBalanceUse: ownerAsked ? undefined : recovery.turnOnBalanceUse,
   };
 }
 
@@ -379,7 +457,8 @@ export function usageNotice(
     title: warning.title,
     body: warning.body || undefined,
     addCredits: keys.has('addFunds') || undefined,
-    billingTrigger: keys.has('addFunds') ? 'usage_notice' : undefined,
+    billingTrigger: keys.has('addFunds') ? 'usage_notice' : keys.has('turnOnBalanceUse') ? 'balance_use_off' : undefined,
+    turnOnBalanceUse: keys.has('turnOnBalanceUse') || undefined,
     upgradeTier: offered ? (offered.tier as 'plus' | 'pro') : undefined,
     viewUsage: keys.has('viewUsage') || undefined,
     dismissible: true,

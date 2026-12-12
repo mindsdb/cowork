@@ -20,15 +20,13 @@ import {
   allocateConversationId,
   sendablePicks,
   previewArtifact,
-  unpublishArtifact,
   artifactServeUrl,
 } from '../../api';
 // Only the feedback notice near the bottom of this file still draws an icon
 // here; the rest of the chrome moved to ArtifactViewerHeader/Body and took the
 // import with it, which left that one call site referencing nothing.
 import Ico from '../Icons';
-import { deleteArtifactAndSync } from '../../lib/artifactsStore';
-import { needsClientUnpublishBeforeDelete } from '../../lib/artifactActions';
+import { deleteArtifactWithPage } from '../../lib/artifactDelete';
 import { useArtifactAuthorship } from '../../hooks/useArtifactAuthorship';
 import { downloadArtifactFile } from '../../lib/artifactDownload';
 import { fetchAuthenticatedResponse } from '../../lib/authenticatedResource';
@@ -51,7 +49,6 @@ import {
 } from '../../lib/draftLinkRules';
 import { useDraftLinks } from '../../../lib/draftLinks';
 import { trackArtifactStatsOpened } from '../../lib/analytics';
-import { UNKNOWN_SHARE_SNAPSHOT, reportWithdrawal, shareSnapshot } from '../../lib/artifactShareAnalytics';
 import { diagnostic } from '../../../../shared/diagnostics';
 import { artifactCommentsKey, artifactIdentity } from '../../lib/artifactIdentity';
 import { isPublishableArtifact, isImageArtifact, isInlineArtifact, isWidgetArtifact, BACKEND_ARTIFACT_TYPES } from '../../lib/artifactKinds';
@@ -59,13 +56,13 @@ import { hasViewerAnalytics } from '../../lib/orgSharing';
 import { useBlobImageSrc } from '../AttachmentThumbnail';
 import { Modal } from '../ui/Modal';
 import { ConfirmModal } from '../ConfirmModal';
+import { ArtifactDeleteConfirm, useArtifactDeleteConfirm } from './ArtifactDeleteConfirm';
 import { host } from '../../../platform/host';
 import { useOrgMode } from '../../../lib/orgMode';
 import { useLiveApps } from '../../../lib/liveApps';
 import { useLiveApp } from '../../hooks/useLiveApp';
 import { launchLiveAppPrompt, liveAppViewerNotice } from '../../lib/liveAppState';
 import { usePublish } from './publish/usePublish';
-import { stopSharingNotice } from './publish/linkLeftLive';
 import { useArtifactComments, useArtifactCommentLayer } from './comments';
 // Imported past the index so a test that mocks './comments' keeps the real
 // posting and image upload, which used to live in this file.
@@ -97,7 +94,9 @@ import { MODEL_ROUTER } from '../../lib/modelCatalog';
 import { useArtifactStats } from './stats/useArtifactStats';
 import { canPreviewDocument, documentPreviewType } from '../../preview/kinds';
 import { useTranslation } from '../../../lib/i18n';
+import { useBreakpoint } from '../../hooks/useBreakpoint';
 import { htmlText, showArtifactOnScreen } from '../../lib/voice/screenArtifacts';
+import { useVoiceCallContext } from '../../lib/voice/voiceCallContext';
 import { showWidgetOnScreen } from '../../lib/voice/screenWidgets';
 import './artifactWorkspace.css';
 import {
@@ -241,8 +240,7 @@ export function ArtifactViewer({
   const [publishedSessionEnded, setPublishedSessionEnded] = useState(false);
   const publishedDeadlineRef = useRef(0);
   const [backendPort, setBackendPort] = useState(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [deleteBusy, setDeleteBusy] = useState(false);
+  const deletion = useArtifactDeleteConfirm();
   // Manual-reload counter — bumped by the link-pill reload button to
   // force a fresh mount/fetch even when the artifact's mtime is unchanged.
   const [reloadNonce, setReloadNonce] = useState(0);
@@ -340,12 +338,22 @@ export function ArtifactViewer({
   useEffect(() => {
     if (!open) restoreLayers();
   }, [open, restoreLayers]);
+  // A phone or a narrow window edits by chatting (the bar at the bottom)
+  // only: Live edit's in-page editing and pinning comments onto the page
+  // don't fit there, so neither is offered. The rail's Edit tab takes the
+  // person to the bar instead.
+  const { isNarrow: compact, isMobile: phone } = useBreakpoint();
+  // The voice call's button, with every rule the app's other call buttons
+  // keep, and its card while a call is up: the viewer covers the floating one.
+  const { shortcut: callShortcut, card: callCard } = useVoiceCallContext();
   const sidePanelId = useId();
   const { layout, toggle: toggleLayout, modalProps } = useViewerModal(open);
   // The bar takes the caret when the viewer opens (QuickEditBar), once per open.
   const [barFocusRequest, setBarFocusRequest] = useState(0);
   const barFocusUsed = useRef(0);
-  useEffect(() => { if (open) setBarFocusRequest((n) => n + 1); }, [open, artifact?.id]);
+  // Not when compact, where on a phone the caret brings the keyboard up over
+  // the artifact before the person has seen it.
+  useEffect(() => { if (open && !compact) setBarFocusRequest((n) => n + 1); }, [open, artifact?.id, compact]);
   const [sourceOffPrompt, setSourceOffPrompt] = useState(false);
   // Fallback target for a repair: a brand-new chat. Used when the viewer has no
   // host chat (opened from the artifacts list) and the host either offers no
@@ -382,14 +390,14 @@ export function ArtifactViewer({
   const artifactKey = artifact?.artifactKey
     || pub.artifactKey
     || artifactCommentsKey(artifactIdentity(artifact));
-  const commentsEnabled = !documentType && !!artifactKey && (
+  const commentsEnabled = !compact && !documentType && !!artifactKey && (
     workspace.commentsReady
     || (!!pub.publishedUrl && pub.accessMode === 'restricted')
   );
   // Injecting the inert marker bridge only needs the stable comment identity;
   // it does not need to wait for the comments transport to finish provisioning.
   // Waiting used to remount the whole HTML artifact as commentsReady flipped.
-  const commentLayerRequested = !documentType && !!artifactKey;
+  const commentLayerRequested = !compact && !documentType && !!artifactKey;
   // Read by the load effect below rather than listed as its dependency. The key
   // can arrive from the status refresh after the preview painted — late on a
   // slow connection — and swapping `src` then reloads the page the user is
@@ -740,6 +748,9 @@ export function ArtifactViewer({
      shows, read when the operator asks. */
   const onScreenRef = useRef(null);
   onScreenRef.current = { artifact, textPreview, previewDoc, textExt };
+  // What a change asked for by voice needs (set where the ask bar's
+  // controller is made, below): the call asks the way the bar does.
+  const voiceChangeRef = useRef(null);
   useEffect(() => {
     if (!open || !artifact) return undefined;
     return showArtifactOnScreen(() => {
@@ -754,6 +765,15 @@ export function ArtifactViewer({
       if (source) visible = htmlText(source.html);
       const type = shown.type || (ext || artifactExtension(shown.path || '')).replace(/^\./, '');
       return { title: shown.title || shown.path?.split('/').pop() || '', type, text: visible, reading: Boolean(source?.reading) };
+    }, (request) => {
+      const change = voiceChangeRef.current;
+      if (!change?.can) return null;
+      // Unsaved Live edit text: a change would land on top of it, which the
+      // bar asks about first. The call can't, so it says so.
+      if (change.dirty) throw new Error('This artifact has unsaved edits. Ask the user to save or discard them first.');
+      change.send(request);
+      return `Asked for the change to "${change.title}". Tell the user in a few words that it is being made, `
+        + 'and they will see it in the preview.';
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, artifact?.path]);
@@ -1363,6 +1383,12 @@ export function ArtifactViewer({
       void setCommentStatus(threadId, 'open');
     },
   });
+  const voiceChangeTitle = artifact?.title || artifact?.path?.split('/').pop() || '';
+  const quickEditSend = quickEdit.send;
+  const workspaceDirty = !!workspace.dirty;
+  useEffect(() => {
+    voiceChangeRef.current = { can: canQuickEdit, dirty: workspaceDirty, send: quickEditSend, title: voiceChangeTitle };
+  }, [canQuickEdit, workspaceDirty, quickEditSend, voiceChangeTitle]);
 
   // The publish review's choices (ENG-4409). Publish this change re-publishes
   // the draft to the same link with the same access (usePublish update), then
@@ -1467,7 +1493,7 @@ export function ArtifactViewer({
   // width. Turning it off with unsaved text asks first.
   // A document (ENG-4687) has no text to edit: its source is binary, and a
   // text file an older server sends beside it isn't the document.
-  const canSource = !!workspace.source && !workspace.source.binary && !documentType
+  const canSource = !compact && !!workspace.source && !workspace.source.binary && !documentType
     && workspace.capabilities?.canEdit !== false;
   const sourceOn = layers.source && canSource;
   sourceOnRef.current = sourceOn;
@@ -1713,36 +1739,22 @@ export function ArtifactViewer({
   };
 
   const onTrash = () => {
-    if (pub.busy || deleteBusy) return;
+    if (pub.busy || deletion.busy) return;
     if (!hasActionPath) {
       setErr(disabledReason || t('viewer.noLocalPath'));
       return;
     }
-    setConfirmDelete(true);
+    deletion.request();
   };
 
   const onConfirmDelete = async () => {
-    // Deletion is centralized through cowork-server (not shell.trashItem)
-    // so the server's unpublish-before-delete guard always runs. The whole
-    // artifact folder is removed (not just the primary file) so metadata.json
-    // goes too and the artifact disappears from the listing.
-    setDeleteBusy(true);
+    // The whole artifact folder is removed (not just the primary file) so
+    // metadata.json goes too and the artifact disappears from the listing.
     setErr('');
     try {
-      // Desktop's path-addressed delete needs a client-side unpublish first.
-      // SaaS performs both operations atomically on the scoped server route.
-      let leftLive = '';
-      const before = pub.accessLoaded ? shareSnapshot(pub) : UNKNOWN_SHARE_SNAPSHOT;
-      const clientUnpublishes = needsClientUnpublishBeforeDelete({ orgMode, published: isPublished });
-      if (clientUnpublishes) {
-        leftLive = stopSharingNotice(await unpublishArtifact(actionPath));
-        reportWithdrawal(artifact, { entry: 'viewer_delete', before, leftLive: !!leftLive });
-      }
-      await deleteArtifactAndSync(artifact);
-      // On Web the server takes the page down as part of the delete, and the
-      // delete fails if it cannot, so a delete that succeeded took it down.
-      if (!clientUnpublishes && isPublished) reportWithdrawal(artifact, { entry: 'viewer_delete', before });
-      setConfirmDelete(false);
+      const { leftLive } = await deleteArtifactWithPage(artifact, {
+        orgMode, entry: 'viewer_delete', unpublishPath: actionPath, publish: pub,
+      });
       onDelete?.(actionPath, { notice: leftLive });
       // The artifact is gone but its page is still open to anyone with the
       // link: say so here rather than close over it.
@@ -1752,10 +1764,7 @@ export function ArtifactViewer({
       }
       onClose?.();
     } catch (e) {
-      setConfirmDelete(false);
       setErr(e?.message || t('viewer.deleteFailed'));
-    } finally {
-      setDeleteBusy(false);
     }
   };
 
@@ -1766,6 +1775,14 @@ export function ArtifactViewer({
   // Resolved and dismissed ones are done with.
   const openCommentCount = (comments.threads || []).filter(isOpenThread).length;
   const railTabs = [
+    compact && canQuickEdit && {
+      id: 'ask',
+      icon: Ico.edit(16),
+      label: t('rail.askChange'),
+      description: t('rail.askChangeHint'),
+      pressed: false,
+      onSelect: () => setBarFocusRequest((n) => n + 1),
+    },
     canSource && {
       id: 'source',
       icon: Ico.edit(16),
@@ -1834,7 +1851,7 @@ export function ArtifactViewer({
     opensDraftLinkInTab: !!draftLinkRef,
     backendPort,
     artifact,
-    deleteBusy,
+    deleteBusy: deletion.busy,
     onReload,
     onOpenInBrowserTab,
     onOpenFolder,
@@ -1939,7 +1956,9 @@ export function ArtifactViewer({
     setTextSelection,
   };
 
-  const headerLayout = {
+  // A phone's viewer is always full screen (a sheet, ui/Modal), so it offers
+  // no maximize or restore.
+  const headerLayout = phone ? null : {
     ...layout,
     onToggle: toggleLayout,
   };
@@ -2134,10 +2153,21 @@ export function ArtifactViewer({
         <ViewerModeRail
           label={t('rail.ariaLabel')}
           tabs={railTabs}
+          tools={callShortcut ? [{
+            id: 'voice',
+            icon: Ico.voice(16),
+            label: callShortcut.label,
+            description: callShortcut.onClick && !callShortcut.live ? t('rail.voiceHint') : '',
+            live: Boolean(callShortcut.live),
+            disabled: Boolean(callShortcut.disabled),
+            onSelect: callShortcut.onClick,
+          }] : []}
           actions={openChatAction ? [openChatAction] : []}
           panelId={sidePanelId}
         />
       </div>
+
+      {callCard && <div className="artifact-viewer-call">{callCard}</div>}
 
       {canQuickEdit && (
         <QuickEditBar
@@ -2244,18 +2274,7 @@ export function ArtifactViewer({
         }}
       />
 
-      {/* Delete confirmation */}
-      <ConfirmModal
-        open={confirmDelete}
-        title={t('viewer.deleteTitle')}
-        message={t('viewer.deleteMessage', { title })}
-        confirmLabel={t('common.delete')}
-        destructive
-        busy={deleteBusy}
-        busyLabel={t('status.deleting')}
-        onConfirm={onConfirmDelete}
-        onClose={() => { if (!deleteBusy) setConfirmDelete(false); }}
-      />
+      <ArtifactDeleteConfirm title={title} dialog={deletion.dialog(onConfirmDelete)} />
     </Modal>
   );
 }

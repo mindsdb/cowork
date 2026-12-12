@@ -12,7 +12,7 @@ test('compare each file and rule against the PR base', (t) => {
   const cwd = mkdtempSync(join(tmpdir(), 'lint-suppressions-'));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   const git = (...args) => execFileSync('git', args, { cwd });
-  const check = (base) => spawnSync(process.execPath, [script, base], { cwd, encoding: 'utf8' });
+  const check = (base, ...args) => spawnSync(process.execPath, [script, base, ...args], { cwd, encoding: 'utf8' });
   const save = (baseline) => writeFileSync(join(cwd, 'eslint-suppressions.json'), JSON.stringify(baseline));
   git('init', '--quiet');
   const commit = () => git('-c', 'user.name=Test', '-c', 'user.email=test@example.com',
@@ -48,4 +48,12 @@ test('compare each file and rule against the PR base', (t) => {
   assert.equal(deleted.status, 1);
   assert.match(deleted.stderr, /npm run lint:prune/);
   assert.equal(deleted.stdout, '');
+
+  const accessibility = 'oxlint-suppressions.json';
+  writeFileSync(join(cwd, accessibility), JSON.stringify({ 'b.js': { 'jsx-a11y/alt-text': { count: 1 } } }));
+  assert.equal(check('HEAD', accessibility).status, 0);
+  git('add', accessibility);
+  commit();
+  writeFileSync(join(cwd, accessibility), JSON.stringify({ 'b.js': { 'jsx-a11y/alt-text': { count: 2 } } }));
+  assert.match(check('HEAD', accessibility).stderr, /suppressions increased/);
 });

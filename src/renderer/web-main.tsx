@@ -90,7 +90,8 @@ import { whenI18nReady } from './lib/i18n';
 if (mobileShell) startMobilePush();
 
 // Before the redirect below drops the query string: a console link's
-// ?from=console&mode=…&sample=… has to outlive the Keycloak round trip.
+// ?from=console&mode=…&sample=…, or a website link's ?from=site&usecase=…, has
+// to outlive the Keycloak round trip.
 captureConsoleHandoff();
 // Same for a link into Settings (?settings=appearance&section=branding).
 captureSettingsDeepLink();

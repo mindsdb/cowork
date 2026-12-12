@@ -257,9 +257,15 @@
     "noCredits": "没有可用积分。",
     "topUp": "充值余额 →",
     "addFunds": "充值 →",
+    "askAdmin": "请让你所在组织的管理员充值。",
     "slowDown": "{sentence}这不是积分问题。",
     "budgetReached": "预算已用完。{detail}",
-    "viewBudgetsArrow": "查看预算 →"
+    "viewBudgetsArrow": "查看预算 →",
+    "planLimit": "已达套餐上限。",
+    "planLimitFunds": "已达套餐上限，且你的余额已用完。",
+    "turnOnBalanceUse": "开启余额使用 →",
+    "askOwnerBalanceUse": "请让你组织的所有者开启余额使用。",
+    "askOwnerBalanceUseFunds": "请让你组织的所有者开启余额使用并充值。"
   },
   "providers": {
     "title": "LLM 服务商",
@@ -330,11 +336,28 @@
     "notConfigured": "{provider} 尚未配置。请在上方“LLM 服务商”中添加其凭据，或选择其他服务商。",
     "unknownNotConfigured": "此服务商尚未配置。请在上方“LLM 服务商”中添加。",
     "failed": "{provider} 上次测试失败。请在上方“LLM 服务商”中检查，或选择其他服务商。",
+    "failedHosted": "{provider} 上次测试失败。请稍后再试。",
     "modelUnavailable": "{model} 不可用。请选择其他模型，或联系你的管理员。",
     "modelRestricted": "{model} 已被你所在组织的管理员限制使用。请选择其他模型。",
+    "modelZdrRestricted": "{model} 不符合 ZDR 要求，且你所在组织已开启零数据保留。请选择其他模型。",
     "modelNeedsCredits": "{model} 需要积分。{link}后即可使用。",
+    "modelNeedsCreditsMember": "{model} 需要积分。请让你所在组织的管理员充值。",
     "modelNeedsCreditsNoLink": "{model} 需要积分。",
     "topUpBalance": "充值余额",
+    "modelPausedBalanceOff": "{model} 已暂停，{time} 恢复。{link}即可继续使用。",
+    "modelPausedBalanceOffMember": "{model} 已暂停，{time} 恢复。请让你组织的所有者开启余额使用。",
+    "modelPausedBalanceOffNoTime": "{model} 已暂停，待你的套餐限额有更多可用后恢复。{link}即可继续使用。",
+    "modelPausedBalanceOffNoTimeMember": "{model} 已暂停，待你的套餐限额有更多可用后恢复。请让你组织的所有者开启余额使用。",
+    "modelNotInPlanBalanceOff": "{model} 不在你的套餐内。{link}即可用余额使用。",
+    "modelNotInPlanBalanceOffMember": "{model} 不在你的套餐内。请让你组织的所有者开启余额使用。",
+    "modelPausedBalanceOffFunds": "{model} 已暂停，{time} 恢复，且你的余额为空。{link}并{funds}即可继续使用。",
+    "modelPausedBalanceOffFundsMember": "{model} 已暂停，{time} 恢复，且你的余额为空。请让你组织的所有者开启余额使用并充值。",
+    "modelPausedBalanceOffNoTimeFunds": "{model} 已暂停，待你的套餐限额有更多可用后恢复，且你的余额为空。{link}并{funds}即可继续使用。",
+    "modelPausedBalanceOffNoTimeFundsMember": "{model} 已暂停，待你的套餐限额有更多可用后恢复，且你的余额为空。请让你组织的所有者开启余额使用并充值。",
+    "modelNotInPlanBalanceOffFunds": "{model} 不在你的套餐内，且你的余额为空。{link}并{funds}即可用余额使用。",
+    "modelNotInPlanBalanceOffFundsMember": "{model} 不在你的套餐内，且你的余额为空。请让你组织的所有者开启余额使用并充值。",
+    "turnOnBalanceUse": "开启余额使用",
+    "addFundsInline": "充值",
     "modelBudgetReached": "适用的预算已用完，无法运行 {model}。",
     "viewBudgets": "查看预算",
     "imageModelNeedsMindsHub": "图像生成在 MindsHub 上运行。请在 LLM 服务商中添加 MindsHub 以选择图像模型。",
@@ -368,6 +391,10 @@
     "inlineVisuals": {
       "title": "回复中的图表和小组件",
       "subtitle": "在回复中绘制图表、示意图和小型交互页面。关闭后，回复只包含文字、表格和完整产物。"
+    },
+    "proactiveMode": {
+      "title": "建议下一步",
+      "subtitle": "完成实际工作后，智能体可能会在结尾给出一个简短的下一步建议，例如发送报告或让仪表板保持更新。"
     }
   },
   "advanced": {
@@ -392,12 +419,14 @@
     },
     "jev": {
       "title": "使用 Jev 快速回答",
-      "subtitle": "Jev 是 MindsHub 的决策模型，它会读取每条消息和近期对话，判断你选择的模型能否直接回答，并检查 {agent} 是否已完成工作。关闭后，每条消息都会交由 {agent} 运行。"
+      "subtitle": "Jev 是 MindsHub 的决策模型，它会读取每条消息和近期对话，判断你选择的模型能否直接回答，并检查 {agent} 是否已完成工作。关闭后，每条消息都会交由 {agent} 运行。",
+      "zdrSubtitle": "零数据保留开启期间此项关闭。每条消息都会交由 {agent} 运行。"
     },
     "jevClassify": {
       "title": "使用 Jev 进行分类",
       "subtitle": "让 {agent} 在将大量文本归入类别、或对每条文本回答是/否问题时，使用 MindsHub 的决策模型 Jev，而不是你选择的模型。批量处理时更快、更省钱。关闭后，将使用你选择的模型为文本分类。",
-      "unavailable": "仅当编码模型在 MindsHub 上运行时可用。"
+      "unavailable": "仅当编码模型在 MindsHub 上运行时可用。",
+      "zdrUnavailable": "零数据保留开启期间此项关闭。"
     }
   },
   "desktop": {
@@ -514,6 +543,8 @@
     "agentTitle": "语音智能体",
     "agentHelp": "通过通话按钮与 {agent} 交谈。关闭后会隐藏通话按钮，并结束正在进行的通话。",
     "voiceTitle": "语音",
-    "voiceHelp": "选择一个即可试听。每换一种新语音，{agent} 都会说一句简短的话。"
-  }
+    "voiceHelp": "选择一个即可试听。每换一种新语音，{agent} 都会说一句简短的话。",
+    "zdrSubtitle": "零数据保留开启期间此项关闭。"
+  },
+  "zdrUnknownSubtitle": "暂时不可用，请稍后再试。"
 }

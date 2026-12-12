@@ -6,10 +6,52 @@ import { brandLogoUrl, productName } from '../../lib/deploymentBrand';
 import { STOCK_PRODUCT_NAME } from '../../../shared/product-name';
 import { ConfirmModal } from './ConfirmModal';
 import { useLogout, LOGOUT_CONFIRM_COPY } from '../hooks/useLogout';
-import { useTranslation } from '../../lib/i18n';
 import DesktopOfferModal from './DesktopOfferModal';
 import { desktopOfferAvailable } from '../lib/desktopOffer';
 import { UsageGaugeBar } from './usage/UsageGauge';
+import { sharedTranslator, useTranslation } from '../../lib/i18n';
+import { organizationLabel } from '../../../shared/minds-orgs';
+import { useMindsOrgs } from '../hooks/useMindsOrgs';
+import { rememberLastOrg } from '../lib/orgLanding';
+
+function MobileOrganizationPicker({ user }) {
+  const { t } = useTranslation('shell');
+  const { orgs, activeOrg, switching, switchOrg } = useMindsOrgs(user);
+  const [error, setError] = useState('');
+  if (orgs.length < 2) return null;
+
+  async function selectOrganization(event) {
+    const id = event.target.value;
+    setError('');
+    const result = await switchOrg(id);
+    if (result?.ok || result?.reloadRequired) {
+      rememberLastOrg(user.sub, id);
+    } else {
+      setError(result?.error || t('userMenu.switchOrgFailed'));
+    }
+  }
+
+  return (
+    <div className="px-4 py-2">
+      <label className="flex flex-col gap-1">
+        <span className="section-label">{t('userMenu.organization')}</span>
+        <select
+          className="w-full min-h-11 rounded-lg border border-line bg-surface px-2 text-ink"
+          value={activeOrg?.id ?? ''}
+          onChange={selectOrganization}
+          disabled={switching}
+        >
+          {!activeOrg && <option value="" disabled>{t('userMenu.organization')}</option>}
+          {orgs.map((org) => (
+            <option key={org.id} value={org.id}>{organizationLabel(org, sharedTranslator('app'))}</option>
+          ))}
+        </select>
+      </label>
+      {switching && <span role="status">{t('userMenu.changingOrg')}</span>}
+      {error && <span role="alert">{error}</span>}
+    </div>
+  );
+}
 
 // Mobile chrome for the cowork SPA. Active at viewport widths < 640px
 // (see useBreakpoint.isMobile). Replaces the desktop sidebar + main
@@ -19,6 +61,11 @@ import { UsageGaugeBar } from './usage/UsageGauge';
 
 // How many chats the drawer lists under Chat before See all.
 export const RECENT_CHATS = 4;
+
+// In a chat the top bar's title opens the task menu (Pin, Rename, Move,
+// Delete), which ChatView owns: it listens for this, with the title's rect
+// to anchor the menu under.
+export const OPEN_TASK_MENU_EVENT = 'anton:open-task-menu';
 
 // `label` is a message key; translated at render.
 const SECTIONS = [
@@ -89,6 +136,17 @@ function ListRow({ primary, secondary, onClick, badge }) {
   );
 }
 
+/** Whether `el` takes typed text, so focusing it brings up the keyboard. */
+export function isTextEntry(el) {
+  if (!el || el === document.body) return false;
+  if (el.isContentEditable) return true;
+  if (el.tagName === 'TEXTAREA') return !el.readOnly && !el.disabled;
+  if (el.tagName !== 'INPUT') return false;
+  const type = (el.getAttribute('type') || 'text').toLowerCase();
+  const noKeyboard = ['button', 'checkbox', 'color', 'file', 'hidden', 'image', 'radio', 'range', 'reset', 'submit'];
+  return !noKeyboard.includes(type) && !el.readOnly && !el.disabled;
+}
+
 export default function MobileShell({
   route,
   currentTask,
@@ -138,10 +196,25 @@ export default function MobileShell({
   const { loggingOut, waitNote, logout } = useLogout();
   const [openSection, setOpenSection] = useState(null);
   const [fabMenuOpen, setFabMenuOpen] = useState(false);
+  // Whether a text field in the page has focus, so the keyboard is up.
+  const [typing, setTyping] = useState(false);
 
   // Close the FAB menu whenever the route changes — landing in a new
   // view should never leave the popover floating from the prior one.
   useEffect(() => { setFabMenuOpen(false); }, [route]);
+
+  // The round button tucks away while the person types (ENG-5288): the
+  // keyboard shrinks the screen and the button, pinned bottom-right, lands on
+  // the composer's Send. A call is still one tap away in the top bar.
+  useEffect(() => {
+    const sync = () => setTyping(isTextEntry(document.activeElement));
+    document.addEventListener('focusin', sync);
+    document.addEventListener('focusout', sync);
+    return () => {
+      document.removeEventListener('focusin', sync);
+      document.removeEventListener('focusout', sync);
+    };
+  }, []);
 
   // Close FAB menu on Escape (keyboard users + iPad with kb).
   useEffect(() => {
@@ -228,7 +301,8 @@ export default function MobileShell({
   //                   tasks, not by an explicit "+ artifact" action.
   // Tap opens a 2-row menu: New task / New project. "New task" honors
   // the current project context if any.
-  const showFab = !['task', 'settings', 'artifacts'].includes(route);
+  // Also hidden while typing (see `typing`).
+  const showFab = !typing && !['task', 'settings', 'artifacts'].includes(route);
   // With credits for voice, the round button is the call's (ENG-4923): New
   // task stays in the drawer, and the top bar drops its own call button.
   const fabCall = showFab && callPays && callShortcut?.onClick && !callShortcut.disabled ? callShortcut : null;
@@ -248,37 +322,55 @@ export default function MobileShell({
           <span />
           <span />
         </button>
-        <div className="mshell__title" title={title}>{title}</div>
-        {/* Top-bar "+" removed — the FAB is now the universal create
-            entry, so two affordances would just duplicate each other. */}
-        {onShowBrowser && (
-          <button type="button" className="mshell__theme-toggle mshell__browser" aria-label={t('shortcuts.showBrowser')} onClick={onShowBrowser}>
-            {Ico.globe(16)}
-          </button>
-        )}
-        {callShortcut && !fabCall && (
+        {route === 'task' && currentTask ? (
           <button
             type="button"
-            className={`mshell__theme-toggle mshell__call${callShortcut.live ? ' is-live' : ''}`}
-            aria-label={callShortcut.label}
-            aria-disabled={callShortcut.disabled || undefined}
-            onClick={callShortcut.disabled ? undefined : callShortcut.onClick}
+            className="mshell__title mshell__title--menu"
+            title={title}
+            aria-haspopup="menu"
+            aria-label={t('mobile.taskMenu', { title })}
+            onClick={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              window.dispatchEvent(new CustomEvent(OPEN_TASK_MENU_EVENT, { detail: { rect } }));
+            }}
           >
-            {Ico.voice(16)}
-          </button>
-        )}
-        {showThemeToggle ? (
-          <button
-            type="button"
-            className="mshell__theme-toggle"
-            aria-label={theme === 'dark' ? t('mobile.switchToLight') : t('mobile.switchToDark')}
-            onClick={onToggleTheme}
-          >
-            {theme === 'dark' ? Ico.sun(16) : Ico.moon(16)}
+            <span className="mshell__title-text">{title}</span>
+            <span className="mshell__title-chev" aria-hidden="true">{Ico.chevDown(12)}</span>
           </button>
         ) : (
-          <span className="mshell__top-spacer" aria-hidden="true" />
+          <div className="mshell__title" title={title}>{title}</div>
         )}
+        {/* Right side, least used first so the call sits in the corner. The
+            theme toggle stays out of a chat, where the space goes to the
+            call; Settings → Appearance still has it. */}
+        <div className="mshell__actions">
+          {showThemeToggle && route !== 'task' && (
+            <button
+              type="button"
+              className="mshell__icon-btn"
+              aria-label={theme === 'dark' ? t('mobile.switchToLight') : t('mobile.switchToDark')}
+              onClick={onToggleTheme}
+            >
+              {theme === 'dark' ? Ico.sun(16) : Ico.moon(16)}
+            </button>
+          )}
+          {onShowBrowser && (
+            <button type="button" className="mshell__icon-btn mshell__browser" aria-label={t('shortcuts.showBrowser')} onClick={onShowBrowser}>
+              {Ico.globe(16)}
+            </button>
+          )}
+          {callShortcut && !fabCall && (
+            <button
+              type="button"
+              className={`mshell__call${callShortcut.live ? ' is-live' : ''}`}
+              aria-label={callShortcut.label}
+              aria-disabled={callShortcut.disabled || undefined}
+              onClick={callShortcut.disabled ? undefined : callShortcut.onClick}
+            >
+              {Ico.voice(16)}
+            </button>
+          )}
+        </div>
       </header>
 
       <div className="mshell__body">{children}</div>
@@ -563,6 +655,7 @@ export default function MobileShell({
               <span className="mshell-accordion__chev">{Ico.chevronRight(16)}</span>
             </button>
           </div>
+          {accountUser && <MobileOrganizationPicker key={accountUser.sub} user={accountUser} />}
         </nav>
 
         {accountUser && <UsageGaugeBar onManage={() => handleNavigate('settings:usage')} />}

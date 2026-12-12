@@ -64,9 +64,8 @@
     },
     "team": "Equipe",
     "teams": "Equipes",
-    "invite": "Convidar {email}",
     "add": "Adicionar {email}",
-    "outside": " (fora de {org})",
+    "outsideAccess": "Só recebe acesso, não é adicionado a {org}",
     "peopleIn": "Pessoas em {org}",
     "noOneElse": "Ainda não há mais ninguém em {org}. ",
     "invitePeople": "Convidar pessoas ↗",
@@ -499,7 +498,8 @@
     "cloudAvailable": "Disponíveis aqui (MindsHub Cloud)",
     "available": "Conectores disponíveis",
     "featured": "Em destaque",
-    "desktopOnly": "Conectores disponíveis no app para desktop do Cowork"
+    "desktopOnly": "Conectores disponíveis no app para desktop do Cowork",
+    "bot": "Bot"
   },
   "sharepoint": {
     "folderListFailed": "Não foi possível listar esta pasta.",
@@ -546,6 +546,18 @@
       "skipped": "{count, plural, one {# item ignorado} other {# itens ignorados}}:",
       "done": "Concluído"
     }
+  },
+  "teamsBot": {
+    "title": "Microsoft Teams (Bot)",
+    "about": "Pergunte ao {name} pelos chats e canais do Teams. É um bot, não um conector de dados: o {name} não consegue ler suas mensagens do Teams.",
+    "notConnected": "Conecte e depois envie uma mensagem ao {name} no Teams. Sua conta do Teams é vinculada a esta pelo seu nome de entrada da Microsoft, que deve ser o seu e-mail do {name}.",
+    "waiting": "Conectado aqui. Envie uma mensagem ao {name} no Teams para concluir: isso vincula sua conta do Teams a esta.",
+    "connected": "Conectado. Pergunte ao {name} no Teams.",
+    "connectedAs": "Conectado como {teamsName}.",
+    "connect": "Conectar",
+    "disconnect": "Desconectar",
+    "close": "Fechar",
+    "unavailable": "A conexão com o Teams não está disponível. Tente novamente em instantes."
   },
   "dataVault": {
     "howTo": "Como fazer",
@@ -723,6 +735,7 @@
       "notHandedOver": "O app ainda não passou as configurações para este servidor. Reinicie o app e tente de novo.",
       "missing": "Esta conexão não existe mais.",
       "unreadable": "O registro desta conexão não pode ser lido agora. Tente de novo mais tarde.",
+      "notMcp": "Este endereço não respondeu como um servidor MCP. Verifique se é o endereço MCP do servidor.",
       "port": "A nuvem do Anton só se conecta pela porta https padrão. Remova a porta da URL.",
       "listingTooLarge": "A lista de ferramentas deste servidor é grande demais para ser lida.",
       "unreadableResponse": "O servidor enviou uma resposta que o Anton não conseguiu ler. Tente de novo.",

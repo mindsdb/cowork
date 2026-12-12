@@ -1024,7 +1024,9 @@
       "noComputer": "Kein Computer kann diese Aufgabe ausführen.",
       "noAgent": "Kein Coding-Agent verfügbar.",
       "modelRestricted": "Ein Administrator hat dieses Modell eingeschränkt. Wählen Sie ein anderes Modell.",
+      "zdrRestricted": "Zero Data Retention ist aktiviert und dieses Modell ist nicht ZDR-konform. Wählen Sie ein anderes Modell.",
       "addCredits": "Laden Sie Guthaben auf oder wählen Sie ein verfügbares Modell.",
+      "addCreditsMember": "Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen, oder wählen Sie ein verfügbares Modell.",
       "noModels": "Keine Code-Modelle verfügbar.",
       "chooseModel": "Wählen Sie ein Modell, um fortzufahren.",
       "chooseFolder": "Wählen Sie einen Ordner, um fortzufahren.",
@@ -1422,13 +1424,15 @@
     "viewBudgets": "Budgets anzeigen",
     "allowWrites": "Bearbeitungen erlauben",
     "upgrade": "{tier, select, plus {Plus holen} pro {Auf Pro upgraden} other {Upgraden}}",
-    "viewUsage": "Nutzung anzeigen"
+    "viewUsage": "Nutzung anzeigen",
+    "turnOnBalanceUse": "Guthabennutzung aktivieren"
   },
   "composerNotices": {
     "thisModel": "Dieses Modell",
     "insufficientCredits": {
       "title": "{model} benötigt Guthaben",
-      "body": "Laden Sie Guthaben auf oder wählen Sie ein anderes Modell und fahren Sie dann in dieser Aufgabe fort."
+      "body": "Laden Sie Guthaben auf oder wählen Sie ein anderes Modell und fahren Sie dann in dieser Aufgabe fort.",
+      "bodyMember": "Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen, oder wählen Sie ein anderes Modell und fahren Sie dann in dieser Aufgabe fort."
     },
     "authFailed": {
       "title": "Ihre Anmeldung passt nicht zu diesem Server",
@@ -1438,17 +1442,48 @@
       "title": "{model} ist nicht verfügbar",
       "body": "Wählen Sie ein anderes Modell und fahren Sie dann in dieser Aufgabe fort."
     },
+    "zdrRestricted": {
+      "title": "{model} ist mit Zero Data Retention nicht verfügbar",
+      "body": "Zero Data Retention ist für Ihre Organisation aktiviert, daher ist dieses Modell nicht verfügbar. Wählen Sie ein anderes Modell und fahren Sie dann mit dieser Aufgabe fort."
+    },
     "rateLimited": {
       "title": "MindsHub erhält zu viele Anfragen",
       "body": "Dieser Durchlauf wurde gestoppt. Warten Sie einen Moment und fahren Sie dann in dieser Aufgabe fort."
     },
     "allowanceExhausted": {
       "title": "Ihr enthaltenes Kontingent ist aufgebraucht",
-      "body": "Laden Sie Guthaben auf, um sofort weiterzumachen, oder warten Sie, bis das Kontingent zurückgesetzt wird, und fahren Sie dann in dieser Aufgabe fort."
+      "body": "Laden Sie Guthaben auf, um sofort weiterzumachen, oder warten Sie, bis das Kontingent zurückgesetzt wird, und fahren Sie dann in dieser Aufgabe fort.",
+      "bodyMember": "Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen, oder warten Sie, bis das Kontingent zurückgesetzt wird, und fahren Sie dann in dieser Aufgabe fort."
+    },
+    "windowExhausted": {
+      "title": "Ihr {window, select, 7d {Wochenlimit} 5h {Sitzungslimit} other {Planlimit}} ist aufgebraucht",
+      "body": "Laden Sie Guthaben auf, um sofort weiterzumachen, oder warten Sie, bis wieder mehr verfügbar ist, und fahren Sie dann in dieser Aufgabe fort.",
+      "bodyUntil": "Laden Sie Guthaben auf, um sofort weiterzumachen, oder warten Sie bis {time}, und fahren Sie dann in dieser Aufgabe fort.",
+      "bodyMember": "Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen, oder warten Sie, bis wieder mehr verfügbar ist, und fahren Sie dann in dieser Aufgabe fort.",
+      "bodyUntilMember": "Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen, oder warten Sie bis {time}, und fahren Sie dann in dieser Aufgabe fort."
+    },
+    "windowBalanceOff": {
+      "title": "Ihr {window, select, 7d {Wochenlimit} 5h {Sitzungslimit} other {Planlimit}} ist aufgebraucht",
+      "body": "Pausiert, bis wieder mehr verfügbar ist. Um jetzt weiterzumachen, aktivieren Sie die Guthabennutzung unter Abrechnung, um zu API-Preisen zu zahlen.",
+      "bodyMember": "Pausiert, bis wieder mehr verfügbar ist. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
+      "bodyUntil": "Pausiert bis {time}. Um jetzt weiterzumachen, aktivieren Sie die Guthabennutzung unter Abrechnung, um zu API-Preisen zu zahlen.",
+      "bodyUntilMember": "Pausiert bis {time}. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
+      "bodyFunds": "Pausiert, bis wieder mehr verfügbar ist. Um jetzt weiterzumachen, aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um zu API-Preisen zu zahlen.",
+      "bodyFundsMember": "Pausiert, bis wieder mehr verfügbar ist. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen.",
+      "bodyUntilFunds": "Pausiert bis {time}. Um jetzt weiterzumachen, aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um zu API-Preisen zu zahlen.",
+      "bodyUntilFundsMember": "Pausiert bis {time}. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen."
+    },
+    "notInTierBalanceOff": {
+      "title": "{model} ist nicht in Ihrem Plan enthalten",
+      "body": "Upgraden Sie oder aktivieren Sie die Guthabennutzung unter Abrechnung, um es zu API-Preisen zu nutzen.",
+      "bodyMember": "Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
+      "bodyFunds": "Upgraden Sie, oder aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um es zu API-Preisen zu nutzen.",
+      "bodyFundsMember": "Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen."
     },
     "freeAirPaused": {
       "title": "Kostenlose Modelle sind pausiert",
-      "body": "Kostenlose Modelle sind wieder verfügbar, sobald das Tagesbudget zurückgesetzt wird. Laden Sie Guthaben auf oder wählen Sie ein anderes Modell, um sofort weiterzumachen."
+      "body": "Kostenlose Modelle sind wieder verfügbar, sobald das Tagesbudget zurückgesetzt wird. Laden Sie Guthaben auf oder wählen Sie ein anderes Modell, um sofort weiterzumachen.",
+      "bodyMember": "Kostenlose Modelle sind wieder verfügbar, sobald das Tagesbudget zurückgesetzt wird. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen, oder wählen Sie ein anderes Modell, um sofort weiterzumachen."
     },
     "notStarted": {
       "title": "Aufgabe wurde nicht gestartet",

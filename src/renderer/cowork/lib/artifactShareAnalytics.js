@@ -15,8 +15,10 @@ import {
   trackArtifactAccessChanged,
   trackArtifactAccessChangeFailed,
   trackArtifactDownloaded,
+  trackArtifactCopyWarningAnswered,
   trackArtifactLinkCopied,
   trackArtifactShareOpened,
+  trackArtifactSharePanelShown,
 } from './analytics';
 
 /**
@@ -168,14 +170,28 @@ export function reportWithdrawal(artifact, { entry, before, leftLive = false }) 
   reportAccessChanged(artifact, { entry, before, after: shareSnapshot(null) });
 }
 
-/** A save that failed; `reason` from publishFailureReason. */
-export function reportAccessChangeFailed(artifact, { entry, reason }) {
-  safely(() => trackArtifactAccessChangeFailed({ ...ref(artifact, entry), reason }));
+/** A save that failed; `reason` and `status` from publishFailure. */
+export function reportAccessChangeFailed(artifact, { entry, reason, status = null }) {
+  safely(() => trackArtifactAccessChangeFailed({ ...ref(artifact, entry), reason, status }));
 }
 
-/** The copy button put the artifact's link on the clipboard. */
-export function reportLinkCopied(artifact, { entry }) {
-  safely(() => trackArtifactLinkCopied(ref(artifact, entry)));
+/**
+ * A copy button put the artifact's link on the clipboard. `access` is the
+ * audience it was set to then (ShareSnapshot's `audience`); `copiedFrom` is
+ * 'panel' (the Share panel) or 'viewer_header' (the address in the header).
+ */
+export function reportLinkCopied(artifact, { entry, access = 'unknown', copiedFrom = 'panel' }) {
+  safely(() => trackArtifactLinkCopied({ ...ref(artifact, entry), access, copiedFrom }));
+}
+
+/** Which Share panel an open showed, once it is known (sharePanel's SHARE_PANEL). */
+export function reportSharePanelShown(artifact, { entry, panel }) {
+  safely(() => trackArtifactSharePanelShown({ ...ref(artifact, entry), panel }));
+}
+
+/** What the owner did at the warning before copying a link only they can open. */
+export function reportCopyWarningAnswered(artifact, { entry, choice, copiedFrom }) {
+  safely(() => trackArtifactCopyWarningAnswered({ ...ref(artifact, entry), choice, copiedFrom }));
 }
 
 /** A download or an export saved a file. */

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 
 const publishMock = vi.hoisted(() => ({ url: '', accessMode: 'restricted', accessLoaded: true }));
-const workspaceMock = vi.hoisted(() => ({ mode: 'preview' }));
+const workspaceMock = vi.hoisted(() => ({ mode: 'preview', capabilities: null }));
 const statsMock = vi.hoisted(() => ({ enabled: [], value: null }));
 const layerMock = vi.hoisted(() => ({ exitMode: vi.fn() }));
 const analyticsMock = vi.hoisted(() => ({ trackArtifactStatsOpened: vi.fn() }));
@@ -60,7 +60,7 @@ vi.mock('./comments', () => ({
 vi.mock('./workspace/useArtifactWorkspace', () => ({
   useArtifactWorkspace: () => ({
     supported: false, mode: workspaceMock.mode, setMode: vi.fn(), revisions: [],
-    capabilities: null, commentsReady: true, status: 'idle', repair: null,
+    capabilities: workspaceMock.capabilities, commentsReady: true, status: 'idle', repair: null,
     refreshRepair: vi.fn(), releaseRepairsForComment: vi.fn(),
   }),
 }));
@@ -70,10 +70,12 @@ vi.mock('./stats/useArtifactStats', () => ({
     return statsMock.value;
   },
 }));
+const headerMock = vi.hoisted(() => ({ layout: undefined }));
 vi.mock('./ArtifactViewerHeader', () => ({
   // Comments is a tab on the panel rail (ENG-4455), not here.
-  ArtifactViewerHeader: ({ workspace }) => (
+  ArtifactViewerHeader: ({ workspace, layout }) => (
     <>
+      {(() => { headerMock.layout = layout; return null; })()}
       {/* The mode calls older callers still make (repair flows, notices). */}
       <button type="button" onClick={() => workspace.setMode('review')}>Review mode</button>
       <button type="button" onClick={() => workspace.setMode('edit')}>Edit mode</button>
@@ -98,12 +100,16 @@ vi.mock('./ArtifactViewerBody', () => ({
   ),
 }));
 vi.mock('./workspace/ArtifactRevisionBar', () => ({ ArtifactRevisionBar: () => null }));
+vi.mock('./quickEdit/QuickEditBar', () => ({
+  QuickEditBar: ({ focusRequest }) => <output data-testid="ask-bar" data-focus={String(focusRequest)} />,
+}));
 vi.mock('../ui/Modal', () => ({
   Modal: ({ open, children }) => (open ? <div>{children}</div> : null),
 }));
 vi.mock('../ConfirmModal', () => ({ ConfirmModal: () => null }));
 
 import { ArtifactViewer } from './ArtifactViewer';
+import { VoiceCallContext } from '../../lib/voice/voiceCallContext';
 
 const CARD = {
   // Dashed on purpose: the event carries the normalized bare-hex identity.
@@ -121,10 +127,13 @@ const settle = () => act(async () => { await Promise.resolve(); await Promise.re
 const panels = () => screen.getByTestId('panels').dataset;
 const click = (name) => fireEvent.click(screen.getByRole('button', { name }));
 
-function renderViewer() {
+function renderViewer(call = { shortcut: null, card: null }) {
   const props = { open: true, artifact: CARD, onClose: vi.fn(), onChange: vi.fn() };
-  const view = render(<ArtifactViewer {...props} />);
-  return () => view.rerender(<ArtifactViewer {...props} />);
+  const wrap = (value) => <VoiceCallContext.Provider value={value}><ArtifactViewer {...props} /></VoiceCallContext.Provider>;
+  const view = render(wrap(call));
+  const rerender = () => view.rerender(wrap(call));
+  rerender.withCall = (next) => view.rerender(wrap(next));
+  return rerender;
 }
 
 beforeEach(() => {
@@ -132,6 +141,7 @@ beforeEach(() => {
   publishMock.accessMode = 'restricted';
   publishMock.accessLoaded = true;
   workspaceMock.mode = 'preview';
+  workspaceMock.capabilities = null;
   statsMock.enabled = [];
   statsMock.value = {
     data: null, loading: false, error: null, trackingBusy: false,
@@ -437,3 +447,99 @@ describe('ArtifactViewer stats analytics', () => {
   });
 });
 
+
+// A phone or a narrow window edits by chatting (the bar at the bottom) only:
+// the rail offers Edit, which goes to that bar, and Stats. No Live edit, no
+// Comments.
+describe.each([['a phone', 390], ['a narrow window', 800]])('ArtifactViewer on %s', (_name, width) => {
+  let wide;
+  beforeEach(() => {
+    wide = window.innerWidth;
+    act(() => { window.innerWidth = width; window.dispatchEvent(new Event('resize')); });
+  });
+  afterEach(() => {
+    act(() => { window.innerWidth = wide; window.dispatchEvent(new Event('resize')); });
+  });
+
+  it('offers Edit and Stats on its rail, and opens with comments off', async () => {
+    workspaceMock.capabilities = { canQuickEdit: true, canEdit: true };
+    window.localStorage.setItem('cowork.artifactViewer.layers.v1', JSON.stringify({ comments: true }));
+    renderViewer();
+    await settle();
+    const rail = screen.getByRole('toolbar', { name: 'Viewer panels' });
+    expect(within(rail).getAllByRole('button').map((b) => b.getAttribute('aria-label') || b.textContent))
+      .toEqual(expect.arrayContaining(['Edit', 'Stats']));
+    expect(within(rail).queryByRole('button', { name: 'Comments' })).toBeNull();
+    expect(within(rail).queryByRole('button', { name: 'Live edit' })).toBeNull();
+    expect(panels().comments).toBe('false');
+  });
+
+  it('takes the person to the ask bar from Edit, and not before', async () => {
+    workspaceMock.capabilities = { canQuickEdit: true, canEdit: true };
+    renderViewer();
+    await settle();
+    const bar = screen.getByTestId('ask-bar');
+    const before = bar.dataset.focus;
+    fireEvent.click(within(screen.getByRole('toolbar', { name: 'Viewer panels' })).getByRole('button', { name: 'Edit' }));
+    expect(Number(bar.dataset.focus)).toBe(Number(before) + 1);
+  });
+
+  it('offers no Edit where the artifact takes no asked-for changes', async () => {
+    renderViewer();
+    await settle();
+    expect(within(screen.getByRole('toolbar', { name: 'Viewer panels' })).queryByRole('button', { name: 'Edit' })).toBeNull();
+  });
+});
+
+// The voice call from the viewer (it covers the app's floating card): the
+// app's own call button under Stats, with all its rules, and the call's card
+// inside the viewer while a call is up.
+describe('ArtifactViewer voice call', () => {
+  const railButton = (name) => within(screen.getByRole('toolbar', { name: 'Viewer panels' })).queryByRole('button', { name });
+
+  it('starts a call from under Stats', async () => {
+    const onClick = vi.fn();
+    renderViewer({ shortcut: { label: 'Call Anton', onClick }, card: null });
+    await settle();
+    const names = within(screen.getByRole('toolbar', { name: 'Viewer panels' })).getAllByRole('button').map((b) => b.getAttribute('aria-label'));
+    expect(names.indexOf('Call Anton')).toBe(names.indexOf('Stats') + 1);
+    fireEvent.click(railButton('Call Anton'));
+    expect(onClick).toHaveBeenCalledOnce();
+    expect(railButton('Call Anton')).toHaveAccessibleDescription('Ask for changes by voice');
+  });
+
+  it('shows the call that is on, with its card inside the viewer', async () => {
+    const rerender = renderViewer({ shortcut: { label: 'Call Anton', onClick: vi.fn() }, card: null });
+    await settle();
+    expect(screen.queryByTestId('call-card')).toBeNull();
+    rerender.withCall({ shortcut: { label: 'On a call with Anton', live: true }, card: <div data-testid="call-card" /> });
+    expect(railButton('On a call with Anton')).toHaveAttribute('data-live');
+    expect(screen.getByTestId('call-card')).toBeInTheDocument();
+  });
+
+  it('is dim while another call is on, and absent where voice is not offered', async () => {
+    const rerender = renderViewer({ shortcut: { label: 'Another call is on', disabled: true }, card: null });
+    await settle();
+    expect(railButton('Another call is on')).toHaveAttribute('aria-disabled', 'true');
+    rerender.withCall({ shortcut: null, card: null });
+    expect(railButton(/call/i)).toBeNull();
+  });
+});
+
+describe('ArtifactViewer full screen toggle', () => {
+  let wide;
+  beforeEach(() => { wide = window.innerWidth; });
+  afterEach(() => {
+    act(() => { window.innerWidth = wide; window.dispatchEvent(new Event('resize')); });
+  });
+
+  it('is offered on a wide screen, and not on a phone, where the viewer is always full screen', async () => {
+    act(() => { window.innerWidth = 1280; window.dispatchEvent(new Event('resize')); });
+    const rerender = renderViewer();
+    await settle();
+    expect(headerMock.layout).toBeTruthy();
+    act(() => { window.innerWidth = 390; window.dispatchEvent(new Event('resize')); });
+    rerender();
+    expect(headerMock.layout).toBeNull();
+  });
+});

@@ -64,8 +64,13 @@ const RUN_STATUS = {
 // but they did their work up to there, so they read as a warning.
 const STOPPED_SHORT = {
   stopped_at_limit: { tone: 'warning', key: 'stoppedAtLimit' },
+  waiting_for_user: { tone: 'warning', key: 'waitingForUser' },
   writes_refused: { tone: 'warning', key: 'writesRefused' },
 };
+// How posting a run's result to the owner's Teams chat went (scheduleDetail.teamsDelivery.*).
+const TEAMS_DELIVERY = ['sending', 'delivered', 'failed', 'unknown'];
+const TEAMS_POLL_MS = 3000;
+const TEAMS_SETTLE_MS = 60_000;
 
 const msg = (key, vars) => i18n.t(`scheduleDetail.${key}`, { ns: 'projects', ...vars });
 
@@ -132,6 +137,24 @@ export default function ScheduleDetailView({
       .finally(() => setLoadingRuns(false));
   }, [taskId, task?.lastRunAt, task?.running]);  // refresh when a run starts or reaches a terminal state
 
+  // The server posts a run's result to Teams after the run ends, so its delivery
+  // settles later: re-read quietly until it does, for a minute at most.
+  useEffect(() => {
+    if (!taskId) return undefined;
+    const newest = runs.find((r) => r.status !== 'running');
+    const ended = newest && new Date(newest.finishedAt || newest.startedAt).getTime();
+    const settling = runs.some((r) => r.teamsDelivery === 'sending')
+      || (task?.deliverToTeams && newest?.status === 'success' && !newest.trial && !newest.teamsDelivery
+        && Date.now() - ended < TEAMS_SETTLE_MS);
+    if (!settling) return undefined;
+    const timer = setTimeout(() => {
+      fetchScheduleRuns(taskId, { limit: 100 })
+        .then((data) => { if (Array.isArray(data?.runs)) setRuns(data.runs); })
+        .catch(() => {});
+    }, TEAMS_POLL_MS);
+    return () => clearTimeout(timer);
+  }, [taskId, runs, task?.deliverToTeams]);
+
   const [showAll, setShowAll] = useState(false);
   const finished = useMemo(() => runs.filter((r) => r.status !== 'running'), [runs]);
   const succeeded = finished.filter((r) => r.status === 'success').length;
@@ -154,7 +177,7 @@ export default function ScheduleDetailView({
     finally     { setBusy(false); }
   }
 
-  const { state, canPause, canResume } = scheduleStatus(task);
+  const { state, canPause, canResume, canRun } = scheduleStatus(task);
 
   // Resolve the project name from the stored id (ENG-1255) — the schedule
   // response keys the project by id (a UUID), not a name.
@@ -200,7 +223,7 @@ export default function ScheduleDetailView({
                 {Ico.stop(12)}
                 {busy ? t('scheduleDetail.stopping') : t('scheduleDetail.stopRun')}
               </Button>
-            ) : (
+            ) : canRun && (
               <Button variant="primary" onClick={() => withBusy(() => onRunNow?.(task.id))} disabled={busy}>
                 {Ico.send(14)}
                 {busy ? t('scheduleDetail.running') : t('scheduleDetail.runNow')}
@@ -282,6 +305,9 @@ export default function ScheduleDetailView({
                       <Tooltip content={lateRunText(absoluteTime(run.slotAt))}>
                         <span tabIndex={0} className="relative z-10 cursor-help">{t('scheduleDetail.ranLate')}</span>
                       </Tooltip>
+                    )}
+                    {TEAMS_DELIVERY.includes(run.teamsDelivery) && (
+                      <span>{t(`scheduleDetail.teamsDelivery.${run.teamsDelivery}`)}</span>
                     )}
                     {run.unavailableModel && (
                       <Tooltip content={t('scheduleDetail.modelUnavailable', { model: modelName(run.unavailableModel) })}>

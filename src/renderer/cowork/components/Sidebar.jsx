@@ -1,4 +1,5 @@
 import { PLATFORM_UI } from '../../lib/deployment';
+import { cn } from '../lib/cn';
 import { useEffect, useRef, useState } from 'react';
 import Ico from './Icons';
 import { Spinner, Kbd, Badge, Input, Button, Tooltip, Menu, Collapsible } from './ui';
@@ -8,7 +9,7 @@ import { host } from '../../platform/host';
 import { debInstallStep } from '../../../shared/update-banner';
 import { relativeAge } from '../lib/formatTime';
 import { useAccountUser } from '../hooks/useAccountUser';
-import UserMenu from './UserMenu';
+import UserMenu, { SidebarPlanStatus } from './UserMenu';
 import { ProviderIcon } from './ProviderIcon';
 import NoticeBell, { badgeText, useNoticeMenuItems } from './NoticeBell';
 import { Bell } from 'lucide-react';
@@ -19,9 +20,8 @@ import OnboardingChecklist from './onboarding/OnboardingChecklist';
 import FirstArtifactTip from './onboarding/FirstArtifactTip';
 import { CodeSidebarSessions } from '../code/CodeSidebarSessions';
 import WorkspaceModeSwitch from './WorkspaceModeSwitch';
-import DesktopOfferModal from './DesktopOfferModal';
 import { UsageGaugeBar, UsageGaugeRail } from './usage/UsageGauge';
-import { desktopOfferAvailable } from '../lib/desktopOffer';
+import RailRecentTasks, { railRecents } from './RailRecentTasks';
 import { surfaceCopy } from '../lib/surface';
 import { brandLogoUrl, productName } from '../../lib/deploymentBrand';
 import { STOCK_PRODUCT_NAME, STOCK_WORDMARK } from '../../../shared/product-name';
@@ -54,9 +54,9 @@ const IS_MAC = host.isMac() || /Mac|iPhone|iPod|iPad/.test(typeof navigator !== 
 const MOD_LABEL = IS_MAC ? '⌘' : 'Ctrl+';
 const shortcut = (key) => `${MOD_LABEL}${key}`;
 
-function NavItem({ icon, label, active, onClick, badge, comingSoon, elementRef }) {
+function NavItem({ icon, label, tooltip, active, onClick, badge, comingSoon, elementRef }) {
   const { t } = useTranslation('shell');
-  return (
+  const row = (
     <button
       ref={elementRef}
       className={`nav-item${active ? ' active' : ''}`}
@@ -79,6 +79,7 @@ function NavItem({ icon, label, active, onClick, badge, comingSoon, elementRef }
       )}
     </button>
   );
+  return tooltip ? <Tooltip content={tooltip} side="right">{row}</Tooltip> : row;
 }
 
 // The Agent group's pages: it opens on its own when one of them is showing.
@@ -347,6 +348,9 @@ function RecentItem({ task, onClick, projects, onPin, onUnpin, onRename, onDelet
 }
 
 export default function Sidebar({
+  // A new person's first visit, before their first task (ENG-5349): the
+  // sidebar shows only what starting one needs.
+  firstRun = false,
   tasks,
   // The account's notices, from useNotices, for the header bell. Omitted, or
   // on a server without notices, there is no bell.
@@ -428,6 +432,8 @@ export default function Sidebar({
   // wordmark; null/empty falls back to the default (text-only, no logo).
   navTitle = null,
   navLogo = null,
+  // The collapsed rail's square mark (orgBranding's railIcon); null: the logo.
+  navRailIcon = null,
   // The org's logo is a wordmark, not a square icon, so it gets a
   // wider box than a logo uploaded in Settings.
   navLogoWide = false,
@@ -447,6 +453,22 @@ export default function Sidebar({
   artifactTipOpen = false,
   onArtifactTipDismiss,
 }) {
+  // The first task just arrived (ENG-5349): the rail's other icons play in,
+  // once, instead of popping in. Only on that change in this visit, never on
+  // a load that already has tasks.
+  const [prevFirstRun, setPrevFirstRun] = useState(firstRun);
+  const [railRevealed, setRailRevealed] = useState(false);
+  if (prevFirstRun !== firstRun) {
+    setPrevFirstRun(firstRun);
+    if (prevFirstRun && !firstRun) setRailRevealed(true);
+  }
+  useEffect(() => {
+    if (!railRevealed) return undefined;
+    // Long enough for the last icon's entrance; after it, a re-mount (the
+    // rail collapsed again later) shows them still.
+    const timer = setTimeout(() => setRailRevealed(false), 1500);
+    return () => clearTimeout(timer);
+  }, [railRevealed]);
   const { t } = useTranslation('shell');
   const codeRoute = activeWorkspace === 'code';
   // Signed-in account identity (null when signed out) — decides whether the
@@ -531,9 +553,9 @@ export default function Sidebar({
           title: baseTitle,
           subtitle: t.subtitle,
           updatedAt: t.updatedAt,
-          // Orphan schedules (no project) resolve to "general" —
+          // A run with no project resolves to "general" —
           // matches the server's _run_schedule fallback.
-          projectName: sched?.project || t.projectName || 'general',
+          projectName: t.projectName || 'general',
           // Marker fields the click handler / row renderer key off:
           _scheduleGroup: { scheduleId: sid, runs: 1, baseTitle },
         };
@@ -582,7 +604,6 @@ export default function Sidebar({
   // ponytail: bump the cap or virtualize if row counts get huge.
   const recents = recentsAll.slice(0, 100);
 
-  const [codeOfferOpen, setCodeOfferOpen] = useState(false);
 
   // Anchor for the first-artifact tip — the Live Artifacts nav row (the
   // count badge sits at its right edge, where the tip's arrow points).
@@ -617,7 +638,7 @@ export default function Sidebar({
           and draggable like the full sidebar's chrome row. */}
       {hasTrafficLights && <div className="sidebar-rail__lights drag-region" aria-hidden="true" />}
       <RailBrand
-        logo={navLogo || brandLogoUrl()}
+        logo={navRailIcon || navLogo || brandLogoUrl()}
         onExpand={onToggleCollapsed}
         expandTooltip={`${t('sidebar.expand')}  (${shortcut('B')})`}
         notices={notices}
@@ -646,10 +667,19 @@ export default function Sidebar({
         </>
       ) : (
         <>
-          <RailButton icon={Ico.folder(16)} label={t('sidebar.nav.projects')} onClick={() => onNavigate('projects')} active={activeRoute === 'projects'} />
-          <RailButton icon={Ico.clock(16)} label={t('sidebar.nav.scheduled')} onClick={() => onNavigate('scheduled')} active={activeRoute === 'scheduled'} />
-          <RailButton icon={Ico.fileStack(16)} label={t('sidebar.nav.artifacts')} onClick={openArtifacts} active={activeRoute === 'artifacts'} />
+          {/* The rail before the first task (ENG-5349) holds New task and
+              Connect Apps only; the rest arrives with the first task, played
+              in once (`railRevealed`). The expanded sidebar always shows all. */}
+          {!firstRun && (
+            <div className={cn('sidebar-rail__group', railRevealed && 'sidebar-rail__group--reveal')} style={{ '--reveal-from': 0 }}>
+              <RailButton icon={Ico.folder(16)} label={t('sidebar.nav.projects')} onClick={() => onNavigate('projects')} active={activeRoute === 'projects'} />
+              <RailButton icon={Ico.clock(16)} label={t('sidebar.nav.scheduled')} onClick={() => onNavigate('scheduled')} active={activeRoute === 'scheduled'} />
+              <RailButton icon={Ico.fileStack(16)} label={t('sidebar.nav.artifacts')} tooltip={t('sidebar.nav.artifactsHint')} onClick={openArtifacts} active={activeRoute === 'artifacts'} />
+            </div>
+          )}
           <RailButton icon={Ico.connectApps(16)} label={connectorsLabel} onClick={() => onNavigate('customize')} active={activeRoute === 'customize'} />
+          {!firstRun && (
+          <div className={cn('sidebar-rail__group', railRevealed && 'sidebar-rail__group--reveal')} style={{ '--reveal-from': 3 }}>
           <RailMoreMenu
             notices={notices}
             active={['memory', 'skills', 'compare'].includes(activeRoute)}
@@ -660,7 +690,19 @@ export default function Sidebar({
               showCompare && { icon: Ico.columns(14), label: t('sidebar.nav.compare'), onClick: () => onNavigate('compare') },
             ].filter(Boolean)}
           />
-          <RailButton icon={Ico.chats(16)} label={t('sidebar.viewAllTasks')} onClick={() => onNavigate('tasks')} active={activeRoute === 'tasks'} />
+          <RailRecentTasks
+            icon={Ico.chats(16)}
+            label={t('sidebar.viewAllTasks')}
+            active={activeRoute === 'tasks'}
+            tasks={railRecents(pinnedTasks, recentsAll)}
+            selectedId={activeTaskId}
+            onViewAll={() => onNavigate('tasks')}
+            onOpenTask={(task) => (task._scheduleGroup
+              ? onOpenSchedule?.(task._scheduleGroup.scheduleId)
+              : onSelectTask(task.id))}
+          />
+          </div>
+          )}
         </>
       )}
       <div className="flex-1" />
@@ -681,7 +723,11 @@ export default function Sidebar({
       )}
       {/* Signed in, the account avatar ends the rail and its menu holds
           Settings (ENG-4923); otherwise the cog does. */}
-      {showsUserMenu && <UsageGaugeRail onManage={() => onNavigate('settings:usage')} />}
+      {showsUserMenu && !firstRun && (
+        <div className={cn('sidebar-rail__group', railRevealed && 'sidebar-rail__group--reveal')} style={{ '--reveal-from': 5 }}>
+          <UsageGaugeRail onManage={() => onNavigate('settings:usage')} />
+        </div>
+      )}
       {showsUserMenu ? (
         <UserMenu compact user={accountUser} onOpenSettings={() => onNavigate('settings')} onOpenAppearance={onOpenDisplaySettings} />
       ) : (
@@ -823,14 +869,9 @@ export default function Sidebar({
             onChange={onWorkspaceChange}
           />
         )}
-        {/* The web build shows the same switch; Code stays unselected and
-            only opens the offer of the desktop app, where Code runs. */}
-        {desktopOfferAvailable() && (
-          <WorkspaceModeSwitch
-            value="cowork"
-            onChange={(next) => { if (next === 'code') setCodeOfferOpen(true); }}
-          />
-        )}
+        {/* Desktop only. On the web, where Code only offers the desktop app,
+            the sidebar stays clean: New task's own Cowork / Code switch is
+            where people find Code mode. */}
 
         {/* The primary action follows the active workspace. Code tasks stay
             distinct from Cowork conversations, but use the same shell grammar. */}
@@ -859,6 +900,7 @@ export default function Sidebar({
             <NavItem
               icon={Ico.fileStack(16)}
               label={t('sidebar.nav.artifacts')}
+              tooltip={t('sidebar.nav.artifactsHint')}
               elementRef={artifactsNavRef}
               onClick={openArtifacts}
               active={activeRoute === 'artifacts'}
@@ -1159,6 +1201,8 @@ export default function Sidebar({
         {/* What is left of the allowance, or that the balance is paying, one
             click from the detail. Signed in only: there is no usage otherwise.
             Above the workspace control, which stays docked with the account row. */}
+        {/* The plan and its upgrade sit right above the usage they explain. */}
+        {showsUserMenu && <SidebarPlanStatus />}
         {showsUserMenu && <UsageGaugeBar onManage={() => onNavigate('settings:usage')} />}
 
         {WORKSPACE_SELECTOR_ENABLED && PLATFORM_UI && accountUser && <WorkspaceSelector user={accountUser} returnFocusRef={workspaceReturnFocusRef} />}
@@ -1241,7 +1285,8 @@ export default function Sidebar({
                 <Tooltip content={t('sidebar.settings')}>
                   <button
                     ref={workspaceReturnFocusRef}
-                    className="chrome-btn--small shrink-0 ml-auto [-webkit-app-region:no-drag]"
+                    // Level with the account row's 36px, not centred on the plan line under it.
+                    className="chrome-btn--small shrink-0 ml-auto self-start mt-[7px] [-webkit-app-region:no-drag]"
                     onClick={() => onNavigate('settings')}
                     aria-label={t('sidebar.openSettings')}
                   >
@@ -1281,11 +1326,6 @@ export default function Sidebar({
         }}
       />
 
-      <DesktopOfferModal
-        feature={codeOfferOpen ? 'code_mode' : null}
-        entry="sidebar_switch"
-        onClose={() => setCodeOfferOpen(false)}
-      />
     </aside>
   );
 }

@@ -21,6 +21,20 @@
 // sample can set its own `ownData` to differ from its mode. Games, websites
 // and apps make something new and have nothing of the person's to swap in.
 //
+// `starts` (optional) are the ways to begin with a use case, offered in the
+// Use Case Gallery when it is opened on that use case. Picking one selects the
+// use case in the box and gives the box that start's placeholder; a start
+// with `attach` puts an attach area in the box first, and `phoneFallback`
+// offers another start on a phone. `accept` only narrows
+// the file picker: any file can still be dropped or pasted. Nothing is sent.
+// `summary` (optional) is one line on what the use case gives the person,
+// under its name when the gallery is opened on it.
+// A start's `heading` (optional) takes the place of Home's greeting while
+// that start is in the box. Its `fallback` (optional) is a way out to another
+// start, offered under the box: `line` names that start where it says
+// {start}. On a phone, where Home shows the starts, `phoneFallback` takes its
+// place.
+//
 // `icon` is an Icons.jsx key (resolved dynamically — keep keys in sync with
 // that file). `samplesVariant` mirrors Manus: slides + visualization render
 // sample cards under a heading, the rest render plain rows. `chipNoun`
@@ -37,10 +51,51 @@ export const TASK_MODES = [
     ownData: true,
     pillLabel: 'Create slides',
     chipLabel: 'Slides',
+    summary: 'A finished presentation you can present, share by link or print to PDF.',
     icon: 'presentation',
     placeholder: 'Describe your presentation topic',
     instruction: 'Create a slide presentation.',
     samplesVariant: 'cards',
+    starts: [
+      {
+        id: 'make',
+        icon: 'sparkle',
+        label: 'Make a new deck',
+        description: 'From an idea or a few notes',
+        heading: "Let's make your presentation",
+        placeholder: "What's your presentation about? Paste notes or attach a document",
+      },
+      {
+        id: 'improve',
+        icon: 'presentation',
+        label: 'Improve my deck',
+        description: 'Redesign, shorten or add speaker notes',
+        heading: "Let's improve your deck",
+        placeholder: 'What should change? For example: a cleaner design, cut it to 10 slides, add speaker notes',
+        attach: {
+          title: 'Attach your deck',
+          hint: 'PowerPoint or PDF',
+          accept: '.ppt,.pptx,.pdf',
+        },
+        // For someone who has no deck at hand after all.
+        fallback: { start: 'make', line: 'No deck to hand? Pick {start} instead.' },
+        // On a phone the deck is often on another computer.
+        phoneFallback: { start: 'make', label: 'Deck not on this phone? Describe it instead' },
+      },
+      {
+        id: 'document',
+        icon: 'doc',
+        label: 'Turn a document into slides',
+        description: 'From a report, doc or article',
+        heading: "Let's turn your document into slides",
+        placeholder: 'Paste your document here or attach it, and say who the talk is for',
+        attach: {
+          title: 'Attach your document',
+          hint: 'Word, PDF or text, or paste it into the box',
+          accept: '.doc,.docx,.pdf,.txt,.md,.rtf',
+        },
+      },
+    ],
     samples: [
       {
         label: 'Build quarterly sales performance dashboard',
@@ -509,13 +564,13 @@ export function composeOwnWorkMessage(text) {
 }
 
 /* What a person reads is translated when it is read; the English above stays
-   the data. A mode's pill, chip and placeholder text are getters onto the
+   the data. A mode's pill, chip, placeholder and summary text are getters onto the
    chat catalog (taskModes.<mode id>.<field>), so every surface that shows
    them gets the current language without asking. A sample's label doubles as
    its id (console links, the featured list), so it stays English in the data
    and `sampleLabel` translates it for display. `instruction` and `prompt` are
    message text the agent reads, and are never translated. */
-const DISPLAY_FIELDS = ['pillLabel', 'chipLabel', 'chipNoun', 'placeholder'];
+const DISPLAY_FIELDS = ['pillLabel', 'chipLabel', 'chipNoun', 'placeholder', 'summary'];
 for (const mode of [...TASK_MODES, FEATURED_EXAMPLES_MODE, OWN_WORK_MODE]) {
   for (const field of DISPLAY_FIELDS) {
     if (!(field in mode)) continue;
@@ -525,6 +580,44 @@ for (const mode of [...TASK_MODES, FEATURED_EXAMPLES_MODE, OWN_WORK_MODE]) {
       get: () => i18n.t(`taskModes.${mode.id}.${field}`, { ns: 'chat', defaultValue: english }),
     });
   }
+}
+// A start's words, the same way: taskModes.<mode id>.starts.<start id>.<field>.
+const translated = (target, field, key) => {
+  const english = target[field];
+  Object.defineProperty(target, field, {
+    enumerable: true,
+    get: () => i18n.t(key, { ns: 'chat', defaultValue: english }),
+  });
+};
+for (const mode of TASK_MODES) {
+  for (const start of mode.starts ?? []) {
+    const key = `taskModes.${mode.id}.starts.${start.id}`;
+    for (const field of ['label', 'description', 'placeholder', 'heading']) {
+      if (field in start) translated(start, field, `${key}.${field}`);
+    }
+    if (start.phoneFallback) translated(start.phoneFallback, 'label', `${key}.phoneFallback`);
+    if (start.attach) {
+      translated(start.attach, 'title', `${key}.attachTitle`);
+      translated(start.attach, 'hint', `${key}.attachHint`);
+    }
+  }
+}
+
+/** A start's fallback line in the current language, split around the name
+    of the start it offers, so the caller can make that name a control. */
+export function fallbackLine(modeId, start) {
+  const token = '\ue000';
+  const line = i18n.t(`taskModes.${modeId}.starts.${start.id}.fallback`, {
+    ns: 'chat', defaultValue: start.fallback.line, start: token,
+  });
+  const [before, after = ''] = line.split(token);
+  return { before, after, target: findStart(modeId, start.fallback.start) };
+}
+
+/** A use case's start by id, or null. */
+export function findStart(modeId, startId) {
+  const mode = TASK_MODES.find((m) => m.id === modeId);
+  return mode?.starts?.find((s) => s.id === startId) ?? null;
 }
 
 /** A sample's label in the current language: built-in samples by their mode

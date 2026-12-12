@@ -35,6 +35,7 @@ import { createContext, useContext, useEffect, useRef } from 'react';
 import { Dialog } from '@base-ui/react/dialog';
 import Ico from '../Icons';
 import { useNativeOverlay } from '../../lib/nativeOverlay';
+import { useBreakpoint } from '../../hooks/useBreakpoint';
 import { useTranslation } from '../../../lib/i18n';
 
 // Opacity-only fade for the backdrop/popup on open/close (styled with
@@ -128,6 +129,12 @@ export function Modal({
   children,
 }) {
   const sz = SIZES[size] || SIZES.md;
+  // On a phone a centered md/lg modal is a full-screen sheet: a card capped at
+  // 86vh leaves its list under the keyboard. The sheet (.modal-sheet) fits
+  // the box the keyboard leaves and clears the status bar and home indicator.
+  // Small modals (confirmations) stay cards.
+  const { isMobile } = useBreakpoint();
+  const sheet = fullBleed || (isMobile && size !== 'sm' && placement === 'center');
   const backdropCloses = dismissible && closeOnBackdrop;
   const escCloses = dismissible && closeOnEsc;
   const z  = LAYERS[layer] ?? LAYERS.default;
@@ -185,7 +192,7 @@ export function Modal({
         <Dialog.Viewport
           style={{
             position: 'fixed', inset: 0, zIndex: z,
-            display: 'flex', alignItems: placement === 'top' ? 'flex-start' : 'center',
+            display: 'flex', alignItems: placement === 'top' || sheet ? 'flex-start' : 'center',
             justifyContent: placement === 'left' ? 'flex-start' : placement === 'right' ? 'flex-end' : 'center',
             // `top`: command-palette anchoring, so the box grows downward as results arrive.
             ...(placement === 'top' ? { paddingTop: 'min(14vh, 120px)' } : {}),
@@ -198,19 +205,17 @@ export function Modal({
         >
           <Dialog.Popup
             ref={popupRef}
-            className={FADE_POPUP}
+            className={sheet ? `${FADE_POPUP} modal-sheet` : FADE_POPUP}
             aria-labelledby={labelledBy || undefined}
             aria-label={ariaLabel || undefined}
             style={{
-              ...(fullBleed
+              ...(sheet
                 ? {
-                    width: '100vw', height: '100dvh',
+                    // Height and the safe-area padding are .modal-sheet's
+                    // (globals.css), which follow the keyboard.
+                    width: '100vw',
                     background: 'var(--bg)',
                     border: 'none', borderRadius: 0, boxShadow: 'none',
-                    paddingTop: 'env(safe-area-inset-top, 0)',
-                    paddingBottom: 'env(safe-area-inset-bottom, 0)',
-                    paddingLeft: 'env(safe-area-inset-left, 0)',
-                    paddingRight: 'env(safe-area-inset-right, 0)',
                   }
                 : {
                     width: width || sz.width,

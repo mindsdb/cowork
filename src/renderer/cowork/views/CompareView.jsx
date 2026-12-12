@@ -25,10 +25,10 @@ import { initialStreamState, reduceStream } from '../lib/responseStreamAdapter';
 import { relativeAge } from '../lib/formatTime';
 import { projectLabel } from '../lib/projectLabel';
 import { useHubUsageContext } from '../lib/hubUsageContext';
-import { USAGE_ACTIONS, deriveUsageWarning, usageActionUrl } from '../lib/usageWarnings';
+import { USAGE_ACTIONS, balanceKnownEmpty, deriveUsageWarning, usageActionUrl } from '../lib/usageWarnings';
 import { useConsoleLink } from '../hooks/useConsoleLink';
 import { useElementWidth } from '../hooks/useElementWidth';
-import { billingActions, offersBilling } from '../lib/billingLinks';
+import { asksAdminForFunds, asksOwnerForPlan, billingActions, offersBilling } from '../lib/billingLinks';
 import {
   trackBillingOpened,
   trackCompareViewOpened,
@@ -140,7 +140,7 @@ function useCreditNotices(modelIds, modelCoveredByTier = null) {
     model: model || null,
     coveredByTier: modelCoveredByTier?.[model] ?? null,
   }));
-  return { notices, isBillingOwner: !!usage?.isBillingOwner };
+  return { notices, isBillingOwner: !!usage?.isBillingOwner, asksAdmin: asksAdminForFunds(usage), asksOwner: asksOwnerForPlan(usage) };
 }
 
 function openBilling(action, isBillingOwner, trigger, consoleLink) {
@@ -168,6 +168,7 @@ function CreditNotice({ notice, isBillingOwner, trigger }) {
   const closable = !notice.blocks;
   if (closable && dismissed.includes(key)) return null;
   const actions = usageActions.visible(billingActions(notice.actions));
+  const leadKey = actions.some((a) => a.key === 'turnOnBalanceUse') ? 'turnOnBalanceUse' : 'addFunds';
   return (
     <Alert variant={NOTICE_VARIANT[notice.tone] || 'info'} title={notice.title} className="relative w-full pr-10">
       {closable && (
@@ -185,10 +186,11 @@ function CreditNotice({ notice, isBillingOwner, trigger }) {
         <span>{notice.body}</span>
         {actions.length > 0 && (
           <span className="flex flex-wrap gap-2">
+            {/* Bordered, so the buttons' edges line up with the copy above. Balance use leads when offered (ENG-4707). */}
             {actions.map((action) => (
-              <Button key={action.key} size="sm" variant={action.key === 'addFunds' ? 'primary' : 'subtle'} onClick={() => (usageActions.isUpgrade(action)
+              <Button key={action.key} size="sm" variant={action.key === leadKey ? 'primary' : 'default'} onClick={() => (usageActions.isUpgrade(action)
                 ? usageActions.openUpgrade(action, 'compare')
-                : openBilling(action, isBillingOwner, trigger, consoleLink))}>
+                : openBilling(action, isBillingOwner, action.key === 'turnOnBalanceUse' ? 'balance_use_off' : trigger, consoleLink))}>
                 {action.label}
               </Button>
             ))}
@@ -1000,7 +1002,9 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
   else if (unloaded.some((label) => unknown[label])) starting = 'checkFailed';
   else if (unloaded.length) starting = 'loading';
   else if (firstSend) starting = firstSendFailed ? 'firstFailed' : 'sending';
-  const block = composerBlock(target, sideState, names, { outOfCredits, starting });
+  const balanceOff = SIDE_LABELS.filter((l) => turns[l][turns[l].length - 1]?.balanceUse === 'off');
+  const walletEmpty = balanceKnownEmpty(useHubUsageContext()?.usage);
+  const block = composerBlock(target, sideState, names, { outOfCredits, balanceOff, walletEmpty, starting, asksAdmin: credits.asksAdmin, asksOwner: credits.asksOwner });
   const cannotJudge = unjudgeableReason(turns.a, turns.b, names);
 
   const submit = () => {
@@ -1121,7 +1125,7 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
             // What the pane itself sends (a pick on a question that timed out)
             // follows the composer's rules for that side alone, so a pane never
             // sends what the composer would refuse, or nothing at all.
-            onSendHere={composerBlock(label, sideState, names, { outOfCredits, starting })
+            onSendHere={composerBlock(label, sideState, names, { outOfCredits, balanceOff, walletEmpty, starting, asksAdmin: credits.asksAdmin, asksOwner: credits.asksOwner })
               ? undefined
               : (text) => sendToSides(text, [label])}
             onContinue={() => setContinuing(label)}
@@ -1180,8 +1184,13 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
                   {rechecking ? t('compare.checking') : t('compare.checkAgain')}
                 </Button>
               )}
-              {block.action === 'addFunds' && offersBilling() && (
-                <Button size="sm" variant="primary" onClick={() => openBilling(USAGE_ACTIONS.addFunds, credits.isBillingOwner, 'compare_follow_up', consoleLink)}>
+              {block.action === 'turnOnBalanceUse' && offersBilling() && (
+                <Button size="sm" variant="primary" onClick={() => openBilling(USAGE_ACTIONS.turnOnBalanceUse, credits.isBillingOwner, 'balance_use_off', consoleLink)}>
+                  {t('compare.turnOnBalanceUse')}
+                </Button>
+              )}
+              {(block.action === 'addFunds' || block.addFunds) && offersBilling() && (
+                <Button size="sm" variant={block.addFunds ? 'subtle' : 'primary'} onClick={() => openBilling(USAGE_ACTIONS.addFunds, credits.isBillingOwner, 'compare_follow_up', consoleLink)}>
                   {t('compare.addFunds')}
                 </Button>
               )}

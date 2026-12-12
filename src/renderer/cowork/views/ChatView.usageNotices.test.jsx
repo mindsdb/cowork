@@ -104,6 +104,15 @@ describe('ChatView usage notices', () => {
     }
   });
 
+  it('says the wallet pays only if balance use is on when the setting is unknown (ENG-4707)', () => {
+    render(<ChatView task={task([
+      { kind: 'window_exhausted', window: '7d', onWallet: true, walletIfOn: true, resetsAt: '2099-09-11T12:00:00Z', createdAt: '2099-08-28T10:01:00Z' },
+      { kind: 'window_exhausted', window: '5h', onWallet: true, resetsAt: '2099-09-11T12:00:00Z', createdAt: '2099-08-28T10:02:00Z' },
+    ])} />);
+    expect(screen.getByText('Weekly limit used up · your balance pays at API rates if balance use is on in Billing')).toBeInTheDocument();
+    expect(screen.getByText('Session limit used up · now using your balance at API rates')).toBeInTheDocument();
+  });
+
   it('inside the mobile app, shows a plan window running low or pausing the task, but not one that put the task on the wallet', () => {
     hostMock.host.isMobileShell = true;
     try {
@@ -112,14 +121,26 @@ describe('ChatView usage notices', () => {
         { kind: 'window_exhausted', window: '7d', onWallet: true, resetsAt: '2099-09-11T12:00:00Z', createdAt: '2099-08-28T10:01:00Z' },
         { kind: 'window_exhausted', window: '5h', onWallet: false, resetsAt: '2099-09-11T12:00:00Z', createdAt: '2099-08-28T10:02:00Z' },
       ])} />);
-      expect(screen.getByText(/^18% of your 5-hour allowance left · more available at /)).toBeInTheDocument();
-      expect(screen.getByText(/^5-hour allowance used up · paused until Sep 1[12], 12:00 PM$/)).toBeInTheDocument();
-      expect(screen.queryByText(/Weekly allowance used up/)).toBeNull();
+      expect(screen.getByText(/^18% of your session limit left · more available at /)).toBeInTheDocument();
+      expect(screen.getByText(/^Session limit used up · paused until Sep 1[12], 12:00 PM$/)).toBeInTheDocument();
+      expect(screen.queryByText(/Weekly limit used up/)).toBeNull();
       expect(screen.queryByText(/wallet|balance/i)).toBeNull();
       expect(screen.queryByRole('button', { name: 'View usage' })).toBeNull();
     } finally {
       hostMock.host.isMobileShell = false;
     }
+  });
+
+  it('names the session and weekly limits in every plan window line, with or without a time', () => {
+    render(<ChatView task={task([
+      { kind: 'window_low', window: '7d', percentUsed: 82, resetsAt: null, createdAt: '2099-08-28T10:00:00Z' },
+      { kind: 'window_exhausted', window: '5h', onWallet: false, resetsAt: null, createdAt: '2099-08-28T10:01:00Z' },
+      { kind: 'window_exhausted', window: '7d', onWallet: true, resetsAt: '2099-09-11T12:00:00Z', createdAt: '2099-08-28T10:02:00Z' },
+    ])} />);
+    expect(screen.getByText('18% of your weekly limit left')).toBeInTheDocument();
+    expect(screen.getByText('Session limit used up')).toBeInTheDocument();
+    expect(screen.getByText('Weekly limit used up · now using your balance at API rates')).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/allowance/i);
   });
 
   // The cards used to be appended after every turn, so after a top-up a

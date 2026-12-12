@@ -64,9 +64,8 @@
     },
     "team": "Team",
     "teams": "Team",
-    "invite": "Invita {email}",
     "add": "Aggiungi {email}",
-    "outside": " (esterno a {org})",
+    "outsideAccess": "Ottiene solo l'accesso, non viene aggiunto a {org}",
     "peopleIn": "Persone in {org}",
     "noOneElse": "Non c’è ancora nessun altro in {org}. ",
     "invitePeople": "Invita persone ↗",
@@ -499,7 +498,8 @@
     "cloudAvailable": "Disponibili qui (MindsHub Cloud)",
     "available": "Connettori disponibili",
     "featured": "In evidenza",
-    "desktopOnly": "Connettori disponibili nell’app desktop Cowork"
+    "desktopOnly": "Connettori disponibili nell’app desktop Cowork",
+    "bot": "Bot"
   },
   "sharepoint": {
     "folderListFailed": "Impossibile elencare il contenuto di questa cartella.",
@@ -546,6 +546,18 @@
       "skipped": "{count, plural, one {# elemento ignorato} other {# elementi ignorati}}:",
       "done": "Fine"
     }
+  },
+  "teamsBot": {
+    "title": "Microsoft Teams (Bot)",
+    "about": "Chiedi a {name} dalle chat e dai canali di Teams. È un bot, non un connettore di dati: {name} non può leggere i tuoi messaggi di Teams.",
+    "notConnected": "Connetti, poi invia un messaggio a {name} in Teams. Il tuo account Teams viene associato a questo tramite il tuo nome di accesso Microsoft, che deve essere la tua email di {name}.",
+    "waiting": "Connesso qui. Invia un messaggio a {name} in Teams per completare: così il tuo account Teams viene associato a questo.",
+    "connected": "Connesso. Chiedi a {name} in Teams.",
+    "connectedAs": "Connesso come {teamsName}.",
+    "connect": "Connetti",
+    "disconnect": "Disconnetti",
+    "close": "Chiudi",
+    "unavailable": "La connessione a Teams non è disponibile. Riprova tra poco."
   },
   "dataVault": {
     "howTo": "Guida",
@@ -723,6 +735,7 @@
       "notHandedOver": "L'app non ha ancora passato le impostazioni a questo server. Riavvia l'app e riprova.",
       "missing": "Questa connessione non esiste più.",
       "unreadable": "Il record di questa connessione non è leggibile al momento. Riprova più tardi.",
+      "notMcp": "Questo indirizzo non ha risposto come un server MCP. Controlla che sia l'indirizzo MCP del server.",
       "port": "Il cloud di Anton si connette solo sulla porta https standard. Rimuovi la porta dall'URL.",
       "listingTooLarge": "L'elenco degli strumenti di questo server è troppo grande per essere letto.",
       "unreadableResponse": "Il server ha inviato una risposta che Anton non è riuscito a leggere. Riprova.",

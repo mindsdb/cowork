@@ -336,6 +336,34 @@ describe('credit failures', () => {
     });
     expect(composerBlock('both', { a: free, b: free }, undefined, { outOfCredits: [] })).toBeNull();
   });
+
+  describe('a plan stop with balance use off (ENG-4707)', () => {
+    const off = (code) => turnsOf([user('p'), { role: 'error', code, balanceUse: 'off' }]);
+    const free = { continued: false, busy: false };
+
+    it('reads as the plan limit, not running out of credits', () => {
+      expect(off('window_allowance_exhausted').at(-1).balanceUse).toBe('off');
+      expect(sideStatus(off('model_not_in_tier')).label).toBe('Plan limit reached');
+      expect(unjudgeableReason(off('window_allowance_exhausted'), turnsOf([user('p'), reply()]), { a: 'Kimi', b: 'Qwen' }))
+        .toBe("Kimi hit your plan's limit before finishing, so this turn can't be judged.");
+    });
+
+    it('points the blocked composer at the setting only when every stopped side hit it', () => {
+      const names = { a: 'Kimi', b: 'Qwen' };
+      expect(composerBlock('both', { a: free, b: free }, names, { outOfCredits: ['a', 'b'], balanceOff: ['a', 'b'] })).toEqual({
+        message: "Both models stopped at your plan's limit. Turn on balance use in Billing to keep comparing.",
+        canSwitch: false,
+        action: 'turnOnBalanceUse',
+      });
+      expect(composerBlock('both', { a: free, b: free }, names, { outOfCredits: ['a', 'b'], balanceOff: ['a'] }).action).toBe('addFunds');
+      expect(composerBlock('both', { a: free, b: free }, names, { outOfCredits: ['b'], balanceOff: ['b'], walletEmpty: true })).toEqual({
+        message: "Qwen stopped at your plan's limit. Turn on balance use and add funds in Billing to keep comparing.",
+        canSwitch: false,
+        action: 'turnOnBalanceUse',
+        addFunds: true,
+      });
+    });
+  });
 });
 
 describe('silentFor', () => {
@@ -357,8 +385,8 @@ describe('compareCreditNotice', () => {
   });
 
   it('blocks on a used-up plan window with an empty wallet, not on one the wallet carries', () => {
-    const windowOut = { kind: 'window_exhausted', tone: 'danger', title: '5-hour allowance used up', body: 'Paused.' };
-    const onWallet = { kind: 'window_on_wallet', tone: 'info', title: '5-hour allowance used up', body: 'Continuing.' };
+    const windowOut = { kind: 'window_exhausted', tone: 'danger', title: 'Session limit used up', body: 'Paused.' };
+    const onWallet = { kind: 'window_on_wallet', tone: 'info', title: 'Session limit used up', body: 'Continuing.' };
     expect(compareCreditNotice([windowOut, null])).toMatchObject({ kind: 'window_exhausted', blocks: true });
     expect(compareCreditNotice([onWallet, null])).toMatchObject({ kind: 'window_on_wallet', blocks: false });
   });
@@ -625,5 +653,37 @@ describe('comparisonCostProps', () => {
     expect(props.cheaper_side).toBeUndefined();
     expect(props.cost_total_usd).toBeUndefined();
     expect(comparisonCostProps(null)).toEqual({ cost_partial: true });
+  });
+});
+
+describe('composerBlock when the balance ran out', () => {
+  const free = { continued: false, busy: false };
+  it('offers a member no Add funds beside the balance-use setting, even with an empty wallet', () => {
+    const owner = composerBlock('both', { a: free, b: free }, undefined, { outOfCredits: ['a'], balanceOff: ['a'], walletEmpty: true });
+    expect(owner.addFunds).toBe(true);
+    const member = composerBlock('both', { a: free, b: free }, undefined, { outOfCredits: ['a'], balanceOff: ['a'], walletEmpty: true, asksAdmin: true });
+    expect(member.action).toBe('turnOnBalanceUse');
+    expect(member.addFunds).toBeUndefined();
+  });
+
+  it('asks someone who cannot change the plan to get an owner to turn on balance use, with no button', () => {
+    expect(composerBlock('both', { a: free, b: free }, undefined, { outOfCredits: ['a', 'b'], balanceOff: ['a', 'b'], walletEmpty: true, asksAdmin: true, asksOwner: true })).toEqual({
+      message: "Both models stopped at your plan's limit. Ask an owner of your organization to turn on balance use and add funds.", canSwitch: false, action: 'askOwner',
+    });
+  });
+
+  it('asks a role that may add funds itself only for the setting, and keeps its Add funds', () => {
+    expect(composerBlock('both', { a: free, b: free }, undefined, { outOfCredits: ['a', 'b'], balanceOff: ['a', 'b'], walletEmpty: true, asksOwner: true })).toEqual({
+      message: "Both models stopped at your plan's limit. Ask an owner of your organization to turn on balance use.", canSwitch: false, action: 'askOwner', addFunds: true,
+    });
+  });
+
+  it('asks an owner to add funds with a button, and a member to get an admin to, with none', () => {
+    expect(composerBlock('both', { a: free, b: free }, undefined, { outOfCredits: ['a', 'b'] })).toEqual({
+      message: 'Both models stopped because the balance ran out. Add funds to keep comparing.', canSwitch: false, action: 'addFunds',
+    });
+    expect(composerBlock('both', { a: free, b: free }, undefined, { outOfCredits: ['a'], asksAdmin: true })).toEqual({
+      message: 'A stopped because the balance ran out. Ask an admin of your organization to add funds.', canSwitch: false, action: 'askAdmin',
+    });
   });
 });

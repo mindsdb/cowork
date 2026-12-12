@@ -679,6 +679,8 @@ a[href],
 }
 /* "Trying to reconnect…" beside a lost connection's error. */
 .chat-reconnecting { margin-left: 10px; color: var(--text-muted); white-space: nowrap; }
+.chat-reconnecting.is-countdown { display: block; margin: 4px 0 0; white-space: normal; }
+.chat-reconnecting__now { margin-left: 8px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .chat-reconnecting__dots span { animation: typing 1.2s infinite both; }
 .chat-reconnecting__dots span:nth-child(2) { animation-delay: 0.2s; }
 .chat-reconnecting__dots span:nth-child(3) { animation-delay: 0.4s; }
@@ -1001,6 +1003,15 @@ body[data-theme="light"] .overlay-inline-code {
   display: flex; align-items: center; gap: 6px;
   padding: 8px 10px 10px;
 }
+/* A narrow composer (a phone, in a task) gives the room to the round
+   buttons: +, Dictate, Send and Stop keep their size, and the model and
+   effort pills shrink, their labels ending in an ellipsis, so nothing is
+   squeezed or pushed past the box's edge. */
+.composer-toolbar > .send-btn,
+.composer-toolbar .composer-icon,
+.composer-toolbar .dictate-btn { flex-shrink: 0; }
+.composer-toolbar .meta-pill { min-width: 0; overflow: hidden; }
+.composer-toolbar .meta-pill > * { min-width: 0; }
 .composer-icon {
   width: 32px; height: 32px; border-radius: var(--r-8);
   display: inline-flex; align-items: center; justify-content: center;
@@ -1033,6 +1044,8 @@ body[data-theme="light"] .overlay-inline-code {
   transition: background var(--dur-hover), border-color var(--dur-hover), color var(--dur-hover);
 }
 button.meta-pill { cursor: pointer; }
+/* Model Router's pill names the model it will run: let it shrink so the name truncates inside its slot. */
+button.meta-pill.meta-pill-routed { min-width: 0; }
 /* Ghost hover: fill + ink only, no border (matches .btn.subtle). */
 button.meta-pill:hover { background: var(--ghost-hover); color: var(--text-strong); }
 button.meta-pill:active { background: var(--ghost-press); }
@@ -2086,6 +2099,26 @@ body .first-artifact-tip .btn:focus-visible { box-shadow: 0 0 0 2px var(--surfac
   scrollbar-width: none;
 }
 .sidebar-rail::-webkit-scrollbar { display: none; }
+/* Rail icons that arrive with a person's first task (ENG-5349): a column like
+   the rail itself, and, the one time they arrive, each slides in after the one
+   above it (--reveal-from numbers the group's first icon). */
+.sidebar-rail__group { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.sidebar-rail__group--reveal > * {
+  overflow: hidden;
+  animation: rail-reveal 360ms var(--ease-out) both;
+  animation-delay: calc((var(--reveal-from, 0) + var(--reveal-i, 0)) * 70ms);
+}
+.sidebar-rail__group--reveal > :nth-child(2) { --reveal-i: 1; }
+.sidebar-rail__group--reveal > :nth-child(3) { --reveal-i: 2; }
+/* Each icon also grows from no height, so what sits below (Connect Apps)
+   glides down as they arrive instead of jumping. */
+@keyframes rail-reveal {
+  from { opacity: 0; transform: translateX(-8px) scale(0.85); max-height: 0; }
+  to { opacity: 1; transform: none; max-height: 48px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-rail__group--reveal > * { animation: none; }
+}
 /* Room for the macOS traffic lights over the rail's top. */
 .sidebar-rail__lights { align-self: stretch; height: 34px; flex-shrink: 0; }
 .app-sidebar .sidebar-rail__btn {
@@ -2885,7 +2918,7 @@ body[data-theme="dark"] .orbit-morph[data-state="done"] {
 .mshell__title {
   flex: 1;
   min-width: 0;
-  text-align: center;
+  text-align: left;
   font-size: var(--text-md);
   font-weight: 600;
   color: var(--text-strong);
@@ -2894,32 +2927,129 @@ body[data-theme="dark"] .orbit-morph[data-state="done"] {
   text-overflow: ellipsis;
   padding: 0 4px;
 }
+/* In a chat the title is a button: it opens the task menu. */
+.mshell__title--menu {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 36px;
+  padding: 0 8px;
+  margin-left: -4px;
+  border: 0;
+  border-radius: var(--r-lg);
+  background: transparent;
+  font: inherit;
+  font-size: var(--text-md);
+  font-weight: 600;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--dur-hover) ease;
+}
+.mshell__title--menu:active { background: var(--surface-2); }
+.mshell__title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.mshell__title-chev { flex-shrink: 0; display: inline-flex; color: var(--ink-3); }
 
-/* Mirrors the hamburger's 40px footprint on the right side so the
-   title stays optically centered now that the top-bar "+" is gone. */
-.mshell__top-spacer { display: inline-block; width: 40px; height: 40px; }
-
-/* Theme toggle — same 40px footprint as the hamburger it mirrors, opposite
-   corner of the top bar. */
-.mshell__theme-toggle {
+/* The right side: theme, browser, then the call in the corner. */
+.mshell__actions {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-right: 2px;
+}
+.mshell__icon-btn {
   width: 40px;
   height: 40px;
-  border-radius: var(--r-lg);
+  border-radius: 999px;
   background: transparent;
   border: none;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--text-default);
+  color: var(--ink-2);
   padding: 0;
   -webkit-tap-highlight-color: transparent;
-  transition: background-color var(--dur-hover) ease;
+  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
 }
-.mshell__theme-toggle:active { background: var(--surface-2); }
-/* The voice call button beside it: accent while a call runs. */
-.mshell__call.is-live { color: var(--accent); }
-.mshell__call[aria-disabled="true"] { opacity: 0.45; }
+.mshell__icon-btn:active { background: var(--surface-2); color: var(--ink); }
+
+/* The voice call: a round, tinted button in the corner, so it reads as the
+   thing to tap rather than one more glyph. Solid accent, with a soft ring,
+   while a call runs. */
+.mshell__call {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  margin-left: 4px;
+  border-radius: 999px;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+  background: var(--accent-bg);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform var(--dur-hover) var(--ease-out),
+    background-color var(--dur-hover) ease,
+    color var(--dur-hover) ease,
+    box-shadow var(--dur-hover) ease;
+}
+.mshell__call:active { transform: scale(0.92); }
+.mshell__call.is-live {
+  color: #fff;
+  background: var(--accent);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent);
+  animation: mshell-call-ring 1.8s var(--ease-out) infinite;
+}
+.mshell__call[aria-disabled="true"] { opacity: 0.45; cursor: default; }
+.mshell__call[aria-disabled="true"]:active { transform: none; }
+@keyframes mshell-call-ring {
+  0%   { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent); }
+  70%  { box-shadow: 0 0 0 8px color-mix(in srgb, var(--accent) 0%, transparent); }
+  100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mshell__call.is-live { animation: none; }
+}
+body[data-skin="8bit"] .mshell__call,
+body[data-skin="8bit"] .mshell__icon-btn { border-radius: 0; }
+
+/* A full-screen sheet on a phone: a modal there (.modal-sheet, ui/Modal) and
+   the doc beside a chat (.phone-sheet, DocColumn). It fills the box the
+   keyboard leaves (the native app's webview pans instead of shrinking the
+   page; lib/mobileShell.ts sets the --shell-viewport-* variables), and its
+   padding keeps the header below the status bar and the bottom above the
+   home indicator, which the keyboard covers while it is up. */
+.modal-sheet,
+.phone-sheet {
+  box-sizing: border-box;
+  height: 100dvh;
+  padding:
+    env(safe-area-inset-top, 0px)
+    env(safe-area-inset-right, 0px)
+    env(safe-area-inset-bottom, 0px)
+    env(safe-area-inset-left, 0px);
+}
+.phone-sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+}
+html[data-shell] .modal-sheet,
+html[data-shell] .phone-sheet { height: var(--shell-viewport-height, 100dvh); }
+html[data-shell] .modal-sheet { margin-top: var(--shell-viewport-top, 0px); }
+html[data-shell] .phone-sheet { top: var(--shell-viewport-top, 0px); }
+html[data-keyboard] .modal-sheet,
+html[data-keyboard] .phone-sheet { padding-bottom: 0; }
 
 /* The drawer's newest chats, under its Chat row: a Recents line with See
    all at its end, then the chats as subitems on a guide line. */
@@ -4501,10 +4631,10 @@ body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-addition { colo
 .channels-input-sm { padding: 5px 8px; font-size: 12px; width: 100%; }
 .channels-route-actions { display: flex; gap: 6px; white-space: nowrap; }
 
-@keyframes step-error-dot-fade {
+@keyframes step-error-dot-settle {
   0%   { opacity: 1; }
   70%  { opacity: 1; }
-  100% { opacity: 0; }
+  100% { opacity: 0.45; }
 }
 
 /* ─── Artifacts grid — responsive columns (pure CSS, container-query) ───────
