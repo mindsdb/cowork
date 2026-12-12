@@ -11,7 +11,7 @@ import { projectEditableName, projectLabel, projectMatches } from '../lib/projec
 import Ico from '../components/Icons';
 import { AppHeader } from '../components/appHeader';
 import Composer from '../components/Composer';
-import { WorkingFolderBox, ContextBox, ScheduledBox, RAIL_DOCKED_CLASS, RailToggle } from '../components/rail';
+import { WorkingFolderBox, ContextBox, ScheduledBox, RailPanel, RailToggle } from '../components/rail';
 import { TaskList } from '../components/task';
 import { ProjectCard, ProjectRow } from '../components/project/ProjectCard';
 import NewProjectModal from '../components/project/NewProjectModal';
@@ -615,7 +615,7 @@ function ProjectDetail({
       </div>
 
       {!showMobileContext && (
-        <aside className={`project-detail-rail ${RAIL_DOCKED_CLASS} [transition:opacity_var(--dur-layout)_ease] ${railOpen ? 'visible opacity-100' : 'invisible opacity-0'}`}>
+        <RailPanel floating={false} className={`project-detail-rail [transition:opacity_var(--dur-layout)_ease] ${railOpen ? 'visible opacity-100' : 'invisible opacity-0'}`}>
           <WorkingFolderBox project={project} />
           <ContextBox
             projects={projects}
@@ -629,7 +629,7 @@ function ProjectDetail({
             onRemoveNotionPage={onRemoveNotionProjectPage}
           />
           <ScheduledBox items={projectSchedules} onSelect={onOpenSchedule} />
-        </aside>
+        </RailPanel>
       )}
     </div>
   );

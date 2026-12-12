@@ -1,15 +1,21 @@
 import Ico from '../Icons';
 import { Tooltip } from '../ui';
 import { cn } from '../../lib/cn';
+import { SidePanel } from '../SidePanel';
 import { useTranslation } from '../../../lib/i18n';
 
-// The docked right rail in chat and project detail: one card, as tall as its
-// content (capped to the column), inset from the window edge.
-export const RAIL_DOCKED_CLASS = cn(
-  'bg-surface min-w-0 self-start max-h-[calc(100%-10px)] border border-solid border-line rounded-[12px]',
-  'mr-2.5 mb-2.5 pt-3 px-4 pb-3 flex flex-col gap-3 overflow-x-hidden overflow-y-auto',
-  '[-webkit-app-region:no-drag]',
-);
+// The side panel in chat and project detail: the shared SidePanel frame
+// (sized by the view's grid track when docked), holding the rail's sections,
+// which scroll as one.
+export function RailPanel({ children, ...rest }) {
+  return (
+    <SidePanel floatWidth={320} {...rest}>
+      <div className="flex-1 min-h-0 flex flex-col gap-3 pt-3 px-4 pb-3 overflow-x-hidden overflow-y-auto">
+        {children}
+      </div>
+    </SidePanel>
+  );
+}
 
 // The titlebar toggle that opens and closes that rail, in the same spot
 // whether it is open or not. `className` carries the view's hook for the

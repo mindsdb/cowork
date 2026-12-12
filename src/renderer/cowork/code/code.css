@@ -608,13 +608,6 @@ button.code-step__head:focus-visible { outline: 2px solid var(--accent); outline
 }
 
 /* Contextual, resizable review surface. */
-.code-review-scrim { display: none; }
-.code-review { position: relative; width: var(--code-review-width); flex: 0 0 var(--code-review-width); min-width: 340px; min-height: 0; display: flex; flex-direction: column; border: 0; border-left: 1px solid var(--line); background: var(--surface); }
-.code-review__resize { position: absolute; z-index: 2; top: 0; bottom: 0; left: -4px; width: 8px; cursor: col-resize; }
-.code-review__resize::after { position: absolute; top: 44%; bottom: 44%; left: 3px; width: 2px; border-radius: 2px; background: transparent; content: ''; transition: background var(--dur-hover) ease; }
-.code-review__resize:hover::after { background: var(--line-2); }
-.code-review__resize:focus-visible { outline: none; box-shadow: 2px 0 0 var(--accent); }
-.code-review__header { min-height: 60px; padding: 13px 12px 10px 15px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .code-review__title { margin-top: 3px; font-size: 13px; font-weight: 620; }
 .code-review__tabs { min-height: 40px; padding: 4px 8px 0; }
 .code-review__tabs [role="tab"] span { margin-left: 4px; color: var(--ink-4); font-size: var(--text-2xs); font-variant-numeric: tabular-nums; }
@@ -759,12 +752,6 @@ button.code-step__head:focus-visible { outline: 2px solid var(--accent); outline
 .code-recovery-empty span { font-size: 12px; line-height: 1.45; }
 .code-recovery-options + .alert { margin-top: 12px; }
 
-@media (max-width: 1159px) {
-  .code-review-scrim { position: fixed; z-index: 50; inset: 0; display: block; border: 0; background: rgba(0, 0, 0, .34); backdrop-filter: blur(2px); }
-  .code-review { position: fixed; z-index: 51; top: 9px; right: 9px; bottom: 9px; width: min(88vw, 540px); min-width: 0; border: 1px solid var(--line); border-radius: var(--r-xl); box-shadow: var(--sh-3); animation: code-review-enter var(--dur-layout) var(--ease-out); }
-  .code-review__resize { display: none; }
-  @keyframes code-review-enter { from { opacity: .6; transform: translateX(18px); } }
-}
 
 @media (max-width: 1050px) {
   .code-task-status__label { display: none; }
@@ -782,7 +769,6 @@ button.code-step__head:focus-visible { outline: 2px solid var(--accent); outline
 }
 
 @media (max-width: 700px) {
-  .code-review { top: 0; right: 0; bottom: 0; width: min(94vw, 540px); border-radius: 0; }
   .code-taskbar__diff i,
   .code-taskbar__diff b { display: none; }
   .code-timeline__inner { padding-top: 18px; }
