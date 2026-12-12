@@ -1,0 +1,155 @@
+/* A hosted agent's Chat (HostedAgentChat.tsx). The transcript, its bubbles,
+   step rows and answers are Code mode's (code.css, components/chat); these
+   rules place only the Chat's own lines, marks and notes in that column. */
+
+.factory-hosted-chat .code-timeline {
+  padding-bottom: 12px;
+}
+
+/* The degraded line and the reconnecting bar, above the history. */
+.factory-hosted-chat__notices {
+  display: grid;
+  gap: 6px;
+  padding-top: 10px;
+}
+
+.factory-hosted-chat__degraded {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.factory-chat__prompt {
+  margin-bottom: 14px;
+}
+
+.factory-chat__tray {
+  display: inline-block;
+  margin-top: 6px;
+  color: var(--ink-3);
+  font-size: 11.5px;
+}
+
+.factory-chat__step {
+  margin: 2px 0;
+}
+
+/* A subagent's or a teammate's step. */
+.factory-chat__subagent {
+  flex: none;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink-3);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+/* A turn Cowork opened, or one it saw without its prompt. */
+.factory-chat__line {
+  margin: 12px 0;
+}
+
+.factory-chat__line-text {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+
+.factory-chat__line-prompt {
+  margin: 4px 0 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--line);
+  color: var(--ink-2);
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.factory-chat__time {
+  margin: 8px 0 0;
+}
+
+/* A compaction or a new conversation: a label across the column. */
+.factory-chat__mark {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 16px 0;
+  color: var(--ink-4);
+  font-size: 11.5px;
+}
+
+.factory-chat__mark::before,
+.factory-chat__mark::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--line);
+}
+
+.factory-chat__note {
+  margin: 4px 0 0;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.factory-chat__open-terminal {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.factory-chat__open-terminal:hover {
+  text-decoration: underline;
+}
+
+.factory-chat__open-terminal:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--r);
+}
+
+.factory-chat__empty {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: 13px;
+}
+
+.factory-chat__failed {
+  padding-top: 16px;
+}
+
+/* Placeholder turns while the first read runs: a prompt bubble at the
+   right, then two lines of the reply. */
+.factory-chat__placeholders {
+  display: grid;
+  gap: 28px;
+  padding-top: 24px;
+}
+
+.factory-chat__placeholder {
+  display: grid;
+  gap: 8px;
+}
+
+.factory-chat__bar {
+  height: 12px;
+  width: 80%;
+  border-radius: var(--r);
+  background-color: var(--surface-2);
+}
+
+.factory-chat__bar--prompt {
+  justify-self: end;
+  height: 32px;
+  width: 45%;
+  margin-bottom: 8px;
+  border-radius: 14px;
+}
+
+.factory-chat__bar--short {
+  width: 55%;
+}

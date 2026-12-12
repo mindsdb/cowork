@@ -20,6 +20,7 @@ import { underBase, type ContractPath } from '../contractRoute';
 import { FACTORY_READ_TIMEOUT_MS, readFactoryRoute } from '../factoryRead';
 import { MalformedBody, record } from '../health/parseHelpers';
 import { count } from '../inbox/inboxModel';
+import { announceRecordsDelete } from '../records/recordsDeletes';
 import { isAgentHarness, type AgentsPreferences } from './agentsModel';
 
 /* cowork-server's window routes. */
@@ -175,7 +176,9 @@ async function recordsRefusal(response: Response): Promise<DeleteRecordsFailure>
    sees the answer too, and once the records are gone, on a 204 or on the 500
    whose ERROR_CODE_HEADER names RECORDS_DELETE_CLEANUP_FAILED, it drops the
    kept Terminal output of the agent's exited Claude Code tab
-   (sessionRecordsDeleted in src/main/server-token-listener.ts). */
+   (sessionRecordsDeleted in src/main/server-token-listener.ts). Whatever it
+   answers, the agent's Chat reads its history again from the start, since
+   even a failed delete may have removed the rows (records/recordsDeletes.ts). */
 export async function deleteRecords(sessionId: string): Promise<DeleteRecordsResult> {
   try {
     const response = await authFetch(BASE + recordsPath(sessionId), {
@@ -185,5 +188,7 @@ export async function deleteRecords(sessionId: string): Promise<DeleteRecordsRes
     return { ok: false, reason: await recordsRefusal(response) };
   } catch {
     return { ok: false, reason: 'failed' };
+  } finally {
+    announceRecordsDelete({ kind: 'agent', sessionId });
   }
 }

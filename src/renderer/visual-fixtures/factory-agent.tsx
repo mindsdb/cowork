@@ -9,7 +9,7 @@ import { FactoryAgentTab } from '../cowork/factory/agent/FactoryAgentTab';
 import { LaunchChecks, LaunchRefusalNote, RefusalCard } from '../cowork/factory/launch/LaunchChecks';
 import { FactoryProjectSettingsProvider } from '../cowork/factory/projectSettings/FactoryProjectSettings';
 import { FactoryProjectExtraFoldersRow } from '../cowork/factory/projectSettings/FactoryProjectExtraFoldersRow';
-import { EXTRA_FOLDER_REFUSAL_CODES, type ExtraFolderRefusalCode } from '../../shared/factory-contract';
+import { EXTRA_FOLDER_REFUSAL_CODES, type ExtraFolderRefusalCode, type SessionEvent } from '../../shared/factory-contract';
 import { useTranslation } from '../lib/i18n';
 import type { LaunchCheck } from '../../shared/factory-launch-checks';
 import { FactoryAskCards, type FactoryAskCardsProps } from '../cowork/factory/asks/FactoryAskCards';
@@ -32,8 +32,9 @@ import { agent, ask, snapshot, workItem } from '../cowork/factory/inbox/inboxFix
    there, ?case=plan-cards a Claude Code agent's own plan and question alone:
    as the rows of the agent page and the work item page, in full in the
    coordinator panel, short and long, at the narrowest width, for Review,
-   after a restart and with input that didn't type, and ?theme=dark the dark
-   pass. The factory-parts
+   after a restart and with input that didn't type, ?case=chat the agent's
+   Chat from recorded session events, with a quiet stream, and ?theme=dark
+   the dark pass. The factory-parts
    browser suite serves the same fixture at /agent.html
    (e2e/factory-parts/agent.tsx). */
 
@@ -91,10 +92,53 @@ const EXTRA_FOLDER_STATES: readonly { id: string; label: string; folders: string
     id: code, label: `6${'abcdefgh'[index]} · ${code}`, folders: [NOTES], refusal: code,
   })),
 ];
+/* The Chat's recorded session: a start line, steps with and without their
+   notes, a subagent's step, replies, a tray prompt, a compaction, and the
+   lines Cowork writes for mail and Stop's wrap-up. */
+const chatCase = params.get('case') === 'chat';
+const CHAT_AT = '2026-12-12T14:02:00Z';
+function chatEvent(seq: number, kind: SessionEvent['kind'], data: Record<string, unknown>, partial_fields: string[] = []) {
+  return { seq, at: CHAT_AT, session_id: fixtureAgent.sessionId, harness: 'claude_code', source: 'hook', prompt_id: null, kind, data, partial_fields };
+}
+const tool = (seq: number, tool_name: string, input: unknown, output: string | null, extra: Record<string, unknown> = {}, partial: string[] = []) =>
+  chatEvent(seq, 'tool.used', { tool_name, tool_use_id: `toolu_${seq}`, success: true, input, output, ...extra }, partial);
+const LONG_OUTPUT = Array.from({ length: 14 }, (_, line) => `PASS  test/billing/invoice-${line + 1}.test.ts`).join('\n');
+const CHAT_EVENTS = [
+  chatEvent(1, 'conversation.started', { opened_by: 'startup' }),
+  chatEvent(2, 'turn.started', { turn_index: 1, opened_by: 'start_line',
+    prompt: 'Start work on the invoice export: find where totals round, and say what "done" means.', spans: [] }),
+  tool(3, 'Read', { file_path: 'src/billing/invoice.ts' }, 'Read 182 lines'),
+  tool(4, 'Grep', { pattern: 'Math.round', path: 'src/billing' }, 'src/billing/invoice.ts:41\nsrc/billing/invoice.ts:96', { from_agent: true }),
+  chatEvent(5, 'turn.ended', { turn_index: 1, reason: 'stop', reply: 'Totals round once per line in `lineTotal()` and again in '
+    + '`invoiceTotal()`, so a ten-line invoice can drift by a cent.\n\n**Done** means one rounding, at the invoice total, with a test for the ten-line case.' }),
+  chatEvent(6, 'turn.started', { turn_index: 2, opened_by: 'user', prompt: 'Use the notes below.\n\nRound half to even, as the ledger does.',
+    spans: [{ start: 0, end: 20, origin: 'typed' }, { start: 22, end: 61, origin: 'tray_fence' }] }, ['prompt']),
+  tool(7, 'AskUserQuestion', { answer_chars: [18] }, '{"answer_chars": [18]}'),
+  tool(8, 'Bash', { command: '[redacted]' }, '[redacted]'),
+  tool(9, 'Bash', { command: 'npm test -- billing', description: 'Run the billing tests' }, LONG_OUTPUT, {}, ['output']),
+  tool(10, 'Edit', { file_path: 'src/billing/invoice.ts' }, null, { success: false }),
+  chatEvent(11, 'compacted', { trigger: 'auto' }),
+  chatEvent(12, 'turn.started', { turn_index: 3, opened_by: 'mail', prompt: 'Review: the rounding test needs a ten-line case.', spans: [] }),
+  chatEvent(13, 'turn.ended', { turn_index: 3, reason: 'stop', reply: 'Added the ten-line case. All 14 billing tests pass.' }),
+  chatEvent(14, 'turn.started', { turn_index: 4, opened_by: 'wrap_up', prompt: null, spans: [] }),
+];
+const chatEventsRoute = /\/api\/v1\/factory\/sessions\/[^/]+\/events$/;
+if (chatCase) {
+  /* The stream opens and stays quiet, so the Chat shows what it read. */
+  window.EventSource = class extends EventTarget {
+    onopen: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    close() {}
+  } as unknown as typeof EventSource;
+}
+
 const extraFoldersRoute = /\/api\/v1\/factory\/projects\/([^/]+)\/extra-folders$/;
 const fixtureFetch = window.fetch.bind(window);
 window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(input instanceof Request ? input.url : input, window.location.href);
+  if (chatCase && chatEventsRoute.test(url.pathname)) {
+    return Response.json({ items: CHAT_EVENTS, as_of_seq: CHAT_EVENTS.length, epoch: 1, more: false });
+  }
   const match = extraFoldersRoute.exec(url.pathname);
   const state = match && EXTRA_FOLDER_STATES.find(candidate => candidate.id === match[1]);
   if (!state) return fixtureFetch(input, init);
@@ -260,9 +304,9 @@ const page = params.get('case') === 'plan-cards' ? <PlanCards /> : params.get('c
   </main>
 ) : (
   <main data-shot={params.get('case') === 'exited-alone' ? 'agent-exited-alone' : params.get('case') === 'codex-trust' ? 'agent-codex-trust'
-    : planPage ? 'agent-' + params.get('case') : 'agent-page'}
+    : planPage ? 'agent-' + params.get('case') : chatCase ? 'agent-chat' : 'agent-page'}
     style={{ height: planPage ? '100vh' : 620, width: 1100, display: 'flex', border: '1px solid var(--line)' }}>
-    <FactoryAgentTab sessionId={fixtureAgent.sessionId} section="terminal" active receipt={fixtureAgent}
+    <FactoryAgentTab sessionId={fixtureAgent.sessionId} section={chatCase ? 'chat' : 'terminal'} active receipt={fixtureAgent}
       inbox={{ load: { snapshot: planPage, loading: false, stale: false, failed: false, syncedAt: null, retry() {} },
         latest: [], asks: planPage ? planCards : [], answer: async () => undefined }} onBack={() => {}} onOutcome={() => {}} />
   </main>

@@ -4,6 +4,7 @@ import { authFetch } from '../../api';
 import { MalformedBody } from '../health/parseHelpers';
 import { RECORDS_DELETE_CLEANUP_FAILED, SESSION_RECORDS_PATH } from '../../../../shared/factory-contract';
 import { FACTORY_READ_TIMEOUT_MS } from '../factoryRead';
+import { onRecordsDelete, type RecordsDelete } from '../records/recordsDeletes';
 import {
   AgentsRequestFailed, closeCheckPath, deleteRecords, endAgent, keepRunning, keepRunningPath, readAgentsPreferences, readCloseCheck,
   recordsPath, RECORDS_DELETE_TIMEOUT_MS, saveAgentsPreferences,
@@ -140,6 +141,21 @@ describe('Delete records…', () => {
     await expect(deleteRecords('s1')).resolves.toEqual({ ok: false, reason: 'failed' });
     vi.mocked(authFetch).mockRejectedValueOnce(new DOMException('The operation timed out.', 'TimeoutError'));
     await expect(deleteRecords('s1')).resolves.toEqual({ ok: false, reason: 'failed' });
+  });
+
+  /* A delete that failed or timed out may still have removed the rows, so
+     the agent's Chat reads its history again whatever the answer. */
+  it("tells the agent's Chat once the delete answers, deleted or not", async () => {
+    const heard: RecordsDelete[] = [];
+    const stop = onRecordsDelete(scope => heard.push(scope));
+    vi.mocked(authFetch).mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await deleteRecords('s1');
+    answer({ detail: 'agent_running' }, 409);
+    await deleteRecords('s2');
+    vi.mocked(authFetch).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await deleteRecords('s3');
+    stop();
+    expect(heard).toEqual([{ kind: 'agent', sessionId: 's1' }, { kind: 'agent', sessionId: 's2' }, { kind: 'agent', sessionId: 's3' }]);
   });
 });
 

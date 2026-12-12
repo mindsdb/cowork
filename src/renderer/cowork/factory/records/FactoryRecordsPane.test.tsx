@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FactoryRecordsDeleteResult, FactoryRecordsPending } from '../../../../shared/factory-records';
 import type { MindsOrg } from '../../../../shared/minds-orgs';
 import { FactoryRecordsPane, FactoryRecordsSettings, pendingRecordsLines } from './FactoryRecordsPane';
+import { onRecordsDelete, type RecordsDelete } from './recordsDeletes';
 
 /* The pane reads `host.factoryRecords`; useMindsOrgs, which the Settings
    wrapper calls for real, reads the organizations through the named exports. */
@@ -166,6 +167,27 @@ describe('Settings › Factory › Records', () => {
       await waitFor(() => expect(service.pending).toHaveBeenCalledTimes(2));
       view.unmount();
     }
+  });
+
+  it("tells every open agent's Chat once Delete all answers, deleted or not", async () => {
+    const heard: RecordsDelete[] = [];
+    const stop = onRecordsDelete(scope => heard.push(scope));
+    for (const deleteAll of [
+      async (): Promise<FactoryRecordsDeleteResult> => ({ ok: true }),
+      async (): Promise<FactoryRecordsDeleteResult> => { throw new Error('refused'); },
+    ]) {
+      const service = bridge({ deleteAll });
+      const user = userEvent.setup();
+      const view = render(<FactoryRecordsPane bridge={service} orgs={[]} />);
+      await user.click(screen.getByRole('button', { name: 'Delete all records…' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Delete all of Factory’s records?' });
+      const before = heard.length;
+      await user.click(within(dialog).getByRole('button', { name: 'Delete all records' }));
+      await waitFor(() => expect(heard).toHaveLength(before + 1));
+      view.unmount();
+    }
+    stop();
+    expect(heard).toEqual([{ kind: 'all' }, { kind: 'all' }]);
   });
 
   it('turns the button off without a bridge', () => {

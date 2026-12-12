@@ -712,7 +712,39 @@
     "resumeSkillUnavailableYours": "Reprise impossible : {skill}, une compétence de votre bibliothèque de compétences, dépasse 8 MB ou ne peut pas être lue. Corrigez-la ou désactivez-la dans la bibliothèque de compétences, puis reprenez l’agent.",
     "resumeSkillUnavailableTeam": "Reprise impossible : {skill}, une compétence de la source d’équipe {source}, dépasse 8 MB ou ne peut pas être lue. Corrigez-la dans cette source, ou retirez-la de ce projet dans la bibliothèque de compétences du mode Code, puis reprenez l’agent.",
     "resumeSkillUnavailableManaged": "Reprise impossible : {skill}, l’une des compétences gérées de votre organisation, dépasse 8 MB ou ne peut pas être lue, ou le dossier des compétences gérées ne peut pas être lu. Demandez à votre administrateur de corriger le problème, ou désactivez la compétence pour vous dans la bibliothèque de compétences, puis reprenez l’agent.",
-    "resumeTeamSourcesUnreadable": "Reprise impossible : Cowork ne peut pas lire la liste des sources d’équipe. Vérifiez-les dans la bibliothèque de compétences du mode Code, puis reprenez l’agent."
+    "resumeTeamSourcesUnreadable": "Reprise impossible : Cowork ne peut pas lire la liste des sources d’équipe. Vérifiez-les dans la bibliothèque de compétences du mode Code, puis reprenez l’agent.",
+    "chatView": {
+      "loading": "Chargement de la discussion de cet agent…",
+      "loadFailed": "Impossible de charger la discussion de cet agent.",
+      "empty": "Aucun prompt pour l’instant. Ce que vous tapez dans le terminal s’affiche ici.",
+      "reconnecting": "Reconnexion… cette discussion à jour à {time}",
+      "degraded": {
+        "agentView": "vue du chat indisponible : suivi depuis la vue des agents de Claude Code",
+        "telemetry": "vue du chat indisponible : suivi par la télémétrie"
+      },
+      "lines": {
+        "wrapUp": "Arrêter a demandé à {agent} d’écrire sa note",
+        "unseenPrompt": "Un tour que Cowork a vu sans son prompt",
+        "mail": "Un e-mail a ouvert ce tour",
+        "peerMessage": "Le message d’un autre agent a ouvert ce tour",
+        "taskNotification": "Une notification de tâche a ouvert ce tour",
+        "resume": "La reprise de la session a ouvert ce tour"
+      },
+      "tray": "Depuis le panier de la Bibliothèque",
+      "subagent": "sous-agent",
+      "terminalReply": "les réponses s’affichent dans le terminal",
+      "compacted": "Contexte compacté",
+      "newConversation": "Nouvelle conversation",
+      "reply": "Réponse de {agent}",
+      "notes": {
+        "outputCut": "Affichage des 8 premiers Kio de cette sortie, caviardés. La sortie complète est dans le terminal : appuyez sur Ctrl+O là-bas.",
+        "inputCut": "Affichage du début de cette entrée. La suite est dans le terminal : appuyez sur Ctrl+O là-bas.",
+        "promptCut": "Affichage des 8 192 premiers caractères de ce prompt. La suite est dans le terminal : appuyez sur Ctrl+O là-bas.",
+        "replyCut": "Affichage des 8 192 premiers caractères de cette réponse. La suite est dans le terminal : appuyez sur Ctrl+O là-bas.",
+        "answerLength": "Cowork ne garde que la longueur de la réponse. La réponse est dans le terminal.",
+        "commandNotStored": "Cowork n’a pas enregistré cette commande ni sa sortie. Elles sont dans le terminal."
+      }
+    }
   },
   "quitDialog": {
     "title": "Quitter Cowork ?",

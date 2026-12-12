@@ -1,0 +1,202 @@
+/*
+ * A hosted Claude Code or Codex tab agent's Chat: Cowork's read-only view of
+ * the session the agent's Terminal runs, built from its stored events
+ * (useSessionEvents.ts) as one flat list (chatModel.ts). Prompts are Code
+ * mode's user bubbles, steps are Code mode's step rows, and replies render
+ * as Code mode's answers do.
+ *
+ * The agent's asks show in the page's card strip above every section, never
+ * here. A note under an item says what the Chat can't show, and its Open
+ * Terminal link only selects the Terminal section: the Chat never types into
+ * the agent's terminal.
+ */
+import { useEffect, useMemo, type ReactNode } from 'react';
+import type { HostedHarness } from '../../../../shared/factory-contract';
+import { useTranslation } from '../../../lib/i18n';
+import type { Translate } from '../../../../shared/i18n/translate';
+import { ChatScroller } from '../../components/chat/ChatScroller';
+import { UserTurn } from '../../components/chat/UserTurn';
+import { useStickToBottom } from '../../components/chat/useStickToBottom';
+import { MarkdownContent } from '../../components/markdown/MarkdownContent';
+import Alert from '../../components/ui/Alert';
+import Button from '../../components/ui/Button';
+import type { StepIcon } from '../../code/activitySummary';
+import { Step, StepHead } from '../../code/EventTimeline';
+import '../../code/code.css';
+import { clockTime, dayLabel } from '../inbox/inboxLabels';
+import { useNow } from '../inbox/useNow';
+import { PartTime } from '../parts';
+import { StaleBar } from '../StaleBar';
+import { chatModel, type ChatItem, type ChatNote, type ChatStep, type CoworkLineKind } from './chatModel';
+import { useSessionEvents } from './useSessionEvents';
+import './hosted-chat.css';
+
+export interface HostedAgentChatProps {
+  sessionId: string;
+  harness: HostedHarness;
+  /* The agent's title, as its page names it: "Build". */
+  agentName: string;
+  /* The row's watch_level; null before the row loads. */
+  watchLevel: string | null;
+  /* The row's records_deleted. */
+  recordsDeleted: boolean;
+  /* The Chat is the page's visible section. */
+  active: boolean;
+  /* Selects the page's Terminal section. */
+  onOpenTerminal: () => void;
+}
+
+const NOTE_KEYS: Readonly<Record<ChatNote, string>> = {
+  prompt_cut: 'agent.chatView.notes.promptCut',
+  reply_cut: 'agent.chatView.notes.replyCut',
+  input_cut: 'agent.chatView.notes.inputCut',
+  output_cut: 'agent.chatView.notes.outputCut',
+  answer_length: 'agent.chatView.notes.answerLength',
+  command_not_stored: 'agent.chatView.notes.commandNotStored',
+};
+
+const LINE_KEYS: Readonly<Record<CoworkLineKind, string>> = {
+  wrap_up: 'agent.chatView.lines.wrapUp',
+  unseen_prompt: 'agent.chatView.lines.unseenPrompt',
+  mail: 'agent.chatView.lines.mail',
+  peer_message: 'agent.chatView.lines.peerMessage',
+  task_notification: 'agent.chatView.lines.taskNotification',
+  resume: 'agent.chatView.lines.resume',
+};
+
+/* Each tool's icon, as Code mode's step rows draw the same work. */
+const TOOL_ICONS: Readonly<Partial<Record<string, StepIcon>>> = {
+  Bash: 'command', shell: 'command', exec_command: 'command', local_shell: 'command',
+  Read: 'read', Edit: 'edit', MultiEdit: 'edit', Write: 'edit', NotebookEdit: 'edit', apply_patch: 'edit',
+  Grep: 'search', Glob: 'search', WebSearch: 'search', LS: 'list', TodoWrite: 'plan', ExitPlanMode: 'plan',
+};
+
+/**
+ * What Cowork can't see of the agent while its hooks don't reach it, from
+ * the row's watch level and harness; null at full watch.
+ */
+export function degradedLine(t: Translate, harness: HostedHarness, watchLevel: string | null): string | null {
+  if (harness === 'claude_code' && watchLevel === 'agent_list') return t('agent.chatView.degraded.agentView');
+  if (harness === 'codex_tab' && watchLevel === 'telemetry') return t('agent.chatView.degraded.telemetry');
+  if (harness === 'codex_tab' && watchLevel === 'none') return t('health.watch.none');
+  return null;
+}
+
+function inputText(input: unknown): string {
+  return typeof input === 'string' ? input : JSON.stringify(input, null, 2);
+}
+
+/* An open step shows its input, a command as Code mode's shell step shows
+   it, and its output. An otel-only step has nothing to open. */
+function stepDetail(step: ChatStep): (() => ReactNode) | undefined {
+  const hasInput = step.input !== null && step.input !== undefined;
+  if (step.nameOnly || (!hasInput && !step.output)) return undefined;
+  return () => <div className="code-step__shell">
+    {step.command !== null
+      ? <pre className="code-step__command"><span aria-hidden="true">$ </span>{step.command}</pre>
+      : hasInput && <pre className="code-step__command">{inputText(step.input)}</pre>}
+    {step.output && <pre className="code-step__output">{step.output}</pre>}
+  </div>;
+}
+
+function Notes({ notes, onOpenTerminal }: { notes: readonly ChatNote[]; onOpenTerminal: () => void }) {
+  const { t } = useTranslation('factory');
+  return notes.map(note => <p key={note} className="factory-chat__note">
+    {t(NOTE_KEYS[note])}{' '}
+    <button type="button" className="factory-chat__open-terminal" onClick={onOpenTerminal}>{t('asks.openTerminal')}</button>
+  </p>);
+}
+
+function ChatEntry({ item, agentName, now, onOpenTerminal }: { item: ChatItem; agentName: string; now: number; onOpenTerminal: () => void }) {
+  const { t, i18n } = useTranslation('factory');
+  const notes = <Notes notes={item.notes} onOpenTerminal={onOpenTerminal} />;
+  switch (item.kind) {
+    case 'prompt':
+      return <div className="factory-chat__prompt" data-seq={item.seq}>
+        <UserTurn className="code-user-turn" content={item.text} turnId={`chat-${item.seq}`}
+          footer={item.tray ? <span className="factory-chat__tray">{t('agent.chatView.tray')}</span> : undefined} />
+        {notes}
+      </div>;
+    case 'cowork_line':
+      return <div className="factory-chat__line" data-seq={item.seq}>
+        <p className="factory-chat__line-text">{t(LINE_KEYS[item.line], { agent: agentName })}</p>
+        {item.text !== null && <p className="factory-chat__line-prompt">{item.text}</p>}
+        {notes}
+      </div>;
+    case 'step':
+      return <div className="factory-chat__step" data-seq={item.seq}>
+        <Step failed={!item.success} detail={stepDetail(item)} head={<StepHead icon={TOOL_ICONS[item.tool] ?? 'tool'} verb={item.tool}
+          target={item.summary} failed={!item.success}
+          extra={item.subagent ? <span className="factory-chat__subagent">{t('agent.chatView.subagent')}</span> : undefined} />} />
+        {notes}
+      </div>;
+    case 'reply':
+      return <article className="code-agent-message factory-chat__reply" data-seq={item.seq}
+        aria-label={t('agent.chatView.reply', { agent: agentName })}>
+        <MarkdownContent text={item.text} id={`chat-reply-${item.seq}`} complete animateStreamingWords={false} />
+        <p className="factory-chat__time"><PartTime kind="done" value={dayLabel(item.at, now, i18n.language)} /></p>
+        {notes}
+      </article>;
+    case 'terminal_reply':
+      return <div className="factory-chat__line" data-seq={item.seq}>
+        <p className="factory-chat__line-text">{t('agent.chatView.terminalReply')}</p>
+      </div>;
+    case 'compacted':
+    case 'conversation':
+      return <p className="factory-chat__mark" data-seq={item.seq}>
+        <span>{t(item.kind === 'compacted' ? 'agent.chatView.compacted' : 'agent.chatView.newConversation')}</span>
+      </p>;
+  }
+}
+
+/* Placeholder turns while the first read runs. */
+function Placeholders() {
+  const { t } = useTranslation('factory');
+  return <div className="factory-chat__placeholders chat-column" role="status" aria-busy="true">
+    <span className="sr-only">{t('agent.chatView.loading')}</span>
+    {[0, 1].map(turn => <div key={turn} className="factory-chat__placeholder" aria-hidden="true">
+      <div className="factory-chat__bar factory-chat__bar--prompt collection-shimmer" />
+      <div className="factory-chat__bar collection-shimmer" />
+      <div className="factory-chat__bar factory-chat__bar--short collection-shimmer" />
+    </div>)}
+  </div>;
+}
+
+export function HostedAgentChat({ sessionId, harness, agentName, watchLevel, recordsDeleted, active, onOpenTerminal }: HostedAgentChatProps) {
+  const { t, i18n } = useTranslation('factory');
+  const history = useSessionEvents(sessionId, { active, recordsDeleted });
+  const { items } = useMemo(() => chatModel(history.events, harness), [history.events, harness]);
+  const now = useNow();
+  const stick = useStickToBottom();
+  const { follow } = stick;
+  const lastSeq = history.events.at(-1)?.seq ?? 0;
+  useEffect(() => { follow(); }, [lastSeq, follow]);
+  const degraded = degradedLine(t, harness, watchLevel);
+  /* A failed read with history held keeps the history, as of its last sync. */
+  const staleAt = history.error && history.loaded ? history.syncedAt : null;
+  const empty = !items.some(item => item.kind !== 'conversation');
+  let body: ReactNode;
+  if (history.unavailable) {
+    body = <p className="factory-agent-tab__empty">{t('workspace.rowNotOnBuild', { label: t('agent.chat') })}</p>;
+  } else if (history.error && !history.loaded) {
+    body = <div className="chat-column factory-chat__failed">
+      <Alert role="alert" variant="danger" actions={<Button size="sm" onClick={history.retry}>{t('launch.retry')}</Button>}>
+        {t('agent.chatView.loadFailed')}
+      </Alert>
+    </div>;
+  } else if (!history.loaded) {
+    body = <Placeholders />;
+  } else {
+    body = <ChatScroller stick={stick} minimap={false} className="code-timeline scroll-clean" contentClassName="code-timeline__inner chat-column">
+      {items.map(item => <ChatEntry key={item.seq} item={item} agentName={agentName} now={now} onOpenTerminal={onOpenTerminal} />)}
+      {empty && <p className="factory-chat__empty">{t('agent.chatView.empty')}</p>}
+    </ChatScroller>;
+  }
+  return <section className="factory-agent factory-hosted-chat code-page">
+    {(degraded || staleAt !== null) && <div className="factory-hosted-chat__notices chat-column">
+      {degraded && <p role="status" className="factory-hosted-chat__degraded">{degraded}</p>}
+      {staleAt !== null && <StaleBar>{t('agent.chatView.reconnecting', { time: clockTime(new Date(staleAt).toISOString(), i18n.language) })}</StaleBar>}
+    </div>}
+    {body}
+  </section>;
+}

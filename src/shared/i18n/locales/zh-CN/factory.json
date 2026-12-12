@@ -712,7 +712,39 @@
     "resumeSkillUnavailableYours": "无法恢复：你的技能库中的技能 {skill} 超过了 8 MB 或无法读取。请在技能库中修复或关闭它，然后恢复。",
     "resumeSkillUnavailableTeam": "无法恢复：团队来源 {source} 中的技能 {skill} 超过了 8 MB 或无法读取。请在该来源中修复它，或在代码模式的技能库中将它从此项目移除，然后恢复。",
     "resumeSkillUnavailableManaged": "无法恢复：你所在组织的托管技能 {skill} 超过了 8 MB 或无法读取，或者托管技能文件夹无法读取。请让管理员修复，或在技能库中为自己关闭该技能，然后恢复。",
-    "resumeTeamSourcesUnreadable": "无法恢复：Cowork 无法读取团队来源列表。请在代码模式的技能库中检查这些来源，然后恢复。"
+    "resumeTeamSourcesUnreadable": "无法恢复：Cowork 无法读取团队来源列表。请在代码模式的技能库中检查这些来源，然后恢复。",
+    "chatView": {
+      "loading": "正在加载此智能体的聊天…",
+      "loadFailed": "无法加载此智能体的聊天。",
+      "empty": "还没有提示词。你在终端中输入的内容会显示在这里。",
+      "reconnecting": "正在重新连接… 聊天截至 {time}",
+      "degraded": {
+        "agentView": "聊天视图不可用：正通过 Claude Code 的智能体视图查看",
+        "telemetry": "聊天视图不可用：正通过遥测查看"
+      },
+      "lines": {
+        "wrapUp": "“停止”已让 {agent} 写下它的笔记",
+        "unseenPrompt": "Cowork 看到了这一轮，但没有看到它的提示词",
+        "mail": "一封邮件开启了这一轮",
+        "peerMessage": "另一个智能体的消息开启了这一轮",
+        "taskNotification": "一条任务通知开启了这一轮",
+        "resume": "恢复会话开启了这一轮"
+      },
+      "tray": "来自资料库托盘",
+      "subagent": "子智能体",
+      "terminalReply": "回复显示在终端中",
+      "compacted": "上下文已压缩",
+      "newConversation": "新对话",
+      "reply": "{agent} 的回复",
+      "notes": {
+        "outputCut": "显示此输出的前 8 KiB，已脱敏。完整输出在终端中：在终端中按 Ctrl+O。",
+        "inputCut": "显示此输入的开头。其余内容在终端中：在终端中按 Ctrl+O。",
+        "promptCut": "显示此提示词的前 8,192 个字符。其余内容在终端中：在终端中按 Ctrl+O。",
+        "replyCut": "显示此回复的前 8,192 个字符。其余内容在终端中：在终端中按 Ctrl+O。",
+        "answerLength": "Cowork 只保存回答的长度。回答在终端中。",
+        "commandNotStored": "Cowork 没有保存此命令及其输出。它们在终端中。"
+      }
+    }
   },
   "quitDialog": {
     "title": "退出 Cowork？",

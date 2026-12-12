@@ -19,6 +19,7 @@ import { ConfirmModal } from '../../components/ConfirmModal';
 import Ico from '../../components/Icons';
 import Button from '../../components/ui/Button';
 import { useMindsOrgs } from '../../hooks/useMindsOrgs';
+import { announceRecordsDelete } from './recordsDeletes';
 
 type Bridge = Pick<FactoryRecordsBridge, 'deleteAll' | 'pending'>;
 
@@ -120,7 +121,8 @@ export function FactoryRecordsPane({ bridge = host.factoryRecords, orgs }: Facto
 
   /* Runs once per click, however fast the clicks come. Any answer but ok, and
      a refused call, leaves the confirm open with the failure line. Either way
-     the list is read again, since main may have marked some stores. */
+     the list is read again, since main may have marked some stores, and every
+     open agent's Chat reads its history again (records/recordsDeletes.ts). */
   async function deleteAll() {
     if (!bridge || sending.current) return;
     sending.current = true;
@@ -132,6 +134,7 @@ export function FactoryRecordsPane({ bridge = host.factoryRecords, orgs }: Facto
     } catch {
       ok = false;
     }
+    announceRecordsDelete({ kind: 'all' });
     sending.current = false;
     setBusy(false);
     if (ok) setConfirming(false);

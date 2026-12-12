@@ -1,0 +1,1 @@
+`GET /api/v1/factory/sessions/{session_id}/events` reads one agent session's chat events a page at a time, with `after`, `limit`, `as_of_seq`, `epoch` and `more`, and a stream frame's `partial_fields` names each of `prompt`, `reply`, `input` and `output` that the append cut.

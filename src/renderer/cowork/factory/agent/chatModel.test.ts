@@ -1,0 +1,240 @@
+import { describe, expect, it } from 'vitest';
+import type {
+  ConversationStartedData, SessionEvent, SessionEventCutField, ToolUsedData, TurnEndedData, TurnStartedData,
+} from '../../../../shared/factory-contract';
+import { chatModel, firstLine, stepSummary, type ChatItem } from './chatModel';
+
+const AT = '2026-12-12T15:00:00Z';
+
+interface Envelope {
+  seq: number;
+  source?: string;
+  partial_fields?: SessionEventCutField[];
+}
+
+function envelope({ seq, source = 'hook', partial_fields = [] }: Envelope) {
+  return { seq, at: AT, session_id: 's1', harness: 'claude_code', source, prompt_id: null, partial_fields };
+}
+
+function started(seq: number, data: Partial<TurnStartedData>, extra: Omit<Envelope, 'seq'> = {}): SessionEvent {
+  return { ...envelope({ seq, ...extra }), kind: 'turn.started', data: {
+    turn_index: 1, opened_by: 'user', prompt: null, spans: [], command: null, ...data,
+  } };
+}
+
+function tool(seq: number, data: Partial<ToolUsedData>, extra: Omit<Envelope, 'seq'> = {}): SessionEvent {
+  return { ...envelope({ seq, ...extra }), kind: 'tool.used', data: {
+    tool_name: 'Bash', tool_use_id: `t${seq}`, success: true, input: null, output: null, from_agent: false, measurement_source: null, ...data,
+  } };
+}
+
+function ended(seq: number, data: Partial<TurnEndedData>, extra: Omit<Envelope, 'seq'> = {}): SessionEvent {
+  return { ...envelope({ seq, ...extra }), kind: 'turn.ended', data: {
+    turn_index: 1, reason: 'stop', reply: null, historical: false, phantom: false, restored: false, ...data,
+  } };
+}
+
+function conversation(seq: number, data: ConversationStartedData = { opened_by: 'startup' }): SessionEvent {
+  return { ...envelope({ seq }), kind: 'conversation.started', data };
+}
+
+function compacted(seq: number): SessionEvent {
+  return { ...envelope({ seq }), kind: 'compacted', data: { trigger: 'auto' } };
+}
+
+/* Each item as its kind and the field that tells it apart. */
+function shape(items: readonly ChatItem[]) {
+  return items.map(item => {
+    switch (item.kind) {
+      case 'prompt': return ['prompt', item.text];
+      case 'cowork_line': return ['line', item.line, item.text];
+      case 'step': return ['step', item.tool, item.summary];
+      case 'reply': return ['reply', item.text];
+      default: return [item.kind];
+    }
+  });
+}
+
+describe("a hosted agent's Chat", () => {
+  it('lists every item in seq order, never grouped by turn index', () => {
+    const { items } = chatModel([
+      conversation(1),
+      started(2, { prompt: 'Fix the flake', turn_index: 1 }),
+      /* A queued prompt shares the running turn's index. */
+      started(3, { prompt: 'Also log the wait', turn_index: 1 }),
+      tool(4, { input: { command: 'npm test' } }),
+      compacted(5),
+      ended(6, { turn_index: 1, reply: 'Fixed it.' }),
+    ], 'claude_code');
+    expect(shape(items)).toEqual([
+      ['conversation'], ['prompt', 'Fix the flake'], ['prompt', 'Also log the wait'], ['step', 'Bash', 'npm test'], ['compacted'],
+      ['reply', 'Fixed it.'],
+    ]);
+    expect(items.map(item => item.seq)).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+
+  it('shows a prompt for the user and the start line only, with a prompt, and lists only those in the outline', () => {
+    const { items, outline } = chatModel([
+      started(1, { opened_by: 'start_line', prompt: '\n  Build work item 13.\nThen stop.' }),
+      started(2, { opened_by: 'user', prompt: 'Keep going' }),
+      started(3, { opened_by: 'user', prompt: null }),
+      started(4, { opened_by: 'wrap_up', prompt: 'Write your resume card, then stop.' }),
+      started(5, { opened_by: 'mail', prompt: 'Mail from Review' }),
+    ], 'claude_code');
+    expect(shape(items)).toEqual([
+      ['prompt', '\n  Build work item 13.\nThen stop.'], ['prompt', 'Keep going'], ['line', 'unseen_prompt', null], ['line', 'wrap_up', null],
+      ['line', 'mail', 'Mail from Review'],
+    ]);
+    expect(outline).toEqual([{ seq: 1, line: 'Build work item 13.', at: AT }, { seq: 2, line: 'Keep going', at: AT }]);
+  });
+
+  it('marks a prompt the Library tray sent', () => {
+    const { items } = chatModel([
+      started(1, { prompt: 'Look at these notes', spans: [{ start: 0, end: 4, origin: 'typed' }, { start: 5, end: 19, origin: 'tray_fence' }] }),
+      started(2, { prompt: 'Typed only', spans: [{ start: 0, end: 10, origin: 'typed' }] }),
+    ], 'claude_code');
+    expect(items.map(item => item.kind === 'prompt' && item.tray)).toEqual([true, false]);
+  });
+
+  it.each([
+    ['mail', 'Mail from Review'],
+    ['peer_message', 'Message from Build'],
+    ['task_notification', 'Background task done'],
+    ['resume', null],
+  ] as const)('names the %s that opened a turn, with its prompt text, if any', (opener, prompt) => {
+    const { items, outline } = chatModel([started(1, { opened_by: opener, prompt })], 'claude_code');
+    expect(shape(items)).toEqual([['line', opener, prompt]]);
+    expect(outline).toEqual([]);
+  });
+
+  it("adds nothing for a /compact turn's start", () => {
+    expect(chatModel([started(1, { prompt: '/compact', command: 'compact' })], 'claude_code').items).toEqual([]);
+  });
+
+  it('places each item in the turn of the prompt before it, the span from one prompt to the next', () => {
+    const { items } = chatModel([
+      conversation(1), started(2, { prompt: 'First' }), tool(3, {}), started(4, { opened_by: 'mail', prompt: 'Mail' }),
+      started(5, { prompt: 'Second' }), ended(6, { reply: 'Done' }),
+    ], 'claude_code');
+    expect(items.map(item => [item.seq, item.turn])).toEqual([[1, null], [2, 2], [3, 2], [4, 2], [5, 5], [6, 5]]);
+  });
+
+  describe('steps', () => {
+    it('names the tool and a short summary of its input, and keeps the input and output for the open step', () => {
+      const { items } = chatModel([
+        tool(1, { tool_name: 'Read', input: { file_path: '/repo/src/app.ts', limit: 40 }, output: 'export {}' }),
+        tool(2, { tool_name: 'Bash', input: { command: 'npm test\nnpm run lint', description: 'Run the tests' }, success: false }),
+        tool(3, { tool_name: 'mcp__linear__get_issue', input: { id: 'X-1' } }),
+        tool(4, { tool_name: 'Task', input: { description: 'Check the parser' }, from_agent: true }),
+      ], 'claude_code');
+      expect(items).toMatchObject([
+        { kind: 'step', tool: 'Read', summary: '/repo/src/app.ts', input: { file_path: '/repo/src/app.ts', limit: 40 }, command: null, output: 'export {}', success: true, subagent: false, nameOnly: false },
+        { kind: 'step', tool: 'Bash', summary: 'npm test', command: 'npm test\nnpm run lint', success: false },
+        { kind: 'step', tool: 'mcp__linear__get_issue', summary: '' },
+        { kind: 'step', tool: 'Task', summary: 'Check the parser', subagent: true },
+      ]);
+    });
+
+    it("drops an otel step that a hook step of the same tool_use_id shows, and shows an otel-only step's name alone", () => {
+      const { items } = chatModel([
+        tool(1, { tool_use_id: 'shared', input: { command: 'ls' } }),
+        tool(2, { tool_use_id: 'shared', measurement_source: 'otel' }, { source: 'otel' }),
+        tool(3, { tool_use_id: 'otel-only', tool_name: 'Grep', input: { pattern: 'secret' }, output: 'a.ts' }, { source: 'otel', partial_fields: ['output'] }),
+        /* An otel row with no id can't match a hook row, so it shows. */
+        tool(4, { tool_use_id: null, tool_name: 'Glob' }, { source: 'otel' }),
+      ], 'claude_code');
+      expect(items.map(item => item.seq)).toEqual([1, 3, 4]);
+      expect(items[1]).toMatchObject({ kind: 'step', tool: 'Grep', nameOnly: true, summary: '', input: null, output: null, command: null, notes: [] });
+    });
+
+    it('keeps a hook step whose otel row came first', () => {
+      const { items } = chatModel([
+        tool(1, { tool_use_id: 'shared' }, { source: 'otel' }),
+        tool(2, { tool_use_id: 'shared', input: { command: 'ls' } }),
+      ], 'claude_code');
+      expect(items.map(item => item.seq)).toEqual([2]);
+    });
+  });
+
+  describe('replies', () => {
+    it('shows a reply from its end only, and nothing for a phantom, restored or empty end', () => {
+      const { items } = chatModel([
+        started(1, { prompt: 'Go' }),
+        ended(2, { reply: 'Phantom', phantom: true }),
+        ended(3, { reply: 'Restored', restored: true }),
+        ended(4, { reply: null, reason: 'interrupt' }),
+        ended(5, { reply: '   ' }),
+        ended(6, { reply: 'Real reply', historical: true }),
+      ], 'claude_code');
+      expect(shape(items)).toEqual([['prompt', 'Go'], ['reply', 'Real reply']]);
+    });
+
+    it("shows a Codex turn's reply once when the turn ends twice", () => {
+      const { items } = chatModel([
+        started(1, { prompt: 'Go', turn_index: 3 }), ended(2, { turn_index: 3, reply: 'Same' }), ended(3, { turn_index: 3, reply: 'Same' }),
+        ended(4, { turn_index: 3, reply: null }),
+      ], 'codex_tab');
+      expect(shape(items)).toEqual([['prompt', 'Go'], ['reply', 'Same']]);
+    });
+
+    it("says a Codex tab's replies show in its terminal when its Stop carries none, once per turn", () => {
+      const { items } = chatModel([
+        started(1, { prompt: 'Go', turn_index: 1 }), ended(2, { turn_index: 1 }), ended(3, { turn_index: 1 }),
+        ended(4, { turn_index: 2, reason: 'interrupt' }),
+      ], 'codex_tab');
+      expect(shape(items)).toEqual([['prompt', 'Go'], ['terminal_reply']]);
+      /* A Claude Code Stop with no reply adds nothing. */
+      expect(shape(chatModel([ended(1, {})], 'claude_code').items)).toEqual([]);
+    });
+
+    it('shows the same reply again in a new conversation, whose turn indexes start over', () => {
+      const { items } = chatModel([
+        ended(1, { turn_index: 1, reply: 'Done' }), conversation(2, { opened_by: 'clear' }), ended(3, { turn_index: 1, reply: 'Done' }),
+        ended(4, { turn_index: 2 }), conversation(5), ended(6, { turn_index: 2 }),
+      ], 'codex_tab');
+      expect(shape(items)).toEqual([['reply', 'Done'], ['conversation'], ['reply', 'Done'], ['terminal_reply'], ['conversation'], ['terminal_reply']]);
+    });
+  });
+
+  describe('notes', () => {
+    it('says which field the append cut, under its item', () => {
+      const { items } = chatModel([
+        started(1, { prompt: 'Long prompt' }, { partial_fields: ['prompt'] }),
+        tool(2, { input: { file_path: 'a' }, output: 'long' }, { partial_fields: ['input', 'output'] }),
+        ended(3, { reply: 'Long reply' }, { partial_fields: ['reply'] }),
+        started(4, { opened_by: 'mail', prompt: 'Long mail' }, { partial_fields: ['prompt'] }),
+      ], 'claude_code');
+      expect(items.map(item => item.notes)).toEqual([['prompt_cut'], ['input_cut', 'output_cut'], ['reply_cut'], ['prompt_cut']]);
+    });
+
+    it.each(['AskUserQuestion', 'mcp__cowork__ask_user', 'request_user_input'])("says Cowork keeps only %s's answer length", name => {
+      const [step] = chatModel([tool(1, { tool_name: name, input: { answer_chars: [12] }, output: '{"answer_chars": [12]}' })], 'claude_code').items;
+      expect(step.notes).toEqual(['answer_length']);
+    });
+
+    it("leaves the answer note off another tool's answer_chars, and off an ask with no lengths", () => {
+      const { items } = chatModel([
+        tool(1, { tool_name: 'Bash', input: { answer_chars: [3] } }),
+        tool(2, { tool_name: 'AskUserQuestion', input: { questions: [] } }),
+      ], 'claude_code');
+      expect(items.map(item => item.notes)).toEqual([[], []]);
+    });
+
+    it("says Cowork didn't store a redacted command", () => {
+      const { items } = chatModel([
+        tool(1, { input: { command: '[redacted]' }, output: '[redacted]' }),
+        tool(2, { input: { command: 'echo [redacted]' } }),
+      ], 'claude_code');
+      expect(items.map(item => item.notes)).toEqual([['command_not_stored'], []]);
+    });
+  });
+
+  it('names a prompt by its first line with text, and a step by its first input field with text', () => {
+    expect(firstLine('\n\n  hello  \nworld')).toBe('hello');
+    expect(firstLine('   ')).toBe('');
+    expect(stepSummary({ command: '  ', file_path: 'a.ts' })).toBe('a.ts');
+    expect(stepSummary('plain text input')).toBe('plain text input');
+    expect(stepSummary(['a'])).toBe('');
+    expect(stepSummary(null)).toBe('');
+  });
+});

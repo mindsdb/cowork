@@ -1,0 +1,243 @@
+/*
+ * One hosted agent's chat history, for its Chat (HostedAgentChat.tsx). It
+ * reads SESSION_EVENTS_PATH's pages until `more` is false, then follows the
+ * window's shared stream (factoryStream.ts) from the last page's
+ * `<epoch>:<as_of_seq>`, so nothing between the two is missed or doubled.
+ *
+ * On any stream error it closes the stream, reads the pages again from the
+ * seq it holds, and opens the stream again, waiting longer after each
+ * failure in a row. A page from another epoch, or one whose store ends
+ * before that seq, means the store was replaced, as by a restore, so the
+ * history is dropped and read again from seq 0. A records delete reads it
+ * again from seq 0 too: one this window sent (records/recordsDeletes.ts), or
+ * the row's records_deleted turning true.
+ *
+ * It reads and follows only while `active` and the app shows. It keeps the
+ * history it holds while hidden, and reads from its seq when shown again.
+ */
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import type { SessionEvent } from '../../../../shared/factory-contract';
+import { useAppVisible } from '../../code/useAppVisible';
+import { readFactoryRoute } from '../factoryRead';
+import { openFactoryStream, type FactoryStream } from '../factoryStream';
+import { deletesSession, onRecordsDelete } from '../records/recordsDeletes';
+import { parseSessionEventsPage, readSessionFrame, sessionEventsRoute } from './sessionEvents';
+
+/* The wait before the first read again after a failure, doubled after each
+   failure in a row up to the most. */
+export const SESSION_EVENTS_RETRY_MS = 1_000;
+export const SESSION_EVENTS_RETRY_MAX_MS = 30_000;
+
+export interface SessionEventsState {
+  /* The session's chat events, in seq order. */
+  readonly events: readonly SessionEvent[];
+  /* A read answered since the history was last dropped, so `events` is the
+     session's history, empty or not. */
+  readonly loaded: boolean;
+  /* The last read or the stream failed, and the history is read again. */
+  readonly error: boolean;
+  /* The route answered 404: the sidecar serves no such route, or holds no
+     such session of the signed-in owner's. Never an empty chat. */
+  readonly unavailable: boolean;
+  /* When the held history was last known to be current, in ms since the
+     epoch; null before the first read. */
+  readonly syncedAt: number | null;
+}
+
+export interface SessionEvents extends SessionEventsState {
+  /* Reads again now, as after a failure. */
+  readonly retry: () => void;
+}
+
+const UNREAD: SessionEventsState = { events: [], loaded: false, error: false, unavailable: false, syncedAt: null };
+
+/* The history one Chat holds, and its reads and stream. */
+class SessionEventsFeed {
+  private readonly held = new Map<number, SessionEvent>();
+  /* The seq the held history covers: the last page's as_of_seq, then each
+     frame's seq the stream carried. */
+  private cursor = 0;
+  private epoch: number | null = null;
+  private following = false;
+  private failures = 0;
+  private recordsDeleted: boolean | null = null;
+  private reads: AbortController | null = null;
+  private stream: FactoryStream | null = null;
+  private retryTimer: ReturnType<typeof setTimeout> | undefined;
+  private state: SessionEventsState = UNREAD;
+  private readonly listeners = new Set<() => void>();
+
+  constructor(readonly sessionId: string) {}
+
+  readonly subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  };
+
+  readonly snapshot = () => this.state;
+
+  readonly retry = () => {
+    if (!this.following) return;
+    this.failures = 0;
+    void this.sync();
+  };
+
+  /* Starts reading and following, or stops both. The hook's effect calls it
+     with true and false in turn. */
+  follow(on: boolean): void {
+    this.following = on;
+    if (on) void this.sync();
+    else this.stop();
+  }
+
+  /* Drops the held history and, while following, reads it again from seq 0. */
+  reload(): void {
+    this.stop();
+    this.held.clear();
+    this.cursor = 0;
+    this.epoch = null;
+    this.failures = 0;
+    this.publish(UNREAD);
+    if (this.following) void this.sync();
+  }
+
+  /* Reloads when the row's flag turns true. The first value only records it. */
+  noteRecordsDeleted(deleted: boolean): void {
+    const before = this.recordsDeleted;
+    this.recordsDeleted = deleted;
+    if (before === false && deleted) this.reload();
+  }
+
+  private publish(next: SessionEventsState): void {
+    this.state = next;
+    for (const listener of [...this.listeners]) listener();
+  }
+
+  private events(): SessionEvent[] {
+    return [...this.held.values()].sort((left, right) => left.seq - right.seq);
+  }
+
+  private stop(): void {
+    clearTimeout(this.retryTimer);
+    this.retryTimer = undefined;
+    this.reads?.abort();
+    this.reads = null;
+    this.closeStream();
+  }
+
+  private closeStream(): void {
+    this.stream?.close();
+    this.stream = null;
+  }
+
+  private async sync(): Promise<void> {
+    this.stop();
+    const reads = new AbortController();
+    this.reads = reads;
+    try {
+      const epoch = await this.readPages(reads);
+      if (epoch === null) return;
+      this.reads = null;
+      this.failures = 0;
+      this.publish({ events: this.events(), loaded: true, error: false, unavailable: false, syncedAt: Date.now() });
+      this.openStream(epoch);
+    } catch {
+      if (this.reads !== reads) return;
+      this.reads = null;
+      this.fail();
+    }
+  }
+
+  /* Reads the pages after the held seq until `more` is false, and answers
+     the store's epoch; null once `reads` was replaced or the route is missing. */
+  private async readPages(reads: AbortController): Promise<number | null> {
+    let after = this.cursor;
+    for (;;) {
+      const read = await readFactoryRoute(sessionEventsRoute(this.sessionId, after), reads.signal);
+      if (this.reads !== reads) return null;
+      if (read.kind === 'missing') {
+        this.reads = null;
+        this.publish({ ...UNREAD, unavailable: true });
+        return null;
+      }
+      const page = parseSessionEventsPage(read.body);
+      if (this.epoch !== null && (page.epoch !== this.epoch || page.as_of_seq < this.cursor)) {
+        /* Another store, as after a restore: what this view holds is gone or renumbered. */
+        this.held.clear();
+        this.cursor = 0;
+        this.epoch = page.epoch;
+        after = 0;
+        continue;
+      }
+      this.epoch = page.epoch;
+      for (const event of page.items) this.held.set(event.seq, event);
+      if (!page.more) {
+        this.cursor = Math.max(this.cursor, page.as_of_seq);
+        return page.epoch;
+      }
+      after = page.items[page.items.length - 1].seq;
+    }
+  }
+
+  private openStream(epoch: number): void {
+    /* A closed stream hears nothing more from the hub, so a handler here
+       always speaks for the stream the feed holds. */
+    const stream = openFactoryStream(epoch, this.cursor);
+    this.stream = stream;
+    stream.onerror = () => this.fail();
+    stream.addEventListener('factory-event', message => {
+      const frame = readSessionFrame(message.data, this.sessionId);
+      if (frame.kind === 'malformed') {
+        this.fail();
+        return;
+      }
+      if (frame.kind === 'other') {
+        if (frame.seq !== null) this.cursor = Math.max(this.cursor, frame.seq);
+        return;
+      }
+      this.held.set(frame.event.seq, frame.event);
+      this.cursor = Math.max(this.cursor, frame.event.seq);
+      this.publish({ ...this.state, events: this.events() });
+    });
+  }
+
+  /* Only a read or the stream fails, and stop() ends both, so this runs
+     only while following. */
+  private fail(): void {
+    this.closeStream();
+    /* A history the stream kept current was current until now. */
+    const syncedAt = this.state.loaded && !this.state.error ? Date.now() : this.state.syncedAt;
+    this.publish({ ...this.state, error: true, syncedAt });
+    const wait = Math.min(SESSION_EVENTS_RETRY_MS * 2 ** this.failures, SESSION_EVENTS_RETRY_MAX_MS);
+    this.failures += 1;
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = undefined;
+      void this.sync();
+    }, wait);
+  }
+}
+
+export interface SessionEventsOptions {
+  /* The Chat is the page's visible section. */
+  active: boolean;
+  /* The agent row's records_deleted. */
+  recordsDeleted: boolean;
+}
+
+/** `sessionId`'s chat history, read and followed while `active` and the app shows. */
+export function useSessionEvents(sessionId: string, { active, recordsDeleted }: SessionEventsOptions): SessionEvents {
+  const [feed, setFeed] = useState(() => new SessionEventsFeed(sessionId));
+  if (feed.sessionId !== sessionId) setFeed(new SessionEventsFeed(sessionId));
+  const live = useAppVisible() && active;
+  useEffect(() => {
+    if (!live) return;
+    feed.follow(true);
+    return () => feed.follow(false);
+  }, [feed, live]);
+  useEffect(() => { feed.noteRecordsDeleted(recordsDeleted); }, [feed, recordsDeleted]);
+  useEffect(() => onRecordsDelete(scope => {
+    if (deletesSession(scope, feed.sessionId)) feed.reload();
+  }), [feed]);
+  const state = useSyncExternalStore(feed.subscribe, feed.snapshot);
+  return { ...state, retry: feed.retry };
+}

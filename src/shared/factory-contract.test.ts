@@ -205,6 +205,9 @@ import {
   SESSION_RECORDS_PATH,
   SESSION_CLOSE_KEEP_PATH,
   SESSION_END_PATH,
+  SESSION_EVENT_KINDS, SESSION_EVENTS_DEFAULT_LIMIT, SESSION_EVENTS_MAX_LIMIT, SESSION_EVENTS_PATH, TURN_OPENERS, PROMPT_SPAN_ORIGINS,
+  type CompactedData, type ConversationStartedData, type PromptSpan, type SessionEvent, type SessionEventCutField,
+  type SessionEventsPage, type ToolUsedData, type TurnEndedData, type TurnStartedData,
   SESSION_ID_PATTERN,
   SESSION_TOKENS_FILE,
   STORE_CODING_FOLDER,
@@ -263,6 +266,7 @@ import {
 import { agent, ask, snapshot } from '../renderer/cowork/factory/inbox/inboxFixtures';
 import type { WorkItemRepository } from '../renderer/cowork/factory/workItems';
 import { parseFactorySearchResponse } from '../renderer/cowork/factory/search/searchResponse';
+import { parseSessionEventsPage } from '../renderer/cowork/factory/agent/sessionEvents';
 import { openFactorySearchResult } from '../renderer/cowork/factory/search/openFactorySearchResult';
 import type { WorkItem } from '../renderer/cowork/factory/workItems';
 import type { PageSummary } from '../renderer/cowork/factory/library/pages';
@@ -619,6 +623,15 @@ describe('the factory launch contract with the sidecar', () => {
   it("pins End agent's close routes", () => {
     expect(SESSION_CLOSE_CHECK_PATH).toBe('/api/v1/factory/sessions/{session_id}/close-check');
     expect(SESSION_CLOSE_KEEP_PATH).toBe('/api/v1/factory/sessions/{session_id}/close-request/keep');
+  });
+
+  it("pins the Chat's events route, its page sizes, its kinds, and the turn openers and prompt origins it reads", () => {
+    expect(SESSION_EVENTS_PATH).toBe('/api/v1/factory/sessions/{session_id}/events');
+    expect(SESSION_EVENTS_DEFAULT_LIMIT).toBe(200);
+    expect(SESSION_EVENTS_MAX_LIMIT).toBe(500);
+    expect(SESSION_EVENT_KINDS).toEqual(['turn.started', 'turn.ended', 'tool.used', 'compacted', 'conversation.started']);
+    expect(TURN_OPENERS).toEqual(['user', 'mail', 'peer_message', 'task_notification', 'resume', 'wrap_up', 'start_line']);
+    expect(PROMPT_SPAN_ORIGINS).toEqual(['typed', 'pasted', 'tray_fence', 'start_line', 'mail', 'subagent']);
   });
 
   it('pins every harness Stop now and Stop all reach, Anton included', () => {
@@ -3179,6 +3192,141 @@ describe('the Agents list contract with the sidecar', () => {
       'print(json.dumps(sorted(typing.get_args(WrapUpCause))))',
     ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toEqual([...WRAP_UP_CAUSES].sort());
+  }, 30_000);
+});
+
+/* The fields of the Chat's sidecar models the window reads, as its types
+   declare them. The `satisfies` clause refuses a name the type lacks, and the
+   type test below refuses a list that misses one of the type's names. The
+   sidecar's models hold more fields than the Chat reads. */
+const SESSION_EVENTS_PAGE_FIELDS = ['items', 'as_of_seq', 'epoch', 'more'] as const satisfies readonly (keyof SessionEventsPage)[];
+const SESSION_EVENT_FIELDS = [
+  'seq', 'at', 'session_id', 'harness', 'source', 'prompt_id', 'partial_fields', 'kind', 'data',
+] as const satisfies readonly (keyof SessionEvent)[];
+const PROMPT_SPAN_FIELDS = ['start', 'end', 'origin'] as const satisfies readonly (keyof PromptSpan)[];
+const TURN_STARTED_FIELDS = ['turn_index', 'opened_by', 'prompt', 'spans', 'command'] as const satisfies readonly (keyof TurnStartedData)[];
+const TOOL_USED_FIELDS = [
+  'tool_name', 'tool_use_id', 'success', 'input', 'output', 'from_agent', 'measurement_source',
+] as const satisfies readonly (keyof ToolUsedData)[];
+const TURN_ENDED_FIELDS = ['turn_index', 'reason', 'reply', 'historical', 'phantom', 'restored'] as const satisfies readonly (keyof TurnEndedData)[];
+const COMPACTED_FIELDS = ['trigger'] as const satisfies readonly (keyof CompactedData)[];
+const CONVERSATION_STARTED_FIELDS = ['opened_by'] as const satisfies readonly (keyof ConversationStartedData)[];
+const SESSION_EVENT_CUT_FIELDS = ['prompt', 'reply', 'input', 'output'] as const satisfies readonly SessionEventCutField[];
+
+/* An agent's Chat reads cowork-server's SESSION_EVENTS_PATH, whose route
+   answers a SessionEventsPage (cowork/factory/event_stream.py), and the stream's
+   frames, whose bodies event_stream.frame_body builds from a FactoryEventRow
+   (models.py) holding one of events.py's data models. A field renamed on one
+   side reads as a malformed page, so the Chat shows its load failure. A value
+   the window doesn't know, an opener or a span origin, does the same. */
+describe("the Chat's session events contract with the sidecar", () => {
+  /* Checked by `npm run typecheck:test`; the assertions do nothing at run time. */
+  it("lists every field of the window's Chat types", () => {
+    expectTypeOf<(typeof SESSION_EVENTS_PAGE_FIELDS)[number]>().toEqualTypeOf<keyof SessionEventsPage>();
+    expectTypeOf<(typeof SESSION_EVENT_FIELDS)[number]>().toEqualTypeOf<keyof SessionEvent>();
+    expectTypeOf<(typeof PROMPT_SPAN_FIELDS)[number]>().toEqualTypeOf<keyof PromptSpan>();
+    expectTypeOf<(typeof TURN_STARTED_FIELDS)[number]>().toEqualTypeOf<keyof TurnStartedData>();
+    expectTypeOf<(typeof TOOL_USED_FIELDS)[number]>().toEqualTypeOf<keyof ToolUsedData>();
+    expectTypeOf<(typeof TURN_ENDED_FIELDS)[number]>().toEqualTypeOf<keyof TurnEndedData>();
+    expectTypeOf<(typeof COMPACTED_FIELDS)[number]>().toEqualTypeOf<keyof CompactedData>();
+    expectTypeOf<(typeof CONVERSATION_STARTED_FIELDS)[number]>().toEqualTypeOf<keyof ConversationStartedData>();
+    expectTypeOf<(typeof SESSION_EVENT_CUT_FIELDS)[number]>().toEqualTypeOf<SessionEventCutField>();
+  });
+
+  const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
+  it.skipIf(!sidecar)("matches the paired sidecar's events route, its page and event fields, its openers, its span origins and its cut fields", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from typing import get_args',
+      'from cowork.factory import contract, events',
+      'from cowork.factory.event_stream import _CUT_FIELDS',
+      'from cowork.factory.launch_routes import FACTORY_PREFIX',
+      'from cowork.factory.measurement_contracts import EventSource, TurnOpener',
+      'from cowork.factory.models import FactoryEventRow',
+      'from cowork.factory.router import router',
+      'page = next(route.response_model for route in router.routes',
+      '            if FACTORY_PREFIX + route.path == contract.SESSION_EVENTS_PATH and "GET" in route.methods)',
+      'models = (events.PromptSpan, events.TurnStartedData, events.ToolUsedData, events.TurnEndedData, events.CompactedData,',
+      '          events.ConversationStartedData, FactoryEventRow)',
+      'print(json.dumps([',
+      '    [contract.SESSION_EVENTS_PATH, contract.SESSION_EVENTS_DEFAULT_LIMIT, contract.SESSION_EVENTS_MAX_LIMIT,',
+      '     list(contract.SESSION_EVENT_KINDS)],',
+      '    list(page.model_fields), {model.__name__: list(model.model_fields) for model in models},',
+      '    list(get_args(TurnOpener)), list(get_args(events.PromptSpan.model_fields["origin"].annotation)),',
+      '    sorted({field for fields in _CUT_FIELDS.values() for field in fields}), sorted(_CUT_FIELDS), list(get_args(EventSource)),',
+      ']))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const [constants, pageFields, fields, openers, origins, cutFields, cutKinds, sources] =
+      JSON.parse(output) as [unknown[], string[], Record<string, string[]>, string[], string[], string[], string[], string[]];
+    expect(constants).toEqual([SESSION_EVENTS_PATH, SESSION_EVENTS_DEFAULT_LIMIT, SESSION_EVENTS_MAX_LIMIT, [...SESSION_EVENT_KINDS]]);
+    expect([...pageFields].sort()).toEqual([...SESSION_EVENTS_PAGE_FIELDS].sort());
+    const windowFields: Record<string, readonly string[]> = {
+      PromptSpan: PROMPT_SPAN_FIELDS,
+      TurnStartedData: TURN_STARTED_FIELDS,
+      ToolUsedData: TOOL_USED_FIELDS,
+      TurnEndedData: TURN_ENDED_FIELDS,
+      CompactedData: COMPACTED_FIELDS,
+      ConversationStartedData: CONVERSATION_STARTED_FIELDS,
+      FactoryEventRow: SESSION_EVENT_FIELDS,
+    };
+    for (const [model, names] of Object.entries(windowFields)) {
+      expect(fields[model], model).toEqual(expect.arrayContaining([...names]));
+    }
+    expect(openers).toEqual([...TURN_OPENERS]);
+    expect(origins).toEqual([...PROMPT_SPAN_ORIGINS]);
+    expect(cutFields).toEqual([...SESSION_EVENT_CUT_FIELDS].sort());
+    expect(cutKinds).toEqual(['tool.used', 'turn.ended', 'turn.started']);
+    /* The Chat drops an otel step that a hook step of the same tool_use_id already shows. */
+    expect(sources).toEqual(expect.arrayContaining(['hook', 'otel']));
+  }, 30_000);
+
+  /* The window parses the bodies the sidecar itself builds, each kind's
+     left-out flags and command included. */
+  it.skipIf(!sidecar)("reads a page of the paired sidecar's own event bodies", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'from datetime import UTC, datetime',
+      'from cowork.factory import events',
+      'from cowork.factory.event_stream import SessionEventsPage, frame_body',
+      'from cowork.factory.models import FactoryEventRow',
+      'at = datetime(2026, 12, 12, 15, tzinfo=UTC)',
+      'def row(seq, kind, data, source="hook", partial=None):',
+      '    return FactoryEventRow(seq=seq, event_id=f"e{seq}", schema_version=1, kind=kind, at=at, received_at=at, user_id="u",',
+      '                           project_id="p", session_id="s1", harness="claude_code", source=source, prompt_id=None,',
+      '                           data=data.model_dump(mode="json"), partial_fields=partial)',
+      'rows = [',
+      '    row(1, "conversation.started", events.ConversationStartedData(opened_by="startup")),',
+      '    row(2, "turn.started", events.TurnStartedData(turn_index=1, opened_by="user", prompt="Fix the flake",',
+      '        spans=[events.PromptSpan(start=0, end=13, origin="tray_fence")]), partial=["prompt"]),',
+      '    row(3, "tool.used", events.ToolUsedData(tool_name="Bash", tool_use_id="t1", success=True, input={"command": "ls"},',
+      '        output="a.txt", from_agent=True), partial=["output"]),',
+      '    row(4, "tool.used", events.ToolUsedData(tool_name="Bash", tool_use_id="t1", success=True, measurement_source="otel"),',
+      '        source="otel"),',
+      '    row(5, "compacted", events.CompactedData(trigger="auto")),',
+      '    row(6, "turn.ended", events.TurnEndedData(turn_index=1, reason="stop", reply="Fixed.", phantom=True), partial=[]),',
+      '    row(7, "turn.started", events.TurnStartedData(turn_index=2, opened_by="wrap_up", command="compact")),',
+      ']',
+      'print(SessionEventsPage(items=[frame_body(row=r) for r in rows], as_of_seq=9, epoch=2, more=False).model_dump_json())',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const envelope = { at: '2026-12-12T15:00:00Z', session_id: 's1', harness: 'claude_code', source: 'hook', prompt_id: null, partial_fields: [] };
+    expect(parseSessionEventsPage(JSON.parse(output))).toEqual({
+      as_of_seq: 9, epoch: 2, more: false, items: [
+        { ...envelope, seq: 1, kind: 'conversation.started', data: { opened_by: 'startup' } },
+        { ...envelope, seq: 2, kind: 'turn.started', partial_fields: ['prompt'], data: {
+          turn_index: 1, opened_by: 'user', prompt: 'Fix the flake', spans: [{ start: 0, end: 13, origin: 'tray_fence' }], command: null,
+        } },
+        { ...envelope, seq: 3, kind: 'tool.used', partial_fields: ['output'], data: {
+          tool_name: 'Bash', tool_use_id: 't1', success: true, input: { command: 'ls' }, output: 'a.txt', from_agent: true, measurement_source: null,
+        } },
+        { ...envelope, seq: 4, kind: 'tool.used', source: 'otel', data: {
+          tool_name: 'Bash', tool_use_id: 't1', success: true, input: null, output: null, from_agent: false, measurement_source: 'otel',
+        } },
+        { ...envelope, seq: 5, kind: 'compacted', data: { trigger: 'auto' } },
+        { ...envelope, seq: 6, kind: 'turn.ended', data: {
+          turn_index: 1, reason: 'stop', reply: 'Fixed.', historical: false, phantom: true, restored: false,
+        } },
+        { ...envelope, seq: 7, kind: 'turn.started', data: { turn_index: 2, opened_by: 'wrap_up', prompt: null, spans: [], command: 'compact' } },
+      ],
+    });
   }, 30_000);
 });
 
