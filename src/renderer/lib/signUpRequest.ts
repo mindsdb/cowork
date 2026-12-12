@@ -1,0 +1,128 @@
+// The website's sign-up buttons open Cowork's root with `?signup=1`, next to
+// their `?from=site…` attribution, since Keycloak accepts only the exact root
+// as a return address. Keycloak's sign-up page ends any session the browser
+// already has, so the visitor is first checked for one without a prompt
+// (check-sso): someone already signed in lands normally, anyone else is sent
+// on to sign up.
+//
+// The attribution is held in sessionStorage (consoleHandoff.js), which a new
+// tab can't read. Keycloak's email verification link opens one, and finishes
+// the sign-up there, so the attribution is also carried in localStorage for
+// that one return.
+
+const REQUEST_KEY = 'anton.signUpRequested';
+const HANDOFF_KEY = 'anton.consoleHandoff';
+const CARRIED_HANDOFF_KEY = 'anton.signUpHandoff';
+// A sign-up round trip.
+const REQUEST_MAX_AGE_MS = 10 * 60 * 1000;
+// Long enough to find the verification email.
+const CARRY_MAX_AGE_MS = 60 * 60 * 1000;
+
+type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null;
+type Loc = Pick<Location, 'pathname' | 'search' | 'hash'>;
+
+const sessionStore = (): Store => {
+  try { return window.sessionStorage; } catch { return null; }
+};
+const localStore = (): Store => {
+  try { return window.localStorage; } catch { return null; }
+};
+
+const readAt = (raw: string | null): number | null => {
+  if (!raw) return null;
+  try {
+    const at = JSON.parse(raw)?.at;
+    return typeof at === 'number' ? at : null;
+  } catch { return null; }
+};
+
+/** Hold a `signup=1` request and strip `signup` from the address bar. */
+export function captureSignUpRequest(loc: Loc = window.location, storage: Store = sessionStore(), now = Date.now()): void {
+  let params: URLSearchParams;
+  try { params = new URLSearchParams(loc.search); } catch { return; }
+  if (!params.has('signup')) return;
+  const requested = params.get('signup') === '1';
+  params.delete('signup');
+  const query = params.toString();
+  try {
+    window.history.replaceState(window.history.state, '', `${loc.pathname}${query ? `?${query}` : ''}${loc.hash}`);
+  } catch {
+    // The address bar keeps `signup`; the request is still held once.
+  }
+  if (!requested) return;
+  try {
+    storage?.setItem(REQUEST_KEY, JSON.stringify({ at: now }));
+  } catch {
+    // Without storage the visitor signs in as on any visit.
+  }
+}
+
+/** Whether a sign-up request from this tab is still waiting. */
+export function signUpRequested(storage: Store = sessionStore(), now = Date.now()): boolean {
+  let at: number | null;
+  try { at = readAt(storage?.getItem(REQUEST_KEY) ?? null); } catch { return false; }
+  return at !== null && now - at <= REQUEST_MAX_AGE_MS;
+}
+
+function clearSignUpRequest(storage: Store): void {
+  try {
+    storage?.removeItem(REQUEST_KEY);
+  } catch {
+    // The request expires on its own.
+  }
+}
+
+type SignUpClient = { authenticated?: boolean; register: (options?: { redirectUri?: string }) => unknown };
+
+/**
+ * Keycloak's answer to the silent check. Signed in: land normally. Not signed
+ * in: carry the website's attribution, then open sign-up.
+ */
+export function finishSignUpRequest(
+  client: SignUpClient,
+  redirectUri: string,
+  storage: Store = sessionStore(),
+  carry: Store = localStore(),
+  now = Date.now(),
+): void {
+  clearSignUpRequest(storage);
+  if (client.authenticated) return;
+  try {
+    const handoff = storage?.getItem(HANDOFF_KEY) ?? null;
+    if (handoff && JSON.parse(handoff)?.entrySource === 'site') {
+      carry?.setItem(CARRIED_HANDOFF_KEY, JSON.stringify({ handoff, at: now }));
+    }
+  } catch {
+    // A new tab then opens Home without the website's attribution.
+  }
+  void client.register({ redirectUri });
+}
+
+/**
+ * Run at page load, before the handoff is read. On a return from Keycloak, a
+ * tab without the website's attribution takes the carried copy. Any return
+ * ends the carry, so it applies at most once.
+ */
+export function restoreCarriedSignUpHandoff(
+  isCallback: boolean,
+  storage: Store = sessionStore(),
+  carry: Store = localStore(),
+  now = Date.now(),
+): void {
+  if (!isCallback) return;
+  let raw: string | null;
+  try {
+    raw = carry?.getItem(CARRIED_HANDOFF_KEY) ?? null;
+    carry?.removeItem(CARRIED_HANDOFF_KEY);
+  } catch { return; }
+  const at = readAt(raw);
+  if (raw === null || at === null || now - at > CARRY_MAX_AGE_MS) return;
+  try {
+    if (storage?.getItem(HANDOFF_KEY)) return;
+    const handoff = JSON.parse(JSON.parse(raw).handoff);
+    // Restamped, so the handoff's own round-trip limit starts now.
+    storage?.setItem(HANDOFF_KEY, JSON.stringify({ ...handoff, at: now }));
+  } catch {
+    // Unreadable or blocked: Home opens without the attribution.
+  }
+}

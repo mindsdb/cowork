@@ -21,7 +21,7 @@
 //
 // The URL names a sample, a use case or a start the app owns, by id and never
 // carries prompt text. It has to be captured before the Keycloak redirect, because
-// web-main.tsx's redirectUri is the bare pathname and the query string does
+// web-main.tsx's redirectUri is the site root and the query string does
 // not survive login. It is then consumed once by HomeView. Nothing here sends
 // a message: a sample is only placed in the composer, the own-work start only
 // opens the own-work mode, and the user still presses Send.
