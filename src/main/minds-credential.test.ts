@@ -531,6 +531,22 @@ describe('a user-supplied key', () => {
     expect(isMindsResumeCredentialGateActive()).toBe(false);
   });
 
+  it.each(['account store', 'active organization'])('holds the saved key when the %s changes during the keychain write', async (change) => {
+    const token = (org: string) => 'test.' + Buffer.from(JSON.stringify({ sub: 'account-a', active_organization: { id: org } })).toString('base64url') + '.test';
+    vi.mocked(getAccessToken).mockReturnValue(token('org-a'));
+    vi.mocked(setMindsApiKey).mockImplementationOnce(async () => {
+      if (change === 'account store') vi.mocked(resolveAccountRoot).mockReturnValue('account-b');
+      else vi.mocked(getAccessToken).mockReturnValue(token('org-b'));
+    });
+    beginMindsResumeCredentialGate();
+    const calls = installFetch();
+
+    await expect(setUserSuppliedMindsKey('mdb_synthetic')).resolves.toBe(false);
+    expect(setMindsApiKey).toHaveBeenCalledWith(null, 'mdb_synthetic');
+    expect(calls).toHaveLength(0);
+    expect(isMindsResumeCredentialGateActive()).toBe(true);
+  });
+
   it('does not release the resume gate when the sidecar refuses the new key', async () => {
     beginMindsResumeCredentialGate();
     installFetch(500);
