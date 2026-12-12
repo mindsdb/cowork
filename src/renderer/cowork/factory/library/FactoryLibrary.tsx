@@ -18,12 +18,13 @@ import { projectLabel } from '../projects/typedShell';
 import type { PaneProject } from '../projects/FactoryProjectsPane';
 import { AddToLibrary } from './AddToLibrary';
 import {
-  defaultPreferences, groups, isDeletable, LibraryHttpError, pageGroup, readPage, restoreFromTrash, TRASH_RETENTION_DAYS, type LibraryGroup, type PageDetail,
-  type PageSummary,
+  defaultPreferences, groups, isDeletable, LibraryHttpError, pageGroup, pageWorkItemLabel, readPage, restoreFromTrash, TRASH_RETENTION_DAYS, type LibraryGroup,
+  type PageDetail, type PageSummary, workItemOptionLabels,
 } from './pages';
 import { focusLibraryHeading, LibraryPage, type OpenLibraryTab } from './LibraryPage';
 import { libraryMarkdownAddress } from '../../components/markdown/markdownReader';
 import { copyText } from '../../lib/clipboard';
+import { shortWorkItemId } from '../../../../shared/factory-worktree';
 import { LoadError } from './LoadError';
 import { StaleBar } from '../StaleBar';
 import {
@@ -136,11 +137,6 @@ function dayLabel(timestamp: string): string {
   return date.toLocaleDateString(locale, { month: 'short', day: 'numeric' });
 }
 
-function workItemLabel(page: PageSummary) {
-  return [page.work_item_number != null && '#' + page.work_item_number,
-    page.work_item_title || (page.work_item_number == null && page.work_item_id)].filter(Boolean).join(' ');
-}
-
 /** A list update may remove a target or replace its reminder while the picker is open. */
 function currentReminderTargets(original: readonly PageSummary[], candidates: readonly PageSummary[]) {
   const current = new Map(candidates.map(page => [page.page_id, page]));
@@ -245,7 +241,7 @@ function TrashList({ pages, loading, serverOnline, moving, onRestore }: TrashLis
       const days = trashDaysLeft(page.purge_at, now);
       const group = pageGroup(page.kind);
       return <ListItem key={page.page_id} data-page-id={page.page_id} leading={Ico.doc(16)} title={page.title}
-        badges={group && <KindBadge group={group} />} description={workItemLabel(page)}
+        badges={group && <KindBadge group={group} />} description={pageWorkItemLabel(page)}
         meta={days !== null && <span>{t('trash.daysLeft', { count: days })}</span>}
         actions={<Button variant="subtle" size="sm" disabled={!serverOnline || moving.has(page.page_id)}
           aria-label={t('trash.restore') + ' · ' + page.title} onClick={() => onRestore(page)}>
@@ -581,14 +577,17 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
     onRestoreFile={() => restoreListedFile(page)}
     onRemove={isDeletable(page.kind) ? () => movePageFromList(page, 'trashed') : undefined}
     removeDisabled={!serverOnline || moving.has(page.page_id)} />);
-  const items = new Map<string, string>();
+  const itemTitles = new Map<string, string | null>();
   for (const page of listPages) {
-    if (page.work_item_id) items.set(page.work_item_id, workItemLabel(page));
+    if (page.work_item_id) itemTitles.set(page.work_item_id, page.work_item_title);
   }
-  if (itemId && !items.has(itemId)) {
+  /* The saved pick is always an option, so the closed selector names it by its
+     short ID while no loaded page gives it a title, never by its full ID. */
+  if (itemId && !itemTitles.has(itemId)) {
     const picked = listing.find(page => page.work_item_id === itemId) ?? trash.find(page => page.work_item_id === itemId);
-    if (picked) items.set(itemId, workItemLabel(picked));
+    itemTitles.set(itemId, picked?.work_item_title ?? null);
   }
+  const items = workItemOptionLabels(itemTitles);
   const options = [{ value: allWorkItems, label: t('allWorkItems') },
     ...Array.from(items, ([value, label]) => ({ value, label }))];
   const tab = t('kinds.' + filter);
@@ -596,10 +595,10 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
   if (search.offline) noMatch = t('searchOffline');
   else if (searchPicks.unread_only && listPages.every(page => page.read_at)) noMatch = t('noUnread');
   else if (searchText && (itemId || searchPicks.unread_only)) {
-    const filters = [tab, itemId && (items.get(itemId) || itemId), searchPicks.unread_only && t('unread')].filter(Boolean).join(' · ');
+    const filters = [tab, itemId && (items.get(itemId) || shortWorkItemId(itemId)), searchPicks.unread_only && t('unread')].filter(Boolean).join(' · ');
     noMatch = t('noFilteredSearchMatch', { query: searchText, filters });
   } else if (searchText) noMatch = t('noSearchMatch', { tab, query: searchText });
-  else if (itemId) noMatch = t(searchPicks.unread_only ? 'noUnreadWorkItemMatch' : 'noWorkItemMatch', { tab, item: items.get(itemId) || itemId });
+  else if (itemId) noMatch = t(searchPicks.unread_only ? 'noUnreadWorkItemMatch' : 'noWorkItemMatch', { tab, item: items.get(itemId) || shortWorkItemId(itemId) });
   else if (searchPicks.unread_only) noMatch = t('noUnreadInTab', { tab });
   function showAllPages() {
     selection.clear();
@@ -704,7 +703,7 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
               const role = page.writer_flow_agent && t('writers.' + page.writer_flow_agent);
               const answerer = role || page.writer_name || page.writer_session_id;
               const projectContext = group === 'projectNotes' ? page.project_name || projectName : null;
-              const item = page.work_item_title || page.work_item_id;
+              const item = pageWorkItemLabel(page);
               const answeredAt = page.answered_at === undefined ? page.updated_at : page.answered_at;
               const day = answeredAt && new Date(answeredAt).toLocaleDateString(currentLocale(), { weekday: 'short' });
               const metadata = [projectContext, item].filter(Boolean).join(' · ');

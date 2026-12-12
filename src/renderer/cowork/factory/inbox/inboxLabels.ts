@@ -166,7 +166,7 @@ export function pickParts({ harness, model, harnessName, effortName }: AgentPick
 
 /* "Build · Claude Code · Opus 5.5 · High · Working". The harness and the
    effort use the names Factory health and the model picker show; the model
-   reads as the Agents row names it. An Anton agent's line reads "answer-2 ·
+   reads as the Agents row names it. An Anton agent's line reads "answer-3f9a1c2e ·
    Anton · Sonnet 5.5 · Idle" (pickParts). */
 export function agentLine(t: Translate, agent: InboxAgent, models: readonly ModelPickerSource[] | undefined): string {
   const harness = agent.harness ? t('health.harness.' + agent.harness, { ns: 'factory', defaultValue: agent.harness }) : null;

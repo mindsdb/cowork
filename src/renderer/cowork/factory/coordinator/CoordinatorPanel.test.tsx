@@ -47,7 +47,7 @@ const running: FactoryCoordinator = {
 };
 const reply = { id: 'm1', sender: 'alpha coordinator', subject: 'Review queue', body: 'Two items wait on review.', sent_at: '2026-12-04T11:05:00Z' };
 const started: FactoryCoordinatorStart = {
-  ask_id: 'a1', flow_agent: 'review', work_item_id: 'wi_12', work_item_title: 'Add retry to the sync job', started_at: '2026-12-04T11:04:00Z',
+  ask_id: 'a1', flow_agent: 'review', work_item_id: '00000012-0000-4000-8000-000000000012', work_item_title: 'Add retry to the sync job', started_at: '2026-12-04T11:04:00Z',
 };
 const success = { ok: true, agent: { sessionId: 'coord-1', workItemId: null } };
 const starting: FactoryCoordinator = { ...running, coordinator: { ...running.coordinator!, state: 'starting' } };

@@ -16,6 +16,7 @@ import { prepareBody, type PrepareRequest } from '../main/factory/worktrees';
 import { sidecarTakesCodexHome } from '../main/factory/launch-client';
 import { START_AGAIN_INTENTS, type LaunchAnswer } from './factory-launch';
 import { startLineForHarness } from './factory-start-line';
+import { SHORT_WORK_ITEM_ID_CHARS, shortWorkItemId, WORK_ITEM_ID_PATTERN } from './factory-worktree';
 import { parseAskAgentFolder, parseAskPermission, parseAskProposal } from '../renderer/cowork/factory/asks/types';
 import { MalformedBody } from '../renderer/cowork/factory/health/parseHelpers';
 import {
@@ -205,6 +206,8 @@ import {
 import { agent, snapshot } from '../renderer/cowork/factory/inbox/inboxFixtures';
 import { parseFactorySearchResponse } from '../renderer/cowork/factory/search/searchResponse';
 import { openFactorySearchResult } from '../renderer/cowork/factory/search/openFactorySearchResult';
+import type { WorkItem } from '../renderer/cowork/factory/workItems';
+import type { PageSummary } from '../renderer/cowork/factory/library/pages';
 
 /* cowork-server's cowork/factory/contract.py holds the same values under
    the same names, the marker's body as its RestoreMarker model, and the
@@ -619,7 +622,7 @@ describe('the factory launch contract with the sidecar', () => {
     const codexId = '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31';
     const tab = {
       session_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', launch_seq: 41, name: 'build-12b', flow_agent: 'build',
-      work_item_id: 'wi_12', work_item_title: 'Fix the export', project_label: null, state: 'working', tab_open: true,
+      work_item_id: '00000012-0000-4000-8000-000000000012', work_item_title: 'Fix the export', project_label: null, state: 'working', tab_open: true,
       pid: 4242, harness: 'claude_code', harness_session_id: '3b2f6a9e-1c44-4d5e-9e8a-6f0b2a1c7d55',
     } satisfies RestorableTab;
     const coordinator = {
@@ -634,8 +637,8 @@ describe('the factory launch contract with the sidecar', () => {
     const request = { intent: 'resume', harness_version: '2.1.336', telemetry: 'cowork', shell_effort_override: 'high' } satisfies RelaunchRequest;
     const bare = { intent: 'restore', harness_version: null, telemetry: 'user_exporter' } satisfies RelaunchRequest;
     const shared = {
-      session_id: tab.session_id, launch_seq: 42, name: tab.name, flow_agent: 'build', work_item_id: 'wi_12',
-      cwd: '/Users/me/wt/wi_12', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'], conversation_empty: false, memory_md: '# Memory\n',
+      session_id: tab.session_id, launch_seq: 42, name: tab.name, flow_agent: 'build', work_item_id: '00000012-0000-4000-8000-000000000012',
+      cwd: '/Users/me/wt/00000012-0000-4000-8000-000000000012', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'], conversation_empty: false, memory_md: '# Memory\n',
       plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }], sideload_locked: false, tab_open: true,
       ports: { PORT: 41000 }, extra_folders: ['/Users/me/notes'],
     } as const;
@@ -653,8 +656,8 @@ describe('the factory launch contract with the sidecar', () => {
       codexResume,
       { ...codexResume, plan_approved: true },
       { ...codexResume, harness_session_id: null },
-      { ...codexResume, harness_session_id: null, pick_hint: 'Start work on work item 12 (small fix).' },
-      { ...codexResume, harness_session_id: null, start_line: 'Start work on work item 12 (small fix).' },
+      { ...codexResume, harness_session_id: null, pick_hint: 'Start work on work item 00000012 (small fix).' },
+      { ...codexResume, harness_session_id: null, start_line: 'Start work on work item 00000012 (small fix).' },
       { ...codexResume, harness_session_id: null, trust_step: true, ask_first: false },
     ] satisfies CodexRelaunchAnswer[];
     const answers: RelaunchAnswer[] = [answer, ...codexAnswers];
@@ -719,7 +722,7 @@ describe('the factory launch contract with the sidecar', () => {
       harness: 'codex_tab', trust_step: true,
     } satisfies GoCheckRequest;
     const homeless = {
-      harness_session_id: null, pid: 4242, cwd: '/Users/me/wt/wi_12', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'],
+      harness_session_id: null, pid: 4242, cwd: '/Users/me/wt/00000012-0000-4000-8000-000000000012', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'],
       resume_effort: 'high', permission_pick: null, cowork_tools: 'flags',
     } satisfies HostedTabSpawned;
     const spawned = { ...homeless, codex_home: '/Users/me/.codex', trust_step: false } satisfies HostedTabSpawned;
@@ -988,7 +991,7 @@ describe('the factory launch contract with the sidecar', () => {
       text: 'Fix the export', work_kind: 'small_fix', opening, pick, memory_level: 'normal',
       update_page_id: 'pg_0123456789abcdef0123456789abcdef',
     } satisfies FactoryStartRequest;
-    const receipt = { id: 'wi_12', number: 12, proposal_ask_id: 'ask_12' } satisfies FactoryStartReceipt;
+    const receipt = { id: '00000012-0000-4000-8000-000000000012', proposal_ask_id: 'ask_12' } satisfies FactoryStartReceipt;
     const answer = { decision: 'start', opened_seq: 18, pick, memory_level: null } satisfies FactoryProposalAnswer;
     const firstStart = {
       work_item_id: receipt.id, ask_id: receipt.proposal_ask_id, opened_seq: answer.opened_seq, original_opening: true, state: 'approved',
@@ -999,7 +1002,7 @@ describe('the factory launch contract with the sidecar', () => {
       project_id: request.project_id, name: 'coord-alpha',
       coordinator: { session_id: 's1', name: 'coord-alpha', state: 'working', launched_at: '2026-12-04T11:00:00Z' },
       replies: [{ id: 'mail_1', sender: 'coord-alpha', subject: 'Work item 12', body: 'Build waits on your go.', sent_at: '2026-12-04T11:05:00Z' }],
-      started: [{ ask_id: 'ask_1', flow_agent: 'start_work', work_item_id: 'wi_13', work_item_title: 'Fix the login test', started_at: '2026-12-04T11:06:00Z' }],
+      started: [{ ask_id: 'ask_1', flow_agent: 'start_work', work_item_id: '00000013-0000-4000-8000-000000000013', work_item_title: 'Fix the login test', started_at: '2026-12-04T11:06:00Z' }],
     } satisfies FactoryCoordinator;
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
@@ -1140,7 +1143,7 @@ describe('the factory launch contract with the sidecar', () => {
     const retry = prepareBody({ ...coordinator, retrySetup: true }, env);
     /* A writer's first prepare names its opening and the holder it takes the
        folder from; with the coordinator's retry it sends every field the model has. */
-    const writer = prepareBody({ sessionId: '1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f', workItemId: 'wi_12', flowAgent: 'review', opening: {
+    const writer = prepareBody({ sessionId: '1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f', workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'review', opening: {
       ask_id: 'ask_1', opened_seq: 7, expected_holder_session_id: go.session_id, part_label: 'api' } }, env);
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
@@ -1159,8 +1162,8 @@ describe('the factory launch contract with the sidecar', () => {
       '    model.model_validate(body)',
       '    if model is not PrepareRequest:',
       '        assert set(body) == set(model.model_fields), (model.__name__, body, tuple(model.model_fields))',
-      'for model, body in [(contract.GoCheckAnswer, {**go, "work_item_id": "wi_13"}), (contract.GoCheckAnswer, {**go, "flow_agent": "start_work"}),',
-      '                    (PrepareRequest, {**prepare, "work_item_id": "wi_13"}), (PrepareRequest, {**prepare, "flow_agent": "start_work"})]:',
+      'for model, body in [(contract.GoCheckAnswer, {**go, "work_item_id": "00000013-0000-4000-8000-000000000013"}), (contract.GoCheckAnswer, {**go, "flow_agent": "start_work"}),',
+      '                    (PrepareRequest, {**prepare, "work_item_id": "00000013-0000-4000-8000-000000000013"}), (PrepareRequest, {**prepare, "flow_agent": "start_work"})]:',
       '    try:',
       '        model.model_validate(body)',
       '    except ValidationError:',
@@ -1192,13 +1195,13 @@ describe('the factory launch contract with the sidecar', () => {
       'from cowork.factory import contract',
       'from cowork.factory.ask_records import Proposal',
       'def later(harness, effort):',
-      '    return Proposal(flow_agent="build", work_item_id="wi_13", start_line="Build work item 13.", harness=harness,',
+      '    return Proposal(flow_agent="build", work_item_id="00000013-0000-4000-8000-000000000013", start_line="Build on work item 00000013.", harness=harness,',
       '                    effort=effort, working_folder="")',
-      'claude = Proposal(flow_agent="start_work", work_item_id="wi_13", work_kind="small_fix", start_line="Fix the flaky login test.",',
+      'claude = Proposal(flow_agent="start_work", work_item_id="00000013-0000-4000-8000-000000000013", work_kind="small_fix", start_line="Fix the flaky login test.",',
       '                  harness="claude_code", launch_mode="own_login", model="opus", effort="high", working_folder="",',
       '                  proposed_by_session_id="coord-1", proposed_by_name="coord-alpha")',
       'codex, anton = later("codex_tab", "ultra"), later("anton", None)',
-      'engine = Proposal(flow_agent="start_work", work_item_id="wi_13", work_kind="small_fix", start_line="Fix the flaky login test.",',
+      'engine = Proposal(flow_agent="start_work", work_item_id="00000013-0000-4000-8000-000000000013", work_kind="small_fix", start_line="Fix the flaky login test.",',
       '                  harness="codex_engine", effort="none", working_folder="",',
       '                  repositories=[{"resource_id": "res-1", "repo": "mindsdb/cowork", "base_branch": "main"}])',
       'refused = []',
@@ -1247,7 +1250,7 @@ describe('the factory launch contract with the sidecar', () => {
       'from cowork.factory.work_item_contracts import WorkItem',
       'now = datetime.now(UTC)',
       'def item(kind):',
-      '    return WorkItem(id="wi_13", number=13, title="Answer it", project_id="p1", owner_user_id="u1", work_kind=kind,',
+      '    return WorkItem(id="00000013-0000-4000-8000-000000000013", title="Answer it", project_id="p1", owner_user_id="u1", work_kind=kind,',
       '                    created_at=now, updated_at=now)',
       'harnesses = ("claude_code", "codex_engine", "codex_tab")',
       'handoffs = []',
@@ -1514,6 +1517,93 @@ describe('the factory launch contract with the sidecar', () => {
       expect(SESSION_ID_PATTERN.test(id)).toBe(false);
     }
   });
+
+  /* The window checks a work item ID with WORK_ITEM_ID_PATTERN before it
+     launches an agent, checks a branch or prepares a folder, and the sidecar
+     reads an ID only through canonical_work_item_id. Each spelling below must
+     get the same answer on both sides, and only the canonical one passes. */
+  const WORK_ITEM_ID = '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f';
+  const WORK_ITEM_ID_SPELLINGS: readonly (readonly [string, boolean])[] = [
+    [WORK_ITEM_ID, true],
+    [WORK_ITEM_ID.toUpperCase(), false],
+    ['019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31', false],
+    ['3f9a1c2e-7b4d-4c1a-ce2f-5a6b7c8d9e0f', false],
+    ['{' + WORK_ITEM_ID + '}', false],
+    ['urn:uuid:' + WORK_ITEM_ID, false],
+    [WORK_ITEM_ID.replaceAll('-', ''), false],
+    [WORK_ITEM_ID + '\n', false],
+    ['wi_3', false],
+    ['3', false],
+  ];
+
+  it('takes a work item ID only as a canonical lowercase UUID4, and shortens it to its first 8 characters', () => {
+    expect(WORK_ITEM_ID_PATTERN).toBe(SESSION_ID_PATTERN);
+    expect(WORK_ITEM_ID_SPELLINGS.map(([id]) => WORK_ITEM_ID_PATTERN.test(id))).toEqual(WORK_ITEM_ID_SPELLINGS.map(([, canonical]) => canonical));
+    expect(shortWorkItemId(WORK_ITEM_ID)).toBe('3f9a1c2e');
+  });
+
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)('takes and refuses the same work item ID spellings as the paired sidecar, and shortens an ID as it does', () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory.work_item_contracts import SHORT_WORK_ITEM_ID_CHARS, canonical_work_item_id, short_work_item_id',
+      'spellings = json.load(sys.stdin)',
+      'answers = [canonical_work_item_id(work_item_id=value) for value in spellings]',
+      'print(json.dumps([answers, short_work_item_id(work_item_id=spellings[0]), SHORT_WORK_ITEM_ID_CHARS]))',
+    ].join('\n')], { input: JSON.stringify(WORK_ITEM_ID_SPELLINGS.map(([id]) => id)), encoding: 'utf8', timeout: 25_000 });
+    const [answers, short, shortChars] = JSON.parse(output) as [(string | null)[], string, number];
+    expect(answers).toEqual(WORK_ITEM_ID_SPELLINGS.map(([id]) => WORK_ITEM_ID_PATTERN.test(id) ? id : null));
+    expect(short).toBe(shortWorkItemId(WORK_ITEM_ID));
+    expect(shortChars).toBe(SHORT_WORK_ITEM_ID_CHARS);
+  }, 30_000);
+
+  /* The window casts a work item to WorkItem after checking some of its
+     fields, and a Library page summary to PageSummary after checking none, so
+     a field that one side renames, adds or drops reads as undefined with no
+     error. Each fixture below holds every field its type names, and the
+     sidecar must take it and send it back under the same names. The window
+     reads only some of a page summary's fields, and the test names the
+     sidecar's others. */
+  const windowWorkItem = {
+    id: WORK_ITEM_ID, item_type: 'work_item', title: 'Fix the flaky login test', state: 'in_progress', flow_step: 'build',
+    agent_step: 'code', project_id: '75ede942-5d41-457a-83bb-ac8ca2a5ec20',
+    sources: [{ provider: 'linear', ref: 'EX-1', url: 'https://linear.app/example/issue/EX-1' }],
+    origin: { page_id: 'pg_0123456789abcdef0123456789abcdef', session_id: null, url: null, line: 3 },
+    repositories: [{ resource_id: 'r1', repo: 'example/auth', base_branch: 'main', branch_created_at: '2026-12-04T11:00:00Z' }],
+    work_kind: 'small_fix', owner_user_id: 'owner', session_ids: ['s1'], parts_requested: 1,
+    parts: [{ label: 'Login', behavior: 'The test passes', repository_ids: ['r1'], low_hours: 1, high_hours: 2, session_id: 's1',
+      branch: 'alex/wi-3f9a1c2e-fix-the-flaky-login-test', ticket_ref: null, state: 'running', agent_step: 'code' }],
+    branch: 'alex/wi-3f9a1c2e-fix-the-flaky-login-test',
+    prs: [{ repo: 'example/auth', number: 7, branch: 'alex/wi-3f9a1c2e-fix-the-flaky-login-test', session_id: 's1', linked_by: 'branch',
+      merge_after: [], state: 'open', ci: 'passing' }],
+    priority: 2, due: '2026-12-20', notes_page_id: null, mode: 'manual',
+    prompts: [{ text: 'Fix it', session_id: 's1', saved_at: '2026-12-04T11:00:00Z' }],
+    combined_into: null, combined_from: [], snoozed_until: null, created_at: '2026-12-04T10:00:00Z', updated_at: '2026-12-04T11:00:00Z',
+    closed_reason: null,
+  } satisfies Required<WorkItem>;
+  const windowPageSummary = {
+    page_id: 'pg_0123456789abcdef0123456789abcdef', project_id: windowWorkItem.project_id, project_name: 'Auth', kind: 'findings',
+    title: 'The retry race', path: 'findings/2026-12-04-the-retry-race-pg_0123456789abcdef0123456789abcdef.md', writer_name: 'Build',
+    writer_session_id: 's1', writer_flow_agent: 'build', work_item_id: WORK_ITEM_ID, work_item_title: windowWorkItem.title,
+    head_version: 1, updated_at: '2026-12-04T11:00:00Z', read_at: null, remind_later: { until: '2026-12-05T09:00:00Z' },
+    asked: null, answered_at: null, trashed_at: null, purge_at: null, file_missing: false, file_link: false,
+  } satisfies Required<PageSummary>;
+
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("reads a work item and a Library page summary under the paired sidecar's field names", () => {
+    const pageOnlySidecarFields = { open_asks: 0, docs_artifact_id: null, created_at: '2026-12-04T10:00:00Z', body_markdown: null };
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory.library_contracts import PageListItem, PageReminder',
+      'from cowork.factory.work_item_contracts import Origin, Part, PullRequestRef, SavedPrompt, SourceLink, WorkItem, WorkItemRepository',
+      'item, page = json.load(sys.stdin)',
+      'WorkItem.model_validate(item)',
+      'for model, body in [(WorkItem, item), (SourceLink, item["sources"][0]), (Origin, item["origin"]),',
+      '                    (WorkItemRepository, item["repositories"][0]), (Part, item["parts"][0]), (PullRequestRef, item["prs"][0]),',
+      '                    (SavedPrompt, item["prompts"][0]), (PageReminder, page["remind_later"])]:',
+      '    assert set(body) == set(model.model_fields), (model.__name__, sorted(body), sorted(model.model_fields))',
+      'print(json.dumps(sorted(PageListItem.model_validate(page).model_dump(mode="json"))))',
+    ].join('\n')], { input: JSON.stringify([windowWorkItem, { ...windowPageSummary, ...pageOnlySidecarFields }]), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual(Object.keys({ ...windowPageSummary, ...pageOnlySidecarFields }).sort());
+  }, 30_000);
 });
 
 /* The Library tray's routes, limits, literals and bodies, which cowork-server's
@@ -2182,7 +2272,7 @@ const searchTimestamp = '2026-11-26T12:00:00Z';
 
 const searchProject = { project_id: 'p1', project_name: 'Auth' };
 const searchHits = [
-  { ...searchProject, type: 'work_item', id: 'wi_31', number: 12, title: 'Fix the login flake', item_type: 'work_item',
+  { ...searchProject, type: 'work_item', id: '00000031-0000-4000-8000-000000000031', title: 'Fix the login flake', item_type: 'work_item',
     state: 'in_progress', work_kind: 'small_fix', flow_step: 'review', agent_step: 'fix_plan',
     needs_you: true, running: false, created_at: searchTimestamp, updated_at: searchTimestamp, snoozed_until: null },
   { ...searchProject, type: 'agent', id: 'session-12', title: 'start-12', work_item_title: 'Fix the login flake',
@@ -2219,7 +2309,7 @@ print(json.dumps({"path": FACTORY_SEARCH_PATH, "response": response.model_dump(m
   const open = vi.fn();
   for (const hit of results) openFactorySearchResult(hit, open);
   expect(open.mock.calls.map(([route]) => route)).toEqual([
-    { kind: 'workItem', id: 'wi_31' }, { kind: 'agent', id: 'session-12' },
+    { kind: 'workItem', id: '00000031-0000-4000-8000-000000000031' }, { kind: 'agent', id: 'session-12' },
     { kind: 'page', id: 'pg_12' }, { kind: 'agent', id: 'session-12' },
   ]);
 }, 30_000);

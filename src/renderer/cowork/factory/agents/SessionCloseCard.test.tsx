@@ -18,7 +18,7 @@ vi.mock('../../../platform/host', async (importOriginal) => ({
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const close: FactoryAsk = ask('close-1', {
-  kind: 'session_close', session_id: 's1', agent_name: 'Build', work_item_id: 'wi_1', summary: 'End Build?',
+  kind: 'session_close', session_id: 's1', agent_name: 'Build', work_item_id: '00000001-0000-4000-8000-000000000001', summary: 'End Build?',
   answerable_in: ['inbox'],
 });
 const quietCheck = {
@@ -226,7 +226,7 @@ describe("the Inbox card for an agent's request to end", () => {
 
   it("folds a repeated agent's asks onto its request to end over a rule card", async () => {
     const rule = ask('rule-1', {
-      kind: 'rule_proposal', session_id: 's1', work_item_id: 'wi_1', summary: 'Always run tests?',
+      kind: 'rule_proposal', session_id: 's1', work_item_id: '00000001-0000-4000-8000-000000000001', summary: 'Always run tests?',
       opened_at: '2026-12-04T11:50:00Z', repeatedly_asking: true,
     });
     await card([rule, { ...close, repeatedly_asking: true }]);

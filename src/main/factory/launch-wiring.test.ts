@@ -516,6 +516,10 @@ describe('isOwnersLauncherScope', () => {
 
 describe('the launch IPC', () => {
   const AGENT = '5b6a9c1e-2f4d-4a8b-9c3e-7d1f0a2b4c6e';
+  /* A work item's canonical ID, and spellings of an ID that every launch
+     check refuses as malformed. */
+  const WORK_ITEM_ID = '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f';
+  const REFUSED_WORK_ITEM_IDS = ['wi_3', '3', WORK_ITEM_ID.toUpperCase()];
   const top = { name: 'top' };
   const window = { isDestroyed: () => false, webContents: { mainFrame: top } } as unknown as BrowserWindow;
   const fromTop = { senderFrame: top };
@@ -595,7 +599,7 @@ describe('the launch IPC', () => {
     expect(fake.preflight).toHaveBeenCalledOnce();
     await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, { harness: 'codex_tab' });
     expect(fake.launch).toHaveBeenCalledWith('ask_1', undefined, { harness: 'codex_tab' });
-    for (const options of [{ harness: 'codex_engine' }, { harness: 'codex_tab', engineWorkItemId: 'wi_12', expectedOpenedSeq: 3 }]) {
+    for (const options of [{ harness: 'codex_engine' }, { harness: 'codex_tab', engineWorkItemId: WORK_ITEM_ID, expectedOpenedSeq: 3 }]) {
       expect(await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, options)).toEqual({ ok: false, refusal: { code: 'not_main_frame' } });
     }
     expect(fake.launch).toHaveBeenCalledOnce();
@@ -688,7 +692,7 @@ describe('the launch IPC', () => {
   it('passes a well-formed branch check and a launch that carries a branch to the launcher', async () => {
     const fake = launcher();
     registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => true);
-    const target = { workItemId: 'wi_12', flowAgent: 'build', name: 'jdoe/wi-12-fix' };
+    const target = { workItemId: WORK_ITEM_ID, flowAgent: 'build', name: 'jdoe/wi-12-fix' };
     expect(await call(IPC.FACTORY_BRANCH_CHECK, fromTop, target)).toMatchObject({ ok: true, check: { name: 'jdoe/wi-12-fix' } });
     expect(fake.checkBranch).toHaveBeenCalledWith(target);
     await call(IPC.FACTORY_BRANCH_CHECK, fromTop, { ...target, name: null });
@@ -703,13 +707,13 @@ describe('the launch IPC', () => {
     const fake = { ...launcher(), previewWorktree: vi.fn(async () => answer), worktreeAuthority: vi.fn(async () => answer), reacquireWorktree: vi.fn(async () => answer) };
     registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => true);
     /* 200 code points, 400 UTF-16 units: the sidecar counts code points. */
-    const opening = { ask_id: 'ask_1', opened_seq: 7, work_item_id: 'wi_12', flow_agent: 'review', part_label: '😀'.repeat(200) };
+    const opening = { ask_id: 'ask_1', opened_seq: 7, work_item_id: WORK_ITEM_ID, flow_agent: 'review', part_label: '😀'.repeat(200) };
     expect(await call(IPC.FACTORY_WORKTREE_PREVIEW, fromTop, opening)).toEqual(answer);
     expect(fake.previewWorktree).toHaveBeenCalledExactlyOnceWith(opening);
     expect(await call(IPC.FACTORY_WORKTREE_AUTHORITY, fromTop, AGENT)).toEqual(answer);
     expect(await call(IPC.FACTORY_WORKTREE_REACQUIRE, fromTop, AGENT, null)).toEqual(answer);
     expect(fake.reacquireWorktree).toHaveBeenCalledExactlyOnceWith(AGENT, null);
-    for (const bad of [null, { ...opening, work_item_id: 'wi_0' }, { ...opening, flow_agent: 'start_work' }, { ...opening, opened_seq: 0 },
+    for (const bad of [null, ...REFUSED_WORK_ITEM_IDS.map(id => ({ ...opening, work_item_id: id })), { ...opening, flow_agent: 'start_work' }, { ...opening, opened_seq: 0 },
       { ...opening, part_label: '' }, { ...opening, part_label: '😀'.repeat(201) }]) {
       expect(await call(IPC.FACTORY_WORKTREE_PREVIEW, fromTop, bad)).toEqual(WORKTREE_INVALID_REQUEST);
     }
@@ -723,13 +727,26 @@ describe('the launch IPC', () => {
     expect(fake.reacquireWorktree).toHaveBeenCalledOnce();
   });
 
+  it('passes an engine launch that names its work item by its canonical ID, and launches nothing for another spelling', async () => {
+    const fake = launcher();
+    registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => true);
+    const options = { expectedOpenedSeq: 3, engineWorkItemId: WORK_ITEM_ID };
+    await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, options);
+    expect(fake.launch).toHaveBeenCalledExactlyOnceWith('ask_1', undefined, options);
+    for (const id of REFUSED_WORK_ITEM_IDS) {
+      expect(await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, { ...options, engineWorkItemId: id }))
+        .toEqual({ ok: false, refusal: { code: 'not_main_frame' } });
+    }
+    expect(fake.launch).toHaveBeenCalledOnce();
+  });
+
   it('launches with a well-formed worktree target and nothing with a malformed one', async () => {
     const fake = launcher();
     registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => true);
-    const worktree = { workItemId: 'wi_12', flowAgent: 'review', expectedHolder: AGENT, partLabel: '😀'.repeat(200) };
+    const worktree = { workItemId: WORK_ITEM_ID, flowAgent: 'review', expectedHolder: AGENT, partLabel: '😀'.repeat(200) };
     await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, { expectedOpenedSeq: 8, worktree });
     expect(fake.launch).toHaveBeenCalledExactlyOnceWith('ask_1', undefined, { expectedOpenedSeq: 8, worktree });
-    for (const bad of [{ ...worktree, workItemId: 'wi_x' }, { ...worktree, flowAgent: 'answer' }, { ...worktree, expectedHolder: '..' },
+    for (const bad of [...REFUSED_WORK_ITEM_IDS.map(id => ({ ...worktree, workItemId: id })), { ...worktree, flowAgent: 'answer' }, { ...worktree, expectedHolder: '..' },
       { ...worktree, partLabel: '😀'.repeat(201) }, { expectedHolder: null }]) {
       expect(await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, { expectedOpenedSeq: 8, worktree: bad }))
         .toEqual({ ok: false, refusal: { code: 'not_main_frame' } });
@@ -742,7 +759,7 @@ describe('the launch IPC', () => {
   it("passes a branch approval that names a coordinator's proposal, and launches nothing with a malformed one", async () => {
     const fake = launcher();
     registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => true);
-    const branch = { workItemId: 'wi_12', flowAgent: 'build', name: 'jdoe/wi-12-fix' };
+    const branch = { workItemId: WORK_ITEM_ID, flowAgent: 'build', name: 'jdoe/wi-12-fix' };
     const approval = {
       decision: 'start', opened_seq: 8, pick: { model: null, effort: null, ultracode: false }, memory_level: null,
       start_line: 'Build the fix.', coordinator_proposal: { ask_id: 'ask-proposal', opened_seq: 5 },
@@ -761,10 +778,11 @@ describe('the launch IPC', () => {
   it('checks no branch for a subframe or a malformed target, and launches nothing with a malformed branch', async () => {
     const fake = launcher();
     registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => true);
-    const target = { workItemId: 'wi_12', flowAgent: 'build', name: 'jdoe/wi-12-fix' };
+    const target = { workItemId: WORK_ITEM_ID, flowAgent: 'build', name: 'jdoe/wi-12-fix' };
     const unavailable = { ok: false, error: 'unavailable' };
     expect(await call(IPC.FACTORY_BRANCH_CHECK, fromSubframe, target)).toEqual(unavailable);
-    for (const bad of [null, 'wi_12', { ...target, workItemId: '' }, { ...target, flowAgent: 'builder' },
+    for (const bad of [null, WORK_ITEM_ID, { ...target, workItemId: '' }, ...REFUSED_WORK_ITEM_IDS.map(id => ({ ...target, workItemId: id })),
+      { ...target, flowAgent: 'builder' },
       { ...target, name: 7 }, { ...target, name: 'x'.repeat(256) }, { flowAgent: 'build', name: null }]) {
       expect(await call(IPC.FACTORY_BRANCH_CHECK, fromTop, bad)).toEqual(unavailable);
       expect(await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, { branch: bad })).toEqual({ ok: false, refusal: { code: 'not_main_frame' } });
@@ -948,7 +966,7 @@ describe('the restore IPC', () => {
 
   function exited(overrides: Partial<HostedAgentInfo> = {}): HostedAgentInfo {
     return {
-      sessionId: AGENT, launchSeq: 41, name: 'build-12', flowAgent: 'build', workItemId: 'wi_12', cliVersion: null, model: null,
+      sessionId: AGENT, launchSeq: 41, name: 'build-12', flowAgent: 'build', workItemId: '00000012-0000-4000-8000-000000000012', cliVersion: null, model: null,
       effort: null, ultracode: false, permissionMode: null, cwd: '/w', commit: null, running: false, exitCode: 137, resumable: true,
       ...overrides,
     };

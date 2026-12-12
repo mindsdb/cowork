@@ -7,6 +7,8 @@
    proposals and one reply. ?case=asks opens the coordinator's
    own ask. */
 
+import { SYNC_JOB_ID } from './factory-sample-ids';
+
 const params = new URLSearchParams(window.location.search);
 const fixtureCase = params.get('case') ?? 'running';
 
@@ -17,7 +19,7 @@ const REPLY = {
   body: 'Add retry to the sync job is in Review. The review agent found two things to fix and is pushing them now. After your sign-off, it asks for reviews.',
 };
 const STARTED = {
-  ask_id: 'ask-review-12', flow_agent: 'review', work_item_id: 'wi_12', work_item_title: 'Add retry to the sync job',
+  ask_id: 'ask-review-12', flow_agent: 'review', work_item_id: SYNC_JOB_ID, work_item_title: 'Add retry to the sync job',
   started_at: minutesAgo(8),
 };
 const coordinator = projectId => projectId === 'p-none'

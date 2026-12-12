@@ -34,21 +34,21 @@ const IDLE_MS = 120_000;
 const MAC = /Mac/.test(navigator.platform);
 const CREATED = '2026-12-06T20:00:00Z';
 const BUILD: PageActor = { kind: 'session', id: 'build-12a' };
-/* Work item 12's Start work, which writes the work item's note. */
+/* Fix login's Start work, which writes the work item's note. */
 const START: PageActor = { kind: 'session', id: 'start-12' };
 const YOU: PageActor = { kind: 'user', id: 'owner' };
 
 /* A work item's note page, which most tests open in the editor. */
 const note: PageSummary = {
   page_id: 'note-1', project_id: 'auth', project_name: 'Auth', kind: 'note', title: 'Fix login',
-  path: 'note/2026-12-06-fix-login-note-1.md', work_item_id: 'wi_12', work_item_title: 'Fix login', work_item_number: 12,
+  path: 'note/2026-12-06-fix-login-note-1.md', work_item_id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f', work_item_title: 'Fix login',
   writer_session_id: null, writer_flow_agent: null, read_at: null, asked: null, head_version: 5,
   updated_at: CREATED, trashed_at: null, purge_at: null, file_missing: false,
 };
 /* A findings page Build wrote, for the page's own switch. */
 const findings: PageSummary = {
   ...note, page_id: 'p1', kind: 'findings', title: 'Clock test', path: 'findings/2026-12-06-clock-test-p1.md',
-  work_item_id: null, work_item_title: null, work_item_number: null, writer_session_id: 'build-12a',
+  work_item_id: null, work_item_title: null, writer_session_id: 'build-12a',
   writer_flow_agent: 'build', head_version: 1,
 };
 /* A second findings page, for a test that needs a page no earlier test in

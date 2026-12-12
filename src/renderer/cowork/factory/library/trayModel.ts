@@ -158,7 +158,7 @@ export type TrayWriterState = TrayRowAnswer | 'paused' | 'restarted' | 'unwatche
 
 /* Who Send reaches: no writer, a writer on a harness the tray doesn't send to
    yet, or the writer with what its state does to a send. `name` is the name
-   the sidecar gives the writer, its handle, such as build-1, which a send's
+   the sidecar gives the writer, its handle, such as build-3f9a1c2e, which a send's
    answer carries too; the tray shows trayAgentName. `row` is what its
    Agents row answers whatever the watch level (rowAnswer), `watchCause` is
    why Cowork watches the writer below full (writerWatchCause), and
@@ -336,7 +336,7 @@ export function trayRecipient(page: PageWriter, listed: TrayWriter | null | unde
 /* The name the tray gives an agent: its title, as its tab, its Agents row
    and End agent's confirm name it (agentTitle), such as "Build", while the
    Inbox snapshot lists `sessionId`, and else `handle`, the name the sidecar
-   gives it, such as build-1. The title alone doesn't tell two agents of one
+   gives it, such as build-3f9a1c2e. The title alone doesn't tell two agents of one
    kind apart: a tab adds its work item's title ("Build · Fix the flaky
    login test"), and so does the Send menu's line ("The agent on Fix the
    flaky login test that wrote this page"). A page keeps the writer that

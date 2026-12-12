@@ -52,7 +52,7 @@ export function clockFixture(params: URLSearchParams): ClockFixture | null {
   const summary: PageSummary = {
     page_id: PAGE_ID, project_id: 'project-cowork', project_name: 'cowork', kind: 'findings', title: 'Clock test',
     writer_name: null, writer_session_id: 'build-12a', writer_flow_agent: 'build', work_item_id: null,
-    work_item_title: null, work_item_number: null, path: 'findings/clock-test.md', asked: null, read_at: null,
+    work_item_title: null, path: 'findings/clock-test.md', asked: null, read_at: null,
     head_version: raced ? 6 : head().version, updated_at: head().created_at,
     trashed_at: null, purge_at: null, file_missing: false, file_link: watcher === 'link',
   };

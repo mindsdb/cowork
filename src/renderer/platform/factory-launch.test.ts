@@ -22,7 +22,7 @@ describe('factoryLaunchHost', () => {
     const host = factoryLaunchHost(older);
     expect(host.launch).toBe(older.launch);
     expect(host.supportsHostedClaude()).toBe(true);
-    await expect(host.checkBranch({ workItemId: 'wi_12', flowAgent: 'build', name: null })).resolves.toEqual({ ok: false, error: 'unavailable' });
+    await expect(host.checkBranch({ workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'build', name: null })).resolves.toEqual({ ok: false, error: 'unavailable' });
   });
 
   it('keeps existing launcher operations on an older shell and declines unsupported stops', async () => {
@@ -88,7 +88,7 @@ describe('factoryLaunchHost', () => {
     await expect(host.stop('s1')).resolves.toBe(false);
     await expect(host.stopAll()).resolves.toBe(false);
     await expect(host.heldSetup('ask_1')).resolves.toBeNull();
-    await expect(host.checkBranch({ workItemId: 'wi_12', flowAgent: 'build', name: 'jdoe/wi-12' })).resolves.toEqual({ ok: false, error: 'unavailable' });
+    await expect(host.checkBranch({ workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'build', name: 'jdoe/wi-12' })).resolves.toEqual({ ok: false, error: 'unavailable' });
     await expect(host.endAgent('s1', ['ask_1'])).resolves.toEqual({ ok: false, reason: 'failed' });
     await expect(host.endAgent('s1', null)).resolves.toEqual({ ok: false, reason: 'failed' });
     await expect(host.agents()).resolves.toEqual([]);
