@@ -383,8 +383,9 @@
       "copilotHint": "{agent} schlägt Aktualisierungen vor, die Sie bestätigen.",
       "off": "Aus",
       "offHint": "Keine Aktualisierungen des Langzeitgedächtnisses.",
-      "factoryAutopilotHint": "Autopilot legt vorgeschlagene Regeln und Lektionen zur Prüfung vor.",
-      "factoryCopilotHint": "Copilot bittet dich, jede vorgeschlagene Speicheränderung zu prüfen."
+      "factoryAutopilotHint": "Lektionen und Repository-Fakten werden selbstständig gespeichert, jeweils mit ihrer Quelle. Regeln warten auf Sie.",
+      "factoryCopilotHint": "Jede Lektion, jeder Repository-Fakt und jede Regel wartet auf einer Karte auf Sie.",
+      "factoryOffHint": "Agenten lesen das Gespeicherte und speichern nichts Neues."
     },
     "episodic": {
       "title": "Episodisches Gedächtnis",

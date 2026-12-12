@@ -383,8 +383,9 @@
       "copilotHint": "{agent} suggests memory updates for you to confirm.",
       "off": "Off",
       "offHint": "Disable long-term memory updates.",
-      "factoryAutopilotHint": "Autopilot holds proposed rules and lessons for your review.",
-      "factoryCopilotHint": "Copilot asks you to review each proposed memory change."
+      "factoryAutopilotHint": "Lessons and repository facts save on their own, each with its source. Rules wait for you.",
+      "factoryCopilotHint": "Every lesson, repository fact and rule waits on a card for you.",
+      "factoryOffHint": "Agents read what is saved and save nothing new."
     },
     "episodic": {
       "title": "Episodic memory",
