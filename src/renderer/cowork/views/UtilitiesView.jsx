@@ -734,15 +734,14 @@ function RepositoryFactItem({ repositoryKey, fact, onRemoved }) {
   const [failed, setFailed] = useState(false);
   const { source } = fact;
   const workItem = source.work_item_title ?? source.work_item_id;
-  const by = source.agent && workItem ? t('memory.repository.origin', { agent: source.agent, workItem })
-    : source.agent ?? workItem;
-  const at = source.at && dayAndTime(source.at);
-  const origin = source.saved_by === 'outside'
-    ? [t('memory.repository.outside', { product: PRODUCT_NAME }), at].filter(Boolean).join(' · ')
-    : [by, at].filter(Boolean).join(' · ');
+  // Only the lead, the agent and work item or "Added outside Cowork", truncates, so the time and the command stay
+  // in view; the title keeps the whole text.
+  const lead = source.saved_by === 'outside' ? t('memory.repository.outside', { product: PRODUCT_NAME })
+    : source.agent && workItem ? t('memory.repository.origin', { agent: source.agent, workItem })
+      : source.agent ?? workItem ?? null;
+  const at = (source.at && dayAndTime(source.at)) || null;
   const command = source.saved_by !== 'outside' ? source.command : null;
-  // The row truncates a long source so Remove stays at its end; the title keeps the whole text.
-  const sourceText = command ? [origin, `${t('memory.repository.from')} ${command}`].filter(Boolean).join(' · ') : origin;
+  const sourceText = [lead, at, command && `${t('memory.repository.from')} ${command}`].filter(Boolean).join(' · ');
 
   const remove = async () => {
     setPending(true);
@@ -762,8 +761,13 @@ function RepositoryFactItem({ repositoryKey, fact, onRemoved }) {
       <span className="repository-fact__text"><InlineCode text={fact.text} /></span>
       <div className="repository-fact__meta">
         <span className="repository-fact__source" title={sourceText}>
-          {origin}
-          {command && <>{origin && ' · '}{t('memory.repository.from')} <CodeChip>{command}</CodeChip></>}
+          {lead && <span className="repository-fact__lead">{lead}</span>}
+          {(at || command) && (
+            <span className="repository-fact__rest">
+              {lead && ' · '}{at}{at && command && ' · '}
+              {command && <>{t('memory.repository.from')} <CodeChip>{command}</CodeChip></>}
+            </span>
+          )}
         </span>
         <button
           type="button"
