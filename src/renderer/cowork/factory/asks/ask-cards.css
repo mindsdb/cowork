@@ -255,19 +255,24 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
   font: 400 13px/1.45 var(--font-sans);
   overflow-wrap: anywhere;
 }
+/* R7-Asks-v2 draws the plan at the card's body size, 13px on a 1.45 line,
+   so the plan's markdown takes the box's type over its own 12.5px, and its
+   top headings keep their weight at that size. */
+.factory-ask__plan :is(.markdown-content, p, ol, ul, li) { font-size: inherit; line-height: inherit; }
+.factory-ask__plan :is(h1, h2) { font-size: inherit; line-height: inherit; }
 .factory-ask__plan:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.factory-ask__effort { color: var(--ink-2); font-size: 13px; }
+.factory-ask__effort { color: var(--ink-2); font-size: 13px; line-height: 1.5; }
 /* R7-Agent's input: one line, 38px tall, a 9px corner, on the page's own fill. */
 .factory-ask .factory-ask__plan-input {
   min-height: 38px;
-  padding: 9px 12px;
+  padding: 8px 12px;
   border-color: var(--border-strong);
   border-radius: 9px;
   background: var(--surface-0);
-  font: 400 13.5px/1.4 var(--font-sans);
+  font: 400 13.5px/1.5 var(--font-sans);
 }
 .factory-ask .factory-ask__plan-input::placeholder { color: var(--ink-3); }
-.factory-ask__keys { margin: 0; padding: 0 14px 12px; color: var(--ink-3); font-size: 11.5px; }
+.factory-ask__keys { margin: 0; padding: 0 14px 12px; color: var(--ink-3); font-size: 11.5px; line-height: 1.5; }
 .factory-ask__untyped { display: grid; gap: 6px; min-width: 0; }
 .factory-ask__untyped textarea { min-height: 38px; }
 
@@ -282,7 +287,7 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
   padding: 12px 14px;
 }
 .factory-ask__plan-line { display: grid; flex: 1 1 16rem; gap: 2px; min-width: 0; }
-.factory-ask__plan-line b { color: var(--ink); font: 500 13.5px/1.45 var(--font-sans); overflow-wrap: anywhere; }
+.factory-ask__plan-line b { color: var(--ink); font: 500 13.5px/1.5 var(--font-sans); overflow-wrap: anywhere; }
 .factory-ask__plan-line > span { color: var(--ink-3); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
 .factory-ask__plan-line p { margin: 0; }
 .factory-ask__plan-actions { flex: none; margin-left: auto; white-space: nowrap; }

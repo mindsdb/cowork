@@ -21,7 +21,7 @@ import {
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { AskAnswerRefused } from './useFactoryAsks';
 import { QuestionHunks } from './QuestionHunks';
-import { askHeadings, askTabOnly, hookPlanWords, showsPlan, type AskAgentRow } from './askHeading';
+import { askHeadings, askTabOnly, buildsAfterPlan, hookPlanWords, showsPlan, type AskAgentRow } from './askHeading';
 import { PlanLineWait, planFirstLine, UntypedNoteAlert } from './PlanAsk';
 import { openFactoryAgentPage } from '../agent/agentPage';
 import { agentTitle } from '../agents/agentsLabels';
@@ -657,7 +657,8 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
       {sessionId && <Button size="sm" onClick={() => onOpenAgent(sessionId, ask.project_id)}>{t('asks.openAgent')}</Button>}
     </article>;
   }
-  const effort = agentRow?.pick?.effort ? effortLabel(agentRow.pick.effort) : null;
+  /* Only a writer's go starts a build, so only its plan says the build's effort. */
+  const effort = buildsAfterPlan(agentRow) && agentRow?.pick?.effort ? effortLabel(agentRow.pick.effort) : null;
   /* The agent a note that didn't type names, by its kind where the row is known. */
   const noteAgent = agentRow ? agentTitle(t, agentRow) : agent ?? ask.agent_name ?? '';
   /* A Claude Code agent's plan as one line: what is ready, the plan's first

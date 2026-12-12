@@ -124,6 +124,15 @@ export interface HookPlanWords {
   approve: string;
 }
 
+/* The agents that write code once the user approves their plan, so their
+   plan card says the effort the build runs at. Mirrors WRITERS in
+   cowork-server's cowork/factory/work_item_contracts.py. */
+const WRITERS: ReadonlySet<string> = new Set(['build', 'debug', 'review']);
+
+export function buildsAfterPlan(agent: AskAgentRow | undefined): boolean {
+  return Boolean(agent?.flow_agent && WRITERS.has(agent.flow_agent));
+}
+
 export function hookPlanWords(t: Translate, agent: AskAgentRow | undefined): HookPlanWords {
   if (!agent) return { ready: t('asks.plan.readyNoAgent'), question: t('asks.plan.questionNoAgent'), approve: t('handoff.approvePlan') };
   const name = agentTitle(t, agent);

@@ -55,10 +55,11 @@ describe("a Claude Code agent's own plan", () => {
     expect(screen.getByText('A plan is ready')).toBeVisible();
   });
 
-  it('names its agent by its kind where the view passes only its row, as the coordinator’s panel does', () => {
+  it('names its agent by its kind where the view passes only its row, and says no build effort where no build follows', () => {
     render(cards([{ ...plan, work_item_id: null, agent_name: 'coordinator-7' }], { agentRow: () => row('coordinator', 'high') }));
     expect(screen.getByText('Coordinator')).toBeVisible();
     expect(screen.queryByText(/coordinator-7/)).toBeNull();
+    expect(screen.queryByText(/Effort for the build/)).toBeNull();
   });
 
   it('renders the plan’s markdown in a region that scrolls, and the line shows its first line without marks', () => {
