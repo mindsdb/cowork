@@ -336,6 +336,10 @@ export type PermissionModeFlag = (typeof PERMISSION_MODE_FLAGS)[number];
 export const SESSION_TOKENS_FILE = 'tokens.json';
 export const MCP_TOKEN_KEY = 'mcp';
 
+/* The private hook transport's body limit. The native relay client uses
+   MaxBody in factory-hook-relay-client.m and cowork-server uses MAX_HOOK_BYTES. */
+export const MAX_HOOK_BYTES = 4 * 1024 * 1024;
+
 /* Mirrored in cowork-server's cowork/factory/contract.py. The MCP server name
    mcp.json gives Cowork's tools, so Claude Code names them
    mcp__cowork__<tool>. */

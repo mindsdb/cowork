@@ -469,6 +469,8 @@ Use **Split to the right** in the bar to work side by side, and drag the divider
 
 On macOS, ⌘1, ⌘2 and ⌘3 open Inbox, Agents and Library. ⌘N opens Start work, ⌘B toggles the side bar, ⌘\ splits the workspace and ⌘W closes the split view. Use ⌘[ and ⌘] for the active pane's history. On Windows and Linux use Ctrl for these shortcuts.
 
+In a trusted Factory Codex tab, Codex reads the session’s Cowork memory alongside your own developer instructions at startup and after compaction. The session uses the global profile and rules, then the owning project’s rules and lessons, even when the agent works in a separate worktree. Only the `SessionStart` hook returns this text. Cowork accepts hook responses up to 4 MiB, including JSON framing. An oversized response leaves that hook silent.
+
 ### Search in Factory
 
 Press **Cmd+K** from a Factory view to search your work items by number or title, agents by name or work item, Library pages by title, and messages by subject. Enter `12` or `#12` to see work item 12 first, even if other titles mention its number. Work items stay searchable after they close or leave the Inbox.

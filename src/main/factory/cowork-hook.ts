@@ -6,13 +6,13 @@ import { constants, closeSync, fstatSync, lstatSync, openSync, readFileSync, rea
 import { type IncomingMessage, request } from 'node:http';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { type Readable } from 'node:stream';
-import { SESSION_TOKENS_FILE } from '../../shared/factory-contract';
+import { MAX_HOOK_BYTES, SESSION_TOKENS_FILE } from '../../shared/factory-contract';
 import { promptHead } from './screen-skeleton';
 
 // Wire contract shared with the sidecar's private Factory listener.
 const HOOK_ROUTE = '/api/v1/factory/hooks';
 const HOOK_TOKEN_HEADER = 'X-Cowork-Hook-Token';
-export const MAX_HOOK_BYTES = 4 * 1024 * 1024;
+export { MAX_HOOK_BYTES };
 const UNIX_PATH_LIMIT_BYTES = 104;
 
 function privateDirectory(path: string): boolean {

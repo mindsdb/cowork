@@ -45,6 +45,7 @@ import {
   PREFILL_SOURCES,
   type StartPrefill,
   MEMORY_LEVELS,
+  MAX_HOOK_BYTES,
   type MemoryLevel,
   WORK_KINDS,
   type FactoryFirstStart,
@@ -849,6 +850,13 @@ describe('the factory launch contract with the sidecar', () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', source],
       { encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toEqual([MAX_INPUT_SPANS, origins, RULE_KINDS, decisions, recorded]);
+  }, 30_000);
+
+  it.skipIf(!sidecar)('matches the paired sidecar’s private hook body limit', () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c',
+      'from cowork.factory.hooks import MAX_HOOK_BYTES; print(MAX_HOOK_BYTES)',
+    ], { encoding: 'utf8', timeout: 25_000 });
+    expect(Number(output)).toBe(MAX_HOOK_BYTES);
   }, 30_000);
 
   it.skipIf(!sidecar)('matches the paired sidecar stop routes, session-id bound, stop kinds and wrap-up text', () => {
