@@ -617,13 +617,8 @@
       "switchStyle": "Passa allo stile {style}"
     },
     "conversationHistory": {
-      "thinkingDots": "Sto pensando...",
       "thinking": "Sto pensando…",
       "runningTask": "Esecuzione dell’attività…",
-      "finishedReasoning": "Ragionamento completato",
-      "updatedContext": "Contesto aggiornato",
-      "agentPhase": "{agent}: {phase}",
-      "agentWorking": "{agent} è al lavoro",
       "unexpectedError": "Si è verificato un errore imprevisto."
     },
     "cloudConnector": {

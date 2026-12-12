@@ -54,49 +54,6 @@ export function ArcadeShell({
   );
 }
 
-/** Blinking "PRESS ⏎ TO …" prompt; also binds the Enter key. */
-export function PressPrompt({
-  label,
-  onPress,
-  disabled = false,
-}: {
-  label: string;
-  onPress: () => void;
-  disabled?: boolean;
-}) {
-  // Keep the latest onPress in a ref so the window listener doesn't need
-  // to re-bind every render (callers pass inline closures).
-  const onPressRef = useRef(onPress);
-  onPressRef.current = onPress;
-
-  useEffect(() => {
-    if (disabled) return;
-    const handler = (e: KeyboardEvent) => {
-      if (e.key !== 'Enter') return;
-      // Don't steal Enter when focus is on an interactive element — the
-      // element fires its own activation (a focused button/link triggers
-      // onClick on Enter; inputs submit). Honoring it here too would
-      // double-fire (e.g. a focused cartridge confirming twice).
-      const el = (e.target as HTMLElement | null);
-      if (el && (el.closest('button, a, input, select, textarea'))) return;
-      onPressRef.current();
-    };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, [disabled]);
-
-  return (
-    <button
-      type="button"
-      className={`arc-press${disabled ? ' arc-press-off' : ' arc-blink'}`}
-      onClick={onPress}
-      disabled={disabled}
-    >
-      {label}
-    </button>
-  );
-}
-
 /** Step-wise typewriter; fires onDone after the last character. */
 export function Typewriter({
   text,

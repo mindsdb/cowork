@@ -433,16 +433,6 @@
     "signedIn": "已登录",
     "logOut": "退出登录"
   },
-  "dispatch": {
-    "qrAriaLabel": "装饰性配对码",
-    "defaultAgent": "智能体",
-    "title": "Dispatch",
-    "heading": "与 {product} Mobile 应用配对",
-    "body": "{agent} 在你的电脑上工作时，你可以用移动应用与它对话。扫描二维码即可在手机上下载。",
-    "signedIn": "我已在手机上登录",
-    "comingSoon": "即将推出",
-    "later": "稍后设置"
-  },
   "tasks": {
     "sort": {
       "recent": "最近",

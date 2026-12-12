@@ -1391,10 +1391,6 @@
     "steer": "Steer",
     "removeAriaLabel": "Remove queued instruction {position}"
   },
-  "slashMenu": {
-    "ariaLabel": "Code commands",
-    "label": "Commands"
-  },
   "mentionMenu": {
     "ariaLabel": "Task files",
     "label": "Files and folders in this task"

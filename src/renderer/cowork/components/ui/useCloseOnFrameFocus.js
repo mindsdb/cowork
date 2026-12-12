@@ -29,5 +29,3 @@ export function useCloseOnFrameFocus(open, close) {
     };
   }, [open]);
 }
-
-export default useCloseOnFrameFocus;

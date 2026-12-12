@@ -617,13 +617,8 @@
       "switchStyle": "切换到 {style} 风格"
     },
     "conversationHistory": {
-      "thinkingDots": "正在思考...",
       "thinking": "正在思考…",
       "runningTask": "正在运行任务…",
-      "finishedReasoning": "推理完成",
-      "updatedContext": "已更新上下文",
-      "agentPhase": "{agent}：{phase}",
-      "agentWorking": "{agent} 正在处理",
       "unexpectedError": "发生意外错误。"
     },
     "cloudConnector": {

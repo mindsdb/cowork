@@ -805,12 +805,6 @@ a[href],
 .icon-btn:hover { background: var(--stone-150); color: var(--text-strong); }
 .icon-btn.active { background: var(--stone-200); color: var(--text-strong); }
 
-/* Lightweight hover utilities for inline-styled buttons that only need
-   a tinted background on hover without a full component class. */
-.hover-tint { transition: background var(--dur-hover), color var(--dur-hover); }
-.hover-tint:hover { background: color-mix(in srgb, var(--ink) 5%, transparent) !important; }
-.hover-tint-text:hover { color: var(--ink) !important; }
-
 .kbd {
   display: inline-flex; align-items: center; justify-content: center;
   min-width: 18px; height: 18px; padding: 0 4px; border-radius: var(--r-sm);
@@ -2317,13 +2311,6 @@ body[data-skin="8bit"] .sidebar-rail__inbox { border-radius: 0; }
   gap: 6px;
   background: transparent;
 }
-.anton-sidebar__footer-divider {
-  display: inline-block;
-  width: 1px;
-  height: 18px;
-  flex-shrink: 0;
-  background: var(--line);
-}
 .backend-status-control {
   display: inline-flex;
   align-items: center;
@@ -2533,32 +2520,6 @@ body[data-theme="dark"] .floating-toggle:hover {
   color: var(--accent);
   box-shadow: 0 0 18px rgba(34,211,238,0.3);
 }
-/* Coding Mode toggle — deliberately bare (no border/background box) so it
-   reads as a status glyph next to the boxed Display Settings button, not a
-   second button of the same weight. Greyed out (--ink-4) when off, lit
-   accent when on; toggles coding mode directly on click (no modal). */
-.coding-mode-toggle {
-  width: 32px;
-  height: 32px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: transparent;
-  border: 0;
-  color: var(--ink-4);
-  cursor: pointer;
-  transition: color var(--dur-hover), opacity var(--dur-hover);
-}
-.coding-mode-toggle:hover {
-  color: var(--ink-2);
-}
-.coding-mode-toggle.is-on {
-  color: var(--accent);
-}
-.coding-mode-toggle.is-on:hover {
-  opacity: 0.85;
-}
-
 /* Hide focus ring on mouse-clicked buttons so a stray Space/Enter
    later in the session doesn't re-trigger the last-clicked nav item.
    :focus-visible keeps the ring for true keyboard navigation. */
@@ -2652,116 +2613,6 @@ body[data-theme="dark"] .orbit-morph[data-state="done"] {
 @keyframes failed-pop {
   0%   { opacity: 0; transform: translate(-50%, 4px) scale(0.92); }
   100% { opacity: 1; transform: translate(-50%, 0)   scale(1);    }
-}
-
-/* ─── Dispatch pairing ──────────────────────────────────────────────────── */
-.dispatch-view {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  background: var(--bg);
-  color: var(--ink);
-}
-.dispatch-top {
-  height: 64px;
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  padding: 0 28px;
-  font-size: var(--text-base);
-  font-weight: 650;
-  color: var(--ink);
-}
-.dispatch-content {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-}
-.dispatch-pair {
-  width: 100%;
-  max-width: 520px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-}
-.dispatch-illustration {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin-bottom: 28px;
-  color: var(--ink);
-}
-.dispatch-illustration svg {
-  display: block;
-  flex: 0 0 auto;
-}
-.dispatch-signal {
-  color: #c96442;
-}
-.dispatch-pair h1 {
-  margin: 0 0 14px;
-  font-family: Georgia, 'Times New Roman', serif;
-  font-size: 34px;
-  line-height: 1.15;
-  font-weight: 500;
-  letter-spacing: 0;
-  color: var(--ink);
-}
-.dispatch-pair p {
-  max-width: 420px;
-  margin: 0 0 28px;
-  color: var(--ink-3);
-  font-size: var(--text-md);
-  line-height: 1.55;
-}
-.dispatch-qr {
-  width: 220px;
-  height: 220px;
-  margin-bottom: 28px;
-  padding: 14px;
-  border-radius: var(--r-8);
-  background: #fff;
-  box-shadow: 0 1px 0 rgba(0,0,0,0.02);
-}
-.dispatch-qr svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-.dispatch-actions {
-  width: 340px;
-  max-width: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-@media (max-width: 760px) {
-  .dispatch-top {
-    height: 56px;
-    padding: 0 20px;
-  }
-  .dispatch-content {
-    align-items: flex-start;
-    padding: 28px 18px;
-    overflow-y: auto;
-  }
-  .dispatch-illustration {
-    gap: 10px;
-    margin-bottom: 22px;
-  }
-  .dispatch-pair h1 {
-    font-size: var(--text-2xl);
-  }
-  .dispatch-qr {
-    width: 190px;
-    height: 190px;
-  }
 }
 
 /* ─── Attachments / Context ─────────────────────────────────────────────── */
@@ -3304,7 +3155,6 @@ body[data-theme="dark"] .mshell__drawer-title {
   text-overflow: ellipsis;
   padding: 0 4px;
 }
-.settings-mobile__spacer { display: inline-block; width: 40px; height: 40px; }
 .settings-mobile__body {
   flex: 1;
   min-height: 0;
@@ -3514,51 +3364,6 @@ body[data-theme="dark"] .mshell__drawer-title {
   /* Desktop-only Settings sections (animated background, nav-panel
      counters) — no value on a phone. */
   .settings-hide-mobile { display: none !important; }
-
-  /* Schedule detail (a scheduled task's full page) — desktop crams
-     three actions (Enable / Edit / Run now) plus a long title into
-     one row, and the Health card puts three metric tiles inline
-     with the description. Both go to two-row stacked layouts on a
-     phone. Outer gutters tighten too. */
-  .sched-body {
-    padding: 4px 14px calc(96px + env(safe-area-inset-bottom, 0)) !important;
-  }
-  .sched-hero,
-  .sched-health {
-    padding: 14px 14px !important;
-    border-radius: var(--r-12) !important;
-  }
-  /* Hero top row: title block on top, action toolbar wraps to next
-     line so each control gets a proper tap target instead of being
-     squeezed against the title. */
-  .sched-hero-top {
-    flex-direction: column !important;
-    align-items: stretch !important;
-  }
-  .sched-hero-actions {
-    display: flex !important;
-    flex-wrap: wrap !important;
-    gap: 8px !important;
-    width: 100% !important;
-  }
-  .sched-hero-actions > * { flex: 0 0 auto; }
-  /* Run now is the primary action — let it grow to fill the row's
-     remaining width so it reads as the dominant CTA. */
-  .sched-hero-actions > .btn.primary { flex: 1 1 auto; justify-content: center; }
-
-  /* Health top row: description on top, metric tiles on their own
-     row with even spacing. */
-  .sched-health-top {
-    flex-direction: column !important;
-    align-items: stretch !important;
-  }
-  .sched-health-metrics {
-    display: flex !important;
-    justify-content: space-between !important;
-    gap: 8px !important;
-    flex-wrap: wrap !important;
-  }
-  .sched-health-metrics > * { flex: 1 1 0; min-width: 0; }
 
   /* Memories / Skills library / Connect Apps publish — all use
      fixed-width sidebars (300px or 360px) in a 2-col grid. Collapse

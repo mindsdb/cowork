@@ -78,5 +78,3 @@ export function useViewerLayers(userKey = '') {
   }, [userKey]);
   return { layers, setLayer, restoreLayers };
 }
-
-export default useViewerLayers;

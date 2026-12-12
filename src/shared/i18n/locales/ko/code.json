@@ -1391,10 +1391,6 @@
     "steer": "방향 수정",
     "removeAriaLabel": "대기 중인 지시 {position} 제거"
   },
-  "slashMenu": {
-    "ariaLabel": "코드 명령",
-    "label": "명령"
-  },
   "mentionMenu": {
     "ariaLabel": "작업 파일",
     "label": "이 작업의 파일 및 폴더"

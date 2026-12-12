@@ -433,16 +433,6 @@
     "signedIn": "Conectado",
     "logOut": "Sair"
   },
-  "dispatch": {
-    "qrAriaLabel": "Código de pareamento decorativo",
-    "defaultAgent": "o agente",
-    "title": "Dispatch",
-    "heading": "Conecte o app móvel do {product}",
-    "body": "Use o app móvel para falar com {agent} enquanto ele trabalha no seu computador. Escaneie o código para baixá-lo no seu celular.",
-    "signedIn": "Já entrei no meu celular",
-    "comingSoon": "Em breve",
-    "later": "Configurar depois"
-  },
   "tasks": {
     "sort": {
       "recent": "Recentes",

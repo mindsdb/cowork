@@ -43,5 +43,3 @@ export function useRevealOnHover(open = false) {
     },
   };
 }
-
-export default useRevealOnHover;

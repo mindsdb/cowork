@@ -1391,10 +1391,6 @@
     "steer": "Correggi rotta",
     "removeAriaLabel": "Rimuovi l’istruzione in coda {position}"
   },
-  "slashMenu": {
-    "ariaLabel": "Comandi di Code",
-    "label": "Comandi"
-  },
   "mentionMenu": {
     "ariaLabel": "File dell’attività",
     "label": "File e cartelle di questa attività"

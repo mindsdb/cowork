@@ -67,5 +67,3 @@ export function ViewerAnalyticsSettings({ controller }) {
     </div>
   );
 }
-
-export default ViewerAnalyticsSettings;

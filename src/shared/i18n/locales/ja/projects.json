@@ -617,13 +617,8 @@
       "switchStyle": "{style}スタイルに切り替え"
     },
     "conversationHistory": {
-      "thinkingDots": "考え中...",
       "thinking": "考え中…",
       "runningTask": "タスクを実行中…",
-      "finishedReasoning": "推論が完了しました",
-      "updatedContext": "コンテキストを更新しました",
-      "agentPhase": "{agent}：{phase}",
-      "agentWorking": "{agent}が作業中",
       "unexpectedError": "予期しないエラーが発生しました。"
     },
     "cloudConnector": {

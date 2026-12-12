@@ -7,7 +7,6 @@ import i18n, { currentLocale } from '../../lib/i18n';
 // the next few runs the form previews, and a sentence that reads the schedule
 // back, so the form, its preview and what is saved can't disagree.
 
-export const CADENCES = ['once', 'every_15_minutes', 'every_30_minutes', 'hourly', 'daily', 'weekdays', 'weekly', 'monthly'];
 // Cadences a fixed number of minutes apart, from the chosen minute.
 export const INTERVAL_MINUTES = { every_15_minutes: 15, every_30_minutes: 30, hourly: 60 };
 export const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];

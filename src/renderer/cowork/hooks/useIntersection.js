@@ -33,5 +33,3 @@ export function useIntersection(targetRef, onChange, { rootRef = null, rootMargi
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, rootMargin, targetRef, rootRef, ...deps]);
 }
-
-export default useIntersection;

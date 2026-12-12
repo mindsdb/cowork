@@ -149,5 +149,3 @@ export function ArtifactHtmlComparison({
     </div>
   );
 }
-
-export default ArtifactHtmlComparison;

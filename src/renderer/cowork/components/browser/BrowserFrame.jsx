@@ -104,5 +104,3 @@ export function BrowserFrame({ hint, actions = null, below = null, footer = null
     </>
   );
 }
-
-export default BrowserFrame;

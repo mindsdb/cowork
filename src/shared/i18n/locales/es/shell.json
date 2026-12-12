@@ -433,16 +433,6 @@
     "signedIn": "Sesión iniciada",
     "logOut": "Cerrar sesión"
   },
-  "dispatch": {
-    "qrAriaLabel": "Código de vinculación decorativo",
-    "defaultAgent": "el agente",
-    "title": "Dispatch",
-    "heading": "Vincula la app móvil de {product}",
-    "body": "Usa la app móvil para hablar con {agent} mientras trabaja desde tu computadora. Escanea el código para descargarla en tu teléfono.",
-    "signedIn": "Ya inicié sesión en mi teléfono",
-    "comingSoon": "Próximamente",
-    "later": "Configurar más tarde"
-  },
   "tasks": {
     "sort": {
       "recent": "Recientes",
