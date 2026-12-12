@@ -71,6 +71,27 @@ describe("a Claude Code agent's own plan", () => {
     expect(planFirstLine('\n\n> - **Use** `retry()`\nmore')).toBe('Use retry()');
   });
 
+  it('fades each edge of the plan with more of the plan past it', async () => {
+    agentPage();
+    const region = screen.getByRole('region', { name: 'Plan' });
+    expect(region).not.toHaveClass('is-cut-end');
+    Object.defineProperty(region, 'clientHeight', { configurable: true, value: 133 });
+    Object.defineProperty(region, 'scrollHeight', { configurable: true, value: 281 });
+    const scrollTo = (top: number) => {
+      region.scrollTop = top;
+      fireEvent.scroll(region);
+    };
+
+    scrollTo(0);
+    expect(region).toHaveClass('is-cut-end');
+    expect(region).not.toHaveClass('is-cut-start');
+    scrollTo(100);
+    expect(region).toHaveClass('is-cut-start', 'is-cut-end');
+    scrollTo(148);
+    expect(region).not.toHaveClass('is-cut-end');
+    expect(region).toHaveClass('is-cut-start');
+  });
+
   it('shows a work item’s plan as one line whose Open the plan opens the agent and whose Approve plan answers', async () => {
     render(cards([plan]));
     const line = screen.getByRole('article');

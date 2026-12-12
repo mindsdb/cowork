@@ -255,6 +255,19 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
   font: 400 13px/1.45 var(--font-sans);
   overflow-wrap: anywhere;
 }
+/* Each edge of the plan with more of it past that edge fades (PlanBox). */
+.factory-ask__plan.is-cut-end {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 2.5rem), transparent);
+          mask-image: linear-gradient(to bottom, #000 calc(100% - 2.5rem), transparent);
+}
+.factory-ask__plan.is-cut-start {
+  -webkit-mask-image: linear-gradient(to top, #000 calc(100% - 1.5rem), transparent);
+          mask-image: linear-gradient(to top, #000 calc(100% - 1.5rem), transparent);
+}
+.factory-ask__plan.is-cut-start.is-cut-end {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 1.5rem, #000 calc(100% - 2.5rem), transparent);
+          mask-image: linear-gradient(to bottom, transparent, #000 1.5rem, #000 calc(100% - 2.5rem), transparent);
+}
 /* R7-Asks-v2 draws the plan at the card's body size, 13px on a 1.45 line,
    so the plan's markdown takes the box's type over its own 12.5px, and its
    top headings keep their weight at that size. */

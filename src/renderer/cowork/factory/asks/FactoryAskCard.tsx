@@ -10,7 +10,6 @@ import { effortLabel } from '../../code/reasoning';
 import { ActionBar, type ActionBarProps } from '../../components/ui/ActionBar';
 import Button from '../../components/ui/Button';
 import { Textarea } from '../../components/ui/Input';
-import { MarkdownContent } from '../../components/markdown/MarkdownContent';
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
 import { PLAN_NOTE_MAX_CHARS } from '../../../../shared/factory-contract';
 import {
@@ -22,7 +21,7 @@ import type { OpenLibraryTab } from '../library/LibraryPage';
 import { AskAnswerRefused } from './useFactoryAsks';
 import { QuestionHunks } from './QuestionHunks';
 import { askHeadings, askTabOnly, buildsAfterPlan, hookPlanWords, showsPlan, type AskAgentRow } from './askHeading';
-import { PlanLineWait, planFirstLine, UntypedNoteAlert } from './PlanAsk';
+import { PlanBox, PlanLineWait, planFirstLine, UntypedNoteAlert } from './PlanAsk';
 import { openFactoryAgentPage } from '../agent/agentPage';
 import { agentTitle } from '../agents/agentsLabels';
 import { writesCode } from '../../../../shared/factory-worktree';
@@ -755,12 +754,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
               </li>)}</ol> : null}
             </>}
             {planLive && <>
-              {/* The plan as the agent wrote it, its markdown drawn, in a box
-                  that scrolls once the plan runs long. Chromium lets the
-                  keyboard focus a box that scrolls, so it takes no tabIndex. */}
-              {ask.plan && <div className="factory-ask__plan" role="region" aria-label={t('asks.kinds.plan_review')}>
-                <MarkdownContent reader text={ask.plan} size="dense" />
-              </div>}
+              {ask.plan && <PlanBox plan={ask.plan} label={t('asks.kinds.plan_review')} />}
               {effort && <p className="factory-ask__effort">{t('asks.plan.effort', { effort })}</p>}
               {/* Code mode's Revise field, which Keep planning hands to the
                   agent and Approve plan types into its Terminal. */}
