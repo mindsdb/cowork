@@ -281,9 +281,11 @@ Desktop main assigns the sidecar an owner when the live session matches the acco
 
 ## Relaunching a saved Claude Code task
 
-Open a saved Claude Code task to choose its sign-in. “Relaunch on your own sign-in” is the default. A user whose MindsHub entitlement names the active organization can choose “Relaunch on MindsHub” to use the task’s saved model. Both choices use the same saved conversation when a transcript is available.
+Open a saved Claude Code task to choose its sign-in. “Relaunch on your own sign-in” is the default. A signed-in user can choose “Relaunch on MindsHub” to use the task’s saved model. MindsHub applies the paying organization’s plan and budget to each request. Both choices use the same saved conversation when a transcript is available.
 
 For a MindsHub launch, Cowork gives Claude a per-terminal token for its local proxy and a project-specific config directory in Cowork’s data folder. The desktop copies the user’s retention period into that directory at launch. A login requirement in the device's managed settings or the project's own `.claude` settings, or a failed token request, leaves the own-sign-in option available. “Close terminal” stops the session and revokes its token. Navigating to another task keeps it running. [Desktop launcher](src/main/coding-terminal.ts) · [Task view](src/renderer/cowork/components/CodingTerminal.jsx)
+
+In Factory, **Claude · MindsHub** uses `claude-mindshub/<project id>` under the signed-in store for that Project's retention and permission settings. A hosted launch gets a local proxy token scoped to its session. Switching account or organization stops the process and keeps its row in its original store. Returning to that store can restore the conversation with a fresh token. Changing the saved key ends the running tab's access. Factory currently keeps both new and restored MindsHub launches on hold while served-model cost records are pending.
 
 ## Factory on Cowork's switch
 

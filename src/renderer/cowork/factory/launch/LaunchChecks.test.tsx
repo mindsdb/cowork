@@ -307,7 +307,7 @@ describe('LaunchRefusalNote', () => {
     expect(bodyOf(screen.getByRole('alert'))).toMatch(/^Build didn't start: [^{]+\.$/);
   });
 
-  it.each(ASK_REOPEN_REASONS.filter(reason => !isWorktreesFolderUnavailable(reason)))('never names Claude Code when a Codex launch failed with %s', (reason) => {
+  it.each(ASK_REOPEN_REASONS.filter(reason => !isWorktreesFolderUnavailable(reason) && reason !== 'mindshub_cost_records_pending'))('never names Claude Code when a Codex launch failed with %s', (reason) => {
     render(<LaunchRefusalNote agent="Build" harness="codex_tab" refusal={{ code: 'launch_failed', reason }} />);
     expect(bodyOf(screen.getByRole('alert'))).toMatch(/^Build didn't start: [^{]+\.$/);
     expect(bodyOf(screen.getByRole('alert'))).not.toMatch(/Claude/);

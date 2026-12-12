@@ -28,6 +28,7 @@ import Button from '../../components/ui/Button';
 import { Tooltip } from '../../components/ui/Tooltip';
 import type { MenuItem } from '../../components/ui/Menu';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
+import { MindsHubAccessNotice, type MindsHubAccess } from '../agent/MindsHubAccess';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
 import type { AgentGroup, InboxAgent, LineCode, SessionCost } from '../inbox/inboxModel';
 import { hoursAndMinutes, pickParts } from '../inbox/inboxLabels';
@@ -109,6 +110,7 @@ function CostNotes({ cell }: { cell: CostCell }) {
 }
 
 export interface AgentRowProps {
+  mindsHubAccess?: MindsHubAccess;
   rowRef?: Ref<HTMLElement>;
   agent: InboxAgent;
   workItemTitle: string | null;
@@ -126,7 +128,7 @@ export interface AgentRowProps {
 }
 
 export function AgentRow({
-  rowRef, agent, workItemTitle, cost, showCost, terminalColumn = false, now, models, onEnd, onDeleteRecords, onOpenAgent,
+  rowRef, agent, mindsHubAccess, workItemTitle, cost, showCost, terminalColumn = false, now, models, onEnd, onDeleteRecords, onOpenAgent,
 }: AgentRowProps) {
   const { t, i18n } = useTranslation('factoryAgents');
   const { t: inbox } = useTranslation('factoryInbox');
@@ -189,6 +191,7 @@ export function AgentRow({
       {stoppable && <span id={stopHintId} hidden>{t('row.stopHint')}</span>}
     </>}>
     {watch && <div className={cn(LINE, 'text-ink-2')}>{watch}</div>}
+    {mindsHubAccess && <MindsHubAccessNotice sessionId={agent.session_id} access={mindsHubAccess} />}
     {tools && <div className={cn(LINE, 'text-ink-2')}>{tools}</div>}
     {line && <div className="flex min-w-0 items-center gap-2">
       <span className={cn(LINE, TONE_INK[lineTone(agent.line_code)])}>{line}</span>
@@ -206,6 +209,7 @@ export function AgentRow({
 }
 
 export interface CoordinatorRowProps {
+  mindsHubAccess?: MindsHubAccess;
   rowRef?: Ref<HTMLElement>;
   agent: InboxAgent;
   projectName?: (projectId: string) => string | undefined;
@@ -231,7 +235,7 @@ const WRAP_UP_STOPPED: ReadonlySet<LineCode> = new Set(['stopped_wrote_note', 's
    full watch, as a coordinator in a terminal tab sits until its hooks reach
    Cowork, it says what Cowork can't see, such as "Asks show in its
    terminal", and offers Open Terminal beside Open. */
-export function CoordinatorRow({ rowRef, agent, projectName, now, models, onOpen, onOpenAgent }: CoordinatorRowProps) {
+export function CoordinatorRow({ rowRef, agent, mindsHubAccess, projectName, now, models, onOpen, onOpenAgent }: CoordinatorRowProps) {
   const { t, i18n } = useTranslation('factoryAgents');
   const { t: inbox } = useTranslation('factoryInbox');
   const { t: factoryT } = useTranslation('factory');
@@ -279,6 +283,7 @@ export function CoordinatorRow({ rowRef, agent, projectName, now, models, onOpen
         onClick={() => onOpen(agent.session_id)}>{t('row.open')}</Button>}
     </>}>
     {watch && <div className={cn(LINE, 'text-ink-2')}>{watch}</div>}
+    {mindsHubAccess && <MindsHubAccessNotice sessionId={agent.session_id} access={mindsHubAccess} />}
     {records && <div className={RECORDS_LINE}>{records}</div>}
     <SendQueueList sessionId={agent.session_id} session={agent} className={QUEUE} />
   </ListItem>;

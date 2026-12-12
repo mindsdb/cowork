@@ -38,9 +38,15 @@ it('only accepts an engine row on the unrestricted read or an explicit engine se
   await expect(readStartPrefill('alpha', 'tests', signal, 'claude_code')).rejects.toThrow();
 });
 
+it('reads a saved hosted Claude opening', async () => {
+  const hosted = { ...opening, prefill: { ...opening.prefill, launch_mode: 'mindshub' } };
+  vi.mocked(authFetch).mockResolvedValue(Response.json(hosted));
+  await expect(readStartPrefill('project', 'docs', signal)).resolves.toEqual(hosted);
+});
+
 it.each([
   { ...opening, prefill: { ...opening.prefill, harness: 'anton' } },
-  { ...opening, prefill: { ...opening.prefill, launch_mode: 'mindshub' } },
+  { ...opening, prefill: { ...opening.prefill, harness: 'codex_tab', launch_mode: 'mindshub' } },
   { ...opening, prefill: { ...opening.prefill, effort: 'unrecognized' } },
   { ...opening, prefill: { ...opening.prefill, mode: 'auto' } },
   { ...opening, prefill: { ...opening.prefill, harness: 'codex_engine', launch_mode: null, ultracode: true } },

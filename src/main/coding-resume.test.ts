@@ -8,6 +8,8 @@ import {
   forgetRepairedFolder,
   forgetRepairedTranscripts,
   forgetSessionId,
+  importHostedClaudeTranscript,
+  prepareMindsHubConfig,
   managedSettingsDir,
   mindshubConfigDir,
   ownClaudeConfig,
@@ -137,6 +139,41 @@ beforeEach(() => {
 
 afterEach(() => {
   fs.rmSync(root, { recursive: true, force: true });
+});
+
+describe('Factory Claude per-project settings and transcripts', () => {
+  it('refreshes retention while preserving project permissions, plugins, and other preferences', () => {
+    const home = path.join(root, 'cowork-home');
+    const cwd = path.join(root, 'repo');
+    fs.mkdirSync(cwd);
+    fs.mkdirSync(folders.own);
+    fs.writeFileSync(path.join(folders.own, 'settings.json'), JSON.stringify({ cleanupPeriodDays: 45, permissions: { defaultMode: 'acceptEdits' } }));
+    const dir = prepareMindsHubConfig(home, 'project-1', cwd, folders.own);
+    const settings = path.join(dir, 'settings.json');
+    expect(JSON.parse(fs.readFileSync(settings, 'utf8'))).toEqual({ cleanupPeriodDays: 45 });
+    const preferences = { permissions: { defaultMode: 'plan', disableAutoMode: 'disable' }, enabledPlugins: { example: true }, theme: 'dark' };
+    fs.writeFileSync(settings, JSON.stringify(preferences));
+    prepareMindsHubConfig(home, 'project-1', cwd, folders.own);
+    expect(JSON.parse(fs.readFileSync(settings, 'utf8'))).toEqual({ cleanupPeriodDays: 45, ...preferences });
+    const conflicting = { ...preferences, env: { ANTHROPIC_BASE_URL: 'https://different.example.invalid' } };
+    fs.writeFileSync(settings, JSON.stringify(conflicting));
+    expect(() => prepareMindsHubConfig(home, 'project-1', cwd, folders.own)).toThrow('specific sign-in or provider');
+    expect(JSON.parse(fs.readFileSync(settings, 'utf8'))).toEqual(conflicting);
+  });
+
+  it('imports only the selected project’s conversation on personal resume and keeps any later personal turns', async () => {
+    const cwd = path.join(root, 'repo');
+    const file = transcript(folders.mindshub!, transcriptFolderName(cwd), SESSION_A, 0);
+    const home = path.join(root, 'cowork-home');
+    const ownFile = repairedTranscriptPath(folders.own, cwd, SESSION_A);
+    await expect(importHostedClaudeTranscript(home, 'other', cwd, SESSION_A, folders.own, () => false)).rejects.toThrow();
+    expect(fs.existsSync(ownFile)).toBe(false);
+    await importHostedClaudeTranscript(home, 'project-1', cwd, SESSION_A, folders.own, () => false);
+    expect(fs.readFileSync(ownFile, 'utf8')).toBe(fs.readFileSync(file, 'utf8'));
+    fs.appendFileSync(ownFile, 'personal turn\n');
+    await importHostedClaudeTranscript(home, 'project-1', cwd, SESSION_A, folders.own, () => false);
+    expect(fs.readFileSync(ownFile, 'utf8')).toContain('personal turn');
+  });
 });
 
 describe("Claude Code's transcript folder name", () => {

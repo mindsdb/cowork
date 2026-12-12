@@ -202,7 +202,6 @@ contextBridge.exposeInMainWorld('antontron', {
 
   // Coding mode: detect a local `claude` CLI, relaunch a saved task in an embedded PTY.
   detectClaudeCode: () => ipcRenderer.invoke(IPC.CODING_DETECT_CLI),
-  getMindsHubGrant: () => ipcRenderer.invoke(IPC.CODING_MINDSHUB_GRANT),
   getCodingTerminalMode: (taskId: string) => ipcRenderer.invoke(IPC.CODING_TERMINAL_MODE, taskId),
   startCodingTerminal: (
     taskId: string,

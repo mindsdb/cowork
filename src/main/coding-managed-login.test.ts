@@ -100,9 +100,9 @@ describe("the task folder's own settings", () => {
     expect(await check()).toBe(true);
   });
 
-  it('allows a project env block or provider list, which own sign-in would apply too', async () => {
+  it('refuses a project provider override on the MindsHub route', async () => {
     writeJson(path.join(projectDir, '.claude', 'settings.json'), { env: { ANTHROPIC_BASE_URL: 'https://gateway.example.test' }, allowedProviders: ['anthropic'] });
-    expect(await check()).toBe(false);
+    expect(await check()).toBe(true);
   });
 
   it('allows a project with no settings, or with .claude as a file', async () => {

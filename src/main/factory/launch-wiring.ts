@@ -46,7 +46,12 @@ import { IPC } from '../../shared/ipc-channels';
 import type { PtyHostForeground } from '../../shared/user-terminal';
 import { sanitizedParentEnv } from '../agent-env';
 import { appSecretGeneration, appSecretHeader, serverTrust } from '../app-secret';
-import { managedSettingsDir } from '../coding-resume';
+import { anthropicTerminalClient, applyMindsHubEnvironment, MindsHubLaunchError } from '../coding-anthropic';
+import { claudeLoginPinned } from '../coding-managed-login';
+import { getAccessToken } from '../token-store';
+import { desktopIdentityFromToken } from '../jwt';
+import { factoryInferenceIdentityReady } from '../minds-credential';
+import { hostedClaudeConfigDir, importHostedClaudeTranscript, managedSettingsDir, prepareMindsHubConfig } from '../coding-resume';
 import { accountDataRoot } from '../cowork-home';
 import { authHeader } from '../server-auth';
 import { isAlive, processIdentity, signalGroup } from '../server-os';
@@ -187,7 +192,17 @@ const claudeVersions = createClaudeVersionCache(readTabClaudeVersion);
    holds only the line's reading, never the user's rules. */
 export async function readAskPermission(request: PermissionReadRequest): Promise<PermissionReading | null> {
   if (!hostedAgentsRun(process.platform, process.arch)) return null;
-  const env = buildTabEnv(await readLoginShellEnv()).env;
+  let env = buildTabEnv(await readLoginShellEnv()).env;
+  if (request.launchMode === 'mindshub') {
+    const home = activeAccountDataRoot();
+    try {
+      const dir = home && hostedClaudeConfigDir(home, request.projectId);
+      if (!dir) return null;
+      env = { ...env, CLAUDE_CONFIG_DIR: dir };
+    } catch {
+      return null;
+    }
+  }
   return readPermissionReading(request, {
     env, homeDir: homedir(), managedDir: managedSettingsDir(), mainCheckoutRoot, readGitBlob,
     claudeVersion: (tabEnv) => claudeVersions.get(tabEnv),
@@ -716,6 +731,7 @@ export function createAppFactoryLauncher(
   mainWindow: () => BrowserWindow | null, claudeProcessesChanged?: () => void, client: LaunchClient = appLaunchClient(),
 ): FactoryLauncher {
   const currentScope = factoryScopeKey;
+  const hosted = anthropicTerminalClient(runningServerPort, () => launchSidecarTarget()?.headers ?? {}, () => desktopIdentityFromToken(getAccessToken()));
   /* The sidecar's sideload answer for a project, while the store `scope` names is the current one. */
   const sideloadFor = (scope: string | null) => async (projectId: string) =>
     (scope !== null && currentScope() === scope ? client.sideload(projectId) : null);
@@ -777,6 +793,26 @@ export function createAppFactoryLauncher(
       harnessSessionId, configDir: claudeConfigLocations(env, homedir()).configDir,
     }),
     mintTokens: () => mintCapabilityTokens(),
+    importHostedTranscript: async ({ projectId, cwd, harnessSessionId, env, stopped }) => {
+      const home = activeAccountDataRoot();
+      try {
+        if (!home) throw new Error();
+        await importHostedClaudeTranscript(home, projectId, cwd, harnessSessionId, claudeConfigLocations(env, homedir()).configDir, stopped);
+      } catch {
+        throw new MindsHubLaunchError('The saved Claude Code conversation could not be opened on your sign-in.');
+      }
+    },
+    inferenceIdentityReady: factoryInferenceIdentityReady,
+    prepareHostedClaude: async ({ sessionId, projectId, cwd, env }) => {
+      const home = activeAccountDataRoot();
+      if (!home || !projectId) throw new MindsHubLaunchError('The project is unavailable.');
+      if (await claudeLoginPinned({ projectDir: cwd })) throw new MindsHubLaunchError('Claude Code settings require a specific sign-in or provider.');
+      const configDir = prepareMindsHubConfig(home, projectId, cwd, claudeConfigLocations(env, homedir()).configDir);
+      const lease = await hosted.mint(sessionId, sessionId);
+      const hostedEnv = { ...env };
+      applyMindsHubEnvironment(hostedEnv, lease, configDir, true);
+      return { lease, env: hostedEnv };
+    },
     newUuid: randomUUID,
     forkPtyHost: forkFactoryPtyHost,
     /* The group only, unlike signalGroup: a freeze that reached claude but
@@ -997,10 +1033,18 @@ export function registerFactoryLaunchHandlers(
      newest launch, only when main read the exit as one that offers Resume
      (HostedAgentInfo.resumable). End agent, a clean exit 0 and a stop Cowork
      asked for are refused here, and the sidecar refuses one End ruled out. */
-  ipcMain.handle(IPC.FACTORY_RESUME_AGENT, async (event, sessionId: unknown): Promise<ResumeResult> => {
+  ipcMain.handle(IPC.FACTORY_MINDSHUB_NOTICES, (event) => trusted(event) ? launcher.mindsHubNotices() : []);
+  ipcMain.handle(IPC.FACTORY_RESUME_AGENT, async (event, sessionId: unknown, mode?: unknown): Promise<ResumeResult> => {
     const notMain: ResumeResult = { ok: false, reason: 'not_main_frame' };
     if (!trusted(event)) return notMain;
     if (typeof sessionId !== 'string' || !SESSION_ID_PATTERN.test(sessionId)) return { ok: false, reason: 'not_found' };
+    if (mode !== undefined) {
+      if (mode !== 'mindshub' && mode !== 'own_login') return { ok: false, reason: 'not_resumable' };
+      const window = mainWindow()!;
+      const origin = documents.get(window);
+      const result = await launcher.resumeMindsHub(sessionId, mode);
+      return trusted(event) && documents.get(window) === origin ? result : notMain;
+    }
     const agent = launcher.agents().find((entry) => entry.sessionId === sessionId);
     if (!agent || agent.launchSeq === undefined) return { ok: false, reason: 'not_found' };
     if (agent.running) return { ok: false, reason: 'running' };
@@ -1233,8 +1277,16 @@ export function readClaudeAgent(sessionId: string, fresh = false): Promise<Claud
 /* The server-started hook's first step: the sidecar keeps its token registry
    in memory, and the running agents' hooks answer 401 until their tokens
    are back. */
+export async function revokeFactoryInferenceAccess(): Promise<void> {
+  await launcher?.revokeInferenceAccess();
+}
+
 export async function reregisterFactoryAgentTokens(): Promise<void> {
-  await launcher?.reregisterTokens();
+  await launcher?.reregisterTokens(true);
+}
+
+export async function reregisterFactoryInference(): Promise<void> {
+  await launcher?.reregisterInference();
 }
 
 /* The server-started hook's step after the credential hand-off, which boot

@@ -8,7 +8,7 @@ import { libraryMarkdownAddress } from '../../components/markdown/markdownReader
 import { FactoryStartBox, type PageUpdateOpening } from './FactoryStartBox';
 import { requestPageUpdate, usePageUpdateStart, type PageUpdateTarget } from './pageUpdateStart';
 import { readFirstStart, type ResolvedStartPrefill } from './firstStart';
-import { createStartWorkItem, readStartPrefill, StartCreateRefused } from './startRequest';
+import { createStartWorkItem, MindsHubCostRecordsPending, readStartPrefill, StartCreateRefused } from './startRequest';
 import { postFirstStartAnswer } from '../asks/useFactoryAsks';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
 import type { FactoryAsk } from '../asks/types';
@@ -20,7 +20,7 @@ import askFirstBase from './askFirstMatrix.base-f8d1bb39.json';
 
 const host = vi.hoisted(() => ({
   supportsHostedClaude: vi.fn(), supportsEngine: vi.fn(), preflight: vi.fn(), projectChecks: vi.fn(), readMemory: vi.fn(), launch: vi.fn(), heldSetup: vi.fn(), onOpened: vi.fn(() => () => {}), agents: vi.fn(async () => []),
-  readPermission: vi.fn(),
+  readPermission: vi.fn(), mindshubNotices: vi.fn(async () => []),
 }));
 const cliVersions = vi.hoisted(() => vi.fn());
 const fetchProject = vi.hoisted(() => vi.fn());
@@ -481,7 +481,7 @@ describe('Factory Start', () => {
       harness === 'codex_engine' ? projectOpening : harnessDefault);
     render(<FactoryStartBox {...props} />);
     await fill('Answer the question', 'General');
-    async function selectHarness(name: 'Claude' | 'Codex · MindsHub') {
+    async function selectHarness(name: 'Claude · your sign-in' | 'Codex · MindsHub') {
       await userEvent.click(screen.getByRole('button', { name: /^Agents / }));
       await userEvent.click(screen.getByRole('menuitemradio', { name }));
     }
@@ -489,7 +489,7 @@ describe('Factory Start', () => {
     await screen.findByText(t('startBox.prefillSource.project_default'));
     expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent(/^Model$/);
     expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent('High');
-    await selectHarness('Claude');
+    await selectHarness('Claude · your sign-in');
     await screen.findByText(t('startBox.prefillSource.harness_default'));
     expect(readStartPrefill).toHaveBeenLastCalledWith(alpha.id, 'general', expect.any(AbortSignal), 'claude_code');
     await selectHarness('Codex · MindsHub');
@@ -748,16 +748,42 @@ describe('Factory Start', () => {
     expect(within(agents).getByText('Agents')).toBeVisible();
     await userEvent.click(agents);
     const menu = await screen.findByRole('menu', { name: 'Who runs PR review' });
-    const claude = within(menu).getByRole('menuitemradio', { name: 'Claude' });
+    const claude = within(menu).getByRole('menuitemradio', { name: 'Claude · your sign-in' });
     const codex = within(menu).getByRole('menuitemradio', { name: 'Codex · MindsHub' });
     const ownCodex = within(menu).getByRole('menuitemradio', { name: 'Codex · your sign-in' });
-    expect(within(menu).getAllByRole('menuitemradio')).toEqual([claude, codex, ownCodex]);
+    expect(within(menu).getAllByRole('menuitemradio')).toEqual([claude, within(menu).getByRole('menuitemradio', { name: 'Claude · MindsHub' }), codex, ownCodex]);
     expect(claude).toHaveTextContent('you pay, on your plan');
     expect(claude).toHaveTextContent('Runs your own Claude Code in a terminal, on your own sign-in.');
     await userEvent.keyboard('{Escape}');
     fireEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     expect(vi.mocked(createStartWorkItem).mock.calls[0][0]).toMatchObject({ work_kind: 'pr_review', memory_level: null });
+  });
+
+  it('keeps the hosted pick on a cost refusal and switches payer only after the user chooses', async () => {
+    vi.mocked(createStartWorkItem).mockRejectedValue(new MindsHubCostRecordsPending());
+    vi.mocked(readStartPrefill).mockResolvedValue(docsRow);
+    render(<FactoryStartBox {...props} />);
+    await fill('Review the changes', 'PR review');
+    await userEvent.click(screen.getByRole('combobox', { name: 'Model' }));
+    await userEvent.click(await screen.findByRole('option', { name: /^opus$/i }));
+    await userEvent.click(screen.getByRole('button', { name: 'Agents Claude · your sign-in' }));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Claude · MindsHub' }));
+    await waitFor(() => expect(start()).toBeEnabled());
+    await userEvent.click(start());
+    const note = await screen.findByRole('alert');
+    expect(note).toHaveTextContent('Claude · MindsHub couldn’t start');
+    expect(note).toHaveTextContent('No agent started. No key was put in the terminal.');
+    expect(start()).toBeDisabled();
+    expect(vi.mocked(createStartWorkItem).mock.calls[0][0].pick).toMatchObject({ launch_mode: 'mindshub', model: 'opus', effort: 'low' });
+    await userEvent.click(within(note).getByRole('button', { name: 'Retry' }));
+    expect(vi.mocked(createStartWorkItem).mock.calls[1][0].pick.launch_mode).toBe('mindshub');
+    expect(host.launch).not.toHaveBeenCalled();
+    await userEvent.click(await screen.findByRole('button', { name: 'Use your own sign-in' }));
+    expect(await screen.findByRole('button', { name: 'Agents Claude · your sign-in' })).toBeVisible();
+    await waitFor(() => expect(start()).toBeEnabled());
+    expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent(/opus/i);
+    expect(createStartWorkItem).toHaveBeenCalledTimes(2);
   });
 
   it('starts personal Claude when the menu probe misses it and the launcher preflight passes', async () => {
@@ -767,7 +793,7 @@ describe('Factory Start', () => {
     await fill('Write docs', 'Docs');
     await userEvent.click(screen.getByRole('button', { name: 'Agents Claude · your sign-in' }));
     const menu = await screen.findByRole('menu', { name: 'Who runs Start work' });
-    const row = within(menu).getByRole('menuitemradio', { name: 'Claude' });
+    const row = within(menu).getByRole('menuitemradio', { name: 'Claude · your sign-in' });
     await waitFor(() => expect(row).toHaveAttribute('title', "Claude Code isn't installed on this computer"));
     await userEvent.click(row);
     expect(onStarted).not.toHaveBeenCalled();
@@ -934,7 +960,7 @@ it.each([true, false])('starts the Codex engine without a personal CLI (terminal
   /* Without terminal tabs the engine is the one Codex path, so its row says Codex alone. */
   const codex = within(menu).getByRole('menuitemradio', { name: supported ? 'Codex · MindsHub' : 'Codex' });
   const rows = within(menu).getAllByRole('menuitemradio');
-  expect(rows).toEqual(supported ? [within(menu).getByRole('menuitemradio', { name: 'Claude' }), codex,
+  expect(rows).toEqual(supported ? [within(menu).getByRole('menuitemradio', { name: 'Claude · your sign-in' }), within(menu).getByRole('menuitemradio', { name: 'Claude · MindsHub' }), codex,
     within(menu).getByRole('menuitemradio', { name: 'Codex · your sign-in' })] : [codex]);
   expect(cliVersions).toHaveBeenCalledOnce();
   expect(codex).not.toHaveAttribute('title');
@@ -1069,7 +1095,7 @@ it("holds Start on the Start box and on the reopened ask's card while the checks
    `ask_first`, and a request sent before replays as it was sent. */
 describe('Ask first', () => {
   const sentPick = (call = 0) => vi.mocked(createStartWorkItem).mock.calls[call][0].pick;
-  async function selectHarness(name: 'Claude' | 'Codex · MindsHub' | 'Codex · your sign-in') {
+  async function selectHarness(name: 'Claude · your sign-in' | 'Codex · MindsHub' | 'Codex · your sign-in') {
     await userEvent.click(screen.getByRole('button', { name: /^Agents / }));
     await userEvent.click(await screen.findByRole('menuitemradio', { name }));
   }
@@ -1161,7 +1187,7 @@ describe('Ask first', () => {
     await fill('Trace the import', 'Feature');
     await selectHarness(name);
     await waitFor(() => expect(start()).toBeEnabled());
-    await selectHarness('Claude');
+    await selectHarness('Claude · your sign-in');
     await waitFor(() => expect(start()).toBeEnabled());
     fireEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledTimes(2));

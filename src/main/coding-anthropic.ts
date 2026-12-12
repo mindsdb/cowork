@@ -1,18 +1,61 @@
-import { randomUUID } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import { diagnostic } from '../shared/diagnostics';
 import { sameDesktopIdentity, type DesktopIdentity } from './jwt';
 
-/* The sidecar's answer for the Claude grant. 'wrong_org' says the active
-   organization is not the one auth's entitlement names, and 'wrong_key_org'
-   says the saved mdb_ key the sidecar forwards belongs to another
-   organization. */
-export type GrantState = 'allowed' | 'wrong_org' | 'wrong_key_org' | 'retrying' | 'hidden';
-export interface AnthropicGrant { state: GrantState }
-
 /* What one tab's token can still do. 'revoked' says it was revoked, by the
-   desktop or by the sidecar's grant. 'restarted' says the sidecar that minted
+   desktop or when the sidecar's inference identity changed. 'restarted' says the sidecar that minted
    it is gone or holds no record of it, as after a restart. */
 export type TerminalAccess = 'active' | 'revoked' | 'restarted';
+
+/* Adds the loopback names to the launch's NO_PROXY, keeping the user's own
+   entries once each, and sets both NO_PROXY and no_proxy to the result, since
+   tools read either spelling. */
+function bypassProxyForLoopback(env: NodeJS.ProcessEnv): void {
+  const entries: string[] = [];
+  const add = (entry: string) => {
+    const trimmed = entry.trim();
+    if (trimmed && !entries.some((seen) => seen.toLowerCase() === trimmed.toLowerCase())) entries.push(trimmed);
+  };
+  for (const key of Object.keys(env)) {
+    if (key.toUpperCase() !== 'NO_PROXY') continue;
+    for (const entry of (env[key] ?? '').split(',')) add(entry);
+    delete env[key];
+  }
+  for (const host of ['127.0.0.1', 'localhost']) add(host);
+  env.NO_PROXY = entries.join(',');
+  env.no_proxy = env.NO_PROXY;
+}
+
+/* The user's own CLAUDE_* settings a MindsHub launch keeps, since none of
+   them picks a provider or a sign-in: Windows needs the Git Bash path for the
+   Bash tool, and the rest choose the shell, the temporary folder and whether
+   Claude Code sends nonessential traffic such as telemetry. */
+const HOSTED_KEPT_CLAUDE_SETTINGS = new Set([
+  'CLAUDE_CODE_GIT_BASH_PATH',
+  'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC',
+  'CLAUDE_CODE_SHELL',
+  'CLAUDE_CODE_TMPDIR',
+]);
+
+/* Use a managed provider only in this mode. The Factory shell also supplies
+   its own terminal rendering overrides; none selects a provider or credential. */
+export function applyMindsHubEnvironment(env: NodeJS.ProcessEnv, lease: TerminalToken, configDir: string, factory = false): void {
+  const factorySettings = ['CLAUDE_CODE_DISABLE_AGENT_VIEW', 'CLAUDE_CODE_FORCE_SYNC_OUTPUT',
+    'CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD', 'CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN',
+    'CLAUDE_CODE_NO_FLICKER', 'CLAUDE_CODE_EFFORT_LEVEL'];
+  for (const key of Object.keys(env)) {
+    const upper = key.toUpperCase();
+    if (/^(ANTHROPIC_|OPENAI_|CLAUDE_)/.test(upper) && !HOSTED_KEPT_CLAUDE_SETTINGS.has(upper)
+        && !(factory && factorySettings.includes(upper))) delete env[key];
+  }
+  Object.assign(env, {
+    ANTHROPIC_BASE_URL: lease.baseUrl, ANTHROPIC_AUTH_TOKEN: lease.token,
+    CLAUDE_CONFIG_DIR: configDir, CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT: '1',
+  });
+  bypassProxyForLoopback(env);
+}
+
+export class MindsHubLaunchError extends Error {}
 
 export interface TerminalToken {
   readonly token: string;
@@ -22,9 +65,9 @@ export interface TerminalToken {
   access(): Promise<TerminalAccess>;
 }
 
-/* The sidecar's per-tab grant read. `unknown` says this sidecar process holds
+/* The sidecar's per-tab token status. `unknown` says this sidecar process holds
    no record of the tab's token, and `revoked` is then true as well. */
-interface TabGrantReply {
+interface TabTokenStatus {
   readonly revoked?: unknown;
   readonly unknown?: unknown;
 }
@@ -33,9 +76,9 @@ interface TabGrantReply {
    it waits 1, 2, 4, 8 and then 10 seconds. */
 const REVOKE_ATTEMPTS = 6;
 
-/** Captures one authenticated sidecar launch, so neither a mint nor its cleanup crosses a restart. */
+/** Bind each mint to one sidecar launch. Factory may retire the same digest on a replacement sidecar serving the same identity. */
 export function anthropicTerminalClient(port: () => number | null, headers: () => Record<string, string>, identity: () => DesktopIdentity) {
-  let lastAllowed: (() => boolean) | null = null;
+
   function connection() {
     const currentPort = port();
     const currentHeaders = headers();
@@ -46,7 +89,7 @@ export function anthropicTerminalClient(port: () => number | null, headers: () =
       if (!live()) throw new Error('The local server restarted.');
       return fetch(baseUrl + suffix, {
         ...options,
-        headers: { ...currentHeaders, ...(options.body ? { 'Content-Type': 'application/json' } : {}) },
+        headers: { ...currentHeaders, ...options.headers, ...(options.body ? { 'Content-Type': 'application/json' } : {}) },
         redirect: 'error',
         signal: AbortSignal.timeout(10_000),
       });
@@ -54,44 +97,25 @@ export function anthropicTerminalClient(port: () => number | null, headers: () =
     return { baseUrl, live, request };
   }
   return {
-    async grant(): Promise<AnthropicGrant> {
-      const sidecar = connection();
-      if (!sidecar) {
-        lastAllowed = null;
-        return { state: 'hidden' };
-      }
-      const selected = identity();
-      const current = () => sidecar.live() && sameDesktopIdentity(identity(), selected);
-      try {
-        const response = await sidecar.request('/grant');
-        if (!current()) return { state: 'hidden' };
-        if (response.status >= 500) throw new Error('The local server is unavailable.');
-        const state = response.ok ? (await response.json()).state : 'hidden';
-        if (!current()) return { state: 'hidden' };
-        if (state === 'allowed' || state === 'retrying') {
-          lastAllowed = current;
-          return { state };
-        }
-        lastAllowed = null;
-        return { state: state === 'wrong_org' || state === 'wrong_key_org' ? state : 'hidden' };
-      } catch {
-        return { state: current() && lastAllowed?.() ? 'retrying' : 'hidden' };
-      }
-    },
-    async mint(taskId: string): Promise<TerminalToken> {
+    async mint(taskId: string, factorySessionId?: string): Promise<TerminalToken> {
       const sidecar = connection();
       if (!sidecar) throw new Error('The local server is unavailable.');
       const selected = identity();
-      const sessionId = randomUUID();
+      const sessionId = factorySessionId ?? randomUUID();
+      let digest: string | undefined;
       let closing: Promise<void> | null = null;
       /* Asks the sidecar to revoke the token until it answers. A 2xx revoked
          it, a 404 says it was gone, and any other 4xx won't change on a
          retry. A sidecar that restarted holds no token to revoke. */
       async function remove(): Promise<void> {
         let delay = 1_000;
-        for (let attempt = 1; sidecar?.live(); attempt++) {
+        for (let attempt = 1; attempt <= REVOKE_ATTEMPTS; attempt++) {
+          const current = sidecar?.live() ? sidecar : factorySessionId && sameDesktopIdentity(identity(), selected) ? connection() : null;
+          if (!current || (factorySessionId && !digest)) return;
           try {
-            const response = await sidecar.request('/tokens/' + sessionId, { method: 'DELETE' });
+            const response = await current.request('/tokens/' + sessionId, {
+              method: 'DELETE', ...(factorySessionId && { headers: { 'If-Match': '"' + digest + '"' } }),
+            });
             if (response.ok || (response.status >= 400 && response.status < 500)) return;
           } catch { /* The DELETE is idempotent. */ }
           if (attempt >= REVOKE_ATTEMPTS) {
@@ -109,9 +133,13 @@ export function anthropicTerminalClient(port: () => number | null, headers: () =
         });
         if (!response.ok) {
           if (response.status >= 400 && response.status < 500) closing = Promise.resolve();
-          throw new Error('The local server refused the token.');
+          const body = await response.json().catch(() => null);
+          const reason = body?.error?.message ?? body?.detail;
+          throw new MindsHubLaunchError(typeof reason === 'string' && response.status === 403
+            ? reason.slice(0, 300) : 'The local server refused the token.');
         }
         const { token } = await response.json();
+        if (factorySessionId && typeof token === 'string' && token) digest = createHash('sha256').update(token).digest('hex');
         if (typeof token !== 'string' || !token || !sidecar.live() || !sameDesktopIdentity(identity(), selected)) {
           throw new Error('The local server returned no usable token.');
         }
@@ -123,13 +151,13 @@ export function anthropicTerminalClient(port: () => number | null, headers: () =
             if (!sidecar.live()) return 'restarted';
             if (ended) return ended;
             try {
-              const status = await sidecar.request('/grant?session_id=' + sessionId);
+              const status = await sidecar.request('/tokens/' + sessionId);
               if (status.ok) {
-                const reply = (await status.json()) as TabGrantReply | null;
+                const reply = (await status.json()) as TabTokenStatus | null;
                 if (reply?.unknown === true) ended = 'restarted';
                 else if (reply?.revoked === true) ended = 'revoked';
               }
-            } catch { /* An unavailable grant read does not end an active session. */ }
+            } catch { /* An unavailable status read does not end an active session. */ }
             return ended ?? 'active';
           },
         };

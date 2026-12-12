@@ -6,7 +6,6 @@ import userEvent from '@testing-library/user-event';
 const hostMock = vi.hoisted(() => ({
   exitListener: null,
   isCodingTerminalRunning: vi.fn(),
-  getMindsHubGrant: vi.fn(),
   getCodingTerminalMode: vi.fn(),
   killCodingTerminal: vi.fn(),
   startCodingTerminal: vi.fn(),
@@ -51,7 +50,6 @@ beforeEach(() => {
   terminals.length = 0;
   hostMock.exitListener = null;
   hostMock.isCodingTerminalRunning.mockReset().mockResolvedValue(false);
-  hostMock.getMindsHubGrant.mockReset().mockResolvedValue({ state: 'hidden' });
   hostMock.getCodingTerminalMode.mockReset().mockResolvedValue(null);
   hostMock.killCodingTerminal.mockReset().mockResolvedValue(undefined);
   hostMock.startCodingTerminal.mockReset().mockResolvedValue({ ok: true, notice: 'resumed' });
@@ -94,8 +92,7 @@ async function refusedWith(result) {
 }
 
 describe("a saved Claude Code task's view", () => {
-  it('offers the saved model through MindsHub only after a grant and an explicit click', async () => {
-    hostMock.getMindsHubGrant.mockResolvedValue({ state: 'allowed' });
+  it('offers the saved model through MindsHub only after an explicit click', async () => {
     hostMock.startCodingTerminal.mockResolvedValue({ ok: true, mode: 'mindshub', notice: 'resumed' });
     const user = userEvent.setup();
     render(<CodingTerminal taskId="task-1" projectId="project-1" projectPath="/repo" model="claude-sonnet" />);
@@ -109,31 +106,20 @@ describe("a saved Claude Code task's view", () => {
     expect(await screen.findByRole('status')).toHaveTextContent('Relaunched on MindsHub in the saved conversation.');
   });
 
-  it.each([
-    ['wrong_org', 'Claude on MindsHub works only in an organization that has it. Switch to that organization to use it.'],
-    ['wrong_key_org', 'Your saved MindsHub API key belongs to another organization. Claude on MindsHub needs a key from the organization that has it.'],
-    ['retrying', "Couldn't check MindsHub access. Retrying."],
-  ])('keeps own-sign-in available when MindsHub is %s', async (state, hint) => {
-    hostMock.getMindsHubGrant.mockResolvedValue({ state });
+  it('offers MindsHub without a grant read and leaves both choices available after missing credentials', async () => {
+    const detail = 'The MindsHub credential for this organization is not available. Reconnect and try again.';
+    hostMock.startCodingTerminal.mockResolvedValue({ ok: false, code: 'mintFailed', detail });
     renderTask();
-    expect(await screen.findByText(hint)).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Relaunch on MindsHub' })).toBeDisabled();
+    await userEvent.click(await screen.findByRole('button', { name: 'Relaunch on MindsHub' }));
+    expect(await screen.findByText(detail, { exact: false })).toBeVisible();
     expect(screen.getByRole('button', { name: RELAUNCH })).toBeEnabled();
-  });
-
-  it('hides MindsHub when auth grants no access', async () => {
-    renderTask();
-    await screen.findByRole('button', { name: RELAUNCH });
-    await waitFor(() => expect(hostMock.getMindsHubGrant).toHaveBeenCalled());
-    expect(screen.queryByRole('button', { name: 'Relaunch on MindsHub' })).toBeNull();
   });
 
   it('shows an ended MindsHub session even when a new session could be granted', async () => {
     hostMock.isCodingTerminalRunning.mockResolvedValue(true);
-    hostMock.getMindsHubGrant.mockResolvedValue({ state: 'allowed' });
     hostMock.getCodingTerminalMode.mockResolvedValue('mindshub_revoked');
     renderTask();
-    expect(await screen.findByRole('status')).toHaveTextContent('MindsHub access ended: relaunch on your own sign-in');
+    expect(await screen.findByRole('status')).toHaveTextContent('MindsHub access ended: your sign-in or organization changed.');
     await userEvent.setup().click(screen.getByRole('button', { name: 'Close terminal' }));
     expect(hostMock.killCodingTerminal).toHaveBeenCalledWith('task-1');
     const relaunchOwn = await screen.findByRole('button', { name: RELAUNCH });
@@ -151,10 +137,9 @@ describe("a saved Claude Code task's view", () => {
   });
 
   it.each([
-    ['mindshub_revoked', 'MindsHub access ended: relaunch on your own sign-in'],
+    ['mindshub_revoked', 'MindsHub access ended: your sign-in or organization changed.'],
     ['mindshub_restarted', 'Cowork’s local service restarted, so this tab’s MindsHub access ended. Relaunch on MindsHub to continue.'],
   ])('keeps the %s line after Claude exits, instead of the launch notice', async (mode, line) => {
-    hostMock.getMindsHubGrant.mockResolvedValue({ state: 'allowed' });
     hostMock.startCodingTerminal.mockResolvedValue({ ok: true, mode: 'mindshub', notice: 'resumed' });
     hostMock.getCodingTerminalMode.mockResolvedValue(mode);
     const user = userEvent.setup();
@@ -170,7 +155,6 @@ describe("a saved Claude Code task's view", () => {
   });
 
   it('disables MindsHub with the missing-model line for a task with no saved model', async () => {
-    hostMock.getMindsHubGrant.mockResolvedValue({ state: 'allowed' });
     render(<CodingTerminal taskId="task-1" projectId="project-1" projectPath="/repo" />);
     expect(await screen.findByText('This task has no usable MindsHub model. Relaunch on your own sign-in.')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Relaunch on MindsHub' })).toBeDisabled();
@@ -178,7 +162,6 @@ describe("a saved Claude Code task's view", () => {
   });
 
   it.each(['managedLogin', 'mintFailed'])('keeps the own-sign-in option after a %s refusal', async code => {
-    hostMock.getMindsHubGrant.mockResolvedValue({ state: 'allowed' });
     hostMock.startCodingTerminal.mockResolvedValue({ ok: false, code });
     const user = userEvent.setup();
     renderTask();

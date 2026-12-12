@@ -24,7 +24,7 @@ export type AskTerminalReason = typeof ASK_TERMINAL_REASONS[number];
  * "Codex · MindsHub" go whose Code Project's permission mode changed after
  * the ask showed it. The sidecar sends the reason as free text and reopens
  * an ask for other reasons too, which the card doesn't name. */
-export const ASK_REOPEN_REASONS = [...LAUNCH_FAILED_REASONS, 'permission_changed'] as const;
+export const ASK_REOPEN_REASONS = [...LAUNCH_FAILED_REASONS, 'permission_changed', 'mindshub_cost_records_pending'] as const;
 export type AskReopenReason = typeof ASK_REOPEN_REASONS[number];
 
 /** Mirrored in cowork-server's cowork/factory/ask_records.py as
@@ -110,6 +110,9 @@ export interface FactoryAsk {
    * lets the user switch. null for any other ask, and where the sidecar
    * couldn't read the Project's mode. */
   permission?: AskPermission | null;
+  /** Whether the project's hosted Claude settings skip Inbox asks. An unreadable
+   * setting is absent or null, so Auto needs an explicit false to proceed. */
+  claude_mindshub_skips_asks?: boolean | null;
   /** A next-agent ask's folder: where its agent would work first on Claude
    * Code, whose Claude settings apply to it, whatever harness the proposal
    * names. null for any other ask, and where the sidecar can't name the
@@ -329,7 +332,7 @@ export function parseAskProposal(value: unknown): AskProposal | null {
 export function agentProposal(ask: FactoryAsk): AgentProposal | null {
   const proposal = ask.proposal;
   if (ask.kind !== 'next_agent' || !proposal || proposal.flow_agent === 'coordinator') return null;
-  const claude = proposal.harness === 'claude_code' && proposal.launch_mode === 'own_login';
+  const claude = proposal.harness === 'claude_code' && proposal.launch_mode !== null;
   const codex = (proposal.harness === 'codex_engine' || proposal.harness === 'codex_tab') && proposal.launch_mode === null;
   if (!claude && !codex) return null;
   if (ask.handoff) return ask.handoff.kind === 'next' && proposal.start_line.trim() ? { proposal, startable: true } : null;

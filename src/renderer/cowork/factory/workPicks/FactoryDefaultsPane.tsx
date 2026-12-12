@@ -60,7 +60,8 @@ function DefaultLines({ paths, ...catalog }: StartCatalog & { paths: StartPath[]
 /* One line per available path, each on its own default. */
 export function FactoryDefaultsPane(catalog: StartCatalog) {
   const { t } = useTranslation('factory');
-  const paths = availablePicks().options.map(option => option.path);
+  // Both Claude launch modes use the same family default.
+  const paths = availablePicks().options.map(option => option.path).filter(path => path !== 'claudeMindsHub');
   return <SettingsGroup title={t('workPicks.defaultsTitle')}>
     {paths.length ? <DefaultLines {...catalog} paths={paths} /> : <p>{t('workPicks.noneAvailable')}</p>}
   </SettingsGroup>;

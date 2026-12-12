@@ -20,6 +20,14 @@ export class StartCreateRefused extends StartRequestError {
   }
 }
 
+export class StartSignInRequired extends StartCreateRefused {
+  constructor() { super(t('startBox.errors.signIn')); }
+}
+
+export class MindsHubCostRecordsPending extends StartCreateRefused {
+  constructor() { super(t('mindsHubLaunch.costPending')); }
+}
+
 export async function readStartPrefill(projectId: string, kind: WorkKind, signal: AbortSignal, harness?: StartHarness): Promise<ResolvedStartPrefill> {
   const url = factoryRouteUrl(FACTORY_START_PREFILL_PATH);
   url.searchParams.set('project_id', projectId);
@@ -40,11 +48,12 @@ export async function readStartPrefill(projectId: string, kind: WorkKind, signal
    of that page. */
 export type StartRefusal =
   | 'request_conflict' | 'sign_in' | 'reopen' | 'project_unavailable' | 'clone_required' | 'invalid_input'
-  | UpdatePageRefusal;
+  | 'mindshub_cost_records_pending' | UpdatePageRefusal;
 
 export function startRefusal(status: number, text: string): StartRefusal | null {
   const { code, message, body } = parseRefusalBody(text);
   const reason = code || (body && typeof body === 'object' && 'reason' in body ? body.reason : message);
+  if (status === 409 && reason === 'mindshub_cost_records_pending') return reason;
   if (reason === 'start_request_conflict') return 'request_conflict';
   if (status === 401) return 'sign_in';
   if (status === 403) return 'reopen';
@@ -56,6 +65,7 @@ export function startRefusal(status: number, text: string): StartRefusal | null 
 }
 
 const CREATE_REFUSALS: Record<StartRefusal, string> = {
+  mindshub_cost_records_pending: 'mindsHubLaunch.costPending',
   request_conflict: 'startBox.errors.existingItem',
   sign_in: 'startBox.errors.signIn',
   reopen: 'startBox.errors.reopen',
@@ -68,6 +78,8 @@ const CREATE_REFUSALS: Record<StartRefusal, string> = {
 
 function createRefusal(status: number, text: string): StartRequestError {
   const refusal = startRefusal(status, text);
+  if (refusal === 'sign_in') return new StartSignInRequired();
+  if (refusal === 'mindshub_cost_records_pending') return new MindsHubCostRecordsPending();
   if (!refusal) return new StartRequestError(t('startBox.createFailed'));
   if (refusal === 'request_conflict') return new StartRequestError(t(CREATE_REFUSALS[refusal]));
   return new StartCreateRefused(t(CREATE_REFUSALS[refusal]), UPDATE_PAGE_REFUSALS.find(code => code === refusal) ?? null);

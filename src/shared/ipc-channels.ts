@@ -116,6 +116,7 @@ export const IPC = {
      says it drew the dialog and answers it, and main withdraws it by id once
      the ask is over. */
   FACTORY_RESUME_AGENT: 'factory:resume-agent',
+  FACTORY_MINDSHUB_NOTICES: 'factory:mindshub-notices',
   /* Start again after a Codex tab's trust step. */
   FACTORY_START_AGAIN: 'factory:start-again',
   FACTORY_RESTORE_CARD: 'factory:restore-card',
@@ -283,7 +284,6 @@ export const IPC = {
   // Coding mode: detect a local `claude` CLI install, then relaunch a saved
   // claude-code-harness task in a real PTY embedded in its task view.
   CODING_DETECT_CLI: 'coding:detect-cli',
-  CODING_MINDSHUB_GRANT: 'coding:mindshub-grant',
   CODING_TERMINAL_MODE: 'coding:terminal-mode',
   CODING_TERMINAL_START: 'coding:terminal-start',
   CODING_TERMINAL_DATA: 'coding:terminal-data',

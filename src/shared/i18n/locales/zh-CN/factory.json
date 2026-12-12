@@ -25,7 +25,7 @@
     "codexOwn": "Codex · 你的账号",
     "anton": "Anton",
     "claudeOwnPayer": "通过你的套餐付费",
-    "claudeMindsHubPayer": "由你的组织付费",
+    "claudeMindsHubPayer": "你的 MindsHub 积分",
     "codexMindsHubPayer": "你的 MindsHub 积分",
     "codexOwnPayer": "你的 ChatGPT 套餐或 API 密钥",
     "antonPayer": "MindsHub 或你的提供商密钥",
@@ -34,8 +34,7 @@
     "codexMindsHubHelp": "基于 OpenAI 的开源 Codex。使用 MindsHub 的模型和你的 MindsHub 积分。无需安装。",
     "codexOwnHelp": "在终端中运行你自己安装的 Codex CLI，使用你的 ChatGPT 套餐或 OpenAI 密钥。",
     "antonHelp": "使用 MindsHub，或使用你在设置中指定的提供商密钥。",
-    "codexMissing": "这台电脑没有安装 Codex CLI",
-    "claudeWrongOrg": "只有在已开通此服务的组织中，才能通过 MindsHub 使用 Claude。请切换到该组织后再使用。"
+    "codexMissing": "这台电脑没有安装 Codex CLI"
   },
   "notifications": {
     "settings": {
@@ -679,6 +678,7 @@
       "folder_busy": "另一个代理正在此文件夹中工作。请在它完成后重试。",
       "go_not_found": "Cowork 没有为这个请求记录启动。",
       "go_used": "这次启动已经运行了 {agent}。",
+      "go_auto_skips_asks": "Cowork 确认项目设置允许在收件箱中提出确认请求后，自动模式才能在 MindsHub 上启动 Claude。",
       "go_auto_own_login": "Auto 不会用你自己的 Claude 登录启动智能体。点击启动来运行 {agent}。",
       "go_unsupported": "此版本只在 Cowork 标签页中用你自己的登录运行 Claude。",
       "go_unanswered": "Cowork 的服务没有响应，所以 {agent} 没有启动。",
@@ -1231,5 +1231,12 @@
     "pasteConfigReplace": "将 {file} 中的 {keys} 替换为这些行。",
     "pasteRules": "将此内容粘贴到 {file}，Codex 将不再在这些 Git 命令前请求。",
     "runConfig": "在 Claude Code 中运行此命令，只设置默认模式。"
+  },
+  "mindsHubLaunch": {
+    "title": "无法启动 Claude · MindsHub",
+    "costPending": "当 Cowork 能够记录每个请求的模型和费用时，即可使用 Claude · MindsHub。",
+    "nothingRan": "没有启动任何智能体，也没有向终端写入任何密钥。",
+    "updateDesktop": "请更新 Cowork 桌面应用，以在 MindsHub 上启动 Claude。",
+    "ownSignIn": "使用自己的账号登录"
   }
 }

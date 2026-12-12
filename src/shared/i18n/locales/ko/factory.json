@@ -65,7 +65,7 @@
     "codexOwn": "Codex · 내 계정",
     "anton": "Anton",
     "claudeOwnPayer": "내 요금제로 결제",
-    "claudeMindsHubPayer": "내 조직에 청구",
+    "claudeMindsHubPayer": "내 MindsHub 크레딧",
     "codexMindsHubPayer": "내 MindsHub 크레딧",
     "codexOwnPayer": "내 ChatGPT 요금제 또는 API 키",
     "antonPayer": "MindsHub 또는 내 제공업체 키",
@@ -74,8 +74,7 @@
     "codexMindsHubHelp": "OpenAI의 오픈 소스 Codex를 기반으로 합니다. MindsHub 모델과 내 MindsHub 크레딧을 사용합니다. 별도로 설치할 필요가 없습니다.",
     "codexOwnHelp": "내 ChatGPT 요금제 또는 OpenAI 키를 사용해 터미널에서 직접 설치한 Codex CLI를 실행합니다.",
     "antonHelp": "MindsHub 또는 설정에서 지정한 제공업체 키를 사용합니다.",
-    "codexMissing": "이 컴퓨터에 Codex CLI가 설치되어 있지 않습니다",
-    "claudeWrongOrg": "MindsHub를 통한 Claude는 이용 권한이 있는 조직에서만 사용할 수 있습니다. 사용하려면 해당 조직으로 전환하세요."
+    "codexMissing": "이 컴퓨터에 Codex CLI가 설치되어 있지 않습니다"
   },
   "notifications": {
     "settings": {
@@ -719,6 +718,7 @@
       "folder_busy": "다른 에이전트가 이 폴더에서 작업 중입니다. 작업이 끝나면 다시 시도하세요.",
       "go_not_found": "Cowork에 이 요청에 대해 기록된 시작이 없습니다.",
       "go_used": "이 시작으로 이미 {agent}을(를) 실행했습니다.",
+      "go_auto_skips_asks": "Cowork가 이 프로젝트 설정에서 받은 편지함의 확인 요청을 허용하는지 확인하면 자동 모드에서 MindsHub의 Claude를 시작할 수 있습니다.",
       "go_auto_own_login": "Auto는 내 Claude 로그인으로 에이전트를 시작하지 않습니다. {agent}을(를) 실행하려면 시작을 클릭하세요.",
       "go_unsupported": "이 빌드는 Cowork 탭에서 내 로그인으로 Claude만 실행합니다.",
       "go_unanswered": "Cowork 서비스가 응답하지 않아 {agent}이(가) 시작되지 않았습니다.",
@@ -1231,5 +1231,12 @@
     "pasteConfigReplace": "{file}의 {keys}을(를) 이 줄로 바꾸세요.",
     "pasteRules": "이 내용을 {file}에 붙여 넣으면 Codex가 이 Git 명령 전에 더 이상 묻지 않습니다.",
     "runConfig": "Claude Code에서 이것을 실행해 기본 모드만 설정하세요."
+  },
+  "mindsHubLaunch": {
+    "title": "Claude · MindsHub를 시작할 수 없습니다",
+    "costPending": "Cowork에서 각 요청의 모델과 비용을 기록할 수 있게 되면 Claude · MindsHub를 사용할 수 있습니다.",
+    "nothingRan": "에이전트가 시작되지 않았습니다. 터미널에 키가 입력되지 않았습니다.",
+    "updateDesktop": "MindsHub에서 Claude를 시작하려면 Cowork 데스크톱 앱을 업데이트하세요.",
+    "ownSignIn": "내 계정으로 로그인"
   }
 }

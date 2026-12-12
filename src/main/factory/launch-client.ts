@@ -150,6 +150,7 @@ export interface TokenHashes {
   readonly hooks: string;
   readonly mcp: string;
   readonly telemetry: string;
+  readonly inference?: string;
 }
 
 export interface EngineOpening {
@@ -281,8 +282,10 @@ export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: St
   if (!workItem) return null;
   /* The coordinator runs in a hosted tab alone, so a Codex engine start always has a work item. */
   if (harness === 'codex_engine' && workItem.work_item_id === null) return null;
-  const launchMode = harness === 'claude_code' ? 'own_login' : null;
-  if (b.harness !== harness || b.launch_mode !== launchMode) return null;
+  const launchMode = b.launch_mode === undefined && harness === 'claude_code' ? 'own_login' : b.launch_mode;
+  if (launchMode !== null && launchMode !== 'own_login' && launchMode !== 'mindshub') return null;
+  if (b.harness !== harness || (harness === 'claude_code') !== (launchMode !== null)) return null;
+  if (launchMode === 'mindshub' && typeof b.project_id !== 'string') return null;
   if (!stringOrNull(b.model) || !stringOrNull(b.effort)) return null;
   if (typeof b.ultracode !== 'boolean') return null;
   if (b.mode !== 'manual' && b.mode !== 'auto') return null;
@@ -301,6 +304,7 @@ export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: St
     ...(b.ask_first === true && { ask_first: true }),
     harness,
     launch_mode: launchMode,
+    ...(typeof b.project_id === 'string' && { project_id: b.project_id }),
     model: b.model,
     effort: b.effort,
     ultracode: b.ultracode,
@@ -401,6 +405,9 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
   };
   const oneOrNull = <T extends string>(values: readonly T[], value: unknown): value is T | null => value === null || isOneOf(values, value);
   if (b.harness === 'claude_code') {
+    const launchMode = b.launch_mode ?? 'own_login';
+    if (launchMode !== 'mindshub' && launchMode !== 'own_login') return null;
+    if (launchMode === 'mindshub' && typeof b.project_id !== 'string') return null;
     const effort = { harness: b.harness, effort: b.effort } as const;
     const resumeEffort = { harness: b.harness, effort: b.resume_effort } as const;
     if (!isSessionId(b.harness_session_id) || typeof b.ultracode !== 'boolean' || !stringOrNull(b.resume_model)) return null;
@@ -408,7 +415,8 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
     if (!oneOrNull(PERMISSION_MODE_FLAGS, b.permission_pick) || !oneOrNull(PERMISSION_MODE_FLAGS, b.permission_mode)) return null;
     if (startLine !== null || trustStep || askFirst || planApproved || pickHint !== null) return null;
     return {
-      ...fields, harness: 'claude_code', harness_session_id: b.harness_session_id, effort: effort.effort, ultracode: b.ultracode,
+      ...fields, harness: 'claude_code', ...(b.launch_mode != null && { launch_mode: launchMode }),
+      ...(typeof b.project_id === 'string' && { project_id: b.project_id }), harness_session_id: b.harness_session_id, effort: effort.effort, ultracode: b.ultracode,
       resume_effort: resumeEffort.effort, resume_model: b.resume_model, permission_pick: b.permission_pick,
       permission_mode: b.permission_mode, start_line: null, trust_step: false, ask_first: false, plan_approved: false, pick_hint: null,
     };

@@ -46,7 +46,7 @@ const HEADS: Record<StartHarness, string> = { claude_code: CLAUDE, codex_engine:
 const NOTE = '\nCheck the release notes first.';
 const LABELS = { claude_code: 'Claude · your sign-in', codex_tab: 'Codex · your sign-in' } as const;
 /* With no Codex engine in this shell, the menu names the user's own Codex plainly. */
-const MENU = { claude_code: 'Claude', codex_tab: 'Codex' } as const;
+const MENU = { claude_code: 'Claude · your sign-in', codex_tab: 'Codex' } as const;
 const setupFailed = { ok: false, refusal: { code: 'setup_failed', output: 'npm ci failed', timedOut: false } } as const;
 const started = { ok: true, agent: { sessionId: 'answer-12', workItemId: 'wi_12' } } as const;
 

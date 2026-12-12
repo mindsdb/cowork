@@ -5,11 +5,12 @@ import {
 import type { CodexCheckout, LaunchOptions } from '../../../../shared/factory-launch';
 import { authFetch, BASE } from '../../api';
 
-export function validPick(pick: { harness?: string; model: string | null; effort: string | null; ultracode: boolean; ask_first?: unknown;
+export function validPick(pick: { harness?: string; launch_mode?: unknown; model: string | null; effort: string | null; ultracode: boolean; ask_first?: unknown;
   engine_permission_mode?: EnginePermissionMode | null } | null | undefined): pick is FactoryStartPick {
   if (!pick || (pick.harness !== undefined && !isOneOf(START_HARNESSES, pick.harness))) return false;
   const harness = pick.harness ?? 'claude_code';
   const engine = harness === 'codex_engine';
+  if (pick.launch_mode != null && !(harness === 'claude_code' && (pick.launch_mode === 'own_login' || pick.launch_mode === 'mindshub'))) return false;
   return (pick.model === null || (typeof pick.model === 'string' && MODEL_ID_PATTERN.test(pick.model)))
     && harnessOffers({ harness, effort: pick.effort })
     && typeof pick.ultracode === 'boolean' && (harness === 'claude_code' || !pick.ultracode)
@@ -22,7 +23,7 @@ export type ResolvedStartPrefill = StartPrefill & { prefill: FactoryStartPick & 
 export function validStartPrefill(opening: StartPrefill | null | undefined): opening is ResolvedStartPrefill {
   const pick = opening?.prefill;
   return !!opening && PREFILL_SOURCES.includes(opening.prefill_source) && pick?.mode === 'manual' && validPick(pick)
-    && ((pick.harness === 'claude_code' && pick.launch_mode === 'own_login') || (pick.harness === 'codex_engine' && pick.launch_mode === null
+    && ((pick.harness === 'claude_code' && (pick.launch_mode === 'own_login' || pick.launch_mode === 'mindshub')) || (pick.harness === 'codex_engine' && pick.launch_mode === null
       && (pick.effort === null || CODEX_START_EFFORTS.some(level => level === pick.effort)))
       || (pick.harness === 'codex_tab' && pick.launch_mode === null));
 }
@@ -40,7 +41,7 @@ export function launchHarness(pick: FactoryStartPick, codexCheckouts: readonly C
 /* The picks the menus set, without the permission fields a next-agent ask
    adds from its permission line. */
 export function menuPick(pick: FactoryStartPick): FactoryStartPick {
-  return { ...(pick.harness && { harness: pick.harness }), model: pick.model, effort: pick.effort, ultracode: pick.ultracode };
+  return { ...(pick.harness && { harness: pick.harness }), ...(pick.launch_mode === 'mindshub' && { launch_mode: pick.launch_mode }), model: pick.model, effort: pick.effort, ultracode: pick.ultracode };
 }
 
 /* The pick a Start box start sends. A Claude Code agent the Start box starts
@@ -53,7 +54,8 @@ export function startBoxPick(pick: FactoryStartPick): FactoryStartPick {
 }
 
 export function samePick(a: FactoryStartPick, b: FactoryStartPick): boolean {
-  return (a.harness ?? 'claude_code') === (b.harness ?? 'claude_code') && a.model === b.model && a.effort === b.effort && a.ultracode === b.ultracode
+  return (a.harness ?? 'claude_code') === (b.harness ?? 'claude_code') && (a.launch_mode ?? 'own_login') === (b.launch_mode ?? 'own_login')
+    && a.model === b.model && a.effort === b.effort && a.ultracode === b.ultracode
     && (a.ask_first ?? false) === (b.ask_first ?? false) && (a.engine_permission_mode ?? null) === (b.engine_permission_mode ?? null);
 }
 
