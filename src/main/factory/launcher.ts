@@ -222,7 +222,8 @@ export interface PtyHost {
      epoch, from which the host refuses it the same way. */
   writeWithReceipt(data: string, restore?: RestoreArm, enterBy?: number): Promise<TerminalWriteReceipt>;
   /* The screen as the host's headless mirror renders it once every chunk the
-     host got so far is parsed, or why there is none (claude-screen.ts). */
+     host got so far is parsed and no frame Claude Code draws is open
+     (pty-host-screen.ts), or why there is none (claude-screen.ts). */
   readScreen(): Promise<ScreenRead>;
   /* Updates the host's restore watches. */
   updateRestoreWatch(update: RestoreWatchUpdate): void;
@@ -362,6 +363,12 @@ export interface FactoryLauncherDeps {
   readonly readEditorMode: (request: EditorModeRequest) => Promise<EditorMode>;
   readonly quitting: () => boolean;
   readonly emit: (event: LauncherEvent) => void;
+  /* Called when the session's current tab ended outside a quit or a stop
+     that keeps its row, with `resumable` as ended() computes it, and when
+     End agent ended the agent, with false, once the sidecar recorded the
+     end. The send queue (send-queue.ts) keeps a resumable agent's items and
+     drains the others. A call may repeat for one end. */
+  readonly agentEnded?: (sessionId: string, resumable: boolean) => void;
   /* Called when a `claude` spawns or exits, so the agent-list poll
      (agent-list.ts) starts and stops with them. */
   readonly claudeProcessesChanged?: () => void;
@@ -1252,6 +1259,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     tab.keptForStartAgain = trustStep && cause === 'alone' && current && !quitting;
     tab.info = { ...tab.info, running: false, exitCode, resumable };
     if (current && tab.rowState === 'confirmed' && deps.currentScope() === tab.scope) deps.emit({ type: 'exit', sessionId, exitCode, resumable });
+    if (current && !quitting) deps.agentEnded?.(sessionId, resumable);
     const host = tab.host;
     tab.host = null;
     tab.env = {};
@@ -2172,6 +2180,9 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     if (!recorded.ok && (recorded.status === null || recorded.status >= 500)) recorded = await deps.client.endSession(sessionId, askIds);
     if (!recorded.ok) return { ok: false, reason: recorded.reason };
     endedSessions.add(sessionId);
+    /* The agent can't come back, so its send queue drains before its
+       process stops, whatever state its tab is in. */
+    deps.agentEnded?.(sessionId, false);
     extraFolderNotices.delete(sessionId);
     // The end closed the launch, so the sidecar answers a launch failure still
     // queued for it with 404 at every retry and every later start. It goes,

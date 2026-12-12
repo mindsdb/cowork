@@ -13,7 +13,9 @@ import {
   type TrayWriterHarness,
 } from '../../../../shared/factory-contract';
 import { writesCode, type WorktreeAuthority, type WorktreeCall } from '../../../../shared/factory-worktree';
+import { agentTitle } from '../agents/agentsLabels';
 import type { FactoryAsk } from '../asks/types';
+import type { Translate } from '../inbox/inboxLabels';
 import type { InboxAgent, InboxSnapshot, WatchCause } from '../inbox/inboxModel';
 import { ANCHOR_CONTEXT_MAX, resolveAnchor, type RenderedText, type TextRange } from './anchorResolver';
 
@@ -155,14 +157,16 @@ export type TrayRowAnswer = 'idle' | 'working' | 'needs_you' | 'stopped' | 'no_i
 export type TrayWriterState = TrayRowAnswer | 'paused' | 'restarted' | 'unwatched' | 'unknown';
 
 /* Who Send reaches: no writer, a writer on a harness the tray doesn't send to
-   yet, or the writer with what its state does to a send. `row` is what its
+   yet, or the writer with what its state does to a send. `name` is the name
+   the sidecar gives the writer, its handle, such as build-1, which a send's
+   answer carries too; the tray shows trayAgentName. `row` is what its
    Agents row answers whatever the watch level (rowAnswer), `watchCause` is
    why Cowork watches the writer below full (writerWatchCause), and
    `openAsk` says the writer has an open ask the sidecar holds a send for
    (writerOpenAsk). */
 export type TrayRecipient =
   | { kind: 'none' }
-  | { kind: 'unsupported'; name: string }
+  | { kind: 'unsupported'; sessionId: string; name: string }
   | {
     kind: 'writer';
     sessionId: string;
@@ -176,7 +180,9 @@ export type TrayRecipient =
 
 /* The sidecar's STATE_ANSWERS in cowork/factory/tray.py, by Agents state. The
    sidecar also holds a `working` writer whose ask is still open, which the
-   snapshot's row doesn't show, so writerState reads the open ask beside it. */
+   snapshot's row doesn't show, so writerState reads the open ask beside it.
+   A `stopped` writer, whose turn the user's Stop ended, takes text as an idle
+   one does; `interrupted` and `failed` hold a send until the writer resumes. */
 export const STATE_ANSWERS: Readonly<Record<SessionState, TrayRowAnswer>> = {
   starting: 'no_input_state',
   waiting_on_trust: 'needs_you',
@@ -187,7 +193,7 @@ export const STATE_ANSWERS: Readonly<Record<SessionState, TrayRowAnswer>> = {
   limit_reached: 'no_input_state',
   idle: 'idle',
   stopping: 'no_input_state',
-  stopped: 'stopped',
+  stopped: 'idle',
   interrupted: 'stopped',
   failed: 'stopped',
   done: 'tab_gone',
@@ -264,8 +270,8 @@ export function writerState(session: InboxAgent | null, openAsk = false): TrayWr
 }
 
 /* The rows of a writer whose process runs, which factory-m0 can pause:
-   every row but a stopped, failed, interrupted or ended one, at any watch
-   level. */
+   every row but an interrupted, failed or ended one, at any watch level. A
+   Stopped writer's row reads idle, since its process waits at its prompt. */
 const RUNNING_ROWS: ReadonlySet<TrayRowAnswer> = new Set<TrayRowAnswer>(['idle', 'working', 'needs_you', 'no_input_state']);
 
 /* The writer whose branch's folder the tray reads the authority of: a
@@ -317,7 +323,7 @@ export function trayRecipient(page: PageWriter, listed: TrayWriter | null | unde
   if (!sessionId) return { kind: 'none' };
   const session = writerSession(snapshot, sessionId);
   const name = listed?.agent_name || session?.name || page.label || sessionId;
-  if (listed && !(TRAY_HARNESSES as readonly string[]).includes(listed.harness)) return { kind: 'unsupported', name };
+  if (listed && !(TRAY_HARNESSES as readonly string[]).includes(listed.harness)) return { kind: 'unsupported', sessionId, name };
   const itemTitle = session?.work_item_id
     ? snapshot?.work_items.find(item => item.id === session.work_item_id)?.title ?? null : null;
   const openAsk = writerOpenAsk(snapshot, sessionId);
@@ -325,4 +331,25 @@ export function trayRecipient(page: PageWriter, listed: TrayWriter | null | unde
     kind: 'writer', sessionId, name, state: writerState(session, openAsk), row: rowAnswer(session),
     item: page.workItemTitle || itemTitle || null, watchCause: writerWatchCause(session), openAsk,
   };
+}
+
+/* The name the tray gives an agent: its title, as its tab, its Agents row
+   and End agent's confirm name it (agentTitle), such as "Build", while the
+   Inbox snapshot lists `sessionId`, and else `handle`, the name the sidecar
+   gives it, such as build-1. The title alone doesn't tell two agents of one
+   kind apart: a tab adds its work item's title ("Build · Fix the flaky
+   login test"), and so does the Send menu's line ("The agent on Fix the
+   flaky login test that wrote this page"). A page keeps the writer that
+   made it (writer_session_id in cowork-server's cowork/factory/library.py),
+   so every send from a page goes to that one agent. */
+export function trayAgentName(t: Translate, snapshot: InboxSnapshot | null, sessionId: string | null, handle: string): string {
+  const session = writerSession(snapshot, sessionId);
+  return session ? agentTitle(t, session) : handle;
+}
+
+/* The session of the agent that a send's answer or a return the notes list
+   names by its handle alone: the page's writer's, when the handle is its,
+   and else null. */
+export function handleSession(recipient: TrayRecipient, handle: string): string | null {
+  return recipient.kind !== 'none' && recipient.name === handle ? recipient.sessionId : null;
 }

@@ -4,6 +4,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EndAgentResult, EngineAgentInfo, HostedAgentInfo, ResumeResult, StartAgainRow, TerminalChunk } from '../../../../shared/factory-launch';
+import type { QueuedText, SendQueueSnapshot } from '../../../../shared/factory-send-queue';
 import type { WorktreeAuthority, WorktreeCall } from '../../../../shared/factory-worktree';
 
 vi.mock('../../api', () => ({ authFetch: vi.fn(), BASE: 'http://localhost/api/v1' }));
@@ -73,6 +74,7 @@ vi.mock('./AgentTerminal', async () => {
 import type { FactoryAsk } from '../asks/types';
 import { agent, ask, minutesAgo, workItem, snapshot } from '../inbox/inboxFixtures';
 import type { InboxSnapshot } from '../inbox/inboxModel';
+import { createSendQueueStore, SendQueueStoreProvider } from '../queue/sendQueueStore';
 import { FactoryAgentTab } from './FactoryAgentTab';
 import { agentFolderLine, agentTopLine } from './agentPage';
 
@@ -205,6 +207,66 @@ describe('an agent in the workspace', () => {
     expect(onOpenPage).toHaveBeenCalledExactlyOnceWith({ id: 'pg_plan', title: 'Release plan', projectId: 'p1', line: 9 }, false);
   });
 
+  it('lists what waits for its tab at the foot of its Terminal, oldest first', async () => {
+    const queued = (id: string, text: string): QueuedText => ({
+      kind: 'text', id, sessionId: AGENT.sessionId, agentName: 'Build', box: 'dock', text, reason: 'needs_you',
+      queuedAt: '2026-12-09T10:00:00Z',
+    });
+    const older = 'rec_' + 'a'.repeat(32);
+    const newer = 'rec_' + 'b'.repeat(32);
+    const queue: SendQueueSnapshot = {
+      queues: [
+        { sessionId: AGENT.sessionId, agentName: 'Build', items: [queued(older, 'also log the wait'), queued(newer, 'and the backoff')] },
+        { sessionId: OTHER.sessionId, agentName: 'Review', items: [{ ...queued('rec_' + 'c'.repeat(32), 'not this one'), sessionId: OTHER.sessionId }] },
+      ],
+      returned: [],
+    };
+    const store = createSendQueueStore({
+      type: vi.fn(), act: vi.fn(), snapshot: vi.fn(async () => queue), onChanged: () => () => {},
+    });
+    render(<SendQueueStoreProvider value={store}>
+      <FactoryAgentTab {...props} receipt={AGENT} section="terminal" />
+    </SendQueueStoreProvider>);
+    const list = await screen.findByRole('region', { name: 'Queued for Build:' });
+    const panel = screen.getByRole('tabpanel');
+    expect(panel).toContainElement(list);
+    expect(panel.lastElementChild).toBe(list);
+    /* The Terminal's foot caps the bar at 40% of the panel (send-queue.css). */
+    expect(list).toHaveClass('factory-send-queue', 'factory-send-queue--terminal');
+    /* The panel holds the Terminal's least height and the first item's words
+       and buttons, from its top padding and the bar's margins, and the bar
+       gives way down to them (agent-page.css, sendQueueLayout.test.ts). */
+    expect(panel).toHaveClass('factory-agent-tab__terminal-panel', 'pt-3');
+    expect(panel).not.toHaveClass('min-h-0');
+    expect(list).toHaveClass('mt-2', 'mb-2');
+    expect(list).not.toHaveClass('shrink-0');
+    expect(within(list).getAllByRole('listitem').map(row => row.dataset.queuedId)).toEqual([older, newer]);
+    expect(screen.queryByText('not this one')).toBeNull();
+  });
+
+  it.each([
+    ['a watch cause', agent(AGENT.sessionId, item.id, { watch_level: 'agent_list', watch_cause: 'agent_view_disabled' }),
+      'Waits until Cowork can tell when Build takes input: Claude Code’s agent view is off. Restart Build once that’s fixed, or Send now.'],
+    ['a sidecar restart', agent(AGENT.sessionId, item.id, { watch_level: 'agent_list', watch_cause: 'sidecar_restarted' }),
+      'Waits until Build is idle in its tab with no dialog: Cowork restarted while it ran.'],
+  ] as const)('says at the foot of its Terminal why a no_input_state item waits, with %s', async (_label, row, line) => {
+    const queue: SendQueueSnapshot = {
+      queues: [{ sessionId: AGENT.sessionId, agentName: 'Build', items: [{
+        kind: 'text', id: 'rec_' + 'a'.repeat(32), sessionId: AGENT.sessionId, agentName: 'Build', box: 'dock', text: 'also log the wait',
+        reason: 'no_input_state', queuedAt: '2026-12-09T10:00:00Z',
+      }] }],
+      returned: [],
+    };
+    const store = createSendQueueStore({
+      type: vi.fn(), act: vi.fn(), snapshot: vi.fn(async () => queue), onChanged: () => () => {},
+    });
+    render(<SendQueueStoreProvider value={store}>
+      <FactoryAgentTab {...props} inbox={inboxWith(snapshot({ work_items: [item], sessions: [row] }))} receipt={AGENT} section="terminal" />
+    </SendQueueStoreProvider>);
+    const list = await screen.findByRole('region', { name: 'Queued for Build:' });
+    expect(within(list).getByText(line)).toBeVisible();
+  });
+
   it.each([false, true])('retries an unavailable registry from Terminal when a cached receipt is present: %s', async cached => {
     launch.agents.mockRejectedValueOnce(new Error('offline')).mockResolvedValue([AGENT]);
     render(<FactoryAgentTab {...props} receipt={cached ? AGENT : null} section="terminal" />);
@@ -280,6 +342,10 @@ describe('an agent in the workspace', () => {
     view.rerender(<FactoryAgentTab {...props} receipt={same} />);
     expect(terminal.mounts).toBe(1);
     expect(await screen.findByText('Set up complete')).toBeInTheDocument();
+    /* The panel's floor counts the setup lines' padding, and the lines give
+       way inside it, only as its own child (agent-page.css). */
+    expect(screen.getByText('Set up complete').closest('.factory-agent__lines')?.parentElement)
+      .toHaveClass('factory-agent-tab__terminal-panel');
     view.unmount();
     expect(launch.setVisible.mock.calls).toEqual([[AGENT.sessionId, true], [AGENT.sessionId, false]]);
     expect(launch.endAgent).not.toHaveBeenCalled();
@@ -855,6 +921,8 @@ describe("a hosted Claude Code agent's page", () => {
     /* The card names the agent as its page does, not by its session name. */
     expect(within(ownCard).getByRole('button', { name: 'Build · Fix the flaky login test' })).toBeVisible();
     expect(ownCard.compareDocumentPosition(screen.getByTestId('terminal')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    /* The cards' region gives way to the Terminal's least height (agent-page.css). */
+    expect(ownCard.closest('.factory-agent-tab__cards')).not.toBeNull();
     expect(screen.getByText('Or answer in the Terminal below. The first answer counts.')).toBeVisible();
     /* The Terminal sits right below, so the card offers no Open Terminal. */
     expect(screen.queryByRole('button', { name: 'Open Terminal' })).toBeNull();

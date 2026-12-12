@@ -15,13 +15,23 @@ export type { ScreenBlocker };
  * the same major version as the window's @xterm/xterm) for each hosted
  * Claude Code tab. It writes every output chunk to it before it passes the
  * chunk on, and resizes it with the tab. A read waits until the terminal has
- * parsed every chunk written so far, then snapshotOf takes its visible rows.
+ * parsed every chunk written so far and no frame Claude Code draws is half
+ * done (pty-host-screen.ts), then snapshotOf takes its visible rows.
  *
  * How it reads Claude Code 2.1.337's input area (readInputArea):
  * - The input box is a rule row, the glyph row, the input's other rows, and
  *   a second rule row. A rule row holds `─` across at least half the width,
  *   with at most one label set off by blanks, as the session's name or
- *   "History 28/28" while Up recalls a prompt. The glyph row starts at the
+ *   "History 28/28" while Up recalls a prompt. Claude Code draws the box's
+ *   labeled top rule across the full width, so a narrow screen leaves less
+ *   `─` beside the label: at 29 columns, "coord-general" leaves 14 `─`. When
+ *   no `─` fits before the label, Claude Code cuts the label short with "…"
+ *   and the row starts with the single blank before it. So a labeled row
+ *   that spans the full width, in either form, is the box's top rule when a
+ *   glyph row follows it (isTopRule), and no other rule: a dialog pads each
+ *   of its rows with one blank, so a line of a command or a question in it
+ *   can take the second form, and it must never end a box taller than the
+ *   screen or stand for a rule under one. The glyph row starts at the
  *   first column with the prompt glyph (❯) or the shell glyph (!), then a
  *   space or a no-break space. Each other row of the box is blank or starts
  *   with two blanks. The lowest such box is the input. A dialog that takes
@@ -32,8 +42,16 @@ export type { ScreenBlocker };
  *   more in a 120x32 tab, loses its first rule and its glyph row off the top,
  *   and the mirror keeps no scrollback. When no whole box shows, the first
  *   rule row that every row above it, from the screen's top, reads as a row
- *   of the box (blank, or starting with two blanks) ends a tall box. A box
- *   exactly one row taller than the screen keeps its glyph row on the
+ *   of the box (blank, or starting with two blanks) ends a tall box, but
+ *   only over Claude Code's footer: a row of text under the rule, and every
+ *   row of text there starting with two blanks. The transcript's last rows
+ *   over a dialog that took the box's place read as such a box's rows down
+ *   to the dialog's top rule, and a read of output that doesn't frame its
+ *   draws can come while the dialog draws, with only its first rows under
+ *   the rule or nothing yet. The permission, question and trust dialogs
+ *   start their first row under the rule with one blank; the rewind list
+ *   starts it with two, so while it draws it can still read as a footer. A
+ *   box exactly one row taller than the screen keeps its glyph row on the
  *   screen's first row with no rule over it, so that row may also be the
  *   glyph row. Either way the top rule, and any label on it, is out of
  *   sight, so the glyph counts as unknown and the box reads only as `text`
@@ -113,8 +131,8 @@ export type { ScreenBlocker };
  *   only in the RUNNING_ROW_REACH rows of text over the box. This is the
  *   cold path's only gate, where no hook reaches desktop main's tap.
  * - dialogShows: the pty host's last check right before it writes the
- *   Enter, once its mirror parsed every chunk so far: no input box, as from
- *   a permission dialog's first chunk, or a `dialog` blocker as above.
+ *   Enter, once its mirror parsed every chunk so far and no frame is open
+ *   (pty-host-screen.ts): no input box, or a `dialog` blocker as above.
  *
  * What the screen says of the writer's turn (readScreenTurn), for the send's
  * screen read (TraySendRequest.screen), only on a positive sign:
@@ -215,6 +233,11 @@ const SHELL_GLYPH = '!';
 /* A rule row: `─` across the row, with at most one label set off by blanks,
    such as the session's name or "History 28/28" while Up recalls a prompt. */
 const RULE = /^─+(?: ([^─]+) ─+)?$/u;
+/* The box's labeled top rule as Claude Code draws it across the full width
+   (isTopRule): `─`, the label set off by blanks, and `─`, or with no `─`
+   before the label, one blank, the label, a blank and `─`. A row of the box
+   starts with two blanks, so it never takes the second form. */
+const LABELED_TOP_RULE = /^(?:─+ ([^─]+) ─+| (\S[^─]*) ─+)$/u;
 const GLYPH_GAP = /^[ \u00a0]$/u;
 const INDENT = /^[ \u00a0]{2}/u;
 const TRAILING_BLANKS = /[\s\u00a0]+$/u;
@@ -379,8 +402,21 @@ function shown(row: ScreenRow, from: number, dim = false): string {
   return out.replace(TRAILING_BLANKS, '');
 }
 
+/* A top rule's label, or null when the row has none. */
+function ruleLabel(text: string): string | null {
+  const rule = RULE.exec(text) ?? LABELED_TOP_RULE.exec(text);
+  return (rule?.[1] ?? rule?.[2])?.trim() ?? null;
+}
+
 function isRule(text: string, cols: number): boolean {
   return RULE.test(text) && [...text].filter((ch) => ch === '─').length * 2 >= cols;
+}
+
+/* The box's top rule: a rule row, or a labeled one that spans the full
+   width (LABELED_TOP_RULE), as Claude Code draws it on a narrow screen or
+   for a long name. findInputBox asks it only of the row over a glyph row. */
+function isTopRule(text: string, cols: number): boolean {
+  return isRule(text, cols) || (LABELED_TOP_RULE.test(text) && [...text].length === cols);
 }
 
 /* A row's text as `plain` gives it, from a terminal line's text. */
@@ -414,7 +450,7 @@ function areaOf(screen: ScreenSnapshot, texts: readonly string[], first: number,
   while (last > bottom && texts[last] === '') last -= 1;
   return {
     glyph,
-    label: glyph === null ? null : (RULE.exec(texts[first - 1])?.[1]?.trim() ?? null),
+    label: glyph === null ? null : ruleLabel(texts[first - 1]),
     text: box.map((row) => shown(row, 2)).join('\n').trim(),
     drawn: box.map((row) => shown(row, 2, true)).join('\n').trim(),
     above: texts.slice(0, Math.max(0, first - 1)),
@@ -424,20 +460,34 @@ function areaOf(screen: ScreenSnapshot, texts: readonly string[], first: number,
 
 /* The rule row that ends a box taller than the screen: the first rule row
    that every row above it reads as a row of the box, with text in one of
-   them. Null when there is none. The screen's first row may be the box's
-   glyph row, as when a box exactly fills the screen, but only over a footer:
-   a prompt entry of the transcript there, over a dialog Claude Code drew in
-   the box's place, reads the same down to the dialog's rule. */
+   them, over the footer's rows (footerShows). Null when there is none. The
+   screen's first row may be the box's glyph row, as when a box exactly
+   fills the screen, but only over a footer that shows no dialog's row
+   either (underFooter): a prompt entry of the transcript there, over a
+   dialog Claude Code drew in the box's place, reads the same down to the
+   dialog's rule. */
 function tallBoxEnd(texts: readonly string[], cols: number): number | null {
   for (let y = 0; y < texts.length; y += 1) {
     if (isRule(texts[y], cols)) {
       if (!texts.slice(0, y).some((row) => row !== '')) return null;
-      return !isGlyphRow(texts[0]) || underFooter(texts.slice(y + 1)) ? y : null;
+      const below = texts.slice(y + 1);
+      return footerShows(below) && (!isGlyphRow(texts[0]) || underFooter(below)) ? y : null;
     }
     if (y === 0 && isGlyphRow(texts[0])) continue;
     if (texts[y] !== '' && !INDENT.test(texts[y])) return null;
   }
   return null;
+}
+
+/* Whether the rows under a tall box's rule show Claude Code's footer: a row
+   of text, and every row of text starting with two blanks, as the footer's
+   hints, its notices, a status line and the @ file list do. The
+   permission, question and trust dialogs start their first row under their
+   rule with one blank, and while a dialog's first rows draw nothing may show
+   under its rule yet. */
+function footerShows(below: readonly string[]): boolean {
+  const rows = below.filter((row) => row !== '');
+  return rows.length > 0 && rows.every((row) => INDENT.test(row));
 }
 
 /* Whether the rows under a box's rule read as its footer alone: no row of a
@@ -460,7 +510,7 @@ export interface InputBoxRows {
    module header's rules, or null when the screen shows none. */
 export function findInputBox(texts: readonly string[], cols: number): InputBoxRows | null {
   for (let top = texts.length - 2; top >= 0; top -= 1) {
-    if (!isRule(texts[top], cols)) continue;
+    if (!isTopRule(texts[top], cols)) continue;
     const bottom = boxEnd(texts, top, cols);
     if (bottom === null) continue;
     return { first: top + 1, bottom, glyph: [...texts[top + 1]][0] };
@@ -827,7 +877,7 @@ export function historyKeyTakesQueued(texts: readonly string[], cols: number): b
 export function boxFrameOf(texts: readonly string[], cols: number, boxText: (box: InputBoxRows) => string): BoxFrame | null {
   const box = findInputBox(texts, cols);
   if (!box) return null;
-  const label = box.glyph === null ? null : (RULE.exec(texts[box.first - 1])?.[1]?.trim() ?? null);
+  const label = box.glyph === null ? null : ruleLabel(texts[box.first - 1]);
   const above = rowsOverBox(texts, box);
   return {
     skeleton: skeletonOf(boxText(box)),

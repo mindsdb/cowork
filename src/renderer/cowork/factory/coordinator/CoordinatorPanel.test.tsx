@@ -3,13 +3,17 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FactoryCoordinator, FactoryCoordinatorStart } from '../../../../shared/factory-contract';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
+import type { FactorySendQueueBridge, ReturnedText, SendHoldReason, SendQueueSnapshot } from '../../../../shared/factory-send-queue';
 import { HubUsageContext, type HubUsageContextValue } from '../../lib/hubUsageContext';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
 import { readCloseCheck } from '../agents/agentsRequests';
 import type { FactoryAsk } from '../asks/types';
 import { useFactoryAsks } from '../asks/useFactoryAsks';
-import { ask } from '../inbox/inboxFixtures';
+import { agent, ask, snapshot } from '../inbox/inboxFixtures';
+import type { InboxSnapshot } from '../inbox/inboxModel';
 import { useFactoryInbox } from '../inbox/useFactoryInbox';
+import { createSendQueueStore, SendQueueStoreProvider } from '../queue/sendQueueStore';
+import { __resetDraftsForTests, setDraft } from '../../lib/draftStore';
 import { StartRequestError } from '../start/startRequest';
 import { readCoordinator, startCoordinator, type CoordinatorStartAnswer } from './coordinatorApi';
 import { CoordinatorPanel, type CoordinatorPanelProps } from './CoordinatorPanel';
@@ -56,6 +60,64 @@ const props: CoordinatorPanelProps = {
 let asksState: { asks: FactoryAsk[]; error: boolean };
 let storeMoved: (() => void) | undefined;
 
+const REC = 'rec_' + 'a'.repeat(32);
+const settle = () => act(() => new Promise<void>(resolve => { setTimeout(resolve, 0); }));
+
+/* Desktop main's send queue as a test drives it: `push` hands the window a
+   new snapshot, as main does after each change. */
+function fakeQueue(initial: SendQueueSnapshot = { queues: [], returned: [] }) {
+  let listener: ((snapshot: SendQueueSnapshot) => void) | null = null;
+  const bridge = {
+    type: vi.fn<FactorySendQueueBridge['type']>(),
+    act: vi.fn<FactorySendQueueBridge['act']>(),
+    snapshot: vi.fn(async () => initial),
+    onChanged: (next: (snapshot: SendQueueSnapshot) => void) => {
+      listener = next;
+      return () => { listener = null; };
+    },
+  };
+  return {
+    bridge, store: createSendQueueStore(bridge),
+    push: async (snapshot: SendQueueSnapshot) => {
+      act(() => { listener?.(snapshot); });
+      await settle();
+    },
+  };
+}
+
+function renderWith(queue: ReturnType<typeof fakeQueue>) {
+  return render(<SendQueueStoreProvider value={queue.store}><CoordinatorPanel {...props} /></SendQueueStoreProvider>);
+}
+
+function queuedSnapshot(reason: SendHoldReason = 'needs_you'): SendQueueSnapshot {
+  return {
+    queues: [{ sessionId: 'coord-1', agentName: 'Coordinator', items: [{
+      kind: 'text', id: REC, sessionId: 'coord-1', agentName: 'Coordinator', box: 'dock', text: 'also log the wait', reason,
+      queuedAt: '2026-12-09T10:00:00Z',
+    }] }],
+    returned: [],
+  };
+}
+
+/* The asks' stream, with `inbox` as the Inbox snapshot it holds. */
+function withInbox(inbox: InboxSnapshot) {
+  vi.mocked(useFactoryAsks).mockImplementation((_store, options) => {
+    storeMoved = options?.onStoreMoved;
+    return { ...asksState, loading: false, answer: vi.fn(), undoRuleSave: vi.fn(), snapshot: inbox, syncedAt: null, fileRead: 0,
+      retry: vi.fn(), followUsage: vi.fn(() => () => {}) };
+  });
+}
+
+function returned(more: Partial<ReturnedText> = {}): ReturnedText {
+  return {
+    id: REC, sessionId: 'coord-1', agentName: 'Coordinator', box: 'dock', text: 'also log the wait', cause: 'removed_by_user',
+    returnedAt: '2026-12-09T10:05:00Z', ...more,
+  };
+}
+
+/* The line under the panel's box. */
+const footLine = () => screen.getByRole('complementary', { name: 'Coordinator' }).querySelector('footer [role="status"]:last-child');
+
 const cardTitle = () => screen.queryByRole('heading', { name: 'Start a coordinator for alpha?' });
 const startButton = () => screen.getByRole('button', { name: 'Start the coordinator' });
 const send = () => screen.getByRole('button', { name: 'Send' });
@@ -64,6 +126,7 @@ const box = () => screen.getByPlaceholderText('Ask the coordinator');
 beforeEach(() => {
   vi.resetAllMocks();
   sessionStorage.clear();
+  __resetDraftsForTests();
   host.supportsHostedClaude.mockReturnValue(true);
   host.preflight.mockResolvedValue([]);
   host.projectChecks.mockResolvedValue([]);
@@ -455,21 +518,286 @@ describe('with a running coordinator', () => {
     await waitFor(() => expect(readCoordinator).toHaveBeenCalledTimes(2));
   });
 
-  it('takes typing but keeps Send off, points to its session, and sends nothing', async () => {
+  it('types Send into its tab through the send queue, empties the box, and says how it went', async () => {
     vi.mocked(readCoordinator).mockResolvedValue(running);
-    render(<CoordinatorPanel {...props} />);
+    const queue = fakeQueue();
+    queue.bridge.type.mockResolvedValue({ kind: 'typed', id: REC, agentName: 'alpha coordinator', state: 'next_step' });
+    renderWith(queue);
     expect(await screen.findByText('No messages yet.')).toBeVisible();
     expect(screen.getByText('Working')).toBeVisible();
-    await userEvent.type(box(), 'What is blocked?{Enter}');
-    expect(box()).toHaveValue('What is blocked?');
-    expect(send()).toBeDisabled();
+    expect(screen.queryByRole('note')).toBeNull();
+    await userEvent.type(box(), 'What is blocked?');
     await userEvent.click(send());
-    expect(screen.getByRole('note')).toHaveTextContent('To talk to the coordinator, use Open its session.');
+    await settle();
+    expect(queue.bridge.type).toHaveBeenCalledExactlyOnceWith({ sessionId: 'coord-1', box: 'dock', text: 'What is blocked?' });
+    expect(box()).toHaveValue('');
+    expect(footLine()).toHaveTextContent('Coordinator reads it at its next step');
     expect(screen.getByRole('button', { name: 'Agents Claude · your sign-in' })).toBeDisabled();
     expect(startCoordinator).not.toHaveBeenCalled();
     expect(host.launch).not.toHaveBeenCalled();
-    /* Nothing types into the coordinator's Terminal. */
+    /* Desktop main types it; the panel writes nothing to the pty itself. */
     expect(host.write).not.toHaveBeenCalled();
+  });
+
+  it('lists a queued send with its line, and empties the box', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    const queue = fakeQueue();
+    queue.bridge.type.mockResolvedValue({ kind: 'queued', id: REC, agentName: 'Coordinator', reason: 'needs_you' });
+    renderWith(queue);
+    await userEvent.type(await screen.findByPlaceholderText('Ask the coordinator'), 'also log the wait');
+    await userEvent.click(send());
+    await queue.push(queuedSnapshot());
+    expect(box()).toHaveValue('');
+    const list = screen.getByRole('region', { name: 'Queued for Coordinator:' });
+    expect(within(list).getByText('also log the wait')).toBeVisible();
+    expect(within(list).getByText('Waits for your answer in Coordinator.')).toBeVisible();
+    expect(within(list).getByRole('button', { name: 'Send now' })).toBeDisabled();
+  });
+
+  /* Desktop main types a send to a Codex tab mid-turn with no ask open at
+     once, as to a Claude Code one: the agent reads it at its next step, and
+     nothing waits in its queue. */
+  it('says a Codex tab coordinator mid-turn with no ask open reads the text at its next step, and lists nothing queued', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    withInbox(snapshot({ sessions: [agent('coord-1', null, {
+      name: 'alpha coordinator', flow_agent: 'coordinator', harness: 'codex_tab', state: 'working', group: 'working',
+    })] }));
+    const queue = fakeQueue();
+    queue.bridge.type.mockResolvedValue({ kind: 'typed', id: REC, agentName: 'alpha coordinator', state: 'next_step' });
+    renderWith(queue);
+    await userEvent.type(await screen.findByPlaceholderText('Ask the coordinator'), 'What is blocked?');
+    await userEvent.click(send());
+    await settle();
+    expect(queue.bridge.type).toHaveBeenCalledExactlyOnceWith({ sessionId: 'coord-1', box: 'dock', text: 'What is blocked?' });
+    expect(box()).toHaveValue('');
+    expect(footLine()).toHaveTextContent('Coordinator reads it at its next step');
+    expect(footLine()).not.toHaveTextContent(/queue/i);
+    expect(screen.queryByRole('region', { name: /^Queued for/ })).toBeNull();
+    expect(screen.queryByText('What is blocked?')).toBeNull();
+  });
+
+  /* Below full watch the text may wait until the user acts, so its line
+     names the coordinator row's watch cause. */
+  it.each([
+    ['a watch cause', { watch_level: 'agent_list', watch_cause: 'no_hooks' }, 'Waits until Cowork can tell when Coordinator takes '
+      + 'input: Cowork’s hooks don’t reach it. Restart Coordinator once that’s fixed, or Send now.'],
+    ['a sidecar restart', { watch_level: 'none', watch_cause: 'sidecar_restarted' },
+      'Waits until Coordinator is idle in its tab with no dialog: Cowork restarted while it ran.'],
+  ] as const)('says why a queued text waits for its coordinator, with %s', async (_label, fields, line) => {
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    withInbox(snapshot({ sessions: [agent('coord-1', null, { name: 'alpha coordinator', flow_agent: 'coordinator', ...fields })] }));
+    renderWith(fakeQueue(queuedSnapshot('no_input_state')));
+    const list = await screen.findByRole('region', { name: 'Queued for Coordinator:' });
+    expect(within(list).getByText(line)).toBeVisible();
+    expect(within(list).getByRole('button', { name: 'Send now' })).toBeEnabled();
+  });
+
+  /* Desktop main names the coordinator by its handle, as the sidecar's
+     session row does. Its queue names it as its tab, its Agents row and
+     the command refusal do. */
+  it('names the coordinator in its queue as its tab does, not by its handle', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    withInbox(snapshot({ sessions: [agent('coord-1', null, { name: 'coord-general', flow_agent: 'coordinator' })] }));
+    const handle = queuedSnapshot();
+    renderWith(fakeQueue({ ...handle, queues: handle.queues.map(view => ({
+      ...view, agentName: 'coord-general', items: view.items.map(item => ({ ...item, agentName: 'coord-general' })),
+    })) }));
+    const list = await screen.findByRole('region', { name: 'Queued for Coordinator:' });
+    expect(within(list).getByText('Waits for your answer in Coordinator.')).toBeVisible();
+    expect(screen.queryByText(/coord-general/)).toBeNull();
+  });
+
+  it('keeps a command in the box, with the line that says where to type it', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    const queue = fakeQueue();
+    queue.bridge.type.mockResolvedValue({ kind: 'refused', refusal: 'command' });
+    renderWith(queue);
+    await userEvent.type(await screen.findByPlaceholderText('Ask the coordinator'), '/compact');
+    await userEvent.click(send());
+    await settle();
+    expect(queue.bridge.type).toHaveBeenCalledOnce();
+    expect(box()).toHaveValue('/compact');
+    expect(footLine()).toHaveTextContent('Cowork doesn’t type a command. Type it in Coordinator’s Terminal.');
+  });
+
+  it('keeps the text in the box when desktop main can’t be reached', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    const queue = fakeQueue();
+    queue.bridge.type.mockRejectedValue(new Error('no handler'));
+    renderWith(queue);
+    await userEvent.type(await screen.findByPlaceholderText('Ask the coordinator'), 'What is blocked?');
+    await userEvent.click(send());
+    await settle();
+    expect(box()).toHaveValue('What is blocked?');
+    expect(footLine()).toHaveTextContent('Cowork couldn’t reach Coordinator’s queue. Try again in a moment.');
+  });
+
+  /* Some of the words may sit in the coordinator's input, so the line says
+     how to clear it before sending again. */
+  it('keeps the text in the box, with its line, when the typing stopped after Cowork’s first key', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    const queue = fakeQueue();
+    queue.bridge.type.mockResolvedValue({ kind: 'failed', failure: 'not_delivered' });
+    renderWith(queue);
+    await userEvent.type(await screen.findByPlaceholderText('Ask the coordinator'), 'What is blocked?');
+    await userEvent.click(send());
+    await settle();
+    expect(queue.bridge.type).toHaveBeenCalledOnce();
+    expect(box()).toHaveValue('What is blocked?');
+    expect(footLine()).toHaveTextContent(
+      'Not sent: Coordinator was stopped while Cowork typed, and some of these words may be in its input. There, press Ctrl+U until it’s empty, then send this again.',
+    );
+    expect(queue.bridge.act).not.toHaveBeenCalled();
+  });
+
+  it('puts a queued text the typing stopped after Cowork’s first key back in the box once, with its line', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    const queue = fakeQueue();
+    queue.bridge.act.mockResolvedValue({ kind: 'taken' });
+    renderWith(queue);
+    await screen.findByText('No messages yet.');
+    const back = returned({ agentName: 'alpha coordinator', cause: 'not_delivered' });
+    await queue.push({ queues: [], returned: [back] });
+    await queue.push({ queues: [], returned: [back] });
+    expect(box()).toHaveValue('also log the wait');
+    expect(footLine()).toHaveTextContent(
+      'Not sent: Coordinator was stopped while Cowork typed, and some of these words may be in its input. There, press Ctrl+U until it’s empty, then send this again.',
+    );
+    expect(queue.bridge.act).toHaveBeenCalledExactlyOnceWith({ action: 'take_returned', id: REC });
+  });
+
+  it('puts text that came back after the draft, once, with its line, and takes it', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    const queue = fakeQueue();
+    queue.bridge.act.mockResolvedValue({ kind: 'taken' });
+    renderWith(queue);
+    await userEvent.type(await screen.findByPlaceholderText('Ask the coordinator'), 'Draft');
+    const back = returned({ cause: 'restarted' });
+    await queue.push({ queues: [], returned: [back] });
+    expect(box()).toHaveValue('Draft\nalso log the wait');
+    expect(footLine()).toHaveTextContent('Cowork restarted before this was sent.');
+    expect(queue.bridge.act).toHaveBeenCalledExactlyOnceWith({ action: 'take_returned', id: REC });
+    /* A push that still lists it, before main dropped it, adds nothing. */
+    await queue.push({ queues: [], returned: [back] });
+    expect(box()).toHaveValue('Draft\nalso log the wait');
+    expect(queue.bridge.act).toHaveBeenCalledOnce();
+  });
+
+  /* A quit while a send typed leaves its words both in the box's saved draft
+     and in the restart return: they show once. */
+  it.each([
+    ['the whole draft', 'also log the wait', 'also log the wait'],
+    ['a line of the draft', 'Draft\nalso log the wait \n', 'Draft\nalso log the wait \n'],
+    ['only inside a longer line, so it is added', 'also log the wait twice', 'also log the wait twice\nalso log the wait'],
+  ])('takes text that came back with words that are %s, and adds them only once', async (_name, draft, after) => {
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    setDraft(JSON.stringify(['factory-coordinator', props.storeKey, props.projectId]), draft);
+    const queue = fakeQueue();
+    queue.bridge.act.mockResolvedValue({ kind: 'taken' });
+    renderWith(queue);
+    await screen.findByText('No messages yet.');
+    expect(box()).toHaveValue(draft);
+    await queue.push({ queues: [], returned: [returned({ cause: 'restarted' })] });
+    expect(box()).toHaveValue(after);
+    expect(footLine()).toHaveTextContent('Cowork restarted before this was sent.');
+    expect(queue.bridge.act).toHaveBeenCalledExactlyOnceWith({ action: 'take_returned', id: REC });
+  });
+
+  it('takes text that waited while the panel was closed when it opens', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    const queue = fakeQueue({ queues: [], returned: [returned({ cause: 'switched_accounts' })] });
+    renderWith(queue);
+    expect(await screen.findByText('Cowork switched accounts before this was sent.')).toBeVisible();
+    expect(box()).toHaveValue('also log the wait');
+  });
+
+  it("takes an ended coordinator's text of this project, and leaves another project's", async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    withInbox(snapshot({ sessions: [
+      agent('old-coord', null, { flow_agent: 'coordinator', project_id: 'p1' }),
+      agent('far-coord', null, { flow_agent: 'coordinator', project_id: 'p2' }),
+    ] }));
+    const queue = fakeQueue();
+    renderWith(queue);
+    await screen.findByText('No messages yet.');
+    await queue.push({ queues: [], returned: [
+      returned({ id: 'rec_' + 'c'.repeat(32), sessionId: 'far-coord', text: 'not here' }),
+      returned({ sessionId: 'old-coord', agentName: 'alpha coordinator', cause: 'agent_ended' }),
+    ] });
+    expect(box()).toHaveValue('also log the wait');
+    expect(footLine()).toHaveTextContent('Coordinator ended before this was sent.');
+  });
+
+  /* Text for a coordinator this store's Inbox doesn't list comes here only
+     when desktop main names it as this store's, so another account's or
+     organization's words never land in this box. */
+  it('leaves text for a coordinator the Inbox doesn’t list unless desktop main names it this store’s', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    withInbox(snapshot({ sessions: [] }));
+    const queue = fakeQueue();
+    queue.bridge.act.mockResolvedValue({ kind: 'taken' });
+    renderWith(queue);
+    await screen.findByText('No messages yet.');
+    const elsewhere = { sessionId: 'gone-coord', agentName: 'beta coordinator', cause: 'switched_accounts' } as const;
+    await queue.push({ queues: [], returned: [returned({ ...elsewhere, text: 'rotate the staging key' })], scope: 'store-b' });
+    await queue.push({ queues: [], returned: [returned({ ...elsewhere, text: 'rotate the staging key', scope: 'store-a' })], scope: 'store-b' });
+    await queue.push({ queues: [], returned: [returned({ ...elsewhere, text: 'rotate the staging key', scope: null })], scope: null });
+    expect(box()).toHaveValue('');
+    expect(queue.bridge.act).not.toHaveBeenCalled();
+    await queue.push({ queues: [], returned: [returned({ ...elsewhere, cause: 'not_delivered', scope: 'store-b' })], scope: 'store-b' });
+    expect(box()).toHaveValue('also log the wait');
+    expect(queue.bridge.act).toHaveBeenCalledExactlyOnceWith({ action: 'take_returned', id: REC });
+  });
+
+  /* Only the sent words leave the box once the send went through: what the
+     user typed meanwhile stays. */
+  it('holds text that comes back to the box until the send on its way settles, so the box keeps it', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    const queue = fakeQueue();
+    queue.bridge.act.mockResolvedValue({ kind: 'taken' });
+    let answer: (outcome: Awaited<ReturnType<FactorySendQueueBridge['type']>>) => void = () => {};
+    queue.bridge.type.mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
+    renderWith(queue);
+    await userEvent.type(await screen.findByPlaceholderText('Ask the coordinator'), 'What is blocked?');
+    await userEvent.click(send());
+    await queue.push({ queues: [], returned: [returned({ cause: 'switched_accounts' })] });
+    expect(queue.bridge.act).not.toHaveBeenCalled();
+    await act(async () => { answer({ kind: 'queued', id: 'rec_' + 'b'.repeat(32), agentName: 'Coordinator', reason: 'needs_you' }); });
+    await settle();
+    expect(queue.bridge.act).toHaveBeenCalledExactlyOnceWith({ action: 'take_returned', id: REC });
+    expect(box()).toHaveValue('also log the wait');
+  });
+
+  it('types once on a second Enter while the send is on its way', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    const queue = fakeQueue();
+    let answer: (outcome: Awaited<ReturnType<FactorySendQueueBridge['type']>>) => void = () => {};
+    queue.bridge.type.mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
+    renderWith(queue);
+    await userEvent.type(await screen.findByPlaceholderText('Ask the coordinator'), 'What is blocked?');
+    fireEvent.keyDown(box(), { key: 'Enter' });
+    fireEvent.keyDown(box(), { key: 'Enter' });
+    await userEvent.type(box(), '{Enter}');
+    expect(queue.bridge.type).toHaveBeenCalledOnce();
+    await act(async () => { answer({ kind: 'typed', id: REC, agentName: 'alpha coordinator', state: 'typed' }); });
+    await settle();
+    expect(queue.bridge.type).toHaveBeenCalledExactlyOnceWith({ sessionId: 'coord-1', box: 'dock', text: 'What is blocked?' });
+    expect(box()).toHaveValue('');
+  });
+
+  it('puts a removed queued text back in the box with its line', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    const queue = fakeQueue(queuedSnapshot());
+    queue.bridge.act.mockImplementation(async action => (action.action === 'remove'
+      ? { kind: 'removed', text: 'also log the wait' } : { kind: 'taken' }));
+    renderWith(queue);
+    const list = await screen.findByRole('region', { name: 'Queued for Coordinator:' });
+    await userEvent.click(within(list).getByRole('button', { name: 'Remove' }));
+    await queue.push({ queues: [], returned: [] });
+    expect(box()).toHaveValue('also log the wait');
+    expect(footLine()).toHaveTextContent('Removed from the queue. Your text is back in the box.');
+    expect(screen.queryByRole('region', { name: 'Queued for Coordinator:' })).toBeNull();
+    expect(queue.bridge.act.mock.calls).toEqual([[{ action: 'remove', id: REC }], [{ action: 'take_returned', id: REC }]]);
   });
 
   it("draws no usage bar over its composer, even with the chat's free allowance nearly gone", async () => {

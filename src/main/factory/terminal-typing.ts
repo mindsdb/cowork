@@ -258,7 +258,15 @@ function chunksOf(parts: readonly TrayPart[], harness: TypingHarness): Chunk[] {
    Claude Code submits it (submittedText), since it drops characters such as
    U+200B at submit, which would otherwise hide a `/` or `!` behind them. */
 function refusal(chunks: readonly Chunk[]): 'empty' | 'command' | null {
-  const start = submittedText(chunks.map((chunk) => chunk.text).join('')).replace(LEADING_BLANKS, '');
+  return messageRefusal(chunks.map((chunk) => chunk.text).join(''));
+}
+
+/* Why a message's text can't be typed, by the rule above: `empty` when it
+   holds nothing as Claude Code submits it, and `command` when its first
+   non-blank character is `!` or `/`. The send queue (send-queue.ts) refuses
+   such a text send before it records it. */
+export function messageRefusal(text: string): 'empty' | 'command' | null {
+  const start = submittedText(text).replace(LEADING_BLANKS, '');
   if (!start) return 'empty';
   return start[0] === '!' || start[0] === '/' ? 'command' : null;
 }

@@ -801,20 +801,20 @@
       "idleNoItem": "El agente que escribió esta página. Está inactivo, así que tus notas van a su entrada.",
       "working": "El agente de {item} que escribió esta página · trabajando: las lee en su siguiente paso",
       "workingNoItem": "El agente que escribió esta página · trabajando: las lee en su siguiente paso",
-      "needs_you": "El agente de {item} que escribió esta página · te necesita: tus notas se quedan en la bandeja",
-      "needs_youNoItem": "El agente que escribió esta página · te necesita: tus notas se quedan en la bandeja",
-      "stopped": "El agente de {item} que escribió esta página · detenido: tus notas se quedan en la bandeja",
-      "stoppedNoItem": "El agente que escribió esta página · detenido: tus notas se quedan en la bandeja",
-      "no_input_state": "El agente de {item} que escribió esta página · no puede recibir entradas ahora: tus notas se quedan en la bandeja",
-      "no_input_stateNoItem": "El agente que escribió esta página · no puede recibir entradas ahora: tus notas se quedan en la bandeja",
-      "tab_gone": "El agente de {item} que escribió esta página · su terminal se cerró: tus notas se quedan en la bandeja",
-      "tab_goneNoItem": "El agente que escribió esta página · su terminal se cerró: tus notas se quedan en la bandeja",
-      "paused": "El agente de {item} que escribió esta página · en pausa sin la carpeta de su rama: tus notas se quedan en la bandeja",
-      "pausedNoItem": "El agente que escribió esta página · en pausa sin la carpeta de su rama: tus notas se quedan en la bandeja",
-      "restarted": "El agente de {item} que escribió esta página · Cowork se reinició mientras se ejecutaba: tus notas entran solo si su pestaña lo muestra inactivo; si no, se quedan en la bandeja",
-      "restartedNoItem": "El agente que escribió esta página · Cowork se reinició mientras se ejecutaba: tus notas entran solo si su pestaña lo muestra inactivo; si no, se quedan en la bandeja",
-      "unwatched": "El agente de {item} que escribió esta página · Cowork no sabe cuándo recibe entradas: tus notas se quedan en la bandeja",
-      "unwatchedNoItem": "El agente que escribió esta página · Cowork no sabe cuándo recibe entradas: tus notas se quedan en la bandeja",
+      "needs_you": "El agente de {item} que escribió esta página · te necesita: tus notas esperan en su cola hasta que respondas",
+      "needs_youNoItem": "El agente que escribió esta página · te necesita: tus notas esperan en su cola hasta que respondas",
+      "stopped": "El agente de {item} que escribió esta página · detenido hasta que se reanude: tus notas esperan en su cola",
+      "stoppedNoItem": "El agente que escribió esta página · detenido hasta que se reanude: tus notas esperan en su cola",
+      "no_input_state": "El agente de {item} que escribió esta página · no puede recibir entradas ahora: tus notas esperan en su cola",
+      "no_input_stateNoItem": "El agente que escribió esta página · no puede recibir entradas ahora: tus notas esperan en su cola",
+      "tab_gone": "El agente de {item} que escribió esta página · su terminal ya no está: tus notas se quedan en la bandeja",
+      "tab_goneNoItem": "El agente que escribió esta página · su terminal ya no está: tus notas se quedan en la bandeja",
+      "paused": "El agente de {item} que escribió esta página · en pausa sin la carpeta de su rama: tus notas esperan en su cola",
+      "pausedNoItem": "El agente que escribió esta página · en pausa sin la carpeta de su rama: tus notas esperan en su cola",
+      "restarted": "El agente de {item} que escribió esta página · Cowork se reinició mientras se ejecutaba: tus notas entran solo si su pestaña lo muestra inactivo; si no, esperan en su cola",
+      "restartedNoItem": "El agente que escribió esta página · Cowork se reinició mientras se ejecutaba: tus notas entran solo si su pestaña lo muestra inactivo; si no, esperan en su cola",
+      "unwatched": "El agente de {item} que escribió esta página · Cowork no sabe cuándo recibe entradas: tus notas esperan en su cola",
+      "unwatchedNoItem": "El agente que escribió esta página · Cowork no sabe cuándo recibe entradas: tus notas esperan en su cola",
       "unknown": "El agente de {item} que escribió esta página.",
       "unknownNoItem": "El agente que escribió esta página.",
       "none": "sin autor: escribiste tú esta página",
@@ -826,7 +826,7 @@
       "input_not_clear": "No enviado: en {agent}, cierra menús y diálogos, pulsa Ctrl+U al menos una vez y hasta vaciar la entrada, luego un Retroceso, y envía un mensaje. En vim, tras G y A, todo en modo de inserción. Luego reenvía tus notas.",
       "stopped": "No enviado: {agent} está detenido",
       "no_input_state": "No enviado: {agent} no puede recibir entradas ahora. Puede estar iniciándose, deteniéndose, ocupado o en un límite de uso. Reenvía tus notas cuando esté inactivo.",
-      "tab_gone": "No enviado: el terminal de {agent} se cerró",
+      "tab_gone": "No enviado: el terminal de {agent} ya no está",
       "not_delivered": "Puede que {agent} no haya leído el mensaje de Cowork: su sesión terminó o se reinició antes, o Cowork perdió el rastro del envío. Mira primero su pestaña, si sigue abierta, y reenvía tus notas solo si el mensaje no está.",
       "taken_back": "Puede que {agent} no haya leído el mensaje de Cowork: volvió a la entrada, o el turno se detuvo antes de que {agent} actuara. Tus notas están otra vez en la bandeja.",
       "stale_passage": "No enviado: la página cambió desde que anotaste algunos pasajes. Revisa las notas marcadas y vuelve a enviar.",
@@ -837,7 +837,10 @@
       "writer_paused": "No enviado: {agent} no recibe entradas hasta que Cowork confirme que tiene la carpeta de su rama. En su pestaña, pulsa Reanudar agente si aparece, o espera a que se reconecte. Luego reenvía tus notas.",
       "taken_back_by_user": "Recuperaste estas notas de {agent}. Si {agent} ya leyó el mensaje de Cowork, puede recibirlas dos veces.",
       "stopped_by_hook": "Un hook tuyo detuvo a {agent} antes de que respondiera. Aún tiene el mensaje de Cowork y puede actuar sobre estas notas, que volvieron a la bandeja. Si las reenvías, puede recibirlas dos veces.",
-      "open_sends_limit": "No enviado: {agent} tiene demasiados envíos abiertos. En la pestaña Enviados de las páginas desde las que los enviaste, pulsa Resolver o Devolver a la bandeja en algunos y luego reenvía tus notas."
+      "open_sends_limit": "No enviado: {agent} tiene demasiados envíos abiertos. En la pestaña Enviados de las páginas desde las que los enviaste, pulsa Resolver o Devolver a la bandeja en algunos y luego reenvía tus notas.",
+      "removed_by_user": "Quitado de la cola. Tus notas han vuelto a la bandeja.",
+      "restarted": "Cowork se reinició antes de enviar esto.",
+      "switched_accounts": "Cowork cambió de cuenta antes de enviar esto."
     },
     "screen": {
       "menuOrDialog": "No enviado: Cowork vio un menú o un diálogo en la pestaña de {agent}. Ciérralo, pulsa Ctrl+U hasta vaciar la entrada y reenvía tus notas. Si no hay ninguno, Cowork aún no puede leer esta pestaña.",
@@ -881,7 +884,9 @@
         "read": "{agent} está trabajando en tus notas",
         "working": "{agent} está trabajando en tus notas · {time}",
         "answered": "Respondido",
-        "resolved": "Resuelto"
+        "resolved": "Resuelto",
+        "queued": "En cola",
+        "queuedWhy": "En cola: {reason}"
       },
       "notDelivered": "Puede que {agent} no haya leído el mensaje de Cowork: su sesión terminó o se reinició antes, o Cowork perdió el rastro del envío. Tus notas están otra vez en la bandeja.",
       "resolve": "Resolver",
@@ -905,6 +910,67 @@
       "note": "Nota"
     }
   },
+  "sendQueue": {
+    "heading": "En cola para {agent}:",
+    "reasons": {
+      "needs_you": "Espera tu respuesta en {agent}.",
+      "no_input_state": "Espera hasta que {agent} pueda recibir texto.",
+      "stopped": "Espera hasta que {agent} se reanude.",
+      "writer_paused": "Espera mientras Factory pausa a {agent}.",
+      "unsent_text": "Puede que {agent} tenga texto tuyo sin enviar o un menú abierto: Enviar de todos modos, o Copiar como Markdown.",
+      "input_not_clear": "La entrada de {agent} tiene un menú, un comando o un texto pegado. Esto se escribe en cuanto se despeje, o Copiar como Markdown."
+    },
+    "watch": {
+      "hooks": "Espera hasta que Cowork sepa cuándo {agent} recibe entradas: {cause}. Reinicia {agent} cuando eso se resuelva, o pulsa Enviar ahora.",
+      "restarted": "Espera hasta que {agent} esté inactivo en su pestaña, sin diálogos: {cause}."
+    },
+    "screen": {
+      "no_mirror": "Espera hasta que {agent} se reinicie: Cowork no puede leer su pestaña. Reinicia {agent}, o Copiar como Markdown.",
+      "mirror_dropped": "Espera hasta que {agent} se reinicie: Cowork perdió su copia de la pantalla de {agent}. Reinicia {agent}, o Copiar como Markdown.",
+      "host_gone": "Espera hasta que {agent} se reinicie: el proceso detrás de su pestaña se detuvo. Reinicia {agent}, o Copiar como Markdown.",
+      "insert_unseen": "Espera hasta que se vea el -- INSERT -- de vim bajo la entrada de {agent}. Pulsa ahí G y luego A, o Copiar como Markdown. Si nunca aparece, Cowork no puede escribir ahí.",
+      "mode": "Espera mientras la entrada de {agent} esté en modo shell. Pulsa ahí Ctrl+U hasta vaciarla y luego un Retroceso, o Copiar como Markdown.",
+      "unrecognized": "Espera hasta que Cowork encuentre el cuadro de entrada en la pestaña de {agent}. Responde o cierra lo que aparece en su lugar, o Copiar como Markdown.",
+      "dialog": "Espera hasta que se cierre el diálogo en la pestaña de {agent}. Respóndelo o ciérralo ahí, o Copiar como Markdown."
+    },
+    "sendNowOff": "Enviar ahora sigue desactivado mientras haya abierto un diálogo de permiso o de confianza.",
+    "sending": "Enviando…",
+    "actions": {
+      "sendNow": "Enviar ahora",
+      "sendAnyway": "Enviar de todos modos",
+      "copyMarkdown": "Copiar como Markdown",
+      "edit": "Editar",
+      "remove": "Quitar",
+      "save": "Guardar",
+      "cancel": "Cancelar"
+    },
+    "returned": {
+      "removed_by_user": "Quitado de la cola. Tu texto ha vuelto al cuadro.",
+      "restarted": "Cowork se reinició antes de enviar esto.",
+      "switched_accounts": "Cowork cambió de cuenta antes de enviar esto.",
+      "agent_ended": "{agent} terminó antes de enviar esto.",
+      "not_delivered": "No enviado: {agent} se detuvo mientras Cowork escribía, y puede que algunas de estas palabras estén en su entrada. Allí, pulsa Ctrl+U hasta vaciarla y luego vuelve a enviar esto."
+    },
+    "refusals": {
+      "command": "Cowork no escribe un comando. Escríbelo en el Terminal de {agent}.",
+      "empty": "No hay nada que enviar.",
+      "too_long": "Es demasiado largo para que Cowork lo escriba en {agent}. Acórtalo y vuelve a enviarlo.",
+      "no_agent": "{agent} no se está ejecutando en una pestaña de Cowork, así que Cowork no puede escribir ahí.",
+      "not_queued": "Esto ya salió de la cola."
+    },
+    "failures": {
+      "not_main_frame": "Cowork solo acepta esto desde su propia ventana.",
+      "unavailable": "Cowork no pudo llegar a la cola de {agent}. Vuelve a intentarlo en un momento.",
+      "not_delivered": "No enviado: {agent} se detuvo mientras Cowork escribía, y puede que algunas de estas palabras estén en su entrada. Allí, pulsa Ctrl+U hasta vaciarla y luego vuelve a enviar esto."
+    },
+    "copied": "Copiado como Markdown.",
+    "copyFailed": "No se pudo copiar. Vuelve a intentarlo.",
+    "notesUnread": "No se pudieron leer estas notas. Vuelve a intentarlo en un momento.",
+    "lineLink": "Línea {line}",
+    "textLabel": "Texto en cola para {agent}",
+    "noteLabel": "Texto de la nota {number}",
+    "itemNotes": "{count, plural, one {# nota} other {# notas}}"
+  },
   "coordinator": {
     "openSession": "Abrir su sesión",
     "close": "Cerrar el panel",
@@ -921,7 +987,6 @@
     "startFailed": "No se pudo iniciar el coordinador. Inténtalo de nuevo.",
     "checkRepositories": "Revisa la configuración de los repositorios del proyecto y vuelve a intentarlo.",
     "placeholder": "Pregunta al coordinador",
-    "sendOff": "Enviar está desactivado en esta versión. Para hablar con el coordinador, usa Abrir su sesión.",
     "noMessages": "Todavía no hay mensajes.",
     "started": "{agent} iniciado en {title}, tras tu aprobación",
     "messages": "Mensajes",
