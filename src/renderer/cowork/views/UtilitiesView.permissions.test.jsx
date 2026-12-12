@@ -620,7 +620,10 @@ describe('UtilitiesView repository facts', () => {
     expect(first.closest('ul')).toHaveClass('memory-lines');
     expect(first.querySelector('.memory-line__source').textContent)
       .toBe(`build-12 on Fix the export · ${at} · from uv run pytest -x`);
-    // The row truncates a long source on one line; its title keeps the whole text.
+    // The row truncates only the agent and work item; the time and the command sit apart and stay whole, and
+    // the title keeps the whole text.
+    expect(first.querySelector('.memory-line__lead').textContent).toBe('build-12 on Fix the export');
+    expect(first.querySelector('.memory-line__rest').textContent).toBe(` · ${at} · from uv run pytest -x`);
     expect(first.querySelector('.memory-line__source'))
       .toHaveAttribute('title', `build-12 on Fix the export · ${at} · from uv run pytest -x`);
     expect(within(first).getByText('uv run pytest -x', { selector: 'code' })).toHaveClass('inline-code-chip');

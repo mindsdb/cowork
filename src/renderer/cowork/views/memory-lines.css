@@ -23,9 +23,11 @@
   font: 11.5px/1.5 Inter, sans-serif; color: var(--ink-3);
 }
 .memory-line__source {
-  flex: 0 1 auto; min-width: 0;
-  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  flex: 0 1 auto; min-width: 0; display: flex; align-items: center; white-space: nowrap;
 }
+/* Only the agent and work item truncate; the time and the command stay whole. */
+.memory-line__lead { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.memory-line__rest { flex: none; white-space: pre; }
 .memory-line__tag {
   flex: none; display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 5px;
   background: var(--accent-bg); color: var(--accent); font-size: 11px;

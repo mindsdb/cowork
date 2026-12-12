@@ -818,35 +818,38 @@ function LearnedItem({ text, source, lesson = false, remove: removeOne, onRemove
   );
 }
 
-/* "<agent> on <work item> · <time> · from <command>", or "Added outside
-   Cowork" for a line written into the file by hand. */
-/* Where a line came from, as its agent, work item and time and the command
-   it ran, or "Added outside Cowork" with the time Cowork first held it. */
+/* Where a line came from: "<agent> on <work item>", or "Added outside
+   Cowork", then the time and the command it ran. Only the lead truncates, so
+   the time and the command stay in view; the title keeps the whole text. */
 function learnedSourceParts(t, source) {
-  const at = source.at && dayAndTime(source.at);
+  const at = (source.at && dayAndTime(source.at)) || null;
   if (source.saved_by === 'outside') {
-    return { origin: [t('memory.repository.outside', { product: PRODUCT_NAME }), at].filter(Boolean).join(' · '), command: null };
+    return { lead: t('memory.repository.outside', { product: PRODUCT_NAME }), at, command: null };
   }
   const workItem = source.work_item_title ?? source.work_item_id;
-  const by = source.agent && workItem ? t('memory.repository.origin', { agent: source.agent, workItem })
-    : source.agent ?? workItem;
-  return { origin: [by, at].filter(Boolean).join(' · '), command: source.command ?? null };
+  const lead = source.agent && workItem ? t('memory.repository.origin', { agent: source.agent, workItem })
+    : source.agent ?? workItem ?? null;
+  return { lead, at, command: source.command ?? null };
 }
 
-/* The source row truncates a long source so Remove stays at its end; its
-   title keeps the whole text. */
 function learnedSourceText(t, source) {
-  const { origin, command } = learnedSourceParts(t, source);
-  return command ? [origin, `${t('memory.repository.from')} ${command}`].filter(Boolean).join(' · ') : origin;
+  const { lead, at, command } = learnedSourceParts(t, source);
+  return [lead, at, command && `${t('memory.repository.from')} ${command}`].filter(Boolean).join(' · ');
 }
 
 function LearnedSource({ source }) {
   const { t } = useTranslation('library');
-  const { origin, command } = learnedSourceParts(t, source);
+  const { lead, at, command } = learnedSourceParts(t, source);
+  const rest = [at, command].some(Boolean);
   return (
     <>
-      {origin}
-      {command && <>{origin && ' · '}{t('memory.repository.from')} <CodeChip>{command}</CodeChip></>}
+      {lead && <span className="memory-line__lead">{lead}</span>}
+      {rest && (
+        <span className="memory-line__rest">
+          {lead && ' · '}{at}{at && command && ' · '}
+          {command && <>{t('memory.repository.from')} <CodeChip>{command}</CodeChip></>}
+        </span>
+      )}
     </>
   );
 }
