@@ -126,6 +126,7 @@ export function ArtifactViewerBody({
     view: previewView = null,
     onEditorView = null,
     fitStyle = null,
+    scrollDesktop = false,
     title,
     iframeReady,
     setIframeReady,
@@ -349,7 +350,8 @@ export function ArtifactViewerBody({
                   <div className="artifact-mode-surface is-source-side" data-testid="source-surface" hidden={!showEditor}>{sourceEditor}</div>
                 )}
                 {!htmlSource && showEditor ? sourceEditor : (
-                  <div className="artifact-mode-surface is-preview-side" data-testid="preview-surface" hidden={showEditor}>{previewContent}</div>
+                  <div className="artifact-mode-surface is-preview-side" data-testid="preview-surface" hidden={showEditor}
+                    style={scrollDesktop ? { overflowX: 'auto', overflowY: 'hidden' } : undefined}>{previewContent}</div>
                 )}
               </>
             ) : showEditor ? sourceEditor : previewContent}

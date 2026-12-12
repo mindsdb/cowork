@@ -8,7 +8,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { projectLabel } from '../lib/projectLabel';
 import Ico from '../components/Icons';
-import { TaskRow, ScheduleGroupRow, chatTaskMenu, chatTaskRow, groupScheduleRuns, latestRun, orderTaskRows } from '../components/task';
+import { TaskRow, ScheduleGroupRow, chatTaskMenu, chatTaskRow, groupScheduleRuns, latestRun, orderTaskRows, ts } from '../components/task';
 import { useTaskBulk } from '../components/task/useTaskBulk';
 import {
   PageHeader,
@@ -39,6 +39,7 @@ export default function TasksView({
   // A run is known by its `scheduledId`, or through this list when the
   // server left that off (lib/scheduleRuns). Click → open the schedule.
   schedules = [],
+  mobile = false,
   onOpenTask,
   onOpenProject,
   onOpenSchedule,
@@ -143,6 +144,23 @@ export default function TasksView({
     return opts;
   }, [projects, projectsWithTasks, t]);
 
+  // Group the already sorted rows, keeping scheduled runs and bulk selection intact.
+  const groups = [];
+  if (mobile && sort === 'recent' && !search.trim() && projectFilter === 'all') {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const week = new Date(today);
+    week.setDate(week.getDate() - 7);
+    for (const row of visible) {
+      const time = ts(rowMeta(row).updatedAt);
+      const key = time >= +today ? 'today' : time >= +week ? 'week' : 'older';
+      if (groups.at(-1)?.key !== key) groups.push({ key, rows: [] });
+      groups.at(-1).rows.push(row);
+    }
+  } else {
+    groups.push({ key: '', rows: visible });
+  }
+
   const filters = [{
     id: 'project', label: t('tasks.sort.project'), value: projectFilter, allValue: 'all',
     options: projectFilterOptions, onChange: setProjectFilter,
@@ -150,20 +168,17 @@ export default function TasksView({
 
   return (
     <div className="scroll-clean flex-1 overflow-y-auto flex flex-col">
-      <PageHeader
-        title={t('mobile.tasks')}
-        subtitle={t('tasks.subtitle')}
-      />
+      {!mobile && <PageHeader title={t('mobile.tasks')} subtitle={t('tasks.subtitle')} />}
 
 
       {tasks.length > 0 && (
-        <FilterRow
+        <FilterRow mobile={mobile}
           search={
             <SearchInput
               value={search}
               onChange={setSearch}
               inputRef={searchRef}
-              placeholder={t('tasks.searchPlaceholder')}
+              placeholder={t(mobile ? 'mobile.searchChats' : 'tasks.searchPlaceholder')}
             />
           }
           filter={<FilterMenu filters={filters} />}
@@ -181,7 +196,7 @@ export default function TasksView({
       )}
 
       {bulk.selection.active && (
-        <SelectionBar selection={bulk.selection} actions={bulk.actions} className="mx-8 mb-3" />
+        <SelectionBar selection={bulk.selection} actions={bulk.actions} className="mx-8 max-sm:mx-3.5 mb-3" />
       )}
 
       <CollectionState
@@ -197,35 +212,38 @@ export default function TasksView({
           icon: Ico.chats(20),
           title: t('sidebar.noTasks'),
           description: t('tasks.emptyDescription'),
-          className: 'mx-8 mb-8',
+          className: 'mx-8 max-sm:mx-3.5 mb-8',
         }}
       >
-        <ListGroup className="mx-8 mb-8">
-          {visible.map((row) => {
-            if (row.kind === 'task') {
+        {groups.map(({ key, rows }) => (
+          <ListGroup key={key} className="mx-8 max-sm:mx-3.5 mb-8 max-sm:mb-4"
+            title={key ? <h2>{t('mobile.' + key)}</h2> : undefined}>
+            {rows.map((row) => {
+              if (row.kind === 'task') {
+                return (
+                  <TaskRow
+                    key={row.task.id}
+                    {...chatTaskRow(row.task, { projects, onOpenProject })}
+                    onOpen={() => onOpenTask?.(row.task.id)}
+                    menuItems={chatTaskMenu(row.task, { onMoveToProject: onMoveTaskToProject, onDelete: onDeleteTask })}
+                    {...bulk.rowProps(row, row.task.title)}
+                  />
+                );
+              }
               return (
-                <TaskRow
-                  key={row.task.id}
-                  {...chatTaskRow(row.task, { projects, onOpenProject })}
-                  onOpen={() => onOpenTask?.(row.task.id)}
-                  menuItems={chatTaskMenu(row.task, { onMoveToProject: onMoveTaskToProject, onDelete: onDeleteTask })}
-                  {...bulk.rowProps(row, row.task.title)}
+                <ScheduleGroupRow
+                  key={`sched:${row.scheduledId}`}
+                  schedule={schedulesById.get(row.scheduledId)}
+                  runs={row.runs}
+                  projects={projects}
+                  onOpenSchedule={() => onOpenSchedule?.(row.scheduledId)}
+                  onOpenTask={onOpenTask}
+                  onOpenProject={onOpenProject}
                 />
               );
-            }
-            return (
-              <ScheduleGroupRow
-                key={`sched:${row.scheduledId}`}
-                schedule={schedulesById.get(row.scheduledId)}
-                runs={row.runs}
-                projects={projects}
-                onOpenSchedule={() => onOpenSchedule?.(row.scheduledId)}
-                onOpenTask={onOpenTask}
-                onOpenProject={onOpenProject}
-              />
-            );
-          })}
-        </ListGroup>
+            })}
+          </ListGroup>
+        ))}
       </CollectionState>
     </div>
   );

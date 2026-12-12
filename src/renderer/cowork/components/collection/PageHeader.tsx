@@ -90,8 +90,8 @@ export function PageHeader({
       return (
         <header className="flex flex-col gap-1.5 shrink-0 min-w-0 pb-5 pt-[max(14px,var(--titlebar-safe-top,0px))]">
           {/* The crumb's own inline padding lines its text up with the title. */}
-          <nav aria-label={t('collection.breadcrumb')} className="flex min-w-0 pl-[26px] pr-8">{trail}</nav>
-          <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 min-w-0 px-8">
+          <nav aria-label={t('collection.breadcrumb')} className="flex min-w-0 pl-[26px] pr-8 max-sm:pl-2 max-sm:pr-3.5">{trail}</nav>
+          <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 min-w-0 px-8 max-sm:px-3.5">
             <div className="min-w-0 flex-[1_1_18rem] flex flex-col gap-1">
               <h1 className="s-h1 m-0 text-ink [overflow-wrap:anywhere]">{title}</h1>
               {subtitle && (
@@ -108,7 +108,7 @@ export function PageHeader({
       <header
         className={cn(
           'flex items-center justify-between gap-3 shrink-0 min-w-0',
-          'pb-3.5 pr-7 pl-7 pt-[max(14px,var(--titlebar-safe-top,0px))]',
+          'pb-3.5 pr-7 pl-7 max-sm:px-3.5 pt-[max(14px,var(--titlebar-safe-top,0px))]',
         )}
       >
         {trail}
@@ -120,7 +120,7 @@ export function PageHeader({
   }
 
   return (
-    <div className="flex flex-col gap-[18px] pr-8 pb-6 pl-8 pt-[max(28px,var(--titlebar-safe-top,0px))]">
+    <div className="flex flex-col gap-[18px] pr-8 pb-6 pl-8 pt-[max(28px,var(--titlebar-safe-top,0px))] max-sm:px-3.5 max-sm:pb-2 max-sm:pt-4">
       {/* Wraps the actions below the title once the title column would drop
           under 18rem, so narrow windows stack instead of crushing the title. */}
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 min-w-0">

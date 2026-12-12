@@ -50,7 +50,7 @@ import { providerTestsEnabled } from '../../../lib/providerTests';
 import { visibleProviderCards } from './providerVisibility';
 import { productName } from '../../../lib/deploymentBrand';
 import { STOCK_WORDMARK } from '../../../../shared/product-name';
-import { LanguageHeaderSelect } from './LanguageSection';
+import { MobileLanguageOptions } from './LanguageSection';
 
 // Small icon button that lives inside a text field (clear / reveal / copy).
 // CORE carries the shape; the states add color/background/cursor so no state
@@ -3067,7 +3067,12 @@ export default function SettingsView({
   // the list it closes Settings (onClose). Only the open section mounts, so
   // its effects/dropdowns don't all run at once.
   if (mobile) {
+    const mobileNav = visibleNav.flatMap((item) => item.id === 'appearance'
+      ? [item, { id: 'language', group: item.group, icon: 'globe' }]
+      : [item]);
+    const labelFor = (item) => item.id === 'language' ? t('language.title') : t(`nav.items.${item.id}`);
     const renderers = {
+      language: () => <MobileLanguageOptions />,
       agent: renderAgentSection,
       codingAgent: renderCodingAgentSection,
       computers: renderComputersSection,
@@ -3079,7 +3084,7 @@ export default function SettingsView({
       usage: renderUsageSection,
       account: renderAccountSection,
     };
-    const activeItem = visibleNav.find((i) => i.id === shownSection) || null;
+    const activeItem = mobileNav.find((i) => i.id === shownSection) || null;
     const inDetail = Boolean(activeItem);
     return (
       <SettingsLayoutContext.Provider value={{ mobile: true }}>
@@ -3093,10 +3098,9 @@ export default function SettingsView({
             {Ico.chevLeft(20)}
           </button>
           <div className="settings-mobile__title" id="settings-mobile-title">
-            {activeItem ? t(`nav.items.${activeItem.id}`) : t('nav.title')}
+            {activeItem ? labelFor(activeItem) : t('nav.title')}
           </div>
-          {/* Same language picker as the desktop Settings header (ENG-4149). */}
-          <div className="shrink-0"><LanguageHeaderSelect /></div>
+          <span aria-hidden="true" className="settings-mobile__spacer" />
         </header>
         <div className="settings-mobile__body scroll-clean">
           {inDetail ? (
@@ -3105,19 +3109,20 @@ export default function SettingsView({
             </div>
           ) : (
             <nav className="settings-list" role="navigation" aria-label={t('nav.ariaLabel')}>
-              {visibleNav.map((item, index, items) => {
+              {mobileNav.map((item, index, items) => {
                 // Match the desktop nav: Backend can recover a dead local
                 // server, while Coding agent owns a device-local opt-in and
                 // remains actionable without the runtime.
                 const disabled = !host.isWeb
                   && !serverOnline
                   && item.id !== 'backend'
-                  && item.id !== 'codingAgent';
+                  && item.id !== 'codingAgent'
+                  && item.id !== 'language';
                 const icon = Ico[item.icon] ? Ico[item.icon](16) : null;
                 return (
                   <Fragment key={item.id}>
                   {(index === 0 || items[index - 1]?.group !== item.group) && (
-                    <div className="section-label pt-4 px-1 pb-1.5">{t(`nav.groups.${item.group}`)}</div>
+                    <div className="section-label pt-4 px-3.5 pb-1.5">{t(`nav.groups.${item.group}`)}</div>
                   )}
                   <div className="mshell-accordion">
                     <button
@@ -3133,7 +3138,7 @@ export default function SettingsView({
                           {icon}
                         </span>
                       )}
-                      <span className="mshell-accordion__label">{t(`nav.items.${item.id}`)}</span>
+                      <span className="mshell-accordion__label">{labelFor(item)}</span>
                       <span className="mshell-accordion__chev">{Ico.chevronRight(16)}</span>
                     </button>
                   </div>

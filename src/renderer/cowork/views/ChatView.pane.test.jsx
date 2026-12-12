@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 
 vi.mock('../../platform/host', () => ({
   host: {
@@ -14,6 +14,7 @@ vi.mock('../../platform/host', () => ({
 }));
 
 import ChatView from './ChatView';
+import MobileShell from '../components/MobileShell';
 
 const task = {
   id: 'conv-a',
@@ -88,4 +89,25 @@ describe('ChatView pane mode', () => {
     expect(container.querySelector('.chat-rail-aside')).not.toBeNull();
     expect(screen.getByText('Side task title')).toBeTruthy();
   });
+});
+
+it('keeps project navigation and task actions in the mobile shell header', () => {
+  const originalWidth = window.innerWidth;
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+  try {
+    const project = { name: 'General' };
+    const onOpenProject = vi.fn();
+    render(
+      <MobileShell route="task" currentTask={task}>
+        <ChatView task={task} project={project} onSend={vi.fn()} onOpenProject={onOpenProject} />
+      </MobileShell>,
+    );
+    const header = within(screen.getByRole('banner'));
+    fireEvent.click(header.getByRole('button', { name: 'Task menu' }));
+    expect(screen.getByText('Rename', { exact: true })).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Open project: General'));
+    expect(onOpenProject).toHaveBeenCalledWith(project);
+  } finally {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalWidth });
+  }
 });

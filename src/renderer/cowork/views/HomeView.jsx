@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import Ico from '../components/Icons';
 import Composer from '../components/Composer';
+import MobileTaskGrid from '../components/taskmodes/MobileTaskGrid';
 import TaskModePills from '../components/taskmodes/TaskModePills';
 import TaskModeSamples from '../components/taskmodes/TaskModeSamples';
 import { modeMessage, findSampleByPrompt, resemblesSample, FEATURED_EXAMPLES_MODE, OWN_WORK_MODE, TASK_MODES, composeOwnWorkMessage, hasOwnMaterial, ownWorkJobIn, findStart, fallbackLine } from '../components/taskmodes/taskModes';
@@ -342,7 +343,7 @@ export function HomeUpgradeButton() {
 
 export default function HomeView({
   greeting, showDots, onComposeTask,
-  activeTasks, finishedTasks = [], onSelectTask, onClearActive,
+  activeTasks, finishedTasks = [], onSelectTask, onClearActive, recentChats = [], onShowChats,
   // The folded sidebar's Cowork | Compare | Code switch, under the box (ENG-4923).
   modeSwitch = null,
   // A new person's first visit, before their first task (ENG-5349): the box
@@ -1062,9 +1063,19 @@ export default function HomeView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [examplesRequest, composerUsable, codingModeEnabled]);
 
+  const showMobileGrid = isMobile && showInteractiveSurface && !blocked && !codingModeEnabled && !taskMode && !ownWork && !compare;
+  const recent = showMobileGrid ? recentChats.filter(task =>
+    !activeTasks.some(item => item.id === task.id) &&
+    !finishedTasks.some(item => item.task.id === task.id)
+  ).slice(0, 3) : [];
+  const TaskActions = showMobileGrid ? MobileTaskGrid : TaskModePills;
+
   return (
     <div
       ref={homeRef}
+      data-mobile-compose={isMobile && showInteractiveSurface && !blocked || undefined}
+      data-mobile-grid={showMobileGrid || undefined}
+      data-home-page
       className="relative flex-1 overflow-auto flex flex-col items-center justify-center pt-0 px-10 pb-[60px] bg-transparent mode-enter"
     >
       {desktopWelcome && (
@@ -1087,7 +1098,7 @@ export default function HomeView({
           </button>
         </div>
       )}
-      <div className="absolute top-3.5 right-3.5 z-10 flex items-center gap-2">
+      <div className="home-upgrade-actions absolute top-3.5 right-3.5 z-10 flex items-center gap-2">
         <HomeUpgradeButton />
         {onOpenGallery && (
           <Button variant="default" size="sm" onClick={onOpenGallery}>
@@ -1102,7 +1113,7 @@ export default function HomeView({
           column. So it sits at a bespoke 36px (text-3xl), balanced against the
           orb. Always flex-start — the orb stays at its REST flow position
           (ml -58) and moves via translateX during boot. */}
-      <h1 className="home-greeting-row font-[family-name:var(--font-display)] text-3xl font-semibold tracking-[-0.004em] text-strong mt-0 mx-0 mb-7 w-full max-w-[var(--composer-max-width,640px)] flex items-center gap-4 justify-start">
+      <h1 hidden={showMobileGrid} className="home-greeting-row font-[family-name:var(--font-display)] text-3xl font-semibold tracking-[-0.004em] text-strong mt-0 mx-0 mb-7 w-full max-w-[var(--composer-max-width,640px)] flex items-center gap-4 justify-start">
         <span
           ref={orbRef}
           // inline-flex (not inline-block) keeps the container out of the inline
@@ -1203,7 +1214,7 @@ export default function HomeView({
           flips from morphing to settling). On 'idle' they're already
           present at full opacity. */}
       {showInteractiveSurface && (
-        <div className="w-full flex flex-col items-center [animation:boot-fadein_500ms_ease-out_both]">
+        <div className="home-compose-area w-full flex flex-col items-center [animation:boot-fadein_500ms_ease-out_both]">
           {blocked ? (
             <div className="home-connect-card">
               <span className="w-9 h-9 rounded-[9px] inline-flex items-center justify-center bg-[var(--primary-50)] text-[var(--primary-700)] shrink-0">{Ico.key(20)}</span>
@@ -1243,6 +1254,7 @@ export default function HomeView({
             )}
             <Composer
               hideMeta={firstRun}
+              hideProjectPicker={isMobile}
               focusRequest={composerFocusRequest}
               metaEnd={modeSwitch}
               modelControl={comparison.pickers}
@@ -1300,7 +1312,7 @@ export default function HomeView({
               (taller) sample list or when active tasks appear. The content
               overflows downward; the scroll container still reaches it
               because descendant overflow extends the scrollable area. */}
-          <div className="w-full h-0 overflow-visible flex flex-col items-center">
+          <div className="home-suggestions w-full h-0 max-sm:h-auto overflow-visible flex flex-col items-center">
             {/* What to do with an example placed in the box: a help card, as
                 the app gives other guidance, not loose text under the box. */}
             {/* Compare: what it does, in a word, and anything about either
@@ -1379,7 +1391,7 @@ export default function HomeView({
                   />
                 ))
                 : (
-                  <TaskModePills
+                  <TaskActions
                     onPick={(mode) => {
                       setTaskMode(mode);
                       if (onShowUseCase && isUseCase(mode)) onShowUseCase(mode.id);
@@ -1387,10 +1399,25 @@ export default function HomeView({
                   />
                 )
             )}
+            {recent.length > 0 && (
+              <section className="mobile-home-recents">
+                <div className="flex items-center justify-between">
+                  <h2>{t('mobile.recents')}</h2>
+                  <button type="button" onClick={onShowChats}>{t('sidebar.viewAll')}</button>
+                </div>
+                {recent.map(task => (
+                  <button type="button" key={task.id} onClick={() => onSelectTask(task.id)}>
+                    {Ico.chats(16)}
+                    <span className="truncate">{task.title || t('mobile.untitledTask')}</span>
+                  </button>
+                ))}
+              </section>
+            )}
             {/* Finished tasks only while Home is in view: it stays mounted behind
                 the Code workspace, where a listed task would count as shown to
                 someone who never saw it. */}
             <ActiveList tasks={activeTasks} finished={active && !codingModeEnabled ? finishedTasks : []} onSelect={onSelectTask} onClear={onClearActive} />
+
           </div>
         </div>
       )}

@@ -399,6 +399,14 @@
     "viewAll": "Ver tudo →"
   },
   "mobile": {
+    "searchChats": "Buscar conversas",
+    "today": "Hoje",
+    "week": "7 dias anteriores",
+    "older": "Mais antigas",
+    "home": "Início",
+    "chats": "Conversas",
+    "back": "Voltar",
+    "navigation": "Navegação principal",
     "tasks": "Tarefas",
     "titles": {
       "newTaskIn": "Nova tarefa · {project}",

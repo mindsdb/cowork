@@ -446,6 +446,11 @@
     "csvShownOfTotal": "Affichage des {count, number} premières lignes sur {total, number}."
   },
   "header": {
+    "viewport": "Affichage",
+    "phone": "Téléphone",
+    "fitDesktop": "Adapter le bureau à l’écran",
+    "desktop": "Bureau en taille réelle",
+    "tools": "Outils de l’artefact",
     "showInFinder": "Afficher dans le Finder",
     "showInFolder": "Afficher dans le dossier",
     "cannotEdit": "Cet artefact ne peut pas être modifié ici",
