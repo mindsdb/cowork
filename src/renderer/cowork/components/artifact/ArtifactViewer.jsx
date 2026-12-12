@@ -85,6 +85,7 @@ import { ViewerModeRail } from './ViewerModeRail';
 import { useOriginChatAction } from './useOriginChatAction';
 import { QuickEditBar } from './quickEdit/QuickEditBar';
 import { useQuickEdit } from './quickEdit/useQuickEdit';
+import { useDeckExport } from './export/useDeckExport';
 import { countUserPrompts } from '../../lib/quickEditPrompt';
 import { useChatTranscript, useConversationTranscript, useConversationTranscripts } from '../../lib/chatTranscriptContext';
 import { requestConversationRefresh } from '../../lib/conversationRefresh';
@@ -1278,6 +1279,34 @@ export function ArtifactViewer({
   const resolveArtifactConversation = async () => conversationId
     || (resolveRepairConversation ? await resolveRepairConversation(artifact) : '')
     || '';
+  // Sends a prompt to the artifact's chat in the background and follows that
+  // chat here. `handOff` marks the next turn as the bar's change, which a
+  // published artifact reviews before it goes live; a deck copy makes a new
+  // file and changes nothing here, so it isn't one.
+  const sendInArtifactChat = async (prompt, images = [], { recount, onTarget, handOff = false } = {}) => {
+    if (!onAddressWithAgent) return false;
+    const target = (await resolveArtifactConversation()) || repairConversationId;
+    // The chat followed until now may not be this one: count the prompt's
+    // earlier copies in the chat it goes to.
+    if (!inChatTranscript && target) {
+      recount?.(countUserPrompts(transcriptsRef.current?.(target)?.messages, prompt));
+    }
+    if (target) onTarget?.(target);
+    const restoreAgentChat = followAgentChat(target);
+    if (handOff) handedOffRef.current = true;
+    let started = false;
+    try {
+      started = await onAddressWithAgent({
+        artifact, prompt, conversationId: target, attachments: images, inBackground: true,
+      });
+    } finally {
+      if (started === false) {
+        if (handOff) handedOffRef.current = false;
+        restoreAgentChat();
+      }
+    }
+    return started !== false;
+  };
   // Comments the bar resolved by applying their fix, so an Undo reopens them.
   const resolvedByEditRef = useRef(new Set());
   const quickEdit = useQuickEdit(artifact, {
@@ -1289,29 +1318,7 @@ export function ArtifactViewer({
     resolveConversation: async () => (await resolveArtifactConversation()) || null,
     // Same send the comment repair uses, with a fresh chat as the last resort.
     // Outside a chat the turn runs in that chat without leaving this page.
-    continueInChat: async (prompt, images = [], { recount } = {}) => {
-      if (!onAddressWithAgent) return false;
-      const target = (await resolveArtifactConversation()) || repairConversationId;
-      // The chat followed until now may not be this one: count the prompt's
-      // earlier copies in the chat it goes to.
-      if (!inChatTranscript && target) {
-        recount?.(countUserPrompts(transcriptsRef.current?.(target)?.messages, prompt));
-      }
-      const restoreAgentChat = followAgentChat(target);
-      handedOffRef.current = true;
-      let started = false;
-      try {
-        started = await onAddressWithAgent({
-          artifact, prompt, conversationId: target, attachments: images, inBackground: true,
-        });
-      } finally {
-        if (started === false) {
-          handedOffRef.current = false;
-          restoreAgentChat();
-        }
-      }
-      return started !== false;
-    },
+    continueInChat: (prompt, images = [], extra = {}) => sendInArtifactChat(prompt, images, { ...extra, handOff: true }),
     countInChat: (prompt) => countUserPrompts(chatMessages, prompt),
     picks: () => {
       const { model, reasoningEffort } = sendablePicks(
@@ -1541,6 +1548,18 @@ export function ArtifactViewer({
   // The rail's Open chat: the chat this artifact was made in.
   const openChatAction = useOriginChatAction({ artifact, open, conversationId, close: closeThen });
 
+  // A slide deck's Export (PDF, PowerPoint, Google Slides).
+  const deckExport = useDeckExport({
+    artifact,
+    workspace,
+    iframeRef,
+    chatLive,
+    chatMessages,
+    chatConversationId: chatMessages ? chatTranscript?.conversationId || conversationId || null : null,
+    canStartCopy: Boolean(onAddressWithAgent),
+    startCopy: (prompt, extra) => sendInArtifactChat(prompt, [], extra),
+    countInChat: (prompt) => countUserPrompts(chatMessages, prompt),
+  });
   if (!open || !artifact) return null;
 
   const title = artifact.title || artifact.path?.split('/').pop();
@@ -1827,6 +1846,7 @@ export function ArtifactViewer({
     onOpenOS,
     onDownload,
     onTrash,
+    deckExport,
   };
   /* The document preview's plain source and callbacks. The draft URL is made
      absolute here and versioned like the image URL, so a reload or a new

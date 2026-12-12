@@ -55,7 +55,7 @@ export function parseQuickEditPrompt(content) {
   return { text, slug: match[1], json: match[2] };
 }
 
-const textOf = (message) => (typeof message?.content === 'string' ? message.content : '');
+export const textOf = (message) => (typeof message?.content === 'string' ? message.content : '');
 
 /** How many user messages in `messages` read exactly `prompt`. */
 export function countUserPrompts(messages, prompt) {

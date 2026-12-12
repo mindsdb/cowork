@@ -1,5 +1,6 @@
 import { diagnostic } from '../../shared/diagnostics';
 import { planFailureFields } from './lib/subscriptionPlan';
+import { deckCopyLineKey, parseDeckCopyPrompt } from './lib/deckExport';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import Ico from './components/Icons';
@@ -148,7 +149,7 @@ import { EAGER as WARMED_CONVERSATIONS, fetchSessions, fetchSession, fetchSessio
          deleteAttachment, searchCowork, fetchPins, pinTask, unpinTask,
          recordTaskVisit,
          runScheduleNow, fetchScheduleRuns, fetchDatasources, MOCK_DATA,
-         renameConversation, deleteConversation, deleteConversationTurn, moveConversation, moveTaskToProject,
+         renameConversation, fetchConversationTitle, deleteConversation, deleteConversationTurn, moveConversation, moveTaskToProject,
          deleteProject, cancelScratchpad, cancelResponse, fetchConnector,
          fetchSavedConnection, deleteDatasource, deletePickedFile,
          fetchInFlightStatus, tailInFlight, fetchInFlightList, submitAnswer,
@@ -246,6 +247,17 @@ const CONNECT_FOLLOWUPS = [
 
 /* Translate in the `app` namespace at the moment the text is needed. */
 const tApp = (key, vars) => i18n.t(key, { ns: 'app', ...vars });
+
+/**
+ * Renames a chat the server has just titled from `sent`. A chat whose title
+ * is anything else (an older chat the message joined) keeps it. A failed read
+ * or rename leaves the server's title.
+ */
+async function retitleNewChat(id, sent, title) {
+  const current = await fetchConversationTitle(id);
+  if (!current || !sent.startsWith(current.replace(/…$/, '').trim().slice(0, 40))) return;
+  await renameConversation(id, title).catch(() => {});
+}
 
 /* A translated sentence with one value shown in bold. The value goes in as a
    marker, so each language keeps its own word order around it. */
@@ -4609,7 +4621,7 @@ function AppCore() {
         || null;
       setTasks((prev) => [{
         id: taskId,
-        title: text.length > 60 ? text.slice(0, 57) + '…' : text,
+        title: meta?.title || (text.length > 60 ? text.slice(0, 57) + '…' : text),
         subtitle: tApp('common.justNow'),
         status: 'idle',
         messages: [
@@ -4698,7 +4710,7 @@ function AppCore() {
     //      handleSendInTask.
     const newT = {
       id: taskId,
-      title: text.length > 60 ? text.slice(0, 57) + '…' : text,
+      title: meta?.title || (text.length > 60 ? text.slice(0, 57) + '…' : text),
       subtitle: tApp('common.justNow'),
       status: 'active',
       messages: [],
@@ -4738,6 +4750,7 @@ function AppCore() {
     offerMobileTaskNotifications();
 
     let resolvedId = taskId;
+    let retitled = false;
     /*
      * Server mints the canonical id on `response.created` for tmp- tasks.
      * adoptServerId renames the task, which is the id Stop cancels, and
@@ -4844,6 +4857,12 @@ function AppCore() {
         if (!isCurrentStream(resolvedId, sessionCtrl)) return;
         const sid = ev?.conversation_id || ev?.response?.conversation_id;
         if (sid) adoptServerId(sid);
+        // The server titles a new chat from its first message; a caller's own
+        // title replaces that once the chat exists.
+        if (sid && meta?.title && !retitled) {
+          retitled = true;
+          void retitleNewChat(sid, text, meta.title);
+        }
         // A preview check is answered here and left out of the steps.
         handleArtifactCheckEvent(ev);
         streamState = reduceStream(streamState, ev);
@@ -6143,12 +6162,15 @@ function AppCore() {
     // the id the viewer minted for it when that one is new.
     if (!target || !id || target.id !== id) {
       // A new chat owes nothing to the composer of the chat that was open last.
+      // Export's copy request is titled by its short line, as its turn shows it.
+      const deckCopy = parseDeckCopyPrompt(prompt);
       return sendFromApp(prompt, {
         project,
         conversationId: namesChat(id, artifact) ? null : id || null,
         disabledConnections: [],
         attachments,
         background: inBackground,
+        title: deckCopy ? i18n.t(deckCopyLineKey(deckCopy.format), { ns: 'chat' }) : undefined,
       });
     }
     const targetTask = tasksRef.current.find((t) => String(t.id || '') === target.id) || target.task;

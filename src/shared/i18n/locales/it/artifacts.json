@@ -941,5 +941,31 @@
       "was": "Prima: {text}",
       "emptyText": "(vuoto)"
     }
+  },
+  "deckExport": {
+    "pdf": "PDF",
+    "pptx": "PowerPoint",
+    "googleSlides": "Presentazioni Google",
+    "aboutAMinute": "Circa un minuto",
+    "waitForTask": "Disponibile al termine dell'attività in corso",
+    "makingPptx": "Creazione del PowerPoint…",
+    "makingGoogleSlides": "Creazione di Presentazioni Google…",
+    "started": "Sto creando una copia modificabile di queste slide nella chat di questa presentazione. Circa un minuto. Puoi chiudere; arriverà nella chat e in Artefatti live.",
+    "readyPptx": "PowerPoint pronto. I caratteri che mancano sul tuo computer vengono sostituiti all'apertura.",
+    "readyGoogleSlides": "La tua presentazione è in Google Drive come Presentazioni Google.",
+    "download": "Scarica",
+    "notSaved": "Impossibile salvare il PowerPoint. È nella chat e in Artefatti live.",
+    "failed": "Impossibile creare la copia. La presentazione non è cambiata. La chat spiega cosa è andato storto.",
+    "tryAgain": "Riprova",
+    "inChat": "Trovi la copia nella chat di questa presentazione.",
+    "printUnavailable": "La presentazione non è ancora pronta per la stampa. Riprova tra un momento.",
+    "couldNotStart": "Impossibile avviare la copia. Riprova.",
+    "connectDrive": "Collega Google Drive per salvare questa presentazione nel tuo Drive come Presentazioni Google. Cowork vede solo i file che crea o che scegli tu.",
+    "connectDriveButton": "Collega Google Drive",
+    "pptxInstead": "Scarica il PowerPoint",
+    "driveConnected": "Google Drive è collegato. Scegli di nuovo Presentazioni Google per creare la copia.",
+    "driveNotConnected": "Google Drive non è stato collegato. Riprova o scarica il PowerPoint.",
+    "openGoogleSlides": "Apri in Presentazioni Google",
+    "slidesNotMade": "Non è stato possibile creare la versione in Presentazioni Google, quindi ecco il PowerPoint. La chat spiega perché."
   }
 }

@@ -941,5 +941,31 @@
       "was": "Avant : {text}",
       "emptyText": "(vide)"
     }
+  },
+  "deckExport": {
+    "pdf": "PDF",
+    "pptx": "PowerPoint",
+    "googleSlides": "Google Slides",
+    "aboutAMinute": "Environ une minute",
+    "waitForTask": "Disponible à la fin de la tâche en cours",
+    "makingPptx": "Création du PowerPoint…",
+    "makingGoogleSlides": "Création du Google Slides…",
+    "started": "Création d'une copie modifiable de ces diapositives dans le chat de cette présentation. Environ une minute. Vous pouvez fermer ceci ; elle arrive dans le chat et dans Artefacts en direct.",
+    "readyPptx": "PowerPoint prêt. Les polices absentes de votre ordinateur sont remplacées à l'ouverture.",
+    "readyGoogleSlides": "Votre présentation est dans Google Drive au format Google Slides.",
+    "download": "Télécharger",
+    "notSaved": "Le PowerPoint n'a pas pu être enregistré. Il se trouve dans le chat et dans Artefacts en direct.",
+    "failed": "Impossible de créer la copie. Votre présentation n'a pas changé. Le chat indique ce qui n'a pas fonctionné.",
+    "tryAgain": "Réessayer",
+    "inChat": "Retrouvez la copie dans le chat de cette présentation.",
+    "printUnavailable": "La présentation n'est pas encore prête à imprimer. Réessayez dans un instant.",
+    "couldNotStart": "Impossible de lancer la copie. Réessayez.",
+    "connectDrive": "Connectez Google Drive pour placer cette présentation dans votre Drive en Google Slides. Cowork ne voit que les fichiers qu'il crée ou que vous choisissez.",
+    "connectDriveButton": "Connecter Google Drive",
+    "pptxInstead": "Obtenir le PowerPoint",
+    "driveConnected": "Google Drive est connecté. Choisissez à nouveau Google Slides pour créer la copie.",
+    "driveNotConnected": "Google Drive n'a pas été connecté. Réessayez, ou obtenez le PowerPoint.",
+    "openGoogleSlides": "Ouvrir dans Google Slides",
+    "slidesNotMade": "Impossible de créer la version Google Slides, voici donc le PowerPoint. Le chat explique pourquoi."
   }
 }
