@@ -1,4 +1,4 @@
-import { createContext, useContext, useId, useState, type ReactNode } from 'react';
+import { createContext, useContext, useId, useMemo, useState, type ReactNode } from 'react';
 
 import type { ConnectorConnection } from '../../api';
 import { codingApi } from '../../code/api';
@@ -21,6 +21,7 @@ export interface FactoryProjectSettingsSources {
   models: ModelPickerSource[];
   modelMeta: ModelPickerMeta;
   skillScopeKey: string;
+  onOpenBackendSettings?: () => void;
   onOpenConnectors: () => void;
   /** Opens Cowork's Skills page, on the skill with this label when one is given. */
   onOpenSkills: (label?: string) => void;
@@ -28,6 +29,7 @@ export interface FactoryProjectSettingsSources {
 }
 
 interface FactoryProjectSettingsOpeners {
+  openBackendSettings?: () => void;
   openProjectSettings: (projectId: string) => void;
   openSkill: (label: string, projectId: string) => void;
 }
@@ -60,7 +62,8 @@ export function FactoryProjectSettingsProvider({
     setProjectId(null);
     setSkill(null);
   }
-  const [openers] = useState<FactoryProjectSettingsOpeners>(() => ({
+  const openers = useMemo<FactoryProjectSettingsOpeners>(() => ({
+    openBackendSettings: sources.onOpenBackendSettings,
     openProjectSettings: (id) => {
       setSkill(null);
       setProjectId(id);
@@ -70,7 +73,7 @@ export function FactoryProjectSettingsProvider({
       setProjectId((open) => (open === id ? open : null));
       setSkill({ label, projectId: id });
     },
-  }));
+  }), [sources.onOpenBackendSettings]);
   const closeAll = () => {
     setSkill(null);
     setProjectId(null);
@@ -102,6 +105,10 @@ function useOpeners(hook: string): FactoryProjectSettingsOpeners {
   const openers = useContext(OpenProjectSettingsContext);
   if (!openers) throw new Error(`${hook} needs a FactoryProjectSettingsProvider above it; App mounts one at its root.`);
   return openers;
+}
+
+export function useOpenBackendSettings() {
+  return useOpeners('useOpenBackendSettings').openBackendSettings;
 }
 
 /** Opens Project settings for a Cowork project by id. */

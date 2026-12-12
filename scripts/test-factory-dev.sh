@@ -20,6 +20,7 @@ tmp="$(cd "$tmp" && pwd -P)"
 
 checkout="$tmp/root/cowork"
 server="$tmp/root/cowork-server"
+anton="$tmp/root/anton"
 home="$tmp/home"
 stubs="$tmp/stubs"
 calls="$tmp/calls"
@@ -32,6 +33,8 @@ cp "$script_dir/factory-dev.sh" "$checkout/scripts/factory-dev.sh"
 chmod +x "$checkout/scripts/factory-dev.sh"
 echo '{"lockfileVersion": 3}' >"$checkout/package-lock.json"
 touch "$server/pyproject.toml"
+mkdir -p "$anton/anton"
+touch "$anton/pyproject.toml"
 echo "DUMMY=1" >"$home/.cowork-dev/.env"
 chmod 600 "$home/.cowork-dev/.env"
 
@@ -61,6 +64,7 @@ EOF
 stub npm
 stub npx
 stub uv
+stub git
 
 {
   printf '#!/usr/bin/env bash\nelectron_env=%q\nelectron_args=%q\n' "$electron_env" "$electron_args"
@@ -215,6 +219,9 @@ rm -f "$checkout/node_modules/.factory-dev-lock.sha256"
 run_dev VITE_MINDS_API_URL=https://api.staging.mindshub.ai OPENAI_API_KEY=sk-test-not-real COWORK_SERVER_REF=x
 expect "exits 0" test "$rc" -eq 0
 expect "runs uv sync --locked in the server checkout" ran "uv sync --locked @ $server"
+expect "fetches Anton tags in its checkout" ran "git -C $anton fetch --tags --no-recurse-submodules origin @ $checkout"
+expect "installs the selected Anton into the sidecar environment" ran "uv pip install --python $server/.venv --no-deps --editable $anton @ $checkout"
+expect "checks installed dependency bounds" ran "uv pip check --python $server/.venv @ $checkout"
 expect "runs npm ci in the cowork checkout" ran "npm ci @ $checkout"
 expect "runs npm run build in the cowork checkout" ran "npm run build @ $checkout"
 if [[ "$(uname -s)" == "Darwin" ]]; then
@@ -223,8 +230,9 @@ fi
 expect "skips install-electron while the binary is there" not_ran npx
 expect "no build step sees a shell variable outside the allowlist" no_stub_saw_shell_variables
 expect "starts Electron on the built main" grep -qxF "dist/main/main/index.js" "$electron_args"
-expect "starts Electron with exactly the set allowlisted names and the factory's five" started_names \
-  "COWORK_DESKTOP_SANDBOX COWORK_DEV_HOME COWORK_SERVER_DIR COWORK_SERVER_DISABLE_AUTOUPDATE HOME LANG MINDS_API_HOST PATH SHELL SSH_AUTH_SOCK TMPDIR USER "
+expect "starts Electron with exactly the allowlisted and Factory settings" started_names \
+  "COWORK_DESKTOP_SANDBOX COWORK_DEV_HOME COWORK_SERVER_DIR COWORK_SERVER_DISABLE_AUTOUPDATE HOME LANG MINDS_API_HOST PATH SHELL SSH_AUTH_SOCK TMPDIR USER UV_NO_SYNC "
+expect "keeps the editable Anton when the sidecar starts" started_with "UV_NO_SYNC=1"
 expect "sets the factory home" started_with "COWORK_DEV_HOME=$home/.cowork-factory"
 expect "points at production MindsHub" started_with "MINDS_API_HOST=https://api.mindshub.ai"
 expect "runs the sidecar from the absolute server path" started_with "COWORK_SERVER_DIR=$server"

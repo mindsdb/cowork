@@ -107,7 +107,15 @@ function ExtraFolderStates() {
   </FactoryProjectSettingsProvider>;
 }
 
-const page = params.get('case') === 'setup' ? (
+const page = params.get('case') === 'anton-version' ? (
+  <FactoryProjectSettingsProvider connections={[]} defaultEngineId="" defaultModel="" models={[]} modelMeta={{}}
+    skillScopeKey="fixture" onOpenConnectors={() => {}} onOpenSkills={() => {}} onOpenBackendSettings={() => {}}>
+    <main style={{ padding: 24, maxWidth: 560 }} data-shot="anton-version">
+      <LaunchRefusalNote agent="Build" harness="anton"
+        refusal={{ code: 'anton_too_old', installed: '2.26.12.10.1rc4', required: '2.26.12.10.1rc5' }} />
+    </main>
+  </FactoryProjectSettingsProvider>
+) : params.get('case') === 'setup' ? (
   <main style={{ padding: 24, maxWidth: 560 }} data-shot="setup-failure">
     <LaunchRefusalNote agent="Start work" harness="claude_code" refusal={{ code: 'setup_failed', output: 'Repository setup exited with code 1.', timedOut: false }}
       onRetry={() => {}} onStartAnyway={() => {}} />

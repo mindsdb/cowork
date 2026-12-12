@@ -198,12 +198,12 @@ it('answers an open proposal with the effort currently available in its picker',
   }), shown, undefined));
 });
 
-it('starts the proposed agent with the engine picked in its harness menu', async () => {
+it.each([['codex_engine', 'Codex · MindsHub'], ['anton', 'Anton']] as const)('starts the proposed agent with %s picked in its harness menu', async (harness, label) => {
   const proposal = { flow_agent: 'pr_review', harness: 'claude_code', launch_mode: 'own_login',
     model: null, effort: null, ultracode: false, start_line: 'Review the pull request.', proposed_by_session_id: null,
     proposed_by_name: null } as const;
   const row = ask('ask1', { kind: 'next_agent', work_item_id: 'wi_1', opened_seq: 1, proposal });
-  const agent = { harness: 'codex_engine', workItemId: 'wi_1', sessionId: 'engine-session', flowAgent: 'pr_review' };
+  const agent = { harness, workItemId: 'wi_1', sessionId: 'service-session', flowAgent: 'pr_review' };
   const answer = vi.fn().mockResolvedValue({ ok: true, agent });
   const onStarted = vi.fn();
   render(<WorkItemStartAsks asks={[row]} answer={answer} storeKey="owner" workItemId="wi_1" projectId="p1" onStarted={onStarted} />);
@@ -213,16 +213,18 @@ it('starts the proposed agent with the engine picked in its harness menu', async
   const claude = within(menu).getByRole('menuitemradio', { name: 'Claude' });
   const codex = within(menu).getByRole('menuitemradio', { name: 'Codex · MindsHub' });
   const ownCodex = within(menu).getByRole('menuitemradio', { name: 'Codex · your sign-in' });
-  expect(within(menu).getAllByRole('menuitemradio')).toEqual([claude, codex, ownCodex]);
+  const anton = within(menu).getByRole('menuitemradio', { name: 'Anton' });
+  expect(within(menu).getAllByRole('menuitemradio')).toEqual([claude, codex, ownCodex, anton]);
+  expect(anton).toHaveTextContent('MindsHub, or your provider key');
   expect(claude).toHaveTextContent('you pay, on your plan');
-  await userEvent.click(codex);
-  expect(screen.getByRole('button', { name: 'Agents Codex · MindsHub' })).toBeVisible();
+  await userEvent.click(harness === 'anton' ? anton : codex);
+  expect(screen.getByRole('button', { name: 'Agents ' + label })).toBeVisible();
   expect(answer).not.toHaveBeenCalled();
   expect(host.launch).not.toHaveBeenCalled();
   await userEvent.click(screen.getByRole('button', { name: 'Start' }));
   await waitFor(() => expect(onStarted).toHaveBeenCalledExactlyOnceWith('wi_1', agent));
   expect(answer).toHaveBeenCalledExactlyOnceWith('ask1', {
-    decision: 'start', opened_seq: 1, pick: { harness: 'codex_engine', model: null, effort: null, ultracode: false }, memory_level: null,
+    decision: 'start', opened_seq: 1, pick: { harness, model: null, effort: null, ultracode: false }, memory_level: null,
   }, {}, undefined);
 });
 
@@ -1415,7 +1417,7 @@ it('folds only a started go in the answered-card matrix, and keeps Start whereve
   /* Every harness Start offers has its cells, and each cell its one base. */
   expect(new Set(matrixCells.map(cell => cell.harness))).toEqual(new Set(START_HARNESSES));
   const bases: readonly Record<string, string>[] = [baseColumn, codexTabBaseColumn];
-  expect(matrixCells.filter(cell => bases.filter(column => cell.id in column).length !== 1).map(cell => cell.id)).toEqual([]);
+  expect(matrixCells.filter(cell => cell.harness !== 'anton' && bases.filter(column => cell.id in column).length !== 1).map(cell => cell.id)).toEqual([]);
   expect(seen).toEqual(Object.fromEntries(matrixCells.map(cell => [cell.id, cell.expected])));
   const base: Record<string, string> = Object.assign({}, ...bases);
   const lostStart = matrixCells.filter(cell => base[cell.id] === 'composer' && seen[cell.id] !== 'composer');
@@ -1423,6 +1425,7 @@ it('folds only a started go in the answered-card matrix, and keeps Start whereve
 }, 60_000);
 
 it.each([
+  { harness: 'anton', label: 'Anton' },
   { harness: 'codex_engine', label: 'Codex · MindsHub' },
   { harness: 'codex_tab', label: 'Codex · your sign-in' },
   { harness: 'claude_code', label: 'Claude · your sign-in' },
@@ -1526,6 +1529,7 @@ interface AskFirstCell {
    and the ask's own fields. The engine reads no setting: its ask carries the
    Code Project's mode, Ask for approval unless the fields say Full access. */
 const ASK_FIRST_SETTINGS: Readonly<Record<string, { reading: ClaudePermissionReading | CodexPermissionReading | null; fields?: Partial<FactoryAsk> }>> = {
+  'anton/none': { reading: null },
   'claude_code/builtin': { reading: claudeReading({ defaultMode: null, source: 'builtin' }) },
   'claude_code/default': { reading: claudeReading({ defaultMode: 'default' }) },
   'claude_code/acceptEdits': { reading: claudeReading({ defaultMode: 'acceptEdits' }) },
@@ -1561,11 +1565,11 @@ async function showAskFirstCell(cell: AskFirstCell): Promise<AskFirstView> {
     answer={answer} />);
   const start = screen.getByRole('button', { name: 'Start' });
   await waitFor(() => expect(start).toBeEnabled());
-  if (cell.harness !== 'codex_engine') await waitFor(() => expect(host.readPermission).toHaveBeenCalled());
+  if (cell.harness === 'claude_code' || cell.harness === 'codex_tab') await waitFor(() => expect(host.readPermission).toHaveBeenCalled());
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
   /* Every cell shows its permission line, apart from a reading that answers
      nothing, so a cell with no button can't pass on a line that never drew. */
-  expect(document.querySelector('[data-factory-permission]') !== null).toBe(cell.setting !== 'unreadable_none');
+  expect(document.querySelector('[data-factory-permission]') !== null).toBe(cell.harness !== 'anton' && cell.setting !== 'unreadable_none');
   const button = screen.queryByRole('button', { name: 'Ask in the Inbox for this agent' });
   const shown: AskFirstShown = !button ? 'none' : button.getAttribute('aria-pressed') === 'true' ? 'pressed' : 'unpressed';
   if (cell.action === 'click' && button) await user.click(button);
@@ -1593,8 +1597,8 @@ it('asks first by default on every Claude Code card setting, and moves no Codex 
   expect(new Set(askFirstCells.map(cell => cell.harness))).toEqual(new Set(START_HARNESSES));
   expect(seen).toEqual(Object.fromEntries(askFirstCells.map(cell => [cell.id, cell.expected])));
   const base: Record<string, { shown: string; detail: boolean; sent: boolean }> = askFirstBase;
-  expect(askFirstCells.filter(cell => !(cell.id in base)).map(cell => cell.id)).toEqual([]);
-  const codex = askFirstCells.filter(cell => cell.harness !== 'claude_code');
+  expect(askFirstCells.filter(cell => cell.harness !== 'anton' && !(cell.id in base)).map(cell => cell.id)).toEqual([]);
+  const codex = askFirstCells.filter(cell => cell.harness === 'codex_engine' || cell.harness === 'codex_tab');
   expect(Object.fromEntries(codex.map(cell => [cell.id, seen[cell.id]]))).toEqual(Object.fromEntries(codex.map(cell => [cell.id, base[cell.id]])));
   expect(askFirstCells.filter(cell => cell.harness === 'claude_code' && cell.action === 'none' && !seen[cell.id].sent).map(cell => cell.id))
     .toEqual([]);

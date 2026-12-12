@@ -4,7 +4,7 @@ import type { CodexSettingFix, LaunchCheck } from '../../../../shared/factory-la
 import { useTranslation } from '../../../lib/i18n';
 import { host } from '../../../platform/host';
 import Button from '../../components/ui/Button';
-import { useOpenFactoryProjectSettings } from '../projectSettings/FactoryProjectSettings';
+import { useOpenBackendSettings, useOpenFactoryProjectSettings } from '../projectSettings/FactoryProjectSettings';
 import { displayFolder } from '../../terminal/userTerminalLabels';
 import { isWorktreesFolderUnavailable } from '../../../../shared/factory-contract';
 import type { AskProposal, AskReopenReason } from '../asks/types';
@@ -211,6 +211,14 @@ function ExtraFolderRefusal({ folder, body, projectId, agent, onRetry }: {
     body={body} action={retry ?? settings} secondary={retry ? settings : undefined} />;
 }
 
+function AntonVersionRefusal({ installed, required }: { installed: string; required: string }) {
+  const { t } = useTranslation('factory');
+  const openBackendSettings = useOpenBackendSettings();
+  return <RefusalCard title={t('launch.refusals.antonTooOld', { installed })}
+    body={t('launch.refusals.antonUpdate', { required })}
+    action={openBackendSettings && { label: t('sidebar.openSettings', { ns: 'shell' }), onClick: openBackendSettings }} />;
+}
+
 /* Why a launch started nothing, under the Start box or on the ask. */
 export function LaunchRefusalNote({ refusal, agent, harness, projectId, onRetry, onStartAnyway }: {
   /* A launch's refusal, or the reason a reopened ask's card names. */
@@ -225,6 +233,7 @@ export function LaunchRefusalNote({ refusal, agent, harness, projectId, onRetry,
   onRetry?: () => void;
 }) {
   const { t } = useTranslation('factory');
+  if (refusal.code === 'anton_too_old') return <AntonVersionRefusal installed={refusal.installed} required={refusal.required} />;
   if (projectId !== undefined && refusal.code === 'extra_folder_unavailable') {
     return <ExtraFolderRefusal folder={refusal.folder} projectId={projectId} agent={agent} onRetry={onRetry}
       body={t('launch.refusals.extraFolderBody', { agent })} />;

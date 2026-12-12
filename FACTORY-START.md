@@ -9,7 +9,7 @@ This page gets you from nothing to your first agent. [FACTORY-DEV.md](FACTORY-DE
 - An Apple silicon Mac with the Xcode Command Line Tools, Node 22, npm, [uv](https://docs.astral.sh/uv/) and Python 3.12.
 - Claude Code 2.1.337 or later, installed and signed in: `claude --version` prints the version, and `/status` in a plain `claude` session names your organization. In `~/.claude/settings.json`, set `"permissions": { "defaultMode": "default" }`, keeping the file's other settings, so your agents' permission asks reach the Inbox. It applies to every Claude Code session on your Mac.
 - A MindsHub account, the one you sign in to Cowork with.
-- A GitHub account with an SSH key, to clone `mindsdb/cowork` and `mindsdb/cowork-server`.
+- A GitHub account with an SSH key to clone Cowork, cowork-server and Anton.
 
 ## Run it
 
@@ -17,6 +17,7 @@ This page gets you from nothing to your first agent. [FACTORY-DEV.md](FACTORY-DE
 mkdir -p ~/factory && cd ~/factory
 git clone -b factory-m0 git@github.com:mindsdb/cowork.git cowork
 git clone -b factory-m0 git@github.com:mindsdb/cowork-server.git cowork-server
+git clone -b factory-m0 git@github.com:mindsdb/anton.git anton
 mkdir -p ~/.cowork-dev && touch ~/.cowork-dev/.env && chmod 600 ~/.cowork-dev/.env
 cd ~/factory/cowork && make dev
 ```

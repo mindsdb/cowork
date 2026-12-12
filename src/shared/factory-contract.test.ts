@@ -428,8 +428,9 @@ describe('harnessOffers', () => {
     expect(harnessOffers({ harness: 'codex_tab', effort: 'none' })).toBe(false);
     expect(harnessOffers({ harness: 'codex_engine', effort: 'none' })).toBe(true);
     expect(harnessOffers({ harness: 'codex_engine', effort: 'High' })).toBe(false);
-    expect(harnessOffers({ harness: 'anton', effort: 'high' })).toBe(false);
-    for (const harness of [...START_HARNESSES, 'anton'] as const) {
+    expect(harnessOffers({ harness: 'anton', effort: 'high' })).toBe(true);
+    expect(harnessOffers({ harness: 'anton', effort: 'High' })).toBe(false);
+    for (const harness of START_HARNESSES) {
       expect(harnessOffers({ harness, effort: null })).toBe(true);
       expect(harnessOffers({ harness, effort: 3 })).toBe(false);
     }
@@ -1097,7 +1098,7 @@ describe('the factory launch contract with the sidecar', () => {
      stores and refuse the ones it refuses. */
   it.skipIf(!sidecar)("takes the same efforts on each harness as the paired sidecar's harness_offers", () => {
     const efforts = [...new Set([null, ...CLAUDE_EFFORT_LEVELS, ...CODEX_EFFORT_LEVELS, 'none', 'x-high', 'High', '', '1x'])];
-    const pairs = [...START_HARNESSES, 'anton' as const].flatMap(harness => efforts.map(effort => ({ harness, effort })));
+    const pairs = START_HARNESSES.flatMap(harness => efforts.map(effort => ({ harness, effort })));
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
       'from cowork.factory.ask_records import harness_offers',
@@ -1168,12 +1169,12 @@ describe('the factory launch contract with the sidecar', () => {
      the whole Inbox read. Claude Code's proposal carries Claude's effort and
      the coordinator's name; a Codex tab proposal carries Codex's own effort,
      a Codex engine proposal any level its model advertises, such as none,
-     and Anton's none. Each dump carries the repositories the opening
+     and Anton its model's level. Each dump carries the repositories the opening
      selected, which the card reads by resource id. The sidecar refuses to
      store an effort its harness never takes, as the card refuses to read one,
      so no stored proposal fails it. */
   it.skipIf(!sidecar)("reads the paired sidecar's stored proposals, and its launch modes and Codex efforts", () => {
-    const mismatched = [['claude_code', 'ultra'], ['anton', 'high'], ['codex_tab', 'none']];
+    const mismatched = [['claude_code', 'ultra'], ['anton', 'High'], ['codex_tab', 'none']];
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
       'from typing import get_args',
@@ -1186,7 +1187,7 @@ describe('the factory launch contract with the sidecar', () => {
       'claude = Proposal(flow_agent="start_work", work_item_id="wi_13", work_kind="small_fix", start_line="Fix the flaky login test.",',
       '                  harness="claude_code", launch_mode="own_login", model="opus", effort="high", working_folder="",',
       '                  proposed_by_session_id="coord-1", proposed_by_name="coord-alpha")',
-      'codex, anton = later("codex_tab", "ultra"), later("anton", None)',
+      'codex, anton = later("codex_tab", "ultra"), later("anton", "medium")',
       'engine = Proposal(flow_agent="start_work", work_item_id="wi_13", work_kind="small_fix", start_line="Fix the flaky login test.",',
       '                  harness="codex_engine", effort="none", working_folder="",',
       '                  repositories=[{"resource_id": "res-1", "repo": "mindsdb/cowork", "base_branch": "main"}])',
@@ -1206,7 +1207,7 @@ describe('the factory launch contract with the sidecar', () => {
       start_line: 'Fix the flaky login test.', repositories: [], proposed_by_session_id: 'coord-1', proposed_by_name: 'coord-alpha',
     });
     expect(parseAskProposal(codex)).toMatchObject({ harness: 'codex_tab', effort: 'ultra', proposed_by_name: null });
-    expect(parseAskProposal(anton)).toMatchObject({ harness: 'anton', effort: null });
+    expect(parseAskProposal(anton)).toMatchObject({ harness: 'anton', effort: 'medium' });
     expect(parseAskProposal(engine)).toMatchObject({
       flow_agent: 'start_work', harness: 'codex_engine', launch_mode: null, effort: 'none', repositories: [{ resource_id: 'res-1' }],
     });
@@ -1238,7 +1239,7 @@ describe('the factory launch contract with the sidecar', () => {
       'def item(kind):',
       '    return WorkItem(id="wi_13", number=13, title="Answer it", project_id="p1", owner_user_id="u1", work_kind=kind,',
       '                    created_at=now, updated_at=now)',
-      'harnesses = ("claude_code", "codex_engine", "codex_tab")',
+      'harnesses = ("claude_code", "codex_engine", "codex_tab", "anton")',
       'handoffs = []',
       'for proposed in harnesses:',
       '    opening = StartPrefill.model_validate({"prefill_source": "harness_default", "prefill": {"harness": proposed,',
@@ -1263,7 +1264,7 @@ describe('the factory launch contract with the sidecar', () => {
       'print(json.dumps([handoffs, first.model_dump(mode="json"), first_lines]))',
     ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
     const [handoffs, first, firstLines] = JSON.parse(output) as [[unknown, Record<StartHarness, string>][], unknown, Record<StartHarness, string>];
-    expect(handoffs).toHaveLength(6);
+    expect(handoffs).toHaveLength(2 * START_HARNESSES.length);
     for (const [dump, recorded] of handoffs) {
       const proposal = parseAskProposal(dump)!;
       expect(Object.keys(proposal.start_line_heads ?? {}).sort()).toEqual([...START_HARNESSES].sort());
@@ -1716,6 +1717,7 @@ describe('the tray contract with the sidecar', () => {
       state: 'queued', reason: 'needs_you', note_count: 1, created_at: '2026-12-09T15:00:00Z', updated_at: '2026-12-09T15:00:00Z',
       read_at: null, answered_at: null, resolved_at: null, reply: null, answered_version: null, closed: false,
       notes: [{ note_id: 'tn_1', anchor, note: 'Is this cached?', line: 11 }],
+      passages: [],
     } satisfies TraySendRow;
     const source = [
       'import json, sys',

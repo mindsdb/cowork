@@ -105,6 +105,16 @@ function effortLevels(pick: FactoryStartPick, meta: StartCatalog['modelMeta'], c
   /* The user's own Codex takes Codex's levels: those its bundled catalog,
      else MindsHub's catalog, lists for the picked model, else every level,
      which the sidecar checks too. */
+  if (pick.harness === 'anton') {
+    if (!pick.model) return [];
+    const id = pick.model;
+    const catalog = meta?.modelEfforts;
+    const key = catalog && (Object.hasOwn(catalog, id) ? id : id.startsWith('claude-') ? id.slice(7) : id);
+    const offered = effortLevelsFor(key ?? id, catalog);
+    if (offered) return offered.levels;
+    // General's shipped row requests medium. Keep that pick when the catalog is offline.
+    return (id === 'sonnet-5-5' || id === 'claude-sonnet-5-5') && (!key || !catalog?.[key]) ? ['medium'] : [];
+  }
   if (pick.harness === 'codex_tab') {
     const advertised = pick.model
       ? codexModels?.find(({ id }) => id === pick.model)?.efforts ?? effortLevelsFor(pick.model, meta?.modelEfforts)?.levels
@@ -182,6 +192,7 @@ export function StartPicks({ agent, pick, onChange, supported, engineSupported =
   const { t } = useTranslation('factory');
   const engine = pick.harness === 'codex_engine';
   const tab = pick.harness === 'codex_tab';
+  const anton = pick.harness === 'anton';
   const harnessPath = startHarnessPath(pick);
   const [engineIds, setEngineIds] = useState<readonly string[] | null>(null);
   const [codexModels, setCodexModels] = useState<readonly CodexBundledModel[] | null>(null);
@@ -214,9 +225,11 @@ export function StartPicks({ agent, pick, onChange, supported, engineSupported =
     return () => { active = false; };
   }, [needsCodexModels]);
   const labels = new Map(models.map(model => [model.id, model.name]));
+  const antonModels = anton && pick.model && !labels.has(pick.model)
+    ? [...models, { id: pick.model, name: modelLabel(pick.model) }] : models;
   const engineOptions = buildModelPickerOptions(Array.from(new Set([...(engineIds ?? []), ...(engine && pick.model ? [pick.model] : [])]),
     id => ({ id, name: labels.get(id) ?? modelLabel(id) })), modelMeta);
-  const modelEffortDisabled = disabled || waitingForPrefill || !(engine ? engineSupported : supported);
+  const modelEffortDisabled = disabled || waitingForPrefill || !((engine || anton) ? engineSupported : supported);
   const ids = claudeCodeModels(models, modelMeta);
   if (ids.size === 0) for (const [alias, name] of aliases) ids.set(alias, name);
   if (pick.model && !ids.has(pick.model)) ids.set(pick.model, aliases.get(pick.model) ?? withoutMaker(modelLabel(pick.model)));
@@ -251,7 +264,7 @@ export function StartPicks({ agent, pick, onChange, supported, engineSupported =
       onOpenChange={settings ? open => { setModelMenuOpen(open); if (open) setCatalogFailed(false); } : undefined}
       // An unset pick names itself "Model"; its menu still offers "Default model".
       options={[...(!fixedHarness || settings ? [{ value: DEFAULT, label: t('startBox.defaultModel'), triggerLabel: t('startBox.model'), pin: 'top' as const }] : []),
-        ...(engine ? engineOptions : tab ? tabOptions : Array.from(ids, ([value, label]) => ({ value, label, maker: 'anthropic' }))),
+        ...(anton ? buildModelPickerOptions(antonModels, modelMeta) : engine ? engineOptions : tab ? tabOptions : Array.from(ids, ([value, label]) => ({ value, label, maker: 'anthropic' }))),
         ...(settings ? [{ value: '__custom__', label: t('workPicks.otherModel'), pin: 'bottom' as const }] : [])]}
       onValueChange={value => {
         if (settings && value === '__custom__') {
@@ -276,7 +289,7 @@ export function StartPicks({ agent, pick, onChange, supported, engineSupported =
           onClick: () => onChange({ ...pick, ultracode: !pick.ultracode }) }] : [])]} />
       {/* The button's description: hidden, so it stays out of the button's own text. */}
       <span id={effortDescription} hidden>{t('shell:ui.select.selected', { label: effortValue + ultraLabel })}</span></>}
-    {settings === 'defaults' && !engine && !tab && <label className="work-picks-switch">
+    {settings === 'defaults' && !engine && !tab && !anton && <label className="work-picks-switch">
       {t('startBox.ultracode')} <Switch size="sm" checked={pick.ultracode} disabled={modelEffortDisabled || !allowUltra}
         onCheckedChange={ultracode => onChange({ ...pick, ultracode })} />
     </label>}

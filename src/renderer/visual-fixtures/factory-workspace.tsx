@@ -104,6 +104,15 @@ const answer = (body: unknown) => Promise.resolve(new Response(JSON.stringify(bo
 window.fetch = (input: RequestInfo | URL) => {
   const url = new URL(input instanceof Request ? input.url : input, window.location.href);
   const path = url.pathname;
+  if (board === 'G-AntonTab') {
+    if (path.endsWith('/conversations/answer')) return answer({ id: 'answer', projectId: project.id, project: project.name,
+      harness: 'anton', model: 'claude-sonnet-5-5', reasoningEffort: 'medium' });
+    if (path.endsWith('/conversations/answer/items')) return answer({ items: [
+      { id: 'question', role: 'user', content: 'Do API tokens live in the same table?' },
+      { id: 'response', role: 'assistant', harness: 'anton', content: 'No. A browser session is a row in the sessions table, keyed by the id in its cookie, and it expires after 14 days without use. API tokens live hashed in api_tokens, and nothing expires them on their own.' },
+    ], hasMore: false });
+    if (path.endsWith('/responses/in-flight')) return answer({ in_flight: false });
+  }
   if (path.endsWith('/factory/library/pages')) return answer({ pages });
   if (path.endsWith('/factory/library/preferences')) return answer(defaultPreferences);
   const page = pages.find(candidate => path.endsWith('/factory/library/pages/' + candidate.page_id));

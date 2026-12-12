@@ -765,7 +765,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
       if (submitted && workItemId && branch && opening?.handoff?.kind === 'next') {
         const launched = await factoryLaunch.launch(askId, undefined, {
           expectedOpenedSeq: submitted.opened_seq, ...shownChecks, branch, branchApproval: submitted, ...(worktree && { worktree }),
-          ...(submitted.pick.harness === 'codex_engine' && { engineWorkItemId: workItemId }), ...launchHarness(submitted.pick, codexCheckouts),
+          ...launchHarness(submitted.pick, codexCheckouts, workItemId),
         });
         if (!launched.ok && launched.refusal.code === 'launch_failed' && launched.refusal.reason === 'agent_writes_code') {
           throw new StartRequestError(sharedTranslator('factory')('handoff.worktreeUnavailable'));
@@ -783,7 +783,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
          returns. Finish the launch here, independently of card rendering. */
       if (submitted && workItemId && result.state === 'answered') {
         return await factoryLaunch.launch(askId, undefined, { expectedOpenedSeq: submitted.opened_seq, ...shownChecks,
-          ...(submitted.pick.harness === 'codex_engine' && workItemId && { engineWorkItemId: workItemId }), ...launchHarness(submitted.pick, codexCheckouts),
+          ...launchHarness(submitted.pick, codexCheckouts, workItemId),
           ...(worktree && { worktree }), ...(branch && { branch }) });
       }
     } catch (error) {

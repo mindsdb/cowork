@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { CodexCheckout, FactoryAgentInfo, SetupAction } from '../../../../shared/factory-launch';
 import {
-  isOneOf, keptUpdatePage, START_HARNESSES, WORK_KINDS, type FactoryStartPick, type FactoryStartReceipt,
+  isOneOf, isServiceHarness, keptUpdatePage, START_HARNESSES, WORK_KINDS, type FactoryStartPick, type FactoryStartReceipt,
   type FactoryStartRequest, type MemoryLevel, type StartHarness, type WorkKind,
 } from '../../../../shared/factory-contract';
 import { factoryLaunch, isWeb } from '../../../platform/host';
@@ -243,21 +243,22 @@ function StartDraftForm({
   const claude = factoryLaunch.supportsHostedClaude();
   const engine = factoryLaunch.supportsEngine?.() === true;
   /* Claude Code and the user's own Codex both run in terminal tabs. */
-  const available = (harness: StartHarness | undefined) => harness === 'codex_engine' ? engine : claude;
+  const available = (harness: StartHarness | undefined) => isServiceHarness(harness) ? engine : claude;
   /* The harness the opening is read for: the user's pick, else the
      sidecar's choice where this shell runs every path, else the one kind of
      path it runs. */
   const selected = draft.selectedHarness && available(draft.selectedHarness) ? draft.selectedHarness : undefined;
-  const harness = selected ?? (claude && engine ? undefined : engine ? 'codex_engine' : 'claude_code');
+  const harness = selected ?? (engine ? undefined : 'claude_code');
   const manualOpening = draft.manualOpening && available(draft.manualOpening.prefill.harness) ? draft.manualOpening : null;
-  const resolution = useStartPrefill(project?.id ?? null, (claude || engine) && !draft.request && !manualOpening ? draft.kind : null, harness);
+  const resolution = useStartPrefill(project?.id ?? null, (claude || engine) && !draft.request && !manualOpening ? draft.kind : null, harness, engine && !claude);
   const draftOpening = manualOpening ?? resolution.opening;
   const shownSource = opening ? opening.opening?.prefill_source
     : draft.request ? draft.request.opening?.prefill_source : draftOpening?.prefill_source;
   /* A request waiting for its receipt replays its own pick, and an unedited
      opening shows the sidecar's record. Any other pick is the one a Start box
      start sends. */
-  let shownPick: FactoryStartPick = startBoxPick(harness && harness !== 'claude_code' ? { ...DEFAULT_START_PICK, harness } : DEFAULT_START_PICK);
+  const initialHarness = harness ?? (!claude && engine ? 'codex_engine' : 'claude_code');
+  let shownPick: FactoryStartPick = startBoxPick(initialHarness === 'claude_code' ? DEFAULT_START_PICK : { ...DEFAULT_START_PICK, harness: initialHarness });
   if (draft.request && !draft.receipt) shownPick = draft.request.pick;
   else if (opening && !editedCurrentOpening) shownPick = opening.pick;
   else if (draft.request || manualOpening) shownPick = startBoxPick(draft.pick);
@@ -388,7 +389,7 @@ function StartDraftForm({
       signal.throwIfAborted();
       const result = await factoryLaunch.launch(actual.ask_id, action, {
         expectedOpenedSeq: actual.opened_seq, ...shownChecks,
-        ...(pick.harness === 'codex_engine' && { engineWorkItemId: receipt.id }), ...launchHarness(pick, codexCheckouts),
+        ...launchHarness(pick, codexCheckouts, receipt.id),
       });
       /* The reopened ask's cards in the Inbox and on the work item show the
          checks its spawn refused. */

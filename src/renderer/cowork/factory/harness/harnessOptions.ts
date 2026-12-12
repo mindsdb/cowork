@@ -10,12 +10,12 @@ export interface HarnessAvailability<Path extends HarnessPath = HarnessPath> {
   claudeGrant?: 'enabled' | 'wrong_org' | 'hidden';
 }
 
-const START_PATHS = ['claudeOwn', 'codexMindsHub', 'codexOwn'] as const;
+const START_PATHS = ['claudeOwn', 'codexMindsHub', 'codexOwn', 'anton'] as const;
 export type StartPath = typeof START_PATHS[number];
 
 /** The harness each Start path runs on, one path per harness. */
 const PATH_HARNESS = {
-  claudeOwn: 'claude_code', codexMindsHub: 'codex_engine', codexOwn: 'codex_tab',
+  claudeOwn: 'claude_code', codexMindsHub: 'codex_engine', codexOwn: 'codex_tab', anton: 'anton',
 } as const satisfies Record<StartPath, StartHarness>;
 
 /** The harness a Start path runs on. */
@@ -35,7 +35,7 @@ export function startPath(harness: StartHarness = 'claude_code'): StartPath {
  * such as a coordinator's proposal. */
 export function startHarnessAvailability(terminalTabs: boolean, engine: boolean, codexTab = true): HarnessAvailability<StartPath> {
   const paths: StartPath[] = ['claudeOwn'];
-  if (engine) paths.push('codexMindsHub');
+  if (engine) paths.push('codexMindsHub', 'anton');
   if (codexTab) paths.push('codexOwn');
   return { paths, terminalTabs };
 }

@@ -190,8 +190,8 @@ export interface HostedStart {
   projectId: string | null;
   supported: boolean;
   engineSupported: boolean;
-  /* Whether the pick runs on the Codex engine. */
-  engine: boolean;
+  /* Whether the sidecar runs the agent without a terminal. */
+  service: boolean;
   busy: boolean;
   gate: LaunchGate;
   canLaunch: boolean;
@@ -224,7 +224,7 @@ export function useHostedStart({ projectId, flowAgent, repositories, includeCopy
   failureMessage, heldRefusal, onReread, settingsFixed = false, onPendingConfirmed, onStart }: HostedStartOptions): HostedStart {
   const supported = factoryLaunch.supportsHostedClaude();
   const engineSupported = factoryLaunch.supportsEngine?.() === true;
-  const engine = pick.harness === 'codex_engine';
+  const service = pick.harness === 'codex_engine' || pick.harness === 'anton';
   const hosted: HostedHarness = pick.harness === 'codex_tab' ? 'codex_tab' : 'claude_code';
   const [revision, setRevision] = useState(0);
   const repositoryRead = useRepositoryCheck(startable ? projectId : null, revision, includeCopy, repositories);
@@ -237,9 +237,9 @@ export function useHostedStart({ projectId, flowAgent, repositories, includeCopy
      such as whether it gets a folder to load Cowork's skills and tools from.
      They are Claude Code's alone: a Codex engine start or a Codex tab runs
      none of them. */
-  const checkContext = projectId && hosted === 'claude_code' && !engine ? { projectId, flowAgent } : undefined;
-  const hostedChecks = useHostedPreflight(supported && startable && !engine && checkouts !== null, hosted, checkouts ?? NO_CHECKOUTS, checkContext);
-  const checks = engine ? [] : hostedChecks;
+  const checkContext = projectId && hosted === 'claude_code' && !service ? { projectId, flowAgent } : undefined;
+  const hostedChecks = useHostedPreflight(supported && startable && !service && checkouts !== null, hosted, checkouts ?? NO_CHECKOUTS, checkContext);
+  const checks = service ? [] : hostedChecks;
   /* Preflight includes the exact version for every CLI older than 2.1.337.
      Earlier than 2.1.284, Ultracode only works through the xhigh effort flag. */
   const flexibleUltracode = !startable || (checks !== null && !checks.some(check =>
@@ -286,7 +286,7 @@ export function useHostedStart({ projectId, flowAgent, repositories, includeCopy
     };
   }, []);
   const gate = shownChecks ? launchGate(shownChecks) : 'waiting';
-  const canLaunch = !busy && !incompatibleApproval && !waitingForCatalog && (engine ? engineSupported : supported) && repoCheck === 'ready' && (gate === 'clear' || gate === 'warned');
+  const canLaunch = !busy && !incompatibleApproval && !waitingForCatalog && (service ? engineSupported : supported) && repoCheck === 'ready' && (gate === 'clear' || gate === 'warned');
   const validLine = startLine === undefined || validHandoffStartLine(startLine, pick.harness ?? 'claude_code');
   const canStart = ready && canLaunch && !startOff && validLine;
   async function submit(action?: SetupAction) {
@@ -318,7 +318,7 @@ export function useHostedStart({ projectId, flowAgent, repositories, includeCopy
   }
   const reread = () => { setRefusal(null); onReread?.(); refreshHostedChecks(checkContext); setRevision(value => value + 1); };
   return {
-    projectId, supported, engineSupported, engine, busy, gate, canLaunch, canStart, checks: shownChecks, refusal, error, repoCheck, validLine,
+    projectId, supported, engineSupported, service, busy, gate, canLaunch, canStart, checks: shownChecks, refusal, error, repoCheck, validLine,
     flexibleUltracode, shownPick, incompatibleApproval, waitingForCatalog,
     inFlight: () => inFlight.current, submit, reread,
   };
@@ -339,8 +339,8 @@ function CloneRepositoryNotice({ agent, projectId }: { agent: string; projectId:
    shows none of the terminal tab's notes. */
 export function HostedStartNotes({ start, agent, handoffAgent }: { start: HostedStart; agent: string; handoffAgent?: string }) {
   const { t } = useTranslation('factory');
-  const { projectId, supported, engine, repoCheck, checks, refusal, canLaunch, error, submit, reread, incompatibleApproval, waitingForCatalog, validLine } = start;
-  const tabNotes = handoffAgent === undefined || !engine;
+  const { projectId, supported, service, repoCheck, checks, refusal, canLaunch, error, submit, reread, incompatibleApproval, waitingForCatalog, validLine } = start;
+  const tabNotes = handoffAgent === undefined ? start.shownPick.harness !== 'anton' : !service;
   return <>
     {/* A coordinator's card shows its start line read-only, so its note points
         to the hand-off's card, where the line can be edited. */}

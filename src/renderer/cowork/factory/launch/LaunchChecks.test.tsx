@@ -5,8 +5,8 @@ import { GO_REFUSALS, isWorktreesFolderUnavailable, LAUNCH_FAILED_REASONS } from
 import { ASK_REOPEN_REASONS } from '../asks/types';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 
-const { openProjectSettings } = vi.hoisted(() => ({ openProjectSettings: vi.fn<(projectId: string) => void>() }));
-vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProjectSettings: () => openProjectSettings }));
+const { openProjectSettings, openBackendSettings } = vi.hoisted(() => ({ openBackendSettings: vi.fn(), openProjectSettings: vi.fn<(projectId: string) => void>() }));
+vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenBackendSettings: () => openBackendSettings, useOpenFactoryProjectSettings: () => openProjectSettings }));
 
 import { LaunchChecks, LaunchRefusalNote, launchGate, RefusalCard } from './LaunchChecks';
 
@@ -230,6 +230,15 @@ describe('RefusalCard', () => {
 });
 
 describe('LaunchRefusalNote', () => {
+  it('names both Anton versions and opens Backend settings from the refusal', async () => {
+    render(<LaunchRefusalNote agent="Build" harness="anton"
+      refusal={{ code: 'anton_too_old', installed: '2.1', required: '2.2' }} />);
+    expect(screen.getByText('Anton 2.1 is too old for Factory')).toBeVisible();
+    expect(screen.getByText('Factory needs Anton 2.2 or newer. Update it in Settings › Backend, then start again.')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Open Settings' }));
+    expect(openBackendSettings).toHaveBeenCalledOnce();
+  });
+
   /* D-Refusals v2's card: the folder in its title, Retry, and Project
      settings beside it. */
   it('names a missing extra folder, with Retry and Project settings', async () => {
@@ -279,7 +288,7 @@ describe('LaunchRefusalNote', () => {
     expect(proceed).toHaveBeenCalledOnce();
   });
 
-  it.each([...GO_REFUSALS])('says why a %s go launched nothing', (go) => {
+  it.each(GO_REFUSALS.filter(go => go !== 'anton_too_old'))('says why a %s go launched nothing', (go) => {
     render(<LaunchRefusalNote agent="Build" harness="claude_code" refusal={{ code: 'go_refused', go }} />);
     expect(screen.getByRole('alert').textContent).not.toMatch(/launch\.(checks|refusals|failed)\.|\{\w+\}/);
   });

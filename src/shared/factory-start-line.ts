@@ -59,7 +59,7 @@ export function validHandoffStartLine(value: string, harness: StartHarness): boo
   if (!value.trim() || value.includes('\0') || LONE_SURROGATE.test(value)) return false;
   if (value.length > 200_000 && Array.from(value).length > 200_000) return false;
   if (harness === 'codex_tab') return !isRefusedCodexStartLine(value);
-  return harness === 'codex_engine' || !isRefusedStartLine(value);
+  return harness !== 'claude_code' || !isRefusedStartLine(value);
 }
 
 /* The sidecar's own opening words of a proposal's start line on each harness

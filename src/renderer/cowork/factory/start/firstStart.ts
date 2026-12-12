@@ -1,5 +1,5 @@
 import {
-  CODEX_START_EFFORTS, ENGINE_PERMISSION_MODES, FLOW_AGENTS, WORK_KINDS, MODEL_ID_PATTERN, PREFILL_SOURCES, START_HARNESSES, harnessOffers, isOneOf,
+  CODEX_START_EFFORTS, ENGINE_PERMISSION_MODES, FLOW_AGENTS, WORK_KINDS, MODEL_ID_PATTERN, PREFILL_SOURCES, START_HARNESSES, harnessOffers, isServiceHarness, isOneOf,
   type EnginePermissionMode, type FactoryFirstStart, type FactoryLaunchOpening, type FactoryStartPick, type StartHarness, type StartPrefill,
 } from '../../../../shared/factory-contract';
 import type { CodexCheckout, LaunchOptions } from '../../../../shared/factory-launch';
@@ -24,7 +24,7 @@ export function validStartPrefill(opening: StartPrefill | null | undefined): ope
   return !!opening && PREFILL_SOURCES.includes(opening.prefill_source) && pick?.mode === 'manual' && validPick(pick)
     && ((pick.harness === 'claude_code' && pick.launch_mode === 'own_login') || (pick.harness === 'codex_engine' && pick.launch_mode === null
       && (pick.effort === null || CODEX_START_EFFORTS.some(level => level === pick.effort)))
-      || (pick.harness === 'codex_tab' && pick.launch_mode === null));
+      || ((pick.harness === 'codex_tab' || pick.harness === 'anton') && pick.launch_mode === null));
 }
 
 /* What a launch names of its pick's harness: a Codex tab names it, so desktop
@@ -32,7 +32,10 @@ export function validStartPrefill(opening: StartPrefill | null | undefined): ope
    surface read (`codexCheckouts`), whose Codex config main reads before the
    go. Claude Code, the default, and the engine, which names its work item
    instead, name none. */
-export function launchHarness(pick: FactoryStartPick, codexCheckouts: readonly CodexCheckout[] = []): Pick<LaunchOptions, 'harness' | 'codexCheckouts'> {
+export function launchHarness(pick: FactoryStartPick, codexCheckouts: readonly CodexCheckout[] = [],
+  workItemId?: string | null): Pick<LaunchOptions, 'harness' | 'codexCheckouts' | 'engineWorkItemId' | 'antonWorkItemId'> {
+  if (workItemId && pick.harness === 'codex_engine') return { engineWorkItemId: workItemId };
+  if (workItemId && pick.harness === 'anton') return { antonWorkItemId: workItemId };
   if (pick.harness !== 'codex_tab') return {};
   return { harness: 'codex_tab', ...(codexCheckouts.length > 0 && { codexCheckouts }) };
 }
@@ -64,7 +67,7 @@ function validOpeningSession(record: LaunchOpening): boolean {
   if (typeof record.session_id !== 'string' || !record.session_id) return false;
   // A hosted hand-off reserves its session during setup. The spawn receipt changes approved to used.
   return record.state === 'used' || (record.state === 'approved' && typeof record.start_line === 'string'
-    && record.pick.harness !== 'codex_engine');
+    && !isServiceHarness(record.pick.harness));
 }
 
 async function readOpening(workItemId: string, route: string, signal: AbortSignal): Promise<LaunchOpening | null> {
