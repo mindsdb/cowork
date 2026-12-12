@@ -34,5 +34,3 @@ export function ViewerSidePanel({ id, mode, label, children }) {
     </aside>
   );
 }
-
-export default ViewerSidePanel;

@@ -24,5 +24,3 @@ export function EditModeSwitch({ mode, onChange }) {
     />
   );
 }
-
-export default EditModeSwitch;
