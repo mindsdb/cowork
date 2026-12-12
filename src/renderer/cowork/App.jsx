@@ -8213,7 +8213,6 @@ function AppCore() {
   };
   const modeSwitch = !isMobile && (codeSwitchable || codeOffered || showCompare) ? (
     <WorkspaceModeSwitch
-      iconOnly
       withCompare={showCompare}
       codeOffersDesktop={codeOffered}
       value={effectiveWorkspaceMode === 'code' ? 'code' : route === 'compare' || (route === 'home' && homeCompare) ? 'compare' : 'cowork'}
