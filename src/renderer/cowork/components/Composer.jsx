@@ -1033,10 +1033,25 @@ export default function Composer({
     onValueChange?.(value);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
+  // One send at a time per surface, whichever way it was asked for
+  // (ENG-5258). The button is disabled while `busy`, but Enter, Cmd/Ctrl+Enter
+  // and a `prefill.send` reach handleSend directly, and the text stays in the
+  // box until onSend settles (a failed send keeps it). onSend awaits a health
+  // check and the pending-question check before it queues, so on a slow
+  // network every Enter pressed in that window queued the same message again;
+  // while a turn runs the send button is the stop square, so there was no
+  // sign the first press had been taken. Keyed by surface, not one flag:
+  // ChatView keeps this one Composer across chats, and a send parked in
+  // another chat (its upload still running) must not hold this chat's Enter.
+  // A ref rather than `busy`: the guard has to hold within the same tick,
+  // before React re-renders.
+  const sendsInFlightRef = useRef(new Set());
   const handleSend = async () => {
+    if (sendsInFlightRef.current.has(surface)) return;
     // What is sent is what is in the box: dictation stops with it.
     if (dictation.active) dictation.stop();
     if (disabled || !sendable) return;
+    sendsInFlightRef.current.add(surface);
     setBusy(true);
     try {
       // Model selection always rides along (it applies to Anton too, not
@@ -1067,6 +1082,7 @@ export default function Composer({
     } catch (err) {
       setError(err?.message || t('composer.errors.send'));
     } finally {
+      sendsInFlightRef.current.delete(surface);
       setBusy(false);
     }
   };

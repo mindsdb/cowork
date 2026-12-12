@@ -1184,3 +1184,83 @@ describe('Enter on a touch keyboard', () => {
     expect(box).toHaveAttribute('enterkeyhint', 'send');
   });
 });
+
+// ─── One send per keyboard press while a send is in flight (ENG-5258) ──
+//
+// The send button is disabled while a send is settling, but Enter and
+// Cmd/Ctrl+Enter reach handleSend directly. onSend waits on a health check
+// before it queues a message typed while a turn runs, and the send button
+// is the stop square then, so a person pressing send again in that window
+// got the same message queued once per press. Every press after the first
+// must do nothing until the send settles, and the box clears once it has.
+describe('a keyboard send while the previous send is still settling', () => {
+  const coarsePointer = (coarse) => vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
+    matches: coarse && query === '(pointer: coarse)',
+    media: query,
+    addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {},
+  }));
+  beforeEach(() => { __resetDraftsForTests(); });
+  afterEach(() => vi.restoreAllMocks());
+
+  // A send that settles only when the test says so, as a queue into a
+  // running turn does once its preflight checks come back.
+  const pendingSend = () => {
+    let settle;
+    const onSend = vi.fn(() => new Promise((resolve) => { settle = resolve; }));
+    return { onSend, settle: () => act(async () => { settle(true); }) };
+  };
+
+  it('queues once for several Enter presses with a mouse, then clears the box', async () => {
+    coarsePointer(false);
+    const user = userEvent.setup();
+    const { onSend, settle } = pendingSend();
+    renderComposer({ onSend, streaming: true, onStop: vi.fn(), draftKey: 'mouse-enter-once' });
+    const box = screen.getByRole('textbox');
+
+    await user.type(box, 'use the sales DB instead{Enter}{Enter}{Enter}');
+    expect(onSend).toHaveBeenCalledTimes(1);
+    expect(onSend).toHaveBeenCalledWith('use the sales DB instead');
+    // The text stays until the send settles: a failed send keeps it.
+    expect(box).toHaveValue('use the sales DB instead');
+
+    await settle();
+    expect(box).toHaveValue('');
+
+    // With nothing in the box, Enter does nothing.
+    await user.keyboard('{Enter}');
+    expect(onSend).toHaveBeenCalledTimes(1);
+  });
+
+  it('queues once for several Cmd/Ctrl+Enter presses on a touch keyboard, then clears the box', async () => {
+    coarsePointer(true);
+    const user = userEvent.setup();
+    const { onSend, settle } = pendingSend();
+    renderComposer({ onSend, streaming: true, onStop: vi.fn(), draftKey: 'touch-enter-once' });
+    const box = screen.getByRole('textbox');
+
+    await user.type(box, 'and the Q3 figures');
+    await user.keyboard('{Control>}{Enter}{Enter}{Enter}{/Control}');
+    expect(onSend).toHaveBeenCalledTimes(1);
+    expect(onSend).toHaveBeenCalledWith('and the Q3 figures');
+    expect(box).toHaveValue('and the Q3 figures');
+
+    await settle();
+    expect(box).toHaveValue('');
+
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    expect(onSend).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes the next message once the first send has settled', async () => {
+    coarsePointer(false);
+    const user = userEvent.setup();
+    const { onSend, settle } = pendingSend();
+    renderComposer({ onSend, streaming: true, onStop: vi.fn(), draftKey: 'enter-after-settle' });
+    const box = screen.getByRole('textbox');
+
+    await user.type(box, 'first{Enter}');
+    await settle();
+    await user.type(box, 'second{Enter}');
+    expect(onSend.mock.calls.map(([text]) => text)).toEqual(['first', 'second']);
+  });
+});

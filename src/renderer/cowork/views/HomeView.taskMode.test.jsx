@@ -154,9 +154,11 @@ describe('HomeView task modes (ENG-1594)', () => {
   });
 
   it('keeps the mode note on a send still in flight when a second Enter is refused', async () => {
-    // The app refuses a second Home send while the first is still loading
-    // (attachments can take seconds), so the note must belong to each send,
-    // not to state the refused one can clear.
+    // A second Enter while the first Home send is still loading (attachments
+    // can take seconds) is the same send asked for twice: the composer
+    // refuses it before it reaches the app (ENG-5258), and the app refuses
+    // one that does. Either way the note must belong to each send, not to
+    // state the refused one can clear.
     const user = userEvent.setup();
     let release;
     const onSend = vi.fn()
@@ -168,8 +170,9 @@ describe('HomeView task modes (ENG-1594)', () => {
     await user.keyboard('{Enter}');
     await waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));
     await user.keyboard('{Enter}');
-    await waitFor(() => expect(onSend).toHaveBeenCalledTimes(2));
-    release(true);
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+    expect(onSend).toHaveBeenCalledTimes(1);
+    await act(async () => { release(true); });
     expect(onSend.mock.calls[0][1].taskMode).toEqual({ task_mode: 'slides', mode_line: 'appended', example_placed: false });
   });
 
