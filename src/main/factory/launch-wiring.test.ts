@@ -57,7 +57,7 @@ import { WORKTREE_INVALID_REQUEST, WORKTREE_UNREACHABLE } from '../../shared/fac
 import type { FactoryLauncher, FactoryLauncherDeps, LaunchRecovery } from './launcher';
 import type { LaunchPreflight } from './launch-checks';
 import type { TraySendOutcome } from '../../shared/factory-tray';
-import type { HostedTabSpawned, RestorableTab } from '../../shared/factory-contract';
+import { CODEX_HOME_MAX_CHARS, type HostedTabSpawned, type RestorableTab } from '../../shared/factory-contract';
 import type { HostedAgentInfo, QuitAskAgents, RestoreCard } from '../../shared/factory-launch';
 import {
   bindFactoryLaunchDocument, captureFactoryLaunchDocument, createClaudeVersionCache, emitTo, factoryLauncherScope, factoryScopeKey, factoryWorkspaceAccount,
@@ -753,15 +753,29 @@ describe('the restore IPC', () => {
     expect(fake.startAgain).toHaveBeenCalledOnce();
   });
 
-  it("passes the agent row's launch seq with Start again, and refuses one that is no launch seq", async () => {
+  /* With no tab of the agent, as after a restart, the window names the
+     row's launch and the intent the row needs: start_again for a launch that
+     owes its start line, resume after a trust step opened in place of a
+     resume. Main passes only those two fields on. */
+  it.each(['start_again', 'resume'] as const)("passes the agent row's launch seq and the %s intent with Start again", async (intent) => {
     const fake = { ...launcher(), startAgain: vi.fn(async () => ({ ok: true })) };
     registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => true, undefined, undefined, cards());
-    expect(await call(IPC.FACTORY_START_AGAIN, fromTop, AGENT, 43)).toEqual({ ok: true });
-    expect(fake.startAgain).toHaveBeenCalledExactlyOnceWith(AGENT, 43);
-    for (const launchSeq of [0, -1, 1.5, '43', null, Number.MAX_SAFE_INTEGER + 1]) {
-      expect(await call(IPC.FACTORY_START_AGAIN, fromTop, AGENT, launchSeq)).toEqual({ ok: false, reason: 'not_found' });
+    expect(await call(IPC.FACTORY_START_AGAIN, fromTop, AGENT, { launchSeq: 43, intent, extra: 'dropped' })).toEqual({ ok: true });
+    expect(fake.startAgain).toHaveBeenCalledExactlyOnceWith(AGENT, { launchSeq: 43, intent });
+  });
+
+  it('refuses a Start again row that is no launch seq with an intent Start again sends', async () => {
+    const fake = { ...launcher(), startAgain: vi.fn(async () => ({ ok: true })) };
+    registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => true, undefined, undefined, cards());
+    const rows = [
+      43, null, [43, 'resume'],
+      ...[0, -1, 1.5, '43', null, undefined, Number.MAX_SAFE_INTEGER + 1].map((launchSeq) => ({ launchSeq, intent: 'resume' })),
+      ...['restore', 'reopen', 'RESUME', '', null, undefined].map((intent) => ({ launchSeq: 43, intent })),
+    ];
+    for (const row of rows) {
+      expect(await call(IPC.FACTORY_START_AGAIN, fromTop, AGENT, row)).toEqual({ ok: false, reason: 'not_found' });
     }
-    expect(fake.startAgain).toHaveBeenCalledOnce();
+    expect(fake.startAgain).not.toHaveBeenCalled();
   });
 
   it("drops a Resume's answer once the document changed during the relaunch", async () => {
@@ -1031,6 +1045,59 @@ describe('quit recovery storage', () => {
       expect(restored.load()).toEqual([]);
       restored.save([]);
       expect(fs.existsSync(journal)).toBe(false);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  /* A Codex row carries the Codex home its process runs with, which the
+     sidecar takes as an absolute path with no NUL within
+     CODEX_HOME_MAX_CHARS. A row without one, as a Claude Code row or an
+     older build's row, is kept. */
+  it.each<[string, unknown, boolean]>([
+    ['no Codex home', undefined, true],
+    ['an absolute Codex home', '/Users/me/.codex', true],
+    ['a Codex home at the bound', '/' + 'a'.repeat(CODEX_HOME_MAX_CHARS - 1), true],
+    ['a Codex home past the bound', '/' + 'a'.repeat(CODEX_HOME_MAX_CHARS), false],
+    ['a relative Codex home', '.codex', false],
+    ['a Codex home under ~', '~/.codex', false],
+    ['an empty Codex home', '', false],
+    ['a Codex home with a NUL', '/Users/me/\0/.codex', false],
+    ['a Codex home that is no string', 7, false],
+    ['a null Codex home', null, false],
+  ])('keeps a stored spawn write with %s only when the sidecar takes it', (_case, codexHome, kept) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-cleanup-'));
+    const spawn = { harness_session_id: '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31', pid: 12, cwd: '/w/repo', worktree: 'wt_1',
+      extra_dirs: [], resume_effort: null, permission_pick: null, cowork_tools: 'flags', ...(codexHome !== undefined && { codex_home: codexHome }) };
+    const row = { scope: 'org-a', sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000001',
+      operation: { kind: 'row', seq: 41, visible: null, spawn, exit: null } };
+    try {
+      fs.writeFileSync(path.join(dir, 'factory-launch-cleanup.json'), JSON.stringify([row]));
+      expect(launchRecoveryStore(dir).load()).toEqual(kept ? [row] : []);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  /* A Codex row that runs the trust step says so; the sidecar takes
+     trust_step only as a boolean. A row without it, as any other row or an
+     older build's, is kept. */
+  it.each<[string, unknown, boolean]>([
+    ['no trust_step', undefined, true],
+    ['trust_step true', true, true],
+    ['trust_step false', false, true],
+    ['trust_step as text', 'true', false],
+    ['trust_step as a number', 1, false],
+    ['a null trust_step', null, false],
+  ])('keeps a stored spawn write with %s only when the sidecar takes it', (_case, trustStep, kept) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-cleanup-'));
+    const spawn = { harness_session_id: null, pid: 12, cwd: '/w/repo', worktree: 'wt_1', extra_dirs: [], resume_effort: null,
+      permission_pick: null, cowork_tools: 'flags', codex_home: '/Users/me/.codex', ...(trustStep !== undefined && { trust_step: trustStep }) };
+    const row = { scope: 'org-a', sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000001',
+      operation: { kind: 'row', seq: 41, visible: null, spawn, exit: null } };
+    try {
+      fs.writeFileSync(path.join(dir, 'factory-launch-cleanup.json'), JSON.stringify([row]));
+      expect(launchRecoveryStore(dir).load()).toEqual(kept ? [row] : []);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

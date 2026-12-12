@@ -1,8 +1,72 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { createServer, type Server } from 'node:net';
+import { dirname, join } from 'node:path';
+import { finished } from 'node:stream/promises';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { UNCHECKED_DENY } from './codex-shell-check';
 import { installCodexShellHelper, installHookShim, installOtelHeadersHelper } from './hook-shim';
+
+/* How a run of a hook command ended: its exit status, its output, and the
+   error code of the write of its stdin, such as EPIPE when the command
+   stopped reading it, as Codex's write would fail. */
+interface HookRun {
+  readonly status: number | null;
+  readonly stdout: string;
+  readonly stderr: string;
+  readonly error: string | null;
+}
+
+/* Runs `command` as Codex runs a hook, with `input` on its stdin. It runs on
+   the test's own event loop, not spawnSync's: with Node 26.15.0's libuv
+   1.53.0 on macOS 27.2, spawnSync's loop now and then never ends a 1 MiB
+   input after the command read every byte of it, so a command that reads
+   to the end waits for good (13 of 6,400 runs under load, against none of
+   6,400 through spawn). Vitest's timeout fails a test whose command hangs
+   anyway, and the kill after 10 s ends the command. */
+async function runHook(command: string, args: readonly string[], input: string, env: NodeJS.ProcessEnv): Promise<HookRun> {
+  const child = spawn(command, args, { env, timeout: 10_000, killSignal: 'SIGKILL' });
+  let stdout = '';
+  let stderr = '';
+  child.stdout.setEncoding('utf8').on('data', (part: string) => { stdout += part; });
+  child.stderr.setEncoding('utf8').on('data', (part: string) => { stderr += part; });
+  const written = finished(child.stdin).then(() => null, (error: NodeJS.ErrnoException) => error.code ?? error.message);
+  child.stdin.end(input);
+  const status = await new Promise<number | null>((resolve) => child.on('close', resolve));
+  return { status, stdout, stderr, error: await written };
+}
+
+/* The tokens Codex's environment may hold when it runs a hook, each with a
+   value that starts with `fixture-`. */
+const COWORK_TOKENS = {
+  COWORK_SESSION_TOKEN: 'fixture-session-only',
+  COWORK_TELEMETRY_TOKEN: 'fixture-telemetry-only',
+} as const;
+
+/* Swaps the /bin/cat of each read of Codex's input in the helper script at
+   `script` for a stand-in that adds its environment and a `drained` line to
+   `record`, then runs /bin/cat. The script names /bin/cat by its absolute
+   path, so no stand-in on PATH could take its place. Every read must run
+   under `env -i`. */
+function recordDrains(script: string, record: string): void {
+  const standIn = join(dirname(record), 'drain');
+  writeFileSync(standIn, `#!/bin/sh\n/usr/bin/env >>'${record}'\necho drained >>'${record}'\nexec /bin/cat\n`, { mode: 0o700 });
+  const text = readFileSync(script, 'utf8');
+  const reads = text.split('/bin/cat').length - 1;
+  expect(reads).toBeGreaterThan(0);
+  expect(text.split('/usr/bin/env -i /bin/cat >/dev/null').length - 1).toBe(reads);
+  writeFileSync(script, text.replaceAll('/bin/cat', standIn));
+}
+
+/* Checks that `record` (recordDrains) holds one read of Codex's input, and
+   no Cowork token's name or value in that read's environment. */
+function expectOneCleanDrain(record: string): void {
+  const recorded = readFileSync(record, 'utf8');
+  expect(recorded.match(/^drained$/gm)).toHaveLength(1);
+  expect(recorded).not.toContain('COWORK_');
+  expect(recorded).not.toContain('fixture-');
+}
 
 describe.skipIf(process.platform === 'win32')('the account-local hook shim', () => {
   let home: string;
@@ -29,6 +93,166 @@ describe.skipIf(process.platform === 'win32')('the account-local hook shim', () 
     expect(run()).toEqual([2, args, '1', null]);
     expect(statSync(shim).mode & 0o777).toBe(0o700);
     expect(readFileSync(shim, 'utf8')).not.toContain(old);
+  });
+});
+
+describe.skipIf(process.platform === 'win32')('the shim’s Codex branch', () => {
+  let home: string;
+  let helper: string;
+  /* More than a pipe holds, so a shim that exits before reading it all
+     leaves the writer's write to fail with EPIPE, as Codex's would. */
+  const large = JSON.stringify({ hook_event_name: 'PostToolUse', tool_response: 'x'.repeat(1024 * 1024) });
+
+  beforeEach(() => {
+    home = mkdtempSync('/tmp/cw-codex-shim-');
+    helper = join(home, 'helper.js');
+    /* Prints its arguments, the credential on its fd 3, and how much of its stdin it read. */
+    writeFileSync(helper, [
+      'const { readFileSync } = require("node:fs");',
+      'let token = null;',
+      'try { token = readFileSync(3, "utf8"); } catch {}',
+      'let size = 0;',
+      'process.stdin.on("data", (part) => { size += part.length; }).on("end", () => {',
+      '  process.stdout.write(JSON.stringify([process.argv.slice(2), token, size]));',
+      '});',
+    ].join('\n'));
+  });
+  afterEach(() => { rmSync(home, { recursive: true, force: true }); });
+
+  /* Runs the shim as Codex runs a hook, with `input` on its stdin, and
+     `token`, when given, as COWORK_HOOK_TOKEN beside `env`. */
+  const run = (token: string | undefined, input: string, env: NodeJS.ProcessEnv = {}) => runHook(join(home, 'bin', 'cowork-hook'), ['codex'], input,
+    { PATH: '/usr/bin:/bin', ...env, ...(token === undefined ? {} : { COWORK_HOOK_TOKEN: token }) });
+
+  it.each(['a', 'aB3_-'.repeat(25), 'x'.repeat(128)])('hands the helper a credential of the token’s form on fd 3, and Codex’s input on stdin (%j)', async (token) => {
+    installHookShim(home, process.execPath, helper);
+    const result = await run(token, large);
+    expect(result).toMatchObject({ status: 0, stderr: '', error: null });
+    expect(JSON.parse(result.stdout)).toEqual([['codex', join(home, 'factory')], token, Buffer.byteLength(large)]);
+  });
+
+  it.each([undefined, '', 'a b', 'a"b', '$(id)', 'a\nb', 'x'.repeat(129)])(
+    'starts no helper for the token %j, reads Codex’s input to its end, and exits 0 with no output',
+    async (token) => {
+      installHookShim(home, process.execPath, helper);
+      expect(await run(token, large)).toEqual({ status: 0, stdout: '', stderr: '', error: null });
+    },
+  );
+
+  it.each([
+    ['its Electron', () => installHookShim(home, join(home, 'gone'), helper)],
+    ['its helper', () => installHookShim(home, process.execPath, join(home, 'gone.js'))],
+  ])('reads Codex’s input to its end and exits 0 with no output when %s is gone', async (_case, install) => {
+    install();
+    expect(await run('fixture-codex-only', large)).toEqual({ status: 0, stdout: '', stderr: '', error: null });
+  });
+
+  /* A helper may return before its input's end, as one whose stdin timer
+     ran out first does. The shim reads what it left, so Codex's write never
+     meets a closed pipe. */
+  it('reads Codex’s input to its end when the helper exits without reading it', async () => {
+    const early = join(home, 'early.js');
+    writeFileSync(early, '');
+    installHookShim(home, process.execPath, early);
+    expect(await run('fixture-codex-only', large)).toEqual({ status: 0, stdout: '', stderr: '', error: null });
+  });
+
+  /* Each read of Codex's input runs in an empty environment, as every other
+     child of the shim does, so it never holds COWORK_HOOK_TOKEN or another
+     Cowork token from Codex's environment. */
+  it.each([
+    ['for a credential of another form', 'fixture-hook token', () => installHookShim(home, process.execPath, helper)],
+    ['when its Electron is gone', 'fixture-hook-only', () => installHookShim(home, join(home, 'gone'), helper)],
+    ['after a helper that exits without reading it', 'fixture-hook-only', () => {
+      writeFileSync(join(home, 'early.js'), '');
+      installHookShim(home, process.execPath, join(home, 'early.js'));
+    }],
+  ])('reads Codex’s input with no Cowork token in its environment %s', async (_case, token, install) => {
+    install();
+    const record = join(home, 'drain-env');
+    recordDrains(join(home, 'bin', 'cowork-hook'), record);
+    expect(await run(token, large, COWORK_TOKENS)).toEqual({ status: 0, stdout: '', stderr: '', error: null });
+    expectOneCleanDrain(record);
+  });
+
+  /* The relay form hands a Codex hook to the relay's native client, so no
+     hook starts an Electron while desktop main runs. The stand-in client
+     prints its arguments, the credential on its fd 3, how much of its stdin
+     it read, and whether its environment names or holds the credential. */
+  describe('in the relay form', () => {
+    let relay: { client: string; socketPath: string };
+    let listener: Server;
+
+    beforeEach(async () => {
+      const client = join(home, 'client.js');
+      writeFileSync(client, [
+        'const { readFileSync } = require("node:fs");',
+        'let token = null;',
+        'try { token = readFileSync(3, "utf8"); } catch {}',
+        'let size = 0;',
+        'process.stdin.on("data", (part) => { size += part.length; }).on("end", () => {',
+        '  const inEnv = "COWORK_HOOK_TOKEN" in process.env || Object.values(process.env).includes(token);',
+        '  process.stdout.write(JSON.stringify(["client", process.argv.slice(2), token, size, inEnv]));',
+        '});',
+      ].join('\n'));
+      relay = { client: join(home, 'hook-relay-client'), socketPath: join(home, 'hook.relay') };
+      writeFileSync(relay.client, '#!/bin/sh\nexec \'' + process.execPath + '\' \'' + client + '\' "$@"\n', { mode: 0o700 });
+      listener = createServer();
+      listener.listen(relay.socketPath);
+      await once(listener, 'listening');
+    });
+    afterEach(async () => {
+      listener.close();
+    });
+
+    it.each(['a', 'aB3_-'.repeat(25), 'x'.repeat(128)])(
+      'hands the client a credential of the token’s form on fd 3, never in its arguments or environment, and Codex’s input on stdin (%j)',
+      async (token) => {
+        installHookShim(home, process.execPath, helper, relay);
+        const result = await run(token, large);
+        expect(result).toMatchObject({ status: 0, stderr: '', error: null });
+        expect(JSON.parse(result.stdout)).toEqual([
+          'client', [relay.socketPath, process.execPath, helper, 'codex', join(home, 'factory')], token, Buffer.byteLength(large), false,
+        ]);
+      },
+    );
+
+    it.each([undefined, '', 'a b', 'a"b', '$(id)', 'a\nb', 'x'.repeat(129)])(
+      'starts no client for the token %j, reads Codex’s input to its end, and exits 0 with no output',
+      async (token) => {
+        installHookShim(home, process.execPath, helper, relay);
+        expect(await run(token, large)).toEqual({ status: 0, stdout: '', stderr: '', error: null });
+      },
+    );
+
+    it('hands the hook to the client while the relay runs, though its Electron is gone', async () => {
+      installHookShim(home, join(home, 'gone'), helper, relay);
+      expect(JSON.parse((await run('fixture-codex-only', large)).stdout)[0]).toBe('client');
+    });
+
+    it('runs the helper itself once the relay’s socket is gone', async () => {
+      installHookShim(home, process.execPath, helper, relay);
+      listener.close();
+      await once(listener, 'close');
+      rmSync(relay.socketPath, { force: true });
+      const result = await run('fixture-codex-only', large);
+      expect(result).toMatchObject({ status: 0, stderr: '', error: null });
+      expect(JSON.parse(result.stdout)).toEqual([['codex', join(home, 'factory')], 'fixture-codex-only', Buffer.byteLength(large)]);
+    });
+
+    /* A client built before the Codex hook exits at once for `codex`,
+       without reading its input. The shim reads what it left, so Codex's
+       write never meets a closed pipe, and with no Cowork token in the
+       read's environment. */
+    it('reads Codex’s input to its end, in an empty environment, when the client exits without reading it', async () => {
+      writeFileSync(relay.client, '#!/bin/sh\nexit 0\n', { mode: 0o700 });
+      installHookShim(home, process.execPath, helper, relay);
+      expect(await run('fixture-hook-only', large)).toEqual({ status: 0, stdout: '', stderr: '', error: null });
+      const record = join(home, 'drain-env');
+      recordDrains(join(home, 'bin', 'cowork-hook'), record);
+      expect(await run('fixture-hook-only', large, COWORK_TOKENS)).toEqual({ status: 0, stdout: '', stderr: '', error: null });
+      expectOneCleanDrain(record);
+    });
   });
 });
 
@@ -93,5 +317,42 @@ describe.skipIf(process.platform === 'win32')('the shell check’s helper', () =
     expect(run()).toEqual([2, ['codex-shell'], '{"tool_name":"Bash"}', '1', null]);
     expect(statSync(helper).mode & 0o777).toBe(0o700);
     expect(readFileSync(helper, 'utf8')).not.toContain(old);
+  });
+
+  /* More than a pipe holds, so a script that prints the deny before reading
+     it all leaves the writer's write to fail with EPIPE, and Codex, whose
+     hook then fails, runs the command. */
+  const large = JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'x'.repeat(1024 * 1024) } });
+  const runLarge = (env: NodeJS.ProcessEnv = {}) => runHook(join(home, 'bin', 'cowork-codex-shell'), [], large, { PATH: '/usr/bin:/bin', ...env });
+  const writeHelper = (name: string, source: string) => {
+    const path = join(home, name);
+    writeFileSync(path, source);
+    return path;
+  };
+
+  it.each([
+    ['its Electron is gone', () => installCodexShellHelper(home, join(home, 'gone'), writeHelper('helper.js', ''))],
+    ['its helper is gone', () => installCodexShellHelper(home, process.execPath, join(home, 'gone.js'))],
+    ['its helper exits 1 before reading its input', () => installCodexShellHelper(home, process.execPath, writeHelper('fails.js', 'process.exit(1);'))],
+    ['its helper exits 1 partway through its input', () => installCodexShellHelper(home, process.execPath, writeHelper('partway.js',
+      'process.stdin.once("data", () => process.exit(1));'))],
+  ])('prints the check’s own deny after reading Codex’s input to its end when %s', async (_case, install) => {
+    install();
+    expect(await runLarge()).toEqual({ status: 0, stdout: JSON.stringify(UNCHECKED_DENY), stderr: '', error: null });
+  });
+
+  it('reads Codex’s input with no Cowork token in its environment before it prints the deny', async () => {
+    installCodexShellHelper(home, join(home, 'gone'), writeHelper('helper.js', ''));
+    const record = join(home, 'drain-env');
+    recordDrains(join(home, 'bin', 'cowork-codex-shell'), record);
+    expect(await runLarge({ COWORK_HOOK_TOKEN: 'fixture-hook-only', ...COWORK_TOKENS }))
+      .toEqual({ status: 0, stdout: JSON.stringify(UNCHECKED_DENY), stderr: '', error: null });
+    expectOneCleanDrain(record);
+  });
+
+  it('prints the helper’s answer, not the deny, when the helper reads a large input and succeeds', async () => {
+    installCodexShellHelper(home, process.execPath, writeHelper('allows.js',
+      'let size = 0; process.stdin.on("data", (part) => { size += part.length; }).on("end", () => process.stdout.write(JSON.stringify({ size })));'));
+    expect(await runLarge()).toEqual({ status: 0, stdout: JSON.stringify({ size: Buffer.byteLength(large) }), stderr: '', error: null });
   });
 });

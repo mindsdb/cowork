@@ -217,6 +217,24 @@ describe('Factory desktop notification delivery', () => {
     expect(server.requests.filter(request => request.method === 'PUT')).toHaveLength(3);
   });
 
+  /* A Codex tab streams a model_request.observed at the start and the end of
+     each model request; a tool.requested opens an ask, so it saves at once. */
+  it('batches a Codex tab’s model requests and saves at once for its tool.requested', async () => {
+    const server = sidecar();
+    const first = server.start();
+    await wait(() => expect(server.streams).toHaveLength(1));
+    const puts = () => server.requests.filter(request => request.method === 'PUT');
+    expect(puts()).toHaveLength(1);
+    server.emit(Array.from({ length: 10 }, (_, i) => frame(101, i + 3, 'model_request.observed')).join(''));
+    await wait(() => expect(server.onEvent).toHaveBeenCalledTimes(10));
+    expect(puts()).toHaveLength(1);
+    server.emit(frame(101, 13, 'tool.requested'));
+    await wait(() => expect(server.db.cursor?.last_notified_seq).toBe(13));
+    expect(puts()).toHaveLength(2);
+    await first.stop();
+    expect(puts()).toHaveLength(2);
+  });
+
   it('does not move the first-start baseline over events that arrive while its first PUT is retried', async () => {
     const server = sidecar();
     server.fault.refuseNextPut = true;

@@ -3,9 +3,9 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { dirname, join, relative, resolve } from 'node:path';
 import { once } from 'node:events';
 import { PassThrough, Readable } from 'node:stream';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UNCHECKED_DENY } from './codex-shell-check';
-import { type ClaudeHookSeen, MAX_HOOK_BYTES, runClaudeHook, runCodexShellHook } from './cowork-hook';
+import { type ClaudeHookSeen, MAX_HOOK_BYTES, runClaudeHook, runCodexHook, runCodexShellHook } from './cowork-hook';
 
 /* The checkout's own modules a module loads at run time, followed through
    each: every relative import but an `import type` or one that names only
@@ -299,6 +299,153 @@ describe.skipIf(process.platform === 'win32')('the Claude hook helper', () => {
     expect(reply).toBeUndefined();
     expect(performance.now() - start + 1_000).toBeLessThan(1_500);
   });
+
+  /* The cold form's `startedAt` is the process's start. The stdin timer
+     counts from the call, so an Electron that took longer than the timer's
+     1.2 s to start still reads its input, and posts it while the 2.5 s from
+     the process start has room. Counted from the process start, the timer
+     would destroy the input before its first read. */
+  it('reads and posts an input that arrives after a slow Electron start', async () => {
+    const received: string[] = [];
+    await listen(join(factory, 'cowork.sock'), async (req, res) => {
+      for await (const chunk of req) received.push(chunk.toString());
+      res.end('{}');
+    });
+    const input = new PassThrough();
+    /* The process started 1.5 s before the hook runs. */
+    const answer = runClaudeHook(folder, input, performance.now() - 1_500);
+    const hook = '{"hook_event_name":"Stop"}';
+    setTimeout(() => input.end(hook), 20);
+    expect(await answer).toBeUndefined();
+    expect(input.readableEnded).toBe(true);
+    expect(unstamped(received.join('')).body).toBe(hook);
+  });
+
+  it('still ends a stalled read 1.2 s after its call, after a slow Electron start too', async () => {
+    let received = false;
+    await listen(join(factory, 'cowork.sock'), (req) => { received = true; req.resume(); });
+    const input = new PassThrough();
+    input.write('{"hook_event_name":');
+    const start = performance.now();
+    expect(await runClaudeHook(folder, input, start - 1_500)).toBeUndefined();
+    const took = performance.now() - start;
+    expect(received).toBe(false);
+    expect(input.destroyed).toBe(true);
+    expect(took).toBeGreaterThanOrEqual(1_150);
+    expect(took).toBeLessThan(2_000);
+  });
+});
+
+describe.skipIf(process.platform === 'win32')('the Codex hook helper', () => {
+  let home: string;
+  let factory: string;
+  let server: ReturnType<typeof createServer> | undefined;
+  const token = 'fixture-codex-only';
+
+  async function listen(reply: (req: IncomingMessage, res: ServerResponse) => void): Promise<void> {
+    server = createServer(reply);
+    server.listen(join(factory, 'cowork.sock'));
+    await once(server, 'listening');
+  }
+
+  beforeEach(() => {
+    home = mkdtempSync('/tmp/cw-codex-hook-');
+    factory = join(home, 'factory');
+    mkdirSync(factory, { mode: 0o700 });
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    if (server) {
+      server.closeAllConnections();
+      await new Promise<void>(resolve => server!.close(() => resolve()));
+      server = undefined;
+    }
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  /* Codex's timeout runs from the hook's start, so the helper's 2.5 s
+     counts from its process's start, Electron's own start included. */
+  it('counts its 2.5 s from the process start by default', async () => {
+    let received = false;
+    await listen((req) => { received = true; req.resume(); });
+    const now = performance.now.bind(performance);
+    const offset = now() - 1_000;
+    /* The process started 1 s before the hook runs. */
+    vi.spyOn(performance, 'now').mockImplementation(() => now() - offset);
+    const start = Date.now();
+    expect(await runCodexHook(factory, token, Readable.from(['{"hook_event_name":"Stop"}']))).toBeUndefined();
+    const took = Date.now() - start;
+    expect(received).toBe(true);
+    expect(took).toBeGreaterThanOrEqual(1_300);
+    expect(took).toBeLessThan(2_000);
+  });
+
+  /* The stdin timer counts from the call, so an Electron that took longer
+     than the timer's 1.2 s to start still reads its input, and posts it
+     while the 2.5 s from the process start has room. Counted from the
+     process start, the timer would destroy the input before its first read. */
+  it('reads and posts an input that arrives after a slow Electron start', async () => {
+    let received = false;
+    await listen((req, res) => { received = true; req.resume(); res.end('{}'); });
+    const input = new PassThrough();
+    /* The process started 1.5 s before the hook runs. */
+    const answer = runCodexHook(factory, token, input, performance.now() - 1_500);
+    setTimeout(() => input.end('{"hook_event_name":"Stop"}'), 20);
+    expect(await answer).toBeUndefined();
+    expect(received).toBe(true);
+    expect(input.readableEnded).toBe(true);
+  });
+
+  it('still ends a stalled read 1.2 s after its call, after a slow Electron start too', async () => {
+    let received = false;
+    await listen((req) => { received = true; req.resume(); });
+    const input = new PassThrough();
+    input.write('{"hook_event_name":');
+    const start = performance.now();
+    expect(await runCodexHook(factory, token, input, start - 1_500)).toBeUndefined();
+    const took = performance.now() - start;
+    expect(received).toBe(false);
+    expect(input.destroyed).toBe(true);
+    expect(took).toBeGreaterThanOrEqual(1_150);
+    expect(took).toBeLessThan(2_000);
+  });
+
+  it('prints only a 200 answer’s SessionStart additionalContext, and nothing for any other answer or hook', async () => {
+    const answers: Array<{ status: number; body: string }> = [];
+    await listen((req, res) => {
+      req.resume();
+      const answer = answers.shift()!;
+      res.writeHead(answer.status);
+      res.end(answer.body);
+    });
+    const ask = async (event: string, status: number, body: unknown) => {
+      answers.push({ status, body: typeof body === 'string' ? body : JSON.stringify(body) });
+      return runCodexHook(factory, token, Readable.from([JSON.stringify({ hook_event_name: event })]), performance.now());
+    };
+    const context = { hookEventName: 'SessionStart', additionalContext: 'fixture context' };
+    expect(await ask('SessionStart', 200, { continue: false, systemMessage: 'stop', hookSpecificOutput: { ...context, extra: 1 } }))
+      .toBe(JSON.stringify({ hookSpecificOutput: context }));
+    expect(await ask('SessionStart', 200, { hookSpecificOutput: { ...context, hookEventName: 'Stop' } })).toBeUndefined();
+    expect(await ask('SessionStart', 200, { hookSpecificOutput: { ...context, additionalContext: 7 } })).toBeUndefined();
+    expect(await ask('SessionStart', 200, [context])).toBeUndefined();
+    expect(await ask('SessionStart', 200, '{not json')).toBeUndefined();
+    expect(await ask('SessionStart', 500, { hookSpecificOutput: context })).toBeUndefined();
+    expect(await ask('Stop', 200, { hookSpecificOutput: context })).toBeUndefined();
+  });
+
+  it('posts nothing for a credential of another form, or an input past the cap, and reads each input to its end', async () => {
+    let posts = 0;
+    await listen((req, res) => { posts += 1; req.resume(); res.end('{}'); });
+    for (const [credential, size] of [['a b', 10], ['', 10], [token, MAX_HOOK_BYTES + 1]] as const) {
+      const input = new PassThrough();
+      const answer = runCodexHook(factory, credential, input, performance.now());
+      input.end(size > MAX_HOOK_BYTES ? Buffer.alloc(size, 0x20) : '{"hook_event_name":"Stop"}');
+      expect(await answer).toBeUndefined();
+      expect(input.readableEnded).toBe(true);
+    }
+    expect(posts).toBe(0);
+  });
 });
 
 describe('the Codex shell check helper', () => {
@@ -319,5 +466,15 @@ describe('the Codex shell check helper', () => {
     const start = performance.now();
     expect(await runCodexShellHook(stalled, 50)).toBe(unchecked);
     expect(performance.now() - start).toBeLessThan(1_000);
+  });
+
+  /* Codex writes a hook's whole input, so the check reads one past the cap
+     to its end before it denies it, and Codex reads the deny. */
+  it('reads an input past the cap to its end before it denies it', async () => {
+    const input = new PassThrough();
+    const answer = runCodexShellHook(input);
+    input.end(Buffer.alloc(MAX_HOOK_BYTES + 1, 0x20));
+    expect(await answer).toBe(JSON.stringify(UNCHECKED_DENY));
+    expect(input.readableEnded).toBe(true);
   });
 });

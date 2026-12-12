@@ -1,5 +1,7 @@
-// The checkout's Electron process owns hook credentials and the sidecar connection.
-// This macOS client passes one hook to that process on its account-private socket.
+// The checkout's Electron process owns the sidecar connection. This macOS
+// client passes one hook to that process on its account-private socket: a
+// Claude hook by its session folder, whose credential the relay reads there,
+// or a Codex hook with the credential cowork-hook's shim pipes to fd 3.
 #import <Foundation/Foundation.h>
 #include <arpa/inet.h>
 #include <errno.h>
@@ -19,13 +21,17 @@
 #include <time.h>
 #include <unistd.h>
 
-enum { MaxBody = 4 * 1024 * 1024, MaxFolder = 4096, SessionEndMs = 1200,
+enum { MaxBody = 4 * 1024 * 1024, MaxFolder = 4096, MaxCredential = 128, SessionEndMs = 1200,
        ObservationMs = 2500, PermissionMs = 86399500 };
 
-/* The frame's first four bytes: "CWH" and the frame's version, 1. The relay
+/* The frame's first four bytes: "CWH" and the frame's version, 2. The relay
    writes them back once it has read the frame, before it runs the hook
    (src/main/factory/hook-relay.ts's HOOK_FRAME_MARKER). */
-static const uint8_t FrameMarker[4] = { 'C', 'W', 'H', 1 };
+static const uint8_t FrameMarker[4] = { 'C', 'W', 'H', 2 };
+
+/* The hook's harness, the frame's first field after the marker
+   (src/main/factory/hook-relay.ts's FRAME_HARNESSES). */
+typedef enum { ClaudeHook = 1, CodexHook = 2 } Harness;
 
 static int64_t now_ms(clockid_t clock) {
     struct timespec time;
@@ -106,27 +112,36 @@ static int connect_relay(const char *path, int64_t deadline, bool *unavailable) 
     return -1;
 }
 
-static NSData *read_bounded(int fd, int64_t deadline, int output_watch) {
+/* Reads `fd` to its end, up to MaxBody, and gives nil past it. With `drain`,
+   it reads the rest to the end first and keeps none of it: Codex writes a
+   hook's whole input to its stdin and fails the hook when that write meets a
+   closed pipe. */
+static NSData *read_bounded(int fd, int64_t deadline, int output_watch, bool drain) {
     NSMutableData *data = [NSMutableData data];
+    bool over = false;
     uint8_t bytes[16384];
     while (ready(fd, POLLIN, deadline, output_watch)) {
         ssize_t size = read(fd, bytes, sizeof(bytes));
-        if (size == 0) return data;
+        if (size == 0) return over ? nil : data;
         if (size < 0) {
             if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK) continue;
             break;
         }
-        if (data.length + (size_t)size > MaxBody) break;
+        if (over || data.length + (size_t)size > MaxBody) {
+            if (!drain) break;
+            over = true;
+            continue;
+        }
         [data appendBytes:bytes length:(size_t)size];
     }
     return nil;
 }
 
 static NSData *read_answer(int fd, int64_t deadline, bool permission) {
-    if (!permission) return read_bounded(fd, deadline, -1);
+    if (!permission) return read_bounded(fd, deadline, -1, false);
     struct stat output;
     if (fstat(STDOUT_FILENO, &output) < 0) return nil;
-    if (!S_ISFIFO(output.st_mode) && !S_ISSOCK(output.st_mode)) return read_bounded(fd, deadline, -1);
+    if (!S_ISFIFO(output.st_mode) && !S_ISSOCK(output.st_mode)) return read_bounded(fd, deadline, -1, false);
 
     // macOS poll with no requested events misses a pipe reader's close.
     // EV_CLEAR reports initial writability once, then sleeps until a change.
@@ -135,7 +150,7 @@ static NSData *read_answer(int fd, int64_t deadline, bool permission) {
     struct kevent change;
     EV_SET(&change, STDOUT_FILENO, EVFILT_WRITE, EV_ADD | EV_CLEAR, 0, 0, NULL);
     NSData *answer = nil;
-    if (kevent(watch, &change, 1, NULL, 0, NULL) == 0) answer = read_bounded(fd, deadline, watch);
+    if (kevent(watch, &change, 1, NULL, 0, NULL) == 0) answer = read_bounded(fd, deadline, watch, false);
     close(watch);
     return answer;
 }
@@ -177,50 +192,92 @@ static NSDictionary *json_object(NSData *data) {
     return [object isKindOfClass:NSDictionary.class] ? object : nil;
 }
 
-/* `wall_start` goes in the frame, so the relay stamps the hook with this
-   client's start rather than its own accept. Returns the hook's body when the
-   relay closed without reading the frame, so the caller runs it cold, and nil
-   otherwise. */
-static NSData *forward_hook(int fd, const char *folder, int64_t started, int64_t wall_start) {
-    if (!nonblocking(STDIN_FILENO)) return nil;
-    NSData *body = read_bounded(STDIN_FILENO, started + SessionEndMs, -1);
+/* The hook's event, or nil for an input that is no JSON object naming one. */
+static NSString *hook_event(NSData *body) {
     id event = json_object(body)[@"hook_event_name"];
-    if (![event isKindOfClass:NSString.class]) return nil;
-    bool permission = [event isEqualToString:@"PermissionRequest"];
+    return [event isKindOfClass:NSString.class] ? event : nil;
+}
+
+/* Sends the hook's frame on `fd` and prints what the hook may print: a
+   Claude PermissionRequest's decision, or a Codex SessionStart's
+   additionalContext, which the relay alone keeps of the sidecar's answer.
+   `key` is a Claude hook's session folder or a Codex hook's credential.
+   `wall_start` goes in the frame, so the relay stamps the hook with this
+   client's start rather than its own accept. Returns true when the relay
+   closed without reading the frame, so the caller runs the hook cold. */
+static bool forward_hook(int fd, Harness harness, const char *key, NSData *body, NSString *event,
+                         int64_t started, int64_t wall_start) {
+    bool permission = harness == ClaudeHook && [event isEqualToString:@"PermissionRequest"];
     int64_t deadline = started + (permission ? PermissionMs
         : [event isEqualToString:@"SessionEnd"] ? SessionEndMs : ObservationMs);
 
-    size_t folder_size = strlen(folder);
+    size_t key_size = strlen(key);
     uint64_t wall = wall_start > 0 ? (uint64_t)wall_start : 0;
-    uint32_t sizes[] = {
-        htonl((uint32_t)folder_size), htonl((uint32_t)body.length),
+    uint32_t fields[] = {
+        htonl((uint32_t)harness), htonl((uint32_t)key_size), htonl((uint32_t)body.length),
         htonl((uint32_t)(wall >> 32)), htonl((uint32_t)(wall & 0xffffffffu)),
     };
     // A relay that closes while the frame goes out read none of it.
     if (!write_all(fd, FrameMarker, sizeof(FrameMarker), deadline)
-        || !write_all(fd, sizes, sizeof(sizes), deadline)
-        || !write_all(fd, folder, folder_size, deadline)
+        || !write_all(fd, fields, sizeof(fields), deadline)
+        || !write_all(fd, key, key_size, deadline)
         || !write_all(fd, body.bytes, body.length, deadline)) {
-        return now_ms(CLOCK_MONOTONIC) < deadline ? body : nil;
+        return now_ms(CLOCK_MONOTONIC) < deadline;
     }
     Acceptance acceptance = relay_acceptance(fd, deadline);
-    if (acceptance == Refused) return body;
-    if (acceptance == NoAnswer) return nil;
+    if (acceptance == Refused) return true;
+    if (acceptance == NoAnswer) return false;
 
     // Keep the write side open until the answer arrives: closing it signals
     // cancellation to Electron. EOF from the worker completes the response.
     NSData *answer = read_answer(fd, deadline, permission);
-    if (permission && json_object(answer) && nonblocking(STDOUT_FILENO)) {
+    bool prints = harness == ClaudeHook ? permission : [event isEqualToString:@"SessionStart"];
+    if (prints && json_object(answer) && nonblocking(STDOUT_FILENO)) {
         write_all(STDOUT_FILENO, answer.bytes, answer.length, deadline);
     }
-    return nil;
+    return false;
+}
+
+/* A Codex hook's credential from fd 3, where cowork-hook's shim pipes it, in
+   the form the hook's run takes (cowork-hook.ts's CODEX_HOOK_CREDENTIAL): 1
+   to MaxCredential letters, digits, `-` or `_`. It reads fd 3 to its end and
+   closes it, and gives false for a credential of another form or none. */
+static bool read_credential(char credential[MaxCredential + 2], int64_t deadline) {
+    size_t have = 0;
+    bool read_all = nonblocking(3);
+    while (read_all) {
+        if (!ready(3, POLLIN, deadline, -1)) {
+            read_all = false;
+            break;
+        }
+        ssize_t size = read(3, credential + have, MaxCredential + 1 - have);
+        if (size < 0 && (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)) continue;
+        if (size <= 0) {
+            read_all = size == 0;
+            break;
+        }
+        have += (size_t)size;
+        if (have > MaxCredential) read_all = false;
+    }
+    close(3);
+    credential[have] = '\0';
+    if (!read_all || have == 0) return false;
+    for (size_t i = 0; i < have; i++) {
+        char c = credential[i];
+        if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_')) {
+            return false;
+        }
+    }
+    return true;
 }
 
 /* Runs the hook in the checkout's one-shot Electron in place of this client,
    with the same deadline origin. `body` is the hook's stdin when this client
    already read it: a child the exec orphans writes it to a pipe that becomes
-   the new stdin, so a body past the pipe's buffer can't block the exec. */
-static void run_cold(char **argv, int64_t wall_start, NSData *body) {
+   the new stdin, so a body past the pipe's buffer can't block the exec. A
+   Codex hook's `credential` goes to the new fd 3 on a pipe of its own, as
+   the shim hands it, so it never becomes an argument or a variable. */
+static void run_cold(char **argv, int64_t wall_start, NSData *body, const char *credential) {
     char stamp[64];
     snprintf(stamp, sizeof(stamp), "COWORK_HOOK_START_MS=%lld", (long long)wall_start);
     char *env[] = { "ELECTRON_RUN_AS_NODE=1", stamp, NULL };
@@ -255,7 +312,44 @@ static void run_cold(char **argv, int64_t wall_start, NSData *body) {
         int flags = fcntl(STDIN_FILENO, F_GETFL);
         if (flags < 0 || fcntl(STDIN_FILENO, F_SETFL, flags & ~O_NONBLOCK) < 0) return;
     }
+    if (credential) {
+        // At most MaxCredential bytes, which an empty pipe takes in one write.
+        int ends[2];
+        if (pipe(ends) < 0) return;
+        size_t length = strlen(credential);
+        ssize_t size;
+        do size = write(ends[1], credential, length); while (size < 0 && errno == EINTR);
+        close(ends[1]);
+        if (size != (ssize_t)length || (ends[0] != 3 && dup2(ends[0], 3) < 0)) {
+            close(ends[0]);
+            return;
+        }
+        if (ends[0] != 3) close(ends[0]);
+    }
     execve(argv[2], &argv[2], env);
+}
+
+/* A Codex hook. Its input is read to its end before anything else, so
+   Codex's write of it never meets a closed pipe, however the hook ends. */
+static int run_codex(char **argv, int64_t started, int64_t wall_start) {
+    char credential[MaxCredential + 2];
+    bool valid = read_credential(credential, started + SessionEndMs);
+    @autoreleasepool {
+        NSData *body = nonblocking(STDIN_FILENO) ? read_bounded(STDIN_FILENO, started + SessionEndMs, -1, true) : nil;
+        NSString *event = hook_event(body);
+        if (!valid || !event) return 0;
+        bool unavailable = false;
+        int fd = connect_relay(argv[1], started + SessionEndMs, &unavailable);
+        if (fd < 0) {
+            if (unavailable) run_cold(argv, wall_start, body, credential);
+            return 0;
+        }
+        signal(SIGPIPE, SIG_IGN);
+        bool refused = forward_hook(fd, CodexHook, credential, body, event, started, wall_start);
+        close(fd);
+        if (refused) run_cold(argv, wall_start, body, credential);
+    }
+    return 0;
 }
 
 int main(int argc, char **argv) {
@@ -269,22 +363,27 @@ int main(int argc, char **argv) {
     }
     int64_t started = now_ms(CLOCK_MONOTONIC);
     int64_t wall_start = now_ms(CLOCK_REALTIME);
-    if (argc != 6 || argv[2][0] != '/' || argv[3][0] != '/'
-        || strcmp(argv[4], "claude") || argv[5][0] != '/' || strlen(argv[5]) > MaxFolder) return 0;
+    // argv: the relay's socket, the cold Electron and helper, then `claude`
+    // and the session folder, or `codex` and the account's factory folder.
+    if (argc != 6 || argv[2][0] != '/' || argv[3][0] != '/' || argv[5][0] != '/' || strlen(argv[5]) > MaxFolder) return 0;
+    if (strcmp(argv[4], "codex") == 0) return run_codex(argv, started, wall_start);
+    if (strcmp(argv[4], "claude")) return 0;
 
     bool unavailable = false;
     int fd = connect_relay(argv[1], started + SessionEndMs, &unavailable);
     if (fd < 0) {
         // Stdin has not been consumed. Hand its original descriptor and
         // the same deadline origin to the checkout's one-shot Electron.
-        if (unavailable) run_cold(argv, wall_start, nil);
+        if (unavailable) run_cold(argv, wall_start, nil, NULL);
         return 0;
     }
     signal(SIGPIPE, SIG_IGN);
     @autoreleasepool {
-        NSData *refused = forward_hook(fd, argv[5], started, wall_start);
+        NSData *body = nonblocking(STDIN_FILENO) ? read_bounded(STDIN_FILENO, started + SessionEndMs, -1, false) : nil;
+        NSString *event = hook_event(body);
+        bool refused = event && forward_hook(fd, ClaudeHook, argv[5], body, event, started, wall_start);
         close(fd);
-        if (refused) run_cold(argv, wall_start, refused);
+        if (refused) run_cold(argv, wall_start, body, NULL);
     }
     return 0;
 }
