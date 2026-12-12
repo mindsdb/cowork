@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { diagnostic } from '../../shared/diagnostics';
 import {
   COWORK_SESSION_FOLDER_ENV, isWorktreesFolderUnavailable,
-  CLAUDE_EFFORT_LEVELS, CODEX_START_LINE_SHELL, type FlowAgent,
+  CLAUDE_EFFORT_LEVELS, CODEX_START_LINE_SHELL, type FlowAgent, type ServiceHarness,
   type GoCheckAnswer,
   type HostedHarness,
   type HostedTabSpawned,
@@ -795,6 +795,7 @@ class ExtraFolderUnavailableError extends LaunchStepFailed {
 /* The window's refusal for the go check's. A refused extra folder names
    the folder when the sidecar's header held one desktop main could read. */
 function goRefusal(no: Extract<GoCheckNo, { readonly kind: 'refused' }>): LaunchRefusal {
+  if (no.code === 'anton_too_old') return { code: no.code, installed: no.installed, required: no.required };
   if (no.code === 'extra_folder_unavailable' && no.folder !== null) return { code: 'extra_folder_unavailable', folder: no.folder };
   return { code: 'go_refused', go: no.code };
 }
@@ -1987,7 +1988,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     return proceed();
   }
 
-  async function launchEngine(scope: string, askId: string, key: string, workItemId: string, openedSeq: number, branched?: BranchTarget, target?: WorktreeTarget): Promise<LaunchResult> {
+  async function launchService(harness: ServiceHarness, scope: string, askId: string, key: string, workItemId: string, openedSeq: number, branched?: BranchTarget, target?: WorktreeTarget): Promise<LaunchResult> {
     /* A retry after a lost reply or a desktop restart must address the same
        prepared worktree. The opening is unique within its store. The worktree
        API accepts UUIDv4-shaped session IDs. */
@@ -2009,10 +2010,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         && !stopping && !deps.quitting() && !abort.signal.aborted;
       preparing.set(sessionId, abort);
       try {
-        const opening = await deps.client.engineOpening(workItemId, askId, openedSeq);
+        const opening = await deps.client.engineOpening(workItemId, askId, openedSeq, harness);
         if (!active()) return unavailable;
         if (!opening) return changed;
-        const info = { harness: 'codex_engine', workItemId, flowAgent: opening.flowAgent } as const;
+        const info = { harness, workItemId, flowAgent: opening.flowAgent };
         if (opening.sessionId) return { ok: true, agent: { ...info, sessionId: opening.sessionId } };
         if (makesBranch(opening.flowAgent) && (branched?.workItemId !== workItemId || branched.flowAgent !== opening.flowAgent)) {
           return { ok: false, refusal: { code: 'launch_failed', reason: 'branch_missing' } };
@@ -2044,13 +2045,13 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         heldSetups.delete(key);
         const go = await deps.client.goCheck({
           ask_id: askId, expected_opened_seq: openedSeq, session_id: sessionId,
-          harness: 'codex_engine', harness_version: null, telemetry: 'cowork',
+          harness, harness_version: null, telemetry: 'cowork',
           ...(setup && !setup.ok && action === 'start_anyway' && { allow_failed_setup: true }),
         });
         if (!active()) return unavailable;
         if (go.ok) return { ok: true, agent: { ...info, sessionId, name: go.answer.name } };
         if (go.no.kind === 'unanswered' || (go.no.kind === 'refused' && go.no.code === 'go_used')) {
-          const latest = await deps.client.engineOpening(workItemId, askId, openedSeq);
+          const latest = await deps.client.engineOpening(workItemId, askId, openedSeq, harness);
           if (active() && latest?.sessionId) return { ok: true, agent: { ...info, sessionId: latest.sessionId } };
           /* An in-flight commit can still win. Keep its worktree for a retry. */
           return unavailable;
@@ -2107,12 +2108,13 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       heldBranches.set(key, refusal);
       return { ok: false, refusal };
     }
-    if (options.engineWorkItemId && expected !== undefined) {
+    const serviceItem = options.antonWorkItemId ?? options.engineWorkItemId;
+    if (serviceItem && expected !== undefined) {
       if (branch) {
         const refused = await prepareBranch(branch);
         if (refused) return refused;
       }
-      return launchEngine(scope, askId, key, options.engineWorkItemId, expected, branch, options.worktree);
+      return launchService(options.antonWorkItemId ? 'anton' : 'codex_engine', scope, askId, key, serviceItem, expected, branch, options.worktree);
     }
     const harness = options.harness ?? 'claude_code';
     /* The context goes only when set, as the window's own read sends it. */

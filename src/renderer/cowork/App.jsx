@@ -4387,12 +4387,13 @@ function AppCore() {
   // last section (it has no list) but resets the mobile surface to its section
   // list — hence the isMobile-gated null. Single home for this rule so the
   // call sites don't each re-spell it.
-  const openSettings = (section = null) => {
+  const openSettings = useCallback((section = null) => {
     setKindsEntry(null);
     if (section) setSettingsSection(section);
     else if (isMobile) setSettingsSection(null);
     setSettingsOpen(true);
-  };
+  }, [isMobile]);
+  const openBackendSettings = useCallback(() => openSettings('backend'), [openSettings]);
 
   const openProjectKinds = useCallback((projectId) => {
     setKindsEntry({ store: codeSkillScopeKey, projectId });
@@ -9291,6 +9292,7 @@ function AppCore() {
                   models={mindsModels}
                   modelMeta={modelMeta}
                   skillScopeKey={codeSkillScopeKey}
+                  onOpenBackendSettings={openBackendSettings}
                   onOpenConnectors={openFactoryConnectors}
                   onOpenSkills={openFactorySkills}
                   onOpenProjectKinds={factoryAvailable ? openProjectKinds : undefined}

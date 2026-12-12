@@ -28,7 +28,7 @@ import { app, ipcMain, utilityProcess, type BrowserWindow } from 'electron';
 
 import { diagnostic } from '../../shared/diagnostics';
 import {
-  ASK_ID_MAX_CHARS, CODEX_CONVERSATION_ID_PATTERN, COWORK_TOOLS, FLOW_AGENTS, HOSTED_HARNESSES, isOneOf, LAUNCH_FAILED_REASONS,
+  ASK_ID_MAX_CHARS, CODEX_CONVERSATION_ID_PATTERN, COWORK_TOOLS, FLOW_AGENTS, HOSTED_HARNESSES, isOneOf, isServiceHarness, LAUNCH_FAILED_REASONS,
   PERMISSION_MODE_FLAGS, SESSION_ID_PATTERN, type HostedHarness,
 } from '../../shared/factory-contract';
 import type { BranchCheckAnswer } from '../../shared/factory-branch';
@@ -536,22 +536,25 @@ export function parseLaunchCheckContext(value: unknown): LaunchCheckContext | nu
 
 function isLaunchOptions(value: unknown): value is LaunchOptions {
   if (!record(value)) return false;
-  const { expectedOpenedSeq, acknowledgedWarnings, engineWorkItemId, branch, branchApproval } = value;
+  const { expectedOpenedSeq, acknowledgedWarnings, engineWorkItemId, antonWorkItemId, branch, branchApproval } = value;
+  if (engineWorkItemId !== undefined && antonWorkItemId !== undefined) return false;
+  const serviceItem = antonWorkItemId !== undefined ? antonWorkItemId : engineWorkItemId;
+  const serviceHarness = antonWorkItemId !== undefined ? 'anton' : 'codex_engine';
   const target = parseBranchTarget(branch);
-  return (value.harness === undefined || (isOneOf(HOSTED_HARNESSES, value.harness) && engineWorkItemId === undefined))
+  return (value.harness === undefined || (isOneOf(HOSTED_HARNESSES, value.harness) && serviceItem === undefined))
     && (value.codexCheckouts === undefined || (value.harness === 'codex_tab' && validCheckouts(value.codexCheckouts)))
     && (value.worktree === undefined || parseWorktreeTarget(value.worktree) !== null)
     && (value.checkContext === undefined || parseLaunchCheckContext(value.checkContext) !== null)
     && (branch === undefined || target !== null)
     && (branchApproval === undefined || (target !== null && expectedOpenedSeq !== undefined
-      && (engineWorkItemId === undefined || engineWorkItemId === target.workItemId)
+      && (serviceItem === undefined || serviceItem === target.workItemId)
       && (branchApproval === 'approved' || (record(branchApproval) && branchApproval.decision === 'start'
         && branchApproval.opened_seq === expectedOpenedSeq && record(branchApproval.pick)
-        && (branchApproval.pick.harness === 'codex_engine') === (engineWorkItemId !== undefined)
+        && (serviceItem === undefined ? !isServiceHarness(branchApproval.pick.harness) : branchApproval.pick.harness === serviceHarness)
         && (branchApproval.start_line === undefined || typeof branchApproval.start_line === 'string')
         && (branchApproval.coordinator_proposal === undefined || isCoordinatorProposalLink(branchApproval.coordinator_proposal))))))
     && (expectedOpenedSeq === undefined || (typeof expectedOpenedSeq === 'number' && Number.isSafeInteger(expectedOpenedSeq) && expectedOpenedSeq > 0))
-    && (engineWorkItemId === undefined || (typeof engineWorkItemId === 'string' && WORK_ITEM_ID_PATTERN.test(engineWorkItemId) && expectedOpenedSeq !== undefined))
+    && (serviceItem === undefined || (typeof serviceItem === 'string' && WORK_ITEM_ID_PATTERN.test(serviceItem) && expectedOpenedSeq !== undefined))
     && (acknowledgedWarnings === undefined || (Array.isArray(acknowledgedWarnings) && acknowledgedWarnings.length <= LAUNCH_CHECK_CODES.length
       && acknowledgedWarnings.every(warning => record(warning) && warning.level === 'warning' && (LAUNCH_CHECK_CODES as readonly unknown[]).includes(warning.code))));
 }

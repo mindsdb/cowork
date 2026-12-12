@@ -16,7 +16,7 @@
 # app. The script checks only that the .env files it refuses over exist, and
 # their mode; it never reads one.
 #
-# Usage: scripts/factory-dev.sh <cowork-server checkout>
+# Usage: scripts/factory-dev.sh <cowork-server checkout> [<Anton checkout>]
 set -euo pipefail
 
 die() {
@@ -28,8 +28,9 @@ warn() {
   printf 'make dev: warning: %s\n' "$*" >&2
 }
 
-(($# == 1)) || die "give the cowork-server checkout as the one argument: scripts/factory-dev.sh <path>"
+(($# >= 1 && $# <= 2)) || die "usage: scripts/factory-dev.sh <cowork-server checkout> [<Anton checkout>]"
 server_arg="$1"
+anton_arg="${2:-$(dirname "$server_arg")/anton}"
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 repo_root="$(cd "$script_dir/.." && pwd -P)"
@@ -58,6 +59,8 @@ if [[ ! -f "$server_arg/pyproject.toml" ]]; then
   die "$server_arg/pyproject.toml is missing, so $server_arg is no cowork-server checkout; clone cowork-server there or set SERVER_CHECKOUT=<path>, then run make dev again"
 fi
 server_dir="$(cd "$server_arg" && pwd -P)"
+[[ -f "$anton_arg/pyproject.toml" && -d "$anton_arg/anton" ]] || die "Anton checkout missing at $anton_arg; set ANTON_CHECKOUT to its path"
+anton_dir="$(cd "$anton_arg" && pwd -P)"
 
 for staged in "$HOME/.cowork-provision/server-credentials.json" "$system_credentials"; do
   if [[ -e "$staged" ]]; then
@@ -98,8 +101,8 @@ FACTORY_ENV=(
   "MINDS_API_HOST=https://api.mindshub.ai"
   "COWORK_SERVER_DIR=$server_dir"
   "COWORK_SERVER_DISABLE_AUTOUPDATE=1"
-  # The locked anton-agent has neither the Seatbelt nor the AppContainer backend
-  # yet, and Electron starts through env -i, so a shell variable can't reach it.
+  "UV_NO_SYNC=1"
+  # Keep the existing Factory dev profile independent of the caller's shell.
   "COWORK_DESKTOP_SANDBOX=off"
 )
 
@@ -109,6 +112,11 @@ build_step() {
 }
 
 (cd "$server_dir" && build_step uv sync --locked)
+# Hatch reads the release tags when building the editable package. Fetch
+# tags without updating any local branch, including the checkout in use.
+build_step git -C "$anton_dir" fetch --tags --no-recurse-submodules origin
+build_step uv pip install --python "$server_dir/.venv" --no-deps --editable "$anton_dir"
+build_step uv pip check --python "$server_dir/.venv"
 
 # npm rewrites node_modules/.package-lock.json on every install, so a newer one
 # means another install changed node_modules after the last npm ci here.

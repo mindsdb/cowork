@@ -14,7 +14,7 @@ import type { WorkspacePanes } from './useWorkspacePanes';
 /* A Codex tab's trust step shows only in its Terminal, so its view opens
    there. Every other launch opens on Chat. */
 function opensOnTerminal(agent: FactoryAgentInfo): boolean {
-  return agent.harness !== 'codex_engine' && agent.trustStep === true;
+  return agent.harness === 'codex_tab' && agent.trustStep === true;
 }
 
 export function useWorkspaceItems(scope: string, panes: WorkspacePanes, inbox: FactoryInbox, restoredPanes: number | null, active: boolean,

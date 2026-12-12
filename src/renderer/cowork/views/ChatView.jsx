@@ -4587,7 +4587,7 @@ export default function ChatView({
                   // Anchored on this assistant message's own id; hidden, not
                   // disabled, without one. A partial kept after a transport
                   // failure whose recovery also failed has none until reload.
-                  onDelete={m.id && !deleteInFlight ? () => onDeleteTurn?.(m.id) : null}
+                  onDelete={m.id && !deleteInFlight && onDeleteTurn ? () => onDeleteTurn(m.id) : null}
                   deleting={deletingThisTurn}
                   agentLabel={harnessLabel(m.harness) || t('chatView.turn.agentFallback')}
                   isLast={i === lastTurnIdx}

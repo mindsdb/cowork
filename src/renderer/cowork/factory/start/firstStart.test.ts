@@ -30,7 +30,8 @@ it("takes the user's own Codex with Codex's efforts and no Ultracode, and names 
   expect(validPick({ ...tab, effort: 'none' })).toBe(false);
   expect(validPick({ ...tab, ultracode: true })).toBe(false);
   expect(validPick({ ...tab, harness: 'claude_code' })).toBe(false);
-  expect(validPick({ ...tab, harness: 'anton' })).toBe(false);
+  expect(validPick({ ...tab, harness: 'anton', effort: 'medium' })).toBe(true);
+  expect(launchHarness({ ...tab, harness: 'anton' }, [], 'wi_12')).toEqual({ antonWorkItemId: 'wi_12' });
 
   const opening = { prefill_source: 'kind_of_work_table', prefill: { ...tab, launch_mode: null, mode: 'manual' } } as const;
   expect(validStartPrefill(opening)).toBe(true);

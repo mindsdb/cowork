@@ -36,7 +36,7 @@ function KindRow({ kind, row, projectId, onStored, ...catalog }: RowProps) {
   const path = row && storedPath(row);
   const option = options.find(item => item.path === path);
   const familyLabel = row?.harness === 'claude_code' ? 'claude' : row?.harness === 'anton' ? 'anton' : 'codex';
-  const engine = option?.path === 'codexMindsHub';
+  const service = option?.path === 'codexMindsHub' || option?.path === 'anton';
   const pick: FactoryStartPick | null = row && option ? {
     harness: pathHarness(option.path), model: row.model, effort: row.effort, ultracode: row.ultracode,
   } : null;
@@ -70,7 +70,7 @@ function KindRow({ kind, row, projectId, onStored, ...catalog }: RowProps) {
             save({ ...DEFAULT_START_PICK, harness, launch_mode: harness === 'claude_code' ? 'own_login' : null, mode: row.mode });
           }} />
         {pick ? <StartPicks {...catalog} fixedHarness settings="kind" flexibleUltracode
-          supported={!engine} engineSupported={engine} disabled={busy} pick={pick}
+          supported={!service} engineSupported={service} disabled={busy} pick={pick}
           onChange={({ model, effort, ultracode }) => save({ ...row, model, effort, ultracode })} />
           : <span className="work-picks-muted">{t('workPicks.skipped')}</span>}
       </div> : <span className="work-picks-muted">{t('workPicks.yourDefaults')}</span>}

@@ -12,7 +12,7 @@ import {
 import type { BranchCheckAnswer, BranchRefusal, BranchTarget } from './factory-branch';
 import {
   LAUNCH_FAILED_REASONS, RELAUNCH_REFUSALS, type CoordinatorProposalLink, type FactoryProposalStart, type FlowAgent, type GoRefusal,
-  type HostedHarness, type LaunchFailedReason, type MemoryLevel, type RelaunchIntent, type RelaunchRefusal,
+  type HostedHarness, type ServiceHarness, type LaunchFailedReason, type MemoryLevel, type RelaunchIntent, type RelaunchRefusal,
 } from './factory-contract';
 import type { LaunchCheck, LaunchCheckContext } from './factory-launch-checks';
 import type { PermissionReading, PermissionReadRequest } from './factory-permission';
@@ -33,6 +33,7 @@ export interface LaunchOptions {
   readonly branchApproval?: LaunchAnswer | 'approved';
   /** Main re-reads the approved opening for this work item before preparing its worktrees. */
   readonly engineWorkItemId?: string;
+  readonly antonWorkItemId?: string;
   readonly expectedOpenedSeq?: number;
   /* A writer's opening and the agent it takes the branch's folder from. */
   readonly worktree?: WorktreeTarget;
@@ -93,6 +94,7 @@ export type HeldBranch = { readonly code: 'branch_refused'; readonly refusal: Br
 export type LaunchRefusal =
   | HeldSetup
   | HeldBranch
+  | { readonly code: 'anton_too_old'; readonly installed: string; readonly required: string }
   | { readonly code: 'row_pending'; readonly sessionId: string }
   /* The call came from a subframe or another window. */
   | { readonly code: 'not_main_frame' }
@@ -102,7 +104,7 @@ export type LaunchRefusal =
      shows these checks, and Start stays off. */
   | { readonly code: 'checks'; readonly checks: readonly LaunchCheck[] }
   /* The sidecar answered no for this go. */
-  | { readonly code: 'go_refused'; readonly go: GoRefusal }
+  | { readonly code: 'go_refused'; readonly go: Exclude<GoRefusal, 'anton_too_old'> }
   /* The go check got no yes from the sidecar this app started: no answer, a
      refusal of the call itself, or a sidecar that isn't proven. */
   | { readonly code: 'go_unanswered' }
@@ -146,10 +148,12 @@ export type EndAgentResult =
   | { readonly ok: true }
   | { readonly ok: false; readonly reason: 'not_found' | 'failed' | 'close_check_changed' };
 
-export type FactoryAgentInfo = HostedAgentInfo | EngineAgentInfo;
+export type FactoryAgentInfo = HostedAgentInfo | ServiceAgentInfo<'codex_engine'> | ServiceAgentInfo<'anton'>;
 
-export interface EngineAgentInfo {
-  readonly harness: 'codex_engine';
+export type EngineAgentInfo = ServiceAgentInfo<'codex_engine'>;
+
+export interface ServiceAgentInfo<Harness extends ServiceHarness> {
+  readonly harness: Harness;
   readonly sessionId: string;
   readonly workItemId: string | null;
   readonly flowAgent: string;

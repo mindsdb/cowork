@@ -42,15 +42,16 @@ Desktop main reads Claude Code's agent list every 5 seconds while a Claude Code 
 
 You need an Apple silicon Mac with the Xcode Command Line Tools, Node 22, npm, [uv](https://docs.astral.sh/uv/), Python 3.12 and a GitHub account with an SSH key.
 
-1. Clone `mindsdb/cowork` and `mindsdb/cowork-server` side by side, both on `factory-m0`, into folders named `cowork` and `cowork-server`. `make dev` runs the sidecar from the `cowork-server` folder beside `cowork`, so clone both into a new folder, such as `~/factory`.
+1. Clone Cowork, cowork-server and Anton side by side on their `factory-m0` branches.
 
    ```sh
    mkdir -p ~/factory && cd ~/factory
    git clone -b factory-m0 git@github.com:mindsdb/cowork.git cowork
    git clone -b factory-m0 git@github.com:mindsdb/cowork-server.git cowork-server
+   git clone -b factory-m0 git@github.com:mindsdb/anton.git anton
    ```
 
-   The sidecar installs Anton from PyPI, so a factory run needs no Anton checkout.
+   `make dev` chooses matching branch worktrees when available. Set `ANTON_CHECKOUT` or `SERVER_CHECKOUT` to use a specific checkout. The launcher syncs the server lock, installs the selected Anton editable, checks its dependencies, and keeps that install when Electron starts.
 
 2. Put the GitHub and Linear OAuth client values for dev runs in `~/.cowork-dev/.env`, and make the file readable by you alone. Every dev run reads them from that file, whatever its home.
 

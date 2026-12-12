@@ -206,7 +206,8 @@ export const HOSTED_TAB_EXIT_PATH = '/api/v1/factory/hosted-tabs/{session_id}/ex
 export const GO_REFUSALS = [
   'go_not_found', 'go_used', 'go_auto_own_login', 'go_unsupported', 'go_invalid_origin', 'go_work_item_closed',
   'go_cancelled', 'mcp_shim_unavailable', 'go_changed', 'engine_start_failed', 'engine_worktree_not_ready',
-  'folder_busy', 'project_not_found', 'coordinator_running', 'extra_folder_unavailable',
+  'folder_busy', 'project_not_found', 'coordinator_running', 'extra_folder_unavailable', 'anton_too_old',
+  'anton_worktree_not_ready', 'anton_start_failed',
 ] as const;
 export type GoRefusal = (typeof GO_REFUSALS)[number];
 
@@ -1975,8 +1976,18 @@ export type ProposalLaunchMode = (typeof PROPOSAL_LAUNCH_MODES)[number];
 /** Mirrored in cowork-server's cowork/factory/contract.py (StartHarness):
     the paths the desktop Start box can offer when the shell carries their
     launcher. */
-export const START_HARNESSES = ['claude_code', 'codex_engine', 'codex_tab'] as const;
+export const START_HARNESSES = ['claude_code', 'codex_engine', 'codex_tab', 'anton'] as const;
 export type StartHarness = (typeof START_HARNESSES)[number];
+
+/** The harnesses the sidecar starts after desktop main prepares the worktree. */
+export type ServiceHarness = 'codex_engine' | 'anton';
+export function isServiceHarness(harness: unknown): harness is ServiceHarness {
+  return harness === 'codex_engine' || harness === 'anton';
+}
+
+/** The installed Anton and the minimum compatible version on a refused go. */
+export const ANTON_INSTALLED_HEADER = 'X-Cowork-Anton-Installed';
+export const ANTON_REQUIRED_HEADER = 'X-Cowork-Anton-Required';
 
 /** Mirrored in cowork-server's cowork/factory/contract.py
     (HostedHarness): the harnesses desktop main runs in a hosted tab. */
@@ -1991,13 +2002,13 @@ export const CODEX_START_EFFORTS = ['none', 'minimal', ...CODEX_EFFORT_LEVELS] a
    Codex's for a Codex tab; for the Codex engine, any effort of
    ENGINE_EFFORT_PATTERN's shape, since the engine takes the levels its model
    advertises, such as "none", and the sidecar checks the level against that
-   listing; or none for Anton, which has no effort set on this build. No
+   listing; or the catalog's level for Anton. No
    effort, the harness's own default, fits every harness. */
 export type HarnessEffort =
   | { readonly harness: 'claude_code'; readonly effort: ClaudeEffortLevel | null }
   | { readonly harness: 'codex_tab'; readonly effort: CodexEffortLevel | null }
   | { readonly harness: 'codex_engine'; readonly effort: string | null }
-  | { readonly harness: 'anton'; readonly effort: null };
+  | { readonly harness: 'anton'; readonly effort: string | null };
 
 /* Mirrored as harness_offers in cowork-server's cowork/factory/ask_records.py:
    whether a harness offers an effort, read from untrusted JSON. A proposal's
@@ -2005,8 +2016,8 @@ export type HarnessEffort =
 export function harnessOffers(pair: { readonly harness: StartHarness | 'anton'; readonly effort: unknown }): pair is HarnessEffort {
   const { harness, effort } = pair;
   if (effort === null) return true;
-  if (typeof effort !== 'string' || harness === 'anton') return false;
-  if (harness === 'codex_engine') return ENGINE_EFFORT_PATTERN.test(effort);
+  if (typeof effort !== 'string') return false;
+  if (isServiceHarness(harness)) return ENGINE_EFFORT_PATTERN.test(effort);
   return isOneOf(harness === 'codex_tab' ? CODEX_EFFORT_LEVELS : CLAUDE_EFFORT_LEVELS, effort);
 }
 

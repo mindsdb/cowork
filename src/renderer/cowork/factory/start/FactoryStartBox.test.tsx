@@ -472,6 +472,25 @@ describe('Factory Start', () => {
     expect(host.readPermission).not.toHaveBeenCalled();
   });
 
+  it.each([true, false])('starts General with its Anton row, including on a service-only desktop (terminal tabs: %s)', async hosted => {
+    host.supportsHostedClaude.mockReturnValue(hosted);
+    const opening: ResolvedStartPrefill = { ...testsRow,
+      prefill: { ...testsRow.prefill, harness: 'anton', model: 'claude-sonnet-5-5' } };
+    vi.mocked(readStartPrefill).mockResolvedValue(opening);
+    host.launch.mockResolvedValue({ ok: true, agent: { harness: 'anton', sessionId: 'agent-12', workItemId: 'wi_12' } });
+    const onStarted = vi.fn();
+    render(<FactoryStartBox {...props} onStarted={onStarted} />);
+    await fill('Check the General work item', 'General');
+    expect(screen.getByRole('button', { name: /^Agents Anton/ })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent('Medium');
+    fireEvent.click(start());
+    await waitFor(() => expect(onStarted).toHaveBeenCalledOnce());
+    expect(host.launch).toHaveBeenCalledWith('ask12', undefined, expect.objectContaining({ expectedOpenedSeq: 3, antonWorkItemId: 'wi_12' }));
+    expect(vi.mocked(createStartWorkItem).mock.calls[0][0]).toMatchObject({
+      opening, pick: { harness: 'anton', model: 'claude-sonnet-5-5', effort: 'medium', ultracode: false },
+    });
+  });
+
   it('resolves the Code Project defaults when the user switches General to Codex and returns to Claude defaults on switching back', async () => {
     host.supportsEngine.mockReturnValue(true);
     const projectOpening: ResolvedStartPrefill = {
@@ -751,7 +770,7 @@ describe('Factory Start', () => {
     const claude = within(menu).getByRole('menuitemradio', { name: 'Claude' });
     const codex = within(menu).getByRole('menuitemradio', { name: 'Codex · MindsHub' });
     const ownCodex = within(menu).getByRole('menuitemradio', { name: 'Codex · your sign-in' });
-    expect(within(menu).getAllByRole('menuitemradio')).toEqual([claude, codex, ownCodex]);
+    expect(within(menu).getAllByRole('menuitemradio')).toEqual([claude, codex, ownCodex, within(menu).getByRole('menuitemradio', { name: 'Anton' })]);
     expect(claude).toHaveTextContent('you pay, on your plan');
     expect(claude).toHaveTextContent('Runs your own Claude Code in a terminal, on your own sign-in.');
     await userEvent.keyboard('{Escape}');
@@ -935,7 +954,8 @@ it.each([true, false])('starts the Codex engine without a personal CLI (terminal
   const codex = within(menu).getByRole('menuitemradio', { name: supported ? 'Codex · MindsHub' : 'Codex' });
   const rows = within(menu).getAllByRole('menuitemradio');
   expect(rows).toEqual(supported ? [within(menu).getByRole('menuitemradio', { name: 'Claude' }), codex,
-    within(menu).getByRole('menuitemradio', { name: 'Codex · your sign-in' })] : [codex]);
+    within(menu).getByRole('menuitemradio', { name: 'Codex · your sign-in' }), within(menu).getByRole('menuitemradio', { name: 'Anton' })]
+    : [codex, within(menu).getByRole('menuitemradio', { name: 'Anton' })]);
   expect(cliVersions).toHaveBeenCalledOnce();
   expect(codex).not.toHaveAttribute('title');
   expect(codex).toHaveTextContent('your MindsHub credits');
@@ -1069,7 +1089,7 @@ it("holds Start on the Start box and on the reopened ask's card while the checks
    `ask_first`, and a request sent before replays as it was sent. */
 describe('Ask first', () => {
   const sentPick = (call = 0) => vi.mocked(createStartWorkItem).mock.calls[call][0].pick;
-  async function selectHarness(name: 'Claude' | 'Codex · MindsHub' | 'Codex · your sign-in') {
+  async function selectHarness(name: 'Claude' | 'Codex · MindsHub' | 'Codex · your sign-in' | 'Anton') {
     await userEvent.click(screen.getByRole('button', { name: /^Agents / }));
     await userEvent.click(await screen.findByRole('menuitemradio', { name }));
   }
@@ -1198,7 +1218,7 @@ describe('Ask first', () => {
   it('asks first by default on a Claude Code start, and moves no Codex tab or engine cell from the base', async () => {
     type AskFirstView = { shown: 'pressed' | 'unpressed' | 'none'; detail: boolean; sent: boolean };
     const cells = askFirstFile.cells.filter(cell => cell.surface === 'start_box');
-    const labels = { codex_engine: 'Codex · MindsHub', codex_tab: 'Codex · your sign-in' } as const;
+    const labels = { anton: 'Anton', codex_engine: 'Codex · MindsHub', codex_tab: 'Codex · your sign-in' } as const;
     const opened = status;
     cliVersions.mockResolvedValue({ claude: { kind: 'version', version: '2.1.322' }, codex: { kind: 'version', version: '0.173.0' } });
     const seen: Record<string, AskFirstView> = {};
@@ -1233,8 +1253,8 @@ describe('Ask first', () => {
     expect(new Set(cells.map(cell => cell.harness))).toEqual(new Set(START_HARNESSES));
     expect(seen).toEqual(Object.fromEntries(cells.map(cell => [cell.id, cell.expected])));
     const base: Record<string, { shown: string; detail: boolean; sent: boolean }> = askFirstBase;
-    expect(cells.filter(cell => !(cell.id in base)).map(cell => cell.id)).toEqual([]);
-    const codex = cells.filter(cell => cell.harness !== 'claude_code');
+    expect(cells.filter(cell => cell.harness !== 'anton' && !(cell.id in base)).map(cell => cell.id)).toEqual([]);
+    const codex = cells.filter(cell => cell.harness === 'codex_engine' || cell.harness === 'codex_tab');
     expect(Object.fromEntries(codex.map(cell => [cell.id, seen[cell.id]]))).toEqual(Object.fromEntries(codex.map(cell => [cell.id, base[cell.id]])));
     expect(cells.filter(cell => cell.harness === 'claude_code' && !seen[cell.id].sent).map(cell => cell.id)).toEqual([]);
   }, 60_000);

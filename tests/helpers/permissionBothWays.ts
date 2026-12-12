@@ -414,7 +414,7 @@ export async function launchCell(layout: CellLayout, agent: ClaudeAgent, permiss
     })
     : await launcher.launch('ask_1');
   if (!result.ok) return { kind: 'refused', reason: result.refusal.code === 'launch_failed' ? result.refusal.reason : result.refusal.code };
-  if (result.agent.harness === 'codex_engine') throw new Error('expected a Claude Code agent');
+  if (result.agent.harness === 'codex_engine' || result.agent.harness === 'anton') throw new Error('expected a Claude Code agent');
   const args = hosts[0].started[0].args;
   const at = args.indexOf('--permission-mode');
   return { kind: 'launched', flag: at === -1 ? null : `--permission-mode ${args[at + 1]}`, shown: result.agent.permissionMode };

@@ -1,6 +1,6 @@
 import type { LaunchAnswer } from '../../../../shared/factory-launch';
 import {
-  ENGINE_PERMISSION_MODES, EVENT_SOURCES, FIRST_AGENTS, FLOW_AGENTS, LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, START_HARNESSES, harnessOffers,
+  ENGINE_PERMISSION_MODES, EVENT_SOURCES, FIRST_AGENTS, FLOW_AGENTS, LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, START_HARNESSES, harnessOffers, isServiceHarness,
   type EnginePermissionMode, type HarnessEffort,
   type FactoryEventSource, type FlowAgent, type ProposalLaunchMode, type StartHarness,
 } from '../../../../shared/factory-contract';
@@ -330,8 +330,8 @@ export function agentProposal(ask: FactoryAsk): AgentProposal | null {
   const proposal = ask.proposal;
   if (ask.kind !== 'next_agent' || !proposal || proposal.flow_agent === 'coordinator') return null;
   const claude = proposal.harness === 'claude_code' && proposal.launch_mode === 'own_login';
-  const codex = (proposal.harness === 'codex_engine' || proposal.harness === 'codex_tab') && proposal.launch_mode === null;
-  if (!claude && !codex) return null;
+  const supported = (isServiceHarness(proposal.harness) || proposal.harness === 'codex_tab') && proposal.launch_mode === null;
+  if (!claude && !supported) return null;
   if (ask.handoff) return ask.handoff.kind === 'next' && proposal.start_line.trim() ? { proposal, startable: true } : null;
   if ((FIRST_AGENTS as readonly FlowAgent[]).includes(proposal.flow_agent)) return { proposal, startable: true };
   return claude && proposal.proposed_by_session_id ? { proposal, startable: false } : null;

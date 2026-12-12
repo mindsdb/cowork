@@ -42,7 +42,7 @@ class Stream extends EventTarget {
 const CLAUDE = 'Answer on work item 12 (general). Read it with work_item_get for wi_12, and load your Factory skills general and '
   + 'answer-question (in Claude Code, cowork-factory:general and cowork-factory:answer-question) and follow them.';
 const CODEX = 'Answer on work item 12 (general). Read it with work_item_get for wi_12.';
-const HEADS: Record<StartHarness, string> = { claude_code: CLAUDE, codex_engine: CLAUDE, codex_tab: CODEX };
+const HEADS: Record<StartHarness, string> = { claude_code: CLAUDE, codex_engine: CLAUDE, codex_tab: CODEX, anton: CLAUDE };
 const NOTE = '\nCheck the release notes first.';
 const LABELS = { claude_code: 'Claude · your sign-in', codex_tab: 'Codex · your sign-in' } as const;
 /* With no Codex engine in this shell, the menu names the user's own Codex plainly. */

@@ -2,6 +2,8 @@
 
 New to the Engineering Factory on this branch? Start at [FACTORY-START.md](FACTORY-START.md).
 
+Factory can open an Anton agent from Start work or a handoff. Its chat runs cells in the work item's assigned checkout and keeps the project's Anton memory and artifacts. Choose **Anton** in the harness menu. The General kind selects it by default. See [the Factory dev setup](FACTORY-DEV.md) for the paired Anton and server checkouts.
+
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/mindsdb/cowork)
 
 The Electron desktop app and web SPA for **MindsHub Cowork** — MindsDB's AI coworker platform. Cross-platform: macOS and Windows installers, and an unsigned Linux `.deb` (amd64 and arm64) built on every staging and prod run and on a PR with the `build-linux-deb` label, with no apt repository or update feed. It auto-installs the backend on first run, and provides a chat-based UI backed by a FastAPI server, with Minds integration.

@@ -1,5 +1,5 @@
 # Runs the Factory from source on the factory-m0 branch. Clone this repository
-# and cowork-server side by side, both on factory-m0, as FACTORY-START.md shows,
+# alongside cowork-server and anton on factory-m0, as FACTORY-START.md shows,
 # then run make from this checkout or any of its worktrees.
 #
 #   make dev     build this checkout and start it as the Factory's dev run on
@@ -28,15 +28,15 @@ GIT_COMMON := $(shell git -C "$(CHECKOUT)" rev-parse --path-format=absolute --gi
 CHECKOUTS_DIR ?= $(abspath $(dir $(GIT_COMMON))..)
 # The branch of the checkout this Makefile sits in.
 BRANCH := $(shell git -C "$(CHECKOUT)" branch --show-current 2>/dev/null)
-# The cowork-server linked worktree on that same branch. The first entry git
-# lists is the main checkout, the fallback.
-PAIRED_SERVER := $(if $(BRANCH),$(shell git -C "$(CHECKOUTS_DIR)/cowork-server" worktree list --porcelain 2>/dev/null \
-  | awk -v want='branch refs/heads/$(BRANCH)' '/^worktree /{n++; dir=substr($$0, 10)} n > 1 && $$0 == want {print dir; exit}'))
-SERVER_CHECKOUT ?= $(or $(PAIRED_SERVER),$(CHECKOUTS_DIR)/cowork-server)
+# Use the matching branch in a sibling repository when present.
+paired_checkout = $(or $(if $(BRANCH),$(shell git -C "$(CHECKOUTS_DIR)/$(1)" worktree list --porcelain 2>/dev/null \
+  | awk -v want='branch refs/heads/$(BRANCH)' '/^worktree /{dir=substr($$0, 10)} $$0 == want {print dir; exit}')),$(CHECKOUTS_DIR)/$(1))
+SERVER_CHECKOUT ?= $(call paired_checkout,cowork-server)
+ANTON_CHECKOUT ?= $(call paired_checkout,anton)
 
 help: ## list the targets
 	@grep -E '^[a-z]+:.*## ' "$(MAKEFILE)" | sed -E 's/:.*## /|/' | awk -F'|' '{printf "  make %-8s %s\n", $$1, $$2}'
-	@printf '\nSERVER_CHECKOUT: %s\n' "$(SERVER_CHECKOUT)"
+	@printf '\nSERVER_CHECKOUT: %s\nANTON_CHECKOUT: %s\n' "$(SERVER_CHECKOUT)" "$(ANTON_CHECKOUT)"
 
 test: ## test Comments, Factory Projects, health, the Factory window, the Library, Start work, the Terminal, Factory skills and the skill reader
 	@cd "$(CHECKOUT)" || exit $$?; \
@@ -53,7 +53,10 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  1) ;; \
 	  *) exit "$$scan_status" ;; \
 	esac
-	@cd "$(CHECKOUT)" && FACTORY_SIDECAR_CHECKOUT="$(SERVER_CHECKOUT)" npm test -- \
+	@cd "$(SERVER_CHECKOUT)" && uv sync --locked --group dev
+	@uv pip install --python "$(SERVER_CHECKOUT)/.venv" --no-deps --editable "$(ANTON_CHECKOUT)"
+	@uv pip check --python "$(SERVER_CHECKOUT)/.venv"
+	@cd "$(CHECKOUT)" && UV_NO_SYNC=1 FACTORY_SIDECAR_CHECKOUT="$(SERVER_CHECKOUT)" npm test -- \
 	  src/renderer/cowork/components/markdown/markdownReader.test.jsx \
 	  src/renderer/cowork/components/markdown/markdownEditorText.test.ts src/renderer/cowork/components/markdown/MarkdownEditor.test.tsx \
 	  src/renderer/cowork/components/markdown/markdownCommands.test.ts src/renderer/cowork/components/markdown/htmlToMarkdown.test.ts \
@@ -111,7 +114,7 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	@cd "$(CHECKOUT)" && npm run test:e2e -- --config playwright.library-mermaid.config.ts --project chromium
 	@cd "$(CHECKOUT)" && npm run test:e2e -- --config playwright.library-reader.config.ts
 	@cd "$(CHECKOUT)" && npm run test:e2e -- --config playwright.skill-reader.config.ts
-	@cd "$(SERVER_CHECKOUT)" && uv run --locked --group dev python -m pytest -q \
+	@cd "$(SERVER_CHECKOUT)" && .venv/bin/python -m pytest -q \
 	  tests/factory/test_search.py tests/factory/test_notifier_cursor.py \
 	  tests/factory/test_library_pages.py tests/factory/test_library_versions.py \
 	  tests/factory/test_library_read_state.py tests/factory/test_library_actions.py tests/factory/test_library_reminders.py \
@@ -160,6 +163,8 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_branch_names.py tests/factory/test_branch_prefix.py \
 	  tests/factory/test_work_item_branch.py tests/factory/test_work_item_patch.py \
 	  tests/factory/test_anton_events.py tests/factory/test_anton_asks_http.py tests/factory/test_ask_broker.py \
+	  tests/factory/test_anton_launch.py tests/factory/test_anton_turn_workspace.py \
+	  tests/factory/test_anton_chat_visibility.py tests/factory/test_anton_connector_writes.py \
 	  tests/factory/test_agents_preferences.py tests/factory/test_factory_event_stream_http.py \
 	  tests/test_answer_broker.py tests/test_answer_broker_extend.py tests/test_cowork_elicitor.py \
 	  tests/test_answer_source_hook.py tests/test_conversation_deleted_hook.py \
@@ -167,4 +172,4 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/test_factory_version.py
 
 dev: ## build this checkout and start it on production MindsHub with the sidecar from SERVER_CHECKOUT
-	@cd "$(CHECKOUT)" && scripts/factory-dev.sh "$(SERVER_CHECKOUT)"
+	@cd "$(CHECKOUT)" && scripts/factory-dev.sh "$(SERVER_CHECKOUT)" "$(ANTON_CHECKOUT)"

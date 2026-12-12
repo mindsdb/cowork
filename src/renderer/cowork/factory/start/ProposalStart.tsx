@@ -2,6 +2,7 @@ import { useCallback, useEffect, useEffectEvent, useId, useState, type ReactNode
 import { factoryLaunch } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
 import { makesBranch, type BranchRefusal, type BranchTarget } from '../../../../shared/factory-branch';
+import { isOneOf, START_HARNESSES } from '../../../../shared/factory-contract';
 import type { CoordinatorProposalLink, FactoryStartPick, FlowAgent, MemoryLevel, StartHarness } from '../../../../shared/factory-contract';
 import { startLineForHarness, type StartLineHeads } from '../../../../shared/factory-start-line';
 import {
@@ -101,7 +102,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
   const handoffGo = later || routed;
   const startable = offeredStart || routed;
   /* The harness the proposal's line is for, which the card opens on. */
-  const proposedHarness: StartHarness = proposal.harness === 'codex_engine' || proposal.harness === 'codex_tab' ? proposal.harness : 'claude_code';
+  const proposedHarness: StartHarness = isOneOf(START_HARNESSES, proposal.harness) ? proposal.harness : 'claude_code';
   const picked: FactoryStartPick = edited ?? {
     model: proposal.model, effort: proposal.effort, ultracode: proposal.ultracode,
     ...(proposedHarness !== 'claude_code' && { harness: proposedHarness }),
@@ -145,7 +146,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
     }
     setEdited(menuPick(next));
   };
-  const permissionTarget: PermissionTarget | null = !startable || !ask ? null
+  const permissionTarget: PermissionTarget | null = !startable || !ask || shownHarness === 'anton' ? null
     : engine ? { harness: 'codex_engine', permission: ask.permission ?? null }
       : shownHarness === 'codex_tab' ? { harness: 'codex_tab' } : { harness: 'claude_code', launchMode: 'own_login' };
   const agent = writer('writers.' + proposal.flow_agent);
@@ -236,8 +237,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
           if (actual.state === 'approved' && actual.session_id && !action) throw new StartRequestError(t('startBox.preparing'));
         }
         signal.throwIfAborted();
-        result = await factoryLaunch.launch(id, action, { expectedOpenedSeq: seq, ...shownChecks, ...launchHarness(finalPick, codexCheckouts),
-          ...(finalPick.harness === 'codex_engine' && workItemId && { engineWorkItemId: workItemId }),
+        result = await factoryLaunch.launch(id, action, { expectedOpenedSeq: seq, ...shownChecks, ...launchHarness(finalPick, codexCheckouts, workItemId),
           ...(worktree && { worktree }), ...(branch.target && { branch: branch.target, ...(handoffGo && { branchApproval: 'approved' as const }) }) });
       } else {
         if (!ready || !ask || (ask.expires_at && Date.parse(ask.expires_at) <= Date.now())

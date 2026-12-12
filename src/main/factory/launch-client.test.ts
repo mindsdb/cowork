@@ -347,6 +347,22 @@ describe('the engine opening', () => {
     const used = client(vi.fn(async () => json(200, { ...receipt, state: 'used', session_id: SESSION })));
     expect(await used.engineOpening('wi_12', 'ask_1', 12)).toEqual({ flowAgent: 'start_work', sessionId: SESSION });
   });
+  it('only prepares an Anton go on its own approved opening', async () => {
+    const c = client(vi.fn(async () => json(200, { ...receipt, pick: { harness: 'anton' } })));
+    expect(await c.engineOpening('wi_12', 'ask_1', 12, 'anton')).toEqual({ flowAgent: 'start_work', sessionId: null });
+    expect(await c.engineOpening('wi_12', 'ask_1', 12, 'codex_engine')).toBeNull();
+  });
+
+  it('carries validated installed and required versions for an incompatible Anton', async () => {
+    const c = (version: string) => client(vi.fn(async () => Response.json({ detail: 'anton_too_old' }, {
+      status: 409, headers: { 'X-Cowork-Anton-Installed': version, 'X-Cowork-Anton-Required': '2.26.12.1' },
+    })));
+    expect((await c('2.26.11.1rc1').goCheck({ ...request, harness: 'anton' }))).toMatchObject({
+      ok: false, no: { kind: 'refused', code: 'anton_too_old', installed: '2.26.11.1rc1', required: '2.26.12.1' },
+    });
+    expect((await c('x'.repeat(81)).goCheck({ ...request, harness: 'anton' }))).toMatchObject({ ok: false, no: { kind: 'unavailable' } });
+  });
+
   it.each([{ work_item_id: 'wi_1' }, { ask_id: 'ask_2' }, { opened_seq: 13 }, { pick: {} },
     { pick: { harness: 'claude_code' } }, { flow_agent: 'coordinator' }, { state: 'open' }, { state: 'used', session_id: null }])('rejects mismatched or unapproved receipts', async fields => {
     const c = client(vi.fn(async () => json(200, { ...receipt, ...fields })));

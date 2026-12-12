@@ -38,11 +38,11 @@ function DefaultLine({ path, first, row, onStored, ...catalog }: StartCatalog & 
      take different models. */
   const label = t(harness === 'claude_code' ? 'workPicks.claudeCode' : 'harnessMenu.' + path);
   /* Settings lists a terminal path only where terminal tabs run (availablePicks). */
-  const engine = harness === 'codex_engine';
+  const service = harness === 'codex_engine' || harness === 'anton';
   return <div className="work-picks-default-row" role="group" aria-label={label}>
     <div><strong>{label}</strong>{first && <p>{t('workPicks.firstDefault')}</p>}</div>
     <div className="work-picks-controls"><StartPicks {...catalog} fixedHarness settings="defaults" flexibleUltracode
-      supported={!engine} engineSupported={engine} disabled={busy} pick={pick} onChange={change} /></div>
+      supported={!service} engineSupported={service} disabled={busy} pick={pick} onChange={change} /></div>
     {error && <p className="work-picks-error" role="alert">{t(error)}</p>}
   </div>;
 }

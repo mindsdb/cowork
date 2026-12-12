@@ -82,7 +82,7 @@ it('removes only the project override and creates one again by editing the inher
   expect(refactor.getByRole('combobox', { name: 'Starts in' })).toHaveTextContent('Auto');
 });
 
-it('ignores a late project read and shows a skipped harness with a working replacement menu', async () => {
+it('ignores a late project read and lets General switch from Anton to the Codex engine', async () => {
   const user = userEvent.setup();
   let finish!: (rows: KindPickRow[]) => void;
   vi.mocked(api.listKindPicks).mockImplementation(async project => project === 'alpha'
@@ -90,7 +90,7 @@ it('ignores a late project read and shows a skipped harness with a working repla
     : [{ ...shipped, work_kind: 'general', harness: 'anton', launch_mode: null }]);
   const view = render(<FactoryKindsPane {...kindsProps} initialProjectId="alpha" />);
   view.rerender(<FactoryKindsPane {...kindsProps} initialProjectId="beta" />);
-  expect(await screen.findByText('Skipped on this build')).toBeVisible();
+  expect(await screen.findByRole('button', { name: 'Anton' })).toBeVisible();
   await act(() => finish([override]));
   expect(kindRow('Refactor').getByText('Your defaults')).toBeVisible();
   const general = kindRow('General');
@@ -137,7 +137,7 @@ it("edits the own Codex's default on its own line, with Codex's efforts, apart f
   render(<FactoryDefaultsPane models={models} />);
   await screen.findByRole('group', { name: 'Claude Code' });
   expect(screen.getAllByRole('group').map(group => group.getAttribute('aria-label')))
-    .toEqual(['Claude Code', 'Codex · MindsHub', 'Codex · your sign-in']);
+    .toEqual(['Claude Code', 'Codex · MindsHub', 'Codex · your sign-in', 'Anton']);
   const engine = within(screen.getByRole('group', { name: 'Codex · MindsHub' }));
   expect(engine.getByRole('combobox', { name: 'Model' })).toHaveTextContent('gpt');
   const own = within(screen.getByRole('group', { name: 'Codex · your sign-in' }));
@@ -226,7 +226,7 @@ it('lets engine-only builds save an effort with the harness default model', asyn
   host.supportsHostedClaude.mockReturnValue(false);
   render(<FactoryDefaultsPane />);
   const codex = within(await screen.findByRole('group', { name: 'Codex · MindsHub' }));
-  expect(screen.getAllByRole('group')).toHaveLength(1);
+  expect(screen.getAllByRole('group').map(group => group.getAttribute('aria-label'))).toEqual(['Codex · MindsHub', 'Anton']);
   expect(codex.getByText('When a kind of work sets no picks.')).toBeVisible();
   await user.click(codex.getByRole('button', { name: 'Effort' }));
   expect(screen.queryByRole('menuitemradio', { name: 'Max' })).toBeNull();

@@ -9,7 +9,7 @@ import {
   FLOW_AGENTS,
   GO_CHECK_PATH,
   GO_CHECK_TIMEOUT_SECONDS,
-  GO_REFUSALS,
+  GO_REFUSALS, ANTON_INSTALLED_HEADER, ANTON_REQUIRED_HEADER, isServiceHarness, type ServiceHarness,
   HOSTED_HARNESSES,
   HOSTED_TAB_EXIT_PATH,
   HOSTED_TAB_PATH,
@@ -86,8 +86,9 @@ export interface LaunchClientDeps {
    the sidecar's header holds one desktop main can read, and null when not.
    The folder goes only to the window, never into a log. */
 export type GoCheckNo =
-  | { readonly kind: 'refused'; readonly code: Exclude<GoRefusal, 'extra_folder_unavailable'> }
+  | { readonly kind: 'refused'; readonly code: Exclude<GoRefusal, 'extra_folder_unavailable' | 'anton_too_old'> }
   | { readonly kind: 'refused'; readonly code: 'extra_folder_unavailable'; readonly folder: string | null }
+  | { readonly kind: 'refused'; readonly code: 'anton_too_old'; readonly installed: string; readonly required: string }
   | { readonly kind: 'app_secret_required' }
   | { readonly kind: 'sidecar_untrusted' }
   /* The yes may have been written: the caller ends that launch. */
@@ -161,7 +162,7 @@ export interface LaunchClient {
   previewWorktree(opening: WorktreeOpening): Promise<WorktreeCall<WorktreePreview>>;
   worktreeAuthority(sessionId: string): Promise<WorktreeCall<WorktreeAuthority>>;
   reacquireWorktree(sessionId: string, expectedHolder: string | null): Promise<WorktreeCall<true>>;
-  engineOpening(workItemId: string, askId: string, openedSeq: number): Promise<EngineOpening | null>;
+  engineOpening(workItemId: string, askId: string, openedSeq: number, harness?: ServiceHarness): Promise<EngineOpening | null>;
   goCheck(request: GoCheckRequest): Promise<GoCheckResult>;
   registerTokens(sessionId: string, launchSeq: number, hashes: TokenHashes): Promise<CallResult>;
   repairMcpShim(): Promise<CallResult>;
@@ -280,7 +281,7 @@ export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: St
   const workItem = agentWorkItem(b.flow_agent, b.work_item_id);
   if (!workItem) return null;
   /* The coordinator runs in a hosted tab alone, so a Codex engine start always has a work item. */
-  if (harness === 'codex_engine' && workItem.work_item_id === null) return null;
+  if (isServiceHarness(harness) && workItem.work_item_id === null) return null;
   const launchMode = harness === 'claude_code' ? 'own_login' : null;
   if (b.harness !== harness || b.launch_mode !== launchMode) return null;
   if (!stringOrNull(b.model) || !stringOrNull(b.effort)) return null;
@@ -613,7 +614,7 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
       const call = await worktreeCall(await send('POST', WORKTREE_REACQUIRE_PATH, reacquireBody(session_id, expected_holder_session_id)), acquired);
       return call.kind === 'ok' ? { kind: 'ok', value: true } : call;
     },
-    async engineOpening(workItemId, askId, openedSeq) {
+    async engineOpening(workItemId, askId, openedSeq, harness = 'codex_engine') {
       const target = deps.sidecar();
       if (!target) throw new Error('Sidecar unavailable');
       const url = target.origin + '/api/v1/factory/work-items/' + encodeURIComponent(workItemId)
@@ -626,7 +627,7 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
       const row = await readJson(response);
       if (deps.sidecar()?.generation !== target.generation) throw new Error('Sidecar changed');
       if (!isRecord(row) || row.work_item_id !== workItemId || row.ask_id !== askId || row.opened_seq !== openedSeq
-        || !isRecord(row.pick) || row.pick.harness !== 'codex_engine' || !isOneOf(FLOW_AGENTS, row.flow_agent) || row.flow_agent === 'coordinator') return null;
+        || !isRecord(row.pick) || row.pick.harness !== harness || !isOneOf(FLOW_AGENTS, row.flow_agent) || row.flow_agent === 'coordinator') return null;
       if (row.state === 'approved' && row.session_id === null) return { flowAgent: row.flow_agent, sessionId: null };
       if (row.state === 'used' && typeof row.session_id === 'string' && SESSION_ID_PATTERN.test(row.session_id)) return { flowAgent: row.flow_agent, sessionId: row.session_id };
       return null;
@@ -643,6 +644,15 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
           return { ok: false, no: { kind: 'app_secret_required' } };
         }
         if ((response.status === 404 || response.status === 409) && isOneOf(GO_REFUSALS, detail)) {
+          if (detail === 'anton_too_old') {
+            const installed = response.headers.get(ANTON_INSTALLED_HEADER);
+            const required = response.headers.get(ANTON_REQUIRED_HEADER);
+            const version = /^[a-zA-Z0-9][a-zA-Z0-9.+!-]{0,79}$/;
+            if (!installed || !required || !version.test(installed) || !version.test(required)) {
+              return { ok: false, no: { kind: 'unavailable', reason: 'status', status: response.status } };
+            }
+            return { ok: false, no: { kind: 'refused', code: detail, installed, required } };
+          }
           if (detail === 'extra_folder_unavailable') {
             return { ok: false, no: { kind: 'refused', code: detail, folder: refusedFolder(response.headers) } };
           }

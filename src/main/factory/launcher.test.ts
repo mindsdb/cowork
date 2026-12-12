@@ -542,7 +542,7 @@ describe('a launch on a yes', () => {
     const shown = async (settings: ClaudePermissionKeys['settings'], harnessVersion: string | null = READY.harnessVersion) => {
       const result = await createFactoryLauncher(harness({ keys: { ...NO_KEYS, settings }, preflight: { ...READY, harnessVersion } }).deps).launch('ask_1');
       if (!result.ok) throw new Error('expected a launch');
-      return result.agent.harness === 'codex_engine' ? undefined : result.agent.permissionMode;
+      return result.agent.harness === 'codex_engine' || result.agent.harness === 'anton' ? undefined : result.agent.permissionMode;
     };
 
     it('shows managed first, and never a project auto or bypassPermissions', async () => {
@@ -937,7 +937,7 @@ describe('the work item\u2019s branch before the go check', () => {
      to follow the branch step; the launch after the go still refuses them. */
   const LAUNCHES = { launchable: (agent: FlowAgent): agent is NoCodeFlowAgent => FLOW_AGENTS.includes(agent) };
 
-  it.each(['claude_code', 'codex_engine'] as const)('creates the branch and records the %s click before a successful launch', async harnessName => {
+  it.each(['claude_code', 'codex_engine', 'anton'] as const)('creates the branch and records the %s click before a successful launch', async harnessName => {
     const h = harness({ answer: { flow_agent: 'build' } });
     h.client.engineOpening = vi.fn(async () => ({ flowAgent: 'build', sessionId: null }));
     const approval = { decision: 'start' as const, opened_seq: 7, start_line: 'Use this edit',
@@ -945,12 +945,14 @@ describe('the work item\u2019s branch before the go check', () => {
     const result = await createFactoryLauncher(h.deps).launch('ask_1', undefined, {
       expectedOpenedSeq: 7, branch: BUILD, branchApproval: approval,
       ...(harnessName === 'codex_engine' && { engineWorkItemId: BUILD.workItemId }),
+      ...(harnessName === 'anton' && { antonWorkItemId: BUILD.workItemId }),
     });
     expect(result.ok).toBe(true);
     expect(h.deps.branch.create).toHaveBeenCalledExactlyOnceWith(BUILD, 'ask_1', expect.any(Function), approval);
     expect(h.order[0]).toBe('makeBranch');
-    if (harnessName === 'codex_engine') {
-      expect(h.client.engineOpening).toHaveBeenCalledWith(BUILD.workItemId, 'ask_1', 7);
+    if (harnessName !== 'claude_code') {
+      expect(h.client.engineOpening).toHaveBeenCalledWith(BUILD.workItemId, 'ask_1', 7, harnessName);
+      expect(h.client.goCheck).toHaveBeenCalledWith(expect.objectContaining({ harness: harnessName }));
       expect(h.order).toEqual(['makeBranch', 'prepareWorktrees', 'goCheck']);
     } else {
       expect(h.order[1]).toBe('goCheck');
@@ -958,13 +960,14 @@ describe('the work item\u2019s branch before the go check', () => {
     }
   });
 
-  it.each(['claude_code', 'codex_engine'] as const)('stops %s before claiming or preparing when the sidecar refuses the branch and click', async harnessName => {
+  it.each(['claude_code', 'codex_engine', 'anton'] as const)('stops %s before claiming or preparing when the sidecar refuses the branch and click', async harnessName => {
     const h = harness({ made: () => ({ ok: false, refusal: { error: 'code_worktree_unavailable' } }) });
     const approval = { decision: 'start' as const, opened_seq: 7, start_line: 'Build the parser',
       pick: { harness: harnessName, model: null, effort: null, ultracode: false }, memory_level: null };
     const result = await createFactoryLauncher(h.deps).launch('ask_1', undefined, {
       expectedOpenedSeq: 7, branch: BUILD, branchApproval: approval,
       ...(harnessName === 'codex_engine' && { engineWorkItemId: BUILD.workItemId }),
+      ...(harnessName === 'anton' && { antonWorkItemId: BUILD.workItemId }),
     });
     expect(result).toEqual({ ok: false, refusal: { code: 'launch_failed', reason: 'agent_writes_code' } });
     expect(h.deps.branch.create).toHaveBeenCalledExactlyOnceWith(BUILD, 'ask_1', expect.any(Function), approval);
@@ -3802,7 +3805,7 @@ describe('Factory engine launch', () => {
     expect(result).toMatchObject({ ok: true, agent: { harness: 'codex_engine', workItemId: 'wi_12' } });
     if (!result.ok) throw new Error('Launch failed');
     const { sessionId } = result.agent;
-    expect(h.client.engineOpening).toHaveBeenCalledWith('wi_12', 'ask_1', 10);
+    expect(h.client.engineOpening).toHaveBeenCalledWith('wi_12', 'ask_1', 10, 'codex_engine');
     expect(h.deps.prepareWorktrees).toHaveBeenCalledWith(expect.objectContaining({ workItemId: 'wi_12', flowAgent: 'start_work', sessionId }));
     expect(h.client.goCheck).toHaveBeenCalledWith(expect.objectContaining({ session_id: sessionId, harness: 'codex_engine', expected_opened_seq: 10 }));
     expect(h.order).toEqual(['prepareWorktrees', 'goCheck']);

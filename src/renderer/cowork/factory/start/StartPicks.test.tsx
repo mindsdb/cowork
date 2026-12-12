@@ -232,7 +232,7 @@ describe("the user's own Codex", () => {
     await user.click(screen.getByRole('button', { name: 'Agents Claude · your sign-in' }));
     const menu = await screen.findByRole('menu', { name: 'Who runs Coordinator' });
     expect(within(menu).getAllByRole('menuitemradio').map(row => row.getAttribute('aria-label')))
-      .toEqual(['Claude', 'Codex · MindsHub', 'Codex · your sign-in']);
+      .toEqual(['Claude', 'Codex · MindsHub', 'Codex · your sign-in', 'Anton']);
     const own = within(menu).getByRole('menuitemradio', { name: 'Codex · your sign-in' });
     expect(own).toHaveTextContent('your ChatGPT plan or key');
     expect(own).toHaveTextContent('Runs your own Codex CLI in a terminal, on your ChatGPT plan or OpenAI key.');

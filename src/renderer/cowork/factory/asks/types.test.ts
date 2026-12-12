@@ -63,14 +63,14 @@ describe("a next-agent ask's proposal", () => {
     ["an effort outside a Codex tab's set that an engine model takes", { harness: 'codex_tab', effort: 'none' }],
     ['an engine effort that is no level name', { harness: 'codex_engine', effort: 'High!' }],
     ['an engine effort that is no text', { harness: 'codex_engine', effort: 7 }],
-    ['an effort for Anton, which takes none', { harness: 'anton', effort: 'high' }],
+    ['an invalid Anton effort', { harness: 'anton', effort: 'High!' }],
     ['a model that is no text', { model: 7 }],
     ['an Ultracode that is no switch', { ultracode: 'yes' }],
     ['repositories that are no list', { repositories: 'repo-1' }],
     ['a repository with no resource id', { repositories: [{ repo: 'mindsdb/cowork' }] }],
     ['a base branch that is no text', { repositories: [{ resource_id: 'res_web', base_branch: 7 }] }],
     ['opening words that are no map', { start_line_heads: ['Answer.'] }],
-    ['opening words for a harness the card never picks', { start_line_heads: { anton: 'Answer.' } }],
+    ['opening words for a harness the card never picks', { start_line_heads: { unknown: 'Answer.' } }],
     ['opening words that are no text', { start_line_heads: { codex_tab: 7 } }],
     ['empty opening words', { start_line_heads: { codex_tab: '' } }],
   ])('refuses a proposal with %s', (_label, fields) => {
@@ -82,7 +82,7 @@ describe("a next-agent ask's proposal", () => {
      Codex engine proposal takes any level its model advertises, such as
      none. */
   it.each([
-    ['codex_tab', 'ultra'], ['codex_engine', 'ultra'], ['codex_engine', 'none'], ['codex_tab', 'low'], ['anton', null],
+    ['codex_tab', 'ultra'], ['codex_engine', 'ultra'], ['codex_engine', 'none'], ['codex_tab', 'low'], ['anton', null], ['anton', 'medium'],
   ] as const)('reads a %s proposal with the effort %s', (harness, effort) => {
     expect(parseAskProposal({ ...stored, harness, effort })).toMatchObject({ harness, effort });
   });
@@ -103,6 +103,7 @@ describe("a next-agent ask's proposal", () => {
      only as a hand-off, so without one it shows no card. */
   it.each([
     ['a hand-off of Build', { kind: 'next' }, {}, true],
+    ['an Anton hand-off of Build', { kind: 'next' }, { harness: 'anton', launch_mode: null, effort: 'medium' }, true],
     ['a Codex engine hand-off of Build', { kind: 'next' }, { harness: 'codex_engine', launch_mode: null, effort: 'ultra' }, true],
     ['a hand-off with no start line', { kind: 'next' }, { start_line: ' ' }, null],
     ['an ended agent', { kind: 'ended' }, {}, null],
