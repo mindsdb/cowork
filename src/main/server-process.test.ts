@@ -20,7 +20,8 @@ import * as path from 'path';
 import type { BeforeSendResponse } from 'electron';
 import type { HookRunEnd } from './factory/cowork-hook';
 import type { TerminalWriteReceipt } from './factory/terminal-typing';
-import { installHookShim } from './factory/hook-shim';
+import { installHookShim, packagedRelayClient } from './factory/hook-shim';
+import { PACKAGED_HOOK_SWITCH } from '../shared/factory-launch-checks';
 import { installWarmHookShim } from './factory/hook-relay';
 import { listenToClaudeHooks } from './factory/hook-taps';
 import { terminalInputCounter } from './factory/redirects';
@@ -28,7 +29,9 @@ import * as accountData from './account-data';
 import { factorySessionAccountId } from './token-store';
 
 vi.mock('./token-store', () => ({ factorySessionAccountId: vi.fn(() => null) }));
-vi.mock('./factory/hook-shim', () => ({ installHookShim: vi.fn() }));
+vi.mock('./factory/hook-shim', async (original) => ({
+  ...await original<typeof import('./factory/hook-shim')>(), installHookShim: vi.fn(),
+}));
 vi.mock('./factory/hook-relay', () => ({ installWarmHookShim: vi.fn() }));
 
 /** The window session's connection drop (B5), called before credentials go out. */
@@ -940,10 +943,17 @@ describe('dev-mode uv resolution', () => {
     vi.mocked(fs.existsSync).mockImplementation((p) => String(p).endsWith('pyproject.toml'));
   }
 
-  it('installs the account hook shim, starts its relay when healthy, and closes it with that sidecar', async () => {
-    enterDevMode();
+  it.each(['dev', 'preview'])('installs the account hook and starts and stops the %s relay with its sidecar', async kind => {
+    if (kind === 'dev') {
+      enterDevMode();
+    } else {
+      vi.stubEnv('COWORK_SERVER_CHANNEL', 'git');
+      vi.stubEnv('COWORK_SERVER_REF', 'factory-m0');
+    }
     setPlatform('darwin');
-    envState.kind = 'dev';
+    envState.kind = kind;
+    const entry = kind === 'preview' ? PACKAGED_HOOK_SWITCH : undefined;
+    const client = kind === 'preview' ? packagedRelayClient(process.execPath) : undefined;
     accountState.dataRoot = '/tmp/cowork-test-home/accounts/second';
     const child = makeChild();
     const stop = vi.fn(async () => {});
@@ -954,8 +964,8 @@ describe('dev-mode uv resolution', () => {
     }) as never);
     try {
       expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
-      expect(installHookShim).toHaveBeenCalledWith(accountState.dataRoot);
-      expect(installWarmHookShim).toHaveBeenCalledWith(accountState.dataRoot, expect.any(Function));
+      expect(installHookShim).toHaveBeenCalledWith(accountState.dataRoot, process.execPath, entry);
+      expect(installWarmHookShim).toHaveBeenCalledWith(accountState.dataRoot, expect.any(Function), client, entry);
       expect(installWarmHookShim).toHaveBeenCalledTimes(1);
       /* The relay's tap tells the shared counter of a dialog a hook opened. */
       const tap = vi.mocked(installWarmHookShim).mock.calls[0][1]!;
@@ -993,6 +1003,8 @@ describe('dev-mode uv resolution', () => {
       child.emit('exit', 0, null);
       expect(stop).toHaveBeenCalledOnce();
     } finally {
+      if (isServerRunning()) child.emit('exit', 0, null);
+      vi.unstubAllEnvs();
       envState.kind = 'prod';
     }
   });
@@ -1010,8 +1022,8 @@ describe('dev-mode uv resolution', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
-      expect(installHookShim).toHaveBeenCalledWith(accountState.dataRoot);
-      expect(installWarmHookShim).toHaveBeenCalledWith(accountState.dataRoot, expect.any(Function));
+      expect(installHookShim).toHaveBeenCalledWith(accountState.dataRoot, process.execPath, undefined);
+      expect(installWarmHookShim).toHaveBeenCalledWith(accountState.dataRoot, expect.any(Function), undefined, undefined);
       /* A relay that can't start leaves the hooks without the tap, which the
          warning names. */
       const logged = warn.mock.calls.flatMap(([line]) => {
