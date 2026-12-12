@@ -4,7 +4,7 @@
 
 export { RailCard } from './RailCard';
 export { RailShowMore } from './RailShowMore';
-export { RAIL_DOCKED_CLASS, RailToggle } from './RailPanel';
+export { RailPanel, RailToggle } from './RailPanel';
 export { ProgressBox } from './ProgressBox';
 export { WorkingFolderBox } from './WorkingFolderBox';
 export { ContextBox } from './ContextBox';

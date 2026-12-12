@@ -40,7 +40,8 @@ describe('floating task panel', () => {
     const close = screen.getByRole('button', { name: 'Collapse panel' });
     expect(screen.getAllByRole('button', { name: 'Collapse panel' })).toHaveLength(1);
     expect(titlebar).toContainElement(close);
-    expect(document.querySelector('.chat-rail-aside').className).toContain('top-[calc(var(--titlebar-h)+9px)]');
+    // The shared floating frame starts under the titlebar (SidePanel's is-floating).
+    expect(document.querySelector('.chat-rail-aside')).toHaveClass('side-panel', 'is-floating');
 
     await user.click(close);
     expect(titlebar).toContainElement(screen.getByRole('button', { name: 'Expand panel' }));

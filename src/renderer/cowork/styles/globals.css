@@ -639,6 +639,56 @@ input, textarea { font-family: inherit; }
 
 /* A hairline between neighbouring right-rail sections; the rail's gap sits
    above it and this padding below, so the rule is centred between them. */
+/* ─── Side panel (components/SidePanel.tsx) ────────────────────────────────
+   Every panel on the right of a view. Docked: a flush full-height column
+   with a rule on its left, the mirror of the sidebar. Floating: one card over
+   the content, starting under the titlebar so its buttons stay usable. */
+.side-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 var(--side-panel-w, auto);
+  width: var(--side-panel-w, auto);
+  min-width: 0;
+  min-height: 0;
+  border-left: 1px solid var(--line);
+  background: var(--surface);
+  -webkit-app-region: no-drag;
+}
+.side-panel.is-floating {
+  position: fixed;
+  z-index: 51;
+  top: calc(var(--titlebar-h) + 9px);
+  right: 9px;
+  bottom: 9px;
+  flex: none;
+  width: min(92vw, var(--side-panel-float-w, var(--side-panel-w, 420px)));
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+  box-shadow: var(--sh-3);
+  overflow: hidden;
+  animation: side-panel-enter var(--dur-layout) var(--ease-out);
+}
+@keyframes side-panel-enter { from { opacity: .6; transform: translateX(18px); } }
+.side-panel-scrim { position: fixed; z-index: 50; inset: 0; border: 0; background: rgba(0, 0, 0, .34); backdrop-filter: blur(2px); }
+/* Web only (the desktop window is at least 720px wide): a phone-width panel
+   fills the screen, clear of the status bar and home bar. */
+@media (max-width: 700px) {
+  .side-panel.is-floating {
+    top: 0; right: 0; bottom: 0; width: 100vw; border-radius: 0;
+    padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px);
+  }
+}
+@media (prefers-reduced-motion: reduce) { .side-panel.is-floating { animation: none; } }
+/* One header row for every panel: title on the left, its buttons on the right. */
+.side-panel__header { min-height: 60px; padding: 13px 12px 10px 15px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+/* The drag handle on a resizable panel's left edge (docked only). */
+.side-panel__resize { position: absolute; z-index: 2; top: 0; bottom: 0; left: -4px; width: 8px; cursor: col-resize; }
+.side-panel__resize::after { position: absolute; top: 44%; bottom: 44%; left: 3px; width: 2px; border-radius: 2px; background: transparent; content: ''; transition: background var(--dur-hover) ease; }
+.side-panel__resize:hover::after { background: var(--line-2); }
+.side-panel__resize:focus-visible { outline: none; box-shadow: 2px 0 0 var(--accent); }
+.side-panel.is-floating .side-panel__resize { display: none; }
+
 .rail-section + .rail-section {
   border-top: 1px solid var(--line);
   padding-top: 12px;
@@ -3562,16 +3612,10 @@ body[data-theme="dark"] .mshell__drawer-title {
      covers the same surfaces that the expand button used to. */
   .chat-rail-toggle { display: none !important; }
 
-  /* Make the rail overlay truly fullscreen on mobile so the data-
-     vault form fills the viewport instead of being a 320px-wide
-     slide-over. Inline styles supply the slide transform via
-     transform: translateX; we only override the static frame here. */
+  /* The rail overlay fills the screen on mobile (SidePanel), so the
+     data-vault form gets the viewport; it only needs more room around
+     the status bar and home bar. */
   .chat-rail-aside {
-    top: 0 !important;
-    right: 0 !important;
-    bottom: 0 !important;
-    width: 100vw !important;
-    border-radius: 0 !important;
     border-left: none !important;
     padding-top: calc(env(safe-area-inset-top, 0) + 8px) !important;
     padding-bottom: calc(env(safe-area-inset-bottom, 0) + 14px) !important;

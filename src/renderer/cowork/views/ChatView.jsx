@@ -46,7 +46,7 @@ import CopyDiagnosticsButton from '../components/CopyDiagnosticsButton';
 import { TaskMenu } from '../components/TaskMenu';
 import { ScratchpadModal } from '../components/thinking/ScratchpadModal';
 import ContextFileModal from '../components/project/ContextFileModal';
-import { ProgressBox, WorkingFolderBox, ContextBox, RAIL_DOCKED_CLASS, RailToggle } from '../components/rail';
+import { ProgressBox, WorkingFolderBox, ContextBox, RailPanel, RailToggle } from '../components/rail';
 import { ArtifactViewer } from '../components/artifact';
 import { ArtifactInlinePreview } from '../components/artifact/ArtifactInlinePreview';
 import DocCard from '../components/doc/DocCard';
@@ -5033,17 +5033,15 @@ export default function ChatView({
       {docSide.doc && (
         <DocColumn side={docSide} narrow={isNarrow} areaRef={chatRef} />
       )}
-      <aside
-        /* Narrow: fixed overlay that slides in from the right.
-           Wide: inline grid column.
+      <RailPanel
+        /* Narrow: floats over the chat and slides in from the right.
+           Wide: the grid's right-hand column.
            While the shared browser holds the right-hand column on a wide
            screen, the docked rail steps aside rather than add a third grid
            track. A floating rail takes no track, so it still opens. */
-        // `hidden` goes last: cn() merges Tailwind classes, so a later `flex`
-        // would otherwise override it.
-        className={cn('chat-rail-aside', railFloats && (hasTitlebar ? 'top-[calc(var(--titlebar-h)+9px)]' : 'top-[9px]'), railFloats
-          ? 'flex flex-col pb-[22px] overflow-x-hidden overflow-y-auto [-webkit-app-region:no-drag] gap-2.5 pt-3.5 px-3.5 fixed bottom-[9px] right-[9px] w-[min(85vw,320px)] z-[51] bg-surface border border-solid border-line rounded-[14px] shadow-sh-2 transition-transform duration-layout ease-out'
-          : cn(RAIL_DOCKED_CLASS, 'transition-opacity duration-layout ease-[ease]'), railHidden && 'hidden')}
+        floating={railFloats}
+        // `hidden` goes last, so it wins over the panel's own display.
+        className={cn('chat-rail-aside', railFloats ? 'transition-transform duration-layout ease-out' : 'transition-opacity duration-layout ease-[ease]', railHidden && 'hidden')}
         style={railFloats ? {
           transform: railOverlayOpen ? 'translateX(0)' : 'translateX(calc(100% + 18px))',
         } : {
@@ -5092,7 +5090,7 @@ export default function ChatView({
           onFetchNotionPages={onFetchNotionProjectPages}
           onRemoveNotionPage={onRemoveNotionProjectPage}
         />
-      </aside>
+      </RailPanel>
       </>)}
 
       {/* keyframes for the streaming cursor */}
