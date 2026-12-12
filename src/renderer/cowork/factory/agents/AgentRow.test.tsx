@@ -24,16 +24,16 @@ function rowOf(row: InboxAgent, props: Partial<AgentRowProps> = {}) {
   </ListGroup>;
 }
 
-const build = agent('n1', 'wi_1', {
+const build = agent('n1', '00000001-0000-4000-8000-000000000001', {
   name: 'build-1', group: 'needs_you', state: 'needs_you', line_code: 'needs_you', state_since: minutesAgo(17),
   pick: { model: 'claude-opus-5-5', effort: 'high' },
 });
-const review = agent('w1', 'wi_1', {
+const review = agent('w1', '00000001-0000-4000-8000-000000000001', {
   name: 'review-1', flow_agent: 'review', harness: 'codex_engine', permission_mode: 'full_access',
   pick: { model: 'gpt-6.1-sol', effort: 'high' },
 });
 /* An Anton agent whose chat picked an effort, which its row leaves out. */
-const answer = agent('a1', 'wi_1', {
+const answer = agent('a1', '00000001-0000-4000-8000-000000000001', {
   name: 'answer-1', flow_agent: 'answer', harness: 'anton', group: 'idle', state: 'idle', line_code: 'idle',
   state_since: minutesAgo(180), pick: { model: 'claude-sonnet-5-5', effort: 'medium' },
 });
@@ -293,7 +293,7 @@ describe('an Agents row', () => {
 
 describe("a Codex · your sign-in agent's row", () => {
   /* No hook has reached Cowork, so the sidecar holds the row below full watch. */
-  const tab = agent('t1', 'wi_1', {
+  const tab = agent('t1', '00000001-0000-4000-8000-000000000001', {
     name: 'build-2', harness: 'codex_tab', watch_level: 'none', pick: { model: null, effort: 'high' },
     watch_codes: ['asks_in_terminal', 'chat_unavailable', 'cost_unavailable'], watch_action_code: 'open_terminal',
   });

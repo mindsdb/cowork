@@ -24,6 +24,7 @@ import type { MemoryLevel } from '../../../../shared/factory-contract';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { AGENT_GROUPS, type AgentGroup, type InboxAgent, type SessionCost } from '../inbox/inboxModel';
 import { hoursAndMinutes } from '../inbox/inboxLabels';
+import { sharedTitles } from '../library/pages';
 import { staleLine } from '../inbox/InboxLoadState';
 import type { InboxLoad } from '../inbox/useFactoryInbox';
 import { useNow } from '../inbox/useNow';
@@ -203,9 +204,12 @@ export function FactoryAgentsView({ load, storeKey, serverOnline, onOpenAgent, o
     if (today.unpriced_requests > 0) header.push(t('cost.unpriced', { count: today.unpriced_requests }));
   }
 
+  const itemOptions = workItemOptions(rows, titles, workItem);
+  const shared = sharedTitles(itemOptions.map(option => option.title));
   const workItems = [{ value: ALL, label: t('filters.allWorkItems') },
-    ...workItemOptions(rows, titles, workItem)
-      .map(option => ({ value: option.id, label: workItemLabel(t, option, snapshot !== null) }))];
+    ...itemOptions.map(option => ({
+      value: option.id, label: workItemLabel(t, option, snapshot !== null, option.title !== null && shared.has(option.title)),
+    }))];
   const harnesses = [{ value: ALL, label: t('filters.allHarnesses') },
     ...AGENT_HARNESSES.map(value => ({ value, label: harnessLabel(t, value) }))];
 

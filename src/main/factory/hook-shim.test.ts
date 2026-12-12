@@ -1,12 +1,12 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:net';
 import { dirname, join } from 'node:path';
 import { finished } from 'node:stream/promises';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { UNCHECKED_DENY } from './codex-shell-check';
-import { installCodexShellHelper, installHookShim, installOtelHeadersHelper } from './hook-shim';
+import { installCodexShellHelper, installHookShim, installOtelHeadersHelper, packagedRelayClient } from './hook-shim';
 
 /* How a run of a hook command ended: its exit status, its output, and the
    error code of the write of its stdin, such as EPIPE when the command
@@ -118,6 +118,29 @@ describe.skipIf(process.platform === 'win32')('the shim’s Codex branch', () =>
     ].join('\n'));
   });
   afterEach(() => { rmSync(home, { recursive: true, force: true }); });
+
+  it('runs the packaged command for Claude, Codex and the shell check with no Node mode or inherited environment', async () => {
+    const exe = join(home, "Factory's Preview.app", 'Contents', 'MacOS', 'Preview');
+    mkdirSync(dirname(exe), { recursive: true });
+    const relay = packagedRelayClient(exe);
+    mkdirSync(dirname(relay), { recursive: true });
+    writeFileSync(relay, '', { mode: 0o700 });
+    writeFileSync(exe, [
+      '#!/bin/sh', 'test -z "$ELECTRON_RUN_AS_NODE$NODE_OPTIONS" || exit 10',
+      '/bin/cat >/dev/null', 'printf "%s\\n" "$@"',
+    ].join('\n'), { mode: 0o700 });
+    const entry = '--cowork-factory-hook';
+    installHookShim(home, exe, entry);
+    installCodexShellHelper(home, exe, entry);
+    const env = { COWORK_HOOK_TOKEN: 'fixture', NODE_OPTIONS: 'fixture' };
+    const call = (name: string, args: string[]) => runHook(join(home, 'bin', name), args, '{}', env);
+    expect((await call('cowork-hook', ['claude', home])).stdout.trim().split('\n')).toEqual([entry, 'claude', home]);
+    expect((await call('cowork-hook', ['codex'])).stdout.trim().split('\n')).toEqual([entry, 'codex', join(home, 'factory')]);
+    expect((await call('cowork-codex-shell', [])).stdout.split('\n')).toEqual([entry, 'codex-shell']);
+    rmSync(relay); // A staging preview can replace the app at the same path.
+    expect((await call('cowork-hook', ['claude', home])).stdout).toBe('');
+    expect(JSON.parse((await call('cowork-codex-shell', [])).stdout)).toEqual(UNCHECKED_DENY);
+  });
 
   /* Runs the shim as Codex runs a hook, with `input` on its stdin, and
      `token`, when given, as COWORK_HOOK_TOKEN beside `env`. */

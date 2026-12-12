@@ -7,7 +7,7 @@ import { WorkItemActionsProvider, WorkItemBulkBar } from './workItemActions';
 vi.mock('../workItems', () => ({ patchWorkItem: vi.fn() }));
 afterEach(() => vi.resetAllMocks());
 
-const ids = ['wi_9', 'wi_12', 'wi_14'];
+const ids = ['00000009-0000-4000-8000-000000000009', '00000012-0000-4000-8000-000000000012', '00000014-0000-4000-8000-000000000014'];
 
 describe('the selection bar', () => {
   it('offers Priority and Due before the lifecycle actions land', () => {
@@ -47,7 +47,7 @@ describe('the selection bar', () => {
     const user = userEvent.setup();
     let rejectFirst!: (error: Error) => void;
     vi.mocked(patchWorkItem).mockReturnValueOnce(new Promise((_, reject) => { rejectFirst = reject; }));
-    const titleOf = (id: string) => id === 'wi_9' ? 'Release notes' : id;
+    const titleOf = (id: string) => id === '00000009-0000-4000-8000-000000000009' ? 'Release notes' : id;
     const { rerender } = render(<WorkItemBulkBar ids={ids} onClear={vi.fn()} titleOf={titleOf} />);
     await user.click(screen.getByRole('button', { name: 'Priority' }));
     await user.click(await screen.findByRole('menuitem', { name: 'High' }));
@@ -58,7 +58,7 @@ describe('the selection bar', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Release notes');
     await user.click(screen.getByRole('button', { name: 'Retry' }));
     expect(patchWorkItem).toHaveBeenCalledTimes(4);
-    expect(patchWorkItem).toHaveBeenLastCalledWith('wi_9', { priority: 2 });
+    expect(patchWorkItem).toHaveBeenLastCalledWith('00000009-0000-4000-8000-000000000009', { priority: 2 });
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   });
 
@@ -68,7 +68,7 @@ describe('the selection bar', () => {
     await user.click(screen.getByRole('button', { name: 'Due' }));
     expect(screen.getByLabelText('Due', { selector: 'input' })).toBeVisible();
     rerender(<WorkItemBulkBar ids={[]} onClear={vi.fn()} />);
-    rerender(<WorkItemBulkBar ids={['wi_17']} onClear={vi.fn()} />);
+    rerender(<WorkItemBulkBar ids={['00000017-0000-4000-8000-000000000017']} onClear={vi.fn()} />);
     expect(screen.queryByLabelText('Due', { selector: 'input' })).toBeNull();
     expect(patchWorkItem).not.toHaveBeenCalled();
   });
@@ -92,12 +92,12 @@ describe('the selection bar', () => {
     render(<WorkItemBulkBar ids={ids} onClear={vi.fn()} />);
     await user.click(screen.getByRole('button', { name: 'Priority' }));
     await user.click(await screen.findByRole('menuitem', { name: 'High' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('wi_9');
+    expect(await screen.findByRole('alert')).toHaveTextContent('00000009-0000-4000-8000-000000000009');
     await user.click(screen.getByRole('button', { name: 'Due' }));
     await user.click(screen.getByRole('button', { name: /Clear due date/i }));
     await user.click(screen.getByRole('button', { name: 'Retry' }));
     expect(patchWorkItem).toHaveBeenCalledTimes(7);
-    expect(patchWorkItem).toHaveBeenLastCalledWith('wi_9', { priority: 2 });
+    expect(patchWorkItem).toHaveBeenLastCalledWith('00000009-0000-4000-8000-000000000009', { priority: 2 });
   });
 
   it('supersedes only the failed records covered by a newer change to the same field', async () => {
@@ -106,13 +106,13 @@ describe('the selection bar', () => {
     const view = render(<WorkItemBulkBar ids={ids} onClear={vi.fn()} />);
     await user.click(screen.getByRole('button', { name: 'Priority' }));
     await user.click(await screen.findByRole('menuitem', { name: 'High' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('wi_9');
-    view.rerender(<WorkItemBulkBar ids={['wi_9']} onClear={vi.fn()} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('00000009-0000-4000-8000-000000000009');
+    view.rerender(<WorkItemBulkBar ids={['00000009-0000-4000-8000-000000000009']} onClear={vi.fn()} />);
     await user.click(screen.getByRole('button', { name: 'Priority' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Low' }));
-    expect(screen.getByRole('alert')).not.toHaveTextContent('wi_9');
+    expect(screen.getByRole('alert')).not.toHaveTextContent('00000009-0000-4000-8000-000000000009');
     await user.click(screen.getByRole('button', { name: 'Retry' }));
     expect(patchWorkItem).toHaveBeenCalledTimes(5);
-    expect(patchWorkItem).toHaveBeenLastCalledWith('wi_12', { priority: 2 });
+    expect(patchWorkItem).toHaveBeenLastCalledWith('00000012-0000-4000-8000-000000000012', { priority: 2 });
   });
 });

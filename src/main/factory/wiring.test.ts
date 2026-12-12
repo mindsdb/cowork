@@ -453,22 +453,12 @@ describe('the run marker on a shell update install', () => {
 });
 
 describe("server-process.ts's test for a factory run", () => {
-  /* factoryRunEnabled() in worktrees.ts copies this test, so the login shell
-     read starts in the same runs that install the factory's cowork-hook. A
-     change to it here, or to where `kind` comes from, fails this
-     check. Change factoryRunEnabled() to match, then the line this check
-     expects. A slice whose anchors go missing is empty, so the checks on it
-     fail instead of reading a wider text. */
   const source = readFileSync(resolve(__dirname, '../server-process.ts'), 'utf-8');
-  const start = source.indexOf('async function startServerUnlocked(');
-  const end = start < 0 ? -1 : source.indexOf('\n}\n', start);
-  const startServer = end > start ? source.slice(start, end) : '';
 
-  it('still installs the checkout hooks in startServerUnlocked() only in an unpackaged dev run on macOS', () => {
-    const kind = startServer.indexOf('const kind = buildKind();');
-    expect(kind).toBeGreaterThan(-1);
-    const hooks = startServer.indexOf("const installCheckoutHooks = !app.isPackaged && kind === 'dev' && process.platform === 'darwin';");
-    expect(hooks).toBeGreaterThan(kind);
+  it('uses the Factory run mode to install both the standalone hook and the native relay', () => {
+    expect(source).toContain('const installHooks = factoryRunEnabled();');
+    expect(source).toContain('if (installHooks) {\n      try {\n        installHookShim(accountDataRootAtSpawn, process.execPath, hookEntry)');
+    expect(source).toContain("app.isPackaged ? packagedRelayClient(process.execPath) : undefined");
   });
 });
 

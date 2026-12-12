@@ -150,7 +150,7 @@
     "title": "Titel des Arbeitselements"
   },
   "fields": {
-    "number": "Nummer",
+    "id": "ID",
     "kind": "Art",
     "workItem": "Arbeitselement",
     "todo": "To-do",

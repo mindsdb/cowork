@@ -33,7 +33,7 @@ vi.mock('../../code/api', () => ({
 }));
 
 const agent: HostedAgentInfo = {
-  sessionId: 'session-12', workItemId: 'wi_12', name: 'start-work-12', flowAgent: 'start_work',
+  sessionId: 'session-12', workItemId: '00000012-0000-4000-8000-000000000012', name: 'start-work-12', flowAgent: 'start_work',
   cwd: '/work', commit: null, running: true, exitCode: null, cliVersion: null, model: null,
   effort: null, ultracode: false, permissionMode: null,
 };

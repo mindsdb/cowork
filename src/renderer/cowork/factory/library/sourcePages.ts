@@ -166,9 +166,8 @@ export function defaultTitle(fileName: string): string {
   return dot > 0 ? fileName.slice(0, dot) : fileName;
 }
 
-/* A work item a page can belong to. `number` is null on a snapshot row that
-   has none. */
-export type WorkItemChoice = Pick<WorkItem, 'id' | 'title' | 'project_id'> & { number: number | null };
+/* A work item a page can belong to. */
+export type WorkItemChoice = Pick<WorkItem, 'id' | 'title' | 'project_id'>;
 
 function workItemChoice(value: unknown): WorkItemChoice {
   const row = record(value);
@@ -176,7 +175,6 @@ function workItemChoice(value: unknown): WorkItemChoice {
     id: text(row.id),
     title: typeof row.title === 'string' ? row.title : '',
     project_id: text(row.project_id),
-    number: typeof row.number === 'number' && Number.isSafeInteger(row.number) ? row.number : null,
   };
 }
 

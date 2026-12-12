@@ -1,5 +1,6 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { axeViolations } from './helpers/axe';
+import { workItemUuid } from '../src/renderer/cowork/factory/inbox/inboxFixtures';
 
 /* Factory's shared parts at the boards' sizes, and the pane bar's search
    field, left edge and breadcrumb. happy-dom has no layout, so the sizes and
@@ -257,7 +258,7 @@ test.describe('the side bar rows', () => {
     }
     expect(height).toBe(49);
     /* The longest wait line is cut with …, and its tooltip holds it whole. */
-    const wait = row(page, 'wi_3').locator('[data-wait-line]');
+    const wait = row(page, workItemUuid(3)).locator('[data-wait-line]');
     expect(await wait.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true);
     expect(await style(wait, 'text-overflow')).toBe('ellipsis');
     await expect(wait).toHaveAttribute('title', /^Run pnpm test --filter login .* in packages\/web-client\?$/);
@@ -265,11 +266,11 @@ test.describe('the side bar rows', () => {
 
   test('a Needs you row shows what it waits for, and its bar names the agent and step', async ({ page }) => {
     await open(page, '?view=sidebar');
-    const signOff = row(page, 'wi_1');
+    const signOff = row(page, workItemUuid(1));
     await expect(signOff.locator('[data-wait-line]')).toHaveText('Start Build?');
     await expect(signOff.getByText('Start work · Your sign-off')).toHaveCount(0);
     await expect(signOff.locator('.factory-progress-bar')).toHaveAttribute('title', 'Start work · Your sign-off');
-    const running = row(page, 'wi_5');
+    const running = row(page, workItemUuid(5));
     await expect(running.locator('[data-wait-line]')).toHaveCount(0);
     await expect(running.locator('.factory-progress-label')).toHaveText('Build · Code');
   });
