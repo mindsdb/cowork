@@ -107,7 +107,7 @@ it("switches a kind to the user's own Codex, which takes Codex's efforts and no 
   render(<FactoryKindsPane {...kindsProps} />);
   await screen.findByRole('rowheader', { name: 'Refactor' });
   const refactor = kindRow('Refactor');
-  await user.click(refactor.getByRole('button', { name: 'Claude' }));
+  await user.click(refactor.getByRole('button', { name: 'Claude · your sign-in' }));
   await user.click(await screen.findByRole('menuitemradio', { name: 'Codex · your sign-in' }));
   expect(api.saveKindPick).toHaveBeenCalledExactlyOnceWith('refactor', null, {
     harness: 'codex_tab', launch_mode: null, model: null, effort: null, ultracode: false, mode: 'manual',

@@ -18,7 +18,6 @@ import { randomUUID } from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { writeRepairedTranscript } from './coding-transcript-repair';
 
 import { pathWithoutLinks, TaskFolderRefused } from './coding-workspace';
 import { retryOnTransientLock } from './fs-retry';
@@ -519,6 +518,7 @@ export async function importHostedClaudeTranscript(
   pathWithoutLinks(own, parts);
   const tmp = path.join(path.dirname(target), '.' + randomUUID() + '.tmp');
   try {
+    const { writeRepairedTranscript } = await import('./coding-transcript-repair');
     await writeRepairedTranscript(source, tmp, stopped, true);
     if (stopped()) throw new Error('The Claude Code relaunch stopped.');
     // An existing personal conversation is never replaced, including when two imports race.
