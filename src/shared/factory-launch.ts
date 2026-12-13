@@ -347,6 +347,14 @@ export interface StartAgainRow {
   readonly intent: StartAgainIntent;
 }
 
+/* A Stopped agent's newest launch, which the window reads off the agent's
+   row: `launchSeq` is the launch it names, and `harness` the harness that
+   launch ran, whose CLI resumes its conversation. */
+export interface StoppedLaunch {
+  readonly launchSeq: number;
+  readonly harness: HostedHarness;
+}
+
 /* A terminal's size in cells. */
 export interface TerminalSize {
   readonly cols: number;
@@ -457,6 +465,12 @@ export interface FactoryLaunchBridge {
      needs (StartAgainRow), and desktop main relaunches that launch with
      that intent. An older shell reads no row and answers not_found. */
   startAgain?(sessionId: string, row?: StartAgainRow): Promise<ResumeResult>;
+  /* Resumes an agent the user stopped, on its own conversation, in its
+     newest launch (StoppedLaunch), whether or not this run holds a tab of
+     it. It answers running while this run's tab of the agent runs, and
+     not_found when that tab names another launch or harness. The sidecar
+     refuses a launch that doesn't take a resume. */
+  resumeStopped?(sessionId: string, launch: StoppedLaunch): Promise<ResumeResult>;
   /* The restore card for the current store, or null when none shows. */
   restoreCard?(): Promise<RestoreCard | null>;
   /* Closes the card until Cowork closes unexpectedly again. */
