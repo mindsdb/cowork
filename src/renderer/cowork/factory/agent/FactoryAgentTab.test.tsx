@@ -1355,6 +1355,9 @@ describe("an agent's History", () => {
     expect(rows[1]).toHaveTextContent('Allowed once');
     expect(rows[2]).toHaveTextContent('Claude · Medium');
     expect(rows[2]).toHaveTextContent('Picks');
+    expect(within(rows[0]).getByRole('button', { name: 'Details' })).toBeVisible();
+    expect(within(rows[1]).queryByRole('button', { name: 'Details' })).toBeNull();
+    expect(within(rows[2]).queryByRole('button', { name: 'Details' })).toBeNull();
   });
 
   it("opens Details read-only, with no button that answers", async () => {

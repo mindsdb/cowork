@@ -847,6 +847,10 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
     const startLine = ask.proposal?.start_line.trim() ? ask.proposal.start_line : null;
     const chip = <span className={'factory-answer__chip factory-answer__chip--' + answer.tone}>{answer.text}</span>;
     const note = sentBackNote ? <p className="factory-answer__note">{t('history.note', { note: sentBackNote })}</p> : null;
+    /* Details opens only on an ask with more than its one line to read: a
+       hand-off, a plan, a drafted message, or several questions. A
+       permission or a Start's picks says all of it in the row. */
+    const hasDetails = Boolean(ask.handoff || ask.plan || ask.draft_message || ask.questions.length > 1);
     return <>
       <div {...cardIdentity} ref={rowElement} className="factory-answer" role="listitem">
         <time className="factory-answer__time" dateTime={at}>{historyTime(at)}</time>
@@ -858,7 +862,9 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
           {note}
         </div>
         {chip}
-        <Button size="sm" variant="subtle" className="factory-answer__details" onClick={() => setDetailsOpen(true)}>{t('asks.rows.details')}</Button>
+        {hasDetails
+          ? <Button size="sm" variant="subtle" className="factory-answer__details" onClick={() => setDetailsOpen(true)}>{t('asks.rows.details')}</Button>
+          : <span aria-hidden="true" />}
       </div>
       <AskDetails open={detailsOpen} onClose={() => setDetailsOpen(false)} title={headings.next ?? label} subtitle={line} content={detailsContent}>
         <article ref={cardElement} className="factory-ask factory-ask--details factory-ask--history" tabIndex={-1}>
