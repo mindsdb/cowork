@@ -1,7 +1,8 @@
 /*
  * Settings › Factory › Standards and learning. "Your standards" holds the
  * user's three standards, each loaded at every start by the agents its line
- * names: Import a file when there is none, else Edit, Re-import and Clear.
+ * names: Edit and Import a file when there is none, else Edit, Re-import and
+ * Clear. A standard's open "changed outside Cowork" card sits under its row.
  * "What agents learn" sets Memory mode, the same setting as Settings ›
  * Agent's, for Factory agents too. The last card sets the folder Claude Code
  * agents keep their auto memory in, in every Project that names none.
@@ -9,14 +10,20 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import './FactoryStandardsPane.css';
 
-import { STANDARD_EDITED, STANDARD_KINDS, STANDARD_SOURCE_MAX_CHARS } from '../../../../shared/factory-contract';
+import { STANDARD_KINDS, STANDARD_MAX_BYTES, STANDARD_SOURCE_MAX_CHARS, type StandardSource } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
 import { ConfirmModal } from '../../components/ConfirmModal';
+import { utf8ByteLength, wellFormed } from '../../components/markdown/markdownEditorText';
 import Button from '../../components/ui/Button';
 import { ToggleGroup } from '../../components/ui/ToggleGroup';
+import { MemoryChangeCard } from '../asks/MemoryChangeCard';
+import { askProjectionKey } from '../asks/types';
+import { FOLDER_SLOT, FolderSettingRow } from '../FolderSettingRow';
+import { isOpenStandardChange } from '../inbox/inboxModel';
+import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import { StandardDialog, type StandardDialogOpen } from './StandardDialog';
 import { refusalNotice, saveNotice, StandardNoticeText, type StandardNotice } from './StandardNotice';
-import { clearStandard, listStandards, saveStandard, type Standard, type StandardKind } from './standardsApi';
+import { clearStandard, holdsText, listStandards, saveStandard, type Standard, type StandardKind } from './standardsApi';
 import { useMemoryFolder } from './useMemoryFolder';
 
 export type MemoryMode = 'autopilot' | 'copilot' | 'off';
@@ -29,6 +36,9 @@ interface FactoryStandardsPaneProps {
   onMemoryModeChange: (mode: MemoryMode) => void;
   /* The setting's save status, as Settings draws it beside an auto-saved control. */
   memoryStatus?: ReactNode;
+  /* The Factory Inbox, whose open "changed outside Cowork" cards on the
+     standards show under their rows. Absent outside Factory. */
+  inbox?: Pick<FactoryInbox, 'asks' | 'answer' | 'load'>;
 }
 
 /* The row's lines name the standard and the agents that load it. */
@@ -38,13 +48,23 @@ const ROW_KEYS: Record<StandardKind, { title: string; text: string }> = {
   review: { title: 'standards.review.title', text: 'standards.review.text' },
 };
 
+/* Where a version's text came from, other than an imported file, which the
+   row names by the file's name. */
+const SOURCE_KEYS: Record<Exclude<StandardSource, 'imported'>, string> = {
+  edited: 'standards.source.edited',
+  outside: 'standards.source.outside',
+};
+
 const MEMORY_HINTS: Record<MemoryMode, string> = {
   autopilot: 'memory.mode.factoryAutopilotHint',
   copilot: 'memory.mode.factoryCopilotHint',
   off: 'memory.mode.offHint',
 };
 
-export function FactoryStandardsPane({ memoryMode, canEnableMemory, onMemoryModeChange, memoryStatus }: FactoryStandardsPaneProps) {
+/* An import reads the file's bytes as UTF-8 and refuses any that aren't. */
+const UTF8 = new TextDecoder('utf-8', { fatal: true });
+
+export function FactoryStandardsPane({ memoryMode, canEnableMemory, onMemoryModeChange, memoryStatus, inbox }: FactoryStandardsPaneProps) {
   const { t } = useTranslation('factory');
   const { t: settings } = useTranslation('settings');
   const titleId = useId();
@@ -59,6 +79,13 @@ export function FactoryStandardsPane({ memoryMode, canEnableMemory, onMemoryMode
   const importing = useRef<StandardKind | null>(null);
   const folder = useMemoryFolder(null);
 
+  const changes = inbox
+    ? inbox.asks.filter(isOpenStandardChange).filter((ask) => ask.storeEpoch === inbox.load.snapshot?.epoch)
+    : [];
+  /* A new outside edit, or a Keep or Revert, changes what agents load, so the
+     rows read the standards again. */
+  const changesKey = JSON.stringify(changes.map((ask) => [ask.ask_id, ask.memory_change.external_version_id]));
+
   useEffect(() => {
     const controller = new AbortController();
     listStandards(controller.signal).then((rows) => {
@@ -68,7 +95,7 @@ export function FactoryStandardsPane({ memoryMode, canEnableMemory, onMemoryMode
       if (!controller.signal.aborted) setReadFailed(true);
     });
     return () => controller.abort();
-  }, [reads]);
+  }, [reads, changesKey]);
 
   const name = (kind: StandardKind) => t(ROW_KEYS[kind].title);
 
@@ -85,8 +112,11 @@ export function FactoryStandardsPane({ memoryMode, canEnableMemory, onMemoryMode
     });
   }
 
-  /* Saves and answers the notice to show, or null once saved. */
+  /* Saves and answers the notice to show, or null once saved. Text over the
+     bound is refused here, as the sidecar would refuse it. */
   async function save(kind: StandardKind, text: string, sourceName: string | null): Promise<StandardNotice | null> {
+    const bytes = utf8ByteLength(text);
+    if (bytes > STANDARD_MAX_BYTES) return { kind: 'too_large', bytes, limit: STANDARD_MAX_BYTES };
     try {
       const result = await saveStandard(kind, { text, source_name: sourceName });
       if (result.kind === 'saved') keep(result.standard);
@@ -101,21 +131,39 @@ export function FactoryStandardsPane({ memoryMode, canEnableMemory, onMemoryMode
     fileInput.current?.click();
   }
 
-  /* A standard with no text takes the file at once; one with text opens the
+  /* A file must be UTF-8 text within the bound that holds more than
+     whitespace; anything else is refused under the row and changes nothing.
+     A standard with no text takes the file at once; one with text opens the
      file beside it, and changes only on Save. */
   async function imported(file: File) {
     const kind = importing.current;
     const current = standards?.find((row) => row.kind === kind);
     if (!kind || !current) return;
-    const fileName = file.name.slice(0, STANDARD_SOURCE_MAX_CHARS);
-    let fileText: string;
+    const fileName = wellFormed(file.name.slice(0, STANDARD_SOURCE_MAX_CHARS));
+    let fileBytes: ArrayBuffer;
     try {
-      fileText = await file.text();
+      fileBytes = await file.arrayBuffer();
     } catch {
       notify(kind, { kind: 'failed' });
       return;
     }
-    if (current.text === '') {
+    let fileText: string;
+    try {
+      fileText = UTF8.decode(fileBytes);
+    } catch {
+      notify(kind, { kind: 'not_utf8' });
+      return;
+    }
+    const bytes = utf8ByteLength(fileText);
+    if (bytes > STANDARD_MAX_BYTES) {
+      notify(kind, { kind: 'too_large', bytes, limit: STANDARD_MAX_BYTES });
+      return;
+    }
+    if (!holdsText(fileText)) {
+      notify(kind, { kind: 'empty_file' });
+      return;
+    }
+    if (!holdsText(current.text)) {
       setBusy(true);
       notify(kind, await save(kind, fileText, fileName));
       setBusy(false);
@@ -140,42 +188,63 @@ export function FactoryStandardsPane({ memoryMode, canEnableMemory, onMemoryMode
     }
   }
 
+  /* The row's source and size, or None when agents load nothing from it. */
   function meta(standard: Standard): string {
-    if (standard.text === '') return t('standards.none');
-    const source = standard.source_name === STANDARD_EDITED ? t('standards.source.edited')
-      : standard.source_name === null ? t('standards.source.outside') : standard.source_name;
+    if (!holdsText(standard.text) || standard.source === null) return t('standards.none');
+    const source = standard.source === 'imported' ? standard.source_name : t(SOURCE_KEYS[standard.source]);
     return t('standards.meta', { source, bytes: standard.bytes });
+  }
+
+  /* What the row says about the file on disk when no action of the user's
+     has a notice to show. */
+  function diskNotice(standard: Standard): StandardNotice | null {
+    if (standard.unreadable_on_disk) return { kind: 'unreadable' };
+    return standard.over_cap_on_disk ? { kind: 'over_cap' } : null;
   }
 
   function row(standard: Standard) {
     const { kind } = standard;
-    const notice = notices[kind] ?? (standard.over_cap_on_disk ? { kind: 'over_cap' as const } : null);
-    const has = standard.text !== '';
+    const label = name(kind);
+    const notice = notices[kind] ?? diskNotice(standard);
+    const has = holdsText(standard.text);
+    const shown = meta(standard);
+    const cards = changes.filter((ask) => ask.memory_change.slot === kind);
     return (
       <div key={kind} className="factory-standards__row factory-standards__row--wide grid items-center border-0 border-b border-solid border-surface-2 py-[13px] last:border-0">
         <div className="min-w-0">
-          <h4 className="m-0 text-[13.5px] font-semibold text-ink">{name(kind)}</h4>
+          <h4 className="m-0 text-[13.5px] font-semibold text-ink">{label}</h4>
           <p className="m-0 mt-0.5 text-sm text-ink-3">{t(ROW_KEYS[kind].text)}</p>
         </div>
-        <div className="flex items-center justify-end gap-1.5">
-          <span className="mr-1 whitespace-nowrap text-sm text-ink-3">{meta(standard)}</span>
+        <div className="flex min-w-0 items-center justify-end gap-1.5">
+          <span className="mr-1 min-w-0 truncate text-sm text-ink-3" title={shown}>{shown}</span>
+          <Button size="sm" className="factory-standards__button" disabled={busy} aria-label={t('standards.editRow', { name: label })}
+            onClick={() => {
+              notify(kind, null);
+              setDialog({ mode: 'edit', kind, name: label, text: standard.text, unreadableOnDisk: standard.unreadable_on_disk });
+            }}>
+            {t('standards.edit')}
+          </Button>
           {has ? <>
-            <Button size="sm" className="factory-standards__button" disabled={busy}
-              onClick={() => { notify(kind, null); setDialog({ mode: 'edit', kind, name: name(kind), text: standard.text }); }}>
-              {t('standards.edit')}
-            </Button>
-            <Button size="sm" className="factory-standards__button" disabled={busy} onClick={() => pickFile(kind)}>
+            <Button size="sm" className="factory-standards__button" disabled={busy} aria-label={t('standards.reimportRow', { name: label })}
+              onClick={() => pickFile(kind)}>
               {t('standards.reimport')}
             </Button>
-            <Button size="sm" className="factory-standards__button" disabled={busy} onClick={() => setClearing(kind)}>
+            <Button size="sm" className="factory-standards__button" disabled={busy} aria-label={t('standards.clearRow', { name: label })}
+              onClick={() => setClearing(kind)}>
               {t('standards.clear.button')}
             </Button>
           </> : (
-            <Button size="sm" className="factory-standards__button" disabled={busy} onClick={() => pickFile(kind)}>
+            <Button size="sm" className="factory-standards__button" disabled={busy} aria-label={t('standards.importRow', { name: label })}
+              onClick={() => pickFile(kind)}>
               {t('standards.import')}
             </Button>
           )}
         </div>
+        {inbox && cards.map((ask) => (
+          <div key={JSON.stringify([ask.storeEpoch, askProjectionKey(ask)])} className="factory-standards__notice">
+            <MemoryChangeCard ask={ask} onAnswer={inbox.answer} refresh={inbox.load.retry} />
+          </div>
+        ))}
         {notice && <StandardNoticeText notice={notice} className="factory-standards__notice" />}
       </div>
     );
@@ -211,7 +280,7 @@ export function FactoryStandardsPane({ memoryMode, canEnableMemory, onMemoryMode
         <h3 id={titleId + '-learn'} className="mb-0.5 mt-3.5 text-base font-semibold text-ink">{t('standards.learn.title')}</h3>
         <div className="factory-standards__row grid items-center border-0 border-b border-solid border-surface-2 py-[13px] last:border-0">
           <div className="min-w-0">
-            <h4 className="m-0 text-[13.5px] font-semibold text-ink">{t('standards.learn.save')}{memoryStatus}</h4>
+            <h4 className="m-0 text-[13.5px] font-semibold text-ink">{t('standards.learn.save')}</h4>
             <p className="m-0 mt-0.5 text-sm text-ink-3">{settings(MEMORY_HINTS[memoryMode])}</p>
             <p className="m-0 mt-1 text-sm text-ink-3">{t('standards.learn.claudeCode')}</p>
           </div>
@@ -223,37 +292,27 @@ export function FactoryStandardsPane({ memoryMode, canEnableMemory, onMemoryMode
                 { value: 'copilot', disabled: !canEnableMemory, label: settings('memory.mode.copilot'), title: settings(MEMORY_HINTS.copilot) },
                 { value: 'off', label: settings('memory.mode.off'), title: settings(MEMORY_HINTS.off) },
               ]} />
+            {memoryStatus}
           </div>
         </div>
       </div>
 
-      <div role="group" aria-labelledby={titleId + '-folder'} className="rounded-card border border-solid border-line bg-surface px-[18px] py-0.5">
-        <div className="factory-standards__row grid items-center border-0 border-b border-solid border-surface-2 py-[13px] last:border-0">
-          <div className="min-w-0">
-            <h4 id={titleId + '-folder'} className="m-0 text-[13.5px] font-semibold text-ink">{t('standards.folder.title')}</h4>
-            <p className="m-0 mt-0.5 text-sm text-ink-3">{t('standards.folder.text')}</p>
-          </div>
-          <div className="flex items-center justify-end gap-1.5">
-            <span className="mr-1 min-w-0 truncate text-sm text-ink-3" role="status"
-              title={folder.folders?.default ?? undefined}>
-              {folder.folders ? folder.folders.default ?? t('standards.folder.none')
-                : folder.failed === 'read' ? t('standards.folder.readFailed') : t('standards.loading')}
-            </span>
-            {folder.failed === 'read' && !folder.folders ? (
-              <Button size="sm" className="factory-standards__button" onClick={folder.retry}>{t('standards.retry')}</Button>
-            ) : <>
-              <Button size="sm" className="factory-standards__button" disabled={!folder.folders || folder.busy}
-                onClick={() => void folder.choose(t('standards.folder.dialogTitle'))}>
-                {t('standards.folder.choose')}
-              </Button>
-              <Button size="sm" className="factory-standards__button" disabled={!folder.folders?.default || folder.busy}
-                onClick={() => void folder.clear()}>
-                {t('standards.folder.clear')}
-              </Button>
-            </>}
-          </div>
-          {folder.failed === 'change' && <StandardNoticeText notice={{ kind: 'failed' }} className="factory-standards__notice" />}
-        </div>
+      <div className="rounded-card border border-solid border-line bg-surface px-[18px] py-0.5">
+        <FolderSettingRow {...folder} actions="right" place="page" className="factory-standards__row"
+          buttonClassName="factory-standards__button" labels={{
+            title: t('standards.folder.title'),
+            detail: t('standards.folder.text'),
+            own: FOLDER_SLOT,
+            inherited: FOLDER_SLOT,
+            none: t('standards.folder.none'),
+            loading: t('standards.loading'),
+            readFailed: t('standards.folder.readFailed'),
+            retry: t('standards.retry'),
+            change: t('standards.folder.choose'),
+            reset: t('standards.folder.clear'),
+            pickTitle: t('standards.folder.dialogTitle'),
+            saveFailed: t('projectSettings.memoryFolderChangeFailed'),
+          }} />
       </div>
 
       {dialog && (

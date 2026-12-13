@@ -106,6 +106,14 @@ export type LaunchRefusal =
   /* The go check got no yes from the sidecar this app started: no answer, a
      refusal of the call itself, or a sidecar that isn't proven. */
   | { readonly code: 'go_unanswered' }
+  /* The go check's yes came from a sidecar older than this desktop: it left
+     out a field this desktop requires, which the go check reads as the
+     unanswered reason version_mismatch (unusableAnswer() in
+     src/main/factory/launch-client.ts). Nothing started. Desktop main still
+     tells the sidecar go_check_unanswered, one of the reasons that older
+     sidecar takes, so it reopens the ask. The window asks the user to update
+     Cowork's service. */
+  | { readonly code: 'sidecar_outdated' }
   /* A step after the go check's yes failed; the ask stays open with this. */
   | { readonly code: 'launch_failed'; readonly reason: LaunchFailedReason }
   /* The spawn's own read of the user's Codex config refused these checks
@@ -261,10 +269,13 @@ export interface RestoreCard {
 
 /* Why a write to the sidecar got no answer that says what it wrote. An
    `unanswered` write may have been written: a timeout, a lost connection, a
-   sidecar that restarted meanwhile, a body that couldn't be read, or a 5xx.
-   An `unavailable` one wrote nothing: a refused connection, a redirect, or
+   sidecar that restarted meanwhile, a body that couldn't be read, a body from
+   a sidecar older than this desktop (`version_mismatch`), or a 5xx. An
+   `unavailable` one wrote nothing: a refused connection, a redirect, or
    another status. */
-export const WRITE_UNANSWERED_REASONS = ['transport', 'timeout', 'unreadable', 'restarted', 'server_error'] as const;
+export const WRITE_UNANSWERED_REASONS = [
+  'transport', 'timeout', 'unreadable', 'version_mismatch', 'restarted', 'server_error',
+] as const;
 export type WriteUnansweredReason = (typeof WRITE_UNANSWERED_REASONS)[number];
 export const WRITE_UNAVAILABLE_REASONS = ['unreachable', 'redirect', 'status'] as const;
 export type WriteUnavailableReason = (typeof WRITE_UNAVAILABLE_REASONS)[number];

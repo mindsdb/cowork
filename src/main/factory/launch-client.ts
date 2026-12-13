@@ -216,6 +216,18 @@ function memoryFolderOrNull(value: unknown): value is string | null {
   return value === null || isAbsolutePath(value);
 }
 
+/* The fields of a go check's and a relaunch's yes that this desktop requires
+   and that the sidecar's answers gained last. Any sidecar older than this
+   desktop's contract leaves them out. */
+const NEWEST_ANSWER_FIELDS = ['auto_memory_directory'] as const;
+
+/* Why desktop main couldn't take a yes: `version_mismatch` when the body
+   lacks one of NEWEST_ANSWER_FIELDS, as a sidecar older than this desktop
+   sends it, and `unreadable` for any other body. */
+function unusableAnswer(body: unknown): Extract<WriteUnansweredReason, 'version_mismatch' | 'unreadable'> {
+  return isRecord(body) && NEWEST_ANSWER_FIELDS.some((field) => body[field] === undefined) ? 'version_mismatch' : 'unreadable';
+}
+
 /* The Project's extra folders on a go check's or a relaunch's answer. A
    sidecar that predates the field sends none, which reads as no folders. A
    present value is a list of at most EXTRA_FOLDERS_MAX absolute, NUL-free
@@ -668,7 +680,7 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
         return { ok: false, no: { kind: 'unanswered', reason: 'restarted', status: response.status } };
       }
       const answer = parseGoCheckAnswer(json, request.session_id, request.harness);
-      if (!answer) return { ok: false, no: { kind: 'unanswered', reason: 'unreadable', status: response.status } };
+      if (!answer) return { ok: false, no: { kind: 'unanswered', reason: unusableAnswer(json), status: response.status } };
       return { ok: true, answer, target };
     },
     registerTokens: (sessionId, launchSeq, hashes) =>
@@ -751,7 +763,7 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
         return { ok: false, no: { kind: 'unanswered', reason: 'restarted', status: response.status } };
       }
       const answer = parseRelaunchAnswer(json, sessionId);
-      if (!answer) return { ok: false, no: { kind: 'unanswered', reason: 'unreadable', status: response.status } };
+      if (!answer) return { ok: false, no: { kind: 'unanswered', reason: unusableAnswer(json), status: response.status } };
       return { ok: true, answer };
     },
   };

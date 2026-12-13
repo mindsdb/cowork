@@ -1,72 +1,46 @@
 /*
- * Claude Code's memory folder as a settings row reads and writes it: the
+ * Claude Code's memory folder as a folder row reads and writes it: the
  * user's default with no project, or one project's own. Settings ›
  * Standards and learning and Project settings share it.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback } from 'react';
 
-import { host } from '../../../platform/host';
-import { clearMemoryFolder, readMemoryFolders, setMemoryFolder, type MemoryFolders } from './standardsApi';
+import type { MemoryFolderRefusal } from '../../../../shared/factory-contract';
+import { useTranslation } from '../../../lib/i18n';
+import type { FolderSetting } from '../FolderSettingRow';
+import { clearMemoryFolder, memoryFolderRefusal, readMemoryFolders, setMemoryFolder, type MemoryFolders } from './standardsApi';
 
-export interface MemoryFolderRow {
-  /* The folders, or null until the first read answers. */
-  readonly folders: MemoryFolders | null;
-  /* The last read or change failed. A change that fails keeps the folders shown. */
-  readonly failed: 'read' | 'change' | null;
-  readonly busy: boolean;
-  /* Opens the folder dialog under `title` and saves the folder picked. A cancel changes nothing. */
-  choose(title: string): Promise<void>;
-  /* Clears the project's own folder, or with no project the default. */
-  clear(): Promise<void>;
-  retry(): void;
+/* What a row says when the sidecar refuses a folder. */
+const REFUSALS: Readonly<Record<MemoryFolderRefusal, string>> = {
+  invalid_argument: 'standards.folder.refused.invalid',
+  memory_folder_private: 'standards.folder.refused.private',
+  memory_folder_overlaps_code: 'standards.folder.refused.overlapsCode',
+};
+
+/* The row's view: the folder this scope names, and the one its launches take. */
+function asSetting(folders: MemoryFolders, projectId: string | null): FolderSetting {
+  return { own: projectId === null ? folders.default : folders.project, effective: folders.effective };
 }
 
-export function useMemoryFolder(projectId: string | null): MemoryFolderRow {
-  const [folders, setFolders] = useState<MemoryFolders | null>(null);
-  const [failed, setFailed] = useState<'read' | 'change' | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [reads, setReads] = useState(0);
-  const changing = useRef(false);
+export interface MemoryFolderAccess {
+  read: (signal: AbortSignal) => Promise<FolderSetting>;
+  /* Saves the folder picked, or with null clears this scope's own folder. */
+  write: (folder: string | null) => Promise<FolderSetting>;
+  /* What the row says for a folder the sidecar refused, or null for its own
+     failure line. */
+  refusal: (error: unknown) => string | null;
+}
 
-  useEffect(() => {
-    const controller = new AbortController();
-    readMemoryFolders(projectId, controller.signal).then((next) => {
-      setFolders(next);
-      setFailed(null);
-    }, () => {
-      if (!controller.signal.aborted) setFailed('read');
-    });
-    return () => controller.abort();
-  }, [projectId, reads]);
-
-  /* One change at a time. `write` answers null when the user cancelled. */
-  const change = useCallback(async (write: () => Promise<MemoryFolders | null>) => {
-    if (changing.current) return;
-    changing.current = true;
-    setBusy(true);
-    try {
-      const next = await write();
-      if (next) {
-        setFolders(next);
-        setFailed(null);
-      }
-    } catch {
-      setFailed('change');
-    } finally {
-      changing.current = false;
-      setBusy(false);
-    }
-  }, []);
-
-  const choose = useCallback((title: string) => change(async () => {
-    const picked = await host.pickCodeFolder({ title });
-    if (picked.cancelled) return null;
-    if (!picked.ok || !picked.path) throw new Error(picked.reason ?? 'no folder');
-    return setMemoryFolder({ path: picked.path, project_id: projectId });
-  }), [change, projectId]);
-
-  const clear = useCallback(() => change(() => clearMemoryFolder(projectId)), [change, projectId]);
-  const retry = useCallback(() => setReads((count) => count + 1), []);
-
-  return { folders, failed, busy, choose, clear, retry };
+export function useMemoryFolder(projectId: string | null): MemoryFolderAccess {
+  const { t } = useTranslation('factory');
+  const read = useCallback(
+    async (signal: AbortSignal) => asSetting(await readMemoryFolders(projectId, signal), projectId), [projectId]);
+  const write = useCallback(async (folder: string | null) => asSetting(folder === null
+    ? await clearMemoryFolder(projectId)
+    : await setMemoryFolder({ path: folder, project_id: projectId }), projectId), [projectId]);
+  const refusal = useCallback((error: unknown) => {
+    const code = memoryFolderRefusal(error);
+    return code === null ? null : t(REFUSALS[code]);
+  }, [t]);
+  return { read, write, refusal };
 }

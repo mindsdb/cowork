@@ -693,6 +693,7 @@
       "go_auto_own_login": "Auto startet keinen Agenten mit Ihrer eigenen Claude-Anmeldung. Klicken Sie auf „Starten“, um {agent} zu starten.",
       "go_unsupported": "Dieser Build startet nur Claude mit Ihrer eigenen Anmeldung in einem Cowork-Tab.",
       "go_unanswered": "Der Dienst von Cowork hat nicht geantwortet, daher ist {agent} nicht gestartet.",
+      "sidecar_outdated": "Der Dienst von Cowork ist älter als diese App. Beenden Sie Cowork und öffnen Sie es erneut, um ihn zu aktualisieren, und starten Sie den Agenten dann erneut.",
       "title": "{agent} ist nicht gestartet",
       "launch_failed": "{agent} ist nicht gestartet: {reason}.",
       "project_not_found": "Dieses Cowork-Projekt gibt es nicht mehr, daher ist {agent} nicht gestartet.",
@@ -1165,7 +1166,7 @@
       "text": "Review und PR-Review laden sie bei jedem Start."
     },
     "none": "Keine. Agenten folgen nur ihren Skills.",
-    "meta": "{source} · {bytes, number} Bytes",
+    "meta": "{source} · {bytes, plural, one {# Byte} other {# Bytes}}",
     "source": {
       "edited": "In Cowork bearbeitet",
       "outside": "Außerhalb von Cowork bearbeitet"
@@ -1173,16 +1174,24 @@
     "edit": "Bearbeiten",
     "reimport": "Neu importieren",
     "import": "Datei importieren",
+    "editRow": "{name} bearbeiten",
+    "reimportRow": "{name} neu importieren",
+    "clearRow": "{name} leeren",
+    "importRow": "Datei in {name} importieren",
     "clear": {
       "button": "Leeren",
       "title": "{name} leeren?",
-      "body": "Agenten laden sie ab ihrem nächsten Start nicht mehr. Die früheren Versionen bleiben im Verlauf.",
+      "body": "Agenten laden diesen Standard ab ihrem nächsten Start nicht mehr. Die früheren Versionen bleiben im Verlauf.",
       "confirm": "Leeren"
     },
     "tooLarge": "Diese Datei hat {bytes, number} Bytes. Agenten laden höchstens {limit, number}. Kürzen Sie sie, oder teilen Sie sie auf Coding-Standards und Review-Regeln auf.",
     "pending": "Cowork veröffentlicht noch eine frühere Änderung. Versuchen Sie es gleich noch einmal.",
     "failed": "Speichern fehlgeschlagen. Versuchen Sie es noch einmal.",
     "overCap": "Die Datei auf der Festplatte ist größer, als Agenten laden. Sie laden daher ihre neueste Version, die passt.",
+    "unreadable": "Die Datei im Standards-Ordner von Cowork ist ein Link oder keine reguläre Datei. Agenten laden daher die zuletzt hier gespeicherte Version. Speichern ersetzt die Datei.",
+    "folderUnusable": "Der Standards-Ordner von Cowork ist ein Link oder kein Ordner. Entfernen Sie ihn und speichern Sie dann erneut.",
+    "notUtf8": "Diese Datei ist kein UTF-8-Text. Speichern Sie sie als UTF-8 und importieren Sie sie dann erneut.",
+    "emptyFile": "Diese Datei enthält keinen Text, daher hat sich nichts geändert.",
     "loading": "Wird geladen…",
     "readFailed": "Ihre Standards konnten nicht geladen werden.",
     "retry": "Erneut versuchen",
@@ -1198,13 +1207,17 @@
       "choose": "Auswählen",
       "clear": "Leeren",
       "dialogTitle": "Gedächtnisordner von Claude Code auswählen",
-      "readFailed": "Der Ordner konnte nicht geladen werden."
+      "readFailed": "Der Ordner konnte nicht geladen werden.",
+      "refused": {
+        "invalid": "Wählen Sie einen Ordner auf diesem Computer.",
+        "private": "Wählen Sie einen Ordner außerhalb der Daten von Cowork.",
+        "overlapsCode": "Wählen Sie einen Ordner außerhalb Ihrer Repositorys und der Einstellungen Ihrer Agenten, denn Agenten speichern dort Gedächtnisdateien, ohne zu fragen."
+      }
     },
     "dialog": {
       "editTitle": "{name} bearbeiten",
       "reimportTitle": "{name} neu importieren",
       "reimportLead": "{file} ersetzt, was Agenten jetzt laden. Bis Sie speichern, ändert sich nichts.",
-      "editorLabel": "{name}",
       "now": "Was Agenten jetzt laden",
       "cancel": "Abbrechen",
       "save": "Speichern",

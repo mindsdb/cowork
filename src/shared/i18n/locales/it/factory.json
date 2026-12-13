@@ -693,6 +693,7 @@
       "go_auto_own_login": "Auto non avvia un agente con il tuo accesso Claude personale. Fai clic su Avvia per lanciare {agent}.",
       "go_unsupported": "Questa build lancia solo Claude con il tuo accesso personale in una scheda di Cowork.",
       "go_unanswered": "Il servizio di Cowork non ha risposto, quindi {agent} non è partito.",
+      "sidecar_outdated": "Il servizio di Cowork è più vecchio di questa app. Esci da Cowork e riaprilo per aggiornarlo, poi riavvia l’agente.",
       "title": "{agent} non è partito",
       "launch_failed": "{agent} non è partito: {reason}.",
       "project_not_found": "Questo progetto Cowork non esiste più, quindi {agent} non si è avviato.",
@@ -1154,7 +1155,7 @@
     "yours": "I tuoi standard",
     "coding": {
       "title": "Standard di codice",
-      "text": "Build, Review, Debug e PR review lo caricano a ogni avvio."
+      "text": "Build, Review, Debug e PR review li caricano a ogni avvio."
     },
     "writing": {
       "title": "Registro di scrittura",
@@ -1165,7 +1166,7 @@
       "text": "Review e PR review le caricano a ogni avvio."
     },
     "none": "Nessuno. Gli agenti seguono solo le loro skill.",
-    "meta": "{source} · {bytes, number} byte",
+    "meta": "{source} · {bytes, plural, one {# byte} other {# byte}}",
     "source": {
       "edited": "Modificato in Cowork",
       "outside": "Modificato fuori da Cowork"
@@ -1173,16 +1174,24 @@
     "edit": "Modifica",
     "reimport": "Reimporta",
     "import": "Importa un file",
+    "editRow": "Modifica {name}",
+    "reimportRow": "Reimporta {name}",
+    "clearRow": "Cancella {name}",
+    "importRow": "Importa un file in {name}",
     "clear": {
       "button": "Cancella",
       "title": "Cancellare {name}?",
-      "body": "Gli agenti smettono di caricarlo dal loro prossimo avvio. Le versioni precedenti restano nella cronologia.",
+      "body": "Gli agenti smettono di caricare questo standard dal loro prossimo avvio. Le versioni precedenti restano nella cronologia.",
       "confirm": "Cancella"
     },
     "tooLarge": "Questo file è di {bytes, number} byte. Gli agenti caricano al massimo {limit, number}. Accorcialo, oppure dividilo tra Standard di codice e Regole di revisione.",
     "pending": "Cowork sta ancora pubblicando una modifica precedente. Riprova tra un momento.",
     "failed": "Impossibile salvare. Riprova.",
     "overCap": "Il file sul disco supera la dimensione che gli agenti caricano, quindi caricano la sua versione più recente che rientra.",
+    "unreadable": "Il file nella cartella degli standard di Cowork è un collegamento o non è un file normale, quindi gli agenti caricano l’ultima versione salvata qui. Il salvataggio lo sostituisce.",
+    "folderUnusable": "La cartella degli standard di Cowork è un collegamento o non è una cartella. Rimuovila, poi salva di nuovo.",
+    "notUtf8": "Questo file non è testo UTF-8. Salvalo come UTF-8, poi importalo di nuovo.",
+    "emptyFile": "Questo file non contiene testo, quindi non è cambiato nulla.",
     "loading": "Caricamento…",
     "readFailed": "Impossibile caricare i tuoi standard.",
     "retry": "Riprova",
@@ -1198,13 +1207,17 @@
       "choose": "Scegli",
       "clear": "Cancella",
       "dialogTitle": "Scegli la cartella della memoria di Claude Code",
-      "readFailed": "Impossibile caricare la cartella."
+      "readFailed": "Impossibile caricare la cartella.",
+      "refused": {
+        "invalid": "Scegli una cartella su questo computer.",
+        "private": "Scegli una cartella al di fuori dei dati di Cowork.",
+        "overlapsCode": "Scegli una cartella al di fuori dei tuoi repository e delle impostazioni dei tuoi agenti, perché gli agenti vi salvano file di memoria senza chiedere."
+      }
     },
     "dialog": {
       "editTitle": "Modifica {name}",
       "reimportTitle": "Reimporta {name}",
       "reimportLead": "{file} sostituisce ciò che gli agenti caricano ora. Nulla cambia finché non salvi.",
-      "editorLabel": "{name}",
       "now": "Ciò che gli agenti caricano ora",
       "cancel": "Annulla",
       "save": "Salva",

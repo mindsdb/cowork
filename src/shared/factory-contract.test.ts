@@ -43,13 +43,19 @@ import {
   FACTORY_MEMORY_FOLDER_PATH,
   FACTORY_STANDARD_PATH,
   FACTORY_STANDARDS_PATH,
-  STANDARD_EDITED,
+  MEMORY_FOLDER_REFUSALS,
   STANDARD_KINDS,
+  STANDARD_MAX_BYTES,
   STANDARD_SOURCE_MAX_CHARS,
+  STANDARD_SOURCES,
+  STANDARDS_FOLDER_UNUSABLE,
   factoryStandardPath,
+  type MemoryFolderRefusal,
   type MemoryFolders,
   type MemoryFolderWrite,
   type Standard,
+  type StandardSource,
+  type StandardTooLargeDetail,
   type StandardWrite,
   DEFAULT_FAMILY,
   DEFAULT_PICK_FAMILIES,
@@ -1089,42 +1095,68 @@ describe('the factory launch contract with the sidecar', () => {
     expect(JSON.parse(output)).toBe(ASK_ID_MAX_CHARS);
   }, 30_000);
 
-  it('pins the standards and memory folder routes', () => {
+  it("pins the standards and memory folder routes, a standard's sources, bound and refusals, and the memory folder's refusals", () => {
     expect(FACTORY_STANDARDS_PATH).toBe('/api/v1/factory/standards');
     expect(FACTORY_STANDARD_PATH).toBe('/api/v1/factory/standards/{kind}');
     expect(FACTORY_MEMORY_FOLDER_PATH).toBe('/api/v1/factory/memory-folder');
     expect(STANDARD_KINDS).toEqual(['coding', 'writing', 'review']);
     for (const kind of STANDARD_KINDS) expect(factoryStandardPath(kind)).toBe(FACTORY_STANDARD_PATH.replace('{kind}', kind));
+    expect(STANDARD_SOURCES).toEqual(['imported', 'edited', 'outside']);
+    expect(STANDARD_MAX_BYTES).toBe(48_000);
+    expect(STANDARDS_FOLDER_UNUSABLE).toBe('standards_folder_unusable');
+    expect(MEMORY_FOLDER_REFUSALS).toEqual(['invalid_argument', 'memory_folder_private', 'memory_folder_overlaps_code']);
+    expectTypeOf<Standard['source']>().toEqualTypeOf<StandardSource | null>();
+    expectTypeOf<Standard['unreadable_on_disk']>().toEqualTypeOf<boolean>();
+    expectTypeOf<StandardTooLargeDetail>().toEqualTypeOf<{ readonly error: 'too_large'; readonly bytes: number; readonly limit: number }>();
+    expectTypeOf<MemoryFolderRefusal>().toEqualTypeOf<'invalid_argument' | 'memory_folder_private' | 'memory_folder_overlaps_code'>();
   });
 
   /* Settings' standards and memory folder: each body as the sidecar's own
-     model takes it, naming every field, and the routes, kinds and bounds
-     under the same names. */
+     model takes it, naming every field, a standard from each source among
+     them, and the routes, kinds, sources, bounds and the memory folder's
+     refusals under the same names, the size bound as GUIDANCE_MAX_BYTES. */
   it.skipIf(!sidecar)("matches the paired sidecar's standards and memory folder contract", () => {
-    const standard = {
-      kind: 'coding', text: '# Coding\n', bytes: 9, source_name: 'coding.md', version: 3, updated_at: '2026-12-09T12:00:00Z',
-      over_cap_on_disk: false,
+    const imported = {
+      kind: 'coding', text: '# Coding\n', bytes: 9, source: 'imported', source_name: 'coding.md', version: 3,
+      updated_at: '2026-12-09T12:00:00Z', over_cap_on_disk: false, unreadable_on_disk: false,
+    } satisfies Standard;
+    const edited = {
+      kind: 'writing', text: 'Typed\n', bytes: 6, source: 'edited', source_name: null, version: 4,
+      updated_at: '2026-12-09T12:05:00Z', over_cap_on_disk: false, unreadable_on_disk: true,
+    } satisfies Standard;
+    const outside = {
+      kind: 'review', text: '# Review\n', bytes: 9, source: 'outside', source_name: null, version: 2,
+      updated_at: '2026-12-09T12:10:00Z', over_cap_on_disk: true, unreadable_on_disk: false,
     } satisfies Standard;
     const blank = {
-      kind: 'review', text: '', bytes: 0, source_name: null, version: null, updated_at: null, over_cap_on_disk: true,
+      kind: 'review', text: '', bytes: 0, source: null, source_name: null, version: null, updated_at: null,
+      over_cap_on_disk: false, unreadable_on_disk: false,
     } satisfies Standard;
     const save = { text: '# Coding\n', source_name: 'coding.md' } satisfies StandardWrite;
     const typed = { text: 'Typed', source_name: null } satisfies StandardWrite;
+    const tooLarge = { error: 'too_large', bytes: STANDARD_MAX_BYTES + 1, limit: STANDARD_MAX_BYTES } satisfies StandardTooLargeDetail;
     const folders = { default: '/Users/me/memory', project: null, effective: '/Users/me/memory' } satisfies MemoryFolders;
     const folder = { path: '/Users/me/project-memory', project_id: '75ede942-5d41-457a-83bb-ac8ca2a5ec20' } satisfies MemoryFolderWrite;
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
+      'from typing import get_args',
       'from cowork.factory import standards_contract as c',
+      'from cowork.factory.contract import GUIDANCE_MAX_BYTES',
       'from cowork.harnesses.memory.registry import StandardSlot',
       'bodies = json.load(sys.stdin)',
-      'for model, body in zip([c.Standard, c.Standard, c.StandardWrite, c.StandardWrite, c.MemoryFolders, c.MemoryFolderWrite], bodies):',
+      'models = [c.Standard] * 4 + [c.StandardWrite, c.StandardWrite, c.StandardTooLargeDetail, c.MemoryFolders, c.MemoryFolderWrite]',
+      'assert len(models) == len(bodies)',
+      'for model, body in zip(models, bodies):',
       '    assert model.model_validate(body).model_dump(mode="json") == body, (model.__name__, body)',
       '    assert set(body) == set(model.model_fields), (model.__name__, body, tuple(model.model_fields))',
       'print(json.dumps([c.FACTORY_STANDARDS_PATH, c.FACTORY_STANDARD_PATH, c.FACTORY_MEMORY_FOLDER_PATH, [s.value for s in StandardSlot],',
-      '    c.STANDARD_EDITED, c.STANDARD_SOURCE_MAX_CHARS]))',
-    ].join('\n')], { input: JSON.stringify([standard, blank, save, typed, folders, folder]), encoding: 'utf8', timeout: 25_000 });
+      '    list(get_args(c.StandardSource)), c.STANDARD_SOURCE_MAX_CHARS, GUIDANCE_MAX_BYTES, list(get_args(c.MemoryFolderRefusal))]))',
+    ].join('\n')], {
+      input: JSON.stringify([imported, edited, outside, blank, save, typed, tooLarge, folders, folder]), encoding: 'utf8', timeout: 25_000,
+    });
     expect(JSON.parse(output)).toEqual([
-      FACTORY_STANDARDS_PATH, FACTORY_STANDARD_PATH, FACTORY_MEMORY_FOLDER_PATH, [...STANDARD_KINDS], STANDARD_EDITED, STANDARD_SOURCE_MAX_CHARS,
+      FACTORY_STANDARDS_PATH, FACTORY_STANDARD_PATH, FACTORY_MEMORY_FOLDER_PATH, [...STANDARD_KINDS],
+      [...STANDARD_SOURCES], STANDARD_SOURCE_MAX_CHARS, STANDARD_MAX_BYTES, [...MEMORY_FOLDER_REFUSALS],
     ]);
   }, 30_000);
 

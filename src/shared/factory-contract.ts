@@ -1919,11 +1919,24 @@ export const FACTORY_MEMORY_FOLDER_PATH = '/api/v1/factory/memory-folder';
    the order the list answers. */
 export const STANDARD_KINDS = ['coding', 'writing', 'review'] as const;
 export type StandardKind = typeof STANDARD_KINDS[number];
-/* The source a version records for text typed or cleared in Cowork, in place
-   of an imported file's name. */
-export const STANDARD_EDITED = 'edited';
+/* Mirrored as StandardSource in cowork-server's
+   cowork/factory/standards_contract.py. Where a standard's newest version
+   came from: `imported` from Import or Re-import; `edited` from text the user
+   typed or cleared in Cowork, or from Keep or Revert restoring such a
+   version; `outside` from an edit made outside Cowork, which the sidecar
+   recorded. */
+export const STANDARD_SOURCES = ['imported', 'edited', 'outside'] as const;
+export type StandardSource = typeof STANDARD_SOURCES[number];
 /* The longest file name a save records as its source. */
 export const STANDARD_SOURCE_MAX_CHARS = 255;
+/* Mirrored as GUIDANCE_MAX_BYTES in cowork-server's
+   cowork/factory/contract.py. The most UTF-8 bytes one standard holds: the
+   sidecar refuses a longer save whole, with a 413 whose detail is a
+   StandardTooLargeDetail. */
+export const STANDARD_MAX_BYTES = 48_000;
+/* The 409 `detail` of a save whose standards folder in Cowork's home is a
+   link or not a folder. The save changed nothing. */
+export const STANDARDS_FOLDER_UNUSABLE = 'standards_folder_unusable';
 
 /* FACTORY_STANDARD_PATH for one kind. */
 export function factoryStandardPath(kind: StandardKind): `${typeof FACTORY_STANDARDS_PATH}/${StandardKind}` {
@@ -1938,8 +1951,9 @@ export interface Standard {
   readonly text: string;
   /* text's UTF-8 bytes. */
   readonly bytes: number;
-  /* The imported file's name, STANDARD_EDITED for text typed in Cowork, or
-     null for an edit made outside Cowork before any version. */
+  /* How text's version was made; null before the first version. */
+  readonly source: StandardSource | null;
+  /* The imported file's name when source is `imported`, and null otherwise. */
   readonly source_name: string | null;
   /* The version text comes from; null before the first. */
   readonly version: number | null;
@@ -1947,6 +1961,10 @@ export interface Standard {
   /* The file in Cowork's home is over the bound, as only an edit outside
      Cowork can make it; agents then get text, the newest version within it. */
   readonly over_cap_on_disk: boolean;
+  /* The file in Cowork's standards folder is a link or not a regular file,
+     so agents load the last version saved in Cowork, and the next save
+     replaces the file. */
+  readonly unreadable_on_disk: boolean;
 }
 
 /* The body of a PUT to FACTORY_STANDARD_PATH. */
@@ -1954,6 +1972,15 @@ export interface StandardWrite {
   readonly text: string;
   /* The imported file's name; null when the user typed the text. */
   readonly source_name: string | null;
+}
+
+/* Mirrored in cowork-server's cowork/factory/standards_contract.py. The
+   `detail` of the 413 that refuses a save over STANDARD_MAX_BYTES: the
+   text's UTF-8 bytes and the bound. The save wrote nothing. */
+export interface StandardTooLargeDetail {
+  readonly error: 'too_large';
+  readonly bytes: number;
+  readonly limit: number;
 }
 
 /* Claude Code's memory folder: the user's default, the project's own, and
@@ -1973,6 +2000,36 @@ export interface MemoryFolderWrite {
   /* The project whose own folder this sets; null sets the default. */
   readonly project_id: string | null;
 }
+
+/* Mirrored as MemoryFolderRefusal in cowork-server's
+   cowork/factory/standards_contract.py. The string `detail` of the 422 that
+   refuses a PUT to FACTORY_MEMORY_FOLDER_PATH, which changes nothing. The
+   sidecar's memory_folder_refusal() in cowork/factory/standards.py decides
+   it, and runs the same rules again at each launch, where a refused folder
+   reads as none.
+   invalid_argument: a path that holds NUL, isn't absolute, is longer than
+   EXTRA_FOLDER_MAX_CHARS, is a root or a bare drive once normalized, names a
+   network share (a // or \\ prefix), or exists and isn't a folder; or a link
+   loop keeps the folder's links, or the links of a folder it is checked
+   against, from resolving.
+   memory_folder_private: Cowork's private storage, a folder inside it, or a
+   folder that holds it.
+   memory_folder_overlaps_code: a folder that is, holds or sits inside a
+   Project's own folder, a folder or repository a Project lists, one of
+   Factory's worktrees folders, or another agent's or tool's config folder,
+   such as ~/.codex (or $CODEX_HOME) and ~/.agents; and a folder that is or
+   holds Claude Code's config folder or its projects folder, or sits inside
+   the config folder anywhere but strictly inside projects, where Claude Code
+   keeps each repository's own auto memory.
+   Claude Code writes any Markdown file under its memory folder with no
+   permission ask, so such a folder would let an agent rewrite CLAUDE.md, a
+   subagent, a Codex skill or a repository's docs unasked. The sidecar reads
+   these config folders from its own environment, and a tab runs with the
+   login shell's, so desktop main also leaves a memory folder that reaches
+   the tab's Claude Code or Codex config out of settings.json
+   (memoryFolderReachesConfig() in src/main/factory/session-settings.ts). */
+export const MEMORY_FOLDER_REFUSALS = ['invalid_argument', 'memory_folder_private', 'memory_folder_overlaps_code'] as const;
+export type MemoryFolderRefusal = typeof MEMORY_FOLDER_REFUSALS[number];
 /* One user default per family, in Settings' order (DefaultFamily in
    kind_pick_contract.py). `codex` is the Codex engine's line, which takes
    MindsHub model ids; `codex_tab` is the user's own Codex's line. */

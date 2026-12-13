@@ -733,6 +733,7 @@
       "go_auto_own_login": "Autoはあなた自身のClaudeのサインインでエージェントを開始しません。{agent}を起動するには開始をクリックしてください。",
       "go_unsupported": "このビルドがCoworkのタブで起動するのは、あなた自身のサインインのClaudeだけです。",
       "go_unanswered": "Coworkのサービスが応答しなかったため、{agent}は開始しませんでした。",
+      "sidecar_outdated": "Coworkのサービスがこのアプリより古いバージョンです。サービスを更新するには、Coworkを終了してもう一度開いてください。その後、エージェントをもう一度開始してください。",
       "title": "{agent}は開始しませんでした",
       "launch_failed": "{agent}は開始しませんでした: {reason}。",
       "project_not_found": "このCoworkプロジェクトはもう存在しないため、{agent}は開始しませんでした。",
@@ -1205,7 +1206,7 @@
       "text": "Review と PR review が毎回の開始時に読み込みます。"
     },
     "none": "なし。エージェントは自分のスキルだけに従います。",
-    "meta": "{source} · {bytes, number} バイト",
+    "meta": "{source} · {bytes, plural, other {# バイト}}",
     "source": {
       "edited": "Cowork で編集",
       "outside": "Cowork の外で編集"
@@ -1213,6 +1214,10 @@
     "edit": "編集",
     "reimport": "再インポート",
     "import": "ファイルをインポート",
+    "editRow": "{name}を編集",
+    "reimportRow": "{name}を再インポート",
+    "clearRow": "{name}をクリア",
+    "importRow": "{name}にファイルをインポート",
     "clear": {
       "button": "クリア",
       "title": "{name}をクリアしますか？",
@@ -1223,6 +1228,10 @@
     "pending": "Cowork は以前の変更をまだ公開しています。少し待ってからもう一度お試しください。",
     "failed": "保存できませんでした。もう一度お試しください。",
     "overCap": "ディスク上のファイルがエージェントの読み込める大きさを超えているため、収まる最新のバージョンを読み込みます。",
+    "unreadable": "Cowork の標準フォルダー内のファイルがリンクであるか、通常のファイルではないため、エージェントはここで最後に保存したバージョンを読み込みます。保存するとそのファイルが置き換えられます。",
+    "folderUnusable": "Cowork の標準フォルダーがリンクか、フォルダーではないものになっています。それを削除してから、もう一度保存してください。",
+    "notUtf8": "このファイルは UTF-8 テキストではありません。UTF-8 で保存してから、もう一度インポートしてください。",
+    "emptyFile": "このファイルにはテキストがないため、何も変更されていません。",
     "loading": "読み込み中…",
     "readFailed": "標準を読み込めませんでした。",
     "retry": "再試行",
@@ -1238,13 +1247,17 @@
       "choose": "選択",
       "clear": "クリア",
       "dialogTitle": "Claude Code のメモリフォルダーを選択",
-      "readFailed": "フォルダーを読み込めませんでした。"
+      "readFailed": "フォルダーを読み込めませんでした。",
+      "refused": {
+        "invalid": "このコンピューター上のフォルダーを選んでください。",
+        "private": "Cowork 自身のデータの外にあるフォルダーを選んでください。",
+        "overlapsCode": "リポジトリとエージェントの設定の外にあるフォルダーを選んでください。エージェントはそこに確認せずにメモリファイルを保存します。"
+      }
     },
     "dialog": {
       "editTitle": "{name}を編集",
       "reimportTitle": "{name}を再インポート",
       "reimportLead": "{file} が、エージェントが今読み込んでいる内容を置き換えます。保存するまで何も変わりません。",
-      "editorLabel": "{name}",
       "now": "エージェントが今読み込んでいる内容",
       "cancel": "キャンセル",
       "save": "保存",

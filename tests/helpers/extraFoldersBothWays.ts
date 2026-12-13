@@ -8,7 +8,9 @@
    The faked sidecar answers go through the commit's own parsers
    (parseGoCheckAnswer and parseRelaunchAnswer), so an answer with no
    extra_folders field reads at every commit as that commit's desktop main
-   reads it.
+   reads it. Each answer sends auto_memory_directory as null, which
+   e60f7004e's parsers drop and the head's launcher writes nowhere, so the
+   field changes no launch at either commit.
 
    This module imports at run time only what e60f7004e had, apart from types,
    which no run loads, so src/main/factory/extra-folders-both-ways.test.ts
@@ -64,8 +66,12 @@ export const EXTRA_FOLDER_SHAPES = [
 export type ExtraFolderShape = (typeof EXTRA_FOLDER_SHAPES)[number];
 
 /* What the sidecar's go and relaunch answers carry: `absent` has no
-   extra_folders field, as e60f7004e's sidecar and any older one send; `none`
-   an empty list; `two` the two folders below. */
+   extra_folders field, which the head reads as no folders; `none` an empty
+   list; `two` the two folders below. Every answer carries each other field
+   the commit's parser requires, auto_memory_directory included. So `absent`
+   stands for e60f7004e's answers only in its folders: the head names a real
+   answer from that sidecar a version mismatch, since it has no memory
+   folder field. */
 export const SIDECAR_FOLDERS = ['absent', 'none', 'two'] as const;
 export type SidecarFolders = (typeof SIDECAR_FOLDERS)[number];
 

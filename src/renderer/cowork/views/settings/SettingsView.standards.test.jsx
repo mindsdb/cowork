@@ -1,9 +1,11 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 // Settings › Standards and learning sets Memory mode, the Agent section's
 // setting, and Memory mode's line names Factory agents once the Factory
-// sidecar answers.
+// sidecar answers. Both controls save Memory mode as soon as it changes, so
+// each shows only a saved value.
 
 vi.mock('../../api', () => ({
   BASE: 'http://127.0.0.1:26866/api/v1',
@@ -24,7 +26,8 @@ vi.mock('../ChannelsView', () => ({ default: () => <div data-testid="channels-st
 vi.mock('../../factory/standards/standardsApi', async importOriginal => ({
   ...(await importOriginal()),
   listStandards: vi.fn(async () => ['coding', 'writing', 'review'].map(kind => ({
-    kind, text: '', bytes: 0, source_name: null, version: null, updated_at: null, over_cap_on_disk: false,
+    kind, text: '', bytes: 0, source: null, source_name: null, version: null, updated_at: null,
+    over_cap_on_disk: false, unreadable_on_disk: false,
   }))),
   readMemoryFolders: vi.fn(async () => ({ default: null, project: null, effective: null })),
 }));
@@ -34,16 +37,41 @@ vi.mock('../../factory/useFactoryVersion', async importOriginal => ({
   ...(await importOriginal()), useFactoryVersion: () => version,
 }));
 beforeEach(() => { version.result = { kind: 'version', version: '35', rule_cards: true }; });
+import { ask, snapshot } from '../../factory/inbox/inboxFixtures';
 import SettingsView from './SettingsView';
 
-function renderSection(section, settings = { configReady: true }) {
-  const onSave = vi.fn(async () => ({}));
-  render(<SettingsView
-    settings={settings} setSetting={vi.fn()} onSave={onSave} theme="dark" skin="default" customTheme={{}}
+const OFF = 'Disable long-term memory updates.';
+const COPILOT = 'Copilot asks you to review each proposed memory change.';
+
+/* Settings as App holds them: a save that succeeds becomes the saved value. */
+function Settings({ section, initial, onSave, factoryInbox }) {
+  const [settings, setSettings] = useState(initial);
+  return <SettingsView
+    settings={settings} setSetting={vi.fn()} theme="dark" skin="default" customTheme={{}}
+    onSave={async (patch) => {
+      await onSave(patch);
+      setSettings((saved) => ({ ...saved, ...patch }));
+      return {};
+    }}
     onThemeChange={vi.fn()} onSkinChange={vi.fn()} onCustomThemeChange={vi.fn()}
-    agentLabel="Anton" serverOnline section={section} onSectionChange={vi.fn()}
-  />);
-  return { onSave };
+    agentLabel="Anton" serverOnline section={section} onSectionChange={vi.fn()} factoryInbox={factoryInbox}
+  />;
+}
+
+function renderSection(section, settings = { configReady: true }, factoryInbox = undefined) {
+  const onSave = vi.fn(async () => ({}));
+  const element = (next) => <Settings section={next} initial={settings} onSave={onSave} factoryInbox={factoryInbox} />;
+  const view = render(element(section));
+  return { onSave, show: (next) => view.rerender(element(next)) };
+}
+
+function option(group, name) {
+  return within(screen.getByRole('group', { name: group })).getByRole('button', { name });
+}
+
+/* The save status a control shows beside itself. */
+function statusBeside(group) {
+  return within(screen.getByRole('group', { name: group }).parentElement).findByText('Saved');
 }
 
 it('names Factory agents in Memory mode’s line once the Factory sidecar answers', () => {
@@ -57,10 +85,51 @@ it('keeps Memory mode’s line about the agent alone without Factory', () => {
   expect(screen.getByText('How Anton updates its long-term memory.')).toBeVisible();
 });
 
-it('saves Memory mode as soon as Save what agents learn changes', async () => {
-  const { onSave } = renderSection('factoryStandards', { configReady: true, memoryMode: 'off' });
+it('shows Off in Save what agents learn for a profile that never chose a Memory mode', async () => {
+  renderSection('factoryStandards');
+  await screen.findByRole('group', { name: 'Save what agents learn' });
+  expect(option('Save what agents learn', OFF)).toHaveAttribute('aria-pressed', 'true');
+  expect(option('Save what agents learn', COPILOT)).toHaveAttribute('aria-pressed', 'false');
+});
+
+it('keeps the Copilot a profile picked in Save what agents learn', async () => {
+  renderSection('factoryStandards', { configReady: true, memoryMode: 'copilot' });
+  await screen.findByRole('group', { name: 'Save what agents learn' });
+  expect(option('Save what agents learn', COPILOT)).toHaveAttribute('aria-pressed', 'true');
+  expect(option('Save what agents learn', OFF)).toHaveAttribute('aria-pressed', 'false');
+});
+
+it('saves Memory mode as soon as Save what agents learn changes, with its status beside the control', async () => {
+  const { onSave, show } = renderSection('factoryStandards', { configReady: true, memoryMode: 'off' });
   const control = await screen.findByRole('group', { name: 'Save what agents learn' });
-  expect(within(control).getByRole('button', { name: 'Disable long-term memory updates.' })).toHaveAttribute('aria-pressed', 'true');
-  fireEvent.click(within(control).getByRole('button', { name: 'Copilot asks you to review each proposed memory change.' }));
+  expect(within(control).getByRole('button', { name: OFF })).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(within(control).getByRole('button', { name: COPILOT }));
   await waitFor(() => expect(onSave).toHaveBeenCalledWith({ memoryMode: 'copilot' }));
+  expect(await statusBeside('Save what agents learn')).toBeVisible();
+  expect(screen.getByRole('heading', { level: 4, name: 'Save what agents learn' })).toBeVisible();
+
+  show('agent');
+  expect(option('Memory mode', COPILOT)).toHaveAttribute('aria-pressed', 'true');
+});
+
+it('saves a Memory mode change in Agent at once, and Save what agents learn shows it', async () => {
+  const { onSave, show } = renderSection('agent', { configReady: true, memoryMode: 'off' });
+  fireEvent.click(option('Memory mode', COPILOT));
+  await waitFor(() => expect(onSave).toHaveBeenCalledWith({ memoryMode: 'copilot' }));
+  expect(await statusBeside('Memory mode')).toBeVisible();
+
+  show('factoryStandards');
+  await screen.findByRole('group', { name: 'Save what agents learn' });
+  expect(option('Save what agents learn', COPILOT)).toHaveAttribute('aria-pressed', 'true');
+});
+
+it('shows a standard’s open "changed outside Cowork" card under its row', async () => {
+  const card = ask('std-coding', {
+    kind: 'memory_change', storeEpoch: 1,
+    memory_change: { slot: 'coding', scope: 'standards', external_version_id: '5', diff: '', initial_snapshot: false },
+  });
+  const factoryInbox = { asks: [card], answer: vi.fn(async () => {}), load: { snapshot: snapshot({ epoch: 1 }), retry: vi.fn() } };
+  renderSection('factoryStandards', { configReady: true }, factoryInbox);
+  const coding = (await screen.findByRole('heading', { name: 'Coding standards' })).closest('.factory-standards__row');
+  expect(within(coding).getByRole('heading', { name: 'Your coding standards changed outside Cowork' })).toBeVisible();
 });

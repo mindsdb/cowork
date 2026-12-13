@@ -194,6 +194,17 @@ describe('the go check', () => {
     expect(result).toEqual({ ok: false, no: { kind: 'unanswered', reason: 'unreadable', status: 200 } });
   });
 
+  /* A sidecar older than this desktop sends no memory folder field, which
+     names the version mismatch; a field it sends wrong stays unreadable. */
+  it('names a yes without a field this desktop requires a version mismatch', async () => {
+    const older: Record<string, unknown> = { ...yes() };
+    delete older.auto_memory_directory;
+    expect(await client(vi.fn(async () => json(200, older))).goCheck(request))
+      .toEqual({ ok: false, no: { kind: 'unanswered', reason: 'version_mismatch', status: 200 } });
+    expect(await client(vi.fn(async () => json(200, yes({ auto_memory_directory: 'memory' })))).goCheck(request))
+      .toEqual({ ok: false, no: { kind: 'unanswered', reason: 'unreadable', status: 200 } });
+  });
+
   it('reads a yes as unanswered when the secret changed while the call ran', async () => {
     let target: SidecarTarget = TARGET;
     const fetch = vi.fn(async () => {
@@ -226,6 +237,8 @@ describe('parseGoCheckAnswer', () => {
     ['memory_md', { memory_md: null }],
     ['auto_memory_directory', { auto_memory_directory: 7 }],
     ['relative auto_memory_directory', { auto_memory_directory: 'memory' }],
+    ['empty auto_memory_directory', { auto_memory_directory: '' }],
+    ['auto_memory_directory with a NUL', { auto_memory_directory: '/Users/me/claude\u0000memory' }],
     ['missing auto_memory_directory', { auto_memory_directory: undefined }],
     ['ultracode', { ultracode: 'yes' }],
     ['plugin_skills', { plugin_skills: null }],
@@ -643,6 +656,17 @@ describe('the relaunch', () => {
     const unreadable = { ok: false, no: { kind: 'unanswered', reason: 'unreadable', status: 200 } };
     expect(await c(relaunched({ session_id: '00000000-0000-4000-8000-000000000000' }))).toEqual(unreadable);
     expect(await c({ ...relaunched(), cwd: 'relative/wt' })).toEqual(unreadable);
+    expect(await c({ ...relaunched(), auto_memory_directory: '' })).toEqual(unreadable);
+  });
+
+  it('names an answer without a field this desktop requires a version mismatch, and says so in its reason', async () => {
+    const older: Record<string, unknown> = { ...relaunched() };
+    delete older.auto_memory_directory;
+    const result = await client(vi.fn(async () => json(200, older))).relaunch(SESSION, relaunchBody, 41);
+    expect(result).toEqual({ ok: false, no: { kind: 'unanswered', reason: 'version_mismatch', status: 200 } });
+    if (result.ok) throw new Error('the older answer launched');
+    expect(relaunchNoReason(result.no)).toBe('relaunch_unanswered_version_mismatch');
+    expectTypeOf<'relaunch_unanswered_version_mismatch'>().toExtend<ResumeFailure>();
   });
 
   it('reads a refused connection or redirect as unavailable, and asks nothing without a sidecar', async () => {
@@ -720,6 +744,8 @@ describe('parseRelaunchAnswer', () => {
     ['memory_md', { memory_md: null }],
     ['auto_memory_directory', { auto_memory_directory: false }],
     ['relative auto_memory_directory', { auto_memory_directory: '~/memory' }],
+    ['empty auto_memory_directory', { auto_memory_directory: '' }],
+    ['auto_memory_directory with a NUL', { auto_memory_directory: '/Users/me/claude\u0000memory' }],
     ['missing auto_memory_directory', { auto_memory_directory: undefined }],
     ['plugin skill name', { plugin_skills: [{ name: '../escape', markdown: '' }] }],
     ['missing sideload_locked', { sideload_locked: undefined }],

@@ -10,7 +10,7 @@
  */
 import {
   ASK_TERMINAL_REASONS, askSource, isAgentQuestion, isOpenMemoryChange, isPageQuestion, parseAskAgentFolder, parseAskPermission, parseAskProposal,
-  RULE_KINDS, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot,
+  RULE_KINDS, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot, type MemoryChange,
 } from '../asks/types';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
 import { SESSION_STATES, STANDARD_KINDS, type SessionState } from '../../../../shared/factory-contract';
@@ -206,6 +206,19 @@ export type EntryStanding = SideBarGroup | 'done' | 'dropped' | 'combined';
    terminal, which opens no ask, or one whose ask counts toward another work
    item. */
 export type EntryWait = { kind: 'ask'; ask: FactoryAsk } | { kind: 'agent'; agent: InboxAgent };
+
+/* An open outside-edit card on one of the user's standards. Settings ›
+   Factory › Standards and learning shows it under the standard's row, so no
+   work item's page shows or counts it, and Memories doesn't list it. */
+export function isOpenStandardChange(ask: FactoryAsk): ask is FactoryAsk & { memory_change: Extract<MemoryChange, { scope: 'standards' }> } {
+  return isOpenMemoryChange(ask) && ask.memory_change.scope === 'standards';
+}
+
+/* An open outside-edit card on a memory slot, which a work item's page and
+   Memories show. */
+export function isOpenSlotChange(ask: FactoryAsk): ask is FactoryAsk & { memory_change: MemoryChange } {
+  return isOpenMemoryChange(ask) && ask.memory_change.scope !== 'standards';
+}
 
 /* The prompts in its terminal that an agent waits on with no ask, which the
    Agents list words in its line (stateLine): the sidecar's needs-you states
@@ -696,7 +709,7 @@ export function buildEntries(snapshot: InboxSnapshot): InboxEntry[] {
   const asksByItem = new Map<string, FactoryAsk[]>();
   for (const open of snapshot.open_asks) {
     if (open.state !== 'open') continue;
-    if (isOpenMemoryChange(open)) outsideEdits.add(open.project_id);
+    if (isOpenSlotChange(open)) outsideEdits.add(open.project_id);
     const itemId = askWorkItemId(open, open.session_id ? agentsById.get(open.session_id) : undefined);
     if (!itemId) continue;
     if (open.kind === 'rule_proposal' && open.project_id === itemProjects.get(itemId)) {

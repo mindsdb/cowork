@@ -1,8 +1,8 @@
 /* The F-Standards board's settings rows: the text in the first column and the
    controls in the second. A standard's row widens the second column from
    340px to 450px, so a file's name and size and three buttons fit on one
-   line, 16px from the text. A notice spans both columns,
-   12px under its row. */
+   line, 16px from the text. A notice, or a standard's "changed outside
+   Cowork" card, spans both columns, 12px under its row. */
 .factory-standards__row {
   grid-template-columns: minmax(0, 1fr) 340px;
 }

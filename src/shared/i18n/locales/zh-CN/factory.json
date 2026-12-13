@@ -693,6 +693,7 @@
       "go_auto_own_login": "Auto 不会用你自己的 Claude 登录启动智能体。点击启动来运行 {agent}。",
       "go_unsupported": "此版本只在 Cowork 标签页中用你自己的登录运行 Claude。",
       "go_unanswered": "Cowork 的服务没有响应，所以 {agent} 没有启动。",
+      "sidecar_outdated": "Cowork 的服务版本比此应用旧。请退出 Cowork 并重新打开以更新它，然后再次启动智能体。",
       "title": "{agent} 没有启动",
       "launch_failed": "{agent} 没有启动：{reason}。",
       "project_not_found": "此 Cowork 项目已不存在，所以 {agent} 没有启动。",
@@ -1165,7 +1166,7 @@
       "text": "Review 和 PR review 每次启动时都会加载。"
     },
     "none": "无。智能体只遵循自己的技能。",
-    "meta": "{source} · {bytes, number} 字节",
+    "meta": "{source} · {bytes, plural, other {# 字节}}",
     "source": {
       "edited": "在 Cowork 中编辑",
       "outside": "在 Cowork 之外编辑"
@@ -1173,6 +1174,10 @@
     "edit": "编辑",
     "reimport": "重新导入",
     "import": "导入文件",
+    "editRow": "编辑{name}",
+    "reimportRow": "重新导入{name}",
+    "clearRow": "清除{name}",
+    "importRow": "将文件导入{name}",
     "clear": {
       "button": "清除",
       "title": "清除{name}？",
@@ -1183,6 +1188,10 @@
     "pending": "Cowork 仍在发布之前的更改。请稍后重试。",
     "failed": "无法保存。请重试。",
     "overCap": "磁盘上的文件超过了智能体加载的大小，因此它们加载能容纳的最新版本。",
+    "unreadable": "Cowork 规范文件夹中的文件是链接或不是普通文件，因此智能体会加载最后一次在这里保存的版本。保存会替换该文件。",
+    "folderUnusable": "Cowork 的规范文件夹是链接或不是文件夹。请将其移除，然后重新保存。",
+    "notUtf8": "此文件不是 UTF-8 文本。请将其另存为 UTF-8，然后重新导入。",
+    "emptyFile": "此文件不含文本，因此没有任何更改。",
     "loading": "正在加载…",
     "readFailed": "无法加载你的规范。",
     "retry": "重试",
@@ -1198,13 +1207,17 @@
       "choose": "选择",
       "clear": "清除",
       "dialogTitle": "选择 Claude Code 的记忆文件夹",
-      "readFailed": "无法加载文件夹。"
+      "readFailed": "无法加载文件夹。",
+      "refused": {
+        "invalid": "请选择此电脑上的文件夹。",
+        "private": "请选择 Cowork 自身数据之外的文件夹。",
+        "overlapsCode": "请选择你的仓库和智能体设置之外的文件夹，因为智能体会不经询问就在那里保存记忆文件。"
+      }
     },
     "dialog": {
       "editTitle": "编辑{name}",
       "reimportTitle": "重新导入{name}",
       "reimportLead": "{file} 将替换智能体当前加载的内容。保存之前不会有任何更改。",
-      "editorLabel": "{name}",
       "now": "智能体当前加载的内容",
       "cancel": "取消",
       "save": "保存",

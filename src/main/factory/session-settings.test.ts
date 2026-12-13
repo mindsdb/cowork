@@ -1,5 +1,8 @@
 import { execFileSync } from 'node:child_process';
-import { describe, expect, it } from 'vitest';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildAskRules } from './ask-rules';
 import {
   COWORK_ALLOW_RULE,
@@ -11,6 +14,8 @@ import {
   TOOL_GATE_HOOK_TIMEOUT_SECONDS,
   buildSessionSettings,
   hookCommand,
+  memoryFolderReachesConfig,
+  realPathOfNearest,
   type SessionSettingsInput,
 } from './session-settings';
 
@@ -169,6 +174,126 @@ describe('buildSessionSettings', () => {
     for (const token of ['', 'a b', 'tok\nX-Other=1', 'a,b']) {
       expect(() => buildSessionSettings(input({ telemetry: { choice: 'cowork', sidecarPort: 1, token } }))).toThrow();
     }
+  });
+});
+
+describe('memoryFolderReachesConfig', () => {
+  const ME = '/Users/me';
+  const PLAIN = { HOME: ME };
+  /* A login shell that moves every folder the check reads. */
+  const MOVED = {
+    HOME: ME,
+    CLAUDE_CONFIG_DIR: `${ME}/claude-config`,
+    CLAUDE_CODE_PLUGIN_CACHE_DIR: `${ME}/plugin-cache`,
+    CODEX_HOME: `${ME}/codex-home`,
+  };
+
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it.each([
+    `${ME}/notes/claude-memory`,
+    `${ME}/.claude/projects/-Users-me-src-repo`,
+    `${ME}/.claude/projects/-Users-me-src-repo/memory`,
+    /* Names that only start like a config folder's. */
+    `${ME}/.claude-memory`,
+    `${ME}/.agents-notes`,
+    `${ME}/.codexes`,
+  ])('keeps %s with the default folders', (folder) => {
+    expect(memoryFolderReachesConfig(folder, PLAIN, ME, 'linux')).toBe(false);
+  });
+
+  it.each([
+    /* Claude Code's config folder, what holds it, and what sits inside it
+       outside its projects folder. */
+    `${ME}/.claude`,
+    `${ME}/.claude/`,
+    ME,
+    '/',
+    `${ME}/.claude/agents`,
+    `${ME}/.claude/commands`,
+    `${ME}/.claude/skills/review`,
+    `${ME}/.claude/plugins/cache/some-plugin`,
+    `${ME}/.claude/projects/../agents`,
+    /* The projects folder itself spans every repository's memory. */
+    `${ME}/.claude/projects`,
+    `${ME}/.claude/projects/`,
+    `${ME}/.claude/projects/.`,
+    /* Codex's home and ~/.agents, what holds them, and what sits inside them. */
+    `${ME}/.codex`,
+    `${ME}/.codex/prompts`,
+    `${ME}/.agents`,
+    `${ME}/.agents/skills`,
+    `${ME}/.agents/skills/review`,
+  ])('drops %s with the default folders', (folder) => {
+    expect(memoryFolderReachesConfig(folder, PLAIN, ME, 'linux')).toBe(true);
+  });
+
+  it('reads the folders the tab environment moves', () => {
+    const reaches = (folder: string) => memoryFolderReachesConfig(folder, MOVED, ME, 'linux');
+    expect(reaches(`${ME}/claude-config`)).toBe(true);
+    expect(reaches(`${ME}/claude-config/agents`)).toBe(true);
+    expect(reaches(`${ME}/claude-config/projects`)).toBe(true);
+    expect(reaches(`${ME}/claude-config/projects/-Users-me-src-repo/memory`)).toBe(false);
+    expect(reaches(`${ME}/plugin-cache`)).toBe(true);
+    expect(reaches(`${ME}/plugin-cache/some-plugin/skills`)).toBe(true);
+    expect(reaches(`${ME}/codex-home`)).toBe(true);
+    expect(reaches(`${ME}/codex-home/prompts`)).toBe(true);
+    expect(reaches(`${ME}/.agents/skills`)).toBe(true);
+    expect(reaches(`${ME}/notes/claude-memory`)).toBe(false);
+  });
+
+  /* The sidecar reads its own environment, which it inherits from desktop
+     main, so the check must read the tab's alone. */
+  it("reads the tab's environment, never this process's", () => {
+    vi.stubEnv('HOME', '/Users/someone-else');
+    vi.stubEnv('CLAUDE_CONFIG_DIR', `${ME}/.claude`);
+    vi.stubEnv('CODEX_HOME', `${ME}/.codex`);
+    expect(memoryFolderReachesConfig(`${ME}/claude-config/agents`, MOVED, ME, 'linux')).toBe(true);
+    expect(memoryFolderReachesConfig(`${ME}/codex-home/prompts`, MOVED, ME, 'linux')).toBe(true);
+    expect(memoryFolderReachesConfig(`${ME}/claude-config/projects/-Users-me-src-repo`, MOVED, ME, 'linux')).toBe(false);
+  });
+
+  it('takes the given home folder when the environment names none', () => {
+    expect(memoryFolderReachesConfig(`${ME}/.claude/agents`, {}, ME, 'linux')).toBe(true);
+    expect(memoryFolderReachesConfig(`${ME}/.codex`, { HOME: 'relative/home' }, ME, 'linux')).toBe(true);
+    expect(memoryFolderReachesConfig(`${ME}/notes`, {}, ME, 'linux')).toBe(false);
+  });
+
+  it('ignores a relative CLAUDE_CONFIG_DIR or CODEX_HOME, as Claude Code and Codex do', () => {
+    const relative = { HOME: ME, CLAUDE_CONFIG_DIR: 'claude-config', CODEX_HOME: 'codex-home' };
+    expect(memoryFolderReachesConfig(`${ME}/.claude/agents`, relative, ME, 'linux')).toBe(true);
+    expect(memoryFolderReachesConfig(`${ME}/.codex/prompts`, relative, ME, 'linux')).toBe(true);
+  });
+
+  /* Windows makes a link only with a privilege CI's user lacks. */
+  it.skipIf(process.platform === 'win32')('follows a link to a config folder on this computer, and keeps names that do not exist yet', () => {
+    const home = realpathSync(mkdtempSync(join(tmpdir(), 'memory-folder-')));
+    try {
+      const config = join(home, 'claude-config');
+      mkdirSync(join(config, 'projects', 'repo'), { recursive: true });
+      symlinkSync(config, join(home, 'dotfiles'));
+      const env = { HOME: home, CLAUDE_CONFIG_DIR: config };
+      expect(memoryFolderReachesConfig(join(home, 'dotfiles', 'agents'), env, home)).toBe(true);
+      expect(memoryFolderReachesConfig(join(home, 'dotfiles'), env, home)).toBe(true);
+      expect(memoryFolderReachesConfig(join(home, 'dotfiles', 'projects', 'repo', 'memory'), env, home)).toBe(false);
+      expect(realPathOfNearest(join(home, 'dotfiles', 'new', 'memory'))).toBe(join(config, 'new', 'memory'));
+      expect(memoryFolderReachesConfig(join(home, 'notes'), env, home)).toBe(false);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it('folds case and the Unicode form on macOS, folds case on Windows, and folds neither on Linux', () => {
+    expect(memoryFolderReachesConfig(`${ME}/.CLAUDE/Agents`, PLAIN, ME, 'darwin')).toBe(true);
+    expect(memoryFolderReachesConfig(`${ME}/.Codex`, PLAIN, ME, 'darwin')).toBe(true);
+    expect(memoryFolderReachesConfig(`${ME}/.CLAUDE/Projects/-Users-me-src-repo`, PLAIN, ME, 'darwin')).toBe(false);
+    expect(memoryFolderReachesConfig(`${ME}/.CLAUDE/agents`, PLAIN, ME, 'linux')).toBe(false);
+    /* é composed in HOME and decomposed in the folder. */
+    const composed = { HOME: '/Users/zo\u00e9' };
+    expect(memoryFolderReachesConfig('/Users/zoe\u0301/.claude/agents', composed, ME, 'darwin')).toBe(true);
+    expect(memoryFolderReachesConfig('/Users/zoe\u0301/.claude/agents', composed, ME, 'linux')).toBe(false);
+    expect(memoryFolderReachesConfig('c:\\users\\ME\\.Claude\\agents', {}, 'C:\\Users\\me', 'win32')).toBe(true);
+    expect(memoryFolderReachesConfig('C:\\Users\\me\\.claude\\projects\\C--src-repo', {}, 'C:\\Users\\me', 'win32')).toBe(false);
   });
 });
 

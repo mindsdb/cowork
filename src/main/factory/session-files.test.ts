@@ -32,6 +32,10 @@ function countingRandom(): (size: number) => Buffer {
   return (size) => Buffer.alloc(size, ++fill);
 }
 
+/* A settings value JSON can't write (a BigInt), planted past the settings type
+   to check that a write that fails changes nothing. */
+const PLANTED_UNWRITABLE = { size: 1n } as unknown as SessionFolderContents['settings'];
+
 describe('session paths', () => {
   it('puts the session folder under factory/sessions and each file in it', () => {
     const folder = sessionFolderPath('/acct', SESSION_ID);
@@ -210,7 +214,7 @@ describe('writeSessionFolder', () => {
 
   it('removes the folder again when a write fails', async () => {
     const paths = sessionFilePaths(sessionFolderPath(home, SESSION_ID));
-    const broken = contents(mintCapabilityTokens(), { settings: { size: 1n } });
+    const broken = contents(mintCapabilityTokens(), { settings: PLANTED_UNWRITABLE });
     expect(await writeSessionFolder(paths, broken)).toMatchObject({ ok: false, reason: 'write_failed' });
     expect(await readdir(join(paths.folder, '..'))).toEqual([]);
   });
@@ -399,7 +403,7 @@ describe('rewriteSessionFolder', () => {
 
   it('keeps the folder and leaves no new file beside the old ones when a write fails', async () => {
     const old = await written({ pluginSkills: [skill('a')] });
-    const broken = contents(mintCapabilityTokens(), 51_002, { settings: { size: 1n }, pluginSkills: [skill('b')] });
+    const broken = contents(mintCapabilityTokens(), 51_002, { settings: PLANTED_UNWRITABLE, pluginSkills: [skill('b')] });
     expect(await rewriteSessionFolder(paths(), broken)).toMatchObject({ ok: false, reason: 'write_failed' });
     const p = paths();
     expect((await readdir(p.folder)).sort()).toEqual(['mcp.json', 'memory.md', 'plugin', 'settings.json', 'tokens.json']);

@@ -791,6 +791,18 @@ describe('an agent whose process exited', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Resume' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t resume this agent.');
   });
+
+  it('says to reopen Cowork when a sidecar older than this app answered the Resume, and only then', async () => {
+    launch.resumeAgent.mockResolvedValueOnce({ ok: false, reason: 'relaunch_unanswered_version_mismatch' });
+    await shown({ ...AGENT, launchSeq: 41, running: false, exitCode: 137, resumable: true });
+    await userEvent.click(screen.getByRole('button', { name: 'Resume' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Cowork’s service is older than this app. Quit Cowork and open it again to update it, then start the agent again.');
+
+    launch.resumeAgent.mockResolvedValueOnce({ ok: false, reason: 'relaunch_unanswered_unreadable' });
+    await userEvent.click(screen.getByRole('button', { name: 'Resume' }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t resume this agent.'));
+  });
 });
 
 describe('a restored agent tab', () => {
@@ -1108,6 +1120,7 @@ describe("the Terminal's lines", () => {
     ['hooks_untrusted', 'Codex doesn’t trust Cowork’s hooks yet. Trust them in Codex, then start it again.'],
     ['hooks_not_listed', 'Codex’s hooks are still turned off or not loaded. Turn them on in Codex’s config.toml, then start it again.'],
     ['hooks_unread', 'Cowork couldn’t ask Codex whether it trusts Cowork’s hooks. Try again.'],
+    ['relaunch_unanswered_version_mismatch', 'Cowork’s service is older than this app. Quit Cowork and open it again to update it, then start the agent again.'],
   ] as const)('say why Start again waits when main refuses it with %s, and keep it on', async (reason, line) => {
     launch.startAgain.mockResolvedValueOnce({ ok: false, reason });
     await shown({ ...CODEX, trustStep: true });

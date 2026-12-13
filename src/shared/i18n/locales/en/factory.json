@@ -693,6 +693,7 @@
       "go_auto_own_login": "Auto doesn't start an agent on your own Claude sign-in. Click Start to launch {agent}.",
       "go_unsupported": "This build launches only Claude on your own sign-in in a Cowork tab.",
       "go_unanswered": "Cowork's service didn't answer, so {agent} didn't start.",
+      "sidecar_outdated": "Cowork’s service is older than this app. Quit Cowork and open it again to update it, then start the agent again.",
       "title": "{agent} didn't start",
       "launch_failed": "{agent} didn't start: {reason}.",
       "project_not_found": "This Cowork project no longer exists, so {agent} didn't start.",
@@ -1165,7 +1166,7 @@
       "text": "Review and PR review load it at every start."
     },
     "none": "None. Agents follow their skills only.",
-    "meta": "{source} · {bytes, number} bytes",
+    "meta": "{source} · {bytes, plural, one {# byte} other {# bytes}}",
     "source": {
       "edited": "Edited in Cowork",
       "outside": "Edited outside Cowork"
@@ -1173,6 +1174,10 @@
     "edit": "Edit",
     "reimport": "Re-import",
     "import": "Import a file",
+    "editRow": "Edit {name}",
+    "reimportRow": "Re-import {name}",
+    "clearRow": "Clear {name}",
+    "importRow": "Import a file into {name}",
     "clear": {
       "button": "Clear",
       "title": "Clear {name}?",
@@ -1183,6 +1188,10 @@
     "pending": "Cowork is still publishing an earlier change. Try again in a moment.",
     "failed": "Couldn’t save. Try again.",
     "overCap": "The file on disk is over the size agents load, so they load its newest version that fits.",
+    "unreadable": "The file in Cowork’s standards folder is a link or not a regular file, so agents load the last version saved here. Saving replaces it.",
+    "folderUnusable": "Cowork’s standards folder is a link or not a folder. Remove it, then save again.",
+    "notUtf8": "This file isn’t UTF-8 text. Save it as UTF-8, then import it again.",
+    "emptyFile": "This file holds no text, so nothing changed.",
     "loading": "Loading…",
     "readFailed": "Couldn’t load your standards.",
     "retry": "Retry",
@@ -1198,13 +1207,17 @@
       "choose": "Choose",
       "clear": "Clear",
       "dialogTitle": "Choose Claude Code’s memory folder",
-      "readFailed": "Couldn’t load the folder."
+      "readFailed": "Couldn’t load the folder.",
+      "refused": {
+        "invalid": "Pick a folder on this computer.",
+        "private": "Pick a folder outside Cowork’s own data.",
+        "overlapsCode": "Pick a folder outside your repositories and your agents’ settings, since agents save memory files there without asking."
+      }
     },
     "dialog": {
       "editTitle": "Edit {name}",
       "reimportTitle": "Re-import {name}",
       "reimportLead": "{file} replaces what agents load now. Nothing changes until you save.",
-      "editorLabel": "{name}",
       "now": "What agents load now",
       "cancel": "Cancel",
       "save": "Save",

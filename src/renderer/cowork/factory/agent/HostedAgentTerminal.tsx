@@ -19,6 +19,7 @@ const START_AGAIN_REFUSALS: Partial<Record<ResumeFailure, string>> = {
   hooks_untrusted: 'agent.startAgainUntrusted',
   hooks_not_listed: 'agent.startAgainNotListed',
   hooks_unread: 'agent.startAgainUnread',
+  relaunch_unanswered_version_mismatch: 'launch.refusals.sidecar_outdated',
 };
 
 /* One line above a hosted Claude Code agent's Terminal names the version, the

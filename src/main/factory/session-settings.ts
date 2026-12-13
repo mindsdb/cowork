@@ -49,18 +49,27 @@
  *   (launch-args.ts, ultracodeCarrier).
  * - `autoMemoryDirectory`: the memory folder the sidecar names for the
  *   launch's project (GoCheckPick.auto_memory_directory), only when one is
- *   in effect. Without it, Claude Code keeps its own memory folder. Claude
- *   Code reads the key from --settings, and Cowork never reads or writes
- *   inside the folder.
+ *   in effect. Claude Code reads the key from any settings scope, --settings
+ *   included ("Storage location" in code.claude.com/docs/en/memory), and
+ *   --settings outranks every settings file but a managed one. With no
+ *   folder in effect the key is absent, so a value in one of the user's
+ *   own settings files holds, else Claude Code's per-repository folder.
+ *   Cowork never reads or writes inside the folder. The launcher leaves the
+ *   key out, too, for a folder that reaches the tab environment's agent
+ *   config (memoryFolderReachesConfig() below).
  *
  * It never sets statusLine (one passed with --settings replaces the user's
  * own), model, any authentication variable, or autoContinueAtUsageLimit.
  */
 
+import { realpathSync } from 'node:fs';
+import { basename, dirname, join, posix, win32 } from 'node:path';
 import { COWORK_MCP_SERVER, OTLP_PATH } from '../../shared/factory-contract';
 import {
   CLAUDE_CODE_INTERRUPT_HOOK_VERSION, CLAUDE_CODE_POST_MODEL_SWITCH_VERSION, claudeCodeAtLeast,
 } from './claude-cli';
+import { claudeConfigLocations } from './permission-keys';
+import { codexLocations } from './permission-reading';
 import { coworkHookPath } from './session-files';
 import type { TelemetryChoice } from './telemetry-choice';
 
@@ -213,4 +222,76 @@ export function buildSessionSettings(input: SessionSettingsInput): SessionSettin
     ...(input.ultracodeInSettings ? { ultracode: true as const } : {}),
     ...(input.autoMemoryDirectory !== null ? { autoMemoryDirectory: input.autoMemoryDirectory } : {}),
   };
+}
+
+/* Whether Claude Code's memory folder `folder` reaches the agent config that
+   a tab with the environment `env` loads, so that an agent could rewrite it
+   unasked: Claude Code writes any Markdown file under its memory folder with
+   no permission ask. The folder reaches that config when it is, holds or sits
+   inside one of these folders:
+   - Claude Code's plugins folder (claudeConfigLocations() in
+     permission-keys.ts).
+   - Codex's home, which is $CODEX_HOME or else ~/.codex (codexLocations() in
+     permission-reading.ts).
+   - ~/.agents, whose skills Codex loads in every session.
+   - Claude Code's config folder, which is $CLAUDE_CONFIG_DIR or else
+     ~/.claude. A folder strictly inside that folder's projects folder is the
+     exception, since Claude Code keeps each repository's own auto memory
+     there. The projects folder itself spans every repository's memory, so it
+     counts.
+   The sidecar refuses these folders and more, when it stores a memory folder
+   and again at each launch (memory_folder_refusal() in cowork-server's
+   cowork/factory/standards.py). But the sidecar reads them from its own
+   environment, which it inherits from desktop main, and a tab runs with the
+   login shell's (launch-env.ts), which may move them, so only desktop main
+   can check the tab's. Each path compares absolute, with the links in its
+   nearest existing folder resolved (realPathOfNearest() below), so a link to
+   a config folder counts as that folder. That step runs only when `platform`
+   is this computer's own. macOS and Windows disks ignore case by default, and
+   macOS ignores the Unicode form too, so on those platforms the comparison
+   folds both. */
+/* `path` with the links in its nearest existing folder resolved, and the
+   names below that folder, which don't exist yet, kept as written. A folder
+   that can't be resolved, such as a link loop, keeps its name too. */
+export function realPathOfNearest(path: string): string {
+  const rest: string[] = [];
+  let folder = path;
+  for (;;) {
+    try {
+      return join(realpathSync.native(folder), ...rest);
+    } catch {
+      const parent = dirname(folder);
+      if (parent === folder) return path;
+      rest.unshift(basename(folder));
+      folder = parent;
+    }
+  }
+}
+
+export function memoryFolderReachesConfig(
+  folder: string,
+  env: Readonly<Record<string, string | undefined>>,
+  homeDir: string,
+  platform: NodeJS.Platform = process.platform,
+): boolean {
+  const paths = platform === 'win32' ? win32 : posix;
+  const foldsCase = platform === 'darwin' || platform === 'win32';
+  const local = platform === process.platform;
+  const comparable = (path: string): string => {
+    const resolved = local ? realPathOfNearest(paths.resolve(path)) : paths.resolve(path);
+    return foldsCase ? resolved.normalize('NFC').toLowerCase() : resolved;
+  };
+  /* Whether `path` is `root` or sits inside it. */
+  const within = (path: string, root: string): boolean => {
+    const relative = paths.relative(root, path);
+    return relative !== '..' && !relative.startsWith(`..${paths.sep}`) && !paths.isAbsolute(relative);
+  };
+  const overlaps = (path: string, other: string): boolean => within(path, other) || within(other, path);
+  const claude = claudeConfigLocations(env, homeDir);
+  const target = comparable(folder);
+  const others = [claude.pluginsDir, dirname(codexLocations(env, homeDir).configFile), join(claude.home, '.agents')].map(comparable);
+  if (others.some((other) => overlaps(target, other))) return true;
+  const config = comparable(claude.configDir);
+  const projects = paths.join(config, 'projects');
+  return overlaps(target, config) && !(within(target, projects) && target !== projects);
 }

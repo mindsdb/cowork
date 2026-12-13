@@ -347,14 +347,14 @@
       "profile": "プロフィール"
     },
     "standardTitle": {
-      "coding": "Cowork の外部でコーディング規約が変更されました",
-      "writing": "Cowork の外部で文章スタイルが変更されました",
-      "review": "Cowork の外部でレビュールールが変更されました"
+      "coding": "Cowork の外部でコーディング標準が変更されました",
+      "writing": "Cowork の外部で文章のスタイルが変更されました",
+      "review": "Cowork の外部でレビューのルールが変更されました"
     },
     "standard": {
-      "coding": "コーディング規約",
-      "writing": "文章スタイル",
-      "review": "レビュールール"
+      "coding": "コーディング標準",
+      "writing": "文章のスタイル",
+      "review": "レビューのルール"
     },
     "writer": "この Mac 上のプログラム",
     "message": {

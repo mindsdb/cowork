@@ -693,6 +693,7 @@
       "go_auto_own_login": "O Auto não inicia um agente com seu próprio login do Claude. Clique em Iniciar para lançar {agent}.",
       "go_unsupported": "Esta versão só lança o Claude com seu próprio login em uma aba do Cowork.",
       "go_unanswered": "O serviço do Cowork não respondeu, então {agent} não iniciou.",
+      "sidecar_outdated": "O serviço do Cowork é mais antigo que este app. Saia do Cowork e abra-o de novo para atualizá-lo, depois inicie o agente de novo.",
       "title": "{agent} não iniciou",
       "launch_failed": "{agent} não iniciou: {reason}.",
       "project_not_found": "Este projeto do Cowork não existe mais, então {agent} não iniciou.",
@@ -1154,7 +1155,7 @@
     "yours": "Seus padrões",
     "coding": {
       "title": "Padrões de código",
-      "text": "Build, Review, Debug e PR review o carregam a cada início."
+      "text": "Build, Review, Debug e PR review os carregam a cada início."
     },
     "writing": {
       "title": "Registro de escrita",
@@ -1165,7 +1166,7 @@
       "text": "Review e PR review as carregam a cada início."
     },
     "none": "Nenhum. Os agentes seguem só as próprias skills.",
-    "meta": "{source} · {bytes, number} bytes",
+    "meta": "{source} · {bytes, plural, one {# byte} many {# bytes} other {# bytes}}",
     "source": {
       "edited": "Editado no Cowork",
       "outside": "Editado fora do Cowork"
@@ -1173,16 +1174,24 @@
     "edit": "Editar",
     "reimport": "Reimportar",
     "import": "Importar um arquivo",
+    "editRow": "Editar {name}",
+    "reimportRow": "Reimportar {name}",
+    "clearRow": "Limpar {name}",
+    "importRow": "Importar um arquivo para {name}",
     "clear": {
       "button": "Limpar",
       "title": "Limpar {name}?",
-      "body": "Os agentes deixam de carregá-lo no próximo início. As versões anteriores continuam no histórico.",
+      "body": "Os agentes deixam de carregar este padrão no próximo início. As versões anteriores continuam no histórico.",
       "confirm": "Limpar"
     },
     "tooLarge": "Este arquivo tem {bytes, number} bytes. Os agentes carregam no máximo {limit, number}. Encurte-o ou divida-o entre Padrões de código e Regras de revisão.",
     "pending": "O Cowork ainda está publicando uma alteração anterior. Tente de novo em instantes.",
     "failed": "Não foi possível salvar. Tente de novo.",
     "overCap": "O arquivo no disco passa do tamanho que os agentes carregam, então eles carregam a versão mais recente que cabe.",
+    "unreadable": "O arquivo na pasta de padrões do Cowork é um link ou não é um arquivo comum, então os agentes carregam a última versão salva aqui. Salvar substitui esse arquivo.",
+    "folderUnusable": "A pasta de padrões do Cowork é um link ou não é uma pasta. Remova-a e salve de novo.",
+    "notUtf8": "Este arquivo não é texto UTF-8. Salve-o como UTF-8 e importe-o de novo.",
+    "emptyFile": "Este arquivo não tem texto, então nada mudou.",
     "loading": "Carregando…",
     "readFailed": "Não foi possível carregar seus padrões.",
     "retry": "Tentar de novo",
@@ -1198,13 +1207,17 @@
       "choose": "Escolher",
       "clear": "Limpar",
       "dialogTitle": "Escolher a pasta de memória do Claude Code",
-      "readFailed": "Não foi possível carregar a pasta."
+      "readFailed": "Não foi possível carregar a pasta.",
+      "refused": {
+        "invalid": "Escolha uma pasta neste computador.",
+        "private": "Escolha uma pasta fora dos dados do próprio Cowork.",
+        "overlapsCode": "Escolha uma pasta fora dos seus repositórios e das configurações dos seus agentes, porque os agentes salvam arquivos de memória lá sem perguntar."
+      }
     },
     "dialog": {
       "editTitle": "Editar {name}",
       "reimportTitle": "Reimportar {name}",
       "reimportLead": "{file} substitui o que os agentes carregam agora. Nada muda até você salvar.",
-      "editorLabel": "{name}",
       "now": "O que os agentes carregam agora",
       "cancel": "Cancelar",
       "save": "Salvar",
