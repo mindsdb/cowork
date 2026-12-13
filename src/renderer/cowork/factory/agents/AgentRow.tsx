@@ -35,6 +35,7 @@ import Button from '../../components/ui/Button';
 import { Tooltip } from '../../components/ui/Tooltip';
 import type { MenuItem } from '../../components/ui/Menu';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
+import { MindsHubAccessNotice, type MindsHubAccess } from '../agent/MindsHubAccess';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
 import { useRelaunch } from '../agent/useRelaunch';
 import type { AgentGroup, InboxAgent, LineCode, SessionCost } from '../inbox/inboxModel';
@@ -114,6 +115,7 @@ function costNotesShow(cell: CostCell): boolean {
 }
 
 export interface AgentRowProps {
+  mindsHubAccess?: MindsHubAccess;
   rowRef?: Ref<HTMLDivElement>;
   agent: InboxAgent;
   workItemTitle: string | null;
@@ -131,7 +133,7 @@ export interface AgentRowProps {
 }
 
 export function AgentRow({
-  rowRef, agent, workItemTitle, cost, showCost, asks, now, models, onEnd, onDeleteRecords, onOpenAgent,
+  rowRef, agent, mindsHubAccess, workItemTitle, cost, showCost, asks, now, models, onEnd, onDeleteRecords, onOpenAgent,
 }: AgentRowProps) {
   const { t, i18n } = useTranslation('factoryAgents');
   const { t: inbox } = useTranslation('factoryInbox');
@@ -181,9 +183,10 @@ export function AgentRow({
 
   const queued = queueOf(queues, agent.session_id) !== null;
   const stopAnswered = stopState === 'accepted' || stopState === 'failed';
-  const second = Boolean(watch || tools || line || records || costNotesShow(cell) || stopAnswered || queued);
+  const second = Boolean(watch || mindsHubAccess || tools || line || records || costNotesShow(cell) || stopAnswered || queued);
   const detail = second ? <>
     {watch && <span className="factory-agents__line text-ink-2">{watch}</span>}
+    {mindsHubAccess && <MindsHubAccessNotice sessionId={agent.session_id} access={mindsHubAccess} />}
     {tools && <span className="factory-agents__line text-ink-2">{tools}</span>}
     {line && <span className="inline-flex min-w-0 max-w-full items-center gap-2">
       <span className={cn('factory-agents__line', TONE_INK[lineTone(agent.line_code)])}>{line}</span>
@@ -243,6 +246,7 @@ function NarrowDrops({ step, children }: { step: 1 | 2 | 3; children: ReactNode 
 }
 
 export interface CoordinatorRowProps {
+  mindsHubAccess?: MindsHubAccess;
   rowRef?: Ref<HTMLDivElement>;
   agent: InboxAgent;
   projectName?: (projectId: string) => string | undefined;
@@ -281,7 +285,7 @@ function coordinatorStanding(t: (key: string, vars?: Record<string, unknown>) =>
   return null;
 }
 
-export function CoordinatorRow({ rowRef, agent, projectName, now, models, onOpen, onOpenAgent }: CoordinatorRowProps) {
+export function CoordinatorRow({ rowRef, agent, mindsHubAccess, projectName, now, models, onOpen, onOpenAgent }: CoordinatorRowProps) {
   const { t, i18n } = useTranslation('factoryAgents');
   const { t: inbox } = useTranslation('factoryInbox');
   const { t: factoryT } = useTranslation('factory');
@@ -294,7 +298,7 @@ export function CoordinatorRow({ rowRef, agent, projectName, now, models, onOpen
   const project = projectName?.(agent.project_id);
   const picks = harnessModel(t, agent, models);
   const group = t('groups.' + agent.group);
-  const second = Boolean(watch || records || queueOf(queues, agent.session_id) !== null);
+  const second = Boolean(watch || mindsHubAccess || records || queueOf(queues, agent.session_id) !== null);
   return <DenseRow
     ref={rowRef} role="listitem" tabIndex={rowRef ? -1 : undefined}
     className="factory-agents__row factory-agents__coordinator"
@@ -324,6 +328,7 @@ export function CoordinatorRow({ rowRef, agent, projectName, now, models, onOpen
     </span>}
     detail={second ? <>
       {watch && <span className="factory-agents__line text-ink-2">{watch}</span>}
+      {mindsHubAccess && <MindsHubAccessNotice sessionId={agent.session_id} access={mindsHubAccess} />}
       {records && <span className="factory-agents__line text-ink-2">{records}</span>}
       <SendQueueList sessionId={agent.session_id} session={agent} className="factory-agents__queue" />
     </> : undefined} />;

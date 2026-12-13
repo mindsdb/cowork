@@ -3,8 +3,8 @@ import { PLATFORM_UI } from '../../../lib/deployment';
 const NAV_ITEMS = [
   { id: 'agent', label: 'Agent', icon: 'robot', group: 'General' },
   /* The Factory group follows General. Its panes keep the screens' order:
-     Work, Kinds of work, Projects, Notifications, Library, Terminal, Records
-     and Health, so each new pane goes in its place. */
+     Work, Kinds of work, Projects, Notifications, Library, Terminal, Records,
+     Health and Standards and learning, so each new pane goes in its place. */
   { id: 'factoryWork', label: 'Work', icon: 'slider', group: 'Factory' },
   { id: 'factoryKinds', label: 'Kinds of work', icon: 'cube', group: 'Factory' },
   { id: 'factoryProjects', label: 'Projects', icon: 'folder', group: 'Factory' },
@@ -12,6 +12,7 @@ const NAV_ITEMS = [
   { id: 'factoryTerminal', label: 'Terminal', icon: 'terminal', group: 'Factory' },
   { id: 'factoryRecords', label: 'Records', icon: 'clock', group: 'Factory' },
   { id: 'factoryHealth', label: 'Health', icon: 'taskCheck', group: 'Factory' },
+  { id: 'factoryStandards', label: 'Standards and learning', icon: 'graduationCap', group: 'Factory' },
   { id: 'codingAgent', label: 'Coding agent', icon: 'code', group: 'Code' },
   { id: 'computers', label: 'Computers', icon: 'computer', group: 'Code' },
   { id: 'appearance', label: 'Appearance', icon: 'palette', group: 'App' },

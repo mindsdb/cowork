@@ -30,6 +30,9 @@ export type PermissionHarness = (typeof PERMISSION_HARNESSES)[number];
    where the agent works in the folder as it is. */
 export interface PermissionReadRequest {
   readonly harness: PermissionHarness;
+  /** Together, these select the Cowork-owned Claude config for this Project. */
+  readonly launchMode?: 'mindshub';
+  readonly projectId?: string;
   readonly workingFolder: string | null;
   readonly baseRef?: string | null;
 }

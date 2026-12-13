@@ -748,7 +748,7 @@ describe("the Agents list's saved view", () => {
     expect(pill(/^Ended/)).toHaveAttribute('aria-selected', 'true');
     expect(within(group('Ended')).getByText('Start work')).toBeVisible();
     expect(within(filterBar()).getByRole('button', { name: 'Fix the flaky login test' })).toBeVisible();
-    expect(within(filterBar()).getByRole('button', { name: 'Codex' })).toBeVisible();
+    expect(within(filterBar()).getByRole('button', { name: 'Harness is Codex' })).toBeVisible();
     expect(row('w1')).toBeNull();
 
     /* Folding the group the search opened ends the visit, and the view goes back to the one picked. */
@@ -807,7 +807,7 @@ describe("the Agents list's saved view", () => {
 
     view.unmount();
     render(<Window />);
-    await waitFor(() => expect(within(filterBar()).getByRole('button', { name: 'Codex' })).toBeVisible());
+    await waitFor(() => expect(within(filterBar()).getByRole('button', { name: 'Harness is Codex' })).toBeVisible());
     expect(within(filterBar()).getByRole('button', { name: 'Fix the flaky login test' })).toBeVisible();
     expect(displayOptions()).toHaveAccessibleName('Display options');
   });
@@ -871,7 +871,7 @@ describe("the Agents list's saved view", () => {
     await loaded('Working');
     expect(filterBar()).toHaveTextContent('Work item');
     expect(within(filterBar()).getByRole('button', { name: 'Ship the release notes' })).toBeVisible();
-    expect(within(filterBar()).getByRole('button', { name: 'Codex' })).toBeVisible();
+    expect(within(filterBar()).getByRole('button', { name: 'Harness is Codex' })).toBeVisible();
     expect(names('Working')).toEqual(['w1']);
 
     await userEvent.click(within(filterBar()).getByRole('button', { name: 'Remove filter: Harness' }));
@@ -907,7 +907,7 @@ describe("the Agents list's saved view", () => {
     await waitFor(() => expect(row('n1')).toBeNull());
     expect(names('Idle')).toEqual(['a1']);
     expect(screen.queryByRole('list', { name: 'Needs you' })).toBeNull();
-    expect(within(filterBar()).getByRole('button', { name: 'Anton' })).toBeVisible();
+    expect(within(filterBar()).getByRole('button', { name: 'Harness is Anton' })).toBeVisible();
   });
 
   it("names an Anton agent's MindsHub model as Cowork's composer does, with no effort", async () => {
@@ -984,7 +984,7 @@ describe("the Agents list's saved view", () => {
     await waitFor(() => expect(within(filterBar()).getByRole('button', { name: 'Fix the flaky login test' })).toBeVisible());
     saved = { work_item_id: null, harness: 'codex_engine', show_cost: false };
     view.rerender(<Window storeKey="account-2" />);
-    await waitFor(() => expect(within(filterBar()).getByRole('button', { name: 'Codex' })).toBeVisible());
+    await waitFor(() => expect(within(filterBar()).getByRole('button', { name: 'Harness is Codex' })).toBeVisible());
     expect(within(filterBar()).queryByRole('button', { name: 'Remove filter: Work item' })).toBeNull();
   });
 });

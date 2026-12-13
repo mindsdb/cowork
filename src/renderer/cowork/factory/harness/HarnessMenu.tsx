@@ -35,10 +35,10 @@ function HarnessRows<Path extends HarnessPath>({ options, value, onChange }: Pic
       const description = id + '-' + row.path;
       const claude = row.path === 'claudeOwn' || row.path === 'claudeMindsHub';
       let missing: string | undefined;
-      if (claude && !row.disabled && versions?.claude.kind === 'not_installed') missing = t('launch.checks.cli_missing');
+      if (claude && versions?.claude.kind === 'not_installed') missing = t('launch.checks.cli_missing');
       if (row.path === 'codexOwn' && versions?.codex.kind === 'not_installed') missing = t('harnessMenu.codexMissing');
       const label = t(row.label);
-      return <Menu.RadioItem key={row.path} value={row.path} disabled={row.disabled} closeOnClick
+      return <Menu.RadioItem key={row.path} value={row.path} closeOnClick
         className="harness-menu__row" label={label} aria-label={label} title={missing}
         aria-describedby={description + '-payer ' + description}>
         <span className="harness-menu__line">
@@ -47,7 +47,6 @@ function HarnessRows<Path extends HarnessPath>({ options, value, onChange }: Pic
         </span>
         <span id={description} className="harness-menu__details">
           <span>{t(row.help)}</span>
-          {row.disabled && <span className="harness-menu__reason">{t('harnessMenu.claudeWrongOrg')}</span>}
           {missing && <span className="sr-only">{missing}</span>}
         </span>
       </Menu.RadioItem>;

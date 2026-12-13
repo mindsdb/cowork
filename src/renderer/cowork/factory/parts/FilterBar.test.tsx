@@ -57,10 +57,12 @@ describe('FilterBar', () => {
     expect(within(chip('Kind')).getByText('is any of')).toHaveClass('factory-filter-chip__operator');
   });
 
-  it('joins the values with commas in the order they were checked, each with its icon', () => {
+  it('joins the values with commas in the order they were checked, each with its icon, and names the button with the whole chip', () => {
     render(<Filters />);
-    expect(within(chip('Kind')).getByRole('button', { name: 'Small fix, Feature' })).toHaveClass('factory-filter-chip__values');
-    const auth = within(chip('Project')).getByRole('button', { name: 'auth' });
+    const kind = within(chip('Kind')).getByRole('button', { name: 'Kind is any of Small fix, Feature' });
+    expect(kind).toHaveClass('factory-filter-chip__values');
+    expect(kind).toHaveTextContent(/^Small fix, Feature$/);
+    const auth = within(chip('Project')).getByRole('button', { name: 'Project is auth' });
     expect(within(auth).getByTestId('auth-icon').parentElement).toHaveClass('factory-filter-chip__value-icon');
   });
 
@@ -88,13 +90,27 @@ describe('FilterBar', () => {
 
   it("opens the menu at a chip's values from its values", async () => {
     render(<Filters />);
-    const values = screen.getByRole('button', { name: 'Small fix, Feature' });
+    const values = screen.getByRole('button', { name: 'Kind is any of Small fix, Feature' });
     expect(values).toHaveAttribute('aria-expanded', 'false');
     await userEvent.click(values);
     const menu = await screen.findByRole('dialog', { name: 'Filter' });
     expect(within(menu).getByRole('checkbox', { name: 'Small fix' })).toHaveAttribute('aria-checked', 'true');
     expect(within(menu).getByRole('checkbox', { name: 'Debug' })).toHaveAttribute('aria-checked', 'false');
     expect(values).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('moves focus to + when a chip\'s × leaves other chips, and to the funnel on Clear', async () => {
+    render(<Filters />);
+    await userEvent.click(screen.getByRole('button', { name: 'Remove filter: Kind' }));
+    expect(screen.getByRole('button', { name: 'Add filter' })).toHaveFocus();
+    await userEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    expect(screen.getByRole('button', { name: 'Filter' })).toHaveFocus();
+  });
+
+  it("moves focus to the funnel when the last chip's × removes the bar's last chip", async () => {
+    render(<Filters properties={[STEP, HAS_PR]} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Remove filter: Has PR' }));
+    expect(screen.getByRole('button', { name: 'Filter' })).toHaveFocus();
   });
 
   it('opens the menu at its property list from +', async () => {

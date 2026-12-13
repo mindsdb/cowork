@@ -38,6 +38,7 @@ import { anyFilterSet, FilterMenu, useFilterMenu, type FilterSet } from '../part
 import { sharedTitles } from '../library/pages';
 import { StaleBar } from '../StaleBar';
 import type { WorkspaceRoute } from '../workspace/workspaceModel';
+import { useMindsHubAccess } from '../agent/MindsHubAccess';
 import { AgentRow, agentDot, CoordinatorRow, GROUP_DOTS } from './AgentRow';
 import {
   agentsList, AGENTS_VIEWS, costsBySession, isCoordinator, openAsksBySession, totalsAreToday, viewCounts, viewShowsCoordinators,
@@ -187,6 +188,7 @@ export function FactoryAgentsView({
   const groupsId = useId();
   const now = useNow();
   const prefs = useAgentsPreferences(storeKey, serverOnline);
+  const mindsHubAccess = useMindsHubAccess(storeKey);
   const { work_item_id: workItem, harness, show_cost: showCost } = prefs.picks;
   /* With Show cost on, each settled request reads the snapshot again, so the
      costs rise as the agents work. */
@@ -259,6 +261,7 @@ export function FactoryAgentsView({
     const title = agent.work_item_id ? titles.get(agent.work_item_id) ?? null : null;
     const cost: SessionCost | undefined = costs.get(agent.session_id);
     return <AgentRow key={agent.session_id} rowRef={agent.session_id === reveal?.id ? focusRow : undefined} agent={agent}
+      mindsHubAccess={mindsHubAccess.get(agent.session_id)}
       workItemTitle={title} cost={cost} showCost={showCost} asks={asks.get(agent.session_id) ?? 0} now={now} models={models}
       onEnd={setEnding} onDeleteRecords={setDeleting} onOpenAgent={onOpenAgent} />;
   }
@@ -316,7 +319,7 @@ export function FactoryAgentsView({
         name={t('groups.coordinator')} shown={coordinators.length} total={coordinators.length} folded={coordinatorsFolded}
         onToggle={() => folds.toggle('coordinator')}>
         {coordinators.map(agent => <CoordinatorRow key={agent.session_id} rowRef={agent.session_id === reveal?.id ? focusRow : undefined}
-          agent={agent} projectName={projectName} now={now} models={models}
+          agent={agent} mindsHubAccess={mindsHubAccess.get(agent.session_id)} projectName={projectName} now={now} models={models}
           onOpen={onOpenCoordinator && canOpenCoordinator?.(agent.project_id) !== false ? onOpenCoordinator : undefined}
           onOpenAgent={onOpenAgent} />)}
       </AgentsGroup>}

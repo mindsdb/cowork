@@ -8816,6 +8816,7 @@ function AppCore() {
           >
             <SettingsView
               mobile
+              factoryInbox={factoryModeEnabled ? factoryInbox : undefined}
               onClose={() => setSettingsOpen(false)}
               settings={settings} setSetting={setSetting} onSave={saveSettings}
               onAppearancePreview={previewAppearance}
@@ -8887,6 +8888,7 @@ function AppCore() {
             />
             <ModalBody padding="0" style={{ overflowY: 'hidden', display: 'flex', flexDirection: 'column' }}>
               <SettingsView
+                factoryInbox={factoryModeEnabled ? factoryInbox : undefined}
                 settings={settings} setSetting={setSetting} onSave={saveSettings}
                 onAppearancePreview={previewAppearance}
                 theme={theme} onThemeChange={setTheme}

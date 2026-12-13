@@ -1,8 +1,8 @@
 /*
  * A work item's priority mark: the red "!" square for Urgent, three lit bars
- * for High, two for Medium, one for Low, and three dots, "···", for No priority. The Work
- * items rows and the selection bar's Priority menu both draw it, so the level
- * a user picks looks like the mark on the row.
+ * for High, two for Medium, one for Low, and three dots, "···", for No
+ * priority. The Work items rows and the selection bar's Priority menu both
+ * draw it, so the level a user picks looks like the mark on the row.
  */
 import type { WorkItem } from '../workItems';
 import './PriorityMark.css';

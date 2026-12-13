@@ -108,6 +108,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
   const picked: FactoryStartPick = edited ?? {
     model: proposal.model, effort: proposal.effort, ultracode: proposal.ultracode,
     ...(proposedHarness !== 'claude_code' && { harness: proposedHarness }),
+    ...(proposal.launch_mode === 'mindshub' && { launch_mode: proposal.launch_mode }),
   };
   const pickedHarness = picked.harness ?? 'claude_code';
   /* "Ask in the Inbox for this agent" on the harness the card shows: the
@@ -133,7 +134,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
   };
   const choosePick = (next: FactoryStartPick) => {
     const nextHarness = next.harness ?? 'claude_code';
-    if (nextHarness !== pickedHarness) {
+    if (nextHarness !== pickedHarness || next.launch_mode !== picked.launch_mode) {
       /* A switch drops the click, so each harness shows its own default again. */
       setAskFirstClick(null);
       /* A hand-off's line opens with the sidecar's words for the harness the
@@ -150,7 +151,10 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
   };
   const permissionTarget: PermissionTarget | null = !startable || !ask ? null
     : engine ? { harness: 'codex_engine', permission: ask.permission ?? null }
-      : shownHarness === 'codex_tab' ? { harness: 'codex_tab' } : { harness: 'claude_code', launchMode: 'own_login' };
+      : shownHarness === 'codex_tab' ? { harness: 'codex_tab' } : { harness: 'claude_code', launchMode: pick.launch_mode ?? 'own_login', projectId };
+  const permissionAsk = routed ? route : ask;
+  const needsAutoClick = pick.launch_mode === 'mindshub' && permissionAsk && permissionAsk.claude_mindshub_skips_asks !== false;
+  const hostedPermissionChanged = ask?.launch_failure_reason === 'permission_changed' && ask.proposal?.launch_mode === 'mindshub';
   const agent = writer('writers.' + proposal.flow_agent);
   const claimed = approved?.state === 'approved' && Boolean(approved.session_id);
   const recoverable = approved?.state === 'approved' || Boolean(recovery?.held);
@@ -308,7 +312,8 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
   const offered = ask?.proposal;
   /* In Details they lead the Before tab, inside the composer. */
   const lead = <>
-    {!(settingsFixed && ask?.launch_failure_reason === 'config_unreadable') && refusalNote}
+    {!hostedPermissionChanged && ask?.launch_failure_reason !== 'mindshub_cost_records_pending'
+      && !(settingsFixed && ask?.launch_failure_reason === 'config_unreadable') && refusalNote}
     {offered?.proposed_by_session_id && !later && <p className="m-0 text-xs text-ink-3">
       {t('asks.proposedBy', { agent: offered.proposed_by_name ?? writer('writers.coordinator') })}
     </p>}
@@ -330,6 +335,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
       details={details}
       summary={!startable ? <>{details && lead}<p role="note">{t('asks.laterAgentWaits', { agent })}</p></> : <>
         {details && lead}
+        {needsAutoClick && <p role="note">{t('launch.refusals.go_auto_skips_asks')}</p>}
         {claimed && !recovery?.held && <p role="status">{t('startBox.preparing')}</p>}
         {durable?.opening && <p className="text-sm text-ink-3">{t('startBox.prefillSource.' + durable.opening.prefill_source)}</p>}
         {/* A hand-off's card heads its checks itself (HostedStartComposer). */}
@@ -353,7 +359,9 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
           {copyStatus && <span role="status">{t('turnActions.' + copyStatus, { ns: 'chat' })}</span>}
         </div>}
       </>}
-      models={models} modelMeta={modelMeta} heldRefusal={recovery?.held ?? spawnChecks}
+      models={models} modelMeta={modelMeta} heldRefusal={recovery?.held ?? spawnChecks
+        ?? (pick.launch_mode === 'mindshub' && ask?.launch_failure_reason === 'mindshub_cost_records_pending'
+          ? { code: 'go_refused', go: 'mindshub_cost_records_pending' } : null)}
       onReread={askId ? () => dropSpawnChecks(askId) : undefined} onPendingConfirmed={onStarted}
       failureMessage={t('startBox.answerFailed')}>
       {offered && !later && <StartLine text={line} />}

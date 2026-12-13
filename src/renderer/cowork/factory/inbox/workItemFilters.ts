@@ -99,6 +99,13 @@ export function matchesChips(entry: InboxEntry, chips: readonly FilterChip[], no
   return chips.every(chip => matchesChip(entry, chip, now));
 }
 
+/* Whether the list shows a project's coordinator questions under the chips.
+   A question belongs to its project, not to a work item, so only the Rules
+   chip hides it, and a Project chip keeps only its own projects' questions. */
+export function showsProjectQuestions(chips: readonly FilterChip[], projectId: string): boolean {
+  return chips.every(chip => chip.property !== 'rules' && (chip.property !== 'project' || chip.values.includes(projectId)));
+}
+
 /* `values` with `value` taken out when it is there, else put in. With an
    `order`, the values keep its order; without one, the newest goes last. */
 function toggled<T>(values: readonly T[], value: T, order: readonly T[] | null): T[] {

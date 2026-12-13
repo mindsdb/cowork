@@ -32,6 +32,10 @@ function countingRandom(): (size: number) => Buffer {
   return (size) => Buffer.alloc(size, ++fill);
 }
 
+/* A settings value JSON can't write (a BigInt), planted past the settings type
+   to check that a write that fails changes nothing. */
+const PLANTED_UNWRITABLE = { size: 1n } as unknown as SessionFolderContents['settings'];
+
 describe('session paths', () => {
   it('puts the session folder under factory/sessions and each file in it', () => {
     const folder = sessionFolderPath('/acct', SESSION_ID);
@@ -119,6 +123,7 @@ describe('writeSessionFolder', () => {
         askRules: buildAskRules([]),
         telemetry: { choice: 'cowork', sidecarPort: 47_831, token: tokens.telemetry },
         ultracodeInSettings: false,
+        autoMemoryDirectory: null,
       }),
       mcpConfig: buildMcpConfig(home, folder),
       pluginManifest: buildPluginManifest(),
@@ -209,7 +214,7 @@ describe('writeSessionFolder', () => {
 
   it('removes the folder again when a write fails', async () => {
     const paths = sessionFilePaths(sessionFolderPath(home, SESSION_ID));
-    const broken = contents(mintCapabilityTokens(), { settings: { size: 1n } });
+    const broken = contents(mintCapabilityTokens(), { settings: PLANTED_UNWRITABLE });
     expect(await writeSessionFolder(paths, broken)).toMatchObject({ ok: false, reason: 'write_failed' });
     expect(await readdir(join(paths.folder, '..'))).toEqual([]);
   });
@@ -271,6 +276,7 @@ describe('rewriteSessionFolder', () => {
         askRules: buildAskRules([]),
         telemetry: { choice: 'cowork', sidecarPort: port, token: tokens.telemetry },
         ultracodeInSettings: false,
+        autoMemoryDirectory: null,
       }),
       mcpConfig: buildMcpConfig(home, folder),
       pluginManifest: buildPluginManifest(),
@@ -397,7 +403,7 @@ describe('rewriteSessionFolder', () => {
 
   it('keeps the folder and leaves no new file beside the old ones when a write fails', async () => {
     const old = await written({ pluginSkills: [skill('a')] });
-    const broken = contents(mintCapabilityTokens(), 51_002, { settings: { size: 1n }, pluginSkills: [skill('b')] });
+    const broken = contents(mintCapabilityTokens(), 51_002, { settings: PLANTED_UNWRITABLE, pluginSkills: [skill('b')] });
     expect(await rewriteSessionFolder(paths(), broken)).toMatchObject({ ok: false, reason: 'write_failed' });
     const p = paths();
     expect((await readdir(p.folder)).sort()).toEqual(['mcp.json', 'memory.md', 'plugin', 'settings.json', 'tokens.json']);
@@ -419,7 +425,7 @@ describe('rewriteSessionFolder', () => {
       session_id: SESSION_ID, launch_seq: 42, name: 'build-12b', flow_agent: 'build', work_item_id: '00000012-0000-4000-8000-000000000012',
       harness: 'claude_code', harness_session_id: '3b2f6a9e-1c44-4d5e-9e8a-6f0b2a1c7d55', cwd: '/w', worktree: null, extra_dirs: [], model: null,
       effort: 'high', ultracode: true, resume_effort: 'high', resume_model: null, permission_pick: null, permission_mode: null,
-      conversation_empty: false, memory_md: '', plugin_skills: [], sideload_locked: false, tab_open: true, ports: {},
+      conversation_empty: false, memory_md: '', auto_memory_directory: null, plugin_skills: [], sideload_locked: false, tab_open: true, ports: {},
       start_line: null, trust_step: false, ask_first: false, plan_approved: false, pick_hint: null, extra_folders: [],
     } as const;
     for (const [resumeEffort, carried] of [['high', true], [null, false]] as const) {
@@ -432,6 +438,7 @@ describe('rewriteSessionFolder', () => {
       const settings = buildSessionSettings({
         accountHome: home, sessionFolder: paths().folder, claudeVersion: '2.1.335', askRules: buildAskRules([]),
         telemetry: { choice: 'cowork', sidecarPort: 51_002, token: tokens.telemetry }, ultracodeInSettings: args.ultracode === 'settings',
+        autoMemoryDirectory: null,
       });
       expect(await rewriteSessionFolder(paths(), contents(tokens, 51_002, { settings }))).toEqual({ ok: true });
       expect(JSON.parse(await readFile(paths().settings, 'utf8')).ultracode === true).toBe(carried);

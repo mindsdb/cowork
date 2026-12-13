@@ -5,7 +5,8 @@ import { MalformedBody } from '../health/parseHelpers';
 import { agent, ask, fourGroups, minutesAgo, NOW, snapshot, trustAndPermission, workItem, workItemUuid } from './inboxFixtures';
 import { sideBarTime, sideBarTimePart, stateLabel } from './inboxLabels';
 import {
-  agentPageAsks, buildEntries, countUpdates, parseInboxSnapshot, sideBarGroups, terminalPrompts, type InboxEntry, type WorkItemsTab,
+  agentPageAsks, buildEntries, countUpdates, isOpenSlotChange, isOpenStandardChange, parseInboxSnapshot, sideBarGroups, terminalPrompts,
+  type InboxEntry, type WorkItemsTab,
 } from './inboxModel';
 import { workItemsList } from './workItemFilters';
 
@@ -448,6 +449,20 @@ describe('the snapshot', () => {
     }
   });
 
+  it('reads the hosted Claude Auto mark independently of the engine setting', () => {
+    const next = ask('gate', { kind: 'next_agent' });
+    const read = (fields: object) => parseInboxSnapshot({ ...fourGroups(), open_asks: [
+      { ...next, permission: { engine_mode: 'workspace', skips_asks: true }, ...fields },
+    ] }).open_asks[0];
+    for (const mark of [true, false, null]) {
+      expect(read({ claude_mindshub_skips_asks: mark })).toMatchObject({
+        claude_mindshub_skips_asks: mark, permission: { engine_mode: 'workspace', skips_asks: true },
+      });
+    }
+    expect(read({}).claude_mindshub_skips_asks).toBeUndefined();
+    expect(() => read({ claude_mindshub_skips_asks: 'false' })).toThrow(MalformedBody);
+  });
+
   it("reads a next-agent ask's engine setting and agent folder, and either out of its shape as an error", () => {
     const parsed = (fields: object) => parseInboxSnapshot({ ...fourGroups(), open_asks: [{ ...ask('one'), ...fields }] }).open_asks[0];
     expect(parsed({ permission: { engine_mode: 'workspace', skips_asks: true }, agent_folder: { path: '/work/alpha', base_ref: 'main' } }))
@@ -550,6 +565,32 @@ it('joins an existing outside edit when a project gains its first open item', ()
   expect(entries[0]).toMatchObject({ standing: 'idle', ruleCount: 0, asks: [] });
   expect(() => parseInboxSnapshot({ ...store, open_asks: [{ ...open,
     memory_change: { ...open.memory_change, external_version_id: '' } }] })).toThrow(MalformedBody);
+});
+
+it('leaves an outside edit of a standard off every work item, since Settings shows it under the standard’s row', () => {
+  const standard = ask('std1', { kind: 'memory_change', memory_change: {
+    slot: 'coding', scope: 'standards', external_version_id: '4', diff: '', initial_snapshot: false,
+  } });
+  const entries = buildEntries(parseInboxSnapshot({ epoch: 1, as_of_seq: 38, open_asks: [standard], work_items: [workItem(1), workItem(2)] }));
+  expect(entries.map(row => row.hasOutsideEdit)).toEqual([false, false]);
+});
+
+it('tells an open outside edit of a standard from one of a memory slot', () => {
+  const change = { external_version_id: '4', diff: '', initial_snapshot: false };
+  const slot = ask('mem1', { kind: 'memory_change', memory_change: { ...change, slot: 'rules', scope: 'global' } });
+  const standard = ask('std1', { kind: 'memory_change', memory_change: { ...change, slot: 'review', scope: 'standards' } });
+  const answered = { ...standard, state: 'answered' as const };
+  expect([slot, standard, answered].map(isOpenSlotChange)).toEqual([true, false, false]);
+  expect([slot, standard, answered].map(isOpenStandardChange)).toEqual([false, true, false]);
+});
+
+it('takes an outside edit of a standard, and only a standard in the standards scope', () => {
+  const change = { slot: 'coding', scope: 'standards', external_version_id: '4', diff: '+line', initial_snapshot: false };
+  const store = (memory_change: object) => ({ epoch: 1, as_of_seq: 38, open_asks: [{ ...ask('std1', { kind: 'memory_change' }), memory_change }] });
+  expect(parseInboxSnapshot(store(change)).open_asks[0].memory_change).toEqual(change);
+  for (const bad of [{ ...change, slot: 'rules' }, { ...change, scope: 'global' }, { ...change, slot: 'style' }]) {
+    expect(() => parseInboxSnapshot(store(bad))).toThrow(MalformedBody);
+  }
 });
 
 describe("the asks only a Claude Code agent's Terminal shows", () => {

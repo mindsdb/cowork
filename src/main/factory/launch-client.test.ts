@@ -38,6 +38,7 @@ function yes(overrides: GoCheckFields = {}): GoCheckAnswer {
     permission_mode: null,
     start_line: 'Start work on work item 12 (small fix).',
     memory_md: '',
+    auto_memory_directory: null,
     plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }],
     sideload_locked: false,
     extra_folders: [],
@@ -83,6 +84,11 @@ describe('the go check', () => {
     const c = client(vi.fn(async () => json(200, engineAnswer)));
     expect(await c.goCheck({ ...request, harness: 'codex_engine' })).toMatchObject({ ok: true, answer: engineAnswer });
     expect(await c.goCheck(request)).toMatchObject({ ok: false, no: { kind: 'unanswered' } });
+    const old = { ...yes(), launch_mode: undefined };
+    expect(parseGoCheckAnswer(old, SESSION)?.launch_mode).toBe('own_login');
+    const hosted = yes({ launch_mode: 'mindshub', project_id: 'p1' });
+    expect(parseGoCheckAnswer(hosted, SESSION, 'claude_code')).toEqual(hosted);
+    expect(parseGoCheckAnswer({ ...engineAnswer, launch_mode: 'mindshub', project_id: 'p1' }, SESSION, 'codex_engine')).toBeNull();
     expect(parseGoCheckAnswer(yes(), SESSION, 'codex_engine')).toBeNull();
     expect(parseGoCheckAnswer({ ...engineAnswer, launch_mode: 'own_login' }, SESSION, 'codex_engine')).toBeNull();
   });
@@ -110,6 +116,8 @@ describe('the go check', () => {
     [404, 'go_not_found'],
     [409, 'go_used'],
     [409, 'go_auto_own_login'],
+    [409, 'go_auto_skips_asks'],
+    [409, 'mindshub_cost_records_pending'],
     [409, 'go_unsupported'],
     /* Another agent is working in one of the engine's in-place folders. */
     [409, 'folder_busy'],
@@ -193,6 +201,17 @@ describe('the go check', () => {
     expect(result).toEqual({ ok: false, no: { kind: 'unanswered', reason: 'unreadable', status: 200 } });
   });
 
+  /* A sidecar older than this desktop sends no memory folder field, which
+     names the version mismatch; a field it sends wrong stays unreadable. */
+  it('names a yes without a field this desktop requires a version mismatch', async () => {
+    const older: Record<string, unknown> = { ...yes() };
+    delete older.auto_memory_directory;
+    expect(await client(vi.fn(async () => json(200, older))).goCheck(request))
+      .toEqual({ ok: false, no: { kind: 'unanswered', reason: 'version_mismatch', status: 200 } });
+    expect(await client(vi.fn(async () => json(200, yes({ auto_memory_directory: 'memory' })))).goCheck(request))
+      .toEqual({ ok: false, no: { kind: 'unanswered', reason: 'unreadable', status: 200 } });
+  });
+
   it('reads a yes as unanswered when the secret changed while the call ran', async () => {
     let target: SidecarTarget = TARGET;
     const fetch = vi.fn(async () => {
@@ -223,6 +242,11 @@ describe('parseGoCheckAnswer', () => {
     ['permission_mode', { permission_mode: 'yolo' }],
     ['start_line', { start_line: 7 }],
     ['memory_md', { memory_md: null }],
+    ['auto_memory_directory', { auto_memory_directory: 7 }],
+    ['relative auto_memory_directory', { auto_memory_directory: 'memory' }],
+    ['empty auto_memory_directory', { auto_memory_directory: '' }],
+    ['auto_memory_directory with a NUL', { auto_memory_directory: '/Users/me/claude\u0000memory' }],
+    ['missing auto_memory_directory', { auto_memory_directory: undefined }],
     ['ultracode', { ultracode: 'yes' }],
     ['plugin_skills', { plugin_skills: null }],
     ['plugin skill name', { plugin_skills: [{ name: '../escape', markdown: '' }] }],
@@ -258,6 +282,12 @@ describe('parseGoCheckAnswer', () => {
       expect(parseGoCheckAnswer(yes({ flow_agent: flowAgent }), SESSION)?.work_item_id).toBe('00000012-0000-4000-8000-000000000012');
       expect(parseGoCheckAnswer(yes({ flow_agent: flowAgent, work_item_id: null }), SESSION)).toBeNull();
     }
+  });
+
+  it('takes the memory folder in effect, or null for none', () => {
+    const folder = '/Users/me/notes/claude-memory';
+    expect(parseGoCheckAnswer(yes({ auto_memory_directory: folder }), SESSION)?.auto_memory_directory).toBe(folder);
+    expect(parseGoCheckAnswer(yes(), SESSION)?.auto_memory_directory).toBeNull();
   });
 
   it('keeps only the contract fields', () => {
@@ -501,7 +531,7 @@ function relaunched(overrides: Partial<ClaudeRelaunchAnswer> = {}): ClaudeRelaun
     session_id: SESSION, launch_seq: 42, name: 'build-12b', flow_agent: 'build', work_item_id: '00000012-0000-4000-8000-000000000012', harness: 'claude_code',
     harness_session_id: HARNESS_ID, cwd: '/Users/me/wt/00000012-0000-4000-8000-000000000012', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'], extra_folders: [],
     model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, resume_effort: 'high', resume_model: null, permission_pick: null,
-    permission_mode: 'default', conversation_empty: false, memory_md: '# Memory\n',
+    permission_mode: 'default', conversation_empty: false, memory_md: '# Memory\n', auto_memory_directory: null,
     plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }], sideload_locked: true, tab_open: false, ports: { PORT: 41000 },
     start_line: null, trust_step: false, ask_first: false, plan_approved: false, pick_hint: null, ...overrides,
   };
@@ -556,6 +586,21 @@ describe('the restorable list', () => {
 });
 
 describe('the relaunch', () => {
+  it.each(['mindshub', 'own_login'] as const)('sends the explicit %s choice with the window proof and returns its source project', async launch_mode => {
+    const answer = relaunched({ launch_mode, project_id: 'p1' });
+    const fetch = vi.fn(async () => json(200, answer));
+    const body: RelaunchRequest = { ...relaunchBody, intent: 'restore', launch_mode };
+    expect(await client(fetch).relaunch(SESSION, body, 41)).toEqual({ ok: true, answer });
+    const [, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(init.headers).toMatchObject({ [WINDOW_PROOF_HEADER]: 'proof', 'X-Cowork-App-Secret': 'secret-1' });
+    expect(JSON.parse(String(init.body))).toEqual(body);
+  });
+  it('refuses a personal response to an explicit MindsHub retry', async () => {
+    const fetch = vi.fn(async () => json(200, relaunched({ launch_mode: 'own_login', project_id: 'p1' })));
+    expect(await client(fetch).relaunch(SESSION, { ...relaunchBody, launch_mode: 'mindshub' }, 41))
+      .toEqual({ ok: false, no: { kind: 'unanswered', reason: 'unreadable', status: 200 } });
+  });
+
   it("posts the body with the newest launch's seq and reads the answer", async () => {
     const fetch = vi.fn(async () => json(200, relaunched()));
     const body: RelaunchRequest = { ...relaunchBody, intent: 'resume', shell_effort_override: 'max' };
@@ -633,6 +678,17 @@ describe('the relaunch', () => {
     const unreadable = { ok: false, no: { kind: 'unanswered', reason: 'unreadable', status: 200 } };
     expect(await c(relaunched({ session_id: '00000000-0000-4000-8000-000000000000' }))).toEqual(unreadable);
     expect(await c({ ...relaunched(), cwd: 'relative/wt' })).toEqual(unreadable);
+    expect(await c({ ...relaunched(), auto_memory_directory: '' })).toEqual(unreadable);
+  });
+
+  it('names an answer without a field this desktop requires a version mismatch, and says so in its reason', async () => {
+    const older: Record<string, unknown> = { ...relaunched() };
+    delete older.auto_memory_directory;
+    const result = await client(vi.fn(async () => json(200, older))).relaunch(SESSION, relaunchBody, 41);
+    expect(result).toEqual({ ok: false, no: { kind: 'unanswered', reason: 'version_mismatch', status: 200 } });
+    if (result.ok) throw new Error('the older answer launched');
+    expect(relaunchNoReason(result.no)).toBe('relaunch_unanswered_version_mismatch');
+    expectTypeOf<'relaunch_unanswered_version_mismatch'>().toExtend<ResumeFailure>();
   });
 
   it('reads a refused connection or redirect as unavailable, and asks nothing without a sidecar', async () => {
@@ -673,6 +729,12 @@ describe('parseRelaunchAnswer', () => {
     expect(parseRelaunchAnswer(coordinator, SESSION)).toEqual(coordinator);
   });
 
+  it('takes the memory folder in effect, or null for none', () => {
+    const folder = '/Users/me/notes/claude-memory';
+    expect(parseRelaunchAnswer(relaunched({ auto_memory_directory: folder }), SESSION)?.auto_memory_directory).toBe(folder);
+    expect(parseRelaunchAnswer(relaunched(), SESSION)?.auto_memory_directory).toBeNull();
+  });
+
   it('keeps only the contract fields', () => {
     expect(parseRelaunchAnswer({ ...relaunched(), extra: 'x' }, SESSION)).toEqual(relaunched());
   });
@@ -702,6 +764,11 @@ describe('parseRelaunchAnswer', () => {
     ['conversation_empty', { conversation_empty: 0 }],
     ['missing conversation_empty', { conversation_empty: undefined }],
     ['memory_md', { memory_md: null }],
+    ['auto_memory_directory', { auto_memory_directory: false }],
+    ['relative auto_memory_directory', { auto_memory_directory: '~/memory' }],
+    ['empty auto_memory_directory', { auto_memory_directory: '' }],
+    ['auto_memory_directory with a NUL', { auto_memory_directory: '/Users/me/claude\u0000memory' }],
+    ['missing auto_memory_directory', { auto_memory_directory: undefined }],
     ['plugin skill name', { plugin_skills: [{ name: '../escape', markdown: '' }] }],
     ['missing sideload_locked', { sideload_locked: undefined }],
     ['tab_open', { tab_open: null }],

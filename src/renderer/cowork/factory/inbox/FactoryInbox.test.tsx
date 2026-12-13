@@ -295,6 +295,36 @@ describe('the side bar', () => {
     expect(JSON.parse(String(posts[0][1]?.body))).toEqual({ answers: [{ index: 0, values: [], text: 'Compile → verify' }] });
   });
 
+  it("keeps the coordinator's question under a Kind chip, narrows it by Project, and hides it under Rules", async () => {
+    state = snapshot({ open_asks: [ask('coordinator-question', {
+      kind: 'question', harness: 'codex_engine', session_id: 'coordinator-1', work_item_id: null, opened_seq: 40,
+      summary: 'Which milestone comes first?', questions: [{ text: 'Milestone', options: [], multi_select: false, is_other: true }],
+      source: 'mcp', expiry_effect: 'no_answer', expires_at: minutesAgo(-10),
+    })], work_items: [workItem(1, { work_kind: 'feature' }), workItem(2, { project_id: 'p2', work_kind: 'small_fix' })],
+    sessions: [agent('coordinator-1', null, { harness: 'codex_engine', flow_agent: 'coordinator' })] });
+    render(<Window storeKey="account-1" projectName={id => ({ p1: 'Compiler', p2: 'Billing' } as Record<string, string>)[id]} />);
+    await openStream();
+    const main = within(screen.getByRole('main'));
+    const pick = async (property: string, value: string) => {
+      await userEvent.click(main.getByRole('button', { name: 'Filter' }));
+      const menu = within(await screen.findByRole('dialog', { name: 'Filter' }));
+      await userEvent.click(menu.getByRole('button', { name: property }));
+      await userEvent.click(menu.getByRole('checkbox', { name: value }));
+      await userEvent.keyboard('{Escape}');
+    };
+    expect(await main.findByRole('region', { name: 'Compiler' })).toBeVisible();
+    // A Kind chip hides the Compiler work item, and its project's question stays.
+    await pick('Kind', 'Small fix');
+    expect(main.queryByRole('button', { name: 'Work item 1' })).toBeNull();
+    expect(within(main.getByRole('region', { name: 'Compiler' })).getByText('Which milestone comes first?')).toBeVisible();
+    await pick('Project', 'Billing');
+    expect(main.queryByRole('region', { name: 'Compiler' })).toBeNull();
+    await userEvent.click(main.getByRole('button', { name: 'Clear' }));
+    expect(main.getByRole('region', { name: 'Compiler' })).toBeVisible();
+    await filterRules();
+    expect(main.queryByRole('region', { name: 'Compiler' })).toBeNull();
+  });
+
   it("shows the coordinator's request to end in its project, named by its kind", async () => {
     state = snapshot({ open_asks: [ask('coordinator-close', {
       kind: 'session_close', harness: 'codex_engine', session_id: 'coordinator-1', work_item_id: null, opened_seq: 40,
@@ -1620,6 +1650,30 @@ it('projects one outside edit onto each open project item and closes every proje
   await waitFor(() => expect(main.queryByRole('button', { name: 'Keep' })).toBeNull());
   await userEvent.click(within(screen.getByRole('navigation', { name: 'Test sidebar' })).getByRole('button', { name: 'Inbox' }));
   await waitFor(() => expect(main.queryByRole('button', { name: 'Work item 1' })).toBeNull());
+});
+
+it('keeps an outside edit of a standard off work item pages, which show only memory slots', async () => {
+  const change = { external_version_id: '2', diff: '+line', initial_snapshot: false };
+  const slot = ask('mem1', { kind: 'memory_change', work_item_id: null, session_id: null, opened_seq: 35,
+    memory_change: { ...change, scope: 'project', slot: 'rules' } });
+  const standard = ask('std1', { kind: 'memory_change', work_item_id: null, session_id: null, opened_seq: 36,
+    memory_change: { ...change, scope: 'standards', slot: 'coding' } });
+  state = snapshot({ open_asks: [slot, standard], work_items: [workItem(1)] });
+  render(<Window />);
+  await openStream();
+  const main = within(screen.getByRole('main'));
+  await filterRules();
+  await userEvent.click(main.getByRole('button', { name: 'Work item 1' }));
+  expect(await main.findByRole('heading', { name: 'Your rules changed outside Cowork' })).toBeVisible();
+  expect(main.queryByRole('heading', { name: 'Your coding standards changed outside Cowork' })).toBeNull();
+
+  /* With only the standard's card open, the Rules filter has nothing to show. */
+  await frame({ ...state, open_asks: [standard], as_of_seq: state.as_of_seq + 1 }, 'ask.answered', {
+    ask_id: slot.ask_id, opened_seq: slot.opened_seq, decision: 'keep',
+  });
+  await userEvent.click(within(screen.getByRole('navigation', { name: 'Test sidebar' })).getByRole('button', { name: 'Inbox' }));
+  await waitFor(() => expect(main.queryByRole('button', { name: 'Work item 1' })).toBeNull());
+  expect(main.queryByRole('heading', { name: 'Your coding standards changed outside Cowork' })).toBeNull();
 });
 
 describe("the side bar's work item in view", () => {
