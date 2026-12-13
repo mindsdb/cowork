@@ -3,7 +3,9 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { MAX_INPUT_SPANS, type WindowSpan } from './factory-input';
-import { RULE_KINDS, type AskAnswer, type AskOption, type AskQuestion, type RuleItem, type MemoryChange } from '../renderer/cowork/factory/asks/types';
+import {
+  RULE_KINDS, type AskAnswer, type AskOption, type AskQuestion, type RuleItem, type MemoryChange, type MemoryChangeScope,
+} from '../renderer/cowork/factory/asks/types';
 import english from './i18n/locales/en/factory.json';
 import { readSubmitVectors, SUBMIT_VECTORS_FILE } from '../../tests/helpers/claudeSubmitVectors';
 import { promptDigest, submittedText } from './claude-submit-text';
@@ -38,6 +40,23 @@ import {
   FACTORY_KIND_OF_WORK_PATH,
   FACTORY_START_PREFILL_PATH,
   FACTORY_DEFAULT_PICKS_PATH,
+  FACTORY_MEMORY_FOLDER_PATH,
+  FACTORY_STANDARD_PATH,
+  FACTORY_STANDARDS_PATH,
+  MEMORY_FOLDER_REFUSALS,
+  STANDARD_KINDS,
+  STANDARD_MAX_BYTES,
+  STANDARD_SOURCE_MAX_CHARS,
+  STANDARD_SOURCES,
+  STANDARDS_FOLDER_UNUSABLE,
+  factoryStandardPath,
+  type MemoryFolderRefusal,
+  type MemoryFolders,
+  type MemoryFolderWrite,
+  type Standard,
+  type StandardSource,
+  type StandardTooLargeDetail,
+  type StandardWrite,
   DEFAULT_FAMILY,
   DEFAULT_PICK_FAMILIES,
   harnessOffers,
@@ -587,6 +606,7 @@ describe('the factory launch contract with the sidecar', () => {
     expect(RELAUNCH_REFUSALS).toEqual([
       'session_not_found', 'relaunch_unsupported', 'launch_cancelled', 'not_restorable', 'not_resumable', 'not_reopenable',
       'not_startable_again', 'branch_not_held', 'conversation_unknown', 'mcp_shim_unavailable', 'extra_folder_unavailable',
+      'mindshub_cost_records_pending',
     ]);
     expectTypeOf<RelaunchAnswer>().toEqualTypeOf<ClaudeRelaunchAnswer | CodexRelaunchAnswer>();
     expectTypeOf<RelaunchAnswer['harness']>().toEqualTypeOf<HostedHarness>();
@@ -631,16 +651,18 @@ describe('the factory launch contract with the sidecar', () => {
       ...tab, session_id: '5d1e7a2b-3c4d-4e5f-8a6b-7c8d9e0f1a2b', name: 'build-13', harness: 'codex_tab', harness_session_id: codexId,
     } satisfies RestorableTab;
     const list = { tabs: [tab, coordinator, codexTab] } satisfies RestorableTabs;
-    const request = { intent: 'resume', harness_version: '2.1.336', telemetry: 'cowork', shell_effort_override: 'high' } satisfies RelaunchRequest;
+    const request = { intent: 'resume', launch_mode: 'own_login', harness_version: '2.1.336', telemetry: 'cowork', shell_effort_override: 'high' } satisfies RelaunchRequest;
     const bare = { intent: 'restore', harness_version: null, telemetry: 'user_exporter' } satisfies RelaunchRequest;
+    const hostedRestore = { ...bare, launch_mode: 'mindshub' } satisfies RelaunchRequest;
     const shared = {
       session_id: tab.session_id, launch_seq: 42, name: tab.name, flow_agent: 'build', work_item_id: '00000012-0000-4000-8000-000000000012',
-      cwd: '/Users/me/wt/00000012-0000-4000-8000-000000000012', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'], conversation_empty: false, memory_md: '# Memory\n',
+      cwd: '/Users/me/wt/00000012-0000-4000-8000-000000000012', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'], conversation_empty: false, memory_md: '# Memory\n', auto_memory_directory: null,
       plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }], sideload_locked: false, tab_open: true,
       ports: { PORT: 41000 }, extra_folders: ['/Users/me/notes'],
     } as const;
     const answer = {
       ...shared, harness: 'claude_code', harness_session_id: tab.harness_session_id, model: 'claude-sonnet-5-5', effort: 'xhigh',
+      launch_mode: 'mindshub', project_id: '75ede942-5d41-457a-83bb-ac8ca2a5ec20',
       ultracode: true, resume_effort: 'xhigh', resume_model: 'claude-sonnet-5-5', permission_pick: 'acceptEdits', permission_mode: 'default',
       start_line: null, trust_step: false, ask_first: false, plan_approved: false, pick_hint: null,
     } satisfies ClaudeRelaunchAnswer;
@@ -665,11 +687,12 @@ describe('the factory launch contract with the sidecar', () => {
       'from cowork.factory.contract import (HOSTED_TAB_RELAUNCH_PATH, HOSTED_TABS_RESTORABLE_PATH, NEWEST_LAUNCH_SEQ_HEADER,',
       '    ClaudeRelaunchAnswer, CodexRelaunchAnswer, RelaunchAnswer, RelaunchIntent, RelaunchRefusal, RelaunchRequest,',
       '    RestorableTab, RestorableTabs)',
-      'listed, request, bare, answers = json.load(sys.stdin)',
+      'listed, request, bare, hosted_restore, answers = json.load(sys.stdin)',
       'for model, body in [(RestorableTabs, listed), *((RestorableTab, row) for row in listed["tabs"]), (RelaunchRequest, request)]:',
       '    model.model_validate(body)',
       '    assert set(body) == set(model.model_fields), (model.__name__, tuple(body), tuple(model.model_fields))',
       'RelaunchRequest.model_validate(bare)',
+      'assert RelaunchRequest.model_validate(hosted_restore).launch_mode == "mindshub"',
       'relaunch = TypeAdapter(RelaunchAnswer)',
       'dumps = []',
       'for body in answers:',
@@ -685,9 +708,9 @@ describe('the factory launch contract with the sidecar', () => {
       'claude, codex = ClaudeRelaunchAnswer.model_fields, CodexRelaunchAnswer.model_fields',
       'print(json.dumps([HOSTED_TABS_RESTORABLE_PATH, HOSTED_TAB_RELAUNCH_PATH, NEWEST_LAUNCH_SEQ_HEADER, values(RelaunchIntent), values(RelaunchRefusal),',
       '    values(RestorableTab.model_fields["state"].annotation), [values(fields[name].annotation) for fields in (claude, codex) for name in ("effort", "resume_effort")],',
-      '    values(claude["permission_pick"].annotation), values(claude["permission_mode"].annotation), sorted(claude) == sorted(codex),',
+      '    values(claude["permission_pick"].annotation), values(claude["permission_mode"].annotation), set(claude) - set(codex) == {"project_id", "launch_mode"} and not set(codex) - set(claude),',
       '    RestorableTabs.model_validate(listed).model_dump(mode="json"), dumps]))',
-    ].join('\n')], { input: JSON.stringify([list, request, bare, answers]), encoding: 'utf8', timeout: 25_000 });
+    ].join('\n')], { input: JSON.stringify([list, request, bare, hostedRestore, answers]), encoding: 'utf8', timeout: 25_000 });
     const [listPath, relaunchPath, newestHeader, intents, refusals, states, efforts, picks, modes, sameFields, listDump, answerDumps] = JSON.parse(output);
     expect([listPath, relaunchPath, newestHeader]).toEqual([HOSTED_TABS_RESTORABLE_PATH, HOSTED_TAB_RELAUNCH_PATH, NEWEST_LAUNCH_SEQ_HEADER]);
     expect(intents).toEqual([...RELAUNCH_INTENTS]);
@@ -976,7 +999,7 @@ describe('the factory launch contract with the sidecar', () => {
   }, 30_000);
 
   it.skipIf(!sidecar)('accepts the desktop Start and proposal payloads in the paired sidecar', () => {
-    const pick = { harness: 'codex_engine', model: 'gpt-example', effort: 'ultra', ultracode: false, ask_first: false,
+    const pick = { harness: 'codex_engine', launch_mode: null, model: 'gpt-example', effort: 'ultra', ultracode: false, ask_first: false,
       engine_permission_mode: 'full_access' } satisfies FactoryStartPick;
     const opening = {
       prefill: { harness: 'codex_engine', launch_mode: null, model: 'gpt-example',
@@ -992,7 +1015,7 @@ describe('the factory launch contract with the sidecar', () => {
     const answer = { decision: 'start', opened_seq: 18, pick, memory_level: null } satisfies FactoryProposalAnswer;
     const firstStart = {
       work_item_id: receipt.id, ask_id: receipt.proposal_ask_id, opened_seq: answer.opened_seq, original_opening: true, state: 'approved',
-      work_kind: request.work_kind, flow_agent: 'start_work', opening, pick, session_id: null,
+      work_kind: request.work_kind, flow_agent: 'start_work', opening, pick, session_id: null, launch_failure_reason: null,
     } satisfies FactoryFirstStart;
     /* A Start with no kind picked: Start work picks the kind as it hands off,
        on the user's default picks. */
@@ -1036,7 +1059,7 @@ describe('the factory launch contract with the sidecar', () => {
       'from cowork.factory.contract import ClaudeStartEffort, StartHarness',
       'from cowork.coding.contracts import ReasoningEffort',
       'legacy = dict(request["pick"], effort="high")',
-      'del legacy["harness"], legacy["engine_permission_mode"]',
+      'del legacy["harness"], legacy["engine_permission_mode"], legacy["launch_mode"]',
       'assert FactoryStartPick.model_validate(legacy).harness == "claude_code"',
       'enums = [TypeAdapter(t).json_schema()["enum"] for t in (WorkKind, MemoryLevel, ClaudeStartEffort, StartHarness)]',
       'print(json.dumps([FACTORY_WORK_ITEMS_PATH, *enums, TypeAdapter(ReasoningEffort).json_schema()["pattern"], FACTORY_KIND_OF_WORK_PATH, FACTORY_START_PREFILL_PATH, TypeAdapter(PrefillSource).json_schema()["enum"], CODEX_START_EFFORTS, PAGE_ID_PATTERN]))',
@@ -1087,6 +1110,71 @@ describe('the factory launch contract with the sidecar', () => {
       'print(json.dumps(ASK_ID_MAX_CHARS))',
     ].join('\n')], { input: JSON.stringify(answer), encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toBe(ASK_ID_MAX_CHARS);
+  }, 30_000);
+
+  it("pins the standards and memory folder routes, a standard's sources, bound and refusals, and the memory folder's refusals", () => {
+    expect(FACTORY_STANDARDS_PATH).toBe('/api/v1/factory/standards');
+    expect(FACTORY_STANDARD_PATH).toBe('/api/v1/factory/standards/{kind}');
+    expect(FACTORY_MEMORY_FOLDER_PATH).toBe('/api/v1/factory/memory-folder');
+    expect(STANDARD_KINDS).toEqual(['coding', 'writing', 'review']);
+    for (const kind of STANDARD_KINDS) expect(factoryStandardPath(kind)).toBe(FACTORY_STANDARD_PATH.replace('{kind}', kind));
+    expect(STANDARD_SOURCES).toEqual(['imported', 'edited', 'outside']);
+    expect(STANDARD_MAX_BYTES).toBe(48_000);
+    expect(STANDARDS_FOLDER_UNUSABLE).toBe('standards_folder_unusable');
+    expect(MEMORY_FOLDER_REFUSALS).toEqual(['invalid_argument', 'memory_folder_private', 'memory_folder_overlaps_code']);
+    expectTypeOf<Standard['source']>().toEqualTypeOf<StandardSource | null>();
+    expectTypeOf<Standard['unreadable_on_disk']>().toEqualTypeOf<boolean>();
+    expectTypeOf<StandardTooLargeDetail>().toEqualTypeOf<{ readonly error: 'too_large'; readonly bytes: number; readonly limit: number }>();
+    expectTypeOf<MemoryFolderRefusal>().toEqualTypeOf<'invalid_argument' | 'memory_folder_private' | 'memory_folder_overlaps_code'>();
+  });
+
+  /* Settings' standards and memory folder: each body as the sidecar's own
+     model takes it, naming every field, a standard from each source among
+     them, and the routes, kinds, sources, bounds and the memory folder's
+     refusals under the same names, the size bound as GUIDANCE_MAX_BYTES. */
+  it.skipIf(!sidecar)("matches the paired sidecar's standards and memory folder contract", () => {
+    const imported = {
+      kind: 'coding', text: '# Coding\n', bytes: 9, source: 'imported', source_name: 'coding.md', version: 3,
+      updated_at: '2026-12-09T12:00:00Z', over_cap_on_disk: false, unreadable_on_disk: false,
+    } satisfies Standard;
+    const edited = {
+      kind: 'writing', text: 'Typed\n', bytes: 6, source: 'edited', source_name: null, version: 4,
+      updated_at: '2026-12-09T12:05:00Z', over_cap_on_disk: false, unreadable_on_disk: true,
+    } satisfies Standard;
+    const outside = {
+      kind: 'review', text: '# Review\n', bytes: 9, source: 'outside', source_name: null, version: 2,
+      updated_at: '2026-12-09T12:10:00Z', over_cap_on_disk: true, unreadable_on_disk: false,
+    } satisfies Standard;
+    const blank = {
+      kind: 'review', text: '', bytes: 0, source: null, source_name: null, version: null, updated_at: null,
+      over_cap_on_disk: false, unreadable_on_disk: false,
+    } satisfies Standard;
+    const save = { text: '# Coding\n', source_name: 'coding.md' } satisfies StandardWrite;
+    const typed = { text: 'Typed', source_name: null } satisfies StandardWrite;
+    const tooLarge = { error: 'too_large', bytes: STANDARD_MAX_BYTES + 1, limit: STANDARD_MAX_BYTES } satisfies StandardTooLargeDetail;
+    const folders = { default: '/Users/me/memory', project: null, effective: '/Users/me/memory' } satisfies MemoryFolders;
+    const folder = { path: '/Users/me/project-memory', project_id: '75ede942-5d41-457a-83bb-ac8ca2a5ec20' } satisfies MemoryFolderWrite;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from typing import get_args',
+      'from cowork.factory import standards_contract as c',
+      'from cowork.factory.contract import GUIDANCE_MAX_BYTES',
+      'from cowork.harnesses.memory.registry import StandardSlot',
+      'bodies = json.load(sys.stdin)',
+      'models = [c.Standard] * 4 + [c.StandardWrite, c.StandardWrite, c.StandardTooLargeDetail, c.MemoryFolders, c.MemoryFolderWrite]',
+      'assert len(models) == len(bodies)',
+      'for model, body in zip(models, bodies):',
+      '    assert model.model_validate(body).model_dump(mode="json") == body, (model.__name__, body)',
+      '    assert set(body) == set(model.model_fields), (model.__name__, body, tuple(model.model_fields))',
+      'print(json.dumps([c.FACTORY_STANDARDS_PATH, c.FACTORY_STANDARD_PATH, c.FACTORY_MEMORY_FOLDER_PATH, [s.value for s in StandardSlot],',
+      '    list(get_args(c.StandardSource)), c.STANDARD_SOURCE_MAX_CHARS, GUIDANCE_MAX_BYTES, list(get_args(c.MemoryFolderRefusal))]))',
+    ].join('\n')], {
+      input: JSON.stringify([imported, edited, outside, blank, save, typed, tooLarge, folders, folder]), encoding: 'utf8', timeout: 25_000,
+    });
+    expect(JSON.parse(output)).toEqual([
+      FACTORY_STANDARDS_PATH, FACTORY_STANDARD_PATH, FACTORY_MEMORY_FOLDER_PATH, [...STANDARD_KINDS],
+      [...STANDARD_SOURCES], STANDARD_SOURCE_MAX_CHARS, STANDARD_MAX_BYTES, [...MEMORY_FOLDER_REFUSALS],
+    ]);
   }, 30_000);
 
   it.skipIf(!sidecar)('matches the routes, families, and rows used by the Factory settings editors', () => {
@@ -1142,9 +1230,9 @@ describe('the factory launch contract with the sidecar', () => {
     const receipt = { proposal_ask_id: 'coordinator-5b1f', name: 'coord-alpha' } satisfies FactoryCoordinatorStartReceipt;
     const go = {
       session_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', launch_seq: 41, name: receipt.name, flow_agent: 'coordinator',
-      work_item_id: null, harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
+      work_item_id: null, harness: 'claude_code', launch_mode: 'mindshub', project_id: request.project_id, model: null, effort: null, ultracode: false,
       mode: 'manual', permission_mode: null, ask_first: false, start_line: 'You are the coordinator for the Cowork project "alpha".',
-      memory_md: '', plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings' }], sideload_locked: false,
+      memory_md: '', auto_memory_directory: null, plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings' }], sideload_locked: false,
       extra_folders: ['/Users/me/notes'],
     } satisfies GoCheckAnswer;
     const env = { PATH: '/usr/bin' };
@@ -1425,6 +1513,32 @@ describe('the factory launch contract with the sidecar', () => {
     ].join('\n')], { input: JSON.stringify([change, answers]), encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toEqual([change, { external_version_id: '2', diff: '+outside' }, answers,
       '/asks/{ask_id}/memory-change/diff', ['GET']]);
+  }, 30_000);
+
+  /* A standard's outside edit names its kind in the standards scope, and the
+     sidecar refuses a standard in a memory tier and a memory slot in the
+     standards scope, as the Inbox's parser does. */
+  it.skipIf(!sidecar)('matches the paired sidecar’s outside-edit scopes', () => {
+    const change = { scope: 'standards', slot: 'coding', external_version_id: '4', diff: '+line', initial_snapshot: false,
+      suspected_writer: null, changed_at: null,
+    } satisfies MemoryChange;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from typing import get_args',
+      'from pydantic import ValidationError',
+      'from cowork.factory.ask_records import MemoryChange, MemoryChangeScope',
+      'change = json.load(sys.stdin)',
+      'MemoryChange.model_validate(change)',
+      'for bad in [{**change, "slot": "rules"}, {**change, "scope": "global"}]:',
+      '    try:',
+      '        MemoryChange.model_validate(bad)',
+      '    except ValidationError:',
+      '        continue',
+      '    raise AssertionError(("took a mixed scope", bad))',
+      'print(json.dumps(get_args(MemoryChangeScope)))',
+    ].join('\n')], { input: JSON.stringify(change), encoding: 'utf8', timeout: 25_000 });
+    const scopes: MemoryChangeScope[] = ['global', 'project', 'managed', 'standards'];
+    expect(JSON.parse(output).sort()).toEqual(scopes.sort());
   }, 30_000);
 
   it.skipIf(!sidecar)('matches the paired sidecar’s question and option fields', () => {

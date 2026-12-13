@@ -25,7 +25,7 @@
     "codexOwn": "Codex · 你的账号",
     "anton": "Anton",
     "claudeOwnPayer": "通过你的套餐付费",
-    "claudeMindsHubPayer": "由你的组织付费",
+    "claudeMindsHubPayer": "你的 MindsHub 积分",
     "codexMindsHubPayer": "你的 MindsHub 积分",
     "codexOwnPayer": "你的 ChatGPT 套餐或 API 密钥",
     "antonPayer": "MindsHub 或你的提供商密钥",
@@ -34,8 +34,7 @@
     "codexMindsHubHelp": "基于 OpenAI 的开源 Codex。使用 MindsHub 的模型和你的 MindsHub 积分。无需安装。",
     "codexOwnHelp": "在终端中运行你自己安装的 Codex CLI，使用你的 ChatGPT 套餐或 OpenAI 密钥。",
     "antonHelp": "使用 MindsHub，或使用你在设置中指定的提供商密钥。",
-    "codexMissing": "这台电脑没有安装 Codex CLI",
-    "claudeWrongOrg": "只有在已开通此服务的组织中，才能通过 MindsHub 使用 Claude。请切换到该组织后再使用。"
+    "codexMissing": "这台电脑没有安装 Codex CLI"
   },
   "notifications": {
     "settings": {
@@ -270,6 +269,20 @@
     "openAriaLabel": "打开 {name}"
   },
   "asks": {
+    "rows": {
+      "waiting": "{count, plural, other {# 项等待你处理}}",
+      "order": "· 错误优先，其次是请求，最新的在前",
+      "details": "详情",
+      "startOff": "无法开始",
+      "error": "错误",
+      "retry": "重试"
+    },
+    "details": {
+      "handoff": "交接",
+      "plan": "计划",
+      "proposal": "提议",
+      "refused": "{count, plural, other {# 项被拒绝}}"
+    },
     "agentKind": "{agent} · {kind}",
     "needsYou": "{agent} 正在等你回应",
     "needsAnswer": "有一项请求等待你的答复",
@@ -442,6 +455,17 @@
     "kindsLoading": "正在加载工作类型…",
     "kindsFailed": "无法加载此项目的工作类型。",
     "editKinds": "编辑此项目的设置",
+    "memoryFolder": "Claude Code 记忆文件夹",
+    "memoryFolderDetail": "此项目中的 Claude Code 智能体在这里加载和保存自动记忆。",
+    "memoryFolderDefault": "文件夹：{path}（默认）",
+    "memoryFolderOwn": "文件夹：{path}",
+    "memoryFolderNone": "文件夹：各仓库自己的（默认）",
+    "memoryFolderChange": "更改文件夹…",
+    "memoryFolderUseDefault": "使用默认",
+    "memoryFolderLoading": "正在加载记忆文件夹…",
+    "memoryFolderFailed": "无法加载记忆文件夹。",
+    "memoryFolderChangeFailed": "无法更改文件夹。请重试。",
+    "memoryFolderDialogTitle": "选择此项目的记忆文件夹",
     "extraFolders": {
       "title": "额外文件夹",
       "lead": "此项目中的每个智能体都可以读写这些文件夹。",
@@ -686,9 +710,11 @@
       "folder_busy": "另一个代理正在此文件夹中工作。请在它完成后重试。",
       "go_not_found": "Cowork 没有为这个请求记录启动。",
       "go_used": "这次启动已经运行了 {agent}。",
+      "go_auto_skips_asks": "Cowork 确认项目设置允许在收件箱中提出确认请求后，自动模式才能在 MindsHub 上启动 Claude。",
       "go_auto_own_login": "Auto 不会用你自己的 Claude 登录启动智能体。点击启动来运行 {agent}。",
       "go_unsupported": "此版本只在 Cowork 标签页中用你自己的登录运行 Claude。",
       "go_unanswered": "Cowork 的服务没有响应，所以 {agent} 没有启动。",
+      "sidecar_outdated": "Cowork 的服务版本比此应用旧。请退出 Cowork 并重新打开以更新它，然后再次启动智能体。",
       "title": "{agent} 没有启动",
       "launch_failed": "{agent} 没有启动：{reason}。",
       "project_not_found": "此 Cowork 项目已不存在，所以 {agent} 没有启动。",
@@ -1145,6 +1171,80 @@
       "unnamedUnmarked": "这台 Mac 上仍有 Cowork 无法关联到任何组织的记录。请再次删除所有记录来删除它们。"
     }
   },
+  "standards": {
+    "title": "规范与学习",
+    "yours": "你的规范",
+    "coding": {
+      "title": "编码规范",
+      "text": "Build、Review、Debug 和 PR review 每次启动时都会加载。"
+    },
+    "writing": {
+      "title": "写作风格",
+      "text": "每个智能体每次启动时都会加载。"
+    },
+    "review": {
+      "title": "审查规则",
+      "text": "Review 和 PR review 每次启动时都会加载。"
+    },
+    "none": "无。智能体只遵循自己的技能。",
+    "meta": "{source} · {bytes, plural, other {# 字节}}",
+    "source": {
+      "edited": "在 Cowork 中编辑",
+      "outside": "在 Cowork 之外编辑"
+    },
+    "edit": "编辑",
+    "reimport": "重新导入",
+    "import": "导入文件",
+    "editRow": "编辑{name}",
+    "reimportRow": "重新导入{name}",
+    "clearRow": "清除{name}",
+    "importRow": "将文件导入{name}",
+    "clear": {
+      "button": "清除",
+      "title": "清除{name}？",
+      "body": "智能体从下次启动起不再加载它。它的早期版本保留在历史记录中。",
+      "confirm": "清除"
+    },
+    "tooLarge": "此文件有 {bytes, number} 字节。智能体最多加载 {limit, number} 字节。请缩短它，或将它拆分到编码规范和审查规则中。",
+    "pending": "Cowork 仍在发布之前的更改。请稍后重试。",
+    "failed": "无法保存。请重试。",
+    "overCap": "磁盘上的文件超过了智能体加载的大小，因此它们加载能容纳的最新版本。",
+    "unreadable": "Cowork 规范文件夹中的文件是链接或不是普通文件，因此智能体会加载最后一次在这里保存的版本。保存会替换该文件。",
+    "folderUnusable": "Cowork 的规范文件夹是链接或不是文件夹。请将其移除，然后重新保存。",
+    "notUtf8": "此文件不是 UTF-8 文本。请将其另存为 UTF-8，然后重新导入。",
+    "emptyFile": "此文件不含文本，因此没有任何更改。",
+    "loading": "正在加载…",
+    "readFailed": "无法加载你的规范。",
+    "retry": "重试",
+    "learn": {
+      "title": "智能体学到的内容",
+      "save": "保存智能体学到的内容",
+      "claudeCode": "Claude Code 还会保留自己的自动记忆。在 Claude Code 中使用 /memory 可将其关闭。"
+    },
+    "folder": {
+      "title": "Claude Code 记忆文件夹",
+      "text": "在每个未指定自己文件夹的项目中，Claude Code 智能体都在这里加载和保存自动记忆。",
+      "none": "各仓库自己的",
+      "choose": "选择",
+      "clear": "清除",
+      "dialogTitle": "选择 Claude Code 的记忆文件夹",
+      "readFailed": "无法加载文件夹。",
+      "refused": {
+        "invalid": "请选择此电脑上的文件夹。",
+        "private": "请选择 Cowork 自身数据之外的文件夹。",
+        "overlapsCode": "请选择你的仓库和智能体设置之外的文件夹，因为智能体会不经询问就在那里保存记忆文件。"
+      }
+    },
+    "dialog": {
+      "editTitle": "编辑{name}",
+      "reimportTitle": "重新导入{name}",
+      "reimportLead": "{file} 将替换智能体当前加载的内容。保存之前不会有任何更改。",
+      "now": "智能体当前加载的内容",
+      "cancel": "取消",
+      "save": "保存",
+      "saving": "正在保存…"
+    }
+  },
   "workPicks": {
     "kindsTitle": "工作类型",
     "defaultsTitle": "你的默认选择",
@@ -1238,5 +1338,12 @@
     "pasteConfigReplace": "将 {file} 中的 {keys} 替换为这些行。",
     "pasteRules": "将此内容粘贴到 {file}，Codex 将不再在这些 Git 命令前请求。",
     "runConfig": "在 Claude Code 中运行此命令，只设置默认模式。"
+  },
+  "mindsHubLaunch": {
+    "title": "无法启动 Claude · MindsHub",
+    "costPending": "当 Cowork 能够记录每个请求的模型和费用时，即可使用 Claude · MindsHub。",
+    "nothingRan": "没有启动任何智能体，也没有向终端写入任何密钥。",
+    "updateDesktop": "请更新 Cowork 桌面应用，以在 MindsHub 上启动 Claude。",
+    "ownSignIn": "使用自己的账号登录"
   }
 }

@@ -114,7 +114,7 @@
   "load": {
     "loading": "Posteingang wird geladen…",
     "error": "Der Posteingang konnte nicht geladen werden.",
-    "listError": "Deine Arbeitselemente konnten nicht geladen werden.",
+    "listError": "Ihre Arbeitselemente konnten nicht geladen werden.",
     "retry": "Erneut versuchen",
     "empty": "Noch keine Arbeitselemente.",
     "emptyStart": "Starten Sie eines mit {shortcut}.",
@@ -293,7 +293,7 @@
     "partsFailed": "{count} fehlgeschlagen",
     "segment": {
       "done": "{agent} erledigt",
-      "waiting": "{agent} wartet auf dich",
+      "waiting": "{agent} wartet auf Sie",
       "running": "{agent} läuft",
       "idle": "{agent} inaktiv",
       "next": "{agent} als Nächstes"
@@ -305,10 +305,10 @@
     "none": "In dieser Liste gibt es keine Regeln zu prüfen.",
     "count": "{count, plural, one {# Regel zu prüfen} other {# Regeln zu prüfen}}",
     "heading": "{agent} möchte sich {count, plural, one {# Regel} other {# Regeln}} merken",
-    "context": "aus deiner Eingabe · blockiert nichts",
+    "context": "aus Ihrer Eingabe · blockiert nichts",
     "memories": "Regeln unter Erinnerungen bearbeiten",
-    "ended": "{agent} wurde beendet. Du kannst diese Regeln weiterhin prüfen.",
-    "unchecked": "Nachrichten von deinen anderen Agenten kommen hier ungeprüft an.",
+    "ended": "{agent} wurde beendet. Sie können diese Regeln weiterhin prüfen.",
+    "unchecked": "Nachrichten von Ihren anderen Agenten kommen hier ungeprüft an.",
     "kind": "Regelart",
     "text": "Regeltext",
     "done": "Fertig",
@@ -319,7 +319,7 @@
     "undo": "Rückgängig",
     "undoFailed": "Das Speichern konnte nicht rückgängig gemacht werden.",
     "sourceFailed": "Der zitierte Beitrag konnte nicht geladen werden.",
-    "turnTitle": "Du an {agent}",
+    "turnTitle": "Sie an {agent}",
     "agent": "Dieser Agent",
     "always": "Immer",
     "never": "Nie",
@@ -330,35 +330,46 @@
     "project": "Dieses Projekt",
     "replaces": "Ersetzt: {text}",
     "anton": "Von Anton gelernt",
-    "answerFailed": "Die Entscheidung konnte nicht übernommen werden. Versuche es erneut.",
+    "answerFailed": "Die Entscheidung konnte nicht übernommen werden. Versuchen Sie es erneut.",
     "reach": "Neue Claude-, Codex- und Anton-Agenten werden dies befolgen.",
-    "tooLong": "Kürze die Regel auf höchstens 2.048 Zeichen.",
-    "memoryOff": "Memory ist ausgeschaltet. Aktiviere es in den Einstellungen, um diese Regel zu speichern.",
-    "slotChanged": "Der gespeicherte Eintrag hat sich geändert. Prüfe ihn in Erinnerungen, bevor du es erneut versuchst.",
-    "slotUnreadable": "Die Speicherdatei konnte nicht gelesen werden. Prüfe die Datei und versuche es erneut.",
-    "publishFailed": "Die Speicherdatei konnte nicht geschrieben werden. Prüfe die Schreibrechte und versuche es erneut.",
-    "publishPending": "Deine Entscheidung wartet darauf, gespeichert zu werden. Versuche es erneut, um sie zu speichern.",
-    "replacementChanged": "Die zu ersetzende Regel hat sich geändert. Prüfe die Karte vor dem Speichern erneut.",
-    "readOnlyScope": "Neue Agenten können nur in diesem Projekt gespeicherte Lektionen lesen. Wähle die globale Lektion ab, um fortzufahren."
+    "tooLong": "Kürzen Sie die Regel auf höchstens 2.048 Zeichen.",
+    "memoryOff": "Memory ist ausgeschaltet. Aktivieren Sie es in den Einstellungen, um diese Regel zu speichern.",
+    "slotChanged": "Der gespeicherte Eintrag hat sich geändert. Prüfen Sie ihn in Erinnerungen, bevor Sie es erneut versuchen.",
+    "slotUnreadable": "Die Speicherdatei konnte nicht gelesen werden. Prüfen Sie die Datei und versuchen Sie es erneut.",
+    "publishFailed": "Die Speicherdatei konnte nicht geschrieben werden. Prüfen Sie die Schreibrechte und versuchen Sie es erneut.",
+    "publishPending": "Ihre Entscheidung wartet darauf, gespeichert zu werden. Versuchen Sie es erneut, um sie zu speichern.",
+    "replacementChanged": "Die zu ersetzende Regel hat sich geändert. Prüfen Sie die Karte vor dem Speichern erneut.",
+    "readOnlyScope": "Neue Agenten können nur in diesem Projekt gespeicherte Lektionen lesen. Wählen Sie die globale Lektion ab, um fortzufahren."
   },
   "memoryChange": {
-    "pending": "Eine andere Speicheränderung wird noch gespeichert. Versuche es danach erneut.",
+    "pending": "Eine andere Speicheränderung wird noch gespeichert. Versuchen Sie es danach erneut.",
     "retryRevert": "Zurücksetzen erneut versuchen",
     "title": {
-      "rules": "Deine Regeln wurden außerhalb von Cowork geändert",
-      "lessons": "Deine Lektionen wurden außerhalb von Cowork geändert",
-      "profile": "Dein Profil wurde außerhalb von Cowork geändert"
+      "rules": "Ihre Regeln wurden außerhalb von Cowork geändert",
+      "lessons": "Ihre Lektionen wurden außerhalb von Cowork geändert",
+      "profile": "Ihr Profil wurde außerhalb von Cowork geändert"
     },
     "slot": {
       "rules": "Regeln",
       "lessons": "Lektionen",
       "profile": "Profil"
     },
+    "standardTitle": {
+      "coding": "Ihre Coding-Standards wurden außerhalb von Cowork geändert",
+      "writing": "Ihr Schreibstil wurde außerhalb von Cowork geändert",
+      "review": "Ihre Review-Regeln wurden außerhalb von Cowork geändert"
+    },
+    "standard": {
+      "coding": "Coding-Standards",
+      "writing": "Schreibstil",
+      "review": "Review-Regeln"
+    },
     "writer": "Ein Programm auf diesem Mac",
     "message": {
-      "project": "{writer} {attribution, select, suspected {hat möglicherweise} other {hat}} in diesem Projekt den Eintrag „{slot}“ geändert ({time}). Behalte die Änderung oder stelle deine letzte Version wieder her.",
-      "global": "{writer} {attribution, select, suspected {hat möglicherweise} other {hat}} den globalen Eintrag „{slot}“ geändert ({time}). Behalte die Änderung oder stelle deine letzte Version wieder her.",
-      "managed": "{writer} {attribution, select, suspected {hat möglicherweise} other {hat}} den verwalteten Eintrag „{slot}“ geändert ({time}). Behalte die Änderung, um sie in Cowork zu erfassen."
+      "project": "{writer} {attribution, select, suspected {hat möglicherweise} other {hat}} in diesem Projekt den Eintrag „{slot}“ geändert ({time}). Behalten Sie die Änderung oder stellen Sie Ihre letzte Version wieder her.",
+      "global": "{writer} {attribution, select, suspected {hat möglicherweise} other {hat}} den globalen Eintrag „{slot}“ geändert ({time}). Behalten Sie die Änderung oder stellen Sie Ihre letzte Version wieder her.",
+      "managed": "{writer} {attribution, select, suspected {hat möglicherweise} other {hat}} den verwalteten Eintrag „{slot}“ geändert ({time}). Behalten Sie die Änderung, um sie in Cowork zu erfassen.",
+      "standards": "{writer} {attribution, select, suspected {hat möglicherweise} other {hat}} Ihren Eintrag „{slot}“ geändert ({time}). Behalten Sie die Änderung oder stellen Sie Ihre letzte Version wieder her."
     },
     "see": "Änderung anzeigen",
     "hide": "Änderung ausblenden",
@@ -367,8 +378,8 @@
     "noDifferences": "Diese Version entspricht der Vergleichsversion.",
     "initialSnapshot": "Vergleich mit der ersten erfassten Version.",
     "removed": "Die Datei wurde entfernt.",
-    "revertReached": "Das Zurücksetzen hat die Datei bereits geändert. Versuche das Zurücksetzen erneut, um es abzuschließen.",
-    "changed": "Die Datei wurde erneut geändert. Prüfe die neueste Änderung vor deiner Antwort.",
-    "failed": "Die Antwort konnte nicht gespeichert werden. Versuche es erneut."
+    "revertReached": "Das Zurücksetzen hat die Datei bereits geändert. Versuchen Sie das Zurücksetzen erneut, um es abzuschließen.",
+    "changed": "Die Datei wurde erneut geändert. Prüfen Sie die neueste Änderung vor Ihrer Antwort.",
+    "failed": "Die Antwort konnte nicht gespeichert werden. Versuchen Sie es erneut."
   }
 }

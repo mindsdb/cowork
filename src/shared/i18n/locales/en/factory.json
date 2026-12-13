@@ -25,7 +25,7 @@
     "codexOwn": "Codex · your sign-in",
     "anton": "Anton",
     "claudeOwnPayer": "you pay, on your plan",
-    "claudeMindsHubPayer": "billed to your organization",
+    "claudeMindsHubPayer": "your MindsHub credits",
     "codexMindsHubPayer": "your MindsHub credits",
     "codexOwnPayer": "your ChatGPT plan or key",
     "antonPayer": "MindsHub, or your provider key",
@@ -34,8 +34,7 @@
     "codexMindsHubHelp": "Built on OpenAI's open-source Codex. Uses MindsHub models and your MindsHub credits. Nothing to install.",
     "codexOwnHelp": "Runs your own Codex CLI in a terminal, on your ChatGPT plan or OpenAI key.",
     "antonHelp": "Runs on MindsHub, or on a provider key you set in Settings.",
-    "codexMissing": "The Codex CLI isn't installed on this computer",
-    "claudeWrongOrg": "Claude on MindsHub works only in an organization that has it. Switch to that organization to use it."
+    "codexMissing": "The Codex CLI isn't installed on this computer"
   },
   "notifications": {
     "settings": {
@@ -271,6 +270,20 @@
   },
   "asks": {
     "agentKind": "{agent} · {kind}",
+    "rows": {
+      "waiting": "{count, plural, one {# waiting on you} other {# waiting on you}}",
+      "order": "· errors first, then asks, newest first",
+      "details": "Details",
+      "startOff": "Start is off",
+      "error": "Error",
+      "retry": "Retry"
+    },
+    "details": {
+      "handoff": "Hand-off",
+      "plan": "Plan",
+      "proposal": "Proposal",
+      "refused": "{count, plural, one {# refused} other {# refused}}"
+    },
     "needsYou": "{agent} needs you",
     "needsAnswer": "An ask needs your answer",
     "minute": "About a minute remains for {ask}",
@@ -442,6 +455,17 @@
     "kindsLoading": "Loading kinds of work…",
     "kindsFailed": "Couldn’t load this project’s kinds of work.",
     "editKinds": "Edit for this project",
+    "memoryFolder": "Claude Code memory folder",
+    "memoryFolderDetail": "Claude Code agents in this project load and save auto memory here.",
+    "memoryFolderDefault": "Folder: {path} (the default)",
+    "memoryFolderOwn": "Folder: {path}",
+    "memoryFolderNone": "Folder: each repository’s own (the default)",
+    "memoryFolderChange": "Change folder…",
+    "memoryFolderUseDefault": "Use the default",
+    "memoryFolderLoading": "Loading the memory folder…",
+    "memoryFolderFailed": "Couldn’t load the memory folder.",
+    "memoryFolderChangeFailed": "Couldn’t change the folder. Try again.",
+    "memoryFolderDialogTitle": "Choose this project’s memory folder",
     "extraFolders": {
       "title": "Extra folders",
       "lead": "Every agent in this project can read and write these folders.",
@@ -686,9 +710,11 @@
       "folder_busy": "Another agent is working in this folder. Try again when it finishes.",
       "go_not_found": "Cowork has no Start recorded for this ask.",
       "go_used": "This Start already launched {agent}.",
+      "go_auto_skips_asks": "Auto can’t start Claude on MindsHub until Cowork can confirm this project’s settings allow Inbox asks.",
       "go_auto_own_login": "Auto doesn't start an agent on your own Claude sign-in. Click Start to launch {agent}.",
       "go_unsupported": "This build launches only Claude on your own sign-in in a Cowork tab.",
       "go_unanswered": "Cowork's service didn't answer, so {agent} didn't start.",
+      "sidecar_outdated": "Cowork’s service is older than this app. Quit Cowork and open it again to update it, then start the agent again.",
       "title": "{agent} didn't start",
       "launch_failed": "{agent} didn't start: {reason}.",
       "project_not_found": "This Cowork project no longer exists, so {agent} didn't start.",
@@ -1145,6 +1171,80 @@
       "unnamedUnmarked": "Records Cowork can’t tie to an organization are still on this Mac. Delete all records again to delete them."
     }
   },
+  "standards": {
+    "title": "Standards and learning",
+    "yours": "Your standards",
+    "coding": {
+      "title": "Coding standards",
+      "text": "Build, Review, Debug and PR review load it at every start."
+    },
+    "writing": {
+      "title": "Writing register",
+      "text": "Every agent loads it at every start."
+    },
+    "review": {
+      "title": "Review rules",
+      "text": "Review and PR review load it at every start."
+    },
+    "none": "None. Agents follow their skills only.",
+    "meta": "{source} · {bytes, plural, one {# byte} other {# bytes}}",
+    "source": {
+      "edited": "Edited in Cowork",
+      "outside": "Edited outside Cowork"
+    },
+    "edit": "Edit",
+    "reimport": "Re-import",
+    "import": "Import a file",
+    "editRow": "Edit {name}",
+    "reimportRow": "Re-import {name}",
+    "clearRow": "Clear {name}",
+    "importRow": "Import a file into {name}",
+    "clear": {
+      "button": "Clear",
+      "title": "Clear {name}?",
+      "body": "Agents stop loading it at their next start. Its earlier versions stay in its history.",
+      "confirm": "Clear"
+    },
+    "tooLarge": "This file is {bytes, number} bytes. Agents load at most {limit, number}. Shorten it, or split it across Coding standards and Review rules.",
+    "pending": "Cowork is still publishing an earlier change. Try again in a moment.",
+    "failed": "Couldn’t save. Try again.",
+    "overCap": "The file on disk is over the size agents load, so they load its newest version that fits.",
+    "unreadable": "The file in Cowork’s standards folder is a link or not a regular file, so agents load the last version saved here. Saving replaces it.",
+    "folderUnusable": "Cowork’s standards folder is a link or not a folder. Remove it, then save again.",
+    "notUtf8": "This file isn’t UTF-8 text. Save it as UTF-8, then import it again.",
+    "emptyFile": "This file holds no text, so nothing changed.",
+    "loading": "Loading…",
+    "readFailed": "Couldn’t load your standards.",
+    "retry": "Retry",
+    "learn": {
+      "title": "What agents learn",
+      "save": "Save what agents learn",
+      "claudeCode": "Claude Code also keeps its own auto memory. Turn that off with /memory in Claude Code."
+    },
+    "folder": {
+      "title": "Claude Code memory folder",
+      "text": "Claude Code agents load and save auto memory here, in every Project that doesn’t name its own.",
+      "none": "Each repository’s own",
+      "choose": "Choose",
+      "clear": "Clear",
+      "dialogTitle": "Choose Claude Code’s memory folder",
+      "readFailed": "Couldn’t load the folder.",
+      "refused": {
+        "invalid": "Pick a folder on this computer.",
+        "private": "Pick a folder outside Cowork’s own data.",
+        "overlapsCode": "Pick a folder outside your repositories and your agents’ settings, since agents save memory files there without asking."
+      }
+    },
+    "dialog": {
+      "editTitle": "Edit {name}",
+      "reimportTitle": "Re-import {name}",
+      "reimportLead": "{file} replaces what agents load now. Nothing changes until you save.",
+      "now": "What agents load now",
+      "cancel": "Cancel",
+      "save": "Save",
+      "saving": "Saving…"
+    }
+  },
   "workPicks": {
     "kindsTitle": "Kinds of work",
     "defaultsTitle": "Your default picks",
@@ -1238,5 +1338,12 @@
     "pasteConfigReplace": "Replace {keys} in {file} with these lines.",
     "pasteRules": "Paste this into {file} so Codex stops asking before these Git commands.",
     "runConfig": "Run this in Claude Code to set only the default mode."
+  },
+  "mindsHubLaunch": {
+    "title": "Claude · MindsHub couldn’t start",
+    "costPending": "Claude · MindsHub will be available when Cowork can record the model and cost of each request.",
+    "nothingRan": "No agent started. No key was put in the terminal.",
+    "updateDesktop": "Update the Cowork desktop app to start Claude on MindsHub.",
+    "ownSignIn": "Use your own sign-in"
   }
 }

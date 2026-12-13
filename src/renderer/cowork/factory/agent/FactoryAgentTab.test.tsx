@@ -76,6 +76,7 @@ import { agent, ask, minutesAgo, workItem, snapshot, workItemUuid } from '../inb
 import type { InboxSnapshot } from '../inbox/inboxModel';
 import { createSendQueueStore, SendQueueStoreProvider } from '../queue/sendQueueStore';
 import { FactoryAgentTab } from './FactoryAgentTab';
+import { closeDetails, openDetails } from '../asks/askRowsTesting';
 import { agentFolderLine, agentTopLine } from './agentPage';
 
 const AGENT: HostedAgentInfo = {
@@ -185,7 +186,7 @@ describe('an agent in the workspace', () => {
       { ...gate, ask_id: 'closed', state: 'answered' as const, summary: 'Closed sign-off' }];
     const answer = vi.fn().mockResolvedValue(undefined);
     render(<FactoryAgentTab {...props} inbox={{ ...loaded, asks, answer }} receipt={AGENT} section="terminal" />);
-    expect(await screen.findByText('Check the parser.')).toBeVisible();
+    expect(await screen.findByRole('group', { name: /Check the parser\.$/ })).toBeVisible();
     for (const summary of ['Other agent', 'Other project', 'Other work item', 'Closed sign-off']) {
       expect(screen.queryByText(summary)).toBeNull();
     }
@@ -201,9 +202,10 @@ describe('an agent in the workspace', () => {
     const asks = [question, { ...question, ask_id: 'other-agent', session_id: OTHER.sessionId, summary: 'Other agent' }];
     const onOpenPage = vi.fn();
     render(<FactoryAgentTab {...props} inbox={{ ...loaded, asks }} receipt={AGENT} section="terminal" onOpenPage={onOpenPage} />);
-    expect(await screen.findByRole('heading', { name: 'Ship both together?' })).toBeVisible();
+    expect(await screen.findByRole('group', { name: /Ship both together\?$/ })).toBeVisible();
     expect(screen.queryByText('Other agent')).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Open the finding' }));
+    const details = await openDetails(/Ship both together\?$/);
+    await userEvent.click(details.getByRole('button', { name: 'Open the finding' }));
     expect(onOpenPage).toHaveBeenCalledExactlyOnceWith({ id: 'pg_plan', title: 'Release plan', projectId: 'p1', line: 9 }, false);
   });
 
@@ -791,6 +793,18 @@ describe('an agent whose process exited', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Resume' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t resume this agent.');
   });
+
+  it('says to reopen Cowork when a sidecar older than this app answered the Resume, and only then', async () => {
+    launch.resumeAgent.mockResolvedValueOnce({ ok: false, reason: 'relaunch_unanswered_version_mismatch' });
+    await shown({ ...AGENT, launchSeq: 41, running: false, exitCode: 137, resumable: true });
+    await userEvent.click(screen.getByRole('button', { name: 'Resume' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Cowork’s service is older than this app. Quit Cowork and open it again to update it, then start the agent again.');
+
+    launch.resumeAgent.mockResolvedValueOnce({ ok: false, reason: 'relaunch_unanswered_unreadable' });
+    await userEvent.click(screen.getByRole('button', { name: 'Resume' }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t resume this agent.'));
+  });
 });
 
 describe('a restored agent tab', () => {
@@ -850,7 +864,8 @@ describe('a restored agent tab', () => {
     launch.agents.mockResolvedValue([{ ...AGENT, launchSeq: 2 }]);
     output(AGENT.sessionId);
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Working'));
-    expect(terminal.mounts).toBe(2);
+    /* The status line can read Working a render before the restored launch's Terminal mounts. */
+    await waitFor(() => expect(terminal.mounts).toBe(2));
   });
 });
 
@@ -860,7 +875,8 @@ describe("a hosted Claude Code agent's page", () => {
     session_id: AGENT.sessionId, agent_name: 'build-12', work_item_id: AGENT.workItemId, harness: 'claude_code', storeEpoch: 1,
     grant: { type: 'command', command, remember: null, paths: [], hosts: [] }, ...fields,
   });
-  const card = async (command: string) => (await screen.findByText(command)).closest('article')!;
+  /* An open ask's row, found by the command in its line. */
+  const card = async (command: string) => screen.findByRole('group', { name: new RegExp(command.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) });
 
   it('shows its Terminal as its only section, with no Chat or Messages, wherever the link points', async () => {
     for (const section of [undefined, 'chat', 'messages'] as const) {
@@ -918,14 +934,16 @@ describe("a hosted Claude Code agent's page", () => {
     render(<FactoryAgentTab {...props} inbox={{ ...loaded, asks: [own, other], answer }} receipt={AGENT} />);
     const ownCard = await card('touch factory-check.txt');
     expect(screen.queryByText('rm -rf build')).toBeNull();
-    /* The card names the agent as its page does, not by its session name. */
-    expect(within(ownCard).getByRole('button', { name: 'Build · Fix the flaky login test' })).toBeVisible();
     expect(ownCard.compareDocumentPosition(screen.getByTestId('terminal')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     /* The cards' region gives way to the Terminal's least height (agent-page.css). */
     expect(ownCard.closest('.factory-agent-tab__cards')).not.toBeNull();
-    expect(screen.getByText('Or answer in the Terminal below. The first answer counts.')).toBeVisible();
-    /* The Terminal sits right below, so the card offers no Open Terminal. */
+    /* The Terminal sits right below, so the row offers no Open Terminal. */
     expect(screen.queryByRole('button', { name: 'Open Terminal' })).toBeNull();
+    /* Details names the agent as its page does, not by its session name. */
+    const details = await openDetails(/touch factory-check\.txt/);
+    expect(details.getByText('Build · Fix the flaky login test')).toBeVisible();
+    expect(details.getByText('Or answer in the Terminal below. The first answer counts.')).toBeVisible();
+    await closeDetails();
     await userEvent.click(within(ownCard).getByRole('button', { name: /Allow once/ }));
     expect(answer).toHaveBeenCalledOnce();
     expect(answer.mock.calls[0][0]).toBe('own');
@@ -937,10 +955,10 @@ describe("a hosted Claude Code agent's page", () => {
     /* Cowork could not build this permission's grant, so only Claude Code's dialog takes the answer. */
     const bare = permission('bare', '', { grant: null, summary: 'Edit settings.json?' });
     render(<FactoryAgentTab {...props} inbox={{ ...loaded, asks: [question, bare] }} receipt={AGENT} />);
-    const card = (await screen.findByRole('heading', { name: 'Keep it under 300 words?' })).closest('article')!;
+    const card = await screen.findByRole('group', { name: /Keep it under 300 words\?$/ });
     expect(within(card).getByText(/Answer in its terminal/)).toBeVisible();
     expect(within(card).queryByRole('button', { name: 'Yes' })).toBeNull();
-    const bareCard = (await screen.findByText('Edit settings.json?')).closest('article')!;
+    const bareCard = await screen.findByRole('group', { name: /Edit settings\.json\?$/ });
     expect(within(bareCard).getByText(/Answer in its terminal/)).toBeVisible();
     expect(within(bareCard).queryByRole('button', { name: /Allow once/ })).toBeNull();
     expect(screen.queryByText('Or answer in the Terminal below. The first answer counts.')).toBeNull();
@@ -952,10 +970,10 @@ describe("a hosted Claude Code agent's page", () => {
     const otherApprove = { ...approve, ask_id: 'other-approve', session_id: OTHER.sessionId, summary: 'Approve the other draft?',
       questions: [{ ...approve.questions[0], text: 'Approve the other draft?' }] };
     render(<FactoryAgentTab {...props} inbox={{ ...loaded, asks: [approve, otherApprove] }} receipt={AGENT} />);
-    const card = (await screen.findByRole('heading', { name: 'Approve this draft?' })).closest('article')!;
-    expect(within(card).getByRole('button', { name: /Approve/ })).toBeVisible();
-    expect(screen.queryByRole('heading', { name: 'Approve the other draft?' })).toBeNull();
+    const card = await screen.findByRole('group', { name: /Approve this draft\?$/ });
+    expect(screen.queryByRole('group', { name: /Approve the other draft\?/ })).toBeNull();
     expect(card.compareDocumentPosition(screen.getByTestId('terminal')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect((await openDetails(/Approve this draft\?$/)).getByRole('button', { name: /Approve/ })).toBeVisible();
   });
 
   it("puts the notification's ask first among its open cards", async () => {
@@ -973,7 +991,7 @@ describe("a hosted Claude Code agent's page", () => {
     const waiting = permission('waiting', 'touch factory-check.txt', { opened_seq: 9 });
     render(<FactoryAgentTab {...props} inbox={{ ...loaded, asks: [gate, waiting] }} receipt={AGENT} />);
     const prompt = await card('touch factory-check.txt');
-    expect(prompt.compareDocumentPosition(screen.getByText('Check the parser.')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(prompt.compareDocumentPosition(screen.getByRole('group', { name: /Check the parser\.$/ })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('keeps one Terminal, and the focus in it, while a card opens and closes above it', async () => {
@@ -982,7 +1000,7 @@ describe("a hosted Claude Code agent's page", () => {
     screenNode.tabIndex = -1;
     screenNode.focus();
     view.rerender(<FactoryAgentTab {...props} inbox={{ ...loaded, asks: [permission('late', 'touch late.txt')] }} receipt={AGENT} />);
-    expect(await screen.findByText('touch late.txt')).toBeVisible();
+    expect(await screen.findByRole('group', { name: /touch late\.txt/ })).toBeVisible();
     view.rerender(<FactoryAgentTab {...props} receipt={AGENT} />);
     expect(screen.queryByText('touch late.txt')).toBeNull();
     expect(screen.getByTestId('terminal')).toBe(screenNode);
@@ -1108,6 +1126,7 @@ describe("the Terminal's lines", () => {
     ['hooks_untrusted', 'Codex doesn’t trust Cowork’s hooks yet. Trust them in Codex, then start it again.'],
     ['hooks_not_listed', 'Codex’s hooks are still turned off or not loaded. Turn them on in Codex’s config.toml, then start it again.'],
     ['hooks_unread', 'Cowork couldn’t ask Codex whether it trusts Cowork’s hooks. Try again.'],
+    ['relaunch_unanswered_version_mismatch', 'Cowork’s service is older than this app. Quit Cowork and open it again to update it, then start the agent again.'],
   ] as const)('say why Start again waits when main refuses it with %s, and keep it on', async (reason, line) => {
     launch.startAgain.mockResolvedValueOnce({ ok: false, reason });
     await shown({ ...CODEX, trustStep: true });

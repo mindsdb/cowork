@@ -219,7 +219,7 @@ describe('the factory hooks in app.ts', () => {
     const start = source.indexOf('setServerStartedHook(composeStartedHook(');
     const hook = start < 0 ? '' : source.slice(start, source.indexOf('\n));\n', start));
     expect(hook.startsWith(
-      'setServerStartedHook(composeStartedHook(\n  reregisterFactoryAgentTokens,\n  handOffMindsCredentialToStartedSidecar,\n  restoreFactoryAgents,\n',
+      'setServerStartedHook(composeStartedHook(\n  reregisterFactoryAgentTokens,\n  handOffMindsCredentialToStartedSidecar,\n  reregisterFactoryInference,\n  restoreFactoryAgents,\n',
     )).toBe(true);
   });
 

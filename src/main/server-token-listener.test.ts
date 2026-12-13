@@ -254,6 +254,8 @@ describe('the server token listener', () => {
       ['GET', 'sessions/s1/submitted-input?launch_seq=1'], ['DELETE', S1_RECORDS],
       ['PUT', 'kind-of-work/refactor?project_id=alpha'], ['DELETE', 'kind-of-work/docs'],
       ['POST', 'kind-of-work/refactor/reset'], ['PUT', 'default-picks/claude_code'], ['DELETE', 'default-picks/codex'],
+      ['PUT', 'standards/coding'], ['DELETE', 'standards/review'], ['PUT', 'memory-folder'],
+      ['DELETE', 'memory-folder?project_id=alpha'],
       ['PUT', 'projects/p1/extra-folders'],
     ])('attests %s %s for the document’s account alone', (method, path) => {
       const { guard, main, subframe } = guardedFrames();
@@ -291,15 +293,20 @@ describe('the server token listener', () => {
     });
 
     /* Delete all goes from desktop main, which marks the other stores once
-       it answers, so the window's own request never carries the assertion. */
+       it answers, so the window's own request never carries the assertion.
+       Neither do Settings' reads of the standards and the memory folder,
+       which the document's store answers. */
     it.each([
       ['DELETE', 'records'], ['DELETE', 'sessions/s1'], ['DELETE', S1_RECORDS + '/extra'],
       ['GET', S1_RECORDS], ['POST', S1_RECORDS],
+      ['PUT', 'standards/style'], ['DELETE', 'standards'], ['POST', 'standards/coding'], ['PUT', 'memory-folder/extra'],
+      ['GET', 'standards'], ['GET', 'standards/coding'], ['GET', 'memory-folder'], ['GET', 'memory-folder?project_id=alpha'],
       ['GET', 'projects/p1/extra-folders'], ['PUT', 'projects/p1/extra-folders/more'], ['PUT', 'projects/p1/connections'],
     ])('does not attest %s %s', (method, path) => {
       const { guard, main } = guardedFrames();
       const listener = listenerWith({
         guard, viteDevPort, viteProxyPort: SERVER_PORT,
+        libraryDocumentScope: () => () => true,
         factoryLaunchDocumentScope: () => () => true,
         factoryEditScope: () => ({ owner: 'a', orgId: 'org', storeRoot: '/store' }),
         canEditFactoryStore: () => true,
@@ -432,7 +439,7 @@ describe('the server token listener', () => {
     expect(patch()).toEqual([withToken(TOKEN)]);
   });
 
-  it.each(['library/pages', 'kind-of-work', 'default-picks/', 'kind-of-work/prefill'])(
+  it.each(['library/pages', 'kind-of-work', 'default-picks/', 'kind-of-work/prefill', 'standards', 'memory-folder?project_id=alpha'])(
     'forwards a read of %s only for its bound document store', (path) => {
       const { guard, main } = guardedFrames();
       const gate = vi.fn<RequestGate>(() => true);

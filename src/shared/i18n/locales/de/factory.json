@@ -25,7 +25,7 @@
     "codexOwn": "Codex · eigene Anmeldung",
     "anton": "Anton",
     "claudeOwnPayer": "Sie zahlen über Ihren Tarif",
-    "claudeMindsHubPayer": "Abrechnung über Ihre Organisation",
+    "claudeMindsHubPayer": "Ihr MindsHub-Guthaben",
     "codexMindsHubPayer": "Ihr MindsHub-Guthaben",
     "codexOwnPayer": "Ihr ChatGPT-Tarif oder Ihr API-Schlüssel",
     "antonPayer": "MindsHub oder Ihr Anbieterschlüssel",
@@ -34,8 +34,7 @@
     "codexMindsHubHelp": "Basiert auf Codex, der Open-Source-Software von OpenAI. Nutzt die Modelle von MindsHub und Ihr MindsHub-Guthaben. Keine Installation erforderlich.",
     "codexOwnHelp": "Führt Ihre Codex-CLI mit Ihrem ChatGPT-Tarif oder Ihrem OpenAI-Schlüssel in einem Terminal aus.",
     "antonHelp": "Läuft über MindsHub oder mit einem Anbieterschlüssel, den Sie in den Einstellungen hinterlegt haben.",
-    "codexMissing": "Die Codex-CLI ist auf diesem Computer nicht installiert",
-    "claudeWrongOrg": "Claude über MindsHub funktioniert nur in einer Organisation, die darüber verfügt. Wechseln Sie dafür zu dieser Organisation."
+    "codexMissing": "Die Codex-CLI ist auf diesem Computer nicht installiert"
   },
   "notifications": {
     "settings": {
@@ -270,6 +269,20 @@
     "openAriaLabel": "{name} öffnen"
   },
   "asks": {
+    "rows": {
+      "waiting": "{count, plural, one {# wartet auf Sie} other {# warten auf Sie}}",
+      "order": "· Fehler zuerst, dann Fragen, neueste zuerst",
+      "details": "Details",
+      "startOff": "Start ist aus",
+      "error": "Fehler",
+      "retry": "Erneut versuchen"
+    },
+    "details": {
+      "handoff": "Übergabe",
+      "plan": "Plan",
+      "proposal": "Vorschlag",
+      "refused": "{count, plural, one {# abgelehnt} other {# abgelehnt}}"
+    },
     "agentKind": "{agent} · {kind}",
     "needsYou": "{agent} braucht Sie",
     "needsAnswer": "Eine Anfrage wartet auf Ihre Antwort",
@@ -442,6 +455,17 @@
     "kindsLoading": "Arbeitsarten werden geladen…",
     "kindsFailed": "Die Arbeitsarten dieses Projekts konnten nicht geladen werden.",
     "editKinds": "Für dieses Projekt bearbeiten",
+    "memoryFolder": "Gedächtnisordner von Claude Code",
+    "memoryFolderDetail": "Claude-Code-Agenten in diesem Projekt laden und speichern hier ihr automatisches Gedächtnis.",
+    "memoryFolderDefault": "Ordner: {path} (Standard)",
+    "memoryFolderOwn": "Ordner: {path}",
+    "memoryFolderNone": "Ordner: der eigene jedes Repositorys (Standard)",
+    "memoryFolderChange": "Ordner ändern…",
+    "memoryFolderUseDefault": "Standard verwenden",
+    "memoryFolderLoading": "Gedächtnisordner wird geladen…",
+    "memoryFolderFailed": "Der Gedächtnisordner konnte nicht geladen werden.",
+    "memoryFolderChangeFailed": "Der Ordner konnte nicht geändert werden. Versuchen Sie es noch einmal.",
+    "memoryFolderDialogTitle": "Gedächtnisordner dieses Projekts auswählen",
     "extraFolders": {
       "title": "Zusätzliche Ordner",
       "lead": "Jeder Agent in diesem Projekt kann diese Ordner lesen und schreiben.",
@@ -686,9 +710,11 @@
       "folder_busy": "Ein anderer Agent arbeitet in diesem Ordner. Versuchen Sie es erneut, wenn er fertig ist.",
       "go_not_found": "Cowork hat für diese Frage keinen Start gespeichert.",
       "go_used": "Dieser Start hat {agent} bereits gestartet.",
+      "go_auto_skips_asks": "Auto kann Claude über MindsHub erst starten, wenn Cowork bestätigen kann, dass die Projekteinstellungen Rückfragen im Posteingang erlauben.",
       "go_auto_own_login": "Auto startet keinen Agenten mit Ihrer eigenen Claude-Anmeldung. Klicken Sie auf „Starten“, um {agent} zu starten.",
       "go_unsupported": "Dieser Build startet nur Claude mit Ihrer eigenen Anmeldung in einem Cowork-Tab.",
       "go_unanswered": "Der Dienst von Cowork hat nicht geantwortet, daher ist {agent} nicht gestartet.",
+      "sidecar_outdated": "Der Dienst von Cowork ist älter als diese App. Beenden Sie Cowork und öffnen Sie es erneut, um ihn zu aktualisieren, und starten Sie den Agenten dann erneut.",
       "title": "{agent} ist nicht gestartet",
       "launch_failed": "{agent} ist nicht gestartet: {reason}.",
       "project_not_found": "Dieses Cowork-Projekt gibt es nicht mehr, daher ist {agent} nicht gestartet.",
@@ -1145,6 +1171,80 @@
       "unnamedUnmarked": "Auf diesem Mac sind noch Einträge, die Cowork keiner Organisation zuordnen kann. Löschen Sie erneut alle Einträge, um sie zu löschen."
     }
   },
+  "standards": {
+    "title": "Standards und Lernen",
+    "yours": "Ihre Standards",
+    "coding": {
+      "title": "Coding-Standards",
+      "text": "Build, Review, Debug und PR-Review laden sie bei jedem Start."
+    },
+    "writing": {
+      "title": "Schreibstil",
+      "text": "Jeder Agent lädt ihn bei jedem Start."
+    },
+    "review": {
+      "title": "Review-Regeln",
+      "text": "Review und PR-Review laden sie bei jedem Start."
+    },
+    "none": "Keine. Agenten folgen nur ihren Skills.",
+    "meta": "{source} · {bytes, plural, one {# Byte} other {# Bytes}}",
+    "source": {
+      "edited": "In Cowork bearbeitet",
+      "outside": "Außerhalb von Cowork bearbeitet"
+    },
+    "edit": "Bearbeiten",
+    "reimport": "Neu importieren",
+    "import": "Datei importieren",
+    "editRow": "{name} bearbeiten",
+    "reimportRow": "{name} neu importieren",
+    "clearRow": "{name} leeren",
+    "importRow": "Datei in {name} importieren",
+    "clear": {
+      "button": "Leeren",
+      "title": "{name} leeren?",
+      "body": "Agenten laden diesen Standard ab ihrem nächsten Start nicht mehr. Die früheren Versionen bleiben im Verlauf.",
+      "confirm": "Leeren"
+    },
+    "tooLarge": "Diese Datei hat {bytes, number} Bytes. Agenten laden höchstens {limit, number}. Kürzen Sie sie, oder teilen Sie sie auf Coding-Standards und Review-Regeln auf.",
+    "pending": "Cowork veröffentlicht noch eine frühere Änderung. Versuchen Sie es gleich noch einmal.",
+    "failed": "Speichern fehlgeschlagen. Versuchen Sie es noch einmal.",
+    "overCap": "Die Datei auf der Festplatte ist größer, als Agenten laden. Sie laden daher ihre neueste Version, die passt.",
+    "unreadable": "Die Datei im Standards-Ordner von Cowork ist ein Link oder keine reguläre Datei. Agenten laden daher die zuletzt hier gespeicherte Version. Speichern ersetzt die Datei.",
+    "folderUnusable": "Der Standards-Ordner von Cowork ist ein Link oder kein Ordner. Entfernen Sie ihn und speichern Sie dann erneut.",
+    "notUtf8": "Diese Datei ist kein UTF-8-Text. Speichern Sie sie als UTF-8 und importieren Sie sie dann erneut.",
+    "emptyFile": "Diese Datei enthält keinen Text, daher hat sich nichts geändert.",
+    "loading": "Wird geladen…",
+    "readFailed": "Ihre Standards konnten nicht geladen werden.",
+    "retry": "Erneut versuchen",
+    "learn": {
+      "title": "Was Agenten lernen",
+      "save": "Speichern, was Agenten lernen",
+      "claudeCode": "Claude Code führt zusätzlich ein eigenes automatisches Gedächtnis. Schalten Sie es in Claude Code mit /memory aus."
+    },
+    "folder": {
+      "title": "Gedächtnisordner von Claude Code",
+      "text": "Claude-Code-Agenten laden und speichern hier ihr automatisches Gedächtnis, in jedem Projekt, das keinen eigenen Ordner nennt.",
+      "none": "Der eigene jedes Repositorys",
+      "choose": "Auswählen",
+      "clear": "Leeren",
+      "dialogTitle": "Gedächtnisordner von Claude Code auswählen",
+      "readFailed": "Der Ordner konnte nicht geladen werden.",
+      "refused": {
+        "invalid": "Wählen Sie einen Ordner auf diesem Computer.",
+        "private": "Wählen Sie einen Ordner außerhalb der Daten von Cowork.",
+        "overlapsCode": "Wählen Sie einen Ordner außerhalb Ihrer Repositorys und der Einstellungen Ihrer Agenten, denn Agenten speichern dort Gedächtnisdateien, ohne zu fragen."
+      }
+    },
+    "dialog": {
+      "editTitle": "{name} bearbeiten",
+      "reimportTitle": "{name} neu importieren",
+      "reimportLead": "{file} ersetzt, was Agenten jetzt laden. Bis Sie speichern, ändert sich nichts.",
+      "now": "Was Agenten jetzt laden",
+      "cancel": "Abbrechen",
+      "save": "Speichern",
+      "saving": "Wird gespeichert…"
+    }
+  },
   "workPicks": {
     "kindsTitle": "Arbeitsarten",
     "defaultsTitle": "Ihre Standardauswahl",
@@ -1238,5 +1338,12 @@
     "pasteConfigReplace": "Ersetzen Sie {keys} in {file} durch diese Zeilen.",
     "pasteRules": "Fügen Sie dies in {file} ein, damit Codex vor diesen Git-Befehlen nicht mehr fragt.",
     "runConfig": "Führen Sie dies in Claude Code aus, um nur den Standardmodus festzulegen."
+  },
+  "mindsHubLaunch": {
+    "title": "Claude · MindsHub konnte nicht starten",
+    "costPending": "Claude · MindsHub ist verfügbar, sobald Cowork das Modell und die Kosten jeder Anfrage erfassen kann.",
+    "nothingRan": "Es wurde kein Agent gestartet. Es wurde kein Schlüssel im Terminal hinterlegt.",
+    "updateDesktop": "Aktualisiere die Cowork-Desktop-App, um Claude über MindsHub zu starten.",
+    "ownSignIn": "Eigene Anmeldung verwenden"
   }
 }
