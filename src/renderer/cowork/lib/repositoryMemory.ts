@@ -4,10 +4,12 @@
  * cowork-server serves both routes under its Factory router. A server without
  * them answers the read with a 404, which means it keeps no repository facts.
  */
-import { FACTORY_REPOSITORY_FACT_REMOVE_PATH, FACTORY_REPOSITORY_MEMORY_PATH } from '../../../shared/factory-contract';
+import {
+  FACTORY_REPOSITORY_FACT_REMOVE_PATH, FACTORY_REPOSITORY_MEMORY_PATH, FACTORY_SIGNED_IN_ACCOUNT_REQUIRED,
+} from '../../../shared/factory-contract';
 import { authFetch, BASE } from '../api';
 import { underBase } from '../factory/contractRoute';
-import { readFactoryRoute } from '../factory/factoryRead';
+import { type FactoryRead, FactoryReadFailed, readFactoryRoute } from '../factory/factoryRead';
 import { MalformedBody, oneOf, record, text } from '../factory/health/parseHelpers';
 
 /* Relative to BASE, as readFactoryRoute takes them. */
@@ -24,7 +26,9 @@ export interface RepositoryFactSource {
   work_item_id: string | null;
   work_item_title: string | null;
   session_id: string | null;
-  /** An ISO time; null for a fact written into the file outside Cowork, which has no record of when. */
+  /** An ISO time: when Cowork saved the fact, or for a line added outside Cowork, the time of the first
+      version in the newest unbroken run of versions that reached the file and hold the line. Null while the
+      newest such version lacks it. */
   at: string | null;
   command: string | null;
   saved_by: FactSavedBy;
@@ -44,6 +48,10 @@ export interface RepositoryMemory {
   name: string;
   version: number | null;
   facts: RepositoryFact[];
+  /** Whether the sidecar couldn't read the repository's facts file, as when
+      it isn't UTF-8. Its facts are then unknown, not none, and `facts` is
+      empty. */
+  unreadable: boolean;
 }
 
 function textOrNull(value: unknown): string | null {
@@ -79,22 +87,37 @@ function parseFact(value: unknown): RepositoryFact {
 export function parseRepositoryMemory(body: unknown): RepositoryMemory[] {
   return list(record(body).repositories).map(value => {
     const repository = record(value);
-    const { version } = repository;
+    const { version, unreadable } = repository;
     if (version !== null && !Number.isInteger(version)) throw new MalformedBody();
+    if (typeof unreadable !== 'boolean') throw new MalformedBody();
     return {
       key: text(repository.key),
       name: text(repository.name),
       version: version as number | null,
       facts: list(repository.facts).map(parseFact),
+      unreadable,
     };
   });
 }
 
-/** Every repository the sidecar keeps facts for; none from a sidecar without the route. */
-export async function fetchRepositoryMemory(signal: AbortSignal): Promise<RepositoryMemory[]> {
-  const result = await readFactoryRoute(REPOSITORY_MEMORY_PATH, signal);
-  if (result.kind === 'missing') return [];
-  return parseRepositoryMemory(result.body);
+/** What the facts read found: every repository the sidecar keeps facts for, or `signedOut` when the sidecar
+    has no signed-in account to read them for. */
+export type RepositoryMemoryRead = { kind: 'read'; repositories: RepositoryMemory[] } | { kind: 'signedOut' };
+
+/** Reads the facts; a sidecar without the route keeps none. The sidecar decides who is signed in, since it
+    keeps the account through a network failure that drops the desktop's access token, so its 401
+    `signed_in_account_required` reads as `signedOut`. Any other refusal throws. */
+export async function fetchRepositoryMemory(signal: AbortSignal): Promise<RepositoryMemoryRead> {
+  let result: FactoryRead;
+  try {
+    result = await readFactoryRoute(REPOSITORY_MEMORY_PATH, signal);
+  } catch (error) {
+    if (error instanceof FactoryReadFailed && error.status === 401
+      && error.detail === FACTORY_SIGNED_IN_ACCOUNT_REQUIRED) return { kind: 'signedOut' };
+    throw error;
+  }
+  if (result.kind === 'missing') return { kind: 'read', repositories: [] };
+  return { kind: 'read', repositories: parseRepositoryMemory(result.body) };
 }
 
 /** Removes one fact from a repository's lessons and returns the file's new version. */

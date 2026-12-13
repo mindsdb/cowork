@@ -4,7 +4,8 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { authFetch } from '../../api';
 import { ask, minutesAgo } from '../inbox/inboxFixtures';
 import { RuleCard } from './RuleCard';
-import type { RuleItem } from './types';
+import type { AskAnswer, RuleItem } from './types';
+import { postFactoryAnswer } from './useFactoryAsks';
 
 vi.mock('../../api', () => ({ authFetch: vi.fn(), BASE: 'http://localhost/api/v1' }));
 afterEach(() => { vi.resetAllMocks(); });
@@ -146,14 +147,47 @@ it('shows a repository fact with the command it came from, and saves an edit of 
   expect(screen.queryByText('Command not recorded')).toBeNull();
   await user.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
   expect(screen.queryByRole('combobox', { name: 'Rule kind' })).toBeNull();
-  await user.clear(screen.getByRole('textbox', { name: 'Rule text' }));
-  await user.type(screen.getByRole('textbox', { name: 'Rule text' }), 'Run uv run pytest -x first.');
+  await user.clear(screen.getByRole('textbox', { name: 'Fact text' }));
+  await user.type(screen.getByRole('textbox', { name: 'Fact text' }), 'Run uv run pytest -x first.');
   await user.click(screen.getByRole('checkbox', { name: 'Use a retry limit.' }));
   await user.click(screen.getByRole('button', { name: 'Save selected' }));
   expect(view.onAnswer).toHaveBeenCalledWith(card.ask_id, { items: [
     { index: 0, decision: 'save', text: 'Run uv run pytest -x first.' },
     { index: 1, decision: 'drop' },
   ] });
+});
+
+/* The sidecar refuses a Save whose facts would run past what memory_read returns, so a fact would hide from
+   every agent. */
+it('explains a Save the sidecar refuses because the facts no longer fit, and keeps the edit', async () => {
+  vi.mocked(authFetch).mockResolvedValue(new Response('{"detail":"repository_facts_full"}', { status: 409 }));
+  const view = { ...props(), onAnswer: vi.fn(async (askId: string, body: AskAnswer) => {
+    if (!('items' in body)) throw new Error('A rule card answers with its items.');
+    await postFactoryAnswer(askId, body, new AbortController().signal);
+  }) };
+  const user = userEvent.setup();
+  render(<RuleCard {...view} ask={{ ...card, rules: [fact] }} />);
+  await user.click(screen.getByRole('button', { name: 'Edit' }));
+  await user.type(screen.getByRole('textbox', { name: 'Fact text' }), ' Then run make lint.');
+  await user.click(screen.getByRole('button', { name: 'Save selected' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'These facts no longer fit in what agents read. Remove a fact in Memories, or shorten your edit.');
+  expect(screen.getByRole('textbox', { name: 'Fact text' })).toHaveValue(`${fact.text} Then run make lint.`);
+  expect(screen.getByRole('button', { name: 'Save selected' })).toBeEnabled();
+});
+
+it('names the owner of a fact\'s repository when another shares its name, and titles it with the full key', () => {
+  const fork: RuleItem = { ...fact, repo: 'github.com/alice/cowork-server', text: 'Lint with make lint.' };
+  const view = render(<RuleCard {...props()} ask={{ ...card, rules: [fact, fork] }} />);
+  expect(screen.getByText('Repository · mindsdb/cowork-server')).toHaveAttribute('title', 'github.com/mindsdb/cowork-server');
+  expect(screen.getByText('Repository · alice/cowork-server')).toHaveAttribute('title', 'github.com/alice/cowork-server');
+  view.unmount();
+  const alone = render(<RuleCard {...props()} ask={{ ...card, rules: [fork] }} />);
+  expect(screen.getByText('Repository · cowork-server')).toHaveAttribute('title', 'github.com/alice/cowork-server');
+  alone.unmount();
+  // A repository the page lists beside the card counts too.
+  render(<RuleCard {...props()} ask={{ ...card, rules: [fork] }} repositoryKeys={['github.com/mindsdb/cowork-server']} />);
+  expect(screen.getByText('Repository · alice/cowork-server')).toBeVisible();
 });
 
 it('draws the code spans in a fact as chips, and edits the text as written', async () => {
@@ -163,7 +197,18 @@ it('draws the code spans in a fact as chips, and edits the text as written', asy
   expect(screen.getByText('docker', { selector: 'code.inline-code-chip' })).toBeVisible();
   expect(screen.queryByText(/`/)).toBeNull();
   await user.click(screen.getByRole('button', { name: 'Edit' }));
-  expect(screen.getByRole('textbox', { name: 'Rule text' })).toHaveValue('Run `make test`; the suite needs `docker` up.');
+  expect(screen.getByRole('textbox', { name: 'Fact text' })).toHaveValue('Run `make test`; the suite needs `docker` up.');
+});
+
+it('draws a replacing fact with chips, and strikes the fact it replaces whole', () => {
+  const { container } = render(<RuleCard {...props()} ask={{ ...card, rules: [{ ...fact,
+    text: 'Run `make test-fast` first.', replaces: 'Run `make test` first.' }] }} />);
+  expect(screen.getByText('make test-fast', { selector: 'code.inline-code-chip' })).toBeVisible();
+  const replaces = container.querySelector<HTMLElement>('.factory-rule-item__replaces')!;
+  expect(replaces).toHaveTextContent('Replaces: Run make test first.');
+  expect(within(replaces).getByText('make test', { selector: 'del code.inline-code-chip' })).toBeVisible();
+  expect(container.querySelector('ins')).toBeNull();
+  expect(screen.queryByText(/`/)).toBeNull();
 });
 
 it('keeps backticks in a rule as typed', () => {
@@ -220,6 +265,26 @@ it('counts rules and facts apart in the heading, and names the commands in the c
   expect(screen.getByRole('heading', { name: 'Build wants to remember 1 fact' })).toBeVisible();
   // Nothing was typed for a fact-only card: its context names only the commands.
   expect(screen.getByText('from the commands it ran · blocks nothing')).toBeVisible();
+});
+
+it('names a card with facts by what it holds: Open Memories, what it wants to remember, and Fact text', async () => {
+  const view = props();
+  const user = userEvent.setup();
+  render(<RuleCard {...view} ask={{ ...card, rules: [fact, rule] }} />);
+  expect(screen.queryByRole('button', { name: 'Edit rules in Memories' })).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Open Memories' }));
+  expect(view.onOpenMemories).toHaveBeenCalledOnce();
+  expect(screen.getByText('Build has ended. You can still review what it wants to remember.')).toBeVisible();
+  expect(screen.queryByText(/these rules/)).toBeNull();
+  await user.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
+  const input = screen.getByRole('textbox', { name: 'Fact text' });
+  fireEvent.change(input, { target: { value: '' } });
+  expect(screen.getByRole('checkbox', { name: 'Fact text' })).toBeChecked();
+  fireEvent.change(input, { target: { value: 'x'.repeat(2049) } });
+  expect(screen.getByRole('alert')).toHaveTextContent('Shorten the fact to 2,048 characters or fewer.');
+  // The rule beside the fact keeps its own label.
+  await user.click(screen.getByRole('button', { name: 'Edit' }));
+  expect(screen.getByRole('textbox', { name: 'Rule text' })).toBeVisible();
 });
 
 it('counts lessons apart from rules on the heading and the receipt', () => {

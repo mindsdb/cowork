@@ -49,4 +49,3 @@
 .factory-rule-card .factory-rule-item__command {
   display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 7px 0 0; font-size: 12px; color: var(--ink-3);
 }
-.factory-rule-item__command .inline-code-chip { white-space: normal; overflow-wrap: anywhere; }

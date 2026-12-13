@@ -75,6 +75,12 @@ export function dueDayLabel(t: Translate, due: string, now: number, locale: stri
   return date.toLocaleDateString(locale, { month: 'short', day: 'numeric' });
 }
 
+/* "2 rules to review", "1 lesson to review" or "2 rules and 1 fact to review"; null with nothing to review. */
+export function reviewCountLabel(t: Translate, entry: Pick<InboxEntry, 'reviewCounts'>): string | null {
+  const items = ruleItemsPhrase(t, entry.reviewCounts, currentLocale());
+  return items && t('rules.countItems', { items });
+}
+
 /* A step an agent reported that the catalog doesn't name yet, as words:
    "find_cause" reads "Find cause". */
 export function stepWords(step: string): string {
@@ -83,12 +89,6 @@ export function stepWords(step: string): string {
 
 /* "Build · Plan" from the work item's flow_step and agent_step, or null
    when it has neither. */
-/* "2 rules to review", "1 lesson to review" or "2 rules and 1 fact to review"; null with nothing to review. */
-export function reviewCountLabel(t: Translate, entry: Pick<InboxEntry, 'reviewCounts'>): string | null {
-  const items = ruleItemsPhrase(t, entry.reviewCounts, currentLocale());
-  return items && t('rules.countItems', { items });
-}
-
 export function stepLabel(t: Translate, entry: InboxEntry): string | null {
   const { agent, step } = entry.progress;
   const parts = [agent && t('agents.' + agent), step && t('steps.' + step, { defaultValue: stepWords(step) })];

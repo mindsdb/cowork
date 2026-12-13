@@ -2,7 +2,7 @@ import { describe, expect, expectTypeOf, it } from 'vitest';
 import { MalformedBody } from '../health/parseHelpers';
 import {
   agentProposal, coordinatorRoute, isAntonAsk, isWorkItemCard, optionValue, parseAskProposal, RULE_SCOPES, type AskProposal, type FactoryAsk,
-  type RuleItem,
+  type QuotedRuleItem, type RepositoryFactItem, type RuleItem,
 } from './types';
 import { ask } from '../inbox/inboxFixtures';
 
@@ -222,10 +222,12 @@ describe("a rule card's item", () => {
   it('reads a repository fact: its scope, repository, short name and command, with no quote or kind', () => {
     expect(RULE_SCOPES).toEqual(['global', 'project', 'repository']);
     expectTypeOf<RuleItem['scope']>().toEqualTypeOf<'global' | 'project' | 'repository'>();
-    expectTypeOf<RuleItem['repo']>().toEqualTypeOf<string | null | undefined>();
-    expectTypeOf<RuleItem['repo_name']>().toEqualTypeOf<string | null | undefined>();
-    expectTypeOf<RuleItem['command']>().toEqualTypeOf<string | null | undefined>();
-    expectTypeOf<RuleItem['evidence_seq']>().toEqualTypeOf<number | null | undefined>();
+    expectTypeOf<Extract<RuleItem, { scope: 'repository' }>>().toEqualTypeOf<RepositoryFactItem>();
+    expectTypeOf<RepositoryFactItem['slot']>().toEqualTypeOf<'lessons'>();
+    expectTypeOf<RepositoryFactItem['repo']>().toEqualTypeOf<string>();
+    expectTypeOf<RepositoryFactItem['repo_name']>().toEqualTypeOf<string>();
+    expectTypeOf<RepositoryFactItem['command']>().toEqualTypeOf<string | null | undefined>();
+    expectTypeOf<RepositoryFactItem['evidence_seq']>().toEqualTypeOf<number | null | undefined>();
     const fact = {
       slot: 'lessons', text: 'Run the tests with uv run pytest -x.', rule_kind: null, quote: null, quote_turn_id: null, quote_at: null,
       scope: 'repository', repo: 'github.com/mindsdb/cowork-server', repo_name: 'cowork-server', command: null,
@@ -243,5 +245,9 @@ describe("a rule card's item", () => {
     expect(rule).not.toHaveProperty('repo_name');
     expect(rule).not.toHaveProperty('command');
     expect(rule).not.toHaveProperty('evidence_seq');
+    expectTypeOf<Exclude<RuleItem, { scope: 'repository' }>>().toEqualTypeOf<QuotedRuleItem>();
+    expectTypeOf<QuotedRuleItem['scope']>().toEqualTypeOf<'global' | 'project'>();
+    expectTypeOf<QuotedRuleItem['repo']>().toEqualTypeOf<undefined>();
+    expectTypeOf<QuotedRuleItem['repo_name']>().toEqualTypeOf<undefined>();
   });
 });

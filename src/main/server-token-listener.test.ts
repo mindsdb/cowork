@@ -304,6 +304,8 @@ describe('the server token listener', () => {
       ['PUT', 'standards/style'], ['DELETE', 'standards'], ['POST', 'standards/coding'], ['PUT', 'memory-folder/extra'],
       ['GET', 'standards'], ['GET', 'standards/coding'], ['GET', 'memory-folder'], ['GET', 'memory-folder?project_id=alpha'],
       ['GET', 'projects/p1/extra-folders'], ['PUT', 'projects/p1/extra-folders/more'], ['PUT', 'projects/p1/connections'],
+      ['POST', 'memory/repositories'], ['GET', 'memory/repositories/remove'], ['POST', 'memory/repositories/remove/x'],
+      ['GET', 'memory/repositories/x'],
     ])('does not attest %s %s', (method, path) => {
       const { guard, main } = guardedFrames();
       const listener = listenerWith({

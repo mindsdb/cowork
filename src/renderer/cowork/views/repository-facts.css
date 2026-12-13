@@ -20,17 +20,24 @@
   display: flex; align-items: center; gap: 12px; min-width: 0;
   font: 11.5px/1.5 Inter, sans-serif; color: var(--ink-3);
 }
+/* Top-aligned, so the lead sits on the first line of a command that wraps. */
 .repository-fact__source {
-  flex: 0 1 auto; min-width: 0; display: flex; align-items: center; white-space: nowrap;
+  flex: 0 1 auto; min-width: 0; display: flex; align-items: flex-start; white-space: nowrap;
 }
-/* Only the agent and work item truncate; the time and the command stay whole. */
+/* Only the agent and work item truncate; the time and the command stay whole
+   while they fit. A command longer than the row wraps in its chip and leaves
+   the lead 6em, so the lead still shows how it starts. pre-wrap keeps the
+   space before the first " · ", which starts the line. */
 .repository-fact__lead { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.repository-fact__rest { flex: none; white-space: pre; }
+.repository-fact__rest { flex: none; max-width: 100%; white-space: pre-wrap; }
+.repository-fact__lead + .repository-fact__rest { max-width: calc(100% - 6em); }
 .repository-fact__remove {
   flex: none; padding: 0; border: 0; background: none; cursor: pointer;
   font: 12px Inter, sans-serif; color: var(--accent);
 }
-body[data-theme="dark"] .repository-fact__remove { color: #67E8F9; }
-.repository-fact__remove:disabled { opacity: .5; cursor: default; }
+/* The board draws Remove in this cyan in Normal Dark, which no token holds.
+   Every other dark look, 8-Bit, Custom or a brand's, keeps its own accent. */
+body[data-skin="normal"][data-theme="dark"] .repository-fact__remove { color: #67E8F9; }
+.repository-fact__remove[aria-disabled="true"] { opacity: .5; cursor: default; }
 .repository-facts__empty, .repository-fact__error { padding: 6px 0; font: 12px Inter, sans-serif; color: var(--ink-4); }
 .repository-fact__error { padding: 0; color: var(--danger); }

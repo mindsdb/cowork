@@ -14,6 +14,19 @@ it.each([
   ['an unclosed fence stays as written', 'Quote ` alone.', [{ code: false, text: 'Quote ` alone.' }]],
   ['a fence closed only by a longer run stays as written', 'a `b`` c', [{ code: false, text: 'a `b`` c' }]],
   ['spaces alone are kept', '`  `', [{ code: true, text: '  ' }]],
+  ['an escaped backtick as a backtick', 'Use \\`not code\\` here', [{ code: false, text: 'Use `not code` here' }]],
+  ['an escaped backtick before a span', '\\``make`', [{ code: false, text: '`' }, { code: true, text: 'make' }]],
+  ['an escaped backslash, so the backtick after it opens a span', 'C:\\\\`dir`', [
+    { code: false, text: 'C:\\' }, { code: true, text: 'dir' }]],
+  ['a backslash inside a span as text', '`a\\`b', [{ code: true, text: 'a\\' }, { code: false, text: 'b' }]],
+  ['a backslash before any other character as written', 'C:\\Users\\me', [{ code: false, text: 'C:\\Users\\me' }]],
+  ['a doubled backslash before any other character as written, as in a UNC path',
+    'Mount the share at \\\\build01\\artifacts first.', [
+      { code: false, text: 'Mount the share at \\\\build01\\artifacts first.' }]],
+  ['a doubled backslash at the end as written', 'Ends in \\\\', [{ code: false, text: 'Ends in \\\\' }]],
+  ['three backslashes before a backtick as one backslash and a plain backtick', 'a\\\\\\`b`', [
+    { code: false, text: 'a\\`b`' }]],
+  ['four backslashes before a span as two', '\\\\\\\\`dir`', [{ code: false, text: '\\\\' }, { code: true, text: 'dir' }]],
 ])('splits %s', (_name, line, parts) => {
   expect(codeSpans(line)).toEqual(parts);
 });

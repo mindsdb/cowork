@@ -40,6 +40,11 @@ export const FACTORY_SEARCH_TYPES = ['work_item', 'agent', 'page', 'message'] as
 export const FACTORY_REPOSITORY_MEMORY_PATH = '/api/v1/factory/memory/repositories';
 export const FACTORY_REPOSITORY_FACT_REMOVE_PATH = `${FACTORY_REPOSITORY_MEMORY_PATH}/remove` as const;
 
+/* Mirrored in cowork-server's cowork/factory/start_routes.py. The detail of
+   the 401 a Factory route answers when no signed-in account owns the window,
+   such as the repository facts read while nobody is signed in. */
+export const FACTORY_SIGNED_IN_ACCOUNT_REQUIRED = 'signed_in_account_required';
+
 interface SearchRecord {
   readonly id: string;
   readonly title: string;

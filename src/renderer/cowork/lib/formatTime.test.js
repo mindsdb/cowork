@@ -81,4 +81,9 @@ describe('dayAndTime', () => {
   it('writes an earlier day with its date and time', () => {
     expect(dayAndTime('2026-06-08T11:02:00Z')).toBe('Jun 8, 11:02 AM');
   });
+
+  it('adds the year to a day in another year', () => {
+    expect(dayAndTime('2025-07-03T11:02:00Z')).toBe('Jul 3, 2025, 11:02 AM');
+    expect(dayAndTime('2026-01-01T00:00:00Z')).toBe('Jan 1, 12:00 AM');
+  });
 });

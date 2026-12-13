@@ -7,7 +7,7 @@ vi.mock('../api', () => ({ authFetch: vi.fn(), BASE: 'http://localhost/api/v1' }
 afterEach(() => { vi.resetAllMocks(); });
 
 const source = {
-  agent: 'build-12', work_item_id: 'wi_12', work_item_title: 'Fix the export', session_id: 's-1',
+  agent: 'build-12', work_item_id: '00000012-0000-4000-8000-000000000012', work_item_title: 'Fix the export', session_id: 's-1',
   at: '2026-12-10T15:00:00Z', command: 'uv run pytest -x', saved_by: 'card',
 } as const;
 const body = { repositories: [
@@ -16,8 +16,9 @@ const body = { repositories: [
     { id: 'b'.repeat(64), text: 'Release from staging.', source: {
       agent: null, work_item_id: null, work_item_title: null, session_id: null, at: null, command: null, saved_by: 'outside',
     } },
-  ] },
-  { key: 'github.com/mindsdb/anton', name: 'anton', version: null, facts: [] },
+  ], unreadable: false },
+  { key: 'github.com/mindsdb/anton', name: 'anton', version: null, facts: [], unreadable: false },
+  { key: 'github.com/mindsdb/docs', name: 'docs', version: null, facts: [], unreadable: true },
 ] } satisfies { repositories: RepositoryMemory[] };
 
 describe("the sidecar's repository facts", () => {
@@ -29,6 +30,7 @@ describe("the sidecar's repository facts", () => {
     ['no repositories list', {}],
     ['a repository with no key', { repositories: [{ ...body.repositories[1], key: '' }] }],
     ['a version that is not a whole number', { repositories: [{ ...body.repositories[1], version: 1.5 }] }],
+    ['no word on whether the file was readable', { repositories: [{ ...body.repositories[1], unreadable: undefined }] }],
     ['a fact with no text', { repositories: [{ ...body.repositories[0], facts: [{ id: 'a', text: '', source }] }] }],
     ['a saver the contract never names', { repositories: [{ ...body.repositories[0], facts: [{ id: 'a', text: 'x', source: { ...source, saved_by: 'agent' } }] }] }],
     ['a time that is no text', { repositories: [{ ...body.repositories[0], facts: [{ id: 'a', text: 'x', source: { ...source, at: 7 } }] }] }],
@@ -39,14 +41,28 @@ describe("the sidecar's repository facts", () => {
 
   it('reads the route, and no repositories from a sidecar without it', async () => {
     vi.mocked(authFetch).mockResolvedValueOnce(new Response(JSON.stringify(body)));
-    expect(await fetchRepositoryMemory(new AbortController().signal)).toEqual(body.repositories);
+    expect(await fetchRepositoryMemory(new AbortController().signal)).toEqual({ kind: 'read', repositories: body.repositories });
     expect(authFetch).toHaveBeenCalledWith('http://localhost/api/v1/factory/memory/repositories', expect.anything());
     vi.mocked(authFetch).mockResolvedValueOnce(new Response('{"detail":"Not Found"}', { status: 404 }));
-    expect(await fetchRepositoryMemory(new AbortController().signal)).toEqual([]);
+    expect(await fetchRepositoryMemory(new AbortController().signal)).toEqual({ kind: 'read', repositories: [] });
+  });
+
+  it('reads the sidecar\'s 401 signed_in_account_required as nobody signed in, which is no failure', async () => {
+    vi.mocked(authFetch).mockResolvedValueOnce(new Response('{"detail":"signed_in_account_required"}', { status: 401 }));
+    expect(await fetchRepositoryMemory(new AbortController().signal)).toEqual({ kind: 'signedOut' });
+  });
+
+  it.each([
+    ['another detail', '{"detail":"window_proof_required"}'],
+    ['no detail', '{}'],
+    ['a body that is no JSON', 'Unauthorized'],
+  ])('fails a 401 with %s, rather than reading it as nobody signed in', async (_case, text) => {
+    vi.mocked(authFetch).mockResolvedValueOnce(new Response(text, { status: 401 }));
+    await expect(fetchRepositoryMemory(new AbortController().signal)).rejects.toThrow('401');
   });
 
   it('fails a read the sidecar refuses, rather than showing no facts', async () => {
-    vi.mocked(authFetch).mockResolvedValueOnce(new Response('{}', { status: 500 }));
+    vi.mocked(authFetch).mockResolvedValueOnce(new Response('{"detail":"signed_in_account_required"}', { status: 500 }));
     await expect(fetchRepositoryMemory(new AbortController().signal)).rejects.toThrow('500');
   });
 

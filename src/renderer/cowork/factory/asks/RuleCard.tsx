@@ -11,6 +11,7 @@ import { record, text } from '../health/parseHelpers';
 import { useNow } from '../inbox/useNow';
 import type { AnswerAsk } from '../start/ProposalStart';
 import { askRoute } from './askRoute';
+import { repositoryName } from './repositoryName';
 import { NO_RULE_ITEMS, addRuleItems, ruleItemKind, ruleItemTotal, ruleItemsPhrase } from './ruleItemCounts';
 import { RULE_KINDS, type FactoryAsk, type RuleItem, type RuleKind } from './types';
 import './rule-card.css';
@@ -22,6 +23,10 @@ interface RuleCardProps {
   onAnswer: AnswerAsk;
   onUndo: (askId: string) => Promise<void>;
   onOpenMemories?: () => void;
+  /** The tier keys of the repositories the page lists, such as a work item's.
+      A fact names its repository's owner too when one of these, or another
+      fact's repository, has the same name. */
+  repositoryKeys?: readonly string[];
 }
 
 interface DraftRule {
@@ -98,7 +103,7 @@ function QuotedTurn({ askId, index, rule, agent, onClose }: {
   </Modal>;
 }
 
-export function RuleCard({ ask, agentName, agentEnded, onAnswer, onUndo, onOpenMemories }: RuleCardProps) {
+export function RuleCard({ ask, agentName, agentEnded, onAnswer, onUndo, onOpenMemories, repositoryKeys }: RuleCardProps) {
   const { t, i18n } = useTranslation('factoryInbox');
   const now = useNow();
   const [edits, setEdits] = useState<Record<number, DraftRule>>({});
@@ -109,8 +114,9 @@ export function RuleCard({ ask, agentName, agentEnded, onAnswer, onUndo, onOpenM
   const rules = ask.rules ?? [];
   const agent = agentName || t('rules.agent');
   const draft = rules.map((rule, i) => edits[i] ?? { selected: true, editing: false, text: rule.text, kind: rule.rule_kind });
+  const shownRepositories = [...(repositoryKeys ?? []), ...rules.flatMap(rule => rule.repo ? [rule.repo] : [])];
   const scopeLabel = (rule: RuleItem) => rule.scope === 'repository'
-    ? t('rules.repository', { name: rule.repo_name ?? rule.repo ?? '' }) : t('rules.' + rule.scope);
+    ? t('rules.repository', { name: repositoryName(rule.repo, shownRepositories) }) : t('rules.' + rule.scope);
   const selectedItems = rules.filter(rule => rule.decision === 'save' || rule.decision === 'edit');
   const savedText = selectedItems.map(rule => `${rule.text} (${scopeLabel(rule)})`).join(' · ');
   // The receipt draws each item as the card did: a fact's code spans as chips, a rule as typed.
@@ -151,7 +157,7 @@ export function RuleCard({ ask, agentName, agentEnded, onAnswer, onUndo, onOpenM
     replaced_rule_changed: 'rules.replacementChanged', read_only_scope: 'rules.readOnlyScope',
     memory_off: 'rules.memoryOff', memory_slot_changed: 'rules.slotChanged',
     memory_slot_unreadable: 'rules.slotUnreadable', memory_publication_failed: 'rules.publishFailed',
-    memory_publication_pending: 'rules.publishPending',
+    memory_publication_pending: 'rules.publishPending', repository_facts_full: 'rules.factsFull',
   };
   const failureMessage = (fallback: string) => failure && t(errorKeys[failure] ?? fallback);
   if (ask.state !== 'open') {
@@ -182,48 +188,53 @@ export function RuleCard({ ask, agentName, agentEnded, onAnswer, onUndo, onOpenM
     }}>
       <div className="factory-rule-card__head">
         <h3>{heading}</h3><span>{t(!facts ? 'rules.context' : typed ? 'rules.contextWithFacts' : 'rules.contextFacts')}</span>
-        {onOpenMemories && <button type="button" onClick={onOpenMemories}>{t('rules.memories')}</button>}
+        {/* Memories shows a fact read only, so a card with facts opens the page rather than offering to edit there. */}
+        {onOpenMemories && <button type="button" onClick={onOpenMemories}>{t(facts ? 'rules.openMemories' : 'rules.memories')}</button>}
       </div>
-      {agentEnded && <p>{t('rules.ended', { agent })}</p>}
+      {agentEnded && <p>{t(facts ? 'rules.endedWithFacts' : 'rules.ended', { agent })}</p>}
       {ask.messages_unchecked && <p>{t('rules.unchecked')}</p>}
       {rules.map((rule, i) => {
         const row = draft[i];
         const fact = rule.scope === 'repository';
+        const textLabel = t(fact ? 'rules.factText' : 'rules.text');
         const tooLong = Array.from(row.text.trim()).length > 2048;
-        const changes = rule.replaces ? replacement(rule.replaces, row.text) : null;
+        /* A rule marks each word its replacement changes. A fact draws its code
+           spans as chips instead, so the fact it replaces is struck whole. */
+        const changes = rule.replaces && !fact ? replacement(rule.replaces, row.text) : null;
+        const replaced = changes ? changes.oldParts : rule.replaces ? <del><InlineCode text={rule.replaces} /></del> : null;
         const time = rule.quote_at && new Intl.RelativeTimeFormat(i18n.language, { style: 'short' })
           .format(-Math.max(0, Math.floor((now - Date.parse(rule.quote_at)) / 60_000)), 'minute');
         const label = row.kind ? t('rules.' + row.kind) : t('rules.' + rule.slot);
         return <div key={i} className="factory-rule-item">
-          <Checkbox size="sm" checked={row.selected} aria-label={row.text.trim() || t('rules.text')} disabled={disabled}
+          <Checkbox size="sm" checked={row.selected} aria-label={row.text.trim() || textLabel} disabled={disabled}
             onCheckedChange={selected => patch(i, { selected })} />
           <div className="factory-rule-item__body">
             {/* A fact has no rule kind: its repository heads the row, as the R12-Rules board draws it. */}
-            {fact && <span className="factory-rule-item__fact-scope">{scopeLabel(rule)}</span>}
+            {fact && <span className="factory-rule-item__fact-scope" title={rule.repo ?? undefined}>{scopeLabel(rule)}</span>}
             <div className="factory-rule-item__line">
               {row.editing ? <>
                 {!fact && rule.rule_kind && <select aria-label={t('rules.kind')} value={row.kind ?? ''} disabled={disabled}
                   onChange={event => { const kind = RULE_KINDS.find(k => k === event.target.value); if (kind) patch(i, { kind }); }}>
                   {RULE_KINDS.map(kind => <option key={kind} value={kind}>{t('rules.' + kind)}</option>)}
                 </select>}
-                <input aria-label={t('rules.text')} value={row.text} disabled={disabled} aria-invalid={tooLong}
+                <input aria-label={textLabel} value={row.text} disabled={disabled} aria-invalid={tooLong}
                   onChange={event => patch(i, { text: event.target.value })} />
-              </> : <>{!fact && <span className="factory-rule-item__kind">{rule.replaces_kind && rule.replaces_kind !== row.kind ? <ins>{label}</ins> : label}</span>}<span>{changes?.newParts ?? (fact ? <InlineCode text={row.text} /> : row.text)}</span></>}
+              </> : <>{!fact && <span className="factory-rule-item__kind">{rule.replaces_kind && rule.replaces_kind !== row.kind ? <ins>{label}</ins> : label}</span>}<span>{fact ? <InlineCode text={row.text} /> : changes?.newParts ?? row.text}</span></>}
               <button type="button" className="factory-rule-item__edit" disabled={disabled}
                 onClick={() => patch(i, { editing: !row.editing })}>{t(row.editing ? 'rules.done' : 'rules.edit')}</button>
             </div>
-            {tooLong && <p role="alert">{t('rules.tooLong')}</p>}
+            {tooLong && <p role="alert">{t(fact ? 'rules.tooLongFact' : 'rules.tooLong')}</p>}
             {fact ? <p className="factory-rule-item__command">{rule.command
               ? <><span>{t('rules.fromCommand')}</span><CodeChip>{rule.command}</CodeChip></> : t('rules.commandNotRecorded')}</p>
               : rule.quote && <blockquote>{rule.quote}</blockquote>}
-            {(!fact || changes) && <div className="factory-rule-item__meta">
+            {(!fact || replaced) && <div className="factory-rule-item__meta">
               {rule.learned_by_anton ? <span>{t('rules.anton')}</span> : rule.quote_turn_id && <button type="button" onClick={() => setSourceIndex(i)}>
                 {t('rules.turnTitle', { agent })}{time && <> · {time}</>}
               </button>}
               {!fact && <span className="factory-rule-item__scope">{scopeLabel(rule)}</span>}
               {!fact && <span>{t('rules.reach')}</span>}
-              {changes && <span className="factory-rule-item__replaces">{t('rules.replaces', { text: '' })}
-                {rule.replaces_kind && <>{rule.replaces_kind !== row.kind ? <del>{t('rules.' + rule.replaces_kind)}</del> : t('rules.' + rule.replaces_kind)}{' '}</>}{changes.oldParts}</span>}
+              {replaced && <span className="factory-rule-item__replaces">{t('rules.replaces', { text: '' })}
+                {rule.replaces_kind && <>{rule.replaces_kind !== row.kind ? <del>{t('rules.' + rule.replaces_kind)}</del> : t('rules.' + rule.replaces_kind)}{' '}</>}{replaced}</span>}
             </div>}
           </div>
         </div>;

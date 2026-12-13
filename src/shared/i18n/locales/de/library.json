@@ -345,7 +345,7 @@
     "reviewed": "Ich habe die aktuelle Datei geprüft",
     "listingTimedOut": "Das Laden der Erinnerungen hat zu lange gedauert.",
     "title": "Erinnerungen",
-    "subtitle": "Profil, Regeln und Erkenntnisse, die der Agent aufgabenübergreifend nutzen kann.",
+    "subtitle": "Profil, Regeln und Lektionen, die der Agent aufgabenübergreifend nutzen kann.",
     "scope": {
       "global": "Global",
       "deployment": "Bereitstellung",
@@ -355,14 +355,15 @@
     },
     "repository": {
       "noFacts": "Noch keine Fakten.",
+      "unreadable": "{product} kann die Faktendatei dieses Repositorys nicht lesen.",
       "remove": "Entfernen",
       "removeFailed": "Der Fakt konnte nicht entfernt werden. Versuchen Sie es erneut.",
       "outside": "Außerhalb von {product} hinzugefügt",
       "loadFailed": "Was Agenten über Ihre Repositorys gelernt haben, konnte nicht geladen werden.",
       "facts": "Fakten",
       "origin": "{agent} bei {workItem}",
-      "from": "aus",
-      "removeLabel": "Diesen Fakt entfernen"
+      "fromCommand": "aus {command}",
+      "removeLabel": "Fakt entfernen: {text}"
     },
     "readOnly": {
       "deployment": "Schreibgeschützt. Ihr Betreiber legt diese Regeln für alle fest, und jede Antwort hält sich daran.",
@@ -387,7 +388,7 @@
     "resetFailed": "Ihr Gedächtnis konnte nicht zurückgesetzt werden.",
     "reset": {
       "title": "Gedächtnis zurücksetzen?",
-      "message": "Dadurch wird alles gelöscht, was {product} über Sie gelernt hat: Ihr Profil, Ihre Regeln und Erkenntnisse in all Ihren Projekten. Ihre nächste Frage beginnt ohne Gelerntes. Die Regeln der Bereitstellung bleiben erhalten. Dies kann nicht rückgängig gemacht werden.",
+      "message": "Dadurch wird alles gelöscht, was {product} über Sie gelernt hat: Ihr Profil, Ihre Regeln und Lektionen in all Ihren Projekten. Ihre nächste Frage beginnt ohne Gelerntes. Die Regeln der Bereitstellung bleiben erhalten. Dies kann nicht rückgängig gemacht werden.",
       "confirm": "Gedächtnis zurücksetzen",
       "busy": "Wird zurückgesetzt…"
     },
@@ -399,7 +400,7 @@
       "body": "Während du arbeitest, macht sich {product} Notizen, die beim nächsten Mal helfen:",
       "profile": "Profil: wer du bist und wie du gern arbeitest.",
       "rules": "Regeln: was immer oder nie getan werden soll.",
-      "lessons": "Erfahrungen: was früher funktioniert hat und was nicht.",
+      "lessons": "Lektionen: was früher funktioniert hat und was nicht.",
       "howTo": "Du musst nichts einrichten. Wenn du jetzt etwas beibringen möchtest, sag es einfach in einer beliebigen Aufgabe, zum Beispiel: „Merk dir, dass unsere Woche am Montag beginnt.“ Es erscheint dann hier."
     }
   },

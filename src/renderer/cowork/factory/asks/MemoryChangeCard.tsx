@@ -6,6 +6,7 @@ import { FactoryReadFailed, readFactoryRoute } from '../factoryRead';
 import { useNow } from '../inbox/useNow';
 import type { AnswerAsk } from '../start/ProposalStart';
 import { askRoute } from './askRoute';
+import { repositoryName } from './repositoryName';
 import './rule-card.css';
 import { answerableNow, type FactoryAsk, type MemoryChange } from './types';
 
@@ -13,6 +14,10 @@ interface MemoryChangeCardProps {
   ask: FactoryAsk & { memory_change: MemoryChange };
   onAnswer: AnswerAsk;
   refresh: () => void;
+  /** The tier keys of the repositories the page lists, such as Memories'
+      sections. A repository's card names its owner too when another of these
+      has the same name. */
+  repositoryKeys?: readonly string[];
 }
 
 type AnswerError = 'changed' | 'unavailable' | 'pending' | 'revertFailed' | 'failed';
@@ -27,7 +32,7 @@ const LINE_ENDING = /\r\n|[\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029]/g;
 const shownDiff = (text: string) => text.replace(LINE_ENDING, '\n');
 
 /** One sidecar ask, shared by the slot in Memories and the project's open work items. */
-export function MemoryChangeCard({ ask, onAnswer, refresh }: MemoryChangeCardProps) {
+export function MemoryChangeCard({ ask, onAnswer, refresh, repositoryKeys }: MemoryChangeCardProps) {
   const { t, i18n } = useTranslation('factoryInbox');
   const now = useNow();
   const change = ask.memory_change;
@@ -100,7 +105,7 @@ export function MemoryChangeCard({ ask, onAnswer, refresh }: MemoryChangeCardPro
      file is its lessons, so the card names the repository rather than the slot. */
   const standard = change.scope === 'standards';
   const title = change.scope === 'repository'
-    ? t('memoryChange.repositoryTitle', { name: change.repo?.split('/').pop() ?? '' })
+    ? t('memoryChange.repositoryTitle', { name: change.repo ? repositoryName(change.repo, repositoryKeys ?? []) : '' })
     : t((standard ? 'memoryChange.standardTitle.' : 'memoryChange.title.') + change.slot);
   const slot = t((standard ? 'memoryChange.standard.' : 'memoryChange.slot.') + change.slot);
   const retryRevert = change.revert_pending === true || error === 'revertFailed';
@@ -120,7 +125,7 @@ export function MemoryChangeCard({ ask, onAnswer, refresh }: MemoryChangeCardPro
         : { label: t('memoryChange.keep'), disabled, onClick: () => void decide('keep') },
     }}>
       <div className="grid min-w-0 gap-2">
-        <h3 className="m-0 text-sm font-semibold text-ink">{title}</h3>
+        <h3 className="m-0 text-sm font-semibold text-ink" title={change.repo ?? undefined}>{title}</h3>
         <p className="m-0 text-sm text-ink-2">{t('memoryChange.message.' + change.scope, {
           writer: change.suspected_writer || t('memoryChange.writer'),
           attribution: change.suspected_writer ? 'suspected' : 'unknown', time, slot,

@@ -355,14 +355,15 @@
     },
     "repository": {
       "noFacts": "Ancora nessun fatto.",
+      "unreadable": "{product} non riesce a leggere il file dei fatti di questo repository.",
       "remove": "Rimuovi",
       "removeFailed": "Impossibile rimuovere questo fatto. Riprova.",
       "outside": "Aggiunto fuori da {product}",
       "loadFailed": "Impossibile caricare ciò che gli agenti hanno imparato sui tuoi repository.",
       "facts": "Fatti",
       "origin": "{agent} su {workItem}",
-      "from": "da",
-      "removeLabel": "Rimuovi questo fatto"
+      "fromCommand": "da {command}",
+      "removeLabel": "Rimuovi fatto: {text}"
     },
     "readOnly": {
       "deployment": "Sola lettura. Il tuo operatore imposta queste regole per tutti e ogni risposta le rispetta.",
