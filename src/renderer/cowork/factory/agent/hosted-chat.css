@@ -110,11 +110,28 @@
   color: var(--ink-3);
 }
 
-/* The degraded line and the reconnecting bar, above the history. */
+/* The degraded line and the reconnecting bar, above the history in the
+   column's flow, never over it. 10px of the transcript's 24px top padding
+   (code.css's .code-timeline__inner) moves under them, so the transcript's
+   first item still starts 24px below them, as R14-AgentChat-States draws
+   it, and a scrolled transcript's clipped top edge sits 10px clear of them
+   rather than against their text. */
 .factory-hosted-chat__notices {
   display: grid;
+  flex: none;
   gap: 6px;
-  padding-top: 10px;
+  padding: 10px 0;
+}
+
+.factory-hosted-chat__notices + .chat-scroller .code-timeline__inner {
+  padding-top: 14px;
+}
+
+/* code.css's narrow window sets the transcript's top padding to 18px. */
+@media (max-width: 700px) {
+  .factory-hosted-chat__notices + .chat-scroller .code-timeline__inner {
+    padding-top: 8px;
+  }
 }
 
 .factory-hosted-chat__degraded {

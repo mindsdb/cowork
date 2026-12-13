@@ -13,6 +13,10 @@ import { HostedAgentChat, type HostedAgentChatProps } from './HostedAgentChat';
 
 const AT = '2026-12-12T15:04:00Z';
 
+/* The declarations of hosted-chat.css's top-level rule for `selector`. */
+const css = readFileSync(resolve(process.cwd(), 'src/renderer/cowork/factory/agent/hosted-chat.css'), 'utf8');
+const rule = (selector: string) => new RegExp(`(^|\\n)${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`).exec(css)?.[2] ?? '';
+
 function envelope(seq: number, partial_fields: SessionEventCutField[] = [], source = 'hook') {
   return { seq, at: AT, session_id: 's1', harness: 'claude_code', source, prompt_id: null, partial_fields };
 }
@@ -217,6 +221,18 @@ describe("a hosted agent's Chat", () => {
     const degraded = screen.getByText(line);
     expect(degraded).toBeVisible();
     expect(degraded.compareDocumentPosition(within(screen.getByRole('log')).getByText('Still here')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    /* In the flow above the scroller, never inside or over it. */
+    const scroller = screen.getByRole('log').closest('.chat-scroller')!;
+    expect(scroller.contains(degraded)).toBe(false);
+    expect(scroller.previousElementSibling).toBe(degraded.closest('.factory-hosted-chat__notices'));
+  });
+
+  it('keeps the notices at their height above the transcript, with its clipped top edge 10px under them', () => {
+    const notices = rule('.factory-hosted-chat__notices');
+    expect(notices).toMatch(/flex: none/);
+    expect(notices).toMatch(/padding: 10px 0/);
+    /* The 10px comes out of the transcript's 24px top padding, so its first item stays 24px below the notices. */
+    expect(rule('.factory-hosted-chat__notices + .chat-scroller .code-timeline__inner')).toMatch(/padding-top: 14px/);
   });
 
   it.each([
@@ -279,8 +295,6 @@ describe("a hosted agent's Prompts rail", () => {
   });
 
   it('cuts an entry’s line with an ellipsis on one line, and scrolls on its own', () => {
-    const css = readFileSync(resolve(process.cwd(), 'src/renderer/cowork/factory/agent/hosted-chat.css'), 'utf8');
-    const rule = (selector: string) => new RegExp(`(^|\\n)${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`).exec(css)?.[2] ?? '';
     const line = rule('.factory-chat-outline__line');
     expect(line).toMatch(/white-space: nowrap/);
     expect(line).toMatch(/overflow: hidden/);
