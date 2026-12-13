@@ -684,6 +684,17 @@ export function agentPageAsks(asks: readonly FactoryAsk[], scope: AgentPageScope
   return { prompts, cards: [...prompts, ...own.filter(ask => !prompts.includes(ask))] };
 }
 
+/* A work item's agents in its order: the sessions it lists, oldest first,
+   then the agents that name it but that it doesn't list. */
+export function workItemAgents(item: Pick<InboxWorkItem, 'session_ids'>, agentsById: ReadonlyMap<string, InboxAgent>,
+  naming: readonly InboxAgent[]): InboxAgent[] {
+  const joined = new Set(item.session_ids);
+  return [
+    ...item.session_ids.flatMap(id => agentsById.get(id) ?? []),
+    ...naming.filter(agent => !joined.has(agent.session_id)),
+  ];
+}
+
 /**
  * One entry per work item, never one per agent. An ask counts toward the
  * work item it names, or else toward its agent's work item; an ask whose
@@ -723,11 +734,7 @@ export function buildEntries(snapshot: InboxSnapshot): InboxEntry[] {
   }
   return snapshot.work_items.map(item => {
     const asks = (asksByItem.get(item.id) ?? []).sort(compareAsks);
-    const joined = new Set(item.session_ids);
-    const agents = [
-      ...item.session_ids.flatMap(id => agentsById.get(id) ?? []),
-      ...(agentsByItem.get(item.id) ?? []).filter(a => !joined.has(a.session_id)),
-    ];
+    const agents = workItemAgents(item, agentsById, agentsByItem.get(item.id) ?? []);
     /* An agent in the needs-you group runs (agentRuns); a stopped one never waits. */
     const waiting = agents.filter(a => a.group === 'needs_you');
     const standing = workItemStanding(item, asks.length > 0 || waiting.length > 0, agents.some(agentRuns));
@@ -821,17 +828,6 @@ export function inWorkItemsTab(entry: InboxEntry, tab: WorkItemsTab): boolean {
   if (tab === 'done') return entry.standing === 'done';
   if (tab === 'dropped') return entry.standing === 'dropped' || entry.standing === 'combined';
   return SIDE_BAR_GROUPS.includes(entry.standing as SideBarGroup);
-}
-
-/* Every work item under each Work items tab, in "Priority, then due" order. */
-export function workItemsTabs(entries: InboxEntry[]): Record<WorkItemsTab, InboxEntry[]> {
-  const sorted = [...entries].sort(comparePriorityThenDue);
-  return {
-    open: sorted.filter(e => inWorkItemsTab(e, 'open')),
-    done: sorted.filter(e => inWorkItemsTab(e, 'done')),
-    dropped: sorted.filter(e => inWorkItemsTab(e, 'dropped')),
-    all: sorted,
-  };
 }
 
 /* What a row shows, so the hold can count the rows a change would move or

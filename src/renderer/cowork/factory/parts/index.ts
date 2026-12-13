@@ -5,6 +5,12 @@ export { DenseRow } from './DenseRow';
 export type { DenseRowProps, RowChips } from './DenseRow';
 export { EffortChip, effortSteps, METER_STEPS } from './EffortChip';
 export type { EffortChipProps } from './EffortChip';
+export { FilterBar } from './FilterBar';
+export type { FilterBarProps } from './FilterBar';
+export { anyFilterSet, FilterMenu, FilterPopover, filterIsSet, useFilterMenu } from './FilterMenu';
+export type {
+  FilterMenuProps, FilterMenuState, FilterOption, FilterProperty, FilterSet, FlagFilterProperty, ValueFilterProperty,
+} from './FilterMenu';
 export { GroupBar, useGroupFolds } from './GroupBar';
 export type { GroupBarProps, GroupFolds } from './GroupBar';
 export { LibraryKindChip, WorkKindChip } from './KindChip';

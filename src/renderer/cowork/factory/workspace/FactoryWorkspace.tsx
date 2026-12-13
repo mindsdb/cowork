@@ -118,7 +118,7 @@ function PaneSearchField({ store, onOpen }: { store: FactorySearchStore; onOpen:
 }
 
 export function FactoryWorkspace({ panes, renderRoute, describeRoute, keysActive, onOpenList, onOpenSearch, onToggleSidebar,
-  onStartWork, modeSwitch, startBox, coordinator, terminal, shown = true, searchStore = NO_FACTORY_SEARCH }: FactoryWorkspaceProps) {
+  onStartWork, modeSwitch, startBox, terminal, shown = true, searchStore = NO_FACTORY_SEARCH }: FactoryWorkspaceProps) {
   const { t } = useTranslation('factory');
   const labels = useFactoryRowLabels();
   /* One height with the Terminal panel in Cowork and Code. */
@@ -127,7 +127,7 @@ export function FactoryWorkspace({ panes, renderRoute, describeRoute, keysActive
   const split = layout.panes.length > 1;
   const resize = panes.resize;
   const resizeSplit = useCallback((percent: number) => resize(percent / 100), [resize]);
-  const rowTitle = (row: FactoryPage) => row === 'inbox' ? t('workItems', { ns: 'factoryInbox' }) : labels[row];
+  const rowTitle = (row: FactoryPage) => labels[row];
   const title = (route: WorkspaceRoute) => {
     const name = describeRoute?.(route)?.title ?? route.title;
     if (name) return name;
@@ -137,8 +137,8 @@ export function FactoryWorkspace({ panes, renderRoute, describeRoute, keysActive
       default: return t(`workspace.${route.kind}`);
     }
   };
-  /* Where the user last pressed or moved focus: a view or the coordinator,
-     by its data-factory-look name; null elsewhere in the window; undefined
+  /* Where the user last pressed or moved focus: a view, by its
+     data-factory-look name; null elsewhere in the window; undefined
      before either. Coming into one of them from elsewhere counts as a
      return, so a view there reads again what the user may have changed
      meanwhile, such as their own settings in Factory's Terminal under the
@@ -377,10 +377,6 @@ export function FactoryWorkspace({ panes, renderRoute, describeRoute, keysActive
           {split && <ResizeHandle label={t('workspace.resizePanes')} vertical min={20} max={80}
             value={Math.round(layout.splitFraction * 100)} step={5} onChange={resizeSplit} />}
         </div>
-        {/* The coordinator's panel is its own labeled landmark. */}
-        {coordinator && <div className="factory-workspace__coordinator" data-factory-look="coordinator">
-          <PanelLookProvider value={panelLook(true)}>{coordinator}</PanelLookProvider>
-        </div>}
       </div>
       {menu && layout.panes[menu.pane] && <Menu open anchor={menu.anchor} align="start" width={270}
         ariaLabel={t('workspace.backTo')} items={menuItems(menu.pane)}

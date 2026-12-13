@@ -9,34 +9,36 @@ import { WorkItemKind } from './WorkItemKind';
 vi.mock('../workItems', async actual => ({ ...await actual<typeof import('../workItems')>(), patchWorkItem: vi.fn() }));
 afterEach(() => vi.resetAllMocks());
 
-const change = () => screen.getByRole('button', { name: 'Change' });
+/* The kind is the button that changes it, named for the Kind row, with Change as its tooltip. */
+const change = () => screen.getByRole('button', { name: /^Kind: / });
 
 describe("a work item's kind of work", () => {
-  it('shows a fixed kind alone, with no Change', () => {
-    render(<WorkItemKind item={workItem(4, { work_kind: 'feature', work_kind_fixed: true })} />);
-    expect(screen.getByText('Feature')).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Change' })).toBeNull();
+  it('shows a fixed kind as text, with the project after it', () => {
+    render(<WorkItemKind item={workItem(4, { work_kind: 'feature', work_kind_fixed: true })} project="general" />);
+    expect(screen.getByText('Feature · general')).toBeVisible();
+    expect(screen.queryByRole('button')).toBeNull();
   });
 
-  it("shows Start work's pick on a started work item, with Change", () => {
-    render(<WorkItemKind item={workItem(4, { state: 'in_progress', work_kind: 'debug', work_kind_fixed: false })} />);
-    expect(screen.getByText('Debug, picked by Start work')).toBeVisible();
-    expect(change()).toBeVisible();
+  it("shows Start work's pick on a started work item as the button that changes it, with the project after it", () => {
+    render(<WorkItemKind item={workItem(4, { state: 'in_progress', work_kind: 'debug', work_kind_fixed: false })} project="general" />);
+    expect(change()).toHaveAccessibleName('Kind: Debug, picked by Start work');
+    expect(change()).toHaveAttribute('title', 'Change');
+    expect(screen.getByText('· general')).toBeVisible();
   });
 
   it("shows a closed work item's kind alone, picked or not", () => {
     render(<WorkItemKind item={workItem(4, { state: 'done', work_kind: 'debug', work_kind_fixed: false })} />);
     expect(screen.getByText('Debug')).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Change' })).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
   });
 
-  it('shows Change alone with no kind', () => {
+  it('shows Change as the button with no kind', () => {
     const { container } = render(<WorkItemKind item={workItem(4, { work_kind: null, work_kind_fixed: false })} />);
     expect(container).toHaveTextContent(/^Change$/);
-    expect(change()).toBeVisible();
+    expect(change()).toHaveAccessibleName('Kind: Change');
   });
 
-  it("shows a draft's kind with Change, and no agent's name", () => {
+  it("shows a draft's kind as the button, with no agent's name", () => {
     render(<WorkItemKind item={workItem(4, { state: 'draft', work_kind: 'docs', work_kind_fixed: false })} />);
     expect(screen.getByText('Docs')).toBeVisible();
     expect(screen.queryByText(/picked by Start work/)).toBeNull();

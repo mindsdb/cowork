@@ -24,8 +24,8 @@ import type { Translate } from './inboxLabels';
 import './RestoreCard.css';
 
 const LOGGER = 'renderer.factory';
-/* The Work items heading above the card (WorkItemsList.tsx). */
-const WORK_ITEMS_HEADING = '[data-work-items-heading]';
+/* The Work items list's selected pill, under the card (WorkItemsList.tsx). */
+const WORK_ITEMS_PILL = '[data-testid="factory-work-items"] [role="tab"][aria-selected="true"]';
 
 async function reportFailure(action: () => Promise<void>, event: string): Promise<void> {
   try {
@@ -167,14 +167,14 @@ export function RestoreCard({ noticeAgent }: {
   const headerId = useId();
   const section = useRef<HTMLElement>(null);
   /* Set when a Retry held focus, so focus that its row's going dropped
-     moves to the Work items heading. */
+     moves to the Work items list's selected pill. */
   const refocus = useRef(false);
   useLayoutEffect(() => {
     if (!refocus.current || retrying) return;
     refocus.current = false;
     const document = section.current?.ownerDocument ?? window.document;
     if (!document.activeElement || document.activeElement === document.body) {
-      document.querySelector<HTMLElement>(WORK_ITEMS_HEADING)?.focus();
+      document.querySelector<HTMLElement>(WORK_ITEMS_PILL)?.focus();
     }
   });
   const onCard = new Set(card?.agents.map((agent) => agent.sessionId));
@@ -187,9 +187,9 @@ export function RestoreCard({ noticeAgent }: {
     void retry();
   };
   const dismiss = () => {
-    /* The Dismiss button goes with the card, so focus moves to the heading
-       first rather than dropping to the page. */
-    section.current?.ownerDocument.querySelector<HTMLElement>(WORK_ITEMS_HEADING)?.focus();
+    /* The Dismiss button goes with the card, so focus moves to the selected
+       pill first rather than dropping to the page. */
+    section.current?.ownerDocument.querySelector<HTMLElement>(WORK_ITEMS_PILL)?.focus();
     dismissNotices(shown.map((notice) => notice.sessionId));
     if (!card) return;
     setCard(null);

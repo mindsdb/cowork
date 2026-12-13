@@ -5,12 +5,13 @@ import { savedWorkspace } from '../../shared/factory-workspace';
 import { SYNC_JOB_BRANCH, SYNC_JOB_ID } from './factory-sample-ids';
 
 /* The sync job carries the ID the boards draw and the branch Factory names
-   for it with no ticket. */
-const retry = workItem(12, { id: SYNC_JOB_ID, title: 'Add retry to the sync job', session_ids: ['build'], work_kind: 'feature',
+   for it with no ticket. Each work item here is past Start work, so its kind
+   is fixed. */
+const retry = workItem(12, { id: SYNC_JOB_ID, title: 'Add retry to the sync job', session_ids: ['build'], work_kind: 'feature', work_kind_fixed: true,
   notes_page_id: 'note', branch: SYNC_JOB_BRANCH });
-const login = workItem(18, { title: 'Fix the flaky login test', session_ids: ['review'], work_kind: 'feature' });
+const login = workItem(18, { title: 'Fix the flaky login test', session_ids: ['review'], work_kind: 'feature', work_kind_fixed: true });
 const question = workItem(2, { title: 'How do we store user sessions today?', session_ids: ['answer'],
-  work_kind: 'general', flow_step: 'answer', agent_step: 'answer' });
+  work_kind: 'general', work_kind_fixed: true, flow_step: 'answer', agent_step: 'answer' });
 const build = agent('build', retry.id, { group: 'needs_you', state: 'needs_you' });
 const review = agent('review', login.id, { name: 'Review', flow_agent: 'review' });
 const anton = agent('answer', question.id, { harness: 'anton', name: 'Answer', flow_agent: 'answer', group: 'idle', state: 'idle' });
@@ -126,8 +127,9 @@ export function boardLayout(board: string) {
     open({ kind: 'inbox' });
     return layout;
   }
-  /* The sync job's page alone, whose Details the fixture opens. */
-  if (board === 'C-Details') return layout;
+  /* The sync job's page alone, whose Details the fixture opens, or in
+     Linear's layout. */
+  if (board === 'C-Details' || LINEAR_BOARDS.includes(board)) return layout;
   open(itemB);
   if (board === 'R14-Tabs' || board === 'R14-Light' || board === 'R14-OpenB') {
     open(finding);
@@ -148,4 +150,55 @@ export function boardLayout(board: string) {
 /* A board's layout as the desktop saves it: each pane's history and the step it shows. */
 export function savedBoard(board: string) {
   return savedWorkspace(boardLayout(board));
+}
+
+/* WI-Linear-a4 and WI-Linear-a-Activity: the sync job on its own page. Start
+   work finished with one finding, Build waits on its plan with one finding
+   and Ultracode on, and an Anton agent sits idle. The costs add up to the
+   board's $3.78. */
+export const LINEAR_BOARDS = ['WI-Linear-a4', 'WI-Linear-a-Activity'];
+const linearStart = agent('retry-start', retry.id, { name: 'Start work', flow_agent: 'start_work', group: 'ended', state: 'done',
+  pick: { model: 'claude-opus-5-5', effort: 'high' }, launched_at: minutesBefore(70), state_since: minutesBefore(32) });
+const linearBuild = agent('build', retry.id, { group: 'needs_you', state: 'needs_you', launched_at: minutesBefore(32),
+  state_since: minutesBefore(2), pick: { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: true } });
+const linearAnton = agent('answer', retry.id, { harness: 'anton', name: 'Ask about retry limits', flow_agent: 'ask_about',
+  group: 'idle', state: 'idle', pick: { model: 'claude-sonnet-5-5', effort: null }, launched_at: minutesBefore(6), state_since: minutesBefore(3) });
+const linearCost = (session_id: string, usd: number, minutes: number) => ({ session_id, usd_priced: usd, unpriced_requests: 0,
+  usd_list: null, working_seconds: minutes * 60, served_by: [], cost_unavailable: false });
+export const linearSample = snapshot({
+  work_items: [{ ...retry, priority: 1, due: nextFriday(), flow_step: 'build', agent_step: 'plan',
+    sources: [{ provider: 'linear', ref: 'NW-128', url: 'https://linear.app/northwind/issue/NW-128' }],
+    branch: 'feat/add-retry-sync-job', session_ids: ['retry-start', 'build', 'answer'], created_at: lastWeekday(1) }],
+  sessions: [linearBuild, linearStart, linearAnton],
+  /* Build's plan as the sidecar opens it, answered from the page. */
+  open_asks: [ask('plan', { kind: 'plan_review', session_id: 'build', work_item_id: retry.id, agent_name: 'Build', source: 'sidecar',
+    handoff: { kind: 'plan', flow_agent: 'build', report_written: false }, plan: 'Retry three times with backoff.',
+    parts: [], answerable_in: ['inbox'], summary: 'Retry three times with backoff', opened_at: minutesBefore(2) })],
+  session_costs: [linearCost('build', 3_100_000, 29), linearCost('retry-start', 620_000, 38), linearCost('answer', 60_000, 3)],
+});
+/* The coming Friday, or today on a Friday: the board's due day. */
+function nextFriday() {
+  const at = new Date();
+  at.setDate(at.getDate() + ((5 - at.getDay() + 7) % 7));
+  return [at.getFullYear(), at.getMonth() + 1, at.getDate()].map(part => String(part).padStart(2, '0')).join('-');
+}
+const DESCRIPTION = 'The sync job gives up after one timeout, so a slow API call leaves the nightly import half done. '
+  + 'Add a retry with backoff: three tries, and log each one with its wait.';
+const BUILD_NOTE = 'The API client already has a timeout setting, so the retry wraps the call and keeps that timeout.';
+export const linearPages: PageDetail[] = [
+  { ...page('calls-api', 'Where the sync job calls the API', '## Where it calls\n\nThe sync job calls the API once per batch.', 'findings'),
+    updated_at: minutesBefore(20) },
+  { ...page('gives-up', 'The sync job gives up after one timeout', '## What I found\n\nThe sync job stops after its first timeout.', 'findings'),
+    writer_name: 'Start work', writer_flow_agent: 'start_work', writer_session_id: 'retry-start', updated_at: lastWeekday(1) },
+  { ...page('note', 'Add retry to the sync job', DESCRIPTION + '\n\n- **Build, 12 min ago:** ' + BUILD_NOTE, 'note'), version: 2, head_version: 2 },
+];
+/* The description's two versions: yours from Monday, and Build's note. */
+export const linearVersions = [
+  { page_id: 'note', version: 2, sha256: 'b', base_version: 1, actor: { kind: 'session' as const, id: 'build' }, actor_name: 'Build',
+    summary: null, restored_from: null, created_at: minutesBefore(12) },
+  { page_id: 'note', version: 1, sha256: 'a', base_version: null, actor: { kind: 'user' as const, id: 'owner' },
+    summary: null, restored_from: null, created_at: lastWeekday(1) },
+];
+export function linearVersionBody(version: number) {
+  return version === 2 ? linearPages[2].body_markdown : DESCRIPTION;
 }

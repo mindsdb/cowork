@@ -36,6 +36,7 @@ export function useWorkspacePanes(storeKey?: string) {
     removePage: (id: string) => dispatch({ type: 'removePage', id }),
     expireNotifications: (epoch: number) => dispatch({ type: 'expireNotifications', epoch }),
     resize: (fraction: number) => dispatch({ type: 'resize', fraction }),
+    coordinatorSteps: (projects: ReadonlyMap<string, string>) => dispatch({ type: 'coordinatorSteps', projects }),
   }), [dispatch, replaceLayout]);
   return { ...actions, layout, route: activeView(layout) };
 }

@@ -74,7 +74,10 @@
     "needsYou": "Precisam de você",
     "inProgress": "Em andamento",
     "idle": "Inativos",
-    "todos": "Afazeres"
+    "todos": "Afazeres",
+    "done": "Concluído",
+    "dropped": "Descartado",
+    "combined": "Combinado"
   },
   "tabs": {
     "open": "Abertos",
@@ -93,9 +96,12 @@
     "idleSince": "Inativo desde {day}",
     "added": "adicionado {day}",
     "due": "Vence {date}",
-    "dueToday": "hoje",
+    "dueToday": "Hoje",
     "waitingInTerminal": "esperando no terminal há {time}",
-    "inTerminal": "Esperando no terminal"
+    "inTerminal": "Esperando no terminal",
+    "pr": "PR #{number}",
+    "prs": "{count} PRs",
+    "prsLabel": "{count, plural, one {PR {numbers}} other {PRs {numbers}}}"
   },
   "state": {
     "needsYouFor": "Precisa de você · {time}",
@@ -144,7 +150,6 @@
   },
   "page": {
     "details": "Detalhes",
-    "detailsSummary": "ticket, branch, PRs, criado",
     "missing": "Este item de trabalho não está na caixa de entrada.",
     "renameHint": "Enter salva · Esc cancela",
     "title": "Título do item de trabalho"
@@ -152,11 +157,7 @@
   "fields": {
     "id": "ID",
     "kind": "Tipo",
-    "workItem": "Item de trabalho",
-    "todo": "Afazer",
     "workKind": "Tipo de trabalho",
-    "state": "Status",
-    "flowStep": "Etapa do fluxo",
     "project": "Projeto",
     "sources": "Fontes",
     "repositories": "Repositórios",
@@ -165,14 +166,10 @@
     "parts": "Partes",
     "partsDone": "{done} de {total} partes concluídas",
     "agents": "Agentes",
-    "prs": "PR e CI",
-    "prLine": "{repo} #{number} · {state} · CI {ci}",
     "openAsks": "Solicitações abertas",
     "priority": "Prioridade",
     "due": "Data de vencimento",
     "combinedFrom": "Combinado de",
-    "created": "Criado e atualizado",
-    "createdUpdated": "Criado {created} · atualizado {updated}",
     "mode": "Modo",
     "ultracode": "Ultracode",
     "capturedFrom": "Capturado de"
@@ -301,8 +298,6 @@
     "barWithStep": "{step}. {states}"
   },
   "rules": {
-    "filter": "Regras",
-    "none": "Nenhuma regra para revisar nesta lista.",
     "count": "{count, plural, one {# regra para revisar} other {# regras para revisar}}",
     "heading": "{agent} quer lembrar {count, plural, one {# regra} other {# regras}}",
     "context": "com base no que você digitou · não bloqueia nada",
@@ -381,5 +376,115 @@
     "revertReached": "A reversão já alterou o arquivo. Tente reverter novamente para concluí-la.",
     "changed": "O arquivo mudou novamente. Confira a alteração mais recente antes de responder.",
     "failed": "Não foi possível salvar a resposta. Tente novamente."
+  },
+  "workItemPage": {
+    "agentCount": "{count, plural, one {# agente} other {# agentes}}",
+    "views": "Visualizações do item de trabalho",
+    "overview": "Visão geral",
+    "panel": "Painel do item de trabalho",
+    "panelToggle": "Painel lateral",
+    "today": "hoje",
+    "findingsFailed": "Não foi possível carregar as descobertas deste item de trabalho.",
+    "descriptionFailed": "Não foi possível carregar o histórico da descrição.",
+    "detailsSummary": "ID, fontes, repositórios, partes",
+    "standing": {
+      "todo": "A fazer"
+    },
+    "groupDone": "Concluído",
+    "cards": {
+      "description": "Descrição",
+      "properties": "Propriedades",
+      "steps": "Etapas",
+      "cost": "Tempo e custo"
+    },
+    "properties": {
+      "due": "Prazo",
+      "pr": "PR",
+      "ticket": "Ticket",
+      "created": "Criado",
+      "noneYet": "Nenhum ainda",
+      "prLine": "#{number} · {state} · CI {ci}",
+      "createdBy": "{day}, por você",
+      "createdByAgent": "{day}, por {agent}"
+    },
+    "steps": {
+      "none": "Ainda não há etapas.",
+      "done": "Concluída",
+      "notStarted": "Não iniciada",
+      "waitsOnYou": "aguarda você",
+      "waitsOnYouStep": "{step} · aguarda você",
+      "current": "Em andamento"
+    },
+    "cost": {
+      "work": "Trabalho",
+      "cost": "Custo",
+      "soFar": "{cost} até agora",
+      "unavailable": "custo indisponível",
+      "toNow": "{from} até agora",
+      "span": "{from} a {to}",
+      "share": "{share}%"
+    },
+    "activity": {
+      "title": "Atividade",
+      "seeAll": "Ver tudo",
+      "filters": "Mostrar",
+      "filter": {
+        "all": "Tudo",
+        "asks": "Pedidos",
+        "agents": "Agentes",
+        "findings": "Descobertas",
+        "description": "Descrição"
+      },
+      "today": "Hoje",
+      "empty": "Nada aqui ainda.",
+      "ago": "há {time}",
+      "anAgent": "Um agente",
+      "started": "{agent} começou",
+      "finished": "{agent} terminou",
+      "wrote": "{agent} escreveu {title}",
+      "description": "{agent} adicionou uma nota à descrição",
+      "created": "Você criou o item de trabalho",
+      "createdBy": "{agent} criou o item de trabalho",
+      "ask": {
+        "planReview": "{agent} pede que você aprove o plano",
+        "signOff": "{agent} pede sua aprovação final",
+        "nextAgent": "{agent} pede que você inicie o próximo agente",
+        "question": "{agent} faz uma pergunta",
+        "permission": "{agent} pede sua permissão",
+        "reachesPeople": "{agent} pergunta antes de contatar pessoas",
+        "sessionClose": "{agent} pede para encerrar",
+        "other": "{agent} pergunta a você"
+      }
+    }
+  },
+  "filters": {
+    "kind": {
+      "label": "Tipo"
+    },
+    "step": {
+      "label": "Etapa"
+    },
+    "project": {
+      "label": "Projeto"
+    },
+    "priority": {
+      "label": "Prioridade"
+    },
+    "due": {
+      "label": "Prazo",
+      "overdue": "Atrasado",
+      "today": "Hoje",
+      "thisWeek": "Esta semana",
+      "none": "Sem prazo"
+    },
+    "hasPr": {
+      "label": "Tem PR"
+    },
+    "rules": {
+      "label": "Regras para revisar"
+    },
+    "clear": "Limpar filtros",
+    "noMatch": "Nenhum item de trabalho corresponde a estes filtros.",
+    "hidden": "{count, plural, one {# item de trabalho oculto pelos filtros} other {# itens de trabalho ocultos pelos filtros}}"
   }
 }

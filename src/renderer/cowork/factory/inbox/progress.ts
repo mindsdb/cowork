@@ -51,10 +51,12 @@ function currentState(agent: FlowAgent, asks: readonly FactoryAsk[], agents: rea
 }
 
 /* The bar follows the kind's flow: the agents before `flow_step` are done and
-   the ones after it are next. A work item started with no kind is on Start
-   work, which picks the kind as it hands off, so its bar is Start work alone
-   until then. A to-do, a draft that hasn't started, a work item with no kind
-   past Start work, or a step outside its kind's flow shows no bar. */
+   the ones after it are next. A done work item has finished its flow, so all
+   of its agents read done, whether or not the snapshot still lists them. A
+   work item started with no kind is on Start work, which picks the kind as it
+   hands off, so its bar is Start work alone until then. A to-do, a draft that
+   hasn't started, a work item with no kind past Start work, or a step outside
+   its kind's flow shows no bar. */
 function segmentsOf(item: InboxWorkItem, asks: readonly FactoryAsk[], agents: readonly InboxAgent[]): ProgressSegment[] {
   if (item.item_type !== 'work_item' || item.state === 'draft' || !item.flow_step) return [];
   const flow: readonly FlowAgent[] = item.work_kind ? flowFor(item.work_kind) : ['start_work'];
@@ -62,7 +64,7 @@ function segmentsOf(item: InboxWorkItem, asks: readonly FactoryAsk[], agents: re
   if (current < 0) return [];
   return flow.map((agent, index) => ({
     agent,
-    state: index < current ? 'done' : index > current ? 'next' : currentState(agent, asks, agents),
+    state: item.state === 'done' || index < current ? 'done' : index > current ? 'next' : currentState(agent, asks, agents),
   }));
 }
 

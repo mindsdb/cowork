@@ -19,6 +19,13 @@ describe('GroupBar', () => {
     expect(button.querySelector('.factory-dot')).toHaveAttribute('data-state', 'needs_you');
   });
 
+  it('shows the total alone when every row shows, and a screen reader hears that number too', () => {
+    render(bar({ shown: 3 }));
+    expect(screen.getByRole('button', { name: 'Needs you 3' })).toBeVisible();
+    expect(screen.getByText('3')).toHaveClass('factory-group-bar__count');
+    expect(screen.queryByText(/shown/)).toBeNull();
+  });
+
   it('says whether the group is open', () => {
     const { rerender } = render(bar());
     expect(screen.getByRole('button')).toHaveAttribute('aria-expanded', 'true');

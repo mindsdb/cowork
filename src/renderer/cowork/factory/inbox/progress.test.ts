@@ -73,6 +73,11 @@ describe('the bar', () => {
     expect(states(done)).toEqual(['done', 'done', 'done']);
   });
 
+  it('reads all done on a done work item whose agents the snapshot no longer lists', () => {
+    const closed = snapshot({ work_items: [workItem(1, { state: 'done', flow_step: 'review', agent_step: 'done' })] });
+    expect(states(closed)).toEqual(['done', 'done', 'done']);
+  });
+
   it('draws an idle current agent plain, as the board draws an idle Debug', () => {
     const idle = snapshot({
       work_items: [workItem(1, { work_kind: 'debug', flow_step: 'debug', agent_step: 'find_cause', session_ids: ['d1'] })],

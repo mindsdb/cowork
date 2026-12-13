@@ -287,14 +287,6 @@ body[data-theme="dark"] .factory-workspace__bar[data-active="true"] {
   overflow: auto;
 }
 
-/* The coordinator's panel draws its own left border. */
-.factory-workspace__coordinator {
-  display: flex;
-  flex: 0 0 360px;
-  flex-direction: column;
-  min-height: 0;
-}
-
 .factory-start-column {
   display: flex;
   flex-direction: column;

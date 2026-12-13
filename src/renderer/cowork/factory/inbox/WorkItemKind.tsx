@@ -5,14 +5,16 @@
  * Start work starts. A work item with no kind shows Change alone. Change on a
  * started work item fixes the kind at once, and offers no PR review, which
  * only a work item's first agent runs. A closed work item's kind shows alone.
- * The work item's project follows the kind, and Change follows both.
+ * It fills the Properties card's Kind row, so Change is the kind itself, as
+ * Priority's level is: it opens the kinds, and the project follows it.
  */
 import { useRef, useState } from 'react';
-import { ChevronDown } from 'lucide-react';
 import { WORK_KIND_FIXED, WORK_KINDS, type WorkKind } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
 import Menu from '../../components/ui/Menu';
+import { Icon } from '../../components/ui/Icon';
+import { WORK_KIND_ICONS } from '../parts/kindIcons';
 import { patchWorkItem, WorkItemPatchError, type WorkItem } from '../workItems';
 
 export interface WorkItemKindProps {
@@ -52,22 +54,27 @@ export function WorkItemKind({ item, project }: WorkItemKindProps) {
   const open = item.state === 'draft' || item.state === 'in_progress';
   const changeable = open && (!kind || !item.work_kind_fixed);
   const choices = started ? WORK_KINDS.filter(entry => entry !== 'pr_review') : WORK_KINDS;
-  return <span className="inline-flex flex-wrap items-center gap-1.5">
-    {label && <span>{changeable && started ? t('kind.pickedByStartWork', { kind: label }) : label}</span>}
-    {label && project && ' '}
-    {project && <span>{label ? '· ' + project : project}</span>}
-    {(label || project) && changeable && ' '}
-    {changeable && <Menu ariaLabel={t('kind.menu')} align="start"
-      trigger={<Button size="sm" disabled={busy}>{t('kind.change')}<ChevronDown aria-hidden size={14} /></Button>}
+  const icon = kind && <Icon of={WORK_KIND_ICONS[kind]} size={14} className="factory-wi-props__icon" />;
+  if (!changeable) {
+    return <>{icon}<span className="factory-wi-props__text">{[label, project].filter(Boolean).join(' · ')}</span></>;
+  }
+  const shown = label ? (started ? t('kind.pickedByStartWork', { kind: label }) : label) : t('kind.change');
+  return <>
+    <Menu ariaLabel={t('kind.menu')} align="start"
+      trigger={<button type="button" className="factory-wi-props__edit factory-wi-kind" disabled={busy}
+        title={t('kind.change')} aria-label={t('fields.kind') + ': ' + shown}>
+        {icon}<span className="factory-wi-props__text">{shown}</span>
+      </button>}
       items={choices.map(entry => ({
         id: entry,
         label: t('workKinds.' + entry),
         aria: { role: 'menuitemradio', 'aria-checked': entry === kind },
         onClick: () => { void pick(entry); },
-      }))} />}
+      }))} />
+    {project && <span className="factory-wi-props__text factory-wi-kind__project">· {project}</span>}
     {failed && <span role="alert" className="inline-flex items-center gap-1.5">
       {failed.refused ? t('kind.fixed') : t('selection.failed', { titles: item.title })}
       {!failed.refused && <Button size="xxs" disabled={busy} onClick={() => { void pick(failed.kind); }}>{t('selection.retry')}</Button>}
     </span>}
-  </span>;
+  </>;
 }

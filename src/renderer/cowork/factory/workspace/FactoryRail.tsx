@@ -32,7 +32,7 @@ export function FactoryRail(props: FactorySideBarProps) {
         <Tooltip key={item.row} content={notOnBuild(item) ?? item.label} side="right">
           <button
             {...rowButtonProps(item)}
-            className={`${RAIL_BUTTON}${item.current || item.pressed ? ' active' : ''}`}
+            className={`${RAIL_BUTTON}${item.current ? ' active' : ''}`}
           >
             <Icon of={item.glyph} size={16} />
             {item.count !== null && (

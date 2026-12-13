@@ -613,6 +613,7 @@
     "exited": "已退出，代码 {code}",
     "ended": "已结束",
     "resume": "恢复",
+    "resumeAgent": "恢复 {agent}",
     "resumeFailed": "无法恢复此智能体。",
     "trustHooks": "只有在 Codex 信任 Cowork 的钩子之后，它才会在每次 git push 和 GitHub 写入之前询问你。请在 Codex 中选择“Trust all and continue”，或在 /hooks 中信任它们，然后重新开始。Codex 打开时没有开始行。",
     "trustHooksResume": "只有在 Codex 信任 Cowork 的钩子之后，它才会在每次 git push 和 GitHub 写入之前询问你。请在 Codex 中选择“Trust all and continue”，或在 /hooks 中信任它们，然后重新开始。重新开始将恢复其对话。",
@@ -800,11 +801,25 @@
       "due": "截止 {value}",
       "dueToday": "今天截止",
       "done": "完成 {value}",
-      "failed": "失败 {value}"
+      "failed": "失败 {value}",
+      "dropped": "已放弃 {value}",
+      "combined": "已合并 {value}"
     },
     "group": {
       "count": "{shown} / {total}",
-      "countLabel": "显示 {shown} 项，共 {total} 项"
+      "countLabel": "显示 {shown} 项，共 {total} 项",
+      "total": "{total, number}"
+    },
+    "filter": {
+      "filter": "筛选",
+      "filters": "筛选条件",
+      "addFilter": "添加筛选条件",
+      "clear": "清除",
+      "is": "是",
+      "isAnyOf": "是以下任一",
+      "remove": "移除筛选条件：{property}",
+      "searchPlaceholder": "{property}…",
+      "noValues": "无匹配项"
     }
   },
   "stop": {
@@ -1050,8 +1065,6 @@
     "itemNotes": "{count, plural, other {# 条笔记}}"
   },
   "coordinator": {
-    "openSession": "打开它的会话",
-    "close": "关闭面板",
     "loading": "正在加载…",
     "loadFailed": "无法加载协调者。",
     "retry": "重试",
@@ -1069,7 +1082,7 @@
     "started": "经你同意，已在 {title} 上启动 {agent}",
     "messages": "消息",
     "replyFrom": "{sender} · {time}",
-    "reopen": "请在 Cowork 窗口中重新打开协调者面板，然后重试。"
+    "reopen": "请在 Cowork 窗口中重新打开协调者页面，然后重试。"
   },
   "userTerminal": {
     "title": "终端",
@@ -1283,7 +1296,32 @@
     "modelId": "模型 ID",
     "invalidModel": "请以字母开头，只使用英文字母、数字、点、连字符、下划线、冒号或方括号。最多 256 个字符。",
     "cancel": "取消",
-    "save": "保存"
+    "save": "保存",
+    "copies": {
+      "title": "你的副本",
+      "updateAvailable": "有可用更新",
+      "updateAvailableLine": "你的完整副本。自你复制以来，内置版本已更改。",
+      "review": "查看更新",
+      "reviewNamed": "查看 {name} 的更新",
+      "keepMine": "保留我的版本",
+      "keepMineNamed": "保留我的 {name} 版本",
+      "sourceChangedLine": "内置版本已更改。你的版本跟随它，因此更改已经生效。",
+      "gotIt": "知道了",
+      "gotItNamed": "知道了：{name}",
+      "thinUpToDate": "跟随内置版本，并包含你的更改。",
+      "copyUpToDate": "你的内置版本完整副本。",
+      "upToDate": "已是最新",
+      "empty": "还没有副本。自定义一个内置技能即可创建。",
+      "loading": "正在加载你的副本…",
+      "loadError": "无法加载你的副本。",
+      "reviewTitle": "{name} 有哪些更改",
+      "reviewIntro": "自你复制以来内置版本的更改。你的副本保持不变。",
+      "reviewNoDiff": "你复制的版本未保留，因此这里显示内置版本的当前内容。",
+      "reviewLoading": "正在加载更新…",
+      "reviewError": "无法加载更新。",
+      "close": "关闭",
+      "resetNamed": "将 {name} 恢复为内置版本"
+    }
   },
   "permission": {
     "claudeLine": "权限：{mode}，来自你的 Claude Code 设置。",
@@ -1338,6 +1376,34 @@
     "pasteConfigReplace": "将 {file} 中的 {keys} 替换为这些行。",
     "pasteRules": "将此内容粘贴到 {file}，Codex 将不再在这些 Git 命令前请求。",
     "runConfig": "在 Claude Code 中运行此命令，只设置默认模式。"
+  },
+  "coordinatorPage": {
+    "views": "协调者视图",
+    "details": "详细信息",
+    "showDetails": "显示详细信息",
+    "hideDetails": "隐藏详细信息",
+    "load": {
+      "title": "负载",
+      "headline": "{count, plural, other {# 个智能体正在运行}}",
+      "waiting": "{count} 个在等你",
+      "none": "没有运行中的",
+      "running": "{count, plural, other {# 个正在运行}}",
+      "withWaiting": "{running}，{waiting}",
+      "waitingSome": "{waiting} 个在等你",
+      "waitingOne": "在等你",
+      "waitingBoth": "都在等你",
+      "waitingAll": "都在等你",
+      "openHarness": "{harness}：{line}。在智能体列表中显示这些智能体",
+      "memory": "内存压力：{level}",
+      "note": "统计正在工作或在等你的智能体。空闲和已停止的智能体以及协调者不计入。"
+    },
+    "properties": {
+      "title": "属性",
+      "project": "项目",
+      "harness": "运行环境",
+      "effort": "投入程度",
+      "openFor": "已开启"
+    }
   },
   "mindsHubLaunch": {
     "title": "无法启动 Claude · MindsHub",
