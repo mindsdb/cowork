@@ -127,8 +127,10 @@ describe('the progress line', () => {
     expect(line(sideBarRow(workItemUuid(15)))).toEqual({ segments: null, bar: null, label: null });
     expect(line(workItemsRow(workItemUuid(15)))).toEqual({ segments: null, bar: null, label: null });
     expect(sideBarRow(workItemUuid(15))).toHaveTextContent(/added /);
-    const cell = (name: string) => workItemsRow(workItemUuid(15)).querySelector('.factory-work-' + name)?.textContent;
-    expect([cell('kind'), cell('step'), cell('state')]).toEqual(['Ops', 'To-do', expect.stringMatching(/^added /)]);
+    const row = within(workItemsRow(workItemUuid(15)));
+    expect(row.getByText('Kind: Ops')).toHaveClass('sr-only');
+    expect(row.getByText('To-do')).toHaveClass('factory-chip');
+    expect(row.getByText(/^added /)).toBeVisible();
   });
 
   it("reads Build · Plan within a second of the event that moves the flow to Build's plan, with Start work done", async () => {
@@ -190,7 +192,7 @@ describe('the progress line', () => {
     expect(sideBarRow(workItemUuid(12))).not.toHaveTextContent(/parts/);
   });
 
-  it("shows no PR, CI, finding or notes text, even with the work item's PRs failing CI", async () => {
+  it("shows no CI, finding or notes text, even with the work item's PRs failing CI, and only Work items names the PR", async () => {
     state = onBuild('code', {
       branch: 'tester/wi-12-login-flake',
       prs: [{ repo: 'mindsdb/cowork', number: 812, branch: 'tester/wi-12-login-flake', session_id: 'b12', linked_by: 'branch',
@@ -198,9 +200,10 @@ describe('the progress line', () => {
     });
     render(<Window />);
     await waitFor(() => expect(line(sideBarRow(workItemUuid(12))).label).toBe('Build · Code'));
-    for (const row of [sideBarRow(workItemUuid(12)), workItemsRow(workItemUuid(12))]) {
-      expect(row.textContent).not.toMatch(/\bPRs?\b|812|\bCI\b|failing|\bdraft\b|last:|\bnotes\b|finding/);
-    }
+    expect(sideBarRow(workItemUuid(12)).textContent).not.toMatch(/\bPRs?\b|812|\bCI\b|failing|\bdraft\b|last:|\bnotes\b|finding/);
+    const row = workItemsRow(workItemUuid(12));
+    expect(row).toHaveTextContent('PR #812');
+    expect(row.textContent).not.toMatch(/\bCI\b|failing|\bdraft\b|last:|\bnotes\b|finding/);
   });
 
   it('reads every row the same after quitting and reopening', async () => {

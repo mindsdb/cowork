@@ -11,6 +11,8 @@ const TIMES: readonly [PartTimeKind, string, string][] = [
   ['dueToday', 'Today', 'Due today'],
   ['done', '9:52 AM', 'Done 9:52 AM'],
   ['failed', '8:14 AM', 'Failed 8:14 AM'],
+  ['dropped', 'Tue', 'Dropped Tue'],
+  ['combined', 'Wed', 'Combined Wed'],
 ];
 
 describe('PartTime', () => {
@@ -27,6 +29,13 @@ describe('PartTime', () => {
     const { container } = render(<PartTime kind="failed" value="8:14 AM" />);
     expect(container.firstElementChild?.className).toBe('factory-time');
     expect(container.querySelector('svg')).toHaveClass('lucide-circle-x');
+  });
+
+  it('draws a dropped work item with the stop square and a combined one with the merge mark', () => {
+    const { container, rerender } = render(<PartTime kind="dropped" value="Tue" />);
+    expect(container.querySelector('svg')).toHaveClass('lucide-factory-stop');
+    rerender(<PartTime kind="combined" value="Wed" />);
+    expect(container.querySelector('svg')).toHaveClass('lucide-git-merge');
   });
 
   it('draws a due date of today in amber', () => {

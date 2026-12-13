@@ -834,17 +834,6 @@ export function inWorkItemsTab(entry: InboxEntry, tab: WorkItemsTab): boolean {
   return SIDE_BAR_GROUPS.includes(entry.standing as SideBarGroup);
 }
 
-/* Every work item under each Work items tab, in "Priority, then due" order. */
-export function workItemsTabs(entries: InboxEntry[]): Record<WorkItemsTab, InboxEntry[]> {
-  const sorted = [...entries].sort(comparePriorityThenDue);
-  return {
-    open: sorted.filter(e => inWorkItemsTab(e, 'open')),
-    done: sorted.filter(e => inWorkItemsTab(e, 'done')),
-    dropped: sorted.filter(e => inWorkItemsTab(e, 'dropped')),
-    all: sorted,
-  };
-}
-
 /* What a row shows, so the hold can count the rows a change would move or
    rewrite: the oldest ask names the Needs you line's heading, and the
    prompt's line code names its prompt. Time labels are left out: they
