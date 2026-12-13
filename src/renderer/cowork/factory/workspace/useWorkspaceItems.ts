@@ -9,7 +9,7 @@ import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import { agentTone } from '../inbox/WorkItemAgents';
 import { pageGroup } from '../library/pages';
 import { LIBRARY_KIND_ICONS } from '../parts/kindIcons';
-import { WORK_ITEM_GLYPH } from './FactorySideBar';
+import { FACTORY_ROW_GLYPHS, WORK_ITEM_GLYPH } from './FactorySideBar';
 import type { ViewDescription } from './types';
 import { activeView, routeKey, type WorkspaceRoute } from './workspaceModel';
 import type { WorkspacePanes } from './useWorkspacePanes';
@@ -95,7 +95,7 @@ export function useWorkspaceItems(scope: string, panes: WorkspacePanes, inbox: F
           ? { workItem: { ...workItem, title: workItem.title ?? page?.workItem?.title } } : { row: 'library' }) };
       }
       case 'library':
-        return { row: 'library' };
+        return { row: 'library', icon: FACTORY_ROW_GLYPHS.library };
       case 'agents':
         return { row: 'agents' };
       case 'coordinator':

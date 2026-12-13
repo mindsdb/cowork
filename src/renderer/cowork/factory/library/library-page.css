@@ -45,7 +45,7 @@
   font-size: 22px;
   font-weight: 600;
   letter-spacing: -0.01em;
-  line-height: 1.3;
+  line-height: 1.5;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -82,6 +82,13 @@
   max-width: 640px;
 }
 
+/* The pills row's right panel toggle draws its icon at 15px, as the pills
+   row's filter button does. */
+.library-page .factory-wi-toggle svg {
+  width: 15px;
+  height: 15px;
+}
+
 /* The right panel: 360px of cards, 10px apart, on the panel surface. The
    cards take the board's 12px corners and 36px headers. */
 .library-panel {
@@ -97,6 +104,7 @@
   background: color-mix(in srgb, var(--surface) 55%, var(--bg));
 }
 .library-panel .factory-wi-card {
+  gap: 0;
   padding: 0 12px 12px;
   border-radius: 12px;
 }
@@ -111,7 +119,7 @@
 .library-props {
   display: grid;
   grid-template-columns: 92px minmax(0, 1fr);
-  row-gap: 0;
+  row-gap: 2px;
   align-items: center;
   margin: 0;
   font-size: 12.5px;
@@ -142,8 +150,11 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+/* Icon's scale has no 13px step, so it draws at 12 and the CSS sets 13. */
 .library-props__icon {
   flex: none;
+  width: 13px;
+  height: 13px;
   color: var(--ink-3);
 }
 /* The board's links, in the ink the parts give a link (#67E8F9 in Normal
@@ -198,7 +209,7 @@
 }
 .library-activity time {
   flex: none;
-  color: var(--ink-3);
+  color: var(--ink-4);
   font-size: 12px;
 }
 .library-activity__note {

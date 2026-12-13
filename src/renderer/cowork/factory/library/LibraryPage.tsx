@@ -7,6 +7,7 @@ import { useTranslation } from '../../../lib/i18n';
 import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
 import { ToggleGroup } from '../../components/ui/ToggleGroup';
+import Ico from '../../components/Icons';
 import OverflowMenu from '../../components/OverflowMenu';
 import { MarkdownContent } from '../../components/markdown/MarkdownContent';
 import { libraryMarkdownAddress, parseLibraryHref, parseRelativeLibraryHref } from '../../components/markdown/markdownReader';
@@ -696,7 +697,7 @@ export function LibraryPage({
      and the lines about the last save after it. */
   function layout(edit: PageEditView | null): ReactNode {
     const viewSwitch = <span ref={switchHolder} className="contents">
-      <ToggleGroup size="md" aria-label={t('edit.view')} value={edit ? 'edit' : 'read'}
+      <ToggleGroup size="md" itemPadding="3px 10px" aria-label={t('edit.view')} value={edit ? 'edit' : 'read'}
         onValueChange={value => {
           if (value === 'edit' && page) void startEditing(page);
           else if (edit && editing) void stopEditing(edit, editing.page);
@@ -707,7 +708,7 @@ export function LibraryPage({
             tooltip: files.readOnlyReason ?? undefined },
         ]} />
     </span>;
-    const moreMenu = <span ref={setMenu}><OverflowMenu size="sm" items={[
+    const moreMenu = <span ref={setMenu}><OverflowMenu size="sm" icon={Ico.more(14)} items={[
       ...updatePageItems(summary, t),
       ...onRemind ? [{ id: 'remind', label: t('reminders.action'), hint: 'Z', disabled: remindDisabled, onClick: remind }] : [],
       { id: 'copy-address', label: tReader('reader.copyAddress'), onClick: copyAddress },

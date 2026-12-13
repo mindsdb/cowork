@@ -173,7 +173,7 @@ body[data-theme="dark"] .factory-workspace__bar[data-active="true"] {
   display: flex;
   flex: 0 1 auto;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   min-width: 0;
   padding-left: 4px;
   color: var(--ink-3);
@@ -192,7 +192,7 @@ body[data-theme="dark"] .factory-workspace__bar[data-active="true"] {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--info-text);
+  color: var(--factory-ultracode-ink);
   font: inherit;
   text-overflow: ellipsis;
   cursor: pointer;
@@ -203,14 +203,16 @@ body[data-theme="dark"] .factory-workspace__bar[data-active="true"] {
 .factory-workspace__crumb-sep {
   flex: none;
   margin: 0 2px;
-  color: var(--ink-4);
+  color: var(--factory-ink-idle);
 }
-/* Each level's line icon, in the crumb's muted ink, 6px before its name.
-   The first level's icon sits 12px after the search field, as
+/* Each level's 13px line icon, in the crumb's muted ink, 6px before its
+   name. Icon's scale has no 13px step, so it draws at 14 and the CSS sets
+   13. The first level's icon sits 12px after the search field, as
    InboxA3-Linear-v4 draws the Inbox's glyph. */
 .factory-workspace__crumb-icon {
   flex: none;
-  margin-right: 2px;
+  width: 13px;
+  height: 13px;
   color: var(--ink-3);
 }
 .factory-workspace__crumb-icon:first-child {
@@ -264,6 +266,11 @@ body[data-theme="dark"] .factory-workspace__bar[data-active="true"] {
   flex: none;
   align-items: center;
   margin-left: 2px;
+}
+/* The "⋯" takes the bar's 26px button, as Back and Forward do. */
+.factory-workspace__view-menu .btn {
+  width: 26px;
+  height: 26px;
 }
 .factory-workspace__view-menu:empty {
   display: none;

@@ -6,7 +6,7 @@ import { ToastProvider } from '../../components/ui/Toast';
 import { factoryLaunch } from '../../../platform/host';
 import { useFactoryInbox } from '../inbox/useFactoryInbox';
 import type { WorkspaceLayout } from './workspaceModel';
-import { WORK_ITEM_GLYPH } from './FactorySideBar';
+import { FACTORY_ROW_GLYPHS, WORK_ITEM_GLYPH } from './FactorySideBar';
 import { useWorkspaceItems } from './useWorkspaceItems';
 import { useWorkspacePanes } from './useWorkspacePanes';
 
@@ -107,7 +107,7 @@ it('names an agent after its receipt and its work item, and a coordinator under 
     const coordinator: HostedAgentInfo = { ...next, sessionId: 'coord-1', workItemId: null, flowAgent: 'coordinator' };
     act(() => opened.mock.lastCall![0](coordinator));
     expect(result.current.items.describe({ kind: 'agent', id: 'coord-1' })).toEqual({ title: 'Coordinator', row: 'agents', agentId: 'coord-1', tone: undefined });
-    expect(result.current.items.describe({ kind: 'library' })).toEqual({ row: 'library' });
+    expect(result.current.items.describe({ kind: 'library' })).toEqual({ row: 'library', icon: FACTORY_ROW_GLYPHS.library });
   } finally {
     opened.mockRestore();
   }

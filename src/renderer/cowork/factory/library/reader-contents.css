@@ -25,6 +25,10 @@
   padding: 14px 0 40px;
 }
 .library-page__main[data-panel="open"] { --library-column: 560px; }
+/* The reader's text: 16px section headings 6px under the 12px block gap,
+   and 14px text at a 1.65 line height. */
+.library-reader-column .markdown-content h2 { margin: 6px 0 0; font-size: 16px; line-height: 24px; }
+.library-reader-column .markdown-content :is(p, li) { line-height: 1.65; }
 .library-reader-main > .library-reader-notice { width: min(var(--library-column, 640px), calc(100% - 62px)); margin-inline: 22px 0; box-sizing: border-box; }
 
 /* A block's line label, and a heading's Copy address chip, show only while
@@ -103,7 +107,7 @@
   font-size: 12.5px;
 }
 .library-page__main[data-panel="open"] .library-contents { width: 160px; padding-inline: 12px; }
-.library-contents p { margin: 0 0 6px; font-size: 11.5px; font-weight: 600; color: var(--ink-3); }
+.library-contents p { margin: 0 0 10px; font-size: 11.5px; font-weight: 600; color: var(--ink-3); }
 .library-contents ul { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .library-contents li[data-level="2"] { padding-inline-start: .5rem; }
 .library-contents li[data-level="3"] { padding-inline-start: 1rem; }
