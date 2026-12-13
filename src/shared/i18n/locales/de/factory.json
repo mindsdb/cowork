@@ -755,7 +755,7 @@
       "extra_folder_unavailable": "Einer der zusätzlichen Ordner dieses Projekts fehlt, wurde verschoben oder ist nicht lesbar, daher ist {agent} nicht gestartet.",
       "extraFolderTitle": "Ein zusätzlicher Ordner ist nicht verfügbar: {folder}",
       "extraFolderBody": "{agent} kann nicht starten, solange dieser Ordner fehlt oder nicht verwendet werden kann. Stellen Sie ihn wieder her oder entfernen Sie ihn in den Projekteinstellungen aus der Liste.",
-      "library_folder_overlaps_config": "Der Bibliotheksordner eines Projekts ist ein Ordner, in dem dieser Agent seine Einstellungen speichert, etwa ~/.claude, ~/.codex oder ~/.agents, ein Ordner darin oder ein Ordner, der ihn enthält, sodass der Agent dort seine eigenen Dateien schreiben würde. Wählen Sie in den Einstellungen dieses Projekts einen anderen Bibliotheksordner, oder setzen Sie CLAUDE_CONFIG_DIR oder CODEX_HOME in Ihrer Shell auf einen Ordner außerhalb davon."
+      "library_folder_overlaps_config": "Ein Agent speichert seine Einstellungen in {config}. Dieser Ordner ist {folder}, der Bibliotheksordner eines Projekts, ein Ordner darin oder ein Ordner, der ihn enthält, sodass der Agent dort seine eigenen Dateien schreiben würde. Wenn Ihre Shell CLAUDE_CONFIG_DIR, CLAUDE_CODE_PLUGIN_CACHE_DIR oder CODEX_HOME auf {config} setzt, setzen Sie diese Variable auf einen Ordner außerhalb von {folder}, der {folder} auch nicht enthält, und versuchen Sie es dann erneut. Andernfalls löschen Sie das Projekt, dessen Bibliotheksordner {folder} ist."
     },
     "failed": {
       "config_unreadable": "Cowork konnte die Berechtigungseinstellungen des Agenten nicht lesen",

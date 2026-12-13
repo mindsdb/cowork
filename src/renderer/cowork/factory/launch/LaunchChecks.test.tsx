@@ -345,9 +345,14 @@ describe('LaunchRefusalNote', () => {
       'Cowork’s service is older than this app. Quit Cowork and open it again to update it, then start the agent again.'],
     [{ code: 'launch_failed', reason: 'spawn_failed' }, "Build didn't start: Claude Code didn't start."],
     /* Desktop main's check of the tab's agent config folders against every
-       Project's Library folder, which only the window hears. */
-    [{ code: 'library_folder_overlaps_config' },
-      'A Project’s Library folder is, holds or sits inside a folder where this agent keeps its settings, such as ~/.claude, ~/.codex or ~/.agents, so the agent would write its own files there. Pick a different Library folder in that Project’s settings, or set CLAUDE_CONFIG_DIR or CODEX_HOME in your shell to a folder outside it.'],
+       Project's Library folder, which only the window hears: it names both
+       folders, the shell variables that move a config folder, and the
+       Project's deletion, since a saved Library folder can't be changed. */
+    [{ code: 'library_folder_overlaps_config', overlap: { libraryFolder: '/Users/me/notes', configFolder: '/Users/me/notes/claude' } },
+      'An agent keeps its settings in /Users/me/notes/claude, which is, holds or sits inside /Users/me/notes, a Project’s Library folder, '
+      + 'so the agent would write its own files there. If your shell sets CLAUDE_CONFIG_DIR, CLAUDE_CODE_PLUGIN_CACHE_DIR or CODEX_HOME to '
+      + '/Users/me/notes/claude, set it to a folder outside /Users/me/notes that doesn’t hold it either, then try again. Otherwise, delete the '
+      + 'Project whose Library folder is /Users/me/notes.'],
   ] as const)('shows a launch refusal as a card titled "didn\'t start", with Retry where the caller has one', async (refusal, body) => {
     const onRetry = vi.fn();
     const view = render(<LaunchRefusalNote agent="Build" harness="claude_code" refusal={refusal} onRetry={onRetry} />);
@@ -361,7 +366,7 @@ describe('LaunchRefusalNote', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
-  it.each(['not_main_frame', 'launch_running', 'go_unanswered', 'sidecar_outdated', 'library_folder_overlaps_config'] as const)('says why a launch with %s started nothing', (code) => {
+  it.each(['not_main_frame', 'launch_running', 'go_unanswered', 'sidecar_outdated'] as const)('says why a launch with %s started nothing', (code) => {
     render(<LaunchRefusalNote agent="Build" harness="claude_code" refusal={{ code }} />);
     expect(screen.getByRole('alert').textContent).not.toMatch(/launch\.(checks|refusals|failed)\.|\{\w+\}/);
   });

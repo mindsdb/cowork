@@ -70,7 +70,7 @@ import { PACKAGED_HOOK_SWITCH } from '../../shared/factory-launch-checks';
 import { reinstallHookShim } from './hook-relay';
 import { factoryRunEnabled } from './run-mode';
 import { installCodexShellHelper, installOtelHeadersHelper } from './hook-shim';
-import { projectLaunchChecks, runLaunchPreflight, type LaunchPreflight, type LaunchPreflightDeps } from './launch-checks';
+import { projectLaunchChecks, runLaunchPreflight, type LaunchPreflight, type LaunchPreflightDeps, type ShellRead } from './launch-checks';
 import { readScreenSnapshot, type ScreenRead } from './claude-screen';
 import { RESTORE_REPORT_KINDS, type RestoreReportKind } from './restore-watch';
 import { dismissRestoreCard, previousUnexpectedClose, readRestoreCard, saveRestoreCard } from './close-marker';
@@ -451,7 +451,7 @@ export function forkFactoryPtyHost(): PtyHost {
 
 function preflight(
   repairMcpShim: () => Promise<boolean>, sideload: LaunchPreflightDeps['sideload'], harness: HostedHarness = 'claude_code',
-  context?: LaunchCheckContext,
+  context?: LaunchCheckContext, shellRead?: ShellRead,
 ): Promise<LaunchPreflight> {
   const accountHome = activeAccountDataRoot();
   if (!accountHome) return Promise.resolve({ checks: [{ code: 'sidecar_waiting', level: 'wait' }], harnessVersion: null, launch: null });
@@ -462,7 +462,7 @@ function preflight(
       if (app.isPackaged && !factoryRunEnabled()) return;
       reinstallHookShim(home, app.isPackaged ? PACKAGED_HOOK_SWITCH : undefined);
     },
-  }, harness, context).then((result) => rememberPreflight(claudeVersions, harness, result));
+  }, harness, context, shellRead).then((result) => rememberPreflight(claudeVersions, harness, result));
 }
 
 /* The launcher's events, sent to the main window while its document belongs
@@ -746,9 +746,10 @@ export function createAppFactoryLauncher(
     recovery: launchRecoveryStore(app.getPath('userData')),
     currentScope,
     generation: () => launchSidecarTarget()?.generation ?? null,
-    preflight: (harness, context) => {
+    preflight: (harness, context, shellRead) => {
       const scope = currentScope();
-      return preflight(async () => scope !== null && currentScope() === scope && (await client.repairMcpShim()).ok, sideloadFor(scope), harness, context);
+      const repair = async () => scope !== null && currentScope() === scope && (await client.repairMcpShim()).ok;
+      return preflight(repair, sideloadFor(scope), harness, context, shellRead);
     },
     codex: {
       config: (env, folder) => readCodexLaunchConfig(env, homedir(), folder, undefined, undefined, readGitBlob, includedByCheckout),
@@ -960,8 +961,8 @@ export function registerFactoryLaunchHandlers(
      at the Save. */
   ipcMain.handle(IPC.FACTORY_LIBRARY_FOLDER_CHECK, async (event, folder: unknown): Promise<LibraryFolderConfigRefusal | null> => {
     if (!trusted(event) || typeof folder !== 'string' || !path.isAbsolute(folder) || folder.includes('\0')) return null;
-    const reach = folderReachesAgentConfig(folder, await tabEnv(), homedir());
-    return reach === null ? null : LIBRARY_FOLDER_CONFIG_REFUSALS[reach];
+    const overlap = folderReachesAgentConfig(folder, await tabEnv(), homedir());
+    return overlap === null ? null : LIBRARY_FOLDER_CONFIG_REFUSALS[overlap.reach];
   });
   /* A Codex tab's checkouts come only with its harness. */
   ipcMain.handle(IPC.FACTORY_LAUNCH_PREFLIGHT, async (event, harness?: unknown, checkouts?: unknown) => {

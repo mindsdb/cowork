@@ -127059,36 +127059,36 @@
   },
   "factory:launch.refusals.library_folder_overlaps_config": {
     "de": {
-      "from": "8ec11f39f873",
-      "text": "d628a23fc606"
+      "from": "c2ef73c24fb4",
+      "text": "74aed4701744"
     },
     "es": {
-      "from": "8ec11f39f873",
-      "text": "dc2328176802"
+      "from": "c2ef73c24fb4",
+      "text": "9d80b22c4ac3"
     },
     "fr": {
-      "from": "8ec11f39f873",
-      "text": "b6fd32ec85bc"
+      "from": "c2ef73c24fb4",
+      "text": "a73044f2b23f"
     },
     "it": {
-      "from": "8ec11f39f873",
-      "text": "7ce708272905"
+      "from": "c2ef73c24fb4",
+      "text": "f57d54f28881"
     },
     "ja": {
-      "from": "8ec11f39f873",
-      "text": "94e95dc756b5"
+      "from": "c2ef73c24fb4",
+      "text": "75b85391ef02"
     },
     "ko": {
-      "from": "8ec11f39f873",
-      "text": "2a08fcb6ada9"
+      "from": "c2ef73c24fb4",
+      "text": "0a44dfceac7a"
     },
     "pt-BR": {
-      "from": "8ec11f39f873",
-      "text": "1d7dddff3259"
+      "from": "c2ef73c24fb4",
+      "text": "dd6afebc18b0"
     },
     "zh-CN": {
-      "from": "8ec11f39f873",
-      "text": "8fbd99a3e1fd"
+      "from": "c2ef73c24fb4",
+      "text": "2435ab0746ab"
     }
   },
   "factory:launch.refusals.mcp_shim_unavailable": {

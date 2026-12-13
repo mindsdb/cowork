@@ -11,7 +11,10 @@
  * since the read is cached and the user may have installed Claude Code or
  * changed PATH since. It does so at the box's open as well as at the go,
  * because the refusal keeps Start off, so a go never comes to read again. A
- * failed read isn't cached, so it was already fresh.
+ * failed read isn't cached, so it was already fresh. A caller that passes
+ * `fresh` gets a fresh read from the start: the launcher does, for a go or
+ * a relaunch after its Library folder check stopped a launch, since the
+ * user moves the config folder in the shell's startup file (launcher.ts).
  *
  * A missing cowork-hook is reinstalled here in the form that keeps a running
  * hook relay (reinstallHookShim() in hook-relay.ts). The sidecar validates
@@ -52,6 +55,13 @@ export interface LaunchPreflight {
   readonly launch: { readonly cliPath: string; readonly tabEnv: TabEnv } | null;
 }
 
+/* How a preflight reads the login shell (readLoginShellEnv() in
+   login-shell-env.ts): `fresh` reads it again rather than taking the
+   cached read. */
+export interface ShellRead {
+  readonly fresh?: boolean;
+}
+
 export interface LaunchPreflightDeps {
   /* The account's Cowork home, whose bin folder holds cowork-hook and
      cowork-mcp: activeAccountDataRoot() in server-process.ts. */
@@ -59,7 +69,7 @@ export interface LaunchPreflightDeps {
   /* Whether the sidecar this app spawned passed its health check and still
      runs: isServerRunning() in server-process.ts. */
   readonly sidecarHealthy: () => boolean;
-  readonly readShell?: (options: { readonly fresh?: boolean }) => Promise<LoginShellRead>;
+  readonly readShell?: (options: ShellRead) => Promise<LoginShellRead>;
   readonly envOptions?: TabEnvOptions;
   readonly findClaude?: (env: Readonly<Record<string, string>>) => string | null;
   readonly readVersion?: (claudePath: string, env: Readonly<Record<string, string>>) => Promise<TabCliVersionRead>;
@@ -171,14 +181,14 @@ export async function projectLaunchChecks(deps: Pick<LaunchPreflightDeps, 'sidel
 }
 
 export async function runLaunchPreflight(
-  deps: LaunchPreflightDeps, harness: HostedHarness = 'claude_code', context?: LaunchCheckContext,
+  deps: LaunchPreflightDeps, harness: HostedHarness = 'claude_code', context?: LaunchCheckContext, shellRead: ShellRead = {},
 ): Promise<LaunchPreflight> {
   const readShell = deps.readShell ?? readLoginShellEnv;
   const codex = harness === 'codex_tab';
   const findCli = codex ? deps.findCodex ?? ((env) => findOnTabPath('codex', env)) : deps.findClaude ?? ((env) => findOnTabPath('claude', env));
   const readVersion = codex ? deps.readCodexVersion ?? readCodexVersion : deps.readVersion ?? readClaudeVersion;
 
-  let read = await readShell({});
+  let read = await readShell(shellRead);
   let tabEnv = buildTabEnv(read, deps.envOptions);
   let cliPath = findCli(tabEnv.env);
   if (!cliPath && read.ok) {

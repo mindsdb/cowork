@@ -320,26 +320,36 @@ function agentConfigFolders(
    one of the others (agentConfigFolders() above). */
 export type AgentConfigReach = 'claude_config' | 'agent_config';
 
+/* An agent config folder that a folder is, holds or sits inside: which
+   kind it is, and the folder as the tab's environment names it, such as
+   $CLAUDE_CONFIG_DIR or ~/.agents. */
+export interface AgentConfigOverlap {
+  readonly reach: AgentConfigReach;
+  readonly configFolder: string;
+}
+
 /* Which agent config folder of a tab with the environment `env` the folder
    `folder` is, holds or sits inside: `claude_config` for Claude Code's
    config folder, its projects folder and every repository's memory folder
    in it included, which comes first, and `agent_config` for any of the
-   others. null when it overlaps none, as a notes folder beside them does. A
-   Project's Library folder must overlap none: Claude Code and Codex write
-   their own files there with no ask, a listing would add them as pages,
-   and a page edit would change that agent's settings. The launcher checks
-   every Library folder with it before a tab's spawn writes anything
-   (checkLibraryFolders in launcher.ts), and the Library folder row's Save
-   asks desktop main the same (launch-wiring.ts). */
+   others, each with the config folder's path. null when it overlaps none,
+   as a notes folder beside them does. A Project's Library folder must
+   overlap none: Claude Code and Codex write their own files there with no
+   ask, a listing would add them as pages, and a page edit would change
+   that agent's settings. The launcher checks every Library folder with it
+   before a tab's spawn writes anything and names both folders to the
+   window (checkLibraryFolders in launcher.ts), and the Library folder
+   row's Save asks desktop main the same (launch-wiring.ts). */
 export function folderReachesAgentConfig(
   folder: string,
   env: Readonly<Record<string, string | undefined>>,
   homeDir: string,
   platform: NodeJS.Platform = process.platform,
-): AgentConfigReach | null {
+): AgentConfigOverlap | null {
   const config = agentConfigFolders(env, homeDir, platform);
-  if (config.overlaps(folder, config.claudeConfig)) return 'claude_config';
-  return config.others.some((other) => config.overlaps(folder, other)) ? 'agent_config' : null;
+  if (config.overlaps(folder, config.claudeConfig)) return { reach: 'claude_config', configFolder: config.claudeConfig };
+  const other = config.others.find((configFolder) => config.overlaps(folder, configFolder));
+  return other === undefined ? null : { reach: 'agent_config', configFolder: other };
 }
 
 /* Whether Claude Code's memory folder `folder` reaches the agent config that

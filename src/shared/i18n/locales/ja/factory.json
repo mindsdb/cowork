@@ -820,7 +820,7 @@
       "extra_folder_unavailable": "このプロジェクトの追加フォルダのいずれかが見つからないか、移動されたか、読み取れないため、{agent}は開始しませんでした。",
       "extraFolderTitle": "追加フォルダを利用できません: {folder}",
       "extraFolderBody": "このフォルダが見つからないか使えない間は、{agent}を開始できません。フォルダを元に戻すか、プロジェクト設定で一覧から削除してください。",
-      "library_folder_overlaps_config": "あるプロジェクトのライブラリのフォルダが、このエージェントの設定フォルダ（~/.claude、~/.codex、~/.agents など）、その中のフォルダ、またはそれを含むフォルダのため、エージェントがそこに自身のファイルを書き込んでしまいます。そのプロジェクトの設定で別のライブラリのフォルダを選択するか、シェルの CLAUDE_CONFIG_DIR または CODEX_HOME をその外のフォルダに設定してください。"
+      "library_folder_overlaps_config": "エージェントは{config}に設定を保存しています。このフォルダは、あるプロジェクトのライブラリのフォルダである{folder}そのもの、その中のフォルダ、またはそれを含むフォルダのため、エージェントがそこに自身のファイルを書き込んでしまいます。シェルで CLAUDE_CONFIG_DIR、CLAUDE_CODE_PLUGIN_CACHE_DIR または CODEX_HOME を{config}に設定している場合は、その変数を{folder}の外にあり{folder}を含まないフォルダに設定してから、もう一度お試しください。それ以外の場合は、ライブラリのフォルダが{folder}のプロジェクトを削除してください。"
     },
     "failed": {
       "config_unreadable": "Coworkがエージェントの権限設定を読み取れませんでした",

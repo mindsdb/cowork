@@ -820,7 +820,7 @@
       "extra_folder_unavailable": "이 프로젝트의 추가 폴더 중 하나가 없거나, 이동되었거나, 읽을 수 없어 {agent}이(가) 시작되지 않았습니다.",
       "extraFolderTitle": "추가 폴더를 사용할 수 없습니다: {folder}",
       "extraFolderBody": "이 폴더가 없거나 사용할 수 없는 동안 {agent}을(를) 시작할 수 없습니다. 폴더를 되돌려 놓거나 프로젝트 설정에서 목록에서 제거하세요.",
-      "library_folder_overlaps_config": "한 프로젝트의 라이브러리 폴더가 이 에이전트의 설정 폴더(~/.claude, ~/.codex, ~/.agents 등)이거나, 그 안의 폴더이거나, 그 폴더를 포함하는 폴더여서 에이전트가 그곳에 자체 파일을 쓰게 됩니다. 그 프로젝트의 설정에서 다른 라이브러리 폴더를 선택하거나, 셸의 CLAUDE_CONFIG_DIR 또는 CODEX_HOME을 그 바깥의 폴더로 설정하세요."
+      "library_folder_overlaps_config": "에이전트가 {config}에 설정을 보관합니다. 이 폴더는 한 프로젝트의 라이브러리 폴더인 {folder}이거나, 그 안의 폴더이거나, 그 폴더를 포함하는 폴더여서 에이전트가 그곳에 자체 파일을 쓰게 됩니다. 셸에서 CLAUDE_CONFIG_DIR, CLAUDE_CODE_PLUGIN_CACHE_DIR 또는 CODEX_HOME을 {config}(으)로 설정했다면, 그 변수를 {folder} 바깥에 있으면서 {folder}을(를) 포함하지 않는 폴더로 설정한 뒤 다시 시도하세요. 그렇지 않다면 라이브러리 폴더가 {folder}인 프로젝트를 삭제하세요."
     },
     "failed": {
       "config_unreadable": "Cowork에서 에이전트의 권한 설정을 읽지 못했습니다",

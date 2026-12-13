@@ -1,5 +1,5 @@
 import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { isHeldRefusal, type LaunchRefusal } from '../../../../shared/factory-launch';
+import { isHeldRefusal, type LaunchRefusal, type LibraryFolderOverlap } from '../../../../shared/factory-launch';
 import type { CodexSettingFix, LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { useTranslation } from '../../../lib/i18n';
 import { host } from '../../../platform/host';
@@ -220,6 +220,17 @@ function failedReason(reason: AskReopenReason, harness: LaunchHarness, t: Transl
   return t(`launch.failed.${reason}`, { cli: t(codex ? 'agent.codex' : 'agent.claudeCode') });
 }
 
+/* Why a Library folder stopped a launch, a Resume or a Start again: the
+   agent config folder that is, holds or sits inside it, and both folders,
+   so the user can find the shell variable that moves the config folder, or
+   the Project, which may sit in another organization's store. Once a
+   variable moves, the next try reads the shell again (launcher.ts). */
+export function libraryFolderOverlapText(overlap: LibraryFolderOverlap, t: Translate): string {
+  return t('launch.refusals.library_folder_overlaps_config', {
+    config: displayFolder(overlap.configFolder, host.homeDir), folder: displayFolder(overlap.libraryFolder, host.homeDir),
+  });
+}
+
 /* A launch that one of the Project's extra folders stopped, with Project
    settings beside its Retry, where the user takes the folder off the list.
    `folder` is null when the refusal came from the sidecar's reopened ask,
@@ -273,6 +284,10 @@ export function LaunchRefusalNote({ refusal, agent, harness, projectId, onRetry,
       body={t('launch.refusals.launch_failed', { agent, reason: failedReason(refusal.reason, harness, t) })} />;
   }
   if (refusal.code === 'checks' || refusal.code === 'spawn_checks') return <LaunchChecks checks={refusal.checks} agent={agent} onRetry={onRetry} />;
+  if (refusal.code === 'library_folder_overlaps_config') {
+    return <RefusalCard title={t('launch.refusals.title', { agent })} body={libraryFolderOverlapText(refusal.overlap, t)}
+      action={onRetry && { label: t('launch.retry'), onClick: onRetry }} />;
+  }
   if (refusal.code === 'setup_failed') return (
     <div className="factory-launch-checks__check" data-level="refusal" role="alert">
       <p>{t(refusal.timedOut ? 'launch.refusals.setup_timed_out' : 'launch.refusals.setup_failed')}</p>

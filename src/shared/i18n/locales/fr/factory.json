@@ -755,7 +755,7 @@
       "extra_folder_unavailable": "L’un des dossiers supplémentaires de ce projet est introuvable, a été déplacé ou est illisible, donc {agent} n’a pas démarré.",
       "extraFolderTitle": "Un dossier supplémentaire n’est pas disponible : {folder}",
       "extraFolderBody": "{agent} ne peut pas démarrer tant que ce dossier manque ou ne peut pas être utilisé. Remettez-le, ou retirez-le de la liste dans les paramètres du projet.",
-      "library_folder_overlaps_config": "Le dossier de la bibliothèque d’un projet est un dossier où cet agent conserve ses réglages, comme ~/.claude, ~/.codex ou ~/.agents, un dossier qu’il contient ou un dossier qui le contient, donc l’agent y écrirait ses propres fichiers. Choisissez un autre dossier de la bibliothèque dans les paramètres de ce projet, ou réglez dans votre shell CLAUDE_CONFIG_DIR ou CODEX_HOME sur un dossier situé en dehors."
+      "library_folder_overlaps_config": "Un agent conserve ses réglages dans {config}, qui est {folder}, le dossier de la bibliothèque d’un projet, un dossier qu’il contient ou un dossier qui le contient, donc l’agent y écrirait ses propres fichiers. Si votre shell règle CLAUDE_CONFIG_DIR, CLAUDE_CODE_PLUGIN_CACHE_DIR ou CODEX_HOME sur {config}, réglez cette variable sur un dossier situé hors de {folder} qui ne le contient pas non plus, puis réessayez. Sinon, supprimez le projet dont le dossier de la bibliothèque est {folder}."
     },
     "failed": {
       "config_unreadable": "Cowork n’a pas pu lire les paramètres d’autorisation de l’agent",

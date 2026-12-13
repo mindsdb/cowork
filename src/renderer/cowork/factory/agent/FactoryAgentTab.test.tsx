@@ -97,6 +97,16 @@ const AGENT: HostedAgentInfo = {
 
 const OTHER: HostedAgentInfo = { ...AGENT, sessionId: '7c1d2e3f-4a5b-4c6d-8e7f-901a2b3c4d5e', name: 'review-12' };
 
+/* A Library folder that holds the tab's Claude Code config folder, as
+   desktop main names both, and the line beside Resume or Start again: it
+   names both folders, the shell variables that move a config folder, and
+   the Project's deletion, since a saved Library folder can't be changed. */
+const NOTES_OVERLAP = { libraryFolder: '/Users/me/notes', configFolder: '/Users/me/notes/claude' };
+const NOTES_OVERLAP_LINE = 'An agent keeps its settings in /Users/me/notes/claude, which is, holds or sits inside /Users/me/notes, a Project’s '
+  + 'Library folder, so the agent would write its own files there. If your shell sets CLAUDE_CONFIG_DIR, CLAUDE_CODE_PLUGIN_CACHE_DIR or '
+  + 'CODEX_HOME to /Users/me/notes/claude, set it to a folder outside /Users/me/notes that doesn’t hold it either, then try again. '
+  + 'Otherwise, delete the Project whose Library folder is /Users/me/notes.';
+
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((done) => { resolve = done; });
@@ -802,12 +812,11 @@ describe('an agent whose process exited', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t resume this agent.');
   });
 
-  it("says which setting to change when a Library folder holds the tab's agent config folder, and keeps Resume on", async () => {
-    launch.resumeAgent.mockResolvedValueOnce({ ok: false, reason: 'library_folder_overlaps_config' });
+  it("names both folders when a Library folder holds the tab's agent config folder, and keeps Resume on", async () => {
+    launch.resumeAgent.mockResolvedValueOnce({ ok: false, reason: 'library_folder_overlaps_config', overlap: NOTES_OVERLAP });
     await shown({ ...AGENT, launchSeq: 41, running: false, exitCode: 137, resumable: true });
     await userEvent.click(screen.getByRole('button', { name: 'Resume' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'A Project’s Library folder is, holds or sits inside a folder where this agent keeps its settings, such as ~/.claude, ~/.codex or ~/.agents, so the agent would write its own files there. Pick a different Library folder in that Project’s settings, or set CLAUDE_CONFIG_DIR or CODEX_HOME in your shell to a folder outside it.');
+    expect(await screen.findByRole('alert')).toHaveTextContent(NOTES_OVERLAP_LINE);
     expect(screen.getByRole('button', { name: 'Resume' })).toBeEnabled();
   });
 
@@ -1144,7 +1153,6 @@ describe("the Terminal's lines", () => {
     ['hooks_not_listed', 'Codex’s hooks are still turned off or not loaded. Turn them on in Codex’s config.toml, then start it again.'],
     ['hooks_unread', 'Cowork couldn’t ask Codex whether it trusts Cowork’s hooks. Try again.'],
     ['relaunch_unanswered_version_mismatch', 'Cowork’s service is older than this app. Quit Cowork and open it again to update it, then start the agent again.'],
-    ['library_folder_overlaps_config', 'A Project’s Library folder is, holds or sits inside a folder where this agent keeps its settings, such as ~/.claude, ~/.codex or ~/.agents, so the agent would write its own files there. Pick a different Library folder in that Project’s settings, or set CLAUDE_CONFIG_DIR or CODEX_HOME in your shell to a folder outside it.'],
   ] as const)('say why Start again waits when main refuses it with %s, and keep it on', async (reason, line) => {
     launch.startAgain.mockResolvedValueOnce({ ok: false, reason });
     await shown({ ...CODEX, trustStep: true });
@@ -1152,6 +1160,14 @@ describe("the Terminal's lines", () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(line);
     expect(screen.getByRole('button', { name: 'Start again' })).toBeEnabled();
     expect(screen.getByTestId('terminal')).toBeVisible();
+  });
+
+  it("names both folders when a Library folder holds the tab's agent config folder at Start again, and keeps it on", async () => {
+    launch.startAgain.mockResolvedValueOnce({ ok: false, reason: 'library_folder_overlaps_config', overlap: NOTES_OVERLAP });
+    await shown({ ...CODEX, trustStep: true });
+    await userEvent.click(screen.getByRole('button', { name: 'Start again' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(NOTES_OVERLAP_LINE);
+    expect(screen.getByRole('button', { name: 'Start again' })).toBeEnabled();
   });
 
   it('say to turn Codex’s hooks on, not to trust them, when Codex listed none of Cowork’s hooks', async () => {

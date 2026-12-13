@@ -128,10 +128,11 @@ export type LaunchRefusal =
      hears the folder. */
   | { readonly code: 'extra_folder_unavailable'; readonly folder: string }
   /* One of the tab's agent config folders, as its own environment names
-     them, is, holds or sits inside a Project's Library folder: nothing
-     started, and the sidecar reopened the ask with launch_failed's reason
-     spawn_failed. Only the window hears this code. */
-  | { readonly code: 'library_folder_overlaps_config' }
+     them, is, holds or sits inside a Project's Library folder, and
+     `overlap` names both: nothing started, and the sidecar reopened the ask
+     with launch_failed's reason spawn_failed. Only the window hears this
+     code and the folders. */
+  | { readonly code: 'library_folder_overlaps_config'; readonly overlap: LibraryFolderOverlap }
   /* The agent Start would take the branch's folder from is working, or its
      user just pressed Enter: nothing started, and Start tries again later. */
   | { readonly code: 'worktree_busy' };
@@ -322,11 +323,16 @@ export type ResumeFailure = (typeof RESUME_FAILURES)[number];
 /* Resume's outcome. `reason` says why nothing launched. A relaunch that one
    of the Project's extra folders stopped, by the sidecar's refusal or by
    desktop main's own check, names that folder, or null when the sidecar's
-   refusal named none it could read. */
+   refusal named none it could read. A relaunch that a Library folder over
+   one of the tab's agent config folders stopped names both folders. */
 export type ResumeResult =
   | { readonly ok: true }
-  | { readonly ok: false; readonly reason: Exclude<ResumeFailure, 'extra_folder_unavailable' | 'mindshub_unavailable'> }
+  | {
+    readonly ok: false;
+    readonly reason: Exclude<ResumeFailure, 'extra_folder_unavailable' | 'mindshub_unavailable' | 'library_folder_overlaps_config'>;
+  }
   | { readonly ok: false; readonly reason: 'extra_folder_unavailable'; readonly folder: string | null }
+  | { readonly ok: false; readonly reason: 'library_folder_overlaps_config'; readonly overlap: LibraryFolderOverlap }
   | { readonly ok: false; readonly reason: 'mindshub_unavailable'; readonly detail: string };
 
 export interface MindsHubNotice {
@@ -334,6 +340,18 @@ export interface MindsHubNotice {
   readonly sessionId: string;
   readonly launchSeq: number;
   readonly reason: string;
+}
+
+/* A Project's Library folder that one of a tab's agent config folders,
+   as the tab's environment names it, is, holds or sits inside, and that
+   config folder: Claude Code's config folder or plugins folder, Codex's
+   home or ~/.agents (checkLibraryFolders() in src/main/factory/launcher.ts).
+   The window names both, so the user can find the Project, which may sit
+   in another organization's store, and the shell variable that moves the
+   config folder. */
+export interface LibraryFolderOverlap {
+  readonly libraryFolder: string;
+  readonly configFolder: string;
 }
 
 /* A relaunch that one of the Project's extra folders stopped, as a restore

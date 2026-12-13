@@ -755,7 +755,7 @@
       "extra_folder_unavailable": "One of this project’s extra folders is missing, moved or can’t be read, so {agent} didn’t start.",
       "extraFolderTitle": "An extra folder isn’t available: {folder}",
       "extraFolderBody": "{agent} can’t start while this folder is missing or can’t be used. Put it back, or remove it from the list in Project settings.",
-      "library_folder_overlaps_config": "A Project’s Library folder is, holds or sits inside a folder where this agent keeps its settings, such as ~/.claude, ~/.codex or ~/.agents, so the agent would write its own files there. Pick a different Library folder in that Project’s settings, or set CLAUDE_CONFIG_DIR or CODEX_HOME in your shell to a folder outside it."
+      "library_folder_overlaps_config": "An agent keeps its settings in {config}, which is, holds or sits inside {folder}, a Project’s Library folder, so the agent would write its own files there. If your shell sets CLAUDE_CONFIG_DIR, CLAUDE_CODE_PLUGIN_CACHE_DIR or CODEX_HOME to {config}, set it to a folder outside {folder} that doesn’t hold it either, then try again. Otherwise, delete the Project whose Library folder is {folder}."
     },
     "failed": {
       "config_unreadable": "Cowork couldn't read the agent's permission settings",

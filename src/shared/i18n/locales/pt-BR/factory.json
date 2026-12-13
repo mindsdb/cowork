@@ -755,7 +755,7 @@
       "extra_folder_unavailable": "Uma das pastas extras deste projeto está ausente, foi movida ou não pode ser lida, então {agent} não iniciou.",
       "extraFolderTitle": "Uma pasta extra não está disponível: {folder}",
       "extraFolderBody": "{agent} não pode iniciar enquanto esta pasta estiver ausente ou não puder ser usada. Coloque-a de volta ou remova-a da lista nas configurações do projeto.",
-      "library_folder_overlaps_config": "A pasta da biblioteca de um projeto é uma pasta onde este agente guarda as configurações, como ~/.claude, ~/.codex ou ~/.agents, uma pasta dentro dela ou uma pasta que a contém, então o agente gravaria lá os próprios arquivos. Escolha outra pasta da biblioteca nas configurações desse projeto ou defina no seu shell CLAUDE_CONFIG_DIR ou CODEX_HOME como uma pasta fora dela."
+      "library_folder_overlaps_config": "Um agente guarda as configurações em {config}, que é {folder}, a pasta da biblioteca de um projeto, uma pasta dentro dela ou uma pasta que a contém, então o agente gravaria lá os próprios arquivos. Se o seu shell define CLAUDE_CONFIG_DIR, CLAUDE_CODE_PLUGIN_CACHE_DIR ou CODEX_HOME como {config}, defina essa variável como uma pasta fora de {folder} que também não a contenha e tente de novo. Caso contrário, exclua o projeto cuja pasta da biblioteca é {folder}."
     },
     "failed": {
       "config_unreadable": "o Cowork não conseguiu ler as configurações de permissão do agente",
