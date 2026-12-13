@@ -387,6 +387,8 @@ describe("an Agents row's Stop now and Force stop", () => {
     /* The failure reads on the second line, so the row's right side keeps its width. */
     expect(failed.closest('.factory-row__detail')).not.toBeNull();
     expect(failed.closest('.factory-agents__menu')).toBeNull();
+    /* The row grows its second line without rebuilding its first, so Resume keeps focus. */
+    expect(button).toHaveFocus();
     await userEvent.click(button);
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
     expect(resume).toHaveBeenCalledTimes(2);

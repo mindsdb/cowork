@@ -257,16 +257,21 @@ body[data-skin="normal"][data-theme="dark"] {
   outline-offset: -2px;
 }
 
-/* The dense row: no box, the first mark on the 22px edge. */
+/* The dense row: no box, the first mark on the 22px edge. The row is 40px
+   with the line between rows, and its line fills what that leaves. */
 .factory-row {
+  height: 40px;
+  min-width: 0;
+  color: var(--ink);
+  font-size: 13.5px;
+}
+.factory-row__line {
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 40px;
+  height: 100%;
   min-width: 0;
   padding: 0 22px;
-  color: var(--ink);
-  font-size: 13.5px;
 }
 /* The line between rows: the theme's line. Dark draws it fainter, in the
    panel surface, which is the board's #131D31. */
@@ -320,17 +325,11 @@ body[data-theme="dark"] .factory-row + .factory-row {
 /* A row with a second line: its first line keeps the dense row's 40px, and
    the detail starts under the name, past the dot's 7px and the 10px gap. */
 .factory-row--detail {
-  display: block;
   height: auto;
   padding: 0 0 9px;
 }
-.factory-row__line {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+.factory-row--detail > .factory-row__line {
   height: 40px;
-  min-width: 0;
-  padding: 0 22px;
 }
 .factory-row__detail {
   display: grid;

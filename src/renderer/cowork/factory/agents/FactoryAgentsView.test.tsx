@@ -519,11 +519,11 @@ describe('the Agents list', () => {
       return answerState(url, init);
     });
     render(<Window />);
-    await waitFor(() => expect(within(filterBar()).getByRole('button', { name: 'Saved work item · 00000006' })).toBeVisible());
+    await waitFor(() => expect(within(filterBar()).getByRole('button', { name: 'Work item is Saved work item · 00000006' })).toBeVisible());
     answer();
     expect(await screen.findByText('No agents match these filters.')).toBeVisible();
-    expect(within(filterBar()).getByRole('button', { name: 'Another account’s work item · 00000006' })).toBeVisible();
-    expect(within(filterBar()).queryByRole('button', { name: /^Saved work item/ })).toBeNull();
+    expect(within(filterBar()).getByRole('button', { name: 'Work item is Another account’s work item · 00000006' })).toBeVisible();
+    expect(within(filterBar()).queryByRole('button', { name: /^Work item is Saved work item/ })).toBeNull();
   });
 
   it('adds the short ID to each work item whose title another shares, and keeps a title no other has alone', async () => {
@@ -540,7 +540,7 @@ describe('the Agents list', () => {
     await closeMenu();
     await waitFor(() => expect(row('b1')).toBeNull());
     expect(row('b2')).not.toBeNull();
-    expect(within(filterBar()).getByRole('button', { name: 'Fix login · 00000002' })).toBeVisible();
+    expect(within(filterBar()).getByRole('button', { name: 'Work item is Fix login · 00000002' })).toBeVisible();
   });
 
   it('shows the load error with Retry, and Retry loads the list', async () => {
@@ -753,7 +753,7 @@ describe("the Agents list's saved view", () => {
     await waitFor(() => expect(row('e1')?.querySelector('[data-item-activator]')).toHaveFocus());
     expect(pill(/^Ended/)).toHaveAttribute('aria-selected', 'true');
     expect(within(group('Ended')).getByText('Start work')).toBeVisible();
-    expect(within(filterBar()).getByRole('button', { name: 'Fix the flaky login test' })).toBeVisible();
+    expect(within(filterBar()).getByRole('button', { name: 'Work item is Fix the flaky login test' })).toBeVisible();
     expect(within(filterBar()).getByRole('button', { name: 'Harness is Codex' })).toBeVisible();
     expect(row('w1')).toBeNull();
 
@@ -793,7 +793,7 @@ describe("the Agents list's saved view", () => {
     saved = { work_item_id: workItemUuid(1), harness: null, show_cost: true };
     const view = render(<Window />);
     await screen.findByRole('list', { name: 'Needs you' });
-    expect(within(filterBar()).getByRole('button', { name: 'Fix the flaky login test' })).toBeVisible();
+    expect(within(filterBar()).getByRole('button', { name: 'Work item is Fix the flaky login test' })).toBeVisible();
     expect(within(filterBar()).queryByRole('button', { name: 'Remove filter: Harness' })).toBeNull();
     expect(displayOptions()).toHaveAccessibleName('Display options: Show cost is on');
     expect(row('n2')).toBeNull();
@@ -814,7 +814,7 @@ describe("the Agents list's saved view", () => {
     view.unmount();
     render(<Window />);
     await waitFor(() => expect(within(filterBar()).getByRole('button', { name: 'Harness is Codex' })).toBeVisible());
-    expect(within(filterBar()).getByRole('button', { name: 'Fix the flaky login test' })).toBeVisible();
+    expect(within(filterBar()).getByRole('button', { name: 'Work item is Fix the flaky login test' })).toBeVisible();
     expect(displayOptions()).toHaveAccessibleName('Display options');
   });
 
@@ -831,7 +831,7 @@ describe("the Agents list's saved view", () => {
     expect(within(values).getByRole('checkbox', { name: 'Fix the flaky login test' })).toHaveAttribute('aria-checked', 'true');
     await waitFor(() => expect(row('n2')).toBeNull());
     expect(names('Needs you')).toEqual(['n1']);
-    expect(within(filterBar()).getByRole('button', { name: 'Fix the flaky login test' })).toBeVisible();
+    expect(within(filterBar()).getByRole('button', { name: 'Work item is Fix the flaky login test' })).toBeVisible();
 
     /* The saved view holds one work item, so checking another picks it in place of the first. */
     await userEvent.click(within(values).getByRole('checkbox', { name: 'Add retry to the uploader' }));
@@ -876,7 +876,7 @@ describe("the Agents list's saved view", () => {
     saved = { work_item_id: workItemUuid(3), harness: 'codex_engine', show_cost: false };
     await loaded('Working');
     expect(filterBar()).toHaveTextContent('Work item');
-    expect(within(filterBar()).getByRole('button', { name: 'Ship the release notes' })).toBeVisible();
+    expect(within(filterBar()).getByRole('button', { name: 'Work item is Ship the release notes' })).toBeVisible();
     expect(within(filterBar()).getByRole('button', { name: 'Harness is Codex' })).toBeVisible();
     expect(names('Working')).toEqual(['w1']);
 
@@ -987,7 +987,7 @@ describe("the Agents list's saved view", () => {
   it("reads the saved view again when the window's store changes", async () => {
     saved = { work_item_id: workItemUuid(1), harness: null, show_cost: false };
     const view = render(<Window storeKey="account-1" />);
-    await waitFor(() => expect(within(filterBar()).getByRole('button', { name: 'Fix the flaky login test' })).toBeVisible());
+    await waitFor(() => expect(within(filterBar()).getByRole('button', { name: 'Work item is Fix the flaky login test' })).toBeVisible());
     saved = { work_item_id: null, harness: 'codex_engine', show_cost: false };
     view.rerender(<Window storeKey="account-2" />);
     await waitFor(() => expect(within(filterBar()).getByRole('button', { name: 'Harness is Codex' })).toBeVisible());

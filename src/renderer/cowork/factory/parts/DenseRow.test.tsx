@@ -31,7 +31,7 @@ describe('DenseRow', () => {
         due={<PartTime kind="due" value="Fri" />} time={<PartTime kind="idle" value="3 h" />} />,
     );
     const row = container.firstElementChild as HTMLElement;
-    expect(row.firstElementChild).toBe(screen.getByTestId('lead'));
+    expect(row.querySelector('.factory-row__line')?.firstElementChild).toBe(screen.getByTestId('lead'));
     expect(within(row.querySelector('.factory-row__due') as HTMLElement).getByText('Due Fri')).toBeInTheDocument();
     expect(row.querySelector('.factory-row__chips')).toBeNull();
   });
@@ -49,6 +49,7 @@ describe('DenseRow', () => {
     const row = container.firstElementChild as HTMLElement;
     expect(row).not.toHaveClass('factory-row--detail');
     expect(row.querySelector('.factory-row__detail')).toBeNull();
+    const name = screen.getByText('Start work');
     rerender(<DenseRow state="needs_you" name="Start work" time="2 min"
       detail={<span>Answer the trust prompt in its terminal</span>} />);
     const two = container.firstElementChild as HTMLElement;
@@ -56,6 +57,11 @@ describe('DenseRow', () => {
     expect(within(two.querySelector('.factory-row__line') as HTMLElement).getByText('Start work')).toHaveClass('factory-row__name');
     expect(within(two.querySelector('.factory-row__detail') as HTMLElement).getByText('Answer the trust prompt in its terminal'))
       .toBeInTheDocument();
+    /* The first line keeps its elements, so a focused button in it keeps focus. */
+    expect(screen.getByText('Start work')).toBe(name);
+    rerender(<DenseRow state="needs_you" name="Start work" time="2 min" />);
+    expect(screen.getByText('Start work')).toBe(name);
+    expect(row.querySelector('.factory-row__detail')).toBeNull();
   });
 
   it('puts the action before the time and the trailing parts after it', () => {

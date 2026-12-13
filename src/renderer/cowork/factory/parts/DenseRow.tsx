@@ -9,6 +9,8 @@
  * A row grows a second line only when it has a detail: what the chips can't
  * say, such as a prompt that waits in the agent's terminal. The detail starts
  * under the name and the row grows to fit it; a row with no detail stays 40px.
+ * The first line keeps its elements when a detail comes or goes, so a button
+ * in it that has focus, such as Resume when its failure shows, keeps it.
  *
  * The row is a div, never a button, because a chip in it can take focus.
  * Every other prop (onClick, role, tabIndex, aria-*) goes onto that div, so
@@ -61,13 +63,11 @@ export function DenseRow({ lead, state, name, context, chips = [], due, action, 
     <span className="factory-row__time">{time}</span>
     {trailing}
   </>;
-  if (detail === undefined || detail === null || detail === false) {
-    return <div className={cn('factory-row', className)} {...rest}>{line}</div>;
-  }
+  const twoLines = detail !== undefined && detail !== null && detail !== false;
   return (
-    <div className={cn('factory-row', 'factory-row--detail', className)} {...rest}>
+    <div className={cn('factory-row', twoLines && 'factory-row--detail', className)} {...rest}>
       <div className="factory-row__line">{line}</div>
-      <div className="factory-row__detail">{detail}</div>
+      {twoLines && <div className="factory-row__detail">{detail}</div>}
     </div>
   );
 }
