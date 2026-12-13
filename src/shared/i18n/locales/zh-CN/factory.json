@@ -754,7 +754,8 @@
       "worktree_busy": "另一个代理正在此分支的文件夹中工作。请在其空闲后开始。",
       "extra_folder_unavailable": "此项目的某个额外文件夹缺失、已移动或无法读取，所以 {agent} 没有启动。",
       "extraFolderTitle": "某个额外文件夹不可用：{folder}",
-      "extraFolderBody": "在此文件夹缺失或无法使用期间，{agent} 无法启动。请将它放回原处，或在项目设置中把它从列表中移除。"
+      "extraFolderBody": "在此文件夹缺失或无法使用期间，{agent} 无法启动。请将它放回原处，或在项目设置中把它从列表中移除。",
+      "library_folder_overlaps_config": "某个项目的资料库文件夹是此智能体保存设置的文件夹（例如 ~/.claude、~/.codex 或 ~/.agents）、其中的文件夹或包含它的文件夹，智能体会把自己的文件写到那里。请在该项目的设置中选择其他资料库文件夹，或在 shell 中把 CLAUDE_CONFIG_DIR 或 CODEX_HOME 设为它之外的文件夹。"
     },
     "failed": {
       "config_unreadable": "Cowork 无法读取代理的权限设置",

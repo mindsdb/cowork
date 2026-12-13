@@ -754,7 +754,8 @@
       "worktree_busy": "Another agent is working in this branch’s folder. Start when it’s idle.",
       "extra_folder_unavailable": "One of this project’s extra folders is missing, moved or can’t be read, so {agent} didn’t start.",
       "extraFolderTitle": "An extra folder isn’t available: {folder}",
-      "extraFolderBody": "{agent} can’t start while this folder is missing or can’t be used. Put it back, or remove it from the list in Project settings."
+      "extraFolderBody": "{agent} can’t start while this folder is missing or can’t be used. Put it back, or remove it from the list in Project settings.",
+      "library_folder_overlaps_config": "A Project’s Library folder is, holds or sits inside a folder where this agent keeps its settings, such as ~/.claude, ~/.codex or ~/.agents, so the agent would write its own files there. Pick a different Library folder in that Project’s settings, or set CLAUDE_CONFIG_DIR or CODEX_HOME in your shell to a folder outside it."
     },
     "failed": {
       "config_unreadable": "Cowork couldn't read the agent's permission settings",

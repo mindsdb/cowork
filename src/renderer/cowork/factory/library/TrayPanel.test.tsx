@@ -2795,13 +2795,14 @@ const PLANTED_UNSAFE_KEYS: Record<SupportedLocale, readonly string[]> = {
    dein, and no du imperative, with its -e or without, as the Factory's
    words used them. A stem that is also a German noun, as Start, Antwort,
    Versuch or Speicher, counts only with its -e. JavaScript's \b reads ß
-   and umlauts as word ends, so letters bound each form instead. */
+   and umlauts as word ends, so letters bound each form instead, with digits
+   and _, so a variable's name such as CLAUDE_CONFIG_DIR says no dir. */
 const GERMAN_DU_FORMS = [
   'du', 'dich', 'dir', 'dein\\p{L}*', 'schlie(?:ß|ss)e?', 'drücke?', 'schicke?', 'prüfe?', 'lösche?', 'markiere?', 'wähle?', 'klicke?',
   'hole?', 'füge?', 'entferne?', 'kopiere?', 'gehe?', 'mache?', 'bestätige?', 'setze?', 'behalte?', 'öffne', 'tippe', 'warte',
   'ändere', 'erledige', 'speichere', 'versuche', 'leere', 'sende', 'starte', 'antworte', 'beantworte',
 ];
-const GERMAN_DU = new RegExp(`(?<![\\p{L}\\p{N}])(?:${GERMAN_DU_FORMS.join('|')})(?![\\p{L}\\p{N}])`, 'iu');
+const GERMAN_DU = new RegExp(`(?<![\\p{L}\\p{N}_])(?:${GERMAN_DU_FORMS.join('|')})(?![\\p{L}\\p{N}_])`, 'iu');
 /* The du forms the German tray said before it took Sie, which GERMAN_DU must
    catch, and Sie forms it must pass. */
 const PLANTED_DU = [
@@ -2819,6 +2820,7 @@ const PLANTED_SIE = [
   'Markieren Sie Text auf der Seite und drücken Sie h zum Hervorheben oder n für eine Notiz.', 'Starten Sie, sobald er inaktiv ist.',
   'Start hält ihn an', 'wartet auf Ihre Antwort', 'Erneuter Versuch', 'im Speicher', 'Klicken Sie auf „Agent fortsetzen“',
   'Ändern Sie den Hook', 'Erledigen Sie einige', 'Zurück in die Ablage',
+  'setzen Sie CLAUDE_CONFIG_DIR in Ihrer Shell auf einen anderen Ordner',
 ];
 
 describe('the German tray’s address', () => {

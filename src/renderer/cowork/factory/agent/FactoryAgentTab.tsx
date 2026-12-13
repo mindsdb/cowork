@@ -67,9 +67,10 @@ const steps: Record<string, readonly string[]> = {
 /* The Resume refusals that have their own line, by desktop main's reason.
    Any other says only that the agent didn't resume. An answer from a
    sidecar older than this desktop says what a launch's go check says for
-   it. */
+   it, and so does a Library folder over the tab's agent config folders. */
 const RESUME_REFUSALS: Partial<Record<ResumeFailure, string>> = {
   relaunch_unanswered_version_mismatch: 'launch.refusals.sidecar_outdated',
+  library_folder_overlaps_config: 'launch.refusals.library_folder_overlaps_config',
 };
 
 function stepsFor(agent: string, kind?: WorkKind | null): readonly string[] {

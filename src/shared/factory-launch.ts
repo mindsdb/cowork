@@ -12,7 +12,7 @@ import {
 import type { BranchCheckAnswer, BranchRefusal, BranchTarget } from './factory-branch';
 import {
   LAUNCH_FAILED_REASONS, RELAUNCH_REFUSALS, type CoordinatorProposalLink, type FactoryProposalStart, type FlowAgent, type GoRefusal,
-  type HostedHarness, type LaunchFailedReason, type MemoryLevel, type RelaunchIntent, type RelaunchRefusal,
+  type HostedHarness, type LaunchFailedReason, type LibraryFolderRefusal, type MemoryLevel, type RelaunchIntent, type RelaunchRefusal,
 } from './factory-contract';
 import type { LaunchCheck, LaunchCheckContext } from './factory-launch-checks';
 import type { PermissionReading, PermissionReadRequest } from './factory-permission';
@@ -127,6 +127,11 @@ export type LaunchRefusal =
      the sidecar reopens the ask with launch_failed's reason. Only the window
      hears the folder. */
   | { readonly code: 'extra_folder_unavailable'; readonly folder: string }
+  /* One of the tab's agent config folders, as its own environment names
+     them, is, holds or sits inside a Project's Library folder: nothing
+     started, and the sidecar reopened the ask with launch_failed's reason
+     spawn_failed. Only the window hears this code. */
+  | { readonly code: 'library_folder_overlaps_config' }
   /* The agent Start would take the branch's folder from is working, or its
      user just pressed Enter: nothing started, and Start tries again later. */
   | { readonly code: 'worktree_busy' };
@@ -303,6 +308,9 @@ export const RESUME_FAILURES = [
   ...WRITE_UNAVAILABLE_REASONS.map((reason) => `relaunch_unavailable_${reason}` as const),
   ...[...REFUSAL_CODES, ...WORKTREE_CALL_FAILURES].map((error) => `restore_${error}` as const),
   ...LAUNCH_FAILED_REASONS, 'folder_unreadable',
+  /* One of the tab's agent config folders is, holds or sits inside a
+     Project's Library folder. The agent stays restorable. */
+  'library_folder_overlaps_config',
   'unavailable', 'running', 'cleanup_pending', 'checks', 'ended', 'superseded', 'exited',
   'not_main_frame', 'not_found', 'mindshub_unavailable',
   /* Start again on a running trust step whose Codex doesn't trust Cowork's
@@ -499,7 +507,19 @@ export interface FactoryLaunchBridge {
   quitAskShown?(id: string): Promise<void>;
   /* Answers the quit ask with this id: true quits, false cancels. */
   answerQuit?(id: string, quit: boolean): Promise<void>;
+  /* Desktop main's check of a picked Library folder before the Project's
+     Library folder row sends its Save: the refusal the sidecar would answer
+     if its own environment named the agent config folders as the login
+     shell does, or null when the folder overlaps none of them. */
+  checkLibraryFolder?(folder: string): Promise<LibraryFolderConfigRefusal | null>;
 }
+
+/* The refusals desktop main's own Library folder check answers:
+   library_folder_memory_folder when the folder is, holds or sits inside
+   Claude Code's config folder, and library_folder_agent_config for Claude
+   Code's plugins folder, Codex's home or ~/.agents, as the login shell
+   names them. */
+export type LibraryFolderConfigRefusal = Extract<LibraryFolderRefusal, 'library_folder_memory_folder' | 'library_folder_agent_config'>;
 
 export interface FactoryMemoryReading {
   readonly level: MemoryLevel;

@@ -754,7 +754,8 @@
       "worktree_busy": "Otro agente está trabajando en la carpeta de esta rama. Inicia cuando esté inactivo.",
       "extra_folder_unavailable": "Una de las carpetas adicionales de este proyecto falta, se movió o no se puede leer, así que {agent} no se inició.",
       "extraFolderTitle": "Una carpeta adicional no está disponible: {folder}",
-      "extraFolderBody": "{agent} no puede iniciarse mientras esta carpeta falte o no se pueda usar. Vuelve a ponerla o quítala de la lista en la configuración del proyecto."
+      "extraFolderBody": "{agent} no puede iniciarse mientras esta carpeta falte o no se pueda usar. Vuelve a ponerla o quítala de la lista en la configuración del proyecto.",
+      "library_folder_overlaps_config": "La carpeta de la biblioteca de un proyecto es una carpeta donde este agente guarda su configuración, como ~/.claude, ~/.codex o ~/.agents, una carpeta dentro de ella o una carpeta que la contiene, así que el agente escribiría allí sus propios archivos. Elige otra carpeta de la biblioteca en la configuración de ese proyecto, o define en tu shell CLAUDE_CONFIG_DIR o CODEX_HOME con una carpeta fuera de ella."
     },
     "failed": {
       "config_unreadable": "Cowork no pudo leer los permisos del agente",

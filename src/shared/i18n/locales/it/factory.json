@@ -754,7 +754,8 @@
       "worktree_busy": "Un altro agente sta lavorando nella cartella di questo branch. Avvia quando è inattivo.",
       "extra_folder_unavailable": "Una delle cartelle aggiuntive di questo progetto manca, è stata spostata o non è leggibile, quindi {agent} non si è avviato.",
       "extraFolderTitle": "Una cartella aggiuntiva non è disponibile: {folder}",
-      "extraFolderBody": "{agent} non può avviarsi finché questa cartella manca o non è utilizzabile. Rimettila al suo posto, o toglila dall’elenco nelle impostazioni del progetto."
+      "extraFolderBody": "{agent} non può avviarsi finché questa cartella manca o non è utilizzabile. Rimettila al suo posto, o toglila dall’elenco nelle impostazioni del progetto.",
+      "library_folder_overlaps_config": "La cartella della libreria di un progetto è una cartella in cui questo agente tiene le sue impostazioni, come ~/.claude, ~/.codex o ~/.agents, una cartella al suo interno o una cartella che la contiene, quindi l’agente vi scriverebbe i propri file. Scegli un’altra cartella della libreria nelle impostazioni di quel progetto, oppure imposta nella tua shell CLAUDE_CONFIG_DIR o CODEX_HOME su una cartella esterna."
     },
     "failed": {
       "config_unreadable": "Cowork non ha potuto leggere le impostazioni dei permessi dell’agente",

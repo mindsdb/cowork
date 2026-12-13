@@ -3,7 +3,7 @@ import { CircleAlert, TriangleAlert } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
 import { useTranslation } from '../../../lib/i18n';
-import { host } from '../../../platform/host';
+import { factoryLaunch, host } from '../../../platform/host';
 import type { LibraryFolderLimit, LibraryFolderRefused, ProjectLibraryFolder } from '../../../../shared/factory-contract';
 import Button from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
@@ -121,9 +121,10 @@ function ProblemLine({ id, problem }: { id: string; problem: Problem }) {
 /*
  * The Library folder row in a project's Factory settings. By default the
  * project keeps its pages in Cowork's data folder. Change folder… picks a
- * folder the user keeps, and the row's own Save changes saves it: the sidecar
- * copies the project's earlier pages into it and lists its Markdown files as
- * pages. Once saved, the folder can't change here, and Look for new files
+ * folder the user keeps, and the row's own Save changes saves it: desktop main
+ * checks it against the agent config folders the login shell names, and the
+ * sidecar copies the project's earlier pages into it and lists its Markdown
+ * files as pages. Once saved, the folder can't change here, and Look for new files
  * lists it again and says how many files it listed. A refusal keeps the
  * picked folder, says why on the row, and leaves Save on. Save and Look for
  * new files keep focus while they run. When the control that holds focus
@@ -187,6 +188,14 @@ export function FactoryProjectLibraryFolderRow({ projectId, disabled }: { projec
     setBusy('saving');
     setProblem(null);
     try {
+      /* Desktop main first checks the folder against the agent config
+         folders the login shell names, which the sidecar's own check can't
+         see. Its refusal reads as the sidecar's would, and no Save goes. */
+      const refused = await factoryLaunch.checkLibraryFolder?.(folder) ?? null;
+      if (refused !== null) {
+        setProblem({ action: 'save', failure: { kind: 'refused', refusal: { error: refused } } });
+        return;
+      }
       /* The saved row shows no count, so the listing's is left unread. Only a
          Look for new files says how many files it listed. */
       const saved: ProjectLibraryFolder = await saveLibraryFolder({ projectId, folder });

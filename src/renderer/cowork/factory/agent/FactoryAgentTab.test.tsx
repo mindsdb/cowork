@@ -802,6 +802,15 @@ describe('an agent whose process exited', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t resume this agent.');
   });
 
+  it("says which setting to change when a Library folder holds the tab's agent config folder, and keeps Resume on", async () => {
+    launch.resumeAgent.mockResolvedValueOnce({ ok: false, reason: 'library_folder_overlaps_config' });
+    await shown({ ...AGENT, launchSeq: 41, running: false, exitCode: 137, resumable: true });
+    await userEvent.click(screen.getByRole('button', { name: 'Resume' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'A Project’s Library folder is, holds or sits inside a folder where this agent keeps its settings, such as ~/.claude, ~/.codex or ~/.agents, so the agent would write its own files there. Pick a different Library folder in that Project’s settings, or set CLAUDE_CONFIG_DIR or CODEX_HOME in your shell to a folder outside it.');
+    expect(screen.getByRole('button', { name: 'Resume' })).toBeEnabled();
+  });
+
   it('says to reopen Cowork when a sidecar older than this app answered the Resume, and only then', async () => {
     launch.resumeAgent.mockResolvedValueOnce({ ok: false, reason: 'relaunch_unanswered_version_mismatch' });
     await shown({ ...AGENT, launchSeq: 41, running: false, exitCode: 137, resumable: true });
@@ -1135,6 +1144,7 @@ describe("the Terminal's lines", () => {
     ['hooks_not_listed', 'Codex’s hooks are still turned off or not loaded. Turn them on in Codex’s config.toml, then start it again.'],
     ['hooks_unread', 'Cowork couldn’t ask Codex whether it trusts Cowork’s hooks. Try again.'],
     ['relaunch_unanswered_version_mismatch', 'Cowork’s service is older than this app. Quit Cowork and open it again to update it, then start the agent again.'],
+    ['library_folder_overlaps_config', 'A Project’s Library folder is, holds or sits inside a folder where this agent keeps its settings, such as ~/.claude, ~/.codex or ~/.agents, so the agent would write its own files there. Pick a different Library folder in that Project’s settings, or set CLAUDE_CONFIG_DIR or CODEX_HOME in your shell to a folder outside it.'],
   ] as const)('say why Start again waits when main refuses it with %s, and keep it on', async (reason, line) => {
     launch.startAgain.mockResolvedValueOnce({ ok: false, reason });
     await shown({ ...CODEX, trustStep: true });

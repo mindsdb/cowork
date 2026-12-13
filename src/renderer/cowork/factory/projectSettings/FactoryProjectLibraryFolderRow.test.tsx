@@ -8,11 +8,16 @@ import {
   type ProjectLibraryFolderListing,
 } from '../../../../shared/factory-contract';
 
-const { pickCodeFolder } = vi.hoisted(() => ({ pickCodeFolder: vi.fn() }));
-vi.mock('../../../platform/host', async (original) => ({
-  ...await original<typeof import('../../../platform/host')>(),
-  host: { getApiOrigin: () => 'http://sidecar.test', isWeb: false, pickCodeFolder, homeDir: '/Users/me' },
-}));
+const { pickCodeFolder, checkLibraryFolder } = vi.hoisted(() => ({ pickCodeFolder: vi.fn(), checkLibraryFolder: vi.fn() }));
+vi.mock('../../../platform/host', async (original) => {
+  const host = await original<typeof import('../../../platform/host')>();
+  return {
+    ...host,
+    host: { getApiOrigin: () => 'http://sidecar.test', isWeb: false, pickCodeFolder, homeDir: '/Users/me' },
+    /* Desktop main's check of the picked folder before the Save. */
+    factoryLaunch: { ...host.factoryLaunch, checkLibraryFolder },
+  };
+});
 vi.mock('../workPicks/api', async (original) => ({
   ...await original<typeof import('../workPicks/api')>(), listKindPicks: vi.fn(async () => []),
 }));
@@ -107,7 +112,11 @@ async function pickFolder(user: ReturnType<typeof userEvent.setup>, path = PICKE
   await user.click(screen.getByRole('button', { name: CHANGE }));
 }
 
-beforeEach(() => pickCodeFolder.mockReset());
+beforeEach(() => {
+  pickCodeFolder.mockReset();
+  checkLibraryFolder.mockReset();
+  checkLibraryFolder.mockResolvedValue(null);
+});
 afterEach(() => vi.restoreAllMocks());
 
 describe('the Library folder row', () => {
@@ -393,6 +402,46 @@ describe('the Library folder row', () => {
     expect(save, 'Save changes keeps focus through the refusal').toHaveFocus();
     expect(screen.getByRole('button', { name: CHANGE })).toBeEnabled();
     expect(screen.queryByText(HINT)).toBeNull();
+  });
+
+  /* The sidecar's own check reads the config folders its environment names,
+     which a login shell can move, so desktop main checks the picked folder
+     against the shell's first, and its refusal sends no Save. */
+  it.each([
+    ['library_folder_memory_folder',
+      'Claude Code’s memory folder is this folder, a folder inside it, or a folder that holds it, and agents save memory files there without asking. Pick a different folder, or change the memory folder.'],
+    ['library_folder_agent_config',
+      'Another agent’s or tool’s settings folder is this folder, a folder inside it, or a folder that holds it, and page edits here would change those settings. Pick a different folder.'],
+  ] as const)("shows desktop main's %s for the picked folder without sending the Save, and leaves Save on", async (code, line) => {
+    checkLibraryFolder.mockResolvedValueOnce(code);
+    const sent = sidecar({ get: () => Response.json(setting()), patch: () => Response.json(listing(0)) });
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    await screen.findByText('Folder: Cowork’s data folder');
+    await pickFolder(user, '/Users/me/dotfiles');
+    await user.click(screen.getByRole('button', { name: SAVE }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(line);
+    expect(checkLibraryFolder).toHaveBeenCalledExactlyOnceWith('/Users/me/dotfiles');
+    expect(sent.map((request) => request.method)).toEqual(['GET']);
+    expect(folderLine('~/dotfiles')).toHaveTextContent('Folder: ~/dotfiles');
+    const save = screen.getByRole('button', { name: SAVE });
+    expect(save).toBeEnabled();
+    expect(save, 'Save changes names the refusal').toHaveAccessibleDescription(line);
+    expect(save, 'Save changes keeps focus through the refusal').toHaveFocus();
+  });
+
+  it("sends the Save once desktop main's check finds no config folder", async () => {
+    const sent = sidecar({ get: () => Response.json(setting()), patch: () => Response.json(listing(0)) });
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    await screen.findByText('Folder: Cowork’s data folder');
+    await pickFolder(user, '/Users/me/notes');
+    await user.click(screen.getByRole('button', { name: SAVE }));
+    expect(await screen.findByText(HINT)).toBeVisible();
+    expect(checkLibraryFolder).toHaveBeenCalledExactlyOnceWith('/Users/me/notes');
+    expect(sent.at(-1)).toEqual({ method: 'PATCH', url: FOLDER_URL, body: { folder: '/Users/me/notes' } });
   });
 
   it.each([

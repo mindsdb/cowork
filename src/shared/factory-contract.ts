@@ -513,11 +513,12 @@ export interface GoCheckPick {
      any store on this desktop, as saved. The sidecar refuses Claude Code's
      and the other agents' config folders as a Library folder as its own
      environment names them, and a tab runs with the login shell's, which can
-     move them, so the sidecar answers the list for desktop main, which knows
-     the tab's environment, to compare with the tab's own config folders.
-     Empty for a Codex · MindsHub go, which the sidecar starts with its own
-     environment. Required: an answer without it comes from a sidecar older
-     than this desktop. */
+     move them, so desktop main, which knows the tab's environment, stops the
+     launch before it writes the session files when one of the tab's own
+     config folders is, holds or sits inside one of these (checkLibraryFolders
+     in src/main/factory/launcher.ts). Empty for a Codex · MindsHub go, which
+     the sidecar starts with its own environment. Required: an answer without
+     it comes from a sidecar older than this desktop. */
   readonly library_folders: readonly string[];
 }
 

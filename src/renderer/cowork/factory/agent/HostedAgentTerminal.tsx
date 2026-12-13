@@ -14,12 +14,14 @@ import { agentFolderLine, agentTopLine } from './agentPage';
 import type { Relaunch } from './useRelaunch';
 import './agent-page.css';
 
-/* Start again's refusal line: the hook trust it waits for, or a plain no. */
+/* Start again's refusal line: the hook trust it waits for, a Library folder
+   over the tab's agent config folders, or a plain no. */
 const START_AGAIN_REFUSALS: Partial<Record<ResumeFailure, string>> = {
   hooks_untrusted: 'agent.startAgainUntrusted',
   hooks_not_listed: 'agent.startAgainNotListed',
   hooks_unread: 'agent.startAgainUnread',
   relaunch_unanswered_version_mismatch: 'launch.refusals.sidecar_outdated',
+  library_folder_overlaps_config: 'launch.refusals.library_folder_overlaps_config',
 };
 
 /* One line above a hosted Claude Code agent's Terminal names the version, the

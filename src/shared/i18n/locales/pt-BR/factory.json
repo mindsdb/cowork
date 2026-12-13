@@ -754,7 +754,8 @@
       "worktree_busy": "Outro agente está trabalhando na pasta deste branch. Inicie quando ele estiver ocioso.",
       "extra_folder_unavailable": "Uma das pastas extras deste projeto está ausente, foi movida ou não pode ser lida, então {agent} não iniciou.",
       "extraFolderTitle": "Uma pasta extra não está disponível: {folder}",
-      "extraFolderBody": "{agent} não pode iniciar enquanto esta pasta estiver ausente ou não puder ser usada. Coloque-a de volta ou remova-a da lista nas configurações do projeto."
+      "extraFolderBody": "{agent} não pode iniciar enquanto esta pasta estiver ausente ou não puder ser usada. Coloque-a de volta ou remova-a da lista nas configurações do projeto.",
+      "library_folder_overlaps_config": "A pasta da biblioteca de um projeto é uma pasta onde este agente guarda as configurações, como ~/.claude, ~/.codex ou ~/.agents, uma pasta dentro dela ou uma pasta que a contém, então o agente gravaria lá os próprios arquivos. Escolha outra pasta da biblioteca nas configurações desse projeto ou defina no seu shell CLAUDE_CONFIG_DIR ou CODEX_HOME como uma pasta fora dela."
     },
     "failed": {
       "config_unreadable": "o Cowork não conseguiu ler as configurações de permissão do agente",

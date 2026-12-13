@@ -127057,6 +127057,40 @@
       "text": "4098d6069ca1"
     }
   },
+  "factory:launch.refusals.library_folder_overlaps_config": {
+    "de": {
+      "from": "8ec11f39f873",
+      "text": "d628a23fc606"
+    },
+    "es": {
+      "from": "8ec11f39f873",
+      "text": "dc2328176802"
+    },
+    "fr": {
+      "from": "8ec11f39f873",
+      "text": "b6fd32ec85bc"
+    },
+    "it": {
+      "from": "8ec11f39f873",
+      "text": "7ce708272905"
+    },
+    "ja": {
+      "from": "8ec11f39f873",
+      "text": "94e95dc756b5"
+    },
+    "ko": {
+      "from": "8ec11f39f873",
+      "text": "2a08fcb6ada9"
+    },
+    "pt-BR": {
+      "from": "8ec11f39f873",
+      "text": "1d7dddff3259"
+    },
+    "zh-CN": {
+      "from": "8ec11f39f873",
+      "text": "8fbd99a3e1fd"
+    }
+  },
   "factory:launch.refusals.mcp_shim_unavailable": {
     "de": {
       "from": "045bfc57336a",

@@ -63,7 +63,7 @@ import {
 import { buildRelaunchArgs } from './resume-args';
 import type { TranscriptMode } from './transcript-mode';
 import { screenOf, type ScreenRead, type ScreenSnapshot, type ScreenUnread } from './claude-screen';
-import { buildSessionSettings, memoryFolderReachesConfig, type SessionTelemetry } from './session-settings';
+import { buildSessionSettings, folderReachesAgentConfig, memoryFolderReachesConfig, type SessionTelemetry } from './session-settings';
 import { TerminalBuffer } from './terminal-buffer';
 import { mayTakeBack, type EditorMode, type PromptInput, type RedirectCounter, type SendContext, type TakeBackKey } from './redirects';
 import { RESTORE_WATCHES_MAX, type RestoreArm, type RestoreReportKind } from './restore-watch';
@@ -684,6 +684,13 @@ interface SessionFilesRequest {
      for none. */
   readonly autoMemoryDirectory: string | null;
   readonly pluginSkills: readonly PluginSkill[];
+  /* Every Project's Library folder on this desktop, as the go or relaunch
+     answer names them (checkLibraryFolders). */
+  readonly libraryFolders: readonly string[];
+  /* The environment the tab's settings and permission reads take: `env`
+     before the worktree ports, with a hosted tab's own CLAUDE_CONFIG_DIR.
+     The Library folder check reads the tab's config folders from it. */
+  readonly settingsEnv: Readonly<Record<string, string>>;
 }
 
 /* What a Codex go decides before the go check. The spawn reads
@@ -734,6 +741,9 @@ interface CodexSpawn extends Omit<TabSpawn, 'telemetry' | 'cliPath' | 'args' | '
      worktrees on the --add-dir line and in cowork.rules' push folders. The
      trust step passes no folder. */
   readonly extraFolders: readonly string[];
+  /* Every Project's Library folder on this desktop, as the go or relaunch
+     answer names them (checkLibraryFolders). */
+  readonly libraryFolders: readonly string[];
   /* Called once the session folder is written, so a failure removes it. */
   readonly written?: (folder: string) => void;
 }
@@ -814,6 +824,33 @@ class ExtraFolderUnavailableError extends LaunchStepFailed {
   constructor(readonly folder: string) {
     super('extra_folder_unavailable');
   }
+}
+
+/* One of the tab's agent config folders is, holds or sits inside a
+   Project's Library folder (checkLibraryFolders). Nothing started. The
+   sidecar hears spawn_failed, as for SpawnChecksRefused, and reopens a go's
+   ask, and the window hears library_folder_overlaps_config. A relaunch it
+   stops leaves the agent restorable, as a missing extra folder does. */
+class LibraryFolderOverlapsConfig extends LaunchStepFailed {
+  constructor() {
+    super('spawn_failed');
+  }
+}
+
+/* Stops a launch when Claude Code's config folder, its plugins folder,
+   Codex's home or ~/.agents, as the tab's environment `env` names them, is,
+   holds or sits inside one of `libraryFolders`, every Project's Library
+   folder on this desktop (folderReachesAgentConfig() in
+   session-settings.ts). The sidecar refuses such a Library folder as its
+   own environment names those folders, and the tab's login shell can move
+   them. Claude Code and Codex write their own files there with no ask, a
+   listing would add those as pages, and a page edit would change the
+   agent's settings. A folder beside them is fine. The warning names no
+   path. */
+function checkLibraryFolders(sessionId: string, libraryFolders: readonly string[], env: Readonly<Record<string, string>>): void {
+  if (!libraryFolders.some((folder) => folderReachesAgentConfig(folder, env, homedir()) !== null)) return;
+  diagnostic(LOGGER, 'WARNING', 'factory_library_folder_overlaps_config', { session_id: sessionId });
+  throw new LibraryFolderOverlapsConfig();
 }
 
 /* The window's refusal for the go check's. A refused extra folder names
@@ -1425,8 +1462,11 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
      and every relaunch alike. The sidecar checks the memory folder against
      the config folders its own environment names, and the tab's environment
      may name others, so a folder that reaches the tab's agent config goes
-     from settings.json here, with a warning that names no path. */
+     from settings.json here, with a warning that names no path. For the
+     same reason a Library folder over the tab's agent config folders stops
+     the spawn here, before anything is written (checkLibraryFolders). */
   function sessionFiles(request: SessionFilesRequest): { telemetry: SessionTelemetry; contents: SessionFolderContents } {
+    checkLibraryFolders(request.sessionId, request.libraryFolders, request.settingsEnv);
     const telemetry = sessionTelemetry(request.telemetryChoice, request.tokens);
     const memoryFolder = request.autoMemoryDirectory;
     const reachesConfig = memoryFolder !== null && memoryFolderReachesConfig(memoryFolder, request.env, homedir());
@@ -1560,6 +1600,9 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
   async function spawnCodex(spawn: CodexSpawn): Promise<{ tab: HostedTab; registrationWrite: Promise<void> }> {
     const codexDeps = deps.codex;
     if (!codexDeps) throw new LaunchStepFailed('spawn_failed');
+    /* Before anything is written, the trust step's files too: Codex writes
+       in its home from its first start. */
+    checkLibraryFolders(spawn.info.sessionId, spawn.libraryFolders, spawn.env);
     const { accountHome, folder, tokens, codex } = spawn;
     /* The spawn reads Codex's config files once, here, for the launch's
        arguments and its ask-first flags. The folder exists now, so the same
@@ -1998,7 +2041,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
                Codex tab's ask-first agent is its flow agent, at the go as at
                every relaunch. */
             askFirstAgent: answer.ask_first ? flowAgent : null, planApproved: false,
-            args: codexGoArgs(answer), extraFolders, visible: true, announce: true, assertActive,
+            args: codexGoArgs(answer), extraFolders, libraryFolders: answer.library_folders, visible: true, announce: true, assertActive,
             forked: (host) => { pendingHost = host; },
             written: (path) => { writtenFolder = path; },
             info: {
@@ -2058,7 +2101,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         const files = sessionFiles({
           sessionId, accountHome, folder, env: agentEnv, keys, tokens, telemetryChoice, harnessVersion: preflight.harnessVersion,
           ultracode: args.ultracode, memoryMd: answer.memory_md, autoMemoryDirectory: answer.auto_memory_directory,
-          pluginSkills: answer.plugin_skills,
+          pluginSkills: answer.plugin_skills, libraryFolders: answer.library_folders, settingsEnv,
         });
         const paths = sessionFilePaths(folder);
         const written = await deps.writeFolder(paths, files.contents);
@@ -2086,6 +2129,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         return launchResult(spawned.tab);
       } catch (error) {
         if (error instanceof ExtraFolderUnavailableError) return await fail(error.reason, { code: 'extra_folder_unavailable', folder: error.folder });
+        if (error instanceof LibraryFolderOverlapsConfig) return await fail(error.reason, { code: 'library_folder_overlaps_config' });
         if (error instanceof MindsHubLaunchError) return await fail('tokens_failed', { code: 'mindshub_unavailable', reason: error.message });
         const failed = await fail(error instanceof LaunchStepFailed ? error.reason : 'spawn_failed');
         /* The sidecar reopened the ask, so its next Start makes a new go. */
@@ -2611,7 +2655,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
             : (session) => buildCodexResumeArgs({
               ...session, harnessSessionId: answer.harness_session_id, resumeEffort: answer.resume_effort, model: answer.model,
             }),
-          extraFolders, visible: answer.tab_open, announce: options.announce, assertActive,
+          extraFolders, libraryFolders: answer.library_folders, visible: answer.tab_open, announce: options.announce, assertActive,
           forked: (host) => { pendingHost = host; },
           info: {
             harness: 'codex_tab', trustStep, ...(codexRead.hooks === 'not_listed' && { hooksNotListed: true }),
@@ -2659,7 +2703,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       const files = sessionFiles({
         sessionId, accountHome, folder, env: withPorts.env, keys, tokens, telemetryChoice, harnessVersion: preflight.harnessVersion,
         ultracode: built.ultracode, memoryMd: answer.memory_md, autoMemoryDirectory: answer.auto_memory_directory,
-        pluginSkills: answer.plugin_skills,
+        pluginSkills: answer.plugin_skills, libraryFolders: answer.library_folders, settingsEnv,
       });
       const paths = sessionFilePaths(folder);
       const rewritten = await deps.rewriteFolder(paths, files.contents);
@@ -2697,7 +2741,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     } catch (error) {
       pendingHost?.stop();
       const reason = error instanceof SpawnChecksRefused ? 'checks'
-        : error instanceof LaunchStepFailed || error instanceof FolderUnreadable || error instanceof FoldersNotBack ? error.reason : 'spawn_failed';
+        : error instanceof LibraryFolderOverlapsConfig ? 'library_folder_overlaps_config'
+          : error instanceof LaunchStepFailed || error instanceof FolderUnreadable || error instanceof FoldersNotBack ? error.reason : 'spawn_failed';
       const notBack = error instanceof FoldersNotBack ? error.check : null;
       /* A new sidecar's started hook sends this receipt before its restore
          pass reads the list, so a sidecar that stopped under the relaunch,
@@ -2705,9 +2750,11 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       const cut = stopping || deps.quitting() || deps.currentScope() !== scope || deps.generation() !== generation
         || notBack?.kind === 'unreachable';
       /* A missing extra folder is the user's to put back or take off the
-         list, so the agent stays restorable too. */
+         list, and a Library folder over the tab's config folders is the
+         user's to change, so the agent stays restorable too. */
       const unavailable = error instanceof ExtraFolderUnavailableError ? error.folder : null;
-      const end: RelaunchEnd = endedNow() ? 'ended' : cut || unavailable !== null || error instanceof MindsHubLaunchError ? 'kept' : 'down';
+      const userFixes = unavailable !== null || error instanceof LibraryFolderOverlapsConfig;
+      const end: RelaunchEnd = endedNow() ? 'ended' : cut || userFixes || error instanceof MindsHubLaunchError ? 'kept' : 'down';
       await closeRelaunch(scope, sessionId, answer.launch_seq, registration, end);
       if (end !== 'ended' && error instanceof MindsHubLaunchError) {
         mindsHubNotices.set(sessionId, {

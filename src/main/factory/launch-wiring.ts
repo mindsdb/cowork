@@ -34,7 +34,8 @@ import {
 import type { BranchCheckAnswer } from '../../shared/factory-branch';
 import {
   CODEX_CHECKOUTS_MAX, hostedAgentsRun, isCheckoutPath, START_AGAIN_INTENTS, type CodexCheckout, type EndAgentResult, type ExtraFolderUnavailable,
-  type LaunchOptions, type LaunchResult, type QuitAskAgent, type QuitAskAgents, type RestoreCard, type ResumeResult, type StartAgainRow,
+  type LaunchOptions, type LaunchResult, type LibraryFolderConfigRefusal, type QuitAskAgent, type QuitAskAgents, type RestoreCard,
+  type ResumeResult, type StartAgainRow,
 } from '../../shared/factory-launch';
 import type { TraySendOutcome } from '../../shared/factory-tray';
 import {
@@ -87,6 +88,7 @@ import { validStopSessionId, type AgentStops, type ClaudeAgentRead, type StopCon
 import { fromMainWindowTopFrame } from './sender-frame';
 import { createFactoryRestore, type FactoryRestore } from './restore';
 import { coworkMcpPath, mintCapabilityTokens, rewriteSessionFolder, writeSessionFolder } from './session-files';
+import { folderReachesAgentConfig, type AgentConfigReach } from './session-settings';
 import { readTelemetryChoice, TELEMETRY_WHEN_UNREADABLE } from './telemetry-choice';
 import { lastPermissionMode } from './transcript-mode';
 import { factoryAgentEnv, readLoginShellEnv } from './login-shell-env';
@@ -903,6 +905,20 @@ function pushRestoreCard(window: BrowserWindow | null, card: RestoreCard | null,
   }
 }
 
+/* The environment a launch's tab gets (LaunchPreflight's tabEnv): the login
+   shell's, or desktop main's own when the read fails (buildTabEnv() in
+   launch-env.ts). */
+async function launchTabEnv(): Promise<Readonly<Record<string, string>>> {
+  return buildTabEnv(await readLoginShellEnv()).env;
+}
+
+/* The Library folder Save's refusal for each agent config folder a picked
+   folder overlaps, as the sidecar answers it (LIBRARY_FOLDER_REFUSALS). */
+const LIBRARY_FOLDER_CONFIG_REFUSALS: Readonly<Record<AgentConfigReach, LibraryFolderConfigRefusal>> = {
+  claude_config: 'library_folder_memory_folder',
+  agent_config: 'library_folder_agent_config',
+};
+
 /* The window's calls. A call from anywhere but the main window's top frame
    gets the empty answer, and launches nothing. */
 export function registerFactoryLaunchHandlers(
@@ -913,6 +929,7 @@ export function registerFactoryLaunchHandlers(
   readPermission: (request: PermissionReadRequest) => Promise<PermissionReading | null> = readAskPermission,
   cards: RestoreCards = APP_RESTORE_CARDS,
   restoreAgain: () => Promise<void> = restoreFactoryAgentsAgain,
+  tabEnv: () => Promise<Readonly<Record<string, string>>> = launchTabEnv,
 ): void {
   const trusted = trustedCaller(mainWindow, canAccess);
   const notMainFrame: LaunchResult = { ok: false, refusal: { code: 'not_main_frame' } };
@@ -931,6 +948,20 @@ export function registerFactoryLaunchHandlers(
     const origin = documents.get(window);
     const reading = await readPermission(parsed);
     return trusted(event) && documents.get(window) === origin ? reading : null;
+  });
+  /* The Project's Library folder row asks before its Save: the sidecar
+     compares a picked folder with the agent config folders its own
+     environment names, which it inherits from desktop main, while every tab
+     runs with the login shell's, which can move them. So desktop main checks
+     the folder against the tab environment's folders and answers the
+     sidecar's own refusal for them, and the row sends no Save. A call from
+     anywhere but the main window's top frame, or for anything but an
+     absolute, NUL-free path, gets null, and the sidecar's check still runs
+     at the Save. */
+  ipcMain.handle(IPC.FACTORY_LIBRARY_FOLDER_CHECK, async (event, folder: unknown): Promise<LibraryFolderConfigRefusal | null> => {
+    if (!trusted(event) || typeof folder !== 'string' || !path.isAbsolute(folder) || folder.includes('\0')) return null;
+    const reach = folderReachesAgentConfig(folder, await tabEnv(), homedir());
+    return reach === null ? null : LIBRARY_FOLDER_CONFIG_REFUSALS[reach];
   });
   /* A Codex tab's checkouts come only with its harness. */
   ipcMain.handle(IPC.FACTORY_LAUNCH_PREFLIGHT, async (event, harness?: unknown, checkouts?: unknown) => {

@@ -62,7 +62,7 @@
  * own), model, any authentication variable, or autoContinueAtUsageLimit.
  */
 
-import { realpathSync } from 'node:fs';
+import { realpathSync, statSync } from 'node:fs';
 import { basename, dirname, join, posix, win32 } from 'node:path';
 import { COWORK_MCP_SERVER, OTLP_PATH } from '../../shared/factory-contract';
 import {
@@ -224,32 +224,6 @@ export function buildSessionSettings(input: SessionSettingsInput): SessionSettin
   };
 }
 
-/* Whether Claude Code's memory folder `folder` reaches the agent config that
-   a tab with the environment `env` loads, so that an agent could rewrite it
-   unasked: Claude Code writes any Markdown file under its memory folder with
-   no permission ask. The folder reaches that config when it is, holds or sits
-   inside one of these folders:
-   - Claude Code's plugins folder (claudeConfigLocations() in
-     permission-keys.ts).
-   - Codex's home, which is $CODEX_HOME or else ~/.codex (codexLocations() in
-     permission-reading.ts).
-   - ~/.agents, whose skills Codex loads in every session.
-   - Claude Code's config folder, which is $CLAUDE_CONFIG_DIR or else
-     ~/.claude. A folder strictly inside that folder's projects folder is the
-     exception, since Claude Code keeps each repository's own auto memory
-     there. The projects folder itself spans every repository's memory, so it
-     counts.
-   The sidecar refuses these folders and more, when it stores a memory folder
-   and again at each launch (memory_folder_refusal() in cowork-server's
-   cowork/factory/standards.py). But the sidecar reads them from its own
-   environment, which it inherits from desktop main, and a tab runs with the
-   login shell's (launch-env.ts), which may move them, so only desktop main
-   can check the tab's. Each path compares absolute, with the links in its
-   nearest existing folder resolved (realPathOfNearest() below), so a link to
-   a config folder counts as that folder. That step runs only when `platform`
-   is this computer's own. macOS and Windows disks ignore case by default, and
-   macOS ignores the Unicode form too, so on those platforms the comparison
-   folds both. */
 /* `path` with the links in its nearest existing folder resolved, and the
    names below that folder, which don't exist yet, kept as written. A folder
    that can't be resolved, such as a link loop, keeps its name too. */
@@ -268,12 +242,50 @@ export function realPathOfNearest(path: string): string {
   }
 }
 
-export function memoryFolderReachesConfig(
-  folder: string,
+/* A folder's file identity: its device and inode, read exactly. */
+function folderIdentity(path: string): string | null {
+  try {
+    const found = statSync(path, { bigint: true });
+    return `${found.dev}:${found.ino}`;
+  } catch {
+    return null;
+  }
+}
+
+/* The agent config folders a tab with the environment `env` loads, and the
+   comparison every check against them makes:
+   - Claude Code's config folder, which is $CLAUDE_CONFIG_DIR or else
+     ~/.claude (claudeConfigLocations() in permission-keys.ts).
+   - The others: Claude Code's plugins folder, Codex's home, which is
+     $CODEX_HOME or else ~/.codex (codexLocations() in permission-reading.ts),
+     and ~/.agents, whose skills Codex loads in every session.
+   The sidecar refuses these folders and more as its own environment names
+   them, which it inherits from desktop main, while a tab runs with the login
+   shell's (launch-env.ts), which may move them, so only desktop main can
+   check the tab's. Each path compares absolute, with the links in its
+   nearest existing folder resolved (realPathOfNearest() above), so a link to
+   a config folder counts as that folder. macOS and Windows disks ignore case
+   by default, and macOS ignores the Unicode form too, so on those platforms
+   the comparison folds both. A path also counts as inside a folder when it,
+   or a folder above it, is that folder by file identity, as cowork-server's
+   codex_config.within compares them, so another spelling of an existing
+   folder, such as macOS's /System/Volumes/Data path to it, counts as that
+   folder. The links and identities are read only when `platform` is this
+   computer's own. */
+interface AgentConfigFolders {
+  readonly claudeConfig: string;
+  readonly others: readonly string[];
+  /* Whether `path` is `root` or sits inside it. */
+  within(path: string, root: string): boolean;
+  /* Whether either folder is or sits inside the other. */
+  overlaps(a: string, b: string): boolean;
+}
+
+function agentConfigFolders(
   env: Readonly<Record<string, string | undefined>>,
   homeDir: string,
-  platform: NodeJS.Platform = process.platform,
-): boolean {
+  platform: NodeJS.Platform,
+): AgentConfigFolders {
   const paths = platform === 'win32' ? win32 : posix;
   const foldsCase = platform === 'darwin' || platform === 'win32';
   const local = platform === process.platform;
@@ -281,17 +293,75 @@ export function memoryFolderReachesConfig(
     const resolved = local ? realPathOfNearest(paths.resolve(path)) : paths.resolve(path);
     return foldsCase ? resolved.normalize('NFC').toLowerCase() : resolved;
   };
-  /* Whether `path` is `root` or sits inside it. */
-  const within = (path: string, root: string): boolean => {
-    const relative = paths.relative(root, path);
-    return relative !== '..' && !relative.startsWith(`..${paths.sep}`) && !paths.isAbsolute(relative);
+  /* Whether `path`, or a folder above it, is `root` by file identity. */
+  const withinByIdentity = (path: string, root: string): boolean => {
+    const identity = folderIdentity(root);
+    if (identity === null) return false;
+    for (let folder = paths.resolve(path); ; folder = paths.dirname(folder)) {
+      if (folderIdentity(folder) === identity) return true;
+      if (paths.dirname(folder) === folder) return false;
+    }
   };
-  const overlaps = (path: string, other: string): boolean => within(path, other) || within(other, path);
+  const within = (path: string, root: string): boolean => {
+    const relative = paths.relative(comparable(root), comparable(path));
+    if (relative !== '..' && !relative.startsWith(`..${paths.sep}`) && !paths.isAbsolute(relative)) return true;
+    return local && withinByIdentity(path, root);
+  };
   const claude = claudeConfigLocations(env, homeDir);
-  const target = comparable(folder);
-  const others = [claude.pluginsDir, dirname(codexLocations(env, homeDir).configFile), join(claude.home, '.agents')].map(comparable);
-  if (others.some((other) => overlaps(target, other))) return true;
-  const config = comparable(claude.configDir);
-  const projects = paths.join(config, 'projects');
-  return overlaps(target, config) && !(within(target, projects) && target !== projects);
+  return {
+    claudeConfig: claude.configDir,
+    others: [claude.pluginsDir, dirname(codexLocations(env, homeDir).configFile), join(claude.home, '.agents')],
+    within,
+    overlaps: (a, b) => within(a, b) || within(b, a),
+  };
+}
+
+/* The agent config folder a folder reaches: Claude Code's config folder, or
+   one of the others (agentConfigFolders() above). */
+export type AgentConfigReach = 'claude_config' | 'agent_config';
+
+/* Which agent config folder of a tab with the environment `env` the folder
+   `folder` is, holds or sits inside: `claude_config` for Claude Code's
+   config folder, its projects folder and every repository's memory folder
+   in it included, which comes first, and `agent_config` for any of the
+   others. null when it overlaps none, as a notes folder beside them does. A
+   Project's Library folder must overlap none: Claude Code and Codex write
+   their own files there with no ask, a listing would add them as pages,
+   and a page edit would change that agent's settings. The launcher checks
+   every Library folder with it before a tab's spawn writes anything
+   (checkLibraryFolders in launcher.ts), and the Library folder row's Save
+   asks desktop main the same (launch-wiring.ts). */
+export function folderReachesAgentConfig(
+  folder: string,
+  env: Readonly<Record<string, string | undefined>>,
+  homeDir: string,
+  platform: NodeJS.Platform = process.platform,
+): AgentConfigReach | null {
+  const config = agentConfigFolders(env, homeDir, platform);
+  if (config.overlaps(folder, config.claudeConfig)) return 'claude_config';
+  return config.others.some((other) => config.overlaps(folder, other)) ? 'agent_config' : null;
+}
+
+/* Whether Claude Code's memory folder `folder` reaches the agent config that
+   a tab with the environment `env` loads, so that an agent could rewrite it
+   unasked: Claude Code writes any Markdown file under its memory folder with
+   no permission ask. The folder reaches that config when it is, holds or
+   sits inside one of agentConfigFolders(), compared as that says. A folder
+   strictly inside Claude Code's config folder's projects folder is the
+   exception, since Claude Code keeps each repository's own auto memory
+   there. The projects folder itself spans every repository's memory, so it
+   counts. The sidecar refuses these folders and more, when it stores a
+   memory folder and again at each launch (memory_folder_refusal() in
+   cowork-server's cowork/factory/standards.py). */
+export function memoryFolderReachesConfig(
+  folder: string,
+  env: Readonly<Record<string, string | undefined>>,
+  homeDir: string,
+  platform: NodeJS.Platform = process.platform,
+): boolean {
+  const config = agentConfigFolders(env, homeDir, platform);
+  if (config.others.some((other) => config.overlaps(folder, other))) return true;
+  const projects = (platform === 'win32' ? win32 : posix).join(config.claudeConfig, 'projects');
+  const insideProjects = config.within(folder, projects) && !config.within(projects, folder);
+  return config.overlaps(folder, config.claudeConfig) && !insideProjects;
 }
