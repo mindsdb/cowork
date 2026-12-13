@@ -6,7 +6,7 @@ import { authFetch } from '../../api';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { onOpenFactoryAgentPage } from '../agent/agentPage';
 import { agent, ask, minutesAgo, NOW, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
-import type { InboxAgent, InboxSnapshot, SessionCost } from '../inbox/inboxModel';
+import type { AgentHarness, InboxAgent, InboxSnapshot, SessionCost } from '../inbox/inboxModel';
 import { INBOX_FRAME_READ_MS } from '../asks/useFactoryAsks';
 import { useFactoryInbox } from '../inbox/useFactoryInbox';
 import type { AgentsPreferences } from './agentsModel';
@@ -152,14 +152,14 @@ afterEach(() => { vi.resetAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers();
 
 const onOpenCoordinator = vi.fn();
 
-function Window({ storeKey = 'account-1', canOpenCoordinator, revealAgent, models, serverOnline = true }: {
+function Window({ storeKey = 'account-1', canOpenCoordinator, revealAgent, models, serverOnline = true, harnessFilter }: {
   storeKey?: string; canOpenCoordinator?: (projectId: string) => boolean; revealAgent?: { id: string };
-  models?: ModelPickerSource[]; serverOnline?: boolean;
+  models?: ModelPickerSource[]; serverOnline?: boolean; harnessFilter?: { harness: AgentHarness };
 }) {
   const { load } = useFactoryInbox({ enabled: true, storeKey, onOpen: () => {} });
   return <FactoryAgentsView load={load} storeKey={storeKey} serverOnline={serverOnline} onOpenCoordinator={onOpenCoordinator}
     canOpenCoordinator={canOpenCoordinator} revealAgent={revealAgent} projectName={id => (id === 'p1' ? 'general' : undefined)}
-    models={models} />;
+    models={models} harnessFilter={harnessFilter} />;
 }
 
 /* A group's rows sit in a list named after the group, under its group bar. */
@@ -487,6 +487,20 @@ describe('the Agents list', () => {
     expect(await screen.findByRole('list', { name: 'Needs you' })).toBeVisible();
     expect(patches).toEqual([{ work_item_id: null, harness: null }]);
     expect(screen.queryByRole('group', { name: 'Filters' })).toBeNull();
+  });
+
+  it("sets and saves the Harness filter once for a visit from the Load card, and the user's later change stands", async () => {
+    const visit = { harness: 'codex_engine' as const };
+    const view = render(<Window harnessFilter={visit} />);
+    await waitFor(() => expect(patches).toEqual([{ harness: 'codex_engine' }]));
+    expect(within(filterBar()).getByText('Codex')).toBeVisible();
+    await userEvent.click(within(filterBar()).getByRole('button', { name: 'Clear' }));
+    view.rerender(<Window harnessFilter={visit} />);
+    await waitFor(() => expect(patches).toEqual([{ harness: 'codex_engine' }, { work_item_id: null, harness: null }]));
+    expect(screen.queryByRole('group', { name: 'Filters' })).toBeNull();
+    /* A new visit from the card sets the filter again. */
+    view.rerender(<Window harnessFilter={{ harness: 'codex_engine' }} />);
+    await waitFor(() => expect(patches).toHaveLength(3));
   });
 
   it("names a saved work item as saved until the snapshot loads, then as another account's if the snapshot doesn't list it, each with its short ID", async () => {
