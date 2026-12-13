@@ -56,7 +56,7 @@ beforeEach(() => {
   host.preflight.mockReset().mockResolvedValue([]);
 });
 
-it("shows the current work item’s proposals from the active store, including its answered opening during setup and a later agent's", async () => {
+it("shows the current work item’s open proposals from the active store, a later agent's included, and leaves an answered one to History", async () => {
   const proposal = { flow_agent: 'pr_review', harness: 'claude_code', launch_mode: 'own_login',
     model: 'opus', effort: 'high', ultracode: false, start_line: 'Review the pull request.', proposed_by_session_id: null, proposed_by_name: null } as const;
   function row(id: string, fields: Partial<FactoryAsk> = {}) {
@@ -73,7 +73,8 @@ it("shows the current work item’s proposals from the active store, including i
   ];
   const page = render(<WorkItemStartAsks asks={asks} answer={vi.fn()} storeKey="store-a" workItemId="00000001-0000-4000-8000-000000000001" />);
   expect(askRow(/Review current item$/)).toBeVisible();
-  expect(screen.getByRole('heading', { name: 'Answer being launched' })).toBeVisible();
+  expect(screen.queryByRole('heading', { name: 'Answer being launched' })).toBeNull();
+  expect(screen.queryByRole('group', { name: /Answer being launched/ })).toBeNull();
   expect(screen.getAllByRole('button', { name: /^Start$/ })).toHaveLength(2);
   expect(within(askRow(/Later agent$/)).getByRole('button', { name: /^Start$/ })).toBeDisabled();
   for (const name of ['Start other item', 'Unrelated step', 'Different harness', 'Legacy next agent']) {
@@ -140,11 +141,11 @@ it("keeps a coordinator card's held go on the hand-off's recovery alone", async 
   await waitFor(() => expect(answer).toHaveBeenCalledOnce());
   page.rerender(<WorkItemStartAsks asks={rows({ state: 'answered', decision: 'start' })} {...props} />);
   /* The hand-off's held go is a row, an error once its setup failed; the
-     coordinator's answered card stays a card with no recovery. */
+     coordinator's answered card leaves the page for History, with no
+     recovery of its own. */
   await waitFor(() => expect(screen.getAllByText('setup log')).toHaveLength(1));
-  const proposalCard = within(screen.getByRole('heading', { name: 'Coordinator proposal' }).closest('article')!);
-  expect(proposalCard.queryByText('setup log')).toBeNull();
-  expect(proposalCard.queryByRole('button', { name: 'Retry' })).toBeNull();
+  expect(screen.queryByRole('heading', { name: 'Coordinator proposal' })).toBeNull();
+  expect(screen.queryByRole('group', { name: /Coordinator proposal/ })).toBeNull();
   expect(screen.getAllByRole('button', { name: 'Retry' })).toHaveLength(1);
   const handoffCard = await openDetails(/^Error/);
   expect(handoffCard.getByText('setup log')).toBeVisible();
