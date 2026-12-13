@@ -74,10 +74,13 @@ export function useReaderContents(
     function measure() {
       if (!pane || !body) return;
       const last = headings.at(-1);
-      // Leave just enough space below the final section for a link to align it at the top.
-      if (tailRef.current) {
-        const remaining = last ? body.getBoundingClientRect().bottom - last.getBoundingClientRect().top : 0;
-        tailRef.current.style.height = (last ? Math.max(0, pane.clientHeight - remaining) : 0) + 'px';
+      // Leave just enough space below the final section for a link to align it at the top. The
+      // section runs to the tail, past the body's end: the column's bottom padding and any thread
+      // beside the text sit between them.
+      const tail = tailRef.current;
+      if (tail) {
+        const remaining = last ? tail.getBoundingClientRect().top - last.getBoundingClientRect().top : 0;
+        tail.style.height = (last ? Math.max(0, pane.clientHeight - remaining) : 0) + 'px';
       }
       // Resizing the pane can rewrap the text above a heading that was just opened.
       const pin = pinned.current;

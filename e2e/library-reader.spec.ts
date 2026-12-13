@@ -54,6 +54,11 @@ test('the page\'s end scrolls into view while a load error shows above the reade
   const last = page.locator('.library-reader [data-line]').last();
   await expect(last).toContainText('The planner reads file 24 of the checkout');
   await expect(last).toBeInViewport({ ratio: 1 });
+  /* The reader's end leaves room for its last heading to reach the reader's
+     top, and no more, past the column's bottom padding. */
+  const top = await page.getByRole('heading', { name: 'Finding 24', exact: true }).evaluate(heading =>
+    heading.getBoundingClientRect().top - heading.closest('.library-reader')!.getBoundingClientRect().top);
+  expect(Math.abs(top)).toBeLessThanOrEqual(1);
 });
 
 /* Where the first mark's number sits against the mark's last line box: the
