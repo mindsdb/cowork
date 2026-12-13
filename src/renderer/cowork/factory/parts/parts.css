@@ -264,7 +264,7 @@ body[data-skin="normal"][data-theme="dark"] {
   gap: 10px;
   height: 40px;
   min-width: 0;
-  padding: 0 16px 0 22px;
+  padding: 0 22px;
   color: var(--ink);
   font-size: 13.5px;
 }
