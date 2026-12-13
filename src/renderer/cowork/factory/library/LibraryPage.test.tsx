@@ -385,14 +385,14 @@ it('lines the title row up as the title, the kind, Mark unread, then Read and Ed
   expect(within(row).getByRole('button', { name: 'Mark unread' })).not.toBeDisabled();
 });
 
-it('puts the page updates, Remind me later, Copy address and Move to Trash in its menu', async () => {
+it('puts the page updates, Remind me later, Copy address and Archive in its menu', async () => {
   const user = userEvent.setup();
   sidecar(summary, 'ok');
   const opened = { ...summary, file_state: 'ok' as const, version: summary.head_version, body_markdown: 'Text.' };
   render(<LibraryPage {...pageProps} summary={summary} opened={opened} onRemind={() => {}} onMoveToTrash={() => {}} />);
   await user.click(screen.getByRole('button', { name: 'More actions' }));
   expect((await screen.findAllByRole('menuitem')).map(item => item.textContent))
-    .toEqual(['Update it with an agent', expect.stringMatching(/^Remind me later/), 'Copy address', 'Move to Trash']);
+    .toEqual(['Update it with an agent', expect.stringMatching(/^Remind me later/), 'Copy address', 'Archive']);
 });
 
 it('holds Mark unread back while the page is unread', () => {
