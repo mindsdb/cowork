@@ -105,6 +105,22 @@ describe('open asks as rows', () => {
     expect(order()).toEqual(['Run touch older.txt?', 'Run touch newer.txt?']);
   });
 
+  it('keeps a Start as a row while its saved go waits, and lets it go to History once the go started its agent', () => {
+    const started = handoff({ state: 'answered', decision: 'start' });
+    const record = { work_item_id: 'wi_1', ask_id: 'handoff', opened_seq: 7, original_opening: false, work_kind: 'small_fix',
+      flow_agent: 'answer', pick: { model: null, effort: null, ultracode: false }, start_line: 'Answer work item 1.' } as const;
+    const kept = (state: 'approved' | 'used', session_id: string | null) => <FactoryAskCards layout="rows" asks={[started]}
+      onAnswer={vi.fn(async () => {})} onOpenTerminal={vi.fn()}
+      recoveries={[{ record: { ...record, state, session_id }, held: null, refresh: vi.fn() }]} />;
+    const { rerender } = render(kept('used', 'answer-1'));
+    expect(screen.queryByRole('region', { name: /waiting on you/ })).toBeNull();
+    /* Claimed: the go named its agent's session, which desktop main then confirms. */
+    rerender(kept('approved', 'answer-1'));
+    expect(screen.queryByRole('region', { name: /waiting on you/ })).toBeNull();
+    rerender(kept('approved', null));
+    expect(screen.getByRole('region', { name: '1 waiting on you' })).toBeVisible();
+  });
+
   it('shows nothing when no ask is open', () => {
     render(rows([command('answered', 'touch done.txt', { state: 'answered', decision: 'deny' })]));
     expect(screen.queryByRole('region', { name: /waiting on you/ })).toBeNull();
