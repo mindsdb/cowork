@@ -15,7 +15,8 @@ const api = vi.hoisted(() => ({
   removeProjectLesson: vi.fn(),
 }));
 
-/* The repository read's whole answer: each repository's facts, and each project's lessons Autopilot saved. */
+/* The facts read's whole answer: each repository's facts, and each project's lessons that Cowork saved, on a card or
+   by Autopilot. */
 const learned = (repositories, projects = []) => ({ kind: 'read', repositories, projects });
 
 vi.mock('../api', () => ({
@@ -759,7 +760,7 @@ describe('UtilitiesView repository facts', () => {
     ['normal', '#67E8F9'],
     ['custom', 'rgb(234, 88, 12)'],
     ['8bit', 'rgb(234, 88, 12)'],
-  ])('draws Remove in the %s look in Dark as %s, the board\'s cyan only in Normal', async (skin, color) => {
+  ])('draws Remove and the Saved automatically tag in the %s look in Dark as %s, the board\'s cyan only in Normal', async (skin, color) => {
     withStyles();
     document.body.setAttribute('data-skin', skin);
     document.body.setAttribute('data-theme', 'dark');
@@ -773,6 +774,7 @@ describe('UtilitiesView repository facts', () => {
     render(<UtilitiesView kind="memory" factoryInbox={storeAt()} />);
     await openFacts('cowork-server');
     expect(getComputedStyle(removeButton('Run the tests with uv run pytest -x.')).color).toBe(color);
+    expect(getComputedStyle(within(factItem('Migrations live in alembic/.')).getByText('Saved automatically')).color).toBe(color);
   });
 
   it('removes a fact with one call, holds the button while it runs, and reads the list again', async () => {
@@ -928,6 +930,207 @@ describe('UtilitiesView repository facts', () => {
     expect(api.fetchMemory.mock.calls.length).toBe(listings + 2);
   });
 
+  it('marks a fact an agent saved on its own under Autopilot', async () => {
+    api.fetchRepositoryMemory.mockResolvedValue(readFacts(server));
+    render(<UtilitiesView kind="memory" factoryInbox={storeAt()} />);
+    await openFacts('cowork-server');
+    expect(within(factItem('Migrations live in alembic/.')).getByText('Saved automatically')).toBeTruthy();
+    expect(within(factItem('Run the tests with uv run pytest -x.')).queryByText('Saved automatically')).toBeNull();
+  });
+
+  // A project's lessons as the facts read gives them, and a Lessons file the person can change holding these lines.
+  const projectLessons = (version, ...lessons) => learned([], [{ project_id: 'project-1', version, lessons }]);
+  const lessonsFile = (...texts) => ({ ...otherMemberEntry, capabilities: { canEdit: true, canDelete: true },
+    content: texts.map(text => `- ${text}\n`).join('') });
+  const removeLessonButton = (file, text) => within(within(file).getByText(text).closest('li'))
+    .getByRole('button', { name: `Remove lesson: ${text}` });
+  const savedLesson = { id: 'd'.repeat(64), text: 'Use the fake clock.', source: { ...source, command: null, saved_by: 'automatically' } };
+
+  it("marks each of a project's lessons inline in its Lessons file, and removes one by its project", async () => {
+    const lessons = { ...lessonsFile(),
+      content: '# Lessons\n- The retry tests need the fake clock.\n- The staging API allows 10 calls a second.\n- Keep it small.\n' };
+    api.fetchMemory.mockResolvedValue(memoryWith(entry, lessons));
+    const automatic = { id: 'd'.repeat(64), text: 'The retry tests need the fake clock.',
+      source: { ...source, command: null, saved_by: 'automatically' } };
+    const fromCard = { id: 'e'.repeat(64), text: 'The staging API allows 10 calls a second.',
+      source: { ...source, work_item_title: null, command: null, saved_by: 'card' } };
+    api.fetchRepositoryMemory.mockResolvedValue(projectLessons(7, automatic, fromCard));
+    render(<UtilitiesView kind="memory" factoryInbox={storeAt()} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Lessons/ }));
+    const file = await screen.findByRole('list', { name: 'Lessons' });
+    expect(file).toHaveClass('memory-lines');
+    const line = (text) => within(file).getByText(text).closest('li');
+    const at = dayAndTime(source.at);
+
+    // Autopilot's lesson: the tag, then its source, then Remove, on one row under the line.
+    const saved = line('The retry tests need the fake clock.');
+    expect([...saved.querySelector('.memory-line__meta').children].map(node => node.textContent))
+      .toEqual(['Saved automatically', `build-12 on Fix the export · ${at}`, 'Remove']);
+    // A card's lesson: its source and Remove, with no tag. A work item with no title reads as its short id.
+    const carded = line('The staging API allows 10 calls a second.');
+    expect(within(carded).queryByText('Saved automatically')).toBeNull();
+    expect(carded.querySelector('.memory-line__source').textContent).toBe(`build-12 on 00000012 · ${at}`);
+    // A lesson with no recorded source, and the file's heading, stay as written.
+    expect(line('Keep it small.').querySelector('.memory-line__meta')).toBeNull();
+    expect(line('# Lessons')).toHaveClass('memory-line--plain');
+    expect(screen.queryByRole('region', { name: /saved automatically/i })).toBeNull();
+
+    const reads = api.fetchRepositoryMemory.mock.calls.length;
+    const listings = api.fetchMemory.mock.calls.length;
+    api.fetchRepositoryMemory.mockResolvedValue(projectLessons(8, fromCard));
+    // Each Remove names the lesson it removes (removeLessonButton finds it by that name).
+    removeLessonButton(file, automatic.text).focus();
+    fireEvent.click(removeLessonButton(file, automatic.text));
+    await waitFor(() => expect(api.fetchRepositoryMemory.mock.calls.length).toBeGreaterThan(reads));
+    expect(api.removeProjectLesson).toHaveBeenCalledWith('project-1', 'd'.repeat(64));
+    expect(api.removeRepositoryFact).not.toHaveBeenCalled();
+    expect(api.fetchMemory.mock.calls.length).toBeGreaterThan(listings);
+    // Focus moves to the nearest other Remove, past any line without one.
+    expect(removeLessonButton(file, fromCard.text)).toHaveFocus();
+  });
+
+  it("keeps the next lesson's Remove usable after a removal moves it up, and hands focus to the file after the last", async () => {
+    const first = { id: 'd'.repeat(64), text: 'The retry tests need the fake clock.',
+      source: { ...source, command: null, saved_by: 'automatically' } };
+    const next = { id: 'e'.repeat(64), text: 'The staging API allows 10 calls a second.',
+      source: { ...source, command: null, saved_by: 'card' } };
+    api.fetchMemory.mockResolvedValue(memoryWith(entry, lessonsFile(first.text, next.text, 'Keep it small.')));
+    api.fetchRepositoryMemory.mockResolvedValue(projectLessons(7, first, next));
+    render(<UtilitiesView kind="memory" factoryInbox={storeAt()} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Lessons/ }));
+    const file = await screen.findByRole('list', { name: 'Lessons' });
+    api.fetchMemory.mockResolvedValue(memoryWith(entry, lessonsFile(next.text, 'Keep it small.')));
+    api.fetchRepositoryMemory.mockResolvedValue(projectLessons(8, next));
+    fireEvent.click(removeLessonButton(file, first.text));
+    await waitFor(() => expect(within(file).queryByText(first.text)).toBeNull());
+    expect(removeLessonButton(file, next.text)).not.toHaveAttribute('aria-disabled');
+    // The read after the last lesson with a source leaves out the project's row, as the sidecar does, so the file
+    // draws as Markdown again, and focus moves from its list to the viewer that takes its place.
+    api.fetchMemory.mockResolvedValue(memoryWith(entry, lessonsFile('Keep it small.')));
+    api.fetchRepositoryMemory.mockResolvedValue(learned([], []));
+    removeLessonButton(file, next.text).focus();
+    fireEvent.click(removeLessonButton(file, next.text));
+    await waitFor(() => expect(screen.queryByRole('list', { name: 'Lessons' })).toBeNull());
+    await waitFor(() => expect(screen.queryByText(next.text)).toBeNull());
+    const viewer = screen.getByText('Keep it small.').closest('[tabindex="-1"]');
+    expect(viewer).not.toBe(document.body);
+    expect(viewer).toHaveFocus();
+  });
+
+  it('shows a failed lesson removal beside the lesson', async () => {
+    api.removeProjectLesson.mockRejectedValue(new Error('409'));
+    api.fetchMemory.mockResolvedValue(memoryWith(entry, lessonsFile(savedLesson.text)));
+    api.fetchRepositoryMemory.mockResolvedValue(projectLessons(1, savedLesson));
+    render(<UtilitiesView kind="memory" factoryInbox={storeAt()} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Lessons/ }));
+    const file = await screen.findByRole('list', { name: 'Lessons' });
+    const line = within(within(file).getByText(savedLesson.text).closest('li'));
+    fireEvent.click(removeLessonButton(file, savedLesson.text));
+    expect(await line.findByRole('alert')).toHaveTextContent('Could not remove this lesson. Try again.');
+    expect(removeLessonButton(file, savedLesson.text)).not.toHaveAttribute('aria-disabled');
+  });
+
+  it("shows a failed lesson removal under its own project only, not on the same line of another project's Lessons", async () => {
+    api.removeProjectLesson.mockRejectedValue(new Error('409'));
+    const other = { ...lessonsFile(savedLesson.text), path: 'Project:project-2:lessons', projectId: 'project-2', projectName: 'payments' };
+    api.fetchMemory.mockResolvedValue({ sections: [
+      ...memoryWith(entry, lessonsFile(savedLesson.text)).sections,
+      { scope: 'Project', projectName: 'payments', projectId: 'project-2', files: [other] },
+    ] });
+    api.fetchRepositoryMemory.mockResolvedValue(learned([], [
+      { project_id: 'project-1', version: 1, lessons: [savedLesson] },
+      { project_id: 'project-2', version: 1, lessons: [{ ...savedLesson, id: 'e'.repeat(64) }] },
+    ]));
+    render(<UtilitiesView kind="memory" factoryInbox={storeAt()} />);
+    const [first, second] = await screen.findAllByRole('button', { name: 'Lessons' });
+    fireEvent.click(first);
+    const file = await screen.findByRole('list', { name: 'Lessons' });
+    fireEvent.click(removeLessonButton(file, savedLesson.text));
+    expect(await within(file).findByRole('alert')).toHaveTextContent('Could not remove this lesson. Try again.');
+    fireEvent.click(second);
+    // The header names the project whose Lessons file is open.
+    expect(screen.getAllByText('Project · payments')).toHaveLength(2);
+    const shown = screen.getByRole('list', { name: 'Lessons' });
+    expect(within(shown).queryByRole('alert')).toBeNull();
+    fireEvent.click(removeLessonButton(shown, savedLesson.text));
+    await waitFor(() => expect(api.removeProjectLesson).toHaveBeenLastCalledWith('project-2', 'e'.repeat(64)));
+  });
+
+  it('keeps the slot the person opened while a lesson’s Remove ran', async () => {
+    let finish;
+    api.removeProjectLesson.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    api.fetchMemory.mockResolvedValue(memoryWith(entry, lessonsFile(savedLesson.text)));
+    api.fetchRepositoryMemory.mockResolvedValue(projectLessons(1, savedLesson));
+    render(<UtilitiesView kind="memory" factoryInbox={storeAt()} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Lessons' }));
+    fireEvent.click(removeLessonButton(await screen.findByRole('list', { name: 'Lessons' }), savedLesson.text));
+    fireEvent.click(screen.getByRole('button', { name: 'Rules' }));
+    expect(screen.getByText('Original rules.')).toBeVisible();
+    // The Remove ends, and the listing it reads again comes back, only after the person opened Rules.
+    let listed;
+    api.fetchMemory.mockReturnValueOnce(new Promise((resolve) => { listed = resolve; }));
+    await act(async () => finish(5));
+    await act(async () => listed(memoryWith(entry, lessonsFile())));
+    expect(screen.getByText('Original rules.')).toBeVisible();
+    expect(screen.queryByRole('list', { name: 'Lessons' })).toBeNull();
+  });
+
+  it('says so when the listing read after a lesson’s Remove fails', async () => {
+    api.fetchMemory.mockResolvedValue(memoryWith(entry, lessonsFile(savedLesson.text)));
+    api.fetchRepositoryMemory.mockResolvedValue(projectLessons(1, savedLesson));
+    render(<UtilitiesView kind="memory" factoryInbox={storeAt()} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Lessons' }));
+    const file = await screen.findByRole('list', { name: 'Lessons' });
+    api.fetchMemory.mockRejectedValue(new Error('API /memory returned 500'));
+    fireEvent.click(removeLessonButton(file, savedLesson.text));
+    expect(await screen.findByRole('status')).toHaveTextContent('Could not load your memories again. This page may be out of date.');
+  });
+
+  it('shows the sources in a Lessons file the person may not change, with no Remove', async () => {
+    api.fetchMemory.mockResolvedValue(memoryWith(entry, { ...otherMemberEntry, content: `- ${savedLesson.text}\n` }));
+    api.fetchRepositoryMemory.mockResolvedValue(projectLessons(1, savedLesson));
+    render(<UtilitiesView kind="memory" factoryInbox={storeAt()} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Lessons' }));
+    const file = await screen.findByRole('list', { name: 'Lessons' });
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
+    const line = within(file).getByText(savedLesson.text).closest('li');
+    expect(within(line).getByText('Saved automatically')).toBeTruthy();
+    expect(line.querySelector('.memory-line__source').textContent).toBe(`build-12 on Fix the export · ${dayAndTime(source.at)}`);
+    expect(within(file).queryByRole('button', { name: /^Remove lesson: / })).toBeNull();
+  });
+
+  it("shows no saved lesson's source under another project's Lessons or under Rules", async () => {
+    const lesson = { id: 'd'.repeat(64), text: 'Only in project two.', source: { ...source, command: null, saved_by: 'automatically' } };
+    api.fetchRepositoryMemory.mockResolvedValue(learned([], [{ project_id: 'project-2', version: 1, lessons: [lesson] }]));
+    render(<UtilitiesView kind="memory" factoryInbox={storeAt()} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Lessons/ }));
+    await screen.findByText('Lessons from a teammate.');
+    expect(screen.queryByText('Only in project two.')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Remove lesson: / })).toBeNull();
+  });
+
+  it.each([
+    ['without the Factory', false],
+    ['in a Factory project with no lesson Cowork saved', true],
+  ])("draws a project's Lessons file as Markdown, with its heading and links, %s", async (_case, factory) => {
+    api.fetchMemory.mockResolvedValue(memoryWith(entry, { ...lessonsFile(),
+      content: '# Lessons\n- Runbook: https://wiki.example.com/runbook\n' }));
+    // The facts read lists only another project's lessons.
+    api.fetchRepositoryMemory.mockResolvedValue(learned([], [{ project_id: 'project-2', version: 1, lessons: [savedLesson] }]));
+    render(<UtilitiesView kind="memory" factoryInbox={factory ? storeAt() : undefined} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Lessons' }));
+    if (factory) {
+      await waitFor(() => expect(api.fetchRepositoryMemory).toHaveBeenCalled());
+      await act(async () => { await api.fetchRepositoryMemory.mock.results.at(-1).value; });
+    } else {
+      expect(api.fetchRepositoryMemory).not.toHaveBeenCalled();
+    }
+    expect(await screen.findByRole('heading', { name: 'Lessons' })).toBeVisible();
+    expect(screen.getByRole('link', { name: /^https:\/\/wiki\.example\.com\/runbook/ }))
+      .toHaveAttribute('href', 'https://wiki.example.com/runbook');
+    expect(screen.queryByRole('list', { name: 'Lessons' })).toBeNull();
+  });
+
   it('reads no repository facts without the Factory, so a refused read shows no alert', async () => {
     // The Factory's routes refuse a desktop with nobody signed in with a 401, and the web build with a 403.
     api.fetchRepositoryMemory.mockRejectedValue(new Error('401'));
@@ -970,86 +1173,6 @@ describe('UtilitiesView repository facts', () => {
     expect(screen.getByText('Run the tests with uv run pytest -x.')).toBeTruthy();
   });
 
-  it("marks each of a project's lessons inline in its Lessons file, and removes one by its project", async () => {
-    const lessons = { ...otherMemberEntry,
-      content: '# Lessons\n- The retry tests need the fake clock.\n- The staging API allows 10 calls a second.\n- Keep it small.\n' };
-    api.fetchMemory.mockResolvedValue(memoryWith(entry, lessons));
-    const automatic = { id: 'd'.repeat(64), text: 'The retry tests need the fake clock.',
-      source: { ...source, command: null, saved_by: 'automatically' } };
-    const fromCard = { id: 'e'.repeat(64), text: 'The staging API allows 10 calls a second.',
-      source: { ...source, command: null, saved_by: 'card' } };
-    api.fetchRepositoryMemory.mockResolvedValue(learned([], [{ project_id: 'project-1', version: 7, lessons: [automatic, fromCard] }]));
-    render(<UtilitiesView kind="memory" factoryInbox={storeAt()} />);
-    fireEvent.click(await screen.findByRole('button', { name: /Lessons/ }));
-    const file = await screen.findByRole('list', { name: 'Lessons' });
-    expect(file).toHaveClass('memory-lines');
-    const line = (text) => within(file).getByText(text).closest('li');
-    const at = dayAndTime(source.at);
-
-    // Autopilot's lesson: the tag, then its source, then Remove, on one row under the line.
-    const saved = line('The retry tests need the fake clock.');
-    expect([...saved.querySelector('.memory-line__meta').children].map(node => node.textContent))
-      .toEqual(['Saved automatically', `build-12 on Fix the export · ${at}`, 'Remove']);
-    // A card's lesson: its source and Remove, with no tag.
-    const carded = line('The staging API allows 10 calls a second.');
-    expect(within(carded).queryByText('Saved automatically')).toBeNull();
-    expect(carded.querySelector('.memory-line__source').textContent).toBe(`build-12 on Fix the export · ${at}`);
-    // A lesson with no recorded source, and the file's heading, stay as written.
-    expect(line('Keep it small.').querySelector('.memory-line__meta')).toBeNull();
-    expect(line('# Lessons')).toHaveClass('memory-line--plain');
-    expect(screen.queryByRole('region', { name: /saved automatically/i })).toBeNull();
-
-    const reads = api.fetchRepositoryMemory.mock.calls.length;
-    const listings = api.fetchMemory.mock.calls.length;
-    api.fetchRepositoryMemory.mockResolvedValue(learned([], [{ project_id: 'project-1', version: 8, lessons: [fromCard] }]));
-    fireEvent.click(within(saved).getByRole('button', { name: 'Remove this lesson' }));
-    await waitFor(() => expect(api.fetchRepositoryMemory.mock.calls.length).toBeGreaterThan(reads));
-    expect(api.removeProjectLesson).toHaveBeenCalledWith('project-1', 'd'.repeat(64));
-    expect(api.removeRepositoryFact).not.toHaveBeenCalled();
-    expect(api.fetchMemory.mock.calls.length).toBeGreaterThan(listings);
-  });
-
-  it("keeps the next lesson's Remove enabled after a removal moves it up", async () => {
-    const content = (...texts) => ({ ...otherMemberEntry, content: texts.map(text => `- ${text}\n`).join('') });
-    const first = { id: 'd'.repeat(64), text: 'The retry tests need the fake clock.',
-      source: { ...source, command: null, saved_by: 'automatically' } };
-    const next = { id: 'e'.repeat(64), text: 'The staging API allows 10 calls a second.',
-      source: { ...source, command: null, saved_by: 'card' } };
-    api.fetchMemory.mockResolvedValue(memoryWith(entry, content(first.text, next.text)));
-    api.fetchRepositoryMemory.mockResolvedValue(learned([], [{ project_id: 'project-1', version: 7, lessons: [first, next] }]));
-    render(<UtilitiesView kind="memory" factoryInbox={storeAt()} />);
-    fireEvent.click(await screen.findByRole('button', { name: /Lessons/ }));
-    const file = await screen.findByRole('list', { name: 'Lessons' });
-    api.fetchMemory.mockResolvedValue(memoryWith(entry, content(next.text)));
-    api.fetchRepositoryMemory.mockResolvedValue(learned([], [{ project_id: 'project-1', version: 8, lessons: [next] }]));
-    fireEvent.click(within(within(file).getByText(first.text).closest('li')).getByRole('button', { name: 'Remove this lesson' }));
-    await waitFor(() => expect(within(file).queryByText(first.text)).toBeNull());
-    const moved = within(file).getByText(next.text).closest('li');
-    expect(within(moved).getByRole('button', { name: 'Remove this lesson' })).not.toHaveAttribute('aria-disabled');
-  });
-
-  it('shows a failed lesson removal beside the lesson', async () => {
-    api.removeProjectLesson.mockRejectedValue(new Error('409'));
-    api.fetchMemory.mockResolvedValue(memoryWith(entry, { ...otherMemberEntry, content: '- Use the fake clock.\n' }));
-    api.fetchRepositoryMemory.mockResolvedValue(learned([], [{ project_id: 'project-1', version: 1, lessons: [
-      { id: 'd'.repeat(64), text: 'Use the fake clock.', source: { ...source, saved_by: 'automatically' } }] }]));
-    render(<UtilitiesView kind="memory" factoryInbox={storeAt()} />);
-    fireEvent.click(await screen.findByRole('button', { name: /Lessons/ }));
-    const line = within((await screen.findByText('Use the fake clock.')).closest('li'));
-    fireEvent.click(line.getByRole('button', { name: 'Remove this lesson' }));
-    expect(await line.findByRole('alert')).toHaveTextContent('Could not remove this lesson. Try again.');
-    expect(line.getByRole('button', { name: 'Remove this lesson' })).toBeEnabled();
-  });
-
-  it("shows no Autopilot lessons under another project's Lessons or under Rules", async () => {
-    const lesson = { id: 'd'.repeat(64), text: 'Only in project two.', source: { ...source, command: null, saved_by: 'automatically' } };
-    api.fetchRepositoryMemory.mockResolvedValue(learned([], [{ project_id: 'project-2', version: 1, lessons: [lesson] }]));
-    render(<UtilitiesView kind="memory" factoryInbox={storeAt()} />);
-    fireEvent.click(await screen.findByRole('button', { name: /Lessons/ }));
-    await screen.findByText('Lessons from a teammate.');
-    expect(screen.queryByText('Only in project two.')).toBeNull();
-  });
-
   it.each([
     ['nobody is signed in to the sidecar', () => api.fetchRepositoryMemory.mockResolvedValue({ kind: 'signedOut' }), false],
     ['the read failed', () => api.fetchRepositoryMemory.mockRejectedValue(new Error('500')), true],
@@ -1060,7 +1183,7 @@ describe('UtilitiesView repository facts', () => {
     expect(await screen.findByRole('heading', { name: 'Facts about cowork-server changed outside Cowork' })).toBeVisible();
     await waitFor(() => expect(api.fetchRepositoryMemory).toHaveBeenCalled());
     await act(async () => { await api.fetchRepositoryMemory.mock.results[0].value.catch(() => {}); });
-    expect(Boolean(screen.queryByText('Could not load what agents learned about your repositories.'))).toBe(alert);
+    expect(Boolean(screen.queryByText('Could not load what agents learned about your repositories and projects.'))).toBe(alert);
     expect(section('cowork-server').querySelector('.tabular-nums')).toBeNull();
     expect(screen.queryByText('No facts yet.')).toBeNull();
     // The repository is listed, so the page doesn't say it holds no memory either.
@@ -1117,7 +1240,7 @@ describe('UtilitiesView repository facts', () => {
     api.fetchRepositoryMemory.mockRejectedValueOnce(new Error('500')).mockResolvedValue(readFacts(server));
     render(<UtilitiesView kind="memory" factoryInbox={storeAt()} />);
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('Could not load what agents learned about your repositories.');
+    expect(alert).toHaveTextContent('Could not load what agents learned about your repositories and projects.');
     fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
     expect(await screen.findByText('Repository · cowork-server')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();

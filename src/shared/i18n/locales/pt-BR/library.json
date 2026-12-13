@@ -344,6 +344,7 @@
     "draftChanged": "Este item mudou durante a edição. Antes de salvar, compare seu rascunho com o arquivo atual abaixo.",
     "reviewed": "Revisei o arquivo atual",
     "listingTimedOut": "As memórias demoraram demais para carregar.",
+    "reloadFailed": "Não foi possível carregar suas memórias de novo. Esta página pode estar desatualizada.",
     "title": "Memórias",
     "subtitle": "Perfil, regras e lições que o agente pode reutilizar entre tarefas.",
     "scope": {
@@ -360,13 +361,14 @@
       "removeFailed": "Não foi possível remover este fato. Tente novamente.",
       "removeLessonFailed": "Não foi possível remover esta lição. Tente novamente.",
       "outside": "Adicionado fora do {product}",
-      "loadFailed": "Não foi possível carregar o que os agentes aprenderam sobre seus repositórios.",
+      "loadFailed": "Não foi possível carregar o que os agentes aprenderam sobre seus repositórios e projetos.",
+      "savedAutomatically": "Salvo automaticamente",
       "facts": "Fatos",
+      "lessons": "Lições",
       "origin": "{agent} em {workItem}",
       "fromCommand": "de {command}",
       "removeLabel": "Remover fato: {text}",
-      "savedAutomatically": "Salvo automaticamente",
-      "removeLessonLabel": "Remover esta lição"
+      "removeLessonLabel": "Remover lição: {text}"
     },
     "readOnly": {
       "deployment": "Somente leitura. Seu operador define estas regras para todos, e todas as respostas as seguem.",

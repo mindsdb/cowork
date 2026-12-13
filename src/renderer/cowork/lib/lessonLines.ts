@@ -14,8 +14,12 @@ export interface LessonLine {
 /* A trailing <!-- key:value --> comment carries a lesson's metadata, not its text. */
 const METADATA = /\s*<!--([^>]*)-->\s*$/;
 
+/* The line endings Python's str.splitlines ends a line at, which Anton reads the file with. */
+// eslint-disable-next-line no-control-regex -- the file's own line endings are the subject here
+const LINE_ENDING = /\r\n|[\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029]/;
+
 export function lessonLines(markdown: string): LessonLine[] {
-  const lines = markdown.split(/\r?\n/);
+  const lines = markdown.split(LINE_ENDING);
   if (lines.at(-1) === '') lines.pop();
   let first = true;
   return lines.map((line) => {
@@ -31,8 +35,13 @@ export function lessonLines(markdown: string): LessonLine[] {
   });
 }
 
+/* The white space Python's str.split() splits at, which the sidecar's ids use. JavaScript's \s differs: it
+   leaves out \x1c to \x1f and \x85, and it holds U+FEFF, which Python keeps as text. */
+// eslint-disable-next-line no-control-regex -- the file's own white space is the subject here
+const PYTHON_SPACE = /[\t\n\v\f\r\x1c-\x1f \x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+/;
+
 /** A lesson's text with its runs of white space as single spaces, as the
     sidecar compares lessons and derives their ids. */
 export function normalizedLesson(text: string): string {
-  return text.split(/\s+/).filter(Boolean).join(' ');
+  return text.split(PYTHON_SPACE).filter(Boolean).join(' ');
 }

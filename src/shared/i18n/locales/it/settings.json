@@ -387,7 +387,9 @@
       "offHint": "Disattiva gli aggiornamenti della memoria a lungo termine.",
       "factoryAutopilotHint": "Lezioni e fatti del repository si salvano da soli, ciascuno con la sua fonte. Le regole attendono te.",
       "factoryCopilotHint": "Ogni lezione, fatto del repository e regola ti aspetta su una scheda.",
-      "factoryOffHint": "Gli agenti leggono ciò che è salvato e non salvano nulla di nuovo."
+      "factoryOffHint": "Gli agenti leggono ciò che è salvato e non salvano nulla di nuovo.",
+      "factoryHeldAutopilotHint": "Le regole e le lezioni proposte attendono la tua revisione.",
+      "factoryHeldCopilotHint": "Ogni modifica proposta alla memoria attende la tua revisione."
     },
     "episodic": {
       "title": "Memoria episodica",

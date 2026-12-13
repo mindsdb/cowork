@@ -89,7 +89,7 @@ describe("the sidecar's repository facts", () => {
     await expect(removeRepositoryFact('github.com/mindsdb/cowork-server', 'a'.repeat(64))).rejects.toThrow('404');
   });
 
-  it("removes one Autopilot lesson by its project's id, never naming a repository", async () => {
+  it("removes one saved lesson by its project's id, never naming a repository", async () => {
     vi.mocked(authFetch).mockResolvedValueOnce(new Response(JSON.stringify({ version: 8 })));
     expect(await removeProjectLesson(body.projects[0].project_id, 'c'.repeat(64))).toBe(8);
     expect(authFetch).toHaveBeenCalledWith('http://localhost/api/v1/factory/memory/repositories/remove', {

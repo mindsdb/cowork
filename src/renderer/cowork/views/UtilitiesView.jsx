@@ -321,7 +321,8 @@ function MemoryView({
       .then((read) => {
         if (controller.signal.aborted) return;
         // With nobody signed in to the sidecar, the facts are unread, which
-        // is no failure: the page draws no repository from the read and no alert.
+        // is no failure: the page draws no repository and no lesson's source
+        // from the read, and no alert.
         setRepositories(read.kind === 'read' ? read.repositories : []);
         setProjectLessons(read.kind === 'read' ? read.projects : []);
         setFactsReadFor(read.kind === 'read' ? covered : null);
@@ -360,10 +361,22 @@ function MemoryView({
   const shown = followsFile ? { ...draft, content: currentText, base: currentText } : draft;
   const needsReview = editing === 'edit' && draftTarget && currentText !== shown.base;
 
+  // The Lessons file whose last lesson with a source was just removed. The
+  // read after the Remove drops the project's row, so the file draws as
+  // Markdown, and the list that held focus goes: the viewer that takes its
+  // place takes focus when it mounts.
+  const focusViewerOf = useRef(null);
+  const focusViewerWhenShown = (node) => {
+    if (!node || !displayed || focusViewerOf.current !== displayed.path) return;
+    focusViewerOf.current = null;
+    node.focus();
+  };
+
   const selectEntry = (file) => {
     // Moving the sidebar off the entry being edited would leave the header
     // naming one memory while the textarea holds another one's draft.
     if (file?.path !== draft.path) setEditing(null);
+    focusViewerOf.current = null;
     setRepositoryKey(null);
     onSelect(file);
   };
@@ -376,10 +389,9 @@ function MemoryView({
   const refresh = async ({ forceFresh = false } = {}) => {
     const latest = await fetchMemory(undefined, { forceFresh });
     setData(latest);
-    if (selected?.path) {
-      const updated = findMemoryEntry(latest?.sections, selected.path);
-      if (updated) onSelect(updated);
-    }
+    // The person may have opened another slot while the read ran, so the
+    // latest listing updates whatever is selected now.
+    onSelect(current => findMemoryEntry(latest?.sections, current?.path) ?? current);
     return latest;
   };
 
@@ -482,6 +494,12 @@ function MemoryView({
   };
 
   const displayedCopy = displayed ? memoryReadOnlyCopy(displayed) : null;
+  // A Project's Lessons file draws as its lines only where the facts read
+  // lists the project, with the sources of the lessons Cowork saved there.
+  // Anywhere else, as in the web build, it draws as Markdown, as every other
+  // slot does.
+  const lessonsProject = hasFactoryMemory && displayed?.scope === 'Project' && displayed.category === 'lessons'
+    ? projectLessons.find(row => row.project_id === displayed.projectId) : undefined;
 
   return (
     <>
@@ -627,17 +645,22 @@ function MemoryView({
                   </>
                 )}
               </div>
-              {displayed.scope === 'Project' && displayed.category === 'lessons' ? (
+              {lessonsProject ? (
+                /* Keyed by the file, so a line's failed Remove stays with
+                   its own project's file. */
                 <ProjectLessonsFile
+                  key={displayed.path}
                   markdown={displayed.content || displayed.preview || ''}
-                  project={projectLessons.find(row => row.project_id === displayed.projectId)}
-                  onRemoved={() => {
+                  project={lessonsProject}
+                  canRemove={canUseSharedResource(displayed, 'canEdit')}
+                  onRemoved={(last) => {
+                    if (last) focusViewerOf.current = displayed.path;
                     setRepositoryReads(n => n + 1);
-                    void refresh({ forceFresh: true }).catch(() => {});
+                    void refresh({ forceFresh: true }).catch(() => setStatus(t('memory.reloadFailed')));
                   }}
                 />
               ) : (
-                <div className={memoryViewerClass}>
+                <div ref={focusViewerWhenShown} tabIndex={-1} className={memoryViewerClass}>
                   <MarkdownContent
                     text={displayed.content || displayed.preview || ''}
                     id={`mem-${displayed.path || displayed.category || 'doc'}`}
@@ -766,10 +789,22 @@ function RepositorySectionList({ repository, name, selected, onSelect }) {
 
 /* A Project's lessons file as its lines, as the R12-Lessons board draws it: a
    lesson whose source the sidecar keeps carries it on a row under it, with
-   "Saved automatically" when Autopilot saved it, and Remove. Headings, notes
-   and lessons with no recorded source stay as the file holds them. */
-function ProjectLessonsFile({ markdown, project, onRemoved }) {
-  const sources = new Map((project?.lessons ?? []).map(lesson => [normalizedLesson(lesson.text), lesson]));
+   "Saved automatically" when Autopilot saved it, and Remove when the person
+   may change the file. Headings, notes and lessons with no recorded source
+   stay as the file holds them. After a Remove, focus moves to the nearest
+   other Remove, or to the list when none is left, so a keyboard user stays in
+   the file. A Remove that ends after the file closed moves no focus. */
+function ProjectLessonsFile({ markdown, project, canRemove, onRemoved }) {
+  const { t } = useTranslation('library');
+  const list = useRef(null);
+  const removed = (button) => {
+    const neighbor = neighborRemove(button.closest('li'));
+    const last = !neighbor && button.isConnected;
+    if (neighbor) neighbor.focus();
+    else if (last) list.current?.focus();
+    onRemoved(last);
+  };
+  const sources = new Map(project.lessons.map(lesson => [normalizedLesson(lesson.text), lesson]));
   const lines = lessonLines(markdown).filter(({ line }) => line.trim());
   // Each line keys by its text and how often that text came before it, so a
   // line that moves up after a removal keeps its own state, not the removed one's.
@@ -780,18 +815,30 @@ function ProjectLessonsFile({ markdown, project, onRemoved }) {
     return `${occurrence}:${line}`;
   };
   return (
-    <ul className="memory-lines" aria-label={labelCategory('lessons')}>
+    <ul ref={list} tabIndex={-1} className="memory-lines" aria-label={t('memory.repository.lessons')}>
       {lines.map(({ line, lesson: text }) => {
         const key = keyOf(line);
         if (text === null) return <li key={key} className="memory-line memory-line--plain">{line}</li>;
         const lesson = sources.get(normalizedLesson(text));
         return (
           <LearnedItem key={key} text={text} source={lesson?.source ?? null} lesson
-            remove={lesson ? () => removeProjectLesson(project.project_id, lesson.id) : null} onRemoved={onRemoved} />
+            remove={lesson && canRemove ? () => removeProjectLesson(project.project_id, lesson.id) : null} onRemoved={removed} />
         );
       })}
     </ul>
   );
+}
+
+/* The Remove of the nearest line after a removed one that has one, or else
+   of the nearest before it. */
+function neighborRemove(item) {
+  for (const step of ['nextElementSibling', 'previousElementSibling']) {
+    for (let node = item?.[step]; node; node = node[step]) {
+      const button = node.querySelector('.memory-line__remove');
+      if (button) return button;
+    }
+  }
+  return null;
 }
 
 /* One repository's facts in the main panel, read only: each can be removed,
@@ -806,9 +853,8 @@ function RepositoryFactsPanel({ repository, name, repositoryKeys, changes, facto
   const focusEmpty = useRef(false);
 
   const removed = (button) => {
-    const item = button.closest('li');
-    const neighbor = item?.nextElementSibling ?? item?.previousElementSibling;
-    if (neighbor) neighbor.querySelector('.memory-line__remove')?.focus();
+    const neighbor = neighborRemove(button.closest('li'));
+    if (neighbor) neighbor.focus();
     else if (button.isConnected) focusEmpty.current = true;
     onRead();
   };
@@ -853,11 +899,11 @@ function RepositoryFactsPanel({ repository, name, repositoryKeys, changes, facto
 /* A repository fact or a project lesson, as one line of its file, with its
    source under it on one row as the R12 boards draw it: "Saved automatically"
    when Autopilot saved it, then "<agent> on <work item> · <time> · from
-   <command>", then Remove. A line with no recorded source has no row. A
-   removed one's Remove stays held until the next read drops it, so a second
-   click can't send the removal again. It is held with aria-disabled rather
-   than disabled, since a disabled button loses keyboard focus and doesn't get
-   it back. */
+   <command>", then Remove when it can be removed. A line with no recorded
+   source has no row. A removed one's Remove stays held until the next read
+   drops it, so a second click can't send the removal again. It is held with
+   aria-disabled rather than disabled, since a disabled button loses keyboard
+   focus and doesn't get it back. */
 function LearnedItem({ text, source, lesson = false, remove: removeOne, onRemoved }) {
   const { t } = useTranslation('library');
   const [pending, setPending] = useState(false);
@@ -871,9 +917,9 @@ function LearnedItem({ text, source, lesson = false, remove: removeOne, onRemove
     try {
       await removeOne();
     } catch (error) {
-      // A 404 says the fact, or its whole repository, is gone already, after a
+      // A 404 says the line, or its whole file, is gone already, after a
       // change to the file this page never heard about: the same end as a
-      // Remove. Any other failure keeps the fact and asks for another try.
+      // Remove. Any other failure keeps the line and asks for another try.
       if (error?.message !== '404') {
         setPending(false);
         setFailed(true);
@@ -892,13 +938,15 @@ function LearnedItem({ text, source, lesson = false, remove: removeOne, onRemove
             <span className="memory-line__tag">{t('memory.repository.savedAutomatically')}</span>
           )}
           <span className="memory-line__source" title={learnedSourceText(t, source)}><LearnedSource source={source} /></span>
-          <button
-            type="button"
-            className="memory-line__remove"
-            aria-label={lesson ? t('memory.repository.removeLessonLabel') : t('memory.repository.removeLabel', { text })}
-            aria-disabled={pending || undefined}
-            onClick={remove}
-          >{t('memory.repository.remove')}</button>
+          {removeOne && (
+            <button
+              type="button"
+              className="memory-line__remove"
+              aria-label={t(lesson ? 'memory.repository.removeLessonLabel' : 'memory.repository.removeLabel', { text })}
+              aria-disabled={pending || undefined}
+              onClick={remove}
+            >{t('memory.repository.remove')}</button>
+          )}
         </div>
       )}
       {failed && <span role="alert" className="memory-line__error">

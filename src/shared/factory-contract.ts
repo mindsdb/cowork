@@ -35,8 +35,9 @@ export const FACTORY_SEARCH_PATH = '/api/v1/search/factory';
 export const FACTORY_SEARCH_TYPES = ['work_item', 'agent', 'page', 'message'] as const;
 
 /* Mirrored in cowork-server's cowork/factory/repository_memory_routes.py.
-   Memories reads what agents learned about each repository here, and removes
-   one fact through the second route. Both check the signed-in account. */
+   Memories reads every repository fact and each saved project lesson here,
+   each with its source, and removes one fact or lesson through the second
+   route. Both check the signed-in account. */
 export const FACTORY_REPOSITORY_MEMORY_PATH = '/api/v1/factory/memory/repositories';
 export const FACTORY_REPOSITORY_FACT_REMOVE_PATH = `${FACTORY_REPOSITORY_MEMORY_PATH}/remove` as const;
 

@@ -43,7 +43,7 @@
 }
 /* The board draws the tag's text and Remove in this cyan in Normal Dark,
    which no token holds. Every other dark look, 8-Bit, Custom or a brand's,
-   keeps its own accent. */
+   keeps its own accent, which the tag's background follows too. */
 body[data-skin="normal"][data-theme="dark"] .memory-line__tag,
 body[data-skin="normal"][data-theme="dark"] .memory-line__remove { color: #67E8F9; }
 .memory-line__remove[aria-disabled="true"] { opacity: .5; cursor: default; }
