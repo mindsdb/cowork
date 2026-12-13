@@ -88,7 +88,8 @@ const sentFoldOf = (focus: TrayFocus) => focus.find('[data-tray-sent] button[ari
 const notesHeadOf = (focus: TrayFocus) => focus.find('[data-tray-notes]');
 
 /* The card's tray. The tray's tab names what it shows open: "sent" unfolds
-   Sent, and "notes" folds it, since the notes always show. */
+   Sent, and "notes" folds it, since the notes always show. Sent shows only
+   once it holds a send, or while its tab is open (sentShown). */
 export function TrayCardBody({ tray, path, onClose, onOpenThread }: TrayCardBodyProps) {
   const { t } = useTranslation('factory');
   const { t: library } = useTranslation('factoryLibrary');
@@ -99,7 +100,9 @@ export function TrayCardBody({ tray, path, onClose, onOpenThread }: TrayCardBody
      Sent, which unfolds, and focus goes with them. */
   async function send(sendAnyway = false) {
     const outcome = await tray.send(sendAnyway);
-    if (outcome?.kind === 'typed' || outcome?.kind === 'queued') focus.when({ ready: () => true, target: () => sentFoldOf(focus) });
+    if (outcome?.kind === 'typed' || outcome?.kind === 'queued') {
+      focus.when({ ready: () => sentFoldOf(focus) !== null, target: () => sentFoldOf(focus) });
+    }
   }
   /* ] takes Option, since German, Italian, Spanish and French Mac layouts
      type it with Option, and Chromium reports it as ']' with altKey set.
@@ -132,14 +135,14 @@ export function TrayCardBody({ tray, path, onClose, onOpenThread }: TrayCardBody
       </div>
       <NotesTab tray={tray} path={path} focus={focus} />
       <SendFooter tray={tray} writer={writer} onSend={send} />
-      <div data-tray-sent="">
+      {sentShown(tray) && <div data-tray-sent="">
         <Collapsible variant="compact" open={tray.tab === 'sent'} onOpenChange={open => tray.setTab(open ? 'sent' : 'notes')}
           title={<>{t('tray.sentTab')} <span className="library-tray-count">{tray.openSendCount}</span></>}>
           <div className="grid gap-2.5">
             <SentTab tray={tray} focus={focus} onOpenThread={onOpenThread} />
           </div>
         </Collapsible>
-      </div>
+      </div>}
     </div>
   </div>;
 }
@@ -418,23 +421,41 @@ function resolvable(send: TraySendRow): boolean {
   return isOpenSend(send) && send.state !== 'sending' && send.state !== 'queued';
 }
 
+/* What the Sent tab lists, newest first: the open sends, among which a
+   returned send keeps its place, so a row the user took back stays where
+   the user pressed Back to tray, and the resolved ones. The return the
+   notes list names keeps its own row (`returnedWords`) only while the sends
+   list doesn't hold its send, as when a sends read failed before the
+   sidecar made it. */
+function sentLists(tray: LibraryTray, rows: readonly TraySendRow[]) {
+  const newestFirst = [...rows].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  const listed = newestFirst.filter(send => tray.listsAsOpen(send) || returnWords(tray, send) !== null);
+  const resolved = newestFirst.filter(send => send.state === 'resolved');
+  const returned = tray.listedReturn;
+  const returnedWords = returned && !rows.some(send => send.send_id === returned.send_id)
+    ? SENT_RETURNS[returned.reason] : undefined;
+  return { listed, resolved, returned, returnedWords };
+}
+
+/* Whether the Sent fold shows: once it lists a send, while its tab is open,
+   as right after a Send before the sends list reads the new send, and when
+   the sends list failed, so its Retry shows. A page with nothing sent shows
+   no fold, nor does one whose sends list hasn't answered yet. */
+function sentShown(tray: LibraryTray): boolean {
+  const { rows, failed } = tray.sends;
+  if (tray.tab === 'sent' || failed) return true;
+  if (!rows) return false;
+  const { listed, resolved, returnedWords } = sentLists(tray, rows);
+  return listed.length > 0 || resolved.length > 0 || Boolean(returnedWords);
+}
+
 function SentTab({ tray, focus, onOpenThread }: Pick<TrayCardBodyProps, 'tray' | 'onOpenThread'> & { focus: TrayFocus }) {
   const { t } = useTranslation('factory');
   const { rows, loadedAt, failed, reload } = tray.sends;
   if (failed) return <LoadFailed message={t('tray.sent.loadError')} retry={reload} />;
   if (!rows) return <Placeholder label={t('tray.sent.loading')} />;
-  const newestFirst = [...rows].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
-  /* A returned send keeps its place among the open ones, so a row the user
-     took back stays where the user pressed Back to tray. */
-  const listed = newestFirst.filter(send => tray.listsAsOpen(send) || returnWords(tray, send) !== null);
+  const { listed, resolved, returned, returnedWords } = sentLists(tray, rows);
   const actionable = (send: TraySendRow) => resolvable(send) && returnWords(tray, send) === null;
-  const resolved = newestFirst.filter(send => send.state === 'resolved');
-  /* The return the notes list names keeps its own row only while the sends
-     list doesn't hold its send, as when a sends read failed before the
-     sidecar made it. */
-  const returned = tray.listedReturn;
-  const returnedWords = returned && !rows.some(send => send.send_id === returned.send_id)
-    ? SENT_RETURNS[returned.reason] : undefined;
   /* Resolve folds its row under Resolved, so focus goes to the next open
      send's Resolve, or to the Sent fold's toggle when none follows. */
   async function resolve(sendId: string, next: string | null) {

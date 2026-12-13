@@ -376,9 +376,9 @@ async function openTray() {
 }
 
 /* The tray's counts: its notes beside the card's title, and its open sends
-   beside Sent. */
+   beside Sent, which shows no fold and so no count with nothing sent. */
 function trayCounts() {
-  const count = (selector: string) => Number(trayRoot().closest('.factory-wi-card')!.querySelector(selector)!.textContent);
+  const count = (selector: string) => Number(trayRoot().closest('.factory-wi-card')!.querySelector(selector)?.textContent ?? 0);
   return { notes: count('.factory-wi-card__count'), sent: count('[data-tray-sent] .library-tray-count') };
 }
 
@@ -390,12 +390,13 @@ const trayRoot = () => document.querySelector<HTMLElement>('[data-tray]')!;
 
 /* Folds Sent away, so the notes show alone, as the Notes tab showed them. */
 function foldSent() {
-  if (sentToggle().getAttribute('aria-expanded') === 'true') fireEvent.click(sentToggle());
+  if (sentFold() && sentToggle().getAttribute('aria-expanded') === 'true') fireEvent.click(sentToggle());
 }
 
-/* The notes show alone, with Sent folded, and the card counts `count` of them. */
+/* The notes show alone, with Sent folded or not there, and the card counts
+   `count` of them. */
 function expectNotes(count: number) {
-  expect(sentToggle()).toHaveAttribute('aria-expanded', 'false');
+  if (sentFold()) expect(sentToggle()).toHaveAttribute('aria-expanded', 'false');
   expect(trayCounts().notes).toBe(count);
 }
 
@@ -1301,7 +1302,8 @@ describe('Send', () => {
     ['closed', false],
     ['on the Sent tab', true],
   ])('opens the tray on Notes with the reason when Cmd+Enter from the reader comes back, the tray %s', async (_, onSent) => {
-    sidecar({ notes: [RUNS] });
+    /* Sent shows once the page has a send, so the tray on Sent needs an earlier one. */
+    sidecar({ notes: [RUNS], sends: onSent ? [sendRow('s0', 'typed', 5)] : [] });
     traySend.mockResolvedValue({ kind: 'returned', sendId: 's1', agentName: 'build-1', reason: 'needs_you', staleNoteIds: [] });
     const view = await show();
     if (onSent) fireEvent.click((await openTray()).getByRole('button', { name: /^Sent/ }));
@@ -1404,7 +1406,7 @@ describe('Send', () => {
 
   it('holds the notes with writer_paused for a writer factory-m0 paused, reads the folder at Send, and never types', async () => {
     worktreeAuthority.mockResolvedValue(FROZEN);
-    sidecar({ notes: [RUNS] });
+    sidecar({ notes: [RUNS], sends: [sendRow('s0', 'typed', 5)] });
     const view = await show();
     const panel = await openTray();
     fireEvent.click(panel.getByRole('button', { name: /^Sent/ }));
@@ -3253,7 +3255,7 @@ describe('a send the user takes back', () => {
     state.sendsStatus = 503;
     view.again({ changed: 1 });
     await settle();
-    fireEvent.click(panel.getByRole('button', { name: /^Sent/ }));
+    expect(panel.queryByRole('button', { name: /^Sent/ })).toBeNull();
     expect(panel.queryByText(TAKEN_BACK)).toBeNull();
     await act(async () => { typing.settle({ kind: 'typed', sendId: 's1', agentName: 'build-1', state: 'typed' }); });
     await settle();
@@ -3392,9 +3394,8 @@ describe('a send the user takes back', () => {
       });
       await show();
       const panel = await openTray();
-      fireEvent.click(panel.getByRole('button', { name: 'Sent 0' }));
-      expect(panel.getByText('Nothing sent yet.')).toBeInTheDocument();
-      expect(sentList().queryByRole('listitem')).toBeNull();
+      expect(panel.queryByRole('button', { name: /^Sent/ })).toBeNull();
+      expect(sentFold()).toBeNull();
     });
 });
 
@@ -3725,13 +3726,38 @@ describe('the Sent tab', () => {
     return { state, view, panel };
   }
 
-  it('shows placeholder rows while the sends first load', async () => {
+  /* A page with nothing sent shows no "Sent 0" fold, while its sends load
+     or once they answer. */
+  it('shows no Sent fold while the sends first load, nor once they answer with nothing sent', async () => {
     let release = noop;
-    const { panel } = await sentTab({ sendsWait: new Promise<void>(resolve => { release = resolve; }) });
-    expect(panel.getAllByTestId('tray-placeholder')).toHaveLength(3);
+    sidecar({ notes: [RUNS], sendsWait: new Promise<void>(resolve => { release = resolve; }) });
+    await show();
+    const panel = await openTray();
+    expect(panel.queryByRole('button', { name: /^Sent/ })).toBeNull();
     await act(async () => { release(); });
     await settle();
-    expect(panel.getByText('Nothing sent yet.')).toBeInTheDocument();
+    expect(panel.queryByRole('button', { name: /^Sent/ })).toBeNull();
+    expect(sentFold()).toBeNull();
+    expect(trayCounts()).toEqual({ notes: 1, sent: 0 });
+  });
+
+  it('shows the Sent fold once a note is sent, and keeps it once folded', async () => {
+    const state = sidecar({ notes: [RUNS] });
+    traySend.mockImplementation(async () => {
+      state.notes = [];
+      state.sends = [sendRow('s1', 'typed', 0, { note_count: 1 })];
+      return { kind: 'typed', sendId: 's1', agentName: 'build-1', state: 'typed' };
+    });
+    await show();
+    const panel = await openTray();
+    expect(sentFold()).toBeNull();
+    await userEvent.setup().click(panel.getByRole('button', { name: /^Send/ }));
+    await settle();
+    expect(panel.getByRole('button', { name: 'Sent 1' })).toHaveAttribute('aria-expanded', 'true');
+    expect(panel.getByRole('button', { name: 'Sent 1' })).toHaveFocus();
+    expect(sentList().getByRole('listitem')).toHaveTextContent('Typed into Build');
+    foldSent();
+    expect(panel.getByRole('button', { name: 'Sent 1' })).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('offers Retry when the sends fail to load', async () => {
@@ -4379,9 +4405,8 @@ describe('a queued send in the Sent tab', () => {
     await show();
     const panel = await openTray();
     expect(panel.getByRole('status').textContent).toBe(words);
-    fireEvent.click(panel.getByRole('button', { name: /^Sent/ }));
-    await settle();
-    expect(sentList().queryAllByRole('listitem').filter(item => item.dataset.sendId === 's1')).toEqual([]);
+    /* Sent lists no row for the send, so it shows no fold. */
+    expect(panel.queryByRole('button', { name: /^Sent/ })).toBeNull();
   });
 
   it('reads the sends list’s reason while the queue’s snapshot doesn’t hold the send', async () => {
