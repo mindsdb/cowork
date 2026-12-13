@@ -1,11 +1,13 @@
 /*
  * The Agents list's rules over the window's one snapshot (parseInboxSnapshot
- * in inbox/inboxModel.ts reads every part it needs): the coordinators pinned
- * on top, every other agent in one of five groups by its row's `group`, the
- * work item and harness filters, the count the header and the side bar
- * show, and whose records Delete records… takes. Everything here is pure, so
- * the views and their tests share one source of each rule.
+ * in inbox/inboxModel.ts reads every part it needs): the coordinators in
+ * their own group, every other agent in one of five groups by its row's
+ * `group`, the Open, Ended and All views with their counts, the work item
+ * and harness filters, each agent's open asks, the count the Load card and
+ * the side bar show, and whose records Delete records… takes. Everything
+ * here is pure, so the views and their tests share one source of each rule.
  */
+import type { FactoryAsk } from '../asks/types';
 import {
   AGENT_GROUPS, agentRuns, type AgentGroup, type AgentHarness, type InboxAgent, type InboxSnapshot, type SessionCost,
   type TodayTotals,
@@ -32,8 +34,8 @@ export function isCoordinator(agent: InboxAgent): boolean {
 }
 
 /**
- * The agents working or waiting on the user, which the header line and the
- * side bar's Agents count show. A coordinator doesn't count, and neither does
+ * The agents working or waiting on the user, which the Load card's headline
+ * and the side bar's Agents count show. A coordinator doesn't count, and neither does
  * an idle, stopped or ended agent.
  */
 export function countActiveAgents(rows: readonly InboxAgent[]): number {
@@ -130,4 +132,67 @@ export function totalsAreToday(today: TodayTotals, now: number): boolean {
   const midnight = new Date(now);
   midnight.setHours(0, 0, 0, 0);
   return Date.parse(today.since) === midnight.getTime();
+}
+
+/* The list's views: Open holds every agent that hasn't ended, Ended the
+   ended ones, and All both. */
+export const AGENTS_VIEWS = ['open', 'ended', 'all'] as const;
+export type AgentsView = typeof AGENTS_VIEWS[number];
+
+export const VIEW_GROUPS: Readonly<Record<AgentsView, readonly AgentGroup[]>> = {
+  open: ['needs_you', 'working', 'idle', 'stopped'],
+  ended: ['ended'],
+  all: AGENT_GROUPS,
+};
+
+/* Each view's count: the rows it shows under the filters, folded groups
+   included, so a pill and its rows never disagree. */
+export function viewCounts(list: AgentsList): Record<AgentsView, number> {
+  const count = (view: AgentsView) => VIEW_GROUPS[view].reduce((sum, group) => sum + list.groups[group].length, 0);
+  return { open: count('open'), ended: count('ended'), all: count('all') };
+}
+
+/* Whether the coordinators' group shows on a view: on Open and All, since a
+   coordinator never sits among the ended agents. */
+export function viewShowsCoordinators(view: AgentsView): boolean {
+  return view !== 'ended';
+}
+
+/* Each agent's open asks, by the ask's `session_id`. */
+export function openAsksBySession(asks: readonly FactoryAsk[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const ask of asks) {
+    if (ask.state !== 'open' || !ask.session_id) continue;
+    counts.set(ask.session_id, (counts.get(ask.session_id) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/* One harness's line on the Load card. */
+export interface HarnessLoad {
+  harness: AgentHarness;
+  running: number;
+  waiting: number;
+}
+
+/* The Load card: the agents running and those waiting on the user, both by
+   countActiveAgents's rule, then a line per harness. Claude Code and Codex
+   always get a line; a user's own Codex sign-in gets one while it runs an
+   agent. Anton joins once the list shows Anton agents. */
+export interface AgentsLoad {
+  running: number;
+  waiting: number;
+  harnesses: HarnessLoad[];
+}
+
+const LOAD_HARNESSES: readonly AgentHarness[] = ['claude_code', 'codex_engine', 'codex_tab'];
+const ALWAYS_LISTED: ReadonlySet<AgentHarness> = new Set(['claude_code', 'codex_engine']);
+
+export function agentsLoad(rows: readonly InboxAgent[]): AgentsLoad {
+  const active = rows.filter(row => !isCoordinator(row) && agentRuns(row));
+  const harnesses = LOAD_HARNESSES.map(harness => {
+    const mine = active.filter(row => row.harness === harness);
+    return { harness, running: mine.length, waiting: mine.filter(row => row.group === 'needs_you').length };
+  }).filter(line => ALWAYS_LISTED.has(line.harness) || line.running > 0);
+  return { running: active.length, waiting: active.filter(row => row.group === 'needs_you').length, harnesses };
 }

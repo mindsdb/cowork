@@ -1,10 +1,5 @@
 {
   "title": "智能体",
-  "header": {
-    "active": "{count, plural, other {此 Mac 上有 # 个正在工作或等待}}",
-    "memoryPressure": "内存压力{level}",
-    "today": "今天 {cost}，{time}"
-  },
   "memoryPressure": {
     "normal": "正常",
     "warning": "偏高",
@@ -38,10 +33,10 @@
     "working": "工作中",
     "idle": "空闲",
     "stopped": "已停止",
-    "ended": "已结束"
+    "ended": "已结束",
+    "coordinator": "协调者"
   },
   "coordinator": {
-    "region": "协调员",
     "openLabel": "打开协调员：{details}",
     "open": "已打开 {time}",
     "project": "{name} 项目"
@@ -170,5 +165,23 @@
     "body": "每个智能体都会先写一条备注说明进展，然后停止，协调者也会停止。恢复任何一个智能体时，会先恢复协调者。",
     "stopNowCaption": "立即停止所有智能体，不写备注。",
     "failed": "Cowork 无法停止这些智能体。请重试。"
+  },
+  "views": {
+    "label": "智能体视图",
+    "open": "未结束",
+    "ended": "已结束",
+    "all": "全部",
+    "none": {
+      "open": "没有未结束的智能体。",
+      "ended": "没有已结束的智能体。",
+      "all": "没有智能体。"
+    }
+  },
+  "display": {
+    "label": "显示选项",
+    "labelCostOn": "显示选项：已开启显示费用"
+  },
+  "total": {
+    "today": "今天 {cost}，{time}"
   }
 }

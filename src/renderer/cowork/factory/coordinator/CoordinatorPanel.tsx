@@ -1,5 +1,5 @@
 /*
- * The coordinator's panel, beside the current page: its header, the start
+ * The coordinator's chat, the Chat pill of its page (CoordinatorPage): the start
  * card while the Cowork project has no coordinator, the messages area with a
  * line for each agent the user started from its proposals, its replies and
  * its own asks, and Cowork's own composer with the coordinator's picks, on
@@ -13,7 +13,7 @@
  * its box with a line that says why.
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { CirclePlay, Folder, X } from 'lucide-react';
+import { CirclePlay } from 'lucide-react';
 import type {
   FactoryCoordinatorReply, FactoryCoordinatorStart, FactoryCoordinatorStartRequest, FactoryStartPick, MemoryLevel,
 } from '../../../../shared/factory-contract';
@@ -24,7 +24,7 @@ import { currentLocale, useTranslation } from '../../../lib/i18n';
 import Composer from '../../components/Composer';
 import { getDraft } from '../../lib/draftStore';
 import Button from '../../components/ui/Button';
-import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
+import { openFactoryAgentTerminal } from '../agent/agentPage';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { writerSession } from '../library/trayModel';
@@ -47,9 +47,6 @@ export interface CoordinatorPanelProps extends StartCatalog {
   /* The active Cowork project, whose coordinator the panel talks to. */
   projectId: string;
   projectName: string;
-  open: boolean;
-  /* Closes the panel; the coordinator keeps running as it was. */
-  onClose: () => void;
   /* Whether Cowork's service answers (App's useServerControl). */
   serverOnline: boolean;
   /* Opens a findings page at a question's line, for the coordinator's page questions. */
@@ -110,15 +107,13 @@ function focusLost(): boolean {
 type StartCoordinator = (pick: FactoryStartPick, memory: MemoryLevel | null, signal: AbortSignal, action: SetupAction | undefined,
   shownChecks: ShownChecks, codexCheckouts?: readonly CodexCheckout[]) => Promise<LaunchResult | null>;
 
-export function CoordinatorPanel({ open, ...props }: CoordinatorPanelProps) {
-  if (!open) return null;
-  /* Each opening is one panel session: Not now lasts until the panel closes. */
-  return <OpenCoordinatorPanel key={JSON.stringify([props.storeKey, props.projectId])} {...props} />;
+export function CoordinatorPanel(props: CoordinatorPanelProps) {
+  /* Each store's and project's chat is its own: Not now lasts until the page closes. */
+  return <CoordinatorChat key={JSON.stringify([props.storeKey, props.projectId])} {...props} />;
 }
 
-function OpenCoordinatorPanel({ storeKey, projectId, projectName, onClose, serverOnline, models, modelMeta, onOpenPage }: Omit<CoordinatorPanelProps, 'open'>) {
+function CoordinatorChat({ storeKey, projectId, projectName, serverOnline, models, modelMeta, onOpenPage }: CoordinatorPanelProps) {
   const { t } = useTranslation('factory');
-  const { t: inbox } = useTranslation('factoryInbox');
   const { t: writer } = useTranslation('factoryLibrary');
   const view = useCoordinator(storeKey, projectId);
   /* The asks' stream also tells the panel when to read the coordinator again. */
@@ -144,8 +139,7 @@ function OpenCoordinatorPanel({ storeKey, projectId, projectName, onClose, serve
   const pending = useRef<FactoryCoordinatorStartRequest | null>(null);
   /* A click in this panel started the coordinator, so focus may follow it. */
   const startedHere = useRef(false);
-  const panel = useRef<HTMLElement>(null);
-  const openSession = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   const reconnecting = !serverOnline || streamDown;
   const loaded = view.load.status === 'loaded' ? view.load.coordinator : null;
   const session = loaded?.coordinator ?? null;
@@ -233,7 +227,7 @@ function OpenCoordinatorPanel({ storeKey, projectId, projectName, onClose, serve
   useLayoutEffect(() => {
     if (!sessionId || !startedHere.current) return;
     startedHere.current = false;
-    if (focusLost()) openSession.current?.focus();
+    if (focusLost()) panel.current?.focus();
   }, [sessionId]);
 
   /* `startPick` is the go's: a held go's picks stay frozen, so the panel's picks are its. */
@@ -286,35 +280,9 @@ function OpenCoordinatorPanel({ storeKey, projectId, projectName, onClose, serve
   }
 
   const ownAsks = session ? asks.filter(ask => ask.session_id === session.session_id) : [];
-  /* One of its own asks waits on the user, as the Coordinator row's amber dot
-     says. The asks also hold the ones this view saw close. */
-  const needsYou = ownAsks.some(ask => ask.state === 'open' && !ask.sent_at);
-  const stateLabel = needsYou ? inbox('agentStates.needs_you')
-    : session ? inbox('agentStates.' + session.state) : null;
   const showReconnecting = reconnecting && view.load.status !== 'failed';
 
-  return <aside ref={panel} tabIndex={-1} className="flex h-full min-h-0 flex-col border-l border-y-0 border-r-0 border-solid border-line bg-[color:color-mix(in_srgb,var(--surface)_50%,var(--bg))] focus:outline-none"
-    aria-label={agent}>
-    <header className="flex min-w-0 items-center gap-2 border-b border-t-0 border-x-0 border-solid border-line px-4 py-3.5">
-      <h2 className="m-0 shrink-0 text-[15px] font-semibold text-ink">{agent}</h2>
-      <span className="inline-flex min-w-0 items-center gap-1 rounded-md border border-solid border-line-2 h-[22px] px-2 text-[12px] text-ink-2"
-        title={projectName}>
-        <Folder size={13} aria-hidden className="shrink-0 text-ink-3" />
-        <span className="truncate">{projectName}</span>
-      </span>
-      {stateLabel && <span className={'inline-flex shrink-0 items-center gap-1.5 text-[12px] ' + (needsYou ? 'text-warning-text' : 'text-ink-3')}>
-        <span aria-hidden className="size-2 rounded-full" style={{ background: needsYou ? 'var(--warning)' : 'currentColor' }} />
-        {stateLabel}
-      </span>}
-      {session && <button ref={openSession} type="button" className="ml-auto shrink-0 whitespace-nowrap border-0 bg-transparent p-0 text-sm text-accent hover:underline"
-        onClick={() => openFactoryAgentPage(session.session_id)}>
-        {t('coordinator.openSession')}
-      </button>}
-      <Button type="button" variant="subtle" size="sm" icon className={session ? undefined : 'ml-auto'} aria-label={t('coordinator.close')}
-        onClick={onClose}>
-        <X size={16} aria-hidden />
-      </Button>
-    </header>
+  return <div ref={panel} tabIndex={-1} className="flex h-full min-h-0 flex-col focus:outline-none">
     {/* Mounted throughout, so a screen reader hears the line when it comes. */}
     <div role="status" className={showReconnecting
       ? 'flex flex-col items-start gap-1.5 border-b border-t-0 border-x-0 border-solid border-line px-4 py-2 text-sm' : undefined}>
@@ -325,7 +293,7 @@ function OpenCoordinatorPanel({ storeKey, projectId, projectName, onClose, serve
         <p className="m-0 text-[12px] text-ink-3">{t('coordinator.sendWaits')}</p>
       </>}
     </div>
-    <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-4 py-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-[22px] py-4">
       {view.load.status === 'loading' && <div role="status" aria-label={t('coordinator.loading')} className="flex flex-col gap-2">
         {[0, 1, 2].map(row => <div key={row} aria-hidden className="flex items-center gap-2">
           <span className="size-2 rounded-full bg-surface-3" />
@@ -360,7 +328,7 @@ function OpenCoordinatorPanel({ storeKey, projectId, projectName, onClose, serve
           agentRow={() => ({ name: session.name, flow_agent: 'coordinator' })} />}
       </>}
     </div>
-    <footer className="flex flex-col gap-2 border-t border-b-0 border-x-0 border-solid border-line px-3 py-3">
+    <footer className="flex flex-col gap-2 px-[22px] pb-4 pt-2">
       <SendQueueList sessionId={sessionId} session={writerSession(snapshot, sessionId)} className="factory-send-queue--panel shrink-0" />
       <Composer placeholder={t('coordinator.placeholder')} canSend={canSend} onSend={send} prefill={prefill} hideMeta hideUsage
         draftKey={draftKey}
@@ -374,7 +342,7 @@ function OpenCoordinatorPanel({ storeKey, projectId, projectName, onClose, serve
         {footLine && footText(t, footLine, agent)}
       </p>
     </footer>
-  </aside>;
+  </div>;
 }
 
 function footText(t: (key: string, vars?: Record<string, unknown>) => string, line: FootLine, agent: string): string {

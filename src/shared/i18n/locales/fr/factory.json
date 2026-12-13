@@ -1017,8 +1017,6 @@
     "itemNotes": "{count, plural, one {# note} other {# notes}}"
   },
   "coordinator": {
-    "openSession": "Ouvrir sa session",
-    "close": "Fermer le panneau",
     "loading": "Chargement…",
     "loadFailed": "Impossible de charger le coordinateur.",
     "retry": "Réessayer",
@@ -1036,7 +1034,7 @@
     "started": "{agent} démarré sur {title}, après votre accord",
     "messages": "Messages",
     "replyFrom": "{sender} · {time}",
-    "reopen": "Rouvrez le panneau du coordinateur dans la fenêtre Cowork et réessayez."
+    "reopen": "Rouvrez la page du coordinateur dans la fenêtre Cowork, puis réessayez."
   },
   "userTerminal": {
     "title": "Terminal",
@@ -1231,5 +1229,31 @@
     "pasteConfigReplace": "Remplacez {keys} dans {file} par ces lignes.",
     "pasteRules": "Collez ceci dans {file} pour que Codex ne demande plus avant ces commandes Git.",
     "runConfig": "Exécutez ceci dans Claude Code pour définir uniquement le mode par défaut."
+  },
+  "coordinatorPage": {
+    "views": "Vues du coordinateur",
+    "details": "Détails",
+    "showDetails": "Afficher les détails",
+    "hideDetails": "Masquer les détails",
+    "load": {
+      "title": "Charge",
+      "headline": "{count, plural, one {# agent en cours} other {# agents en cours}}",
+      "waiting": "{count} vous attendent",
+      "none": "aucun en cours",
+      "running": "{count} en cours",
+      "someWaiting": "{count} en cours, {waiting} vous attendent",
+      "oneWaiting": "1 en cours, qui vous attend",
+      "bothWaiting": "2 en cours, qui vous attendent tous les deux",
+      "allWaiting": "{count} en cours, qui vous attendent tous",
+      "openHarness": "{harness} : {line}. Afficher ces agents dans la liste des agents",
+      "memory": "Pression mémoire : {level}"
+    },
+    "properties": {
+      "title": "Propriétés",
+      "project": "Projet",
+      "harness": "Harness",
+      "effort": "Effort",
+      "openFor": "Ouvert depuis"
+    }
   }
 }

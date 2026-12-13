@@ -1057,8 +1057,6 @@
     "itemNotes": "{count, plural, other {メモ # 件}}"
   },
   "coordinator": {
-    "openSession": "セッションを開く",
-    "close": "パネルを閉じる",
     "loading": "読み込み中…",
     "loadFailed": "コーディネーターを読み込めませんでした。",
     "retry": "再試行",
@@ -1076,7 +1074,7 @@
     "started": "あなたの許可を受けて、{title}で{agent}を開始しました",
     "messages": "メッセージ",
     "replyFrom": "{sender} · {time}",
-    "reopen": "Coworkのウィンドウでコーディネーターのパネルを開き直して、もう一度お試しください。"
+    "reopen": "Coworkのウィンドウでコーディネーターのページを開き直して、もう一度お試しください。"
   },
   "userTerminal": {
     "title": "ターミナル",
@@ -1231,5 +1229,31 @@
     "pasteConfigReplace": "{file} の {keys} をこれらの行に置き換えてください。",
     "pasteRules": "これを {file} に貼り付けると、Codex はこれらの Git コマンドの前に確認しなくなります。",
     "runConfig": "Claude Code でこれを実行すると、デフォルトのモードだけを設定できます。"
+  },
+  "coordinatorPage": {
+    "views": "コーディネーターの表示",
+    "details": "詳細",
+    "showDetails": "詳細を表示",
+    "hideDetails": "詳細を隠す",
+    "load": {
+      "title": "負荷",
+      "headline": "{count, plural, other {# 個のエージェントが実行中}}",
+      "waiting": "{count} 件があなたを待っています",
+      "none": "実行中なし",
+      "running": "{count} 個が実行中",
+      "someWaiting": "{count} 個が実行中、{waiting} 個があなたを待っています",
+      "oneWaiting": "1 個が実行中で、あなたを待っています",
+      "bothWaiting": "2 個が実行中で、どちらもあなたを待っています",
+      "allWaiting": "{count} 個が実行中で、すべてあなたを待っています",
+      "openHarness": "{harness}: {line}。エージェント一覧でこれらのエージェントを表示",
+      "memory": "メモリプレッシャー: {level}"
+    },
+    "properties": {
+      "title": "プロパティ",
+      "project": "プロジェクト",
+      "harness": "ハーネス",
+      "effort": "エフォート",
+      "openFor": "開いている時間"
+    }
   }
 }

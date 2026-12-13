@@ -1057,8 +1057,6 @@
     "itemNotes": "{count, plural, other {메모 #개}}"
   },
   "coordinator": {
-    "openSession": "세션 열기",
-    "close": "패널 닫기",
     "loading": "불러오는 중…",
     "loadFailed": "코디네이터를 불러올 수 없습니다.",
     "retry": "다시 시도",
@@ -1076,7 +1074,7 @@
     "started": "승인 후 {title}에서 {agent}을(를) 시작했습니다",
     "messages": "메시지",
     "replyFrom": "{sender} · {time}",
-    "reopen": "Cowork 창에서 코디네이터 패널을 다시 열고 시도하세요."
+    "reopen": "Cowork 창에서 코디네이터 페이지를 다시 열고 다시 시도하세요."
   },
   "userTerminal": {
     "title": "터미널",
@@ -1231,5 +1229,31 @@
     "pasteConfigReplace": "{file}의 {keys}을(를) 이 줄로 바꾸세요.",
     "pasteRules": "이 내용을 {file}에 붙여 넣으면 Codex가 이 Git 명령 전에 더 이상 묻지 않습니다.",
     "runConfig": "Claude Code에서 이것을 실행해 기본 모드만 설정하세요."
+  },
+  "coordinatorPage": {
+    "views": "코디네이터 보기",
+    "details": "세부 정보",
+    "showDetails": "세부 정보 보기",
+    "hideDetails": "세부 정보 숨기기",
+    "load": {
+      "title": "부하",
+      "headline": "{count, plural, other {에이전트 #개 실행 중}}",
+      "waiting": "{count}개가 응답을 기다림",
+      "none": "실행 중 없음",
+      "running": "{count}개 실행 중",
+      "someWaiting": "{count}개 실행 중, {waiting}개가 응답을 기다림",
+      "oneWaiting": "1개 실행 중, 응답을 기다림",
+      "bothWaiting": "2개 실행 중, 둘 다 응답을 기다림",
+      "allWaiting": "{count}개 실행 중, 모두 응답을 기다림",
+      "openHarness": "{harness}: {line}. 에이전트 목록에서 이 에이전트 보기",
+      "memory": "메모리 압력: {level}"
+    },
+    "properties": {
+      "title": "속성",
+      "project": "프로젝트",
+      "harness": "하네스",
+      "effort": "노력 수준",
+      "openFor": "열린 시간"
+    }
   }
 }

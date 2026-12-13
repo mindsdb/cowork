@@ -1017,8 +1017,6 @@
     "itemNotes": "{count, plural, one {# note} other {# notes}}"
   },
   "coordinator": {
-    "openSession": "Open its session",
-    "close": "Close the panel",
     "loading": "Loading…",
     "loadFailed": "Couldn’t load the coordinator.",
     "retry": "Retry",
@@ -1036,7 +1034,7 @@
     "started": "Started {agent} on {title}, after your go",
     "messages": "Messages",
     "replyFrom": "{sender} · {time}",
-    "reopen": "Reopen the coordinator’s panel in the Cowork window and try again."
+    "reopen": "Reopen the coordinator’s page in the Cowork window and try again."
   },
   "userTerminal": {
     "title": "Terminal",
@@ -1231,5 +1229,31 @@
     "pasteConfigReplace": "Replace {keys} in {file} with these lines.",
     "pasteRules": "Paste this into {file} so Codex stops asking before these Git commands.",
     "runConfig": "Run this in Claude Code to set only the default mode."
+  },
+  "coordinatorPage": {
+    "views": "Coordinator views",
+    "details": "Details",
+    "showDetails": "Show details",
+    "hideDetails": "Hide details",
+    "load": {
+      "title": "Load",
+      "headline": "{count, plural, one {# agent running} other {# agents running}}",
+      "waiting": "{count} waiting on you",
+      "none": "none running",
+      "running": "{count} running",
+      "someWaiting": "{count} running, {waiting} waiting on you",
+      "oneWaiting": "1 running, waiting on you",
+      "bothWaiting": "2 running, both waiting on you",
+      "allWaiting": "{count} running, all waiting on you",
+      "openHarness": "{harness}: {line}. Show these agents in the Agents list",
+      "memory": "Memory pressure: {level}"
+    },
+    "properties": {
+      "title": "Properties",
+      "project": "Project",
+      "harness": "Harness",
+      "effort": "Effort",
+      "openFor": "Open for"
+    }
   }
 }

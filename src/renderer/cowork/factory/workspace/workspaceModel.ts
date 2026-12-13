@@ -1,6 +1,6 @@
 import { WORKSPACE_HISTORY_LIMIT, type WorkspaceLocation } from '../../../../shared/factory-workspace';
 import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
-import type { WorkItemsTab } from '../inbox/inboxModel';
+import type { AgentHarness, WorkItemsTab } from '../inbox/inboxModel';
 
 /** One view a pane showed: a step in its history. */
 export interface WorkspaceRoute extends WorkspaceLocation {
@@ -9,6 +9,8 @@ export interface WorkspaceRoute extends WorkspaceLocation {
   listTab?: WorkItemsTab;
   /** One search visit to a row in the Agents list. Only the list itself is restored on restart. */
   revealAgent?: { id: string };
+  /** One visit to the Agents list from the Load card's harness line, which sets the list's Harness filter. */
+  harnessFilter?: { harness: AgentHarness };
 }
 
 /**
@@ -47,14 +49,16 @@ export function routeKey(route: WorkspaceRoute): string {
     case 'page':
     case 'workItem':
       return `${route.kind}:${route.id}`;
+    case 'coordinator':
+      return `coordinator:${route.projectId}`;
     default:
       return route.kind;
   }
 }
 
-/* A list can show in both panes. A work item, an agent, a Library page and
-   the Start box show in one pane only, so one agent's Terminal never shows
-   twice. */
+/* A list can show in both panes. A work item, an agent, a coordinator's
+   page, a Library page and the Start box show in one pane only, so one
+   agent's Terminal never shows twice. */
 function showsOnce(key: string): boolean {
   return key !== 'inbox' && key !== 'agents' && key !== 'library' && key !== 'welcome';
 }
@@ -117,10 +121,11 @@ function samePlace(a: WorkspaceRoute, b: WorkspaceRoute) {
 
 /* An open of the view the pane shows, at the same place, adds no step. It
    lands in place when it carries something the view reads: a notification, a
-   list tab or an agent to reveal, or when the step it replaces carried one,
+   list tab, an agent to reveal or a harness to filter by, or when the step it replaces carried one,
    as the Inbox's own breadcrumb leaves a notification for the list. */
 function carriesNews(route: WorkspaceRoute) {
-  return route.notification !== undefined || route.listTab !== undefined || route.revealAgent !== undefined;
+  return route.notification !== undefined || route.listTab !== undefined || route.revealAgent !== undefined
+    || route.harnessFilter !== undefined;
 }
 
 function visit(pane: WorkspacePane, route: WorkspaceRoute): WorkspacePane {

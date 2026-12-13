@@ -44,6 +44,28 @@ describe('DenseRow', () => {
     expect(onClick).toHaveBeenCalledOnce();
   });
 
+  it('stays one line with no detail, and grows a second line under the name with one', () => {
+    const { container, rerender } = render(<DenseRow state="needs_you" name="Start work" time="2 min" />);
+    const row = container.firstElementChild as HTMLElement;
+    expect(row).not.toHaveClass('factory-row--detail');
+    expect(row.querySelector('.factory-row__detail')).toBeNull();
+    rerender(<DenseRow state="needs_you" name="Start work" time="2 min"
+      detail={<span>Answer the trust prompt in its terminal</span>} />);
+    const two = container.firstElementChild as HTMLElement;
+    expect(two).toHaveClass('factory-row', 'factory-row--detail');
+    expect(within(two.querySelector('.factory-row__line') as HTMLElement).getByText('Start work')).toHaveClass('factory-row__name');
+    expect(within(two.querySelector('.factory-row__detail') as HTMLElement).getByText('Answer the trust prompt in its terminal'))
+      .toBeInTheDocument();
+  });
+
+  it('puts the action before the time and the trailing parts after it', () => {
+    const { container } = render(<DenseRow state="needs_you" name="Start work" time="2 min"
+      action={<button type="button">Open Terminal</button>} trailing={<span data-testid="menu" />} />);
+    const row = container.firstElementChild as HTMLElement;
+    const parts = [...row.children].map(child => child.className || (child as HTMLElement).dataset.testid);
+    expect(parts.slice(-3)).toEqual(['factory-row__action', 'factory-row__time', 'menu']);
+  });
+
   it('takes at most four chips', () => {
     const fiveChips = () => (
       // @ts-expect-error a row holds at most four chips

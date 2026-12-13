@@ -1,10 +1,5 @@
 {
   "title": "Agents",
-  "header": {
-    "active": "{count, plural, one {# au travail ou en attente sur ce Mac} other {# au travail ou en attente sur ce Mac}}",
-    "memoryPressure": "pression mémoire {level}",
-    "today": "aujourd’hui {cost} et {time}"
-  },
   "memoryPressure": {
     "normal": "normale",
     "warning": "élevée",
@@ -38,10 +33,10 @@
     "working": "Au travail",
     "idle": "Inactifs",
     "stopped": "Arrêtés",
-    "ended": "Terminés"
+    "ended": "Terminés",
+    "coordinator": "Coordinateur"
   },
   "coordinator": {
-    "region": "La coordination",
     "openLabel": "Ouvrir la coordination : {details}",
     "open": "ouvert depuis {time}",
     "project": "Le projet {name}"
@@ -170,5 +165,23 @@
     "body": "Chaque agent écrit une note sur où il en est, puis s’arrête, et le coordinateur s’arrête aussi. Reprendre un agent relance d’abord le coordinateur.",
     "stopNowCaption": "Arrête tous les agents immédiatement, sans les notes.",
     "failed": "Cowork n’a pas pu arrêter les agents. Réessayez."
+  },
+  "views": {
+    "label": "Vues des agents",
+    "open": "Ouverts",
+    "ended": "Terminés",
+    "all": "Tous",
+    "none": {
+      "open": "Aucun agent ouvert.",
+      "ended": "Aucun agent terminé.",
+      "all": "Aucun agent."
+    }
+  },
+  "display": {
+    "label": "Options d’affichage",
+    "labelCostOn": "Options d’affichage : Afficher le coût est activé"
+  },
+  "total": {
+    "today": "Aujourd’hui {cost} et {time}"
   }
 }

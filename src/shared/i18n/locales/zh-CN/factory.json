@@ -1017,8 +1017,6 @@
     "itemNotes": "{count, plural, other {# 条笔记}}"
   },
   "coordinator": {
-    "openSession": "打开它的会话",
-    "close": "关闭面板",
     "loading": "正在加载…",
     "loadFailed": "无法加载协调者。",
     "retry": "重试",
@@ -1036,7 +1034,7 @@
     "started": "经你同意，已在 {title} 上启动 {agent}",
     "messages": "消息",
     "replyFrom": "{sender} · {time}",
-    "reopen": "请在 Cowork 窗口中重新打开协调者面板，然后重试。"
+    "reopen": "请在 Cowork 窗口中重新打开协调者页面，然后重试。"
   },
   "userTerminal": {
     "title": "终端",
@@ -1231,5 +1229,31 @@
     "pasteConfigReplace": "将 {file} 中的 {keys} 替换为这些行。",
     "pasteRules": "将此内容粘贴到 {file}，Codex 将不再在这些 Git 命令前请求。",
     "runConfig": "在 Claude Code 中运行此命令，只设置默认模式。"
+  },
+  "coordinatorPage": {
+    "views": "协调者视图",
+    "details": "详细信息",
+    "showDetails": "显示详细信息",
+    "hideDetails": "隐藏详细信息",
+    "load": {
+      "title": "负载",
+      "headline": "{count, plural, other {# 个智能体正在运行}}",
+      "waiting": "{count} 个在等你",
+      "none": "没有运行中的",
+      "running": "{count} 个正在运行",
+      "someWaiting": "{count} 个正在运行，{waiting} 个在等你",
+      "oneWaiting": "1 个正在运行，在等你",
+      "bothWaiting": "2 个正在运行，都在等你",
+      "allWaiting": "{count} 个正在运行，都在等你",
+      "openHarness": "{harness}：{line}。在智能体列表中显示这些智能体",
+      "memory": "内存压力：{level}"
+    },
+    "properties": {
+      "title": "属性",
+      "project": "项目",
+      "harness": "运行环境",
+      "effort": "投入程度",
+      "openFor": "已开启"
+    }
   }
 }

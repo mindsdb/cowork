@@ -1,10 +1,5 @@
 {
   "title": "エージェント",
-  "header": {
-    "active": "{count, plural, other {このMacで作業中または待機中: #件}}",
-    "memoryPressure": "メモリプレッシャー{level}",
-    "today": "今日{cost}・{time}"
-  },
   "memoryPressure": {
     "normal": "正常",
     "warning": "警告",
@@ -38,10 +33,10 @@
     "working": "作業中",
     "idle": "待機中",
     "stopped": "停止済み",
-    "ended": "終了済み"
+    "ended": "終了済み",
+    "coordinator": "コーディネーター"
   },
   "coordinator": {
-    "region": "コーディネーター",
     "openLabel": "コーディネーターを開く: {details}",
     "open": "起動から{time}",
     "project": "{name} プロジェクト"
@@ -170,5 +165,23 @@
     "body": "各エージェントが現在の状況をメモに書いてから停止し、コーディネーターも停止します。いずれかのエージェントを再開すると、先にコーディネーターが戻ります。",
     "stopNowCaption": "メモを書かずに、すべてのエージェントをすぐに停止します。",
     "failed": "Coworkがエージェントを停止できませんでした。もう一度お試しください。"
+  },
+  "views": {
+    "label": "エージェントの表示",
+    "open": "未完了",
+    "ended": "終了済み",
+    "all": "すべて",
+    "none": {
+      "open": "未完了のエージェントはありません。",
+      "ended": "終了したエージェントはありません。",
+      "all": "エージェントはありません。"
+    }
+  },
+  "display": {
+    "label": "表示オプション",
+    "labelCostOn": "表示オプション: コストを表示がオン"
+  },
+  "total": {
+    "today": "今日 {cost}・{time}"
   }
 }

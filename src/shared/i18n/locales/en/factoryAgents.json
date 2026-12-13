@@ -1,10 +1,5 @@
 {
   "title": "Agents",
-  "header": {
-    "active": "{count, plural, one {# working or waiting on this Mac} other {# working or waiting on this Mac}}",
-    "memoryPressure": "memory pressure {level}",
-    "today": "today {cost} and {time}"
-  },
   "memoryPressure": {
     "normal": "normal",
     "warning": "warning",
@@ -38,10 +33,10 @@
     "working": "Working",
     "idle": "Idle",
     "stopped": "Stopped",
-    "ended": "Ended"
+    "ended": "Ended",
+    "coordinator": "Coordinator"
   },
   "coordinator": {
-    "region": "The coordinator",
     "openLabel": "Open the coordinator: {details}",
     "open": "open {time}",
     "project": "The {name} project"
@@ -170,5 +165,23 @@
     "body": "Each agent writes a note on where it is, then stops, and the coordinator stops too. Resuming any agent brings the coordinator back first.",
     "stopNowCaption": "Stops every agent right away, without the notes.",
     "failed": "Cowork couldn’t stop the agents. Try again."
+  },
+  "views": {
+    "label": "Agent views",
+    "open": "Open",
+    "ended": "Ended",
+    "all": "All",
+    "none": {
+      "open": "No open agents.",
+      "ended": "No ended agents.",
+      "all": "No agents."
+    }
+  },
+  "display": {
+    "label": "Display options",
+    "labelCostOn": "Display options: Show cost is on"
+  },
+  "total": {
+    "today": "Today {cost} and {time}"
   }
 }

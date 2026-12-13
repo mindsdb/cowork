@@ -1,0 +1,118 @@
+/*
+ * A project's coordinator as a page (R6-Coordinator-Load): the title row
+ * with "Coordinator", its project and its state once, then the Chat and
+ * Terminal pills and the right panel's toggle. Chat is the coordinator's
+ * chat (CoordinatorPanel). Terminal is the coordinator's own Terminal, which
+ * the agent page keeps mounted once it showed, so this page is the one place
+ * it draws: every open of the coordinator's agent lands here
+ * (coordinatorRoute). The right panel holds the Load card and Properties.
+ */
+import { useState, type ComponentProps } from 'react';
+import { Tabs as BaseTabs } from '@base-ui/react/tabs';
+import { PanelRight } from 'lucide-react';
+import { useTranslation } from '../../../lib/i18n';
+import { FactoryAgentTab } from '../agent/FactoryAgentTab';
+import { harnessModel } from '../agents/agentsLabels';
+import type { AgentHarness, InboxAgent } from '../inbox/inboxModel';
+import { hoursAndMinutes } from '../inbox/inboxLabels';
+import { useNow } from '../inbox/useNow';
+import { EffortChip, PillsRow, StateDot, ViewPill } from '../parts';
+import { agentDot } from '../agents/AgentRow';
+import { useFactoryMemorySample } from '../useFactoryMemorySample';
+import type { WorkspaceRoute } from '../workspace/workspaceModel';
+import { CoordinatorPanel, type CoordinatorPanelProps } from './CoordinatorPanel';
+import { LoadCard } from './LoadCard';
+import './coordinator-page.css';
+
+type Section = 'chat' | 'terminal';
+type AgentTabProps = ComponentProps<typeof FactoryAgentTab>;
+
+export interface CoordinatorPageProps extends Omit<CoordinatorPanelProps, 'projectName'> {
+  /* The route this visit came from: a new open with a section picks its pill. */
+  route: WorkspaceRoute;
+  projectName?: string;
+  inbox: AgentTabProps['inbox'];
+  /* The pane shows this page, and its keys reach it. */
+  active: boolean;
+  focused: boolean;
+  /* Opens the Agents list with its Harness filter set. */
+  onOpenHarness: (harness: AgentHarness) => void;
+  onBack: () => void;
+  onOutcome: AgentTabProps['onOutcome'];
+}
+
+/* The project's coordinator: the one that runs, or the newest one. */
+export function coordinatorOf(sessions: readonly InboxAgent[], projectId: string): InboxAgent | undefined {
+  return [...sessions].filter(row => row.flow_agent === 'coordinator' && row.project_id === projectId)
+    .sort((a, b) => Number(a.group === 'ended') - Number(b.group === 'ended')
+      || Date.parse(b.launched_at ?? b.state_since ?? '') - Date.parse(a.launched_at ?? a.state_since ?? ''))[0];
+}
+
+export function CoordinatorPage({ route, projectId, projectName, inbox, active, focused, onOpenHarness, onBack, onOutcome,
+  ...chat }: CoordinatorPageProps) {
+  const { t } = useTranslation('factory');
+  const { t: agents } = useTranslation('factoryAgents');
+  const { t: inboxT } = useTranslation('factoryInbox');
+  const now = useNow();
+  const [picked, setPicked] = useState<Section>(route.section === 'terminal' ? 'terminal' : 'chat');
+  const [seen, setSeen] = useState(route);
+  if (seen !== route) {
+    setSeen(route);
+    if (route.section === 'terminal' || route.section === 'chat') setPicked(route.section);
+  }
+  const [details, setDetails] = useState(true);
+  const memory = useFactoryMemorySample(active && details)?.level ?? null;
+  const rows = inbox.load.snapshot?.sessions ?? [];
+  const coordinator = coordinatorOf(rows, projectId);
+  const hasTerminal = coordinator?.harness === 'claude_code' || coordinator?.harness === 'codex_tab';
+  const section: Section = hasTerminal ? picked : 'chat';
+  const project = projectName ?? projectId;
+  const state = coordinator && coordinator.group !== 'ended'
+    ? coordinator.state ? inboxT('agentStates.' + coordinator.state) : agents('groups.' + coordinator.group) : null;
+  const openFor = coordinator?.launched_at && coordinator.group !== 'ended' && coordinator.group !== 'stopped'
+    ? hoursAndMinutes(inboxT, (now - Date.parse(coordinator.launched_at)) / 1000) : null;
+
+  return <section className="factory-coordinator-page" aria-label={t('workspace.coordinator')}>
+    <div className="factory-coordinator-page__main">
+      <header className="factory-coordinator-page__title">
+        <h1>{t('workspace.coordinator')}</h1>
+        <span className="factory-coordinator-page__project" title={project}>{project}</span>
+        {coordinator && state && <span role="status" className="factory-coordinator-page__state">
+          <StateDot state={agentDot(coordinator)} />{state}
+        </span>}
+      </header>
+      <BaseTabs.Root value={section} onValueChange={value => setPicked(value as Section)} className="factory-coordinator-page__tabs">
+        <PillsRow label={t('coordinatorPage.views')} actions={<button type="button" className="factory-coordinator-page__toggle"
+          aria-pressed={details} aria-label={details ? t('coordinatorPage.hideDetails') : t('coordinatorPage.showDetails')}
+          onClick={() => setDetails(open => !open)}>
+          <PanelRight aria-hidden="true" size={15} />
+        </button>}>
+          <ViewPill value="chat">{t('agent.chat')}</ViewPill>
+          {hasTerminal && <ViewPill value="terminal">{t('agent.terminal')}</ViewPill>}
+        </PillsRow>
+        <BaseTabs.Panel value="chat" keepMounted className="factory-coordinator-page__panel">
+          <CoordinatorPanel projectId={projectId} projectName={project} {...chat} />
+        </BaseTabs.Panel>
+        {hasTerminal && coordinator && <BaseTabs.Panel value="terminal" keepMounted className="factory-coordinator-page__panel">
+          <FactoryAgentTab terminalAlone sessionId={coordinator.session_id} section="terminal" navigation={route}
+            notification={route.notification} active={active && section === 'terminal'} focused={focused && section === 'terminal'}
+            inbox={inbox} models={chat.models} modelMeta={chat.modelMeta} onOpenPage={chat.onOpenPage} onBack={onBack} onOutcome={onOutcome} />
+        </BaseTabs.Panel>}
+      </BaseTabs.Root>
+    </div>
+    {details && <aside className="factory-coordinator-page__details" aria-label={t('coordinatorPage.details')}>
+      <LoadCard rows={rows} memory={memory} onOpenHarness={onOpenHarness} />
+      {coordinator && <section className="factory-card" aria-label={t('coordinatorPage.properties.title')}>
+        <h2 className="factory-card__title">{t('coordinatorPage.properties.title')}</h2>
+        <dl className="factory-properties">
+          <dt>{t('coordinatorPage.properties.project')}</dt><dd title={project}>{project}</dd>
+          <dt>{t('coordinatorPage.properties.harness')}</dt><dd>{harnessModel(agents, coordinator, chat.models)}</dd>
+          {coordinator.harness !== 'anton' && coordinator.pick?.effort && <>
+            <dt>{t('coordinatorPage.properties.effort')}</dt><dd><EffortChip harness={coordinator.harness} level={coordinator.pick.effort} /></dd>
+          </>}
+          {openFor && <><dt>{t('coordinatorPage.properties.openFor')}</dt><dd>{openFor}</dd></>}
+        </dl>
+      </section>}
+    </aside>}
+  </section>;
+}

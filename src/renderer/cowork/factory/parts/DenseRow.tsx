@@ -2,7 +2,13 @@
  * The dense row: a 40px line with no box. On the left, an optional lead
  * (such as the Inbox's priority), the state dot, the name and the muted
  * context, which takes the room left and ends in an ellipsis. On the right,
- * at most four chips 6px apart, an optional due column and the time column.
+ * at most four chips 6px apart, an optional due column, an optional action
+ * such as Open Terminal, the time column, then anything that follows the time,
+ * such as a cost column and the row's menu.
+ *
+ * A row grows a second line only when it has a detail: what the chips can't
+ * say, such as a prompt that waits in the agent's terminal. The detail starts
+ * under the name and the row grows to fit it; a row with no detail stays 40px.
  *
  * The row is a div, never a button, because a chip in it can take focus.
  * Every other prop (onClick, role, tabIndex, aria-*) goes onto that div, so
@@ -28,23 +34,38 @@ export interface DenseRowProps extends Omit<ComponentPropsWithRef<'div'>, 'child
   context?: ReactNode;
   chips?: RowChips;
   due?: ReactNode;
+  /* Sits before the time column, such as Open Terminal. */
+  action?: ReactNode;
   time: ReactNode;
+  /* Follows the time column, such as a cost column and the row's menu. */
+  trailing?: ReactNode;
+  /* The second line, under the name. */
+  detail?: ReactNode;
 }
 
-export function DenseRow({ lead, state, name, context, chips = [], due, time, className, ...rest }: DenseRowProps) {
+export function DenseRow({ lead, state, name, context, chips = [], due, action, time, trailing, detail, className, ...rest }: DenseRowProps) {
+  const line = <>
+    {lead}
+    <StateDot state={state} />
+    <span className="factory-row__name">{name}</span>
+    <span className="factory-row__context">{context}</span>
+    {chips.length > 0 && (
+      <span className="factory-row__chips">
+        {chips.map((chip, slot) => <Fragment key={slot}>{chip}</Fragment>)}
+      </span>
+    )}
+    {due !== undefined && <span className="factory-row__due">{due}</span>}
+    {action !== undefined && <span className="factory-row__action">{action}</span>}
+    <span className="factory-row__time">{time}</span>
+    {trailing}
+  </>;
+  if (detail === undefined || detail === null || detail === false) {
+    return <div className={cn('factory-row', className)} {...rest}>{line}</div>;
+  }
   return (
-    <div className={cn('factory-row', className)} {...rest}>
-      {lead}
-      <StateDot state={state} />
-      <span className="factory-row__name">{name}</span>
-      <span className="factory-row__context">{context}</span>
-      {chips.length > 0 && (
-        <span className="factory-row__chips">
-          {chips.map((chip, slot) => <Fragment key={slot}>{chip}</Fragment>)}
-        </span>
-      )}
-      {due !== undefined && <span className="factory-row__due">{due}</span>}
-      <span className="factory-row__time">{time}</span>
+    <div className={cn('factory-row', 'factory-row--detail', className)} {...rest}>
+      <div className="factory-row__line">{line}</div>
+      <div className="factory-row__detail">{detail}</div>
     </div>
   );
 }

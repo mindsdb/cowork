@@ -1,0 +1,249 @@
+/* The coordinator's page (R6-Coordinator-Load): the main column with the
+   title row, the pills row and the Chat or Terminal, and the 350px right
+   panel with the Load card and Properties. */
+.factory-coordinator-page {
+  container-type: inline-size;
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+.factory-coordinator-page__main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.factory-coordinator-page__title {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px 22px 4px;
+}
+.factory-coordinator-page__title h1 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.factory-coordinator-page__project {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.factory-coordinator-page__state {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.factory-coordinator-page__tabs {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.factory-coordinator-page__panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.factory-coordinator-page__panel[hidden] {
+  display: none;
+}
+.factory-coordinator-page__toggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.factory-coordinator-page__toggle[aria-pressed="true"] {
+  background: var(--surface-3);
+  color: var(--ink);
+}
+.factory-coordinator-page__toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.factory-coordinator-page__details {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 10px;
+  width: 350px;
+  padding: 14px;
+  overflow-y: auto;
+  border-left: 1px solid var(--line);
+}
+/* A narrow pane gives the chat the room: the right panel closes under 760px. */
+@container (max-width: 760px) {
+  .factory-coordinator-page__details {
+    display: none;
+  }
+}
+
+/* A right panel's card. */
+.factory-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.factory-card__title {
+  margin: 0;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.factory-properties {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  align-items: center;
+  gap: 9px 10px;
+  margin: 2px 2px 0;
+  font-size: 13px;
+}
+.factory-properties dt {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.factory-properties dd {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The Load card: the 17px headline, the amber waiting line, the harness
+   lines and memory pressure with its three-step meter. */
+.factory-load__head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 2px 2px 4px;
+}
+.factory-load__head b {
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.factory-load__waiting {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--warning-text);
+  font-size: 12.5px;
+}
+.factory-load__waiting i {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--warning);
+}
+.factory-load__lines {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 4px 0 0;
+  border-top: 1px solid var(--line);
+  list-style: none;
+}
+.factory-load__line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 30px;
+  padding: 0 4px 0 2px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.factory-load__line:hover {
+  background: var(--surface-2);
+}
+.factory-load__line:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.factory-load__line svg {
+  flex: none;
+  color: var(--ink-3);
+}
+.factory-load__text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.factory-load__text b {
+  color: var(--accent);
+  font-weight: 500;
+}
+.factory-load__none {
+  color: var(--ink-3);
+}
+.factory-load__needs-you {
+  color: var(--warning-text);
+}
+.factory-load__memory {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 4px 0 2px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.factory-load__meter {
+  display: inline-flex;
+  flex: none;
+  gap: 3px;
+  margin-left: auto;
+}
+.factory-load__meter i {
+  width: 12px;
+  height: 5px;
+  border-radius: 2px;
+  background: var(--line-2);
+}
+.factory-load__meter i.factory-load__step--filled {
+  background: var(--ink-2);
+}

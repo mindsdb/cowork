@@ -309,6 +309,36 @@ body[data-theme="dark"] .factory-row + .factory-row {
   display: flex;
   flex: none;
 }
+.factory-row__action {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+/* A row with a second line: its first line keeps the dense row's 40px, and
+   the detail starts under the name, past the dot's 7px and the 10px gap. */
+.factory-row--detail {
+  display: block;
+  height: auto;
+  padding: 0 0 9px;
+}
+.factory-row__line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  min-width: 0;
+  padding: 0 16px 0 22px;
+}
+.factory-row__detail {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  min-width: 0;
+  margin-top: -6px;
+  padding: 0 16px 0 39px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
 /* The row's time column: 86px, the time against its right end. */
 .factory-row__time {
   display: flex;

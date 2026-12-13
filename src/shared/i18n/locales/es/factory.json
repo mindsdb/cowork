@@ -1017,8 +1017,6 @@
     "itemNotes": "{count, plural, one {# nota} other {# notas}}"
   },
   "coordinator": {
-    "openSession": "Abrir su sesión",
-    "close": "Cerrar el panel",
     "loading": "Cargando…",
     "loadFailed": "No se pudo cargar el coordinador.",
     "retry": "Reintentar",
@@ -1036,7 +1034,7 @@
     "started": "{agent} iniciado en {title}, tras tu aprobación",
     "messages": "Mensajes",
     "replyFrom": "{sender} · {time}",
-    "reopen": "Vuelve a abrir el panel del coordinador en la ventana de Cowork e inténtalo de nuevo."
+    "reopen": "Vuelve a abrir la página del coordinador en la ventana de Cowork e inténtalo de nuevo."
   },
   "userTerminal": {
     "title": "Terminal",
@@ -1231,5 +1229,31 @@
     "pasteConfigReplace": "Reemplaza {keys} en {file} por estas líneas.",
     "pasteRules": "Pega esto en {file} para que Codex deje de preguntar antes de estos comandos de Git.",
     "runConfig": "Ejecuta esto en Claude Code para definir solo el modo predeterminado."
+  },
+  "coordinatorPage": {
+    "views": "Vistas del coordinador",
+    "details": "Detalles",
+    "showDetails": "Mostrar detalles",
+    "hideDetails": "Ocultar detalles",
+    "load": {
+      "title": "Carga",
+      "headline": "{count, plural, one {# agente en ejecución} other {# agentes en ejecución}}",
+      "waiting": "{count} esperan tu respuesta",
+      "none": "ninguno en ejecución",
+      "running": "{count} en ejecución",
+      "someWaiting": "{count} en ejecución, {waiting} esperan tu respuesta",
+      "oneWaiting": "1 en ejecución, esperando tu respuesta",
+      "bothWaiting": "2 en ejecución, ambos esperan tu respuesta",
+      "allWaiting": "{count} en ejecución, todos esperan tu respuesta",
+      "openHarness": "{harness}: {line}. Mostrar estos agentes en la lista de agentes",
+      "memory": "Presión de memoria: {level}"
+    },
+    "properties": {
+      "title": "Propiedades",
+      "project": "Proyecto",
+      "harness": "Harness",
+      "effort": "Esfuerzo",
+      "openFor": "Abierto desde hace"
+    }
   }
 }

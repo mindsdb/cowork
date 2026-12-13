@@ -1,6 +1,7 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type { WorkspaceMode } from '../../../../shared/factory-workspace';
-import { activeView, workspaceReducer } from './workspaceModel';
+import { activeView, workspaceReducer, type OpenOptions, type WorkspaceRoute } from './workspaceModel';
+import type { InboxAgent } from '../inbox/inboxModel';
 import { useFactoryInbox, type AgentOpening } from '../inbox/useFactoryInbox';
 import { useNotificationClicks } from '../inbox/useNotificationClicks';
 import { inboxViewFor } from './FactoryViewContent';
@@ -31,14 +32,37 @@ export function openAgentOpening(panes: Pick<WorkspacePanes, 'open'>, next: Agen
     : { kind: 'agent', id: next.sessionId, section: 'terminal', notification: next.notification });
 }
 
+/*
+ * Every open of a coordinator's agent lands on its project's coordinator
+ * page: a Terminal open on its Terminal, any other on its Chat. The page
+ * holds the coordinator's one Terminal, so it never shows twice. A session
+ * the snapshot doesn't list yet opens as an agent.
+ */
+export function coordinatorRoute(route: WorkspaceRoute, sessions: readonly InboxAgent[] | undefined): WorkspaceRoute {
+  if (route.kind !== 'agent' || !route.id) return route;
+  const row = sessions?.find(agent => agent.session_id === route.id);
+  if (row?.flow_agent !== 'coordinator') return route;
+  return { kind: 'coordinator', projectId: row.project_id, ...(route.section === 'terminal' && { section: 'terminal' as const }),
+    ...(route.notification && { notification: route.notification }) };
+}
+
 export function useFactoryWindow({ scope, enabled, selectedMode, active, bringToFront, dismissDrawer, revealSidebar }: WindowOptions) {
-  const panes = useWorkspacePanes(scope);
+  const ownPanes = useWorkspacePanes(scope);
+  const sessions = useRef<readonly InboxAgent[] | undefined>(undefined);
+  const panes: WorkspacePanes = {
+    ...ownPanes,
+    open: (route: WorkspaceRoute, options?: OpenOptions) => ownPanes.open(coordinatorRoute(route, sessions.current), options),
+  };
   const inbox = useFactoryInbox({ enabled, storeKey: scope, onOpen: next => {
     dismissDrawer();
-    if (next.kind === 'agent') openAgentOpening(panes, next);
+    if (next.kind === 'coordinator') panes.open({ kind: 'coordinator', projectId: next.notification.projectId, notification: next.notification });
+    else if (next.kind === 'agent' && next.notification.kind === 'coordinator') {
+      panes.open({ kind: 'coordinator', projectId: next.notification.projectId, notification: next.notification });
+    } else if (next.kind === 'agent') openAgentOpening(panes, next);
     else if (next.kind === 'item') panes.open({ kind: 'workItem', id: next.id, notification: next.notification });
     else panes.open({ kind: 'inbox', notification: next.notification, listTab: next.kind === 'list' ? next.tab : undefined });
   } });
+  useEffect(() => { sessions.current = inbox.load.snapshot?.sessions; });
   const epoch = inbox.load.snapshot?.epoch;
   const { expireNotifications } = panes;
   // The saved layout may keep changing while an early notification waits for the first Inbox snapshot.
