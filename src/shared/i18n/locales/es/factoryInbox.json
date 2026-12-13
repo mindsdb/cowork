@@ -74,7 +74,10 @@
     "needsYou": "Te necesitan",
     "inProgress": "En curso",
     "idle": "Inactivos",
-    "todos": "Pendientes"
+    "todos": "Pendientes",
+    "done": "Hecho",
+    "dropped": "Descartado",
+    "combined": "Combinado"
   },
   "tabs": {
     "open": "Abiertos",
@@ -93,9 +96,12 @@
     "idleSince": "Inactivo desde {day}",
     "added": "añadido {day}",
     "due": "Vence {date}",
-    "dueToday": "hoy",
+    "dueToday": "Hoy",
     "waitingInTerminal": "esperando en su terminal {time}",
-    "inTerminal": "Esperando en su terminal"
+    "inTerminal": "Esperando en su terminal",
+    "pr": "PR #{number}",
+    "prs": "{count} PR",
+    "prsLabel": "{count, plural, one {PR {numbers}} other {PR {numbers}}}"
   },
   "state": {
     "needsYouFor": "Te necesita · {time}",
@@ -144,7 +150,6 @@
   },
   "page": {
     "details": "Detalles",
-    "detailsSummary": "ticket, rama, PR, creado",
     "missing": "Este elemento de trabajo no está en la bandeja de entrada.",
     "renameHint": "Intro guarda · Esc cancela",
     "title": "Título del elemento de trabajo"
@@ -152,11 +157,7 @@
   "fields": {
     "id": "ID",
     "kind": "Tipo",
-    "workItem": "Elemento de trabajo",
-    "todo": "Pendiente",
     "workKind": "Tipo de trabajo",
-    "state": "Estado",
-    "flowStep": "Paso del flujo",
     "project": "Proyecto",
     "sources": "Fuentes",
     "repositories": "Repositorios",
@@ -165,14 +166,10 @@
     "parts": "Partes",
     "partsDone": "{done} de {total} partes hechas",
     "agents": "Agentes",
-    "prs": "PR y CI",
-    "prLine": "{repo} #{number} · {state} · CI {ci}",
     "openAsks": "Solicitudes abiertas",
     "priority": "Prioridad",
     "due": "Fecha de vencimiento",
     "combinedFrom": "Combinado desde",
-    "created": "Creado y actualizado",
-    "createdUpdated": "Creado {created} · actualizado {updated}",
     "mode": "Modo",
     "ultracode": "Ultracode",
     "capturedFrom": "Capturado de"
@@ -295,8 +292,6 @@
     "barWithStep": "{step}. {states}"
   },
   "rules": {
-    "filter": "Reglas",
-    "none": "No hay reglas que revisar en esta lista.",
     "count": "{count, plural, one {# regla por revisar} other {# reglas por revisar}}",
     "heading": "{agent} quiere recordar {count, plural, one {# regla} other {# reglas}}",
     "context": "a partir de lo que escribiste · no bloquea nada",
@@ -375,5 +370,115 @@
     "revertReached": "La reversión ya cambió el archivo. Reintenta la reversión para terminarla.",
     "changed": "El archivo volvió a cambiar. Revisa el último cambio antes de responder.",
     "failed": "No se pudo guardar la respuesta. Inténtalo de nuevo."
+  },
+  "workItemPage": {
+    "agentCount": "{count, plural, one {# agente} other {# agentes}}",
+    "views": "Vistas del elemento de trabajo",
+    "overview": "Resumen",
+    "panel": "Panel del elemento de trabajo",
+    "panelToggle": "Panel lateral",
+    "today": "hoy",
+    "findingsFailed": "No se pudieron cargar los hallazgos de este elemento de trabajo.",
+    "descriptionFailed": "No se pudo cargar el historial de la descripción.",
+    "detailsSummary": "ID, fuentes, repositorios, partes",
+    "standing": {
+      "todo": "Pendiente"
+    },
+    "groupDone": "Hecho",
+    "cards": {
+      "description": "Descripción",
+      "properties": "Propiedades",
+      "steps": "Pasos",
+      "cost": "Tiempo y coste"
+    },
+    "properties": {
+      "due": "Vence",
+      "pr": "PR",
+      "ticket": "Ticket",
+      "created": "Creado",
+      "noneYet": "Ninguno aún",
+      "prLine": "#{number} · {state} · CI {ci}",
+      "createdBy": "{day}, por ti",
+      "createdByAgent": "{day}, por {agent}"
+    },
+    "steps": {
+      "none": "Aún no hay pasos.",
+      "done": "Hecho",
+      "notStarted": "Sin empezar",
+      "waitsOnYou": "espera por ti",
+      "waitsOnYouStep": "{step} · espera por ti",
+      "current": "En curso"
+    },
+    "cost": {
+      "work": "Trabajo",
+      "cost": "Coste",
+      "soFar": "{cost} hasta ahora",
+      "unavailable": "coste no disponible",
+      "toNow": "{from} hasta ahora",
+      "span": "{from} a {to}",
+      "share": "{share} %"
+    },
+    "activity": {
+      "title": "Actividad",
+      "seeAll": "Ver todo",
+      "filters": "Mostrar",
+      "filter": {
+        "all": "Todo",
+        "asks": "Preguntas",
+        "agents": "Agentes",
+        "findings": "Hallazgos",
+        "description": "Descripción"
+      },
+      "today": "Hoy",
+      "empty": "Aún no hay nada aquí.",
+      "ago": "hace {time}",
+      "anAgent": "Un agente",
+      "started": "{agent} empezó",
+      "finished": "{agent} terminó",
+      "wrote": "{agent} escribió {title}",
+      "description": "{agent} añadió una nota a la descripción",
+      "created": "Creaste el elemento de trabajo",
+      "createdBy": "{agent} creó el elemento de trabajo",
+      "ask": {
+        "planReview": "{agent} te pide que apruebes su plan",
+        "signOff": "{agent} pide tu aprobación final",
+        "nextAgent": "{agent} te pide que inicies el siguiente agente",
+        "question": "{agent} te hace una pregunta",
+        "permission": "{agent} pide tu permiso",
+        "reachesPeople": "{agent} pregunta antes de contactar con personas",
+        "sessionClose": "{agent} pide terminar",
+        "other": "{agent} te pregunta"
+      }
+    }
+  },
+  "filters": {
+    "kind": {
+      "label": "Tipo"
+    },
+    "step": {
+      "label": "Paso"
+    },
+    "project": {
+      "label": "Proyecto"
+    },
+    "priority": {
+      "label": "Prioridad"
+    },
+    "due": {
+      "label": "Vencimiento",
+      "overdue": "Vencido",
+      "today": "Hoy",
+      "thisWeek": "Esta semana",
+      "none": "Sin fecha de vencimiento"
+    },
+    "hasPr": {
+      "label": "Tiene PR"
+    },
+    "rules": {
+      "label": "Reglas por revisar"
+    },
+    "clear": "Borrar filtros",
+    "noMatch": "Ningún elemento de trabajo coincide con estos filtros.",
+    "hidden": "{count, plural, one {# elemento de trabajo oculto por los filtros} other {# elementos de trabajo ocultos por los filtros}}"
   }
 }

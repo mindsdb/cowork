@@ -289,7 +289,7 @@
     "selectionChanged": "The selected pages changed. Check the list and select them again."
   },
   "descriptionEdit": {
-    "shared": "you and the agents keep it up to date",
+    "shared": "You and the agents keep it up to date",
     "edit": "click to edit",
     "done": "Done",
     "versions": "Versions"

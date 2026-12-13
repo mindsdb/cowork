@@ -74,7 +74,10 @@
     "needsYou": "需要你处理",
     "inProgress": "进行中",
     "idle": "空闲",
-    "todos": "待办事项"
+    "todos": "待办事项",
+    "done": "已完成",
+    "dropped": "已放弃",
+    "combined": "已合并"
   },
   "tabs": {
     "open": "未完成",
@@ -95,7 +98,10 @@
     "due": "截止 {date}",
     "dueToday": "今天",
     "waitingInTerminal": "已在终端中等待 {time}",
-    "inTerminal": "正在终端中等待"
+    "inTerminal": "正在终端中等待",
+    "pr": "PR #{number}",
+    "prs": "{count} 个 PR",
+    "prsLabel": "{count, plural, other {PR {numbers}}}"
   },
   "state": {
     "needsYouFor": "需要你处理 · {time}",
@@ -144,7 +150,6 @@
   },
   "page": {
     "details": "详细信息",
-    "detailsSummary": "工单、分支、PR、创建时间",
     "missing": "此工作项不在收件箱中。",
     "renameHint": "按 Enter 保存 · 按 Esc 取消",
     "title": "工作项标题"
@@ -152,11 +157,7 @@
   "fields": {
     "id": "ID",
     "kind": "类型",
-    "workItem": "工作项",
-    "todo": "待办事项",
     "workKind": "工作类型",
-    "state": "状态",
-    "flowStep": "流程步骤",
     "project": "项目",
     "sources": "来源",
     "repositories": "仓库",
@@ -165,14 +166,10 @@
     "parts": "部分",
     "partsDone": "{total} 个部分中已完成 {done} 个",
     "agents": "智能体",
-    "prs": "PR 和 CI",
-    "prLine": "{repo} #{number} · {state} · CI {ci}",
     "openAsks": "待答复请求",
     "priority": "优先级",
     "due": "截止日期",
     "combinedFrom": "合并自",
-    "created": "创建和更新",
-    "createdUpdated": "创建 {created} · 更新 {updated}",
     "mode": "模式",
     "ultracode": "Ultracode",
     "capturedFrom": "采集自"
@@ -295,8 +292,6 @@
     "barWithStep": "{step}。{states}"
   },
   "rules": {
-    "filter": "规则",
-    "none": "此列表中没有待审核的规则。",
     "count": "{count, plural, other {#}} 条规则待审核",
     "heading": "{agent} 想记住 {count, plural, other {#}} 条规则",
     "context": "源自你的输入 · 不阻塞任务",
@@ -375,5 +370,115 @@
     "revertReached": "还原已更改该文件。请重试还原以完成操作。",
     "changed": "文件再次发生更改。请先查看最新更改再作答。",
     "failed": "无法保存答复。请重试。"
+  },
+  "workItemPage": {
+    "agentCount": "{count, plural, other {# 个智能体}}",
+    "views": "工作项视图",
+    "overview": "概览",
+    "panel": "工作项面板",
+    "panelToggle": "侧边面板",
+    "today": "今天",
+    "findingsFailed": "无法加载此工作项的发现。",
+    "descriptionFailed": "无法加载描述的历史记录。",
+    "detailsSummary": "ID、来源、仓库、部分",
+    "standing": {
+      "todo": "待办"
+    },
+    "groupDone": "已完成",
+    "cards": {
+      "description": "描述",
+      "properties": "属性",
+      "steps": "步骤",
+      "cost": "时间和成本"
+    },
+    "properties": {
+      "due": "截止",
+      "pr": "PR",
+      "ticket": "工单",
+      "created": "创建",
+      "noneYet": "暂无",
+      "prLine": "#{number} · {state} · CI {ci}",
+      "createdBy": "{day}，由你创建",
+      "createdByAgent": "{day}，由 {agent} 创建"
+    },
+    "steps": {
+      "none": "暂无步骤。",
+      "done": "已完成",
+      "notStarted": "未开始",
+      "waitsOnYou": "等你处理",
+      "waitsOnYouStep": "{step} · 等你处理",
+      "current": "进行中"
+    },
+    "cost": {
+      "work": "工作",
+      "cost": "成本",
+      "soFar": "迄今 {cost}",
+      "unavailable": "无法获取成本",
+      "toNow": "{from} 至今",
+      "span": "{from} 至 {to}",
+      "share": "{share}%"
+    },
+    "activity": {
+      "title": "活动",
+      "seeAll": "查看全部",
+      "filters": "显示",
+      "filter": {
+        "all": "全部",
+        "asks": "请求",
+        "agents": "智能体",
+        "findings": "发现",
+        "description": "描述"
+      },
+      "today": "今天",
+      "empty": "这里还没有内容。",
+      "ago": "{time}前",
+      "anAgent": "某个智能体",
+      "started": "{agent} 已开始",
+      "finished": "{agent} 已完成",
+      "wrote": "{agent} 写了 {title}",
+      "description": "{agent} 为描述添加了备注",
+      "created": "你创建了此工作项",
+      "createdBy": "{agent} 创建了此工作项",
+      "ask": {
+        "planReview": "{agent} 请你批准其计划",
+        "signOff": "{agent} 请求你的最终确认",
+        "nextAgent": "{agent} 请你启动下一个智能体",
+        "question": "{agent} 向你提问",
+        "permission": "{agent} 请求你的许可",
+        "reachesPeople": "{agent} 在联系他人之前征求你的同意",
+        "sessionClose": "{agent} 请求结束",
+        "other": "{agent} 向你询问"
+      }
+    }
+  },
+  "filters": {
+    "kind": {
+      "label": "类型"
+    },
+    "step": {
+      "label": "步骤"
+    },
+    "project": {
+      "label": "项目"
+    },
+    "priority": {
+      "label": "优先级"
+    },
+    "due": {
+      "label": "截止",
+      "overdue": "已逾期",
+      "today": "今天",
+      "thisWeek": "本周",
+      "none": "无截止日期"
+    },
+    "hasPr": {
+      "label": "有 PR"
+    },
+    "rules": {
+      "label": "待审核规则"
+    },
+    "clear": "清除筛选",
+    "noMatch": "没有符合这些筛选条件的工作项。",
+    "hidden": "{count, plural, other {# 个工作项被筛选隐藏}}"
   }
 }

@@ -74,7 +74,10 @@
     "needsYou": "Needs you",
     "inProgress": "In progress",
     "idle": "Idle",
-    "todos": "To-dos"
+    "todos": "To-dos",
+    "done": "Done",
+    "dropped": "Dropped",
+    "combined": "Combined"
   },
   "tabs": {
     "open": "Open",
@@ -93,9 +96,12 @@
     "idleSince": "Idle since {day}",
     "added": "added {day}",
     "due": "Due {date}",
-    "dueToday": "today",
+    "dueToday": "Today",
     "waitingInTerminal": "waiting in its terminal {time}",
-    "inTerminal": "Waiting in its terminal"
+    "inTerminal": "Waiting in its terminal",
+    "pr": "PR #{number}",
+    "prs": "{count} PRs",
+    "prsLabel": "{count, plural, one {PR {numbers}} other {PRs {numbers}}}"
   },
   "state": {
     "needsYouFor": "Needs you · {time}",
@@ -144,7 +150,6 @@
   },
   "page": {
     "details": "Details",
-    "detailsSummary": "ticket, branch, PRs, created",
     "missing": "This work item isn’t in the Inbox.",
     "renameHint": "Enter saves · Esc cancels",
     "title": "Work item title"
@@ -152,11 +157,7 @@
   "fields": {
     "id": "ID",
     "kind": "Kind",
-    "workItem": "Work item",
-    "todo": "To-do",
     "workKind": "Kind of work",
-    "state": "State",
-    "flowStep": "Flow step",
     "project": "Project",
     "sources": "Sources",
     "repositories": "Repositories",
@@ -165,14 +166,10 @@
     "parts": "Parts",
     "partsDone": "{done} of {total} parts done",
     "agents": "Agents",
-    "prs": "PRs and CI",
-    "prLine": "{repo} #{number} · {state} · CI {ci}",
     "openAsks": "Open asks",
     "priority": "Priority",
     "due": "Due date",
     "combinedFrom": "Combined from",
-    "created": "Created and updated",
-    "createdUpdated": "Created {created} · updated {updated}",
     "mode": "Mode",
     "ultracode": "Ultracode",
     "capturedFrom": "Captured from"
@@ -295,8 +292,6 @@
     "barWithStep": "{step}. {states}"
   },
   "rules": {
-    "filter": "Rules",
-    "none": "No rules to review in this list.",
     "count": "{count, plural, one {# rule to review} other {# rules to review}}",
     "heading": "{agent} wants to remember {count, plural, one {# rule} other {# rules}}",
     "context": "from what you typed · blocks nothing",
@@ -375,5 +370,115 @@
     "revertReached": "The Revert already changed the file. Retry Revert to finish it.",
     "changed": "The file changed again. Review the latest change before answering.",
     "failed": "The answer could not be saved. Try again."
+  },
+  "workItemPage": {
+    "agentCount": "{count, plural, one {# agent} other {# agents}}",
+    "views": "Work item views",
+    "overview": "Overview",
+    "panel": "Work item panel",
+    "panelToggle": "Side panel",
+    "today": "today",
+    "findingsFailed": "Couldn’t load this work item’s findings.",
+    "descriptionFailed": "Couldn’t load the description’s history.",
+    "detailsSummary": "ID, sources, repositories, parts",
+    "standing": {
+      "todo": "To-do"
+    },
+    "groupDone": "Done",
+    "cards": {
+      "description": "Description",
+      "properties": "Properties",
+      "steps": "Steps",
+      "cost": "Time and cost"
+    },
+    "properties": {
+      "due": "Due",
+      "pr": "PR",
+      "ticket": "Ticket",
+      "created": "Created",
+      "noneYet": "None yet",
+      "prLine": "#{number} · {state} · CI {ci}",
+      "createdBy": "{day}, by you",
+      "createdByAgent": "{day}, by {agent}"
+    },
+    "steps": {
+      "none": "No steps yet.",
+      "done": "Done",
+      "notStarted": "Not started",
+      "waitsOnYou": "waits on you",
+      "waitsOnYouStep": "{step} · waits on you",
+      "current": "In progress"
+    },
+    "cost": {
+      "work": "Work",
+      "cost": "Cost",
+      "soFar": "{cost} so far",
+      "unavailable": "cost unavailable",
+      "toNow": "{from} to now",
+      "span": "{from} to {to}",
+      "share": "{share}%"
+    },
+    "activity": {
+      "title": "Activity",
+      "seeAll": "See all",
+      "filters": "Show",
+      "filter": {
+        "all": "All",
+        "asks": "Asks",
+        "agents": "Agents",
+        "findings": "Findings",
+        "description": "Description"
+      },
+      "today": "Today",
+      "empty": "Nothing here yet.",
+      "ago": "{time} ago",
+      "anAgent": "An agent",
+      "started": "{agent} started",
+      "finished": "{agent} finished",
+      "wrote": "{agent} wrote {title}",
+      "description": "{agent} added a note to the description",
+      "created": "You created the work item",
+      "createdBy": "{agent} created the work item",
+      "ask": {
+        "planReview": "{agent} asks you to approve its plan",
+        "signOff": "{agent} asks for your sign-off",
+        "nextAgent": "{agent} asks you to start the next agent",
+        "question": "{agent} asks you a question",
+        "permission": "{agent} asks for your permission",
+        "reachesPeople": "{agent} asks before it reaches people",
+        "sessionClose": "{agent} asks to end",
+        "other": "{agent} asks you"
+      }
+    }
+  },
+  "filters": {
+    "kind": {
+      "label": "Kind"
+    },
+    "step": {
+      "label": "Step"
+    },
+    "project": {
+      "label": "Project"
+    },
+    "priority": {
+      "label": "Priority"
+    },
+    "due": {
+      "label": "Due",
+      "overdue": "Overdue",
+      "today": "Today",
+      "thisWeek": "This week",
+      "none": "No due date"
+    },
+    "hasPr": {
+      "label": "Has PR"
+    },
+    "rules": {
+      "label": "Rules to review"
+    },
+    "clear": "Clear filters",
+    "noMatch": "No work items match these filters.",
+    "hidden": "{count, plural, one {# work item hidden by filters} other {# work items hidden by filters}}"
   }
 }

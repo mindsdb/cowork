@@ -15,7 +15,7 @@ import './parts.css';
 function KindChip({ icon, name }: { icon: LucideIcon; name: string }) {
   const { t } = useTranslation('factory');
   return (
-    <Chip>
+    <Chip className="factory-kind-chip">
       <ChipIcon icon={icon} />
       <span aria-hidden="true">{name}</span>
       <span className="sr-only">{t('parts.kind.label', { name })}</span>
