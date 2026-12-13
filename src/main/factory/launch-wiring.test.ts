@@ -851,6 +851,9 @@ describe('the launch IPC', () => {
     expect(stops.stopNow).toHaveBeenCalledWith('s1', false, true);
     expect(await call(IPC.FACTORY_STOP_NOW, fromTop, 's1', false, true, 42)).toBe(true);
     expect(stops.stopNow).toHaveBeenCalledWith('s1', false, true, 42);
+    expect(await call(IPC.FACTORY_STOP_NOW, fromTop, 's1', false, true, undefined, 'item')).toBe(false);
+    expect(await call(IPC.FACTORY_STOP_NOW, fromTop, 's1', false, true, 42, 'item')).toBe(true);
+    expect(stops.stopNow).toHaveBeenCalledWith('s1', false, true, 42, 'item');
     expect(await call(IPC.FACTORY_STOP_ALL_NOW, fromTop)).toBe(true);
   });
 
@@ -878,6 +881,9 @@ describe('the launch IPC', () => {
     expect(stops.stop).toHaveBeenCalledWith('s1');
     expect(await call(IPC.FACTORY_STOP, fromTop, 's1', 41)).toBe(true);
     expect(stops.stop).toHaveBeenCalledWith('s1', 41);
+    expect(await call(IPC.FACTORY_STOP, fromTop, 's1', undefined, 'wi1')).toBe(false);
+    expect(await call(IPC.FACTORY_STOP, fromTop, 's1', 41, 'wi1')).toBe(true);
+    expect(stops.stop).toHaveBeenCalledWith('s1', 41, 'wi1');
     expect(await call(IPC.FACTORY_STOP_ALL, fromTop)).toBe(true);
     expect(stops.stopAll).toHaveBeenCalledOnce();
     expect(stops.stopNow).not.toHaveBeenCalled();

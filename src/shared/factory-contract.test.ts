@@ -979,7 +979,7 @@ describe('the factory launch contract with the sidecar', () => {
      one side turns every Stop into a 422. Each body carries every field
      desktop main can send. */
   it.skipIf(!sidecar)('accepts the desktop stop bodies and receipt in the paired sidecar, and matches its receipt reasons', () => {
-    const stop = { session_id: 'build-1', how: 'now', force: true, interrupt_pending: true } satisfies Required<StopRequest>;
+    const stop = { session_id: 'build-1', how: 'now', force: true, interrupt_pending: true, close_work_item_id: 'item-1' } satisfies Required<StopRequest>;
     const stopAll = { how: 'wrap_up' } satisfies Required<StopAllRequest>;
     const receipt = {
       session_id: 'build-1', attempt_id: 'attempt-1', outcome: 'unconfirmed', at: '2026-12-11T09:30:05.000Z', watching: false,

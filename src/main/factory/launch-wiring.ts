@@ -1003,14 +1003,22 @@ export function registerFactoryLaunchHandlers(
   ipcMain.handle(IPC.FACTORY_TERMINAL_VISIBILITY, (event, sessionId: unknown, visible: unknown) => {
     if (trusted(event) && typeof sessionId === 'string' && typeof visible === 'boolean') return launcher.setVisible(sessionId, visible);
   });
-  ipcMain.handle(IPC.FACTORY_STOP_NOW, (event, sessionId: unknown, force: unknown = false, interruptPending: unknown = false, launchSeq?: unknown) => {
+  ipcMain.handle(IPC.FACTORY_STOP_NOW, (event, sessionId: unknown, force: unknown = false, interruptPending: unknown = false, launchSeq?: unknown, closeWorkItemId?: unknown) => {
     if (!trusted(event) || !validStopSessionId(sessionId) || typeof force !== 'boolean' || typeof interruptPending !== 'boolean') return false;
     if (launchSeq !== undefined && !positive(launchSeq)) return false;
+    if (closeWorkItemId !== undefined) {
+      if (!validStopSessionId(closeWorkItemId) || !positive(launchSeq)) return false;
+      return stops?.stopNow(sessionId, force, interruptPending, launchSeq, closeWorkItemId) ?? false;
+    }
     return stops?.stopNow(sessionId, force, interruptPending, ...(launchSeq === undefined ? [] : [launchSeq])) ?? false;
   });
   ipcMain.handle(IPC.FACTORY_STOP_ALL_NOW, (event) => trusted(event) && (stops?.stopAllNow() ?? false));
-  ipcMain.handle(IPC.FACTORY_STOP, (event, sessionId: unknown, launchSeq?: unknown) => {
+  ipcMain.handle(IPC.FACTORY_STOP, (event, sessionId: unknown, launchSeq?: unknown, closeWorkItemId?: unknown) => {
     if (!trusted(event) || !validStopSessionId(sessionId) || (launchSeq !== undefined && !positive(launchSeq))) return false;
+    if (closeWorkItemId !== undefined) {
+      if (!validStopSessionId(closeWorkItemId) || !positive(launchSeq)) return false;
+      return stops?.stop(sessionId, launchSeq, closeWorkItemId) ?? false;
+    }
     return stops?.stop(sessionId, ...(launchSeq === undefined ? [] : [launchSeq])) ?? false;
   });
   ipcMain.handle(IPC.FACTORY_STOP_ALL, (event) => trusted(event) && (stops?.stopAll() ?? false));

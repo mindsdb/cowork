@@ -35,8 +35,18 @@ interface StopWatch extends StopCommand {
   force_offered: boolean;
 }
 
+/** A closed work item's grant to park this particular stopped writer for checkout cleanup. */
+export interface CleanupHolder {
+  session_id: string;
+  work_item_id: string;
+  launch_seq: number;
+  stopped_since: string;
+  harness: StopHarness;
+}
+
 interface StopBatch {
   commands: StopCommand[];
+  cleanup_holders?: CleanupHolder[];
   watches?: StopWatch[];
   pending: boolean;
 }
@@ -95,6 +105,7 @@ interface StopDependencies {
   /** Each terminal's typings in turn, which tray send takes too (tray-send.ts's createTypingTurns). */
   typingTurns: TypingTurns;
   fetch: typeof fetch;
+  releaseStoppedWriter(holder: CleanupHolder, release: () => Promise<boolean>): Promise<boolean>;
 }
 
 export function validStopSessionId(id: unknown): id is string {
@@ -126,10 +137,18 @@ function watch(v: unknown): v is StopWatch {
     && typeof v.sent_at === 'string' && Number.isFinite(Date.parse(v.sent_at)) && typeof v.force_offered === 'boolean';
 }
 
+function cleanupHolder(value: unknown): value is CleanupHolder {
+  return record(value) && validStopSessionId(value.session_id) && validStopSessionId(value.work_item_id)
+    && typeof value.launch_seq === 'number' && Number.isSafeInteger(value.launch_seq) && value.launch_seq > 0
+    && typeof value.stopped_since === 'string' && Number.isFinite(Date.parse(value.stopped_since))
+    && STOP_HARNESSES.some(harness => harness === value.harness);
+}
+
 function batch(v: unknown): v is StopBatch {
   return record(v) && typeof v.pending === 'boolean' && Array.isArray(v.commands)
     && v.commands.every(command) && new Set(v.commands.map(c => c.session_id)).size === v.commands.length
-    && (v.watches === undefined || (Array.isArray(v.watches) && v.watches.every(watch)));
+    && (v.watches === undefined || (Array.isArray(v.watches) && v.watches.every(watch)))
+    && (v.cleanup_holders === undefined || (Array.isArray(v.cleanup_holders) && v.cleanup_holders.every(cleanupHolder)));
 }
 
 /* cancel_response in cowork-server's cowork/api/v1/endpoints/responses.py,
@@ -535,6 +554,19 @@ export function createAgentStops(deps: StopDependencies) {
     readyTimer.unref();
   }
 
+  async function releaseHolder(connection: BoundConnection, holder: CleanupHolder): Promise<boolean> {
+    const release = async () => {
+      const response = await post(connection, '/api/v1/factory/worktrees/release', {
+        session_id: holder.session_id, closed_work_item_id: holder.work_item_id, stopped_since: holder.stopped_since,
+      }, holder.launch_seq);
+      // The grant can go stale during a Reopen, relaunch, or another release.
+      return Boolean(response && (response.ok || response.status < 500));
+    };
+    if (holder.harness === 'codex_engine') return release(); // The sidecar parks its own engine.
+    if (holder.harness === 'anton' || !connection.current()) return true;
+    return deps.releaseStoppedWriter(holder, release);
+  }
+
   /* The ready poll posts an empty body, as Stop all's Stop now does. */
   async function request(target: StopConnection | null, path: string, body: StopRequest | StopAllRequest, launchSeq?: number) {
     if (!target) return false;
@@ -567,17 +599,23 @@ export function createAgentStops(deps: StopDependencies) {
       }
     }
     if (reply.pending || reply.watches?.length) pollReady(target);
-    const results = await Promise.allSettled(reply.commands.map(c => dispatch(connection, c)));
+    const dispatched = Promise.allSettled(reply.commands.map(c => dispatch(connection, c)));
+    for (const holder of reply.cleanup_holders ?? []) {
+      if (!await releaseHolder(connection, holder) && connection.current()) pollReady(target);
+    }
+    const results = await dispatched;
     return connection.current() && results.every(result => result.status === 'fulfilled');
   }
 
   return {
-    stopNow: (sessionId: string, force: boolean, interruptPending = false, launchSeq?: number) =>
-      request(deps.connect(), STOP_NOW_PATH, { session_id: sessionId, force, interrupt_pending: interruptPending } satisfies StopRequest, launchSeq),
+    stopNow: (sessionId: string, force: boolean, interruptPending = false, launchSeq?: number, closeWorkItemId?: string) =>
+      request(deps.connect(), STOP_NOW_PATH, { session_id: sessionId, force, interrupt_pending: interruptPending,
+        close_work_item_id: closeWorkItemId } satisfies StopRequest, launchSeq),
     stopAllNow: () => request(deps.connect(), STOP_ALL_NOW_PATH, {}),
     /* Stop: the agent's running turn ends, then it writes its resume card. */
-    stop: (sessionId: string, launchSeq?: number) =>
-      request(deps.connect(), STOP_NOW_PATH, { session_id: sessionId, how: 'wrap_up', force: false, interrupt_pending: false } satisfies StopRequest, launchSeq),
+    stop: (sessionId: string, launchSeq?: number, closeWorkItemId?: string) =>
+      request(deps.connect(), STOP_NOW_PATH, { session_id: sessionId, how: 'wrap_up', force: false, interrupt_pending: false,
+        close_work_item_id: closeWorkItemId } satisfies StopRequest, launchSeq),
     stopAll: () => request(deps.connect(), STOP_ALL_NOW_PATH, { how: 'wrap_up' } satisfies StopAllRequest),
     ready: () => request(deps.connect(), STOP_READY_PATH, {}),
     clear() {
