@@ -29,8 +29,7 @@
 /* A text in the time column, such as "records deleted", in the times' muted
    ink and size. */
 .factory-agents__time-text,
-.factory-agents__standing,
-.factory-agents__state {
+.factory-agents__standing {
   overflow: hidden;
   color: var(--ink-3);
   font-size: 12px;
@@ -108,4 +107,14 @@
   padding: 12px 22px;
   color: var(--ink-3);
   font-size: 13px;
+}
+/* The coordinator's row has no time column: its standing, such as "open 2 h
+   40 min", sits right before Open (R9-Agents-Linear-v5). */
+.factory-agents__coordinator .factory-row__time:empty {
+  display: none;
+}
+/* The saved filters while they can't change: the server is offline, or the
+   saved view hasn't loaded. */
+.factory-agents__filters--off {
+  opacity: 0.5;
 }

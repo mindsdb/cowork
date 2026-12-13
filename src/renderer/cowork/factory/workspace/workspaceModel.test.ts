@@ -26,6 +26,15 @@ describe('Factory workspace panes', () => {
     expect(after(branched, { type: 'history', delta: 1 })).toBe(branched);
   });
 
+  it("keys a coordinator's page by its project, and shows it in one pane only, so its Terminal never shows twice", () => {
+    const coordinator: WorkspaceRoute = { kind: 'coordinator', projectId: 'p1' };
+    expect(routeKey(coordinator)).toBe('coordinator:p1');
+    expect(routeKey({ kind: 'coordinator', projectId: 'p2' })).toBe('coordinator:p2');
+    const moved = after(run(open(item), open(coordinator)), open(coordinator, { otherPane: true }));
+    expect(moved.panes[0].shown).not.toContain('coordinator:p1');
+    expect(moved.panes[1].shown).toEqual(['coordinator:p1']);
+  });
+
   it(`keeps the newest ${WORKSPACE_HISTORY_LIMIT} steps`, () => {
     const pages = Array.from({ length: WORKSPACE_HISTORY_LIMIT + 10 }, (_, at): WorkspaceRoute => ({ kind: 'page', id: 'p' + at }));
     const state = run(...pages.map(route => open(route)));

@@ -110,18 +110,20 @@ export function useFilterMenu(): FilterMenuState {
 
 export interface FilterMenuProps extends Pick<FilterSet, 'properties' | 'onToggleValue' | 'onSetFlag'> {
   menu: FilterMenuState;
+  /* The filters can't change now, as while a saved view can't be read or saved. */
+  disabled?: boolean;
 }
 
 /* The funnel button, filled while a filter is set or its popover is open,
    and the popover itself. */
-export function FilterMenu({ menu, ...filters }: FilterMenuProps) {
+export function FilterMenu({ menu, disabled = false, ...filters }: FilterMenuProps) {
   const { t } = useTranslation('factory');
   const [button, setButton] = useState<HTMLButtonElement | null>(null);
   return (
     <>
       <button ref={setButton} type="button" className="factory-filter-button" aria-label={t('parts.filter.filter')}
         data-active={anyFilterSet(filters.properties) || undefined} aria-haspopup="dialog"
-        aria-expanded={menu.open && button !== null && menu.anchor === button}
+        aria-expanded={menu.open && button !== null && menu.anchor === button} disabled={disabled}
         onClick={event => menu.show(event.currentTarget, null)}>
         <Icon of={Funnel} size={16} className="factory-filter-button__icon" />
       </button>

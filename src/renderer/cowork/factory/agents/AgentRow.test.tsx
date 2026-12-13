@@ -582,8 +582,8 @@ describe("the coordinator's row", () => {
     const row = document.querySelector<HTMLElement>('[data-session-id="coord"]')!;
     expect(row.querySelector('.factory-row__context')).toHaveTextContent(project);
     expect(within(row).getByText(picks)).toBeVisible();
-    if (standing === null) expect(row.querySelector('.factory-row__due')).toBeNull();
-    else expect(row.querySelector('.factory-row__due')).toHaveTextContent(standing);
+    if (standing === null) expect(row.querySelector('.factory-agents__standing')).toBeNull();
+    else expect(row.querySelector('.factory-agents__standing')).toHaveTextContent(standing);
   };
   const show = (row: InboxAgent) => render(<ListGroup aria-label="The coordinator">
     <CoordinatorRow agent={row} projectName={() => 'general'} now={NOW} models={undefined} onOpen={vi.fn()} />
@@ -647,7 +647,7 @@ describe("the coordinator's row", () => {
     plain.unmount();
 
     show(coordinator({ group: 'stopped', state: 'stopped', line_code: 'stopped_wrote_note', state_since: minutesAgo(20) }));
-    expect(document.querySelector('.factory-row__due')).toHaveTextContent(/^stopped at .+ · wrote its note$/);
+    expect(document.querySelector('.factory-agents__standing')).toHaveTextContent(/^stopped at .+ · wrote its note$/);
   });
 
   it('says its records were deleted, as Delete all leaves a coordinator, in place of its time and under its details', () => {
@@ -678,7 +678,7 @@ describe("the coordinator's row", () => {
     expect(screen.getByText(records)).toBeVisible();
   });
 
-  it('puts its state in the time column, with its dot first, and sits in an amber box while it needs you', () => {
+  it('shows its state by its dot, with the word for a screen reader, and sits in an amber box while it needs you', () => {
     const cases: [Partial<InboxAgent>, string, string][] = [
       [{ group: 'idle', state: 'idle', line_code: 'idle' }, 'Idle', 'idle'],
       [{ group: 'working', state: 'working', line_code: 'working' }, 'Working', 'working'],
@@ -689,7 +689,8 @@ describe("the coordinator's row", () => {
     for (const [fields, word, dot] of cases) {
       const view = show(coordinator(fields));
       const row = view.container.querySelector<HTMLElement>('[data-session-id="coord"]')!;
-      expect(row.querySelector('.factory-row__time')).toHaveTextContent(word);
+      expect(row.querySelector('.factory-row__due')).toHaveTextContent(word);
+      expect(within(row).getByText(word)).toHaveClass('sr-only');
       expect(row.querySelector('.factory-dot')).toHaveAttribute('data-state', dot);
       /* The amber box the boards draw while the coordinator needs you. */
       if (word === 'Needs you') expect(row).toHaveClass('factory-agents__coordinator--needs-you');

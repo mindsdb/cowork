@@ -288,9 +288,13 @@ export function CoordinatorRow({ rowRef, agent, projectName, now, models, onOpen
       <PropertyChip key="harness" icon={SquareTerminal}>{picks}</PropertyChip>,
       <EffortChip key="effort" harness={agent.harness} level={agent.pick?.effort} />,
     ]}
-    due={standing ? <span className="factory-agents__standing">{standing}</span> : undefined}
+    due={<>
+      {standing && <span className="factory-agents__standing">{standing}</span>}
+      {/* The dot shows the state; a screen reader hears its word. */}
+      <span className="sr-only">{group}</span>
+    </>}
     action={terminal ? <Button size="xs" onClick={terminalAction}>{factoryT('asks.openTerminal')}</Button> : undefined}
-    time={<span className="factory-agents__state">{group}</span>}
+    time={null}
     trailing={onOpen && <span className="factory-agents__menu">
       <Button size="xs" onClick={() => onOpen(agent.session_id)}>{t('row.open')}</Button>
     </span>}

@@ -52,9 +52,8 @@ const started: FactoryCoordinatorStart = {
 const success = { ok: true, agent: { sessionId: 'coord-1', workItemId: null } };
 const starting: FactoryCoordinator = { ...running, coordinator: { ...running.coordinator!, state: 'starting' } };
 const warning: LaunchCheck = { code: 'claude_below_2_1_337', level: 'warning', detail: { version: '2.1.300' } };
-const onClose = vi.fn();
 const props: CoordinatorPanelProps = {
-  storeKey: 'user1/project1', projectId: 'p1', projectName: 'alpha', open: true, onClose, serverOnline: true,
+  storeKey: 'user1/project1', projectId: 'p1', projectName: 'alpha', serverOnline: true,
 };
 /* The asks' stream, which also tells the panel when the store moved. */
 let asksState: { asks: FactoryAsk[]; error: boolean };
@@ -116,7 +115,9 @@ function returned(more: Partial<ReturnedText> = {}): ReturnedText {
 }
 
 /* The line under the panel's box. */
-const footLine = () => screen.getByRole('complementary', { name: 'Coordinator' }).querySelector('footer [role="status"]:last-child');
+const footLine = () => screen.getByRole('region', { name: 'Coordinator' }).querySelector('footer [role="status"]:last-child');
+/* The coordinator runs: its chat shows its messages area, empty here. */
+const runs = async () => expect(await screen.findByText('No messages yet.')).toBeVisible();
 
 const cardTitle = () => screen.queryByRole('heading', { name: 'Start a coordinator for alpha?' });
 const startButton = () => screen.getByRole('button', { name: 'Start the coordinator' });
@@ -147,12 +148,10 @@ describe('with no coordinator', () => {
     vi.mocked(readCoordinator).mockResolvedValue(none);
     render(<CoordinatorPanel {...props} />);
     expect(await screen.findByText('No coordinator yet.')).toBeVisible();
-    expect(screen.getByRole('heading', { level: 2, name: 'Coordinator' })).toBeVisible();
     expect(cardTitle()).toBeVisible();
     expect(screen.getByText(/watches this project’s work items/)).toBeVisible();
     expect(screen.getByRole('button', { name: 'Not now' })).toBeEnabled();
     expect(screen.queryByRole('textbox', { name: /work item/i })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Open its session' })).toBeNull();
     expect(readCoordinator).toHaveBeenCalledWith('p1', expect.any(AbortSignal));
     await waitFor(() => expect(startButton()).toBeEnabled());
 
@@ -184,7 +183,9 @@ describe('with no coordinator', () => {
     expect(startCoordinator).toHaveBeenCalledExactlyOnceWith({
       request_id: expect.any(String), project_id: 'p1', pick: { model: null, effort: null, ultracode: false }, memory_level: 'normal',
     });
-    expect(await screen.findByRole('button', { name: 'Open its session' })).toHaveFocus();
+    await runs();
+    /* The coordinator runs, so focus goes to its box. */
+    expect(box()).toHaveFocus();
     expect(cardTitle()).toBeNull();
   });
 
@@ -236,7 +237,7 @@ describe('with no coordinator', () => {
     expect(host.projectChecks).toHaveBeenCalledWith({ projectId: 'p1', flowAgent: 'coordinator' });
     await userEvent.click(anyway);
     await waitFor(() => expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask7', undefined, { acknowledgedWarnings: [warning], checkContext: { projectId: 'p1', flowAgent: 'coordinator' } }));
-    expect(await screen.findByRole('button', { name: 'Open its session' })).toBeVisible();
+    await runs();
   });
 
   it('launches a held go again as recorded, with its picks frozen, and posts no second start', async () => {
@@ -276,7 +277,7 @@ describe('with no coordinator', () => {
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     vi.mocked(readCoordinator).mockResolvedValue(starting);
     act(() => storeMoved?.());
-    expect(await screen.findByText('Starting')).toBeVisible();
+    await runs();
     expect(cardTitle()).toBeNull();
     /* Desktop main ends the launch, and the sidecar ends it with it. */
     vi.mocked(readCoordinator).mockResolvedValue(none);
@@ -317,7 +318,7 @@ describe('with no coordinator', () => {
     expect(host.launch).not.toHaveBeenCalled();
   });
 
-  it('launches the go when the panel closes while the start is posted', async () => {
+  it('launches the go when the page closes while the start is posted', async () => {
     vi.mocked(readCoordinator).mockResolvedValue(none);
     let answer!: (value: CoordinatorStartAnswer) => void;
     vi.mocked(startCoordinator).mockReturnValue(new Promise(resolve => { answer = resolve; }));
@@ -325,7 +326,7 @@ describe('with no coordinator', () => {
     await waitFor(() => expect(startButton()).toBeEnabled());
     await userEvent.click(startButton());
     await waitFor(() => expect(startCoordinator).toHaveBeenCalledOnce());
-    panel.rerender(<CoordinatorPanel {...props} open={false} />);
+    panel.unmount();
     await act(async () => answer({ kind: 'started', receipt: { proposal_ask_id: 'ask7', name: 'alpha coordinator' } }));
     await waitFor(() => expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask7', undefined, { checkContext: { projectId: 'p1', flowAgent: 'coordinator' } }));
   });
@@ -341,7 +342,7 @@ describe('with no coordinator', () => {
       fireEvent.click(button);
       fireEvent.click(button);
     });
-    expect(await screen.findByRole('button', { name: 'Open its session' })).toBeVisible();
+    await runs();
     expect(startCoordinator).toHaveBeenCalledOnce();
     expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask7', undefined, { checkContext: { projectId: 'p1', flowAgent: 'coordinator' } });
   });
@@ -352,11 +353,11 @@ describe('with no coordinator', () => {
     render(<CoordinatorPanel {...props} />);
     await waitFor(() => expect(startButton()).toBeEnabled());
     await userEvent.click(startButton());
-    expect(await screen.findByRole('button', { name: 'Open its session' })).toBeVisible();
+    await runs();
     expect(host.launch).not.toHaveBeenCalled();
   });
 
-  it('dismisses the card on Not now for this opening of the panel only', async () => {
+  it('dismisses the card on Not now for this opening of the page only', async () => {
     vi.mocked(readCoordinator).mockResolvedValue(none);
     const panel = render(<CoordinatorPanel {...props} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Not now' }));
@@ -366,9 +367,8 @@ describe('with no coordinator', () => {
     expect(startButton()).toHaveFocus();
     expect(startCoordinator).not.toHaveBeenCalled();
     expect(host.launch).not.toHaveBeenCalled();
-    panel.rerender(<CoordinatorPanel {...props} open={false} />);
-    expect(screen.queryByRole('complementary')).toBeNull();
-    panel.rerender(<CoordinatorPanel {...props} />);
+    panel.unmount();
+    render(<CoordinatorPanel {...props} />);
     expect(await screen.findByRole('heading', { name: 'Start a coordinator for alpha?' })).toBeVisible();
   });
 
@@ -393,7 +393,7 @@ it("keeps an ended coordinator's replies under the start card", async () => {
 });
 
 describe('with a running coordinator', () => {
-  it('shows its project and Needs you, the agents it started, its replies and its own asks, opens its session, and closes', async () => {
+  it('shows the agents it started, its replies and its own asks, and opens its Terminal from its card', async () => {
     vi.mocked(readCoordinator).mockResolvedValue(running);
     asksState.asks = [
       ask('own', { session_id: 'coord-1', agent_name: 'alpha coordinator', summary: 'Merge the two drafts?' }),
@@ -401,10 +401,7 @@ describe('with a running coordinator', () => {
     ];
     vi.mocked(readCoordinator).mockResolvedValue({ ...running, replies: [reply], started: [started] });
     render(<CoordinatorPanel {...props} />);
-    /* Its own open ask puts Needs you in place of its state. */
-    expect(await screen.findByText('Needs you')).toBeVisible();
-    expect(screen.queryByText('Working')).toBeNull();
-    expect(screen.getByTitle('alpha')).toHaveTextContent('alpha');
+    expect(await screen.findByRole('heading', { name: 'Merge the two drafts?' })).toBeVisible();
     expect(cardTitle()).toBeNull();
     expect(screen.queryByText('No coordinator yet.')).toBeNull();
     const messages = within(screen.getByRole('list', { name: 'Messages' }));
@@ -426,10 +423,6 @@ describe('with a running coordinator', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Open Terminal' }));
     expect(openFactoryAgentTerminal).toHaveBeenCalledExactlyOnceWith('coord-1', 'p1');
     expect(openFactoryAgentPage).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole('button', { name: 'Open its session' }));
-    expect(openFactoryAgentPage).toHaveBeenCalledExactlyOnceWith('coord-1');
-    await userEvent.click(screen.getByRole('button', { name: 'Close the panel' }));
-    expect(onClose).toHaveBeenCalledOnce();
   });
 
   it("shows its own request to end with a coordinator's lines, not a work item agent's", async () => {
@@ -488,27 +481,15 @@ describe('with a running coordinator', () => {
     }));
     render(<CoordinatorPanel {...props} />);
     expect(await screen.findByRole('heading', { name: 'Anton asks: Which database?' })).toBeVisible();
-    expect(screen.getByText('Needs you')).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Postgres' }));
     /* The panel passes no source, so the sidecar records the answer as given in the tab. */
     expect(answer).toHaveBeenCalledExactlyOnceWith('anton-coord', { answers: [{ index: 0, values: ['pg'], text: null }] });
   });
 
-  it('shows its state, not Needs you, once its own ask is answered or sent', async () => {
-    vi.mocked(readCoordinator).mockResolvedValue(running);
-    asksState.asks = [
-      ask('answered', { session_id: 'coord-1', summary: 'Merge the two drafts?', state: 'answered', decision: 'allow_once' }),
-      ask('sent', { session_id: 'coord-1', summary: 'Which goes first?', sent_at: '2026-12-04T11:06:00Z' }),
-    ];
-    render(<CoordinatorPanel {...props} />);
-    expect(await screen.findByText('Working')).toBeVisible();
-    expect(screen.queryByText('Needs you')).toBeNull();
-  });
-
   it('runs no launch checks, memory reading or project read while it runs, and reads again when the store moves', async () => {
     vi.mocked(readCoordinator).mockResolvedValue(running);
     render(<CoordinatorPanel {...props} />);
-    expect(await screen.findByText('Working')).toBeVisible();
+    await runs();
     expect(host.preflight).not.toHaveBeenCalled();
     expect(host.readMemory).not.toHaveBeenCalled();
     expect(fetchProject).not.toHaveBeenCalled();
@@ -524,7 +505,6 @@ describe('with a running coordinator', () => {
     queue.bridge.type.mockResolvedValue({ kind: 'typed', id: REC, agentName: 'alpha coordinator', state: 'next_step' });
     renderWith(queue);
     expect(await screen.findByText('No messages yet.')).toBeVisible();
-    expect(screen.getByText('Working')).toBeVisible();
     expect(screen.queryByRole('note')).toBeNull();
     await userEvent.type(box(), 'What is blocked?');
     await userEvent.click(send());
@@ -814,7 +794,7 @@ describe('with a running coordinator', () => {
     };
     vi.mocked(readCoordinator).mockResolvedValue(running);
     render(<HubUsageContext.Provider value={hubUsage}><CoordinatorPanel {...props} /></HubUsageContext.Provider>);
-    expect(await screen.findByText('Working')).toBeVisible();
+    await runs();
     expect(box()).toBeInTheDocument();
     /* Neither the bar's title nor its announcement region. */
     expect(screen.queryAllByText(/of your free allowance left/)).toEqual([]);
@@ -837,17 +817,16 @@ it('shows a failed load with Retry and no start card, then loads on Retry', asyn
   expect(screen.queryByRole('button', { name: 'Start the coordinator' })).toBeNull();
   await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
   /* Retry goes with the error, so focus stays on the panel. */
-  expect(screen.getByRole('complementary', { name: 'Coordinator' })).toHaveFocus();
+  expect(screen.getByRole('region', { name: 'Coordinator' })).toHaveFocus();
   expect(await screen.findByRole('heading', { name: 'Start a coordinator for alpha?' })).toBeVisible();
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
-it('shows a running coordinator after Retry, with its state and session, and no start card', async () => {
+it('shows a running coordinator after Retry, with no start card', async () => {
   vi.mocked(readCoordinator).mockRejectedValueOnce(new Error('500')).mockResolvedValue(running);
   render(<CoordinatorPanel {...props} />);
   await userEvent.click(await screen.findByRole('button', { name: 'Retry' }));
-  expect(await screen.findByText('Working')).toBeVisible();
-  expect(screen.getByRole('button', { name: 'Open its session' })).toBeVisible();
+  await runs();
   expect(cardTitle()).toBeNull();
   expect(screen.queryByRole('button', { name: 'Start the coordinator' })).toBeNull();
   expect(host.preflight).not.toHaveBeenCalled();
@@ -875,11 +854,11 @@ it('keeps its content while reconnecting, holds Send and Start, and reads again 
   asksState.error = false;
   panel.rerender(<CoordinatorPanel {...props} />);
   act(() => storeMoved?.());
-  expect(await screen.findByText('Working')).toBeVisible();
+  await runs();
   expect(screen.queryByText('Reconnecting…')).toBeNull();
 
   panel.rerender(<CoordinatorPanel {...props} serverOnline={false} />);
   expect(screen.getByText('Reconnecting…')).toBeVisible();
-  expect(screen.getByText('Working')).toBeVisible();
+  expect(screen.getByText('No messages yet.')).toBeVisible();
   expect(send()).toBeDisabled();
 });

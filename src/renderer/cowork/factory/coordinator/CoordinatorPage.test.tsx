@@ -1,0 +1,178 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { FactoryMemoryReading } from '../../../../shared/factory-launch';
+import { agent, minutesAgo, NOW, snapshot } from '../inbox/inboxFixtures';
+import type { InboxAgent } from '../inbox/inboxModel';
+import type { WorkspaceRoute } from '../workspace/workspaceModel';
+import { CoordinatorPage, coordinatorOf, type CoordinatorPageProps } from './CoordinatorPage';
+import { harnessLine } from './LoadCard';
+
+const memory = vi.hoisted(() => ({ reading: null as FactoryMemoryReading | null }));
+vi.mock('../useFactoryMemorySample', () => ({ useFactoryMemorySample: () => memory.reading }));
+/* The Chat and the Terminal have their own suites (CoordinatorPanel.test.tsx,
+   FactoryAgentTab's); here they say only what they were given. */
+vi.mock('./CoordinatorPanel', () => ({
+  CoordinatorPanel: ({ projectName }: { projectName: string }) => <p>Chat for {projectName}</p>,
+}));
+const terminal = vi.hoisted(() => ({ props: [] as Record<string, unknown>[] }));
+vi.mock('../agent/FactoryAgentTab', () => ({
+  FactoryAgentTab: (props: Record<string, unknown>) => {
+    terminal.props.push(props);
+    return <p>Terminal of {String(props.sessionId)}</p>;
+  },
+}));
+
+const coordinator = (fields: Partial<InboxAgent> = {}) => agent('coord', null, {
+  name: 'coordinator', flow_agent: 'coordinator', group: 'needs_you', state: 'needs_you', line_code: 'needs_you',
+  launched_at: minutesAgo(160), ...fields,
+});
+/* R6-Coordinator-Load's numbers: two Claude Code agents waiting on you, two
+   Codex agents working, two idle Anton agents, and the coordinator. */
+const board = (lead: InboxAgent = coordinator()) => [
+  lead,
+  agent('n1', 'w1', { group: 'needs_you', state: 'needs_you' }),
+  agent('n2', 'w2', { group: 'needs_you', state: 'needs_you' }),
+  agent('c1', 'w1', { harness: 'codex_engine' }),
+  agent('c2', 'w3', { harness: 'codex_engine' }),
+  agent('a1', 'w1', { harness: 'anton', group: 'idle', state: 'idle' }),
+  agent('a2', 'w2', { harness: 'anton', group: 'idle', state: 'idle' }),
+];
+
+function page(props: Partial<CoordinatorPageProps> & { rows?: InboxAgent[] } = {}) {
+  const { rows = board(), ...rest } = props;
+  const load = { snapshot: snapshot({ sessions: rows }), loading: false, failed: false, stale: false, retry: vi.fn() };
+  const all: CoordinatorPageProps = {
+    route: { kind: 'coordinator', projectId: 'p1' }, projectId: 'p1', projectName: 'general', storeKey: 'account', serverOnline: true,
+    inbox: { load, latest: [], asks: [], answer: vi.fn() } as unknown as CoordinatorPageProps['inbox'],
+    models: undefined, active: true, focused: true, onOpenHarness: vi.fn(), onBack: vi.fn(), onOutcome: vi.fn(), ...rest,
+  };
+  return { ...render(<CoordinatorPage {...all} />), props: all };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+  memory.reading = { level: 'normal', swap: '' };
+  terminal.props = [];
+});
+afterEach(() => { vi.useRealTimers(); });
+
+describe("the coordinator's page", () => {
+  it('names the coordinator, its project and its state once, with no effort chip in the title row', () => {
+    page();
+    const title = screen.getByRole('heading', { level: 1, name: 'Coordinator' }).parentElement!;
+    expect(title).toHaveTextContent(/^CoordinatorgeneralNeeds you$/);
+    expect(within(title).getByRole('status')).toHaveTextContent('Needs you');
+    expect(title.querySelector('.factory-dot')).toHaveAttribute('data-state', 'needs_you');
+  });
+
+  it('opens on Chat, shows the Terminal pill for a coordinator with a terminal, and keeps the Terminal alone in it', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    page();
+    expect(screen.getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('Chat for general')).toBeVisible();
+    await user.click(screen.getByRole('tab', { name: 'Terminal' }));
+    expect(screen.getByText('Terminal of coord')).toBeVisible();
+    expect(terminal.props.at(-1)).toMatchObject({ sessionId: 'coord', terminalAlone: true, section: 'terminal', active: true });
+  });
+
+  it('opens on Terminal for a Terminal open, and a later open picks its own section', () => {
+    const view = page({ route: { kind: 'coordinator', projectId: 'p1', section: 'terminal' } });
+    expect(screen.getByRole('tab', { name: 'Terminal' })).toHaveAttribute('aria-selected', 'true');
+    const props = view.props;
+    const chat: WorkspaceRoute = { kind: 'coordinator', projectId: 'p1', section: 'chat' };
+    view.rerender(<CoordinatorPage {...props} route={chat} />);
+    expect(screen.getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('offers no Terminal pill for a coordinator with no terminal, such as an Anton one, or before one runs', () => {
+    const view = page({ rows: board(coordinator({ harness: 'anton' })) });
+    expect(screen.queryByRole('tab', { name: 'Terminal' })).toBeNull();
+    view.unmount();
+    page({ rows: board().slice(1) });
+    expect(screen.queryByRole('tab', { name: 'Terminal' })).toBeNull();
+    expect(screen.getByText('Chat for general')).toBeVisible();
+  });
+
+  it("lists its properties: project, harness and model, effort, and how long it's been open", () => {
+    page();
+    const properties = screen.getByRole('region', { name: 'Properties' });
+    expect(properties).toHaveTextContent('ProjectgeneralHarnessClaude Code · Opus 5.5Effort');
+    expect(properties).toHaveTextContent('High');
+    expect(properties).toHaveTextContent('Open for2 h 40 min');
+  });
+
+  it('hides and shows its right panel from the pills row', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    page();
+    const toggle = screen.getByRole('button', { name: 'Hide details' });
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await user.click(toggle);
+    expect(screen.queryByRole('complementary', { name: 'Details' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Show details' })).toHaveAttribute('aria-pressed', 'false');
+  });
+});
+
+describe('the Load card', () => {
+  it('counts the agents that run, those waiting on you, and a line per harness, never the coordinator or idle agents', () => {
+    page();
+    const card = screen.getByRole('region', { name: 'Load' });
+    expect(within(card).getByText('4 agents running')).toBeVisible();
+    expect(within(card).getByText('2 waiting on you')).toBeVisible();
+    expect(within(card).getAllByRole('listitem').map(line => line.textContent)).toEqual([
+      'Claude Code: 2 running, both waiting on you', 'Codex: 2 running',
+    ]);
+    expect(card).not.toHaveTextContent(/Anton|on this Mac/);
+  });
+
+  it('opens the Agents list filtered to a harness from its line', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const { props } = page();
+    await user.click(screen.getByRole('button', { name: /^Codex: 2 running\. Show these agents/ }));
+    expect(props.onOpenHarness).toHaveBeenCalledExactlyOnceWith('codex_engine');
+  });
+
+  it("lists the user's own Codex sign-in only while it runs an agent, and says none run on a quiet harness", () => {
+    page({ rows: [coordinator(), agent('t1', 'w1', { harness: 'codex_tab' })] });
+    expect(screen.getAllByRole('listitem').map(line => line.textContent)).toEqual([
+      'Claude Code: none running', 'Codex: none running', 'Codex · your sign-in: 1 running',
+    ]);
+    expect(screen.getByText('1 agent running')).toBeVisible();
+    expect(screen.queryByText(/waiting on you/)).toBeNull();
+  });
+
+  it('names memory pressure with its three-step meter, and leaves it out with no reading', () => {
+    memory.reading = { level: 'warning', swap: '' };
+    const view = page();
+    const line = screen.getByText('Memory pressure: warning').parentElement!;
+    expect(line.querySelectorAll('.factory-load__meter i')).toHaveLength(3);
+    expect(line.querySelectorAll('.factory-load__step--filled')).toHaveLength(2);
+    view.unmount();
+    memory.reading = null;
+    page();
+    expect(screen.queryByText(/Memory pressure/)).toBeNull();
+  });
+
+  it('words each harness line by how many of its agents wait on you', () => {
+    const t = (key: string, vars?: Record<string, unknown>) => `${key.split('.').pop()}${vars ? JSON.stringify(vars) : ''}`;
+    const line = (running: number, waiting: number) => harnessLine(t, { harness: 'claude_code', running, waiting });
+    expect(line(0, 0)).toBe('none');
+    expect(line(3, 0)).toBe('running{"count":3}');
+    expect(line(3, 1)).toBe('someWaiting{"count":3,"waiting":1}');
+    expect(line(1, 1)).toBe('oneWaiting');
+    expect(line(2, 2)).toBe('bothWaiting');
+    expect(line(3, 3)).toBe('allWaiting{"count":3}');
+  });
+});
+
+describe("a project's coordinator", () => {
+  it('is the one that runs, or the newest that ended, and never another project\'s', () => {
+    const ended = coordinator({ session_id: 'old', group: 'ended', state: 'done', launched_at: minutesAgo(10) });
+    const runs = coordinator({ session_id: 'now', group: 'working', state: 'working', launched_at: minutesAgo(300) });
+    const other = coordinator({ session_id: 'other', project_id: 'p2', group: 'working' });
+    expect(coordinatorOf([ended, other, runs], 'p1')?.session_id).toBe('now');
+    expect(coordinatorOf([ended, other], 'p1')?.session_id).toBe('old');
+    expect(coordinatorOf([other], 'p1')).toBeUndefined();
+  });
+});

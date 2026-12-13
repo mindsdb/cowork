@@ -137,7 +137,7 @@ function CoordinatorChat({ storeKey, projectId, projectName, serverOnline, model
   const [starting, setStarting] = useState(false);
   /* The start whose answer hasn't come, sent again with its request_id. */
   const pending = useRef<FactoryCoordinatorStartRequest | null>(null);
-  /* A click in this panel started the coordinator, so focus may follow it. */
+  /* A click in this chat started the coordinator, so focus may follow it. */
   const startedHere = useRef(false);
   const panel = useRef<HTMLDivElement>(null);
   const reconnecting = !serverOnline || streamDown;
@@ -227,7 +227,10 @@ function CoordinatorChat({ storeKey, projectId, projectName, serverOnline, model
   useLayoutEffect(() => {
     if (!sessionId || !startedHere.current) return;
     startedHere.current = false;
-    if (focusLost()) panel.current?.focus();
+    if (!focusLost()) return;
+    /* The coordinator runs now, so focus goes to its box. */
+    const field = panel.current?.querySelector<HTMLElement>('footer textarea');
+    (field ?? panel.current)?.focus();
   }, [sessionId]);
 
   /* `startPick` is the go's: a held go's picks stay frozen, so the panel's picks are its. */
@@ -282,7 +285,7 @@ function CoordinatorChat({ storeKey, projectId, projectName, serverOnline, model
   const ownAsks = session ? asks.filter(ask => ask.session_id === session.session_id) : [];
   const showReconnecting = reconnecting && view.load.status !== 'failed';
 
-  return <div ref={panel} tabIndex={-1} className="flex h-full min-h-0 flex-col focus:outline-none">
+  return <div ref={panel} tabIndex={-1} role="region" aria-label={agent} className="flex h-full min-h-0 flex-col focus:outline-none">
     {/* Mounted throughout, so a screen reader hears the line when it comes. */}
     <div role="status" className={showReconnecting
       ? 'flex flex-col items-start gap-1.5 border-b border-t-0 border-x-0 border-solid border-line px-4 py-2 text-sm' : undefined}>
