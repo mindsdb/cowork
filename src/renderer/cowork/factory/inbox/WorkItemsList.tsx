@@ -92,7 +92,7 @@ function RowTime({ entry, now }: { entry: InboxEntry; now: number }) {
 function PrChip({ prs }: { prs: InboxWorkItem['prs'] }) {
   const { t } = useTranslation('factoryInbox');
   const numbers = formatList(prs.map(pr => '#' + pr.number));
-  return <Chip lead={<ChipIcon icon={GitPullRequest} />}>
+  return <Chip className="factory-work-pr" lead={<ChipIcon icon={GitPullRequest} />}>
     <span aria-hidden="true">{prs.length === 1 ? t('row.pr', { number: prs[0].number }) : t('row.prs', { count: prs.length })}</span>
     <span className="sr-only">{t('row.prsLabel', { count: prs.length, numbers })}</span>
   </Chip>;

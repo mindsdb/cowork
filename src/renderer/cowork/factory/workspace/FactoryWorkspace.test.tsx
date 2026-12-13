@@ -129,7 +129,7 @@ describe('FactoryWorkspace', () => {
     render(<Workspace />);
     press(document.body, '\\');
     expect(breadcrumbs()).toHaveLength(2);
-    expect(breadcrumbs()[1]).toHaveTextContent('Work items');
+    expect(breadcrumbs()[1]).toHaveTextContent('Inbox');
     expect(screen.queryByRole('button', { name: 'Split to the right' })).toBeNull();
     press(screen.getByRole('textbox', { name: 'inbox' }), '2');
     expect(breadcrumbs()[1]).toHaveTextContent('Agents');
@@ -154,7 +154,7 @@ describe('FactoryWorkspace', () => {
     press(screen.getByRole('textbox', { name: 'inbox' }), '2');
     expect(breadcrumbs()[1]).toHaveTextContent('Agents');
     press(document.body, '[');
-    expect(breadcrumbs()[1]).toHaveTextContent('Work items');
+    expect(breadcrumbs()[1]).toHaveTextContent('Inbox');
     expect(breadcrumbs()[0]).toHaveTextContent('Fix login');
     press(document.body, ']');
     expect(breadcrumbs()[1]).toHaveTextContent('Agents');
@@ -261,7 +261,7 @@ describe('FactoryWorkspace', () => {
     for (const key of ['1', 'b', '\\']) expect(press(shell, key)).toBe(false);
     expect(toggle).toHaveBeenCalledOnce();
     expect(shellKey).not.toHaveBeenCalled();
-    expect(breadcrumbs().map(crumb => crumb.textContent)).toEqual(['Work items', 'Work items']);
+    expect(breadcrumbs().map(crumb => crumb.textContent)).toEqual(['Inbox', 'Inbox']);
     expect(press(shell, '+')).toBe(true);
     fireEvent.keyDown(shell, { key: 'a' });
     expect(shellKey).toHaveBeenCalledTimes(2);

@@ -127,7 +127,7 @@ export function FactoryWorkspace({ panes, renderRoute, describeRoute, keysActive
   const split = layout.panes.length > 1;
   const resize = panes.resize;
   const resizeSplit = useCallback((percent: number) => resize(percent / 100), [resize]);
-  const rowTitle = (row: FactoryPage) => row === 'inbox' ? t('workItems', { ns: 'factoryInbox' }) : labels[row];
+  const rowTitle = (row: FactoryPage) => labels[row];
   const title = (route: WorkspaceRoute) => {
     const name = describeRoute?.(route)?.title ?? route.title;
     if (name) return name;

@@ -153,3 +153,38 @@ export function askCardHeading(ask: FactoryAsk, agent: SessionCloseAgent | undef
   const { next, question } = askHeadings(ask, t);
   return next ?? question;
 }
+
+/* A summary's `TLDR;` line, the way agents open a hand-off. The label ends
+   where a letter or digit can't follow it, so "TLDRs" is a word, not a label. */
+const TLDR_LINE = /^(?:[*_]{1,2})?TLDR(?![a-z0-9])(?:[*_]{1,2})?[;:]?(?:[*_]{1,2})?\s*/i;
+/* Inline Markdown a one-line row reads as plain text: links keep their
+   words, emphasis loses its marks, and a heading or list loses its marker. */
+const LINK = /!?\[([^\]]*)\]\([^)]*\)/g;
+const EMPHASIS = /(\*\*|\*|~~)(?=\S)([^\n]*?\S)\1/g;
+/* Underscores mark emphasis only at a word's edge, so snake_case keeps them. */
+const UNDERSCORE_EMPHASIS = /(?<!\w)(__|_)(?=\S)([^\n]*?\S)\1(?!\w)/g;
+const BLOCK_MARK = /^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/;
+
+/**
+ * What a row says an ask asks, in one line: the summary's `TLDR;` line
+ * without its label, else its first line that holds words, as plain text
+ * with each `code` span kept apart, so the row draws it as code.
+ */
+export function oneLineParts(text: string): { text: string; code: boolean }[] {
+  const lines = text.split(/\r\n|\r|\n/).map(line => line.trim()).filter(Boolean);
+  const tldr = lines.find(line => TLDR_LINE.test(line));
+  const line = (tldr ? tldr.replace(TLDR_LINE, '') : lines[0] ?? '').replace(BLOCK_MARK, '');
+  return line.split(/(`[^`]+`)/).filter(Boolean).map(part => part.startsWith('`') && part.endsWith('`') && part.length > 1
+    ? { text: part.slice(1, -1), code: true }
+    : { text: part.replace(LINK, '$1').replace(EMPHASIS, '$2').replace(UNDERSCORE_EMPHASIS, '$2'), code: false });
+}
+
+/** The one line as nodes, each `code` span as code. */
+export function oneLine(text: string): ReactNode {
+  return oneLineParts(text).map((part, index) => part.code ? <code key={index}>{part.text}</code> : <Fragment key={index}>{part.text}</Fragment>);
+}
+
+/** The one line as plain text, for a title or an accessible name. */
+export function oneLineText(text: string): string {
+  return oneLineParts(text).map(part => part.text).join('');
+}

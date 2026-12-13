@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { openDetails } from '../asks/askRowsTesting';
 import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -165,6 +166,8 @@ describe('the side bar', () => {
     await userEvent.click(start);
     await waitFor(() => expect(launch).toHaveBeenCalledOnce());
     await act(async () => refuse());
+    /* The agent tab shows the failed Start as an error row, and Details holds its log and Retry. */
+    if (surface === 'agent tab') await openDetails(/^Error/);
     expect(await screen.findByText('Checkout needs attention.')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled();
   });
@@ -458,9 +461,10 @@ describe('the side bar', () => {
     await openStream();
     const needsYou = await screen.findByRole('list', { name: 'Needs you' });
     await userEvent.click(within(needsYou).getByRole('button', { name: /A asks/ }));
+    const details = await openDetails();
     expect(await screen.findByText('src/auth.ts')).toBeVisible();
     expect(screen.getByText('auth')).toBeVisible();
-    expect(within(document.querySelector<HTMLElement>('[data-factory-ask="merge/12"]')!).getByText(/(^|· )A asks$/)).toBeVisible();
+    expect(details.getByText(/(^|· )A asks$/)).toBeVisible();
     expect(screen.getByText(/<<<<<<< HEAD/)).toHaveTextContent('left ======= right');
     const choice = screen.getByRole('button', { name: 'part b' });
     await waitFor(() => expect(choice).toBeEnabled());
@@ -488,6 +492,7 @@ describe('the side bar', () => {
     await openStream();
     const needsYou = await screen.findByRole('list', { name: 'Needs you' });
     await userEvent.click(within(needsYou).getByRole('button', { name: /A asks/ }));
+    await openDetails();
     const choice = await screen.findByRole('button', { name: 'Postgres' });
     await waitFor(() => expect(choice).toBeEnabled());
     await userEvent.click(choice);
@@ -641,7 +646,7 @@ describe('the side bar', () => {
       expect(screen.getByRole('tablist', { name: 'Work items' })).toBeVisible();
     } else {
       expect(onOpen).toHaveBeenCalledExactlyOnceWith({ kind: 'item', id: workItemUuid(2), notification: target });
-      expect(await screen.findByRole('heading', { name: 'Run this check?' })).toBeVisible();
+      expect(await screen.findByRole('group', { name: /Run this check\?$/ })).toBeVisible();
     }
   });
 
@@ -678,7 +683,7 @@ describe('the side bar', () => {
     render(<Window target={target} />);
     await openStream();
     fireEvent.click(screen.getByRole('button', { name: 'Notification' }));
-    expect(await screen.findByRole('heading', { name: 'Run this check?' })).toBeVisible();
+    expect(await screen.findByRole('group', { name: /Run this check\?$/ })).toBeVisible();
     vi.mocked(authFetch).mockClear();
     await act(async () => { window.dispatchEvent(new Event('focus')); });
     const snapshots = vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).endsWith('/factory/state'));
@@ -1185,14 +1190,14 @@ describe('Work items and the work item page', () => {
     render(<Window />);
     await openStream();
     const page = await openFirstItem();
-    expect(await page.findByText('touch probe.txt')).toBeVisible();
+    const row = await page.findByRole('group', { name: /touch probe\.txt/ });
     expect(page.queryByText('Another work item')).toBeNull();
     expect(page.queryByText('Another project')).toBeNull();
-    await userEvent.click(page.getByRole('button', { name: label }));
+    await userEvent.click(within(row).getByRole('button', { name: label }));
     expect(fetch).toHaveBeenCalledWith('http://localhost/api/v1/factory/asks/ask-a/answer', expect.objectContaining({
       method: 'POST', body: JSON.stringify({ decision, rule: null }),
     }));
-    expect(await page.findByText(/· Sent$/)).toBeVisible();
+    expect(await within(row).findByText('Sent')).toBeVisible();
     await frame({ ...state, as_of_seq: 41, open_asks: [] }, 'ask.answered', {
       ask_id: 'ask-a', opened_seq: 37, answered_in: 'inbox', decision,
     });
@@ -1215,17 +1220,17 @@ describe('Work items and the work item page', () => {
     render(<Window />);
     await openStream();
     const page = await openFirstItem();
-    expect(await page.findByRole('heading', { name: proposal.summary })).toBeVisible();
+    expect(await page.findByRole('group', { name: /Start the first agent$/ })).toBeVisible();
     const reads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => url.endsWith('/factory/state')).length;
     const prior = reads();
     const permission = commandAsk();
     await frame({ ...state, as_of_seq: 41, open_asks: [proposal, question, permission] }, 'ask.opened', permission);
-    expect(await page.findByText('touch probe.txt')).toBeVisible();
+    expect(await page.findByRole('group', { name: /touch probe\.txt/ })).toBeVisible();
     expect(page.getByRole('button', { name: 'Open Terminal' })).toBeEnabled();
-    expect(page.getByRole('button', { name: 'Run tests' })).toBeEnabled();
-    expect(page.getByRole('heading', { name: proposal.summary })).toBeVisible();
+    expect(page.getByRole('group', { name: /Start the first agent$/ })).toBeVisible();
     expect(reads()).toBe(prior + 1);
     expect(Stream.instances).toHaveLength(1);
+    expect((await openDetails(/Which task comes first\?$/)).getByRole('button', { name: 'Run tests' })).toBeEnabled();
   });
 
   it('keeps a Terminal receipt while another route is open and shares one snapshot read per ask event', async () => {
@@ -1295,7 +1300,7 @@ describe('Work items and the work item page', () => {
     render(<Window />);
     await openStream();
     const page = await openFirstItem();
-    expect(await page.findByText('Which branch?')).toBeVisible();
+    expect(await page.findByRole('group', { name: /Which branch\?$/ })).toBeVisible();
     expect(page.getByRole('button', { name: 'Open Terminal' })).toBeEnabled();
     expect(page.queryByRole('button', { name: 'Send answer' })).toBeNull();
     expect(page.queryByRole('button', { name: 'Allow once' })).toBeNull();
@@ -1376,10 +1381,11 @@ describe('Work items and the work item page', () => {
     expect(main.getByRole('button', { name: 'Answer · Anton · GPT-6.1 Sol · Idle' })).toBeVisible();
   });
 
-  it('opens the page from a row, shows the same page on a second click, and lays out its chips, description, agents and folded Details', async () => {
+  it('opens the page from a row, shows the same page on a second click, and lays out its chips, rows, description, agents and folded Details', async () => {
     state = fourGroups();
     state.work_items[1] = workItem(2, { title: 'B runs', session_ids: ['b1', 'b2', 'b3', 'b4'], priority: 2, notes_page_id: 'note-2',
       work_kind: 'feature' });
+    state.open_asks = [ask('b4-permission', { session_id: 'b4', work_item_id: workItemUuid(2), opened_seq: 41, harness: 'claude_code' })];
     state.sessions.push(agent('b2', workItemUuid(2), { name: 'review-2', flow_agent: 'review', state: 'idle', group: 'idle' }),
       agent('b3', workItemUuid(2), { name: 'debug-2', flow_agent: 'debug', state: 'done', group: 'ended',
         pick: { model: 'Opus 5.5', effort: 'xhigh', ultracode: true } }),
@@ -1397,8 +1403,14 @@ describe('Work items and the work item page', () => {
     expect(within(main).getByRole('button', { name: 'High' })).toBeVisible();
     expect(within(main).getByRole('button', { name: 'Set due date' })).toBeVisible();
     expect(within(main).getByText('Feature · Engineering')).toBeVisible();
-    expect(within(main).getByRole('region', { name: 'Description' })).toBeVisible();
+    const description = within(main).getByRole('region', { name: 'Description' });
+    expect(description).toBeVisible();
     expect(within(main).getByRole('heading', { name: 'Description' })).toHaveClass('sr-only');
+    /* The open asks sit under the chips, above the description. */
+    const rows = within(main).getByRole('region', { name: '1 waiting on you' });
+    expect(within(rows).getByRole('group', { name: /Run npm test\?$/ })).toBeVisible();
+    expect(within(main).getByRole('button', { name: 'Set due date' }).compareDocumentPosition(rows) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(rows.compareDocumentPosition(description) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const agentsToggle = within(main).getByRole('button', { name: /^Agents/ });
     expect(agentsToggle).toHaveTextContent('Agents4');
     expect(agentsToggle).toHaveAttribute('aria-expanded', 'true');
@@ -1415,7 +1427,7 @@ describe('Work items and the work item page', () => {
       'Debug · Claude Code · Opus 5.5 · Xhigh · Ultracode · Done',
       'Build · Claude Code · Opus 5.5 · High · Needs you',
     ]);
-    const details = within(main).getByRole('button', { name: /^Details/ });
+    const details = within(main).getByRole('button', { name: /^Details ?ticket/ });
     expect(details).toHaveTextContent('Detailsticket, branch, PRs, created');
     expect(details).toHaveAttribute('aria-expanded', 'false');
     await userEvent.click(details);
@@ -1424,7 +1436,8 @@ describe('Work items and the work item page', () => {
     for (const gone of ['Priority', 'Due date', 'Kind of work', 'Project', 'Agents']) {
       expect(within(fields).queryByText(gone)).toBeNull();
     }
-    for (const empty of ['Branch', 'Sources', 'Repositories', 'Parts', 'PRs and CI', 'Open asks', 'Combined from']) {
+    expect(within(fields).getByText('Open asks')).toBeVisible();
+    for (const empty of ['Branch', 'Sources', 'Repositories', 'Parts', 'PRs and CI', 'Combined from']) {
       expect(within(fields).queryByText(empty)).toBeNull();
     }
     await userEvent.click(within(screen.getByRole('navigation', { name: 'Test sidebar' })).getByRole('button', { name: 'Inbox' }));
@@ -1460,14 +1473,15 @@ it.each([
   await userEvent.click(row!);
   const main = screen.getByRole('main');
   expect(within(main).getByRole('heading', { name: 'B runs' })).toBeVisible();
-  const tray = within(await within(main).findByRole('region', { name: 'Build · End agent' }));
-  expect(tray.getByRole('heading', { name: 'End Build?' })).toBeVisible();
-  expect(await tray.findByText('build-2 is mid-turn.')).toBeVisible();
-  expect(tray.getByRole('button', { name: 'End agent' })).toBeVisible();
-  expect(tray.getByRole('button', { name: 'Cancel' })).toBeVisible();
+  const endRow = within(await within(main).findByRole('group', { name: /End Build\?$/ }));
+  expect(endRow.getByRole('button', { name: 'End agent' })).toBeVisible();
+  expect(endRow.getByRole('button', { name: 'Cancel' })).toBeVisible();
   /* The same read brought a1's request, which stays on A asks' page. */
-  expect(within(main).getAllByRole('region', { name: / · End agent$/ })).toHaveLength(1);
-  expect(within(main).queryByRole('heading', { name: 'End Review?' })).toBeNull();
+  expect(within(main).getAllByRole('group', { name: /End \w+\?$/ })).toHaveLength(1);
+  expect(within(main).queryByRole('group', { name: /End Review\?/ })).toBeNull();
+  const details = await openDetails(/End Build\?$/);
+  expect(details.getByRole('heading', { name: 'End Build?' })).toBeVisible();
+  expect(await details.findByText('build-2 is mid-turn.')).toBeVisible();
 });
 
 it("opens the work item's page from its title in a Library page's byline", async () => {

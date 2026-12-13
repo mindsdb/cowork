@@ -26,14 +26,16 @@ const START_AGAIN_REFUSALS: Partial<Record<ResumeFailure, string>> = {
    the two notes about this Terminal, on hover or focus, and a click or a key
    opens them too, so a click never closes what it should show. The page puts
    it above the agent's open cards. A Codex tab's own lines sit in its
-   Terminal (HostedAgentTerminal). */
+   Terminal (HostedAgentTerminal). The line keeps to one line and ends with …
+   when it is longer, with the info button at its end; hover shows it whole. */
 export function HostedAgentLine({ agent, branch }: { agent: HostedAgentInfo; branch?: string | null }) {
   const { t } = useTranslation('factory');
   const notesId = useId();
   const [aboutOpen, setAboutOpen] = useState(false);
   const notes = `${t('agent.backgroundOff')} ${t('agent.messagesUnchecked')}`;
+  const line = `${agentTopLine(agent, t)} · ${agentFolderLine(agent, homeDir, writesCode(agent.flowAgent) ? branch : null)}`;
   return <p className="factory-agent__line">
-    {agentTopLine(agent, t)} · <span>{agentFolderLine(agent, homeDir, writesCode(agent.flowAgent) ? branch : null)}</span>
+    <span className="factory-agent__line-text" title={line}>{line}</span>
     <Tooltip content={notes} open={aboutOpen} onOpenChange={setAboutOpen} closeOnClick={false}>
       <button type="button" className="factory-agent__about" aria-label={t('agent.aboutTerminal')} aria-describedby={notesId}
         aria-expanded={aboutOpen} onClick={() => setAboutOpen(true)}>
