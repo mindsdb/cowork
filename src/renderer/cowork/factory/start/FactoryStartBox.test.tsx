@@ -1766,6 +1766,23 @@ describe('the Start box and the project’s coordinator', () => {
     expect(openCoordinator).toHaveBeenCalledExactlyOnceWith(alpha.id);
   });
 
+  it('drops the line that says the coordinator didn’t start when the user starts another work item', async () => {
+    coordinatorOn(null);
+    vi.mocked(startCoordinator).mockRejectedValue(new Error('refused'));
+    host.launch.mockImplementation(async (askId: string) => {
+      if (askId === 'ask12') status = { ...status, state: 'used', session_id: 's12' };
+      return { ok: false, refusal: { code: 'go_refused', go: 'go_used' } };
+    });
+    render(<FactoryStartBox {...props} />);
+    await fill('Fix the flaky login test');
+    await screen.findByText(starts);
+    await userEvent.click(start());
+    expect(await screen.findByRole('status')).toHaveTextContent(missed);
+    fireEvent.click(await screen.findByRole('button', { name: 'Start another work item' }));
+    await waitFor(() => expect(description()).toHaveValue(''));
+    expect(screen.queryByText(/didn’t start\./)).toBeNull();
+  });
+
   it('treats a coordinator another start began first as running', async () => {
     coordinatorOn(null);
     vi.mocked(startCoordinator).mockResolvedValue({ kind: 'running' });

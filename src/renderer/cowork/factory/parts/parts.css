@@ -16,17 +16,20 @@ body {
   /* The Ultracode and Ultra text: the accent mixed toward the ink, as
      AgentRow's progress line mixes it, so it reads on a light surface. */
   --factory-ultracode-ink: color-mix(in srgb, var(--accent) 65%, var(--ink));
+  /* A text link in a Factory line, such as the Start box's "Open its panel to start it." */
+  --factory-link-ink: var(--accent);
   /* A chip's hover border: the strong line pushed toward the ink. */
   --factory-line-hover: color-mix(in srgb, var(--line-2) 85%, var(--ink));
 }
 
-/* The boards draw these four in Normal Dark with exact values that no token
+/* The boards draw these five in Normal Dark with exact values that no token
    holds. Every other dark look, 8-Bit, Custom or a brand's, keeps the mixes
    above, so its own accent and surfaces reach the parts. */
 body[data-skin="normal"][data-theme="dark"] {
   --factory-ink-idle: #5A6A8A;
   --factory-group-fill: #0F1C2C;
   --factory-ultracode-ink: #67E8F9;
+  --factory-link-ink: #67E8F9;
   --factory-line-hover: #3A4A66;
 }
 

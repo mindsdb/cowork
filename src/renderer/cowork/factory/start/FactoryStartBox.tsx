@@ -303,7 +303,10 @@ function StartDraftForm({
         return;
       }
     }
-    if (attempt === interaction.current && current.current === before) resetDraft(before.projectId);
+    if (attempt === interaction.current && current.current === before) {
+      setCoordinatorMissed(null);
+      resetDraft(before.projectId);
+    }
   }
 
   function edit(changes: Partial<Pick<StartDraft, 'text' | 'kind' | 'projectId' | 'pick'>>) {
