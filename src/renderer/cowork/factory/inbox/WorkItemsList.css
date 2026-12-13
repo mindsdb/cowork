@@ -100,11 +100,21 @@
   border-radius: 4px;
 }
 
-/* In a narrow pane the due column gives up its room, then the step chip,
-   so the title, the kind and the time stay. */
-@container (max-width: 760px) {
+/* The rule count stays whole: the title gives up its room first. */
+.factory-work-row .factory-row__context { flex: 1 0 auto; }
+
+/* In a narrow pane the chips give up their room so the title keeps about
+   200px: first the due column, then the step chip, the kind and the PR chip.
+   The asks chip and the time stay. */
+@container (max-width: 900px) {
   .factory-work-row .factory-row__due { display: none; }
 }
-@container (max-width: 600px) {
+@container (max-width: 760px) {
   .factory-work-row .factory-work-step { display: none; }
+}
+@container (max-width: 640px) {
+  .factory-work-row .factory-kind-chip { display: none; }
+}
+@container (max-width: 520px) {
+  .factory-work-row .factory-work-pr { display: none; }
 }
