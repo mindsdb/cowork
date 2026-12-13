@@ -8,7 +8,7 @@ export interface CloseCheck {
   closed: boolean;
   dropped: boolean;
   needs_confirm: boolean;
-  results: { id: string; title: string }[];
+  results: { id: string; title: string; state: string; updated_at: string }[];
   open_asks: (ScopedFinding & { ask_id: string; summary: string })[];
   running_agents: CheckedAgent[];
   uncommitted_files: (ScopedFinding & { repo: string; branch: string; path: string })[];
@@ -27,6 +27,10 @@ function strings<K extends string>(value: unknown, keys: readonly K[]): Record<K
   });
 }
 
+function resultItems(body: Record<string, unknown>) {
+  return strings(body.results, ['id', 'title', 'state', 'updated_at']);
+}
+
 function checkedAgents(value: unknown): CheckedAgent[] {
   if (!Array.isArray(value)) throw new MalformedBody();
   return value.map(entry => {
@@ -43,7 +47,7 @@ function closeCheck(value: unknown): CloseCheck {
   if (typeof body.needs_confirm !== 'boolean' || typeof body.closed !== 'boolean' || typeof body.dropped !== 'boolean') throw new Error('Invalid work item response');
   return {
     closed: body.closed, dropped: body.dropped, needs_confirm: body.needs_confirm,
-    results: strings(body.results, ['id', 'title']),
+    results: resultItems(body),
     open_asks: strings(body.open_asks, ['work_item_id', 'ask_id', 'summary']),
     running_agents: checkedAgents(body.running_agents),
     uncommitted_files: strings(body.uncommitted_files, ['work_item_id', 'repo', 'branch', 'path']),
@@ -84,5 +88,7 @@ export async function transition(action: CloseAction, ids: readonly string[], to
   return check;
 }
 
-export const reopenWorkItem = (id: string, signal: AbortSignal) => post(encodeURIComponent(id) + '/reopen', {}, signal);
-export const undoDrop = (token: string, signal: AbortSignal) => post('bulk/undo', { undo_token: token }, signal);
+export const reopenWorkItem = (id: string, signal: AbortSignal) =>
+  post(encodeURIComponent(id) + '/reopen', {}, signal).then(body => resultItems(record(body)));
+export const undoDrop = (token: string, signal: AbortSignal) =>
+  post('bulk/undo', { undo_token: token }, signal).then(body => resultItems(record(body)));

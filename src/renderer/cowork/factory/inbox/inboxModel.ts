@@ -829,8 +829,8 @@ export function matchesRulesFilter(entry: InboxEntry): boolean {
 
 export function inWorkItemsTab(entry: InboxEntry, tab: WorkItemsTab): boolean {
   if (tab === 'all') return true;
-  if (tab === 'done') return entry.standing === 'done';
-  if (tab === 'dropped') return entry.standing === 'dropped' || entry.standing === 'combined';
+  if (tab === 'done') return entry.item.state === 'done';
+  if (tab === 'dropped') return entry.item.state === 'dropped' || entry.item.state === 'combined';
   return SIDE_BAR_GROUPS.includes(entry.standing as SideBarGroup);
 }
 

@@ -11,7 +11,7 @@ const hasLocalChanges = (check: CloseCheck) => Boolean(check.uncommitted_files.l
 
 /* Mounted once per account and snapshot epoch. Losing the store cancels dialogs,
    pending fetches, Undo callbacks, and stop dispatches belonging to that store. */
-type LifecycleInbox = Pick<FactoryInbox, 'latest' | 'releaseList'> & {
+type LifecycleInbox = Pick<FactoryInbox, 'latest' | 'applyUpdates'> & {
   load: Pick<FactoryInbox['load'], 'retry' | 'stale' | 'failed'>;
 };
 export function WorkItemLifecycleHost({ inbox, showPending }: { inbox: LifecycleInbox; showPending: boolean }) {
@@ -23,6 +23,7 @@ export function WorkItemLifecycleHost({ inbox, showPending }: { inbox: Lifecycle
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState<CloseDialogState | null>(null);
   const presented = useRef(new Set<string>());
+  const waitingFor = useRef(new Map<string, CloseCheck['results'][number]>());
   const titleOf = (id: string) => inbox.latest.find(({ item }) => item.id === id)?.item.title ?? id;
 
   useLayoutEffect(() => {
@@ -49,18 +50,32 @@ export function WorkItemLifecycleHost({ inbox, showPending }: { inbox: Lifecycle
     }
   }
 
-  function refreshAfterChange() {
-    // The focused row normally holds its position across incoming snapshot updates.
-    // An explicit Close, Drop, Undo or Reopen should show its own result immediately.
-    inbox.releaseList('work-items');
-    inbox.releaseList('sidebar');
+  function refreshAfterChange(items: CloseCheck['results']) {
+    // A second action (especially Undo) can supersede a receipt before its snapshot arrives.
+    for (const row of items) waitingFor.current.set(row.id, row);
     inbox.load.retry();
   }
 
+  // Closing a dialog can restore focus and hold the previous list again while the GET
+  // is in flight. Advance that hold when the snapshot includes this mutation or a later edit.
+  useEffect(() => {
+    if (!waitingFor.current.size) return;
+    let advanced = false;
+    for (const { item } of inbox.latest) {
+      const receipt = waitingFor.current.get(item.id);
+      if (!receipt) continue;
+      const delta = Date.parse(item.updated_at) - Date.parse(receipt.updated_at);
+      if (delta > 0 || (delta === 0 && item.state === receipt.state)) {
+        waitingFor.current.delete(item.id);
+        advanced = true;
+      }
+    }
+    if (advanced) inbox.applyUpdates();
+  });
+
   async function restore(id: string, bulk: boolean, signal: AbortSignal) {
-    if (bulk) await undoDrop(id, signal);
-    else await reopenWorkItem(id, signal);
-    if (!signal.aborted) refreshAfterChange();
+    const items = bulk ? await undoDrop(id, signal) : await reopenWorkItem(id, signal);
+    if (!signal.aborted) refreshAfterChange(items);
   }
 
   function dropped(check: CloseCheck, signal: AbortSignal) {
@@ -94,7 +109,7 @@ export function WorkItemLifecycleHost({ inbox, showPending }: { inbox: Lifecycle
         return;
       }
       setDialog(null);
-      refreshAfterChange();
+      refreshAfterChange(check.results);
       if (action === 'drop') dropped(check, signal);
       /* A successful Done releases its asks before Stop. Drop preserves ordinary permission
          asks, which the user can answer from the retained agent while a graceful Stop waits. */
@@ -106,8 +121,8 @@ export function WorkItemLifecycleHost({ inbox, showPending }: { inbox: Lifecycle
         let stopped = false;
         if (agent.launch_seq !== null && committed.launch_seq === agent.launch_seq && committed.harness === agent.harness) {
           stopped = await (choice === 'now'
-            ? factoryLaunch.stopNow(agent.session_id, false, false, agent.launch_seq)
-            : factoryLaunch.stop(agent.session_id, agent.launch_seq)).catch(() => false);
+            ? factoryLaunch.stopNow(agent.session_id, false, false, agent.launch_seq, agent.work_item_id)
+            : factoryLaunch.stop(agent.session_id, agent.launch_seq, agent.work_item_id)).catch(() => false);
         }
         if (!stopped && !signal.aborted) toast.add({ type: 'danger', title: t('lifecycle.stopFailed', { name: agent.name }) });
       }));

@@ -687,6 +687,72 @@ describe('the takeover of the interim Factory hooks', { timeout: 30_000 }, () =>
     expect(inboxRow()).not.toHaveAttribute('aria-current');
   });
 
+  it.each([
+    ['x', 'Drop', 'drop', 'dropped', 'Dropped', 'Dropped or combined'],
+    ['e', 'Close', 'done', 'done', 'Closed', 'Done'],
+  ])('shows the %s result and its restore when focus returns before each snapshot arrives', async (key, action, route, state, label, tab) => {
+    const { authFetch } = await import('../../api');
+    const normalRead = authFetch.getMockImplementation();
+    const user = userEvent.setup();
+    const before = fourGroups();
+    spies.inboxState = before;
+    const changed = { ...before.work_items[0], state, closed_reason: state, updated_at: minutesAgo(0), changed_seq: 41 };
+    const restored = { ...before.work_items[0], updated_at: minutesAgo(-1), changed_seq: 42 };
+    const after = item => ({ ...before, as_of_seq: item.changed_seq, work_items: [item, ...before.work_items.slice(1)] });
+    let committed = false;
+    let restoring = false;
+    let deliverChanged, deliverRestored;
+    const changedRead = new Promise(resolve => { deliverChanged = resolve; });
+    const restoredRead = new Promise(resolve => { deliverRestored = resolve; });
+    await authFetch.withImplementation(async (url, options) => {
+      const path = new URL(url, 'http://localhost').pathname;
+      if (options?.method === 'POST' && path.endsWith('/work-items/' + changed.id + '/' + route)) {
+        committed = JSON.parse(options.body).confirmation_token === 'checked';
+        return answer({
+          needs_confirm: !committed, closed: committed && route === 'done', dropped: committed && route === 'drop',
+          results: committed ? [changed] : [], open_asks: [],
+          running_agents: [{ work_item_id: changed.id, session_id: 'a1', name: 'Build', harness: 'claude_code', launch_seq: 1 }],
+          uncommitted_files: [], unpushed_branches: [], unavailable: [],
+          confirmation_token: committed ? null : 'checked', undo_token: committed && route === 'drop' ? 'drop-undo' : null,
+        });
+      }
+      if (options?.method === 'POST' && (path.endsWith('/work-items/' + changed.id + '/reopen') || path.endsWith('/work-items/bulk/undo'))) {
+        restoring = true;
+        return answer({ results: [restored] });
+      }
+      if (committed && path.endsWith('/factory/state')) return (restoring ? restoredRead : changedRead).then(answer);
+      return normalRead(url, options);
+    }, async () => {
+      render(<App />);
+      fireEvent.click(await factorySwitch());
+      fireEvent.click(inboxRow());
+      const list = await screen.findByTestId('factory-work-items');
+      const row = await within(list).findByRole('button', { name: 'A asks' });
+      act(() => row.focus());
+      fireEvent.keyDown(row, { key });
+      const dialog = within(await screen.findByRole('dialog', { name: action + ' A asks?' }));
+      await user.click(dialog.getByRole('radio', { name: /Keep it running/ }));
+      await user.click(dialog.getByRole('button', { name: action + ' anyway' }));
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: action + ' A asks?' })).toBeNull());
+
+      fireEvent.pointerEnter(list);
+      await act(async () => { deliverChanged(after(changed)); });
+      const retained = label + ', 1 agent still running';
+      expect(await within(list).findByText(retained)).toBeVisible();
+      expect(within(groups()).getByText(retained)).toBeVisible();
+      fireEvent.click(within(list).getByRole('tab', { name: tab + ' 1' }));
+      expect(within(list).getByRole('button', { name: 'A asks' })).toBeVisible();
+
+      fireEvent.click(screen.getByRole('button', { name: route === 'done' ? 'Reopen' : 'Undo' }));
+      await waitFor(() => expect(restoring).toBe(true));
+      fireEvent.pointerEnter(list);
+      await act(async () => { deliverRestored(after(restored)); });
+      await waitFor(() => expect(within(list).getByRole('tab', { name: tab + ' 0' })).toBeVisible());
+      expect(within(groups()).queryByText(retained)).toBeNull();
+      expect(within(groups()).getByText('A asks')).toBeVisible();
+    });
+  });
+
   it('routes editing and lifecycle shortcuts to the active work item across Factory', async () => {
     const user = userEvent.setup();
     const { authFetch } = await import('../../api');
