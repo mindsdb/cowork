@@ -121,8 +121,10 @@
 }
 
 /* The composer at the Chat's foot, in the reading column, with the queue
-   bar and its lines under it (HostedAgentComposer.tsx). */
+   bar and its lines under it (HostedAgentComposer.tsx). The Composer fills
+   the 720px reading column, as Cowork's own chat sets it (ChatView.jsx). */
 .factory-hosted-chat__composer {
+  --composer-max-width: 720px;
   display: grid;
   flex: none;
   gap: 8px;
