@@ -4,6 +4,7 @@ import {
   type FactoryNotificationEvent, type FactoryNotificationSnapshot, type FactoryNotificationTarget,
   type NotificationAsk,
 } from '../../shared/factory-notifications';
+import { shortWorkItemId } from '../../shared/factory-worktree';
 
 export interface FactoryBanner {
   title: string;
@@ -149,9 +150,10 @@ export class FactoryAskNotifier {
     const session = this.snapshot?.sessions.find(row => row.session_id === ask.session_id);
     const itemId = ask.work_item_id ?? session?.work_item_id ?? event.work_item_id ?? null;
     const item = this.snapshot?.work_items.find(row => row.id === itemId);
-    const title = item?.title ?? itemId ?? t('notifications.banner.coordinator', {
+    /* A work item the snapshot doesn't list yet shows its short ID. */
+    const title = item?.title ?? (itemId ? shortWorkItemId(itemId) : t('notifications.banner.coordinator', {
       project: this.options.projectName?.(ask.project_id) ?? ask.project_id,
-    });
+    }));
     const agent = ask.agent_name ?? session?.name ?? t('notifications.banner.agent');
     // Use the redacted event preview for banner text. Raw card detail stays
     // in the window, and a secret question shows only who needs the user.

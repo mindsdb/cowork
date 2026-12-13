@@ -749,7 +749,9 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
         return { ok: false, no: { kind: 'unanswered', reason: 'restarted', status: response.status } };
       }
       const answer = parseRelaunchAnswer(json, sessionId);
-      if (!answer) return { ok: false, no: { kind: 'unanswered', reason: 'unreadable', status: response.status } };
+      if (!answer || (body.launch_mode && (answer.harness !== 'claude_code' || answer.launch_mode !== body.launch_mode))) {
+        return { ok: false, no: { kind: 'unanswered', reason: 'unreadable', status: response.status } };
+      }
       return { ok: true, answer };
     },
   };

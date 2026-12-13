@@ -42,7 +42,7 @@ describe('the desktop Anthropic proxy client', () => {
     await first.revoke();
     await first.revoke();
     expect(deletes(fetch)).toHaveLength(1);
-    expect(fetch).toHaveBeenLastCalledWith(base + '/tokens/' + owners[0].sessionId, expect.objectContaining({
+    expect(fetch).toHaveBeenLastCalledWith(base + '/tokens/' + owners[0].sessionId + '?standalone=true', expect.objectContaining({
       method: 'DELETE', headers: proof, redirect: 'error',
     }));
   });
@@ -91,6 +91,16 @@ describe("one tab's access", () => {
     expect(await lease.access()).toBe('restarted');
     expect(fetch.mock.calls.length).toBe(reads);
   });
+});
+
+it.each([
+  [null, 'signedOut'], ['account', 'organizationKeyUnavailable'],
+])('identifies the credential action on a saved Code mint for account %s', async (accountId, code) => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+    error: { type: 'permission_error', message: 'The credential is unavailable.' },
+  }, { status: 403 })));
+  const client = anthropicTerminalClient(() => 9876, () => proof, () => ({ ...ORG, accountId }));
+  await expect(client.mint('saved')).rejects.toMatchObject({ code });
 });
 
 it('exposes the missing-credential reason from a refused Factory mint', async () => {

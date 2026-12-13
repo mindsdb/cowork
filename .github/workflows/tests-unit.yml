@@ -328,9 +328,11 @@ jobs:
 
   # Layout checks happy-dom cannot make: every playwright.<name>.config.ts that
   # points at e2e/ (playwright.fixtures.config.ts). About 40 s of tests locally.
+  # On CI the suites took 10 to 14 minutes in December, and each new suite adds
+  # to that, so the limit leaves room above it.
   browser-fixtures:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:

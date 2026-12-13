@@ -107,6 +107,7 @@ export function __resetRelaunchesForTests() {
 export default function CodingTerminal({ taskId, projectPath, projectId, model }) {
   const { t } = useTranslation('chat');
   const { t: tApp } = useTranslation('app');
+  const { t: tFactory } = useTranslation('factory');
   const containerRef = useRef(null);
   const termRef = useRef(null);
   /* "Close terminal" unmounts once the session closes, so focus moves to the
@@ -298,6 +299,8 @@ export default function CodingTerminal({ taskId, projectPath, projectId, model }
     const code = result?.code;
     if (code && Object.hasOwn(FOLDER_REFUSAL_KEYS, code)) return tApp(FOLDER_REFUSAL_KEYS[code], { path: result.path ?? '' });
     if (code && Object.hasOwn(START_FAILURE_KEYS, code)) return t(START_FAILURE_KEYS[code], { path: result.path ?? '' });
+    if (code === 'signedOut') return tFactory('startBox.errors.signIn');
+    if (code === 'organizationKeyUnavailable') return tApp('codeMode.noTurnKey');
     if (code === 'updateDesktop') return t('codingTerminal.updateDesktop');
     if (code === 'oldClaudeCode') return t('codingTerminal.oldClaudeCode', { version: result.version ?? '', minimum: result.minimum ?? '' });
     if (code === 'unsupported') return t('codingTerminal.unavailable');

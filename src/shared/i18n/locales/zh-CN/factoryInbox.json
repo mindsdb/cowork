@@ -94,7 +94,8 @@
     "added": "{day} 添加",
     "due": "截止 {date}",
     "dueToday": "今天",
-    "waitingInTerminal": "已在终端中等待 {time}"
+    "waitingInTerminal": "已在终端中等待 {time}",
+    "inTerminal": "正在终端中等待"
   },
   "state": {
     "needsYouFor": "需要你处理 · {time}",
@@ -149,7 +150,7 @@
     "title": "工作项标题"
   },
   "fields": {
-    "number": "编号",
+    "id": "ID",
     "kind": "类型",
     "workItem": "工作项",
     "todo": "待办事项",
@@ -290,7 +291,8 @@
       "running": "{agent}：运行中",
       "idle": "{agent}：空闲",
       "next": "{agent}：下一个"
-    }
+    },
+    "barWithStep": "{step}。{states}"
   },
   "rules": {
     "filter": "规则",

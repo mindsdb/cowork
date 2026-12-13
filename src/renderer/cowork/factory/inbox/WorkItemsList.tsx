@@ -8,7 +8,7 @@ import type { ReactNode } from 'react';
 import { WorkItemBulkBar } from '../keys/workItemActions';
 import { WorkItemSelectAll, useWorkItemListKeys, type WorkItemListKeys } from './useWorkItemListKeys';
 import { useTranslation } from '../../../lib/i18n';
-import { CollectionState } from '../../components/collection';
+import { CollectionState, StatusDot } from '../../components/collection';
 import { Checkbox } from '../../components/ui/Checkbox';
 import './WorkItemsList.css';
 import { Tab, TabList, TabPanel, Tabs } from '../../components/ui/Tabs';
@@ -20,10 +20,15 @@ import { calendarDate, dueDayLabel, kindLabel, priorityLabel, stateLabel } from 
 import { staleLine, type StaleKeys } from './InboxLoadState';
 import { StaleBar } from '../StaleBar';
 import { ProgressLine } from './ProgressLine';
-import { WaitingDot } from './InboxSidebarSection';
 import { useNow } from './useNow';
 import { useHoldHandlers, type FactoryInbox } from './useFactoryInbox';
 import { PriorityMark } from './PriorityMark';
+
+/* The amber dot of a row that waits on the user, named for screen readers. */
+function WaitingDot() {
+  const { t } = useTranslation('factoryInbox');
+  return <StatusDot tone="warning"><span className="sr-only">{t('row.waitsOnYou')}</span></StatusDot>;
+}
 
 /* The list's own stale words, as W-Conn writes them. */
 const LIST_STALE: StaleKeys = { asOf: 'load.listStaleAsOf', lastLoaded: 'load.listStale' };

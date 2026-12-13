@@ -19,7 +19,7 @@ import { makesBranch, type BranchCheckAnswer, type BranchTarget } from '../../sh
 import { codexRecommendation, effectiveClaudeMode, type PermissionAgent } from '../../shared/factory-permission';
 import type {
   CodexCheckout, EndAgentResult, ExtraFolderUnavailable, HeldBranch, HeldSetup, HostedAgentInfo, LaunchOptions, LaunchRefusal, LaunchResult,
-  ResumeFailure, ResumeResult, SetupAction, StartAgainIntent, StartAgainRow, TerminalChunk, TerminalPage, TerminalSize,
+  MindsHubNotice, ResumeFailure, ResumeResult, SetupAction, StartAgainIntent, StartAgainRow, TerminalChunk, TerminalPage, TerminalSize,
 } from '../../shared/factory-launch';
 import type { LaunchCheck, LaunchCheckContext } from '../../shared/factory-launch-checks';
 import {
@@ -496,7 +496,7 @@ export interface FactoryLauncher {
   reregisterTokens(beforeCredentialHandoff?: boolean): Promise<void>;
   reregisterInference(): Promise<void>;
   revokeInferenceAccess(): Promise<void>;
-  mindsHubNotices(): Array<{ sessionId: string; reason: string; launchSeq: number }>;
+  mindsHubNotices(): MindsHubNotice[];
   resumeMindsHub(sessionId: string, mode: 'own_login' | 'mindshub'): Promise<ResumeResult>;
   /* Starts the session's agent again from its row in the session's newest
      launch, `seq`. Refused while the session has a live process or a start
@@ -892,7 +892,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
      with the store each belongs to. Memory only: the folder never goes to
      disk or a log. */
   const extraFolderNotices = new Map<string, { readonly scope: string; readonly folder: string }>();
-  const mindsHubNotices = new Map<string, { scope: string; sessionId: string; reason: string; launchSeq: number }>();
+  const mindsHubNotices = new Map<string, MindsHubNotice & { scope: string; intent: RelaunchIntent }>();
   let inferenceEpoch = 0;
   let awaitingCredentialHandoff = false;
   let stopping = false;
@@ -2468,10 +2468,11 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     if (!active()) return refused('unavailable');
     const ask = (seq: number) => deps.client.relaunch(sessionId, {
       intent, harness_version: preflight.harnessVersion, telemetry: telemetryChoice,
-      ...(options.launchMode === 'own_login' && { launch_mode: 'own_login' as const }),
+      ...(options.launchMode && { launch_mode: options.launchMode }),
       ...(shellEffortOverride && { shell_effort_override: shellEffortOverride }),
     }, seq);
-    let relaunched = await ask(options.seq);
+    let seq = options.seq;
+    let relaunched = await ask(seq);
     /* A relaunch whose answer was lost may have written a newer launch,
        which this run never closes: the next start's restore pass lists it.
        A later relaunch names the older launch, and the sidecar's refusal
@@ -2480,7 +2481,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     if (!relaunched.ok && relaunched.no.kind === 'stale_launch' && relaunched.no.newestSeq !== null
       && relaunched.no.newestSeq > options.seq && !liveTab(sessionId)) {
       if (!active()) return refused('unavailable');
-      relaunched = await ask(relaunched.no.newestSeq);
+      seq = relaunched.no.newestSeq;
+      relaunched = await ask(seq);
     }
     /* The sidecar refuses an extra folder before it writes anything, so the
        agent stays as restorable as it was, and no receipt is due. */
@@ -2490,7 +2492,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     if (!relaunched.ok) {
       if (relaunched.no.kind === 'refused' && relaunched.no.code === 'mindshub_cost_records_pending' && !endedNow()) {
         const reason = relaunched.no.code;
-        mindsHubNotices.set(sessionId, { sessionId, scope, launchSeq: options.seq, reason });
+        mindsHubNotices.set(sessionId, { sessionId, scope, launchSeq: seq, launchMode: 'mindshub', intent, reason });
         if (deps.currentScope() === scope) deps.emit({ type: 'relaunched', sessionId });
         return { ok: false, reason: 'mindshub_unavailable', detail: reason };
       }
@@ -2679,7 +2681,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       const end: RelaunchEnd = endedNow() ? 'ended' : cut || unavailable !== null || error instanceof MindsHubLaunchError ? 'kept' : 'down';
       await closeRelaunch(scope, sessionId, answer.launch_seq, registration, end);
       if (end !== 'ended' && error instanceof MindsHubLaunchError) {
-        mindsHubNotices.set(sessionId, { scope, sessionId, launchSeq: answer.launch_seq, reason: error.message });
+        mindsHubNotices.set(sessionId, {
+          scope, sessionId, launchSeq: answer.launch_seq, intent,
+          launchMode: answer.harness === 'claude_code' && answer.launch_mode === 'own_login' ? 'own_login' : 'mindshub', reason: error.message,
+        });
         if (deps.currentScope() === scope) deps.emit({ type: 'relaunched', sessionId });
         return { ok: false, reason: 'mindshub_unavailable', detail: error.message };
       }
@@ -2999,20 +3004,21 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     },
     mindsHubNotices() {
       const current = deps.currentScope();
-      return [...mindsHubNotices.values()].filter(n => n.scope === current).map(({ sessionId, reason, launchSeq }) => ({ sessionId, reason, launchSeq }));
+      return [...mindsHubNotices.values()].filter(n => n.scope === current).map(({ sessionId, reason, launchSeq, launchMode }) => ({ sessionId, reason, launchSeq, launchMode }));
     },
     async resumeMindsHub(sessionId, mode) {
       const scope = deps.currentScope();
       if (!scope) return { ok: false, reason: 'unavailable' };
       const tab = currentTab(sessionId);
       const notice = mindsHubNotices.get(sessionId);
-      const seq = tab?.info.mindsHubAccessEnded ? tab.launchSeq : notice?.scope === scope ? notice.launchSeq : undefined;
+      const currentNotice = notice?.scope === scope ? notice : undefined;
+      const seq = currentNotice?.launchSeq ?? (tab?.info.mindsHubAccessEnded ? tab.launchSeq : undefined);
       if (!seq) return { ok: false, reason: 'not_resumable' };
-      if (tab?.host && !tab.exit) {
+      if (tab?.host && !tab.exit && tab.info.mindsHubAccessEnded) {
         await ended(tab, null, 'relaunch');
         if (deps.currentScope() !== scope) return { ok: false, reason: 'unavailable' };
       }
-      return relaunch(sessionId, { intent: 'resume', harness: 'claude_code', announce: true, seq, launchMode: mode });
+      return relaunch(sessionId, { intent: currentNotice?.intent ?? 'resume', harness: 'claude_code', announce: true, seq, launchMode: mode });
     },
     async reregisterTokens(beforeCredentialHandoff = false) {
       awaitingCredentialHandoff = beforeCredentialHandoff;

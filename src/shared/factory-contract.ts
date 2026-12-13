@@ -30,7 +30,7 @@ export const FACTORY_BACKUP_SUFFIX = '.factory-backup';
 export const FACTORY_BACKUP_TEMP_SUFFIX = '.factory-backup.tmp';
 
 /* Mirrored in cowork-server's cowork/factory/search.py. Each hit carries
-   the persistent ID used for navigation; work item numbers are display values. */
+   the persistent ID used for navigation. */
 export const FACTORY_SEARCH_PATH = '/api/v1/search/factory';
 export const FACTORY_SEARCH_TYPES = ['work_item', 'agent', 'page', 'message'] as const;
 
@@ -43,7 +43,6 @@ interface SearchRecord {
 
 export interface FactoryWorkItemHit extends SearchRecord {
   readonly type: 'work_item';
-  readonly number: number;
   readonly item_type: 'work_item' | 'todo';
   readonly state: 'draft' | 'in_progress' | 'done' | 'dropped' | 'combined';
   readonly work_kind: WorkKind | null;
@@ -335,6 +334,10 @@ export type PermissionModeFlag = (typeof PERMISSION_MODE_FLAGS)[number];
    token from. */
 export const SESSION_TOKENS_FILE = 'tokens.json';
 export const MCP_TOKEN_KEY = 'mcp';
+
+/* The private hook transport's body limit. The native relay client uses
+   MaxBody in factory-hook-relay-client.m and cowork-server uses MAX_HOOK_BYTES. */
+export const MAX_HOOK_BYTES = 4 * 1024 * 1024;
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. The MCP server name
    mcp.json gives Cowork's tools, so Claude Code names them
@@ -653,8 +656,8 @@ export interface RestorableTabs {
    the new launch, as the go check's request does. */
 export interface RelaunchRequest {
   readonly intent: RelaunchIntent;
-  /** A user's explicit choice to resume a MindsHub tab on their personal login. */
-  readonly launch_mode?: 'own_login';
+  /** The payer explicitly selected on the failed or interrupted Claude tab. */
+  readonly launch_mode?: 'own_login' | 'mindshub';
   readonly harness_version: string | null;
   readonly telemetry: TelemetryChoice;
   /* Known Claude effort exported in the environment desktop main will give
@@ -2077,7 +2080,6 @@ export interface FactoryStartRequest {
 
 export interface FactoryStartReceipt {
   readonly id: string;
-  readonly number: number;
   readonly proposal_ask_id: string;
 }
 
@@ -2115,6 +2117,7 @@ export interface FactoryFirstStart {
   opened_seq: number;
   /** True for the opening approved in the work item's original create transaction. */
   original_opening: boolean;
+  launch_failure_reason?: string | null;
   work_kind: WorkKind;
   flow_agent: FirstAgent;
   state: 'open' | 'approved' | 'used';

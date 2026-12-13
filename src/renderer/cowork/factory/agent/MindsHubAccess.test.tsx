@@ -21,7 +21,7 @@ afterEach(() => vi.resetAllMocks());
 
 it('shows a restore denial without a process and retries only the chosen payer', async () => {
   bridge.agents.mockResolvedValue([]);
-  bridge.mindshubNotices.mockResolvedValue([{ sessionId: 'build', launchSeq: 2, reason: 'mindshub_cost_records_pending' }]);
+  bridge.mindshubNotices.mockResolvedValue([{ sessionId: 'build', launchSeq: 2, reason: 'mindshub_cost_records_pending', launchMode: 'mindshub' }]);
   bridge.resumeAgent.mockResolvedValue({ ok: false, reason: 'mindshub_unavailable', detail: 'Reconnect and try again.' });
   render(<Tab store="org-one" />);
   const status = await screen.findByRole('status');
@@ -32,6 +32,21 @@ it('shows a restore denial without a process and retries only the chosen payer',
   expect(await screen.findByRole('alert')).toHaveTextContent('Reconnect and try again.');
   expect(bridge.resumeAgent).toHaveBeenCalledWith('build', 'mindshub');
   fireEvent.click(screen.getByRole('button', { name: 'Use your own sign-in' }));
+  await waitFor(() => expect(bridge.resumeAgent).toHaveBeenLastCalledWith('build', 'own_login'));
+});
+
+it('names the failed personal import and labels both billing choices', async () => {
+  bridge.agents.mockResolvedValue([]);
+  bridge.mindshubNotices.mockResolvedValue([{ sessionId: 'build', launchSeq: 3, reason: 'Transcript unavailable.', launchMode: 'own_login' }]);
+  bridge.resumeAgent.mockResolvedValue({ ok: true });
+  render(<Tab store="org-one" />);
+  expect(await screen.findByRole('status')).toHaveTextContent('Claude · your sign-in');
+  expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Relaunch on MindsHub' }));
+  await waitFor(() => expect(bridge.resumeAgent).toHaveBeenLastCalledWith('build', 'mindshub'));
+  const personal = screen.getByRole('button', { name: 'Relaunch on your own sign-in' });
+  await waitFor(() => expect(personal).toBeEnabled());
+  fireEvent.click(personal);
   await waitFor(() => expect(bridge.resumeAgent).toHaveBeenLastCalledWith('build', 'own_login'));
 });
 

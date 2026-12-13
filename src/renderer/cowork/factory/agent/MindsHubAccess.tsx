@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from '../../../lib/i18n';
+import type { MindsHubNotice } from '../../../../shared/factory-launch';
 import { factoryLaunch } from '../../../platform/host';
 import Button from '../../components/ui/Button';
 
-export type MindsHubAccess = { kind: 'ended' } | { kind: 'refused'; reason: string };
+export type MindsHubAccess = { kind: 'ended' } | ({ kind: 'refused' } & Pick<MindsHubNotice, 'reason' | 'launchMode'>);
 const EMPTY = new Map<string, MindsHubAccess>();
 
 /* Main scopes both reads to the active store. A restore that failed before a
@@ -23,7 +24,7 @@ export function useMindsHubAccess(storeKey: string | undefined) {
         for (const agent of agents) {
           if (agent.mindsHubAccessEnded) entries.set(agent.sessionId, { kind: 'ended' });
         }
-        for (const notice of notices) entries.set(notice.sessionId, { kind: 'refused', reason: notice.reason });
+        for (const notice of notices) entries.set(notice.sessionId, { kind: 'refused', reason: notice.reason, launchMode: notice.launchMode });
         setState({ storeKey, entries });
       } catch {
         // A sidecar restart can interrupt a read. Its relaunch or focus retries.
@@ -65,14 +66,15 @@ export function MindsHubAccessNotice({ sessionId, access }: { sessionId: string;
       setBusy(false);
     }
   }
+  const personal = access.kind === 'refused' && access.launchMode === 'own_login';
   return <div className="relative z-10 flex flex-wrap items-center gap-2 text-sm">
     <div className="w-full" role="status">{access.kind === 'ended' ? t('codingTerminal.accessEnded', { ns: 'chat' }) : <>
-      <strong>{t('mindsHubLaunch.title')}</strong>
+      <strong>{personal ? t('harnessMenu.claudeOwn') : t('mindsHubLaunch.title')}</strong>
       <div>{reasonText(access.reason)}</div>
       <div>{t('mindsHubLaunch.nothingRan')}</div>
     </>}</div>
     {error && <p role="alert" className="m-0 w-full">{error}</p>}
-    <Button type="button" size="sm" disabled={busy} onClick={() => { void relaunch('mindshub'); }}>{access.kind === 'ended' ? t('codingTerminal.relaunchMindsHub', { ns: 'chat' }) : t('launch.retry')}</Button>
-    <Button type="button" size="sm" disabled={busy} onClick={() => { void relaunch('own_login'); }}>{t('mindsHubLaunch.ownSignIn')}</Button>
+    <Button type="button" size="sm" disabled={busy} onClick={() => { void relaunch('mindshub'); }}>{access.kind === 'ended' || personal ? t('codingTerminal.relaunchMindsHub', { ns: 'chat' }) : t('launch.retry')}</Button>
+    <Button type="button" size="sm" disabled={busy} onClick={() => { void relaunch('own_login'); }}>{personal ? t('codingTerminal.relaunchOwn', { ns: 'chat' }) : t('mindsHubLaunch.ownSignIn')}</Button>
   </div>;
 }

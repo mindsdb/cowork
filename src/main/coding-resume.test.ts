@@ -142,23 +142,36 @@ afterEach(() => {
 });
 
 describe('Factory Claude per-project settings and transcripts', () => {
-  it('refreshes retention while preserving project permissions, plugins, and other preferences', () => {
+  it('refreshes retention while preserving project permissions, plugins, and other preferences', async () => {
     const home = path.join(root, 'cowork-home');
     const cwd = path.join(root, 'repo');
     fs.mkdirSync(cwd);
     fs.mkdirSync(folders.own);
     fs.writeFileSync(path.join(folders.own, 'settings.json'), JSON.stringify({ cleanupPeriodDays: 45, permissions: { defaultMode: 'acceptEdits' } }));
-    const dir = prepareMindsHubConfig(home, 'project-1', cwd, folders.own);
+    const dir = await prepareMindsHubConfig(home, 'project-1', cwd, folders.own);
     const settings = path.join(dir, 'settings.json');
     expect(JSON.parse(fs.readFileSync(settings, 'utf8'))).toEqual({ cleanupPeriodDays: 45 });
     const preferences = { permissions: { defaultMode: 'plan', disableAutoMode: 'disable' }, enabledPlugins: { example: true }, theme: 'dark' };
     fs.writeFileSync(settings, JSON.stringify(preferences));
-    prepareMindsHubConfig(home, 'project-1', cwd, folders.own);
+    await prepareMindsHubConfig(home, 'project-1', cwd, folders.own);
     expect(JSON.parse(fs.readFileSync(settings, 'utf8'))).toEqual({ cleanupPeriodDays: 45, ...preferences });
     const conflicting = { ...preferences, env: { ANTHROPIC_BASE_URL: 'https://different.example.invalid' } };
     fs.writeFileSync(settings, JSON.stringify(conflicting));
-    expect(() => prepareMindsHubConfig(home, 'project-1', cwd, folders.own)).toThrow('specific sign-in or provider');
+    await expect(prepareMindsHubConfig(home, 'project-1', cwd, folders.own)).rejects.toThrow('specific sign-in or provider');
     expect(JSON.parse(fs.readFileSync(settings, 'utf8'))).toEqual(conflicting);
+  });
+
+  it.each([
+    ['blank', '   \n', {}],
+    ['with a UTF-8 BOM', '\uFEFF{"theme":"dark"}', { theme: 'dark' }],
+    ['over 1 MiB', '{"theme":"dark"}' + ' '.repeat(1050000), { theme: 'dark' }],
+  ] as const)('preserves settings %s through hosted preparation', async (_name, content, expected) => {
+    const home = path.join(root, 'cowork-home');
+    const file = path.join(folders.mindshub!, 'settings.json');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, content);
+    await prepareMindsHubConfig(home, 'project-1', path.join(root, 'repo'), folders.own);
+    expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual(expected);
   });
 
   it('imports only the selected project’s conversation on personal resume and keeps any later personal turns', async () => {

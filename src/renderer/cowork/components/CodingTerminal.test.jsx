@@ -106,12 +106,14 @@ describe("a saved Claude Code task's view", () => {
     expect(await screen.findByRole('status')).toHaveTextContent('Relaunched on MindsHub in the saved conversation.');
   });
 
-  it('offers MindsHub without a grant read and leaves both choices available after missing credentials', async () => {
-    const detail = 'The MindsHub credential for this organization is not available. Reconnect and try again.';
-    hostMock.startCodingTerminal.mockResolvedValue({ ok: false, code: 'mintFailed', detail });
+  it.each([
+    ['signedOut', 'Sign in to Cowork and try again.'],
+    ['organizationKeyUnavailable', "The MindsHub key for this organization isn't available yet. Reconnect and try again."],
+  ])('shows the recovery action directly after a %s refusal', async (code, message) => {
+    hostMock.startCodingTerminal.mockResolvedValue({ ok: false, code });
     renderTask();
     await userEvent.click(await screen.findByRole('button', { name: 'Relaunch on MindsHub' }));
-    expect(await screen.findByText(detail, { exact: false })).toBeVisible();
+    expect(await screen.findByText(message)).toBeVisible();
     expect(screen.getByRole('button', { name: RELAUNCH })).toBeEnabled();
   });
 

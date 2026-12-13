@@ -106,6 +106,7 @@ export async function hasUserSuppliedMindsCredential(): Promise<boolean> {
 // older, slower request can never finish after a newer refresh/logout handoff
 // and restore the credential the newer operation just replaced.
 let _credentialPushTail: Promise<void> = Promise.resolve();
+let pendingSignOuts = 0;
 let _catalogInvalidationPending = false;
 let inferenceIdentity: string | undefined;
 let inferenceIdentityUnpublished = false;
@@ -316,11 +317,14 @@ export async function establishMindsCredential(
 
 /** Store a user-supplied MindsHub key and hand it to the sidecar immediately. */
 export async function setUserSuppliedMindsKey(key: string): Promise<boolean> {
+  if (pendingSignOuts) return false;
   const scope = mindsKeyScope();
   const identity = desktopIdentityFromToken(getAccessToken());
+  const current = () => scope === mindsKeyScope() && sameDesktopIdentity(identity, desktopIdentityFromToken(getAccessToken()));
   return enqueueCredentialPush(async () => {
+    if (pendingSignOuts || !current()) return false;
     await setMindsApiKey(scope, key);
-    if (scope !== mindsKeyScope() || !sameDesktopIdentity(identity, desktopIdentityFromToken(getAccessToken()))) return false;
+    if (pendingSignOuts || !current()) return false;
     const landed = await pushMindsCredentialNow(key, { invalidateCatalog: true });
     if (landed) settleMindsResumeCredentialGate(true);
     return landed;
@@ -353,7 +357,7 @@ export async function clearUserSuppliedMindsKey(): Promise<boolean> {
  * OS secure store a delete can still throw. Both callers below have a second
  * step that matters more than this one, and neither may be skipped by it.
  */
-async function forgetStoredKey(scope = mindsKeyScope()): Promise<void> {
+async function forgetStoredKey(scope: string | null): Promise<void> {
   try {
     await deleteMindsApiKey(scope);
   } catch (error) {
@@ -372,6 +376,14 @@ async function forgetStoredKey(scope = mindsKeyScope()): Promise<void> {
  * is what `forgetStoredKey` is for.
  */
 export async function forgetMindsCredential(revokeToken: string | null = null): Promise<void> {
-  await forgetStoredKey();
-  await pushMindsCredential(null, { invalidateCatalog: true, revokeToken });
+  const scope = mindsKeyScope();
+  pendingSignOuts++;
+  try {
+    await enqueueCredentialPush(async () => {
+      await forgetStoredKey(scope);
+      await pushMindsCredentialNow(null, { invalidateCatalog: true, revokeToken });
+    });
+  } finally {
+    pendingSignOuts--;
+  }
 }

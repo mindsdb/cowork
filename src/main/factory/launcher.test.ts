@@ -1,4 +1,5 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { devNull, tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -26,7 +27,7 @@ import type { ClaudeHookSeen } from './cowork-hook';
 import { ENTER_RECEIPT_WAIT_MS, ENTER_WRITE_WINDOW_MS } from './hook-relay';
 import type { RestoreArm } from './restore-watch';
 import type { LaunchPreflight } from './launch-checks';
-import { MindsHubLaunchError } from '../coding-anthropic';
+import { anthropicTerminalClient, applyMindsHubEnvironment, MindsHubLaunchError } from '../coding-anthropic';
 import {
   parseGoCheckAnswer, type EndSessionResult, type GoCheckResult, type LaunchClient, type RelaunchResult, type SidecarTarget,
 } from './launch-client';
@@ -154,7 +155,7 @@ function yes(sessionId: string, overrides: GoCheckFields = {}): GoCheckAnswer {
     launch_seq: 41,
     name: 'start-work-12',
     flow_agent: 'start_work',
-    work_item_id: 'wi_12',
+    work_item_id: '00000012-0000-4000-8000-000000000012',
     harness: 'claude_code',
     launch_mode: 'own_login',
     model: 'claude-sonnet-5-5',
@@ -162,7 +163,7 @@ function yes(sessionId: string, overrides: GoCheckFields = {}): GoCheckAnswer {
     ultracode: false,
     mode: 'manual',
     permission_mode: null,
-    start_line: 'Start work item 12.',
+    start_line: 'Start work item 00000012.',
     memory_md: '# Rules\n',
     plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }],
     sideload_locked: false,
@@ -202,7 +203,7 @@ function relaunched(overrides: Partial<ClaudeRelaunchAnswer> = {}): ClaudeRelaun
     launch_seq: 42,
     name: 'start-work-12',
     flow_agent: 'start_work',
-    work_item_id: 'wi_12',
+    work_item_id: '00000012-0000-4000-8000-000000000012',
     harness: 'claude_code',
     harness_session_id: HARNESS_ID,
     cwd: WORKTREE,
@@ -395,6 +396,96 @@ describe('Claude Code on MindsHub', () => {
       if (model === null) expect(args).not.toContain('--model');
       else expect(args[args.indexOf('--model') + 1]).toBe(model);
     });
+  it('revokes on hosted terminal exit and ignores the old host closing after a replacement', async () => {
+    const first = hosted();
+    const replacement = hosted();
+    const answer = { launch_mode: 'mindshub', project_id: 'project-1' } as const;
+    const prepare = vi.fn(replacement.prepare).mockImplementationOnce(first.prepare);
+    const h = harness({ answer, overrides: { prepareHostedClaude: prepare }, relaunch: () => ({ ok: true, answer: relaunched(answer) }) });
+    const launcher = createFactoryLauncher(h.deps);
+    expect((await launcher.launch('ask_1')).ok).toBe(true);
+    h.hosts[0].post({ type: 'exit', exitCode: 1 });
+    await vi.waitFor(() => expect(first.lease.revoke).toHaveBeenCalledOnce());
+    expect(await launcher.relaunch(SESSION, { intent: 'resume', seq: 41, announce: true })).toEqual({ ok: true });
+    h.hosts[0].gone();
+    expect(replacement.lease.revoke).not.toHaveBeenCalled();
+    h.hosts[1].post({ type: 'exit', exitCode: 1 });
+    await vi.waitFor(() => expect(replacement.lease.revoke).toHaveBeenCalledOnce());
+  });
+
+  // The paired loopback runner supplies a fresh sidecar with a fixture issuer
+  // and inference gateway. Only its synthetic desktop proof reaches the mint.
+  const fixturePath = process.env.FACTORY_HOSTED_EXIT_FIXTURE;
+  const nativeFetch = globalThis.fetch; // Captured before the test suite installs its per-test network guard.
+  it.skipIf(!fixturePath)('rejects the exited process token over loopback within fifteen seconds', async () => {
+    const fixture: { port: number; auth: string; proof: string; secret: string; result: string } =
+      JSON.parse(await readFile(fixturePath!, 'utf8'));
+    const headers = { Authorization: 'Bearer ' + fixture.auth, 'X-Cowork-Window-Proof': fixture.proof, 'X-Cowork-App-Secret': fixture.secret };
+    const loopback = 'http://127.0.0.1:' + fixture.port;
+    const requests = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      if (new URL(String(input)).origin !== loopback) throw new Error('Unexpected fixture destination');
+      return nativeFetch(input, { ...init, redirect: 'error' });
+    });
+    const client = anthropicTerminalClient(() => fixture.port, () => headers, () => ({ accountId: 'operator', activeOrganizationId: 'team-a' }));
+    const processes: ChildProcess[] = [];
+    const exitedAt: number[] = [];
+    const host = () => new FakeHost(terminal => {
+      const child = spawn(process.execPath, ['-e', 'process.stdin.resume(); process.stdin.once("end", () => process.exit(1));'], {
+        env: terminal.started[0].env, stdio: ['pipe', 'ignore', 'ignore'],
+      });
+      const index = processes.push(child) - 1;
+      child.once('spawn', () => terminal.post({ type: 'started', pid: child.pid! }));
+      child.once('exit', code => {
+        exitedAt[index] = performance.now();
+        terminal.post({ type: 'exit', exitCode: code ?? 1 });
+      });
+    });
+    const answer = { launch_mode: 'mindshub', project_id: 'project-1' } as const;
+    const h = harness({ host, answer, relaunch: () => ({ ok: true, answer: relaunched(answer) }), overrides: {
+      startTimeoutMs: 5_000,
+      prepareHostedClaude: async ({ env, sessionId }) => {
+        const lease = await client.mint(sessionId, sessionId);
+        const hostedEnv = { ...env };
+        applyMindsHubEnvironment(hostedEnv, lease, configDir, true);
+        return { lease, env: hostedEnv };
+      },
+    } });
+    const launcher = createFactoryLauncher(h.deps);
+    const status = async (i: number) => {
+      const env = h.hosts[i].started[0].env;
+      const response = await fetch(env.ANTHROPIC_BASE_URL + '/v1/messages', {
+        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(2_000),
+        headers: { Authorization: 'Bearer ' + env.ANTHROPIC_AUTH_TOKEN, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: 'claude-sonnet-5-5', messages: [{ role: 'user', content: 'fixture' }], max_tokens: 1 }),
+      });
+      await response.arrayBuffer();
+      return response.status;
+    };
+    const exitToDenial = async (i: number) => {
+      const exit = once(processes[i], 'exit');
+      processes[i].stdin!.end();
+      await exit;
+      await vi.waitFor(async () => expect(await status(i)).toBe(401), { timeout: 15_000, interval: 25 });
+      const ms = Math.ceil(performance.now() - exitedAt[i]);
+      expect(ms).toBeLessThanOrEqual(15_000);
+      return ms;
+    };
+    try {
+      expect((await launcher.launch('ask_1')).ok).toBe(true);
+      expect(await status(0)).toBe(200);
+      const firstMs = await exitToDenial(0);
+      expect(await launcher.relaunch(SESSION, { intent: 'resume', seq: 41, announce: true })).toEqual({ ok: true });
+      h.hosts[0].gone(); // A delayed close from the first terminal.
+      expect(await status(0)).toBe(401);
+      expect(await status(1)).toBe(200);
+      const replacementMs = await exitToDenial(1);
+      await writeFile(fixture.result, JSON.stringify({ exit_to_401_ms: [firstMs, replacementMs], after_old_close: [401, 200] }));
+    } finally {
+      requests.mockRestore();
+      for (const child of processes) if (child.exitCode === null && child.signalCode === null) child.kill();
+    }
+  }, 45_000);
+
   it('re-registers the inference digest after a restart and retires it across later credential changes and restarts', async () => {
     const { prepare, lease } = hosted();
     const h = harness({ answer: { launch_mode: 'mindshub', project_id: 'project-1' }, overrides: { prepareHostedClaude: prepare } });
@@ -504,6 +595,31 @@ describe('Claude Code on MindsHub', () => {
     expect(h.hosts).toHaveLength(0);
   });
 
+  it.each(['mindshub', 'own_login'] as const)('keeps restore and the chosen %s payer after a failed personal import', async payer => {
+    const { prepare } = hosted();
+    const importHostedTranscript = vi.fn(async () => {}).mockRejectedValueOnce(new MindsHubLaunchError('Transcript unavailable.'));
+    const h = harness({
+      relaunch: (_session, body, seq) => body.launch_mode === 'own_login'
+        ? { ok: true, answer: relaunched({ launch_seq: seq + 1, launch_mode: 'own_login', project_id: 'project-1' }) }
+        : { ok: false, no: { kind: 'refused', code: 'mindshub_cost_records_pending', status: 409 } },
+      overrides: { prepareHostedClaude: prepare, importHostedTranscript },
+    });
+    const launcher = createFactoryLauncher(h.deps);
+    const held = { ok: false, reason: 'mindshub_unavailable', detail: 'mindshub_cost_records_pending' };
+    expect(await launcher.relaunch(SESSION, { intent: 'restore', seq: 41, announce: false })).toEqual(held);
+    expect(await launcher.resumeMindsHub(SESSION, 'mindshub')).toEqual(held);
+    expect(h.client.relaunch).toHaveBeenLastCalledWith(SESSION, expect.objectContaining({ intent: 'restore', launch_mode: 'mindshub' }), 41);
+
+    expect(await launcher.resumeMindsHub(SESSION, 'own_login')).toMatchObject({ ok: false, detail: 'Transcript unavailable.' });
+    expect(h.client.relaunch).toHaveBeenLastCalledWith(SESSION, expect.objectContaining({ intent: 'restore', launch_mode: 'own_login' }), 41);
+    expect(launcher.mindsHubNotices()).toEqual([{ sessionId: SESSION, launchSeq: 42, launchMode: 'own_login', reason: 'Transcript unavailable.' }]);
+    expect(h.hosts).toHaveLength(0);
+    expect(await launcher.resumeMindsHub(SESSION, payer)).toEqual(payer === 'mindshub' ? held : { ok: true });
+    expect(h.client.relaunch).toHaveBeenLastCalledWith(SESSION, expect.objectContaining({ intent: 'restore', launch_mode: payer }), 42);
+    expect(h.hosts).toHaveLength(payer === 'mindshub' ? 0 : 1);
+    expect(prepare).not.toHaveBeenCalled();
+  });
+
   it('opens no process on a refused restore and returns the refusal to the agent page', async () => {
     const { prepare } = hosted();
     prepare.mockRejectedValue(new MindsHubLaunchError('MindsHub is not connected.'));
@@ -516,7 +632,7 @@ describe('Claude Code on MindsHub', () => {
       ok: false, reason: 'mindshub_unavailable',
     });
     expect(h.hosts).toHaveLength(0);
-    expect(launcher.mindsHubNotices()).toEqual([{ sessionId: SESSION, launchSeq: 42, reason: 'MindsHub is not connected.' }]);
+    expect(launcher.mindsHubNotices()).toEqual([{ sessionId: SESSION, launchSeq: 42, reason: 'MindsHub is not connected.', launchMode: 'mindshub' }]);
   });
 });
 
@@ -539,7 +655,7 @@ describe('a launch on a yes', () => {
     ].join('\n'), kind, agent], { encoding: 'utf8', timeout: 90_000 });
     const answer = parseGoCheckAnswer({
       ...yes(SESSION), name: `${agent}-12`, flow_agent: agent,
-      start_line: `Start work item 12 (${kind}).`, plugin_skills: JSON.parse(stdout),
+      start_line: `Start work item 00000012 (${kind}).`, plugin_skills: JSON.parse(stdout),
     }, SESSION);
     if (!answer) throw new Error('Desktop refused the paired sidecar’s skill bundle');
 
@@ -574,7 +690,7 @@ describe('a launch on a yes', () => {
     expect(start.args).toContain('--name');
     expect(start.args).toContain('start-work-12');
     expect(start.args).toContain(OTHER_WORKTREE);
-    expect(start.args.at(-1)).toBe('Start work item 12.');
+    expect(start.args.at(-1)).toBe('Start work item 00000012.');
   });
 
   it("adds the Project's extra folders after the other worktree, and records only the worktree on the row", async () => {
@@ -582,7 +698,7 @@ describe('a launch on a yes', () => {
     expect((await createFactoryLauncher(h.deps).launch('ask_1')).ok).toBe(true);
     const { args } = h.hosts[0].started[0];
     expect(args.slice(args.indexOf('--add-dir'))).toEqual([
-      '--add-dir', OTHER_WORKTREE, '--add-dir', NOTES, '--add-dir', PROMPTS, '--', 'Start work item 12.',
+      '--add-dir', OTHER_WORKTREE, '--add-dir', NOTES, '--add-dir', PROMPTS, '--', 'Start work item 00000012.',
     ]);
     expect(vi.mocked(h.client.putHostedTab).mock.calls[0][1].extra_dirs).toEqual([OTHER_WORKTREE]);
     expect(h.deps.realpath).toHaveBeenCalledWith(NOTES);
@@ -607,7 +723,7 @@ describe('a launch on a yes', () => {
       '--name', 'start-work-12', '--session-id', '3b2f6a9e-1c44-4d5e-9e8a-000000000002',
       '--settings', `${folder}/settings.json`, '--mcp-config', `${folder}/mcp.json`,
       '--plugin-dir', `${folder}/plugin`, '--append-system-prompt-file', `${folder}/memory.md`,
-      '--model', 'claude-sonnet-5-5', '--effort', 'high', '--add-dir', OTHER_WORKTREE, '--', 'Start work item 12.',
+      '--model', 'claude-sonnet-5-5', '--effort', 'high', '--add-dir', OTHER_WORKTREE, '--', 'Start work item 00000012.',
     ];
     expect(await launched(yes(SESSION, { extra_folders: [] }))).toEqual(today);
     expect(await launched(absent)).toEqual(today);
@@ -644,7 +760,7 @@ describe('a launch on a yes', () => {
       permission_pick: null,
       cowork_tools: 'flags',
     }, 41);
-    const agent = { sessionId: SESSION, launchSeq: 41, name: 'start-work-12', flowAgent: 'start_work', workItemId: 'wi_12', cliVersion: '2.1.335',
+    const agent = { sessionId: SESSION, launchSeq: 41, name: 'start-work-12', flowAgent: 'start_work', workItemId: '00000012-0000-4000-8000-000000000012', cliVersion: '2.1.335',
       model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, permissionMode: null, cwd: WORKTREE, commit: 'abc1234',
       running: true, exitCode: null };
     expect(result).toEqual({ ok: true, agent });
@@ -994,7 +1110,7 @@ describe("the coordinator's launch", () => {
     for (const flowAgent of ['start_work', 'answer', 'pr_review'] as const) {
       const h = harness({ answer: { flow_agent: flowAgent } });
       expect((await createFactoryLauncher(h.deps).launch('ask_1')).ok).toBe(true);
-      expect(h.deps.prepareWorktrees).toHaveBeenCalledWith(expect.objectContaining({ workItemId: 'wi_12', flowAgent }));
+      expect(h.deps.prepareWorktrees).toHaveBeenCalledWith(expect.objectContaining({ workItemId: '00000012-0000-4000-8000-000000000012', flowAgent }));
     }
   });
 });
@@ -1080,7 +1196,7 @@ describe('a launch that gets no yes', () => {
 });
 
 describe('the work item\u2019s branch before the go check', () => {
-  const BUILD: BranchTarget = { workItemId: 'wi_12', flowAgent: 'build', name: 'jdoe/wi-12-fix-the-flaky-login-test' };
+  const BUILD: BranchTarget = { workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'build', name: 'jdoe/wi-12-fix-the-flaky-login-test' };
   const TAKEN = { resource_id: 'res_1', repo: 'alpha-api', state: 'taken' as const, git: 'refs/heads/jdoe/wi-12-fix-the-flaky-login-test' };
   /* Build and Debug can't launch yet, so these tests let them past the rule
      to follow the branch step; the launch after the go still refuses them. */
@@ -1242,7 +1358,7 @@ describe('the work item\u2019s branch before the go check', () => {
   });
 
   it.each([
-    ['another work item', { ...BUILD, workItemId: 'wi_99' }],
+    ['another work item', { ...BUILD, workItemId: '00000099-0000-4000-8000-000000000099' }],
     ['another agent', { ...BUILD, flowAgent: 'debug' as const }],
   ] as const)('starts nothing when the branch was made for %s than the go names', async (_, branch) => {
     const h = harness({ answer: { flow_agent: 'build' }, overrides: LAUNCHES });
@@ -1290,7 +1406,7 @@ describe('a step that fails after the yes', () => {
     const h = harness({
       answer: { flow_agent: flowAgent }, overrides: { launchable: (agent): agent is NoCodeFlowAgent => FLOW_AGENTS.includes(agent) }, prepared: { ok: false, status: 422, error: 'agent_writes_code', git: null, detail: null },
     });
-    expect(failedWith(await createFactoryLauncher(h.deps).launch('ask_1', undefined, { expectedOpenedSeq: 7, branch: { workItemId: 'wi_12', flowAgent, name: null } }))).toEqual({ code: 'launch_failed', reason: 'agent_writes_code' });
+    expect(failedWith(await createFactoryLauncher(h.deps).launch('ask_1', undefined, { expectedOpenedSeq: 7, branch: { workItemId: '00000012-0000-4000-8000-000000000012', flowAgent, name: null } }))).toEqual({ code: 'launch_failed', reason: 'agent_writes_code' });
     expect(h.deps.prepareWorktrees).toHaveBeenCalledWith(expect.objectContaining({ flowAgent }));
     expect(h.hosts).toHaveLength(0);
   });
@@ -1403,7 +1519,7 @@ describe('a step that fails after the yes', () => {
     } });
     expect((await createFactoryLauncher(h.deps).launch('ask_1')).ok).toBe(true);
     const { args } = h.hosts[0].started[0];
-    expect(args.slice(args.indexOf('--add-dir'))).toEqual(['--add-dir', OTHER_WORKTREE, '--add-dir', NOTES, '--', 'Start work item 12.']);
+    expect(args.slice(args.indexOf('--add-dir'))).toEqual(['--add-dir', OTHER_WORKTREE, '--add-dir', NOTES, '--', 'Start work item 00000012.']);
   });
 });
 
@@ -2245,7 +2361,7 @@ describe('a relaunch', () => {
     expect(flagValue(start.args, '--effort')).toBe('high');
     expect(flagValue(start.args, '--add-dir')).toBe(OTHER_WORKTREE);
     for (const flag of ['--settings', '--mcp-config', '--plugin-dir', '--append-system-prompt-file']) expect(start.args).toContain(flag);
-    for (const absent of ['--model', '--session-id', '--', 'Start work item 12.']) expect(start.args).not.toContain(absent);
+    for (const absent of ['--model', '--session-id', '--', 'Start work item 00000012.']) expect(start.args).not.toContain(absent);
     expect(h.client.putHostedTab).toHaveBeenLastCalledWith(SESSION, {
       harness_session_id: HARNESS_ID, pid: 4242, cwd: WORKTREE, worktree: 'wt_1', extra_dirs: [OTHER_WORKTREE],
       resume_effort: 'high', permission_pick: null, cowork_tools: 'flags',
@@ -2787,7 +2903,7 @@ describe('a relaunch', () => {
     h.client.relaunch.mockResolvedValueOnce({ ok: false, no: { kind: 'unanswered', reason: 'timeout', status: null } });
     /* The sidecar did write the launch, and lists it. */
     h.client.restorableTabs.mockResolvedValue({ ok: true, tabs: [{
-      session_id: SESSION, launch_seq: 42, name: 'start-work-12', flow_agent: 'start_work', work_item_id: 'wi_12',
+      session_id: SESSION, launch_seq: 42, name: 'start-work-12', flow_agent: 'start_work', work_item_id: '00000012-0000-4000-8000-000000000012',
       work_item_title: 'Start', project_label: null, state: 'working', tab_open: true, pid: null, harness_session_id: HARNESS_ID,
     }] });
     const launcher = createFactoryLauncher(h.deps);
@@ -3942,17 +4058,17 @@ describe('hosted launch reconciliation', () => {
 });
 
 describe('Factory engine launch', () => {
-  const options = { expectedOpenedSeq: 10, engineWorkItemId: 'wi_12' };
+  const options = { expectedOpenedSeq: 10, engineWorkItemId: '00000012-0000-4000-8000-000000000012' };
   it('prepares before the sidecar creates the engine and opens Chat without a hosted process', async () => {
     const preflight = vi.fn<FactoryLauncherDeps['preflight']>();
     const h = harness({ answer: { harness: 'codex_engine', launch_mode: null }, overrides: { preflight } });
     const launcher = createFactoryLauncher(h.deps);
     const result = await launcher.launch('ask_1', undefined, options);
-    expect(result).toMatchObject({ ok: true, agent: { harness: 'codex_engine', workItemId: 'wi_12' } });
+    expect(result).toMatchObject({ ok: true, agent: { harness: 'codex_engine', workItemId: '00000012-0000-4000-8000-000000000012' } });
     if (!result.ok) throw new Error('Launch failed');
     const { sessionId } = result.agent;
-    expect(h.client.engineOpening).toHaveBeenCalledWith('wi_12', 'ask_1', 10);
-    expect(h.deps.prepareWorktrees).toHaveBeenCalledWith(expect.objectContaining({ workItemId: 'wi_12', flowAgent: 'start_work', sessionId }));
+    expect(h.client.engineOpening).toHaveBeenCalledWith('00000012-0000-4000-8000-000000000012', 'ask_1', 10);
+    expect(h.deps.prepareWorktrees).toHaveBeenCalledWith(expect.objectContaining({ workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'start_work', sessionId }));
     expect(h.client.goCheck).toHaveBeenCalledWith(expect.objectContaining({ session_id: sessionId, harness: 'codex_engine', expected_opened_seq: 10 }));
     expect(h.order).toEqual(['prepareWorktrees', 'goCheck']);
     expect(preflight).not.toHaveBeenCalled();
@@ -4180,7 +4296,7 @@ describe('Stop now on a Claude Code tab through the agent list', () => {
 });
 
 describe('ownership of a writing agent’s folder', () => {
-  const project = 'wi_12';
+  const project = '00000012-0000-4000-8000-000000000012';
   const build = { workItemId: project, flowAgent: 'build' as const, name: 'dev/work' };
   const ports = { PORT: 41020, API_PORT: 41021 };
 
@@ -4534,7 +4650,7 @@ describe('a Codex tab', () => {
     const [start] = h.hosts[0].started;
     expect(start.cwd).toBe(WORKTREE);
     expect(start.args.slice(0, 4)).toEqual(['-m', 'gpt-6-astra', '-c', 'model_reasoning_effort="high"']);
-    expect(start.args.slice(-5)).toEqual(['--add-dir', OTHER_WORKTREE, '--no-daemon', '--', 'Start work item 12.']);
+    expect(start.args.slice(-5)).toEqual(['--add-dir', OTHER_WORKTREE, '--no-daemon', '--', 'Start work item 00000012.']);
     expect(start.args).toContain('mcp_servers.linear.default_tools_approval_mode="prompt"');
     expect(start.args).toContain('approvals_reviewer="user"');
     expect(start.args).toContain(`mcp_servers.cowork.args=["${ACCOUNT_HOME}/factory/sessions/${SESSION}"]`);
@@ -5087,7 +5203,7 @@ describe('a Codex tab', () => {
   it('Start again, once Codex trusts Cowork’s hooks, stops the trust process and starts Codex with the go’s start line', async () => {
     const { h, codex, launcher } = codexHarness({
       codex: codexDeps({ hooks: 'untrusted' }),
-      relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, start_line: 'Start work item 12.' }) }),
+      relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, start_line: 'Start work item 00000012.' }) }),
     });
     await launcher.launch('ask_1', undefined, { harness: 'codex_tab' });
     vi.mocked(codex.hookTrust).mockResolvedValue('trusted');
@@ -5100,7 +5216,7 @@ describe('a Codex tab', () => {
     expect(h.deps.releaseWorktrees).not.toHaveBeenCalled();
     expect(h.client.relaunch).toHaveBeenCalledWith(SESSION, { intent: 'start_again', harness_version: '0.174.0', telemetry: 'cowork' }, 41);
     const start = h.hosts[1].started[0];
-    expect(start.args.slice(-3)).toEqual(['--no-daemon', '--', 'Start work item 12.']);
+    expect(start.args.slice(-3)).toEqual(['--no-daemon', '--', 'Start work item 00000012.']);
     expect(start.args[0]).not.toBe('resume');
     expect(start.args).toContain('approvals_reviewer="user"');
     expect(start.env).toMatchObject(TOKENS);
@@ -5142,11 +5258,11 @@ describe('a Codex tab', () => {
 
   it('Start again with no tab in this run relaunches the launch the agent row names, and the sidecar decides', async () => {
     const { h, codex, launcher } = codexHarness({
-      relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, launch_seq: 44, start_line: 'Start work item 12.' }) }),
+      relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, launch_seq: 44, start_line: 'Start work item 00000012.' }) }),
     });
     expect(await launcher.startAgain(SESSION, { launchSeq: 43, intent: 'start_again' })).toEqual({ ok: true });
     expect(h.client.relaunch).toHaveBeenCalledExactlyOnceWith(SESSION, { intent: 'start_again', harness_version: '0.174.0', telemetry: 'cowork' }, 43);
-    expect(h.hosts[0].started[0].args.slice(-3)).toEqual(['--no-daemon', '--', 'Start work item 12.']);
+    expect(h.hosts[0].started[0].args.slice(-3)).toEqual(['--no-daemon', '--', 'Start work item 00000012.']);
     expect(launcher.agents()[0]).toMatchObject({ trustStep: false, launchSeq: 44, running: true, pickHint: null });
     expect(codex.writeRules).toHaveBeenCalledExactlyOnceWith(RULES);
   });
@@ -5228,7 +5344,7 @@ describe('a Codex tab', () => {
     const { h, launcher } = codexHarness({ answer: { flow_agent: 'build' }, made: () => ({ ok: false, refusal: { error: CODEX_START_LINE_SHELL } }) });
     const approval = { decision: 'start' as const, opened_seq: 7, start_line: '!git status',
       pick: { harness: 'codex_tab' as const, model: null, effort: null, ultracode: false }, memory_level: null };
-    const branch: BranchTarget = { workItemId: 'wi_12', flowAgent: 'build', name: 'jdoe/wi-12-fix-the-flaky-login-test' };
+    const branch: BranchTarget = { workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'build', name: 'jdoe/wi-12-fix-the-flaky-login-test' };
     expect(await launcher.launch('ask_1', undefined, { harness: 'codex_tab', expectedOpenedSeq: 7, branch, branchApproval: approval }))
       .toEqual({ ok: false, refusal: { code: 'launch_failed', reason: 'start_line_refused' } });
     expect(h.order).toEqual(['makeBranch']);
@@ -5237,8 +5353,8 @@ describe('a Codex tab', () => {
   });
 
   it('starts a Build part that asks first with its flow agent’s Codex flags, at the go as at a restore', async () => {
-    const part: WorktreeTarget = { workItemId: 'wi_12', flowAgent: 'build', expectedHolder: null, partLabel: 'api' };
-    const branch: BranchTarget = { workItemId: 'wi_12', flowAgent: 'build', name: 'jdoe/wi-12-api' };
+    const part: WorktreeTarget = { workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'build', expectedHolder: null, partLabel: 'api' };
+    const branch: BranchTarget = { workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'build', name: 'jdoe/wi-12-api' };
     const go = codexHarness({ answer: { flow_agent: 'build', ask_first: true } });
     expect(await go.launcher.launch('ask_1', undefined, {
       harness: 'codex_tab', expectedOpenedSeq: 7, worktree: part, branch, branchApproval: 'approved',
@@ -5346,7 +5462,7 @@ describe('a Codex tab', () => {
     expect((await launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
     const go = h.hosts[0].started[0].args;
     expect(go.slice(go.indexOf('--add-dir'))).toEqual([
-      '--add-dir', OTHER_WORKTREE, '--add-dir', NOTES, '--add-dir', PROMPTS, '--no-daemon', '--', 'Start work item 12.',
+      '--add-dir', OTHER_WORKTREE, '--add-dir', NOTES, '--add-dir', PROMPTS, '--no-daemon', '--', 'Start work item 00000012.',
     ]);
     expect(codex.writeRules).toHaveBeenLastCalledWith({ ...RULES, extraDirs: [OTHER_WORKTREE, NOTES, PROMPTS] });
     expect(vi.mocked(h.client.putHostedTab).mock.calls[0][1].extra_dirs).toEqual([OTHER_WORKTREE]);
@@ -5376,12 +5492,12 @@ describe('a Codex tab', () => {
 
   it('carries the go’s start line to the Terminal on a restore that opens Codex’s picker', async () => {
     const { h, launcher } = codexHarness({
-      relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, pick_hint: 'Start work item 12.' }) }),
+      relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, pick_hint: 'Start work item 00000012.' }) }),
     });
     expect(await launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
     expect(h.hosts[0].started[0].args[0]).toBe('resume');
-    expect(h.hosts[0].started[0].args).not.toContain('Start work item 12.');
-    expect(launcher.agents()[0]).toMatchObject({ pickHint: 'Start work item 12.' });
+    expect(h.hosts[0].started[0].args).not.toContain('Start work item 00000012.');
+    expect(launcher.agents()[0]).toMatchObject({ pickHint: 'Start work item 00000012.' });
   });
 
   it('ends a restore with no tab in this run, in a folder Codex doesn’t trust, before its worktrees, tokens or files, and keeps it restorable', async () => {

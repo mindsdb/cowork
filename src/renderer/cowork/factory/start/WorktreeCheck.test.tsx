@@ -86,7 +86,7 @@ describe('WorktreeCheck', () => {
   });
 
   it("names the Codex holder by its kind in End agent's confirm when the Inbox lists it", async () => {
-    render(<InboxSnapshotProvider value={snapshot({ sessions: [agent('build-session', 'wi_12', { name: 'build-12', harness: 'codex_tab' })] })}>
+    render(<InboxSnapshotProvider value={snapshot({ sessions: [agent('build-session', '00000012-0000-4000-8000-000000000012', { name: 'build-12', harness: 'codex_tab' })] })}>
       <WorktreeCheck call={{ kind: 'ok', value: { ...PREVIEW, ...CODEX_HOLDER } }} agent="Review" onHolderEnded={vi.fn()} />
     </InboxSnapshotProvider>);
     fireEvent.click(screen.getByRole('button', { name: 'End agent' }));

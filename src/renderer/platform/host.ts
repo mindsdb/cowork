@@ -486,6 +486,8 @@ export type CodingStartFailure =
   | 'hostExited'
   | 'stopped'
   | 'managedLogin'
+  | 'signedOut'
+  | 'organizationKeyUnavailable'
   | 'mintFailed'
   | 'missingModel'
   | 'prepareFailed'

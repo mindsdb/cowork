@@ -311,6 +311,7 @@ export type ResumeResult =
   | { readonly ok: false; readonly reason: 'mindshub_unavailable'; readonly detail: string };
 
 export interface MindsHubNotice {
+  readonly launchMode: 'own_login' | 'mindshub';
   readonly sessionId: string;
   readonly launchSeq: number;
   readonly reason: string;

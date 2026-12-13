@@ -170,8 +170,7 @@ function checkedDraft(value: unknown): StartDraft | null {
         request: validRequest ? request : null,
         editedOpening: Number.isSafeInteger(draft.editedOpening) && draft.editedOpening! > 0 ? draft.editedOpening : undefined,
         receipt: validRequest && receipt && typeof receipt.id === 'string' && receipt.id.length > 0
-          && typeof receipt.proposal_ask_id === 'string' && receipt.proposal_ask_id.length > 0
-          && Number.isSafeInteger(receipt.number) && receipt.number > 0 ? receipt : null,
+          && typeof receipt.proposal_ask_id === 'string' && receipt.proposal_ask_id.length > 0 ? receipt : null,
       };
     }
   } catch { /* A saved draft can hold any JSON. */ }
@@ -414,9 +413,8 @@ function StartDraftForm({
   }
 
   const proposalAskId = draft.receipt?.proposal_ask_id;
-  /* The first-start record names no launch failure. The window keeps checks
-     for an ask only after a go whose spawn refused them, which the sidecar
-     reopened, so an open opening is that reopened ask. */
+  /* Desktop keeps detailed spawn checks for the open ask. Its first-start
+     record also carries the metering refusal across window restarts. */
   const spawnChecks = useSpawnChecks(opening?.state === 'open' ? opening.ask_id : null);
   const canStartAnother = !draft.receipt ? draft.request?.request_id === ambiguousRequest
     : recovery && !recovery.failed && !recovery.refreshing && !recovery.held
@@ -443,7 +441,10 @@ function StartDraftForm({
       freezePick={Boolean(draft.request) && opening?.state !== 'open'}
       waitingForPrefill={!draft.request && !draftOpening}
       savedPick={draft.request && !draft.receipt ? 'request' : opening && opening.state !== 'open' ? 'approval' : undefined}
-      heldRefusal={recovery?.held ?? spawnChecks} onReread={proposalAskId ? () => dropSpawnChecks(proposalAskId) : undefined} onPendingConfirmed={started}
+      heldRefusal={recovery?.held ?? spawnChecks
+        ?? (shownPick.launch_mode === 'mindshub' && opening?.state === 'open' && opening.launch_failure_reason === 'mindshub_cost_records_pending'
+          ? { code: 'go_refused', go: 'mindshub_cost_records_pending' } : null)}
+      onReread={proposalAskId ? () => dropSpawnChecks(proposalAskId) : undefined} onPendingConfirmed={started}
       failureMessage={t('startBox.createFailed')} onStart={start} summary={summary}
       onNewDraft={canStartAnother ? startAnother : undefined}
       contextPills={<>

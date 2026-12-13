@@ -132,6 +132,8 @@ export type StartResult =
         | 'hostError'
         | 'managedLogin'
         | 'missingModel'
+        | 'signedOut'
+        | 'organizationKeyUnavailable'
         | 'mintFailed';
       readonly path?: string;
       readonly detail?: string;
@@ -466,8 +468,9 @@ async function relaunch(
     if (!mindshubConfigDir(coworkHome(), opts.projectId)) {
       return notPrepared(new Error('The saved task has no valid project identifier.'));
     }
+    const proxyPort = hosted?.proxyPort();
     try {
-      if (await claudeLoginPinned({ projectDir: launch.cwd })) {
+      if (await claudeLoginPinned({ projectDir: launch.cwd, proxyPort })) {
         return { ok: false, code: 'managedLogin', reason: 'Claude Code settings require a specific sign-in or provider.' };
       }
     } catch {
@@ -475,15 +478,17 @@ async function relaunch(
     }
     if (state.stopped) return STOPPED;
     try {
-      state.lease = await hosted?.mint(taskId);
+      state.lease = await hosted?.mint(taskId, undefined, proxyPort);
       if (!state.lease) throw new Error();
     } catch (error) {
+      if (error instanceof MindsHubLaunchError && error.code) return { ok: false, code: error.code, reason: error.message };
       return { ok: false, code: 'mintFailed', reason: error instanceof MindsHubLaunchError ? error.message : 'Could not get a MindsHub session token.',
         ...(error instanceof MindsHubLaunchError && { detail: error.message }) };
     }
     if (state.stopped) return STOPPED;
     try {
-      const configDir = prepareMindsHubConfig(coworkHome(), opts.projectId, opts.projectPath, launch.ownConfigDir);
+      const configDir = await prepareMindsHubConfig(coworkHome(), opts.projectId, opts.projectPath, launch.ownConfigDir, proxyPort);
+      if (state.stopped) return STOPPED;
       applyMindsHubEnvironment(launch.env, state.lease, configDir);
     } catch (error) {
       return notPrepared(error);

@@ -3,36 +3,23 @@ import { promises as fs } from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { promisify } from 'util';
-import { claudeSettingsBlockProxy, managedSettingsDir, managedSettingsFiles } from './coding-resume';
+import { projectFolders } from './factory/permission-keys';
+import { repositoryKey } from './coding-workspace';
+import { claudeSettingsBlockProxy, managedSettingsDir, managedSettingsFiles, readHostedSettings } from './coding-resume';
 
 const run = promisify(execFile);
 const sizeLimit = 1024 * 1024;
 
-/* The JSON a settings file holds, or null when the file isn't there. Anything
-   else that keeps it from being read, such as a file that isn't a regular
-   file, is over the size limit or isn't JSON, throws, so the check fails
-   closed. */
-async function readSettingsFile(file: string): Promise<unknown> {
+/* Claude skips unreadable or malformed project settings. A file beyond the
+   desktop's byte limit might still apply, so it blocks the launch. Unreadable
+   device policy always blocks the launch. */
+async function readSettingsFile(file: string, project = false): Promise<unknown> {
   try {
-    const stat = await fs.stat(file);
-    if (!stat.isFile() || stat.size > sizeLimit) throw new Error('Unreadable settings file.');
-    return JSON.parse(await fs.readFile(file, 'utf8') || '{}');
+    return await readHostedSettings(file);
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
-    if (code === 'ENOENT' || code === 'ENOTDIR') return null;
+    if (code === 'ENOENT' || code === 'ENOTDIR' || (project && code !== 'EFBIG')) return null;
     throw new Error('Could not check the Claude Code settings.', { cause: error });
-  }
-}
-
-/* The JSON a project settings file holds, or null when it holds none Claude
-   Code would apply. Claude Code skips a project file it can't read or parse
-   whole, so a pin in such a file never takes effect, and the file reads as
-   holding no pin. */
-async function readProjectSettingsFile(file: string): Promise<unknown> {
-  try {
-    return await readSettingsFile(file);
-  } catch {
-    return null;
   }
 }
 
@@ -61,6 +48,7 @@ export interface LoginPinCheck {
   /* The folder Claude Code runs in. Its .claude/settings.json and
      .claude/settings.local.json can pin a login too. */
   readonly projectDir?: string;
+  readonly proxyPort?: number | null;
   readonly managedDir?: string;
   readonly platform?: NodeJS.Platform;
   /* The folder macOS keeps managed preferences profiles in. */
@@ -79,9 +67,19 @@ export async function claudeLoginPinned(check: LoginPinCheck = {}): Promise<bool
   const platform = check.platform ?? process.platform;
   const stores = check.stores ?? systemPolicyStores;
   if (check.projectDir) {
-    for (const name of ['settings.local.json', 'settings.json']) {
-      const settings = await readProjectSettingsFile(path.join(check.projectDir, '.claude', name));
-      if (claudeSettingsBlockProxy(settings, platform)) return true;
+    const gitDir = await repositoryKey(check.projectDir);
+    const project = projectFolders({
+      workingFolder: check.projectDir, home: os.homedir(),
+      mainCheckoutRoot: path.basename(gitDir) === '.git' ? path.dirname(gitDir) : null,
+    })!;
+    const files = new Set([
+      path.join(project.localRoot, '.claude', 'settings.local.json'),
+      path.join(project.folder, '.claude', 'settings.local.json'),
+      path.join(project.folder, '.claude', 'settings.json'),
+    ]);
+    for (const file of files) {
+      const settings = await readSettingsFile(file, true);
+      if (claudeSettingsBlockProxy(settings, platform, check.proxyPort)) return true;
     }
   }
   let files: string[];
@@ -91,7 +89,7 @@ export async function claudeLoginPinned(check: LoginPinCheck = {}): Promise<bool
     throw new Error('Could not check managed Claude Code settings.');
   }
   for (const file of files) {
-    if (claudeSettingsBlockProxy(await readSettingsFile(file), platform)) return true;
+    if (claudeSettingsBlockProxy(await readSettingsFile(file), platform, check.proxyPort)) return true;
   }
   if (platform === 'darwin') {
     const base = check.preferencesDir ?? '/Library/Managed Preferences';
@@ -103,7 +101,7 @@ export async function claudeLoginPinned(check: LoginPinCheck = {}): Promise<bool
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
         throw new Error('Could not check the managed Claude Code profile.', { cause: error });
       }
-      if (claudeSettingsBlockProxy(JSON.parse(await stores.plistAsJson(file)), platform)) return true;
+      if (claudeSettingsBlockProxy(JSON.parse(await stores.plistAsJson(file)), platform, check.proxyPort)) return true;
     }
   } else if (platform === 'win32') {
     for (const hive of ['HKLM', 'HKCU']) {
@@ -116,7 +114,7 @@ export async function claudeLoginPinned(check: LoginPinCheck = {}): Promise<bool
       }
       const json = /^\s*Settings\s+REG_(?:EXPAND_)?SZ\s+(.+)$/im.exec(stdout)?.[1];
       if (!json) throw new Error('Could not read the managed Claude Code registry settings.');
-      if (claudeSettingsBlockProxy(JSON.parse(json), platform)) return true;
+      if (claudeSettingsBlockProxy(JSON.parse(json), platform, check.proxyPort)) return true;
     }
   }
   return false;

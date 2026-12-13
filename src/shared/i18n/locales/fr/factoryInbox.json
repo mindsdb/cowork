@@ -94,7 +94,8 @@
     "added": "ajouté {day}",
     "due": "Échéance {date}",
     "dueToday": "aujourd’hui",
-    "waitingInTerminal": "attend dans son terminal depuis {time}"
+    "waitingInTerminal": "attend dans son terminal depuis {time}",
+    "inTerminal": "Attend dans son terminal"
   },
   "state": {
     "needsYouFor": "A besoin de vous · {time}",
@@ -149,7 +150,7 @@
     "title": "Titre de l’élément de travail"
   },
   "fields": {
-    "number": "Numéro",
+    "id": "ID",
     "kind": "Type",
     "workItem": "Élément de travail",
     "todo": "À faire",
@@ -290,7 +291,8 @@
       "running": "{agent} en cours",
       "idle": "{agent} inactif",
       "next": "{agent} ensuite"
-    }
+    },
+    "barWithStep": "{step}. {states}"
   },
   "rules": {
     "filter": "Règles",

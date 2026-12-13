@@ -55,7 +55,11 @@ export function applyMindsHubEnvironment(env: NodeJS.ProcessEnv, lease: Terminal
   bypassProxyForLoopback(env);
 }
 
-export class MindsHubLaunchError extends Error {}
+export class MindsHubLaunchError extends Error {
+  constructor(message: string, readonly code?: 'signedOut' | 'organizationKeyUnavailable') {
+    super(message);
+  }
+}
 
 export interface TerminalToken {
   readonly token: string;
@@ -97,7 +101,9 @@ export function anthropicTerminalClient(port: () => number | null, headers: () =
     return { baseUrl, live, request };
   }
   return {
-    async mint(taskId: string, factorySessionId?: string): Promise<TerminalToken> {
+    proxyPort: port,
+    async mint(taskId: string, factorySessionId?: string, checkedPort?: number | null): Promise<TerminalToken> {
+      if (checkedPort !== undefined && checkedPort !== port()) throw new Error('The local server restarted.');
       const sidecar = connection();
       if (!sidecar) throw new Error('The local server is unavailable.');
       const selected = identity();
@@ -113,7 +119,7 @@ export function anthropicTerminalClient(port: () => number | null, headers: () =
           const current = sidecar?.live() ? sidecar : factorySessionId && sameDesktopIdentity(identity(), selected) ? connection() : null;
           if (!current || (factorySessionId && !digest)) return;
           try {
-            const response = await current.request('/tokens/' + sessionId, {
+            const response = await current.request('/tokens/' + sessionId + (factorySessionId ? '' : '?standalone=true'), {
               method: 'DELETE', ...(factorySessionId && { headers: { 'If-Match': '"' + digest + '"' } }),
             });
             if (response.ok || (response.status >= 400 && response.status < 500)) return;
@@ -134,6 +140,10 @@ export function anthropicTerminalClient(port: () => number | null, headers: () =
         if (!response.ok) {
           if (response.status >= 400 && response.status < 500) closing = Promise.resolve();
           const body = await response.json().catch(() => null);
+          if (response.status === 403 && body?.error?.type === 'permission_error' && !factorySessionId) {
+            if (!identity().accountId) throw new MindsHubLaunchError('Sign in to Cowork and try again.', 'signedOut');
+            throw new MindsHubLaunchError('The MindsHub key for this organization is unavailable. Reconnect and try again.', 'organizationKeyUnavailable');
+          }
           const reason = body?.error?.message ?? body?.detail;
           throw new MindsHubLaunchError(typeof reason === 'string' && response.status === 403
             ? reason.slice(0, 300) : 'The local server refused the token.');

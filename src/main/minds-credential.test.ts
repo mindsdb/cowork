@@ -604,6 +604,36 @@ describe('a user-supplied key', () => {
 });
 
 describe('forgetMindsCredential (sign-out)', () => {
+  it('finishes sign-out with an empty sidecar and keychain after a concurrent Settings save', async () => {
+    let stored: string | null = null;
+    let release!: () => void;
+    const writing = new Promise<void>((resolve) => { release = resolve; });
+    vi.mocked(setMindsApiKey).mockImplementationOnce(async (_scope, key) => {
+      await writing;
+      stored = key;
+    });
+    vi.mocked(getMindsApiKey).mockImplementation(async () => stored);
+    vi.mocked(deleteMindsApiKey).mockImplementationOnce(async () => { stored = null; });
+    const calls = installFetch();
+    const save = setUserSuppliedMindsKey('mdb_pasted');
+    await vi.waitFor(() => expect(setMindsApiKey).toHaveBeenCalledOnce());
+    const signOut = forgetMindsCredential();
+    await expect(setUserSuppliedMindsKey('mdb_late')).resolves.toBe(false);
+    release();
+    await expect(save).resolves.toBe(false);
+    await signOut;
+    vi.mocked(getAccessToken).mockReturnValue(null);
+    expect(JSON.parse(calls.at(-1)!.body as string).value).toBe('');
+    await expect(resolveMindsCredential()).resolves.toBeNull();
+  });
+
+  it('discards a save queued under a different account before persisting the key', async () => {
+    const save = setUserSuppliedMindsKey('mdb_pasted');
+    vi.mocked(resolveAccountRoot).mockReturnValue('account-b');
+    await expect(save).resolves.toBe(false);
+    expect(setMindsApiKey).not.toHaveBeenCalled();
+  });
+
   it('still clears the sidecar when the keychain delete throws', async () => {
     // keychain-fallback's write is unguarded, so on a machine with no OS secure
     // store this can throw. Letting it through would skip the step that

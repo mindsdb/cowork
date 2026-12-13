@@ -20,6 +20,7 @@ import * as os from 'os';
 import * as path from 'path';
 
 import { pathWithoutLinks, TaskFolderRefused } from './coding-workspace';
+import { MAX_CONFIG_FILE_BYTES, parseClaudeConfig, readConfigFileContents } from './factory/permission-keys';
 import { retryOnTransientLock } from './fs-retry';
 
 const FOLDER_NAME_LIMIT = 200;
@@ -273,8 +274,6 @@ const PROVIDER_VARIABLES = new Set([
   'ANTHROPIC_AUTH_TOKEN',
   'ANTHROPIC_API_KEY',
   'CLAUDE_CODE_OAUTH_TOKEN',
-  'NO_PROXY',
-  'no_proxy',
   'CLAUDE_CODE_USE_BEDROCK',
   'CLAUDE_CODE_USE_VERTEX',
   'CLAUDE_CODE_USE_FOUNDRY',
@@ -299,12 +298,21 @@ function pinsLogin(settings: Record<string, unknown>): boolean {
    lists the providers Claude Code may use, or when its "env" block sets the
    provider's base URL or key over Cowork's or switches to another provider.
    Windows variable names ignore case. */
-export function claudeSettingsBlockProxy(settings: unknown, platform = process.platform): boolean {
+export function claudeSettingsBlockProxy(settings: unknown, platform = process.platform, proxyPort?: number | null): boolean {
   if (!isObject(settings)) return false;
   if (pinsLogin(settings) || isSet(settings.allowedProviders) || isSet(settings.apiKeyHelper)) return true;
   const env = settings.env;
   if (!isObject(env)) return false;
-  return Object.keys(env).some((name) => PROVIDER_VARIABLES.has(platform === 'win32' ? name.toUpperCase() : name));
+  return Object.entries(env).some(([name, value]) => {
+    const key = platform === 'win32' ? name.toUpperCase() : name;
+    if (key !== 'NO_PROXY' && key !== 'no_proxy') return PROVIDER_VARIABLES.has(key);
+    if (typeof value !== 'string') return true;
+    if (value.trim() === '*') return false;
+    return !value.split(',').some((entry) => {
+      const host = entry.trim();
+      return host === '127.0.0.1' || (proxyPort && host === `127.0.0.1:${proxyPort}`);
+    });
+  });
 }
 
 /* A model id a repository's settings may hand to Claude Code's --model. It
@@ -528,10 +536,31 @@ export async function importHostedClaudeTranscript(
   }
 }
 
+/* Hosted launches use the same settings grammar and size limit as permission
+   reads. A pinned descriptor keeps both the type check and byte bound in
+   force if the file is replaced or grows during the read. */
+export async function readHostedSettings(file: string, noFollow = false): Promise<Record<string, unknown>> {
+  if (!(await fs.promises.stat(file)).isFile()) throw new Error('Not a regular settings file.');
+  const flags = fs.constants.O_RDONLY | fs.constants.O_NONBLOCK | fs.constants.O_NOCTTY | (noFollow ? fs.constants.O_NOFOLLOW : 0);
+  const handle = await fs.promises.open(file, flags);
+  try {
+    const stat = await handle.stat();
+    if (!stat.isFile()) throw new Error('Not a regular settings file.');
+    const bytes = await readConfigFileContents(handle, stat.size, MAX_CONFIG_FILE_BYTES);
+    const settings = parseClaudeConfig(bytes.toString('utf8'), true);
+    if (!isObject(settings)) throw new Error('Expected a Claude Code settings object.');
+    return settings;
+  } finally {
+    await handle.close();
+  }
+}
+
 /* Cowork owns this project's hosted settings file. Replace it atomically so
    concurrent launches always see a complete retention setting, and a link at
    settings.json is replaced rather than written through. */
-export function prepareMindsHubConfig(home: string, projectId: string | null | undefined, projectPath: string, userConfig: string): string {
+export async function prepareMindsHubConfig(
+  home: string, projectId: string | null | undefined, projectPath: string, userConfig: string, proxyPort?: number | null,
+): Promise<string> {
   const dir = mindshubConfigDir(home, projectId);
   if (!dir) throw new Error('The saved task has no valid project identifier.');
   const realHome = nativeRealPath(home);
@@ -541,19 +570,22 @@ export function prepareMindsHubConfig(home: string, projectId: string | null | u
   if (isInside(expected, nativeRealPath(projectPath))) {
     throw new Error('The MindsHub config folder must be outside the project and inside Cowork’s data folder.');
   }
-  const retention = readSettings(path.join(userConfig, 'settings.json'))?.cleanupPeriodDays;
+  const userSettings = await readHostedSettings(path.join(userConfig, 'settings.json')).catch(() => null);
+  const retention = userSettings?.cleanupPeriodDays;
+  pathWithoutLinks(realHome, parts);
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   if (pathWithoutLinks(realHome, parts) !== expected) throw new Error('The MindsHub config folder is unavailable.');
   const file = path.join(dir, 'settings.json');
   const temp = path.join(dir, `.settings-${randomUUID()}.tmp`);
   try {
     const existing = lstatIfPresent(file);
-    const previous = existing?.isFile() ? readSettings(file) : null;
-    if (existing?.isFile() && !previous) throw new Error('Could not read the hosted Claude Code settings.');
-    if (claudeSettingsBlockProxy(previous)) throw new Error('Claude Code settings require a specific sign-in or provider.');
+    if (existing && !existing.isSymbolicLink() && !existing.isFile()) throw new Error('Not a regular hosted settings file.');
+    const previous = existing?.isFile() ? await readHostedSettings(file, true) : null;
+    if (claudeSettingsBlockProxy(previous, process.platform, proxyPort)) throw new Error('Claude Code settings require a specific sign-in or provider.');
     const settings = { ...previous };
     if (typeof retention === 'number' && Number.isFinite(retention)) settings.cleanupPeriodDays = retention;
     else delete settings.cleanupPeriodDays;
+    if (pathWithoutLinks(realHome, parts) !== expected) throw new Error('The MindsHub config folder is unavailable.');
     fs.writeFileSync(temp, JSON.stringify(settings) + '\n', { flag: 'wx', mode: 0o600 });
     fs.renameSync(temp, file);
   } finally {

@@ -108,14 +108,15 @@ export interface WorkItemOption {
   title: string | null;
 }
 
-/* The work item filter's choices: each work item that has an agent, by title.
+/* The work item filter's choices: each work item that has an agent, the
+   titled ones first by title, then the ones the snapshot doesn't list by ID.
    The saved choice stays among them when its agents are gone, so the filter
    still names what it holds. */
 export function workItemOptions(rows: readonly InboxAgent[], titles: Map<string, string>, saved: string | null): WorkItemOption[] {
   const ids = new Set(rows.filter(row => !isCoordinator(row)).flatMap(row => row.work_item_id ?? []));
   if (saved !== null) ids.add(saved);
   return [...ids].map(id => ({ id, title: titles.get(id) ?? null }))
-    .sort((a, b) => (a.title ?? a.id).localeCompare(b.title ?? b.id));
+    .sort((a, b) => Number(a.title === null) - Number(b.title === null) || (a.title ?? a.id).localeCompare(b.title ?? b.id));
 }
 
 export function costsBySession(costs: readonly SessionCost[]): Map<string, SessionCost> {

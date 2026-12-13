@@ -51,10 +51,9 @@
  */
 
 import * as http from 'http';
-import { app } from 'electron';
+import { factoryRunEnabled } from './run-mode';
 import { diagnostic } from '../../shared/diagnostics';
 import { LAUNCH_SEQ_HEADER, type FlowAgent } from '../../shared/factory-contract';
-import { buildKind } from '../cowork-home';
 import {
   parseHeld, REFUSAL_CODES, validPorts, type WorktreeCallFailure, type WorktreeRefusalCode,
 } from '../../shared/factory-worktree';
@@ -515,13 +514,7 @@ export function createFactoryWorktrees(deps: FactoryWorktreeDeps): FactoryWorktr
   };
 }
 
-/* The runs that use the factory's agents: an unpackaged dev run on macOS, the
-   same test startServerUnlocked() in server-process.ts makes before it
-   installs the factory's cowork-hook. wiring.test.ts fails when that test, or
-   where its `kind` comes from, changes there. */
-export function factoryRunEnabled(): boolean {
-  return !app.isPackaged && buildKind() === 'dev' && process.platform === 'darwin';
-}
+export { factoryRunEnabled };
 
 let appQuitting: (() => boolean) | null = null;
 
