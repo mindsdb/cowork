@@ -144,3 +144,11 @@
 .factory-agents .factory-row__detail button {
   height: 20px;
 }
+/* R9-Agents-Linear-v5 and v6 keep 22px at the row's right end too. */
+.factory-agents .factory-row,
+.factory-agents .factory-row__line {
+  padding-right: 22px;
+}
+.factory-agents .factory-row--detail {
+  padding-right: 0;
+}
