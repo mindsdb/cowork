@@ -470,25 +470,21 @@ describe('an agent in the workspace', () => {
   });
 
   /* A Terminal drawn again from desktop main's buffer at another size loses
-     lines (ENG-5311), so a switch away and back keeps the one it drew. A
-     hosted Claude Code agent shows Terminal alone, so a Codex tab, which still
-     shows Chat, takes the section switch. */
+     lines (ENG-5311), so a switch away and back keeps the one it drew. */
   it.each([
-    ['a Codex tab', 'codex_tab', true],
-    ['a hosted Claude Code agent', 'claude_code', false],
-  ] as const)("keeps %s's Terminal it drew across a section switch, another workspace tab and another mode", async (_, harness, sections) => {
+    ['a Codex tab', 'codex_tab', 'Chat'],
+    ['a hosted Claude Code agent', 'claude_code', 'Messages'],
+  ] as const)("keeps %s's Terminal it drew across a section switch, another workspace tab and another mode", async (_, harness, otherSection) => {
     const receipt = { ...AGENT, harness };
     const inbox = inboxWith(snapshot({ work_items: [item], sessions: [{ ...agentRow, harness }] }));
     const view = render(<FactoryAgentTab {...props} inbox={inbox} section="terminal" receipt={receipt} />);
     expect(await screen.findByTestId('terminal')).toBeVisible();
-    if (sections) {
-      await userEvent.click(screen.getByRole('tab', { name: 'Chat' }));
-      expect(screen.getByTestId('terminal')).not.toBeVisible();
-      await userEvent.click(screen.getByRole('tab', { name: 'Terminal' }));
-      expect(screen.getByTestId('terminal')).toBeVisible();
-    } else {
-      expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Terminal']);
-    }
+    const otherTab = screen.getByRole('tab', { name: otherSection });
+    await userEvent.click(otherTab);
+    expect(otherTab).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('terminal')).not.toBeVisible();
+    await userEvent.click(screen.getByRole('tab', { name: 'Terminal' }));
+    expect(screen.getByTestId('terminal')).toBeVisible();
     view.rerender(<FactoryAgentTab {...props} inbox={inbox} section="terminal" receipt={receipt} active={false} />);
     view.rerender(<FactoryAgentTab {...props} inbox={inbox} section="terminal" receipt={receipt} />);
     expect(await screen.findByTestId('terminal')).toBeVisible();
