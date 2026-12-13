@@ -54,7 +54,7 @@ test('a second launch hands over to the first window and exits', async () => {
 
   // Playwright starts the first launch with --no-sandbox; the second must match,
   // or Chromium aborts on a runner whose AppArmor blocks its sandbox (Ubuntu 24.04).
-  const linuxFlags = process.platform === 'linux' ? ['--no-sandbox', '--disable-gpu'] : [];
+  const linuxFlags: string[] = [];
   const second = spawn(electronBinary, [...linuxFlags, ...args], { env, stdio: ['ignore', 'ignore', 'pipe'] });
   let stderr = '';
   second.stderr!.on('data', (data: Buffer) => { stderr += data.toString(); });
