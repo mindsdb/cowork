@@ -220,7 +220,7 @@ export function useLibraryPages(projectId: string | null, online: boolean, linke
       const holds = held && (held.after === null || listing!.read < held.after);
       if ((holds ? held.to : page.trashed_at ? 'trashed' : 'listed') === 'trashed') trash.push(page);
       else if (page.remind_later) waiting.push(page);
-      else listed.push(page.trashed_at ? { ...page, trashed_at: null, purge_at: null } : page);
+      else listed.push(page.trashed_at ? { ...page, trashed_at: null } : page);
     }
     const moving: ReadonlySet<string> = new Set([...moves].flatMap(([pageId, held]) => held.after === null ? [pageId] : []));
     return { listed, trash, waiting, moving };

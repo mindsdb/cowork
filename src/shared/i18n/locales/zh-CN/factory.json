@@ -1,9 +1,8 @@
 {
   "search": {
     "label": "搜索 Factory",
-    "hint": "搜索工作项、智能体、资料库页面标题和消息主题。",
+    "hint": "搜索工作项、智能体、资料库页面和消息主题。",
     "noResults": "Factory 中没有匹配的结果。",
-    "onlyThisList": "仅搜索此列表：",
     "reminded": "稍后提醒",
     "onWorkItem": "工作项：{title}",
     "page": "页面",

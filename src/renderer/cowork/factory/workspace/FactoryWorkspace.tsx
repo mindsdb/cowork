@@ -378,7 +378,7 @@ export function FactoryWorkspace({ panes, renderRoute, describeRoute, keysActive
                 if (stepTarget(layout, pane, -1) >= 0) panes.history(-1, pane);
                 else panes.open({ kind: 'inbox' }, { pane });
               },
-              removePage: panes.removePage };
+              removePage: panes.removePage, openSearch: onOpenSearch };
             return <div key={mount} className="factory-workspace__panel" style={{ gridColumn: pane * 2 + 1 }}
               hidden={!visible} role="region" aria-label={title(route)} tabIndex={-1} data-factory-look={`view:${mount}`}
               ref={element => {

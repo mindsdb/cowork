@@ -1,9 +1,8 @@
 {
   "search": {
     "label": "Rechercher dans Factory",
-    "hint": "Recherchez des éléments de travail, des agents, des titres de pages de la bibliothèque et des objets de messages.",
+    "hint": "Recherchez des éléments de travail, des agents, des pages de la bibliothèque et des objets de messages.",
     "noResults": "Aucun résultat dans Factory.",
-    "onlyThisList": "Rechercher uniquement dans cette liste :",
     "reminded": "Rappel programmé",
     "onWorkItem": "Sur {title}",
     "page": "Page",

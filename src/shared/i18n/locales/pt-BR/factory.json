@@ -1,9 +1,8 @@
 {
   "search": {
     "label": "Pesquisar na Factory",
-    "hint": "Pesquise itens de trabalho, agentes, títulos de páginas da Biblioteca e assuntos de mensagens.",
+    "hint": "Pesquise itens de trabalho, agentes, páginas da Biblioteca e assuntos de mensagens.",
     "noResults": "Nenhum resultado na Factory.",
-    "onlyThisList": "Pesquisar somente nesta lista:",
     "reminded": "Lembrete agendado",
     "onWorkItem": "Em {title}",
     "page": "Página",

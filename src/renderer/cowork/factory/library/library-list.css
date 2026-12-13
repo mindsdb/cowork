@@ -1,0 +1,113 @@
+/* The Library list in Linear's layout: the pills row, the group bars and
+   the dense rows from the Factory parts (parts.css), on the main column's
+   22px edge. */
+
+/* The thin line between the display button and the project picker and
+   "Add to the Library", at the pills row's right end. */
+.factory-library__divider {
+  flex: none;
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--line-2);
+}
+
+/* The lines over the list, such as a failed move or a missing file, on the
+   22px edge. */
+.factory-library__notices {
+  display: grid;
+  gap: 12px;
+  padding: 0 22px;
+}
+.factory-library__notices:not(:empty) {
+  padding-block: 12px;
+}
+
+/* A row: the stretched title button opens the page from anywhere on it, so
+   the row is its positioning context, and its controls sit above that
+   button. The checkbox sits in the row's 22px gutter, so the unread dot's
+   slot starts on the edge. */
+.factory-library-row {
+  position: relative;
+}
+.factory-library-row[data-selected] {
+  background: var(--surface-3);
+}
+.factory-library-row:has([data-item-activator]:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.factory-library-row__select {
+  position: absolute;
+  top: 50%;
+  left: 4px;
+  z-index: 1;
+  display: inline-flex;
+  transform: translateY(-50%);
+}
+.factory-library-row__unread {
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  width: 14px;
+}
+.factory-library-row__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.factory-library-row__book {
+  flex: none;
+  color: var(--ink-3);
+}
+/* The title takes the room the row has left, so the actions, the chip
+   column and the time hold their places on every row. */
+.factory-library-row .factory-row__name {
+  flex: 1 1 auto;
+}
+.factory-library-row .factory-row__context {
+  flex: none;
+}
+.factory-library-row__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.factory-library-row__title {
+  overflow: hidden;
+  color: var(--ink-2);
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.factory-library-row[data-unread] .factory-library-row__title {
+  color: var(--ink);
+  font-weight: 500;
+}
+/* An answer's question, a gray second line; its row grows to hold it. */
+.factory-library-row--two {
+  height: auto;
+  min-height: 56px;
+  padding-block: 8px;
+}
+.factory-library-row__second {
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: 13px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.factory-library-row__actions {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+/* One chip column, so every row's kind chip starts at the same x. */
+.factory-library-row .factory-row__chips {
+  width: 132px;
+}

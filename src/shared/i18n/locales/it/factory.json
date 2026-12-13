@@ -1,9 +1,8 @@
 {
   "search": {
     "label": "Cerca in Factory",
-    "hint": "Cerca elementi di lavoro, agenti, titoli delle pagine della Raccolta e oggetti dei messaggi.",
+    "hint": "Cerca elementi di lavoro, agenti, pagine della Raccolta e oggetti dei messaggi.",
     "noResults": "Nessun risultato in Factory.",
-    "onlyThisList": "Cerca solo in questo elenco:",
     "reminded": "Promemoria impostato",
     "onWorkItem": "Su {title}",
     "page": "Pagina",

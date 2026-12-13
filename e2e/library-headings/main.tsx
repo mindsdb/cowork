@@ -41,7 +41,7 @@ function LongRequestPage() {
     title: 'Reader verification', path: 'findings/reader-verification.md',
     writer_session_id: null, writer_flow_agent: null, work_item_id: null, work_item_title: null,
     head_version: 1, version: 1, updated_at: '2026-12-03T12:00:00Z', read_at: null,
-    trashed_at: null, purge_at: null, file_missing: false, file_state: 'ok',
+    trashed_at: null, file_missing: false, file_state: 'ok',
     asked: Array.from({ length: 36 }, (_, i) => records[i % records.length]).join(' '),
     body_markdown: [
       '# Summary', '[Read the final check](#doc-check-100)',
@@ -63,7 +63,7 @@ function BoardPage() {
     title: 'Login flake: the cookie parser throws on an empty Set-Cookie header', path: 'findings/login-flake.md',
     writer_session_id: 'build', writer_name: 'Build', writer_flow_agent: null, work_item_id: '00000012-0000-4000-8000-000000000012',
     work_item_title: 'Fix the flaky login test', head_version: 1, version: 1,
-    updated_at: '2026-12-03T12:00:00Z', read_at: '2026-12-03T12:00:00Z', trashed_at: null, purge_at: null,
+    updated_at: '2026-12-03T12:00:00Z', read_at: '2026-12-03T12:00:00Z', trashed_at: null,
     file_missing: false, file_state: 'ok', asked: null,
     body_markdown: [
       '## What I found',

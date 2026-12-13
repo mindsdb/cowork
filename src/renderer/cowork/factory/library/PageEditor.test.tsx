@@ -43,7 +43,7 @@ const note: PageSummary = {
   page_id: 'note-1', project_id: 'auth', project_name: 'Auth', kind: 'note', title: 'Fix login',
   path: 'note/2026-12-06-fix-login-note-1.md', work_item_id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f', work_item_title: 'Fix login',
   writer_session_id: null, writer_flow_agent: null, read_at: null, asked: null, head_version: 5,
-  updated_at: CREATED, trashed_at: null, purge_at: null, file_missing: false,
+  updated_at: CREATED, trashed_at: null, file_missing: false,
 };
 /* A findings page Build wrote, for the page's own switch. */
 const findings: PageSummary = {
@@ -87,7 +87,7 @@ const revisited = shownTwice('p18');
 const imaged = shownTwice('p19');
 /* A findings page whose tab hides while its draft waits for the idle save. */
 const hiddenTyped = shownTwice('p20');
-/* Findings pages for the tests of Move to Trash in Edit, Cmd-S with focus
+/* Findings pages for the tests of Archive in Edit, Cmd-S with focus
    outside the page, a click on the save text, the page showing again, Edit
    at the reader's place, a closing save that fails, the bar's order, and
    leaving the page by its tab's close button or by Back. */
@@ -2107,7 +2107,7 @@ it('orders the Edit bar as the eye reads it: the switch, the save text and its R
   }
 });
 
-it('saves the draft before Move to Trash moves the page in Edit, since the Library refuses a save of a page in the Trash', async () => {
+it('saves the draft before Archive moves the page in Edit, since the Library refuses a save of an archived page', async () => {
   const user = userEvent.setup();
   const state = sidecar(trashed, [PAGE_1]);
   const onMoveToTrash = vi.fn();
@@ -2118,7 +2118,7 @@ it('saves the draft before Move to Trash moves the page in Edit, since the Libra
   const save = hold();
   state.saveWait = save.wait;
   await user.click(screen.getByRole('button', { name: 'More actions' }));
-  await user.click(await screen.findByRole('menuitem', { name: 'Move to Trash' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Archive' }));
   await waitFor(() => expect(state.saves).toHaveLength(1));
   expect(onMoveToTrash).not.toHaveBeenCalled();
   await save.release();

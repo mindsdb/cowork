@@ -49,7 +49,8 @@ it('opens the existing search box with account-scoped results in Factory order a
   const { props } = setup();
   expect(input()).toHaveAccessibleName('Search Factory');
   expect(screen.queryByText(recent.title)).toBeNull();
-  expect(screen.getByText('Search only this list:')).toBeVisible();
+  expect(screen.getByText('Search work items, agents, Library pages, and message subjects.')).toBeVisible();
+  expect(screen.queryByText(/Search only this list/)).toBeNull();
 
   query('login flake');
   await screen.findByRole('group', { name: 'Work items' });

@@ -1,9 +1,8 @@
 {
   "search": {
     "label": "Factory durchsuchen",
-    "hint": "Arbeitselemente, Agenten, Seitentitel in der Bibliothek und Nachrichtenbetreffe durchsuchen.",
+    "hint": "Arbeitselemente, Agenten, Seiten in der Bibliothek und Nachrichtenbetreffe durchsuchen.",
     "noResults": "Keine Ergebnisse in Factory.",
-    "onlyThisList": "Nur diese Liste durchsuchen:",
     "reminded": "Zur Erinnerung vorgemerkt",
     "onWorkItem": "Für {title}",
     "page": "Seite",

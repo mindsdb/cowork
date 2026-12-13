@@ -1,9 +1,8 @@
 {
   "search": {
     "label": "Search Factory",
-    "hint": "Search work items, agents, Library page titles, and message subjects.",
+    "hint": "Search work items, agents, Library pages, and message subjects.",
     "noResults": "No Factory results found.",
-    "onlyThisList": "Search only this list:",
     "reminded": "Reminded later",
     "onWorkItem": "On {title}",
     "page": "Page",

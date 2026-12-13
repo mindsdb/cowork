@@ -82,7 +82,7 @@ const SUMMARY: PageSummary = {
   writer_flow_agent: 'start_work', work_item_id: withItem ? 'item-1' : null,
   work_item_title: withItem ? 'Fix the flaky login test' : null,
   path: 'findings/planner-reads.md', asked: null, read_at: null,
-  head_version: 3, updated_at: '2026-12-03T12:00:00Z', trashed_at: null, purge_at: null, file_missing: false,
+  head_version: 3, updated_at: '2026-12-03T12:00:00Z', trashed_at: null, file_missing: false,
 };
 
 /* The writer's states `&state=` can name, with each one's Agents group. */

@@ -1,9 +1,8 @@
 {
   "search": {
     "label": "Factory 검색",
-    "hint": "작업 항목, 에이전트, 라이브러리 페이지 제목 및 메시지 제목을 검색합니다.",
+    "hint": "작업 항목, 에이전트, 라이브러리 페이지 및 메시지 제목을 검색합니다.",
     "noResults": "Factory 검색 결과가 없습니다.",
-    "onlyThisList": "이 목록만 검색:",
     "reminded": "나중에 알림",
     "onWorkItem": "작업: {title}",
     "page": "페이지",

@@ -1,7 +1,7 @@
 /* Test-only entry: the real Library list with its reads answered here, so
    Playwright can measure a row's title line (happy-dom has no layout). The
-   pages are the Library list boards' sample pages. `?trash=1` opens the Trash
-   tab; `?theme=dark` draws the dark theme. `?stale=1` loses Cowork once the
+   pages are the Library list boards' sample pages. `?archived=1` opens the
+   Archived pill; `?theme=dark` draws the dark theme. `?stale=1` loses Cowork once the
    rows show, so the list goes stale; `?failed=1` fails every list read, and `?pageFailed=1` every page read.
    body[data-ready] is set once the rows show, or the load error does. */
 import React from 'react';
@@ -26,7 +26,7 @@ function page(title: string, kind: PageKind, item: [number, string] | null, chan
     path: `${kind}/page-${seq}.md`, work_item_id: item && 'wi-' + item[0],
     work_item_title: item?.[1] ?? null, writer_session_id: item && 'session-' + seq,
     writer_flow_agent: item && 'start_work', writer_name: null, read_at: null, asked: null, head_version: 1,
-    updated_at: TODAY, trashed_at: null, purge_at: null, file_missing: false, ...changes,
+    updated_at: TODAY, trashed_at: null, file_missing: false, ...changes,
   };
 }
 const LOGIN: [number, string] = [12, 'Fix the flaky login test'];
@@ -43,9 +43,7 @@ const PAGES: PageSummary[] = [
   page('README', 'readme', null, { read_at: TODAY, updated_at: MONDAY }),
   page('Context', 'context', null, { read_at: TODAY, updated_at: MONDAY }),
   page('RFC 6265: HTTP State Management Mechanism', 'source', null),
-  page('Old plan for the sync retry', 'plan', SYNC, {
-    trashed_at: MONDAY, purge_at: new Date(Date.now() + 25 * 24 * 60 * 60 * 1000).toISOString(),
-  }),
+  page('Old plan for the sync retry', 'plan', SYNC, { trashed_at: MONDAY }),
 ];
 
 /* The stream opens and stays quiet, as a live sidecar's does between writes. */
@@ -86,8 +84,8 @@ function Ready({ onRows }: { onRows: () => void }) {
       if (!document.querySelector('[data-page-id]')) return;
       window.clearInterval(check);
       onRows();
-      if (params.get('trash') === '1') {
-        [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find(tab => tab.textContent?.startsWith('Trash'))?.click();
+      if (params.get('archived') === '1') {
+        [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find(tab => tab.textContent?.startsWith('Archived'))?.click();
       }
       document.body.setAttribute('data-ready', '1');
     }, 20);

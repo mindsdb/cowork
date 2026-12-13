@@ -11,8 +11,8 @@ import { usePageImages } from './usePageImages';
 import { STATE_ANSWERS, WAITING_ASK_KINDS, type TrayRowAnswer } from './trayModel';
 import { FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_LIBRARY_ATTACHMENT_PATH, FACTORY_LIBRARY_PAGES_PATH, LIBRARY_MAX_BODY_BYTES, LIBRARY_MAX_TITLE_CHARS, LIBRARY_WATCH_ENTRY_LIMIT } from '../../../../shared/factory-contract';
 import {
-  ANALYSIS_KINDS, applyPageAction, DELETABLE_KINDS, moveToTrash, PAGE_ACTOR_KINDS, PAGE_FILE_STATES, refusedFileState, restoreFile, restoreFromTrash, undoPageAction,
-  restoreVersion, savePageVersion, TRASH_RETENTION_DAYS, type FileRestore, type PageActor, type PageDetail, type PageFileState, type PageRestore,
+  ANALYSIS_KINDS, applyPageAction, deleteArchivedPage, DELETABLE_KINDS, moveToTrash, PAGE_ACTOR_KINDS, PAGE_FILE_STATES, refusedFileState, restoreFile, restoreFromTrash, undoPageAction,
+  restoreVersion, savePageVersion, type FileRestore, type PageActor, type PageDetail, type PageFileState, type PageRestore,
   type PageAction, type PageActionRequest, type PageActionTarget, type PageActionResult, type PageReminder, type PageSave,
   type PageList, type PageSummary, type PageVersion, type PageVersionList, type PageWriteResult, type WatcherStopped, type WrittenVersion,
 } from './pages';
@@ -53,7 +53,7 @@ const SAVE_ID = '6f1c2a4e-3b5d-4c7e-8f90-1a2b3c4d5e6f';
 const FILE_RESTORE_FIELDS = { confirmed: true } satisfies Record<keyof FileRestore, true>;
 /* The fields the Library reads to place rows, show file notices and refresh the reader. */
 const LIST_ITEM_FIELDS = {
-  trashed_at: true, purge_at: true, file_missing: true, file_link: true, remind_later: true,
+  trashed_at: true, file_missing: true, file_link: true, remind_later: true,
 } satisfies Partial<Record<keyof PageSummary, true>>;
 const DETAIL_FIELDS = { file_state: true, watcher_stopped: true } satisfies Partial<Record<keyof PageDetail, true>>;
 
@@ -83,7 +83,6 @@ interface SidecarContract {
   analysis_kinds: string[];
   page_save_fields: string[];
   deletable_kinds: string[];
-  trash_retention_days: number;
   action_receipt_retention_ms: number;
   page_list_item_fields: string[];
   page_list_fields: string[];
@@ -223,7 +222,6 @@ print(json.dumps({
     "analysis_kinds": sorted(contracts.ANALYSIS_KINDS),
     "page_save_fields": sorted(routes.PageSave.model_fields),
     "deletable_kinds": sorted(contracts.DELETABLE_KINDS),
-    "trash_retention_days": contracts.TRASH_RETENTION.total_seconds() / 86400,
     "page_list_item_fields": sorted(contracts.PageListItem.model_fields),
     "page_list_fields": sorted(routes.PageList.model_fields),
     "watcher_stop_fields": sorted(routes.WatcherStopStatus.model_fields)
@@ -309,7 +307,6 @@ it.skipIf(!sidecar)('mirrors the paired sidecar\'s anchor limits, report.written
   expect(contract.analysis_kinds).toEqual([...ANALYSIS_KINDS].sort());
   expect(contract.page_save_fields).toEqual(Object.keys(SAVE_FIELDS).sort());
   expect(contract.deletable_kinds).toEqual([...DELETABLE_KINDS].sort());
-  expect(contract.trash_retention_days).toBe(TRASH_RETENTION_DAYS);
   expect(contract.page_list_item_fields).toEqual(expect.arrayContaining(Object.keys(LIST_ITEM_FIELDS)));
   expect(contract.page_list_fields).toEqual(expect.arrayContaining(Object.keys(PAGE_LIST_FIELDS)));
   expect(contract.watcher_stop_fields).toEqual(Object.keys(WATCHER_STOP_FIELDS).sort());
@@ -380,11 +377,12 @@ function answered(refusals: Record<string, SidecarRefusal | null>, code: string)
   return received(answer);
 }
 
-it.skipIf(!sidecar)('sends Delete, Restore, Restore file and Save to routes the paired sidecar serves, and reads its 409 bodies', async () => {
+it.skipIf(!sidecar)('sends Archive, Restore, Delete, Restore file and Save to routes the paired sidecar serves, and reads its 409 bodies', async () => {
   const contract = readContract();
   vi.mocked(authFetch).mockImplementation(async () => new Response(null, { status: 204 }));
   await moveToTrash('pg_1');
   await restoreFromTrash('pg_1');
+  await deleteArchivedPage('pg_1');
   await restoreFile('pg_1');
   const written: PageWriteResult = { page_id: 'pg_1', version: 2, concurrent_with: null };
   vi.mocked(authFetch).mockResolvedValueOnce(Response.json(written, { status: 201 }));
@@ -398,7 +396,8 @@ it.skipIf(!sidecar)('sends Delete, Restore, Restore file and Save to routes the 
     init?.method, new URL(String(url)).pathname.replace(FACTORY_LIBRARY_PAGES_PATH, '').replace('/pg_1', '/{page_id}'),
   ]);
   expect(sent).toEqual([
-    ['DELETE', '/{page_id}'], ['POST', '/{page_id}/restore'], ['POST', '/{page_id}/file'], ['POST', '/{page_id}/versions'],
+    ['DELETE', '/{page_id}'], ['POST', '/{page_id}/restore'], ['POST', '/{page_id}/delete'], ['POST', '/{page_id}/file'],
+    ['POST', '/{page_id}/versions'],
   ]);
   expect(contract.page_routes).toEqual(expect.arrayContaining(sent));
 

@@ -59,7 +59,7 @@ const SUMMARY: PageSummary = {
   page_id: 'pg', project_id: 'auth', project_name: 'Auth', kind: 'findings', title: 'Login flake',
   path: 'findings/login-flake.md', work_item_id: 'w1', work_item_title: 'Fix the flaky login test',
   writer_session_id: 'build-1', writer_flow_agent: 'build', read_at: null, asked: null, head_version: 3,
-  updated_at: '2026-12-05T22:00:00Z', trashed_at: null, purge_at: null, file_missing: false,
+  updated_at: '2026-12-05T22:00:00Z', trashed_at: null, file_missing: false,
 };
 
 function detail(summary: PageSummary = SUMMARY, version = summary.head_version, body = BODY): PageDetail {

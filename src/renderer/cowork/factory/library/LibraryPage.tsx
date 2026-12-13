@@ -703,7 +703,7 @@ export function LibraryPage({
       { id: 'copy-address', label: tReader('reader.copyAddress'), onClick: copyAddress },
       ...moveToTrash ? [
         { id: 'trash-separator', separator: true },
-        { id: 'move-to-trash', label: t('trash.move'), danger: true, disabled: trashDisabled, onClick: () => moveToTrash(edit?.save()) },
+        { id: 'move-to-trash', label: t('archived.move'), danger: true, disabled: trashDisabled, onClick: () => moveToTrash(edit?.save()) },
       ] : [],
     ]} /></span>;
     const watcherNotice = stopped && <WatcherStoppedNotice stopped={stopped} />;

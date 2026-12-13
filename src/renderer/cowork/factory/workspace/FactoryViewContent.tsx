@@ -109,7 +109,7 @@ export function FactoryViewContent({ route, context, inbox, keysActive, storeKey
       return <WorkItemOpenerProvider value={onItem}><InboxSnapshotProvider value={load.snapshot}>
         <FactoryLibraryWindow key={JSON.stringify([route.projectId, route.workItemId])} initialProjectId={route.projectId ?? null}
           initialWorkItemId={route.workItemId} requests={requests} loadProjects={loadProjects}
-          serverOnline={serverOnline} onOpenPage={onPage} onRemoved={context.removePage} />
+          serverOnline={serverOnline} onOpenPage={onPage} onRemoved={context.removePage} onOpenSearch={context.openSearch} />
       </InboxSnapshotProvider></WorkItemOpenerProvider>;
     case 'page':
       return route.id && <WorkItemOpenerProvider value={onItem}><InboxSnapshotProvider value={load.snapshot}>

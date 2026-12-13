@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { authFetch } from '../../api';
 import {
-  LibraryHttpError, listPages, listPagesWithTrash, listWorkItemPages, moveToTrash, refusedFileState, restoreFile, restoreFromTrash,
+  deleteArchivedPage, LibraryHttpError, listPages, listPagesWithTrash, listWorkItemPages, moveToTrash, refusedFileState, restoreFile, restoreFromTrash,
   restoreVersion,
 } from './pages';
 
@@ -27,6 +27,7 @@ const conflict = (error: string) => Response.json({ detail: { error } }, { statu
 it.each([
   ['moveToTrash', moveToTrash, 'DELETE', page],
   ['restoreFromTrash', restoreFromTrash, 'POST', page + '/restore'],
+  ['deleteArchivedPage', deleteArchivedPage, 'POST', page + '/delete'],
 ] as const)('%s sends %s %s with no body', async (_name, request, method, url) => {
   vi.mocked(authFetch).mockResolvedValue(new Response(null, { status: 204 }));
   await request('page/1');
@@ -79,11 +80,19 @@ it('reads the code of Delete’s 409 from its detail, as the sidecar sends it', 
 it.each([
   ['moveToTrash', moveToTrash, 403],
   ['restoreFromTrash', restoreFromTrash, 404],
+  ['deleteArchivedPage', deleteArchivedPage, 404],
 ] as const)('%s throws LibraryHttpError with no code for a %s', async (_name, request, status) => {
   vi.mocked(authFetch).mockResolvedValue(Response.json({ detail: 'window_proof_required' }, { status }));
   const error = await request('page/1').catch((thrown: unknown) => thrown);
   expect(error).toBeInstanceOf(LibraryHttpError);
   expect(error).toMatchObject({ status, code: null });
+});
+
+it('reads Delete for good\'s refusal of a listed page as a 409 that names not_archived', async () => {
+  vi.mocked(authFetch).mockResolvedValue(conflict('not_archived'));
+  const error = await deleteArchivedPage('page/1').catch((thrown: unknown) => thrown);
+  expect(error).toBeInstanceOf(LibraryHttpError);
+  expect(error).toMatchObject({ status: 409, code: 'not_archived' });
 });
 
 it.each([

@@ -1,9 +1,8 @@
 {
   "search": {
     "label": "Factory を検索",
-    "hint": "作業項目、エージェント、ライブラリのページタイトル、メッセージの件名を検索します。",
+    "hint": "作業項目、エージェント、ライブラリのページ、メッセージの件名を検索します。",
     "noResults": "Factory に一致する結果はありません。",
-    "onlyThisList": "このリストだけを検索：",
     "reminded": "後で通知",
     "onWorkItem": "担当：{title}",
     "page": "ページ",

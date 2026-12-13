@@ -62,6 +62,8 @@ export interface ViewRenderContext {
   /** Back in this pane, or the Inbox when the pane has nothing before. */
   back: () => void;
   removePage: (id: string) => void;
+  /** Opens Factory's search, as the pane bar's search field does. Absent when the workspace has no search. */
+  openSearch?: () => void;
 }
 
 /** What the breadcrumb, the "Back to" menu and the side bar's selection read about a view. */
