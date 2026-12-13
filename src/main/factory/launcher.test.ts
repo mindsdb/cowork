@@ -801,6 +801,7 @@ describe('a launch on a yes', () => {
       extra_dirs: [OTHER_WORKTREE],
       resume_effort: 'high',
       permission_pick: null,
+      bypass_available: false,
       cowork_tools: 'flags',
     }, 41);
     const agent = { sessionId: SESSION, launchSeq: 41, name: 'start-work-12', flowAgent: 'start_work', workItemId: '00000012-0000-4000-8000-000000000012', cliVersion: '2.1.335',
@@ -888,6 +889,14 @@ describe('a launch on a yes', () => {
       expect(await shown([file('local', 'auto'), file('project', 'plan'), file('user', 'acceptEdits')])).toBe('plan');
       expect(await shown([file('project', 'auto')])).toBeNull();
       expect(await shown([file('managed', 'default'), file('local', 'plan')])).toBe('default');
+    });
+
+    it('persists whether the settings make bypass available to the launched tab', async () => {
+      for (const [scope, expected] of [['user', true], ['project', false]] as const) {
+        const h = harness({ keys: { ...NO_KEYS, settings: [file(scope, 'bypassPermissions')] } });
+        await createFactoryLauncher(h.deps).launch('ask_1');
+        expect(h.client.putHostedTab).toHaveBeenCalledWith(SESSION, expect.objectContaining({ bypass_available: expected }), 41);
+      }
     });
 
     it('shows default for a lone project bypassPermissions, which Claude Code starts in', async () => {
@@ -2457,7 +2466,7 @@ describe('a relaunch', () => {
     for (const absent of ['--model', '--session-id', '--', 'Start work item 00000012.']) expect(start.args).not.toContain(absent);
     expect(h.client.putHostedTab).toHaveBeenLastCalledWith(SESSION, {
       harness_session_id: HARNESS_ID, pid: 4242, cwd: WORKTREE, worktree: 'wt_1', extra_dirs: [OTHER_WORKTREE],
-      resume_effort: 'high', permission_pick: null, cowork_tools: 'flags',
+      resume_effort: 'high', permission_pick: null, bypass_available: false, cowork_tools: 'flags',
     }, 42);
     /* No turn starts on its own: nothing is typed into the resumed Terminal. */
     expect(h.hosts[1].written).toEqual([]);

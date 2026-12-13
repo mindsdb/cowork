@@ -878,18 +878,20 @@ describe("a hosted Claude Code agent's page", () => {
   /* An open ask's row, found by the command in its line. */
   const card = async (command: string) => screen.findByRole('group', { name: new RegExp(command.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) });
 
-  it('shows its Terminal as its only section, with no Chat or Messages, wherever the link points', async () => {
+  it('defaults to Terminal while Chat is unavailable, and honors a link to Messages', async () => {
     for (const section of [undefined, 'chat', 'messages'] as const) {
       const view = render(<FactoryAgentTab {...props} receipt={AGENT} section={section} />);
-      expect(await screen.findByTestId('terminal')).toHaveTextContent(AGENT.sessionId);
-      expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Terminal']);
-      expect(screen.getByRole('tab', { name: 'Terminal' })).toHaveAttribute('aria-selected', 'true');
+      const selected = section === 'messages' ? 'Messages' : 'Terminal';
+      await waitFor(() => expect(screen.getByRole('tab', { name: selected })).toHaveAttribute('aria-selected', 'true'));
+      expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Terminal', 'Messages']);
+      if (selected === 'Terminal') expect(await screen.findByTestId('terminal')).toHaveTextContent(AGENT.sessionId);
+      else expect(await screen.findByRole('heading', { name: /Messages between/ })).toBeVisible();
       expect(screen.queryByText(/not on this build yet/)).toBeNull();
       view.unmount();
     }
   });
 
-  it('shows Terminal alone from a receipt before its row loads, since only Claude Code launched receipts with no harness', async () => {
+  it('opens on Terminal from a receipt before its row loads, since only Claude Code launched receipts with no harness', async () => {
     render(<FactoryAgentTab {...props} inbox={inboxWith(snapshot())} receipt={AGENT} />);
     expect(await screen.findByTestId('terminal')).toBeVisible();
     expect(screen.queryByRole('tab', { name: 'Chat' })).toBeNull();

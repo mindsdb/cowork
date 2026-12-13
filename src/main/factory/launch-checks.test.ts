@@ -34,7 +34,7 @@ function harness(options: {
   const claudeOn = options.claudeOn ?? ['/Users/me/.local/bin:/usr/bin'];
   const current: TabCliVersionRead = { ok: true, version: '2.1.337' };
   const readVersion = vi.fn(async (): Promise<TabCliVersionRead> => options.version ?? current);
-  const installed = new Set(options.installed ?? ['cowork-hook', 'cowork-mcp']);
+  const installed = new Set(options.installed ?? ['cowork-hook', 'cowork-mcp', 'cowork-mail']);
   const reinstall = vi.fn(options.reinstall ?? (() => { installed.add('cowork-hook'); }));
   return {
     readShell,
@@ -158,8 +158,14 @@ describe('runLaunchPreflight', () => {
       expect(repairMcpShim).toHaveBeenCalledOnce();
     });
 
+    it('reports a missing cowork-mail if the sidecar cannot restore it', async () => {
+      const { deps } = harness({ installed: ['cowork-hook', 'cowork-mcp'] });
+      const preflight = await runLaunchPreflight({ ...deps, repairMcpShim: async () => false });
+      expect(preflight.checks).toEqual([{ code: 'shim_missing', level: 'warning', detail: { helpers: ['cowork-mail'] } }]);
+    });
+
     it("reports cowork-mcp when the sidecar could not repair it", async () => {
-      const { deps, reinstall } = harness({ installed: ['cowork-hook'] });
+      const { deps, reinstall } = harness({ installed: ['cowork-hook', 'cowork-mail'] });
       const preflight = await runLaunchPreflight(deps);
       expect(reinstall).not.toHaveBeenCalled();
       expect(preflight.checks).toEqual([{ code: 'shim_missing', level: 'warning', detail: { helpers: ['cowork-mcp'] } }]);

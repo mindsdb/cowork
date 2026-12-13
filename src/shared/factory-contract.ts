@@ -514,6 +514,8 @@ export interface HostedTabSpawned {
   readonly extra_dirs: readonly string[];
   readonly resume_effort: string | null;
   readonly permission_pick: PermissionModeFlag | null;
+  /* Claude's bypass availability at spawn, absent on older desktop receipts. */
+  readonly bypass_available?: boolean | null;
   readonly cowork_tools: CoworkTools;
   /* A Codex tab's Codex home: $CODEX_HOME when the tab's login shell sets it
      to an absolute path, else ~/.codex (codexLocations() in
@@ -1628,7 +1630,7 @@ export const SEND_RECORD_TEXT_MAX_CHARS = TRAY_TYPED_MAX_CHARS;
 /* The box a text send came from: Chat's own box (`chat_view`) or the
    coordinator's panel (`dock`). Its words go back there when the send
    leaves the queue unsent. */
-export const SEND_BOXES = ['chat_view', 'dock'] as const;
+export const SEND_BOXES = ['chat_view', 'dock', 'mail_delivery'] as const;
 export type SendBox = (typeof SEND_BOXES)[number];
 /* Where a send record stands. `queued` waits in desktop main's send queue
    and keeps its text. `written` is typed, and keeps only its text's SHA-256

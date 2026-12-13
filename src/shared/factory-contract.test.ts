@@ -1,3 +1,4 @@
+import { FACTORY_MAIL_DELIVERY_TEXT } from './factory-send-queue';
 import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -745,7 +746,7 @@ describe('the factory launch contract with the sidecar', () => {
       harness_session_id: null, pid: 4242, cwd: '/Users/me/wt/00000012-0000-4000-8000-000000000012', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'],
       resume_effort: 'high', permission_pick: null, cowork_tools: 'flags',
     } satisfies HostedTabSpawned;
-    const spawned = { ...homeless, codex_home: '/Users/me/.codex', trust_step: false } satisfies HostedTabSpawned;
+    const spawned = { ...homeless, codex_home: '/Users/me/.codex', trust_step: false, bypass_available: null } satisfies HostedTabSpawned;
     const resumed = { ...spawned, harness_session_id: '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31' } satisfies HostedTabSpawned;
     const trustStep = { ...spawned, trust_step: true } satisfies HostedTabSpawned;
     const longest = { ...spawned, codex_home: '/' + 'a'.repeat(CODEX_HOME_MAX_CHARS - 1) } satisfies HostedTabSpawned;
@@ -774,7 +775,8 @@ describe('the factory launch contract with the sidecar', () => {
       '    assert HostedTabSpawned.model_validate(body).model_dump() == body',
       '    assert set(body) == set(HostedTabSpawned.model_fields)',
       'bare = HostedTabSpawned.model_validate(homeless)',
-      'assert (bare.codex_home, bare.trust_step) == (None, False)',
+      'assert (bare.codex_home, bare.trust_step, bare.bypass_available) == (None, False, None)',
+      'assert HostedTabSpawned.model_validate({**homeless, "bypass_available": True}).bypass_available is True',
       'try:',
       '    HostedTabSpawned.model_validate({**homeless, "trust_step": "true"})',
       'except ValidationError:',
@@ -2012,7 +2014,7 @@ describe('the send record contract with the sidecar', () => {
     });
     expect(SEND_RECORD_ID_PATTERN.source).toBe('^rec_[0-9a-f]{32}$');
     expect(TRAY_RELEASE_ATTEMPT_ID_PATTERN.source).toBe('^ra_[0-9a-f]{32}$');
-    expect(SEND_BOXES).toEqual(['chat_view', 'dock']);
+    expect(SEND_BOXES).toEqual(['chat_view', 'dock', 'mail_delivery']);
     expect(SEND_RECORD_STATES).toEqual(['queued', 'written', 'tab_gone', 'removed']);
     expect(SEND_RECORD_REASONS).toEqual([...TRAY_HOLD_REASONS, ...TRAY_REMOVED_REASONS, 'not_delivered']);
     expect(SEND_RECORD_REFUSALS).toEqual(['not_found', 'send_record_closed', 'invalid_argument', 'harness_not_supported', 'send_record_queued']);
@@ -2121,6 +2123,7 @@ describe('the send record contract with the sidecar', () => {
       '  "values": {k: next(getattr(m, k) for m in (contract, records) if hasattr(m, k)) for k in names},',
       '  "id_pattern": records.SEND_RECORD_ID_PATTERN,',
       '  "boxes": list(get_args(records.SendBox)),',
+      '  "mail_delivery_text": records.FACTORY_MAIL_DELIVERY_TEXT,',
       '  "states": list(get_args(records.SendRecordState)),',
       '  "reasons": list(get_args(records.SendRecordReason)),',
       '  "refusals": list(get_args(records.SendRecordRefusal)),',
@@ -2138,6 +2141,7 @@ describe('the send record contract with the sidecar', () => {
     expect(contract.values).toEqual(recordValues);
     expect(contract.id_pattern).toBe(SEND_RECORD_ID_PATTERN.source);
     expect(contract.boxes).toEqual([...SEND_BOXES]);
+    expect(contract.mail_delivery_text).toBe(FACTORY_MAIL_DELIVERY_TEXT);
     expect(contract.states).toEqual([...SEND_RECORD_STATES]);
     expect(contract.reasons).toEqual([...SEND_RECORD_REASONS]);
     expect(contract.refusals).toEqual([...SEND_RECORD_REFUSALS]);

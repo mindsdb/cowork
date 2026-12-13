@@ -621,6 +621,7 @@ function recoveryRecord(value: unknown): value is LaunchRecovery {
           nullableText(spawn.worktree) && Array.isArray(spawn.extra_dirs) && spawn.extra_dirs.every(dir => typeof dir === 'string') &&
           nullableText(spawn.resume_effort) && (spawn.permission_pick === null || (PERMISSION_MODE_FLAGS as readonly unknown[]).includes(spawn.permission_pick)) &&
           isOneOf(COWORK_TOOLS, spawn.cowork_tools) && isCodexHome(spawn.codex_home) &&
+          (spawn.bypass_available == null || typeof spawn.bypass_available === 'boolean') &&
           (spawn.trust_step === undefined || typeof spawn.trust_step === 'boolean')));
     }
     default: return false;

@@ -715,6 +715,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
   /* Puts a text send's words back on their way to their box, in the store
      the item belongs to, once. */
   function giveBack(entry: TextRecord, cause: SendReturnCause): void {
+    if (entry.box === 'mail_delivery') return;
     if (returned.some((back) => back.text.id === entry.id)) return;
     returned.push({
       scope: entry.scope,
@@ -1191,6 +1192,13 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
 
   /* The window's text send, in the session's turn. */
   async function typeNew(request: SendTypeRequest, id: string, since: JoinFence): Promise<SendTypeOutcome> {
+    if (request.box === 'mail_delivery') {
+      const existing = queues.get(request.sessionId)?.find(entry => entry.kind === 'text' && entry.box === 'mail_delivery');
+      if (existing) {
+        ownRecords.delete(id);
+        return { kind: 'queued', id: existing.id, agentName: existing.agentName, reason: existing.reason };
+      }
+    }
     const screen = await deps.typing.screen(request.sessionId);
     if (screen.unread) diagnostic(LOGGER, 'WARNING', `factory_send_queue_screen_unread_${screen.unread}`);
     const entry: TextEntry = {
@@ -1284,7 +1292,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
         if (entry.reason !== 'unsent_text') return stillQueued(entry);
         return actionOutcome(await release(entry, 'send_anyway'));
       case 'edit_text':
-        return entry.kind === 'text' ? editText(entry, action.text) : NOT_QUEUED;
+        return entry.kind === 'text' && entry.box !== 'mail_delivery' ? editText(entry, action.text) : NOT_QUEUED;
       case 'edit_notes':
         return entry.kind === 'tray' ? editNotes(entry, action.notes) : NOT_QUEUED;
       case 'remove':
@@ -1350,7 +1358,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
        elsewhere, since desktop main holds the only copy. */
     leave(entry);
     giveBack(entry, 'removed_by_user');
-    return { kind: 'removed', text: entry.text };
+    return { kind: 'removed', text: entry.box === 'mail_delivery' ? null : entry.text };
   }
 
   /* Remove of a tray send the queue doesn't hold, as one whose join never
@@ -1417,7 +1425,9 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
       if (stopped) return ACT_UNAVAILABLE;
       const entry = find(action.id);
       if (!entry) return action.action === 'remove' && !SEND_RECORD_ID_PATTERN.test(action.id) ? removeUnheld(action.id) : NOT_QUEUED;
-      if (action.action === 'edit_begin' || action.action === 'edit_end') return editHold(entry, action.action === 'edit_begin');
+      if (action.action === 'edit_begin' || action.action === 'edit_end') {
+        return entry.kind === 'text' && entry.box === 'mail_delivery' ? NOT_QUEUED : editHold(entry, action.action === 'edit_begin');
+      }
       const outcome = await exclusive(entry.sessionId, () => actOn(entry, action));
       /* A release check at once, as after each action. */
       if (queues.has(entry.sessionId) && !stopped) checkHead(entry.sessionId);

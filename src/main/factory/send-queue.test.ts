@@ -310,6 +310,23 @@ describe('the type IPC', () => {
     expect(h.queue.snapshot()).toMatchObject({ queues: [], returned: [] });
   });
 
+  it('keeps one fixed mail delivery behind a question and removes it without returning a draft', async () => {
+    const h = harness();
+    h.sidecar.recordWith = (_id, write) => answered(write.state === 'queued'
+      ? recordAnswer({ delivered: 'queued', reason: 'needs_you', writerState: null })
+      : recordAnswer({ state: write.state, delivered: null }));
+    const request = { sessionId: SESSION, box: 'mail_delivery', text: 'Read your new messages with mail_read.' } as const;
+    const result = await h.queue.type(request);
+    expect(result).toMatchObject({ kind: 'queued', reason: 'needs_you' });
+    expect(await h.queue.type(request)).toEqual(result);
+    expect(h.queue.snapshot().queues[0].items).toHaveLength(1);
+    await h.queue.act({ action: 'edit_text', id: RECORD_1, text: 'different' });
+    expect(h.queue.snapshot().queues[0].items[0]).toMatchObject({ text: request.text });
+    expect(await h.queue.act({ action: 'remove', id: RECORD_1 })).toEqual({ kind: 'removed', text: null });
+    expect(h.queue.snapshot()).toEqual({ queues: [], returned: [] });
+    expect(h.typing.texts).toEqual([]);
+  });
+
   it('answers next_step for a working writer, with the answer the typing reads', async () => {
     const h = harness();
     const prompts = [{ at: WALL, digest: 'd', queued: false, drained_at: null }];

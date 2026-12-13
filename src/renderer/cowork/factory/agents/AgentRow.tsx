@@ -32,6 +32,7 @@ import { MindsHubAccessNotice, type MindsHubAccess } from '../agent/MindsHubAcce
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
 import type { AgentGroup, InboxAgent, LineCode, SessionCost } from '../inbox/inboxModel';
 import { hoursAndMinutes, pickParts } from '../inbox/inboxLabels';
+import { AgentMailBadge } from '../agent/AgentMailBadge';
 import { SendQueueList } from '../queue/SendQueueList';
 import { StopNowResult, useStopRequests, type StopNowOptions } from '../useStopNow';
 import {
@@ -204,6 +205,7 @@ export function AgentRow({
     {records && <div className={RECORDS_LINE}>{records}</div>}
     <CostNotes cell={cell} />
     <StopNowResult state={stopState} className={cn(LINE, 'text-ink-3')} />
+    <AgentMailBadge agent={agent} />
     <SendQueueList sessionId={agent.session_id} session={agent} className={QUEUE} />
   </ListItem>;
 }
@@ -285,6 +287,7 @@ export function CoordinatorRow({ rowRef, agent, mindsHubAccess, projectName, now
     {watch && <div className={cn(LINE, 'text-ink-2')}>{watch}</div>}
     {mindsHubAccess && <MindsHubAccessNotice sessionId={agent.session_id} access={mindsHubAccess} />}
     {records && <div className={RECORDS_LINE}>{records}</div>}
+    <AgentMailBadge agent={agent} />
     <SendQueueList sessionId={agent.session_id} session={agent} className={QUEUE} />
   </ListItem>;
 }

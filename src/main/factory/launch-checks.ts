@@ -15,7 +15,7 @@
  *
  * A missing cowork-hook is reinstalled here in the form that keeps a running
  * hook relay (reinstallHookShim() in hook-relay.ts). The sidecar validates
- * and repairs cowork-mcp before this check reports whether it is available.
+ * and repairs cowork-mcp and cowork-mail at the same account-local endpoint.
  *
  * `launch` holds the user's own credentials in the tab's environment. It
  * stays in desktop main: only `checks` and `harnessVersion` reach the window,
@@ -127,7 +127,7 @@ function isInstalledHelper(file: string): boolean {
 /* The helpers still missing after cowork-hook's reinstall. A helper Cowork
    can't look at counts as missing, so cowork-hook is installed again, and
    installHookShim() refuses a bin folder another account owns or can write. */
-async function missingHelpers(deps: LaunchPreflightDeps): Promise<ShimHelper[]> {
+async function missingHelpers(deps: LaunchPreflightDeps, codex: boolean): Promise<ShimHelper[]> {
   const installed = (name: ShimHelper): boolean => {
     try {
       return (deps.helperInstalled ?? isInstalledHelper)(join(deps.coworkHome, 'bin', name));
@@ -145,10 +145,14 @@ async function missingHelpers(deps: LaunchPreflightDeps): Promise<ShimHelper[]> 
     if (!installed('cowork-hook')) missing.push('cowork-hook');
   }
   try {
-    if (!(await deps.repairMcpShim?.())) missing.push('cowork-mcp');
+    if (await deps.repairMcpShim?.()) return missing;
   } catch {
-    missing.push('cowork-mcp');
+    // A sidecar that stopped during preflight could not repair its helpers.
   }
+  const expected: ShimHelper[] = codex ? ['cowork-mcp'] : ['cowork-mcp', 'cowork-mail'];
+  const absent = expected.filter((name) => !installed(name));
+  // A repair checks both mode and contents. Present files can still fail that check.
+  missing.push(...(absent.length ? absent : expected));
   return missing;
 }
 
@@ -195,7 +199,7 @@ export async function runLaunchPreflight(
   if (version) checks.push(...(codex ? codexVersionChecks(version) : versionChecks(version)));
   /* CLAUDE_CODE_EFFORT_LEVEL is Claude Code's alone. */
   if (!codex && exportsEffort(tabEnv.env)) checks.push({ code: 'effort_env_exported', level: 'warning' });
-  const helpers = await missingHelpers(deps);
+  const helpers = await missingHelpers(deps, codex);
   if (helpers.length) checks.push({ code: 'shim_missing', level: 'warning', detail: { helpers } });
   /* The project checks are about disableSideloadFlags, which binds Claude
      Code alone. */

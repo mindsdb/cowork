@@ -36,7 +36,7 @@ import type { LaunchPreflight } from './launch-checks';
 import { MindsHubLaunchError, type TerminalToken } from '../coding-anthropic';
 import { TERMINAL_ENV, withWorktreePorts } from './launch-env';
 import { relaunchNoReason, sidecarTakesCodexHome, type CallResult, type GoCheckNo, type LaunchClient, type TokenHashes } from './launch-client';
-import { ARGS_REFUSAL_REASONS, buildClaudeArgs, type ClaudeArgsInput, type UltracodeCarrier } from './launch-args';
+import { ARGS_REFUSAL_REASONS, buildClaudeArgs, claudeBypassAvailable, type ClaudeArgsInput, type UltracodeCarrier } from './launch-args';
 import {
   buildCodexArgs, buildCodexResumeArgs, codexAskFirstArgs, codexTrustArgs, type CodexArgsResult, type CodexSessionInput,
 } from './codex-args';
@@ -2064,6 +2064,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         const written = await deps.writeFolder(paths, files.contents);
         if (!written.ok) throw new LaunchStepFailed('files_failed');
         writtenFolder = folder;
+        const permissionMode = answer.permission_mode ?? startingMode(keys, preflight.harnessVersion);
         const spawned = await spawnTab({
           scope, askId, openedSeq, launchSeq: answer.launch_seq, registration, telemetry: files.telemetry,
           cliPath: launch.cliPath, args: args.args, env: withSessionFolder(tabEnv, folder), visible: true, announce: true,
@@ -2073,10 +2074,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
             sessionId, launchSeq: answer.launch_seq, name: answer.name, flowAgent: answer.flow_agent, workItemId: answer.work_item_id,
             cliVersion: preflight.harnessVersion, model: answer.model,
             effort: effectiveEffort, ultracode: answer.ultracode,
-            permissionMode: answer.permission_mode ?? startingMode(keys, preflight.harnessVersion), cwd: working.path, commit: working.commit,
+            permissionMode, cwd: working.path, commit: working.commit,
             ...(setup?.ok && setup.output ? { setupOutput: setup.output } : {}),
           },
-          row: { harness_session_id: harnessSessionId, cwd: working.path, worktree: working.worktreeId,
+          row: { harness_session_id: harnessSessionId, bypass_available: claudeBypassAvailable(args.args, permissionMode), cwd: working.path, worktree: working.worktreeId,
             extra_dirs: extraDirs, resume_effort: answer.effort, permission_pick: answer.permission_mode, cowork_tools: coworkTools },
         });
         pendingHost = undefined;
@@ -2669,6 +2670,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
          exported effort wins over it on the page. */
       const resumeEffort = answer.resume_effort;
       const effort = shellEffortOverride ?? resumeEffort;
+      const permissionMode = built.permissionMode ?? startingMode(keys, preflight.harnessVersion);
       const spawned = await spawnTab({
         scope, askId: null, launchSeq: answer.launch_seq, registration, telemetry: files.telemetry,
         cliPath: launch.cliPath,
@@ -2679,9 +2681,9 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         info: {
           sessionId, launchSeq: answer.launch_seq, name: answer.name, flowAgent: answer.flow_agent, workItemId: answer.work_item_id,
           cliVersion: preflight.harnessVersion, model: answer.model, effort, ultracode: answer.ultracode,
-          permissionMode: built.permissionMode ?? startingMode(keys, preflight.harnessVersion), cwd: answer.cwd, commit,
+          permissionMode, cwd: answer.cwd, commit,
         },
-        row: { harness_session_id: built.harnessSessionId, cwd: answer.cwd, worktree: answer.worktree,
+        row: { harness_session_id: built.harnessSessionId, bypass_available: claudeBypassAvailable(built.args, permissionMode), cwd: answer.cwd, worktree: answer.worktree,
           extra_dirs: answer.extra_dirs, resume_effort: resumeEffort, permission_pick: answer.permission_pick, cowork_tools: coworkTools },
       });
       pendingHost = undefined;

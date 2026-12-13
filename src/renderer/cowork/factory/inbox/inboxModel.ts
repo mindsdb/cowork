@@ -105,7 +105,13 @@ export interface LineArgs {
    Inbox and the Agents list read the same row. A sidecar older than a field
    leaves it at its default, and a harness, state, watch cause, tools cause or
    line code that a newer sidecar adds reads as null. */
+export const MAIL_BADGES = ['stopped', 'loop_stopped', 'permission_class', 'no_wait'] as const;
+
 export interface InboxAgent {
+  unread_mail: number;
+  held_mail: number;
+  mail_badge: (typeof MAIL_BADGES)[number] | null;
+  woken_by: string | null;
   session_id: string;
   project_id: string;
   work_item_id: string | null;
@@ -388,12 +394,17 @@ function watchCodes(value: unknown): WatchCode[] {
 
 function agent(value: unknown): InboxAgent {
   const row = record(value);
+  const unread = row.unread_mail == null ? 0 : count(row.unread_mail);
   const pick = row.pick == null ? null : record(row.pick);
   if (pick) {
     optionalText(pick.model);
     optionalText(pick.effort);
   }
   return {
+    unread_mail: unread,
+    held_mail: row.held_mail == null ? unread : count(row.held_mail),
+    mail_badge: known(MAIL_BADGES, optionalText(row.mail_badge)),
+    woken_by: optionalText(row.woken_by),
     session_id: text(row.session_id),
     project_id: optionalText(row.project_id) ?? '',
     work_item_id: typeof row.work_item_id === 'string' ? row.work_item_id : null,

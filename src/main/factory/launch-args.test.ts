@@ -9,12 +9,22 @@ import {
   CLAUDE_EFFORT_LEVELS,
   buildClaudeArgs,
   buildClaudeSessionArgs,
+  claudeBypassAvailable,
   type ClaudeArgsInput,
 } from './launch-args';
 import { buildClaudeFreshArgs, buildClaudeResumeArgs } from './resume-args';
 
 const FOLDER = '/Users/tester/.cowork/factory/sessions/9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23';
 const HARNESS_ID = '3b2f6a9e-1c44-4d5e-9e8a-6f0b2a1c7d55';
+
+it('records when an actual launch offers bypass, even in plan mode', () => {
+  const plan = ['--permission-mode', 'plan'];
+  expect(claudeBypassAvailable(plan, 'plan')).toBe(false);
+  expect(claudeBypassAvailable([...plan, '--allow-dangerously-skip-permissions'], 'plan')).toBe(true);
+  expect(claudeBypassAvailable(['--dangerously-skip-permissions'], null)).toBe(true);
+  expect(claudeBypassAvailable([], 'bypassPermissions')).toBe(true);
+  expect(claudeBypassAvailable([...plan, '--', '--allow-dangerously-skip-permissions'], 'plan')).toBe(false);
+});
 
 function input(overrides: Partial<ClaudeArgsInput> = {}): ClaudeArgsInput {
   return {
