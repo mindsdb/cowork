@@ -1000,6 +1000,16 @@ describe('UtilitiesView repository facts', () => {
     expect(screen.getByText('No facts yet.')).toBeTruthy();
   });
 
+  it('asks the person to pick an entry, not that nothing is remembered, when only repository facts are saved', async () => {
+    api.fetchMemory.mockResolvedValue({ sections: [] });
+    api.fetchRepositoryMemory.mockResolvedValue(readFacts(server));
+    render(<UtilitiesView kind="memory" factoryInbox={storeAt()} />);
+    await screen.findByText('Repository · cowork-server');
+    expect(screen.getByText('Pick an item on the left to read it.')).toBeVisible();
+    expect(screen.queryByText('Nothing remembered yet')).toBeNull();
+    expect(screen.queryByText('No memory entries found.')).toBeNull();
+  });
+
   it('says Cowork can\'t read a repository\'s facts file, with no count and no "No facts yet."', async () => {
     api.fetchMemory.mockResolvedValue({ sections: [] });
     api.fetchRepositoryMemory.mockResolvedValue(readFacts({ ...empty, unreadable: true }));

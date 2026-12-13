@@ -633,7 +633,7 @@ function MemoryView({
                 />
               </div>
             </>
-          ) : totalFiles === 0 ? (
+          ) : totalFiles === 0 && listedRepositories.length === 0 ? (
             /* Nothing remembered yet (ENG-5106): what goes here and how it
                gets here, in plain words, instead of a prompt to pick nothing. */
             <div className="h-full flex items-center justify-center">
