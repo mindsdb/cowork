@@ -309,6 +309,38 @@ export function isAlive(pid: number): boolean {
   }
 }
 
+/** Confirm that the hosted writer's group has actually stopped before retiring its checkout.
+ * The PTY child leads its own session and process group. BSD ps selects the group with -g.
+ * Linux ps selects the PTY session and lists each thread, including a thread waiting in the kernel. */
+export async function writerGroupStopped(pid: number, platform = process.platform): Promise<boolean> {
+  if ((platform !== 'darwin' && platform !== 'linux') || !Number.isSafeInteger(pid) || pid <= 1) return false;
+  const id = String(pid);
+  const args = platform === 'darwin' ? ['-g', id, '-o', 'pid=,pgid=,state=']
+    : ['--sid', id, '-L', '-o', 'pid=,pgid=,stat='];
+  const deadline = Date.now() + 750;
+  let previous: string | undefined;
+  while (Date.now() < deadline) {
+    const output = await run('/bin/ps', args, Math.max(1, deadline - Date.now()));
+    if (!output?.trim()) return false;
+    const members: string[] = [];
+    let leaderStopped = false;
+    let allStopped = true;
+    for (const line of output.trim().split('\n')) {
+      const [member, group, state, extra] = line.trim().split(/\s+/);
+      if (!/^\d+$/.test(member) || group !== id || !state || extra) return false;
+      if (member === id && state.startsWith('T')) leaderStopped = true;
+      if (!/^[TZ]/.test(state)) allStopped = false;
+      members.push(member);
+    }
+    // Two stable snapshots include children forked while the group signal was in flight.
+    const snapshot = leaderStopped && allStopped ? members.sort().join(',') : undefined;
+    if (snapshot !== undefined && snapshot === previous) return true;
+    previous = snapshot;
+    await sleep(20);
+  }
+  return false;
+}
+
 /* POSIX: whether any process is left in the group `pgid` leads. */
 function groupAlive(pgid: number): boolean {
   try {

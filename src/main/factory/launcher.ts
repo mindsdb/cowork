@@ -362,6 +362,7 @@ export interface FactoryLauncherDeps {
   readonly forkPtyHost: () => PtyHost;
   /* SIGSTOP or SIGCONT to a writer's process group, and whether it was sent. */
   readonly signalWriter: (pid: number, signal: 'SIGSTOP' | 'SIGCONT') => boolean;
+  readonly writerGroupStopped: (pid: number) => Promise<boolean>;
   /* SIGKILL to the process group `pid` leads. The pty host starts `claude` as
      its own session's leader, so the group holds claude and what it started. */
   readonly killProcessGroup: (pid: number) => void;
@@ -2815,8 +2816,13 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       // An Enter in this launch supersedes this specific stop even if the sidecar has missed its hook.
       if (tab.lastEnterAt !== undefined && tab.lastEnterAt >= Date.parse(holder.stopped_since)) return true;
       if (transferring.has(holder.session_id)) return false;
+      const host = tab.host;
       try {
-        return await withHolderStopped(holder.session_id, holder.stopped_since, release);
+        return await withHolderStopped(holder.session_id, holder.stopped_since, async () => {
+          if (!await deps.writerGroupStopped(tab.row.pid) || !tab.frozen || currentTab(holder.session_id) !== tab
+            || tab.host !== host || deps.quitting()) return true;
+          return release();
+        });
       } catch (error) {
         // A host whose process group cannot be parked (including on Windows) keeps its checkout until exit.
         // Transport failures while checking authority can be retried against the latest grant.

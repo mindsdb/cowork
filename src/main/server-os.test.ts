@@ -15,6 +15,7 @@ import {
   processStartedAt,
   sleep,
   stopProcessTree,
+  writerGroupStopped,
 } from './server-os';
 
 /** A script that listens on a free port at `host` and prints the port. */
@@ -53,6 +54,11 @@ describe('parseNetstatListeners', () => {
 
     expect(parseNetstatListeners(out, 27903).sort()).toEqual([9911, 9912]);
   });
+});
+
+it('leaves a Windows or unsupported writer registered when a group stop cannot be observed', async () => {
+  expect(await writerGroupStopped(process.pid, 'win32')).toBe(false);
+  expect(await writerGroupStopped(process.pid, 'freebsd')).toBe(false);
 });
 
 describe.skipIf(process.platform === 'win32')('the lookups on macOS and Linux', () => {
@@ -112,6 +118,26 @@ describe.skipIf(process.platform === 'win32')('the lookups on macOS and Linux', 
     // ps gives macOS start times to the second, and a fresh test worker can
     // start in the same second as its child, so compare with init instead.
     expect(await processStartedAt(1)).not.toBe(identity?.startedAt);
+  });
+
+  it('observes the whole disposable writer group before cleanup, including its child', async () => {
+    const script = `const child = require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)']);
+      child.on('spawn', () => process.stdout.write('ready')); setInterval(() => {}, 1000);`;
+    const writer = spawn(process.execPath, ['-e', script], { detached: true, stdio: ['ignore', 'pipe', 'inherit'] });
+    await new Promise<void>((resolve, reject) => { writer.stdout.once('data', () => resolve()); writer.once('error', reject); });
+    const pid = writer.pid!;
+    try {
+      process.kill(pid, 'SIGSTOP');
+      expect(await writerGroupStopped(pid)).toBe(false);
+      process.kill(-pid, 'SIGSTOP');
+      expect(await writerGroupStopped(pid)).toBe(true);
+      process.kill(-pid, 'SIGCONT');
+      expect(await writerGroupStopped(pid)).toBe(false);
+    } finally {
+      const exited = new Promise(resolve => writer.once('exit', resolve));
+      process.kill(-pid, 'SIGKILL');
+      await exited;
+    }
   });
 
   it('reads a port as held while a process listens on it, even a paused one', async () => {

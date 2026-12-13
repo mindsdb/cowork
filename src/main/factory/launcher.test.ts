@@ -364,6 +364,7 @@ function harness(options: HarnessOptions = {}): Harness {
     },
     killProcessGroup: vi.fn(),
     signalWriter: vi.fn(() => true),
+    writerGroupStopped: vi.fn(async () => true),
     quitting: () => state.quitting,
     emit: (event) => { events.push(event); },
     startTimeoutMs: 20,
@@ -4515,6 +4516,17 @@ describe('ownership of a writing agent’s folder', () => {
     expect(signals(h, 'SIGCONT')).toEqual([[4242, 'SIGCONT']]);
     launcher.write(old, 'retry', 41);
     await vi.waitFor(() => expect(h.hosts[0].written).toEqual(['retry']));
+  });
+
+  it('thaws the authorized group without submitting the release when the stop cannot be observed', async () => {
+    const { h, launcher, old } = await heldByBuild();
+    vi.mocked(h.deps.writerGroupStopped).mockResolvedValue(false);
+    const release = vi.fn(async () => true);
+    await launcher.releaseStoppedWriter({ session_id: old, launch_seq: 41, work_item_id: project,
+      stopped_since: new Date().toISOString(), harness: 'claude_code' }, release);
+    expect(h.deps.writerGroupStopped).toHaveBeenCalledExactlyOnceWith(4242);
+    expect(release).not.toHaveBeenCalled();
+    expect(vi.mocked(h.deps.signalWriter).mock.calls).toEqual([[4242, 'SIGSTOP'], [4242, 'SIGCONT']]);
   });
 
   it('leaves a resumed writer alone if Enter followed the granted stop, even after the agent-list poll window', async () => {

@@ -54,7 +54,7 @@ import { factoryInferenceIdentityReady } from '../minds-credential';
 import { hostedClaudeConfigDir, importHostedClaudeTranscript, managedSettingsDir, prepareMindsHubConfig } from '../coding-resume';
 import { accountDataRoot } from '../cowork-home';
 import { authHeader } from '../server-auth';
-import { isAlive, processIdentity, signalGroup } from '../server-os';
+import { isAlive, processIdentity, signalGroup, writerGroupStopped } from '../server-os';
 import {
   activeAccountDataRoot, canEditFactoryStore, factoryEditScope, getServerOrigin, isServerRunning, runningFactoryStore, runningServerPort,
   type FactoryEditScope,
@@ -823,6 +823,7 @@ export function createAppFactoryLauncher(
     /* The group only, unlike signalGroup: a freeze that reached claude but
        not what it started would let a tool keep writing in the folder after
        the transfer, so a failed group signal fails the takeover. */
+    writerGroupStopped,
     signalWriter: (pid, signal) => {
       try { process.kill(-pid, signal); return true; } catch { return false; }
     },
