@@ -203,9 +203,9 @@ export const HOSTED_TAB_EXIT_PATH = '/api/v1/factory/hosted-tabs/{session_id}/ex
    ERROR_FOLDER_HEADER, and the sidecar refuses before any write, so the ask
    stays open. */
 export const GO_REFUSALS = [
-  'go_not_found', 'go_used', 'go_auto_own_login', 'go_unsupported', 'go_invalid_origin', 'go_work_item_closed',
+  'go_not_found', 'go_used', 'go_auto_own_login', 'go_auto_skips_asks', 'go_unsupported', 'go_invalid_origin', 'go_work_item_closed',
   'go_cancelled', 'mcp_shim_unavailable', 'go_changed', 'engine_start_failed', 'engine_worktree_not_ready',
-  'folder_busy', 'project_not_found', 'coordinator_running', 'extra_folder_unavailable',
+  'folder_busy', 'project_not_found', 'coordinator_running', 'extra_folder_unavailable', 'mindshub_cost_records_pending',
 ] as const;
 export type GoRefusal = (typeof GO_REFUSALS)[number];
 
@@ -453,8 +453,9 @@ export interface GoCheckPick {
   /* Unique among the project's open launches; passed as --name. */
   readonly name: string;
   readonly harness: StartHarness;
-  /* own_login on Claude Code, and null on Codex. */
-  readonly launch_mode: 'own_login' | null;
+  /* Claude's approved billing path. Codex selects its path through the harness. */
+  readonly launch_mode: 'own_login' | 'mindshub' | null;
+  readonly project_id?: string;
   readonly model: string | null;
   readonly effort: string | null;
   readonly ultracode: boolean;
@@ -466,8 +467,14 @@ export interface GoCheckPick {
      older sidecar's answer, which means false. */
   readonly ask_first?: boolean;
   readonly start_line: string;
-  /* memory.md's text, composed by the sidecar. */
+  /* memory.md's text, composed by the sidecar: the user's memory, then the
+     standards the agent takes. */
   readonly memory_md: string;
+  /* The memory folder Claude Code takes for the launch's project: the
+     project's own, else the user's default, else null. Absolute. A Claude
+     Code launch writes it as autoMemoryDirectory in settings.json; a Codex
+     tab never reads it. */
+  readonly auto_memory_directory: string | null;
   readonly plugin_skills: readonly PluginSkill[];
   /* Whether the user's last managed_settings_resolved shows
      disableSideloadFlags, so the launch leaves out --plugin-dir and
@@ -619,6 +626,7 @@ export type RelaunchIntent = (typeof RELAUNCH_INTENTS)[number];
 export const RELAUNCH_REFUSALS = [
   'session_not_found', 'relaunch_unsupported', 'launch_cancelled', 'not_restorable', 'not_resumable', 'not_reopenable',
   'not_startable_again', 'branch_not_held', 'conversation_unknown', 'mcp_shim_unavailable', 'extra_folder_unavailable',
+  'mindshub_cost_records_pending',
 ] as const;
 export type RelaunchRefusal = (typeof RELAUNCH_REFUSALS)[number];
 
@@ -654,6 +662,8 @@ export interface RestorableTabs {
    the new launch, as the go check's request does. */
 export interface RelaunchRequest {
   readonly intent: RelaunchIntent;
+  /** The payer explicitly selected on the failed or interrupted Claude tab. */
+  readonly launch_mode?: 'own_login' | 'mindshub';
   readonly harness_version: string | null;
   readonly telemetry: TelemetryChoice;
   /* Known Claude effort exported in the environment desktop main will give
@@ -687,6 +697,8 @@ interface RelaunchAnswerFields {
      a /clear, with no turn since. True starts a fresh session. */
   readonly conversation_empty: boolean;
   readonly memory_md: string;
+  /* As GoCheckPick's, read again at the relaunch. */
+  readonly auto_memory_directory: string | null;
   readonly plugin_skills: readonly PluginSkill[];
   readonly tab_open: boolean;
   /* The ports the session reserved with its branch folders, by variable
@@ -703,6 +715,9 @@ interface RelaunchAnswerFields {
    always empty, as the sidecar sends them. */
 export interface ClaudeRelaunchAnswer extends RelaunchAnswerFields {
   readonly harness: 'claude_code';
+  /** Older Claude sessions use their personal login. */
+  readonly launch_mode?: 'own_login' | 'mindshub';
+  readonly project_id?: string;
   /* The session `claude --resume <id>` reopens: always a v4 id. */
   readonly harness_session_id: string;
   readonly effort: ClaudeEffortLevel | null;
@@ -1900,6 +1915,128 @@ export interface ExtraFoldersWrite {
 export const FACTORY_KIND_OF_WORK_PATH = '/api/v1/factory/kind-of-work';
 export const FACTORY_START_PREFILL_PATH = FACTORY_KIND_OF_WORK_PATH + '/prefill';
 export const FACTORY_DEFAULT_PICKS_PATH = '/api/v1/factory/default-picks';
+/* Mirrored in cowork-server's cowork/factory/standards_contract.py: the
+   user's standards, and Claude Code's memory folder, as Settings reads and
+   writes them. Each write needs the window proof and the signed-in assertion
+   (server-token-listener.ts). */
+export const FACTORY_STANDARDS_PATH = '/api/v1/factory/standards';
+export const FACTORY_STANDARD_PATH = `${FACTORY_STANDARDS_PATH}/{kind}` as const;
+export const FACTORY_MEMORY_FOLDER_PATH = '/api/v1/factory/memory-folder';
+/* StandardSlot in cowork-server's cowork/harnesses/memory/registry.py, in
+   the order the list answers. */
+export const STANDARD_KINDS = ['coding', 'writing', 'review'] as const;
+export type StandardKind = typeof STANDARD_KINDS[number];
+/* Mirrored as StandardSource in cowork-server's
+   cowork/factory/standards_contract.py. Where a standard's newest version
+   came from: `imported` from Import or Re-import; `edited` from text the user
+   typed or cleared in Cowork, or from Keep or Revert restoring such a
+   version; `outside` from an edit made outside Cowork, which the sidecar
+   recorded. */
+export const STANDARD_SOURCES = ['imported', 'edited', 'outside'] as const;
+export type StandardSource = typeof STANDARD_SOURCES[number];
+/* The longest file name a save records as its source. */
+export const STANDARD_SOURCE_MAX_CHARS = 255;
+/* Mirrored as GUIDANCE_MAX_BYTES in cowork-server's
+   cowork/factory/contract.py. The most UTF-8 bytes one standard holds: the
+   sidecar refuses a longer save whole, with a 413 whose detail is a
+   StandardTooLargeDetail. */
+export const STANDARD_MAX_BYTES = 48_000;
+/* The 409 `detail` of a save whose standards folder in Cowork's home is a
+   link or not a folder. The save changed nothing. */
+export const STANDARDS_FOLDER_UNUSABLE = 'standards_folder_unusable';
+
+/* FACTORY_STANDARD_PATH for one kind. */
+export function factoryStandardPath(kind: StandardKind): `${typeof FACTORY_STANDARDS_PATH}/${StandardKind}` {
+  return `${FACTORY_STANDARDS_PATH}/${kind}`;
+}
+
+/* One standard as agents get it: the newest version within the sidecar's
+   bound. */
+export interface Standard {
+  readonly kind: StandardKind;
+  /* Empty when the user has none, or cleared it. */
+  readonly text: string;
+  /* text's UTF-8 bytes. */
+  readonly bytes: number;
+  /* How text's version was made; null before the first version. */
+  readonly source: StandardSource | null;
+  /* The imported file's name when source is `imported`, and null otherwise. */
+  readonly source_name: string | null;
+  /* The version text comes from; null before the first. */
+  readonly version: number | null;
+  readonly updated_at: string | null;
+  /* The file in Cowork's home is over the bound, as only an edit outside
+     Cowork can make it; agents then get text, the newest version within it. */
+  readonly over_cap_on_disk: boolean;
+  /* The file in Cowork's standards folder is a link or not a regular file,
+     so agents load the last version saved in Cowork, and the next save
+     replaces the file. */
+  readonly unreadable_on_disk: boolean;
+}
+
+/* The body of a PUT to FACTORY_STANDARD_PATH. */
+export interface StandardWrite {
+  readonly text: string;
+  /* The imported file's name; null when the user typed the text. */
+  readonly source_name: string | null;
+}
+
+/* Mirrored in cowork-server's cowork/factory/standards_contract.py. The
+   `detail` of the 413 that refuses a save over STANDARD_MAX_BYTES: the
+   text's UTF-8 bytes and the bound. The save wrote nothing. */
+export interface StandardTooLargeDetail {
+  readonly error: 'too_large';
+  readonly bytes: number;
+  readonly limit: number;
+}
+
+/* Claude Code's memory folder: the user's default, the project's own, and
+   the one a launch in the project takes. Cowork stores only the path. */
+export interface MemoryFolders {
+  readonly default: string | null;
+  /* null when no project was asked for, or the project uses the default. */
+  readonly project: string | null;
+  /* project, else default. */
+  readonly effective: string | null;
+}
+
+/* The body of a PUT to FACTORY_MEMORY_FOLDER_PATH. */
+export interface MemoryFolderWrite {
+  /* An absolute path. */
+  readonly path: string;
+  /* The project whose own folder this sets; null sets the default. */
+  readonly project_id: string | null;
+}
+
+/* Mirrored as MemoryFolderRefusal in cowork-server's
+   cowork/factory/standards_contract.py. The string `detail` of the 422 that
+   refuses a PUT to FACTORY_MEMORY_FOLDER_PATH, which changes nothing. The
+   sidecar's memory_folder_refusal() in cowork/factory/standards.py decides
+   it, and runs the same rules again at each launch, where a refused folder
+   reads as none.
+   invalid_argument: a path that holds NUL, isn't absolute, is longer than
+   EXTRA_FOLDER_MAX_CHARS, is a root or a bare drive once normalized, names a
+   network share (a // or \\ prefix), or exists and isn't a folder; or a link
+   loop keeps the folder's links, or the links of a folder it is checked
+   against, from resolving.
+   memory_folder_private: Cowork's private storage, a folder inside it, or a
+   folder that holds it.
+   memory_folder_overlaps_code: a folder that is, holds or sits inside a
+   Project's own folder, a folder or repository a Project lists, one of
+   Factory's worktrees folders, or another agent's or tool's config folder,
+   such as ~/.codex (or $CODEX_HOME) and ~/.agents; and a folder that is or
+   holds Claude Code's config folder or its projects folder, or sits inside
+   the config folder anywhere but strictly inside projects, where Claude Code
+   keeps each repository's own auto memory.
+   Claude Code writes any Markdown file under its memory folder with no
+   permission ask, so such a folder would let an agent rewrite CLAUDE.md, a
+   subagent, a Codex skill or a repository's docs unasked. The sidecar reads
+   these config folders from its own environment, and a tab runs with the
+   login shell's, so desktop main also leaves a memory folder that reaches
+   the tab's Claude Code or Codex config out of settings.json
+   (memoryFolderReachesConfig() in src/main/factory/session-settings.ts). */
+export const MEMORY_FOLDER_REFUSALS = ['invalid_argument', 'memory_folder_private', 'memory_folder_overlaps_code'] as const;
+export type MemoryFolderRefusal = typeof MEMORY_FOLDER_REFUSALS[number];
 /* One user default per family, in Settings' order (DefaultFamily in
    kind_pick_contract.py). `codex` is the Codex engine's line, which takes
    MindsHub model ids; `codex_tab` is the user's own Codex's line. */
@@ -2022,6 +2159,7 @@ export type EnginePermissionMode = (typeof ENGINE_PERMISSION_MODES)[number];
 export interface FactoryStartPick {
   /** Absent from earlier hosted-Claude requests and drafts. */
   readonly harness?: StartHarness;
+  readonly launch_mode?: 'own_login' | 'mindshub' | null;
   readonly model: string | null;
   readonly effort: string | null;
   readonly ultracode: boolean;
@@ -2109,6 +2247,7 @@ export interface FactoryFirstStart {
   opened_seq: number;
   /** True for the opening approved in the work item's original create transaction. */
   original_opening: boolean;
+  launch_failure_reason?: string | null;
   work_kind: WorkKind;
   flow_agent: FirstAgent;
   state: 'open' | 'approved' | 'used';

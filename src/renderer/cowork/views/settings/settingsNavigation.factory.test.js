@@ -31,7 +31,7 @@ describe('navItemsForHost — the Factory group', () => {
     const items = navItemsForHost(false, true, true, { factory: true });
     expect(ids(items)).toEqual([
       'agent', 'factoryWork', 'factoryKinds', 'factoryProjects', 'factoryNotifications', 'factoryTerminal', 'factoryRecords',
-      'factoryHealth', 'codingAgent', 'computers',
+      'factoryHealth', 'factoryStandards', 'codingAgent', 'computers',
       'appearance', 'desktop', 'channels', 'updates', 'backend', 'usage', 'account',
     ]);
     const groups = [...new Set(items.map((item) => item.group))];
@@ -39,6 +39,7 @@ describe('navItemsForHost — the Factory group', () => {
     const factory = items.filter((item) => item.group === 'Factory');
     expect(factory.map((item) => item.id)).toEqual([
       'factoryWork', 'factoryKinds', 'factoryProjects', 'factoryNotifications', 'factoryTerminal', 'factoryRecords', 'factoryHealth',
+      'factoryStandards',
     ]);
     expect(factory.every((item) => typeof item.icon === 'string' && item.icon.length > 0)).toBe(true);
   });

@@ -128,20 +128,25 @@ export async function readConfigBytes(path: string, maxBytes: number): Promise<B
   try {
     const stat = await handle.stat();
     if (!stat.isFile() || stat.nlink !== 1) throw new NotAFile(path);
-    if (stat.size > maxBytes) throw new FileTooLarge(path);
-    const buffer = Buffer.alloc(stat.size + 1);
-    let total = 0;
-    while (total < buffer.length) {
-      const { bytesRead } = await handle.read(buffer, total, buffer.length - total, total);
-      if (!bytesRead) break;
-      total += bytesRead;
-    }
-    if (total > stat.size) throw new FileTooLarge(path);
-    if (total !== stat.size) throw new Error('Configuration changed during read');
-    return buffer.subarray(0, total);
+    return await readConfigFileContents(handle, stat.size, maxBytes);
   } finally {
     await handle.close();
   }
+}
+
+/* Read at most the observed size plus one byte to detect a growing file. */
+export async function readConfigFileContents(handle: FileHandle, size: number, maxBytes: number): Promise<Buffer> {
+  if (size > maxBytes) throw new FileTooLarge('The configuration file exceeds the read limit.');
+  const buffer = Buffer.alloc(size + 1);
+  let total = 0;
+  while (total < buffer.length) {
+    const { bytesRead } = await handle.read(buffer, total, buffer.length - total, total);
+    if (!bytesRead) break;
+    total += bytesRead;
+  }
+  if (total > size) throw new FileTooLarge('The configuration file exceeds the read limit.');
+  if (total !== size) throw new Error('Configuration changed during read');
+  return buffer.subarray(0, total);
 }
 
 async function listConfigDirectory(path: string): Promise<string[]> {
@@ -395,8 +400,9 @@ export type JsonRead = { readonly kind: 'missing' } | { readonly kind: 'read'; r
 
 /* Claude Code's JSON parse drops one leading byte-order mark (2.1.337's
    safeParseJSON). */
-function withoutByteOrderMark(text: string): string {
-  return text.startsWith('\uFEFF') ? text.slice(1) : text;
+export function parseClaudeConfig(text: string, settings: boolean): unknown {
+  const content = text.startsWith('\uFEFF') ? text.slice(1) : text;
+  return settings && !content.trim() ? {} : JSON.parse(content);
 }
 
 /* One pass over the files a read needs, collecting what it couldn't read. */
@@ -417,16 +423,15 @@ export class ConfigReader {
   ): Promise<JsonRead | null> {
     let text: string;
     try {
-      text = withoutByteOrderMark(await readText(MAX_CONFIG_FILE_BYTES));
+      text = await readText(MAX_CONFIG_FILE_BYTES);
     } catch (error) {
       if (isMissingConfig(error)) return { kind: 'missing' };
       this.record(path, unreadableReason(error), scope);
       return null;
     }
-    if (scope !== undefined && text.trim() === '') return { kind: 'read', value: {} };
     let parsed: unknown;
     try {
-      parsed = JSON.parse(text);
+      parsed = parseClaudeConfig(text, scope !== undefined);
     } catch {
       this.record(path, 'not_json', scope);
       return null;
@@ -713,7 +718,7 @@ export interface ProjectFolders {
   readonly localRoot: string;
 }
 
-function projectFolders(sources: SettingsKeysSources): ProjectFolders | null {
+export function projectFolders(sources: Pick<SettingsKeysSources, 'workingFolder' | 'mainCheckoutRoot' | 'home'>): ProjectFolders | null {
   if (sources.workingFolder === null) return null;
   const root = sources.mainCheckoutRoot ?? sources.workingFolder;
   const localRoot = resolve(root) === resolve(sources.home) ? sources.workingFolder : root;

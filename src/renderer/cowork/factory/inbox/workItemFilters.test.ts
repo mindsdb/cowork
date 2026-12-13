@@ -4,7 +4,7 @@ import { NOW, snapshot, workItem } from './inboxFixtures';
 import { buildEntries, type EntryStanding, type InboxEntry, type InboxWorkItem } from './inboxModel';
 import {
   clearChips, DUE_WINDOWS, FILTER_PROPERTIES, KIND_VALUES, matchesChips, pillCounts, PRIORITY_VALUES, removeChip, setFlagChip, STEP_VALUES,
-  toggleChipValue, valueCounts, workItemsList, type DueWindow, type FilterChip,
+  showsProjectQuestions, toggleChipValue, valueCounts, workItemsList, type DueWindow, type FilterChip,
 } from './workItemFilters';
 
 /* Work item `n` standing in `standing`, built as the Inbox builds it. */
@@ -90,6 +90,16 @@ describe('a filter chip', () => {
     expect(matches(entryOf(2, 'idle', { work_kind: 'small_fix', priority: 1 }), chips)).toBe(true);
     expect(matches(entryOf(3, 'idle', { work_kind: 'feature', priority: 2 }), chips)).toBe(false);
     expect(matches(entryOf(4, 'idle', { work_kind: 'debug', priority: 1 }), chips)).toBe(false);
+  });
+});
+
+describe("the coordinator's questions", () => {
+  it('show under every chip but Rules, and a Project chip keeps only its own projects', () => {
+    expect(showsProjectQuestions([], 'p1')).toBe(true);
+    expect(showsProjectQuestions([{ property: 'kind', values: ['small_fix'] }, { property: 'hasPr' }], 'p1')).toBe(true);
+    expect(showsProjectQuestions([{ property: 'project', values: ['p1', 'p2'] }], 'p1')).toBe(true);
+    expect(showsProjectQuestions([{ property: 'project', values: ['p2'] }], 'p1')).toBe(false);
+    expect(showsProjectQuestions([{ property: 'rules' }], 'p1')).toBe(false);
   });
 });
 

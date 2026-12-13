@@ -106,7 +106,7 @@ describe('FilterMenu', () => {
   it('moves along the field and the rows with the arrow keys, and checks with Space', async () => {
     const onToggleValue = vi.fn();
     render(<Filters onToggleValue={onToggleValue} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Small fix' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Kind is Small fix' }));
     const menu = await screen.findByRole('dialog', { name: 'Filter' });
     const search = within(menu).getByRole('textbox', { name: 'Kind…' });
     await waitFor(() => expect(search).toHaveFocus());

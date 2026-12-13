@@ -352,11 +352,22 @@
       "lessons": "教訓",
       "profile": "プロフィール"
     },
+    "standardTitle": {
+      "coding": "Cowork の外部でコーディング標準が変更されました",
+      "writing": "Cowork の外部で文章のスタイルが変更されました",
+      "review": "Cowork の外部でレビューのルールが変更されました"
+    },
+    "standard": {
+      "coding": "コーディング標準",
+      "writing": "文章のスタイル",
+      "review": "レビューのルール"
+    },
     "writer": "この Mac 上のプログラム",
     "message": {
       "project": "{time}、{writer}がこのプロジェクトの「{slot}」を{attribution, select, suspected {変更した可能性があります} other {変更しました}}。変更を保持するか、前のバージョンに戻せます。",
       "global": "{time}、{writer}がグローバルの「{slot}」を{attribution, select, suspected {変更した可能性があります} other {変更しました}}。変更を保持するか、前のバージョンに戻せます。",
-      "managed": "{time}、{writer}が管理対象の「{slot}」を{attribution, select, suspected {変更した可能性があります} other {変更しました}}。変更を保持すると Cowork に記録されます。"
+      "managed": "{time}、{writer}が管理対象の「{slot}」を{attribution, select, suspected {変更した可能性があります} other {変更しました}}。変更を保持すると Cowork に記録されます。",
+      "standards": "{time}、{writer}があなたの「{slot}」を{attribution, select, suspected {変更した可能性があります} other {変更しました}}。変更を保持するか、前のバージョンに戻せます。"
     },
     "see": "変更を表示",
     "hide": "変更を隠す",

@@ -3,13 +3,13 @@
  * Dropped or combined, and All pills carry their counts, and the funnel at
  * the row's end adds filter chips, which the filter bar under the pills
  * shows while one is set. The picked pill's work items show in groups by
- * where they stand, each under a bar that folds it and counts "shown /
- * total", in "Priority, then due" order. A row is the dense row: the
- * priority, the state dot, the title, its rule count, at most four chips
- * (kind, step, asks, PRs), the due day and the time. Under the groups, a
- * footer counts the work items the chips hide. Clicking Inbox in the side
- * bar opens the list on Open. `notice` shows above the pills, as the card
- * after an unexpected close does.
+ * where they stand, in "Priority, then due" order, each under a bar that
+ * folds it and counts its rows, or "shown / total" while the chips hide some
+ * of them. A row is the dense row: the priority, the state dot, the title,
+ * its rule count, at most four chips (kind, step, asks, PRs), the due day
+ * and the time. Under the groups, a footer counts the work items the chips
+ * hide. Clicking Inbox in the side bar opens the list on Open. `notice`
+ * shows above the pills, as the card after an unexpected close does.
  */
 import { useId, type ReactNode } from 'react';
 import {
@@ -237,7 +237,11 @@ export function WorkItemsList({ inbox, notice, projectName = () => undefined, ch
   const list = workItemsList(inbox.entries, tab, chips, now);
   const shown = list.pillTotal - list.hidden;
   const filters = filterSet(t, inbox, tab, now, projectName);
-  const clear = () => inbox.setChips(clearChips());
+  // "Clear filters" goes with the chips, so focus moves to the funnel first.
+  const clear = () => {
+    menu.focusFunnel();
+    inbox.setChips(clearChips());
+  };
   return <div className="factory-work-items flex w-full min-w-0 min-h-0 flex-1 flex-col" data-testid="factory-work-items" {...hold}>
     {notice}
     {load.failed && !load.snapshot

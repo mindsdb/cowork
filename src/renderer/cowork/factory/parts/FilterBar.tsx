@@ -3,7 +3,10 @@
  * column's 22px edge, which a screen shows only while a filter is set. It
  * holds the chips 6px apart, then the 26px "+" that opens the filter menu at
  * its property list, then "Clear" at the right end, which removes every
- * chip. The bar is a group named "Filters".
+ * chip. The bar is a group named "Filters". A press on Clear or on a chip's ×
+ * removes the button it lands on, so focus moves first: to "+" while other
+ * chips stay, else to the funnel, since the screen hides the bar with the
+ * last chip.
  *
  * A value chip is one 26px bordered chip, 7px round, on the panel surface,
  * cut into segments by its border color: the property's 12px icon and name,
@@ -33,17 +36,27 @@ export interface FilterBarProps extends Pick<FilterSet, 'properties' | 'onRemove
 export function FilterBar({ menu, properties, onRemove, onClear }: FilterBarProps) {
   const { t } = useTranslation('factory');
   const [add, setAdd] = useState<HTMLButtonElement | null>(null);
+  const set = properties.filter(filterIsSet);
+  const remove = (propertyId: string) => {
+    if (set.length > 1) add?.focus();
+    else menu.focusFunnel();
+    onRemove(propertyId);
+  };
+  const clear = () => {
+    menu.focusFunnel();
+    onClear();
+  };
   return (
     <div className="factory-filter-bar" role="group" aria-label={t('parts.filter.filters')}>
-      {properties.filter(filterIsSet).map(property => (
-        <FilterChip key={property.id} property={property} menu={menu} onRemove={onRemove} />
+      {set.map(property => (
+        <FilterChip key={property.id} property={property} menu={menu} onRemove={remove} />
       ))}
       <button ref={setAdd} type="button" className="factory-filter-bar__add" aria-label={t('parts.filter.addFilter')}
         aria-haspopup="dialog" aria-expanded={menu.open && add !== null && menu.anchor === add}
         onClick={event => menu.show(event.currentTarget, null)}>
         <Icon of={Plus} size={14} />
       </button>
-      <button type="button" className="factory-filter-bar__clear" onClick={onClear}>{t('parts.filter.clear')}</button>
+      <button type="button" className="factory-filter-bar__clear" onClick={clear}>{t('parts.filter.clear')}</button>
     </div>
   );
 }
@@ -72,19 +85,20 @@ function FilterChip({ property, menu, onRemove }: FilterChipProps) {
 }
 
 /* The operator and the values. The values keep the order the screen checked
-   them in, and a value no option names shows as itself. */
+   them in, and a value no option names shows as itself. The values button
+   carries the whole chip's words, "Kind is any of Small fix, Feature", so a
+   screen reader that tabs onto it hears what it opens. */
 function ChipValues({ property, menu }: { property: ValueFilterProperty; menu: FilterMenuState }) {
   const { t } = useTranslation('factory');
   const [button, setButton] = useState<HTMLButtonElement | null>(null);
   const open = menu.open && button !== null && menu.anchor === button;
   const values = property.selected.map((value): FilterOption => property.options.find(option => option.value === value) ?? { value, label: value, count: 0 });
+  const operator = t(values.length > 1 ? 'parts.filter.isAnyOf' : 'parts.filter.is');
   return (
     <>
-      <span className="factory-filter-chip__segment factory-filter-chip__operator">
-        {t(values.length > 1 ? 'parts.filter.isAnyOf' : 'parts.filter.is')}
-      </span>
+      <span className="factory-filter-chip__segment factory-filter-chip__operator">{operator}</span>
       <button ref={setButton} type="button" className="factory-filter-chip__segment factory-filter-chip__values"
-        aria-label={values.map(value => value.label).join(', ')}
+        aria-label={`${property.label} ${operator} ${values.map(value => value.label).join(', ')}`}
         aria-haspopup="dialog" aria-expanded={open} onClick={event => menu.show(event.currentTarget, property.id)}>
         <span className="factory-filter-chip__values-text">
           {values.map((value, index) => (

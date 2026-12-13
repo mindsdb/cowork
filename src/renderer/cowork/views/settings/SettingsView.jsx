@@ -52,6 +52,7 @@ import { FactoryWorkPane } from '../../factory/work/FactoryWorkPane';
 import { NotificationSettings } from '../../factory/notifications/NotificationSettings';
 import { FactoryRecordsSettings } from '../../factory/records/FactoryRecordsPane';
 import { FactoryHealthPane } from '../../factory/health/FactoryHealthPane';
+import { FactoryStandardsPane } from '../../factory/standards/FactoryStandardsPane';
 import i18n, { useTranslation } from '../../../lib/i18n';
 import { useCodeModeAccess } from '../../code/codeModeAccess';
 import { useSettingsDraft } from './useSettingsDraft';
@@ -1005,6 +1006,10 @@ export default function SettingsView({
   factoryModelMeta,
   onOpenFactorySkills,
   onOpenFactoryProject,
+  /* The Factory Inbox, whose open "changed outside Cowork" cards on the
+     standards show under their rows in Factory → Standards and learning.
+     Absent outside Factory. */
+  factoryInbox,
 }) {
   const mountedRef = useRef(false);
   useEffect(() => {
@@ -2287,17 +2292,22 @@ export default function SettingsView({
         </div>
 
         <SettingsGroup title={t('memory.title')}>
-          <Section title={t('memory.mode.title')} subtitle={t('memory.mode.subtitle', { agent: agentLabel || 'Anton' })}>
-            <ToggleGroup
-              value={settings.memoryMode ?? 'off'}
-              onValueChange={(v) => setSetting('memoryMode', v)}
-              aria-label={t('memory.mode.ariaLabel')}
-              options={[
-                { value: 'autopilot', disabled: !canEnableMemory, label: t('memory.mode.autopilot'), title: t(factoryAvailable ? 'memory.mode.factoryAutopilotHint' : 'memory.mode.autopilotHint', { agent: agentLabel || 'Anton' }) },
-                { value: 'copilot', disabled: !canEnableMemory, label: t('memory.mode.copilot'), title: t(factoryAvailable ? 'memory.mode.factoryCopilotHint' : 'memory.mode.copilotHint', { agent: agentLabel || 'Anton' }) },
-                { value: 'off', label: t('memory.mode.off'), title: t('memory.mode.offHint') },
-              ]}
-            />
+          {/* Saved as soon as it changes, as Standards and learning saves the
+              same setting, so the two never show an unsaved pick as saved. */}
+          <Section title={t('memory.mode.title')} subtitle={t(factoryAvailable ? 'memory.mode.factorySubtitle' : 'memory.mode.subtitle', { agent: agentLabel || 'Anton' })}>
+            <div className="flex items-center">
+              <ToggleGroup
+                value={settings.memoryMode ?? 'off'}
+                onValueChange={(v) => autoSaveSetting('memoryMode', v)}
+                aria-label={t('memory.mode.ariaLabel')}
+                options={[
+                  { value: 'autopilot', disabled: !canEnableMemory, label: t('memory.mode.autopilot'), title: t(factoryAvailable ? 'memory.mode.factoryAutopilotHint' : 'memory.mode.autopilotHint', { agent: agentLabel || 'Anton' }) },
+                  { value: 'copilot', disabled: !canEnableMemory, label: t('memory.mode.copilot'), title: t(factoryAvailable ? 'memory.mode.factoryCopilotHint' : 'memory.mode.copilotHint', { agent: agentLabel || 'Anton' }) },
+                  { value: 'off', label: t('memory.mode.off'), title: t('memory.mode.offHint') },
+                ]}
+              />
+              <AutoSaveTag settingKey="memoryMode" />
+            </div>
           </Section>
           <Section title={t('memory.episodic.title')} subtitle={t('memory.episodic.subtitle')}>
             <Switch
@@ -2661,6 +2671,18 @@ export default function SettingsView({
   const renderFactoryHealthSection = () => (
     <SettingsSectionPanel>
       <FactoryHealthPane connected={serverOnline} />
+    </SettingsSectionPanel>
+  );
+
+  /* Factory → Standards and learning: the user's standards with their open
+     "changed outside Cowork" cards, Memory mode (the Agent section's setting,
+     saved as soon as it changes in either place), and Claude Code's memory
+     folder. */
+  const renderFactoryStandardsSection = () => (
+    <SettingsSectionPanel>
+      <FactoryStandardsPane key={factoryAccountKey} memoryMode={settings.memoryMode ?? 'off'}
+        canEnableMemory={canEnableMemory} onMemoryModeChange={(mode) => autoSaveSetting('memoryMode', mode)}
+        memoryStatus={<AutoSaveTag settingKey="memoryMode" />} inbox={factoryInbox} />
     </SettingsSectionPanel>
   );
 
@@ -3162,6 +3184,7 @@ export default function SettingsView({
       factoryKinds: renderFactoryKindsSection,
       factoryProjects: renderFactoryProjectsSection,
       factoryHealth: renderFactoryHealthSection,
+      factoryStandards: renderFactoryStandardsSection,
       factoryNotifications: renderNotificationSection,
       factoryTerminal: renderFactoryTerminalSection,
       factoryRecords: renderFactoryRecordsSection,
@@ -3259,6 +3282,7 @@ export default function SettingsView({
       {effectiveSection === 'factoryKinds' && renderFactoryKindsSection()}
       {effectiveSection === 'factoryProjects' && renderFactoryProjectsSection()}
       {effectiveSection === 'factoryHealth' && renderFactoryHealthSection()}
+      {effectiveSection === 'factoryStandards' && renderFactoryStandardsSection()}
       {effectiveSection === 'factoryNotifications' && renderNotificationSection()}
       {effectiveSection === 'factoryTerminal' && renderFactoryTerminalSection()}
       {effectiveSection === 'factoryRecords' && renderFactoryRecordsSection()}

@@ -51,7 +51,7 @@ function List() {
             <EffortChip key="e" harness="anton" level="high" />, <AccessChip key="m" harness="anton" mode="full_access" />]}
           time={<PartTime kind="idle" value="3 h" />} />
       </div>
-      <GroupBar state="working" name="Working" shown={1} total={1} folded={folds.isFolded('working')}
+      <GroupBar state="working" name="Working" shown={1} total={3} folded={folds.isFolded('working')}
         onToggle={() => folds.toggle('working')} controls="rows-working" />
       <div id="rows-working" hidden={folds.isFolded('working')}>
         <DenseRow state="working" name="Review" context="Speed up the test suite"

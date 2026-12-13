@@ -97,6 +97,11 @@ export interface FilterMenuState {
   opens: number;
   show: (anchor: HTMLElement, start: string | null) => void;
   close: () => void;
+  /* FilterMenu hands its funnel button here. */
+  setFunnel: (button: HTMLButtonElement | null) => void;
+  /* Moves focus to the funnel, before a change removes the control in focus,
+     as clearing the last chip removes the filter bar. */
+  focusFunnel: () => void;
 }
 
 export function useFilterMenu(): FilterMenuState {
@@ -105,7 +110,10 @@ export function useFilterMenu(): FilterMenuState {
     setState(previous => ({ open: true, anchor, start, opens: previous.opens + 1 }));
   }, []);
   const close = useCallback(() => setState(previous => (previous.open ? { ...previous, open: false } : previous)), []);
-  return { ...state, show, close };
+  const funnel = useRef<HTMLButtonElement | null>(null);
+  const setFunnel = useCallback((button: HTMLButtonElement | null) => { funnel.current = button; }, []);
+  const focusFunnel = useCallback(() => funnel.current?.focus(), []);
+  return { ...state, show, close, setFunnel, focusFunnel };
 }
 
 export interface FilterMenuProps extends Pick<FilterSet, 'properties' | 'onToggleValue' | 'onSetFlag'> {
@@ -117,9 +125,14 @@ export interface FilterMenuProps extends Pick<FilterSet, 'properties' | 'onToggl
 export function FilterMenu({ menu, ...filters }: FilterMenuProps) {
   const { t } = useTranslation('factory');
   const [button, setButton] = useState<HTMLButtonElement | null>(null);
+  const { setFunnel } = menu;
+  const ref = useCallback((element: HTMLButtonElement | null) => {
+    setButton(element);
+    setFunnel(element);
+  }, [setFunnel]);
   return (
     <>
-      <button ref={setButton} type="button" className="factory-filter-button" aria-label={t('parts.filter.filter')}
+      <button ref={ref} type="button" className="factory-filter-button" aria-label={t('parts.filter.filter')}
         data-active={anyFilterSet(filters.properties) || undefined} aria-haspopup="dialog"
         aria-expanded={menu.open && button !== null && menu.anchor === button}
         onClick={event => menu.show(event.currentTarget, null)}>

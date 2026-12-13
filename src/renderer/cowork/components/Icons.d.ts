@@ -30,6 +30,7 @@ declare const Ico: {
   flask: IconRenderer;
   folder: IconRenderer;
   globe: IconRenderer;
+  graduationCap: IconRenderer;
   grid: IconRenderer;
   image: IconRenderer;
   key: IconRenderer;

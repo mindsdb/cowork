@@ -1,10 +1,10 @@
 /*
  * The group bar over a list's group: a full-width button with the caret, the
- * group's state dot, its name and its count. With every row shown the count is
- * the total, "3"; with a filter hiding some it is "1 / 3", the rows it shows
- * out of all of them, which a screen reader hears as words, "1 of 3 shown". A press folds or unfolds the group, and the caret turns
- * while it is folded. `controls` is the id of the element that holds the
- * group's rows.
+ * group's state dot, its name and its count. With every row shown the count
+ * is the total, "3"; with a filter hiding some it is "1 / 3", the rows it
+ * shows out of all of them, which a screen reader hears as words, "1 of 3
+ * shown". A press folds or unfolds the group, and the caret turns while it
+ * is folded. `controls` is the id of the element that holds the group's rows.
  *
  * useGroupFolds keeps which groups are folded in the list's own state, so a
  * fold lasts until the list unmounts. Every group can fold.

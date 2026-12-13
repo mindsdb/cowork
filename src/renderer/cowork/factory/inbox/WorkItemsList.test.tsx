@@ -128,6 +128,8 @@ describe('the Work items list', () => {
 
     await userEvent.click(screen.getByRole('button', { name: /^Clear filters/ }));
     expect(screen.queryByRole('group', { name: 'Filters' })).toBeNull();
+    // The footer goes with the chips, so focus waits on the funnel.
+    expect(screen.getByRole('button', { name: 'Filter' })).toHaveFocus();
     expect(screen.queryByText(/hidden by filters/)).toBeNull();
     expect(titles('Idle')).toEqual(['C stopped']);
   });
@@ -137,5 +139,6 @@ describe('the Work items list', () => {
     expect(screen.getByText('No work items match these filters.')).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
     expect(titles('Needs you')).toEqual(['A asks']);
+    expect(screen.getByRole('button', { name: 'Filter' })).toHaveFocus();
   });
 });
