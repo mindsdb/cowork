@@ -426,11 +426,18 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
   padding: 12px 16px;
   font-size: 13px;
 }
+/* A work item's History names each row's agent above its kind. The " · "
+   between them stays for a screen reader. */
+.factory-answers--agents .factory-answer { grid-template-columns: 76px 132px minmax(0, 1fr) minmax(0, max-content) auto; }
+.factory-answers--agents .factory-answer__kind { display: grid; gap: 2px; }
+.factory-answers--agents .factory-answer__kind > span { overflow: hidden; text-overflow: ellipsis; }
+.factory-answers--agents .factory-answer__sep { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .factory-answer__time { color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .factory-answer__kind { overflow: hidden; color: var(--ink-3); text-overflow: ellipsis; white-space: nowrap; }
 .factory-answer__agent { color: var(--ink-2); }
+.factory-answer__sep { color: var(--ink-3); }
 .factory-answer__asked { display: grid; gap: 6px; min-width: 0; }
-.factory-answer__asked > p { margin: 0; overflow: hidden; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
+.factory-answer__question { margin: 0; overflow: hidden; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
 .factory-answer__asked code {
   padding: 0 4px;
   border-radius: 4px;

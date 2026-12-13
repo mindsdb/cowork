@@ -327,7 +327,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
         {!terminalOnly && <Tab value="chat">{t('agent.chat')}</Tab>}
         {hasTerminal && <Tab value="terminal">{t('agent.terminal')}</Tab>}
         {!terminalOnly && <Tab value="messages">{t('agent.messages')}</Tab>}
-        <Tab value="history">{t('history.tab')}{historyCount !== null && <span className="factory-agent-tab__count">{historyCount}</span>}</Tab>
+        <Tab value="history">{t('history.tab')}{historyCount !== null && <>{' '}<span className="factory-agent-tab__count">{historyCount}</span></>}</Tab>
       </TabList>
       {hosted && view === 'terminal' && hosted.harness !== 'codex_tab' && <HostedAgentLine agent={hosted} branch={item?.branch} />}
       {/* The cards give way to the Terminal's least height (agent-page.css). */}

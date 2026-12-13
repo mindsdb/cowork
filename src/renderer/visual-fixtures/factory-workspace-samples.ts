@@ -126,6 +126,11 @@ export function boardLayout(board: string) {
     open({ kind: 'inbox' });
     return layout;
   }
+  /* Build's page, whose History tab the fixture picks (RT2-After-Fold-v4). */
+  if (board === 'RT2-History') {
+    open({ kind: 'agent', id: 'build' });
+    return layout;
+  }
   /* The sync job's page alone, whose Details the fixture opens, or in
      Linear's layout. */
   if (board === 'C-Details' || LINEAR_BOARDS.includes(board)) return layout;
@@ -151,11 +156,12 @@ export function savedBoard(board: string) {
   return savedWorkspace(boardLayout(board));
 }
 
-/* WI-Linear-a4 and WI-Linear-a-Activity: the sync job on its own page. Start
-   work finished with one finding, Build waits on its plan with one finding
-   and Ultracode on, and an Anton agent sits idle. The costs add up to the
-   board's $3.78. */
-export const LINEAR_BOARDS = ['WI-Linear-a4', 'WI-Linear-a-Activity'];
+/* WI-Linear-a4, WI-Linear-a-Activity and WI-Linear-a-History: the sync job
+   on its own page. Start work finished with one finding, Build waits on its
+   plan with one finding and Ultracode on, and an Anton agent sits idle. The
+   costs add up to the board's $3.78. RT2-History is Build's page on the same
+   sample. */
+export const LINEAR_BOARDS = ['WI-Linear-a4', 'WI-Linear-a-Activity', 'WI-Linear-a-History', 'RT2-History'];
 const linearStart = agent('retry-start', retry.id, { name: 'Start work', flow_agent: 'start_work', group: 'ended', state: 'done',
   pick: { model: 'claude-opus-5-5', effort: 'high' }, launched_at: minutesBefore(70), state_since: minutesBefore(32) });
 const linearBuild = agent('build', retry.id, { group: 'needs_you', state: 'needs_you', launched_at: minutesBefore(32),
@@ -175,6 +181,26 @@ export const linearSample = snapshot({
     parts: [], answerable_in: ['inbox'], summary: 'Retry three times with backoff', opened_at: minutesBefore(2) })],
   session_costs: [linearCost('build', 3_100_000, 29), linearCost('retry-start', 620_000, 38), linearCost('answer', 60_000, 3)],
 });
+/* The sync job's answered asks, newest opening first, as the answers route
+   pages them: Start work's picks and its sign-off sent back with a note, and
+   two of Build's permissions allowed once. */
+export const linearAnswers = [
+  ask('build-write', { session_id: 'build', work_item_id: retry.id, agent_name: 'Build', state: 'answered', decision: 'allow_once',
+    opened_seq: 14, answered_at: minutesBefore(4), closed_at: minutesBefore(4), summary: 'Write sync_job.py?',
+    grant: { type: 'file_write', command: null, paths: ['sync_job.py'], hosts: [], remember: null } }),
+  ask('build-bash', { session_id: 'build', work_item_id: retry.id, agent_name: 'Build', state: 'answered', decision: 'allow_once',
+    opened_seq: 13, answered_at: minutesBefore(9), closed_at: minutesBefore(9), summary: 'Run pytest tests/sync?',
+    grant: { type: 'command', command: 'pytest tests/sync', paths: [], hosts: [], remember: null } }),
+  ask('start-sign-off', { kind: 'sign_off', session_id: 'retry-start', work_item_id: retry.id, agent_name: 'Start work', source: 'sidecar',
+    state: 'answered', decision: 'send_back', opened_seq: 11, answered_at: minutesBefore(40), closed_at: minutesBefore(40),
+    summary: 'Sign off Start work’s ticket draft?', answerable_in: ['inbox'],
+    handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: true, note: 'Name the retry limit in the ticket.' } }),
+  { ...ask('start-picks', { kind: 'next_agent', session_id: 'retry-start', work_item_id: retry.id, agent_name: 'Start work', source: 'sidecar',
+    state: 'answered', decision: 'start', opened_seq: 10, answered_at: minutesBefore(70), closed_at: minutesBefore(70),
+    summary: 'Start work runs on?', answerable_in: ['inbox'] }),
+  go_pick: { flow_agent: 'start_work', harness: 'claude_code', launch_mode: 'own_login', model: 'claude-sonnet-5-5', effort: 'medium',
+    ultracode: false, mode: 'manual', permission_mode: null } },
+];
 /* The coming Friday, or today on a Friday: the board's due day. */
 function nextFriday() {
   const at = new Date();

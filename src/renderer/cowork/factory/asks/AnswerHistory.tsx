@@ -25,7 +25,8 @@ const openNothing = () => undefined;
 export function AnswerHistoryList({ history, title, agentName, onOpenPage, models, modelMeta }: AnswerHistoryListProps) {
   const { t } = useTranslation('factory');
   const { answers, status, more, loadingMore, showMore, retry } = history;
-  return <section className="factory-answers" aria-label={title}>
+  /* A work item's History names each row's agent before its kind, so the kind column widens. */
+  return <section className={agentName ? 'factory-answers factory-answers--agents' : 'factory-answers'} aria-label={title}>
     <h2 className="factory-answers__head">{title}<span>{t('history.order')}</span></h2>
     {/* The asks this window saw close still list under a failed read. */}
     {status === 'failed' && <p className="factory-answers__status" role="alert">{t('history.failed')}

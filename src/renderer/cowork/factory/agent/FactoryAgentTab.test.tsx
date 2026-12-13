@@ -1323,7 +1323,7 @@ describe("an agent's History", () => {
   const closedAt = (minutes: number) => minutesAgo(minutes);
   const permission = ask('allowed', { opened_seq: 3, session_id: AGENT.sessionId, work_item_id: AGENT.workItemId, state: 'answered',
     decision: 'allow_once', answered_at: closedAt(30), closed_at: closedAt(30), summary: 'Write probe2.txt?',
-    grant: { type: 'write', command: null, paths: ['probe2.txt'], hosts: [], remember: null } });
+    grant: { type: 'file_write', command: null, paths: ['probe2.txt'], hosts: [], remember: null } });
   const sentBack = ask('sent-back', { kind: 'sign_off', opened_seq: 5, session_id: AGENT.sessionId, work_item_id: AGENT.workItemId,
     state: 'answered', decision: 'send_back', answered_at: closedAt(10), closed_at: closedAt(10), summary: 'Sign off the ticket draft?',
     handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true, note: 'Name the resume card in the hand-off.' } });

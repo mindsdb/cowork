@@ -850,9 +850,9 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
     return <>
       <div {...cardIdentity} ref={rowElement} className="factory-answer" role="listitem">
         <time className="factory-answer__time" dateTime={at}>{historyTime(at)}</time>
-        <span className="factory-answer__kind">{agent && <><span className="factory-answer__agent">{agent}</span>{' · '}</>}{historyKind(ask, t)}</span>
+        <span className="factory-answer__kind">{agent && <><span className="factory-answer__agent">{agent}</span><span className="factory-answer__sep">{' · '}</span></>}<span>{historyKind(ask, t)}</span></span>
         <div className="factory-answer__asked">
-          <p title={oneLineText(asked ?? summary) || undefined}>
+          <p className="factory-answer__question" title={oneLineText(asked ?? summary) || undefined}>
             {ask.kind === 'permission' && headings.grant ? headings.grant : antonHeading ?? oneLine(headings.next ?? asked ?? summary)}
           </p>
           {note}
