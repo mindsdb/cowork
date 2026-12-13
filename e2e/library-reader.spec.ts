@@ -241,6 +241,11 @@ test('a highlight marks its passage without changing the page text, and the mark
   const tray = await openTray(page);
   await expect(tray.getByText('1 note on this page')).toBeVisible();
   await expect(tray.getByText(/^planner-reads\.md:\d+$/)).toBeVisible();
+  /* The head's Send names the writer it goes to, as R8-Reader-Linear-v3
+     draws it, and no writer picker or empty footer shows under the notes. */
+  await expect(sendButton(tray)).toHaveText(/^Send to \S/);
+  await expect(tray.getByRole('combobox')).toHaveCount(0);
+  await expect(tray.locator('.library-tray-footer')).toHaveCount(0);
 
   /* The right panel that holds the tray runs full height at the window's
      right edge, beside the main column, whose pills row ends in its toggle. */

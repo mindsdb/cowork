@@ -42,8 +42,7 @@
     "savedVersion": "salvou a versão {version}",
     "openVersion": "Abrir a versão {version}",
     "notesInTray": "Notas na bandeja",
-    "sendTo": "Enviar para {agent}",
-    "to": "Para"
+    "sendTo": "Enviar para {agent}"
   },
   "asked": "Você perguntou: {request}",
   "noUnread": "Não há páginas não lidas.",

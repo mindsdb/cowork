@@ -42,8 +42,7 @@
     "savedVersion": "がバージョン{version}を保存",
     "openVersion": "バージョン{version}を開く",
     "notesInTray": "トレイのメモ",
-    "sendTo": "{agent}に送信",
-    "to": "宛先"
+    "sendTo": "{agent}に送信"
   },
   "asked": "あなたの質問：{request}",
   "noUnread": "未読のページはありません。",

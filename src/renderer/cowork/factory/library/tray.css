@@ -153,27 +153,6 @@
   padding-top: 10px;
   border-top: 1px solid var(--line);
 }
-.library-tray-picker {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 28px;
-  padding: 0 8px;
-  border: 1px solid var(--line-2);
-  border-radius: 7px;
-  background: var(--surface);
-  color: var(--ink);
-  font: 500 12.5px var(--font-body, inherit);
-  cursor: pointer;
-}
-.library-tray-picker[aria-expanded="true"] { border-color: var(--accent); }
-.library-tray-picker:disabled { opacity: 0.5; cursor: default; }
-/* The Send menu's option: the writer's name over its line, which wraps
-   inside the canonical Select's one-line label. Its inline-size
-   containment keeps the line out of the menu's width, so the menu stays at
-   the width TrayPanel gives it and the line wraps in it. The Select draws
-   the option's padding, its highlight and the menu around it. */
-.library-tray-option { display: grid; gap: 2px; white-space: normal; contain: inline-size; }
 
 .library-tray-sent {
   display: grid;

@@ -42,8 +42,7 @@
     "savedVersion": "버전 {version} 저장함",
     "openVersion": "버전 {version} 열기",
     "notesInTray": "트레이의 메모",
-    "sendTo": "{agent}에게 보내기",
-    "to": "받는 대상"
+    "sendTo": "{agent}에게 보내기"
   },
   "asked": "내가 한 질문: {request}",
   "noUnread": "읽지 않은 페이지가 없습니다.",

@@ -42,8 +42,7 @@
     "savedVersion": "saved version {version}",
     "openVersion": "Open version {version}",
     "notesInTray": "Notes in the tray",
-    "sendTo": "Send to {agent}",
-    "to": "To"
+    "sendTo": "Send to {agent}"
   },
   "asked": "You asked: {request}",
   "noUnread": "No pages are unread.",

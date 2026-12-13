@@ -42,8 +42,7 @@
     "savedVersion": "保存了版本 {version}",
     "openVersion": "打开版本 {version}",
     "notesInTray": "托盘中的笔记",
-    "sendTo": "发送给 {agent}",
-    "to": "发送给"
+    "sendTo": "发送给 {agent}"
   },
   "asked": "你问过：{request}",
   "noUnread": "没有未读页面。",

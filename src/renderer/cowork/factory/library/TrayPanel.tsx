@@ -1,7 +1,7 @@
 /*
  * The tray in a Library page's Comments and notes card: the notes in the
- * tray with their Send, the footer that says what Send did and to whom it
- * goes, and the sends that left the tray, folded under Sent.
+ * tray with their Send, which goes to the page's writer, the footer that
+ * says what Send did, and the sends that left the tray, folded under Sent.
  */
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import type { TrayNote, TrayReason, TrayReturned, TraySendRow } from '../../../../shared/factory-contract';
@@ -10,7 +10,6 @@ import type { ScreenBlocker, TraySendFailure } from '../../../../shared/factory-
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
 import Collapsible from '../../components/ui/Collapsible';
-import Select, { type SelectOption } from '../../components/ui/Select';
 import { shortcut } from '../../lib/shortcutLabel';
 import { dayLabel, duration } from '../inbox/inboxLabels';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
@@ -118,6 +117,7 @@ export function TrayCardBody({ tray, path, onClose, onOpenThread }: TrayCardBody
       void send();
     }
   }
+  /* Send goes to the page's writer, which the head's Send names. */
   const writer = tray.recipient;
   const sendLabel = tray.sending ? t('tray.sending') : writer.kind === 'none' ? t('tray.send')
     : library('pageView.sendTo', { agent: trayAgentName(t, snapshot, writer.sessionId, writer.name) });
@@ -336,49 +336,16 @@ function failedText(t: (key: string) => string, failure: TraySendFailure): strin
   return t(failure === 'page_check_failed' ? 'tray.reasons.page_check_failed' : 'tray.reasons.failed');
 }
 
-/* The writer's line in the Send menu: who it is, then what Send does at its
-   state, as the sidecar decides it. A state that holds the send says why. */
-function writerLine(t: (key: string, vars?: Record<string, unknown>) => string,
-  writer: Extract<TrayRecipient, { kind: 'writer' }>): string {
-  return writer.item ? t('tray.writer.' + writer.state, { item: writer.item }) : t(`tray.writer.${writer.state}NoItem`);
-}
-
-/* The Send menu's one option, which is always the picked one. */
-const WRITER_OPTION = 'writer';
-/* The Send menu's width, in which the writer's line wraps. */
-const MENU_WIDTH = 320;
-
-/* The Send menu, on the canonical Select, which closes on Escape and on a
-   press outside it and gives focus back to the picker. The picker names the
-   writer as its tab does (trayAgentName), and its option adds the writer's
-   line, which names its work item. A writer whose harness takes no tray
-   send yet shows its name on a disabled picker. */
-function SendTo({ writer }: { writer: TrayRecipient }) {
-  const { t } = useTranslation('factory');
-  const snapshot = useInboxSnapshot();
-  if (writer.kind === 'none') return <span className="font-body text-[12.5px] text-ink-3">{t('tray.writer.none')}</span>;
-  const name = trayAgentName(t, snapshot, writer.sessionId, writer.name);
-  const option: SelectOption = {
-    value: WRITER_OPTION,
-    triggerLabel: name,
-    label: <span className="library-tray-option">
-      <span className="font-medium text-ink">{name}</span>
-      {writer.kind === 'writer' && <span className="text-[12px] text-ink-3">{writerLine(t, writer)}</span>}
-    </span>,
-  };
-  return <Select variant="unstyled" className="library-tray-picker" ariaLabel={t('tray.sendTo')} value={WRITER_OPTION}
-    options={[option]} disabled={writer.kind === 'unsupported'} menuMinWidth={MENU_WIDTH} />;
-}
-
 interface SendFooterProps {
   tray: LibraryTray;
   writer: TrayRecipient;
   onSend: (sendAnyway?: boolean) => void;
 }
 
+/* The footer under the notes: what the last Send did, why Send is off, and
+   that Send waits while Cowork reconnects. It shows only with one of them. */
 function SendFooter({ tray, writer, onSend }: SendFooterProps) {
   const { t } = useTranslation('factory');
-  const { t: library } = useTranslation('factoryLibrary');
   const { t: tAgents } = useTranslation('factoryAgents');
   const snapshot = useInboxSnapshot();
   /* A notice names the writer by its handle, or by nothing, as a refusal
@@ -394,20 +361,18 @@ function SendFooter({ tray, writer, onSend }: SendFooterProps) {
      Send anyway types after whatever the input holds. */
   const anyway = notice?.kind === 'returned' && notice.reason === 'unsent_text' && notice.source === 'send' && !notice.leftover
     && tray.connected;
+  if (!notice && writer.kind === 'writer' && tray.connected) return null;
   return <div className="library-tray-footer">
     {notice && <div role="status" className="grid justify-items-start gap-1.5 font-body text-[12.5px] text-warning-text">
       <span>{notice.kind === 'failed' ? failedText(t, notice.failure)
         : returnedText(t, tAgents, notice, agent(notice.agent), writer)}</span>
       {anyway && <Button size="sm" disabled={tray.sending} onClick={() => onSend(true)}>{t('tray.sendAnyway')}</Button>}
     </div>}
+    {/* Why the head's Send is off: the page has no writer, or the writer's
+        harness takes no tray send yet. */}
+    {writer.kind === 'none' && <p className="m-0 font-body text-[12px] text-ink-3">{t('tray.writer.none')}</p>}
     {writer.kind === 'unsupported' && <p className="m-0 font-body text-[12px] text-ink-3">{t('tray.writer.laterHarness')}</p>}
-    {/* The head's Send names the writer this picker shows, with what Send
-        does at its state in its one option. */}
-    <div className="flex items-center gap-2">
-      <span className="font-body text-[12.5px] text-ink-3">{library('pageView.to')}</span>
-      <SendTo writer={writer} />
-      {!tray.connected && <span className="ml-auto font-body text-[12.5px] text-ink-2">{t('tray.sendWaits')}</span>}
-    </div>
+    {!tray.connected && <p className="m-0 font-body text-[12.5px] text-ink-2">{t('tray.sendWaits')}</p>}
   </div>;
 }
 

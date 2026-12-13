@@ -69,7 +69,7 @@ describe('a row’s words around its quote', () => {
 });
 
 describe('who Send reaches', () => {
-  const page = { sessionId: 'build-1', label: 'Build', workItemTitle: null };
+  const page = { sessionId: 'build-1', label: 'Build' };
   const listed = (harness: TrayWriter['harness'], name = 'Start work'): TrayWriter =>
     ({ session_id: 'build-1', agent_name: name, harness });
   function inbox(state: string | null, watch: WatchLevel | null = 'full', name = 'Snapshot name', cause: WatchCause | null = null,
@@ -188,10 +188,10 @@ describe('who Send reaches', () => {
     expect(rowAnswer(null)).toBeNull();
   });
 
-  it('names the writer and its harness as the notes list does, with the state and item from the snapshot', () => {
+  it('names the writer and its harness as the notes list does, with the state from the snapshot', () => {
     expect(trayRecipient(page, listed('claude_code'), inbox('working')))
       .toEqual({
-        kind: 'writer', sessionId: 'build-1', name: 'Start work', state: 'working', row: 'working', item: 'Fix the flaky login test',
+        kind: 'writer', sessionId: 'build-1', name: 'Start work', state: 'working', row: 'working',
         watchCause: null, openAsk: false,
       });
   });
@@ -201,7 +201,7 @@ describe('who Send reaches', () => {
     expect(trayRecipient(page, listed('claude_code'), inbox('idle', 'none', 'Snapshot name', cause)))
       .toEqual({
         kind: 'writer', sessionId: 'build-1', name: 'Start work', state: cause === 'sidecar_restarted' ? 'restarted' : 'unwatched',
-        row: 'idle', item: 'Fix the flaky login test', watchCause: cause, openAsk: false,
+        row: 'idle', watchCause: cause, openAsk: false,
       });
   });
 
@@ -223,19 +223,18 @@ describe('who Send reaches', () => {
   it('falls back on the page record until the notes list answers', () => {
     expect(trayRecipient(page, undefined, inbox('idle')))
       .toEqual({
-        kind: 'writer', sessionId: 'build-1', name: 'Snapshot name', state: 'idle', row: 'idle', item: 'Fix the flaky login test',
+        kind: 'writer', sessionId: 'build-1', name: 'Snapshot name', state: 'idle', row: 'idle',
         watchCause: null, openAsk: false,
       });
-    expect(trayRecipient({ ...page, workItemTitle: 'Rotate the key' }, undefined, null)).toEqual({
-      kind: 'writer', sessionId: 'build-1', name: 'Build', state: 'unknown', row: null, item: 'Rotate the key', watchCause: null,
-      openAsk: false,
+    expect(trayRecipient(page, undefined, null)).toEqual({
+      kind: 'writer', sessionId: 'build-1', name: 'Build', state: 'unknown', row: null, watchCause: null, openAsk: false,
     });
     expect(trayRecipient({ ...page, sessionId: null }, undefined, inbox('idle'))).toEqual({ kind: 'none' });
   });
 });
 
 describe('a writer factory-m0 paused', () => {
-  const page = { sessionId: 'build-1', label: 'Build', workItemTitle: null };
+  const page = { sessionId: 'build-1', label: 'Build' };
   const listed: TrayWriter = { session_id: 'build-1', agent_name: 'Start work', harness: 'claude_code' };
   function inbox(state: string, flowAgent = 'build', watch: WatchLevel = 'full'): InboxSnapshot {
     return {
@@ -297,7 +296,7 @@ describe('a writer factory-m0 paused', () => {
     const snapshot = inbox('working');
     expect(withFolder(trayRecipient(page, listed, snapshot), snapshot, authority(false))).toEqual({
       kind: 'writer', sessionId: 'build-1', name: 'Start work', state: 'paused', row: 'working' satisfies TrayRowAnswer,
-      item: 'Fix the flaky login test', watchCause: null, openAsk: false,
+      watchCause: null, openAsk: false,
     });
     expect(withFolder(trayRecipient(page, listed, snapshot), snapshot, authority(true))).toEqual(trayRecipient(page, listed, snapshot));
   });
@@ -327,7 +326,7 @@ describe('the name the tray gives an agent', () => {
     work_items: [],
   } as unknown as InboxSnapshot;
   const writer = (sessionId: string, name: string) => ({
-    kind: 'writer' as const, sessionId, name, state: 'idle' as const, row: 'idle' as const, item: null, watchCause: null, openAsk: false,
+    kind: 'writer' as const, sessionId, name, state: 'idle' as const, row: 'idle' as const, watchCause: null, openAsk: false,
   });
 
   it('names an agent the Inbox snapshot lists by its title, as its tab does, and any other by its handle', () => {

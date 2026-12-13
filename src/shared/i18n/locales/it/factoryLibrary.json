@@ -42,8 +42,7 @@
     "savedVersion": "ha salvato la versione {version}",
     "openVersion": "Apri la versione {version}",
     "notesInTray": "Note nel vassoio",
-    "sendTo": "Invia a {agent}",
-    "to": "A"
+    "sendTo": "Invia a {agent}"
   },
   "asked": "Hai chiesto: {request}",
   "noUnread": "Non ci sono pagine da leggere.",

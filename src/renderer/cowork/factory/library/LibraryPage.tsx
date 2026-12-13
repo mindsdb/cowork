@@ -565,7 +565,7 @@ export function LibraryPage({
   const tray = useLibraryTray({
     requestResume,
     pageId: initial.page_id, connected, changed: trayChanged, snapshot: inbox, onStalePage: retry,
-    pageWriter: { sessionId: summary.writer_session_id, label: agent || null, workItemTitle: summary.work_item_title },
+    pageWriter: { sessionId: summary.writer_session_id, label: agent || null },
   });
   const versionList = useVersionList(summary.page_id, summary.head_version, connected);
   /* The right panel's toggle, which takes focus when ] closes the panel

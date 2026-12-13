@@ -434,8 +434,8 @@ export function useLibraryTray({ pageId, connected, changed, pageWriter, snapsho
   const signal = () => controller.current?.signal ?? AbortSignal.abort();
 
   /* While the tray shows, it reads the folder authority of a writer that
-     writes code, so the Send menu shows a writer factory-m0 paused, as the
-     writer's own tab does. */
+     writes code, so a Send to a writer factory-m0 paused holds its notes,
+     as the writer's own tab takes no input. */
   const listedRecipient = trayRecipient(pageWriter, notesList.data === null ? undefined : notesList.data.writer, snapshot);
   const folder = useWorktreeAuthority(open ? folderWriter(listedRecipient, snapshot) : null);
   const recipient = withFolder(listedRecipient, snapshot, folder.call);

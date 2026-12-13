@@ -42,8 +42,7 @@
     "savedVersion": "hat Version {version} gespeichert",
     "openVersion": "Version {version} öffnen",
     "notesInTray": "Notizen in der Ablage",
-    "sendTo": "An {agent} senden",
-    "to": "An"
+    "sendTo": "An {agent} senden"
   },
   "asked": "Sie haben gefragt: {request}",
   "noUnread": "Es gibt keine ungelesenen Seiten.",

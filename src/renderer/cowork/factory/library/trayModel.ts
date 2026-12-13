@@ -133,16 +133,15 @@ export const TRAY_HARNESSES = ['claude_code'] as const satisfies readonly TrayWr
    sidecar's STATE_ANSWERS in cowork/factory/tray.py reads it. */
 export type TrayRowAnswer = 'idle' | 'working' | 'needs_you' | 'stopped' | 'no_input_state' | 'tab_gone';
 
-/* What Send does at the writer's state, which the Send menu's line says. At
-   full watch it is the row's answer, as the sidecar's writer_answer in
+/* What Send does at the writer's state. At full watch it is the row's answer, as the sidecar's writer_answer in
    cowork/factory/tray.py decides it: type at once, type for the next step,
    or hold the notes with a reason. Below full watch the sidecar holds every
-   send but one, so the line says the case the window can see
+   send but one, so the state says the case the window can see
    (belowFullState): `restarted` is an idle or working writer that ran
    while Cowork restarted, which takes the send only once its own screen
    reads idle, and `unwatched` a writer whose hooks don't reach Cowork for
-   a named cause. `unknown` is a writer the Inbox snapshot doesn't list, so
-   the menu names it without a state. `paused` is a writer whose input
+   a named cause. `unknown` is a writer the Inbox snapshot doesn't list.
+   `paused` is a writer whose input
    factory-m0 holds for its branch's folder (folderPaused), so desktop main
    would hold the send with `writer_paused`. */
 export type TrayWriterState = TrayRowAnswer | 'resume' | 'resumeWithCoordinator' | 'paused' | 'restarted' | 'unwatched' | 'unknown';
@@ -165,7 +164,6 @@ export type TrayRecipient =
     state: TrayWriterState;
     coordinatorId?: string;
     row: TrayRowAnswer | null;
-    item: string | null;
     watchCause: WatchCause | null;
     openAsk: boolean;
   };
@@ -196,7 +194,6 @@ export interface PageWriter {
   sessionId: string | null;
   /* The page's writer as its byline names it. */
   label: string | null;
-  workItemTitle: string | null;
 }
 
 export function writerSession(snapshot: InboxSnapshot | null, sessionId: string | null): InboxAgent | null {
@@ -314,7 +311,7 @@ export function writerWatchCause(session: InboxAgent | null): WatchCause | null 
   return session && session.watch_level !== 'full' ? session.watch_cause : null;
 }
 
-/* The writer the Send menu names. Its name and harness come from the notes
+/* The writer Send goes to, the page's writer. Its name and harness come from the notes
    list (`listed`, undefined until the list first answers), and its state from
    the Inbox snapshot. */
 export function trayRecipient(page: PageWriter, listed: TrayWriter | null | undefined, snapshot: InboxSnapshot | null): TrayRecipient {
@@ -323,8 +320,6 @@ export function trayRecipient(page: PageWriter, listed: TrayWriter | null | unde
   const session = writerSession(snapshot, sessionId);
   const name = listed?.agent_name || session?.name || page.label || sessionId;
   if (listed && !(TRAY_HARNESSES as readonly string[]).includes(listed.harness)) return { kind: 'unsupported', sessionId, name };
-  const itemTitle = session?.work_item_id
-    ? snapshot?.work_items.find(item => item.id === session.work_item_id)?.title ?? null : null;
   const openAsk = writerOpenAsk(snapshot, sessionId);
   let state = writerState(session, openAsk);
   let coordinatorId: string | undefined;
@@ -335,7 +330,7 @@ export function trayRecipient(page: PageWriter, listed: TrayWriter | null | unde
   }
   return {
     kind: 'writer', sessionId, name, state, row: rowAnswer(session), ...(coordinatorId && { coordinatorId }),
-    item: page.workItemTitle || itemTitle || null, watchCause: writerWatchCause(session), openAsk,
+    watchCause: writerWatchCause(session), openAsk,
   };
 }
 
@@ -344,8 +339,7 @@ export function trayRecipient(page: PageWriter, listed: TrayWriter | null | unde
    Inbox snapshot lists `sessionId`, and else `handle`, the name the sidecar
    gives it, such as build-3f9a1c2e. The title alone doesn't tell two agents of one
    kind apart: a tab adds its work item's title ("Build · Fix the flaky
-   login test"), and so does the Send menu's line ("The agent on Fix the
-   flaky login test that wrote this page"). A page keeps the writer that
+   login test"). A page keeps the writer that
    made it (writer_session_id in cowork-server's cowork/factory/library.py),
    so every send from a page goes to that one agent. */
 export function trayAgentName(t: Translate, snapshot: InboxSnapshot | null, sessionId: string | null, handle: string): string {
