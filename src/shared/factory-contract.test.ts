@@ -226,6 +226,8 @@ import { parseFactorySearchResponse } from '../renderer/cowork/factory/search/se
 import { openFactorySearchResult } from '../renderer/cowork/factory/search/openFactorySearchResult';
 import type { WorkItem } from '../renderer/cowork/factory/workItems';
 import type { PageSummary } from '../renderer/cowork/factory/library/pages';
+import { ADAPT_FORMS, ADAPT_THIN_HEADER, ADAPTATION_STATES } from '../renderer/cowork/lib/skillAdaptContract';
+import type { SkillAdaptation, SkillAdaptRequest, SkillUpdate } from '../renderer/cowork/lib/skillsStore';
 
 /* cowork-server's cowork/factory/contract.py holds the same values under
    the same names, the marker's body as its RestoreMarker model, and the
@@ -266,6 +268,42 @@ describe('the factory contract with the sidecar', () => {
     expect(JSON.parse(output)).toEqual([
       FACTORY_BACKUP_SUFFIX, FACTORY_BACKUP_TEMP_SUFFIX, RESTORE_MARKER_SUFFIX, RESTORE_TEMP_SUFFIX, SET_ASIDE_SUFFIX,
       [...SQLITE_COMPANION_SUFFIXES],
+    ]);
+  }, 30_000);
+
+  /* Adapting a Factory built-in (lib/skillAdaptContract): the thin form's
+     header, the forms and states, and the field names of a skill's
+     `adaptation`, GET /skills/{label}/update's answer and POST
+     /skills/{label}/adapt's body. Each desktop list names every field of its
+     type, and the sidecar validates the desktop's bodies and dumps its own. */
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("matches the paired sidecar's skill adaptation header, forms, states and fields", () => {
+    const adaptationFields = ['adaptedFrom', 'current', 'form', 'state'] as const satisfies readonly (keyof SkillAdaptation)[];
+    const updateFields = ['current', 'diff'] as const satisfies readonly (keyof SkillUpdate)[];
+    const requestFields = ['declarative', 'form'] as const satisfies readonly (keyof SkillAdaptRequest)[];
+    expectTypeOf<keyof SkillAdaptation>().toEqualTypeOf<(typeof adaptationFields)[number]>();
+    expectTypeOf<keyof SkillUpdate>().toEqualTypeOf<(typeof updateFields)[number]>();
+    expectTypeOf<keyof SkillAdaptRequest>().toEqualTypeOf<(typeof requestFields)[number]>();
+    const adaptation = {
+      form: 'copy', state: 'update_available', adaptedFrom: null, current: `built-in@${'2'.repeat(64)}`,
+    } satisfies SkillAdaptation;
+    const update = { diff: '--- a/SKILL.md\n+++ b/SKILL.md\n', current: '---\nname: kickoff-ticket\n---\n' } satisfies SkillUpdate;
+    const request = { form: 'thin', declarative: `${ADAPT_THIN_HEADER}\n\n- Skip the plan review.` } satisfies SkillAdaptRequest;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.schemas.skills import AdaptationState, AdaptedForm, BuiltinUpdate, SkillAdaptationView, SkillAdaptRequest',
+      'from cowork.services.skill_adaptation import THIN_HEADER',
+      'adaptation, update, request = json.load(sys.stdin)',
+      'def fields(model, mode):',
+      '    return sorted(model.model_json_schema(mode=mode, by_alias=True)["properties"])',
+      'SkillAdaptRequest.model_validate(request)',
+      'dumped = [SkillAdaptationView.model_validate(adaptation).model_dump(mode="json", by_alias=True),',
+      '          BuiltinUpdate.model_validate(update).model_dump(mode="json", by_alias=True)]',
+      'print(json.dumps([THIN_HEADER, [form.value for form in AdaptedForm], [state.value for state in AdaptationState],',
+      '    fields(SkillAdaptationView, "serialization"), fields(BuiltinUpdate, "serialization"), fields(SkillAdaptRequest, "validation"), dumped]))',
+    ].join('\n')], { input: JSON.stringify([adaptation, update, request]), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([
+      ADAPT_THIN_HEADER, [...ADAPT_FORMS], [...ADAPTATION_STATES],
+      [...adaptationFields], [...updateFields], [...requestFields], [adaptation, update],
     ]);
   }, 30_000);
 

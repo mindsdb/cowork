@@ -69,6 +69,14 @@ const kickoff: CoworkSkill = {
   enabled: true,
 };
 
+/* The desktop's unedited seeded copy of the built-in, as cowork-server lists
+   it: the caller's own entry under the bare name, a built-in while it is still
+   as shipped, changed only through Adapt, and the only entry it marks
+   adaptable. */
+const seededKickoff: CoworkSkill = {
+  ...kickoff, isBuiltin: true, canEdit: false, capabilities: { canEdit: false, canDelete: true, canDisable: false }, canAdapt: true,
+};
+
 function showList(skills: CoworkSkill[] | null, status: SkillCatalogueStatus = 'loaded') {
   store.skills = skills;
   store.catalogueStatus = status;
@@ -186,6 +194,36 @@ describe("Factory's read-only skill view", () => {
     expect(onEditInSkillsLibrary).toHaveBeenCalledWith('kickoff-ticket');
     await user.click(screen.getByRole('button', { name: 'Project settings' }));
     expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers Adapt in place of the read-only note on a built-in the user can adapt', async () => {
+    const user = userEvent.setup();
+    showList([seededKickoff]);
+    const { onEditInSkillsLibrary } = renderView();
+
+    const box = screen.getByTestId('skill-read-only');
+    expect(box).toHaveTextContent('Built-in. Adapt it to make your own version under the same name.');
+    expect(screen.queryByText(READ_ONLY)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Edit in the Skills library' })).toBeNull();
+    await user.click(within(box).getByRole('button', { name: 'Adapt' }));
+    expect(onEditInSkillsLibrary).toHaveBeenCalledExactlyOnceWith('kickoff-ticket', { adapt: true });
+  });
+
+  it('adapts the seeded copy by its bare label, and keeps the packaged entry read only', async () => {
+    const user = userEvent.setup();
+    showList([{ ...packagedKickoff, factoryOnly: true, capabilities: { canEdit: false } }, seededKickoff]);
+    const { onEditInSkillsLibrary } = renderView(kickoff.label);
+
+    await user.click(screen.getByRole('button', { name: 'Adapt' }));
+    expect(onEditInSkillsLibrary).toHaveBeenCalledExactlyOnceWith('kickoff-ticket', { adapt: true });
+  });
+
+  it('offers no Adapt on the packaged entry, which the server never marks adaptable', () => {
+    showList([{ ...packagedKickoff, factoryOnly: true, capabilities: { canEdit: false } }, seededKickoff]);
+    renderView(packagedKickoff.label);
+
+    expect(screen.getByText('Built-in skills are read only.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Adapt' })).toBeNull();
   });
 
   it('leaves out "What it does" when a skill has no description', () => {
@@ -313,6 +351,19 @@ describe('Opening a skill from Factory', { timeout: 20_000 }, () => {
     expect(screen.queryByText(READ_ONLY)).toBeNull();
   });
 
+  it("closes the skill and opens Cowork's Skills library on it with the Adapt dialog", async () => {
+    const user = userEvent.setup({ delay: null });
+    showList([seededKickoff]);
+    render(<FactoryProjectSettingsProvider {...sources}><StubSkillsList /></FactoryProjectSettingsProvider>);
+
+    await user.click(screen.getByRole('button', { name: 'kickoff-ticket' }));
+    const dialog = await screen.findByRole('dialog', { name: 'kickoff-ticket' });
+    await user.click(within(dialog).getByRole('button', { name: 'Adapt' }));
+
+    expect(sources.onOpenSkills).toHaveBeenCalledExactlyOnceWith('kickoff-ticket', { adapt: true });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
   it('closes the skill and opens it in Cowork\'s Skills library by its label', async () => {
     const user = userEvent.setup({ delay: null });
     render(<FactoryProjectSettingsProvider {...sources}><StubSkillsList /></FactoryProjectSettingsProvider>);
@@ -321,7 +372,8 @@ describe('Opening a skill from Factory', { timeout: 20_000 }, () => {
     const dialog = await screen.findByRole('dialog', { name: 'kickoff-ticket' });
     await user.click(within(dialog).getByRole('button', { name: 'Edit in the Skills library' }));
 
-    expect(sources.onOpenSkills).toHaveBeenCalledWith('kickoff-ticket');
+    // The provider forwards the label and the options, none for a plain open.
+    expect(sources.onOpenSkills).toHaveBeenCalledExactlyOnceWith('kickoff-ticket', undefined);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 });
