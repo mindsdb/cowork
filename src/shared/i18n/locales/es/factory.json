@@ -448,6 +448,17 @@
     "kindsLoading": "Cargando tipos de trabajo…",
     "kindsFailed": "No se pudieron cargar los tipos de trabajo de este proyecto.",
     "editKinds": "Editar para este proyecto",
+    "memoryFolder": "Carpeta de memoria de Claude Code",
+    "memoryFolderDetail": "Los agentes de Claude Code de este proyecto cargan y guardan aquí su memoria automática.",
+    "memoryFolderDefault": "Carpeta: {path} (la predeterminada)",
+    "memoryFolderOwn": "Carpeta: {path}",
+    "memoryFolderNone": "Carpeta: la propia de cada repositorio (la predeterminada)",
+    "memoryFolderChange": "Cambiar carpeta…",
+    "memoryFolderUseDefault": "Usar la predeterminada",
+    "memoryFolderLoading": "Cargando la carpeta de memoria…",
+    "memoryFolderFailed": "No se pudo cargar la carpeta de memoria.",
+    "memoryFolderChangeFailed": "No se pudo cambiar la carpeta. Vuelve a intentarlo.",
+    "memoryFolderDialogTitle": "Elegir la carpeta de memoria de este proyecto",
     "extraFolders": {
       "title": "Carpetas adicionales",
       "lead": "Todos los agentes de este proyecto pueden leer y escribir en estas carpetas.",
@@ -696,6 +707,7 @@
       "go_auto_own_login": "Auto no inicia un agente con tu propia sesión de Claude. Haz clic en Iniciar para lanzar a {agent}.",
       "go_unsupported": "Esta compilación solo lanza Claude con tu propia sesión en una pestaña de Cowork.",
       "go_unanswered": "El servicio de Cowork no respondió, así que {agent} no se inició.",
+      "sidecar_outdated": "El servicio de Cowork es más antiguo que esta app. Sal de Cowork y vuelve a abrirlo para actualizarlo, y luego vuelve a iniciar el agente.",
       "title": "{agent} no se inició",
       "launch_failed": "{agent} no se inició: {reason}.",
       "project_not_found": "Este proyecto de Cowork ya no existe, así que {agent} no se inició.",
@@ -1150,6 +1162,80 @@
       "notServedAgain": "Una organización a la que ya no perteneces todavía tiene registros en esta Mac. Cowork los eliminará la próxima vez que se inicie.",
       "unnamed": "Todavía hay registros en esta Mac que Cowork no puede asociar con ninguna organización.",
       "unnamedUnmarked": "Todavía hay registros en esta Mac que Cowork no puede asociar con ninguna organización. Vuelve a eliminar todos los registros para eliminarlos."
+    }
+  },
+  "standards": {
+    "title": "Estándares y aprendizaje",
+    "yours": "Tus estándares",
+    "coding": {
+      "title": "Estándares de código",
+      "text": "Build, Review, Debug y PR review los cargan en cada inicio."
+    },
+    "writing": {
+      "title": "Registro de escritura",
+      "text": "Todos los agentes lo cargan en cada inicio."
+    },
+    "review": {
+      "title": "Reglas de revisión",
+      "text": "Review y PR review las cargan en cada inicio."
+    },
+    "none": "Ninguno. Los agentes solo siguen sus skills.",
+    "meta": "{source} · {bytes, plural, one {# byte} many {# bytes} other {# bytes}}",
+    "source": {
+      "edited": "Editado en Cowork",
+      "outside": "Editado fuera de Cowork"
+    },
+    "edit": "Editar",
+    "reimport": "Volver a importar",
+    "import": "Importar un archivo",
+    "editRow": "Editar {name}",
+    "reimportRow": "Volver a importar {name}",
+    "clearRow": "Borrar {name}",
+    "importRow": "Importar un archivo en {name}",
+    "clear": {
+      "button": "Borrar",
+      "title": "¿Borrar {name}?",
+      "body": "Los agentes dejan de cargar este estándar en su próximo inicio. Sus versiones anteriores se quedan en su historial.",
+      "confirm": "Borrar"
+    },
+    "tooLarge": "Este archivo tiene {bytes, number} bytes. Los agentes cargan como máximo {limit, number}. Acórtalo o divídelo entre Estándares de código y Reglas de revisión.",
+    "pending": "Cowork aún está publicando un cambio anterior. Vuelve a intentarlo en un momento.",
+    "failed": "No se pudo guardar. Vuelve a intentarlo.",
+    "overCap": "El archivo en el disco supera el tamaño que cargan los agentes, así que cargan su versión más reciente que cabe.",
+    "unreadable": "El archivo de la carpeta de estándares de Cowork es un enlace o no es un archivo normal, así que los agentes cargan la última versión guardada aquí. Al guardar, se reemplaza el archivo.",
+    "folderUnusable": "La carpeta de estándares de Cowork es un enlace o no es una carpeta. Quítala y vuelve a guardar.",
+    "notUtf8": "Este archivo no es texto UTF-8. Guárdalo como UTF-8 y vuelve a importarlo.",
+    "emptyFile": "Este archivo no contiene texto, así que no cambió nada.",
+    "loading": "Cargando…",
+    "readFailed": "No se pudieron cargar tus estándares.",
+    "retry": "Reintentar",
+    "learn": {
+      "title": "Lo que aprenden los agentes",
+      "save": "Guardar lo que aprenden los agentes",
+      "claudeCode": "Claude Code también mantiene su propia memoria automática. Desactívala con /memory en Claude Code."
+    },
+    "folder": {
+      "title": "Carpeta de memoria de Claude Code",
+      "text": "Los agentes de Claude Code cargan y guardan aquí su memoria automática, en cada proyecto que no indique la suya.",
+      "none": "La propia de cada repositorio",
+      "choose": "Elegir",
+      "clear": "Borrar",
+      "dialogTitle": "Elegir la carpeta de memoria de Claude Code",
+      "readFailed": "No se pudo cargar la carpeta.",
+      "refused": {
+        "invalid": "Elige una carpeta de esta computadora.",
+        "private": "Elige una carpeta fuera de los datos de Cowork.",
+        "overlapsCode": "Elige una carpeta fuera de tus repositorios y de la configuración de tus agentes, ya que los agentes guardan allí archivos de memoria sin preguntar."
+      }
+    },
+    "dialog": {
+      "editTitle": "Editar {name}",
+      "reimportTitle": "Volver a importar {name}",
+      "reimportLead": "{file} reemplaza lo que cargan ahora los agentes. Nada cambia hasta que guardes.",
+      "now": "Lo que cargan ahora los agentes",
+      "cancel": "Cancelar",
+      "save": "Guardar",
+      "saving": "Guardando…"
     }
   },
   "workPicks": {

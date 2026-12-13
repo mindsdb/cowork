@@ -340,6 +340,9 @@ describe('LaunchRefusalNote', () => {
 
   it.each([
     [{ code: 'go_unanswered' }, "Cowork's service didn't answer, so Build didn't start."],
+    /* A go check that a sidecar older than this desktop answered. */
+    [{ code: 'sidecar_outdated' },
+      'Cowork’s service is older than this app. Quit Cowork and open it again to update it, then start the agent again.'],
     [{ code: 'launch_failed', reason: 'spawn_failed' }, "Build didn't start: Claude Code didn't start."],
   ] as const)('shows a launch refusal as a card titled "didn\'t start", with Retry where the caller has one', async (refusal, body) => {
     const onRetry = vi.fn();
@@ -354,7 +357,7 @@ describe('LaunchRefusalNote', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
-  it.each(['not_main_frame', 'launch_running', 'go_unanswered'] as const)('says why a launch with %s started nothing', (code) => {
+  it.each(['not_main_frame', 'launch_running', 'go_unanswered', 'sidecar_outdated'] as const)('says why a launch with %s started nothing', (code) => {
     render(<LaunchRefusalNote agent="Build" harness="claude_code" refusal={{ code }} />);
     expect(screen.getByRole('alert').textContent).not.toMatch(/launch\.(checks|refusals|failed)\.|\{\w+\}/);
   });

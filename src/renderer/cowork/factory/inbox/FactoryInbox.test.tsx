@@ -1600,6 +1600,30 @@ it('projects one outside edit onto each open project item and closes every proje
   await waitFor(() => expect(main.queryByRole('button', { name: 'Work item 1' })).toBeNull());
 });
 
+it('keeps an outside edit of a standard off work item pages, which show only memory slots', async () => {
+  const change = { external_version_id: '2', diff: '+line', initial_snapshot: false };
+  const slot = ask('mem1', { kind: 'memory_change', work_item_id: null, session_id: null, opened_seq: 35,
+    memory_change: { ...change, scope: 'project', slot: 'rules' } });
+  const standard = ask('std1', { kind: 'memory_change', work_item_id: null, session_id: null, opened_seq: 36,
+    memory_change: { ...change, scope: 'standards', slot: 'coding' } });
+  state = snapshot({ open_asks: [slot, standard], work_items: [workItem(1)] });
+  render(<Window />);
+  await openStream();
+  const main = within(screen.getByRole('main'));
+  await userEvent.click(main.getByRole('button', { name: 'Rules' }));
+  await userEvent.click(main.getByRole('button', { name: 'Work item 1' }));
+  expect(await main.findByRole('heading', { name: 'Your rules changed outside Cowork' })).toBeVisible();
+  expect(main.queryByRole('heading', { name: 'Your coding standards changed outside Cowork' })).toBeNull();
+
+  /* With only the standard's card open, the Rules filter has nothing to show. */
+  await frame({ ...state, open_asks: [standard], as_of_seq: state.as_of_seq + 1 }, 'ask.answered', {
+    ask_id: slot.ask_id, opened_seq: slot.opened_seq, decision: 'keep',
+  });
+  await userEvent.click(within(screen.getByRole('navigation', { name: 'Test sidebar' })).getByRole('button', { name: 'Inbox' }));
+  await waitFor(() => expect(main.queryByRole('button', { name: 'Work item 1' })).toBeNull());
+  expect(main.queryByRole('heading', { name: 'Your coding standards changed outside Cowork' })).toBeNull();
+});
+
 describe("the side bar's work item in view", () => {
   const finding = (id: string, workItemId: string, updated: string): PageSummary => ({
     page_id: id, project_id: 'p1', project_name: 'Engineering', kind: 'findings', title: `Finding ${id}`, path: `findings/${id}.md`,

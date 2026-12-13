@@ -65,6 +65,7 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | Wallet (pay-as-you-go funds) | Saldo | Saldo | Always the locale's word for *balance*, never a separate "wallet" term |
 | API rates | Tarifas de API | Preços de API | FR *tarifs API*, DE *API-Preise*, IT *tariffe API*, JA API料金, KO API 요금, ZH API 价格 |
 | Free models (the ones the free allowance covers) | Modelos gratuitos | Modelos gratuitos | FR *modèles gratuits*, DE *kostenlose Modelle*, IT *modelli gratuiti*, JA 無料モデル, KO 무료 모델, ZH 免费模型 |
+| Coding standards / Writing register / Review rules (Factory's three standards) | Estándares de código / Registro de escritura / Reglas de revisión | Padrões de código / Registro de escrita / Regras de revisão | FR *Normes de code / Registre d’écriture / Règles de revue*, DE *Coding-Standards / Schreibstil / Review-Regeln*, IT *Standard di codice / Registro di scrittura / Regole di revisione*, JA コーディング標準 / 文章のスタイル / レビューのルール, KO 코딩 표준 / 글쓰기 스타일 / 리뷰 규칙, ZH 编码规范 / 写作风格 / 审查规则. Lowercase them mid-sentence where the locale lowercases |
 
 ## Japanese (`ja`)
 

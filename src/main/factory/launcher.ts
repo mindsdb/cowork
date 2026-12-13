@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { homedir } from 'node:os';
 import { dirname } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { diagnostic } from '../../shared/diagnostics';
@@ -62,7 +63,7 @@ import {
 import { buildRelaunchArgs } from './resume-args';
 import type { TranscriptMode } from './transcript-mode';
 import { screenOf, type ScreenRead, type ScreenSnapshot, type ScreenUnread } from './claude-screen';
-import { buildSessionSettings, type SessionTelemetry } from './session-settings';
+import { buildSessionSettings, memoryFolderReachesConfig, type SessionTelemetry } from './session-settings';
 import { TerminalBuffer } from './terminal-buffer';
 import { mayTakeBack, type EditorMode, type PromptInput, type RedirectCounter, type SendContext, type TakeBackKey } from './redirects';
 import { RESTORE_WATCHES_MAX, type RestoreArm, type RestoreReportKind } from './restore-watch';
@@ -666,14 +667,22 @@ interface TabSpawn {
 
 /* What the session folder's settings.json and files carry for a spawn. */
 interface SessionFilesRequest {
+  readonly sessionId: string;
   readonly accountHome: string;
   readonly folder: string;
+  /* The environment the tab's `claude` runs with. The memory folder check
+     reads its HOME, CLAUDE_CONFIG_DIR, CLAUDE_CODE_PLUGIN_CACHE_DIR and
+     CODEX_HOME (memoryFolderReachesConfig() in session-settings.ts). */
+  readonly env: Readonly<Record<string, string>>;
   readonly keys: ClaudePermissionKeys;
   readonly tokens: CapabilityTokens;
   readonly telemetryChoice: TelemetryChoice;
   readonly harnessVersion: string | null;
   readonly ultracode: UltracodeCarrier;
   readonly memoryMd: string;
+  /* Claude Code's memory folder the go or relaunch answer names, or null
+     for none. */
+  readonly autoMemoryDirectory: string | null;
   readonly pluginSkills: readonly PluginSkill[];
 }
 
@@ -812,6 +821,14 @@ class ExtraFolderUnavailableError extends LaunchStepFailed {
 function goRefusal(no: Extract<GoCheckNo, { readonly kind: 'refused' }>): LaunchRefusal {
   if (no.code === 'extra_folder_unavailable' && no.folder !== null) return { code: 'extra_folder_unavailable', folder: no.folder };
   return { code: 'go_refused', go: no.code };
+}
+
+/* What the window hears for a go check's no that isn't the sidecar's own
+   refusal: sidecar_outdated for a yes from a sidecar older than this desktop
+   (version_mismatch), which only an update ends, and go_unanswered for any
+   other. */
+function goUnansweredRefusal(no: GoCheckNo): LaunchRefusal {
+  return no.kind === 'unanswered' && no.reason === 'version_mismatch' ? { code: 'sidecar_outdated' } : { code: 'go_unanswered' };
 }
 
 /* The agent Start would take the branch's folder from is no longer the idle
@@ -1404,9 +1421,16 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     return { choice: 'cowork', sidecarPort: port, token: tokens.telemetry };
   }
 
-  /* The settings and files a spawn writes into its session folder. */
+  /* The settings and files a spawn writes into its session folder, for a go
+     and every relaunch alike. The sidecar checks the memory folder against
+     the config folders its own environment names, and the tab's environment
+     may name others, so a folder that reaches the tab's agent config goes
+     from settings.json here, with a warning that names no path. */
   function sessionFiles(request: SessionFilesRequest): { telemetry: SessionTelemetry; contents: SessionFolderContents } {
     const telemetry = sessionTelemetry(request.telemetryChoice, request.tokens);
+    const memoryFolder = request.autoMemoryDirectory;
+    const reachesConfig = memoryFolder !== null && memoryFolderReachesConfig(memoryFolder, request.env, homedir());
+    if (reachesConfig) diagnostic(LOGGER, 'WARNING', 'factory_memory_folder_dropped', { session_id: request.sessionId });
     const settings = buildSessionSettings({
       accountHome: request.accountHome,
       sessionFolder: request.folder,
@@ -1414,6 +1438,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       askRules: buildAskRules(linearOrGitHubToolServers(request.keys)),
       telemetry,
       ultracodeInSettings: request.ultracode === 'settings',
+      autoMemoryDirectory: reachesConfig ? null : memoryFolder,
     });
     return {
       telemetry,
@@ -2031,8 +2056,9 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         const args = buildClaudeArgs(argsInput(answer, harnessSessionId, folder, [...extraDirs, ...extraFolders], coworkTools));
         if (!args.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[args.refused]);
         const files = sessionFiles({
-          accountHome, folder, keys, tokens, telemetryChoice, harnessVersion: preflight.harnessVersion,
-          ultracode: args.ultracode, memoryMd: answer.memory_md, pluginSkills: answer.plugin_skills,
+          sessionId, accountHome, folder, env: agentEnv, keys, tokens, telemetryChoice, harnessVersion: preflight.harnessVersion,
+          ultracode: args.ultracode, memoryMd: answer.memory_md, autoMemoryDirectory: answer.auto_memory_directory,
+          pluginSkills: answer.plugin_skills,
         });
         const paths = sessionFilePaths(folder);
         const written = await deps.writeFolder(paths, files.contents);
@@ -2138,7 +2164,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           const latest = await deps.client.engineOpening(workItemId, askId, openedSeq);
           if (active() && latest?.sessionId) return { ok: true, agent: { ...info, sessionId: latest.sessionId } };
           /* An in-flight commit can still win. Keep its worktree for a retry. */
-          return unavailable;
+          return { ok: false, refusal: goUnansweredRefusal(go.no) };
         }
         if (go.no.kind !== 'refused') return unavailable;
         await releaseAndGiveBack();
@@ -2247,12 +2273,14 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       ...(expected !== undefined && { expected_opened_seq: expected }),
     });
     if (!go.ok) {
-      // A launch the user ended while the check waited keeps its end.
+      // A launch the user ended while the check waited keeps its end. A
+      // version_mismatch reports go_check_unanswered too, since the older
+      // sidecar takes only its own reasons and must still reopen the ask.
       if (go.no.kind === 'unanswered' && !endedSessions.has(sessionId)) {
         await reportFailure(scope, sessionId, 'go_check_unanswered', askId, expected);
       }
       forgetStarting(sessionId);
-      return { ok: false, refusal: go.no.kind === 'refused' ? goRefusal(go.no) : { code: 'go_unanswered' } };
+      return { ok: false, refusal: go.no.kind === 'refused' ? goRefusal(go.no) : goUnansweredRefusal(go.no) };
     }
     if (expected !== undefined) {
       starting.set(sessionId, { scope, sessionId, operation: { kind: 'unconfirmed', askId, openedSeq: expected, seq: go.answer.launch_seq } });
@@ -2629,8 +2657,9 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       assertActive();
       if (keys.unreadable.length) throw new LaunchStepFailed('config_unreadable');
       const files = sessionFiles({
-        accountHome, folder, keys, tokens, telemetryChoice, harnessVersion: preflight.harnessVersion,
-        ultracode: built.ultracode, memoryMd: answer.memory_md, pluginSkills: answer.plugin_skills,
+        sessionId, accountHome, folder, env: withPorts.env, keys, tokens, telemetryChoice, harnessVersion: preflight.harnessVersion,
+        ultracode: built.ultracode, memoryMd: answer.memory_md, autoMemoryDirectory: answer.auto_memory_directory,
+        pluginSkills: answer.plugin_skills,
       });
       const paths = sessionFilePaths(folder);
       const rewritten = await deps.rewriteFolder(paths, files.contents);
