@@ -267,7 +267,8 @@ test.describe('the reader at 1440 by 900, as the reader boards draw it', () => {
         other: pick(nav.querySelector('button:not([aria-current])')!), gap: second,
       };
     });
-    expect(styles.heading).toMatchObject({ color: 'rgb(138, 151, 174)', size: '11.5px', weight: '600', below: '6px' });
+    /* The board's heading takes 6 px under it and its column's 4 px gap, so 10 px reach the first entry. */
+    expect(styles.heading).toMatchObject({ color: 'rgb(138, 151, 174)', size: '11.5px', weight: '600', below: '10px' });
     expect(styles.other).toMatchObject({ color: 'rgb(138, 151, 174)', size: '12.5px', padding: '3px 8px' });
     expect(styles.current).toMatchObject({ color: 'rgb(242, 246, 255)', weight: '400', bar: 'rgb(34, 211, 238)' });
     expect(styles.gap).toBe(4);
