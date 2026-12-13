@@ -8,7 +8,7 @@ import { libraryMarkdownAddress } from '../../components/markdown/markdownReader
 import { FactoryStartBox, type PageUpdateOpening } from './FactoryStartBox';
 import { requestPageUpdate, usePageUpdateStart, type PageUpdateTarget } from './pageUpdateStart';
 import { readFirstStart, type ResolvedStartPrefill } from './firstStart';
-import { createStartWorkItem, MindsHubCostRecordsPending, readStartPrefill, StartCreateRefused } from './startRequest';
+import { createStartWorkItem, MindsHubCostRecordsPending, PrFixRefused, readStartPrefill, StartCreateRefused } from './startRequest';
 import { postFirstStartAnswer } from '../asks/useFactoryAsks';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
 import type { FactoryAsk } from '../asks/types';
@@ -1643,19 +1643,38 @@ describe('Fix my PR in the Start box', () => {
     expect(screen.getByText('Review', { selector: '.factory-start__chip' })).toBeVisible();
   });
 
-  it("shows the Start's PR refusal under the box, and starts nothing", async () => {
+  it("shows the Start's PR refusal under the box, above the flow line, with Start off until the draft changes", async () => {
     const line = t('startBox.prFixRefusals.pr_not_yours', { project: alpha.name });
     expect(line).toBe('This PR is someone else’s: use PR review.');
-    vi.mocked(createStartWorkItem).mockRejectedValue(new StartCreateRefused(line));
+    vi.mocked(createStartWorkItem).mockRejectedValue(new PrFixRefused(line, 'pr_not_yours'));
     render(<FactoryStartBox {...props} />);
     await fill(PR, 'Fix my PR');
     fireEvent.click(start());
-    expect(await screen.findByRole('alert')).toHaveTextContent(line);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(line);
+    expect(alert).toHaveClass('factory-start__refusal');
+    expect(alert.nextElementSibling).toHaveClass('factory-start__flow');
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
     expect(vi.mocked(createStartWorkItem).mock.calls[0][2]).toBe('alpha');
     expect(host.launch).not.toHaveBeenCalled();
     expect(postFirstStartAnswer).not.toHaveBeenCalled();
-    /* The refusal releases the draft for editing. */
+    expect(start()).toBeDisabled();
+    /* The refusal releases the draft for editing, and a new link turns Start on again. */
     expect(description()).not.toHaveAttribute('readonly');
+    await userEvent.clear(description());
+    await userEvent.type(description(), 'https://github.com/example/alpha/pull/8');
+    await waitFor(() => expect(start()).toBeEnabled());
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('keeps any other refusal on the box\'s shared line, with Start on', async () => {
+    vi.mocked(createStartWorkItem).mockRejectedValue(new StartCreateRefused('Couldn’t start this work item. Try again.'));
+    render(<FactoryStartBox {...props} />);
+    await fill(PR, 'Fix my PR');
+    fireEvent.click(start());
+    const alert = await screen.findByRole('alert');
+    expect(alert).not.toHaveClass('factory-start__refusal');
+    await waitFor(() => expect(start()).toBeEnabled());
   });
 
   it("launches Review with the PR's branch, which the work item names", async () => {

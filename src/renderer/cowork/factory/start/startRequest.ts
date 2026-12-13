@@ -28,6 +28,12 @@ export class MindsHubCostRecordsPending extends StartCreateRefused {
   constructor() { super(t('mindsHubLaunch.costPending')); }
 }
 
+/* The sidecar refused a Fix my PR because of the pasted PR. The Start box
+   shows it under the box and keeps Start off until the draft changes. */
+export class PrFixRefused extends StartCreateRefused {
+  constructor(message: string, readonly reason: PrFixRefusal) { super(message); }
+}
+
 export async function readStartPrefill(projectId: string, kind: WorkKind, signal: AbortSignal, harness?: StartHarness): Promise<ResolvedStartPrefill> {
   const url = factoryRouteUrl(FACTORY_START_PREFILL_PATH);
   url.searchParams.set('project_id', projectId);
@@ -91,6 +97,8 @@ function createRefusal(status: number, text: string, project: string): StartRequ
   if (refusal === 'mindshub_cost_records_pending') return new MindsHubCostRecordsPending();
   if (!refusal) return new StartRequestError(t('startBox.createFailed'));
   if (refusal === 'request_conflict') return new StartRequestError(t(CREATE_REFUSALS[refusal]));
+  const prRefusal = PR_FIX_REFUSALS.find(code => code === refusal);
+  if (prRefusal) return new PrFixRefused(t(CREATE_REFUSALS[prRefusal], { project }), prRefusal);
   return new StartCreateRefused(t(CREATE_REFUSALS[refusal], { project }), UPDATE_PAGE_REFUSALS.find(code => code === refusal) ?? null);
 }
 

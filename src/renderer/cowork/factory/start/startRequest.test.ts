@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { authFetch } from '../../api';
-import { createStartWorkItem, readStartPrefill, StartCreateRefused } from './startRequest';
+import { createStartWorkItem, PrFixRefused, readStartPrefill, StartCreateRefused } from './startRequest';
 import type { FactoryStartRequest } from '../../../../shared/factory-contract';
 
 vi.mock('../../api', () => ({ BASE: '/api/v1', authFetch: vi.fn() }));
@@ -113,7 +113,8 @@ it.each([
 ] as const)('names a Fix my PR refusal (%s) and makes nothing', async (reason, message) => {
   vi.mocked(authFetch).mockResolvedValue(Response.json({ reason }, { status: 409 }));
   const error = await createStartWorkItem({ ...request, work_kind: 'pr_fix' }, signal, 'Alpha').catch(cause => cause);
-  expect(error).toBeInstanceOf(StartCreateRefused);
+  expect(error).toBeInstanceOf(PrFixRefused);
+  expect(error.reason).toBe(reason);
   expect(error.message).toBe(message);
   expect(error.refusal).toBeNull();
   expect(authFetch).toHaveBeenCalledOnce();
@@ -122,5 +123,6 @@ it.each([
 it('reads a PR refusal only from a 409', async () => {
   vi.mocked(authFetch).mockResolvedValue(Response.json({ reason: 'pr_not_yours' }, { status: 400 }));
   const error = await createStartWorkItem({ ...request, work_kind: 'pr_fix' }, signal, 'Alpha').catch(cause => cause);
+  expect(error).not.toBeInstanceOf(PrFixRefused);
   expect(error.message).toBe('Couldn’t start this work item. Try again.');
 });

@@ -1,3 +1,4 @@
+import { X } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { CodexCheckout, FactoryAgentInfo, SetupAction } from '../../../../shared/factory-launch';
 import { makesBranch } from '../../../../shared/factory-branch';
@@ -20,7 +21,7 @@ import type { ShownChecks } from './useHostedPreflight';
 import { launchHarness, readFirstStart, samePick, startBoxPick, validStartPrefill, validPick, type ResolvedStartPrefill } from './firstStart';
 import { useFirstStart } from './useFirstStart';
 import { useStartPrefill } from './useStartPrefill';
-import { createStartWorkItem, StartCreateRefused, StartRequestError } from './startRequest';
+import { createStartWorkItem, PrFixRefused, StartCreateRefused, StartRequestError } from './startRequest';
 import { dropSpawnChecks, keepSpawnChecks, useSpawnChecks } from './spawnChecks';
 import { DEFAULT_START_PICK, type StartCatalog } from './StartPicks';
 import { TrySample } from './TrySample';
@@ -250,6 +251,9 @@ function StartDraftForm({
      refused a launch: the branch line then says why, and keeps Start off
      until a check finds the checkout changed. */
   const [branchRefused, setBranchRefused] = useState(false);
+  /* A Fix my PR the sidecar refused for its PR, with the draft it refused:
+     the line shows, and Start stays off, until the text, kind or Project changes. */
+  const [prRefusal, setPrRefusal] = useState<{ message: string; text: string; kind: WorkKind; projectId: string } | null>(null);
   const branch = useBranchLine(draft.receipt?.id, firstAgent, shownKind, branchRefused);
   const editedCurrentOpening = opening?.state === 'open' && draft.editedOpening === opening.opened_seq;
   const project = projects.find(row => row.id === (draft.projectId ?? initialProjectId)) ?? null;
@@ -383,6 +387,10 @@ function StartDraftForm({
         if (!signal.aborted) {
           if (!latest.request && error instanceof StartCreateRefused) save(error.refusal ? { ...latest, updatePageId: undefined } : latest);
           else setAmbiguousRequest(request.request_id);
+          if (error instanceof PrFixRefused) {
+            setPrRefusal({ message: error.message, text: request.text, kind: request.work_kind, projectId: request.project_id });
+            return null;
+          }
         }
         throw error;
       }
@@ -442,7 +450,9 @@ function StartDraftForm({
   const canStartAnother = !draft.receipt ? draft.request?.request_id === ambiguousRequest
     : recovery && !recovery.failed && !recovery.refreshing && !recovery.held
       && (!recovery.record || opening?.state === 'open' || finishedReceipt === draft.receipt.proposal_ask_id);
-  const summary = shownKind && <div className="factory-start__flow">
+  const prRefused = prRefusal && prRefusal.text === draft.text && prRefusal.kind === draft.kind
+    && prRefusal.projectId === (draft.projectId ?? initialProjectId) ? prRefusal : null;
+  const flowLine = shownKind && <div className="factory-start__flow">
     {shownSource && <p className="m-0">{t('startBox.prefillSource.' + shownSource)}</p>}
     {resolution.failed && <p role="alert">{t('startBox.prefillUnavailable')}{' '}
       <button type="button" className="factory-ask__link" onClick={resolution.retry}>{t('startBox.retry')}</button></p>}
@@ -452,12 +462,19 @@ function StartDraftForm({
       <span className="factory-start__chip">{writer('writers.' + agent)}</span>
     </span>)}</div>
   </div>;
+  /* The board draws a refused Fix my PR under the box, above the flow line. */
+  const summary = <>
+    {prRefused && <div role="alert" className="factory-start__refusal">
+      <X size={14} aria-hidden="true" /><span>{prRefused.message}</span>
+    </div>}
+    {flowLine}
+  </>;
 
   const Frame = embedded ? 'div' : 'main';
   return <Frame className={embedded ? 'flex flex-col gap-3' : 'mx-auto flex w-full max-w-3xl flex-col gap-5 px-6 py-10'}>
     {!embedded && <h1 className="m-0 text-2xl font-semibold text-ink">{t('startBox.title')}</h1>}
     <HostedStartComposer key={generation} projectId={project?.id ?? null} agent={writer('writers.' + firstAgent)} flowAgent={firstAgent}
-      startOff={branch.startOff}
+      startOff={branch.startOff || Boolean(prRefused)}
       models={models} modelMeta={modelMeta} pick={shownPick} onPick={pick => edit({ pick })}
       ready={Boolean(project && shownKind && draft.text.trim() && (draft.request || draftOpening) && (!draft.receipt || (opening && !recovery?.refreshing)))}
       freezeContext={Boolean(draft.request)}
