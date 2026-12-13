@@ -536,14 +536,6 @@ export function LibraryPage({
   function focusEditorBox() {
     editHandle.current?.focus();
   }
-  /* Closing the page's own diff in Edit gives focus back to what shows in
-     the editor's place, so the keyboard stays in the page. */
-  const focusEditor = useRef(false);
-  useLayoutEffect(() => {
-    if (!focusEditor.current || diff) return;
-    focusEditor.current = false;
-    focusEditorBox();
-  }, [diff]);
 
   function showLinkedPage({ detail }: LibraryPageText & { detail: PageDetail }, previousScrollTop: number) {
     onLinkedPage(detail, previousScrollTop);
@@ -580,6 +572,17 @@ export function LibraryPage({
      from inside it, and the Activity view, which takes it after a restore. */
   const panelToggle = useRef<HTMLButtonElement>(null);
   const activityView = useRef<HTMLDivElement>(null);
+  /* Closing the page's own diff takes away its Close button, so focus goes
+     where the keyboard stays in the page: to the Activity view when the diff
+     showed there, and in Edit to what shows in the editor's place. */
+  const focusAfterDiff = useRef<'editor' | 'activity' | null>(null);
+  useLayoutEffect(() => {
+    if (!focusAfterDiff.current || diff) return;
+    const target = focusAfterDiff.current;
+    focusAfterDiff.current = null;
+    if (target === 'activity') activityView.current?.focus();
+    else focusEditorBox();
+  }, [diff]);
   const raced = saved?.concurrent_with ?? null;
   /* Archives the page, once `saved` ends when it is given. In Edit, that is
      the draft's save: the sidecar refuses a save of an archived page, as it
@@ -722,7 +725,7 @@ export function LibraryPage({
       && <Alert role="alert" variant="danger">{tReader('reader.copyFailed')}</Alert>;
     const pageDiff = shownDiff && <VersionDiff pageId={shownDiff.pageId} before={shownDiff.before} after={shownDiff.after}
       agent={agent || null} writerSessionId={summary.writer_session_id} editBase={edit?.baseVersion} onClose={() => {
-        focusEditor.current = edit !== null && view === 'page';
+        focusAfterDiff.current = view === 'activity' ? 'activity' : edit !== null ? 'editor' : null;
         setDiff(null);
       }} />;
     /* A diff shows in the view that is open: in Page, in the text's place,
