@@ -1327,6 +1327,25 @@ it('opens a relative link between files from the project\'s own Library folder b
   expect(screen.getByRole('heading', { name: from.title })).toBeInTheDocument();
 });
 
+/* Git on macOS can write a file's name in NFD, and the listing stores the name
+   as the disk spells it, while a link typed on a keyboard is in NFC. APFS
+   opens either spelling, so the reader's link opens the page. */
+it('opens a relative link typed in NFC to a file from the project\'s own Library folder whose name is in NFD', async () => {
+  const folderPage = (page_id: string, title: string, path: string): PageSummary => ({
+    ...summary, page_id, kind: 'source', title, path, file_origin: 'folder', writer_session_id: null, writer_flow_agent: null,
+  });
+  const from = folderPage('pg_from', 'Login flake', 'reports/2026/login-flake.md');
+  const to = folderPage('pg_to', 'Résumé', 'reports/Q4 review/Résumé.md');
+  const state = fixture([summary, from, to]);
+  state.bodies.set(from.page_id, '[Review](../Q4%20review/R%C3%A9sum%C3%A9.md)');
+  state.bodies.set(to.page_id, 'Review passage');
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  fireEvent.click(await screen.findByRole('button', { name: from.title }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Review' }));
+  expect(await screen.findByText('Review passage')).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
 it('opens an owned page by id across projects and resolves its relative links within its own project', async () => {
   const remote = { ...linkedPage('findings'), project_id: 'other' };
   const remotePlan = { ...linkedPage('plan', 'pg_' + 'a'.repeat(32)), project_id: 'other' };

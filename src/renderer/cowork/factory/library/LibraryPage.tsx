@@ -19,7 +19,7 @@ import {
   claimPageEdit, finishPageEdit, holdsPageEditClaim, holdsRestorableDraft, PageEditSession, releasePageEdit,
   type PageEditHandle, type PageEditView,
 } from './PageEditor';
-import { relativePageTarget, type RelativePageTarget } from './relativePage';
+import { relativePageTarget, samePagePath, type RelativePageTarget } from './relativePage';
 import { StatusRegion, type ShownLines, type StatusLine } from './StatusRegion';
 import { settledPageSaves, type PageSaveRace, type SaveOutcome } from './usePageSave';
 import { HistoricalPage } from './HistoricalPage';
@@ -101,7 +101,7 @@ function useLinkTarget(pageId: string, projectId: string, navigationActive: bool
     const id = typeof target === 'string' ? target : await relativeLinkPageId(projectId, target, controller.signal);
     if (controller.signal.aborted || !id) return null;
     const detail = await readPage(id, controller.signal, relative ? projectId : undefined);
-    if (controller.signal.aborted || !detail || (relative && detail.path !== relative.path)) return null;
+    if (controller.signal.aborted || !detail || (relative && !samePagePath(detail.path, relative.path))) return null;
     return {
       pageId: detail.page_id, text: detail.body_markdown, path: detail.path, version: detail.version, detail,
       attachmentName: detail.kind === 'source' ? detail.attachment?.name : undefined,
@@ -304,7 +304,7 @@ function Description({
       const detail = absolute?.pageId === page.page_id ? page : await readPage(
         targetId, controller.signal, target ? page.project_id : undefined);
       if (controller.signal.aborted) return;
-      if (detail && (!target || target.path === detail.path)) {
+      if (detail && (!target || samePagePath(target.path, detail.path))) {
         onOpenPage({ id: detail.page_id, title: detail.title, projectId: detail.project_id,
           line: fragment.line ?? undefined, heading: fragment.heading ?? undefined }, otherPane, detail);
       } else setLinkError('pageNotFound');

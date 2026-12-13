@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { isRelativeSource, relativePageTarget, resolveLibraryPath } from './relativePage';
+import { isRelativeSource, relativePageTarget, resolveLibraryPath, samePagePath } from './relativePage';
 
 const ID = 'pg_0123456789abcdef0123456789abcdef';
 const SOURCE = 'findings/2026-12-03-trace-pg_ffffffffffffffffffffffffffffffff.md';
@@ -77,5 +77,12 @@ describe('resolveLibraryPath', () => {
 
   it('decodes each segment once, so a doubly encoded dot pair stays a literal name', () => {
     expect(resolveLibraryPath(SOURCE, '%252e%252e/x.png')).toEqual({ parts: ['findings', '%2e%2e', 'x.png'], last: 'x.png' });
+  });
+});
+
+describe('samePagePath', () => {
+  it('matches a name in either Unicode normalization, as APFS opens it, and keeps case apart', () => {
+    expect(samePagePath('reports/Re\u0301sume\u0301.md', 'reports/R\u00e9sum\u00e9.md')).toBe(true);
+    expect(samePagePath('reports/notes.md', 'Reports/notes.md')).toBe(false);
   });
 });

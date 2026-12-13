@@ -56,6 +56,14 @@ export function namesPageFile(path: string): boolean {
   }
 }
 
+/* Whether two stored page paths name the same file. APFS opens a name in any
+   Unicode normalization, so a link typed in NFC names a file git wrote in NFD,
+   and a listing stores that file's name as the disk spells it. Case still
+   counts: a case-sensitive volume keeps two names that differ only in case. */
+export function samePagePath(first: string, second: string): boolean {
+  return first.normalize('NFC') === second.normalize('NFC');
+}
+
 /* The page a relative link names: its stored path, and its id when the file's
    name carries one, as each name Cowork writes does. A file the listing found
    in a project's own Library folder keeps its own name, so `id` is null and
