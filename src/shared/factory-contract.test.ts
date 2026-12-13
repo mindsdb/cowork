@@ -216,7 +216,8 @@ import { parseLibraryFolder, parseLibraryFolderListing, parseRefusal } from '../
 import { agentViewSession, type ClaudeProcess } from '../main/factory/agent-list';
 import type { AntonCancelRequest } from '../main/factory/agent-stop';
 import {
-  ORGS_DIR as ACCOUNT_DATA_ORGS_DIR, QUARANTINE_PREFIX as ACCOUNT_DATA_QUARANTINE_PREFIX, claimOrgRoot, orgStoreEnv,
+  ACCOUNTS_DIR as ACCOUNT_DATA_ACCOUNTS_DIR, ORGS_DIR as ACCOUNT_DATA_ORGS_DIR, QUARANTINE_PREFIX as ACCOUNT_DATA_QUARANTINE_PREFIX,
+  claimOrgRoot, orgStoreEnv,
 } from '../main/account-data';
 import { parseRelaunchAnswer, parseRestorableTabs } from '../main/factory/launch-client';
 import { CHANNELS } from '../main/channels';
@@ -608,7 +609,12 @@ describe('the factory launch contract with the sidecar', () => {
     expect(ACCOUNT_DATA_QUARANTINE_PREFIX).toBe(QUARANTINE_PREFIX);
   });
 
-  it("pins the store layout a start walks: organizations' stores under orgs, each Code root in coding", () => {
+  /* The sidecar's ACCOUNTS_FOLDER mirrors desktop main's ACCOUNTS_DIR, the
+     folder in the shared home that holds each other account's root, where a
+     Library folder's Save and Claude Code's memory folder read every store
+     on this desktop (cowork-server's cowork/factory/other_stores.py). */
+  it("pins the store layout a start walks: other accounts' roots under accounts, organizations' stores under orgs, each Code root in coding", () => {
+    expect(ACCOUNT_DATA_ACCOUNTS_DIR).toBe('accounts');
     expect(ORGS_FOLDER).toBe('orgs');
     expect(ACCOUNT_DATA_ORGS_DIR).toBe(ORGS_FOLDER);
     expect(STORE_CODING_FOLDER).toBe('coding');
@@ -626,9 +632,9 @@ describe('the factory launch contract with the sidecar', () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
       'import json',
       'from cowork.factory import contract',
-      'print(json.dumps([contract.ORGS_FOLDER, contract.STORE_CODING_FOLDER]))',
+      'print(json.dumps([contract.ACCOUNTS_FOLDER, contract.ORGS_FOLDER, contract.STORE_CODING_FOLDER]))',
     ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
-    expect(JSON.parse(output)).toEqual([ORGS_FOLDER, STORE_CODING_FOLDER]);
+    expect(JSON.parse(output)).toEqual([ACCOUNT_DATA_ACCOUNTS_DIR, ORGS_FOLDER, STORE_CODING_FOLDER]);
   }, 30_000);
 
   it("pins the variable that names this process's quarantine bucket to the sidecar", () => {
