@@ -1300,6 +1300,33 @@ it.each(['wrong project', 'wrong directory', 'wrong file', 'missing'])('keeps a 
   expect(state.pages.find(page => page.page_id === linked.page_id)?.read_at).toBeFalsy();
 });
 
+/* Files the listing found in the project's own Library folder keep their own
+   names, at any depth, so a link between them names a path and no page id. */
+it('opens a relative link between files from the project\'s own Library folder by their paths in the list', async () => {
+  const folderPage = (page_id: string, title: string, path: string): PageSummary => ({
+    ...summary, page_id, kind: 'source', title, path, file_origin: 'folder', writer_session_id: null, writer_flow_agent: null,
+  });
+  const from = folderPage('pg_from', 'Login flake', 'reports/2026/login-flake.md');
+  const to = folderPage('pg_to', 'Session store', 'design/Session store.md');
+  const reminded = { ...folderPage('pg_later', 'Later', 'reports/later.md'), remind_later: { until: '2099-01-01T00:00:00Z' } };
+  const state = fixture([summary, from, to, reminded]);
+  state.bodies.set(from.page_id, '[Store](../../design/Session%20store.md#doc-keys) [Later](../later.md) [Gone](gone.md)');
+  state.bodies.set(to.page_id, '## Keys\n\nStore passage');
+  state.bodies.set(reminded.page_id, 'Later passage');
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  fireEvent.click(await screen.findByRole('button', { name: from.title }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Store' }));
+  expect(await screen.findByRole('heading', { name: to.title })).toHaveFocus();
+  expect(screen.getByText('Store passage')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /Back/ }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Later' }));
+  expect(await screen.findByText('Later passage')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /Back/ }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Gone' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('gone.md');
+  expect(screen.getByRole('heading', { name: from.title })).toBeInTheDocument();
+});
+
 it('opens an owned page by id across projects and resolves its relative links within its own project', async () => {
   const remote = { ...linkedPage('findings'), project_id: 'other' };
   const remotePlan = { ...linkedPage('plan', 'pg_' + 'a'.repeat(32)), project_id: 'other' };

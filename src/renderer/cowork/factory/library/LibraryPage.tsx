@@ -12,14 +12,14 @@ import { KEEPS_CLICK_FOCUS } from '../../lib/clickFocus';
 import { copyText } from '../../lib/clipboard';
 import { TEXT_SLOT, withTextSlot } from '../../lib/textSlot';
 import { PageHeader } from '../../components/collection';
-import { isDeletable, pageGroup, pageWorkItemLabel, readPage, type PageDetail, type PageSummary, type WatcherStopped, type WrittenVersion } from './pages';
+import { isDeletable, pageGroup, pageWorkItemLabel, readPage, relativeLinkPageId, type PageDetail, type PageSummary, type WatcherStopped, type WrittenVersion } from './pages';
 import { usePageFileLines, WatcherStoppedNotice } from './PageFileLines';
 import { LibraryReader, readerTopLine, type LibraryPageText } from './LibraryReader';
 import {
   claimPageEdit, finishPageEdit, holdsPageEditClaim, holdsRestorableDraft, PageEditSession, releasePageEdit,
   type PageEditHandle, type PageEditView,
 } from './PageEditor';
-import { relativePageTarget } from './relativePage';
+import { relativePageTarget, type RelativePageTarget } from './relativePage';
 import { StatusRegion, type ShownLines, type StatusLine } from './StatusRegion';
 import { settledPageSaves, type PageSaveRace, type SaveOutcome } from './usePageSave';
 import { HistoricalPage } from './HistoricalPage';
@@ -83,20 +83,25 @@ function usePage(pageId: string, refreshRead?: number, summary?: PageSummary, op
   return { page, error, retry };
 }
 
-/* Reads the page a link on the shown page names. A newer read, another page,
-   closing the page or leaving its pane's navigation aborts the read before. */
+/* Reads the page a link on the shown page names: by id, or a relative link's
+   target, which must be the project's page at the target's path. A newer
+   read, another page, closing the page or leaving its pane's navigation
+   aborts the read before. */
 function useLinkTarget(pageId: string, projectId: string, navigationActive: boolean) {
   const linkLoad = useRef<AbortController | null>(null);
   useLayoutEffect(() => () => linkLoad.current?.abort(), [pageId]);
   useLayoutEffect(() => {
     if (!navigationActive) linkLoad.current?.abort();
   }, [navigationActive]);
-  return async function loadTarget(id: string, expectedPath?: string) {
+  return async function loadTarget(target: string | RelativePageTarget) {
     linkLoad.current?.abort();
     const controller = new AbortController();
     linkLoad.current = controller;
-    const detail = await readPage(id, controller.signal, expectedPath === undefined ? undefined : projectId);
-    if (controller.signal.aborted || !detail || (expectedPath !== undefined && detail.path !== expectedPath)) return null;
+    const relative = typeof target === 'string' ? null : target;
+    const id = typeof target === 'string' ? target : await relativeLinkPageId(projectId, target, controller.signal);
+    if (controller.signal.aborted || !id) return null;
+    const detail = await readPage(id, controller.signal, relative ? projectId : undefined);
+    if (controller.signal.aborted || !detail || (relative && detail.path !== relative.path)) return null;
     return {
       pageId: detail.page_id, text: detail.body_markdown, path: detail.path, version: detail.version, detail,
       attachmentName: detail.kind === 'source' ? detail.attachment?.name : undefined,
@@ -287,14 +292,15 @@ function Description({
     const relative = absolute ? null : parseRelativeLibraryHref(href);
     const fragment = absolute ?? relative;
     const target = relative ? relativePageTarget(page.path, relative.path) : null;
-    const targetId = absolute?.pageId ?? target?.id;
     if (!fragment) return;
     links.current?.abort();
-    if (!targetId) { setLinkError('pageNotFound'); return; }
     const controller = new AbortController();
     links.current = controller;
     setLinkError(null);
     try {
+      const targetId = absolute ? absolute.pageId : target && await relativeLinkPageId(page.project_id, target, controller.signal);
+      if (controller.signal.aborted) return;
+      if (!targetId) { setLinkError('pageNotFound'); return; }
       const detail = absolute?.pageId === page.page_id ? page : await readPage(
         targetId, controller.signal, target ? page.project_id : undefined);
       if (controller.signal.aborted) return;
@@ -759,7 +765,7 @@ export function LibraryPage({
               loadRelativePage={async (path, fromPageId) => {
                 if (page.page_id !== fromPageId) return null;
                 const target = relativePageTarget(page.path, path);
-                return target ? loadTarget(target.id, target.path) : null;
+                return target ? loadTarget(target) : null;
               }}
               line={returned ? null : line} heading={returned ? null : heading} navigation={navigation}
               navigationActive={navigationActive} visible={visible}

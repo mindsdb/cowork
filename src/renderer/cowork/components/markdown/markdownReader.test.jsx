@@ -382,12 +382,15 @@ describe('Library passage addresses', () => {
   it('uses the current reader for local and relative destinations and leaves ordinary external links on their own path', () => {
     const open = vi.fn();
     const page = '../plans/2026-12-03-p-pg_0123456789abcdef0123456789abcdef.md#doc-fix';
-    const text = `[here](#doc-) [line](#L4) [page](${page}) [file](../notes/run.txt) [web](https://example.com)`;
+    /* A Markdown file in a project's own Library folder keeps its own name,
+       with no page id in it. */
+    const note = '../design/Session%20store.md#L2';
+    const text = `[here](#doc-) [line](#L4) [page](${page}) [note](${note}) [file](../notes/run.txt) [web](https://example.com)`;
     render(<MarkdownContent reader readerPageId="pg_a" onLibraryLink={open} text={text} />);
-    for (const label of ['here', 'line', 'page', 'file', 'web']) fireEvent.click(screen.getByText(label));
-    // Only a page's file opens from a relative link, so any other file is inert text.
+    for (const label of ['here', 'line', 'page', 'note', 'file', 'web']) fireEvent.click(screen.getByText(label));
+    // Only a Markdown file opens from a relative link, so any other file is inert text.
     expect(screen.getByText('file').closest('button')).toBeNull();
-    expect(open.mock.calls).toEqual([['#doc-'], ['#L4'], [page]]);
+    expect(open.mock.calls).toEqual([['#doc-'], ['#L4'], [page], [note]]);
     expect(openExternal.mock.calls).toEqual([['https://example.com']]);
     expect(parseLibraryHref('#doc-', 'pg_a')).toEqual({ pageId: 'pg_a', line: null, heading: 'doc-' });
     expect(parseRelativeLibraryHref('../plans/My%20plan.md#doc-r%C3%A9sum%C3%A9')).toEqual({

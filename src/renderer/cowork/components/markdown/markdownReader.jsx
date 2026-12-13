@@ -142,9 +142,10 @@ export function ProjectFileLink({ href, children }) {
 }
 
 /* A `library:` link is a button, so nothing can navigate the window to the
-   scheme or hand it to the OS. So is a relative link to a page's file. With
-   no handler, or for any other relative file, it is inert text, as an
-   unsupported link is in chat, and an image in it keeps its zoom. */
+   scheme or hand it to the OS. So is a relative link to a Markdown file, which
+   may be a page's file. With no handler, or for any other relative file, it is
+   inert text, as an unsupported link is in chat, and an image in it keeps its
+   zoom. */
 function LibraryLink({ href, pageId, children }) {
   const onLibraryLink = useContext(LibraryLinkContext);
   const relative = parseRelativeLibraryHref(href);

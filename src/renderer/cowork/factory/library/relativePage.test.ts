@@ -15,6 +15,23 @@ describe('relativePageTarget', () => {
     expect(relativePageTarget(SOURCE, href)).toEqual({ id: ID, path });
   });
 
+  /* A file the listing found in a project's own Library folder keeps its own
+     name, at any depth, so the link names its path and no id. */
+  it.each([
+    ['a file beside the source', 'notes.md', 'findings/notes.md'],
+    ['a file in another folder', '../plan/notes.md', 'plan/notes.md'],
+    ['a nested file with an encoded space', '../design/2026/Session%20store.md', 'design/2026/Session store.md'],
+    ['a file whose name ends in .MD', '../README.MD', 'README.MD'],
+  ])('resolves %s to its stored path alone', (_label, href, path) => {
+    expect(relativePageTarget(SOURCE, href)).toEqual({ id: null, path });
+  });
+
+  it('resolves a link from a nested folder page against its own folder', () => {
+    expect(relativePageTarget('archive/2025/q4/n9.md', '../../2026/n1.md')).toEqual({ id: null, path: 'archive/2026/n1.md' });
+    expect(relativePageTarget('archive/2025/q4/n9.md', `../../../findings/x-${ID}.md`)).toEqual({ id: ID, path: `findings/x-${ID}.md` });
+    expect(relativePageTarget('archive/2025/q4/n9.md', '../../../../n1.md')).toBeNull();
+  });
+
   it.each([
     ['an empty link', ''],
     ['a root path', `/plan/2026-12-03-linked-${ID}.md`],
@@ -24,7 +41,8 @@ describe('relativePageTarget', () => {
     ['an encoded backslash', `..%5c2026-12-03-linked-${ID}.md`],
     ['a control character', `../plan/2026-12-03-linked-${ID}%00.md`],
     ['a segment that does not decode', `../plan%zz/2026-12-03-linked-${ID}.md`],
-    ['a file that is not a page', '../plan/notes.md'],
+    ['a file that is not Markdown', '../plan/notes.txt'],
+    ['a folder', '../plan/'],
     ['a page name followed by a dot segment', `../plan/2026-12-03-linked-${ID}.md/.`],
     ['a page name followed by a slash', `../plan/2026-12-03-linked-${ID}.md/`],
   ])('refuses %s', (_label, href) => {

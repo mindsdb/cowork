@@ -344,6 +344,36 @@ it('opens a note link at its fragment in the requested pane and ignores it after
   expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
 });
 
+/* A file the listing found in the project's own Library folder keeps its own
+   name, with no page id in it, so the note's link finds the page by its path
+   in the project's list. */
+it('opens a note link to a file from the project\'s own Library folder by its path in the project\'s list', async () => {
+  const open = vi.fn();
+  const note = { ...summary, kind: 'note', version: 1, path: 'note/2026-12-04-auth-p1.md',
+    body_markdown: '[Session store](../design/Session%20store.md#L2) [Gone](../design/gone.md)' } as const;
+  const folderPage: PageSummary = { ...summary, page_id: 'pg_folder', kind: 'source', title: 'Session store',
+    path: 'design/Session store.md', file_origin: 'folder', writer_session_id: null, writer_flow_agent: null };
+  const target = { ...folderPage, version: 1, body_markdown: 'Store.' };
+  const lists: string[] = [];
+  vi.mocked(authFetch).mockImplementation(async url => {
+    const { pathname, searchParams } = new URL(url);
+    if (pathname.endsWith('/pages')) {
+      lists.push(searchParams.toString());
+      return json({ pages: [summary, folderPage], watcher_stopped: null });
+    }
+    return pathname.endsWith('/p1') ? json(note) : pathname.endsWith('/pg_folder') ? json(target) : json({}, 404);
+  });
+  render(<WorkItemDescription notesPageId="p1" onOpenPage={open} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Session store' }));
+  await waitFor(() => expect(open).toHaveBeenCalledExactlyOnceWith(
+    { id: 'pg_folder', title: 'Session store', projectId: 'auth', line: 2 }, false, target));
+  expect(lists).toEqual(['project_id=auth&include_reminded=true']);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Gone' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Page not found');
+  expect(open).toHaveBeenCalledTimes(1);
+});
+
 it.each([
   ['findings', 'Finding'], ['design', 'Plan'], ['how_to', 'Answer'], ['state', 'Project notes'], ['source', 'Source'],
 ] as const)('names a %s page\'s kind in the singular in a chip above the title, and starts the byline at "Written by"', (kind, word) => {

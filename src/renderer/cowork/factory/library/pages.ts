@@ -1,6 +1,7 @@
 import { authFetch, BASE } from '../../api';
 import type { FlowAgent } from '../../../../shared/factory-contract';
 import { shortWorkItemId } from '../../../../shared/factory-worktree';
+import type { RelativePageTarget } from './relativePage';
 
 // The five Library tabs group the stored kinds. Some pages belong only to
 // their work item or session and are absent from the Library list.
@@ -366,6 +367,19 @@ export async function listPages(
 export async function listWorkItemPages(projectId: string, workItemId: string, signal: AbortSignal): Promise<PageSummary[]> {
   const params = new URLSearchParams({ project_id: projectId, work_item_id: workItemId });
   return (await readPageList(projectId, params, signal)).pages.filter(page => page.work_item_id === workItemId);
+}
+
+/* The id of the page a relative link names: the id its file's name carries,
+   else the id of the page the project lists at the link's path, as for a
+   file the listing found in the project's own Library folder. Reminded pages
+   count, since a link still opens one. Null when the project lists no page
+   there. */
+export async function relativeLinkPageId(
+  projectId: string, target: RelativePageTarget, signal: AbortSignal,
+): Promise<string | null> {
+  if (target.id) return target.id;
+  const pages = await listPages(projectId, signal, '', undefined, true);
+  return pages.find(page => page.path === target.path)?.page_id ?? null;
 }
 
 /* The project's listed pages and the pages in its Trash, in one read. Only
