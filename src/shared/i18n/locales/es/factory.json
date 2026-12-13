@@ -195,7 +195,13 @@
       "updatePageNotInText": "La dirección de la página ya no está en el texto, así que el agente se iniciaría sin ella. Inicia de nuevo."
     },
     "editInSkills": "Editar en Habilidades",
-    "forThisProject": "para este proyecto"
+    "forThisProject": "para este proyecto",
+    "coordinator": {
+      "starts": "Start también inicia el coordinador de {project}.",
+      "resumes": "Start también reanuda el coordinador de {project}.",
+      "missed": "El coordinador de {project} no se inició.",
+      "openPanel": "Abre su panel para iniciarlo."
+    }
   },
   "trySample": {
     "title": "Pruébalo con un ejemplo",

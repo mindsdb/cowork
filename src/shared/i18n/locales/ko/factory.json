@@ -235,6 +235,12 @@
       "existingItem": "이 요청에 해당하는 작업 항목이 이미 있습니다. 받은 편지함에서 여세요.",
       "updatePageNotFound": "이 페이지는 더 이상 라이브러리에 없습니다. 페이지 없이 시작하려면 페이지 주소를 삭제하세요.",
       "updatePageNotInText": "페이지 주소가 더 이상 텍스트에 없어 에이전트가 페이지 없이 시작됩니다. 다시 시작하세요."
+    },
+    "coordinator": {
+      "starts": "Start는 {project}의 코디네이터도 시작합니다.",
+      "resumes": "Start는 {project}의 코디네이터도 다시 시작합니다.",
+      "missed": "{project}의 코디네이터가 시작되지 않았습니다.",
+      "openPanel": "패널을 열어 시작하세요."
     }
   },
   "trySample": {

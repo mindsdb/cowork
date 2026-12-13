@@ -11,6 +11,7 @@ import ProjectPicker from '../../components/ProjectPicker';
 import Ico from '../../components/Icons';
 import Select from '../../components/ui/Select';
 import { postFirstStartAnswer } from '../asks/useFactoryAsks';
+import { bringCoordinator, useCoordinatorOnStart } from '../coordinator/coordinatorOnStart';
 import { flowFor } from '../flow';
 import { HostedStartComposer } from './HostedStartComposer';
 import type { ShownChecks } from './useHostedPreflight';
@@ -184,6 +185,8 @@ export interface FactoryStartBoxProps extends StartCatalog {
   /** A standalone Start tab and the Welcome composer can both stay mounted. */
   standalone?: boolean;
   onOpenSkills?: () => void;
+  /** Opens the project's coordinator panel, from the line that says its coordinator didn't start. */
+  onOpenCoordinator?: (projectId: string) => void;
   onStarted?: (workItemId: string, agent: FactoryAgentInfo) => void;
   /** Inside a page that gives its own heading and column, as Factory's Welcome tab does. */
   embedded?: boolean;
@@ -202,7 +205,7 @@ export function FactoryStartBox(props: FactoryStartBoxProps) {
 }
 
 function StartDraftForm({
-  projects, initialProjectId = null, storeKey, models, modelMeta, onStarted, onOpenSkills, embedded = false, standalone = false,
+  projects, initialProjectId = null, storeKey, models, modelMeta, onStarted, onOpenSkills, onOpenCoordinator, embedded = false, standalone = false,
   pageUpdate = null, focusRequest = null,
 }: FactoryStartBoxProps) {
   const { t } = useTranslation('factory');
@@ -241,6 +244,10 @@ function StartDraftForm({
   const shownKind = opening?.work_kind ?? draft.kind;
   const editedCurrentOpening = opening?.state === 'open' && draft.editedOpening === opening.opened_seq;
   const project = projects.find(row => row.id === (draft.projectId ?? initialProjectId)) ?? null;
+  const projectLabel = project ? project.display_name || project.name : '';
+  const coordinator = useCoordinatorOnStart(project?.id ?? null);
+  /* The project whose coordinator the last Start couldn't start or resume. */
+  const [coordinatorMissed, setCoordinatorMissed] = useState<{ readonly id: string; readonly label: string } | null>(null);
   const claude = factoryLaunch.supportsHostedClaude();
   const engine = factoryLaunch.supportsEngine?.() === true;
   /* Claude Code and the user's own Codex both run in terminal tabs. */
@@ -350,6 +357,15 @@ function StartDraftForm({
     const projectId = latest.projectId ?? initialProjectId;
     if (!latest.kind || !projectId || !latest.text.trim()) throw new StartRequestError(t('startBox.createFailed'));
     if (!latest.request && !draftOpening) throw new StartRequestError(t('startBox.prefillUnavailable'));
+    /* A first click brings the coordinator the line under Start names, once:
+       a retry of the same request leaves it as it is. */
+    const coordinatorStep = !latest.request && !latest.receipt ? coordinator.step : null;
+    if (coordinatorStep) {
+      setCoordinatorMissed(null);
+      if (!await bringCoordinator(projectId, coordinatorStep)) setCoordinatorMissed({ id: projectId, label: projectLabel });
+      coordinator.reload();
+      signal.throwIfAborted();
+    }
     const request = latest.request ?? {
       request_id: crypto.randomUUID(), project_id: projectId, text: latest.text, work_kind: latest.kind,
       pick, opening: draftOpening, memory_level,
@@ -420,7 +436,10 @@ function StartDraftForm({
     : recovery && !recovery.failed && !recovery.refreshing && !recovery.held
       && (!recovery.record || opening?.state === 'open' || finishedReceipt === draft.receipt.proposal_ask_id);
   const flow = shownKind ? flowFor(shownKind) : [];
-  const summary = shownKind && <div className="factory-start__flow">
+  const coordinatorLine = coordinator.step && !draft.request
+    ? t(coordinator.step.kind === 'start' ? 'startBox.coordinator.starts' : 'startBox.coordinator.resumes', { project: projectLabel })
+    : null;
+  const flowSummary = shownKind && <div className="factory-start__flow">
     {shownSource && <p className="m-0">{t('startBox.prefillSource.' + shownSource)}</p>}
     {resolution.failed && <p role="alert">{t('startBox.prefillUnavailable')}{' '}
       <button type="button" className="factory-ask__link" onClick={resolution.retry}>{t('startBox.retry')}</button></p>}
@@ -430,6 +449,16 @@ function StartDraftForm({
       <span className="factory-start__chip">{writer('writers.' + agent)}</span>
     </span>)}</div>
   </div>;
+  const summary = (coordinatorMissed !== null || coordinatorLine || flowSummary) && <>
+    {coordinatorMissed !== null && <p role="status" className="factory-start__coordinator">
+      {t('startBox.coordinator.missed', { project: coordinatorMissed.label })}{' '}
+      {onOpenCoordinator
+        ? <button type="button" className="factory-start__coordinator-open" onClick={() => onOpenCoordinator(coordinatorMissed.id)}>
+          {t('startBox.coordinator.openPanel')}</button>
+        : t('startBox.coordinator.openPanel')}</p>}
+    {coordinatorLine && <p className="factory-start__coordinator">{coordinatorLine}</p>}
+    {flowSummary}
+  </>;
 
   const Frame = embedded ? 'div' : 'main';
   return <Frame className={embedded ? 'flex flex-col gap-3' : 'mx-auto flex w-full max-w-3xl flex-col gap-5 px-6 py-10'}>

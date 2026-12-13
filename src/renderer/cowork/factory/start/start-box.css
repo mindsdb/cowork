@@ -309,3 +309,25 @@
 @media (prefers-reduced-motion: reduce) {
   .factory-try__spinner { animation: none; }
 }
+
+/* The line under Start that names the project's coordinator, which Start
+   also starts or resumes, or says it didn't start. */
+.factory-start__coordinator {
+  margin: 8px 0 0;
+  padding-left: 14px;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+
+.factory-start__coordinator-open {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.factory-start__coordinator-open:hover {
+  text-decoration: underline;
+}

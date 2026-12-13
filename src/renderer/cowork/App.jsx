@@ -4530,6 +4530,11 @@ function AppCore() {
     if (!row || !canRunProjectId(row.project_id)) return;
     setCoordinatorEntry({ store: codeSkillScopeKey, id: row.project_id });
   };
+  /* The Start box's line that says a coordinator didn't start opens that
+     project's coordinator panel. */
+  const openFactoryCoordinatorFor = (projectId) => {
+    if (canRunProjectId(projectId)) setCoordinatorEntry({ store: codeSkillScopeKey, id: projectId });
+  };
   /* Factory's Project settings sends its Connections and Skills buttons to
      Cowork's own Connect Apps and Data and Skills pages, closing Settings on
      the way as openFactoryProject does. A skill's read-only view names the
@@ -7971,6 +7976,7 @@ function AppCore() {
   };
   const startProps = (projectId, sourceView, pageUpdate = null, focusRequest = null) => ({
     embedded: true, projects: runnableProjects, storeKey: codeSkillScopeKey, onOpenSkills: openFactorySkills, focusRequest,
+    onOpenCoordinator: openFactoryCoordinatorFor,
     initialProjectId: projectId ?? findDefaultProject(runnableProjects)?.id ?? null,
     models: factoryModels, modelMeta: factoryModelMeta, onStarted: (id, agent) => workspaceItems.started(sourceView, id, agent), pageUpdate,
   });

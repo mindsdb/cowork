@@ -195,7 +195,13 @@
       "updatePageNotInText": "Die Adresse der Seite steht nicht mehr im Text, daher würde der Agent ohne sie starten. Starten Sie erneut."
     },
     "editInSkills": "In Skills bearbeiten",
-    "forThisProject": "für dieses Projekt"
+    "forThisProject": "für dieses Projekt",
+    "coordinator": {
+      "starts": "Start startet auch den Koordinator von {project}.",
+      "resumes": "Start setzt auch den Koordinator von {project} fort.",
+      "missed": "Der Koordinator von {project} wurde nicht gestartet.",
+      "openPanel": "Öffnen Sie sein Panel, um ihn zu starten."
+    }
   },
   "trySample": {
     "title": "Mit einem Beispiel ausprobieren",

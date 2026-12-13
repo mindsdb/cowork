@@ -195,7 +195,13 @@
       "updatePageNotInText": "页面地址已不在文本中，智能体将在没有该页面的情况下开始。请重新开始。"
     },
     "editInSkills": "在“技能”中编辑",
-    "forThisProject": "仅限此项目"
+    "forThisProject": "仅限此项目",
+    "coordinator": {
+      "starts": "Start 还会启动 {project} 的协调者。",
+      "resumes": "Start 还会恢复 {project} 的协调者。",
+      "missed": "{project} 的协调者没有启动。",
+      "openPanel": "打开它的面板来启动它。"
+    }
   },
   "trySample": {
     "title": "用示例试一试",
