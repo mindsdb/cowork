@@ -160,6 +160,7 @@
       "small_fix": "小修复由三个智能体完成",
       "debug": "调试由三个智能体完成",
       "pr_review": "一个智能体负责 PR 审查",
+      "pr_fix": "一个智能体负责修复你的 PR",
       "refactor": "重构由三个智能体完成",
       "tests": "测试由三个智能体完成",
       "docs": "文档由三个智能体完成",
@@ -176,6 +177,7 @@
       "small_fix": "小修复",
       "debug": "调试",
       "pr_review": "PR 审查",
+      "pr_fix": "修复我的 PR",
       "refactor": "重构",
       "tests": "测试",
       "docs": "文档",
@@ -193,6 +195,14 @@
       "existingItem": "此请求已关联到一个工作项。请从收件箱打开它。",
       "updatePageNotFound": "此页面已不在资料库中。删除页面地址即可在没有该页面的情况下开始。",
       "updatePageNotInText": "页面地址已不在文本中，智能体将在没有该页面的情况下开始。请重新开始。"
+    },
+    "prFixRefusals": {
+      "pr_link_missing": "粘贴你的 PR 链接，即可使用“修复我的 PR”。",
+      "pr_out_of_project": "此 PR 不在 {project} 的任何仓库中。",
+      "pr_unreadable": "Cowork 无法从 GitHub 读取此 PR。请在项目设置中检查 {project} 的 GitHub 连接。",
+      "pr_not_open": "此 PR 已关闭。“修复我的 PR”只处理打开状态的 PR。",
+      "pr_head_in_fork": "此 PR 的分支在复刻仓库中。“修复我的 PR”只推送到 {project} 仓库中的分支。",
+      "pr_not_yours": "此 PR 属于其他人：请使用 PR 审查。"
     },
     "editInSkills": "在“技能”中编辑",
     "forThisProject": "仅限此项目"
@@ -1127,6 +1137,8 @@
     "taken": "{repo} 中已有分支占用了名称 {name}。修改名称后即可开始。",
     "unreachable": "Cowork 无法连接 {repo} 的远程仓库来检查名称。点击开始时会再次检查。",
     "missing": "{repo} 已不在此项目中，或在这台电脑上没有检出副本。在项目设置中修复后即可开始。",
+    "checkedOut": "请先将 {repo} 从 {branch} 切换到其他分支：“修复我的 PR”会在单独的文件夹中处理该分支。",
+    "diverged": "你的 {branch} 有 PR 中没有的提交。请先推送或删除这些提交。",
     "invalid": "Git 无法使用此分支名称。修改后即可开始。",
     "gitFailed": "Cowork 无法在 {repo} 中创建分支。请按 Git 的提示修复，然后再次点击开始。",
     "gitFailedAnywhere": "Cowork 无法创建分支。请按 Git 的提示修复，然后再次点击开始。",

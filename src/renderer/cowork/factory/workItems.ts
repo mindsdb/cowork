@@ -1,6 +1,6 @@
 import { authFetch, BASE } from '../api';
 import { parseRefusalBody } from '../lib/httpRefusal';
-import type { FlowAgent, WorkKind } from '../../../shared/factory-contract';
+import type { FlowAgent, SourceLink, WorkKind } from '../../../shared/factory-contract';
 
 export type { WorkKind };
 
@@ -32,7 +32,7 @@ export interface WorkItem {
   flow_step: FlowAgent | null;
   agent_step: string | null;
   project_id: string;
-  sources: { provider: 'linear' | 'github'; ref: string; url: string }[];
+  sources: SourceLink[];
   origin: { page_id: string | null; session_id: string | null; url: string | null; line: number | null } | null;
   repositories: WorkItemRepository[];
   work_kind: WorkKind | null;

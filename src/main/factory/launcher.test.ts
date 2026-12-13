@@ -1355,6 +1355,35 @@ describe('the work item\u2019s branch before the go check', () => {
     expect(h.order[0]).toBe('goCheck');
   });
 
+  /* Fix my PR's first agent takes the PR's branch at its first Start. The
+     sidecar binds that branch to the click the first start recorded, so the
+     launch needs no hand-off approval. */
+  const PR_FIX: BranchTarget = { ...BUILD, flowAgent: 'review', workKind: 'pr_fix', name: null };
+
+  it("takes the PR's branch for a Fix my PR Review's first Start, before the go check", async () => {
+    const h = harness({ answer: { flow_agent: 'review' } });
+    const result = await createFactoryLauncher(h.deps).launch('ask_1', undefined, { expectedOpenedSeq: 7, branch: PR_FIX });
+    expect(result.ok).toBe(true);
+    expect(h.deps.branch.create).toHaveBeenCalledExactlyOnceWith(PR_FIX, 'ask_1', expect.any(Function));
+    expect(h.order.slice(0, 2)).toEqual(['makeBranch', 'goCheck']);
+  });
+
+  it.each(['branch_checked_out', 'branch_diverged'] as const)("holds a Fix my PR branch the route refuses with %s, and uses no go", async (error) => {
+    const repositories = [{ ...TAKEN, state: error === 'branch_checked_out' ? 'checked_out' as const : 'diverged' as const }];
+    const h = harness({ answer: { flow_agent: 'review' }, made: () => ({ ok: false, refusal: { error, repositories } }) });
+    const result = await createFactoryLauncher(h.deps).launch('ask_1', undefined, { expectedOpenedSeq: 7, branch: PR_FIX });
+    expect(result).toEqual({ ok: false, refusal: { code: 'branch_refused', refusal: { error, repositories } } });
+    expect(h.client.goCheck).not.toHaveBeenCalled();
+    expect(h.hosts).toHaveLength(0);
+  });
+
+  it('makes no branch for a Review on any other kind', async () => {
+    const h = harness({ answer: { flow_agent: 'review' } });
+    await createFactoryLauncher(h.deps).launch('ask_1', undefined, { branch: { ...PR_FIX, workKind: 'feature' } });
+    expect(h.deps.branch.create).not.toHaveBeenCalled();
+    expect(h.order[0]).toBe('goCheck');
+  });
+
   it('makes no branch while a check holds Start, or for a launch that sends none', async () => {
     const checks: LaunchCheck[] = [{ code: 'cli_missing', level: 'refusal' }];
     const held = harness({ preflight: { checks, harnessVersion: null, launch: null }, overrides: LAUNCHES });

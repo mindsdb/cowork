@@ -214,6 +214,7 @@
     "small_fix": "Piccola correzione",
     "debug": "Debug",
     "pr_review": "Revisione PR",
+    "pr_fix": "Correggi la mia PR",
     "refactor": "Refactoring",
     "tests": "Test",
     "docs": "Documentazione",

@@ -25,6 +25,10 @@ const ENV = { PATH: '/usr/bin', HOME: '/Users/me', GIT_TERMINAL_PROMPT: '1' };
 const FREE = { resource_id: 'res_1', repo: 'alpha-api', state: 'free', git: null };
 const TAKEN = { resource_id: 'res_2', repo: 'alpha-web', state: 'taken', git: 'abc123\trefs/heads/jdoe/wi-3f9a1c2e-fix-the-flaky-login-test' };
 const MISSING = { resource_id: 'res_3', repo: 'alpha-docs', state: 'missing', git: 'Repository alpha-docs has no checkout on this computer' };
+/* Fix my PR's states for the PR's branch in the user's checkout. */
+const CHECKED_OUT = { resource_id: 'res_1', repo: 'alpha-api', state: 'checked_out', git: "'jdoe/fix-login' is checked out at '/Users/jdoe/alpha-api'" };
+const DIVERGED = { resource_id: 'res_1', repo: 'alpha-api', state: 'diverged', git: "'jdoe/fix-login' has commits that origin/jdoe/fix-login doesn't" };
+const BEHIND = { resource_id: 'res_1', repo: 'alpha-api', state: 'behind', git: null };
 const YES = () => true;
 
 function branch(answer: SidecarAnswer | (() => SidecarAnswer), overrides: Partial<FactoryBranchDeps> = {}) {
@@ -60,6 +64,15 @@ describe('the branch check', () => {
     const check = { name: BUILD.name, own: false, refusal: null, startable: false, repositories: [FREE, MISSING] };
     expect(await branch(answered(200, check)).api.check(BUILD, YES)).toEqual({ ok: true, check });
   });
+
+  it.each([['checked out', CHECKED_OUT, false], ['diverged', DIVERGED, false], ['behind the PR', BEHIND, true]] as const)(
+    "reads a Fix my PR branch that is %s", async (_case, repository, startable) => {
+      const check = { name: 'jdoe/fix-login', own: true, refusal: null, startable, repositories: [repository] };
+      const { api, posts } = branch(answered(200, check));
+      expect(await api.check({ ...BUILD, flowAgent: 'review', workKind: 'pr_fix', name: null }, YES)).toEqual({ ok: true, check });
+      /* The sidecar reads the kind from the work item, so the body names none. */
+      expect(posts[0].body).toEqual({ flow_agent: 'review', name: null, environment: ENV });
+    });
 
   it('posts nothing when the store changed while the shell read ran', async () => {
     let active = true;
@@ -108,6 +121,10 @@ describe('making the branch', () => {
 
   it.each([
     ['a taken name', answered(409, { error: 'branch_taken', repositories: [FREE, TAKEN] }), { error: 'branch_taken', repositories: [FREE, TAKEN] }],
+    ['a PR branch checked out in a folder', answered(409, { error: 'branch_checked_out', repositories: [CHECKED_OUT] }),
+      { error: 'branch_checked_out', repositories: [CHECKED_OUT] }],
+    ['a PR branch with commits the PR lacks', answered(409, { error: 'branch_diverged', repositories: [DIVERGED] }),
+      { error: 'branch_diverged', repositories: [DIVERGED] }],
     ['a missing repository', answered(409, { error: 'repository_missing', repositories: [FREE, MISSING] }),
       { error: 'repository_missing', repositories: [FREE, MISSING] }],
     ['an ask that changed', answered(409, { error: 'ask_changed' }), { error: 'ask_changed' }],
@@ -183,6 +200,14 @@ describe('parseBranchTarget', () => {
   it('keeps a well-formed target and a null name', () => {
     expect(parseBranchTarget(BUILD)).toEqual(BUILD);
     expect(parseBranchTarget({ ...BUILD, name: null })).toEqual({ ...BUILD, name: null });
+  });
+
+  it("keeps the work item's kind, or none", () => {
+    const review = { ...BUILD, flowAgent: 'review', workKind: 'pr_fix', name: null };
+    expect(parseBranchTarget(review)).toEqual(review);
+    expect(parseBranchTarget({ ...review, workKind: null })).toEqual({ ...review, workKind: null });
+    expect(parseBranchTarget({ ...review, workKind: 'pr_fixes' })).toBeNull();
+    expect(parseBranchTarget({ ...review, workKind: 7 })).toBeNull();
   });
 
   /* The work item ID must be canonical, as the worktree checks require: an

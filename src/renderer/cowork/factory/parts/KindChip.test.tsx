@@ -6,7 +6,7 @@ import { LibraryKindChip, WorkKindChip } from './KindChip';
 import { LIBRARY_KIND_ICONS, WORK_KIND_ICONS } from './kindIcons';
 
 const WORK_KIND_NAMES: Record<WorkKind, string> = {
-  feature: 'Feature', small_fix: 'Small fix', debug: 'Debug', pr_review: 'PR review', refactor: 'Refactor',
+  feature: 'Feature', small_fix: 'Small fix', debug: 'Debug', pr_review: 'PR review', pr_fix: 'Fix my PR', refactor: 'Refactor',
   tests: 'Tests', docs: 'Docs', dependency_update: 'Dependency update', security: 'Security', ops: 'Ops',
   architecture: 'Architecture', general: 'General',
 };
@@ -31,10 +31,10 @@ describe('WorkKindChip', () => {
     expect(screen.getByText(`Kind: ${WORK_KIND_NAMES[kind]}`)).toHaveClass('sr-only');
   });
 
-  it('gives each of the twelve kinds of work and the five Library kinds its own icon', () => {
+  it('gives each of the thirteen kinds of work and the five Library kinds its own icon', () => {
     const icons = [...WORK_KINDS.map(kind => WORK_KIND_ICONS[kind]), ...groups.map(group => LIBRARY_KIND_ICONS[group])];
-    expect(icons).toHaveLength(17);
-    expect(new Set(icons).size).toBe(17);
+    expect(icons).toHaveLength(18);
+    expect(new Set(icons).size).toBe(18);
   });
 });
 
