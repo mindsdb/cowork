@@ -40,6 +40,11 @@ import { requestSkillsLibrarySkill } from './skillsLibraryRequest';
 
 const kickoff = skill('kickoff-ticket', 'Run the kickoff steps.');
 const review = skill('review-own-pr', 'Review your own pull request.');
+/* The desktop's unedited seeded copy, as cowork-server lists it: a built-in
+   under its bare name, changed only through Adapt, and marked adaptable. */
+const seededKickoff: CoworkSkill = {
+  ...kickoff, isBuiltin: true, canEdit: false, capabilities: { canEdit: false, canDelete: true, canDisable: false }, canAdapt: true,
+};
 
 beforeEach(() => {
   store.skills = [kickoff, review];
@@ -83,7 +88,7 @@ describe("Opening a skill in Cowork's Skills library from Factory", () => {
   });
 
   it("opens the skill with its Adapt dialog when Factory's Adapt asked", async () => {
-    store.skills = [{ ...kickoff, canAdapt: true }, review];
+    store.skills = [seededKickoff, review];
     requestSkillsLibrarySkill('kickoff-ticket', { adapt: true });
     render(<SkillsView />);
 
@@ -92,7 +97,7 @@ describe("Opening a skill in Cowork's Skills library from Factory", () => {
   });
 
   it('opens the skill alone when it was not asked to adapt, or cannot be adapted', async () => {
-    store.skills = [{ ...kickoff, canAdapt: true }, review];
+    store.skills = [seededKickoff, review];
     requestSkillsLibrarySkill('kickoff-ticket');
     const { unmount } = render(<SkillsView />);
     expect(screen.getByText('Run the kickoff steps.')).toBeInTheDocument();

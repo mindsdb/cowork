@@ -143,7 +143,7 @@ beforeEach(() => {
 });
 
 describe('with no coordinator', () => {
-  it('offers the start card, with no Work item field, and the Claude and own-Codex picks', async () => {
+  it('offers the start card, with no Work item field, and both Claude modes and own-sign-in Codex', async () => {
     vi.mocked(readCoordinator).mockResolvedValue(none);
     render(<CoordinatorPanel {...props} />);
     expect(await screen.findByText('No coordinator yet.')).toBeVisible();
@@ -166,9 +166,9 @@ describe('with no coordinator', () => {
 
     await userEvent.click(harness);
     const menu = await screen.findByRole('menu', { name: 'Who runs Coordinator' });
-    /* The coordinator runs in a terminal tab, on Claude Code or the user's own Codex. */
     expect(within(menu).getAllByRole('menuitemradio').map(item => item.textContent)).toEqual([
       expect.stringContaining('you pay, on your plan'),
+      expect.stringContaining('your MindsHub credits'),
       expect.stringContaining('your ChatGPT plan or key'),
     ]);
   });

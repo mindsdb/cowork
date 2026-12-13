@@ -106,6 +106,7 @@
     "savedToSkills": "Enregistrée dans vos compétences",
     "noPermission": "Vous n’êtes pas autorisé à remplacer cette compétence partagée.",
     "verifyFailed": "Impossible de vérifier l’autorisation de remplacer cette compétence partagée. Réessayez.",
+    "factoryBuiltin": "{name} est une compétence intégrée de Factory. Adaptez-la dans Compétences, ou enregistrez la vôtre sous un autre nom.",
     "sharingKept": "La compétence existante a été remplacée. Les personnes qui peuvent l’utiliser n’ont pas changé : modifiez-les sur la page de la compétence.",
     "saveFailed": "Impossible d’enregistrer la compétence.",
     "saved": "Enregistrée",
@@ -226,7 +227,8 @@
       "edit": "Modifier",
       "noEditPermission": "Vous n’êtes pas autorisé à modifier cette compétence.",
       "uninstall": "Désinstaller",
-      "noUninstallPermission": "Vous n’êtes pas autorisé à désinstaller cette compétence."
+      "noUninstallPermission": "Vous n’êtes pas autorisé à désinstaller cette compétence.",
+      "noResetPermission": "Vous n’êtes pas autorisé à rétablir cette compétence."
     },
     "sharedAriaLabel": "Partagée : {name}",
     "moreActionsFor": "Plus d’actions pour {name}",
@@ -260,8 +262,14 @@
       "copy": "Copie complète",
       "copyHint": "La vôtre contient tout le texte. Quand la version intégrée change, vous voyez Mise à jour disponible et vous décidez.",
       "continue": "Continuer",
-      "editorThinHint": "Écrivez vos modifications sous la première ligne. Désignez une étape par son id, par exemple `code`.",
-      "editorCopyHint": "Voici tout le texte de la version intégrée. Modifiez ce dont vous avez besoin."
+      "formLabel": "Comment la vôtre commence",
+      "editorThinHint": {
+        "before": "Écrivez vos modifications sous la première ligne. Désignez une étape par son id, par exemple ",
+        "after": "."
+      },
+      "editorCopyHint": "Voici tout le texte de la version intégrée. Modifiez ce dont vous avez besoin.",
+      "thinHeaderMissing": "La première ligne doit rester telle quelle, pour que la vôtre continue de recevoir les mises à jour de la version intégrée. Rétablissez-la pour enregistrer.",
+      "thinNothingAfterHeader": "Écrivez au moins une modification sous la première ligne pour enregistrer."
     },
     "reset": {
       "action": "Rétablir la version intégrée",

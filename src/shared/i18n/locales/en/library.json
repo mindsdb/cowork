@@ -106,6 +106,7 @@
     "savedToSkills": "Saved to your skills",
     "noPermission": "You do not have permission to replace this shared skill.",
     "verifyFailed": "Could not verify permission to replace this shared skill. Try again.",
+    "factoryBuiltin": "{name} is a Factory built-in skill. Adapt it in Skills, or save yours under another name.",
     "sharingKept": "Saved over the existing skill. Who can use it didn't change: set it on the skill's page.",
     "saveFailed": "Could not save skill.",
     "saved": "Saved",
@@ -226,7 +227,8 @@
       "edit": "Edit",
       "noEditPermission": "You do not have permission to edit this skill.",
       "uninstall": "Uninstall",
-      "noUninstallPermission": "You do not have permission to uninstall this skill."
+      "noUninstallPermission": "You do not have permission to uninstall this skill.",
+      "noResetPermission": "You do not have permission to reset this skill."
     },
     "sharedAriaLabel": "Shared: {name}",
     "moreActionsFor": "More actions for {name}",
@@ -260,8 +262,14 @@
       "copy": "Full copy",
       "copyHint": "Yours holds the whole text. When the built-in changes, you see Update available and decide.",
       "continue": "Continue",
-      "editorThinHint": "Write your changes under the first line. Name a step by its id, such as `code`.",
-      "editorCopyHint": "This is the built-in's whole text. Change what you need."
+      "formLabel": "How yours starts",
+      "editorThinHint": {
+        "before": "Write your changes under the first line. Name a step by its id, such as ",
+        "after": "."
+      },
+      "editorCopyHint": "This is the built-in's whole text. Change what you need.",
+      "thinHeaderMissing": "The first line must stay as it was, so yours keeps getting the built-in's updates. Put it back to save.",
+      "thinNothingAfterHeader": "Write at least one change under the first line to save."
     },
     "reset": {
       "action": "Reset to the built-in",

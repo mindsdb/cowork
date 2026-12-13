@@ -106,6 +106,7 @@
     "savedToSkills": "In Ihren Skills gespeichert",
     "noPermission": "Sie sind nicht berechtigt, diesen geteilten Skill zu ersetzen.",
     "verifyFailed": "Die Berechtigung zum Ersetzen dieses geteilten Skills konnte nicht geprüft werden. Versuchen Sie es erneut.",
+    "factoryBuiltin": "{name} ist ein integrierter Factory-Skill. Passen Sie ihn unter Skills an, oder speichern Sie Ihre Version unter einem anderen Namen.",
     "sharingKept": "Der vorhandene Skill wurde überschrieben. Wer ihn nutzen kann, bleibt unverändert: Legen Sie das auf der Seite des Skills fest.",
     "saveFailed": "Der Skill konnte nicht gespeichert werden.",
     "saved": "Gespeichert",
@@ -226,7 +227,8 @@
       "edit": "Bearbeiten",
       "noEditPermission": "Sie sind nicht berechtigt, diesen Skill zu bearbeiten.",
       "uninstall": "Deinstallieren",
-      "noUninstallPermission": "Sie sind nicht berechtigt, diesen Skill zu deinstallieren."
+      "noUninstallPermission": "Sie sind nicht berechtigt, diesen Skill zu deinstallieren.",
+      "noResetPermission": "Sie sind nicht berechtigt, diesen Skill zurückzusetzen."
     },
     "sharedAriaLabel": "Geteilt: {name}",
     "moreActionsFor": "Weitere Aktionen für {name}",
@@ -260,8 +262,14 @@
       "copy": "Vollständige Kopie",
       "copyHint": "Ihre Version enthält den gesamten Text. Wenn sich die integrierte Version ändert, sehen Sie „Update verfügbar“ und entscheiden selbst.",
       "continue": "Weiter",
-      "editorThinHint": "Schreiben Sie Ihre Änderungen unter die erste Zeile. Nennen Sie einen Schritt bei seiner ID, zum Beispiel `code`.",
-      "editorCopyHint": "Dies ist der gesamte Text der integrierten Version. Ändern Sie, was Sie brauchen."
+      "formLabel": "Wie Ihre Version beginnt",
+      "editorThinHint": {
+        "before": "Schreiben Sie Ihre Änderungen unter die erste Zeile. Nennen Sie einen Schritt bei seiner ID, zum Beispiel ",
+        "after": "."
+      },
+      "editorCopyHint": "Dies ist der gesamte Text der integrierten Version. Ändern Sie, was Sie brauchen.",
+      "thinHeaderMissing": "Die erste Zeile muss so bleiben, wie sie war, damit Ihre Version weiterhin die Updates der integrierten Version erhält. Stellen Sie sie wieder her, um zu speichern.",
+      "thinNothingAfterHeader": "Schreiben Sie mindestens eine Änderung unter die erste Zeile, um zu speichern."
     },
     "reset": {
       "action": "Auf die integrierte Version zurücksetzen",

@@ -106,6 +106,7 @@
     "savedToSkills": "Guardada en tus habilidades",
     "noPermission": "No tienes permiso para reemplazar esta habilidad compartida.",
     "verifyFailed": "No se pudo verificar el permiso para reemplazar esta habilidad compartida. Inténtalo de nuevo.",
+    "factoryBuiltin": "{name} es una habilidad integrada de Factory. Adáptala en Habilidades o guarda la tuya con otro nombre.",
     "sharingKept": "Se guardó sobre la habilidad existente. Quién puede usarla no cambió: configúralo en la página de la habilidad.",
     "saveFailed": "No se pudo guardar la habilidad.",
     "saved": "Guardada",
@@ -226,7 +227,8 @@
       "edit": "Editar",
       "noEditPermission": "No tienes permiso para editar esta habilidad.",
       "uninstall": "Desinstalar",
-      "noUninstallPermission": "No tienes permiso para desinstalar esta habilidad."
+      "noUninstallPermission": "No tienes permiso para desinstalar esta habilidad.",
+      "noResetPermission": "No tienes permiso para restablecer esta habilidad."
     },
     "sharedAriaLabel": "Compartida: {name}",
     "moreActionsFor": "Más acciones para {name}",
@@ -260,8 +262,14 @@
       "copy": "Copia completa",
       "copyHint": "La tuya contiene el texto completo. Cuando la integrada cambia, ves Actualización disponible y decides.",
       "continue": "Continuar",
-      "editorThinHint": "Escribe tus cambios debajo de la primera línea. Nombra un paso por su id, como `code`.",
-      "editorCopyHint": "Este es el texto completo de la integrada. Cambia lo que necesites."
+      "formLabel": "Cómo empieza la tuya",
+      "editorThinHint": {
+        "before": "Escribe tus cambios debajo de la primera línea. Nombra un paso por su id, como ",
+        "after": "."
+      },
+      "editorCopyHint": "Este es el texto completo de la integrada. Cambia lo que necesites.",
+      "thinHeaderMissing": "La primera línea debe quedar como estaba, para que la tuya siga recibiendo las actualizaciones de la integrada. Restáurala para guardar.",
+      "thinNothingAfterHeader": "Escribe al menos un cambio debajo de la primera línea para guardar."
     },
     "reset": {
       "action": "Restablecer la integrada",

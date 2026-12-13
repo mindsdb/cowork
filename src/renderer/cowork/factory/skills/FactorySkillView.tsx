@@ -6,7 +6,7 @@ import Alert from '../../components/ui/Alert';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
 import { Modal, ModalBody, ModalHeader } from '../../components/ui/Modal';
-import { builtinSkillName } from '../../lib/skillAdaptContract';
+import { builtinSkillName, canAdaptSkill, FACTORY_PREFIX } from '../../lib/skillAdaptContract';
 import { useSkills } from '../../lib/skillsStore';
 import { useTranslation } from '../../../lib/i18n';
 import type { SkillsLibraryRequestOptions } from './skillsLibraryRequest';
@@ -36,7 +36,7 @@ export function FactorySkillView({ label, onBack, onEditInSkillsLibrary, titleId
   const headingId = titleId ?? fallbackId;
   const { skills, catalogueStatus, reload } = useSkills();
   const skill = skills?.find((entry) => entry.label === label)
-    ?? skills?.find((entry) => entry.isBuiltin && entry.label === `cowork-factory:${label}`);
+    ?? skills?.find((entry) => entry.isBuiltin && entry.label === `${FACTORY_PREFIX}${label}`);
   const displayName = skill?.isBuiltin ? builtinSkillName(skill.label) : label;
   // The list keeps its last good answer through a failed refresh, so a skill
   // it still holds shows; only a skill it can't vouch for waits or fails.
@@ -46,7 +46,7 @@ export function FactorySkillView({ label, onBack, onEditInSkillsLibrary, titleId
         : 'loading';
   const instructions = skill?.declarative?.trim() ? skill.declarative : '';
   const readOnlyBuiltin = skill?.isBuiltin && skill.capabilities?.canEdit !== true;
-  const canAdapt = skill?.canAdapt === true;
+  const canAdapt = canAdaptSkill(skill);
 
   return (
     <article aria-labelledby={headingId} className="mx-auto flex w-full max-w-[720px] flex-col gap-3.5 px-8 pb-10 pt-6">

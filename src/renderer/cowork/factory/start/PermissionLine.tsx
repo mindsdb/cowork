@@ -22,7 +22,7 @@ import './permission-line.css';
    never reaches its config folder. A "Codex · MindsHub" agent runs in the
    Code Project's mode, which the sidecar reads and sends on the ask. */
 export type PermissionTarget =
-  | { readonly harness: 'claude_code'; readonly launchMode: 'own_login' | 'mindshub' }
+  | { readonly harness: 'claude_code'; readonly launchMode: 'own_login' | 'mindshub'; readonly projectId?: string | null }
   | { readonly harness: 'codex_tab' }
   | { readonly harness: 'codex_engine'; readonly permission: AskPermission | null };
 
@@ -467,6 +467,8 @@ export function forgetSettingsCauses(): void {
 export function usePermissionView(target: PermissionTarget | null, folder: AskAgentFolder | null | undefined,
   refusal: string | null = null): PermissionLook {
   const harness: PermissionHarness | null = target && target.harness !== 'codex_engine' ? target.harness : null;
+  const hosted = target?.harness === 'claude_code' && target.launchMode === 'mindshub';
+  const projectId = hosted ? target.projectId : null;
   const workingFolder = harness === 'claude_code' ? folder?.path ?? null : null;
   const baseRef = harness === 'claude_code' ? folder?.base_ref ?? null : null;
   const { visible, returns } = usePanelLook();
@@ -474,7 +476,7 @@ export function usePermissionView(target: PermissionTarget | null, folder: AskAg
   const [read, setRead] = useState<{ key: string; reading: PermissionReading | null; refusal: string | null } | null>(null);
   const [revision, setRevision] = useState(0);
   /* A re-read keeps the line it replaces until it answers. */
-  const key = JSON.stringify([harness, workingFolder, baseRef]);
+  const key = JSON.stringify([harness, workingFolder, baseRef, hosted, projectId]);
   useEffect(() => {
     const refresh = () => setRevision(value => value + 1);
     window.addEventListener('focus', refresh);
@@ -483,16 +485,16 @@ export function usePermissionView(target: PermissionTarget | null, folder: AskAg
   /* A new refusal reads again. A late answer to a read asked for before it
      carries the refusal it was asked under, so it counts for no other. */
   useEffect(() => {
-    if (!harness || !visible) return;
+    if (!harness || !visible || (hosted && !projectId)) return;
     let active = true;
     const answer = (reading: PermissionReading | null) => {
       if (!active) return;
       if (refusal !== null && reading && settingsStopStart(reading)) settingsCauses.add(refusal);
       setRead({ key, reading, refusal });
     };
-    factoryLaunch.readPermission({ harness, workingFolder, baseRef }).then(answer, () => answer(null));
+    factoryLaunch.readPermission({ harness, workingFolder, baseRef, ...(hosted && projectId && { launchMode: 'mindshub', projectId }) }).then(answer, () => answer(null));
     return () => { active = false; };
-  }, [harness, workingFolder, baseRef, key, revision, visible, returns, refusal]);
+  }, [harness, workingFolder, baseRef, hosted, projectId, key, revision, visible, returns, refusal]);
   if (!target) return { view: null, settingsFixed: false };
   if (target.harness === 'codex_engine') return { view: { kind: 'engine', permission: target.permission }, settingsFixed: false };
   const current = read?.key === key ? read : null;

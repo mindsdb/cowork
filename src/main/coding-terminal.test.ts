@@ -1455,7 +1455,7 @@ describe('MindsHub relaunch', () => {
   const baseUrl = 'http://127.0.0.1:9876/api/v1/coding/anthropic';
   function client() {
     const lease = { token: 'ephemeral-test-capability', baseUrl, revoke: vi.fn(async () => {}), access: vi.fn(async (): Promise<TerminalAccess> => 'active') };
-    return { grant: vi.fn(), mint: vi.fn(async () => lease), lease };
+    return { proxyPort: () => 9876, mint: vi.fn(async () => lease), lease };
   }
   const options = { mode: 'mindshub' as const, model: 'saved-alias', projectId: 'p1' };
 
@@ -1470,8 +1470,8 @@ describe('MindsHub relaunch', () => {
     plantAccountCredentials();
     const { result, start } = await relaunch('task-1', options, server);
     expect(result).toMatchObject({ ok: true, mode: 'mindshub' });
-    expect(server.mint).toHaveBeenCalledWith('task-1');
-    expect(managedPin).toHaveBeenCalledWith({ projectDir: worktree });
+    expect(server.mint).toHaveBeenCalledWith('task-1', undefined, 9876);
+    expect(managedPin).toHaveBeenCalledWith({ projectDir: worktree, proxyPort: 9876 });
     expect(holdsAccountCredential(start.env)).toBe(false);
     const config = path.join(homes.cowork, 'claude-mindshub', 'p1');
     expect(start.env).toMatchObject({ ANTHROPIC_BASE_URL: baseUrl, ANTHROPIC_AUTH_TOKEN: server.lease.token,
@@ -1503,6 +1503,17 @@ describe('MindsHub relaunch', () => {
     expect(forkMock).not.toHaveBeenCalled();
     if (reason !== 'mintFailed') expect(server.mint).not.toHaveBeenCalled();
     expect(fs.existsSync(path.join(homes.cowork, 'claude-mindshub', 'p1'))).toBe(false);
+  });
+
+  it.each(['signedOut', 'organizationKeyUnavailable'] as const)('returns the actionable %s mint refusal', async (code) => {
+    const server = client();
+    savedTask('task-1');
+    const { MindsHubLaunchError } = await import('./coding-anthropic');
+    server.mint.mockRejectedValue(new MindsHubLaunchError('Recover this credential.', code));
+    const { startCodingTerminal } = await import('./coding-terminal');
+    await expect(startCodingTerminal('task-1', { ...options, projectPath: project }, 80, 24, fakeSender(), server))
+      .resolves.toEqual({ ok: false, code, reason: 'Recover this credential.' });
+    expect(forkMock).not.toHaveBeenCalled();
   });
 
   it('refuses a task with no project id before it mints a token', async () => {
@@ -1679,7 +1690,7 @@ describe('MindsHub relaunch', () => {
 });
 
 it('refuses a config directory linked into the task and cleans up a mint if config preparation fails', async () => {
-  const server = { grant: vi.fn(), mint: vi.fn(async () => lease) };
+  const server = { proxyPort: () => 9876, mint: vi.fn(async () => lease) };
   const lease = { baseUrl: 'http://127.0.0.1:9876', token: 'test-capability', revoke: vi.fn(async () => {}), access: vi.fn(async (): Promise<TerminalAccess> => 'active') };
   savedTask('task-1');
   fs.mkdirSync(homes.cowork, { recursive: true });
@@ -1697,7 +1708,7 @@ it('cancels a hosted relaunch while the token service is still minting', async (
   savedTask('task-1');
   const lease = { baseUrl: 'http://127.0.0.1:9876', token: 'test-capability', revoke: vi.fn(async () => {}), access: vi.fn(async (): Promise<TerminalAccess> => 'active') };
   let finishMint!: (result: typeof lease) => void;
-  const server = { grant: vi.fn(), mint: vi.fn(() => new Promise<typeof lease>((resolve) => { finishMint = resolve; })) };
+  const server = { proxyPort: () => 9876, mint: vi.fn(() => new Promise<typeof lease>((resolve) => { finishMint = resolve; })) };
   const { startCodingTerminal, killCodingTerminal } = await import('./coding-terminal');
   const pending = startCodingTerminal('task-1', { projectId: 'p1', projectPath: project, mode: 'mindshub',
     model: 'alias' }, 80, 24, fakeSender(), server);

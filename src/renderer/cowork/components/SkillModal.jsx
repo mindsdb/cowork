@@ -7,6 +7,8 @@
 // With `adapt` it is the Adapt editor for the Factory built-in in `initial`:
 // the name and description stay the built-in's, only the instructions
 // change, and Save makes the user's own version through the adapt route.
+// A thin version, made here or edited later, keeps cowork-server's thin
+// rule (thinBodyProblem): Save waits until the body meets it, and says why.
 
 import { useEffect, useId, useState } from 'react';
 import { projectLabel } from '../lib/projectLabel';
@@ -16,7 +18,7 @@ import { Modal, ModalHeader, ModalBody, ModalFooter } from './ui/Modal';
 import SkillAudienceFields from './SkillAudienceFields';
 import { AudienceList } from './RecipientRows';
 import { adaptSkillAndSync, saveSkillAndSync, setSkillAccessAndSync, setSkillSharingAndSync } from '../lib/skillsStore';
-import { adaptStartBody, builtinSkillName } from '../lib/skillAdaptContract';
+import { adaptStartBody, builtinSkillName, thinBodyProblem } from '../lib/skillAdaptContract';
 import {
   alwaysOnBadgeHint,
   PRIVATE_ACCESS,
@@ -71,12 +73,17 @@ const SKILL_MODAL_WIDTH = 'min(960px, 94vw)';
 const SKILL_MODAL_HEIGHT = 'min(680px, 88vh)';
 
 /* `adapt` is null, or the form ('thin' | 'copy') the Adapt dialog picked for
-   the built-in in `initial`. */
-export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, initial = null, adapt = null, projects = [], canShare = false, capabilities = null, orgName = null }) {
+   the built-in in `initial`. `finalFocus` is where focus goes when the dialog
+   closes (Modal's finalFocus). */
+export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, initial = null, adapt = null, projects = [], canShare = false, capabilities = null, orgName = null, finalFocus }) {
   const { t } = useTranslation('library');
   const isEdit = initial !== null;
   const isAdapt = isEdit && adapt !== null;
-  const adaptHintId = useId();
+  /* A thin version: the Adapt editor's thin form, or an edit of the user's
+     own thin version of a built-in. */
+  const isThin = isAdapt ? adapt === 'thin' : initial?.adaptation?.form === 'thin';
+  const editorHintId = useId();
+  const thinProblemId = useId();
   const [draft, setDraft] = useState({ label: '', description: '', declarative: '', project: ALL_PROJECTS, sharing: SKILL_SHARING_PRIVATE });
   const [busy, setBusy] = useState(false);
   /* Sharing inside the org: both a create and an edit show who can use the
@@ -122,6 +129,7 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
 
   const setField = (key, value) =>
     setDraft((prev) => ({ ...prev, [key]: value }));
+  const thinProblem = isThin ? thinBodyProblem(draft.declarative) : null;
 
   const handleClose = () => {
     onClose();
@@ -144,6 +152,7 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
   };
 
   const submit = async () => {
+    if (thinProblem) return;
     if (isAdapt) {
       await submitAdapt();
       return;
@@ -214,7 +223,8 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
     }
   };
 
-  const canSubmit = draft.label.trim() && draft.declarative.trim() && !busy && !(editsAudience && audiencePending);
+  const canSubmit = draft.label.trim() && draft.declarative.trim() && !busy && !(editsAudience && audiencePending) && !thinProblem;
+  const describedBy = [(isThin || isAdapt) && editorHintId, thinProblem && thinProblemId].filter(Boolean).join(' ') || undefined;
 
   return (
     <Modal
@@ -224,6 +234,7 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
       height={SKILL_MODAL_HEIGHT}
       labelledBy="skill-modal-title"
       dismissible={!busy}
+      finalFocus={finalFocus}
     >
       <ModalHeader
         id="skill-modal-title"
@@ -265,9 +276,11 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
                 style={{ ...skillFieldStyle, height: 80, ...(isAdapt && { opacity: 0.5, cursor: 'default' }) }}
               />
             </Field>
-            {isAdapt && (
-              <p id={adaptHintId} className="m-0 text-[12px] text-ink-3" role="note">
-                {adapt === 'thin' ? t('skills.adapt.editorThinHint') : t('skills.adapt.editorCopyHint')}
+            {(isThin || isAdapt) && (
+              <p id={editorHintId} className="m-0 text-[12px] text-ink-3" role="note">
+                {isThin ? (
+                  <>{t('skills.adapt.editorThinHint.before')}<code className="font-mono">code</code>{t('skills.adapt.editorThinHint.after')}</>
+                ) : t('skills.adapt.editorCopyHint')}
               </p>
             )}
             {/* Instructions take whatever height the column has left. */}
@@ -277,11 +290,16 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
                 value={draft.declarative}
                 onChange={(v) => setField('declarative', v)}
                 placeholder={t('skillModal.instructionsPlaceholder')}
-                aria-describedby={isAdapt ? adaptHintId : undefined}
+                aria-describedby={describedBy}
                 className="min-[720px]:flex-1"
                 style={{ ...skillFieldStyle, minHeight: 198, fontFamily: 'var(--font-mono)', fontSize: 12.5 }}
               />
             </Field>
+            {thinProblem && (
+              <p id={thinProblemId} className="m-0 text-[12px] text-danger-text">
+                {t(thinProblem === 'missing_header' ? 'skills.adapt.thinHeaderMissing' : 'skills.adapt.thinNothingAfterHeader')}
+              </p>
+            )}
             {inlineError && <Alert variant="danger">{inlineError}</Alert>}
           </div>
           {/* An adapted skill keeps the built-in's reach, so it asks neither

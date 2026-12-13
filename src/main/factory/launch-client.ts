@@ -150,6 +150,7 @@ export interface TokenHashes {
   readonly hooks: string;
   readonly mcp: string;
   readonly telemetry: string;
+  readonly inference?: string;
 }
 
 export interface EngineOpening {
@@ -208,6 +209,24 @@ function isSessionId(value: unknown): value is string {
 /* A folder claude runs in or reads, which desktop main passes as a path. */
 function isAbsolutePath(value: unknown): value is string {
   return typeof value === 'string' && isAbsolute(value) && !value.includes('\0');
+}
+
+/* Claude Code's memory folder for the launch: absolute, as its
+   autoMemoryDirectory setting takes it, or null when none is in effect. */
+function memoryFolderOrNull(value: unknown): value is string | null {
+  return value === null || isAbsolutePath(value);
+}
+
+/* The fields of a go check's and a relaunch's yes that this desktop requires
+   and that the sidecar's answers gained last. Any sidecar older than this
+   desktop's contract leaves them out. */
+const NEWEST_ANSWER_FIELDS = ['auto_memory_directory'] as const;
+
+/* Why desktop main couldn't take a yes: `version_mismatch` when the body
+   lacks one of NEWEST_ANSWER_FIELDS, as a sidecar older than this desktop
+   sends it, and `unreadable` for any other body. */
+function unusableAnswer(body: unknown): Extract<WriteUnansweredReason, 'version_mismatch' | 'unreadable'> {
+  return isRecord(body) && NEWEST_ANSWER_FIELDS.some((field) => body[field] === undefined) ? 'version_mismatch' : 'unreadable';
 }
 
 /* The Project's extra folders on a go check's or a relaunch's answer. A
@@ -281,13 +300,16 @@ export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: St
   if (!workItem) return null;
   /* The coordinator runs in a hosted tab alone, so a Codex engine start always has a work item. */
   if (harness === 'codex_engine' && workItem.work_item_id === null) return null;
-  const launchMode = harness === 'claude_code' ? 'own_login' : null;
-  if (b.harness !== harness || b.launch_mode !== launchMode) return null;
+  const launchMode = b.launch_mode === undefined && harness === 'claude_code' ? 'own_login' : b.launch_mode;
+  if (launchMode !== null && launchMode !== 'own_login' && launchMode !== 'mindshub') return null;
+  if (b.harness !== harness || (harness === 'claude_code') !== (launchMode !== null)) return null;
+  if (launchMode === 'mindshub' && typeof b.project_id !== 'string') return null;
   if (!stringOrNull(b.model) || !stringOrNull(b.effort)) return null;
   if (typeof b.ultracode !== 'boolean') return null;
   if (b.mode !== 'manual' && b.mode !== 'auto') return null;
   if (b.permission_mode !== null && !isOneOf(PERMISSION_MODE_FLAGS, b.permission_mode)) return null;
   if (typeof b.start_line !== 'string' || typeof b.memory_md !== 'string') return null;
+  if (!memoryFolderOrNull(b.auto_memory_directory)) return null;
   if (b.ask_first !== undefined && typeof b.ask_first !== 'boolean') return null;
   const pluginSkills = parsePluginSkills(b.plugin_skills);
   if (!pluginSkills || typeof b.sideload_locked !== 'boolean') return null;
@@ -301,6 +323,7 @@ export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: St
     ...(b.ask_first === true && { ask_first: true }),
     harness,
     launch_mode: launchMode,
+    ...(typeof b.project_id === 'string' && { project_id: b.project_id }),
     model: b.model,
     effort: b.effort,
     ultracode: b.ultracode,
@@ -308,6 +331,7 @@ export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: St
     permission_mode: b.permission_mode,
     start_line: b.start_line,
     memory_md: b.memory_md,
+    auto_memory_directory: b.auto_memory_directory,
     plugin_skills: pluginSkills,
     sideload_locked: b.sideload_locked,
     extra_folders: extraFolders,
@@ -384,6 +408,7 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
   if (!Array.isArray(b.extra_dirs) || !b.extra_dirs.every(isAbsolutePath)) return null;
   if (!stringOrNull(b.model) || typeof b.conversation_empty !== 'boolean') return null;
   if (typeof b.memory_md !== 'string' || typeof b.tab_open !== 'boolean' || !validPorts(b.ports)) return null;
+  if (!memoryFolderOrNull(b.auto_memory_directory)) return null;
   const pluginSkills = parsePluginSkills(b.plugin_skills);
   if (!pluginSkills || typeof b.sideload_locked !== 'boolean') return null;
   const extraFolders = parseExtraFolders(b.extra_folders);
@@ -397,10 +422,14 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
   const fields = {
     session_id: sessionId, launch_seq: b.launch_seq, name: b.name, ...workItem, cwd: b.cwd, worktree: b.worktree,
     extra_dirs: [...b.extra_dirs], extra_folders: extraFolders, model: b.model, conversation_empty: b.conversation_empty,
-    memory_md: b.memory_md, plugin_skills: pluginSkills, sideload_locked: b.sideload_locked, tab_open: b.tab_open, ports: { ...b.ports },
+    memory_md: b.memory_md, auto_memory_directory: b.auto_memory_directory, plugin_skills: pluginSkills, sideload_locked: b.sideload_locked,
+    tab_open: b.tab_open, ports: { ...b.ports },
   };
   const oneOrNull = <T extends string>(values: readonly T[], value: unknown): value is T | null => value === null || isOneOf(values, value);
   if (b.harness === 'claude_code') {
+    const launchMode = b.launch_mode ?? 'own_login';
+    if (launchMode !== 'mindshub' && launchMode !== 'own_login') return null;
+    if (launchMode === 'mindshub' && typeof b.project_id !== 'string') return null;
     const effort = { harness: b.harness, effort: b.effort } as const;
     const resumeEffort = { harness: b.harness, effort: b.resume_effort } as const;
     if (!isSessionId(b.harness_session_id) || typeof b.ultracode !== 'boolean' || !stringOrNull(b.resume_model)) return null;
@@ -408,7 +437,8 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
     if (!oneOrNull(PERMISSION_MODE_FLAGS, b.permission_pick) || !oneOrNull(PERMISSION_MODE_FLAGS, b.permission_mode)) return null;
     if (startLine !== null || trustStep || askFirst || planApproved || pickHint !== null) return null;
     return {
-      ...fields, harness: 'claude_code', harness_session_id: b.harness_session_id, effort: effort.effort, ultracode: b.ultracode,
+      ...fields, harness: 'claude_code', ...(b.launch_mode != null && { launch_mode: launchMode }),
+      ...(typeof b.project_id === 'string' && { project_id: b.project_id }), harness_session_id: b.harness_session_id, effort: effort.effort, ultracode: b.ultracode,
       resume_effort: resumeEffort.effort, resume_model: b.resume_model, permission_pick: b.permission_pick,
       permission_mode: b.permission_mode, start_line: null, trust_step: false, ask_first: false, plan_approved: false, pick_hint: null,
     };
@@ -658,7 +688,7 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
         return { ok: false, no: { kind: 'unanswered', reason: 'restarted', status: response.status } };
       }
       const answer = parseGoCheckAnswer(json, request.session_id, request.harness);
-      if (!answer) return { ok: false, no: { kind: 'unanswered', reason: 'unreadable', status: response.status } };
+      if (!answer) return { ok: false, no: { kind: 'unanswered', reason: unusableAnswer(json), status: response.status } };
       return { ok: true, answer, target };
     },
     registerTokens: (sessionId, launchSeq, hashes) =>
@@ -741,7 +771,10 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
         return { ok: false, no: { kind: 'unanswered', reason: 'restarted', status: response.status } };
       }
       const answer = parseRelaunchAnswer(json, sessionId);
-      if (!answer) return { ok: false, no: { kind: 'unanswered', reason: 'unreadable', status: response.status } };
+      if (!answer) return { ok: false, no: { kind: 'unanswered', reason: unusableAnswer(json), status: response.status } };
+      if (body.launch_mode && (answer.harness !== 'claude_code' || answer.launch_mode !== body.launch_mode)) {
+        return { ok: false, no: { kind: 'unanswered', reason: 'unreadable', status: response.status } };
+      }
       return { ok: true, answer };
     },
   };

@@ -25,7 +25,7 @@
     "codexOwn": "Codex · tu cuenta",
     "anton": "Anton",
     "claudeOwnPayer": "pagas tú con tu plan",
-    "claudeMindsHubPayer": "se factura a tu organización",
+    "claudeMindsHubPayer": "tus créditos de MindsHub",
     "codexMindsHubPayer": "tus créditos de MindsHub",
     "codexOwnPayer": "tu plan de ChatGPT o tu clave de API",
     "antonPayer": "MindsHub o la clave de tu proveedor",
@@ -34,8 +34,7 @@
     "codexMindsHubHelp": "Se basa en Codex, el software de código abierto de OpenAI. Usa los modelos de MindsHub y tus créditos de MindsHub. No necesitas instalar nada.",
     "codexOwnHelp": "Ejecuta tu propia CLI de Codex en un terminal con tu plan de ChatGPT o tu clave de OpenAI.",
     "antonHelp": "Se ejecuta con MindsHub o con la clave de un proveedor que hayas configurado en Configuración.",
-    "codexMissing": "La CLI de Codex no está instalada en este equipo",
-    "claudeWrongOrg": "Claude a través de MindsHub solo funciona en una organización que tenga acceso. Cambia a esa organización para usarlo."
+    "codexMissing": "La CLI de Codex no está instalada en este equipo"
   },
   "notifications": {
     "settings": {
@@ -449,6 +448,17 @@
     "kindsLoading": "Cargando tipos de trabajo…",
     "kindsFailed": "No se pudieron cargar los tipos de trabajo de este proyecto.",
     "editKinds": "Editar para este proyecto",
+    "memoryFolder": "Carpeta de memoria de Claude Code",
+    "memoryFolderDetail": "Los agentes de Claude Code de este proyecto cargan y guardan aquí su memoria automática.",
+    "memoryFolderDefault": "Carpeta: {path} (la predeterminada)",
+    "memoryFolderOwn": "Carpeta: {path}",
+    "memoryFolderNone": "Carpeta: la propia de cada repositorio (la predeterminada)",
+    "memoryFolderChange": "Cambiar carpeta…",
+    "memoryFolderUseDefault": "Usar la predeterminada",
+    "memoryFolderLoading": "Cargando la carpeta de memoria…",
+    "memoryFolderFailed": "No se pudo cargar la carpeta de memoria.",
+    "memoryFolderChangeFailed": "No se pudo cambiar la carpeta. Vuelve a intentarlo.",
+    "memoryFolderDialogTitle": "Elegir la carpeta de memoria de este proyecto",
     "extraFolders": {
       "title": "Carpetas adicionales",
       "lead": "Todos los agentes de este proyecto pueden leer y escribir en estas carpetas.",
@@ -693,9 +703,11 @@
       "folder_busy": "Otro agente está trabajando en esta carpeta. Inténtalo de nuevo cuando termine.",
       "go_not_found": "Cowork no tiene ningún inicio registrado para esta pregunta.",
       "go_used": "Este inicio ya lanzó a {agent}.",
+      "go_auto_skips_asks": "Auto podrá iniciar Claude en MindsHub cuando Cowork confirme que la configuración del proyecto permite las preguntas en la bandeja de entrada.",
       "go_auto_own_login": "Auto no inicia un agente con tu propia sesión de Claude. Haz clic en Iniciar para lanzar a {agent}.",
       "go_unsupported": "Esta compilación solo lanza Claude con tu propia sesión en una pestaña de Cowork.",
       "go_unanswered": "El servicio de Cowork no respondió, así que {agent} no se inició.",
+      "sidecar_outdated": "El servicio de Cowork es más antiguo que esta app. Sal de Cowork y vuelve a abrirlo para actualizarlo, y luego vuelve a iniciar el agente.",
       "title": "{agent} no se inició",
       "launch_failed": "{agent} no se inició: {reason}.",
       "project_not_found": "Este proyecto de Cowork ya no existe, así que {agent} no se inició.",
@@ -1152,6 +1164,80 @@
       "unnamedUnmarked": "Todavía hay registros en esta Mac que Cowork no puede asociar con ninguna organización. Vuelve a eliminar todos los registros para eliminarlos."
     }
   },
+  "standards": {
+    "title": "Estándares y aprendizaje",
+    "yours": "Tus estándares",
+    "coding": {
+      "title": "Estándares de código",
+      "text": "Build, Review, Debug y PR review los cargan en cada inicio."
+    },
+    "writing": {
+      "title": "Registro de escritura",
+      "text": "Todos los agentes lo cargan en cada inicio."
+    },
+    "review": {
+      "title": "Reglas de revisión",
+      "text": "Review y PR review las cargan en cada inicio."
+    },
+    "none": "Ninguno. Los agentes solo siguen sus skills.",
+    "meta": "{source} · {bytes, plural, one {# byte} many {# bytes} other {# bytes}}",
+    "source": {
+      "edited": "Editado en Cowork",
+      "outside": "Editado fuera de Cowork"
+    },
+    "edit": "Editar",
+    "reimport": "Volver a importar",
+    "import": "Importar un archivo",
+    "editRow": "Editar {name}",
+    "reimportRow": "Volver a importar {name}",
+    "clearRow": "Borrar {name}",
+    "importRow": "Importar un archivo en {name}",
+    "clear": {
+      "button": "Borrar",
+      "title": "¿Borrar {name}?",
+      "body": "Los agentes dejan de cargar este estándar en su próximo inicio. Sus versiones anteriores se quedan en su historial.",
+      "confirm": "Borrar"
+    },
+    "tooLarge": "Este archivo tiene {bytes, number} bytes. Los agentes cargan como máximo {limit, number}. Acórtalo o divídelo entre Estándares de código y Reglas de revisión.",
+    "pending": "Cowork aún está publicando un cambio anterior. Vuelve a intentarlo en un momento.",
+    "failed": "No se pudo guardar. Vuelve a intentarlo.",
+    "overCap": "El archivo en el disco supera el tamaño que cargan los agentes, así que cargan su versión más reciente que cabe.",
+    "unreadable": "El archivo de la carpeta de estándares de Cowork es un enlace o no es un archivo normal, así que los agentes cargan la última versión guardada aquí. Al guardar, se reemplaza el archivo.",
+    "folderUnusable": "La carpeta de estándares de Cowork es un enlace o no es una carpeta. Quítala y vuelve a guardar.",
+    "notUtf8": "Este archivo no es texto UTF-8. Guárdalo como UTF-8 y vuelve a importarlo.",
+    "emptyFile": "Este archivo no contiene texto, así que no cambió nada.",
+    "loading": "Cargando…",
+    "readFailed": "No se pudieron cargar tus estándares.",
+    "retry": "Reintentar",
+    "learn": {
+      "title": "Lo que aprenden los agentes",
+      "save": "Guardar lo que aprenden los agentes",
+      "claudeCode": "Claude Code también mantiene su propia memoria automática. Desactívala con /memory en Claude Code."
+    },
+    "folder": {
+      "title": "Carpeta de memoria de Claude Code",
+      "text": "Los agentes de Claude Code cargan y guardan aquí su memoria automática, en cada proyecto que no indique la suya.",
+      "none": "La propia de cada repositorio",
+      "choose": "Elegir",
+      "clear": "Borrar",
+      "dialogTitle": "Elegir la carpeta de memoria de Claude Code",
+      "readFailed": "No se pudo cargar la carpeta.",
+      "refused": {
+        "invalid": "Elige una carpeta de esta computadora.",
+        "private": "Elige una carpeta fuera de los datos de Cowork.",
+        "overlapsCode": "Elige una carpeta fuera de tus repositorios y de la configuración de tus agentes, ya que los agentes guardan allí archivos de memoria sin preguntar."
+      }
+    },
+    "dialog": {
+      "editTitle": "Editar {name}",
+      "reimportTitle": "Volver a importar {name}",
+      "reimportLead": "{file} reemplaza lo que cargan ahora los agentes. Nada cambia hasta que guardes.",
+      "now": "Lo que cargan ahora los agentes",
+      "cancel": "Cancelar",
+      "save": "Guardar",
+      "saving": "Guardando…"
+    }
+  },
   "workPicks": {
     "kindsTitle": "Tipos de trabajo",
     "defaultsTitle": "Tus opciones predeterminadas",
@@ -1196,19 +1282,25 @@
       "updateAvailable": "Actualización disponible",
       "updateAvailableLine": "Tu copia completa. La integrada cambió desde que la copiaste.",
       "review": "Revisar la actualización",
+      "reviewNamed": "Revisar la actualización de {name}",
       "keepMine": "Conservar la mía",
+      "keepMineNamed": "Conservar la mía para {name}",
       "sourceChangedLine": "La integrada cambió. La tuya la sigue, así que el cambio ya se aplica.",
       "gotIt": "Entendido",
+      "gotItNamed": "Entendido para {name}",
       "thinUpToDate": "Sigue a la integrada, con tus cambios.",
       "copyUpToDate": "Tu copia completa de la integrada.",
       "upToDate": "al día",
       "empty": "Aún no hay copias. Adapta una habilidad integrada para crear una.",
+      "loading": "Cargando tus copias…",
+      "loadError": "No se pudieron cargar tus copias.",
       "reviewTitle": "Qué cambió en {name}",
       "reviewIntro": "Los cambios de la integrada desde que la copiaste. Tu copia se queda como está.",
       "reviewNoDiff": "La versión que copiaste no se conserva, así que aquí se muestra la integrada tal como es ahora.",
       "reviewLoading": "Cargando la actualización…",
       "reviewError": "No se pudo cargar la actualización.",
-      "close": "Cerrar"
+      "close": "Cerrar",
+      "resetNamed": "Restablecer la integrada para {name}"
     }
   },
   "permission": {
@@ -1264,5 +1356,12 @@
     "pasteConfigReplace": "Reemplaza {keys} en {file} por estas líneas.",
     "pasteRules": "Pega esto en {file} para que Codex deje de preguntar antes de estos comandos de Git.",
     "runConfig": "Ejecuta esto en Claude Code para definir solo el modo predeterminado."
+  },
+  "mindsHubLaunch": {
+    "title": "Claude · MindsHub no pudo iniciarse",
+    "costPending": "Claude · MindsHub estará disponible cuando Cowork pueda registrar el modelo y el coste de cada solicitud.",
+    "nothingRan": "No se inició ningún agente. No se introdujo ninguna clave en el terminal.",
+    "updateDesktop": "Actualiza la aplicación de escritorio de Cowork para iniciar Claude en MindsHub.",
+    "ownSignIn": "Usar tu propio inicio de sesión"
   }
 }

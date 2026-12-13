@@ -1,3 +1,5 @@
+import type { SkillAdaptForm, SkillAdaptationState } from './skillAdaptContract';
+
 /** An attribution actor. Hosted Cowork sends `{ userId, email }`; older
  *  loopback servers may send a bare string or a snake-cased id. */
 export type SkillAttributionActor =
@@ -66,14 +68,9 @@ export type CoworkSkill = {
   [key: string]: unknown;
 };
 
-/** How the caller's version holds the built-in: 'thin' follows it and lists
- *  only the caller's changes; 'copy' holds the whole text. */
-export type SkillAdaptForm = 'thin' | 'copy';
-
-/** Where the caller's version stands against the built-in now. A full copy
- *  goes to `update_available` when the built-in changes; a thin one, which
- *  already follows it, to `source_changed`. */
-export type SkillAdaptationState = 'up_to_date' | 'update_available' | 'source_changed';
+/* Derived from the runtime lists in skillAdaptContract, which the contract
+   test checks against cowork-server. */
+export type { SkillAdaptForm, SkillAdaptationState };
 
 export interface SkillAdaptation {
   form: SkillAdaptForm;

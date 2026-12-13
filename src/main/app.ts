@@ -22,7 +22,7 @@ import { registerKeepAwakeHandlers } from './keep-awake';
 import { bindWorkspaceClose, registerWorkspaceIpc } from './factory/workspace';
 import { registerFactoryNotifications } from './factory/notification-wiring';
 import { registerFactoryDraftIpc, registerFactoryHealthIpc, registerFactoryRecordsIpc, registerFactoryStartIpc } from './factory/ipc';
-import { bindFactoryLaunchDocument, captureFactoryLaunchDocument, factoryAgentsRunning, factoryQuitAskAgents, factoryScopeKey, factoryWorkspaceAccount, forgetExitedFactoryTerminals, registerFactoryLaunchIpc, reregisterFactoryAgentTokens, restoreFactoryAgents, restoreFactoryAgentsAgain, stopFactoryAgents, stopFactoryAgentsKeepingRows } from './factory/launch-wiring';
+import { bindFactoryLaunchDocument, captureFactoryLaunchDocument, factoryAgentsRunning, factoryQuitAskAgents, factoryScopeKey, factoryWorkspaceAccount, forgetExitedFactoryTerminals, registerFactoryLaunchIpc, reregisterFactoryAgentTokens, reregisterFactoryInference, revokeFactoryInferenceAccess, restoreFactoryAgents, restoreFactoryAgentsAgain, stopFactoryAgents, stopFactoryAgentsKeepingRows } from './factory/launch-wiring';
 import { clearCloseMarker, startCloseMarker } from './factory/close-marker';
 import { createQuitConfirm } from './factory/quit-confirm';
 import { resetUserTerminalAvailable } from './factory/user-terminal-keys';
@@ -132,6 +132,7 @@ import {
   killAllCodingTerminals,
   removeCodingTask,
 } from './coding-terminal';
+import { onInferenceIdentityChanged } from './minds-credential';
 import { anthropicTerminalClient } from './coding-anthropic';
 import { checkTaskWork, type TaskWork } from './coding-workspace';
 import { installMainErrorDialog } from './main-error-dialog';
@@ -215,9 +216,11 @@ const inAppBrowser = new InAppBrowserHost({
  * Keycloak refresh and two loopback pushes, and the running agents' hooks
  * answer 401 until their tokens are registered again. The restore of the
  * stopped agents comes after the credential, which boot waits on. */
+onInferenceIdentityChanged(revokeFactoryInferenceAccess);
 setServerStartedHook(composeStartedHook(
   reregisterFactoryAgentTokens,
   handOffMindsCredentialToStartedSidecar,
+  reregisterFactoryInference,
   restoreFactoryAgents,
   () => inAppBrowser.serverStarted(),
   async () => { void syncAppHeldMcpConnections(); },
@@ -1903,7 +1906,6 @@ function setupIPC() {
   const isTerminalWindow = (event: Electron.IpcMainInvokeEvent) =>
     !!mainWindow && !mainWindow.isDestroyed() && !!event.senderFrame && event.senderFrame === mainWindow.webContents.mainFrame;
 
-  ipcMain.handle(IPC.CODING_MINDSHUB_GRANT, (event) => isTerminalWindow(event) ? hostedClaude.grant() : { state: 'hidden' });
   ipcMain.handle(IPC.CODING_TERMINAL_MODE, (event, taskId: string) => isTerminalWindow(event) ? getCodingTerminalMode(taskId) : null);
   ipcMain.handle(IPC.CODING_TERMINAL_START, (event, taskId: string, opts: CodingTerminalOptions, cols: number, rows: number) => {
     if (!isTerminalWindow(event)) return { ok: false, code: 'unsupported', reason: 'Unavailable outside the task window.' };

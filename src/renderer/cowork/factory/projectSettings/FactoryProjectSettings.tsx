@@ -90,9 +90,9 @@ export function FactoryProjectSettingsProvider({
           label={skill.label}
           onClose={closeAll}
           onBack={() => openers.openProjectSettings(skill.projectId)}
-          onEditInSkillsLibrary={(...request) => {
+          onEditInSkillsLibrary={(label: string, options?: SkillsLibraryRequestOptions) => {
             closeAll();
-            sources.onOpenSkills(...request);
+            sources.onOpenSkills(label, options);
           }}
         />
       )}

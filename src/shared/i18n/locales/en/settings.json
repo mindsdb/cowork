@@ -27,6 +27,7 @@
       "factoryWork": "Work",
       "factoryProjects": "Projects",
       "factoryHealth": "Health",
+      "factoryStandards": "Standards and learning",
       "factoryKinds": "Kinds of work"
     }
   },
@@ -376,6 +377,7 @@
     "mode": {
       "title": "Memory mode",
       "subtitle": "How {agent} updates its long-term memory.",
+      "factorySubtitle": "How {agent} and Factory agents update long-term memory.",
       "ariaLabel": "Memory mode",
       "autopilot": "Autopilot",
       "autopilotHint": "{agent} updates long-term memory automatically.",

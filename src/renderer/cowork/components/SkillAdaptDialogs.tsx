@@ -5,7 +5,7 @@
 
 import { useId, useState } from 'react';
 
-import { ConfirmModal } from './ConfirmModal';
+import { ConfirmModal, type ConfirmModalProps } from './ConfirmModal';
 import Button from './ui/Button';
 import { Radio, RadioGroup } from './ui/RadioGroup';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from './ui/Modal';
@@ -40,7 +40,7 @@ export function AdaptSkillDialog({ skill, onClose, onContinue }: AdaptSkillDialo
           <div className="rounded-[10px] border border-solid border-line bg-surface px-3 py-2.5">
             <RadioGroup
               className="grid gap-2.5"
-              aria-labelledby={titleId}
+              aria-label={t('skills.adapt.formLabel')}
               value={form}
               onValueChange={(next) => setForm(next === 'copy' ? 'copy' : 'thin')}
             >
@@ -72,9 +72,11 @@ export interface ResetSkillDialogProps {
   skill: CoworkSkill | null;
   onClose: () => void;
   onConfirm: (skill: CoworkSkill) => void;
+  /** Where focus goes when the dialog closes; the button that opened it by default. */
+  finalFocus?: ConfirmModalProps['finalFocus'];
 }
 
-export function ResetSkillDialog({ skill, onClose, onConfirm }: ResetSkillDialogProps) {
+export function ResetSkillDialog({ skill, onClose, onConfirm, finalFocus }: ResetSkillDialogProps) {
   const { t } = useTranslation('library');
   const name = skill ? builtinSkillName(skill.label) : '';
   return (
@@ -84,6 +86,7 @@ export function ResetSkillDialog({ skill, onClose, onConfirm }: ResetSkillDialog
       message={skill ? t('skills.reset.message', { name }) : undefined}
       confirmLabel={t('skills.reset.confirm')}
       destructive
+      finalFocus={finalFocus}
       onClose={onClose}
       onConfirm={() => { if (skill) onConfirm(skill); }}
     />

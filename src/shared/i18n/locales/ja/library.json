@@ -106,6 +106,7 @@
     "savedToSkills": "スキルに保存しました",
     "noPermission": "この共有スキルを置き換える権限がありません。",
     "verifyFailed": "この共有スキルを置き換える権限を確認できませんでした。もう一度お試しください。",
+    "factoryBuiltin": "{name}はFactoryの組み込みスキルです。スキルでカスタマイズするか、別の名前で保存してください。",
     "sharingKept": "既存のスキルに上書き保存しました。使用できるユーザーは変更されていません。スキルのページで設定してください。",
     "saveFailed": "スキルを保存できませんでした。",
     "saved": "保存しました",
@@ -226,7 +227,8 @@
       "edit": "編集",
       "noEditPermission": "このスキルを編集する権限がありません。",
       "uninstall": "アンインストール",
-      "noUninstallPermission": "このスキルをアンインストールする権限がありません。"
+      "noUninstallPermission": "このスキルをアンインストールする権限がありません。",
+      "noResetPermission": "このスキルを戻す権限がありません。"
     },
     "sharedAriaLabel": "共有中：{name}",
     "moreActionsFor": "{name}のその他の操作",
@@ -260,8 +262,14 @@
       "copy": "完全なコピー",
       "copyHint": "あなたの版が全文を保持します。組み込み版が変わると「更新あり」が表示され、どうするかを決められます。",
       "continue": "続ける",
-      "editorThinHint": "1行目の下に変更点を書いてください。ステップはIDで指定します（例: `code`）。",
-      "editorCopyHint": "これは組み込み版の全文です。必要な箇所を変更してください。"
+      "formLabel": "あなたの版の始め方",
+      "editorThinHint": {
+        "before": "1行目の下に変更点を書いてください。ステップはIDで指定します（例: ",
+        "after": "）。"
+      },
+      "editorCopyHint": "これは組み込み版の全文です。必要な箇所を変更してください。",
+      "thinHeaderMissing": "1行目は元のままにしてください。そうすることで、あなたの版は組み込み版の更新を受け取り続けます。保存するには1行目を元に戻してください。",
+      "thinNothingAfterHeader": "保存するには、1行目の下に変更点を少なくとも1つ書いてください。"
     },
     "reset": {
       "action": "組み込み版に戻す",

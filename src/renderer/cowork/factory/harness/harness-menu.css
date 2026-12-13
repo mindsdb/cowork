@@ -85,9 +85,3 @@ button.meta-pill.harness-menu-trigger[data-popup-open] {
   font-size: 12px;
   line-height: 1.45;
 }
-
-.harness-menu__reason {
-  display: block;
-  margin-top: 2px;
-  color: var(--warning-text);
-}

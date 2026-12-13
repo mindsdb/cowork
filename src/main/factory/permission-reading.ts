@@ -152,15 +152,18 @@ export function validBaseRef(value: string): boolean {
    went unread. */
 export function parsePermissionReadRequest(value: unknown): PermissionReadRequest | null {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
-  const { harness, workingFolder, baseRef = null } = value as Record<string, unknown>;
+  const { harness, workingFolder, baseRef = null, launchMode, projectId } = value as Record<string, unknown>;
   const knownHarness = PERMISSION_HARNESSES.find((name) => name === harness);
   if (knownHarness === undefined) return null;
+  if ((launchMode !== undefined || projectId !== undefined) &&
+      (knownHarness !== 'claude_code' || launchMode !== 'mindshub' || typeof projectId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(projectId))) return null;
+  const hosted = launchMode === 'mindshub' && typeof projectId === 'string' ? { launchMode, projectId } as const : {};
   if (baseRef !== null && (typeof baseRef !== 'string' || typeof workingFolder !== 'string')) return null;
-  if (workingFolder === null) return { harness: knownHarness, workingFolder, baseRef: null };
+  if (workingFolder === null) return { harness: knownHarness, workingFolder, baseRef: null, ...hosted };
   if (typeof workingFolder !== 'string') return null;
   if (workingFolder.length > WORKING_FOLDER_MAX_CHARS || workingFolder.includes('\0')) return null;
   if (!isAbsolute(workingFolder) || workingFolder.split('/').includes('..')) return null;
-  return { harness: knownHarness, workingFolder, baseRef };
+  return { harness: knownHarness, workingFolder, baseRef, ...hosted };
 }
 
 function isOwnFile(file: ScopedDefaultMode): file is ScopedDefaultMode<ClaudeOwnScope> {

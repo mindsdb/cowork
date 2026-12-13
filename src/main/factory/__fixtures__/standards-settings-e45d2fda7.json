@@ -1,0 +1,3679 @@
+{
+  "commit": "e45d2fda7",
+  "cases": [
+    {
+      "shape": "claude_launch",
+      "memoryFolder": "none",
+      "result": "launched",
+      "writes": [
+        {
+          "kind": "write",
+          "settings": {
+            "hooks": {
+              "SessionStart": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "UserPromptSubmit": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "PreToolUse": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 2
+                    }
+                  ]
+                }
+              ],
+              "PermissionRequest": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 86400,
+                      "statusMessage": "Waiting for an answer here or in Cowork"
+                    }
+                  ]
+                }
+              ],
+              "PermissionDenied": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 2
+                    }
+                  ]
+                }
+              ],
+              "PostToolUse": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "PostToolUseFailure": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "Notification": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "Stop": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "StopFailure": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "Interrupt": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "SubagentStart": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "SubagentStop": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "PreCompact": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "PostCompact": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "SessionEnd": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 1.5
+                    }
+                  ]
+                }
+              ],
+              "Elicitation": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "PostModelSwitch": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ]
+            },
+            "permissions": {
+              "allow": [
+                "mcp__cowork__*"
+              ],
+              "ask": [
+                "mcp__cowork__pr_create_draft",
+                "mcp__cowork__linear_issue_create",
+                "mcp__claude_ai_Linear__*",
+                "mcp__claude_ai_GitHub__*",
+                "Bash(git push:*)",
+                "Bash(git -* push)",
+                "Bash(git -* push *)",
+                "Bash(gh api:*)",
+                "Bash(gh -* api)",
+                "Bash(gh -* api *)",
+                "Bash(gh repo:*)",
+                "Bash(gh -* repo)",
+                "Bash(gh -* repo *)",
+                "Bash(gh release:*)",
+                "Bash(gh -* release)",
+                "Bash(gh -* release *)",
+                "Bash(gh label:*)",
+                "Bash(gh -* label)",
+                "Bash(gh -* label *)",
+                "Bash(gh secret:*)",
+                "Bash(gh -* secret)",
+                "Bash(gh -* secret *)",
+                "Bash(gh variable:*)",
+                "Bash(gh -* variable)",
+                "Bash(gh -* variable *)",
+                "Bash(gh gist:*)",
+                "Bash(gh -* gist)",
+                "Bash(gh -* gist *)",
+                "Bash(gh project:*)",
+                "Bash(gh -* project)",
+                "Bash(gh -* project *)",
+                "Bash(gh codespace:*)",
+                "Bash(gh -* codespace)",
+                "Bash(gh -* codespace *)",
+                "Bash(gh cs:*)",
+                "Bash(gh -* cs)",
+                "Bash(gh -* cs *)",
+                "Bash(gh ssh-key:*)",
+                "Bash(gh -* ssh-key)",
+                "Bash(gh -* ssh-key *)",
+                "Bash(gh gpg-key:*)",
+                "Bash(gh -* gpg-key)",
+                "Bash(gh -* gpg-key *)",
+                "Bash(gh cache:*)",
+                "Bash(gh -* cache)",
+                "Bash(gh -* cache *)",
+                "Bash(gh extension:*)",
+                "Bash(gh -* extension)",
+                "Bash(gh -* extension *)",
+                "Bash(gh extensions:*)",
+                "Bash(gh -* extensions)",
+                "Bash(gh -* extensions *)",
+                "Bash(gh ext:*)",
+                "Bash(gh -* ext)",
+                "Bash(gh -* ext *)",
+                "Bash(gh discussion:*)",
+                "Bash(gh -* discussion)",
+                "Bash(gh -* discussion *)",
+                "Bash(gh agent-task:*)",
+                "Bash(gh -* agent-task)",
+                "Bash(gh -* agent-task *)",
+                "Bash(gh agent-tasks:*)",
+                "Bash(gh -* agent-tasks)",
+                "Bash(gh -* agent-tasks *)",
+                "Bash(gh agent:*)",
+                "Bash(gh -* agent)",
+                "Bash(gh -* agent *)",
+                "Bash(gh agents:*)",
+                "Bash(gh -* agents)",
+                "Bash(gh -* agents *)",
+                "Bash(gh skill:*)",
+                "Bash(gh -* skill)",
+                "Bash(gh -* skill *)",
+                "Bash(gh skills:*)",
+                "Bash(gh -* skills)",
+                "Bash(gh -* skills *)",
+                "Bash(gh alias:*)",
+                "Bash(gh -* alias)",
+                "Bash(gh -* alias *)",
+                "Bash(gh copilot:*)",
+                "Bash(gh -* copilot)",
+                "Bash(gh -* copilot *)",
+                "Bash(gh auth:*)",
+                "Bash(gh -* auth)",
+                "Bash(gh -* auth *)",
+                "Bash(gh pr close:*)",
+                "Bash(gh pr -* close)",
+                "Bash(gh pr -* close *)",
+                "Bash(gh -* pr close)",
+                "Bash(gh -* pr close *)",
+                "Bash(gh -* pr -* close)",
+                "Bash(gh -* pr -* close *)",
+                "Bash(gh pr comment:*)",
+                "Bash(gh pr -* comment)",
+                "Bash(gh pr -* comment *)",
+                "Bash(gh -* pr comment)",
+                "Bash(gh -* pr comment *)",
+                "Bash(gh -* pr -* comment)",
+                "Bash(gh -* pr -* comment *)",
+                "Bash(gh pr create:*)",
+                "Bash(gh pr -* create)",
+                "Bash(gh pr -* create *)",
+                "Bash(gh -* pr create)",
+                "Bash(gh -* pr create *)",
+                "Bash(gh -* pr -* create)",
+                "Bash(gh -* pr -* create *)",
+                "Bash(gh pr new:*)",
+                "Bash(gh pr -* new)",
+                "Bash(gh pr -* new *)",
+                "Bash(gh -* pr new)",
+                "Bash(gh -* pr new *)",
+                "Bash(gh -* pr -* new)",
+                "Bash(gh -* pr -* new *)",
+                "Bash(gh pr edit:*)",
+                "Bash(gh pr -* edit)",
+                "Bash(gh pr -* edit *)",
+                "Bash(gh -* pr edit)",
+                "Bash(gh -* pr edit *)",
+                "Bash(gh -* pr -* edit)",
+                "Bash(gh -* pr -* edit *)",
+                "Bash(gh pr lock:*)",
+                "Bash(gh pr -* lock)",
+                "Bash(gh pr -* lock *)",
+                "Bash(gh -* pr lock)",
+                "Bash(gh -* pr lock *)",
+                "Bash(gh -* pr -* lock)",
+                "Bash(gh -* pr -* lock *)",
+                "Bash(gh pr merge:*)",
+                "Bash(gh pr -* merge)",
+                "Bash(gh pr -* merge *)",
+                "Bash(gh -* pr merge)",
+                "Bash(gh -* pr merge *)",
+                "Bash(gh -* pr -* merge)",
+                "Bash(gh -* pr -* merge *)",
+                "Bash(gh pr ready:*)",
+                "Bash(gh pr -* ready)",
+                "Bash(gh pr -* ready *)",
+                "Bash(gh -* pr ready)",
+                "Bash(gh -* pr ready *)",
+                "Bash(gh -* pr -* ready)",
+                "Bash(gh -* pr -* ready *)",
+                "Bash(gh pr reopen:*)",
+                "Bash(gh pr -* reopen)",
+                "Bash(gh pr -* reopen *)",
+                "Bash(gh -* pr reopen)",
+                "Bash(gh -* pr reopen *)",
+                "Bash(gh -* pr -* reopen)",
+                "Bash(gh -* pr -* reopen *)",
+                "Bash(gh pr revert:*)",
+                "Bash(gh pr -* revert)",
+                "Bash(gh pr -* revert *)",
+                "Bash(gh -* pr revert)",
+                "Bash(gh -* pr revert *)",
+                "Bash(gh -* pr -* revert)",
+                "Bash(gh -* pr -* revert *)",
+                "Bash(gh pr review:*)",
+                "Bash(gh pr -* review)",
+                "Bash(gh pr -* review *)",
+                "Bash(gh -* pr review)",
+                "Bash(gh -* pr review *)",
+                "Bash(gh -* pr -* review)",
+                "Bash(gh -* pr -* review *)",
+                "Bash(gh pr unlock:*)",
+                "Bash(gh pr -* unlock)",
+                "Bash(gh pr -* unlock *)",
+                "Bash(gh -* pr unlock)",
+                "Bash(gh -* pr unlock *)",
+                "Bash(gh -* pr -* unlock)",
+                "Bash(gh -* pr -* unlock *)",
+                "Bash(gh pr update-branch:*)",
+                "Bash(gh pr -* update-branch)",
+                "Bash(gh pr -* update-branch *)",
+                "Bash(gh -* pr update-branch)",
+                "Bash(gh -* pr update-branch *)",
+                "Bash(gh -* pr -* update-branch)",
+                "Bash(gh -* pr -* update-branch *)",
+                "Bash(gh issue close:*)",
+                "Bash(gh issue -* close)",
+                "Bash(gh issue -* close *)",
+                "Bash(gh -* issue close)",
+                "Bash(gh -* issue close *)",
+                "Bash(gh -* issue -* close)",
+                "Bash(gh -* issue -* close *)",
+                "Bash(gh issue comment:*)",
+                "Bash(gh issue -* comment)",
+                "Bash(gh issue -* comment *)",
+                "Bash(gh -* issue comment)",
+                "Bash(gh -* issue comment *)",
+                "Bash(gh -* issue -* comment)",
+                "Bash(gh -* issue -* comment *)",
+                "Bash(gh issue create:*)",
+                "Bash(gh issue -* create)",
+                "Bash(gh issue -* create *)",
+                "Bash(gh -* issue create)",
+                "Bash(gh -* issue create *)",
+                "Bash(gh -* issue -* create)",
+                "Bash(gh -* issue -* create *)",
+                "Bash(gh issue new:*)",
+                "Bash(gh issue -* new)",
+                "Bash(gh issue -* new *)",
+                "Bash(gh -* issue new)",
+                "Bash(gh -* issue new *)",
+                "Bash(gh -* issue -* new)",
+                "Bash(gh -* issue -* new *)",
+                "Bash(gh issue delete:*)",
+                "Bash(gh issue -* delete)",
+                "Bash(gh issue -* delete *)",
+                "Bash(gh -* issue delete)",
+                "Bash(gh -* issue delete *)",
+                "Bash(gh -* issue -* delete)",
+                "Bash(gh -* issue -* delete *)",
+                "Bash(gh issue develop:*)",
+                "Bash(gh issue -* develop)",
+                "Bash(gh issue -* develop *)",
+                "Bash(gh -* issue develop)",
+                "Bash(gh -* issue develop *)",
+                "Bash(gh -* issue -* develop)",
+                "Bash(gh -* issue -* develop *)",
+                "Bash(gh issue edit:*)",
+                "Bash(gh issue -* edit)",
+                "Bash(gh issue -* edit *)",
+                "Bash(gh -* issue edit)",
+                "Bash(gh -* issue edit *)",
+                "Bash(gh -* issue -* edit)",
+                "Bash(gh -* issue -* edit *)",
+                "Bash(gh issue lock:*)",
+                "Bash(gh issue -* lock)",
+                "Bash(gh issue -* lock *)",
+                "Bash(gh -* issue lock)",
+                "Bash(gh -* issue lock *)",
+                "Bash(gh -* issue -* lock)",
+                "Bash(gh -* issue -* lock *)",
+                "Bash(gh issue pin:*)",
+                "Bash(gh issue -* pin)",
+                "Bash(gh issue -* pin *)",
+                "Bash(gh -* issue pin)",
+                "Bash(gh -* issue pin *)",
+                "Bash(gh -* issue -* pin)",
+                "Bash(gh -* issue -* pin *)",
+                "Bash(gh issue reopen:*)",
+                "Bash(gh issue -* reopen)",
+                "Bash(gh issue -* reopen *)",
+                "Bash(gh -* issue reopen)",
+                "Bash(gh -* issue reopen *)",
+                "Bash(gh -* issue -* reopen)",
+                "Bash(gh -* issue -* reopen *)",
+                "Bash(gh issue transfer:*)",
+                "Bash(gh issue -* transfer)",
+                "Bash(gh issue -* transfer *)",
+                "Bash(gh -* issue transfer)",
+                "Bash(gh -* issue transfer *)",
+                "Bash(gh -* issue -* transfer)",
+                "Bash(gh -* issue -* transfer *)",
+                "Bash(gh issue unlock:*)",
+                "Bash(gh issue -* unlock)",
+                "Bash(gh issue -* unlock *)",
+                "Bash(gh -* issue unlock)",
+                "Bash(gh -* issue unlock *)",
+                "Bash(gh -* issue -* unlock)",
+                "Bash(gh -* issue -* unlock *)",
+                "Bash(gh issue unpin:*)",
+                "Bash(gh issue -* unpin)",
+                "Bash(gh issue -* unpin *)",
+                "Bash(gh -* issue unpin)",
+                "Bash(gh -* issue unpin *)",
+                "Bash(gh -* issue -* unpin)",
+                "Bash(gh -* issue -* unpin *)",
+                "Bash(gh issue artifact create:*)",
+                "Bash(gh issue artifact -* create)",
+                "Bash(gh issue artifact -* create *)",
+                "Bash(gh issue -* artifact create)",
+                "Bash(gh issue -* artifact create *)",
+                "Bash(gh issue -* artifact -* create)",
+                "Bash(gh issue -* artifact -* create *)",
+                "Bash(gh -* issue artifact create)",
+                "Bash(gh -* issue artifact create *)",
+                "Bash(gh -* issue artifact -* create)",
+                "Bash(gh -* issue artifact -* create *)",
+                "Bash(gh -* issue -* artifact create)",
+                "Bash(gh -* issue -* artifact create *)",
+                "Bash(gh -* issue -* artifact -* create)",
+                "Bash(gh -* issue -* artifact -* create *)",
+                "Bash(gh issue artifact new:*)",
+                "Bash(gh issue artifact -* new)",
+                "Bash(gh issue artifact -* new *)",
+                "Bash(gh issue -* artifact new)",
+                "Bash(gh issue -* artifact new *)",
+                "Bash(gh issue -* artifact -* new)",
+                "Bash(gh issue -* artifact -* new *)",
+                "Bash(gh -* issue artifact new)",
+                "Bash(gh -* issue artifact new *)",
+                "Bash(gh -* issue artifact -* new)",
+                "Bash(gh -* issue artifact -* new *)",
+                "Bash(gh -* issue -* artifact new)",
+                "Bash(gh -* issue -* artifact new *)",
+                "Bash(gh -* issue -* artifact -* new)",
+                "Bash(gh -* issue -* artifact -* new *)",
+                "Bash(gh issue artifact delete:*)",
+                "Bash(gh issue artifact -* delete)",
+                "Bash(gh issue artifact -* delete *)",
+                "Bash(gh issue -* artifact delete)",
+                "Bash(gh issue -* artifact delete *)",
+                "Bash(gh issue -* artifact -* delete)",
+                "Bash(gh issue -* artifact -* delete *)",
+                "Bash(gh -* issue artifact delete)",
+                "Bash(gh -* issue artifact delete *)",
+                "Bash(gh -* issue artifact -* delete)",
+                "Bash(gh -* issue artifact -* delete *)",
+                "Bash(gh -* issue -* artifact delete)",
+                "Bash(gh -* issue -* artifact delete *)",
+                "Bash(gh -* issue -* artifact -* delete)",
+                "Bash(gh -* issue -* artifact -* delete *)",
+                "Bash(gh issue artifact edit:*)",
+                "Bash(gh issue artifact -* edit)",
+                "Bash(gh issue artifact -* edit *)",
+                "Bash(gh issue -* artifact edit)",
+                "Bash(gh issue -* artifact edit *)",
+                "Bash(gh issue -* artifact -* edit)",
+                "Bash(gh issue -* artifact -* edit *)",
+                "Bash(gh -* issue artifact edit)",
+                "Bash(gh -* issue artifact edit *)",
+                "Bash(gh -* issue artifact -* edit)",
+                "Bash(gh -* issue artifact -* edit *)",
+                "Bash(gh -* issue -* artifact edit)",
+                "Bash(gh -* issue -* artifact edit *)",
+                "Bash(gh -* issue -* artifact -* edit)",
+                "Bash(gh -* issue -* artifact -* edit *)",
+                "Bash(gh workflow disable:*)",
+                "Bash(gh workflow -* disable)",
+                "Bash(gh workflow -* disable *)",
+                "Bash(gh -* workflow disable)",
+                "Bash(gh -* workflow disable *)",
+                "Bash(gh -* workflow -* disable)",
+                "Bash(gh -* workflow -* disable *)",
+                "Bash(gh workflow enable:*)",
+                "Bash(gh workflow -* enable)",
+                "Bash(gh workflow -* enable *)",
+                "Bash(gh -* workflow enable)",
+                "Bash(gh -* workflow enable *)",
+                "Bash(gh -* workflow -* enable)",
+                "Bash(gh -* workflow -* enable *)",
+                "Bash(gh workflow run:*)",
+                "Bash(gh workflow -* run)",
+                "Bash(gh workflow -* run *)",
+                "Bash(gh -* workflow run)",
+                "Bash(gh -* workflow run *)",
+                "Bash(gh -* workflow -* run)",
+                "Bash(gh -* workflow -* run *)",
+                "Bash(gh run cancel:*)",
+                "Bash(gh run -* cancel)",
+                "Bash(gh run -* cancel *)",
+                "Bash(gh -* run cancel)",
+                "Bash(gh -* run cancel *)",
+                "Bash(gh -* run -* cancel)",
+                "Bash(gh -* run -* cancel *)",
+                "Bash(gh run delete:*)",
+                "Bash(gh run -* delete)",
+                "Bash(gh run -* delete *)",
+                "Bash(gh -* run delete)",
+                "Bash(gh -* run delete *)",
+                "Bash(gh -* run -* delete)",
+                "Bash(gh -* run -* delete *)",
+                "Bash(gh run rerun:*)",
+                "Bash(gh run -* rerun)",
+                "Bash(gh run -* rerun *)",
+                "Bash(gh -* run rerun)",
+                "Bash(gh -* run rerun *)",
+                "Bash(gh -* run -* rerun)",
+                "Bash(gh -* run -* rerun *)"
+              ]
+            },
+            "env": {
+              "CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS": "0",
+              "CLAUDE_CODE_ENABLE_TELEMETRY": "1",
+              "OTEL_LOGS_EXPORTER": "otlp",
+              "OTEL_LOGS_EXPORT_INTERVAL": "1000",
+              "OTEL_METRICS_EXPORTER": "otlp",
+              "OTEL_EXPORTER_OTLP_PROTOCOL": "http/json",
+              "OTEL_EXPORTER_OTLP_ENDPOINT": "http://127.0.0.1:47311/api/v1/factory/otlp",
+              "OTEL_EXPORTER_OTLP_LOGS_PROTOCOL": "http/json",
+              "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT": "http://127.0.0.1:47311/api/v1/factory/otlp/v1/logs",
+              "OTEL_EXPORTER_OTLP_LOGS_HEADERS": "Authorization=Bearer ttttttttttttttttttttttttttttttttttttttttttt",
+              "OTEL_EXPORTER_OTLP_METRICS_PROTOCOL": "http/json",
+              "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT": "http://127.0.0.1:47311/api/v1/factory/otlp/v1/metrics",
+              "OTEL_EXPORTER_OTLP_METRICS_HEADERS": "Authorization=Bearer ttttttttttttttttttttttttttttttttttttttttttt",
+              "OTEL_LOG_MANAGED_SETTINGS": "1"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "shape": "claude_launch",
+      "memoryFolder": "folder",
+      "result": "launched",
+      "writes": [
+        {
+          "kind": "write",
+          "settings": {
+            "hooks": {
+              "SessionStart": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "UserPromptSubmit": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "PreToolUse": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 2
+                    }
+                  ]
+                }
+              ],
+              "PermissionRequest": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 86400,
+                      "statusMessage": "Waiting for an answer here or in Cowork"
+                    }
+                  ]
+                }
+              ],
+              "PermissionDenied": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 2
+                    }
+                  ]
+                }
+              ],
+              "PostToolUse": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "PostToolUseFailure": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "Notification": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "Stop": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "StopFailure": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "Interrupt": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "SubagentStart": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "SubagentStop": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "PreCompact": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "PostCompact": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "SessionEnd": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 1.5
+                    }
+                  ]
+                }
+              ],
+              "Elicitation": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "PostModelSwitch": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ]
+            },
+            "permissions": {
+              "allow": [
+                "mcp__cowork__*"
+              ],
+              "ask": [
+                "mcp__cowork__pr_create_draft",
+                "mcp__cowork__linear_issue_create",
+                "mcp__claude_ai_Linear__*",
+                "mcp__claude_ai_GitHub__*",
+                "Bash(git push:*)",
+                "Bash(git -* push)",
+                "Bash(git -* push *)",
+                "Bash(gh api:*)",
+                "Bash(gh -* api)",
+                "Bash(gh -* api *)",
+                "Bash(gh repo:*)",
+                "Bash(gh -* repo)",
+                "Bash(gh -* repo *)",
+                "Bash(gh release:*)",
+                "Bash(gh -* release)",
+                "Bash(gh -* release *)",
+                "Bash(gh label:*)",
+                "Bash(gh -* label)",
+                "Bash(gh -* label *)",
+                "Bash(gh secret:*)",
+                "Bash(gh -* secret)",
+                "Bash(gh -* secret *)",
+                "Bash(gh variable:*)",
+                "Bash(gh -* variable)",
+                "Bash(gh -* variable *)",
+                "Bash(gh gist:*)",
+                "Bash(gh -* gist)",
+                "Bash(gh -* gist *)",
+                "Bash(gh project:*)",
+                "Bash(gh -* project)",
+                "Bash(gh -* project *)",
+                "Bash(gh codespace:*)",
+                "Bash(gh -* codespace)",
+                "Bash(gh -* codespace *)",
+                "Bash(gh cs:*)",
+                "Bash(gh -* cs)",
+                "Bash(gh -* cs *)",
+                "Bash(gh ssh-key:*)",
+                "Bash(gh -* ssh-key)",
+                "Bash(gh -* ssh-key *)",
+                "Bash(gh gpg-key:*)",
+                "Bash(gh -* gpg-key)",
+                "Bash(gh -* gpg-key *)",
+                "Bash(gh cache:*)",
+                "Bash(gh -* cache)",
+                "Bash(gh -* cache *)",
+                "Bash(gh extension:*)",
+                "Bash(gh -* extension)",
+                "Bash(gh -* extension *)",
+                "Bash(gh extensions:*)",
+                "Bash(gh -* extensions)",
+                "Bash(gh -* extensions *)",
+                "Bash(gh ext:*)",
+                "Bash(gh -* ext)",
+                "Bash(gh -* ext *)",
+                "Bash(gh discussion:*)",
+                "Bash(gh -* discussion)",
+                "Bash(gh -* discussion *)",
+                "Bash(gh agent-task:*)",
+                "Bash(gh -* agent-task)",
+                "Bash(gh -* agent-task *)",
+                "Bash(gh agent-tasks:*)",
+                "Bash(gh -* agent-tasks)",
+                "Bash(gh -* agent-tasks *)",
+                "Bash(gh agent:*)",
+                "Bash(gh -* agent)",
+                "Bash(gh -* agent *)",
+                "Bash(gh agents:*)",
+                "Bash(gh -* agents)",
+                "Bash(gh -* agents *)",
+                "Bash(gh skill:*)",
+                "Bash(gh -* skill)",
+                "Bash(gh -* skill *)",
+                "Bash(gh skills:*)",
+                "Bash(gh -* skills)",
+                "Bash(gh -* skills *)",
+                "Bash(gh alias:*)",
+                "Bash(gh -* alias)",
+                "Bash(gh -* alias *)",
+                "Bash(gh copilot:*)",
+                "Bash(gh -* copilot)",
+                "Bash(gh -* copilot *)",
+                "Bash(gh auth:*)",
+                "Bash(gh -* auth)",
+                "Bash(gh -* auth *)",
+                "Bash(gh pr close:*)",
+                "Bash(gh pr -* close)",
+                "Bash(gh pr -* close *)",
+                "Bash(gh -* pr close)",
+                "Bash(gh -* pr close *)",
+                "Bash(gh -* pr -* close)",
+                "Bash(gh -* pr -* close *)",
+                "Bash(gh pr comment:*)",
+                "Bash(gh pr -* comment)",
+                "Bash(gh pr -* comment *)",
+                "Bash(gh -* pr comment)",
+                "Bash(gh -* pr comment *)",
+                "Bash(gh -* pr -* comment)",
+                "Bash(gh -* pr -* comment *)",
+                "Bash(gh pr create:*)",
+                "Bash(gh pr -* create)",
+                "Bash(gh pr -* create *)",
+                "Bash(gh -* pr create)",
+                "Bash(gh -* pr create *)",
+                "Bash(gh -* pr -* create)",
+                "Bash(gh -* pr -* create *)",
+                "Bash(gh pr new:*)",
+                "Bash(gh pr -* new)",
+                "Bash(gh pr -* new *)",
+                "Bash(gh -* pr new)",
+                "Bash(gh -* pr new *)",
+                "Bash(gh -* pr -* new)",
+                "Bash(gh -* pr -* new *)",
+                "Bash(gh pr edit:*)",
+                "Bash(gh pr -* edit)",
+                "Bash(gh pr -* edit *)",
+                "Bash(gh -* pr edit)",
+                "Bash(gh -* pr edit *)",
+                "Bash(gh -* pr -* edit)",
+                "Bash(gh -* pr -* edit *)",
+                "Bash(gh pr lock:*)",
+                "Bash(gh pr -* lock)",
+                "Bash(gh pr -* lock *)",
+                "Bash(gh -* pr lock)",
+                "Bash(gh -* pr lock *)",
+                "Bash(gh -* pr -* lock)",
+                "Bash(gh -* pr -* lock *)",
+                "Bash(gh pr merge:*)",
+                "Bash(gh pr -* merge)",
+                "Bash(gh pr -* merge *)",
+                "Bash(gh -* pr merge)",
+                "Bash(gh -* pr merge *)",
+                "Bash(gh -* pr -* merge)",
+                "Bash(gh -* pr -* merge *)",
+                "Bash(gh pr ready:*)",
+                "Bash(gh pr -* ready)",
+                "Bash(gh pr -* ready *)",
+                "Bash(gh -* pr ready)",
+                "Bash(gh -* pr ready *)",
+                "Bash(gh -* pr -* ready)",
+                "Bash(gh -* pr -* ready *)",
+                "Bash(gh pr reopen:*)",
+                "Bash(gh pr -* reopen)",
+                "Bash(gh pr -* reopen *)",
+                "Bash(gh -* pr reopen)",
+                "Bash(gh -* pr reopen *)",
+                "Bash(gh -* pr -* reopen)",
+                "Bash(gh -* pr -* reopen *)",
+                "Bash(gh pr revert:*)",
+                "Bash(gh pr -* revert)",
+                "Bash(gh pr -* revert *)",
+                "Bash(gh -* pr revert)",
+                "Bash(gh -* pr revert *)",
+                "Bash(gh -* pr -* revert)",
+                "Bash(gh -* pr -* revert *)",
+                "Bash(gh pr review:*)",
+                "Bash(gh pr -* review)",
+                "Bash(gh pr -* review *)",
+                "Bash(gh -* pr review)",
+                "Bash(gh -* pr review *)",
+                "Bash(gh -* pr -* review)",
+                "Bash(gh -* pr -* review *)",
+                "Bash(gh pr unlock:*)",
+                "Bash(gh pr -* unlock)",
+                "Bash(gh pr -* unlock *)",
+                "Bash(gh -* pr unlock)",
+                "Bash(gh -* pr unlock *)",
+                "Bash(gh -* pr -* unlock)",
+                "Bash(gh -* pr -* unlock *)",
+                "Bash(gh pr update-branch:*)",
+                "Bash(gh pr -* update-branch)",
+                "Bash(gh pr -* update-branch *)",
+                "Bash(gh -* pr update-branch)",
+                "Bash(gh -* pr update-branch *)",
+                "Bash(gh -* pr -* update-branch)",
+                "Bash(gh -* pr -* update-branch *)",
+                "Bash(gh issue close:*)",
+                "Bash(gh issue -* close)",
+                "Bash(gh issue -* close *)",
+                "Bash(gh -* issue close)",
+                "Bash(gh -* issue close *)",
+                "Bash(gh -* issue -* close)",
+                "Bash(gh -* issue -* close *)",
+                "Bash(gh issue comment:*)",
+                "Bash(gh issue -* comment)",
+                "Bash(gh issue -* comment *)",
+                "Bash(gh -* issue comment)",
+                "Bash(gh -* issue comment *)",
+                "Bash(gh -* issue -* comment)",
+                "Bash(gh -* issue -* comment *)",
+                "Bash(gh issue create:*)",
+                "Bash(gh issue -* create)",
+                "Bash(gh issue -* create *)",
+                "Bash(gh -* issue create)",
+                "Bash(gh -* issue create *)",
+                "Bash(gh -* issue -* create)",
+                "Bash(gh -* issue -* create *)",
+                "Bash(gh issue new:*)",
+                "Bash(gh issue -* new)",
+                "Bash(gh issue -* new *)",
+                "Bash(gh -* issue new)",
+                "Bash(gh -* issue new *)",
+                "Bash(gh -* issue -* new)",
+                "Bash(gh -* issue -* new *)",
+                "Bash(gh issue delete:*)",
+                "Bash(gh issue -* delete)",
+                "Bash(gh issue -* delete *)",
+                "Bash(gh -* issue delete)",
+                "Bash(gh -* issue delete *)",
+                "Bash(gh -* issue -* delete)",
+                "Bash(gh -* issue -* delete *)",
+                "Bash(gh issue develop:*)",
+                "Bash(gh issue -* develop)",
+                "Bash(gh issue -* develop *)",
+                "Bash(gh -* issue develop)",
+                "Bash(gh -* issue develop *)",
+                "Bash(gh -* issue -* develop)",
+                "Bash(gh -* issue -* develop *)",
+                "Bash(gh issue edit:*)",
+                "Bash(gh issue -* edit)",
+                "Bash(gh issue -* edit *)",
+                "Bash(gh -* issue edit)",
+                "Bash(gh -* issue edit *)",
+                "Bash(gh -* issue -* edit)",
+                "Bash(gh -* issue -* edit *)",
+                "Bash(gh issue lock:*)",
+                "Bash(gh issue -* lock)",
+                "Bash(gh issue -* lock *)",
+                "Bash(gh -* issue lock)",
+                "Bash(gh -* issue lock *)",
+                "Bash(gh -* issue -* lock)",
+                "Bash(gh -* issue -* lock *)",
+                "Bash(gh issue pin:*)",
+                "Bash(gh issue -* pin)",
+                "Bash(gh issue -* pin *)",
+                "Bash(gh -* issue pin)",
+                "Bash(gh -* issue pin *)",
+                "Bash(gh -* issue -* pin)",
+                "Bash(gh -* issue -* pin *)",
+                "Bash(gh issue reopen:*)",
+                "Bash(gh issue -* reopen)",
+                "Bash(gh issue -* reopen *)",
+                "Bash(gh -* issue reopen)",
+                "Bash(gh -* issue reopen *)",
+                "Bash(gh -* issue -* reopen)",
+                "Bash(gh -* issue -* reopen *)",
+                "Bash(gh issue transfer:*)",
+                "Bash(gh issue -* transfer)",
+                "Bash(gh issue -* transfer *)",
+                "Bash(gh -* issue transfer)",
+                "Bash(gh -* issue transfer *)",
+                "Bash(gh -* issue -* transfer)",
+                "Bash(gh -* issue -* transfer *)",
+                "Bash(gh issue unlock:*)",
+                "Bash(gh issue -* unlock)",
+                "Bash(gh issue -* unlock *)",
+                "Bash(gh -* issue unlock)",
+                "Bash(gh -* issue unlock *)",
+                "Bash(gh -* issue -* unlock)",
+                "Bash(gh -* issue -* unlock *)",
+                "Bash(gh issue unpin:*)",
+                "Bash(gh issue -* unpin)",
+                "Bash(gh issue -* unpin *)",
+                "Bash(gh -* issue unpin)",
+                "Bash(gh -* issue unpin *)",
+                "Bash(gh -* issue -* unpin)",
+                "Bash(gh -* issue -* unpin *)",
+                "Bash(gh issue artifact create:*)",
+                "Bash(gh issue artifact -* create)",
+                "Bash(gh issue artifact -* create *)",
+                "Bash(gh issue -* artifact create)",
+                "Bash(gh issue -* artifact create *)",
+                "Bash(gh issue -* artifact -* create)",
+                "Bash(gh issue -* artifact -* create *)",
+                "Bash(gh -* issue artifact create)",
+                "Bash(gh -* issue artifact create *)",
+                "Bash(gh -* issue artifact -* create)",
+                "Bash(gh -* issue artifact -* create *)",
+                "Bash(gh -* issue -* artifact create)",
+                "Bash(gh -* issue -* artifact create *)",
+                "Bash(gh -* issue -* artifact -* create)",
+                "Bash(gh -* issue -* artifact -* create *)",
+                "Bash(gh issue artifact new:*)",
+                "Bash(gh issue artifact -* new)",
+                "Bash(gh issue artifact -* new *)",
+                "Bash(gh issue -* artifact new)",
+                "Bash(gh issue -* artifact new *)",
+                "Bash(gh issue -* artifact -* new)",
+                "Bash(gh issue -* artifact -* new *)",
+                "Bash(gh -* issue artifact new)",
+                "Bash(gh -* issue artifact new *)",
+                "Bash(gh -* issue artifact -* new)",
+                "Bash(gh -* issue artifact -* new *)",
+                "Bash(gh -* issue -* artifact new)",
+                "Bash(gh -* issue -* artifact new *)",
+                "Bash(gh -* issue -* artifact -* new)",
+                "Bash(gh -* issue -* artifact -* new *)",
+                "Bash(gh issue artifact delete:*)",
+                "Bash(gh issue artifact -* delete)",
+                "Bash(gh issue artifact -* delete *)",
+                "Bash(gh issue -* artifact delete)",
+                "Bash(gh issue -* artifact delete *)",
+                "Bash(gh issue -* artifact -* delete)",
+                "Bash(gh issue -* artifact -* delete *)",
+                "Bash(gh -* issue artifact delete)",
+                "Bash(gh -* issue artifact delete *)",
+                "Bash(gh -* issue artifact -* delete)",
+                "Bash(gh -* issue artifact -* delete *)",
+                "Bash(gh -* issue -* artifact delete)",
+                "Bash(gh -* issue -* artifact delete *)",
+                "Bash(gh -* issue -* artifact -* delete)",
+                "Bash(gh -* issue -* artifact -* delete *)",
+                "Bash(gh issue artifact edit:*)",
+                "Bash(gh issue artifact -* edit)",
+                "Bash(gh issue artifact -* edit *)",
+                "Bash(gh issue -* artifact edit)",
+                "Bash(gh issue -* artifact edit *)",
+                "Bash(gh issue -* artifact -* edit)",
+                "Bash(gh issue -* artifact -* edit *)",
+                "Bash(gh -* issue artifact edit)",
+                "Bash(gh -* issue artifact edit *)",
+                "Bash(gh -* issue artifact -* edit)",
+                "Bash(gh -* issue artifact -* edit *)",
+                "Bash(gh -* issue -* artifact edit)",
+                "Bash(gh -* issue -* artifact edit *)",
+                "Bash(gh -* issue -* artifact -* edit)",
+                "Bash(gh -* issue -* artifact -* edit *)",
+                "Bash(gh workflow disable:*)",
+                "Bash(gh workflow -* disable)",
+                "Bash(gh workflow -* disable *)",
+                "Bash(gh -* workflow disable)",
+                "Bash(gh -* workflow disable *)",
+                "Bash(gh -* workflow -* disable)",
+                "Bash(gh -* workflow -* disable *)",
+                "Bash(gh workflow enable:*)",
+                "Bash(gh workflow -* enable)",
+                "Bash(gh workflow -* enable *)",
+                "Bash(gh -* workflow enable)",
+                "Bash(gh -* workflow enable *)",
+                "Bash(gh -* workflow -* enable)",
+                "Bash(gh -* workflow -* enable *)",
+                "Bash(gh workflow run:*)",
+                "Bash(gh workflow -* run)",
+                "Bash(gh workflow -* run *)",
+                "Bash(gh -* workflow run)",
+                "Bash(gh -* workflow run *)",
+                "Bash(gh -* workflow -* run)",
+                "Bash(gh -* workflow -* run *)",
+                "Bash(gh run cancel:*)",
+                "Bash(gh run -* cancel)",
+                "Bash(gh run -* cancel *)",
+                "Bash(gh -* run cancel)",
+                "Bash(gh -* run cancel *)",
+                "Bash(gh -* run -* cancel)",
+                "Bash(gh -* run -* cancel *)",
+                "Bash(gh run delete:*)",
+                "Bash(gh run -* delete)",
+                "Bash(gh run -* delete *)",
+                "Bash(gh -* run delete)",
+                "Bash(gh -* run delete *)",
+                "Bash(gh -* run -* delete)",
+                "Bash(gh -* run -* delete *)",
+                "Bash(gh run rerun:*)",
+                "Bash(gh run -* rerun)",
+                "Bash(gh run -* rerun *)",
+                "Bash(gh -* run rerun)",
+                "Bash(gh -* run rerun *)",
+                "Bash(gh -* run -* rerun)",
+                "Bash(gh -* run -* rerun *)"
+              ]
+            },
+            "env": {
+              "CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS": "0",
+              "CLAUDE_CODE_ENABLE_TELEMETRY": "1",
+              "OTEL_LOGS_EXPORTER": "otlp",
+              "OTEL_LOGS_EXPORT_INTERVAL": "1000",
+              "OTEL_METRICS_EXPORTER": "otlp",
+              "OTEL_EXPORTER_OTLP_PROTOCOL": "http/json",
+              "OTEL_EXPORTER_OTLP_ENDPOINT": "http://127.0.0.1:47311/api/v1/factory/otlp",
+              "OTEL_EXPORTER_OTLP_LOGS_PROTOCOL": "http/json",
+              "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT": "http://127.0.0.1:47311/api/v1/factory/otlp/v1/logs",
+              "OTEL_EXPORTER_OTLP_LOGS_HEADERS": "Authorization=Bearer ttttttttttttttttttttttttttttttttttttttttttt",
+              "OTEL_EXPORTER_OTLP_METRICS_PROTOCOL": "http/json",
+              "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT": "http://127.0.0.1:47311/api/v1/factory/otlp/v1/metrics",
+              "OTEL_EXPORTER_OTLP_METRICS_HEADERS": "Authorization=Bearer ttttttttttttttttttttttttttttttttttttttttttt",
+              "OTEL_LOG_MANAGED_SETTINGS": "1"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "shape": "claude_resume",
+      "memoryFolder": "none",
+      "result": "launched",
+      "writes": [
+        {
+          "kind": "rewrite",
+          "settings": {
+            "hooks": {
+              "SessionStart": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "UserPromptSubmit": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "PreToolUse": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 2
+                    }
+                  ]
+                }
+              ],
+              "PermissionRequest": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 86400,
+                      "statusMessage": "Waiting for an answer here or in Cowork"
+                    }
+                  ]
+                }
+              ],
+              "PermissionDenied": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 2
+                    }
+                  ]
+                }
+              ],
+              "PostToolUse": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "PostToolUseFailure": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "Notification": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "Stop": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "StopFailure": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "Interrupt": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "SubagentStart": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "SubagentStop": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "PreCompact": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "PostCompact": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "SessionEnd": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 1.5
+                    }
+                  ]
+                }
+              ],
+              "Elicitation": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "PostModelSwitch": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ]
+            },
+            "permissions": {
+              "allow": [
+                "mcp__cowork__*"
+              ],
+              "ask": [
+                "mcp__cowork__pr_create_draft",
+                "mcp__cowork__linear_issue_create",
+                "mcp__claude_ai_Linear__*",
+                "mcp__claude_ai_GitHub__*",
+                "Bash(git push:*)",
+                "Bash(git -* push)",
+                "Bash(git -* push *)",
+                "Bash(gh api:*)",
+                "Bash(gh -* api)",
+                "Bash(gh -* api *)",
+                "Bash(gh repo:*)",
+                "Bash(gh -* repo)",
+                "Bash(gh -* repo *)",
+                "Bash(gh release:*)",
+                "Bash(gh -* release)",
+                "Bash(gh -* release *)",
+                "Bash(gh label:*)",
+                "Bash(gh -* label)",
+                "Bash(gh -* label *)",
+                "Bash(gh secret:*)",
+                "Bash(gh -* secret)",
+                "Bash(gh -* secret *)",
+                "Bash(gh variable:*)",
+                "Bash(gh -* variable)",
+                "Bash(gh -* variable *)",
+                "Bash(gh gist:*)",
+                "Bash(gh -* gist)",
+                "Bash(gh -* gist *)",
+                "Bash(gh project:*)",
+                "Bash(gh -* project)",
+                "Bash(gh -* project *)",
+                "Bash(gh codespace:*)",
+                "Bash(gh -* codespace)",
+                "Bash(gh -* codespace *)",
+                "Bash(gh cs:*)",
+                "Bash(gh -* cs)",
+                "Bash(gh -* cs *)",
+                "Bash(gh ssh-key:*)",
+                "Bash(gh -* ssh-key)",
+                "Bash(gh -* ssh-key *)",
+                "Bash(gh gpg-key:*)",
+                "Bash(gh -* gpg-key)",
+                "Bash(gh -* gpg-key *)",
+                "Bash(gh cache:*)",
+                "Bash(gh -* cache)",
+                "Bash(gh -* cache *)",
+                "Bash(gh extension:*)",
+                "Bash(gh -* extension)",
+                "Bash(gh -* extension *)",
+                "Bash(gh extensions:*)",
+                "Bash(gh -* extensions)",
+                "Bash(gh -* extensions *)",
+                "Bash(gh ext:*)",
+                "Bash(gh -* ext)",
+                "Bash(gh -* ext *)",
+                "Bash(gh discussion:*)",
+                "Bash(gh -* discussion)",
+                "Bash(gh -* discussion *)",
+                "Bash(gh agent-task:*)",
+                "Bash(gh -* agent-task)",
+                "Bash(gh -* agent-task *)",
+                "Bash(gh agent-tasks:*)",
+                "Bash(gh -* agent-tasks)",
+                "Bash(gh -* agent-tasks *)",
+                "Bash(gh agent:*)",
+                "Bash(gh -* agent)",
+                "Bash(gh -* agent *)",
+                "Bash(gh agents:*)",
+                "Bash(gh -* agents)",
+                "Bash(gh -* agents *)",
+                "Bash(gh skill:*)",
+                "Bash(gh -* skill)",
+                "Bash(gh -* skill *)",
+                "Bash(gh skills:*)",
+                "Bash(gh -* skills)",
+                "Bash(gh -* skills *)",
+                "Bash(gh alias:*)",
+                "Bash(gh -* alias)",
+                "Bash(gh -* alias *)",
+                "Bash(gh copilot:*)",
+                "Bash(gh -* copilot)",
+                "Bash(gh -* copilot *)",
+                "Bash(gh auth:*)",
+                "Bash(gh -* auth)",
+                "Bash(gh -* auth *)",
+                "Bash(gh pr close:*)",
+                "Bash(gh pr -* close)",
+                "Bash(gh pr -* close *)",
+                "Bash(gh -* pr close)",
+                "Bash(gh -* pr close *)",
+                "Bash(gh -* pr -* close)",
+                "Bash(gh -* pr -* close *)",
+                "Bash(gh pr comment:*)",
+                "Bash(gh pr -* comment)",
+                "Bash(gh pr -* comment *)",
+                "Bash(gh -* pr comment)",
+                "Bash(gh -* pr comment *)",
+                "Bash(gh -* pr -* comment)",
+                "Bash(gh -* pr -* comment *)",
+                "Bash(gh pr create:*)",
+                "Bash(gh pr -* create)",
+                "Bash(gh pr -* create *)",
+                "Bash(gh -* pr create)",
+                "Bash(gh -* pr create *)",
+                "Bash(gh -* pr -* create)",
+                "Bash(gh -* pr -* create *)",
+                "Bash(gh pr new:*)",
+                "Bash(gh pr -* new)",
+                "Bash(gh pr -* new *)",
+                "Bash(gh -* pr new)",
+                "Bash(gh -* pr new *)",
+                "Bash(gh -* pr -* new)",
+                "Bash(gh -* pr -* new *)",
+                "Bash(gh pr edit:*)",
+                "Bash(gh pr -* edit)",
+                "Bash(gh pr -* edit *)",
+                "Bash(gh -* pr edit)",
+                "Bash(gh -* pr edit *)",
+                "Bash(gh -* pr -* edit)",
+                "Bash(gh -* pr -* edit *)",
+                "Bash(gh pr lock:*)",
+                "Bash(gh pr -* lock)",
+                "Bash(gh pr -* lock *)",
+                "Bash(gh -* pr lock)",
+                "Bash(gh -* pr lock *)",
+                "Bash(gh -* pr -* lock)",
+                "Bash(gh -* pr -* lock *)",
+                "Bash(gh pr merge:*)",
+                "Bash(gh pr -* merge)",
+                "Bash(gh pr -* merge *)",
+                "Bash(gh -* pr merge)",
+                "Bash(gh -* pr merge *)",
+                "Bash(gh -* pr -* merge)",
+                "Bash(gh -* pr -* merge *)",
+                "Bash(gh pr ready:*)",
+                "Bash(gh pr -* ready)",
+                "Bash(gh pr -* ready *)",
+                "Bash(gh -* pr ready)",
+                "Bash(gh -* pr ready *)",
+                "Bash(gh -* pr -* ready)",
+                "Bash(gh -* pr -* ready *)",
+                "Bash(gh pr reopen:*)",
+                "Bash(gh pr -* reopen)",
+                "Bash(gh pr -* reopen *)",
+                "Bash(gh -* pr reopen)",
+                "Bash(gh -* pr reopen *)",
+                "Bash(gh -* pr -* reopen)",
+                "Bash(gh -* pr -* reopen *)",
+                "Bash(gh pr revert:*)",
+                "Bash(gh pr -* revert)",
+                "Bash(gh pr -* revert *)",
+                "Bash(gh -* pr revert)",
+                "Bash(gh -* pr revert *)",
+                "Bash(gh -* pr -* revert)",
+                "Bash(gh -* pr -* revert *)",
+                "Bash(gh pr review:*)",
+                "Bash(gh pr -* review)",
+                "Bash(gh pr -* review *)",
+                "Bash(gh -* pr review)",
+                "Bash(gh -* pr review *)",
+                "Bash(gh -* pr -* review)",
+                "Bash(gh -* pr -* review *)",
+                "Bash(gh pr unlock:*)",
+                "Bash(gh pr -* unlock)",
+                "Bash(gh pr -* unlock *)",
+                "Bash(gh -* pr unlock)",
+                "Bash(gh -* pr unlock *)",
+                "Bash(gh -* pr -* unlock)",
+                "Bash(gh -* pr -* unlock *)",
+                "Bash(gh pr update-branch:*)",
+                "Bash(gh pr -* update-branch)",
+                "Bash(gh pr -* update-branch *)",
+                "Bash(gh -* pr update-branch)",
+                "Bash(gh -* pr update-branch *)",
+                "Bash(gh -* pr -* update-branch)",
+                "Bash(gh -* pr -* update-branch *)",
+                "Bash(gh issue close:*)",
+                "Bash(gh issue -* close)",
+                "Bash(gh issue -* close *)",
+                "Bash(gh -* issue close)",
+                "Bash(gh -* issue close *)",
+                "Bash(gh -* issue -* close)",
+                "Bash(gh -* issue -* close *)",
+                "Bash(gh issue comment:*)",
+                "Bash(gh issue -* comment)",
+                "Bash(gh issue -* comment *)",
+                "Bash(gh -* issue comment)",
+                "Bash(gh -* issue comment *)",
+                "Bash(gh -* issue -* comment)",
+                "Bash(gh -* issue -* comment *)",
+                "Bash(gh issue create:*)",
+                "Bash(gh issue -* create)",
+                "Bash(gh issue -* create *)",
+                "Bash(gh -* issue create)",
+                "Bash(gh -* issue create *)",
+                "Bash(gh -* issue -* create)",
+                "Bash(gh -* issue -* create *)",
+                "Bash(gh issue new:*)",
+                "Bash(gh issue -* new)",
+                "Bash(gh issue -* new *)",
+                "Bash(gh -* issue new)",
+                "Bash(gh -* issue new *)",
+                "Bash(gh -* issue -* new)",
+                "Bash(gh -* issue -* new *)",
+                "Bash(gh issue delete:*)",
+                "Bash(gh issue -* delete)",
+                "Bash(gh issue -* delete *)",
+                "Bash(gh -* issue delete)",
+                "Bash(gh -* issue delete *)",
+                "Bash(gh -* issue -* delete)",
+                "Bash(gh -* issue -* delete *)",
+                "Bash(gh issue develop:*)",
+                "Bash(gh issue -* develop)",
+                "Bash(gh issue -* develop *)",
+                "Bash(gh -* issue develop)",
+                "Bash(gh -* issue develop *)",
+                "Bash(gh -* issue -* develop)",
+                "Bash(gh -* issue -* develop *)",
+                "Bash(gh issue edit:*)",
+                "Bash(gh issue -* edit)",
+                "Bash(gh issue -* edit *)",
+                "Bash(gh -* issue edit)",
+                "Bash(gh -* issue edit *)",
+                "Bash(gh -* issue -* edit)",
+                "Bash(gh -* issue -* edit *)",
+                "Bash(gh issue lock:*)",
+                "Bash(gh issue -* lock)",
+                "Bash(gh issue -* lock *)",
+                "Bash(gh -* issue lock)",
+                "Bash(gh -* issue lock *)",
+                "Bash(gh -* issue -* lock)",
+                "Bash(gh -* issue -* lock *)",
+                "Bash(gh issue pin:*)",
+                "Bash(gh issue -* pin)",
+                "Bash(gh issue -* pin *)",
+                "Bash(gh -* issue pin)",
+                "Bash(gh -* issue pin *)",
+                "Bash(gh -* issue -* pin)",
+                "Bash(gh -* issue -* pin *)",
+                "Bash(gh issue reopen:*)",
+                "Bash(gh issue -* reopen)",
+                "Bash(gh issue -* reopen *)",
+                "Bash(gh -* issue reopen)",
+                "Bash(gh -* issue reopen *)",
+                "Bash(gh -* issue -* reopen)",
+                "Bash(gh -* issue -* reopen *)",
+                "Bash(gh issue transfer:*)",
+                "Bash(gh issue -* transfer)",
+                "Bash(gh issue -* transfer *)",
+                "Bash(gh -* issue transfer)",
+                "Bash(gh -* issue transfer *)",
+                "Bash(gh -* issue -* transfer)",
+                "Bash(gh -* issue -* transfer *)",
+                "Bash(gh issue unlock:*)",
+                "Bash(gh issue -* unlock)",
+                "Bash(gh issue -* unlock *)",
+                "Bash(gh -* issue unlock)",
+                "Bash(gh -* issue unlock *)",
+                "Bash(gh -* issue -* unlock)",
+                "Bash(gh -* issue -* unlock *)",
+                "Bash(gh issue unpin:*)",
+                "Bash(gh issue -* unpin)",
+                "Bash(gh issue -* unpin *)",
+                "Bash(gh -* issue unpin)",
+                "Bash(gh -* issue unpin *)",
+                "Bash(gh -* issue -* unpin)",
+                "Bash(gh -* issue -* unpin *)",
+                "Bash(gh issue artifact create:*)",
+                "Bash(gh issue artifact -* create)",
+                "Bash(gh issue artifact -* create *)",
+                "Bash(gh issue -* artifact create)",
+                "Bash(gh issue -* artifact create *)",
+                "Bash(gh issue -* artifact -* create)",
+                "Bash(gh issue -* artifact -* create *)",
+                "Bash(gh -* issue artifact create)",
+                "Bash(gh -* issue artifact create *)",
+                "Bash(gh -* issue artifact -* create)",
+                "Bash(gh -* issue artifact -* create *)",
+                "Bash(gh -* issue -* artifact create)",
+                "Bash(gh -* issue -* artifact create *)",
+                "Bash(gh -* issue -* artifact -* create)",
+                "Bash(gh -* issue -* artifact -* create *)",
+                "Bash(gh issue artifact new:*)",
+                "Bash(gh issue artifact -* new)",
+                "Bash(gh issue artifact -* new *)",
+                "Bash(gh issue -* artifact new)",
+                "Bash(gh issue -* artifact new *)",
+                "Bash(gh issue -* artifact -* new)",
+                "Bash(gh issue -* artifact -* new *)",
+                "Bash(gh -* issue artifact new)",
+                "Bash(gh -* issue artifact new *)",
+                "Bash(gh -* issue artifact -* new)",
+                "Bash(gh -* issue artifact -* new *)",
+                "Bash(gh -* issue -* artifact new)",
+                "Bash(gh -* issue -* artifact new *)",
+                "Bash(gh -* issue -* artifact -* new)",
+                "Bash(gh -* issue -* artifact -* new *)",
+                "Bash(gh issue artifact delete:*)",
+                "Bash(gh issue artifact -* delete)",
+                "Bash(gh issue artifact -* delete *)",
+                "Bash(gh issue -* artifact delete)",
+                "Bash(gh issue -* artifact delete *)",
+                "Bash(gh issue -* artifact -* delete)",
+                "Bash(gh issue -* artifact -* delete *)",
+                "Bash(gh -* issue artifact delete)",
+                "Bash(gh -* issue artifact delete *)",
+                "Bash(gh -* issue artifact -* delete)",
+                "Bash(gh -* issue artifact -* delete *)",
+                "Bash(gh -* issue -* artifact delete)",
+                "Bash(gh -* issue -* artifact delete *)",
+                "Bash(gh -* issue -* artifact -* delete)",
+                "Bash(gh -* issue -* artifact -* delete *)",
+                "Bash(gh issue artifact edit:*)",
+                "Bash(gh issue artifact -* edit)",
+                "Bash(gh issue artifact -* edit *)",
+                "Bash(gh issue -* artifact edit)",
+                "Bash(gh issue -* artifact edit *)",
+                "Bash(gh issue -* artifact -* edit)",
+                "Bash(gh issue -* artifact -* edit *)",
+                "Bash(gh -* issue artifact edit)",
+                "Bash(gh -* issue artifact edit *)",
+                "Bash(gh -* issue artifact -* edit)",
+                "Bash(gh -* issue artifact -* edit *)",
+                "Bash(gh -* issue -* artifact edit)",
+                "Bash(gh -* issue -* artifact edit *)",
+                "Bash(gh -* issue -* artifact -* edit)",
+                "Bash(gh -* issue -* artifact -* edit *)",
+                "Bash(gh workflow disable:*)",
+                "Bash(gh workflow -* disable)",
+                "Bash(gh workflow -* disable *)",
+                "Bash(gh -* workflow disable)",
+                "Bash(gh -* workflow disable *)",
+                "Bash(gh -* workflow -* disable)",
+                "Bash(gh -* workflow -* disable *)",
+                "Bash(gh workflow enable:*)",
+                "Bash(gh workflow -* enable)",
+                "Bash(gh workflow -* enable *)",
+                "Bash(gh -* workflow enable)",
+                "Bash(gh -* workflow enable *)",
+                "Bash(gh -* workflow -* enable)",
+                "Bash(gh -* workflow -* enable *)",
+                "Bash(gh workflow run:*)",
+                "Bash(gh workflow -* run)",
+                "Bash(gh workflow -* run *)",
+                "Bash(gh -* workflow run)",
+                "Bash(gh -* workflow run *)",
+                "Bash(gh -* workflow -* run)",
+                "Bash(gh -* workflow -* run *)",
+                "Bash(gh run cancel:*)",
+                "Bash(gh run -* cancel)",
+                "Bash(gh run -* cancel *)",
+                "Bash(gh -* run cancel)",
+                "Bash(gh -* run cancel *)",
+                "Bash(gh -* run -* cancel)",
+                "Bash(gh -* run -* cancel *)",
+                "Bash(gh run delete:*)",
+                "Bash(gh run -* delete)",
+                "Bash(gh run -* delete *)",
+                "Bash(gh -* run delete)",
+                "Bash(gh -* run delete *)",
+                "Bash(gh -* run -* delete)",
+                "Bash(gh -* run -* delete *)",
+                "Bash(gh run rerun:*)",
+                "Bash(gh run -* rerun)",
+                "Bash(gh run -* rerun *)",
+                "Bash(gh -* run rerun)",
+                "Bash(gh -* run rerun *)",
+                "Bash(gh -* run -* rerun)",
+                "Bash(gh -* run -* rerun *)"
+              ]
+            },
+            "env": {
+              "CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS": "0",
+              "CLAUDE_CODE_ENABLE_TELEMETRY": "1",
+              "OTEL_LOGS_EXPORTER": "otlp",
+              "OTEL_LOGS_EXPORT_INTERVAL": "1000",
+              "OTEL_METRICS_EXPORTER": "otlp",
+              "OTEL_EXPORTER_OTLP_PROTOCOL": "http/json",
+              "OTEL_EXPORTER_OTLP_ENDPOINT": "http://127.0.0.1:47311/api/v1/factory/otlp",
+              "OTEL_EXPORTER_OTLP_LOGS_PROTOCOL": "http/json",
+              "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT": "http://127.0.0.1:47311/api/v1/factory/otlp/v1/logs",
+              "OTEL_EXPORTER_OTLP_LOGS_HEADERS": "Authorization=Bearer ttttttttttttttttttttttttttttttttttttttttttt",
+              "OTEL_EXPORTER_OTLP_METRICS_PROTOCOL": "http/json",
+              "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT": "http://127.0.0.1:47311/api/v1/factory/otlp/v1/metrics",
+              "OTEL_EXPORTER_OTLP_METRICS_HEADERS": "Authorization=Bearer ttttttttttttttttttttttttttttttttttttttttttt",
+              "OTEL_LOG_MANAGED_SETTINGS": "1"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "shape": "claude_resume",
+      "memoryFolder": "folder",
+      "result": "launched",
+      "writes": [
+        {
+          "kind": "rewrite",
+          "settings": {
+            "hooks": {
+              "SessionStart": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "UserPromptSubmit": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "PreToolUse": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 2
+                    }
+                  ]
+                }
+              ],
+              "PermissionRequest": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 86400,
+                      "statusMessage": "Waiting for an answer here or in Cowork"
+                    }
+                  ]
+                }
+              ],
+              "PermissionDenied": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 2
+                    }
+                  ]
+                }
+              ],
+              "PostToolUse": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "PostToolUseFailure": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "Notification": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "Stop": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "StopFailure": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "Interrupt": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "SubagentStart": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "SubagentStop": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "PreCompact": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "PostCompact": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "SessionEnd": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 1.5
+                    }
+                  ]
+                }
+              ],
+              "Elicitation": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "PostModelSwitch": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ]
+            },
+            "permissions": {
+              "allow": [
+                "mcp__cowork__*"
+              ],
+              "ask": [
+                "mcp__cowork__pr_create_draft",
+                "mcp__cowork__linear_issue_create",
+                "mcp__claude_ai_Linear__*",
+                "mcp__claude_ai_GitHub__*",
+                "Bash(git push:*)",
+                "Bash(git -* push)",
+                "Bash(git -* push *)",
+                "Bash(gh api:*)",
+                "Bash(gh -* api)",
+                "Bash(gh -* api *)",
+                "Bash(gh repo:*)",
+                "Bash(gh -* repo)",
+                "Bash(gh -* repo *)",
+                "Bash(gh release:*)",
+                "Bash(gh -* release)",
+                "Bash(gh -* release *)",
+                "Bash(gh label:*)",
+                "Bash(gh -* label)",
+                "Bash(gh -* label *)",
+                "Bash(gh secret:*)",
+                "Bash(gh -* secret)",
+                "Bash(gh -* secret *)",
+                "Bash(gh variable:*)",
+                "Bash(gh -* variable)",
+                "Bash(gh -* variable *)",
+                "Bash(gh gist:*)",
+                "Bash(gh -* gist)",
+                "Bash(gh -* gist *)",
+                "Bash(gh project:*)",
+                "Bash(gh -* project)",
+                "Bash(gh -* project *)",
+                "Bash(gh codespace:*)",
+                "Bash(gh -* codespace)",
+                "Bash(gh -* codespace *)",
+                "Bash(gh cs:*)",
+                "Bash(gh -* cs)",
+                "Bash(gh -* cs *)",
+                "Bash(gh ssh-key:*)",
+                "Bash(gh -* ssh-key)",
+                "Bash(gh -* ssh-key *)",
+                "Bash(gh gpg-key:*)",
+                "Bash(gh -* gpg-key)",
+                "Bash(gh -* gpg-key *)",
+                "Bash(gh cache:*)",
+                "Bash(gh -* cache)",
+                "Bash(gh -* cache *)",
+                "Bash(gh extension:*)",
+                "Bash(gh -* extension)",
+                "Bash(gh -* extension *)",
+                "Bash(gh extensions:*)",
+                "Bash(gh -* extensions)",
+                "Bash(gh -* extensions *)",
+                "Bash(gh ext:*)",
+                "Bash(gh -* ext)",
+                "Bash(gh -* ext *)",
+                "Bash(gh discussion:*)",
+                "Bash(gh -* discussion)",
+                "Bash(gh -* discussion *)",
+                "Bash(gh agent-task:*)",
+                "Bash(gh -* agent-task)",
+                "Bash(gh -* agent-task *)",
+                "Bash(gh agent-tasks:*)",
+                "Bash(gh -* agent-tasks)",
+                "Bash(gh -* agent-tasks *)",
+                "Bash(gh agent:*)",
+                "Bash(gh -* agent)",
+                "Bash(gh -* agent *)",
+                "Bash(gh agents:*)",
+                "Bash(gh -* agents)",
+                "Bash(gh -* agents *)",
+                "Bash(gh skill:*)",
+                "Bash(gh -* skill)",
+                "Bash(gh -* skill *)",
+                "Bash(gh skills:*)",
+                "Bash(gh -* skills)",
+                "Bash(gh -* skills *)",
+                "Bash(gh alias:*)",
+                "Bash(gh -* alias)",
+                "Bash(gh -* alias *)",
+                "Bash(gh copilot:*)",
+                "Bash(gh -* copilot)",
+                "Bash(gh -* copilot *)",
+                "Bash(gh auth:*)",
+                "Bash(gh -* auth)",
+                "Bash(gh -* auth *)",
+                "Bash(gh pr close:*)",
+                "Bash(gh pr -* close)",
+                "Bash(gh pr -* close *)",
+                "Bash(gh -* pr close)",
+                "Bash(gh -* pr close *)",
+                "Bash(gh -* pr -* close)",
+                "Bash(gh -* pr -* close *)",
+                "Bash(gh pr comment:*)",
+                "Bash(gh pr -* comment)",
+                "Bash(gh pr -* comment *)",
+                "Bash(gh -* pr comment)",
+                "Bash(gh -* pr comment *)",
+                "Bash(gh -* pr -* comment)",
+                "Bash(gh -* pr -* comment *)",
+                "Bash(gh pr create:*)",
+                "Bash(gh pr -* create)",
+                "Bash(gh pr -* create *)",
+                "Bash(gh -* pr create)",
+                "Bash(gh -* pr create *)",
+                "Bash(gh -* pr -* create)",
+                "Bash(gh -* pr -* create *)",
+                "Bash(gh pr new:*)",
+                "Bash(gh pr -* new)",
+                "Bash(gh pr -* new *)",
+                "Bash(gh -* pr new)",
+                "Bash(gh -* pr new *)",
+                "Bash(gh -* pr -* new)",
+                "Bash(gh -* pr -* new *)",
+                "Bash(gh pr edit:*)",
+                "Bash(gh pr -* edit)",
+                "Bash(gh pr -* edit *)",
+                "Bash(gh -* pr edit)",
+                "Bash(gh -* pr edit *)",
+                "Bash(gh -* pr -* edit)",
+                "Bash(gh -* pr -* edit *)",
+                "Bash(gh pr lock:*)",
+                "Bash(gh pr -* lock)",
+                "Bash(gh pr -* lock *)",
+                "Bash(gh -* pr lock)",
+                "Bash(gh -* pr lock *)",
+                "Bash(gh -* pr -* lock)",
+                "Bash(gh -* pr -* lock *)",
+                "Bash(gh pr merge:*)",
+                "Bash(gh pr -* merge)",
+                "Bash(gh pr -* merge *)",
+                "Bash(gh -* pr merge)",
+                "Bash(gh -* pr merge *)",
+                "Bash(gh -* pr -* merge)",
+                "Bash(gh -* pr -* merge *)",
+                "Bash(gh pr ready:*)",
+                "Bash(gh pr -* ready)",
+                "Bash(gh pr -* ready *)",
+                "Bash(gh -* pr ready)",
+                "Bash(gh -* pr ready *)",
+                "Bash(gh -* pr -* ready)",
+                "Bash(gh -* pr -* ready *)",
+                "Bash(gh pr reopen:*)",
+                "Bash(gh pr -* reopen)",
+                "Bash(gh pr -* reopen *)",
+                "Bash(gh -* pr reopen)",
+                "Bash(gh -* pr reopen *)",
+                "Bash(gh -* pr -* reopen)",
+                "Bash(gh -* pr -* reopen *)",
+                "Bash(gh pr revert:*)",
+                "Bash(gh pr -* revert)",
+                "Bash(gh pr -* revert *)",
+                "Bash(gh -* pr revert)",
+                "Bash(gh -* pr revert *)",
+                "Bash(gh -* pr -* revert)",
+                "Bash(gh -* pr -* revert *)",
+                "Bash(gh pr review:*)",
+                "Bash(gh pr -* review)",
+                "Bash(gh pr -* review *)",
+                "Bash(gh -* pr review)",
+                "Bash(gh -* pr review *)",
+                "Bash(gh -* pr -* review)",
+                "Bash(gh -* pr -* review *)",
+                "Bash(gh pr unlock:*)",
+                "Bash(gh pr -* unlock)",
+                "Bash(gh pr -* unlock *)",
+                "Bash(gh -* pr unlock)",
+                "Bash(gh -* pr unlock *)",
+                "Bash(gh -* pr -* unlock)",
+                "Bash(gh -* pr -* unlock *)",
+                "Bash(gh pr update-branch:*)",
+                "Bash(gh pr -* update-branch)",
+                "Bash(gh pr -* update-branch *)",
+                "Bash(gh -* pr update-branch)",
+                "Bash(gh -* pr update-branch *)",
+                "Bash(gh -* pr -* update-branch)",
+                "Bash(gh -* pr -* update-branch *)",
+                "Bash(gh issue close:*)",
+                "Bash(gh issue -* close)",
+                "Bash(gh issue -* close *)",
+                "Bash(gh -* issue close)",
+                "Bash(gh -* issue close *)",
+                "Bash(gh -* issue -* close)",
+                "Bash(gh -* issue -* close *)",
+                "Bash(gh issue comment:*)",
+                "Bash(gh issue -* comment)",
+                "Bash(gh issue -* comment *)",
+                "Bash(gh -* issue comment)",
+                "Bash(gh -* issue comment *)",
+                "Bash(gh -* issue -* comment)",
+                "Bash(gh -* issue -* comment *)",
+                "Bash(gh issue create:*)",
+                "Bash(gh issue -* create)",
+                "Bash(gh issue -* create *)",
+                "Bash(gh -* issue create)",
+                "Bash(gh -* issue create *)",
+                "Bash(gh -* issue -* create)",
+                "Bash(gh -* issue -* create *)",
+                "Bash(gh issue new:*)",
+                "Bash(gh issue -* new)",
+                "Bash(gh issue -* new *)",
+                "Bash(gh -* issue new)",
+                "Bash(gh -* issue new *)",
+                "Bash(gh -* issue -* new)",
+                "Bash(gh -* issue -* new *)",
+                "Bash(gh issue delete:*)",
+                "Bash(gh issue -* delete)",
+                "Bash(gh issue -* delete *)",
+                "Bash(gh -* issue delete)",
+                "Bash(gh -* issue delete *)",
+                "Bash(gh -* issue -* delete)",
+                "Bash(gh -* issue -* delete *)",
+                "Bash(gh issue develop:*)",
+                "Bash(gh issue -* develop)",
+                "Bash(gh issue -* develop *)",
+                "Bash(gh -* issue develop)",
+                "Bash(gh -* issue develop *)",
+                "Bash(gh -* issue -* develop)",
+                "Bash(gh -* issue -* develop *)",
+                "Bash(gh issue edit:*)",
+                "Bash(gh issue -* edit)",
+                "Bash(gh issue -* edit *)",
+                "Bash(gh -* issue edit)",
+                "Bash(gh -* issue edit *)",
+                "Bash(gh -* issue -* edit)",
+                "Bash(gh -* issue -* edit *)",
+                "Bash(gh issue lock:*)",
+                "Bash(gh issue -* lock)",
+                "Bash(gh issue -* lock *)",
+                "Bash(gh -* issue lock)",
+                "Bash(gh -* issue lock *)",
+                "Bash(gh -* issue -* lock)",
+                "Bash(gh -* issue -* lock *)",
+                "Bash(gh issue pin:*)",
+                "Bash(gh issue -* pin)",
+                "Bash(gh issue -* pin *)",
+                "Bash(gh -* issue pin)",
+                "Bash(gh -* issue pin *)",
+                "Bash(gh -* issue -* pin)",
+                "Bash(gh -* issue -* pin *)",
+                "Bash(gh issue reopen:*)",
+                "Bash(gh issue -* reopen)",
+                "Bash(gh issue -* reopen *)",
+                "Bash(gh -* issue reopen)",
+                "Bash(gh -* issue reopen *)",
+                "Bash(gh -* issue -* reopen)",
+                "Bash(gh -* issue -* reopen *)",
+                "Bash(gh issue transfer:*)",
+                "Bash(gh issue -* transfer)",
+                "Bash(gh issue -* transfer *)",
+                "Bash(gh -* issue transfer)",
+                "Bash(gh -* issue transfer *)",
+                "Bash(gh -* issue -* transfer)",
+                "Bash(gh -* issue -* transfer *)",
+                "Bash(gh issue unlock:*)",
+                "Bash(gh issue -* unlock)",
+                "Bash(gh issue -* unlock *)",
+                "Bash(gh -* issue unlock)",
+                "Bash(gh -* issue unlock *)",
+                "Bash(gh -* issue -* unlock)",
+                "Bash(gh -* issue -* unlock *)",
+                "Bash(gh issue unpin:*)",
+                "Bash(gh issue -* unpin)",
+                "Bash(gh issue -* unpin *)",
+                "Bash(gh -* issue unpin)",
+                "Bash(gh -* issue unpin *)",
+                "Bash(gh -* issue -* unpin)",
+                "Bash(gh -* issue -* unpin *)",
+                "Bash(gh issue artifact create:*)",
+                "Bash(gh issue artifact -* create)",
+                "Bash(gh issue artifact -* create *)",
+                "Bash(gh issue -* artifact create)",
+                "Bash(gh issue -* artifact create *)",
+                "Bash(gh issue -* artifact -* create)",
+                "Bash(gh issue -* artifact -* create *)",
+                "Bash(gh -* issue artifact create)",
+                "Bash(gh -* issue artifact create *)",
+                "Bash(gh -* issue artifact -* create)",
+                "Bash(gh -* issue artifact -* create *)",
+                "Bash(gh -* issue -* artifact create)",
+                "Bash(gh -* issue -* artifact create *)",
+                "Bash(gh -* issue -* artifact -* create)",
+                "Bash(gh -* issue -* artifact -* create *)",
+                "Bash(gh issue artifact new:*)",
+                "Bash(gh issue artifact -* new)",
+                "Bash(gh issue artifact -* new *)",
+                "Bash(gh issue -* artifact new)",
+                "Bash(gh issue -* artifact new *)",
+                "Bash(gh issue -* artifact -* new)",
+                "Bash(gh issue -* artifact -* new *)",
+                "Bash(gh -* issue artifact new)",
+                "Bash(gh -* issue artifact new *)",
+                "Bash(gh -* issue artifact -* new)",
+                "Bash(gh -* issue artifact -* new *)",
+                "Bash(gh -* issue -* artifact new)",
+                "Bash(gh -* issue -* artifact new *)",
+                "Bash(gh -* issue -* artifact -* new)",
+                "Bash(gh -* issue -* artifact -* new *)",
+                "Bash(gh issue artifact delete:*)",
+                "Bash(gh issue artifact -* delete)",
+                "Bash(gh issue artifact -* delete *)",
+                "Bash(gh issue -* artifact delete)",
+                "Bash(gh issue -* artifact delete *)",
+                "Bash(gh issue -* artifact -* delete)",
+                "Bash(gh issue -* artifact -* delete *)",
+                "Bash(gh -* issue artifact delete)",
+                "Bash(gh -* issue artifact delete *)",
+                "Bash(gh -* issue artifact -* delete)",
+                "Bash(gh -* issue artifact -* delete *)",
+                "Bash(gh -* issue -* artifact delete)",
+                "Bash(gh -* issue -* artifact delete *)",
+                "Bash(gh -* issue -* artifact -* delete)",
+                "Bash(gh -* issue -* artifact -* delete *)",
+                "Bash(gh issue artifact edit:*)",
+                "Bash(gh issue artifact -* edit)",
+                "Bash(gh issue artifact -* edit *)",
+                "Bash(gh issue -* artifact edit)",
+                "Bash(gh issue -* artifact edit *)",
+                "Bash(gh issue -* artifact -* edit)",
+                "Bash(gh issue -* artifact -* edit *)",
+                "Bash(gh -* issue artifact edit)",
+                "Bash(gh -* issue artifact edit *)",
+                "Bash(gh -* issue artifact -* edit)",
+                "Bash(gh -* issue artifact -* edit *)",
+                "Bash(gh -* issue -* artifact edit)",
+                "Bash(gh -* issue -* artifact edit *)",
+                "Bash(gh -* issue -* artifact -* edit)",
+                "Bash(gh -* issue -* artifact -* edit *)",
+                "Bash(gh workflow disable:*)",
+                "Bash(gh workflow -* disable)",
+                "Bash(gh workflow -* disable *)",
+                "Bash(gh -* workflow disable)",
+                "Bash(gh -* workflow disable *)",
+                "Bash(gh -* workflow -* disable)",
+                "Bash(gh -* workflow -* disable *)",
+                "Bash(gh workflow enable:*)",
+                "Bash(gh workflow -* enable)",
+                "Bash(gh workflow -* enable *)",
+                "Bash(gh -* workflow enable)",
+                "Bash(gh -* workflow enable *)",
+                "Bash(gh -* workflow -* enable)",
+                "Bash(gh -* workflow -* enable *)",
+                "Bash(gh workflow run:*)",
+                "Bash(gh workflow -* run)",
+                "Bash(gh workflow -* run *)",
+                "Bash(gh -* workflow run)",
+                "Bash(gh -* workflow run *)",
+                "Bash(gh -* workflow -* run)",
+                "Bash(gh -* workflow -* run *)",
+                "Bash(gh run cancel:*)",
+                "Bash(gh run -* cancel)",
+                "Bash(gh run -* cancel *)",
+                "Bash(gh -* run cancel)",
+                "Bash(gh -* run cancel *)",
+                "Bash(gh -* run -* cancel)",
+                "Bash(gh -* run -* cancel *)",
+                "Bash(gh run delete:*)",
+                "Bash(gh run -* delete)",
+                "Bash(gh run -* delete *)",
+                "Bash(gh -* run delete)",
+                "Bash(gh -* run delete *)",
+                "Bash(gh -* run -* delete)",
+                "Bash(gh -* run -* delete *)",
+                "Bash(gh run rerun:*)",
+                "Bash(gh run -* rerun)",
+                "Bash(gh run -* rerun *)",
+                "Bash(gh -* run rerun)",
+                "Bash(gh -* run rerun *)",
+                "Bash(gh -* run -* rerun)",
+                "Bash(gh -* run -* rerun *)"
+              ]
+            },
+            "env": {
+              "CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS": "0",
+              "CLAUDE_CODE_ENABLE_TELEMETRY": "1",
+              "OTEL_LOGS_EXPORTER": "otlp",
+              "OTEL_LOGS_EXPORT_INTERVAL": "1000",
+              "OTEL_METRICS_EXPORTER": "otlp",
+              "OTEL_EXPORTER_OTLP_PROTOCOL": "http/json",
+              "OTEL_EXPORTER_OTLP_ENDPOINT": "http://127.0.0.1:47311/api/v1/factory/otlp",
+              "OTEL_EXPORTER_OTLP_LOGS_PROTOCOL": "http/json",
+              "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT": "http://127.0.0.1:47311/api/v1/factory/otlp/v1/logs",
+              "OTEL_EXPORTER_OTLP_LOGS_HEADERS": "Authorization=Bearer ttttttttttttttttttttttttttttttttttttttttttt",
+              "OTEL_EXPORTER_OTLP_METRICS_PROTOCOL": "http/json",
+              "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT": "http://127.0.0.1:47311/api/v1/factory/otlp/v1/metrics",
+              "OTEL_EXPORTER_OTLP_METRICS_HEADERS": "Authorization=Bearer ttttttttttttttttttttttttttttttttttttttttttt",
+              "OTEL_LOG_MANAGED_SETTINGS": "1"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "shape": "claude_restore",
+      "memoryFolder": "none",
+      "result": "launched",
+      "writes": [
+        {
+          "kind": "rewrite",
+          "settings": {
+            "hooks": {
+              "SessionStart": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "UserPromptSubmit": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "PreToolUse": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 2
+                    }
+                  ]
+                }
+              ],
+              "PermissionRequest": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 86400,
+                      "statusMessage": "Waiting for an answer here or in Cowork"
+                    }
+                  ]
+                }
+              ],
+              "PermissionDenied": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 2
+                    }
+                  ]
+                }
+              ],
+              "PostToolUse": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "PostToolUseFailure": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "Notification": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "Stop": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "StopFailure": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "Interrupt": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "SubagentStart": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "SubagentStop": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "PreCompact": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "PostCompact": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "SessionEnd": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 1.5
+                    }
+                  ]
+                }
+              ],
+              "Elicitation": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "PostModelSwitch": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ]
+            },
+            "permissions": {
+              "allow": [
+                "mcp__cowork__*"
+              ],
+              "ask": [
+                "mcp__cowork__pr_create_draft",
+                "mcp__cowork__linear_issue_create",
+                "mcp__claude_ai_Linear__*",
+                "mcp__claude_ai_GitHub__*",
+                "Bash(git push:*)",
+                "Bash(git -* push)",
+                "Bash(git -* push *)",
+                "Bash(gh api:*)",
+                "Bash(gh -* api)",
+                "Bash(gh -* api *)",
+                "Bash(gh repo:*)",
+                "Bash(gh -* repo)",
+                "Bash(gh -* repo *)",
+                "Bash(gh release:*)",
+                "Bash(gh -* release)",
+                "Bash(gh -* release *)",
+                "Bash(gh label:*)",
+                "Bash(gh -* label)",
+                "Bash(gh -* label *)",
+                "Bash(gh secret:*)",
+                "Bash(gh -* secret)",
+                "Bash(gh -* secret *)",
+                "Bash(gh variable:*)",
+                "Bash(gh -* variable)",
+                "Bash(gh -* variable *)",
+                "Bash(gh gist:*)",
+                "Bash(gh -* gist)",
+                "Bash(gh -* gist *)",
+                "Bash(gh project:*)",
+                "Bash(gh -* project)",
+                "Bash(gh -* project *)",
+                "Bash(gh codespace:*)",
+                "Bash(gh -* codespace)",
+                "Bash(gh -* codespace *)",
+                "Bash(gh cs:*)",
+                "Bash(gh -* cs)",
+                "Bash(gh -* cs *)",
+                "Bash(gh ssh-key:*)",
+                "Bash(gh -* ssh-key)",
+                "Bash(gh -* ssh-key *)",
+                "Bash(gh gpg-key:*)",
+                "Bash(gh -* gpg-key)",
+                "Bash(gh -* gpg-key *)",
+                "Bash(gh cache:*)",
+                "Bash(gh -* cache)",
+                "Bash(gh -* cache *)",
+                "Bash(gh extension:*)",
+                "Bash(gh -* extension)",
+                "Bash(gh -* extension *)",
+                "Bash(gh extensions:*)",
+                "Bash(gh -* extensions)",
+                "Bash(gh -* extensions *)",
+                "Bash(gh ext:*)",
+                "Bash(gh -* ext)",
+                "Bash(gh -* ext *)",
+                "Bash(gh discussion:*)",
+                "Bash(gh -* discussion)",
+                "Bash(gh -* discussion *)",
+                "Bash(gh agent-task:*)",
+                "Bash(gh -* agent-task)",
+                "Bash(gh -* agent-task *)",
+                "Bash(gh agent-tasks:*)",
+                "Bash(gh -* agent-tasks)",
+                "Bash(gh -* agent-tasks *)",
+                "Bash(gh agent:*)",
+                "Bash(gh -* agent)",
+                "Bash(gh -* agent *)",
+                "Bash(gh agents:*)",
+                "Bash(gh -* agents)",
+                "Bash(gh -* agents *)",
+                "Bash(gh skill:*)",
+                "Bash(gh -* skill)",
+                "Bash(gh -* skill *)",
+                "Bash(gh skills:*)",
+                "Bash(gh -* skills)",
+                "Bash(gh -* skills *)",
+                "Bash(gh alias:*)",
+                "Bash(gh -* alias)",
+                "Bash(gh -* alias *)",
+                "Bash(gh copilot:*)",
+                "Bash(gh -* copilot)",
+                "Bash(gh -* copilot *)",
+                "Bash(gh auth:*)",
+                "Bash(gh -* auth)",
+                "Bash(gh -* auth *)",
+                "Bash(gh pr close:*)",
+                "Bash(gh pr -* close)",
+                "Bash(gh pr -* close *)",
+                "Bash(gh -* pr close)",
+                "Bash(gh -* pr close *)",
+                "Bash(gh -* pr -* close)",
+                "Bash(gh -* pr -* close *)",
+                "Bash(gh pr comment:*)",
+                "Bash(gh pr -* comment)",
+                "Bash(gh pr -* comment *)",
+                "Bash(gh -* pr comment)",
+                "Bash(gh -* pr comment *)",
+                "Bash(gh -* pr -* comment)",
+                "Bash(gh -* pr -* comment *)",
+                "Bash(gh pr create:*)",
+                "Bash(gh pr -* create)",
+                "Bash(gh pr -* create *)",
+                "Bash(gh -* pr create)",
+                "Bash(gh -* pr create *)",
+                "Bash(gh -* pr -* create)",
+                "Bash(gh -* pr -* create *)",
+                "Bash(gh pr new:*)",
+                "Bash(gh pr -* new)",
+                "Bash(gh pr -* new *)",
+                "Bash(gh -* pr new)",
+                "Bash(gh -* pr new *)",
+                "Bash(gh -* pr -* new)",
+                "Bash(gh -* pr -* new *)",
+                "Bash(gh pr edit:*)",
+                "Bash(gh pr -* edit)",
+                "Bash(gh pr -* edit *)",
+                "Bash(gh -* pr edit)",
+                "Bash(gh -* pr edit *)",
+                "Bash(gh -* pr -* edit)",
+                "Bash(gh -* pr -* edit *)",
+                "Bash(gh pr lock:*)",
+                "Bash(gh pr -* lock)",
+                "Bash(gh pr -* lock *)",
+                "Bash(gh -* pr lock)",
+                "Bash(gh -* pr lock *)",
+                "Bash(gh -* pr -* lock)",
+                "Bash(gh -* pr -* lock *)",
+                "Bash(gh pr merge:*)",
+                "Bash(gh pr -* merge)",
+                "Bash(gh pr -* merge *)",
+                "Bash(gh -* pr merge)",
+                "Bash(gh -* pr merge *)",
+                "Bash(gh -* pr -* merge)",
+                "Bash(gh -* pr -* merge *)",
+                "Bash(gh pr ready:*)",
+                "Bash(gh pr -* ready)",
+                "Bash(gh pr -* ready *)",
+                "Bash(gh -* pr ready)",
+                "Bash(gh -* pr ready *)",
+                "Bash(gh -* pr -* ready)",
+                "Bash(gh -* pr -* ready *)",
+                "Bash(gh pr reopen:*)",
+                "Bash(gh pr -* reopen)",
+                "Bash(gh pr -* reopen *)",
+                "Bash(gh -* pr reopen)",
+                "Bash(gh -* pr reopen *)",
+                "Bash(gh -* pr -* reopen)",
+                "Bash(gh -* pr -* reopen *)",
+                "Bash(gh pr revert:*)",
+                "Bash(gh pr -* revert)",
+                "Bash(gh pr -* revert *)",
+                "Bash(gh -* pr revert)",
+                "Bash(gh -* pr revert *)",
+                "Bash(gh -* pr -* revert)",
+                "Bash(gh -* pr -* revert *)",
+                "Bash(gh pr review:*)",
+                "Bash(gh pr -* review)",
+                "Bash(gh pr -* review *)",
+                "Bash(gh -* pr review)",
+                "Bash(gh -* pr review *)",
+                "Bash(gh -* pr -* review)",
+                "Bash(gh -* pr -* review *)",
+                "Bash(gh pr unlock:*)",
+                "Bash(gh pr -* unlock)",
+                "Bash(gh pr -* unlock *)",
+                "Bash(gh -* pr unlock)",
+                "Bash(gh -* pr unlock *)",
+                "Bash(gh -* pr -* unlock)",
+                "Bash(gh -* pr -* unlock *)",
+                "Bash(gh pr update-branch:*)",
+                "Bash(gh pr -* update-branch)",
+                "Bash(gh pr -* update-branch *)",
+                "Bash(gh -* pr update-branch)",
+                "Bash(gh -* pr update-branch *)",
+                "Bash(gh -* pr -* update-branch)",
+                "Bash(gh -* pr -* update-branch *)",
+                "Bash(gh issue close:*)",
+                "Bash(gh issue -* close)",
+                "Bash(gh issue -* close *)",
+                "Bash(gh -* issue close)",
+                "Bash(gh -* issue close *)",
+                "Bash(gh -* issue -* close)",
+                "Bash(gh -* issue -* close *)",
+                "Bash(gh issue comment:*)",
+                "Bash(gh issue -* comment)",
+                "Bash(gh issue -* comment *)",
+                "Bash(gh -* issue comment)",
+                "Bash(gh -* issue comment *)",
+                "Bash(gh -* issue -* comment)",
+                "Bash(gh -* issue -* comment *)",
+                "Bash(gh issue create:*)",
+                "Bash(gh issue -* create)",
+                "Bash(gh issue -* create *)",
+                "Bash(gh -* issue create)",
+                "Bash(gh -* issue create *)",
+                "Bash(gh -* issue -* create)",
+                "Bash(gh -* issue -* create *)",
+                "Bash(gh issue new:*)",
+                "Bash(gh issue -* new)",
+                "Bash(gh issue -* new *)",
+                "Bash(gh -* issue new)",
+                "Bash(gh -* issue new *)",
+                "Bash(gh -* issue -* new)",
+                "Bash(gh -* issue -* new *)",
+                "Bash(gh issue delete:*)",
+                "Bash(gh issue -* delete)",
+                "Bash(gh issue -* delete *)",
+                "Bash(gh -* issue delete)",
+                "Bash(gh -* issue delete *)",
+                "Bash(gh -* issue -* delete)",
+                "Bash(gh -* issue -* delete *)",
+                "Bash(gh issue develop:*)",
+                "Bash(gh issue -* develop)",
+                "Bash(gh issue -* develop *)",
+                "Bash(gh -* issue develop)",
+                "Bash(gh -* issue develop *)",
+                "Bash(gh -* issue -* develop)",
+                "Bash(gh -* issue -* develop *)",
+                "Bash(gh issue edit:*)",
+                "Bash(gh issue -* edit)",
+                "Bash(gh issue -* edit *)",
+                "Bash(gh -* issue edit)",
+                "Bash(gh -* issue edit *)",
+                "Bash(gh -* issue -* edit)",
+                "Bash(gh -* issue -* edit *)",
+                "Bash(gh issue lock:*)",
+                "Bash(gh issue -* lock)",
+                "Bash(gh issue -* lock *)",
+                "Bash(gh -* issue lock)",
+                "Bash(gh -* issue lock *)",
+                "Bash(gh -* issue -* lock)",
+                "Bash(gh -* issue -* lock *)",
+                "Bash(gh issue pin:*)",
+                "Bash(gh issue -* pin)",
+                "Bash(gh issue -* pin *)",
+                "Bash(gh -* issue pin)",
+                "Bash(gh -* issue pin *)",
+                "Bash(gh -* issue -* pin)",
+                "Bash(gh -* issue -* pin *)",
+                "Bash(gh issue reopen:*)",
+                "Bash(gh issue -* reopen)",
+                "Bash(gh issue -* reopen *)",
+                "Bash(gh -* issue reopen)",
+                "Bash(gh -* issue reopen *)",
+                "Bash(gh -* issue -* reopen)",
+                "Bash(gh -* issue -* reopen *)",
+                "Bash(gh issue transfer:*)",
+                "Bash(gh issue -* transfer)",
+                "Bash(gh issue -* transfer *)",
+                "Bash(gh -* issue transfer)",
+                "Bash(gh -* issue transfer *)",
+                "Bash(gh -* issue -* transfer)",
+                "Bash(gh -* issue -* transfer *)",
+                "Bash(gh issue unlock:*)",
+                "Bash(gh issue -* unlock)",
+                "Bash(gh issue -* unlock *)",
+                "Bash(gh -* issue unlock)",
+                "Bash(gh -* issue unlock *)",
+                "Bash(gh -* issue -* unlock)",
+                "Bash(gh -* issue -* unlock *)",
+                "Bash(gh issue unpin:*)",
+                "Bash(gh issue -* unpin)",
+                "Bash(gh issue -* unpin *)",
+                "Bash(gh -* issue unpin)",
+                "Bash(gh -* issue unpin *)",
+                "Bash(gh -* issue -* unpin)",
+                "Bash(gh -* issue -* unpin *)",
+                "Bash(gh issue artifact create:*)",
+                "Bash(gh issue artifact -* create)",
+                "Bash(gh issue artifact -* create *)",
+                "Bash(gh issue -* artifact create)",
+                "Bash(gh issue -* artifact create *)",
+                "Bash(gh issue -* artifact -* create)",
+                "Bash(gh issue -* artifact -* create *)",
+                "Bash(gh -* issue artifact create)",
+                "Bash(gh -* issue artifact create *)",
+                "Bash(gh -* issue artifact -* create)",
+                "Bash(gh -* issue artifact -* create *)",
+                "Bash(gh -* issue -* artifact create)",
+                "Bash(gh -* issue -* artifact create *)",
+                "Bash(gh -* issue -* artifact -* create)",
+                "Bash(gh -* issue -* artifact -* create *)",
+                "Bash(gh issue artifact new:*)",
+                "Bash(gh issue artifact -* new)",
+                "Bash(gh issue artifact -* new *)",
+                "Bash(gh issue -* artifact new)",
+                "Bash(gh issue -* artifact new *)",
+                "Bash(gh issue -* artifact -* new)",
+                "Bash(gh issue -* artifact -* new *)",
+                "Bash(gh -* issue artifact new)",
+                "Bash(gh -* issue artifact new *)",
+                "Bash(gh -* issue artifact -* new)",
+                "Bash(gh -* issue artifact -* new *)",
+                "Bash(gh -* issue -* artifact new)",
+                "Bash(gh -* issue -* artifact new *)",
+                "Bash(gh -* issue -* artifact -* new)",
+                "Bash(gh -* issue -* artifact -* new *)",
+                "Bash(gh issue artifact delete:*)",
+                "Bash(gh issue artifact -* delete)",
+                "Bash(gh issue artifact -* delete *)",
+                "Bash(gh issue -* artifact delete)",
+                "Bash(gh issue -* artifact delete *)",
+                "Bash(gh issue -* artifact -* delete)",
+                "Bash(gh issue -* artifact -* delete *)",
+                "Bash(gh -* issue artifact delete)",
+                "Bash(gh -* issue artifact delete *)",
+                "Bash(gh -* issue artifact -* delete)",
+                "Bash(gh -* issue artifact -* delete *)",
+                "Bash(gh -* issue -* artifact delete)",
+                "Bash(gh -* issue -* artifact delete *)",
+                "Bash(gh -* issue -* artifact -* delete)",
+                "Bash(gh -* issue -* artifact -* delete *)",
+                "Bash(gh issue artifact edit:*)",
+                "Bash(gh issue artifact -* edit)",
+                "Bash(gh issue artifact -* edit *)",
+                "Bash(gh issue -* artifact edit)",
+                "Bash(gh issue -* artifact edit *)",
+                "Bash(gh issue -* artifact -* edit)",
+                "Bash(gh issue -* artifact -* edit *)",
+                "Bash(gh -* issue artifact edit)",
+                "Bash(gh -* issue artifact edit *)",
+                "Bash(gh -* issue artifact -* edit)",
+                "Bash(gh -* issue artifact -* edit *)",
+                "Bash(gh -* issue -* artifact edit)",
+                "Bash(gh -* issue -* artifact edit *)",
+                "Bash(gh -* issue -* artifact -* edit)",
+                "Bash(gh -* issue -* artifact -* edit *)",
+                "Bash(gh workflow disable:*)",
+                "Bash(gh workflow -* disable)",
+                "Bash(gh workflow -* disable *)",
+                "Bash(gh -* workflow disable)",
+                "Bash(gh -* workflow disable *)",
+                "Bash(gh -* workflow -* disable)",
+                "Bash(gh -* workflow -* disable *)",
+                "Bash(gh workflow enable:*)",
+                "Bash(gh workflow -* enable)",
+                "Bash(gh workflow -* enable *)",
+                "Bash(gh -* workflow enable)",
+                "Bash(gh -* workflow enable *)",
+                "Bash(gh -* workflow -* enable)",
+                "Bash(gh -* workflow -* enable *)",
+                "Bash(gh workflow run:*)",
+                "Bash(gh workflow -* run)",
+                "Bash(gh workflow -* run *)",
+                "Bash(gh -* workflow run)",
+                "Bash(gh -* workflow run *)",
+                "Bash(gh -* workflow -* run)",
+                "Bash(gh -* workflow -* run *)",
+                "Bash(gh run cancel:*)",
+                "Bash(gh run -* cancel)",
+                "Bash(gh run -* cancel *)",
+                "Bash(gh -* run cancel)",
+                "Bash(gh -* run cancel *)",
+                "Bash(gh -* run -* cancel)",
+                "Bash(gh -* run -* cancel *)",
+                "Bash(gh run delete:*)",
+                "Bash(gh run -* delete)",
+                "Bash(gh run -* delete *)",
+                "Bash(gh -* run delete)",
+                "Bash(gh -* run delete *)",
+                "Bash(gh -* run -* delete)",
+                "Bash(gh -* run -* delete *)",
+                "Bash(gh run rerun:*)",
+                "Bash(gh run -* rerun)",
+                "Bash(gh run -* rerun *)",
+                "Bash(gh -* run rerun)",
+                "Bash(gh -* run rerun *)",
+                "Bash(gh -* run -* rerun)",
+                "Bash(gh -* run -* rerun *)"
+              ]
+            },
+            "env": {
+              "CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS": "0",
+              "CLAUDE_CODE_ENABLE_TELEMETRY": "1",
+              "OTEL_LOGS_EXPORTER": "otlp",
+              "OTEL_LOGS_EXPORT_INTERVAL": "1000",
+              "OTEL_METRICS_EXPORTER": "otlp",
+              "OTEL_EXPORTER_OTLP_PROTOCOL": "http/json",
+              "OTEL_EXPORTER_OTLP_ENDPOINT": "http://127.0.0.1:47311/api/v1/factory/otlp",
+              "OTEL_EXPORTER_OTLP_LOGS_PROTOCOL": "http/json",
+              "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT": "http://127.0.0.1:47311/api/v1/factory/otlp/v1/logs",
+              "OTEL_EXPORTER_OTLP_LOGS_HEADERS": "Authorization=Bearer ttttttttttttttttttttttttttttttttttttttttttt",
+              "OTEL_EXPORTER_OTLP_METRICS_PROTOCOL": "http/json",
+              "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT": "http://127.0.0.1:47311/api/v1/factory/otlp/v1/metrics",
+              "OTEL_EXPORTER_OTLP_METRICS_HEADERS": "Authorization=Bearer ttttttttttttttttttttttttttttttttttttttttttt",
+              "OTEL_LOG_MANAGED_SETTINGS": "1"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "shape": "claude_restore",
+      "memoryFolder": "folder",
+      "result": "launched",
+      "writes": [
+        {
+          "kind": "rewrite",
+          "settings": {
+            "hooks": {
+              "SessionStart": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "UserPromptSubmit": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "PreToolUse": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 2
+                    }
+                  ]
+                }
+              ],
+              "PermissionRequest": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 86400,
+                      "statusMessage": "Waiting for an answer here or in Cowork"
+                    }
+                  ]
+                }
+              ],
+              "PermissionDenied": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 2
+                    }
+                  ]
+                }
+              ],
+              "PostToolUse": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "PostToolUseFailure": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "Notification": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "Stop": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "StopFailure": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "Interrupt": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "SubagentStart": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "SubagentStop": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "PreCompact": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "PostCompact": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "SessionEnd": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 1.5
+                    }
+                  ]
+                }
+              ],
+              "Elicitation": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ],
+              "PostModelSwitch": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "'<root>/account/bin/cowork-hook' 'claude' '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'",
+                      "timeout": 3
+                    }
+                  ]
+                }
+              ]
+            },
+            "permissions": {
+              "allow": [
+                "mcp__cowork__*"
+              ],
+              "ask": [
+                "mcp__cowork__pr_create_draft",
+                "mcp__cowork__linear_issue_create",
+                "mcp__claude_ai_Linear__*",
+                "mcp__claude_ai_GitHub__*",
+                "Bash(git push:*)",
+                "Bash(git -* push)",
+                "Bash(git -* push *)",
+                "Bash(gh api:*)",
+                "Bash(gh -* api)",
+                "Bash(gh -* api *)",
+                "Bash(gh repo:*)",
+                "Bash(gh -* repo)",
+                "Bash(gh -* repo *)",
+                "Bash(gh release:*)",
+                "Bash(gh -* release)",
+                "Bash(gh -* release *)",
+                "Bash(gh label:*)",
+                "Bash(gh -* label)",
+                "Bash(gh -* label *)",
+                "Bash(gh secret:*)",
+                "Bash(gh -* secret)",
+                "Bash(gh -* secret *)",
+                "Bash(gh variable:*)",
+                "Bash(gh -* variable)",
+                "Bash(gh -* variable *)",
+                "Bash(gh gist:*)",
+                "Bash(gh -* gist)",
+                "Bash(gh -* gist *)",
+                "Bash(gh project:*)",
+                "Bash(gh -* project)",
+                "Bash(gh -* project *)",
+                "Bash(gh codespace:*)",
+                "Bash(gh -* codespace)",
+                "Bash(gh -* codespace *)",
+                "Bash(gh cs:*)",
+                "Bash(gh -* cs)",
+                "Bash(gh -* cs *)",
+                "Bash(gh ssh-key:*)",
+                "Bash(gh -* ssh-key)",
+                "Bash(gh -* ssh-key *)",
+                "Bash(gh gpg-key:*)",
+                "Bash(gh -* gpg-key)",
+                "Bash(gh -* gpg-key *)",
+                "Bash(gh cache:*)",
+                "Bash(gh -* cache)",
+                "Bash(gh -* cache *)",
+                "Bash(gh extension:*)",
+                "Bash(gh -* extension)",
+                "Bash(gh -* extension *)",
+                "Bash(gh extensions:*)",
+                "Bash(gh -* extensions)",
+                "Bash(gh -* extensions *)",
+                "Bash(gh ext:*)",
+                "Bash(gh -* ext)",
+                "Bash(gh -* ext *)",
+                "Bash(gh discussion:*)",
+                "Bash(gh -* discussion)",
+                "Bash(gh -* discussion *)",
+                "Bash(gh agent-task:*)",
+                "Bash(gh -* agent-task)",
+                "Bash(gh -* agent-task *)",
+                "Bash(gh agent-tasks:*)",
+                "Bash(gh -* agent-tasks)",
+                "Bash(gh -* agent-tasks *)",
+                "Bash(gh agent:*)",
+                "Bash(gh -* agent)",
+                "Bash(gh -* agent *)",
+                "Bash(gh agents:*)",
+                "Bash(gh -* agents)",
+                "Bash(gh -* agents *)",
+                "Bash(gh skill:*)",
+                "Bash(gh -* skill)",
+                "Bash(gh -* skill *)",
+                "Bash(gh skills:*)",
+                "Bash(gh -* skills)",
+                "Bash(gh -* skills *)",
+                "Bash(gh alias:*)",
+                "Bash(gh -* alias)",
+                "Bash(gh -* alias *)",
+                "Bash(gh copilot:*)",
+                "Bash(gh -* copilot)",
+                "Bash(gh -* copilot *)",
+                "Bash(gh auth:*)",
+                "Bash(gh -* auth)",
+                "Bash(gh -* auth *)",
+                "Bash(gh pr close:*)",
+                "Bash(gh pr -* close)",
+                "Bash(gh pr -* close *)",
+                "Bash(gh -* pr close)",
+                "Bash(gh -* pr close *)",
+                "Bash(gh -* pr -* close)",
+                "Bash(gh -* pr -* close *)",
+                "Bash(gh pr comment:*)",
+                "Bash(gh pr -* comment)",
+                "Bash(gh pr -* comment *)",
+                "Bash(gh -* pr comment)",
+                "Bash(gh -* pr comment *)",
+                "Bash(gh -* pr -* comment)",
+                "Bash(gh -* pr -* comment *)",
+                "Bash(gh pr create:*)",
+                "Bash(gh pr -* create)",
+                "Bash(gh pr -* create *)",
+                "Bash(gh -* pr create)",
+                "Bash(gh -* pr create *)",
+                "Bash(gh -* pr -* create)",
+                "Bash(gh -* pr -* create *)",
+                "Bash(gh pr new:*)",
+                "Bash(gh pr -* new)",
+                "Bash(gh pr -* new *)",
+                "Bash(gh -* pr new)",
+                "Bash(gh -* pr new *)",
+                "Bash(gh -* pr -* new)",
+                "Bash(gh -* pr -* new *)",
+                "Bash(gh pr edit:*)",
+                "Bash(gh pr -* edit)",
+                "Bash(gh pr -* edit *)",
+                "Bash(gh -* pr edit)",
+                "Bash(gh -* pr edit *)",
+                "Bash(gh -* pr -* edit)",
+                "Bash(gh -* pr -* edit *)",
+                "Bash(gh pr lock:*)",
+                "Bash(gh pr -* lock)",
+                "Bash(gh pr -* lock *)",
+                "Bash(gh -* pr lock)",
+                "Bash(gh -* pr lock *)",
+                "Bash(gh -* pr -* lock)",
+                "Bash(gh -* pr -* lock *)",
+                "Bash(gh pr merge:*)",
+                "Bash(gh pr -* merge)",
+                "Bash(gh pr -* merge *)",
+                "Bash(gh -* pr merge)",
+                "Bash(gh -* pr merge *)",
+                "Bash(gh -* pr -* merge)",
+                "Bash(gh -* pr -* merge *)",
+                "Bash(gh pr ready:*)",
+                "Bash(gh pr -* ready)",
+                "Bash(gh pr -* ready *)",
+                "Bash(gh -* pr ready)",
+                "Bash(gh -* pr ready *)",
+                "Bash(gh -* pr -* ready)",
+                "Bash(gh -* pr -* ready *)",
+                "Bash(gh pr reopen:*)",
+                "Bash(gh pr -* reopen)",
+                "Bash(gh pr -* reopen *)",
+                "Bash(gh -* pr reopen)",
+                "Bash(gh -* pr reopen *)",
+                "Bash(gh -* pr -* reopen)",
+                "Bash(gh -* pr -* reopen *)",
+                "Bash(gh pr revert:*)",
+                "Bash(gh pr -* revert)",
+                "Bash(gh pr -* revert *)",
+                "Bash(gh -* pr revert)",
+                "Bash(gh -* pr revert *)",
+                "Bash(gh -* pr -* revert)",
+                "Bash(gh -* pr -* revert *)",
+                "Bash(gh pr review:*)",
+                "Bash(gh pr -* review)",
+                "Bash(gh pr -* review *)",
+                "Bash(gh -* pr review)",
+                "Bash(gh -* pr review *)",
+                "Bash(gh -* pr -* review)",
+                "Bash(gh -* pr -* review *)",
+                "Bash(gh pr unlock:*)",
+                "Bash(gh pr -* unlock)",
+                "Bash(gh pr -* unlock *)",
+                "Bash(gh -* pr unlock)",
+                "Bash(gh -* pr unlock *)",
+                "Bash(gh -* pr -* unlock)",
+                "Bash(gh -* pr -* unlock *)",
+                "Bash(gh pr update-branch:*)",
+                "Bash(gh pr -* update-branch)",
+                "Bash(gh pr -* update-branch *)",
+                "Bash(gh -* pr update-branch)",
+                "Bash(gh -* pr update-branch *)",
+                "Bash(gh -* pr -* update-branch)",
+                "Bash(gh -* pr -* update-branch *)",
+                "Bash(gh issue close:*)",
+                "Bash(gh issue -* close)",
+                "Bash(gh issue -* close *)",
+                "Bash(gh -* issue close)",
+                "Bash(gh -* issue close *)",
+                "Bash(gh -* issue -* close)",
+                "Bash(gh -* issue -* close *)",
+                "Bash(gh issue comment:*)",
+                "Bash(gh issue -* comment)",
+                "Bash(gh issue -* comment *)",
+                "Bash(gh -* issue comment)",
+                "Bash(gh -* issue comment *)",
+                "Bash(gh -* issue -* comment)",
+                "Bash(gh -* issue -* comment *)",
+                "Bash(gh issue create:*)",
+                "Bash(gh issue -* create)",
+                "Bash(gh issue -* create *)",
+                "Bash(gh -* issue create)",
+                "Bash(gh -* issue create *)",
+                "Bash(gh -* issue -* create)",
+                "Bash(gh -* issue -* create *)",
+                "Bash(gh issue new:*)",
+                "Bash(gh issue -* new)",
+                "Bash(gh issue -* new *)",
+                "Bash(gh -* issue new)",
+                "Bash(gh -* issue new *)",
+                "Bash(gh -* issue -* new)",
+                "Bash(gh -* issue -* new *)",
+                "Bash(gh issue delete:*)",
+                "Bash(gh issue -* delete)",
+                "Bash(gh issue -* delete *)",
+                "Bash(gh -* issue delete)",
+                "Bash(gh -* issue delete *)",
+                "Bash(gh -* issue -* delete)",
+                "Bash(gh -* issue -* delete *)",
+                "Bash(gh issue develop:*)",
+                "Bash(gh issue -* develop)",
+                "Bash(gh issue -* develop *)",
+                "Bash(gh -* issue develop)",
+                "Bash(gh -* issue develop *)",
+                "Bash(gh -* issue -* develop)",
+                "Bash(gh -* issue -* develop *)",
+                "Bash(gh issue edit:*)",
+                "Bash(gh issue -* edit)",
+                "Bash(gh issue -* edit *)",
+                "Bash(gh -* issue edit)",
+                "Bash(gh -* issue edit *)",
+                "Bash(gh -* issue -* edit)",
+                "Bash(gh -* issue -* edit *)",
+                "Bash(gh issue lock:*)",
+                "Bash(gh issue -* lock)",
+                "Bash(gh issue -* lock *)",
+                "Bash(gh -* issue lock)",
+                "Bash(gh -* issue lock *)",
+                "Bash(gh -* issue -* lock)",
+                "Bash(gh -* issue -* lock *)",
+                "Bash(gh issue pin:*)",
+                "Bash(gh issue -* pin)",
+                "Bash(gh issue -* pin *)",
+                "Bash(gh -* issue pin)",
+                "Bash(gh -* issue pin *)",
+                "Bash(gh -* issue -* pin)",
+                "Bash(gh -* issue -* pin *)",
+                "Bash(gh issue reopen:*)",
+                "Bash(gh issue -* reopen)",
+                "Bash(gh issue -* reopen *)",
+                "Bash(gh -* issue reopen)",
+                "Bash(gh -* issue reopen *)",
+                "Bash(gh -* issue -* reopen)",
+                "Bash(gh -* issue -* reopen *)",
+                "Bash(gh issue transfer:*)",
+                "Bash(gh issue -* transfer)",
+                "Bash(gh issue -* transfer *)",
+                "Bash(gh -* issue transfer)",
+                "Bash(gh -* issue transfer *)",
+                "Bash(gh -* issue -* transfer)",
+                "Bash(gh -* issue -* transfer *)",
+                "Bash(gh issue unlock:*)",
+                "Bash(gh issue -* unlock)",
+                "Bash(gh issue -* unlock *)",
+                "Bash(gh -* issue unlock)",
+                "Bash(gh -* issue unlock *)",
+                "Bash(gh -* issue -* unlock)",
+                "Bash(gh -* issue -* unlock *)",
+                "Bash(gh issue unpin:*)",
+                "Bash(gh issue -* unpin)",
+                "Bash(gh issue -* unpin *)",
+                "Bash(gh -* issue unpin)",
+                "Bash(gh -* issue unpin *)",
+                "Bash(gh -* issue -* unpin)",
+                "Bash(gh -* issue -* unpin *)",
+                "Bash(gh issue artifact create:*)",
+                "Bash(gh issue artifact -* create)",
+                "Bash(gh issue artifact -* create *)",
+                "Bash(gh issue -* artifact create)",
+                "Bash(gh issue -* artifact create *)",
+                "Bash(gh issue -* artifact -* create)",
+                "Bash(gh issue -* artifact -* create *)",
+                "Bash(gh -* issue artifact create)",
+                "Bash(gh -* issue artifact create *)",
+                "Bash(gh -* issue artifact -* create)",
+                "Bash(gh -* issue artifact -* create *)",
+                "Bash(gh -* issue -* artifact create)",
+                "Bash(gh -* issue -* artifact create *)",
+                "Bash(gh -* issue -* artifact -* create)",
+                "Bash(gh -* issue -* artifact -* create *)",
+                "Bash(gh issue artifact new:*)",
+                "Bash(gh issue artifact -* new)",
+                "Bash(gh issue artifact -* new *)",
+                "Bash(gh issue -* artifact new)",
+                "Bash(gh issue -* artifact new *)",
+                "Bash(gh issue -* artifact -* new)",
+                "Bash(gh issue -* artifact -* new *)",
+                "Bash(gh -* issue artifact new)",
+                "Bash(gh -* issue artifact new *)",
+                "Bash(gh -* issue artifact -* new)",
+                "Bash(gh -* issue artifact -* new *)",
+                "Bash(gh -* issue -* artifact new)",
+                "Bash(gh -* issue -* artifact new *)",
+                "Bash(gh -* issue -* artifact -* new)",
+                "Bash(gh -* issue -* artifact -* new *)",
+                "Bash(gh issue artifact delete:*)",
+                "Bash(gh issue artifact -* delete)",
+                "Bash(gh issue artifact -* delete *)",
+                "Bash(gh issue -* artifact delete)",
+                "Bash(gh issue -* artifact delete *)",
+                "Bash(gh issue -* artifact -* delete)",
+                "Bash(gh issue -* artifact -* delete *)",
+                "Bash(gh -* issue artifact delete)",
+                "Bash(gh -* issue artifact delete *)",
+                "Bash(gh -* issue artifact -* delete)",
+                "Bash(gh -* issue artifact -* delete *)",
+                "Bash(gh -* issue -* artifact delete)",
+                "Bash(gh -* issue -* artifact delete *)",
+                "Bash(gh -* issue -* artifact -* delete)",
+                "Bash(gh -* issue -* artifact -* delete *)",
+                "Bash(gh issue artifact edit:*)",
+                "Bash(gh issue artifact -* edit)",
+                "Bash(gh issue artifact -* edit *)",
+                "Bash(gh issue -* artifact edit)",
+                "Bash(gh issue -* artifact edit *)",
+                "Bash(gh issue -* artifact -* edit)",
+                "Bash(gh issue -* artifact -* edit *)",
+                "Bash(gh -* issue artifact edit)",
+                "Bash(gh -* issue artifact edit *)",
+                "Bash(gh -* issue artifact -* edit)",
+                "Bash(gh -* issue artifact -* edit *)",
+                "Bash(gh -* issue -* artifact edit)",
+                "Bash(gh -* issue -* artifact edit *)",
+                "Bash(gh -* issue -* artifact -* edit)",
+                "Bash(gh -* issue -* artifact -* edit *)",
+                "Bash(gh workflow disable:*)",
+                "Bash(gh workflow -* disable)",
+                "Bash(gh workflow -* disable *)",
+                "Bash(gh -* workflow disable)",
+                "Bash(gh -* workflow disable *)",
+                "Bash(gh -* workflow -* disable)",
+                "Bash(gh -* workflow -* disable *)",
+                "Bash(gh workflow enable:*)",
+                "Bash(gh workflow -* enable)",
+                "Bash(gh workflow -* enable *)",
+                "Bash(gh -* workflow enable)",
+                "Bash(gh -* workflow enable *)",
+                "Bash(gh -* workflow -* enable)",
+                "Bash(gh -* workflow -* enable *)",
+                "Bash(gh workflow run:*)",
+                "Bash(gh workflow -* run)",
+                "Bash(gh workflow -* run *)",
+                "Bash(gh -* workflow run)",
+                "Bash(gh -* workflow run *)",
+                "Bash(gh -* workflow -* run)",
+                "Bash(gh -* workflow -* run *)",
+                "Bash(gh run cancel:*)",
+                "Bash(gh run -* cancel)",
+                "Bash(gh run -* cancel *)",
+                "Bash(gh -* run cancel)",
+                "Bash(gh -* run cancel *)",
+                "Bash(gh -* run -* cancel)",
+                "Bash(gh -* run -* cancel *)",
+                "Bash(gh run delete:*)",
+                "Bash(gh run -* delete)",
+                "Bash(gh run -* delete *)",
+                "Bash(gh -* run delete)",
+                "Bash(gh -* run delete *)",
+                "Bash(gh -* run -* delete)",
+                "Bash(gh -* run -* delete *)",
+                "Bash(gh run rerun:*)",
+                "Bash(gh run -* rerun)",
+                "Bash(gh run -* rerun *)",
+                "Bash(gh -* run rerun)",
+                "Bash(gh -* run rerun *)",
+                "Bash(gh -* run -* rerun)",
+                "Bash(gh -* run -* rerun *)"
+              ]
+            },
+            "env": {
+              "CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS": "0",
+              "CLAUDE_CODE_ENABLE_TELEMETRY": "1",
+              "OTEL_LOGS_EXPORTER": "otlp",
+              "OTEL_LOGS_EXPORT_INTERVAL": "1000",
+              "OTEL_METRICS_EXPORTER": "otlp",
+              "OTEL_EXPORTER_OTLP_PROTOCOL": "http/json",
+              "OTEL_EXPORTER_OTLP_ENDPOINT": "http://127.0.0.1:47311/api/v1/factory/otlp",
+              "OTEL_EXPORTER_OTLP_LOGS_PROTOCOL": "http/json",
+              "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT": "http://127.0.0.1:47311/api/v1/factory/otlp/v1/logs",
+              "OTEL_EXPORTER_OTLP_LOGS_HEADERS": "Authorization=Bearer ttttttttttttttttttttttttttttttttttttttttttt",
+              "OTEL_EXPORTER_OTLP_METRICS_PROTOCOL": "http/json",
+              "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT": "http://127.0.0.1:47311/api/v1/factory/otlp/v1/metrics",
+              "OTEL_EXPORTER_OTLP_METRICS_HEADERS": "Authorization=Bearer ttttttttttttttttttttttttttttttttttttttttttt",
+              "OTEL_LOG_MANAGED_SETTINGS": "1"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "shape": "codex_launch",
+      "memoryFolder": "none",
+      "result": "launched",
+      "writes": [
+        {
+          "kind": "write",
+          "settings": {}
+        }
+      ]
+    },
+    {
+      "shape": "codex_launch",
+      "memoryFolder": "folder",
+      "result": "launched",
+      "writes": [
+        {
+          "kind": "write",
+          "settings": {}
+        }
+      ]
+    },
+    {
+      "shape": "codex_restore",
+      "memoryFolder": "none",
+      "result": "launched",
+      "writes": [
+        {
+          "kind": "rewrite",
+          "settings": {}
+        }
+      ]
+    },
+    {
+      "shape": "codex_restore",
+      "memoryFolder": "folder",
+      "result": "launched",
+      "writes": [
+        {
+          "kind": "rewrite",
+          "settings": {}
+        }
+      ]
+    }
+  ]
+}
