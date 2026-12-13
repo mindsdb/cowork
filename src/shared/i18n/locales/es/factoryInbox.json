@@ -94,7 +94,8 @@
     "added": "añadido {day}",
     "due": "Vence {date}",
     "dueToday": "hoy",
-    "waitingInTerminal": "esperando en su terminal {time}"
+    "waitingInTerminal": "esperando en su terminal {time}",
+    "inTerminal": "Esperando en su terminal"
   },
   "state": {
     "needsYouFor": "Te necesita · {time}",
@@ -290,7 +291,8 @@
       "running": "{agent} en ejecución",
       "idle": "{agent} inactivo",
       "next": "{agent} a continuación"
-    }
+    },
+    "barWithStep": "{step}. {states}"
   },
   "rules": {
     "filter": "Reglas",

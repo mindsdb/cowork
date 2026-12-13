@@ -307,7 +307,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
       {hosted && view === 'terminal' && hosted.harness !== 'codex_tab' && <HostedAgentLine agent={hosted} branch={item?.branch} />}
       {/* The cards give way to the Terminal's least height (agent-page.css). */}
       {cards && <div className="factory-agent-tab__cards">
-        <FactoryAskCards retainStarts inAgentView asks={cards} revealedAsk={notifiedAsk ?? livePrompt} terminalBelow={terminalOnly} agentName={() => title} onAnswer={inbox.answer} onOpenWorkItem={inbox.showItem}
+        <FactoryAskCards layout="rows" retainStarts inAgentView asks={cards} revealedAsk={notifiedAsk ?? livePrompt} terminalBelow={terminalOnly} agentName={() => title} onAnswer={inbox.answer} onOpenWorkItem={inbox.showItem}
           onOutcome={onLaunchOutcome} onOpenTerminal={openTerminal} onOpenPage={onOpenPage} workItemTitle={() => item?.title}
           models={models} modelMeta={modelMeta} announce={focused} />
       </div>}

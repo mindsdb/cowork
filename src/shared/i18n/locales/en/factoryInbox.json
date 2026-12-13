@@ -94,7 +94,8 @@
     "added": "added {day}",
     "due": "Due {date}",
     "dueToday": "today",
-    "waitingInTerminal": "waiting in its terminal {time}"
+    "waitingInTerminal": "waiting in its terminal {time}",
+    "inTerminal": "Waiting in its terminal"
   },
   "state": {
     "needsYouFor": "Needs you · {time}",
@@ -290,7 +291,8 @@
       "running": "{agent} running",
       "idle": "{agent} idle",
       "next": "{agent} next"
-    }
+    },
+    "barWithStep": "{step}. {states}"
   },
   "rules": {
     "filter": "Rules",

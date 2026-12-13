@@ -263,6 +263,20 @@
     "openAriaLabel": "Apri {name}"
   },
   "asks": {
+    "rows": {
+      "waiting": "{count, plural, one {# in attesa di te} other {# in attesa di te}}",
+      "order": "· prima gli errori, poi le richieste, dalla più recente",
+      "details": "Dettagli",
+      "startOff": "Avvia è disattivato",
+      "error": "Errore",
+      "retry": "Riprova"
+    },
+    "details": {
+      "handoff": "Passaggio di consegne",
+      "plan": "Piano",
+      "proposal": "Proposta",
+      "refused": "{count, plural, one {# rifiutato} other {# rifiutati}}"
+    },
     "agentKind": "{agent} · {kind}",
     "needsYou": "{agent} ha bisogno di te",
     "needsAnswer": "Una richiesta attende la tua risposta",

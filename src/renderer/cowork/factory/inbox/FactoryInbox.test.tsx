@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { openDetails } from '../asks/askRowsTesting';
 import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -159,6 +160,8 @@ describe('the side bar', () => {
     await userEvent.click(start);
     await waitFor(() => expect(launch).toHaveBeenCalledOnce());
     await act(async () => refuse());
+    /* The agent tab shows the failed Start as an error row, and Details holds its log and Retry. */
+    if (surface === 'agent tab') await openDetails(/^Error/);
     expect(await screen.findByText('Checkout needs attention.')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled();
   });
@@ -452,9 +455,10 @@ describe('the side bar', () => {
     await openStream();
     const needsYou = await screen.findByRole('list', { name: 'Needs you' });
     await userEvent.click(within(needsYou).getByRole('button', { name: /A asks/ }));
+    const details = await openDetails();
     expect(await screen.findByText('src/auth.ts')).toBeVisible();
     expect(screen.getByText('auth')).toBeVisible();
-    expect(within(document.querySelector<HTMLElement>('[data-factory-ask="merge/12"]')!).getByText(/(^|· )A asks$/)).toBeVisible();
+    expect(details.getByText(/(^|· )A asks$/)).toBeVisible();
     expect(screen.getByText(/<<<<<<< HEAD/)).toHaveTextContent('left ======= right');
     const choice = screen.getByRole('button', { name: 'part b' });
     await waitFor(() => expect(choice).toBeEnabled());
@@ -482,6 +486,7 @@ describe('the side bar', () => {
     await openStream();
     const needsYou = await screen.findByRole('list', { name: 'Needs you' });
     await userEvent.click(within(needsYou).getByRole('button', { name: /A asks/ }));
+    await openDetails();
     const choice = await screen.findByRole('button', { name: 'Postgres' });
     await waitFor(() => expect(choice).toBeEnabled());
     await userEvent.click(choice);
@@ -628,7 +633,7 @@ describe('the side bar', () => {
       expect(screen.getByRole('heading', { name: 'Work items' })).toBeVisible();
     } else {
       expect(onOpen).toHaveBeenCalledExactlyOnceWith({ kind: 'item', id: workItemUuid(2), notification: target });
-      expect(await screen.findByRole('heading', { name: 'Run this check?' })).toBeVisible();
+      expect(await screen.findByRole('group', { name: /Run this check\?$/ })).toBeVisible();
     }
   });
 
@@ -665,7 +670,7 @@ describe('the side bar', () => {
     render(<Window target={target} />);
     await openStream();
     fireEvent.click(screen.getByRole('button', { name: 'Notification' }));
-    expect(await screen.findByRole('heading', { name: 'Run this check?' })).toBeVisible();
+    expect(await screen.findByRole('group', { name: /Run this check\?$/ })).toBeVisible();
     vi.mocked(authFetch).mockClear();
     await act(async () => { window.dispatchEvent(new Event('focus')); });
     const snapshots = vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).endsWith('/factory/state'));
@@ -713,19 +718,32 @@ describe('the side bar', () => {
     expect(rowTitles('In progress')).toEqual([expect.stringContaining('A asks'), expect.stringContaining('B runs')]);
   });
 
-  it("shows a row's title, its amber dot, its agent and step, and its time in its group", async () => {
+  it("shows a row's title and its dot, then its bar, what it waits for or its step, and its time", async () => {
     render(<Window />);
     const needs = await waitFor(() => within(group('Needs you')).getByRole('button'));
     expect(needs).toHaveTextContent('A asks');
     expect(within(needs).getByText('Waits on you')).toBeInTheDocument();
-    expect(within(needs).getByText('Build · Plan')).toBeInTheDocument();
-    expect(within(needs).getByText('waiting 2 min')).toBeInTheDocument();
+    expect(needs.querySelector('.factory-dot')).toHaveAttribute('data-state', 'needs_you');
+    /* What it waits for takes the step's place, and the bar names the agent and step on hover. */
+    expect(needs.querySelector('[data-wait-line]')).toBeInTheDocument();
+    expect(within(needs).queryByText('Build · Plan')).toBeNull();
+    expect(within(needs).getByRole('img', { name: /^Build · Plan\. / })).toHaveAttribute('title', 'Build · Plan');
+    expect(within(needs).getByText('Waiting 2 min')).toBeInTheDocument();
     const running = within(group('In progress')).getByRole('button');
     expect(within(running).getByText('Build · Plan')).toBeInTheDocument();
-    expect(within(running).getByText('running 31 min')).toBeInTheDocument();
+    expect(running.querySelector('[data-wait-line]')).toBeNull();
+    expect(within(running).getByText('Running 31 min')).toBeInTheDocument();
+    expect(running.querySelector('.factory-dot')).toHaveAttribute('data-state', 'working');
     expect(within(running).queryByText('Waits on you')).toBeNull();
+    const idle = within(group('Idle')).getByRole('button');
+    expect(idle.querySelector('.factory-dot')).toHaveAttribute('data-state', 'idle');
+    expect(within(idle).getByText(/^Idle /)).toBeInTheDocument();
     const todo = within(group('To-dos')).getByRole('button');
     expect(todo).toHaveTextContent(/^D to-doStart workadded /);
+    /* A to-do has no agent, so no dot, and keeps its words for its time, with no icon. */
+    expect(todo.querySelector('.factory-dot')).toBeNull();
+    expect(todo.querySelector('.factory-time')).toHaveTextContent(/^added /);
+    expect(todo.querySelector('.factory-time svg')).toBeNull();
   });
 
   it('counts each group in its header and folds it', async () => {
@@ -912,8 +930,8 @@ describe('the Needs you line', () => {
     state = trustAndPermission();
     render(<Window />);
     await waitFor(() => expect(rowTitles('Needs you')).toEqual([expect.stringContaining('Work item 13'), expect.stringContaining('Work item 14')]));
-    expect(within(sideBarRow(workItemUuid(13))).getByText('waiting in its terminal 5 min')).toBeVisible();
-    expect(within(sideBarRow(workItemUuid(14))).getByText('waiting 2 min')).toBeVisible();
+    expect(within(sideBarRow(workItemUuid(13))).getByText('Waiting 5 min')).toBeInTheDocument();
+    expect(within(sideBarRow(workItemUuid(14))).getByText('Waiting 2 min')).toBeInTheDocument();
     const state13 = screen.getByRole('main').querySelector(`[data-work-item-id="${workItemUuid(13)}"] .factory-work-state`);
     expect(state13).toHaveTextContent(/^Needs you · 5 min$/);
   });
@@ -937,7 +955,27 @@ describe('the Needs you line', () => {
     render(<Window />);
     await waitFor(() => expect(rowTitles('Needs you')).toEqual([expect.stringContaining('Work item 14'), expect.stringContaining('Work item 13')]));
     expect(waitLine(workItemUuid(14))?.textContent).toBe('Run git push --dry-run?');
-    expect(within(sideBarRow(workItemUuid(14))).getByText('waiting 9 min')).toBeVisible();
+    /* The line may be cut with …, so its tooltip holds it whole. */
+    expect(waitLine(workItemUuid(14))).toHaveAttribute('title', 'Run git push --dry-run?');
+    expect(within(sideBarRow(workItemUuid(14))).getByText('Waiting 9 min')).toBeInTheDocument();
+  });
+
+  it('names the step on the wait line of a row with no bar, such as a work item with no kind', async () => {
+    state = snapshot({
+      work_items: [workItem(20, { work_kind: null, flow_step: 'start_work', agent_step: 'picks', session_ids: ['start-20'] })],
+      sessions: [agent('start-20', workItemUuid(20), { name: 'Start work', state: 'needs_you', group: 'needs_you', line_code: 'needs_you' })],
+      open_asks: [ask('ask-20', {
+        session_id: 'start-20', agent_name: 'Start work', summary: 'Bash',
+        grant: { type: 'command', command: 'git status', paths: [], hosts: [], remember: null },
+      })],
+    });
+    render(<Window />);
+    await waitFor(() => expect(waitLine(workItemUuid(20))?.textContent).toBe('Run git status?'));
+    expect(sideBarRow(workItemUuid(20)).querySelector('.factory-progress-bar')).toBeNull();
+    /* With no bar to hover, the line's tooltip and a screen reader name the step before the wait. */
+    expect(waitLine(workItemUuid(20))).toHaveAttribute('title', 'Start work · Picks. Run git status?');
+    expect(waitLine(workItemUuid(20))).toHaveAttribute('aria-hidden', 'true');
+    expect(within(sideBarRow(workItemUuid(20))).getByText('Start work · Picks. Run git status?', { selector: '.sr-only' })).toBeInTheDocument();
   });
 
   it("names the trust prompt of a row whose joined agent has waited longer on another work item's ask", async () => {
@@ -949,7 +987,7 @@ describe('the Needs you line', () => {
     });
     render(<Window />);
     await waitFor(() => expect(waitLine(workItemUuid(13))?.textContent).toBe(agentWords.line.waitingOnTrust));
-    expect(within(sideBarRow(workItemUuid(13))).getByText('waiting in its terminal 5 min')).toBeVisible();
+    expect(within(sideBarRow(workItemUuid(13))).getByText('Waiting 5 min')).toBeInTheDocument();
     expect(waitLine(workItemUuid(12))?.textContent).toBe('Merge into 12?');
   });
 
@@ -1004,7 +1042,7 @@ describe('the Needs you line', () => {
   });
 
   /* A stop the user asked for gives the waiting agent a stop line, which names no prompt in its terminal. */
-  it.each(['needs_you', 'stop_pending_ask'] as const)('lists the work item of an agent whose ask counts toward another work item with no line, waiting in its terminal (line %s)', async lineCode => {
+  it.each(['needs_you', 'stop_pending_ask'] as const)('lists the work item of an agent whose ask counts toward another work item as waiting in its terminal (line %s)', async lineCode => {
     state = snapshot({
       work_items: [workItem(15, { session_ids: ['review-15'] }), workItem(16)],
       sessions: [agent('review-15', workItemUuid(15), { state: 'needs_you', group: 'needs_you', line_code: lineCode, state_since: minutesAgo(4) })],
@@ -1012,8 +1050,8 @@ describe('the Needs you line', () => {
     });
     render(<Window />);
     await waitFor(() => expect(rowTitles('Needs you')).toEqual([expect.stringContaining('Work item 15'), expect.stringContaining('Work item 16')]));
-    expect(waitLine(workItemUuid(15))).toBeNull();
-    expect(within(sideBarRow(workItemUuid(15))).getByText('waiting in its terminal 4 min')).toBeVisible();
+    expect(waitLine(workItemUuid(15))?.textContent).toBe('Waiting in its terminal');
+    expect(within(sideBarRow(workItemUuid(15))).getByText('Waiting 4 min')).toBeInTheDocument();
     expect(waitLine(workItemUuid(16))?.textContent).toBe('Merge into 16?');
   });
 
@@ -1136,14 +1174,14 @@ describe('Work items and the work item page', () => {
     render(<Window />);
     await openStream();
     const page = await openFirstItem();
-    expect(await page.findByText('touch probe.txt')).toBeVisible();
+    const row = await page.findByRole('group', { name: /touch probe\.txt/ });
     expect(page.queryByText('Another work item')).toBeNull();
     expect(page.queryByText('Another project')).toBeNull();
-    await userEvent.click(page.getByRole('button', { name: label }));
+    await userEvent.click(within(row).getByRole('button', { name: label }));
     expect(fetch).toHaveBeenCalledWith('http://localhost/api/v1/factory/asks/ask-a/answer', expect.objectContaining({
       method: 'POST', body: JSON.stringify({ decision, rule: null }),
     }));
-    expect(await page.findByText(/· Sent$/)).toBeVisible();
+    expect(await within(row).findByText('Sent')).toBeVisible();
     await frame({ ...state, as_of_seq: 41, open_asks: [] }, 'ask.answered', {
       ask_id: 'ask-a', opened_seq: 37, answered_in: 'inbox', decision,
     });
@@ -1166,17 +1204,17 @@ describe('Work items and the work item page', () => {
     render(<Window />);
     await openStream();
     const page = await openFirstItem();
-    expect(await page.findByRole('heading', { name: proposal.summary })).toBeVisible();
+    expect(await page.findByRole('group', { name: /Start the first agent$/ })).toBeVisible();
     const reads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => url.endsWith('/factory/state')).length;
     const prior = reads();
     const permission = commandAsk();
     await frame({ ...state, as_of_seq: 41, open_asks: [proposal, question, permission] }, 'ask.opened', permission);
-    expect(await page.findByText('touch probe.txt')).toBeVisible();
+    expect(await page.findByRole('group', { name: /touch probe\.txt/ })).toBeVisible();
     expect(page.getByRole('button', { name: 'Open Terminal' })).toBeEnabled();
-    expect(page.getByRole('button', { name: 'Run tests' })).toBeEnabled();
-    expect(page.getByRole('heading', { name: proposal.summary })).toBeVisible();
+    expect(page.getByRole('group', { name: /Start the first agent$/ })).toBeVisible();
     expect(reads()).toBe(prior + 1);
     expect(Stream.instances).toHaveLength(1);
+    expect((await openDetails(/Which task comes first\?$/)).getByRole('button', { name: 'Run tests' })).toBeEnabled();
   });
 
   it('keeps a Terminal receipt while another route is open and shares one snapshot read per ask event', async () => {
@@ -1246,7 +1284,7 @@ describe('Work items and the work item page', () => {
     render(<Window />);
     await openStream();
     const page = await openFirstItem();
-    expect(await page.findByText('Which branch?')).toBeVisible();
+    expect(await page.findByRole('group', { name: /Which branch\?$/ })).toBeVisible();
     expect(page.getByRole('button', { name: 'Open Terminal' })).toBeEnabled();
     expect(page.queryByRole('button', { name: 'Send answer' })).toBeNull();
     expect(page.queryByRole('button', { name: 'Allow once' })).toBeNull();
@@ -1322,10 +1360,11 @@ describe('Work items and the work item page', () => {
     expect(main.getByRole('button', { name: 'Answer · Anton · GPT-6.1 Sol · Idle' })).toBeVisible();
   });
 
-  it('opens the page from a row, shows the same page on a second click, and lays out its chips, description, agents and folded Details', async () => {
+  it('opens the page from a row, shows the same page on a second click, and lays out its chips, rows, description, agents and folded Details', async () => {
     state = fourGroups();
     state.work_items[1] = workItem(2, { title: 'B runs', session_ids: ['b1', 'b2', 'b3', 'b4'], priority: 2, notes_page_id: 'note-2',
       work_kind: 'feature' });
+    state.open_asks = [ask('b4-permission', { session_id: 'b4', work_item_id: workItemUuid(2), opened_seq: 41, harness: 'claude_code' })];
     state.sessions.push(agent('b2', workItemUuid(2), { name: 'review-2', flow_agent: 'review', state: 'idle', group: 'idle' }),
       agent('b3', workItemUuid(2), { name: 'debug-2', flow_agent: 'debug', state: 'done', group: 'ended',
         pick: { model: 'Opus 5.5', effort: 'xhigh', ultracode: true } }),
@@ -1343,8 +1382,14 @@ describe('Work items and the work item page', () => {
     expect(within(main).getByRole('button', { name: 'High' })).toBeVisible();
     expect(within(main).getByRole('button', { name: 'Set due date' })).toBeVisible();
     expect(within(main).getByText('Feature · Engineering')).toBeVisible();
-    expect(within(main).getByRole('region', { name: 'Description' })).toBeVisible();
+    const description = within(main).getByRole('region', { name: 'Description' });
+    expect(description).toBeVisible();
     expect(within(main).getByRole('heading', { name: 'Description' })).toHaveClass('sr-only');
+    /* The open asks sit under the chips, above the description. */
+    const rows = within(main).getByRole('region', { name: '1 waiting on you' });
+    expect(within(rows).getByRole('group', { name: /Run npm test\?$/ })).toBeVisible();
+    expect(within(main).getByRole('button', { name: 'Set due date' }).compareDocumentPosition(rows) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(rows.compareDocumentPosition(description) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const agentsToggle = within(main).getByRole('button', { name: /^Agents/ });
     expect(agentsToggle).toHaveTextContent('Agents4');
     expect(agentsToggle).toHaveAttribute('aria-expanded', 'true');
@@ -1361,7 +1406,7 @@ describe('Work items and the work item page', () => {
       'Debug · Claude Code · Opus 5.5 · Xhigh · Ultracode · Done',
       'Build · Claude Code · Opus 5.5 · High · Needs you',
     ]);
-    const details = within(main).getByRole('button', { name: /^Details/ });
+    const details = within(main).getByRole('button', { name: /^Details ?ticket/ });
     expect(details).toHaveTextContent('Detailsticket, branch, PRs, created');
     expect(details).toHaveAttribute('aria-expanded', 'false');
     await userEvent.click(details);
@@ -1370,7 +1415,8 @@ describe('Work items and the work item page', () => {
     for (const gone of ['Priority', 'Due date', 'Kind of work', 'Project', 'Agents']) {
       expect(within(fields).queryByText(gone)).toBeNull();
     }
-    for (const empty of ['Branch', 'Sources', 'Repositories', 'Parts', 'PRs and CI', 'Open asks', 'Combined from']) {
+    expect(within(fields).getByText('Open asks')).toBeVisible();
+    for (const empty of ['Branch', 'Sources', 'Repositories', 'Parts', 'PRs and CI', 'Combined from']) {
       expect(within(fields).queryByText(empty)).toBeNull();
     }
     await userEvent.click(within(screen.getByRole('navigation', { name: 'Test sidebar' })).getByRole('button', { name: 'Inbox' }));
@@ -1406,14 +1452,15 @@ it.each([
   await userEvent.click(row!);
   const main = screen.getByRole('main');
   expect(within(main).getByRole('heading', { name: 'B runs' })).toBeVisible();
-  const tray = within(await within(main).findByRole('region', { name: 'Build · End agent' }));
-  expect(tray.getByRole('heading', { name: 'End Build?' })).toBeVisible();
-  expect(await tray.findByText('build-2 is mid-turn.')).toBeVisible();
-  expect(tray.getByRole('button', { name: 'End agent' })).toBeVisible();
-  expect(tray.getByRole('button', { name: 'Cancel' })).toBeVisible();
+  const endRow = within(await within(main).findByRole('group', { name: /End Build\?$/ }));
+  expect(endRow.getByRole('button', { name: 'End agent' })).toBeVisible();
+  expect(endRow.getByRole('button', { name: 'Cancel' })).toBeVisible();
   /* The same read brought a1's request, which stays on A asks' page. */
-  expect(within(main).getAllByRole('region', { name: / · End agent$/ })).toHaveLength(1);
-  expect(within(main).queryByRole('heading', { name: 'End Review?' })).toBeNull();
+  expect(within(main).getAllByRole('group', { name: /End \w+\?$/ })).toHaveLength(1);
+  expect(within(main).queryByRole('group', { name: /End Review\?/ })).toBeNull();
+  const details = await openDetails(/End Build\?$/);
+  expect(details.getByRole('heading', { name: 'End Build?' })).toBeVisible();
+  expect(await details.findByText('build-2 is mid-turn.')).toBeVisible();
 });
 
 it("opens the work item's page from its title in a Library page's byline", async () => {
