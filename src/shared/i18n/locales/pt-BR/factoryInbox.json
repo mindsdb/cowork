@@ -361,21 +361,15 @@
     "views": "Visualizações do item de trabalho",
     "overview": "Visão geral",
     "panel": "Painel do item de trabalho",
-    "panelShow": "Mostrar o painel lateral",
-    "panelHide": "Ocultar o painel lateral",
+    "panelToggle": "Painel lateral",
     "today": "hoje",
     "findingsFailed": "Não foi possível carregar as descobertas deste item de trabalho.",
+    "descriptionFailed": "Não foi possível carregar o histórico da descrição.",
     "detailsSummary": "ID, fontes, repositórios, partes",
     "standing": {
       "todo": "A fazer"
     },
-    "groups": {
-      "needsYou": "Precisa de você",
-      "working": "Trabalhando",
-      "idle": "Ocioso",
-      "stopped": "Parado",
-      "done": "Concluído"
-    },
+    "groupDone": "Concluído",
     "cards": {
       "description": "Descrição",
       "properties": "Propriedades",
@@ -389,7 +383,8 @@
       "created": "Criado",
       "noneYet": "Nenhum ainda",
       "prLine": "#{number} · {state} · CI {ci}",
-      "createdBy": "{day}, por você"
+      "createdBy": "{day}, por você",
+      "createdByAgent": "{day}, por {agent}"
     },
     "steps": {
       "none": "Ainda não há etapas.",
@@ -428,6 +423,7 @@
       "wrote": "{agent} escreveu {title}",
       "description": "{agent} adicionou uma nota à descrição",
       "created": "Você criou o item de trabalho",
+      "createdBy": "{agent} criou o item de trabalho",
       "ask": {
         "planReview": "{agent} pede que você aprove o plano",
         "signOff": "{agent} pede sua aprovação final",

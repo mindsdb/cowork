@@ -361,21 +361,15 @@
     "views": "Ansichten des Arbeitselements",
     "overview": "Übersicht",
     "panel": "Seitenleiste des Arbeitselements",
-    "panelShow": "Seitenleiste einblenden",
-    "panelHide": "Seitenleiste ausblenden",
+    "panelToggle": "Seitenleiste",
     "today": "heute",
     "findingsFailed": "Die Ergebnisse dieses Arbeitselements konnten nicht geladen werden.",
+    "descriptionFailed": "Der Verlauf der Beschreibung konnte nicht geladen werden.",
     "detailsSummary": "ID, Quellen, Repositorys, Teile",
     "standing": {
       "todo": "To-do"
     },
-    "groups": {
-      "needsYou": "Braucht dich",
-      "working": "Arbeitet",
-      "idle": "Untätig",
-      "stopped": "Gestoppt",
-      "done": "Fertig"
-    },
+    "groupDone": "Fertig",
     "cards": {
       "description": "Beschreibung",
       "properties": "Eigenschaften",
@@ -389,7 +383,8 @@
       "created": "Erstellt",
       "noneYet": "Noch keiner",
       "prLine": "#{number} · {state} · CI {ci}",
-      "createdBy": "{day}, von dir"
+      "createdBy": "{day}, von dir",
+      "createdByAgent": "{day}, von {agent}"
     },
     "steps": {
       "none": "Noch keine Schritte.",
@@ -428,6 +423,7 @@
       "wrote": "{agent} hat {title} geschrieben",
       "description": "{agent} hat der Beschreibung eine Notiz hinzugefügt",
       "created": "Du hast das Arbeitselement erstellt",
+      "createdBy": "{agent} hat das Arbeitselement erstellt",
       "ask": {
         "planReview": "{agent} bittet dich, seinen Plan freizugeben",
         "signOff": "{agent} bittet um deine Freigabe",

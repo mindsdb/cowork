@@ -32,6 +32,7 @@ interface StartDraft {
   manualOpening?: ResolvedStartPrefill;
   /** Only set when the user selects a harness in the Start box. */
   selectedHarness?: StartHarness;
+  selectedClaudeMode?: 'own_login' | 'mindshub';
   request: FactoryStartRequest | null;
   receipt: FactoryStartReceipt | null;
   editedOpening?: number;
@@ -164,6 +165,7 @@ function checkedDraft(value: unknown): StartDraft | null {
         ...draft,
         updatePageId,
         manualOpening,
+        selectedClaudeMode: draft.selectedClaudeMode === 'mindshub' || draft.selectedClaudeMode === 'own_login' ? draft.selectedClaudeMode : undefined,
         selectedHarness: isOneOf(START_HARNESSES, draft.selectedHarness) ? draft.selectedHarness : draft.pick.harness,
         request: validRequest ? request : null,
         editedOpening: Number.isSafeInteger(draft.editedOpening) && draft.editedOpening! > 0 ? draft.editedOpening : undefined,
@@ -256,13 +258,16 @@ function StartDraftForm({
   /* A request waiting for its receipt replays its own pick, and an unedited
      opening shows the sidecar's record. Any other pick is the one a Start box
      start sends. */
-  let shownPick: FactoryStartPick = startBoxPick(harness && harness !== 'claude_code' ? { ...DEFAULT_START_PICK, harness } : DEFAULT_START_PICK);
+  let shownPick: FactoryStartPick = startBoxPick({ ...DEFAULT_START_PICK, ...(harness && harness !== 'claude_code' && { harness }),
+    ...(harness === 'claude_code' && draft.selectedClaudeMode === 'mindshub' && { launch_mode: 'mindshub' }) });
   if (draft.request && !draft.receipt) shownPick = draft.request.pick;
   else if (opening && !editedCurrentOpening) shownPick = opening.pick;
   else if (draft.request || manualOpening) shownPick = startBoxPick(draft.pick);
   else if (draftOpening) {
-    const { harness: resolvedHarness, model, effort, ultracode } = draftOpening.prefill;
-    shownPick = startBoxPick({ ...(resolvedHarness !== 'claude_code' && { harness: resolvedHarness }), model, effort, ultracode });
+    const { harness: resolvedHarness, launch_mode, model, effort, ultracode } = draftOpening.prefill;
+    const hosted = resolvedHarness === 'claude_code' && (draft.selectedClaudeMode ?? launch_mode) === 'mindshub';
+    shownPick = startBoxPick({ ...(resolvedHarness !== 'claude_code' && { harness: resolvedHarness }),
+      ...(hosted && { launch_mode: 'mindshub' }), model, effort, ultracode });
   }
   function save(changed: StartDraft) {
     const next = keepingPage(changed);
@@ -303,10 +308,15 @@ function StartDraftForm({
         const replacingContext = (projectChanged && before.projectId !== null) || (kindChanged && before.kind !== null);
         save({ ...before, ...changes, pick: DEFAULT_START_PICK, manualOpening: undefined,
           selectedHarness: replacingContext ? undefined : before.selectedHarness,
+          selectedClaudeMode: replacingContext ? undefined : before.selectedClaudeMode,
           updatePageId: projectChanged ? undefined : before.updatePageId });
-      } else if (changes.pick && (changes.pick.harness ?? 'claude_code') !== (shownPick.harness ?? 'claude_code')) {
+      } else if (changes.pick && ((changes.pick.harness ?? 'claude_code') !== (shownPick.harness ?? 'claude_code')
+        || (changes.pick.launch_mode ?? 'own_login') !== (shownPick.launch_mode ?? 'own_login'))) {
         const selectedHarness = changes.pick.harness ?? 'claude_code';
-        if (available(selectedHarness)) save({ ...before, pick: DEFAULT_START_PICK, manualOpening: undefined, selectedHarness });
+        const sameHarnessOpening = selectedHarness === (shownPick.harness ?? 'claude_code') ? draftOpening : null;
+        if (available(selectedHarness)) save({ ...before, pick: sameHarnessOpening ? changes.pick : DEFAULT_START_PICK,
+          manualOpening: sameHarnessOpening ?? undefined, selectedHarness,
+          selectedClaudeMode: selectedHarness === 'claude_code' ? changes.pick.launch_mode ?? 'own_login' : undefined });
       } else if (changes.pick && draftOpening) {
         save({ ...before, ...changes, projectId: project?.id ?? before.projectId, manualOpening: draftOpening });
       } else {
@@ -403,9 +413,8 @@ function StartDraftForm({
   }
 
   const proposalAskId = draft.receipt?.proposal_ask_id;
-  /* The first-start record names no launch failure. The window keeps checks
-     for an ask only after a go whose spawn refused them, which the sidecar
-     reopened, so an open opening is that reopened ask. */
+  /* Desktop keeps detailed spawn checks for the open ask. Its first-start
+     record also carries the metering refusal across window restarts. */
   const spawnChecks = useSpawnChecks(opening?.state === 'open' ? opening.ask_id : null);
   const canStartAnother = !draft.receipt ? draft.request?.request_id === ambiguousRequest
     : recovery && !recovery.failed && !recovery.refreshing && !recovery.held
@@ -432,7 +441,10 @@ function StartDraftForm({
       freezePick={Boolean(draft.request) && opening?.state !== 'open'}
       waitingForPrefill={!draft.request && !draftOpening}
       savedPick={draft.request && !draft.receipt ? 'request' : opening && opening.state !== 'open' ? 'approval' : undefined}
-      heldRefusal={recovery?.held ?? spawnChecks} onReread={proposalAskId ? () => dropSpawnChecks(proposalAskId) : undefined} onPendingConfirmed={started}
+      heldRefusal={recovery?.held ?? spawnChecks
+        ?? (shownPick.launch_mode === 'mindshub' && opening?.state === 'open' && opening.launch_failure_reason === 'mindshub_cost_records_pending'
+          ? { code: 'go_refused', go: 'mindshub_cost_records_pending' } : null)}
+      onReread={proposalAskId ? () => dropSpawnChecks(proposalAskId) : undefined} onPendingConfirmed={started}
       failureMessage={t('startBox.createFailed')} onStart={start} summary={summary}
       onNewDraft={canStartAnother ? startAnother : undefined}
       contextPills={<>

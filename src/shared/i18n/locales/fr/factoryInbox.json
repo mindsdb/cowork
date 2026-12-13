@@ -361,21 +361,15 @@
     "views": "Vues de l’élément de travail",
     "overview": "Aperçu",
     "panel": "Panneau de l’élément de travail",
-    "panelShow": "Afficher le panneau latéral",
-    "panelHide": "Masquer le panneau latéral",
+    "panelToggle": "Panneau latéral",
     "today": "aujourd’hui",
     "findingsFailed": "Impossible de charger les constats de cet élément de travail.",
+    "descriptionFailed": "Impossible de charger l’historique de la description.",
     "detailsSummary": "ID, sources, dépôts, parties",
     "standing": {
       "todo": "À faire"
     },
-    "groups": {
-      "needsYou": "Vous attend",
-      "working": "En cours",
-      "idle": "Inactif",
-      "stopped": "Arrêté",
-      "done": "Terminé"
-    },
+    "groupDone": "Terminé",
     "cards": {
       "description": "Description",
       "properties": "Propriétés",
@@ -389,7 +383,8 @@
       "created": "Créé",
       "noneYet": "Aucun pour l’instant",
       "prLine": "#{number} · {state} · CI {ci}",
-      "createdBy": "{day}, par vous"
+      "createdBy": "{day}, par vous",
+      "createdByAgent": "{day}, par {agent}"
     },
     "steps": {
       "none": "Aucune étape pour l’instant.",
@@ -428,6 +423,7 @@
       "wrote": "{agent} a écrit {title}",
       "description": "{agent} a ajouté une note à la description",
       "created": "Vous avez créé l’élément de travail",
+      "createdBy": "{agent} a créé l’élément de travail",
       "ask": {
         "planReview": "{agent} vous demande d’approuver son plan",
         "signOff": "{agent} demande votre validation",

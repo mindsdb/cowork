@@ -67,6 +67,8 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  src/renderer/cowork/components/Composer.modelControl.test.jsx \
 	  src/main/factory/ \
 	  src/main/coding-pty-host.test.ts src/main/coding-mode.test.ts \
+	  src/main/coding-anthropic.test.ts src/main/coding-resume.test.ts src/main/coding-terminal.test.ts \
+	  src/main/minds-credential.test.ts src/renderer/cowork/components/CodingTerminal.test.jsx \
 	  src/main/updater.quit.test.ts src/main/shell-auto-update-runtime.quit.test.ts \
 	  src/main/sign-out.test.ts src/main/quit-signals.test.ts src/main/server-process.test.ts \
 	  src/main/minds-auth.test.ts src/main/minds-auth.orgs.test.ts \
@@ -130,6 +132,8 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_starter_skills.py tests/test_factory_skill_isolation.py \
 	  tests/factory/test_library_preferences.py tests/test_window_proof_pin.py tests/test_window_proof_matrix.py \
 	  tests/factory/test_start_box.py tests/factory/test_launch_go.py \
+	  tests/test_claude_tab_access.py tests/factory/test_factory_credentials.py tests/test_capability_tokens.py \
+	  tests/test_runtime_credential.py tests/test_coding_anthropic_proxy.py tests/test_coding_inference_auth_wiring.py \
 	  tests/factory/test_hosted_tab_relaunch.py tests/factory/test_hosted_tab_restorable.py tests/factory/test_stop_effort.py \
 	  tests/factory/test_codex_tab.py tests/factory/test_codex_hook_adapter.py tests/factory/test_codex_tab_handoffs.py \
 	  tests/factory/test_engine_plan_go.py \

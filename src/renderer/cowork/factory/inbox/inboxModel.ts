@@ -469,6 +469,7 @@ function ask(value: unknown): FactoryAsk {
   stamp(row.opened_at);
   stringFields(row, ['summary', 'project_id', 'state']);
   texts(row.answerable_in);
+  if (row.claude_mindshub_skips_asks != null) boolean(row.claude_mindshub_skips_asks);
   const questions = list(row.questions).map(askQuestion);
   if (row.kind === 'rule_proposal' && row.rules !== undefined) {
     if (row.rule_publication_pending !== undefined && typeof row.rule_publication_pending !== 'boolean') throw new MalformedBody();
@@ -666,6 +667,17 @@ export function agentPageAsks(asks: readonly FactoryAsk[], scope: AgentPageScope
   return { prompts, cards: [...prompts, ...own.filter(ask => !prompts.includes(ask))] };
 }
 
+/* A work item's agents in its order: the sessions it lists, oldest first,
+   then the agents that name it but that it doesn't list. */
+export function workItemAgents(item: Pick<InboxWorkItem, 'session_ids'>, agentsById: ReadonlyMap<string, InboxAgent>,
+  naming: readonly InboxAgent[]): InboxAgent[] {
+  const joined = new Set(item.session_ids);
+  return [
+    ...item.session_ids.flatMap(id => agentsById.get(id) ?? []),
+    ...naming.filter(agent => !joined.has(agent.session_id)),
+  ];
+}
+
 /**
  * One entry per work item, never one per agent. An ask counts toward the
  * work item it names, or else toward its agent's work item; an ask whose
@@ -705,11 +717,7 @@ export function buildEntries(snapshot: InboxSnapshot): InboxEntry[] {
   }
   return snapshot.work_items.map(item => {
     const asks = (asksByItem.get(item.id) ?? []).sort(compareAsks);
-    const joined = new Set(item.session_ids);
-    const agents = [
-      ...item.session_ids.flatMap(id => agentsById.get(id) ?? []),
-      ...(agentsByItem.get(item.id) ?? []).filter(a => !joined.has(a.session_id)),
-    ];
+    const agents = workItemAgents(item, agentsById, agentsByItem.get(item.id) ?? []);
     /* An agent in the needs-you group runs (agentRuns); a stopped one never waits. */
     const waiting = agents.filter(a => a.group === 'needs_you');
     const standing = workItemStanding(item, asks.length > 0 || waiting.length > 0, agents.some(agentRuns));

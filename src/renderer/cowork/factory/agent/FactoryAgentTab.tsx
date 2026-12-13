@@ -17,7 +17,8 @@ import { FactoryAskCards } from '../asks/FactoryAskCards';
 import { isAntonAsk, type FactoryAsk } from '../asks/types';
 import { flowFor } from '../flow';
 import { matchesNotificationOpening } from '../inbox/NotificationAsk';
-import { agentPageAsks, stoppedStartAgain } from '../inbox/inboxModel';
+import { agentPageAsks, stoppedStartAgain, workItemAgents } from '../inbox/inboxModel';
+import { agentStep } from '../inbox/workItemView';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { SendQueueList } from '../queue/SendQueueList';
@@ -25,6 +26,7 @@ import { useLaunchOutcome } from '../start/HostedStartComposer';
 import { displayFolder } from '../../terminal/userTerminalLabels';
 import type { StartCatalog } from '../start/StartPicks';
 import { HostedAgentLine, HostedAgentTerminal, TrustStep } from './HostedAgentTerminal';
+import { MindsHubAccessNotice, useMindsHubAccess } from './MindsHubAccess';
 import { useKeptTerminal } from './keptTerminals';
 import { useRelaunch } from './useRelaunch';
 import { EngineAgentChat, EngineAgentRecordsDeleted } from './EngineAgentChat';
@@ -91,6 +93,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   const { t: translateInbox } = useTranslation('factoryInbox');
   const { load } = inbox;
   const row = load.snapshot?.sessions.find(candidate => candidate.session_id === sessionId);
+  const mindsHubAccess = useMindsHubAccess(row?.project_id).get(sessionId);
   const accepted = receipt?.sessionId === sessionId ? receipt : null;
   const fromReceipt = accepted?.harness === 'codex_engine' ? null : accepted;
   const [hosted, setHosted] = useState<HostedAgentInfo | null>(fromReceipt);
@@ -214,18 +217,23 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
     setRegistry('loading');
     setAttempt(previous => previous + 1);
   };
-  if (outcome === 'error' || outcome === 'missing') return <Alert role="alert" variant="danger" actions={<>
+  if (!mindsHubAccess && (outcome === 'error' || outcome === 'missing')) return <Alert role="alert" variant="danger" actions={<>
     <Button size="sm" onClick={retry}>{t('launch.retry')}</Button>
     <Button size="sm" variant="subtle" onClick={onBack}>{t('workspace.back')}</Button>
   </>}>{t('agent.openFailed')}</Alert>;
+  const accessNotice = mindsHubAccess && <div className="px-5 py-2">
+    <MindsHubAccessNotice sessionId={sessionId} access={mindsHubAccess} />
+  </div>;
+  if (!ready && accessNotice) return accessNotice;
   if (!ready) return <p role="status">{t('loading', { ns: 'factoryLibrary' })}</p>;
   const sequence = item?.work_kind ? flowFor(item.work_kind) : [];
   const planned = sequence.findIndex(value => value === flowAgent);
   const position = planned >= 0 ? planned : item?.session_ids.indexOf(sessionId) ?? -1;
   const total = planned >= 0 ? sequence.length : item?.session_ids.length;
   const agentSteps = stepsFor(flowAgent, item?.work_kind);
-  const currentStep = item?.parts.find(part => part.session_id === sessionId)?.agent_step
-    ?? (flowAgent === item?.flow_step ? item?.agent_step : null);
+  const sessions = load.snapshot?.sessions ?? [];
+  const currentStep = item ? agentStep(item, workItemAgents(item, new Map(sessions.map(agent => [agent.session_id, agent])),
+    sessions.filter(agent => agent.work_item_id === item.id)), { session_id: sessionId, flow_agent: flowAgent }) : null;
   const currentStepIndex = currentStep ? agentSteps.indexOf(currentStep) : -1;
   const ends = hosted && !hosted.running;
   /* A Codex tab's trust step opened Codex with no start line, so its
@@ -241,7 +249,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
      process still ran keeps its launch and the row's `resume`, so a Resume
      after its exit relaunches the kept conversation. */
   const exitedAlone = Boolean(ends && (hosted.resumable || trustStep)) && row?.group !== 'ended';
-  const resumable = exitedAlone && !trustStep && !(row?.records_deleted && row.action_code !== 'resume');
+  const resumable = !mindsHubAccess && exitedAlone && !trustStep && !(row?.records_deleted && row.action_code !== 'resume');
   const state = row?.line_code === 'ended_by_user' ? t('agent.ended')
     : ends ? (hosted.exitCode === null ? t('agent.ended') : t('agent.exited', { code: hosted.exitCode }))
     : row?.state ? translateInbox('agentStates.' + row.state)
@@ -288,6 +296,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
           offered={(!ends || exitedAlone) && row?.group !== 'ended'} onEnded={readAgain} />
       </div>
     </header>
+    {accessNotice}
     {agentSteps.length > 0 && <ol className="factory-agent-tab__steps">{agentSteps.map((step, index) =>
       <li key={step} aria-current={step === currentStep ? 'step' : undefined}>
         {index > 0 && <ArrowRight aria-hidden size={12} />}
@@ -307,7 +316,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
       {hosted && view === 'terminal' && hosted.harness !== 'codex_tab' && <HostedAgentLine agent={hosted} branch={item?.branch} />}
       {/* The cards give way to the Terminal's least height (agent-page.css). */}
       {cards && <div className="factory-agent-tab__cards">
-        <FactoryAskCards retainStarts inAgentView asks={cards} revealedAsk={notifiedAsk ?? livePrompt} terminalBelow={terminalOnly} agentName={() => title} onAnswer={inbox.answer} onOpenWorkItem={inbox.showItem}
+        <FactoryAskCards layout="rows" retainStarts inAgentView asks={cards} revealedAsk={notifiedAsk ?? livePrompt} terminalBelow={terminalOnly} agentName={() => title} onAnswer={inbox.answer} onOpenWorkItem={inbox.showItem}
           onOutcome={onLaunchOutcome} onOpenTerminal={openTerminal} onOpenPage={onOpenPage} workItemTitle={() => item?.title}
           models={models} modelMeta={modelMeta} announce={focused} />
       </div>}

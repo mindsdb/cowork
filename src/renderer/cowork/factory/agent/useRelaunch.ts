@@ -48,7 +48,8 @@ export function useRelaunch(sessionId: string, launchSeq: number | undefined, ca
     let reason: ResumeFailure | null = null;
     let missingFolder: string | null = null;
     try {
-      const sent = row === null ? factoryLaunch[call]?.(sessionId) : factoryLaunch[call]?.(sessionId, row);
+      const sent = call === 'resumeAgent' ? factoryLaunch.resumeAgent?.(sessionId)
+        : row ? factoryLaunch.startAgain?.(sessionId, row) : factoryLaunch.startAgain?.(sessionId);
       const result = await sent;
       ok = result?.ok === true;
       if (result && !result.ok) {

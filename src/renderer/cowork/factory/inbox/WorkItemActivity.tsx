@@ -8,6 +8,7 @@
 import type { ReactNode } from 'react';
 import { Check, CirclePlus, SquareTerminal } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
+import type { FactoryAsk } from '../asks/types';
 import { Icon } from '../../components/ui/Icon';
 import { agentTitle } from '../agents/agentsLabels';
 import { effortLabel } from '../../code/reasoning';
@@ -34,7 +35,7 @@ function launchPicks(picks: string | null, effort: string | null | undefined, an
   return [picks, effort && !anton ? effortLabel(effort) : null].filter(Boolean).join(' · ') || null;
 }
 
-const ASK_WORDS: Readonly<Record<string, string>> = {
+const ASK_WORDS: Readonly<Partial<Record<FactoryAsk['kind'], string>>> = {
   plan_review: 'workItemPage.activity.ask.planReview',
   sign_off: 'workItemPage.activity.ask.signOff',
   next_agent: 'workItemPage.activity.ask.nextAgent',
@@ -83,7 +84,7 @@ function entryText(t: Translate, entry: ActivityEntry): ReactNode {
     case 'finding': return say('workItemPage.activity.wrote', agentName(t, entry.agent, entry.page.writer_name), entry.page.title);
     case 'description':
       return say('workItemPage.activity.description', agentName(t, entry.agent, entry.version.actor_name ?? entry.version.actor.name));
-    case 'created': return t('workItemPage.activity.created');
+    case 'created': return entry.agent ? say('workItemPage.activity.createdBy', agentTitle(t, entry.agent)) : t('workItemPage.activity.created');
   }
 }
 

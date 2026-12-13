@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { patchWorkItem } from '../workItems';
-import { NOW, workItem, workItemUuid } from './inboxFixtures';
+import { agent, NOW, workItem, workItemUuid } from './inboxFixtures';
 import { WorkItemProperties } from './WorkItemProperties';
 
 vi.mock('../workItems', () => ({ patchWorkItem: vi.fn() }));
@@ -38,6 +38,33 @@ describe("the work item page's Properties card", () => {
     expect(priority.querySelector('.factory-work-priority')).toHaveAttribute('data-priority', '0');
     expect(screen.getByRole('button', { name: 'Due: Set due date' })).toBeVisible();
     expect(screen.getByText('general')).toBeVisible();
+  });
+
+  it("takes a Linear ticket over a GitHub issue, and never shows a pull request as the ticket", () => {
+    const pr = { provider: 'github' as const, ref: 'northwind/app#2', url: 'https://github.com/northwind/app/pull/2' };
+    const issue = { provider: 'github' as const, ref: 'northwind/app#7', url: 'https://github.com/northwind/app/issues/7' };
+    const { container, rerender } = render(<WorkItemProperties item={workItem(4, { sources: [pr] })} />);
+    const ticketRow = () => Array.from(container.querySelectorAll('dt')).find(term => term.textContent === 'Ticket')?.nextElementSibling;
+    expect(ticketRow()).toHaveTextContent('None yet');
+    rerender(<WorkItemProperties item={workItem(4, { sources: [pr, issue] })} />);
+    expect(screen.getByRole('link', { name: 'northwind/app#7' })).toBeVisible();
+  });
+
+  it('says who created the work item: you, or the agent that captured it', () => {
+    const start = agent('start', workItemUuid(4), { name: 'Start work', flow_agent: 'start_work' });
+    const { rerender } = render(<WorkItemProperties item={workItem(4, { created_at: new Date(NOW).toISOString() })} />);
+    expect(screen.getByText(/, by you$/)).toBeVisible();
+    rerender(<WorkItemProperties item={workItem(4, { created_at: new Date(NOW).toISOString() })} creator={start} />);
+    expect(screen.getByText(/, by Start work$/)).toBeVisible();
+  });
+
+  it('opens the editor the page asks for, once', async () => {
+    const handled = vi.fn();
+    const { rerender } = render(<WorkItemProperties item={workItem(4, { due: null })} request="due" onRequestHandled={handled} />);
+    expect(screen.getByLabelText('Due')).toBeVisible();
+    expect(handled).toHaveBeenCalledOnce();
+    rerender(<WorkItemProperties item={workItem(4, { due: null })} request="priority" onRequestHandled={handled} />);
+    expect(await screen.findAllByRole('menuitemradio')).toHaveLength(5);
   });
 
   it("sets this work item's priority from its menu, and retries a failed write", async () => {

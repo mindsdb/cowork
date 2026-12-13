@@ -3,7 +3,8 @@ import type { PageSummary, PageVersion } from '../library/pages';
 import { agent, ask, minutesAgo, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxAgent, type InboxEntry, type SessionCost } from './inboxModel';
 import {
-  activityEntries, agentGroups, agentStep, costSummary, firstAddedLine, inFilter, plainLine, stepRows, wholeShares, workItemFindings,
+  activityEntries, agentGroups, agentStep, costSummary, creatorAgent, firstAddedLine, inFilter, plainLine, stepRows, ticketSource, wholeCents,
+  wholeShares, workItemFindings,
 } from './workItemView';
 
 const ID = workItemUuid(12);
@@ -60,11 +61,11 @@ describe('the agents grouped by state', () => {
   it("takes a part's step first, and the work item's step only for the newest agent of its current flow agent", () => {
     const older = agent('old-build', ID, { group: 'ended', state: 'done' });
     const entry = entryOf([older, build], []);
-    expect(agentStep(entry, build)).toBe('plan');
-    expect(agentStep(entry, older)).toBeNull();
-    const withPart = { ...entry, item: { ...entry.item, parts: [{ label: 'A', behavior: 'b', state: 'running', session_id: 'old-build',
-      ticket_ref: null, agent_step: 'code' } as InboxEntry['item']['parts'][number]] } };
-    expect(agentStep(withPart, older)).toBe('code');
+    expect(agentStep(entry.item, entry.agents, build)).toBe('plan');
+    expect(agentStep(entry.item, entry.agents, older)).toBeNull();
+    const withPart = { ...entry.item, parts: [{ label: 'A', behavior: 'b', state: 'running', session_id: 'old-build',
+      ticket_ref: null, agent_step: 'code' } as InboxEntry['item']['parts'][number]] };
+    expect(agentStep(withPart, entry.agents, older)).toBe('code');
   });
 
   it("nests each finding under its writer, newest first, and leaves out the description and a page with no writer here", () => {
@@ -113,6 +114,16 @@ describe('the Time and cost card', () => {
     expect(summary.rows.map(row => [row.usd, row.share])).toEqual([[1_000_000, 100], [null, null]]);
   });
 
+  it('rounds each cost to cents so the rows add up to the head line', () => {
+    const third = agent('third', ID, { name: 'Review', flow_agent: 'review', group: 'idle', state: 'idle' });
+    const summary = costSummary([build, startWork, third],
+      [cost('build', 1_234_567, 60), cost('start', 1_234_567, 60), cost('third', 1_234_567, 60)]);
+    expect(summary.usd).toBe(3_700_000);
+    expect(summary.rows.map(row => row.usd)).toEqual([1_240_000, 1_230_000, 1_230_000]);
+    expect(summary.rows.reduce((sum, row) => sum + (row.usd ?? 0), 0)).toBe(summary.usd);
+    expect(wholeCents([4_999, 5_001])).toEqual([0, 10_000]);
+  });
+
   it('rounds shares by largest remainder so they always add up to 100', () => {
     expect(wholeShares([1, 1, 1])).toEqual([34, 33, 33]);
     expect(wholeShares([0, 0])).toEqual([0, 0]);
@@ -144,6 +155,16 @@ describe('the Activity timeline', () => {
     expect(kinds('all')).toHaveLength(entries.length);
   });
 
+  it('names the agent that captured the work item, and no one when the user created it', () => {
+    const captured = { ...entryOf().item, origin: { page_id: null, session_id: 'start', url: null, line: null } };
+    const creator = creatorAgent(captured, [startWork, build]);
+    expect(creator?.session_id).toBe('start');
+    expect(creatorAgent(entryOf().item, [startWork, build])).toBeUndefined();
+    expect(creatorAgent({ origin: { page_id: null, session_id: 'gone', url: null, line: null } }, [startWork])).toBeUndefined();
+    const created = activityEntries(entryOf(), [], [], creator).find(row => row.type === 'created');
+    expect(created && created.type === 'created' && created.agent?.session_id).toBe('start');
+  });
+
   it("names the first line a version added that the version before it didn't hold", () => {
     expect(firstAddedLine('Retry the sync job.\n', 'Retry the sync job.\n\n- Build: keep the timeout.\n')).toBe('- Build: keep the timeout.');
     expect(firstAddedLine('Same.', 'Same.')).toBeNull();
@@ -154,5 +175,18 @@ describe('the Activity timeline', () => {
       .toBe('The API client already has a timeout setting.');
     expect(plainLine('## Keep *every* retry')).toBe('Keep every retry');
     expect(plainLine('Plain words stay.')).toBe('Plain words stay.');
+  });
+});
+
+describe('the ticket', () => {
+  const linear = { provider: 'linear' as const, ref: 'NW-128', url: 'https://linear.app/northwind/issue/NW-128' };
+  const issue = { provider: 'github' as const, ref: 'northwind/app#7', url: 'https://github.com/northwind/app/issues/7' };
+  const pr = { provider: 'github' as const, ref: 'northwind/app#2', url: 'https://github.com/northwind/app/pull/2' };
+
+  it('is the first Linear source, else the first GitHub issue, and never a pull request', () => {
+    expect(ticketSource({ sources: [pr, issue, linear] })).toBe(linear);
+    expect(ticketSource({ sources: [pr, issue] })).toBe(issue);
+    expect(ticketSource({ sources: [pr] })).toBeUndefined();
+    expect(ticketSource({ sources: [] })).toBeUndefined();
   });
 });

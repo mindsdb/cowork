@@ -361,21 +361,15 @@
     "views": "작업 항목 보기",
     "overview": "개요",
     "panel": "작업 항목 패널",
-    "panelShow": "사이드 패널 표시",
-    "panelHide": "사이드 패널 숨기기",
+    "panelToggle": "사이드 패널",
     "today": "오늘",
     "findingsFailed": "이 작업 항목의 결과를 불러오지 못했습니다.",
+    "descriptionFailed": "설명 기록을 불러오지 못했습니다.",
     "detailsSummary": "ID, 소스, 저장소, 파트",
     "standing": {
       "todo": "할 일"
     },
-    "groups": {
-      "needsYou": "확인 필요",
-      "working": "작업 중",
-      "idle": "대기 중",
-      "stopped": "중지됨",
-      "done": "완료"
-    },
+    "groupDone": "완료",
     "cards": {
       "description": "설명",
       "properties": "속성",
@@ -389,7 +383,8 @@
       "created": "생성",
       "noneYet": "아직 없음",
       "prLine": "#{number} · {state} · CI {ci}",
-      "createdBy": "{day}, 내가 생성"
+      "createdBy": "{day}, 내가 생성",
+      "createdByAgent": "{day}, {agent}이(가) 생성"
     },
     "steps": {
       "none": "아직 단계가 없습니다.",
@@ -428,6 +423,7 @@
       "wrote": "{agent}이(가) {title} 작성함",
       "description": "{agent}이(가) 설명에 메모를 추가함",
       "created": "작업 항목을 만들었습니다",
+      "createdBy": "{agent}이(가) 작업 항목을 만들었습니다",
       "ask": {
         "planReview": "{agent}이(가) 계획 승인을 요청합니다",
         "signOff": "{agent}이(가) 최종 승인을 요청합니다",

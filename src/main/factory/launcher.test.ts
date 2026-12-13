@@ -1,4 +1,5 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { devNull, tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -26,6 +27,7 @@ import type { ClaudeHookSeen } from './cowork-hook';
 import { ENTER_RECEIPT_WAIT_MS, ENTER_WRITE_WINDOW_MS } from './hook-relay';
 import type { RestoreArm } from './restore-watch';
 import type { LaunchPreflight } from './launch-checks';
+import { anthropicTerminalClient, applyMindsHubEnvironment, MindsHubLaunchError } from '../coding-anthropic';
 import {
   parseGoCheckAnswer, type EndSessionResult, type GoCheckResult, type LaunchClient, type RelaunchResult, type SidecarTarget,
 } from './launch-client';
@@ -370,6 +372,269 @@ function harness(options: HarnessOptions = {}): Harness {
 }
 
 const SESSION = '3b2f6a9e-1c44-4d5e-9e8a-000000000001';
+
+describe('Claude Code on MindsHub', () => {
+  const configDir = '/Users/me/.cowork/claude-mindshub/project-1';
+  function hosted() {
+    const lease = { token: 'session-only', baseUrl: 'http://127.0.0.1:47311/api/v1/coding/anthropic',
+      access: async () => 'active' as const, revoke: vi.fn(async () => {}) };
+    const prepare = vi.fn<NonNullable<FactoryLauncherDeps['prepareHostedClaude']>>(async ({ env }) => ({
+      lease, env: { ...env, ANTHROPIC_AUTH_TOKEN: lease.token, ANTHROPIC_BASE_URL: lease.baseUrl, CLAUDE_CONFIG_DIR: configDir },
+    }));
+    return { lease, prepare };
+  }
+  it.each(['claude-fable-5-2', 'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5', null])(
+    'passes the saved model %s and scopes permission settings to its project', async (model) => {
+      const { prepare } = hosted();
+      const h = harness({ answer: { launch_mode: 'mindshub', project_id: 'project-1', model }, overrides: { prepareHostedClaude: prepare } });
+      const launcher = createFactoryLauncher(h.deps);
+      expect((await launcher.launch('ask_1')).ok).toBe(true);
+      const [{ args, env }] = h.hosts[0].started;
+      expect(prepare).toHaveBeenCalledWith(expect.objectContaining({ sessionId: SESSION, projectId: 'project-1', cwd: WORKTREE }));
+      expect(env).toMatchObject({ CLAUDE_CONFIG_DIR: configDir, ANTHROPIC_AUTH_TOKEN: 'session-only' });
+      expect(h.deps.readPermissionKeys).toHaveBeenCalledWith(expect.objectContaining({ env: expect.objectContaining({ CLAUDE_CONFIG_DIR: configDir }) }));
+      if (model === null) expect(args).not.toContain('--model');
+      else expect(args[args.indexOf('--model') + 1]).toBe(model);
+    });
+  it('revokes on hosted terminal exit and ignores the old host closing after a replacement', async () => {
+    const first = hosted();
+    const replacement = hosted();
+    const answer = { launch_mode: 'mindshub', project_id: 'project-1' } as const;
+    const prepare = vi.fn(replacement.prepare).mockImplementationOnce(first.prepare);
+    const h = harness({ answer, overrides: { prepareHostedClaude: prepare }, relaunch: () => ({ ok: true, answer: relaunched(answer) }) });
+    const launcher = createFactoryLauncher(h.deps);
+    expect((await launcher.launch('ask_1')).ok).toBe(true);
+    h.hosts[0].post({ type: 'exit', exitCode: 1 });
+    await vi.waitFor(() => expect(first.lease.revoke).toHaveBeenCalledOnce());
+    expect(await launcher.relaunch(SESSION, { intent: 'resume', seq: 41, announce: true })).toEqual({ ok: true });
+    h.hosts[0].gone();
+    expect(replacement.lease.revoke).not.toHaveBeenCalled();
+    h.hosts[1].post({ type: 'exit', exitCode: 1 });
+    await vi.waitFor(() => expect(replacement.lease.revoke).toHaveBeenCalledOnce());
+  });
+
+  // The paired loopback runner supplies a fresh sidecar with a fixture issuer
+  // and inference gateway. Only its synthetic desktop proof reaches the mint.
+  const fixturePath = process.env.FACTORY_HOSTED_EXIT_FIXTURE;
+  const nativeFetch = globalThis.fetch; // Captured before the test suite installs its per-test network guard.
+  it.skipIf(!fixturePath)('rejects the exited process token over loopback within fifteen seconds', async () => {
+    const fixture: { port: number; auth: string; proof: string; secret: string; result: string } =
+      JSON.parse(await readFile(fixturePath!, 'utf8'));
+    const headers = { Authorization: 'Bearer ' + fixture.auth, 'X-Cowork-Window-Proof': fixture.proof, 'X-Cowork-App-Secret': fixture.secret };
+    const loopback = 'http://127.0.0.1:' + fixture.port;
+    const requests = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      if (new URL(String(input)).origin !== loopback) throw new Error('Unexpected fixture destination');
+      return nativeFetch(input, { ...init, redirect: 'error' });
+    });
+    const client = anthropicTerminalClient(() => fixture.port, () => headers, () => ({ accountId: 'operator', activeOrganizationId: 'team-a' }));
+    const processes: ChildProcess[] = [];
+    const exitedAt: number[] = [];
+    const host = () => new FakeHost(terminal => {
+      const child = spawn(process.execPath, ['-e', 'process.stdin.resume(); process.stdin.once("end", () => process.exit(1));'], {
+        env: terminal.started[0].env, stdio: ['pipe', 'ignore', 'ignore'],
+      });
+      const index = processes.push(child) - 1;
+      child.once('spawn', () => terminal.post({ type: 'started', pid: child.pid! }));
+      child.once('exit', code => {
+        exitedAt[index] = performance.now();
+        terminal.post({ type: 'exit', exitCode: code ?? 1 });
+      });
+    });
+    const answer = { launch_mode: 'mindshub', project_id: 'project-1' } as const;
+    const h = harness({ host, answer, relaunch: () => ({ ok: true, answer: relaunched(answer) }), overrides: {
+      startTimeoutMs: 5_000,
+      prepareHostedClaude: async ({ env, sessionId }) => {
+        const lease = await client.mint(sessionId, sessionId);
+        const hostedEnv = { ...env };
+        applyMindsHubEnvironment(hostedEnv, lease, configDir, true);
+        return { lease, env: hostedEnv };
+      },
+    } });
+    const launcher = createFactoryLauncher(h.deps);
+    const status = async (i: number) => {
+      const env = h.hosts[i].started[0].env;
+      const response = await fetch(env.ANTHROPIC_BASE_URL + '/v1/messages', {
+        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(2_000),
+        headers: { Authorization: 'Bearer ' + env.ANTHROPIC_AUTH_TOKEN, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: 'claude-sonnet-5-5', messages: [{ role: 'user', content: 'fixture' }], max_tokens: 1 }),
+      });
+      await response.arrayBuffer();
+      return response.status;
+    };
+    const exitToDenial = async (i: number) => {
+      const exit = once(processes[i], 'exit');
+      processes[i].stdin!.end();
+      await exit;
+      await vi.waitFor(async () => expect(await status(i)).toBe(401), { timeout: 15_000, interval: 25 });
+      const ms = Math.ceil(performance.now() - exitedAt[i]);
+      expect(ms).toBeLessThanOrEqual(15_000);
+      return ms;
+    };
+    try {
+      expect((await launcher.launch('ask_1')).ok).toBe(true);
+      expect(await status(0)).toBe(200);
+      const firstMs = await exitToDenial(0);
+      expect(await launcher.relaunch(SESSION, { intent: 'resume', seq: 41, announce: true })).toEqual({ ok: true });
+      h.hosts[0].gone(); // A delayed close from the first terminal.
+      expect(await status(0)).toBe(401);
+      expect(await status(1)).toBe(200);
+      const replacementMs = await exitToDenial(1);
+      await writeFile(fixture.result, JSON.stringify({ exit_to_401_ms: [firstMs, replacementMs], after_old_close: [401, 200] }));
+    } finally {
+      requests.mockRestore();
+      for (const child of processes) if (child.exitCode === null && child.signalCode === null) child.kill();
+    }
+  }, 45_000);
+
+  it('re-registers the inference digest after a restart and retires it across later credential changes and restarts', async () => {
+    const { prepare, lease } = hosted();
+    const h = harness({ answer: { launch_mode: 'mindshub', project_id: 'project-1' }, overrides: { prepareHostedClaude: prepare } });
+    const launcher = createFactoryLauncher(h.deps);
+    expect((await launcher.launch('ask_1')).ok).toBe(true);
+    const digest = h.client.registerTokens.mock.calls.at(-1)?.[2]?.inference;
+    expect(digest).toMatch(/^[a-f0-9]{64}$/);
+    await launcher.reregisterTokens();
+    expect(h.client.registerTokens.mock.calls.at(-1)?.[2]?.inference).toBe(digest);
+    await launcher.revokeInferenceAccess();
+    expect(lease.revoke).toHaveBeenCalledOnce();
+    expect(launcher.agents()[0]).toMatchObject({ mindsHubAccessEnded: true });
+    await launcher.revokeInferenceAccess();
+    await launcher.reregisterTokens();
+    expect(h.client.registerTokens.mock.calls.at(-1)?.[2]).not.toHaveProperty('inference');
+  });
+  it('restores hooks before the credential handoff, then retries inference on the same store after a 403', async () => {
+    vi.useFakeTimers();
+    try {
+      const { prepare, lease } = hosted();
+      const h = harness({ answer: { launch_mode: 'mindshub', project_id: 'project-1' }, overrides: { prepareHostedClaude: prepare } });
+      const launcher = createFactoryLauncher(h.deps);
+      expect((await launcher.launch('ask_1')).ok).toBe(true);
+      const hashes = h.client.registerTokens.mock.calls.at(-1)![2];
+      const { inference, ...ordinary } = hashes;
+      expect(inference).toMatch(/^[a-f0-9]{64}$/);
+      h.client.registerTokens.mockClear();
+      await launcher.reregisterTokens(true);
+      expect(h.client.registerTokens).toHaveBeenLastCalledWith(SESSION, 41, ordinary);
+      h.client.registerTokens.mockResolvedValueOnce({ ok: false, status: 403 }).mockResolvedValue({ ok: true });
+      await launcher.reregisterInference();
+      expect(h.client.registerTokens).toHaveBeenLastCalledWith(SESSION, 41, hashes);
+      await vi.advanceTimersByTimeAsync(2001);
+      expect(h.client.registerTokens.mock.calls.map(call => call[2])).toEqual([ordinary, hashes, hashes]);
+      expect(lease.revoke).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the original inference token retired across an observed account switch and return', async () => {
+    const { prepare, lease } = hosted();
+    let scope = 'account:org';
+    const h = harness({ answer: { launch_mode: 'mindshub', project_id: 'project-1' },
+      overrides: { prepareHostedClaude: prepare, currentScope: () => scope } });
+    const launcher = createFactoryLauncher(h.deps);
+    expect((await launcher.launch('ask_1')).ok).toBe(true);
+    scope = 'account:other';
+    await launcher.reregisterTokens();
+    expect(lease.revoke).toHaveBeenCalledOnce();
+    scope = 'account:org';
+    await launcher.reregisterTokens();
+    expect(h.client.registerTokens.mock.calls.at(-1)?.[2]).not.toHaveProperty('inference');
+    expect(launcher.agents()[0]?.mindsHubAccessEnded).toBe(true);
+  });
+
+  it.each(['claude-fable-5-2', 'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5', null])(
+    'restores the conversation with a fresh capability and the saved model pick %s', async (model) => {
+      const { prepare } = hosted();
+      const answer = relaunched({ launch_mode: 'mindshub', project_id: 'project-1', resume_model: model, model });
+      const h = harness({ relaunch: () => ({ ok: true, answer }), overrides: { prepareHostedClaude: prepare } });
+      expect(await createFactoryLauncher(h.deps).relaunch(SESSION, { intent: 'restore', seq: 41, announce: false })).toEqual({ ok: true });
+      expect(prepare).toHaveBeenCalledOnce();
+      const [{ args, env }] = h.hosts[0].started;
+      expect(flagValue(args, '--model')).toBe(model ?? undefined);
+      expect(flagValue(args, '--resume')).toBe(answer.harness_session_id);
+      expect(env).toMatchObject({ CLAUDE_CONFIG_DIR: configDir, ANTHROPIC_AUTH_TOKEN: 'session-only' });
+    });
+
+  it('settles the previous process before retrying on personal sign-in and sends the explicit one-way choice', async () => {
+    const { prepare, lease } = hosted();
+    const importHostedTranscript = vi.fn(async () => {});
+    const h = harness({ answer: { launch_mode: 'mindshub', project_id: 'project-1' },
+      relaunch: () => ({ ok: true, answer: relaunched({ launch_mode: 'own_login', project_id: 'project-1' }) }),
+      overrides: { prepareHostedClaude: prepare, importHostedTranscript } });
+    const launcher = createFactoryLauncher(h.deps);
+    expect((await launcher.launch('ask_1')).ok).toBe(true);
+    await launcher.revokeInferenceAccess();
+    expect(await launcher.resumeMindsHub(SESSION, 'own_login')).toEqual({ ok: true });
+    expect(h.hosts[0].hangUps).toBe(1);
+    expect(h.hosts[1].started[0].env).not.toHaveProperty('ANTHROPIC_AUTH_TOKEN');
+    expect(h.client.relaunch).toHaveBeenCalledWith(SESSION, expect.objectContaining({ intent: 'resume', launch_mode: 'own_login' }), 41);
+    expect(lease.revoke).toHaveBeenCalledOnce();
+  });
+
+  it('imports a named hosted conversation before the first personal PTY and neither mints nor injects inference access', async () => {
+    const { prepare } = hosted();
+    const imported = vi.fn(async () => {});
+    const answer = relaunched({ launch_mode: 'own_login', project_id: 'project-1' });
+    const h = harness({ relaunch: () => ({ ok: true, answer }), overrides: { prepareHostedClaude: prepare, importHostedTranscript: imported } });
+    expect(await createFactoryLauncher(h.deps).relaunch(SESSION, { intent: 'resume', seq: 41, announce: true })).toEqual({ ok: true });
+    expect(imported).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'project-1', harnessSessionId: answer.harness_session_id }));
+    expect(prepare).not.toHaveBeenCalled();
+    expect(h.hosts[0].started[0].env).not.toHaveProperty('ANTHROPIC_BASE_URL');
+    expect(flagValue(h.hosts[0].started[0].args, '--resume')).toBe(answer.harness_session_id);
+  });
+
+  it('preserves the localized hold code before any restore mint or process start', async () => {
+    const { prepare } = hosted();
+    const h = harness({ relaunch: () => ({ ok: false, no: { kind: 'refused', code: 'mindshub_cost_records_pending', status: 409 } }),
+      overrides: { prepareHostedClaude: prepare } });
+    const launcher = createFactoryLauncher(h.deps);
+    expect(await launcher.relaunch(SESSION, { intent: 'restore', seq: 41, announce: false }))
+      .toEqual({ ok: false, reason: 'mindshub_unavailable', detail: 'mindshub_cost_records_pending' });
+    expect(launcher.mindsHubNotices()[0]?.reason).toBe('mindshub_cost_records_pending');
+    expect(prepare).not.toHaveBeenCalled();
+    expect(h.hosts).toHaveLength(0);
+  });
+
+  it.each(['mindshub', 'own_login'] as const)('keeps restore and the chosen %s payer after a failed personal import', async payer => {
+    const { prepare } = hosted();
+    const importHostedTranscript = vi.fn(async () => {}).mockRejectedValueOnce(new MindsHubLaunchError('Transcript unavailable.'));
+    const h = harness({
+      relaunch: (_session, body, seq) => body.launch_mode === 'own_login'
+        ? { ok: true, answer: relaunched({ launch_seq: seq + 1, launch_mode: 'own_login', project_id: 'project-1' }) }
+        : { ok: false, no: { kind: 'refused', code: 'mindshub_cost_records_pending', status: 409 } },
+      overrides: { prepareHostedClaude: prepare, importHostedTranscript },
+    });
+    const launcher = createFactoryLauncher(h.deps);
+    const held = { ok: false, reason: 'mindshub_unavailable', detail: 'mindshub_cost_records_pending' };
+    expect(await launcher.relaunch(SESSION, { intent: 'restore', seq: 41, announce: false })).toEqual(held);
+    expect(await launcher.resumeMindsHub(SESSION, 'mindshub')).toEqual(held);
+    expect(h.client.relaunch).toHaveBeenLastCalledWith(SESSION, expect.objectContaining({ intent: 'restore', launch_mode: 'mindshub' }), 41);
+
+    expect(await launcher.resumeMindsHub(SESSION, 'own_login')).toMatchObject({ ok: false, detail: 'Transcript unavailable.' });
+    expect(h.client.relaunch).toHaveBeenLastCalledWith(SESSION, expect.objectContaining({ intent: 'restore', launch_mode: 'own_login' }), 41);
+    expect(launcher.mindsHubNotices()).toEqual([{ sessionId: SESSION, launchSeq: 42, launchMode: 'own_login', reason: 'Transcript unavailable.' }]);
+    expect(h.hosts).toHaveLength(0);
+    expect(await launcher.resumeMindsHub(SESSION, payer)).toEqual(payer === 'mindshub' ? held : { ok: true });
+    expect(h.client.relaunch).toHaveBeenLastCalledWith(SESSION, expect.objectContaining({ intent: 'restore', launch_mode: payer }), 42);
+    expect(h.hosts).toHaveLength(payer === 'mindshub' ? 0 : 1);
+    expect(prepare).not.toHaveBeenCalled();
+  });
+
+  it('opens no process on a refused restore and returns the refusal to the agent page', async () => {
+    const { prepare } = hosted();
+    prepare.mockRejectedValue(new MindsHubLaunchError('MindsHub is not connected.'));
+    const h = harness({
+      relaunch: () => ({ ok: true, answer: relaunched({ launch_mode: 'mindshub', project_id: 'project-1' }) }),
+      overrides: { prepareHostedClaude: prepare },
+    });
+    const launcher = createFactoryLauncher(h.deps);
+    expect(await launcher.relaunch(SESSION, { intent: 'restore', seq: 41, announce: false })).toMatchObject({
+      ok: false, reason: 'mindshub_unavailable',
+    });
+    expect(h.hosts).toHaveLength(0);
+    expect(launcher.mindsHubNotices()).toEqual([{ sessionId: SESSION, launchSeq: 42, reason: 'MindsHub is not connected.', launchMode: 'mindshub' }]);
+  });
+});
 
 function flagValue(args: readonly string[], flag: string): string | undefined {
   const at = args.indexOf(flag);

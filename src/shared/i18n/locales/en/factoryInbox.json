@@ -361,21 +361,15 @@
     "views": "Work item views",
     "overview": "Overview",
     "panel": "Work item panel",
-    "panelShow": "Show the side panel",
-    "panelHide": "Hide the side panel",
+    "panelToggle": "Side panel",
     "today": "today",
     "findingsFailed": "Couldn’t load this work item’s findings.",
+    "descriptionFailed": "Couldn’t load the description’s history.",
     "detailsSummary": "ID, sources, repositories, parts",
     "standing": {
       "todo": "To-do"
     },
-    "groups": {
-      "needsYou": "Needs you",
-      "working": "Working",
-      "idle": "Idle",
-      "stopped": "Stopped",
-      "done": "Done"
-    },
+    "groupDone": "Done",
     "cards": {
       "description": "Description",
       "properties": "Properties",
@@ -389,7 +383,8 @@
       "created": "Created",
       "noneYet": "None yet",
       "prLine": "#{number} · {state} · CI {ci}",
-      "createdBy": "{day}, by you"
+      "createdBy": "{day}, by you",
+      "createdByAgent": "{day}, by {agent}"
     },
     "steps": {
       "none": "No steps yet.",
@@ -428,6 +423,7 @@
       "wrote": "{agent} wrote {title}",
       "description": "{agent} added a note to the description",
       "created": "You created the work item",
+      "createdBy": "{agent} created the work item",
       "ask": {
         "planReview": "{agent} asks you to approve its plan",
         "signOff": "{agent} asks for your sign-off",

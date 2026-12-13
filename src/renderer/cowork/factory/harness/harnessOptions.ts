@@ -7,15 +7,14 @@ export type HarnessPath = typeof paths[number];
 export interface HarnessAvailability<Path extends HarnessPath = HarnessPath> {
   paths: readonly Path[];
   terminalTabs: boolean;
-  claudeGrant?: 'enabled' | 'wrong_org' | 'hidden';
 }
 
-const START_PATHS = ['claudeOwn', 'codexMindsHub', 'codexOwn'] as const;
+const START_PATHS = ['claudeOwn', 'claudeMindsHub', 'codexMindsHub', 'codexOwn'] as const;
 export type StartPath = typeof START_PATHS[number];
 
-/** The harness each Start path runs on, one path per harness. */
+/** The harness each Start path runs on, with both Claude paths on Claude Code. */
 const PATH_HARNESS = {
-  claudeOwn: 'claude_code', codexMindsHub: 'codex_engine', codexOwn: 'codex_tab',
+  claudeOwn: 'claude_code', claudeMindsHub: 'claude_code', codexMindsHub: 'codex_engine', codexOwn: 'codex_tab',
 } as const satisfies Record<StartPath, StartHarness>;
 
 /** The harness a Start path runs on. */
@@ -25,7 +24,8 @@ export function pathHarness(path: StartPath): StartHarness {
 
 /** The menu's path for a pick's harness: a pick that names no harness runs
  * on Claude Code. */
-export function startPath(harness: StartHarness = 'claude_code'): StartPath {
+export function startPath(harness: StartHarness = 'claude_code', mode?: 'own_login' | 'mindshub' | null): StartPath {
+  if (harness === 'claude_code' && mode === 'mindshub') return 'claudeMindsHub';
   return START_PATHS.find(path => PATH_HARNESS[path] === harness) ?? 'claudeOwn';
 }
 
@@ -34,7 +34,7 @@ export function startPath(harness: StartHarness = 'claude_code'): StartPath {
  * `codexTab` is false where the sidecar runs the start on Claude Code alone,
  * such as a coordinator's proposal. */
 export function startHarnessAvailability(terminalTabs: boolean, engine: boolean, codexTab = true): HarnessAvailability<StartPath> {
-  const paths: StartPath[] = ['claudeOwn'];
+  const paths: StartPath[] = ['claudeOwn', 'claudeMindsHub'];
   if (engine) paths.push('codexMindsHub');
   if (codexTab) paths.push('codexOwn');
   return { paths, terminalTabs };
@@ -45,11 +45,10 @@ const families = {
 } as const;
 
 /** A shared source of labels for the composer and other controls that edit a pick. */
-export function harnessOptions<Path extends HarnessPath>({ paths: built, terminalTabs, claudeGrant = 'hidden' }: HarnessAvailability<Path>) {
+export function harnessOptions<Path extends HarnessPath>({ paths: built, terminalTabs }: HarnessAvailability<Path>) {
   const visible = paths.filter((path): path is Path => {
     if (!built.some(available => available === path)) return false;
-    if (!terminalTabs && path !== 'codexMindsHub' && path !== 'anton') return false;
-    return path !== 'claudeMindsHub' || claudeGrant !== 'hidden';
+    return terminalTabs || path === 'codexMindsHub' || path === 'anton';
   });
   return visible.map(path => {
     const family = families[path];
@@ -61,7 +60,6 @@ export function harnessOptions<Path extends HarnessPath>({ paths: built, termina
       triggerLabel: 'harnessMenu.' + path,
       payer: 'harnessMenu.' + path + 'Payer',
       help: 'harnessMenu.' + path + 'Help',
-      disabled: path === 'claudeMindsHub' && claudeGrant === 'wrong_org',
     };
   });
 }

@@ -80,18 +80,19 @@ if (params.has('draft')) {
   sessionStorage.removeItem('factory.startBox.fixture');
 }
 
-// The preview Project has three configured kind rows and uses the harness default for the rest.
-const project = { id: 'p1', name: 'engineering', resources: [] };
+const board = params.get('board');
+const linear = board !== null && LINEAR_BOARDS.includes(board);
+// The preview Project has three configured kind rows and uses the harness
+// default for the rest. The Linear boards name it "general", as they draw it.
+const project = { id: 'p1', name: linear ? 'general' : 'engineering', resources: [] };
 const picks = new Map([
   ['feature', { model: 'claude-opus-5-5', effort: 'high' }],
   ['small_fix', { model: 'claude-sonnet-5-5', effort: 'medium' }],
   ['docs', { model: 'claude-sonnet-5-5', effort: 'low' }],
 ]);
-const board = params.get('board');
 const populated = board && board !== 'Main' && board !== 'Terminal';
 const askCase = params.get('ask');
 const navigation = board !== null && SIDE_BAR_BOARDS.includes(board);
-const linear = board !== null && LINEAR_BOARDS.includes(board);
 // The Linear boards draw in the Normal style.
 if (linear) document.body.dataset.skin = 'normal';
 const plain = agentsCase ? agentsSnapshot(agentsCase) : navigation ? boardSample(board) : board === 'C-Details' ? detailsSample
@@ -225,7 +226,11 @@ function Fixture() {
     <WorkspaceModeSwitch iconOnly withFactory factoryDot={hasCount(counts.openAsks)} value="factory" onChange={setWorkspace} />
   ) : null;
   return (
-    <div style={{ display: 'flex', width: 'calc(100vw - 32px)', height: 'calc(100vh - 32px)', margin: 16, padding: 9, gap: 9, overflow: 'hidden' }} data-shot="window">
+    <div style={{ display: 'flex', overflow: 'hidden', padding: 9, gap: 9, ...(linear
+      /* The Linear boards fill the viewport as the app fills its window,
+         so a 1440 by 900 shot holds the main column a 1440 px window does. */
+      ? { width: '100vw', height: '100vh' }
+      : { width: 'calc(100vw - 32px)', height: 'calc(100vh - 32px)', margin: 16 }) }} data-shot="window">
       <Sidebar
         tasks={[]}
         onNavigate={() => {}}

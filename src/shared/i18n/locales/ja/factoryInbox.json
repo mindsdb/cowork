@@ -361,21 +361,15 @@
     "views": "作業項目のビュー",
     "overview": "概要",
     "panel": "作業項目のパネル",
-    "panelShow": "サイドパネルを表示",
-    "panelHide": "サイドパネルを隠す",
+    "panelToggle": "サイドパネル",
     "today": "今日",
     "findingsFailed": "この作業項目の調査結果を読み込めませんでした。",
+    "descriptionFailed": "説明の履歴を読み込めませんでした。",
     "detailsSummary": "ID、ソース、リポジトリ、パーツ",
     "standing": {
       "todo": "To-do"
     },
-    "groups": {
-      "needsYou": "対応待ち",
-      "working": "作業中",
-      "idle": "待機中",
-      "stopped": "停止",
-      "done": "完了"
-    },
+    "groupDone": "完了",
     "cards": {
       "description": "説明",
       "properties": "プロパティ",
@@ -389,7 +383,8 @@
       "created": "作成",
       "noneYet": "まだありません",
       "prLine": "#{number} · {state} · CI {ci}",
-      "createdBy": "{day}、あなたが作成"
+      "createdBy": "{day}、あなたが作成",
+      "createdByAgent": "{day}、{agent} が作成"
     },
     "steps": {
       "none": "まだステップはありません。",
@@ -428,6 +423,7 @@
       "wrote": "{agent} が {title} を書きました",
       "description": "{agent} が説明にメモを追加しました",
       "created": "あなたが作業項目を作成しました",
+      "createdBy": "{agent} が作業項目を作成しました",
       "ask": {
         "planReview": "{agent} が計画の承認を求めています",
         "signOff": "{agent} が最終承認を求めています",

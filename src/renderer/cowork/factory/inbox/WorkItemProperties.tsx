@@ -3,7 +3,8 @@
  * item with the same write the selection bar's Priority menu and due form
  * use, then Kind, Mode, Branch, PR, Ticket and Created as text. The Priority
  * menu takes a level's digit while it is open: 1 to 4 for Urgent to Low, 0
- * for No priority. P and D open the two editors from the keyboard.
+ * for No priority. P and D open the two editors from the keyboard: the page
+ * takes the keys, shows the card, and asks for the editor (`request`).
  */
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from '../../../lib/i18n';
@@ -15,7 +16,10 @@ import { WORK_KIND_ICONS } from '../parts/kindIcons';
 import { CalendarGlyph } from '../parts/glyphs';
 import { Icon } from '../../components/ui/Icon';
 import { patchWorkItem, type WorkItem } from '../workItems';
-import { PRIORITIES, usePageAction } from '../keys/workItemActions';
+import { PRIORITIES } from '../keys/workItemActions';
+import { agentTitle } from '../agents/agentsLabels';
+import type { InboxAgent } from './inboxModel';
+import { ticketSource } from './workItemView';
 import { PriorityMark } from './PriorityMark';
 import { dayLabel, dueDayLabel, priorityLabel } from './inboxLabels';
 import { useNow } from './useNow';
@@ -24,13 +28,20 @@ type Patch = { priority: WorkItem['priority'] } | { due: string | null };
 
 const LINK_CLASS = 'factory-wi-link';
 
+/* An editor the page asks the card to open, for P or D. */
+export type PropertyRequest = 'priority' | 'due';
+
 export interface WorkItemPropertiesProps {
   item: WorkItem;
   projectName?: string;
-  navigationActive?: boolean;
+  /* The agent that captured the work item; absent when the user created it. */
+  creator?: InboxAgent;
+  request?: PropertyRequest | null;
+  /* Called once the card has opened the requested editor. */
+  onRequestHandled?: () => void;
 }
 
-export function WorkItemProperties({ item, projectName, navigationActive }: WorkItemPropertiesProps) {
+export function WorkItemProperties({ item, projectName, creator, request, onRequestHandled }: WorkItemPropertiesProps) {
   const { t, i18n } = useTranslation('factoryInbox');
   const now = useNow();
   const locale = i18n.language;
@@ -45,8 +56,20 @@ export function WorkItemProperties({ item, projectName, navigationActive }: Work
     setDate(item.due ?? '');
     setDateOpen(open);
   }
-  usePageAction('priority', item.id, navigationActive, () => { if (!busy) setMenuOpen(true); });
-  usePageAction('due', item.id, navigationActive, () => { if (!busy) openDate(true); });
+  /* Each request opens its editor once, however often the card renders
+     before the page clears it. */
+  const [opened, setOpened] = useState<PropertyRequest | null>(null);
+  if (request && request !== opened) {
+    setOpened(request);
+    if (!busy) {
+      if (request === 'priority') setMenuOpen(true);
+      else openDate(true);
+    }
+  }
+  if (!request && opened) setOpened(null);
+  useEffect(() => {
+    if (request) onRequestHandled?.();
+  }, [request, onRequestHandled]);
 
   async function apply(patch: Patch) {
     if (running.current) return;
@@ -81,7 +104,8 @@ export function WorkItemProperties({ item, projectName, navigationActive }: Work
   const priority = priorityLabel(t, item.priority) ?? t('selection.noPriority');
   const due = item.due ? dueDayLabel(t, item.due, now, locale) : t('selection.setDue');
   const kind = [item.work_kind ? t('workKinds.' + item.work_kind) : null, projectName ?? item.project_id].filter(Boolean).join(' · ');
-  const ticket = item.sources[0];
+  const ticket = ticketSource(item);
+  const day = dayLabel(item.created_at, now, locale);
   return <>
     <dl className="factory-wi-props">
       <dt>{t('fields.priority')}</dt>
@@ -127,7 +151,9 @@ export function WorkItemProperties({ item, projectName, navigationActive }: Work
       </dd>
       <dt>{t('workItemPage.properties.created')}</dt>
       <dd>
-        <span className="factory-wi-props__text">{t('workItemPage.properties.createdBy', { day: dayLabel(item.created_at, now, locale) })}</span>
+        <span className="factory-wi-props__text">{creator
+          ? t('workItemPage.properties.createdByAgent', { day, agent: agentTitle(t, creator) })
+          : t('workItemPage.properties.createdBy', { day })}</span>
         {item.origin?.url && <span className="factory-wi-props__text">
           {t('fields.capturedFrom')}{' '}<SafeCodeExternalLink value={item.origin.url} className={LINK_CLASS}>{item.origin.url}</SafeCodeExternalLink>
         </span>}

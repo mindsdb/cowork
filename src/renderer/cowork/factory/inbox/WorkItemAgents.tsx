@@ -13,6 +13,8 @@ import { useId } from 'react';
 import { SquareTerminal } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import type { StatusTone } from '../../components/collection/StatusDot';
+import { effortLabel } from '../../code/reasoning';
+import { isPermissionMode, PERMISSION_LABELS } from '../../code/permissions';
 import { Icon } from '../../components/ui/Icon';
 import { GROUP_TONES } from '../agents/AgentRow';
 import { agentTitle, harnessLabel } from '../agents/agentsLabels';
@@ -76,10 +78,25 @@ export function findingDay(t: Translate, at: string, now: number, locale: string
   return new Date(at).toDateString() === new Date(now).toDateString() ? t('workItemPage.today') : dayLabel(at, now, locale);
 }
 
-export const GROUP_NAMES: Readonly<Record<AgentGroup, string>> = {
-  needs_you: 'workItemPage.groups.needsYou', working: 'workItemPage.groups.working', idle: 'workItemPage.groups.idle',
-  stopped: 'workItemPage.groups.stopped', ended: 'workItemPage.groups.done',
-};
+/* Each group bar's name: the Agents list's group words, except that Ended
+   reads Done, since the sidecar files only `done` there. */
+function groupName(t: Translate, group: AgentGroup): string {
+  return group === 'ended' ? t('workItemPage.groupDone') : t('groups.' + group, { ns: 'factoryAgents' });
+}
+
+/* A row's name for a screen reader: the agent, its step, the words its chips
+   show, and its time, such as "Build · Plan · Claude Code · Opus 5.5 ·
+   Xhigh · Ultracode · 1 ask · Waiting 2 min". */
+function rowLabel(t: Translate, factoryT: Translate, row: AgentRowView, words: { title: string; step: string | null; picks: string | null; time: string }): string {
+  const { agent } = row;
+  const effort = agent.harness !== 'anton' && agent.pick?.effort ? effortLabel(agent.pick.effort) : null;
+  const ultracode = agent.harness === 'claude_code' && agent.pick?.ultracode === true ? t('fields.ultracode') : null;
+  const mode = agent.permission_mode;
+  const access = agent.harness === 'codex_engine' && mode && isPermissionMode(mode) ? PERMISSION_LABELS[mode] : null;
+  const asks = row.asks > 0 ? factoryT('parts.asks', { count: row.asks }) : null;
+  return [words.title, words.step, words.picks, effort, ultracode, access, asks, factoryT('parts.time.' + row.time, { value: words.time })]
+    .filter(Boolean).join(' · ');
+}
 
 function AgentRow({ row, models, onOpenAgent, onOpenFinding }: {
   row: AgentRowView;
@@ -89,6 +106,7 @@ function AgentRow({ row, models, onOpenAgent, onOpenFinding }: {
 }) {
   const { t, i18n } = useTranslation('factoryInbox');
   const { t: agentsT } = useTranslation('factoryAgents');
+  const { t: factoryT } = useTranslation('factory');
   const now = useNow();
   const locale = i18n.language;
   const { agent } = row;
@@ -103,10 +121,11 @@ function AgentRow({ row, models, onOpenAgent, onOpenFinding }: {
       : <UltracodeChip harness={harness} on={agent.pick?.ultracode === true} />,
     <AttentionChip count={row.asks} />,
   ] as const;
+  const time = rowTime(t, row, now, locale);
   return <>
     <DenseRow className="factory-wi-agent" state={row.dot} name={title} context={step} chips={chips}
-      time={<PartTime kind={row.time} value={rowTime(t, row, now, locale)} />}
-      aria-label={[title, step].filter(Boolean).join(' · ')} {...opens(other => onOpenAgent(agent, other))} />
+      time={<PartTime kind={row.time} value={time} />}
+      aria-label={rowLabel(t, factoryT, row, { title, step, picks, time })} {...opens(other => onOpenAgent(agent, other))} />
     {row.findings.map(page => <div key={page.page_id} className="factory-row factory-wi-finding" aria-label={page.title}
       {...opens(other => onOpenFinding(page, other))}>
       <Icon of={PageGlyph} size={14} className="factory-wi-finding__icon" />
@@ -134,7 +153,7 @@ export function WorkItemAgents({ groups, models, onOpenAgent, onOpenFinding }: W
       const folded = folds.isFolded(group);
       const controls = id + group;
       return <div key={group} className="factory-wi-group">
-        <GroupBar state={dot} name={t(GROUP_NAMES[group])} shown={rows.length} total={rows.length}
+        <GroupBar state={dot} name={groupName(t, group)} shown={rows.length} total={rows.length}
           folded={folded} onToggle={() => folds.toggle(group)} controls={controls} />
         <div id={controls} hidden={folded}>
           {rows.map(row => <AgentRow key={row.agent.session_id} row={row} models={models}

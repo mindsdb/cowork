@@ -67,14 +67,14 @@ describe("the work item page's agents", () => {
 
   it("shows each agent's step and its chips by harness: Ultracode for Claude Code, access for Codex, no effort for Anton", () => {
     renderAgents();
-    const buildRow = screen.getByRole('button', { name: 'Build · Plan' });
+    const buildRow = screen.getByRole('button', { name: /^Build · Plan · / });
     expect(buildRow.querySelector('.factory-row__context')).toHaveTextContent('Plan');
     expect(Array.from(buildRow.querySelectorAll('.factory-chip'), chip => chip.textContent))
       .toEqual(['Claude Code · Opus 5.5', 'XhighEffort: Xhigh, 4 of 5', 'Ultracode', '1 ask']);
-    const codexRow = screen.getByRole('button', { name: 'Review' });
+    const codexRow = screen.getByRole('button', { name: /^Review · / });
     expect(within(codexRow).getByText('Full access')).toBeVisible();
     expect(within(codexRow).queryByText('Ultracode')).toBeNull();
-    const antonRow = screen.getByRole('button', { name: 'Answer' });
+    const antonRow = screen.getByRole('button', { name: /^Answer · / });
     expect(antonRow.querySelectorAll('.factory-chip')).toHaveLength(1);
     expect(buildRow.querySelector('.factory-time .sr-only')?.textContent).toMatch(/^Waiting /);
   });
@@ -82,20 +82,23 @@ describe("the work item page's agents", () => {
   it('nests the findings under their writer in the order given, on the tree line', () => {
     renderAgents();
     const rows = Array.from(document.querySelectorAll('.factory-row'), node => node.getAttribute('aria-label'));
-    expect(rows).toEqual(['Build · Plan', 'Where the sync job retries', 'Timeouts in the API client', 'Review', 'Answer']);
+    expect(rows).toEqual([
+      'Build · Plan · Claude Code · Opus 5.5 · Xhigh · Ultracode · 1 ask · Waiting 2 min', 'Where the sync job retries', 'Timeouts in the API client',
+      'Review · Codex · GPT-5.5 · High · Full access · Running 31 min', 'Answer · Anton · Sonnet 5.5 · Idle 31 min',
+    ]);
     expect(screen.getByRole('button', { name: 'Where the sync job retries' })).toHaveClass('factory-wi-finding');
   });
 
   it('opens an agent or a finding in this pane, and in the other pane with ⌘ or from the keyboard with Ctrl', async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const { onOpenAgent, onOpenFinding } = renderAgents();
-    await user.click(screen.getByRole('button', { name: 'Build · Plan' }));
+    await user.click(screen.getByRole('button', { name: /^Build · Plan · / }));
     expect(onOpenAgent).toHaveBeenLastCalledWith(build, false);
     await user.keyboard('{Meta>}');
     await user.click(screen.getByRole('button', { name: 'Timeouts in the API client' }));
     await user.keyboard('{/Meta}');
     expect(onOpenFinding).toHaveBeenLastCalledWith(expect.objectContaining({ page_id: 'f1' }), true);
-    screen.getByRole('button', { name: 'Review' }).focus();
+    screen.getByRole('button', { name: /^Review · / }).focus();
     await user.keyboard('{Control>}{Enter}{/Control}');
     expect(onOpenAgent).toHaveBeenLastCalledWith(codex, true);
   });
@@ -106,6 +109,6 @@ describe("the work item page's agents", () => {
     const bar = screen.getAllByRole('button', { expanded: true })[0];
     await user.click(bar);
     expect(bar).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByRole('button', { name: 'Build · Plan' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Build · Plan · / })).toBeNull();
   });
 });

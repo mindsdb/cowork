@@ -2,12 +2,15 @@
  * A work item's page, opened from a row in the side bar or in Work items, in
  * Linear's layout. A title row names the work item, its ticket, its agent
  * count and its state once. Under it, the Overview and Activity view pills,
- * with the right panel's toggle at the row's end. Overview's main column
+ * with the right panel's toggle at the row's end, and a stale load's line,
+ * which both views show. Overview's main column
  * shows the open asks first, then the agents under a group bar per state,
  * each with the findings it wrote, then Details, folded, with the fields the
  * panel doesn't show. Activity's main column shows the timeline. The right
  * panel holds Description, Properties, Steps, Time and cost, and, on
- * Overview, Activity.
+ * Overview, Activity. P and D open Priority and Due, showing the panel and
+ * the Properties card first when either is hidden. Overview stays mounted on
+ * Activity, so an answer typed in an ask's card survives the switch.
  */
 import { useMemo, useState, type ReactNode } from 'react';
 import { Tabs as BaseTabs } from '@base-ui/react/tabs';
@@ -21,6 +24,7 @@ import { Collapsible } from '../../components/ui/Collapsible';
 import { Icon } from '../../components/ui/Icon';
 import { copyText } from '../../lib/clipboard';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
+import { usePageAction } from '../keys/workItemActions';
 import { WorkItemDescription, type OpenLibraryTab } from '../library/LibraryPage';
 import { PillsRow, StateDot, ViewPill, type DotState } from '../parts';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
@@ -29,10 +33,12 @@ import type { InboxLoad } from './useFactoryInbox';
 import { WorkItemAgents, type OpenAgent, type OpenFinding } from './WorkItemAgents';
 import { ActivityList, ActivityView } from './WorkItemActivity';
 import { CostCard, PanelCard, StepsCard } from './WorkItemPanel';
-import { WorkItemProperties } from './WorkItemProperties';
+import { WorkItemProperties, type PropertyRequest } from './WorkItemProperties';
 import { WorkItemTitle } from './WorkItemTitle';
 import { useDescriptionChanges, useWorkItemPages } from './useWorkItemReads';
-import { activityEntries, agentGroups, costSummary, stepRows, workItemFindings, type ActivityFilter } from './workItemView';
+import {
+  activityEntries, agentGroups, costSummary, creatorAgent, stepRows, ticketSource, workItemFindings, type ActivityFilter,
+} from './workItemView';
 import { SafeCodeExternalLink } from '../../code/SafeCodeExternalLink';
 import './work-item-page.css';
 
@@ -75,7 +81,9 @@ export interface WorkItemPageProps {
   /* The open asks' cards, which lead Overview's main column and sit under
      the newest open ask in Activity. */
   asks?: ReactNode;
-  /* The rest of the cards the Inbox shows on the page, under the asks. */
+  /* A line both views show over their main column, such as a stale load's. */
+  notice?: ReactNode;
+  /* The rest of the cards the Inbox shows on Overview, under the asks. */
   children?: ReactNode;
 }
 
@@ -84,6 +92,14 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
     <dt className="text-ink-3">{label}</dt>
     <dd className="m-0 min-w-0 break-words text-ink">{children}</dd>
   </div>;
+}
+
+/* A read that failed with nothing to show, and its Retry. */
+function FailedRead({ text, retry }: { text: string; retry: () => void }) {
+  const { t } = useTranslation('factoryInbox');
+  return <p role="alert" className="factory-wi-empty factory-wi-failed">
+    {text}<Button size="sm" variant="subtle" onClick={retry}>{t('load.retry')}</Button>
+  </p>;
 }
 
 function Lines({ items }: { items: ReactNode[] }) {
@@ -135,14 +151,25 @@ export function WorkItemPage({ entry, load, ...rest }: WorkItemPageProps) {
   return <LoadedWorkItemPage entry={entry} load={load} {...rest} />;
 }
 
-function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onOpenAgent, navigationActive, visible, connected, models, asks, children }:
-  WorkItemPageProps & { entry: InboxEntry }) {
+function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onOpenAgent, navigationActive, visible, connected, models, asks,
+  notice, children }: WorkItemPageProps & { entry: InboxEntry }) {
   const { t } = useTranslation('factoryInbox');
   const [view, setView] = useState<'overview' | 'activity'>('overview');
   const [panel, setPanel] = useState(true);
+  const [propertiesOpen, setPropertiesOpen] = useState(true);
+  const [request, setRequest] = useState<PropertyRequest | null>(null);
   const [filter, setFilter] = useState<ActivityFilter>('all');
   const { item } = entry;
   const snapshot = load?.snapshot;
+  /* P and D work with the panel or the Properties card hidden: each shows
+     both, then asks the card for its editor. */
+  const edit = (action: PropertyRequest) => {
+    setPanel(true);
+    setPropertiesOpen(true);
+    setRequest(action);
+  };
+  usePageAction('priority', item.id, navigationActive, () => edit('priority'));
+  usePageAction('due', item.id, navigationActive, () => edit('due'));
   const pages = useWorkItemPages(item.project_id, item.id, load?.fileRead);
   const description = useDescriptionChanges(item.notes_page_id, load?.fileRead);
   const findings = useMemo(() => workItemFindings(entry, pages.value), [entry, pages.value]);
@@ -150,11 +177,13 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   const costs = useMemo(() => snapshot?.session_costs ?? [], [snapshot?.session_costs]);
   const cost = useMemo(() => costSummary(entry.agents, costs), [entry.agents, costs]);
   const working = (agent: InboxAgent) => costs.find(row => row.session_id === agent.session_id)?.working_seconds ?? 0;
-  const activity = useMemo(() => activityEntries(entry, findings, description.value), [entry, findings, description.value]);
+  const creator = useMemo(() => creatorAgent(item, snapshot?.sessions ?? []), [item, snapshot?.sessions]);
+  const activity = useMemo(() => activityEntries(entry, findings, description.value, creator),
+    [entry, findings, description.value, creator]);
   const openAgent = openAgentFrom(onOpenAgent);
   const openFinding: OpenFinding = (page, otherPane) =>
     onOpenPage?.({ id: page.page_id, title: page.title, projectId: page.project_id }, otherPane);
-  const ticket = item.sources[0]?.ref;
+  const ticket = ticketSource(item)?.ref;
   const meta = <>
     <span className="factory-wi-title__meta">{[ticket, t('workItemPage.agentCount', { count: entry.agents.length })].filter(Boolean).join(' · ')}</span>
     <span className="factory-wi-title__state" data-standing={entry.standing}>
@@ -167,7 +196,6 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
       <SafeCodeExternalLink value={source.url} className={LINK_CLASS}>{source.ref}</SafeCodeExternalLink>)} />],
     [t('fields.repositories'), item.repositories.length > 0 && <Lines items={item.repositories.map(repo =>
       t('fields.repoFrom', { repo: repo.repo, branch: repo.base_branch }))} />],
-    [t('fields.branch'), item.branch && <CopyValue key={item.branch} value={item.branch} />],
     [t('fields.parts'), item.parts.length > 0 && <>
       <p className="m-0">{t('fields.partsDone', { done: item.parts.filter(part => part.state === 'done' || part.state === 'merged').length, total: item.parts.length })}</p>
       <Lines items={item.parts.map(part => [part.label, part.behavior, t('partStates.' + part.state), part.ticket_ref]
@@ -176,7 +204,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
     [t('fields.openAsks'), entry.asks.length > 0 && String(entry.asks.length)],
     [t('fields.combinedFrom'), item.combined_from.length > 0 && <Lines items={item.combined_from.map(id => titleOf(id) ?? shortWorkItemId(id))} />],
   ];
-  const panelLabel = t(panel ? 'workItemPage.panelHide' : 'workItemPage.panelShow');
+  const panelLabel = t('workItemPage.panelToggle');
   return <article className="factory-wi" aria-label={item.title}>
     <BaseTabs.Root className="factory-wi__col" value={view} onValueChange={value => setView(value as 'overview' | 'activity')}>
       <WorkItemTitle item={item} navigationActive={navigationActive} onSaved={load?.retry} meta={meta} />
@@ -187,10 +215,11 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
         <ViewPill value="overview">{t('workItemPage.overview')}</ViewPill>
         <ViewPill value="activity">{t('workItemPage.activity.title')}</ViewPill>
       </PillsRow>
-      <BaseTabs.Panel value="overview" className="factory-wi__main select-text">
+      {notice}
+      <BaseTabs.Panel value="overview" keepMounted className="factory-wi__main select-text">
         {asks}
         {children}
-        {pages.failed && <p role="alert" className="factory-wi-empty">{t('workItemPage.findingsFailed')}</p>}
+        {pages.failed && <FailedRead text={t('workItemPage.findingsFailed')} retry={pages.retry} />}
         <WorkItemAgents groups={groups} models={models} onOpenAgent={openAgent} onOpenFinding={openFinding} />
         <Collapsible title={<>{t('page.details')}<span className="ms-2 text-ink-4">{t('workItemPage.detailsSummary')}</span></>}>
           <dl className="m-0 text-sm">
@@ -200,6 +229,8 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
         </Collapsible>
       </BaseTabs.Panel>
       <BaseTabs.Panel value="activity" className="factory-wi__main select-text">
+        {pages.failed && <FailedRead text={t('workItemPage.findingsFailed')} retry={pages.retry} />}
+        {description.failed && <FailedRead text={t('workItemPage.descriptionFailed')} retry={description.retry} />}
         <ActivityView entries={activity} filter={filter} onFilter={setFilter} models={models}
           onOpenFinding={openFinding} asks={asks} />
       </BaseTabs.Panel>
@@ -209,8 +240,9 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
         <WorkItemDescription notesPageId={item.notes_page_id} fileRead={load?.fileRead} onOpenPage={onOpenPage}
           navigationActive={navigationActive} visible={visible} connected={connected} />
       </PanelCard>}
-      <PanelCard title={t('workItemPage.cards.properties')}>
-        <WorkItemProperties item={item} navigationActive={navigationActive} projectName={projectName?.(item.project_id)} />
+      <PanelCard title={t('workItemPage.cards.properties')} open={propertiesOpen} onOpenChange={setPropertiesOpen}>
+        <WorkItemProperties item={item} projectName={projectName?.(item.project_id)} creator={creator}
+          request={request} onRequestHandled={() => setRequest(null)} />
       </PanelCard>
       <PanelCard title={t('workItemPage.cards.steps')}><StepsCard rows={stepRows(entry)} /></PanelCard>
       <PanelCard title={t('workItemPage.cards.cost')}><CostCard summary={cost} workSeconds={working} /></PanelCard>

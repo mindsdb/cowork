@@ -15,8 +15,19 @@ import { clockTime, hoursAndMinutes, stepWords, type Translate } from './inboxLa
 import type { InboxAgent } from './inboxModel';
 import type { CostSummary, StepRow } from './workItemView';
 
-export function PanelCard({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
-  const [open, setOpen] = useState(true);
+export interface PanelCardProps {
+  title: string;
+  action?: ReactNode;
+  /* The fold, when the page holds it: Properties unfolds for P and D. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  children: ReactNode;
+}
+
+export function PanelCard({ title, action, open: held, onOpenChange, children }: PanelCardProps) {
+  const [own, setOwn] = useState(true);
+  const open = held ?? own;
+  const setOpen = onOpenChange ?? setOwn;
   const id = useId();
   /* A group, not a region: the panel is the landmark, and the Description
      card's text is its own region. */
