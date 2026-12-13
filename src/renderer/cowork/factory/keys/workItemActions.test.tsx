@@ -25,7 +25,7 @@ describe('the selection bar', () => {
     render(<WorkItemBulkBar ids={ids} onClear={vi.fn()} />);
     await user.click(screen.getByRole('button', { name: 'Priority' }));
     const items = await screen.findAllByRole('menuitem');
-    expect(items.map(item => item.textContent)).toEqual(['!Urgent', 'High', 'Medium', 'Low', '—No priority']);
+    expect(items.map(item => item.textContent)).toEqual(['!Urgent', 'High', 'Medium', 'Low', '···No priority']);
     expect(items.map(item => item.querySelector('.factory-work-priority')?.getAttribute('data-priority')))
       .toEqual(['1', '2', '3', '4', '0']);
     /* The word names the level, so the mark stays out of the item's name. */

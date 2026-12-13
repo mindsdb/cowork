@@ -104,8 +104,9 @@ function Row({ entry, now, onOpen, keys, selecting }: {
   const { t, i18n } = useTranslation('factoryInbox');
   const { item } = entry;
   const selected = keys.isSelected(item.id);
+  /* A dropped or combined work item stopped short of its flow, so its row draws no step chip. */
   const step = entry.standing === 'todos' ? <Chip>{t('state.todo')}</Chip>
-    : showsProgress(t, entry) ? <Chip className="factory-work-step"><ProgressLine entry={entry} /></Chip> : null;
+    : entry.standing !== 'dropped' && entry.standing !== 'combined' && showsProgress(t, entry) ? <Chip className="factory-work-step"><ProgressLine entry={entry} /></Chip> : null;
   return <DenseRow role="listitem" className="factory-work-row" data-work-item-id={item.id} data-selected={selected || undefined}
     // A click on the row focuses it for the keys; the title opens the work item.
     tabIndex={-1} onClickCapture={event => keys.onRowClick(event, item.id)}

@@ -79,6 +79,8 @@ describe('the Work items list', () => {
     expect(within(row('F dropped')).getByText('Dropped Tue')).toHaveClass('sr-only');
     expect(within(row('G combined')).getByText('Combined Tue')).toHaveClass('sr-only');
     expect(row('G combined').querySelector('.factory-row__time svg')).toHaveClass('lucide-git-merge');
+    expect(row('F dropped').querySelector('.factory-work-step')).toBeNull();
+    expect(row('G combined').querySelector('.factory-work-step')).toBeNull();
   });
 
   it('gives a row its kind, step, asks and PR chips, its due day and its rule count', async () => {
@@ -116,7 +118,7 @@ describe('the Work items list', () => {
     expect(titles('Needs you')).toEqual(['A asks']);
     expect(titles('In progress')).toEqual(['B runs']);
     expect(screen.queryByRole('region', { name: 'Idle' })).toBeNull();
-    expect(screen.getByRole('button', { name: /^Needs you/ })).toHaveTextContent('1 of 1 shown');
+    expect(screen.getByRole('button', { name: 'Needs you 1' })).toBeVisible();
     expect(screen.getByText('2 work items hidden by filters')).toBeVisible();
 
     await userEvent.click(screen.getByRole('button', { name: 'Filter' }));

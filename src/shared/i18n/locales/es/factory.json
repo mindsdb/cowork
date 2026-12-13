@@ -773,7 +773,8 @@
     },
     "group": {
       "count": "{shown} / {total}",
-      "countLabel": "{shown} de {total} mostrados"
+      "countLabel": "{shown} de {total} mostrados",
+      "total": "{total, number}"
     },
     "filter": {
       "filter": "Filtrar",

@@ -128791,6 +128791,40 @@
       "text": "698ed16b4fbd"
     }
   },
+  "factory:parts.group.total": {
+    "de": {
+      "from": "68783b0f3ba5",
+      "text": "68783b0f3ba5"
+    },
+    "es": {
+      "from": "68783b0f3ba5",
+      "text": "68783b0f3ba5"
+    },
+    "fr": {
+      "from": "68783b0f3ba5",
+      "text": "68783b0f3ba5"
+    },
+    "it": {
+      "from": "68783b0f3ba5",
+      "text": "68783b0f3ba5"
+    },
+    "ja": {
+      "from": "68783b0f3ba5",
+      "text": "68783b0f3ba5"
+    },
+    "ko": {
+      "from": "68783b0f3ba5",
+      "text": "68783b0f3ba5"
+    },
+    "pt-BR": {
+      "from": "68783b0f3ba5",
+      "text": "68783b0f3ba5"
+    },
+    "zh-CN": {
+      "from": "68783b0f3ba5",
+      "text": "68783b0f3ba5"
+    }
+  },
   "factory:parts.kind.label": {
     "de": {
       "from": "e4c186a26da5",
