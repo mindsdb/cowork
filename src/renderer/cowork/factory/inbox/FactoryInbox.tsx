@@ -133,7 +133,8 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
   const agentRow = (sessionId: string) => agents.get(sessionId);
   return <>
     {target?.kind === 'work-item' && target.changeLine && <p role="status" className="px-8 text-sm text-ink">{target.changeLine}</p>}
-    <WorkItemPage key={id} entry={entry} load={load} projectName={projectName}
+    <WorkItemPage key={id} entry={entry} load={load} projectName={projectName} modelMeta={modelMeta}
+      closedAsks={asks.filter(ask => ask.state !== 'open' && askWorkItemId(ask, ask.session_id ? agents.get(ask.session_id) : undefined) === id)}
       titleOf={other => inbox.latest.find(candidate => candidate.item.id === other)?.item.title}
       onOpenPage={onOpenPage} onOpenAgent={onOpenAgent} navigationActive={navigationActive} visible={visible} connected={connected} models={models}
       asks={storeKey !== undefined

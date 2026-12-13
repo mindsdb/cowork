@@ -1198,9 +1198,9 @@ describe('Work items and the work item page', () => {
   }
 
   it.each([
-    ['Allow once', 'allow_once', 'Allowed once by you'],
-    ['Deny', 'deny', 'Denied by you'],
-  ])('answers %s on the work item, and the answered ask leaves the page', async (label, decision, outcome) => {
+    ['Allow once', 'allow_once', 'Allowed once by you', 'Allowed once'],
+    ['Deny', 'deny', 'Denied by you', 'Denied'],
+  ])('answers %s on the work item, and the answered ask leaves the page for its History', async (label, decision, outcome, answered) => {
     state.open_asks = [commandAsk(), ask('ask-b', {
       work_item_id: workItemUuid(2), session_id: 'a1', harness: 'claude_code', summary: 'Another work item',
     }), ask('wrong-project', {
@@ -1231,6 +1231,9 @@ describe('Work items and the work item page', () => {
     /* The answered ask leaves the work item page for its History. */
     await waitFor(() => expect(page.queryByRole('group', { name: /touch probe\.txt/ })).toBeNull());
     expect(page.queryByText(new RegExp(`· ${outcome}$`))).toBeNull();
+    await userEvent.click(page.getByRole('tab', { name: /^History/ }));
+    const history = page.getByRole('region', { name: 'Your answers on this work item' });
+    expect(await within(history).findByRole('listitem')).toHaveTextContent(answered);
   });
 
   it('keeps the Start proposal, agent question and incoming Claude permission on the same work item', async () => {

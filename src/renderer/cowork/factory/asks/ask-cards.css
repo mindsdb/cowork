@@ -429,7 +429,6 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
 .factory-answer__time { color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .factory-answer__kind { overflow: hidden; color: var(--ink-3); text-overflow: ellipsis; white-space: nowrap; }
 .factory-answer__agent { color: var(--ink-2); }
-.factory-answer__agent::after { content: ' · '; color: var(--ink-3); }
 .factory-answer__asked { display: grid; gap: 6px; min-width: 0; }
 .factory-answer__asked > p { margin: 0; overflow: hidden; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
 .factory-answer__asked code {
