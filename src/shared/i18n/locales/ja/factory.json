@@ -302,6 +302,20 @@
     "openAriaLabel": "{name}を開く"
   },
   "asks": {
+    "rows": {
+      "waiting": "{count, plural, other {#件があなたの対応待ち}}",
+      "order": "· エラーが先、次に質問、新しい順",
+      "details": "詳細",
+      "startOff": "開始できません",
+      "error": "エラー",
+      "retry": "再試行"
+    },
+    "details": {
+      "handoff": "引き継ぎ",
+      "plan": "プラン",
+      "proposal": "提案",
+      "refused": "{count, plural, other {#件拒否}}"
+    },
     "agentKind": "{agent} · {kind}",
     "needsYou": "{agent}が応答を待っています",
     "needsAnswer": "回答を待っているリクエストがあります",

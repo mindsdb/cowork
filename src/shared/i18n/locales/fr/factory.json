@@ -262,6 +262,20 @@
     "openAriaLabel": "Ouvrir {name}"
   },
   "asks": {
+    "rows": {
+      "waiting": "{count, plural, one {# en attente de vous} other {# en attente de vous}}",
+      "order": "· erreurs d’abord, puis demandes, les plus récentes en premier",
+      "details": "Détails",
+      "startOff": "Démarrer est désactivé",
+      "error": "Erreur",
+      "retry": "Réessayer"
+    },
+    "details": {
+      "handoff": "Passation",
+      "plan": "Plan",
+      "proposal": "Proposition",
+      "refused": "{count, plural, one {# refusé} other {# refusés}}"
+    },
     "agentKind": "{agent} · {kind}",
     "needsYou": "{agent} a besoin de vous",
     "needsAnswer": "Une demande attend votre réponse",

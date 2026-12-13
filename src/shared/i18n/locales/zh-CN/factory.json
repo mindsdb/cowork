@@ -262,6 +262,20 @@
     "openAriaLabel": "打开 {name}"
   },
   "asks": {
+    "rows": {
+      "waiting": "{count, plural, other {# 项等待你处理}}",
+      "order": "· 错误优先，其次是请求，最新的在前",
+      "details": "详情",
+      "startOff": "无法开始",
+      "error": "错误",
+      "retry": "重试"
+    },
+    "details": {
+      "handoff": "交接",
+      "plan": "计划",
+      "proposal": "提议",
+      "refused": "{count, plural, other {# 项被拒绝}}"
+    },
     "agentKind": "{agent} · {kind}",
     "needsYou": "{agent} 正在等你回应",
     "needsAnswer": "有一项请求等待你的答复",

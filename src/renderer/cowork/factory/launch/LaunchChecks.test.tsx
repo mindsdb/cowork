@@ -8,7 +8,8 @@ import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 const { openProjectSettings } = vi.hoisted(() => ({ openProjectSettings: vi.fn<(projectId: string) => void>() }));
 vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProjectSettings: () => openProjectSettings }));
 
-import { LaunchChecks, LaunchRefusalNote, launchGate, RefusalCard } from './LaunchChecks';
+import type { LaunchRefusal } from '../../../../shared/factory-launch';
+import { LaunchChecks, LaunchRefusalNote, launchGate, RefusalCard, refusalFailsStart } from './LaunchChecks';
 
 function bodyOf(card: HTMLElement): string | null | undefined {
   return card.querySelector('.factory-launch-checks__body')?.textContent;
@@ -366,5 +367,20 @@ describe('LaunchRefusalNote', () => {
   it('shows the checks the spawn refused after the go', () => {
     render(<LaunchRefusalNote agent="Build" harness="codex_tab" refusal={{ code: 'spawn_checks', checks: [{ code: 'codex_folder_untrusted', level: 'refusal' }] }} />);
     expect(screen.getByText('Codex doesn’t trust this repository')).toBeVisible();
+  });
+});
+
+describe('refusalFailsStart', () => {
+  it('fails a Start on a failed setup or a refusal for good, and holds it on a refused check, branch or worktree', () => {
+    const fails: LaunchRefusal[] = [
+      { code: 'setup_failed', output: 'log', timedOut: false }, { code: 'launch_failed', reason: 'config_unreadable' },
+      { code: 'go_unanswered' }, { code: 'extra_folder_unavailable', folder: '/tmp/docs' },
+    ];
+    const holds: LaunchRefusal[] = [
+      { code: 'checks', checks: [] }, { code: 'spawn_checks', checks: [] }, { code: 'row_pending', sessionId: 's1' },
+      { code: 'branch_refused', refusal: { error: 'ask_changed' } }, { code: 'worktree_busy' },
+    ];
+    expect(fails.map(refusalFailsStart)).toEqual(fails.map(() => true));
+    expect(holds.map(refusalFailsStart)).toEqual(holds.map(() => false));
   });
 });
