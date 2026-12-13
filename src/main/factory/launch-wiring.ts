@@ -1079,10 +1079,13 @@ export function registerFactoryLaunchHandlers(
     const result = await launcher.startAgain(sessionId, row && { launchSeq: row.launchSeq, intent: row.intent });
     return trusted(event) && documents.get(window) === origin ? result : notMain;
   });
-  /* `launch` is the Stopped agent's newest launch and its harness, which the
-     window reads off the agent row (StoppedLaunch). The launcher answers
-     running while this run's tab of the agent runs, and the sidecar refuses
-     a launch that doesn't take a resume, as one the user ended. */
+  /* `launch` is the agent's newest launch and its harness, which the window
+     reads off the agent row (StoppedLaunch). Unlike Resume, this checks no
+     exit of this run: the Start box sends it for the project's coordinator
+     that its read found Stopped, and desktop main holds no flow agent for a
+     session without a tab. The launcher answers running while this run's tab
+     of the agent runs, and the sidecar refuses a launch that doesn't take a
+     resume, as one the user ended. */
   ipcMain.handle(IPC.FACTORY_RESUME_STOPPED, async (event, sessionId: unknown, launch: unknown): Promise<ResumeResult> => {
     const notMain: ResumeResult = { ok: false, reason: 'not_main_frame' };
     if (!trusted(event)) return notMain;

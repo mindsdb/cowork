@@ -38,7 +38,15 @@ vi.mock('../../code/api', () => ({
 vi.mock('./startRequest', async actual => ({ ...await actual<typeof import('./startRequest')>(), createStartWorkItem: vi.fn(), readStartPrefill: vi.fn() }));
 vi.mock('./firstStart', async actual => ({ ...await actual<typeof import('./firstStart')>(), readFirstStart: vi.fn() }));
 vi.mock('../asks/useFactoryAsks', () => ({ postFirstStartAnswer: vi.fn() }));
-vi.mock('../work/newWorkCoordinator', () => ({ readNewWorkCoordinator: vi.fn() }));
+/* Each listener for a save of "Use a coordinator for new work". */
+const settingSaved = vi.hoisted(() => new Set<() => void>());
+vi.mock('../work/newWorkCoordinator', () => ({
+  readNewWorkCoordinator: vi.fn(),
+  newWorkCoordinatorChanges: (listener: () => void) => {
+    settingSaved.add(listener);
+    return () => { settingSaved.delete(listener); };
+  },
+}));
 vi.mock('../coordinator/coordinatorApi', () => ({ readCoordinator: vi.fn(), startCoordinator: vi.fn() }));
 vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProjectSettings: () => vi.fn() }));
 vi.mock('../../components/ProjectPicker', () => ({ default: ({ project, projects, onChange }: {
@@ -1727,6 +1735,24 @@ describe('the Start box and the project’s coordinator', () => {
     expect(screen.queryByText(starts)).toBeNull();
   });
 
+  it.each([
+    ['its save', () => settingSaved.forEach(listener => listener())],
+    ['the window’s focus', () => fireEvent.focus(window)],
+  ])('reads the setting again on %s, so Start brings no coordinator the user turned off', async (_label, readAgain) => {
+    coordinatorOn(null);
+    renderBox(<FactoryStartBox {...props} />);
+    await fill('Fix the flaky login test');
+    expect(await screen.findByText(starts)).toBeVisible();
+    /* Settings › Factory › Work turns it off while this box stays open. */
+    vi.mocked(readNewWorkCoordinator).mockResolvedValue({ kind: 'setting', useCoordinator: false });
+    act(() => readAgain());
+    await waitFor(() => expect(screen.queryByText(starts)).toBeNull());
+    await userEvent.click(start());
+    await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
+    expect(host.launch).toHaveBeenCalledWith('ask12', undefined, expect.anything());
+    expect(startCoordinator).not.toHaveBeenCalled();
+  });
+
   it('starts nothing for the coordinator in a shell that runs no Claude Code tab', async () => {
     coordinatorOn(null);
     host.supportsHostedClaude.mockReturnValue(false);
@@ -1825,6 +1851,23 @@ describe('the Start box and the project’s coordinator', () => {
     await act(async () => finish(success));
     await waitFor(() => expect(description()).toHaveValue(''));
     expect(screen.getAllByText('alpha’s coordinator didn’t start.', { selector: 'h2' })).toHaveLength(1);
+  });
+
+  it('keeps one toast for the project when its coordinator fails again', async () => {
+    coordinatorOn(null);
+    vi.mocked(startCoordinator).mockRejectedValue(new Error('refused'));
+    renderBox(<FactoryStartBox {...props} />);
+    await fill('Fix the flaky login test');
+    await screen.findByText(starts);
+    await userEvent.click(start());
+    await screen.findByText('alpha’s coordinator didn’t start.', { selector: 'h2' });
+    /* Start work launched, so the box opens a new draft, and the next Start fails too. */
+    await waitFor(() => expect(description()).toHaveValue(''));
+    await fill('Add retry to the sync job');
+    await screen.findByText(starts);
+    await userEvent.click(start());
+    await waitFor(() => expect(startCoordinator).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getAllByText('alpha’s coordinator didn’t start.', { selector: 'h2' })).toHaveLength(1));
   });
 
   it('treats a coordinator another start began first as running', async () => {

@@ -46,8 +46,6 @@ export interface FactoryRowItem {
   onClick?: () => void;
   /** A view row that is open, as aria-current. */
   current: boolean;
-  /** The Coordinator row's panel is open, as aria-pressed. */
-  pressed?: boolean;
   /** Shown only when there is something to count. */
   count: number | null;
   countTone: 'warning' | 'muted';
@@ -60,7 +58,6 @@ export function useFactoryRows({
   onOpen,
   rowActive,
   onOpenCoordinator,
-  coordinatorOpen = false,
 }: FactorySideBarProps): FactoryRowItem[] {
   const { t } = useTranslation('factory');
   const labels = useFactoryRowLabels();
@@ -88,8 +85,7 @@ export function useFactoryRows({
       name: labels.coordinator,
       glyph: FACTORY_ROW_GLYPHS.coordinator,
       onClick: onOpenCoordinator,
-      current: false,
-      pressed: onOpenCoordinator ? coordinatorOpen : undefined,
+      current: rowActive?.coordinator ?? false,
       count: null,
       countTone: 'muted',
     },
@@ -108,7 +104,6 @@ export function rowButtonProps(item: FactoryRowItem) {
     'aria-disabled': disabled || undefined,
     'aria-label': item.name,
     'aria-current': item.current ? ('page' as const) : undefined,
-    'aria-pressed': item.pressed,
   };
 }
 
@@ -152,7 +147,7 @@ export function FactorySideBar(props: FactorySideBarProps) {
           <WithTooltip key={item.row} content={tooltip(item)}>
             <button
               {...rowButtonProps(item)}
-              className={`nav-item${item.current || item.pressed ? ' active' : ''}`}
+              className={`nav-item${item.current ? ' active' : ''}`}
             >
               <span className="nav-row__icon inline-flex shrink-0 items-center"><Icon of={item.glyph} size={16} /></span>
               <span className="nav-row__label flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{item.label}</span>

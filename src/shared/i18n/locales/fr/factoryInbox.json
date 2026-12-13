@@ -150,7 +150,6 @@
   },
   "page": {
     "details": "Détails",
-    "detailsSummary": "ticket, branche, PR, créé",
     "missing": "Cet élément de travail n’est pas dans la boîte de réception.",
     "renameHint": "Entrée pour enregistrer · Échap pour annuler",
     "title": "Titre de l’élément de travail"
@@ -158,11 +157,7 @@
   "fields": {
     "id": "ID",
     "kind": "Type",
-    "workItem": "Élément de travail",
-    "todo": "À faire",
     "workKind": "Type de travail",
-    "state": "État",
-    "flowStep": "Étape du flux",
     "project": "Projet",
     "sources": "Sources",
     "repositories": "Dépôts",
@@ -171,14 +166,10 @@
     "parts": "Parties",
     "partsDone": "{done} parties sur {total} terminées",
     "agents": "Agents",
-    "prs": "PR et CI",
-    "prLine": "{repo} #{number} · {state} · CI {ci}",
     "openAsks": "Demandes ouvertes",
     "priority": "Priorité",
     "due": "Date d’échéance",
     "combinedFrom": "Combiné à partir de",
-    "created": "Créé et mis à jour",
-    "createdUpdated": "Créé {created} · mis à jour {updated}",
     "mode": "Mode",
     "ultracode": "Ultracode",
     "capturedFrom": "Capturé depuis"
@@ -379,6 +370,86 @@
     "revertReached": "Le rétablissement a déjà modifié le fichier. Réessayez de rétablir pour le terminer.",
     "changed": "Le fichier a encore changé. Vérifiez la dernière modification avant de répondre.",
     "failed": "Impossible d’enregistrer la réponse. Réessayez."
+  },
+  "workItemPage": {
+    "agentCount": "{count, plural, one {# agent} other {# agents}}",
+    "views": "Vues de l’élément de travail",
+    "overview": "Aperçu",
+    "panel": "Panneau de l’élément de travail",
+    "panelToggle": "Panneau latéral",
+    "today": "aujourd’hui",
+    "findingsFailed": "Impossible de charger les constats de cet élément de travail.",
+    "descriptionFailed": "Impossible de charger l’historique de la description.",
+    "detailsSummary": "ID, sources, dépôts, parties",
+    "standing": {
+      "todo": "À faire"
+    },
+    "groupDone": "Terminé",
+    "cards": {
+      "description": "Description",
+      "properties": "Propriétés",
+      "steps": "Étapes",
+      "cost": "Temps et coût"
+    },
+    "properties": {
+      "due": "Échéance",
+      "pr": "PR",
+      "ticket": "Ticket",
+      "created": "Créé",
+      "noneYet": "Aucun pour l’instant",
+      "prLine": "#{number} · {state} · CI {ci}",
+      "createdBy": "{day}, par vous",
+      "createdByAgent": "{day}, par {agent}"
+    },
+    "steps": {
+      "none": "Aucune étape pour l’instant.",
+      "done": "Terminé",
+      "notStarted": "Pas commencé",
+      "waitsOnYou": "vous attend",
+      "waitsOnYouStep": "{step} · vous attend",
+      "current": "En cours"
+    },
+    "cost": {
+      "work": "Travail",
+      "cost": "Coût",
+      "soFar": "{cost} jusqu’ici",
+      "unavailable": "coût indisponible",
+      "toNow": "{from} à maintenant",
+      "span": "{from} à {to}",
+      "share": "{share} %"
+    },
+    "activity": {
+      "title": "Activité",
+      "seeAll": "Tout voir",
+      "filters": "Afficher",
+      "filter": {
+        "all": "Tout",
+        "asks": "Demandes",
+        "agents": "Agents",
+        "findings": "Constats",
+        "description": "Description"
+      },
+      "today": "Aujourd’hui",
+      "empty": "Rien ici pour l’instant.",
+      "ago": "il y a {time}",
+      "anAgent": "Un agent",
+      "started": "{agent} a démarré",
+      "finished": "{agent} a terminé",
+      "wrote": "{agent} a écrit {title}",
+      "description": "{agent} a ajouté une note à la description",
+      "created": "Vous avez créé l’élément de travail",
+      "createdBy": "{agent} a créé l’élément de travail",
+      "ask": {
+        "planReview": "{agent} vous demande d’approuver son plan",
+        "signOff": "{agent} demande votre validation",
+        "nextAgent": "{agent} vous demande de lancer l’agent suivant",
+        "question": "{agent} vous pose une question",
+        "permission": "{agent} demande votre autorisation",
+        "reachesPeople": "{agent} demande avant de contacter des personnes",
+        "sessionClose": "{agent} demande à s’arrêter",
+        "other": "{agent} vous demande"
+      }
+    }
   },
   "filters": {
     "kind": {

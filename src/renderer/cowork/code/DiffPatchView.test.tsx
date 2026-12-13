@@ -43,4 +43,44 @@ describe('DiffPatchView', () => {
     expect(onSelectionChange).toHaveBeenLastCalledWith(null);
     expect(document.querySelectorAll('.is-selected')).toHaveLength(0);
   });
+
+  it('numbers the lines as plain text, with no buttons, when nothing picks lines', () => {
+    render(<DiffPatchView patch={PATCH} />);
+
+    expect(screen.getAllByRole('row')).toHaveLength(8);
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+    expect(document.querySelectorAll('.code-diff-line__number')).toHaveLength(4);
+    expect(document.querySelectorAll('.code-diff-line__number')[0]).toHaveTextContent('44');
+  });
+
+  it('keeps a button on every changed or context line when a handler picks lines', () => {
+    render(<DiffPatchView patch={PATCH} onSelectionChange={vi.fn()} />);
+
+    expect(screen.getAllByRole('button')).toHaveLength(4);
+  });
+
+  it("reads a deleted or added line that begins with the file header's dashes as a change inside a hunk", () => {
+    const lines = parseDiffPatch([
+      '--- a/SKILL.md',
+      '+++ b/SKILL.md',
+      '@@ -1,3 +1,3 @@',
+      ' ## Steps',
+      '----',
+      '+++++',
+      ' Done.',
+      'diff --git a/other.md b/other.md',
+      '--- a/other.md',
+      '+++ b/other.md',
+      '@@ -7 +7 @@',
+      '----',
+    ].join('\n'));
+
+    expect(lines.slice(0, 3).map((line) => line.kind)).toEqual(['header', 'header', 'header']);
+    expect(lines[4]).toMatchObject({ kind: 'deletion', text: '----', oldLine: 2, newLine: null });
+    expect(lines[5]).toMatchObject({ kind: 'addition', text: '+++++', oldLine: null, newLine: 2 });
+    expect(lines[6]).toMatchObject({ kind: 'context', oldLine: 3, newLine: 3 });
+    // A `diff` line starts the next file, whose own `---` and `+++` lines head it again.
+    expect(lines.slice(7, 11).map((line) => line.kind)).toEqual(['header', 'header', 'header', 'header']);
+    expect(lines[11]).toMatchObject({ kind: 'deletion', text: '----', oldLine: 7 });
+  });
 });

@@ -106,6 +106,7 @@
     "savedToSkills": "In Ihren Skills gespeichert",
     "noPermission": "Sie sind nicht berechtigt, diesen geteilten Skill zu ersetzen.",
     "verifyFailed": "Die Berechtigung zum Ersetzen dieses geteilten Skills konnte nicht geprüft werden. Versuchen Sie es erneut.",
+    "factoryBuiltin": "{name} ist ein integrierter Factory-Skill. Passen Sie ihn unter Skills an, oder speichern Sie Ihre Version unter einem anderen Namen.",
     "sharingKept": "Der vorhandene Skill wurde überschrieben. Wer ihn nutzen kann, bleibt unverändert: Legen Sie das auf der Seite des Skills fest.",
     "saveFailed": "Der Skill konnte nicht gespeichert werden.",
     "saved": "Gespeichert",
@@ -215,7 +216,9 @@
       "stoppedSharing": "{name} wird nicht mehr geteilt.",
       "updateFailed": "Der Skill konnte nicht aktualisiert werden.",
       "onForEveryone": "{name} wurde für alle aktiviert.",
-      "offForEveryone": "{name} wurde für alle deaktiviert."
+      "offForEveryone": "{name} wurde für alle deaktiviert.",
+      "reset": "{name} wurde auf die integrierte Version zurückgesetzt.",
+      "resetFailed": "Der Skill konnte nicht zurückgesetzt werden."
     },
     "menu": {
       "disableEveryone": "Für alle deaktivieren",
@@ -224,7 +227,8 @@
       "edit": "Bearbeiten",
       "noEditPermission": "Sie sind nicht berechtigt, diesen Skill zu bearbeiten.",
       "uninstall": "Deinstallieren",
-      "noUninstallPermission": "Sie sind nicht berechtigt, diesen Skill zu deinstallieren."
+      "noUninstallPermission": "Sie sind nicht berechtigt, diesen Skill zu deinstallieren.",
+      "noResetPermission": "Sie sind nicht berechtigt, diesen Skill zurückzusetzen."
     },
     "sharedAriaLabel": "Geteilt: {name}",
     "moreActionsFor": "Weitere Aktionen für {name}",
@@ -248,6 +252,30 @@
     "disableEveryone": {
       "title": "{name} für alle deaktivieren, mit denen er geteilt ist?",
       "message": "Anton nutzt ihn in keiner Aufgabe mehr, bis ein Bearbeiter ihn wieder aktiviert."
+    },
+    "adapt": {
+      "button": "Anpassen",
+      "title": "{name} anpassen",
+      "keepsName": "Ihre Version behält den Namen {name}, daher führt jeder Agent, der ihn lädt, Ihre Version aus.",
+      "thin": "Von der integrierten Version ausgehen (erhält deren Updates)",
+      "thinHint": "Ihre Version folgt der integrierten und listet nur Ihre Änderungen auf, sodass spätere Korrekturen sie weiterhin erreichen.",
+      "copy": "Vollständige Kopie",
+      "copyHint": "Ihre Version enthält den gesamten Text. Wenn sich die integrierte Version ändert, sehen Sie „Update verfügbar“ und entscheiden selbst.",
+      "continue": "Weiter",
+      "formLabel": "Wie Ihre Version beginnt",
+      "editorThinHint": {
+        "before": "Schreiben Sie Ihre Änderungen unter die erste Zeile. Nennen Sie einen Schritt bei seiner ID, zum Beispiel ",
+        "after": "."
+      },
+      "editorCopyHint": "Dies ist der gesamte Text der integrierten Version. Ändern Sie, was Sie brauchen.",
+      "thinHeaderMissing": "Die erste Zeile muss so bleiben, wie sie war, damit Ihre Version weiterhin die Updates der integrierten Version erhält. Stellen Sie sie wieder her, um zu speichern.",
+      "thinNothingAfterHeader": "Schreiben Sie mindestens eine Änderung unter die erste Zeile, um zu speichern."
+    },
+    "reset": {
+      "action": "Auf die integrierte Version zurücksetzen",
+      "title": "{name} auf die integrierte Version zurücksetzen?",
+      "message": "Ihre Änderungen an {name} gehen verloren, und der Text der integrierten Version kehrt zurück.",
+      "confirm": "Zurücksetzen"
     }
   },
   "connections": {

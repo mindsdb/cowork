@@ -28,7 +28,7 @@ function NewWorkCoordinatorRow({ stored }: { stored: boolean }) {
   const titleId = useId();
   const descriptionId = useId();
   const [checked, setChecked] = useState(stored);
-  const [save, setSave] = useState<'idle' | 'saving' | 'failed'>('idle');
+  const [saveFailed, setSaveFailed] = useState(false);
   /* The last flip wins: an answer to an earlier flip changes nothing. */
   const flips = useRef(0);
 
@@ -36,15 +36,14 @@ function NewWorkCoordinatorRow({ stored }: { stored: boolean }) {
     const flipNumber = ++flips.current;
     const before = checked;
     setChecked(next);
-    setSave('saving');
+    setSaveFailed(false);
     const answer = await saveNewWorkCoordinator(next);
     if (flipNumber !== flips.current) return;
     if (answer === null) {
       setChecked(before);
-      setSave('failed');
+      setSaveFailed(true);
     } else {
       setChecked(answer);
-      setSave('idle');
     }
   }
 
@@ -52,7 +51,7 @@ function NewWorkCoordinatorRow({ stored }: { stored: boolean }) {
     <SettingsGroup title={<span id={titleId}>{t('factoryWork.newWork.title')}</span>}>
       <Section title={t('factoryWork.newWork.coordinator.label')}
         subtitle={<span id={descriptionId}>{t('factoryWork.newWork.coordinator.description')}</span>}
-        notice={save === 'failed' ? <span role="alert" className="text-danger">{t('factoryWork.newWork.coordinator.saveFailed')}</span> : undefined}>
+        notice={saveFailed ? <span role="alert" className="text-danger">{t('factoryWork.newWork.coordinator.saveFailed')}</span> : undefined}>
         <Switch checked={checked} onCheckedChange={next => { void flip(next); }}
           aria-label={t('factoryWork.newWork.coordinator.label')} aria-describedby={descriptionId} />
       </Section>

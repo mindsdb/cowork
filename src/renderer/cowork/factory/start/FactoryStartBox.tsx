@@ -210,9 +210,14 @@ interface CoordinatorMissed {
   readonly label: string;
 }
 
+/* Closes each project's coordinator toast that still shows. A project shows
+   one at a time, whichever Start box raised it. */
+const missedToasts = new Map<string, () => void>();
+
 /* Says in a toast that the project's coordinator didn't start, since a Start
    whose Start work launches moves to Start work's page, away from the line
-   under the box. The toast stays until the user closes it or opens the panel.
+   under the box. The toast stays until the user closes it or opens the panel,
+   and a later failure in the project takes its place.
    It mounts only while a failure waits, so a Start box rendered without the
    app's ToastProvider needs one only when the coordinator fails. */
 function CoordinatorMissedToast({ missed, onOpenCoordinator }: {
@@ -232,6 +237,7 @@ function CoordinatorMissedToast({ missed, onOpenCoordinator }: {
   useEffect(() => {
     if (shown.current === missed) return;
     shown.current = missed;
+    missedToasts.get(missed.id)?.();
     const id = add({
       type: 'warning', timeout: 0, title: t('startBox.coordinator.missed', { project: missed.label }),
       ...(canOpen ? { actionProps: { children: t('startBox.coordinator.openPanel'), onClick: () => {
@@ -239,6 +245,7 @@ function CoordinatorMissedToast({ missed, onOpenCoordinator }: {
         open.current?.(missed.id);
       } } } : {}),
     });
+    missedToasts.set(missed.id, () => close(id));
   }, [missed, canOpen, add, close, t]);
   return null;
 }

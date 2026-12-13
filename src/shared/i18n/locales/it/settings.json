@@ -577,7 +577,7 @@
       "title": "Nuovo lavoro",
       "coordinator": {
         "label": "Usa un coordinatore per il nuovo lavoro",
-        "description": "Start avvia anche il coordinatore del progetto, o ne riprende uno fermato, prima di Start work.",
+        "description": "Avvia fa partire anche il coordinatore del progetto, o ne riprende uno fermato, prima di Start work.",
         "readFailed": "Impossibile leggere l’impostazione del coordinatore.",
         "retry": "Riprova",
         "saveFailed": "Impossibile salvare l’impostazione del coordinatore. Riprova."

@@ -5,11 +5,12 @@ const host = vi.hoisted(() => ({ launch: vi.fn(), resumeStopped: vi.fn() as Retu
 vi.mock('../../../platform/host', async importOriginal => ({
   ...await importOriginal<typeof import('../../../platform/host')>(), factoryLaunch: host,
 }));
-vi.mock('../work/newWorkCoordinator', () => ({ readNewWorkCoordinator: vi.fn() }));
+vi.mock('../work/newWorkCoordinator', () => ({ readNewWorkCoordinator: vi.fn(), newWorkCoordinatorChanges: () => () => {} }));
 vi.mock('./coordinatorApi', () => ({ readCoordinator: vi.fn(), startCoordinator: vi.fn() }));
 
 import { startCoordinator } from './coordinatorApi';
 import { bringCoordinator, coordinatorStep } from './coordinatorOnStart';
+import { heldCoordinatorStart } from './heldStart';
 
 const PROJECT = '09aca8eb-f48a-46a9-8771-b97447cbd320';
 const session: FactoryCoordinatorSession = {
@@ -29,6 +30,10 @@ describe('coordinatorStep', () => {
 
   it('resumes a Stopped coordinator whose process runs nowhere here', () => {
     expect(coordinatorStep(session, false)).toEqual({ kind: 'resume', session });
+  });
+
+  it('resumes a coordinator whose process failed', () => {
+    expect(coordinatorStep({ ...session, state: 'failed' }, false)).toEqual({ kind: 'resume', session: { ...session, state: 'failed' } });
   });
 
   it('leaves a Stopped coordinator whose process still runs here', () => {
@@ -77,6 +82,42 @@ describe('bringCoordinator', () => {
   it('counts a resume whose tab already runs as running', async () => {
     host.resumeStopped!.mockResolvedValue({ ok: false, reason: 'running' });
     await expect(bringCoordinator(PROJECT, { kind: 'resume', session })).resolves.toBe(true);
+  });
+
+  it.each([
+    ['a tab row the sidecar hasn’t confirmed yet', { code: 'row_pending', sessionId: 's1' }, 'c4f1a2b3-0000-4000-8000-000000000001'],
+    ['another start’s coordinator the go check found open', { code: 'go_refused', go: 'coordinator_running' }, 'c4f1a2b3-0000-4000-8000-000000000002'],
+  ])('counts %s as running', async (_label, refusal, project) => {
+    vi.mocked(startCoordinator).mockResolvedValue(started);
+    host.launch.mockResolvedValue({ ok: false, refusal });
+    await expect(bringCoordinator(project, { kind: 'start' })).resolves.toBe(true);
+  });
+
+  it('holds a go a launch check refused, and launches that go on the next Start rather than recording another', async () => {
+    const project = 'c4f1a2b3-0000-4000-8000-000000000003';
+    vi.mocked(startCoordinator).mockResolvedValue(started);
+    host.launch.mockResolvedValueOnce({ ok: false, refusal: { code: 'checks', checks: [] } });
+    await expect(bringCoordinator(project, { kind: 'start' })).resolves.toBe(false);
+    expect(heldCoordinatorStart(project)).toEqual({ askId: 'coordinator-ask', pick: { model: null, effort: null, ultracode: false } });
+    host.launch.mockResolvedValueOnce({ ok: true, agent: { sessionId: 's1', workItemId: null } });
+    await expect(bringCoordinator(project, { kind: 'start' })).resolves.toBe(true);
+    expect(startCoordinator).toHaveBeenCalledOnce();
+    expect(host.launch.mock.calls.map(call => call[0])).toEqual(['coordinator-ask', 'coordinator-ask']);
+    expect(heldCoordinatorStart(project)).toBeNull();
+  });
+
+  it('sends a start whose answer was lost again with its request_id', async () => {
+    const project = 'c4f1a2b3-0000-4000-8000-000000000004';
+    vi.mocked(startCoordinator).mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce(started);
+    host.launch.mockResolvedValue({ ok: true, agent: { sessionId: 's1', workItemId: null } });
+    await expect(bringCoordinator(project, { kind: 'start' })).resolves.toBe(false);
+    await expect(bringCoordinator(project, { kind: 'start' })).resolves.toBe(true);
+    const [first, second] = vi.mocked(startCoordinator).mock.calls.map(([body]) => body);
+    expect(second).toEqual(first);
+    /* Once answered, the next start is a new request. */
+    vi.mocked(startCoordinator).mockResolvedValueOnce(started);
+    await bringCoordinator(project, { kind: 'start' });
+    expect(vi.mocked(startCoordinator).mock.calls[2][0].request_id).not.toBe(first.request_id);
   });
 
   it('answers false for a refused resume, and for a shell with no resume', async () => {

@@ -476,11 +476,15 @@ export interface FactoryLaunchBridge {
      needs (StartAgainRow), and desktop main relaunches that launch with
      that intent. An older shell reads no row and answers not_found. */
   startAgain?(sessionId: string, row?: StartAgainRow): Promise<ResumeResult>;
-  /* Resumes an agent the user stopped, on its own conversation, in its
-     newest launch (StoppedLaunch), whether or not this run holds a tab of
-     it. It answers running while this run's tab of the agent runs, and
-     not_found when that tab names another launch or harness. The sidecar
-     refuses a launch that doesn't take a resume. */
+  /* Resumes an agent on its own conversation, in its newest launch
+     (StoppedLaunch), whether or not this run holds a tab of it. Its one
+     caller is the Start box, for the project's Stopped coordinator. Desktop
+     main checks only the session id's and the launch's shapes and this run's
+     tab: it answers running while that tab runs, and not_found when the tab
+     names another launch or harness. Whether the agent is Stopped, and is a
+     coordinator, is the window's read: desktop main holds no flow agent for a
+     session without a tab. The sidecar decides the rest, and refuses a launch
+     that doesn't take a resume, as one End ruled out. */
   resumeStopped?(sessionId: string, launch: StoppedLaunch): Promise<ResumeResult>;
   /* The restore card for the current store, or null when none shows. */
   restoreCard?(): Promise<RestoreCard | null>;

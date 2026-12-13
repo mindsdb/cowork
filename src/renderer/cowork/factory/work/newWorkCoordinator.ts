@@ -30,10 +30,20 @@ export async function readNewWorkCoordinator(signal?: AbortSignal): Promise<NewW
   return { kind: 'setting', useCoordinator: body.use_coordinator };
 }
 
+const changes = new EventTarget();
+
+/* Calls `listener` after each save the sidecar stored, so a Start box that
+   stays open reads the setting again. */
+export function newWorkCoordinatorChanges(listener: () => void): () => void {
+  changes.addEventListener('change', listener);
+  return () => changes.removeEventListener('change', listener);
+}
+
 /* The stored value, or null when the save failed. The window's proof rides on
    the request, as on every Factory write from the main window
    (server-token-listener.ts in desktop main adds it). */
 export async function saveNewWorkCoordinator(useCoordinator: boolean): Promise<boolean | null> {
+  let stored: boolean | null;
   try {
     const response = await authFetch(url(), {
       method: 'PUT',
@@ -41,10 +51,12 @@ export async function saveNewWorkCoordinator(useCoordinator: boolean): Promise<b
       body: JSON.stringify({ use_coordinator: useCoordinator }),
     });
     const body: unknown = await response.json().catch(() => null);
-    return response.ok && isRecord(body) && typeof body.use_coordinator === 'boolean' ? body.use_coordinator : null;
+    stored = response.ok && isRecord(body) && typeof body.use_coordinator === 'boolean' ? body.use_coordinator : null;
   } catch {
     return null;
   }
+  if (stored !== null) changes.dispatchEvent(new Event('change'));
+  return stored;
 }
 
 /* loading: the first read runs. absent: the sidecar predates the route.

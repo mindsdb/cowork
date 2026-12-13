@@ -512,11 +512,12 @@ export interface FactoryLauncher {
      that row needs (StartAgainRow), and the sidecar refuses that intent on a
      launch that doesn't take it. */
   startAgain(sessionId: string, row?: StartAgainRow): Promise<ResumeResult>;
-  /* Resumes an agent the user stopped, on its own conversation, in its
-     newest launch (StoppedLaunch), whether or not this run holds a tab of
-     it. A tab of this run that names another launch or harness answers
-     not_found, and one that still runs answers running. The sidecar refuses
-     a launch that doesn't take a resume. */
+  /* Resumes an agent on its own conversation, in its newest launch
+     (StoppedLaunch), whether or not this run holds a tab of it. A tab of this
+     run that names another launch or harness answers not_found, and one that
+     still runs answers running. It doesn't check that the agent is Stopped or
+     is a coordinator, which the window read: the sidecar's resume intent
+     decides the rest, and refuses a launch that doesn't take a resume. */
   resumeStopped(sessionId: string, launch: StoppedLaunch): Promise<ResumeResult>;
   /* The current scope's relaunches that one of the Project's extra folders
      stopped, newest per agent. Each stays until the agent starts again,

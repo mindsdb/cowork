@@ -25,9 +25,9 @@ const describeRoute = (route: WorkspaceRoute): ViewDescription | undefined => ro
   ? { title: 'Build', tone: 'accent', workItem: { id: '12', title: 'Fix login' } }
   : route.kind === 'workItem' ? { title: 'Fix login', workItem: { id: '12', title: 'Fix login' } } : undefined;
 
-function Workspace({ start = true, keysActive = true, onToggleSidebar = () => {}, onOpenSearch, searchStore, itemContent = null, shown, coordinator = <span>Coordinator panel</span>, onRender }: {
+function Workspace({ start = true, keysActive = true, onToggleSidebar = () => {}, onOpenSearch, searchStore, itemContent = null, shown, onRender }: {
   start?: boolean; keysActive?: boolean; onToggleSidebar?: () => void; onOpenSearch?: () => void; searchStore?: FactorySearchStore; itemContent?: ReactNode;
-  shown?: boolean; coordinator?: ReactNode; onRender?: () => void;
+  shown?: boolean; onRender?: () => void;
 }) {
   const panes = useWorkspacePanes('account');
   return <>
@@ -37,7 +37,7 @@ function Workspace({ start = true, keysActive = true, onToggleSidebar = () => {}
     <FactoryWorkspace panes={panes} keysActive={keysActive} startBox={<p>Composer</p>} shown={shown} describeRoute={describeRoute}
       onStartWork={start ? () => panes.open({ kind: 'start' }) : undefined}
       onToggleSidebar={onToggleSidebar} onOpenSearch={onOpenSearch} searchStore={searchStore} terminal={<textarea aria-label="Shell" />}
-      modeSwitch={<span>Mode switch</span>} coordinator={coordinator}
+      modeSwitch={<span>Mode switch</span>}
       renderRoute={(route, ctx) => {
         /* FactoryWorkspace draws each view through renderRoute, so this counts its draws. */
         onRender?.();
@@ -58,7 +58,7 @@ function Look({ name }: { name: string }) {
 }
 
 describe('FactoryWorkspace', () => {
-  it('opens on Welcome, with disabled history, the embedded composer, and the switch and coordinator outside its panel', () => {
+  it('opens on Welcome, with disabled history, the embedded composer, and the switch outside its panel', () => {
     render(<Workspace start={false} />);
     expect(breadcrumbs()).toHaveLength(1);
     expect(breadcrumbs()[0]).toHaveTextContent('Welcome');
@@ -70,8 +70,6 @@ describe('FactoryWorkspace', () => {
     expect(title.parentElement).toContainElement(within(panel).getByText('Composer'));
     expect(within(panel).getByText('Composer')).toBeVisible();
     expect(within(panel).queryByText('Mode switch')).toBeNull();
-    expect(within(panel).queryByText('Coordinator panel')).toBeNull();
-    expect(screen.getByText('Coordinator panel')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Back' })).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByRole('button', { name: 'Forward' })).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByRole('button', { name: 'Split to the right' })).toBeEnabled();
@@ -464,9 +462,9 @@ describe('FactoryWorkspace', () => {
     expect(view('Fix login')).toHaveFocus();
   });
 
-  it('counts a return each time the user comes back to a panel from the Terminal or the other panel, and none for a move inside one', async () => {
+  it('counts a return each time the user comes back to a panel from the Terminal, and none for a move inside one', async () => {
     const user = userEvent.setup();
-    render(<Workspace itemContent={<Look name="Item" />} coordinator={<Look name="Coordinator" />} />);
+    render(<Workspace itemContent={<Look name="Item" />} />);
     await user.click(screen.getByText('Open item'));
     const look = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name} `) });
     const returns = () => Number(/(\d+) returns/.exec(look('Item').textContent ?? '')?.[1]);
@@ -478,24 +476,16 @@ describe('FactoryWorkspace', () => {
     expect(returns()).toBe(first);
     await user.click(look('Item'));
     expect(returns()).toBe(first + 1);
-    await user.click(look('Coordinator'));
-    expect(look('Coordinator')).toHaveTextContent(`Coordinator showing, ${first + 2} returns`);
-    await user.click(look('Coordinator'));
-    await user.click(screen.getByRole('textbox', { name: 'Shell' }));
-    expect(returns()).toBe(first + 2);
-    await user.click(look('Coordinator'));
-    expect(returns()).toBe(first + 3);
   });
 
-  it('tells its panels they’re hidden while another workspace mode shows, and the coordinator too', async () => {
+  it('tells its panels they’re hidden while another workspace mode shows', async () => {
     const user = userEvent.setup();
-    const view = render(<Workspace itemContent={<Look name="Item" />} coordinator={<Look name="Coordinator" />} />);
+    const view = render(<Workspace itemContent={<Look name="Item" />} />);
     await user.click(screen.getByText('Open item'));
     expect(screen.getByRole('button', { name: /^Item showing/ })).toBeVisible();
-    view.rerender(<Workspace itemContent={<Look name="Item" />} coordinator={<Look name="Coordinator" />} shown={false} />);
+    view.rerender(<Workspace itemContent={<Look name="Item" />} shown={false} />);
     expect(screen.getByRole('button', { name: /^Item hidden/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Coordinator hidden/ })).toBeInTheDocument();
-    view.rerender(<Workspace itemContent={<Look name="Item" />} coordinator={<Look name="Coordinator" />} shown />);
+    view.rerender(<Workspace itemContent={<Look name="Item" />} shown />);
     expect(screen.getByRole('button', { name: /^Item showing/ })).toBeVisible();
   });
 

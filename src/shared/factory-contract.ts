@@ -2305,12 +2305,13 @@ export interface FactoryCoordinatorStartReceipt {
 export interface FactoryCoordinatorSession {
   readonly session_id: string;
   readonly name: string;
-  /* `stopped` after the user's Stop, which keeps the launch open, so a
-     resume brings it back on its own conversation. */
+  /* `stopped` after the user's Stop, which keeps the launch open, and
+     `failed` after its process failed, whose launch still takes a resume:
+     a resume brings either back on its own conversation. */
   readonly state: SessionState;
   /* ISO 8601. */
   readonly launched_at: string;
-  /* The open launch's seq, which a resume names. */
+  /* The newest launch's seq, which a resume names. */
   readonly launch_seq: number;
   readonly harness: HostedHarness;
 }

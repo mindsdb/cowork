@@ -21,6 +21,7 @@ import { Modal, ModalHeader, ModalBody } from './ui/Modal';
 import { Select, Tooltip } from './ui';
 import { MarkdownContent } from './markdown/MarkdownContent';
 import { saveSkillAndSync, useSkills } from '../lib/skillsStore';
+import { canAdaptSkill } from '../lib/skillAdaptContract';
 import { downloadBlob, downloadUnavailableMessage } from '../lib/browserDownload';
 import { deleteSkillDraft } from '../api';
 import {
@@ -92,8 +93,13 @@ export default function SkillCard({ skill, projectName }) {
   // atomically; a collision may become a PUT only after a fresh capability
   // response explicitly allows it.
   const existingSkill = catalogueLoaded ? knownSkill : null;
+  /* A Factory built-in still as shipped (`canAdapt`) changes only through
+     Adapt in Skills; cowork-server's PUT /skills/{slug} answers a save over it
+     with 409. So neither the known skill nor a create's collision saves. */
+  const builtinNote = t('skillCard.factoryBuiltin', { name: slug });
+  const isFactoryBuiltin = canAdaptSkill(knownSkill);
   const canSave = knownSkill
-    ? canUseSharedResource(knownSkill, 'canEdit')
+    ? !isFactoryBuiltin && canUseSharedResource(knownSkill, 'canEdit')
     : true;
   /* Saving a new skill asks who can use it, where the server lets this person
      share. An update never changes sharing, so neither a known skill's PUT nor
@@ -180,6 +186,10 @@ export default function SkillCard({ skill, projectName }) {
           const collision = refreshed?.ok && Array.isArray(refreshed.skills)
             ? refreshed.skills.find((candidate) => candidate.label === slug)
             : null;
+          if (canAdaptSkill(collision)) {
+            setStatus({ kind: 'error', text: builtinNote });
+            return;
+          }
           if (!canUseSharedResource(collision, 'canEdit')) {
             setStatus({
               kind: 'error',
@@ -237,7 +247,8 @@ export default function SkillCard({ skill, projectName }) {
                 <span style={{ color: status.kind === 'error' ? 'var(--danger)' : 'var(--success, #1F8F5F)' }}>
                   {status.text}
                 </span>
-              ) : isSaved ? t('skillCard.saved') : t('skillCard.draft')}
+              ) : isFactoryBuiltin ? builtinNote
+                : isSaved ? t('skillCard.saved') : t('skillCard.draft')}
             </div>
           </div>
 
@@ -279,7 +290,7 @@ export default function SkillCard({ skill, projectName }) {
               size="sm"
               variant={saved ? 'subtle' : 'primary'}
               disabled={saving || saved || !canSave}
-              title={!canSave ? t('skillCard.noPermission') : undefined}
+              title={isFactoryBuiltin ? builtinNote : !canSave ? t('skillCard.noPermission') : undefined}
               onClick={handleSave}
             >
               {saved ? t('skillCard.saved') : saving ? t('skillCard.saving') : !canSave ? t('skillCard.readOnly') : t('skillCard.save')}
