@@ -108,10 +108,22 @@ export function DetailsActions({ actions }: { actions: ActionBarProps }) {
   return <ActionBar {...actions} menuSide="top" className="factory-ask-details__actions" />;
 }
 
+/** The platform's chord modifier: Cmd with no Ctrl on macOS (`mac`), and
+ * Ctrl with no Cmd elsewhere, as Factory's other shortcuts read the platform. */
+export function answerChord(event: KeyboardEvent<HTMLElement>, mac: boolean): boolean {
+  return mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+}
+
+/** The chord alone on Enter, as a row's buttons take it: ⌘↵ where `mac`,
+ * and Ctrl+Enter elsewhere. */
+export function isRowKey(event: KeyboardEvent<HTMLElement>, mac: boolean): boolean {
+  return !event.defaultPrevented && !event.nativeEvent.isComposing && event.key === 'Enter' && answerChord(event, mac)
+    && !event.altKey && !event.shiftKey && !event.repeat;
+}
+
 /** ⌘↵ alone, as a row's Start or primary button takes it. */
 export function isRowStartKey(event: KeyboardEvent<HTMLElement>): boolean {
-  return !event.defaultPrevented && !event.nativeEvent.isComposing && event.key === 'Enter' && event.metaKey
-    && !event.ctrlKey && !event.altKey && !event.shiftKey && !event.repeat;
+  return isRowKey(event, true);
 }
 
 /** Clicks the Start of the composer kept in a row's Details, so its checks,

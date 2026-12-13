@@ -2,7 +2,8 @@
  * The parts of a Claude Code agent's own plan card (isHookPlan) that
  * FactoryAskCard draws beside its own: the line's wait, the plan's first
  * line, and the input that never reached the agent's Terminal after Approve
- * plan.
+ * plan. The agent's page also shows input that the send queue gave back
+ * after the plan's card closed (ReturnedPlanInputs).
  */
 import { useEffect, useRef, useState } from 'react';
 import { Hourglass } from 'lucide-react';
@@ -10,10 +11,12 @@ import { useTranslation } from '../../../lib/i18n';
 import type { AnswerRefusal } from '../../../../shared/factory-contract';
 import type { SendRefusal, SendReturnCause } from '../../../../shared/factory-send-queue';
 import { MarkdownContent } from '../../components/markdown/MarkdownContent';
+import Button from '../../components/ui/Button';
 import { Textarea } from '../../components/ui/Input';
 import { duration } from '../inbox/inboxLabels';
 import { useNow } from '../inbox/useNow';
 import type { SendFailure } from '../queue/queueModel';
+import { returnedTo, useSendQueue } from '../queue/sendQueueStore';
 import { oneLineText } from './askHeading';
 import type { UntypedNote, UntypedNoteOutcome } from './types';
 
@@ -141,5 +144,26 @@ export function UntypedNoteAlert({ untyped, agent }: { untyped: UntypedNote; age
   return <div className="factory-ask__untyped">
     <p role="alert">{approved && <>{t('asks.plan.noteNotTyped', { agent })}{' '}</>}{t(untypedLine(outcome), { agent })}</p>
     <Textarea className="text-sm" rows={2} readOnly value={untyped.note} aria-label={t('asks.plan.yourInput')} />
+  </div>;
+}
+
+/* An approved plan's input that the send queue gave back unsent to Chat's
+   box (`chat_view`), and that no plan card claimed (claimReturnedNotes):
+   input queued before Cowork restarted or switched accounts, which the new
+   window never followed, or the input of a plan that a restore replaced.
+   Only useFactoryAsks' typePlanNote sends from that box, so a Claude Code
+   agent's page shows each with the alert its plan card shows, until Dismiss
+   takes the words off desktop main's returned list and the sidecar's send
+   record. */
+export function ReturnedPlanInputs({ sessionId, agent, className }: { sessionId: string; agent: string; className?: string }) {
+  const { t } = useTranslation('factory');
+  const { store, state } = useSendQueue();
+  const back = returnedTo(state, 'chat_view').filter(text => text.sessionId === sessionId);
+  if (back.length === 0) return null;
+  return <div className={className ? `grid gap-2 ${className}` : 'grid gap-2'}>
+    {back.map(text => <div key={text.id} className="grid gap-1.5" data-returned-id={text.id}>
+      <UntypedNoteAlert untyped={{ note: text.text, outcome: { kind: 'returned', cause: text.cause } }} agent={agent} />
+      <div><Button size="sm" variant="subtle" onClick={() => { void store.take(text.id); }}>{t('shell:ui.toast.dismiss')}</Button></div>
+    </div>)}
   </div>;
 }

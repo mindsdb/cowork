@@ -839,10 +839,11 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
       const result = submitted && workItemId
         ? await postFirstStartAnswer(workItemId, askId, submitted, signal, opening?.handoff?.kind === 'next')
         : await postFactoryAnswer(askId, body, signal);
-      if (activeAnswerSignal.current !== signal) return;
-      if (result.ask_id !== askId) throw new Error('Unexpected ask receipt');
-      receivedAnswer.current(result, body);
-      if (plan) {
+      /* The plan's note belongs to its store's notes (PlanNoteTarget), not
+         to this view, so a receipt that lands after this view unmounted
+         still types the input. */
+      const typePlan = async () => {
+        if (!plan) return;
         /* The sidecar took this answer, so a note that an earlier refused or
            failed Approve plan kept no longer holds. */
         dropUntypedNote(plan);
@@ -851,7 +852,14 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
            agent's Terminal after the receipt, as the user's own words. A
            queued send types once the agent can take it. */
         if (opening?.session_id && planNote) await typePlanNote(opening, opening.session_id, planNote, plan);
+      };
+      if (activeAnswerSignal.current !== signal) {
+        if (result.ask_id === askId) await typePlan();
+        return;
       }
+      if (result.ask_id !== askId) throw new Error('Unexpected ask receipt');
+      receivedAnswer.current(result, body);
+      await typePlan();
       /* The accepted click belongs to this store. The card can disappear as
          soon as its answer reaches the event stream, even before this POST
          returns. Finish the launch here, independently of card rendering. */
@@ -867,8 +875,11 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
         movedOn.current.add(askProjectionKey(opening));
       }
       /* The sidecar refused the Approve plan, or its POST failed, so Cowork
-         typed none of its input: the plan's note keeps the words. */
-      if (plan && planNote && activeAnswerSignal.current === signal) {
+         typed none of its input: the plan's note keeps the words, also after
+         this view unmounted and aborted the POST. An abort for a restore
+         comes after resetUntypedNotes started the store's notes over, so
+         keepUntypedNote refuses that note. */
+      if (plan && planNote) {
         keepUntypedNote(plan, { note: planNote, outcome: error instanceof AskAnswerRefused && error.reason
           ? { kind: 'answer_refused', refusal: error.reason } : { kind: 'answer_failed' } });
       }

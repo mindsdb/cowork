@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { ask, minutesAgo } from '../inbox/inboxFixtures';
 import { askRow, checksTab, closeDetails, openDetails } from './askRowsTesting';
+import { isRowKey } from './AskRow';
 import { FactoryAskCards, type FactoryAskCardsProps } from './FactoryAskCards';
 import type { FactoryAsk } from './types';
 import { AskAnswerRefused } from './useFactoryAsks';
@@ -207,5 +208,25 @@ describe("a row's Details", () => {
     const card = details.getByRole('note');
     expect(card).toHaveTextContent(/Clone this project's repository/);
     expect(within(card).queryByRole('button', { name: 'Project settings' })).toBeNull();
+  });
+});
+
+describe("a row's chord", () => {
+  it.each([
+    [true, { metaKey: true }, true],
+    [true, { ctrlKey: true }, false],
+    [true, { metaKey: true, ctrlKey: true }, false],
+    [false, { ctrlKey: true }, true],
+    [false, { metaKey: true }, false],
+    [false, { ctrlKey: true, shiftKey: true }, false],
+    [false, { ctrlKey: true, altKey: true }, false],
+    [false, { ctrlKey: true, repeat: true }, false],
+  ])('takes Enter on macOS (%s) with %o: %s', (mac, keys, taken) => {
+    const seen: boolean[] = [];
+    /* A row's wrapper takes its keys, as AskRow's does. */
+    render(<div role="presentation" data-testid="row" onKeyDown={event => { seen.push(isRowKey(event, mac)); }} />);
+    fireEvent.keyDown(screen.getByTestId('row'), { key: 'Enter', ...keys });
+    fireEvent.keyDown(screen.getByTestId('row'), { key: 'a', ...keys });
+    expect(seen).toEqual([taken, false]);
   });
 });

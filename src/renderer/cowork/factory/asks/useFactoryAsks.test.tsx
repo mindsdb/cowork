@@ -1479,6 +1479,74 @@ describe("a Claude Code agent's own plan", () => {
     expect(view.result.current.asks[0].untypedNote).toBeUndefined();
   });
 
+  it.each(['aborts', 'answers'] as const)('keeps the input of an Approve plan whose panel closed while its POST was in flight, when the POST %s', async how => {
+    const { bridge, store } = queue();
+    bridge.type.mockResolvedValue({ kind: 'typed', id: 'rec_' + 'd'.repeat(32), agentName: 'Coordinator', state: 'typed' });
+    const held = { ...plan, work_item_id: null, session_id: 'coordinator-1', opened_seq: 12 };
+    let receipt: (() => void) | undefined;
+    vi.mocked(authFetch).mockImplementation(async (_url, init) => {
+      if (init?.method !== 'POST') return json(snapshot([held]));
+      /* The window's fetch aborts with the panel's signal, or the sidecar's
+         receipt lands after the panel closed. */
+      return new Promise<Response>((resolve, reject) => {
+        receipt = () => resolve(json({ ask_id: held.ask_id, state: 'answered', sent_at: null }));
+        if (how === 'aborts') init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+      });
+    });
+    const inbox = renderHook(() => useFactoryAsks('one', { followInbox: true }), { wrapper: inQueue(store) });
+    const panel = renderHook(() => useFactoryAsks('one'), { wrapper: inQueue(store) });
+    await openStream();
+    await waitFor(() => {
+      expect(inbox.result.current.asks).toHaveLength(1);
+      expect(panel.result.current.asks).toHaveLength(1);
+    });
+    let answered!: Promise<unknown>;
+    act(() => { answered = panel.result.current.answer(held.ask_id, { decision: 'plan_accepted', note: NOTE }).catch(() => {}); });
+    await waitFor(() => expect(receipt).toBeDefined());
+    panel.unmount();
+    await act(async () => {
+      if (how === 'answers') receipt!();
+      await answered;
+    });
+    if (how === 'aborts') {
+      await waitFor(() => expect(inbox.result.current.asks[0].untypedNote).toEqual({ note: NOTE, outcome: { kind: 'answer_failed' } }));
+      expect(bridge.type).not.toHaveBeenCalled();
+    } else {
+      expect(bridge.type).toHaveBeenCalledExactlyOnceWith({ sessionId: 'coordinator-1', box: 'dock', text: NOTE });
+      expect(inbox.result.current.asks[0].untypedNote).toBeUndefined();
+    }
+  });
+
+  it.each([
+    ['starts a new epoch', 8, 12],
+    ['keeps the epoch and takes the sequences back', 7, 11],
+  ])('keeps no note for an Approve plan whose POST a restore that %s aborted', async (_label, epoch, asOfSeq) => {
+    const { bridge, store } = queue();
+    const held = { ...plan, opened_seq: 12 };
+    let posted = false;
+    vi.mocked(authFetch).mockImplementation(async (_url, init) => {
+      if (init?.method !== 'POST') return json(snapshot([held]));
+      posted = true;
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+      });
+    });
+    const view = renderHook(() => useFactoryAsks('one'), { wrapper: inQueue(store) });
+    await openStream();
+    await waitFor(() => expect(view.result.current.asks).toHaveLength(1));
+    let answered!: Promise<unknown>;
+    act(() => { answered = view.result.current.answer(held.ask_id, { decision: 'plan_accepted', note: NOTE }).catch(() => {}); });
+    await waitFor(() => expect(posted).toBe(true));
+    /* The restored store holds another plan, open, at the same opening sequence. */
+    vi.mocked(authFetch).mockImplementation(async () => json({ ...snapshot([{ ...held, plan: 'Rewrite the sync job.' }], asOfSeq), epoch }));
+    vi.useFakeTimers();
+    await act(async () => { Stream.instances[0].onerror?.(); await vi.advanceTimersByTimeAsync(1000); });
+    await act(async () => { await answered; });
+    expect(view.result.current.asks[0]).toMatchObject({ ask_id: held.ask_id, opened_seq: 12, storeEpoch: epoch, state: 'open' });
+    expect(view.result.current.asks[0].untypedNote).toBeUndefined();
+    expect(bridge.type).not.toHaveBeenCalled();
+  });
+
   it('shows the note that one view keeps in every view of the store, and in a view that mounts later', async () => {
     const { bridge, store } = queue();
     bridge.type.mockResolvedValue({ kind: 'refused', refusal: 'command' });

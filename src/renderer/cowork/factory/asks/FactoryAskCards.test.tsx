@@ -1008,6 +1008,18 @@ describe("a finding's question card", () => {
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith('pq_1', { answers: [{ index: 0, values: [], text: 'Both together' }] });
   });
 
+  it('announces the platform’s chord on Answer, and sends the typed answer on that chord from the card', async () => {
+    /* happy-dom isn't a Mac, so the chord is Ctrl+Enter. */
+    render(cards(pageQuestion));
+    expect(screen.getByRole('button', { name: 'Answer' })).toHaveAttribute('aria-keyshortcuts', 'Control+Enter');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Your answer' }), 'Both together');
+    const card = screen.getByRole('article');
+    fireEvent.keyDown(card, { key: 'Enter', metaKey: true });
+    expect(onAnswer).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.keyDown(card, { key: 'Enter', ctrlKey: true }); });
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('pq_1', { answers: [{ index: 0, values: [], text: 'Both together' }] });
+  });
+
   it("opens the finding at its item's line while open, and reads the answer back on one line once answered", async () => {
     const view = render(cards(pageQuestion));
     await userEvent.click(screen.getByRole('button', { name: 'Open the finding' }));

@@ -402,7 +402,7 @@ test.describe("a Claude Code agent's own plan", () => {
     const plans = await page.locator('[data-shot="plan-cards"] > section').evaluateAll(frames => frames
       .filter(frame => frame.querySelector('[data-factory-ask^="plan-"]'))
       .map(frame => `[data-state="${frame.getAttribute('data-state')}"]`));
-    expect(plans).toHaveLength(10);
+    expect(plans).toHaveLength(9);
     expect(await axeViolations(page, ...plans)).toEqual([]);
   });
 });

@@ -31,9 +31,9 @@ import { agent, ask, snapshot, workItem } from '../cowork/factory/inbox/inboxFix
    whose Details holds the plan in full, ?case=fix-plan Review's fix plan
    there, ?case=plan-cards a Claude Code agent's own plan and question alone:
    as the rows of the agent page and the work item page, in full in the
-   coordinator panel, short and long, as the line a card view off the agent
-   page draws, at the narrowest width, for Review, after a restart and with
-   input that didn't type, and ?theme=dark the dark pass. The factory-parts
+   coordinator panel, short and long, at the narrowest width, for Review,
+   after a restart and with input that didn't type, and ?theme=dark the dark
+   pass. The factory-parts
    browser suite serves the same fixture at /agent.html
    (e2e/factory-parts/agent.tsx). */
 
@@ -169,8 +169,7 @@ const noop = () => {};
 const answerNothing = async () => {};
 
 /* How a frame shows its asks: as the agent page's rows, the work item
-   page's rows, the coordinator panel's cards, or the cards of a view off
-   the agent page, which draw a work item agent's plan as its line. */
+   page's rows, or the coordinator panel's cards. */
 interface FrameView {
   row?: AskAgentRow;
   inAgentView?: boolean;
@@ -187,7 +186,6 @@ function PlanCards() {
     </section>;
   const workItemPage: FrameView = { inAgentView: false };
   const coordinatorPanel: FrameView = { row: coordinatorRow, layout: 'cards' };
-  const cardView: FrameView = { inAgentView: false, layout: 'cards' };
   return <main data-shot="plan-cards" style={{ display: 'flex', flexWrap: 'wrap', gap: 24, padding: 30, alignItems: 'start' }}>
     {frame('1 · Agent page: the plan as its row', 680, [planAsk()])}
     {frame('2 · Work item page: the plan as its row', 680, [planAsk()], workItemPage)}
@@ -196,16 +194,15 @@ function PlanCards() {
     {frame('5 · Coordinator panel: its own plan in full', 360, [planAsk({ work_item_id: null, plan: FIX_PLAN })], coordinatorPanel)}
     {frame('6 · Coordinator panel: a long plan', 360, [planAsk({ work_item_id: null, plan: LONG_PLAN })], coordinatorPanel)}
     {frame('7 · Narrowest: the coordinator’s plan in full', 300, [planAsk({ work_item_id: null })], coordinatorPanel)}
-    {frame('8 · A card view off the agent page: the plan as its line', 680, [planAsk()], cardView)}
-    {frame('9 · After a sidecar restart: Terminal only', 680, [planAsk({ answerable_in: ['tab'] })], workItemPage)}
-    {frame('10 · Approved, input not typed', 680, [planAsk({ state: 'answered', decision: 'plan_accepted',
+    {frame('8 · After a sidecar restart: Terminal only', 680, [planAsk({ answerable_in: ['tab'] })], workItemPage)}
+    {frame('9 · Approved, input not typed', 680, [planAsk({ state: 'answered', decision: 'plan_accepted',
       untypedNote: { note: 'Run the migration before the deploy.', outcome: { kind: 'refused', refusal: 'no_agent' } } })])}
-    {frame('11 · A question: one click answers', 680, [questionAsk()], workItemPage)}
-    {frame('12 · Two questions: Answer opens Details', 680, [questionAsk({ questions: [questionAsk().questions[0],
+    {frame('10 · A question: one click answers', 680, [questionAsk()], workItemPage)}
+    {frame('11 · Two questions: Answer opens Details', 680, [questionAsk({ questions: [questionAsk().questions[0],
       { text: 'Which branches?', multi_select: true, is_other: true,
         options: [{ label: 'main', description: null }, { label: 'release', description: null }] }] })], workItemPage)}
-    {frame('13 · Narrowest: a question', 300, [questionAsk()], workItemPage)}
-    {frame('14 · Coordinator panel: its own question in full', 360, [questionAsk({ work_item_id: null })], coordinatorPanel)}
+    {frame('12 · Narrowest: a question', 300, [questionAsk()], workItemPage)}
+    {frame('13 · Coordinator panel: its own question in full', 360, [questionAsk({ work_item_id: null })], coordinatorPanel)}
   </main>;
 }
 

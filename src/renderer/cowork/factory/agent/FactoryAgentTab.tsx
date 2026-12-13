@@ -15,6 +15,7 @@ import { EndAgentAction } from '../agents/EndAgentConfirm';
 import { agentTitle } from '../agents/agentsLabels';
 import { agentStep, workItemAgents } from '../../../../shared/factory-worktree';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
+import { ReturnedPlanInputs } from '../asks/PlanAsk';
 import { isAntonAsk, type FactoryAsk } from '../asks/types';
 import { flowFor } from '../flow';
 import { matchesNotificationOpening } from '../inbox/NotificationAsk';
@@ -353,7 +354,9 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
         {!hosted && registry === 'loaded' && stoppedTrustStep === null && <p role="status">{t('agent.terminalUnavailable')}</p>}
         {registry === 'failed' && <Alert role="alert" variant="danger"
           actions={<Button size="sm" onClick={retry}>{t('launch.retry')}</Button>}>{t('load.error', { ns: 'factoryAgents' })}</Alert>}
-        {/* What waits to be typed into the agent's tab, at the Terminal's foot. */}
+        {/* An approved plan's input that came back unsent, and what waits to
+            be typed into the agent's tab, at the Terminal's foot. */}
+        <ReturnedPlanInputs sessionId={sessionId} agent={title} className="mx-[22px] mt-2" />
         <SendQueueList sessionId={sessionId} session={row} className="factory-send-queue--terminal mx-[22px] mb-2 mt-2" />
       </TabPanel>}
       {!terminalOnly && <TabPanel value="messages"><p className="factory-agent-tab__empty">{t('workspace.rowNotOnBuild', { label: t('agent.messages') })}</p></TabPanel>}

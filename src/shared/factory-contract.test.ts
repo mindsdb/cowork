@@ -1616,10 +1616,10 @@ describe('the factory launch contract with the sidecar', () => {
   /* isHookPlan picks the asks whose plan shows whole and whose answer is a
      PlanAnswer, so it tells a Claude Code agent's own plan from Cowork's
      hand-off plan as the sidecar's opening (_plan_opening, which keeps the
-     plan whole) and its answer route (_hook_plan, on the stored row) do.
-     Every stored row here names the hook as its source, so _hook_plan's own
+     plan whole) and its answer route (hook_plan, on the stored row) do.
+     Every stored row here names the hook as its source, so hook_plan's own
      harness, hand-off and kind checks decide each case. */
-  it.skipIf(!sidecar)("tells a Claude Code agent's own plan as the paired sidecar's _plan_opening and _hook_plan do", () => {
+  it.skipIf(!sidecar)("tells a Claude Code agent's own plan as the paired sidecar's _plan_opening and hook_plan do", () => {
     const handoff = { kind: 'plan', flow_agent: 'build', report_written: false } as const;
     const cases = (['plan_review', 'question', 'permission'] as const).flatMap(kind =>
       (['claude_code', 'codex_tab', 'codex_engine', 'anton', null] as const).flatMap(harness =>
@@ -1628,11 +1628,11 @@ describe('the factory launch contract with the sidecar', () => {
     expect(desktop.filter(Boolean)).toHaveLength(1);
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
-      'from cowork.factory.ask_answers import _hook_plan, _plan_opening',
+      'from cowork.factory.ask_answers import hook_plan, _plan_opening',
       'from cowork.factory.ask_records import Ask',
       'from cowork.factory.models import AskRow',
       'print(json.dumps([[_plan_opening(ask=Ask(ask_id="plan", summary="Plan", answerable_in=["inbox"], **fields)),',
-      '    _hook_plan(row=AskRow(ask_id="plan", source="hook", **fields))]',
+      '    hook_plan(row=AskRow(ask_id="plan", source="hook", **fields))]',
       '    for fields in json.load(sys.stdin)]))',
     ].join('\n')], { input: JSON.stringify(cases), encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toEqual(desktop.map(own => [own, own]));

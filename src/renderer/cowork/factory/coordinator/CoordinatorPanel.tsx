@@ -328,8 +328,8 @@ function CoordinatorChat({ storeKey, projectId, projectName, serverOnline, model
         {lines.length === 0 && ownAsks.length === 0 && <p className="m-0 text-sm text-ink-3">{t('coordinator.noMessages')}</p>}
         {/* Every ask here is this coordinator's own, so its request to end
             names it by its kind, with a coordinator's lines. The panel is the
-            coordinator's own view, whose header already opens its session, so
-            its cards offer no Open the agent. */}
+            Chat pill of the coordinator's own page, so its cards offer no
+            Open the agent. */}
         {ownAsks.length > 0 && <FactoryAskCards asks={ownAsks} inAgentView onAnswer={answer} onOpenTerminal={openFactoryAgentTerminal}
           onOpenPage={onOpenPage} agentRow={() => ({ name: session.name, flow_agent: 'coordinator' })} />}
       </>}

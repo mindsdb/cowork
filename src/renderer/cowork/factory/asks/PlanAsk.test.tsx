@@ -51,10 +51,10 @@ describe("a Claude Code agent's own plan", () => {
     expect(screen.getByRole('heading', { name: 'Approve Review’s fix plan?' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Approve fix plan' })).toBeVisible();
     expect(screen.queryByText(/Effort for the build/)).toBeNull();
-    view.rerender(cards([plan], { agentRow: () => row('review', 'xhigh', 'fix_plan') }));
+    fireEvent.keyDown(screen.getByRole('article'), { key: 'Escape' });
     expect(screen.getByRole('article', { name: 'Review’s fix plan is ready · Add retry to the sync job' })).toBeVisible();
     expect(screen.getByText('Review’s fix plan is ready')).toBeVisible();
-    view.rerender(cards([plan], { agentRow: () => undefined }));
+    view.rerender(cards([plan], { inAgentView: true, agentRow: () => undefined }));
     expect(screen.getByText('A plan is ready')).toBeVisible();
   });
 
@@ -63,7 +63,8 @@ describe("a Claude Code agent's own plan", () => {
     expect(screen.getByRole('heading', { name: 'Approve Review’s plan?' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Approve plan' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Approve fix plan' })).toBeNull();
-    view.rerender(cards([plan], { agentRow: () => row('review') }));
+    view.rerender(cards([plan], { inAgentView: true, agentRow: () => row('review') }));
+    fireEvent.keyDown(screen.getByRole('article'), { key: 'Escape' });
     expect(screen.getByText('Review’s plan is ready')).toBeVisible();
   });
 
@@ -130,18 +131,6 @@ describe("a Claude Code agent's own plan", () => {
     Object.defineProperty(region, 'scrollHeight', { configurable: true, value: 133 });
     scrollTo(0);
     expect(region).not.toHaveAttribute('tabindex');
-  });
-
-  it('shows a work item’s plan as one line whose Open the plan opens the agent and whose Approve plan answers', async () => {
-    render(cards([plan]));
-    const line = screen.getByRole('article');
-    expect(within(line).getByText(/Retry the sync job on network errors ·/)).toBeVisible();
-    expect(within(line).queryByRole('textbox')).toBeNull();
-    await userEvent.click(within(line).getByRole('button', { name: 'Open the plan' }));
-    expect(onOpenAgent).toHaveBeenCalledExactlyOnceWith('build-2', 'demo');
-    expect(onAnswer).not.toHaveBeenCalled();
-    await userEvent.click(within(line).getByRole('button', { name: 'Approve plan' }));
-    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('plan-1', { decision: 'plan_accepted' });
   });
 
   it('sends Keep planning and Approve plan with the trimmed input, and no note when the input has no words', async () => {
@@ -308,7 +297,7 @@ describe("a Claude Code agent's own plan", () => {
     expect(screen.getByRole('textbox', { name: 'Your input' })).toHaveValue('/compact, then build');
   });
 
-  it('keeps its two copies in step: a send in flight holds both, and both line and card show it sent', () => {
+  it('keeps its two copies in step: a send in flight holds both, and both show it sent', () => {
     const sending = { ...plan, submitting: true };
     const view = render(<>{cards([sending], { inAgentView: true })}{cards([sending])}</>);
     expect(screen.getAllByRole('button', { name: 'Approve plan' }).map(button => (button as HTMLButtonElement).disabled))
@@ -374,6 +363,32 @@ describe("a Claude Code agent's own plan as its row", () => {
     await closeDetails();
     await userEvent.click(within(askRow('Plan Build’s plan is ready')).getByRole('button', { name: /Approve plan/ }));
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith('plan-1', { decision: 'plan_accepted', note: 'Run the migration first.' });
+  });
+
+  it('shares the input between two copies, as the work item page draws its asks in Overview and again in Activity', async () => {
+    render(<><div data-testid="overview">{rows([plan])}</div><div data-testid="activity">{rows([plan])}</div></>);
+    const overview = within(screen.getByTestId('overview'));
+    const activity = within(screen.getByTestId('activity'));
+    await userEvent.click(overview.getByRole('button', { name: 'Details' }));
+    const details = within(await screen.findByRole('dialog'));
+    await userEvent.type(details.getByRole('textbox', { name: 'Add your input (optional)' }), 'Run the migration first.');
+    await closeDetails();
+    expect(overview.getByText('With your input')).toBeVisible();
+    expect(activity.getByText('With your input')).toBeVisible();
+    await act(async () => { await userEvent.click(activity.getByRole('button', { name: /Approve plan/ })); });
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('plan-1', { decision: 'plan_accepted', note: 'Run the migration first.' });
+  });
+
+  it('drops the input once no copy of the plan is mounted, as a card’s own state would', async () => {
+    const view = render(rows([plan]));
+    const details = await openDetails('Plan Build’s plan is ready');
+    await userEvent.type(details.getByRole('textbox', { name: 'Add your input (optional)' }), 'Run the migration first.');
+    await closeDetails();
+    view.unmount();
+    render(rows([plan]));
+    expect(within(askRow('Plan Build’s plan is ready')).queryByText('With your input')).toBeNull();
+    const again = await openDetails('Plan Build’s plan is ready');
+    expect(again.getByRole('textbox', { name: 'Add your input (optional)' })).toHaveValue('');
   });
 
   it('says on the row why Approve plan is off once the input runs past its bound', async () => {

@@ -23,8 +23,12 @@ import type { OpenLibraryTab } from '../library/LibraryPage';
 import { AskAnswerRefused } from './useFactoryAsks';
 import { QuestionHunks } from './QuestionHunks';
 import { askHeadings, askTabOnly, buildsAfterPlan, hookPlanWords, hookQuestionHeading, oneLine, oneLineText, showsPlan, type AskAgentRow } from './askHeading';
-import { AskDetails, AskRow, AskRowActions, AskRowIcon, clickKeptStart, DetailsActions, isRowStartKey, RowStartButton, StartOffNote, useKeptContent } from './AskRow';
+import {
+  answerChord, AskDetails, AskRow, AskRowActions, AskRowIcon, clickKeptStart, DetailsActions, isRowKey, isRowStartKey, RowStartButton, StartOffNote,
+  useKeptContent,
+} from './AskRow';
 import { PlanBox, PlanLineWait, planFirstLine, UntypedNoteAlert } from './PlanAsk';
+import { useAskDraft } from './askDrafts';
 import { openFactoryAgentPage } from '../agent/agentPage';
 import { agentTitle } from '../agents/agentsLabels';
 import { writesCode } from '../../../../shared/factory-worktree';
@@ -47,9 +51,7 @@ export interface AskCardProps extends StartCatalog {
   onOpenTerminal: (sessionId: string, projectId: string) => void;
   onOpenAgent?: (sessionId: string, projectId: string) => void;
   /** Set by the agent's own views, where the card offers no Open the agent
-   * beside its buttons, and where a Claude Code agent's own plan card shows
-   * in full. In another card view, a work item agent's plan shows as one
-   * line, whose Open the plan opens the agent's page. */
+   * beside its buttons. */
   inAgentView?: boolean;
   /** Opens a page question's Library page at its item's line; without it the card offers no Open the finding. */
   onOpenPage?: OpenLibraryTab;
@@ -318,18 +320,6 @@ function planInput(note: string): PlanInput {
   return { text, tooLong: overLimit(text, PLAN_NOTE_MAX_CHARS) };
 }
 
-/* Send answer's and Approve plan's chord: Cmd+Enter on macOS and Ctrl+Enter
-   elsewhere, as Factory's other shortcuts read the platform. */
-function answerChord(event: KeyboardEvent<HTMLElement>, mac: boolean): boolean {
-  return mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
-}
-
-/* The answer chord alone on Enter, as a row takes it. */
-function isAnswerKey(event: KeyboardEvent<HTMLElement>, mac: boolean): boolean {
-  return !event.defaultPrevented && !event.nativeEvent.isComposing && event.key === 'Enter' && answerChord(event, mac)
-    && !event.altKey && !event.shiftKey && !event.repeat;
-}
-
 /* The most choices a Claude Code agent's own question offers on its row. */
 const ROW_CHOICES_MAX = 4;
 
@@ -350,7 +340,8 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
   /* The answer Retry sends again after it failed to send. */
   const lastAnswer = useRef<AskAnswer | null>(null);
   const [remember, setRemember] = useState(false);
-  const [note, setNote] = useState('');
+  /* Every copy of the card shares its note (askDrafts). */
+  const [note, setNote] = useAskDraft(ask);
   const [editingNote, setEditingNote] = useState(false);
   const noteInput = useRef<HTMLTextAreaElement>(null);
   const noteTooLong = overLimit(note, PLAN_NOTE_MAX_CHARS);
@@ -416,13 +407,10 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
   const hookQuestion = isHookQuestion(ask);
   const planWords = hookPlan ? hookPlanWords(t, agentRow) : null;
   const planLive = hookPlan && open && !tabOnly && !ask.secret;
-  /* Where asks show as cards, the plan shows in full in the agent's own
-     views, and where no agent page shows it, as for the coordinator. Any
-     other card view of a work item's agent shows its line, which is also
-     what Escape folds the full plan to. Where asks show as rows, the row is
-     the line, and its Details holds the full plan. */
-  const planOnlyLine = !row && ask.work_item_id !== null && !inAgentView;
-  const planLine = planLive && (planOnlyLine || folded);
+  /* A card shows the plan in full, and Escape or the summary button folds it
+     into its line. Where asks show as rows, the row is the line, and its
+     Details holds the full plan. */
+  const planLine = planLive && folded;
   const planNote = planInput(note);
   const planNoteTooLong = hookPlan && planNote.tooLong;
   const mac = usesMacShortcuts();
@@ -752,13 +740,10 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
       {t(planNoteTooLong ? 'handoff.noteLimit' : 'asks.plan.withInput')}</span> : null;
   /* A Claude Code agent's plan as one line: what is ready, the plan's first
      line and the wait, with Open the plan and Approve plan. */
-  if (planLine && planWords && sessionId) {
+  if (planLine && planWords) {
     const openPlan = () => {
-      if (planOnlyLine) onOpenAgent(sessionId, ask.project_id);
-      else {
-        focusPlanCard.current = true;
-        setFolded(false);
-      }
+      focusPlanCard.current = true;
+      setFolded(false);
     };
     const firstLine = planFirstLine(ask.plan ?? '');
     return <div role="presentation" className="contents" onKeyDown={keyDown}>
@@ -1003,7 +988,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
     /* ⌘↵ presses the row's Start or primary. A Claude Code agent's plan
        takes the platform's chord, as its Details does. */
     function rowKey(event: KeyboardEvent<HTMLDivElement>) {
-      if (!(hookPlan ? isAnswerKey(event, mac) : isRowStartKey(event))) return;
+      if (!(hookPlan ? isRowKey(event, mac) : isRowStartKey(event))) return;
       if (proposalShown) { event.preventDefault(); clickKeptStart(detailsContent); }
       else if (showPrimary && actions.primary?.shortcut && !actions.primary.disabled) { event.preventDefault(); actions.primary.onClick?.(); }
     }

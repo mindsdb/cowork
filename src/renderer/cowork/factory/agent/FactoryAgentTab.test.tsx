@@ -4,7 +4,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EndAgentResult, EngineAgentInfo, HostedAgentInfo, ResumeResult, StartAgainRow, TerminalChunk } from '../../../../shared/factory-launch';
-import type { QueuedText, SendQueueSnapshot } from '../../../../shared/factory-send-queue';
+import type { QueuedText, ReturnedText, SendQueueActionOutcome, SendQueueSnapshot } from '../../../../shared/factory-send-queue';
 import type { WorktreeAuthority, WorktreeCall } from '../../../../shared/factory-worktree';
 
 vi.mock('../../api', () => ({ authFetch: vi.fn(), BASE: 'http://localhost/api/v1' }));
@@ -269,6 +269,33 @@ describe('an agent in the workspace', () => {
     expect(list).not.toHaveClass('shrink-0');
     expect(within(list).getAllByRole('listitem').map(row => row.dataset.queuedId)).toEqual([older, newer]);
     expect(screen.queryByText('not this one')).toBeNull();
+  });
+
+  it('shows an approved plan’s input that came back unsent after a restart at the foot of its Terminal, until Dismiss takes it', async () => {
+    const back: ReturnedText = {
+      id: 'rec_' + 'f'.repeat(32), sessionId: AGENT.sessionId, agentName: 'Build', box: 'chat_view', text: 'Run the migration first.',
+      cause: 'restarted', returnedAt: '2026-12-09T10:00:00Z',
+    };
+    const queue: SendQueueSnapshot = { queues: [], returned: [
+      back,
+      { ...back, id: 'rec_' + 'e'.repeat(32), sessionId: OTHER.sessionId, text: 'Another agent’s input.' },
+      { ...back, id: 'rec_' + 'd'.repeat(32), box: 'dock', text: 'The panel’s words.' },
+    ] };
+    const act = vi.fn(async (): Promise<SendQueueActionOutcome> => ({ kind: 'taken' }));
+    const store = createSendQueueStore({ type: vi.fn(), act, snapshot: vi.fn(async () => queue), onChanged: () => () => {} });
+    render(<SendQueueStoreProvider value={store}>
+      <FactoryAgentTab {...props} receipt={AGENT} section="terminal" />
+    </SendQueueStoreProvider>);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Build has your go on the plan, but Cowork didn’t type your input into its Terminal. '
+      + 'Cowork restarted before it typed your input. Type it in Build’s Terminal yourself.');
+    expect(screen.getByRole('tabpanel')).toContainElement(alert);
+    expect(screen.getAllByRole('textbox', { name: 'Your input' }).map(box => (box as HTMLTextAreaElement).value))
+      .toEqual(['Run the migration first.']);
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(act).toHaveBeenCalledExactlyOnceWith({ action: 'take_returned', id: back.id });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('textbox', { name: 'Your input' })).toBeNull();
   });
 
   it.each([

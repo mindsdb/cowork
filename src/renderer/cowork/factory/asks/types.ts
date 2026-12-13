@@ -413,7 +413,7 @@ export function isPageQuestion(ask: FactoryAsk): boolean {
 
 /** A Claude Code agent's own plan, its ExitPlanMode, which its hook opened.
  * Cowork's own plan asks carry a hand-off. Mirrors _plan_opening, and
- * _hook_plan on the stored row, in cowork-server's
+ * hook_plan on the stored row, in cowork-server's
  * cowork/factory/ask_answers.py. */
 export function isHookPlan(ask: FactoryAsk): boolean {
   return ask.kind === 'plan_review' && ask.harness === 'claude_code' && !ask.handoff;
