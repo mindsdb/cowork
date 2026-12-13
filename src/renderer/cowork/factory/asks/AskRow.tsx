@@ -69,15 +69,18 @@ export function AskRow({ tone, icon, kind, text, title, note, children, onDetail
     const element = textElement.current;
     if (element && title === undefined && element.title !== (element.textContent ?? '')) element.title = element.textContent ?? '';
   });
-  return <div ref={rowRef} role="group" aria-labelledby={`${id}-kind ${id}-text`} tabIndex={-1} data-tone={tone} className="factory-ask-row"
-    onKeyDown={onKeyDown} {...data}>
-    {live}
-    {icon}
-    <span id={`${id}-kind`} className="factory-ask-row__kind">{kind}</span>
-    <span ref={textElement} id={`${id}-text`} className="factory-ask-row__text" title={title}>{text}</span>
-    {note}
-    {children}
-    {onDetails && <Button size="sm" className="factory-ask-row__details" onClick={onDetails}>{t('asks.rows.details')}</Button>}
+  /* The wrapper takes the keys of the row and its buttons, such as ⌘↵, as
+     the card's wrapper does. */
+  return <div role="presentation" onKeyDown={onKeyDown}>
+    <div ref={rowRef} role="group" aria-labelledby={`${id}-kind ${id}-text`} tabIndex={-1} data-tone={tone} className="factory-ask-row" {...data}>
+      {live}
+      {icon}
+      <span id={`${id}-kind`} className="factory-ask-row__kind">{kind}</span>
+      <span ref={textElement} id={`${id}-text`} className="factory-ask-row__text" title={title}>{text}</span>
+      {note}
+      {children}
+      {onDetails && <Button size="sm" className="factory-ask-row__details" onClick={onDetails}>{t('asks.rows.details')}</Button>}
+    </div>
   </div>;
 }
 
