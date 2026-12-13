@@ -24,7 +24,7 @@
  * words, its state and Open, which shows its page. It sits in the warning
  * tone's box while it needs the user.
  */
-import { useId, type MouseEvent, type Ref } from 'react';
+import { useId, type MouseEvent, type ReactNode, type Ref } from 'react';
 import { SquareTerminal } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { cn } from '../../lib/cn';
@@ -169,11 +169,13 @@ export function AgentRow({
 
   const time = rowTime(t, inbox, agent, now, i18n.language);
   const chips = [
-    <PropertyChip key="harness" icon={SquareTerminal}>{harnessModel(t, agent, models)}</PropertyChip>,
-    <EffortChip key="effort" harness={agent.harness} level={agent.pick?.effort} />,
-    agent.harness === 'codex_engine'
-      ? <AccessChip key="access" harness={agent.harness} mode={agent.permission_mode} />
-      : <UltracodeChip key="ultracode" harness={agent.harness} on={agent.pick?.ultracode === true} />,
+    <NarrowDrops key="harness" step={3}>
+      <PropertyChip icon={SquareTerminal}>{harnessModel(t, agent, models)}</PropertyChip>
+    </NarrowDrops>,
+    <NarrowDrops key="effort" step={2}><EffortChip harness={agent.harness} level={agent.pick?.effort} /></NarrowDrops>,
+    <NarrowDrops key="mode" step={1}>{agent.harness === 'codex_engine'
+      ? <AccessChip harness={agent.harness} mode={agent.permission_mode} />
+      : <UltracodeChip harness={agent.harness} on={agent.pick?.ultracode === true} />}</NarrowDrops>,
     <AttentionChip key="asks" count={asks} />,
   ] as const satisfies RowChips;
 
@@ -230,6 +232,14 @@ function RowResume({ agent, title }: { agent: InboxAgent; title: string }) {
     <Button size="xs" disabled={resume.pending} aria-label={t('agent.resumeAgent', { agent: title })}
       onClick={event => { event.stopPropagation(); void resume.relaunch(); }}>{t('agent.resume')}</Button>
   </>;
+}
+
+/* A chip the row gives up in a narrow list (agents-list.css): step 1, the
+   access or Ultracode chip, goes first, then step 2, effort, then step 3,
+   the harness and model. The open asks' chip always stays. The wrapper
+   draws no box of its own. */
+function NarrowDrops({ step, children }: { step: 1 | 2 | 3; children: ReactNode }) {
+  return <span className="factory-agents__drops" data-drop={step}>{children}</span>;
 }
 
 export interface CoordinatorRowProps {
@@ -299,8 +309,8 @@ export function CoordinatorRow({ rowRef, agent, projectName, now, models, onOpen
       : <span data-item-activator tabIndex={-1}>{inbox('agents.coordinator')}</span>}
     context={project ? t('coordinator.project', { name: project }) : undefined}
     chips={[
-      <PropertyChip key="harness" icon={SquareTerminal}>{picks}</PropertyChip>,
-      <EffortChip key="effort" harness={agent.harness} level={agent.pick?.effort} />,
+      <NarrowDrops key="harness" step={3}><PropertyChip icon={SquareTerminal}>{picks}</PropertyChip></NarrowDrops>,
+      <NarrowDrops key="effort" step={2}><EffortChip harness={agent.harness} level={agent.pick?.effort} /></NarrowDrops>,
     ]}
     due={<>
       {standing && <span className="factory-agents__standing">{standing}</span>}

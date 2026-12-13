@@ -100,8 +100,10 @@
   border-left: 1px solid var(--line);
 }
 /* A narrow pane gives the chat the room: the right panel closes under 760px. */
+/* A narrow pane has no room for the right panel, so its toggle goes too. */
 @container (max-width: 760px) {
-  .factory-coordinator-page__details {
+  .factory-coordinator-page__details,
+  .factory-coordinator-page__toggle {
     display: none;
   }
 }

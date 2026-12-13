@@ -106,3 +106,28 @@
 .factory-agents__filters--off {
   opacity: 0.5;
 }
+/* The list measures its own width, so a narrow pane or a split drops chips
+   rather than the name: the access or Ultracode chip first, then effort,
+   then the harness and model (AgentRow's NarrowDrops). The context gives
+   way before any of them. */
+.factory-agents {
+  container-type: inline-size;
+}
+.factory-agents__drops {
+  display: contents;
+}
+@container (max-width: 900px) {
+  .factory-agents__drops[data-drop="1"] { display: none; }
+}
+@container (max-width: 780px) {
+  .factory-agents__drops[data-drop="2"] { display: none; }
+}
+@container (max-width: 660px) {
+  .factory-agents__drops[data-drop="3"] { display: none; }
+}
+/* The agent's name keeps its words, up to two fifths of the row; only a
+   longer name ends in an ellipsis. */
+.factory-agents .factory-row__name {
+  flex-shrink: 0;
+  max-width: 40%;
+}
