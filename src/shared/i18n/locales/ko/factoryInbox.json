@@ -74,7 +74,10 @@
     "needsYou": "응답 필요",
     "inProgress": "진행 중",
     "idle": "대기 중",
-    "todos": "할 일"
+    "todos": "할 일",
+    "done": "완료",
+    "dropped": "취소됨",
+    "combined": "병합됨"
   },
   "tabs": {
     "open": "열림",
@@ -95,7 +98,10 @@
     "due": "기한 {date}",
     "dueToday": "오늘",
     "waitingInTerminal": "터미널에서 {time} 대기 중",
-    "inTerminal": "터미널에서 대기 중"
+    "inTerminal": "터미널에서 대기 중",
+    "pr": "PR #{number}",
+    "prs": "PR {count}개",
+    "prsLabel": "{count, plural, other {PR {numbers}}}"
   },
   "state": {
     "needsYouFor": "응답 필요 · {time}",
@@ -295,8 +301,6 @@
     "barWithStep": "{step}. {states}"
   },
   "rules": {
-    "filter": "규칙",
-    "none": "이 목록에 검토할 규칙이 없습니다.",
     "count": "검토할 규칙 {count, plural, other {#}}개",
     "heading": "{agent}에서 규칙 {count, plural, other {#}}개를 기억하려고 합니다",
     "context": "직접 입력한 내용 기반 · 작업을 막지 않음",
@@ -375,5 +379,35 @@
     "revertReached": "되돌리기가 이미 파일을 변경했습니다. 되돌리기를 다시 시도해 완료하세요.",
     "changed": "파일이 다시 변경되었습니다. 답변하기 전에 최신 변경 사항을 확인하세요.",
     "failed": "답변을 저장하지 못했습니다. 다시 시도하세요."
+  },
+  "filters": {
+    "kind": {
+      "label": "종류"
+    },
+    "step": {
+      "label": "단계"
+    },
+    "project": {
+      "label": "프로젝트"
+    },
+    "priority": {
+      "label": "우선순위"
+    },
+    "due": {
+      "label": "마감",
+      "overdue": "기한 지남",
+      "today": "오늘",
+      "thisWeek": "이번 주",
+      "none": "마감일 없음"
+    },
+    "hasPr": {
+      "label": "PR 있음"
+    },
+    "rules": {
+      "label": "검토할 규칙"
+    },
+    "clear": "필터 지우기",
+    "noMatch": "이 필터와 일치하는 작업 항목이 없습니다.",
+    "hidden": "{count, plural, other {작업 항목 #개가 필터로 숨겨짐}}"
   }
 }

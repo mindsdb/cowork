@@ -3,7 +3,8 @@
  * icon says what the time measures: an hourglass for a wait on the user, a
  * still spinner arc for a run, a moon for an idle agent, a stop square for a
  * stopped one, a calendar for a due date (in amber when it is today), a
- * check for a finished one and a circle with an x for a failed one. The
+ * check for a finished one, a circle with an x for a failed one, the stop
+ * square for a dropped work item and the merge mark for a combined one. The
  * failed icon keeps the muted ink, since the row's red state dot already
  * says Failed. A screen reader hears the word from visually
  * hidden text, "Waiting 34 min", and the icon and value it shows are hidden
@@ -14,14 +15,14 @@
  * inbox/inboxLabels.ts. In a dense row, the time sits in the row's time
  * column (factory-row__time), right-aligned in 86px.
  */
-import { Check, CircleX, Hourglass, LoaderCircle, type LucideIcon } from 'lucide-react';
+import { Check, CircleX, GitMerge, Hourglass, LoaderCircle, type LucideIcon } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { Icon } from '../../components/ui/Icon';
 import { cn } from '../../lib/cn';
 import { CalendarGlyph, MoonGlyph, StopGlyph } from './glyphs';
 import './parts.css';
 
-export type PartTimeKind = 'waiting' | 'running' | 'idle' | 'stopped' | 'due' | 'dueToday' | 'done' | 'failed';
+export type PartTimeKind = 'waiting' | 'running' | 'idle' | 'stopped' | 'due' | 'dueToday' | 'done' | 'failed' | 'dropped' | 'combined';
 
 const TIME_ICONS: Readonly<Record<PartTimeKind, LucideIcon>> = {
   waiting: Hourglass,
@@ -32,6 +33,8 @@ const TIME_ICONS: Readonly<Record<PartTimeKind, LucideIcon>> = {
   dueToday: CalendarGlyph,
   done: Check,
   failed: CircleX,
+  dropped: StopGlyph,
+  combined: GitMerge,
 };
 
 export interface PartTimeProps {

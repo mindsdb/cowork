@@ -799,11 +799,25 @@
       "due": "Vence {value}",
       "dueToday": "Vence hoje",
       "done": "Concluído {value}",
-      "failed": "Falhou {value}"
+      "failed": "Falhou {value}",
+      "dropped": "Descartado {value}",
+      "combined": "Combinado {value}"
     },
     "group": {
       "count": "{shown} / {total}",
-      "countLabel": "{shown} de {total} exibidos"
+      "countLabel": "{shown} de {total} exibidos",
+      "total": "{total, number}"
+    },
+    "filter": {
+      "filter": "Filtrar",
+      "filters": "Filtros",
+      "addFilter": "Adicionar filtro",
+      "clear": "Limpar",
+      "is": "é",
+      "isAnyOf": "é qualquer um de",
+      "remove": "Remover filtro: {property}",
+      "searchPlaceholder": "{property}…",
+      "noValues": "Nenhum resultado"
     }
   },
   "stop": {
