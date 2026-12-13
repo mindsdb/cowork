@@ -128,6 +128,31 @@ it("gives a page the icon of its kind once it reports one, and a work item its p
   expect(result.current.items.describe({ kind: 'workItem', id: '12' })).toMatchObject({ icon: WORK_ITEM_GLYPH });
 });
 
+/* A page the pane keeps mounted reports once, when it loads. A later open of
+   the same page puts a new step object in the history, and the kept view
+   doesn't report again, so the breadcrumb still reads the first report. */
+it('keeps a page\'s title, kind and work item in its breadcrumb when an open puts a new step for it in the history', () => {
+  const { result } = mount();
+  act(() => result.current.panes.open({ kind: 'library' }));
+  act(() => result.current.panes.open({ kind: 'page', id: 'f' }));
+  const first = result.current.panes.route;
+  act(() => result.current.items.report(first, 'ready', 'Login flake', { id: '12', title: 'Fix login' }, 'findings'));
+  const described = { title: 'Login flake', icon: Lightbulb, workItem: { id: '12', title: 'Fix login' } };
+  expect(result.current.items.describe(first)).toEqual(described);
+
+  // Back to the list, then the same page again from its row.
+  act(() => result.current.panes.history(-1));
+  act(() => result.current.panes.open({ kind: 'page', id: 'f', workItemId: '12' }));
+  const reopened = result.current.panes.route;
+  expect(reopened).not.toBe(first);
+  expect(result.current.items.describe(reopened)).toEqual(described);
+
+  // The side bar opens the page the pane shows, which replaces its step in place.
+  act(() => result.current.panes.open({ kind: 'page', id: 'f' }));
+  expect(result.current.panes.route).not.toBe(reopened);
+  expect(result.current.items.describe(result.current.panes.route)).toEqual(described);
+});
+
 /* Its trust step shows only in Terminal, and Chat isn't on this build. */
 it("opens a Codex tab's trust-step launch on Terminal, and an ordinary launch on Chat", () => {
   const trust: HostedAgentInfo = { ...next, harness: 'codex_tab', trustStep: true };

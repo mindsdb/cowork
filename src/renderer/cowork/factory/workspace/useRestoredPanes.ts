@@ -4,7 +4,7 @@ import { useToastManager } from '../../components/ui/Toast';
 import { useRestoredTerminalCount } from '../../terminal/useTerminalList';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import type { PageKind } from '../library/pages';
-import { currentView, type WorkspaceRoute } from './workspaceModel';
+import { currentView, routeKey, type WorkspaceRoute } from './workspaceModel';
 import type { WorkspacePanes } from './useWorkspacePanes';
 
 /* How long the restore toast waits for the terminal count before it goes
@@ -56,26 +56,29 @@ export function useRestoredPanes(scope: string, panes: WorkspacePanes, inbox: Fa
     const timer = window.setTimeout(() => setTerminalWaitOver(true), TERMINAL_COUNT_WAIT_MS);
     return () => window.clearTimeout(timer);
   }, [terminalsLoading]);
-  const [reports, setReports] = useState(() => new Map<WorkspaceRoute, Report>());
+  const [reports, setReports] = useState(() => new Map<string, Report>());
   const live = useRef({ scope, layout: panes.layout });
   useLayoutEffect(() => { live.current = { scope, layout: panes.layout }; }, [scope, panes.layout]);
 
   /* A view reports whether its item loaded. Only a view still in a pane's
-     history counts, and the reports keep only such views. */
+     history counts, and the reports keep only such views. A report counts
+     for every step of its view: a kept view reports once, and a later open
+     of it puts a new step in the history. */
   const report = useCallback((route: WorkspaceRoute, outcome: Outcome, title?: string, workItem?: ViewWorkItem, kind?: PageKind) => {
     const current = live.current;
-    const steps = current.layout.panes.flatMap(pane => pane.history);
-    if (current.scope !== scope || !steps.includes(route)) return;
+    const key = routeKey(route);
+    const steps = current.layout.panes.flatMap(pane => pane.history.map(routeKey));
+    if (current.scope !== scope || !steps.includes(key)) return;
     setReports(previous => {
-      const known = previous.get(route);
+      const known = previous.get(key);
       if (known?.outcome === outcome && known.title === title && known.workItem?.id === workItem?.id
         && known.workItem?.title === workItem?.title && known.kind === kind) return previous;
-      const retained = new Map<WorkspaceRoute, Report>();
+      const retained = new Map<string, Report>();
       for (const step of steps) {
         const item = previous.get(step);
         if (item) retained.set(step, item);
       }
-      retained.set(route, { outcome, title, workItem, kind });
+      retained.set(key, { outcome, title, workItem, kind });
       return retained;
     });
   }, [scope]);
@@ -114,7 +117,7 @@ export function useRestoredPanes(scope: string, panes: WorkspacePanes, inbox: Fa
       if (currentView(pane) !== restored.displayed) continue;
       const shown = restored.displayed;
       const workItemGone = shown.kind === 'workItem' && inboxRead && !load.snapshot?.work_items.some(item => item.id === shown.id);
-      const outcome = workItemGone ? 'missing' : shown.kind === 'workItem' && inboxRead ? 'ready' : reports.get(shown)?.outcome;
+      const outcome = workItemGone ? 'missing' : shown.kind === 'workItem' && inboxRead ? 'ready' : reports.get(routeKey(shown))?.outcome;
       if (outcome === 'missing') {
         batch.gone += 1;
         restored.dropping = true;
@@ -137,5 +140,5 @@ export function useRestoredPanes(scope: string, panes: WorkspacePanes, inbox: Fa
     toast.add({ title, description: batch.gone ? t('workspace.gone', { count: batch.gone }) : undefined });
   }, [count, active, inbox.load, layout, dropMissing, reports, terminals, terminalsLoading, terminalWaitOver, t, toast]);
 
-  return { report, title: (route: WorkspaceRoute) => reports.get(route)?.title, page: (route: WorkspaceRoute) => reports.get(route) };
+  return { report, title: (route: WorkspaceRoute) => reports.get(routeKey(route))?.title, page: (route: WorkspaceRoute) => reports.get(routeKey(route)) };
 }
