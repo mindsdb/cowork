@@ -106,8 +106,9 @@
   display: contents;
 }
 
-/* Only the kind pill and the harness pill shorten when the row is too wide;
-   every other pick keeps its name and Start keeps its size. */
+/* Only one pick shortens when the row is too wide: the kind pill in the Start
+   box, and the harness pill in a hand-off's card. Every other pick keeps its
+   name and Start keeps its size. */
 .factory-start__pick-group > * {
   flex: none;
 }
@@ -117,11 +118,15 @@
   min-width: 0;
 }
 
-/* The kind pill shortens first, as the board draws it: its full name stays in
-   its title. */
+/* In the Start box the kind pill shortens, as the board draws it, and its
+   full name stays in its title. */
 .factory-start__pick-group > .factory-start__kind {
-  flex: 0 100 auto;
+  flex: 0 1 auto;
   min-width: 0;
+}
+
+.factory-start__picks:has(.factory-start__kind) .harness-menu-trigger {
+  flex-shrink: 0;
 }
 
 .factory-start__spacer {
