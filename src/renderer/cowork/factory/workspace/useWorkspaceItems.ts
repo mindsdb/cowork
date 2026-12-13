@@ -7,6 +7,9 @@ import { onFactoryAgentPageSelection } from '../agent/agentPage';
 import { agentTitle } from '../agents/agentsLabels';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import { agentTone } from '../inbox/WorkItemAgents';
+import { pageGroup } from '../library/pages';
+import { LIBRARY_KIND_ICONS } from '../parts/kindIcons';
+import { WORK_ITEM_GLYPH } from './FactorySideBar';
 import type { ViewDescription } from './types';
 import { activeView, routeKey, type WorkspaceRoute } from './workspaceModel';
 import type { WorkspacePanes } from './useWorkspacePanes';
@@ -74,7 +77,7 @@ export function useWorkspaceItems(scope: string, panes: WorkspacePanes, inbox: F
   function describe(route: WorkspaceRoute): ViewDescription {
     switch (route.kind) {
       case 'workItem':
-        return { title: workItemOf(route.id)?.title ?? restored.title(route) ?? route.title, workItem: workItemOf(route.id) };
+        return { title: workItemOf(route.id)?.title ?? restored.title(route) ?? route.title, workItem: workItemOf(route.id), icon: WORK_ITEM_GLYPH };
       case 'agent': {
         const row = inbox.load.snapshot?.sessions.find(agent => agent.session_id === route.id);
         const receipt = route.id ? items.receipts.get(route.id) : undefined;
@@ -87,7 +90,8 @@ export function useWorkspaceItems(scope: string, panes: WorkspacePanes, inbox: F
       case 'page': {
         const page = restored.page(route);
         const workItem = workItemOf(page?.workItem?.id ?? route.workItemId);
-        return { title: page?.title ?? route.title, ...(workItem
+        const group = page?.kind && pageGroup(page.kind);
+        return { title: page?.title ?? route.title, ...(group && { icon: LIBRARY_KIND_ICONS[group] }), ...(workItem
           ? { workItem: { ...workItem, title: workItem.title ?? page?.workItem?.title } } : { row: 'library' }) };
       }
       case 'library':

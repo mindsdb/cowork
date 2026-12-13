@@ -5,7 +5,7 @@ import { ProjectLibrary } from './FactoryLibrary';
 import type { OpenLibraryTab } from './LibraryPage';
 import type { LibraryRequests } from './libraryRequests';
 import { LoadError } from './LoadError';
-import { readPage, type PageDetail } from './pages';
+import { readPage, type PageDetail, type PageKind } from './pages';
 
 interface Props {
   pageId: string;
@@ -23,8 +23,8 @@ interface Props {
   /** Back in the pane, from a page that couldn't load. */
   onBack: () => void;
   onRemoved?: (id: string) => void;
-  /** Whether the page loaded, with its title and its work item for the breadcrumb. */
-  onOutcome: (state: 'ready' | 'missing' | 'error', title?: string, workItem?: { id: string; title?: string }) => void;
+  /** Whether the page loaded, with its title, its work item and its kind for the breadcrumb. */
+  onOutcome: (state: 'ready' | 'missing' | 'error', title?: string, workItem?: { id: string; title?: string }, kind?: PageKind) => void;
 }
 
 function workItemOf(page: PageDetail) {
@@ -76,7 +76,7 @@ function PageVisit({ pageId, line, heading, navigation, readVisit, epoch, onList
       return;
     }
     if (seed && canUseSeed.current && !attempt) {
-      report.current('ready', seed.title, workItemOf(seed));
+      report.current('ready', seed.title, workItemOf(seed), seed.kind);
       return;
     }
     const controller = new AbortController();
@@ -88,7 +88,7 @@ function PageVisit({ pageId, line, heading, navigation, readVisit, epoch, onList
         report.current('missing');
       } else {
         setDetail(page);
-        report.current('ready', page.title, workItemOf(page));
+        report.current('ready', page.title, workItemOf(page), page.kind);
       }
     }).catch(() => {
       if (!controller.signal.aborted) { setFailure({ request, reason: 'error' }); report.current('error'); }

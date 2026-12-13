@@ -1,10 +1,12 @@
 import { act, renderHook } from '@testing-library/react';
+import { Lightbulb } from 'lucide-react';
 import { expect, it, vi } from 'vitest';
 import type { HostedAgentInfo } from '../../../../shared/factory-launch';
 import { ToastProvider } from '../../components/ui/Toast';
 import { factoryLaunch } from '../../../platform/host';
 import { useFactoryInbox } from '../inbox/useFactoryInbox';
 import type { WorkspaceLayout } from './workspaceModel';
+import { WORK_ITEM_GLYPH } from './FactorySideBar';
 import { useWorkspaceItems } from './useWorkspaceItems';
 import { useWorkspacePanes } from './useWorkspacePanes';
 
@@ -109,6 +111,21 @@ it('names an agent after its receipt and its work item, and a coordinator under 
   } finally {
     opened.mockRestore();
   }
+});
+
+it("gives a page the icon of its kind once it reports one, and a work item its page icon", () => {
+  const { result } = mount();
+  const finding = { kind: 'page' as const, id: 'f' };
+  const note = { kind: 'page' as const, id: 'n' };
+  act(() => result.current.panes.open(finding));
+  act(() => result.current.panes.open(note));
+  expect(result.current.items.describe(finding)).toEqual({ title: undefined, row: 'library' });
+  act(() => result.current.items.report(finding, 'ready', 'Login flake', { id: '12', title: 'Fix login' }, 'findings'));
+  act(() => result.current.items.report(note, 'ready', 'Loose note', undefined, 'note'));
+  expect(result.current.items.describe(finding)).toEqual({ title: 'Login flake', icon: Lightbulb, workItem: { id: '12', title: 'Fix login' } });
+  /* A kind in no Library group has no icon of its own. */
+  expect(result.current.items.describe(note)).toEqual({ title: 'Loose note', row: 'library' });
+  expect(result.current.items.describe({ kind: 'workItem', id: '12' })).toMatchObject({ icon: WORK_ITEM_GLYPH });
 });
 
 /* Its trust step shows only in Terminal, and Chat isn't on this build. */

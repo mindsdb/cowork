@@ -202,7 +202,19 @@ body[data-theme="dark"] .factory-workspace__bar[data-active="true"] {
 }
 .factory-workspace__crumb-sep {
   flex: none;
+  margin: 0 2px;
   color: var(--ink-4);
+}
+/* Each level's line icon, in the crumb's muted ink, 6px before its name.
+   The first level's icon sits 12px after the search field, as
+   InboxA3-Linear-v4 draws the Inbox's glyph. */
+.factory-workspace__crumb-icon {
+  flex: none;
+  margin-right: 2px;
+  color: var(--ink-3);
+}
+.factory-workspace__crumb-icon:first-child {
+  margin-left: 2px;
 }
 .factory-workspace__crumb-here {
   flex: 0 1 auto;
@@ -213,14 +225,8 @@ body[data-theme="dark"] .factory-workspace__bar[data-active="true"] {
   text-overflow: ellipsis;
 }
 
-/* The Inbox's breadcrumb: the side bar's Inbox glyph 12px after the search
-   field and 6px before its name, then its "···" menu button 4px after the
-   name, as InboxA3-Linear-v4 draws them. */
-.factory-workspace__crumb-icon {
-  flex: none;
-  margin: 0 2px;
-  color: var(--ink-3);
-}
+/* The Inbox's "···" menu button sits 4px after its name, as
+   InboxA3-Linear-v4 draws it. */
 .factory-workspace__crumb-more {
   flex: none;
   width: 26px;
@@ -250,6 +256,17 @@ body[data-theme="dark"] .factory-workspace__bar[data-active="true"] {
     forced-color-adjust: none;
     background: CanvasText;
   }
+}
+
+/* The shown view's "⋯" menu, right after the breadcrumb. */
+.factory-workspace__view-menu {
+  display: flex;
+  flex: none;
+  align-items: center;
+  margin-left: 2px;
+}
+.factory-workspace__view-menu:empty {
+  display: none;
 }
 
 .factory-workspace__bar-end {

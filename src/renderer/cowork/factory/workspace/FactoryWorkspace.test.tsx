@@ -1,6 +1,7 @@
 import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode, useState, type ReactNode } from 'react';
+import { Lightbulb } from 'lucide-react';
 import { describe, expect, it, vi } from 'vitest';
 import { host } from '../../../platform/host';
 import { ToastProvider } from '../../components/ui/Toast';
@@ -17,8 +18,31 @@ import { usePanelLook } from './panelVisible';
 import { useWorkspacePanes } from './useWorkspacePanes';
 import { routeKey, type WorkspaceRoute } from './workspaceModel';
 import type { ViewDescription } from './types';
+import { WorkspaceBarMenu } from './WorkspaceBarMenu';
 
 const plan: WorkspaceRoute = { kind: 'page', id: 'p', title: 'Plan' };
+
+/* A page with a work item and a kind, and one in the Library with neither. */
+const finding: WorkspaceRoute = { kind: 'page', id: 'f', title: 'Login flake' };
+const looseNote: WorkspaceRoute = { kind: 'page', id: 'n', title: 'Loose note' };
+
+/* A workspace whose pages draw a "⋯" button through WorkspaceBarMenu, and
+   whose breadcrumb names a finding under Fix login and a loose page under
+   the Library. */
+function PagesWorkspace() {
+  const panes = useWorkspacePanes('account');
+  const describePage = (route: WorkspaceRoute): ViewDescription | undefined => route.id === 'f'
+    ? { title: 'Login flake', icon: Lightbulb, workItem: { id: '12', title: 'Fix login' } }
+    : route.id === 'n' ? { title: 'Loose note', row: 'library' } : describeRoute(route);
+  return <>
+    <button onClick={() => panes.open({ kind: 'workItem', id: '12', title: 'Fix login' })}>Open item</button>
+    <button onClick={() => panes.open(finding)}>Open finding</button>
+    <button onClick={() => panes.open(looseNote)}>Open note</button>
+    <FactoryWorkspace panes={panes} describeRoute={describePage} renderRoute={route => route.kind === 'page'
+      ? <WorkspaceBarMenu><button type="button">{`More on ${route.title}`}</button></WorkspaceBarMenu>
+      : <p>{route.kind}</p>} />
+  </>;
+}
 
 /* Build belongs to the work item Fix login, as the side bar and the breadcrumb read it. */
 const describeRoute = (route: WorkspaceRoute): ViewDescription | undefined => route.kind === 'agent'
@@ -109,6 +133,53 @@ describe('FactoryWorkspace', () => {
     expect(breadcrumbs()[0]).toHaveTextContent(/^Fix login$/);
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(breadcrumbs()[0]).toHaveTextContent('Fix login›Build');
+  });
+
+  it('draws a line icon before each breadcrumb level, a work item\'s page icon and then the page\'s own, with no state dot', () => {
+    render(<PagesWorkspace />);
+    fireEvent.click(screen.getByText('Open finding'));
+    const crumb = breadcrumbs()[0];
+    expect(crumb).toHaveTextContent(/^Fix login›Login flake$/);
+    const icons = crumb.querySelectorAll('svg.factory-workspace__crumb-icon');
+    expect(icons).toHaveLength(2);
+    expect(icons[0]).toHaveClass('lucide-factory-work-item');
+    expect(icons[0].nextElementSibling).toBe(within(crumb).getByRole('button', { name: 'Fix login' }));
+    expect(icons[1]).toHaveClass('lucide-lightbulb');
+    expect(icons[1].nextElementSibling).toBe(within(crumb).getByText('Login flake'));
+    for (const icon of icons) expect(icon).toHaveAttribute('aria-hidden', 'true');
+    /* The crumb holds its two levels and nothing else: no state dot after the title. */
+    expect(Array.from(crumb.children).map(child => child.getAttribute('class')?.split(' ').find(name => name.startsWith('factory-'))))
+      .toEqual(['factory-workspace__crumb-icon', 'factory-workspace__crumb-link', 'factory-workspace__crumb-sep',
+        'factory-workspace__crumb-icon', 'factory-workspace__crumb-here']);
+    fireEvent.click(screen.getByText('Open note'));
+    const library = breadcrumbs()[0];
+    expect(library).toHaveTextContent(/^Library›Loose note$/);
+    const [book, ...rest] = library.querySelectorAll('svg.factory-workspace__crumb-icon');
+    expect(book).toHaveClass('lucide-book');
+    expect(rest).toHaveLength(0);
+  });
+
+  it('draws the shown view\'s menu right after the breadcrumb, and moves it with the view the pane shows', () => {
+    render(<PagesWorkspace />);
+    fireEvent.click(screen.getByText('Open finding'));
+    const bar = breadcrumbs()[0].parentElement!;
+    const slot = breadcrumbs()[0].nextElementSibling!;
+    expect(slot).toHaveClass('factory-workspace__view-menu');
+    expect(within(slot).getByRole('button', { name: 'More on Login flake' })).toBeInTheDocument();
+    expect(within(view('Login flake')).queryByRole('button', { name: /^More on/ })).toBeNull();
+    fireEvent.click(screen.getByText('Open note'));
+    expect(within(slot).getByRole('button', { name: 'More on Loose note' })).toBeInTheDocument();
+    expect(within(bar).queryByRole('button', { name: 'More on Login flake' })).toBeNull();
+    fireEvent.click(screen.getByText('Open item'));
+    expect(within(bar).queryByRole('button', { name: /^More on/ })).toBeNull();
+    expect(slot).toBeEmptyDOMElement();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(within(slot).getByRole('button', { name: 'More on Loose note' })).toBeInTheDocument();
+  });
+
+  it('draws a view\'s menu in place outside the workspace', () => {
+    render(<WorkspaceBarMenu><button type="button">More</button></WorkspaceBarMenu>);
+    expect(screen.getByRole('button', { name: 'More' })).toBeInTheDocument();
   });
 
   it('opens help or an ask from the active bar and leaves fields and outside controls alone', () => {

@@ -3,6 +3,7 @@ import { useTranslation } from '../../../lib/i18n';
 import { useToastManager } from '../../components/ui/Toast';
 import { useRestoredTerminalCount } from '../../terminal/useTerminalList';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
+import type { PageKind } from '../library/pages';
 import { currentView, type WorkspaceRoute } from './workspaceModel';
 import type { WorkspacePanes } from './useWorkspacePanes';
 
@@ -13,7 +14,8 @@ export const TERMINAL_COUNT_WAIT_MS = 2000;
 type Outcome = 'ready' | 'missing' | 'error';
 /** The work item a view's item belongs to, as the view read it. */
 export interface ViewWorkItem { id: string; title?: string }
-interface Report { outcome: Outcome; title?: string; workItem?: ViewWorkItem }
+/* `kind` is a Library page's kind, which its breadcrumb draws as an icon. */
+interface Report { outcome: Outcome; title?: string; workItem?: ViewWorkItem; kind?: PageKind }
 
 /* What a restored pane shows while its restore settles: the view checked
    now, which moves back a step each time a view's item is gone. */
@@ -60,20 +62,20 @@ export function useRestoredPanes(scope: string, panes: WorkspacePanes, inbox: Fa
 
   /* A view reports whether its item loaded. Only a view still in a pane's
      history counts, and the reports keep only such views. */
-  const report = useCallback((route: WorkspaceRoute, outcome: Outcome, title?: string, workItem?: ViewWorkItem) => {
+  const report = useCallback((route: WorkspaceRoute, outcome: Outcome, title?: string, workItem?: ViewWorkItem, kind?: PageKind) => {
     const current = live.current;
     const steps = current.layout.panes.flatMap(pane => pane.history);
     if (current.scope !== scope || !steps.includes(route)) return;
     setReports(previous => {
       const known = previous.get(route);
       if (known?.outcome === outcome && known.title === title && known.workItem?.id === workItem?.id
-        && known.workItem?.title === workItem?.title) return previous;
+        && known.workItem?.title === workItem?.title && known.kind === kind) return previous;
       const retained = new Map<WorkspaceRoute, Report>();
       for (const step of steps) {
         const item = previous.get(step);
         if (item) retained.set(step, item);
       }
-      retained.set(route, { outcome, title, workItem });
+      retained.set(route, { outcome, title, workItem, kind });
       return retained;
     });
   }, [scope]);

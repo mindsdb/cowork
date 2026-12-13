@@ -13,6 +13,7 @@ import type { OpenLibraryTab } from '../library/LibraryPage';
 import { FactoryStartBox } from '../start/FactoryStartBox';
 import { FactoryStartColumn } from './FactoryStartColumn';
 import type { FactoryWorkspaceProps } from './types';
+import type { PageKind } from '../library/pages';
 import type { ViewWorkItem } from './useRestoredPanes';
 import type { WorkspaceRoute } from './workspaceModel';
 
@@ -46,7 +47,7 @@ interface Props {
   startProps: StartProps;
   onOpenMemories: () => void;
   canOpenCoordinator?: (projectId: string) => boolean;
-  onOutcome: (route: WorkspaceRoute, outcome: Outcome, title?: string, workItem?: ViewWorkItem) => void;
+  onOutcome: (route: WorkspaceRoute, outcome: Outcome, title?: string, workItem?: ViewWorkItem, kind?: PageKind) => void;
   receipt?: ComponentProps<typeof FactoryAgentTab>['receipt'];
 }
 
@@ -75,7 +76,7 @@ export function FactoryViewContent({ route, context, inbox, keysActive, storeKey
     if (row && canOpenCoordinator?.(row.project_id) !== false) open({ kind: 'coordinator', projectId: row.project_id });
   };
   const onList = (projectId?: string) => open({ kind: 'library', ...(projectId && { projectId }) });
-  const report = (result: Outcome, title?: string, workItem?: ViewWorkItem) => onOutcome(route, result, title, workItem);
+  const report = (result: Outcome, title?: string, workItem?: ViewWorkItem, kind?: PageKind) => onOutcome(route, result, title, workItem, kind);
   switch (route.kind) {
     case 'inbox':
     case 'workItem':

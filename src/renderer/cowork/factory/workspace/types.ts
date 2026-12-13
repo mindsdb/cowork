@@ -1,4 +1,5 @@
-import type { ReactElement, ReactNode } from 'react';
+import type { ComponentType, ReactElement, ReactNode } from 'react';
+import type { LucideProps } from 'lucide-react';
 import type { StatusTone } from '../../components/collection/StatusDot';
 import type { FactorySearchStore } from '../search/useFactorySearchQuery';
 
@@ -70,6 +71,8 @@ export interface ViewRenderContext {
 export interface ViewDescription {
   /** The view's own name: a work item's title, an agent's name or a page's title. */
   title?: string;
+  /** The line icon before the view's own name in the breadcrumb, such as a Library page's kind. */
+  icon?: ComponentType<LucideProps>;
   /** An agent's dot, in the tone the side bar and the work item page give it. */
   tone?: StatusTone;
   /** The work item the view belongs to. The breadcrumb names it first and links to its page. */

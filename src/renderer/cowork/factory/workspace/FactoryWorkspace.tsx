@@ -15,11 +15,11 @@ import { viewEditSave } from '../library/pageEditSaves';
 import { SearchField } from '../parts/SearchField';
 import { NO_FACTORY_SEARCH, useFactorySearchQuery, type FactorySearchStore } from '../search/useFactorySearchQuery';
 import { TERMINAL_HEIGHT, terminalHeight, useTerminalHeight } from '../../terminal/panelState';
-import { FACTORY_ROW_GLYPHS, START_WORK_GLYPH, START_WORK_SHORTCUT, useFactoryRowLabels } from './FactorySideBar';
+import { FACTORY_ROW_GLYPHS, START_WORK_GLYPH, START_WORK_SHORTCUT, useFactoryRowLabels, WORK_ITEM_GLYPH } from './FactorySideBar';
 import { FactoryStartColumn } from './FactoryStartColumn';
 import { ResizeHandle } from './ResizeHandle';
 import type { FactoryPage, FactoryWorkspaceProps, ViewRenderContext } from './types';
-import { WorkspaceViewContext } from './workspaceViewContext';
+import { WorkspaceBarMenuContext, WorkspaceViewContext } from './workspaceViewContext';
 import { PanelLookProvider, type PanelLook } from './panelVisible';
 import { backSteps, currentView, routeKey, stepTarget, type WorkspaceLayout, type WorkspaceRoute } from './workspaceModel';
 import './factory-workspace.css';
@@ -58,6 +58,18 @@ function ClosingSaveToasts({ failures, onShown }: {
     onShown(failures);
   }, [failures, add, onShown, t]);
   return null;
+}
+
+/* The element after a pane bar's breadcrumb that the shown view's "⋯" menu
+   draws into (WorkspaceBarMenu). It reports the element once it mounts, and
+   null as it goes. */
+function BarMenuSlot({ pane, onSlot }: { pane: number; onSlot: (pane: number, element: HTMLElement | null) => void }) {
+  const [element, setElement] = useState<HTMLSpanElement | null>(null);
+  useLayoutEffect(() => {
+    onSlot(pane, element);
+    return () => onSlot(pane, null);
+  }, [pane, element, onSlot]);
+  return <span ref={setElement} className="factory-workspace__view-menu" />;
 }
 
 /* A list or Welcome can show in both panes, so each pane mounts its own. An
@@ -232,6 +244,16 @@ export function FactoryWorkspace({ panes, renderRoute, describeRoute, keysActive
     viewElements.current.get(shown)?.focus({ preventScroll: true });
   }, [layout, keysActive]);
 
+  const [barMenus, setBarMenus] = useState<readonly (HTMLElement | null)[]>([]);
+  const barMenuSlot = useCallback((pane: number, element: HTMLElement | null) => {
+    setBarMenus(slots => {
+      if ((slots[pane] ?? null) === element) return slots;
+      const next = [...slots];
+      next[pane] = element;
+      return next;
+    });
+  }, []);
+
   const [menu, setMenu] = useState<{ pane: number; anchor: Element } | null>(null);
   /* The Inbox's own menu, opened from the "···" after its name in the breadcrumb. */
   const [inboxMenu, setInboxMenu] = useState<{ pane: number; anchor: Element } | null>(null);
@@ -274,19 +296,26 @@ export function FactoryWorkspace({ panes, renderRoute, describeRoute, keysActive
   ];
 
   /* The breadcrumb: the work item or list the view belongs to, as a link,
-     then the view's own name. A work item's page or a list names itself alone. */
+     then the view's own name. A work item's page or a list names itself alone.
+     Each level starts with its line icon: a work item's page icon, a list's
+     side bar icon, and the view's own icon when its description names one. */
   const breadcrumb = (pane: number, route: WorkspaceRoute) => {
     const described = describeRoute?.(route);
     const mark = editMarks.get(routeKey(route));
+    /* The view's own icon, or the Inbox's side bar icon on the Inbox. */
+    const hereIcon = described?.icon ?? (route.kind === 'inbox' ? FACTORY_ROW_GLYPHS.inbox : undefined);
     const parent = route.kind === 'workItem' ? undefined : described?.workItem
-      ? { name: described.workItem.title ?? t('workspace.workItem'), open: () => panes.open({ kind: 'workItem', id: described.workItem!.id }, { pane }) }
+      ? { name: described.workItem.title ?? t('workspace.workItem'), icon: WORK_ITEM_GLYPH,
+        open: () => panes.open({ kind: 'workItem', id: described.workItem!.id }, { pane }) }
       : described?.row && described.row !== route.kind
-        ? { name: rowTitle(described.row), open: () => { panes.focus(pane); if (onOpenList) onOpenList(described.row!); else panes.open({ kind: described.row! }, { pane }); } }
+        ? { name: rowTitle(described.row), icon: FACTORY_ROW_GLYPHS[described.row],
+          open: () => { panes.focus(pane); if (onOpenList) onOpenList(described.row!); else panes.open({ kind: described.row! }, { pane }); } }
         : undefined;
     return <nav className="factory-workspace__crumb" aria-label={t('workspace.whereYouAre')}>
-      {parent && <><button type="button" className="factory-workspace__crumb-link" onClick={parent.open}>{parent.name}</button>
+      {parent && <><Icon of={parent.icon} size={14} className="factory-workspace__crumb-icon" aria-hidden="true" />
+        <button type="button" className="factory-workspace__crumb-link" onClick={parent.open}>{parent.name}</button>
         <span className="factory-workspace__crumb-sep" aria-hidden="true">›</span></>}
-      {route.kind === 'inbox' && <Icon of={FACTORY_ROW_GLYPHS.inbox} size={14} className="factory-workspace__crumb-icon" />}
+      {hereIcon && <Icon of={hereIcon} size={14} className="factory-workspace__crumb-icon" aria-hidden="true" />}
       <span className="factory-workspace__crumb-here" aria-current="page">{title(route)}</span>
       {mark && <EditMark mark={mark} />}
       {route.kind === 'inbox' && <button type="button" className="icon-btn factory-workspace__crumb-more"
@@ -357,6 +386,7 @@ export function FactoryWorkspace({ panes, renderRoute, describeRoute, keysActive
                     presses do so already on the bar; Enter and Space do not. */}
                 {onOpenSearch && <PaneSearchField store={searchStore} onOpen={() => { panes.focus(index); onOpenSearch(); }} />}
                 {breadcrumb(index, route)}
+                <BarMenuSlot pane={index} onSlot={barMenuSlot} />
                 <span className="factory-workspace__bar-end">
                   {!split && <button type="button" className="icon-btn factory-workspace__nav factory-workspace__split"
                     aria-label={splitLabel} title={`${splitLabel} (${shortcut('\\')})`} onClick={panes.split}>
@@ -387,7 +417,11 @@ export function FactoryWorkspace({ panes, renderRoute, describeRoute, keysActive
               }}
               data-factory-key-view={keysActive && active ? '' : undefined}
               onFocusCapture={() => { focusedView.current = { pane, mount }; panes.focus(pane); }} onPointerDownCapture={() => panes.focus(pane)}>
-              <WorkspaceViewContext.Provider value={key}>{slot(route, context)}</WorkspaceViewContext.Provider>
+              <WorkspaceViewContext.Provider value={key}>
+                <WorkspaceBarMenuContext.Provider value={visible ? barMenus[pane] ?? null : null}>
+                  {slot(route, context)}
+                </WorkspaceBarMenuContext.Provider>
+              </WorkspaceViewContext.Provider>
             </div>;
           })}
           {split && <ResizeHandle label={t('workspace.resizePanes')} vertical min={20} max={80}
