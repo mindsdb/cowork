@@ -259,8 +259,12 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
 .factory-ask-rows__list {
   --factory-ask-row-height: 44px;
   /* Four rows, the three 1 px lines between them, and the list's own top
-     and bottom border, since the box is border-box. */
+     and bottom border, since the box is border-box. AskRows then measures
+     the rows and ends the list at the fourth one's foot, so a taller row,
+     such as a repeated agent's under its heading, still leaves four in view;
+     the measure reads each row's offset from the list, its offset parent. */
   max-height: calc(4 * var(--factory-ask-row-height) + 5px);
+  position: relative;
   overflow-y: auto;
   border: 1px solid var(--line);
   border-radius: 12px;

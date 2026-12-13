@@ -416,7 +416,7 @@ describe('rewriteSessionFolder', () => {
   it("carries Ultracode in settings.json only while the resume effort is set and the carrier says settings", async () => {
     await written();
     const answer = {
-      session_id: SESSION_ID, launch_seq: 42, name: 'build-12b', flow_agent: 'build', work_item_id: 'wi_12',
+      session_id: SESSION_ID, launch_seq: 42, name: 'build-12b', flow_agent: 'build', work_item_id: '00000012-0000-4000-8000-000000000012',
       harness: 'claude_code', harness_session_id: '3b2f6a9e-1c44-4d5e-9e8a-6f0b2a1c7d55', cwd: '/w', worktree: null, extra_dirs: [], model: null,
       effort: 'high', ultracode: true, resume_effort: 'high', resume_model: null, permission_pick: null, permission_mode: null,
       conversation_empty: false, memory_md: '', plugin_skills: [], sideload_locked: false, tab_open: true, ports: {},

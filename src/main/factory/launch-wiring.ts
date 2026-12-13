@@ -60,6 +60,9 @@ import { readCodexCheckoutTrust, readCodexLaunchConfig } from './codex-config';
 import { writeCodexRules } from './codex-rules';
 import { readCodexHookTrust } from './codex-hook-trust';
 import { GIT_TIMEOUT_MS, includedByCheckout, readGitBlob } from './git-read';
+import { PACKAGED_HOOK_SWITCH } from '../../shared/factory-launch-checks';
+import { reinstallHookShim } from './hook-relay';
+import { factoryRunEnabled } from './run-mode';
 import { installCodexShellHelper, installOtelHeadersHelper } from './hook-shim';
 import { projectLaunchChecks, runLaunchPreflight, type LaunchPreflight, type LaunchPreflightDeps } from './launch-checks';
 import { readScreenSnapshot, type ScreenRead } from './claude-screen';
@@ -438,9 +441,10 @@ function preflight(
   return runLaunchPreflight({
     coworkHome: accountHome, repairMcpShim, sideload,
     sidecarHealthy: () => launchSidecarTarget() !== null,
-    /* A packaged build doesn't install cowork-hook yet (server-process.ts
-       installs it only from a checkout), so the preflight only reports it. */
-    reinstallHookShim: app.isPackaged ? () => {} : undefined,
+    reinstallHookShim: (home) => {
+      if (app.isPackaged && !factoryRunEnabled()) return;
+      reinstallHookShim(home, app.isPackaged ? PACKAGED_HOOK_SWITCH : undefined);
+    },
   }, harness, context).then((result) => rememberPreflight(claudeVersions, harness, result));
 }
 
@@ -733,7 +737,7 @@ export function createAppFactoryLauncher(
       checkoutTrust: (env, roots) => readCodexCheckoutTrust(env, homedir(), roots),
       hookTrust: (request) => readCodexHookTrust(request),
       installHeadersHelper: installOtelHeadersHelper,
-      installShellHelper: (accountHome) => installCodexShellHelper(accountHome),
+      installShellHelper: (accountHome) => installCodexShellHelper(accountHome, process.execPath, app.isPackaged && factoryRunEnabled() ? PACKAGED_HOOK_SWITCH : undefined),
       writeRules: writeCodexRules,
     },
     projectChecks: (context) => projectLaunchChecks({ sideload: sideloadFor(currentScope()) }, context),

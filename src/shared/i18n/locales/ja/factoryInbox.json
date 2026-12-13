@@ -94,7 +94,8 @@
     "added": "追加（{day}）",
     "due": "期限: {date}",
     "dueToday": "今日",
-    "waitingInTerminal": "ターミナルで{time}待機中"
+    "waitingInTerminal": "ターミナルで{time}待機中",
+    "inTerminal": "ターミナルで待機中"
   },
   "state": {
     "needsYouFor": "対応が必要 · {time}",
@@ -149,7 +150,7 @@
     "title": "作業項目のタイトル"
   },
   "fields": {
-    "number": "番号",
+    "id": "ID",
     "kind": "種類",
     "workItem": "作業項目",
     "todo": "ToDo",
@@ -290,7 +291,8 @@
       "running": "{agent}: 実行中",
       "idle": "{agent}: 待機中",
       "next": "{agent}: 次"
-    }
+    },
+    "barWithStep": "{step}。{states}"
   },
   "rules": {
     "filter": "ルール",

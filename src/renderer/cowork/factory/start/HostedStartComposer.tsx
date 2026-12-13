@@ -14,7 +14,7 @@ import { isOlderVersion } from '../../../../shared/factory-cli';
 import { codingApi, projectResources, type RepositoryResource } from '../../code/api';
 import { ComposerFrame } from '../../components/chat/ComposerFrame';
 import Button from '../../components/ui/Button';
-import { launchGate, LaunchChecks, LaunchRefusalNote, RefusalCard, RefusalRegistryContext, type LaunchGate, type RefusalAction, type RefusalRegistry } from '../launch/LaunchChecks';
+import { launchGate, LaunchChecks, LaunchRefusalNote, RefusalCard, RefusalRegistryContext, refusalFailsStart, type LaunchGate, type RefusalAction, type RefusalRegistry } from '../launch/LaunchChecks';
 import { useOpenFactoryProjectSettings } from '../projectSettings/FactoryProjectSettings';
 import { useFactoryMemorySample } from '../useFactoryMemorySample';
 import { StartPicks, supportedStartPick, type StartCatalog } from './StartPicks';
@@ -416,8 +416,9 @@ interface HostedStartProps extends StartCatalog {
 
 /* Whether Start can go now, for the row that shows the same Start as the
    popup: off while a refusal holds it, and how many refusals show. `failed`:
-   a Start that ran failed, as when setup failed or the launch was refused;
-   its row shows an error, and Details shows the failure and its Retry. */
+   a Start that ran failed, as when setup failed or the launch was refused
+   for good (refusalFailsStart); its row shows an error, and Details shows
+   the failure and its Retry. */
 export interface StartState {
   canStart: boolean;
   busy: boolean;
@@ -467,7 +468,7 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
   const startNow = canStart && refusal?.code !== 'setup_failed';
   const reportState = useEffectEvent((state: StartState) => details?.onState(state));
   const refused = refusals.size;
-  const failed = Boolean(error) || (refusal !== null && !['checks', 'spawn_checks', 'row_pending'].includes(refusal.code));
+  const failed = Boolean(error) || (refusal !== null && refusalFailsStart(refusal));
   useEffect(() => { reportState({ canStart: startNow, busy, refused, failed }); }, [startNow, busy, refused, failed]);
   // ⌘↵ from any control in the box starts the work; the box only catches the key as it bubbles.
   const startKey = (event: KeyboardEvent<HTMLDivElement>) => {

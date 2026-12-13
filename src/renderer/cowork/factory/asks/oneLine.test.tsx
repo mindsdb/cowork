@@ -9,6 +9,9 @@ describe("a row's one line", () => {
     expect(oneLineText('Intro\n**TLDR:** Ship it.')).toBe('Ship it.');
     expect(oneLineText('Intro\n_TLDR_; Ship it.')).toBe('Ship it.');
     expect(oneLineText('Intro\ntldr Ship it.')).toBe('Ship it.');
+    /* A line that only starts with the letters is no TLDR line. */
+    expect(oneLineText('TLDRs stay short.\nTLDR; Ship it.')).toBe('Ship it.');
+    expect(oneLineText('TLDRs stay short.')).toBe('TLDRs stay short.');
   });
 
   it('takes the first line that holds words when there is no TLDR line, without its heading, quote or list mark', () => {

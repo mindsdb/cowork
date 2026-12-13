@@ -1,5 +1,5 @@
 import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import type { LaunchRefusal } from '../../../../shared/factory-launch';
+import { isHeldRefusal, type LaunchRefusal } from '../../../../shared/factory-launch';
 import type { CodexSettingFix, LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { useTranslation } from '../../../lib/i18n';
 import { host } from '../../../platform/host';
@@ -129,6 +129,14 @@ export interface RefusalRegistry {
 }
 
 export const RefusalRegistryContext = createContext<RefusalRegistry | null>(null);
+
+/* Whether a refusal failed the Start, so a row shows it as an error: a setup
+   that failed, or a launch refused for good. A refused check, branch or
+   worktree leaves the go in place for the user to fix on the Before tab, so
+   its row says "Start is off" instead. */
+export function refusalFailsStart(refusal: LaunchRefusal): boolean {
+  return refusal.code === 'setup_failed' || !(isHeldRefusal(refusal) || refusal.code === 'spawn_checks');
+}
 
 export function RefusalCard({ title, body, action, secondary, role = 'alert' }: {
   title: string;

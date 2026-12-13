@@ -18,7 +18,7 @@ import type { OpenLibraryTab } from '../library/LibraryPage';
 import { AskAnswerRefused } from './useFactoryAsks';
 import { QuestionHunks } from './QuestionHunks';
 import { askHeadings, askTabOnly, oneLine, oneLineText, showsPlan } from './askHeading';
-import { AskDetails, AskRow, AskRowActions, AskRowIcon, DetailsActions, StartOffNote, useKeptContent } from './AskRow';
+import { AskDetails, AskRow, AskRowActions, AskRowIcon, clickKeptStart, DetailsActions, isRowStartKey, RowStartButton, StartOffNote, useKeptContent } from './AskRow';
 import { openFactoryAgentPage } from '../agent/agentPage';
 import { writesCode } from '../../../../shared/factory-worktree';
 import './ask-cards.css';
@@ -156,6 +156,10 @@ const failureMessages = {
   moreTime: 'asks.anton.moreTimeFailed',
 } as const;
 type AnswerFailure = keyof typeof failureMessages;
+/* The failures the same answer can get past when sent again. The others are
+   refusals that stand: a row's Details shows them, with what the user can
+   do instead. */
+const RESENDABLE_FAILURES: ReadonlySet<AnswerFailure> = new Set(['notSent', 'moreTime']);
 const PAGE_FILE_REASONS = new Set(['page_file_unreadable', 'page_file_link', 'page_file_too_large', 'page_file_not_text']);
 
 function answerFailure(ask: FactoryAsk, body: AskAnswer, cause: unknown, coordinatorProposal: boolean): AnswerFailure {
@@ -571,11 +575,16 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
   }, [announce, open, agent, label, minute, minuteAhead, t, ask, summary, refusalNote, row]);
   /* A row shows an answer that failed to send, or a kept Start's failure, as
      an error, which the list puts first. */
-  const errorMessage = keptError ?? (open && !ask.sent_at && failure ? t(failureMessages[failure]) : null)
+  const failedAnswer = keptError === null && open && !ask.sent_at ? failure : null;
+  const errorMessage = keptError ?? (failedAnswer ? t(failureMessages[failedAnswer]) : null)
     ?? (startState?.failed ? t('startBox.answerFailed') : null);
   const reportError = useEffectEvent((error: boolean) => onErrorChange?.(error));
   const hasError = row && errorMessage !== null;
-  useEffect(() => { reportError(hasError); }, [hasError]);
+  /* A row that leaves while it shows an error takes it off the list's errors. */
+  useEffect(() => {
+    reportError(hasError);
+    return () => { if (hasError) reportError(false); };
+  }, [hasError]);
   const asker = ask.handoff?.kind === 'final' ? label : agent;
   /* The gray line names who asks and on which work item, then any state but
      Open. It falls back to the kind when the card knows neither. */
@@ -793,15 +802,10 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
       : antonHeading ?? oneLine(detailsText ?? asked ?? summary));
     const rowTitle = errorMessage ?? (ask.kind === 'permission' && headings.grant ? undefined : antonHeading ?? oneLineText(detailsText ?? asked ?? summary));
     /* An error's Details opens where its failure and Retry show: a Start's
-       on the Before tab. */
+       on the Before tab, and an answer's beside the answer. */
     function openDetails() {
-      if (errorMessage !== null && proposalShown) setDetailsTab('checks');
+      if (errorMessage !== null && !failedAnswer && proposalShown) setDetailsTab('checks');
       setDetailsOpen(true);
-    }
-    /* The row's Start is the composer's own, kept mounted in Details, so its
-       checks, picks and in-flight guard decide it, as ⌘↵ on the card does. */
-    function clickStart() {
-      detailsContent.querySelector<HTMLButtonElement>('button[data-factory-start]')?.click();
     }
     /* A row carries the answers that need nothing typed: a question's fields,
        a send-back's note and Remember's rule wait in Details. */
@@ -809,23 +813,24 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
     const showPrimary = !typed && !proposalShown;
     const showSecondary = !sendsBack && ask.kind !== 'question';
     const startOff = proposalShown && startState !== null && !startState.canStart && !startState.busy && startState.refused > 0;
+    /* Retry sends a failed answer again when sending again can work. A
+       Start's Retry is in Details, and a refusal that stands has only
+       Details. */
+    const resend = failedAnswer !== null && RESENDABLE_FAILURES.has(failedAnswer);
     const buttons = errorMessage !== null
-      ? <Button size="sm" onClick={keptError !== null || startState?.failed ? openDetails : () => { if (lastAnswer.current) void send(lastAnswer.current); }}>{t('asks.rows.retry')}</Button>
+      ? (resend ? <Button size="sm" onClick={() => { if (lastAnswer.current) void send(lastAnswer.current); }}>{t('asks.rows.retry')}</Button>
+        : !failedAnswer && <Button size="sm" onClick={openDetails}>{t('asks.rows.retry')}</Button>)
       : <>
         <AskRowActions actions={actions} primary={showPrimary} secondary={showSecondary} />
         {showTerminal && <Button size="sm" onClick={() => onOpenTerminal(sessionId, ask.project_id)}>{t('asks.openTerminal')}</Button>}
         {showAgent && <Button size="sm" onClick={() => onOpenAgent(sessionId, ask.project_id)}>{t('asks.openAgent')}</Button>}
-        {proposalShown && !startOff && <Button size="sm" variant="primary" aria-keyshortcuts="Meta+Enter" disabled={!startState?.canStart}
-          aria-busy={startState?.busy || undefined} onClick={clickStart}>
-          {startState?.busy ? t('startBox.preparing') : t('startBox.start')}<kbd aria-hidden="true" className="ml-1 text-xs opacity-75">⌘↵</kbd>
-        </Button>}
+        {proposalShown && !startOff && <RowStartButton state={startState} content={detailsContent} />}
       </>;
     const note = errorMessage !== null ? null : startOff ? <StartOffNote />
       : status !== 'open' ? <span className="factory-ask-row__state">{t('asks.states.' + status)}</span> : null;
     function rowKey(event: KeyboardEvent<HTMLDivElement>) {
-      if (event.defaultPrevented || event.nativeEvent.isComposing || event.key !== 'Enter' || !event.metaKey
-        || event.ctrlKey || event.altKey || event.shiftKey || event.repeat) return;
-      if (proposalShown) { event.preventDefault(); clickStart(); }
+      if (!isRowStartKey(event)) return;
+      if (proposalShown) { event.preventDefault(); clickKeptStart(detailsContent); }
       else if (showPrimary && actions.primary?.shortcut && !actions.primary.disabled) { event.preventDefault(); actions.primary.onClick?.(); }
     }
     return <>

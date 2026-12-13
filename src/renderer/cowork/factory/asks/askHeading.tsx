@@ -154,8 +154,9 @@ export function askCardHeading(ask: FactoryAsk, agent: SessionCloseAgent | undef
   return next ?? question;
 }
 
-/* A summary's `TLDR;` line, the way agents open a hand-off. */
-const TLDR_LINE = /^(?:[*_]{1,2})?TLDR(?:[*_]{1,2})?[;:]?(?:[*_]{1,2})?\s*/i;
+/* A summary's `TLDR;` line, the way agents open a hand-off. The label ends
+   where a letter or digit can't follow it, so "TLDRs" is a word, not a label. */
+const TLDR_LINE = /^(?:[*_]{1,2})?TLDR(?![a-z0-9])(?:[*_]{1,2})?[;:]?(?:[*_]{1,2})?\s*/i;
 /* Inline Markdown a one-line row reads as plain text: links keep their
    words, emphasis loses its marks, and a heading or list loses its marker. */
 const LINK = /!?\[([^\]]*)\]\([^)]*\)/g;

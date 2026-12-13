@@ -4,8 +4,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { ask, minutesAgo } from '../inbox/inboxFixtures';
 import { askRow, checksTab, closeDetails, openDetails } from './askRowsTesting';
-import { FactoryAskCards } from './FactoryAskCards';
+import { FactoryAskCards, type FactoryAskCardsProps } from './FactoryAskCards';
 import type { FactoryAsk } from './types';
+import { AskAnswerRefused } from './useFactoryAsks';
 
 const project = vi.hoisted(() => vi.fn(async (): Promise<{ resources: unknown[] }> => ({ resources: [] })));
 const openSettings = vi.hoisted(() => vi.fn());
@@ -45,8 +46,8 @@ const handoff = (fields: Partial<FactoryAsk> = {}) => ask('handoff', {
     start_line: 'Answer work item 1.', proposed_by_session_id: null, proposed_by_name: null },
   ...fields,
 });
-const rows = (asks: FactoryAsk[], onAnswer = vi.fn(async () => {}), revealedAsk?: FactoryAsk) =>
-  <FactoryAskCards layout="rows" asks={asks} onAnswer={onAnswer} revealedAsk={revealedAsk} />;
+const rows = (asks: FactoryAsk[], onAnswer: FactoryAskCardsProps['onAnswer'] = vi.fn(async () => {}), revealedAsk?: FactoryAsk) =>
+  <FactoryAskCards layout="rows" asks={asks} onAnswer={onAnswer} revealedAsk={revealedAsk} onOpenTerminal={vi.fn()} />;
 const order = () => screen.getAllByRole('group').filter(group => group.classList.contains('factory-ask-row'))
   .map(group => group.querySelector('.factory-ask-row__text')!.textContent);
 
@@ -77,6 +78,28 @@ describe('open asks as rows', () => {
     expect(order()).toEqual(['Run touch newer.txt?', 'Run touch older.txt?']);
   });
 
+  it.each([
+    ['ask_closed', 'This question is already closed.'],
+    ['page_file_unreadable', 'Cowork can’t write to this finding’s file. Open the finding to check it.'],
+  ])("shows a page question's refused answer (%s) as an error with Details and no Retry, since sending it again can't work", async (reason, message) => {
+    const question = ask('page', {
+      kind: 'question', session_id: 'build-1', work_item_id: 'wi_1', answerable_in: ['inbox'], summary: 'Ship both together?',
+      questions: [{ text: 'Ship both together?', options: [], multi_select: false, is_other: true }], page_id: 'pg_plan', line: 9, item_key: 'q1',
+      page_title: 'Release plan',
+    });
+    const onAnswer = vi.fn(async () => { throw new AskAnswerRefused(409, null, null, reason); });
+    render(rows([question], onAnswer));
+    const details = await openDetails(/Ship both together\?$/);
+    await userEvent.type(details.getByRole('textbox', { name: 'Your answer' }), 'Both together');
+    await userEvent.click(details.getByRole('button', { name: 'Answer' }));
+    expect(await details.findByRole('alert')).toHaveTextContent(message);
+    await closeDetails();
+    const error = askRow(/^Error /);
+    expect(error).toHaveTextContent(message);
+    expect(within(error).getAllByRole('button').map(button => button.textContent)).toEqual(['Details']);
+    expect(onAnswer).toHaveBeenCalledOnce();
+  });
+
   it("puts the notification's ask first among the asks", () => {
     const older = command('older', 'touch older.txt', { opened_at: minutesAgo(10) });
     const newer = command('newer', 'touch newer.txt', { opened_at: minutesAgo(1) });
@@ -97,6 +120,9 @@ describe('open asks as rows', () => {
     /* Off the agent page, a Claude Code permission's row offers its Terminal too. */
     expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual(['Deny', 'Allow once⌘↵', 'Open Terminal', 'Details']);
     expect(within(row).getByRole('button', { name: /Allow once/ })).toHaveAttribute('aria-keyshortcuts', 'Meta+Enter');
+    /* Hover shows the whole command the row may cut. */
+    expect(row.querySelector('.factory-ask-row__text')).toHaveAttribute('title', row.querySelector('.factory-ask-row__text')!.textContent);
+    expect(row.querySelector('.factory-ask-row__text')!.getAttribute('title')).toContain('touch probe.txt');
     fireEvent.keyDown(row, { key: 'Enter' });
     expect(onAnswer).not.toHaveBeenCalled();
     await act(async () => { fireEvent.keyDown(row, { key: 'Enter', metaKey: true }); });

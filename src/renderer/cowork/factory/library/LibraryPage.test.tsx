@@ -16,7 +16,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 
 const summary: PageSummary = {
   page_id: 'p1', project_id: 'auth', project_name: 'Auth', kind: 'findings', title: 'Clock test',
-  path: 'findings/2026-12-04-clock-test-p1.md', work_item_id: null, work_item_title: null, work_item_number: null,
+  path: 'findings/2026-12-04-clock-test-p1.md', work_item_id: null, work_item_title: null,
   writer_session_id: 'build-12a', writer_flow_agent: 'build', read_at: null, asked: null, head_version: 1,
   updated_at: '2026-12-04T22:41:00Z', trashed_at: null, purge_at: null, file_missing: false,
 };
@@ -357,6 +357,18 @@ it.each([
   expect(chip.compareDocumentPosition(heading()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   const byline = screen.getByText('Written by Build');
   expect(byline.parentElement?.textContent).toBe('Written by Build');
+});
+
+it("names the page's work item in the byline by its title, or by its short ID when the page carries no title", () => {
+  const page = { ...summary, work_item_id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f', work_item_title: 'Add retry to the sync job' };
+  sidecar(page, 'ok');
+  const opened = { ...page, file_state: 'ok' as const, version: page.head_version, body_markdown: 'Text.' };
+  const view = render(<LibraryPage {...pageProps} summary={page} opened={opened} />);
+  expect(screen.getByText('Written by Build on Add retry to the sync job')).toBeInTheDocument();
+  const untitled = { ...page, work_item_title: null };
+  view.rerender(<LibraryPage {...pageProps} summary={untitled} opened={{ ...opened, work_item_title: null }} />);
+  expect(screen.getByText('Written by Build on 3f9a1c2e')).toBeInTheDocument();
+  expect(screen.queryByText(/7b4d-4c1a/)).toBeNull();
 });
 
 it('draws no kind chip for a page whose kind is in no Library group', () => {

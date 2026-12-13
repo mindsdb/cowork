@@ -13,6 +13,7 @@ import { useTranslation } from '../../../lib/i18n';
 import { ActionBar, type ActionBarProps, type ActionSpec } from '../../components/ui/ActionBar';
 import Button from '../../components/ui/Button';
 import { Modal, ModalHeader } from '../../components/ui/Modal';
+import type { StartState } from '../start/HostedStartComposer';
 import type { AskKind } from './types';
 
 /* The kind's icon in its row, as the boards draw them: a shield for a
@@ -40,7 +41,8 @@ export interface AskRowProps {
   kind: string;
   /* What it asks, in one line. */
   text: ReactNode;
-  /* The whole line for hover, when the row cuts it. */
+  /* The whole line for hover, when the row cuts it. Without one, hover
+     shows the line's own text, such as a permission's command. */
   title?: string;
   /* A short state beside the buttons, such as "Start is off". */
   note?: ReactNode;
@@ -60,12 +62,19 @@ export function AskRow({ tone, icon, kind, text, title, note, children, onDetail
   /* The row reads as its kind and its line, such as "Permission Run touch
      probe.txt?", so rows of one kind stay apart. */
   const id = useId();
+  const textElement = useRef<HTMLSpanElement>(null);
+  /* A line drawn from nodes, such as a permission's command as code, takes
+     its own words as its hover text. */
+  useLayoutEffect(() => {
+    const element = textElement.current;
+    if (element && title === undefined && element.title !== (element.textContent ?? '')) element.title = element.textContent ?? '';
+  });
   return <div ref={rowRef} role="group" aria-labelledby={`${id}-kind ${id}-text`} tabIndex={-1} data-tone={tone} className="factory-ask-row"
     onKeyDown={onKeyDown} {...data}>
     {live}
     {icon}
     <span id={`${id}-kind`} className="factory-ask-row__kind">{kind}</span>
-    <span id={`${id}-text`} className="factory-ask-row__text" title={title}>{text}</span>
+    <span ref={textElement} id={`${id}-text`} className="factory-ask-row__text" title={title}>{text}</span>
     {note}
     {children}
     {onDetails && <Button size="sm" className="factory-ask-row__details" onClick={onDetails}>{t('asks.rows.details')}</Button>}
@@ -94,6 +103,27 @@ export function DetailsActions({ actions }: { actions: ActionBarProps }) {
   return <ActionBar {...actions} menuSide="top" className="factory-ask-details__actions" />;
 }
 
+/** ⌘↵ alone, as a row's Start or primary button takes it. */
+export function isRowStartKey(event: KeyboardEvent<HTMLElement>): boolean {
+  return !event.defaultPrevented && !event.nativeEvent.isComposing && event.key === 'Enter' && event.metaKey
+    && !event.ctrlKey && !event.altKey && !event.shiftKey && !event.repeat;
+}
+
+/** Clicks the Start of the composer kept in a row's Details, so its checks,
+ * picks and in-flight guard decide the Start, as ⌘↵ on the card does. */
+export function clickKeptStart(content: HTMLElement) {
+  content.querySelector<HTMLButtonElement>('button[data-factory-start]')?.click();
+}
+
+/** A row's Start ⌘↵: the kept composer's Start, on while the composer can start. */
+export function RowStartButton({ state, content }: { state: StartState | null; content: HTMLElement }) {
+  const { t } = useTranslation('factory');
+  return <Button size="sm" variant="primary" aria-keyshortcuts="Meta+Enter" disabled={!state?.canStart}
+    aria-busy={state?.busy || undefined} onClick={() => clickKeptStart(content)}>
+    {state?.busy ? t('startBox.preparing') : t('startBox.start')}<kbd aria-hidden="true" className="ml-1 text-xs opacity-75">⌘↵</kbd>
+  </Button>;
+}
+
 /** "Start is off", in red with its dot, as the boards draw it beside a row's Details. */
 export function StartOffNote() {
   const { t } = useTranslation('factory');
@@ -107,10 +137,29 @@ export function StartOffNote() {
  */
 export function AskRows({ count, children }: { count: number; children: ReactNode }) {
   const { t } = useTranslation('factory');
+  const list = useRef<HTMLDivElement>(null);
+  /* With a fifth row, the list ends at the fourth row's foot, whatever the
+     rows' heights, such as a repeated agent's row under its heading; with
+     four or fewer, it takes them all. Before it measures, ask-cards.css caps
+     it at four rows of the usual height. */
+  useLayoutEffect(() => {
+    const element = list.current;
+    if (!element) return;
+    const fit = () => {
+      const rows = [...element.children].filter((child): child is HTMLElement => child instanceof HTMLElement && child.offsetParent !== null);
+      const fourth = rows[3];
+      element.style.maxHeight = rows.length > 4 && fourth ? `${fourth.offsetTop + fourth.offsetHeight + element.clientTop * 2}px` : 'none';
+    };
+    fit();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(fit);
+    for (const child of element.children) observer.observe(child);
+    return () => observer.disconnect();
+  });
   if (count === 0) return null;
   return <section className="factory-ask-rows" aria-label={t('asks.rows.waiting', { count })}>
     <p className="factory-ask-rows__head"><b>{t('asks.rows.waiting', { count })}</b> <span>{t('asks.rows.order')}</span></p>
-    <div className="factory-ask-rows__list">{children}</div>
+    <div ref={list} className="factory-ask-rows__list">{children}</div>
   </section>;
 }
 

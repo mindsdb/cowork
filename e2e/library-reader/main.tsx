@@ -80,7 +80,7 @@ const SUMMARY: PageSummary = {
   page_id: 'page-findings', project_id: 'project-alpha', project_name: 'alpha', kind: 'findings',
   title: fixturePage?.title ?? 'Why the planner re-reads every file', writer_name: null, writer_session_id: 'session-1',
   writer_flow_agent: 'start_work', work_item_id: withItem ? 'item-1' : null,
-  work_item_title: withItem ? 'Fix the flaky login test' : null, work_item_number: null,
+  work_item_title: withItem ? 'Fix the flaky login test' : null,
   path: 'findings/planner-reads.md', asked: null, read_at: null,
   head_version: 3, updated_at: '2026-12-03T12:00:00Z', trashed_at: null, purge_at: null, file_missing: false,
 };

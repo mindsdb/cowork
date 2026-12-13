@@ -13,9 +13,9 @@ describe('Factory counts', () => {
   it('reads the open-ask count and the running agents from the Inbox', () => {
     const loaded = snapshot({
       sessions: [
-        agent('a1', 'wi_1', { state: 'needs_you', group: 'needs_you' }),
-        agent('b1', 'wi_2'),
-        agent('c1', 'wi_3', { state: 'stopped', group: 'stopped' }),
+        agent('a1', '00000001-0000-4000-8000-000000000001', { state: 'needs_you', group: 'needs_you' }),
+        agent('b1', '00000002-0000-4000-8000-000000000002'),
+        agent('c1', '00000003-0000-4000-8000-000000000003', { state: 'stopped', group: 'stopped' }),
         agent('k1', null, { name: 'Coordinator', flow_agent: 'coordinator' }),
       ],
     });
@@ -23,7 +23,7 @@ describe('Factory counts', () => {
   });
 
   it('shows no dot and no Inbox count with no open ask', () => {
-    const counts = factoryCountsOf(inbox(0, snapshot({ sessions: [agent('b1', 'wi_2')] })));
+    const counts = factoryCountsOf(inbox(0, snapshot({ sessions: [agent('b1', '00000002-0000-4000-8000-000000000002')] })));
     expect(hasCount(counts.openAsks)).toBe(false);
     expect(counts.agents).toBe(1);
   });

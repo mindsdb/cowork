@@ -1,6 +1,6 @@
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useState, type ReactElement } from 'react';
 import type { LaunchRefusal, LaunchResult } from '../../../../shared/factory-launch';
-import { LaunchRefusalNote } from '../launch/LaunchChecks';
+import { LaunchRefusalNote, refusalFailsStart } from '../launch/LaunchChecks';
 import { useTranslation } from '../../../lib/i18n';
 import { SessionCloseCard } from '../agents/SessionCloseCard';
 import type { SessionCloseAgent } from './askHeading';
@@ -28,10 +28,15 @@ export interface FactoryAskCardsProps extends Pick<AskCardProps, 'onAnswer' | 'o
    * answered ones stay cards under them. The agent page and the work item
    * page show asks so. */
   layout?: 'cards' | 'rows';
-  /** Rows the caller adds to the list: its own errors, which come first, and
-   * the rest, which come after the asks. */
-  leadingRows?: ReactNode[];
-  trailingRows?: ReactNode[];
+  /** Rows the caller adds to the list, each keyed: its errors come first,
+   * and the rest come after the asks. A row that turns into an error moves
+   * up within the one list, so it keeps its state. */
+  extraRows?: readonly ExtraAskRow[];
+}
+
+export interface ExtraAskRow {
+  row: ReactElement;
+  error: boolean;
 }
 
 function repeatedGroup(ask: FactoryAsk) {
@@ -59,7 +64,7 @@ function StopRepeatedAgent({ sessionId, disconnected }: { sessionId: string; dis
 
 /** The Inbox, work-item page, and agent tab render the same Ask projection. */
 export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workItemTitle, onAnswer, onOpenAgent, inAgentView, onOpenTerminal, onOpenPage, onStarted, onOutcome, announce, models, modelMeta, recoveries, retainStarts, onOpenWorkItem, terminalBelow,
-  layout = 'cards', leadingRows = [], trailingRows = [] }: FactoryAskCardsProps) {
+  layout = 'cards', extraRows = [] }: FactoryAskCardsProps) {
   const { t } = useTranslation('factory');
   const rows = layout === 'rows';
   /* The rows that show an error, by their projection key. */
@@ -137,8 +142,11 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
     const failure = pending.get(key);
     const refusal = failure?.refusal;
     /* A kept Start that failed after its ask closed: a card says so under
-       itself, and a row shows it as an error with the same note in Details. */
+       itself, and a row shows it as an error with the same note in Details.
+       A row's refused check, branch or worktree is no error: the row says
+       Start is off, and Details holds the refusal. */
     const keptFailure = Boolean(refusal || failure?.failed) && ask.state !== 'open';
+    const keptError = Boolean(failure?.failed || (refusal && refusalFailsStart(refusal))) && ask.state !== 'open';
     const keptNote = keptFailure ? <>
       {failure?.failed && !asRow && <p role="alert">{t('startBox.answerFailed')}</p>}
       {refusal && !['checks', 'setup_failed', 'row_pending', 'branch_refused'].includes(refusal.code) &&
@@ -162,7 +170,7 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
           route={coordinatorRoute(ask, asks)}
           onOutcome={retainStarts ? outcome : onOutcome}
           recovery={recoveries?.find(({ record }) => record.ask_id === ask.ask_id && record.opened_seq === ask.opened_seq)}
-          layout={asRow ? 'row' : 'card'} keptError={asRow && keptFailure ? t('startBox.answerFailed') : null}
+          layout={asRow ? 'row' : 'card'} keptError={asRow && keptError ? t('startBox.answerFailed') : null}
           keptNote={asRow && keptFailure ? keptNote : undefined} onErrorChange={asRow ? error => errorChange(key, error) : undefined} />}
       {!asRow && keptFailure && keptNote}
     </div>;
@@ -182,13 +190,17 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
   const failed = (ask: FactoryAsk) => {
     const key = askProjectionKey(ask);
     const kept = pending.get(key);
-    return errors.has(key) || Boolean(ask.state !== 'open' && (kept?.failed || kept?.refusal));
+    return errors.has(key) || Boolean(ask.state !== 'open' && (kept?.failed || (kept?.refusal && refusalFailsStart(kept.refusal))));
   };
   const rowAsks = sorted.filter(isRow).sort((a, b) => failed(a) === failed(b) ? newestFirst(a, b) : failed(a) ? -1 : 1);
   const shown = rowAsks.map(ask => render(ask, true)).filter(Boolean);
   const cards = sorted.filter(ask => !isRow(ask)).map(ask => render(ask, false));
+  /* One array, so a caller's row that becomes an error moves without
+     remounting. */
+  const listed = [...extraRows.filter(extra => extra.error).map(extra => extra.row), ...shown,
+    ...extraRows.filter(extra => !extra.error).map(extra => extra.row)];
   return <div className="flex flex-col gap-2">
-    <AskRows count={leadingRows.length + shown.length + trailingRows.length}>{leadingRows}{shown}{trailingRows}</AskRows>
+    <AskRows count={listed.length}>{listed}</AskRows>
     {cards}
   </div>;
 }

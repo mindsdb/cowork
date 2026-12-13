@@ -176,7 +176,10 @@ describe('a Codex launch', () => {
     const args = launchArgs();
     for (const event of CODEX_HOOK_EVENTS) {
       const groups = value(args, `hooks.${event}`) as Array<{ matcher?: string; hooks: Array<{ type: string; command: string; timeout: number }> }>;
-      expect(groups[0].hooks).toEqual([{ type: 'command', command: `'${HOME}/bin/cowork-hook' codex`, timeout: 3 }]);
+      expect(groups[0].hooks).toEqual([{
+        type: 'command', command: `'${HOME}/bin/cowork-hook' codex`, timeout: 3,
+        ...(event === 'SessionStart' && { additionalContextLimit: 1_048_576 }),
+      }]);
       expect(groups[0].matcher).toBe(event === 'PreToolUse' ? 'request_user_input' : undefined);
       expect(groups.slice(1)).toEqual(event === 'PreToolUse'
         ? [{ matcher: '^Bash$', hooks: [{ type: 'command', command: `'${HOME}/bin/cowork-codex-shell'`, timeout: 10 }] }]
@@ -498,6 +501,16 @@ describe('the trust step', () => {
     expect(codexTrustArgs({ accountHome: HOME, askServers: [], apps: [], askFirst: [] }))
       .toEqual(['-c', 'apps._default.default_tools_approval_mode="prompt"', ...server, ...hooks]);
     expect(codexTrustArgs(trust).slice(-hooks.length)).toEqual(hooks);
+  });
+
+  it('uses the same SessionStart handler for setup, launch, and resume alongside the user’s developer instructions', () => {
+    const resumed = buildCodexResumeArgs({ ...input(), harnessSessionId: null, resumeEffort: null });
+    if (!resumed.ok) throw new Error(`refused: ${resumed.refused}`);
+    const setup = codexTrustArgs(trust);
+    for (const args of [setup, launchArgs(), resumed.args]) {
+      expect(value(args, 'developer_instructions')).toBeUndefined();
+      expect(value(args, 'hooks.SessionStart')).toEqual(value(setup, 'hooks.SessionStart'));
+    }
   });
 });
 

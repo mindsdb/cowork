@@ -1,12 +1,12 @@
-import { useLayoutEffect, useRef, useState } from 'react';
-import { AskDetails, AskRow, AskRowIcon, StartOffNote, useKeptContent } from '../asks/AskRow';
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { AskDetails, AskRow, AskRowIcon, clickKeptStart, isRowStartKey, RowStartButton, StartOffNote, useKeptContent } from '../asks/AskRow';
 import { oneLine, oneLineText } from '../asks/askHeading';
 import Button from '../../components/ui/Button';
 import type { FactoryAgentInfo, LaunchResult } from '../../../../shared/factory-launch';
 import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
 import { useTranslation } from '../../../lib/i18n';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
-import { FactoryAskCards, type FactoryAskCardsProps } from '../asks/FactoryAskCards';
+import { FactoryAskCards, type ExtraAskRow, type FactoryAskCardsProps } from '../asks/FactoryAskCards';
 import { agentProposal, isWorkItemCard, type FactoryAsk, type SelectedRepository } from '../asks/types';
 import { matchesNotificationOpening } from '../inbox/NotificationAsk';
 import { usePendingAgent, type StartState } from './HostedStartComposer';
@@ -90,28 +90,44 @@ function WorkItemStartPanel({ asks, answer, prompts = [], agentName, closeReques
       if (mounted.current && 'decision' in body && body.decision === 'start') refresh();
     }
   };
+  /* The saved Starts whose Start failed, by their opening, so the list puts
+     their rows with the errors. */
+  const [savedErrors, setSavedErrors] = useState<ReadonlySet<number>>(() => new Set());
+  const savedErrorChange = useCallback((openedSeq: number, error: boolean) => setSavedErrors(current => {
+    if (current.has(openedSeq) === error) return current;
+    const next = new Set(current);
+    if (error) next.add(openedSeq); else next.delete(openedSeq);
+    return next;
+  }), []);
   // The snapshot contains open asks only. A saved approval keeps its retry controls after navigation.
   const missing = recoveries.filter(({ record, held }) => (record.state === 'approved' || held)
     && !cards.some(ask => ask.ask_id === record.ask_id && ask.opened_seq === record.opened_seq));
-  /* The page's rows: a failed read of the saved Start comes first, as an
-     error, and a saved Start that waits after navigation comes after the asks. */
-  const leadingRows = read?.failed || later?.failed ? [<AskRow key="read-failed" tone="error" icon={<AskRowIcon tone="error" />}
-    kind={t('asks.rows.error')} text={t('startBox.answerFailed')}>
-    <Button size="sm" onClick={refresh}>{t('startBox.retry')}</Button>
-  </AskRow>] : [];
-  const trailingRows = projectId ? missing.map(recovery => <SavedStartRow key={recovery.record.opened_seq} recovery={recovery} projectId={projectId}
-    repositories={repositories} workItemTitle={workItemTitle} answer={answerAndRefresh} outcome={outcome} models={models} modelMeta={modelMeta} />) : [];
+  /* The page's rows: a failed read of the saved Start, and a saved Start
+     that failed, come first, as errors; a saved Start that waits after
+     navigation comes after the asks. */
+  const extraRows: ExtraAskRow[] = [
+    ...(read?.failed || later?.failed ? [{ error: true, row: <AskRow key="read-failed" tone="error" icon={<AskRowIcon tone="error" />}
+      kind={t('asks.rows.error')} text={t('startBox.answerFailed')}>
+      <Button size="sm" onClick={refresh}>{t('startBox.retry')}</Button>
+    </AskRow> }] : []),
+    ...(projectId ? missing.map(recovery => ({ error: savedErrors.has(recovery.record.opened_seq),
+      row: <SavedStartRow key={'saved-' + recovery.record.opened_seq} recovery={recovery} projectId={projectId}
+        repositories={repositories} workItemTitle={workItemTitle} answer={answerAndRefresh} outcome={outcome} models={models} modelMeta={modelMeta}
+        onErrorChange={savedErrorChange} /> })) : []),
+  ];
   return <FactoryAskCards layout="rows" asks={cards} revealedAsk={notifiedAsk} onAnswer={answerAndRefresh} agentName={agentName} agentRow={agentRow}
     workItemTitle={() => workItemTitle} onOpenAgent={openFactoryAgentPage} onOpenTerminal={openFactoryAgentTerminal}
     onOpenPage={onOpenPage} onOutcome={outcome} recoveries={recoveries} models={models} modelMeta={modelMeta}
-    leadingRows={leadingRows} trailingRows={trailingRows} />;
+    extraRows={extraRows} />;
 }
 
 /* A saved Start whose ask the snapshot no longer holds, as after navigation:
    its row keeps the Start and its Retry, and Details holds its picks and checks. */
-function SavedStartRow({ recovery, projectId, repositories, workItemTitle, answer, outcome, models, modelMeta }: StartCatalog & {
+function SavedStartRow({ recovery, projectId, repositories, workItemTitle, answer, outcome, models, modelMeta, onErrorChange }: StartCatalog & {
   recovery: ProposalRecovery; projectId: string; repositories?: readonly SelectedRepository[]; workItemTitle?: string;
   answer: AnswerAsk; outcome: (result: LaunchResult) => void;
+  /* Whether its Start failed, so the list puts it with the errors. */
+  onErrorChange: (openedSeq: number, error: boolean) => void;
 }) {
   const { t } = useTranslation('factory');
   const { t: writer } = useTranslation('factoryLibrary');
@@ -124,15 +140,22 @@ function SavedStartRow({ recovery, projectId, repositories, workItemTitle, answe
   const line = record.start_line ?? '';
   const off = state !== null && !state.canStart && !state.busy && state.refused > 0;
   const failed = state?.failed ?? false;
+  const reportError = useEffectEvent((error: boolean) => onErrorChange(record.opened_seq, error));
+  useEffect(() => {
+    reportError(failed);
+    return () => { if (failed) reportError(false); };
+  }, [failed]);
+  function rowKey(event: KeyboardEvent<HTMLDivElement>) {
+    if (!isRowStartKey(event) || off || failed) return;
+    event.preventDefault();
+    clickKeptStart(content);
+  }
   return <>
     <AskRow tone={failed ? 'error' : 'ask'} icon={<AskRowIcon kind="next_agent" tone={failed ? 'error' : 'ask'} />}
       kind={failed ? t('asks.rows.error') : title} text={failed ? t('startBox.answerFailed') : oneLine(line)} title={failed ? undefined : oneLineText(line)}
-      note={off && !failed ? <StartOffNote /> : null} onDetails={() => setOpen(true)}>
+      note={off && !failed ? <StartOffNote /> : null} onDetails={() => setOpen(true)} onKeyDown={rowKey}>
       {failed && <Button size="sm" onClick={() => setOpen(true)}>{t('asks.rows.retry')}</Button>}
-      {!off && !failed && <Button size="sm" variant="primary" aria-keyshortcuts="Meta+Enter" disabled={!state?.canStart} aria-busy={state?.busy || undefined}
-        onClick={() => content.querySelector<HTMLButtonElement>('button[data-factory-start]')?.click()}>
-        {state?.busy ? t('startBox.preparing') : t('startBox.start')}<kbd aria-hidden="true" className="ml-1 text-xs opacity-75">⌘↵</kbd>
-      </Button>}
+      {!off && !failed && <RowStartButton state={state} content={content} />}
     </AskRow>
     <AskDetails open={open} onClose={() => setOpen(false)} title={title} subtitle={workItemTitle} content={content}>
       <article className="factory-ask factory-ask--details">
