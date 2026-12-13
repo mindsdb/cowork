@@ -1360,6 +1360,18 @@ describe("an agent's History", () => {
     expect(within(rows[2]).queryByRole('button', { name: 'Details' })).toBeNull();
   });
 
+  it('shows a question answered in your own words as "Your own answer", with no text of it', async () => {
+    const own = ask('own', { kind: 'question', opened_seq: 6, session_id: AGENT.sessionId, work_item_id: AGENT.workItemId,
+      state: 'answered', decision: null, answer_chars: 42, answered_at: closedAt(5), closed_at: closedAt(5), summary: 'Which retry limit?',
+      questions: [{ text: 'Which retry limit?', options: [{ label: 'Three', description: '' }], multi_select: false, is_other: true }] });
+    serveAnswers({ first: { asks: [own], next_before: null } });
+    render(<FactoryAgentTab {...props} receipt={AGENT} section="history" />);
+    const row = await within(await screen.findByRole('region', { name: /^Your answers to / })).findByRole('listitem');
+    expect(row).toHaveTextContent('Which retry limit?');
+    expect(row).toHaveTextContent('Your own answer');
+    expect(row).not.toHaveTextContent('Three');
+  });
+
   it("opens Details read-only, with no button that answers", async () => {
     serveAnswers({ first: { asks: [sentBack], next_before: null } });
     render(<FactoryAgentTab {...props} receipt={AGENT} section="history" />);
