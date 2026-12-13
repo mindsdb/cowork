@@ -20,6 +20,7 @@ import type { InboxEntry } from './inboxModel';
 import type { InboxLoad } from './useFactoryInbox';
 import { dayLabel, sideBarTime, stateLabel, stepLabel } from './inboxLabels';
 import { WorkItemAgents } from './WorkItemAgents';
+import { useWorkItemActions } from '../keys/workItemActions';
 import { WorkItemTitle } from './WorkItemTitle';
 import { WorkItemChips } from './WorkItemChips';
 import { useNow } from './useNow';
@@ -76,6 +77,7 @@ function CopyValue({ value }: { value: string }) {
 
 export function WorkItemPage({ entry, load, titleOf, projectName, onOpenPage, navigationActive, visible, connected, models, asks, children }: WorkItemPageProps) {
   const { t, i18n } = useTranslation('factoryInbox');
+  const lifecycle = useWorkItemActions();
   const now = useNow();
   const locale = i18n.language;
   if (!entry) {
@@ -121,6 +123,10 @@ export function WorkItemPage({ entry, load, titleOf, projectName, onOpenPage, na
     <div className="px-8 pb-8 flex flex-col gap-6 min-h-0 flex-1 overflow-y-auto select-text">
       <div className="flex flex-col gap-3">
         <WorkItemChips item={item} navigationActive={navigationActive} projectName={projectName?.(item.project_id)} />
+        {item.pending_close && <div><Button size="sm" onClick={() => {
+          const act = item.state === 'dropped' ? lifecycle.drop : lifecycle.close;
+          act?.([item.id]);
+        }}>{t(item.pending_close === 'merge' ? 'lifecycle.reviewChecks' : 'lifecycle.reviewCleanup')}</Button></div>}
         {asks}
         {item.notes_page_id && <WorkItemDescription notesPageId={item.notes_page_id} fileRead={load?.fileRead} onOpenPage={onOpenPage} navigationActive={navigationActive} visible={visible} connected={connected} />}
       </div>

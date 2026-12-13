@@ -261,6 +261,15 @@ export function agentRuns(agent: InboxAgent): boolean {
   return agent.group === 'working' || agent.group === 'needs_you';
 }
 
+/* Close and Drop follow the sidecar's INACTIVE_SESSION_STATES, including an idle
+   agent that can take another turn. A missing state gives no evidence it is live. */
+export function retainedAgents(entry: Pick<InboxEntry, 'item' | 'agents'>): InboxAgent[] {
+  if (entry.item.state !== 'done' && entry.item.state !== 'dropped') return [];
+  const members = new Set(entry.item.session_ids);
+  return entry.agents.filter(agent => members.has(agent.session_id) && agent.project_id === entry.item.project_id && agent.state !== null &&
+    !['stopped', 'failed', 'interrupted', 'done'].includes(agent.state));
+}
+
 /* The Start again a stopped Codex tab's row offers when desktop main holds
    no tab of the agent, as after a restart, or null. A row that still owes
    its go's start line, after a trust step or a Start again that failed to
@@ -315,6 +324,7 @@ function workItem(value: unknown): InboxWorkItem {
   for (const key of ['flow_step', 'agent_step', 'work_kind', 'branch', 'due', 'notes_page_id']) {
     optionalText(row[key]);
   }
+  if (row.pending_close != null) oneOf(['merge', 'cleanup'], row.pending_close);
   texts(row.session_ids);
   texts(row.combined_from);
   for (const source of list(row.sources)) stringFields(record(source), ['ref', 'url']);
@@ -591,6 +601,7 @@ function waitStart(wait: EntryWait): string {
 /* A Needs you entry waits from its first wait's start (InboxEntry.wait). */
 function sinceOf(standing: EntryStanding, item: InboxWorkItem, agents: InboxAgent[], wait: EntryWait | null): string {
   if (standing === 'needs_you' && wait) return waitStart(wait);
+  if (standing === 'in_progress' && (item.state === 'done' || item.state === 'dropped')) return item.updated_at;
   if (standing === 'in_progress') return earliest(agents.filter(agentRuns).map(a => a.state_since));
   if (standing === 'idle') {
     /* The last agent to stop: an edit to the item's own fields isn't activity. */
@@ -730,7 +741,7 @@ export function buildEntries(snapshot: InboxSnapshot): InboxEntry[] {
     ];
     /* An agent in the needs-you group runs (agentRuns); a stopped one never waits. */
     const waiting = agents.filter(a => a.group === 'needs_you');
-    const standing = workItemStanding(item, asks.length > 0 || waiting.length > 0, agents.some(agentRuns));
+    const standing = retainedAgents({ item, agents }).length ? 'in_progress' : workItemStanding(item, asks.length > 0 || waiting.length > 0, agents.some(agentRuns));
     /* An agent with an open ask here waits through that ask, so only the
        other agents' waits compete with the oldest ask. */
     const asking = new Set(asks.map(open => open.session_id));
@@ -841,7 +852,7 @@ export function workItemsTabs(entries: InboxEntry[]): Record<WorkItemsTab, Inbox
    latest snapshot in place (withLatestProgress). */
 export function entrySignature(entry: InboxEntry): string {
   const { item } = entry;
-  return JSON.stringify([entry.standing, entry.since, entry.asks.length, entry.ruleCount, entry.hasOutsideEdit, item.title, item.priority, item.due,
+  return JSON.stringify([entry.standing, entry.since, entry.asks.length, retainedAgents(entry).length, entry.ruleCount, entry.hasOutsideEdit, item.title, item.priority, item.due,
     item.work_kind, item.changed_seq, entry.asks.at(0)?.ask_id ?? null, entry.prompt?.line_code ?? null]);
 }
 

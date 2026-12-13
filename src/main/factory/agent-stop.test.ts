@@ -81,6 +81,19 @@ beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); });
 
 describe('desktop main dispatches each claimed stop in the current store', () => {
+  it('binds immediate and graceful requests to the confirmed launch and leaves stale attempts alone', async () => {
+    const h = harness([]);
+    await h.stops.stopNow(id, false, false, 42);
+    await h.stops.stop(id, 41);
+    await h.stops.stop(id);
+    expect(h.calls.map(call => new Headers(call.init?.headers).get('X-Cowork-Launch-Seq'))).toEqual(['42', '41', null]);
+    h.fetch.mockResolvedValueOnce(new Response(null, { status: 412 }));
+    await expect(h.stops.stopNow(id, false, false, 42)).resolves.toBe(false);
+    expect(h.writeKey).not.toHaveBeenCalled();
+    expect(h.typePrompt).not.toHaveBeenCalled();
+    expect(h.cancel).not.toHaveBeenCalled();
+  });
+
   it('writes one Esc across repeated clicks, counts two distinct busy reads, and timestamps the confirming idle read', async () => {
     const h = harness();
     await h.stops.stopNow(id, false);

@@ -4,7 +4,7 @@ import {
   type StopRequest, type TrayPrompt,
 } from '../../shared/factory-contract';
 import { checkTypedBox, readScreenVerdict, screenOf } from './claude-screen';
-import type { SidecarTarget } from './launch-client';
+import { launchHeaders, type SidecarTarget } from './launch-client';
 import type { TypingTerminal } from './launcher';
 import type { EditorMode, SendContext } from './redirects';
 import {
@@ -265,12 +265,12 @@ export function createAgentStops(deps: StopDependencies) {
     return { ...target, lifecycle, current: () => lifecycle === generation && target.current() };
   }
 
-  async function post(connection: StopConnection, path: string, body?: unknown): Promise<Response | null> {
+  async function post(connection: StopConnection, path: string, body?: unknown, launchSeq?: number): Promise<Response | null> {
     if (!connection.current()) return null;
     try {
       const response = await deps.fetch(connection.origin + path, {
         method: 'POST',
-        headers: { ...connection.headers, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+        headers: { ...connection.headers, ...launchHeaders(launchSeq), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
         body: body === undefined ? undefined : JSON.stringify(body),
         redirect: 'error',
         signal: AbortSignal.timeout(10_000),
@@ -536,11 +536,11 @@ export function createAgentStops(deps: StopDependencies) {
   }
 
   /* The ready poll posts an empty body, as Stop all's Stop now does. */
-  async function request(target: StopConnection | null, path: string, body: StopRequest | StopAllRequest) {
+  async function request(target: StopConnection | null, path: string, body: StopRequest | StopAllRequest, launchSeq?: number) {
     if (!target) return false;
     const connection = bind(target);
     const existingWatches = path === STOP_READY_PATH ? new Map(watching) : undefined;
-    const response = await post(connection, path, body);
+    const response = await post(connection, path, body, launchSeq);
     if (!response?.ok) {
       if (connection.current() && (!response || response.status >= 500)) pollReady(target);
       return false;
@@ -572,12 +572,12 @@ export function createAgentStops(deps: StopDependencies) {
   }
 
   return {
-    stopNow: (sessionId: string, force: boolean, interruptPending = false) =>
-      request(deps.connect(), STOP_NOW_PATH, { session_id: sessionId, force, interrupt_pending: interruptPending } satisfies StopRequest),
+    stopNow: (sessionId: string, force: boolean, interruptPending = false, launchSeq?: number) =>
+      request(deps.connect(), STOP_NOW_PATH, { session_id: sessionId, force, interrupt_pending: interruptPending } satisfies StopRequest, launchSeq),
     stopAllNow: () => request(deps.connect(), STOP_ALL_NOW_PATH, {}),
     /* Stop: the agent's running turn ends, then it writes its resume card. */
-    stop: (sessionId: string) =>
-      request(deps.connect(), STOP_NOW_PATH, { session_id: sessionId, how: 'wrap_up', force: false, interrupt_pending: false } satisfies StopRequest),
+    stop: (sessionId: string, launchSeq?: number) =>
+      request(deps.connect(), STOP_NOW_PATH, { session_id: sessionId, how: 'wrap_up', force: false, interrupt_pending: false } satisfies StopRequest, launchSeq),
     stopAll: () => request(deps.connect(), STOP_ALL_NOW_PATH, { how: 'wrap_up' } satisfies StopAllRequest),
     ready: () => request(deps.connect(), STOP_READY_PATH, {}),
     clear() {

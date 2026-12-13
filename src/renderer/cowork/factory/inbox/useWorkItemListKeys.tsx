@@ -193,7 +193,7 @@ export function useWorkItemListKeys(entries: readonly InboxEntry[], open: (id: s
       clearSelection();
       return;
     }
-    if (key === 'enter' && fromRow && !target.closest('[role="checkbox"], input')) {
+    if (key === 'enter' && fromRow && !target.closest('button, a, [role="checkbox"], input')) {
       take();
       open(id);
       return;

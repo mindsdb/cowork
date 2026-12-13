@@ -6,7 +6,7 @@ import { WorkItemActionsProvider, type WorkItemActions } from '../keys/workItemA
 import { patchWorkItem } from '../workItems';
 import { InboxSidebarSection } from './InboxSidebarSection';
 import { WorkItemsList } from './WorkItemsList';
-import { ask, fourGroups, workItemUuid } from './inboxFixtures';
+import { ask, fourGroups, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxSnapshot } from './inboxModel';
 import type { FactoryInbox } from './useFactoryInbox';
 
@@ -457,4 +457,15 @@ describe('the work items list notice', () => {
     expect(screen.getByRole('tabpanel')).toContainElement(screen.getByText('Below the rows'));
     expect(screen.getByRole('heading', { name: 'Work items' }).nextElementSibling).toBe(column);
   });
+});
+
+it('lets the Done row’s Reopen button handle Enter without opening the page', async () => {
+  const model = inbox(snapshot({ work_items: [workItem(12, { state: 'done', closed_reason: 'done' })] }));
+  model.view = { kind: 'list', tab: 'done' };
+  const reopen = vi.fn();
+  render(list(model, { reopen }));
+  screen.getByRole('button', { name: 'Reopen' }).focus();
+  await userEvent.keyboard('{Enter}');
+  expect(reopen).toHaveBeenCalledExactlyOnceWith(workItemUuid(12));
+  expect(model.showItem).not.toHaveBeenCalled();
 });

@@ -5,7 +5,8 @@
  * the card after an unexpected close does.
  */
 import type { ReactNode } from 'react';
-import { WorkItemBulkBar } from '../keys/workItemActions';
+import { Check } from 'lucide-react';
+import { useWorkItemActions, WorkItemBulkBar } from '../keys/workItemActions';
 import { WorkItemSelectAll, useWorkItemListKeys, type WorkItemListKeys } from './useWorkItemListKeys';
 import { useTranslation } from '../../../lib/i18n';
 import { CollectionState, StatusDot } from '../../components/collection';
@@ -37,14 +38,17 @@ const TAB_KEYS: Record<WorkItemsTab, string> = {
   open: 'tabs.open', done: 'tabs.done', dropped: 'tabs.dropped', all: 'tabs.all',
 };
 
-function Row({ entry, now, onOpen, keys, selecting }: {
-  entry: InboxEntry; now: number; onOpen: () => void; keys: WorkItemListKeys; selecting: boolean;
+function Row({ entry, now, onOpen, keys, selecting, showReopen }: {
+  entry: InboxEntry; now: number; onOpen: () => void; keys: WorkItemListKeys; selecting: boolean; showReopen: boolean;
 }) {
   const { t, i18n } = useTranslation('factoryInbox');
   const { item } = entry;
+  const { reopen } = useWorkItemActions();
   const priority = priorityLabel(t, item.priority) ?? t('selection.noPriority');
   const kind = kindLabel(t, entry);
   const selected = keys.isSelected(item.id);
+  const canReopen = showReopen && item.item_type === 'work_item' && reopen;
+  const state = stateLabel(t, entry, now, i18n.language);
   return <li className="factory-work-row" data-work-item-id={item.id} data-selected={selected || undefined} tabIndex={-1}
     onClickCapture={event => keys.onRowClick(event, item.id)}>
     {selecting && <Checkbox size="sm" checked={selected} onCheckedChange={() => keys.toggle(item.id)}
@@ -61,18 +65,22 @@ function Row({ entry, now, onOpen, keys, selecting }: {
     </div>
     <span className="factory-work-kind" title={kind ?? undefined}>{kind}</span>
     {/* A row in To-dos has no agent at work yet: its progress reads "To-do", and its state the day it was added. */}
-    <span className="factory-work-step">{entry.standing === 'todos' ? t('state.todo') : <ProgressLine entry={entry} />}</span>
+    <span className="factory-work-step">{canReopen
+      ? <span className="inline-flex items-center gap-2"><Check aria-hidden size={13} className="text-success" />{state}</span>
+      : entry.standing === 'todos' ? t('state.todo') : <ProgressLine entry={entry} />}</span>
     <span className="factory-work-due" data-today={item.due === calendarDate(now) || undefined}>
       {item.due && dueDayLabel(t, item.due, now, i18n.language)}
     </span>
     <span className="factory-work-state" data-running={entry.standing === 'in_progress' || undefined}>
-      {stateLabel(t, entry, now, i18n.language)}
+      {canReopen
+        ? <Button size="sm" onClick={() => reopen(item.id)}>{t('lifecycle.reopen')}</Button>
+        : state}
     </span>
   </li>;
 }
 
-function WorkItemRows({ rows, onOpen, label, now, stale }: {
-  rows: InboxEntry[]; onOpen: (id: string) => void; label: string; now: number; stale: boolean;
+function WorkItemRows({ rows, onOpen, label, now, stale, showReopen }: {
+  rows: InboxEntry[]; onOpen: (id: string) => void; label: string; now: number; stale: boolean; showReopen: boolean;
 }) {
   const keys = useWorkItemListKeys(rows, onOpen);
   // The checkboxes and the "3 of 8 selected" line show only once a row is selected.
@@ -85,7 +93,7 @@ function WorkItemRows({ rows, onOpen, label, now, stale }: {
       {/* W-Conn dims the rows under the stale bar to 60%. The list takes focus only from code;
           Tab goes to each row's own controls, and J or K works from any of them. */}
       <ul className={`factory-work-rows${stale ? ' opacity-60' : ''}`} tabIndex={-1} data-work-item-list-focus="" aria-label={label}>
-        {rows.map(entry => <Row key={entry.item.id} entry={entry} keys={keys} selecting={selecting} now={now}
+        {rows.map(entry => <Row key={entry.item.id} entry={entry} keys={keys} selecting={selecting} now={now} showReopen={showReopen}
           onOpen={() => onOpen(entry.item.id)} />)}
       </ul>
     </div>
@@ -123,7 +131,7 @@ export function WorkItemsList({ inbox, notice, children }: { inbox: FactoryInbox
             <CollectionState loading={load.loading} total={tabs.all.length} shown={rows.length} skeleton="group"
               noMatchTitle={rulesOnly ? t('rules.none') : t('load.noneInTab', { tab: t(TAB_KEYS[tab]) })}
               empty={{ icon: Ico.list(20), title: t('load.empty'), description: t('load.emptyDescription') }}>
-              <WorkItemRows key={tab + ':' + load.snapshot?.epoch} rows={rows} onOpen={inbox.showItem} now={now} label={t(TAB_KEYS[tab])}
+              <WorkItemRows showReopen={tab === 'done'} key={tab + ':' + load.snapshot?.epoch} rows={rows} onOpen={inbox.showItem} now={now} label={t(TAB_KEYS[tab])}
                 stale={load.stale} />
             </CollectionState>
             {rows.length > 0 && children}

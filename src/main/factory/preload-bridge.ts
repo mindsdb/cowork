@@ -97,9 +97,10 @@ export function factoryLaunchBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 're
     endAgent: (sessionId, askIds) => ipc.invoke(IPC.FACTORY_END_AGENT, sessionId, askIds),
     setVisible: (sessionId, visible) => ipc.invoke(IPC.FACTORY_TERMINAL_VISIBILITY, sessionId, visible),
     agents: () => ipc.invoke(IPC.FACTORY_AGENTS),
-    stopNow: (sessionId, force = false, interruptPending = false) => ipc.invoke(IPC.FACTORY_STOP_NOW, sessionId, force, interruptPending),
+    stopNow: (sessionId, force = false, interruptPending = false, ...launchSeq) =>
+      ipc.invoke(IPC.FACTORY_STOP_NOW, sessionId, force, interruptPending, ...launchSeq),
     stopAllNow: () => ipc.invoke(IPC.FACTORY_STOP_ALL_NOW),
-    stop: (sessionId) => ipc.invoke(IPC.FACTORY_STOP, sessionId),
+    stop: (sessionId, ...launchSeq) => ipc.invoke(IPC.FACTORY_STOP, sessionId, ...launchSeq),
     stopAll: () => ipc.invoke(IPC.FACTORY_STOP_ALL),
     page: (sessionId, after) => ipc.invoke(IPC.FACTORY_TERMINAL_PAGE, sessionId, after),
     write: (sessionId, data, launchSeq) => { void ipc.invoke(IPC.FACTORY_TERMINAL_INPUT, sessionId, data, ...(launchSeq === undefined ? [] : [launchSeq])); },

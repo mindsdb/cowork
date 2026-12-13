@@ -122,7 +122,12 @@ export function boardLayout(board: string) {
     open({ kind: 'agent', id: 'answer' });
     return layout;
   }
-  if (board === 'W-Conn') {
+  if (board === 'R10-Close') return layout;
+  if (board === 'C-Done') {
+    open({ kind: 'inbox', listTab: 'done' });
+    return layout;
+  }
+  if (board === 'W-Conn' || board === 'R10-Select' || board === 'R10-All') {
     open({ kind: 'inbox' });
     return layout;
   }

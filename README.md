@@ -481,6 +481,10 @@ Select a result to open and focus its destination. Selecting an ended agent reve
 
 ### Factory Inbox rows
 
+From the work items list, press E to close or X to drop the focused item. Either action also works on a selection. Close checks the open asks, running agents, and local work for the whole selection. Drop checks the agents and local work. When Cowork lists uncommitted files or unpushed local branches, confirm the separate discard warning to remove them. Cancel at either warning keeps the work as it was.
+
+Keep running leaves an agent and its asks accessible until it ends. When you choose graceful Stop during a Drop, answer any outstanding permission prompt on the agent so it can write its note and stop. Anton defaults to Keep running and offers Stop now. Use Undo on the Dropped toast to restore the previous state, or Reopen on a Done row to return it to In progress.
+
 For **Codex · your sign-in**, Agents shows **Waiting on trust** while a launch waits for you at a trust prompt. Trust Cowork’s hooks in `/hooks` and choose **Start again** to send the task. An active tab that reports only telemetry says that Codex doesn’t trust Cowork’s hooks yet, and points you to `/hooks` in its terminal. A hook from the tab restores full coverage. A finished turn or Esc moves the tab to Idle. A request that Codex may retry stays Working, and **End agent** records that you ended the session, so its row reads **Ended**.
 
 When a hosted Codex Build, Debug or Review asks for plan approval, choose **Approve plan** in the Cowork window. With **Ask in the Inbox for this agent** selected, a restored tab can write to the workspace after you approve its current plan. A revised plan needs its own approval. When the tab moves to another conversation, as after `/new`, Cowork withdraws the earlier conversation’s plan, and its Inbox card reads **Conversation changed**. Restoring a known conversation keeps the model and reasoning effort you selected in Codex.

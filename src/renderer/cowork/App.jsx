@@ -125,6 +125,7 @@ import { FactoryRail } from './factory/workspace/FactoryRail';
 import { useFactoryWorkspace } from './factory/workspace/useFactoryWorkspace';
 import { factoryCountsOf, hasCount } from './factory/workspace/counts';
 import { InboxSidebarSection, useIgnoredEnvLines } from './factory/inbox/FactoryInbox';
+import { WorkItemLifecycleHost } from './factory/inbox/WorkItemLifecycleHost';
 import { FactoryWorkItemActions } from './factory/keys/workItemActions';
 import { FactoryKeysHost } from './factory/keys/FactoryKeysHost';
 import { CoordinatorPanel } from './factory/coordinator/CoordinatorPanel';
@@ -8735,6 +8736,8 @@ function AppCore() {
         )}
         </div>
 
+        {factoryAvailable && <WorkItemLifecycleHost key={JSON.stringify([codeSkillScopeKey, factoryInbox.load.snapshot?.epoch])}
+          inbox={factoryInbox} showPending={factoryKeysActive} />}
         {factoryKeysActive && <FactoryKeysHost key={codeSkillScopeKey} inbox={{ ...factoryInbox, view: activeFactoryView }}
           navigationKey={factoryNavigationKey} onOpenAsk={openAsk}
           pageVisible={factorySidebarView === 'inbox'} />}

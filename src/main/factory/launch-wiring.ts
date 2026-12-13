@@ -1003,14 +1003,15 @@ export function registerFactoryLaunchHandlers(
   ipcMain.handle(IPC.FACTORY_TERMINAL_VISIBILITY, (event, sessionId: unknown, visible: unknown) => {
     if (trusted(event) && typeof sessionId === 'string' && typeof visible === 'boolean') return launcher.setVisible(sessionId, visible);
   });
-  ipcMain.handle(IPC.FACTORY_STOP_NOW, (event, sessionId: unknown, force: unknown = false, interruptPending: unknown = false) => {
+  ipcMain.handle(IPC.FACTORY_STOP_NOW, (event, sessionId: unknown, force: unknown = false, interruptPending: unknown = false, launchSeq?: unknown) => {
     if (!trusted(event) || !validStopSessionId(sessionId) || typeof force !== 'boolean' || typeof interruptPending !== 'boolean') return false;
-    return stops?.stopNow(sessionId, force, interruptPending) ?? false;
+    if (launchSeq !== undefined && !positive(launchSeq)) return false;
+    return stops?.stopNow(sessionId, force, interruptPending, ...(launchSeq === undefined ? [] : [launchSeq])) ?? false;
   });
   ipcMain.handle(IPC.FACTORY_STOP_ALL_NOW, (event) => trusted(event) && (stops?.stopAllNow() ?? false));
-  ipcMain.handle(IPC.FACTORY_STOP, (event, sessionId: unknown) => {
-    if (!trusted(event) || !validStopSessionId(sessionId)) return false;
-    return stops?.stop(sessionId) ?? false;
+  ipcMain.handle(IPC.FACTORY_STOP, (event, sessionId: unknown, launchSeq?: unknown) => {
+    if (!trusted(event) || !validStopSessionId(sessionId) || (launchSeq !== undefined && !positive(launchSeq))) return false;
+    return stops?.stop(sessionId, ...(launchSeq === undefined ? [] : [launchSeq])) ?? false;
   });
   ipcMain.handle(IPC.FACTORY_STOP_ALL, (event) => trusted(event) && (stops?.stopAll() ?? false));
   ipcMain.handle(IPC.FACTORY_AGENTS, (event) => (trusted(event) ? launcher.agents() : []));
