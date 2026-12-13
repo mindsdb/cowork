@@ -81,10 +81,11 @@ export function samePagePath(first: string, second: string): boolean {
   return pagePathKey(first) === pagePathKey(second);
 }
 
-/* The page a relative link names: its stored path, and its id when the file's
-   name carries one, as each name Cowork writes does. A file the listing found
-   in a project's own Library folder keeps its own name, so `id` is null and
-   the page is the one the project lists at `path` (relativeLinkPageId in
+/* The page a relative link names: its stored path, and the id the file's name
+   carries, as each name Cowork writes does. The id names the page only when
+   that page sits at `path`. A file the listing found in a project's own
+   Library folder keeps its own name, even a user's copy of Cowork's file, and
+   is the page the project lists at `path` (readRelativeLinkPage in
    pages.ts). */
 export interface RelativePageTarget {
   id: string | null;

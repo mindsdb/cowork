@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { authFetch } from '../../api';
 import {
-  LibraryHttpError, listPages, listPagesWithTrash, listWorkItemPages, moveToTrash, refusedFileState, relativeLinkPageId,
+  LibraryHttpError, listPages, listPagesWithTrash, listWorkItemPages, moveToTrash, readRelativeLinkPage, refusedFileState,
   restoreFile, restoreFromTrash, restoreVersion,
 } from './pages';
 
@@ -140,6 +140,20 @@ it("lists a work item's pages by its id, with no search words, and keeps only th
   expect(Object.fromEntries(new URL(url, 'http://x').searchParams)).toEqual({ project_id: 'project-1', work_item_id: 'item-1' });
 });
 
+/* Answers the project's list with `pages` and a page's read with its row, as
+   the sidecar does; any other read is a 404. */
+function library(pages: { page_id: string; project_id: string; kind: string; path: string }[]) {
+  vi.mocked(authFetch).mockImplementation(async url => {
+    const { pathname } = new URL(String(url), 'http://x');
+    if (pathname.endsWith('/pages')) return Response.json({ pages, watcher_stopped: null });
+    const page = pages.find(row => pathname.endsWith('/pages/' + row.page_id));
+    return page ? Response.json({ ...page, version: 1, body_markdown: '' }) : new Response(null, { status: 404 });
+  });
+}
+
+/* The requests' paths, without the API's base. */
+const paths = () => sent().map(({ url }) => new URL(url, 'http://x').pathname.replace('/api/v1/factory/library', ''));
+
 /* A file the listing found in the project's own Library folder names no page
    id, so a link finds its page by path in the project's list: the page at
    exactly that path first, then the one page whose path matches it under the
@@ -150,9 +164,42 @@ it.each([
   ['the one page whose path differs from the link\'s only in case', ['notes/Plan.md', 'notes/other.md'], 'notes/plan.md', 'pg_0'],
   ['no page when two pages differ from the link\'s path only in case', ['notes/Plan.md', 'notes/PLAN.md'], 'notes/plan.md', null],
   ['no page when no path matches', ['notes/plan.md'], 'notes/plans.md', null],
-] as const)('finds %s', async (_case, paths, path, id) => {
-  const pages = paths.map((pagePath, index) => ({ page_id: `pg_${index}`, project_id: 'project-1', kind: 'source', path: pagePath }));
-  vi.mocked(authFetch).mockImplementation(async () => Response.json({ pages, watcher_stopped: null }));
-  await expect(relativeLinkPageId('project-1', { id: null, path }, signal)).resolves.toBe(id);
-  expect(sent()).toHaveLength(1);
+] as const)('finds %s', async (_case, listed, path, id) => {
+  library(listed.map((pagePath, index) => ({ page_id: `pg_${index}`, project_id: 'project-1', kind: 'source', path: pagePath })));
+  const page = await readRelativeLinkPage('project-1', { id: null, path }, signal);
+  expect(page?.page_id ?? null).toBe(id);
+  expect(paths()).toEqual(['/pages', ...id ? ['/pages/' + id] : []]);
+});
+
+const NAMED = 'pg_0123456789abcdef0123456789abcdef';
+
+it('reads the page whose id a link\'s file name carries when it sits at the link\'s path, without the list', async () => {
+  library([{ page_id: NAMED, project_id: 'project-1', kind: 'findings', path: `findings/2026-01-01-trace-${NAMED}.md` }]);
+  const page = await readRelativeLinkPage('project-1', { id: NAMED, path: `Findings/2026-01-01-trace-${NAMED}.md` }, signal);
+  expect(page?.page_id).toBe(NAMED);
+  expect(paths()).toEqual(['/pages/' + NAMED]);
+});
+
+/* The sidecar takes an id from a file's name only at a path Cowork wrote that
+   no other project's page holds (created_page_id), and lists a move or a copy
+   of Cowork's file as a page of its own under a new id. */
+it.each([
+  ['sits at another path', 'project-1', `findings/2026-01-01-trace-${NAMED}.md`, `archive/2026-01-01-trace-${NAMED}.md`],
+  ['is another project\'s', 'project-2', `findings/2026-01-01-trace-${NAMED}.md`, `findings/2026-01-01-trace-${NAMED}.md`],
+])('reads the page listed at a link\'s path when the page its file name names %s', async (_case, projectId, namedPath, path) => {
+  library([
+    { page_id: NAMED, project_id: projectId, kind: 'findings', path: namedPath },
+    { page_id: 'pg_listed', project_id: 'project-1', kind: 'source', path },
+  ]);
+  const page = await readRelativeLinkPage('project-1', { id: NAMED, path }, signal);
+  expect(page?.page_id).toBe('pg_listed');
+  expect(paths()).toEqual(['/pages/' + NAMED, '/pages', '/pages/pg_listed']);
+});
+
+it('reads no page when neither the page a link\'s file name names nor a listed page sits at its path', async () => {
+  library([{ page_id: NAMED, project_id: 'project-1', kind: 'findings', path: `findings/2026-01-01-trace-${NAMED}.md` }]);
+  await expect(readRelativeLinkPage('project-1', { id: NAMED, path: `archive/2026-01-01-trace-${NAMED}.md` }, signal))
+    .resolves.toBeNull();
+  await expect(readRelativeLinkPage('project-1', { id: 'pg_' + 'f'.repeat(32), path: 'archive/gone.md' }, signal))
+    .resolves.toBeNull();
 });

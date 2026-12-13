@@ -1381,6 +1381,32 @@ it('keeps a relative link whose path two listed files match only in case on the 
   expect(screen.queryByText(/Title case passage|Upper case passage/)).toBeNull();
 });
 
+/* The sidecar takes a page id from a file's name only at a path in Cowork's
+   own pattern that no other project's page holds (created_page_id). A copy or
+   a move of Cowork's file anywhere else is a page of its own under a new id,
+   listed at its path, so the link opens that page. */
+it('opens a relative link to a file from the project\'s own Library folder whose name carries another page\'s id', async () => {
+  const original = linkedPage('findings');
+  const theirs = { ...linkedPage('plan', 'pg_' + 'c'.repeat(32)), project_id: 'other' };
+  const index = folderSource('pg_index', 'Index', 'index.md');
+  const moved = folderSource('pg_moved', 'Moved trace', 'archive/' + original.path.split('/')[1]);
+  const copied = folderSource('pg_copied', 'Copied plan', theirs.path);
+  const state = fixture([summary, original, theirs, index, moved, copied]);
+  state.bodies.set(index.page_id, '[Moved](' + moved.path + ') [Copied](' + copied.path + ')');
+  state.bodies.set(original.page_id, 'Original passage');
+  state.bodies.set(moved.page_id, 'Moved passage');
+  state.bodies.set(theirs.page_id, 'Their passage');
+  state.bodies.set(copied.page_id, 'Copied passage');
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  fireEvent.click(await screen.findByRole('button', { name: index.title }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Moved' }));
+  expect(await screen.findByText('Moved passage')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /Back/ }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Copied' }));
+  expect(await screen.findByText('Copied passage')).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
 it('opens an owned page by id across projects and resolves its relative links within its own project', async () => {
   const remote = { ...linkedPage('findings'), project_id: 'other' };
   const remotePlan = { ...linkedPage('plan', 'pg_' + 'a'.repeat(32)), project_id: 'other' };

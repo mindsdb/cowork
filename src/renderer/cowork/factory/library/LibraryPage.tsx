@@ -12,14 +12,14 @@ import { KEEPS_CLICK_FOCUS } from '../../lib/clickFocus';
 import { copyText } from '../../lib/clipboard';
 import { TEXT_SLOT, withTextSlot } from '../../lib/textSlot';
 import { PageHeader } from '../../components/collection';
-import { isDeletable, pageGroup, pageWorkItemLabel, readPage, relativeLinkPageId, type PageDetail, type PageSummary, type WatcherStopped, type WrittenVersion } from './pages';
+import { isDeletable, pageGroup, pageWorkItemLabel, readPage, readRelativeLinkPage, type PageDetail, type PageSummary, type WatcherStopped, type WrittenVersion } from './pages';
 import { usePageFileLines, WatcherStoppedNotice } from './PageFileLines';
 import { LibraryReader, readerTopLine, type LibraryPageText } from './LibraryReader';
 import {
   claimPageEdit, finishPageEdit, holdsPageEditClaim, holdsRestorableDraft, PageEditSession, releasePageEdit,
   type PageEditHandle, type PageEditView,
 } from './PageEditor';
-import { relativePageTarget, samePagePath, type RelativePageTarget } from './relativePage';
+import { relativePageTarget, type RelativePageTarget } from './relativePage';
 import { StatusRegion, type ShownLines, type StatusLine } from './StatusRegion';
 import { settledPageSaves, type PageSaveRace, type SaveOutcome } from './usePageSave';
 import { HistoricalPage } from './HistoricalPage';
@@ -97,11 +97,9 @@ function useLinkTarget(pageId: string, projectId: string, navigationActive: bool
     linkLoad.current?.abort();
     const controller = new AbortController();
     linkLoad.current = controller;
-    const relative = typeof target === 'string' ? null : target;
-    const id = typeof target === 'string' ? target : await relativeLinkPageId(projectId, target, controller.signal);
-    if (controller.signal.aborted || !id) return null;
-    const detail = await readPage(id, controller.signal, relative ? projectId : undefined);
-    if (controller.signal.aborted || !detail || (relative && !samePagePath(detail.path, relative.path))) return null;
+    const detail = typeof target === 'string' ? await readPage(target, controller.signal)
+      : await readRelativeLinkPage(projectId, target, controller.signal);
+    if (controller.signal.aborted || !detail) return null;
     return {
       pageId: detail.page_id, text: detail.body_markdown, path: detail.path, version: detail.version, detail,
       attachmentName: detail.kind === 'source' ? detail.attachment?.name : undefined,
@@ -298,13 +296,11 @@ function Description({
     links.current = controller;
     setLinkError(null);
     try {
-      const targetId = absolute ? absolute.pageId : target && await relativeLinkPageId(page.project_id, target, controller.signal);
+      const detail = absolute?.pageId === page.page_id ? page
+        : absolute ? await readPage(absolute.pageId, controller.signal)
+          : target && await readRelativeLinkPage(page.project_id, target, controller.signal);
       if (controller.signal.aborted) return;
-      if (!targetId) { setLinkError('pageNotFound'); return; }
-      const detail = absolute?.pageId === page.page_id ? page : await readPage(
-        targetId, controller.signal, target ? page.project_id : undefined);
-      if (controller.signal.aborted) return;
-      if (detail && (!target || samePagePath(target.path, detail.path))) {
+      if (detail) {
         onOpenPage({ id: detail.page_id, title: detail.title, projectId: detail.project_id,
           line: fragment.line ?? undefined, heading: fragment.heading ?? undefined }, otherPane, detail);
       } else setLinkError('pageNotFound');

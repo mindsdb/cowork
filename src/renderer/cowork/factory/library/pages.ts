@@ -369,23 +369,41 @@ export async function listWorkItemPages(projectId: string, workItemId: string, s
   return (await readPageList(projectId, params, signal)).pages.filter(page => page.work_item_id === workItemId);
 }
 
-/* The id of the page a relative link names: the id its file's name carries,
-   else the id of the page the project lists at the link's path, as for a file
-   the listing found in the project's own Library folder. A page at exactly
-   that path comes first, then the one page whose path matches it in any case
-   and Unicode normalization (samePagePath). Reminded pages count, since a
-   link still opens one. Null when the project lists no page there, or two
-   pages that match only that way, since the link can't say which one it
-   means. */
-export async function relativeLinkPageId(
-  projectId: string, target: RelativePageTarget, signal: AbortSignal,
-): Promise<string | null> {
-  if (target.id) return target.id;
+/* The id of the page the project lists at `path`, as for a file the listing
+   found in the project's own Library folder. The sidecar keys that folder's
+   pages by how its volume compares names, so on a volume that tells case
+   apart, `Both.md` and `both.md` are two pages. A page at exactly that path
+   comes first, then the one page whose path shares the path's folded key
+   (samePagePath), as a link spelled in another case or Unicode normalization
+   names on a volume that folds them. Reminded pages count, since a link still
+   opens one. Null when the project lists no page there, or two pages that
+   match only by the folded key, such as `Both.md` and `both.md` for a link to
+   `BOTH.md`, since the link can't say which one it means. */
+async function listedPageId(projectId: string, path: string, signal: AbortSignal): Promise<string | null> {
   const pages = await listPages(projectId, signal, '', undefined, true);
-  const exact = pages.find(page => page.path === target.path);
+  const exact = pages.find(page => page.path === path);
   if (exact) return exact.page_id;
-  const matches = pages.filter(page => samePagePath(page.path, target.path));
+  const matches = pages.filter(page => samePagePath(page.path, path));
   return matches.length === 1 ? matches[0].page_id : null;
+}
+
+/* The project's page a relative link names, read: the page whose id the
+   file's name carries when that page sits at the link's path, else the page
+   the project lists there (listedPageId). The sidecar takes an id from a
+   file's name only at a path Cowork wrote (cowork-server's created_page_id,
+   cowork/factory/library_contracts.py), so it lists a user's move or copy of
+   Cowork's file as a page of its own under a new id. Null when neither page
+   is the project's page at that path. */
+export async function readRelativeLinkPage(
+  projectId: string, target: RelativePageTarget, signal: AbortSignal,
+): Promise<PageDetail | null> {
+  if (target.id) {
+    const named = await readPage(target.id, signal, projectId);
+    if (named && samePagePath(named.path, target.path)) return named;
+  }
+  const id = await listedPageId(projectId, target.path, signal);
+  const listed = id && await readPage(id, signal, projectId);
+  return listed && samePagePath(listed.path, target.path) ? listed : null;
 }
 
 /* The project's listed pages and the pages in its Trash, in one read. Only

@@ -378,6 +378,31 @@ it('opens a note link to a file from the project\'s own Library folder by its pa
   expect(open).toHaveBeenCalledTimes(1);
 });
 
+/* The sidecar takes a page id from a file's name only at a path in Cowork's
+   own pattern (created_page_id), so it lists a user's copy of Cowork's file
+   at another path as a page of its own under a new id. The note's link opens
+   the page the project lists at that path. */
+it('opens a note link to a file from the project\'s own Library folder whose name carries another page\'s id', async () => {
+  const open = vi.fn();
+  const id = 'pg_0123456789abcdef0123456789abcdef';
+  const original = { ...summary, page_id: id, path: `findings/2026-01-01-trace-${id}.md`, version: 1, body_markdown: 'Original.' };
+  const folderPage = folderSource('pg_folder', 'Trace', `archive/2026-01-01-trace-${id}.md`);
+  const target = { ...folderPage, version: 1, body_markdown: 'Archived.' };
+  const note = { ...summary, kind: 'note', version: 1, path: 'note/2026-12-04-auth-p1.md',
+    body_markdown: `[Trace](../${folderPage.path})` } as const;
+  vi.mocked(authFetch).mockImplementation(async url => {
+    const { pathname } = new URL(url);
+    if (pathname.endsWith('/pages')) return json({ pages: [summary, original, folderPage], watcher_stopped: null });
+    const read = [note, original, target].find(page => pathname.endsWith('/' + page.page_id));
+    return read ? json(read) : json({}, 404);
+  });
+  render(<WorkItemDescription notesPageId="p1" onOpenPage={open} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Trace' }));
+  await waitFor(() => expect(open).toHaveBeenCalledExactlyOnceWith(
+    { id: 'pg_folder', title: 'Trace', projectId: 'auth' }, false, target));
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
 /* Git on macOS can write a file's name in NFD, and the listing stores the name
    as the disk spells it, while a link typed on a keyboard is in NFC. APFS
    opens either spelling, so the note's link opens the page. */
