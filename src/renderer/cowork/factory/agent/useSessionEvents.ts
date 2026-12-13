@@ -12,7 +12,10 @@
  * again from seq 0 too: one this window sent (records/recordsDeletes.ts), or
  * the row's records_deleted turning true.
  *
- * It reads and follows only while `active` and the app shows. It keeps the
+ * It reads only while `active`, and follows, with the stream and its reads
+ * again after a failure, only while the app shows too (useAppVisible). A
+ * Chat that opens while the app reads hidden still reads its history once,
+ * so its first page never waits on the app's visibility. It keeps the
  * history it holds while hidden, and reads from its seq when shown again.
  */
 import { useEffect, useState, useSyncExternalStore } from 'react';
@@ -58,6 +61,9 @@ class SessionEventsFeed {
      frame's seq the stream carried. */
   private cursor = 0;
   private epoch: number | null = null;
+  /* The Chat shows, so the feed reads. */
+  private reading = false;
+  /* The app shows too, so the feed follows: the stream, and its reads again after a failure. */
   private following = false;
   private failures = 0;
   private recordsDeleted: boolean | null = null;
@@ -77,28 +83,35 @@ class SessionEventsFeed {
   readonly snapshot = () => this.state;
 
   readonly retry = () => {
-    if (!this.following) return;
+    if (!this.reading) return;
     this.failures = 0;
     void this.sync();
   };
 
-  /* Starts reading and following, or stops both. The hook's effect calls it
-     with true and false in turn. */
-  follow(on: boolean): void {
-    this.following = on;
-    if (on) void this.sync();
-    else this.stop();
+  /* Starts reading, and following when `follow`. Without following it reads
+     only a history it hasn't loaded, once. The hook's effect calls start()
+     and stop() in turn. */
+  start(follow: boolean): void {
+    this.reading = true;
+    this.following = follow;
+    if (follow || !this.state.loaded) void this.sync();
   }
 
-  /* Drops the held history and, while following, reads it again from seq 0. */
+  stop(): void {
+    this.reading = false;
+    this.following = false;
+    this.halt();
+  }
+
+  /* Drops the held history and, while reading, reads it again from seq 0. */
   reload(): void {
-    this.stop();
+    this.halt();
     this.held.clear();
     this.cursor = 0;
     this.epoch = null;
     this.failures = 0;
     this.publish(UNREAD);
-    if (this.following) void this.sync();
+    if (this.reading) void this.sync();
   }
 
   /* Reloads when the row's flag turns true. The first value only records it. */
@@ -117,7 +130,8 @@ class SessionEventsFeed {
     return [...this.held.values()].sort((left, right) => left.seq - right.seq);
   }
 
-  private stop(): void {
+  /* Ends the read out, the stream and the read again after a failure. */
+  private halt(): void {
     clearTimeout(this.retryTimer);
     this.retryTimer = undefined;
     this.reads?.abort();
@@ -131,7 +145,7 @@ class SessionEventsFeed {
   }
 
   private async sync(): Promise<void> {
-    this.stop();
+    this.halt();
     const reads = new AbortController();
     this.reads = reads;
     try {
@@ -140,7 +154,7 @@ class SessionEventsFeed {
       this.reads = null;
       this.failures = 0;
       this.publish({ events: this.events(), loaded: true, error: false, unavailable: false, syncedAt: Date.now() });
-      this.openStream(epoch);
+      if (this.following) this.openStream(epoch);
     } catch {
       if (this.reads !== reads) return;
       this.reads = null;
@@ -201,13 +215,14 @@ class SessionEventsFeed {
     });
   }
 
-  /* Only a read or the stream fails, and stop() ends both, so this runs
-     only while following. */
+  /* Only a read or the stream fails, and halt() ends both, so this runs
+     only while reading. It reads again only while following. */
   private fail(): void {
     this.closeStream();
     /* A history the stream kept current was current until now. */
     const syncedAt = this.state.loaded && !this.state.error ? Date.now() : this.state.syncedAt;
     this.publish({ ...this.state, error: true, syncedAt });
+    if (!this.following) return;
     const wait = Math.min(SESSION_EVENTS_RETRY_MS * 2 ** this.failures, SESSION_EVENTS_RETRY_MAX_MS);
     this.failures += 1;
     this.retryTimer = setTimeout(() => {
@@ -224,16 +239,16 @@ export interface SessionEventsOptions {
   recordsDeleted: boolean;
 }
 
-/** `sessionId`'s chat history, read and followed while `active` and the app shows. */
+/** `sessionId`'s chat history, read while `active`, and followed while the app shows too. */
 export function useSessionEvents(sessionId: string, { active, recordsDeleted }: SessionEventsOptions): SessionEvents {
   const [feed, setFeed] = useState(() => new SessionEventsFeed(sessionId));
   if (feed.sessionId !== sessionId) setFeed(new SessionEventsFeed(sessionId));
-  const live = useAppVisible() && active;
+  const visible = useAppVisible();
   useEffect(() => {
-    if (!live) return;
-    feed.follow(true);
-    return () => feed.follow(false);
-  }, [feed, live]);
+    if (!active) return;
+    feed.start(visible);
+    return () => feed.stop();
+  }, [feed, active, visible]);
   useEffect(() => { feed.noteRecordsDeleted(recordsDeleted); }, [feed, recordsDeleted]);
   useEffect(() => onRecordsDelete(scope => {
     if (deletesSession(scope, feed.sessionId)) feed.reload();

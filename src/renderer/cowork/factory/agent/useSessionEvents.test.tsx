@@ -290,6 +290,45 @@ describe("a hosted agent's chat history", () => {
     expect(Source.last.closed).toBe(true);
   });
 
+  it("reads a Chat's history once while the app reads hidden, and follows it only once the app shows", async () => {
+    visibility.visible = false;
+    reply({ items: [prompt(1, 'One')], as_of_seq: 6, epoch: 2 });
+    const { result } = mount();
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    expect(requested()).toEqual([`${EVENTS}?after=0`]);
+    expect(result.current.events.map(event => event.seq)).toEqual([1]);
+    expect(Source.instances).toHaveLength(0);
+
+    reply({ items: [prompt(7, 'Two')], as_of_seq: 8, epoch: 2 });
+    act(() => setVisible(true));
+    await waitFor(() => expect(result.current.events.map(event => event.seq)).toEqual([1, 7]));
+    expect(requested()[1]).toBe(`${EVENTS}?after=6`);
+    expect(Source.last.url).toBe(`${STREAM}?after=2%3A8`);
+  });
+
+  it('reads again after a failed first read while the app reads hidden only on Retry, and follows once it shows', async () => {
+    vi.useFakeTimers();
+    visibility.visible = false;
+    reply(500);
+    const { result } = mount();
+    await settle();
+    expect(result.current).toMatchObject({ loaded: false, error: true });
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(requested()).toHaveLength(1);
+
+    reply({ items: [prompt(1, 'One')], as_of_seq: 1, epoch: 1 });
+    act(() => { result.current.retry(); });
+    await settle();
+    expect(result.current).toMatchObject({ loaded: true, error: false });
+    expect(Source.instances).toHaveLength(0);
+
+    reply({ items: [], as_of_seq: 1, epoch: 1 });
+    act(() => setVisible(true));
+    await settle();
+    expect(requested()).toEqual([`${EVENTS}?after=0`, `${EVENTS}?after=0`, `${EVENTS}?after=1`]);
+    expect(Source.last.url).toBe(`${STREAM}?after=1%3A1`);
+  });
+
   it('cancels a read that is still out when its Chat hides, and schedules no read while hidden', async () => {
     vi.useFakeTimers();
     reply('hang');
