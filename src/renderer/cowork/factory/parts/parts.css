@@ -231,7 +231,7 @@ body[data-skin="normal"][data-theme="dark"] {
    A list places each group bar and then its rows' container as siblings. The
    first group's bar has nothing before it, and a bar under a folded group sits
    on that group's own bottom line, so neither draws a top line. */
-.factory-group-bar[aria-expanded="true"] + * + .factory-group-bar {
+.factory-group-bar:is([aria-expanded="true"], [data-expanded="true"]) + * + .factory-group-bar {
   border-top: 1px solid var(--line);
 }
 /* Icon's scale has no 13px step, so the caret draws at 14 and the CSS sets
@@ -242,8 +242,14 @@ body[data-skin="normal"][data-theme="dark"] {
   flex: none;
   color: var(--ink-3);
 }
-.factory-group-bar[aria-expanded="false"] .factory-group-bar__caret {
+.factory-group-bar[aria-expanded="false"] .factory-group-bar__caret,
+.factory-group-bar__fold[aria-expanded="false"] .factory-group-bar__caret {
   transform: rotate(-90deg);
+}
+/* A group's icon in the dot's place, such as a project's folder. */
+.factory-group-bar__icon {
+  flex: none;
+  color: var(--ink-3);
 }
 .factory-group-bar__name {
   font-weight: 500;
@@ -255,6 +261,58 @@ body[data-skin="normal"][data-theme="dark"] {
 .factory-group-bar:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
+}
+/* A linked bar is no button itself: the caret folds, and the name and its
+   arrow open the link. The fold button's 4px of padding widens its target
+   without moving the caret's ink off the 22px edge. */
+.factory-group-bar--linked {
+  cursor: default;
+}
+.factory-group-bar__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.factory-group-bar__fold,
+.factory-group-bar__link {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  margin: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.factory-group-bar__fold {
+  margin: -4px;
+  padding: 4px;
+}
+.factory-group-bar__link {
+  flex: 0 1 auto;
+  gap: 5px;
+  min-width: 0;
+  padding: 0;
+}
+.factory-group-bar__arrow {
+  flex: none;
+  color: var(--factory-ink-idle);
+}
+.factory-group-bar__link:is(:hover, :focus-visible) .factory-group-bar__name {
+  text-decoration: underline;
+  text-decoration-color: var(--ink-3);
+  text-underline-offset: 3px;
+}
+.factory-group-bar__link:is(:hover, :focus-visible) .factory-group-bar__arrow {
+  color: var(--ink-2);
+}
+.factory-group-bar__fold:focus-visible,
+.factory-group-bar__link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 /* The dense row: no box, the first mark on the 22px edge. The row is 40px

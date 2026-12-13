@@ -1,5 +1,6 @@
 import { act, render, renderHook, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Folder } from 'lucide-react';
 import { describe, expect, it, vi } from 'vitest';
 import { GroupBar, useGroupFolds, type GroupBarProps } from './GroupBar';
 
@@ -38,6 +39,62 @@ describe('GroupBar', () => {
     render(bar({ onToggle }));
     await userEvent.click(screen.getByRole('button'));
     expect(onToggle).toHaveBeenCalledOnce();
+  });
+});
+
+describe('GroupBar with a link', () => {
+  function linked(props: Partial<GroupBarProps> = {}) {
+    return bar({ name: 'Fix login', shown: 2, total: 2, link: { onOpen: vi.fn(), label: 'Open the work item Fix login' }, ...props });
+  }
+
+  it('makes the name and its arrow one button that opens the target, apart from the caret', async () => {
+    const onToggle = vi.fn();
+    const onOpen = vi.fn();
+    render(linked({ onToggle, link: { onOpen, label: 'Open the work item Fix login' } }));
+    const open = screen.getByRole('button', { name: 'Open the work item Fix login' });
+    expect(open).toHaveTextContent('Fix login');
+    expect(open.querySelector('.factory-group-bar__arrow')).not.toBeNull();
+    await userEvent.click(open);
+    expect(onOpen).toHaveBeenCalledOnce();
+    expect(onToggle).not.toHaveBeenCalled();
+  });
+
+  it('folds only from the caret, which says whether the group is open and names the rows it holds', async () => {
+    const onToggle = vi.fn();
+    const onOpen = vi.fn();
+    const { rerender } = render(linked({ onToggle, link: { onOpen, label: 'Open the work item Fix login' } }));
+    const fold = screen.getByRole('button', { name: 'Fix login' });
+    expect(fold).toHaveAttribute('aria-expanded', 'true');
+    expect(fold).toHaveAttribute('aria-controls', 'needs-you-rows');
+    expect(fold).not.toHaveTextContent('Fix login');
+    await userEvent.click(fold);
+    expect(onToggle).toHaveBeenCalledOnce();
+    expect(onOpen).not.toHaveBeenCalled();
+    rerender(linked({ folded: true }));
+    expect(screen.getByRole('button', { name: 'Fix login' })).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('keeps the dot and the count beside the link', () => {
+    const { container } = render(linked({ shown: 1, total: 2 }));
+    expect(container.querySelector('.factory-dot')).toHaveAttribute('data-state', 'needs_you');
+    expect(screen.getByText('1 / 2')).toHaveClass('factory-group-bar__count');
+  });
+});
+
+describe('GroupBar leads', () => {
+  it('draws an icon in the dot\'s place, and the whole bar stays one fold button with no link', async () => {
+    const onToggle = vi.fn();
+    const { container } = render(bar({ icon: Folder, name: 'Auth', shown: 5, total: 5, onToggle }));
+    expect(container.querySelector('.factory-dot')).toBeNull();
+    expect(container.querySelector('.factory-group-bar__icon')).not.toBeNull();
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    await userEvent.click(screen.getByRole('button', { name: 'Auth 5' }));
+    expect(onToggle).toHaveBeenCalledOnce();
+  });
+
+  it('draws no dot without a state or an icon', () => {
+    const { container } = render(bar({ state: undefined }));
+    expect(container.querySelector('.factory-dot')).toBeNull();
   });
 });
 

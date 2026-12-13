@@ -12,14 +12,14 @@ export type {
   FilterMenuProps, FilterMenuState, FilterOption, FilterProperty, FilterSet, FlagFilterProperty, ValueFilterProperty,
 } from './FilterMenu';
 export { GroupBar, useGroupFolds } from './GroupBar';
-export type { GroupBarProps, GroupFolds } from './GroupBar';
+export type { GroupBarLink, GroupBarProps, GroupFolds } from './GroupBar';
 export { LibraryKindChip, WorkKindChip } from './KindChip';
 export { LIBRARY_KIND_ICONS, WORK_KIND_ICONS } from './kindIcons';
 export { PartTime } from './PartTime';
 export type { PartTimeKind, PartTimeProps } from './PartTime';
 export { SearchField } from './SearchField';
 export type { SearchFieldProps } from './SearchField';
-export { dotState, StateDot } from './StateDot';
+export { dotState, standingDot, StateDot } from './StateDot';
 export type { DotState, StateDotProps } from './StateDot';
 export { PillsRow, ViewPill } from './ViewPill';
 export type { PillsRowProps, ViewPillProps } from './ViewPill';
