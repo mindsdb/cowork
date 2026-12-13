@@ -793,11 +793,25 @@
       "due": "Due {value}",
       "dueToday": "Due today",
       "done": "Done {value}",
-      "failed": "Failed {value}"
+      "failed": "Failed {value}",
+      "dropped": "Dropped {value}",
+      "combined": "Combined {value}"
     },
     "group": {
       "count": "{shown} / {total}",
-      "countLabel": "{shown} of {total} shown"
+      "countLabel": "{shown} of {total} shown",
+      "total": "{total, number}"
+    },
+    "filter": {
+      "filter": "Filter",
+      "filters": "Filters",
+      "addFilter": "Add filter",
+      "clear": "Clear",
+      "is": "is",
+      "isAnyOf": "is any of",
+      "remove": "Remove filter: {property}",
+      "searchPlaceholder": "{property}…",
+      "noValues": "No matches"
     }
   },
   "stop": {

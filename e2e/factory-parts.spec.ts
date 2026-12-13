@@ -130,8 +130,10 @@ test('a group bar is 36px with its caret on the 22px edge, and its rows are 40px
   const left = (await box(bar)).x;
   expect((await box(bar)).height).toBe(36);
   expect(Math.abs(await inkLeft(bar.locator('svg')) - left - EDGE)).toBeLessThanOrEqual(0.5);
-  await expect(bar).toHaveAccessibleName(/Needs you\s*2 of 2 shown/);
-  await expect(bar.locator('.factory-group-bar__count')).toHaveText('2 / 2');
+  /* A bar that shows every row reads its total alone; one a filter cuts
+     reads "1 / 3", which a screen reader hears as words. */
+  await expect(bar).toHaveAccessibleName(/^Needs you\s*2$/);
+  await expect(bar.locator('.factory-group-bar__count')).toHaveText('2');
   const row = list.locator('.factory-row').first();
   expect((await box(row)).height).toBe(40);
   expect((await box(row.locator('.factory-dot'))).x - (await box(row)).x).toBe(EDGE);
@@ -140,6 +142,8 @@ test('a group bar is 36px with its caret on the 22px edge, and its rows are 40px
   /* One line between the groups, open or folded: a folded group's own bottom
      line is the line, so the next bar draws no top line on it. */
   const working = list.locator('.factory-group-bar').nth(1);
+  await expect(working).toHaveAccessibleName(/^Working\s*1 of 3 shown$/);
+  await expect(working.locator('.factory-group-bar__count')).toHaveText('1 / 3');
   expect(await style(working, 'border-top-width')).toBe('1px');
   await bar.click();
   await expect(bar).toHaveAttribute('aria-expanded', 'false');

@@ -74,7 +74,10 @@
     "needsYou": "Warten auf Sie",
     "inProgress": "In Bearbeitung",
     "idle": "Inaktiv",
-    "todos": "To-dos"
+    "todos": "To-dos",
+    "done": "Erledigt",
+    "dropped": "Verworfen",
+    "combined": "Zusammengeführt"
   },
   "tabs": {
     "open": "Offen",
@@ -93,9 +96,12 @@
     "idleSince": "Inaktiv seit {day}",
     "added": "hinzugefügt {day}",
     "due": "Fällig {date}",
-    "dueToday": "heute",
+    "dueToday": "Heute",
     "waitingInTerminal": "wartet seit {time} im Terminal",
-    "inTerminal": "Wartet im Terminal"
+    "inTerminal": "Wartet im Terminal",
+    "pr": "PR #{number}",
+    "prs": "{count} PRs",
+    "prsLabel": "{count, plural, one {PR {numbers}} other {PRs {numbers}}}"
   },
   "state": {
     "needsYouFor": "Braucht Sie · {time}",
@@ -286,8 +292,6 @@
     "barWithStep": "{step}. {states}"
   },
   "rules": {
-    "filter": "Regeln",
-    "none": "In dieser Liste gibt es keine Regeln zu prüfen.",
     "count": "{count, plural, one {# Regel zu prüfen} other {# Regeln zu prüfen}}",
     "heading": "{agent} möchte sich {count, plural, one {# Regel} other {# Regeln}} merken",
     "context": "aus Ihrer Eingabe · blockiert nichts",
@@ -446,5 +450,35 @@
         "other": "{agent} fragt Sie"
       }
     }
+  },
+  "filters": {
+    "kind": {
+      "label": "Art"
+    },
+    "step": {
+      "label": "Schritt"
+    },
+    "project": {
+      "label": "Projekt"
+    },
+    "priority": {
+      "label": "Priorität"
+    },
+    "due": {
+      "label": "Fällig",
+      "overdue": "Überfällig",
+      "today": "Heute",
+      "thisWeek": "Diese Woche",
+      "none": "Kein Fälligkeitsdatum"
+    },
+    "hasPr": {
+      "label": "Hat PR"
+    },
+    "rules": {
+      "label": "Zu prüfende Regeln"
+    },
+    "clear": "Filter löschen",
+    "noMatch": "Keine Arbeitselemente passen zu diesen Filtern.",
+    "hidden": "{count, plural, one {# Arbeitselement durch Filter ausgeblendet} other {# Arbeitselemente durch Filter ausgeblendet}}"
   }
 }

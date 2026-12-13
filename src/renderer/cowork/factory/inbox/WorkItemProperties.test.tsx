@@ -73,7 +73,7 @@ describe("the work item page's Properties card", () => {
     render(<WorkItemProperties item={workItem(4, { title: 'Fix login', priority: 1 })} />);
     await user.click(screen.getByRole('button', { name: 'Priority: Urgent' }));
     const items = await screen.findAllByRole('menuitemradio');
-    expect(items.map(item => item.textContent)).toEqual(['!Urgent1', 'High2', 'Medium3', 'Low4', '—No priority0']);
+    expect(items.map(item => item.textContent)).toEqual(['!Urgent1', 'High2', 'Medium3', 'Low4', '···No priority0']);
     expect(items.map(item => item.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false', 'false', 'false']);
     await user.click(screen.getByRole('menuitemradio', { name: /^High/ }));
     expect(patchWorkItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(4), { priority: 2 });

@@ -74,7 +74,10 @@
     "needsYou": "対応が必要",
     "inProgress": "進行中",
     "idle": "待機中",
-    "todos": "ToDo"
+    "todos": "ToDo",
+    "done": "完了",
+    "dropped": "破棄",
+    "combined": "統合済み"
   },
   "tabs": {
     "open": "未完了",
@@ -95,7 +98,10 @@
     "due": "期限: {date}",
     "dueToday": "今日",
     "waitingInTerminal": "ターミナルで{time}待機中",
-    "inTerminal": "ターミナルで待機中"
+    "inTerminal": "ターミナルで待機中",
+    "pr": "PR #{number}",
+    "prs": "PR {count} 件",
+    "prsLabel": "{count, plural, other {PR {numbers}}}"
   },
   "state": {
     "needsYouFor": "対応が必要 · {time}",
@@ -286,8 +292,6 @@
     "barWithStep": "{step}。{states}"
   },
   "rules": {
-    "filter": "ルール",
-    "none": "このリストに確認するルールはありません。",
     "count": "確認するルール {count, plural, other {#}} 件",
     "heading": "{agent} が {count, plural, other {#}} 件のルールを記憶しようとしています",
     "context": "入力内容に基づく提案 · 作業は続行できます",
@@ -446,5 +450,35 @@
         "other": "{agent} が確認しています"
       }
     }
+  },
+  "filters": {
+    "kind": {
+      "label": "種類"
+    },
+    "step": {
+      "label": "ステップ"
+    },
+    "project": {
+      "label": "プロジェクト"
+    },
+    "priority": {
+      "label": "優先度"
+    },
+    "due": {
+      "label": "期限",
+      "overdue": "期限切れ",
+      "today": "今日",
+      "thisWeek": "今週",
+      "none": "期限なし"
+    },
+    "hasPr": {
+      "label": "PR あり"
+    },
+    "rules": {
+      "label": "確認するルール"
+    },
+    "clear": "フィルターをクリア",
+    "noMatch": "このフィルターに一致する作業項目はありません。",
+    "hidden": "{count, plural, other {# 件の作業項目がフィルターで非表示}}"
   }
 }

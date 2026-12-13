@@ -74,7 +74,10 @@
     "needsYou": "Hanno bisogno di te",
     "inProgress": "In corso",
     "idle": "Inattivi",
-    "todos": "Da fare"
+    "todos": "Da fare",
+    "done": "Completato",
+    "dropped": "Scartato",
+    "combined": "Unito"
   },
   "tabs": {
     "open": "Aperti",
@@ -93,9 +96,12 @@
     "idleSince": "Inattivo da {day}",
     "added": "aggiunto {day}",
     "due": "Scadenza {date}",
-    "dueToday": "oggi",
+    "dueToday": "Oggi",
     "waitingInTerminal": "in attesa nel suo terminale da {time}",
-    "inTerminal": "In attesa nel suo terminale"
+    "inTerminal": "In attesa nel suo terminale",
+    "pr": "PR #{number}",
+    "prs": "{count} PR",
+    "prsLabel": "{count, plural, one {PR {numbers}} other {PR {numbers}}}"
   },
   "state": {
     "needsYouFor": "Ha bisogno di te · {time}",
@@ -286,8 +292,6 @@
     "barWithStep": "{step}. {states}"
   },
   "rules": {
-    "filter": "Regole",
-    "none": "Nessuna regola da esaminare in questo elenco.",
     "count": "{count, plural, one {# regola da esaminare} other {# regole da esaminare}}",
     "heading": "{agent} vuole ricordare {count, plural, one {# regola} other {# regole}}",
     "context": "da ciò che hai digitato · non blocca nulla",
@@ -446,5 +450,35 @@
         "other": "{agent} ti chiede"
       }
     }
+  },
+  "filters": {
+    "kind": {
+      "label": "Tipo"
+    },
+    "step": {
+      "label": "Passaggio"
+    },
+    "project": {
+      "label": "Progetto"
+    },
+    "priority": {
+      "label": "Priorità"
+    },
+    "due": {
+      "label": "Scadenza",
+      "overdue": "Scaduto",
+      "today": "Oggi",
+      "thisWeek": "Questa settimana",
+      "none": "Nessuna scadenza"
+    },
+    "hasPr": {
+      "label": "Ha una PR"
+    },
+    "rules": {
+      "label": "Regole da rivedere"
+    },
+    "clear": "Cancella filtri",
+    "noMatch": "Nessun elemento di lavoro corrisponde a questi filtri.",
+    "hidden": "{count, plural, one {# elemento di lavoro nascosto dai filtri} other {# elementi di lavoro nascosti dai filtri}}"
   }
 }
