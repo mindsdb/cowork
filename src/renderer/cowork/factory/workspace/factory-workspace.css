@@ -268,7 +268,7 @@ body[data-theme="dark"] .factory-workspace__bar[data-active="true"] {
   margin-left: 2px;
 }
 /* The "⋯" takes the bar's 26px button, as Back and Forward do. */
-.factory-workspace__view-menu .btn {
+.factory-workspace__view-menu .btn.icon.sm {
   width: 26px;
   height: 26px;
 }
