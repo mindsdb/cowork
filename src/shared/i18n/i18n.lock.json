@@ -114443,6 +114443,40 @@
       "text": "90477f49d88f"
     }
   },
+  "factory:agent.chatView.outline.title": {
+    "de": {
+      "from": "5f2e66e65397",
+      "text": "5f2e66e65397"
+    },
+    "es": {
+      "from": "5f2e66e65397",
+      "text": "5f2e66e65397"
+    },
+    "fr": {
+      "from": "5f2e66e65397",
+      "text": "5f2e66e65397"
+    },
+    "it": {
+      "from": "5f2e66e65397",
+      "text": "5c39123805ff"
+    },
+    "ja": {
+      "from": "5f2e66e65397",
+      "text": "1054ac7a441b"
+    },
+    "ko": {
+      "from": "5f2e66e65397",
+      "text": "69db7c2d6809"
+    },
+    "pt-BR": {
+      "from": "5f2e66e65397",
+      "text": "5f2e66e65397"
+    },
+    "zh-CN": {
+      "from": "5f2e66e65397",
+      "text": "4b47dbae97ba"
+    }
+  },
   "factory:agent.chatView.reconnecting": {
     "de": {
       "from": "e270c655c3f6",

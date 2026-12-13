@@ -33,12 +33,14 @@ import { agent, ask, snapshot, workItem } from '../cowork/factory/inbox/inboxFix
    as the rows of the agent page and the work item page, in full in the
    coordinator panel, short and long, at the narrowest width, for Review,
    after a restart and with input that didn't type, ?case=chat the agent's
-   Chat from recorded session events, with a quiet stream, and ?theme=dark
-   the dark pass. The factory-parts
+   Chat from recorded session events, with a quiet stream and a Prompts rail
+   too long to fit, and ?theme=dark the dark pass, in the Normal look the
+   boards draw. The factory-parts
    browser suite serves the same fixture at /agent.html
    (e2e/factory-parts/agent.tsx). */
 
 const params = new URLSearchParams(window.location.search);
+document.body.dataset.skin = 'normal';
 document.body.dataset.theme = params.get('theme') === 'dark' ? 'dark' : 'light';
 document.body.style.background = 'var(--bg)';
 document.documentElement.style.overflow = 'auto';
@@ -93,16 +95,49 @@ const EXTRA_FOLDER_STATES: readonly { id: string; label: string; folders: string
   })),
 ];
 /* The Chat's recorded session: a start line, steps with and without their
-   notes, a subagent's step, replies, a tray prompt, a compaction, and the
-   lines Cowork writes for mail and Stop's wrap-up. */
+   notes, a subagent's step, replies, a tray prompt, a compaction, the lines
+   Cowork writes for mail and Stop's wrap-up, and enough prompts after them
+   that the Prompts rail scrolls. Each event is a minute after the one before. */
 const chatCase = params.get('case') === 'chat';
-const CHAT_AT = '2026-12-12T14:02:00Z';
+const CHAT_AT = Date.parse('2026-12-12T14:02:00Z');
 function chatEvent(seq: number, kind: SessionEvent['kind'], data: Record<string, unknown>, partial_fields: string[] = []) {
-  return { seq, at: CHAT_AT, session_id: fixtureAgent.sessionId, harness: 'claude_code', source: 'hook', prompt_id: null, kind, data, partial_fields };
+  return { seq, at: new Date(CHAT_AT + seq * 60_000).toISOString(), session_id: fixtureAgent.sessionId, harness: 'claude_code',
+    source: 'hook', prompt_id: null, kind, data, partial_fields };
 }
 const tool = (seq: number, tool_name: string, input: unknown, output: string | null, extra: Record<string, unknown> = {}, partial: string[] = []) =>
   chatEvent(seq, 'tool.used', { tool_name, tool_use_id: `toolu_${seq}`, success: true, input, output, ...extra }, partial);
 const LONG_OUTPUT = Array.from({ length: 14 }, (_, line) => `PASS  test/billing/invoice-${line + 1}.test.ts`).join('\n');
+/* The later turns: a prompt, a step and a reply each. */
+const LATER_TURNS: readonly (readonly [prompt: string, tool: string, input: Record<string, string>, reply: string])[] = [
+  ['Where else does a total round before the invoice adds it up?', 'Grep', { pattern: 'toFixed', path: 'src/billing' },
+    'Only `taxLine()` rounds, at line 58, and it rounds the tax once per line too.'],
+  ['Show me every caller of lineTotal', 'Grep', { pattern: 'lineTotal(', path: 'src' },
+    'Three callers: the invoice total, the CSV export and the credit note.'],
+  ['Does the CSV export read the rounded line total or the raw one?', 'Read', { file_path: 'src/billing/csvExport.ts' },
+    'The rounded one, so the export and the invoice agree today.'],
+  ['Check how the ledger rounds, and say whether it matches', 'Read', { file_path: 'src/ledger/round.ts' },
+    'The ledger rounds half to even, once, at the posting.'],
+  ['Plan the fix: one rounding at the invoice total, half to even, and keep the export in step.', 'Read', { file_path: 'src/billing/invoice.ts' },
+    'Plan: keep raw line totals, round once in `invoiceTotal()`, and make the export read the raw values.'],
+  ['Which currencies in our list have no minor unit?', 'Grep', { pattern: 'minorUnits: 0', path: 'src/money' },
+    'JPY and KRW.'],
+  ['Add a test for a ten-line invoice in JPY', 'Edit', { file_path: 'test/billing/invoice.test.ts' },
+    'Added it. It fails on the old rounding and passes on the new one.'],
+  ['Run the billing tests again', 'Bash', { command: 'npm test -- billing' },
+    'All 15 billing tests pass.'],
+  ['Keep the old rounding behind a flag for one release', 'Edit', { file_path: 'src/billing/flags.ts' },
+    'The flag `legacyLineRounding` keeps the old path, off by default.'],
+  ['What happens to invoices we already sent with the old totals?', 'Grep', { pattern: 'reissue', path: 'src/billing' },
+    'Nothing changes for them: sent invoices keep their stored totals.'],
+  ['Note the change in the billing changelog', 'Edit', { file_path: 'docs/billing/CHANGELOG.md' },
+    'Noted under 4.2.'],
+  ['Does the credit note need its own test?', 'Read', { file_path: 'src/billing/creditNote.ts' },
+    'Yes: it calls `lineTotal()` directly, so I added a case for it.'],
+  ['Run the whole suite once', 'Bash', { command: 'npm test' },
+    'All 1,204 tests pass.'],
+  ['Write the plan up for my approval', 'Read', { file_path: 'src/billing/invoice.ts' },
+    'The plan is ready for your approval.'],
+];
 const CHAT_EVENTS = [
   chatEvent(1, 'conversation.started', { opened_by: 'startup' }),
   chatEvent(2, 'turn.started', { turn_index: 1, opened_by: 'start_line',
@@ -120,7 +155,16 @@ const CHAT_EVENTS = [
   chatEvent(11, 'compacted', { trigger: 'auto' }),
   chatEvent(12, 'turn.started', { turn_index: 3, opened_by: 'mail', prompt: 'Review: the rounding test needs a ten-line case.', spans: [] }),
   chatEvent(13, 'turn.ended', { turn_index: 3, reason: 'stop', reply: 'Added the ten-line case. All 14 billing tests pass.' }),
-  chatEvent(14, 'turn.started', { turn_index: 4, opened_by: 'wrap_up', prompt: null, spans: [] }),
+  ...LATER_TURNS.flatMap(([prompt, name, input, reply], index) => {
+    const seq = 14 + index * 3;
+    const turn = 4 + index;
+    return [
+      chatEvent(seq, 'turn.started', { turn_index: turn, opened_by: 'user', prompt, spans: [] }),
+      tool(seq + 1, name, input, null),
+      chatEvent(seq + 2, 'turn.ended', { turn_index: turn, reason: 'stop', reply }),
+    ];
+  }),
+  chatEvent(14 + LATER_TURNS.length * 3, 'turn.started', { turn_index: 4 + LATER_TURNS.length, opened_by: 'wrap_up', prompt: null, spans: [] }),
 ];
 const chatEventsRoute = /\/api\/v1\/factory\/sessions\/[^/]+\/events$/;
 if (chatCase) {

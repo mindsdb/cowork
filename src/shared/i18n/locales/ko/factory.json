@@ -800,6 +800,9 @@
       "terminalReply": "답변은 터미널에 표시됩니다",
       "compacted": "컨텍스트 압축됨",
       "newConversation": "새 대화",
+      "outline": {
+        "title": "프롬프트"
+      },
       "reply": "{agent}의 답변",
       "notes": {
         "outputCut": "이 출력의 처음 8KiB를 가린 상태로 표시합니다. 전체 출력은 터미널에 있습니다. 터미널에서 Ctrl+O를 누르세요.",

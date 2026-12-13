@@ -735,6 +735,9 @@
       "terminalReply": "回复显示在终端中",
       "compacted": "上下文已压缩",
       "newConversation": "新对话",
+      "outline": {
+        "title": "提示词"
+      },
       "reply": "{agent} 的回复",
       "notes": {
         "outputCut": "显示此输出的前 8 KiB，已脱敏。完整输出在终端中：在终端中按 Ctrl+O。",

@@ -735,6 +735,9 @@
       "terminalReply": "las respuestas aparecen en el terminal",
       "compacted": "Contexto compactado",
       "newConversation": "Nueva conversación",
+      "outline": {
+        "title": "Prompts"
+      },
       "reply": "Respuesta de {agent}",
       "notes": {
         "outputCut": "Se muestran los primeros 8 KiB de esta salida, con datos ocultos. La salida completa está en el terminal: pulsa Ctrl+O allí.",

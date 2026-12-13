@@ -9,6 +9,9 @@
  * here. A note under an item says what the Chat can't show, and its Open
  * Terminal link only selects the Terminal section: the Chat never types into
  * the agent's terminal.
+ *
+ * Once the history loads, the Prompts rail (ChatOutline.tsx) sits to the
+ * right of the transcript, with an entry per prompt.
  */
 import { useEffect, useMemo, type ReactNode } from 'react';
 import type { HostedHarness } from '../../../../shared/factory-contract';
@@ -28,6 +31,7 @@ import { useNow } from '../inbox/useNow';
 import { PartTime } from '../parts';
 import { StaleBar } from '../StaleBar';
 import { chatModel, type ChatItem, type ChatNote, type ChatStep, type CoworkLineKind } from './chatModel';
+import { ChatOutline } from './ChatOutline';
 import { useSessionEvents } from './useSessionEvents';
 import './hosted-chat.css';
 
@@ -112,9 +116,14 @@ function ChatEntry({ item, agentName, now, onOpenTerminal }: { item: ChatItem; a
   const notes = <Notes notes={item.notes} onOpenTerminal={onOpenTerminal} />;
   switch (item.kind) {
     case 'prompt':
+      /* The time, and the tray's mark, sit under the bubble rather than in
+         UserTurn's footer, which draws inside it. */
       return <div className="factory-chat__prompt" data-seq={item.seq}>
-        <UserTurn className="code-user-turn" content={item.text} turnId={`chat-${item.seq}`}
-          footer={item.tray ? <span className="factory-chat__tray">{t('agent.chatView.tray')}</span> : undefined} />
+        <UserTurn className="code-user-turn" content={item.text} turnId={`chat-${item.seq}`} />
+        <p className="factory-chat__prompt-foot">
+          {item.tray && <><span>{t('agent.chatView.tray')}</span> <span className="factory-chat__prompt-dot" aria-hidden="true">·</span> </>}
+          <span>{clockTime(item.at, i18n.language)}</span>
+        </p>
         {notes}
       </div>;
     case 'cowork_line':
@@ -165,16 +174,19 @@ function Placeholders() {
 export function HostedAgentChat({ sessionId, harness, agentName, watchLevel, recordsDeleted, active, onOpenTerminal }: HostedAgentChatProps) {
   const { t, i18n } = useTranslation('factory');
   const history = useSessionEvents(sessionId, { active, recordsDeleted });
-  const { items } = useMemo(() => chatModel(history.events, harness), [history.events, harness]);
+  const { items, outline } = useMemo(() => chatModel(history.events, harness), [history.events, harness]);
   const now = useNow();
   const stick = useStickToBottom();
-  const { follow } = stick;
+  const { follow, pause } = stick;
   const lastSeq = history.events.at(-1)?.seq ?? 0;
   useEffect(() => { follow(); }, [lastSeq, follow]);
   const degraded = degradedLine(t, harness, watchLevel);
   /* A failed read with history held keeps the history, as of its last sync. */
   const staleAt = history.error && history.loaded ? history.syncedAt : null;
   const empty = !items.some(item => item.kind !== 'conversation');
+  /* The rail shows with the loaded history only, and only once it holds a
+     prompt. A missing route reads as not loaded. */
+  const railShown = history.loaded && outline.length > 0;
   let body: ReactNode;
   if (history.unavailable) {
     body = <p className="factory-agent-tab__empty">{t('workspace.rowNotOnBuild', { label: t('agent.chat') })}</p>;
@@ -193,10 +205,13 @@ export function HostedAgentChat({ sessionId, harness, agentName, watchLevel, rec
     </ChatScroller>;
   }
   return <section className="factory-agent factory-hosted-chat code-page">
-    {(degraded || staleAt !== null) && <div className="factory-hosted-chat__notices chat-column">
-      {degraded && <p role="status" className="factory-hosted-chat__degraded">{degraded}</p>}
-      {staleAt !== null && <StaleBar>{t('agent.chatView.reconnecting', { time: clockTime(new Date(staleAt).toISOString(), i18n.language) })}</StaleBar>}
-    </div>}
-    {body}
+    <div className="factory-hosted-chat__main">
+      {(degraded || staleAt !== null) && <div className="factory-hosted-chat__notices chat-column">
+        {degraded && <p role="status" className="factory-hosted-chat__degraded">{degraded}</p>}
+        {staleAt !== null && <StaleBar>{t('agent.chatView.reconnecting', { time: clockTime(new Date(staleAt).toISOString(), i18n.language) })}</StaleBar>}
+      </div>}
+      {body}
+    </div>
+    {railShown && <ChatOutline outline={outline} scrollRef={stick.scrollRef} release={pause} />}
   </section>;
 }

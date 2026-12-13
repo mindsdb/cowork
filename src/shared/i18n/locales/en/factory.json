@@ -735,6 +735,9 @@
       "terminalReply": "replies show in the terminal",
       "compacted": "Context compacted",
       "newConversation": "New conversation",
+      "outline": {
+        "title": "Prompts"
+      },
       "reply": "{agent}’s reply",
       "notes": {
         "outputCut": "Showing the first 8 KiB of this output, redacted. The full output is in the Terminal: press Ctrl+O there.",

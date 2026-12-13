@@ -800,6 +800,9 @@
       "terminalReply": "返答はターミナルに表示されます",
       "compacted": "コンテキストを圧縮しました",
       "newConversation": "新しい会話",
+      "outline": {
+        "title": "プロンプト"
+      },
       "reply": "{agent}の返答",
       "notes": {
         "outputCut": "この出力の最初の8 KiBを、伏せ字にして表示しています。出力全体はターミナルにあります。ターミナルでCtrl+Oを押してください。",

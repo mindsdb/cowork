@@ -735,6 +735,9 @@
       "terminalReply": "Antworten erscheinen im Terminal",
       "compacted": "Kontext komprimiert",
       "newConversation": "Neue Unterhaltung",
+      "outline": {
+        "title": "Prompts"
+      },
       "reply": "Antwort von {agent}",
       "notes": {
         "outputCut": "Angezeigt werden die ersten 8 KiB dieser Ausgabe, geschwärzt. Die vollständige Ausgabe steht im Terminal: Drücken Sie dort Strg+O.",

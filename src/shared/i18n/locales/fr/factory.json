@@ -735,6 +735,9 @@
       "terminalReply": "les réponses s’affichent dans le terminal",
       "compacted": "Contexte compacté",
       "newConversation": "Nouvelle conversation",
+      "outline": {
+        "title": "Prompts"
+      },
       "reply": "Réponse de {agent}",
       "notes": {
         "outputCut": "Affichage des 8 premiers Kio de cette sortie, caviardés. La sortie complète est dans le terminal : appuyez sur Ctrl+O là-bas.",

@@ -1,6 +1,9 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fakeScrollBox, type FakeScrollBox } from '../../../../../tests/helpers/scrollBox';
 import type { SessionEvent, SessionEventCutField, ToolUsedData, TurnStartedData } from '../../../../shared/factory-contract';
 import { factoryLaunch } from '../../../platform/host';
 
@@ -84,7 +87,7 @@ describe("a hosted agent's Chat", () => {
   it('keeps the history it holds through a failed read, with the time it was last current', () => {
     history({ error: true, syncedAt: Date.parse(AT), events: [started(1, { prompt: 'Fix the flake' })] });
     render(<HostedAgentChat {...props} />);
-    expect(screen.getByText('Fix the flake')).toBeVisible();
+    expect(within(screen.getByRole('log')).getByText('Fix the flake')).toBeVisible();
     expect(screen.getByRole('status')).toHaveTextContent(/^Reconnecting… this chat as of \d{1,2}:04/);
     expect(screen.queryByRole('alert')).toBeNull();
   });
@@ -186,7 +189,7 @@ describe("a hosted agent's Chat", () => {
     render(<HostedAgentChat {...props} harness={harness} watchLevel={watchLevel} />);
     const degraded = screen.getByText(line);
     expect(degraded).toBeVisible();
-    expect(degraded.compareDocumentPosition(screen.getByText('Still here')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(degraded.compareDocumentPosition(within(screen.getByRole('log')).getByText('Still here')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it.each([
@@ -195,5 +198,247 @@ describe("a hosted agent's Chat", () => {
     history({ events: [] });
     render(<HostedAgentChat {...props} harness={harness} watchLevel={watchLevel} />);
     expect(screen.queryByText(/chat view unavailable|chat view and cost unavailable/)).toBeNull();
+  });
+});
+
+/* An event at 15:<minute> UTC; the tests run in UTC. */
+function atMinute(event: SessionEvent, minute: number): SessionEvent {
+  return { ...event, at: `2026-12-12T15:${String(minute).padStart(2, '0')}:00Z` };
+}
+
+const TRAY_SPAN: TurnStartedData['spans'] = [{ start: 0, end: 33, origin: 'tray_fence' }];
+
+/* Four prompts (seqs 1, 7, 8 and 10) among a step, replies, and the three
+   turns that open without the user's prompt: Stop's wrap-up, a turn seen
+   without its prompt, and mail. */
+const OUTLINE_EVENTS: readonly SessionEvent[] = [
+  atMinute(started(1, { prompt: 'Fix the flaky login test\nIt fails on CI only.' }), 1),
+  atMinute(tool(2, { tool_name: 'Read', input: { file_path: 'src/login.ts' } }), 2),
+  atMinute(ended(3, 'It races the cookie write.'), 3),
+  atMinute(started(4, { opened_by: 'wrap_up', prompt: 'Write your resume card, then stop.' }), 4),
+  atMinute(started(5, { opened_by: 'user', prompt: null }), 5),
+  atMinute(started(6, { opened_by: 'mail', prompt: 'Review asks: does it cover CI?' }), 6),
+  atMinute(started(7, { prompt: '\n  Run the tests again  \n' }), 7),
+  atMinute(started(8, { prompt: 'Look at these notes from the tray', spans: TRAY_SPAN }), 8),
+  atMinute(ended(9, 'All pass.'), 9),
+  atMinute(started(10, { prompt: 'Write it up' }), 10),
+  atMinute(ended(11, 'Written.'), 11),
+];
+
+const rail = () => screen.getByRole('navigation', { name: 'Prompts' });
+const entries = () => within(rail()).getAllByRole('button');
+const marked = () => entries().filter(entry => entry.getAttribute('aria-current') === 'location')
+  .map(entry => entry.querySelector('.factory-chat-outline__line')?.textContent);
+
+describe("a hosted agent's Prompts rail", () => {
+  it('lists each prompt once, in seq order, with its first line and its time, and no Cowork line', () => {
+    history({ events: OUTLINE_EVENTS });
+    render(<HostedAgentChat {...props} />);
+    expect(within(rail()).getByRole('heading', { name: 'Prompts' })).toBeVisible();
+    expect(entries().map(entry => [
+      entry.querySelector('.factory-chat-outline__line')?.textContent,
+      entry.querySelector('.factory-chat-outline__time')?.textContent,
+    ])).toEqual([
+      ['Fix the flaky login test', expect.stringMatching(/^3:01\sPM$/)],
+      ['Run the tests again', expect.stringMatching(/^3:07\sPM$/)],
+      ['Look at these notes from the tray', expect.stringMatching(/^3:08\sPM$/)],
+      ['Write it up', expect.stringMatching(/^3:10\sPM$/)],
+    ]);
+    /* The line and the time read as two words in the entry's name. */
+    expect(entries()[1]).toHaveAccessibleName(/^Run the tests again 3:07\sPM$/);
+    /* Wrap-up, prompt-less and mail turns show in the Chat, never in the rail. */
+    expect(screen.getByText('Review asks: does it cover CI?')).toBeVisible();
+    expect(rail()).not.toHaveTextContent(/resume card|Review asks|without its prompt|Mail/);
+  });
+
+  it('cuts an entry’s line with an ellipsis on one line, and scrolls on its own', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/renderer/cowork/factory/agent/hosted-chat.css'), 'utf8');
+    const rule = (selector: string) => new RegExp(`(^|\\n)${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`).exec(css)?.[2] ?? '';
+    const line = rule('.factory-chat-outline__line');
+    expect(line).toMatch(/white-space: nowrap/);
+    expect(line).toMatch(/overflow: hidden/);
+    expect(line).toMatch(/text-overflow: ellipsis/);
+    expect(line).toMatch(/min-width: 0/);
+    expect(rule('.factory-chat-outline')).toMatch(/overflow-y: auto/);
+    /* A click must leave no caret in the line, which would drop its ellipsis. */
+    expect(rule('.factory-chat-outline')).toMatch(/(^|\s)user-select: none/);
+  });
+
+  /* The view hides the rail on its own state, whatever the feed holds. */
+  it.each([
+    ['while its first read runs', { loaded: false }],
+    ['when its first read failed', { loaded: false, error: true }],
+    ['when the route is missing', { loaded: false, unavailable: true }],
+  ] as const)('shows no rail %s', (_, state) => {
+    history({ ...state, events: OUTLINE_EVENTS });
+    render(<HostedAgentChat {...props} />);
+    expect(screen.queryByRole('navigation', { name: 'Prompts' })).toBeNull();
+  });
+
+  it.each([
+    ['an empty session', [{ ...envelope(1), kind: 'conversation.started', data: { opened_by: 'startup' } } as SessionEvent]],
+    ['a session with no prompt', OUTLINE_EVENTS.filter(event => [2, 3, 4, 5, 6].includes(event.seq))],
+  ] as const)('shows no rail for %s', (_, events) => {
+    history({ events });
+    render(<HostedAgentChat {...props} />);
+    expect(screen.getByRole('log')).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Prompts' })).toBeNull();
+  });
+
+  it('keeps the rail through a failed read with the history held', () => {
+    history({ error: true, events: OUTLINE_EVENTS });
+    render(<HostedAgentChat {...props} />);
+    expect(screen.getByText(/^Reconnecting/)).toBeVisible();
+    expect(entries()).toHaveLength(4);
+  });
+
+  it("shows each prompt's time under its bubble, after the tray's mark for a tray prompt", () => {
+    history({ events: [atMinute(started(1, { prompt: 'Typed here' }), 1), atMinute(started(2, { prompt: 'From my notes', spans: TRAY_SPAN }), 33)] });
+    const view = render(<HostedAgentChat {...props} />);
+    const foot = (seq: number) => view.container.querySelector(`[data-seq="${seq}"] .factory-chat__prompt-foot`) as HTMLElement;
+    expect(foot(1)).toHaveTextContent(/^3:01\sPM$/);
+    expect(foot(2)).toHaveTextContent(/^From the Library tray · 3:33\sPM$/);
+    expect(within(foot(2)).getByText('·')).toHaveAttribute('aria-hidden', 'true');
+    /* Under the bubble, not inside it. */
+    for (const seq of [1, 2]) {
+      expect(foot(seq).previousElementSibling).toHaveClass('user-turn');
+      expect(view.container.querySelector(`[data-seq="${seq}"] .user-turn-bubble`)).not.toHaveTextContent(/PM|Library tray/);
+    }
+  });
+
+  describe('beside a scrolling Chat', () => {
+    /* happy-dom lays nothing out. The Chat's scroller and the rail each hold
+       2,000px in a 600px view with their tops at 0; each prompt is 40px tall
+       at its offset in the transcript, and the rail's entries sit 400px apart,
+       each less its box's scrollTop. At the end the Chat is scrolled 1,400px.
+       `grown` pushes the prompts after the first down, as a step above them
+       opening would. */
+    const PROMPT_TOPS: Readonly<Record<number, number>> = { 1: 100, 7: 900, 8: 1300, 10: 1800 };
+    let grown = 0;
+    let fake: FakeScrollBox;
+    beforeEach(() => {
+      grown = 0;
+      fake = fakeScrollBox(el => el.matches('.chat-scroller__box, .factory-chat-outline'));
+      fake.height = 2000;
+      fake.client = 600;
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function rect(this: HTMLElement) {
+        let top = 0;
+        if (this.matches('.factory-chat__prompt')) {
+          const seq = Number(this.dataset.seq);
+          top = PROMPT_TOPS[seq] + (seq > 1 ? grown : 0) - (this.closest<HTMLElement>('.chat-scroller__box')?.scrollTop ?? 0);
+        } else if (this.matches('.factory-chat-outline__entry')) {
+          const nav = this.closest<HTMLElement>('.factory-chat-outline')!;
+          top = [...nav.querySelectorAll('.factory-chat-outline__entry')].indexOf(this) * 400 - nav.scrollTop;
+        }
+        const height = this.matches('.chat-scroller__box, .factory-chat-outline') ? 600 : 40;
+        return { top, bottom: top + height, left: 0, right: 0, width: 0, height, x: 0, y: top, toJSON: () => ({}) } as DOMRect;
+      });
+    });
+    afterEach(() => {
+      vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockRestore();
+      vi.unstubAllGlobals();
+      fake.restore();
+    });
+
+    const scroller = () => screen.getByRole('log');
+    const scrollChatTo = (top: number) => act(() => fake.scrollReaderTo(scroller(), top));
+
+    it('marks the turn in view as the Chat scrolls: the prompt at or above its top, and none before the first', () => {
+      history({ events: OUTLINE_EVENTS });
+      render(<HostedAgentChat {...props} />);
+      for (const [top, turn] of [
+        [0, []],
+        [100, ['Fix the flaky login test']],
+        [500, ['Fix the flaky login test']],
+        [900, ['Run the tests again']],
+        [1100, ['Run the tests again']],
+        [1300, ['Look at these notes from the tray']],
+        [60, []],
+      ] as const) {
+        scrollChatTo(top);
+        expect(marked(), `scrolled to ${top}px`).toEqual(turn);
+      }
+    });
+
+    it('marks the turn in view as soon as the rail appears, with no scroll after it', () => {
+      const prompts = new Set([1, 7, 8, 10]);
+      history({ events: OUTLINE_EVENTS.filter(event => !prompts.has(event.seq)) });
+      const view = render(<HostedAgentChat {...props} />);
+      scrollChatTo(1100);
+      expect(screen.queryByRole('navigation', { name: 'Prompts' })).toBeNull();
+      history({ events: OUTLINE_EVENTS });
+      view.rerender(<HostedAgentChat {...props} />);
+      expect(marked()).toEqual(['Run the tests again']);
+    });
+
+    it('marks the turn in view again when the transcript moves without a scroll', async () => {
+      const observers: { callback: ResizeObserverCallback; targets: Element[] }[] = [];
+      vi.stubGlobal('ResizeObserver', class {
+        private readonly targets: Element[] = [];
+        constructor(callback: ResizeObserverCallback) { observers.push({ callback, targets: this.targets }); }
+        observe(target: Element) { this.targets.push(target); }
+        unobserve() {}
+        disconnect() { this.targets.length = 0; }
+      });
+      history({ events: OUTLINE_EVENTS });
+      render(<HostedAgentChat {...props} />);
+      scrollChatTo(900);
+      expect(marked()).toEqual(['Run the tests again']);
+      /* A step above opens, and the later prompts move 200px down. */
+      grown = 200;
+      const content = scroller().firstElementChild!;
+      await act(async () => {
+        for (const { callback, targets } of observers) if (targets.includes(content)) callback([], {} as ResizeObserver);
+        await new Promise(resolve => requestAnimationFrame(resolve));
+      });
+      expect(marked()).toEqual(['Fix the flaky login test']);
+    });
+
+    it('scrolls Chat so a clicked prompt sits at the top, keeps focus on the entry, and stops following the end', async () => {
+      history({ events: OUTLINE_EVENTS });
+      const view = render(<HostedAgentChat {...props} />);
+      /* The Chat opens at its end, following it. */
+      expect(scroller().scrollTop).toBe(1400);
+      const entry = within(rail()).getByRole('button', { name: /^Run the tests again/ });
+      await userEvent.click(entry);
+      expect(scroller().scrollTop).toBe(900);
+      expect(view.container.querySelector('[data-seq="7"]')!.getBoundingClientRect().top).toBe(0);
+      expect(entry).toHaveAttribute('aria-current', 'location');
+      expect(entry).toHaveFocus();
+      expect(write).not.toHaveBeenCalled();
+      /* A new event, before the scroll lands, leaves the prompt at the top. */
+      history({ events: [...OUTLINE_EVENTS, atMinute(tool(12, { input: { command: 'npm test' } }), 12)] });
+      view.rerender(<HostedAgentChat {...props} />);
+      expect(scroller().scrollTop).toBe(900);
+    });
+
+    it('keeps a clicked prompt marked while the end of the Chat holds it below the top, until the reader scrolls', async () => {
+      history({ events: OUTLINE_EVENTS });
+      render(<HostedAgentChat {...props} />);
+      await userEvent.click(within(rail()).getByRole('button', { name: /^Write it up/ }));
+      expect(scroller().scrollTop).toBe(1400);
+      expect(marked()).toEqual(['Write it up']);
+      /* A later read at the same place, as after a resize, keeps it. */
+      scrollChatTo(1400);
+      expect(marked()).toEqual(['Write it up']);
+      scrollChatTo(1300);
+      expect(marked()).toEqual(['Look at these notes from the tray']);
+      /* Back at the end, the turn in view is the one at its top again. */
+      scrollChatTo(1400);
+      expect(marked()).toEqual(['Look at these notes from the tray']);
+    });
+
+    it('scrolls the rail on its own to keep the marked entry in sight', () => {
+      history({ events: OUTLINE_EVENTS });
+      render(<HostedAgentChat {...props} />);
+      const nav = rail();
+      scrollChatTo(1400);
+      expect(marked()).toEqual(['Look at these notes from the tray']);
+      /* The third entry, 800px down the rail, ends 240px past its 600px view. */
+      expect(nav.scrollTop).toBe(240);
+      scrollChatTo(100);
+      expect(marked()).toEqual(['Fix the flaky login test']);
+      expect(nav.scrollTop).toBe(0);
+    });
   });
 });
