@@ -1,35 +1,50 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { patchWorkItem } from '../workItems';
-import { workItem, workItemUuid } from './inboxFixtures';
-import { WorkItemChips } from './WorkItemChips';
+import { NOW, workItem, workItemUuid } from './inboxFixtures';
+import { WorkItemProperties } from './WorkItemProperties';
 
 vi.mock('../workItems', () => ({ patchWorkItem: vi.fn() }));
-afterEach(() => vi.resetAllMocks());
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.resetAllMocks();
+});
 
-describe("the work item page's chip row", () => {
-  it('shows the priority with its mark, the due date, and the kind of work and project as one line', () => {
-    render(<WorkItemChips item={workItem(4, { priority: 1, due: '2026-12-11', work_kind: 'feature' })} projectName="general" />);
-    const priority = screen.getByRole('button', { name: 'Urgent' });
+describe("the work item page's Properties card", () => {
+  it('shows its rows in order, with the priority mark, the due day, the kind and project, and None yet for what is missing', () => {
+    const { container } = render(<WorkItemProperties item={workItem(4, { priority: 1, due: '2026-12-11', work_kind: 'feature',
+      branch: 'feat/add-retry-sync-job', sources: [{ provider: 'linear', ref: 'NW-128', url: 'https://linear.app/northwind/issue/NW-128' }] })}
+      projectName="general" />);
+    expect(Array.from(container.querySelectorAll('dt'), term => term.textContent))
+      .toEqual(['Priority', 'Due', 'Kind', 'Mode', 'Branch', 'PR', 'Ticket', 'Created']);
+    const priority = screen.getByRole('button', { name: 'Priority: Urgent' });
     expect(priority.querySelector('.factory-work-priority')).toHaveAttribute('data-priority', '1');
-    expect(screen.getByRole('button', { name: 'Due Dec 11' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Due: Dec 11' })).toBeVisible();
     expect(screen.getByText('Feature · general')).toBeVisible();
+    expect(screen.getByText('Manual')).toBeVisible();
+    expect(screen.getByText('feat/add-retry-sync-job').tagName).toBe('CODE');
+    expect(screen.getByText('None yet')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'NW-128' })).toBeVisible();
   });
 
-  it('keeps both chips as editors with their empty words, and shows the project alone with no kind of work', () => {
-    render(<WorkItemChips item={workItem(4, { priority: 0, due: null, work_kind: null })} projectName="general" />);
-    const priority = screen.getByRole('button', { name: 'No priority' });
+  it('keeps Priority and Due as editors with their empty words, and shows the project alone with no kind of work', () => {
+    render(<WorkItemProperties item={workItem(4, { priority: 0, due: null, work_kind: null })} projectName="general" />);
+    const priority = screen.getByRole('button', { name: 'Priority: No priority' });
     expect(priority.querySelector('.factory-work-priority')).toHaveAttribute('data-priority', '0');
-    expect(screen.getByRole('button', { name: 'Set due date' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Due: Set due date' })).toBeVisible();
     expect(screen.getByText('general')).toBeVisible();
   });
 
-  it("sets this work item's priority from the chip's menu, and retries a failed write", async () => {
+  it("sets this work item's priority from its menu, and retries a failed write", async () => {
     const user = userEvent.setup();
     vi.mocked(patchWorkItem).mockRejectedValueOnce(new Error('Failed to save'));
-    render(<WorkItemChips item={workItem(4, { title: 'Fix login', priority: 1 })} />);
-    await user.click(screen.getByRole('button', { name: 'Urgent' }));
+    render(<WorkItemProperties item={workItem(4, { title: 'Fix login', priority: 1 })} />);
+    await user.click(screen.getByRole('button', { name: 'Priority: Urgent' }));
     const items = await screen.findAllByRole('menuitemradio');
     expect(items.map(item => item.textContent)).toEqual(['!Urgent1', 'High2', 'Medium3', 'Low4', '—No priority0']);
     expect(items.map(item => item.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false', 'false', 'false']);
@@ -43,10 +58,10 @@ describe("the work item page's chip row", () => {
 
   it("picks a level with its digit while the Priority menu is open, and only then", async () => {
     const user = userEvent.setup();
-    render(<WorkItemChips item={workItem(4, { priority: 1 })} />);
+    render(<WorkItemProperties item={workItem(4, { priority: 1 })} />);
     await user.keyboard('3');
     expect(patchWorkItem).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: 'Urgent' }));
+    await user.click(screen.getByRole('button', { name: 'Priority: Urgent' }));
     await screen.findAllByRole('menuitemradio');
     await user.keyboard('{Meta>}1{/Meta}');
     expect(patchWorkItem).not.toHaveBeenCalled();
@@ -57,18 +72,18 @@ describe("the work item page's chip row", () => {
     expect(patchWorkItem).toHaveBeenCalledOnce();
   });
 
-  it("sets and clears this work item's due date from the chip", async () => {
+  it("sets and clears this work item's due date from its row", async () => {
     const user = userEvent.setup();
-    const { rerender } = render(<WorkItemChips item={workItem(4, { due: null })} />);
-    await user.click(screen.getByRole('button', { name: 'Set due date' }));
+    const { rerender } = render(<WorkItemProperties item={workItem(4, { due: null })} />);
+    await user.click(screen.getByRole('button', { name: 'Due: Set due date' }));
     expect(screen.queryByRole('button', { name: 'Clear due date' })).toBeNull();
     const field = screen.getByLabelText('Due');
     await user.type(field, '2026-12-18');
     await user.click(screen.getByRole('button', { name: 'Apply' }));
     expect(patchWorkItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(4), { due: '2026-12-18' });
     expect(screen.queryByLabelText('Due')).toBeNull();
-    rerender(<WorkItemChips item={workItem(4, { due: '2026-12-18' })} />);
-    await user.click(screen.getByRole('button', { name: 'Due Dec 18' }));
+    rerender(<WorkItemProperties item={workItem(4, { due: '2026-12-18' })} />);
+    await user.click(screen.getByRole('button', { name: 'Due: Dec 18' }));
     expect(screen.getByLabelText('Due')).toHaveValue('2026-12-18');
     await user.click(screen.getByRole('button', { name: 'Clear due date' }));
     expect(patchWorkItem).toHaveBeenLastCalledWith(workItemUuid(4), { due: null });

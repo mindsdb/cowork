@@ -69,7 +69,7 @@ export function dueDayLabel(t: Translate, due: string, now: number, locale: stri
 
 /* A step an agent reported that the catalog doesn't name yet, as words:
    "find_cause" reads "Find cause". */
-function stepWords(step: string): string {
+export function stepWords(step: string): string {
   return step.charAt(0).toUpperCase() + step.slice(1).replaceAll('_', ' ');
 }
 

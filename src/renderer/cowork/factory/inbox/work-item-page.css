@@ -1,0 +1,611 @@
+/* A work item's page in Linear's layout (WI-Linear-a4 and
+   WI-Linear-a-Activity on the Factory canvas): the main column with its
+   title row, view pills and body, and the right panel's cards. Every color is
+   a Cowork theme token or a Factory part token (parts/parts.css). Every left
+   edge in the main column sits on its 22px gutter. */
+
+.factory-wi {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+}
+.factory-wi__col {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* The title row: the title, then the ticket and the agent count in the
+   muted ink, then the state once, with its dot. */
+.factory-wi-title {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px 22px 4px;
+}
+.factory-wi-title--editing {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+.factory-wi-title__heading {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.factory-wi-title__name {
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-overflow: ellipsis;
+  cursor: text;
+}
+.factory-wi-title__name:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.factory-wi-title__meta {
+  flex: none;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.factory-wi-title__state {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.factory-wi-title__state[data-standing="needs_you"] {
+  color: var(--warning-text);
+}
+.factory-wi-title__hint {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+/* The panel toggle at the pills row's end. */
+.factory-wi-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.factory-wi-toggle[aria-pressed="true"] {
+  background: var(--surface-3);
+  color: var(--ink);
+}
+.factory-wi-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The main column's body under the pills: 18px down from the row's line. */
+.factory-wi__main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 18px 22px;
+  border-top: 1px solid var(--line);
+  outline: none;
+}
+
+/* The agents run edge to edge, under their group bars. */
+.factory-wi-agents {
+  display: flex;
+  flex-direction: column;
+  margin: 0 -22px;
+}
+.factory-wi-agent,
+.factory-wi-finding {
+  cursor: pointer;
+}
+.factory-wi-agent:hover,
+.factory-wi-finding:hover {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+.factory-wi-agent:focus-visible,
+.factory-wi-finding:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+/* A finding sits under its writer, on a tree line from the writer's dot. */
+.factory-wi-finding {
+  position: relative;
+  padding-left: 48px;
+}
+.factory-wi-finding::before {
+  content: "";
+  position: absolute;
+  top: -6px;
+  left: 25px;
+  width: 13px;
+  height: 26px;
+  border-bottom: 1px solid var(--line-2);
+  border-left: 1px solid var(--line-2);
+  border-bottom-left-radius: 6px;
+}
+.factory-wi-finding__icon {
+  flex: none;
+  color: var(--ink-3);
+}
+.factory-wi-finding__title {
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+
+.factory-wi-empty {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: 13px;
+}
+
+/* The right panel: 440px of cards on the panel surface. */
+.factory-wi__panel {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 6px;
+  width: 440px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 12px;
+  border-left: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 55%, var(--bg));
+}
+.factory-wi-card {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 12px 9px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.factory-wi-card__head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+}
+.factory-wi-card__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  margin-left: -6px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.factory-wi-card__toggle b {
+  font-weight: 600;
+}
+.factory-wi-card__caret {
+  color: var(--ink-3);
+  transition: transform 120ms ease;
+}
+.factory-wi-card__toggle[aria-expanded="false"] .factory-wi-card__caret {
+  transform: rotate(-90deg);
+}
+.factory-wi-card__toggle:focus-visible,
+.factory-wi-card__action:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.factory-wi-card__action {
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--factory-ultracode-ink);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.factory-wi-card__body {
+  min-width: 0;
+}
+
+/* Properties: a 78px label column and 24px rows. */
+.factory-wi-props {
+  display: grid;
+  grid-template-columns: 78px 1fr;
+  column-gap: 10px;
+  row-gap: 1px;
+  align-items: center;
+  margin: 0;
+  font-size: 12.5px;
+}
+.factory-wi-props dt {
+  display: flex;
+  align-items: center;
+  height: 24px;
+  color: var(--ink-3);
+}
+.factory-wi-props dd {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: 24px;
+  margin: 0;
+  color: var(--ink);
+}
+.factory-wi-props__none {
+  color: var(--factory-ink-idle) !important;
+}
+.factory-wi-props__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.factory-wi-props code {
+  color: var(--ink-2);
+  font: 12px ui-monospace, Menlo, monospace;
+}
+.factory-wi-props__icon {
+  flex: none;
+  color: var(--ink-3);
+}
+.factory-wi-props__edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 22px;
+  margin-left: -4px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.factory-wi-props__edit:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.factory-wi-props__edit:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.factory-wi-props__form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+.factory-wi-link {
+  color: inherit;
+  text-decoration: none;
+}
+.factory-wi-link:hover,
+.factory-wi-link:focus-visible {
+  text-decoration: underline;
+}
+
+/* Steps: a diamond per agent of the flow, filled green when done and half
+   amber while it waits on the user. */
+.factory-wi-steps {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.factory-wi-step {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 24px;
+  color: var(--ink);
+  font-size: 13px;
+}
+.factory-wi-step__mark {
+  width: 9px;
+  height: 9px;
+  flex: none;
+  margin: 0 2px;
+  border: 1.5px solid var(--factory-ink-idle);
+  border-radius: 2px;
+  transform: rotate(45deg);
+}
+.factory-wi-step[data-state="done"] .factory-wi-step__mark {
+  border-color: var(--ok);
+  background: var(--ok);
+}
+.factory-wi-step[data-state="waiting"] .factory-wi-step__mark {
+  border-color: var(--warning);
+  background: linear-gradient(135deg, var(--warning) 50%, transparent 50%);
+}
+.factory-wi-step[data-state="current"] .factory-wi-step__mark {
+  border-color: var(--accent);
+  background: linear-gradient(135deg, var(--accent) 50%, transparent 50%);
+}
+.factory-wi-step__state {
+  margin-left: auto;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.factory-wi-step[data-state="waiting"] .factory-wi-step__state {
+  color: var(--warning-text);
+}
+
+/* Time and cost: the head line with its two keys, then a row per agent. */
+.factory-wi-cost__head {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  height: 25px;
+  padding-bottom: 2px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.factory-wi-cost__head span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.factory-wi-cost__head b {
+  margin-left: 2px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+}
+.factory-wi-cost__key {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+.factory-wi-cost__key--work { background: var(--accent); }
+.factory-wi-cost__key--cost { background: var(--warning); }
+.factory-wi-cost__rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.factory-wi-cost__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 24px;
+  color: var(--ink);
+  font-size: 12.5px;
+}
+.factory-wi-cost__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.factory-wi-cost__usd {
+  width: 44px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.factory-wi-cost__share {
+  width: 34px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.factory-wi-cost__none {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+/* Activity: entries with an icon each; in the view, each icon sits in a
+   ring on one timeline line, under day headings. */
+.factory-wi-activity {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.factory-wi-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.factory-wi-filter {
+  height: 24px;
+  padding: 0 10px;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.factory-wi-filter[aria-pressed="true"] {
+  border-color: var(--line-2);
+  background: var(--surface-3);
+  color: var(--ink);
+}
+.factory-wi-filter:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.factory-wi-days {
+  display: flex;
+  flex-direction: column;
+}
+.factory-wi-days > section + section {
+  margin-top: 10px;
+}
+.factory-wi-day {
+  margin: 0 0 6px;
+  padding: 4px 0 6px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 600;
+}
+.factory-wi-events {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.factory-wi-event {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.factory-wi-event__icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 18px;
+  color: var(--ink-3);
+}
+.factory-wi-event__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--warning);
+}
+.factory-wi-event__done {
+  color: var(--ok);
+}
+.factory-wi-event__text {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 5px;
+  min-width: 0;
+}
+.factory-wi-event__text b {
+  color: var(--ink);
+  font-weight: 500;
+}
+.factory-wi-event__ago {
+  color: var(--ink-3);
+}
+.factory-wi-event__open {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.factory-wi-event__open:hover b:last-of-type {
+  text-decoration: underline;
+}
+.factory-wi-event__open:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.factory-wi-event__more {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.factory-wi-event__quote {
+  overflow: hidden;
+  padding-left: 8px;
+  border-left: 2px solid var(--line-2);
+  color: var(--ink-3);
+  font-size: 12.5px;
+  quotes: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The view's timeline: a 24px ring per entry on a line through them all. */
+.factory-wi-events--full {
+  gap: 0;
+}
+.factory-wi-events--full .factory-wi-event {
+  position: relative;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  column-gap: 10px;
+  row-gap: 6px;
+  padding: 5px 0;
+  font-size: 13px;
+}
+.factory-wi-events--full .factory-wi-event::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 11.5px;
+  border-left: 1px solid var(--line);
+}
+.factory-wi-events--full .factory-wi-event:last-child::before {
+  bottom: 50%;
+}
+.factory-wi-events--full .factory-wi-event__icon {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface);
+}
+.factory-wi-events--full .factory-wi-event__text {
+  min-height: 24px;
+  line-height: 24px;
+  white-space: nowrap;
+}
+.factory-wi-events--full .factory-wi-event__time {
+  color: var(--ink-3);
+  font-size: 12px;
+  line-height: 24px;
+  white-space: nowrap;
+}
+.factory-wi-events--full .factory-wi-event__more {
+  grid-column: 2 / span 2;
+}

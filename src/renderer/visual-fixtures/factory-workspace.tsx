@@ -24,7 +24,8 @@ import { useWorkspaceRestore } from '../cowork/factory/workspace/useWorkspaceRes
 import { FactoryViewContent } from '../cowork/factory/workspace/FactoryViewContent';
 import { useTranslation } from '../lib/i18n';
 import { agentsSnapshot, type AgentsCase } from './factory-agents-snapshot';
-import { boardLayout, boardSample, detailsSample, navigationPages, samplePages, SIDE_BAR_BOARDS, workspaceSample } from './factory-workspace-samples';
+import { boardLayout, boardSample, detailsSample, LINEAR_BOARDS, linearPages, linearSample, linearVersionBody, linearVersions, navigationPages,
+  samplePages, SIDE_BAR_BOARDS, workspaceSample } from './factory-workspace-samples';
 import { useWorkspacePanes } from '../cowork/factory/workspace/useWorkspacePanes';
 import { activeView } from '../cowork/factory/workspace/workspaceModel';
 import { FactoryWorkspace } from '../cowork/factory/workspace/FactoryWorkspace';
@@ -33,7 +34,8 @@ import type { FactorySideBarProps, FactoryView } from '../cowork/factory/workspa
 /* Factory on Cowork's switch: the side bar, its rail, Welcome with the Start
    box, and the Inbox. ?board names a canvas board, whose panes open as the
    steps that reach it; ?board=C-Details opens the sync job's page with its
-   Details open.
+   Details open, ?board=WI-Linear-a4 the page in Linear's layout, and
+   ?board=WI-Linear-a-Activity the same page on its Activity view.
    Open with `npm run dev:renderer` at /factory-workspace-fixture.html;
    ?case=cowork shows Cowork with Factory on the switch, ?collapsed the rail,
    ?dot the amber dot of an open ask, ?items an Inbox with work items in its
@@ -89,13 +91,17 @@ const board = params.get('board');
 const populated = board && board !== 'Main' && board !== 'Terminal';
 const askCase = params.get('ask');
 const navigation = board !== null && SIDE_BAR_BOARDS.includes(board);
+const linear = board !== null && LINEAR_BOARDS.includes(board);
+// The Linear boards draw in the Normal style.
+if (linear) document.body.dataset.skin = 'normal';
 const plain = agentsCase ? agentsSnapshot(agentsCase) : navigation ? boardSample(board) : board === 'C-Details' ? detailsSample
+  : linear ? linearSample
   : populated ? workspaceSample : params.has('items') ? fourGroups() : snapshot();
 // ?folder lists the auth project's coordinator, whom the notice names.
 const groups = folderNotice ? { ...plain, sessions: [...plain.sessions, agent('coord-1', null, {
   name: 'coord-auth', flow_agent: 'coordinator', project_id: 'p-auth', group: 'idle', state: 'idle',
 })] } : plain;
-const pages = navigation ? navigationPages : samplePages;
+const pages = navigation ? navigationPages : linear ? linearPages : samplePages;
 const state = askCase === 'tab' || askCase === 'still'
   ? { ...groups, open_asks: groups.open_asks.map(open => ({
     ...open, answerable_in: ['tab' as const], terminal_reason: askCase === 'still' ? 'still_asks' as const : null,
@@ -110,7 +116,9 @@ window.fetch = (input: RequestInfo | URL) => {
   const page = pages.find(candidate => path.endsWith('/factory/library/pages/' + candidate.page_id));
   if (page) return answer(page);
   if (/\/factory\/library\/pages\/[^/]+\/read$/.test(path)) return answer({});
-  if (path.endsWith('/factory/library/versions') || path.endsWith('/versions')) return answer({ versions: [] });
+  const version = linear ? /\/factory\/library\/pages\/note\/versions\/(\d+)$/.exec(path) : null;
+  if (version) return answer({ ...linearVersions.find(row => row.version === Number(version[1])), body_markdown: linearVersionBody(Number(version[1])) });
+  if (path.endsWith('/factory/library/versions') || path.endsWith('/versions')) return answer({ versions: linear ? linearVersions : [] });
   if (path.endsWith('/projects/p1')) return answer(project);
   if (path === FACTORY_START_PREFILL_PATH) {
     const row = picks.get(url.searchParams.get('work_kind') ?? '');
@@ -160,6 +168,18 @@ if (board === 'C-Details') {
   });
   unfold.observe(document.body, { childList: true, subtree: true });
   markShot('article dl', 'details');
+}
+
+/* WI-Linear-a-Activity draws the page on its Activity view: the fixture picks
+   the pill once it renders. */
+if (board === 'WI-Linear-a-Activity') {
+  const pick = new MutationObserver(() => {
+    const pill = Array.from(document.querySelectorAll<HTMLButtonElement>('article [role="tab"]')).find(tab => tab.textContent === 'Activity');
+    if (!pill) return;
+    pick.disconnect();
+    pill.click();
+  });
+  pick.observe(document.body, { childList: true, subtree: true });
 }
 
 function Fixture() {

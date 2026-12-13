@@ -1,0 +1,149 @@
+/*
+ * The right panel's Properties card: Priority and Due, which edit the work
+ * item with the same write the selection bar's Priority menu and due form
+ * use, then Kind, Mode, Branch, PR, Ticket and Created as text. The Priority
+ * menu takes a level's digit while it is open: 1 to 4 for Urgent to Low, 0
+ * for No priority. P and D open the two editors from the keyboard.
+ */
+import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from '../../../lib/i18n';
+import Button from '../../components/ui/Button';
+import Input from '../../components/ui/Input';
+import Menu from '../../components/ui/Menu';
+import { SafeCodeExternalLink } from '../../code/SafeCodeExternalLink';
+import { WORK_KIND_ICONS } from '../parts/kindIcons';
+import { CalendarGlyph } from '../parts/glyphs';
+import { Icon } from '../../components/ui/Icon';
+import { patchWorkItem, type WorkItem } from '../workItems';
+import { PRIORITIES, usePageAction } from '../keys/workItemActions';
+import { PriorityMark } from './PriorityMark';
+import { dayLabel, dueDayLabel, priorityLabel } from './inboxLabels';
+import { useNow } from './useNow';
+
+type Patch = { priority: WorkItem['priority'] } | { due: string | null };
+
+const LINK_CLASS = 'factory-wi-link';
+
+export interface WorkItemPropertiesProps {
+  item: WorkItem;
+  projectName?: string;
+  navigationActive?: boolean;
+}
+
+export function WorkItemProperties({ item, projectName, navigationActive }: WorkItemPropertiesProps) {
+  const { t, i18n } = useTranslation('factoryInbox');
+  const now = useNow();
+  const locale = i18n.language;
+  const [dateOpen, setDateOpen] = useState(false);
+  const [date, setDate] = useState('');
+  const [busy, setBusy] = useState(false);
+  const running = useRef(false);
+  const [failed, setFailed] = useState<Patch | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  function openDate(open: boolean) {
+    setDate(item.due ?? '');
+    setDateOpen(open);
+  }
+  usePageAction('priority', item.id, navigationActive, () => { if (!busy) setMenuOpen(true); });
+  usePageAction('due', item.id, navigationActive, () => { if (!busy) openDate(true); });
+
+  async function apply(patch: Patch) {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    setDateOpen(false);
+    try {
+      await patchWorkItem(item.id, patch);
+      setFailed(null);
+    } catch {
+      setFailed(patch);
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const level = PRIORITIES.find(candidate => String(candidate) === event.key);
+      if (level === undefined) return;
+      event.preventDefault();
+      setMenuOpen(false);
+      void apply({ priority: level });
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
+  });
+
+  const priority = priorityLabel(t, item.priority) ?? t('selection.noPriority');
+  const due = item.due ? dueDayLabel(t, item.due, now, locale) : t('selection.setDue');
+  const kind = [item.work_kind ? t('workKinds.' + item.work_kind) : null, projectName ?? item.project_id].filter(Boolean).join(' · ');
+  const ticket = item.sources[0];
+  return <>
+    <dl className="factory-wi-props">
+      <dt>{t('fields.priority')}</dt>
+      <dd>
+        <Menu ariaLabel={t('selection.priority')} align="start" open={menuOpen} onOpenChange={setMenuOpen}
+          trigger={<button type="button" className="factory-wi-props__edit" disabled={busy}
+            title={t('selection.setPriority') + ' (P)'} aria-keyshortcuts="P" aria-label={t('fields.priority') + ': ' + priority}>
+            <PriorityMark priority={item.priority} />{priority}
+          </button>}
+          items={PRIORITIES.map(level => ({
+            id: String(level),
+            icon: <PriorityMark priority={level} />,
+            label: level === 0 ? t('selection.noPriority') : t('priority.' + level),
+            hint: String(level),
+            aria: { role: 'menuitemradio', 'aria-checked': level === item.priority },
+            onClick: () => { void apply({ priority: level }); },
+          }))} />
+      </dd>
+      <dt>{t('workItemPage.properties.due')}</dt>
+      <dd>
+        <button type="button" className="factory-wi-props__edit" disabled={busy} title={t('selection.setDue') + ' (D)'}
+          aria-keyshortcuts="D" aria-expanded={dateOpen} aria-label={t('selection.due') + ': ' + due} onClick={() => openDate(!dateOpen)}>
+          <Icon of={CalendarGlyph} size={14} className="factory-wi-props__icon" />{due}
+        </button>
+      </dd>
+      <dt>{t('fields.kind')}</dt>
+      <dd>{item.work_kind && <Icon of={WORK_KIND_ICONS[item.work_kind]} size={14} className="factory-wi-props__icon" />}<span className="factory-wi-props__text">{kind}</span></dd>
+      <dt>{t('fields.mode')}</dt>
+      <dd>{t('modes.' + item.mode)}</dd>
+      <dt>{t('fields.branch')}</dt>
+      <dd className={item.branch ? undefined : 'factory-wi-props__none'}>
+        {item.branch ? <code className="factory-wi-props__text">{item.branch}</code> : t('workItemPage.properties.noneYet')}
+      </dd>
+      <dt>{t('workItemPage.properties.pr')}</dt>
+      <dd className={item.prs.length ? undefined : 'factory-wi-props__none'}>
+        {item.prs.length ? <span className="factory-wi-props__text">{item.prs.map(pr => t('workItemPage.properties.prLine', {
+          number: pr.number, state: t('prStates.' + pr.state), ci: t('ciStates.' + pr.ci) })).join(', ')}</span>
+          : t('workItemPage.properties.noneYet')}
+      </dd>
+      <dt>{t('workItemPage.properties.ticket')}</dt>
+      <dd className={ticket ? undefined : 'factory-wi-props__none'}>
+        {ticket ? <SafeCodeExternalLink value={ticket.url} className={LINK_CLASS}>{ticket.ref}</SafeCodeExternalLink> : t('workItemPage.properties.noneYet')}
+      </dd>
+      <dt>{t('workItemPage.properties.created')}</dt>
+      <dd>
+        <span className="factory-wi-props__text">{t('workItemPage.properties.createdBy', { day: dayLabel(item.created_at, now, locale) })}</span>
+        {item.origin?.url && <span className="factory-wi-props__text">
+          {t('fields.capturedFrom')}{' '}<SafeCodeExternalLink value={item.origin.url} className={LINK_CLASS}>{item.origin.url}</SafeCodeExternalLink>
+        </span>}
+      </dd>
+    </dl>
+    {dateOpen && <form className="factory-wi-props__form" onSubmit={event => {
+      event.preventDefault();
+      if (date) void apply({ due: date });
+    }}>
+      <Input type="date" size="sm" className="w-44" value={date} onChange={setDate} aria-label={t('selection.due')} />
+      <Button type="submit" size="sm" disabled={!date}>{t('selection.apply')}</Button>
+      {item.due && <Button size="sm" variant="subtle" onClick={() => { void apply({ due: null }); }}>{t('selection.clearDue')}</Button>}
+    </form>}
+    {failed && <div role="alert" className="factory-wi-props__form text-sm">
+      {t('priority' in failed ? 'selection.priority' : 'selection.due')} · {t('selection.failed', { titles: item.title })}
+      <Button size="sm" disabled={busy} onClick={() => { void apply(failed); }}>{t('selection.retry')}</Button>
+    </div>}
+  </>;
+}

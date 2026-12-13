@@ -144,7 +144,6 @@
   },
   "page": {
     "details": "Details",
-    "detailsSummary": "Ticket, Branch, PRs, erstellt",
     "missing": "Dieses Arbeitselement ist nicht im Posteingang.",
     "renameHint": "Eingabe speichert · Esc bricht ab",
     "title": "Titel des Arbeitselements"
@@ -152,11 +151,7 @@
   "fields": {
     "id": "ID",
     "kind": "Art",
-    "workItem": "Arbeitselement",
-    "todo": "To-do",
     "workKind": "Art der Arbeit",
-    "state": "Status",
-    "flowStep": "Ablaufschritt",
     "project": "Projekt",
     "sources": "Quellen",
     "repositories": "Repositorys",
@@ -165,14 +160,10 @@
     "parts": "Teile",
     "partsDone": "{done} von {total} Teilen erledigt",
     "agents": "Agenten",
-    "prs": "PRs und CI",
-    "prLine": "{repo} #{number} · {state} · CI {ci}",
     "openAsks": "Offene Anfragen",
     "priority": "Priorität",
     "due": "Fälligkeitsdatum",
     "combinedFrom": "Zusammengelegt aus",
-    "created": "Erstellt und aktualisiert",
-    "createdUpdated": "Erstellt {created} · aktualisiert {updated}",
     "mode": "Modus",
     "ultracode": "Ultracode",
     "capturedFrom": "Erfasst aus"
@@ -364,5 +355,89 @@
     "revertReached": "Das Zurücksetzen hat die Datei bereits geändert. Versuche das Zurücksetzen erneut, um es abzuschließen.",
     "changed": "Die Datei wurde erneut geändert. Prüfe die neueste Änderung vor deiner Antwort.",
     "failed": "Die Antwort konnte nicht gespeichert werden. Versuche es erneut."
+  },
+  "workItemPage": {
+    "agentCount": "{count, plural, one {# Agent} other {# Agenten}}",
+    "views": "Ansichten des Arbeitselements",
+    "overview": "Übersicht",
+    "panel": "Seitenleiste des Arbeitselements",
+    "panelShow": "Seitenleiste einblenden",
+    "panelHide": "Seitenleiste ausblenden",
+    "today": "heute",
+    "findingsFailed": "Die Ergebnisse dieses Arbeitselements konnten nicht geladen werden.",
+    "detailsSummary": "ID, Quellen, Repositorys, Teile",
+    "standing": {
+      "todo": "To-do"
+    },
+    "groups": {
+      "needsYou": "Braucht dich",
+      "working": "Arbeitet",
+      "idle": "Untätig",
+      "stopped": "Gestoppt",
+      "done": "Fertig"
+    },
+    "cards": {
+      "description": "Beschreibung",
+      "properties": "Eigenschaften",
+      "steps": "Schritte",
+      "cost": "Zeit und Kosten"
+    },
+    "properties": {
+      "due": "Fällig",
+      "pr": "PR",
+      "ticket": "Ticket",
+      "created": "Erstellt",
+      "noneYet": "Noch keiner",
+      "prLine": "#{number} · {state} · CI {ci}",
+      "createdBy": "{day}, von dir"
+    },
+    "steps": {
+      "none": "Noch keine Schritte.",
+      "done": "Fertig",
+      "notStarted": "Nicht begonnen",
+      "waitsOnYou": "wartet auf dich",
+      "waitsOnYouStep": "{step} · wartet auf dich",
+      "current": "Läuft"
+    },
+    "cost": {
+      "work": "Arbeit",
+      "cost": "Kosten",
+      "soFar": "{cost} bisher",
+      "unavailable": "Kosten nicht verfügbar",
+      "toNow": "{from} bis jetzt",
+      "span": "{from} bis {to}",
+      "share": "{share} %"
+    },
+    "activity": {
+      "title": "Aktivität",
+      "seeAll": "Alle anzeigen",
+      "filters": "Anzeigen",
+      "filter": {
+        "all": "Alle",
+        "asks": "Fragen",
+        "agents": "Agenten",
+        "findings": "Ergebnisse",
+        "description": "Beschreibung"
+      },
+      "today": "Heute",
+      "empty": "Hier ist noch nichts.",
+      "ago": "vor {time}",
+      "anAgent": "Ein Agent",
+      "started": "{agent} hat begonnen",
+      "finished": "{agent} ist fertig",
+      "wrote": "{agent} hat {title} geschrieben",
+      "description": "{agent} hat der Beschreibung eine Notiz hinzugefügt",
+      "created": "Du hast das Arbeitselement erstellt",
+      "ask": {
+        "planReview": "{agent} bittet dich, seinen Plan freizugeben",
+        "signOff": "{agent} bittet um deine Freigabe",
+        "nextAgent": "{agent} bittet dich, den nächsten Agenten zu starten",
+        "question": "{agent} stellt dir eine Frage",
+        "permission": "{agent} bittet um deine Erlaubnis",
+        "reachesPeople": "{agent} fragt, bevor er Personen kontaktiert",
+        "sessionClose": "{agent} bittet darum, zu enden",
+        "other": "{agent} fragt dich"
+      }
+    }
   }
 }
