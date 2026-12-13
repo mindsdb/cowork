@@ -74,7 +74,10 @@
     "needsYou": "Ont besoin de vous",
     "inProgress": "En cours",
     "idle": "Inactifs",
-    "todos": "À faire"
+    "todos": "À faire",
+    "done": "Terminé",
+    "dropped": "Abandonné",
+    "combined": "Fusionné"
   },
   "tabs": {
     "open": "Ouverts",
@@ -93,9 +96,12 @@
     "idleSince": "Inactif depuis {day}",
     "added": "ajouté {day}",
     "due": "Échéance {date}",
-    "dueToday": "aujourd’hui",
+    "dueToday": "Aujourd’hui",
     "waitingInTerminal": "attend dans son terminal depuis {time}",
-    "inTerminal": "Attend dans son terminal"
+    "inTerminal": "Attend dans son terminal",
+    "pr": "PR #{number}",
+    "prs": "{count} PR",
+    "prsLabel": "{count, plural, one {PR {numbers}} other {PR {numbers}}}"
   },
   "state": {
     "needsYouFor": "A besoin de vous · {time}",
@@ -295,8 +301,6 @@
     "barWithStep": "{step}. {states}"
   },
   "rules": {
-    "filter": "Règles",
-    "none": "Aucune règle à examiner dans cette liste.",
     "count": "{count, plural, one {# règle à examiner} other {# règles à examiner}}",
     "heading": "{agent} souhaite mémoriser {count, plural, one {# règle} other {# règles}}",
     "context": "d’après votre saisie · ne bloque rien",
@@ -375,5 +379,35 @@
     "revertReached": "Le rétablissement a déjà modifié le fichier. Réessayez de rétablir pour le terminer.",
     "changed": "Le fichier a encore changé. Vérifiez la dernière modification avant de répondre.",
     "failed": "Impossible d’enregistrer la réponse. Réessayez."
+  },
+  "filters": {
+    "kind": {
+      "label": "Type"
+    },
+    "step": {
+      "label": "Étape"
+    },
+    "project": {
+      "label": "Projet"
+    },
+    "priority": {
+      "label": "Priorité"
+    },
+    "due": {
+      "label": "Échéance",
+      "overdue": "En retard",
+      "today": "Aujourd’hui",
+      "thisWeek": "Cette semaine",
+      "none": "Sans échéance"
+    },
+    "hasPr": {
+      "label": "A une PR"
+    },
+    "rules": {
+      "label": "Règles à examiner"
+    },
+    "clear": "Effacer les filtres",
+    "noMatch": "Aucun élément de travail ne correspond à ces filtres.",
+    "hidden": "{count, plural, one {# élément de travail masqué par les filtres} other {# éléments de travail masqués par les filtres}}"
   }
 }
