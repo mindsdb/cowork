@@ -15,7 +15,7 @@
  * fails after its confirm closed shows its failure above the groups, with
  * Try again, or with Dismiss when the sidecar couldn't find the agent.
  */
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Tabs as BaseTabs } from '@base-ui/react/tabs';
 import { Check, ListTodo, SlidersHorizontal, Square, SquareTerminal } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
@@ -206,12 +206,12 @@ export function FactoryAgentsView({
   }), [reveal]);
   /* The Load card's harness line sets the Harness filter once per visit, as
      soon as the saved view can take a change. */
-  const [appliedHarness, setAppliedHarness] = useState<typeof harnessFilter>();
+  const appliedHarness = useRef<typeof harnessFilter>(undefined);
   useEffect(() => {
-    if (!harnessFilter || harnessFilter === appliedHarness || !prefs.ready) return;
-    setAppliedHarness(harnessFilter);
+    if (!harnessFilter || harnessFilter === appliedHarness.current || !prefs.ready) return;
+    appliedHarness.current = harnessFilter;
     if (harness !== harnessFilter.harness) prefs.change({ harness: harnessFilter.harness });
-  }, [harnessFilter, appliedHarness, prefs, harness]);
+  }, [harnessFilter, prefs, harness]);
   const [picked, setPicked] = useState<AgentsView>('open');
   const menu = useFilterMenu();
   const folds = useGroupFolds<GroupKey>();

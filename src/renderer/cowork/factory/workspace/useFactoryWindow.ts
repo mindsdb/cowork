@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import type { WorkspaceMode } from '../../../../shared/factory-workspace';
 import { activeView, workspaceReducer, type OpenOptions, type WorkspaceRoute } from './workspaceModel';
 import type { InboxAgent } from '../inbox/inboxModel';
@@ -48,11 +48,7 @@ export function coordinatorRoute(route: WorkspaceRoute, sessions: readonly Inbox
 
 export function useFactoryWindow({ scope, enabled, selectedMode, active, bringToFront, dismissDrawer, revealSidebar }: WindowOptions) {
   const ownPanes = useWorkspacePanes(scope);
-  const sessions = useRef<readonly InboxAgent[] | undefined>(undefined);
-  const ownOpen = ownPanes.open;
-  const open = useCallback((route: WorkspaceRoute, options?: OpenOptions) =>
-    ownOpen(coordinatorRoute(route, sessions.current), options), [ownOpen]);
-  const panes: WorkspacePanes = { ...ownPanes, open };
+  /* onOpen runs on a click, after `panes` below is set. */
   const inbox = useFactoryInbox({ enabled, storeKey: scope, onOpen: next => {
     dismissDrawer();
     if (next.kind === 'coordinator') panes.open({ kind: 'coordinator', projectId: next.notification.projectId, notification: next.notification });
@@ -62,7 +58,11 @@ export function useFactoryWindow({ scope, enabled, selectedMode, active, bringTo
     else if (next.kind === 'item') panes.open({ kind: 'workItem', id: next.id, notification: next.notification });
     else panes.open({ kind: 'inbox', notification: next.notification, listTab: next.kind === 'list' ? next.tab : undefined });
   } });
-  useEffect(() => { sessions.current = inbox.load.snapshot?.sessions; });
+  const sessions = inbox.load.snapshot?.sessions;
+  const ownOpen = ownPanes.open;
+  const open = useCallback((route: WorkspaceRoute, options?: OpenOptions) =>
+    ownOpen(coordinatorRoute(route, sessions), options), [ownOpen, sessions]);
+  const panes: WorkspacePanes = { ...ownPanes, open };
   const epoch = inbox.load.snapshot?.epoch;
   const { expireNotifications } = panes;
   // The saved layout may keep changing while an early notification waits for the first Inbox snapshot.
