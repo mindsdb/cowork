@@ -711,7 +711,7 @@ describe('the takeover of the interim Factory hooks', { timeout: 30_000 }, () =>
       fireEvent.click(paneBack());
       await waitFor(() => expect(breadcrumb()).toHaveTextContent(/^B runs$/));
       const pane = within(document.querySelector('[data-factory-key-view]'));
-      const dueChip = pane.getByRole('button', { name: 'Set due date' });
+      const dueChip = pane.getByRole('button', { name: 'Due: Set due date' });
       act(() => dueChip.focus());
       await user.keyboard('{F2}');
       const field = pane.getByRole('textbox', { name: 'Work item title' });

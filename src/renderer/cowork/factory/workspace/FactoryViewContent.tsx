@@ -83,6 +83,7 @@ export function FactoryViewContent({ route, context, inbox, keysActive, storeKey
         showList: inbox.showList,
         showTab: tab => open({ kind: 'inbox', listTab: tab }) }}
         models={models} modelMeta={modelMeta} onStarted={startProps.onStarted} onOpenPage={onPage} navigationActive={context.active && keysActive}
+        onOpenAgent={(id, { terminal, otherPane }) => open({ kind: 'agent', id, ...(terminal && { section: 'terminal' as const }) }, { otherPane })}
         projectName={projectName} storeKey={storeKey} onOpenMemories={onOpenMemories}
         visible={visible && keysActive} connected={serverOnline && !load.stale && !load.failed} />
         {isItem && (itemOutcome === 'missing' || itemOutcome === 'error') && <div className="factory-workspace__view-actions">

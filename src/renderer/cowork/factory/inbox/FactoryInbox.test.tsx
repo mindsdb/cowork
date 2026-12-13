@@ -1393,7 +1393,7 @@ describe('Work items and the work item page', () => {
       state.sessions = state.sessions.map(row => row.session_id === 'b1' ? { ...row, harness: 'codex_engine' } : row);
       render(<Window />);
       await userEvent.click(await waitFor(() => within(group('In progress')).getByRole('button')));
-      await userEvent.click(within(screen.getByRole('main')).getByRole('button', { name: /^Build · Codex · / }));
+      await userEvent.click(within(screen.getByRole('main')).getByRole('button', { name: /^Build( · |$)/ }));
       expect(opened).toHaveBeenCalledExactlyOnceWith({
         harness: 'codex_engine', sessionId: 'b1', name: 'Build', workItemId: workItemUuid(2), flowAgent: 'build',
       });
@@ -1408,7 +1408,8 @@ describe('Work items and the work item page', () => {
     const sidebar = within(screen.getByRole('navigation', { name: 'Test sidebar' }));
     await userEvent.click(await sidebar.findByRole('button', { name: /B runs/ }));
     const main = within(screen.getByRole('main'));
-    expect(main.getByRole('button', { name: 'Answer · Anton · GPT-6.1 Sol · Idle' })).toBeVisible();
+    const row = main.getByRole('button', { name: /^Answer · Anton · GPT-6\.1 Sol · Idle / });
+    expect(Array.from(row.querySelectorAll('.factory-chip'), chip => chip.textContent)).toEqual(['Anton · GPT-6.1 Sol']);
   });
 
   it('opens the page from a row, shows the same page on a second click, and lays out its chips, rows, description, agents and folded Details', async () => {
@@ -1430,35 +1431,24 @@ describe('Work items and the work item page', () => {
     expect(within(main).getAllByRole('heading', { name: 'B runs' })).toHaveLength(1);
     expect(onOpen).toHaveBeenCalledTimes(2);
     expect(within(main).queryByRole('button', { name: 'Work items' })).toBeNull();
-    expect(within(main).getByRole('button', { name: 'High' })).toBeVisible();
-    expect(within(main).getByRole('button', { name: 'Set due date' })).toBeVisible();
+    expect(within(main).getByRole('button', { name: 'Priority: High' })).toBeVisible();
+    expect(within(main).getByRole('button', { name: 'Due: Set due date' })).toBeVisible();
     expect(within(main).getByText('Feature · Engineering')).toBeVisible();
     const description = within(main).getByRole('region', { name: 'Description' });
-    expect(description).toBeVisible();
-    expect(within(main).getByRole('heading', { name: 'Description' })).toHaveClass('sr-only');
-    /* The open asks sit under the chips, above the description. */
+    expect(description.closest('[role="group"]')).toHaveAccessibleName('Description');
+    expect(within(description).getByRole('heading', { name: 'Description' })).toHaveClass('sr-only');
+    /* The open asks lead the main column, above the agents. */
     const rows = within(main).getByRole('region', { name: '1 waiting on you' });
     expect(within(rows).getByRole('group', { name: /Run npm test\?$/ })).toBeVisible();
-    expect(within(main).getByRole('button', { name: 'Set due date' }).compareDocumentPosition(rows) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(rows.compareDocumentPosition(description) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    const agentsToggle = within(main).getByRole('button', { name: /^Agents/ });
-    expect(agentsToggle).toHaveTextContent('Agents4');
-    expect(agentsToggle).toHaveAttribute('aria-expanded', 'true');
-    const agents = within(main).getAllByRole('listitem').filter(item => item.closest('[data-panel-open], [data-open]'));
-    expect(agents.map(item => item.textContent)).toEqual([
-      'BuildClaude Code · Opus 5.5 · HighWorking',
-      'ReviewClaude Code · Opus 5.5 · HighIdle',
-      'DebugClaude Code · Opus 5.5 · XhighUltracodeDone',
-      'BuildClaude Code · Opus 5.5 · HighNeeds you',
-    ]);
-    expect(agents.map(item => within(item).getByRole('button')).map(button => button.getAttribute('aria-label'))).toEqual([
-      'Build · Claude Code · Opus 5.5 · High · Working',
-      'Review · Claude Code · Opus 5.5 · High · Idle',
-      'Debug · Claude Code · Opus 5.5 · Xhigh · Ultracode · Done',
-      'Build · Claude Code · Opus 5.5 · High · Needs you',
-    ]);
-    const details = within(main).getByRole('button', { name: /^Details ?ticket/ });
-    expect(details).toHaveTextContent('Detailsticket, branch, PRs, created');
+    expect(rows.compareDocumentPosition(main.querySelector('.factory-wi-agents') as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(Array.from(main.querySelectorAll('.factory-group-bar__name'), bar => bar.textContent)).toEqual(['Needs you', 'Working', 'Idle', 'Done']);
+    const agents = Array.from(main.querySelectorAll<HTMLElement>('.factory-wi-agent'));
+    expect(agents.map(row => row.querySelector('.factory-row__name')?.textContent)).toEqual(['Build', 'Build', 'Review', 'Debug']);
+    expect(Array.from(agents[3].querySelectorAll('.factory-chip'), chip => chip.textContent))
+      .toEqual(['Claude Code · Opus 5.5', 'XhighEffort: Xhigh, 4 of 5', 'Ultracode']);
+    /* The ask row has a Details button of its own. */
+    const details = within(main).getByRole('button', { name: /^Details ?ID/ });
+    expect(details).toHaveTextContent('DetailsID, sources, repositories, parts');
     expect(details).toHaveAttribute('aria-expanded', 'false');
     await userEvent.click(details);
     const fields = details.closest('[data-open]') as HTMLElement;
@@ -1561,8 +1551,8 @@ it('shows no breadcrumb while loading or after a failed load, and no empty box o
   const [entry] = buildEntries(snapshot({ work_items: [workItem(1, { priority: 0, due: null, notes_page_id: null })], sessions: [] }));
   rerender(<WorkItemPage entry={entry} titleOf={() => undefined} models={undefined} />);
   expect(screen.queryByRole('button', { name: 'Work items' })).toBeNull();
-  expect(screen.getByRole('button', { name: 'No priority' })).toBeVisible();
-  expect(screen.getByRole('button', { name: 'Set due date' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Priority: No priority' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Due: Set due date' })).toBeVisible();
   expect(screen.queryByRole('region', { name: 'Description' })).toBeNull();
   expect(screen.queryByRole('button', { name: /^Agents/ })).toBeNull();
   expect(screen.getByRole('button', { name: /^Details/ })).toHaveAttribute('aria-expanded', 'false');
@@ -1584,10 +1574,12 @@ it("links a source only when its address is http or https", async () => {
     { provider: 'github', ref: 'PR 2', url: 'javascript:alert(1)' },
   ] })] }));
   render(<WorkItemPage entry={entries[0]} titleOf={() => undefined} models={undefined} />);
-  await userEvent.click(screen.getByRole('button', { name: /^Details/ }));
-  expect(screen.getByRole('link', { name: 'ENG-1' })).toHaveAttribute('href', 'https://linear.app/example/issue/ENG-1');
-  expect(screen.queryByRole('link', { name: 'PR 2' })).toBeNull();
-  expect(screen.getByText('PR 2')).toBeVisible();
+  const toggle = screen.getByRole('button', { name: /^Details/ });
+  await userEvent.click(toggle);
+  const details = within(toggle.closest('[data-open]') as HTMLElement);
+  expect(details.getByRole('link', { name: 'ENG-1' })).toHaveAttribute('href', 'https://linear.app/example/issue/ENG-1');
+  expect(details.queryByRole('link', { name: 'PR 2' })).toBeNull();
+  expect(details.getByText('PR 2')).toBeVisible();
 });
 
 it('filters work items by open rules, shows their chip and opens the card on an in-progress item', async () => {

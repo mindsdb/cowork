@@ -1,15 +1,17 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from '../../../lib/i18n';
-import { PageHeader } from '../../components/collection';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
 import { usePageAction } from '../keys/workItemActions';
 import { patchWorkItem, type WorkItem } from '../workItems';
 
-export function WorkItemTitle({ item, navigationActive, onSaved }: {
+export function WorkItemTitle({ item, navigationActive, onSaved, meta }: {
   item: WorkItem;
   navigationActive?: boolean;
   onSaved?: () => void;
+  /* What follows the title in its row: the ticket, the agent count and the
+     state. The field takes the row while the title is edited. */
+  meta?: ReactNode;
 }) {
   const { t } = useTranslation('factoryInbox');
   const [draft, setDraft] = useState<string | null>(null);
@@ -64,13 +66,16 @@ export function WorkItemTitle({ item, navigationActive, onSaved }: {
     }
   }
 
-  if (!editing) return <PageHeader title={
-    <button type="button" ref={button} className="cursor-text break-words rounded-sm border-0 bg-transparent p-0 text-start text-inherit focus-visible:outline-accent"
-      style={{ font: 'inherit' }} title={t('keys.rename') + ' (F2)'} aria-keyshortcuts="F2" onClick={open}>{item.title}</button>
-  } />;
-  return <PageHeader title={
+  if (!editing) return <div className="factory-wi-title">
+    <h1 className="factory-wi-title__heading">
+      <button type="button" ref={button} className="factory-wi-title__name"
+        title={t('keys.rename') + ' (F2)'} aria-keyshortcuts="F2" onClick={open}>{item.title}</button>
+    </h1>
+    {meta}
+  </div>;
+  return <div className="factory-wi-title factory-wi-title--editing">
     <Input ref={field} value={draft} readOnly={saving} aria-busy={saving} aria-label={t('page.title')} aria-describedby={hint}
-      style={{ height: 44, fontSize: 22, fontWeight: 600, padding: '0 12px' }}
+      style={{ height: 36, fontSize: 20, fontWeight: 600, padding: '0 10px' }}
       onChange={setDraft} onKeyDown={event => {
         if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
         if (event.key === 'Escape' && !pending.current) {
@@ -81,11 +86,12 @@ export function WorkItemTitle({ item, navigationActive, onSaved }: {
           void save();
         }
       }} />
-  } subtitle={<>
-    <span id={hint}>{t('page.renameHint')}</span>
-    {failed && <span role="alert" className="mt-1 flex items-center gap-2">
-      {t('selection.failed', { titles: item.title })}
-      <Button ref={retry} size="sm" variant="subtle" disabled={saving} onClick={() => { void save(); }}>{t('selection.retry')}</Button>
-    </span>}
-  </>} />;
+    <p className="factory-wi-title__hint">
+      <span id={hint}>{t('page.renameHint')}</span>
+      {failed && <span role="alert" className="mt-1 flex items-center gap-2">
+        {t('selection.failed', { titles: item.title })}
+        <Button ref={retry} size="sm" variant="subtle" disabled={saving} onClick={() => { void save(); }}>{t('selection.retry')}</Button>
+      </span>}
+    </p>
+  </div>;
 }
