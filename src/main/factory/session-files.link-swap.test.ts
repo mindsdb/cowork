@@ -108,6 +108,17 @@ describe('a first write', () => {
     expect(await readFile(outside, 'utf8')).toBe('untouched');
     expect(await readdir(join(paths.folder, '..'))).toEqual([]);
   });
+
+  it("writes a skill's SKILL.md after its files, so its folder holds a skill only once they are in", async () => {
+    let held: { top: string[]; references: string[] } | null = null;
+    control.trigger = '/kickoff-ticket/SKILL.md';
+    control.plant = async (opened) => {
+      held = { top: (await readdir(dirname(opened))).sort(), references: (await readdir(join(dirname(opened), 'references'))).sort() };
+    };
+    const paths = sessionFilePaths(sessionFolderPath(home, SESSION_ID));
+    expect(await writeSessionFolder(paths, contents([SKILL]))).toEqual({ ok: true });
+    expect(held).toEqual({ top: ['SKILL.md', 'references'], references: ['lint.md', 'style.md'] });
+  });
 });
 
 describe('a relaunch', () => {

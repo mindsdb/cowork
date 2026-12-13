@@ -128,6 +128,7 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_starter_skills.py tests/test_factory_skill_isolation.py \
 	  tests/factory/test_library_preferences.py tests/test_window_proof_pin.py tests/test_window_proof_matrix.py \
 	  tests/factory/test_start_box.py tests/factory/test_launch_go.py \
+	  tests/test_factory_skill_layers.py tests/factory/test_team_skill_layer.py tests/test_coding_codex_models.py \
 	  tests/factory/test_hosted_tab_relaunch.py tests/factory/test_hosted_tab_restorable.py tests/factory/test_stop_effort.py \
 	  tests/factory/test_codex_tab.py tests/factory/test_codex_hook_adapter.py tests/factory/test_codex_tab_handoffs.py \
 	  tests/factory/test_engine_plan_go.py \

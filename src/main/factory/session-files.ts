@@ -20,7 +20,8 @@
  *
  * The folder is made fresh with mode 0700, and every file with mode 0600 by an
  * exclusive create, so a file or link someone planted there first fails the
- * write instead of receiving a token. No token is ever an argument.
+ * write instead of receiving a token. A skill's file that the sidecar marks
+ * executable gets mode 0700 instead. No token is ever an argument.
  *
  * A relaunch rewrites the folder in place (rewriteSessionFolder): each file
  * goes to a new 0600 file beside it, by the same exclusive create, and is
@@ -36,10 +37,9 @@ import { basename, dirname, isAbsolute, join, normalize } from 'node:path';
 import {
   COWORK_MCP_SERVER,
   MCP_TOKEN_KEY,
-  PLUGIN_SKILL_NAME_PATTERN,
   SESSION_ID_PATTERN,
   SESSION_TOKENS_FILE,
-  pluginSkillFilesRefusal,
+  pluginSkillRefusal,
   type PluginSkill,
 } from '../../shared/factory-contract';
 import type { TokenHashes } from './launch-client';
@@ -49,6 +49,9 @@ export const COWORK_PLUGIN_NAME = 'cowork-factory';
 
 const FOLDER_MODE = 0o700;
 const FILE_MODE = 0o600;
+/* A skill file the sidecar marks executable, so a script the skill runs by
+   its path runs. */
+const EXECUTABLE_FILE_MODE = 0o700;
 
 export interface SessionFilePaths {
   readonly folder: string;
@@ -291,22 +294,19 @@ function replacePrivateFile(path: string, content: string): Promise<void> {
   return replaceFileBeside(path, content, FILE_MODE);
 }
 
-/* plugin/skills/<name>/ for each skill, in `skillsDir`, which exists:
-   SKILL.md from `markdown`, and each of `files` at its path. Every name and
-   path is checked before anything is written. Each folder on a file's path
-   is made fresh by the first file under it, and a later file keeps it only
-   while lstat still finds a private directory, not a link. */
+/* plugin/skills/<name>/ for each skill, in `skillsDir`, which exists: each
+   of `files` at its path, and then SKILL.md from `markdown`, so a folder
+   holds a skill only once its files are in. Every name and path is checked
+   before anything is written. Each folder on a file's path is made fresh by
+   the first file under it, and a later file keeps it only while lstat still
+   finds a private directory, not a link. */
 async function writeSkills(skillsDir: string, skills: readonly PluginSkill[]): Promise<void> {
-  for (const skill of skills) {
-    /* The name and paths become folders and files, so they are checked here as well as at the parse. */
-    if (!PLUGIN_SKILL_NAME_PATTERN.test(skill.name)) throw new Error('A plugin skill has an unsafe name');
-    const refusal = pluginSkillFilesRefusal(skill.files);
-    if (refusal) throw new Error(`A plugin skill has an unsafe file list: ${refusal}`);
-  }
+  /* The name and paths become folders and files, so they are checked here as well as at the parse. */
+  const refusal = skills.map(pluginSkillRefusal).find((found) => found !== null);
+  if (refusal) throw new Error(`A plugin skill is unsafe to write: ${refusal}`);
   for (const skill of skills) {
     const skillDir = join(skillsDir, skill.name);
     await makePrivateDirectory(skillDir);
-    await writePrivateFile(join(skillDir, 'SKILL.md'), skill.markdown);
     for (const file of skill.files) {
       const parts = file.path.split('/');
       let folder = skillDir;
@@ -314,8 +314,9 @@ async function writeSkills(skillsDir: string, skills: readonly PluginSkill[]): P
         folder = join(folder, part);
         await keepPrivateDirectory(folder);
       }
-      await writePrivateFile(join(skillDir, ...parts), file.text);
+      await writeNewFile(join(skillDir, ...parts), file.text, file.executable === true ? EXECUTABLE_FILE_MODE : FILE_MODE);
     }
+    await writePrivateFile(join(skillDir, 'SKILL.md'), skill.markdown);
   }
 }
 

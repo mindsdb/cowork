@@ -609,7 +609,12 @@
       "dontAsk": "不询问模式",
       "bypassPermissions": "绕过权限"
     },
-    "resumeExtraFolder": "无法恢复：{folder} 缺失或无法使用。请将它放回原处，或在项目设置中把它从列表中移除。"
+    "resumeExtraFolder": "无法恢复：{folder} 缺失或无法使用。请将它放回原处，或在项目设置中把它从列表中移除。",
+    "resumeSkillUnavailable": "无法恢复：此智能体使用的某个技能来自你的技能库、代码模式技能库中的团队来源或你所在组织的托管技能，超过了 8 MB 或无法读取。请修复或关闭该技能，然后恢复。",
+    "resumeSkillUnavailableYours": "无法恢复：你的技能库中的技能 {skill} 超过了 8 MB 或无法读取。请在技能库中修复或关闭它，然后恢复。",
+    "resumeSkillUnavailableTeam": "无法恢复：团队来源 {source} 中的技能 {skill} 超过了 8 MB 或无法读取。请在该来源中修复它，或在代码模式的技能库中将它从此项目移除，然后恢复。",
+    "resumeSkillUnavailableManaged": "无法恢复：你所在组织的托管技能 {skill} 超过了 8 MB 或无法读取，或者托管技能文件夹无法读取。请让管理员修复，或在技能库中为自己关闭该技能，然后恢复。",
+    "resumeTeamSourcesUnreadable": "无法恢复：Cowork 无法读取团队来源列表。请在代码模式的技能库中检查这些来源，然后恢复。"
   },
   "quitDialog": {
     "title": "退出 Cowork？",
@@ -686,7 +691,11 @@
       "launch_failed": "{agent} 没有启动：{reason}。",
       "project_not_found": "此 Cowork 项目已不存在，所以 {agent} 没有启动。",
       "coordinator_running": "此项目的 {agent} 已在运行。",
-      "skill_unavailable": "{agent} 无法启动：它使用的某个技能来自你的技能库或你所在组织的托管技能，超过了 8 MB 或无法读取。请修复或关闭该技能，然后重试。",
+      "skill_unavailable": "{agent} 无法启动：它使用的某个技能来自你的技能库、代码模式技能库中的团队来源或你所在组织的托管技能，超过了 8 MB 或无法读取。请修复或关闭该技能，然后重试。",
+      "skillUnavailableYours": "{agent} 无法启动：你的技能库中的技能 {skill} 超过了 8 MB 或无法读取。请在技能库中修复或关闭它，然后重试。",
+      "skillUnavailableTeam": "{agent} 无法启动：团队来源 {source} 中的技能 {skill} 超过了 8 MB 或无法读取。请在该来源中修复它，或在代码模式的技能库中将它从此项目移除，然后重试。",
+      "skillUnavailableManaged": "{agent} 无法启动：你所在组织的托管技能 {skill} 超过了 8 MB 或无法读取，或者托管技能文件夹无法读取。请让管理员修复，或在技能库中为自己关闭该技能，然后重试。",
+      "team_sources_unreadable": "{agent} 无法启动：Cowork 无法读取团队来源列表。请在代码模式的技能库中检查这些来源，然后重试。",
       "worktree_busy": "另一个代理正在此分支的文件夹中工作。请在其空闲后开始。",
       "extra_folder_unavailable": "此项目的某个额外文件夹缺失、已移动或无法读取，所以 {agent} 没有启动。",
       "extraFolderTitle": "某个额外文件夹不可用：{folder}",

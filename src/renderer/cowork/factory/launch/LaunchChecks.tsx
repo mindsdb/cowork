@@ -6,7 +6,7 @@ import { host } from '../../../platform/host';
 import Button from '../../components/ui/Button';
 import { useOpenFactoryProjectSettings } from '../projectSettings/FactoryProjectSettings';
 import { displayFolder } from '../../terminal/userTerminalLabels';
-import { isWorktreesFolderUnavailable } from '../../../../shared/factory-contract';
+import { isWorktreesFolderUnavailable, type RefusedSkill } from '../../../../shared/factory-contract';
 import type { AskProposal, AskReopenReason } from '../asks/types';
 import './launch-checks.css';
 
@@ -190,6 +190,15 @@ function failedReason(reason: AskReopenReason, harness: LaunchHarness, t: Transl
   return t(`launch.failed.${reason}`, { cli: t(codex ? 'agent.codex' : 'agent.claudeCode') });
 }
 
+/* A go the sidecar refused for a skill it couldn't bundle, which the
+   refusal's headers named: the skill, and where the user fixes or turns it
+   off, by the layer it comes from. */
+function skillUnavailableBody(skill: RefusedSkill, agent: string, t: Translate): string {
+  if (skill.layer === 'team') return t('launch.refusals.skillUnavailableTeam', { agent, skill: skill.name, source: skill.source });
+  const key = skill.layer === 'yours' ? 'skillUnavailableYours' : 'skillUnavailableManaged';
+  return t(`launch.refusals.${key}`, { agent, skill: skill.name });
+}
+
 /* A launch that one of the Project's extra folders stopped, with Project
    settings beside its Retry, where the user takes the folder off the list.
    `folder` is null when the refusal came from the sidecar's reopened ask,
@@ -248,6 +257,7 @@ export function LaunchRefusalNote({ refusal, agent, harness, projectId, onRetry,
   let text: string;
   if (refusal.code === 'go_refused') text = refusal.go === 'go_changed'
     ? t('startBox.proposalChanged') : t(`launch.refusals.${refusal.go}`, { agent });
+  else if (refusal.code === 'skill_unavailable') text = skillUnavailableBody(refusal.skill, agent, t);
   else if (refusal.code === 'launch_failed' && isWorktreesFolderUnavailable(refusal.reason)) text = t(`worktreesFolder.${refusal.reason}`);
   else if (refusal.code === 'launch_failed') text = t('launch.refusals.launch_failed', { agent, reason: failedReason(refusal.reason, harness, t) });
   else text = t(`launch.refusals.${refusal.code}`, { agent });

@@ -1,12 +1,15 @@
+import { execFile } from 'node:child_process';
 import { chmod, lstat, mkdir, mkdtemp, open, readFile, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LAYERED_SKILL, SKILL_SCRIPT, refusedFiles, unsafeSkillMessage } from '../../../tests/helpers/pluginSkillWriters';
 import { buildAskRules } from './ask-rules';
 import { buildClaudeArgs } from './launch-args';
 import { buildRelaunchArgs } from './resume-args';
 import { buildSessionSettings } from './session-settings';
-import { COWORK_MCP_SERVER, PLUGIN_SKILL_FILES_MAX, type PluginSkill, type PluginSkillFile } from '../../shared/factory-contract';
+import { COWORK_MCP_SERVER, type PluginSkill } from '../../shared/factory-contract';
 import {
   COWORK_PLUGIN_NAME,
   buildMcpConfig,
@@ -25,33 +28,9 @@ import {
 
 const SESSION_ID = '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23';
 
-/* A thin skill of the user's: its SKILL.md, a reference beside it, and the
-   built-in it replaces. `references` holds two files, so a later file finds
-   the folder an earlier one made. */
-const LAYERED_SKILL: PluginSkill = {
-  name: 'kickoff-ticket',
-  markdown: 'Follow `replaced/built-in.md`, with these changes: at `code`, run `make lint` before each commit.\n',
-  files: [
-    { path: 'references/lint.md', text: '# Lint\nRun make lint.\n' },
-    { path: 'references/checks/style.md', text: '# Style\n' },
-    { path: 'replaced/built-in.md', text: '---\nname: kickoff-ticket\n---\n# Kickoff\n' },
-  ],
-};
-
 /* Each file list a writer must refuse whole. The `..` path climbs from the
    skill's folder to `<home>/factory/escape.md`. */
-const REFUSED_FILES: readonly (readonly [string, readonly PluginSkillFile[]])[] = [
-  ['an absolute path', [{ path: '/tmp/escape.md', text: 'x' }]],
-  ['a .. segment', [{ path: '../../../../../escape.md', text: 'x' }]],
-  ['a . segment', [{ path: './lint.md', text: 'x' }]],
-  ['an empty segment', [{ path: 'references//lint.md', text: 'x' }]],
-  ['a backslash', [{ path: 'references\\lint.md', text: 'x' }]],
-  ['a NUL', [{ path: 'references/lint\0.md', text: 'x' }]],
-  ['SKILL.md', [{ path: 'SKILL.md', text: 'x' }]],
-  ['skill.md', [{ path: 'skill.md', text: 'x' }]],
-  ['two paths that fold alike', [{ path: 'references/Lint.md', text: 'x' }, { path: 'references/lint.md', text: 'y' }]],
-  ['too many files', Array.from({ length: PLUGIN_SKILL_FILES_MAX + 1 }, (_, i) => ({ path: `f${i}.md`, text: '' }))],
-];
+const REFUSED_FILES = refusedFiles('../../../../../escape.md');
 
 /* A random source whose every call gives the next fill byte, so the minted
    tokens are known and different. */
@@ -215,10 +194,21 @@ describe('writeSessionFolder', () => {
     for (const dir of ['references', 'references/checks', 'replaced']) expect(await mode(join(skillDir, dir))).toBe(0o700);
   });
 
-  it.each(REFUSED_FILES)('refuses a skill whose files hold %s, and leaves no folder and nothing outside it', async (_label, files) => {
+  it('writes a file the sidecar marks executable with mode 0700, so the skill runs it by its path, and no other', async () => {
+    const paths = sessionFilePaths(sessionFolderPath(home, SESSION_ID));
+    const skill = { ...LAYERED_SKILL, files: [...LAYERED_SKILL.files, SKILL_SCRIPT] };
+    expect(await writeSessionFolder(paths, contents(mintCapabilityTokens(), { pluginSkills: [skill] }))).toEqual({ ok: true });
+    const skillDir = join(paths.pluginSkillsDir, skill.name);
+    expect(await mode(join(skillDir, SKILL_SCRIPT.path))).toBe(0o700);
+    expect((await promisify(execFile)(join(skillDir, SKILL_SCRIPT.path), [], { encoding: 'utf8' })).stdout).toBe('checked\n');
+    for (const path of ['SKILL.md', ...LAYERED_SKILL.files.map((file) => file.path)]) expect(await mode(join(skillDir, path))).toBe(0o600);
+  });
+
+  it.each(REFUSED_FILES)('refuses a skill whose files hold $label, and leaves no folder and nothing outside it', async ({ refusal, files }) => {
     const paths = sessionFilePaths(sessionFolderPath(home, SESSION_ID));
     const written = contents(mintCapabilityTokens(), { pluginSkills: [{ ...LAYERED_SKILL, files }] });
-    expect(await writeSessionFolder(paths, written)).toMatchObject({ ok: false, reason: 'write_failed' });
+    /* The writer's own check refused, before any write could fail on its own. */
+    expect(await writeSessionFolder(paths, written)).toEqual({ ok: false, reason: 'write_failed', detail: unsafeSkillMessage(refusal) });
     expect(await readdir(join(paths.folder, '..'))).toEqual([]);
     expect(await readdir(join(home, 'factory'))).toEqual(['sessions']);
   });
@@ -232,7 +222,7 @@ describe('writeSessionFolder', () => {
   it.each(['../escape', 'Findings', 'a/b', ''])('refuses a skill named %j and leaves no folder', async (name) => {
     const paths = sessionFilePaths(sessionFolderPath(home, SESSION_ID));
     const written = contents(mintCapabilityTokens(), { pluginSkills: [{ name, markdown: 'x', files: [] }] });
-    expect(await writeSessionFolder(paths, written)).toMatchObject({ ok: false, reason: 'write_failed' });
+    expect(await writeSessionFolder(paths, written)).toEqual({ ok: false, reason: 'write_failed', detail: unsafeSkillMessage('name_pattern') });
     expect(await readdir(join(paths.folder, '..'))).toEqual([]);
   });
 
@@ -461,7 +451,7 @@ describe('rewriteSessionFolder', () => {
   it('refuses a skill with an unsafe name and keeps the skills it had', async () => {
     await written({ pluginSkills: [skill('a')] });
     const bad = contents(mintCapabilityTokens(), 51_002, { pluginSkills: [skill('b'), { name: '../escape', markdown: 'x', files: [] }] });
-    expect(await rewriteSessionFolder(paths(), bad)).toMatchObject({ ok: false, reason: 'write_failed' });
+    expect(await rewriteSessionFolder(paths(), bad)).toEqual({ ok: false, reason: 'write_failed', detail: unsafeSkillMessage('name_pattern') });
     expect(await readdir(paths().pluginSkillsDir)).toEqual(['a']);
     expect((await readdir(paths().pluginDir)).sort()).toEqual(['.claude-plugin', 'skills']);
   });
@@ -476,10 +466,19 @@ describe('rewriteSessionFolder', () => {
     expect((await readdir(paths().pluginDir)).sort()).toEqual(['.claude-plugin', 'skills']);
   });
 
-  it.each(REFUSED_FILES)('refuses a skill whose files hold %s, keeps the skills it had, and leaves nothing beside them', async (_label, files) => {
+  it('swaps in a file the sidecar marks executable with mode 0700, and every other file with mode 0600', async () => {
+    await written({ pluginSkills: [LAYERED_SKILL] });
+    const scripted = { ...LAYERED_SKILL, files: [...LAYERED_SKILL.files, SKILL_SCRIPT] };
+    expect(await rewriteSessionFolder(paths(), contents(mintCapabilityTokens(), 51_002, { pluginSkills: [scripted] }))).toEqual({ ok: true });
+    const skillDir = join(paths().pluginSkillsDir, scripted.name);
+    expect(await mode(join(skillDir, SKILL_SCRIPT.path))).toBe(0o700);
+    for (const path of ['SKILL.md', ...LAYERED_SKILL.files.map((file) => file.path)]) expect(await mode(join(skillDir, path))).toBe(0o600);
+  });
+
+  it.each(REFUSED_FILES)('refuses a skill whose files hold $label, keeps the skills it had, and leaves nothing beside them', async ({ refusal, files }) => {
     await written({ pluginSkills: [skill('a')] });
     const bad = contents(mintCapabilityTokens(), 51_002, { pluginSkills: [{ ...LAYERED_SKILL, files }] });
-    expect(await rewriteSessionFolder(paths(), bad)).toMatchObject({ ok: false, reason: 'write_failed' });
+    expect(await rewriteSessionFolder(paths(), bad)).toEqual({ ok: false, reason: 'write_failed', detail: unsafeSkillMessage(refusal) });
     expect(await readdir(paths().pluginSkillsDir)).toEqual(['a']);
     expect(await readdir(join(paths().pluginSkillsDir, 'a'))).toEqual(['SKILL.md']);
     expect((await readdir(paths().pluginDir)).sort()).toEqual(['.claude-plugin', 'skills']);

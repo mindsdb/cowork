@@ -31,7 +31,7 @@ vi.mock('fs/promises', async (importOriginal) => {
   };
 });
 
-import { createSideloadDelivery, skillFolderPrefix } from './worktree-sideload';
+import { createSideloadDelivery, skillFolderPrefix, type SideloadDelivery } from './worktree-sideload';
 
 const SESSION_ID = 'a1b2c3d4-0000-4000-8000-000000000001';
 const SKILL: PluginSkill = {
@@ -58,29 +58,54 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-function deliver(): Promise<string> {
+const COWORK_MCP = '/Users/me/.cowork-factory/bin/cowork-mcp';
+
+function sideload(): SideloadDelivery {
   return createSideloadDelivery({
-    coworkMcp: () => '/Users/me/.cowork-factory/bin/cowork-mcp',
+    coworkMcp: () => COWORK_MCP,
     runClaude,
     trackedSkillFolders: async () => new Set(),
     mainCheckoutRoot: async () => null,
     configFile: () => join(root, '.claude.json'),
-  }).deliver({ sessionId: SESSION_ID, worktree: folder, skills: [SKILL], claudePath: '/usr/local/bin/claude', env: { PATH: '/usr/bin:/bin' } });
+  });
+}
+
+function deliver(delivery: SideloadDelivery = sideload()): Promise<string> {
+  return delivery.deliver({
+    sessionId: SESSION_ID, worktree: folder, skills: [SKILL], claudePath: '/usr/local/bin/claude', env: { PATH: '/usr/bin:/bin' },
+  });
+}
+
+/* The user's config already holds this home's entry for the folder, so a
+   delivery whose copy goes through answers local_entry and keeps the agent. */
+function entryInConfig(): void {
+  const entry = { type: 'stdio', command: COWORK_MCP, args: [] };
+  writeFileSync(join(root, '.claude.json'), JSON.stringify({ projects: { [folder]: { mcpServers: { cowork: entry } } } }));
+}
+
+function skillFolder(): string {
+  return join(folder, '.claude', 'skills', `${skillFolderPrefix(SESSION_ID)}kickoff-ticket`);
+}
+
+/* Once references/lint.md is open, moves its folder out and puts a link to
+   `outside` in its place, so the next file's copy stops. */
+function swapFolderForLink(outside: string): void {
+  control.trigger = '/references/lint.md';
+  control.plant = async (opened) => {
+    await rename(dirname(opened), join(root, 'moved'));
+    await symlink(outside, dirname(opened));
+  };
 }
 
 describe('a locked delivery', () => {
   it('refuses to copy through a link that took the place of a folder an earlier file made, and takes the copy back out', async () => {
     const outside = join(root, 'outside');
     mkdirSync(outside);
-    control.trigger = '/references/lint.md';
-    control.plant = async (opened) => {
-      await rename(dirname(opened), join(root, 'moved'));
-      await symlink(outside, dirname(opened));
-    };
+    swapFolderForLink(outside);
     expect(await deliver()).toBe('none');
     expect(control.plant).toBeNull();
     expect(readdirSync(outside)).toEqual([]);
-    expect(existsSync(join(folder, '.claude', 'skills', `${skillFolderPrefix(SESSION_ID)}kickoff-ticket`))).toBe(false);
+    expect(existsSync(skillFolder())).toBe(false);
     expect(runClaude).not.toHaveBeenCalled();
   });
 
@@ -94,7 +119,34 @@ describe('a locked delivery', () => {
     expect(await deliver()).toBe('none');
     expect(control.plant).toBeNull();
     expect(readFileSync(outside, 'utf8')).toBe('untouched');
-    expect(existsSync(join(folder, '.claude', 'skills', `${skillFolderPrefix(SESSION_ID)}kickoff-ticket`))).toBe(false);
+    expect(existsSync(skillFolder())).toBe(false);
     expect(runClaude).not.toHaveBeenCalled();
+  });
+
+  it("writes a skill's SKILL.md after its files, so a copy that stops partway leaves no skill without them", async () => {
+    let held: { top: string[]; references: string[] } | null = null;
+    control.trigger = '/SKILL.md';
+    control.plant = async (opened) => {
+      held = { top: readdirSync(dirname(opened)).sort(), references: readdirSync(join(dirname(opened), 'references')).sort() };
+    };
+    entryInConfig();
+    expect(await deliver()).toBe('local_entry');
+    expect(held).toEqual({ top: ['.gitignore', 'SKILL.md', 'references'], references: ['lint.md', 'style.md'] });
+  });
+});
+
+describe('a reclaim', () => {
+  it('takes a copy that stopped partway back out, so the agent finds no skill without its files', async () => {
+    const delivery = sideload();
+    entryInConfig();
+    expect(await deliver(delivery)).toBe('local_entry');
+    expect(readdirSync(skillFolder()).sort()).toEqual(['.gitignore', 'SKILL.md', 'references']);
+    const outside = join(root, 'outside');
+    mkdirSync(outside);
+    swapFolderForLink(outside);
+    await delivery.reclaim(SESSION_ID);
+    expect(control.plant).toBeNull();
+    expect(readdirSync(outside)).toEqual([]);
+    expect(existsSync(skillFolder())).toBe(false);
   });
 });

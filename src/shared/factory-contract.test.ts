@@ -83,6 +83,9 @@ import {
   ENGINE_WITHDRAWALS,
   ERROR_CODE_HEADER,
   ERROR_FOLDER_HEADER,
+  ERROR_SKILL_HEADER,
+  ERROR_SKILL_LAYER_HEADER,
+  ERROR_SKILL_SOURCE_HEADER,
   EXTRA_FOLDER_MAX_CHARS,
   EXTRA_FOLDER_REFUSAL_CODES,
   EXTRA_FOLDERS_MAX,
@@ -108,6 +111,9 @@ import {
   NEWEST_LAUNCH_SEQ_HEADER,
   RELAUNCH_INTENTS,
   RELAUNCH_REFUSALS,
+  REFUSED_SKILL_LAYERS,
+  type RefusedSkill,
+  type RefusedSkillLayer,
   type ClaudeEffortLevel,
   type CodexEffortLevel,
   type HostedHarness,
@@ -137,6 +143,7 @@ import {
   pluginSkillFilePathKey,
   pluginSkillFilePathRefusal,
   pluginSkillFilesRefusal,
+  pluginSkillRefusal,
   type PluginSkill,
   type PluginSkillFile,
   type PluginSkillFileRefusal,
@@ -579,7 +586,7 @@ describe('the factory launch contract with the sidecar', () => {
     expect(RELAUNCH_REFUSALS).toEqual([
       'session_not_found', 'relaunch_unsupported', 'launch_cancelled', 'not_restorable', 'not_resumable', 'not_reopenable',
       'not_startable_again', 'branch_not_held', 'conversation_unknown', 'mcp_shim_unavailable', 'extra_folder_unavailable',
-      'skill_unavailable',
+      'skill_unavailable', 'team_sources_unreadable',
     ]);
     expectTypeOf<RelaunchAnswer>().toEqualTypeOf<ClaudeRelaunchAnswer | CodexRelaunchAnswer>();
     expectTypeOf<RelaunchAnswer['harness']>().toEqualTypeOf<HostedHarness>();
@@ -800,6 +807,34 @@ describe('the factory launch contract with the sidecar', () => {
     expectTypeOf<GoCheckPick['extra_folders']>().toEqualTypeOf<readonly string[]>();
     expectTypeOf<RelaunchAnswer['extra_folders']>().toEqualTypeOf<readonly string[]>();
   });
+
+  it('pins the go refusals, the headers that name a refused skill, and the layers they name', () => {
+    expect(GO_REFUSALS).toEqual([
+      'go_not_found', 'go_used', 'go_auto_own_login', 'go_unsupported', 'go_invalid_origin', 'go_work_item_closed',
+      'go_cancelled', 'mcp_shim_unavailable', 'go_changed', 'engine_start_failed', 'engine_worktree_not_ready',
+      'folder_busy', 'project_not_found', 'coordinator_running', 'extra_folder_unavailable',
+      'skill_unavailable', 'team_sources_unreadable',
+    ]);
+    expect([ERROR_SKILL_HEADER, ERROR_SKILL_LAYER_HEADER, ERROR_SKILL_SOURCE_HEADER])
+      .toEqual(['X-MindsHub-Error-Skill', 'X-MindsHub-Error-Skill-Layer', 'X-MindsHub-Error-Skill-Source']);
+    expect(REFUSED_SKILL_LAYERS).toEqual(['managed', 'yours', 'team']);
+    expectTypeOf<RefusedSkill['layer']>().toEqualTypeOf<RefusedSkillLayer>();
+    expectTypeOf<Extract<RefusedSkill, { layer: 'team' }>['source']>().toEqualTypeOf<string>();
+  });
+
+  /* The header names, and the layers above the built-in that the layer
+     header names, read from the paired sidecar. */
+  it.skipIf(!sidecar)("matches the paired sidecar's skill refusal headers and the layers they name", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from typing import get_args',
+      'from cowork.coding.skill_layers import SkillLayer',
+      'from cowork.factory import contract',
+      'print(json.dumps([[contract.ERROR_SKILL_HEADER, contract.ERROR_SKILL_LAYER_HEADER, contract.ERROR_SKILL_SOURCE_HEADER],',
+      '    [layer for layer in get_args(SkillLayer) if layer != "built_in"]]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([[ERROR_SKILL_HEADER, ERROR_SKILL_LAYER_HEADER, ERROR_SKILL_SOURCE_HEADER], [...REFUSED_SKILL_LAYERS]]);
+  }, 30_000);
 
   /* Save's bodies, each validated by the sidecar model that takes it, with
      the route, the bounds, the refusal codes in Save's order and the folder
@@ -1476,8 +1511,9 @@ describe("a plugin skill's files", () => {
     ['skill.md', 'skill_md'],
     ['Skill.MD', 'skill_md'],
   ];
-  /* Pairs one case-insensitive disk takes for one file. ß folds to ss, the
-     Kelvin sign to k and the dotless ı to i, on both sides of the contract. */
+  /* Pairs that share one pluginSkillFilePathKey(), the fold at least as wide
+     as APFS's case folding plus the dotless ı to i: ß folds to ss, the
+     Kelvin sign to k and ı to i, on both sides of the contract. */
   const SAME_FILE_PAIRS = [
     ['references/Lint.md', 'references/lint.md'],
     ['REFERENCES/lint.md', 'references/lint.md'],
@@ -1517,9 +1553,17 @@ describe("a plugin skill's files", () => {
     expect(pluginSkillFilesRefusal(many(PLUGIN_SKILL_FILES_MAX + 1))).toBe('too_many_files');
   });
 
+  it("refuses a skill for a name the folder pattern doesn't take, then for its files, as both writers ask", () => {
+    const skill = { name: 'kickoff-ticket', markdown: '# Kickoff\n', files: [file('references/lint.md')] } satisfies PluginSkill;
+    expect(pluginSkillRefusal(skill)).toBeNull();
+    for (const name of ['../escape', 'Kickoff', 'a/b', '', '-kickoff']) expect(pluginSkillRefusal({ ...skill, name })).toBe('name_pattern');
+    expect(pluginSkillRefusal({ ...skill, files: [file('/tmp/escape.md')] })).toBe('absolute');
+    expect(pluginSkillRefusal({ ...skill, name: 'Kickoff', files: [file('/tmp/escape.md')] })).toBe('name_pattern');
+  });
+
   it('types a skill with its files', () => {
     expectTypeOf<PluginSkill['files']>().toEqualTypeOf<readonly PluginSkillFile[]>();
-    expectTypeOf<PluginSkillFile>().toEqualTypeOf<{ readonly path: string; readonly text: string }>();
+    expectTypeOf<PluginSkillFile>().toEqualTypeOf<{ readonly path: string; readonly text: string; readonly executable?: boolean }>();
   });
 
   const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
@@ -1534,13 +1578,20 @@ describe("a plugin skill's files", () => {
       ...[...SAME_FILE_PAIRS, ...DIFFERENT_FILE_PAIRS].map(([first, second]) => [file(first), file(second)]),
       many(PLUGIN_SKILL_FILES_MAX),
       many(PLUGIN_SKILL_FILES_MAX + 1),
+      /* U+A7CB, which Unicode 16 pairs with ɤ. The sidecar's older tables
+         leave it unassigned, so it refuses the path, and this side's newer
+         ones fold the two alike, so it refuses the pair. */
+      [file('\uA7CB.md'), file('\u0264.md')],
     ];
     /* Greek capital sigma lowers to a final sigma at a word's end and to a
        medial one elsewhere, on both sides. */
     const paths = [...SAME_FILE_PAIRS.flat(), 'SKILL.md', '\u017Fkill.md', '\u1E9E.md', '\u03A3.md', 'A\u03A3/b.md', 'A\u03A3B.md'];
     const skill = {
       name: 'kickoff-ticket', markdown: 'Follow `replaced/built-in.md`.\n',
-      files: [{ path: 'references/lint.md', text: '# Lint\n' }, { path: 'replaced/built-in.md', text: '# Kickoff\n' }],
+      files: [
+        { path: 'references/lint.md', text: '# Lint\n' }, { path: 'replaced/built-in.md', text: '# Kickoff\n' },
+        { path: 'scripts/check.sh', text: '#!/bin/sh\n', executable: true },
+      ],
     } satisfies PluginSkill;
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
@@ -1556,11 +1607,11 @@ describe("a plugin skill's files", () => {
       '    return True',
       'print(json.dumps([PLUGIN_SKILL_FILES_MAX, PLUGIN_SKILL_FILE_PATH_MAX, sorted(PluginSkill.model_fields), sorted(PluginSkillFile.model_fields),',
       '    [takes(files) for files in lists], PluginSkill.model_validate(skill).model_dump(mode="json"),',
-      '    [plugin_skill_file_path_key(path) for path in paths]]))',
+      '    [plugin_skill_file_path_key(path=path) for path in paths]]))',
     ].join('\n')], { input: JSON.stringify([lists, skill, paths]), encoding: 'utf8', timeout: 25_000 });
     const [filesMax, pathMax, skillFields, fileFields, verdicts, dump, keys] = JSON.parse(output);
     expect([filesMax, pathMax]).toEqual([PLUGIN_SKILL_FILES_MAX, PLUGIN_SKILL_FILE_PATH_MAX]);
-    expect([skillFields, fileFields]).toEqual([['files', 'markdown', 'name'], ['path', 'text']]);
+    expect([skillFields, fileFields]).toEqual([['files', 'markdown', 'name'], ['executable', 'path', 'text']]);
     expect(verdicts).toEqual(lists.map((files) => pluginSkillFilesRefusal(files) === null));
     expect(keys).toEqual(paths.map(pluginSkillFilePathKey));
     const go = {

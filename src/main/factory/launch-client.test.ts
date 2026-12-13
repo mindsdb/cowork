@@ -1,8 +1,8 @@
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 
 import {
-  CODEX_HOME_MAX_CHARS, ENGINE_RECORDS_DELETED, ERROR_CODE_HEADER, ERROR_FOLDER_HEADER, GO_CHECK_PATH, NEWEST_LAUNCH_SEQ_HEADER, PLUGIN_SKILL_FILES_MAX,
-  RELAUNCH_REFUSALS, type FlowAgent, type GoCheckAnswer, type GoCheckPick, type RelaunchRequest, type ClaudeRelaunchAnswer, type CodexRelaunchAnswer,
+  CODEX_HOME_MAX_CHARS, ENGINE_RECORDS_DELETED, ERROR_CODE_HEADER, ERROR_FOLDER_HEADER, ERROR_SKILL_HEADER, ERROR_SKILL_LAYER_HEADER,
+  ERROR_SKILL_SOURCE_HEADER, GO_CHECK_PATH, NEWEST_LAUNCH_SEQ_HEADER, PLUGIN_SKILL_FILES_MAX, RELAUNCH_REFUSALS, type FlowAgent, type GoCheckAnswer, type GoCheckPick, type RelaunchRequest, type ClaudeRelaunchAnswer, type CodexRelaunchAnswer,
   type RestorableTab,
 } from '../../shared/factory-contract';
 import type { RelaunchNoReason, ResumeFailure, ResumeResult } from '../../shared/factory-launch';
@@ -72,6 +72,41 @@ const UNREADABLE_FOLDER_HEADERS: Record<string, string>[] = [
   {}, { [ERROR_FOLDER_HEADER]: '%2FUsers%E0%A4%A' }, { [ERROR_FOLDER_HEADER]: 'notes' }, { [ERROR_FOLDER_HEADER]: '%2FUsers%00x' },
 ];
 
+/* A 409 skill_unavailable with these headers. */
+function skillRefusal(headers: Record<string, string>): Response {
+  return new Response(JSON.stringify({ detail: 'skill_unavailable' }), {
+    status: 409, headers: { 'Content-Type': 'application/json', ...headers },
+  });
+}
+
+/* The skill each layer's refusal names, its headers as cowork-server's
+   quote(value, safe="") encodes them (a team source's name outside
+   Latin-1 included), and the headers no skill can be read from: none, as
+   from a sidecar that predates them, broken percent-encoding, a name that
+   is no plugin skill name, a layer the contract doesn't list, and a team
+   skill with no source, a blank one or one with a NUL. */
+const NAMED_SKILLS = [
+  [{ [ERROR_SKILL_HEADER]: 'kickoff-ticket', [ERROR_SKILL_LAYER_HEADER]: 'yours' }, { name: 'kickoff-ticket', layer: 'yours' }],
+  [{ [ERROR_SKILL_HEADER]: 'start-work', [ERROR_SKILL_LAYER_HEADER]: 'managed' }, { name: 'start-work', layer: 'managed' }],
+  [
+    { [ERROR_SKILL_HEADER]: 'kickoff-ticket', [ERROR_SKILL_LAYER_HEADER]: 'team', [ERROR_SKILL_SOURCE_HEADER]: '%C3%89quipe%20plateforme%20%E2%9C%93' },
+    { name: 'kickoff-ticket', layer: 'team', source: 'Équipe plateforme ✓' },
+  ],
+] as const;
+const UNREADABLE_SKILL_HEADERS: Record<string, string>[] = [
+  {},
+  { [ERROR_SKILL_HEADER]: 'kickoff-ticket' },
+  { [ERROR_SKILL_LAYER_HEADER]: 'yours' },
+  { [ERROR_SKILL_HEADER]: 'kickoff%E0%A4%A', [ERROR_SKILL_LAYER_HEADER]: 'yours' },
+  { [ERROR_SKILL_HEADER]: '..%2Fescape', [ERROR_SKILL_LAYER_HEADER]: 'yours' },
+  { [ERROR_SKILL_HEADER]: 'Kickoff-Ticket', [ERROR_SKILL_LAYER_HEADER]: 'yours' },
+  { [ERROR_SKILL_HEADER]: 'kickoff-ticket', [ERROR_SKILL_LAYER_HEADER]: 'built_in' },
+  { [ERROR_SKILL_HEADER]: 'kickoff-ticket', [ERROR_SKILL_LAYER_HEADER]: 'team' },
+  { [ERROR_SKILL_HEADER]: 'kickoff-ticket', [ERROR_SKILL_LAYER_HEADER]: 'team', [ERROR_SKILL_SOURCE_HEADER]: '%20' },
+  { [ERROR_SKILL_HEADER]: 'kickoff-ticket', [ERROR_SKILL_LAYER_HEADER]: 'team', [ERROR_SKILL_SOURCE_HEADER]: 'Platform%00x' },
+  { [ERROR_SKILL_HEADER]: 'kickoff-ticket', [ERROR_SKILL_LAYER_HEADER]: 'team', [ERROR_SKILL_SOURCE_HEADER]: '%E0%A4%A' },
+];
+
 describe('the go check', () => {
   it('answers yes for a well-formed answer from the same sidecar run', async () => {
     const fetch = vi.fn(async () => json(200, yes()));
@@ -117,8 +152,8 @@ describe('the go check', () => {
     /* The coordinator's: its project is gone, or it already runs. */
     [404, 'project_not_found'],
     [409, 'coordinator_running'],
-    /* A skill above the built-in that holds one of the agent's names can't go in its bundle. */
-    [409, 'skill_unavailable'],
+    /* The catalog of team skill sources can't be read. */
+    [409, 'team_sources_unreadable'],
   ] as const)('reads a %i %s as that refusal', async (status, code) => {
     const result = await client(vi.fn(async () => json(status, { detail: code }))).goCheck(request);
     expect(result).toEqual({ ok: false, no: { kind: 'refused', code } });
@@ -130,6 +165,16 @@ describe('the go check', () => {
       .toEqual({ ok: false, no: { kind: 'refused', code: 'extra_folder_unavailable', folder: DECODED_FOLDER } });
     for (const headers of UNREADABLE_FOLDER_HEADERS) {
       expect(await refused(headers)).toEqual({ ok: false, no: { kind: 'refused', code: 'extra_folder_unavailable', folder: null } });
+    }
+  });
+
+  it('reads the skill and layer a 409 skill_unavailable names in its percent-encoded headers, and none from headers it cannot read', async () => {
+    const refused = (headers: Record<string, string>) => client(vi.fn(async () => skillRefusal(headers))).goCheck(request);
+    for (const [headers, skill] of NAMED_SKILLS) {
+      expect(await refused(headers)).toEqual({ ok: false, no: { kind: 'refused', code: 'skill_unavailable', skill } });
+    }
+    for (const headers of UNREADABLE_SKILL_HEADERS) {
+      expect(await refused(headers)).toEqual({ ok: false, no: { kind: 'refused', code: 'skill_unavailable', skill: null } });
     }
   });
 
@@ -218,20 +263,39 @@ describe('the go check', () => {
 });
 
 /* Each skill's files as a go check or relaunch answer can't carry them: a
-   field missing or of the wrong type, or a list pluginSkillFilesRefusal()
-   refuses. */
+   field of the wrong type, or a list pluginSkillFilesRefusal() refuses. */
 const skillWithFiles = (files: unknown) => ({ plugin_skills: [{ name: 'kickoff-ticket', markdown: '', files }] });
 const BAD_SKILL_FILES: readonly (readonly [string, object])[] = [
-  ['missing plugin skill files', { plugin_skills: [{ name: 'kickoff-ticket', markdown: '' }] }],
   ['plugin skill files', skillWithFiles(null)],
+  ['plugin skill files type', skillWithFiles({ path: 'references/lint.md', text: '' })],
   ['plugin skill file', skillWithFiles(['references/lint.md'])],
   ['plugin skill file path', skillWithFiles([{ path: 7, text: '' }])],
   ['plugin skill file text', skillWithFiles([{ path: 'references/lint.md', text: null }])],
+  ['plugin skill file executable', skillWithFiles([{ path: 'scripts/check.sh', text: '', executable: 'yes' }])],
+  ['plugin skill file executable null', skillWithFiles([{ path: 'scripts/check.sh', text: '', executable: null }])],
   ['plugin skill file path climbing out', skillWithFiles([{ path: '../escape.md', text: '' }])],
   ['plugin skill file path naming SKILL.md', skillWithFiles([{ path: 'skill.md', text: '' }])],
   ['plugin skill file paths that fold alike', skillWithFiles([{ path: 'Lint.md', text: '' }, { path: 'lint.md', text: '' }])],
   ['plugin skill file count', skillWithFiles(Array.from({ length: PLUGIN_SKILL_FILES_MAX + 1 }, (_, i) => ({ path: `f${i}.md`, text: '' })))],
 ];
+
+/* A skill from a sidecar that predates `files` carries none, and a file
+   from one that predates `executable` carries no bit: each reads as empty.
+   A file keeps `executable` only when it is true. */
+const SKILL_WITHOUT_FILES = { plugin_skills: [{ name: 'kickoff-ticket', markdown: '# Kickoff\n' }] };
+const SKILL_WITH_NO_FILES = [{ name: 'kickoff-ticket', markdown: '# Kickoff\n', files: [] }];
+const SKILL_WITH_SCRIPTS = skillWithFiles([
+  { path: 'scripts/check.sh', text: '#!/bin/sh\n', executable: true },
+  { path: 'scripts/notes.md', text: '# Notes\n', executable: false },
+  { path: 'references/lint.md', text: '# Lint\n' },
+]);
+const SKILL_WITH_SCRIPTS_READ = [{
+  name: 'kickoff-ticket', markdown: '', files: [
+    { path: 'scripts/check.sh', text: '#!/bin/sh\n', executable: true },
+    { path: 'scripts/notes.md', text: '# Notes\n' },
+    { path: 'references/lint.md', text: '# Lint\n' },
+  ],
+}];
 
 describe('parseGoCheckAnswer', () => {
   it.each([
@@ -261,6 +325,11 @@ describe('parseGoCheckAnswer', () => {
 
   it.each(BAD_SKILL_FILES)('refuses a bad %s', (_field, override) => {
     expect(parseGoCheckAnswer({ ...yes(), ...override }, SESSION)).toBeNull();
+  });
+
+  it('reads a skill without files as one with none, and keeps only a true executable bit', () => {
+    expect(parseGoCheckAnswer({ ...yes(), ...SKILL_WITHOUT_FILES }, SESSION)?.plugin_skills).toEqual(SKILL_WITH_NO_FILES);
+    expect(parseGoCheckAnswer({ ...yes(), ...SKILL_WITH_SCRIPTS }, SESSION)?.plugin_skills).toEqual(SKILL_WITH_SCRIPTS_READ);
   });
 
   it("takes the Project's extra folders in their order, and reads an answer without them as none", () => {
@@ -598,7 +667,7 @@ describe('the relaunch', () => {
   });
 
   it.each([
-    ...RELAUNCH_REFUSALS.filter(code => !['session_not_found', 'mcp_shim_unavailable', 'extra_folder_unavailable'].includes(code))
+    ...RELAUNCH_REFUSALS.filter(code => !['session_not_found', 'mcp_shim_unavailable', 'extra_folder_unavailable', 'skill_unavailable'].includes(code))
       .map(code => [409, code] as const),
     [404, 'session_not_found'] as const,
     [503, 'mcp_shim_unavailable'] as const,
@@ -613,6 +682,16 @@ describe('the relaunch', () => {
       .toEqual({ ok: false, no: { kind: 'refused', code: 'extra_folder_unavailable', status: 409, folder: DECODED_FOLDER } });
     for (const headers of UNREADABLE_FOLDER_HEADERS) {
       expect(await refused(headers)).toEqual({ ok: false, no: { kind: 'refused', code: 'extra_folder_unavailable', status: 409, folder: null } });
+    }
+  });
+
+  it('reads the skill and layer a 409 skill_unavailable names in its percent-encoded headers, and none from headers it cannot read', async () => {
+    const refused = (headers: Record<string, string>) => client(vi.fn(async () => skillRefusal(headers))).relaunch(SESSION, relaunchBody, 41);
+    for (const [headers, skill] of NAMED_SKILLS) {
+      expect(await refused(headers)).toEqual({ ok: false, no: { kind: 'refused', code: 'skill_unavailable', status: 409, skill } });
+    }
+    for (const headers of UNREADABLE_SKILL_HEADERS) {
+      expect(await refused(headers)).toEqual({ ok: false, no: { kind: 'refused', code: 'skill_unavailable', status: 409, skill: null } });
     }
   });
 
@@ -748,6 +827,11 @@ describe('parseRelaunchAnswer', () => {
 
   it.each(BAD_SKILL_FILES)('refuses a bad %s', (_field, override) => {
     expect(parseRelaunchAnswer({ ...relaunched(), ...override }, SESSION)).toBeNull();
+  });
+
+  it('reads a skill without files as one with none, and keeps only a true executable bit', () => {
+    expect(parseRelaunchAnswer({ ...relaunched(), ...SKILL_WITHOUT_FILES }, SESSION)?.plugin_skills).toEqual(SKILL_WITH_NO_FILES);
+    expect(parseRelaunchAnswer({ ...relaunched(), ...SKILL_WITH_SCRIPTS }, SESSION)?.plugin_skills).toEqual(SKILL_WITH_SCRIPTS_READ);
   });
 
   it("takes the Project's extra folders in their order, and reads an answer without them as none", () => {
