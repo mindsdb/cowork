@@ -147,6 +147,67 @@ describe("a hosted agent's Chat", () => {
       expect(items[1]).toMatchObject({ kind: 'step', tool: 'Grep', nameOnly: true, summary: '', input: null, output: null, command: null, notes: [] });
     });
 
+    /* The sidecar's JSON of a tool_response, as Python's json.dumps writes it. */
+    const shell = (stdout: string, stderr = '') =>
+      `{"stdout": ${JSON.stringify(stdout)}, "stderr": ${JSON.stringify(stderr)}, "interrupted": false, "isImage": false, "noOutputExpected": false}`;
+    const read = (content: string) =>
+      `{"type": "text", "file": {"filePath": "/repo/src/\\"app\\".ts", "content": ${JSON.stringify(content)}, "numLines": 2, "startLine": 1, "totalLines": 2}}`;
+    /* `text` up to the end of `end`, as the append's cut leaves it. */
+    const cutAfter = (text: string, end: string) => text.slice(0, text.indexOf(end) + end.length);
+    const outputs = (events: SessionEvent[]) => chatModel(events, 'claude_code').items.map(item => item.kind === 'step' && item.output);
+
+    it("shows a shell's stdout, then its stderr when it holds any, and a Read's file content, not the hook's JSON", () => {
+      expect(outputs([
+        tool(1, { input: { command: 'seq 3' }, output: shell('1\n2\n3') }),
+        tool(2, { input: { command: 'make' }, output: shell('built', 'warning: unused x') }),
+        tool(3, { input: { command: 'make' }, output: shell('', 'make: *** No rule') }),
+        tool(4, { input: { command: 'touch a' }, output: '{"stdout": "", "stderr": "", "interrupted": false, "isImage": false, "noOutputExpected": true}' }),
+        tool(5, { tool_name: 'Read', input: { file_path: '/repo/src/app.ts' }, output: read('export {}\n// end') }),
+      ])).toEqual(['1\n2\n3', 'built\nwarning: unused x', 'make: *** No rule', null, 'export {}\n// end']);
+    });
+
+    it('shows any other output as it is', () => {
+      expect(outputs([
+        tool(1, { tool_name: 'Grep', input: { pattern: 'x' }, output: '{"mode": "files_with_matches", "filenames": ["a.ts"], "numFiles": 1}' }),
+        tool(2, { tool_name: 'mcp__linear__get_issue', output: '[{"type": "text", "text": "X-1"}]' }),
+        tool(3, { tool_name: 'shell', output: 'plain text' }),
+        tool(4, { output: '{"stdout": 3}' }),
+        tool(5, { output: '{not json' }),
+      ])).toEqual([
+        '{"mode": "files_with_matches", "filenames": ["a.ts"], "numFiles": 1}', '[{"type": "text", "text": "X-1"}]', 'plain text', '{"stdout": 3}', '{not json',
+      ]);
+    });
+
+    it('reads as much of a cut JSON as it holds, up to the cut, and keeps the cut note', () => {
+      const { items } = chatModel([
+        /* Cut inside an escape. */
+        tool(1, { output: cutAfter(shell('1\n2\n3\n4\n5'), '4\\') }, { partial_fields: ['output'] }),
+        /* Cut inside a \u escape, after one whole. */
+        tool(2, { output: '{"stdout": "caf\\u00e9 \\u00' }, { partial_fields: ['output'] }),
+        /* Cut in the stderr after a whole stdout. */
+        tool(3, { output: '{"stdout": "ok", "stderr": "warn: \\"x\\" is' }, { partial_fields: ['output'] }),
+        tool(4, { tool_name: 'Read', input: { file_path: '/repo/src/app.ts' }, output: cutAfter(read('line 1\nline 2\n'), 'line 1\\nli') }, { partial_fields: ['output'] }),
+      ], 'claude_code');
+      expect(items.map(item => item.kind === 'step' && item.output)).toEqual(['1\n2\n3\n4', 'café ', 'ok\nwarn: "x" is', 'line 1\nli']);
+      expect(items.map(item => item.notes)).toEqual([['output_cut'], ['output_cut'], ['output_cut'], ['output_cut']]);
+    });
+
+    it('reads a shell response whose JSON a redaction broke up to the quote the redaction left', () => {
+      /* Live run seq 53: the redaction took the token's closing quote. */
+      expect(outputs([tool(1, { output: '{"stdout": "Authorization: Bearer [redacted], "stderr": "", "interrupted": false}' })]))
+        .toEqual(['Authorization: Bearer [redacted], ']);
+    });
+
+    it.each(['Write', 'Edit', 'MultiEdit', 'NotebookEdit'])('shows no output when %s succeeded, cut or not, and its error when it failed', name => {
+      const { items } = chatModel([
+        tool(1, { tool_name: name, input: { file_path: 'a.ts', content: 'x' }, output: '{"type": "create", "filePath": "a.ts", "content": "x", "structuredPatch": []}' }),
+        tool(2, { tool_name: name, input: { file_path: 'a.ts' }, output: '{"filePath": "a.ts", "oldString": "x", "originalFile": "lo' }, { partial_fields: ['output'] }),
+        tool(3, { tool_name: name, input: { file_path: 'a.ts' }, output: 'String to replace not found in file.', success: false }),
+      ], 'claude_code');
+      expect(items.map(item => item.kind === 'step' && item.output)).toEqual([null, null, 'String to replace not found in file.']);
+      expect(items.map(item => item.notes)).toEqual([[], [], []]);
+    });
+
     it('keeps a hook step whose otel row came first', () => {
       const { items } = chatModel([
         tool(1, { tool_use_id: 'shared' }, { source: 'otel' }),

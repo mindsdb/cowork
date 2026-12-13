@@ -108,6 +108,16 @@ function chatEvent(seq: number, kind: SessionEvent['kind'], data: Record<string,
 const tool = (seq: number, tool_name: string, input: unknown, output: string | null, extra: Record<string, unknown> = {}, partial: string[] = []) =>
   chatEvent(seq, 'tool.used', { tool_name, tool_use_id: `toolu_${seq}`, success: true, input, output, ...extra }, partial);
 const LONG_OUTPUT = Array.from({ length: 14 }, (_, line) => `PASS  test/billing/invoice-${line + 1}.test.ts`).join('\n');
+/* A Claude Code tool's output as the sidecar stores it: the JSON that
+   Python's json.dumps writes of the hook's tool_response. A cut one ends
+   where the append's 8 KiB cut leaves it, inside its stdout's text. */
+const shellOutput = (stdout: string) =>
+  `{"stdout": ${JSON.stringify(stdout)}, "stderr": "", "interrupted": false, "isImage": false, "noOutputExpected": false}`;
+const cutShellOutput = (stdout: string) => `{"stdout": ${JSON.stringify(stdout).slice(0, -1)}`;
+const readOutput = (filePath: string, content: string) => {
+  const lines = content.split('\n').length;
+  return `{"type": "text", "file": {"filePath": ${JSON.stringify(filePath)}, "content": ${JSON.stringify(content)}, "numLines": ${lines}, "startLine": 1, "totalLines": ${lines}}}`;
+};
 /* The later turns: a prompt, a step and a reply each. */
 const LATER_TURNS: readonly (readonly [prompt: string, tool: string, input: Record<string, string>, reply: string])[] = [
   ['Where else does a total round before the invoice adds it up?', 'Grep', { pattern: 'toFixed', path: 'src/billing' },
@@ -143,7 +153,8 @@ const CHAT_EVENTS = [
   chatEvent(1, 'conversation.started', { opened_by: 'startup' }),
   chatEvent(2, 'turn.started', { turn_index: 1, opened_by: 'start_line',
     prompt: 'Start work on the invoice export: find where totals round, and say what "done" means.', spans: [] }),
-  tool(3, 'Read', { file_path: 'src/billing/invoice.ts' }, 'Read 182 lines'),
+  tool(3, 'Read', { file_path: 'src/billing/invoice.ts' }, readOutput('src/billing/invoice.ts',
+    'export function invoiceTotal(lines: Line[]): number {\n  return round(lines.reduce((sum, line) => sum + lineTotal(line), 0));\n}')),
   tool(4, 'Grep', { pattern: 'Math.round', path: 'src/billing' }, 'src/billing/invoice.ts:41\nsrc/billing/invoice.ts:96', { from_agent: true }),
   chatEvent(5, 'turn.ended', { turn_index: 1, reason: 'stop', reply: 'Totals round once per line in `lineTotal()` and again in '
     + '`invoiceTotal()`, so a ten-line invoice can drift by a cent.\n\n**Done** means one rounding, at the invoice total, with a test for the ten-line case.' }),
@@ -151,7 +162,7 @@ const CHAT_EVENTS = [
     spans: [{ start: 0, end: 20, origin: 'typed' }, { start: 22, end: 61, origin: 'tray_fence' }] }, ['prompt']),
   tool(7, 'AskUserQuestion', { answer_chars: [18] }, '{"answer_chars": [18]}'),
   tool(8, 'Bash', { command: '[redacted]' }, '[redacted]'),
-  tool(9, 'Bash', { command: 'npm test -- billing', description: 'Run the billing tests' }, LONG_OUTPUT, {}, ['output']),
+  tool(9, 'Bash', { command: 'npm test -- billing', description: 'Run the billing tests' }, cutShellOutput(LONG_OUTPUT), {}, ['output']),
   tool(10, 'Edit', { file_path: 'src/billing/invoice.ts' }, null, { success: false }),
   chatEvent(11, 'compacted', { trigger: 'auto' }),
   chatEvent(12, 'turn.started', { turn_index: 3, opened_by: 'mail', prompt: 'Review: the rounding test needs a ten-line case.', spans: [] }),
@@ -189,7 +200,8 @@ const TEST_OUT = ' ✓ src/sync/job.test.ts (9 tests) 412ms\n ✓ src/sync/write
   + ' Test Files  2 passed (2)\n      Tests  12 passed (12)';
 const TRAY_PROMPT = 'From my notes on “Login flake: the cookie parser throws on an empty Set-Cookie header”:\n'
   + '› the session store is down\nIs this only on staging?';
-const HELD = [prompted(1, '14:31', 'Run the sync tests again'), used(2, '14:31', 'Bash', { command: 'pnpm test --filter sync' }, TEST_OUT),
+const JOB_TS = readOutput('src/sync/job.ts', 'export async function syncRecords(job: SyncJob): Promise<void> {\n  for (const page of await fetchPages(job)) await writeRows(page);\n}');
+const HELD = [prompted(1, '14:31', 'Run the sync tests again'), used(2, '14:31', 'Bash', { command: 'pnpm test --filter sync' }, shellOutput(TEST_OUT)),
   replied(3, '14:32', 'All 12 sync tests pass, including the new 503 test.')];
 const otelShell = (seq: number) => stateEvent(seq, '14:31', 'tool.used', { tool_name: 'shell', tool_use_id: null, success: true, input: null,
   output: null, from_agent: false }, { harness: 'codex_tab', source: 'otel' });
@@ -217,19 +229,20 @@ const STATE_GROUPS: readonly { id: string; name: string; sub: string; panels: re
       events: [replied(1, '14:19', 'The job gives up in `fetchPage` on the first network error. My plan:\n\n'
         + '1. Retry it three times, with a longer wait each time.\n2. Make the row write an upsert on `record_id`.')] },
     { id: 'closed', title: 'A step, closed', rule: 'tool.used · the tool’s name and a short summary',
-      events: [used(1, '14:20', 'Read', { file_path: 'src/sync/job.ts' }, 'Read 120 lines'),
+      events: [used(1, '14:20', 'Read', { file_path: 'src/sync/job.ts' }, JOB_TS),
         used(2, '14:20', 'Grep', { pattern: 'upsert', path: 'src/db' }, 'src/db/rows.ts:12'),
-        used(3, '14:21', 'Bash', { command: 'pnpm test --filter sync' }, TEST_OUT)] },
+        used(3, '14:21', 'Bash', { command: 'pnpm test --filter sync' }, shellOutput(TEST_OUT))] },
     { id: 'open', title: 'A step, open', rule: 'opening it shows the input and the output', open: [0],
-      events: [used(1, '14:21', 'Bash', { command: 'pnpm test --filter sync' }, TEST_OUT)] },
+      events: [used(1, '14:21', 'Bash', { command: 'pnpm test --filter sync' }, shellOutput(TEST_OUT))] },
     { id: 'subagent', title: 'A subagent’s step', rule: 'tool.used with from_agent',
       events: [used(1, '14:22', 'Grep', { pattern: 'retry', path: 'src/jobs' }, 'src/jobs/backoff.ts:8', { from_agent: true }),
-        used(2, '14:22', 'Read', { file_path: 'src/jobs/backoff.ts' }, 'Read 40 lines', { from_agent: true })] },
+        used(2, '14:22', 'Read', { file_path: 'src/jobs/backoff.ts' },
+          readOutput('src/jobs/backoff.ts', 'export const backoffMs = (attempt: number) => 2 ** attempt * 250;'), { from_agent: true })] },
   ] },
   { id: 'notes', name: 'Notes under an item', sub: 'each with Open Terminal, which only selects the Terminal section', panels: [
     { id: 'output-cut', title: 'Output cut', rule: 'partial_fields holds output', open: [0],
       events: [used(1, '14:23', 'Bash', { command: 'pnpm test --reporter verbose' },
-        ' ✓ sync › retries a timeout 3 times\n ✓ sync › stops after a 404\n ✓ sync › writes each row on', {}, ['output'])] },
+        cutShellOutput(' ✓ sync › retries a timeout 3 times\n ✓ sync › stops after a 404\n ✓ sync › writes each row on'), {}, ['output'])] },
     { id: 'input-cut', title: 'Input cut', rule: 'partial_fields holds input', open: [0],
       events: [used(1, '14:24', 'Write', { file_path: 'src/sync/retry.ts', content: 'export async function withRetry<T>(run: () => '
         + 'Promise<T>, tries = 3): Promise<T> {\n  for (let attempt = 1; ; attempt++) {\n    try { return await ru' }, null, {}, ['input'])] },
@@ -252,8 +265,8 @@ const STATE_GROUPS: readonly { id: string; name: string; sub: string; panels: re
     { id: 'mail', title: 'A turn mail opened', rule: 'opened_by mail, peer_message, task_notification or resume, with the text under it',
       events: [prompted(1, '14:41', 'Review asks: does the retry cover the 429 from the rate limiter?', { opened_by: 'mail' })] },
     { id: 'compacted', title: 'Context compacted', rule: 'compacted',
-      events: [used(1, '14:28', 'Bash', { command: 'pnpm test --filter sync' }, TEST_OUT),
-        stateEvent(2, '14:29', 'compacted', { trigger: 'auto' }), used(3, '14:30', 'Read', { file_path: 'src/sync/job.ts' }, 'Read 120 lines')] },
+      events: [used(1, '14:28', 'Bash', { command: 'pnpm test --filter sync' }, shellOutput(TEST_OUT)),
+        stateEvent(2, '14:29', 'compacted', { trigger: 'auto' }), used(3, '14:30', 'Read', { file_path: 'src/sync/job.ts' }, JOB_TS)] },
     { id: 'conversation', title: 'New conversation', rule: 'conversation.started',
       events: [replied(1, '14:43', 'The plan is ready for your approval.'), stateEvent(2, '14:50', 'conversation.started', { opened_by: 'clear' }),
         prompted(3, '15:02', 'Start on the tests first')] },

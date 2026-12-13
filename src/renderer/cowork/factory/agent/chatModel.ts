@@ -12,7 +12,9 @@
  *   that opened it, with its prompt text, if any.
  * - A tool.used is a step. An otel row is dropped when a hook row has the
  *   same tool_use_id, and an otel-only row, from a window when hooks were
- *   blocked, is a step with its name only.
+ *   blocked, is a step with its name only. A step shows its tool's output as
+ *   text (outputText), not as the JSON the sidecar stores of the hook's
+ *   tool_response.
  * - A turn.ended with a reply is a reply. A phantom or restored end, or one
  *   with no reply, adds nothing, except that a Codex tab's Stop with no reply
  *   says replies show in its terminal, unless its turn already showed an
@@ -66,6 +68,7 @@ export interface ChatStep extends ChatItemBase {
   readonly input: unknown;
   /* The shell command the input names, which an open step shows as Code mode's shell step does. */
   readonly command: string | null;
+  /* The text an open step shows of the tool's output (outputText); null for none. */
   readonly output: string | null;
   readonly success: boolean;
   /* A subagent's or a teammate's step. */
@@ -139,17 +142,134 @@ export function stepSummary(input: unknown): string {
   return '';
 }
 
+/* The tools whose response repeats the file text their input sent, which
+   the open step shows from the input. */
+const FILE_EDIT_TOOLS: ReadonlySet<string> = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
+
+/* Claude Code's Bash response: `{"stdout": "…", "stderr": "", "interrupted": false, …}`. */
+interface ShellResponse {
+  readonly stdout: string;
+  readonly stderr: string;
+}
+
+function isShellResponse(value: unknown): value is ShellResponse {
+  return isRecord(value) && typeof value.stdout === 'string' && typeof value.stderr === 'string';
+}
+
+/* Claude Code's Read response for a text file: `{"type": "text", "file": {"filePath": "…", "content": "…", …}}`. */
+interface ReadResponse {
+  readonly type: 'text';
+  readonly file: { readonly content: string };
+}
+
+function isReadResponse(value: unknown): value is ReadResponse {
+  return isRecord(value) && value.type === 'text' && isRecord(value.file) && typeof value.file.content === 'string';
+}
+
+/* A shell's stdout, then its stderr when it holds any. */
+function shellText(stdout: string, stderr: string): string {
+  return [stdout, stderr].filter(Boolean).join('\n');
+}
+
+/* Where the text of a Bash response's stdout, the stderr after it, and a
+   Read response's file content start, in the JSON the sidecar writes. */
+const SHELL_START = /^\{\s*"stdout"\s*:\s*"/;
+const STDERR_NEXT = /^\s*,\s*"stderr"\s*:\s*"/;
+const READ_START = /^\{\s*"type"\s*:\s*"text"\s*,\s*"file"\s*:\s*\{\s*"filePath"\s*:\s*"(?:[^"\\]|\\.)*"\s*,\s*"content"\s*:\s*"/;
+
+const JSON_ESCAPES: ReadonlyMap<string, string> = new Map([
+  ['"', '"'], ['\\', '\\'], ['/', '/'], ['b', '\b'], ['f', '\f'], ['n', '\n'], ['r', '\r'], ['t', '\t'],
+]);
+
+interface LeadingString {
+  readonly value: string;
+  /* The index after its closing quote; null when the text ends first. */
+  readonly end: number | null;
+}
+
+/* The JSON string whose text starts at `start` of `text`, read up to its
+   closing quote, or as far as the text holds whole characters of it. */
+function leadingJsonString(text: string, start: number): LeadingString {
+  let value = '';
+  let at = start;
+  while (at < text.length) {
+    const char = text[at];
+    if (char === '"') return { value, end: at + 1 };
+    if (char !== '\\') {
+      value += char;
+      at += 1;
+      continue;
+    }
+    const escape = text[at + 1];
+    const hex = text.slice(at + 2, at + 6);
+    if (escape === 'u' && /^[\da-fA-F]{4}$/.test(hex)) {
+      value += String.fromCharCode(parseInt(hex, 16));
+      at += 6;
+    } else if (escape !== undefined && JSON_ESCAPES.has(escape)) {
+      value += JSON_ESCAPES.get(escape);
+      at += 2;
+    } else {
+      /* An escape the cut split. */
+      break;
+    }
+  }
+  return { value, end: null };
+}
+
+/* As much of a Bash or Read response's text as a JSON that doesn't parse
+   holds: the append's 8 KiB cut ends it early, and a redacted credential
+   can take a closing quote with it. Null for any other text. */
+function partialResponseText(output: string): string | null {
+  const shell = SHELL_START.exec(output);
+  if (shell) {
+    const stdout = leadingJsonString(output, shell[0].length);
+    if (stdout.end === null) return stdout.value;
+    const next = STDERR_NEXT.exec(output.slice(stdout.end));
+    return shellText(stdout.value, next ? leadingJsonString(output, stdout.end + next[0].length).value : '');
+  }
+  const read = READ_START.exec(output);
+  return read ? leadingJsonString(output, read[0].length).value : null;
+}
+
+/* The text of a JSON Bash or Read response; null for any other JSON. */
+function responseText(output: string): string | null {
+  let value: unknown;
+  try {
+    value = JSON.parse(output);
+  } catch {
+    return partialResponseText(output);
+  }
+  if (isShellResponse(value)) return shellText(value.stdout, value.stderr);
+  if (isReadResponse(value)) return value.file.content;
+  return null;
+}
+
+/**
+ * The text an open step shows of `output`, which the sidecar stores as the
+ * JSON text of a Claude Code hook's tool_response, or as the tool's text
+ * when it answered text: a shell's stdout, then its stderr when it holds
+ * any, or the content of a file Read read. A Write or an edit that
+ * succeeded shows none, since its response repeats the text the step shows
+ * from its input. Any other output shows as it is. Null when nothing shows.
+ */
+export function outputText(tool: string, output: string | null, success: boolean): string | null {
+  if (output === null || (success && FILE_EDIT_TOOLS.has(tool))) return null;
+  const text = output.startsWith('{') ? responseText(output) ?? output : output;
+  return text || null;
+}
+
 function cut(event: SessionEvent, field: SessionEventCutField): boolean {
   return event.partial_fields.includes(field);
 }
 
-function stepNotes(event: Extract<SessionEvent, { kind: 'tool.used' }>): ChatNote[] {
+/* A step's notes. A cut output gets its note only when the step shows it. */
+function stepNotes(event: Extract<SessionEvent, { kind: 'tool.used' }>, outputShown: boolean): ChatNote[] {
   const { tool_name: tool, input } = event.data;
   const notes: ChatNote[] = [];
   if (isRecord(input) && input.command === NOT_STORED) notes.push('command_not_stored');
   if (ANSWER_TOOLS.has(tool) && isRecord(input) && 'answer_chars' in input) notes.push('answer_length');
   if (cut(event, 'input')) notes.push('input_cut');
-  if (cut(event, 'output')) notes.push('output_cut');
+  if (cut(event, 'output') && outputShown) notes.push('output_cut');
   return notes;
 }
 
@@ -188,12 +308,13 @@ export function chatModel(events: readonly SessionEvent[], harness: HostedHarnes
         const { tool_name: tool, tool_use_id: id, input, output, success, from_agent: subagent } = event.data;
         const otel = event.source === 'otel';
         if (otel && id !== null && hookToolUses.has(id)) break;
+        const shown = otel ? null : outputText(tool, output, success);
         items.push({
           ...base, kind: 'step', tool, success, subagent, nameOnly: otel,
           summary: otel ? '' : stepSummary(input), scope: otel ? null : searchScope(input),
-          input: otel ? null : input, output: otel ? null : output,
+          input: otel ? null : input, output: shown,
           command: !otel && isRecord(input) && typeof input.command === 'string' ? input.command : null,
-          notes: otel ? [] : stepNotes(event),
+          notes: otel ? [] : stepNotes(event, shown !== null),
         });
         break;
       }

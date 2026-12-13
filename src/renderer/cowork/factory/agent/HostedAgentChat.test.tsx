@@ -111,7 +111,7 @@ describe("a hosted agent's Chat", () => {
   it('draws prompts as bubbles keyed by seq, Cowork lines, steps, replies and marks, in seq order', async () => {
     history({ events: [
       started(1, { prompt: 'Look at these notes', spans: [{ start: 0, end: 19, origin: 'tray_fence' }] }),
-      tool(2, { tool_name: 'Bash', input: { command: 'npm test' }, output: '3 passed', success: false }),
+      tool(2, { tool_name: 'Bash', input: { command: 'npm test' }, output: '{"stdout": "3 passed\\n1 failed", "stderr": "", "interrupted": false}', success: false }),
       tool(3, { tool_name: 'Read', input: { file_path: 'src/app.ts' }, from_agent: true }),
       tool(4, { tool_name: 'Grep', tool_use_id: 'otel-only' }, [], 'otel'),
       { ...envelope(5), kind: 'compacted', data: { trigger: 'auto' } },
@@ -130,7 +130,8 @@ describe("a hosted agent's Chat", () => {
     const bash = screen.getByRole('button', { name: /Bash npm test/ });
     expect(bash).toHaveTextContent('Failed');
     await userEvent.click(bash);
-    expect(screen.getByText('3 passed')).toBeVisible();
+    /* The shell's stdout, its line break kept, not the hook's JSON. */
+    expect(view.container.querySelector('[data-seq="2"] .code-step__output')?.textContent).toBe('3 passed\n1 failed');
     expect(view.container.querySelector('[data-seq="3"]')).toHaveTextContent('subagent');
     /* An otel-only step shows its name and nothing to open. */
     const otel = view.container.querySelector('[data-seq="4"]')!;
@@ -161,13 +162,15 @@ describe("a hosted agent's Chat", () => {
   it('names a search by its pattern and folder, and opens a Write onto the text it sent', async () => {
     history({ events: [
       tool(1, { tool_name: 'Grep', input: { pattern: 'upsert', path: 'src/db' }, output: 'src/db/rows.ts:12' }),
-      tool(2, { tool_name: 'Write', input: { file_path: 'src/sync/retry.ts', content: 'export const tries = 3;' } }, ['input']),
+      tool(2, { tool_name: 'Write', input: { file_path: 'src/sync/retry.ts', content: 'export const tries = 3;' },
+        output: '{"type": "create", "filePath": "src/sync/retry.ts", "content": "export const tries = 3;", "structuredPatch": []}' }, ['input']),
     ] });
     render(<HostedAgentChat {...props} />);
     expect(screen.getByRole('button', { name: /Grep upsert in src\/db/ })).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: /Write src\/sync\/retry\.ts/ }));
     expect(screen.getByText('export const tries = 3;')).toBeVisible();
-    expect(screen.queryByText(/"file_path"/)).toBeNull();
+    /* Neither the input's JSON nor the response, which repeats the text. */
+    expect(screen.queryByText(/"file_path"|"filePath"/)).toBeNull();
   });
 
   it("says a Codex tab's replies show in its terminal when its Stop carries none", () => {
