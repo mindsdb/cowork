@@ -148,6 +148,16 @@ describe("a hosted agent's Chat", () => {
     expect(screen.getByText('Review says hi')).toBeVisible();
   });
 
+  it('shows a prompt as the text it is, never as Markdown or HTML', () => {
+    const prompt = 'Open its sign-off with step_done(summary=<draft>), as start-work says.\n'
+      + '  Keep <script>alert(1)</script> and **these stars**,\n\nand the blank line.';
+    history({ events: [started(1, { prompt })] });
+    const view = render(<HostedAgentChat {...props} />);
+    const bubble = view.container.querySelector('[data-seq="1"] .user-turn-bubble')!;
+    expect(bubble.textContent).toBe(prompt);
+    expect(bubble.querySelector('script, draft, strong')).toBeNull();
+  });
+
   it('names a search by its pattern and folder, and opens a Write onto the text it sent', async () => {
     history({ events: [
       tool(1, { tool_name: 'Grep', input: { pattern: 'upsert', path: 'src/db' }, output: 'src/db/rows.ts:12' }),

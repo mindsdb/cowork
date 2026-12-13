@@ -120,10 +120,11 @@ function ChatEntry({ item, agentName, now, onOpenTerminal }: { item: ChatItem; a
   const notes = <Notes notes={item.notes} onOpenTerminal={onOpenTerminal} />;
   switch (item.kind) {
     case 'prompt':
-      /* The time, and the tray's mark, sit under the bubble rather than in
-         UserTurn's footer, which draws inside it. */
+      /* The prompt as typed into the terminal, never read as Markdown or
+         HTML. The time, and the tray's mark, sit under the bubble rather
+         than in UserTurn's footer, which draws inside it. */
       return <div className="factory-chat__prompt" data-seq={item.seq}>
-        <UserTurn className="code-user-turn" content={item.text} turnId={`chat-${item.seq}`} />
+        <UserTurn className="code-user-turn" content={item.text} verbatim turnId={`chat-${item.seq}`} />
         <p className="factory-chat__prompt-foot">
           {item.tray && <><span>{t('agent.chatView.tray')}</span> <span className="factory-chat__prompt-dot" aria-hidden="true">·</span> </>}
           <span>{clockTime(item.at, i18n.language)}</span>
