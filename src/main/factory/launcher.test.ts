@@ -395,6 +395,7 @@ describe('Claude Code on MindsHub', () => {
       const [{ args, env }] = h.hosts[0].started;
       expect(prepare).toHaveBeenCalledWith(expect.objectContaining({ sessionId: SESSION, projectId: 'project-1', cwd: WORKTREE }));
       expect(env).toMatchObject({ CLAUDE_CONFIG_DIR: configDir, ANTHROPIC_AUTH_TOKEN: 'session-only' });
+      expect(h.client.putHostedTab.mock.calls[0][1].claude_config_dir).toBe(configDir);
       expect(h.deps.readPermissionKeys).toHaveBeenCalledWith(expect.objectContaining({ env: expect.objectContaining({ CLAUDE_CONFIG_DIR: configDir }) }));
       if (model === null) expect(args).not.toContain('--model');
       else expect(args[args.indexOf('--model') + 1]).toBe(model);
@@ -556,6 +557,7 @@ describe('Claude Code on MindsHub', () => {
       expect(flagValue(args, '--model')).toBe(model ?? undefined);
       expect(flagValue(args, '--resume')).toBe(answer.harness_session_id);
       expect(env).toMatchObject({ CLAUDE_CONFIG_DIR: configDir, ANTHROPIC_AUTH_TOKEN: 'session-only' });
+      expect(h.client.putHostedTab.mock.calls[0][1].claude_config_dir).toBe(configDir);
     });
 
   it('settles the previous process before retrying on personal sign-in and sends the explicit one-way choice', async () => {
@@ -796,6 +798,7 @@ describe('a launch on a yes', () => {
     expect(h.client.putHostedTab).toHaveBeenCalledWith(SESSION, {
       harness_session_id: '3b2f6a9e-1c44-4d5e-9e8a-000000000002',
       pid: 4242,
+      claude_config_dir: '/Users/me/.claude',
       cwd: WORKTREE,
       worktree: 'wt_1',
       extra_dirs: [OTHER_WORKTREE],
@@ -2467,6 +2470,7 @@ describe('a relaunch', () => {
     expect(h.client.putHostedTab).toHaveBeenLastCalledWith(SESSION, {
       harness_session_id: HARNESS_ID, pid: 4242, cwd: WORKTREE, worktree: 'wt_1', extra_dirs: [OTHER_WORKTREE],
       resume_effort: 'high', permission_pick: null, bypass_available: false, cowork_tools: 'flags',
+      claude_config_dir: '/Users/me/.claude',
     }, 42);
     /* No turn starts on its own: nothing is typed into the resumed Terminal. */
     expect(h.hosts[1].written).toEqual([]);
@@ -2489,6 +2493,16 @@ describe('a relaunch', () => {
      environment's config folders, as a go does. */
   describe("against the tab environment's config folders", () => {
     afterEach(() => { vi.unstubAllEnvs(); });
+
+    it.each([[MOVED_CONFIG, TAB_CLAUDE_CONFIG], [READY, '/Users/me/.claude']] as const)(
+      'records the final PTY profile at go and resume, independently of the desktop profile', async (preflight, profile) => {
+        vi.stubEnv('CLAUDE_CONFIG_DIR', '/Users/me/sidecar-profile');
+        const { h, launcher } = await exitedAlone({ preflight });
+        expect(await launcher.relaunch(SESSION, { intent: 'resume', announce: false, seq: 41 })).toEqual({ ok: true });
+        expect(h.client.putHostedTab.mock.calls.map(([, row]) => row.claude_config_dir)).toEqual([profile, profile]);
+        expect(launcher.agents()[0]).not.toHaveProperty('claude_config_dir');
+      },
+    );
 
     it.each((['resume', 'restore'] as const).flatMap((intent) => MEMORY_FOLDER_CASES.map((entry) => ({ ...entry, intent }))))(
       'the $intent $verdict $name', async ({ intent, folder, verdict }) => {
@@ -4812,6 +4826,7 @@ describe('a Codex tab', () => {
     const go = codexHarness();
     expect((await go.launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
     expect(go.h.client.putHostedTab).toHaveBeenCalledWith(SESSION, expect.objectContaining({ codex_home: '/Users/me/.codex' }), 41);
+    expect(go.h.client.putHostedTab.mock.calls[0][1]).not.toHaveProperty('claude_config_dir');
     const trust = codexHarness({ codex: codexDeps({ hooks: 'untrusted' }) });
     expect((await trust.launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
     expect(trust.h.client.putHostedTab).toHaveBeenCalledWith(SESSION, expect.objectContaining({ codex_home: '/Users/me/.codex' }), 41);
@@ -4821,6 +4836,7 @@ describe('a Codex tab', () => {
     } }));
     expect(await restore.launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
     expect(restore.h.client.putHostedTab).toHaveBeenCalledWith(SESSION, expect.objectContaining({ codex_home: '/Volumes/data/codex' }), 42);
+    expect(restore.h.client.putHostedTab.mock.calls[0][1]).not.toHaveProperty('claude_config_dir');
   });
 
   it.each([

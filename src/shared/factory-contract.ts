@@ -516,12 +516,14 @@ export interface HostedTabSpawned {
   readonly permission_pick: PermissionModeFlag | null;
   /* Claude's bypass availability at spawn, absent on older desktop receipts. */
   readonly bypass_available?: boolean | null;
+  /* The Claude profile this PTY actually uses. The sidecar verifies native notifications in its transcript. */
+  readonly claude_config_dir?: string | null;
   readonly cowork_tools: CoworkTools;
   /* A Codex tab's Codex home: $CODEX_HOME when the tab's login shell sets it
      to an absolute path, else ~/.codex (codexLocations() in
      permission-reading.ts). The sidecar reads a usage limit's reset time in
      the rollout under it. Absent on a Claude Code tab, and on a Codex tab
-     whose home the sidecar would refuse (sidecarTakesCodexHome() in
+     whose home the sidecar would refuse (sidecarTakesConfigDir() in
      src/main/factory/launch-client.ts). */
   readonly codex_home?: string;
   /* True when the process runs Codex's trust step: a go's, or one desktop

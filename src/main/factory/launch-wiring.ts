@@ -73,7 +73,7 @@ import { projectLaunchChecks, runLaunchPreflight, type LaunchPreflight, type Lau
 import { readScreenSnapshot, type ScreenRead } from './claude-screen';
 import { RESTORE_REPORT_KINDS, type RestoreReportKind } from './restore-watch';
 import { dismissRestoreCard, previousUnexpectedClose, readRestoreCard, saveRestoreCard } from './close-marker';
-import { createLaunchClient, sidecarTakesCodexHome, type LaunchClient, type RestorableTabsResult, type SidecarTarget } from './launch-client';
+import { createLaunchClient, sidecarTakesConfigDir, type LaunchClient, type RestorableTabsResult, type SidecarTarget } from './launch-client';
 import { buildTabEnv } from './launch-env';
 import { createFactoryLauncher, TYPING_CLOCK, type FactoryLauncher, type LauncherEvent, type LaunchRecovery, type PtyHost, type PtyHostMessage, type PtyHostRequest, type PtyStartRequest } from './launcher';
 import { readFactoryMemory } from './memory-reading';
@@ -585,10 +585,10 @@ function isStartAgainRow(value: unknown): value is StartAgainRow {
   return record(value) && positive(value.launchSeq) && isOneOf(START_AGAIN_INTENTS, value.intent);
 }
 
-/* A spawn row's Codex home as the sidecar's HostedTabSpawned takes it:
-   absent, or one sidecarTakesCodexHome() passes. */
-function isCodexHome(value: unknown): boolean {
-  return value === undefined || (typeof value === 'string' && sidecarTakesCodexHome(value));
+/* An optional private config directory as the sidecar's HostedTabSpawned takes it:
+   absent, or one sidecarTakesConfigDir() passes. */
+function isConfigDir(value: unknown): boolean {
+  return value === undefined || (typeof value === 'string' && sidecarTakesConfigDir(value));
 }
 
 function recoveryRecord(value: unknown): value is LaunchRecovery {
@@ -620,7 +620,7 @@ function recoveryRecord(value: unknown): value is LaunchRecovery {
           CODEX_CONVERSATION_ID_PATTERN.test(spawn.harness_session_id))) && positive(spawn.pid) && typeof spawn.cwd === 'string' &&
           nullableText(spawn.worktree) && Array.isArray(spawn.extra_dirs) && spawn.extra_dirs.every(dir => typeof dir === 'string') &&
           nullableText(spawn.resume_effort) && (spawn.permission_pick === null || (PERMISSION_MODE_FLAGS as readonly unknown[]).includes(spawn.permission_pick)) &&
-          isOneOf(COWORK_TOOLS, spawn.cowork_tools) && isCodexHome(spawn.codex_home) &&
+          isOneOf(COWORK_TOOLS, spawn.cowork_tools) && isConfigDir(spawn.codex_home) && isConfigDir(spawn.claude_config_dir ?? undefined) &&
           (spawn.bypass_available == null || typeof spawn.bypass_available === 'boolean') &&
           (spawn.trust_step === undefined || typeof spawn.trust_step === 'boolean')));
     }

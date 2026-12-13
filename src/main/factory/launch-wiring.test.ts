@@ -1344,6 +1344,10 @@ describe('quit recovery storage', () => {
       const spawnedWith = (harnessSessionId: unknown) => ({ scope: 'org-a', sessionId, operation: {
         kind: 'row', seq: 42, visible: true, spawn: { ...spawn, harness_session_id: harnessSessionId }, exit: null } });
       const spawned = spawnedWith(spawn.harness_session_id);
+      const withProfile = (profile: unknown) => ({ ...spawned, operation: { ...spawned.operation,
+        spawn: { ...spawned.operation.spawn, claude_config_dir: profile } } });
+      fs.writeFileSync(journal, JSON.stringify([withProfile('/Users/me/hosted-profile'), withProfile(null), withProfile('../other')]));
+      expect(restored.load()).toEqual([withProfile('/Users/me/hosted-profile'), withProfile(null)]);
       const rows = [entry, sequenced, cancellation, legacyRelease, release, closedRelaunch, spawned,
         spawnedWith('019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31'), spawnedWith(null)] as LaunchRecovery[];
       restored.save(rows);

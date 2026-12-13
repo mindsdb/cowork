@@ -260,7 +260,7 @@ export function refusedFolder(headers: Headers): string | null {
    path.win32. */
 const WINDOWS_DEVICE_SERVERS: ReadonlySet<string> = new Set(['?', '.', '?.']);
 
-/* Whether the sidecar's HostedTabSpawned takes `home` as its codex_home
+/* Whether the sidecar's HostedTabSpawned takes a Codex home or Claude config directory
    (_absolute_path in cowork-server's cowork/factory/contract.py), which
    answers 422 to a spawn record that names any other: at most
    CODEX_HOME_MAX_CHARS, no NUL, and absolute as Python's pathlib reads a
@@ -271,7 +271,7 @@ const WINDOWS_DEVICE_SERVERS: ReadonlySet<string> = new Set(['?', '.', '?.']);
    also takes a rooted path with no drive (\codex), which resolves against
    each process's current drive. A device-namespace root goes unsent too,
    since Python 3.12 refuses some that path.win32 parses as a share. */
-export function sidecarTakesCodexHome(home: string, platform: NodeJS.Platform = process.platform): boolean {
+export function sidecarTakesConfigDir(home: string, platform: NodeJS.Platform = process.platform): boolean {
   if (home.length > CODEX_HOME_MAX_CHARS || home.includes('\0')) return false;
   if (platform !== 'win32') return posix.isAbsolute(home);
   const { root } = win32.parse(home);
