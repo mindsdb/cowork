@@ -52,7 +52,7 @@ const order = () => screen.getAllByRole('group').filter(group => group.classList
   .map(group => group.querySelector('.factory-ask-row__text')!.textContent);
 
 describe('open asks as rows', () => {
-  it('counts what waits, lists errors first and then asks newest first, and keeps answered asks as cards below', async () => {
+  it('counts what waits, lists errors first and then asks newest first, and leaves an answered ask to History', async () => {
     const older = command('older', 'touch older.txt', { opened_at: minutesAgo(10) });
     const newer = command('newer', 'touch newer.txt', { opened_at: minutesAgo(1) });
     const answered = command('answered', 'touch done.txt', { state: 'answered', decision: 'allow_once' });
@@ -61,9 +61,7 @@ describe('open asks as rows', () => {
     const list = screen.getByRole('region', { name: '2 waiting on you' });
     expect(within(list).getByText('· errors first, then asks, newest first')).toBeVisible();
     expect(order()).toEqual(['Run touch newer.txt?', 'Run touch older.txt?']);
-    const card = screen.getByRole('article');
-    expect(card).toHaveTextContent('Run touch done.txt?');
-    expect(list.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText(/touch done\.txt/)).toBeNull();
     /* The answer that failed to send makes its row an error, which comes first. */
     await userEvent.click(within(askRow(/touch older\.txt/)).getByRole('button', { name: /Allow once/ }));
     const error = await screen.findByRole('group', { name: 'Error Cowork could not send your answer.' });
@@ -110,7 +108,7 @@ describe('open asks as rows', () => {
   it('shows nothing when no ask is open', () => {
     render(rows([command('answered', 'touch done.txt', { state: 'answered', decision: 'deny' })]));
     expect(screen.queryByRole('region', { name: /waiting on you/ })).toBeNull();
-    expect(screen.getByRole('article')).toBeVisible();
+    expect(screen.queryByText(/touch done\.txt/)).toBeNull();
   });
 
   it("gives a permission's row Deny and Allow once ⌘↵, which ⌘↵ on the row presses", async () => {

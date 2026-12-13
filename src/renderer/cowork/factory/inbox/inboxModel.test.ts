@@ -5,7 +5,7 @@ import { MalformedBody } from '../health/parseHelpers';
 import { agent, ask, fourGroups, minutesAgo, NOW, snapshot, trustAndPermission, workItem, workItemUuid } from './inboxFixtures';
 import { sideBarTime, sideBarTimePart, stateLabel } from './inboxLabels';
 import {
-  agentPageAsks, buildEntries, countUpdates, isOpenSlotChange, isOpenStandardChange, parseInboxSnapshot, sideBarGroups, terminalPrompts,
+  agentPageAsks, buildEntries, countUpdates, isOpenSlotChange, isOpenStandardChange, parseAnswerHistory, parseInboxSnapshot, sideBarGroups, terminalPrompts,
   workItemsTabs, type InboxEntry,
 } from './inboxModel';
 
@@ -654,5 +654,29 @@ describe("the asks an agent's page shows above its Terminal", () => {
 
   it("shows no terminal prompt before the agent's row arrives", () => {
     expect(agentPageAsks(asks, { ...scope, agent: undefined }).prompts).toEqual([]);
+  });
+});
+
+describe('a page of the answers route', () => {
+  const sentBack = ask('sent-back', { kind: 'sign_off', state: 'answered', decision: 'send_back', opened_seq: 9,
+    handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true, note: 'Name the audience first.' } });
+  const started = { ...ask('started', { kind: 'next_agent', state: 'answered', decision: 'start', opened_seq: 8 }),
+    go_pick: { flow_agent: 'build', harness: 'codex_engine', launch_mode: null, model: 'gpt-6.1', effort: 'high', ultracode: false,
+      mode: 'manual', permission_mode: null } };
+
+  it("reads each closed ask with its Send back note, its Start's pick and the next page's cursor", () => {
+    const page = parseAnswerHistory({ asks: [sentBack, started], next_before: 8 });
+    expect(page.next_before).toBe(8);
+    expect(page.asks[0].handoff?.note).toBe('Name the audience first.');
+    expect(page.asks[0].go_pick).toBeNull();
+    expect(page.asks[1].go_pick).toEqual({ harness: 'codex_engine', launch_mode: null, model: 'gpt-6.1', effort: 'high' });
+    expect(parseAnswerHistory({ asks: [], next_before: null })).toEqual({ asks: [], next_before: null });
+  });
+
+  it('refuses an open ask, a note that is not text and a pick out of shape', () => {
+    expect(() => parseAnswerHistory({ asks: [ask('open')], next_before: null })).toThrow(MalformedBody);
+    expect(() => parseAnswerHistory({ asks: [{ ...sentBack, handoff: { ...sentBack.handoff, note: 3 } }], next_before: null }))
+      .toThrow(MalformedBody);
+    expect(() => parseAnswerHistory({ asks: [{ ...started, go_pick: { harness: 'gemini' } }], next_before: null })).toThrow(MalformedBody);
   });
 });

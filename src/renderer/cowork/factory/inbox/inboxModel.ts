@@ -13,7 +13,7 @@ import {
   RULE_KINDS, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot, type MemoryChange,
 } from '../asks/types';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
-import { SESSION_STATES, STANDARD_KINDS, type SessionState } from '../../../../shared/factory-contract';
+import { SESSION_STATES, STANDARD_KINDS, START_HARNESSES, type AnsweredPick, type SessionState } from '../../../../shared/factory-contract';
 import type { StartAgainRow } from '../../../../shared/factory-launch';
 import type { WorkItem } from '../workItems';
 import { progressOf, type ProgressLine } from './progress';
@@ -538,6 +538,44 @@ function ask(value: unknown): FactoryAsk {
     agent_folder: parseAskAgentFolder(row.agent_folder),
     terminal_reason: terminalReason,
     source: askSource(row.source),
+  };
+}
+
+/** One page of the answers route: closed asks, newest opening first, and
+ * the cursor for the next page, or null on the last one. */
+export interface AnswerHistoryPage {
+  asks: FactoryAsk[];
+  next_before: number | null;
+}
+
+/**
+ * A page of the answers route (FACTORY_ANSWERS_PATH), read as the snapshot
+ * reads its asks. An open ask, a note that isn't text or a pick out of shape
+ * throws MalformedBody, so History shows a load error rather than a wrong row.
+ */
+export function parseAnswerHistory(body: unknown): AnswerHistoryPage {
+  const page = record(body);
+  return {
+    asks: list(page.asks).map(answeredAsk),
+    next_before: page.next_before == null ? null : count(page.next_before),
+  };
+}
+
+function answeredAsk(value: unknown): FactoryAsk {
+  const parsed = ask(value);
+  if (parsed.state === 'open') throw new MalformedBody();
+  const row = record(value);
+  if (row.handoff != null) optionalText(record(row.handoff).note);
+  return { ...parsed, go_pick: row.go_pick == null ? null : answeredPick(row.go_pick) };
+}
+
+function answeredPick(value: unknown): AnsweredPick {
+  const pick = record(value);
+  return {
+    harness: oneOf([...START_HARNESSES, 'anton'] as const, pick.harness),
+    launch_mode: pick.launch_mode == null ? null : oneOf(['own_login', 'mindshub'] as const, pick.launch_mode),
+    model: optionalText(pick.model),
+    effort: optionalText(pick.effort),
   };
 }
 

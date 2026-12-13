@@ -142,7 +142,9 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
         onClick={() => rulesRef.current?.querySelector<HTMLElement>('article')?.focus()}>{t('rules.count', { count: entry.ruleCount })}</button>}
       {load.stale && <InboxLoadLine load={load} hasEntries />}
       <div ref={rulesRef} className="grid gap-3 empty:hidden">
-        {entry && asks.filter(ask => ask.kind === 'rule_proposal' && ask.project_id === entry.item.project_id
+        {/* A rule card shows while it waits, and after a save while its Undo holds; History keeps the rest. */}
+        {entry && asks.filter(ask => ask.kind === 'rule_proposal' && (ask.state === 'open' || ask.undoAvailable)
+          && ask.project_id === entry.item.project_id
           && askWorkItemId(ask, ask.session_id ? agents.get(ask.session_id) : undefined) === id
           && ask.storeEpoch === load.snapshot?.epoch).map(ask =>
           <RuleCard key={JSON.stringify([ask.storeEpoch, askProjectionKey(ask)])} ask={ask} onAnswer={answer}

@@ -306,7 +306,7 @@ function Description({
   }
   const files = usePageFileLines({ page, connected, onRestored: retry, focusHeading: () => box.current?.focus() });
   const [editing, setEditing] = useState<{ page: PageDetail; focus: boolean; claim: object } | null>(null);
-  const [history, setHistory] = useState(false);
+  const [versions, setVersions] = useState(false);
   const [diff, setDiff] = useState<{ before: number; after: number } | null>(null);
   const editButton = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
@@ -376,11 +376,11 @@ function Description({
             onClick={() => edit ? void done(edit) : page && void startEditing(page)}>
             {t(edit ? 'descriptionEdit.done' : 'descriptionEdit.edit')}</button>
           <span aria-hidden="true">·</span>
-          <button type="button" className={BYLINE_LINK_CLASS} aria-expanded={history} onClick={() => setHistory(!history)}>
-            {t('descriptionEdit.history')}</button>
+          <button type="button" className={BYLINE_LINK_CLASS} aria-expanded={versions} onClick={() => setVersions(!versions)}>
+            {t('descriptionEdit.versions')}</button>
         </div>}
       </div>
-      {history && <VersionsPanel pageId={pageId} headVersion={head} connected={connected}
+      {versions && <VersionsPanel pageId={pageId} headVersion={head} connected={connected}
         readOnlyReason={files.readOnlyReason} agent={null} writerSessionId={null} editBase={edit?.baseVersion}
         onCompare={(before, after) => setDiff({ before, after })} onRestored={retry} onFileRefused={retry} />}
     </div>;

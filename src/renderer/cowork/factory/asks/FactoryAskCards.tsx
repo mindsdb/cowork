@@ -24,9 +24,9 @@ export interface FactoryAskCardsProps extends Pick<AskCardProps, 'onAnswer' | 'o
   workItemTitle?: (workItemId: string, projectId: string) => string | undefined;
   onOpenAgent?: (sessionId: string, projectId: string) => void;
   /** `rows`: each open ask, and each kept Start that failed, as one row
-   * under "N waiting on you", errors first and then asks, newest first; the
-   * answered ones stay cards under them. The agent page and the work item
-   * page show asks so. */
+   * under "N waiting on you", errors first and then asks, newest first. A
+   * closed ask leaves the list, since the page's History holds it. The agent
+   * page and the work item page show asks so. */
   layout?: 'cards' | 'rows';
   /** Rows the caller adds to the list, each keyed: its errors come first,
    * and the rest come after the asks. A row that turns into an error moves
@@ -178,8 +178,8 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
 
   if (!rows) return <div className="flex flex-col gap-2">{sorted.map(ask => render(ask, false))}</div>;
   /* An open ask is a row, and so is a kept Start until its agent starts or
-     its failure clears, and a saved go that waits for its Start or Retry;
-     any other closed ask stays a card, as before. */
+     its failure clears, and a saved go that waits for its Start or Retry.
+     Any other closed ask leaves the page for its History. */
   const isRow = (ask: FactoryAsk) => ask.state === 'open' || pending.has(askProjectionKey(ask))
     || Boolean(recoveries?.some(({ record }) => record.ask_id === ask.ask_id && record.opened_seq === ask.opened_seq));
   const newestFirst = (a: FactoryAsk, b: FactoryAsk) => {
@@ -194,13 +194,9 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
   };
   const rowAsks = sorted.filter(isRow).sort((a, b) => failed(a) === failed(b) ? newestFirst(a, b) : failed(a) ? -1 : 1);
   const shown = rowAsks.map(ask => render(ask, true)).filter(Boolean);
-  const cards = sorted.filter(ask => !isRow(ask)).map(ask => render(ask, false));
   /* One array, so a caller's row that becomes an error moves without
      remounting. */
   const listed = [...extraRows.filter(extra => extra.error).map(extra => extra.row), ...shown,
     ...extraRows.filter(extra => !extra.error).map(extra => extra.row)];
-  return <div className="flex flex-col gap-2">
-    <AskRows count={listed.length}>{listed}</AskRows>
-    {cards}
-  </div>;
+  return <AskRows count={listed.length}>{listed}</AskRows>;
 }

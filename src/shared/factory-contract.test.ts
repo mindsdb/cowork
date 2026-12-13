@@ -98,6 +98,7 @@ import {
   ANSWER_SOURCE_HEADER,
   ANSWER_SOURCE_INBOX,
   ASK_MORE_TIME_PATH,
+  FACTORY_ANSWERS_PATH,
   ASK_USER_EXTENDED_EVENT,
   MORE_TIME_SECONDS,
   ENGINE_RECORDS_DELETED,
@@ -205,6 +206,7 @@ import {
   type SessionEndRequest,
   type AgentViewRequest,
   COWORK_TOOLS, SIDELOAD_PATH, type SideloadAnswer,
+  type AnsweredPick,
 } from './factory-contract';
 import { agentViewSession, type ClaudeProcess } from '../main/factory/agent-list';
 import type { AntonCancelRequest } from '../main/factory/agent-stop';
@@ -543,6 +545,22 @@ describe('the factory launch contract with the sidecar', () => {
       RECORDS_DELETE_REFUSAL_STATUS, RECORDS_DELETE_CLEANUP_FAILED, ENGINE_RECORDS_DELETED, ERROR_CODE_HEADER,
     ]);
     expect(Object.keys(marker)).toEqual(['user_id', 'requested_at', 'served_again']);
+  }, 30_000);
+
+  /* History reads the answers route, and names a Start's answer by these
+     fields of the go's pick. */
+  const ANSWERED_PICK_FIELDS = ['harness', 'launch_mode', 'model', 'effort'] as const satisfies readonly (keyof AnsweredPick)[];
+
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)('matches the paired sidecar’s answers route and the go pick fields History reads', () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json',
+      'from cowork.factory import contract',
+      'from cowork.factory.go_records import GoPick',
+      'print(json.dumps([contract.FACTORY_ANSWERS_PATH, list(GoPick.model_fields)]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const [path, pickFields] = JSON.parse(output) as [string, string[]];
+    expect(path).toBe(FACTORY_ANSWERS_PATH);
+    expect(pickFields).toEqual(expect.arrayContaining([...ANSWERED_PICK_FIELDS]));
   }, 30_000);
 
   /* The sidecar parses each marker this side writes, a store that is never

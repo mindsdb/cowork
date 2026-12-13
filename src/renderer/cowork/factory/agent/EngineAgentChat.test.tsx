@@ -69,7 +69,8 @@ it('answers a Factory MCP question in its owning Chat while the coding engine ha
   expect(native).not.toHaveBeenCalled();
   view.rerender(<EngineAgentChat agent={agent}
     inbox={{ asks: [{ ...question, state: 'answered' }], answer, latest: [] }} />);
-  expect(screen.getByText(/· Answered$/)).toBeVisible();
+  /* The answered question leaves the Chat for the agent page's History. */
+  expect(screen.queryByText('Which branch?')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Right' })).toBeNull();
 });
 
