@@ -125530,7 +125530,7 @@
   "factory:launch.refusals.antonPortName": {
     "de": {
       "from": "dd4def1d5330",
-      "text": "620f4ec1c9e6"
+      "text": "3f9e44c63cd8"
     },
     "es": {
       "from": "dd4def1d5330",
@@ -125632,7 +125632,7 @@
   "factory:launch.refusals.anton_git_source_unwritable": {
     "de": {
       "from": "a50265fb1943",
-      "text": "8b3b2841ee0f"
+      "text": "83f750c287a6"
     },
     "es": {
       "from": "a50265fb1943",
@@ -125666,7 +125666,7 @@
   "factory:launch.refusals.anton_port_name_not_supported": {
     "de": {
       "from": "d1cbd6419881",
-      "text": "9b64494e7c7c"
+      "text": "4cccc980affe"
     },
     "es": {
       "from": "d1cbd6419881",
@@ -125734,7 +125734,7 @@
   "factory:launch.refusals.anton_start_unconfirmed": {
     "de": {
       "from": "26c536745d97",
-      "text": "227f6467c466"
+      "text": "99c68e5b1e2e"
     },
     "es": {
       "from": "26c536745d97",
