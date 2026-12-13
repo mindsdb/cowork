@@ -1135,7 +1135,7 @@ describe('A Start with no kind', () => {
     await choose('Docs');
     const pill = screen.getByRole('combobox', { name: 'Kind of work' });
     expect(pill).toHaveTextContent(/^Docs$/);
-    expect(pill).not.toHaveAttribute('title');
+    expect(pill).toHaveAttribute('title', 'Docs');
     expect(screen.queryByText(lead)).toBeNull();
     expect(readStartPrefill).toHaveBeenLastCalledWith(alpha.id, 'docs', expect.any(AbortSignal), undefined);
     await user.click(pill);

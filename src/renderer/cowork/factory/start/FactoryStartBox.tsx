@@ -450,8 +450,8 @@ function StartDraftForm({
       onNewDraft={canStartAnother ? startAnother : undefined}
       contextPills={<>
         <ProjectPicker projects={projects} project={project} onChange={(next: ProjectChoice | null) => edit({ projectId: next?.id ?? null })} />
-        <Select variant="pill" size="sm" showLabel={false} value={shownKind ?? NO_KIND} placeholder={t('startBox.kind')}
-          ariaLabel={shownKind ? t('startBox.kind') : t('startBox.noKindName')} title={shownKind ? undefined : t('startBox.noKindName')}
+        <Select variant="pill" size="sm" className="factory-start__kind" showLabel={false} value={shownKind ?? NO_KIND} placeholder={t('startBox.kind')}
+          ariaLabel={shownKind ? t('startBox.kind') : t('startBox.noKindName')} title={shownKind ? t('startBox.kindLabels.' + shownKind) : t('startBox.noKindName')}
           menuMinWidth={onOpenSkills ? 'min(380px, calc(100vw - 24px))' : 200} menuLabel={t('startBox.kind')} onValueChange={value => {
             if (value === 'edit-in-skills') return onOpenSkills?.();
             if (value === NO_KIND) return edit({ kind: null });
