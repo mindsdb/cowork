@@ -124,9 +124,17 @@
   font-size: 13px;
   font-weight: 600;
 }
+.factory-card__title {
+  line-height: 16px;
+}
+/* The fold button keeps the title's 16px line, so the card's body starts
+   where the board's does. */
 .factory-card__title button {
   display: inline-flex;
   align-items: center;
+  height: 16px;
+  line-height: 16px;
+  vertical-align: top;
   gap: 6px;
   padding: 0;
   border: 0;
