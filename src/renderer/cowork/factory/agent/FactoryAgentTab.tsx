@@ -17,7 +17,8 @@ import { FactoryAskCards } from '../asks/FactoryAskCards';
 import { isAntonAsk, type FactoryAsk } from '../asks/types';
 import { flowFor } from '../flow';
 import { matchesNotificationOpening } from '../inbox/NotificationAsk';
-import { agentPageAsks, stoppedStartAgain } from '../inbox/inboxModel';
+import { agentPageAsks, stoppedStartAgain, workItemAgents } from '../inbox/inboxModel';
+import { agentStep } from '../inbox/workItemView';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { SendQueueList } from '../queue/SendQueueList';
@@ -253,8 +254,9 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   const position = planned >= 0 ? planned : item?.session_ids.indexOf(sessionId) ?? -1;
   const total = planned >= 0 ? sequence.length : item?.session_ids.length;
   const agentSteps = stepsFor(flowAgent, item?.work_kind);
-  const currentStep = item?.parts.find(part => part.session_id === sessionId)?.agent_step
-    ?? (flowAgent === item?.flow_step ? item?.agent_step : null);
+  const sessions = load.snapshot?.sessions ?? [];
+  const currentStep = item ? agentStep(item, workItemAgents(item, new Map(sessions.map(agent => [agent.session_id, agent])),
+    sessions.filter(agent => agent.work_item_id === item.id)), { session_id: sessionId, flow_agent: flowAgent }) : null;
   const currentStepIndex = currentStep ? agentSteps.indexOf(currentStep) : -1;
   const ends = hosted && !hosted.running;
   /* A Codex tab's trust step opened Codex with no start line, so its

@@ -74,7 +74,10 @@
     "needsYou": "Warten auf Sie",
     "inProgress": "In Bearbeitung",
     "idle": "Inaktiv",
-    "todos": "To-dos"
+    "todos": "To-dos",
+    "done": "Erledigt",
+    "dropped": "Verworfen",
+    "combined": "Zusammengeführt"
   },
   "tabs": {
     "open": "Offen",
@@ -93,9 +96,12 @@
     "idleSince": "Inaktiv seit {day}",
     "added": "hinzugefügt {day}",
     "due": "Fällig {date}",
-    "dueToday": "heute",
+    "dueToday": "Heute",
     "waitingInTerminal": "wartet seit {time} im Terminal",
-    "inTerminal": "Wartet im Terminal"
+    "inTerminal": "Wartet im Terminal",
+    "pr": "PR #{number}",
+    "prs": "{count} PRs",
+    "prsLabel": "{count, plural, one {PR {numbers}} other {PRs {numbers}}}"
   },
   "state": {
     "needsYouFor": "Braucht Sie · {time}",
@@ -144,7 +150,6 @@
   },
   "page": {
     "details": "Details",
-    "detailsSummary": "Ticket, Branch, PRs, erstellt",
     "missing": "Dieses Arbeitselement ist nicht im Posteingang.",
     "renameHint": "Eingabe speichert · Esc bricht ab",
     "title": "Titel des Arbeitselements"
@@ -152,11 +157,7 @@
   "fields": {
     "id": "ID",
     "kind": "Art",
-    "workItem": "Arbeitselement",
-    "todo": "To-do",
     "workKind": "Art der Arbeit",
-    "state": "Status",
-    "flowStep": "Ablaufschritt",
     "project": "Projekt",
     "sources": "Quellen",
     "repositories": "Repositorys",
@@ -165,14 +166,10 @@
     "parts": "Teile",
     "partsDone": "{done} von {total} Teilen erledigt",
     "agents": "Agenten",
-    "prs": "PRs und CI",
-    "prLine": "{repo} #{number} · {state} · CI {ci}",
     "openAsks": "Offene Anfragen",
     "priority": "Priorität",
     "due": "Fälligkeitsdatum",
     "combinedFrom": "Zusammengelegt aus",
-    "created": "Erstellt und aktualisiert",
-    "createdUpdated": "Erstellt {created} · aktualisiert {updated}",
     "mode": "Modus",
     "ultracode": "Ultracode",
     "capturedFrom": "Erfasst aus"
@@ -295,8 +292,6 @@
     "barWithStep": "{step}. {states}"
   },
   "rules": {
-    "filter": "Regeln",
-    "none": "In dieser Liste gibt es keine Regeln zu prüfen.",
     "count": "{count, plural, one {# Regel zu prüfen} other {# Regeln zu prüfen}}",
     "heading": "{agent} möchte sich {count, plural, one {# Regel} other {# Regeln}} merken",
     "context": "aus Ihrer Eingabe · blockiert nichts",
@@ -375,5 +370,115 @@
     "revertReached": "Das Zurücksetzen hat die Datei bereits geändert. Versuchen Sie das Zurücksetzen erneut, um es abzuschließen.",
     "changed": "Die Datei wurde erneut geändert. Prüfen Sie die neueste Änderung vor Ihrer Antwort.",
     "failed": "Die Antwort konnte nicht gespeichert werden. Versuchen Sie es erneut."
+  },
+  "workItemPage": {
+    "agentCount": "{count, plural, one {# Agent} other {# Agenten}}",
+    "views": "Ansichten des Arbeitselements",
+    "overview": "Übersicht",
+    "panel": "Seitenleiste des Arbeitselements",
+    "panelToggle": "Seitenleiste",
+    "today": "heute",
+    "findingsFailed": "Die Ergebnisse dieses Arbeitselements konnten nicht geladen werden.",
+    "descriptionFailed": "Der Verlauf der Beschreibung konnte nicht geladen werden.",
+    "detailsSummary": "ID, Quellen, Repositorys, Teile",
+    "standing": {
+      "todo": "To-do"
+    },
+    "groupDone": "Fertig",
+    "cards": {
+      "description": "Beschreibung",
+      "properties": "Eigenschaften",
+      "steps": "Schritte",
+      "cost": "Zeit und Kosten"
+    },
+    "properties": {
+      "due": "Fällig",
+      "pr": "PR",
+      "ticket": "Ticket",
+      "created": "Erstellt",
+      "noneYet": "Noch keiner",
+      "prLine": "#{number} · {state} · CI {ci}",
+      "createdBy": "{day}, von Ihnen",
+      "createdByAgent": "{day}, von {agent}"
+    },
+    "steps": {
+      "none": "Noch keine Schritte.",
+      "done": "Fertig",
+      "notStarted": "Nicht begonnen",
+      "waitsOnYou": "wartet auf Sie",
+      "waitsOnYouStep": "{step} · wartet auf Sie",
+      "current": "Läuft"
+    },
+    "cost": {
+      "work": "Arbeit",
+      "cost": "Kosten",
+      "soFar": "{cost} bisher",
+      "unavailable": "Kosten nicht verfügbar",
+      "toNow": "{from} bis jetzt",
+      "span": "{from} bis {to}",
+      "share": "{share} %"
+    },
+    "activity": {
+      "title": "Aktivität",
+      "seeAll": "Alle anzeigen",
+      "filters": "Anzeigen",
+      "filter": {
+        "all": "Alle",
+        "asks": "Fragen",
+        "agents": "Agenten",
+        "findings": "Ergebnisse",
+        "description": "Beschreibung"
+      },
+      "today": "Heute",
+      "empty": "Hier ist noch nichts.",
+      "ago": "vor {time}",
+      "anAgent": "Ein Agent",
+      "started": "{agent} hat begonnen",
+      "finished": "{agent} ist fertig",
+      "wrote": "{agent} hat {title} geschrieben",
+      "description": "{agent} hat der Beschreibung eine Notiz hinzugefügt",
+      "created": "Sie haben das Arbeitselement erstellt",
+      "createdBy": "{agent} hat das Arbeitselement erstellt",
+      "ask": {
+        "planReview": "{agent} bittet Sie, seinen Plan freizugeben",
+        "signOff": "{agent} bittet um Ihre Freigabe",
+        "nextAgent": "{agent} bittet Sie, den nächsten Agenten zu starten",
+        "question": "{agent} stellt Ihnen eine Frage",
+        "permission": "{agent} bittet um Ihre Erlaubnis",
+        "reachesPeople": "{agent} fragt, bevor er Personen kontaktiert",
+        "sessionClose": "{agent} bittet darum, zu enden",
+        "other": "{agent} fragt Sie"
+      }
+    }
+  },
+  "filters": {
+    "kind": {
+      "label": "Art"
+    },
+    "step": {
+      "label": "Schritt"
+    },
+    "project": {
+      "label": "Projekt"
+    },
+    "priority": {
+      "label": "Priorität"
+    },
+    "due": {
+      "label": "Fällig",
+      "overdue": "Überfällig",
+      "today": "Heute",
+      "thisWeek": "Diese Woche",
+      "none": "Kein Fälligkeitsdatum"
+    },
+    "hasPr": {
+      "label": "Hat PR"
+    },
+    "rules": {
+      "label": "Zu prüfende Regeln"
+    },
+    "clear": "Filter löschen",
+    "noMatch": "Keine Arbeitselemente passen zu diesen Filtern.",
+    "hidden": "{count, plural, one {# Arbeitselement durch Filter ausgeblendet} other {# Arbeitselemente durch Filter ausgeblendet}}"
   }
 }

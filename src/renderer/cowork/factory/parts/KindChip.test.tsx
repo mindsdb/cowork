@@ -17,7 +17,7 @@ const LIBRARY_GROUP_NAMES: Record<LibraryGroup, string> = {
 /* The chip is the plain chip, with its icon in the muted ink and no color class. */
 function expectPlainChipWithIcon(container: HTMLElement) {
   const chip = container.querySelector('.factory-chip');
-  expect(chip?.className).toBe('factory-chip');
+  expect(chip?.className).toBe('factory-chip factory-kind-chip');
   const icon = chip?.querySelector('svg');
   expect(icon).not.toBeNull();
   expect(icon).toHaveClass('factory-chip__icon');

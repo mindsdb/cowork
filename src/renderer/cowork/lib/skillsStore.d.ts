@@ -1,3 +1,5 @@
+import type { SkillAdaptForm, SkillAdaptationState } from './skillAdaptContract';
+
 /** An attribution actor. Hosted Cowork sends `{ userId, email }`; older
  *  loopback servers may send a bare string or a snake-cased id. */
 export type SkillAttributionActor =
@@ -58,8 +60,40 @@ export type CoworkSkill = {
   /** Whether the caller may change the skill (sharing in MindsHub mode). */
   canEdit?: boolean;
   owner?: { id: string | null; email: string | null };
+  /** Present on a Factory built-in the caller can adapt: an unedited seeded
+   *  copy on the desktop. Absent otherwise. */
+  canAdapt?: true;
+  /** Present on the caller's own version of a Factory built-in. */
+  adaptation?: SkillAdaptation;
   [key: string]: unknown;
 };
+
+/* Derived from the runtime lists in skillAdaptContract, which the contract
+   test checks against cowork-server. */
+export type { SkillAdaptForm, SkillAdaptationState };
+
+export interface SkillAdaptation {
+  form: SkillAdaptForm;
+  state: SkillAdaptationState;
+  /** The built-in's version the caller's started from; null when not kept. */
+  adaptedFrom: string | null;
+  /** The built-in's version now. */
+  current: string;
+}
+
+/** POST /skills/{label}/adapt's body. */
+export interface SkillAdaptRequest {
+  form: SkillAdaptForm;
+  declarative: string;
+}
+
+/** GET /skills/{label}/update's answer: a unified diff of the built-in since
+ *  the caller's copy started, null when that earlier version isn't kept, and
+ *  the built-in's text now. */
+export interface SkillUpdate {
+  diff: string | null;
+  current: string;
+}
 
 /** A skill's `access`: everyone in the org, teams, people in the org
  *  (MindsHub user ids), and whether it's part of every task for everyone it
@@ -121,3 +155,9 @@ export function setSkillAccessAndSync(
 ): Promise<CoworkSkill>;
 /** The API answers a delete with 204, which the client surfaces as `{ ok: true }`. */
 export function deleteSkillAndSync(label: string): Promise<{ ok: true }>;
+/** POST /skills/{label}/adapt, then a reload that starts after it. Answers the caller's new skill. */
+export function adaptSkillAndSync(label: string, body: SkillAdaptRequest): Promise<CoworkSkill>;
+/** POST /skills/{label}/reset, then a reload that starts after it. Answers the restored built-in. */
+export function resetSkillAndSync(label: string): Promise<CoworkSkill>;
+/** POST /skills/{label}/keep-mine, then a reload that starts after it. */
+export function keepMySkillAndSync(label: string): Promise<CoworkSkill>;
