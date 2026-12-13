@@ -6,10 +6,13 @@ import { agent, ask, fourGroups, minutesAgo, NOW, snapshot, trustAndPermission, 
 import { sideBarTime, sideBarTimePart, stateLabel } from './inboxLabels';
 import {
   agentPageAsks, buildEntries, countUpdates, isOpenSlotChange, isOpenStandardChange, parseInboxSnapshot, sideBarGroups, terminalPrompts,
-  workItemsTabs, type InboxEntry,
+  type InboxEntry, type WorkItemsTab,
 } from './inboxModel';
+import { workItemsList } from './workItemFilters';
 
 const titles = (entries: { item: { title: string } }[]) => entries.map(entry => entry.item.title);
+/* A Work items pill's rows with no chip set, group by group. */
+const pillRows = (entries: InboxEntry[], tab: WorkItemsTab) => workItemsList(entries, tab, [], NOW).groups.flatMap(group => group.rows);
 /* The agent whose wait sets an entry's time, or null when an ask or nothing does. */
 const waitAgent = (entry: InboxEntry) => (entry.wait?.kind === 'agent' ? entry.wait.agent.session_id : null);
 const inbox = sharedTranslator('factoryInbox');
@@ -48,7 +51,7 @@ describe('the side bar groups', () => {
       expect(titles(groups.todos)).toEqual(['D to-do']);
       const shown = Object.values(groups).flat().map(entry => entry.item.id);
       expect(shown.sort()).toEqual([workItemUuid(1), workItemUuid(2), workItemUuid(3), workItemUuid(4)]);
-      expect(workItemsTabs(entries).open.map(entry => entry.item.id).sort()).toEqual([workItemUuid(1), workItemUuid(2), workItemUuid(3), workItemUuid(4)]);
+      expect(pillRows(entries, 'open').map(entry => entry.item.id).sort()).toEqual([workItemUuid(1), workItemUuid(2), workItemUuid(3), workItemUuid(4)]);
     }
   });
 
@@ -327,7 +330,7 @@ describe('the side bar groups', () => {
       const entries = buildEntries(snapshot({ work_items: workItems }));
       const oldestFirst = ['same time, lower ID', 'same time, higher ID', 'older', 'newer'];
       expect(titles(sideBarGroups(entries).todos)).toEqual(oldestFirst);
-      expect(titles(workItemsTabs(entries).open)).toEqual(oldestFirst);
+      expect(titles(pillRows(entries, 'open'))).toEqual(oldestFirst);
     }
   });
 
@@ -372,11 +375,11 @@ describe('the Work items tabs', () => {
     const closed = fourGroups();
     closed.work_items.push(workItem(5, { title: 'done', state: 'done' }), workItem(6, { title: 'dropped', state: 'dropped' }),
       workItem(7, { title: 'combined', state: 'combined' }));
-    const tabs = workItemsTabs(buildEntries(closed));
-    expect(titles(tabs.open)).toEqual(['A asks', 'B runs', 'C stopped', 'D to-do']);
-    expect(titles(tabs.done)).toEqual(['done']);
-    expect(titles(tabs.dropped)).toEqual(['dropped', 'combined']);
-    expect(tabs.all).toHaveLength(7);
+    const entries = buildEntries(closed);
+    expect(titles(pillRows(entries, 'open'))).toEqual(['A asks', 'B runs', 'C stopped', 'D to-do']);
+    expect(titles(pillRows(entries, 'done'))).toEqual(['done']);
+    expect(titles(pillRows(entries, 'dropped'))).toEqual(['dropped', 'combined']);
+    expect(pillRows(entries, 'all')).toHaveLength(7);
     expect(titles(sideBarGroups(buildEntries(closed)).in_progress)).not.toContain('done');
   });
 });

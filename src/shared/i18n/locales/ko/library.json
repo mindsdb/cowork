@@ -106,6 +106,7 @@
     "savedToSkills": "내 스킬에 저장됨",
     "noPermission": "이 공유 스킬을 대체할 권한이 없습니다.",
     "verifyFailed": "이 공유 스킬을 대체할 권한을 확인하지 못했습니다. 다시 시도하세요.",
+    "factoryBuiltin": "{name}은(는) Factory 기본 제공 스킬입니다. 스킬에서 맞춤 설정하거나 다른 이름으로 저장하세요.",
     "sharingKept": "기존 스킬을 덮어써서 저장했습니다. 사용할 수 있는 사용자는 변경되지 않았으니 스킬 페이지에서 설정하세요.",
     "saveFailed": "스킬을 저장하지 못했습니다.",
     "saved": "저장됨",
@@ -215,7 +216,9 @@
       "stoppedSharing": "{name} 공유를 중지했습니다.",
       "updateFailed": "스킬을 업데이트하지 못했습니다.",
       "onForEveryone": "모든 사용자에게 {name}을(를) 켰습니다.",
-      "offForEveryone": "모든 사용자에게 {name}을(를) 껐습니다."
+      "offForEveryone": "모든 사용자에게 {name}을(를) 껐습니다.",
+      "reset": "{name}을(를) 기본 제공 버전으로 재설정했습니다.",
+      "resetFailed": "스킬을 재설정하지 못했습니다."
     },
     "menu": {
       "disableEveryone": "모든 사용자에게 사용 안 함",
@@ -224,7 +227,8 @@
       "edit": "편집",
       "noEditPermission": "이 스킬을 편집할 권한이 없습니다.",
       "uninstall": "제거",
-      "noUninstallPermission": "이 스킬을 제거할 권한이 없습니다."
+      "noUninstallPermission": "이 스킬을 제거할 권한이 없습니다.",
+      "noResetPermission": "이 스킬을 재설정할 권한이 없습니다."
     },
     "sharedAriaLabel": "공유됨: {name}",
     "moreActionsFor": "{name} 추가 작업",
@@ -248,6 +252,30 @@
     "disableEveryone": {
       "title": "공유된 모든 사용자에게 {name}을(를) 끄시겠습니까?",
       "message": "편집자가 다시 켤 때까지 Anton은 누구의 작업에서도 이 스킬을 사용하지 않습니다."
+    },
+    "adapt": {
+      "button": "맞춤 설정",
+      "title": "{name} 맞춤 설정",
+      "keepsName": "내 버전은 {name} 이름을 그대로 사용하므로, 이를 불러오는 모든 에이전트가 내 버전을 실행합니다.",
+      "thin": "기본 제공 버전에서 시작(업데이트 받기)",
+      "thinHint": "내 버전은 기본 제공 버전을 따르고 내 변경 사항만 나열하므로, 이후 수정 사항도 계속 반영됩니다.",
+      "copy": "전체 복사본",
+      "copyHint": "내 버전에 전체 텍스트가 담깁니다. 기본 제공 버전이 바뀌면 업데이트 있음이 표시되고 직접 결정합니다.",
+      "continue": "계속",
+      "formLabel": "내 버전의 시작 방식",
+      "editorThinHint": {
+        "before": "첫 줄 아래에 변경 사항을 작성하세요. 단계는 ",
+        "after": "처럼 ID로 지정하세요."
+      },
+      "editorCopyHint": "기본 제공 버전의 전체 텍스트입니다. 필요한 부분을 변경하세요.",
+      "thinHeaderMissing": "첫 줄은 원래대로 두어야 내 버전이 기본 제공 버전의 업데이트를 계속 받습니다. 저장하려면 첫 줄을 되돌리세요.",
+      "thinNothingAfterHeader": "저장하려면 첫 줄 아래에 변경 사항을 하나 이상 작성하세요."
+    },
+    "reset": {
+      "action": "기본 제공 버전으로 재설정",
+      "title": "{name}을(를) 기본 제공 버전으로 재설정할까요?",
+      "message": "{name}에 대한 변경 사항이 삭제되고 기본 제공 버전의 텍스트로 돌아갑니다.",
+      "confirm": "재설정"
     }
   },
   "connections": {

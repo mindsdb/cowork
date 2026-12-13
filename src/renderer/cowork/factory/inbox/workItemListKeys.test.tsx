@@ -15,7 +15,7 @@ vi.mock('../workItems', () => ({ patchWorkItem: vi.fn() }));
 function inbox(data = fourGroups()): FactoryInbox {
   const entries = buildEntries(data);
   return {
-    rulesOnly: false, setRulesOnly: vi.fn(), openAskCount: data.open_asks.length, newAskCount: 0, markAsksSeen: vi.fn(), showNotification: vi.fn(),
+    chips: [], setChips: vi.fn(), openAskCount: data.open_asks.length, newAskCount: 0, markAsksSeen: vi.fn(), showNotification: vi.fn(),
     entries, latest: entries, asks: data.open_asks, answer: vi.fn(), undoRuleSave: vi.fn(), pendingUpdates: 0, applyUpdates: vi.fn(), showItem: vi.fn(), showList: vi.fn(), showTab: vi.fn(),
     load: { snapshot: data, stale: false, failed: false, loading: false, syncedAt: null, retry: vi.fn() },
     view: { kind: 'list', tab: 'open' }, releaseList: vi.fn(),
@@ -57,7 +57,9 @@ describe('Factory work item list shortcuts', () => {
     const second = row('B runs');
     fireEvent.click(second);
     expect(second).toHaveFocus();
+    // B gets an ask and Urgent, so it moves into Needs you above A.
     const data = fourGroups();
+    data.open_asks.push(ask('new-ask', { session_id: 'b1' }));
     data.work_items[1].priority = 1;
     rerender(list({ ...inbox(data), pendingUpdates: 1 }, { drop }));
     press('x');
@@ -285,9 +287,13 @@ describe('Factory work item list shortcuts', () => {
     fireEvent.click(screen.getByRole('button', { name: 'B runs' }), { metaKey: true });
     const selected = screen.getByRole('checkbox', { name: '1 of 4 selected' });
     const first = within(row('A asks')).getByRole('checkbox');
+    const needsYou = screen.getByRole('button', { name: /^Needs you/ });
     first.focus();
     await user.tab({ shift: true });
+    expect(needsYou).toHaveFocus();
+    await user.tab({ shift: true });
     expect(selected).toHaveFocus();
+    await user.tab();
     await user.tab();
     expect(first).toHaveFocus();
   });
@@ -316,7 +322,7 @@ describe('Factory work item list shortcuts', () => {
   it('returns to neutral list focus after the focused toolbar control disappears', () => {
     const drop = vi.fn();
     render(list(inbox(), { drop }));
-    screen.getByRole('list', { name: 'Open' }).focus();
+    document.querySelector<HTMLElement>('[data-work-item-list-focus]')!.focus();
     press('a', { metaKey: true });
     expect(screen.getByRole('checkbox', { name: '4 of 4 selected' })).toBeChecked();
     screen.getByRole('button', { name: 'Priority' }).focus();
@@ -442,20 +448,18 @@ describe('Factory work item list shortcuts', () => {
 });
 
 describe('the work items list notice', () => {
-  it('shows above the tabs, with the stale bar and the children inside the tab panel', () => {
+  it('shows above the pills, with the stale bar and the children inside the tab panel', () => {
     const model = inbox();
     const stale = { ...model, load: { ...model.load, stale: true, syncedAt: Date.now() } };
     render(<WorkItemActionsProvider value={{}}>
       <WorkItemsList inbox={stale} notice={<section aria-label="Notice" />}><p>Below the rows</p></WorkItemsList>
     </WorkItemActionsProvider>);
     const notice = screen.getByRole('region', { name: 'Notice' });
-    const column = notice.parentElement!;
-    expect(column.firstElementChild).toBe(notice);
+    expect(screen.getByTestId('factory-work-items').firstElementChild).toBe(notice);
     expect(screen.getByRole('tabpanel')).toContainElement(screen.getByRole('status'));
     expect(notice.compareDocumentPosition(screen.getByRole('tablist')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByRole('tabpanel')).not.toContainElement(notice);
     expect(screen.getByRole('tabpanel')).toContainElement(screen.getByText('Below the rows'));
-    expect(screen.getByRole('heading', { name: 'Work items' }).nextElementSibling).toBe(column);
   });
 });
 

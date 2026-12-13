@@ -45,7 +45,7 @@ const noop = () => {};
 /* The side bar reads only the entries, the load and the view; the rest answers nothing. */
 const INBOX = {
   load: { snapshot: STATE, loading: false, failed: false, stale: false, syncedAt: null, retry: noop },
-  asks: [], answer: noop, undoRuleSave: noop, rulesOnly: false, setRulesOnly: noop,
+  asks: [], answer: noop, undoRuleSave: noop, chips: [], setChips: noop,
   openAskCount: 4, newAskCount: 0, markAsksSeen: noop, showNotification: noop,
   entries: buildEntries(STATE), latest: buildEntries(STATE), pendingUpdates: 0, applyUpdates: noop,
   holdHandlers: () => ({}), releaseList: noop,

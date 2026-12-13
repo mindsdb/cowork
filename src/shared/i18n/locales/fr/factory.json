@@ -793,11 +793,25 @@
       "due": "Échéance {value}",
       "dueToday": "Échéance aujourd’hui",
       "done": "Terminé {value}",
-      "failed": "Échec {value}"
+      "failed": "Échec {value}",
+      "dropped": "Abandonné {value}",
+      "combined": "Fusionné {value}"
     },
     "group": {
       "count": "{shown} / {total}",
-      "countLabel": "{shown} sur {total} affichés"
+      "countLabel": "{shown} sur {total} affichés",
+      "total": "{total, number}"
+    },
+    "filter": {
+      "filter": "Filtrer",
+      "filters": "Filtres",
+      "addFilter": "Ajouter un filtre",
+      "clear": "Effacer",
+      "is": "est",
+      "isAnyOf": "est l’un de",
+      "remove": "Retirer le filtre : {property}",
+      "searchPlaceholder": "{property}…",
+      "noValues": "Aucun résultat"
     }
   },
   "stop": {
@@ -1276,7 +1290,32 @@
     "modelId": "Identifiant du modèle",
     "invalidModel": "Commencez par une lettre. Utilisez uniquement des lettres, des chiffres, des points, des traits d’union, des tirets bas, des deux-points ou des crochets. Limite : 256 caractères.",
     "cancel": "Annuler",
-    "save": "Enregistrer"
+    "save": "Enregistrer",
+    "copies": {
+      "title": "Vos copies",
+      "updateAvailable": "Mise à jour disponible",
+      "updateAvailableLine": "Votre copie complète. La version intégrée a changé depuis que vous l’avez copiée.",
+      "review": "Examiner la mise à jour",
+      "reviewNamed": "Examiner la mise à jour de {name}",
+      "keepMine": "Garder la mienne",
+      "keepMineNamed": "Garder la mienne pour {name}",
+      "sourceChangedLine": "La version intégrée a changé. La vôtre la suit, donc la modification s’applique déjà.",
+      "gotIt": "Compris",
+      "gotItNamed": "Compris pour {name}",
+      "thinUpToDate": "Suit la version intégrée, avec vos modifications.",
+      "copyUpToDate": "Votre copie complète de la version intégrée.",
+      "upToDate": "à jour",
+      "empty": "Aucune copie pour l’instant. Adaptez une compétence intégrée pour en créer une.",
+      "loading": "Chargement de vos copies…",
+      "loadError": "Impossible de charger vos copies.",
+      "reviewTitle": "Ce qui a changé dans {name}",
+      "reviewIntro": "Les modifications de la version intégrée depuis que vous l’avez copiée. Votre copie reste telle quelle.",
+      "reviewNoDiff": "La version que vous avez copiée n’est pas conservée, donc ceci montre la version intégrée telle qu’elle est maintenant.",
+      "reviewLoading": "Chargement de la mise à jour…",
+      "reviewError": "Impossible de charger la mise à jour.",
+      "close": "Fermer",
+      "resetNamed": "Rétablir la version intégrée pour {name}"
+    }
   },
   "permission": {
     "claudeLine": "Autorisations : {mode}, d’après vos paramètres Claude Code.",

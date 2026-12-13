@@ -54,13 +54,20 @@ export function calendarDate(now: number): string {
   return [day.getFullYear(), String(day.getMonth() + 1).padStart(2, '0'), String(day.getDate()).padStart(2, '0')].join('-');
 }
 
+/* The whole calendar days from today to `due` ("2026-12-04"), on the user's
+   clock: 0 today, negative once it has passed. They are counted in UTC so a
+   clock change between the two days can't shift the count. */
+export function daysUntil(due: string, now: number): number {
+  const [year, month, day] = due.split('-').map(Number);
+  const [nowYear, nowMonth, nowDay] = calendarDate(now).split('-').map(Number);
+  return Math.round((Date.UTC(year, month - 1, day) - Date.UTC(nowYear, nowMonth - 1, nowDay)) / DAY);
+}
+
 /* A due date ("2026-12-04") looking forward: "today", the weekday within the
    next six days, else the month and day. A past date reads its month and day. */
 export function dueDayLabel(t: Translate, due: string, now: number, locale: string): string {
   const [year, month, day] = due.split('-').map(Number);
-  const [nowYear, nowMonth, nowDay] = calendarDate(now).split('-').map(Number);
-  // Whole calendar days, counted in UTC so a clock change between them can't shift the count.
-  const daysAhead = Math.round((Date.UTC(year, month - 1, day) - Date.UTC(nowYear, nowMonth - 1, nowDay)) / DAY);
+  const daysAhead = daysUntil(due, now);
   if (daysAhead === 0) return t('row.dueToday');
   const date = new Date(year, month - 1, day);
   if (daysAhead > 0 && daysAhead <= 6) return date.toLocaleDateString(locale, { weekday: 'short' });
@@ -69,7 +76,7 @@ export function dueDayLabel(t: Translate, due: string, now: number, locale: stri
 
 /* A step an agent reported that the catalog doesn't name yet, as words:
    "find_cause" reads "Find cause". */
-function stepWords(step: string): string {
+export function stepWords(step: string): string {
   return step.charAt(0).toUpperCase() + step.slice(1).replaceAll('_', ' ');
 }
 
@@ -128,12 +135,17 @@ export function sideBarTimePart(t: Translate, entry: InboxEntry, now: number, lo
   }
 }
 
+export function retainedLabel(t: Translate, entry: InboxEntry): string | null {
+  const count = retainedAgents(entry).length;
+  return count ? t(entry.item.state === 'done' ? 'lifecycle.closedRunning' : 'lifecycle.droppedRunning', { count }) : null;
+}
+
 /* The Work items row's state: "Needs you · 2 min", for an open ask or a wait
    in a terminal alike, "In progress · 49 min", "Idle since Mon", "added
    Mon", "Done", "Dropped" or "Combined". */
 export function stateLabel(t: Translate, entry: InboxEntry, now: number, locale: string): string {
-  const count = retainedAgents(entry).length;
-  if (count) return t(entry.item.state === 'done' ? 'lifecycle.closedRunning' : 'lifecycle.droppedRunning', { count });
+  const retained = retainedLabel(t, entry);
+  if (retained) return retained;
   switch (entry.standing) {
     case 'needs_you': return t('state.needsYouFor', { time: duration(t, entry.since, now) });
     case 'in_progress': return t('state.inProgressFor', { time: duration(t, entry.since, now) });
@@ -141,11 +153,6 @@ export function stateLabel(t: Translate, entry: InboxEntry, now: number, locale:
     case 'todos': return t('row.added', { day: dayLabel(entry.since, now, locale) });
     default: return t('state.' + entry.standing);
   }
-}
-
-/* The kind a Work items row shows: the kind of work, a to-do's included. */
-export function kindLabel(t: Translate, entry: InboxEntry): string | null {
-  return entry.item.work_kind ? t('workKinds.' + entry.item.work_kind) : null;
 }
 
 /* Urgent, High, Medium or Low; null for No priority. */

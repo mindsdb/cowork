@@ -24,11 +24,13 @@ import { WorkItemStartAsks } from '../start/WorkItemStartAsks';
 import { NotificationAsk } from './NotificationAsk';
 import { RestoreCard } from './RestoreCard';
 import { agentLine } from './inboxLabels';
-import { WorkItemPage } from './WorkItemPage';
+import { WorkItemPage, type WorkItemPageProps } from './WorkItemPage';
 import { WorkItemsList } from './WorkItemsList';
 import type { FactoryInbox } from './useFactoryInbox';
 import { InboxLoadLine } from './InboxLoadState';
-import { askWorkItemId, inWorkItemsTab, isOpenSlotChange, matchesRulesFilter, terminalPrompts } from './inboxModel';
+import { askWorkItemId, inWorkItemsTab, isOpenSlotChange, terminalPrompts } from './inboxModel';
+import { useNow } from './useNow';
+import { matchesChips, showsProjectQuestions } from './workItemFilters';
 
 export { InboxSidebarSection } from './InboxSidebarSection';
 export { useIgnoredEnvLines } from './EnvNotice';
@@ -37,12 +39,13 @@ export { useFactoryInbox } from './useFactoryInbox';
 export { WorkItemOpenerProvider } from './workItemOpener';
 export { InboxSnapshotProvider } from './inboxSnapshot';
 
-export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, models, modelMeta, onOpenMemories, onOpenPage, navigationActive, visible, connected }: StartCatalog & {
+export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, models, modelMeta, onOpenMemories, onOpenPage, onOpenAgent, navigationActive, visible, connected }: StartCatalog & {
   inbox: FactoryInbox;
   storeKey?: string;
   onStarted?: (id: string, agent: FactoryAgentInfo) => void;
   onOpenMemories?: () => void;
   onOpenPage?: OpenLibraryTab;
+  onOpenAgent?: WorkItemPageProps['onOpenAgent'];
   navigationActive?: boolean;
   visible?: boolean;
   connected?: boolean;
@@ -55,6 +58,7 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
   const answer: AnswerAsk = (askId, body, shownChecks, branch, worktree, codexCheckouts) =>
     inbox.answer(askId, body, shownChecks, branch, worktree, codexCheckouts, { source: ANSWER_SOURCE_INBOX });
   const rulesRef = useRef<HTMLDivElement>(null);
+  const now = useNow();
   const { t } = useTranslation('factoryInbox');
   const onLaunchOutcome = useLaunchOutcome(agent => {
     if (agent.workItemId) onStarted?.(agent.workItemId, agent);
@@ -65,7 +69,7 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
     // too, under its project.
     const byProject = new Map<string, FactoryAsk[]>();
     const tab = inbox.view.tab;
-    const visible = inbox.entries.filter(entry => inWorkItemsTab(entry, tab) && (!inbox.rulesOnly || matchesRulesFilter(entry)));
+    const visible = inbox.entries.filter(entry => inWorkItemsTab(entry, tab) && matchesChips(entry, inbox.chips, now));
     const handoffs = asks.filter(ask => ask.handoff && ask.state === 'open' && visible.some(entry =>
       entry.item.id === ask.work_item_id && entry.item.project_id === ask.project_id));
     for (const ask of asks) {
@@ -83,12 +87,13 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
       return { name: agent.name, flowAgent: agent.flow_agent, workItemTitle: workItem?.item.title ?? null,
         projectLabel: projectName?.(agent.project_id) ?? null, projectId: agent.project_id };
     };
-    return <WorkItemsList inbox={inbox} notice={storeKey !== undefined && <RestoreCard key={storeKey} noticeAgent={noticeAgent} />}>
-      {storeKey !== undefined && <FactoryAskCards key={JSON.stringify([storeKey, load.snapshot?.epoch, tab, inbox.rulesOnly])} retainStarts onOpenWorkItem={inbox.showItem} asks={handoffs} onAnswer={answer}
+    return <WorkItemsList inbox={inbox} projectName={projectName} notice={storeKey !== undefined && <RestoreCard key={storeKey} noticeAgent={noticeAgent} />}>
+      {storeKey !== undefined && <FactoryAskCards key={JSON.stringify([storeKey, load.snapshot?.epoch, tab, inbox.chips])} retainStarts onOpenWorkItem={inbox.showItem} asks={handoffs} onAnswer={answer}
         workItemTitle={(id, projectId) => inbox.latest.find(entry => entry.item.id === id && entry.item.project_id === projectId)?.item.title}
         models={models} modelMeta={modelMeta} onOutcome={onLaunchOutcome}
         onOpenAgent={openFactoryAgentPage} onOpenTerminal={openFactoryAgentTerminal} />}
-      {storeKey !== undefined && !inbox.rulesOnly && (tab === 'open' || tab === 'all') && Array.from(byProject, ([projectId, coordinatorAsks]) => {
+      {storeKey !== undefined && (tab === 'open' || tab === 'all') && Array.from(byProject)
+        .filter(([projectId]) => showsProjectQuestions(inbox.chips, projectId)).map(([projectId, coordinatorAsks]) => {
         const title = projectName?.(projectId) ?? projectId;
         return <section key={projectId} aria-label={title} className="mb-3">
           <h2 className="mb-2 text-base font-semibold">{title}</h2>
@@ -130,17 +135,17 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
     {target?.kind === 'work-item' && target.changeLine && <p role="status" className="px-8 text-sm text-ink">{target.changeLine}</p>}
     <WorkItemPage key={id} entry={entry} load={load} projectName={projectName}
       titleOf={other => inbox.latest.find(candidate => candidate.item.id === other)?.item.title}
-      onOpenPage={onOpenPage} navigationActive={navigationActive} visible={visible} connected={connected} models={models}
+      onOpenPage={onOpenPage} onOpenAgent={onOpenAgent} navigationActive={navigationActive} visible={visible} connected={connected} models={models}
       asks={storeKey !== undefined
         ? <WorkItemStartAsks storeKey={storeKey} workItemId={id} workItemTitle={entry?.item.title} projectId={entry?.item.project_id} repositories={entry?.item.repositories} asks={asks} notification={target}
             answer={answer} prompts={prompts} agentName={agentName} closeRequests={closeRequests} agentRow={agentRow} onOpenPage={onOpenPage}
             models={models} modelMeta={modelMeta} onStarted={onStarted} />
         : prompts.length + closeRequests.length > 0 && <FactoryAskCards layout="rows" asks={[...prompts, ...closeRequests]} onAnswer={answer}
             agentName={agentName} agentRow={agentRow} onOpenAgent={openFactoryAgentPage} onOpenTerminal={openFactoryAgentTerminal}
-            onOpenPage={onOpenPage} />}>
+            onOpenPage={onOpenPage} />}
+      notice={load.stale && <InboxLoadLine load={load} hasEntries />}>
       {entry && entry.ruleCount > 0 && <button type="button" className="factory-rule-count"
         onClick={() => rulesRef.current?.querySelector<HTMLElement>('article')?.focus()}>{t('rules.count', { count: entry.ruleCount })}</button>}
-      {load.stale && <InboxLoadLine load={load} hasEntries />}
       <div ref={rulesRef} className="grid gap-3 empty:hidden">
         {entry && asks.filter(ask => ask.kind === 'rule_proposal' && ask.project_id === entry.item.project_id
           && askWorkItemId(ask, ask.session_id ? agents.get(ask.session_id) : undefined) === id
