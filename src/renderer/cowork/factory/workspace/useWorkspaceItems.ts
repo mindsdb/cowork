@@ -94,8 +94,10 @@ export function useWorkspaceItems(scope: string, panes: WorkspacePanes, inbox: F
         return { row: 'library' };
       case 'agents':
         return { row: 'agents' };
+      case 'coordinator':
+        return { title: t('workspace.coordinator') };
       case 'inbox':
-        return route.notification?.kind === 'coordinator' ? { title: t('workspace.coordinator'), row: 'agents' } : { row: 'inbox' };
+        return { row: 'inbox' };
       default:
         return { title: route.title };
     }

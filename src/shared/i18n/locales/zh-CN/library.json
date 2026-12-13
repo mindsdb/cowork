@@ -106,6 +106,7 @@
     "savedToSkills": "已保存到你的技能",
     "noPermission": "你无权替换此共享技能。",
     "verifyFailed": "无法验证你是否有权替换此共享技能。请重试。",
+    "factoryBuiltin": "{name} 是 Factory 的内置技能。请在“技能”中自定义它，或用其他名称保存你的版本。",
     "sharingKept": "已覆盖保存现有技能。使用者未发生变化：请在技能页面上设置。",
     "saveFailed": "无法保存技能。",
     "saved": "已保存",
@@ -215,7 +216,9 @@
       "stoppedSharing": "已停止分享 {name}。",
       "updateFailed": "无法更新技能。",
       "onForEveryone": "已为所有人开启 {name}。",
-      "offForEveryone": "已为所有人关闭 {name}。"
+      "offForEveryone": "已为所有人关闭 {name}。",
+      "reset": "已将 {name} 恢复为内置版本。",
+      "resetFailed": "无法恢复技能。"
     },
     "menu": {
       "disableEveryone": "为所有人停用",
@@ -224,7 +227,8 @@
       "edit": "编辑",
       "noEditPermission": "你无权编辑此技能。",
       "uninstall": "卸载",
-      "noUninstallPermission": "你无权卸载此技能。"
+      "noUninstallPermission": "你无权卸载此技能。",
+      "noResetPermission": "你无权恢复此技能。"
     },
     "sharedAriaLabel": "已分享：{name}",
     "moreActionsFor": "{name} 的更多操作",
@@ -248,6 +252,30 @@
     "disableEveryone": {
       "title": "为所有分享对象关闭 {name}？",
       "message": "在编辑者重新开启之前，Anton 不会在任何人的任务中使用它。"
+    },
+    "adapt": {
+      "button": "自定义",
+      "title": "自定义 {name}",
+      "keepsName": "你的版本沿用名称 {name}，因此加载它的每个智能体都会运行你的版本。",
+      "thin": "基于内置版本（接收其更新）",
+      "thinHint": "你的版本跟随内置版本，只列出你的更改，因此之后的修复仍会生效。",
+      "copy": "完整副本",
+      "copyHint": "你的版本保存全部文本。内置版本更改时，你会看到“有可用更新”，并自行决定。",
+      "continue": "继续",
+      "formLabel": "你的版本如何开始",
+      "editorThinHint": {
+        "before": "在第一行下面写下你的更改。用 ID 指明步骤，例如 ",
+        "after": "。"
+      },
+      "editorCopyHint": "这是内置版本的全部文本。按需修改。",
+      "thinHeaderMissing": "第一行必须保持原样，这样你的版本才能继续接收内置版本的更新。请恢复第一行后再保存。",
+      "thinNothingAfterHeader": "请在第一行下面至少写一处更改，然后再保存。"
+    },
+    "reset": {
+      "action": "恢复为内置版本",
+      "title": "将 {name} 恢复为内置版本？",
+      "message": "你对 {name} 的更改将被丢弃，内置版本的文本会恢复。",
+      "confirm": "恢复"
     }
   },
   "connections": {

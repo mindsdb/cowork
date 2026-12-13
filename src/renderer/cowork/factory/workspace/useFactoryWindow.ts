@@ -1,6 +1,7 @@
-import { useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import type { WorkspaceMode } from '../../../../shared/factory-workspace';
-import { activeView, workspaceReducer } from './workspaceModel';
+import { activeView, asCoordinatorStep, workspaceReducer, type OpenOptions, type WorkspaceRoute } from './workspaceModel';
+import type { InboxAgent } from '../inbox/inboxModel';
 import { useFactoryInbox, type AgentOpening } from '../inbox/useFactoryInbox';
 import { useNotificationClicks } from '../inbox/useNotificationClicks';
 import { inboxViewFor } from './FactoryViewContent';
@@ -31,14 +32,37 @@ export function openAgentOpening(panes: Pick<WorkspacePanes, 'open'>, next: Agen
     : { kind: 'agent', id: next.sessionId, section: 'terminal', notification: next.notification });
 }
 
+/*
+ * Every open of a coordinator's agent lands on its project's coordinator
+ * page: a Terminal open on its Terminal, any other on its Chat. The page
+ * holds the coordinator's one Terminal, so it never shows twice. A session
+ * the snapshot doesn't list yet opens as an agent, and turns into its page
+ * once the snapshot lists it (coordinatorSteps).
+ */
+export function coordinatorRoute(route: WorkspaceRoute, sessions: readonly InboxAgent[] | undefined): WorkspaceRoute {
+  if (route.kind !== 'agent' || !route.id) return route;
+  const row = sessions?.find(agent => agent.session_id === route.id);
+  if (row?.flow_agent !== 'coordinator') return route;
+  return asCoordinatorStep(route, row.project_id);
+}
+
 export function useFactoryWindow({ scope, enabled, selectedMode, active, bringToFront, dismissDrawer, revealSidebar }: WindowOptions) {
-  const panes = useWorkspacePanes(scope);
+  const ownPanes = useWorkspacePanes(scope);
+  /* onOpen runs on a click, after `panes` below is set. */
   const inbox = useFactoryInbox({ enabled, storeKey: scope, onOpen: next => {
     dismissDrawer();
-    if (next.kind === 'agent') openAgentOpening(panes, next);
+    if (next.kind === 'coordinator') panes.open({ kind: 'coordinator', projectId: next.notification.projectId, notification: next.notification });
+    else if (next.kind === 'agent' && next.notification.kind === 'coordinator') {
+      panes.open({ kind: 'coordinator', projectId: next.notification.projectId, notification: next.notification });
+    } else if (next.kind === 'agent') openAgentOpening(panes, next);
     else if (next.kind === 'item') panes.open({ kind: 'workItem', id: next.id, notification: next.notification });
     else panes.open({ kind: 'inbox', notification: next.notification, listTab: next.kind === 'list' ? next.tab : undefined });
   } });
+  const sessions = inbox.load.snapshot?.sessions;
+  const ownOpen = ownPanes.open;
+  const open = useCallback((route: WorkspaceRoute, options?: OpenOptions) =>
+    ownOpen(coordinatorRoute(route, sessions), options), [ownOpen, sessions]);
+  const panes: WorkspacePanes = { ...ownPanes, open };
   const epoch = inbox.load.snapshot?.epoch;
   const { expireNotifications } = panes;
   // The saved layout may keep changing while an early notification waits for the first Inbox snapshot.
@@ -46,6 +70,16 @@ export function useFactoryWindow({ scope, enabled, selectedMode, active, bringTo
   const persistable = useMemo(() => workspaceReducer(panes.layout, { type: 'expireNotifications', epoch }), [panes.layout, epoch]);
   const hasExpired = persistable !== panes.layout;
   useEffect(() => { if (hasExpired && epoch !== undefined) expireNotifications(epoch); }, [epoch, expireNotifications, hasExpired]);
+  /* A coordinator's agent step that a saved layout brought back, or that an
+     open took before the snapshot listed the session, becomes its page once
+     the snapshot lists it, so Back and a restore never show its Terminal twice. */
+  const coordinators = useMemo(() => new Map((sessions ?? []).filter(row => row.flow_agent === 'coordinator')
+    .map(row => [row.session_id, row.project_id])), [sessions]);
+  const { coordinatorSteps } = panes;
+  const holdsCoordinatorSteps = useMemo(
+    () => workspaceReducer(panes.layout, { type: 'coordinatorSteps', projects: coordinators }) !== panes.layout,
+    [panes.layout, coordinators]);
+  useEffect(() => { if (holdsCoordinatorSteps) coordinatorSteps(coordinators); }, [coordinatorSteps, coordinators, holdsCoordinatorSteps]);
   const restore = useWorkspaceRestore({ scopeKey: scope, enabled: Boolean(scope && scope !== 'signed-out'), selectedMode,
     layout: panes.layout, replaceLayout: panes.replaceLayout, persistable });
   useNativeWorkspaceClose(active, panes.closeSecondPane);

@@ -10,6 +10,8 @@
     "loading": "Skill wird geladen…",
     "notFound": "Die Skills-Bibliothek hat keinen Skill namens {skill}.",
     "loadFailed": "Die Skills-Bibliothek konnte nicht geladen werden.",
-    "retry": "Erneut versuchen"
+    "retry": "Erneut versuchen",
+    "adaptNote": "Integriert. Passen Sie ihn an, um Ihre eigene Version unter demselben Namen zu erstellen.",
+    "adapt": "Anpassen"
   }
 }

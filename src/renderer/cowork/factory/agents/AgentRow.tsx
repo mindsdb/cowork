@@ -1,27 +1,34 @@
 /*
- * One agent in the Agents list: its state dot, its kind's name over its work
- * item's title, what Cowork can't see of it, and its state's own line, then
- * "harness · model · effort" with the Ultracode tag in a column before its
- * time in its state. With Show cost on, its cost
- * and the time the agent worked for it sit beside its time in state, and the
- * cost's notes sit under its lines. Once the user deleted its records, a line
- * says so under its others, and "records deleted" stands once in place of its
- * time and cost. The row opens the agent's page; its menu offers Open, Stop,
- * Stop now, End agent and Delete records…, which stays off while the agent
- * runs. Stop's item says on hover that the agent writes a note on where it is,
- * then stops, and keyboard and screen-reader users get the same words as its
- * description. An Anton agent's menu offers Stop now but not Stop, and a row
- * that already took Stop offers no second one. A stop that waits on a tool, or a wrap-up writing its note,
- * shows Stop now beside its line, and one Esc didn't stop shows Force stop. The coordinator's row sits pinned above the groups, in
- * the warning tone while it needs the user, with the same records line.
- * Under either row, "Queued for {agent}:" lists what waits to be typed into
- * the agent's tab, oldest first, with each item's actions.
+ * One agent in the Agents list, as Factory's dense row: its state dot, its
+ * kind's name and its work item's title on the left, then its chips (the
+ * harness and model, the effort meter, Ultracode, a Codex agent's access mode
+ * and its open asks), Open Terminal while it waits on a prompt in its
+ * terminal, its time as an icon and a value, its cost with Show cost on, and
+ * its "⋮" menu. The row grows a second line only for what the chips can't
+ * say: what Cowork can't see of the agent, what it started without, its
+ * state's own line with Stop now or Force stop beside it, its records line,
+ * the cost's notes, a stop request's answer and what waits to be typed into
+ * its tab. Once the user deleted its records, "records deleted" stands in
+ * place of its time and cost.
+ *
+ * The name opens the agent's page, and so does a press on the row outside its
+ * buttons. The menu offers Open, Stop, Stop now, End agent and Delete
+ * records…, which stays off while the agent runs. Stop's item says on hover
+ * that the agent writes a note on where it is, then stops, and keyboard and
+ * screen-reader users get the same words as its description. An Anton
+ * agent's menu offers Stop now but not Stop, and a row that already took Stop
+ * offers no second one.
+ *
+ * The coordinator's row is one line in the coordinator's group: "Coordinator",
+ * its project, its harness and model, its effort meter, "open 2 h 40 min" in
+ * words, its state and Open, which shows its page. Its dot shows its state,
+ * and it draws no box, as R9-Agents-Linear-v5 draws it.
  */
-import { useId, type Ref } from 'react';
+import { useId, type MouseEvent, type ReactNode, type Ref } from 'react';
+import { Terminal } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
-import { ItemActions, ListItem } from '../../components/collection';
 import { cn } from '../../lib/cn';
-import StatusDot, { type StatusTone } from '../../components/collection/StatusDot';
+import type { StatusTone } from '../../components/collection/StatusDot';
 import { OverflowMenu } from '../../components/OverflowMenu';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
@@ -30,24 +37,26 @@ import type { MenuItem } from '../../components/ui/Menu';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { MindsHubAccessNotice, type MindsHubAccess } from '../agent/MindsHubAccess';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
+import { useRelaunch } from '../agent/useRelaunch';
 import type { AgentGroup, InboxAgent, LineCode, SessionCost } from '../inbox/inboxModel';
-import { hoursAndMinutes, pickParts } from '../inbox/inboxLabels';
+import { hoursAndMinutes } from '../inbox/inboxLabels';
+import {
+  AccessChip, AttentionChip, DenseRow, EffortChip, PartTime, PropertyChip, UltracodeChip, type DotState, type RowChips,
+} from '../parts';
+import { queueOf, useSendQueue } from '../queue/sendQueueStore';
 import { SendQueueList } from '../queue/SendQueueList';
 import { StopNowResult, useStopRequests, type StopNowOptions } from '../useStopNow';
 import {
-  agentTitle, costCell, harnessLabel, lineTone, offersStop, offersStopNow, pickLine, recordsLine, stateLine, timeInState, toolsLine,
+  agentTitle, costCell, harnessModel, lineTone, offersStop, offersStopNow, recordsLine, rowTime, stateLine, timeInState, toolsLine,
   watchLine, type CostCell, type LineTone,
 } from './agentsLabels';
 import { canDeleteRecords } from './agentsModel';
+import './agents-list.css';
 
 export const GROUP_TONES: Record<AgentGroup, StatusTone> = {
   needs_you: 'warning', working: 'accent', idle: 'muted', stopped: 'muted', ended: 'muted',
 };
 
-const DETAIL = 'truncate font-body text-sm text-ink-3';
-/* A row's own lines wrap, so the narrower title column never cuts what
-   Cowork can't see, or a state, short. */
-const LINE = 'min-w-0 font-body text-sm [overflow-wrap:anywhere]';
 /* A state line's ink by its tone. The boards draw the start and stop lines in
    a light cyan that no token holds, so it mixes the accent toward the ink: it
    follows a custom accent, and in the light theme it darkens with the ink. */
@@ -57,27 +66,24 @@ const TONE_INK: Record<LineTone, string> = {
   progress: 'text-[color:color-mix(in_srgb,var(--accent)_65%,var(--ink))]',
   failure: 'text-danger',
 };
-/* D-Delete draws "Records deleted · its findings and PRs stay" in the picks'
-   ink, as a plain state line, whatever tone the state line above it takes. */
-const RECORDS_LINE = cn(LINE, 'text-ink-2');
-/* The agent's queue sits above the row's activator, so its buttons and
-   boxes take the pointer. */
-const QUEUE = 'relative z-10 mt-1';
-/* The row's columns: the picks, then one cell, right-aligned against the
-   menu, with the time in state, the cost with Show cost on, and Open
-   Terminal. The cell's floor fits a time, plus a cost with Show cost on, plus
-   the button when any row in the list shows it, so every row puts its picks
-   at the same place; a longer text in another language widens only its own
-   row instead of overlapping. On a narrow list the cells wrap under the
-   title. */
-const PICKS = 'inline-flex w-64 min-w-0 max-w-full shrink-0 items-center gap-1.5 text-ink-2';
-const WHEN = 'flex shrink-0 items-center justify-end gap-2 whitespace-nowrap';
-const COST = 'min-w-32 text-right tabular-nums text-ink-2';
 
-function whenFloor(showCost: boolean, terminalColumn: boolean): string {
-  if (showCost && terminalColumn) return 'min-w-[24.5rem]';
-  if (showCost) return 'min-w-[17.5rem]';
-  return terminalColumn ? 'min-w-64' : 'min-w-36';
+/* Each group's dot, as its group bar shows it. */
+export const GROUP_DOTS: Record<AgentGroup, DotState> = {
+  needs_you: 'needs_you', working: 'working', idle: 'idle', stopped: 'stopped', ended: 'done',
+};
+
+/* A row's dot: its group's, except that a failed agent shows Failed's red
+   dot in whichever group the sidecar files it. */
+export function agentDot(agent: InboxAgent): DotState {
+  return agent.state === 'failed' ? 'failed' : GROUP_DOTS[agent.group];
+}
+
+/* The Coordinator group bar's dot, from its coordinators: needs you when any
+   needs the user, else working when any works, else the first one's. So a
+   second project's coordinator that waits on the user shows on the bar. */
+export function coordinatorsDot(coordinators: readonly InboxAgent[]): DotState {
+  const dots = coordinators.map(agentDot);
+  return dots.includes('needs_you') ? 'needs_you' : dots.includes('working') ? 'working' : dots[0];
 }
 
 /* A row whose agent waits on a prompt in its terminal offers Open Terminal. */
@@ -85,39 +91,46 @@ export function opensTerminal(agent: InboxAgent): boolean {
   return agent.watch_action_code === 'open_terminal' || agent.action_code === 'open_terminal';
 }
 
-function GroupDot({ group }: { group: AgentGroup }) {
-  const { t } = useTranslation('factoryAgents');
-  return <StatusDot tone={GROUP_TONES[group]}><span className="sr-only">{t('groups.' + group)}</span></StatusDot>;
+/* A press on the row opens the agent, unless it landed on one of the row's
+   own controls: a button, a chip with a tip, the menu or the queue. */
+function fromControl(event: MouseEvent<HTMLElement>): boolean {
+  const target = event.target as HTMLElement;
+  return target.closest('button, a, input, textarea, [role="menuitem"], [tabindex="0"], .factory-send-queue') !== null;
 }
 
-/* The line under the row's lines with Show cost on: "cost unavailable", or the
-   cost's notes (its conversations, the models that served it, its unpriced
-   requests). The cost itself sits beside the time in state. */
+/* The cost's notes on the second line with Show cost on: "cost unavailable",
+   or its conversations, the models that served it and its unpriced requests.
+   The cost itself sits in its column after the time. */
 function CostNotes({ cell }: { cell: CostCell }) {
   const { t, i18n } = useTranslation('factoryAgents');
-  if (cell.kind === 'none') return null;
-  if (cell.kind === 'unavailable') return <div className={DETAIL}>{t('cost.unavailable')}</div>;
+  if (cell.kind === 'unavailable') return <span className="factory-agents__line text-ink-3">{t('cost.unavailable')}</span>;
+  if (cell.kind !== 'cost') return null;
   const models = new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(cell.servedBy);
   const text = [
     cell.servedBy.length > 0 ? t('cost.servedBy', { models }) : null,
     cell.unpriced > 0 ? t('cost.unpriced', { count: cell.unpriced }) : null,
   ].filter(Boolean).join(' · ');
   if (!text && cell.conversations === null) return null;
-  return <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 font-body text-sm text-ink-3">
+  return <span className="factory-agents__line inline-flex flex-wrap items-center gap-x-2 gap-y-1 text-ink-3">
     {cell.conversations !== null && <Badge size="sm" variant="muted">{t('cost.conversations', { count: cell.conversations })}</Badge>}
     {text && <span>{text}</span>}
-  </div>;
+  </span>;
+}
+
+function costNotesShow(cell: CostCell): boolean {
+  if (cell.kind === 'unavailable') return true;
+  return cell.kind === 'cost' && (cell.conversations !== null || cell.servedBy.length > 0 || cell.unpriced > 0);
 }
 
 export interface AgentRowProps {
   mindsHubAccess?: MindsHubAccess;
-  rowRef?: Ref<HTMLElement>;
+  rowRef?: Ref<HTMLDivElement>;
   agent: InboxAgent;
   workItemTitle: string | null;
   cost: SessionCost | undefined;
   showCost: boolean;
-  /* Some row in the list shows Open Terminal, so this row keeps room for it. */
-  terminalColumn?: boolean;
+  /* The agent's open asks (openAsksBySession). */
+  asks: number;
   now: number;
   /* Cowork's composer catalog, which names an Anton agent's model
      (pickParts), or undefined when the host has none. */
@@ -128,11 +141,12 @@ export interface AgentRowProps {
 }
 
 export function AgentRow({
-  rowRef, agent, mindsHubAccess, workItemTitle, cost, showCost, terminalColumn = false, now, models, onEnd, onDeleteRecords, onOpenAgent,
+  rowRef, agent, mindsHubAccess, workItemTitle, cost, showCost, asks, now, models, onEnd, onDeleteRecords, onOpenAgent,
 }: AgentRowProps) {
   const { t, i18n } = useTranslation('factoryAgents');
   const { t: inbox } = useTranslation('factoryInbox');
   const { t: factoryT } = useTranslation('factory');
+  const { state: queues } = useSendQueue();
   const title = agentTitle(t, agent);
   const line = stateLine(t, inbox, agent, now, i18n.language);
   const records = recordsLine(t, agent);
@@ -162,129 +176,166 @@ export function AgentRow({
     agent.action_code === 'stop_now' ? { label: factoryT('stop.actions.stop_now'), options: { interruptPending: true } }
       : agent.action_code === 'force_stop' ? { label: factoryT('stop.actions.force_stop'), options: { force: true } }
         : null;
-  return <ListItem
-    ref={rowRef} tabIndex={rowRef ? -1 : undefined}
+
+  const time = rowTime(t, inbox, agent, now, i18n.language);
+  const chips = [
+    <NarrowDrops key="harness" step={3}>
+      <PropertyChip icon={Terminal}>{harnessModel(t, agent, models)}</PropertyChip>
+    </NarrowDrops>,
+    <NarrowDrops key="effort" step={2}><EffortChip harness={agent.harness} level={agent.pick?.effort} /></NarrowDrops>,
+    <NarrowDrops key="mode" step={1}>{agent.harness === 'codex_engine'
+      ? <AccessChip harness={agent.harness} mode={agent.permission_mode} />
+      : <UltracodeChip harness={agent.harness} on={agent.pick?.ultracode === true} />}</NarrowDrops>,
+    <AttentionChip key="asks" count={asks} />,
+  ] as const satisfies RowChips;
+
+  /* Resume on a stopped agent the sidecar says can resume (action_code
+     'resume'), as R9-Agents-Linear-v5 draws it on the Debug row. It sends what
+     the agent page's Resume sends, and a failed resume says so on the second
+     line, so the row's right side keeps its width. */
+  const resumable = agent.action_code === 'resume' && !agent.records_deleted;
+  const resume = useRelaunch(agent.session_id, agent.launch_seq ?? undefined, 'resumeAgent');
+  const resumeFailed = resumable && resume.failed;
+
+  const queued = queueOf(queues, agent.session_id) !== null;
+  const stopAnswered = stopState === 'accepted' || stopState === 'failed';
+  const second = Boolean(watch || mindsHubAccess || tools || line || resumeFailed || records || costNotesShow(cell) || stopAnswered
+    || queued);
+  const detail = second ? <>
+    {watch && <span className="factory-agents__line text-ink-2">{watch}</span>}
+    {mindsHubAccess && <MindsHubAccessNotice sessionId={agent.session_id} access={mindsHubAccess} />}
+    {tools && <span className="factory-agents__line text-ink-2">{tools}</span>}
+    {line && <span className="inline-flex min-w-0 max-w-full items-center gap-2">
+      <span className={cn('factory-agents__line', TONE_INK[lineTone(agent.line_code)])}>{line}</span>
+      {lineAction && <Button size="xs" disabled={stopState === 'sending'}
+        onClick={() => { void stopNow(lineAction.options); }}>{lineAction.label}</Button>}
+    </span>}
+    {resumeFailed && <span className="factory-agents__line text-danger" role="alert">{factoryT('agent.resumeFailed')}</span>}
+    {records && <span className="factory-agents__line text-ink-2">{records}</span>}
+    <CostNotes cell={cell} />
+    <StopNowResult state={stopState} className="factory-agents__line text-ink-3" />
+    <SendQueueList sessionId={agent.session_id} session={agent} className="factory-agents__queue" />
+  </> : undefined;
+
+  return <DenseRow
+    ref={rowRef} role="listitem" tabIndex={rowRef ? -1 : undefined}
+    className="factory-agents__row"
     data-session-id={agent.session_id}
-    leading={<GroupDot group={agent.group} />}
-    title={title}
-    activateLabel={[title, workItemTitle].filter(Boolean).join(' · ')}
-    onActivate={open}
-    description={workItemTitle ?? undefined}
-    meta={<>
-      <span className={PICKS}>
-        <span className="min-w-0 truncate">{pickLine(t, agent, models)}</span>
-        {agent.pick?.ultracode && <Badge size="sm" variant="accent">{inbox('fields.ultracode')}</Badge>}
-      </span>
-      <span className={cn(WHEN, whenFloor(showCost, terminalColumn))}>
-        {/* D-Delete draws "records deleted" once, in place of the time and
-            the cost, and no Resume. The cell keeps its floor, so with Show
-            cost on the phrase stands where the cost would. */}
-        <span>{agent.records_deleted ? t('time.recordsDeleted') : timeInState(t, inbox, agent, now, i18n.language)}</span>
-        {showCost && !agent.records_deleted && <span className={COST}>{cell.kind === 'cost' ? cell.line : null}</span>}
-        {terminal && <ItemActions>
-          <Button size="xs" onClick={terminalAction}>{factoryT('asks.openTerminal')}</Button>
-        </ItemActions>}
+    onClick={event => { if (!fromControl(event)) open(); }}
+    state={agentDot(agent)}
+    name={<button type="button" data-item-activator className="factory-agents__name" onClick={open}
+      aria-label={[title, workItemTitle].filter(Boolean).join(' · ')}>{title}</button>}
+    context={workItemTitle ?? undefined}
+    chips={chips}
+    action={terminal ? <Button size="xs" onClick={terminalAction}>{factoryT('asks.openTerminal')}</Button> : undefined}
+    time={agent.records_deleted
+      ? <span className="factory-agents__time-text">{t('time.recordsDeleted')}</span>
+      : time.kind === null ? <span className="factory-agents__time-text">{time.text}</span> : <PartTime kind={time.kind} value={time.value} />}
+    trailing={<>
+      {showCost && <span className="factory-agents__cost">{!agent.records_deleted && cell.kind === 'cost' ? cell.line : null}</span>}
+      <span className="factory-agents__menu">
+        {resumable && <Button size="xs" disabled={resume.pending} aria-label={factoryT('agent.resumeAgent', { agent: title })}
+          onClick={event => { event.stopPropagation(); void resume.relaunch(); }}>{factoryT('agent.resume')}</Button>}
+        <OverflowMenu items={items} label={t('row.menu', { agent: title })} ariaLabel={t('row.actions')} />
+        {stoppable && <span id={stopHintId} hidden>{t('row.stopHint')}</span>}
       </span>
     </>}
-    actions={<>
-      <OverflowMenu items={items} label={t('row.menu', { agent: title })} ariaLabel={t('row.actions')} />
-      {stoppable && <span id={stopHintId} hidden>{t('row.stopHint')}</span>}
-    </>}>
-    {watch && <div className={cn(LINE, 'text-ink-2')}>{watch}</div>}
-    {mindsHubAccess && <MindsHubAccessNotice sessionId={agent.session_id} access={mindsHubAccess} />}
-    {tools && <div className={cn(LINE, 'text-ink-2')}>{tools}</div>}
-    {line && <div className="flex min-w-0 items-center gap-2">
-      <span className={cn(LINE, TONE_INK[lineTone(agent.line_code)])}>{line}</span>
-      {lineAction && <ItemActions>
-        {/* The boards draw Stop now and Force stop beside the line as outlined buttons. */}
-        <Button size="xs" disabled={stopState === 'sending'}
-          onClick={() => { void stopNow(lineAction.options); }}>{lineAction.label}</Button>
-      </ItemActions>}
-    </div>}
-    {records && <div className={RECORDS_LINE}>{records}</div>}
-    <CostNotes cell={cell} />
-    <StopNowResult state={stopState} className={cn(LINE, 'text-ink-3')} />
-    <SendQueueList sessionId={agent.session_id} session={agent} className={QUEUE} />
-  </ListItem>;
+    detail={detail} />;
+}
+
+/* A chip the row gives up in a narrow list (agents-list.css): step 1, the
+   access or Ultracode chip, goes first, then step 2, effort, then step 3,
+   the harness and model. The open asks' chip always stays. The wrapper
+   draws no box of its own. */
+function NarrowDrops({ step, children }: { step: 1 | 2 | 3; children: ReactNode }) {
+  return <span className="factory-agents__drops" data-drop={step}>{children}</span>;
 }
 
 export interface CoordinatorRowProps {
   mindsHubAccess?: MindsHubAccess;
-  rowRef?: Ref<HTMLElement>;
+  rowRef?: Ref<HTMLDivElement>;
   agent: InboxAgent;
   projectName?: (projectId: string) => string | undefined;
   now: number;
   /* Cowork's composer catalog, which names an Anton coordinator's model
      (pickParts), or undefined when the host has none. */
   models: readonly ModelPickerSource[] | undefined;
-  /* Opens the coordinator's panel; without it the row offers no Open. */
+  /* Shows the coordinator's page; without it the row offers no Open. */
   onOpen?: (sessionId: string) => void;
-  /* Opens the coordinator's tab on its Terminal, for Open Terminal. */
+  /* Opens the coordinator's Terminal, for Open Terminal. */
   onOpenAgent?: (id: string, terminalOnly?: boolean) => void;
 }
 
-/* The lines of a coordinator that stopped through Stop, which continue its sentence. */
+/* The lines of a coordinator that stopped through Stop. */
 const WRAP_UP_STOPPED: ReadonlySet<LineCode> = new Set(['stopped_wrote_note', 'stopped_no_note']);
 
-/* "The general project · Claude Code · Opus 5.5 · open 2 h 40 min", its
-   state after its dot, and Open. Its time open counts only while it runs: a stopped
-   coordinator shows its state's own line, or when it stopped, instead. An
-   ended coordinator, or one never launched, says neither. Once the user
-   deleted its records, as Delete all does, "records deleted" stands in place
-   of its time, and the agents' records line sits under its details. Below
-   full watch, as a coordinator in a terminal tab sits until its hooks reach
-   Cowork, it says what Cowork can't see, such as "Asks show in its
-   terminal", and offers Open Terminal beside Open. */
+/* What stands in the coordinator's time place. Its time open counts only
+   while it runs: a stopped coordinator shows its state's own line, or when it
+   stopped, instead. An ended coordinator, or one never launched, says
+   neither. Once the user deleted its records, as Delete all does, "records
+   deleted" stands in place of its time. */
+function coordinatorStanding(t: (key: string, vars?: Record<string, unknown>) => string,
+  inbox: (key: string, vars?: Record<string, unknown>) => string, agent: InboxAgent, now: number, locale: string): string | null {
+  const deleted = agent.records_deleted ? t('time.recordsDeleted') : null;
+  if (agent.group === 'stopped') {
+    const line = stateLine(t, inbox, agent, now, locale);
+    /* A stop's own line reads beside "open 2 h 40 min" and "stopped 11:40",
+       so it starts in lower case as they do. */
+    const quiet = line && agent.line_code !== null && WRAP_UP_STOPPED.has(agent.line_code)
+      ? line.charAt(0).toLocaleLowerCase(locale) + line.slice(1) : line;
+    return quiet ?? deleted ?? timeInState(t, inbox, agent, now, locale);
+  }
+  if (agent.launched_at && agent.group !== 'ended') {
+    return deleted ?? t('coordinator.open', { time: hoursAndMinutes(inbox, (now - Date.parse(agent.launched_at)) / 1000) });
+  }
+  return null;
+}
+
 export function CoordinatorRow({ rowRef, agent, mindsHubAccess, projectName, now, models, onOpen, onOpenAgent }: CoordinatorRowProps) {
   const { t, i18n } = useTranslation('factoryAgents');
   const { t: inbox } = useTranslation('factoryInbox');
   const { t: factoryT } = useTranslation('factory');
+  const { state: queues } = useSendQueue();
   const watch = watchLine(t, agent);
   const terminal = opensTerminal(agent);
   const terminalAction = () => onOpenAgent ? onOpenAgent(agent.session_id, true) : openFactoryAgentTerminal(agent.session_id);
-  const deleted = agent.records_deleted ? t('time.recordsDeleted') : null;
-  let standing: string | null = null;
-  if (agent.group === 'stopped') {
-    const line = stateLine(t, inbox, agent, now, i18n.language);
-    /* A Stop's line continues the coordinator's sentence: "… · stopped at 9:38 PM · wrote its note". */
-    const continues = line && agent.line_code !== null && WRAP_UP_STOPPED.has(agent.line_code)
-      ? line.charAt(0).toLocaleLowerCase(i18n.language) + line.slice(1) : line;
-    standing = continues ?? deleted ?? timeInState(t, inbox, agent, now, i18n.language);
-  } else if (agent.launched_at && agent.group !== 'ended') {
-    standing = deleted ?? t('coordinator.open', { time: hoursAndMinutes(inbox, (now - Date.parse(agent.launched_at)) / 1000) });
-  }
+  const standing = coordinatorStanding(t, inbox, agent, now, i18n.language);
   const records = recordsLine(t, agent);
   const project = projectName?.(agent.project_id);
-  const picks = [
-    project ? t('coordinator.project', { name: project }) : null,
-    ...pickParts({
-      harness: agent.harness,
-      model: agent.pick?.model,
-      harnessName: agent.harness ? harnessLabel(t, agent.harness) : null,
-      effortName: null,
-    }, models),
-  ].filter(Boolean).join(' · ');
-  const details = [picks, standing].filter(Boolean).join(' · ');
-  const needsYou = agent.group === 'needs_you';
+  const picks = harnessModel(t, agent, models);
   const group = t('groups.' + agent.group);
-  return <ListItem
-    ref={rowRef} tabIndex={rowRef ? -1 : undefined}
+  const second = Boolean(watch || mindsHubAccess || records || queueOf(queues, agent.session_id) !== null);
+  return <DenseRow
+    ref={rowRef} role="listitem" tabIndex={rowRef ? -1 : undefined}
+    className="factory-agents__row factory-agents__coordinator"
     data-session-id={agent.session_id}
-    className={cn('rounded-card border border-solid', needsYou
-      ? 'border-[color-mix(in_srgb,var(--warning)_35%,transparent)] bg-[color-mix(in_srgb,var(--warning)_6%,transparent)]'
-      : 'border-line bg-surface')}
-    leading={<StatusDot tone={GROUP_TONES[agent.group]} />}
-    title={inbox('agents.coordinator')}
-    description={details || undefined}
-    meta={<StatusDot tone={GROUP_TONES[agent.group]}>{group}</StatusDot>}
-    actions={(terminal || onOpen) && <>
-      {terminal && <Button size="sm" onClick={terminalAction}>{factoryT('asks.openTerminal')}</Button>}
-      {onOpen && <Button size="sm" aria-label={t('coordinator.openLabel', { details: picks || agent.name })}
-        onClick={() => onOpen(agent.session_id)}>{t('row.open')}</Button>}
-    </>}>
-    {watch && <div className={cn(LINE, 'text-ink-2')}>{watch}</div>}
-    {mindsHubAccess && <MindsHubAccessNotice sessionId={agent.session_id} access={mindsHubAccess} />}
-    {records && <div className={RECORDS_LINE}>{records}</div>}
-    <SendQueueList sessionId={agent.session_id} session={agent} className={QUEUE} />
-  </ListItem>;
+    onClick={event => { if (onOpen && !fromControl(event)) onOpen(agent.session_id); }}
+    state={agentDot(agent)}
+    name={onOpen
+      ? <button type="button" data-item-activator className="factory-agents__name" onClick={() => onOpen(agent.session_id)}
+        aria-label={t('coordinator.openLabel', { details: [project ? t('coordinator.project', { name: project }) : null, picks].filter(Boolean).join(' · ') || agent.name })}>
+        {inbox('agents.coordinator')}
+      </button>
+      : <span data-item-activator tabIndex={-1}>{inbox('agents.coordinator')}</span>}
+    context={project ? t('coordinator.project', { name: project }) : undefined}
+    chips={[
+      <NarrowDrops key="harness" step={3}><PropertyChip icon={Terminal}>{picks}</PropertyChip></NarrowDrops>,
+      <NarrowDrops key="effort" step={2}><EffortChip harness={agent.harness} level={agent.pick?.effort} /></NarrowDrops>,
+    ]}
+    due={<>
+      {standing && <span className="factory-agents__standing">{standing}</span>}
+      {/* The dot shows the state; a screen reader hears its word. */}
+      <span className="sr-only">{group}</span>
+    </>}
+    action={terminal ? <Button size="xs" onClick={terminalAction}>{factoryT('asks.openTerminal')}</Button> : undefined}
+    time={null}
+    trailing={onOpen && <span className="factory-agents__menu">
+      <Button size="xs" onClick={() => onOpen(agent.session_id)}>{t('row.open')}</Button>
+    </span>}
+    detail={second ? <>
+      {watch && <span className="factory-agents__line text-ink-2">{watch}</span>}
+      {mindsHubAccess && <MindsHubAccessNotice sessionId={agent.session_id} access={mindsHubAccess} />}
+      {records && <span className="factory-agents__line text-ink-2">{records}</span>}
+      <SendQueueList sessionId={agent.session_id} session={agent} className="factory-agents__queue" />
+    </> : undefined} />;
 }

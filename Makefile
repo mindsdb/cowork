@@ -118,6 +118,9 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  src/renderer/cowork/views/settings/SettingsView.memoryMode.test.jsx src/renderer/cowork/views/settings/SettingsView.factory.test.jsx \
 	  src/renderer/cowork/views/settings/SettingsView.standards.test.jsx \
 	  src/renderer/cowork/views/SkillsView.orgSharing.test.jsx src/renderer/cowork/views/SkillsView.permissions.test.jsx \
+	  src/renderer/cowork/views/SkillsView.adapt.test.jsx src/renderer/cowork/api.skillAdapt.test.js \
+	  src/renderer/cowork/lib/skillAdaptContract.test.ts src/renderer/cowork/lib/skillsStore.adapt.test.jsx \
+	  src/renderer/cowork/components/SkillCard.permissions.test.jsx src/renderer/cowork/code/DiffPatchView.test.tsx \
 	  src/renderer/cowork/views/settings/UpdatesSection.factory.test.jsx \
 	  src/renderer/cowork/views/settings/UpdatesSection.health.test.jsx
 	@cd "$(CHECKOUT)" && npm run test:e2e -- --config playwright.harness-menu.config.ts
@@ -141,7 +144,7 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/test_migration_backup.py tests/test_coding_endpoint_errors.py tests/test_cowork_home.py \
 	  tests/factory/test_factory_connection_rules.py tests/factory/test_factory_backup.py tests/test_binary_file_descriptors.py \
 	  tests/test_coding_codex_threads.py \
-	  tests/factory/test_starter_skills.py tests/test_factory_skill_isolation.py \
+	  tests/factory/test_starter_skills.py tests/test_factory_skill_isolation.py tests/test_skill_adaptation.py \
 	  tests/factory/test_library_preferences.py tests/test_window_proof_pin.py tests/test_window_proof_matrix.py \
 	  tests/factory/test_start_box.py tests/factory/test_launch_go.py \
 	  tests/test_claude_tab_access.py tests/factory/test_factory_credentials.py tests/test_capability_tokens.py \

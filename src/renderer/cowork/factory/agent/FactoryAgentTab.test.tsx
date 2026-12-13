@@ -336,6 +336,14 @@ describe('an agent in the workspace', () => {
     expect(codexTab.answer).not.toHaveBeenCalled();
   });
 
+  it("marks no current step on an older Build's page, as the work item page's row shows none", async () => {
+    launch.agents.mockResolvedValue([AGENT]);
+    const newer = agent('newer-build', item.id);
+    const both = inboxWith(snapshot({ work_items: [{ ...item, session_ids: [AGENT.sessionId, 'newer-build'] }], sessions: [agentRow, newer] }));
+    render(<FactoryAgentTab {...props} inbox={both} receipt={AGENT} />);
+    expect(screen.getByText('Plan').closest('li')).not.toHaveAttribute('aria-current');
+  });
+
   it('opens on Terminal, shows its work-item position and steps, and replays its terminal', async () => {
     launch.agents.mockResolvedValue([AGENT]);
     const view = render(<FactoryAgentTab {...props} receipt={AGENT} />);

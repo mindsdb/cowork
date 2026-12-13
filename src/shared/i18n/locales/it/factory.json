@@ -606,6 +606,7 @@
     "exited": "Terminato con codice {code}",
     "ended": "Terminato",
     "resume": "Riprendi",
+    "resumeAgent": "Riprendi {agent}",
     "resumeFailed": "Impossibile riprendere questo agente.",
     "trustHooks": "Codex ti chiede conferma prima di ogni git push e di ogni scrittura su GitHub solo quando considera attendibili gli hook di Cowork. Scegli «Trust all and continue» in Codex, oppure considerali attendibili in /hooks, poi riavvialo. Codex si è aperto senza riga iniziale.",
     "trustHooksResume": "Codex ti chiede conferma prima di ogni git push e di ogni scrittura su GitHub solo quando considera attendibili gli hook di Cowork. Scegli «Trust all and continue» in Codex, oppure considerali attendibili in /hooks, poi riavvialo. Riavvia riprende la sua conversazione.",
@@ -1068,8 +1069,6 @@
     "itemNotes": "{count, plural, one {# nota} other {# note}}"
   },
   "coordinator": {
-    "openSession": "Apri la sua sessione",
-    "close": "Chiudi il pannello",
     "loading": "Caricamento…",
     "loadFailed": "Impossibile caricare il coordinatore.",
     "retry": "Riprova",
@@ -1087,7 +1086,7 @@
     "started": "{agent} avviato su {title}, dopo il tuo via libera",
     "messages": "Messaggi",
     "replyFrom": "{sender} · {time}",
-    "reopen": "Riapri il pannello del coordinatore nella finestra di Cowork e riprova."
+    "reopen": "Riapri la pagina del coordinatore nella finestra di Cowork e riprova."
   },
   "userTerminal": {
     "title": "Terminale",
@@ -1301,7 +1300,32 @@
     "modelId": "ID modello",
     "invalidModel": "Inizia con una lettera. Usa solo lettere, cifre, punti, trattini, trattini bassi, due punti o parentesi quadre. Il limite è di 256 caratteri.",
     "cancel": "Annulla",
-    "save": "Salva"
+    "save": "Salva",
+    "copies": {
+      "title": "Le tue copie",
+      "updateAvailable": "Aggiornamento disponibile",
+      "updateAvailableLine": "La tua copia completa. La versione integrata è cambiata da quando l’hai copiata.",
+      "review": "Esamina l’aggiornamento",
+      "reviewNamed": "Esamina l’aggiornamento di {name}",
+      "keepMine": "Mantieni la mia",
+      "keepMineNamed": "Mantieni la mia per {name}",
+      "sourceChangedLine": "La versione integrata è cambiata. La tua la segue, quindi la modifica si applica già.",
+      "gotIt": "Ho capito",
+      "gotItNamed": "Ho capito per {name}",
+      "thinUpToDate": "Segue la versione integrata, con le tue modifiche.",
+      "copyUpToDate": "La tua copia completa della versione integrata.",
+      "upToDate": "aggiornata",
+      "empty": "Ancora nessuna copia. Adatta una competenza integrata per crearne una.",
+      "loading": "Caricamento delle tue copie…",
+      "loadError": "Impossibile caricare le tue copie.",
+      "reviewTitle": "Cosa è cambiato in {name}",
+      "reviewIntro": "Le modifiche della versione integrata da quando l’hai copiata. La tua copia resta com’è.",
+      "reviewNoDiff": "La versione che hai copiato non è conservata, quindi qui vedi la versione integrata com’è ora.",
+      "reviewLoading": "Caricamento dell’aggiornamento…",
+      "reviewError": "Impossibile caricare l’aggiornamento.",
+      "close": "Chiudi",
+      "resetNamed": "Ripristina la versione integrata per {name}"
+    }
   },
   "permission": {
     "claudeLine": "Autorizzazioni: {mode}, dalle tue impostazioni di Claude Code.",
@@ -1356,6 +1380,34 @@
     "pasteConfigReplace": "Sostituisci {keys} in {file} con queste righe.",
     "pasteRules": "Incolla questo in {file} così Codex non chiede più prima di questi comandi Git.",
     "runConfig": "Esegui questo in Claude Code per impostare solo la modalità predefinita."
+  },
+  "coordinatorPage": {
+    "views": "Viste del coordinatore",
+    "details": "Dettagli",
+    "showDetails": "Mostra dettagli",
+    "hideDetails": "Nascondi dettagli",
+    "load": {
+      "title": "Carico",
+      "headline": "{count, plural, one {# agente in esecuzione} other {# agenti in esecuzione}}",
+      "waiting": "{count} ti aspettano",
+      "none": "nessuno in esecuzione",
+      "running": "{count, plural, other {# in esecuzione}}",
+      "withWaiting": "{running}, {waiting}",
+      "waitingSome": "{waiting} ti aspettano",
+      "waitingOne": "ti aspetta",
+      "waitingBoth": "entrambi ti aspettano",
+      "waitingAll": "tutti ti aspettano",
+      "openHarness": "{harness}: {line}. Mostra questi agenti nell’elenco degli agenti",
+      "memory": "Pressione della memoria: {level}",
+      "note": "Conta gli agenti che lavorano o ti aspettano. Gli agenti inattivi o arrestati e il coordinatore non contano."
+    },
+    "properties": {
+      "title": "Proprietà",
+      "project": "Progetto",
+      "harness": "Harness",
+      "effort": "Impegno",
+      "openFor": "Aperto da"
+    }
   },
   "mindsHubLaunch": {
     "title": "Impossibile avviare Claude · MindsHub",

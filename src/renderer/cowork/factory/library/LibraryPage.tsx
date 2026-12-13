@@ -346,12 +346,12 @@ function Description({
   function layout(edit: PageEditView | null) {
     const buttonClass = 'rounded-sm border-0 bg-transparent p-0 text-inherit underline-offset-2 enabled:cursor-pointer hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
     const head = Math.max(page?.version ?? 0, edit?.baseVersion ?? 0);
-    return <div role="presentation" className="flex min-w-0 gap-3 max-sm:flex-col" onKeyDown={edit ? event => saveEditShortcut(event, edit) : undefined}
+    return <div role="presentation" className="flex min-w-0 flex-col gap-3" onKeyDown={edit ? event => saveEditShortcut(event, edit) : undefined}
       {...(edit ? { [KEEPS_CLICK_FOCUS]: '' } : {})}>
       <div className="grid min-w-0 flex-1 content-start gap-1.5">
         <div role="presentation" onClick={edit ? undefined : clickBox}>
           <section ref={box} tabIndex={-1} aria-labelledby={headingId}
-            className="grid min-w-0 gap-2 rounded-[10px] border border-solid border-[var(--line)] bg-[color-mix(in_srgb,var(--surface)_50%,var(--bg))] px-3 py-2.5 font-body text-[13.5px] leading-[1.55] text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+            className="grid min-w-0 gap-2 rounded-sm font-body text-[13px] leading-[1.5] text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
             {files.confirmModal}
             <h2 id={headingId} className="sr-only">{t('description')}</h2>
             {files.lines}
@@ -371,7 +371,7 @@ function Description({
           </section>
         </div>
         {(page || edit) && <div className="flex flex-wrap items-baseline gap-x-1 font-body text-xs text-ink-3">
-          <span>{t('description')} · {t('descriptionEdit.shared')} ·</span>
+          <span>{t('descriptionEdit.shared')} ·</span>
           <button type="button" ref={editButton} className={buttonClass} disabled={!edit && !!files.readOnlyReason}
             onClick={() => edit ? void done(edit) : page && void startEditing(page)}>
             {t(edit ? 'descriptionEdit.done' : 'descriptionEdit.edit')}</button>
