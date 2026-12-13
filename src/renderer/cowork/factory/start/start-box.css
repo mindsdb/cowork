@@ -175,7 +175,7 @@
   font-size: 12.5px;
 }
 
-/* A refused Fix my PR, as the board draws it: 8px under the box, and 14px
+/* A refused Fix my PR, as the board draws it: 8px under the box, and 20px
    above the flow line, inside the composer's 12px column gap. */
 .factory-start__refusal {
   display: flex;
@@ -197,7 +197,7 @@
 }
 
 .factory-start__refusal + .factory-start__flow {
-  margin-top: 2px;
+  margin-top: 8px;
 }
 
 .factory-start__chips {
