@@ -1,6 +1,6 @@
 import { WORKSPACE_HISTORY_LIMIT, type WorkspaceLocation } from '../../../../shared/factory-workspace';
 import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
-import type { WorkItemsTab } from '../inbox/inboxModel';
+import type { AgentHarness, WorkItemsTab } from '../inbox/inboxModel';
 
 /** One view a pane showed: a step in its history. */
 export interface WorkspaceRoute extends WorkspaceLocation {
@@ -9,6 +9,8 @@ export interface WorkspaceRoute extends WorkspaceLocation {
   listTab?: WorkItemsTab;
   /** One search visit to a row in the Agents list. Only the list itself is restored on restart. */
   revealAgent?: { id: string };
+  /** One visit to the Agents list from the Load card's harness line, which sets the list's Harness filter. */
+  harnessFilter?: { harness: AgentHarness };
 }
 
 /**
@@ -47,14 +49,16 @@ export function routeKey(route: WorkspaceRoute): string {
     case 'page':
     case 'workItem':
       return `${route.kind}:${route.id}`;
+    case 'coordinator':
+      return `coordinator:${route.projectId}`;
     default:
       return route.kind;
   }
 }
 
-/* A list can show in both panes. A work item, an agent, a Library page and
-   the Start box show in one pane only, so one agent's Terminal never shows
-   twice. */
+/* A list can show in both panes. A work item, an agent, a coordinator's
+   page, a Library page and the Start box show in one pane only, so one
+   agent's Terminal never shows twice. */
 function showsOnce(key: string): boolean {
   return key !== 'inbox' && key !== 'agents' && key !== 'library' && key !== 'welcome';
 }
@@ -117,10 +121,11 @@ function samePlace(a: WorkspaceRoute, b: WorkspaceRoute) {
 
 /* An open of the view the pane shows, at the same place, adds no step. It
    lands in place when it carries something the view reads: a notification, a
-   list tab or an agent to reveal, or when the step it replaces carried one,
+   list tab, an agent to reveal or a harness to filter by, or when the step it replaces carried one,
    as the Inbox's own breadcrumb leaves a notification for the list. */
 function carriesNews(route: WorkspaceRoute) {
-  return route.notification !== undefined || route.listTab !== undefined || route.revealAgent !== undefined;
+  return route.notification !== undefined || route.listTab !== undefined || route.revealAgent !== undefined
+    || route.harnessFilter !== undefined;
 }
 
 function visit(pane: WorkspacePane, route: WorkspaceRoute): WorkspacePane {
@@ -139,21 +144,34 @@ function visit(pane: WorkspacePane, route: WorkspaceRoute): WorkspacePane {
   return { ...pane, history, index: history.length - 1, pageOpens };
 }
 
-/* Removes the steps `drop` names. The pane then shows the nearest step
-   before the one it showed, and the Inbox when no step is left. Two steps
-   left side by side at the same place merge into one. */
-function withoutSteps(pane: WorkspacePane, drop: (route: WorkspaceRoute) => boolean): WorkspacePane {
-  if (!pane.history.some(drop)) return pane;
+/* Rebuilds a pane's history with each step as `step` gives it, and without
+   the steps it returns null for. The pane then shows what its step became,
+   or the nearest step before it, and the Inbox when no step is left. Two
+   steps left side by side at the same place merge into one. */
+function mapSteps(pane: WorkspacePane, step: (route: WorkspaceRoute) => WorkspaceRoute | null): WorkspacePane {
   const history: WorkspaceRoute[] = [];
   let index = 0;
   pane.history.forEach((route, at) => {
-    if (drop(route)) return;
-    if (history.length && samePlace(history[history.length - 1], route)) history[history.length - 1] = route;
-    else history.push(route);
+    const next = step(route);
+    if (next === null) return;
+    if (history.length && samePlace(history[history.length - 1], next)) history[history.length - 1] = next;
+    else history.push(next);
     if (at <= pane.index) index = history.length - 1;
   });
   if (!history.length) return { ...pane, history: [INBOX], index: 0 };
   return { ...pane, history, index };
+}
+
+/* Removes the steps `drop` names. */
+function withoutSteps(pane: WorkspacePane, drop: (route: WorkspaceRoute) => boolean): WorkspacePane {
+  if (!pane.history.some(drop)) return pane;
+  return mapSteps(pane, route => drop(route) ? null : route);
+}
+
+/** The coordinator page an agent step of a coordinator's session shows instead: a Terminal step on its Terminal, any other on its Chat. */
+export function asCoordinatorStep(route: WorkspaceRoute, projectId: string): WorkspaceRoute {
+  return { kind: 'coordinator', projectId, ...(route.section === 'terminal' && { section: 'terminal' as const }),
+    ...(route.notification && { notification: route.notification }) };
 }
 
 /* Keeps each pane's mounted views to the steps of its own history, never a
@@ -208,7 +226,9 @@ export type WorkspaceAction =
   | { type: 'removePage'; id: string }
   | { type: 'expireNotifications'; epoch?: number }
   | { type: 'resize'; fraction: number }
-  | { type: 'dropMissing'; pane: number; expectedRoute: WorkspaceRoute };
+  | { type: 'dropMissing'; pane: number; expectedRoute: WorkspaceRoute }
+  /* Each coordinator's session id with its project's id. */
+  | { type: 'coordinatorSteps'; projects: ReadonlyMap<string, string> };
 
 /* The state itself when an action changed nothing, so the workspace and its saved layout skip the update. */
 export function workspaceReducer(state: WorkspaceLayout, action: WorkspaceAction): WorkspaceLayout {
@@ -299,5 +319,25 @@ function reduce(state: WorkspaceLayout, action: WorkspaceAction): WorkspaceLayou
     case 'resize':
       layout.splitFraction = Math.max(.2, Math.min(.8, action.fraction));
       return layout;
+    case 'coordinatorSteps': {
+      /* A coordinator's agent step, from a saved layout or from an open before
+         the snapshot listed its session, becomes its coordinator page, as an
+         open does (coordinatorRoute). So the page holds its one Terminal. */
+      const projectOf = (route: WorkspaceRoute) => route.kind === 'agent' && route.id ? action.projects.get(route.id) : undefined;
+      layout.panes = layout.panes.map(pane => pane.history.some(route => projectOf(route) !== undefined)
+        ? mapSteps(pane, route => {
+          const projectId = projectOf(route);
+          return projectId === undefined ? route : asCoordinatorStep(route, projectId);
+        })
+        : pane);
+      if (layout.panes.every((pane, at) => pane === state.panes[at])) return state;
+      /* Both panes now on one coordinator's page: the pane the user isn't in steps away from it. */
+      const away = 1 - layout.activePane;
+      if (layout.panes.length === 2 && shownElsewhere(layout, away, currentView(layout.panes[away]))) {
+        const key = routeKey(currentView(layout.panes[away]));
+        layout.panes[away] = withoutSteps(layout.panes[away], route => routeKey(route) === key);
+      }
+      return settle(layout);
+    }
   }
 }

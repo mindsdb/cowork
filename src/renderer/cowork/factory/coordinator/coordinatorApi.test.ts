@@ -85,7 +85,7 @@ describe("the coordinator's start", () => {
 
   it.each([
     [401, { detail: 'signed_in_account_required' }, 'Sign in to Cowork and try again.'],
-    [403, { detail: 'window_proof_required' }, 'Reopen the coordinator’s panel in the Cowork window and try again.'],
+    [403, { detail: 'window_proof_required' }, 'Reopen the coordinator’s page in the Cowork window and try again.'],
     [404, { detail: 'project_not_found' }, 'Choose an available Project and try again.'],
     [422, { detail: 'Clone this repository to start an agent on it.' }, 'Clone this repository to start an agent on it.'],
     [422, { detail: 'Repository api (repo_1) is missing its default branch' }, 'Check the Project’s repository settings, then try again.'],

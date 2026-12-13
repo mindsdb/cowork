@@ -606,6 +606,7 @@
     "exited": "Mit Code {code} beendet",
     "ended": "Beendet",
     "resume": "Fortsetzen",
+    "resumeAgent": "{agent} fortsetzen",
     "resumeFailed": "Dieser Agent konnte nicht fortgesetzt werden.",
     "trustHooks": "Codex fragt Sie vor jedem git push und jedem Schreibzugriff auf GitHub erst, wenn es den Hooks von Cowork vertraut. Wählen Sie in Codex „Trust all and continue“ oder vertrauen Sie ihnen in /hooks, und starten Sie dann erneut. Codex wurde ohne Startzeile geöffnet.",
     "trustHooksResume": "Codex fragt Sie vor jedem git push und jedem Schreibzugriff auf GitHub erst, wenn es den Hooks von Cowork vertraut. Wählen Sie in Codex „Trust all and continue“ oder vertrauen Sie ihnen in /hooks, und starten Sie dann erneut. Erneut starten setzt seine Unterhaltung fort.",
@@ -1057,8 +1058,6 @@
     "itemNotes": "{count, plural, one {# Notiz} other {# Notizen}}"
   },
   "coordinator": {
-    "openSession": "Seine Sitzung öffnen",
-    "close": "Bereich schließen",
     "loading": "Wird geladen…",
     "loadFailed": "Der Koordinator konnte nicht geladen werden.",
     "retry": "Erneut versuchen",
@@ -1076,7 +1075,7 @@
     "started": "{agent} für {title} gestartet, nach Ihrer Zustimmung",
     "messages": "Nachrichten",
     "replyFrom": "{sender} · {time}",
-    "reopen": "Öffnen Sie das Koordinator-Panel erneut im Cowork-Fenster und versuchen Sie es noch einmal."
+    "reopen": "Öffnen Sie die Seite des Koordinators erneut im Cowork-Fenster und versuchen Sie es noch einmal."
   },
   "userTerminal": {
     "title": "Terminal",
@@ -1370,6 +1369,34 @@
     "pasteConfigReplace": "Ersetzen Sie {keys} in {file} durch diese Zeilen.",
     "pasteRules": "Fügen Sie dies in {file} ein, damit Codex vor diesen Git-Befehlen nicht mehr fragt.",
     "runConfig": "Führen Sie dies in Claude Code aus, um nur den Standardmodus festzulegen."
+  },
+  "coordinatorPage": {
+    "views": "Koordinator-Ansichten",
+    "details": "Details",
+    "showDetails": "Details einblenden",
+    "hideDetails": "Details ausblenden",
+    "load": {
+      "title": "Auslastung",
+      "headline": "{count, plural, one {# Agent läuft} other {# Agents laufen}}",
+      "waiting": "{count} warten auf Sie",
+      "none": "keiner läuft",
+      "running": "{count, plural, one {# läuft} other {# laufen}}",
+      "withWaiting": "{running}, {waiting}",
+      "waitingSome": "{waiting} warten auf Sie",
+      "waitingOne": "wartet auf Sie",
+      "waitingBoth": "beide warten auf Sie",
+      "waitingAll": "alle warten auf Sie",
+      "openHarness": "{harness}: {line}. Diese Agents in der Agents-Liste zeigen",
+      "memory": "Speicherdruck: {level}",
+      "note": "Zählt die Agents, die arbeiten oder auf Sie warten. Inaktive und gestoppte Agents sowie der Koordinator zählen nicht."
+    },
+    "properties": {
+      "title": "Eigenschaften",
+      "project": "Projekt",
+      "harness": "Harness",
+      "effort": "Aufwand",
+      "openFor": "Offen seit"
+    }
   },
   "mindsHubLaunch": {
     "title": "Claude · MindsHub konnte nicht starten",

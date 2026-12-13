@@ -1,6 +1,6 @@
 /** The layout persisted in desktop main. View contents and terminal output stay with their owners. */
 export interface WorkspaceLocation {
-  kind: 'welcome' | 'inbox' | 'agents' | 'library' | 'start' | 'workItem' | 'agent' | 'page';
+  kind: 'welcome' | 'inbox' | 'agents' | 'library' | 'start' | 'workItem' | 'agent' | 'page' | 'coordinator';
   id?: string;
   projectId?: string;
   workItemId?: string;
@@ -57,6 +57,11 @@ function location(value: unknown): WorkspaceLocation {
     case 'workItem': case 'agent': case 'page':
       if (!text(value.id)) return invalid();
       route = { kind, id: value.id };
+      break;
+    /* A project's coordinator page, which names its project. */
+    case 'coordinator':
+      if (!text(value.projectId)) return invalid();
+      route = { kind };
       break;
     default: return invalid();
   }

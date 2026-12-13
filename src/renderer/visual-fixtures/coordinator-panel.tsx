@@ -26,7 +26,7 @@ const fixtureCase = params.get('case');
 
 function Panel({ projectId, height = 920, serverOnline = true }: { projectId: string; height?: number; serverOnline?: boolean }) {
   return <div style={{ width: 440, height, display: 'flex', flexDirection: 'column' }}>
-    <CoordinatorPanel storeKey={'fixture/' + projectId} projectId={projectId} projectName="general" open onClose={() => {}}
+    <CoordinatorPanel storeKey={'fixture/' + projectId} projectId={projectId} projectName="general"
       serverOnline={serverOnline} />
   </div>;
 }

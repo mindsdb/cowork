@@ -606,6 +606,7 @@
     "exited": "Terminé avec le code {code}",
     "ended": "Terminé",
     "resume": "Reprendre",
+    "resumeAgent": "Reprendre {agent}",
     "resumeFailed": "Impossible de reprendre cet agent.",
     "trustHooks": "Codex ne vous demande avant chaque git push et chaque écriture sur GitHub qu’une fois qu’il approuve les hooks de Cowork. Choisissez « Trust all and continue » dans Codex, ou approuvez-les dans /hooks, puis redémarrez-le. Codex s’est ouvert sans ligne de départ.",
     "trustHooksResume": "Codex ne vous demande avant chaque git push et chaque écriture sur GitHub qu’une fois qu’il approuve les hooks de Cowork. Choisissez « Trust all and continue » dans Codex, ou approuvez-les dans /hooks, puis redémarrez-le. Redémarrer reprend sa conversation.",
@@ -1057,8 +1058,6 @@
     "itemNotes": "{count, plural, one {# note} other {# notes}}"
   },
   "coordinator": {
-    "openSession": "Ouvrir sa session",
-    "close": "Fermer le panneau",
     "loading": "Chargement…",
     "loadFailed": "Impossible de charger le coordinateur.",
     "retry": "Réessayer",
@@ -1076,7 +1075,7 @@
     "started": "{agent} démarré sur {title}, après votre accord",
     "messages": "Messages",
     "replyFrom": "{sender} · {time}",
-    "reopen": "Rouvrez le panneau du coordinateur dans la fenêtre Cowork et réessayez."
+    "reopen": "Rouvrez la page du coordinateur dans la fenêtre Cowork, puis réessayez."
   },
   "userTerminal": {
     "title": "Terminal",
@@ -1370,6 +1369,34 @@
     "pasteConfigReplace": "Remplacez {keys} dans {file} par ces lignes.",
     "pasteRules": "Collez ceci dans {file} pour que Codex ne demande plus avant ces commandes Git.",
     "runConfig": "Exécutez ceci dans Claude Code pour définir uniquement le mode par défaut."
+  },
+  "coordinatorPage": {
+    "views": "Vues du coordinateur",
+    "details": "Détails",
+    "showDetails": "Afficher les détails",
+    "hideDetails": "Masquer les détails",
+    "load": {
+      "title": "Charge",
+      "headline": "{count, plural, one {# agent en cours} other {# agents en cours}}",
+      "waiting": "{count} vous attendent",
+      "none": "aucun en cours",
+      "running": "{count, plural, other {# en cours}}",
+      "withWaiting": "{running}, {waiting}",
+      "waitingSome": "{waiting} vous attendent",
+      "waitingOne": "qui vous attend",
+      "waitingBoth": "qui vous attendent tous les deux",
+      "waitingAll": "qui vous attendent tous",
+      "openHarness": "{harness} : {line}. Afficher ces agents dans la liste des agents",
+      "memory": "Pression mémoire : {level}",
+      "note": "Compte les agents qui travaillent ou vous attendent. Les agents inactifs ou arrêtés et le coordinateur ne comptent pas."
+    },
+    "properties": {
+      "title": "Propriétés",
+      "project": "Projet",
+      "harness": "Harness",
+      "effort": "Effort",
+      "openFor": "Ouvert depuis"
+    }
   },
   "mindsHubLaunch": {
     "title": "Claude · MindsHub n’a pas pu démarrer",

@@ -1,50 +1,60 @@
 /*
- * The Agents list: every Factory agent on this Mac, the coordinators pinned
- * on top, the rest grouped by state with Ended folded, filtered by work item
- * and harness, with Show cost and Stop all. The view reads the window's one
- * snapshot, the InboxLoad that useFactoryInbox builds from the ask stream
- * (useFactoryAsks), and never opens a stream of its own. Its filters and Show
- * cost are the user's saved view, and its header names this Mac's memory
- * pressure from desktop main's reading. The filters, Show cost and Stop all,
- * which opens its dialog, sit on the title's line, and each group is a flat
- * list of rows with a divider under each. A row's
- * Delete records… that fails after its confirm closed shows its failure above
- * the list, with Try again, or with Dismiss when the sidecar couldn't find the
- * agent.
+ * The Agents list, in Linear's layout at full width: the pills row with the
+ * Open, Ended and All views and their counts, then Stop all, the filter
+ * button and the display options at its right end. With a filter set, the
+ * filter bar sits under it, and with Show cost on, the day's total. Under
+ * them, the coordinators' group, then a group bar per state, each over its
+ * agents as dense rows. Every bar folds, and a fold lasts until the list
+ * closes. A group with no rows under the filters shows no bar.
+ *
+ * The view reads the window's one snapshot, the InboxLoad that
+ * useFactoryInbox builds from the ask stream (useFactoryAsks), and never
+ * opens a stream of its own. Its filters and Show cost are the user's saved
+ * view. The load of the machine, which the line under the title showed,
+ * is on the coordinator's page now (LoadCard). A row's Delete records… that
+ * fails after its confirm closed shows its failure above the groups, with
+ * Try again, or with Dismiss when the sidecar couldn't find the agent.
  */
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Tabs as BaseTabs } from '@base-ui/react/tabs';
+import { Check, ListTodo, SlidersHorizontal, Square, SquareTerminal } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
-import { CollectionState, PageHeader } from '../../components/collection';
+import { cn } from '../../lib/cn';
+import { CollectionState } from '../../components/collection';
 import Ico from '../../components/Icons';
+import { OverflowMenu } from '../../components/OverflowMenu';
 import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
-import Select from '../../components/ui/Select';
-import Switch from '../../components/ui/Switch';
-import type { MemoryLevel } from '../../../../shared/factory-contract';
+import { Icon } from '../../components/ui/Icon';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
-import { AGENT_GROUPS, type AgentGroup, type InboxAgent, type SessionCost } from '../inbox/inboxModel';
+import { AGENT_HARNESSES, isAgentHarness, type AgentGroup, type InboxAgent, type SessionCost } from '../inbox/inboxModel';
 import { hoursAndMinutes } from '../inbox/inboxLabels';
-import { sharedTitles } from '../library/pages';
 import { staleLine } from '../inbox/InboxLoadState';
 import type { InboxLoad } from '../inbox/useFactoryInbox';
 import { useNow } from '../inbox/useNow';
+import { GroupBar, PillsRow, useGroupFolds, ViewPill, type DotState } from '../parts';
+import { FilterBar } from '../parts/FilterBar';
+import { anyFilterSet, FilterMenu, useFilterMenu, type FilterSet } from '../parts/FilterMenu';
+import { sharedTitles } from '../library/pages';
 import { StaleBar } from '../StaleBar';
-import { useFactoryMemorySample } from '../useFactoryMemorySample';
 import type { WorkspaceRoute } from '../workspace/workspaceModel';
 import { useMindsHubAccess } from '../agent/MindsHubAccess';
-import { AgentRow, CoordinatorRow, opensTerminal } from './AgentRow';
+import { AgentRow, CoordinatorRow, coordinatorsDot, GROUP_DOTS } from './AgentRow';
 import {
-  AGENT_HARNESSES, agentsList, costsBySession, countActiveAgents, isAgentHarness, totalsAreToday, workItemOptions,
-  workItemTitles,
+  agentsList, AGENTS_VIEWS, costsBySession, isCoordinator, openAsksBySession, totalsAreToday, viewCounts, viewShowsCoordinators,
+  VIEW_GROUPS, workItemOptions, workItemTitles, type AgentsPreferences, type AgentsView,
 } from './agentsModel';
 import { agentTitle, dollars, harnessLabel, workItemLabel } from './agentsLabels';
 import { DeleteRecordsConfirm, deleteRecordsFailureLine, useRecordsDeletes, type RecordsDeletes } from './DeleteRecordsConfirm';
 import { EndAgentConfirm } from './EndAgentConfirm';
 import { StopAllDialog } from './StopAllDialog';
 import { useAgentsPreferences } from './useAgentsPreferences';
+import './agents-list.css';
 
 export interface FactoryAgentsViewProps {
   revealAgent?: WorkspaceRoute['revealAgent'];
+  /* A visit from the Load card's harness line, which sets the Harness filter once. */
+  harnessFilter?: WorkspaceRoute['harnessFilter'];
   /* The window's snapshot read, shared with the Inbox. */
   load: InboxLoad;
   /* The window's store, the key useFactoryInbox reads under: the saved view
@@ -53,17 +63,15 @@ export interface FactoryAgentsViewProps {
   /* Cowork's service answers: the saved view loads and saves only then. */
   serverOnline: boolean;
   onOpenAgent?: (sessionId: string, terminalOnly?: boolean) => void;
-  /* Opens the coordinator's panel when its project is available. */
+  /* Shows the coordinator's page when its project is available. */
   onOpenCoordinator?: (sessionId: string) => void;
-  /* Whether a coordinator's project can open its panel. A row it refuses offers no Open. */
+  /* Whether a coordinator's project can show its page. A row it refuses offers no Open. */
   canOpenCoordinator?: (projectId: string) => boolean;
   projectName?: (projectId: string) => string | undefined;
   /* Cowork's composer catalog, which names an Anton agent's model as the
      composer's picker does, or undefined when the host has none. */
   models: readonly ModelPickerSource[] | undefined;
 }
-
-const ALL = '__all__';
 
 /* Health can report a disconnect before the next stream read. Keep the cached
    state and its timestamp, but the running Codex process has no watch now.
@@ -76,49 +84,56 @@ function disconnectedWatch(agent: InboxAgent): InboxAgent {
     watch_codes: ['asks_in_terminal', 'chat_unavailable', 'cost_unavailable'] };
 }
 
-/* The day's total in the line under the title, with the cost in white at
-   weight 500 as D-Cost draws it. The cost goes in as a mark that no price
-   contains, so each locale keeps its own word order around the cost. */
+/* The day's total under the pills row, with the cost in the ink at weight
+   500 as R9-Agents-Linear-v5 draws it. The cost goes in as a mark that no
+   price contains, so each locale keeps its own word order around the cost. */
 const COST_MARK = '\u0000';
 export function todayTotal(t: (key: string, vars?: Record<string, unknown>) => string, cost: string, time: string): ReactNode {
-  const parts = t('header.today', { cost: COST_MARK, time }).split(COST_MARK);
-  if (parts.length !== 2) return t('header.today', { cost, time });
-  return <>{parts[0]}<span className="font-medium text-ink">{cost}</span>{parts[1]}</>;
+  const parts = t('total.today', { cost: COST_MARK, time }).split(COST_MARK);
+  if (parts.length !== 2) return t('total.today', { cost, time });
+  return <>{parts[0]}<b>{cost}</b>{parts[1]}</>;
 }
 
-/* Preflight is off, so each divider sets its own style and zeroes the other
-   sides. */
-const FLAT_ROWS = 'grid min-w-0 grid-cols-1 [&>*]:border-x-0 [&>*]:border-t-0 [&>*]:border-b [&>*]:border-solid [&>*]:border-line';
+type Translate = (key: string, vars?: Record<string, unknown>) => string;
 
-interface GroupProps {
-  group: AgentGroup;
-  rows: InboxAgent[];
-  open: boolean;
-  /* Only Ended folds. */
-  onToggle?: () => void;
-  row: (agent: InboxAgent) => React.ReactNode;
+/*
+ * The list's filters, Work item and Harness, as the filter menu and the
+ * filter bar take them. Each saves one value (the saved view's work_item_id
+ * and harness), so checking a value picks it in place of the one checked,
+ * and unchecking it clears the filter. A value's count is the agents it
+ * holds under the other filter; the coordinator counts in neither.
+ */
+function agentsFilterSet(t: Translate, rows: readonly InboxAgent[], titles: Map<string, string>, loaded: boolean,
+  picks: Pick<AgentsPreferences, 'work_item_id' | 'harness'>, change: (next: Partial<AgentsPreferences>) => void): FilterSet {
+  const agents = rows.filter(row => !isCoordinator(row));
+  const items = workItemOptions(rows, titles, picks.work_item_id);
+  const shared = sharedTitles(items.map(option => option.title));
+  const inHarness = agents.filter(row => picks.harness === null || row.harness === picks.harness);
+  const inItem = agents.filter(row => picks.work_item_id === null || row.work_item_id === picks.work_item_id);
+  return {
+    properties: [
+      { id: 'work_item_id', label: t('filters.workItem'), icon: ListTodo, kind: 'values',
+        selected: picks.work_item_id === null ? [] : [picks.work_item_id],
+        options: items.map(option => ({ value: option.id,
+          label: workItemLabel(t, option, loaded, option.title !== null && shared.has(option.title)),
+          count: inHarness.filter(row => row.work_item_id === option.id).length })) },
+      { id: 'harness', label: t('filters.harness'), icon: SquareTerminal, kind: 'values',
+        selected: picks.harness === null ? [] : [picks.harness],
+        options: AGENT_HARNESSES.map(value => ({ value, label: harnessLabel(t, value),
+          count: inItem.filter(row => row.harness === value).length })) },
+    ],
+    onToggleValue: (id, value) => {
+      if (id === 'work_item_id') change({ work_item_id: picks.work_item_id === value ? null : value });
+      else if (isAgentHarness(value)) change({ harness: picks.harness === value ? null : value });
+    },
+    onSetFlag: () => undefined,
+    onRemove: id => change(id === 'work_item_id' ? { work_item_id: null } : { harness: null }),
+    onClear: () => change({ work_item_id: null, harness: null }),
+  };
 }
 
-function AgentsGroup({ group, rows, open, onToggle, row }: GroupProps) {
-  const { t } = useTranslation('factoryAgents');
-  const label = t('groups.' + group);
-  const heading = <>
-    {onToggle && <span aria-hidden className="inline-flex">{open ? Ico.chevDown(12) : Ico.chevRight(12)}</span>}
-    <span>{label}</span>
-    <span className="tabular-nums text-ink-4">{rows.length}</span>
-  </>;
-  return <div className="grid gap-1">
-    <h2 className="m-0 px-1 font-body text-xs font-semibold text-ink-3">
-      {onToggle
-        ? <button type="button" aria-expanded={open} onClick={onToggle}
-          className="inline-flex items-center gap-1.5 border-0 bg-transparent p-0 [font:inherit] [color:inherit] cursor-pointer">
-          {heading}
-        </button>
-        : <span className="inline-flex items-center gap-1.5">{heading}</span>}
-    </h2>
-    {open && <section aria-label={label} className={FLAT_ROWS}>{rows.map(row)}</section>}
-  </div>;
-}
+/* The coordinators' group's key beside the state groups, for the folds. */
+type GroupKey = AgentGroup | 'coordinator';
 
 interface DeleteFailuresProps {
   deletes: RecordsDeletes;
@@ -147,11 +162,31 @@ function DeleteFailures({ deletes, rows, open, onTryAgain }: DeleteFailuresProps
   });
 }
 
-export function FactoryAgentsView({ load, storeKey, serverOnline, onOpenAgent, onOpenCoordinator, canOpenCoordinator, projectName, revealAgent, models }: FactoryAgentsViewProps) {
+interface AgentsGroupProps {
+  id: string;
+  state: DotState;
+  name: string;
+  shown: number;
+  total: number;
+  folded: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}
+
+function AgentsGroup({ id, state, name, shown, total, folded, onToggle, children }: AgentsGroupProps) {
+  return <>
+    <GroupBar state={state} name={name} shown={shown} total={total} folded={folded} onToggle={onToggle} controls={id} />
+    <div id={id} role="list" aria-label={name} hidden={folded}>{!folded && children}</div>
+  </>;
+}
+
+export function FactoryAgentsView({
+  load, storeKey, serverOnline, onOpenAgent, onOpenCoordinator, canOpenCoordinator, projectName, revealAgent, harnessFilter, models,
+}: FactoryAgentsViewProps) {
   const { t, i18n } = useTranslation('factoryAgents');
   const { t: inbox } = useTranslation('factoryInbox');
+  const groupsId = useId();
   const now = useNow();
-  const memory: MemoryLevel | null = useFactoryMemorySample()?.level ?? null;
   const prefs = useAgentsPreferences(storeKey, serverOnline);
   const mindsHubAccess = useMindsHubAccess(storeKey);
   const { work_item_id: workItem, harness, show_cost: showCost } = prefs.picks;
@@ -171,8 +206,17 @@ export function FactoryAgentsView({ load, storeKey, serverOnline, onOpenAgent, o
     });
     return () => cancelAnimationFrame(frame);
   }), [reveal]);
-  const [expanded, setExpanded] = useState(false);
-  const endedOpen = expanded || Boolean(reveal);
+  /* The Load card's harness line sets the Harness filter once per visit, as
+     soon as the saved view can take a change. */
+  const appliedHarness = useRef<typeof harnessFilter>(undefined);
+  useEffect(() => {
+    if (!harnessFilter || harnessFilter === appliedHarness.current || !prefs.ready) return;
+    appliedHarness.current = harnessFilter;
+    if (harness !== harnessFilter.harness) prefs.change({ harness: harnessFilter.harness });
+  }, [harnessFilter, prefs, harness]);
+  const [picked, setPicked] = useState<AgentsView>('open');
+  const menu = useFilterMenu();
+  const folds = useGroupFolds<GroupKey>();
   const [ending, setEnding] = useState<InboxAgent | null>(null);
   const [deleting, setDeleting] = useState<InboxAgent | null>(null);
   const [stoppingAll, setStoppingAll] = useState(false);
@@ -194,66 +238,70 @@ export function FactoryAgentsView({ load, storeKey, serverOnline, onOpenAgent, o
   const sessions = snapshot?.sessions ?? [];
   const rows = offlineSnapshot ? sessions.map(disconnectedWatch) : sessions;
   const list = agentsList(rows, { work_item_id: workItem, harness }, reveal?.id);
+  const everyone = agentsList(rows, { work_item_id: null, harness: null });
+  const counts = viewCounts(list);
   const titles = workItemTitles(snapshot);
   const costs = costsBySession(snapshot?.session_costs ?? []);
+  const asks = openAsksBySession(snapshot?.open_asks ?? []);
   const disableFilters = !serverOnline || !prefs.ready;
+  const countsReady = !load.loading && !prefs.loading && snapshot !== null;
+  const filters = agentsFilterSet(t, rows, titles, snapshot !== null, { work_item_id: workItem, harness },
+    next => { if (!disableFilters) prefs.change(next); });
+  /* A search visit to an ended agent shows Ended, as the folded group opened for it. */
+  const revealed = reveal ? rows.find(row => row.session_id === reveal.id) : undefined;
+  const view: AgentsView = revealed?.group === 'ended' ? 'ended' : revealed ? (picked === 'ended' ? 'open' : picked) : picked;
 
-  const header: ReactNode[] = [t('header.active', { count: countActiveAgents(rows) })];
-  if (memory) header.push(t('header.memoryPressure', { level: t('memoryPressure.' + memory) }));
   const today = snapshot?.today;
-  if (showCost && today && totalsAreToday(today, now)) {
-    header.push(todayTotal(t, dollars(today.usd_priced), hoursAndMinutes(inbox, today.working_seconds)));
-    if (today.unpriced_requests > 0) header.push(t('cost.unpriced', { count: today.unpriced_requests }));
-  }
-
-  const itemOptions = workItemOptions(rows, titles, workItem);
-  const shared = sharedTitles(itemOptions.map(option => option.title));
-  const workItems = [{ value: ALL, label: t('filters.allWorkItems') },
-    ...itemOptions.map(option => ({
-      value: option.id, label: workItemLabel(t, option, snapshot !== null, option.title !== null && shared.has(option.title)),
-    }))];
-  const harnesses = [{ value: ALL, label: t('filters.allHarnesses') },
-    ...AGENT_HARNESSES.map(value => ({ value, label: harnessLabel(t, value) }))];
-
-  /* One shown row with Open Terminal makes every row keep room for it, so
-     the columns line up across the groups. */
-  const terminalColumn = AGENT_GROUPS.some(group => (group !== 'ended' || endedOpen)
-    && list.groups[group].some(opensTerminal));
+  const total = showCost && today && totalsAreToday(today, now)
+    ? [todayTotal(t, dollars(today.usd_priced), hoursAndMinutes(inbox, today.working_seconds)),
+      today.unpriced_requests > 0 ? t('cost.unpriced', { count: today.unpriced_requests }) : null]
+    : null;
 
   function row(agent: InboxAgent) {
     const title = agent.work_item_id ? titles.get(agent.work_item_id) ?? null : null;
     const cost: SessionCost | undefined = costs.get(agent.session_id);
-    return <AgentRow key={agent.session_id} mindsHubAccess={mindsHubAccess.get(agent.session_id)} rowRef={agent.session_id === reveal?.id ? focusRow : undefined} agent={agent} workItemTitle={title}
-      cost={cost} showCost={showCost} terminalColumn={terminalColumn} now={now} models={models} onEnd={setEnding} onDeleteRecords={setDeleting}
-      onOpenAgent={onOpenAgent} />;
+    return <AgentRow key={agent.session_id} rowRef={agent.session_id === reveal?.id ? focusRow : undefined} agent={agent}
+      mindsHubAccess={mindsHubAccess.get(agent.session_id)}
+      workItemTitle={title} cost={cost} showCost={showCost} asks={asks.get(agent.session_id) ?? 0} now={now} models={models}
+      onEnd={setEnding} onDeleteRecords={setDeleting} onOpenAgent={onOpenAgent} />;
   }
 
-  function changeFilter(next: Parameters<typeof prefs.change>[0]) {
+  function pick(next: AgentsView) {
     setDismissed(revealAgent);
-    prefs.change(next);
+    setPicked(next);
   }
 
-  return <section aria-label={t('title')} className="w-full min-w-0 max-w-6xl mx-auto pb-9 overflow-y-auto">
-    <PageHeader title={t('title')}
-      actions={<div className="flex flex-wrap items-center gap-2.5">
-        <Select ariaLabel={t('filters.workItem')} size="sm" width="auto" disabled={disableFilters} value={workItem ?? ALL}
-          options={workItems} onValueChange={value => changeFilter({ work_item_id: value === ALL ? null : value })} />
-        <Select ariaLabel={t('filters.harness')} size="sm" width="auto" disabled={disableFilters} value={harness ?? ALL}
-          options={harnesses} onValueChange={value => changeFilter({ harness: isAgentHarness(value) ? value : null })} />
-        <span className="inline-flex items-center gap-2 font-body text-sm text-ink-2">
-          <span aria-hidden>{t('filters.showCost')}</span>
-          <Switch size="sm" checked={showCost} disabled={disableFilters} aria-label={t('filters.showCost')}
-            onCheckedChange={checked => prefs.change({ show_cost: checked })} />
-        </span>
-        <Button size="sm" onClick={() => setStoppingAll(true)}>{t('stopAll.action')}</Button>
-      </div>} />
-    {/* The line under the title runs the page's width under the title's
-        line, so the filters never squeeze it. Its -18px top margin takes back
-        18 of PageHeader's 24px bottom padding (pb-6), leaving 6px under the
-        title and filters' row; its type matches PageHeader's subtitle. */}
-    {snapshot && <p className="m-0 -mt-[18px] mb-6 px-8 text-[13.5px] leading-[1.5] text-ink-3">
-      {header.map((part, i) => <Fragment key={i}>{i > 0 && ' · '}{part}</Fragment>)}</p>}
-    <div className="px-8 grid gap-4">
+  const display = <OverflowMenu size="sm" icon={<Icon of={SlidersHorizontal} size={14} />}
+    label={showCost ? t('display.labelCostOn') : t('display.label')} disabled={disableFilters}
+    items={[{
+      id: 'show-cost', keepOpen: true, label: t('filters.showCost'),
+      icon: showCost ? <Icon of={Check} size={14} /> : <span aria-hidden className="inline-block size-3.5" />,
+      aria: { role: 'menuitemcheckbox', 'aria-checked': showCost },
+      onClick: () => prefs.change({ show_cost: !showCost }),
+    }]} />;
+
+  const coordinators = viewShowsCoordinators(view) ? list.coordinators : [];
+  const coordinatorsFolded = folds.isFolded('coordinator');
+
+  return <section aria-label={t('title')} className="factory-agents w-full min-w-0 overflow-y-auto pb-9">
+    <BaseTabs.Root value={view} onValueChange={value => pick(value as AgentsView)}>
+      <PillsRow label={t('views.label')} actions={<>
+        <Button size="sm" onClick={() => setStoppingAll(true)}><Icon of={Square} size={12} />{t('stopAll.action')}</Button>
+        <FilterMenu menu={menu} disabled={disableFilters} {...filters} />
+        {display}
+      </>}>
+        {/* The counts wait for the saved filters, as the rows do. */}
+        {AGENTS_VIEWS.map(name => <ViewPill key={name} value={name} count={countsReady ? counts[name] : undefined}>
+          {t('views.' + name)}
+        </ViewPill>)}
+      </PillsRow>
+    </BaseTabs.Root>
+    {/* The saved filters show while they can't change, and take no press. */}
+    {anyFilterSet(filters.properties) && <div className={cn(disableFilters && 'factory-agents__filters--off')} inert={disableFilters || undefined}>
+      <FilterBar menu={menu} {...filters} />
+    </div>}
+    {total && <p className="factory-agents__total">{total.filter(Boolean).map((part, i) => <span key={i}>{i > 0 && ' · '}{part}</span>)}</p>}
+    <div className="factory-agents__alerts">
       {prefs.error && <Alert variant="danger" role="alert"
         actions={serverOnline && <Button size="sm" variant="subtle" onClick={prefs.retry}>{t('load.retry')}</Button>}>
         {t('preferences.error')}
@@ -263,25 +311,31 @@ export function FactoryAgentsView({ load, storeKey, serverOnline, onOpenAgent, o
         <StaleBar>{staleLine(t, load, i18n.language)}</StaleBar>
         <p className="m-0 font-body text-[12px] text-ink-3">{t('load.staleRows')}</p>
       </div>}
-      {load.failed && !load.snapshot
-        ? <Alert variant="danger" role="alert"
-          actions={<Button size="sm" variant="subtle" onClick={load.retry}>{t('load.retry')}</Button>}>{t('load.error')}</Alert>
-        : <>
-          {list.coordinators.length > 0 && <section aria-label={t('coordinator.region')} className="grid min-w-0 grid-cols-1 gap-2">
-            {list.coordinators.map(agent => <CoordinatorRow key={agent.session_id} mindsHubAccess={mindsHubAccess.get(agent.session_id)} rowRef={agent.session_id === reveal?.id ? focusRow : undefined} agent={agent} projectName={projectName}
-              now={now} models={models} onOpen={onOpenCoordinator && canOpenCoordinator?.(agent.project_id) !== false ? onOpenCoordinator : undefined}
-              onOpenAgent={onOpenAgent} />)}
-          </section>}
-          <CollectionState loading={load.loading || prefs.loading} total={list.total} shown={list.shown} skeleton="group"
-            noMatchTitle={t('load.noMatch')} clearLabel={t('load.clearFilters')}
-            onClear={disableFilters ? undefined : () => prefs.change({ work_item_id: null, harness: null })}
-            empty={{ icon: Ico.robot(20), title: t('load.empty'), description: t('load.emptyDescription') }}>
-            {AGENT_GROUPS.map(group => list.groups[group].length > 0 && <AgentsGroup key={group} group={group}
-              rows={list.groups[group]} row={row} open={group !== 'ended' || endedOpen}
-              onToggle={group === 'ended' ? () => { setDismissed(revealAgent); setExpanded(!endedOpen); } : undefined} />)}
-          </CollectionState>
-        </>}
+      {load.failed && !load.snapshot && <Alert variant="danger" role="alert"
+        actions={<Button size="sm" variant="subtle" onClick={load.retry}>{t('load.retry')}</Button>}>{t('load.error')}</Alert>}
     </div>
+    {!(load.failed && !load.snapshot) && <>
+      {coordinators.length > 0 && <AgentsGroup id={`${groupsId}-coordinator`} state={coordinatorsDot(coordinators)}
+        name={t('groups.coordinator')} shown={coordinators.length} total={coordinators.length} folded={coordinatorsFolded}
+        onToggle={() => folds.toggle('coordinator')}>
+        {coordinators.map(agent => <CoordinatorRow key={agent.session_id} rowRef={agent.session_id === reveal?.id ? focusRow : undefined}
+          agent={agent} mindsHubAccess={mindsHubAccess.get(agent.session_id)} projectName={projectName} now={now} models={models}
+          onOpen={onOpenCoordinator && canOpenCoordinator?.(agent.project_id) !== false ? onOpenCoordinator : undefined}
+          onOpenAgent={onOpenAgent} />)}
+      </AgentsGroup>}
+      <CollectionState loading={load.loading || prefs.loading} total={list.total} shown={list.shown} skeleton="group"
+        noMatchTitle={t('load.noMatch')} clearLabel={t('load.clearFilters')}
+        onClear={disableFilters ? undefined : () => prefs.change({ work_item_id: null, harness: null })}
+        empty={{ icon: Ico.robot(20), title: t('load.empty'), description: t('load.emptyDescription') }}>
+        {counts[view] === 0 && <p className="factory-agents__none">{t('views.none.' + view)}</p>}
+        {VIEW_GROUPS[view].map(group => list.groups[group].length > 0 && <AgentsGroup key={group} id={`${groupsId}-${group}`}
+          state={GROUP_DOTS[group]} name={t('groups.' + group)} shown={list.groups[group].length} total={everyone.groups[group].length}
+          folded={folds.isFolded(group) && !list.groups[group].some(agent => agent.session_id === reveal?.id)}
+          onToggle={() => { setDismissed(revealAgent); folds.toggle(group); }}>
+          {list.groups[group].map(row)}
+        </AgentsGroup>)}
+      </CollectionState>
+    </>}
     {stoppingAll && <StopAllDialog onClose={() => setStoppingAll(false)} />}
     {ending && <EndAgentConfirm key={ending.session_id} sessionId={ending.session_id} name={agentTitle(t, ending)}
       handle={ending.name} onClose={() => setEnding(null)} />}
