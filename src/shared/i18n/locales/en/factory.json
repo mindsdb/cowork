@@ -616,6 +616,7 @@
     "exited": "Exited with code {code}",
     "ended": "Ended",
     "resume": "Resume",
+    "resumeAgent": "Resume {agent}",
     "resumeFailed": "Couldn’t resume this agent.",
     "trustHooks": "Codex asks you before each git push and GitHub write only once it trusts Cowork’s hooks. Pick “Trust all and continue” in Codex, or trust them in /hooks, then start it again. Codex opened with no start line.",
     "trustHooksResume": "Codex asks you before each git push and GitHub write only once it trusts Cowork’s hooks. Pick “Trust all and continue” in Codex, or trust them in /hooks, then start it again. Start again resumes its conversation.",
@@ -803,11 +804,25 @@
       "due": "Due {value}",
       "dueToday": "Due today",
       "done": "Done {value}",
-      "failed": "Failed {value}"
+      "failed": "Failed {value}",
+      "dropped": "Dropped {value}",
+      "combined": "Combined {value}"
     },
     "group": {
       "count": "{shown} / {total}",
-      "countLabel": "{shown} of {total} shown"
+      "countLabel": "{shown} of {total} shown",
+      "total": "{total, number}"
+    },
+    "filter": {
+      "filter": "Filter",
+      "filters": "Filters",
+      "addFilter": "Add filter",
+      "clear": "Clear",
+      "is": "is",
+      "isAnyOf": "is any of",
+      "remove": "Remove filter: {property}",
+      "searchPlaceholder": "{property}…",
+      "noValues": "No matches"
     }
   },
   "stop": {
@@ -1053,8 +1068,6 @@
     "itemNotes": "{count, plural, one {# note} other {# notes}}"
   },
   "coordinator": {
-    "openSession": "Open its session",
-    "close": "Close the panel",
     "loading": "Loading…",
     "loadFailed": "Couldn’t load the coordinator.",
     "retry": "Retry",
@@ -1072,7 +1085,7 @@
     "started": "Started {agent} on {title}, after your go",
     "messages": "Messages",
     "replyFrom": "{sender} · {time}",
-    "reopen": "Reopen the coordinator’s panel in the Cowork window and try again."
+    "reopen": "Reopen the coordinator’s page in the Cowork window and try again."
   },
   "userTerminal": {
     "title": "Terminal",
@@ -1288,7 +1301,32 @@
     "modelId": "Model ID",
     "invalidModel": "Start with a letter and use only letters, numbers, dots, hyphens, underscores, colons, or square brackets. Use up to 256 characters.",
     "cancel": "Cancel",
-    "save": "Save"
+    "save": "Save",
+    "copies": {
+      "title": "Your copies",
+      "updateAvailable": "Update available",
+      "updateAvailableLine": "Your full copy. The built-in changed since you copied it.",
+      "review": "Review the update",
+      "reviewNamed": "Review the update for {name}",
+      "keepMine": "Keep mine",
+      "keepMineNamed": "Keep mine for {name}",
+      "sourceChangedLine": "The built-in changed. Yours follows it, so the change already applies.",
+      "gotIt": "Got it",
+      "gotItNamed": "Got it for {name}",
+      "thinUpToDate": "Follows the built-in, with your changes.",
+      "copyUpToDate": "Your full copy of the built-in.",
+      "upToDate": "up to date",
+      "empty": "No copies yet. Adapt a built-in skill to make one.",
+      "loading": "Loading your copies…",
+      "loadError": "Couldn’t load your copies.",
+      "reviewTitle": "What changed in {name}",
+      "reviewIntro": "The built-in’s changes since you copied it. Your copy stays as it is.",
+      "reviewNoDiff": "The version you copied isn’t kept, so this shows the built-in as it is now.",
+      "reviewLoading": "Loading the update…",
+      "reviewError": "Couldn’t load the update.",
+      "close": "Close",
+      "resetNamed": "Reset to the built-in for {name}"
+    }
   },
   "permission": {
     "claudeLine": "Permissions: {mode}, from your Claude Code settings.",
@@ -1343,6 +1381,34 @@
     "pasteConfigReplace": "Replace {keys} in {file} with these lines.",
     "pasteRules": "Paste this into {file} so Codex stops asking before these Git commands.",
     "runConfig": "Run this in Claude Code to set only the default mode."
+  },
+  "coordinatorPage": {
+    "views": "Coordinator views",
+    "details": "Details",
+    "showDetails": "Show details",
+    "hideDetails": "Hide details",
+    "load": {
+      "title": "Load",
+      "headline": "{count, plural, one {# agent running} other {# agents running}}",
+      "waiting": "{count} waiting on you",
+      "none": "none running",
+      "running": "{count, plural, other {# running}}",
+      "withWaiting": "{running}, {waiting}",
+      "waitingSome": "{waiting} waiting on you",
+      "waitingOne": "waiting on you",
+      "waitingBoth": "both waiting on you",
+      "waitingAll": "all waiting on you",
+      "openHarness": "{harness}: {line}. Show these agents in the Agents list",
+      "memory": "Memory pressure: {level}",
+      "note": "Counts the agents that work or wait on you. Idle and stopped agents and the coordinator don’t count."
+    },
+    "properties": {
+      "title": "Properties",
+      "project": "Project",
+      "harness": "Harness",
+      "effort": "Effort",
+      "openFor": "Open for"
+    }
   },
   "mindsHubLaunch": {
     "title": "Claude · MindsHub couldn’t start",

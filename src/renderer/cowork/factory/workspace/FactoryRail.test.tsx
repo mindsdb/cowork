@@ -38,11 +38,12 @@ describe('FactoryRail', () => {
     expect(onOpen).toHaveBeenCalledWith('library');
   });
 
-  it('opens the coordinator when it has a handler', async () => {
+  it('opens the coordinator when it has a handler, and marks its row while its page shows', async () => {
     const onOpenCoordinator = vi.fn();
-    renderRail({ onOpenCoordinator, coordinatorOpen: true });
+    renderRail({ onOpenCoordinator, rowActive: { coordinator: true } });
     const coordinator = screen.getByRole('button', { name: 'Coordinator' });
-    expect(coordinator).toHaveAttribute('aria-pressed', 'true');
+    expect(coordinator).toHaveAttribute('aria-current', 'page');
+    expect(coordinator).not.toHaveAttribute('aria-pressed');
     await userEvent.click(coordinator);
     expect(onOpenCoordinator).toHaveBeenCalledTimes(1);
   });

@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -128,10 +128,14 @@ describe('FactorySideBar', () => {
     expect(screen.getByRole('button', { name: 'Inbox' })).not.toHaveAttribute('aria-current');
   });
 
-  it('shows Coordinator pressed while its panel is open, never as the current page', () => {
-    renderSideBar({ onOpenCoordinator: vi.fn(), coordinatorOpen: true });
-    const coordinator = screen.getByRole('button', { name: 'Coordinator' });
-    expect(coordinator).toHaveAttribute('aria-pressed', 'true');
+  it('shows Coordinator as the current page while its page shows, and as a plain row otherwise', () => {
+    renderSideBar({ onOpenCoordinator: vi.fn(), rowActive: { coordinator: true } });
+    let coordinator = screen.getByRole('button', { name: 'Coordinator' });
+    expect(coordinator).toHaveAttribute('aria-current', 'page');
+    expect(coordinator).not.toHaveAttribute('aria-pressed');
+    cleanup();
+    renderSideBar({ onOpenCoordinator: vi.fn() });
+    coordinator = screen.getByRole('button', { name: 'Coordinator' });
     expect(coordinator).not.toHaveAttribute('aria-current');
   });
 });

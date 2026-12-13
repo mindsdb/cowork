@@ -127,7 +127,6 @@ import { factoryCountsOf, hasCount } from './factory/workspace/counts';
 import { InboxSidebarSection, useIgnoredEnvLines } from './factory/inbox/FactoryInbox';
 import { FactoryWorkItemActions } from './factory/keys/workItemActions';
 import { FactoryKeysHost } from './factory/keys/FactoryKeysHost';
-import { CoordinatorPanel } from './factory/coordinator/CoordinatorPanel';
 import { skillScopeKey } from './lib/accountUser';
 import { legacyVerdictForSession, purgeStaleAccountState, shouldReloadForAccountChange } from './lib/accountLocalState';
 import { reset as resetOnboardingProgress } from './components/onboarding/onboardingStore';
@@ -4103,7 +4102,6 @@ function AppCore() {
     resumedWorkspace.current = true;
   }, [codeSkillScopeKey, factoryRestore.ready, factoryRestore.mode, factoryRestore.fresh, localWorkspaceMode, factoryModeEnabled, codeModeEnabled, mountFactory, codeFixtureActive]);
   const ignoredEnvLines = useIgnoredEnvLines(factoryModeEnabled, serverOnline);
-  const [coordinatorEntry, setCoordinatorEntry] = useState(null);
   const [startUpdate, setStartUpdate] = useState(null);
   // A new object each time Start work (⌘N) runs, so the Start view's box takes the caret once.
   const [startFocus, setStartFocus] = useState(null);
@@ -4111,9 +4109,6 @@ function AppCore() {
   const { shown: terminalShown } = useTerminalPanel();
   const [terminalSlot, setTerminalSlot] = useState(null);
   const terminalInFactory = effectiveWorkspaceMode === 'factory' && terminalShown && terminalAvailable(factoryAvailable, host.userTerminal);
-  const coordinatorOpen = coordinatorEntry?.store === codeSkillScopeKey;
-  const coordinatorProject = (coordinatorOpen ? runnableProjects.find(project => project.id === coordinatorEntry.id) : null)
-    ?? findDefaultProject(runnableProjects);
   // Retry the shared probe as soon as native main sees the sidecar running,
   // or when the ordinary health check succeeds after a startup failure.
   useEffect(() => {
@@ -4514,33 +4509,29 @@ function AppCore() {
     if (view === 'inbox') factoryInbox.showList();
     else workspacePanes.open({ kind: view, projectId: view === 'library' ? factorySourceProjectId() ?? undefined : undefined });
   };
-  // Factory's Coordinator row opens the coordinator's panel beside the page,
-  // on the project of the place the user came from, or closes it.
-  const toggleFactoryCoordinator = () => {
-    if (sidebarPopout) setNavPopoutOpen(false);
-    setCoordinatorEntry(coordinatorOpen ? null : { store: codeSkillScopeKey, id: factorySourceProjectId() ?? null });
-  };
-  // Whether the panel can show this project, as coordinatorProject finds it.
+  // Whether a coordinator's page can show this project: Cowork runs it.
   const canRunProjectId = (id) => runnableProjects.some((project) => project.id === id);
-  /* The Agents list's Open on a coordinator's row opens the panel on that
-     coordinator's project. A project the panel can't show opens nothing, so
-     the panel never falls back to the default project's coordinator. */
-  const openFactoryCoordinator = (sessionId) => {
-    const row = factoryInbox.load.snapshot?.sessions.find((session) => session.session_id === sessionId);
-    if (!row || !canRunProjectId(row.project_id)) return;
-    setCoordinatorEntry({ store: codeSkillScopeKey, id: row.project_id });
+  // Factory's Coordinator row opens the coordinator's page of the project
+  // the user came from, or of the default project when Cowork can't run that one.
+  const sourceProjectId = factorySourceProjectId();
+  const coordinatorProjectId = sourceProjectId && canRunProjectId(sourceProjectId) ? sourceProjectId
+    : findDefaultProject(runnableProjects)?.id;
+  const openFactoryCoordinator = () => {
+    if (sidebarPopout) setNavPopoutOpen(false);
+    if (coordinatorProjectId) workspacePanes.open({ kind: 'coordinator', projectId: coordinatorProjectId });
   };
   /* Factory's Project settings sends its Connections and Skills buttons to
      Cowork's own Connect Apps and Data and Skills pages, closing Settings on
      the way as openFactoryProject does. A skill's read-only view names the
-     skill, and the Skills page opens on it. */
+     skill, and the Skills page opens on it, with its Adapt dialog when the
+     view's Adapt asked. */
   const openFactoryConnectors = () => {
     setSettingsOpen(false);
     navigate('customize');
   };
-  const openFactorySkills = (label) => {
+  const openFactorySkills = (label, options) => {
     setSettingsOpen(false);
-    requestSkillsLibrarySkill(label);
+    requestSkillsLibrarySkill(label, options);
     navigate('skills');
   };
 
@@ -7957,10 +7948,9 @@ function AppCore() {
     views: { inbox: true, agents: true, library: true },
     counts: factoryCounts,
     onOpen: openFactoryView,
-    rowActive: { inbox: factoryRouteKind === 'inbox' && activeFactoryView.kind === 'list' },
+    rowActive: { inbox: factoryRouteKind === 'inbox' && activeFactoryView.kind === 'list', coordinator: factoryRouteKind === 'coordinator' },
     onStartWork: startFactoryWork,
-    onOpenCoordinator: coordinatorOpen || coordinatorProject ? toggleFactoryCoordinator : undefined,
-    coordinatorOpen,
+    onOpenCoordinator: coordinatorProjectId ? openFactoryCoordinator : undefined,
     groups: <InboxSidebarSection key={codeSkillScopeKey} inbox={{ ...factoryInbox, view: activeFactoryView }}
       active={factorySidebarView === 'inbox'} keysActive={factoryKeysActive}
       visible={factoryKeysActive && (!sidebarPopout || navPopoutOpen)} envLines={ignoredEnvLines}
@@ -8803,15 +8793,9 @@ function AppCore() {
                 requests={libraryRequests} loadProjects={loadLibraryProjects} models={factoryModels} modelMeta={factoryModelMeta}
                 projectName={id => projects.find(project => project.id === id)?.name} startProps={startProps(location.projectId, context.viewKey, location.kind === 'start' ? startViewUpdate : null,
                   location.kind === 'start' ? startFocus : null)}
-                onOpenCoordinator={coordinatorProject ? openFactoryCoordinator : undefined} canOpenCoordinator={canRunProjectId}
+                canOpenCoordinator={canRunProjectId}
                 receipt={workspaceItems.receipts.get(location.id)} onOutcome={workspaceItems.report}
                 onOpenMemories={() => navigate('memory')} />}
-              coordinator={coordinatorOpen && coordinatorProject ? (
-                <CoordinatorPanel open storeKey={codeSkillScopeKey} projectId={coordinatorProject.id} projectName={coordinatorProject.name}
-                  onClose={() => setCoordinatorEntry(null)} serverOnline={serverOnline}
-                  onOpenPage={(page, otherPane) => workspacePanes.open({ ...page, kind: 'page' }, { otherPane })}
-                  models={factoryModels} modelMeta={factoryModelMeta} />
-              ) : null}
               terminal={terminalInFactory ? <div ref={setTerminalSlot} className="user-terminal-slot" /> : null}
             />
           </div>

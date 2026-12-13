@@ -52,7 +52,32 @@
     "modelId": "모델 ID",
     "invalidModel": "영문자로 시작하고 영문자, 숫자, 마침표, 하이픈, 밑줄, 콜론, 대괄호만 사용하세요. 최대 256자까지 입력할 수 있습니다.",
     "cancel": "취소",
-    "save": "저장"
+    "save": "저장",
+    "copies": {
+      "title": "내 복사본",
+      "updateAvailable": "업데이트 있음",
+      "updateAvailableLine": "내 전체 복사본입니다. 복사한 이후 기본 제공 버전이 변경되었습니다.",
+      "review": "업데이트 검토",
+      "reviewNamed": "{name}의 업데이트 검토",
+      "keepMine": "내 버전 유지",
+      "keepMineNamed": "{name}의 내 버전 유지",
+      "sourceChangedLine": "기본 제공 버전이 변경되었습니다. 내 버전이 이를 따르므로 변경 사항이 이미 적용됩니다.",
+      "gotIt": "확인",
+      "gotItNamed": "{name} 확인",
+      "thinUpToDate": "기본 제공 버전을 따르며 내 변경 사항이 적용됩니다.",
+      "copyUpToDate": "기본 제공 버전의 내 전체 복사본입니다.",
+      "upToDate": "최신 상태",
+      "empty": "아직 복사본이 없습니다. 기본 제공 스킬을 맞춤 설정하면 만들어집니다.",
+      "loading": "내 복사본을 불러오는 중…",
+      "loadError": "내 복사본을 불러올 수 없습니다.",
+      "reviewTitle": "{name}의 변경 사항",
+      "reviewIntro": "복사한 이후 기본 제공 버전의 변경 사항입니다. 내 복사본은 그대로 유지됩니다.",
+      "reviewNoDiff": "복사한 버전이 보관되어 있지 않으므로 현재 기본 제공 버전을 표시합니다.",
+      "reviewLoading": "업데이트를 불러오는 중…",
+      "reviewError": "업데이트를 불러올 수 없습니다.",
+      "close": "닫기",
+      "resetNamed": "{name}을(를) 기본 제공 버전으로 재설정"
+    }
   },
   "harnessMenu": {
     "whoRuns": "{agent} 실행 주체",
@@ -656,6 +681,7 @@
     "exited": "코드 {code}(으)로 종료됨",
     "ended": "종료됨",
     "resume": "재개",
+    "resumeAgent": "{agent} 다시 시작",
     "resumeFailed": "이 에이전트를 재개하지 못했습니다.",
     "trustHooks": "Codex는 Cowork의 후크를 신뢰한 뒤에만 git push와 GitHub 쓰기 전에 매번 묻습니다. Codex에서 ‘Trust all and continue’를 선택하거나 /hooks에서 신뢰한 다음 다시 시작하세요. Codex가 시작 줄 없이 열렸습니다.",
     "trustHooksResume": "Codex는 Cowork의 후크를 신뢰한 뒤에만 git push와 GitHub 쓰기 전에 매번 묻습니다. Codex에서 ‘Trust all and continue’를 선택하거나 /hooks에서 신뢰한 다음 다시 시작하세요. 다시 시작하면 그 대화를 재개합니다.",
@@ -843,11 +869,25 @@
       "due": "마감 {value}",
       "dueToday": "오늘 마감",
       "done": "완료 {value}",
-      "failed": "실패 {value}"
+      "failed": "실패 {value}",
+      "dropped": "취소됨 {value}",
+      "combined": "병합됨 {value}"
     },
     "group": {
       "count": "{shown} / {total}",
-      "countLabel": "{total}개 중 {shown}개 표시"
+      "countLabel": "{total}개 중 {shown}개 표시",
+      "total": "{total, number}"
+    },
+    "filter": {
+      "filter": "필터",
+      "filters": "필터",
+      "addFilter": "필터 추가",
+      "clear": "지우기",
+      "is": "같음",
+      "isAnyOf": "다음 중 하나",
+      "remove": "필터 제거: {property}",
+      "searchPlaceholder": "{property}…",
+      "noValues": "일치하는 항목 없음"
     }
   },
   "stop": {
@@ -1093,8 +1133,6 @@
     "itemNotes": "{count, plural, other {메모 #개}}"
   },
   "coordinator": {
-    "openSession": "세션 열기",
-    "close": "패널 닫기",
     "loading": "불러오는 중…",
     "loadFailed": "코디네이터를 불러올 수 없습니다.",
     "retry": "다시 시도",
@@ -1112,7 +1150,7 @@
     "started": "승인 후 {title}에서 {agent}을(를) 시작했습니다",
     "messages": "메시지",
     "replyFrom": "{sender} · {time}",
-    "reopen": "Cowork 창에서 코디네이터 패널을 다시 열고 시도하세요."
+    "reopen": "Cowork 창에서 코디네이터 페이지를 다시 열고 다시 시도하세요."
   },
   "userTerminal": {
     "title": "터미널",
@@ -1343,6 +1381,34 @@
     "pasteConfigReplace": "{file}의 {keys}을(를) 이 줄로 바꾸세요.",
     "pasteRules": "이 내용을 {file}에 붙여 넣으면 Codex가 이 Git 명령 전에 더 이상 묻지 않습니다.",
     "runConfig": "Claude Code에서 이것을 실행해 기본 모드만 설정하세요."
+  },
+  "coordinatorPage": {
+    "views": "코디네이터 보기",
+    "details": "세부 정보",
+    "showDetails": "세부 정보 보기",
+    "hideDetails": "세부 정보 숨기기",
+    "load": {
+      "title": "부하",
+      "headline": "{count, plural, other {에이전트 #개 실행 중}}",
+      "waiting": "{count}개가 응답을 기다림",
+      "none": "실행 중 없음",
+      "running": "{count, plural, other {#개 실행 중}}",
+      "withWaiting": "{running}, {waiting}",
+      "waitingSome": "{waiting}개가 응답을 기다림",
+      "waitingOne": "응답을 기다림",
+      "waitingBoth": "둘 다 응답을 기다림",
+      "waitingAll": "모두 응답을 기다림",
+      "openHarness": "{harness}: {line}. 에이전트 목록에서 이 에이전트 보기",
+      "memory": "메모리 압력: {level}",
+      "note": "작업 중이거나 응답을 기다리는 에이전트를 셉니다. 대기 중이거나 중지된 에이전트와 코디네이터는 세지 않습니다."
+    },
+    "properties": {
+      "title": "속성",
+      "project": "프로젝트",
+      "harness": "하네스",
+      "effort": "노력 수준",
+      "openFor": "열린 시간"
+    }
   },
   "mindsHubLaunch": {
     "title": "Claude · MindsHub를 시작할 수 없습니다",

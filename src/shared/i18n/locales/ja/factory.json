@@ -52,7 +52,32 @@
     "modelId": "モデルID",
     "invalidModel": "先頭は英字にしてください。英数字、ピリオド、ハイフン、アンダースコア、コロン、角括弧が使えます。上限は256文字です。",
     "cancel": "キャンセル",
-    "save": "保存"
+    "save": "保存",
+    "copies": {
+      "title": "あなたのコピー",
+      "updateAvailable": "更新あり",
+      "updateAvailableLine": "あなたの完全なコピーです。コピーした後に組み込み版が変更されました。",
+      "review": "更新を確認",
+      "reviewNamed": "{name}の更新を確認",
+      "keepMine": "自分の版を残す",
+      "keepMineNamed": "{name}の自分の版を残す",
+      "sourceChangedLine": "組み込み版が変更されました。あなたの版はそれに従うので、変更はすでに反映されています。",
+      "gotIt": "了解",
+      "gotItNamed": "{name}について了解",
+      "thinUpToDate": "組み込み版に従い、あなたの変更を加えています。",
+      "copyUpToDate": "組み込み版の完全なコピーです。",
+      "upToDate": "最新",
+      "empty": "まだコピーはありません。組み込みスキルをカスタマイズすると作成されます。",
+      "loading": "あなたのコピーを読み込み中…",
+      "loadError": "あなたのコピーを読み込めませんでした。",
+      "reviewTitle": "{name}の変更点",
+      "reviewIntro": "コピーした後の組み込み版の変更点です。あなたのコピーはそのまま残ります。",
+      "reviewNoDiff": "コピーした版は保存されていないため、現在の組み込み版を表示しています。",
+      "reviewLoading": "更新を読み込み中…",
+      "reviewError": "更新を読み込めませんでした。",
+      "close": "閉じる",
+      "resetNamed": "{name}を組み込み版に戻す"
+    }
   },
   "harnessMenu": {
     "whoRuns": "{agent}の実行元",
@@ -656,6 +681,7 @@
     "exited": "コード{code}で終了しました",
     "ended": "終了しました",
     "resume": "再開",
+    "resumeAgent": "{agent} を再開",
     "resumeFailed": "このエージェントを再開できませんでした。",
     "trustHooks": "CodexがCoworkのフックを信頼している場合にのみ、git pushとGitHubへの書き込みの前に毎回確認されます。Codexで「Trust all and continue」を選ぶか、/hooksで信頼してから、もう一度開始してください。Codexは開始行なしで開きました。",
     "trustHooksResume": "CodexがCoworkのフックを信頼している場合にのみ、git pushとGitHubへの書き込みの前に毎回確認されます。Codexで「Trust all and continue」を選ぶか、/hooksで信頼してから、もう一度開始してください。もう一度開始すると、その会話を再開します。",
@@ -843,11 +869,25 @@
       "due": "期限 {value}",
       "dueToday": "今日が期限",
       "done": "完了 {value}",
-      "failed": "失敗 {value}"
+      "failed": "失敗 {value}",
+      "dropped": "破棄 {value}",
+      "combined": "統合済み {value}"
     },
     "group": {
       "count": "{shown} / {total}",
-      "countLabel": "{total} 件中 {shown} 件を表示"
+      "countLabel": "{total} 件中 {shown} 件を表示",
+      "total": "{total, number}"
+    },
+    "filter": {
+      "filter": "フィルタ",
+      "filters": "フィルタ",
+      "addFilter": "フィルタを追加",
+      "clear": "クリア",
+      "is": "が次と一致",
+      "isAnyOf": "が次のいずれか",
+      "remove": "フィルタを削除: {property}",
+      "searchPlaceholder": "{property}…",
+      "noValues": "一致する項目はありません"
     }
   },
   "stop": {
@@ -1093,8 +1133,6 @@
     "itemNotes": "{count, plural, other {メモ # 件}}"
   },
   "coordinator": {
-    "openSession": "セッションを開く",
-    "close": "パネルを閉じる",
     "loading": "読み込み中…",
     "loadFailed": "コーディネーターを読み込めませんでした。",
     "retry": "再試行",
@@ -1112,7 +1150,7 @@
     "started": "あなたの許可を受けて、{title}で{agent}を開始しました",
     "messages": "メッセージ",
     "replyFrom": "{sender} · {time}",
-    "reopen": "Coworkのウィンドウでコーディネーターのパネルを開き直して、もう一度お試しください。"
+    "reopen": "Coworkのウィンドウでコーディネーターのページを開き直して、もう一度お試しください。"
   },
   "userTerminal": {
     "title": "ターミナル",
@@ -1343,6 +1381,34 @@
     "pasteConfigReplace": "{file} の {keys} をこれらの行に置き換えてください。",
     "pasteRules": "これを {file} に貼り付けると、Codex はこれらの Git コマンドの前に確認しなくなります。",
     "runConfig": "Claude Code でこれを実行すると、デフォルトのモードだけを設定できます。"
+  },
+  "coordinatorPage": {
+    "views": "コーディネーターの表示",
+    "details": "詳細",
+    "showDetails": "詳細を表示",
+    "hideDetails": "詳細を隠す",
+    "load": {
+      "title": "負荷",
+      "headline": "{count, plural, other {# 個のエージェントが実行中}}",
+      "waiting": "{count} 件があなたを待っています",
+      "none": "実行中なし",
+      "running": "{count, plural, other {# 個が実行中}}",
+      "withWaiting": "{running}、{waiting}",
+      "waitingSome": "{waiting} 個があなたを待っています",
+      "waitingOne": "あなたを待っています",
+      "waitingBoth": "どちらもあなたを待っています",
+      "waitingAll": "すべてあなたを待っています",
+      "openHarness": "{harness}: {line}。エージェント一覧でこれらのエージェントを表示",
+      "memory": "メモリプレッシャー: {level}",
+      "note": "作業中またはあなたを待っているエージェントを数えます。待機中・停止済みのエージェントとコーディネーターは数えません。"
+    },
+    "properties": {
+      "title": "プロパティ",
+      "project": "プロジェクト",
+      "harness": "ハーネス",
+      "effort": "エフォート",
+      "openFor": "開いている時間"
+    }
   },
   "mindsHubLaunch": {
     "title": "Claude · MindsHub を起動できませんでした",

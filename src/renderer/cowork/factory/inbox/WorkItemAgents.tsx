@@ -1,17 +1,32 @@
 /*
- * A work item's agents, one bordered row each: the agent's kind ("Build"),
- * its harness, model and effort as the Agents list writes them, and its
- * state as a word beside a colored dot. A row opens the agent's page.
+ * A work item's agents, under one group bar per state that has agents, in the
+ * Agents list's order. Each agent is one dense row: its state dot, its name
+ * and its current step, then its harness and model, its effort, Ultracode or
+ * its access mode, and its open asks as chips, and its time in state. Each
+ * finding it wrote on the work item sits under it, newest first, on a tree
+ * line from its dot. A row opens the agent's page, on its Terminal for a
+ * Claude Code agent, and a finding opens in the reader; with ⌘ or Ctrl
+ * either opens in the other pane.
  */
+import type { KeyboardEvent, MouseEvent } from 'react';
+import { useId } from 'react';
+import { SquareTerminal } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
-import StatusDot, { type StatusTone } from '../../components/collection/StatusDot';
-import Badge from '../../components/ui/Badge';
-import { Collapsible } from '../../components/ui/Collapsible';
-import { openFactoryAgentPage } from '../agent/agentPage';
+import type { StatusTone } from '../../components/collection/StatusDot';
+import { effortLabel } from '../../code/reasoning';
+import { isPermissionMode, PERMISSION_LABELS } from '../../code/permissions';
+import { Icon } from '../../components/ui/Icon';
 import { GROUP_TONES } from '../agents/AgentRow';
-import { agentTitle, pickLine } from '../agents/agentsLabels';
+import { agentTitle, harnessLabel } from '../agents/agentsLabels';
+import { catalogModelName, modelName } from '../agent/agentPage';
+import type { PageSummary } from '../library/pages';
+import { AccessChip, AttentionChip, DenseRow, EffortChip, GroupBar, PartTime, PropertyChip, UltracodeChip, useGroupFolds } from '../parts';
+import { PageGlyph } from '../parts/glyphs';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
-import type { InboxAgent } from './inboxModel';
+import { ANTON_NAME, dayLabel, duration, stepWords, type Translate } from './inboxLabels';
+import type { AgentGroup, InboxAgent } from './inboxModel';
+import type { AgentGroupView, AgentRowView } from './workItemView';
+import { useNow } from './useNow';
 
 /* Done is green and Failed red; every other state takes its group's tone,
    as the Agents list's dots do. */
@@ -21,44 +36,130 @@ export function agentTone(agent: Pick<InboxAgent, 'state' | 'group'>): StatusTon
   return GROUP_TONES[agent.group];
 }
 
-function openAgent(agent: InboxAgent) {
-  openFactoryAgentPage(agent.harness === 'codex_engine' ? {
-    harness: 'codex_engine', sessionId: agent.session_id, workItemId: agent.work_item_id,
-    name: agent.name, flowAgent: agent.flow_agent,
-  } : agent.session_id);
+/* "Claude Code · Opus 5.5", or "Anton · Sonnet 5.5" in the composer's names,
+   with no effort: the effort has its own chip. */
+export function harnessModel(agentsT: Translate, agent: InboxAgent, models: readonly ModelPickerSource[] | undefined): string | null {
+  const model = agent.pick?.model;
+  if (agent.harness === 'anton') return [ANTON_NAME, model ? catalogModelName(model, models) : null].filter(Boolean).join(' · ');
+  return [agent.harness ? harnessLabel(agentsT, agent.harness) : null, model ? modelName(model) : null].filter(Boolean).join(' · ') || null;
+}
+
+/* How an open from the page lands: in this pane, or with ⌘ or Ctrl in the
+   other one. */
+export type OpenAgent = (agent: InboxAgent, otherPane: boolean) => void;
+export type OpenFinding = (page: PageSummary, otherPane: boolean) => void;
+
+function otherPane(event: MouseEvent | KeyboardEvent): boolean {
+  return event.metaKey || event.ctrlKey;
+}
+
+/* A row's keyboard and pointer opening. DenseRow is a div, since a chip in
+   it can take focus, so the row takes a button's role and keys itself. */
+function opens(open: (other: boolean) => void) {
+  return {
+    role: 'button',
+    tabIndex: 0,
+    onClick: (event: MouseEvent) => open(otherPane(event)),
+    onKeyDown: (event: KeyboardEvent) => {
+      if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return;
+      event.preventDefault();
+      open(otherPane(event));
+    },
+  };
+}
+
+function rowTime(t: Translate, row: AgentRowView, now: number, locale: string): string {
+  const since = row.agent.state_since;
+  return row.time === 'waiting' || row.time === 'running' || row.time === 'idle' ? duration(t, since, now) : dayLabel(since, now, locale);
+}
+
+/* "today", the weekday within the past week, else the date. */
+export function findingDay(t: Translate, at: string, now: number, locale: string): string {
+  return new Date(at).toDateString() === new Date(now).toDateString() ? t('workItemPage.today') : dayLabel(at, now, locale);
+}
+
+/* Each group bar's name: the Agents list's group words, except that Ended
+   reads Done, since the sidecar files only `done` there. */
+function groupName(t: Translate, group: AgentGroup): string {
+  return group === 'ended' ? t('workItemPage.groupDone') : t('groups.' + group, { ns: 'factoryAgents' });
+}
+
+/* A row's name for a screen reader: the agent, its step, the words its chips
+   show, and its time, such as "Build · Plan · Claude Code · Opus 5.5 ·
+   Xhigh · Ultracode · 1 ask · Waiting 2 min". */
+function rowLabel(t: Translate, factoryT: Translate, row: AgentRowView, words: { title: string; step: string | null; picks: string | null; time: string }): string {
+  const { agent } = row;
+  const effort = agent.harness !== 'anton' && agent.pick?.effort ? effortLabel(agent.pick.effort) : null;
+  const ultracode = agent.harness === 'claude_code' && agent.pick?.ultracode === true ? t('fields.ultracode') : null;
+  const mode = agent.permission_mode;
+  const access = agent.harness === 'codex_engine' && mode && isPermissionMode(mode) ? PERMISSION_LABELS[mode] : null;
+  const asks = row.asks > 0 ? factoryT('parts.asks', { count: row.asks }) : null;
+  return [words.title, words.step, words.picks, effort, ultracode, access, asks, factoryT('parts.time.' + row.time, { value: words.time })]
+    .filter(Boolean).join(' · ');
+}
+
+function AgentRow({ row, models, onOpenAgent, onOpenFinding }: {
+  row: AgentRowView;
+  models: readonly ModelPickerSource[] | undefined;
+  onOpenAgent: OpenAgent;
+  onOpenFinding: OpenFinding;
+}) {
+  const { t, i18n } = useTranslation('factoryInbox');
+  const { t: agentsT } = useTranslation('factoryAgents');
+  const { t: factoryT } = useTranslation('factory');
+  const now = useNow();
+  const locale = i18n.language;
+  const { agent } = row;
+  const title = agentTitle(t, agent);
+  const step = row.step ? t('steps.' + row.step, { defaultValue: stepWords(row.step) }) : null;
+  const picks = harnessModel(agentsT, agent, models);
+  const harness = agent.harness;
+  const chips = [
+    picks && <PropertyChip icon={SquareTerminal}>{picks}</PropertyChip>,
+    <EffortChip harness={harness} level={agent.pick?.effort} />,
+    harness === 'codex_engine' ? <AccessChip harness={harness} mode={agent.permission_mode} />
+      : <UltracodeChip harness={harness} on={agent.pick?.ultracode === true} />,
+    <AttentionChip count={row.asks} />,
+  ] as const;
+  const time = rowTime(t, row, now, locale);
+  return <>
+    <DenseRow className="factory-wi-agent" state={row.dot} name={title} context={step} chips={chips}
+      time={<PartTime kind={row.time} value={time} />}
+      aria-label={rowLabel(t, factoryT, row, { title, step, picks, time })} {...opens(other => onOpenAgent(agent, other))} />
+    {row.findings.map(page => <div key={page.page_id} className="factory-row factory-wi-finding" aria-label={page.title}
+      {...opens(other => onOpenFinding(page, other))}>
+      <Icon of={PageGlyph} size={14} className="factory-wi-finding__icon" />
+      <span className="factory-row__context factory-wi-finding__title">{page.title}</span>
+      <span className="factory-row__time"><span className="factory-time">{findingDay(t, page.updated_at, now, locale)}</span></span>
+    </div>)}
+  </>;
 }
 
 export interface WorkItemAgentsProps {
-  agents: InboxAgent[];
-  /* Cowork's composer catalog, which names an Anton agent's model (pickLine). */
+  groups: AgentGroupView[];
+  /* Cowork's composer catalog, which names an Anton agent's model. */
   models: readonly ModelPickerSource[] | undefined;
+  onOpenAgent: OpenAgent;
+  onOpenFinding: OpenFinding;
 }
 
-export function WorkItemAgents({ agents, models }: WorkItemAgentsProps) {
+export function WorkItemAgents({ groups, models, onOpenAgent, onOpenFinding }: WorkItemAgentsProps) {
   const { t } = useTranslation('factoryInbox');
-  const { t: agentsT } = useTranslation('factoryAgents');
-  if (agents.length === 0) return null;
-  return <Collapsible defaultOpen title={<>{t('fields.agents')}<span className="ms-2 tabular-nums text-ink-4">{agents.length}</span></>}>
-    <ul className="m-0 grid list-none gap-1.5 p-0">
-      {agents.map(agent => {
-        const title = agentTitle(t, agent);
-        const picks = pickLine(agentsT, agent, models);
-        const state = agent.state ? t('agentStates.' + agent.state) : agentsT('groups.' + agent.group);
-        /* The button's name is the row's words with separators, so a screen
-           reader hears "Build · Claude Code · Opus 5.5 · High · Working". */
-        const name = [title, picks, agent.pick?.ultracode ? t('fields.ultracode') : null, state].filter(Boolean).join(' · ');
-        return <li key={agent.session_id}>
-          <button type="button" aria-label={name} onClick={() => openAgent(agent)}
-            className="flex w-full cursor-pointer items-center gap-2 rounded-[9px] border border-solid border-[var(--line)] bg-surface px-2.5 py-2 text-left hover:border-[var(--line-2)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
-            <span className="min-w-0 flex-1 truncate">
-              <span className="text-[13px] text-ink">{title}</span>
-              {picks && <span className="ms-2 text-xs text-ink-3">{picks}</span>}
-            </span>
-            {agent.pick?.ultracode && <Badge size="sm" variant="accent">{t('fields.ultracode')}</Badge>}
-            <StatusDot tone={agentTone(agent)}>{state}</StatusDot>
-          </button>
-        </li>;
-      })}
-    </ul>
-  </Collapsible>;
+  const folds = useGroupFolds<AgentGroup>();
+  const id = useId();
+  if (groups.length === 0) return null;
+  return <section className="factory-wi-agents" aria-label={t('fields.agents')}>
+    {groups.map(({ group, dot, rows }) => {
+      const folded = folds.isFolded(group);
+      const controls = id + group;
+      return <div key={group} className="factory-wi-group">
+        <GroupBar state={dot} name={groupName(t, group)} shown={rows.length} total={rows.length}
+          folded={folded} onToggle={() => folds.toggle(group)} controls={controls} />
+        <div id={controls} hidden={folded}>
+          {rows.map(row => <AgentRow key={row.agent.session_id} row={row} models={models}
+            onOpenAgent={onOpenAgent} onOpenFinding={onOpenFinding} />)}
+        </div>
+      </div>;
+    })}
+  </section>;
 }

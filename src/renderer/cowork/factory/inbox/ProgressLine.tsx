@@ -12,7 +12,7 @@ import { barLabel, progressLabel, type Translate } from './inboxLabels';
 import type { InboxEntry } from './inboxModel';
 
 /* Whether the row draws a progress line: a bar, a label, or both. */
-function showsProgress(t: Translate, entry: InboxEntry): boolean {
+export function showsProgress(t: Translate, entry: InboxEntry): boolean {
   return entry.progress.segments.length > 0 || progressLabel(t, entry) !== null;
 }
 

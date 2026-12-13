@@ -26,7 +26,7 @@ function Workspace({ onStartWork, onToggleSidebar }: WorkspaceProps) {
     <button onClick={() => panes.open({ kind: 'page', id: 'pg_1', title: 'Plan' })}>Open plan</button>
     <FactoryWorkspace panes={panes} keysActive startBox={<p>Composer</p>} onStartWork={onStartWork}
       onToggleSidebar={onToggleSidebar} terminal={<textarea aria-label="Shell" />}
-      modeSwitch={<span>Mode switch</span>} coordinator={<span>Coordinator panel</span>}
+      modeSwitch={<span>Mode switch</span>}
       renderRoute={() => <MarkdownEditor initialText={'one\ntwo\nthree'} separator={'\n'} docKey="pg_1"
         onChange={() => {}} onSave={() => {}} ariaLabel="Page text" />} />
   </>;

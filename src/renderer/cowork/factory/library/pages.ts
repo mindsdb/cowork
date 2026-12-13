@@ -347,6 +347,13 @@ export async function listPages(
   return (await readPageList(projectId, params, signal)).pages;
 }
 
+/* One work item's listed pages, its description among them, as a work
+   item's page nests them under their writers. */
+export async function listWorkItemPages(projectId: string, workItemId: string, signal: AbortSignal): Promise<PageSummary[]> {
+  const params = new URLSearchParams({ project_id: projectId, work_item_id: workItemId });
+  return (await readPageList(projectId, params, signal)).pages.filter(page => page.work_item_id === workItemId);
+}
+
 /* The project's listed pages and the pages in its Trash, in one read. Only
    the Library list asks for the Trash. */
 export async function listPagesWithTrash(projectId: string, signal: AbortSignal): Promise<PageList> {

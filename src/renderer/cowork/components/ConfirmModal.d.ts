@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 
+import type { ModalProps } from './ui/Modal';
+
 export interface ConfirmModalProps {
   open: boolean;
   title: string;
@@ -13,6 +15,8 @@ export interface ConfirmModalProps {
   note?: string;
   busyLabel?: string;
   error?: string;
+  /** Where focus goes when the dialog closes; Modal's finalFocus. */
+  finalFocus?: ModalProps['finalFocus'];
   onClose: () => void;
   onConfirm: () => void | Promise<void>;
 }

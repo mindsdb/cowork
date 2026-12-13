@@ -14,6 +14,7 @@ import {
 } from './inboxModel';
 import { matchesNotificationOpening } from './NotificationAsk';
 import { useBelowFoldAsks } from './useBelowFoldAsks';
+import type { FilterChip } from './workItemFilters';
 
 export interface InboxLoad {
   snapshot: InboxSnapshot | null;
@@ -36,8 +37,7 @@ export interface InboxLoad {
 
 export type InboxView =
   | { kind: 'list'; tab: WorkItemsTab; notification?: Extract<FactoryNotificationTarget, { kind: 'inbox' }> }
-  | { kind: 'item'; id: string; notification?: Extract<FactoryNotificationTarget, { kind: 'agent' | 'work-item' }> }
-  | { kind: 'coordinator'; notification: Extract<FactoryNotificationTarget, { kind: 'coordinator' }> };
+  | { kind: 'item'; id: string; notification?: Extract<FactoryNotificationTarget, { kind: 'agent' | 'work-item' }> };
 const OPEN_LIST: InboxView = { kind: 'list', tab: 'open' };
 
 /* An agent's ask notification, which opens the agent where its page shows
@@ -49,6 +49,13 @@ export interface AgentOpening {
   sessionId: string;
   workItemId: string | null;
   notification: Extract<FactoryNotificationTarget, { kind: 'agent' | 'coordinator' }>;
+}
+
+/* A coordinator's ask notification, which opens its project's coordinator
+   page (useFactoryWindow). The Inbox's own view stays as it was. */
+export interface CoordinatorOpening {
+  kind: 'coordinator';
+  notification: Extract<FactoryNotificationTarget, { kind: 'coordinator' }>;
 }
 
 /*
@@ -86,8 +93,10 @@ export interface FactoryInbox {
   asks: ReturnType<typeof useFactoryAsks>['asks'];
   answer: ReturnType<typeof useFactoryAsks>['answer'];
   undoRuleSave: ReturnType<typeof useFactoryAsks>['undoRuleSave'];
-  rulesOnly: boolean;
-  setRulesOnly: (value: boolean) => void;
+  /* The Work items list's filter chips. They belong to the store and reset
+     when Cowork relaunches. */
+  chips: FilterChip[];
+  setChips: (chips: FilterChip[]) => void;
   openAskCount: number;
   newAskCount: number;
   markAsksSeen: (keys: string[]) => void;
@@ -112,7 +121,7 @@ interface UseFactoryInboxOptions {
   enabled: boolean;
   storeKey: string;
   /* Brings the Inbox, or an agent's ask, into the main area. */
-  onOpen: (view: InboxView | AgentOpening) => void;
+  onOpen: (view: InboxView | AgentOpening | CoordinatorOpening) => void;
 }
 
 function keyboardFocus(target: EventTarget): boolean {
@@ -134,9 +143,9 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
   /* The hold and the view belong to one store; a store change drops both. */
   const store = useMemo(() => ({ storeKey, enabled }), [storeKey, enabled]);
   const epoch = latestSnapshot?.epoch;
-  const [ruleFilter, setRuleFilter] = useState<typeof store | null>(null);
-  const rulesOnly = ruleFilter === store;
-  const setRulesOnly = (enabled: boolean) => setRuleFilter(enabled ? store : null);
+  const [chipsFor, setChipsFor] = useState<{ store: typeof store; chips: FilterChip[] } | null>(null);
+  const chips = useMemo(() => (chipsFor?.store === store ? chipsFor.chips : []), [chipsFor, store]);
+  const setChips = (next: FilterChip[]) => setChipsFor({ store, chips: next });
   const holdScope = useMemo(() => ({ store, keys: new Set<string>() }), [store]);
   const [heldFor, setHeldFor] = useState<{ scope: typeof holdScope; snapshot: InboxSnapshot } | null>(null);
   const held = heldFor?.scope === holdScope ? heldFor.snapshot : null;
@@ -199,8 +208,8 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
   const showTab = useCallback((tab: WorkItemsTab) => {
     setViewFor({ store, epoch: latestRef.current?.epoch, view: { kind: 'list', tab } });
   }, [store]);
-  const show = useCallback((next: InboxView | AgentOpening) => {
-    if (next.kind !== 'agent') setViewFor({ store, epoch: latestRef.current?.epoch, view: next });
+  const show = useCallback((next: InboxView | AgentOpening | CoordinatorOpening) => {
+    if (next.kind === 'list' || next.kind === 'item') setViewFor({ store, epoch: latestRef.current?.epoch, view: next });
     openRef.current(next);
   }, [store]);
   const showList = useCallback(() => show(OPEN_LIST), [show]);
@@ -237,7 +246,7 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
   const openAskCount = useMemo(() => countOpenFactoryAsks(latestSnapshot?.open_asks ?? []), [latestSnapshot]);
 
   return {
-    load, asks, answer, undoRuleSave, rulesOnly, setRulesOnly, openAskCount, newAskCount, markAsksSeen, showNotification, entries: shown, latest, pendingUpdates, applyUpdates,
+    load, asks, answer, undoRuleSave, chips, setChips, openAskCount, newAskCount, markAsksSeen, showNotification, entries: shown, latest, pendingUpdates, applyUpdates,
     holdHandlers, releaseList, view, showList, showTab, showItem,
   };
 }

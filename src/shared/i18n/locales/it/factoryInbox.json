@@ -74,7 +74,10 @@
     "needsYou": "Hanno bisogno di te",
     "inProgress": "In corso",
     "idle": "Inattivi",
-    "todos": "Da fare"
+    "todos": "Da fare",
+    "done": "Completato",
+    "dropped": "Scartato",
+    "combined": "Unito"
   },
   "tabs": {
     "open": "Aperti",
@@ -93,9 +96,12 @@
     "idleSince": "Inattivo da {day}",
     "added": "aggiunto {day}",
     "due": "Scadenza {date}",
-    "dueToday": "oggi",
+    "dueToday": "Oggi",
     "waitingInTerminal": "in attesa nel suo terminale da {time}",
-    "inTerminal": "In attesa nel suo terminale"
+    "inTerminal": "In attesa nel suo terminale",
+    "pr": "PR #{number}",
+    "prs": "{count} PR",
+    "prsLabel": "{count, plural, one {PR {numbers}} other {PR {numbers}}}"
   },
   "state": {
     "needsYouFor": "Ha bisogno di te · {time}",
@@ -144,7 +150,6 @@
   },
   "page": {
     "details": "Dettagli",
-    "detailsSummary": "ticket, branch, PR, creato",
     "missing": "Questo elemento di lavoro non è nella posta in arrivo.",
     "renameHint": "Invio salva · Esc annulla",
     "title": "Titolo dell’elemento di lavoro"
@@ -152,11 +157,7 @@
   "fields": {
     "id": "ID",
     "kind": "Tipo",
-    "workItem": "Elemento di lavoro",
-    "todo": "Da fare",
     "workKind": "Tipo di lavoro",
-    "state": "Stato",
-    "flowStep": "Passaggio del flusso",
     "project": "Progetto",
     "sources": "Fonti",
     "repositories": "Repository",
@@ -165,14 +166,10 @@
     "parts": "Parti",
     "partsDone": "{done} parti su {total} completate",
     "agents": "Agenti",
-    "prs": "PR e CI",
-    "prLine": "{repo} #{number} · {state} · CI {ci}",
     "openAsks": "Richieste aperte",
     "priority": "Priorità",
     "due": "Data di scadenza",
     "combinedFrom": "Combinato da",
-    "created": "Creato e aggiornato",
-    "createdUpdated": "Creato {created} · aggiornato {updated}",
     "mode": "Modalità",
     "ultracode": "Ultracode",
     "capturedFrom": "Acquisito da"
@@ -296,8 +293,6 @@
     "barWithStep": "{step}. {states}"
   },
   "rules": {
-    "filter": "Regole",
-    "none": "Nessuna regola da esaminare in questo elenco.",
     "count": "{count, plural, one {# regola da esaminare} other {# regole da esaminare}}",
     "heading": "{agent} vuole ricordare {count, plural, one {# regola} other {# regole}}",
     "context": "da ciò che hai digitato · non blocca nulla",
@@ -376,5 +371,115 @@
     "revertReached": "Il ripristino ha già modificato il file. Riprova il ripristino per completarlo.",
     "changed": "Il file è cambiato di nuovo. Esamina l’ultima modifica prima di rispondere.",
     "failed": "Impossibile salvare la risposta. Riprova."
+  },
+  "workItemPage": {
+    "agentCount": "{count, plural, one {# agente} other {# agenti}}",
+    "views": "Viste dell’elemento di lavoro",
+    "overview": "Panoramica",
+    "panel": "Pannello dell’elemento di lavoro",
+    "panelToggle": "Pannello laterale",
+    "today": "oggi",
+    "findingsFailed": "Impossibile caricare i risultati di questo elemento di lavoro.",
+    "descriptionFailed": "Impossibile caricare la cronologia della descrizione.",
+    "detailsSummary": "ID, fonti, repository, parti",
+    "standing": {
+      "todo": "Da fare"
+    },
+    "groupDone": "Fatto",
+    "cards": {
+      "description": "Descrizione",
+      "properties": "Proprietà",
+      "steps": "Passaggi",
+      "cost": "Tempo e costo"
+    },
+    "properties": {
+      "due": "Scadenza",
+      "pr": "PR",
+      "ticket": "Ticket",
+      "created": "Creato",
+      "noneYet": "Ancora nessuno",
+      "prLine": "#{number} · {state} · CI {ci}",
+      "createdBy": "{day}, da te",
+      "createdByAgent": "{day}, da {agent}"
+    },
+    "steps": {
+      "none": "Ancora nessun passaggio.",
+      "done": "Fatto",
+      "notStarted": "Non iniziato",
+      "waitsOnYou": "aspetta te",
+      "waitsOnYouStep": "{step} · aspetta te",
+      "current": "In corso"
+    },
+    "cost": {
+      "work": "Lavoro",
+      "cost": "Costo",
+      "soFar": "{cost} finora",
+      "unavailable": "costo non disponibile",
+      "toNow": "{from} a ora",
+      "span": "{from} a {to}",
+      "share": "{share}%"
+    },
+    "activity": {
+      "title": "Attività",
+      "seeAll": "Vedi tutto",
+      "filters": "Mostra",
+      "filter": {
+        "all": "Tutto",
+        "asks": "Richieste",
+        "agents": "Agenti",
+        "findings": "Risultati",
+        "description": "Descrizione"
+      },
+      "today": "Oggi",
+      "empty": "Ancora niente qui.",
+      "ago": "{time} fa",
+      "anAgent": "Un agente",
+      "started": "{agent} è partito",
+      "finished": "{agent} ha finito",
+      "wrote": "{agent} ha scritto {title}",
+      "description": "{agent} ha aggiunto una nota alla descrizione",
+      "created": "Hai creato l’elemento di lavoro",
+      "createdBy": "{agent} ha creato l’elemento di lavoro",
+      "ask": {
+        "planReview": "{agent} ti chiede di approvare il suo piano",
+        "signOff": "{agent} chiede la tua approvazione finale",
+        "nextAgent": "{agent} ti chiede di avviare l’agente successivo",
+        "question": "{agent} ti fa una domanda",
+        "permission": "{agent} chiede il tuo permesso",
+        "reachesPeople": "{agent} chiede prima di contattare persone",
+        "sessionClose": "{agent} chiede di terminare",
+        "other": "{agent} ti chiede"
+      }
+    }
+  },
+  "filters": {
+    "kind": {
+      "label": "Tipo"
+    },
+    "step": {
+      "label": "Passaggio"
+    },
+    "project": {
+      "label": "Progetto"
+    },
+    "priority": {
+      "label": "Priorità"
+    },
+    "due": {
+      "label": "Scadenza",
+      "overdue": "Scaduto",
+      "today": "Oggi",
+      "thisWeek": "Questa settimana",
+      "none": "Nessuna scadenza"
+    },
+    "hasPr": {
+      "label": "Ha una PR"
+    },
+    "rules": {
+      "label": "Regole da rivedere"
+    },
+    "clear": "Cancella filtri",
+    "noMatch": "Nessun elemento di lavoro corrisponde a questi filtri.",
+    "hidden": "{count, plural, one {# elemento di lavoro nascosto dai filtri} other {# elementi di lavoro nascosti dai filtri}}"
   }
 }
