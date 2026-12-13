@@ -183,6 +183,7 @@ async function captureOne(shape: ClaudeLaunchShape, parent: string): Promise<Cla
     },
     killProcessGroup: () => {},
     signalWriter: () => true,
+    writerGroupStopped: async () => false,
     quitting: () => false,
     emit: () => {},
     startTimeoutMs: 1_000,
