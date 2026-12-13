@@ -11,6 +11,7 @@ interface WorkflowStep {
   if?: string;
   uses?: string;
   run?: string;
+  with?: Record<string, string>;
   env?: Record<string, string>;
   'continue-on-error'?: boolean;
   'timeout-minutes'?: number;
@@ -443,5 +444,37 @@ describe('PR tests', () => {
       expect(run.status).toBe(0);
       expect(run.output).toBe(`status=${expected}`);
     });
+  });
+});
+
+describe('paired Factory contract', () => {
+  const steps = suite['factory-contract'].steps!;
+  const pick = steps.find(step => step.id === 'pair')!;
+  // Stands in for git: it answers the exact lookup the pairing step makes with
+  // LS_REMOTE's status, and any other call with 99, which fails the step.
+  const lsRemote =
+    'git() { [[ "$*" == "ls-remote --exit-code --heads https://github.com/mindsdb/cowork-server.git ' +
+    'refs/heads/$HEAD_REF" ]] || return 99; return "$LS_REMOTE"; }';
+
+  it('checks out the cowork-server branch its pairing step picks', () => {
+    const checkout = steps.find(step => step.with?.repository === 'mindsdb/cowork-server')!;
+    expect(pick.env!.HEAD_REF).toBe('${{ github.head_ref }}');
+    expect(checkout.with!.ref).toBe('${{ steps.pair.outputs.ref }}');
+  });
+
+  it.skipIf(isWindows).each([
+    ['0', 'ci/paired-change'], // cowork-server has a branch of the same name
+    ['2', 'factory-m0'], // cowork-server has none
+  ] as const)('with ls-remote status %s, pairs with %s', (status, ref) => {
+    const run = runStep(pick.run!, { HEAD_REF: 'ci/paired-change', LS_REMOTE: status }, lsRemote);
+    expect(run.status).toBe(0);
+    expect(run.output).toBe(`ref=${ref}`);
+    expect(run.stdout).toBe(`Pairing with cowork-server ${ref}\n`);
+  });
+
+  it.skipIf(isWindows)('fails when it cannot list cowork-server\'s branches', () => {
+    const run = runStep(pick.run!, { HEAD_REF: 'ci/paired-change', LS_REMOTE: '128' }, lsRemote);
+    expect(run.status).toBe(128);
+    expect(run.output).toBe('');
   });
 });
