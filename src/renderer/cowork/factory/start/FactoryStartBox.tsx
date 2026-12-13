@@ -226,7 +226,12 @@ function CoordinatorMissedToast({ missed, onOpenCoordinator }: {
   const open = useRef(onOpenCoordinator);
   useLayoutEffect(() => { open.current = onOpenCoordinator; }, [onOpenCoordinator]);
   const canOpen = onOpenCoordinator !== undefined;
+  /* The failure this toast already showed: a change of opener, translator or
+     toast manager, as when the view moves to Start work's page, adds none. */
+  const shown = useRef<CoordinatorMissed | null>(null);
   useEffect(() => {
+    if (shown.current === missed) return;
+    shown.current = missed;
     const id = add({
       type: 'warning', timeout: 0, title: t('startBox.coordinator.missed', { project: missed.label }),
       ...(canOpen ? { actionProps: { children: t('startBox.coordinator.openPanel'), onClick: () => {

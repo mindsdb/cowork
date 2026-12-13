@@ -313,9 +313,9 @@
 /* The line under Start that names the project's coordinator, which Start
    also starts or resumes, or says it didn't start. */
 /* The box's column puts its own 12px gap above the line, so the line pulls
-   up 4px to start its text 12px under the box, as the board draws it. */
+   up to start its text 11.5px under the box, as the board draws it. */
 .factory-start__coordinator {
-  margin: -4px 0 0;
+  margin: -6.5px 0 0;
   padding-left: 14px;
   line-height: 1.5;
   color: var(--ink-3);

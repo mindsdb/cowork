@@ -1783,6 +1783,8 @@ describe('the Start box and the project’s coordinator', () => {
     await userEvent.click(start());
     await screen.findByText('alpha’s coordinator didn’t start.', { selector: 'h2' });
     view.rerender(<FactoryStartBox {...props} onOpenCoordinator={id => opened.push('again:' + id)} />);
+    /* The opener goes and comes back, as when the view moves to Start work's page. */
+    view.rerender(<FactoryStartBox {...props} />);
     view.rerender(<FactoryStartBox {...props} onOpenCoordinator={id => opened.push('latest:' + id)} />);
     expect(screen.getAllByText('alpha’s coordinator didn’t start.', { selector: 'h2' })).toHaveLength(1);
     const toast = screen.getByText('alpha’s coordinator didn’t start.', { selector: 'h2' }).parentElement!;
