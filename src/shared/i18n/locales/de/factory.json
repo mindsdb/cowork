@@ -767,11 +767,24 @@
       "due": "Fällig {value}",
       "dueToday": "Heute fällig",
       "done": "Fertig {value}",
-      "failed": "Fehlgeschlagen {value}"
+      "failed": "Fehlgeschlagen {value}",
+      "dropped": "Verworfen {value}",
+      "combined": "Zusammengeführt {value}"
     },
     "group": {
       "count": "{shown} / {total}",
       "countLabel": "{shown} von {total} angezeigt"
+    },
+    "filter": {
+      "filter": "Filter",
+      "filters": "Filter",
+      "addFilter": "Filter hinzufügen",
+      "clear": "Zurücksetzen",
+      "is": "ist",
+      "isAnyOf": "ist eines von",
+      "remove": "Filter entfernen: {property}",
+      "searchPlaceholder": "{property}…",
+      "noValues": "Keine Treffer"
     }
   },
   "stop": {

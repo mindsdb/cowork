@@ -74,7 +74,10 @@
     "needsYou": "Precisam de você",
     "inProgress": "Em andamento",
     "idle": "Inativos",
-    "todos": "Afazeres"
+    "todos": "Afazeres",
+    "done": "Concluído",
+    "dropped": "Descartado",
+    "combined": "Combinado"
   },
   "tabs": {
     "open": "Abertos",
@@ -93,9 +96,12 @@
     "idleSince": "Inativo desde {day}",
     "added": "adicionado {day}",
     "due": "Vence {date}",
-    "dueToday": "hoje",
+    "dueToday": "Hoje",
     "waitingInTerminal": "esperando no terminal há {time}",
-    "inTerminal": "Esperando no terminal"
+    "inTerminal": "Esperando no terminal",
+    "pr": "PR #{number}",
+    "prs": "{count} PRs",
+    "prsLabel": "{count, plural, one {PR {numbers}} other {PRs {numbers}}}"
   },
   "state": {
     "needsYouFor": "Precisa de você · {time}",
@@ -295,8 +301,6 @@
     "barWithStep": "{step}. {states}"
   },
   "rules": {
-    "filter": "Regras",
-    "none": "Nenhuma regra para revisar nesta lista.",
     "count": "{count, plural, one {# regra para revisar} other {# regras para revisar}}",
     "heading": "{agent} quer lembrar {count, plural, one {# regra} other {# regras}}",
     "context": "com base no que você digitou · não bloqueia nada",
@@ -364,5 +368,35 @@
     "revertReached": "A reversão já alterou o arquivo. Tente reverter novamente para concluí-la.",
     "changed": "O arquivo mudou novamente. Confira a alteração mais recente antes de responder.",
     "failed": "Não foi possível salvar a resposta. Tente novamente."
+  },
+  "filters": {
+    "kind": {
+      "label": "Tipo"
+    },
+    "step": {
+      "label": "Etapa"
+    },
+    "project": {
+      "label": "Projeto"
+    },
+    "priority": {
+      "label": "Prioridade"
+    },
+    "due": {
+      "label": "Prazo",
+      "overdue": "Atrasado",
+      "today": "Hoje",
+      "thisWeek": "Esta semana",
+      "none": "Sem prazo"
+    },
+    "hasPr": {
+      "label": "Tem PR"
+    },
+    "rules": {
+      "label": "Regras para revisar"
+    },
+    "clear": "Limpar filtros",
+    "noMatch": "Nenhum item de trabalho corresponde a estes filtros.",
+    "hidden": "{count, plural, one {# item de trabalho oculto pelos filtros} other {# itens de trabalho ocultos pelos filtros}}"
   }
 }

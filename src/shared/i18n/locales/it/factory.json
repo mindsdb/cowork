@@ -767,11 +767,24 @@
       "due": "Scadenza {value}",
       "dueToday": "Scade oggi",
       "done": "Finito {value}",
-      "failed": "Non riuscito {value}"
+      "failed": "Non riuscito {value}",
+      "dropped": "Scartato {value}",
+      "combined": "Unito {value}"
     },
     "group": {
       "count": "{shown} / {total}",
       "countLabel": "{shown} su {total} mostrati"
+    },
+    "filter": {
+      "filter": "Filtro",
+      "filters": "Filtri",
+      "addFilter": "Aggiungi filtro",
+      "clear": "Cancella",
+      "is": "è",
+      "isAnyOf": "è uno tra",
+      "remove": "Rimuovi filtro: {property}",
+      "searchPlaceholder": "{property}…",
+      "noValues": "Nessun risultato"
     }
   },
   "stop": {

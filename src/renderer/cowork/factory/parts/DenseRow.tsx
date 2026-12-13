@@ -44,14 +44,16 @@ export interface DenseRowProps extends Omit<ComponentPropsWithRef<'div'>, 'child
 }
 
 export function DenseRow({ lead, state, name, context, chips = [], due, action, time, trailing, detail, className, ...rest }: DenseRowProps) {
+  // A slot may hold nothing, as a chip that returns null for its row does.
+  const shown = chips.filter(chip => chip !== null && chip !== undefined && chip !== false);
   const line = <>
     {lead}
     <StateDot state={state} />
     <span className="factory-row__name">{name}</span>
     <span className="factory-row__context">{context}</span>
-    {chips.length > 0 && (
+    {shown.length > 0 && (
       <span className="factory-row__chips">
-        {chips.map((chip, slot) => <Fragment key={slot}>{chip}</Fragment>)}
+        {shown.map((chip, slot) => <Fragment key={slot}>{chip}</Fragment>)}
       </span>
     )}
     {due !== undefined && <span className="factory-row__due">{due}</span>}

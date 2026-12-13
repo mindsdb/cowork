@@ -807,11 +807,24 @@
       "due": "期限 {value}",
       "dueToday": "今日が期限",
       "done": "完了 {value}",
-      "failed": "失敗 {value}"
+      "failed": "失敗 {value}",
+      "dropped": "破棄 {value}",
+      "combined": "統合済み {value}"
     },
     "group": {
       "count": "{shown} / {total}",
       "countLabel": "{total} 件中 {shown} 件を表示"
+    },
+    "filter": {
+      "filter": "フィルタ",
+      "filters": "フィルタ",
+      "addFilter": "フィルタを追加",
+      "clear": "クリア",
+      "is": "が次と一致",
+      "isAnyOf": "が次のいずれか",
+      "remove": "フィルタを削除: {property}",
+      "searchPlaceholder": "{property}…",
+      "noValues": "一致する項目はありません"
     }
   },
   "stop": {

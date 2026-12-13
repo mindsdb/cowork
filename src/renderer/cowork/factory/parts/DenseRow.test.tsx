@@ -66,6 +66,13 @@ describe('DenseRow', () => {
     expect(parts.slice(-3)).toEqual(['factory-row__action', 'factory-row__time', 'menu']);
   });
 
+  it('skips an empty chip slot, and draws no chips column when every slot is empty', () => {
+    const { container, rerender } = render(<DenseRow state="idle" name="Build" chips={[null, 'Small fix', false]} time="2 min" />);
+    expect(container.querySelector('.factory-row__chips')?.childNodes).toHaveLength(1);
+    rerender(<DenseRow state="idle" name="Build" chips={[null, false]} time="2 min" />);
+    expect(container.querySelector('.factory-row__chips')).toBeNull();
+  });
+
   it('takes at most four chips', () => {
     const fiveChips = () => (
       // @ts-expect-error a row holds at most four chips

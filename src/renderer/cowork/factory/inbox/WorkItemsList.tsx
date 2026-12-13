@@ -1,34 +1,49 @@
 /*
- * Every work item, in the main area: the Open, Done, Dropped or combined, and
- * All tabs, each with its count, in "Priority, then due" order. Clicking
- * Inbox in the side bar opens it on Open. `notice` shows above the tabs, as
- * the card after an unexpected close does.
+ * Every work item, in the main area, in Linear's layout. The Open, Done,
+ * Dropped or combined, and All pills carry their counts, and the funnel at
+ * the row's end adds filter chips, which the filter bar under the pills
+ * shows while one is set. The picked pill's work items show in groups by
+ * where they stand, each under a bar that folds it and counts "shown /
+ * total", in "Priority, then due" order. A row is the dense row: the
+ * priority, the state dot, the title, its rule count, at most four chips
+ * (kind, step, asks, PRs), the due day and the time. Under the groups, a
+ * footer counts the work items the chips hide. Clicking Inbox in the side
+ * bar opens the list on Open. `notice` shows above the pills, as the card
+ * after an unexpected close does.
  */
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
+import {
+  CalendarX, CircleAlert, Folder, GitPullRequest, ListChecks, ScrollText, Shapes, SignalHigh, X,
+} from 'lucide-react';
+import { Tabs as BaseTabs } from '@base-ui/react/tabs';
 import { WorkItemBulkBar } from '../keys/workItemActions';
 import { WorkItemSelectAll, useWorkItemListKeys, type WorkItemListKeys } from './useWorkItemListKeys';
-import { useTranslation } from '../../../lib/i18n';
-import { CollectionState, StatusDot } from '../../components/collection';
+import { formatList, useTranslation } from '../../../lib/i18n';
+import { CollectionState } from '../../components/collection';
 import { Checkbox } from '../../components/ui/Checkbox';
+import { Icon } from '../../components/ui/Icon';
 import './WorkItemsList.css';
-import { Tab, TabList, TabPanel, Tabs } from '../../components/ui/Tabs';
 import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
 import Ico from '../../components/Icons';
-import { matchesRulesFilter, workItemsTabs, WORK_ITEMS_TABS, type InboxEntry, type WorkItemsTab } from './inboxModel';
-import { calendarDate, dueDayLabel, kindLabel, priorityLabel, stateLabel } from './inboxLabels';
+import {
+  Chip, ChipIcon, DenseRow, FilterBar, FilterMenu, GroupBar, PartTime, PillsRow, ViewPill, WorkKindChip, AttentionChip,
+  WORK_KIND_ICONS, useFilterMenu, useGroupFolds, type DotState, type FilterProperty as FilterPart, type FilterSet,
+} from '../parts';
+import { CalendarGlyph } from '../parts/glyphs';
+import { WORK_ITEMS_TABS, type EntryStanding, type InboxEntry, type InboxWorkItem, type WorkItemsTab } from './inboxModel';
+import { calendarDate, dayLabel, dueDayLabel, duration, priorityLabel, type Translate } from './inboxLabels';
 import { staleLine, type StaleKeys } from './InboxLoadState';
 import { StaleBar } from '../StaleBar';
-import { ProgressLine } from './ProgressLine';
+import { ProgressLine, showsProgress } from './ProgressLine';
 import { useNow } from './useNow';
 import { useHoldHandlers, type FactoryInbox } from './useFactoryInbox';
 import { PriorityMark } from './PriorityMark';
-
-/* The amber dot of a row that waits on the user, named for screen readers. */
-function WaitingDot() {
-  const { t } = useTranslation('factoryInbox');
-  return <StatusDot tone="warning"><span className="sr-only">{t('row.waitsOnYou')}</span></StatusDot>;
-}
+import type { WorkKind } from '../workItems';
+import {
+  FILTER_PROPERTIES, clearChips, pillCounts, removeChip, setFlagChip, toggleChipValue, valueCounts, workItemsList,
+  type ChipValue, type DueWindow, type FilterProperty, type StepValue,
+} from './workItemFilters';
 
 /* The list's own stale words, as W-Conn writes them. */
 const LIST_STALE: StaleKeys = { asOf: 'load.listStaleAsOf', lastLoaded: 'load.listStale' };
@@ -37,98 +52,218 @@ const TAB_KEYS: Record<WorkItemsTab, string> = {
   open: 'tabs.open', done: 'tabs.done', dropped: 'tabs.dropped', all: 'tabs.all',
 };
 
+/* Each group's dot, which its rows carry too. A to-do has no agent yet, so
+   it reads as idle; a dropped or combined work item is the hollow ring. */
+const GROUP_DOTS: Readonly<Record<EntryStanding, DotState>> = {
+  needs_you: 'needs_you', in_progress: 'working', idle: 'idle', todos: 'idle', done: 'done', dropped: 'stopped', combined: 'stopped',
+};
+
+const GROUP_NAMES: Readonly<Record<EntryStanding, string>> = {
+  needs_you: 'groups.needsYou', in_progress: 'groups.inProgress', idle: 'groups.idle', todos: 'groups.todos',
+  done: 'groups.done', dropped: 'groups.dropped', combined: 'groups.combined',
+};
+
+const PROPERTY_ICONS = {
+  kind: Shapes, step: ListChecks, project: Folder, priority: SignalHigh, due: CalendarGlyph, hasPr: GitPullRequest, rules: ScrollText,
+} as const;
+
+const DUE_ICONS: Readonly<Record<DueWindow, typeof CalendarGlyph>> = {
+  overdue: CircleAlert, today: CalendarGlyph, thisWeek: CalendarGlyph, none: CalendarX,
+};
+
+/* What a row's time column says: how long it has waited or run, the day it
+   went idle, was added or closed. A closed work item's day is its record's
+   last change, which cowork-server stamps on every change, its close too. */
+function RowTime({ entry, now }: { entry: InboxEntry; now: number }) {
+  const { t, i18n } = useTranslation('factoryInbox');
+  const day = (at: string) => dayLabel(at, now, i18n.language);
+  switch (entry.standing) {
+    case 'needs_you': return <PartTime kind="waiting" value={duration(t, entry.since, now)} />;
+    case 'in_progress': return <PartTime kind="running" value={duration(t, entry.since, now)} />;
+    case 'idle': return <PartTime kind="idle" value={day(entry.since)} />;
+    case 'todos': return <span className="factory-time">{t('row.added', { day: day(entry.since) })}</span>;
+    case 'done': return <PartTime kind="done" value={day(entry.item.updated_at)} />;
+    case 'dropped': return <PartTime kind="dropped" value={day(entry.item.updated_at)} />;
+    case 'combined': return <PartTime kind="combined" value={day(entry.item.updated_at)} />;
+  }
+}
+
+/* "PR #812", or "2 PRs" with every number for a screen reader. */
+function PrChip({ prs }: { prs: InboxWorkItem['prs'] }) {
+  const { t } = useTranslation('factoryInbox');
+  const numbers = formatList(prs.map(pr => '#' + pr.number));
+  return <Chip lead={<ChipIcon icon={GitPullRequest} />}>
+    <span aria-hidden="true">{prs.length === 1 ? t('row.pr', { number: prs[0].number }) : t('row.prs', { count: prs.length })}</span>
+    <span className="sr-only">{t('row.prsLabel', { count: prs.length, numbers })}</span>
+  </Chip>;
+}
+
 function Row({ entry, now, onOpen, keys, selecting }: {
   entry: InboxEntry; now: number; onOpen: () => void; keys: WorkItemListKeys; selecting: boolean;
 }) {
   const { t, i18n } = useTranslation('factoryInbox');
   const { item } = entry;
-  const priority = priorityLabel(t, item.priority) ?? t('selection.noPriority');
-  const kind = kindLabel(t, entry);
   const selected = keys.isSelected(item.id);
-  return <li className="factory-work-row" data-work-item-id={item.id} data-selected={selected || undefined} tabIndex={-1}
-    onClickCapture={event => keys.onRowClick(event, item.id)}>
-    {selecting && <Checkbox size="sm" checked={selected} onCheckedChange={() => keys.toggle(item.id)}
-      aria-label={t('selection.row', { title: item.title })} />}
-    <PriorityMark priority={item.priority} label={priority} />
-    <div className="factory-work-title-group flex min-w-0 items-center gap-2">
-      <button type="button" className="factory-work-title" aria-label={item.title} title={item.title} onClick={onOpen}>
-        {entry.standing === 'needs_you' ? <WaitingDot /> : <span className="w-[7px] shrink-0" />}
-        <span className="truncate">{item.title}</span>
-      </button>
-      {entry.ruleCount > 0 && <button type="button" className="factory-rule-count shrink-0" onClick={onOpen}>
-        {t('rules.count', { count: entry.ruleCount })}
-      </button>}
-    </div>
-    <span className="factory-work-kind" title={kind ?? undefined}>{kind}</span>
-    {/* A row in To-dos has no agent at work yet: its progress reads "To-do", and its state the day it was added. */}
-    <span className="factory-work-step">{entry.standing === 'todos' ? t('state.todo') : <ProgressLine entry={entry} />}</span>
-    <span className="factory-work-due" data-today={item.due === calendarDate(now) || undefined}>
-      {item.due && dueDayLabel(t, item.due, now, i18n.language)}
-    </span>
-    <span className="factory-work-state" data-running={entry.standing === 'in_progress' || undefined}>
-      {stateLabel(t, entry, now, i18n.language)}
-    </span>
-  </li>;
+  const step = entry.standing === 'todos' ? <Chip>{t('state.todo')}</Chip>
+    : showsProgress(t, entry) ? <Chip className="factory-work-step"><ProgressLine entry={entry} /></Chip> : null;
+  return <DenseRow role="listitem" className="factory-work-row" data-work-item-id={item.id} data-selected={selected || undefined}
+    // A click on the row focuses it for the keys; the title opens the work item.
+    tabIndex={-1} onClickCapture={event => keys.onRowClick(event, item.id)}
+    lead={<>
+      {selecting && <Checkbox size="sm" checked={selected} onCheckedChange={() => keys.toggle(item.id)}
+        aria-label={t('selection.row', { title: item.title })} />}
+      <PriorityMark priority={item.priority} label={priorityLabel(t, item.priority) ?? t('selection.noPriority')} />
+    </>}
+    state={GROUP_DOTS[entry.standing]}
+    name={<button type="button" className="factory-work-title" title={item.title} onClick={onOpen}>{item.title}</button>}
+    context={entry.ruleCount > 0 && <button type="button" className="factory-work-rules" onClick={onOpen}>
+      {t('rules.count', { count: entry.ruleCount })}
+    </button>}
+    chips={[
+      item.work_kind && <WorkKindChip kind={item.work_kind} />,
+      step,
+      entry.asks.length > 0 && <AttentionChip count={entry.asks.length} />,
+      item.prs.length > 0 && <PrChip prs={item.prs} />,
+    ]}
+    due={item.due ? <PartTime kind={item.due === calendarDate(now) ? 'dueToday' : 'due'} value={dueDayLabel(t, item.due, now, i18n.language)} /> : null}
+    time={<RowTime entry={entry} now={now} />}
+  />;
 }
 
-function WorkItemRows({ rows, onOpen, label, now, stale }: {
-  rows: InboxEntry[]; onOpen: (id: string) => void; label: string; now: number; stale: boolean;
+function WorkItemGroups({ list, onOpen, now, stale }: {
+  list: ReturnType<typeof workItemsList>; onOpen: (id: string) => void; now: number; stale: boolean;
 }) {
+  const { t } = useTranslation('factoryInbox');
+  const folds = useGroupFolds<EntryStanding>();
+  const ids = useId();
+  // J and K move through the rows on screen, so a folded group's rows drop out.
+  const rows = list.groups.flatMap(group => (folds.isFolded(group.key) ? [] : group.rows));
   const keys = useWorkItemListKeys(rows, onOpen);
   // The checkboxes and the "3 of 8 selected" line show only once a row is selected.
   const selecting = keys.selectedIds.length > 0;
   // The rows' keys bubble to this wrapper, which only catches them.
   return <div role="presentation" data-work-item-list=""
-    onFocusCapture={keys.onFocusCapture} onBlurCapture={keys.onBlurCapture} onMouseDownCapture={keys.rememberAnchor} onKeyDown={keys.onKeyDown} className="flex min-w-0 flex-1 flex-col">
-    <div className="factory-work-table" data-selecting={selecting || undefined}>
-      {selecting && <div className="factory-work-select"><WorkItemSelectAll keys={keys} /></div>}
-      {/* W-Conn dims the rows under the stale bar to 60%. The list takes focus only from code;
-          Tab goes to each row's own controls, and J or K works from any of them. */}
-      <ul className={`factory-work-rows${stale ? ' opacity-60' : ''}`} tabIndex={-1} data-work-item-list-focus="" aria-label={label}>
-        {rows.map(entry => <Row key={entry.item.id} entry={entry} keys={keys} selecting={selecting} now={now}
-          onOpen={() => onOpen(entry.item.id)} />)}
-      </ul>
+    onFocusCapture={keys.onFocusCapture} onBlurCapture={keys.onBlurCapture} onMouseDownCapture={keys.rememberAnchor} onKeyDown={keys.onKeyDown}
+    className="flex min-w-0 flex-col">
+    {selecting && <div className="factory-work-select"><WorkItemSelectAll keys={keys} /></div>}
+    {/* W-Conn dims the rows under the stale bar to 60%. The list takes focus only from code;
+        Tab goes to each row's own controls, and J or K works from any of them. */}
+    <div className={stale ? 'opacity-60' : undefined} tabIndex={-1} data-work-item-list-focus="" data-selecting={selecting || undefined}>
+      {list.groups.map(group => {
+        const folded = folds.isFolded(group.key);
+        const region = `${ids}-${group.key}`;
+        const name = t(GROUP_NAMES[group.key]);
+        return <section key={group.key} aria-label={name}>
+          <GroupBar state={GROUP_DOTS[group.key]} name={name} shown={group.rows.length} total={group.total}
+            folded={folded} onToggle={() => folds.toggle(group.key)} controls={region} />
+          <div id={region} role="list" hidden={folded}>
+            {!folded && group.rows.map(entry => <Row key={entry.item.id} entry={entry} keys={keys} selecting={selecting} now={now}
+              onOpen={() => onOpen(entry.item.id)} />)}
+          </div>
+        </section>;
+      })}
     </div>
     <WorkItemBulkBar ids={keys.selectedIds} onClear={keys.clearSelection} titleOf={keys.titleOf} />
   </div>;
 }
 
-export function WorkItemsList({ inbox, notice, children }: { inbox: FactoryInbox; notice?: ReactNode; children?: ReactNode }) {
+/* The menu's words for one value of a property. */
+function valueLabel(t: Translate, pick: ChipValue, projectName: (id: string) => string | undefined): string {
+  switch (pick.property) {
+    case 'kind': return t('workKinds.' + pick.value);
+    case 'step': return t('agents.' + pick.value);
+    case 'project': return projectName(pick.value) ?? pick.value;
+    case 'priority': return priorityLabel(t, pick.value) ?? t('selection.noPriority');
+    case 'due': return t('filters.due.' + pick.value);
+  }
+}
+
+function valueIcon(pick: ChipValue): ReactNode {
+  if (pick.property === 'kind') return <Icon of={WORK_KIND_ICONS[pick.value]} size={12} />;
+  if (pick.property === 'priority') return <PriorityMark priority={pick.value} />;
+  if (pick.property === 'due') return <Icon of={DUE_ICONS[pick.value]} size={12} />;
+  return undefined;
+}
+
+/* The pick a menu's string value names, back in its property's type. */
+function pickOf(property: Exclude<FilterProperty, 'hasPr' | 'rules'>, value: string): ChipValue {
+  switch (property) {
+    case 'kind': return { property, value: value as WorkKind };
+    case 'step': return { property, value: value as StepValue };
+    case 'project': return { property, value };
+    case 'priority': return { property, value: Number(value) as InboxWorkItem['priority'] };
+    case 'due': return { property, value: value as DueWindow };
+  }
+}
+
+/* The filter parts' properties, built from the chips and the pill's counts. */
+function filterSet(t: Translate, inbox: FactoryInbox, tab: WorkItemsTab, now: number,
+  projectName: (id: string) => string | undefined): FilterSet {
+  const { chips, setChips } = inbox;
+  const properties = FILTER_PROPERTIES.map((property): FilterPart => {
+    const label = t('filters.' + property + '.label');
+    if (property === 'hasPr' || property === 'rules') {
+      return { id: property, label, icon: PROPERTY_ICONS[property], kind: 'flag', set: chips.some(chip => chip.property === property) };
+    }
+    const chip = chips.find(held => held.property === property);
+    return {
+      id: property, label, icon: PROPERTY_ICONS[property], kind: 'values',
+      selected: chip && 'values' in chip ? chip.values.map(String) : [],
+      options: valueCounts(inbox.entries, tab, chips, property, now).map(({ pick, count }) => ({
+        value: String(pick.value), label: valueLabel(t, pick, projectName), icon: valueIcon(pick), count,
+      })),
+    };
+  });
+  return {
+    properties,
+    onToggleValue: (id, value) => setChips(toggleChipValue(chips, pickOf(id as Exclude<FilterProperty, 'hasPr' | 'rules'>, value))),
+    onSetFlag: id => setChips(setFlagChip(chips, id as 'hasPr' | 'rules')),
+    onRemove: id => setChips(removeChip(chips, id as FilterProperty)),
+    onClear: () => setChips(clearChips()),
+  };
+}
+
+export function WorkItemsList({ inbox, notice, projectName = () => undefined, children }: {
+  inbox: FactoryInbox; notice?: ReactNode; projectName?: (id: string) => string | undefined; children?: ReactNode;
+}) {
   const { t, i18n } = useTranslation('factoryInbox');
   const now = useNow();
   const hold = useHoldHandlers(inbox, 'work-items');
+  const menu = useFilterMenu();
   const tab = inbox.view.kind === 'list' ? inbox.view.tab : 'open';
-  const tabs = workItemsTabs(inbox.entries);
-  const { load } = inbox;
-  const { rulesOnly, setRulesOnly } = inbox;
-  const rows = rulesOnly ? tabs[tab].filter(matchesRulesFilter) : tabs[tab];
+  const { load, chips } = inbox;
+  const counts = pillCounts(inbox.entries);
+  const list = workItemsList(inbox.entries, tab, chips, now);
+  const shown = list.pillTotal - list.hidden;
+  const filters = filterSet(t, inbox, tab, now, projectName);
+  const clear = () => inbox.setChips(clearChips());
   return <div className="factory-work-items flex w-full min-w-0 min-h-0 flex-1 flex-col" data-testid="factory-work-items" {...hold}>
-    <h1 className="factory-work-heading" tabIndex={-1} data-work-items-heading="">{t('workItems')}</h1>
-    <div className="flex flex-col gap-3 min-h-0 flex-1">
-      {notice}
-      {load.failed && !load.snapshot
-        ? <Alert variant="danger" role="alert"
-          actions={<Button size="sm" variant="subtle" onClick={load.retry}>{t('load.retry')}</Button>}>{t('load.listError')}</Alert>
-        : <Tabs value={tab} onValueChange={value => inbox.showTab(value as WorkItemsTab)} className="flex flex-col min-h-0 flex-1">
-          <TabList className="factory-work-tabs" aria-label={t('workItems')}>
-            {WORK_ITEMS_TABS.map(key => <Tab key={key} value={key}>
-              {t(TAB_KEYS[key])} <span className="tabular-nums text-ink-4">{tabs[key].length}</span>
-            </Tab>)}
-          </TabList>
-          <div><Button size="sm" variant={rulesOnly ? 'tinted' : 'subtle'} aria-pressed={rulesOnly}
-            onClick={() => setRulesOnly(!rulesOnly)}>{t('rules.filter')}</Button></div>
-          <TabPanel value={tab} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pt-0">
-            {load.stale && <StaleBar size="list">{staleLine(t, load, i18n.language, LIST_STALE)}</StaleBar>}
-            {rows.length === 0 && children}
-            <CollectionState loading={load.loading} total={tabs.all.length} shown={rows.length} skeleton="group"
-              noMatchTitle={rulesOnly ? t('rules.none') : t('load.noneInTab', { tab: t(TAB_KEYS[tab]) })}
-              empty={{ icon: Ico.list(20), title: t('load.empty'), description: t('load.emptyDescription') }}>
-              <WorkItemRows key={tab + ':' + load.snapshot?.epoch} rows={rows} onOpen={inbox.showItem} now={now} label={t(TAB_KEYS[tab])}
-                stale={load.stale} />
-            </CollectionState>
-            {rows.length > 0 && children}
-          </TabPanel>
-        </Tabs>}
-    </div>
+    {notice}
+    {load.failed && !load.snapshot
+      ? <Alert variant="danger" role="alert"
+        actions={<Button size="sm" variant="subtle" onClick={load.retry}>{t('load.retry')}</Button>}>{t('load.listError')}</Alert>
+      : <BaseTabs.Root value={tab} onValueChange={value => inbox.showTab(value as WorkItemsTab)} className="flex flex-col min-h-0 flex-1">
+        <PillsRow label={t('workItems')} actions={<FilterMenu menu={menu} {...filters} />}>
+          {WORK_ITEMS_TABS.map(key => <ViewPill key={key} value={key} count={counts[key]}>{t(TAB_KEYS[key])}</ViewPill>)}
+        </PillsRow>
+        {chips.length > 0 && <FilterBar menu={menu} {...filters} />}
+        <BaseTabs.Panel value={tab} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+          {load.stale && <StaleBar size="list">{staleLine(t, load, i18n.language, LIST_STALE)}</StaleBar>}
+          {shown === 0 && children}
+          <CollectionState loading={load.loading} total={counts.all} shown={shown} skeleton="group"
+            onClear={chips.length > 0 ? clear : undefined} clearLabel={t('filters.clear')}
+            noMatchTitle={chips.length > 0 ? t('filters.noMatch') : t('load.noneInTab', { tab: t(TAB_KEYS[tab]) })}
+            empty={{ icon: Ico.list(20), title: t('load.empty'), description: t('load.emptyDescription') }}>
+            <WorkItemGroups key={tab + ':' + load.snapshot?.epoch} list={list} onOpen={inbox.showItem} now={now} stale={load.stale} />
+            {list.hidden > 0 && <p className="factory-work-hidden">
+              {t('filters.hidden', { count: list.hidden })}
+              <button type="button" className="factory-work-hidden__clear" onClick={clear}>
+                {t('filters.clear')}<Icon of={X} size={12} />
+              </button>
+            </p>}
+          </CollectionState>
+          {shown > 0 && children}
+        </BaseTabs.Panel>
+      </BaseTabs.Root>}
   </div>;
 }

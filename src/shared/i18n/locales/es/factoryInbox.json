@@ -74,7 +74,10 @@
     "needsYou": "Te necesitan",
     "inProgress": "En curso",
     "idle": "Inactivos",
-    "todos": "Pendientes"
+    "todos": "Pendientes",
+    "done": "Hecho",
+    "dropped": "Descartado",
+    "combined": "Combinado"
   },
   "tabs": {
     "open": "Abiertos",
@@ -93,9 +96,12 @@
     "idleSince": "Inactivo desde {day}",
     "added": "añadido {day}",
     "due": "Vence {date}",
-    "dueToday": "hoy",
+    "dueToday": "Hoy",
     "waitingInTerminal": "esperando en su terminal {time}",
-    "inTerminal": "Esperando en su terminal"
+    "inTerminal": "Esperando en su terminal",
+    "pr": "PR #{number}",
+    "prs": "{count} PR",
+    "prsLabel": "{count, plural, one {PR {numbers}} other {PR {numbers}}}"
   },
   "state": {
     "needsYouFor": "Te necesita · {time}",
@@ -295,8 +301,6 @@
     "barWithStep": "{step}. {states}"
   },
   "rules": {
-    "filter": "Reglas",
-    "none": "No hay reglas que revisar en esta lista.",
     "count": "{count, plural, one {# regla por revisar} other {# reglas por revisar}}",
     "heading": "{agent} quiere recordar {count, plural, one {# regla} other {# reglas}}",
     "context": "a partir de lo que escribiste · no bloquea nada",
@@ -364,5 +368,35 @@
     "revertReached": "La reversión ya cambió el archivo. Reintenta la reversión para terminarla.",
     "changed": "El archivo volvió a cambiar. Revisa el último cambio antes de responder.",
     "failed": "No se pudo guardar la respuesta. Inténtalo de nuevo."
+  },
+  "filters": {
+    "kind": {
+      "label": "Tipo"
+    },
+    "step": {
+      "label": "Paso"
+    },
+    "project": {
+      "label": "Proyecto"
+    },
+    "priority": {
+      "label": "Prioridad"
+    },
+    "due": {
+      "label": "Vencimiento",
+      "overdue": "Vencido",
+      "today": "Hoy",
+      "thisWeek": "Esta semana",
+      "none": "Sin fecha de vencimiento"
+    },
+    "hasPr": {
+      "label": "Tiene PR"
+    },
+    "rules": {
+      "label": "Reglas por revisar"
+    },
+    "clear": "Borrar filtros",
+    "noMatch": "Ningún elemento de trabajo coincide con estos filtros.",
+    "hidden": "{count, plural, one {# elemento de trabajo oculto por los filtros} other {# elementos de trabajo ocultos por los filtros}}"
   }
 }

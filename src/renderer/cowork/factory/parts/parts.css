@@ -1,7 +1,8 @@
 /* Factory's shared parts: the view pill and its row, the chips, the effort
-   meter, the times, the state dots, the group bar and the dense row. Every
-   color is a Cowork theme token, or one of the four Factory part tokens
-   below, so a theme change reaches every part. */
+   meter, the times, the state dots, the group bar, the dense row, and the
+   filter button, bar and menu. Every color is a Cowork theme token, or one
+   of the four Factory part tokens below, so a theme change reaches every
+   part. */
 
 /* Four board colors that no Cowork token holds. The light values mix each
    from Cowork's tokens. They sit on body, not :root, because a custom theme
@@ -194,7 +195,9 @@ body[data-skin="normal"][data-theme="dark"] {
   border-radius: 50%;
 }
 .factory-dot[data-state="needs_you"] { background: var(--warning); }
-.factory-dot[data-state="working"] { background: var(--accent); }
+/* Working is the running token, which an organization's custom style never
+   writes, so the dot matches a running progress segment. */
+.factory-dot[data-state="working"] { background: var(--state-running); }
 .factory-dot[data-state="idle"] { background: var(--factory-ink-idle); }
 .factory-dot[data-state="done"] { background: var(--ok); }
 .factory-dot[data-state="failed"] { background: var(--danger); }
@@ -345,4 +348,323 @@ body[data-theme="dark"] .factory-row + .factory-row {
   flex: none;
   justify-content: flex-end;
   width: 86px;
+}
+
+/* The filter button: the pills row's 28px funnel, filled while a filter is
+   set or its popover is open. Icon's scale has no 15px step, so the funnel
+   draws at 16 and the CSS sets the board's 15px. */
+.factory-filter-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.factory-filter-button__icon {
+  width: 15px;
+  height: 15px;
+}
+.factory-filter-button:hover {
+  color: var(--ink);
+}
+.factory-filter-button:is([data-active], [aria-expanded="true"]) {
+  background: var(--surface-3);
+  color: var(--ink);
+}
+.factory-filter-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The filter bar: 44px, the first chip on the main column's 22px edge, the
+   chips 6px apart, and Clear at the right end. */
+.factory-filter-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 44px;
+  min-width: 0;
+  padding: 0 22px;
+  border-bottom: 1px solid var(--line);
+}
+.factory-filter-bar__add {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.factory-filter-bar__clear {
+  flex: none;
+  height: 28px;
+  margin: 0 0 0 auto;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--ink-3);
+  font: 500 12.5px var(--font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.factory-filter-bar__add:hover,
+.factory-filter-bar__clear:hover {
+  color: var(--ink);
+}
+.factory-filter-bar__add:focus-visible,
+.factory-filter-bar__clear:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* A filter chip: 26px, 7px round, on the panel surface, its segments cut by
+   the border color. Only the values give up room, so a long list of values
+   ends in an ellipsis and the name, the operator and the × stay whole. */
+.factory-filter-chip {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: stretch;
+  min-width: 0;
+  height: 26px;
+  overflow: hidden;
+  border: 1px solid var(--line-2);
+  border-radius: 7px;
+  background: var(--surface-2);
+  font-size: 12.5px;
+}
+.factory-filter-chip__segment {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0 9px;
+  border: 0;
+  border-right: 1px solid var(--line-2);
+  border-radius: 0;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  white-space: nowrap;
+}
+.factory-filter-chip__icon {
+  flex: none;
+  color: var(--ink-3);
+}
+.factory-filter-chip__operator {
+  color: var(--ink-3);
+}
+.factory-filter-chip__values {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 240px;
+  color: var(--ink);
+  font-weight: 500;
+  cursor: pointer;
+}
+.factory-filter-chip__values:is(:hover, [aria-expanded="true"]) {
+  background: var(--surface-3);
+}
+.factory-filter-chip__values:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.factory-filter-chip__values-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* A value's 12px icon sits 6px before its label, and 6px after the comma
+   before it, with the space after the comma counted in. */
+.factory-filter-chip__value-icon {
+  display: inline-flex;
+  margin-right: 6px;
+  color: var(--ink-3);
+  vertical-align: -2px;
+}
+.factory-filter-chip__value-icon svg {
+  width: 12px;
+  height: 12px;
+}
+.factory-filter-chip__sep + .factory-filter-chip__value > .factory-filter-chip__value-icon {
+  margin-left: 3px;
+}
+.factory-filter-chip__remove {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.factory-filter-chip__remove:hover {
+  color: var(--ink);
+}
+.factory-filter-chip__remove:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* The filter menu's popover: 230px, 12px round, on the panel surface, with
+   6px of padding. Normal Dark draws the board's deeper shadow; every other
+   look keeps its popup shadow. The search field stays put while the rows
+   scroll. */
+.factory-filter-popup {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 230px;
+  max-height: min(400px, var(--available-height, 400px));
+  padding: 6px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: var(--surface-2);
+  box-shadow: var(--sh-popup);
+  color: var(--ink);
+  font: 400 13px/1.5 var(--font-sans);
+  outline: none;
+  /* The window is one drag region, so a popup opts out to take its clicks. */
+  -webkit-app-region: no-drag;
+}
+body[data-skin="normal"][data-theme="dark"] .factory-filter-popup {
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+/* The layer under the popover that closes it on a press anywhere else. */
+.factory-filter-outside {
+  position: fixed;
+  inset: 0;
+  z-index: 89;
+  background: transparent;
+  -webkit-app-region: no-drag;
+}
+.factory-filter-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-height: 0;
+}
+.factory-filter-menu__options {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.factory-filter-menu__search {
+  flex: none;
+  box-sizing: border-box;
+  height: 30px;
+  margin: 2px 2px 6px;
+  padding: 0 9px;
+  border: 1px solid var(--line-2);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 400 12.5px var(--font-sans);
+  outline: none;
+}
+.factory-filter-menu__search::placeholder {
+  color: var(--factory-ink-idle);
+}
+/* A row: 28px, a 9px gap between its marks, and the faint ink fill on
+   hover and on keyboard focus. */
+.factory-filter-menu__row {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 9px;
+  box-sizing: border-box;
+  width: 100%;
+  height: 28px;
+  margin: 0;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+}
+.factory-filter-menu__row:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+.factory-filter-menu__icon,
+.factory-filter-menu__option-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--ink-3);
+}
+.factory-filter-menu__option-icon svg {
+  width: 12px;
+  height: 12px;
+}
+.factory-filter-menu__label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.factory-filter-menu__count {
+  flex: none;
+  color: var(--factory-ink-idle);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+/* The checkbox: 15px, 4px round, a 1.5px border, filled in the accent when
+   checked. Icon's scale has no 10px step, so the check draws at 12 and the
+   CSS sets the board's 10px. */
+.factory-filter-menu__check {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 15px;
+  height: 15px;
+  border: 1.5px solid var(--factory-line-hover);
+  border-radius: 4px;
+}
+.factory-filter-menu__row[aria-checked="true"] .factory-filter-menu__check {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--bg);
+}
+.factory-filter-menu__check svg {
+  width: 10px;
+  height: 10px;
+}
+.factory-filter-menu__empty {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  margin: 0;
+  padding: 0 9px;
+  color: var(--ink-3);
+  font-size: 12px;
 }
