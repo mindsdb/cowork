@@ -807,11 +807,24 @@
       "due": "마감 {value}",
       "dueToday": "오늘 마감",
       "done": "완료 {value}",
-      "failed": "실패 {value}"
+      "failed": "실패 {value}",
+      "dropped": "취소됨 {value}",
+      "combined": "병합됨 {value}"
     },
     "group": {
       "count": "{shown} / {total}",
       "countLabel": "{total}개 중 {shown}개 표시"
+    },
+    "filter": {
+      "filter": "필터",
+      "filters": "필터",
+      "addFilter": "필터 추가",
+      "clear": "지우기",
+      "is": "같음",
+      "isAnyOf": "다음 중 하나",
+      "remove": "필터 제거: {property}",
+      "searchPlaceholder": "{property}…",
+      "noValues": "일치하는 항목 없음"
     }
   },
   "stop": {

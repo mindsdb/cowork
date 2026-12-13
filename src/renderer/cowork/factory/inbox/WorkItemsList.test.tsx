@@ -1,0 +1,139 @@
+import { useState } from 'react';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { WorkItemActionsProvider } from '../keys/workItemActions';
+import { WorkItemsList } from './WorkItemsList';
+import { ask, fourGroups, NOW, workItem, workItemUuid } from './inboxFixtures';
+import { buildEntries, type InboxSnapshot, type WorkItemsTab } from './inboxModel';
+import type { FactoryInbox } from './useFactoryInbox';
+import type { FilterChip } from './workItemFilters';
+
+vi.mock('../workItems', () => ({ patchWorkItem: vi.fn() }));
+
+/* Closed on Tuesday, Dec 1, three days before NOW. */
+const TUESDAY = '2026-12-01T10:00:00Z';
+
+/* Criterion 1's four work items, three closed ones, and PRs and a rule on the open ones. */
+function inboxData(): InboxSnapshot {
+  const data = fourGroups();
+  data.work_items[0] = { ...data.work_items[0], work_kind: 'feature', due: '2026-12-04',
+    prs: [{ repo: 'o/r', number: 812, branch: 'b', session_id: 'a1', linked_by: 'branch', merge_after: [], state: 'open', ci: 'passing' }] };
+  data.work_items[1] = { ...data.work_items[1], prs: [806, 811].map(number => (
+    { repo: 'o/r', number, branch: 'b', session_id: 'b1', linked_by: 'branch' as const, merge_after: [], state: 'open' as const, ci: 'passing' as const })) };
+  data.work_items.push(
+    workItem(5, { title: 'E done', state: 'done', closed_reason: 'done', updated_at: TUESDAY }),
+    workItem(6, { title: 'F dropped', state: 'dropped', closed_reason: 'dropped', updated_at: TUESDAY }),
+    workItem(7, { title: 'G combined', state: 'combined', updated_at: TUESDAY }),
+  );
+  data.open_asks.push(ask('rule-b', { kind: 'rule_proposal', session_id: 'b1', work_item_id: null,
+    rules: [{ slot: 'rules', rule_kind: 'always', text: 'Log retries.', quote: 'q', quote_turn_id: 't1',
+      scope: 'project', replaces: null, learned_by_anton: false }] }));
+  return data;
+}
+
+/* The list with its own chips, as useFactoryInbox keeps them. */
+function List({ tab = 'open', showItem = vi.fn(), initial = [] }: { tab?: WorkItemsTab; showItem?: (id: string) => void; initial?: FilterChip[] }) {
+  const data = inboxData();
+  const entries = buildEntries(data);
+  const [chips, setChips] = useState<FilterChip[]>(initial);
+  const inbox: FactoryInbox = {
+    chips, setChips, openAskCount: data.open_asks.length, newAskCount: 0, markAsksSeen: vi.fn(), showNotification: vi.fn(),
+    entries, latest: entries, asks: data.open_asks, answer: vi.fn(), undoRuleSave: vi.fn(), pendingUpdates: 0, applyUpdates: vi.fn(),
+    showItem, showList: vi.fn(), showTab: vi.fn(),
+    load: { snapshot: data, stale: false, failed: false, loading: false, syncedAt: null, retry: vi.fn() },
+    view: { kind: 'list', tab }, releaseList: vi.fn(),
+    holdHandlers: () => ({ onFocus: vi.fn(), onBlur: vi.fn(), onPointerEnter: vi.fn(), onPointerLeave: vi.fn() }),
+  };
+  return <WorkItemActionsProvider value={{}}>
+    <WorkItemsList inbox={inbox} projectName={id => (id === 'p1' ? 'Compiler' : undefined)} />
+  </WorkItemActionsProvider>;
+}
+
+const row = (title: string) => screen.getByRole('button', { name: title }).closest<HTMLElement>('[data-work-item-id]')!;
+const titles = (group: string) => within(screen.getByRole('region', { name: group }))
+  .getAllByRole('listitem').map(item => item.querySelector('.factory-work-title')?.textContent);
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+});
+afterEach(() => vi.useRealTimers());
+
+describe('the Work items list', () => {
+  it('counts each pill and shows every group on All, each under its bar with its dot', () => {
+    render(<List tab="all" />);
+    expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Open 4', 'Done 1', 'Dropped or combined 2', 'All 7']);
+    const bars = screen.getAllByRole('button', { expanded: true }).filter(bar => bar.classList.contains('factory-group-bar'));
+    expect(bars.map(bar => bar.querySelector('.factory-group-bar__name')?.textContent))
+      .toEqual(['Needs you', 'In progress', 'Idle', 'To-dos', 'Done', 'Dropped', 'Combined']);
+    expect(bars.map(bar => bar.querySelector('.factory-dot')?.getAttribute('data-state')))
+      .toEqual(['needs_you', 'working', 'idle', 'idle', 'done', 'stopped', 'stopped']);
+    expect(titles('Combined')).toEqual(['G combined']);
+  });
+
+  it("times a closed work item from its record's last change, with its own mark", () => {
+    render(<List tab="all" />);
+    expect(within(row('E done')).getByText('Done Tue')).toHaveClass('sr-only');
+    expect(row('E done').querySelector('.factory-row__time svg')).toHaveClass('lucide-check');
+    expect(within(row('F dropped')).getByText('Dropped Tue')).toHaveClass('sr-only');
+    expect(within(row('G combined')).getByText('Combined Tue')).toHaveClass('sr-only');
+    expect(row('G combined').querySelector('.factory-row__time svg')).toHaveClass('lucide-git-merge');
+  });
+
+  it('gives a row its kind, step, asks and PR chips, its due day and its rule count', async () => {
+    const showItem = vi.fn();
+    render(<List showItem={showItem} />);
+    const a = within(row('A asks'));
+    expect(a.getByText('Kind: Feature')).toHaveClass('sr-only');
+    expect(a.getByRole('img', { name: /^Start work done, Build/ })).toBeInTheDocument();
+    expect(a.getByText('1 ask')).toBeVisible();
+    expect(a.getByText('PR #812', { selector: '[aria-hidden="true"]' })).toBeVisible();
+    expect(a.getByText('Due today')).toHaveClass('sr-only');
+    const b = within(row('B runs'));
+    expect(b.getByText('2 PRs')).toBeVisible();
+    expect(b.getByText('PRs #806, #811')).toHaveClass('sr-only');
+    await userEvent.click(b.getByRole('button', { name: '1 rule to review' }));
+    expect(showItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(2));
+    expect(within(row('D to-do')).getByText('To-do')).toHaveClass('factory-chip');
+  });
+
+  it('folds a group under its bar', async () => {
+    render(<List />);
+    const bar = screen.getByRole('button', { name: /^In progress/ });
+    await userEvent.click(bar);
+    expect(bar).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('button', { name: 'B runs' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'A asks' })).toBeVisible();
+  });
+
+  it('adds a chip from the funnel, counts each value, and counts the rows it hides until Clear filters', async () => {
+    render(<List />);
+    expect(screen.queryByRole('group', { name: 'Filters' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Filter' })).getByRole('button', { name: 'Has PR' }));
+    expect(within(screen.getByRole('group', { name: 'Filters' })).getByText('Has PR')).toBeVisible();
+    expect(titles('Needs you')).toEqual(['A asks']);
+    expect(titles('In progress')).toEqual(['B runs']);
+    expect(screen.queryByRole('region', { name: 'Idle' })).toBeNull();
+    expect(screen.getByRole('button', { name: /^Needs you/ })).toHaveTextContent('1 of 1 shown');
+    expect(screen.getByText('2 work items hidden by filters')).toBeVisible();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Filter' })).getByRole('button', { name: 'Project' }));
+    expect(within(screen.getByRole('dialog', { name: 'Filter' })).getByRole('checkbox', { name: /Compiler/ })).toHaveTextContent(/2$/);
+    await userEvent.keyboard('{Escape}');
+
+    await userEvent.click(screen.getByRole('button', { name: /^Clear filters/ }));
+    expect(screen.queryByRole('group', { name: 'Filters' })).toBeNull();
+    expect(screen.queryByText(/hidden by filters/)).toBeNull();
+    expect(titles('Idle')).toEqual(['C stopped']);
+  });
+
+  it('says no work item matches when the chips hide them all, and clears them from there', async () => {
+    render(<List initial={[{ property: 'due', values: ['overdue'] }]} />);
+    expect(screen.getByText('No work items match these filters.')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(titles('Needs you')).toEqual(['A asks']);
+  });
+});

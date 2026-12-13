@@ -53,13 +53,20 @@ export function calendarDate(now: number): string {
   return [day.getFullYear(), String(day.getMonth() + 1).padStart(2, '0'), String(day.getDate()).padStart(2, '0')].join('-');
 }
 
+/* The whole calendar days from today to `due` ("2026-12-04"), on the user's
+   clock: 0 today, negative once it has passed. They are counted in UTC so a
+   clock change between the two days can't shift the count. */
+export function daysUntil(due: string, now: number): number {
+  const [year, month, day] = due.split('-').map(Number);
+  const [nowYear, nowMonth, nowDay] = calendarDate(now).split('-').map(Number);
+  return Math.round((Date.UTC(year, month - 1, day) - Date.UTC(nowYear, nowMonth - 1, nowDay)) / DAY);
+}
+
 /* A due date ("2026-12-04") looking forward: "today", the weekday within the
    next six days, else the month and day. A past date reads its month and day. */
 export function dueDayLabel(t: Translate, due: string, now: number, locale: string): string {
   const [year, month, day] = due.split('-').map(Number);
-  const [nowYear, nowMonth, nowDay] = calendarDate(now).split('-').map(Number);
-  // Whole calendar days, counted in UTC so a clock change between them can't shift the count.
-  const daysAhead = Math.round((Date.UTC(year, month - 1, day) - Date.UTC(nowYear, nowMonth - 1, nowDay)) / DAY);
+  const daysAhead = daysUntil(due, now);
   if (daysAhead === 0) return t('row.dueToday');
   const date = new Date(year, month - 1, day);
   if (daysAhead > 0 && daysAhead <= 6) return date.toLocaleDateString(locale, { weekday: 'short' });
@@ -122,11 +129,6 @@ export function stateLabel(t: Translate, entry: InboxEntry, now: number, locale:
     case 'todos': return t('row.added', { day: dayLabel(entry.since, now, locale) });
     default: return t('state.' + entry.standing);
   }
-}
-
-/* The kind a Work items row shows: the kind of work, a to-do's included. */
-export function kindLabel(t: Translate, entry: InboxEntry): string | null {
-  return entry.item.work_kind ? t('workKinds.' + entry.item.work_kind) : null;
 }
 
 /* Urgent, High, Medium or Low; null for No priority. */

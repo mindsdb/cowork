@@ -28,7 +28,9 @@ import { WorkItemPage } from './WorkItemPage';
 import { WorkItemsList } from './WorkItemsList';
 import type { FactoryInbox } from './useFactoryInbox';
 import { InboxLoadLine } from './InboxLoadState';
-import { askWorkItemId, inWorkItemsTab, matchesRulesFilter, terminalPrompts } from './inboxModel';
+import { askWorkItemId, inWorkItemsTab, terminalPrompts } from './inboxModel';
+import { useNow } from './useNow';
+import { matchesChips } from './workItemFilters';
 
 export { InboxSidebarSection } from './InboxSidebarSection';
 export { useIgnoredEnvLines } from './EnvNotice';
@@ -55,6 +57,7 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
   const answer: AnswerAsk = (askId, body, shownChecks, branch, worktree, codexCheckouts) =>
     inbox.answer(askId, body, shownChecks, branch, worktree, codexCheckouts, { source: ANSWER_SOURCE_INBOX });
   const rulesRef = useRef<HTMLDivElement>(null);
+  const now = useNow();
   const { t } = useTranslation('factoryInbox');
   const onLaunchOutcome = useLaunchOutcome(agent => {
     if (agent.workItemId) onStarted?.(agent.workItemId, agent);
@@ -65,7 +68,7 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
     // too, under its project.
     const byProject = new Map<string, FactoryAsk[]>();
     const tab = inbox.view.tab;
-    const visible = inbox.entries.filter(entry => inWorkItemsTab(entry, tab) && (!inbox.rulesOnly || matchesRulesFilter(entry)));
+    const visible = inbox.entries.filter(entry => inWorkItemsTab(entry, tab) && matchesChips(entry, inbox.chips, now));
     const handoffs = asks.filter(ask => ask.handoff && ask.state === 'open' && visible.some(entry =>
       entry.item.id === ask.work_item_id && entry.item.project_id === ask.project_id));
     for (const ask of asks) {
@@ -83,12 +86,12 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
       return { name: agent.name, flowAgent: agent.flow_agent, workItemTitle: workItem?.item.title ?? null,
         projectLabel: projectName?.(agent.project_id) ?? null, projectId: agent.project_id };
     };
-    return <WorkItemsList inbox={inbox} notice={storeKey !== undefined && <RestoreCard key={storeKey} noticeAgent={noticeAgent} />}>
-      {storeKey !== undefined && <FactoryAskCards key={JSON.stringify([storeKey, load.snapshot?.epoch, tab, inbox.rulesOnly])} retainStarts onOpenWorkItem={inbox.showItem} asks={handoffs} onAnswer={answer}
+    return <WorkItemsList inbox={inbox} projectName={projectName} notice={storeKey !== undefined && <RestoreCard key={storeKey} noticeAgent={noticeAgent} />}>
+      {storeKey !== undefined && <FactoryAskCards key={JSON.stringify([storeKey, load.snapshot?.epoch, tab, inbox.chips])} retainStarts onOpenWorkItem={inbox.showItem} asks={handoffs} onAnswer={answer}
         workItemTitle={(id, projectId) => inbox.latest.find(entry => entry.item.id === id && entry.item.project_id === projectId)?.item.title}
         models={models} modelMeta={modelMeta} onOutcome={onLaunchOutcome}
         onOpenAgent={openFactoryAgentPage} onOpenTerminal={openFactoryAgentTerminal} />}
-      {storeKey !== undefined && !inbox.rulesOnly && (tab === 'open' || tab === 'all') && Array.from(byProject, ([projectId, coordinatorAsks]) => {
+      {storeKey !== undefined && inbox.chips.length === 0 && (tab === 'open' || tab === 'all') && Array.from(byProject, ([projectId, coordinatorAsks]) => {
         const title = projectName?.(projectId) ?? projectId;
         return <section key={projectId} aria-label={title} className="mb-3">
           <h2 className="mb-2 text-base font-semibold">{title}</h2>

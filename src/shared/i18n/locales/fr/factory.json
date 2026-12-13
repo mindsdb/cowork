@@ -767,11 +767,24 @@
       "due": "Échéance {value}",
       "dueToday": "Échéance aujourd’hui",
       "done": "Terminé {value}",
-      "failed": "Échec {value}"
+      "failed": "Échec {value}",
+      "dropped": "Abandonné {value}",
+      "combined": "Fusionné {value}"
     },
     "group": {
       "count": "{shown} / {total}",
       "countLabel": "{shown} sur {total} affichés"
+    },
+    "filter": {
+      "filter": "Filtrer",
+      "filters": "Filtres",
+      "addFilter": "Ajouter un filtre",
+      "clear": "Effacer",
+      "is": "est",
+      "isAnyOf": "est l’un de",
+      "remove": "Retirer le filtre : {property}",
+      "searchPlaceholder": "{property}…",
+      "noValues": "Aucun résultat"
     }
   },
   "stop": {

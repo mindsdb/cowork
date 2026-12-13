@@ -74,7 +74,10 @@
     "needsYou": "需要你处理",
     "inProgress": "进行中",
     "idle": "空闲",
-    "todos": "待办事项"
+    "todos": "待办事项",
+    "done": "已完成",
+    "dropped": "已放弃",
+    "combined": "已合并"
   },
   "tabs": {
     "open": "未完成",
@@ -94,7 +97,10 @@
     "added": "{day} 添加",
     "due": "截止 {date}",
     "dueToday": "今天",
-    "waitingInTerminal": "已在终端中等待 {time}"
+    "waitingInTerminal": "已在终端中等待 {time}",
+    "pr": "PR #{number}",
+    "prs": "{count} 个 PR",
+    "prsLabel": "{count, plural, other {PR {numbers}}}"
   },
   "state": {
     "needsYouFor": "需要你处理 · {time}",
@@ -293,8 +299,6 @@
     }
   },
   "rules": {
-    "filter": "规则",
-    "none": "此列表中没有待审核的规则。",
     "count": "{count, plural, other {#}} 条规则待审核",
     "heading": "{agent} 想记住 {count, plural, other {#}} 条规则",
     "context": "源自你的输入 · 不阻塞任务",
@@ -362,5 +366,35 @@
     "revertReached": "还原已更改该文件。请重试还原以完成操作。",
     "changed": "文件再次发生更改。请先查看最新更改再作答。",
     "failed": "无法保存答复。请重试。"
+  },
+  "filters": {
+    "kind": {
+      "label": "类型"
+    },
+    "step": {
+      "label": "步骤"
+    },
+    "project": {
+      "label": "项目"
+    },
+    "priority": {
+      "label": "优先级"
+    },
+    "due": {
+      "label": "截止",
+      "overdue": "已逾期",
+      "today": "今天",
+      "thisWeek": "本周",
+      "none": "无截止日期"
+    },
+    "hasPr": {
+      "label": "有 PR"
+    },
+    "rules": {
+      "label": "待审核规则"
+    },
+    "clear": "清除筛选",
+    "noMatch": "没有符合这些筛选条件的工作项。",
+    "hidden": "{count, plural, other {# 个工作项被筛选隐藏}}"
   }
 }
