@@ -1812,6 +1812,21 @@ describe('the Start box and the project’s coordinator', () => {
     expect(screen.getByText('alpha’s coordinator didn’t start.', { selector: 'h2' })).toBeVisible();
   });
 
+  it('shows one toast when Start work launches after the toast showed, as the launch starts a new draft', async () => {
+    coordinatorOn(null);
+    vi.mocked(startCoordinator).mockRejectedValue(new Error('refused'));
+    let finish!: (result: unknown) => void;
+    host.launch.mockImplementation((askId: string) => askId === 'ask12' ? new Promise(resolve => { finish = resolve; }) : Promise.resolve(success));
+    renderBox(<FactoryStartBox {...props} />);
+    await fill('Fix the flaky login test');
+    await screen.findByText(starts);
+    await userEvent.click(start());
+    await screen.findByText('alpha’s coordinator didn’t start.', { selector: 'h2' });
+    await act(async () => finish(success));
+    await waitFor(() => expect(description()).toHaveValue(''));
+    expect(screen.getAllByText('alpha’s coordinator didn’t start.', { selector: 'h2' })).toHaveLength(1);
+  });
+
   it('treats a coordinator another start began first as running', async () => {
     coordinatorOn(null);
     vi.mocked(startCoordinator).mockResolvedValue({ kind: 'running' });
