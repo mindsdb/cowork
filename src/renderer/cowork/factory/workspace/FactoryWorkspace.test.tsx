@@ -163,7 +163,7 @@ describe('FactoryWorkspace', () => {
     render(<PagesWorkspace />);
     fireEvent.click(screen.getByText('Open finding'));
     const bar = breadcrumbs()[0].parentElement!;
-    const slot = breadcrumbs()[0].nextElementSibling!;
+    const slot = breadcrumbs()[0].nextElementSibling as HTMLElement;
     expect(slot).toHaveClass('factory-workspace__view-menu');
     expect(within(slot).getByRole('button', { name: 'More on Login flake' })).toBeInTheDocument();
     expect(within(view('Login flake')).queryByRole('button', { name: /^More on/ })).toBeNull();

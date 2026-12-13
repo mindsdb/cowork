@@ -1513,7 +1513,7 @@ it.each([
   expect(await details.findByText('build-2 is mid-turn.')).toBeVisible();
 });
 
-it("opens the work item's page from its title in a Library page's byline", async () => {
+it("opens the work item's page from its title in a Library page's Properties", async () => {
   const summary: PageSummary = {
     page_id: 'p1', project_id: 'auth', project_name: 'Auth', kind: 'findings', title: 'The retry race', path: 'findings/retry-race.md',
     work_item_id: workItemUuid(12), work_item_title: 'Fix login', writer_session_id: 'start-12',
@@ -1525,13 +1525,12 @@ it("opens the work item's page from its title in a Library page's byline", async
     <LibraryPage summary={summary} listed connected onList={() => {}} onLinkedPage={() => {}} onDisplayed={() => {}}
       onMarkUnread={() => {}} markDisabled markError={null} />
   </WorkItemOpenerProvider>);
-  const title = screen.getByRole('button', { name: 'Fix login' });
-  expect(title).toHaveClass('text-accent-2', 'dark:text-cyan-300', 'hover:underline', 'focus-visible:underline');
-  expect(title).not.toHaveClass('underline');
-  expect(title).not.toHaveClass('text-inherit');
+  const properties = screen.getByRole('group', { name: 'Properties' });
+  const title = within(properties).getByRole('button', { name: 'Fix login' });
+  expect(title).toHaveClass('library-props__link');
   await userEvent.click(title);
   expect(open).toHaveBeenCalledWith(workItemUuid(12));
-  expect(screen.getByText(/Written by Start work on/)).toBeVisible();
+  expect(within(properties).getByText('Start work')).toBeVisible();
 });
 
 it("says the Inbox is loading, or failed with Retry, for a page opened before the Inbox loads", async () => {
