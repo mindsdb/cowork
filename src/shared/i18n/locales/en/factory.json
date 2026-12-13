@@ -773,7 +773,8 @@
     },
     "group": {
       "count": "{shown} / {total}",
-      "countLabel": "{shown} of {total} shown"
+      "countLabel": "{shown} of {total} shown",
+      "total": "{total, number}"
     },
     "filter": {
       "filter": "Filter",

@@ -813,7 +813,8 @@
     },
     "group": {
       "count": "{shown} / {total}",
-      "countLabel": "{total} 件中 {shown} 件を表示"
+      "countLabel": "{total} 件中 {shown} 件を表示",
+      "total": "{total, number}"
     },
     "filter": {
       "filter": "フィルタ",

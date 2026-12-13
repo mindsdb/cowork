@@ -749,7 +749,8 @@ describe('the side bar', () => {
 
   it('counts each group in its header and folds it', async () => {
     render(<Window />);
-    const header = await screen.findByRole('button', { name: /^Needs you\s*1$/ });
+    const sidebar = within(screen.getByRole('navigation', { name: 'Test sidebar' }));
+    const header = await sidebar.findByRole('button', { name: /^Needs you\s*1$/ });
     expect(header).toHaveAttribute('aria-expanded', 'true');
     await userEvent.click(header);
     expect(header).toHaveAttribute('aria-expanded', 'false');
