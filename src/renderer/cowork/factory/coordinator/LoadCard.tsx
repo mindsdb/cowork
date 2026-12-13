@@ -96,7 +96,7 @@ export function LoadCard({ rows, memory, onOpenHarness }: LoadCardProps) {
           <button type="button" className="factory-load__line" onClick={() => onOpenHarness(line.harness)}
             aria-label={t('coordinatorPage.load.openHarness', { harness: name, line: lineText(t, words) })}>
             <span className="factory-load__text" aria-hidden="true">
-              <b>{name}:</b>{' '}
+              <span className="factory-load__harness">{name}:</span>{' '}
               <span className={cn(line.running === 0 && 'factory-load__none')}><LineWords t={t} words={words} /></span>
             </span>
             <ArrowRight aria-hidden="true" size={12} />

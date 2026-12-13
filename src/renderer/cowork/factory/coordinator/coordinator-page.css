@@ -236,7 +236,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.factory-load__text b {
+/* A span, not a b: Normal Dark draws every b in the ink color. */
+.factory-load__harness {
   color: var(--accent);
   font-weight: 500;
 }
