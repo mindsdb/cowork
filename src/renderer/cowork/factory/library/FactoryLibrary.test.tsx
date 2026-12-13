@@ -1,12 +1,14 @@
 import { act, fireEvent, render as renderBare, screen, waitFor, within } from '@testing-library/react';
 import { useState, type ReactElement } from 'react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { ToastProvider } from '../../components/ui/Toast';
 import { FactoryLibrary, FactoryLibraryWindow } from './FactoryLibrary';
 import { LibraryPage, WorkItemDescription } from './LibraryPage';
 import { FactoryLibraryTab } from './FactoryLibraryTab';
 import { LibraryRequests, useLibraryRequests } from './libraryRequests';
+import { DRAW_EVERY_ROW_UP_TO, ESTIMATED_ROW_PX } from './LibraryRows';
+import { MISSING_LINES_UP_TO } from './PageFileLines';
 import { authFetch } from '../../api';
 import {
   defaultPreferences, isDeletable, libraryKinds, readCursor, type FileRestore, type PageActionRequest,
@@ -240,6 +242,9 @@ it('retains just the stream position from the Factory snapshot', async () => {
   expect(await readCursor(new AbortController().signal)).toStrictEqual({ epoch: 5, as_of_seq: 7 });
 });
 
+/* The two sentences after each watcher stop line's first. */
+const WATCH_AGAIN = " Each page is still checked when you open or save it. Remove the items you don't need and restart Cowork to watch it again.";
+
 it('shows the watcher stop for this project, keeps it in the open reader, and clears it after restart', async () => {
   const state = fixture([summary]);
   state.stopped.set('other', { entries: 12_000, largest_folder: 'plans' });
@@ -251,7 +256,8 @@ it('shows the watcher stop for this project, keeps it in the open reader, and cl
   act(() => Stream.instances[0].event('auth', 8, 'library.watcher_stopped', {
     project_id: 'auth', entries: 10_001, largest_folder: 'findings',
   }));
-  const warning = "This project's Library folders hold over 10,000 items, the most in findings/, so Cowork stopped watching them for outside edits. Each page is still checked when you open or save it. Remove the items you don't need and restart Cowork to watch them again.";
+  const warning = 'The folder findings/ holds over 10,000 items, so Cowork stopped watching it for outside edits.'
+    + WATCH_AGAIN;
   expect(await screen.findByText(warning)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: summary.title }));
   expect(await screen.findByText('Initial body')).toBeInTheDocument();
@@ -267,8 +273,23 @@ it('loads an existing watcher stop when the Library opens, even if the project h
   const state = fixture([]);
   state.stopped.set('auth', { entries: 11_000, largest_folder: 'sources' });
   render(<FactoryLibrary projects={[project]} serverOnline />);
-  expect(await screen.findByText(/the most in sources\//)).toBeInTheDocument();
+  expect(await screen.findByText(/^The folder sources\/ holds/)).toBeInTheDocument();
   expect(screen.getByText('No pages yet.')).toBeInTheDocument();
+});
+
+it.each([
+  ['a folder inside the Library folder', 'reports/2026',
+    'The folder reports/2026/ holds over 10,000 items, so Cowork stopped watching it for outside edits.'
+      + WATCH_AGAIN],
+  ['the Library folder itself', '.',
+    "This project's Library folder holds over 10,000 items, so Cowork stopped watching it for outside edits."
+      + WATCH_AGAIN],
+])('names the stopped folder when it is %s', async (_label, largestFolder, warning) => {
+  const state = fixture([]);
+  state.stopped.set('auth', { entries: 10_001, largest_folder: largestFolder });
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  expect(await screen.findByText(warning)).toBeInTheDocument();
+  expect(screen.queryByText(/\.\/ holds/)).toBeNull();
 });
 
 async function openWatchedPage(mode: string) {
@@ -1317,11 +1338,11 @@ it('shows the displayed project’s watcher status across links, stops and recon
   const view = render(<FactoryLibrary {...props} />);
   fireEvent.click(await screen.findByRole('button', { name: summary.title }));
   fireEvent.click(await screen.findByRole('button', { name: 'Other project' }));
-  expect(await screen.findByText(/the most in plan\//)).toBeInTheDocument();
-  expect(screen.queryByText(/the most in findings\//)).toBeNull();
+  expect(await screen.findByText(/^The folder plan\/ holds/)).toBeInTheDocument();
+  expect(screen.queryByText(/^The folder findings\/ holds/)).toBeNull();
 
   view.rerender(<FactoryLibrary {...props} serverOnline={false} />);
-  expect(screen.getByText(/the most in plan\//)).toBeInTheDocument();
+  expect(screen.getByText(/^The folder plan\/ holds/)).toBeInTheDocument();
   state.stopped.delete(remote.project_id);
   view.rerender(<FactoryLibrary {...props} />);
   await waitFor(() => expect(screen.queryByText(/Cowork stopped watching/)).toBeNull());
@@ -1330,9 +1351,9 @@ it('shows the displayed project’s watcher status across links, stops and recon
   act(() => Stream.instances.at(-1)!.event(remote.project_id, 8, 'library.watcher_stopped', {
     project_id: remote.project_id, ...state.stopped.get(remote.project_id),
   }));
-  expect(await screen.findByText(/the most in source\//)).toBeInTheDocument();
+  expect(await screen.findByText(/^The folder source\/ holds/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Library' }));
-  expect(await screen.findByText(/the most in findings\//)).toBeInTheDocument();
+  expect(await screen.findByText(/^The folder findings\/ holds/)).toBeInTheDocument();
 });
 
 it('shows a save to a linked page from another project while its heading is open', async () => {
@@ -1720,6 +1741,23 @@ it('shows a line under the tabs, above the list, for each missing file, with Rem
   expect(pageWrites()).toEqual([
     ['POST', '/pages/p1/file'], ['POST', '/pages/p1/file'], ['POST', '/pages/st/file'], ['DELETE', '/pages/pl'],
   ]);
+});
+
+it('counts the missing files in one line past MISSING_LINES_UP_TO pages, as when a folder of pages moves away', async () => {
+  const missingPages = (count: number) => Array.from({ length: count },
+    (_, n) => ({ ...summary, page_id: 'm' + n, title: 'Missing ' + n, file_missing: true }));
+  const state = fixture(missingPages(MISSING_LINES_UP_TO));
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  expect(await screen.findByText('Missing 0: its file is missing on disk.')).toBeInTheDocument();
+  expect(screen.getAllByRole('button', { name: /^Restore file · Missing / })).toHaveLength(MISSING_LINES_UP_TO);
+
+  state.pages = missingPages(1_234);
+  act(() => Stream.instances[0].event('auth', 8));
+  const line = await screen.findByText('1,234 pages’ files are missing on disk.');
+  expect(line.closest('[role="status"]')).not.toBeNull();
+  expect(screen.getByRole('tablist').compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.queryByText(/its file is missing on disk/)).toBeNull();
+  expect(screen.queryAllByRole('button', { name: /^Restore file|^Remove from the Library/ })).toHaveLength(0);
 });
 
 it('says why a page shows its last version read-only, and restores its file only after a confirm', async () => {
@@ -2552,4 +2590,169 @@ it('counts only unread pages on the kind tabs with unread only, and every page w
   await user.click(screen.getByRole('option', { name: 'Unread first' }));
   expect(await screen.findByRole('tab', { name: 'All 6' })).toBeInTheDocument();
   expect(screen.getByRole('tab', { name: 'Plans 1' })).toBeInTheDocument();
+});
+
+/* A page the listing found in the project's Library folder, as the boards
+   R8-List v2 and E-Project v2 draw it: no work item, no writer. */
+function folderPage(page_id: string, kind: PageKind, title: string, path: string, changes: Partial<PageSummary> = {}): PageSummary {
+  return {
+    ...summary, page_id, kind, title, path, file_origin: 'folder', work_item_id: null, work_item_title: null,
+    writer_session_id: null, writer_flow_agent: null, read_at: summary.updated_at, ...changes,
+  };
+}
+const pageRow = (pageId: string) => document.querySelector<HTMLElement>(`[data-page-id="${pageId}"]`);
+
+it('names a folder page’s file on its gray line and its date in the time column, and keeps a Cowork page’s line', async () => {
+  const now = new Date().toISOString();
+  fixture([
+    folderPage('flake', 'source', 'Login flake: the cookie parser throws', 'reports/2026-12-04-login-flake.md',
+      { updated_at: '2025-12-04T10:00:00Z' }),
+    folderPage('readme', 'readme', 'README', 'README.md', { updated_at: now }),
+    { ...summary, file_origin: 'cowork' },
+    { ...summary, page_id: 'older', title: 'Written before the field' },
+    { ...folderPage('context', 'context', 'Context', 'context.md'), file_origin: 'cowork' },
+    folderPage('trashed', 'source', 'Session store', 'design/Session store.md', {
+      trashed_at: summary.updated_at, purge_at: new Date(Date.now() + 20 * DAY).toISOString(),
+    }),
+  ]);
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  expect(await screen.findByRole('tab', { name: 'All 5' })).toBeInTheDocument();
+  const path = within(pageRow('flake')!).getByText('reports/2026-12-04-login-flake.md');
+  // The gray line holds the path alone and cuts it short rather than wrapping.
+  expect(path).toHaveClass('truncate', 'text-ink-3');
+  expect(within(pageRow('flake')!).getByText('Dec 4').closest('time')).toHaveAttribute('dateTime', '2025-12-04T10:00:00Z');
+  expect(within(pageRow('readme')!).getByText('README.md')).toHaveClass('truncate');
+  expect(within(pageRow('readme')!).queryByText(/Auth/)).toBeNull();
+  expect(within(pageRow('readme')!).getByText('today').tagName).toBe('TIME');
+  // A page Cowork wrote, or one from a sidecar that sends no origin, keeps its work item or project.
+  expect(within(pageRow('p1')!).getByText('Fix login')).toHaveClass('truncate');
+  expect(within(pageRow('p1')!).queryByText(summary.path)).toBeNull();
+  expect(within(pageRow('older')!).getByText('Fix login')).toBeInTheDocument();
+  expect(within(pageRow('context')!).getByText('Auth')).toBeInTheDocument();
+  expect(within(pageRow('context')!).queryByText('context.md')).toBeNull();
+  fireEvent.click(screen.getByRole('tab', { name: 'Sources 1' }));
+  expect(within(pageRow('flake')!).getByText('reports/2026-12-04-login-flake.md')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab', { name: 'Trash 1' }));
+  expect(within(pageRow('trashed')!).getByText('design/Session store.md')).toHaveClass('truncate');
+});
+
+/* happy-dom has no layout. This gives the Library's scroll element a 600 px
+   view and each drawn row the height the list estimates for a row it hasn't
+   measured, stacked from the top of the scroll element's content, so the list
+   draws the rows a real window would, and each window below is exact. */
+const ROW_PX = ESTIMATED_ROW_PX;
+function layOutRows() {
+  const scroller = () => document.querySelector<HTMLElement>('.overflow-y-auto');
+  const rect = Element.prototype.getBoundingClientRect;
+  const spies = [
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this === scroller() ? 600 : 0;
+    }),
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.dataset.index === undefined ? 0 : ROW_PX;
+    }),
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const index = this instanceof HTMLElement ? this.dataset.index : undefined;
+      if (index === undefined) return rect.call(this);
+      return new DOMRect(0, Number(index) * ROW_PX - (scroller()?.scrollTop ?? 0), 800, ROW_PX);
+    }),
+  ];
+  onTestFinished(() => { for (const spy of spies) spy.mockRestore(); });
+  return {
+    drawn: () => [...document.querySelectorAll<HTMLElement>('[role="tabpanel"] [data-page-id]')].map(row => row.dataset.pageId),
+    scrollTo(top: number) {
+      const element = scroller()!;
+      element.scrollTop = top;
+      fireEvent.scroll(element);
+    },
+  };
+}
+const findings = (count: number, title = (n: number) => 'Finding ' + n) =>
+  Array.from({ length: count }, (_, n) => ({ ...summary, page_id: 'f' + n, title: title(n) }));
+
+it('draws every row of a list that holds up to DRAW_EVERY_ROW_UP_TO pages, and only the rows in view of a longer one', async () => {
+  const state = fixture(findings(DRAW_EVERY_ROW_UP_TO));
+  const layout = layOutRows();
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  expect(await screen.findByRole('tab', { name: 'All 100' })).toBeInTheDocument();
+  expect(layout.drawn()).toHaveLength(DRAW_EVERY_ROW_UP_TO);
+  state.pages = findings(DRAW_EVERY_ROW_UP_TO + 1);
+  act(() => Stream.instances[0].event('auth', 8));
+  expect(await screen.findByRole('tab', { name: 'All 101' })).toBeInTheDocument();
+  // The ten rows that meet the 600 px view, and 8 rows past its bottom edge.
+  expect(layout.drawn()).toEqual(Array.from({ length: 18 }, (_, n) => 'f' + n));
+  layout.scrollTo(50 * ROW_PX);
+  // Rows 50 to 59 meet the view; 8 rows past each edge.
+  expect(layout.drawn()).toEqual(Array.from({ length: 26 }, (_, n) => 'f' + (n + 42)));
+});
+
+it('keeps focus on its row when the list grows past DRAW_EVERY_ROW_UP_TO pages', async () => {
+  const state = fixture(findings(DRAW_EVERY_ROW_UP_TO));
+  const layout = layOutRows();
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  expect(await screen.findByRole('tab', { name: 'All 100' })).toBeInTheDocument();
+  // A row near the end holds focus while the list shows its top, as after the wheel scrolls it away.
+  const focused = screen.getByRole('button', { name: 'Finding 95' });
+  act(() => focused.focus());
+  state.pages = findings(DRAW_EVERY_ROW_UP_TO + 1);
+  act(() => Stream.instances[0].event('auth', 8));
+  expect(await screen.findByRole('tab', { name: 'All 101' })).toBeInTheDocument();
+  expect(layout.drawn()).toEqual([...Array.from({ length: 18 }, (_, n) => 'f' + n), 'f95']);
+  expect(focused, 'the row stayed in the document').toBeInTheDocument();
+  expect(focused).toHaveFocus();
+});
+
+it('counts, searches, switches tabs and selects a range across rows a long list hasn’t drawn', async () => {
+  const user = userEvent.setup();
+  fixture([
+    ...findings(150, n => (n % 4 ? 'Retry needle ' : 'Finding ') + n),
+    ...Array.from({ length: 1120 }, (_, n) => folderPage('s' + n, 'source', 'Note ' + n, `archive/2025/drafts/n${n}.md`)),
+  ]);
+  const layout = layOutRows();
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  // Counts take the locale's grouping, as the boards draw them.
+  expect(await screen.findByRole('tab', { name: 'All 1,270' })).toBeInTheDocument();
+  expect(screen.getByRole('tab', { name: 'Findings 150' })).toBeInTheDocument();
+  expect(screen.getByRole('tab', { name: 'Sources 1,120' })).toBeInTheDocument();
+  expect(layout.drawn()).toHaveLength(18);
+  expect(pageRow('s1119')).toBeNull();
+
+  // Shift-click picks every page between the two rows, drawn or not, and the first row keeps focus drawn.
+  fireEvent.click(screen.getByRole('button', { name: 'Finding 0' }), { metaKey: true });
+  expect(pageRow('f0')).toHaveFocus();
+  layout.scrollTo(1270 * ROW_PX - 600);
+  expect(pageRow('f0')).not.toBeNull();
+  expect(pageRow('f60')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Note 1119' }), { shiftKey: true });
+  expect(screen.getByRole('toolbar', { name: '1,270 selected' })).toBeInTheDocument();
+
+  await user.click(screen.getByRole('tab', { name: 'Sources 1,120' }));
+  expect(screen.queryByRole('toolbar')).toBeNull();
+  // The tab keeps the scroll element's place, past the shorter tab's end, so it shows its last rows.
+  expect(layout.drawn()).toEqual(Array.from({ length: 18 }, (_, n) => 's' + (n + 1102)));
+  layout.scrollTo(0);
+  expect(layout.drawn()).toEqual(Array.from({ length: 18 }, (_, n) => 's' + n));
+  expect(within(pageRow('s0')!).getByText('archive/2025/drafts/n0.md')).toBeInTheDocument();
+
+  await user.click(screen.getByRole('tab', { name: 'All 1,270' }));
+  await user.type(screen.getByRole('textbox', { name: 'Search the Library' }), 'needle');
+  // 112 pages match, so the list still draws only the rows in view, and only matches.
+  await waitFor(() => expect(layout.drawn()[0]).toBe('f1'));
+  expect(layout.drawn()).toHaveLength(18);
+  expect(layout.drawn().every(id => Number(id!.slice(1)) % 4)).toBe(true);
+  expect(screen.getByRole('tab', { name: 'All 1,270' })).toBeInTheDocument();
+});
+
+it('draws a row the list scrolled away when focus returns to it from its page', async () => {
+  fixture(findings(300));
+  const layout = layOutRows();
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  expect(await screen.findByRole('tab', { name: 'All 300' })).toBeInTheDocument();
+  layout.scrollTo(200 * ROW_PX);
+  fireEvent.click(screen.getByRole('button', { name: 'Finding 205' }));
+  await settle();
+  expect(screen.getByRole('heading', { name: 'Finding 205' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Library' }));
+  expect(screen.getByRole('button', { name: 'Finding 205' })).toHaveFocus();
+  expect(pageRow('f0')).not.toBeNull();
 });

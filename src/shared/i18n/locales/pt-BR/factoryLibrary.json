@@ -5,7 +5,8 @@
   "emptyDescription": "Uma página aparece aqui quando um agente a escreve ou quando você adiciona uma.",
   "showAll": "Mostrar todas as páginas",
   "staleAsOf": "Reconectando… páginas atualizadas às {time}",
-  "watcherStopped": "As pastas da Biblioteca deste projeto contêm mais de {limit} itens. A pasta com mais itens é {folder}/. Por isso, o Cowork parou de monitorar edições externas nessas pastas. Cada página continua sendo verificada quando você a abre ou salva. Remova os itens de que não precisa e reinicie o Cowork para retomar o monitoramento.",
+  "watcherStopped": "A pasta {folder}/ contém mais de {limit} itens, então o Cowork parou de monitorar edições externas nela. Cada página continua sendo verificada quando você a abre ou salva. Remova os itens de que não precisa e reinicie o Cowork para retomar o monitoramento.",
+  "watcherStoppedLibraryFolder": "A pasta da biblioteca deste projeto contém mais de {limit} itens, então o Cowork parou de monitorar edições externas nela. Cada página continua sendo verificada quando você a abre ou salva. Remova os itens de que não precisa e reinicie o Cowork para retomar o monitoramento.",
   "loadError": "Não foi possível carregar a biblioteca.",
   "pageLoadError": "Não foi possível carregar esta página.",
   "retry": "Tentar novamente",
@@ -85,6 +86,7 @@
   },
   "file": {
     "missing": "{title}: o arquivo está faltando no disco.",
+    "missingCount": "{count, plural, one {O arquivo de # página está faltando no disco.} other {Os arquivos de # páginas estão faltando no disco.}}",
     "restore": "Restaurar arquivo",
     "remove": "Remover da biblioteca",
     "restoreFailed": "Não foi possível restaurar o arquivo de “{title}”.",

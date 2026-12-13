@@ -5,7 +5,8 @@
   "emptyDescription": "A page shows here when an agent writes one, or when you add one.",
   "showAll": "Show all pages",
   "staleAsOf": "Reconnecting… pages as of {time}",
-  "watcherStopped": "This project's Library folders hold over {limit} items, the most in {folder}/, so Cowork stopped watching them for outside edits. Each page is still checked when you open or save it. Remove the items you don't need and restart Cowork to watch them again.",
+  "watcherStopped": "The folder {folder}/ holds over {limit} items, so Cowork stopped watching it for outside edits. Each page is still checked when you open or save it. Remove the items you don't need and restart Cowork to watch it again.",
+  "watcherStoppedLibraryFolder": "This project's Library folder holds over {limit} items, so Cowork stopped watching it for outside edits. Each page is still checked when you open or save it. Remove the items you don't need and restart Cowork to watch it again.",
   "loadError": "Couldn’t load the Library.",
   "pageLoadError": "Couldn’t load this page.",
   "retry": "Retry",
@@ -85,6 +86,7 @@
   },
   "file": {
     "missing": "{title}: its file is missing on disk.",
+    "missingCount": "{count, plural, one {# page’s file is missing on disk.} other {# pages’ files are missing on disk.}}",
     "restore": "Restore file",
     "remove": "Remove from the Library",
     "restoreFailed": "Couldn’t restore the file of “{title}”.",

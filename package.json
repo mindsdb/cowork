@@ -136,6 +136,7 @@
     "@codemirror/view": "^6.44.2",
     "@lezer/highlight": "^1.2.5",
     "@react-keycloak/web": "^3.4.0",
+    "@tanstack/react-virtual": "^3.14.33",
     "@xterm/headless": "^5.5.0",
     "chart.js": "^4.5.1",
     "class-variance-authority": "^0.7.1",

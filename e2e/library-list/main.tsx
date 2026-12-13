@@ -3,7 +3,17 @@
    pages are the Library list boards' sample pages. `?trash=1` opens the Trash
    tab; `?theme=dark` draws the dark theme. `?stale=1` loses Cowork once the
    rows show, so the list goes stale; `?failed=1` fails every list read, and `?pageFailed=1` every page read.
-   body[data-ready] is set once the rows show, or the load error does. */
+   `?folder=1` adds the pages R8-List v2 and E-Project v2 list from the
+   project's own Library folder. `?n=<count>` lists that many generated pages
+   instead, mostly Sources from the folder, and puts 500 more in the Trash.
+   `?missing=1` marks every page from the folder as missing its file, as when
+   the folder moves away.
+   `window.listOneMorePage()` lists one more finding and tells the open
+   streams, as after an agent writes one.
+   body[data-ready] is set once the rows show, or the load error does. The
+   `library-opened` measure runs from the first render to the next frame after
+   the 20 ms check finds rows, so it reads at most one check and one frame
+   late. */
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { FactoryLibrary } from '../../src/renderer/cowork/factory/library/FactoryLibrary';
@@ -48,13 +58,60 @@ const PAGES: PageSummary[] = [
   }),
 ];
 
+/* A file the listing found in the project's Library folder: read, with no
+   work item, and dated by the file. */
+function folderPage(title: string, kind: PageKind, path: string, updated_at: string, changes: Partial<PageSummary> = {}): PageSummary {
+  return page(title, kind, null, {
+    path, updated_at, read_at: updated_at, file_origin: 'folder', file_missing: params.get('missing') === '1', ...changes,
+  });
+}
+const LONG_PATH = 'archive/2025/q4/old/drafts/' + 'a-very-long-folder-name-that-keeps-going/'.repeat(5) + 'n9.md';
+/* R8-List v2's Source rows and E-Project v2's project notes, at their boards' dates. */
+const FOLDER_PAGES: PageSummary[] = [
+  folderPage('Login flake: the cookie parser throws', 'source', 'reports/2026-12-04-login-flake.md', '2026-12-04T12:00:00Z'),
+  folderPage('Session store', 'source', 'design/Session store.md', '2026-12-02T12:00:00Z'),
+  folderPage('Note 9', 'source', LONG_PATH, '2025-11-28T12:00:00Z'),
+  folderPage('README', 'readme', 'README.md', '2026-12-03T12:00:00Z'),
+  folderPage('Log', 'log', 'log.md', TODAY),
+];
+
+/* `count` listed pages in the shares a big notes folder has: a few of
+   Cowork's own findings, plans and answers, the project notes, and Sources
+   from the folder, nested a few folders deep. Then 500 Sources in the Trash. */
+function generatedPages(count: number): PageSummary[] {
+  const notes = [['README', 'readme'], ['Context', 'context'], ['State', 'state'], ['Log', 'log']] as const;
+  const rows: PageSummary[] = notes.map(([title, kind]) => folderPage(title, kind, title.toLowerCase() + '.md', MONDAY));
+  for (let n = 0; rows.length < count; n += 1) {
+    if (n % 50 === 0) rows.push(page('Finding ' + n, 'findings', SYNC));
+    else if (n % 50 === 1) rows.push(page('Plan ' + n, 'plan', SYNC, { read_at: TODAY }));
+    else if (n % 50 === 2) rows.push(page('Answer ' + n, 'answer', [3, 'A question'], { asked: 'Question ' + n + '?', read_at: TODAY }));
+    else rows.push(folderPage('Note ' + n, 'source', `archive/${2020 + n % 6}/q${1 + n % 4}/drafts/n${n}.md`, MONDAY));
+  }
+  for (let n = 0; n < 500; n += 1) {
+    rows.push(folderPage('Trashed note ' + n, 'source', `old/t${n}.md`, MONDAY, {
+      trashed_at: MONDAY, purge_at: new Date(Date.now() + 25 * 24 * 60 * 60 * 1000).toISOString(),
+    }));
+  }
+  return rows;
+}
+const generated = Number(params.get('n'));
+/* With the folder, its README and Log stand in for Cowork's project notes. */
+const LISTED = generated > 0 ? generatedPages(generated)
+  : params.get('folder') === '1' ? [...PAGES.filter(row => row.kind !== 'readme' && row.kind !== 'context'), ...FOLDER_PAGES]
+  : PAGES;
+
 /* The stream opens and stays quiet, as a live sidecar's does between writes. */
+const streams = new Set<QuietStream>();
 class QuietStream extends EventTarget {
   onopen?: () => void;
-  constructor() { super(); window.setTimeout(() => this.onopen?.(), 0); }
-  close() {}
+  constructor() { super(); streams.add(this); window.setTimeout(() => this.onopen?.(), 0); }
+  close() { streams.delete(this); }
 }
 (window as unknown as { EventSource: unknown }).EventSource = QuietStream;
+(window as unknown as { listOneMorePage: () => void }).listOneMorePage = () => {
+  LISTED.push(page('A new finding', 'findings', SYNC));
+  for (const stream of streams) stream.dispatchEvent(new Event('factory-state-changed'));
+};
 const realFetch = window.fetch.bind(window);
 /* Picks persist for the page's life, as the sidecar keeps them per user. */
 const preferences = { ...defaultPreferences };
@@ -69,7 +126,7 @@ window.fetch = async (input, init) => {
   if (url.pathname.endsWith('/pages')) {
     if (params.get('failed') === '1') return Response.json({}, { status: 503 });
     const trashed = url.searchParams.get('include_trashed') === 'true';
-    return Response.json({ pages: PAGES.filter(row => trashed || !row.trashed_at) });
+    return Response.json({ pages: LISTED.filter(row => trashed || !row.trashed_at) });
   }
   if (params.get('pageFailed') === '1' && /\/pages\/[^/]+$/.test(url.pathname)) return Response.json({}, { status: 503 });
   return Response.json({}, { status: 404 });
@@ -85,6 +142,7 @@ function Ready({ onRows }: { onRows: () => void }) {
       }
       if (!document.querySelector('[data-page-id]')) return;
       window.clearInterval(check);
+      requestAnimationFrame(() => performance.measure('library-opened', 'library-open'));
       onRows();
       if (params.get('trash') === '1') {
         [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find(tab => tab.textContent?.startsWith('Trash'))?.click();
@@ -105,4 +163,5 @@ function Harness() {
   </ToastProvider>;
 }
 
+performance.mark('library-open');
 createRoot(document.getElementById('root')!).render(<Harness />);

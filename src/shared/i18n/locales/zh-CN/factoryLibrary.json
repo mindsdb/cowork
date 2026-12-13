@@ -5,7 +5,8 @@
   "emptyDescription": "当智能体撰写页面或你添加页面时，页面会显示在这里。",
   "showAll": "显示所有页面",
   "staleAsOf": "正在重新连接… 页面截至 {time}",
-  "watcherStopped": "此项目的资料库文件夹共有超过 {limit} 个项目，其中 {folder}/ 中的项目最多，因此 Cowork 已停止监视这些文件夹中的外部编辑。打开或保存页面时，Cowork 仍会检查该页面。请移除不需要的项目并重启 Cowork，以恢复监视。",
+  "watcherStopped": "文件夹 {folder}/ 中有超过 {limit} 个项目，因此 Cowork 已停止监视其中的外部编辑。打开或保存页面时，Cowork 仍会检查该页面。请移除不需要的项目并重启 Cowork，以恢复监视。",
+  "watcherStoppedLibraryFolder": "此项目的资料库文件夹中有超过 {limit} 个项目，因此 Cowork 已停止监视其中的外部编辑。打开或保存页面时，Cowork 仍会检查该页面。请移除不需要的项目并重启 Cowork，以恢复监视。",
   "loadError": "无法加载资料库。",
   "pageLoadError": "无法加载此页面。",
   "retry": "重试",
@@ -85,6 +86,7 @@
   },
   "file": {
     "missing": "{title}：磁盘上缺少它的文件。",
+    "missingCount": "{count, plural, other {磁盘上缺少 # 个页面的文件。}}",
     "restore": "还原文件",
     "remove": "从资料库中移除",
     "restoreFailed": "无法还原“{title}”的文件。",

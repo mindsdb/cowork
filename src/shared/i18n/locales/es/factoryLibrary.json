@@ -5,7 +5,8 @@
   "emptyDescription": "Aquí aparecerá una página cuando un agente la escriba o cuando añadas una.",
   "showAll": "Mostrar todas las páginas",
   "staleAsOf": "Reconectando… páginas a las {time}",
-  "watcherStopped": "Las carpetas de la Biblioteca de este proyecto contienen más de {limit} elementos. La que más tiene es {folder}/, por lo que Cowork ha dejado de vigilar estas carpetas en busca de cambios externos. Cada página se sigue comprobando al abrirla o guardarla. Elimina los elementos que no necesites y reinicia Cowork para que vuelva a vigilar las carpetas.",
+  "watcherStopped": "La carpeta {folder}/ contiene más de {limit} elementos, por lo que Cowork ha dejado de vigilarla en busca de cambios externos. Cada página se sigue comprobando al abrirla o guardarla. Elimina los elementos que no necesites y reinicia Cowork para que vuelva a vigilarla.",
+  "watcherStoppedLibraryFolder": "La carpeta de la biblioteca de este proyecto contiene más de {limit} elementos, por lo que Cowork ha dejado de vigilarla en busca de cambios externos. Cada página se sigue comprobando al abrirla o guardarla. Elimina los elementos que no necesites y reinicia Cowork para que vuelva a vigilarla.",
   "loadError": "No se ha podido cargar la biblioteca.",
   "pageLoadError": "No se ha podido cargar esta página.",
   "retry": "Reintentar",
@@ -85,6 +86,7 @@
   },
   "file": {
     "missing": "{title}: falta su archivo en el disco.",
+    "missingCount": "{count, plural, one {Falta en el disco el archivo de # página.} other {Faltan en el disco los archivos de # páginas.}}",
     "restore": "Restaurar archivo",
     "remove": "Quitar de la biblioteca",
     "restoreFailed": "No se ha podido restaurar el archivo de «{title}».",

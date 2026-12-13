@@ -5,7 +5,8 @@
   "emptyDescription": "Hier erscheint eine Seite, wenn ein Agent sie schreibt oder Sie eine hinzufügen.",
   "showAll": "Alle Seiten anzeigen",
   "staleAsOf": "Verbindung wird wiederhergestellt… Seiten mit Stand {time}",
-  "watcherStopped": "Die Bibliotheksordner dieses Projekts enthalten über {limit} Einträge, die meisten davon in {folder}/. Deshalb überwacht Cowork sie nicht mehr auf externe Änderungen. Jede Seite wird beim Öffnen und Speichern weiterhin geprüft. Entfernen Sie nicht benötigte Einträge und starten Sie Cowork neu, um die Überwachung fortzusetzen.",
+  "watcherStopped": "Der Ordner {folder}/ enthält über {limit} Einträge, deshalb überwacht Cowork ihn nicht mehr auf externe Änderungen. Jede Seite wird beim Öffnen und Speichern weiterhin geprüft. Entfernen Sie nicht benötigte Einträge und starten Sie Cowork neu, um die Überwachung fortzusetzen.",
+  "watcherStoppedLibraryFolder": "Der Bibliotheksordner dieses Projekts enthält über {limit} Einträge, deshalb überwacht Cowork ihn nicht mehr auf externe Änderungen. Jede Seite wird beim Öffnen und Speichern weiterhin geprüft. Entfernen Sie nicht benötigte Einträge und starten Sie Cowork neu, um die Überwachung fortzusetzen.",
   "loadError": "Die Bibliothek konnte nicht geladen werden.",
   "pageLoadError": "Diese Seite konnte nicht geladen werden.",
   "retry": "Erneut versuchen",
@@ -85,6 +86,7 @@
   },
   "file": {
     "missing": "{title}: Die zugehörige Datei fehlt auf dem Datenträger.",
+    "missingCount": "{count, plural, one {Die Datei von # Seite fehlt auf dem Datenträger.} other {Die Dateien von # Seiten fehlen auf dem Datenträger.}}",
     "restore": "Datei wiederherstellen",
     "remove": "Aus der Bibliothek entfernen",
     "restoreFailed": "Die Datei von „{title}“ konnte nicht wiederhergestellt werden.",

@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
-import { CollectionState, FilterRow, ListGroup, ListItem, PageHeader, SearchInput } from '../../components/collection';
+import { CollectionState, FilterRow, ListItem, PageHeader, SearchInput } from '../../components/collection';
 import Ico from '../../components/Icons';
 import OverflowMenu from '../../components/OverflowMenu';
 import Badge from '../../components/ui/Badge';
@@ -28,14 +28,15 @@ import { shortWorkItemId } from '../../../../shared/factory-worktree';
 import { LoadError } from './LoadError';
 import { StaleBar } from '../StaleBar';
 import {
-  FileRestoreLine, MissingFileLine, showsFileOutcome, useFileRestore, useFocusFallback, type FileRestoreOutcome,
-  WatcherStoppedNotice,
+  FileRestoreLine, MISSING_LINES_UP_TO, MissingFileLine, MissingFilesLine, showsFileOutcome, useFileRestore, useFocusFallback,
+  type FileRestoreOutcome, WatcherStoppedNotice,
 } from './PageFileLines';
 import { pruneDrafts } from './pageDraft';
 import { updatePageItems } from './updatePageAction';
 import { useLibraryMarks, useLibraryPreferences, useLibrarySearch } from './useLibraryView';
 import { useLibraryRequests, type LibraryRequests } from './libraryRequests';
 import { useLibraryPages, type Placement } from './useLibraryPages';
+import { LibraryRows, type LibraryRowsHandle } from './LibraryRows';
 
 interface LibraryProps {
   projects: PaneProject[];
@@ -137,6 +138,51 @@ function dayLabel(timestamp: string): string {
   return date.toLocaleDateString(locale, { month: 'short', day: 'numeric' });
 }
 
+/* A page the listing found in the project's Library folder names its file
+   where a row names its work item. */
+function folderPath(page: PageSummary): string | null {
+  return page.file_origin === 'folder' ? page.path : null;
+}
+
+/* A tab's count in the locale's digits and grouping: "4,507". */
+function countLabel(count: number): string {
+  return count.toLocaleString(currentLocale());
+}
+
+/* How many of the pages each kind tab holds, in one pass. */
+function countByGroup(pages: readonly PageSummary[]): Record<LibraryGroup, number> {
+  const counts: Record<LibraryGroup, number> = { findings: 0, plans: 0, answers: 0, projectNotes: 0, sources: 0 };
+  for (const page of pages) {
+    const group = pageGroup(page.kind);
+    if (group) counts[group] += 1;
+  }
+  return counts;
+}
+
+/* The work items the list's pages belong to, each with the title its pages
+   carry for it, or null for none. */
+function workItemTitles(pages: readonly PageSummary[]): ReadonlyMap<string, string | null> {
+  const titles = new Map<string, string | null>();
+  for (const page of pages) {
+    if (page.work_item_id) titles.set(page.work_item_id, page.work_item_title);
+  }
+  return titles;
+}
+
+/* No rows to select, the same array on every render. */
+const NO_PAGE_IDS: string[] = [];
+
+/* Focuses a listed page's row, drawing it first when the list has scrolled it
+   away, or the heading when the list doesn't show the page. */
+function focusRow(rows: LibraryRowsHandle | null, list: HTMLElement | null, pageId: string) {
+  const shown = rows?.reveal(pageId, row => {
+    const opener = row?.querySelector<HTMLButtonElement>('[data-item-activator]');
+    if (opener) opener.focus();
+    else focusLibraryHeading(list);
+  });
+  if (!shown) focusLibraryHeading(list);
+}
+
 /** A list update may remove a target or replace its reminder while the picker is open. */
 function currentReminderTargets(original: readonly PageSummary[], candidates: readonly PageSummary[]) {
   const current = new Map(candidates.map(page => [page.page_id, page]));
@@ -226,27 +272,28 @@ interface TrashListProps {
   serverOnline: boolean;
   moving: ReadonlySet<string>;
   onRestore: (page: PageSummary) => void;
+  scroller: HTMLElement | null;
 }
 
 /* The pages in the Trash, the newest move first, each with its days left and
    Restore. A row doesn't open its page: the sidecar answers 404 for a page in
    the Trash. */
-function TrashList({ pages, loading, serverOnline, moving, onRestore }: TrashListProps) {
+function TrashList({ pages, loading, serverOnline, moving, onRestore, scroller }: TrashListProps) {
   const { t } = useTranslation('factoryLibrary');
   const now = useNow();
-  const newestFirst = [...pages].sort((a, b) => trashedTime(b) - trashedTime(a));
+  const newestFirst = useMemo(() => [...pages].sort((a, b) => trashedTime(b) - trashedTime(a)), [pages]);
   return <CollectionState loading={loading} skeleton="group" total={pages.length} shown={pages.length}
     empty={{ title: t('trash.emptyTitle'), description: t('trash.emptyDescription'), icon: Ico.trash(20) }}>
-    <ListGroup aria-label={t('trash.tab')}>{newestFirst.map(page => {
+    <LibraryRows aria-label={t('trash.tab')} pages={newestFirst} scroller={scroller} renderRow={(page, row) => {
       const days = trashDaysLeft(page.purge_at, now);
       const group = pageGroup(page.kind);
-      return <ListItem key={page.page_id} data-page-id={page.page_id} leading={Ico.doc(16)} title={page.title}
-        badges={group && <KindBadge group={group} />} description={pageWorkItemLabel(page)}
+      return <ListItem key={page.page_id} {...row} leading={Ico.doc(16)} title={page.title}
+        badges={group && <KindBadge group={group} />} description={folderPath(page) ?? pageWorkItemLabel(page)}
         meta={days !== null && <span>{t('trash.daysLeft', { count: days })}</span>}
         actions={<Button variant="subtle" size="sm" disabled={!serverOnline || moving.has(page.page_id)}
           aria-label={t('trash.restore') + ' · ' + page.title} onClick={() => onRestore(page)}>
           {t('trash.restore')}</Button>} />;
-    })}</ListGroup>
+    }} />
   </CollectionState>;
 }
 
@@ -274,6 +321,10 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
   }[]>([]);
   const [linked, setLinked] = useState<{ detail: PageDetail; listRead?: number; fileRead?: number; epoch?: number } | null>(null);
   const list = useRef<HTMLElement>(null);
+  /* The element that scrolls the list, as state, so the list draws its rows
+     in the same frame as the element mounts. */
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+  const rows = useRef<LibraryRowsHandle>(null);
   const searchField = useRef<HTMLInputElement>(null);
   const focusedRow = useFocusFallback(() => focusLibraryHeading(list.current));
   const returnFocusId = useRef<string | null>(null);
@@ -300,18 +351,25 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
     pages: readonly PageSummary[]; anchor: HTMLElement | null; epoch?: number; source: 'page' | 'selection' | 'retry';
   } | null>(null);
   const listPages = waitingView ? waiting : pages;
-  /* The kind tabs count what the read-state pick lets into the list; the Trash tab counts the whole Trash. */
-  const countedPages = searchPicks.unread_only ? listPages.filter(page => !page.read_at) : listPages;
-  const visible = listPages.filter(page =>
+  const unreadShown = searchPicks.unread_only;
+  const searchIds = search.ids;
+  /* The kind tabs count what the read-state pick lets into the list; the
+     Trash tab counts the whole Trash. Each list below changes only with its
+     inputs, so a tab switch filters the pages once and counts nothing again. */
+  const countedPages = useMemo(() => unreadShown ? listPages.filter(page => !page.read_at) : listPages, [listPages, unreadShown]);
+  const tabCounts = useMemo(() => countByGroup(countedPages), [countedPages]);
+  const visible = useMemo(() => listPages.filter(page =>
     (filter === 'all' || pageGroup(page.kind) === filter)
     && (!itemId || page.work_item_id === itemId)
-    && (!searchPicks.unread_only || !page.read_at)
-    && (!searchText || search.ids?.has(page.page_id))
+    && (!unreadShown || !page.read_at)
+    && (!searchText || searchIds?.has(page.page_id))
   ).sort((a, b) => waitingView
     ? Date.parse(a.remind_later!.until) - Date.parse(b.remind_later!.until)
-    : Number(Boolean(a.read_at)) - Number(Boolean(b.read_at)));
-  const selection = usePageSelection(trashOpen ? [] : visible.map(page => page.page_id), epoch);
-  const selectedPages = visible.filter(page => selection.selected.has(page.page_id));
+    : Number(Boolean(a.read_at)) - Number(Boolean(b.read_at))), [listPages, filter, itemId, unreadShown, searchText, searchIds, waitingView]);
+  const visibleIds = useMemo(() => visible.map(page => page.page_id), [visible]);
+  const listedItemTitles = useMemo(() => workItemTitles(listPages), [listPages]);
+  const selection = usePageSelection(trashOpen ? NO_PAGE_IDS : visibleIds, epoch);
+  const selectedPages = useMemo(() => visible.filter(page => selection.selected.has(page.page_id)), [visible, selection.selected]);
   function triggerFor(page: PageSummary) {
     return list.current?.querySelector<HTMLButtonElement>(`[data-page-id="${CSS.escape(page.page_id)}"] [data-page-menu] button`) ?? null;
   }
@@ -391,9 +449,7 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
   if (location && !selected) setHistory([]);
   useLayoutEffect(() => {
     if (selected || returnFocusId.current === null) return;
-    const opener = list.current?.querySelector<HTMLButtonElement>(`[data-page-id="${CSS.escape(returnFocusId.current)}"] [data-item-activator]`);
-    if (opener) opener.focus();
-    else focusLibraryHeading(list.current);
+    focusRow(rows.current, list.current, returnFocusId.current);
     returnFocusId.current = null;
   }, [selected]);
   useLayoutEffect(() => {
@@ -404,9 +460,7 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
       if (document.activeElement === document.body) focusLibraryHeading(list.current);
       return;
     }
-    const row = target.to === 'row'
-      ? list.current?.querySelector<HTMLButtonElement>(`[data-page-id="${CSS.escape(target.pageId)}"] [data-item-activator]`) : null;
-    if (row) row.focus();
+    if (target.to === 'row') focusRow(rows.current, list.current, target.pageId);
     else focusLibraryHeading(list.current);
   }, [pages]);
   function markUnread(page: PageSummary) {
@@ -572,20 +626,21 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
     page={page} outcome={outcome} canRetry={serverOnline && !files.busy.has(page.page_id)}
     onRetry={restoreListedFile}
     onDismiss={() => { focusLibraryHeading(list.current); files.dismiss(page.page_id); }} />);
-  const missingFiles = missing.map(page => <MissingFileLine key={page.page_id}
-    title={page.title} named restoreDisabled={!serverOnline || files.busy.has(page.page_id)}
-    onRestoreFile={() => restoreListedFile(page)}
-    onRemove={isDeletable(page.kind) ? () => movePageFromList(page, 'trashed') : undefined}
-    removeDisabled={!serverOnline || moving.has(page.page_id)} />);
-  const itemTitles = new Map<string, string | null>();
-  for (const page of listPages) {
-    if (page.work_item_id) itemTitles.set(page.work_item_id, page.work_item_title);
-  }
+  /* Past MISSING_LINES_UP_TO, as when a folder of pages moves away, one line
+     counts the missing files, so the list doesn't draw a line, two buttons
+     and a scroll past them for each of thousands of pages. */
+  const missingFiles = missing.length > MISSING_LINES_UP_TO ? [<MissingFilesLine key="count" count={missing.length} />]
+    : missing.map(page => <MissingFileLine key={page.page_id}
+      title={page.title} named restoreDisabled={!serverOnline || files.busy.has(page.page_id)}
+      onRestoreFile={() => restoreListedFile(page)}
+      onRemove={isDeletable(page.kind) ? () => movePageFromList(page, 'trashed') : undefined}
+      removeDisabled={!serverOnline || moving.has(page.page_id)} />);
+  let itemTitles = listedItemTitles;
   /* The saved pick is always an option, so the closed selector names it by its
      short ID while no loaded page gives it a title, never by its full ID. */
   if (itemId && !itemTitles.has(itemId)) {
     const picked = listing.find(page => page.work_item_id === itemId) ?? trash.find(page => page.work_item_id === itemId);
-    itemTitles.set(itemId, picked?.work_item_title ?? null);
+    itemTitles = new Map(itemTitles).set(itemId, picked?.work_item_title ?? null);
   }
   const items = workItemOptionLabels(itemTitles);
   const options = [{ value: allWorkItems, label: t('allWorkItems') },
@@ -647,7 +702,7 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
       }
     }}>
     {pickerMenu}
-    <div className={'min-h-0 flex-1 overflow-y-auto ' + (selectedPages.length ? 'pb-24' : 'pb-9')}>
+    <div ref={setScroller} className={'min-h-0 flex-1 overflow-y-auto ' + (selectedPages.length ? 'pb-24' : 'pb-9')}>
     <PageHeader title={t('title')} actions={<div className="flex items-center gap-2">{projectSelector}{addToLibrary}</div>} />
     <FilterRow
       search={<SearchInput value={query} onChange={value => { selection.clear(); setQuery(value); }} placeholder={t('search')} inputRef={searchField} shortcut={trashOpen ? null : '/'}
@@ -676,11 +731,11 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
         time: new Date(loadedAt).toLocaleTimeString(currentLocale(), { hour: 'numeric', minute: '2-digit' }) })}</StaleBar>}
       <Tabs value={shownTab} onValueChange={showTab}>
         <TabList aria-label={t('title')} className="overflow-x-auto">
-          <Tab value="all" disabled={kindTabDisabled('all')}>{t('kinds.all')} {countedPages.length}</Tab>
+          <Tab value="all" disabled={kindTabDisabled('all')}>{t('kinds.all')} {countLabel(countedPages.length)}</Tab>
           {groups.map(group => <Tab key={group} value={group} disabled={kindTabDisabled(group)}>
-            {t('kinds.' + group)} {countedPages.filter(page => pageGroup(page.kind) === group).length}
+            {t('kinds.' + group)} {countLabel(tabCounts[group])}
           </Tab>)}
-          <Tab value="trash">{t('trash.tab')} {trash.length}</Tab>
+          <Tab value="trash">{t('trash.tab')} {countLabel(trash.length)}</Tab>
         </TabList>
         <TabPanel key={shownTab} value={shownTab}>
           {/* As the canvas draws it: under the tabs, right above the list it names a page of. */}
@@ -688,7 +743,7 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
           {/* ST-Lists fades the rows under the stale bar until Cowork reconnects. */}
           <div className={stale ? 'opacity-[.55]' : undefined}>
           {trashOpen ? (error ? <LoadError retry={serverOnline ? retry : undefined} />
-            : <TrashList pages={trash} loading={loading} serverOnline={serverOnline} moving={moving}
+            : <TrashList pages={trash} loading={loading} serverOnline={serverOnline} moving={moving} scroller={scroller}
               onRestore={page => movePageFromList(page, 'listed')} />)
           : error || search.error ? <LoadError retry={serverOnline ? (error ? retry : search.retry) : undefined} /> : <CollectionState
             loading={loading || search.loading || Boolean(projectId && serverOnline && !prefs.ready && !prefs.error)} skeleton="group"
@@ -698,7 +753,8 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
                 action: { label: t('reminders.view'), onClick: () => setWaitingOpen(true) } }
               : { title: t('emptyTitle'), description: t('emptyDescription'), icon: Ico.doc(20) }}
             noMatchTitle={noMatch} onClear={showAllPages} clearLabel={t('showAll')}>
-            <ListGroup aria-label={t('title')} onMouseDownCapture={selection.rememberAnchor}>{visible.map(page => {
+            <LibraryRows ref={rows} aria-label={t('title')} onMouseDownCapture={selection.rememberAnchor} pages={visible}
+              scroller={scroller} renderRow={(page, row) => {
               const group = pageGroup(page.kind)!;
               const role = page.writer_flow_agent && t('writers.' + page.writer_flow_agent);
               const answerer = role || page.writer_name || page.writer_session_id;
@@ -706,7 +762,7 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
               const item = pageWorkItemLabel(page);
               const answeredAt = page.answered_at === undefined ? page.updated_at : page.answered_at;
               const day = answeredAt && new Date(answeredAt).toLocaleDateString(currentLocale(), { weekday: 'short' });
-              const metadata = [projectContext, item].filter(Boolean).join(' · ');
+              const metadata = folderPath(page) ?? [projectContext, item].filter(Boolean).join(' · ');
               const deletable = isDeletable(page.kind);
               const updates = updatePageItems(page, t);
               const writeDisabled = !serverOnline || moving.has(page.page_id) || actions.busy;
@@ -723,7 +779,7 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
                   onClick: () => movePageFromList(page, 'trashed'),
                 }] : [],
               ];
-              return <ListItem key={page.page_id} data-page-id={page.page_id} tabIndex={-1}
+              return <ListItem key={page.page_id} {...row} tabIndex={-1}
                 select={{ checked: selection.selected.has(page.page_id), label: t('bulk.select', { title: page.title }),
                   onChange: () => selection.toggle(page.page_id) }}
                 selected={selection.selected.has(page.page_id)} onClickCapture={event => selection.click(event, page.page_id)}
@@ -746,7 +802,7 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
                       .toLocaleString(currentLocale(), { dateStyle: 'medium', timeStyle: 'short' }) })}</time>
                   : <time dateTime={page.updated_at}>{dayLabel(page.updated_at)}</time>}
                 onActivate={() => openPage(page)} />;
-            })}</ListGroup>
+            }} />
           </CollectionState>}
           </div>
         </TabPanel>

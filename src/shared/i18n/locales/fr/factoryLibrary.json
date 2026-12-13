@@ -5,7 +5,8 @@
   "emptyDescription": "Une page apparaît ici lorsqu’un agent la rédige ou que vous en ajoutez une.",
   "showAll": "Afficher toutes les pages",
   "staleAsOf": "Reconnexion… pages à jour à {time}",
-  "watcherStopped": "Les dossiers de la Bibliothèque de ce projet contiennent plus de {limit} éléments. Le dossier {folder}/ en contient le plus. Cowork a donc cessé de surveiller les modifications externes dans ces dossiers. Chaque page est toujours vérifiée à l’ouverture et à l’enregistrement. Supprimez les éléments inutiles et redémarrez Cowork pour reprendre la surveillance.",
+  "watcherStopped": "Le dossier {folder}/ contient plus de {limit} éléments, Cowork a donc cessé d’y surveiller les modifications externes. Chaque page est toujours vérifiée à l’ouverture et à l’enregistrement. Supprimez les éléments inutiles et redémarrez Cowork pour reprendre la surveillance.",
+  "watcherStoppedLibraryFolder": "Le dossier de la bibliothèque de ce projet contient plus de {limit} éléments, Cowork a donc cessé d’y surveiller les modifications externes. Chaque page est toujours vérifiée à l’ouverture et à l’enregistrement. Supprimez les éléments inutiles et redémarrez Cowork pour reprendre la surveillance.",
   "loadError": "Impossible de charger la bibliothèque.",
   "pageLoadError": "Impossible de charger cette page.",
   "retry": "Réessayer",
@@ -85,6 +86,7 @@
   },
   "file": {
     "missing": "{title} : son fichier est introuvable sur le disque.",
+    "missingCount": "{count, plural, one {Le fichier de # page est introuvable sur le disque.} other {Les fichiers de # pages sont introuvables sur le disque.}}",
     "restore": "Restaurer le fichier",
     "remove": "Retirer de la bibliothèque",
     "restoreFailed": "Impossible de restaurer le fichier de « {title} ».",
