@@ -67,8 +67,8 @@ describe('DenseRow', () => {
   it('puts the action before the time and the trailing parts after it', () => {
     const { container } = render(<DenseRow state="needs_you" name="Start work" time="2 min"
       action={<button type="button">Open Terminal</button>} trailing={<span data-testid="menu" />} />);
-    const row = container.firstElementChild as HTMLElement;
-    const parts = [...row.children].map(child => child.className || (child as HTMLElement).dataset.testid);
+    const line = container.querySelector('.factory-row__line') as HTMLElement;
+    const parts = [...line.children].map(child => child.className || (child as HTMLElement).dataset.testid);
     expect(parts.slice(-3)).toEqual(['factory-row__action', 'factory-row__time', 'menu']);
   });
 
