@@ -245,9 +245,9 @@ function DeleteConfirm({ page, onCancel, onDelete }: DeleteConfirmProps) {
   return <Modal open onClose={onCancel} size="sm" width="min(480px, 92vw)" labelledBy={titleId}>
     <ModalHeader id={titleId} title={t('archived.deleteTitle')} onClose={onCancel} />
     <ModalBody>
-      <div className="grid gap-2">
-        <p className="m-0 truncate font-body text-sm font-semibold text-ink">{page.title}</p>
-        <p className="m-0 font-body text-sm text-ink-2">{t(DELETE_BODIES[DELETE_SCOPE])}</p>
+      <div className="grid gap-[10px]">
+        <p className="m-0 truncate font-body font-semibold text-ink">{page.title}</p>
+        <p className="m-0 font-body text-ink-2">{t(DELETE_BODIES[DELETE_SCOPE])}</p>
       </div>
     </ModalBody>
     <ModalFooter>
@@ -275,7 +275,7 @@ function LibraryGroups({ groups: shown, bar, row, onMouseDownCapture }: LibraryG
   const { t } = useTranslation('factoryLibrary');
   const folds = useGroupFolds<string>();
   const ids = useId();
-  return <div role="presentation" className="flex min-w-0 flex-col" onMouseDownCapture={onMouseDownCapture}>
+  return <div role="presentation" className="factory-library__groups flex min-w-0 flex-col" onMouseDownCapture={onMouseDownCapture}>
     {shown.map(group => {
       const folded = folds.isFolded(group.key);
       const region = `${ids}-${group.key}`;
@@ -848,6 +848,7 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
   </>;
   // The page's shortcuts bubble here from the rows and controls; the section has no name, so it adds no landmark.
   return <section ref={list} role="presentation" className="factory-library relative flex h-full min-h-0 w-full min-w-0 flex-1 flex-col"
+    data-selecting={selectedPages.length > 0 || undefined}
     onFocusCapture={event => {
       focusedRow.current = event.target.closest('[data-page-id]');
     }}

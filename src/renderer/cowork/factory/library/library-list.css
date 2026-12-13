@@ -2,6 +2,11 @@
    the dense rows from the Factory parts (parts.css), on the main column's
    22px edge. */
 
+/* The pills row's controls sit 6px apart, as the pills do. */
+.factory-library .factory-pills-row__actions {
+  gap: 6px;
+}
+
 /* The thin line between the display button and the project picker and
    "Add to the Library", at the pills row's right end. */
 .factory-library__divider {
@@ -44,6 +49,18 @@
   z-index: 1;
   display: inline-flex;
   transform: translateY(-50%);
+}
+/* The checkbox and the row's "⋯" show while the row is pointed at, holds
+   focus or is selected, while its menu is open, and, for the checkboxes,
+   while any row is selected. Opacity keeps both in the tab order. */
+.factory-library-row__select,
+.factory-library-row [data-page-menu] {
+  opacity: 0;
+}
+.factory-library-row:is(:hover, :focus-within, [data-selected]) :is(.factory-library-row__select, [data-page-menu]),
+.factory-library[data-selecting] .factory-library-row__select,
+.factory-library-row [data-page-menu]:has([aria-expanded="true"]) {
+  opacity: 1;
 }
 .factory-library-row__unread {
   display: inline-flex;
@@ -110,4 +127,21 @@
 /* One chip column, so every row's kind chip starts at the same x. */
 .factory-library-row .factory-row__chips {
   width: 132px;
+}
+/* The time column: a time's 12px muted ink. */
+.factory-library-row .factory-row__time {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+/* The list's top and bottom lines: the first group bar draws a line under
+   the pills row, and the list's last row a line under itself, in the line
+   between rows. */
+.factory-library__groups > section:first-child > .factory-group-bar {
+  border-top: 1px solid var(--line);
+}
+.factory-library__groups > section:last-child .factory-library-row:last-child {
+  border-bottom: 1px solid var(--line);
+}
+body[data-theme="dark"] .factory-library__groups > section:last-child .factory-library-row:last-child {
+  border-bottom-color: var(--surface-2);
 }

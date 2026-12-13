@@ -2237,6 +2237,19 @@ it('reports zero moves when the whole selection consists of protected pages', as
   expect(screen.getByRole('button', { name: 'Project state' })).toBeInTheDocument();
 });
 
+it('marks the list while a row is selected, so every row shows its checkbox', async () => {
+  const user = userEvent.setup();
+  servePageActions(fixture([summary]));
+  const { container } = render(<FactoryLibrary projects={[project]} serverOnline />);
+  const box = await screen.findByRole('checkbox', { name: `Select ${summary.title}` });
+  const list = container.querySelector('.factory-library')!;
+  expect(list).not.toHaveAttribute('data-selecting');
+  await user.click(box);
+  expect(list).toHaveAttribute('data-selecting');
+  await user.click(box);
+  expect(list).not.toHaveAttribute('data-selecting');
+});
+
 it('reminds only the still-selected pages when an open picker receives a list update', async () => {
   const user = userEvent.setup();
   const state = fixture([summary, { ...summary, page_id: 'two', title: 'Second' }]);
