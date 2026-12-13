@@ -21,8 +21,8 @@
  *
  * The coordinator's row is one line in the coordinator's group: "Coordinator",
  * its project, its harness and model, its effort meter, "open 2 h 40 min" in
- * words, its state and Open, which shows its page. It sits in the warning
- * tone's box while it needs the user.
+ * words, its state and Open, which shows its page. Its dot shows its state,
+ * and it draws no box, as R9-Agents-Linear-v5 draws it.
  */
 import { useId, type MouseEvent, type ReactNode, type Ref } from 'react';
 import { Terminal } from 'lucide-react';
@@ -76,6 +76,14 @@ export const GROUP_DOTS: Record<AgentGroup, DotState> = {
    dot in whichever group the sidecar files it. */
 export function agentDot(agent: InboxAgent): DotState {
   return agent.state === 'failed' ? 'failed' : GROUP_DOTS[agent.group];
+}
+
+/* The Coordinator group bar's dot, from its coordinators: needs you when any
+   needs the user, else working when any works, else the first one's. So a
+   second project's coordinator that waits on the user shows on the bar. */
+export function coordinatorsDot(coordinators: readonly InboxAgent[]): DotState {
+  const dots = coordinators.map(agentDot);
+  return dots.includes('needs_you') ? 'needs_you' : dots.includes('working') ? 'working' : dots[0];
 }
 
 /* A row whose agent waits on a prompt in its terminal offers Open Terminal. */
@@ -181,9 +189,18 @@ export function AgentRow({
     <AttentionChip key="asks" count={asks} />,
   ] as const satisfies RowChips;
 
+  /* Resume on a stopped agent the sidecar says can resume (action_code
+     'resume'), as R9-Agents-Linear-v5 draws it on the Debug row. It sends what
+     the agent page's Resume sends, and a failed resume says so on the second
+     line, so the row's right side keeps its width. */
+  const resumable = agent.action_code === 'resume' && !agent.records_deleted;
+  const resume = useRelaunch(agent.session_id, agent.launch_seq ?? undefined, 'resumeAgent');
+  const resumeFailed = resumable && resume.failed;
+
   const queued = queueOf(queues, agent.session_id) !== null;
   const stopAnswered = stopState === 'accepted' || stopState === 'failed';
-  const second = Boolean(watch || mindsHubAccess || tools || line || records || costNotesShow(cell) || stopAnswered || queued);
+  const second = Boolean(watch || mindsHubAccess || tools || line || resumeFailed || records || costNotesShow(cell) || stopAnswered
+    || queued);
   const detail = second ? <>
     {watch && <span className="factory-agents__line text-ink-2">{watch}</span>}
     {mindsHubAccess && <MindsHubAccessNotice sessionId={agent.session_id} access={mindsHubAccess} />}
@@ -193,6 +210,7 @@ export function AgentRow({
       {lineAction && <Button size="xs" disabled={stopState === 'sending'}
         onClick={() => { void stopNow(lineAction.options); }}>{lineAction.label}</Button>}
     </span>}
+    {resumeFailed && <span className="factory-agents__line text-danger" role="alert">{factoryT('agent.resumeFailed')}</span>}
     {records && <span className="factory-agents__line text-ink-2">{records}</span>}
     <CostNotes cell={cell} />
     <StopNowResult state={stopState} className="factory-agents__line text-ink-3" />
@@ -216,25 +234,13 @@ export function AgentRow({
     trailing={<>
       {showCost && <span className="factory-agents__cost">{!agent.records_deleted && cell.kind === 'cost' ? cell.line : null}</span>}
       <span className="factory-agents__menu">
-        {agent.action_code === 'resume' && !agent.records_deleted && <RowResume agent={agent} title={title} />}
+        {resumable && <Button size="xs" disabled={resume.pending} aria-label={factoryT('agent.resumeAgent', { agent: title })}
+          onClick={event => { event.stopPropagation(); void resume.relaunch(); }}>{factoryT('agent.resume')}</Button>}
         <OverflowMenu items={items} label={t('row.menu', { agent: title })} ariaLabel={t('row.actions')} />
         {stoppable && <span id={stopHintId} hidden>{t('row.stopHint')}</span>}
       </span>
     </>}
     detail={detail} />;
-}
-
-/* Resume on a stopped agent the sidecar says can resume (action_code
-   'resume'), as R9-Agents-Linear-v5 draws it on the Debug row. It sends what
-   the agent page's Resume sends, and says so when the resume fails. */
-function RowResume({ agent, title }: { agent: InboxAgent; title: string }) {
-  const { t } = useTranslation('factory');
-  const resume = useRelaunch(agent.session_id, agent.launch_seq ?? undefined, 'resumeAgent');
-  return <>
-    {resume.failed && <span className="factory-agents__line text-danger" role="alert">{t('agent.resumeFailed')}</span>}
-    <Button size="xs" disabled={resume.pending} aria-label={t('agent.resumeAgent', { agent: title })}
-      onClick={event => { event.stopPropagation(); void resume.relaunch(); }}>{t('agent.resume')}</Button>
-  </>;
 }
 
 /* A chip the row gives up in a narrow list (agents-list.css): step 1, the
@@ -260,14 +266,14 @@ export interface CoordinatorRowProps {
   onOpenAgent?: (id: string, terminalOnly?: boolean) => void;
 }
 
+/* The lines of a coordinator that stopped through Stop. */
+const WRAP_UP_STOPPED: ReadonlySet<LineCode> = new Set(['stopped_wrote_note', 'stopped_no_note']);
+
 /* What stands in the coordinator's time place. Its time open counts only
    while it runs: a stopped coordinator shows its state's own line, or when it
    stopped, instead. An ended coordinator, or one never launched, says
    neither. Once the user deleted its records, as Delete all does, "records
    deleted" stands in place of its time. */
-/* The lines of a coordinator that stopped through Stop. */
-const WRAP_UP_STOPPED: ReadonlySet<LineCode> = new Set(['stopped_wrote_note', 'stopped_no_note']);
-
 function coordinatorStanding(t: (key: string, vars?: Record<string, unknown>) => string,
   inbox: (key: string, vars?: Record<string, unknown>) => string, agent: InboxAgent, now: number, locale: string): string | null {
   const deleted = agent.records_deleted ? t('time.recordsDeleted') : null;

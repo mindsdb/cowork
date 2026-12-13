@@ -503,6 +503,12 @@ describe('the Agents list', () => {
     await waitFor(() => expect(patches).toHaveLength(3));
   });
 
+  it('sets the Harness filter to Anton for a visit from the Load card\'s Anton line', async () => {
+    render(<Window harnessFilter={{ harness: 'anton' }} />);
+    await waitFor(() => expect(patches).toEqual([{ harness: 'anton' }]));
+    expect(within(filterBar()).getByRole('button', { name: 'Harness is Anton' })).toBeVisible();
+  });
+
   it("names a saved work item as saved until the snapshot loads, then as another account's if the snapshot doesn't list it, each with its short ID", async () => {
     saved = { work_item_id: workItemUuid(6), harness: null, show_cost: false };
     let answer!: () => void;

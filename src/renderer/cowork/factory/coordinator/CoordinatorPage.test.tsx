@@ -121,9 +121,17 @@ describe('the Load card', () => {
     expect(within(card).getByText('4 agents running')).toBeVisible();
     expect(within(card).getByText('2 waiting on you')).toBeVisible();
     expect(within(card).getAllByRole('listitem').map(line => line.textContent)).toEqual([
-      'Claude Code: 2 running, both waiting on you', 'Codex: 2 running',
+      'Claude Code: 2 running, both waiting on you', 'Codex: 2 running', 'Anton: none running',
     ]);
-    expect(card).not.toHaveTextContent(/Anton|on this Mac/);
+    expect(within(card).getByText(
+      'Counts the agents that work or wait on you. Idle and stopped agents and the coordinator don’t count.')).toBeVisible();
+    expect(card).not.toHaveTextContent(/on this Mac/);
+  });
+
+  it('counts a working Anton agent on its line, so the lines add up to the headline', () => {
+    page({ rows: [...board(), agent('a3', 'w3', { harness: 'anton' })] });
+    expect(screen.getByText('5 agents running')).toBeVisible();
+    expect(screen.getAllByRole('listitem').at(-1)).toHaveTextContent(/^Anton: 1 running$/);
   });
 
   it('opens the Agents list filtered to a harness from its line', async () => {
@@ -131,12 +139,14 @@ describe('the Load card', () => {
     const { props } = page();
     await user.click(screen.getByRole('button', { name: /^Codex: 2 running\. Show these agents/ }));
     expect(props.onOpenHarness).toHaveBeenCalledExactlyOnceWith('codex_engine');
+    await user.click(screen.getByRole('button', { name: /^Anton: none running\. Show these agents/ }));
+    expect(props.onOpenHarness).toHaveBeenLastCalledWith('anton');
   });
 
   it("lists the user's own Codex sign-in only while it runs an agent, and says none run on a quiet harness", () => {
     page({ rows: [coordinator(), agent('t1', 'w1', { harness: 'codex_tab' })] });
     expect(screen.getAllByRole('listitem').map(line => line.textContent)).toEqual([
-      'Claude Code: none running', 'Codex: none running', 'Codex · your sign-in: 1 running',
+      'Claude Code: none running', 'Codex: none running', 'Codex · your sign-in: 1 running', 'Anton: none running',
     ]);
     expect(screen.getByText('1 agent running')).toBeVisible();
     expect(screen.queryByText(/waiting on you/)).toBeNull();

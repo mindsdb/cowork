@@ -291,25 +291,37 @@ describe('agentsLoad', () => {
     expect(card.waiting).toBe(2);
   });
 
-  it('gives Claude Code and Codex a line each, which add up to the headline', () => {
+  it('gives Claude Code, Codex and Anton a line each, which add up to the headline', () => {
     const card = agentsLoad(load);
     expect(card.harnesses).toEqual([
       { harness: 'claude_code', running: 2, waiting: 2 },
       { harness: 'codex_engine', running: 2, waiting: 0 },
+      { harness: 'anton', running: 0, waiting: 0 },
     ]);
+    expect(card.harnesses.reduce((sum, line) => sum + line.running, 0)).toBe(card.running);
+  });
+
+  it('counts a working Anton agent on its own line, so the lines still add up to the headline', () => {
+    const rows = [...load, agent('a2', workItemUuid(1), { group: 'needs_you', state: 'needs_you', harness: 'anton' })];
+    const card = agentsLoad(rows);
+    expect(card.running).toBe(5);
+    expect(card.running).toBe(countActiveAgents(rows));
+    expect(card.harnesses.find(line => line.harness === 'anton')).toEqual({ harness: 'anton', running: 1, waiting: 1 });
     expect(card.harnesses.reduce((sum, line) => sum + line.running, 0)).toBe(card.running);
   });
 
   it('lists a user\'s own Codex sign-in only while it runs an agent', () => {
     expect(agentsLoad(load).harnesses.map(line => line.harness)).not.toContain('codex_tab');
     const tab = agentsLoad([...load, agent('t1', workItemUuid(1), { group: 'working', harness: 'codex_tab' })]);
-    expect(tab.harnesses.at(-1)).toEqual({ harness: 'codex_tab', running: 1, waiting: 0 });
+    expect(tab.harnesses.map(line => line.harness)).toEqual(['claude_code', 'codex_engine', 'codex_tab', 'anton']);
+    expect(tab.harnesses.find(line => line.harness === 'codex_tab')).toEqual({ harness: 'codex_tab', running: 1, waiting: 0 });
     expect(tab.running).toBe(5);
   });
 
-  it('keeps both lines at none running with no agent', () => {
+  it('keeps all three lines at none running with no agent', () => {
     expect(agentsLoad([])).toEqual({ running: 0, waiting: 0, harnesses: [
       { harness: 'claude_code', running: 0, waiting: 0 }, { harness: 'codex_engine', running: 0, waiting: 0 },
+      { harness: 'anton', running: 0, waiting: 0 },
     ] });
   });
 });

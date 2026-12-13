@@ -185,4 +185,46 @@ describe('Factory workspace panes', () => {
     expect(steps(restored, 1)).toEqual(['page:p8']);
     expect(restored).toMatchObject({ activePane: 1, splitFraction: .4 });
   });
+
+  describe("a coordinator's agent steps", () => {
+    const projects: ReadonlyMap<string, string> = new Map([['coord', 'p1']]);
+    const rewrite: WorkspaceAction = { type: 'coordinatorSteps', projects };
+    const coordinatorAgent: WorkspaceRoute = { kind: 'agent', id: 'coord' };
+    const coordinatorTerminal: WorkspaceRoute = { kind: 'agent', id: 'coord', section: 'terminal' };
+
+    it('become its page in every step of the history, a Terminal step on its Terminal, and the pane keeps its place', () => {
+      const state = after(run(open(item), open(coordinatorTerminal), open(agent), open(coordinatorAgent)), { type: 'history', delta: -1 });
+      expect(activeView(state)).toBe(agent);
+      const next = after(state, rewrite);
+      expect(steps(next)).toEqual(['welcome', 'workItem:w12', 'coordinator:p1', 'agent:a3', 'coordinator:p1']);
+      expect(next.panes[0].history[2]).toEqual({ kind: 'coordinator', projectId: 'p1', section: 'terminal' });
+      expect(next.panes[0].history[4]).toEqual({ kind: 'coordinator', projectId: 'p1' });
+      expect(activeView(next)).toBe(agent);
+      expect(next.panes[0].shown).not.toContain('agent:coord');
+      expect(activeView(after(next, { type: 'history', delta: -1 }))).toEqual({ kind: 'coordinator', projectId: 'p1', section: 'terminal' });
+    });
+
+    it('merge into the coordinator page step beside them at the same place', () => {
+      const next = after(run(open({ kind: 'coordinator', projectId: 'p1' }), open(coordinatorAgent)), rewrite);
+      expect(steps(next)).toEqual(['welcome', 'coordinator:p1']);
+    });
+
+    it("leave the other pane's coordinator page alone, and the pane the user isn't in steps away from it", () => {
+      const restored = restoredLayout({
+        panes: [{ history: [item, { kind: 'coordinator', projectId: 'p1', section: 'terminal' }], index: 1 },
+          { history: [page, coordinatorAgent], index: 1 }],
+        activePane: 0, splitFraction: .5,
+      });
+      const next = after(restored, rewrite);
+      expect(activeView(next)).toEqual({ kind: 'coordinator', projectId: 'p1', section: 'terminal' });
+      expect(steps(next, 1)).toEqual(['page:p8']);
+      expect(next.panes.map(pane => routeKey(currentView(pane)))).toEqual(['coordinator:p1', 'page:p8']);
+    });
+
+    it('change nothing when no step shows a coordinator', () => {
+      const state = run(open(item), open(agent));
+      expect(after(state, rewrite)).toBe(state);
+      expect(after(state, { type: 'coordinatorSteps', projects: new Map() })).toBe(state);
+    });
+  });
 });

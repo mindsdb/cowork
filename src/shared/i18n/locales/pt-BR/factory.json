@@ -1362,7 +1362,8 @@
       "waitingBoth": "ambos esperando por você",
       "waitingAll": "todos esperando por você",
       "openHarness": "{harness}: {line}. Mostrar esses agentes na lista de agentes",
-      "memory": "Pressão de memória: {level}"
+      "memory": "Pressão de memória: {level}",
+      "note": "Conta os agentes que trabalham ou esperam por você. Agentes inativos e parados e o coordenador não contam."
     },
     "properties": {
       "title": "Propriedades",

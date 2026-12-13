@@ -1362,7 +1362,8 @@
       "waitingBoth": "都在等你",
       "waitingAll": "都在等你",
       "openHarness": "{harness}：{line}。在智能体列表中显示这些智能体",
-      "memory": "内存压力：{level}"
+      "memory": "内存压力：{level}",
+      "note": "统计正在工作或在等你的智能体。空闲和已停止的智能体以及协调者不计入。"
     },
     "properties": {
       "title": "属性",

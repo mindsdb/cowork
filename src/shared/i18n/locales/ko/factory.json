@@ -1362,7 +1362,8 @@
       "waitingBoth": "둘 다 응답을 기다림",
       "waitingAll": "모두 응답을 기다림",
       "openHarness": "{harness}: {line}. 에이전트 목록에서 이 에이전트 보기",
-      "memory": "메모리 압력: {level}"
+      "memory": "메모리 압력: {level}",
+      "note": "작업 중이거나 응답을 기다리는 에이전트를 셉니다. 대기 중이거나 중지된 에이전트와 코디네이터는 세지 않습니다."
     },
     "properties": {
       "title": "속성",

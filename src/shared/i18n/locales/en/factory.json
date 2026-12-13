@@ -1362,7 +1362,8 @@
       "waitingBoth": "both waiting on you",
       "waitingAll": "all waiting on you",
       "openHarness": "{harness}: {line}. Show these agents in the Agents list",
-      "memory": "Memory pressure: {level}"
+      "memory": "Memory pressure: {level}",
+      "note": "Counts the agents that work or wait on you. Idle and stopped agents and the coordinator don’t count."
     },
     "properties": {
       "title": "Properties",

@@ -10,8 +10,6 @@
     "otherAccountWorkItem": "別のアカウントの作業項目",
     "savedWorkItem": "保存済みの作業項目",
     "harness": "実行環境",
-    "allWorkItems": "すべての作業項目",
-    "allHarnesses": "すべての実行環境",
     "showCost": "コストを表示"
   },
   "preferences": {

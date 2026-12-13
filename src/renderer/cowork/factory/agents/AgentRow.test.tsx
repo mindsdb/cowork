@@ -8,7 +8,7 @@ import { onFactoryAgentPageSelection, onOpenFactoryAgentPage } from '../agent/ag
 import { agent, minutesAgo, NOW } from '../inbox/inboxFixtures';
 import type { InboxAgent, SessionCost } from '../inbox/inboxModel';
 import { createSendQueueStore, SendQueueStoreProvider } from '../queue/sendQueueStore';
-import { AgentRow, CoordinatorRow, type AgentRowProps } from './AgentRow';
+import { AgentRow, CoordinatorRow, coordinatorsDot, type AgentRowProps } from './AgentRow';
 
 const clock = (at: string) => new Intl.DateTimeFormat('en', { timeStyle: 'short' }).format(Date.parse(at));
 
@@ -252,6 +252,24 @@ describe('an Agents row', () => {
     expect(row.querySelector('.factory-row__detail')).toHaveTextContent('chat view unavailable');
   });
 
+  it("grows a second line for a MindsHub access notice alone, on an agent's row and on the coordinator's", () => {
+    const working = { ...build, group: 'working' as const, state: 'working' as const, line_code: 'working' as const };
+    const view = render(rowOf(working, { mindsHubAccess: { kind: 'ended' } }));
+    const row = document.querySelector<HTMLElement>('[data-session-id="n1"]')!;
+    expect(row).toHaveClass('factory-row--detail');
+    expect(within(row.querySelector<HTMLElement>('.factory-row__detail')!).getByRole('status'))
+      .toHaveTextContent('MindsHub access ended: your sign-in or organization changed.');
+    view.unmount();
+    render(<ListGroup aria-label="The coordinator">
+      <CoordinatorRow agent={agent('coord', null, { flow_agent: 'coordinator', group: 'working', state: 'working', launched_at: minutesAgo(30) })}
+        mindsHubAccess={{ kind: 'ended' }} now={NOW} models={undefined} />
+    </ListGroup>);
+    const coordinator = document.querySelector<HTMLElement>('[data-session-id="coord"]')!;
+    expect(coordinator).toHaveClass('factory-row--detail');
+    expect(within(coordinator.querySelector<HTMLElement>('.factory-row__detail')!).getByRole('status'))
+      .toHaveTextContent('MindsHub access ended');
+  });
+
   it("colors each state line by its state, as the boards do", () => {
     const lineOf = (fields: Partial<InboxAgent>, text: string) => {
       const view = render(rowOf({ ...build, group: 'stopped', state: 'stopped', ...fields }));
@@ -364,7 +382,11 @@ describe("an Agents row's Stop now and Force stop", () => {
     expect(button.nextElementSibling).toBe(screen.getByRole('button', { name: 'More for Build' }));
     await userEvent.click(button);
     expect(resume).toHaveBeenCalledExactlyOnceWith('n1');
-    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t resume this agent.');
+    const failed = await screen.findByRole('alert');
+    expect(failed).toHaveTextContent('Couldn’t resume this agent.');
+    /* The failure reads on the second line, so the row's right side keeps its width. */
+    expect(failed.closest('.factory-row__detail')).not.toBeNull();
+    expect(failed.closest('.factory-agents__menu')).toBeNull();
     await userEvent.click(button);
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
     expect(resume).toHaveBeenCalledTimes(2);
@@ -698,7 +720,7 @@ describe("the coordinator's row", () => {
     expect(screen.getByText(records)).toBeVisible();
   });
 
-  it('shows its state by its dot, with the word for a screen reader, and sits in an amber box while it needs you', () => {
+  it('shows its state by its dot, with the word for a screen reader, and draws no box, as R9-Agents-Linear-v5 does', () => {
     const cases: [Partial<InboxAgent>, string, string][] = [
       [{ group: 'idle', state: 'idle', line_code: 'idle' }, 'Idle', 'idle'],
       [{ group: 'working', state: 'working', line_code: 'working' }, 'Working', 'working'],
@@ -713,9 +735,16 @@ describe("the coordinator's row", () => {
       expect(within(row).getByText(word)).toHaveClass('sr-only');
       expect(row.querySelector('.factory-dot')).toHaveAttribute('data-state', dot);
       /* R9-Agents-Linear-v5 draws the coordinator's row as any row: no box, whatever its state. */
-      expect(row).not.toHaveClass('factory-agents__coordinator--needs-you');
+      expect(row.className).not.toMatch(/border|rounded|warning|bg-/);
       view.unmount();
     }
+  });
+
+  it("gives the Coordinator group bar the dot of the coordinator that most needs the user", () => {
+    const of = (id: string, group: InboxAgent['group']) => agent(id, null, { flow_agent: 'coordinator', group, state: group === 'ended' ? 'done' : group });
+    expect(coordinatorsDot([of('c1', 'idle'), of('c2', 'needs_you')])).toBe('needs_you');
+    expect(coordinatorsDot([of('c1', 'idle'), of('c2', 'working'), of('c3', 'stopped')])).toBe('working');
+    expect(coordinatorsDot([of('c1', 'stopped'), of('c2', 'idle')])).toBe('stopped');
   });
 });
 

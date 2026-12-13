@@ -39,7 +39,7 @@ import { sharedTitles } from '../library/pages';
 import { StaleBar } from '../StaleBar';
 import type { WorkspaceRoute } from '../workspace/workspaceModel';
 import { useMindsHubAccess } from '../agent/MindsHubAccess';
-import { AgentRow, agentDot, CoordinatorRow, GROUP_DOTS } from './AgentRow';
+import { AgentRow, CoordinatorRow, coordinatorsDot, GROUP_DOTS } from './AgentRow';
 import {
   agentsList, AGENTS_VIEWS, costsBySession, isCoordinator, openAsksBySession, totalsAreToday, viewCounts, viewShowsCoordinators,
   VIEW_GROUPS, workItemOptions, workItemTitles, type AgentsPreferences, type AgentsView,
@@ -315,7 +315,7 @@ export function FactoryAgentsView({
         actions={<Button size="sm" variant="subtle" onClick={load.retry}>{t('load.retry')}</Button>}>{t('load.error')}</Alert>}
     </div>
     {!(load.failed && !load.snapshot) && <>
-      {coordinators.length > 0 && <AgentsGroup id={`${groupsId}-coordinator`} state={agentDot(coordinators[0])}
+      {coordinators.length > 0 && <AgentsGroup id={`${groupsId}-coordinator`} state={coordinatorsDot(coordinators)}
         name={t('groups.coordinator')} shown={coordinators.length} total={coordinators.length} folded={coordinatorsFolded}
         onToggle={() => folds.toggle('coordinator')}>
         {coordinators.map(agent => <CoordinatorRow key={agent.session_id} rowRef={agent.session_id === reveal?.id ? focusRow : undefined}

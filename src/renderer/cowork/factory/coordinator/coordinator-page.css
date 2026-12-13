@@ -283,3 +283,10 @@
 .factory-load__meter i.factory-load__step--filled {
   background: var(--ink-2);
 }
+.factory-load__note {
+  margin: 0;
+  padding: 0 2px;
+  color: var(--ink-3);
+  font-size: 12px;
+  line-height: 1.45;
+}

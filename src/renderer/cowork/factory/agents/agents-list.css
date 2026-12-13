@@ -1,5 +1,5 @@
 /* The Agents list in Linear's layout: the dense rows' name button, their
-   time, cost and menu columns, the coordinator's box, and the day's total
+   time, cost and menu columns, the coordinator's row, and the day's total
    under the pills row. The parts themselves live in parts/parts.css. */
 
 /* The name opens the agent's page. It reads as the row's name, not as a

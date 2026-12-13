@@ -2,9 +2,9 @@
  * The Load card on the coordinator's page (R6-Coordinator-Load): the agents
  * running and those waiting on the user, by countActiveAgents's rule, then a
  * line per harness whose name opens the Agents list filtered to it, then the
- * memory pressure desktop main reads, with a three-step meter. The card
- * counts agents only, so the coordinator and idle or stopped agents never
- * count.
+ * memory pressure desktop main reads, with a three-step meter, and a muted
+ * line that says what counts. The card counts agents only, so the
+ * coordinator and idle or stopped agents never count.
  */
 import { useState, type ReactNode } from 'react';
 import { ArrowRight, ChevronDown } from 'lucide-react';
@@ -110,5 +110,6 @@ export function LoadCard({ rows, memory, onOpenHarness }: LoadCardProps) {
         {[1, 2, 3].map(step => <i key={step} className={cn(step <= MEMORY_STEPS[memory] && 'factory-load__step--filled')} />)}
       </span>
     </p>}
+    <p className="factory-load__note">{t('coordinatorPage.load.note')}</p>
   </FoldCard>;
 }

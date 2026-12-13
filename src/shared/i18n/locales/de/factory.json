@@ -1362,7 +1362,8 @@
       "waitingBoth": "beide warten auf Sie",
       "waitingAll": "alle warten auf Sie",
       "openHarness": "{harness}: {line}. Diese Agents in der Agents-Liste zeigen",
-      "memory": "Speicherdruck: {level}"
+      "memory": "Speicherdruck: {level}",
+      "note": "Zählt die Agents, die arbeiten oder auf Sie warten. Inaktive und gestoppte Agents sowie der Koordinator zählen nicht."
     },
     "properties": {
       "title": "Eigenschaften",

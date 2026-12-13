@@ -176,17 +176,18 @@ export interface HarnessLoad {
 }
 
 /* The Load card: the agents running and those waiting on the user, both by
-   countActiveAgents's rule, then a line per harness. Claude Code and Codex
-   always get a line; a user's own Codex sign-in gets one while it runs an
-   agent. Anton joins once the list shows Anton agents. */
+   countActiveAgents's rule, then a line per harness. Claude Code, Codex and
+   Anton always get a line, as R6-Coordinator-Load draws them; a user's own
+   Codex sign-in gets one while it runs an agent. So the lines add up to the
+   headline. */
 export interface AgentsLoad {
   running: number;
   waiting: number;
   harnesses: HarnessLoad[];
 }
 
-const LOAD_HARNESSES: readonly AgentHarness[] = ['claude_code', 'codex_engine', 'codex_tab'];
-const ALWAYS_LISTED: ReadonlySet<AgentHarness> = new Set(['claude_code', 'codex_engine']);
+const LOAD_HARNESSES: readonly AgentHarness[] = ['claude_code', 'codex_engine', 'codex_tab', 'anton'];
+const ALWAYS_LISTED: ReadonlySet<AgentHarness> = new Set(['claude_code', 'codex_engine', 'anton']);
 
 export function agentsLoad(rows: readonly InboxAgent[]): AgentsLoad {
   const active = rows.filter(row => !isCoordinator(row) && agentRuns(row));

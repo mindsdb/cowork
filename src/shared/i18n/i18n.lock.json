@@ -120155,6 +120155,40 @@
       "text": "6abb4c8cd184"
     }
   },
+  "factory:coordinatorPage.load.note": {
+    "de": {
+      "from": "5c91f599010b",
+      "text": "e7db3a733d92"
+    },
+    "es": {
+      "from": "5c91f599010b",
+      "text": "7ef9042f7f22"
+    },
+    "fr": {
+      "from": "5c91f599010b",
+      "text": "800a85ecf2dd"
+    },
+    "it": {
+      "from": "5c91f599010b",
+      "text": "147adb95cd28"
+    },
+    "ja": {
+      "from": "5c91f599010b",
+      "text": "8e9da47230c8"
+    },
+    "ko": {
+      "from": "5c91f599010b",
+      "text": "f47c5fe4695a"
+    },
+    "pt-BR": {
+      "from": "5c91f599010b",
+      "text": "e278f6c04b2a"
+    },
+    "zh-CN": {
+      "from": "5c91f599010b",
+      "text": "9bb684d3bff3"
+    }
+  },
   "factory:coordinatorPage.load.openHarness": {
     "de": {
       "from": "31a00b7f8c85",
@@ -153337,74 +153371,6 @@
     "zh-CN": {
       "from": "45fb59b07ab6",
       "text": "c83dda984d82"
-    }
-  },
-  "factoryAgents:filters.allHarnesses": {
-    "de": {
-      "from": "6f5450ea7cf0",
-      "text": "b568039769c6"
-    },
-    "es": {
-      "from": "6f5450ea7cf0",
-      "text": "7c3fca95878a"
-    },
-    "fr": {
-      "from": "6f5450ea7cf0",
-      "text": "89d6c6c245c6"
-    },
-    "it": {
-      "from": "6f5450ea7cf0",
-      "text": "f5a0cba591fd"
-    },
-    "ja": {
-      "from": "6f5450ea7cf0",
-      "text": "88afbd7d0fef"
-    },
-    "ko": {
-      "from": "6f5450ea7cf0",
-      "text": "f98d8aceb61b"
-    },
-    "pt-BR": {
-      "from": "6f5450ea7cf0",
-      "text": "14631fbb0c4b"
-    },
-    "zh-CN": {
-      "from": "6f5450ea7cf0",
-      "text": "ca9be7bbff72"
-    }
-  },
-  "factoryAgents:filters.allWorkItems": {
-    "de": {
-      "from": "fc28aa1bf07d",
-      "text": "891328116707"
-    },
-    "es": {
-      "from": "fc28aa1bf07d",
-      "text": "ad8391a3ea22"
-    },
-    "fr": {
-      "from": "fc28aa1bf07d",
-      "text": "f518ca007c59"
-    },
-    "it": {
-      "from": "fc28aa1bf07d",
-      "text": "225f60c9d0df"
-    },
-    "ja": {
-      "from": "fc28aa1bf07d",
-      "text": "6a06b45332a3"
-    },
-    "ko": {
-      "from": "fc28aa1bf07d",
-      "text": "868b5c840485"
-    },
-    "pt-BR": {
-      "from": "fc28aa1bf07d",
-      "text": "ad3d36e05ea2"
-    },
-    "zh-CN": {
-      "from": "fc28aa1bf07d",
-      "text": "ec1bbc12d5f0"
     }
   },
   "factoryAgents:filters.harness": {

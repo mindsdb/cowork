@@ -128,6 +128,42 @@ it("lands every open of a coordinator's agent on its project's coordinator page,
   expect(steps(result.current.panes.layout)).toEqual(['welcome', 'coordinator:p2', 'coordinator:p2']);
 });
 
+it("turns a coordinator's agent step into its page once the snapshot lists it, so Back lands on the page", async () => {
+  current = { ...current, sessions: [...current.sessions,
+    agent('coord-1', null, { flow_agent: 'coordinator', name: 'coordinator', project_id: 'p2' })] };
+  let answerRead: () => void = () => {};
+  const read = new Promise<void>(resolve => { answerRead = resolve; });
+  vi.mocked(authFetch).mockImplementation(async () => {
+    await read;
+    return new Response(JSON.stringify(current), { status: 200 });
+  });
+  const { result } = mount();
+  /* Before the first snapshot, Cowork can't tell a coordinator from an agent. */
+  act(() => result.current.panes.open({ kind: 'agent', id: 'coord-1', section: 'terminal' }));
+  act(() => result.current.panes.open({ kind: 'workItem', id: workItemUuid(1) }));
+  expect(steps(result.current.panes.layout)).toEqual(['welcome', 'agent:coord-1', 'workItem:' + workItemUuid(1)]);
+  await act(async () => { answerRead(); });
+  await waitFor(() => expect(steps(result.current.panes.layout)).toEqual(['welcome', 'coordinator:p2', 'workItem:' + workItemUuid(1)]));
+  act(() => result.current.panes.history(-1));
+  expect(result.current.panes.route).toEqual({ kind: 'coordinator', projectId: 'p2', section: 'terminal' });
+});
+
+it("turns a restored layout's coordinator agent step into its page, and never shows the coordinator in both panes", async () => {
+  current = { ...current, sessions: [...current.sessions,
+    agent('coord-1', null, { flow_agent: 'coordinator', name: 'coordinator', project_id: 'p2' })] };
+  const { result } = mount();
+  act(() => result.current.panes.replaceLayout({
+    panes: [
+      { history: [{ kind: 'coordinator', projectId: 'p2', section: 'terminal' }], index: 0, shown: ['coordinator:p2'], pageOpens: {} },
+      { history: [{ kind: 'agents' }, { kind: 'agent', id: 'coord-1' }], index: 1, shown: ['agent:coord-1'], pageOpens: {} },
+    ],
+    activePane: 0, splitFraction: .5,
+  }));
+  await waitFor(() => expect(steps(result.current.panes.layout, 1)).toEqual(['agents']));
+  expect(steps(result.current.panes.layout, 0)).toEqual(['coordinator:p2']);
+  expect(result.current.panes.layout.panes[1].shown).toEqual(['agents']);
+});
+
 it('leaves an agent route alone when its session is not a coordinator, or the snapshot does not list it', () => {
   const sessions = [agent('a1', workItemUuid(1)), agent('c1', null, { flow_agent: 'coordinator', project_id: 'p1' })];
   expect(coordinatorRoute({ kind: 'agent', id: 'a1' }, sessions)).toEqual({ kind: 'agent', id: 'a1' });
