@@ -1,5 +1,5 @@
 import {
-  useCallback, useEffect, useId, useLayoutEffect, useReducer, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject,
+  useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject,
 } from 'react';
 import { Tabs as BaseTabs } from '@base-ui/react/tabs';
 import { PanelRight } from 'lucide-react';
@@ -41,6 +41,7 @@ import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { updatePageItems } from './updatePageAction';
 import { acceptsFactoryShortcut, dialogOwnsFactoryKeys } from '../keys/factoryKeys';
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
+import { useElementWidth } from '../../hooks/useElementWidth';
 import './library-page.css';
 
 export function focusLibraryHeading(container: HTMLElement | null) {
@@ -407,6 +408,10 @@ const BYLINE_LINK_CLASS = 'border-0 bg-transparent p-0 cursor-pointer rounded-sm
 /* The page's two views: the page's text, and every version of it. */
 type PageView = 'page' | 'activity';
 
+/* The pane width under which the right panel starts closed: there it takes
+   half the pane (library-page.css), which leaves the text too little room. */
+const NARROW_PANE = 720;
+
 interface LibraryPageProps {
   line?: number;
   heading?: string;
@@ -561,11 +566,17 @@ export function LibraryPage({
   const group = pageGroup(summary.kind);
   const shownDiff = diff?.pageId === summary.page_id ? diff : null;
   const inbox = useInboxSnapshot();
+  /* The page's box, which fills its pane. Read and Edit each draw it anew,
+     so the measured ref follows the box that shows. Its width is 0 until
+     measured, which reads as wide. */
+  const [pageBox, setPageBox] = useState<HTMLDivElement | null>(null);
+  const paneWidth = useElementWidth(useMemo(() => ({ current: pageBox }), [pageBox]));
   const { requestResume, popover } = useAgentResume();
   const tray = useLibraryTray({
     requestResume,
     pageId: initial.page_id, connected, changed: trayChanged, snapshot: inbox, onStalePage: retry,
     pageWriter: { sessionId: summary.writer_session_id, label: agent || null },
+    narrow: paneWidth > 0 && paneWidth < NARROW_PANE,
   });
   const versionList = useVersionList(summary.page_id, summary.head_version, connected);
   /* The right panel's toggle, which takes focus when ] closes the panel
@@ -831,7 +842,7 @@ export function LibraryPage({
        such as the save text, focuses the page itself, for the same reason.
        The workspace's own Cmd-S saves the edit when focus is on the body
        anyway. */
-    return <div role="presentation" className="library-page" tabIndex={edit ? -1 : undefined}
+    return <div ref={setPageBox} role="presentation" className="library-page" tabIndex={edit ? -1 : undefined}
       {...(edit ? { [KEEPS_CLICK_FOCUS]: '' } : {})} onKeyDown={edit ? event => saveEditShortcut(event, edit) : undefined}>
     <article ref={article} className="library-page__col">
       {/* Z from anywhere in the page bubbles to this wrapper, which only catches it. */}

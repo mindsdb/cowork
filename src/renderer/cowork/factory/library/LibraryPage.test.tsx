@@ -465,6 +465,76 @@ it('closes the right panel from its toggle and widens the text column, and opens
   expect(main).toHaveAttribute('data-panel', 'open');
 });
 
+/* Lays the page's box out `width` px wide, as its pane gives it, and
+   reports later widths to the observer that watches it (useElementWidth). */
+function paneOf(width: number) {
+  let current = width;
+  const watched: { element: Element; report: ResizeObserverCallback }[] = [];
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(private readonly report: ResizeObserverCallback) {}
+    observe(element: Element) { watched.push({ element, report: this.report }); }
+    unobserve() {}
+    disconnect() {}
+  });
+  const clientWidth = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+    .mockImplementation(function (this: HTMLElement) { return this.classList.contains('library-page') ? current : 0; });
+  return {
+    resize(next: number) {
+      current = next;
+      act(() => {
+        for (const { report } of watched.filter(entry => entry.element.classList.contains('library-page'))) {
+          report([{ contentRect: { width: next } } as ResizeObserverEntry], {} as ResizeObserver);
+        }
+      });
+    },
+    restore() {
+      clientWidth.mockRestore();
+      vi.unstubAllGlobals();
+    },
+  };
+}
+
+it('starts with the right panel closed in a pane under 720 px, and its toggle opens it', () => {
+  const pane = paneOf(600);
+  try {
+    sidecar(summary, 'ok');
+    const opened = { ...summary, file_state: 'ok' as const, version: summary.head_version, body_markdown: 'Text.' };
+    render(<LibraryPage {...pageProps} summary={summary} opened={opened} />);
+    const toggle = screen.getByRole('button', { name: 'Right panel' });
+    expect(screen.queryByRole('complementary')).toBeNull();
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('tabpanel', { name: 'Page' })).toHaveAttribute('data-panel', 'closed');
+    fireEvent.click(toggle);
+    expect(screen.getByRole('complementary', { name: 'Right panel' })).toBeInTheDocument();
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  } finally {
+    pane.restore();
+  }
+});
+
+it('opens the right panel in a pane of 720 px, follows the pane until the user toggles it, and keeps the user\'s choice', () => {
+  const pane = paneOf(720);
+  try {
+    sidecar(summary, 'ok');
+    const opened = { ...summary, file_state: 'ok' as const, version: summary.head_version, body_markdown: 'Text.' };
+    render(<LibraryPage {...pageProps} summary={summary} opened={opened} />);
+    const toggle = screen.getByRole('button', { name: 'Right panel' });
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    pane.resize(500);
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    pane.resize(480);
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(toggle);
+    pane.resize(1000);
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByRole('complementary')).toBeNull();
+  } finally {
+    pane.restore();
+  }
+});
+
 it('lists the page\'s work item, kind, writer, version and update time in Properties, with links to the work item and the writer', async () => {
   const openItem = vi.fn();
   const page = { ...summary, work_item_id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f', work_item_title: 'Add retry to the sync job' };

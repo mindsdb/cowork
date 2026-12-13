@@ -815,8 +815,14 @@ test('the writer thread and Sent row render a reply as inactive Markdown', async
 test('the writer thread fits beside its passage in a 600 pixel pane with the right panel closed', async ({ page }) => {
   await page.setViewportSize({ width: 600, height: 800 });
   await page.goto(threadFixture);
-  /* The 360 px panel would leave the text 240 px, so the pane closes it first. */
-  await page.getByRole('button', { name: 'Right panel' }).click();
+  /* The panel would leave the text half the pane, so a pane under 720 px
+     opens the page with it closed. */
+  const toggle = page.getByRole('button', { name: 'Right panel' });
+  await expect(page.locator('.library-reader')).toBeVisible();
+  const pane = await page.locator('.library-page').evaluate(element => element.clientWidth);
+  expect(pane).toBeLessThan(720);
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('.library-panel')).toHaveCount(0);
   const card = page.locator('article[data-send-thread="send-answered"]');
   await expect(card).toContainText(writerReply);
   await card.scrollIntoViewIfNeeded();
@@ -835,4 +841,9 @@ test('the writer thread fits beside its passage in a 600 pixel pane with the rig
     const box = await placement();
     return box !== null && box.below <= 8 && box.beside && box.fits;
   }).toBe(true);
+
+  /* The user's toggle still opens the panel, at half the pane. */
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  expect((await page.locator('.library-panel').boundingBox())!.width).toBe(pane / 2);
 });

@@ -355,9 +355,14 @@ interface UseLibraryTrayOptions {
   snapshot: InboxSnapshot | null;
   /* A send came back `stale_passage`: the page reads its head again. */
   onStalePage: () => void;
+  /* The page's pane is too narrow for the right panel beside the text, so
+     the panel starts closed. */
+  narrow: boolean;
 }
 
-export function useLibraryTray({ pageId, connected, changed, pageWriter, snapshot, onStalePage, requestResume }: UseLibraryTrayOptions): LibraryTray {
+export function useLibraryTray({
+  pageId, connected, changed, pageWriter, snapshot, onStalePage, requestResume, narrow,
+}: UseLibraryTrayOptions): LibraryTray {
   const source = useId();
   const [elsewhere, changedElsewhere] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
@@ -382,9 +387,13 @@ export function useLibraryTray({ pageId, connected, changed, pageWriter, snapsho
     notesList.change(forPage, list => ({ ...list, notes: update(list.notes) }));
 
   /* Whether the page's right panel shows, which holds the tray in its
-     Comments and notes card. It opens with the page, and a send or a
-     highlight that needs the user's eye opens it again. */
-  const [open, setOpen] = useState(true);
+     Comments and notes card. It shows with the page, but starts closed in a
+     narrow pane, where it would leave the text too little room. Once the
+     user opens or closes it, that choice wins over the default for as long
+     as the page shows, and so does a send or a highlight that needs the
+     user's eye, which opens it again. */
+  const [chosen, setOpen] = useState<boolean | null>(null);
+  const open = chosen ?? !narrow;
   const [page, setPage] = useState<PageState>(() => freshPage(pageId));
   if (page.pageId !== pageId) setPage(freshPage(pageId));
   const current = page.pageId === pageId ? page : freshPage(pageId);
@@ -732,7 +741,7 @@ export function useLibraryTray({ pageId, connected, changed, pageWriter, snapsho
       return saved;
     },
     onNote: (anchor, note) => create(anchor, note),
-    onToggle: () => setOpen(value => !value),
+    onToggle: () => setOpen(!open),
     onSend: () => { void send(); },
     onPlaced: placed => {
       if (placed.pageId === pageId) update(pageId, { placements: placed });
@@ -741,7 +750,7 @@ export function useLibraryTray({ pageId, connected, changed, pageWriter, snapsho
 
   return {
     open,
-    toggle: () => setOpen(value => !value),
+    toggle: () => setOpen(!open),
     close: () => setOpen(false),
     tab: current.tab,
     setTab: tab => update(pageId, { tab }),

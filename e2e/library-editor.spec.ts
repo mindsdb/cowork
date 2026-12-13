@@ -527,12 +527,17 @@ const right = (found: { x: number; width: number }) => found.x + found.width;
 const bottom = (found: { y: number; height: number }) => found.y + found.height;
 const center = (found: { y: number; height: number }) => found.y + found.height / 2;
 
-/* Closes the page's right panel from its toggle. A pane under 720 px gives
-   the open panel half its width, so the toggle stays in the main column. */
+/* Leaves the page's right panel closed. A pane under 720 px opens the page
+   with the panel closed, and its toggle opens it at half the pane, so the
+   toggle stays in the main column, then closes it again. A wider pane
+   opens the page with the panel, which the toggle closes. */
 async function closePanel(page: Page, frame: number) {
   const panel = page.locator('.library-panel');
   const toggle = page.locator('.library-page .factory-wi-toggle');
   if (frame < 720) {
+    await expect(panel).toHaveCount(0);
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await toggle.click();
     expect((await box(panel)).width).toBe(frame / 2);
     expect(right(await box(toggle))).toBeLessThanOrEqual(right(await box(page.locator('.library-page__col'))) + 0.5);
   }
