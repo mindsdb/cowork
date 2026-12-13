@@ -37,8 +37,7 @@ export interface InboxLoad {
 
 export type InboxView =
   | { kind: 'list'; tab: WorkItemsTab; notification?: Extract<FactoryNotificationTarget, { kind: 'inbox' }> }
-  | { kind: 'item'; id: string; notification?: Extract<FactoryNotificationTarget, { kind: 'agent' | 'work-item' }> }
-  | { kind: 'coordinator'; notification: Extract<FactoryNotificationTarget, { kind: 'coordinator' }> };
+  | { kind: 'item'; id: string; notification?: Extract<FactoryNotificationTarget, { kind: 'agent' | 'work-item' }> };
 const OPEN_LIST: InboxView = { kind: 'list', tab: 'open' };
 
 /* An agent's ask notification, which opens the agent where its page shows
@@ -50,6 +49,13 @@ export interface AgentOpening {
   sessionId: string;
   workItemId: string | null;
   notification: Extract<FactoryNotificationTarget, { kind: 'agent' | 'coordinator' }>;
+}
+
+/* A coordinator's ask notification, which opens its project's coordinator
+   page (useFactoryWindow). The Inbox's own view stays as it was. */
+export interface CoordinatorOpening {
+  kind: 'coordinator';
+  notification: Extract<FactoryNotificationTarget, { kind: 'coordinator' }>;
 }
 
 /*
@@ -115,7 +121,7 @@ interface UseFactoryInboxOptions {
   enabled: boolean;
   storeKey: string;
   /* Brings the Inbox, or an agent's ask, into the main area. */
-  onOpen: (view: InboxView | AgentOpening) => void;
+  onOpen: (view: InboxView | AgentOpening | CoordinatorOpening) => void;
 }
 
 function keyboardFocus(target: EventTarget): boolean {
@@ -202,8 +208,8 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
   const showTab = useCallback((tab: WorkItemsTab) => {
     setViewFor({ store, epoch: latestRef.current?.epoch, view: { kind: 'list', tab } });
   }, [store]);
-  const show = useCallback((next: InboxView | AgentOpening) => {
-    if (next.kind !== 'agent') setViewFor({ store, epoch: latestRef.current?.epoch, view: next });
+  const show = useCallback((next: InboxView | AgentOpening | CoordinatorOpening) => {
+    if (next.kind === 'list' || next.kind === 'item') setViewFor({ store, epoch: latestRef.current?.epoch, view: next });
     openRef.current(next);
   }, [store]);
   const showList = useCallback(() => show(OPEN_LIST), [show]);

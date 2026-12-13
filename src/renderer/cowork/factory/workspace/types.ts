@@ -5,10 +5,10 @@ import type { FactorySearchStore } from '../search/useFactorySearchQuery';
 import type { WorkspacePanes } from './useWorkspacePanes';
 import type { OpenOptions, WorkspaceRoute } from './workspaceModel';
 
-/** The side bar rows that open something. Coordinator opens a panel beside the page, not a view. */
+/** The side bar rows that open something. Coordinator opens its project's coordinator page. */
 export type FactoryRow = 'inbox' | 'agents' | 'library' | 'coordinator';
 
-/** A view a row opens in the main pane. */
+/** A list a row opens in the main pane. */
 export type FactoryPage = Exclude<FactoryRow, 'coordinator'>;
 
 /** What the main pane shows: Welcome, or one row's view. */
@@ -41,13 +41,11 @@ export interface FactorySideBarProps {
   /** Opens a row's view in the main pane. Called only for rows whose view is on the build. */
   onOpen: (view: FactoryPage) => void;
   /** Overrides whether a row shows as open, for a view with pages of its own, such as the Inbox's list. */
-  rowActive?: Partial<Record<FactoryPage, boolean>>;
+  rowActive?: Partial<Record<FactoryRow, boolean>>;
   /** Start work, from the Start box's ticket. Absent: no Start work item. */
   onStartWork?: () => void;
-  /** Opens the coordinator's panel beside the current page. Absent: the row is disabled. */
+  /** Opens the coordinator's page. Absent: the row is disabled. */
   onOpenCoordinator?: () => void;
-  /** Whether the coordinator's panel is open, so its row shows as pressed. */
-  coordinatorOpen?: boolean;
   /** The Inbox's groups, from the Inbox's ticket. Absent: the slot renders nothing. */
   groups?: ReactNode;
 }
@@ -93,7 +91,6 @@ export interface FactoryWorkspaceProps {
   onStartWork?: () => void;
   modeSwitch?: ReactNode;
   startBox?: ReactNode;
-  coordinator?: ReactNode;
   terminal?: ReactNode;
   /* Whether the workspace's mode panel shows. App keeps the workspace
      mounted, hidden, while another workspace mode is on screen. */
