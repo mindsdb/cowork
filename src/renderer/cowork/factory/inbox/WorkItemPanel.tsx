@@ -17,6 +17,8 @@ import type { CostSummary, StepRow } from './workItemView';
 
 export interface PanelCardProps {
   title: string;
+  /* A muted count after the title, such as the Library page's notes. */
+  count?: number;
   action?: ReactNode;
   /* The fold, when the page holds it: Properties unfolds for P and D. */
   open?: boolean;
@@ -24,7 +26,7 @@ export interface PanelCardProps {
   children: ReactNode;
 }
 
-export function PanelCard({ title, action, open: held, onOpenChange, children }: PanelCardProps) {
+export function PanelCard({ title, count, action, open: held, onOpenChange, children }: PanelCardProps) {
   const [own, setOwn] = useState(true);
   const open = held ?? own;
   const setOpen = onOpenChange ?? setOwn;
@@ -36,6 +38,7 @@ export function PanelCard({ title, action, open: held, onOpenChange, children }:
       <button type="button" className="factory-wi-card__toggle" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
         <Icon of={ChevronDown} size={14} className="factory-wi-card__caret" />
         <b id={id + 'title'}>{title}</b>
+        {count !== undefined && <span className="factory-wi-card__count">{count}</span>}
       </button>
       {action}
     </div>

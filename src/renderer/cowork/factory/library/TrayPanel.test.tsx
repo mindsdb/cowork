@@ -352,7 +352,7 @@ function page({ summary = SUMMARY, connected = true, changed = 0, inbox = snapsh
   return <SendQueueStoreProvider value={queue ?? null}>
     <InboxSnapshotProvider value={inbox}>
       <LibraryPage summary={summary} listed connected={connected} opened={detail(summary)} trayChanged={changed}
-        onList={noop} onLinkedPage={noop} onDisplayed={noop} onMarkUnread={noop} markDisabled={false} markError={null} />
+        onLinkedPage={noop} onDisplayed={noop} onMarkUnread={noop} markDisabled={false} markError={null} />
     </InboxSnapshotProvider>
   </SendQueueStoreProvider>;
 }
@@ -364,14 +364,43 @@ async function show(options: ShowOptions = {}) {
   return { ...view, again: (next: ShowOptions) => view.rerender(page({ ...shown, ...next })) };
 }
 
-const trayButton = () => screen.getByRole('button', { name: /^Tray/ });
-const tray = () => within(screen.getByRole('complementary', { name: 'Tray' }));
+/* The right panel's toggle, and its Comments and notes card, which holds the tray. */
+const panelToggle = () => screen.getByRole('button', { name: 'Right panel' });
+const trayCard = () => screen.getByRole('group', { name: 'Comments and notes' });
+const tray = () => within(trayCard());
 
+/* The right panel shows as the page opens, so the tray is there already. */
 async function openTray() {
-  fireEvent.click(trayButton());
   await settle();
   return tray();
 }
+
+/* The tray's counts: its notes beside the card's title, and its open sends
+   beside Sent. */
+function trayCounts() {
+  const count = (selector: string) => Number(trayRoot().closest('.factory-wi-card')!.querySelector(selector)!.textContent);
+  return { notes: count('.factory-wi-card__count'), sent: count('[data-tray-sent] .library-tray-count') };
+}
+
+/* The Sent fold and its toggle, in any locale. */
+const sentFold = () => trayRoot().querySelector<HTMLElement>('[data-tray-sent]')!;
+const sentToggle = () => sentFold().querySelector<HTMLElement>('button[aria-expanded]')!;
+/* The tray in any locale, which the card's title names only in English. */
+const trayRoot = () => document.querySelector<HTMLElement>('[data-tray]')!;
+
+/* Folds Sent away, so the notes show alone, as the Notes tab showed them. */
+function foldSent() {
+  if (sentToggle().getAttribute('aria-expanded') === 'true') fireEvent.click(sentToggle());
+}
+
+/* The notes show alone, with Sent folded, and the card counts `count` of them. */
+function expectNotes(count: number) {
+  expect(sentToggle()).toHaveAttribute('aria-expanded', 'false');
+  expect(trayCounts().notes).toBe(count);
+}
+
+/* The Sent fold's rows, apart from the notes above them. */
+const sentList = () => within(sentFold());
 
 /* Opens the Send menu, the canonical Select beside "Send to" (`label` in
    the tray's locale), and answers the writer's option, which is always the
@@ -414,42 +443,43 @@ afterEach(() => {
   window.getSelection()?.removeAllRanges();
 });
 
-describe('the Tray button', () => {
-  it('counts the notes while the page has any, even with an open send', async () => {
+describe('the Comments and notes card', () => {
+  it('counts the notes beside its title and the open sends beside Sent, and lists the notes with Sent folded', async () => {
     sidecar({ notes: [RUNS, PART], sends: [sendRow('s1', 'typed', 1)] });
     await show();
-    const button = trayButton();
-    expect(button).toHaveAccessibleName('Tray, 2 notes');
-    expect(button).toHaveTextContent(/^Tray2$/);
     const panel = await openTray();
-    expect(panel.getByRole('tab', { name: 'Notes 2' })).toHaveAttribute('aria-selected', 'true');
-    expect(panel.getByRole('tab', { name: 'Sent 1' })).toBeInTheDocument();
+    expect(trayCounts()).toEqual({ notes: 2, sent: 1 });
+    expect(panel.getByRole('heading', { name: 'Notes in the tray' })).toBeInTheDocument();
+    expectNotes(2);
+    expect(panel.getByRole('button', { name: 'Sent 1' })).toBeInTheDocument();
   });
 
   it('counts the open sends, an Answered one included, when the page has no notes', async () => {
     sidecar({ sends: [sendRow('s1', 'answered', 3), sendRow('s2', 'resolved', 2), sendRow('s3', 'returned', 1, { reason: 'needs_you' })] });
     await show();
-    expect(trayButton()).toHaveAccessibleName('Tray, 1 sent');
-    expect(trayButton()).toHaveTextContent(/^Tray1$/);
+    expect(trayCounts()).toEqual({ notes: 0, sent: 1 });
   });
 
-  it('shows no number with neither notes nor open sends', async () => {
+  it('counts nothing with neither notes nor open sends', async () => {
     sidecar({ sends: [sendRow('s2', 'resolved')] });
     await show();
-    expect(trayButton()).toHaveAccessibleName('Tray');
-    expect(trayButton()).toHaveTextContent(/^Tray$/);
+    expect(trayCounts()).toEqual({ notes: 0, sent: 0 });
   });
 
-  it('opens and closes the tray, and ] inside the tray closes it and returns focus to the button', async () => {
+  it('closes and opens with the right panel, and ] inside the tray closes it and returns focus to the toggle', async () => {
     sidecar({ notes: [RUNS] });
     await show();
-    expect(trayButton()).toHaveAttribute('aria-pressed', 'false');
+    expect(panelToggle()).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(panelToggle());
+    expect(screen.queryByRole('group', { name: 'Comments and notes' })).toBeNull();
+    expect(panelToggle()).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(panelToggle());
     const panel = await openTray();
-    expect(trayButton()).toHaveAttribute('aria-pressed', 'true');
-    panel.getByRole('tab', { name: 'Notes 1' }).focus();
-    fireEvent.keyDown(panel.getByRole('tab', { name: 'Notes 1' }), { key: ']' });
-    expect(screen.queryByRole('complementary', { name: 'Tray' })).toBeNull();
-    expect(trayButton()).toHaveFocus();
+    const head = panel.getByRole('heading', { name: 'Notes in the tray' });
+    head.focus();
+    fireEvent.keyDown(head, { key: ']' });
+    expect(screen.queryByRole('complementary', { name: 'Right panel' })).toBeNull();
+    expect(panelToggle()).toHaveFocus();
   });
 
   /* German, Italian and Spanish Mac layouts type ] with Option, and French
@@ -458,44 +488,62 @@ describe('the Tray button', () => {
     sidecar({ notes: [RUNS] });
     await show();
     const panel = await openTray();
-    const tab = panel.getByRole('tab', { name: 'Notes 1' });
-    tab.focus();
-    fireEvent.keyDown(tab, { key: ']', metaKey: true });
-    fireEvent.keyDown(tab, { key: ']', ctrlKey: true, altKey: true });
-    expect(screen.getByRole('complementary', { name: 'Tray' })).toBeInTheDocument();
-    fireEvent.keyDown(tab, { key: ']', altKey: true, shiftKey: true });
-    expect(screen.queryByRole('complementary', { name: 'Tray' })).toBeNull();
-    expect(trayButton()).toHaveFocus();
+    const head = panel.getByRole('heading', { name: 'Notes in the tray' });
+    head.focus();
+    fireEvent.keyDown(head, { key: ']', metaKey: true });
+    fireEvent.keyDown(head, { key: ']', ctrlKey: true, altKey: true });
+    expect(screen.getByRole('complementary', { name: 'Right panel' })).toBeInTheDocument();
+    fireEvent.keyDown(head, { key: ']', altKey: true, shiftKey: true });
+    expect(screen.queryByRole('complementary', { name: 'Right panel' })).toBeNull();
+    expect(panelToggle()).toHaveFocus();
   });
 
-  /* The Tray button sits in the page's header, which scrolls inside the
-     reader, so a plain focus() would scroll the reader back to the top. */
-  it('gives focus back to the Tray button without scrolling when ] closes the tray', async () => {
+  /* The toggle sits in the pills row above the reader, so a plain focus()
+     could scroll the page's view. */
+  it('gives focus back to the toggle without scrolling when ] closes the tray', async () => {
     sidecar({ notes: [RUNS] });
     await show();
     const panel = await openTray();
-    const focus = vi.spyOn(trayButton(), 'focus');
-    const tab = panel.getByRole('tab', { name: 'Notes 1' });
-    tab.focus();
-    fireEvent.keyDown(tab, { key: ']' });
+    const focus = vi.spyOn(panelToggle(), 'focus');
+    const head = panel.getByRole('heading', { name: 'Notes in the tray' });
+    head.focus();
+    fireEvent.keyDown(head, { key: ']' });
     expect(focus).toHaveBeenCalledWith({ preventScroll: true });
-    expect(trayButton()).toHaveFocus();
+    expect(panelToggle()).toHaveFocus();
   });
-});
 
-describe('the Tray button’s sent count', () => {
-  afterEach(async () => { await changeLocale('en'); });
-
-  it.each([
-    ['es', 1, 'Bandeja, 1 enviado'], ['es', 2, 'Bandeja, 2 enviados'],
-    ['fr', 1, 'Panier, 1 envoyé'], ['fr', 2, 'Panier, 2 envoyés'],
-    ['it', 1, 'Vassoio, 1 inviato'], ['it', 2, 'Vassoio, 2 inviati'],
-    ['pt-BR', 1, 'Bandeja, 1 enviado'], ['pt-BR', 2, 'Bandeja, 2 enviados'],
-  ] as const)('agrees with the count in %s for %i open sends', async (locale, count, name) => {
-    sidecar({ sends: [sendRow('s1', 'typed', 1), sendRow('s2', 'answered', 2)].slice(0, count) });
+  it('lists each note under Notes in the tray, sends them with Send to Build, and folds the send under Sent', async () => {
+    const state = sidecar({ notes: [RUNS], carried: { s1: [RUNS] } });
+    traySend.mockImplementation(async () => {
+      state.notes = [];
+      state.sends = [sendRow('s1', 'typed', 0, { note_count: 1 })];
+      return { kind: 'typed', sendId: 's1', agentName: 'build-1', state: 'typed' };
+    });
     await show();
-    await act(async () => { await changeLocale(locale); });
-    expect(screen.getByRole('button', { name })).toBeInTheDocument();
+    const panel = await openTray();
+    expect(panel.getByRole('heading', { name: 'Notes in the tray' })).toBeInTheDocument();
+    expect(panel.getByRole('listitem')).toHaveTextContent('Is this only on staging?');
+    fireEvent.click(panel.getByRole('button', { name: 'Send to Build' }));
+    await settle();
+    expect(traySend).toHaveBeenCalledTimes(1);
+    const sent = panel.getByRole('button', { name: 'Sent 1' });
+    expect(sent).toHaveAttribute('aria-expanded', 'true');
+    expect(sentList().getByRole('listitem')).toHaveAttribute('data-send-id', 's1');
+    fireEvent.click(sent);
+    expect(sent).toHaveAttribute('aria-expanded', 'false');
+    await waitFor(() => expect(sentList().queryByRole('listitem')).toBeNull());
+    expect(trayCounts()).toEqual({ notes: 0, sent: 1 });
+  });
+
+  it('hides while the page shows in Edit, and the other cards stay', async () => {
+    sidecar({ notes: [RUNS] });
+    await show();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    await settle();
+    expect(screen.queryByRole('group', { name: 'Comments and notes' })).toBeNull();
+    const panel = screen.getByRole('complementary', { name: 'Right panel' });
+    expect(within(panel).getByRole('group', { name: 'Properties' })).toBeInTheDocument();
+    expect(within(panel).getByRole('group', { name: 'Activity' })).toBeInTheDocument();
   });
 });
 
@@ -559,7 +607,7 @@ describe('the Notes tab', () => {
     await settle();
     expect(state.removed).toEqual(['n2']);
     expect(panel.getByText('2 notes on this page')).toBeInTheDocument();
-    expect(trayButton()).toHaveAccessibleName('Tray, 2 notes');
+    expect(trayCounts().notes).toBe(2);
   });
 
   it('keeps the notes it last loaded while Cowork reconnects, and Send and Cmd+Enter wait', async () => {
@@ -575,7 +623,7 @@ describe('the Notes tab', () => {
     expect(panel.queryByRole('button', { name: /^Send/ })).toBeNull();
     readerPane(view.container).focus();
     fireEvent.keyDown(readerPane(view.container), { key: 'Enter', metaKey: true });
-    fireEvent.keyDown(panel.getByRole('tab', { name: 'Notes 1' }), { key: 'Enter', metaKey: true });
+    fireEvent.keyDown(panel.getByRole('heading', { name: 'Notes in the tray' }), { key: 'Enter', metaKey: true });
     await settle();
     expect(traySend).not.toHaveBeenCalled();
     view.again({ connected: true });
@@ -596,7 +644,7 @@ describe('the Notes tab', () => {
       page_id: 'pg', note: null, request_id: expect.any(String),
       anchor: expect.objectContaining({ page_id: 'pg', version: 3, block_line: 3, quote: 'Every failure' }),
     }]);
-    expect(trayButton()).toHaveAccessibleName('Tray, 1 note');
+    expect(trayCounts().notes).toBe(1);
     expect(view.container.querySelector('[data-line="3"]')).toHaveClass(TRAY_MARK);
   });
 
@@ -641,7 +689,7 @@ describe('the Notes tab', () => {
     await act(async () => { stale.settle(); });
     await settle();
     expect(state.notes).toHaveLength(2);
-    expect(trayButton()).toHaveAccessibleName('Tray, 2 notes');
+    expect(trayCounts().notes).toBe(2);
   });
 
   it('keeps a removed note out when a notes read that started before the remove answers after it', async () => {
@@ -658,7 +706,7 @@ describe('the Notes tab', () => {
     await act(async () => { stale.settle(); });
     await settle();
     expect(state.notes).toEqual([RUNS]);
-    expect(trayButton()).toHaveAccessibleName('Tray, 1 note');
+    expect(trayCounts().notes).toBe(1);
   });
 
   it('moves focus after Remove to the next row’s Remove, then to the count line', async () => {
@@ -755,7 +803,7 @@ describe('the Notes tab', () => {
     await act(async () => { saving.settle(); });
     await settle();
     expect(state.created).toHaveLength(1);
-    expect(trayButton()).toHaveAccessibleName('Tray, 1 note');
+    expect(trayCounts().notes).toBe(1);
     expect(window.getSelection()?.isCollapsed).toBe(true);
   });
 
@@ -780,7 +828,7 @@ describe('the Notes tab', () => {
     expect(posts).toHaveLength(2);
     expect(posts[1].request_id).toBe(posts[0].request_id);
     expect(state.created).toHaveLength(1);
-    expect(trayButton()).toHaveAccessibleName('Tray, 1 note');
+    expect(trayCounts().notes).toBe(1);
     /* Once saved, the same passage highlighted again is a new note. */
     select(view.container, 'Part b');
     await user.keyboard('h');
@@ -813,7 +861,7 @@ describe('the Notes tab', () => {
     await settle();
     view.again({ connected: true });
     await settle();
-    expect(trayButton()).toHaveAccessibleName('Tray, 1 note');
+    expect(trayCounts().notes).toBe(1);
     readerPane(view.container).focus();
     select(view.container, 'Part b');
     await user.keyboard('h');
@@ -821,7 +869,7 @@ describe('the Notes tab', () => {
     expect(posts).toHaveLength(2);
     expect(posts[1].request_id).toBe(posts[0].request_id);
     expect(state.created).toHaveLength(1);
-    expect(trayButton()).toHaveAccessibleName('Tray, 1 note');
+    expect(trayCounts().notes).toBe(1);
   });
 
   it('keeps the request_id through a notes list that answered before a slow create made its note', async () => {
@@ -846,7 +894,7 @@ describe('the Notes tab', () => {
     expect(tray().getByRole('alert')).toHaveTextContent('Couldn’t save your note.');
     view.again({ changed: 1 });
     await settle();
-    expect(trayButton()).toHaveAccessibleName('Tray');
+    expect(trayCounts()).toEqual({ notes: 0, sent: 0 });
     await act(async () => { await late.create(); });
     readerPane(view.container).focus();
     select(view.container, 'Part b');
@@ -854,7 +902,7 @@ describe('the Notes tab', () => {
     await settle();
     expect(posts[1].request_id).toBe(posts[0].request_id);
     expect(state.created).toHaveLength(1);
-    expect(trayButton()).toHaveAccessibleName('Tray, 1 note');
+    expect(trayCounts().notes).toBe(1);
   });
 
   it('saves under the same request_id after a send took the note a lost answer made, and the sidecar makes a new note', async () => {
@@ -875,10 +923,10 @@ describe('the Notes tab', () => {
     /* A tray_send.changed reads the notes again, and the note the lost answer made shows. */
     view.again({ changed: 1 });
     await settle();
-    expect(trayButton()).toHaveAccessibleName('Tray, 1 note');
+    expect(trayCounts().notes).toBe(1);
     fireEvent.click(tray().getByRole('button', { name: /^Send/ }));
     await settle();
-    expect(trayButton()).toHaveAccessibleName('Tray, 1 sent');
+    expect(trayCounts()).toEqual({ notes: 0, sent: 1 });
     readerPane(view.container).focus();
     select(view.container, 'Part b');
     await user.keyboard('h');
@@ -886,7 +934,7 @@ describe('the Notes tab', () => {
     expect(posts).toHaveLength(2);
     expect(posts[1].request_id).toBe(posts[0].request_id);
     expect(state.created).toHaveLength(2);
-    expect(trayButton()).toHaveAccessibleName('Tray, 1 note');
+    expect(trayCounts().notes).toBe(1);
   });
 
   it('keeps the request_id when the user leaves the page and comes back', async () => {
@@ -931,7 +979,7 @@ describe('the Notes tab', () => {
     await act(async () => { saving.settle(); });
     await settle();
     expect(state.created).toHaveLength(1);
-    expect(trayButton()).toHaveAccessibleName('Tray, 1 note');
+    expect(trayCounts().notes).toBe(1);
   });
 
   it('saves a note apart from a highlight of the same passage that is still saving', async () => {
@@ -952,17 +1000,19 @@ describe('the Notes tab', () => {
     await settle();
     expect(state.created.map(create => create.note)).toEqual([null, 'Why only here?']);
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(trayButton()).toHaveAccessibleName('Tray, 2 notes');
+    expect(trayCounts().notes).toBe(2);
   });
 
   function twoPanes() {
     return render(<InboxSnapshotProvider value={snapshot('idle')}>
       {[0, 1].map(pane => <LibraryPage key={pane} summary={SUMMARY} listed connected opened={detail()}
-        onList={noop} onLinkedPage={noop} onDisplayed={noop} onMarkUnread={noop} markDisabled={false} markError={null} />)}
+        onLinkedPage={noop} onDisplayed={noop} onMarkUnread={noop} markDisabled={false} markError={null} />)}
     </InboxSnapshotProvider>);
   }
 
-  const trayLabels = () => screen.getAllByRole('button', { name: /^Tray/ }).map(button => button.getAttribute('aria-label'));
+  /* Each pane's notes count, beside its Comments and notes title. */
+  const trayLabels = () => screen.getAllByRole('group', { name: 'Comments and notes' })
+    .map(card => card.querySelector('.factory-wi-card__count')!.textContent);
 
   it('reads its notes again when another pane on the same page adds one', async () => {
     const user = userEvent.setup();
@@ -974,19 +1024,18 @@ describe('the Notes tab', () => {
     select(view.container, 'Part b', left);
     await user.keyboard('h');
     await settle();
-    expect(trayLabels()).toEqual(['Tray, 1 note', 'Tray, 1 note']);
+    expect(trayLabels()).toEqual(['1', '1']);
   });
 
   it('reads its notes again when another pane on the same page removes one', async () => {
     sidecar({ notes: [RUNS, PART] });
     twoPanes();
     await settle();
-    expect(trayLabels()).toEqual(['Tray, 2 notes', 'Tray, 2 notes']);
-    fireEvent.click(screen.getAllByRole('button', { name: /^Tray/ })[0]);
+    expect(trayLabels()).toEqual(['2', '2']);
+    fireEvent.click(within(screen.getAllByRole('group', { name: 'Comments and notes' })[0])
+      .getByRole('button', { name: 'Remove note 2' }));
     await settle();
-    fireEvent.click(tray().getByRole('button', { name: 'Remove note 2' }));
-    await settle();
-    expect(trayLabels()).toEqual(['Tray, 1 note', 'Tray, 1 note']);
+    expect(trayLabels()).toEqual(['1', '1']);
   });
 });
 
@@ -1196,7 +1245,7 @@ describe('the Send menu', () => {
   });
 
   /* The picker beside "Send to", and the writer's option while the menu shows. */
-  const sendPicker = () => screen.getByRole('complementary', { name: 'Tray' }).querySelector<HTMLElement>('.library-tray-picker')!;
+  const sendPicker = () => trayCard().querySelector<HTMLElement>('.library-tray-picker')!;
   const shownOption = () => screen.queryByRole('option');
 
   it('closes on Escape, with focus back on the picker', async () => {
@@ -1211,7 +1260,7 @@ describe('the Send menu', () => {
     expect(sendPicker()).toHaveAttribute('aria-expanded', 'false');
     expect(shownOption()).toBeNull();
     expect(sendPicker()).toHaveFocus();
-    expect(screen.getByRole('complementary', { name: 'Tray' })).toBeInTheDocument();
+    expect(trayCard()).toBeInTheDocument();
   });
 
   /* Base UI gives focus back after an outside press only where focus()
@@ -1231,7 +1280,7 @@ describe('the Send menu', () => {
       const panel = await openTray();
       await user.click(sendPicker());
       expect(shownOption()).not.toBeNull();
-      await user.click(panel.getByRole('heading', { name: 'Tray' }));
+      await user.click(panel.getByRole('heading', { name: 'Notes in the tray' }));
       await settle();
       expect(sendPicker()).toHaveAttribute('aria-expanded', 'false');
       expect(shownOption()).toBeNull();
@@ -1253,11 +1302,17 @@ describe('the Send menu', () => {
     expect(sendPicker()).toHaveFocus();
   });
 
-  it('reads no folder while the tray is closed', async () => {
+  it('reads no folder while the tray is closed, and reads it as the tray shows', async () => {
     worktreeAuthority.mockResolvedValue(FROZEN);
     sidecar({ notes: [RUNS] });
-    await show();
+    const view = await show();
+    expect(worktreeAuthority).toHaveBeenCalledTimes(1);
+    fireEvent.click(panelToggle());
+    worktreeAuthority.mockClear();
+    view.again({ changed: 1 });
+    await settle();
     expect(worktreeAuthority).not.toHaveBeenCalled();
+    fireEvent.click(panelToggle());
     await openTray();
     expect(worktreeAuthority).toHaveBeenCalledTimes(1);
   });
@@ -1288,7 +1343,7 @@ describe('the Send menu', () => {
     const option = await sendMenuOption(panel);
     expect(option).toHaveTextContent('Build');
     expect(option).toHaveTextContent('The agent on Fix the flaky login test that wrote this page.');
-    expect(screen.getByRole('complementary', { name: 'Tray' })).not.toHaveTextContent('build-1');
+    expect(trayCard()).not.toHaveTextContent('build-1');
   });
 
   it('turns Send and Cmd+Enter off for a page with no writer', async () => {
@@ -1341,12 +1396,12 @@ describe('Send', () => {
     await user.click(panel.getByRole('button', { name: /^Send/ }));
     await settle();
     expect(traySend).toHaveBeenCalledWith({ pageId: 'pg', notes: [{ note_id: 'n1', resolved_version: 3, line: 3 }], sendAnyway: false });
-    expect(panel.getByRole('tab', { name: 'Sent 1' })).toHaveAttribute('aria-selected', 'true');
-    expect(panel.getByRole('tab', { name: 'Sent 1' })).toHaveFocus();
+    expect(panel.getByRole('button', { name: 'Sent 1' })).toHaveAttribute('aria-expanded', 'true');
+    expect(panel.getByRole('button', { name: 'Sent 1' })).toHaveFocus();
     expect(panel.getByText('Typed into Build')).toBeInTheDocument();
-    fireEvent.click(panel.getByRole('tab', { name: 'Notes 1' }));
+    foldSent();
     expect(panel.getByText('1 note on this page')).toBeInTheDocument();
-    expect(trayButton()).toHaveAccessibleName('Tray, 1 note');
+    expect(trayCounts().notes).toBe(1);
   });
 
   it('sends once when Send fires twice before the tray renders again', async () => {
@@ -1384,11 +1439,11 @@ describe('Send', () => {
     sidecar({ notes: [RUNS] });
     traySend.mockResolvedValue({ kind: 'returned', sendId: 's1', agentName: 'build-1', reason: 'needs_you', staleNoteIds: [] });
     const view = await show();
-    if (onSent) fireEvent.click((await openTray()).getByRole('tab', { name: /^Sent/ }));
+    if (onSent) fireEvent.click((await openTray()).getByRole('button', { name: /^Sent/ }));
     readerPane(view.container).focus();
     fireEvent.keyDown(readerPane(view.container), { key: 'Enter', metaKey: true });
     await settle();
-    expect(tray().getByRole('tab', { name: 'Notes 1' })).toHaveAttribute('aria-selected', 'true');
+    expectNotes(1);
     expect(tray().getByText(NEEDS_YOU)).toBeInTheDocument();
   });
 
@@ -1413,7 +1468,7 @@ describe('Send', () => {
     readerPane(view.container).focus();
     fireEvent.keyDown(readerPane(view.container), { key: 'Enter', metaKey: true });
     await settle();
-    expect(tray().getByRole('tab', { name: 'Sent 1' })).toHaveAttribute('aria-selected', 'true');
+    expect(tray().getByRole('button', { name: 'Sent 1' })).toHaveAttribute('aria-expanded', 'true');
     expect(tray().getByText('Typed into Build')).toBeInTheDocument();
     expect(readerPane(view.container)).toHaveFocus();
   });
@@ -1437,15 +1492,17 @@ describe('Send', () => {
   });
 
   it.each([
-    ['a Mac', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 15_0) AppleWebKit/537.36', 'Send⌘↵'],
-    ['Windows', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36', 'SendCtrl+↵'],
-  ])('shows Send’s key as %s names it', async (_, agent, text) => {
+    ['a Mac', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 15_0) AppleWebKit/537.36', '⌘↵'],
+    ['Windows', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36', 'Ctrl+↵'],
+  ])('names the writer on Send, and shows Send’s key as %s names it in its tooltip', async (_, agent, key) => {
     const userAgent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(agent);
     try {
       sidecar({ notes: [RUNS] });
       await show();
       const panel = await openTray();
-      expect(panel.getByRole('button', { name: /^Send/ }).textContent).toBe(text);
+      const send = panel.getByRole('button', { name: /^Send/ });
+      expect(send.textContent).toBe('Send to Build');
+      expect(send).toHaveAttribute('title', key);
     } finally {
       userAgent.mockRestore();
     }
@@ -1485,13 +1542,13 @@ describe('Send', () => {
     sidecar({ notes: [RUNS] });
     const view = await show();
     const panel = await openTray();
-    fireEvent.click(panel.getByRole('tab', { name: /^Sent/ }));
+    fireEvent.click(panel.getByRole('button', { name: /^Sent/ }));
     readerPane(view.container).focus();
     fireEvent.keyDown(readerPane(view.container), { key: 'Enter', metaKey: true });
     await settle();
     expect(traySend).not.toHaveBeenCalled();
     expect(panel.getByRole('status').textContent).toBe(PAUSED);
-    expect(panel.getByRole('tab', { name: 'Notes 1' })).toHaveAttribute('aria-selected', 'true');
+    expectNotes(1);
     expect(panel.getByText('1 note on this page')).toBeInTheDocument();
     expect(panel.queryByRole('button', { name: 'Send anyway' })).toBeNull();
     /* The menu's read, the read at Send, and the menu's read again. */
@@ -1540,7 +1597,7 @@ describe('Send', () => {
     fireEvent.click(panel.getByRole('button', { name: /^Send/ }));
     await settle();
     expect(traySend).toHaveBeenCalledTimes(1);
-    fireEvent.click(panel.getByRole('tab', { name: /^Notes/ }));
+    foldSent();
     expect(await sendMenuOption(panel)).toHaveTextContent('It’s idle, so your notes go into its input.');
   });
 
@@ -1565,10 +1622,13 @@ describe('Send', () => {
     sidecar({ notes: [RUNS] });
     traySend.mockResolvedValue({ kind: 'returned', sendId: 's1', agentName: 'build-1', reason: 'writer_paused', staleNoteIds: [] });
     const view = await show();
+    fireEvent.click(panelToggle());
     readerPane(view.container).focus();
     fireEvent.keyDown(readerPane(view.container), { key: 'Enter', metaKey: true });
     await settle();
     expect(traySend).toHaveBeenCalledTimes(1);
+    /* The send's outcome opens the tray where it says why. */
+    expect(panelToggle()).toHaveAttribute('aria-pressed', 'true');
     expect(tray().getByRole('status').textContent).toBe(PAUSED);
   });
 
@@ -1844,7 +1904,7 @@ describe('Send', () => {
       typing.settle({ kind: 'typed', sendId: 's2', agentName: 'build-1', state: 'typed' });
     });
     await settle();
-    fireEvent.click(panel.getByRole('tab', { name: /^Notes/ }));
+    foldSent();
     expect(panel.queryByText(unsent)).toBeNull();
     expect(panel.queryByRole('button', { name: 'Send anyway' })).toBeNull();
   });
@@ -1866,7 +1926,7 @@ describe('Send', () => {
     fireEvent.click(panel.getByRole('button', { name: /^Send/ }));
     await settle();
     expect(state.reads.notes).toBeGreaterThan(1);
-    fireEvent.click(panel.getByRole('tab', { name: /^Notes/ }));
+    foldSent();
     expect(panel.getByText('1 note on this page')).toBeInTheDocument();
     expect(panel.queryByText('Not sent: Build is stopped')).toBeNull();
   });
@@ -1886,7 +1946,7 @@ describe('Send', () => {
     state.sends = [sendRow('s1', 'read', 0, { note_count: 1, read_at: new Date().toISOString() })];
     view.again({ changed: 1 });
     await settle();
-    expect(trayButton()).toHaveAccessibleName('Tray, 1 sent');
+    expect(trayCounts()).toEqual({ notes: 0, sent: 1 });
     expect(panel.queryByText(UNSENT)).toBeNull();
     expect(panel.queryByRole('button', { name: 'Send anyway' })).toBeNull();
   });
@@ -2081,7 +2141,7 @@ describe('Send', () => {
     state.returned = { send_id: 's1', agent_name: 'build-1', reason: 'not_delivered', returned_at: new Date().toISOString() };
     view.again({ changed: 1 });
     await settle();
-    fireEvent.click(panel.getByRole('tab', { name: /^Notes/ }));
+    foldSent();
     expect(panel.getByText('1 note on this page')).toBeInTheDocument();
     expect(panel.getByText(LOST)).toBeInTheDocument();
     expect(panel.queryByRole('button', { name: 'Send anyway' })).toBeNull();
@@ -2168,7 +2228,7 @@ describe('Send', () => {
     fireEvent.click(panel.getByRole('button', { name: /^Send/ }));
     await settle();
     expect(traySend.mock.calls[1][0].notes.map(sent => sent.note_id)).toEqual(['n2']);
-    fireEvent.click(panel.getByRole('tab', { name: /^Notes/ }));
+    foldSent();
     expect(panel.getAllByRole('listitem')[0]).toHaveTextContent('The page changed after you sent. Check this passage, then send again.');
   });
 
@@ -3167,7 +3227,7 @@ describe('the tray’s newer reasons', () => {
     const view = await show();
     await openTray();
     await act(async () => { await changeLocale(locale); });
-    const panel = within(screen.getByRole('complementary', { name: catalog.tray.title }));
+    const panel = within(document.querySelector<HTMLElement>('[data-tray]')!);
     const words = (reason: string) => catalog.tray.reasons[reason].replaceAll('{agent}', title);
     expect(catalog.tray.reasons.not_delivered).toContain('{agent}');
     expect(catalog.tray.reasons.input_not_clear).toContain('{agent}');
@@ -3191,7 +3251,7 @@ describe('the tray’s newer reasons', () => {
       const view = await show();
       await openTray();
       await act(async () => { await changeLocale(locale); });
-      const panel = within(screen.getByRole('complementary', { name: catalog.tray.title }));
+      const panel = within(document.querySelector<HTMLElement>('[data-tray]')!);
       readerPane(view.container).focus();
       fireEvent.keyDown(readerPane(view.container), { key: 'Enter', metaKey: true });
       await settle();
@@ -3212,7 +3272,7 @@ describe('the tray’s newer reasons', () => {
     const view = await show({ inbox: snapshot('idle', 'agent_list', 'claude_code', 'trust_declined') });
     await openTray();
     await act(async () => { await changeLocale(locale); });
-    const panel = within(screen.getByRole('complementary', { name: catalog.tray.title }));
+    const panel = within(document.querySelector<HTMLElement>('[data-tray]')!);
     const words = (text: string) => text.replaceAll('{agent}', title);
     async function send() {
       readerPane(view.container).focus();
@@ -3244,7 +3304,7 @@ describe('the tray’s newer reasons', () => {
     const view = await show();
     await openTray();
     await act(async () => { await changeLocale(locale); });
-    const panel = within(screen.getByRole('complementary', { name: catalog.tray.title }));
+    const panel = within(document.querySelector<HTMLElement>('[data-tray]')!);
     readerPane(view.container).focus();
     fireEvent.keyDown(readerPane(view.container), { key: 'Enter', metaKey: true });
     await settle();
@@ -3264,13 +3324,13 @@ describe('the tray’s newer reasons', () => {
     await show();
     await openTray();
     await act(async () => { await changeLocale(locale); });
-    const panel = within(screen.getByRole('complementary', { name: catalog.tray.title }));
+    const panel = within(document.querySelector<HTMLElement>('[data-tray]')!);
     const words = catalog.tray.reasons.taken_back.replaceAll('{agent}', title);
     expect(catalog.tray.reasons.taken_back).toContain('{agent}');
     expect(panel.getByRole('status').textContent).toBe(words);
     expect(panel.queryByRole('button', { name: catalog.tray.sendAnyway })).toBeNull();
-    fireEvent.click(panel.getByRole('tab', { name: `${catalog.tray.sentTab} 0` }));
-    expect(panel.getByRole('listitem')).toHaveTextContent(asRead(words));
+    fireEvent.click(panel.getByRole('button', { name: `${catalog.tray.sentTab} 0` }));
+    expect(sentList().getByRole('listitem')).toHaveTextContent(asRead(words));
   });
 });
 
@@ -3306,16 +3366,16 @@ describe('a send the user takes back', () => {
 
   it('shows the send as taken back in the Sent tab, and the notes back in the Notes tab with the same words', async () => {
     const { panel } = await takeBack();
-    expect(panel.getByRole('tab', { name: 'Sent 0' })).toHaveAttribute('aria-selected', 'true');
+    expect(panel.getByRole('button', { name: 'Sent 0' })).toHaveAttribute('aria-expanded', 'true');
     expect(panel.queryByText(NEXT_STEP)).toBeNull();
-    const row = panel.getByRole('listitem');
+    const row = sentList().getByRole('listitem');
     expect(row).toHaveAttribute('data-send-id', 's1');
     expect(row).toHaveAttribute('data-returned', 'taken_back');
     expect(row).toHaveTextContent(/^To Build· 1 notejust now/);
     expect(row).toHaveTextContent(TAKEN_BACK);
     expect(within(row).queryByRole('button', { name: 'Resolve' })).toBeNull();
-    expect(trayButton()).toHaveAccessibleName('Tray, 1 note');
-    fireEvent.click(panel.getByRole('tab', { name: 'Notes 1' }));
+    expect(trayCounts().notes).toBe(1);
+    foldSent();
     expect(panel.getByText('1 note on this page')).toBeInTheDocument();
     expect(panel.getByRole('status')).toHaveTextContent(TAKEN_BACK);
     expect(panel.queryByRole('button', { name: 'Send anyway' })).toBeNull();
@@ -3323,8 +3383,8 @@ describe('a send the user takes back', () => {
 
   it('shows the send once when the sends read after the return fails, with no Resolve and no count', async () => {
     const { panel } = await takeBack(503);
-    expect(panel.getByRole('tab', { name: 'Sent 0' })).toHaveAttribute('aria-selected', 'true');
-    const row = panel.getByRole('listitem');
+    expect(panel.getByRole('button', { name: 'Sent 0' })).toHaveAttribute('aria-expanded', 'true');
+    const row = sentList().getByRole('listitem');
     expect(row).toHaveAttribute('data-send-id', 's1');
     expect(row).toHaveTextContent(TAKEN_BACK);
     expect(panel.queryByText(NEXT_STEP)).toBeNull();
@@ -3347,16 +3407,16 @@ describe('a send the user takes back', () => {
     state.returned = { send_id: 's0', agent_name: 'build-1', reason: 'taken_back', returned_at: new Date().toISOString() };
     view.again({ changed: 1 });
     await settle();
-    fireEvent.click(panel.getByRole('tab', { name: /^Sent/ }));
-    const ids = () => panel.getAllByRole('listitem').map(row => row.dataset.sendId);
+    fireEvent.click(panel.getByRole('button', { name: /^Sent/ }));
+    const ids = () => sentList().getAllByRole('listitem').map(row => row.dataset.sendId);
     expect(ids()).toEqual(['s1', 's0']);
-    expect(panel.getAllByRole('listitem')[1]).toHaveTextContent(TAKEN_BACK);
+    expect(sentList().getAllByRole('listitem')[1]).toHaveTextContent(TAKEN_BACK);
     expect(panel.getAllByText(TAKEN_BACK)).toHaveLength(1);
     state.sends = [state.sends[0], sendRow('s1', 'typed', 0, { note_count: 1 })];
     await act(async () => { typing.settle({ kind: 'typed', sendId: 's1', agentName: 'build-1', state: 'typed' }); });
     await settle();
     expect(ids()).toEqual(['s1', 's0']);
-    expect(panel.getAllByRole('listitem')[1]).toHaveTextContent(TAKEN_BACK);
+    expect(sentList().getAllByRole('listitem')[1]).toHaveTextContent(TAKEN_BACK);
   });
 
   it('hides the return the notes list names while the next send from the page is in flight, when the sends list lacks its send', async () => {
@@ -3377,12 +3437,12 @@ describe('a send the user takes back', () => {
     state.sendsStatus = 503;
     view.again({ changed: 1 });
     await settle();
-    fireEvent.click(panel.getByRole('tab', { name: /^Sent/ }));
+    fireEvent.click(panel.getByRole('button', { name: /^Sent/ }));
     expect(panel.queryByText(TAKEN_BACK)).toBeNull();
     await act(async () => { typing.settle({ kind: 'typed', sendId: 's1', agentName: 'build-1', state: 'typed' }); });
     await settle();
-    expect(panel.getAllByRole('listitem')[0]).toHaveAttribute('data-send-id', 's0');
-    expect(panel.getAllByRole('listitem')[0]).toHaveTextContent(TAKEN_BACK);
+    expect(sentList().getAllByRole('listitem')[0]).toHaveAttribute('data-send-id', 's0');
+    expect(sentList().getAllByRole('listitem')[0]).toHaveTextContent(TAKEN_BACK);
   });
 
   it('keeps the row hidden after a send that started while the notes list named the return, though a note it gave back stays', async () => {
@@ -3404,10 +3464,10 @@ describe('a send the user takes back', () => {
     fireEvent.click(panel.getByRole('button', { name: /^Send/ }));
     await settle();
     expect(traySend.mock.calls[0][0].notes.map(sent => sent.note_id)).toEqual(['n1']);
-    expect(panel.getByRole('tab', { name: 'Sent 1' })).toHaveAttribute('aria-selected', 'true');
-    expect(panel.getByRole('listitem')).toHaveAttribute('data-send-id', 's2');
+    expect(panel.getByRole('button', { name: 'Sent 1' })).toHaveAttribute('aria-expanded', 'true');
+    expect(sentList().getByRole('listitem')).toHaveAttribute('data-send-id', 's2');
     expect(panel.queryByText(TAKEN_BACK)).toBeNull();
-    fireEvent.click(panel.getByRole('tab', { name: 'Notes 1' }));
+    foldSent();
     expect(panel.queryByText(TAKEN_BACK)).toBeNull();
   });
 
@@ -3430,16 +3490,16 @@ describe('a send the user takes back', () => {
     const panel = await openTray();
     fireEvent.click(panel.getByRole('button', { name: /^Send/ }));
     await settle();
-    expect(panel.getByRole('tab', { name: 'Sent 1' })).toHaveAttribute('aria-selected', 'true');
+    expect(panel.getByRole('button', { name: 'Sent 1' })).toHaveAttribute('aria-expanded', 'true');
     state.notes = [];
     state.returned = null;
     state.notesStatus = 503;
     state.sends = [sendRow('s1', 'read', 1, { note_count: 2, read_at: new Date().toISOString() }), state.sends[0]];
     view.again({ changed: 1 });
     await settle();
-    expect(panel.getAllByRole('listitem').map(row => row.dataset.sendId)).toEqual(['s2', 's1']);
+    expect(sentList().getAllByRole('listitem').map(row => row.dataset.sendId)).toEqual(['s2', 's1']);
     expect(panel.getByText('Build is working on your notes')).toBeInTheDocument();
-    expect(panel.getByRole('tab', { name: 'Sent 2' })).toBeInTheDocument();
+    expect(panel.getByRole('button', { name: 'Sent 2' })).toBeInTheDocument();
     expect(panel.queryByText(TAKEN_BACK)).toBeNull();
   });
 
@@ -3452,7 +3512,7 @@ describe('a send the user takes back', () => {
     await settle();
     expect(panel.queryByText(TAKEN_BACK)).toBeNull();
     expect(panel.getByRole('listitem')).toHaveTextContent(/Build is working on your notes/);
-    fireEvent.click(panel.getByRole('tab', { name: 'Notes 0' }));
+    foldSent();
     expect(panel.getByText('No notes yet.')).toBeInTheDocument();
     expect(panel.queryByRole('status')).toBeNull();
   });
@@ -3465,11 +3525,11 @@ describe('a send the user takes back', () => {
       state.sends = [sendRow('s2', 'typed', 0, { note_count: 1 })];
       return { kind: 'typed', sendId: 's2', agentName: 'build-1', state: 'typed' };
     });
-    fireEvent.click(panel.getByRole('tab', { name: 'Notes 1' }));
+    foldSent();
     fireEvent.click(panel.getByRole('button', { name: /^Send/ }));
     await settle();
-    expect(panel.getByRole('tab', { name: 'Sent 1' })).toHaveAttribute('aria-selected', 'true');
-    expect(panel.getByRole('listitem')).toHaveAttribute('data-send-id', 's2');
+    expect(panel.getByRole('button', { name: 'Sent 1' })).toHaveAttribute('aria-expanded', 'true');
+    expect(sentList().getByRole('listitem')).toHaveAttribute('data-send-id', 's2');
     expect(panel.queryByText(TAKEN_BACK)).toBeNull();
   });
 
@@ -3481,9 +3541,9 @@ describe('a send the user takes back', () => {
     await show();
     const panel = await openTray();
     expect(panel.getByRole('status')).toHaveTextContent(LOST);
-    fireEvent.click(panel.getByRole('tab', { name: 'Sent 0' }));
+    fireEvent.click(panel.getByRole('button', { name: 'Sent 0' }));
     expect(panel.queryByText('Nothing sent yet.')).toBeNull();
-    const row = panel.getByRole('listitem');
+    const row = sentList().getByRole('listitem');
     expect(row).toHaveAttribute('data-send-id', 's1');
     expect(row).toHaveTextContent(/^To Buildjust now/);
     expect(row).toHaveTextContent(LOST_ROW);
@@ -3499,8 +3559,8 @@ describe('a send the user takes back', () => {
     await show();
     const panel = await openTray();
     expect(panel.getByRole('status').textContent).toBe(STOPPED_BY_HOOK);
-    fireEvent.click(panel.getByRole('tab', { name: 'Sent 0' }));
-    const row = panel.getByRole('listitem');
+    fireEvent.click(panel.getByRole('button', { name: 'Sent 0' }));
+    const row = sentList().getByRole('listitem');
     expect(row).toHaveAttribute('data-send-id', 's1');
     expect(row).toHaveTextContent(/^To Buildjust now/);
     expect(row).toHaveTextContent(STOPPED_BY_HOOK);
@@ -3516,17 +3576,17 @@ describe('a send the user takes back', () => {
       });
       await show();
       const panel = await openTray();
-      fireEvent.click(panel.getByRole('tab', { name: 'Sent 0' }));
+      fireEvent.click(panel.getByRole('button', { name: 'Sent 0' }));
       expect(panel.getByText('Nothing sent yet.')).toBeInTheDocument();
-      expect(panel.queryByRole('listitem')).toBeNull();
+      expect(sentList().queryByRole('listitem')).toBeNull();
     });
 });
 
 describe('the Sent tab’s returned sends', () => {
   const words = async (key: (catalog: FactoryCatalog) => string) => key(await factoryCatalog('en')).replaceAll('{agent}', 'Build');
-  const ids = (panel: ReturnType<typeof tray>) => panel.getAllByRole('listitem').map(row => row.dataset.sendId);
-  const rowOf = (panel: ReturnType<typeof tray>, id: string) =>
-    panel.getAllByRole('listitem').find(row => row.dataset.sendId === id) as HTMLElement;
+  const ids = () => sentList().getAllByRole('listitem').map(row => row.dataset.sendId);
+  const rowOf = (id: string) =>
+    sentList().getAllByRole('listitem').find(row => row.dataset.sendId === id) as HTMLElement;
 
   /* Four sends of one page, three of which came back for different reasons
      before the user read the tray, each with its note back in the tray, and
@@ -3551,31 +3611,31 @@ describe('the Sent tab’s returned sends', () => {
     fourSends();
     await show();
     const panel = await openTray();
-    fireEvent.click(panel.getByRole('tab', { name: 'Sent 1' }));
-    expect(ids(panel)).toEqual(['s4', 's3', 's2', 's1']);
-    expect(rowOf(panel, 's4')).toHaveTextContent(await words(catalog => catalog.tray.reasons.taken_back));
-    expect(rowOf(panel, 's2')).toHaveTextContent(LOST_ROW);
-    expect(rowOf(panel, 's1')).toHaveTextContent(STOPPED_BY_HOOK);
+    fireEvent.click(panel.getByRole('button', { name: 'Sent 1' }));
+    expect(ids()).toEqual(['s4', 's3', 's2', 's1']);
+    expect(rowOf('s4')).toHaveTextContent(await words(catalog => catalog.tray.reasons.taken_back));
+    expect(rowOf('s2')).toHaveTextContent(LOST_ROW);
+    expect(rowOf('s1')).toHaveTextContent(STOPPED_BY_HOOK);
     for (const id of ['s1', 's2', 's4']) {
-      expect(rowOf(panel, id)).toHaveTextContent(/^To Build· 1 note\d+ min ago/);
-      expect(rowOf(panel, id)).toHaveAttribute('data-attention', '');
-      expect(within(rowOf(panel, id)).queryByRole('button')).toBeNull();
+      expect(rowOf(id)).toHaveTextContent(/^To Build· 1 note\d+ min ago/);
+      expect(rowOf(id)).toHaveAttribute('data-attention', '');
+      expect(within(rowOf(id)).queryByRole('button')).toBeNull();
     }
-    expect(within(rowOf(panel, 's3')).getByRole('button', { name: 'Resolve' })).toBeEnabled();
-    expect(trayButton()).toHaveAccessibleName('Tray, 3 notes');
+    expect(within(rowOf('s3')).getByRole('button', { name: 'Resolve' })).toBeEnabled();
+    expect(trayCounts().notes).toBe(3);
   });
 
   it('drops a returned send’s row once the user removes its notes from the tray', async () => {
     fourSends();
     await show();
     const panel = await openTray();
-    fireEvent.click(panel.getByRole('tab', { name: 'Sent 1' }));
-    expect(ids(panel)).toEqual(['s4', 's3', 's2', 's1']);
-    fireEvent.click(panel.getByRole('tab', { name: 'Notes 3' }));
+    fireEvent.click(panel.getByRole('button', { name: 'Sent 1' }));
+    expect(ids()).toEqual(['s4', 's3', 's2', 's1']);
+    foldSent();
     fireEvent.click(panel.getByRole('button', { name: 'Remove note 1' }));
     await settle();
-    fireEvent.click(panel.getByRole('tab', { name: 'Sent 1' }));
-    expect(ids(panel)).toEqual(['s4', 's3', 's2']);
+    fireEvent.click(panel.getByRole('button', { name: 'Sent 1' }));
+    expect(ids()).toEqual(['s4', 's3', 's2']);
   });
 
   it('drops a returned send’s row once a newer send carries its notes, and keeps one whose notes stay', async () => {
@@ -3589,15 +3649,15 @@ describe('the Sent tab’s returned sends', () => {
     });
     await show();
     const panel = await openTray();
-    fireEvent.click(panel.getByRole('tab', { name: 'Sent 1' }));
-    expect(ids(panel)).toEqual(['s4', 's3', 's2', 's1']);
-    fireEvent.click(panel.getByRole('tab', { name: 'Notes 3' }));
+    fireEvent.click(panel.getByRole('button', { name: 'Sent 1' }));
+    expect(ids()).toEqual(['s4', 's3', 's2', 's1']);
+    foldSent();
     fireEvent.click(panel.getByRole('button', { name: /^Send/ }));
     await settle();
     /* The page changed under s4's note, so the send held it back. */
     expect(traySend.mock.calls[0][0].notes.map(note => note.note_id)).toEqual(['n1', 'n2']);
-    expect(panel.getByRole('tab', { name: 'Sent 2' })).toHaveAttribute('aria-selected', 'true');
-    expect(ids(panel)).toEqual(['s5', 's4', 's3']);
+    expect(panel.getByRole('button', { name: 'Sent 2' })).toHaveAttribute('aria-expanded', 'true');
+    expect(ids()).toEqual(['s5', 's4', 's3']);
   });
 
   it('keeps its own answer’s words when the sends list names the same return', async () => {
@@ -3614,8 +3674,8 @@ describe('the Sent tab’s returned sends', () => {
     fireEvent.click(panel.getByRole('button', { name: /^Send/ }));
     await settle();
     expect(panel.getByRole('status').textContent).toBe(await words(catalog => catalog.tray.stopped.cleared));
-    fireEvent.click(panel.getByRole('tab', { name: 'Sent 0' }));
-    expect(panel.getByRole('listitem')).toHaveTextContent(LOST_ROW);
+    fireEvent.click(panel.getByRole('button', { name: 'Sent 0' }));
+    expect(sentList().getByRole('listitem')).toHaveTextContent(LOST_ROW);
   });
 });
 
@@ -3628,11 +3688,11 @@ describe('Back to tray', () => {
     const state = sidecar({ sends, carried: { s1: [RUNS, PART] }, ...seed });
     const view = await show();
     const panel = await openTray();
-    fireEvent.click(panel.getByRole('tab', { name: /^Sent/ }));
+    fireEvent.click(panel.getByRole('button', { name: /^Sent/ }));
     return { state, view, panel };
   }
-  const rowOf = (panel: ReturnType<typeof tray>, id: string) =>
-    panel.getAllByRole('listitem').find(row => row.dataset.sendId === id) as HTMLElement;
+  const rowOf = (id: string) =>
+    sentList().getAllByRole('listitem').find(row => row.dataset.sendId === id) as HTMLElement;
 
   it.each(['typed', 'next_step', 'read', 'answered'] as const)('offers Back to tray after Resolve on a %s send', async sendState => {
     const { panel } = await sentWith([sendRow('s1', sendState, 1, { read_at: new Date().toISOString() })]);
@@ -3648,10 +3708,10 @@ describe('Back to tray', () => {
     const { view, panel } = await sentWith([
       sendRow('s1', 'sending', 0.5), sendRow('s2', 'typed', 1), sendRow('s3', 'resolved', 3, { resolved_at: new Date().toISOString() }),
     ]);
-    expect(within(rowOf(panel, 's1')).queryByRole('button')).toBeNull();
-    expect(within(rowOf(panel, 's2')).getByRole('button', { name: 'Back to tray' })).toBeEnabled();
+    expect(within(rowOf('s1')).queryByRole('button')).toBeNull();
+    expect(within(rowOf('s2')).getByRole('button', { name: 'Back to tray' })).toBeEnabled();
     fireEvent.click(panel.getByRole('button', { name: /Resolved/ }));
-    expect(within(rowOf(panel, 's3')).queryByRole('button')).toBeNull();
+    expect(within(rowOf('s3')).queryByRole('button')).toBeNull();
     view.again({ connected: false });
     await settle();
     expect(panel.queryByRole('button', { name: 'Back to tray' })).toBeNull();
@@ -3660,22 +3720,21 @@ describe('Back to tray', () => {
   it('takes the notes back, shows the Notes tab with the return first in its footer, and keeps the send in the Sent tab', async () => {
     const user = userEvent.setup();
     const { state, panel } = await sentWith([sendRow('s1', 'next_step', 1)]);
-    expect(trayButton()).toHaveAccessibleName('Tray, 1 sent');
+    expect(trayCounts()).toEqual({ notes: 0, sent: 1 });
     await user.click(panel.getByRole('button', { name: 'Back to tray' }));
     await settle();
     expect(state.takenBack).toEqual(['s1']);
-    const notesTab = panel.getByRole('tab', { name: 'Notes 2' });
-    expect(notesTab).toHaveAttribute('aria-selected', 'true');
-    expect(notesTab).toHaveFocus();
+    expectNotes(2);
+    expect(panel.getByRole('heading', { name: 'Notes in the tray' })).toHaveFocus();
     const notice = panel.getByRole('status');
     expect(notice.textContent).toBe(TOOK_BACK);
     expect(notice.parentElement).toHaveClass('library-tray-footer');
     expect(notice.parentElement!.firstElementChild).toBe(notice);
     expect(panel.getByText('2 notes on this page')).toBeInTheDocument();
-    expect(panel.getByRole('tab', { name: 'Sent 0' })).toBeInTheDocument();
-    expect(trayButton()).toHaveAccessibleName('Tray, 2 notes');
-    fireEvent.click(panel.getByRole('tab', { name: 'Sent 0' }));
-    const row = panel.getByRole('listitem');
+    expect(panel.getByRole('button', { name: 'Sent 0' })).toBeInTheDocument();
+    expect(trayCounts().notes).toBe(2);
+    fireEvent.click(panel.getByRole('button', { name: 'Sent 0' }));
+    const row = sentList().getByRole('listitem');
     expect(row).toHaveAttribute('data-send-id', 's1');
     expect(row).toHaveTextContent(/^To Build· 2 notes1 min ago/);
     expect(row).toHaveTextContent(TOOK_BACK);
@@ -3684,28 +3743,28 @@ describe('Back to tray', () => {
 
   it('keeps the row where it was among the open sends, which keep their own buttons and count', async () => {
     const { panel } = await sentWith([sendRow('s0', 'typed', 0.5), sendRow('s1', 'read', 1), sendRow('s2', 'answered', 2)]);
-    fireEvent.click(within(rowOf(panel, 's1')).getByRole('button', { name: 'Back to tray' }));
+    fireEvent.click(within(rowOf('s1')).getByRole('button', { name: 'Back to tray' }));
     await settle();
-    fireEvent.click(panel.getByRole('tab', { name: /^Sent/ }));
-    expect(panel.getAllByRole('listitem').map(row => row.dataset.sendId)).toEqual(['s0', 's1', 's2']);
-    expect(rowOf(panel, 's1')).toHaveAttribute('data-returned', 'taken_back_by_user');
-    expect(rowOf(panel, 's1')).toHaveAttribute('data-attention', '');
-    expect(rowOf(panel, 's1')).toHaveTextContent(TOOK_BACK);
-    for (const id of ['s0', 's2']) expect(rowOf(panel, id)).not.toHaveAttribute('data-attention');
-    expect(within(rowOf(panel, 's0')).getByRole('button', { name: 'Back to tray' })).toBeEnabled();
-    expect(within(rowOf(panel, 's2')).getByRole('button', { name: 'Resolve' })).toBeEnabled();
-    expect(panel.getByRole('tab', { name: 'Sent 2' })).toBeInTheDocument();
+    fireEvent.click(panel.getByRole('button', { name: /^Sent/ }));
+    expect(sentList().getAllByRole('listitem').map(row => row.dataset.sendId)).toEqual(['s0', 's1', 's2']);
+    expect(rowOf('s1')).toHaveAttribute('data-returned', 'taken_back_by_user');
+    expect(rowOf('s1')).toHaveAttribute('data-attention', '');
+    expect(rowOf('s1')).toHaveTextContent(TOOK_BACK);
+    for (const id of ['s0', 's2']) expect(rowOf(id)).not.toHaveAttribute('data-attention');
+    expect(within(rowOf('s0')).getByRole('button', { name: 'Back to tray' })).toBeEnabled();
+    expect(within(rowOf('s2')).getByRole('button', { name: 'Resolve' })).toBeEnabled();
+    expect(panel.getByRole('button', { name: 'Sent 2' })).toBeInTheDocument();
   });
 
   it('moves focus after Resolve past a taken-back row to the next open send’s Resolve', async () => {
     const user = userEvent.setup();
     const { panel } = await sentWith([sendRow('s0', 'typed', 0.5), sendRow('s1', 'read', 1), sendRow('s2', 'answered', 2)]);
-    fireEvent.click(within(rowOf(panel, 's1')).getByRole('button', { name: 'Back to tray' }));
+    fireEvent.click(within(rowOf('s1')).getByRole('button', { name: 'Back to tray' }));
     await settle();
-    fireEvent.click(panel.getByRole('tab', { name: /^Sent/ }));
-    await user.click(within(rowOf(panel, 's0')).getByRole('button', { name: 'Resolve' }));
+    fireEvent.click(panel.getByRole('button', { name: /^Sent/ }));
+    await user.click(within(rowOf('s0')).getByRole('button', { name: 'Resolve' }));
     await settle();
-    expect(within(rowOf(panel, 's2')).getByRole('button', { name: 'Resolve' })).toHaveFocus();
+    expect(within(rowOf('s2')).getByRole('button', { name: 'Resolve' })).toHaveFocus();
   });
 
   it('turns the row’s Resolve and Back to tray off while the sidecar takes the send back', async () => {
@@ -3717,7 +3776,7 @@ describe('Back to tray', () => {
     expect(panel.getByRole('button', { name: 'Resolve' })).toBeDisabled();
     await act(async () => { taking.settle(); });
     await settle();
-    expect(panel.getByRole('tab', { name: 'Notes 2' })).toHaveAttribute('aria-selected', 'true');
+    expectNotes(2);
   });
 
   it('says it couldn’t take the notes back when the sidecar refuses, stays on the Sent tab and reads the sends again', async () => {
@@ -3729,10 +3788,10 @@ describe('Back to tray', () => {
     await settle();
     expect(state.takenBack).toEqual([]);
     expect(panel.getByRole('alert')).toHaveTextContent('Couldn’t take the notes back to the tray.');
-    expect(panel.getByRole('tab', { name: 'Sent 0' })).toHaveAttribute('aria-selected', 'true');
+    expect(panel.getByRole('button', { name: 'Sent 0' })).toHaveAttribute('aria-expanded', 'true');
     expect(state.reads.sends).toBeGreaterThan(reads);
     expect(panel.queryByRole('button', { name: 'Back to tray' })).toBeNull();
-    expect(trayButton()).toHaveAccessibleName('Tray');
+    expect(trayCounts()).toEqual({ notes: 0, sent: 0 });
   });
 
   /* A key or a stop returned the send before the user pressed Back to
@@ -3752,11 +3811,11 @@ describe('Back to tray', () => {
     expect(state.reads.notes).toBeGreaterThan(reads.notes);
     expect(state.reads.sends).toBeGreaterThan(reads.sends);
     expect(panel.queryByRole('alert')).toBeNull();
-    const row = panel.getByRole('listitem');
+    const row = sentList().getByRole('listitem');
     expect(row).toHaveAttribute('data-send-id', 's1');
     expect(row).toHaveAttribute('data-attention', '');
     expect(row).toHaveTextContent('Build may not have read');
-    expect(panel.getByRole('tab', { name: 'Notes 2' })).toBeInTheDocument();
+    expect(trayCounts().notes).toBe(2);
   });
 
   it('keeps its alert while the sends read again still lists the refused send open', async () => {
@@ -3776,8 +3835,8 @@ describe('Back to tray', () => {
     state.sendsStatus = 503;
     view.again({ changed: 1 });
     await settle();
-    expect(panel.getByRole('tab', { name: 'Sent 0' })).toHaveAttribute('aria-selected', 'true');
-    const row = panel.getByRole('listitem');
+    expect(panel.getByRole('button', { name: 'Sent 0' })).toHaveAttribute('aria-expanded', 'true');
+    const row = sentList().getByRole('listitem');
     expect(row).toHaveAttribute('data-send-id', 's1');
     expect(row).toHaveTextContent(TOOK_BACK);
     expect(within(row).queryByRole('button')).toBeNull();
@@ -3800,9 +3859,9 @@ describe('Back to tray', () => {
     const panel = await openTray();
     fireEvent.click(panel.getByRole('button', { name: /^Send/ }));
     await settle();
-    fireEvent.click(within(rowOf(panel, 's1')).getByRole('button', { name: 'Back to tray' }));
+    fireEvent.click(within(rowOf('s1')).getByRole('button', { name: 'Back to tray' }));
     await settle();
-    expect(panel.getByRole('tab', { name: 'Notes 2' })).toHaveAttribute('aria-selected', 'true');
+    expectNotes(2);
     expect(panel.getByRole('status').textContent).toBe(TOOK_BACK);
   });
 
@@ -3813,17 +3872,17 @@ describe('Back to tray', () => {
     await show();
     await openTray();
     await act(async () => { await changeLocale(locale); });
-    const panel = within(screen.getByRole('complementary', { name: catalog.tray.title }));
-    fireEvent.click(panel.getByRole('tab', { name: `${catalog.tray.sentTab} 1` }));
-    const buttons = within(panel.getByRole('listitem')).getAllByRole('button');
+    const panel = within(document.querySelector<HTMLElement>('[data-tray]')!);
+    fireEvent.click(panel.getByRole('button', { name: `${catalog.tray.sentTab} 1` }));
+    const buttons = within(sentList().getByRole('listitem')).getAllByRole('button');
     expect(buttons.map(button => button.textContent)).toEqual([catalog.tray.sent.resolve, catalog.tray.sent.takeBack]);
     fireEvent.click(buttons[1]);
     await settle();
     const words = catalog.tray.reasons.taken_back_by_user.replaceAll('{agent}', title);
-    expect(panel.getByRole('tab', { name: `${catalog.tray.notesTab} 1` })).toHaveAttribute('aria-selected', 'true');
+    expectNotes(1);
     expect(panel.getByRole('status').textContent).toBe(words);
-    fireEvent.click(panel.getByRole('tab', { name: `${catalog.tray.sentTab} 0` }));
-    expect(panel.getByRole('listitem')).toHaveTextContent(asRead(words));
+    fireEvent.click(panel.getByRole('button', { name: `${catalog.tray.sentTab} 0` }));
+    expect(sentList().getByRole('listitem')).toHaveTextContent(asRead(words));
   });
 
   it.each(SUPPORTED_LOCALES)('says in %s that Back to tray failed', async locale => {
@@ -3832,8 +3891,8 @@ describe('Back to tray', () => {
     await show();
     await openTray();
     await act(async () => { await changeLocale(locale); });
-    const panel = within(screen.getByRole('complementary', { name: catalog.tray.title }));
-    fireEvent.click(panel.getByRole('tab', { name: `${catalog.tray.sentTab} 1` }));
+    const panel = within(document.querySelector<HTMLElement>('[data-tray]')!);
+    fireEvent.click(panel.getByRole('button', { name: `${catalog.tray.sentTab} 1` }));
     state.takeBackStatus = 503;
     fireEvent.click(panel.getByRole('button', { name: catalog.tray.sent.takeBack }));
     await settle();
@@ -3846,7 +3905,7 @@ describe('the Sent tab', () => {
     const state = sidecar(seed);
     const view = await show({ inbox });
     const panel = await openTray();
-    fireEvent.click(panel.getByRole('tab', { name: /^Sent/ }));
+    fireEvent.click(panel.getByRole('button', { name: /^Sent/ }));
     return { state, view, panel };
   }
 
@@ -3938,7 +3997,7 @@ describe('the Sent tab', () => {
 
   it('resolves an Answered send, which folds under Resolved and stops counting', async () => {
     const { state, panel } = await sentTab({ sends: [sendRow('s5', 'answered')] });
-    expect(trayButton()).toHaveAccessibleName('Tray, 1 sent');
+    expect(trayCounts()).toEqual({ notes: 0, sent: 1 });
     fireEvent.click(panel.getByRole('button', { name: 'Resolve' }));
     await settle();
     expect(state.resolved).toEqual(['s5']);
@@ -3946,8 +4005,8 @@ describe('the Sent tab', () => {
     expect(panel.getByRole('button', { name: /Resolved/ })).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(panel.getByRole('button', { name: /Resolved/ }));
     expect(panel.getByRole('listitem')).toHaveAttribute('data-send-id', 's5');
-    expect(panel.getByRole('tab', { name: 'Sent 0' })).toBeInTheDocument();
-    expect(trayButton()).toHaveAccessibleName('Tray');
+    expect(panel.getByRole('button', { name: 'Sent 0' })).toBeInTheDocument();
+    expect(trayCounts()).toEqual({ notes: 0, sent: 0 });
   });
 
   it.each(['typed', 'next_step', 'read', 'answered'] as const)('offers Resolve on a %s send', async state => {
@@ -3964,13 +4023,13 @@ describe('the Sent tab', () => {
     state.returned = { send_id: 's1', agent_name: 'build-1', reason: 'not_delivered', returned_at: new Date().toISOString() };
     view.again({ changed: 1 });
     await settle();
-    expect(panel.getByRole('tab', { name: 'Sent 0' })).toBeInTheDocument();
+    expect(panel.getByRole('button', { name: 'Sent 0' })).toBeInTheDocument();
     expect(panel.queryByText('Sending…')).toBeNull();
     expect(panel.queryByText('Nothing sent yet.')).toBeNull();
-    const row = panel.getByRole('listitem');
+    const row = sentList().getByRole('listitem');
     expect(row).toHaveAttribute('data-send-id', 's1');
     expect(row).toHaveTextContent(LOST_ROW);
-    expect(trayButton()).toHaveAccessibleName('Tray, 1 note');
+    expect(trayCounts().notes).toBe(1);
   });
 
   it('offers no Resolve on a send still being typed', async () => {
@@ -3994,14 +4053,14 @@ describe('the Sent tab', () => {
     await user.click(next);
     await settle();
     expect(panel.queryByRole('button', { name: 'Resolve' })).toBeNull();
-    expect(panel.getByRole('tab', { name: /^Sent/ })).toHaveFocus();
+    expect(panel.getByRole('button', { name: /^Sent/ })).toHaveFocus();
   });
 
   it('keeps its sends while Cowork reconnects, and holds Resolve back', async () => {
     const { view, panel } = await sentTab({ sends: [sendRow('s5', 'answered')] });
     view.again({ connected: false });
     await settle();
-    expect(panel.getByRole('status')).toHaveTextContent(/^Reconnecting… your sends as of /);
+    expect(sentList().getByRole('status')).toHaveTextContent(/^Reconnecting… your sends as of /);
     expect(panel.getByText('Answered')).toBeInTheDocument();
     expect(panel.queryByRole('button', { name: 'Resolve' })).toBeNull();
   });
@@ -4013,11 +4072,11 @@ describe('a send the sidecar sweeps', () => {
   it('reads both lists again once a sending send is due for the sweep, and shows the notes it returned', async () => {
     sidecar({ sends: [sendRow('s1', 'sending', 2, { note_count: 1, updated_at: aged(118) })], carried: { s1: [RUNS] } });
     await show();
-    expect(trayButton()).toHaveAccessibleName('Tray, 1 sent');
+    expect(trayCounts()).toEqual({ notes: 0, sent: 1 });
     const panel = await openTray();
     await waitFor(() => expect(panel.getByText(LOST)).toBeInTheDocument(), { timeout: 15_000 });
     expect(panel.getByText('1 note on this page')).toBeInTheDocument();
-    expect(trayButton()).toHaveAccessibleName('Tray, 1 note');
+    expect(trayCounts().notes).toBe(1);
   }, 30_000);
 
   it('reads them again every 10 s while the send stays sending past its sweep, until the sweep returns it', async () => {
@@ -4034,11 +4093,11 @@ describe('a send the sidecar sweeps', () => {
       expect(state.reads).toMatchObject({ notes: 2, sends: 2 });
       await act(() => vi.advanceTimersByTimeAsync(2_000));
       expect(state.reads).toMatchObject({ notes: 3, sends: 3 });
-      expect(trayButton()).toHaveAccessibleName('Tray, 1 sent');
+      expect(trayCounts()).toEqual({ notes: 0, sent: 1 });
       state.sweeps = true;
       await act(() => vi.advanceTimersByTimeAsync(10_000));
       expect(state.reads).toMatchObject({ notes: 4, sends: 4 });
-      expect(trayButton()).toHaveAccessibleName('Tray, 1 note');
+      expect(trayCounts().notes).toBe(1);
       const panel = await openTray();
       expect(panel.getByText(LOST)).toBeInTheDocument();
       await act(() => vi.advanceTimersByTimeAsync(20_000));
@@ -4055,13 +4114,13 @@ describe('a send the sidecar sweeps', () => {
          the writer's holds the message, so the send stays `typed`. */
       const state = sidecar({ sends: [sendRow('s1', 'typed', 2, { note_count: 1, updated_at: aged(118) })], carried: { s1: [RUNS] } });
       await show();
-      expect(trayButton()).toHaveAccessibleName('Tray, 1 sent');
+      expect(trayCounts()).toEqual({ notes: 0, sent: 1 });
       expect(state.reads).toMatchObject({ notes: 1, sends: 1 });
       await act(() => vi.advanceTimersByTimeAsync(2_500));
       expect(state.reads).toMatchObject({ notes: 1, sends: 1 });
       await act(() => vi.advanceTimersByTimeAsync(1_000));
       expect(state.reads).toMatchObject({ notes: 2, sends: 2 });
-      expect(trayButton()).toHaveAccessibleName('Tray, 1 note');
+      expect(trayCounts().notes).toBe(1);
       const panel = await openTray();
       expect(panel.getByText(LOST)).toBeInTheDocument();
       expect(panel.getByText('1 note on this page')).toBeInTheDocument();
@@ -4085,22 +4144,22 @@ describe('a send the sidecar sweeps', () => {
       fireEvent.click(panel.getByRole('button', { name: /^Send/ }));
       await settle();
       expect(traySend).toHaveBeenCalledTimes(1);
-      expect(trayButton()).toHaveAccessibleName('Tray, 1 sent');
+      expect(trayCounts()).toEqual({ notes: 0, sent: 1 });
       const { notes, sends } = state.reads;
       await act(() => vi.advanceTimersByTimeAsync(119_000));
       expect(state.reads).toMatchObject({ notes, sends });
       await act(() => vi.advanceTimersByTimeAsync(3_000));
       expect(state.reads).toMatchObject({ notes: notes + 1, sends: sends + 1 });
-      expect(trayButton()).toHaveAccessibleName('Tray, 1 note');
+      expect(trayCounts().notes).toBe(1);
       /* The tray still shows the Sent tab, which Send moved to. It names the
          return, never "Nothing sent yet.". */
-      expect(panel.getByRole('tab', { name: 'Sent 0' })).toHaveAttribute('aria-selected', 'true');
+      expect(panel.getByRole('button', { name: 'Sent 0' })).toHaveAttribute('aria-expanded', 'true');
       expect(panel.queryByText('Nothing sent yet.')).toBeNull();
       expect(panel.queryByText('Typed into Build')).toBeNull();
-      const row = panel.getByRole('listitem');
+      const row = sentList().getByRole('listitem');
       expect(row).toHaveAttribute('data-send-id', 's1');
       expect(row).toHaveTextContent(LOST_ROW);
-      fireEvent.click(panel.getByRole('tab', { name: 'Notes 1' }));
+      foldSent();
       expect(panel.getByRole('status')).toHaveTextContent(LOST);
     } finally {
       vi.useRealTimers();
@@ -4192,7 +4251,7 @@ describe('a tray on its page', () => {
   it('renders no tray outside a Library page’s reader', async () => {
     sidecar({ notes: [RUNS] });
     await show();
-    await waitFor(() => expect(trayButton()).toHaveAccessibleName('Tray, 1 note'));
+    await waitFor(() => expect(trayCounts().notes).toBe(1));
     expect(document.querySelectorAll('[data-reader-tray]')).toHaveLength(1);
   });
 });
@@ -4222,17 +4281,17 @@ describe('a queued send in the Sent tab', () => {
     const queue = queueBridge(queueOf(reason, screen));
     const view = await show({ queue: createSendQueueStore(queue.bridge), inbox });
     const panel = await openTray();
-    fireEvent.click(panel.getByRole('tab', { name: /^Sent/ }));
+    fireEvent.click(panel.getByRole('button', { name: /^Sent/ }));
     await settle();
-    const row = () => panel.getAllByRole('listitem').find(item => item.dataset.sendId === 's1') as HTMLElement;
+    const row = () => sentList().getAllByRole('listitem').find(item => item.dataset.sendId === 's1') as HTMLElement;
     return { state, queue, panel, row, view };
   }
   const buttons = (row: HTMLElement) => within(row).getAllByRole('button').map(button => button.textContent);
 
   it('reads Queued with its reason on one line, counts as sent, and offers the queue’s actions in place of Resolve and Back to tray', async () => {
     const { panel, row } = await sentWith('needs_you');
-    expect(trayButton()).toHaveAccessibleName('Tray, 1 sent');
-    expect(panel.getByRole('tab', { name: 'Sent 1' })).toBeInTheDocument();
+    expect(trayCounts()).toEqual({ notes: 0, sent: 1 });
+    expect(panel.getByRole('button', { name: 'Sent 1' })).toBeInTheDocument();
     expect(row()).toHaveTextContent(/^To Build· 2 notes1 min ago/);
     expect(within(row()).getByText('Queued: Waits for your answer in Build.')).toBeInTheDocument();
     expect(buttons(row())).toEqual(['Send now', 'Edit', 'Remove']);
@@ -4460,11 +4519,10 @@ describe('a queued send in the Sent tab', () => {
     await queue.push({ queues: [], returned: [] });
     await settle();
     expect(queue.bridge.act).toHaveBeenCalledWith({ action: 'remove', id: 's1' });
-    const notesTab = panel.getByRole('tab', { name: 'Notes 2' });
-    expect(notesTab).toHaveAttribute('aria-selected', 'true');
-    expect(notesTab).toHaveFocus();
+    expectNotes(2);
+    expect(panel.getByRole('heading', { name: 'Notes in the tray' })).toHaveFocus();
     expect(panel.getByRole('status')).toHaveTextContent('Removed from the queue. Your notes are back in the tray.');
-    expect(trayButton()).toHaveAccessibleName('Tray, 2 notes');
+    expect(trayCounts().notes).toBe(2);
   });
 
   /* Desktop main gives a queued send back at the first sidecar ready of an
@@ -4487,10 +4545,10 @@ describe('a queued send in the Sent tab', () => {
     await settle();
     expect(panel.queryByText(/^Queued/)).toBeNull();
     expect(panel.queryAllByRole('listitem').filter(item => item.dataset.sendId === 's1')).toEqual([]);
-    fireEvent.click(panel.getByRole('tab', { name: 'Notes 2' }));
+    foldSent();
     await settle();
     expect(panel.getByRole('status').textContent).toBe(words);
-    expect(trayButton()).toHaveAccessibleName('Tray, 2 notes');
+    expect(trayCounts().notes).toBe(2);
   });
 
   it.each([
@@ -4505,20 +4563,20 @@ describe('a queued send in the Sent tab', () => {
     await show();
     const panel = await openTray();
     expect(panel.getByRole('status').textContent).toBe(words);
-    fireEvent.click(panel.getByRole('tab', { name: /^Sent/ }));
+    fireEvent.click(panel.getByRole('button', { name: /^Sent/ }));
     await settle();
-    expect(panel.queryAllByRole('listitem').filter(item => item.dataset.sendId === 's1')).toEqual([]);
+    expect(sentList().queryAllByRole('listitem').filter(item => item.dataset.sendId === 's1')).toEqual([]);
   });
 
   it('reads the sends list’s reason while the queue’s snapshot doesn’t hold the send', async () => {
     const state = sidecar({ sends: [queued('stopped')] });
     await show();
     const panel = await openTray();
-    fireEvent.click(panel.getByRole('tab', { name: /^Sent/ }));
+    fireEvent.click(panel.getByRole('button', { name: /^Sent/ }));
     await settle();
     expect(state.sends).toHaveLength(1);
     expect(panel.getByText('Queued: Waits until Build resumes.')).toBeInTheDocument();
-    expect(buttons(panel.getByRole('listitem'))).toEqual(['Send now', 'Edit', 'Remove']);
+    expect(buttons(sentList().getByRole('listitem'))).toEqual(['Send now', 'Edit', 'Remove']);
   });
 
   it('moves the notes and focus to the Sent tab when a send is queued', async () => {
@@ -4533,8 +4591,8 @@ describe('a queued send in the Sent tab', () => {
     const panel = await openTray();
     await user.click(panel.getByRole('button', { name: /^Send/ }));
     await settle();
-    expect(panel.getByRole('tab', { name: 'Sent 1' })).toHaveAttribute('aria-selected', 'true');
-    expect(panel.getByRole('tab', { name: 'Sent 1' })).toHaveFocus();
+    expect(panel.getByRole('button', { name: 'Sent 1' })).toHaveAttribute('aria-expanded', 'true');
+    expect(panel.getByRole('button', { name: 'Sent 1' })).toHaveFocus();
     expect(panel.getByText('Queued: Waits for your answer in Build.')).toBeInTheDocument();
   });
 });

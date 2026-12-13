@@ -5,6 +5,7 @@ import { LibraryPage } from './LibraryPage';
 import { VersionDiff } from './VersionDiff';
 import { VersionsPanel } from './VersionsPanel';
 import type { PageActor, PageRestore, PageSummary, PageVersion, PageVersionDetail, WrittenVersion } from './pages';
+import { emptyTrayAnswer } from './trayFixtures';
 
 vi.mock('../../api', async importOriginal => ({
   ...await importOriginal<typeof import('../../api')>(),
@@ -78,6 +79,8 @@ function sidecar(pages: Record<string, PageVersionDetail[]> = { p1: clockTest() 
     return name === undefined ? row : { ...row, actor_name: name };
   }
   vi.mocked(authFetch).mockImplementation(async (url, options = {}) => {
+    const tray = emptyTrayAnswer(url);
+    if (tray) return tray;
     const [, pageId, versionsPath, version, restore] = new URL(url).pathname
       .match(/\/pages\/([^/]+)(\/versions(?:\/(\d+)(\/restore)?)?)?$/) ?? [];
     const versions = state.pages[pageId] ?? [];
@@ -450,7 +453,7 @@ it('offers Retry when a version fails to load, and drops a late answer for the p
 
 function libraryPage(written?: WrittenVersion, page: PageSummary = summary) {
   return <LibraryPage summary={{ ...page, head_version: written ? 2 : page.head_version }} listed connected written={written}
-    onList={() => {}} onLinkedPage={() => {}} onDisplayed={() => {}} onMarkUnread={() => {}} markDisabled={false}
+    onLinkedPage={() => {}} onDisplayed={() => {}} onMarkUnread={() => {}} markDisabled={false}
     markError={null} />;
 }
 
@@ -497,8 +500,7 @@ it('names the agent that saved a version for another session, and keeps the writ
   );
   render(libraryPage(undefined, { ...summary, head_version: 6 }));
   await screen.findByText('The clock drifts by 4 s.');
-  fireEvent.click(screen.getByRole('button', { name: 'Versions' }));
-  const versions = screen.getByRole('complementary', { name: 'Versions' });
+  const versions = openActivity();
   expect(await within(versions).findByText('Version 6')).toBeInTheDocument();
   expect(within(versions).getAllByRole('listitem').map(item => item.firstElementChild!.lastElementChild!.textContent)).toEqual([
     'debug-9', 'start-14 · Measure again', 'Build', 'Your editor · changed outside Cowork', 'Build · Add the cause', 'Build',
@@ -522,74 +524,67 @@ it('names the update agent whose save followed an edit outside Cowork, and in th
   expect(screen.getByRole('heading', { name: 'Version 3 · Your editor' })).toBeInTheDocument();
 });
 
-it('opens Versions beside the page and compares a picked version with the head', async () => {
+/* The page's Activity view, which lists every version in the page's main column. */
+function openActivity() {
+  fireEvent.click(screen.getByRole('tab', { name: 'Activity' }));
+  return screen.getByRole('tabpanel', { name: 'Activity' });
+}
+
+it('lists the versions in the Activity view and compares a picked version with the head in its place', async () => {
   sidecar();
   render(libraryPage());
   await screen.findByText('The clock drifts by 2 s.');
-  fireEvent.click(screen.getByRole('button', { name: 'Versions' }));
-  expect(screen.getByRole('button', { name: 'Versions' })).toHaveAttribute('aria-pressed', 'true');
-  const versions = screen.getByRole('complementary', { name: 'Versions' });
+  const versions = openActivity();
+  expect(screen.getByRole('tab', { name: 'Activity' })).toHaveAttribute('aria-selected', 'true');
   fireEvent.click(await within(versions).findByRole('button', { name: /^Version 3/ }));
   fireEvent.click(within(versions).getByRole('button', { name: 'Compare with yours' }));
-  expect(await screen.findByRole('heading', { name: 'Version 3 · Your editor' })).toBeInTheDocument();
-  expect(screen.getByRole('heading', { name: 'Version 4 · Build' })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Versions' }));
-  expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Versions' })).toHaveAttribute('aria-pressed', 'false');
+  expect(await within(versions).findByRole('heading', { name: 'Version 3 · Your editor' })).toBeInTheDocument();
+  expect(within(versions).getByRole('heading', { name: 'Version 4 · Build' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab', { name: 'Page' }));
+  expect(screen.queryByRole('heading', { name: 'Version 3 · Your editor' })).not.toBeInTheDocument();
+  expect(inReader('The clock drifts by 2 s.')).toBeVisible();
 });
 
-/* The panel docks at the view's right edge, outside the page's centered column. */
-function expectDocked(versions: HTMLElement) {
-  const article = screen.getByRole('article');
-  expect(article).not.toContainElement(versions);
-  expect(versions.parentElement).toBe(article.parentElement);
-  expect(article.nextElementSibling).toBe(versions);
-  expect(within(article).getByRole('heading', { level: 1, name: 'Clock test' })).toBeInTheDocument();
-}
-
-it('docks Versions beside the page’s column, keeps it there for a diff, and keeps the reader mounted', async () => {
+it('keeps the reader mounted under the Activity view and its diff, and the right panel beside the column', async () => {
   sidecar();
   render(libraryPage());
   const reader = await screen.findByText('The clock drifts by 2 s.');
-  fireEvent.click(screen.getByRole('button', { name: 'Versions' }));
-  const versions = screen.getByRole('complementary', { name: 'Versions' });
-  expectDocked(versions);
+  const versions = openActivity();
+  const article = screen.getByRole('article');
+  expect(article).toContainElement(versions);
+  expect(article.nextElementSibling).toBe(screen.getByRole('complementary', { name: 'Right panel' }));
   expect(inReader('The clock drifts by 2 s.')).toBe(reader);
+  expect(reader).not.toBeVisible();
   fireEvent.click(await within(versions).findByRole('button', { name: /^Version 3/ }));
   fireEvent.click(within(versions).getByRole('button', { name: 'Compare with yours' }));
   const diff = await screen.findByRole('heading', { name: 'Version 3 · Your editor' });
-  expect(screen.getByRole('article')).toContainElement(diff);
-  expectDocked(screen.getByRole('complementary', { name: 'Versions' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Versions' }));
-  expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
-  expect(screen.getByRole('article').nextElementSibling).toBeNull();
+  expect(versions).toContainElement(diff);
+  expect(inReader('The clock drifts by 2 s.')).toBe(reader);
+  fireEvent.click(screen.getByRole('tab', { name: 'Page' }));
+  expect(reader).toBeVisible();
 });
 
-it('docks the Versions load error and the reconnecting list in the same column', async () => {
+it('shows the versions load error and the reconnecting list in the Activity view', async () => {
   const state = sidecar();
   state.listStatus = 500;
-  const page = (connected: boolean) => <LibraryPage summary={summary} listed connected={connected} onList={() => {}}
+  const page = (connected: boolean) => <LibraryPage summary={summary} listed connected={connected}
     onLinkedPage={() => {}} onDisplayed={() => {}} onMarkUnread={() => {}} markDisabled={false} markError={null} />;
   const view = render(page(true));
   await screen.findByText('The clock drifts by 2 s.');
-  fireEvent.click(screen.getByRole('button', { name: 'Versions' }));
-  const versions = screen.getByRole('complementary', { name: 'Versions' });
+  const versions = openActivity();
   expect(await within(versions).findByRole('alert')).toHaveTextContent("Couldn't load the versions.");
-  expectDocked(versions);
   state.listStatus = 200;
   fireEvent.click(within(versions).getByRole('button', { name: 'Retry' }));
   await within(versions).findByRole('button', { name: /^Version 3/ });
   view.rerender(page(false));
   expect(within(versions).getByText(/^Reconnecting… versions as of/)).toBeInTheDocument();
-  expectDocked(screen.getByRole('complementary', { name: 'Versions' }));
 });
 
-it('reads the page again after a restore, and moves focus to the Versions title', async () => {
+it('reads the page again after a restore, and moves focus to the Activity view', async () => {
   const state = sidecar();
   render(libraryPage());
   await screen.findByText('The clock drifts by 2 s.');
-  fireEvent.click(screen.getByRole('button', { name: 'Versions' }));
-  const versions = screen.getByRole('complementary', { name: 'Versions' });
+  const versions = openActivity();
   fireEvent.click(await within(versions).findByRole('button', { name: /^Version 2/ }));
   const trigger = within(versions).getByRole('button', { name: 'Restore version 2' });
   /* A click focuses the button it lands on, which fireEvent leaves out. */
@@ -603,10 +598,9 @@ it('reads the page again after a restore, and moves focus to the Versions title'
   expect(await screen.findByText('The cause is the NTP poll.')).toBeInTheDocument();
   expect(screen.queryByText('The clock drifts by 2 s.')).not.toBeInTheDocument();
   expect(state.restores).toEqual([{ pageId: 'p1', version: 2, base: 4 }]);
-  const title = within(versions).getByRole('heading', { name: 'Versions' });
-  await waitFor(() => expect(title).toHaveFocus());
+  await waitFor(() => expect(versions).toHaveFocus());
   await settle();
-  expect(title).toHaveFocus();
+  expect(versions).toHaveFocus();
 });
 
 it('closes a diff when the page changes, so going back to its page shows the reader', async () => {
@@ -614,16 +608,17 @@ it('closes a diff when the page changes, so going back to its page shows the rea
   const plan: PageSummary = { ...summary, page_id: 'p2', title: 'Plan', head_version: 1 };
   const view = render(libraryPage());
   await screen.findByText('The clock drifts by 2 s.');
-  fireEvent.click(screen.getByRole('button', { name: 'Versions' }));
-  const versions = screen.getByRole('complementary', { name: 'Versions' });
+  const versions = openActivity();
   fireEvent.click(await within(versions).findByRole('button', { name: /^Version 3/ }));
   fireEvent.click(within(versions).getByRole('button', { name: 'Compare with yours' }));
   expect(await screen.findByRole('heading', { name: 'Version 3 · Your editor' })).toBeInTheDocument();
 
   view.rerender(libraryPage(undefined, plan));
   expect(await screen.findByText('A plan.')).toBeInTheDocument();
+  expect(screen.getByRole('tab', { name: 'Page' })).toHaveAttribute('aria-selected', 'true');
   view.rerender(libraryPage());
   expect(await screen.findByText('The clock drifts by 2 s.')).toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: 'Version 3 · Your editor' })).not.toBeInTheDocument();
   expect(inReader('The clock drifts by 2 s.').closest('.hidden')).toBeNull();
+  expect(inReader('The clock drifts by 2 s.')).toBeVisible();
 });

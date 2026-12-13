@@ -231,6 +231,11 @@
 .factory-wi-card__toggle b {
   font-weight: 600;
 }
+.factory-wi-card__count {
+  margin-left: 2px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
 .factory-wi-card__caret {
   color: var(--ink-3);
   transition: transform 120ms ease;

@@ -125,16 +125,6 @@ export function isOpenSend(send: Pick<TraySendRow, 'state'>): boolean {
   return (TRAY_OPEN_STATES as readonly TraySendState[]).includes(send.state);
 }
 
-/* What the Tray button counts: the page's notes while it has any, else its
-   open sends, Answered ones included until each is resolved, else nothing. */
-export type TrayCount = { kind: 'notes' | 'sent'; count: number } | { kind: 'none' };
-
-export function trayCount(notes: number, openSends: number): TrayCount {
-  if (notes > 0) return { kind: 'notes', count: notes };
-  if (openSends > 0) return { kind: 'sent', count: openSends };
-  return { kind: 'none' };
-}
-
 /* The harnesses whose writers take a tray send today. The sidecar refuses a
    writer on any other harness with harness_not_supported. */
 export const TRAY_HARNESSES = ['claude_code'] as const satisfies readonly TrayWriterHarness[];

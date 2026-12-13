@@ -1,6 +1,8 @@
 import {
   useCallback, useEffect, useId, useLayoutEffect, useReducer, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject,
 } from 'react';
+import { Tabs as BaseTabs } from '@base-ui/react/tabs';
+import { PanelRight } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
@@ -10,9 +12,11 @@ import { MarkdownContent } from '../../components/markdown/MarkdownContent';
 import { libraryMarkdownAddress, parseLibraryHref, parseRelativeLibraryHref } from '../../components/markdown/markdownReader';
 import { KEEPS_CLICK_FOCUS } from '../../lib/clickFocus';
 import { copyText } from '../../lib/clipboard';
-import { TEXT_SLOT, withTextSlot } from '../../lib/textSlot';
+import { Icon } from '../../components/ui/Icon';
 import { PageHeader } from '../../components/collection';
-import { isDeletable, pageGroup, pageWorkItemLabel, readPage, type PageDetail, type PageSummary, type WatcherStopped, type WrittenVersion } from './pages';
+import { LibraryKindChip, PillsRow, ViewPill } from '../parts';
+import { WorkspaceBarMenu } from '../workspace/WorkspaceBarMenu';
+import { isDeletable, pageGroup, readPage, type PageDetail, type PageSummary, type WatcherStopped, type WrittenVersion } from './pages';
 import { usePageFileLines, WatcherStoppedNotice } from './PageFileLines';
 import { LibraryReader, readerTopLine, type LibraryPageText } from './LibraryReader';
 import {
@@ -25,15 +29,18 @@ import { settledPageSaves, type PageSaveRace, type SaveOutcome } from './usePage
 import { HistoricalPage } from './HistoricalPage';
 import { VersionDiff } from './VersionDiff';
 import { VersionsPanel } from './VersionsPanel';
+import { VersionHistory } from './VersionHistory';
+import { useVersionList } from './useVersionList';
 import { LoadError } from './LoadError';
-import { TrayButton, TrayPanel } from './TrayPanel';
+import { PagePanel } from './PagePanel';
+import { TrayCardBody } from './TrayPanel';
 import { useAgentResume } from '../resume/AgentResume';
 import { useLibraryTray } from './useLibraryTray';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { updatePageItems } from './updatePageAction';
-import { useWorkItemOpener } from '../inbox/workItemOpener';
 import { acceptsFactoryShortcut, dialogOwnsFactoryKeys } from '../keys/factoryKeys';
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
+import './library-page.css';
 
 export function focusLibraryHeading(container: HTMLElement | null) {
   const heading = container?.querySelector('h1');
@@ -391,19 +398,13 @@ function Description({
     onBodyShown={() => setDiff(null)} onFinished={showReader}>{layout}</PageEditSession> : layout(null);
 }
 
-/* The byline with its work item title, which opens the work item's page once
-   the Inbox provides an opener. The title takes the translation's slot, so it
-   can render as a button wherever the locale puts it. */
 /* The board's link color: cyan in dark, the accent in light, with an underline
    only on hover and keyboard focus. */
 const BYLINE_LINK_CLASS = 'border-0 bg-transparent p-0 cursor-pointer rounded-sm text-accent-2 dark:text-cyan-300 '
   + 'underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
 
-function Byline({ text, item, onOpen }: { text: string; item: string; onOpen: (() => void) | null }) {
-  return <>{withTextSlot(text, onOpen
-    ? <button type="button" className={BYLINE_LINK_CLASS} onClick={onOpen}>{item}</button>
-    : item)}</>;
-}
+/* The page's two views: the page's text, and every version of it. */
+type PageView = 'page' | 'activity';
 
 interface LibraryPageProps {
   line?: number;
@@ -422,7 +423,10 @@ interface LibraryPageProps {
   openedVersion?: number;
   opened?: PageDetail;
   refreshRead?: number;
-  onList: () => void;
+  /* The way back to the Library's list, and to the page before a linked
+     one, for a host outside the workspace, whose pane bar carries both
+     there. The page draws them as a crumb row above its title. */
+  onList?: () => void;
   onBack?: () => void;
   initialScrollTop?: number;
   onScrollPosition?: (top: number) => void;
@@ -470,7 +474,16 @@ export function LibraryPage({
     if (focusOnOpen.current) focusLibraryHeading(article.current);
   }, [summary.page_id]);
   const [copyFailedFor, setCopyFailedFor] = useState<string | null>(null);
-  const [versionsOpen, setVersionsOpen] = useState(false);
+  /* The page whose Activity view shows. Another page opens on its Page
+     view, and so does this page when it shows again. */
+  const [activityFor, setActivityFor] = useState<string | null>(null);
+  if (activityFor !== null && activityFor !== summary.page_id) setActivityFor(null);
+  const view: PageView = activityFor === summary.page_id ? 'activity' : 'page';
+  /* A diff belongs to the view that opened it, so a switch closes it. */
+  const showView = (next: PageView) => {
+    setDiff(null);
+    setActivityFor(next === 'activity' ? summary.page_id : null);
+  };
   const [history, setHistory] = useState<{ pageId: string; version: number } | null>(null);
   const [threadTarget, setThreadTarget] = useState<{ pageId: string; sendId: string; seq: number } | null>(null);
   if (history && history.pageId !== summary.page_id) setHistory(null);
@@ -552,9 +565,6 @@ export function LibraryPage({
     }
     return t('versions.raced', { first: version.concurrent_with, second: version.version });
   }
-  const item = pageWorkItemLabel(summary);
-  const openWorkItem = useWorkItemOpener();
-  const itemId = summary.work_item_id;
   const group = pageGroup(summary.kind);
   const shownDiff = diff?.pageId === summary.page_id ? diff : null;
   const inbox = useInboxSnapshot();
@@ -564,7 +574,11 @@ export function LibraryPage({
     pageId: initial.page_id, connected, changed: trayChanged, snapshot: inbox, onStalePage: retry,
     pageWriter: { sessionId: summary.writer_session_id, label: agent || null, workItemTitle: summary.work_item_title },
   });
-  const [trayButton, setTrayButton] = useState<HTMLButtonElement | null>(null);
+  const versionList = useVersionList(summary.page_id, summary.head_version, connected);
+  /* The right panel's toggle, which takes focus when ] closes the panel
+     from inside it, and the Activity view, which takes it after a restore. */
+  const panelToggle = useRef<HTMLButtonElement>(null);
+  const activityView = useRef<HTMLDivElement>(null);
   const raced = saved?.concurrent_with ?? null;
   /* Archives the page, once `saved` ends when it is given. In Edit, that is
      the draft's save: the sidecar refuses a save of an archived page, as it
@@ -582,7 +596,7 @@ export function LibraryPage({
       retry();
       onFileRestored?.();
     },
-    /* Edit draws no title, so focus goes to the editor there. */
+    /* In Edit, focus goes to the editor, where the keys type. */
     focusHeading: () => {
       if (editing) focusEditorBox();
       else focusLibraryHeading(article.current);
@@ -629,10 +643,10 @@ export function LibraryPage({
   /* A race the save on Read ran shows until a newer version is announced. */
   const race = readRace?.pageId === summary.page_id && !(saved && saved.version > readRace.race.second)
     ? readRace.race : null;
-  /* In Read, the header scrolls with the text inside the reader's centered
-     column. While the page loads, or a version diff replaces the reader, it
-     sits in the same column above them. */
-  const headerInReader = !!page && !shownDiff;
+  /* In Read, the page's lines scroll with the text inside the reader's
+     column. While the page loads, or a version diff replaces the reader,
+     they sit in the same column above them. */
+  const headerInReader = !!page && !(shownDiff && view === 'page');
   /* Moving the header between the column above and the reader mounts it
      again, which drops focus to the body when it was inside the header. */
   useLayoutEffect(() => {
@@ -673,14 +687,13 @@ export function LibraryPage({
       document.removeEventListener('focusout', dropped);
     };
   }, [editShown]);
-  /* The page in Read (`edit` null) or in Edit. Read draws the page's header
-     at the top of the reader's column, with its lines in the status region.
-     The switch and the actions take a row of their own above the title, as
-     the reader boards draw them, so a long title keeps the column's width.
-     The actions sit 2px apart. Edit draws no header: a column 700px wide
-     holds the bar, with the switch and the save state at its start and
-     Versions and More at its end, then the edit's lines, the editor in the
-     reader's place, and the lines about the last save after it. */
+  /* The page in Read (`edit` null) or in Edit, as R8-Reader-Linear-v3
+     draws it: the title row, the Page and Activity pills, then the view, all
+     on the main column's 22px edge, and the right panel beside them. The
+     "⋯" menu sits in the pane bar after the breadcrumb (WorkspaceBarMenu).
+     Read draws the page's lines above its text, in the status region, and
+     Edit draws its save state, its lines, the editor in the reader's place,
+     and the lines about the last save after it. */
   function layout(edit: PageEditView | null): ReactNode {
     const viewSwitch = <span ref={switchHolder} className="contents">
       <ToggleGroup size="md" aria-label={t('edit.view')} value={edit ? 'edit' : 'read'}
@@ -694,9 +707,6 @@ export function LibraryPage({
             tooltip: files.readOnlyReason ?? undefined },
         ]} />
     </span>;
-    const versionsButton = <Button size="sm" variant={versionsOpen ? 'tinted' : 'subtle'} aria-pressed={versionsOpen}
-      onClick={() => setVersionsOpen(!versionsOpen)}>
-      {t('history.title')}</Button>;
     const moreMenu = <span ref={setMenu}><OverflowMenu size="sm" items={[
       ...updatePageItems(summary, t),
       ...onRemind ? [{ id: 'remind', label: t('reminders.action'), hint: 'Z', disabled: remindDisabled, onClick: remind }] : [],
@@ -711,9 +721,25 @@ export function LibraryPage({
       && <Alert role="alert" variant="danger">{tReader('reader.copyFailed')}</Alert>;
     const pageDiff = shownDiff && <VersionDiff pageId={shownDiff.pageId} before={shownDiff.before} after={shownDiff.after}
       agent={agent || null} writerSessionId={summary.writer_session_id} editBase={edit?.baseVersion} onClose={() => {
-        focusEditor.current = edit !== null;
+        focusEditor.current = edit !== null && view === 'page';
         setDiff(null);
       }} />;
+    /* A diff shows in the view that is open: in Page, in the text's place,
+       and in Activity, in the list's. */
+    const diffInPage = view === 'page' ? pageDiff : null;
+    const panelLabel = t('pageView.panel');
+
+    /* One line for the title, which ends in an ellipsis, then the kind, and
+       Mark unread and the switch at the row's end. */
+    const titleRow = <div className="library-page-title">
+      <h1 className="library-page-title__name" title={summary.title}>{summary.title}</h1>
+      {group && <LibraryKindChip group={group} />}
+      <span className="library-page-title__end">
+        <Button size="sm" onClick={() => onMarkUnread(summary)} disabled={markDisabled || !summary.read_at}>{t('markUnread')}</Button>
+        {viewSwitch}
+        <WorkspaceBarMenu>{moreMenu}</WorkspaceBarMenu>
+      </span>
+    </div>;
 
     function readColumn(): ReactNode {
       const statusLines: StatusLine[] = race ? [{
@@ -724,24 +750,8 @@ export function LibraryPage({
         line: versionAlert(versionLine(saved), raced === null ? null : { before: raced, after: saved.version }),
       }] : [];
       const header = <div className="library-reader-head">
-        <PageHeader crumbs={[{ label: t('title'), onClick: onList }]} onBack={onBack} title={summary.title}
-          kicker={group && <span className="library-kind-chip">{t('kind.' + group)}</span>}
-          toolbar={<>
-            {viewSwitch}
-            <span className="flex flex-wrap items-center justify-end gap-0.5">
-              <TrayButton count={tray.count} open={tray.open} onClick={tray.toggle} ref={setTrayButton} />
-              {versionsButton}
-              <Button size="sm" variant="subtle" onClick={() => onMarkUnread(summary)} disabled={markDisabled || !summary.read_at}>{t('markUnread')}</Button>
-              {moreMenu}
-            </span>
-          </>}
-          subtitle={<span className="inline-flex flex-wrap items-center gap-2">
-            {writer && <span>{item ? <Byline text={t('bylineItem', { writer, item: TEXT_SLOT })} item={item}
-              onOpen={openWorkItem && itemId ? () => openWorkItem(itemId) : null} /> : t('byline', { writer })}</span>}
-          </span>} />
-        <StatusRegion className="library-reader-head-inset pb-3" lines={statusLines}
-          memory={{ shown: readLinesShown, onShown: recordReadLines }} />
-        <div className="library-reader-head-inset select-text">
+        <StatusRegion className="pb-3" lines={statusLines} memory={{ shown: readLinesShown, onShown: recordReadLines }} />
+        <div className="select-text">
           {watcherNotice && <div className="mb-3">{watcherNotice}</div>}
           {files.lines && <div className="mb-3 grid gap-2">{files.lines}</div>}
           {markError}
@@ -753,7 +763,7 @@ export function LibraryPage({
       return <>
         {!headerInReader && <div className="library-reader-column max-h-[50%] shrink-0 overflow-y-auto">{header}</div>}
         <div className="flex min-h-0 flex-1">
-          <div className={shownDiff ? 'hidden' : 'flex min-h-0 flex-1 flex-col select-text'}>
+          <div className={diffInPage ? 'hidden' : 'flex min-h-0 flex-1 flex-col select-text'}>
             {page ? <LibraryReader pageId={page.page_id} text={page.body_markdown} path={page.path} version={page.version}
               tray={{ ...tray.reader, threadTarget,
                 onOpenVersion: version => setHistory({ pageId: page.page_id, version }) }} header={headerInReader ? header : null}
@@ -772,75 +782,52 @@ export function LibraryPage({
               onDisplayPage={showLinkedPage} />
               : !error && <p role="status" className="library-reader-column">{t('loading')}</p>}
           </div>
-          {pageDiff && <div className="flex min-h-0 flex-1 px-8 pb-4">{pageDiff}</div>}
+          {diffInPage && <div className="flex min-h-0 flex-1 px-[22px] pb-4">{diffInPage}</div>}
         </div>
       </>;
     }
 
-    /* The column is 700px wide and centered, with a 16px gutter on each side
-       once the view is narrower. The editor fills its height, down to 20px
-       over its bottom, while a diff takes its own height, so the lines after
-       the body follow it. The page's own diff hides the edit's body, as it
-       hides the reader. */
-    function editColumn(view: PageEditView): ReactNode {
+    /* The editor's column is 700px wide at most, on the main column's 22px
+       edge. The editor fills its height, down to 20px over its bottom, while
+       a diff takes its own height, so the lines after the body follow it.
+       The page's own diff hides the edit's body, as it hides the reader. */
+    function editColumn(editView: PageEditView): ReactNode {
       const pageLines = watcherNotice || files.lines || copyFailed || error;
-      return <div className="flex min-h-0 flex-1 flex-col px-4 pt-[18px] pb-5">
-        <div className="mx-auto flex min-h-0 w-full max-w-[700px] flex-1 flex-col">
-          {/* The bar is a row in the order the eye reads it, which is also
-              its Tab order: the switch, the save text with its Retry, then
-              Versions and More at the row's end. The save text takes the
-              room between them and wraps inside it. A bar narrower than
-              30rem leaves the text less than about 12rem in English and
-              German, so the text moves under the row onto a line as wide as
-              the bar, and Versions and More keep the first row as the text
-              changes. Tab then goes from the switch to Retry under the row,
-              and back up to Versions. The text's own padding centers its
-              first line on the controls beside it, and leaves a gap above it
-              under them. The first row is the switch's own height, as the
-              boards draw it: 34.75px, ToggleGroup md's 12.5px text at its
-              1.5 line height, 5px item and 2px group padding, and a 1px
-              border. Versions and More center on that height. */}
-          <div className="shrink-0 [container-type:inline-size]">
-            <div className="flex flex-wrap items-start">
-              <div className="mr-3.5 flex">{viewSwitch}</div>
-              <div className="min-w-0 flex-1 [@container_(max-width:30rem)]:order-last [@container_(max-width:30rem)]:basis-full">
-                {view.statusText}</div>
-              <div className="ml-auto flex min-h-[34.75px] items-center gap-2 pl-2">{versionsButton}{moreMenu}</div>
-            </div>
-          </div>
+      return <div className="flex min-h-0 flex-1 flex-col px-[22px] pt-3.5 pb-5">
+        <div className="flex min-h-0 w-full max-w-[700px] flex-1 flex-col">
+          <div className="shrink-0">{editView.statusText}</div>
           {pageLines && <div className="mt-3 grid shrink-0 gap-2 select-text">
             {watcherNotice}
             {files.lines}
             {copyFailed}
             {error && <LoadError message={t('pageLoadError')} retry={retry} />}
           </div>}
-          <StatusRegion className="mt-3 shrink-0" linesClassName="grid gap-2" lines={view.notices} />
+          <StatusRegion className="mt-3 shrink-0" linesClassName="grid gap-2" lines={editView.notices} />
           <div className="mt-3 flex min-h-0 flex-1 flex-col select-text">
-            <div className={shownDiff ? 'hidden' : 'contents'}>{view.body}</div>
-            {pageDiff && <div className="flex min-h-0 flex-col">{pageDiff}</div>}
-            <StatusRegion className="mt-2.5 shrink-0" lines={view.afterBody} />
+            <div className={diffInPage ? 'hidden' : 'contents'}>{editView.body}</div>
+            {diffInPage && <div className="flex min-h-0 flex-col">{diffInPage}</div>}
+            <StatusRegion className="mt-2.5 shrink-0" lines={editView.afterBody} />
           </div>
         </div>
       </div>;
     }
 
-    /* The Versions panel, and in Read the tray, dock at the view's right
-       edge, from its top to its bottom, outside the page's centered column.
-       Opening one only adds a sibling, so the reader keeps its place in the
-       tree and its scroll. Edit's bar has no tray button, as the editor
-       boards draw it, so the tray waits for Read. In
-       Edit, Cmd-S, or Ctrl-S off macOS, saves wherever focus is in the page,
-       the Versions panel included; the editor's own binding takes it first.
-       A dialog or a menu the page opens owns its keys, as it does the
-       workspace's, so Cmd-S there saves nothing. A button a mouse clicks in
-       Edit keeps focus, which App.jsx's blur after a mouse click would drop
-       to the document's body, out of reach of Cmd-S. A click on text that
-       takes no focus, such as the save text, focuses the page itself, for
-       the same reason. The workspace's own Cmd-S saves the edit when focus
-       is on the body anyway. */
-    return <div role="presentation" className="flex h-full min-h-0 w-full min-w-0 flex-1 outline-none" tabIndex={edit ? -1 : undefined}
+    /* The right panel shows beside the main column, from the view's top to
+       its bottom, so opening or closing it keeps the reader in its place in
+       the tree and its scroll. Its Comments and notes card holds the tray,
+       which waits for Read, as the editor boards draw it. In Edit, Cmd-S,
+       or Ctrl-S off macOS, saves wherever focus is in the page, the panel
+       included; the editor's own binding takes it first. A dialog or a menu
+       the page opens owns its keys, as it does the workspace's, so Cmd-S
+       there saves nothing. A button a mouse clicks in Edit keeps focus,
+       which App.jsx's blur after a mouse click would drop to the document's
+       body, out of reach of Cmd-S. A click on text that takes no focus,
+       such as the save text, focuses the page itself, for the same reason.
+       The workspace's own Cmd-S saves the edit when focus is on the body
+       anyway. */
+    return <div role="presentation" className="library-page" tabIndex={edit ? -1 : undefined}
       {...(edit ? { [KEEPS_CLICK_FOCUS]: '' } : {})} onKeyDown={edit ? event => saveEditShortcut(event, edit) : undefined}>
-    <article ref={article} className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col">
+    <article ref={article} className="library-page__col">
       {/* Z from anywhere in the page bubbles to this wrapper, which only catches it. */}
       <div role="presentation" className="contents" onKeyDown={event => {
         if (onRemind && !remindDisabled && event.key.toLowerCase() === 'z' && !event.shiftKey && !event.altKey
@@ -851,30 +838,52 @@ export function LibraryPage({
         }
       }}>
       {files.confirmModal}
-      {edit ? editColumn(edit) : readColumn()}
+      {onList && <PageHeader crumbs={[{ label: t('title'), onClick: onList }]} onBack={onBack} />}
+      <BaseTabs.Root className="library-page__views" value={view} onValueChange={value => showView(value as PageView)}>
+        {titleRow}
+        <PillsRow label={t('pageView.views')} actions={<button ref={panelToggle} type="button" className="factory-wi-toggle"
+          aria-pressed={tray.open} aria-label={panelLabel} title={panelLabel} onClick={tray.toggle}>
+          <Icon of={PanelRight} size={16} />
+        </button>}>
+          <ViewPill value="page">{t('pageView.page')}</ViewPill>
+          <ViewPill value="activity">{t('pageView.activity')}</ViewPill>
+        </PillsRow>
+        {/* Page stays mounted while Activity shows, so the reader keeps its scroll. */}
+        <BaseTabs.Panel value="page" keepMounted className="library-page__main" data-panel={tray.open ? 'open' : 'closed'}>
+          {edit ? editColumn(edit) : readColumn()}
+        </BaseTabs.Panel>
+        <BaseTabs.Panel ref={activityView} value="activity" className="library-page__main library-page__activity">
+          {view === 'activity' && (pageDiff
+            ? <div className="flex min-h-0 flex-1 flex-col">{pageDiff}</div>
+            : <VersionHistory pageId={summary.page_id} headVersion={summary.head_version} list={versionList} connected={connected}
+              readOnlyReason={files.readOnlyReason} agent={agent || null} writerSessionId={summary.writer_session_id}
+              editBase={edit?.baseVersion} restoreFocus={activityView}
+              onCompare={(before, after) => setDiff({ pageId: summary.page_id, before, after })}
+              onOpen={edit ? undefined : version => setHistory({ pageId: summary.page_id, version })}
+              onRestored={retry} onFileRefused={retry} />)}
+        </BaseTabs.Panel>
+      </BaseTabs.Root>
       </div>
     </article>
-    {versionsOpen && <VersionsPanel pageId={summary.page_id} headVersion={summary.head_version} connected={connected}
-      readOnlyReason={files.readOnlyReason} agent={agent || null} writerSessionId={summary.writer_session_id}
-      editBase={edit?.baseVersion}
-      onCompare={(before, after) => setDiff({ pageId: summary.page_id, before, after })}
-      onRestored={retry} onFileRefused={retry} />}
-    {/* The Tray button sits in the header, which scrolls with the reader, so
-        focus goes back to it without scrolling the reader to the top. */}
+    {tray.open && <PagePanel summary={summary} writer={writer || ''} agent={agent || ''} versions={versionList} onSeeAll={() => showView('activity')}
+      comments={edit ? null : {
+        threads: null,
+        noteCount: tray.noteCount,
+        tray: <TrayCardBody tray={tray} path={summary.path}
+          onOpenThread={sendId => {
+            showView('page');
+            tray.close();
+            setThreadTarget(previous => ({ pageId: summary.page_id, sendId, seq: (previous?.seq ?? 0) + 1 }));
+          }}
+          onClose={() => {
+            tray.close();
+            panelToggle.current?.focus({ preventScroll: true });
+          }} />,
+      }} />}
     {!edit && history && history.pageId === summary.page_id && visible &&
       <HistoricalPage key={history.pageId + ':' + history.version} pageId={history.pageId}
         version={history.version} title={summary.title} onClose={() => setHistory(null)} />}
     {popover}
-    {!edit && tray.open && <TrayPanel tray={tray} path={summary.path}
-      onOpenThread={sendId => {
-        setDiff(null);
-        tray.close();
-        setThreadTarget(previous => ({ pageId: summary.page_id, sendId, seq: (previous?.seq ?? 0) + 1 }));
-      }}
-      onClose={() => {
-        tray.close();
-        trayButton?.focus({ preventScroll: true });
-      }} />}
     </div>;
   }
   /* The session reads the page once, so the page's reads after a save, which

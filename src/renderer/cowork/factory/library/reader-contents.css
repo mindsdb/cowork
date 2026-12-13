@@ -13,38 +13,19 @@
   min-height: 0;
 }
 .library-reader { flex: 1; min-height: 0; overflow: auto; }
-/* One 640 px column, centered between the side bar and the contents rail,
-   holds the page's header and its text. It keeps 40 px on each side in a
-   narrow pane, room for the header's 32 px inset and for the line labels,
-   which sit in the gutter to the right of the text. */
+/* One column holds the page's lines and its text, on the main column's
+   22 px edge, as the title and the pills sit: 640 px wide, or 560 px while
+   the page's right panel shows. It keeps 40 px to its right in a narrow
+   pane, room for the line labels, which sit in the gutter to the right of
+   the text. */
 .library-reader-column {
   box-sizing: border-box;
-  width: min(640px, calc(100% - 80px));
-  margin-inline: auto;
+  width: min(var(--library-column, 640px), calc(100% - 62px));
+  margin-inline: 22px 0;
   padding: 14px 0 40px;
 }
-/* PageHeader insets its crumb and title by 32 px. Pulling it out by the same
-   amount lines them up with the text's left edge. */
-.library-reader-head { margin-inline: -32px; }
-.library-reader-head-inset { padding-inline: 32px; }
-/* The page's kind, in the outlined chip the reader boards draw above the
-   title. The dark fill has no token; the workspace strip uses the same one. */
-.library-kind-chip {
-  display: inline-flex;
-  align-items: center;
-  box-sizing: border-box;
-  height: 22px;
-  padding: 0 8px;
-  border: 1px solid var(--line-2);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--ink-2);
-  font-size: 12px;
-  line-height: 1;
-  white-space: nowrap;
-}
-body[data-theme="dark"] .library-kind-chip { background: #0B1322; }
-.library-reader-main > .library-reader-notice { width: min(640px, calc(100% - 80px)); margin-inline: auto; box-sizing: border-box; }
+.library-page__main[data-panel="open"] { --library-column: 560px; }
+.library-reader-main > .library-reader-notice { width: min(var(--library-column, 640px), calc(100% - 62px)); margin-inline: 22px 0; box-sizing: border-box; }
 
 /* A block's line label, and a heading's Copy address chip, show only while
    the block is pointed at or holds focus. Opacity keeps them in the tab order,
@@ -111,7 +92,8 @@ body[data-theme="dark"] .library-kind-chip { background: #0B1322; }
   order: 1;
   box-sizing: border-box;
   /* 230 px beside a full-width page, and about a fifth of a split pane, where
-     its side padding narrows to 12 px as R3-PageFindings draws it. */
+     its side padding narrows to 12 px as R3-PageFindings draws it. Beside
+     the page's right panel it is 160 px, as R8-Reader-Linear-v3 draws it. */
   width: clamp(112px, 21%, 230px);
   flex-shrink: 0;
   overflow: auto;
@@ -120,6 +102,7 @@ body[data-theme="dark"] .library-kind-chip { background: #0B1322; }
   color: var(--ink-3);
   font-size: 12.5px;
 }
+.library-page__main[data-panel="open"] .library-contents { width: 160px; padding-inline: 12px; }
 .library-contents p { margin: 0 0 6px; font-size: 11.5px; font-weight: 600; color: var(--ink-3); }
 .library-contents ul { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .library-contents li[data-level="2"] { padding-inline-start: .5rem; }

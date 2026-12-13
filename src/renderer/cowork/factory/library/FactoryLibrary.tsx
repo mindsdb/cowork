@@ -666,7 +666,7 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
       line={workspacePage?.line} heading={workspacePage?.heading} navigation={workspacePage?.navigation} onOpenPage={onOpenPage} navigationActive={workspacePage?.focused} visible={workspacePage?.active}
       initialScrollTop={workspacePage?.initialScrollTop ?? (location?.epoch === epoch ? location?.scrollTop : undefined)}
       onScrollPosition={workspacePage?.onScrollPosition} onMissing={workspacePage?.onRemoved}
-      refreshRead={refreshRead} onList={showList}
+      refreshRead={refreshRead} onList={workspacePage ? undefined : showList}
       watcherStopped={selected.project_id === projectId && epoch !== undefined ? watcherStopped : undefined}
       onBack={history.length > 1 ? goBack : undefined} onLinkedPage={showLinkedPage}
       onDisplayed={onDisplayed} markDisabled={!serverOnline || busy.has(selected.page_id)}

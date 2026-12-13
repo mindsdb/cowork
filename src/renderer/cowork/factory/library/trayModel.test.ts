@@ -7,7 +7,7 @@ import type { RenderedText } from './anchorResolver';
 import { changeLocale, sharedTranslator } from '../../../lib/i18n';
 import {
   CONTEXT_CHARS, fileName, folderPaused, folderWriter, handleSession, isOpenSend, placeNote, quoteContext, rowAnswer, trayAgentName,
-  trayCount, trayRecipient, WAITING_ASK_KINDS, withFolder, writerOpenAsk, writerState, writerWatchCause, type TrayRowAnswer,
+  trayRecipient, WAITING_ASK_KINDS, withFolder, writerOpenAsk, writerState, writerWatchCause, type TrayRowAnswer,
   type TrayWriterState,
 } from './trayModel';
 
@@ -31,26 +31,11 @@ interface AskShape {
   proposal?: Record<string, unknown> | null;
 }
 
-describe('the tray count', () => {
-  it.each([
-    { notes: 2, open: 1, count: { kind: 'notes', count: 2 } },
-    { notes: 0, open: 1, count: { kind: 'sent', count: 1 } },
-    { notes: 0, open: 0, count: { kind: 'none' } },
-  ])('reads $count.kind for $notes notes and $open open sends', ({ notes, open, count }) => {
-    expect(trayCount(notes, open)).toEqual(count);
-  });
-
+describe('an open send', () => {
   it('counts a send as open from Sending to Answered, Queued included, and never Returned or Resolved', () => {
     const open = (['sending', 'queued', 'typed', 'next_step', 'read', 'answered', 'returned', 'resolved'] as const)
       .filter(state => isOpenSend({ state }));
     expect(open).toEqual(['sending', 'queued', 'typed', 'next_step', 'read', 'answered']);
-  });
-
-  /* A queued send holds its notes out of the tray until it types or comes
-     back, so the Tray button counts it as sent, as the boards' Sent count
-     does. */
-  it('reads a page whose only send waits in the queue as one sent', () => {
-    expect(trayCount(0, [{ state: 'queued' as const }].filter(isOpenSend).length)).toEqual({ kind: 'sent', count: 1 });
   });
 });
 

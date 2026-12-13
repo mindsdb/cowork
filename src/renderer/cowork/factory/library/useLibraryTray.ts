@@ -31,11 +31,9 @@ import {
   folderPaused,
   folderWriter,
   isOpenSend,
-  trayCount,
   trayRecipient,
   withFolder,
   type PageWriter,
-  type TrayCount,
   type TrayPlacement,
   type TrayPlacements,
   type TrayRecipient,
@@ -305,7 +303,6 @@ export interface LibraryTray {
   setTab: (tab: TrayTab) => void;
   notes: TrayList<TrayNote>;
   sends: TrayList<TraySendRow>;
-  count: TrayCount;
   noteCount: number;
   openSendCount: number;
   /* Whether the Sent tab lists the send among the open ones. */
@@ -384,7 +381,10 @@ export function useLibraryTray({ pageId, connected, changed, pageWriter, snapsho
   const changeNotes = (forPage: string, update: (rows: readonly TrayNote[]) => readonly TrayNote[]) =>
     notesList.change(forPage, list => ({ ...list, notes: update(list.notes) }));
 
-  const [open, setOpen] = useState(false);
+  /* Whether the page's right panel shows, which holds the tray in its
+     Comments and notes card. It opens with the page, and a send or a
+     highlight that needs the user's eye opens it again. */
+  const [open, setOpen] = useState(true);
   const [page, setPage] = useState<PageState>(() => freshPage(pageId));
   if (page.pageId !== pageId) setPage(freshPage(pageId));
   const current = page.pageId === pageId ? page : freshPage(pageId);
@@ -747,7 +747,6 @@ export function useLibraryTray({ pageId, connected, changed, pageWriter, snapsho
     setTab: tab => update(pageId, { tab }),
     notes,
     sends,
-    count: trayCount(noteCount, openSendCount),
     noteCount,
     openSendCount,
     listsAsOpen,
