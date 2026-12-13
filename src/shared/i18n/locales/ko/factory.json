@@ -303,6 +303,20 @@
     "openAriaLabel": "{name} 열기"
   },
   "asks": {
+    "rows": {
+      "waiting": "{count, plural, other {#개가 답변 대기 중}}",
+      "order": "· 오류 먼저, 그다음 질문, 최신순",
+      "details": "자세히",
+      "startOff": "시작할 수 없음",
+      "error": "오류",
+      "retry": "다시 시도"
+    },
+    "details": {
+      "handoff": "인계",
+      "plan": "계획",
+      "proposal": "제안",
+      "refused": "{count, plural, other {#개 거부됨}}"
+    },
     "agentKind": "{agent} · {kind}",
     "needsYou": "{agent} 에이전트가 응답을 기다립니다",
     "needsAnswer": "답변을 기다리는 요청이 있습니다",

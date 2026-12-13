@@ -263,6 +263,20 @@
     "openAriaLabel": "{name} öffnen"
   },
   "asks": {
+    "rows": {
+      "waiting": "{count, plural, one {# wartet auf Sie} other {# warten auf Sie}}",
+      "order": "· Fehler zuerst, dann Fragen, neueste zuerst",
+      "details": "Details",
+      "startOff": "Start ist aus",
+      "error": "Fehler",
+      "retry": "Erneut versuchen"
+    },
+    "details": {
+      "handoff": "Übergabe",
+      "plan": "Plan",
+      "proposal": "Vorschlag",
+      "refused": "{count, plural, one {# abgelehnt} other {# abgelehnt}}"
+    },
     "agentKind": "{agent} · {kind}",
     "needsYou": "{agent} braucht Sie",
     "needsAnswer": "Eine Anfrage wartet auf Ihre Antwort",
