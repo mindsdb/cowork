@@ -376,7 +376,7 @@ it('lines the title row up as the title, the kind, Mark unread, then Read and Ed
   sidecar(page, 'ok');
   const opened = { ...page, file_state: 'ok' as const, version: page.head_version, body_markdown: 'Text.' };
   render(<LibraryPage {...pageProps} summary={page} opened={opened} />);
-  const row = heading().parentElement!;
+  const row = heading().closest<HTMLElement>('.library-page-title')!;
   const order = [heading(), within(row).getByText('Kind: Finding'), within(row).getByRole('button', { name: 'Mark unread' }),
     within(row).getByRole('button', { name: 'Read' }), within(row).getByRole('button', { name: 'More actions' })];
   order.slice(1).forEach((element, index) =>

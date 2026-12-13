@@ -736,8 +736,10 @@ export function LibraryPage({
     /* One line for the title, which ends in an ellipsis, then the kind, and
        Mark unread and the switch at the row's end. */
     const titleRow = <div className="library-page-title">
-      <h1 className="library-page-title__name" title={summary.title}>{summary.title}</h1>
-      {group && <LibraryKindChip group={group} />}
+      <span className="library-page-title__lead">
+        <h1 className="library-page-title__name" title={summary.title}>{summary.title}</h1>
+        {group && <LibraryKindChip group={group} />}
+      </span>
       <span className="library-page-title__end">
         <Button size="sm" onClick={() => onMarkUnread(summary)} disabled={markDisabled || !summary.read_at}>{t('markUnread')}</Button>
         {viewSwitch}
