@@ -127,6 +127,8 @@ describe("the work item page in Linear's layout", () => {
     const row = heading.parentElement as HTMLElement;
     expect(within(row).getByText('NW-128 · 3 agents')).toBeVisible();
     expect(within(row).getAllByText('Needs you')).toHaveLength(1);
+    expect(row.querySelectorAll('.factory-dot')).toHaveLength(1);
+    expect(row.querySelector('.factory-meter, .factory-chip--ultracode')).toBeNull();
   });
 
   it('puts the asks first on Overview, then the agents grouped by state with their findings, then Details', () => {
@@ -167,6 +169,7 @@ describe("the work item page in Linear's layout", () => {
     const texts = () => Array.from(view.querySelectorAll('.factory-wi-event__text'), node => node.textContent);
     expect(texts()[0]).toBe('Build asks you to approve its plan');
     expect(texts().at(-1)).toBe('You created the work item');
+    expect(within(view).queryByRole('button', { name: 'Comments' })).toBeNull();
     await user.click(within(view).getByRole('button', { name: 'Findings' }));
     expect(within(view).getByRole('button', { name: 'Findings' })).toHaveAttribute('aria-pressed', 'true');
     expect(texts()).toEqual(['Build wrote Where the sync job retries']);
