@@ -848,9 +848,9 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
     const chip = <span className={'factory-answer__chip factory-answer__chip--' + answer.tone}>{answer.text}</span>;
     const note = sentBackNote ? <p className="factory-answer__note">{t('history.note', { note: sentBackNote })}</p> : null;
     /* Details opens only on an ask with more than its one line to read: a
-       hand-off, a plan, a drafted message, or several questions. A
+       hand-off, a plan, or several questions. A
        permission or a Start's picks says all of it in the row. */
-    const hasDetails = Boolean(ask.handoff || ask.plan || ask.draft_message || ask.questions.length > 1);
+    const hasDetails = Boolean(ask.handoff || ask.plan || ask.questions.length > 1);
     return <>
       <div {...cardIdentity} ref={rowElement} className="factory-answer" role="listitem">
         <time className="factory-answer__time" dateTime={at}>{historyTime(at)}</time>
