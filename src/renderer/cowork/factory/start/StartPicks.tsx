@@ -23,17 +23,19 @@ import { pathHarness, startHarnessAvailability, startPath, type StartPath } from
 
 export const DEFAULT_START_PICK: FactoryStartPick = { model: null, effort: null, ultracode: false };
 
-/* A new path's picks: its harness's own defaults. A Claude Code pick names
-   no harness. */
-function defaultPick(path: StartPath): FactoryStartPick {
+/* Switching payers keeps the same Claude model and effort. Switching to a
+   different CLI or engine starts from that harness's defaults. */
+function pickForPath(path: StartPath, current: FactoryStartPick): FactoryStartPick {
   const harness = pathHarness(path);
-  return harness === 'claude_code' ? DEFAULT_START_PICK : { ...DEFAULT_START_PICK, harness };
+  if (harness !== 'claude_code') return { ...DEFAULT_START_PICK, harness };
+  const { model, effort, ultracode } = (current.harness ?? 'claude_code') === harness ? current : DEFAULT_START_PICK;
+  return { model, effort, ultracode, ...(path === 'claudeMindsHub' && { launch_mode: 'mindshub' }) };
 }
 
 /* The harness menu's entry for a pick. It also keys the entry's label,
    `harnessMenu.<entry>` in the factory catalog. */
 export function startHarnessPath(pick: FactoryStartPick): StartPath {
-  return startPath(pick.harness);
+  return startPath(pick.harness, pick.launch_mode);
 }
 
 export interface StartCatalog {
@@ -243,7 +245,7 @@ export function StartPicks({ agent, pick, onChange, supported, engineSupported =
       availability={startHarnessAvailability(supported, engineSupported, codexTab)}
       value={harnessPath} disabled={disabled} compact={compact}
       onChange={path => {
-        if (path !== harnessPath) onChange(defaultPick(path));
+        if (path !== harnessPath) onChange(pickForPath(path, pick));
       }} />}
     <ModelSelect variant="pill" size="sm" ariaLabel={t('startBox.model')} menuLabel={t('startBox.model')}
       className={compact ? 'min-w-0 gap-[6px] px-[8px]' : undefined}

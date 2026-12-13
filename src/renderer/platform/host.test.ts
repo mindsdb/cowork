@@ -2039,11 +2039,10 @@ describe('saved Claude Code tasks across shell versions', () => {
     await expect(host.startCodingTerminal('task-1', { projectPath: '/repo' }, 80, 24)).resolves.toEqual({ ok: true, notice: 'resumed' });
   });
 
-  it('hides MindsHub on an own-sign-in-only shell and refuses a hosted start', async () => {
+  it('refuses a hosted start on an own-sign-in-only shell', async () => {
     const startCodingTerminal = vi.fn();
     (window as unknown as Record<string, unknown>).antontron = { inspectCodingTask: vi.fn(), startCodingTerminal };
     const host = await importHost();
-    await expect(host.getMindsHubGrant()).resolves.toEqual({ state: 'hidden' });
     await expect(host.startCodingTerminal('task-1', { projectPath: '/repo', mode: 'mindshub' }, 80, 24))
       .resolves.toMatchObject({ ok: false, code: 'updateDesktop' });
     expect(startCodingTerminal).not.toHaveBeenCalled();

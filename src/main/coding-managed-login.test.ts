@@ -1,7 +1,9 @@
+import { execFileSync } from 'node:child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MAX_CONFIG_FILE_BYTES } from './factory/permission-keys';
 import { claudeLoginPinned, type PolicyStores } from './coding-managed-login';
 
 let root: string;
@@ -100,9 +102,29 @@ describe("the task folder's own settings", () => {
     expect(await check()).toBe(true);
   });
 
-  it('allows a project env block or provider list, which own sign-in would apply too', async () => {
+  it('refuses a project provider override on the MindsHub route', async () => {
     writeJson(path.join(projectDir, '.claude', 'settings.json'), { env: { ANTHROPIC_BASE_URL: 'https://gateway.example.test' }, allowedProviders: ['anthropic'] });
-    expect(await check()).toBe(false);
+    expect(await check()).toBe(true);
+  });
+
+  it('checks the main checkout’s BOM-prefixed local policy from a linked worktree', async () => {
+    const worktree = path.join(root, 'task-worktree');
+    execFileSync('git', ['init', '--quiet', projectDir]);
+    execFileSync('git', ['-C', projectDir, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+      '-c', 'commit.gpgsign=false', 'commit', '--quiet', '--allow-empty', '-m', 'fixture']);
+    execFileSync('git', ['-C', projectDir, 'worktree', 'add', '--quiet', '--detach', worktree]);
+    const local = path.join(projectDir, '.claude', 'settings.local.json');
+    fs.mkdirSync(path.dirname(local), { recursive: true });
+    fs.writeFileSync(local, '\uFEFF{"forceLoginMethod":"console"}' + ' '.repeat(1050000));
+    expect(await claudeLoginPinned({ managedDir, projectDir: worktree, platform: 'linux', stores: noStores })).toBe(true);
+  });
+
+  it.each([
+    ['127.0.0.1,localhost', false], ['127.0.0.1:8765', false], ['*', false],
+    ['127.0.0.1:9876', true], ['localhost,example.com', true], ['', true],
+  ] as const)('checks whether NO_PROXY=%s excludes the sidecar endpoint', async (value, blocked) => {
+    writeJson(path.join(projectDir, '.claude', 'settings.json'), { env: { NO_PROXY: value } });
+    expect(await claudeLoginPinned({ managedDir, projectDir, platform: 'linux', stores: noStores, proxyPort: 8765 })).toBe(blocked);
   });
 
   it('allows a project with no settings, or with .claude as a file', async () => {
@@ -115,9 +137,7 @@ describe("the task folder's own settings", () => {
      it never takes effect. */
   it.each([
     ['a trailing comma', '{"forceLoginMethod": "console",}'],
-    ['a byte order mark', '\uFEFF{"forceLoginMethod": "console"}'],
     ['a comment', '// pinned\n{"forceLoginMethod": "console"}'],
-    ['more than the size limit', JSON.stringify({ forceLoginMethod: 'console', padding: 'x'.repeat(1024 * 1024) })],
   ])('reads a project settings file with %s as holding no pin', async (_label, text) => {
     fs.mkdirSync(path.join(projectDir, '.claude'), { recursive: true });
     fs.writeFileSync(path.join(projectDir, '.claude', 'settings.local.json'), text);
@@ -129,6 +149,13 @@ describe("the task folder's own settings", () => {
     expect(await check()).toBe(false);
     writeJson(path.join(projectDir, '.claude', 'settings.json'), { forceLoginMethod: 'console' });
     expect(await check()).toBe(true);
+  });
+
+  it('refuses to launch when a project file exceeds the read limit', async () => {
+    const file = path.join(projectDir, '.claude', 'settings.json');
+    writeJson(file, {});
+    fs.truncateSync(file, MAX_CONFIG_FILE_BYTES + 1);
+    await expect(check()).rejects.toThrow('Could not check the Claude Code settings.');
   });
 
   it('still fails closed on a managed file it cannot read', async () => {

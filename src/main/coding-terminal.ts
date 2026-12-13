@@ -26,7 +26,7 @@ import * as path from 'path';
 import { utilityProcess } from 'electron';
 import type { UtilityProcess, WebContents } from 'electron';
 import { IPC } from '../shared/ipc-channels';
-import type { AnthropicTerminalClient, TerminalToken } from './coding-anthropic';
+import { applyMindsHubEnvironment, MindsHubLaunchError, type AnthropicTerminalClient, type TerminalToken } from './coding-anthropic';
 import { claudeLoginPinned } from './coding-managed-login';
 import { sanitizedParentEnv } from './agent-env';
 import { MIN_RELAUNCH_VERSION, claudeCodeVersion, detectClaudeCode, isOlderVersion } from './coding-mode';
@@ -85,19 +85,6 @@ const CLAUDE_EXIT_WAIT_MS = SESSION_END_HOOKS_MAX_MS + SESSION_END_MARGIN_MS;
    MindsHub token's revoke. The revoke keeps retrying in the background after
    that, for a bounded number of tries (coding-anthropic.ts). */
 const REVOKE_WAIT_MS = 3_000;
-/* The user's own CLAUDE_* settings a MindsHub launch keeps, since none of
-   them picks a provider or a sign-in: Windows needs the Git Bash path for the
-   Bash tool, and the rest choose the shell, the temporary folder and whether
-   Claude Code sends nonessential traffic such as telemetry. */
-const HOSTED_KEPT_CLAUDE_SETTINGS = new Set([
-  'CLAUDE_CODE_GIT_BASH_PATH',
-  'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC',
-  'CLAUDE_CODE_SHELL',
-  'CLAUDE_CODE_TMPDIR',
-]);
-/* The names a MindsHub launch adds to NO_PROXY, so a proxy the user set for
-   HTTPS never carries a turn meant for Cowork's local proxy. */
-const LOOPBACK_HOSTS = ['127.0.0.1', 'localhost'];
 const SESSIONS_FILE = 'claude-code-sessions.json';
 /* Cowork's folder of repaired transcripts, in the account's data folder. */
 const REPAIRED_DIR = 'claude-code';
@@ -145,6 +132,8 @@ export type StartResult =
         | 'hostError'
         | 'managedLogin'
         | 'missingModel'
+        | 'signedOut'
+        | 'organizationKeyUnavailable'
         | 'mintFailed';
       readonly path?: string;
       readonly detail?: string;
@@ -373,25 +362,6 @@ function notPrepared(err: unknown): StartResult {
   return { ok: false, reason: `Couldn't prepare the relaunch: ${message}`, code: 'prepareFailed', detail: message };
 }
 
-/* Adds the loopback names to the launch's NO_PROXY, keeping the user's own
-   entries once each, and sets both NO_PROXY and no_proxy to the result, since
-   tools read either spelling. */
-function bypassProxyForLoopback(env: NodeJS.ProcessEnv): void {
-  const entries: string[] = [];
-  const add = (entry: string) => {
-    const trimmed = entry.trim();
-    if (trimmed && !entries.some((seen) => seen.toLowerCase() === trimmed.toLowerCase())) entries.push(trimmed);
-  };
-  for (const key of Object.keys(env)) {
-    if (key.toUpperCase() !== 'NO_PROXY') continue;
-    for (const entry of (env[key] ?? '').split(',')) add(entry);
-    delete env[key];
-  }
-  for (const host of LOOPBACK_HOSTS) add(host);
-  env.NO_PROXY = entries.join(',');
-  env.no_proxy = env.NO_PROXY;
-}
-
 /* CLAUDE_EXIT_WAIT_MS, or the launch's own SessionEnd budget plus Claude
    Code's margin when that is longer. Claude Code reads the budget as a whole
    number of milliseconds, at least 1. */
@@ -498,8 +468,9 @@ async function relaunch(
     if (!mindshubConfigDir(coworkHome(), opts.projectId)) {
       return notPrepared(new Error('The saved task has no valid project identifier.'));
     }
+    const proxyPort = hosted?.proxyPort();
     try {
-      if (await claudeLoginPinned({ projectDir: launch.cwd })) {
+      if (await claudeLoginPinned({ projectDir: launch.cwd, proxyPort })) {
         return { ok: false, code: 'managedLogin', reason: 'Claude Code settings require a specific sign-in or provider.' };
       }
     } catch {
@@ -507,24 +478,18 @@ async function relaunch(
     }
     if (state.stopped) return STOPPED;
     try {
-      state.lease = await hosted?.mint(taskId);
+      state.lease = await hosted?.mint(taskId, undefined, proxyPort);
       if (!state.lease) throw new Error();
-    } catch {
-      return { ok: false, code: 'mintFailed', reason: 'Could not get a MindsHub session token.' };
+    } catch (error) {
+      if (error instanceof MindsHubLaunchError && error.code) return { ok: false, code: error.code, reason: error.message };
+      return { ok: false, code: 'mintFailed', reason: error instanceof MindsHubLaunchError ? error.message : 'Could not get a MindsHub session token.',
+        ...(error instanceof MindsHubLaunchError && { detail: error.message }) };
     }
     if (state.stopped) return STOPPED;
     try {
-      const configDir = prepareMindsHubConfig(coworkHome(), opts.projectId, opts.projectPath, launch.ownConfigDir);
-      for (const key of Object.keys(launch.env)) {
-        if (/^(ANTHROPIC_|CLAUDE_|OPENAI_)/i.test(key) && !HOSTED_KEPT_CLAUDE_SETTINGS.has(key.toUpperCase())) delete launch.env[key];
-      }
-      Object.assign(launch.env, {
-        ANTHROPIC_BASE_URL: state.lease.baseUrl,
-        ANTHROPIC_AUTH_TOKEN: state.lease.token,
-        CLAUDE_CONFIG_DIR: configDir,
-        CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT: '1',
-      });
-      bypassProxyForLoopback(launch.env);
+      const configDir = await prepareMindsHubConfig(coworkHome(), opts.projectId, opts.projectPath, launch.ownConfigDir, proxyPort);
+      if (state.stopped) return STOPPED;
+      applyMindsHubEnvironment(launch.env, state.lease, configDir);
     } catch (error) {
       return notPrepared(error);
     }

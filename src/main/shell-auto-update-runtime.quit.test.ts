@@ -39,6 +39,7 @@ vi.mock('./server-process', () => ({
   startServer: async () => ({ ok: true }),
 }));
 vi.mock('./running-tasks', () => ({ countRunningTasks: async () => 0 }));
+vi.mock('./factory/user-terminal-wiring', () => ({ countUserTerminalJobs: async () => 0 }));
 vi.mock('./shell-auto-updater', async (importActual) => {
   const actual = await importActual<typeof import('./shell-auto-updater')>();
   return { ...actual, createDefaultElectronUpdaterAdapter: () => env.adapter };

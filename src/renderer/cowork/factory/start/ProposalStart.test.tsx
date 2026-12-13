@@ -13,7 +13,7 @@ const host = vi.hoisted(() => ({
   previewWorktree: vi.fn(async () => ({ kind: 'ok', value: {
     held_by: null, holder_session_id: null, holder_busy: false, holder_background: false, holder_state_since: null, uncommitted: [], ports: {},
   } })),
-  supportsEngine: vi.fn(), supportsHostedClaude: vi.fn(), preflight: vi.fn(), readMemory: vi.fn(), readPermission: vi.fn(), launch: vi.fn(),
+  mindshubNotices: vi.fn(async () => []), supportsEngine: vi.fn(), supportsHostedClaude: vi.fn(), preflight: vi.fn(), readMemory: vi.fn(), readPermission: vi.fn(), launch: vi.fn(),
 }));
 const fetchProject = vi.hoisted(() => vi.fn());
 vi.mock('../../../platform/host', async importActual => ({
@@ -243,7 +243,7 @@ describe("a next agent's proposal", () => {
     await waitFor(() => expect(start()).toBeEnabled());
     await userEvent.click(screen.getByRole('button', { name: 'Agents Claude · your sign-in' }));
     const menu = await screen.findByRole('menu', { name: 'Who runs Start work' });
-    expect(within(menu).getByRole('menuitemradio', { name: 'Claude' })).toBeVisible();
+    expect(within(menu).getByRole('menuitemradio', { name: 'Claude · your sign-in' })).toBeVisible();
     expect(within(menu).queryAllByRole('menuitemradio', { name: /^Codex/ }).map(row => row.getAttribute('aria-label')))
       .toEqual(offered ? ['Codex · MindsHub', 'Codex · your sign-in'] : []);
   });
@@ -406,6 +406,33 @@ describe("a next agent's proposal", () => {
     const both = (ask: FactoryAsk, route: FactoryAsk) =>
       <FactoryAskCards asks={[ask, route]} onAnswer={onAnswer} onOpenTerminal={vi.fn()} />;
     const card = (askId: string) => within(document.querySelector<HTMLElement>(`[data-factory-ask="${askId}"]`)!);
+
+    it('keeps the payer and hold on both remounted cards until an explicit switch', async () => {
+      const original = render(both(fromCoordinator('answer'), handoff()));
+      const proposalCard = card('ask12');
+      await userEvent.click(proposalCard.getByRole('button', { name: 'Agents Claude · your sign-in' }));
+      await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Claude · MindsHub' }));
+      const launch = proposalCard.getByRole('button', { name: /^Start$/ });
+      await waitFor(() => expect(launch).toBeEnabled());
+      onAnswer.mockResolvedValue({ ok: false, refusal: { code: 'go_refused', go: 'mindshub_cost_records_pending' } });
+      await userEvent.click(launch);
+      expect(onAnswer.mock.calls[0][1].pick.launch_mode).toBe('mindshub');
+      original.unmount();
+
+      const reopen = (ask: FactoryAsk, seq: number): FactoryAsk => ({
+        ...ask, opened_seq: seq, launch_failure_reason: 'mindshub_cost_records_pending',
+        proposal: { ...proposal, ...ask.proposal as ClaudeAskProposal, launch_mode: 'mindshub' },
+      });
+      render(both(reopen(fromCoordinator('answer'), 42), reopen(handoff(), 43)));
+      for (const id of ['ask12', 'ask-handoff']) {
+        const reopened = card(id);
+        expect(reopened.getByRole('button', { name: 'Agents Claude · MindsHub' })).toBeVisible();
+        expect(reopened.getByRole('button', { name: /^Start$/ })).toBeDisabled();
+        expect(await reopened.findByRole('button', { name: 'Retry' })).toBeVisible();
+        expect(reopened.getByRole('button', { name: 'Use your own sign-in' })).toBeVisible();
+      }
+      expect(onAnswer).toHaveBeenCalledOnce();
+    });
 
     it("starts the coordinator's later agent through the hand-off, with the card's line, on Claude Code", async () => {
       render(both(fromCoordinator('answer'), handoff()));
@@ -697,7 +724,7 @@ describe("the checks a Codex tab's spawn refused after the go", () => {
     view.rerender(inbox(reopened));
     await waitFor(() => expect(within(reopenedCard()!).getByText(reserved)).toBeVisible());
     await userEvent.click(screen.getByRole('button', { name: 'Agents Codex · your sign-in' }));
-    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Claude' }));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Claude · your sign-in' }));
     await waitFor(() => expect(start()).toBeEnabled());
     expect(screen.queryByText(reserved)).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Agents Claude · your sign-in' }));
@@ -715,7 +742,7 @@ describe("the checks a Codex tab's spawn refused after the go", () => {
     view.rerender(inbox(reopened));
     await waitFor(() => expect(within(reopenedCard()!).getByText(reserved)).toBeVisible());
     await userEvent.click(screen.getByRole('button', { name: 'Agents Codex · your sign-in' }));
-    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Claude' }));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Claude · your sign-in' }));
     await waitFor(() => expect(start()).toBeEnabled());
     await userEvent.click(start());
     await waitFor(() => expect(onAnswer).toHaveBeenCalledTimes(2));
