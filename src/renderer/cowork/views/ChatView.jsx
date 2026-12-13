@@ -776,7 +776,7 @@ function justFinished(message) {
    hand-over handed back or stopped follow the turn's Browser row. */
 const followsBrowserRow = (step) => answeredBrowserStep(step) || finishedHandOverStep(step);
 
-function TurnSegments({ steps, startedAt, endedAt = null, conversationId, conversationLive, reopenable = false, reply = null, onAnswered, onAnswerAsMessage, onActivateStep, live = null, idPrefix = '', collapseOnMount = false, agentLabel = null, onMoveAddonToQueue = null, imageSource = null }) {
+function TurnSegments({ steps, projectedQuestionIds, startedAt, endedAt = null, conversationId, conversationLive, reopenable = false, reply = null, onAnswered, onAnswerAsMessage, onActivateStep, live = null, idPrefix = '', collapseOnMount = false, agentLabel = null, onMoveAddonToQueue = null, imageSource = null }) {
   // Only show the browser when I'm needed (Settings): a turn's browser steps
   // are one row, labelled by the latest (lib/browserSteps.js).
   const { onlyWhenNeeded } = useBrowserPrefs();
@@ -838,6 +838,9 @@ function TurnSegments({ steps, startedAt, endedAt = null, conversationId, conver
       return;
     }
     if (seg.kind === 'question') {
+      // A Factory tab renders these questions and approvals in its ask list.
+      // Until a projection arrives, the stream's own card remains available.
+      if (projectedQuestionIds?.includes(seg.step.data?.question_id)) return;
       out.push(
         // Spacing: 4px under a block, 12px between consecutive cards.
         <div key={seg.key} style={{ marginTop: prevWasCard ? 12 : 4 }}>
@@ -2685,6 +2688,7 @@ export default function ChatView({
   dockDoc = null,
   onDocDocked,
   agentLabel,
+  projectedQuestionIds,
   // Conversation ids the server currently has an active producer for
   // (App.jsx's cross-client sync feed). Used to decide whether an
   // unanswered AskUser card is still live or "expired" — replay
@@ -4735,6 +4739,7 @@ export default function ChatView({
                 <FirstTake take={streamingMsg.firstTake} />
                 <TurnSegments
                   steps={streamingMsg.steps}
+                  projectedQuestionIds={projectedQuestionIds}
                   startedAt={streamingMsg.startedAt}
                   conversationId={task.id}
                   conversationLive={isStreaming || !!inFlightSet?.has(task.id)}

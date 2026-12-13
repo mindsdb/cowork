@@ -7,7 +7,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { ask, fourGroups } from './factory/inbox/inboxFixtures';
+import { ask, fourGroups, workItemUuid } from './factory/inbox/inboxFixtures';
 
 const spies = vi.hoisted(() => ({
   codeModeEnabled: true,
@@ -134,10 +134,10 @@ describe('counting Code visits', () => {
 it('keeps A and ? in Code after leaving an open Factory Inbox', async () => {
   const user = userEvent.setup();
   spies.inbox = fourGroups();
-  spies.inbox.open_asks = [ask('review', { kind: 'next_agent', work_item_id: 'wi_2', opened_seq: 7,
+  spies.inbox.open_asks = [ask('review', { kind: 'next_agent', work_item_id: workItemUuid(2), opened_seq: 7,
     proposal: {
       flow_agent: 'pr_review', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
-      start_line: 'PR review on work item 2 (pr review).', proposed_by_session_id: null, proposed_by_name: null,
+      start_line: 'PR review on work item 00000002 (pr review).', proposed_by_session_id: null, proposed_by_name: null,
     } })];
   render(<App />);
   // The Inbox lives in Factory, so the visit goes through Factory's switch.

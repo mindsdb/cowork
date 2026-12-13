@@ -1,0 +1,16 @@
+{
+  "baseCommit": "3f83e9a92e3144e755e79aeacc04697189ab49ee",
+  "harnesses": ["claude_code", "codex_engine", "codex_tab", "anton"],
+  "base": {
+    "terminal=false,service=false": {"kindDefaults": [], "firstStart": [], "handoff": []},
+    "terminal=false,service=true": {"kindDefaults": ["codex_engine"], "firstStart": ["codex_engine"], "handoff": ["codex_engine"]},
+    "terminal=true,service=false": {"kindDefaults": ["claude_code", "codex_tab"], "firstStart": ["claude_code", "codex_tab"], "handoff": ["claude_code", "codex_tab"]},
+    "terminal=true,service=true": {"kindDefaults": ["claude_code", "codex_engine", "codex_tab"], "firstStart": ["claude_code", "codex_engine", "codex_tab"], "handoff": ["claude_code", "codex_engine", "codex_tab"]}
+  },
+  "head": {
+    "terminal=false,service=false": {"kindDefaults": [], "firstStart": [], "handoff": []},
+    "terminal=false,service=true": {"kindDefaults": ["codex_engine", "anton"], "firstStart": ["codex_engine", "anton"], "handoff": ["codex_engine", "anton"]},
+    "terminal=true,service=false": {"kindDefaults": ["claude_code", "codex_tab"], "firstStart": ["claude_code", "codex_tab"], "handoff": ["claude_code", "codex_tab"]},
+    "terminal=true,service=true": {"kindDefaults": ["claude_code", "codex_engine", "codex_tab", "anton"], "firstStart": ["claude_code", "codex_engine", "codex_tab", "anton"], "handoff": ["claude_code", "codex_engine", "codex_tab", "anton"]}
+  }
+}

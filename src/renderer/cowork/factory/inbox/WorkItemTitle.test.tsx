@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { patchWorkItem } from '../workItems';
-import { workItem } from './inboxFixtures';
+import { workItem, workItemUuid } from './inboxFixtures';
 import { WorkItemTitle } from './WorkItemTitle';
 
 vi.mock('../workItems', () => ({ patchWorkItem: vi.fn() }));
@@ -23,13 +23,13 @@ it('saves the trimmed title once and keeps the field open with its text for Retr
   expect(field).toHaveAccessibleDescription('Enter saves · Esc cancels');
   await user.clear(field);
   await user.type(field, '  Add retry  {Enter}');
-  expect(patchWorkItem).toHaveBeenCalledExactlyOnceWith('wi_12', { title: 'Add retry' });
+  expect(patchWorkItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(12), { title: 'Add retry' });
   expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t update Fix import.');
   expect(field).toHaveValue('  Add retry  ');
   await user.click(screen.getByRole('button', { name: 'Retry' }));
   fireEvent.keyDown(field, { key: 'Enter' });
   expect(patchWorkItem).toHaveBeenCalledTimes(2);
-  expect(patchWorkItem).toHaveBeenLastCalledWith('wi_12', { title: 'Add retry' });
+  expect(patchWorkItem).toHaveBeenLastCalledWith(workItemUuid(12), { title: 'Add retry' });
   expect(saved).not.toHaveBeenCalled();
   finish();
   await screen.findByRole('button', { name: 'Fix import' });

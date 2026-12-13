@@ -7,7 +7,7 @@
  * offers no action, and an editor already open on it stays. Its lines name
  * the agent as its tab, its Agents row and End agent's confirm do
  * (agentTitle), such as "Build", and by the handle desktop main names, such
- * as build-1, only while the Inbox snapshot doesn't list the agent.
+ * as build-3f9a1c2e, only while the Inbox snapshot doesn't list the agent.
  */
 import { Fragment, useEffect, useId, useState } from 'react';
 import type { TraySendRowNote } from '../../../../shared/factory-contract';

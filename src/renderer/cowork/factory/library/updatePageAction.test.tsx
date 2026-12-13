@@ -22,8 +22,8 @@ class Stream extends EventTarget {
 const project = { id: 'auth', name: 'Auth' };
 const findings: PageSummary = {
   page_id: 'pg_0123456789abcdef0123456789abcdef', project_id: 'auth', project_name: 'Auth', kind: 'findings',
-  title: 'The [retry] race', path: 'findings/2026-12-03-the-retry-race.md', work_item_id: 'wi_12',
-  work_item_title: 'Fix login', work_item_number: 12, writer_session_id: 'start-12', writer_flow_agent: 'start_work',
+  title: 'The [retry] race', path: 'findings/2026-12-03-the-retry-race.md', work_item_id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f',
+  work_item_title: 'Fix login', writer_session_id: 'start-12', writer_flow_agent: 'start_work',
   read_at: null, asked: null, head_version: 1, updated_at: '2026-12-03T11:10:00Z', trashed_at: null, purge_at: null,
   file_missing: false,
 };

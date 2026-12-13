@@ -10,7 +10,7 @@ import {
   GO_CHECK_PATH,
   GO_CHECK_TIMEOUT_SECONDS,
   GO_REFUSALS, ANTON_INSTALLED_HEADER, ANTON_REQUIRED_HEADER, isServiceHarness, type ServiceHarness,
-  HOSTED_HARNESSES,
+  HOSTED_HARNESSES, START_HARNESSES,
   HOSTED_TAB_EXIT_PATH,
   HOSTED_TAB_PATH,
   HOSTED_TAB_RELAUNCH_PATH,
@@ -50,7 +50,7 @@ import {
 } from '../../shared/factory-contract';
 import {
   WORKTREE_AUTHORITY_PATH, WORKTREE_PREVIEW_PATH, WORKTREE_REACQUIRE_PATH, WORKTREE_RECORDS_DELETED, WORKTREE_UNREACHABLE, parseHeld, validAuthority,
-  validPorts, validPreview, writesCode, type WorktreeAuthority, type WorktreeCall, type WorktreeOpening, type WorktreePreview,
+  refusedPortName, validPorts, validPreview, writesCode, type WorktreeAuthority, type WorktreeCall, type WorktreeOpening, type WorktreePreview,
 } from '../../shared/factory-worktree';
 import type { EndAgentResult, RelaunchNoReason, WriteUnansweredReason, WriteUnavailableReason } from '../../shared/factory-launch';
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
@@ -86,7 +86,8 @@ export interface LaunchClientDeps {
    the sidecar's header holds one desktop main can read, and null when not.
    The folder goes only to the window, never into a log. */
 export type GoCheckNo =
-  | { readonly kind: 'refused'; readonly code: Exclude<GoRefusal, 'extra_folder_unavailable' | 'anton_too_old'> }
+  | { readonly kind: 'refused'; readonly code: Exclude<GoRefusal, 'extra_folder_unavailable' | 'anton_too_old' | 'anton_port_name_not_supported'> }
+  | { readonly kind: 'refused'; readonly code: 'anton_port_name_not_supported'; readonly port: string | null }
   | { readonly kind: 'refused'; readonly code: 'extra_folder_unavailable'; readonly folder: string | null }
   | { readonly kind: 'refused'; readonly code: 'anton_too_old'; readonly installed: string; readonly required: string }
   | { readonly kind: 'app_secret_required' }
@@ -622,14 +623,22 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
       const response = await deps.fetch(url, {
         headers: { ...target.headers, [FACTORY_SIGNED_IN_HEADER]: '1' }, redirect: 'error', signal: AbortSignal.timeout(callTimeoutMs),
       });
-      if (response.status === 404) return null;
-      if (!response.ok) throw new Error('Launch opening unavailable');
       const row = await readJson(response);
       if (deps.sidecar()?.generation !== target.generation) throw new Error('Sidecar changed');
-      if (!isRecord(row) || row.work_item_id !== workItemId || row.ask_id !== askId || row.opened_seq !== openedSeq
-        || !isRecord(row.pick) || row.pick.harness !== harness || !isOneOf(FLOW_AGENTS, row.flow_agent) || row.flow_agent === 'coordinator') return null;
+      if (response.status === 404 && (harness !== 'anton' || (isRecord(row) && row.detail === 'launch_opening_not_found'))) return null;
+      if (!response.ok) throw new Error('Launch opening unavailable');
+      // Only a confirmed missing or superseded opening lets recovery release
+      // an Anton worktree. An unreadable reply may hide a committed first turn.
+      if (!isRecord(row) || row.work_item_id !== workItemId || row.ask_id !== askId || !isPositiveInteger(row.opened_seq)
+        || !isRecord(row.pick) || !isOneOf(START_HARNESSES, row.pick.harness)
+        || !isOneOf(FLOW_AGENTS, row.flow_agent) || row.flow_agent === 'coordinator') {
+        if (harness === 'anton') throw new Error('Unreadable launch opening');
+        return null;
+      }
+      if (row.opened_seq !== openedSeq || row.pick.harness !== harness) return null;
       if (row.state === 'approved' && row.session_id === null) return { flowAgent: row.flow_agent, sessionId: null };
-      if (row.state === 'used' && typeof row.session_id === 'string' && SESSION_ID_PATTERN.test(row.session_id)) return { flowAgent: row.flow_agent, sessionId: row.session_id };
+      if (row.state === 'used' && isSessionId(row.session_id)) return { flowAgent: row.flow_agent, sessionId: row.session_id };
+      if (harness === 'anton') throw new Error('Unreadable launch opening');
       return null;
     },
     async goCheck(request) {
@@ -644,6 +653,13 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
           return { ok: false, no: { kind: 'app_secret_required' } };
         }
         if ((response.status === 404 || response.status === 409) && isOneOf(GO_REFUSALS, detail)) {
+          if (detail === 'anton_port_name_not_supported') {
+            let port: string | null = null;
+            try {
+              port = refusedPortName(decodeURIComponent(response.headers.get('X-Cowork-Port-Name') ?? ''));
+            } catch { /* Keep the generic port refusal for an unreadable name. */ }
+            return { ok: false, no: { kind: 'refused', code: detail, port } };
+          }
           if (detail === 'anton_too_old') {
             const installed = response.headers.get(ANTON_INSTALLED_HEADER);
             const required = response.headers.get(ANTON_REQUIRED_HEADER);

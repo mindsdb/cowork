@@ -94,7 +94,8 @@
     "added": "hinzugefügt {day}",
     "due": "Fällig {date}",
     "dueToday": "heute",
-    "waitingInTerminal": "wartet seit {time} im Terminal"
+    "waitingInTerminal": "wartet seit {time} im Terminal",
+    "inTerminal": "Wartet im Terminal"
   },
   "state": {
     "needsYouFor": "Braucht Sie · {time}",
@@ -149,7 +150,7 @@
     "title": "Titel des Arbeitselements"
   },
   "fields": {
-    "number": "Nummer",
+    "id": "ID",
     "kind": "Art",
     "workItem": "Arbeitselement",
     "todo": "To-do",
@@ -290,7 +291,8 @@
       "running": "{agent} läuft",
       "idle": "{agent} inaktiv",
       "next": "{agent} als Nächstes"
-    }
+    },
+    "barWithStep": "{step}. {states}"
   },
   "rules": {
     "filter": "Regeln",

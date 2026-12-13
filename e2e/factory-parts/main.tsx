@@ -6,7 +6,8 @@
    a collapsed side bar puts in the bar. The dark theme is the default,
    as the boards draw it; `?theme=light` draws the light one. The Normal
    look is the default too; `?skin=custom` applies a custom look with a
-   green accent, as Settings does, and `accent` sets another.
+   green accent, as Settings does, and `accent` sets another. `?view=sidebar`
+   draws the Inbox's side bar groups `width` px wide (300 by default).
    body[data-ready] is set once the parts show. */
 import React from 'react';
 import { createRoot } from 'react-dom/client';
@@ -18,6 +19,7 @@ import '../../src/renderer/cowork/styles/globals.css';
 import { applyCustomTheme, DEFAULT_CUSTOM_THEME } from '../../src/renderer/lib/customTheme';
 import { Bar } from './bar';
 import { Gallery } from './gallery';
+import { SideBar } from './sidebar';
 
 const params = new URLSearchParams(location.search);
 const theme = params.get('theme') === 'light' ? 'light' : 'dark';
@@ -27,10 +29,11 @@ document.body.setAttribute('data-skin', custom ? 'custom' : 'normal');
 if (custom) applyCustomTheme({ ...DEFAULT_CUSTOM_THEME, accent: params.get('accent') ?? '#22c55e' }, theme);
 document.body.style.background = 'var(--surface)';
 
-const page = params.get('view') === 'bar'
+const view = params.get('view');
+const page = view === 'bar'
   ? <Bar width={Number(params.get('width') ?? 590)} query={params.get('query') ?? ''} split={params.get('split') === '1'}
     modeSwitch={params.get('switch') === '1'} />
-  : <Gallery />;
+  : view === 'sidebar' ? <SideBar width={Number(params.get('width') ?? 300)} /> : <Gallery />;
 
 createRoot(document.getElementById('root')!).render(page);
-if (params.get('view') !== 'bar') requestAnimationFrame(() => document.body.setAttribute('data-ready', '1'));
+if (view !== 'bar' && view !== 'sidebar') requestAnimationFrame(() => document.body.setAttribute('data-ready', '1'));

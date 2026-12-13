@@ -1,4 +1,4 @@
-import { ENGINE_RECORDS_DELETED, WORKTREES_FOLDER_UNAVAILABLE } from './factory-contract';
+import { ENGINE_RECORDS_DELETED, SESSION_ID_PATTERN, WORKTREES_FOLDER_UNAVAILABLE } from './factory-contract';
 
 /* Mirrored by cowork-server's Factory worktree routes. A preview belongs
    to one opening, including the port numbers it reserves for Start. */
@@ -14,8 +14,21 @@ export const PROPOSAL_PART_LABEL_MAX_CHARS = 200;
 export const WORKTREE_PORT_FIRST = 41000;
 export const WORKTREE_PORT_LAST = 49999;
 
-/* A work item's public id, as cowork.factory.work_item_contracts.work_item_row_id reads it. */
-export const WORK_ITEM_ID_PATTERN = /^wi_[1-9][0-9]{0,18}$/;
+/* A work item's ID: a canonical lowercase UUID version 4, the only spelling
+   cowork.factory.work_item_contracts.canonical_work_item_id takes. A session
+   id has the same shape, so both names hold one pattern. */
+export const WORK_ITEM_ID_PATTERN = SESSION_ID_PATTERN;
+
+/* How many characters of a work item's ID its short ID keeps. Mirrors
+   cowork.factory.work_item_contracts.SHORT_WORK_ITEM_ID_CHARS. */
+export const SHORT_WORK_ITEM_ID_CHARS = 8;
+
+/* The short ID people read in branch and launch names: the first 8 hex
+   characters of the work item's ID, as
+   cowork.factory.work_item_contracts.short_work_item_id cuts it. */
+export function shortWorkItemId(workItemId: string): string {
+  return workItemId.slice(0, SHORT_WORK_ITEM_ID_CHARS);
+}
 
 /* The most changed files the preview lists per repository. Mirrors
    cowork.factory.branch_worktrees.UNCOMMITTED_LIMIT. */
@@ -137,6 +150,8 @@ export const REFUSAL_CODES = [
   'agent_writes_code',
   'no_repository_selected',
   'no_remote_repository',
+  'anton_git_source_unwritable',
+  'anton_port_name_not_supported',
   'work_item_not_found',
   'session_not_found',
   ...HELD_CODES,
@@ -195,6 +210,12 @@ function record(value: unknown): value is Record<string, unknown> {
 
 function nullableText(value: unknown): value is string | null {
   return value === null || typeof value === 'string';
+}
+
+/* A port refusal can come from the go's HTTP header or the prepare route's
+   JSON body. Show the configured name only when it is a single identifier. */
+export function refusedPortName(value: unknown): string | null {
+  return typeof value === 'string' && /^\p{L}[\p{L}\p{N}_]{0,127}$/u.test(value) ? value : null;
 }
 
 export function validPorts(value: unknown): value is Record<string, number> {

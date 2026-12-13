@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'v
 
 const electronState = vi.hoisted(() => ({ isPackaged: false }));
 const homeState = vi.hoisted(() => ({ kind: 'dev' }));
+const install = vi.hoisted(() => ({ channel: 'git', ref: 'factory-m0' }));
+vi.mock('../server-source', () => ({ getChannel: () => install.channel, getCoworkRef: () => install.ref }));
 const serverState = vi.hoisted(() => ({ origin: 'http://127.0.0.1:1', store: null as string | null }));
 const shellRead = vi.hoisted(() => vi.fn());
 const diagnosticMock = vi.hoisted(() => vi.fn());
@@ -95,7 +97,7 @@ function harness(options: {
   return { posts, worktrees: createFactoryWorktrees(deps) };
 }
 
-const START_WORK: PrepareRequest = { sessionId: 's1', workItemId: 'wi_7', flowAgent: 'start_work' };
+const START_WORK: PrepareRequest = { sessionId: 's1', workItemId: '00000007-0000-4000-8000-000000000007', flowAgent: 'start_work' };
 
 beforeEach(() => {
   diagnosticMock.mockReset();
@@ -108,7 +110,7 @@ describe('prepare', () => {
     expect(posts).toEqual([{
       url: 'http://127.0.0.1:26866/api/v1/factory/worktrees',
       headers: { Authorization: 'Bearer token', [WINDOW_PROOF_HEADER]: 'proof' },
-      body: { session_id: 's1', work_item_id: 'wi_7', flow_agent: 'start_work', env: { PATH: '/usr/bin', MY_VAR: 'mine' } },
+      body: { session_id: 's1', work_item_id: '00000007-0000-4000-8000-000000000007', flow_agent: 'start_work', env: { PATH: '/usr/bin', MY_VAR: 'mine' } },
       deadlineMs: 2_700_000,
     }]);
     expect(result).toEqual({
@@ -128,7 +130,7 @@ describe('prepare', () => {
     const { posts, worktrees } = harness({ answers: () => answered(200, ANSWER) });
     const agents = ['answer', 'pr_review', 'build'] as const;
     for (const flowAgent of agents) {
-      await worktrees.prepare({ sessionId: `session-${flowAgent}`, workItemId: 'wi_7', flowAgent });
+      await worktrees.prepare({ sessionId: `session-${flowAgent}`, workItemId: '00000007-0000-4000-8000-000000000007', flowAgent });
     }
     expect(posts.map((post) => ('flow_agent' in post.body ? post.body.flow_agent : null))).toEqual(agents);
     expectTypeOf<PrepareRequest['flowAgent']>().toEqualTypeOf<FlowAgent>();
@@ -164,6 +166,14 @@ describe('prepare', () => {
     expect(await worktrees.prepare(START_WORK)).toEqual({
       ok: false, status: 422, error: 'base_branch_missing', git: 'fatal: invalid reference: release', detail: null,
     });
+  });
+
+  it.each([
+    ['anton_git_source_unwritable', 'Open the repository as the Project.'],
+    ['anton_port_name_not_supported', 'PYTHON_APP_PORT'],
+  ] as const)('preserves the sidecar preparation refusal %s and its detail', async (error, git) => {
+    const { worktrees } = harness({ answers: () => answered(422, { error, git }) });
+    expect(await worktrees.prepare(START_WORK)).toEqual({ ok: false, status: 422, error, git, detail: null });
   });
 
   it('reads the Held 409 by its code, naming the holder only for worktree_held, and folders with no remote', async () => {
@@ -839,6 +849,21 @@ describe("the module's default calls", () => {
     const worktrees = await loadModules();
     await worktrees.initFactoryWorktrees(() => false);
     expect(shellRead).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['preview', 'git', 'factory-m0', 'darwin', true],
+    ['preview', 'git', 'staging', 'darwin', false],
+    ['preview', 'pypi', 'factory-m0', 'darwin', false],
+    ['stable', 'git', 'factory-m0', 'darwin', false],
+    ['prod', 'git', 'factory-m0', 'darwin', false],
+    ['preview', 'git', 'factory-m0', 'linux', false],
+  ] as const)('enables a packaged %s/%s/%s build on %s: %s', async (kind, channel, ref, platform, expected) => {
+    electronState.isPackaged = true;
+    homeState.kind = kind;
+    Object.assign(install, { channel, ref });
+    Object.defineProperty(process, 'platform', { value: platform });
+    expect((await loadModules()).factoryRunEnabled()).toBe(expected);
   });
 
   it('leave the login shell read to the first prepare outside a factory run', async () => {

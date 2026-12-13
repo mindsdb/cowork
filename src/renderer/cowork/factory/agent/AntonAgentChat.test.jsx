@@ -4,7 +4,7 @@ import { AntonAgentChat } from './AntonAgentChat';
 
 const api = vi.hoisted(() => ({
   fetchSessionResult: vi.fn(), fetchInFlightStatus: vi.fn(), fetchOlderMessages: vi.fn(),
-  streamMessage: vi.fn(), tailInFlight: vi.fn(), cancelResponse: vi.fn(),
+  uploadAttachments: vi.fn(), streamMessage: vi.fn(), tailInFlight: vi.fn(), cancelResponse: vi.fn(),
 }));
 vi.mock('../../api', () => api);
 vi.mock('../../views/ChatView', () => ({
@@ -14,7 +14,11 @@ vi.mock('../../views/ChatView', () => ({
   </article>,
 }));
 vi.mock('../../components/Composer', () => ({
-  default: ({ onSend, canSend, modelControl }) => <div>{modelControl}
+  default: ({ onSend, canSend, modelControl, streaming, onStop, onAttachFiles, attachments }) => <div>{modelControl}
+    <input type="file" aria-label="Attach" onChange={event => onAttachFiles(event.target.files)} />
+    {attachments.map(file => <span key={file.id}>{file.name}</span>)}
+    <button onClick={() => onSend('follow up', null, { output: 'doc' }).catch(() => {})}>Send as doc</button>
+    {streaming && <button onClick={onStop}>Stop</button>}
     <button disabled={!canSend('follow up')} onClick={() => onSend('follow up').catch(() => {})}>Send</button></div>,
 }));
 vi.mock('../start/StartPicks', () => ({
@@ -24,7 +28,7 @@ const authority = vi.hoisted(() => vi.fn());
 vi.mock('../start/WorktreeCheck', () => ({ useWorktreeAuthority: authority, ReclaimWorktree: () => null }));
 
 const props = { sessionId: 's-1', projectId: 'p-1', active: true, flowAgent: 'build', name: 'Build' };
-const task = { id: 's-1', projectId: 'p-1', harness: 'anton', model: 'sonnet', reasoningEffort: 'medium',
+const task = { id: 's-1', projectId: 'p-1', projectName: 'Project', harness: 'anton', model: 'sonnet', reasoningEffort: 'medium',
   messages: [{ role: 'user', id: 'first', content: 'Start work' }] };
 beforeEach(() => {
   vi.resetAllMocks();
@@ -69,12 +73,73 @@ describe("a Factory Anton agent's conversation", () => {
     expect(await screen.findByText('Start work')).toBeVisible();
     fireEvent.click(screen.getByText('Change model'));
     fireEvent.click(screen.getByText('Send'));
+    await waitFor(() => expect(api.streamMessage).toHaveBeenCalledOnce());
     expect(api.streamMessage).toHaveBeenCalledExactlyOnceWith('s-1', 'follow up', expect.objectContaining({
       projectId: 'p-1', harness: 'anton', model: 'other', reasoningEffort: 'high', resetPicks: [],
     }));
     act(() => api.streamMessage.mock.calls[0][2].onEvent({ type: 'response.created', conversation_id: 's-1' }));
     expect(await screen.findByText('follow up')).toBeVisible();
     expect(screen.getByText('Send')).toBeDisabled();
+  });
+
+  it('shows the answer that finished between its first history read and the idle response', async () => {
+    api.fetchInFlightStatus.mockImplementationOnce(async () => {
+      api.fetchSessionResult.mockResolvedValue({ status: 'ok', task: { ...task,
+        messages: [...task.messages, { id: 'answer', role: 'assistant', content: 'Verified and done' }] } });
+      return { in_flight: false };
+    });
+    render(<AntonAgentChat {...props} />);
+    expect(await screen.findByText('Verified and done')).toBeVisible();
+    expect(screen.getByText('Send')).toBeEnabled();
+    expect(api.tailInFlight).not.toHaveBeenCalled();
+  });
+
+  it('keeps Stop available and shows the failed request while the same turn runs', async () => {
+    api.fetchInFlightStatus.mockResolvedValue({ in_flight: true });
+    const abort = vi.fn();
+    api.tailInFlight.mockReturnValue({ abort });
+    api.cancelResponse.mockResolvedValueOnce({ status: 'error' }).mockResolvedValueOnce({ status: 'ok' });
+    render(<AntonAgentChat {...props} />);
+    fireEvent.click(await screen.findByText('Stop'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/couldn.t stop the task/i);
+    expect(screen.getByText('Stop')).toBeEnabled();
+    expect(api.fetchInFlightStatus).toHaveBeenCalledTimes(2);
+    expect(abort).not.toHaveBeenCalled();
+    api.fetchInFlightStatus.mockResolvedValue({ in_flight: false });
+    fireEvent.click(screen.getByText('Stop'));
+    await waitFor(() => expect(screen.getByText('Send')).toBeEnabled());
+    expect(abort).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('sends the picked file and document output in the first follow-up request', async () => {
+    api.streamMessage.mockReturnValue({ abort: vi.fn() });
+    const file = new File(['note'], 'note.md');
+    api.uploadAttachments.mockResolvedValue([{ id: 'attachment-id', name: file.name }]);
+    render(<AntonAgentChat {...props} />);
+    fireEvent.change(await screen.findByLabelText('Attach'), { target: { files: [file] } });
+    expect(screen.getByText(file.name)).toBeVisible();
+    fireEvent.click(screen.getByText('Send as doc'));
+    await waitFor(() => expect(api.streamMessage).toHaveBeenCalledExactlyOnceWith('s-1', 'follow up', expect.objectContaining({
+      attachmentIds: ['attachment-id'], output: 'doc',
+    })));
+    expect(api.uploadAttachments).toHaveBeenCalledExactlyOnceWith([file], { projectName: 'Project', sessionId: 's-1' });
+    await act(async () => api.streamMessage.mock.calls[0][2].onEvent({ type: 'response.created', conversation_id: 's-1' }));
+    expect(screen.queryByText(file.name)).toBeNull();
+  });
+
+  it('retries the failed history cursor while keeping the latest page and its reader', async () => {
+    api.fetchSessionResult.mockResolvedValue({ status: 'ok', task: { ...task, hasMoreMessages: true, messagesCursor: 'older-1' } });
+    api.fetchOlderMessages.mockResolvedValueOnce(null).mockResolvedValueOnce({ messages: [
+      { id: 'older', role: 'user', content: 'First page' },
+    ], hasMoreMessages: false, messagesCursor: null });
+    render(<AntonAgentChat {...props} ended />);
+    fireEvent.click(await screen.findByText('Earlier'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('First page')).toBeVisible();
+    expect(api.fetchOlderMessages.mock.calls).toEqual([['s-1', 'older-1'], ['s-1', 'older-1']]);
+    expect(api.fetchSessionResult).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it.each([{ id: 'other' }, { projectId: 'other' }, { harness: 'code' }])('refuses a mismatched conversation %o', async mismatch => {
@@ -100,7 +165,7 @@ describe("a Factory Anton agent's conversation", () => {
     render(<AntonAgentChat {...props} stopped />);
     expect(await screen.findByText('Start work')).toBeVisible();
     fireEvent.click(screen.getByText('Send'));
-    expect(api.streamMessage).toHaveBeenCalledExactlyOnceWith('s-1', 'follow up', expect.any(Object));
+    await waitFor(() => expect(api.streamMessage).toHaveBeenCalledExactlyOnceWith('s-1', 'follow up', expect.any(Object)));
   });
 
   it('keeps the transcript readable when a writer has lost its branch', async () => {
@@ -119,7 +184,7 @@ describe("a Factory Anton agent's conversation", () => {
     fireEvent.click(await screen.findByText('Earlier'));
     expect(await screen.findByText('Earlier request')).toBeVisible();
     fireEvent.focus(window);
-    await waitFor(() => expect(api.fetchSessionResult).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(api.fetchSessionResult).toHaveBeenCalledTimes(4));
     expect(screen.getByText('Earlier request')).toBeVisible();
     expect(screen.queryByText('Send')).toBeNull();
   });

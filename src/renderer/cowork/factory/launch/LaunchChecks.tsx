@@ -234,6 +234,12 @@ export function LaunchRefusalNote({ refusal, agent, harness, projectId, onRetry,
 }) {
   const { t } = useTranslation('factory');
   if (refusal.code === 'anton_too_old') return <AntonVersionRefusal installed={refusal.installed} required={refusal.required} />;
+  if (refusal.code === 'anton_start_unconfirmed') return (
+    <div role="status">
+      <p>{t('launch.refusals.anton_start_unconfirmed')}</p>
+      {onRetry && <button type="button" className="factory-launch-checks__action" onClick={onRetry}>{t('launch.retry')}</button>}
+    </div>
+  );
   if (projectId !== undefined && refusal.code === 'extra_folder_unavailable') {
     return <ExtraFolderRefusal folder={refusal.folder} projectId={projectId} agent={agent} onRetry={onRetry}
       body={t('launch.refusals.extraFolderBody', { agent })} />;
@@ -255,7 +261,8 @@ export function LaunchRefusalNote({ refusal, agent, harness, projectId, onRetry,
   /* The ask's branch line (start/BranchLine.tsx) shows a branch refusal. */
   if (refusal.code === 'branch_refused') return null;
   let text: string;
-  if (refusal.code === 'go_refused') text = refusal.go === 'go_changed'
+  if (refusal.code === 'anton_port_name_not_supported') text = t('launch.refusals.antonPortName', { port: refusal.port });
+  else if (refusal.code === 'go_refused') text = refusal.go === 'go_changed'
     ? t('startBox.proposalChanged') : t(`launch.refusals.${refusal.go}`, { agent });
   else if (refusal.code === 'launch_failed' && isWorktreesFolderUnavailable(refusal.reason)) text = t(`worktreesFolder.${refusal.reason}`);
   else if (refusal.code === 'launch_failed') text = t('launch.refusals.launch_failed', { agent, reason: failedReason(refusal.reason, harness, t) });

@@ -266,7 +266,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   /* An Anton agent's questions and write approvals, open and closed, whose
      session is its chat. The tab's answers send no source, so the sidecar
      records them as answered in the agent's tab. */
-  const antonCards = row?.harness === 'anton' ? inbox.asks.filter(ask => isAntonAsk(ask) && ask.session_id === sessionId) : [];
+  const antonCards = row?.harness === 'anton' ? inbox.asks.filter(isAntonAsk).filter(ask => ask.session_id === sessionId) : [];
   const openTerminal = () => setSelected('terminal');
   /* The Terminal stays mounted once it showed, so a switch away and back
      draws nothing again. A records delete clears an ended agent's output in
@@ -326,6 +326,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
             </div>}
             {harness === 'anton' && projectId
               ? <AntonAgentChat key={sessionId} sessionId={sessionId} projectId={projectId} flowAgent={flowAgent}
+                projectedQuestionIds={antonCards.filter(ask => ask.state === 'open').map(ask => ask.question_id)}
                 ended={row?.group === 'ended'} stopped={row?.group === 'stopped'}
                 onOpenWorkItem={workId && inbox.showItem ? () => inbox.showItem?.(workId) : undefined} active={active && view === 'chat'} name={title} models={models} modelMeta={modelMeta} />
               : <p className="factory-agent-tab__empty">{harness === 'anton' ? t('loading', { ns: 'factoryLibrary' })

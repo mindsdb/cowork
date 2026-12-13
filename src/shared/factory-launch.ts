@@ -95,6 +95,7 @@ export type LaunchRefusal =
   | HeldSetup
   | HeldBranch
   | { readonly code: 'anton_too_old'; readonly installed: string; readonly required: string }
+  | { readonly code: 'anton_port_name_not_supported'; readonly port: string }
   | { readonly code: 'row_pending'; readonly sessionId: string }
   /* The call came from a subframe or another window. */
   | { readonly code: 'not_main_frame' }
@@ -108,6 +109,7 @@ export type LaunchRefusal =
   /* The go check got no yes from the sidecar this app started: no answer, a
      refusal of the call itself, or a sidecar that isn't proven. */
   | { readonly code: 'go_unanswered' }
+  | { readonly code: 'anton_start_unconfirmed' }
   /* A step after the go check's yes failed; the ask stays open with this. */
   | { readonly code: 'launch_failed'; readonly reason: LaunchFailedReason }
   /* The spawn's own read of the user's Codex config refused these checks
@@ -135,7 +137,7 @@ export type LaunchResult =
    so a Start surface freezes its picks until then. */
 export function isHeldRefusal(refusal: LaunchRefusal): boolean {
   return refusal.code === 'setup_failed' || refusal.code === 'row_pending' || refusal.code === 'checks'
-    || refusal.code === 'branch_refused' || refusal.code === 'worktree_busy';
+    || refusal.code === 'branch_refused' || refusal.code === 'worktree_busy' || refusal.code === 'anton_start_unconfirmed';
 }
 
 /* End agent's outcome. `not_found`: the sidecar holds no agent with that id.

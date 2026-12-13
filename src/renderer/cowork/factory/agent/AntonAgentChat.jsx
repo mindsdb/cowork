@@ -4,6 +4,9 @@ import { cancelResponse, fetchInFlightStatus, fetchOlderMessages, fetchSessionRe
 import { answerBody, initialStreamState, reduceStream, roundText, visibleFirstTake } from '../../lib/responseStreamAdapter';
 import { applySessionMessages } from '../../lib/conversationHistory';
 import { mergeMessagePage, reconcilePaginationState } from '../../lib/mergeMessagePage';
+import { useDraftAttachments } from '../../hooks/useDraftAttachments';
+import { localFileAttachments } from '../../lib/localFileAttachments';
+import { resolveComposerAttachmentsForSend } from '../../lib/resolveComposerAttachments';
 import ChatView from '../../views/ChatView';
 import Composer from '../../components/Composer';
 import { StartPicks } from '../start/StartPicks';
@@ -18,7 +21,7 @@ function streamingMessage(state) {
 
 /** The conversation id comes from the Factory launch. The sidecar owns its first
  * turn, including across a lost launch receipt. Opening the tab only observes it. */
-export function AntonAgentChat({ sessionId, projectId, active, ended, stopped, onOpenWorkItem, flowAgent, name, models = [], modelMeta }) {
+export function AntonAgentChat({ sessionId, projectId, active, ended, stopped, onOpenWorkItem, flowAgent, name, projectedQuestionIds, models = [], modelMeta }) {
   const { t } = useTranslation('factory');
   const [task, setTask] = useState(null);
   const [pick, setPick] = useState(null);
@@ -27,7 +30,9 @@ export function AntonAgentChat({ sessionId, projectId, active, ended, stopped, o
   const [retry, setRetry] = useState(0);
   const [loadingEarlier, setLoadingEarlier] = useState(false);
   const olderRequest = useRef(null);
-  const failedCursor = useRef(null);
+  const [failedCursor, setFailedCursor] = useState(null);
+  const [stopFailed, setStopFailed] = useState(false);
+  const [attachments, setAttachments] = useDraftAttachments(sessionId);
   const actions = useRef(null);
   const writing = writesCode(flowAgent);
   const authority = useWorktreeAuthority(active && writing && !ended ? sessionId : null);
@@ -41,13 +46,16 @@ export function AntonAgentChat({ sessionId, projectId, active, ended, stopped, o
     let rejectSend = null;
     let reading = false;
     let ready = false;
+    let sending = false;
     let emptyReads = 0;
 
     function mark(next) {
       ready = next === 'idle';
+      sending = next === 'sending';
       setPhase(next);
+      if (ready) setStopFailed(false);
     }
-    function follow(open, sentText, accepted, refused) {
+    function follow(open, sentMessage, accepted, refused) {
       let state = initialStreamState();
       let first = true;
       mark('streaming');
@@ -62,7 +70,7 @@ export function AntonAgentChat({ sessionId, projectId, active, ended, stopped, o
           const row = streamingMessage(state);
           setTask(previous => previous && { ...previous, messages: [
             ...previous.messages.filter(message => message.role !== '_streaming'),
-            ...(initial && sentText ? [{ role: 'user', content: sentText }] : []), row,
+            ...(initial && sentMessage ? [sentMessage] : []), row,
           ] });
         },
         onDone() {
@@ -85,38 +93,48 @@ export function AntonAgentChat({ sessionId, projectId, active, ended, stopped, o
         },
       });
     }
+    async function readTask() {
+      const result = await fetchSessionResult(sessionId);
+      if (!current) return;
+      if (result.status === 'not_found' && stopped) {
+        // A go that never saved its first question discards the chat and
+        // reopens the launch ask. Only an explicit Start can try again.
+        setTask(null);
+        setError(t('agent.openFailed'));
+        mark('missing');
+        return;
+      }
+      if (result.status !== 'ok') throw new Error(t('agent.openFailed'));
+      if (result.task.id !== sessionId || result.task.projectId !== projectId || result.task.harness !== 'anton') {
+        setTask(null);
+        throw new Error(t('agent.openFailed'));
+      }
+      return result.task;
+    }
     async function refresh() {
-      if (!current || stream || reading) return;
+      if (!current || stream || reading || sending) return;
       clearTimeout(recheck);
       reading = true;
       mark('loading');
       try {
-        const result = await fetchSessionResult(sessionId);
-        if (!current) return;
-        if (result.status === 'not_found' && stopped) {
-          // A go that never saved its first question discards the chat and
-          // reopens the launch ask. Only an explicit Start can try again.
-          setTask(null);
-          setError(t('agent.openFailed'));
-          mark('missing');
-          return;
-        }
-        if (result.status !== 'ok') throw new Error(t('agent.openFailed'));
-        if (result.task.id !== sessionId || result.task.projectId !== projectId || result.task.harness !== 'anton') {
-          setTask(null);
-          throw new Error(t('agent.openFailed'));
-        }
+        let fresh = await readTask();
+        if (!fresh) return;
         const status = await fetchInFlightStatus(sessionId, { strict: true });
         if (!current) return;
+        // An answer can be persisted between the history read and the idle
+        // response. Read after that response before enabling a follow-up.
+        if (!status.in_flight) {
+          fresh = await readTask();
+          if (!fresh) return;
+        }
         setTask(previous => {
-          const fresh = result.task;
           if (!previous) return fresh;
           const saved = previous.messages.filter(message => message.role !== '_streaming');
           return { ...fresh, messages: mergeMessagePage(saved, fresh.messages), ...reconcilePaginationState(previous, fresh) };
         });
         setError('');
         if (status.in_flight) follow(callbacks => tailInFlight(sessionId, callbacks));
-        else if (result.task.messages.length === 0 && !ended) {
+        else if (fresh.messages.length === 0 && !ended) {
           // The go may return just before its first response starts.
           if (++emptyReads >= 10) throw new Error(t('agent.openFailed'));
           recheck = setTimeout(refresh, 1000);
@@ -131,15 +149,47 @@ export function AntonAgentChat({ sessionId, projectId, active, ended, stopped, o
       }
     }
     actions.current = {
-      send(text, selected) {
-        if (!ready || !current) return Promise.reject(new Error(t('startBox.answerFailed')));
+      async send(text, selected, staged, projectName, output) {
+        if (!ready || !current) throw new Error(t('startBox.answerFailed'));
+        mark('sending');
+        let files;
+        try {
+          files = await resolveComposerAttachmentsForSend(projectName, sessionId, staged);
+        } catch (reason) {
+          if (current) mark('idle');
+          throw reason;
+        }
+        if (!current) throw new Error(t('startBox.answerFailed'));
+        const message = { role: 'user', content: text, attachments: files.merged };
         return new Promise((accept, refuse) => {
           rejectSend = refuse;
-          follow(callbacks => streamMessage(sessionId, text, { projectId, harness: 'anton',
-            model: selected.model, reasoningEffort: selected.effort,
+          follow(callbacks => streamMessage(sessionId, text, { projectId, projectName, harness: 'anton',
+            model: selected.model, reasoningEffort: selected.effort, attachmentIds: files.attachmentIds, output,
             resetPicks: [...(selected.model === null ? ['model'] : []), ...(selected.effort === null ? ['reasoning_effort'] : [])],
-            ...callbacks }), text, accept, refuse);
+            ...callbacks }), message, accept, refuse);
         });
+      },
+      async stop() {
+        const observed = stream;
+        if (!current || !observed) return;
+        let result;
+        try {
+          result = await cancelResponse(sessionId);
+        } catch {
+          result = { status: 'error' };
+        }
+        if (!current || stream !== observed) return;
+        setStopFailed(result.status === 'error');
+        // A cancel can race normal completion. Retain the reader (and Stop)
+        // while the producer runs or its status cannot be confirmed.
+        try {
+          const status = await fetchInFlightStatus(sessionId, { strict: true });
+          if (current && stream === observed && !status.in_flight && !rejectSend) {
+            observed.abort();
+            stream = null;
+            void refresh();
+          }
+        } catch { /* The stream still owns the current turn. */ }
       },
     };
     void refresh();
@@ -154,26 +204,33 @@ export function AntonAgentChat({ sessionId, projectId, active, ended, stopped, o
     };
   }, [sessionId, projectId, active, retry, ended, stopped, t]);
 
-  async function loadEarlier({ auto = false } = {}) {
-    const cursor = task?.messagesCursor;
-    if (!task?.hasMoreMessages || !cursor || olderRequest.current || (auto && failedCursor.current === cursor)) return;
+  async function loadEarlier({ auto = false, cursor = task?.messagesCursor } = {}) {
+    if (!task?.hasMoreMessages || !cursor || cursor !== task.messagesCursor || olderRequest.current || (auto && failedCursor === cursor)) return;
     olderRequest.current = cursor;
     setLoadingEarlier(true);
     try {
       const page = await fetchOlderMessages(sessionId, cursor);
       if (!page) {
-        failedCursor.current = cursor;
-        setError(t('tasks.loadEarlierFailed', { ns: 'app' }));
+        setFailedCursor(cursor);
         return;
       }
-      failedCursor.current = null;
-      setError('');
+      setFailedCursor(null);
       const older = applySessionMessages(sessionId, page.messages);
       setTask(previous => previous?.messagesCursor === cursor
         ? { ...previous, ...page, messages: [...older, ...previous.messages] } : previous);
+    } catch {
+      setFailedCursor(cursor);
     } finally {
       olderRequest.current = null;
       setLoadingEarlier(false);
+    }
+  }
+  async function send(text, options) {
+    if (!maySend || !actions.current) throw new Error(t('startBox.answerFailed'));
+    await actions.current.send(text, selected, attachments, task.projectName, options?.output);
+    if (attachments.length) {
+      const sentIds = new Set(attachments.map(file => file.id));
+      setAttachments(current => current.filter(file => !sentIds.has(file.id)));
     }
   }
   const project = task && { id: projectId, name: task.projectName, path: task.projectPath };
@@ -183,15 +240,21 @@ export function AntonAgentChat({ sessionId, projectId, active, ended, stopped, o
       {phase === 'missing' && onOpenWorkItem
         ? <button type="button" className="factory-ask__link" onClick={onOpenWorkItem}>{t('handoff.openWorkItem')}</button>
         : <button type="button" className="factory-ask__link" onClick={() => setRetry(n => n + 1)}>{t('startBox.retry')}</button>}</p>}
-    {task && <ChatView pane task={task} project={project} agentLabel={name}
+    {stopFailed && <p role="alert">{t('tasks.stopFailed', { ns: 'app' })}</p>}
+    {failedCursor && failedCursor === task?.messagesCursor && <p role="alert">{t('tasks.loadEarlierFailed', { ns: 'app' })}{' '}
+      <button type="button" className="factory-ask__link" disabled={loadingEarlier}
+        onClick={() => loadEarlier({ cursor: failedCursor })}>{t('startBox.retry')}</button></p>}
+    {task && <ChatView pane task={task} project={project} agentLabel={name} projectedQuestionIds={projectedQuestionIds}
       onLoadEarlierMessages={loadEarlier} loadingEarlierMessages={loadingEarlier} />}
     {writing && !ended && <ReclaimWorktree sessionId={sessionId} name={name} call={authority.call} refresh={authority.refresh} />}
     {task && !ended && <div className="mx-4 mb-3 [--composer-max-width:100%]">
       <Composer conversationId={sessionId} draftKey={sessionId} project={project} hideMeta hideUsage
+        attachments={attachments} onAttachFiles={files => setAttachments(current => [...current, ...localFileAttachments(files)])}
+        onRemoveAttachment={id => setAttachments(current => current.filter(file => file.id !== id))}
         placeholder={t('chatView.composer.replyPlaceholder', { ns: 'chat' })}
-        canSend={value => Boolean(value.trim()) && maySend && phase === 'idle'} streaming={phase === 'streaming'}
-        onStop={() => cancelResponse(sessionId).catch(reason => setError(reason.message))}
-        onSend={text => maySend && actions.current ? actions.current.send(text, selected) : Promise.reject(new Error(t('startBox.answerFailed')))}
+        canSend={value => Boolean(value.trim() || attachments.length) && maySend && phase === 'idle'} streaming={phase === 'streaming'}
+        onStop={() => actions.current?.stop()}
+        onSend={(text, _attachments, options) => send(text, options)}
         modelControl={<StartPicks fixedHarness pick={selected} onChange={setPick} supported={false} engineSupported
           models={models} modelMeta={modelMeta} flexibleUltracode={false} disabled={phase !== 'idle'} />} />
     </div>}

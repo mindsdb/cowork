@@ -7,6 +7,7 @@ describe('a held launch refusal', () => {
   it.each<LaunchRefusal>([
     { code: 'setup_failed', output: 'npm ci failed', timedOut: false },
     { code: 'row_pending', sessionId: 's1' },
+    { code: 'anton_start_unconfirmed' },
     { code: 'checks', checks: [{ code: 'cli_missing', level: 'refusal' }] },
   ])('holds the go after $code', refusal => {
     expect(isHeldRefusal(refusal)).toBe(true);

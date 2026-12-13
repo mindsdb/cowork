@@ -119,7 +119,7 @@ describe('factoryLaunchBridge', () => {
     const options = { expectedOpenedSeq: 8 };
     await bridge.launch('ask_1', undefined, options);
     await bridge.heldSetup('ask_1');
-    const target = { workItemId: 'wi_12', flowAgent: 'build' as const, name: 'jdoe/wi-12-fix' };
+    const target = { workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'build' as const, name: 'jdoe/wi-12-fix' };
     await bridge.checkBranch(target);
     await bridge.setVisible('s1', false);
     await bridge.endAgent('s1', ['ask_1', 'ask_2']);

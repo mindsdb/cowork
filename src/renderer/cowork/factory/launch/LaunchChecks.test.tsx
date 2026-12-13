@@ -239,6 +239,17 @@ describe('LaunchRefusalNote', () => {
     expect(openBackendSettings).toHaveBeenCalledOnce();
   });
 
+  it.each(['Build', 'Review'])('tells %s how to stage changes in the repository when its source is outside the Project', agent => {
+    render(<LaunchRefusalNote agent={agent} harness="anton" refusal={{ code: 'go_refused', go: 'anton_git_source_unwritable' }} />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Open that repository as the Project folder, then start again.');
+  });
+
+  it('names the refused Anton port and tells the user where to change it', () => {
+    render(<LaunchRefusalNote agent="Build" harness="anton" refusal={{ code: 'anton_port_name_not_supported', port: 'PYTHON_APP_PORT' }} />);
+    expect(screen.getByRole('alert')).toHaveTextContent('PYTHON_APP_PORT');
+    expect(screen.getByRole('alert')).toHaveTextContent('Rename it in Project settings, then start again.');
+  });
+
   /* D-Refusals v2's card: the folder in its title, Retry, and Project
      settings beside it. */
   it('names a missing extra folder, with Retry and Project settings', async () => {
