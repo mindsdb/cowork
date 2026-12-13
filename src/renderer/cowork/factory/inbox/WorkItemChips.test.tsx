@@ -18,9 +18,9 @@ describe("the work item page's chip row", () => {
     expect(container.querySelector('[data-work-item-line]')).toHaveTextContent(/^Feature · general$/);
   });
 
-  it("shows Start work's pick of kind with Change before the project", () => {
+  it("shows Start work's pick of kind with Change after the project", () => {
     const { container } = render(<WorkItemChips item={workItem(4, { work_kind: 'feature', work_kind_fixed: false })} projectName="general" />);
-    expect(container.querySelector('[data-work-item-line]')).toHaveTextContent(/^Feature, picked by Start work Change · general$/);
+    expect(container.querySelector('[data-work-item-line]')).toHaveTextContent(/^Feature, picked by Start work · general Change$/);
   });
 
   it('keeps both chips as editors with their empty words, and shows the project alone with no kind of work, then Change', () => {

@@ -5,8 +5,10 @@
  * Start work starts. A work item with no kind shows Change alone. Change on a
  * started work item fixes the kind at once, and offers no PR review, which
  * only a work item's first agent runs. A closed work item's kind shows alone.
+ * The work item's project follows the kind, and Change follows both.
  */
 import { useRef, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { WORK_KIND_FIXED, WORK_KINDS, type WorkKind } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
@@ -15,13 +17,14 @@ import { patchWorkItem, WorkItemPatchError, type WorkItem } from '../workItems';
 
 export interface WorkItemKindProps {
   item: WorkItem;
+  project?: string;
 }
 
 /* The last pick that failed: one the sidecar refused because the kind can no
    longer change, or one a retry can send again. */
 type KindFailure = { refused: true } | { refused: false; kind: WorkKind };
 
-export function WorkItemKind({ item }: WorkItemKindProps) {
+export function WorkItemKind({ item, project }: WorkItemKindProps) {
   const { t } = useTranslation('factoryInbox');
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
@@ -51,9 +54,11 @@ export function WorkItemKind({ item }: WorkItemKindProps) {
   const choices = started ? WORK_KINDS.filter(entry => entry !== 'pr_review') : WORK_KINDS;
   return <span className="inline-flex flex-wrap items-center gap-1.5">
     {label && <span>{changeable && started ? t('kind.pickedByStartWork', { kind: label }) : label}</span>}
-    {label && changeable && ' '}
+    {label && project && ' '}
+    {project && <span>{label ? '· ' + project : project}</span>}
+    {(label || project) && changeable && ' '}
     {changeable && <Menu ariaLabel={t('kind.menu')} align="start"
-      trigger={<Button size="xxs" variant="subtle" disabled={busy}>{t('kind.change')}</Button>}
+      trigger={<Button size="sm" disabled={busy}>{t('kind.change')}<ChevronDown aria-hidden size={14} /></Button>}
       items={choices.map(entry => ({
         id: entry,
         label: t('workKinds.' + entry),

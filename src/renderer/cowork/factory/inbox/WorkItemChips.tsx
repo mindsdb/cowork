@@ -92,10 +92,8 @@ export function WorkItemChips({ item, projectName, navigationActive }: { item: W
         onClick={() => openDate(!dateOpen)}>
         <Calendar aria-hidden size={13} className="text-ink-3" />{due}<ChevronDown aria-hidden size={14} />
       </Button>
-      {/* With no kind, the project comes first and Change follows it. */}
       <span className="inline-flex flex-wrap items-center gap-1.5 text-[12.5px] text-ink-3" data-work-item-line="">
-        {item.work_kind ? <><WorkItemKind item={item} />{project && <>{' '}<span>· {project}</span></>}</>
-          : <>{project && <><span>{project}</span>{' '}</>}<WorkItemKind item={item} /></>}
+        <WorkItemKind item={item} project={project} />
       </span>
     </div>
     {dateOpen && <form className="flex flex-wrap items-center gap-2" onSubmit={event => {
