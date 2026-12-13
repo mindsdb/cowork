@@ -864,7 +864,8 @@ describe('a restored agent tab', () => {
     launch.agents.mockResolvedValue([{ ...AGENT, launchSeq: 2 }]);
     output(AGENT.sessionId);
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Working'));
-    expect(terminal.mounts).toBe(2);
+    /* The status line can read Working a render before the restored launch's Terminal mounts. */
+    await waitFor(() => expect(terminal.mounts).toBe(2));
   });
 });
 
