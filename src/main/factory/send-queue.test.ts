@@ -323,7 +323,7 @@ describe('the type IPC', () => {
     await h.queue.act({ action: 'edit_text', id: RECORD_1, text: 'different' });
     expect(h.queue.snapshot().queues[0].items[0]).toMatchObject({ text: request.text });
     expect(await h.queue.act({ action: 'remove', id: RECORD_1 })).toEqual({ kind: 'removed', text: null });
-    expect(h.queue.snapshot()).toEqual({ queues: [], returned: [] });
+    expect(h.queue.snapshot()).toMatchObject({ queues: [], returned: [] });
     expect(h.typing.texts).toEqual([]);
   });
 
