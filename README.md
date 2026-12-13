@@ -2,8 +2,6 @@
 
 New to the Engineering Factory on this branch? Start at [FACTORY-START.md](FACTORY-START.md).
 
-Factory can open an Anton agent from Start work or a handoff. Its chat runs cells in the work item's assigned checkout and keeps the project's Anton memory and artifacts. Choose **Anton** in the harness menu. The General kind selects it by default. See [the Factory dev setup](FACTORY-DEV.md) for the paired Anton and server checkouts.
-
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/mindsdb/cowork)
 
 The Electron desktop app and web SPA for **MindsHub Cowork** — MindsDB's AI coworker platform. Cross-platform: macOS and Windows installers, and an unsigned Linux `.deb` (amd64 and arm64) built on every staging and prod run and on a PR with the `build-linux-deb` label, with no apt repository or update feed. It auto-installs the backend on first run, and provides a chat-based UI backed by a FastAPI server, with Minds integration.
@@ -464,6 +462,8 @@ Start work puts its draft in a sign-off card in the Inbox. The draft waits until
 Welcome and Start work show the Start box in the same centered column, under a heading and a lead line (`src/renderer/cowork/factory/workspace/FactoryStartColumn.tsx`). In a narrow pane the column shrinks with the pane. When the box is narrower than its picks, the project and kind picks keep the first line, the agent's picks move to the next, and Start sits at the right of the last line (`src/renderer/cowork/factory/start/start-box.css`). Start work, from the side bar or with ⌘N, puts the caret in the box's text.
 
 On the desktop, both boxes carry a "Try it on a sample" card (`src/renderer/cowork/factory/start/TrySample.tsx`). Its "Try it" clones the public `mindsdb/factory-sample` repository into `~/factory-sample` and makes a `factory-sample` Project from the clone's row (`src/renderer/cowork/factory/start/sampleProject.ts`). It then fills the box with a Small fix on that Project. A Project named for the sample that holds that repository is reused. When its checkout's folder is named `factory-sample`, the card clones again into that folder's parent: the sidecar answers a checkout still there as it is, and puts a removed one back in the same place. A failed clone makes no Project, and the card shows the sidecar's reason. Start stays the user's click. An account with no saved Factory window opens on Factory after sign-in.
+
+Choose **Claude · MindsHub** in the Factory harness menu to use your organization's credits. Factory keeps the ask open until it can record which model served each request. You can choose **Claude · your sign-in** on that ask. In Code mode, **Relaunch on MindsHub** uses the active organization's turn key or your saved MindsHub key. [Claude Code sessions](FACTORY-DEV.md#relaunching-a-saved-claude-code-task)
 
 For Codex · MindsHub, the Start box, next-agent card, and Settings offer Max and Ultra when the selected model advertises them. The engine uses the selected effort on the first turn. An approved proposal keeps its saved effort. If the model stops offering that level, the card explains why Start is unavailable.
 

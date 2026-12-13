@@ -8,7 +8,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('../../api', () => api);
 vi.mock('../../views/ChatView', () => ({
-  default: ({ task, onLoadEarlierMessages }) => <article>
+  default: ({ task, onLoadEarlierMessages, worktreeSessionId }) => <article data-worktree-session={worktreeSessionId}>
     {task.messages.map((message, i) => <div key={message.id ?? i}>{message.content}</div>)}
     {task.hasMoreMessages && <button onClick={() => onLoadEarlierMessages()}>Earlier</button>}
   </article>,
@@ -52,6 +52,14 @@ describe("a Factory Anton agent's conversation", () => {
     expect(reader.abort).toHaveBeenCalledOnce();
     expect(api.streamMessage).not.toHaveBeenCalled();
     expect(api.cancelResponse).not.toHaveBeenCalled();
+  });
+
+  /* generate_image saves into the agent's checkout, outside the Project,
+     which only the session's worktree file route serves. */
+  it("reads the agent's generated images through its own session", async () => {
+    render(<AntonAgentChat {...props} />);
+    expect(await screen.findByText('Start work')).toBeVisible();
+    expect(screen.getByRole('article')).toHaveAttribute('data-worktree-session', 's-1');
   });
 
   it('reloads the saved answer after a tail completes and unlocks the next turn', async () => {
@@ -126,6 +134,45 @@ describe("a Factory Anton agent's conversation", () => {
     expect(api.uploadAttachments).toHaveBeenCalledExactlyOnceWith([file], { projectName: 'Project', sessionId: 's-1' });
     await act(async () => api.streamMessage.mock.calls[0][2].onEvent({ type: 'response.created', conversation_id: 's-1' }));
     expect(screen.queryByText(file.name)).toBeNull();
+  });
+
+  /* The server may already hold a message whose first event hadn't come
+     when the user left Chat, so the send settles as the server answers it. */
+  it.each([
+    ['takes the message', (callbacks) => callbacks.onEvent({ type: 'response.created', conversation_id: 's-1' }), true],
+    ['refuses the message', (callbacks) => callbacks.onError('This agent no longer holds its branch. End the agent and start a new one.',
+      { code: 'stream_error', http_status: 409 }), false],
+  ])('settles a send in flight when Chat goes inactive once the server %s', async (_case, answer, sent) => {
+    const abort = vi.fn();
+    api.streamMessage.mockReturnValue({ abort });
+    /* Its own conversation, since a refused send keeps its draft attachment. */
+    const inFlight = { ...props, sessionId: `s-${sent}` };
+    api.fetchSessionResult.mockResolvedValue({ status: 'ok', task: { ...task, id: inFlight.sessionId } });
+    const file = new File(['note'], 'note.md');
+    api.uploadAttachments.mockResolvedValue([{ id: 'attachment-id', name: file.name }]);
+    const view = render(<AntonAgentChat {...inFlight} />);
+    fireEvent.change(await screen.findByLabelText('Attach'), { target: { files: [file] } });
+    fireEvent.click(screen.getByText('Send as doc'));
+    await waitFor(() => expect(api.streamMessage).toHaveBeenCalledOnce());
+    view.rerender(<AntonAgentChat {...inFlight} active={false} />);
+    expect(abort).not.toHaveBeenCalled();
+    await act(async () => answer(api.streamMessage.mock.calls[0][2]));
+    expect(abort).toHaveBeenCalledTimes(sent ? 1 : 0);
+    /* A send that went through clears the attachment it carried. */
+    if (sent) expect(screen.queryByText(file.name)).toBeNull();
+    else expect(screen.getByText(file.name)).toBeVisible();
+    expect(api.tailInFlight).not.toHaveBeenCalled();
+  });
+
+  it("shows the sidecar's own refusal of a send", async () => {
+    api.streamMessage.mockReturnValue({ abort: vi.fn() });
+    render(<AntonAgentChat {...props} />);
+    expect(await screen.findByText('Start work')).toBeVisible();
+    fireEvent.click(screen.getByText('Send'));
+    await waitFor(() => expect(api.streamMessage).toHaveBeenCalledOnce());
+    act(() => api.streamMessage.mock.calls[0][2].onError("This agent's checkout moved off its revision. End the agent and start a new one.",
+      { code: 'stream_error', http_status: 409 }));
+    expect(await screen.findByRole('alert')).toHaveTextContent("This agent's checkout moved off its revision. End the agent and start a new one.");
   });
 
   it('retries the failed history cursor while keeping the latest page and its reader', async () => {

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { homedir } from 'node:os';
 import { dirname } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { diagnostic } from '../../shared/diagnostics';
@@ -19,7 +20,7 @@ import { makesBranch, type BranchCheckAnswer, type BranchTarget } from '../../sh
 import { codexRecommendation, effectiveClaudeMode, type PermissionAgent } from '../../shared/factory-permission';
 import type {
   CodexCheckout, EndAgentResult, ExtraFolderUnavailable, HeldBranch, HeldSetup, HostedAgentInfo, LaunchOptions, LaunchRefusal, LaunchResult,
-  ResumeFailure, ResumeResult, SetupAction, StartAgainIntent, StartAgainRow, TerminalChunk, TerminalPage, TerminalSize,
+  MindsHubNotice, ResumeFailure, ResumeResult, SetupAction, StartAgainIntent, StartAgainRow, TerminalChunk, TerminalPage, TerminalSize,
 } from '../../shared/factory-launch';
 import type { LaunchCheck, LaunchCheckContext } from '../../shared/factory-launch-checks';
 import {
@@ -27,11 +28,13 @@ import {
   type WorktreePreview, type WorktreeTarget,
 } from '../../shared/factory-worktree';
 import type { PtyHostForeground } from '../../shared/user-terminal';
+import { normalizeLocale, type SupportedLocale } from '../../shared/i18n/locales';
 import type { ClaudeProcess } from './agent-list';
 import { STOP_PROMPT_NOT_TYPED, typeStopPrompt, type StopTerminal } from './agent-stop';
 import { buildAskRules } from './ask-rules';
 import type { FactoryBranch } from './branch';
 import type { LaunchPreflight } from './launch-checks';
+import { MindsHubLaunchError, type TerminalToken } from '../coding-anthropic';
 import { TERMINAL_ENV, withWorktreePorts } from './launch-env';
 import { relaunchNoReason, sidecarTakesCodexHome, type CallResult, type GoCheckNo, type LaunchClient, type TokenHashes } from './launch-client';
 import { ARGS_REFUSAL_REASONS, buildClaudeArgs, type ClaudeArgsInput, type UltracodeCarrier } from './launch-args';
@@ -61,14 +64,14 @@ import {
 import { buildRelaunchArgs } from './resume-args';
 import type { TranscriptMode } from './transcript-mode';
 import { screenOf, type ScreenRead, type ScreenSnapshot, type ScreenUnread } from './claude-screen';
-import { buildSessionSettings, type SessionTelemetry } from './session-settings';
+import { buildSessionSettings, memoryFolderReachesConfig, type SessionTelemetry } from './session-settings';
 import { TerminalBuffer } from './terminal-buffer';
 import { mayTakeBack, type EditorMode, type PromptInput, type RedirectCounter, type SendContext, type TakeBackKey } from './redirects';
 import { RESTORE_WATCHES_MAX, type RestoreArm, type RestoreReportKind } from './restore-watch';
 import type { ClaudeHookSeen } from './cowork-hook';
 import { ENTER_WRITE_WINDOW_MS } from './hook-relay';
 import type { TerminalWriteReceipt, TypingClock, TypingHarness, TypingTarget } from './terminal-typing';
-import type { PrepareRequest, ReleaseResult, WorktreesFailure, WorktreesResult, WorktreesSuccess } from './worktrees';
+import type { PrepareRequest, PrepareResult, ReleaseResult, WorktreesFailure, WorktreesResult, WorktreesSuccess } from './worktrees';
 import { coworkToolsFor, type SideloadDelivery, type SweepLaunch } from './worktree-sideload';
 
 /*
@@ -320,7 +323,7 @@ export interface FactoryLauncherDeps {
   readonly branch: FactoryBranch;
   /* An older approval without a bound branch operation cannot start a writer by default. */
   readonly launchable?: (agent: FlowAgent) => boolean;
-  readonly prepareWorktrees: (request: PrepareRequest) => Promise<WorktreesResult>;
+  readonly prepareWorktrees: (request: PrepareRequest) => Promise<PrepareResult>;
   readonly releaseWorktrees: (sessionId: string, launchSeq?: number) => Promise<ReleaseResult>;
   readonly mainCheckoutRoot: (workingFolder: string, env: Readonly<Record<string, string>>) => Promise<string | null>;
   readonly readPermissionKeys: (request: PermissionKeysRequest) => Promise<ClaudePermissionKeys>;
@@ -349,6 +352,13 @@ export interface FactoryLauncherDeps {
      (lastPermissionMode in transcript-mode.ts). */
   readonly transcriptPermissionMode: (harnessSessionId: string, env: Readonly<Record<string, string>>) => Promise<TranscriptMode>;
   readonly mintTokens: () => CapabilityTokens;
+  readonly inferenceIdentityReady?: () => boolean;
+  readonly prepareHostedClaude?: (request: {
+    sessionId: string; projectId: string; cwd: string; env: Readonly<Record<string, string>>;
+  }) => Promise<{ lease: TerminalToken; env: Readonly<Record<string, string>> }>;
+  readonly importHostedTranscript?: (input: {
+    projectId: string; cwd: string; harnessSessionId: string; env: Readonly<Record<string, string>>; stopped: () => boolean;
+  }) => Promise<void>;
   readonly newUuid: () => string;
   readonly forkPtyHost: () => PtyHost;
   /* SIGSTOP or SIGCONT to a writer's process group, and whether it was sent. */
@@ -485,7 +495,11 @@ export interface FactoryLauncher {
   cliRunning(): boolean;
   /* Registers every running agent's token hashes with a sidecar that just
      started, since the sidecar keeps its registry in memory. */
-  reregisterTokens(): Promise<void>;
+  reregisterTokens(beforeCredentialHandoff?: boolean): Promise<void>;
+  reregisterInference(): Promise<void>;
+  revokeInferenceAccess(): Promise<void>;
+  mindsHubNotices(): MindsHubNotice[];
+  resumeMindsHub(sessionId: string, mode: 'own_login' | 'mindshub'): Promise<ResumeResult>;
   /* Starts the session's agent again from its row in the session's newest
      launch, `seq`. Refused while the session has a live process or a start
      under way, and while Cowork quits or stops its agents. */
@@ -519,6 +533,7 @@ export interface FactoryLauncher {
 }
 
 export interface RelaunchOptions {
+  readonly launchMode?: 'own_login' | 'mindshub';
   /* `restore` after Cowork closed, `resume` after the process exited alone,
      `reopen` after End agent, `start_again` after a Codex tab's trust step. */
   readonly intent: RelaunchIntent;
@@ -538,13 +553,17 @@ const START_TIMEOUT_MS = 15_000;
    claude's process group. Claude Code runs its SessionEnd hooks as it exits,
    for 1.5 s by default. */
 const CLAUDE_EXIT_WAIT_MS = 5_000;
+/* How long a recovered Anton start reads its opening for the saved first
+   question, and how often. */
+const ANTON_RECOVERY_MS = 60_000;
+const ANTON_RECOVERY_POLL_MS = 750;
 /* What a launch the user ended answers: the start reads as canceled, and the
    sidecar is told nothing more. */
 const LAUNCH_ENDED: LaunchResult = { ok: false, refusal: { code: 'go_refused', go: 'go_cancelled' } };
 /* A screen read of a terminal that no longer runs. */
 const HOST_GONE: ScreenRead = { kind: 'unread', reason: 'host_gone' };
 /* What Start again answers while Codex doesn't trust Cowork's hooks. */
-const START_AGAIN_REFUSALS: Readonly<Record<Exclude<CodexHookTrust, 'trusted'>, Exclude<ResumeFailure, 'extra_folder_unavailable'>>> = {
+const START_AGAIN_REFUSALS: Readonly<Record<Exclude<CodexHookTrust, 'trusted'>, Exclude<ResumeFailure, 'extra_folder_unavailable' | 'mindshub_unavailable'>>> = {
   untrusted: 'hooks_untrusted',
   not_listed: 'hooks_not_listed',
   unread: 'hooks_unread',
@@ -621,7 +640,7 @@ interface HostedTab {
    Cowork asking. `asked`: End agent, a quit, or a launch the sidecar ended.
    `kept`: a sign-out or an account or organization switch, which stops it as
    a quit does while Cowork keeps running. */
-type EndCause = 'alone' | 'asked' | 'kept';
+type EndCause = 'alone' | 'asked' | 'kept' | 'relaunch';
 
 /* What a launch and a relaunch hand the shared spawn half. */
 interface TabSpawn {
@@ -653,14 +672,22 @@ interface TabSpawn {
 
 /* What the session folder's settings.json and files carry for a spawn. */
 interface SessionFilesRequest {
+  readonly sessionId: string;
   readonly accountHome: string;
   readonly folder: string;
+  /* The environment the tab's `claude` runs with. The memory folder check
+     reads its HOME, CLAUDE_CONFIG_DIR, CLAUDE_CODE_PLUGIN_CACHE_DIR and
+     CODEX_HOME (memoryFolderReachesConfig() in session-settings.ts). */
+  readonly env: Readonly<Record<string, string>>;
   readonly keys: ClaudePermissionKeys;
   readonly tokens: CapabilityTokens;
   readonly telemetryChoice: TelemetryChoice;
   readonly harnessVersion: string | null;
   readonly ultracode: UltracodeCarrier;
   readonly memoryMd: string;
+  /* Claude Code's memory folder the go or relaunch answer names, or null
+     for none. */
+  readonly autoMemoryDirectory: string | null;
   readonly pluginSkills: readonly PluginSkill[];
 }
 
@@ -720,7 +747,9 @@ interface Registration {
   readonly sessionId: string;
   readonly scope: string;
   readonly launchSeq: number;
-  readonly hashes: TokenHashes;
+  hashes: TokenHashes;
+  inference?: TerminalToken;
+  hosted?: boolean;
   generation: string | null;
   sending?: Promise<boolean>;
 }
@@ -770,9 +799,9 @@ type FoldersCheck =
 /* A relaunch's folders are not back. The reason names the restore route's
    error, as `restore_<error>`. */
 class FoldersNotBack extends Error {
-  readonly reason: ResumeFailure;
+  readonly reason: Exclude<ResumeFailure, 'mindshub_unavailable'>;
   constructor(readonly check: Exclude<FoldersCheck, { readonly kind: 'back' }>) {
-    const reason: ResumeFailure = check.failure ? `restore_${check.failure.error}` : 'worktree_failed';
+    const reason: Exclude<ResumeFailure, 'mindshub_unavailable'> = check.failure ? `restore_${check.failure.error}` : 'worktree_failed';
     super(reason);
     this.reason = reason;
   }
@@ -795,10 +824,18 @@ class ExtraFolderUnavailableError extends LaunchStepFailed {
 /* The window's refusal for the go check's. A refused extra folder names
    the folder when the sidecar's header held one desktop main could read. */
 function goRefusal(no: Extract<GoCheckNo, { readonly kind: 'refused' }>): LaunchRefusal {
-  if (no.code === 'anton_too_old') return { code: no.code, installed: no.installed, required: no.required };
+  if (no.code === 'anton_too_old') return no.refusal;
   if (no.code === 'anton_port_name_not_supported' && no.port) return { code: no.code, port: no.port };
   if (no.code === 'extra_folder_unavailable' && no.folder !== null) return { code: 'extra_folder_unavailable', folder: no.folder };
   return { code: 'go_refused', go: no.code };
+}
+
+/* What the window hears for a go check's no that isn't the sidecar's own
+   refusal: sidecar_outdated for a yes from a sidecar older than this desktop
+   (version_mismatch), which only an update ends, and go_unanswered for any
+   other. */
+function goUnansweredRefusal(no: GoCheckNo): LaunchRefusal {
+  return no.kind === 'unanswered' && no.reason === 'version_mismatch' ? { code: 'sidecar_outdated' } : { code: 'go_unanswered' };
 }
 
 /* The agent Start would take the branch's folder from is no longer the idle
@@ -879,6 +916,9 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
      with the store each belongs to. Memory only: the folder never goes to
      disk or a log. */
   const extraFolderNotices = new Map<string, { readonly scope: string; readonly folder: string }>();
+  const mindsHubNotices = new Map<string, MindsHubNotice & { scope: string; intent: RelaunchIntent }>();
+  let inferenceEpoch = 0;
+  let awaitingCredentialHandoff = false;
   let stopping = false;
   /* Whether the stop under way keeps the rows (stopAll's keepRows). */
   let keepingRows = false;
@@ -924,18 +964,52 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     const generation = deps.generation();
     if (!generation) return Promise.resolve(false);
     if (generation === r.generation) return Promise.resolve(true);
-    r.sending = deps.client.registerTokens(r.sessionId, r.launchSeq, r.hashes).then((result) => {
+    // Hooks must work while a restarted sidecar is still getting its organization credential.
+    const { inference, ...ordinary } = r.hashes;
+    const pendingChange = Boolean(inference && deps.inferenceIdentityReady?.() === false);
+    const hashes = inference && (awaitingCredentialHandoff || pendingChange) ? ordinary : r.hashes;
+    r.sending = deps.client.registerTokens(r.sessionId, r.launchSeq, hashes).then((result) => {
       if (!result.ok || generation !== deps.generation() || deps.currentScope() !== r.scope) return false;
+      if (pendingChange) return false;
       r.generation = generation;
       return true;
     }).finally(() => { r.sending = undefined; });
     return r.sending;
   }
 
+  async function hostedEnvironment(
+    r: Registration, projectId: string | null | undefined, cwd: string, env: Readonly<Record<string, string>>, epoch: number,
+  ): Promise<Readonly<Record<string, string>>> {
+    if (epoch !== inferenceEpoch || !projectId || !deps.prepareHostedClaude) throw new MindsHubLaunchError('MindsHub access is unavailable.');
+    if (awaitingCredentialHandoff || deps.inferenceIdentityReady?.() === false) throw new MindsHubLaunchError('MindsHub is not connected.');
+    try {
+      const { lease, env: hostedEnv } = await deps.prepareHostedClaude({ sessionId: r.sessionId, projectId, cwd, env });
+      if (epoch !== inferenceEpoch || awaitingCredentialHandoff || deps.inferenceIdentityReady?.() === false
+          || deps.currentScope() !== r.scope || registrations.get(r.sessionId) !== r) {
+        await lease.revoke();
+        throw new MindsHubLaunchError('MindsHub access ended: your sign-in or organization changed.');
+      }
+      r.hosted = true;
+      r.inference = lease;
+      if (r.sending) await r.sending;
+      if (epoch !== inferenceEpoch || r.inference !== lease) throw new MindsHubLaunchError('MindsHub access ended: your sign-in or organization changed.');
+      r.hashes = { ...r.hashes, inference: createHash('sha256').update(lease.token).digest('hex') };
+      r.generation = null;
+      if (!await ensureTokens(r) || epoch !== inferenceEpoch) throw new MindsHubLaunchError('Could not register the MindsHub session token.');
+      return hostedEnv;
+    } catch (error) {
+      if (error instanceof MindsHubLaunchError) throw error;
+      throw new MindsHubLaunchError('Could not prepare the MindsHub session.');
+    }
+  }
+
   function revoke(sessionId: string, r: Registration): Promise<void> {
     if (registrations.get(sessionId) === r) registrations.delete(sessionId);
+    const inference = r.inference;
+    delete r.inference;
     return write('tokens/' + JSON.stringify([r.scope, sessionId, r.launchSeq]), r.scope, async () => {
       if (r.sending) await r.sending;
+      await inference?.revoke();
       if (deps.currentScope() !== r.scope) return false;
       const result = await deps.client.revokeTokens(sessionId, r.launchSeq);
       return result.ok || staleLaunch(result);
@@ -1056,10 +1130,29 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     if (starting.delete(sessionId)) checkpoint();
   }
 
+  function retireInference(r: Registration): Promise<void> {
+    const lease = r.inference;
+    if (!lease) return Promise.resolve();
+    delete r.inference;
+    const remaining = { ...r.hashes };
+    delete remaining.inference;
+    r.hashes = remaining;
+    const tab = tabs.get(r.sessionId);
+    if (tab?.launchSeq === r.launchSeq && tab.scope === r.scope) {
+      tab.info = { ...tab.info, mindsHubAccessEnded: true };
+      if (deps.currentScope() === r.scope) deps.emit({ type: 'relaunched', sessionId: r.sessionId });
+    }
+    /* Let a PUT dispatched before the change finish before deleting the
+       same digest. Later registrations carry only the remaining hashes. */
+    return Promise.resolve(r.sending).then(() => lease.revoke(), () => lease.revoke());
+  }
+
   async function reconcile(): Promise<void> {
     const scope = deps.currentScope();
-    const active = [...registrations.values()].filter((r) => r.scope === scope);
+    const all = [...registrations.values()];
+    const active = all.filter((r) => r.scope === scope);
     await Promise.allSettled([
+      ...all.filter(r => r.scope !== scope).map(retireInference),
       ...active.map(async (r) => { if (!await ensureTokens(r)) scheduleRetry(); }),
       ...[...writes].map(([key, job]) => sendWrite(key, job)),
     ]);
@@ -1257,7 +1350,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
   function ended(tab: HostedTab, exitCode: number | null, cause: EndCause = 'asked'): Promise<void> {
     if (tab.exit || tab.rowState === 'superseded') return Promise.resolve();
     const { sessionId } = tab.info;
-    const quitting = deps.quitting() || cause === 'kept';
+    const quitting = deps.quitting() || cause === 'kept' || cause === 'relaunch';
     tab.exit = { quitting, exit_code: exitCode, pid: tab.row.pid };
     tab.buffer.finish(exitCode);
     const current = tabs.get(sessionId) === tab;
@@ -1276,12 +1369,13 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     if (quitting && tab.frozen) deps.killProcessGroup(tab.row.pid);
     /* A tab a newer launch superseded stops at once: the newer launch owns
        the session's worktrees, so nothing waits to release them. */
-    if (quitting || !current) host?.stop();
+    if ((quitting && cause !== 'relaunch') || !current) host?.stop();
     if (current) deps.redirects.forget(sessionId);
     const r = registrations.get(sessionId);
     return Promise.allSettled([
       r?.launchSeq === tab.launchSeq && r.scope === tab.scope && revoke(sessionId, r),
-      current && !quitting && trackStop(sessionId, stopThenRelease(tab, host, exitCode !== null, !resumable && !tab.keptForStartAgain)),
+      current && (!quitting || cause === 'relaunch') &&
+        trackStop(sessionId, stopThenRelease(tab, host, exitCode !== null, !quitting && !resumable && !tab.keptForStartAgain)),
       persist(tab),
     ]).then(() => {});
   }
@@ -1334,9 +1428,16 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     return { choice: 'cowork', sidecarPort: port, token: tokens.telemetry };
   }
 
-  /* The settings and files a spawn writes into its session folder. */
+  /* The settings and files a spawn writes into its session folder, for a go
+     and every relaunch alike. The sidecar checks the memory folder against
+     the config folders its own environment names, and the tab's environment
+     may name others, so a folder that reaches the tab's agent config goes
+     from settings.json here, with a warning that names no path. */
   function sessionFiles(request: SessionFilesRequest): { telemetry: SessionTelemetry; contents: SessionFolderContents } {
     const telemetry = sessionTelemetry(request.telemetryChoice, request.tokens);
+    const memoryFolder = request.autoMemoryDirectory;
+    const reachesConfig = memoryFolder !== null && memoryFolderReachesConfig(memoryFolder, request.env, homedir());
+    if (reachesConfig) diagnostic(LOGGER, 'WARNING', 'factory_memory_folder_dropped', { session_id: request.sessionId });
     const settings = buildSessionSettings({
       accountHome: request.accountHome,
       sessionFolder: request.folder,
@@ -1344,6 +1445,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       askRules: buildAskRules(linearOrGitHubToolServers(request.keys)),
       telemetry,
       ultracodeInSettings: request.ultracode === 'settings',
+      autoMemoryDirectory: reachesConfig ? null : memoryFolder,
     });
     return {
       telemetry,
@@ -1561,6 +1663,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         (telemetry.choice === 'cowork' && telemetry.sidecarPort !== deps.sidecarPort())) {
       throw new LaunchStepFailed('tokens_failed');
     }
+    if (registration.hosted && !registration.inference) throw new MindsHubLaunchError('MindsHub access ended: your sign-in or organization changed.');
     const host = deps.forkPtyHost();
     spawn.forked(host);
     const buffer = new TerminalBuffer();
@@ -1588,13 +1691,19 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     const started = waitForStart(host);
     host.start({ cliPath: spawn.cliPath, args: spawn.args, cwd: spawn.info.cwd, env: spawn.env, cols: INITIAL_COLS, rows: INITIAL_ROWS });
     const pid = await started;
+    /* A saved key may change between fork and the child's started receipt. */
+    if (registration.hosted && !registration.inference) {
+      throw new MindsHubLaunchError('MindsHub access ended: your sign-in or organization changed.');
+    }
     const spawnedAt = Date.now();
+    const processEnv = { ...spawn.env };
+    if (registration.hosted) delete processEnv.ANTHROPIC_AUTH_TOKEN;
     const tab: HostedTab = {
       scope, askId: spawn.askId, openedSeq: spawn.openedSeq, info: { ...spawn.info, running: true, exitCode: null }, host, buffer,
       cliExited, launchSeq: spawn.launchSeq, rowState: 'pending', launchEnded: false, visible: spawn.visible,
       savedVisible: spawn.visible, exit: null, exitSaved: false, row: { ...spawn.row, pid },
       editorModeRequest: spawn.editorModeRequest, coworkWrites: Promise.resolve(), restores: new Map(),
-      cliPath: spawn.cliPath, env: spawn.env, spawnedAt, announce: spawn.announce, afterTrust: spawn.afterTrust,
+      cliPath: spawn.cliPath, env: processEnv, spawnedAt, announce: spawn.announce, afterTrust: spawn.afterTrust,
     };
     deps.redirects.forget(sessionId);
     deps.redirects.resize(sessionId, INITIAL_COLS);
@@ -1762,6 +1871,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     branched: BranchTarget | undefined, target: WorktreeTarget | undefined, codex: CodexStart | undefined, acknowledged: readonly LaunchCheck[],
   ): Promise<LaunchResult> {
     const sessionId = answer.session_id;
+    const epoch = inferenceEpoch;
     const accountHome = deps.accountHome();
     const launch = preflight.launch;
     const abort = new AbortController();
@@ -1779,6 +1889,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     let harnessSessionId: string | null = null;
 
     function assertActive(): void {
+      if (answer.launch_mode === 'mindshub' && epoch !== inferenceEpoch) throw new MindsHubLaunchError('MindsHub access ended: your sign-in or organization changed.');
       if (deps.currentScope() !== scope || stopping || deps.quitting() || abort.signal.aborted || endedSessions.has(sessionId)) {
         throw new LaunchStepFailed('spawn_failed');
       }
@@ -1916,10 +2027,13 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           if (endedSessions.has(sessionId)) return LAUNCH_ENDED;
           return launchResult(spawned.tab);
         }
+        const tabEnv = answer.launch_mode === 'mindshub'
+          ? await hostedEnvironment(registration, answer.project_id, working.path, agentEnv, epoch) : agentEnv;
+        const settingsEnv = answer.launch_mode === 'mindshub' ? { ...env, CLAUDE_CONFIG_DIR: tabEnv.CLAUDE_CONFIG_DIR } : env;
         const permissionKeysRequest: PermissionKeysRequest = {
           workingFolder: working.path,
           mainCheckoutRoot: await deps.mainCheckoutRoot(working.path, env),
-          env,
+          env: settingsEnv,
         };
         const keys = await deps.readPermissionKeys(permissionKeysRequest);
         assertActive();
@@ -1949,8 +2063,9 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         const args = buildClaudeArgs(argsInput(answer, harnessSessionId, folder, [...extraDirs, ...extraFolders], coworkTools));
         if (!args.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[args.refused]);
         const files = sessionFiles({
-          accountHome, folder, keys, tokens, telemetryChoice, harnessVersion: preflight.harnessVersion,
-          ultracode: args.ultracode, memoryMd: answer.memory_md, pluginSkills: answer.plugin_skills,
+          sessionId, accountHome, folder, env: agentEnv, keys, tokens, telemetryChoice, harnessVersion: preflight.harnessVersion,
+          ultracode: args.ultracode, memoryMd: answer.memory_md, autoMemoryDirectory: answer.auto_memory_directory,
+          pluginSkills: answer.plugin_skills,
         });
         const paths = sessionFilePaths(folder);
         const written = await deps.writeFolder(paths, files.contents);
@@ -1958,7 +2073,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         writtenFolder = folder;
         const spawned = await spawnTab({
           scope, askId, openedSeq, launchSeq: answer.launch_seq, registration, telemetry: files.telemetry,
-          cliPath: launch.cliPath, args: args.args, env: withSessionFolder(agentEnv, folder), visible: true, announce: true,
+          cliPath: launch.cliPath, args: args.args, env: withSessionFolder(tabEnv, folder), visible: true, announce: true,
           assertActive, editorModeRequest: { ...permissionKeysRequest, flagSettingsFile: paths.settings },
           forked: (host) => { pendingHost = host; },
           info: {
@@ -1978,6 +2093,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         return launchResult(spawned.tab);
       } catch (error) {
         if (error instanceof ExtraFolderUnavailableError) return await fail(error.reason, { code: 'extra_folder_unavailable', folder: error.folder });
+        if (error instanceof MindsHubLaunchError) return await fail('tokens_failed', { code: 'mindshub_unavailable', reason: error.message });
         const failed = await fail(error instanceof LaunchStepFailed ? error.reason : 'spawn_failed');
         /* The sidecar reopened the ask, so its next Start makes a new go. */
         return error instanceof SpawnChecksRefused && !failed.ok && failed.refusal.code === 'launch_failed'
@@ -1989,7 +2105,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     return proceed();
   }
 
-  async function launchService(harness: ServiceHarness, scope: string, askId: string, key: string, workItemId: string, openedSeq: number, branched?: BranchTarget, target?: WorktreeTarget): Promise<LaunchResult> {
+  async function launchService(harness: ServiceHarness, scope: string, askId: string, key: string, workItemId: string, openedSeq: number,
+    uiLocale: SupportedLocale | null, branched?: BranchTarget, target?: WorktreeTarget): Promise<LaunchResult> {
     /* A retry after a lost reply or a desktop restart must address the same
        prepared worktree. The opening is unique within its store. The worktree
        API accepts UUIDv4-shaped session IDs. */
@@ -2011,11 +2128,14 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       const active = () => generation !== null && deps.generation() === generation && deps.currentScope() === scope
         && !stopping && !deps.quitting() && !abort.signal.aborted;
       async function recoverAnton(): Promise<LaunchResult> {
-        // This fence and the go serialize under the same sidecar write lock.
-        // A committed turn can still save and end before the fence arrives.
+        /* This fence and the go serialize under the same sidecar write lock.
+           A committed turn can still save and end before the fence arrives.
+           A first turn that hasn't saved its question by the deadline leaves
+           Retry, which reads the same opening again. */
+        const deadline = now() + ANTON_RECOVERY_MS;
         try {
           const fence = await deps.client.launchFailed(sessionId, 'go_check_unanswered', askId, openedSeq);
-          while (active()) {
+          while (active() && now() < deadline) {
             const saved = await deps.client.engineOpening(workItemId, askId, openedSeq, 'anton');
             if (!active()) break;
             if (saved?.sessionId) return { ok: true, agent: { harness: 'anton', workItemId, flowAgent: saved.flowAgent, sessionId: saved.sessionId } };
@@ -2024,7 +2144,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
               await releaseAndGiveBack();
               return { ok: false, refusal: { code: 'go_refused', go: 'anton_start_failed' } };
             }
-            await new Promise(resolve => setTimeout(resolve, 750));
+            await new Promise(resolve => setTimeout(resolve, ANTON_RECOVERY_POLL_MS));
           }
         } catch {
           // Retry reads the same opening after the service returns.
@@ -2051,16 +2171,31 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           if (writes.has(cleanupKey) || !active()) return unavailable;
         }
         tookFrom = writesCode(opening.flowAgent) ? target?.expectedHolder ?? null : null;
+        /* A service agent's prepare names its opening, readers' included, so
+           the sidecar refuses an opening whose go picked an Anton it can't run
+           before it makes a worktree or runs setup. A writer's prepare sends
+           its own opening, with the holder it expects. */
         const prepared = await prepare({
           sessionId, workItemId, flowAgent: opening.flowAgent, retrySetup: action === 'retry', maySend: active, signal: abort.signal,
+          opening: { ask_id: askId, opened_seq: openedSeq, expected_holder_session_id: null },
         }, askId, openedSeq, target, action !== undefined);
-        // A retry of a committed handoff can find the next flow agent already
-        // assigned before its first question is visible in the opening.
+        /* A retry of a committed handoff can find the next flow agent already
+           assigned before its first question is visible in the opening. Only
+           an opening that still reads approved or used can hold that go, and
+           an unreadable read may hide one, so both fence and follow it. A
+           confirmed missing, superseded or cancelled opening releases with no
+           fence, which would reopen an ask no go used. */
         if (active() && harness === 'anton' && !prepared.ok && prepared.status === 409 && prepared.error === 'opening_changed') {
-          return await recoverAnton();
+          const latest = await deps.client.engineOpening(workItemId, askId, openedSeq, 'anton').catch(() => undefined);
+          if (latest !== null) return await recoverAnton();
+          await releaseAndGiveBack();
+          return changed;
         }
         if (!active() || !prepared.ok) {
           await releaseAndGiveBack();
+          if (active() && harness === 'anton' && !prepared.ok && prepared.error === 'anton_too_old') {
+            return { ok: false, refusal: prepared.refusal };
+          }
           if (active() && harness === 'anton' && !prepared.ok && prepared.status === 422) {
             if (prepared.error === 'anton_git_source_unwritable') {
               return { ok: false, refusal: { code: 'go_refused', go: prepared.error } };
@@ -2083,15 +2218,16 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           ask_id: askId, expected_opened_seq: openedSeq, session_id: sessionId,
           harness, harness_version: null, telemetry: 'cowork',
           ...(setup && !setup.ok && action === 'start_anyway' && { allow_failed_setup: true }),
-        });
+        }, uiLocale);
         if (!active()) return harness === 'anton' ? unconfirmed : unavailable;
         if (go.ok) return { ok: true, agent: { ...info, sessionId, name: go.answer.name } };
+        if (go.no.kind === 'anton_start_unconfirmed') return unconfirmed;
         if (go.no.kind === 'unanswered' || (go.no.kind === 'refused' && go.no.code === 'go_used')) {
           if (harness === 'anton') return await recoverAnton();
           const latest = await deps.client.engineOpening(workItemId, askId, openedSeq, harness);
           if (active() && latest?.sessionId) return { ok: true, agent: { ...info, sessionId: latest.sessionId } };
           /* An in-flight commit can still win. Keep its worktree for a retry. */
-          return unavailable;
+          return { ok: false, refusal: goUnansweredRefusal(go.no) };
         }
         if (go.no.kind !== 'refused') return unavailable;
         await releaseAndGiveBack();
@@ -2145,13 +2281,14 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       heldBranches.set(key, refusal);
       return { ok: false, refusal };
     }
+    const uiLocale = normalizeLocale(options.uiLocale);
     const serviceItem = options.antonWorkItemId ?? options.engineWorkItemId;
     if (serviceItem && expected !== undefined) {
       if (branch) {
         const refused = await prepareBranch(branch);
         if (refused) return refused;
       }
-      return launchService(options.antonWorkItemId ? 'anton' : 'codex_engine', scope, askId, key, serviceItem, expected, branch, options.worktree);
+      return launchService(options.antonWorkItemId ? 'anton' : 'codex_engine', scope, askId, key, serviceItem, expected, uiLocale, branch, options.worktree);
     }
     const harness = options.harness ?? 'claude_code';
     /* The context goes only when set, as the window's own read sends it. */
@@ -2199,14 +2336,16 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       ...(codex?.trustStep && { trust_step: true }),
       ...(shellEffortOverride && { shell_effort_override: shellEffortOverride }),
       ...(expected !== undefined && { expected_opened_seq: expected }),
-    });
+    }, uiLocale);
     if (!go.ok) {
-      // A launch the user ended while the check waited keeps its end.
+      // A launch the user ended while the check waited keeps its end. A
+      // version_mismatch reports go_check_unanswered too, since the older
+      // sidecar takes only its own reasons and must still reopen the ask.
       if (go.no.kind === 'unanswered' && !endedSessions.has(sessionId)) {
         await reportFailure(scope, sessionId, 'go_check_unanswered', askId, expected);
       }
       forgetStarting(sessionId);
-      return { ok: false, refusal: go.no.kind === 'refused' ? goRefusal(go.no) : { code: 'go_unanswered' } };
+      return { ok: false, refusal: go.no.kind === 'refused' ? goRefusal(go.no) : goUnansweredRefusal(go.no) };
     }
     if (expected !== undefined) {
       starting.set(sessionId, { scope, sessionId, operation: { kind: 'unconfirmed', askId, openedSeq: expected, seq: go.answer.launch_seq } });
@@ -2229,6 +2368,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
        process stops, whatever state its tab is in. */
     deps.agentEnded?.(sessionId, false);
     extraFolderNotices.delete(sessionId);
+    mindsHubNotices.delete(sessionId);
     // The end closed the launch, so the sidecar answers a launch failure still
     // queued for it with 404 at every retry and every later start. It goes,
     // and so does its saved copy.
@@ -2370,18 +2510,19 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
        window hears, and null when the sidecar's refusal named none. Only a
        restore keeps a notice: a Resume or a reopen answers the agent's page,
        which shows the refusal itself. */
-    const no = (reason: ResumeFailure, status: number | null = null, folder: string | null = null): ResumeResult => {
+    const no = (reason: Exclude<ResumeFailure, 'mindshub_unavailable'>, status: number | null = null, folder: string | null = null): ResumeResult => {
       diagnostic(LOGGER, 'WARNING', 'factory_relaunch_failed', { session_id: sessionId, intent: options.intent, relaunch_reason: reason, status });
       if (reason !== 'extra_folder_unavailable') return { ok: false, reason };
       if (folder !== null && options.intent === 'restore') extraFolderStopped(scope, sessionId, folder);
       return { ok: false, reason, folder };
     };
+    const epoch = inferenceEpoch;
     const endedNow = () => abort.signal.aborted && endedSessions.has(sessionId);
     const active = () => deps.currentScope() === scope && !stopping && !deps.quitting() && !abort.signal.aborted && !endedSessions.has(sessionId);
     /* Before the sidecar answers, an End that lands releases the worktrees
        here: End found a start under way, which owns them. The launch may
        have moved, so the release names none. */
-    const refused = async (reason: ResumeFailure): Promise<ResumeResult> => {
+    const refused = async (reason: Exclude<ResumeFailure, 'mindshub_unavailable'>): Promise<ResumeResult> => {
       if (endedNow()) await release(sessionId, scope);
       return no(endedNow() ? 'ended' : reason);
     };
@@ -2420,9 +2561,11 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     if (!active()) return refused('unavailable');
     const ask = (seq: number) => deps.client.relaunch(sessionId, {
       intent, harness_version: preflight.harnessVersion, telemetry: telemetryChoice,
+      ...(options.launchMode && { launch_mode: options.launchMode }),
       ...(shellEffortOverride && { shell_effort_override: shellEffortOverride }),
     }, seq);
-    let relaunched = await ask(options.seq);
+    let seq = options.seq;
+    let relaunched = await ask(seq);
     /* A relaunch whose answer was lost may have written a newer launch,
        which this run never closes: the next start's restore pass lists it.
        A later relaunch names the older launch, and the sidecar's refusal
@@ -2431,14 +2574,23 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     if (!relaunched.ok && relaunched.no.kind === 'stale_launch' && relaunched.no.newestSeq !== null
       && relaunched.no.newestSeq > options.seq && !liveTab(sessionId)) {
       if (!active()) return refused('unavailable');
-      relaunched = await ask(relaunched.no.newestSeq);
+      seq = relaunched.no.newestSeq;
+      relaunched = await ask(seq);
     }
     /* The sidecar refuses an extra folder before it writes anything, so the
        agent stays as restorable as it was, and no receipt is due. */
     if (!relaunched.ok && relaunched.no.kind === 'refused' && relaunched.no.code === 'extra_folder_unavailable' && !endedNow()) {
       return no(relaunched.no.code, null, relaunched.no.folder);
     }
-    if (!relaunched.ok) return refused(relaunchNoReason(relaunched.no));
+    if (!relaunched.ok) {
+      if (relaunched.no.kind === 'refused' && relaunched.no.code === 'mindshub_cost_records_pending' && !endedNow()) {
+        const reason = relaunched.no.code;
+        mindsHubNotices.set(sessionId, { sessionId, scope, launchSeq: seq, launchMode: 'mindshub', intent, reason });
+        if (deps.currentScope() === scope) deps.emit({ type: 'relaunched', sessionId });
+        return { ok: false, reason: 'mindshub_unavailable', detail: reason };
+      }
+      return refused(relaunchNoReason(relaunched.no));
+    }
     const { answer } = relaunched;
     closedRelaunchSeqs.delete(sessionId);
     /* A relaunch with no tab in this run, as a restore after Cowork
@@ -2461,7 +2613,12 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     const generation = deps.generation();
     let registration: Registration | undefined;
     let pendingHost: PtyHost | undefined;
-    const assertActive = () => { if (!active()) throw new LaunchStepFailed('spawn_failed'); };
+    const assertActive = () => {
+      if (answer.harness === 'claude_code' && answer.launch_mode === 'mindshub' && epoch !== inferenceEpoch) {
+        throw new MindsHubLaunchError('MindsHub access ended: your sign-in or organization changed.');
+      }
+      if (!active()) throw new LaunchStepFailed('spawn_failed');
+    };
     try {
       /* A writer's process gets the ports its go reserved, as the go's
          process did. A name it can't take fails before any other step. */
@@ -2538,7 +2695,17 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         if (spawned.tab.exit) return no('exited');
         return { ok: true };
       }
-      const transcriptMode = await deps.transcriptPermissionMode(answer.harness_session_id, env);
+      const tabEnv = answer.launch_mode === 'mindshub'
+        ? await hostedEnvironment(registration, answer.project_id, answer.cwd, withPorts.env, epoch) : withPorts.env;
+      const settingsEnv = answer.launch_mode === 'mindshub' ? { ...env, CLAUDE_CONFIG_DIR: tabEnv.CLAUDE_CONFIG_DIR } : env;
+      // Only the first personal process after an explicit switch receives the source project.
+      // The server repeats it until that process has a registered row, including on a retry.
+      if (answer.launch_mode === 'own_login' && answer.project_id && !answer.conversation_empty) {
+        if (!deps.importHostedTranscript) throw new MindsHubLaunchError('The saved Claude Code conversation is unavailable.');
+        await deps.importHostedTranscript({ projectId: answer.project_id, cwd: answer.cwd,
+          harnessSessionId: answer.harness_session_id, env, stopped: () => !active() });
+      }
+      const transcriptMode = await deps.transcriptPermissionMode(answer.harness_session_id, settingsEnv);
       const coworkTools = await sideloadTools(sessionId, coworkToolsFor(answer.sideload_locked, answer.worktree),
         answer.worktree === null ? null : answer.cwd, answer.plugin_skills, launch.cliPath, env);
       assertActive();
@@ -2549,14 +2716,15 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       const permissionKeysRequest: PermissionKeysRequest = {
         workingFolder: answer.cwd,
         mainCheckoutRoot: await deps.mainCheckoutRoot(answer.cwd, env),
-        env,
+        env: settingsEnv,
       };
       const keys = await deps.readPermissionKeys(permissionKeysRequest);
       assertActive();
       if (keys.unreadable.length) throw new LaunchStepFailed('config_unreadable');
       const files = sessionFiles({
-        accountHome, folder, keys, tokens, telemetryChoice, harnessVersion: preflight.harnessVersion,
-        ultracode: built.ultracode, memoryMd: answer.memory_md, pluginSkills: answer.plugin_skills,
+        sessionId, accountHome, folder, env: withPorts.env, keys, tokens, telemetryChoice, harnessVersion: preflight.harnessVersion,
+        ultracode: built.ultracode, memoryMd: answer.memory_md, autoMemoryDirectory: answer.auto_memory_directory,
+        pluginSkills: answer.plugin_skills,
       });
       const paths = sessionFilePaths(folder);
       const rewritten = await deps.rewriteFolder(paths, files.contents);
@@ -2568,7 +2736,9 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       const effort = shellEffortOverride ?? resumeEffort;
       const spawned = await spawnTab({
         scope, askId: null, launchSeq: answer.launch_seq, registration, telemetry: files.telemetry,
-        cliPath: launch.cliPath, args: built.args, env: withSessionFolder(withPorts.env, folder), visible: answer.tab_open,
+        cliPath: launch.cliPath,
+        args: built.args,
+        env: withSessionFolder(tabEnv, folder), visible: answer.tab_open,
         announce: options.announce, assertActive, editorModeRequest: { ...permissionKeysRequest, flagSettingsFile: paths.settings },
         forked: (host) => { pendingHost = host; },
         info: {
@@ -2587,6 +2757,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
          receipt closed the launch, and its page offers Resume again. */
       if (spawned.tab.exit) return no('exited');
       extraFolderNotices.delete(sessionId);
+      mindsHubNotices.delete(sessionId);
       return { ok: true };
     } catch (error) {
       pendingHost?.stop();
@@ -2601,8 +2772,16 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       /* A missing extra folder is the user's to put back or take off the
          list, so the agent stays restorable too. */
       const unavailable = error instanceof ExtraFolderUnavailableError ? error.folder : null;
-      const end: RelaunchEnd = endedNow() ? 'ended' : cut || unavailable !== null ? 'kept' : 'down';
+      const end: RelaunchEnd = endedNow() ? 'ended' : cut || unavailable !== null || error instanceof MindsHubLaunchError ? 'kept' : 'down';
       await closeRelaunch(scope, sessionId, answer.launch_seq, registration, end);
+      if (end !== 'ended' && error instanceof MindsHubLaunchError) {
+        mindsHubNotices.set(sessionId, {
+          scope, sessionId, launchSeq: answer.launch_seq, intent,
+          launchMode: answer.harness === 'claude_code' && answer.launch_mode === 'own_login' ? 'own_login' : 'mindshub', reason: error.message,
+        });
+        if (deps.currentScope() === scope) deps.emit({ type: 'relaunched', sessionId });
+        return { ok: false, reason: 'mindshub_unavailable', detail: error.message };
+      }
       return end === 'ended' ? no('ended') : no(reason, notBack?.failure?.status ?? null, unavailable);
     }
   }
@@ -2913,8 +3092,38 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     cliRunning() {
       return [...tabs.values()].some(tab => tab.host !== null && tab.exit === null);
     },
-    async reregisterTokens() {
+    async revokeInferenceAccess() {
+      inferenceEpoch++;
+      await Promise.allSettled([...registrations.values()].map(retireInference));
+    },
+    mindsHubNotices() {
+      const current = deps.currentScope();
+      return [...mindsHubNotices.values()].filter(n => n.scope === current).map(({ sessionId, reason, launchSeq, launchMode }) => ({ sessionId, reason, launchSeq, launchMode }));
+    },
+    async resumeMindsHub(sessionId, mode) {
+      const scope = deps.currentScope();
+      if (!scope) return { ok: false, reason: 'unavailable' };
+      const tab = currentTab(sessionId);
+      const notice = mindsHubNotices.get(sessionId);
+      const currentNotice = notice?.scope === scope ? notice : undefined;
+      const seq = currentNotice?.launchSeq ?? (tab?.info.mindsHubAccessEnded ? tab.launchSeq : undefined);
+      if (!seq) return { ok: false, reason: 'not_resumable' };
+      if (tab?.host && !tab.exit && tab.info.mindsHubAccessEnded) {
+        await ended(tab, null, 'relaunch');
+        if (deps.currentScope() !== scope) return { ok: false, reason: 'unavailable' };
+      }
+      return relaunch(sessionId, { intent: currentNotice?.intent ?? 'resume', harness: 'claude_code', announce: true, seq, launchMode: mode });
+    },
+    async reregisterTokens(beforeCredentialHandoff = false) {
+      awaitingCredentialHandoff = beforeCredentialHandoff;
       for (const r of registrations.values()) r.generation = null;
+      await reconcile();
+    },
+    async reregisterInference() {
+      awaitingCredentialHandoff = false;
+      const hosted = [...registrations.values()].filter(r => r.inference);
+      await Promise.allSettled(hosted.map(r => r.sending));
+      for (const r of hosted) r.generation = null;
       await reconcile();
     },
     holdsSession: holds,

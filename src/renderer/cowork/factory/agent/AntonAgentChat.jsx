@@ -59,14 +59,19 @@ export function AntonAgentChat({ sessionId, projectId, active, ended, stopped, o
       let state = initialStreamState();
       let first = true;
       mark('streaming');
-      stream = open({
+      const opened = open({
         onEvent(event) {
-          if (!current) return;
+          accepted?.();
+          rejectSend = null;
+          /* A send the chat stopped showing waited only for the server to
+             take its message. */
+          if (!current) {
+            opened.abort();
+            return;
+          }
           state = reduceStream(state, event);
           const initial = first;
           first = false;
-          accepted?.();
-          rejectSend = null;
           const row = streamingMessage(state);
           setTask(previous => previous && { ...previous, messages: [
             ...previous.messages.filter(message => message.role !== '_streaming'),
@@ -74,16 +79,16 @@ export function AntonAgentChat({ sessionId, projectId, active, ended, stopped, o
           ] });
         },
         onDone() {
-          if (!current) return;
           accepted?.();
           rejectSend = null;
+          if (!current) return;
           stream = null;
           void refresh();
         },
         onError(message, detail) {
-          if (!current) return;
           refused?.(new Error(message));
           rejectSend = null;
+          if (!current) return;
           stream = null;
           if (detail?.type === 'response.failed') void refresh();
           else {
@@ -92,6 +97,7 @@ export function AntonAgentChat({ sessionId, projectId, active, ended, stopped, o
           }
         },
       });
+      stream = opened;
     }
     async function readTask() {
       const result = await fetchSessionResult(sessionId);
@@ -197,8 +203,9 @@ export function AntonAgentChat({ sessionId, projectId, active, ended, stopped, o
     return () => {
       current = false;
       clearTimeout(recheck);
-      stream?.abort();
-      rejectSend?.(new Error(t('startBox.answerFailed')));
+      /* A send the server hasn't answered yet may already hold its message,
+         so its stream stays open until the server takes or refuses it. */
+      if (!rejectSend) stream?.abort();
       actions.current = null;
       window.removeEventListener('focus', refresh);
     };
@@ -245,7 +252,7 @@ export function AntonAgentChat({ sessionId, projectId, active, ended, stopped, o
       <button type="button" className="factory-ask__link" disabled={loadingEarlier}
         onClick={() => loadEarlier({ cursor: failedCursor })}>{t('startBox.retry')}</button></p>}
     {task && <ChatView pane task={task} project={project} agentLabel={name} projectedQuestionIds={projectedQuestionIds}
-      onLoadEarlierMessages={loadEarlier} loadingEarlierMessages={loadingEarlier} />}
+      onLoadEarlierMessages={loadEarlier} loadingEarlierMessages={loadingEarlier} worktreeSessionId={sessionId} />}
     {writing && !ended && <ReclaimWorktree sessionId={sessionId} name={name} call={authority.call} refresh={authority.refresh} />}
     {task && !ended && <div className="mx-4 mb-3 [--composer-max-width:100%]">
       <Composer conversationId={sessionId} draftKey={sessionId} project={project} hideMeta hideUsage

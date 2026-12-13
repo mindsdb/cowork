@@ -806,6 +806,7 @@ function TurnSegments({ steps, projectedQuestionIds, startedAt, endedAt = null, 
             projectName={imageSource?.projectName ?? null}
             projectPath={imageSource?.projectPath || ''}
             onOpen={imageSource?.onOpen ?? null}
+            worktreeSessionId={imageSource?.worktreeSessionId ?? null}
           />
         </div>,
       );
@@ -2717,6 +2718,10 @@ export default function ChatView({
   // owns the header, the shared composer and the side panel, so none of them
   // render here.
   pane = false,
+  // A Factory agent's session id, in its agent tab: an image the agent saved
+  // in its checkout, outside the project, reads through the session's
+  // worktree file route.
+  worktreeSessionId = null,
 }) {
   const { t } = useTranslation('chat');
   const scrollRef = useRef(null);
@@ -2929,7 +2934,8 @@ export default function ChatView({
     projectName: projectSlug,
     projectPath: artifactProjectPath,
     onOpen: setOpenImagePath,
-  }), [projectSlug, artifactProjectPath]);
+    worktreeSessionId,
+  }), [projectSlug, artifactProjectPath, worktreeSessionId]);
   // Which project's artifacts the liveness store should describe. An effect, not
   // a render-time call: the store emits. Both deps are primitives, so an equal
   // scope cannot re-trigger it.

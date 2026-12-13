@@ -47,19 +47,30 @@
   overflow-wrap: anywhere;
 }
 
-/* The one gray line above a hosted agent's Terminal and its open cards. */
+/* The one gray line above a hosted agent's Terminal and its open cards. It
+   never wraps: a long folder ends with …, and the info button stays at its
+   end. */
 .factory-agent__line {
-  margin: 10px 20px 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 9px 20px 7px;
   color: var(--ink-3);
   font-size: 12px;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+}
+
+.factory-agent__line-text {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .factory-agent__about {
   display: inline-flex;
+  flex: none;
   align-items: center;
-  margin-left: 6px;
-  vertical-align: -2px;
   padding: 0;
   border: 0;
   color: inherit;
@@ -133,7 +144,9 @@
   font: 600 22px/1.3 var(--font-display, var(--font-sans));
 }
 
-.factory-agent-tab__position {
+/* The agent's place among its siblings, and the harness an Anton agent runs on. */
+.factory-agent-tab__position,
+.factory-agent-tab__harness {
   color: var(--ink-3);
   font-size: 12px;
 }

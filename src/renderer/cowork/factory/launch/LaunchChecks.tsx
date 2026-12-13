@@ -1,12 +1,12 @@
-import { useState, type ReactNode } from 'react';
-import type { LaunchRefusal } from '../../../../shared/factory-launch';
+import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { isHeldRefusal, type LaunchRefusal } from '../../../../shared/factory-launch';
 import type { CodexSettingFix, LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { useTranslation } from '../../../lib/i18n';
 import { host } from '../../../platform/host';
 import Button from '../../components/ui/Button';
 import { useOpenBackendSettings, useOpenFactoryProjectSettings } from '../projectSettings/FactoryProjectSettings';
 import { displayFolder } from '../../terminal/userTerminalLabels';
-import { isWorktreesFolderUnavailable } from '../../../../shared/factory-contract';
+import { isWorktreesFolderUnavailable, type AntonTooOld } from '../../../../shared/factory-contract';
 import type { AskProposal, AskReopenReason } from '../asks/types';
 import './launch-checks.css';
 
@@ -119,6 +119,25 @@ export interface RefusalAction {
    it where the board draws two. Start stays off or on as its caller decides;
    the card only says why. A note that is there when the surface opens takes
    role "note", so a screen reader doesn't announce it. */
+/* The refusals a Details popup shows (HostedStartComposer's details layout):
+   each RefusalCard inside it counts itself for the tab's "1 refused", and
+   hands its fix to the popup's action row, where it sits beside Start in
+   place of the card's own button. */
+export interface RefusalRegistry {
+  set: (id: string, fix: RefusalAction | null) => void;
+  remove: (id: string) => void;
+}
+
+export const RefusalRegistryContext = createContext<RefusalRegistry | null>(null);
+
+/* Whether a refusal failed the Start, so a row shows it as an error: a setup
+   that failed, or a launch refused for good. A refused check, branch or
+   worktree leaves the go in place for the user to fix on the Before tab, so
+   its row says "Start is off" instead. */
+export function refusalFailsStart(refusal: LaunchRefusal): boolean {
+  return refusal.code === 'setup_failed' || !(isHeldRefusal(refusal) || refusal.code === 'spawn_checks');
+}
+
 export function RefusalCard({ title, body, action, secondary, role = 'alert' }: {
   title: string;
   body: ReactNode;
@@ -127,7 +146,18 @@ export function RefusalCard({ title, body, action, secondary, role = 'alert' }: 
   role?: 'alert' | 'note';
 }) {
   const { t } = useTranslation('factory');
-  const primary = action && <Button type="button" variant="primary" size="sm" onClick={action.onClick}>{action.label}</Button>;
+  const registry = useContext(RefusalRegistryContext);
+  const id = useId();
+  /* The fix runs the card's newest action, whichever render registered it. */
+  const latest = useRef(action);
+  useLayoutEffect(() => { latest.current = action; });
+  const fixLabel = action?.label;
+  useLayoutEffect(() => {
+    if (!registry) return;
+    registry.set(id, fixLabel === undefined ? null : { label: fixLabel, onClick: () => latest.current?.onClick() });
+    return () => registry.remove(id);
+  }, [registry, id, fixLabel]);
+  const primary = action && !registry && <Button type="button" variant="primary" size="sm" onClick={action.onClick}>{action.label}</Button>;
   return <div className="factory-launch-checks__card" data-level="refusal" role={role}>
     <p className="factory-launch-checks__kicker">{t('launch.refused')}</p>
     <p className="factory-launch-checks__title">{title}</p>
@@ -185,9 +215,10 @@ type LaunchHarness = AskProposal['harness'] | undefined;
    that CLI, and Codex refuses a start line for what it holds (codex-args.ts
    isRefusedCodexStartLine), never for naming a command. */
 function failedReason(reason: AskReopenReason, harness: LaunchHarness, t: Translate): string {
-  const codex = harness === 'codex_tab';
-  if (codex && reason === 'start_line_refused') return t('launch.failed.codexStartLineRefused');
-  return t(`launch.failed.${reason}`, { cli: t(codex ? 'agent.codex' : 'agent.claudeCode') });
+  if (harness === 'codex_tab' && reason === 'start_line_refused') return t('launch.failed.codexStartLineRefused');
+  const cli = harness === 'anton' ? t('harnessMenu.anton')
+    : harness === 'codex_tab' || harness === 'codex_engine' ? t('agent.codex') : t('agent.claudeCode');
+  return t(`launch.failed.${reason}`, { cli });
 }
 
 /* A launch that one of the Project's extra folders stopped, with Project
@@ -211,16 +242,33 @@ function ExtraFolderRefusal({ folder, body, projectId, agent, onRetry }: {
     body={body} action={retry ?? settings} secondary={retry ? settings : undefined} />;
 }
 
-function AntonVersionRefusal({ installed, required }: { installed: string; required: string }) {
+/* Why the sidecar's Anton can't run a Factory agent, by the problem the
+   sidecar named. */
+function antonRefusalText(refusal: AntonTooOld, t: Translate): { title: string; body: string } {
+  const { required } = refusal;
+  switch (refusal.problem) {
+    case 'not_installed':
+      return { title: t('launch.refusals.antonNotInstalled'), body: t('launch.refusals.antonUpdate', { required }) };
+    case 'too_old':
+      return { title: t('launch.refusals.antonTooOld', { installed: refusal.installed }), body: t('launch.refusals.antonUpdate', { required }) };
+    case 'missing_support':
+      return {
+        title: t('launch.refusals.antonMissingSupport', { installed: refusal.installed }),
+        body: t('launch.refusals.antonInstallSupported', { required }),
+      };
+  }
+}
+
+function AntonVersionRefusal({ refusal }: { refusal: AntonTooOld }) {
   const { t } = useTranslation('factory');
   const openBackendSettings = useOpenBackendSettings();
-  return <RefusalCard title={t('launch.refusals.antonTooOld', { installed })}
-    body={t('launch.refusals.antonUpdate', { required })}
+  const { title, body } = antonRefusalText(refusal, t);
+  return <RefusalCard title={title} body={body}
     action={openBackendSettings && { label: t('sidebar.openSettings', { ns: 'shell' }), onClick: openBackendSettings }} />;
 }
 
 /* Why a launch started nothing, under the Start box or on the ask. */
-export function LaunchRefusalNote({ refusal, agent, harness, projectId, onRetry, onStartAnyway }: {
+export function LaunchRefusalNote({ refusal, agent, harness, projectId, onRetry, onStartAnyway, onOwnSignIn }: {
   /* A launch's refusal, or the reason a reopened ask's card names. */
   refusal: LaunchRefusal | { readonly code: 'launch_failed'; readonly reason: AskReopenReason };
   agent: string;
@@ -229,17 +277,26 @@ export function LaunchRefusalNote({ refusal, agent, harness, projectId, onRetry,
   /* The launch's Project, so a missing extra folder's card opens its
      Project settings. */
   projectId?: string;
+  onOwnSignIn?: () => void;
   onStartAnyway?: () => void;
   onRetry?: () => void;
 }) {
   const { t } = useTranslation('factory');
-  if (refusal.code === 'anton_too_old') return <AntonVersionRefusal installed={refusal.installed} required={refusal.required} />;
+  if (refusal.code === 'anton_too_old') return <AntonVersionRefusal refusal={refusal} />;
   if (refusal.code === 'anton_start_unconfirmed') return (
     <div role="status">
       <p>{t('launch.refusals.anton_start_unconfirmed')}</p>
       {onRetry && <button type="button" className="factory-launch-checks__action" onClick={onRetry}>{t('launch.retry')}</button>}
     </div>
   );
+  const pending = (refusal.code === 'go_refused' && refusal.go === 'mindshub_cost_records_pending')
+    || (refusal.code === 'launch_failed' && refusal.reason === 'mindshub_cost_records_pending');
+  if (pending || refusal.code === 'mindshub_unavailable') {
+    const reason = refusal.code === 'mindshub_unavailable' ? refusal.reason : t('mindsHubLaunch.costPending');
+    return <RefusalCard title={t('mindsHubLaunch.title')} body={<>{reason}<br />{t('mindsHubLaunch.nothingRan')}</>}
+      action={onRetry && { label: t('launch.retry'), onClick: onRetry }}
+      secondary={onOwnSignIn && { label: t('mindsHubLaunch.ownSignIn'), onClick: onOwnSignIn }} />;
+  }
   if (projectId !== undefined && refusal.code === 'extra_folder_unavailable') {
     return <ExtraFolderRefusal folder={refusal.folder} projectId={projectId} agent={agent} onRetry={onRetry}
       body={t('launch.refusals.extraFolderBody', { agent })} />;

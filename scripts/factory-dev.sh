@@ -102,8 +102,12 @@ FACTORY_ENV=(
   "COWORK_SERVER_DIR=$server_dir"
   "COWORK_SERVER_DISABLE_AUTOUPDATE=1"
   "UV_NO_SYNC=1"
-  # Keep the existing Factory dev profile independent of the caller's shell.
-  "COWORK_DESKTOP_SANDBOX=off"
+  # Confine agent cells with Seatbelt, as every other non-prod macOS build does.
+  # The paired Anton has the Seatbelt backend, and the walkthrough's Project is
+  # the repository's checkout, so the sidecar's check that a confined Anton
+  # writer's Git storage sits inside the Project lets Build and Review start.
+  # Electron starts through env -i, so a shell variable can't turn it off.
+  "COWORK_DESKTOP_SANDBOX=on"
 )
 
 # Runs a build step with the kept shell variables and nothing else.
@@ -113,8 +117,11 @@ build_step() {
 
 (cd "$server_dir" && build_step uv sync --locked)
 # Hatch reads the release tags when building the editable package. Fetch
-# tags without updating any local branch, including the checkout in use.
-build_step git -C "$anton_dir" fetch --tags --no-recurse-submodules origin
+# tags without updating any local branch, including the checkout in use. A
+# failed fetch, offline or over a moved tag, leaves the tags the checkout has,
+# and uv pip check below still refuses an Anton under the sidecar's floor.
+build_step git -C "$anton_dir" fetch --tags --no-recurse-submodules origin ||
+  warn "couldn't fetch Anton's tags from origin, so its version comes from the tags $anton_dir already has"
 build_step uv pip install --python "$server_dir/.venv" --no-deps --editable "$anton_dir"
 build_step uv pip check --python "$server_dir/.venv"
 

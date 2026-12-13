@@ -41,10 +41,10 @@ describe("a running agent's color", () => {
     expect(document.body.style.getPropertyValue('--state-running')).toBe('');
   });
 
-  it('colors the running segment and the In progress dot', () => {
+  it('colors the running segment and the Working dot', () => {
     expect(read(join(__dirname, 'progress.css')))
       .toMatch(/i\[data-state="running"\] \{ background: var\(--state-running\);/);
-    expect(read(join(__dirname, 'WorkItemsList.css')))
-      .toMatch(/\.factory-work-state\[data-running\]::before \{[^}]*background: var\(--state-running\);/);
+    expect(read(join(__dirname, '../parts/parts.css')))
+      .toMatch(/\.factory-dot\[data-state="working"\] \{ background: var\(--state-running\); \}/);
   });
 });

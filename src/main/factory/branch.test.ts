@@ -41,7 +41,7 @@ function branch(answer: SidecarAnswer | (() => SidecarAnswer), overrides: Partia
   return { api: createFactoryBranch(deps), posts };
 }
 
-const answered = (status: number, body: unknown): SidecarAnswer => ({ kind: 'answered', status, body });
+const answered = (status: number, body: unknown): SidecarAnswer => ({ kind: 'answered', status, body, headers: {} });
 
 describe('the branch check', () => {
   it('posts the agent, the name and the login shell environment to the work item’s route', async () => {

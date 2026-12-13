@@ -25,7 +25,7 @@
     "codexOwn": "Codex · votre compte",
     "anton": "Anton",
     "claudeOwnPayer": "vous payez avec votre forfait",
-    "claudeMindsHubPayer": "facturé à votre organisation",
+    "claudeMindsHubPayer": "vos crédits MindsHub",
     "codexMindsHubPayer": "vos crédits MindsHub",
     "codexOwnPayer": "votre forfait ChatGPT ou votre clé API",
     "antonPayer": "MindsHub ou votre clé de fournisseur",
@@ -34,8 +34,7 @@
     "codexMindsHubHelp": "Repose sur la version open source de Codex d’OpenAI. Utilise les modèles MindsHub et vos crédits MindsHub. Vous n’avez rien à installer.",
     "codexOwnHelp": "Lance votre CLI Codex dans un terminal avec votre forfait ChatGPT ou votre clé OpenAI.",
     "antonHelp": "Fonctionne sur MindsHub ou avec une clé de fournisseur définie dans les paramètres.",
-    "codexMissing": "La CLI Codex n’est pas installée sur cet ordinateur",
-    "claudeWrongOrg": "Claude via MindsHub fonctionne uniquement dans une organisation qui y a accès. Passez à cette organisation pour l’utiliser."
+    "codexMissing": "La CLI Codex n’est pas installée sur cet ordinateur"
   },
   "notifications": {
     "settings": {
@@ -263,6 +262,20 @@
     "openAriaLabel": "Ouvrir {name}"
   },
   "asks": {
+    "rows": {
+      "waiting": "{count, plural, one {# en attente de vous} other {# en attente de vous}}",
+      "order": "· erreurs d’abord, puis demandes, les plus récentes en premier",
+      "details": "Détails",
+      "startOff": "Démarrer est désactivé",
+      "error": "Erreur",
+      "retry": "Réessayer"
+    },
+    "details": {
+      "handoff": "Passation",
+      "plan": "Plan",
+      "proposal": "Proposition",
+      "refused": "{count, plural, one {# refusé} other {# refusés}}"
+    },
     "agentKind": "{agent} · {kind}",
     "needsYou": "{agent} a besoin de vous",
     "needsAnswer": "Une demande attend votre réponse",
@@ -435,6 +448,17 @@
     "kindsLoading": "Chargement des types de travail…",
     "kindsFailed": "Impossible de charger les types de travail de ce projet.",
     "editKinds": "Modifier pour ce projet",
+    "memoryFolder": "Dossier de mémoire de Claude Code",
+    "memoryFolderDetail": "Les agents Claude Code de ce projet chargent et enregistrent ici leur mémoire automatique.",
+    "memoryFolderDefault": "Dossier : {path} (par défaut)",
+    "memoryFolderOwn": "Dossier : {path}",
+    "memoryFolderNone": "Dossier : celui de chaque dépôt (par défaut)",
+    "memoryFolderChange": "Changer de dossier…",
+    "memoryFolderUseDefault": "Utiliser le dossier par défaut",
+    "memoryFolderLoading": "Chargement du dossier de mémoire…",
+    "memoryFolderFailed": "Impossible de charger le dossier de mémoire.",
+    "memoryFolderChangeFailed": "Impossible de changer le dossier. Réessayez.",
+    "memoryFolderDialogTitle": "Choisir le dossier de mémoire de ce projet",
     "extraFolders": {
       "title": "Dossiers supplémentaires",
       "lead": "Chaque agent de ce projet peut lire et écrire dans ces dossiers.",
@@ -676,6 +700,9 @@
       "launch_running": "{agent} est déjà en train de démarrer.",
       "antonTooOld": "Anton {installed} est trop ancien pour Factory",
       "antonUpdate": "Factory nécessite Anton {required} ou une version plus récente. Mettez Anton à jour dans Paramètres › Backend, puis réessayez.",
+      "antonNotInstalled": "Anton n’est pas installé dans le service de Cowork",
+      "antonMissingSupport": "Anton {installed} ne prend pas en charge les worktrees dont Factory a besoin",
+      "antonInstallSupported": "Installez {required} ou une version ultérieure qui les prend en charge.",
       "anton_start_failed": "Impossible de démarrer Anton. Réessayez.",
       "anton_git_source_unwritable": "Anton ne peut pas indexer les modifications dans un dépôt situé en dehors de ce projet. Ouvrez ce dépôt comme dossier du projet, puis relancez.",
       "anton_port_name_not_supported": "Anton ne peut pas transmettre un port configuré à ses cellules. Renommez le port dans les paramètres du projet, puis relancez.",
@@ -687,9 +714,11 @@
       "folder_busy": "Un autre agent travaille dans ce dossier. Réessayez quand il aura terminé.",
       "go_not_found": "Cowork n’a aucun démarrage enregistré pour cette demande.",
       "go_used": "Ce démarrage a déjà lancé {agent}.",
+      "go_auto_skips_asks": "Le mode Auto pourra lancer Claude sur MindsHub lorsque Cowork aura vérifié que les paramètres du projet autorisent les demandes dans la boîte de réception.",
       "go_auto_own_login": "Auto ne démarre pas d’agent avec votre propre connexion Claude. Cliquez sur Démarrer pour lancer {agent}.",
       "go_unsupported": "Cette version ne lance que Claude avec votre propre connexion dans un onglet Cowork.",
       "go_unanswered": "Le service de Cowork n’a pas répondu, donc {agent} n’a pas démarré.",
+      "sidecar_outdated": "Le service de Cowork est plus ancien que cette application. Quittez Cowork et rouvrez-le pour le mettre à jour, puis redémarrez l’agent.",
       "title": "{agent} n’a pas démarré",
       "launch_failed": "{agent} n’a pas démarré : {reason}.",
       "project_not_found": "Ce projet Cowork n’existe plus, donc {agent} n’a pas démarré.",
@@ -775,11 +804,25 @@
       "due": "Échéance {value}",
       "dueToday": "Échéance aujourd’hui",
       "done": "Terminé {value}",
-      "failed": "Échec {value}"
+      "failed": "Échec {value}",
+      "dropped": "Abandonné {value}",
+      "combined": "Fusionné {value}"
     },
     "group": {
       "count": "{shown} / {total}",
-      "countLabel": "{shown} sur {total} affichés"
+      "countLabel": "{shown} sur {total} affichés",
+      "total": "{total, number}"
+    },
+    "filter": {
+      "filter": "Filtrer",
+      "filters": "Filtres",
+      "addFilter": "Ajouter un filtre",
+      "clear": "Effacer",
+      "is": "est",
+      "isAnyOf": "est l’un de",
+      "remove": "Retirer le filtre : {property}",
+      "searchPlaceholder": "{property}…",
+      "noValues": "Aucun résultat"
     }
   },
   "stop": {
@@ -1146,6 +1189,80 @@
       "unnamedUnmarked": "Des enregistrements que Cowork ne peut rattacher à aucune organisation sont encore sur ce Mac. Supprimez de nouveau tous les enregistrements pour les supprimer."
     }
   },
+  "standards": {
+    "title": "Normes et apprentissage",
+    "yours": "Vos normes",
+    "coding": {
+      "title": "Normes de code",
+      "text": "Build, Review, Debug et PR review les chargent à chaque démarrage."
+    },
+    "writing": {
+      "title": "Registre d’écriture",
+      "text": "Chaque agent le charge à chaque démarrage."
+    },
+    "review": {
+      "title": "Règles de revue",
+      "text": "Review et PR review les chargent à chaque démarrage."
+    },
+    "none": "Aucune. Les agents suivent seulement leurs skills.",
+    "meta": "{source} · {bytes, plural, one {# octet} other {# octets}}",
+    "source": {
+      "edited": "Modifié dans Cowork",
+      "outside": "Modifié hors de Cowork"
+    },
+    "edit": "Modifier",
+    "reimport": "Réimporter",
+    "import": "Importer un fichier",
+    "editRow": "Modifier {name}",
+    "reimportRow": "Réimporter {name}",
+    "clearRow": "Effacer {name}",
+    "importRow": "Importer un fichier dans {name}",
+    "clear": {
+      "button": "Effacer",
+      "title": "Effacer {name} ?",
+      "body": "Les agents cessent de charger cette norme à leur prochain démarrage. Ses versions précédentes restent dans son historique.",
+      "confirm": "Effacer"
+    },
+    "tooLarge": "Ce fichier fait {bytes, number} octets. Les agents chargent au plus {limit, number}. Raccourcissez-le, ou répartissez-le entre Normes de code et Règles de revue.",
+    "pending": "Cowork publie encore une modification précédente. Réessayez dans un instant.",
+    "failed": "Échec de l’enregistrement. Réessayez.",
+    "overCap": "Le fichier sur le disque dépasse la taille que chargent les agents : ils chargent sa version la plus récente qui tient.",
+    "unreadable": "Le fichier du dossier des normes de Cowork est un lien ou n’est pas un fichier ordinaire. Les agents chargent donc la dernière version enregistrée ici. L’enregistrement remplace ce fichier.",
+    "folderUnusable": "Le dossier des normes de Cowork est un lien ou n’est pas un dossier. Retirez-le, puis enregistrez de nouveau.",
+    "notUtf8": "Ce fichier n’est pas un texte UTF-8. Enregistrez-le en UTF-8, puis importez-le de nouveau.",
+    "emptyFile": "Ce fichier ne contient aucun texte. Rien n’a donc changé.",
+    "loading": "Chargement…",
+    "readFailed": "Impossible de charger vos normes.",
+    "retry": "Réessayer",
+    "learn": {
+      "title": "Ce que les agents apprennent",
+      "save": "Enregistrer ce que les agents apprennent",
+      "claudeCode": "Claude Code tient aussi sa propre mémoire automatique. Désactivez-la avec /memory dans Claude Code."
+    },
+    "folder": {
+      "title": "Dossier de mémoire de Claude Code",
+      "text": "Les agents Claude Code chargent et enregistrent ici leur mémoire automatique, dans chaque projet qui n’indique pas le sien.",
+      "none": "Celui de chaque dépôt",
+      "choose": "Choisir",
+      "clear": "Effacer",
+      "dialogTitle": "Choisir le dossier de mémoire de Claude Code",
+      "readFailed": "Impossible de charger le dossier.",
+      "refused": {
+        "invalid": "Choisissez un dossier sur cet ordinateur.",
+        "private": "Choisissez un dossier en dehors des données de Cowork.",
+        "overlapsCode": "Choisissez un dossier en dehors de vos dépôts et des paramètres de vos agents, car les agents y enregistrent des fichiers de mémoire sans demander."
+      }
+    },
+    "dialog": {
+      "editTitle": "Modifier {name}",
+      "reimportTitle": "Réimporter {name}",
+      "reimportLead": "{file} remplace ce que les agents chargent maintenant. Rien ne change avant l’enregistrement.",
+      "now": "Ce que les agents chargent maintenant",
+      "cancel": "Annuler",
+      "save": "Enregistrer",
+      "saving": "Enregistrement…"
+    }
+  },
   "workPicks": {
     "kindsTitle": "Types de travail",
     "defaultsTitle": "Vos choix par défaut",
@@ -1239,5 +1356,12 @@
     "pasteConfigReplace": "Remplacez {keys} dans {file} par ces lignes.",
     "pasteRules": "Collez ceci dans {file} pour que Codex ne demande plus avant ces commandes Git.",
     "runConfig": "Exécutez ceci dans Claude Code pour définir uniquement le mode par défaut."
+  },
+  "mindsHubLaunch": {
+    "title": "Claude · MindsHub n’a pas pu démarrer",
+    "costPending": "Claude · MindsHub sera disponible lorsque Cowork pourra enregistrer le modèle et le coût de chaque requête.",
+    "nothingRan": "Aucun agent n’a démarré. Aucune clé n’a été placée dans le terminal.",
+    "updateDesktop": "Mettez à jour l’application de bureau Cowork pour lancer Claude sur MindsHub.",
+    "ownSignIn": "Utiliser votre propre compte"
   }
 }

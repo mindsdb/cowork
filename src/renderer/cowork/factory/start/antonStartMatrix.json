@@ -1,5 +1,7 @@
 {
-  "baseCommit": "3f83e9a92e3144e755e79aeacc04697189ab49ee",
+  "baseCommit": "0415ea9f72c86067fd9a76769a850d2ba8eec7a4",
+  "headCommit": "a64bd9261f16abd460007043746e2b341d8de9d8",
+  "headWorkingTree": "uncommitted: merge of 0415ea9f7 staged, plus the fix round",
   "harnesses": ["claude_code", "codex_engine", "codex_tab", "anton"],
   "base": {
     "terminal=false,service=false": {"kindDefaults": [], "firstStart": [], "handoff": []},

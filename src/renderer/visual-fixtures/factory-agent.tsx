@@ -112,7 +112,7 @@ const page = params.get('case') === 'anton-version' ? (
     skillScopeKey="fixture" onOpenConnectors={() => {}} onOpenSkills={() => {}} onOpenBackendSettings={() => {}}>
     <main style={{ padding: 24, maxWidth: 560 }} data-shot="anton-version">
       <LaunchRefusalNote agent="Build" harness="anton"
-        refusal={{ code: 'anton_too_old', installed: '2.26.12.10.1rc4', required: '2.26.12.10.1rc5' }} />
+        refusal={{ code: 'anton_too_old', problem: 'too_old', installed: '2.26.12.10.1rc4', required: '2.26.12.10.1rc5' }} />
     </main>
   </FactoryProjectSettingsProvider>
 ) : params.get('case') === 'setup' ? (

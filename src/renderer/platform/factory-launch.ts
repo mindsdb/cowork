@@ -69,3 +69,17 @@ export function factoryLaunchHost(bridge: FactoryLaunchBridge | undefined): Fact
     supportsEngine: supportsStart ? bridge.supportsEngine : undefined,
   };
 }
+
+/* The launcher with every launch naming the app's language, which desktop
+   main's go check tells the sidecar in UI_LOCALE_HEADER, as authFetch does
+   for the window's own requests. `uiLocale` reads the language at the click,
+   and null names none. */
+export function launchesInLanguage(launcher: FactoryLaunchBridge, uiLocale: () => string | null): FactoryLaunchBridge {
+  return {
+    ...launcher,
+    launch: (askId, setupAction, options) => {
+      const locale = uiLocale();
+      return launcher.launch(askId, setupAction, locale === null ? options : { ...options, uiLocale: locale });
+    },
+  };
+}

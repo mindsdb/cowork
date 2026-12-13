@@ -671,7 +671,7 @@ describe('the takeover of the interim Factory hooks', { timeout: 30_000 }, () =>
     fireEvent.click(inboxRow());
     const list = await screen.findByRole('tablist', { name: 'Work items' });
     expect(inboxRow()).toHaveAttribute('aria-current', 'page');
-    expect(shownView('Work items')).toBeVisible();
+    expect(shownView('Inbox')).toBeVisible();
     expect(window.location.pathname).toBe('/');
     fireEvent.click(within(list).getByRole('tab', { name: /^Done/ }));
     fireEvent.click(await within(groups()).findByText('B runs'));
@@ -1055,8 +1055,9 @@ describe('Factory\'s keys', { timeout: 30_000 }, () => {
     await user.keyboard('{Escape}');
     act(() => factory.focus());
     await user.keyboard('a');
-    const heading = await screen.findByRole('heading', { name: 'Review the change?' });
-    await waitFor(() => expect(heading.closest('article')).toHaveFocus());
+    /* A focuses the proposal's row. */
+    const row = await screen.findByRole('group', { name: /Review the change\?$/ });
+    await waitFor(() => expect(row).toHaveFocus());
   });
 
   it('keeps A and ? on a Factory side bar control whose view is not open', async () => {
@@ -1073,8 +1074,9 @@ describe('Factory\'s keys', { timeout: 30_000 }, () => {
     await user.keyboard('{Escape}');
     act(() => startWork().focus());
     await user.keyboard('a');
-    const heading = await screen.findByRole('heading', { name: 'Review the change?' });
-    await waitFor(() => expect(heading.closest('article')).toHaveFocus());
+    /* A focuses the proposal's row. */
+    const row = await screen.findByRole('group', { name: /Review the change\?$/ });
+    await waitFor(() => expect(row).toHaveFocus());
     expect(shownView('B runs')).toBeVisible();
   });
 
@@ -1095,8 +1097,7 @@ describe('Factory\'s keys', { timeout: 30_000 }, () => {
     await user.keyboard('?');
     expect(await screen.findByRole('dialog', { name: 'Keys' })).toBeVisible();
     await user.keyboard('{Escape}a');
-    const heading = await screen.findByRole('heading', { name: 'Review the change?' });
-    const card = heading.closest('article');
+    const card = await screen.findByRole('group', { name: /Review the change\?$/ });
     await waitFor(() => expect(card).toHaveFocus());
     expect(shownView('B runs')).toBeVisible();
     expect(screen.queryByText('Terminal session-2', { ignore: '[hidden] *' })).toBeNull();
@@ -1110,7 +1111,7 @@ describe('Factory\'s keys', { timeout: 30_000 }, () => {
     render(<App />);
     await user.click(await factorySwitch());
     await user.click(inboxRow());
-    await screen.findByRole('heading', { name: 'Work items' });
+    await screen.findByRole('tablist', { name: 'Work items' });
     await user.click(await workspace('Code'));
     act(() => document.activeElement.blur());
     expect(fireEvent.keyDown(document.body, { key: '?', shiftKey: true })).toBe(true);
@@ -1222,7 +1223,7 @@ describe('leaving and coming back to Factory', { timeout: 30_000 }, () => {
     render(<App />);
     await user.click(await factorySwitch());
     await within(factoryNav()).findByRole('button', { name: 'Agents, 1 running' });
-    for (const [key, title] of [['1', 'Work items'], ['2', 'Agents'], ['3', 'Library'], ['2', 'Agents']]) {
+    for (const [key, title] of [['1', 'Inbox'], ['2', 'Agents'], ['3', 'Library'], ['2', 'Agents']]) {
       fireEvent.keyDown(window, { key, metaKey: true });
       await waitFor(() => expect(shownView(title)).toBeVisible());
     }
@@ -1328,7 +1329,7 @@ describe('a notification click', { timeout: 30_000 }, () => {
     expect(breadcrumb()).toHaveTextContent('Agents›Coordinator');
     const back = await within(panel).findByRole('button', { name: 'Inbox' });
     await user.click(back);
-    expect(await within(await waitFor(() => shownView('Work items'))).findByRole('heading', { name: 'Work items' })).toBeVisible();
+    expect(await within(await waitFor(() => shownView('Inbox'))).findByRole('tablist', { name: 'Work items' })).toBeVisible();
   });
 
   it('reveals the item behind its open Terminal and shows one first-agent proposal', async () => {
@@ -1351,11 +1352,11 @@ describe('a notification click', { timeout: 30_000 }, () => {
 
     expect(screen.queryByRole('tab', { name: 'Terminal' })).toBeNull();
     expect(await screen.findByRole('heading', { name: 'B runs' })).toBeVisible();
-    expect(await screen.findByRole('heading', { name: 'Review this change' })).toBeVisible();
-    expect(screen.getAllByRole('button', { name: 'Start' })).toHaveLength(1);
+    expect(await screen.findByRole('group', { name: /Review this change$/ })).toBeVisible();
+    expect(screen.getAllByRole('group', { name: /Review this change$/ })).toHaveLength(1);
     /* A Claude Code agent's ask opens that agent on its Terminal as one step, with the card above. */
     act(() => spies.openNotification({ kind: 'agent', workItemId: workItemUuid(2), sessionId: 'b1', askId: 'permission', openedSeq: 39 }));
-    expect(await screen.findByRole('heading', { name: 'Run this check?' })).toBeVisible();
+    expect(await screen.findByRole('group', { name: /Run this check\?$/ })).toBeVisible();
     expect(screen.getByRole('tab', { name: 'Terminal' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByRole('tab', { name: 'Chat' })).toBeNull();
     expect(breadcrumb()).toHaveTextContent(/^B runs›/);
@@ -1370,7 +1371,7 @@ describe('a notification click', { timeout: 30_000 }, () => {
     expect(sidebar).toHaveClass('collapsed');
 
     act(() => spies.openNotification({ kind: 'inbox', needsYou: false }));
-    expect(await screen.findByRole('heading', { name: 'Work items' })).toBeVisible();
+    expect(await screen.findByRole('tablist', { name: 'Work items' })).toBeVisible();
     expect(sidebar).toHaveClass('collapsed');
 
     act(() => spies.openNotification({ kind: 'inbox', needsYou: true }));
@@ -1387,7 +1388,7 @@ describe('a notification click', { timeout: 30_000 }, () => {
     await waitFor(() => expect(spies.openNotification).toBeTypeOf('function'));
 
     act(() => spies.openNotification({ kind: 'inbox', needsYou: false }));
-    expect(await screen.findByRole('heading', { name: 'Work items' })).toBeVisible();
+    expect(await screen.findByRole('tablist', { name: 'Work items' })).toBeVisible();
     expect(hamburger).toHaveStyle({ opacity: '1' });
 
     act(() => spies.openNotification({ kind: 'inbox', needsYou: true }));

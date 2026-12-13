@@ -537,6 +537,8 @@ describe('the launch IPC', () => {
       page: vi.fn(() => ({ items: [] })),
       write: vi.fn(),
       resize: vi.fn(),
+      mindsHubNotices: vi.fn(() => [{ sessionId: AGENT, launchSeq: 7, reason: 'mindshub_cost_records_pending' }]),
+      resumeMindsHub: vi.fn(async () => ({ ok: true })),
       reregisterTokens: vi.fn(),
       stopAll: vi.fn(),
     };
@@ -547,6 +549,17 @@ describe('the launch IPC', () => {
     if (!handler) throw new Error(`no handler for ${channel}`);
     return handler(event, ...args);
   }
+
+  it('exposes the stored account’s restore failures and personal resume choice only to its current main frame', async () => {
+    const fake = launcher();
+    registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => true);
+    expect(await call(IPC.FACTORY_MINDSHUB_NOTICES, fromSubframe)).toEqual([]);
+    expect(await call(IPC.FACTORY_MINDSHUB_NOTICES, fromTop)).toEqual([{ sessionId: AGENT, launchSeq: 7, reason: 'mindshub_cost_records_pending' }]);
+    expect(await call(IPC.FACTORY_RESUME_AGENT, fromSubframe, AGENT, 'own_login')).toEqual({ ok: false, reason: 'not_main_frame' });
+    expect(await call(IPC.FACTORY_RESUME_AGENT, fromTop, AGENT, 'other')).toEqual({ ok: false, reason: 'not_resumable' });
+    expect(await call(IPC.FACTORY_RESUME_AGENT, fromTop, AGENT, 'own_login')).toEqual({ ok: true });
+    expect(fake.resumeMindsHub).toHaveBeenCalledExactlyOnceWith(AGENT, 'own_login');
+  });
 
   it('answers the main window top frame', async () => {
     const fake = launcher();
@@ -601,6 +614,17 @@ describe('the launch IPC', () => {
     expect(fake.launch).toHaveBeenCalledWith('ask_1', undefined, { harness: 'codex_tab' });
     for (const options of [{ harness: 'codex_engine' }, { harness: 'codex_tab', engineWorkItemId: WORK_ITEM_ID, expectedOpenedSeq: 3 }]) {
       expect(await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, options)).toEqual({ ok: false, refusal: { code: 'not_main_frame' } });
+    }
+    expect(fake.launch).toHaveBeenCalledOnce();
+  });
+
+  it("passes the window's language to the launch, and refuses one that isn't text", async () => {
+    const fake = launcher();
+    registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => true);
+    await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, { uiLocale: 'pt-BR' });
+    expect(fake.launch).toHaveBeenCalledExactlyOnceWith('ask_1', undefined, { uiLocale: 'pt-BR' });
+    for (const uiLocale of [7, null, ['pt-BR']]) {
+      expect(await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, { uiLocale })).toEqual({ ok: false, refusal: { code: 'not_main_frame' } });
     }
     expect(fake.launch).toHaveBeenCalledOnce();
   });

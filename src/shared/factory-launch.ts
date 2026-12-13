@@ -11,7 +11,7 @@ import {
 } from './factory-worktree';
 import type { BranchCheckAnswer, BranchRefusal, BranchTarget } from './factory-branch';
 import {
-  LAUNCH_FAILED_REASONS, RELAUNCH_REFUSALS, type CoordinatorProposalLink, type FactoryProposalStart, type FlowAgent, type GoRefusal,
+  LAUNCH_FAILED_REASONS, RELAUNCH_REFUSALS, type AntonTooOld, type CoordinatorProposalLink, type FactoryProposalStart, type FlowAgent, type GoRefusal,
   type HostedHarness, type ServiceHarness, type LaunchFailedReason, type MemoryLevel, type RelaunchIntent, type RelaunchRefusal,
 } from './factory-contract';
 import type { LaunchCheck, LaunchCheckContext } from './factory-launch-checks';
@@ -51,6 +51,12 @@ export interface LaunchOptions {
      the launch, and one with no entry is a warning the window
      acknowledges. */
   readonly codexCheckouts?: readonly CodexCheckout[];
+  /* The app's language as the window shows it (currentServerLocale in
+     src/renderer/lib/i18n.ts). The go check names it to the sidecar in
+     UI_LOCALE_HEADER, so an Anton agent's first turn answers in it. Desktop
+     main reads it with normalizeLocale, and a language it doesn't know sends
+     no header. */
+  readonly uiLocale?: string;
 }
 
 /* A repository checkout a Codex tab's launch names before the go, as the
@@ -93,8 +99,9 @@ export type HeldBranch = { readonly code: 'branch_refused'; readonly refusal: Br
 
 export type LaunchRefusal =
   | HeldSetup
+  | { readonly code: 'mindshub_unavailable'; readonly reason: string }
   | HeldBranch
-  | { readonly code: 'anton_too_old'; readonly installed: string; readonly required: string }
+  | AntonTooOld
   | { readonly code: 'anton_port_name_not_supported'; readonly port: string }
   | { readonly code: 'row_pending'; readonly sessionId: string }
   /* The call came from a subframe or another window. */
@@ -110,6 +117,14 @@ export type LaunchRefusal =
      refusal of the call itself, or a sidecar that isn't proven. */
   | { readonly code: 'go_unanswered' }
   | { readonly code: 'anton_start_unconfirmed' }
+  /* The go check's yes came from a sidecar older than this desktop: it left
+     out a field this desktop requires, which the go check reads as the
+     unanswered reason version_mismatch (unusableAnswer() in
+     src/main/factory/launch-client.ts). Nothing started. Desktop main still
+     tells the sidecar go_check_unanswered, one of the reasons that older
+     sidecar takes, so it reopens the ask. The window asks the user to update
+     Cowork's service. */
+  | { readonly code: 'sidecar_outdated' }
   /* A step after the go check's yes failed; the ask stays open with this. */
   | { readonly code: 'launch_failed'; readonly reason: LaunchFailedReason }
   /* The spawn's own read of the user's Codex config refused these checks
@@ -164,6 +179,7 @@ export interface ServiceAgentInfo<Harness extends ServiceHarness> {
 
 /* What the agent's page shows above Terminal. */
 export interface HostedAgentInfo {
+  readonly mindsHubAccessEnded?: boolean;
   /* Absent from an older shell's receipts, which ran only Claude Code. */
   readonly harness?: HostedHarness;
   /* A Codex tab's trust step: Codex opened with Cowork's hook definitions
@@ -267,10 +283,13 @@ export interface RestoreCard {
 
 /* Why a write to the sidecar got no answer that says what it wrote. An
    `unanswered` write may have been written: a timeout, a lost connection, a
-   sidecar that restarted meanwhile, a body that couldn't be read, or a 5xx.
-   An `unavailable` one wrote nothing: a refused connection, a redirect, or
+   sidecar that restarted meanwhile, a body that couldn't be read, a body from
+   a sidecar older than this desktop (`version_mismatch`), or a 5xx. An
+   `unavailable` one wrote nothing: a refused connection, a redirect, or
    another status. */
-export const WRITE_UNANSWERED_REASONS = ['transport', 'timeout', 'unreadable', 'restarted', 'server_error'] as const;
+export const WRITE_UNANSWERED_REASONS = [
+  'transport', 'timeout', 'unreadable', 'version_mismatch', 'restarted', 'server_error',
+] as const;
 export type WriteUnansweredReason = (typeof WRITE_UNANSWERED_REASONS)[number];
 export const WRITE_UNAVAILABLE_REASONS = ['unreachable', 'redirect', 'status'] as const;
 export type WriteUnavailableReason = (typeof WRITE_UNAVAILABLE_REASONS)[number];
@@ -297,7 +316,7 @@ export const RESUME_FAILURES = [
   ...[...REFUSAL_CODES, ...WORKTREE_CALL_FAILURES].map((error) => `restore_${error}` as const),
   ...LAUNCH_FAILED_REASONS, 'folder_unreadable',
   'unavailable', 'running', 'cleanup_pending', 'checks', 'ended', 'superseded', 'exited',
-  'not_main_frame', 'not_found',
+  'not_main_frame', 'not_found', 'mindshub_unavailable',
   /* Start again on a running trust step whose Codex doesn't trust Cowork's
      hooks, lists none of them, or couldn't say. */
   'hooks_untrusted', 'hooks_not_listed', 'hooks_unread',
@@ -310,8 +329,16 @@ export type ResumeFailure = (typeof RESUME_FAILURES)[number];
    refusal named none it could read. */
 export type ResumeResult =
   | { readonly ok: true }
-  | { readonly ok: false; readonly reason: Exclude<ResumeFailure, 'extra_folder_unavailable'> }
-  | { readonly ok: false; readonly reason: 'extra_folder_unavailable'; readonly folder: string | null };
+  | { readonly ok: false; readonly reason: Exclude<ResumeFailure, 'extra_folder_unavailable' | 'mindshub_unavailable'> }
+  | { readonly ok: false; readonly reason: 'extra_folder_unavailable'; readonly folder: string | null }
+  | { readonly ok: false; readonly reason: 'mindshub_unavailable'; readonly detail: string };
+
+export interface MindsHubNotice {
+  readonly launchMode: 'own_login' | 'mindshub';
+  readonly sessionId: string;
+  readonly launchSeq: number;
+  readonly reason: string;
+}
 
 /* A relaunch that one of the Project's extra folders stopped, as a restore
    at the start, which opens no page. Desktop main keeps the newest one per
@@ -442,7 +469,8 @@ export interface FactoryLaunchBridge {
   /* The members below are absent on an older shell, so the window calls
      them with `?.`. Resume relaunches an agent whose process exited without
      Cowork asking, in the same Terminal. */
-  resumeAgent?(sessionId: string): Promise<ResumeResult>;
+  resumeAgent?(sessionId: string, mode?: 'own_login' | 'mindshub'): Promise<ResumeResult>;
+  mindshubNotices?(): Promise<readonly MindsHubNotice[]>;
   /* Start again after a Codex tab's trust step: once Codex trusts Cowork's
      hooks, stops the trust process and starts the agent with its start line,
      or resumes it, in the same Terminal. While Codex doesn't, it answers

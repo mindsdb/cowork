@@ -74,7 +74,10 @@
     "needsYou": "Hanno bisogno di te",
     "inProgress": "In corso",
     "idle": "Inattivi",
-    "todos": "Da fare"
+    "todos": "Da fare",
+    "done": "Completato",
+    "dropped": "Scartato",
+    "combined": "Unito"
   },
   "tabs": {
     "open": "Aperti",
@@ -93,9 +96,12 @@
     "idleSince": "Inattivo da {day}",
     "added": "aggiunto {day}",
     "due": "Scadenza {date}",
-    "dueToday": "oggi",
+    "dueToday": "Oggi",
     "waitingInTerminal": "in attesa nel suo terminale da {time}",
-    "inTerminal": "In attesa nel suo terminale"
+    "inTerminal": "In attesa nel suo terminale",
+    "pr": "PR #{number}",
+    "prs": "{count} PR",
+    "prsLabel": "{count, plural, one {PR {numbers}} other {PR {numbers}}}"
   },
   "state": {
     "needsYouFor": "Ha bisogno di te · {time}",
@@ -295,8 +301,6 @@
     "barWithStep": "{step}. {states}"
   },
   "rules": {
-    "filter": "Regole",
-    "none": "Nessuna regola da esaminare in questo elenco.",
     "count": "{count, plural, one {# regola da esaminare} other {# regole da esaminare}}",
     "heading": "{agent} vuole ricordare {count, plural, one {# regola} other {# regole}}",
     "context": "da ciò che hai digitato · non blocca nulla",
@@ -348,11 +352,22 @@
       "lessons": "lezioni",
       "profile": "profilo"
     },
+    "standardTitle": {
+      "coding": "I tuoi standard di codice sono cambiati al di fuori di Cowork",
+      "writing": "Il tuo registro di scrittura è cambiato al di fuori di Cowork",
+      "review": "Le tue regole di revisione sono cambiate al di fuori di Cowork"
+    },
+    "standard": {
+      "coding": "standard di codice",
+      "writing": "registro di scrittura",
+      "review": "regole di revisione"
+    },
     "writer": "Un programma su questo Mac",
     "message": {
       "project": "{writer} {attribution, select, suspected {potrebbe aver modificato} other {ha modificato}} il file «{slot}» di questo progetto {time}. Mantieni la modifica o ripristina la tua ultima versione.",
       "global": "{writer} {attribution, select, suspected {potrebbe aver modificato} other {ha modificato}} il tuo file globale «{slot}» {time}. Mantieni la modifica o ripristina la tua ultima versione.",
-      "managed": "{writer} {attribution, select, suspected {potrebbe aver modificato} other {ha modificato}} il file gestito «{slot}» {time}. Mantieni la modifica per registrarla in Cowork."
+      "managed": "{writer} {attribution, select, suspected {potrebbe aver modificato} other {ha modificato}} il file gestito «{slot}» {time}. Mantieni la modifica per registrarla in Cowork.",
+      "standards": "{writer} {attribution, select, suspected {potrebbe aver modificato} other {ha modificato}} il tuo file «{slot}» {time}. Mantieni la modifica o ripristina la tua ultima versione."
     },
     "see": "Mostra la modifica",
     "hide": "Nascondi la modifica",
@@ -364,5 +379,35 @@
     "revertReached": "Il ripristino ha già modificato il file. Riprova il ripristino per completarlo.",
     "changed": "Il file è cambiato di nuovo. Esamina l’ultima modifica prima di rispondere.",
     "failed": "Impossibile salvare la risposta. Riprova."
+  },
+  "filters": {
+    "kind": {
+      "label": "Tipo"
+    },
+    "step": {
+      "label": "Passaggio"
+    },
+    "project": {
+      "label": "Progetto"
+    },
+    "priority": {
+      "label": "Priorità"
+    },
+    "due": {
+      "label": "Scadenza",
+      "overdue": "Scaduto",
+      "today": "Oggi",
+      "thisWeek": "Questa settimana",
+      "none": "Nessuna scadenza"
+    },
+    "hasPr": {
+      "label": "Ha una PR"
+    },
+    "rules": {
+      "label": "Regole da rivedere"
+    },
+    "clear": "Cancella filtri",
+    "noMatch": "Nessun elemento di lavoro corrisponde a questi filtri.",
+    "hidden": "{count, plural, one {# elemento di lavoro nascosto dai filtri} other {# elementi di lavoro nascosti dai filtri}}"
   }
 }

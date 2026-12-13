@@ -74,7 +74,10 @@
     "needsYou": "対応が必要",
     "inProgress": "進行中",
     "idle": "待機中",
-    "todos": "ToDo"
+    "todos": "ToDo",
+    "done": "完了",
+    "dropped": "破棄",
+    "combined": "統合済み"
   },
   "tabs": {
     "open": "未完了",
@@ -95,7 +98,10 @@
     "due": "期限: {date}",
     "dueToday": "今日",
     "waitingInTerminal": "ターミナルで{time}待機中",
-    "inTerminal": "ターミナルで待機中"
+    "inTerminal": "ターミナルで待機中",
+    "pr": "PR #{number}",
+    "prs": "PR {count} 件",
+    "prsLabel": "{count, plural, other {PR {numbers}}}"
   },
   "state": {
     "needsYouFor": "対応が必要 · {time}",
@@ -295,8 +301,6 @@
     "barWithStep": "{step}。{states}"
   },
   "rules": {
-    "filter": "ルール",
-    "none": "このリストに確認するルールはありません。",
     "count": "確認するルール {count, plural, other {#}} 件",
     "heading": "{agent} が {count, plural, other {#}} 件のルールを記憶しようとしています",
     "context": "入力内容に基づく提案 · 作業は続行できます",
@@ -348,11 +352,22 @@
       "lessons": "教訓",
       "profile": "プロフィール"
     },
+    "standardTitle": {
+      "coding": "Cowork の外部でコーディング標準が変更されました",
+      "writing": "Cowork の外部で文章のスタイルが変更されました",
+      "review": "Cowork の外部でレビューのルールが変更されました"
+    },
+    "standard": {
+      "coding": "コーディング標準",
+      "writing": "文章のスタイル",
+      "review": "レビューのルール"
+    },
     "writer": "この Mac 上のプログラム",
     "message": {
       "project": "{time}、{writer}がこのプロジェクトの「{slot}」を{attribution, select, suspected {変更した可能性があります} other {変更しました}}。変更を保持するか、前のバージョンに戻せます。",
       "global": "{time}、{writer}がグローバルの「{slot}」を{attribution, select, suspected {変更した可能性があります} other {変更しました}}。変更を保持するか、前のバージョンに戻せます。",
-      "managed": "{time}、{writer}が管理対象の「{slot}」を{attribution, select, suspected {変更した可能性があります} other {変更しました}}。変更を保持すると Cowork に記録されます。"
+      "managed": "{time}、{writer}が管理対象の「{slot}」を{attribution, select, suspected {変更した可能性があります} other {変更しました}}。変更を保持すると Cowork に記録されます。",
+      "standards": "{time}、{writer}があなたの「{slot}」を{attribution, select, suspected {変更した可能性があります} other {変更しました}}。変更を保持するか、前のバージョンに戻せます。"
     },
     "see": "変更を表示",
     "hide": "変更を隠す",
@@ -364,5 +379,35 @@
     "revertReached": "復元はすでにファイルを変更しています。復元を再試行して完了してください。",
     "changed": "ファイルが再び変更されました。回答する前に最新の変更を確認してください。",
     "failed": "回答を保存できませんでした。もう一度お試しください。"
+  },
+  "filters": {
+    "kind": {
+      "label": "種類"
+    },
+    "step": {
+      "label": "ステップ"
+    },
+    "project": {
+      "label": "プロジェクト"
+    },
+    "priority": {
+      "label": "優先度"
+    },
+    "due": {
+      "label": "期限",
+      "overdue": "期限切れ",
+      "today": "今日",
+      "thisWeek": "今週",
+      "none": "期限なし"
+    },
+    "hasPr": {
+      "label": "PR あり"
+    },
+    "rules": {
+      "label": "確認するルール"
+    },
+    "clear": "フィルターをクリア",
+    "noMatch": "このフィルターに一致する作業項目はありません。",
+    "hidden": "{count, plural, other {# 件の作業項目がフィルターで非表示}}"
   }
 }

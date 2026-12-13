@@ -6,6 +6,7 @@ import '../cowork/styles/globals.css';
 import '../styles.css';
 import '../cowork/styles/tailwind.css';
 import { ask as openAsk } from '../cowork/factory/inbox/inboxFixtures';
+import { FactoryAskCards } from '../cowork/factory/asks/FactoryAskCards';
 import { WorkItemStartAsks } from '../cowork/factory/start/WorkItemStartAsks';
 import { changeLocale, type AppLocale } from '../lib/i18n';
 import { LOGIN_TEST_ID, SYNC_JOB_ID } from './factory-sample-ids';
@@ -16,7 +17,10 @@ import { shortWorkItemId } from '../../shared/factory-worktree';
    R7-Asks draws it. Open with `npm run dev:renderer` at
    /factory-next-agent-fixture.html; ?case=review shows Build to Review,
    ?case=launch Start work to Build on the sync job, R13-Launch's build side,
-   ?theme=dark the dark pass in the Normal style, and ?lng=de another language. */
+   ?theme=dark the dark pass in the Normal style, and ?lng=de another language.
+   ?case=rows gives the hand-off a Markdown summary, and ?case=five opens five
+   permission asks on an agent, as the agent page lists them, so the rows
+   scroll. */
 
 const params = new URLSearchParams(window.location.search);
 const theme = params.get('theme') === 'dark' ? 'dark' : 'light';
@@ -71,13 +75,33 @@ const ask = openAsk('handoff', {
   },
 });
 
+const rowsCase = params.get('case');
+const HANDOFF = [
+  'TLDR; Start work wrote the plan for `fee(amount)` in billing_core.py, and Build can start.',
+  '',
+  '## What Build does',
+  '1. Add `fee(amount)` to **billing_core.py**.',
+  '2. Cover zero, negative and rounding cases in `test_billing_core.py`.',
+  '3. Run `pytest -q` and save the output.',
+  '',
+  '- Keep the public API as it is.',
+  '- Write the report with library_write.',
+].join('\n');
+const permission = (id: string, command: string, minutes: number) => openAsk(id, {
+  kind: 'permission', opened_seq: 8 + minutes, agent_name: 'Start work', project_id: 'p-1', work_item_id: LOGIN_TEST_ID,
+  session_id: 'start-14', summary: 'Bash', opened_at: new Date(Date.now() - minutes * 60_000).toISOString(),
+  grant: { type: 'command', command, paths: [], hosts: [], remember: null },
+});
+const five = ['npm test', 'pytest -q', 'git status', 'ls -la', 'make lint'].map((command, index) => permission(`perm-${index}`, command, index + 1));
+
 function Fixture() {
   const [ready, setReady] = useState(false);
   useEffect(() => { changeLocale((params.get('lng') || 'en') as AppLocale).then(() => setReady(true)); }, []);
   if (!ready) return null;
   return <main style={{ maxWidth: 1040, margin: '0 auto', padding: '24px' }}>
-    <WorkItemStartAsks asks={[ask]} workItemId={workItemId} storeKey="fixture" projectId="p-1"
-      answer={async () => {}} models={MODELS} modelMeta={MODEL_META} />
+    {rowsCase === 'five' ? <FactoryAskCards layout="rows" inAgentView asks={five} onAnswer={async () => {}} onOpenTerminal={() => {}} /> :
+    <WorkItemStartAsks asks={[rowsCase === 'rows' ? { ...ask, summary: HANDOFF } : ask]} workItemId={workItemId} storeKey="fixture" projectId="p-1"
+      answer={async () => {}} models={MODELS} modelMeta={MODEL_META} />}
   </main>;
 }
 

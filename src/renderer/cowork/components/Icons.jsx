@@ -48,6 +48,7 @@ import {
   FolderOpen,
   Gamepad2,
   Globe,
+  GraduationCap,
   Image,
   Info,
   KeyRound,
@@ -182,6 +183,8 @@ const Ico = {
   // Rounded-square card with an inner tick — the onboarding "Get to know
   // Cowork" / "you've got the basics" glyph.
   taskCheck: ico(SquareCheckBig),
+  // Settings › Standards and learning.
+  graduationCap: ico(GraduationCap),
   // Terminal prompt: the user's own terminal tabs.
   terminal: ico(Terminal),
   more:     ico(Ellipsis),

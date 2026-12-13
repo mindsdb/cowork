@@ -61,8 +61,8 @@ const PROJECT_FOLDER = {
   setup: null,
 };
 
-function answered(status: number, body: unknown): SidecarAnswer {
-  return { kind: 'answered', status, body };
+function answered(status: number, body: unknown, headers: http.IncomingHttpHeaders = {}): SidecarAnswer {
+  return { kind: 'answered', status, body, headers };
 }
 
 interface Deferred<T> {
@@ -183,6 +183,24 @@ describe('prepare', () => {
     expect(await changed.worktrees.prepare(START_WORK)).toEqual({ ok: false, status: 409, error: 'holder_changed', git: null, detail: null });
     const noRemote = harness({ answers: () => answered(422, { error: 'no_remote_repository', git: null }) });
     expect(await noRemote.worktrees.prepare(START_WORK)).toMatchObject({ ok: false, status: 422, error: 'no_remote_repository', git: null });
+  });
+
+  /* An Anton opening's prepare, refused before any worktree or setup, with
+     the go check's headers under node:http's lowercase names. */
+  it("reads the sidecar's Anton refusal with its versions and problem", async () => {
+    const tooOld = { 'x-cowork-anton-installed': '2.26.11.1', 'x-cowork-anton-required': '2.26.12.1', 'x-cowork-anton-problem': 'too_old' };
+    const refused = harness({ answers: () => answered(409, { detail: 'anton_too_old' }, tooOld) });
+    expect(await refused.worktrees.prepare(START_WORK)).toEqual({ ok: false, status: 409, error: 'anton_too_old',
+      refusal: { code: 'anton_too_old', problem: 'too_old', installed: '2.26.11.1', required: '2.26.12.1' } });
+    const missing = harness({ answers: () => answered(409, { detail: 'anton_too_old' },
+      { 'x-cowork-anton-required': '2.26.12.1', 'x-cowork-anton-problem': 'not_installed' }) });
+    expect(await missing.worktrees.prepare(START_WORK)).toEqual({ ok: false, status: 409, error: 'anton_too_old',
+      refusal: { code: 'anton_too_old', problem: 'not_installed', required: '2.26.12.1' } });
+    const unreadable = harness({ answers: () => answered(409, { detail: 'anton_too_old' }, { 'x-cowork-anton-required': '2.26.12.1' }) });
+    expect(await unreadable.worktrees.prepare(START_WORK)).toMatchObject({ ok: false, status: 409, error: 'unexpected_answer' });
+    /* Only prepare refuses for Anton. */
+    const restore = harness({ answers: () => answered(409, { detail: 'anton_too_old' }, tooOld) });
+    expect(await restore.worktrees.restore('s1')).toMatchObject({ ok: false, status: 409, error: 'unexpected_answer' });
   });
 
   it('surfaces a work item that selects no repository for code work, and an unknown work item', async () => {
@@ -674,12 +692,13 @@ describe('postToSidecar', () => {
         req.on('data', (chunk: Buffer) => chunks.push(chunk));
         req.on('end', () => {
           Object.assign(received, { method: req.method, headers: req.headers, body: Buffer.concat(chunks).toString('utf8') });
-          res.writeHead(422, { 'Content-Type': 'application/json' });
+          res.writeHead(422, { 'Content-Type': 'application/json', 'X-Cowork-Anton-Problem': 'too_old' });
           res.end(JSON.stringify({ error: 'checkout_failed', git: 'fatal: not a git repository' }));
         });
       });
       const answer = await postToSidecar({ ...POST, url: `http://127.0.0.1:${port}/api/v1/factory/worktrees`, deadlineMs: 5_000 });
-      expect(answer).toEqual({ kind: 'answered', status: 422, body: { error: 'checkout_failed', git: 'fatal: not a git repository' } });
+      expect(answer).toEqual({ kind: 'answered', status: 422, body: { error: 'checkout_failed', git: 'fatal: not a git repository' },
+        headers: expect.objectContaining({ 'content-type': 'application/json', 'x-cowork-anton-problem': 'too_old' }) });
       expect(received.method).toBe('POST');
       expect(received.headers).toMatchObject({ authorization: 'Bearer token', 'content-type': 'application/json' });
       expect(JSON.parse(received.body ?? '')).toEqual({ session_id: 's1' });

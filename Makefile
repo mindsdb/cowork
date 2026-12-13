@@ -33,6 +33,11 @@ paired_checkout = $(or $(if $(BRANCH),$(shell git -C "$(CHECKOUTS_DIR)/$(1)" wor
   | awk -v want='branch refs/heads/$(BRANCH)' '/^worktree /{dir=substr($$0, 10)} $$0 == want {print dir; exit}')),$(CHECKOUTS_DIR)/$(1))
 SERVER_CHECKOUT ?= $(call paired_checkout,cowork-server)
 ANTON_CHECKOUT ?= $(call paired_checkout,anton)
+# `make test`'s own sidecar environment. `make dev` runs the sidecar from the
+# checkout's .venv, and syncing that to the lock would put the locked Anton back
+# under a running factory. uv writes a .gitignore into the folder it makes. A
+# direct vitest run uses the same folder (tests/paired-sidecar-environment.ts).
+TEST_VENV := $(abspath $(SERVER_CHECKOUT))/.venv-make-test
 
 help: ## list the targets
 	@grep -E '^[a-z]+:.*## ' "$(MAKEFILE)" | sed -E 's/:.*## /|/' | awk -F'|' '{printf "  make %-8s %s\n", $$1, $$2}'
@@ -53,10 +58,10 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  1) ;; \
 	  *) exit "$$scan_status" ;; \
 	esac
-	@cd "$(SERVER_CHECKOUT)" && uv sync --locked --group dev
-	@uv pip install --python "$(SERVER_CHECKOUT)/.venv" --no-deps --editable "$(ANTON_CHECKOUT)"
-	@uv pip check --python "$(SERVER_CHECKOUT)/.venv"
-	@cd "$(CHECKOUT)" && UV_NO_SYNC=1 FACTORY_SIDECAR_CHECKOUT="$(SERVER_CHECKOUT)" npm test -- \
+	@cd "$(SERVER_CHECKOUT)" && UV_PROJECT_ENVIRONMENT="$(TEST_VENV)" uv sync --locked --group dev
+	@uv pip install --python "$(TEST_VENV)" --no-deps --editable "$(ANTON_CHECKOUT)"
+	@uv pip check --python "$(TEST_VENV)"
+	@cd "$(CHECKOUT)" && UV_NO_SYNC=1 UV_PROJECT_ENVIRONMENT="$(TEST_VENV)" FACTORY_SIDECAR_CHECKOUT="$(SERVER_CHECKOUT)" npm test -- \
 	  src/renderer/cowork/components/markdown/markdownReader.test.jsx \
 	  src/renderer/cowork/components/markdown/markdownEditorText.test.ts src/renderer/cowork/components/markdown/MarkdownEditor.test.tsx \
 	  src/renderer/cowork/components/markdown/markdownCommands.test.ts src/renderer/cowork/components/markdown/htmlToMarkdown.test.ts \
@@ -70,6 +75,8 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  src/renderer/cowork/components/Composer.modelControl.test.jsx \
 	  src/main/factory/ \
 	  src/main/coding-pty-host.test.ts src/main/coding-mode.test.ts \
+	  src/main/coding-anthropic.test.ts src/main/coding-resume.test.ts src/main/coding-terminal.test.ts \
+	  src/main/minds-credential.test.ts src/renderer/cowork/components/CodingTerminal.test.jsx \
 	  src/main/updater.quit.test.ts src/main/shell-auto-update-runtime.quit.test.ts \
 	  src/main/sign-out.test.ts src/main/quit-signals.test.ts src/main/server-process.test.ts \
 	  src/main/minds-auth.test.ts src/main/minds-auth.orgs.test.ts \
@@ -93,6 +100,9 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  src/renderer/cowork/components/Sidebar.test.jsx \
 	  src/renderer/cowork/App.projectRoute.test.jsx \
 	  src/renderer/platform/factory-launch.test.ts src/renderer/platform/factory-send-queue.test.ts \
+	  src/shared/factory-launch.test.ts src/renderer/cowork/views/ChatView.askUserOrder.test.jsx \
+	  src/renderer/cowork/views/ChatView.generatedImage.test.jsx src/renderer/cowork/components/GeneratedImageCard.test.jsx \
+	  src/renderer/cowork/lib/generatedImage.test.js \
 	  src/shared/factory-contract.test.ts src/shared/claude-submit-text.test.ts \
 	  src/shared/factory-send-queue.test.ts \
 	  src/shared/factory-cli.test.ts \
@@ -106,6 +116,7 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  src/renderer/cowork/code/TerminalScreen.test.tsx src/renderer/cowork/components/CodingTerminal.test.jsx \
 	  src/renderer/cowork/views/UtilitiesView.permissions.test.jsx src/renderer/cowork/views/settings/settingsNavigation.factory.test.js \
 	  src/renderer/cowork/views/settings/SettingsView.memoryMode.test.jsx src/renderer/cowork/views/settings/SettingsView.factory.test.jsx \
+	  src/renderer/cowork/views/settings/SettingsView.standards.test.jsx \
 	  src/renderer/cowork/views/SkillsView.orgSharing.test.jsx src/renderer/cowork/views/SkillsView.permissions.test.jsx \
 	  src/renderer/cowork/views/settings/UpdatesSection.factory.test.jsx \
 	  src/renderer/cowork/views/settings/UpdatesSection.health.test.jsx
@@ -114,7 +125,7 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	@cd "$(CHECKOUT)" && npm run test:e2e -- --config playwright.library-mermaid.config.ts --project chromium
 	@cd "$(CHECKOUT)" && npm run test:e2e -- --config playwright.library-reader.config.ts
 	@cd "$(CHECKOUT)" && npm run test:e2e -- --config playwright.skill-reader.config.ts
-	@cd "$(SERVER_CHECKOUT)" && .venv/bin/python -m pytest -q \
+	@cd "$(SERVER_CHECKOUT)" && "$(TEST_VENV)/bin/python" -m pytest -q \
 	  tests/factory/test_search.py tests/factory/test_notifier_cursor.py \
 	  tests/factory/test_library_pages.py tests/factory/test_library_versions.py \
 	  tests/factory/test_library_read_state.py tests/factory/test_library_actions.py tests/factory/test_library_reminders.py \
@@ -133,6 +144,8 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_starter_skills.py tests/test_factory_skill_isolation.py \
 	  tests/factory/test_library_preferences.py tests/test_window_proof_pin.py tests/test_window_proof_matrix.py \
 	  tests/factory/test_start_box.py tests/factory/test_launch_go.py \
+	  tests/test_claude_tab_access.py tests/factory/test_factory_credentials.py tests/test_capability_tokens.py \
+	  tests/test_runtime_credential.py tests/test_coding_anthropic_proxy.py tests/test_coding_inference_auth_wiring.py \
 	  tests/factory/test_hosted_tab_relaunch.py tests/factory/test_hosted_tab_restorable.py tests/factory/test_stop_effort.py \
 	  tests/factory/test_codex_tab.py tests/factory/test_codex_hook_adapter.py tests/factory/test_codex_tab_handoffs.py \
 	  tests/factory/test_engine_plan_go.py \
@@ -156,6 +169,8 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_codex_mcp_inventory.py tests/factory/test_native_engine_launch.py tests/factory/test_engine_launch.py tests/factory/test_engine_events.py \
 	  tests/factory/test_library_outside_replay.py \
 	  tests/factory/test_library_watcher.py tests/factory/test_memory_watch.py \
+	  tests/factory/test_standards.py tests/factory/test_standards_store.py tests/factory/test_standards_memory_folder.py \
+	  tests/factory/test_standards_launch.py tests/factory/test_standards_both_ways.py \
 	  tests/test_memory_layout.py tests/test_memory_migration.py \
 	  tests/factory/test_library_source_pages.py tests/factory/test_source_text.py \
 	  tests/factory/test_factory_checkout.py tests/factory/test_factory_coverage_contract.py \
@@ -166,6 +181,10 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_anton_events.py tests/factory/test_anton_asks_http.py tests/factory/test_ask_broker.py \
 	  tests/factory/test_anton_launch.py tests/factory/test_anton_turn_workspace.py \
 	  tests/factory/test_anton_chat_visibility.py tests/factory/test_anton_connector_writes.py \
+	  tests/factory/test_anton_factory_connections.py tests/factory/test_anton_factory_prompt.py \
+	  tests/factory/test_anton_folder_ignore.py tests/factory/test_launch_frame.py \
+	  tests/factory/test_launch_frame_contract.py tests/test_ask_user_flag.py \
+	  tests/factory/test_worktree_file_route.py tests/test_agent_prompt_tools.py \
 	  tests/factory/test_agents_preferences.py tests/factory/test_factory_event_stream_http.py \
 	  tests/test_answer_broker.py tests/test_answer_broker_extend.py tests/test_cowork_elicitor.py \
 	  tests/test_answer_source_hook.py tests/test_conversation_deleted_hook.py \

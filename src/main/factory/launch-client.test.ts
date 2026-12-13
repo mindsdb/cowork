@@ -6,6 +6,7 @@ import {
 } from '../../shared/factory-contract';
 import type { RelaunchNoReason, ResumeFailure, ResumeResult } from '../../shared/factory-launch';
 import { FACTORY_SIGNED_IN_HEADER, WINDOW_PROOF_HEADER } from '../../shared/server-launch';
+import { UI_LOCALE_HEADER } from '../../shared/i18n/locales';
 import { WORKTREE_RECORDS_DELETED, WORKTREE_UNREACHABLE, type WorktreeOpening } from '../../shared/factory-worktree';
 import {
   createLaunchClient, parseGoCheckAnswer, parseRelaunchAnswer, parseRestorableTabs, relaunchNoReason, sidecarTakesCodexHome, type SidecarTarget,
@@ -38,6 +39,7 @@ function yes(overrides: GoCheckFields = {}): GoCheckAnswer {
     permission_mode: null,
     start_line: 'Start work on work item 12 (small fix).',
     memory_md: '',
+    auto_memory_directory: null,
     plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }],
     sideload_locked: false,
     extra_folders: [],
@@ -83,6 +85,11 @@ describe('the go check', () => {
     const c = client(vi.fn(async () => json(200, engineAnswer)));
     expect(await c.goCheck({ ...request, harness: 'codex_engine' })).toMatchObject({ ok: true, answer: engineAnswer });
     expect(await c.goCheck(request)).toMatchObject({ ok: false, no: { kind: 'unanswered' } });
+    const old = { ...yes(), launch_mode: undefined };
+    expect(parseGoCheckAnswer(old, SESSION)?.launch_mode).toBe('own_login');
+    const hosted = yes({ launch_mode: 'mindshub', project_id: 'p1' });
+    expect(parseGoCheckAnswer(hosted, SESSION, 'claude_code')).toEqual(hosted);
+    expect(parseGoCheckAnswer({ ...engineAnswer, launch_mode: 'mindshub', project_id: 'p1' }, SESSION, 'codex_engine')).toBeNull();
     expect(parseGoCheckAnswer(yes(), SESSION, 'codex_engine')).toBeNull();
     expect(parseGoCheckAnswer({ ...engineAnswer, launch_mode: 'own_login' }, SESSION, 'codex_engine')).toBeNull();
   });
@@ -99,6 +106,19 @@ describe('the go check', () => {
     expect(JSON.parse(String(init.body))).toEqual(request);
   });
 
+  /* An Anton agent's first turn runs inside the go, so the sidecar has only
+     this header to say which language it answers in. */
+  it("names the app's language to the sidecar, and sends no language it wasn't given", async () => {
+    const fetch = vi.fn(async () => json(200, yes()));
+    await client(fetch).goCheck(request, 'pt-BR');
+    await client(fetch).goCheck(request, null);
+    await client(fetch).goCheck(request);
+    const headers = fetch.mock.calls.map((call) => (call as unknown as [string, RequestInit])[1].headers as Record<string, string>);
+    expect(headers[0]).toEqual({ 'Content-Type': 'application/json', ...TARGET.headers, [UI_LOCALE_HEADER]: 'pt-BR' });
+    expect(UI_LOCALE_HEADER).toBe('X-Cowork-UI-Locale');
+    for (const sent of headers.slice(1)) expect(sent).toEqual({ 'Content-Type': 'application/json', ...TARGET.headers });
+  });
+
   it('asks nothing of a sidecar that is not protected or whose child exited', async () => {
     const fetch = vi.fn();
     const result = await client(fetch, () => null).goCheck(request);
@@ -110,6 +130,8 @@ describe('the go check', () => {
     [404, 'go_not_found'],
     [409, 'go_used'],
     [409, 'go_auto_own_login'],
+    [409, 'go_auto_skips_asks'],
+    [409, 'mindshub_cost_records_pending'],
     [409, 'go_unsupported'],
     /* Another agent is working in one of the engine's in-place folders. */
     [409, 'folder_busy'],
@@ -156,6 +178,15 @@ describe('the go check', () => {
     expect(result).toEqual({ ok: false, no: { kind: 'unanswered', reason: 'server_error', status: 500 } });
   });
 
+  /* The Anton go was written, and a later step failed: no recovery read can
+     settle it sooner than a Retry. */
+  it('reads the 503 for an Anton start the sidecar couldn’t confirm as its own no', async () => {
+    const unconfirmed = await client(vi.fn(async () => json(503, { detail: 'anton_start_unconfirmed' }))).goCheck({ ...request, harness: 'anton' });
+    expect(unconfirmed).toEqual({ ok: false, no: { kind: 'anton_start_unconfirmed' } });
+    const other = await client(vi.fn(async () => json(503, { detail: 'go_check_late' }))).goCheck({ ...request, harness: 'anton' });
+    expect(other).toEqual({ ok: false, no: { kind: 'unanswered', reason: 'server_error', status: 503 } });
+  });
+
   it('reads a timeout as unanswered', async () => {
     const fetch = vi.fn((_url: string, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
       init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
@@ -194,6 +225,17 @@ describe('the go check', () => {
     expect(result).toEqual({ ok: false, no: { kind: 'unanswered', reason: 'unreadable', status: 200 } });
   });
 
+  /* A sidecar older than this desktop sends no memory folder field, which
+     names the version mismatch; a field it sends wrong stays unreadable. */
+  it('names a yes without a field this desktop requires a version mismatch', async () => {
+    const older: Record<string, unknown> = { ...yes() };
+    delete older.auto_memory_directory;
+    expect(await client(vi.fn(async () => json(200, older))).goCheck(request))
+      .toEqual({ ok: false, no: { kind: 'unanswered', reason: 'version_mismatch', status: 200 } });
+    expect(await client(vi.fn(async () => json(200, yes({ auto_memory_directory: 'memory' })))).goCheck(request))
+      .toEqual({ ok: false, no: { kind: 'unanswered', reason: 'unreadable', status: 200 } });
+  });
+
   it('reads a yes as unanswered when the secret changed while the call ran', async () => {
     let target: SidecarTarget = TARGET;
     const fetch = vi.fn(async () => {
@@ -224,6 +266,11 @@ describe('parseGoCheckAnswer', () => {
     ['permission_mode', { permission_mode: 'yolo' }],
     ['start_line', { start_line: 7 }],
     ['memory_md', { memory_md: null }],
+    ['auto_memory_directory', { auto_memory_directory: 7 }],
+    ['relative auto_memory_directory', { auto_memory_directory: 'memory' }],
+    ['empty auto_memory_directory', { auto_memory_directory: '' }],
+    ['auto_memory_directory with a NUL', { auto_memory_directory: '/Users/me/claude\u0000memory' }],
+    ['missing auto_memory_directory', { auto_memory_directory: undefined }],
     ['ultracode', { ultracode: 'yes' }],
     ['plugin_skills', { plugin_skills: null }],
     ['plugin skill name', { plugin_skills: [{ name: '../escape', markdown: '' }] }],
@@ -259,6 +306,12 @@ describe('parseGoCheckAnswer', () => {
       expect(parseGoCheckAnswer(yes({ flow_agent: flowAgent }), SESSION)?.work_item_id).toBe('00000012-0000-4000-8000-000000000012');
       expect(parseGoCheckAnswer(yes({ flow_agent: flowAgent, work_item_id: null }), SESSION)).toBeNull();
     }
+  });
+
+  it('takes the memory folder in effect, or null for none', () => {
+    const folder = '/Users/me/notes/claude-memory';
+    expect(parseGoCheckAnswer(yes({ auto_memory_directory: folder }), SESSION)?.auto_memory_directory).toBe(folder);
+    expect(parseGoCheckAnswer(yes(), SESSION)?.auto_memory_directory).toBeNull();
   });
 
   it('keeps only the contract fields', () => {
@@ -371,14 +424,32 @@ describe('the engine opening', () => {
     }
   });
 
-  it('carries validated installed and required versions for an incompatible Anton', async () => {
-    const c = (version: string) => client(vi.fn(async () => Response.json({ detail: 'anton_too_old' }, {
-      status: 409, headers: { 'X-Cowork-Anton-Installed': version, 'X-Cowork-Anton-Required': '2.26.12.1' },
+  it('carries validated installed and required versions and the problem for an incompatible Anton', async () => {
+    const c = (headers: Record<string, string>) => client(vi.fn(async () => Response.json({ detail: 'anton_too_old' }, {
+      status: 409, headers: { 'X-Cowork-Anton-Required': '2.26.12.1', ...headers },
     })));
-    expect((await c('2.26.11.1rc1').goCheck({ ...request, harness: 'anton' }))).toMatchObject({
-      ok: false, no: { kind: 'refused', code: 'anton_too_old', installed: '2.26.11.1rc1', required: '2.26.12.1' },
+    const go = (headers: Record<string, string>) => c(headers).goCheck({ ...request, harness: 'anton' });
+    expect(await go({ 'X-Cowork-Anton-Installed': '2.26.11.1rc1', 'X-Cowork-Anton-Problem': 'too_old' })).toEqual({
+      ok: false, no: { kind: 'refused', code: 'anton_too_old',
+        refusal: { code: 'anton_too_old', problem: 'too_old', installed: '2.26.11.1rc1', required: '2.26.12.1' } },
     });
-    expect((await c('x'.repeat(81)).goCheck({ ...request, harness: 'anton' }))).toMatchObject({ ok: false, no: { kind: 'unavailable' } });
+    expect(await go({ 'X-Cowork-Anton-Installed': '2.26.12.2', 'X-Cowork-Anton-Problem': 'missing_support' })).toEqual({
+      ok: false, no: { kind: 'refused', code: 'anton_too_old',
+        refusal: { code: 'anton_too_old', problem: 'missing_support', installed: '2.26.12.2', required: '2.26.12.1' } },
+    });
+    /* No anton-agent package: the sidecar sends no installed version. */
+    expect(await go({ 'X-Cowork-Anton-Problem': 'not_installed' })).toEqual({
+      ok: false, no: { kind: 'refused', code: 'anton_too_old', refusal: { code: 'anton_too_old', problem: 'not_installed', required: '2.26.12.1' } },
+    });
+    const unreadable: Record<string, string>[] = [
+      { 'X-Cowork-Anton-Installed': 'x'.repeat(81), 'X-Cowork-Anton-Problem': 'too_old' },
+      { 'X-Cowork-Anton-Problem': 'too_old' },
+      { 'X-Cowork-Anton-Installed': '2.26.11.1rc1' },
+      { 'X-Cowork-Anton-Installed': '2.26.11.1rc1', 'X-Cowork-Anton-Problem': 'broken' },
+    ];
+    for (const headers of unreadable) {
+      expect(await go(headers)).toMatchObject({ ok: false, no: { kind: 'unavailable' } });
+    }
   });
 
   it.each([{ work_item_id: '00000001-0000-4000-8000-000000000001' }, { ask_id: 'ask_2' }, { opened_seq: 13 }, { pick: {} },
@@ -394,6 +465,20 @@ describe('the engine opening', () => {
     let target = TARGET;
     const c = client(vi.fn(async () => { target = { ...TARGET, generation: 'rotated' }; return json(200, receipt); }), () => target);
     await expect(c.engineOpening('00000012-0000-4000-8000-000000000012', 'ask_1', 12)).rejects.toThrow();
+  });
+  /* A Codex engine start keeps factory-m0's read: a 404 is no opening before
+     the generation check, so the launcher refuses go_changed. An Anton read
+     needs the 404's detail, so a restart during it stays uncertain. */
+  it.each([
+    ['launch_opening_not_found', () => json(404, { detail: 'launch_opening_not_found' })],
+    ['an HTML body', () => new Response('<html>404</html>', { status: 404 })],
+  ] as const)('reads a Codex engine 404 with %s as no opening when the sidecar restarts during the read', async (_name, reply) => {
+    const restarting = () => {
+      let target = TARGET;
+      return client(vi.fn(async () => { target = { ...TARGET, generation: 'rotated' }; return reply(); }), () => target);
+    };
+    expect(await restarting().engineOpening(receipt.work_item_id, receipt.ask_id, receipt.opened_seq)).toBeNull();
+    await expect(restarting().engineOpening(receipt.work_item_id, receipt.ask_id, receipt.opened_seq, 'anton')).rejects.toThrow('Sidecar changed');
   });
 });
 
@@ -535,7 +620,7 @@ function relaunched(overrides: Partial<ClaudeRelaunchAnswer> = {}): ClaudeRelaun
     session_id: SESSION, launch_seq: 42, name: 'build-12b', flow_agent: 'build', work_item_id: '00000012-0000-4000-8000-000000000012', harness: 'claude_code',
     harness_session_id: HARNESS_ID, cwd: '/Users/me/wt/00000012-0000-4000-8000-000000000012', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'], extra_folders: [],
     model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, resume_effort: 'high', resume_model: null, permission_pick: null,
-    permission_mode: 'default', conversation_empty: false, memory_md: '# Memory\n',
+    permission_mode: 'default', conversation_empty: false, memory_md: '# Memory\n', auto_memory_directory: null,
     plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }], sideload_locked: true, tab_open: false, ports: { PORT: 41000 },
     start_line: null, trust_step: false, ask_first: false, plan_approved: false, pick_hint: null, ...overrides,
   };
@@ -590,6 +675,21 @@ describe('the restorable list', () => {
 });
 
 describe('the relaunch', () => {
+  it.each(['mindshub', 'own_login'] as const)('sends the explicit %s choice with the window proof and returns its source project', async launch_mode => {
+    const answer = relaunched({ launch_mode, project_id: 'p1' });
+    const fetch = vi.fn(async () => json(200, answer));
+    const body: RelaunchRequest = { ...relaunchBody, intent: 'restore', launch_mode };
+    expect(await client(fetch).relaunch(SESSION, body, 41)).toEqual({ ok: true, answer });
+    const [, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(init.headers).toMatchObject({ [WINDOW_PROOF_HEADER]: 'proof', 'X-Cowork-App-Secret': 'secret-1' });
+    expect(JSON.parse(String(init.body))).toEqual(body);
+  });
+  it('refuses a personal response to an explicit MindsHub retry', async () => {
+    const fetch = vi.fn(async () => json(200, relaunched({ launch_mode: 'own_login', project_id: 'p1' })));
+    expect(await client(fetch).relaunch(SESSION, { ...relaunchBody, launch_mode: 'mindshub' }, 41))
+      .toEqual({ ok: false, no: { kind: 'unanswered', reason: 'unreadable', status: 200 } });
+  });
+
   it("posts the body with the newest launch's seq and reads the answer", async () => {
     const fetch = vi.fn(async () => json(200, relaunched()));
     const body: RelaunchRequest = { ...relaunchBody, intent: 'resume', shell_effort_override: 'max' };
@@ -667,6 +767,17 @@ describe('the relaunch', () => {
     const unreadable = { ok: false, no: { kind: 'unanswered', reason: 'unreadable', status: 200 } };
     expect(await c(relaunched({ session_id: '00000000-0000-4000-8000-000000000000' }))).toEqual(unreadable);
     expect(await c({ ...relaunched(), cwd: 'relative/wt' })).toEqual(unreadable);
+    expect(await c({ ...relaunched(), auto_memory_directory: '' })).toEqual(unreadable);
+  });
+
+  it('names an answer without a field this desktop requires a version mismatch, and says so in its reason', async () => {
+    const older: Record<string, unknown> = { ...relaunched() };
+    delete older.auto_memory_directory;
+    const result = await client(vi.fn(async () => json(200, older))).relaunch(SESSION, relaunchBody, 41);
+    expect(result).toEqual({ ok: false, no: { kind: 'unanswered', reason: 'version_mismatch', status: 200 } });
+    if (result.ok) throw new Error('the older answer launched');
+    expect(relaunchNoReason(result.no)).toBe('relaunch_unanswered_version_mismatch');
+    expectTypeOf<'relaunch_unanswered_version_mismatch'>().toExtend<ResumeFailure>();
   });
 
   it('reads a refused connection or redirect as unavailable, and asks nothing without a sidecar', async () => {
@@ -707,6 +818,12 @@ describe('parseRelaunchAnswer', () => {
     expect(parseRelaunchAnswer(coordinator, SESSION)).toEqual(coordinator);
   });
 
+  it('takes the memory folder in effect, or null for none', () => {
+    const folder = '/Users/me/notes/claude-memory';
+    expect(parseRelaunchAnswer(relaunched({ auto_memory_directory: folder }), SESSION)?.auto_memory_directory).toBe(folder);
+    expect(parseRelaunchAnswer(relaunched(), SESSION)?.auto_memory_directory).toBeNull();
+  });
+
   it('keeps only the contract fields', () => {
     expect(parseRelaunchAnswer({ ...relaunched(), extra: 'x' }, SESSION)).toEqual(relaunched());
   });
@@ -736,6 +853,11 @@ describe('parseRelaunchAnswer', () => {
     ['conversation_empty', { conversation_empty: 0 }],
     ['missing conversation_empty', { conversation_empty: undefined }],
     ['memory_md', { memory_md: null }],
+    ['auto_memory_directory', { auto_memory_directory: false }],
+    ['relative auto_memory_directory', { auto_memory_directory: '~/memory' }],
+    ['empty auto_memory_directory', { auto_memory_directory: '' }],
+    ['auto_memory_directory with a NUL', { auto_memory_directory: '/Users/me/claude\u0000memory' }],
+    ['missing auto_memory_directory', { auto_memory_directory: undefined }],
     ['plugin skill name', { plugin_skills: [{ name: '../escape', markdown: '' }] }],
     ['missing sideload_locked', { sideload_locked: undefined }],
     ['tab_open', { tab_open: null }],

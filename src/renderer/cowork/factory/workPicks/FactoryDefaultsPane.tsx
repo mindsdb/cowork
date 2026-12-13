@@ -1,5 +1,5 @@
 import { useTranslation } from '../../../lib/i18n';
-import { DEFAULT_FAMILY, type FactoryStartPick } from '../../../../shared/factory-contract';
+import { DEFAULT_FAMILY, isServiceHarness, type FactoryStartPick } from '../../../../shared/factory-contract';
 import { SettingsGroup } from '../../views/settings/settingsLayout';
 import { DEFAULT_START_PICK, StartPicks, type StartCatalog } from '../start/StartPicks';
 import { listDefaultPicks, removeDefaultPick, saveDefaultPick, type DefaultFamily, type DefaultPickFields, type DefaultPickRow } from './api';
@@ -38,7 +38,7 @@ function DefaultLine({ path, first, row, onStored, ...catalog }: StartCatalog & 
      take different models. */
   const label = t(harness === 'claude_code' ? 'workPicks.claudeCode' : 'harnessMenu.' + path);
   /* Settings lists a terminal path only where terminal tabs run (availablePicks). */
-  const service = harness === 'codex_engine' || harness === 'anton';
+  const service = isServiceHarness(harness);
   return <div className="work-picks-default-row" role="group" aria-label={label}>
     <div><strong>{label}</strong>{first && <p>{t('workPicks.firstDefault')}</p>}</div>
     <div className="work-picks-controls"><StartPicks {...catalog} fixedHarness settings="defaults" flexibleUltracode
@@ -60,7 +60,8 @@ function DefaultLines({ paths, ...catalog }: StartCatalog & { paths: StartPath[]
 /* One line per available path, each on its own default. */
 export function FactoryDefaultsPane(catalog: StartCatalog) {
   const { t } = useTranslation('factory');
-  const paths = availablePicks().options.map(option => option.path);
+  // Both Claude launch modes use the same family default.
+  const paths = availablePicks().options.map(option => option.path).filter(path => path !== 'claudeMindsHub');
   return <SettingsGroup title={t('workPicks.defaultsTitle')}>
     {paths.length ? <DefaultLines {...catalog} paths={paths} /> : <p>{t('workPicks.noneAvailable')}</p>}
   </SettingsGroup>;

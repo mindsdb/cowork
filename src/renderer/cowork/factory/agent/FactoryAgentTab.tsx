@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight, Check } from 'lucide-react';
 import type { WorkKind } from '../../../../shared/factory-contract';
-import type { FactoryAgentInfo, HostedAgentInfo } from '../../../../shared/factory-launch';
+import type { FactoryAgentInfo, HostedAgentInfo, ResumeFailure } from '../../../../shared/factory-launch';
 import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
 import { useTranslation } from '../../../lib/i18n';
 import { factoryLaunch, host } from '../../../platform/host';
@@ -25,6 +25,7 @@ import { useLaunchOutcome } from '../start/HostedStartComposer';
 import { displayFolder } from '../../terminal/userTerminalLabels';
 import type { StartCatalog } from '../start/StartPicks';
 import { HostedAgentLine, HostedAgentTerminal, TrustStep } from './HostedAgentTerminal';
+import { MindsHubAccessNotice, useMindsHubAccess } from './MindsHubAccess';
 import { useKeptTerminal } from './keptTerminals';
 import { useRelaunch } from './useRelaunch';
 import { AntonAgentChat } from './AntonAgentChat';
@@ -60,6 +61,14 @@ const steps: Record<string, readonly string[]> = {
   pr_review: ['picks', 'read_ask', 'review', 'reconcile', 'draft_comments', 'sign_off', 'post'],
 };
 
+/* The Resume refusals that have their own line, by desktop main's reason.
+   Any other says only that the agent didn't resume. An answer from a
+   sidecar older than this desktop says what a launch's go check says for
+   it. */
+const RESUME_REFUSALS: Partial<Record<ResumeFailure, string>> = {
+  relaunch_unanswered_version_mismatch: 'launch.refusals.sidecar_outdated',
+};
+
 function stepsFor(agent: string, kind?: WorkKind | null): readonly string[] {
   if (agent === 'start_work' && kind === 'general') return steps.start_work.filter(step => step !== 'create_ticket');
   if (agent === 'review' && kind === 'debug') return ['picks', 'verify', ...steps.review.slice(1)];
@@ -92,6 +101,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   const { t: translateInbox } = useTranslation('factoryInbox');
   const { load } = inbox;
   const row = load.snapshot?.sessions.find(candidate => candidate.session_id === sessionId);
+  const mindsHubAccess = useMindsHubAccess(row?.project_id).get(sessionId);
   const accepted = receipt?.sessionId === sessionId ? receipt : null;
   const fromReceipt = accepted?.harness === 'codex_engine' || accepted?.harness === 'anton' ? null : accepted;
   const [hosted, setHosted] = useState<HostedAgentInfo | null>(fromReceipt);
@@ -216,10 +226,14 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
     setRegistry('loading');
     setAttempt(previous => previous + 1);
   };
-  if (outcome === 'error' || outcome === 'missing') return <Alert role="alert" variant="danger" actions={<>
+  if (!mindsHubAccess && (outcome === 'error' || outcome === 'missing')) return <Alert role="alert" variant="danger" actions={<>
     <Button size="sm" onClick={retry}>{t('launch.retry')}</Button>
     <Button size="sm" variant="subtle" onClick={onBack}>{t('workspace.back')}</Button>
   </>}>{t('agent.openFailed')}</Alert>;
+  const accessNotice = mindsHubAccess && <div className="px-5 py-2">
+    <MindsHubAccessNotice sessionId={sessionId} access={mindsHubAccess} />
+  </div>;
+  if (!ready && accessNotice) return accessNotice;
   if (!ready) return <p role="status">{t('loading', { ns: 'factoryLibrary' })}</p>;
   const sequence = item?.work_kind ? flowFor(item.work_kind) : [];
   const planned = sequence.findIndex(value => value === flowAgent);
@@ -243,7 +257,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
      process still ran keeps its launch and the row's `resume`, so a Resume
      after its exit relaunches the kept conversation. */
   const exitedAlone = Boolean(ends && (hosted.resumable || trustStep)) && row?.group !== 'ended';
-  const resumable = exitedAlone && !trustStep && !(row?.records_deleted && row.action_code !== 'resume');
+  const resumable = !mindsHubAccess && exitedAlone && !trustStep && !(row?.records_deleted && row.action_code !== 'resume');
   const state = row?.line_code === 'ended_by_user' ? t('agent.ended')
     : ends ? (hosted.exitCode === null ? t('agent.ended') : t('agent.exited', { code: hosted.exitCode }))
     : row?.state ? translateInbox('agentStates.' + row.state)
@@ -275,13 +289,13 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   return <section className="factory-agent factory-agent-tab" aria-label={title}>
     <header className="factory-agent-tab__header">
       <h1 className="factory-agent-tab__title">{title}</h1>
-      {harness === 'anton' && <span className="factory-agent-tab__position">{t('harnessMenu.anton')}</span>}
+      {harness === 'anton' && <span className="factory-agent-tab__harness">{t('harnessMenu.anton')}</span>}
       {position >= 0 && <span className="factory-agent-tab__position">{t('agent.position', { position: position + 1, total })}</span>}
       <span role="status"><StatusDot tone={ends ? (exitedAlone ? 'warning' : 'muted') : row ? GROUP_TONES[row.group] : 'accent'}>{state}</StatusDot></span>
       <div className="factory-agent-tab__actions">
         {item && <span className="factory-agent-tab__mode">{translateInbox('modes.' + item.mode)}</span>}
         {resumable && resume.failed && <span className="factory-agent-tab__resume-failed" role="alert">
-          {resume.missingFolder === null ? t('agent.resumeFailed')
+          {resume.missingFolder === null ? t((resume.reason && RESUME_REFUSALS[resume.reason]) ?? 'agent.resumeFailed')
             : t('agent.resumeExtraFolder', { folder: displayFolder(resume.missingFolder, host.homeDir) })}
         </span>}
         {resumable && <Button size="sm" variant="subtle" disabled={resume.pending} onClick={() => void resume.relaunch()}>
@@ -291,6 +305,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
           offered={(!ends || exitedAlone) && row?.group !== 'ended'} onEnded={readAgain} />
       </div>
     </header>
+    {accessNotice}
     {agentSteps.length > 0 && <ol className="factory-agent-tab__steps">{agentSteps.map((step, index) =>
       <li key={step} aria-current={step === currentStep ? 'step' : undefined}>
         {index > 0 && <ArrowRight aria-hidden size={12} />}
@@ -310,7 +325,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
       {hosted && view === 'terminal' && hosted.harness !== 'codex_tab' && <HostedAgentLine agent={hosted} branch={item?.branch} />}
       {/* The cards give way to the Terminal's least height (agent-page.css). */}
       {cards && <div className="factory-agent-tab__cards">
-        <FactoryAskCards retainStarts inAgentView asks={cards} revealedAsk={notifiedAsk ?? livePrompt} terminalBelow={terminalOnly} agentName={() => title} onAnswer={inbox.answer} onOpenWorkItem={inbox.showItem}
+        <FactoryAskCards layout="rows" retainStarts inAgentView asks={cards} revealedAsk={notifiedAsk ?? livePrompt} terminalBelow={terminalOnly} agentName={() => title} onAnswer={inbox.answer} onOpenWorkItem={inbox.showItem}
           onOutcome={onLaunchOutcome} onOpenTerminal={openTerminal} onOpenPage={onOpenPage} workItemTitle={() => item?.title}
           models={models} modelMeta={modelMeta} announce={focused} />
       </div>}

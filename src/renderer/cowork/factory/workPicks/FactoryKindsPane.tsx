@@ -1,6 +1,6 @@
 import { useCallback, useId, useState } from 'react';
 import { MoreHorizontal } from 'lucide-react';
-import { WORK_KINDS, type FactoryStartPick, type WorkKind } from '../../../../shared/factory-contract';
+import { isServiceHarness, WORK_KINDS, type FactoryStartPick, type WorkKind } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
 import Menu from '../../components/ui/Menu';
@@ -36,9 +36,9 @@ function KindRow({ kind, row, projectId, onStored, ...catalog }: RowProps) {
   const path = row && storedPath(row);
   const option = options.find(item => item.path === path);
   const familyLabel = row?.harness === 'claude_code' ? 'claude' : row?.harness === 'anton' ? 'anton' : 'codex';
-  const service = option?.path === 'codexMindsHub' || option?.path === 'anton';
+  const service = isServiceHarness(option && pathHarness(option.path));
   const pick: FactoryStartPick | null = row && option ? {
-    harness: pathHarness(option.path), model: row.model, effort: row.effort, ultracode: row.ultracode,
+    harness: pathHarness(option.path), launch_mode: row.launch_mode, model: row.model, effort: row.effort, ultracode: row.ultracode,
   } : null;
   function save(next: KindPickFields) {
     void run(async () => {
@@ -67,7 +67,8 @@ function KindRow({ kind, row, projectId, onStored, ...catalog }: RowProps) {
           rowLabel={t(option?.label ?? 'harnessMenu.' + (path ?? familyLabel))} onChange={next => {
             if (next === path) return;
             const harness = pathHarness(next);
-            save({ ...DEFAULT_START_PICK, harness, launch_mode: harness === 'claude_code' ? 'own_login' : null, mode: row.mode });
+            const fields = harness === row.harness ? row : DEFAULT_START_PICK;
+            save({ ...fields, harness, launch_mode: next === 'claudeMindsHub' ? 'mindshub' : harness === 'claude_code' ? 'own_login' : null, mode: row.mode });
           }} />
         {pick ? <StartPicks {...catalog} fixedHarness settings="kind" flexibleUltracode
           supported={!service} engineSupported={service} disabled={busy} pick={pick}

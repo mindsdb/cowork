@@ -14,6 +14,7 @@ import {
 } from './inboxModel';
 import { matchesNotificationOpening } from './NotificationAsk';
 import { useBelowFoldAsks } from './useBelowFoldAsks';
+import type { FilterChip } from './workItemFilters';
 
 export interface InboxLoad {
   snapshot: InboxSnapshot | null;
@@ -86,8 +87,10 @@ export interface FactoryInbox {
   asks: ReturnType<typeof useFactoryAsks>['asks'];
   answer: ReturnType<typeof useFactoryAsks>['answer'];
   undoRuleSave: ReturnType<typeof useFactoryAsks>['undoRuleSave'];
-  rulesOnly: boolean;
-  setRulesOnly: (value: boolean) => void;
+  /* The Work items list's filter chips. They belong to the store and reset
+     when Cowork relaunches. */
+  chips: FilterChip[];
+  setChips: (chips: FilterChip[]) => void;
   openAskCount: number;
   newAskCount: number;
   markAsksSeen: (keys: string[]) => void;
@@ -134,9 +137,9 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
   /* The hold and the view belong to one store; a store change drops both. */
   const store = useMemo(() => ({ storeKey, enabled }), [storeKey, enabled]);
   const epoch = latestSnapshot?.epoch;
-  const [ruleFilter, setRuleFilter] = useState<typeof store | null>(null);
-  const rulesOnly = ruleFilter === store;
-  const setRulesOnly = (enabled: boolean) => setRuleFilter(enabled ? store : null);
+  const [chipsFor, setChipsFor] = useState<{ store: typeof store; chips: FilterChip[] } | null>(null);
+  const chips = useMemo(() => (chipsFor?.store === store ? chipsFor.chips : []), [chipsFor, store]);
+  const setChips = (next: FilterChip[]) => setChipsFor({ store, chips: next });
   const holdScope = useMemo(() => ({ store, keys: new Set<string>() }), [store]);
   const [heldFor, setHeldFor] = useState<{ scope: typeof holdScope; snapshot: InboxSnapshot } | null>(null);
   const held = heldFor?.scope === holdScope ? heldFor.snapshot : null;
@@ -237,7 +240,7 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
   const openAskCount = useMemo(() => countOpenFactoryAsks(latestSnapshot?.open_asks ?? []), [latestSnapshot]);
 
   return {
-    load, asks, answer, undoRuleSave, rulesOnly, setRulesOnly, openAskCount, newAskCount, markAsksSeen, showNotification, entries: shown, latest, pendingUpdates, applyUpdates,
+    load, asks, answer, undoRuleSave, chips, setChips, openAskCount, newAskCount, markAsksSeen, showNotification, entries: shown, latest, pendingUpdates, applyUpdates,
     holdHandlers, releaseList, view, showList, showTab, showItem,
   };
 }

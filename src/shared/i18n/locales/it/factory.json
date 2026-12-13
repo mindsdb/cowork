@@ -25,7 +25,7 @@
     "codexOwn": "Codex · il tuo account",
     "anton": "Anton",
     "claudeOwnPayer": "paghi tu con il tuo piano",
-    "claudeMindsHubPayer": "addebitato alla tua organizzazione",
+    "claudeMindsHubPayer": "i tuoi crediti MindsHub",
     "codexMindsHubPayer": "i tuoi crediti MindsHub",
     "codexOwnPayer": "il tuo piano ChatGPT o la tua chiave API",
     "antonPayer": "MindsHub o la tua chiave del provider",
@@ -34,8 +34,7 @@
     "codexMindsHubHelp": "Si basa sul software open source Codex di OpenAI. Usa i modelli di MindsHub e i tuoi crediti MindsHub. Non devi installare nulla.",
     "codexOwnHelp": "Esegue la tua CLI di Codex in un terminale con il tuo piano ChatGPT o la tua chiave OpenAI.",
     "antonHelp": "Usa MindsHub o una chiave del provider che hai configurato nelle impostazioni.",
-    "codexMissing": "La CLI di Codex non è installata su questo computer",
-    "claudeWrongOrg": "Claude tramite MindsHub funziona solo in un’organizzazione che ne dispone. Passa a quell’organizzazione per usarlo."
+    "codexMissing": "La CLI di Codex non è installata su questo computer"
   },
   "notifications": {
     "settings": {
@@ -263,6 +262,20 @@
     "openAriaLabel": "Apri {name}"
   },
   "asks": {
+    "rows": {
+      "waiting": "{count, plural, one {# in attesa di te} other {# in attesa di te}}",
+      "order": "· prima gli errori, poi le richieste, dalla più recente",
+      "details": "Dettagli",
+      "startOff": "Avvia è disattivato",
+      "error": "Errore",
+      "retry": "Riprova"
+    },
+    "details": {
+      "handoff": "Passaggio di consegne",
+      "plan": "Piano",
+      "proposal": "Proposta",
+      "refused": "{count, plural, one {# rifiutato} other {# rifiutati}}"
+    },
     "agentKind": "{agent} · {kind}",
     "needsYou": "{agent} ha bisogno di te",
     "needsAnswer": "Una richiesta attende la tua risposta",
@@ -435,6 +448,17 @@
     "kindsLoading": "Caricamento dei tipi di lavoro…",
     "kindsFailed": "Impossibile caricare i tipi di lavoro di questo progetto.",
     "editKinds": "Modifica per questo progetto",
+    "memoryFolder": "Cartella della memoria di Claude Code",
+    "memoryFolderDetail": "Gli agenti Claude Code di questo progetto caricano e salvano qui la memoria automatica.",
+    "memoryFolderDefault": "Cartella: {path} (predefinita)",
+    "memoryFolderOwn": "Cartella: {path}",
+    "memoryFolderNone": "Cartella: quella di ogni repository (predefinita)",
+    "memoryFolderChange": "Cambia cartella…",
+    "memoryFolderUseDefault": "Usa la predefinita",
+    "memoryFolderLoading": "Caricamento della cartella della memoria…",
+    "memoryFolderFailed": "Impossibile caricare la cartella della memoria.",
+    "memoryFolderChangeFailed": "Impossibile cambiare la cartella. Riprova.",
+    "memoryFolderDialogTitle": "Scegli la cartella della memoria di questo progetto",
     "extraFolders": {
       "title": "Cartelle aggiuntive",
       "lead": "Ogni agente di questo progetto può leggere e scrivere in queste cartelle.",
@@ -676,6 +700,9 @@
       "launch_running": "{agent} si sta già avviando.",
       "antonTooOld": "Anton {installed} è troppo vecchio per Factory",
       "antonUpdate": "Factory richiede Anton {required} o successivo. Aggiorna Anton in Impostazioni › Backend, poi riprova.",
+      "antonNotInstalled": "Anton non è installato nel servizio di Cowork",
+      "antonMissingSupport": "Anton {installed} non ha il supporto per i worktree di cui Factory ha bisogno",
+      "antonInstallSupported": "Installa {required} o una build successiva che lo includa.",
       "anton_start_failed": "Impossibile avviare Anton. Riprova.",
       "anton_git_source_unwritable": "Anton non può preparare le modifiche per il commit in un repository esterno al progetto. Apri quel repository come cartella del progetto e riprova.",
       "anton_port_name_not_supported": "Anton non può passare una porta configurata alle sue celle. Rinomina la porta nelle impostazioni del progetto e riprova.",
@@ -687,9 +714,11 @@
       "folder_busy": "Un altro agente sta lavorando in questa cartella. Riprova quando ha finito.",
       "go_not_found": "Cowork non ha alcun avvio registrato per questa richiesta.",
       "go_used": "Questo avvio ha già lanciato {agent}.",
+      "go_auto_skips_asks": "La modalità Auto potrà avviare Claude su MindsHub quando Cowork avrà verificato che le impostazioni del progetto consentono le richieste nella posta in arrivo.",
       "go_auto_own_login": "Auto non avvia un agente con il tuo accesso Claude personale. Fai clic su Avvia per lanciare {agent}.",
       "go_unsupported": "Questa build lancia solo Claude con il tuo accesso personale in una scheda di Cowork.",
       "go_unanswered": "Il servizio di Cowork non ha risposto, quindi {agent} non è partito.",
+      "sidecar_outdated": "Il servizio di Cowork è più vecchio di questa app. Esci da Cowork e riaprilo per aggiornarlo, poi riavvia l’agente.",
       "title": "{agent} non è partito",
       "launch_failed": "{agent} non è partito: {reason}.",
       "project_not_found": "Questo progetto Cowork non esiste più, quindi {agent} non si è avviato.",
@@ -775,11 +804,25 @@
       "due": "Scadenza {value}",
       "dueToday": "Scade oggi",
       "done": "Finito {value}",
-      "failed": "Non riuscito {value}"
+      "failed": "Non riuscito {value}",
+      "dropped": "Scartato {value}",
+      "combined": "Unito {value}"
     },
     "group": {
       "count": "{shown} / {total}",
-      "countLabel": "{shown} su {total} mostrati"
+      "countLabel": "{shown} su {total} mostrati",
+      "total": "{total, number}"
+    },
+    "filter": {
+      "filter": "Filtro",
+      "filters": "Filtri",
+      "addFilter": "Aggiungi filtro",
+      "clear": "Cancella",
+      "is": "è",
+      "isAnyOf": "è uno tra",
+      "remove": "Rimuovi filtro: {property}",
+      "searchPlaceholder": "{property}…",
+      "noValues": "Nessun risultato"
     }
   },
   "stop": {
@@ -1146,6 +1189,80 @@
       "unnamedUnmarked": "Su questo Mac ci sono ancora record che Cowork non riesce ad associare a un’organizzazione. Elimina di nuovo tutti i record per eliminarli."
     }
   },
+  "standards": {
+    "title": "Standard e apprendimento",
+    "yours": "I tuoi standard",
+    "coding": {
+      "title": "Standard di codice",
+      "text": "Build, Review, Debug e PR review li caricano a ogni avvio."
+    },
+    "writing": {
+      "title": "Registro di scrittura",
+      "text": "Ogni agente lo carica a ogni avvio."
+    },
+    "review": {
+      "title": "Regole di revisione",
+      "text": "Review e PR review le caricano a ogni avvio."
+    },
+    "none": "Nessuno. Gli agenti seguono solo le loro skill.",
+    "meta": "{source} · {bytes, plural, one {# byte} other {# byte}}",
+    "source": {
+      "edited": "Modificato in Cowork",
+      "outside": "Modificato fuori da Cowork"
+    },
+    "edit": "Modifica",
+    "reimport": "Reimporta",
+    "import": "Importa un file",
+    "editRow": "Modifica {name}",
+    "reimportRow": "Reimporta {name}",
+    "clearRow": "Cancella {name}",
+    "importRow": "Importa un file in {name}",
+    "clear": {
+      "button": "Cancella",
+      "title": "Cancellare {name}?",
+      "body": "Gli agenti smettono di caricare questo standard dal loro prossimo avvio. Le versioni precedenti restano nella cronologia.",
+      "confirm": "Cancella"
+    },
+    "tooLarge": "Questo file è di {bytes, number} byte. Gli agenti caricano al massimo {limit, number}. Accorcialo, oppure dividilo tra Standard di codice e Regole di revisione.",
+    "pending": "Cowork sta ancora pubblicando una modifica precedente. Riprova tra un momento.",
+    "failed": "Impossibile salvare. Riprova.",
+    "overCap": "Il file sul disco supera la dimensione che gli agenti caricano, quindi caricano la sua versione più recente che rientra.",
+    "unreadable": "Il file nella cartella degli standard di Cowork è un collegamento o non è un file normale, quindi gli agenti caricano l’ultima versione salvata qui. Il salvataggio lo sostituisce.",
+    "folderUnusable": "La cartella degli standard di Cowork è un collegamento o non è una cartella. Rimuovila, poi salva di nuovo.",
+    "notUtf8": "Questo file non è testo UTF-8. Salvalo come UTF-8, poi importalo di nuovo.",
+    "emptyFile": "Questo file non contiene testo, quindi non è cambiato nulla.",
+    "loading": "Caricamento…",
+    "readFailed": "Impossibile caricare i tuoi standard.",
+    "retry": "Riprova",
+    "learn": {
+      "title": "Cosa imparano gli agenti",
+      "save": "Salva cosa imparano gli agenti",
+      "claudeCode": "Claude Code tiene anche una propria memoria automatica. Disattivala con /memory in Claude Code."
+    },
+    "folder": {
+      "title": "Cartella della memoria di Claude Code",
+      "text": "Gli agenti Claude Code caricano e salvano qui la memoria automatica, in ogni progetto che non indica la propria.",
+      "none": "Quella di ogni repository",
+      "choose": "Scegli",
+      "clear": "Cancella",
+      "dialogTitle": "Scegli la cartella della memoria di Claude Code",
+      "readFailed": "Impossibile caricare la cartella.",
+      "refused": {
+        "invalid": "Scegli una cartella su questo computer.",
+        "private": "Scegli una cartella al di fuori dei dati di Cowork.",
+        "overlapsCode": "Scegli una cartella al di fuori dei tuoi repository e delle impostazioni dei tuoi agenti, perché gli agenti vi salvano file di memoria senza chiedere."
+      }
+    },
+    "dialog": {
+      "editTitle": "Modifica {name}",
+      "reimportTitle": "Reimporta {name}",
+      "reimportLead": "{file} sostituisce ciò che gli agenti caricano ora. Nulla cambia finché non salvi.",
+      "now": "Ciò che gli agenti caricano ora",
+      "cancel": "Annulla",
+      "save": "Salva",
+      "saving": "Salvataggio…"
+    }
+  },
   "workPicks": {
     "kindsTitle": "Tipi di lavoro",
     "defaultsTitle": "Le tue scelte predefinite",
@@ -1239,5 +1356,12 @@
     "pasteConfigReplace": "Sostituisci {keys} in {file} con queste righe.",
     "pasteRules": "Incolla questo in {file} così Codex non chiede più prima di questi comandi Git.",
     "runConfig": "Esegui questo in Claude Code per impostare solo la modalità predefinita."
+  },
+  "mindsHubLaunch": {
+    "title": "Impossibile avviare Claude · MindsHub",
+    "costPending": "Claude · MindsHub sarà disponibile quando Cowork potrà registrare il modello e il costo di ogni richiesta.",
+    "nothingRan": "Nessun agente avviato. Nessuna chiave inserita nel terminale.",
+    "updateDesktop": "Aggiorna l’app desktop di Cowork per avviare Claude su MindsHub.",
+    "ownSignIn": "Usa il tuo accesso personale"
   }
 }

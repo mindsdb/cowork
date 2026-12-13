@@ -75,8 +75,7 @@ export function activeOrgIdFromToken(token: string | null): string | null {
   return orgIdFromClaim(activeOrgClaim(decodeJwtPayload(token)));
 }
 
-/** The account and active organization of the desktop's session, which the
- *  sidecar's Claude grant is checked against. */
+/** The account and active organization that own the desktop session's MindsHub credential. */
 export interface DesktopIdentity {
   readonly accountId: string | null;
   readonly activeOrganizationId: string | null;
