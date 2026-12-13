@@ -874,9 +874,6 @@
     }
   },
   "tray": {
-    "button": "Bandeja",
-    "buttonNotes": "Bandeja, {count, plural, one {# nota} other {# notas}}",
-    "buttonSent": "Bandeja, {count, plural, one {# enviado} other {# enviados}}",
     "title": "Bandeja",
     "notesTab": "Notas",
     "sentTab": "Enviados",

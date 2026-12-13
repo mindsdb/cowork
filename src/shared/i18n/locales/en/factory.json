@@ -874,9 +874,6 @@
     }
   },
   "tray": {
-    "button": "Tray",
-    "buttonNotes": "Tray, {count, plural, one {# note} other {# notes}}",
-    "buttonSent": "Tray, {count, plural, other {# sent}}",
     "title": "Tray",
     "notesTab": "Notes",
     "sentTab": "Sent",

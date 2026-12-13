@@ -874,9 +874,6 @@
     }
   },
   "tray": {
-    "button": "Ablage",
-    "buttonNotes": "Ablage, {count, plural, one {# Notiz} other {# Notizen}}",
-    "buttonSent": "Ablage, {count, plural, other {# gesendet}}",
     "title": "Ablage",
     "notesTab": "Notizen",
     "sentTab": "Gesendet",

@@ -874,9 +874,6 @@
     }
   },
   "tray": {
-    "button": "Panier",
-    "buttonNotes": "Panier, {count, plural, one {# note} other {# notes}}",
-    "buttonSent": "Panier, {count, plural, one {# envoyé} other {# envoyés}}",
     "title": "Panier",
     "notesTab": "Notes",
     "sentTab": "Envoyés",

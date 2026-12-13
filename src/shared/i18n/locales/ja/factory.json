@@ -939,9 +939,6 @@
     }
   },
   "tray": {
-    "button": "トレイ",
-    "buttonNotes": "トレイ、{count, plural, other {# 件のメモ}}",
-    "buttonSent": "トレイ、{count, plural, other {送信済み # 件}}",
     "title": "トレイ",
     "notesTab": "メモ",
     "sentTab": "送信済み",

@@ -874,9 +874,6 @@
     }
   },
   "tray": {
-    "button": "托盘",
-    "buttonNotes": "托盘，{count, plural, other {# 条笔记}}",
-    "buttonSent": "托盘，{count, plural, other {已发送 # 条}}",
     "title": "托盘",
     "notesTab": "笔记",
     "sentTab": "已发送",

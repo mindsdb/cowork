@@ -939,9 +939,6 @@
     }
   },
   "tray": {
-    "button": "트레이",
-    "buttonNotes": "트레이, {count, plural, other {메모 #개}}",
-    "buttonSent": "트레이, {count, plural, other {보냄 #개}}",
     "title": "트레이",
     "notesTab": "메모",
     "sentTab": "보냄",

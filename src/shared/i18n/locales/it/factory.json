@@ -874,9 +874,6 @@
     }
   },
   "tray": {
-    "button": "Vassoio",
-    "buttonNotes": "Vassoio, {count, plural, one {# nota} other {# note}}",
-    "buttonSent": "Vassoio, {count, plural, one {# inviato} other {# inviati}}",
     "title": "Vassoio",
     "notesTab": "Note",
     "sentTab": "Inviati",
