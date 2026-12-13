@@ -12,7 +12,7 @@
     "readBy": "read by {agent}",
     "woke": "woke {agent}",
     "asked": "{sender} asked {receiver}",
-    "wakeDetail": "This message woke {agent}, and {agent} answered it in its chat.",
+    "wakeDetail": "This message woke {agent}.",
     "openChat": "Open {agent}’s chat",
     "openTerminal": "Open {agent}’s terminal",
     "stopped": "{count, plural, one {# message held until it resumes} other {# messages held until it resumes}}",

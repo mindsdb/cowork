@@ -12,7 +12,7 @@
     "readBy": "letto da {agent}",
     "woke": "ha riattivato {agent}",
     "asked": "{sender} ha chiesto a {receiver}",
-    "wakeDetail": "Questo messaggio ha riattivato {agent}, che ha risposto nella sua chat.",
+    "wakeDetail": "Questo messaggio ha riattivato {agent}.",
     "openChat": "Apri la chat di {agent}",
     "openTerminal": "Apri il terminale di {agent}",
     "stopped": "{count, plural, one {# messaggio in attesa della ripresa} other {# messaggi in attesa della ripresa}}",

@@ -12,7 +12,7 @@
     "readBy": "{agent} 已读",
     "woke": "已唤醒 {agent}",
     "asked": "{sender} 询问了 {receiver}",
-    "wakeDetail": "这条消息唤醒了 {agent}，该智能体已在聊天中回复。",
+    "wakeDetail": "这条消息唤醒了 {agent}。",
     "openChat": "打开 {agent} 的聊天",
     "openTerminal": "打开 {agent} 的终端",
     "stopped": "{count, plural, other {# 条消息等待恢复后送达}}",

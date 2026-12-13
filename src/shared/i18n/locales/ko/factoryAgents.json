@@ -12,7 +12,7 @@
     "readBy": "{agent}이(가) 읽음",
     "woke": "{agent}을(를) 깨움",
     "asked": "{sender}이(가) {receiver}에게 질문함",
-    "wakeDetail": "이 메시지가 {agent}을(를) 깨웠고 에이전트가 채팅에서 답했습니다.",
+    "wakeDetail": "이 메시지가 {agent}을(를) 깨웠습니다.",
     "openChat": "{agent}의 채팅 열기",
     "openTerminal": "{agent}의 터미널 열기",
     "stopped": "{count, plural, other {다시 시작할 때까지 메시지 #개 보류}}",

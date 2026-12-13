@@ -12,7 +12,7 @@
     "readBy": "{agent} が既読",
     "woke": "{agent} を起動",
     "asked": "{sender} から {receiver} への質問",
-    "wakeDetail": "このメッセージで {agent} が起動し、チャットで応答しました。",
+    "wakeDetail": "このメッセージで {agent} が起動しました。",
     "openChat": "{agent} のチャットを開く",
     "openTerminal": "{agent} のターミナルを開く",
     "stopped": "{count, plural, other {再開まで # 件保留中}}",

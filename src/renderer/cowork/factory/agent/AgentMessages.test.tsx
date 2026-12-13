@@ -33,7 +33,7 @@ describe('the Messages tab', () => {
     expect(await screen.findByRole('button', { name: /To Review.*The plan.*read by Review/ })).toHaveAttribute('aria-pressed', 'true');
     await userEvent.click(screen.getByRole('button', { name: /From Review.*Retry limit.*woke Build/ }));
     expect(screen.getByText(message.body)).toBeVisible();
-    expect(screen.getByText('This message woke Build, and Build answered it in its chat.')).toBeVisible();
+    expect(screen.getByText('This message woke Build.')).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Open Build’s chat' }));
     expect(props.openConversation).toHaveBeenCalledOnce();
     expect(read).toHaveBeenCalledExactlyOnceWith('/factory/sessions/build/messages', expect.any(AbortSignal));
