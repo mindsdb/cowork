@@ -285,12 +285,13 @@ test.describe('the side bar rows', () => {
   });
 });
 
-/* A Claude Code agent's own plan on the hosted agent's visual fixture
-   (agent.html), at 850px tall, about what a 1440 by 900 screen leaves the
-   window: the plan box is the card's only scroller, the frame around it draws
-   the focus ring its fade would clip, and on the agent's page the plan waits
-   as one row whose Details holds the plan. */
-test.describe("a Claude Code agent's own plan", () => {
+/* A Claude Code agent's own plan and question on the hosted agent's visual
+   fixture (agent.html), at 850px tall, about what a 1440 by 900 screen leaves
+   the window: the plan box is the card's only scroller, the frame around it
+   draws the focus ring its fade would clip, on the agent's page the plan
+   waits as one row whose Details holds the plan, and a question's Your
+   answer is the plan input's box. */
+test.describe("a Claude Code agent's own plan and question", () => {
   const LONG_PLAN = '6 · Coordinator panel: a long plan';
 
   async function openAgent(page: Page, query: string) {
@@ -395,6 +396,60 @@ test.describe("a Claude Code agent's own plan", () => {
     await expect(details.getByText('Effort for the build: Xhigh')).toBeVisible();
     await expect(details.getByRole('textbox', { name: 'Add your input (optional)' })).toBeVisible();
     for (const name of ['Keep planning', 'Approve plan']) await expect(details.getByRole('button', { name })).toBeInViewport({ ratio: 1 });
+  });
+
+  /* MarkdownContent gives a ## heading a 1.3 line, so Details sets each
+     heading on the text's own line. */
+  test("Details sets the plan's headings on its text's line", async ({ page }) => {
+    await openAgent(page, '?case=plan');
+    await page.getByRole('group', { name: 'Plan Build’s plan is ready' }).getByRole('button', { name: 'Details' }).click();
+    const text = page.getByRole('dialog', { name: 'Build · Plan' }).locator('.factory-ask-details__text');
+    const body = await style(text.getByText(/^The sync job fails the whole run/), 'line-height');
+    expect(parseFloat(body)).toBeCloseTo(13.5 * 1.55, 1);
+    await expect(text.getByRole('heading').first()).toHaveText('Retry the sync job on network errors');
+    for (const heading of await text.getByRole('heading').all()) expect(await style(heading, 'line-height')).toBe(body);
+  });
+
+  /* A question's Your answer takes the box of the plan's input
+     (R7-Asks-v3): 9px corners, no grip, 13.5px type, the strong border and
+     8 by 12 padding, under the board's 12px label on an 18px line, in a
+     lone question's Details and in a set's. */
+  test("every Your answer box in a question's Details is the plan input's box", async ({ page }) => {
+    const BOX = ['border-radius', 'resize', 'font-size', 'border-color', 'padding'];
+    const boxOf = (input: Locator) => input.evaluate((element, names) => {
+      const computed = getComputedStyle(element);
+      return Object.fromEntries(names.map(name => [name, computed.getPropertyValue(name)]));
+    }, BOX);
+    /* Opens a frame's row's Details, with neither the pointer nor the focus on a box. */
+    const details = async (frame: string, name: string) => {
+      await page.locator(`[data-state="${frame}"] .factory-ask-row`).getByRole('button', { name: 'Details', exact: true }).click();
+      const dialog = page.getByRole('dialog', { name });
+      await expect(dialog).toBeVisible();
+      await page.mouse.move(0, 0);
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      return dialog;
+    };
+    await openAgent(page, '?case=plan-cards');
+    const plan = await boxOf((await details('1 · Agent page: the plan as its row', 'Build · Plan'))
+      .getByRole('textbox', { name: 'Add your input (optional)' }));
+    expect(plan).toMatchObject({ 'border-radius': '9px', resize: 'none', 'font-size': '13.5px', padding: '8px 12px' });
+    await page.keyboard.press('Escape');
+    const labels: Record<string, string>[] = [];
+    for (const [frame, count] of [['10 · A question: one click answers', 1], ['11 · Two questions: Answer opens Details', 2]] as const) {
+      const answers = (await details(frame, 'Build · Question')).getByRole('textbox', { name: 'Your answer' });
+      await expect(answers).toHaveCount(count);
+      for (const answer of await answers.all()) {
+        expect.soft(await boxOf(answer), frame).toEqual(plan);
+        labels.push(await answer.evaluate(element => {
+          const computed = getComputedStyle(element.closest('label')!);
+          return { 'font-size': computed.fontSize, 'line-height': computed.lineHeight, color: computed.color };
+        }));
+      }
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    }
+    expect(labels[0]).toMatchObject({ 'font-size': '12px', 'line-height': '18px' });
+    for (const label of labels) expect.soft(label).toEqual(labels[0]);
   });
 
   test('the plan cards and rows have no accessibility violations', async ({ page }) => {

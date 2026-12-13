@@ -877,9 +877,9 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
                         if (sendsOnPick) void send({ answers: [selected] });
                       }}><OptionText id={optionId} option={option} /></Button>;
                   })}</div>}
-                  {takesTypedAnswer(question) && <label>{t('asks.yourAnswer')}
-                    <textarea rows={2} value={reply.text ?? ''} onChange={event =>
-                      setReply({ index, values: [], text: event.target.value })} />
+                  {takesTypedAnswer(question) && <label className="factory-ask__answer-label">{t('asks.yourAnswer')}
+                    <Textarea className="factory-ask__answer-input text-sm" rows={2} value={reply.text ?? ''}
+                      onChange={text => setReply({ index, values: [], text })} />
                   </label>}
                 </fieldset>;
               }
@@ -904,10 +904,10 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
                     <OptionText id={optionId} option={option} />
                   </label>;
                 })}
-                {takesTypedAnswer(question) && <label className="code-question__custom">
+                {takesTypedAnswer(question) && <label className="factory-ask__answer-label">
                   <span>{t('asks.yourAnswer')}</span>
-                  <textarea className="field-textarea min-h-[64px] text-sm" value={reply.text ?? ''}
-                    onChange={event => setReply({ index, values: [], text: event.target.value })} />
+                  <Textarea className="factory-ask__answer-input text-sm" rows={2} value={reply.text ?? ''}
+                    onChange={text => setReply({ index, values: [], text })} />
                 </label>}
               </fieldset>;
             })}

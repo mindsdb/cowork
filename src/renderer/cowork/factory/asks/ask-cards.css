@@ -151,20 +151,11 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
 .factory-ask__option { display: grid; justify-items: start; gap: 2px; min-width: 0; text-align: start; }
 .factory-ask__choices .factory-ask__option { padding: 4px 0; }
 .factory-ask .factory-ask__option small { margin: 0; color: var(--ink-2); font-size: 12px; font-weight: 400; line-height: 1.35; }
-.factory-ask__question label { display: grid; gap: 4px; color: var(--ink-2); font-size: 12px; }
-.factory-ask__question textarea {
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 38px;
-  padding: 6px 8px;
-  resize: vertical;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--r-md);
-  background: var(--surface-0);
-  color: var(--ink);
-  font: 400 13px/1.4 var(--font-sans);
-}
-.factory-ask__question textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* A question's Your answer, alone or in a set: R7-Asks-v3's 12px label over
+   the plan input's box. A set's options keep their own margins, so its
+   answer keeps the lone question's 10px gap above. */
+.factory-ask .factory-ask__answer-label { display: grid; gap: 4px; color: var(--ink-2); font-size: 12px; line-height: 1.5; }
+.factory-ask .code-question .factory-ask__answer-label { margin-top: 10px; }
 /* D-Expiry's closed row: a fainter frame sets it apart from an open card,
    and its text and button keep full strength. Dimming the whole row would
    drop its 12px --ink-3 line below WCAG AA contrast in both themes. */
@@ -285,14 +276,15 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
 /* The mask clips the box's own outline, so the frame around it draws the
    focus ring of a box the keyboard focused to scroll. */
 .factory-ask__plan-frame:has(> .factory-ask__plan:focus-visible) {
-  border-radius: var(--r-md);
+  border-radius: var(--r);
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 .factory-ask__plan:focus-visible { outline: none; }
 .factory-ask__effort { color: var(--ink-2); font-size: 13px; line-height: 1.5; }
-/* R7-Agent's input: one line, 38px tall, a 9px corner, on the page's own fill. */
-.factory-ask .factory-ask__plan-input {
+/* R7-Agent's input: one line, 38px tall, a 9px corner, on the page's own
+   fill. A question's Your answer takes the same box (R7-Asks-v3). */
+.factory-ask :is(.factory-ask__plan-input, .factory-ask__answer-input) {
   min-height: 38px;
   padding: 8px 12px;
   border-color: var(--border-strong);
@@ -301,7 +293,7 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
   font: 400 13.5px/1.5 var(--font-sans);
   resize: none;
 }
-.factory-ask .factory-ask__plan-input::placeholder { color: var(--ink-3); }
+.factory-ask :is(.factory-ask__plan-input, .factory-ask__answer-input)::placeholder { color: var(--ink-3); }
 .factory-ask__keys { margin: 0; padding: 0 14px 12px; color: var(--ink-3); font-size: 11.5px; line-height: 1.5; }
 .factory-ask__untyped { display: grid; gap: 6px; min-width: 0; }
 .factory-ask__untyped textarea { min-height: 38px; }
@@ -466,7 +458,9 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 .factory-ask-details__panel::-webkit-scrollbar-thumb { background: var(--ink-4); border-radius: 4px; }
 /* The hand-off as Markdown: headings, numbered and bulleted lists, code and links. */
 .factory-ask-details__text { color: var(--ink-2); font-size: 13.5px; line-height: 1.55; }
-.factory-ask-details__text :is(h1, h2, h3, h4, h5, h6) { margin: 10px 0 3px; color: var(--ink); font-size: 13.5px; font-weight: 600; }
+/* MarkdownContent gives a ## heading .s-h3's 1.3 line, so each heading
+   takes the text's own line. */
+.factory-ask-details__text :is(h1, h2, h3, h4, h5, h6) { margin: 10px 0 3px; color: var(--ink); font-size: 13.5px; font-weight: 600; line-height: inherit; }
 .factory-ask-details__text :is(h1, h2, h3, h4, h5, h6):first-child { margin-top: 0; }
 /* MarkdownContent sets .text-body's 14 px on its wrapper and on each
    paragraph and item. */
