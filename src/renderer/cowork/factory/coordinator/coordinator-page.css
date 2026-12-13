@@ -40,6 +40,9 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.factory-coordinator-page__state[data-group="needs_you"] {
+  color: var(--warning-text);
+}
 .factory-coordinator-page__state {
   display: inline-flex;
   flex: none;
@@ -72,14 +75,14 @@
   width: 28px;
   height: 28px;
   padding: 0;
-  border: 0;
+  border: 1px solid var(--line);
   border-radius: 7px;
   background: none;
   color: var(--ink-3);
   cursor: pointer;
 }
+/* R6-Coordinator-Load draws the toggle as an outlined box with no fill. */
 .factory-coordinator-page__toggle[aria-pressed="true"] {
-  background: var(--surface-3);
   color: var(--ink);
 }
 .factory-coordinator-page__toggle:focus-visible {
@@ -118,6 +121,28 @@
   color: var(--ink);
   font-size: 13px;
   font-weight: 600;
+}
+.factory-card__title button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.factory-card__title button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.factory-card__chevron {
+  color: var(--ink-3);
+  transition: transform 120ms ease;
+}
+.factory-card__title button[aria-expanded="false"] .factory-card__chevron {
+  transform: rotate(-90deg);
 }
 .factory-properties {
   display: grid;

@@ -119815,74 +119815,6 @@
       "text": "6269090d0278"
     }
   },
-  "factory:coordinatorPage.load.allWaiting": {
-    "de": {
-      "from": "a8d1650eaf2c",
-      "text": "1eebabf1c234"
-    },
-    "es": {
-      "from": "a8d1650eaf2c",
-      "text": "84bcdba7584c"
-    },
-    "fr": {
-      "from": "a8d1650eaf2c",
-      "text": "c0cbf6a75a9e"
-    },
-    "it": {
-      "from": "a8d1650eaf2c",
-      "text": "48d5324cd13c"
-    },
-    "ja": {
-      "from": "a8d1650eaf2c",
-      "text": "fa3a45b2550a"
-    },
-    "ko": {
-      "from": "a8d1650eaf2c",
-      "text": "61d1b2b256a5"
-    },
-    "pt-BR": {
-      "from": "a8d1650eaf2c",
-      "text": "d76ae43f6016"
-    },
-    "zh-CN": {
-      "from": "a8d1650eaf2c",
-      "text": "f424433d69cc"
-    }
-  },
-  "factory:coordinatorPage.load.bothWaiting": {
-    "de": {
-      "from": "a60950cc2bd4",
-      "text": "481d861be005"
-    },
-    "es": {
-      "from": "a60950cc2bd4",
-      "text": "8cc2eb032144"
-    },
-    "fr": {
-      "from": "a60950cc2bd4",
-      "text": "eec769ea0489"
-    },
-    "it": {
-      "from": "a60950cc2bd4",
-      "text": "46102f3ad1d6"
-    },
-    "ja": {
-      "from": "a60950cc2bd4",
-      "text": "6c82d6aa915f"
-    },
-    "ko": {
-      "from": "a60950cc2bd4",
-      "text": "f29d19f3009f"
-    },
-    "pt-BR": {
-      "from": "a60950cc2bd4",
-      "text": "79b52bc24d62"
-    },
-    "zh-CN": {
-      "from": "a60950cc2bd4",
-      "text": "f7b5cd3219a5"
-    }
-  },
   "factory:coordinatorPage.load.headline": {
     "de": {
       "from": "8b84440aa5eb",
@@ -119985,40 +119917,6 @@
       "text": "6abb4c8cd184"
     }
   },
-  "factory:coordinatorPage.load.oneWaiting": {
-    "de": {
-      "from": "d82d9773c4b8",
-      "text": "5f4ed4fdaf8a"
-    },
-    "es": {
-      "from": "d82d9773c4b8",
-      "text": "92e294a61925"
-    },
-    "fr": {
-      "from": "d82d9773c4b8",
-      "text": "82a8c8a73add"
-    },
-    "it": {
-      "from": "d82d9773c4b8",
-      "text": "815885f08d05"
-    },
-    "ja": {
-      "from": "d82d9773c4b8",
-      "text": "2920510d10ba"
-    },
-    "ko": {
-      "from": "d82d9773c4b8",
-      "text": "f1e0ca980a25"
-    },
-    "pt-BR": {
-      "from": "d82d9773c4b8",
-      "text": "86081d2a1d7c"
-    },
-    "zh-CN": {
-      "from": "d82d9773c4b8",
-      "text": "1b93235761e1"
-    }
-  },
   "factory:coordinatorPage.load.openHarness": {
     "de": {
       "from": "31a00b7f8c85",
@@ -120055,70 +119953,36 @@
   },
   "factory:coordinatorPage.load.running": {
     "de": {
-      "from": "759e5538d8b5",
-      "text": "b0e629f00136"
+      "from": "933b2134003b",
+      "text": "a5a6bfbdba48"
     },
     "es": {
-      "from": "759e5538d8b5",
-      "text": "cf98a669a59c"
+      "from": "933b2134003b",
+      "text": "7089dadbdfbd"
     },
     "fr": {
-      "from": "759e5538d8b5",
-      "text": "a6a5fba4f117"
+      "from": "933b2134003b",
+      "text": "607dbc56ba9f"
     },
     "it": {
-      "from": "759e5538d8b5",
-      "text": "b6857bbbb784"
+      "from": "933b2134003b",
+      "text": "3c1487478d43"
     },
     "ja": {
-      "from": "759e5538d8b5",
-      "text": "d1cf357be2c7"
+      "from": "933b2134003b",
+      "text": "d26f71b4bd5c"
     },
     "ko": {
-      "from": "759e5538d8b5",
-      "text": "7e4d68609703"
+      "from": "933b2134003b",
+      "text": "a5b2eb4f349a"
     },
     "pt-BR": {
-      "from": "759e5538d8b5",
-      "text": "d44b6413b963"
+      "from": "933b2134003b",
+      "text": "bd29cd8976d8"
     },
     "zh-CN": {
-      "from": "759e5538d8b5",
-      "text": "0f33e212085f"
-    }
-  },
-  "factory:coordinatorPage.load.someWaiting": {
-    "de": {
-      "from": "b3575c41fbda",
-      "text": "86cd3a6905ee"
-    },
-    "es": {
-      "from": "b3575c41fbda",
-      "text": "0d6048d195fe"
-    },
-    "fr": {
-      "from": "b3575c41fbda",
-      "text": "cc2437ac4305"
-    },
-    "it": {
-      "from": "b3575c41fbda",
-      "text": "84b4c1302842"
-    },
-    "ja": {
-      "from": "b3575c41fbda",
-      "text": "759c28926f51"
-    },
-    "ko": {
-      "from": "b3575c41fbda",
-      "text": "77e698c5d77a"
-    },
-    "pt-BR": {
-      "from": "b3575c41fbda",
-      "text": "44efd39346f2"
-    },
-    "zh-CN": {
-      "from": "b3575c41fbda",
-      "text": "13d5a43bd0ff"
+      "from": "933b2134003b",
+      "text": "1c1e85cdbbd3"
     }
   },
   "factory:coordinatorPage.load.title": {
@@ -120187,6 +120051,176 @@
     "zh-CN": {
       "from": "bf8576d38fbc",
       "text": "cee4ece6035b"
+    }
+  },
+  "factory:coordinatorPage.load.waitingAll": {
+    "de": {
+      "from": "0d9439062bbb",
+      "text": "6be656812db4"
+    },
+    "es": {
+      "from": "0d9439062bbb",
+      "text": "5896d7577862"
+    },
+    "fr": {
+      "from": "0d9439062bbb",
+      "text": "c9427dc6d9b1"
+    },
+    "it": {
+      "from": "0d9439062bbb",
+      "text": "aed605b18b51"
+    },
+    "ja": {
+      "from": "0d9439062bbb",
+      "text": "3abe6f097ac9"
+    },
+    "ko": {
+      "from": "0d9439062bbb",
+      "text": "39397344926b"
+    },
+    "pt-BR": {
+      "from": "0d9439062bbb",
+      "text": "9a8a4fbf64ee"
+    },
+    "zh-CN": {
+      "from": "0d9439062bbb",
+      "text": "55af3d1a0f35"
+    }
+  },
+  "factory:coordinatorPage.load.waitingBoth": {
+    "de": {
+      "from": "d325a924932c",
+      "text": "069d9b5d1fe4"
+    },
+    "es": {
+      "from": "d325a924932c",
+      "text": "73d0e06c7b77"
+    },
+    "fr": {
+      "from": "d325a924932c",
+      "text": "84a11183514b"
+    },
+    "it": {
+      "from": "d325a924932c",
+      "text": "e6fe2ba89c14"
+    },
+    "ja": {
+      "from": "d325a924932c",
+      "text": "05a9ab5dcd11"
+    },
+    "ko": {
+      "from": "d325a924932c",
+      "text": "4df64bd49596"
+    },
+    "pt-BR": {
+      "from": "d325a924932c",
+      "text": "19c04848b498"
+    },
+    "zh-CN": {
+      "from": "d325a924932c",
+      "text": "55af3d1a0f35"
+    }
+  },
+  "factory:coordinatorPage.load.waitingOne": {
+    "de": {
+      "from": "40fd9e27fced",
+      "text": "81c9ea2fab57"
+    },
+    "es": {
+      "from": "40fd9e27fced",
+      "text": "36fd0fcbc52b"
+    },
+    "fr": {
+      "from": "40fd9e27fced",
+      "text": "ec8063ae6ca0"
+    },
+    "it": {
+      "from": "40fd9e27fced",
+      "text": "d9835eb889e2"
+    },
+    "ja": {
+      "from": "40fd9e27fced",
+      "text": "2a29b45b42e9"
+    },
+    "ko": {
+      "from": "40fd9e27fced",
+      "text": "30bfbea47d75"
+    },
+    "pt-BR": {
+      "from": "40fd9e27fced",
+      "text": "9f3ba2141ad5"
+    },
+    "zh-CN": {
+      "from": "40fd9e27fced",
+      "text": "fa9bcca3aa93"
+    }
+  },
+  "factory:coordinatorPage.load.waitingSome": {
+    "de": {
+      "from": "4f2a75872101",
+      "text": "c8078ada8d04"
+    },
+    "es": {
+      "from": "4f2a75872101",
+      "text": "8138fd87c832"
+    },
+    "fr": {
+      "from": "4f2a75872101",
+      "text": "679a63cbb4ec"
+    },
+    "it": {
+      "from": "4f2a75872101",
+      "text": "3337bd883c1a"
+    },
+    "ja": {
+      "from": "4f2a75872101",
+      "text": "5fa431d3316f"
+    },
+    "ko": {
+      "from": "4f2a75872101",
+      "text": "6b1f172d9786"
+    },
+    "pt-BR": {
+      "from": "4f2a75872101",
+      "text": "ea6dd26b680f"
+    },
+    "zh-CN": {
+      "from": "4f2a75872101",
+      "text": "712163126eb9"
+    }
+  },
+  "factory:coordinatorPage.load.withWaiting": {
+    "de": {
+      "from": "07da9810d244",
+      "text": "07da9810d244"
+    },
+    "es": {
+      "from": "07da9810d244",
+      "text": "07da9810d244"
+    },
+    "fr": {
+      "from": "07da9810d244",
+      "text": "07da9810d244"
+    },
+    "it": {
+      "from": "07da9810d244",
+      "text": "07da9810d244"
+    },
+    "ja": {
+      "from": "07da9810d244",
+      "text": "5308424eaf58"
+    },
+    "ko": {
+      "from": "07da9810d244",
+      "text": "07da9810d244"
+    },
+    "pt-BR": {
+      "from": "07da9810d244",
+      "text": "07da9810d244"
+    },
+    "zh-CN": {
+      "from": "07da9810d244",
+      "text": "5c8a88435442"
     }
   },
   "factory:coordinatorPage.properties.effort": {

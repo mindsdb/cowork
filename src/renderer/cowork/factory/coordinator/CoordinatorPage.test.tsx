@@ -62,7 +62,7 @@ describe("the coordinator's page", () => {
   it('names the coordinator, its project and its state once, with no effort chip in the title row', () => {
     page();
     const title = screen.getByRole('heading', { level: 1, name: 'Coordinator' }).parentElement!;
-    expect(title).toHaveTextContent(/^CoordinatorgeneralNeeds you$/);
+    expect(title).toHaveTextContent(/^CoordinatorThe general projectNeeds you$/);
     expect(within(title).getByRole('status')).toHaveTextContent('Needs you');
     expect(title.querySelector('.factory-dot')).toHaveAttribute('data-state', 'needs_you');
   });
@@ -154,15 +154,38 @@ describe('the Load card', () => {
     expect(screen.queryByText(/Memory pressure/)).toBeNull();
   });
 
-  it('words each harness line by how many of its agents wait on you', () => {
+  it('words each harness line by how many of its agents wait on you, in two parts', () => {
     const t = (key: string, vars?: Record<string, unknown>) => `${key.split('.').pop()}${vars ? JSON.stringify(vars) : ''}`;
     const line = (running: number, waiting: number) => harnessLine(t, { harness: 'claude_code', running, waiting });
-    expect(line(0, 0)).toBe('none');
-    expect(line(3, 0)).toBe('running{"count":3}');
-    expect(line(3, 1)).toBe('someWaiting{"count":3,"waiting":1}');
-    expect(line(1, 1)).toBe('oneWaiting');
-    expect(line(2, 2)).toBe('bothWaiting');
-    expect(line(3, 3)).toBe('allWaiting{"count":3}');
+    expect(line(0, 0)).toEqual({ running: 'none', waiting: null });
+    expect(line(3, 0)).toEqual({ running: 'running{"count":3}', waiting: null });
+    expect(line(3, 1)).toEqual({ running: 'running{"count":3}', waiting: 'waitingSome{"waiting":1}' });
+    expect(line(1, 1)).toEqual({ running: 'running{"count":1}', waiting: 'waitingOne' });
+    expect(line(2, 2)).toEqual({ running: 'running{"count":2}', waiting: 'waitingBoth' });
+    expect(line(3, 3)).toEqual({ running: 'running{"count":3}', waiting: 'waitingAll' });
+  });
+
+  it('draws only the waiting part of a harness line in the warning tone', () => {
+    page();
+    const waiting = screen.getByText('both waiting on you');
+    expect(waiting).toHaveClass('factory-load__needs-you');
+    expect(waiting.parentElement).toHaveTextContent(/^2 running, both waiting on you$/);
+    for (const running of screen.getAllByText('2 running')) expect(running).not.toHaveClass('factory-load__needs-you');
+  });
+
+  it('folds and unfolds each card from its heading', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    page();
+    const fold = screen.getByRole('button', { name: 'Load' });
+    expect(fold).toHaveAttribute('aria-expanded', 'true');
+    await user.click(fold);
+    expect(fold).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('4 agents running')).toBeNull();
+    expect(screen.getByRole('region', { name: 'Properties' })).toHaveTextContent('Open for');
+    await user.click(screen.getByRole('button', { name: 'Properties' }));
+    expect(screen.getByRole('region', { name: 'Properties' })).not.toHaveTextContent('Open for');
+    await user.click(fold);
+    expect(screen.getByText('4 agents running')).toBeVisible();
   });
 });
 

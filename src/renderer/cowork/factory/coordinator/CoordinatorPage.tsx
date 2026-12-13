@@ -21,7 +21,7 @@ import { agentDot } from '../agents/AgentRow';
 import { useFactoryMemorySample } from '../useFactoryMemorySample';
 import type { WorkspaceRoute } from '../workspace/workspaceModel';
 import { CoordinatorPanel, type CoordinatorPanelProps } from './CoordinatorPanel';
-import { LoadCard } from './LoadCard';
+import { FoldCard, LoadCard } from './LoadCard';
 import './coordinator-page.css';
 
 type Section = 'chat' | 'terminal';
@@ -76,8 +76,8 @@ export function CoordinatorPage({ route, projectId, projectName, inbox, active, 
     <div className="factory-coordinator-page__main">
       <header className="factory-coordinator-page__title">
         <h1>{t('workspace.coordinator')}</h1>
-        <span className="factory-coordinator-page__project" title={project}>{project}</span>
-        {coordinator && state && <span role="status" className="factory-coordinator-page__state">
+        <span className="factory-coordinator-page__project" title={project}>{agents('coordinator.project', { name: project })}</span>
+        {coordinator && state && <span role="status" className="factory-coordinator-page__state" data-group={coordinator.group}>
           <StateDot state={agentDot(coordinator)} />{state}
         </span>}
       </header>
@@ -102,8 +102,7 @@ export function CoordinatorPage({ route, projectId, projectName, inbox, active, 
     </div>
     {details && <aside className="factory-coordinator-page__details" aria-label={t('coordinatorPage.details')}>
       <LoadCard rows={rows} memory={memory} onOpenHarness={onOpenHarness} />
-      {coordinator && <section className="factory-card" aria-label={t('coordinatorPage.properties.title')}>
-        <h2 className="factory-card__title">{t('coordinatorPage.properties.title')}</h2>
+      {coordinator && <FoldCard title={t('coordinatorPage.properties.title')}>
         <dl className="factory-properties">
           <dt>{t('coordinatorPage.properties.project')}</dt><dd title={project}>{project}</dd>
           <dt>{t('coordinatorPage.properties.harness')}</dt><dd>{harnessModel(agents, coordinator, chat.models)}</dd>
@@ -112,7 +111,7 @@ export function CoordinatorPage({ route, projectId, projectName, inbox, active, 
           </>}
           {openFor && <><dt>{t('coordinatorPage.properties.openFor')}</dt><dd>{openFor}</dd></>}
         </dl>
-      </section>}
+      </FoldCard>}
     </aside>}
   </section>;
 }
