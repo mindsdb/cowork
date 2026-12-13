@@ -25,7 +25,7 @@
  * tone's box while it needs the user.
  */
 import { useId, type MouseEvent, type ReactNode, type Ref } from 'react';
-import { SquareTerminal } from 'lucide-react';
+import { Terminal } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { cn } from '../../lib/cn';
 import type { StatusTone } from '../../components/collection/StatusDot';
@@ -170,7 +170,7 @@ export function AgentRow({
   const time = rowTime(t, inbox, agent, now, i18n.language);
   const chips = [
     <NarrowDrops key="harness" step={3}>
-      <PropertyChip icon={SquareTerminal}>{harnessModel(t, agent, models)}</PropertyChip>
+      <PropertyChip icon={Terminal}>{harnessModel(t, agent, models)}</PropertyChip>
     </NarrowDrops>,
     <NarrowDrops key="effort" step={2}><EffortChip harness={agent.harness} level={agent.pick?.effort} /></NarrowDrops>,
     <NarrowDrops key="mode" step={1}>{agent.harness === 'codex_engine'
@@ -309,7 +309,7 @@ export function CoordinatorRow({ rowRef, agent, projectName, now, models, onOpen
       : <span data-item-activator tabIndex={-1}>{inbox('agents.coordinator')}</span>}
     context={project ? t('coordinator.project', { name: project }) : undefined}
     chips={[
-      <NarrowDrops key="harness" step={3}><PropertyChip icon={SquareTerminal}>{picks}</PropertyChip></NarrowDrops>,
+      <NarrowDrops key="harness" step={3}><PropertyChip icon={Terminal}>{picks}</PropertyChip></NarrowDrops>,
       <NarrowDrops key="effort" step={2}><EffortChip harness={agent.harness} level={agent.pick?.effort} /></NarrowDrops>,
     ]}
     due={<>
