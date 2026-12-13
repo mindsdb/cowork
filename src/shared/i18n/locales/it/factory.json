@@ -501,6 +501,7 @@
         "link": "Questa cartella è un collegamento. Scegli la cartella a cui punta.",
         "dataFolder": "Questa è la cartella dei dati di Cowork, una cartella al suo interno o una cartella che la contiene. Scegli una tua cartella.",
         "worktreesFolder": "Factory conserva i worktree in questa cartella, in una cartella al suo interno o in una cartella che la contiene. Scegli un’altra cartella.",
+        "memoryFolder": "La cartella della memoria di Claude Code è questa cartella, una cartella al suo interno o una cartella che la contiene, e gli agenti vi salvano file di memoria senza chiedere. Scegli un’altra cartella o cambia la cartella della memoria.",
         "projectFolder": "Gli agenti di {project} modificano i file in questa cartella senza chiedere. Scegli una cartella al di fuori della cartella di ogni progetto, delle cartelle che elenca e dei suoi repository senza remoto.",
         "inUse": "Un altro progetto, {project}, usa questa cartella, una cartella al suo interno o una cartella che la contiene. Scegli un’altra cartella.",
         "tooLarge": "Questa cartella contiene più di {limit, number} file Markdown. Scegli una cartella più piccola, come le note di un solo progetto.",
@@ -1274,7 +1275,8 @@
       "refused": {
         "invalid": "Scegli una cartella su questo computer.",
         "private": "Scegli una cartella al di fuori dei dati di Cowork.",
-        "overlapsCode": "Scegli una cartella al di fuori dei tuoi repository e delle impostazioni dei tuoi agenti, perché gli agenti vi salvano file di memoria senza chiedere."
+        "overlapsCode": "Scegli una cartella al di fuori dei tuoi repository e delle impostazioni dei tuoi agenti, perché gli agenti vi salvano file di memoria senza chiedere.",
+        "overlapsLibrary": "Scegli una cartella al di fuori della cartella della libreria di ogni progetto, perché Cowork elenca come pagine del progetto i file di memoria che gli agenti vi salvano."
       }
     },
     "dialog": {

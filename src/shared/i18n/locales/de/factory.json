@@ -501,6 +501,7 @@
         "link": "Dieser Ordner ist ein Link. Wählen Sie den Ordner, auf den er verweist.",
         "dataFolder": "Dies ist der Datenordner von Cowork, ein Ordner darin oder ein Ordner, der ihn enthält. Wählen Sie einen eigenen Ordner.",
         "worktreesFolder": "Factory speichert Worktrees in diesem Ordner, einem Ordner darin oder einem Ordner, der ihn enthält. Wählen Sie einen anderen Ordner.",
+        "memoryFolder": "Der Gedächtnisordner von Claude Code ist dieser Ordner, ein Ordner darin oder ein Ordner, der ihn enthält, und Agenten speichern dort Gedächtnisdateien, ohne zu fragen. Wählen Sie einen anderen Ordner oder ändern Sie den Gedächtnisordner.",
         "projectFolder": "Agenten in {project} bearbeiten die Dateien in diesem Ordner, ohne zu fragen. Wählen Sie einen Ordner außerhalb des eigenen Ordners jedes Projekts, der Ordner, die es aufführt, und seiner Repositorys ohne Remote.",
         "inUse": "Ein anderes Projekt, {project}, verwendet diesen Ordner, einen Ordner darin oder einen Ordner, der ihn enthält. Wählen Sie einen anderen Ordner.",
         "tooLarge": "Dieser Ordner enthält mehr als {limit, number} Markdown-Dateien. Wählen Sie einen kleineren Ordner, etwa die Notizen eines Projekts.",
@@ -1274,7 +1275,8 @@
       "refused": {
         "invalid": "Wählen Sie einen Ordner auf diesem Computer.",
         "private": "Wählen Sie einen Ordner außerhalb der Daten von Cowork.",
-        "overlapsCode": "Wählen Sie einen Ordner außerhalb Ihrer Repositorys und der Einstellungen Ihrer Agenten, denn Agenten speichern dort Gedächtnisdateien, ohne zu fragen."
+        "overlapsCode": "Wählen Sie einen Ordner außerhalb Ihrer Repositorys und der Einstellungen Ihrer Agenten, denn Agenten speichern dort Gedächtnisdateien, ohne zu fragen.",
+        "overlapsLibrary": "Wählen Sie einen Ordner außerhalb des Bibliotheksordners jedes Projekts, denn Cowork führt die Gedächtnisdateien, die Agenten dort speichern, als Seiten des Projekts auf."
       }
     },
     "dialog": {

@@ -1063,6 +1063,12 @@ export const LIBRARY_FOLDER_REFUSALS = [
      worktrees folder, or a root a worktree recorded. A folder named
      _cowork-factory, or one inside it, counts for any store. */
   'library_folder_worktrees_folder',
+  /* The picked folder is a Claude Code memory folder, is inside one, or
+     holds one: the default or any project's own. Claude Code writes any
+     Markdown file there without asking, and a listing would add those files
+     as pages every agent in the project reads. The memory folder's PUT
+     refuses the same overlap as memory_folder_overlaps_library. */
+  'library_folder_memory_folder',
 ] as const;
 export type LibraryFolderRefusal = (typeof LIBRARY_FOLDER_REFUSALS)[number];
 
@@ -2161,6 +2167,10 @@ export interface MemoryFolderWrite {
    holds Claude Code's config folder or its projects folder, or sits inside
    the config folder anywhere but strictly inside projects, where Claude Code
    keeps each repository's own auto memory.
+   memory_folder_overlaps_library: a folder that is, holds or sits inside
+   any Project's own Library folder, whose Markdown files every sidecar
+   start lists as pages every agent in the Project reads. A Library folder's
+   Save refuses the same overlap as library_folder_memory_folder.
    Claude Code writes any Markdown file under its memory folder with no
    permission ask, so such a folder would let an agent rewrite CLAUDE.md, a
    subagent, a Codex skill or a repository's docs unasked. The sidecar reads
@@ -2168,7 +2178,9 @@ export interface MemoryFolderWrite {
    login shell's, so desktop main also leaves a memory folder that reaches
    the tab's Claude Code or Codex config out of settings.json
    (memoryFolderReachesConfig() in src/main/factory/session-settings.ts). */
-export const MEMORY_FOLDER_REFUSALS = ['invalid_argument', 'memory_folder_private', 'memory_folder_overlaps_code'] as const;
+export const MEMORY_FOLDER_REFUSALS = [
+  'invalid_argument', 'memory_folder_private', 'memory_folder_overlaps_code', 'memory_folder_overlaps_library',
+] as const;
 export type MemoryFolderRefusal = typeof MEMORY_FOLDER_REFUSALS[number];
 /* One user default per family, in Settings' order (DefaultFamily in
    kind_pick_contract.py). `codex` is the Codex engine's line, which takes

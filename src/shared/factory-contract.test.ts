@@ -1154,11 +1154,14 @@ describe('the factory launch contract with the sidecar', () => {
     expect(STANDARD_SOURCES).toEqual(['imported', 'edited', 'outside']);
     expect(STANDARD_MAX_BYTES).toBe(48_000);
     expect(STANDARDS_FOLDER_UNUSABLE).toBe('standards_folder_unusable');
-    expect(MEMORY_FOLDER_REFUSALS).toEqual(['invalid_argument', 'memory_folder_private', 'memory_folder_overlaps_code']);
+    expect(MEMORY_FOLDER_REFUSALS).toEqual([
+      'invalid_argument', 'memory_folder_private', 'memory_folder_overlaps_code', 'memory_folder_overlaps_library',
+    ]);
     expectTypeOf<Standard['source']>().toEqualTypeOf<StandardSource | null>();
     expectTypeOf<Standard['unreadable_on_disk']>().toEqualTypeOf<boolean>();
     expectTypeOf<StandardTooLargeDetail>().toEqualTypeOf<{ readonly error: 'too_large'; readonly bytes: number; readonly limit: number }>();
-    expectTypeOf<MemoryFolderRefusal>().toEqualTypeOf<'invalid_argument' | 'memory_folder_private' | 'memory_folder_overlaps_code'>();
+    expectTypeOf<MemoryFolderRefusal>().toEqualTypeOf<
+      'invalid_argument' | 'memory_folder_private' | 'memory_folder_overlaps_code' | 'memory_folder_overlaps_library'>();
   });
 
   /* Settings' standards and memory folder: each body as the sidecar's own
@@ -2239,7 +2242,7 @@ describe('the Library folder contract with the sidecar', () => {
       'library_folder_not_found', 'library_folder_link', 'library_folder_data_folder', 'library_folder_project_folder',
       'library_folder_in_use', 'library_folder_too_large', 'library_folder_file_exists', 'library_folder_already_set',
       'library_folder_unreadable', 'library_folder_unwritable', 'library_folder_too_many_entries',
-      'library_folder_page_file_unkept', 'library_folder_worktrees_folder',
+      'library_folder_page_file_unkept', 'library_folder_worktrees_folder', 'library_folder_memory_folder',
     ]);
   });
 
@@ -2251,7 +2254,8 @@ describe('the Library folder contract with the sidecar', () => {
     expectTypeOf<Carrying<'path'>>().toEqualTypeOf<'library_folder_file_exists' | 'library_folder_page_file_unkept'>();
     expectTypeOf<Exclude<LibraryFolderRefusal, Carrying<'project_name'> | Carrying<'limit'> | Carrying<'path'>>>().toEqualTypeOf<
       'library_folder_not_found' | 'library_folder_link' | 'library_folder_data_folder' | 'library_folder_worktrees_folder'
-      | 'library_folder_already_set' | 'library_folder_unreadable' | 'library_folder_unwritable'>();
+      | 'library_folder_memory_folder' | 'library_folder_already_set' | 'library_folder_unreadable'
+      | 'library_folder_unwritable'>();
   });
 
   /* Checked by `npm run typecheck:test`; the assertions do nothing at run time. */
@@ -2278,6 +2282,7 @@ describe('the Library folder contract with the sidecar', () => {
     const refusals = [
       { error: 'library_folder_link' },
       { error: 'library_folder_worktrees_folder' },
+      { error: 'library_folder_memory_folder' },
       { error: 'library_folder_project_folder', project_name: 'notes' },
       { error: 'library_folder_in_use', project_name: 'auth' },
       { error: 'library_folder_too_large', limit: LIBRARY_FOLDER_FILE_LIMIT },

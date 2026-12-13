@@ -501,6 +501,7 @@
         "link": "This folder is a link. Pick the folder it points to.",
         "dataFolder": "This is Cowork’s data folder, a folder inside it, or a folder that holds it. Pick a folder of your own.",
         "worktreesFolder": "Factory keeps worktrees in this folder, a folder inside it, or a folder that holds it. Pick a different folder.",
+        "memoryFolder": "Claude Code’s memory folder is this folder, a folder inside it, or a folder that holds it, and agents save memory files there without asking. Pick a different folder, or change the memory folder.",
         "projectFolder": "Agents in {project} edit the files in this folder without asking. Pick a folder outside every project’s own folder, the folders it lists, and its repositories with no remote.",
         "inUse": "Another project, {project}, uses this folder, a folder inside it, or a folder that holds it. Pick a different folder.",
         "tooLarge": "This folder holds over {limit, number} Markdown files. Pick a smaller folder, such as one project’s notes.",
@@ -1274,7 +1275,8 @@
       "refused": {
         "invalid": "Pick a folder on this computer.",
         "private": "Pick a folder outside Cowork’s own data.",
-        "overlapsCode": "Pick a folder outside your repositories and your agents’ settings, since agents save memory files there without asking."
+        "overlapsCode": "Pick a folder outside your repositories and your agents’ settings, since agents save memory files there without asking.",
+        "overlapsLibrary": "Pick a folder outside each Project’s Library folder, since Cowork lists the memory files agents save there as the Project’s pages."
       }
     },
     "dialog": {

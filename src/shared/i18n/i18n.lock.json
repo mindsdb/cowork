@@ -132939,6 +132939,40 @@
       "text": "e6cb9051b08a"
     }
   },
+  "factory:projectSettings.libraryFolder.refusals.memoryFolder": {
+    "de": {
+      "from": "bb7f4a7ebcfd",
+      "text": "ad76c02275f1"
+    },
+    "es": {
+      "from": "bb7f4a7ebcfd",
+      "text": "c3c18874ae28"
+    },
+    "fr": {
+      "from": "bb7f4a7ebcfd",
+      "text": "e32dc3749533"
+    },
+    "it": {
+      "from": "bb7f4a7ebcfd",
+      "text": "bb2bcb03f724"
+    },
+    "ja": {
+      "from": "bb7f4a7ebcfd",
+      "text": "a5133c6ed6fb"
+    },
+    "ko": {
+      "from": "bb7f4a7ebcfd",
+      "text": "00ca9f499c72"
+    },
+    "pt-BR": {
+      "from": "bb7f4a7ebcfd",
+      "text": "de6b19916cfa"
+    },
+    "zh-CN": {
+      "from": "bb7f4a7ebcfd",
+      "text": "a5beea0c8b14"
+    }
+  },
   "factory:projectSettings.libraryFolder.refusals.notFound": {
     "de": {
       "from": "60bcc912a0cb",
@@ -138513,6 +138547,40 @@
     "zh-CN": {
       "from": "f3222bb3b8ed",
       "text": "74c8404fb378"
+    }
+  },
+  "factory:standards.folder.refused.overlapsLibrary": {
+    "de": {
+      "from": "fd82ec5c9f34",
+      "text": "dee8b9fc8c02"
+    },
+    "es": {
+      "from": "fd82ec5c9f34",
+      "text": "8dacffcd6587"
+    },
+    "fr": {
+      "from": "fd82ec5c9f34",
+      "text": "ac111b23e88a"
+    },
+    "it": {
+      "from": "fd82ec5c9f34",
+      "text": "50e6f8132df0"
+    },
+    "ja": {
+      "from": "fd82ec5c9f34",
+      "text": "22feda577a5f"
+    },
+    "ko": {
+      "from": "fd82ec5c9f34",
+      "text": "09f8b4bc1070"
+    },
+    "pt-BR": {
+      "from": "fd82ec5c9f34",
+      "text": "1c6fb115b993"
+    },
+    "zh-CN": {
+      "from": "fd82ec5c9f34",
+      "text": "090669770d14"
     }
   },
   "factory:standards.folder.refused.private": {

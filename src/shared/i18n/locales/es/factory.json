@@ -501,6 +501,7 @@
         "link": "Esta carpeta es un enlace. Elige la carpeta a la que apunta.",
         "dataFolder": "Esta es la carpeta de datos de Cowork, una carpeta dentro de ella o una carpeta que la contiene. Elige una carpeta propia.",
         "worktreesFolder": "Factory guarda árboles de trabajo en esta carpeta, en una carpeta dentro de ella o en una carpeta que la contiene. Elige otra carpeta.",
+        "memoryFolder": "La carpeta de memoria de Claude Code es esta carpeta, una carpeta dentro de ella o una carpeta que la contiene, y los agentes guardan allí archivos de memoria sin preguntar. Elige otra carpeta o cambia la carpeta de memoria.",
         "projectFolder": "Los agentes de {project} editan los archivos de esta carpeta sin preguntar. Elige una carpeta fuera de la carpeta propia de cualquier proyecto, de las carpetas que incluye y de sus repositorios sin remoto.",
         "inUse": "Otro proyecto, {project}, usa esta carpeta, una carpeta dentro de ella o una carpeta que la contiene. Elige otra carpeta.",
         "tooLarge": "Esta carpeta tiene más de {limit, number} archivos Markdown. Elige una carpeta más pequeña, como las notas de un proyecto.",
@@ -1274,7 +1275,8 @@
       "refused": {
         "invalid": "Elige una carpeta de esta computadora.",
         "private": "Elige una carpeta fuera de los datos de Cowork.",
-        "overlapsCode": "Elige una carpeta fuera de tus repositorios y de la configuración de tus agentes, ya que los agentes guardan allí archivos de memoria sin preguntar."
+        "overlapsCode": "Elige una carpeta fuera de tus repositorios y de la configuración de tus agentes, ya que los agentes guardan allí archivos de memoria sin preguntar.",
+        "overlapsLibrary": "Elige una carpeta fuera de la carpeta de la biblioteca de cada proyecto, ya que Cowork incluye como páginas del proyecto los archivos de memoria que los agentes guardan allí."
       }
     },
     "dialog": {

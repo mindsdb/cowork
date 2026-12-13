@@ -55,6 +55,8 @@ describe("the Library folder's answers", () => {
   it('reads each refusal with the extra its code carries', () => {
     expect(parseRefusal({ error: 'library_folder_link' })).toEqual({ error: 'library_folder_link' });
     expect(parseRefusal({ error: 'library_folder_worktrees_folder' })).toEqual({ error: 'library_folder_worktrees_folder' });
+    expect(parseRefusal({ error: 'library_folder_memory_folder', project_name: 'auth' }))
+      .toEqual({ error: 'library_folder_memory_folder' });
     expect(parseRefusal({ error: 'library_folder_in_use', project_name: 'auth', other: 1 }))
       .toEqual({ error: 'library_folder_in_use', project_name: 'auth' });
     expect(parseRefusal({ error: 'library_folder_too_large', limit: 10_000 }))

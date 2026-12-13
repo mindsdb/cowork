@@ -501,6 +501,7 @@
         "link": "Ce dossier est un lien. Choisissez le dossier vers lequel il pointe.",
         "dataFolder": "Il s’agit du dossier de données de Cowork, d’un dossier qu’il contient ou d’un dossier qui le contient. Choisissez l’un de vos propres dossiers.",
         "worktreesFolder": "Factory conserve des arbres de travail dans ce dossier, dans un dossier qu’il contient ou dans un dossier qui le contient. Choisissez un autre dossier.",
+        "memoryFolder": "Le dossier de mémoire de Claude Code est ce dossier, un dossier qu’il contient ou un dossier qui le contient, et les agents y enregistrent des fichiers de mémoire sans demander. Choisissez un autre dossier ou modifiez le dossier de mémoire.",
         "projectFolder": "Les agents de {project} modifient les fichiers de ce dossier sans demander. Choisissez un dossier en dehors du dossier propre à chaque projet, des dossiers qu’il liste et de ses dépôts sans distant.",
         "inUse": "Un autre projet, {project}, utilise ce dossier, un dossier qu’il contient ou un dossier qui le contient. Choisissez un autre dossier.",
         "tooLarge": "Ce dossier contient plus de {limit, number} fichiers Markdown. Choisissez un dossier plus petit, comme les notes d’un seul projet.",
@@ -1274,7 +1275,8 @@
       "refused": {
         "invalid": "Choisissez un dossier sur cet ordinateur.",
         "private": "Choisissez un dossier en dehors des données de Cowork.",
-        "overlapsCode": "Choisissez un dossier en dehors de vos dépôts et des paramètres de vos agents, car les agents y enregistrent des fichiers de mémoire sans demander."
+        "overlapsCode": "Choisissez un dossier en dehors de vos dépôts et des paramètres de vos agents, car les agents y enregistrent des fichiers de mémoire sans demander.",
+        "overlapsLibrary": "Choisissez un dossier en dehors du dossier de la bibliothèque de chaque projet, car Cowork liste comme pages du projet les fichiers de mémoire que les agents y enregistrent."
       }
     },
     "dialog": {
