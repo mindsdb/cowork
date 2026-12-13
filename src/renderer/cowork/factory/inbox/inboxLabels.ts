@@ -33,13 +33,16 @@ export function hoursAndMinutes(t: Translate, seconds: number): string {
   return minutes % 60 === 0 ? t('time.hours', { count: hours }) : t('time.hoursMinutes', { hours, minutes: minutes % 60 });
 }
 
+/* The clock time alone, on the user's clock: "9:41 PM". */
+export function clockTime(at: string, locale: string): string {
+  return new Date(at).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
+}
+
 /* The time today, the weekday within the past week, else the date. */
 export function dayLabel(at: string, now: number, locale: string): string {
   const when = new Date(at);
   const today = new Date(now);
-  if (when.toDateString() === today.toDateString()) {
-    return when.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
-  }
+  if (when.toDateString() === today.toDateString()) return clockTime(at, locale);
   if (now - when.getTime() < 6 * DAY) return when.toLocaleDateString(locale, { weekday: 'short' });
   return when.toLocaleDateString(locale, { month: 'short', day: 'numeric' });
 }
@@ -95,26 +98,26 @@ export function barLabel(t: Translate, segments: readonly ProgressSegment[]): st
   return formatList(segments.map(segment => t('progress.segment.' + segment.state, { agent: t('agents.' + segment.agent) })));
 }
 
-/* The side bar row's time: "waiting 2 min", "running 31 min", "waiting in
-   its terminal 3 min", "Idle since Mon" or "added Mon". */
+/* The side bar row's time: "waiting 2 min" on an open ask, "waiting in its
+   terminal 3 min" on a wait in a terminal with no open ask, "running 31
+   min", "Idle since Mon" or "added Mon". */
 export function sideBarTime(t: Translate, entry: InboxEntry, now: number, locale: string): string | null {
   switch (entry.standing) {
-    case 'needs_you': return t('row.waiting', { time: duration(t, entry.since, now) });
-    case 'in_progress': return t(entry.waitsInTerminal ? 'row.waitingInTerminal' : 'row.running',
-      { time: duration(t, entry.since, now) });
+    case 'needs_you': return t(entry.asks.length ? 'row.waiting' : 'row.waitingInTerminal', { time: duration(t, entry.since, now) });
+    case 'in_progress': return t('row.running', { time: duration(t, entry.since, now) });
     case 'idle': return t('row.idleSince', { day: dayLabel(entry.since, now, locale) });
     case 'todos': return t('row.added', { day: dayLabel(entry.since, now, locale) });
     default: return null;
   }
 }
 
-/* The Work items row's state: "Needs you · 2 min", "In progress · 49 min",
-   "Idle since Mon", "added Mon", "Done", "Dropped" or "Combined". */
+/* The Work items row's state: "Needs you · 2 min", for an open ask or a wait
+   in a terminal alike, "In progress · 49 min", "Idle since Mon", "added
+   Mon", "Done", "Dropped" or "Combined". */
 export function stateLabel(t: Translate, entry: InboxEntry, now: number, locale: string): string {
   switch (entry.standing) {
     case 'needs_you': return t('state.needsYouFor', { time: duration(t, entry.since, now) });
-    case 'in_progress': return t(entry.waitsInTerminal ? 'state.inProgressWaitingFor' : 'state.inProgressFor',
-      { time: duration(t, entry.since, now) });
+    case 'in_progress': return t('state.inProgressFor', { time: duration(t, entry.since, now) });
     case 'idle': return t('row.idleSince', { day: dayLabel(entry.since, now, locale) });
     case 'todos': return t('row.added', { day: dayLabel(entry.since, now, locale) });
     default: return t('state.' + entry.standing);
@@ -163,7 +166,7 @@ export function pickParts({ harness, model, harnessName, effortName }: AgentPick
 
 /* "Build · Claude Code · Opus 5.5 · High · Working". The harness and the
    effort use the names Factory health and the model picker show; the model
-   reads as the Agents row names it. An Anton agent's line reads "answer-2 ·
+   reads as the Agents row names it. An Anton agent's line reads "answer-3f9a1c2e ·
    Anton · Sonnet 5.5 · Idle" (pickParts). */
 export function agentLine(t: Translate, agent: InboxAgent, models: readonly ModelPickerSource[] | undefined): string {
   const harness = agent.harness ? t('health.harness.' + agent.harness, { ns: 'factory', defaultValue: agent.harness }) : null;

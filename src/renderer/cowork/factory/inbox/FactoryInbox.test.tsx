@@ -14,10 +14,14 @@ import { onOpenFactoryAgentPage } from '../agent/agentPage';
 import { INBOX_FRAME_READ_MS } from '../asks/useFactoryAsks';
 import { LibraryPage, type OpenLibraryTab } from '../library/LibraryPage';
 import type { PageSummary } from '../library/pages';
+import { FactoryAskCards } from '../asks/FactoryAskCards';
+import type { AskProposal, FactoryAsk } from '../asks/types';
+import { factoryCountsOf } from '../workspace/counts';
+import agentWords from '../../../../shared/i18n/locales/en/factoryAgents.json';
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
 import { resetDismissedEnvLines } from './EnvNotice';
 import { FactoryInboxMain, InboxSidebarSection, useFactoryInbox, useIgnoredEnvLines, WorkItemOpenerProvider } from './FactoryInbox';
-import { agent, ask, fourGroups, minutesAgo, NOW, snapshot, workItem } from './inboxFixtures';
+import { agent, ask, fourGroups, minutesAgo, NOW, snapshot, trustAndPermission, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxSnapshot } from './inboxModel';
 import type { SideBarSelection } from './InboxSidebarSection';
 import { notificationOpensAgent } from './useFactoryInbox';
@@ -65,9 +69,9 @@ beforeEach(() => {
 });
 afterEach(() => { vi.restoreAllMocks(); vi.resetAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
-function Window({ onCapture, onOpen = () => {}, storeKey = 'account-1', projectName = id => id === 'p1' ? 'Engineering' : undefined,
+function Window({ onOpen = () => {}, storeKey = 'account-1', projectName = id => id === 'p1' ? 'Engineering' : undefined,
   inboxEnabled = true, showInbox = true, sidebar = true, visible = true, notificationsUnavailable, target, onOpenPage, models }: {
-  onCapture?: () => void; onOpen?: (next: Parameters<Parameters<typeof useFactoryInbox>[0]['onOpen']>[0]) => void; storeKey?: string; projectName?: (id: string) => string | undefined;
+  onOpen?: (next: Parameters<Parameters<typeof useFactoryInbox>[0]['onOpen']>[0]) => void; storeKey?: string; projectName?: (id: string) => string | undefined;
   inboxEnabled?: boolean; showInbox?: boolean; sidebar?: boolean; visible?: boolean;
   notificationsUnavailable?: boolean; target?: FactoryNotificationTarget; onOpenPage?: OpenLibraryTab;
   models?: ModelPickerSource[];
@@ -79,7 +83,7 @@ function Window({ onCapture, onOpen = () => {}, storeKey = 'account-1', projectN
       <button type="button" onClick={inbox.showList}>Inbox</button>
       {target && <button type="button" onClick={() => inbox.showNotification(target)}>Notification</button>}
       {sidebar && <InboxSidebarSection inbox={inbox} active visible={visible} envLines={lines}
-        notificationsUnavailable={notificationsUnavailable} onCapture={onCapture} />}
+        notificationsUnavailable={notificationsUnavailable} />}
     </nav>
     <main>{showInbox && <FactoryInboxMain inbox={inbox} storeKey={storeKey} projectName={projectName} onOpenPage={onOpenPage}
       models={models} />}</main>
@@ -120,7 +124,7 @@ async function frame(next: InboxSnapshot, kind = 'ask.opened', data: unknown = {
 
 describe('the side bar', () => {
   it.each(['Inbox', 'agent tab'])('keeps setup retry in the %s after the answered hand-off closes', async surface => {
-    const row = ask('offer', { kind: 'next_agent', work_item_id: 'wi_1', session_id: 'a1', opened_seq: 39,
+    const row = ask('offer', { kind: 'next_agent', work_item_id: workItemUuid(1), session_id: 'a1', opened_seq: 39,
       summary: 'Ready for Answer', handoff: { kind: 'next', flow_agent: 'start_work', report_written: true },
       proposal: { flow_agent: 'answer', harness: 'claude_code', launch_mode: 'own_login', model: null,
         effort: null, ultracode: false, start_line: 'Inspect parser.', repositories: [], proposed_by_session_id: null, proposed_by_name: null } });
@@ -133,7 +137,7 @@ describe('the side bar', () => {
       }
       return prior(url, init);
     });
-    const current = { sessionId: 'a1', name: 'start-work-1', workItemId: 'wi_1', flowAgent: 'start_work', cliVersion: '2.1.322',
+    const current = { sessionId: 'a1', name: 'start-work-1', workItemId: workItemUuid(1), flowAgent: 'start_work', cliVersion: '2.1.322',
       model: null, effort: null, ultracode: false, permissionMode: 'default', cwd: '/work', commit: null, running: true, exitCode: null };
     vi.spyOn(factoryLaunch, 'agents').mockResolvedValue([current]);
     vi.spyOn(factoryLaunch, 'supportsHostedClaude').mockReturnValue(true);
@@ -174,7 +178,7 @@ describe('the side bar', () => {
   });
 
   it('shows the same sign-off in the Inbox and work-item page, and one answer closes both', async () => {
-    const handoff = ask('signoff', { kind: 'sign_off', session_id: 'a1', work_item_id: 'wi_1', opened_seq: 39,
+    const handoff = ask('signoff', { kind: 'sign_off', session_id: 'a1', work_item_id: workItemUuid(1), opened_seq: 39,
       summary: 'Review the parser change.', handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true } });
     state.open_asks = [handoff];
     const calls = vi.mocked(authFetch);
@@ -253,7 +257,7 @@ describe('the side bar', () => {
     });
     state = snapshot({ open_asks: [question,
       ask('unrelated', { kind: 'question', project_id: 'other', summary: 'Library question' }),
-      { ...question, ask_id: 'item-question', opened_seq: 39, work_item_id: 'wi_1', summary: 'For the item' },
+      { ...question, ask_id: 'item-question', opened_seq: 39, work_item_id: workItemUuid(1), summary: 'For the item' },
     ], sessions: [agent('coordinator-1', null, { harness: 'codex_engine', flow_agent: 'coordinator' })] });
     const calls = vi.mocked(authFetch);
     const original = calls.getMockImplementation()!;
@@ -356,7 +360,7 @@ describe('the side bar', () => {
 
   it('recovers a question that expired before the first visit and drops it on account change', async () => {
     const expired = ask('ended', {
-      kind: 'question', harness: 'claude_code', session_id: 'a1', work_item_id: 'wi_1', state: 'expired',
+      kind: 'question', harness: 'claude_code', session_id: 'a1', work_item_id: workItemUuid(1), state: 'expired',
       summary: 'Which commit?', opened_seq: 20, source: 'mcp', expiry_effect: 'no_answer', expires_at: minutesAgo(12),
     });
     state.recent_expired_asks = [expired];
@@ -382,14 +386,14 @@ describe('the side bar', () => {
          recent_restarted_asks, as FactoryState in cowork-server's
          cowork/factory/schemas.py sends it. */
       const withdrawn = ask('anton-1', {
-        kind: 'question', harness: 'anton', source: 'anton_stream', session_id: 'a1', work_item_id: 'wi_1', opened_seq: 30,
+        kind: 'question', harness: 'anton', source: 'anton_stream', session_id: 'a1', work_item_id: workItemUuid(1), opened_seq: 30,
         conversation_id: 'a1', question_id: 'ask:1', summary: 'Which database?', expires_at: minutesAgo(1), expiry_effect: 'model_told',
         questions: [{ text: 'Which database?', multi_select: false, is_other: true,
           options: [{ label: 'Postgres', description: null, value: 'pg' }, { label: 'MySQL', description: null, value: 'my' }] }],
         state: 'withdrawn', withdrawal_reason: 'Cowork restarted', closed_at: minutesAgo(4),
       });
       state.open_asks = [];
-      state.sessions[0] = agent('a1', 'wi_1', { name: 'answer-1', flow_agent: 'answer', harness: 'anton', state: 'interrupted',
+      state.sessions[0] = agent('a1', workItemUuid(1), { name: 'answer-1', flow_agent: 'answer', harness: 'anton', state: 'interrupted',
         group: 'stopped', line_code: 'interrupted' });
       state.recent_restarted_asks = [withdrawn];
       vi.spyOn(factoryLaunch, 'agents').mockResolvedValue([]);
@@ -426,7 +430,7 @@ describe('the side bar', () => {
 
   it('answers the agent question from its Inbox row and reads only that ask’s conflict hunks', async () => {
     const question = ask('merge/12', {
-      kind: 'question', harness: 'claude_code', session_id: 'a1', work_item_id: 'wi_1', opened_seq: 40,
+      kind: 'question', harness: 'claude_code', session_id: 'a1', work_item_id: workItemUuid(1), opened_seq: 40,
       summary: 'Merge conflict', questions: [{ text: 'Which side wins?', multi_select: false, is_other: true,
         options: [{ label: 'part a', description: null }, { label: 'part b', description: null }] }],
       files: ['src/auth.ts'], expires_at: minutesAgo(-10), source: 'mcp', expiry_effect: 'no_answer',
@@ -466,7 +470,7 @@ describe('the side bar', () => {
     /* As cowork-server's anton_stream adapter opens it: the agent's
        session is its chat, and each option carries Anton's value. */
     const question = ask('anton-1', {
-      kind: 'question', harness: 'anton', source: 'anton_stream', session_id: 'a1', work_item_id: 'wi_1', opened_seq: 40,
+      kind: 'question', harness: 'anton', source: 'anton_stream', session_id: 'a1', work_item_id: workItemUuid(1), opened_seq: 40,
       conversation_id: 'a1', question_id: 'ask:1', summary: 'Which database?', expires_at: minutesAgo(-4), expiry_effect: 'model_told',
       questions: [{ text: 'Which database?', multi_select: false, is_other: true,
         options: [{ label: 'Postgres', description: null, value: 'pg' }, { label: 'MySQL', description: null, value: 'my' }] }],
@@ -519,7 +523,7 @@ describe('the side bar', () => {
     next.open_asks.push(ask('covered', { session_id: 'b1', opened_seq: 41 }));
     await frame(next);
     expect(await screen.findByText('1 new')).toBeInTheDocument();
-    const row = nav.querySelector<HTMLElement>('[data-needs-you-item="wi_2"]')!;
+    const row = nav.querySelector<HTMLElement>(`[data-needs-you-item="${workItemUuid(2)}"]`)!;
     vi.spyOn(row, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 50, 230, 30));
     fireEvent.scroll(window);
     expect(screen.getByText('1 new')).toBeInTheDocument();
@@ -611,27 +615,27 @@ describe('the side bar', () => {
 
   it.each(['claude_code', 'codex_engine'] as const)("opens a %s agent's ask notification where that agent answers", async harness => {
     state.sessions = state.sessions.map(row => row.session_id === 'b1' ? { ...row, harness } : row);
-    state.open_asks.push(ask('permission', { session_id: 'b1', opened_seq: 39, work_item_id: 'wi_2', summary: 'Run this check?' }));
-    const target = { kind: 'agent' as const, workItemId: 'wi_2', sessionId: 'b1', askId: 'permission', openedSeq: 39, storeEpoch: 1 };
+    state.open_asks.push(ask('permission', { session_id: 'b1', opened_seq: 39, work_item_id: workItemUuid(2), summary: 'Run this check?' }));
+    const target = { kind: 'agent' as const, workItemId: workItemUuid(2), sessionId: 'b1', askId: 'permission', openedSeq: 39, storeEpoch: 1 };
     const onOpen = vi.fn();
     render(<Window target={target} onOpen={onOpen} />);
     await openStream();
     fireEvent.click(screen.getByRole('button', { name: 'Notification' }));
     /* Claude Code opens the agent on its Terminal; the engine's ask stays on the work item's page. */
     if (harness === 'claude_code') {
-      expect(onOpen).toHaveBeenCalledExactlyOnceWith({ kind: 'agent', sessionId: 'b1', workItemId: 'wi_2', notification: target });
+      expect(onOpen).toHaveBeenCalledExactlyOnceWith({ kind: 'agent', sessionId: 'b1', workItemId: workItemUuid(2), notification: target });
       /* The Inbox's own view stays on its list. */
       expect(screen.getByRole('heading', { name: 'Work items' })).toBeVisible();
     } else {
-      expect(onOpen).toHaveBeenCalledExactlyOnceWith({ kind: 'item', id: 'wi_2', notification: target });
+      expect(onOpen).toHaveBeenCalledExactlyOnceWith({ kind: 'item', id: workItemUuid(2), notification: target });
       expect(await screen.findByRole('heading', { name: 'Run this check?' })).toBeVisible();
     }
   });
 
   describe("an agent ask notification's landing", () => {
-    const target = { kind: 'agent' as const, workItemId: 'wi_2', sessionId: 'b1', askId: 'clicked', openedSeq: 39, storeEpoch: 1 };
+    const target = { kind: 'agent' as const, workItemId: workItemUuid(2), sessionId: 'b1', askId: 'clicked', openedSeq: 39, storeEpoch: 1 };
     const clicked = (fields: Parameters<typeof ask>[1] = {}) =>
-      ask('clicked', { session_id: 'b1', work_item_id: 'wi_2', opened_seq: 39, storeEpoch: 1, ...fields });
+      ask('clicked', { session_id: 'b1', work_item_id: workItemUuid(2), opened_seq: 39, storeEpoch: 1, ...fields });
     const known = () => fourGroups();
 
     it("opens the agent for an ask its page shows, and the work item's page for any other", () => {
@@ -646,7 +650,7 @@ describe('the side bar', () => {
       codex.sessions = codex.sessions.map(row => row.session_id === 'b1' ? { ...row, harness: 'codex_tab' } : row);
       expect(notificationOpensAgent(target, codex, [clicked()])).toBe(false);
       const gone = known();
-      gone.work_items = gone.work_items.filter(item => item.id !== 'wi_2');
+      gone.work_items = gone.work_items.filter(item => item.id !== workItemUuid(2));
       expect(notificationOpensAgent(target, gone, [clicked()])).toBe(false);
     });
 
@@ -656,8 +660,8 @@ describe('the side bar', () => {
   });
 
   it('refreshes the shared Inbox and selected work-item ask with one read on focus', async () => {
-    state.open_asks.push(ask('permission', { opened_seq: 39, work_item_id: 'wi_2', summary: 'Run this check?' }));
-    const target = { kind: 'work-item' as const, workItemId: 'wi_2', askId: 'permission', openedSeq: 39, storeEpoch: 1 };
+    state.open_asks.push(ask('permission', { opened_seq: 39, work_item_id: workItemUuid(2), summary: 'Run this check?' }));
+    const target = { kind: 'work-item' as const, workItemId: workItemUuid(2), askId: 'permission', openedSeq: 39, storeEpoch: 1 };
     render(<Window target={target} />);
     await openStream();
     fireEvent.click(screen.getByRole('button', { name: 'Notification' }));
@@ -698,7 +702,7 @@ describe('the side bar', () => {
     const answered = fourGroups();
     answered.as_of_seq = 41;
     answered.open_asks = [];
-    answered.sessions[0] = agent('a1', 'wi_1', { state_since: minutesAgo(0) });
+    answered.sessions[0] = agent('a1', workItemUuid(1), { state_since: minutesAgo(0) });
     /* The sidecar moves A's changed seq to the answer. */
     answered.work_items[0] = { ...answered.work_items[0], changed_seq: 41 };
     const started = performance.now();
@@ -733,18 +737,21 @@ describe('the side bar', () => {
     expect(screen.queryByRole('list', { name: 'Needs you' })).toBeNull();
   });
 
-  it('shows "Capture a to-do (C)" disabled until Capture hooks in, and then opens it', async () => {
-    const { unmount } = render(<Window />);
-    const capture = await screen.findByRole('button', { name: 'Capture a to-do (C)' });
-    expect(capture).toBeDisabled();
-    fireEvent.click(capture);
-    unmount();
-    const onCapture = vi.fn();
-    render(<Window onCapture={onCapture} />);
-    const enabled = await screen.findByRole('button', { name: 'Capture a to-do (C)' });
-    expect(enabled).toBeEnabled();
-    await userEvent.click(enabled);
-    expect(onCapture).toHaveBeenCalledOnce();
+  it('counts the To-dos in their heading and offers no Capture button in the side bar', async () => {
+    render(<Window />);
+    const sidebar = within(screen.getByRole('navigation', { name: 'Test sidebar' }));
+    expect(await sidebar.findByRole('button', { name: /^To-dos\s*1$/ })).toBeVisible();
+    expect(rowTitles('To-dos')).toEqual([expect.stringContaining('D to-do')]);
+    expect(sidebar.queryByRole('button', { name: 'Capture a to-do (C)' })).toBeNull();
+  });
+
+  it('counts no To-dos in their heading while every work item stands elsewhere', async () => {
+    state = fourGroups();
+    state.work_items = state.work_items.filter(item => item.title !== 'D to-do');
+    render(<Window />);
+    const sidebar = within(screen.getByRole('navigation', { name: 'Test sidebar' }));
+    expect(await sidebar.findByRole('button', { name: /^To-dos\s*0$/ })).toBeVisible();
+    expect(sidebar.getByRole('button', { name: /^Needs you\s*1$/ })).toBeVisible();
   });
 
   it('holds the rows while the pointer is on the groups, counts the change, and applies it on click', async () => {
@@ -768,7 +775,7 @@ describe('the side bar', () => {
     const drop = vi.fn();
     state = snapshot({
       work_items: [workItem(9), workItem(12), workItem(14)],
-      sessions: [agent('start-9', 'wi_9'), agent('start-12', 'wi_12'), agent('start-14', 'wi_14')],
+      sessions: [agent('start-9', workItemUuid(9)), agent('start-12', workItemUuid(12)), agent('start-14', workItemUuid(14))],
     });
     render(<WorkItemActionsProvider value={{ drop }}><Window /></WorkItemActionsProvider>);
     const list = await screen.findByRole('list', { name: 'In progress' });
@@ -780,12 +787,12 @@ describe('the side bar', () => {
     expect(await screen.findByRole('button', { name: '1 update · show it' })).toBeVisible();
     expect(title).toHaveFocus();
     await userEvent.keyboard('x');
-    expect(drop).toHaveBeenCalledExactlyOnceWith(['wi_14']);
+    expect(drop).toHaveBeenCalledExactlyOnceWith([workItemUuid(14)]);
     await userEvent.click(screen.getByRole('button', { name: '1 update · show it' }));
-    expect(document.activeElement).toHaveAttribute('data-work-item-id', 'wi_14');
+    expect(document.activeElement).toHaveAttribute('data-work-item-id', workItemUuid(14));
     await userEvent.keyboard('x');
     expect(drop).toHaveBeenCalledTimes(2);
-    expect(drop).toHaveBeenLastCalledWith(['wi_14']);
+    expect(drop).toHaveBeenLastCalledWith([workItemUuid(14)]);
   });
 
   it('keeps the last list marked stale while the stream reconnects, then catches up from its cursor', async () => {
@@ -895,6 +902,135 @@ describe('the side bar', () => {
   });
 });
 
+describe('the Needs you line', () => {
+  /* A side bar row, and the line under its title. */
+  const sideBarRow = (id: string) => document.querySelector<HTMLElement>(`[data-factory-inbox-sidebar] [data-work-item-id="${id}"]`)!;
+  const waitLine = (id: string) => sideBarRow(id).querySelector<HTMLElement>('[data-wait-line]');
+  const codes = (element: Element) => Array.from(element.querySelectorAll('code'), code => code.textContent);
+
+  it('lists a trust wait above a newer ask, each with its own time, and the Work items list names both Needs you', async () => {
+    state = trustAndPermission();
+    render(<Window />);
+    await waitFor(() => expect(rowTitles('Needs you')).toEqual([expect.stringContaining('Work item 13'), expect.stringContaining('Work item 14')]));
+    expect(within(sideBarRow(workItemUuid(13))).getByText('waiting in its terminal 5 min')).toBeVisible();
+    expect(within(sideBarRow(workItemUuid(14))).getByText('waiting 2 min')).toBeVisible();
+    const state13 = screen.getByRole('main').querySelector(`[data-work-item-id="${workItemUuid(13)}"] .factory-work-state`);
+    expect(state13).toHaveTextContent(/^Needs you · 5 min$/);
+  });
+
+  it.each([
+    ['the trust prompt', 'waiting_on_trust', agentWords.line.waitingOnTrust],
+    ["the managed settings' approval", 'waiting_on_approval', agentWords.line.waitingOnApproval],
+  ] as const)('words a wait at %s as the Agents list does', async (_, line, words) => {
+    state = trustAndPermission();
+    state.sessions[0] = { ...state.sessions[0], state: line, line_code: line };
+    render(<Window />);
+    await waitFor(() => expect(waitLine(workItemUuid(13))?.textContent).toBe(words));
+  });
+
+  it("takes the time and place of an entry with an open ask and an older terminal wait from the wait, and its line from the ask", async () => {
+    state = trustAndPermission();
+    state.work_items[1] = workItem(14, { session_ids: ['build-14', 'trust-14'] });
+    state.sessions.push(agent('trust-14', workItemUuid(14), {
+      state: 'waiting_on_trust', group: 'needs_you', line_code: 'waiting_on_trust', state_since: minutesAgo(9),
+    }));
+    render(<Window />);
+    await waitFor(() => expect(rowTitles('Needs you')).toEqual([expect.stringContaining('Work item 14'), expect.stringContaining('Work item 13')]));
+    expect(waitLine(workItemUuid(14))?.textContent).toBe('Run git push --dry-run?');
+    expect(within(sideBarRow(workItemUuid(14))).getByText('waiting 9 min')).toBeVisible();
+  });
+
+  it("names the trust prompt of a row whose joined agent has waited longer on another work item's ask", async () => {
+    state = snapshot({
+      work_items: [workItem(12, { session_ids: [] }), workItem(13, { session_ids: ['build-13', 'review-12'] })],
+      sessions: [agent('build-13', workItemUuid(13), { state: 'waiting_on_trust', group: 'needs_you', line_code: 'waiting_on_trust', state_since: minutesAgo(3) }),
+        agent('review-12', workItemUuid(12), { name: 'Review', flow_agent: 'review', state: 'needs_you', group: 'needs_you', line_code: 'needs_you', state_since: minutesAgo(5) })],
+      open_asks: [ask('ask-12', { session_id: 'review-12', opened_at: minutesAgo(5), summary: 'Merge into 12?' })],
+    });
+    render(<Window />);
+    await waitFor(() => expect(waitLine(workItemUuid(13))?.textContent).toBe(agentWords.line.waitingOnTrust));
+    expect(within(sideBarRow(workItemUuid(13))).getByText('waiting in its terminal 5 min')).toBeVisible();
+    expect(waitLine(workItemUuid(12))?.textContent).toBe('Merge into 12?');
+  });
+
+  const proposal: AskProposal = {
+    flow_agent: 'review', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
+    start_line: 'Review work item 00000014.', repositories: [], proposed_by_session_id: null, proposed_by_name: null,
+  };
+  it.each<[string, Partial<FactoryAsk>, string, string[]]>([
+    ['a command permission', {}, 'Run git push --dry-run?', ['git push --dry-run']],
+    ['a file write', { summary: 'Write', grant: { type: 'file_write', command: null, paths: ['/repo/a.ts'], hosts: [], remember: null } },
+      'Write to /repo/a.ts?', ['/repo/a.ts']],
+    ['a next-agent ask', { kind: 'next_agent', opened_seq: 39, summary: 'Build is done.', grant: null,
+      handoff: { kind: 'next', flow_agent: 'build', report_written: true }, proposal }, 'Start Review?', []],
+    ['a question', { kind: 'question', source: 'mcp', expiry_effect: 'no_answer', summary: 'Which parser?', grant: null,
+      questions: [{ text: 'Which parser?', options: [{ label: 'peg', description: null }], multi_select: false, is_other: true }] },
+      'Which parser?', []],
+    ['a request to end an agent', { kind: 'session_close', summary: 'End build-14?', grant: null }, 'End Build?', []],
+  ])("reads the card's heading under the row for %s", async (_, fields, words, values) => {
+    state = trustAndPermission();
+    const open = { ...state.open_asks[0], ...fields };
+    state.open_asks = [open];
+    const sessions = state.sessions;
+    render(<Window showInbox={false} />);
+    const card = render(<FactoryAskCards asks={[open]} onAnswer={vi.fn()} onOpenTerminal={vi.fn()}
+      agentRow={id => sessions.find(a => a.session_id === id)} />).container;
+    const heading = card.querySelector('h3')!;
+    expect(heading.textContent).toBe(words);
+    expect(codes(heading)).toEqual(values);
+    await waitFor(() => expect(waitLine(workItemUuid(14))).not.toBeNull());
+    expect(waitLine(workItemUuid(14))!.textContent).toBe(heading.textContent);
+    expect(codes(waitLine(workItemUuid(14))!)).toEqual(codes(heading));
+    /* An ellipsis may cut the line, so its tooltip holds all of it. */
+    expect(waitLine(workItemUuid(14))!.title).toBe(heading.textContent);
+  });
+
+  it("shows the older of a work item's two open asks", async () => {
+    state = trustAndPermission();
+    state.open_asks.unshift(ask('ask-14-newer', { session_id: 'build-14', opened_at: minutesAgo(1), summary: 'Run the release check?' }));
+    render(<Window />);
+    await waitFor(() => expect(waitLine(workItemUuid(14))?.textContent).toBe('Run git push --dry-run?'));
+  });
+
+  it('shows no line under a row in In progress, Idle or To-dos', async () => {
+    /* Lines the Agents list words, so a row that showed any agent's line would fail. */
+    state = fourGroups();
+    state.sessions[1] = { ...state.sessions[1], state: 'starting', line_code: 'starting' };
+    state.sessions[2] = { ...state.sessions[2], line_code: 'trust_not_accepted' };
+    render(<Window />);
+    await waitFor(() => expect(waitLine(workItemUuid(1))?.textContent).toBe('Run npm test?'));
+    for (const name of ['In progress', 'Idle', 'To-dos']) expect(rowTitles(name)).toHaveLength(1);
+    for (const id of [workItemUuid(2), workItemUuid(3), workItemUuid(4)]) expect(waitLine(id)).toBeNull();
+  });
+
+  /* A stop the user asked for gives the waiting agent a stop line, which names no prompt in its terminal. */
+  it.each(['needs_you', 'stop_pending_ask'] as const)('lists the work item of an agent whose ask counts toward another work item with no line, waiting in its terminal (line %s)', async lineCode => {
+    state = snapshot({
+      work_items: [workItem(15, { session_ids: ['review-15'] }), workItem(16)],
+      sessions: [agent('review-15', workItemUuid(15), { state: 'needs_you', group: 'needs_you', line_code: lineCode, state_since: minutesAgo(4) })],
+      open_asks: [ask('ask-16', { session_id: 'review-15', work_item_id: workItemUuid(16), opened_at: minutesAgo(3), summary: 'Merge into 16?' })],
+    });
+    render(<Window />);
+    await waitFor(() => expect(rowTitles('Needs you')).toEqual([expect.stringContaining('Work item 15'), expect.stringContaining('Work item 16')]));
+    expect(waitLine(workItemUuid(15))).toBeNull();
+    expect(within(sideBarRow(workItemUuid(15))).getByText('waiting in its terminal 4 min')).toBeVisible();
+    expect(waitLine(workItemUuid(16))?.textContent).toBe('Merge into 16?');
+  });
+
+  it('counts only open asks on the Inbox and the switch while a trust wait adds a Needs you row', async () => {
+    state = trustAndPermission();
+    let openAsks: number | null | undefined;
+    function Counted() {
+      const inbox = useFactoryInbox({ enabled: true, storeKey: 'account-1', onOpen: () => {} });
+      useEffect(() => { openAsks = factoryCountsOf(inbox).openAsks; });
+      return <InboxSidebarSection inbox={inbox} active visible envLines={[]} />;
+    }
+    render(<Counted />);
+    await waitFor(() => expect(rowTitles('Needs you')).toHaveLength(2));
+    expect(openAsks).toBe(1);
+  });
+});
+
 describe('the .env notice', () => {
   it('names the ignored line once for a fixture body, with Why and Dismiss', async () => {
     envAnswer = () => json({ events: [ignoredLine] });
@@ -985,9 +1121,9 @@ describe('Work items and the work item page', () => {
     ['Deny', 'deny', 'Denied by you'],
   ])('answers %s on the work item and keeps the outcome after the ask leaves Needs you', async (label, decision, outcome) => {
     state.open_asks = [commandAsk(), ask('ask-b', {
-      work_item_id: 'wi_2', session_id: 'a1', harness: 'claude_code', summary: 'Another work item',
+      work_item_id: workItemUuid(2), session_id: 'a1', harness: 'claude_code', summary: 'Another work item',
     }), ask('wrong-project', {
-      project_id: 'other', work_item_id: 'wi_1', session_id: 'a1', harness: 'claude_code', summary: 'Another project',
+      project_id: 'other', work_item_id: workItemUuid(1), session_id: 'a1', harness: 'claude_code', summary: 'Another project',
     })];
     const fetch = vi.mocked(authFetch);
     const read = fetch.getMockImplementation()!;
@@ -1017,12 +1153,12 @@ describe('Work items and the work item page', () => {
 
   it('keeps the Start proposal, agent question and incoming Claude permission on the same work item', async () => {
     const proposal = ask('start-work', {
-      kind: 'next_agent', summary: 'Start the first agent', work_item_id: 'wi_1', opened_seq: 36,
+      kind: 'next_agent', summary: 'Start the first agent', work_item_id: workItemUuid(1), opened_seq: 36,
       proposal: { flow_agent: 'start_work', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
         start_line: 'Start the work.', proposed_by_session_id: null, proposed_by_name: null },
     });
     const question = ask('agent-question', {
-      kind: 'question', summary: 'Which task comes first?', work_item_id: 'wi_1', opened_seq: 35,
+      kind: 'question', summary: 'Which task comes first?', work_item_id: workItemUuid(1), opened_seq: 35,
       source: 'mcp', expiry_effect: 'no_answer', harness: 'claude_code', answerable_in: ['inbox'],
       questions: [{ text: 'Which task comes first?', options: [{ label: 'Run tests', description: null }], multi_select: false, is_other: true }],
     });
@@ -1075,11 +1211,11 @@ describe('Work items and the work item page', () => {
   it('opens the requesting agent’s Terminal and keeps its tab answer on the work-item card', async () => {
     state.open_asks = [commandAsk()];
     const agent = {
-      sessionId: 'b1', name: 'build-2', workItemId: 'wi_2', flowAgent: 'build', cliVersion: '2.1.322',
+      sessionId: 'b1', name: 'build-2', workItemId: workItemUuid(2), flowAgent: 'build', cliVersion: '2.1.322',
       model: null, effort: null, ultracode: false, permissionMode: 'default', cwd: '/work', commit: null,
       running: true, exitCode: null,
     };
-    vi.spyOn(factoryLaunch, 'agents').mockResolvedValue([agent, { ...agent, sessionId: 'a1', name: 'build-1', workItemId: 'wi_1' }]);
+    vi.spyOn(factoryLaunch, 'agents').mockResolvedValue([agent, { ...agent, sessionId: 'a1', name: 'build-1', workItemId: workItemUuid(1) }]);
     render(<InboxWithAgentTabs />, { wrapper: ToastProvider });
     await openStream();
     const page = await openFirstItem();
@@ -1104,7 +1240,7 @@ describe('Work items and the work item page', () => {
 
   it('offers only Open Terminal when Claude Code keeps its own question', async () => {
     state.open_asks = [ask('question', {
-      kind: 'question', harness: 'claude_code', work_item_id: 'wi_1', session_id: 'a1',
+      kind: 'question', harness: 'claude_code', work_item_id: workItemUuid(1), session_id: 'a1',
       summary: 'Which branch?', answerable_in: ['tab'],
     })];
     render(<Window />);
@@ -1139,12 +1275,12 @@ describe('Work items and the work item page', () => {
     const main = screen.getByRole('main');
     await within(main).findByText('A asks');
     const dueCell = (id: string) => main.querySelector(`[data-work-item-id="${id}"] .factory-work-due`);
-    expect(dueCell('wi_1')).toHaveTextContent(/^today$/);
-    expect(dueCell('wi_1')).toHaveAttribute('data-today');
-    expect(dueCell('wi_2')).toHaveTextContent(/^Wed$/);
-    expect(dueCell('wi_3')).toHaveTextContent(/^Dec 18$/);
-    expect(dueCell('wi_4')).toHaveTextContent(/^Dec 1$/);
-    for (const id of ['wi_2', 'wi_3', 'wi_4']) expect(dueCell(id)).not.toHaveAttribute('data-today');
+    expect(dueCell(workItemUuid(1))).toHaveTextContent(/^today$/);
+    expect(dueCell(workItemUuid(1))).toHaveAttribute('data-today');
+    expect(dueCell(workItemUuid(2))).toHaveTextContent(/^Wed$/);
+    expect(dueCell(workItemUuid(3))).toHaveTextContent(/^Dec 18$/);
+    expect(dueCell(workItemUuid(4))).toHaveTextContent(/^Dec 1$/);
+    for (const id of [workItemUuid(2), workItemUuid(3), workItemUuid(4)]) expect(dueCell(id)).not.toHaveAttribute('data-today');
     expect(main.textContent).not.toMatch(/Due /);
   });
 
@@ -1170,14 +1306,14 @@ describe('Work items and the work item page', () => {
       await userEvent.click(await waitFor(() => within(group('In progress')).getByRole('button')));
       await userEvent.click(within(screen.getByRole('main')).getByRole('button', { name: /^Build · Codex · / }));
       expect(opened).toHaveBeenCalledExactlyOnceWith({
-        harness: 'codex_engine', sessionId: 'b1', name: 'Build', workItemId: 'wi_2', flowAgent: 'build',
+        harness: 'codex_engine', sessionId: 'b1', name: 'Build', workItemId: workItemUuid(2), flowAgent: 'build',
       });
     } finally { stop(); }
   });
 
   it("names an Anton agent on its work item's page as the Agents list does: Anton, the composer's model name and no effort", async () => {
     state = fourGroups();
-    state.sessions[1] = agent('b1', 'wi_2', { name: 'answer-2', flow_agent: 'answer', harness: 'anton', state: 'idle', group: 'idle',
+    state.sessions[1] = agent('b1', workItemUuid(2), { name: 'answer-2', flow_agent: 'answer', harness: 'anton', state: 'idle', group: 'idle',
       pick: { model: 'gpt-sol-6-1', effort: 'high' } });
     render(<Window models={[{ id: 'sonnet-5-5', name: 'Claude Sonnet 5.5' }, { id: 'gpt-sol-6-1', name: 'GPT-6.1 Sol' }]} />);
     const sidebar = within(screen.getByRole('navigation', { name: 'Test sidebar' }));
@@ -1190,13 +1326,14 @@ describe('Work items and the work item page', () => {
     state = fourGroups();
     state.work_items[1] = workItem(2, { title: 'B runs', session_ids: ['b1', 'b2', 'b3', 'b4'], priority: 2, notes_page_id: 'note-2',
       work_kind: 'feature' });
-    state.sessions.push(agent('b2', 'wi_2', { name: 'review-2', flow_agent: 'review', state: 'idle', group: 'idle' }),
-      agent('b3', 'wi_2', { name: 'debug-2', flow_agent: 'debug', state: 'done', group: 'ended',
+    state.sessions.push(agent('b2', workItemUuid(2), { name: 'review-2', flow_agent: 'review', state: 'idle', group: 'idle' }),
+      agent('b3', workItemUuid(2), { name: 'debug-2', flow_agent: 'debug', state: 'done', group: 'ended',
         pick: { model: 'Opus 5.5', effort: 'xhigh', ultracode: true } }),
-      agent('b4', 'wi_2', { name: 'build-3', state: 'needs_you', group: 'needs_you' }));
+      agent('b4', workItemUuid(2), { name: 'build-3', state: 'needs_you', group: 'needs_you' }));
     const onOpen = vi.fn();
     render(<Window onOpen={onOpen} />);
-    const row = await waitFor(() => within(group('In progress')).getByRole('button'));
+    /* b4 waits on the user, so B runs sits under Needs you. */
+    const row = await waitFor(() => within(group('Needs you')).getByRole('button', { name: /B runs/ }));
     await userEvent.click(row);
     await userEvent.click(row);
     const main = screen.getByRole('main');
@@ -1229,7 +1366,7 @@ describe('Work items and the work item page', () => {
     expect(details).toHaveAttribute('aria-expanded', 'false');
     await userEvent.click(details);
     const fields = details.closest('[data-open]') as HTMLElement;
-    expect(within(fields).getByText('Number')).toBeVisible();
+    expect(within(fields).getByText('ID')).toBeVisible();
     for (const gone of ['Priority', 'Due date', 'Kind of work', 'Project', 'Agents']) {
       expect(within(fields).queryByText(gone)).toBeNull();
     }
@@ -1242,15 +1379,15 @@ describe('Work items and the work item page', () => {
 });
 
 it.each([
-  ['names its work item', 'wi_2'],
+  ['names its work item', workItemUuid(2)],
   ['names only its agent', null],
 ] as const)("shows an agent's request to end on its work item's page, named by the agent's kind, when the ask %s", async (_case, workItemId) => {
   state = fourGroups();
   /* a1 also sits on B runs' list of agents, while its own work item stays A
      asks, where its request to end counts. */
   state.work_items[1] = workItem(2, { title: 'B runs', session_ids: ['b1', 'a1'] });
-  state.sessions[0] = agent('a1', 'wi_1', { name: 'review-1', flow_agent: 'review', state: 'needs_you', group: 'needs_you' });
-  state.sessions[1] = agent('b1', 'wi_2', { name: 'build-2' });
+  state.sessions[0] = agent('a1', workItemUuid(1), { name: 'review-1', flow_agent: 'review', state: 'needs_you', group: 'needs_you' });
+  state.sessions[1] = agent('b1', workItemUuid(2), { name: 'build-2' });
   state.open_asks.push(ask('close-a', {
     kind: 'session_close', session_id: 'a1', work_item_id: null, agent_name: 'review-1', summary: 'End Review?',
     answerable_in: ['inbox'],
@@ -1282,7 +1419,7 @@ it.each([
 it("opens the work item's page from its title in a Library page's byline", async () => {
   const summary: PageSummary = {
     page_id: 'p1', project_id: 'auth', project_name: 'Auth', kind: 'findings', title: 'The retry race', path: 'findings/retry-race.md',
-    work_item_id: 'wi_12', work_item_title: 'Fix login', work_item_number: 12, writer_session_id: 'start-12',
+    work_item_id: workItemUuid(12), work_item_title: 'Fix login', writer_session_id: 'start-12',
     writer_flow_agent: 'start_work', read_at: null, asked: null, head_version: 1, updated_at: '2026-12-03T11:10:00Z',
     trashed_at: null, purge_at: null, file_missing: false,
   };
@@ -1296,7 +1433,7 @@ it("opens the work item's page from its title in a Library page's byline", async
   expect(title).not.toHaveClass('underline');
   expect(title).not.toHaveClass('text-inherit');
   await userEvent.click(title);
-  expect(open).toHaveBeenCalledWith('wi_12');
+  expect(open).toHaveBeenCalledWith(workItemUuid(12));
   expect(screen.getByText(/Written by Start work on/)).toBeVisible();
 });
 
@@ -1419,13 +1556,13 @@ it('projects one outside edit onto each open project item and closes every proje
 describe("the side bar's work item in view", () => {
   const finding = (id: string, workItemId: string, updated: string): PageSummary => ({
     page_id: id, project_id: 'p1', project_name: 'Engineering', kind: 'findings', title: `Finding ${id}`, path: `findings/${id}.md`,
-    work_item_id: workItemId, work_item_title: null, work_item_number: null, writer_session_id: 'b1', writer_flow_agent: 'build',
+    work_item_id: workItemId, work_item_title: null, writer_session_id: 'b1', writer_flow_agent: 'build',
     read_at: null, asked: null, head_version: 1, updated_at: updated, trashed_at: null, purge_at: null, file_missing: false,
   });
   const pages = [
-    finding('f1', 'wi_2', '2026-12-03T09:00:00Z'), finding('f2', 'wi_2', '2026-12-03T12:00:00Z'),
-    finding('f3', 'wi_2', '2026-12-03T10:00:00Z'), finding('f4', 'wi_2', '2026-12-03T11:00:00Z'),
-    finding('other', 'wi_1', '2026-12-03T13:00:00Z'),
+    finding('f1', workItemUuid(2), '2026-12-03T09:00:00Z'), finding('f2', workItemUuid(2), '2026-12-03T12:00:00Z'),
+    finding('f3', workItemUuid(2), '2026-12-03T10:00:00Z'), finding('f4', workItemUuid(2), '2026-12-03T11:00:00Z'),
+    finding('other', workItemUuid(1), '2026-12-03T13:00:00Z'),
   ];
   beforeEach(() => {
     const original = vi.mocked(authFetch).getMockImplementation()!;
@@ -1444,7 +1581,7 @@ describe("the side bar's work item in view", () => {
 
   it('expands with its agents, then its three newest findings, and Show all opens its Library list', async () => {
     const onOpen = vi.fn();
-    render(<SideBar selection={{ workItemId: 'wi_2' }} onOpen={onOpen} />);
+    render(<SideBar selection={{ workItemId: workItemUuid(2) }} onOpen={onOpen} />);
     await openStream();
     expect(row(/^B runs/)).toHaveAttribute('aria-current', 'page');
     const agents = await screen.findByRole('group', { name: 'Agents on B runs' });
@@ -1455,20 +1592,20 @@ describe("the side bar's work item in view", () => {
     expect(screen.queryByRole('group', { name: 'Agents on A asks' })).toBeNull();
     expect(row(/A asks/)).not.toHaveAttribute('aria-current');
     await userEvent.click(within(findings).getByRole('button', { name: 'Show all' }));
-    expect(onOpen).toHaveBeenCalledWith({ kind: 'library', projectId: 'p1', workItemId: 'wi_2' }, { otherPane: false });
+    expect(onOpen).toHaveBeenCalledWith({ kind: 'library', projectId: 'p1', workItemId: workItemUuid(2) }, { otherPane: false });
     await userEvent.click(within(agents).getByRole('button'));
     expect(onOpen).toHaveBeenLastCalledWith({ kind: 'agent', id: 'b1' }, { otherPane: false });
   });
 
   it('lists three or fewer findings with no Show all', async () => {
-    render(<SideBar selection={{ workItemId: 'wi_1' }} onOpen={vi.fn()} />);
+    render(<SideBar selection={{ workItemId: workItemUuid(1) }} onOpen={vi.fn()} />);
     await openStream();
     const findings = await screen.findByRole('group', { name: 'Findings from A asks' });
     expect(within(findings).getAllByRole('button').map(button => button.textContent)).toEqual(['Finding other']);
   });
 
   it("marks the agent in view, and its work item's row as the current work item", async () => {
-    render(<SideBar selection={{ workItemId: 'wi_2', agentId: 'b1' }} onOpen={vi.fn()} />);
+    render(<SideBar selection={{ workItemId: workItemUuid(2), agentId: 'b1' }} onOpen={vi.fn()} />);
     await openStream();
     expect(row(/^B runs/)).toHaveAttribute('aria-current', 'true');
     const agents = await screen.findByRole('group', { name: 'Agents on B runs' });
@@ -1477,13 +1614,13 @@ describe("the side bar's work item in view", () => {
 
   it('opens a row, an agent or a finding in the other pane on a modifier click, and from the right-click menu', async () => {
     const onOpen = vi.fn();
-    render(<SideBar selection={{ workItemId: 'wi_2' }} onOpen={onOpen} />);
+    render(<SideBar selection={{ workItemId: workItemUuid(2) }} onOpen={onOpen} />);
     await openStream();
     const findings = await screen.findByRole('group', { name: 'Findings from B runs' });
     fireEvent.click(within(findings).getByRole('button', { name: 'Finding f2' }), otherPaneClick);
-    expect(onOpen).toHaveBeenLastCalledWith({ kind: 'page', id: 'f2', workItemId: 'wi_2' }, { otherPane: true });
+    expect(onOpen).toHaveBeenLastCalledWith({ kind: 'page', id: 'f2', workItemId: workItemUuid(2) }, { otherPane: true });
     fireEvent.click(row(/A asks/), otherPaneClick);
-    expect(onOpen).toHaveBeenLastCalledWith({ kind: 'workItem', id: 'wi_1' }, { otherPane: true });
+    expect(onOpen).toHaveBeenLastCalledWith({ kind: 'workItem', id: workItemUuid(1) }, { otherPane: true });
     fireEvent.contextMenu(within(screen.getByRole('group', { name: 'Agents on B runs' })).getByRole('button'));
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Open in split view' }));
     expect(onOpen).toHaveBeenLastCalledWith({ kind: 'agent', id: 'b1' }, { otherPane: true });

@@ -4,7 +4,7 @@ import type { WorkKind } from '../../../../shared/factory-contract';
 import type { FactoryAgentInfo, HostedAgentInfo } from '../../../../shared/factory-launch';
 import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
 import { useTranslation } from '../../../lib/i18n';
-import { factoryLaunch } from '../../../platform/host';
+import { factoryLaunch, host } from '../../../platform/host';
 import StatusDot from '../../components/collection/StatusDot';
 import Ico from '../../components/Icons';
 import Alert from '../../components/ui/Alert';
@@ -17,10 +17,12 @@ import { FactoryAskCards } from '../asks/FactoryAskCards';
 import { isAntonAsk, type FactoryAsk } from '../asks/types';
 import { flowFor } from '../flow';
 import { matchesNotificationOpening } from '../inbox/NotificationAsk';
-import { agentPageAsks } from '../inbox/inboxModel';
+import { agentPageAsks, stoppedStartAgain } from '../inbox/inboxModel';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import type { OpenLibraryTab } from '../library/LibraryPage';
+import { SendQueueList } from '../queue/SendQueueList';
 import { useLaunchOutcome } from '../start/HostedStartComposer';
+import { displayFolder } from '../../terminal/userTerminalLabels';
 import type { StartCatalog } from '../start/StartPicks';
 import { HostedAgentLine, HostedAgentTerminal, TrustStep } from './HostedAgentTerminal';
 import { useKeptTerminal } from './keptTerminals';
@@ -197,13 +199,12 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   useEffect(() => {
     if (hostedVisible) return showSession(sessionId);
   }, [hostedVisible, sessionId]);
-  /* A Codex tab whose newest launch still owes its start line, a trust step
-     or a Start again that failed to start, and whose process ended before
-     Cowork restarted: this run holds no tab of it, and its row stays in the
-     stopped group, so the Terminal offers Start again on the launch the row
-     names. */
-  const stoppedTrustStep = !hosted && registry === 'loaded' && row?.harness === 'codex_tab' && row.owes_start_line
-    && row.group === 'stopped' && row.launch_seq !== null ? row.launch_seq : undefined;
+  /* A Codex tab whose newest launch ran or owes a trust step, and whose
+     process ended before Cowork restarted: this run holds no tab of it, and
+     its row stays in the stopped group, so the Terminal offers Start again
+     on the launch the row names, with the intent the row needs
+     (stoppedStartAgain()). */
+  const stoppedTrustStep = !hosted && registry === 'loaded' && row ? stoppedStartAgain(row) : null;
   const resume = useRelaunch(sessionId, hosted?.launchSeq, 'resumeAgent');
   const startAgain = useRelaunch(sessionId, hosted?.launchSeq, 'startAgain', stoppedTrustStep);
   const terminalKept = useKeptTerminal(terminalVisible && Boolean(hosted), Boolean(hosted));
@@ -241,7 +242,8 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
      after its exit relaunches the kept conversation. */
   const exitedAlone = Boolean(ends && (hosted.resumable || trustStep)) && row?.group !== 'ended';
   const resumable = exitedAlone && !trustStep && !(row?.records_deleted && row.action_code !== 'resume');
-  const state = ends ? (hosted.exitCode === null ? t('agent.ended') : t('agent.exited', { code: hosted.exitCode }))
+  const state = row?.line_code === 'ended_by_user' ? t('agent.ended')
+    : ends ? (hosted.exitCode === null ? t('agent.ended') : t('agent.exited', { code: hosted.exitCode }))
     : row?.state ? translateInbox('agentStates.' + row.state)
       : row ? t('groups.' + row.group, { ns: 'factoryAgents' }) : t('agent.running');
   const view = terminalOnly ? 'terminal' : !hasTerminal && selected === 'terminal' ? 'chat' : selected;
@@ -275,7 +277,10 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
       <span role="status"><StatusDot tone={ends ? (exitedAlone ? 'warning' : 'muted') : row ? GROUP_TONES[row.group] : 'accent'}>{state}</StatusDot></span>
       <div className="factory-agent-tab__actions">
         {item && <span className="factory-agent-tab__mode">{translateInbox('modes.' + item.mode)}</span>}
-        {resumable && resume.failed && <span className="factory-agent-tab__resume-failed" role="alert">{t('agent.resumeFailed')}</span>}
+        {resumable && resume.failed && <span className="factory-agent-tab__resume-failed" role="alert">
+          {resume.missingFolder === null ? t('agent.resumeFailed')
+            : t('agent.resumeExtraFolder', { folder: displayFolder(resume.missingFolder, host.homeDir) })}
+        </span>}
         {resumable && <Button size="sm" variant="subtle" disabled={resume.pending} onClick={() => void resume.relaunch()}>
           {Ico.refresh(12)} {t('agent.resume')}
         </Button>}
@@ -300,7 +305,8 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
         {!terminalOnly && <Tab value="messages">{t('agent.messages')}</Tab>}
       </TabList>
       {hosted && view === 'terminal' && hosted.harness !== 'codex_tab' && <HostedAgentLine agent={hosted} branch={item?.branch} />}
-      {cards && <div className="mx-5 max-h-[45%] overflow-y-auto">
+      {/* The cards give way to the Terminal's least height (agent-page.css). */}
+      {cards && <div className="factory-agent-tab__cards">
         <FactoryAskCards retainStarts inAgentView asks={cards} revealedAsk={notifiedAsk ?? livePrompt} terminalBelow={terminalOnly} agentName={() => title} onAnswer={inbox.answer} onOpenWorkItem={inbox.showItem}
           onOutcome={onLaunchOutcome} onOpenTerminal={openTerminal} onOpenPage={onOpenPage} workItemTitle={() => item?.title}
           models={models} modelMeta={modelMeta} announce={focused} />
@@ -318,13 +324,15 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
             <p className="factory-agent-tab__empty">{t('workspace.rowNotOnBuild', { label: t('agent.chat') })}</p>
           </>}
       </TabPanel>}
-      {hasTerminal && <TabPanel value="terminal" keepMounted={terminalKept} className="flex min-h-0 flex-1 flex-col [&[hidden]]:hidden">
+      {hasTerminal && <TabPanel value="terminal" keepMounted={terminalKept} className="factory-agent-tab__terminal-panel flex flex-1 flex-col [&[hidden]]:hidden">
         {terminalKept && hosted && <HostedAgentTerminal key={recordsCleared ? 'cleared' : 'kept'} agent={hosted} startAgain={trustStep ? startAgain : undefined} focused={focused && terminalVisible} />}
         {!hosted && registry === 'loading' && <p role="status">{t('loading', { ns: 'factoryLibrary' })}</p>}
-        {stoppedTrustStep !== undefined && <TrustStep startAgain={startAgain} />}
-        {!hosted && registry === 'loaded' && stoppedTrustStep === undefined && <p role="status">{t('agent.terminalUnavailable')}</p>}
+        {stoppedTrustStep !== null && <TrustStep startAgain={startAgain} resumes={stoppedTrustStep.intent === 'resume'} />}
+        {!hosted && registry === 'loaded' && stoppedTrustStep === null && <p role="status">{t('agent.terminalUnavailable')}</p>}
         {registry === 'failed' && <Alert role="alert" variant="danger"
           actions={<Button size="sm" onClick={retry}>{t('launch.retry')}</Button>}>{t('load.error', { ns: 'factoryAgents' })}</Alert>}
+        {/* What waits to be typed into the agent's tab, at the Terminal's foot. */}
+        <SendQueueList sessionId={sessionId} session={row} className="factory-send-queue--terminal mx-[22px] mb-2 mt-2" />
       </TabPanel>}
       {!terminalOnly && <TabPanel value="messages"><p className="factory-agent-tab__empty">{t('workspace.rowNotOnBuild', { label: t('agent.messages') })}</p></TabPanel>}
     </Tabs>

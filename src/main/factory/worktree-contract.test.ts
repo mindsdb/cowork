@@ -11,7 +11,7 @@ import { parseWorktreesAnswer, prepareBody } from './worktrees';
 
 const OLD = '0b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e';
 const NEW = '1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f';
-const opening: WorktreeOpening = { ask_id: 'ask_1', opened_seq: 7, work_item_id: 'wi_1', flow_agent: 'build', part_label: 'a' };
+const opening: WorktreeOpening = { ask_id: 'ask_1', opened_seq: 7, work_item_id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f', flow_agent: 'build', part_label: 'a' };
 const ports = { PORT: 41000, API_PORT: 49999, 'Réseau': 41001 };
 const files = ['src/login.ts', 'docs/notes ü.md'];
 

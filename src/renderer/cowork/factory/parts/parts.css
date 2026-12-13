@@ -1,0 +1,318 @@
+/* Factory's shared parts: the view pill and its row, the chips, the effort
+   meter, the times, the state dots, the group bar and the dense row. Every
+   color is a Cowork theme token, or one of the four Factory part tokens
+   below, so a theme change reaches every part. */
+
+/* Four board colors that no Cowork token holds. The light values mix each
+   from Cowork's tokens. They sit on body, not :root, because a custom theme
+   writes its tokens inline on body (applyCustomTheme in lib/customTheme.ts),
+   and a mix declared on :root would resolve before them. */
+body {
+  /* The Idle dot, the Stopped ring and the search placeholder: the muted ink
+     pushed toward the surface, as Dark's #5A6A8A sits between them. */
+  --factory-ink-idle: color-mix(in srgb, var(--ink-3) 65%, var(--surface));
+  /* The group bar's fill: the panel surface with a touch of the accent. */
+  --factory-group-fill: color-mix(in srgb, var(--surface-2) 95%, var(--accent));
+  /* The Ultracode and Ultra text: the accent mixed toward the ink, as
+     AgentRow's progress line mixes it, so it reads on a light surface. */
+  --factory-ultracode-ink: color-mix(in srgb, var(--accent) 65%, var(--ink));
+  /* A chip's hover border: the strong line pushed toward the ink. */
+  --factory-line-hover: color-mix(in srgb, var(--line-2) 85%, var(--ink));
+}
+
+/* The boards draw these four in Normal Dark with exact values that no token
+   holds. Every other dark look, 8-Bit, Custom or a brand's, keeps the mixes
+   above, so its own accent and surfaces reach the parts. */
+body[data-skin="normal"][data-theme="dark"] {
+  --factory-ink-idle: #5A6A8A;
+  --factory-group-fill: #0F1C2C;
+  --factory-ultracode-ink: #67E8F9;
+  --factory-line-hover: #3A4A66;
+}
+
+/* The view pill: a bordered 26px pill, filled while selected. */
+.factory-pill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  margin: 0;
+  padding: 0 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 7px;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 12.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.factory-pill__count {
+  font-weight: 500;
+  color: var(--ink-3);
+}
+.factory-pill[aria-selected="true"] {
+  background: var(--surface-3);
+  color: var(--ink);
+}
+.factory-pill[aria-selected="true"] .factory-pill__count {
+  color: var(--ink-2);
+}
+.factory-pill:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The pills row: the first pill on the main column's 22px edge, and the
+   row's icon buttons at its right end, outside the tablist. */
+.factory-pills-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 46px;
+  min-width: 0;
+  padding: 0 12px 0 22px;
+}
+.factory-pills-row__list {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.factory-pills-row__actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+
+/* The chip: 22px, bordered, with no fill. Its lead, a 12px icon, a 6px dot
+   or the effort meter, sits 5px before the value. Chips sit 6px apart, which
+   is the gap of the container that holds them. */
+.factory-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  background: none;
+  color: var(--ink-2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.factory-chip__icon {
+  flex: none;
+  color: var(--ink-3);
+}
+.factory-chip__dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--warning);
+}
+.factory-chip--attention {
+  border-color: color-mix(in srgb, var(--warning) 35%, transparent);
+  background: color-mix(in srgb, var(--warning) 8%, transparent);
+  color: var(--warning-text);
+}
+.factory-chip--ultracode {
+  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--factory-ultracode-ink);
+}
+/* A chip with a tip: it takes the hover border and a faint ink fill while
+   hovered or focused, and the accent ring on keyboard focus. */
+.factory-chip--tip {
+  cursor: default;
+}
+.factory-chip--tip:is(:hover, :focus-visible) {
+  border-color: var(--factory-line-hover);
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+.factory-chip--tip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The effort meter: five 3 by 9px steps, filled by level. */
+.factory-meter {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+.factory-meter__step {
+  width: 3px;
+  height: 9px;
+  border-radius: 1px;
+  background: var(--line-2);
+}
+.factory-meter__step--filled {
+  background: var(--ink-2);
+}
+/* Codex's Ultra fills the meter in the accent, with the plain chip's border
+   and no tint, so it never reads as the Ultracode chip. */
+.factory-chip--ultra {
+  color: var(--factory-ultracode-ink);
+}
+.factory-chip--ultra .factory-meter__step--filled {
+  background: var(--accent);
+}
+
+/* A time: a 12px icon and the value, with no word. */
+.factory-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ink-3);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.factory-time__icon {
+  flex: none;
+  color: var(--ink-3);
+}
+.factory-time--due-today {
+  color: var(--warning-text);
+}
+.factory-time--due-today .factory-time__icon {
+  color: var(--warning);
+}
+
+/* A state dot: 7px. Stopped is the one hollow dot, so it never reads as
+   Idle's filled one. */
+.factory-dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+}
+.factory-dot[data-state="needs_you"] { background: var(--warning); }
+.factory-dot[data-state="working"] { background: var(--accent); }
+.factory-dot[data-state="idle"] { background: var(--factory-ink-idle); }
+.factory-dot[data-state="done"] { background: var(--ok); }
+.factory-dot[data-state="failed"] { background: var(--danger); }
+.factory-dot--hollow {
+  border: 1.5px solid var(--factory-ink-idle);
+  background: none;
+}
+
+/* The group bar: a full-width button over its group's rows. Chevron-down's
+   ink starts at x 6 of its 24 units, about 3px into the 13px caret, so 19px
+   of padding puts the ink on the main column's 22px edge. */
+.factory-group-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 36px;
+  margin: 0;
+  padding: 0 16px 0 19px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--factory-group-fill);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+/* A group bar under an open group's rows draws the line between the groups.
+   A list places each group bar and then its rows' container as siblings. The
+   first group's bar has nothing before it, and a bar under a folded group sits
+   on that group's own bottom line, so neither draws a top line. */
+.factory-group-bar[aria-expanded="true"] + * + .factory-group-bar {
+  border-top: 1px solid var(--line);
+}
+/* Icon's scale has no 13px step, so the caret draws at 14 and the CSS sets
+   the board's 13px. */
+.factory-group-bar__caret {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  color: var(--ink-3);
+}
+.factory-group-bar[aria-expanded="false"] .factory-group-bar__caret {
+  transform: rotate(-90deg);
+}
+.factory-group-bar__name {
+  font-weight: 500;
+}
+.factory-group-bar__count {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.factory-group-bar:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* The dense row: no box, the first mark on the 22px edge. */
+.factory-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  min-width: 0;
+  padding: 0 16px 0 22px;
+  color: var(--ink);
+  font-size: 13.5px;
+}
+/* The line between rows: the theme's line. Dark draws it fainter, in the
+   panel surface, which is the board's #131D31. */
+.factory-row + .factory-row {
+  border-top: 1px solid var(--line);
+}
+body[data-theme="dark"] .factory-row + .factory-row {
+  border-top-color: var(--surface-2);
+}
+.factory-row:hover {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+.factory-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+/* In a narrow pane the context gives up its room first, then the name ends
+   in an ellipsis, so the chips and the time stay in the row. */
+.factory-row__name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.factory-row__context {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.factory-row__chips {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+.factory-row__due {
+  display: flex;
+  flex: none;
+}
+/* The row's time column: 86px, the time against its right end. */
+.factory-row__time {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  width: 86px;
+}

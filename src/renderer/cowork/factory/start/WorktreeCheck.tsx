@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ENGINE_RECORDS_DELETED } from '../../../../shared/factory-contract';
+import { ENGINE_RECORDS_DELETED, isWorktreesFolderUnavailable } from '../../../../shared/factory-contract';
 import {
   WORKTREE_UNREACHABLE, type WorktreeAuthority, type WorktreeCall, type WorktreeCallRefused, type WorktreeHolder, type WorktreeOpening,
   type WorktreePreview,
@@ -74,7 +74,8 @@ const REFUSAL_KEYS: Readonly<Record<string, string>> = {
 
 export function useRefusalText() {
   const { t } = useTranslation('factory');
-  return (refusal: WorktreeCallRefused) => t(`worktree.refused.${REFUSAL_KEYS[refusal.error] ?? 'other'}`, { agent: refusal.detail ?? '' });
+  return (refusal: WorktreeCallRefused) => isWorktreesFolderUnavailable(refusal.error)
+    ? t(`worktreesFolder.${refusal.error}`) : t(`worktree.refused.${REFUSAL_KEYS[refusal.error] ?? 'other'}`, { agent: refusal.detail ?? '' });
 }
 
 /* A busy holder that never turns idle on its own: the one holder is a Codex

@@ -37,22 +37,22 @@ class Stream extends EventTarget {
   constructor(readonly url: string) { super(); Stream.instances.push(this); }
 }
 
-/* The sidecar's opening words for Answer on work item 12: Claude Code's and
+/* The sidecar's opening words for Answer on work item 00000012: Claude Code's and
    the engine's name its skills, and a Codex tab's name none. */
-const CLAUDE = 'Answer on work item 12 (general). Read it with work_item_get for wi_12, and load your Factory skills general and '
+const CLAUDE = 'Answer on work item 00000012 (general). Read it with work_item_get for 00000012-0000-4000-8000-000000000012, and load your Factory skills general and '
   + 'answer-question (in Claude Code, cowork-factory:general and cowork-factory:answer-question) and follow them.';
-const CODEX = 'Answer on work item 12 (general). Read it with work_item_get for wi_12.';
+const CODEX = 'Answer on work item 00000012 (general). Read it with work_item_get for 00000012-0000-4000-8000-000000000012.';
 const HEADS: Record<StartHarness, string> = { claude_code: CLAUDE, codex_engine: CLAUDE, codex_tab: CODEX };
 const NOTE = '\nCheck the release notes first.';
 const LABELS = { claude_code: 'Claude · your sign-in', codex_tab: 'Codex · your sign-in' } as const;
 /* With no Codex engine in this shell, the menu names the user's own Codex plainly. */
 const MENU = { claude_code: 'Claude', codex_tab: 'Codex' } as const;
 const setupFailed = { ok: false, refusal: { code: 'setup_failed', output: 'npm ci failed', timedOut: false } } as const;
-const started = { ok: true, agent: { sessionId: 'answer-12', workItemId: 'wi_12' } } as const;
+const started = { ok: true, agent: { sessionId: 'answer-12', workItemId: '00000012-0000-4000-8000-000000000012' } } as const;
 
 function handoff(proposed: 'claude_code' | 'codex_tab'): FactoryAsk {
   return {
-    ask_id: 'gate-12', kind: 'next_agent', project_id: 'p1', session_id: 'start-12', agent_name: 'Start work', work_item_id: 'wi_12',
+    ask_id: 'gate-12', kind: 'next_agent', project_id: 'p1', session_id: 'start-12', agent_name: 'Start work', work_item_id: '00000012-0000-4000-8000-000000000012',
     summary: 'Start work is done.', opened_at: '2026-12-09T09:30:00Z', opened_seq: 41, state: 'open', grant: null, questions: [],
     secret: false, answerable_in: ['inbox', 'tab'], expires_at: null, decision: null, sent_at: null, refused_at: null,
     repeatedly_asking: false, repeatedly_asking_until: null, queue_blocked: false,
@@ -85,7 +85,7 @@ function sidecar(ask: FactoryAsk, lost: boolean) {
       return json({ ask_id: ask.ask_id, state: 'answered' });
     }
     if (String(url).includes('/launch-opening?ask_id=')) {
-      return recorded ? json({ work_item_id: 'wi_12', ask_id: ask.ask_id, opened_seq: 41, original_opening: false, state: 'approved',
+      return recorded ? json({ work_item_id: '00000012-0000-4000-8000-000000000012', ask_id: ask.ask_id, opened_seq: 41, original_opening: false, state: 'approved',
         work_kind: 'general', flow_agent: 'answer', session_id: null, ...recorded }) : json({}, 404);
     }
     return json({ epoch: 7, as_of_seq: 41, open_asks: [ask] } satisfies FactoryAskSnapshot);

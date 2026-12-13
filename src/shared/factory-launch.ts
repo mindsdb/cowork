@@ -12,7 +12,7 @@ import {
 import type { BranchCheckAnswer, BranchRefusal, BranchTarget } from './factory-branch';
 import {
   LAUNCH_FAILED_REASONS, RELAUNCH_REFUSALS, type CoordinatorProposalLink, type FactoryProposalStart, type FlowAgent, type GoRefusal,
-  type HostedHarness, type LaunchFailedReason, type MemoryLevel, type RelaunchRefusal,
+  type HostedHarness, type LaunchFailedReason, type MemoryLevel, type RelaunchIntent, type RelaunchRefusal,
 } from './factory-contract';
 import type { LaunchCheck, LaunchCheckContext } from './factory-launch-checks';
 import type { PermissionReading, PermissionReadRequest } from './factory-permission';
@@ -112,6 +112,12 @@ export type LaunchRefusal =
      after the go check's yes, as a folder Codex doesn't trust: nothing
      started, the sidecar reopened the ask, and Start makes a new go. */
   | { readonly code: 'spawn_checks'; readonly checks: readonly LaunchCheck[] }
+  /* One of the Project's extra folders is missing, can't be read, or moved,
+     and `folder` names it: the sidecar's go check refused, and the ask
+     stays open, or desktop main's own check right before the spawn did, and
+     the sidecar reopens the ask with launch_failed's reason. Only the window
+     hears the folder. */
+  | { readonly code: 'extra_folder_unavailable'; readonly folder: string }
   /* The agent Start would take the branch's folder from is working, or its
      user just pressed Enter: nothing started, and Start tries again later. */
   | { readonly code: 'worktree_busy' };
@@ -162,6 +168,14 @@ export interface HostedAgentInfo {
      hooks are turned off: the trust line says to turn them on, since Codex
      offers no trust to pick. */
   readonly hooksNotListed?: boolean;
+  /* A Codex tab whose folder holds no Cowork rules (codex-rules.ts), as a
+     Project's own folder: Codex asks before no git push or GitHub write
+     there, so the trust line promises none. */
+  readonly noWriteAsks?: boolean;
+  /* A trust step desktop main opened in place of a restore's or Resume's
+     `codex resume`: its Start again resumes the conversation, and no start
+     line waits behind it, so the trust line says so. */
+  readonly resumesConversation?: boolean;
   /* A Codex tab relaunched into Codex's picker, as a restore or Resume with
      no conversation id: the go's start line (the relaunch's pick_hint), which
      the agent's own conversation starts with. The Terminal shows it with
@@ -284,8 +298,44 @@ export const RESUME_FAILURES = [
 ] as const;
 export type ResumeFailure = (typeof RESUME_FAILURES)[number];
 
-/* Resume's outcome. `reason` says why nothing launched. */
-export type ResumeResult = { readonly ok: true } | { readonly ok: false; readonly reason: ResumeFailure };
+/* Resume's outcome. `reason` says why nothing launched. A relaunch that one
+   of the Project's extra folders stopped, by the sidecar's refusal or by
+   desktop main's own check, names that folder, or null when the sidecar's
+   refusal named none it could read. */
+export type ResumeResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: Exclude<ResumeFailure, 'extra_folder_unavailable'> }
+  | { readonly ok: false; readonly reason: 'extra_folder_unavailable'; readonly folder: string | null };
+
+/* A relaunch that one of the Project's extra folders stopped, as a restore
+   at the start, which opens no page. Desktop main keeps the newest one per
+   agent, in the store it belongs to, until the agent starts again, ends, or
+   the window dismisses it. */
+export interface ExtraFolderUnavailable {
+  readonly sessionId: string;
+  readonly folder: string;
+}
+
+/* The relaunch intents a Codex tab's Start again sends. `start_again` sends
+   the go's start line, which the launch still owes after a go's trust step
+   or a Start again whose start line no process received. `resume` resumes
+   the conversation after a trust step desktop main opened in place of a
+   restore's, Resume's or Reopen's `codex resume`, which owes no start
+   line. */
+export const START_AGAIN_INTENTS = ['start_again', 'resume'] as const satisfies readonly RelaunchIntent[];
+export type StartAgainIntent = (typeof START_AGAIN_INTENTS)[number];
+
+/* Start again on an agent this run holds no tab of, as after a restart. The
+   window reads both fields off the agent's row (stoppedStartAgain() in
+   src/renderer/cowork/factory/inbox/inboxModel.ts): `launchSeq` is the
+   newest launch it names (InboxAgent.launch_seq), and `intent` is the one
+   that launch needs, `start_again` while it owes its start line
+   (InboxAgent.owes_start_line) and `resume` otherwise. The sidecar refuses
+   either intent on a launch that doesn't take it. */
+export interface StartAgainRow {
+  readonly launchSeq: number;
+  readonly intent: StartAgainIntent;
+}
 
 /* A terminal's size in cells. */
 export interface TerminalSize {
@@ -368,6 +418,10 @@ export interface FactoryLaunchBridge {
   /** Interrupt one agent, or every agent in the current store. */
   stopNow(sessionId: string, force?: boolean, interruptPending?: boolean): Promise<boolean>;
   stopAllNow(): Promise<boolean>;
+  /* Stop one agent, or every agent in the current store: the running turn
+     ends, then the agent writes its resume card. */
+  stop(sessionId: string): Promise<boolean>;
+  stopAll(): Promise<boolean>;
   /* The buffered output after `after`, or null for an unknown agent. */
   page(sessionId: string, after: number): Promise<TerminalPage | null>;
   write(sessionId: string, data: string, launchSeq?: number): void;
@@ -388,11 +442,10 @@ export interface FactoryLaunchBridge {
      or resumes it, in the same Terminal. While Codex doesn't, it answers
      hooks_untrusted, hooks_not_listed or hooks_unread and leaves the trust
      step open. When this run holds no tab of the agent, as after a restart,
-     `launchSeq` names the launch the agent row reads
-     (InboxAgent.launch_seq), and the sidecar decides whether that launch
-     still owes its start line. An older shell ignores it and answers
-     not_found. */
-  startAgain?(sessionId: string, launchSeq?: number): Promise<ResumeResult>;
+     `row` names the launch the agent row reads and the intent that row
+     needs (StartAgainRow), and desktop main relaunches that launch with
+     that intent. An older shell reads no row and answers not_found. */
+  startAgain?(sessionId: string, row?: StartAgainRow): Promise<ResumeResult>;
   /* The restore card for the current store, or null when none shows. */
   restoreCard?(): Promise<RestoreCard | null>;
   /* Closes the card until Cowork closes unexpectedly again. */
@@ -406,6 +459,19 @@ export interface FactoryLaunchBridge {
   /* A relaunch that opened no page, as a restore at the start, has its row
      confirmed: a page already open for the session reads the agent again. */
   onRelaunched?(callback: (sessionId: string) => void): () => void;
+  /* The relaunches of the current store that a Project's extra folder
+     stopped, newest per agent, so a window that opens after the restore
+     still shows them. */
+  extraFoldersUnavailable?(): Promise<readonly ExtraFolderUnavailable[]>;
+  /* Drops the agent's notice until a relaunch is stopped again. */
+  dismissExtraFolderUnavailable?(sessionId: string): Promise<void>;
+  /* The notice's Retry: a new restore pass for the current store, which
+     brings back each agent still restorable and leaves every running one
+     alone. An agent whose folder is still missing gets its notice again. */
+  retryExtraFolders?(): Promise<void>;
+  /* A relaunch, as a restore at the start, was stopped by one of the
+     Project's extra folders. */
+  onExtraFolderUnavailable?(callback: (notice: ExtraFolderUnavailable) => void): () => void;
   /* Tells main the dialog for the quit ask with this id is drawn, so the
      quit waits for its answer. */
   quitAskShown?(id: string): Promise<void>;

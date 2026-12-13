@@ -8,7 +8,8 @@ import { Readable } from 'node:stream';
 import { diagnostic } from '../../shared/diagnostics';
 import { DENIED_LAUNCH_SWITCHES } from '../launch-guard';
 import {
-  type ClaudeHookSeen, factoryHookSocket, type HookObserver, type HookRunEnd, MAX_HOOK_BYTES, runClaudeHook,
+  type ClaudeHookSeen, CODEX_HOOK_CREDENTIAL, factoryHookSocket, type HookObserver, type HookRunEnd, MAX_HOOK_BYTES, runClaudeHook,
+  runCodexHook,
 } from './cowork-hook';
 import { installHookShim } from './hook-shim';
 
@@ -17,8 +18,9 @@ export interface HookRelay {
   stop(): Promise<void>;
 }
 
-/* Sees each hook the relay runs, with its session: the session folder's name,
-   which is the Cowork session id. It observes, and the relay passes the
+/* Sees each Claude hook the relay runs, with its session: the session
+   folder's name, which is the Cowork session id. A Codex hook names no
+   session folder, and the tap sees none. It observes, and the relay passes the
    hook on as it would without it, except that it may answer a wait for a
    PreToolUse: the receipt of Cowork's Enter on its way to the session's pty
    (redirects.ts's claudeHook). The relay then answers that hook once the
@@ -72,7 +74,7 @@ function boundedWait(wait: Promise<void> | null | void): Promise<void> | null {
   });
 }
 
-function isSessionFolder(folder: string, accountHome: string): boolean {
+export function isSessionFolder(folder: string, accountHome: string): boolean {
   const sessions = join(accountHome, 'factory', 'sessions');
   if (!isAbsolute(folder) || folder !== normalize(folder) || !basename(folder) || folder.includes('\0')) return false;
   // Do not follow a session directory symlink outside the account. The
@@ -88,8 +90,9 @@ function isSessionFolder(folder: string, accountHome: string): boolean {
   return session.isDirectory() && session.uid === uid && (session.mode & 0o077) === 0;
 }
 
-/* The version of the frame the relay reads. */
-const HOOK_FRAME_VERSION = 1;
+/* The version of the frame the relay reads. Version 2 names the hook's
+   harness, so the relay runs Codex hooks too. */
+const HOOK_FRAME_VERSION = 2;
 /* The frame's first four bytes: "CWH" and the frame's version. The relay
    reads no frame that starts otherwise. It writes these bytes back once it
    has read the whole frame and before it runs the hook, ahead of the hook's
@@ -118,10 +121,18 @@ async function checkPeer(client: string, stdin: Socket | 'pipe', signal: AbortSi
   }
 }
 
-/* The frame's header: the marker, the folder's and the body's sizes, then the
-   wall time the native client started for the hook, in epoch milliseconds,
-   as two halves, high first, each a big-endian u32. */
-const FRAME_HEADER_BYTES = 20;
+/* The harness a frame names, and what its key holds: a Claude hook's
+   session folder, whose tokens.json the relay reads, or a Codex hook's
+   credential, which Codex holds in its environment and cowork-hook's shim
+   pipes to the client's fd 3 (scripts/factory-hook-relay-client.m's
+   Harness). */
+export const FRAME_HARNESSES = { claude: 1, codex: 2 } as const;
+/* The longest key a frame may name: a session folder's path. */
+const FRAME_KEY_MAX_BYTES = 4096;
+/* The frame's header: the marker, the harness, the key's and the body's
+   sizes, then the wall time the native client started for the hook, in
+   epoch milliseconds, as two halves, high first, each a big-endian u32. */
+const FRAME_HEADER_BYTES = 24;
 /* How far before the frame's header the client's start may lie: the
    longest an observation's client waits before it gives up. */
 const CLIENT_START_MAX_AGE_MS = 2_500;
@@ -142,9 +153,10 @@ function receiveHook(socket: Socket, accountHome: string, client: string, tap: H
   let started = performance.now();
   const disconnected = new AbortController();
   const deadline = setTimeout(() => socket.destroy(), 1200);
-  let folderSize = 0;
+  let harness = 0;
+  let keySize = 0;
   let bodySize = 0;
-  let folder: string | undefined;
+  let key: string | undefined;
 
   socket.on('error', () => socket.destroy());
   socket.once('close', () => {
@@ -157,26 +169,28 @@ function receiveHook(socket: Socket, accountHome: string, client: string, tap: H
   // relay can't read closes the connection before the marker goes back.
   function readFrame(): void {
     try {
-      if (!folderSize) {
+      if (!keySize) {
         const header: Buffer | null = socket.read(FRAME_HEADER_BYTES);
         if (!header) return;
         if (!header.subarray(0, HOOK_FRAME_MARKER.length).equals(HOOK_FRAME_MARKER)) {
           socket.destroy();
           return;
         }
-        folderSize = header.readUInt32BE(4);
-        bodySize = header.readUInt32BE(8);
-        started = clientStart(header.readUInt32BE(12) * 2 ** 32 + header.readUInt32BE(16));
-        if (!folderSize || folderSize > 4096 || !bodySize || bodySize > MAX_HOOK_BYTES) {
+        harness = header.readUInt32BE(4);
+        keySize = header.readUInt32BE(8);
+        bodySize = header.readUInt32BE(12);
+        started = clientStart(header.readUInt32BE(16) * 2 ** 32 + header.readUInt32BE(20));
+        if ((harness !== FRAME_HARNESSES.claude && harness !== FRAME_HARNESSES.codex)
+            || !keySize || keySize > FRAME_KEY_MAX_BYTES || !bodySize || bodySize > MAX_HOOK_BYTES) {
           socket.destroy();
           return;
         }
       }
-      if (folder === undefined) {
-        const name: Buffer | null = socket.read(folderSize);
-        if (!name) return;
-        folder = new TextDecoder('utf-8', { fatal: true }).decode(name);
-        if (!isSessionFolder(folder, accountHome)) {
+      if (key === undefined) {
+        const bytes: Buffer | null = socket.read(keySize);
+        if (!bytes) return;
+        key = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+        if (harness === FRAME_HARNESSES.codex ? !CODEX_HOOK_CREDENTIAL.test(key) : !isSessionFolder(key, accountHome)) {
           socket.destroy();
           return;
         }
@@ -187,6 +201,15 @@ function receiveHook(socket: Socket, accountHome: string, client: string, tap: H
       socket.off('readable', readFrame);
       socket.on('data', () => socket.destroy());
       socket.write(HOOK_FRAME_MARKER);
+      if (harness === FRAME_HARNESSES.codex) {
+        /* A Codex hook runs as its cold form does, with no tap: the relay
+           hands back only a SessionStart's additionalContext. */
+        void runCodexHook(join(accountHome, 'factory'), key, Readable.from([body]), started).then(answer => {
+          if (!socket.destroyed) socket.end(answer ?? '');
+        }, () => socket.destroy());
+        return;
+      }
+      const folder = key;
       const sessionId = basename(folder);
       let ended: (end: HookRunEnd) => void = () => undefined;
       const end = new Promise<HookRunEnd>((resolve) => { ended = resolve; });
@@ -235,7 +258,11 @@ async function clearStaleRelay(path: string): Promise<void> {
 
 /** Run the checkout helper in the desktop Electron that already owns this
  * account. The private endpoint receives the same stdin and returns the same
- * stdout as the cold command. No credential crosses the relay connection. */
+ * stdout as the cold command. A Claude hook's credential never crosses the
+ * relay connection: the relay reads it in the session folder. A Codex hook's
+ * credential, which Codex holds in its environment, crosses it inside the
+ * frame, on this account's socket with each peer checked, as the cold form
+ * hands it to the sidecar on the sidecar's. */
 export async function startHookRelay(
   accountHome: string,
   client = join(__dirname, 'hook-relay-client'),
@@ -306,6 +333,7 @@ export async function installWarmHookShim(
   accountHome: string,
   tap?: HookTap,
   client = join(__dirname, 'hook-relay-client'),
+  helper = join(__dirname, 'cowork-hook.js'),
 ): Promise<HookRelay | undefined> {
   // The checkout can also run this module in Electron's Node mode, where
   // there is no app or Chromium command line, so Electron loads only in the
@@ -322,7 +350,7 @@ export async function installWarmHookShim(
   if (!current) return keepCold('stale_client');
   const relay = await startHookRelay(accountHome, client, tap);
   try {
-    return keepWarmHookShim(accountHome, client, relay);
+    return keepWarmHookShim(accountHome, client, relay, helper);
   } catch (error) {
     await relay.stop();
     throw error;
@@ -335,9 +363,9 @@ const warmShims = new Map<string, { client: string; socketPath: string }>();
 
 /** Install cowork-hook in the form that tries `relay` first, and keep that
  * form for reinstallHookShim() until the returned relay stops. */
-export function keepWarmHookShim(accountHome: string, client: string, relay: HookRelay): HookRelay {
+export function keepWarmHookShim(accountHome: string, client: string, relay: HookRelay, helper = join(__dirname, 'cowork-hook.js')): HookRelay {
   const warm = { client, socketPath: relay.socketPath };
-  installHookShim(accountHome, process.execPath, join(__dirname, 'cowork-hook.js'), warm);
+  installHookShim(accountHome, process.execPath, helper, warm);
   warmShims.set(accountHome, warm);
   return {
     socketPath: relay.socketPath,
@@ -351,8 +379,8 @@ export function keepWarmHookShim(accountHome: string, client: string, relay: Hoo
 /** Install cowork-hook again, as a launch does when it finds the helper
  * missing: in the relay form while this account's relay runs, else in the
  * cold form. */
-export function reinstallHookShim(accountHome: string): void {
-  installHookShim(accountHome, process.execPath, join(__dirname, 'cowork-hook.js'), warmShims.get(accountHome));
+export function reinstallHookShim(accountHome: string, helper = join(__dirname, 'cowork-hook.js')): void {
+  installHookShim(accountHome, process.execPath, helper, warmShims.get(accountHome));
 }
 
 /** A checkout with Node instrumentation keeps the isolated Electron command.

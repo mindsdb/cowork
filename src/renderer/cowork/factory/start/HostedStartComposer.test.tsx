@@ -33,7 +33,7 @@ vi.mock('../../code/api', () => ({
 }));
 
 const agent: HostedAgentInfo = {
-  sessionId: 'session-12', workItemId: 'wi_12', name: 'start-work-12', flowAgent: 'start_work',
+  sessionId: 'session-12', workItemId: '00000012-0000-4000-8000-000000000012', name: 'start-work-12', flowAgent: 'start_work',
   cwd: '/work', commit: null, running: true, exitCode: null, cliVersion: null, model: null,
   effort: null, ultracode: false, permissionMode: null,
 };
@@ -218,7 +218,7 @@ describe("a Codex tab's repository trust", () => {
     /* No read names the Codex tab before the Project's checkouts are known. */
     expect(host.preflight).not.toHaveBeenCalled();
     await act(async () => { answer(repositories); });
-    expect(await screen.findByText(/^Codex will ask whether to trust this repository as the tab opens\. Pick “Trust and continue”/)).toBeVisible();
+    expect(await screen.findByText(/^Codex will ask whether to trust this folder as the tab opens\. Pick “Trust and continue”/)).toBeVisible();
     expect(host.preflight.mock.calls).toEqual([['codex_tab', [{ path: '~/src/b', baseRef: null, includeCopy: false }]]]);
     fireEvent.click(screen.getByRole('button', { name: 'Start anyway' }));
     await waitFor(() => expect(start).toHaveBeenCalledExactlyOnceWith(codex, null, expect.any(AbortSignal), undefined, { acknowledgedWarnings: [unknown] }, [{ path: '~/src/b', baseRef: null, includeCopy: false }]));

@@ -8,7 +8,7 @@ it('opens only the notified opening, including across reuse of its ID and a stor
   const first = ask('same-id', { storeEpoch: 3, opened_seq: 11, opened_at: 'first', summary: 'First ask' });
   const later = { ...first, opened_seq: 52, opened_at: 'later', summary: 'Different ask' };
   const restored = { ...first, storeEpoch: 4, summary: 'Restored ask' };
-  const target = { kind: 'work-item' as const, workItemId: 'wi_1', askId: 'same-id', storeEpoch: 3 };
+  const target = { kind: 'work-item' as const, workItemId: '00000001-0000-4000-8000-000000000001', askId: 'same-id', storeEpoch: 3 };
   const answer = vi.fn();
   const view = render(<NotificationAsk asks={[first]} answer={answer} target={{ ...target, openedSeq: 11 }} />);
   expect(screen.getByText('First ask')).toBeVisible();

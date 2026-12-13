@@ -9,14 +9,25 @@ export function minutesAgo(minutes: number): string {
   return new Date(NOW - minutes * 60_000).toISOString();
 }
 
-export function workItem(number: number, fields: Partial<InboxWorkItem> = {}): InboxWorkItem {
+/* Work item `n`'s ID, for `n` below 100000000: a lowercase UUID4 that spells
+   `n` in decimal digits in its first and last groups, so it reads back in a
+   failure and its short ID differs from every other fixture's. 13 is
+   00000013-0000-4000-8000-000000000013. IDs sort in the order of `n`. */
+export function workItemUuid(n: number): string {
+  return `${String(n).padStart(8, '0')}-0000-4000-8000-${String(n).padStart(12, '0')}`;
+}
+
+/* Work item `n`, created `n` milliseconds after 10 hours before NOW, so a
+   higher `n` is newer and every fixture's created time shows the same
+   minute. */
+export function workItem(n: number, fields: Partial<InboxWorkItem> = {}): InboxWorkItem {
   return {
-    id: 'wi_' + number, number, item_type: 'work_item', title: 'Work item ' + number, state: 'in_progress',
+    id: workItemUuid(n), item_type: 'work_item', title: 'Work item ' + n, state: 'in_progress',
     flow_step: 'build', agent_step: 'plan', project_id: 'p1', sources: [], origin: null, repositories: [],
     work_kind: 'small_fix', owner_user_id: 'owner', session_ids: [], parts_requested: null, parts: [],
     branch: null, prs: [], priority: 0, due: null, notes_page_id: null, mode: 'manual', prompts: [],
-    combined_into: null, combined_from: [], snoozed_until: null, created_at: minutesAgo(600),
-    updated_at: minutesAgo(300), closed_reason: null, changed_seq: number, ...fields,
+    combined_into: null, combined_from: [], snoozed_until: null, created_at: new Date(NOW - 600 * 60_000 + n).toISOString(),
+    updated_at: minutesAgo(300), closed_reason: null, changed_seq: n, ...fields,
   };
 }
 
@@ -26,7 +37,7 @@ export function agent(sessionId: string, workItemId: string | null, fields: Part
     pick: { model: 'claude-opus-5-5', effort: 'high' }, conversation_count: 1, background_tasks: 0, recurring_crons: 0,
     permission_mode: null, state: 'working', state_since: minutesAgo(31), last_signal_at: minutesAgo(1),
     launched_at: null, launch_seq: null, trust_step: false, owes_start_line: false, watch_level: 'full', watch_cause: null, tools_cause: null, line_code: 'working',
-    line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: null, until: null },
+    line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: null, until: null, cause: null },
     action_code: null, group: 'working', watch_codes: [], watch_action_code: null, records_deleted: false,
     ...fields,
   };
@@ -45,6 +56,23 @@ export function snapshot(parts: Partial<InboxSnapshot> = {}): InboxSnapshot {
   return { epoch: 1, as_of_seq: 40, open_asks: [], sessions: [], work_items: [], session_costs: [], today: null, ...parts };
 }
 
+/* Two work items that wait on the user, read at NOW: work item 13's agent
+   has sat at the trust prompt in its terminal for 5 minutes, which opens no
+   ask, and work item 14's agent asked 2 minutes ago to run a command. */
+export function trustAndPermission(): InboxSnapshot {
+  return snapshot({
+    work_items: [workItem(13, { session_ids: ['trust-13'] }), workItem(14, { session_ids: ['build-14'] })],
+    sessions: [
+      agent('trust-13', workItemUuid(13), { state: 'waiting_on_trust', group: 'needs_you', line_code: 'waiting_on_trust', state_since: minutesAgo(5) }),
+      agent('build-14', workItemUuid(14), { state: 'needs_you', group: 'needs_you', line_code: 'needs_you', state_since: minutesAgo(2) }),
+    ],
+    open_asks: [ask('ask-14', {
+      session_id: 'build-14', opened_at: minutesAgo(2), summary: 'Bash',
+      grant: { type: 'command', command: 'git push --dry-run', paths: [], hosts: [], remember: null },
+    })],
+  });
+}
+
 /* Criterion 1's four work items: one with an open ask, one in progress with
    no ask, one whose only agent is Stopped, and one to-do. */
 export function fourGroups(): InboxSnapshot {
@@ -57,9 +85,9 @@ export function fourGroups(): InboxSnapshot {
       workItem(4, { title: 'D to-do', state: 'draft', flow_step: 'start_work', agent_step: null, work_kind: null }),
     ],
     sessions: [
-      agent('a1', 'wi_1', { state: 'needs_you', group: 'needs_you' }),
-      agent('b1', 'wi_2'),
-      agent('c1', 'wi_3', { state: 'stopped', group: 'stopped', state_since: minutesAgo(90) }),
+      agent('a1', workItemUuid(1), { state: 'needs_you', group: 'needs_you' }),
+      agent('b1', workItemUuid(2)),
+      agent('c1', workItemUuid(3), { state: 'stopped', group: 'stopped', state_since: minutesAgo(90) }),
     ],
     open_asks: [ask('ask-a', { session_id: 'a1' })],
   });

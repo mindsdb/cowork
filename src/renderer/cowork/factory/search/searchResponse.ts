@@ -18,8 +18,8 @@ function readHit(value: unknown): FactorySearchHit {
     project_id: nullableText(row.project_id ?? null), project_name: nullableText(row.project_name ?? null) };
   switch (type) {
     case 'work_item':
-      if (typeof row.number !== 'number' || !Number.isSafeInteger(row.number) || typeof row.needs_you !== 'boolean' || typeof row.running !== 'boolean') throw new MalformedBody();
-      return { ...base, type, number: row.number, needs_you: row.needs_you, running: row.running,
+      if (typeof row.needs_you !== 'boolean' || typeof row.running !== 'boolean') throw new MalformedBody();
+      return { ...base, type, needs_you: row.needs_you, running: row.running,
         item_type: oneOf(['todo', 'work_item'] as const, row.item_type),
         state: oneOf(['draft', 'in_progress', 'done', 'dropped', 'combined'] as const, row.state),
         work_kind: row.work_kind === null ? null : oneOf(WORK_KINDS, row.work_kind),

@@ -52,7 +52,9 @@
     "actions": "智能体操作",
     "tabLater": "Factory 支持标签页后，此智能体将在其智能体标签页中打开。",
     "deleteRecords": "删除记录…",
-    "deleteRecordsOnceStopped": "删除记录…（停止后）"
+    "deleteRecordsOnceStopped": "删除记录…（停止后）",
+    "stop": "停止",
+    "stopHint": "先写一条备注说明进展，然后停止。你可以随时恢复它。"
   },
   "time": {
     "waiting": "已等待 {time}",
@@ -64,6 +66,8 @@
     "recordsDeleted": "记录已删除"
   },
   "line": {
+    "codexMayRetry": "模型请求失败，Codex 可能会重试",
+    "endedByUser": "已结束",
     "starting": "正在启动…",
     "waitingOnTrust": "请在其终端中回应信任提示",
     "waitingOnApproval": "请在其终端中批准你所在组织的托管设置",
@@ -87,6 +91,7 @@
     "recordsDeleted": "记录已删除 · 其发现和 PR 会保留"
   },
   "watch": {
+    "trustCodexHooks": "Codex 尚未信任 Cowork 的钩子；请在 /hooks 中信任它们",
     "asksInTerminal": "请求显示在其终端中",
     "chatAndCost": "聊天视图和费用不可用",
     "chat": "聊天视图不可用",
@@ -158,5 +163,12 @@
     "claude_code": "Claude Code",
     "codex_engine": "Codex",
     "codex_tab": "Codex · 你的账号"
+  },
+  "stopAll": {
+    "action": "全部停止",
+    "title": "停止所有智能体？",
+    "body": "每个智能体都会先写一条备注说明进展，然后停止，协调者也会停止。恢复任何一个智能体时，会先恢复协调者。",
+    "stopNowCaption": "立即停止所有智能体，不写备注。",
+    "failed": "Cowork 无法停止这些智能体。请重试。"
   }
 }

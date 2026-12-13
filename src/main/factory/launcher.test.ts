@@ -9,8 +9,8 @@ vi.mock('../server-process', () => ({ getServerOrigin: () => 'http://127.0.0.1:2
 
 import type { BranchCheckAnswer, BranchCreateAnswer, BranchTarget } from '../../shared/factory-branch';
 import {
-  AGENT_VIEW_PATH, CODEX_START_LINE_SHELL, FLOW_AGENTS, STOP_OBSERVATION_PATH, type AgentViewRequest, type FlowAgent, type GoCheckAnswer,
-  type GoCheckPick, type NoCodeFlowAgent, type ClaudeRelaunchAnswer, type CodexRelaunchAnswer,
+  AGENT_VIEW_PATH, CODEX_HOME_MAX_CHARS, CODEX_START_LINE_SHELL, FLOW_AGENTS, STOP_OBSERVATION_PATH, type AgentViewRequest, type FlowAgent, type GoCheckAnswer,
+  type GoCheckPick, type NoCodeFlowAgent, type ClaudeRelaunchAnswer, type CodexRelaunchAnswer, type RelaunchRequest,
 } from '../../shared/factory-contract';
 import type { CodexCheckout } from '../../shared/factory-launch';
 import type { LaunchCheck } from '../../shared/factory-launch-checks';
@@ -42,9 +42,11 @@ import {
 } from './launcher';
 import { claudeConfigLocations, diskConfigFiles, readClaudePermissionKeys, type ClaudePermissionKeys, type ConfigFiles } from './permission-keys';
 import { createRedirectCounter } from './redirects';
+import { createSendQueue, type SendQueue, type SendQueueSidecar } from './send-queue';
 import { writeSessionFolder } from './session-files';
 import type { TerminalWriteReceipt } from './terminal-typing';
 import type { TranscriptMode } from './transcript-mode';
+import { createTypingTurns } from './tray-send';
 import type { WorktreesResult } from './worktrees';
 import type { SideloadDelivery } from './worktree-sideload';
 import {
@@ -54,6 +56,9 @@ import {
 const ACCOUNT_HOME = '/Users/me/Library/Application Support/Cowork/accounts/a1';
 const WORKTREE = '/Users/me/.cowork/worktrees/wt_1';
 const OTHER_WORKTREE = '/Users/me/.cowork/worktrees/wt_2';
+/* Two of the Project's extra folders, as the sidecar resolved them. */
+const NOTES = '/Users/me/notes';
+const PROMPTS = '/Users/me/prompts';
 const TARGET: SidecarTarget = { origin: 'http://127.0.0.1:47311', headers: {}, generation: 'secret-1' };
 const HOST_RECEIPT = { writtenAt: '2026-12-05T15:00:00.000Z' } as const;
 
@@ -148,7 +153,7 @@ function yes(sessionId: string, overrides: GoCheckFields = {}): GoCheckAnswer {
     launch_seq: 41,
     name: 'start-work-12',
     flow_agent: 'start_work',
-    work_item_id: 'wi_12',
+    work_item_id: '00000012-0000-4000-8000-000000000012',
     harness: 'claude_code',
     launch_mode: 'own_login',
     model: 'claude-sonnet-5-5',
@@ -156,10 +161,11 @@ function yes(sessionId: string, overrides: GoCheckFields = {}): GoCheckAnswer {
     ultracode: false,
     mode: 'manual',
     permission_mode: null,
-    start_line: 'Start work item 12.',
+    start_line: 'Start work item 00000012.',
     memory_md: '# Rules\n',
     plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }],
     sideload_locked: false,
+    extra_folders: [],
     ...overrides,
   } as GoCheckAnswer;
 }
@@ -186,6 +192,8 @@ const NO_KEYS: ClaudePermissionKeys = { settings: [], mcpServers: [], unreadable
 
 /* The conversation the first launch's row recorded. */
 const HARNESS_ID = '3b2f6a9e-1c44-4d5e-9e8a-000000000002';
+/* A Codex conversation id, which a relaunch's answer names for a resume by id. */
+const CODEX_CONVERSATION = '019b1c2d-3e4f-7a5b-8c6d-0123456789ab';
 
 function relaunched(overrides: Partial<ClaudeRelaunchAnswer> = {}): ClaudeRelaunchAnswer {
   return {
@@ -193,12 +201,13 @@ function relaunched(overrides: Partial<ClaudeRelaunchAnswer> = {}): ClaudeRelaun
     launch_seq: 42,
     name: 'start-work-12',
     flow_agent: 'start_work',
-    work_item_id: 'wi_12',
+    work_item_id: '00000012-0000-4000-8000-000000000012',
     harness: 'claude_code',
     harness_session_id: HARNESS_ID,
     cwd: WORKTREE,
     worktree: 'wt_1',
     extra_dirs: [OTHER_WORKTREE],
+    extra_folders: [],
     model: 'claude-sonnet-5-5',
     effort: 'high',
     ultracode: false,
@@ -215,6 +224,7 @@ function relaunched(overrides: Partial<ClaudeRelaunchAnswer> = {}): ClaudeRelaun
     start_line: null,
     trust_step: false,
     ask_first: false,
+    plan_approved: false,
     pick_hint: null,
     ...overrides,
   };
@@ -249,7 +259,7 @@ interface HarnessOptions {
   readonly checked?: BranchCheckAnswer;
   readonly keys?: ClaudePermissionKeys;
   readonly host?: () => FakeHost;
-  readonly relaunch?: (sessionId: string) => RelaunchResult;
+  readonly relaunch?: (sessionId: string, body: RelaunchRequest, launchSeq: number) => RelaunchResult;
   readonly overrides?: Partial<FactoryLauncherDeps>;
 }
 
@@ -281,9 +291,9 @@ function harness(options: HarnessOptions = {}): Harness {
       return { ok: true };
     }),
     restorableTabs: vi.fn(async () => ({ ok: true as const, tabs: [] })),
-    relaunch: vi.fn<LaunchClient['relaunch']>(async (sessionId) => {
+    relaunch: vi.fn<LaunchClient['relaunch']>(async (sessionId, body, launchSeq) => {
       order.push('relaunch');
-      return options.relaunch ? options.relaunch(sessionId) : { ok: true, answer: relaunched({ session_id: sessionId }) };
+      return options.relaunch ? options.relaunch(sessionId, body, launchSeq) : { ok: true, answer: relaunched({ session_id: sessionId }) };
     }),
   };
   const state: Harness = {
@@ -327,6 +337,7 @@ function harness(options: HarnessOptions = {}): Harness {
     },
     restoreWorktrees: vi.fn<FactoryLauncherDeps['restoreWorktrees']>(async () => { order.push('restoreWorktrees'); return PREPARED; }),
     folderExists: vi.fn<FactoryLauncherDeps['folderExists']>(async () => true),
+    realpath: vi.fn<FactoryLauncherDeps['realpath']>(async (path) => path),
     transcriptPermissionMode: vi.fn<FactoryLauncherDeps['transcriptPermissionMode']>(async () => ({ kind: 'none' })),
     mintTokens: () => ({ hooks: 'h'.repeat(43), mcp: 'm'.repeat(43), telemetry: 't'.repeat(43) }),
     newUuid: () => {
@@ -379,7 +390,7 @@ describe('a launch on a yes', () => {
     ].join('\n'), kind, agent], { encoding: 'utf8', timeout: 90_000 });
     const answer = parseGoCheckAnswer({
       ...yes(SESSION), name: `${agent}-12`, flow_agent: agent,
-      start_line: `Start work item 12 (${kind}).`, plugin_skills: JSON.parse(stdout),
+      start_line: `Start work item 00000012 (${kind}).`, plugin_skills: JSON.parse(stdout),
     }, SESSION);
     if (!answer) throw new Error('Desktop refused the paired sidecar’s skill bundle');
 
@@ -414,7 +425,43 @@ describe('a launch on a yes', () => {
     expect(start.args).toContain('--name');
     expect(start.args).toContain('start-work-12');
     expect(start.args).toContain(OTHER_WORKTREE);
-    expect(start.args.at(-1)).toBe('Start work item 12.');
+    expect(start.args.at(-1)).toBe('Start work item 00000012.');
+  });
+
+  it("adds the Project's extra folders after the other worktree, and records only the worktree on the row", async () => {
+    const h = harness({ answer: { extra_folders: [NOTES, PROMPTS] } });
+    expect((await createFactoryLauncher(h.deps).launch('ask_1')).ok).toBe(true);
+    const { args } = h.hosts[0].started[0];
+    expect(args.slice(args.indexOf('--add-dir'))).toEqual([
+      '--add-dir', OTHER_WORKTREE, '--add-dir', NOTES, '--add-dir', PROMPTS, '--', 'Start work item 00000012.',
+    ]);
+    expect(vi.mocked(h.client.putHostedTab).mock.calls[0][1].extra_dirs).toEqual([OTHER_WORKTREE]);
+    expect(h.deps.realpath).toHaveBeenCalledWith(NOTES);
+    expect(h.deps.folderExists).toHaveBeenCalledWith(PROMPTS);
+  });
+
+  /* The sidecar's go answers no field before the Project has a list, which
+     the parser reads as an empty one. */
+  it('passes the same arguments as before for a Project with no extra folders, and reads no folder', async () => {
+    const launched = async (answer: GoCheckAnswer) => {
+      const h = harness({ go: () => ({ ok: true, answer, target: TARGET }) });
+      expect((await createFactoryLauncher(h.deps).launch('ask_1')).ok).toBe(true);
+      expect(h.deps.realpath).not.toHaveBeenCalled();
+      return h.hosts[0].started[0].args;
+    };
+    const older: Record<string, unknown> = { ...yes(SESSION) };
+    delete older.extra_folders;
+    const absent = parseGoCheckAnswer(older, SESSION);
+    if (!absent) throw new Error('the parser refused an answer without extra_folders');
+    const folder = `${ACCOUNT_HOME}/factory/sessions/${SESSION}`;
+    const today = [
+      '--name', 'start-work-12', '--session-id', '3b2f6a9e-1c44-4d5e-9e8a-000000000002',
+      '--settings', `${folder}/settings.json`, '--mcp-config', `${folder}/mcp.json`,
+      '--plugin-dir', `${folder}/plugin`, '--append-system-prompt-file', `${folder}/memory.md`,
+      '--model', 'claude-sonnet-5-5', '--effort', 'high', '--add-dir', OTHER_WORKTREE, '--', 'Start work item 00000012.',
+    ];
+    expect(await launched(yes(SESSION, { extra_folders: [] }))).toEqual(today);
+    expect(await launched(absent)).toEqual(today);
   });
 
   it('asks the sidecar with a fresh session id and registers its tokens against the launch seq', async () => {
@@ -448,7 +495,7 @@ describe('a launch on a yes', () => {
       permission_pick: null,
       cowork_tools: 'flags',
     }, 41);
-    const agent = { sessionId: SESSION, launchSeq: 41, name: 'start-work-12', flowAgent: 'start_work', workItemId: 'wi_12', cliVersion: '2.1.335',
+    const agent = { sessionId: SESSION, launchSeq: 41, name: 'start-work-12', flowAgent: 'start_work', workItemId: '00000012-0000-4000-8000-000000000012', cliVersion: '2.1.335',
       model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, permissionMode: null, cwd: WORKTREE, commit: 'abc1234',
       running: true, exitCode: null };
     expect(result).toEqual({ ok: true, agent });
@@ -784,11 +831,21 @@ describe("the coordinator's launch", () => {
     expect(h.client.putHostedTab).toHaveBeenCalledWith(SESSION, expect.objectContaining({ cwd: WORKTREE, extra_dirs: [OTHER_WORKTREE] }), 41);
   });
 
+  it("adds the Project's extra folders after its other worktrees, and records only the worktrees on the row", async () => {
+    const h = harness({ answer: { ...coordinator, extra_folders: [NOTES, PROMPTS] } });
+    expect((await createFactoryLauncher(h.deps).launch('ask_coord')).ok).toBe(true);
+    const { args } = h.hosts[0].started[0];
+    expect(args.slice(args.indexOf('--add-dir'))).toEqual([
+      '--add-dir', OTHER_WORKTREE, '--add-dir', NOTES, '--add-dir', PROMPTS, '--', 'You coordinate auth.',
+    ]);
+    expect(vi.mocked(h.client.putHostedTab).mock.calls[0][1].extra_dirs).toEqual([OTHER_WORKTREE]);
+  });
+
   it('keeps the work item on every other agent that writes no code', async () => {
     for (const flowAgent of ['start_work', 'answer', 'pr_review'] as const) {
       const h = harness({ answer: { flow_agent: flowAgent } });
       expect((await createFactoryLauncher(h.deps).launch('ask_1')).ok).toBe(true);
-      expect(h.deps.prepareWorktrees).toHaveBeenCalledWith(expect.objectContaining({ workItemId: 'wi_12', flowAgent }));
+      expect(h.deps.prepareWorktrees).toHaveBeenCalledWith(expect.objectContaining({ workItemId: '00000012-0000-4000-8000-000000000012', flowAgent }));
     }
   });
 });
@@ -840,6 +897,20 @@ describe('a launch that gets no yes', () => {
     expect(h.hosts).toHaveLength(0);
   });
 
+  it("names the extra folder the go check refused, and passes a refusal that names none on as the go's", async () => {
+    const named = harness({ go: () => ({ ok: false, no: { kind: 'refused', code: 'extra_folder_unavailable', folder: NOTES } }) });
+    expect(await createFactoryLauncher(named.deps).launch('ask_1'))
+      .toEqual({ ok: false, refusal: { code: 'extra_folder_unavailable', folder: NOTES } });
+    const unnamed = harness({ go: () => ({ ok: false, no: { kind: 'refused', code: 'extra_folder_unavailable', folder: null } }) });
+    expect(await createFactoryLauncher(unnamed.deps).launch('ask_1'))
+      .toEqual({ ok: false, refusal: { code: 'go_refused', go: 'extra_folder_unavailable' } });
+    for (const h of [named, unnamed]) {
+      expect(h.client.launchFailed).not.toHaveBeenCalled();
+      expect(h.client.registerTokens).not.toHaveBeenCalled();
+      expect(h.hosts).toHaveLength(0);
+    }
+  });
+
   it('tells the sidecar the launch failed when the go check went unanswered, since the yes may be written', async () => {
     const h = harness({ go: () => ({ ok: false, no: { kind: 'unanswered', reason: 'timeout', status: null } }) });
     expect(await createFactoryLauncher(h.deps).launch('ask_1', undefined, { expectedOpenedSeq: 10 })).toEqual({ ok: false, refusal: { code: 'go_unanswered' } });
@@ -860,7 +931,7 @@ describe('a launch that gets no yes', () => {
 });
 
 describe('the work item\u2019s branch before the go check', () => {
-  const BUILD: BranchTarget = { workItemId: 'wi_12', flowAgent: 'build', name: 'jdoe/wi-12-fix-the-flaky-login-test' };
+  const BUILD: BranchTarget = { workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'build', name: 'jdoe/wi-12-fix-the-flaky-login-test' };
   const TAKEN = { resource_id: 'res_1', repo: 'alpha-api', state: 'taken' as const, git: 'refs/heads/jdoe/wi-12-fix-the-flaky-login-test' };
   /* Build and Debug can't launch yet, so these tests let them past the rule
      to follow the branch step; the launch after the go still refuses them. */
@@ -1022,7 +1093,7 @@ describe('the work item\u2019s branch before the go check', () => {
   });
 
   it.each([
-    ['another work item', { ...BUILD, workItemId: 'wi_99' }],
+    ['another work item', { ...BUILD, workItemId: '00000099-0000-4000-8000-000000000099' }],
     ['another agent', { ...BUILD, flowAgent: 'debug' as const }],
   ] as const)('starts nothing when the branch was made for %s than the go names', async (_, branch) => {
     const h = harness({ answer: { flow_agent: 'build' }, overrides: LAUNCHES });
@@ -1070,7 +1141,7 @@ describe('a step that fails after the yes', () => {
     const h = harness({
       answer: { flow_agent: flowAgent }, overrides: { launchable: (agent): agent is NoCodeFlowAgent => FLOW_AGENTS.includes(agent) }, prepared: { ok: false, status: 422, error: 'agent_writes_code', git: null, detail: null },
     });
-    expect(failedWith(await createFactoryLauncher(h.deps).launch('ask_1', undefined, { expectedOpenedSeq: 7, branch: { workItemId: 'wi_12', flowAgent, name: null } }))).toEqual({ code: 'launch_failed', reason: 'agent_writes_code' });
+    expect(failedWith(await createFactoryLauncher(h.deps).launch('ask_1', undefined, { expectedOpenedSeq: 7, branch: { workItemId: '00000012-0000-4000-8000-000000000012', flowAgent, name: null } }))).toEqual({ code: 'launch_failed', reason: 'agent_writes_code' });
     expect(h.deps.prepareWorktrees).toHaveBeenCalledWith(expect.objectContaining({ flowAgent }));
     expect(h.hosts).toHaveLength(0);
   });
@@ -1085,6 +1156,8 @@ describe('a step that fails after the yes', () => {
   it.each([
     ['agent_writes_code', 'agent_writes_code'],
     ['checkout_failed', 'worktree_failed'],
+    ['worktrees_folder_project_unavailable', 'worktrees_folder_project_unavailable'],
+    ['worktrees_folder_default_unavailable', 'worktrees_folder_default_unavailable'],
   ] as const)('revokes the tokens when the worktrees fail with %s', async (error, reason) => {
     const h = harness({ prepared: { ok: false, status: 409, error, git: null, detail: null } });
     expect(failedWith(await createFactoryLauncher(h.deps).launch('ask_1'))).toEqual({ code: 'launch_failed', reason });
@@ -1129,6 +1202,59 @@ describe('a step that fails after the yes', () => {
     const h = harness({ overrides: { accountHome: () => null } });
     expect(failedWith(await createFactoryLauncher(h.deps).launch('ask_1'))).toEqual({ code: 'launch_failed', reason: 'spawn_failed' });
     expect(h.order).toEqual(['goCheck', 'launchFailed']);
+  });
+
+  const errno = (code: string) => Object.assign(new Error(`${code}: realpath '${NOTES}'`), { code });
+
+  it.each([
+    ['is missing', { realpath: async (path: string) => { if (path === NOTES) throw errno('ENOENT'); return path; } }],
+    ["can't be read", { realpath: async (path: string) => { if (path === NOTES) throw errno('EACCES'); return path; } }],
+    ['hits an I/O error', { realpath: async (path: string) => { if (path === NOTES) throw errno('EIO'); return path; } }],
+    ['now resolves somewhere else', { realpath: async (path: string) => (path === NOTES ? '/Users/me' : path) }],
+    ['is no longer a folder', { folderExists: async (path: string) => path !== NOTES }],
+  ] as const)('spawns nothing and names the folder when an extra folder %s right before the spawn', async (_case, override) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const h = harness({ answer: { extra_folders: [PROMPTS, NOTES] }, overrides: {
+      ...('realpath' in override && { realpath: vi.fn(override.realpath) }),
+      ...('folderExists' in override && { folderExists: vi.fn(override.folderExists) }),
+    } });
+    expect(failedWith(await createFactoryLauncher(h.deps).launch('ask_1'))).toEqual({ code: 'extra_folder_unavailable', folder: NOTES });
+    expect(h.order).toEqual(['goCheck', 'registerTokens', 'prepareWorktrees', 'revokeTokens', 'releaseWorktrees', 'launchFailed']);
+    expect(h.client.launchFailed).toHaveBeenCalledExactlyOnceWith(SESSION, 'extra_folder_unavailable', undefined, undefined);
+    expect(h.hosts).toHaveLength(0);
+    expect(h.deps.writeFolder).not.toHaveBeenCalled();
+    /* Only the window hears the folder: no log line names it. */
+    expect(JSON.stringify(warn.mock.calls)).not.toContain(NOTES);
+    warn.mockRestore();
+  });
+
+  it("checks the extra folders again when a held setup's Retry or Start anyway proceeds", async () => {
+    let missing = false;
+    const realpath = vi.fn(async (path: string) => { if (missing && path === NOTES) throw errno('ENOENT'); return path; });
+    const failedSetup = { ...PREPARED, answer: { ...PREPARED.answer, setup: { ok: false, timedOut: false, output: 'npm ci failed' } } } as const;
+    for (const action of ['retry', 'start_anyway'] as const) {
+      missing = false;
+      const h = harness({ prepared: failedSetup, answer: { extra_folders: [NOTES] }, overrides: { realpath } });
+      const launcher = createFactoryLauncher(h.deps);
+      expect(await launcher.launch('ask_1')).toMatchObject({ ok: false, refusal: { code: 'setup_failed' } });
+      missing = true;
+      /* A Retry runs the setup again, which passes this time. */
+      vi.mocked(h.deps.prepareWorktrees).mockResolvedValueOnce(PREPARED);
+      expect(failedWith(await launcher.launch('ask_1', action))).toEqual({ code: 'extra_folder_unavailable', folder: NOTES });
+      expect(h.hosts).toHaveLength(0);
+      expect(h.client.launchFailed).toHaveBeenCalledExactlyOnceWith(SESSION, 'extra_folder_unavailable', undefined, undefined);
+      expect(await launcher.heldSetup('ask_1')).toBeNull();
+    }
+  });
+
+  it('passes an extra folder that is one of the worktrees, by realpath, or that the list names twice, only once', async () => {
+    const linked = '/Volumes/work/wt_2';
+    const h = harness({ answer: { extra_folders: [NOTES, linked, NOTES, WORKTREE] }, overrides: {
+      realpath: vi.fn(async (path: string) => (path === OTHER_WORKTREE ? linked : path)),
+    } });
+    expect((await createFactoryLauncher(h.deps).launch('ask_1')).ok).toBe(true);
+    const { args } = h.hosts[0].started[0];
+    expect(args.slice(args.indexOf('--add-dir'))).toEqual(['--add-dir', OTHER_WORKTREE, '--add-dir', NOTES, '--', 'Start work item 00000012.']);
   });
 });
 
@@ -1970,7 +2096,7 @@ describe('a relaunch', () => {
     expect(flagValue(start.args, '--effort')).toBe('high');
     expect(flagValue(start.args, '--add-dir')).toBe(OTHER_WORKTREE);
     for (const flag of ['--settings', '--mcp-config', '--plugin-dir', '--append-system-prompt-file']) expect(start.args).toContain(flag);
-    for (const absent of ['--model', '--session-id', '--', 'Start work item 12.']) expect(start.args).not.toContain(absent);
+    for (const absent of ['--model', '--session-id', '--', 'Start work item 00000012.']) expect(start.args).not.toContain(absent);
     expect(h.client.putHostedTab).toHaveBeenLastCalledWith(SESSION, {
       harness_session_id: HARNESS_ID, pid: 4242, cwd: WORKTREE, worktree: 'wt_1', extra_dirs: [OTHER_WORKTREE],
       resume_effort: 'high', permission_pick: null, cowork_tools: 'flags',
@@ -2265,6 +2391,150 @@ describe('a relaunch', () => {
     warn.mockRestore();
   });
 
+  it.each([false, true])("adds the Project's extra folders as the list stands now after the worktrees, and records only the worktrees (empty conversation: %s)", async (empty) => {
+    const answers = [[NOTES, PROMPTS], [PROMPTS]].map((extraFolders) => relaunched({ conversation_empty: empty, extra_folders: extraFolders }));
+    const h = harness({ relaunch: () => ({ ok: true, answer: answers.shift()! }) });
+    const launcher = createFactoryLauncher(h.deps);
+    expect(await launcher.relaunch(SESSION, { intent: 'restore', announce: false, seq: 41 })).toEqual({ ok: true });
+    const tail = (args: readonly string[]) => args.slice(args.indexOf('--add-dir'));
+    expect(tail(h.hosts[0].started[0].args)).toEqual(['--add-dir', OTHER_WORKTREE, '--add-dir', NOTES, '--add-dir', PROMPTS]);
+    expect(vi.mocked(h.client.putHostedTab).mock.calls[0][1].extra_dirs).toEqual([OTHER_WORKTREE]);
+    /* The user took the notes folder off the list before the next start. */
+    await launcher.stopAll({ keepRows: true });
+    expect(await launcher.relaunch(SESSION, { intent: 'restore', announce: false, seq: 42 })).toEqual({ ok: true });
+    expect(tail(h.hosts[1].started[0].args)).toEqual(['--add-dir', OTHER_WORKTREE, '--add-dir', PROMPTS]);
+  });
+
+  it('passes an extra folder that is one of the worktrees, by realpath, only once on a relaunch', async () => {
+    const linked = '/Volumes/work/wt_2';
+    const h = harness({
+      relaunch: (id) => ({ ok: true, answer: relaunched({ session_id: id, extra_folders: [WORKTREE, linked, NOTES] }) }),
+      overrides: { realpath: vi.fn(async (path: string) => (path === OTHER_WORKTREE ? linked : path)) },
+    });
+    expect(await createFactoryLauncher(h.deps).relaunch(SESSION, { intent: 'restore', announce: false, seq: 41 })).toEqual({ ok: true });
+    const { args } = h.hosts[0].started[0];
+    expect(args.slice(args.indexOf('--add-dir'))).toEqual(['--add-dir', OTHER_WORKTREE, '--add-dir', NOTES]);
+  });
+
+  it('keeps the agent restorable when an extra folder is missing, asks no restore of it, and tells the window which folder', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const missing = Object.assign(new Error(`ENOENT: realpath '${NOTES}'`), { code: 'ENOENT' });
+    const h = harness({
+      relaunch: (id) => ({ ok: true, answer: relaunched({ session_id: id, extra_folders: [NOTES] }) }),
+      overrides: {
+        folderExists: vi.fn(async (folder: string) => folder !== WORKTREE),
+        realpath: vi.fn(async (path: string) => { if (path === NOTES) throw missing; return path; }),
+      },
+    });
+    const launcher = createFactoryLauncher(h.deps);
+    expect(await launcher.relaunch(SESSION, { intent: 'restore', announce: false, seq: 41 }))
+      .toEqual({ ok: false, reason: 'extra_folder_unavailable', folder: NOTES });
+    expect(h.order).toEqual(['relaunch', 'hostedTabExit']);
+    expect(h.deps.restoreWorktrees).not.toHaveBeenCalled();
+    expect(h.client.registerTokens).not.toHaveBeenCalled();
+    expect(h.hosts).toEqual([]);
+    expect(h.client.hostedTabExit).toHaveBeenCalledExactlyOnceWith(SESSION, { quitting: true, exit_code: null }, 42);
+    expect(h.events).toEqual([{ type: 'extra_folder_unavailable', notice: { sessionId: SESSION, folder: NOTES } }]);
+    expect(launcher.extraFoldersUnavailable()).toEqual([{ sessionId: SESSION, folder: NOTES }]);
+    const printed = warn.mock.calls.map(([line]) => JSON.parse(String(line)));
+    expect(printed).toContainEqual(expect.objectContaining({ event: 'factory_relaunch_failed', relaunch_reason: 'extra_folder_unavailable' }));
+    expect(JSON.stringify(printed)).not.toContain(NOTES);
+    warn.mockRestore();
+    launcher.dismissExtraFolderUnavailable(SESSION);
+    expect(launcher.extraFoldersUnavailable()).toEqual([]);
+  });
+
+  it("keeps an extra folder's notice for its own store until the agent starts again or ends", async () => {
+    let scope = 'one';
+    let missing = true;
+    const h = harness({
+      relaunch: (id) => ({ ok: true, answer: relaunched({ session_id: id, extra_folders: [NOTES] }) }),
+      overrides: {
+        currentScope: () => scope,
+        realpath: vi.fn(async (path: string) => { if (missing && path === NOTES) throw new Error('gone'); return path; }),
+      },
+    });
+    const launcher = createFactoryLauncher(h.deps);
+    expect(await launcher.relaunch(SESSION, { intent: 'restore', announce: false, seq: 41 })).toMatchObject({ reason: 'extra_folder_unavailable' });
+    scope = 'two';
+    expect(launcher.extraFoldersUnavailable()).toEqual([]);
+    launcher.dismissExtraFolderUnavailable(SESSION);
+    scope = 'one';
+    expect(launcher.extraFoldersUnavailable()).toEqual([{ sessionId: SESSION, folder: NOTES }]);
+    missing = false;
+    expect(await launcher.relaunch(SESSION, { intent: 'restore', announce: false, seq: 42 })).toEqual({ ok: true });
+    expect(launcher.extraFoldersUnavailable()).toEqual([]);
+    const ended = harness({
+      relaunch: (id) => ({ ok: true, answer: relaunched({ session_id: id, extra_folders: [NOTES] }) }),
+      overrides: { realpath: vi.fn(async () => { throw new Error('gone'); }) },
+    });
+    const other = createFactoryLauncher(ended.deps);
+    await other.relaunch(SESSION, { intent: 'restore', announce: false, seq: 41 });
+    expect(other.extraFoldersUnavailable()).toHaveLength(1);
+    expect(await other.end(SESSION, [])).toEqual({ ok: true });
+    expect(other.extraFoldersUnavailable()).toEqual([]);
+  });
+
+  it("keeps the notice of an extra folder that a store switch cut, for that store, and tells no window of it", async () => {
+    let scope = 'one';
+    const h = harness({
+      relaunch: (id) => ({ ok: true, answer: relaunched({ session_id: id, extra_folders: [NOTES] }) }),
+      overrides: {
+        currentScope: () => scope,
+        realpath: vi.fn(async () => { scope = 'two'; throw new Error('gone'); }),
+      },
+    });
+    const launcher = createFactoryLauncher(h.deps);
+    expect(await launcher.relaunch(SESSION, { intent: 'restore', announce: false, seq: 41 }))
+      .toEqual({ ok: false, reason: 'extra_folder_unavailable', folder: NOTES });
+    expect(h.events).toEqual([]);
+    scope = 'one';
+    expect(launcher.extraFoldersUnavailable()).toEqual([{ sessionId: SESSION, folder: NOTES }]);
+  });
+
+  it("passes the sidecar's refusal of an extra folder on with the folder, and writes no receipt, since nothing was written", async () => {
+    for (const folder of [NOTES, null]) {
+      const h = harness({ relaunch: () => ({ ok: false, no: { kind: 'refused', code: 'extra_folder_unavailable', status: 409, folder } }) });
+      const launcher = createFactoryLauncher(h.deps);
+      expect(await launcher.relaunch(SESSION, { intent: 'restore', announce: false, seq: 41 }))
+        .toEqual({ ok: false, reason: 'extra_folder_unavailable', folder });
+      expect(h.order).toEqual(['relaunch']);
+      expect(h.events).toEqual(folder ? [{ type: 'extra_folder_unavailable', notice: { sessionId: SESSION, folder } }] : []);
+      expect(launcher.extraFoldersUnavailable()).toEqual(folder ? [{ sessionId: SESSION, folder }] : []);
+    }
+  });
+
+  it("answers a Resume or a reopen that an extra folder stopped with the folder, and keeps no restore notice for it", async () => {
+    for (const intent of ['resume', 'reopen'] as const) {
+      const local = harness({
+        relaunch: (id) => ({ ok: true, answer: relaunched({ session_id: id, extra_folders: [NOTES] }) }),
+        overrides: { realpath: vi.fn(async (path: string) => { if (path === NOTES) throw new Error('gone'); return path; }) },
+      });
+      const launcher = createFactoryLauncher(local.deps);
+      expect(await launcher.relaunch(SESSION, { intent, announce: true, seq: 41 }))
+        .toEqual({ ok: false, reason: 'extra_folder_unavailable', folder: NOTES });
+      expect(local.events).toEqual([]);
+      expect(launcher.extraFoldersUnavailable()).toEqual([]);
+      const sidecar = harness({ relaunch: () => ({ ok: false, no: { kind: 'refused', code: 'extra_folder_unavailable', status: 409, folder: NOTES } }) });
+      const refused = createFactoryLauncher(sidecar.deps);
+      expect(await refused.relaunch(SESSION, { intent, announce: true, seq: 41 }))
+        .toEqual({ ok: false, reason: 'extra_folder_unavailable', folder: NOTES });
+      expect(sidecar.events).toEqual([]);
+      expect(refused.extraFoldersUnavailable()).toEqual([]);
+    }
+  });
+
+  it('checks the ports before the extra folders, and the extra folders before any token', async () => {
+    const h = harness({
+      relaunch: (id) => ({ ok: true, answer: relaunched({ session_id: id, flow_agent: 'build', ports: { path: 41022 }, extra_folders: [NOTES] }) }),
+      overrides: { realpath: vi.fn(async () => { throw new Error('gone'); }) },
+    });
+    expect(await createFactoryLauncher(h.deps).relaunch(SESSION, { intent: 'resume', announce: true, seq: 41 }))
+      .toEqual({ ok: false, reason: 'port_name_reserved' });
+    expect(h.deps.realpath).not.toHaveBeenCalled();
+    expect(h.order).toEqual(['relaunch', 'hostedTabExit']);
+  });
+
   it("refuses a folder it can't read without asking the restore route to put it back, and closes the new launch", async () => {
     const unreadable = Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
     const h = harness({ overrides: { folderExists: vi.fn(async (folder: string) => { if (folder === WORKTREE) throw unreadable; return true; }) } });
@@ -2368,7 +2638,7 @@ describe('a relaunch', () => {
     h.client.relaunch.mockResolvedValueOnce({ ok: false, no: { kind: 'unanswered', reason: 'timeout', status: null } });
     /* The sidecar did write the launch, and lists it. */
     h.client.restorableTabs.mockResolvedValue({ ok: true, tabs: [{
-      session_id: SESSION, launch_seq: 42, name: 'start-work-12', flow_agent: 'start_work', work_item_id: 'wi_12',
+      session_id: SESSION, launch_seq: 42, name: 'start-work-12', flow_agent: 'start_work', work_item_id: '00000012-0000-4000-8000-000000000012',
       work_item_title: 'Start', project_label: null, state: 'working', tab_open: true, pid: null, harness_session_id: HARNESS_ID,
     }] });
     const launcher = createFactoryLauncher(h.deps);
@@ -2494,6 +2764,21 @@ describe('a relaunch', () => {
     expect(h.deps.releaseWorktrees).toHaveBeenCalledExactlyOnceWith(SESSION, undefined);
   });
 
+  it("answers ended for an extra folder's refusal of a relaunch the user ended meanwhile, and keeps no notice", async () => {
+    const h = harness();
+    let answer!: (result: RelaunchResult) => void;
+    h.client.relaunch.mockImplementationOnce(() => new Promise<RelaunchResult>((resolve) => { answer = resolve; }));
+    const launcher = createFactoryLauncher(h.deps);
+    const relaunching = launcher.relaunch(SESSION, { intent: 'restore', announce: false, seq: 41 });
+    await vi.waitFor(() => expect(h.client.relaunch).toHaveBeenCalled());
+    expect(await launcher.end(SESSION, [])).toEqual({ ok: true });
+    answer({ ok: false, no: { kind: 'refused', code: 'extra_folder_unavailable', status: 409, folder: NOTES } });
+    expect(await relaunching).toEqual({ ok: false, reason: 'ended' });
+    expect(h.deps.releaseWorktrees).toHaveBeenCalledExactlyOnceWith(SESSION, undefined);
+    expect(h.events).toEqual([]);
+    expect(launcher.extraFoldersUnavailable()).toEqual([]);
+  });
+
   it('lets a quit wait for a relaunch under way, whose receipt then keeps the agent for the next start', async () => {
     const h = harness();
     let answer!: (result: RelaunchResult) => void;
@@ -2511,6 +2796,149 @@ describe('a relaunch', () => {
     expect(await relaunching).toEqual({ ok: false, reason: 'spawn_failed' });
     expect(h.client.hostedTabExit).toHaveBeenCalledExactlyOnceWith(SESSION, { quitting: true, exit_code: null }, 42);
     expect(h.hosts).toEqual([]);
+  });
+});
+
+/* The send queue (send-queue.ts) keeps a resumable agent's items and
+   drains the others. */
+describe("the send queue's agentEnded hook", () => {
+  async function hooked() {
+    const agentEnded = vi.fn();
+    const h = harness({ overrides: { agentEnded } });
+    const launcher = createFactoryLauncher(h.deps);
+    if (!(await launcher.launch('ask_1')).ok) throw new Error('launch failed');
+    return { h, launcher, host: h.hosts[0], agentEnded };
+  }
+
+  it('says resumable for an exit Cowork did not ask for', async () => {
+    const { h, host, agentEnded } = await hooked();
+    host.post({ type: 'exit', exitCode: 1 });
+    await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalled());
+    expect(agentEnded).toHaveBeenCalledExactlyOnceWith(SESSION, true);
+  });
+
+  it('says not resumable for a clean exit 0', async () => {
+    const { h, host, agentEnded } = await hooked();
+    host.post({ type: 'exit', exitCode: 0 });
+    await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalled());
+    expect(agentEnded).toHaveBeenCalledExactlyOnceWith(SESSION, false);
+  });
+
+  it('says not resumable once the sidecar recorded End agent, and never resumable for the exit that follows', async () => {
+    const { h, launcher, agentEnded } = await hooked();
+    expect(await launcher.end(SESSION, [])).toEqual({ ok: true });
+    await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalled());
+    expect(agentEnded).toHaveBeenCalledWith(SESSION, false);
+    expect(agentEnded).not.toHaveBeenCalledWith(SESSION, true);
+  });
+
+  it('says nothing when the sidecar does not record End agent', async () => {
+    const { h, launcher, agentEnded } = await hooked();
+    h.client.endSession.mockResolvedValue({ ok: false, reason: 'failed', status: 422 });
+    expect(await launcher.end(SESSION, [])).toEqual({ ok: false, reason: 'failed' });
+    expect(agentEnded).not.toHaveBeenCalled();
+  });
+
+  it('says nothing for a quit or for a stop that keeps the rows', async () => {
+    const quit = await hooked();
+    quit.h.quitting = true;
+    await quit.launcher.stopAll();
+    expect(quit.agentEnded).not.toHaveBeenCalled();
+    const kept = await hooked();
+    await kept.launcher.stopAll({ keepRows: true });
+    expect(kept.agentEnded).not.toHaveBeenCalled();
+  });
+});
+
+/* The send queue as launch-wiring.ts wires it to the launcher: its terminals
+   and its agentEnded hook. Its sidecar answers each release `to_type` until
+   the exit reached the sidecar, and `tab_gone` after, as the sidecar does
+   once the exit closed the hosted tab. */
+describe('the send queue over the launcher', () => {
+  async function wired() {
+    let queue: SendQueue | null = null;
+    const h = harness({ overrides: { agentEnded: (sessionId, resumable) => { void queue?.agentEnded(sessionId, resumable); } } });
+    const launcher = createFactoryLauncher(h.deps);
+    if (!(await launcher.launch('ask_1')).ok) throw new Error('launch failed');
+    const target = { origin: 'http://127.0.0.1:47311', headers: {}, generation: 'gen-1' };
+    const released: string[] = [];
+    const typed: string[] = [];
+    let timers: Array<() => void> = [];
+    const sidecar: SendQueueSidecar = {
+      release: async (sendId) => {
+        released.push(sendId);
+        const gone = h.client.hostedTabExit.mock.calls.length > 0;
+        return { kind: 'answered', target, value: {
+          send_id: sendId, session_id: SESSION, agent_name: 'build-7', harness: 'claude_code', delivered: gone ? 'held' : 'to_type',
+          reason: gone ? 'tab_gone' : null, writer_state: gone ? null : 'idle', parts: gone ? [] : [{ kind: 'typed', text: 'Notes' }],
+          inline: true, asked_since_prompt: false, recent_prompts: [],
+        } };
+      },
+      deliver: async () => ({ kind: 'answered', target, value: 'returned' }),
+      editNotes: async () => ({ kind: 'answered', target, value: 'queued' }),
+      writeRecord: async () => ({ kind: 'unavailable' }),
+      takeRecord: async () => ({ kind: 'unavailable' }),
+      queuedSends: async () => ({ kind: 'unavailable' }),
+    };
+    queue = createSendQueue({
+      sidecar,
+      storeSidecar: () => sidecar,
+      typing: {
+        screen: async () => ({ turn: null, dialog: false, clear: true, blocker: null, unread: null }),
+        typeTray: async ({ answer }) => {
+          typed.push(answer.send_id);
+          return { kind: 'typed', sendId: answer.send_id, agentName: answer.agent_name, state: 'typed' };
+        },
+        typeText: async () => ({ kind: 'not_typed' }),
+      },
+      terminal: (sessionId) => launcher.typingTerminal(sessionId),
+      resumable: (sessionId) => launcher.agents().some((agent) => agent.sessionId === sessionId && agent.resumable === true),
+      readAgent: async () => null,
+      clock: {
+        now: () => 0,
+        wall: () => new Date('2026-12-09T15:00:00Z'),
+        after: (_ms, run) => {
+          timers.push(run);
+          return () => { timers = timers.filter((pending) => pending !== run); };
+        },
+      },
+      scope: () => 'account:org',
+      newRecordId: () => `rec_${'1'.padStart(32, '0')}`,
+      newAttemptId: () => `ra_${'1'.padStart(32, '0')}`,
+      push: () => {},
+    });
+    const join = (sendId: string) => queue!.join({
+      sendId, sessionId: SESSION, agentName: 'build-7', pageId: 'pg_1', noteCount: 1, reason: 'no_input_state',
+    }, queue!.fence());
+    /* Runs the queue's next release check and lets it finish. */
+    async function poll(): Promise<void> {
+      const due = timers;
+      timers = [];
+      for (const run of due) run();
+      for (let i = 0; i < 20; i += 1) await new Promise((resolve) => { setImmediate(resolve); });
+    }
+    return { h, launcher, queue, host: h.hosts[0], released, typed, join, poll };
+  }
+
+  it('types the head item at the next poll for a Cowork tab the user closed while its claude runs', async () => {
+    const { launcher, typed, join, poll } = await wired();
+    await launcher.setVisible(SESSION, false);
+    join('ts_1');
+    await poll();
+    expect(typed).toEqual(['ts_1']);
+    expect(launcher.typingTerminal(SESSION)?.running()).toBe(true);
+  });
+
+  it("checks nothing after claude's resumable exit, and keeps every item held as stopped", async () => {
+    const { h, queue, host, released, join, poll } = await wired();
+    join('ts_1');
+    join('ts_2');
+    host.post({ type: 'exit', exitCode: 1 });
+    await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalled());
+    await vi.waitFor(() => expect(queue.waiting(SESSION)).toBe('stopped'));
+    for (let i = 0; i < 3; i += 1) await poll();
+    expect(released).toEqual([]);
+    expect(queue.snapshot().queues[0].items.map((item) => [item.id, item.reason])).toEqual([['ts_1', 'stopped'], ['ts_2', 'stopped']]);
   });
 });
 
@@ -3115,6 +3543,19 @@ describe('hosted launch reconciliation', () => {
     expect(records).toEqual([]);
   });
 
+  it("types a stop's prompt into no tab but the session's current one", async () => {
+    let seq = 40;
+    const h = harness({ overrides: { newUuid: () => SESSION },
+      go: sessionId => ({ ok: true, target: TARGET, answer: yes(sessionId, { launch_seq: ++seq }) }) });
+    const launcher = createFactoryLauncher(h.deps);
+    expect((await launcher.launch('first')).ok).toBe(true);
+    const oldTerminal = launcher.stopTerminal(SESSION);
+    expect((await launcher.launch('second')).ok).toBe(true);
+    await expect(oldTerminal!.typePrompt('Write your resume card, then stop.', { askedSincePrompt: false, recentPrompts: [] }))
+      .resolves.toEqual({ kind: 'not_typed', draft: false });
+    expect(h.hosts.map(host => host.written)).toEqual([[], []]);
+  });
+
   it('keeps stop keys and delayed callbacks attached to their PTY when the session has a new launch', async () => {
     let seq = 40;
     const h = harness({ overrides: { newUuid: () => SESSION },
@@ -3352,23 +3793,31 @@ describe('hosted launch reconciliation', () => {
 });
 
 describe('Factory engine launch', () => {
-  const options = { expectedOpenedSeq: 10, engineWorkItemId: 'wi_12' };
+  const options = { expectedOpenedSeq: 10, engineWorkItemId: '00000012-0000-4000-8000-000000000012' };
   it('prepares before the sidecar creates the engine and opens Chat without a hosted process', async () => {
     const preflight = vi.fn<FactoryLauncherDeps['preflight']>();
     const h = harness({ answer: { harness: 'codex_engine', launch_mode: null }, overrides: { preflight } });
     const launcher = createFactoryLauncher(h.deps);
     const result = await launcher.launch('ask_1', undefined, options);
-    expect(result).toMatchObject({ ok: true, agent: { harness: 'codex_engine', workItemId: 'wi_12' } });
+    expect(result).toMatchObject({ ok: true, agent: { harness: 'codex_engine', workItemId: '00000012-0000-4000-8000-000000000012' } });
     if (!result.ok) throw new Error('Launch failed');
     const { sessionId } = result.agent;
-    expect(h.client.engineOpening).toHaveBeenCalledWith('wi_12', 'ask_1', 10);
-    expect(h.deps.prepareWorktrees).toHaveBeenCalledWith(expect.objectContaining({ workItemId: 'wi_12', flowAgent: 'start_work', sessionId }));
+    expect(h.client.engineOpening).toHaveBeenCalledWith('00000012-0000-4000-8000-000000000012', 'ask_1', 10);
+    expect(h.deps.prepareWorktrees).toHaveBeenCalledWith(expect.objectContaining({ workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'start_work', sessionId }));
     expect(h.client.goCheck).toHaveBeenCalledWith(expect.objectContaining({ session_id: sessionId, harness: 'codex_engine', expected_opened_seq: 10 }));
     expect(h.order).toEqual(['prepareWorktrees', 'goCheck']);
     expect(preflight).not.toHaveBeenCalled();
     expect(h.hosts).toHaveLength(0);
     expect(launcher.agents()).toEqual([]);
   });
+
+  it.each(['worktrees_folder_project_unavailable', 'worktrees_folder_default_unavailable'] as const)(
+    'names the setting that refused the engine start for %s', async error => {
+      const h = harness({ prepared: { ok: false, status: 409, error, git: null, detail: null } });
+      expect(await createFactoryLauncher(h.deps).launch('ask_1', undefined, options)).toMatchObject({ refusal: { code: 'launch_failed', reason: error } });
+      expect(h.client.goCheck).not.toHaveBeenCalled();
+    },
+  );
 
   it('requires a separate Start anyway click to accept a failed setup', async () => {
     const h = harness({ prepared: { ...PREPARED, answer: { ...PREPARED.answer,
@@ -3516,8 +3965,8 @@ describe('the running Claude Code processes the agent list follows', () => {
 describe('Stop now on a Claude Code tab through the agent list', () => {
   const HARNESS_SESSION = '3b2f6a9e-1c44-4d5e-9e8a-000000000002';
   const command = (force: boolean) => ({
-    session_id: SESSION, attempt_id: 'attempt-1', harness: 'claude_code', turn_index: 3,
-    harness_session_id: HARNESS_SESSION, engine_turn_id: null, force,
+    session_id: SESSION, attempt_id: 'attempt-1', harness: 'claude_code', how: 'now', turn_index: 3,
+    harness_session_id: HARNESS_SESSION, engine_turn_id: null, force, asked_since_prompt: false, recent_prompts: [],
   });
 
   /* The launcher, the agent list and the stops, wired by wireAgentList as
@@ -3545,7 +3994,7 @@ describe('Stop now on a Claude Code tab through the agent list', () => {
     const run = vi.fn(async (): Promise<AgentListRun> => ({ ok: true, stdout: JSON.stringify([{
       pid: 4242, cwd: WORKTREE, kind: 'interactive', sessionId: HARNESS_SESSION, name: 'start-work-12', ...row,
     }]) }));
-    const { list, stops } = wireAgentList(launcher, { run, connect, fetch, homeDir: '/Users/me' });
+    const { list, stops } = wireAgentList(launcher, { run, connect, fetch, homeDir: '/Users/me', typingTurns: createTypingTurns() });
     await launcher.launch('ask_1');
     await vi.advanceTimersByTimeAsync(5_000);
     return { host: h.hosts[0], stops, outcomes };
@@ -3582,7 +4031,7 @@ describe('Stop now on a Claude Code tab through the agent list', () => {
 });
 
 describe('ownership of a writing agent’s folder', () => {
-  const project = 'wi_12';
+  const project = '00000012-0000-4000-8000-000000000012';
   const build = { workItemId: project, flowAgent: 'build' as const, name: 'dev/work' };
   const ports = { PORT: 41020, API_PORT: 41021 };
 
@@ -3853,7 +4302,7 @@ describe('a Codex tab', () => {
      either read, or null when neither can read config.toml. */
   /* `hooks`: whether Codex trusts Cowork's hooks, as hookTrust answers. */
   function codexDeps(options: {
-    hooks?: CodexHookTrust; userExporter?: boolean; config?: null; rulesFail?: boolean; checkouts?: CodexFolderTrust | null;
+    hooks?: CodexHookTrust; userExporter?: boolean; config?: null; rulesFail?: boolean; rulesWritten?: boolean; checkouts?: CodexFolderTrust | null;
   } = {}): CodexLaunchDeps {
     const checkouts = options.checkouts === undefined ? 'trusted' : options.checkouts;
     return {
@@ -3868,7 +4317,7 @@ describe('a Codex tab', () => {
       installShellHelper: vi.fn(),
       writeRules: vi.fn(async () => (options.rulesFail
         ? { ok: false as const, cause: 'not_a_directory' as const, error: new Error('Not a directory') }
-        : { ok: true as const, written: true })),
+        : { ok: true as const, written: options.rulesWritten ?? true })),
     };
   }
 
@@ -3886,7 +4335,7 @@ describe('a Codex tab', () => {
     return {
       ...relaunched(), harness: 'codex_tab', harness_session_id: null, model: 'gpt-6-astra', effort: 'high', resume_effort: 'high',
       ultracode: false, resume_model: null, permission_pick: null, permission_mode: null, start_line: null, trust_step: false,
-      ask_first: false, pick_hint: null, ...overrides,
+      ask_first: false, plan_approved: false, pick_hint: null, ...overrides,
     };
   }
 
@@ -3936,7 +4385,7 @@ describe('a Codex tab', () => {
     const [start] = h.hosts[0].started;
     expect(start.cwd).toBe(WORKTREE);
     expect(start.args.slice(0, 4)).toEqual(['-m', 'gpt-6-astra', '-c', 'model_reasoning_effort="high"']);
-    expect(start.args.slice(-5)).toEqual(['--add-dir', OTHER_WORKTREE, '--no-daemon', '--', 'Start work item 12.']);
+    expect(start.args.slice(-5)).toEqual(['--add-dir', OTHER_WORKTREE, '--no-daemon', '--', 'Start work item 00000012.']);
     expect(start.args).toContain('mcp_servers.linear.default_tools_approval_mode="prompt"');
     expect(start.args).toContain('approvals_reviewer="user"');
     expect(start.args).toContain(`mcp_servers.cowork.args=["${ACCOUNT_HOME}/factory/sessions/${SESSION}"]`);
@@ -3948,6 +4397,73 @@ describe('a Codex tab', () => {
     expect(contents.tokens).toEqual({ hooks: 'h'.repeat(43), mcp: 'm'.repeat(43) });
     expect(h.deps.readPermissionKeys).not.toHaveBeenCalled();
     expect(launcher.agents()[0]).toMatchObject({ harness: 'codex_tab', trustStep: false, permissionMode: null });
+  });
+
+  /* Codex writes a conversation's rollout under its home, which the tab's
+     login shell may set with CODEX_HOME where the sidecar's environment
+     doesn't. The sidecar reads a usage limit's reset time there. */
+  it('sends the Codex home of the spawn’s config read on the row, at the go, the trust step and a restore', async () => {
+    const go = codexHarness();
+    expect((await go.launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
+    expect(go.h.client.putHostedTab).toHaveBeenCalledWith(SESSION, expect.objectContaining({ codex_home: '/Users/me/.codex' }), 41);
+    const trust = codexHarness({ codex: codexDeps({ hooks: 'untrusted' }) });
+    expect((await trust.launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
+    expect(trust.h.client.putHostedTab).toHaveBeenCalledWith(SESSION, expect.objectContaining({ codex_home: '/Users/me/.codex' }), 41);
+    const restore = codexHarness({ relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id }) }) });
+    vi.mocked(restore.codex.config).mockImplementation(async (_env, folder) => codexConfig(folder, { reading: {
+      ...READING, configFile: '/Volumes/data/codex/config.toml', rulesFile: '/Volumes/data/codex/rules/default.rules', codexHomeFromEnv: true,
+    } }));
+    expect(await restore.launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
+    expect(restore.h.client.putHostedTab).toHaveBeenCalledWith(SESSION, expect.objectContaining({ codex_home: '/Volumes/data/codex' }), 42);
+  });
+
+  it.each([
+    { length: CODEX_HOME_MAX_CHARS, sent: true },
+    { length: CODEX_HOME_MAX_CHARS + 1, sent: false },
+  ])('sends a Codex home of $length characters on the row: $sent', async ({ length, sent }) => {
+    const home = '/' + 'x'.repeat(length - 1);
+    const { h, codex, launcher } = codexHarness();
+    vi.mocked(codex.config).mockImplementation(async (_env, folder) => codexConfig(folder, { reading: { ...READING, configFile: `${home}/config.toml` } }));
+    expect((await launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
+    const [, row] = vi.mocked(h.client.putHostedTab).mock.calls[0];
+    expect(row.codex_home).toBe(sent ? home : undefined);
+    expect('codex_home' in row).toBe(sent);
+  });
+
+  /* The sidecar answers 422 to a spawn record whose Codex home isn't
+     absolute, and the tab never registers. A home it would refuse goes
+     unsent, and the sidecar reads its own. */
+  it('leaves off the row a Codex home the sidecar would refuse, and the tab still registers', async () => {
+    const { h, codex, launcher } = codexHarness();
+    vi.mocked(codex.config).mockImplementation(async (_env, folder) => codexConfig(folder, { reading: { ...READING, configFile: 'dotfiles/codex/config.toml' } }));
+    expect((await launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
+    const [, row] = vi.mocked(h.client.putHostedTab).mock.calls[0];
+    expect('codex_home' in row).toBe(false);
+    expect(launcher.agents()[0]).toMatchObject({ harness: 'codex_tab', running: true });
+  });
+
+  /* The sidecar's trust watcher counts a trust step's ten seconds from the
+     spawn record: a relaunch's answer doesn't say when desktop main opens
+     the trust step in place of the resume it answered. */
+  it.each([
+    { case: 'a go while Codex doesn’t trust Cowork’s hooks', hooks: 'untrusted', answer: null, trustStep: true },
+    { case: 'a restore while Codex doesn’t trust Cowork’s hooks', hooks: 'untrusted', answer: {}, trustStep: true },
+    { case: 'a restore while Codex hasn’t listed Cowork’s hooks', hooks: 'not_listed', answer: {}, trustStep: true },
+    { case: 'a restore of a trust step', hooks: 'untrusted', answer: { trust_step: true }, trustStep: true },
+    { case: 'a go past the trust step', hooks: 'trusted', answer: null, trustStep: false },
+    { case: 'a restore past the trust step', hooks: 'trusted', answer: {}, trustStep: false },
+  ] as const)('marks the spawn record of $case as the trust step: $trustStep', async ({ hooks, answer, trustStep }) => {
+    const { h, launcher } = codexHarness({
+      codex: codexDeps({ hooks }),
+      relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, ...(answer ?? {}) }) }),
+    });
+    if (answer === null) expect((await launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
+    else expect(await launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
+    expect(launcher.agents()[0]).toMatchObject({ trustStep });
+    expect(h.client.putHostedTab).toHaveBeenCalledOnce();
+    const [, row] = vi.mocked(h.client.putHostedTab).mock.calls[0];
+    expect(row.trust_step).toBe(trustStep ? true : undefined);
+    expect('trust_step' in row).toBe(trustStep);
   });
 
   it('adds no telemetry for the user’s own exporter and records that choice', async () => {
@@ -4319,6 +4835,15 @@ describe('a Codex tab', () => {
     expect(launcher.agents()[0]).toMatchObject({ trustStep: true, hooksNotListed: true });
   });
 
+  it('marks a tab whose folder got no Cowork rules, so its trust line promises no ask before a push', async () => {
+    const written = codexHarness({ codex: codexDeps({ hooks: 'untrusted' }) });
+    expect((await written.launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
+    expect(written.launcher.agents()[0].noWriteAsks).toBeUndefined();
+    const none = codexHarness({ codex: codexDeps({ hooks: 'untrusted', rulesWritten: false }) });
+    expect((await none.launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
+    expect(none.launcher.agents()[0]).toMatchObject({ trustStep: true, noWriteAsks: true });
+  });
+
   it('fails the launch when config.toml can’t be read at the spawn', async () => {
     const { h, codex, launcher } = codexHarness();
     vi.mocked(codex.config).mockImplementation(async (_env, folder) => (folder === null ? codexConfig(null) : null));
@@ -4413,7 +4938,7 @@ describe('a Codex tab', () => {
   it('Start again, once Codex trusts Cowork’s hooks, stops the trust process and starts Codex with the go’s start line', async () => {
     const { h, codex, launcher } = codexHarness({
       codex: codexDeps({ hooks: 'untrusted' }),
-      relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, start_line: 'Start work item 12.' }) }),
+      relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, start_line: 'Start work item 00000012.' }) }),
     });
     await launcher.launch('ask_1', undefined, { harness: 'codex_tab' });
     vi.mocked(codex.hookTrust).mockResolvedValue('trusted');
@@ -4426,7 +4951,7 @@ describe('a Codex tab', () => {
     expect(h.deps.releaseWorktrees).not.toHaveBeenCalled();
     expect(h.client.relaunch).toHaveBeenCalledWith(SESSION, { intent: 'start_again', harness_version: '0.174.0', telemetry: 'cowork' }, 41);
     const start = h.hosts[1].started[0];
-    expect(start.args.slice(-3)).toEqual(['--no-daemon', '--', 'Start work item 12.']);
+    expect(start.args.slice(-3)).toEqual(['--no-daemon', '--', 'Start work item 00000012.']);
     expect(start.args[0]).not.toBe('resume');
     expect(start.args).toContain('approvals_reviewer="user"');
     expect(start.env).toMatchObject(TOKENS);
@@ -4468,20 +4993,85 @@ describe('a Codex tab', () => {
 
   it('Start again with no tab in this run relaunches the launch the agent row names, and the sidecar decides', async () => {
     const { h, codex, launcher } = codexHarness({
-      relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, launch_seq: 44, start_line: 'Start work item 12.' }) }),
+      relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, launch_seq: 44, start_line: 'Start work item 00000012.' }) }),
     });
-    expect(await launcher.startAgain(SESSION, 43)).toEqual({ ok: true });
+    expect(await launcher.startAgain(SESSION, { launchSeq: 43, intent: 'start_again' })).toEqual({ ok: true });
     expect(h.client.relaunch).toHaveBeenCalledExactlyOnceWith(SESSION, { intent: 'start_again', harness_version: '0.174.0', telemetry: 'cowork' }, 43);
-    expect(h.hosts[0].started[0].args.slice(-3)).toEqual(['--no-daemon', '--', 'Start work item 12.']);
+    expect(h.hosts[0].started[0].args.slice(-3)).toEqual(['--no-daemon', '--', 'Start work item 00000012.']);
     expect(launcher.agents()[0]).toMatchObject({ trustStep: false, launchSeq: 44, running: true, pickHint: null });
     expect(codex.writeRules).toHaveBeenCalledExactlyOnceWith(RULES);
+  });
+
+  /* After a restart, a trust step that desktop main opened in place of a
+     restore's `codex resume` and that exited alone leaves a Stopped row that
+     owes no start line. Its Start again names the row's launch with intent
+     resume, and the sidecar's answer resumes the conversation by its id. */
+  it('Start again with no tab in this run resumes the conversation on the launch and with the intent the row names', async () => {
+    const { h, launcher } = codexHarness({
+      relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, launch_seq: 44, harness_session_id: CODEX_CONVERSATION }) }),
+    });
+    expect(await launcher.startAgain(SESSION, { launchSeq: 43, intent: 'resume' })).toEqual({ ok: true });
+    expect(h.client.relaunch).toHaveBeenCalledExactlyOnceWith(SESSION, { intent: 'resume', harness_version: '0.174.0', telemetry: 'cowork' }, 43);
+    const { args } = h.hosts[0].started[0];
+    expect([args[0], args.at(-1)]).toEqual(['resume', CODEX_CONVERSATION]);
+    expect(args).not.toContain('--');
+    expect(launcher.agents()[0]).toMatchObject({ trustStep: false, launchSeq: 44, running: true });
+    expect(vi.mocked(h.client.putHostedTab).mock.calls[0][1]).toMatchObject({ harness_session_id: CODEX_CONVERSATION });
+    expect(vi.mocked(h.client.putHostedTab).mock.calls[0][1].trust_step).toBeUndefined();
+  });
+
+  /* While Codex still doesn't trust the hooks, that Start again opens the
+     trust step in place of the resume again, whose own Start again resumes. */
+  it('Start again with no tab in this run opens the trust step in place of the resume while Codex doesn’t trust the hooks', async () => {
+    const { h, codex, launcher } = codexHarness({
+      codex: codexDeps({ hooks: 'untrusted' }),
+      relaunch: (id, _body, seq) => ({
+        ok: true, answer: codexRelaunched({ session_id: id, launch_seq: seq + 1, harness_session_id: CODEX_CONVERSATION }),
+      }),
+    });
+    expect(await launcher.startAgain(SESSION, { launchSeq: 43, intent: 'resume' })).toEqual({ ok: true });
+    expect(h.client.relaunch).toHaveBeenCalledExactlyOnceWith(SESSION, { intent: 'resume', harness_version: '0.174.0', telemetry: 'cowork' }, 43);
+    expect(h.hosts[0].started[0].args).toEqual(codexTrustArgs({ accountHome: ACCOUNT_HOME, askServers: ASK_SERVERS, apps: [], askFirst: [] }));
+    expect(vi.mocked(h.client.putHostedTab).mock.calls[0][1].trust_step).toBe(true);
+    h.hosts[0].post({ type: 'exit', exitCode: 0 });
+    await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalledWith(SESSION, { quitting: false, exit_code: 0, pid: 4242 }, 44));
+    vi.mocked(codex.hookTrust).mockResolvedValue('trusted');
+    expect(await launcher.startAgain(SESSION)).toEqual({ ok: true });
+    expect(h.client.relaunch).toHaveBeenLastCalledWith(SESSION, expect.objectContaining({ intent: 'resume' }), 44);
+    const { args } = h.hosts[1].started[0];
+    expect([args[0], args.at(-1)]).toEqual(['resume', CODEX_CONVERSATION]);
+  });
+
+  /* A row that still owes its start line keeps the start_again path. While
+     Codex doesn't trust the hooks, Start again asks for a resume, which the
+     sidecar answers for that launch with the trust step, so the trust step's
+     own Start again still sends the start line. */
+  it('Start again with no tab in this run, for a row that owes its start line, opens the trust step while Codex doesn’t trust the hooks, and its Start again sends the line', async () => {
+    const { h, codex, launcher } = codexHarness({
+      codex: codexDeps({ hooks: 'untrusted' }),
+      relaunch: (id, body, seq) => ({
+        ok: true, answer: codexRelaunched({ session_id: id, launch_seq: seq + 1, ...(body.intent === 'start_again'
+          ? { start_line: 'Start work item 12.' } : { trust_step: true }) }),
+      }),
+    });
+    expect(await launcher.startAgain(SESSION, { launchSeq: 43, intent: 'start_again' })).toEqual({ ok: true });
+    expect(h.client.relaunch).toHaveBeenCalledExactlyOnceWith(SESSION, { intent: 'resume', harness_version: '0.174.0', telemetry: 'cowork' }, 43);
+    expect(h.hosts[0].started[0].args).toEqual(codexTrustArgs({ accountHome: ACCOUNT_HOME, askServers: ASK_SERVERS, apps: [], askFirst: [] }));
+    h.hosts[0].post({ type: 'exit', exitCode: 0 });
+    await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalledWith(SESSION, { quitting: false, exit_code: 0, pid: 4242 }, 44));
+    vi.mocked(codex.hookTrust).mockResolvedValue('trusted');
+    expect(await launcher.startAgain(SESSION)).toEqual({ ok: true });
+    expect(h.client.relaunch).toHaveBeenLastCalledWith(SESSION, expect.objectContaining({ intent: 'start_again' }), 44);
+    expect(h.hosts[1].started[0].args.slice(-3)).toEqual(['--no-daemon', '--', 'Start work item 12.']);
   });
 
   it('refuses Start again with no tab in this run and no launch named, and with a tab past its trust step', async () => {
     const { h, launcher } = codexHarness();
     expect(await launcher.startAgain(SESSION)).toEqual({ ok: false, reason: 'not_found' });
     await launcher.launch('ask_1', undefined, { harness: 'codex_tab' });
-    expect(await launcher.startAgain(SESSION, 41)).toEqual({ ok: false, reason: 'not_found' });
+    for (const intent of ['start_again', 'resume'] as const) {
+      expect(await launcher.startAgain(SESSION, { launchSeq: 41, intent })).toEqual({ ok: false, reason: 'not_found' });
+    }
     expect(h.client.relaunch).not.toHaveBeenCalled();
   });
 
@@ -4489,7 +5079,7 @@ describe('a Codex tab', () => {
     const { h, launcher } = codexHarness({ answer: { flow_agent: 'build' }, made: () => ({ ok: false, refusal: { error: CODEX_START_LINE_SHELL } }) });
     const approval = { decision: 'start' as const, opened_seq: 7, start_line: '!git status',
       pick: { harness: 'codex_tab' as const, model: null, effort: null, ultracode: false }, memory_level: null };
-    const branch: BranchTarget = { workItemId: 'wi_12', flowAgent: 'build', name: 'jdoe/wi-12-fix-the-flaky-login-test' };
+    const branch: BranchTarget = { workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'build', name: 'jdoe/wi-12-fix-the-flaky-login-test' };
     expect(await launcher.launch('ask_1', undefined, { harness: 'codex_tab', expectedOpenedSeq: 7, branch, branchApproval: approval }))
       .toEqual({ ok: false, refusal: { code: 'launch_failed', reason: 'start_line_refused' } });
     expect(h.order).toEqual(['makeBranch']);
@@ -4498,8 +5088,8 @@ describe('a Codex tab', () => {
   });
 
   it('starts a Build part that asks first with its flow agent’s Codex flags, at the go as at a restore', async () => {
-    const part: WorktreeTarget = { workItemId: 'wi_12', flowAgent: 'build', expectedHolder: null, partLabel: 'api' };
-    const branch: BranchTarget = { workItemId: 'wi_12', flowAgent: 'build', name: 'jdoe/wi-12-api' };
+    const part: WorktreeTarget = { workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'build', expectedHolder: null, partLabel: 'api' };
+    const branch: BranchTarget = { workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'build', name: 'jdoe/wi-12-api' };
     const go = codexHarness({ answer: { flow_agent: 'build', ask_first: true } });
     expect(await go.launcher.launch('ask_1', undefined, {
       harness: 'codex_tab', expectedOpenedSeq: 7, worktree: part, branch, branchApproval: 'approved',
@@ -4511,6 +5101,49 @@ describe('a Codex tab', () => {
     expect(await restore.launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
     const { args } = restore.h.hosts[0].started[0];
     expect(args.slice(args.indexOf('--sandbox'), args.indexOf('--sandbox') + 4)).toEqual(ASK_FIRST);
+  });
+
+  it.each([
+    { profile: null, flags: ['--sandbox', 'workspace-write'] },
+    { profile: ':read-only', flags: ['-c', 'default_permissions=":workspace"'] },
+  ] as const)('resumes an approved writer in the user’s settings format ($profile)', async ({ profile, flags }) => {
+    const conversation = '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31';
+    const { h, codex, launcher } = codexHarness({
+      relaunch: (id) => ({ ok: true, answer: codexRelaunched({
+        session_id: id, flow_agent: 'build', harness_session_id: conversation, ask_first: true, plan_approved: true,
+      }) }),
+    });
+    vi.mocked(codex.config).mockImplementation(async (_env, folder) =>
+      codexConfig(folder, { reading: { ...READING, defaultPermissions: profile } }));
+    expect(await launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
+    const { args } = h.hosts[0].started[0];
+    const start = args.indexOf(flags[1]) - 1;
+    expect(args.slice(start, start + 4)).toEqual([...flags, '--ask-for-approval', 'on-request']);
+    expect(args).toContain(conversation);
+  });
+
+  /* Only a restore or a Resume past the trust step takes the after-approval
+     setting: a trust step and a reopen start read-only, as the go did. */
+  it.each([
+    { intent: 'restore', hooks: 'trusted', writes: true },
+    { intent: 'resume', hooks: 'trusted', writes: true },
+    { intent: 'restore', hooks: 'untrusted', writes: false },
+    { intent: 'reopen', hooks: 'trusted', writes: false },
+  ] as const)('gives an approved writer’s $intent with $hooks hooks the after-approval setting: $writes', async ({ intent, hooks, writes }) => {
+    const conversation = '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31';
+    const { h, launcher } = codexHarness({
+      codex: codexDeps({ hooks }),
+      relaunch: (id) => ({ ok: true, answer: codexRelaunched({
+        session_id: id, flow_agent: 'build', harness_session_id: conversation, ask_first: true, plan_approved: true,
+      }) }),
+    });
+    expect(await launcher.relaunch(SESSION, { intent, harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
+    const { args } = h.hosts[0].started[0];
+    if (hooks === 'untrusted') {
+      expect(args).toEqual(codexTrustArgs({ accountHome: ACCOUNT_HOME, askServers: ASK_SERVERS, apps: [], askFirst: ASK_FIRST }));
+    }
+    expect(args.slice(args.indexOf('--sandbox'), args.indexOf('--sandbox') + 4))
+      .toEqual(writes ? ['--sandbox', 'workspace-write', '--ask-for-approval', 'on-request'] : ASK_FIRST);
   });
 
   it('refuses Start again, before the relaunch, in a folder Codex doesn’t trust', async () => {
@@ -4531,14 +5164,23 @@ describe('a Codex tab', () => {
     expect(h.client.relaunch).not.toHaveBeenCalled();
   });
 
-  it('restores with codex resume and no id: no -m, no start line, the overrides kept', async () => {
+  it('restores through Codex’s picker with the go’s effort and the agent’s model when the row holds no conversation id', async () => {
+    const { h, launcher } = codexHarness({ relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id }) }) });
+    expect(await launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
+    const { args } = h.hosts[0].started[0];
+    expect(args.slice(0, 5)).toEqual(['resume', '-m', 'gpt-6-astra', '-c', 'model_reasoning_effort="high"']);
+    expect(args.at(-1)).toBe('--no-daemon');
+  });
+
+  it('restores with codex resume and no id: no -m, effort or start line while the row holds no effort, the overrides kept', async () => {
     const { h, codex, launcher } = codexHarness({ relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, resume_effort: null }) }) });
     expect(await launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
     const { args, cliPath } = h.hosts[0].started[0];
     expect(cliPath).toBe(CODEX);
     expect(args[0]).toBe('resume');
+    expect(args).not.toContain('-m');
     expect(args.at(-1)).toBe('--no-daemon');
-    for (const absent of ['-m', '--']) expect(args).not.toContain(absent);
+    expect(args).not.toContain('--');
     expect(args.some((arg) => arg.startsWith('model_reasoning_effort='))).toBe(false);
     expect(args).toContain('mcp_servers.cowork.tool_timeout_sec=600');
     expect(args).toContain('approvals_reviewer="user"');
@@ -4547,14 +5189,50 @@ describe('a Codex tab', () => {
     expect(launcher.agents()[0]).toMatchObject({ pickHint: null });
   });
 
+  it("passes the Project's extra folders after the worktrees and into the push rules, at a go and a restore, and none to the trust step", async () => {
+    const { h, codex, launcher } = codexHarness({
+      answer: { extra_folders: [NOTES, PROMPTS] },
+      relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, extra_folders: [NOTES] }) }),
+    });
+    expect((await launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
+    const go = h.hosts[0].started[0].args;
+    expect(go.slice(go.indexOf('--add-dir'))).toEqual([
+      '--add-dir', OTHER_WORKTREE, '--add-dir', NOTES, '--add-dir', PROMPTS, '--no-daemon', '--', 'Start work item 00000012.',
+    ]);
+    expect(codex.writeRules).toHaveBeenLastCalledWith({ ...RULES, extraDirs: [OTHER_WORKTREE, NOTES, PROMPTS] });
+    expect(vi.mocked(h.client.putHostedTab).mock.calls[0][1].extra_dirs).toEqual([OTHER_WORKTREE]);
+    expect(h.deps.folderExists).toHaveBeenCalledWith(PROMPTS);
+
+    const restored = codexHarness({ relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, extra_folders: [NOTES] }) }) });
+    expect(await restored.launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
+    const resume = restored.h.hosts[0].started[0].args;
+    expect(resume.slice(resume.indexOf('--add-dir'))).toEqual(['--add-dir', OTHER_WORKTREE, '--add-dir', NOTES, '--no-daemon']);
+    expect(restored.codex.writeRules).toHaveBeenCalledExactlyOnceWith({ ...RULES, extraDirs: [OTHER_WORKTREE, NOTES] });
+
+    const trust = codexHarness({ codex: codexDeps({ hooks: 'untrusted' }), answer: { extra_folders: [NOTES] } });
+    expect((await trust.launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
+    expect(trust.h.hosts[0].started[0].args).not.toContain('--add-dir');
+  });
+
+  it('starts no Codex tab when an extra folder is gone, and names the folder to the window', async () => {
+    const { h, codex, launcher } = codexHarness({
+      answer: { extra_folders: [NOTES] }, overrides: { folderExists: async (path: string) => path !== NOTES },
+    });
+    expect(await launcher.launch('ask_1', undefined, { harness: 'codex_tab' }))
+      .toEqual({ ok: false, refusal: { code: 'extra_folder_unavailable', folder: NOTES } });
+    expect(h.hosts).toEqual([]);
+    expect(codex.writeRules).not.toHaveBeenCalled();
+    expect(h.client.launchFailed).toHaveBeenCalledExactlyOnceWith(SESSION, 'extra_folder_unavailable', undefined, undefined);
+  });
+
   it('carries the go’s start line to the Terminal on a restore that opens Codex’s picker', async () => {
     const { h, launcher } = codexHarness({
-      relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, pick_hint: 'Start work item 12.' }) }),
+      relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, pick_hint: 'Start work item 00000012.' }) }),
     });
     expect(await launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
     expect(h.hosts[0].started[0].args[0]).toBe('resume');
-    expect(h.hosts[0].started[0].args).not.toContain('Start work item 12.');
-    expect(launcher.agents()[0]).toMatchObject({ pickHint: 'Start work item 12.' });
+    expect(h.hosts[0].started[0].args).not.toContain('Start work item 00000012.');
+    expect(launcher.agents()[0]).toMatchObject({ pickHint: 'Start work item 00000012.' });
   });
 
   it('ends a restore with no tab in this run, in a folder Codex doesn’t trust, before its worktrees, tokens or files, and keeps it restorable', async () => {
@@ -4570,16 +5248,45 @@ describe('a Codex tab', () => {
     expect(h.hosts).toEqual([]);
   });
 
-  it('restores a conversation by its id when the row holds one', async () => {
+  /* Codex restores the conversation's saved model and effort, which the user
+     may have changed with /model since the go, since the resume passes no -m
+     and no -c model, model_provider or model_reasoning_effort. */
+  it('restores a conversation by its id when the row holds one, with no -m and no effort of the go’s', async () => {
     const id = '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31';
     const { h, codex, launcher } = codexHarness({ relaunch: (sid) => ({ ok: true, answer: codexRelaunched({ session_id: sid, harness_session_id: id }) }) });
     await launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 });
     const { args } = h.hosts[0].started[0];
     expect(args.slice(-2)).toEqual(['--no-daemon', id]);
-    expect(args).toContain('model_reasoning_effort="high"');
+    expect(args.some((arg) => arg.startsWith('model_reasoning_effort='))).toBe(false);
+    expect(args[0]).toBe('resume');
     expect(args).not.toContain('-m');
+    expect(h.client.putHostedTab).toHaveBeenCalledWith(SESSION, expect.objectContaining({ harness_session_id: id, resume_effort: 'high' }), 42);
     expect(codex.writeRules).toHaveBeenCalledExactlyOnceWith(RULES);
     expect(launcher.agents()[0]).toMatchObject({ pickHint: null });
+  });
+
+  /* Codex 0.173.0 restores the conversation's saved model and effort only
+     when the resume passes no -m and no -c model, model_provider or
+     model_reasoning_effort, and any one of them makes Codex take the rest
+     from the user's config. So the agent's current model, which /model in
+     the tab moves (the relaunch answer's model), goes as -m only beside the
+     picker's effort. */
+  it.each([
+    ['by its id', '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31', 'gpt-6-luna', 'high', false],
+    ['by its id, with no effort on the row', '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31', 'gpt-6-luna', null, false],
+    ['by its id, with no model the sidecar names', '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31', null, 'high', false],
+    ['through Codex’s picker', null, 'gpt-6-luna', 'high', true],
+    ['through Codex’s picker, with no effort on the row', null, 'gpt-6-luna', null, false],
+    ['through Codex’s picker, with no model the sidecar names', null, null, 'high', false],
+  ] as const)('passes -m on a restore %s only beside an effort', async (_case, id, model, resumeEffort, withModel) => {
+    const { h, launcher } = codexHarness({
+      relaunch: (sid) => ({ ok: true, answer: codexRelaunched({ session_id: sid, harness_session_id: id, model, resume_effort: resumeEffort }) }),
+    });
+    expect(await launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
+    const { args } = h.hosts[0].started[0];
+    expect(args.filter((arg) => arg === '-m')).toHaveLength(withModel ? 1 : 0);
+    if (withModel) expect(args.slice(0, 3)).toEqual(['resume', '-m', model]);
+    expect(args.some((arg) => arg.startsWith('model_reasoning_effort='))).toBe(id === null && resumeEffort !== null);
   });
 
   it('restores a trust step as the trust step', async () => {
@@ -4590,6 +5297,8 @@ describe('a Codex tab', () => {
     await launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 });
     expect(h.hosts[0].started[0].args).toEqual(codexTrustArgs({ accountHome: ACCOUNT_HOME, askServers: ASK_SERVERS, apps: [], askFirst: [] }));
     expect(launcher.agents()[0]).toMatchObject({ trustStep: true });
+    /* The sidecar's own trust step still owes its start line. */
+    expect(launcher.agents()[0].resumesConversation).toBeUndefined();
   });
 
   it.each(['untrusted', 'not_listed', 'unread'] as const)(
@@ -4602,11 +5311,13 @@ describe('a Codex tab', () => {
       expect(await launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
       expect(codex.hookTrust).toHaveBeenCalledExactlyOnceWith({ codexPath: CODEX, env: expect.objectContaining({ PATH: '/usr/bin' }), accountHome: ACCOUNT_HOME });
       expect(h.hosts[0].started[0].args).toEqual(codexTrustArgs({ accountHome: ACCOUNT_HOME, askServers: ASK_SERVERS, apps: [], askFirst: [] }));
-      expect(launcher.agents()[0]).toMatchObject({ trustStep: true, pickHint: null });
+      expect(launcher.agents()[0]).toMatchObject({ trustStep: true, pickHint: null, resumesConversation: true });
       expect(launcher.agents()[0].hooksNotListed).toBe(hooks === 'not_listed' ? true : undefined);
-      /* Quitting Codex there leaves the agent Stopped, not done: the sidecar's launch is a resume's. */
+      /* Quitting Codex there says no quit: the sidecar reads the exit of the
+         process whose spawn record said trust_step as the trust step's, and
+         leaves the agent Stopped, not done. */
       h.hosts[0].post({ type: 'exit', exitCode: 0 });
-      await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalledWith(SESSION, { quitting: true, exit_code: 0, pid: 4242 }, 42));
+      await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalledWith(SESSION, { quitting: false, exit_code: 0, pid: 4242 }, 42));
       expect(h.deps.releaseWorktrees).not.toHaveBeenCalled();
       expect(launcher.agents()[0]).toMatchObject({ trustStep: true, running: false, resumable: false });
       /* Once Codex trusts them, Start again resumes the conversation: the sidecar's answer owes no start line. */
@@ -4615,8 +5326,79 @@ describe('a Codex tab', () => {
       expect(h.client.relaunch).toHaveBeenLastCalledWith(SESSION, expect.objectContaining({ intent: 'resume' }), 42);
       expect(h.hosts[1].started[0].args[0]).toBe('resume');
       expect(launcher.agents()[0]).toMatchObject({ trustStep: false });
+      /* Only the trust step's spawn record says it runs the trust step. */
+      const rows = vi.mocked(h.client.putHostedTab).mock.calls.map(([, row]) => row.trust_step);
+      expect(rows).toEqual([true, undefined]);
     },
   );
+
+  /* A trust step opened in place of a restore's `codex resume` ran no
+     agent. Its exit alone, whatever its code, sends its real receipt, which
+     the sidecar reads as the trust step's (runs_the_trust_step in
+     cowork-server's cowork/factory/session_launches.py): the agent reads
+     Stopped with Resume's action and keeps its folders. */
+  it.each([
+    ['exits 0', (host: FakeHost) => host.post({ type: 'exit', exitCode: 0 }), 0],
+    ['exits 1', (host: FakeHost) => host.post({ type: 'exit', exitCode: 1 }), 1],
+    ['loses its host', (host: FakeHost) => host.gone(), null],
+  ] as const)('sends no quit when a trust step opened in place of a resume %s alone, keeps its worktrees, and offers Start again, not Resume', async (_case, exit, code) => {
+    const { h, launcher } = codexHarness({
+      codex: codexDeps({ hooks: 'untrusted' }),
+      relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, harness_session_id: CODEX_CONVERSATION }) }),
+    });
+    expect(await launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
+    exit(h.hosts[0]);
+    await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalledExactlyOnceWith(SESSION, { quitting: false, exit_code: code, pid: 4242 }, 42));
+    /* The stop after an exit releases the worktrees right after it stops the host, when it releases them. */
+    await vi.waitFor(() => expect(h.hosts[0].stops).toBe(1));
+    expect(h.deps.releaseWorktrees).not.toHaveBeenCalled();
+    expect(h.events).toContainEqual({ type: 'exit', sessionId: SESSION, exitCode: code, resumable: false });
+    expect(launcher.agents()[0]).toMatchObject({ trustStep: true, running: false, exitCode: code, resumable: false });
+    expect(h.client.hostedTabExit).toHaveBeenCalledOnce();
+  });
+
+  /* A restore past the trust step ran the agent, so its clean exit 0 alone
+     is the agent's end, as for any other process: the sidecar reads it as
+     done, and the worktrees go. */
+  it('releases the worktrees of a restore past the trust step at a clean exit 0 alone, and offers no Start again', async () => {
+    const { h, launcher } = codexHarness({
+      codex: codexDeps({ hooks: 'trusted' }),
+      relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, harness_session_id: CODEX_CONVERSATION }) }),
+    });
+    expect(await launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
+    h.hosts[0].post({ type: 'exit', exitCode: 0 });
+    await vi.waitFor(() => expect(h.deps.releaseWorktrees).toHaveBeenCalledExactlyOnceWith(SESSION, 42));
+    expect(h.client.hostedTabExit).toHaveBeenCalledExactlyOnceWith(SESSION, { quitting: false, exit_code: 0, pid: 4242 }, 42);
+    expect(launcher.agents()[0]).toMatchObject({ trustStep: false, running: false, resumable: false });
+    expect(await launcher.startAgain(SESSION)).toEqual({ ok: false, reason: 'not_found' });
+  });
+
+  /* A quit during that trust step leaves its launch open, as any quit does,
+     so the next start's restore relaunches it: the trust step again while
+     Codex doesn't trust the hooks, the conversation once it does. */
+  it('keeps a trust step opened in place of a resume restorable when Cowork quits, and the next start restores it', async () => {
+    const { h, codex, launcher } = codexHarness({
+      codex: codexDeps({ hooks: 'untrusted' }),
+      relaunch: (id, _body, seq) => ({
+        ok: true, answer: codexRelaunched({ session_id: id, launch_seq: seq + 1, harness_session_id: CODEX_CONVERSATION }),
+      }),
+    });
+    expect(await launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
+    h.quitting = true;
+    await launcher.stopAll();
+    h.hosts[0].post({ type: 'exit', exitCode: 129 });
+    expect(h.client.hostedTabExit).toHaveBeenCalledExactlyOnceWith(SESSION, { quitting: true, exit_code: null, pid: 4242 }, 42);
+    expect(h.deps.releaseWorktrees).not.toHaveBeenCalled();
+    /* The next start, with Codex now trusting the hooks. */
+    h.quitting = false;
+    vi.mocked(codex.hookTrust).mockResolvedValue('trusted');
+    const next = createFactoryLauncher(h.deps);
+    expect(await next.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 42 })).toEqual({ ok: true });
+    expect(h.client.relaunch).toHaveBeenLastCalledWith(SESSION, expect.objectContaining({ intent: 'restore' }), 42);
+    const { args } = h.hosts[1].started[0];
+    expect([args[0], args.at(-1)]).toEqual(['resume', CODEX_CONVERSATION]);
+    expect(next.agents()[0]).toMatchObject({ trustStep: false, launchSeq: 43, running: true });
+  });
 
   it('resumes a relaunch past the trust step while Codex trusts Cowork’s hooks', async () => {
     const { h, codex, launcher } = codexHarness({

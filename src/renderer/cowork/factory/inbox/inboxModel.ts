@@ -14,13 +14,14 @@ import {
 } from '../asks/types';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
 import { SESSION_STATES, type SessionState } from '../../../../shared/factory-contract';
+import type { StartAgainRow } from '../../../../shared/factory-launch';
 import type { WorkItem } from '../workItems';
 import { progressOf, type ProgressLine } from './progress';
 
 /* The seven ask kinds that put a work item under Needs you. An agent's own
    request to end (`session_close`) counts, so its work item waits on the
    user, while the agent's row stays where the sidecar puts it: SessionRow's
-   group counts only the asks in _WAITING_ASKS (cowork-server's
+   group counts only the asks in WAITING_ASK_KINDS (cowork-server's
    cowork/factory/session_state.py), never that request. A rule card
    (`rule_proposal`), an outside-edit card (`memory_change`) and the
    coordinator's change card (`work_item_change`) block nothing. */
@@ -66,9 +67,12 @@ export const LINE_CODES = [
   'starting', 'waiting_on_trust', 'waiting_on_approval', 'working', 'needs_you', 'waiting_outside',
   'stopping_now', 'stop_no_row', 'stop_dialog', 'stop_force_offered', 'stop_unconfirmed',
   'stop_pending_ask', 'stop_pending_limit', 'stopped_then_sent', 'stop_codex_unconfirmed',
+  'stopping_wrap_up', 'stop_wrap_up_waits_ask', 'stop_wrap_up_waits_limit', 'stop_wrap_up_unfinished',
+  'stop_wrap_up_waits_draft', 'stop_wrap_up_typed_not_sent', 'stop_wrap_up_waits_outside',
+  'stopped_wrote_note', 'stopped_no_note',
   'background_tasks', 'recurring_crons', 'wait_ended', 'limit_reached', 'idle', 'stopped', 'interrupted',
   'failed', 'failed_exit', 'trust_not_accepted', 'managed_settings_rejected', 'done', 'task_deleted', 'archived',
-  'chat_deleted', 'turn_cut',
+  'chat_deleted', 'turn_cut', 'ended_by_user', 'model_request_failed',
 ] as const;
 export type LineCode = typeof LINE_CODES[number];
 
@@ -81,6 +85,11 @@ export interface AgentPick {
   launch_mode?: string | null;
 }
 
+/* What kept a Stop's wrap-up from finishing before the agent wrote its
+   note, as line_args.cause names it with stop_wrap_up_unfinished. */
+export const WRAP_UP_CAUSES = ['background_tasks', 'recurring_crons', 'waiting_set'] as const;
+export type WrapUpCause = typeof WRAP_UP_CAUSES[number];
+
 /* The values a row's state line names: SessionRow.line_args. */
 export interface LineArgs {
   exit_code: number | null;
@@ -88,6 +97,8 @@ export interface LineArgs {
   recurring_crons: number;
   reason: string | null;
   until: string | null;
+  /* A cause this build doesn't name reads as null. */
+  cause: WrapUpCause | null;
 }
 
 /* An agent as the snapshot's `sessions` part carries it (SessionRow). The
@@ -98,7 +109,7 @@ export interface InboxAgent {
   session_id: string;
   project_id: string;
   work_item_id: string | null;
-  /* The launch's handle, such as build-12. */
+  /* The launch's handle, such as build-3f9a1c2e. */
   name: string;
   harness: AgentHarness | null;
   flow_agent: string;
@@ -117,12 +128,16 @@ export interface InboxAgent {
      before the first launch, and on a row stored before the sidecar recorded
      it. */
   launch_seq: number | null;
-  /* The latest launch opened a Codex tab's trust step (SessionRow.trust_step). */
+  /* The latest launch's process runs a Codex tab's trust step
+     (SessionRow.trust_step): the launch opened it, or desktop main opened
+     it in place of a restore's, Resume's or Reopen's `codex resume` while
+     Codex didn't trust Cowork's hooks. */
   trust_step: boolean;
   /* The latest launch still owes the agent its go's start line
      (SnapshotSessionRow.owes_start_line): it opened the trust step, or it is
-     a Start again no process registered on. While the row's group is
-     stopped, Start again starts the agent on launch_seq. */
+     a Start again whose start line no process received. While the row's
+     group is stopped, Start again starts the agent on launch_seq
+     (stoppedStartAgain()). */
   owes_start_line: boolean;
   watch_level: string;
   watch_cause: WatchCause | null;
@@ -186,6 +201,17 @@ export const SIDE_BAR_GROUPS: readonly SideBarGroup[] = ['needs_you', 'in_progre
 /* Where an entry stands: a side bar group while it is open, or how it closed. */
 export type EntryStanding = SideBarGroup | 'done' | 'dropped' | 'combined';
 
+/* What a Needs you entry waits on: one of its open blocking asks, or one of
+   its agents in the needs-you group, such as one at a trust prompt in its
+   terminal, which opens no ask, or one whose ask counts toward another work
+   item. */
+export type EntryWait = { kind: 'ask'; ask: FactoryAsk } | { kind: 'agent'; agent: InboxAgent };
+
+/* The prompts in its terminal that an agent waits on with no ask, which the
+   Agents list words in its line (stateLine): the sidecar's needs-you states
+   other than `needs_you` itself. */
+export const TERMINAL_PROMPTS: ReadonlySet<LineCode> = new Set(['waiting_on_trust', 'waiting_on_approval']);
+
 export interface InboxEntry {
   item: InboxWorkItem;
   standing: EntryStanding;
@@ -195,12 +221,18 @@ export interface InboxEntry {
   agents: InboxAgent[];
   ruleCount: number;
   hasOutsideEdit: boolean;
-  /* ISO time the entry entered its standing: the oldest ask's opening, the
-     running agents' earliest start, the newest agent change, or its creation. */
+  /* ISO time the entry entered its standing: the start of its first wait,
+     the running agents' earliest start, the newest agent change, or its
+     creation. */
   since: string;
-  /* In progress with every running agent waiting on a prompt in its terminal,
-     such as a trust prompt, which opens no ask. */
-  waitsInTerminal: boolean;
+  /* On a Needs you entry, the wait that began first, which sets `since` and
+     the entry's place among waits that began together. Null on every other
+     entry. */
+  wait: EntryWait | null;
+  /* On a Needs you entry with no open blocking ask, the longest-waiting
+     agent at a prompt in its terminal that the Agents list words
+     (TERMINAL_PROMPTS), whose line the row shows. Null otherwise. */
+  prompt: InboxAgent | null;
   /* The bar and the label's agent, step and parts count. */
   progress: ProgressLine;
 }
@@ -214,6 +246,25 @@ export const WORK_ITEMS_TABS: readonly WorkItemsTab[] = ['open', 'done', 'droppe
    agents don't run. */
 export function agentRuns(agent: InboxAgent): boolean {
   return agent.group === 'working' || agent.group === 'needs_you';
+}
+
+/* The Start again a stopped Codex tab's row offers when desktop main holds
+   no tab of the agent, as after a restart, or null. A row that still owes
+   its go's start line, after a trust step or a Start again that failed to
+   start, sends it with `start_again`. A trust step desktop main opened in
+   place of a restore's, Resume's or Reopen's `codex resume` owes none: its
+   exit leaves the row Stopped with action `resume` and trust_step, and
+   Start again resumes the conversation with `resume`
+   (SnapshotSessionRow.owes_start_line in cowork-server's
+   cowork/factory/schemas.py). Every other Stopped or Failed row offers
+   none. Both name the row's newest launch. */
+export function stoppedStartAgain(agent: InboxAgent): StartAgainRow | null {
+  if (agent.harness !== 'codex_tab' || agent.group !== 'stopped' || agent.launch_seq === null) return null;
+  if (agent.owes_start_line) return { launchSeq: agent.launch_seq, intent: 'start_again' };
+  if (agent.trust_step && agent.state === 'stopped' && agent.action_code === 'resume') {
+    return { launchSeq: agent.launch_seq, intent: 'resume' };
+  }
+  return null;
 }
 
 function list(value: unknown): unknown[] {
@@ -245,7 +296,6 @@ function workItem(value: unknown): InboxWorkItem {
   text(row.item_type);
   stringFields(row, ['title', 'project_id', 'mode']);
   if (row.origin != null) optionalText(record(row.origin).url);
-  count(row.number);
   count(row.priority);
   stamp(row.created_at);
   stamp(row.updated_at);
@@ -267,7 +317,7 @@ function workItem(value: unknown): InboxWorkItem {
     count(fields.number);
   }
   /* A sidecar from before `changed_seq` still lists its items; they then order
-     by number alone. */
+     by creation time alone. */
   const changed = row.changed_seq === undefined ? 0 : count(row.changed_seq);
   return { ...(row as unknown as WorkItem), changed_seq: changed };
 }
@@ -308,6 +358,7 @@ function lineArgs(value: unknown): LineArgs {
     recurring_crons: optionalNumber(args.recurring_crons, 0),
     reason: optionalText(args.reason),
     until: optionalStamp(args.until),
+    cause: known(WRAP_UP_CAUSES, optionalText(args.cause)),
   };
 }
 
@@ -514,8 +565,14 @@ function earliest(stamps: string[]): string {
   return stamps.reduce((a, b) => (time(a) <= time(b) ? a : b));
 }
 
-function sinceOf(standing: EntryStanding, item: InboxWorkItem, asks: FactoryAsk[], agents: InboxAgent[]): string {
-  if (standing === 'needs_you') return asks[0].opened_at;
+/* When a wait began: an ask's opening, or the agent's entry into its state. */
+function waitStart(wait: EntryWait): string {
+  return wait.kind === 'ask' ? wait.ask.opened_at : wait.agent.state_since;
+}
+
+/* A Needs you entry waits from its first wait's start (InboxEntry.wait). */
+function sinceOf(standing: EntryStanding, item: InboxWorkItem, agents: InboxAgent[], wait: EntryWait | null): string {
+  if (standing === 'needs_you' && wait) return waitStart(wait);
   if (standing === 'in_progress') return earliest(agents.filter(agentRuns).map(a => a.state_since));
   if (standing === 'idle') {
     /* The last agent to stop: an edit to the item's own fields isn't activity. */
@@ -528,6 +585,22 @@ function sinceOf(standing: EntryStanding, item: InboxWorkItem, asks: FactoryAsk[
 
 export function askWorkItemId(ask: FactoryAsk, agent: InboxAgent | undefined) {
   return ask.work_item_id ?? agent?.work_item_id;
+}
+
+/* The agent whose wait began first; of two that began together, the one
+   that joined first. Undefined when none waits. */
+function longestWaiting(agents: InboxAgent[]): InboxAgent | undefined {
+  return agents.length ? agents.reduce((a, b) => (time(a.state_since) <= time(b.state_since) ? a : b)) : undefined;
+}
+
+/* The first of a Needs you entry's waits, its oldest ask and its agents'
+   waits alike. An ask wins a tie, as waitSeq puts an agent's wait after
+   every ask that began with it. */
+function firstWait(asks: FactoryAsk[], waiting: InboxAgent[]): EntryWait | null {
+  const ask = asks.at(0);
+  const agent = longestWaiting(waiting);
+  if (agent && (!ask || time(agent.state_since) < time(ask.opened_at))) return { kind: 'agent', agent };
+  return ask ? { kind: 'ask', ask } : null;
 }
 
 export interface TerminalPromptScope {
@@ -597,6 +670,12 @@ export function agentPageAsks(asks: readonly FactoryAsk[], scope: AgentPageScope
  * One entry per work item, never one per agent. An ask counts toward the
  * work item it names, or else toward its agent's work item; an ask whose
  * agent belongs to no work item, such as a Code mode task's, makes no entry.
+ * A work item stands in Needs you while it has an open blocking ask, or an
+ * agent in the needs-you group, such as one at a trust prompt in its
+ * terminal, even while another of its agents works.
+ *
+ * ⌘K search's Needs you filter keeps the same rule as SQL, in `_work_items`
+ * in cowork-server's cowork/factory/search.py. Change both together.
  */
 export function buildEntries(snapshot: InboxSnapshot): InboxEntry[] {
   const agentsById = new Map(snapshot.sessions.map(a => [a.session_id, a]));
@@ -631,10 +710,20 @@ export function buildEntries(snapshot: InboxSnapshot): InboxEntry[] {
       ...item.session_ids.flatMap(id => agentsById.get(id) ?? []),
       ...(agentsByItem.get(item.id) ?? []).filter(a => !joined.has(a.session_id)),
     ];
-    const standing = workItemStanding(item, asks.length > 0, agents.some(agentRuns));
-    const waitsInTerminal = standing === 'in_progress' && agents.filter(agentRuns).every(a => a.group === 'needs_you');
+    /* An agent in the needs-you group runs (agentRuns); a stopped one never waits. */
+    const waiting = agents.filter(a => a.group === 'needs_you');
+    const standing = workItemStanding(item, asks.length > 0 || waiting.length > 0, agents.some(agentRuns));
+    /* An agent with an open ask here waits through that ask, so only the
+       other agents' waits compete with the oldest ask. */
+    const asking = new Set(asks.map(open => open.session_id));
+    const wait = standing === 'needs_you' ? firstWait(asks, waiting.filter(a => !asking.has(a.session_id))) : null;
+    /* The line names a prompt only while no ask's heading takes its place,
+       and only one the Agents list words: an agent that waits on another work
+       item's ask names nothing here. */
+    const prompt = standing === 'needs_you' && asks.length === 0
+      ? longestWaiting(waiting.filter(a => a.line_code !== null && TERMINAL_PROMPTS.has(a.line_code))) ?? null : null;
     return {
-      item, standing, asks, agents, since: sinceOf(standing, item, asks, agents), waitsInTerminal,
+      item, standing, asks, agents, since: sinceOf(standing, item, agents, wait), wait, prompt,
       hasOutsideEdit: outsideEdits.has(item.project_id) && SIDE_BAR_GROUPS.includes(standing as SideBarGroup),
       progress: progressOf(item, asks, agents), ruleCount: ruleCounts.get(item.id) ?? 0,
     };
@@ -646,7 +735,16 @@ function priorityRank(priority: number): number {
   return priority === 0 ? 5 : priority;
 }
 
-/* "Priority, then due": priority, then due date with none last, then number. */
+/* Oldest created first, then by ID, so items created in the same
+   millisecond keep one order whatever order the snapshot lists them in. */
+function compareCreated(a: InboxEntry, b: InboxEntry): number {
+  const byTime = time(a.item.created_at) - time(b.item.created_at);
+  if (byTime) return byTime;
+  return a.item.id < b.item.id ? -1 : a.item.id > b.item.id ? 1 : 0;
+}
+
+/* "Priority, then due": priority, then due date with none last, then oldest
+   created first. */
 export function comparePriorityThenDue(a: InboxEntry, b: InboxEntry): number {
   const byPriority = priorityRank(a.item.priority) - priorityRank(b.item.priority);
   if (byPriority) return byPriority;
@@ -656,21 +754,31 @@ export function comparePriorityThenDue(a: InboxEntry, b: InboxEntry): number {
     if (bDue === null) return -1;
     return aDue < bDue ? -1 : 1;
   }
-  return a.item.number - b.item.number;
+  return compareCreated(a, b);
 }
 
-/* Most recently changed first. */
+/* Most recently changed first, then newest created first. */
 function compareChanged(a: InboxEntry, b: InboxEntry): number {
-  return b.item.changed_seq - a.item.changed_seq || b.item.number - a.item.number;
+  return b.item.changed_seq - a.item.changed_seq || compareCreated(b, a);
 }
 
-/* Oldest ask first. */
-function compareOldestAsk(a: InboxEntry, b: InboxEntry): number {
-  return compareAsks(a.asks[0], b.asks[0]) || a.item.number - b.item.number;
+/* The order an entry's first wait began in among waits that began at the
+   same time: an ask's opening order (compareAsks), and an agent's wait after
+   every ask. */
+function waitSeq(entry: InboxEntry): number {
+  return entry.wait?.kind === 'ask' ? entry.wait.ask.opened_seq ?? 0 : Number.POSITIVE_INFINITY;
+}
+
+/* Longest wait first, by `since`: the start of the entry's first wait, an
+   ask and a wait in a terminal alike. Then by waitSeq, then oldest created
+   first, so the order holds whatever order the entries come in. */
+function compareLongestWait(a: InboxEntry, b: InboxEntry): number {
+  const seqA = waitSeq(a), seqB = waitSeq(b);
+  return time(a.since) - time(b.since) || (seqA === seqB ? 0 : seqA < seqB ? -1 : 1) || compareCreated(a, b);
 }
 
 const GROUP_ORDER: Record<SideBarGroup, (a: InboxEntry, b: InboxEntry) => number> = {
-  needs_you: compareOldestAsk,
+  needs_you: compareLongestWait,
   in_progress: compareChanged,
   idle: compareChanged,
   todos: comparePriorityThenDue,
@@ -709,13 +817,14 @@ export function workItemsTabs(entries: InboxEntry[]): Record<WorkItemsTab, Inbox
 }
 
 /* What a row shows, so the hold can count the rows a change would move or
-   rewrite. Time labels are left out: they tick on their own. So is the
-   progress line, which a held row takes from the latest snapshot in place
-   (withLatestProgress). */
+   rewrite: the oldest ask names the Needs you line's heading, and the
+   prompt's line code names its prompt. Time labels are left out: they
+   tick on their own. So is the progress line, which a held row takes from the
+   latest snapshot in place (withLatestProgress). */
 export function entrySignature(entry: InboxEntry): string {
   const { item } = entry;
   return JSON.stringify([entry.standing, entry.since, entry.asks.length, entry.ruleCount, entry.hasOutsideEdit, item.title, item.priority, item.due,
-    item.work_kind, item.changed_seq, entry.waitsInTerminal]);
+    item.work_kind, item.changed_seq, entry.asks.at(0)?.ask_id ?? null, entry.prompt?.line_code ?? null]);
 }
 
 /* Held rows keep their place, group and time, and take each work item's

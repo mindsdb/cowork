@@ -47,7 +47,7 @@ function checked(overrides: Partial<Extract<BranchCheckAnswer, { ok: true }>['ch
 function ask(flowAgent: 'build' | 'debug' | 'review' | 'start_work' = 'build', state: FactoryAsk['state'] = 'open'): FactoryAsk {
   return {
     ask_id: 'ask_7', opened_seq: 3, kind: 'next_agent', session_id: null, agent_name: null, project_id: 'project-1',
-    work_item_id: 'wi_12', summary: '', questions: [], grant: null, secret: false, state,
+    work_item_id: '00000012-0000-4000-8000-000000000012', summary: '', questions: [], grant: null, secret: false, state,
     opened_at: '2026-12-05T10:00:00Z', expires_at: null, sent_at: null, refused_at: null, answerable_in: ['inbox'],
     decision: null, repeatedly_asking: false, repeatedly_asking_until: null, queue_blocked: false,
     proposal: { model: null, effort: null, ultracode: false, flow_agent: flowAgent, harness: 'claude_code', launch_mode: 'own_login',
@@ -83,7 +83,7 @@ describe('the branch line on a next-agent ask', () => {
   it.each(['build', 'debug'] as const)('asks for the proposed name for %s and shows it, with Start on', async (flowAgent) => {
     renderAsk(ask(flowAgent));
     expect(await screen.findByText(`${flowAgent === 'build' ? 'Build' : 'Debug'} gets its own branch, ${NAME}, and its own copy of the code to work in.`)).toBeInTheDocument();
-    expect(host.checkBranch).toHaveBeenCalledWith({ workItemId: 'wi_12', flowAgent, name: null });
+    expect(host.checkBranch).toHaveBeenCalledWith({ workItemId: '00000012-0000-4000-8000-000000000012', flowAgent, name: null });
     expect(nameField()).toHaveValue(NAME);
     await waitFor(() => expect(start()).toBeEnabled());
   });
@@ -93,7 +93,7 @@ describe('the branch line on a next-agent ask', () => {
     /* The ask arrives as JSON, so a key the proposal doesn't declare can ride along. */
     renderAsk({ ...fixture, proposal: { ...fixture.proposal!, branch: 'jdoe/stale' } as unknown as FactoryAsk['proposal'] });
     expect(await screen.findByDisplayValue(NAME)).toBe(nameField());
-    expect(host.checkBranch).toHaveBeenCalledExactlyOnceWith({ workItemId: 'wi_12', flowAgent: 'build', name: null });
+    expect(host.checkBranch).toHaveBeenCalledExactlyOnceWith({ workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'build', name: null });
   });
 
   it('shows no branch line and checks nothing on a later agent\u2019s card, whose Start stays off', async () => {
@@ -127,7 +127,7 @@ describe('the branch line on a next-agent ask', () => {
     expect(start()).toBeDisabled();
 
     fireEvent.change(nameField(), { target: { value: 'jdoe/wi-12-login-flake' } });
-    await waitFor(() => expect(host.checkBranch).toHaveBeenLastCalledWith({ workItemId: 'wi_12', flowAgent: 'build', name: 'jdoe/wi-12-login-flake' }));
+    await waitFor(() => expect(host.checkBranch).toHaveBeenLastCalledWith({ workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'build', name: 'jdoe/wi-12-login-flake' }));
     await waitFor(() => expect(start()).toBeEnabled());
     expect(screen.queryByText(/already has a branch/)).toBeNull();
   });
@@ -139,7 +139,7 @@ describe('the branch line on a next-agent ask', () => {
     fireEvent.change(nameField(), { target: { value: 'jdoe/ab' } });
     fireEvent.change(nameField(), { target: { value: 'jdoe/abc' } });
     await waitFor(() => expect(host.checkBranch).toHaveBeenCalledTimes(2));
-    expect(host.checkBranch).toHaveBeenLastCalledWith({ workItemId: 'wi_12', flowAgent: 'build', name: 'jdoe/abc' });
+    expect(host.checkBranch).toHaveBeenLastCalledWith({ workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'build', name: 'jdoe/abc' });
   });
 
   it('leaves Start on for a remote it couldn’t reach, with Git’s words', async () => {
@@ -208,7 +208,7 @@ describe('the branch line on a next-agent ask', () => {
     expect(host.checkBranch).toHaveBeenCalledTimes(1);
     await act(async () => { answer(checked()); });
     await waitFor(() => expect(host.checkBranch).toHaveBeenCalledTimes(2));
-    expect(host.checkBranch).toHaveBeenLastCalledWith({ workItemId: 'wi_12', flowAgent: 'build', name: 'jdoe/abc' });
+    expect(host.checkBranch).toHaveBeenLastCalledWith({ workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'build', name: 'jdoe/abc' });
   });
 });
 
@@ -295,7 +295,7 @@ describe('Start on a Build ask', () => {
     fireEvent.click(start());
     await waitFor(() => expect(onAnswer).toHaveBeenCalledOnce());
     expect(onAnswer).toHaveBeenCalledWith('ask_7', expect.objectContaining({ decision: 'start', opened_seq: 3 }), shown,
-      { workItemId: 'wi_12', flowAgent: 'build', name: 'jdoe/wi-12-login-flake' });
+      { workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'build', name: 'jdoe/wi-12-login-flake' });
   });
 
   it('turns Start off when Start finds the name taken, and checks again', async () => {
@@ -322,7 +322,7 @@ describe('Start on a Build ask', () => {
     await waitFor(() => expect(start()).toBeEnabled());
     fireEvent.change(nameField(), { target: { value: 'jdoe/edited' } });
     host.checkBranch.mockImplementation(async ({ name }) => checked({ name: name ?? NAME }));
-    await waitFor(() => expect(host.checkBranch).toHaveBeenLastCalledWith({ workItemId: 'wi_12', flowAgent: 'build', name: 'jdoe/edited' }));
+    await waitFor(() => expect(host.checkBranch).toHaveBeenLastCalledWith({ workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'build', name: 'jdoe/edited' }));
     await waitFor(() => expect(start()).toBeEnabled());
     fireEvent.click(start());
     expect(await screen.findByText('This work item already has its branch, so Build works on it and Cowork makes no new one.')).toBeInTheDocument();
@@ -363,7 +363,7 @@ describe('Start on a Build ask', () => {
     await waitFor(() => expect(onAnswer).toHaveBeenCalledTimes(2));
     expect(onAnswer).toHaveBeenLastCalledWith('ask_7', expect.objectContaining({
       start_line: 'Build with the new requirements', opened_seq: 3,
-    }), shown, { workItemId: 'wi_12', flowAgent: 'build', name: 'me/retry' });
+    }), shown, { workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'build', name: 'me/retry' });
     expect(host.launch).not.toHaveBeenCalled();
   });
 
@@ -371,7 +371,7 @@ describe('Start on a Build ask', () => {
     const onAnswer = vi.fn(async (): Promise<LaunchResult> => ({
       ok: false, refusal: { code: 'branch_refused', refusal: { error: 'git_failed', resource_id: 'res_1', repo: 'alpha-api', git: 'fatal: unable to access' } },
     }));
-    host.launch.mockResolvedValue({ ok: true, agent: { workItemId: 'wi_12', sessionId: 's1' } as unknown as HostedAgentInfo });
+    host.launch.mockResolvedValue({ ok: true, agent: { workItemId: '00000012-0000-4000-8000-000000000012', sessionId: 's1' } as unknown as HostedAgentInfo });
     renderAsk(ask(), onAnswer);
     await waitFor(() => expect(start()).toBeEnabled());
     fireEvent.click(start());
@@ -380,7 +380,7 @@ describe('Start on a Build ask', () => {
     fireEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     expect(host.launch).toHaveBeenCalledWith('ask_7', undefined, {
-      expectedOpenedSeq: 3, ...shown, branch: { workItemId: 'wi_12', flowAgent: 'build', name: NAME },
+      expectedOpenedSeq: 3, ...shown, branch: { workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'build', name: NAME },
     });
     expect(onAnswer).toHaveBeenCalledOnce();
     expect(screen.queryByText(/proposal changed/i)).toBeNull();
@@ -391,7 +391,7 @@ describe('Start on a Build ask', () => {
       host.checkBranch.mockResolvedValue(checked({ startable: false, repositories: [FREE, TAKEN] }));
       return { ok: false, refusal: { code: 'branch_refused', refusal: { error: 'branch_taken', repositories: [TAKEN] } } };
     });
-    host.launch.mockResolvedValue({ ok: true, agent: { workItemId: 'wi_12', sessionId: 's1' } as unknown as HostedAgentInfo });
+    host.launch.mockResolvedValue({ ok: true, agent: { workItemId: '00000012-0000-4000-8000-000000000012', sessionId: 's1' } as unknown as HostedAgentInfo });
     renderAsk(ask(), onAnswer);
     await waitFor(() => expect(start()).toBeEnabled());
     fireEvent.click(start());
@@ -402,7 +402,7 @@ describe('Start on a Build ask', () => {
     fireEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     expect(host.launch).toHaveBeenCalledWith('ask_7', undefined, expect.objectContaining({
-      expectedOpenedSeq: 3, branch: { workItemId: 'wi_12', flowAgent: 'build', name: 'jdoe/wi-12-login-flake' },
+      expectedOpenedSeq: 3, branch: { workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'build', name: 'jdoe/wi-12-login-flake' },
     }));
   });
 
@@ -446,7 +446,7 @@ describe('a Build card after its answer', () => {
 
   it('shows the branch refusal desktop main still holds when the card remounts, and offers Start again', async () => {
     host.heldSetup.mockResolvedValue({ code: 'branch_refused', refusal: { error: 'git_failed', resource_id: 'res_1', repo: 'alpha-api', git: 'fatal: unable to access' } });
-    host.launch.mockResolvedValue({ ok: true, agent: { workItemId: 'wi_12', sessionId: 's1' } as unknown as HostedAgentInfo });
+    host.launch.mockResolvedValue({ ok: true, agent: { workItemId: '00000012-0000-4000-8000-000000000012', sessionId: 's1' } as unknown as HostedAgentInfo });
     const onAnswer = vi.fn();
     render(<ProposalStart ask={ask('build', 'answered')} proposal={ask().proposal!} startable projectId="project-1" ready onAnswer={onAnswer} />);
     expect(await screen.findByText('Cowork couldn’t make the branch in alpha-api. Fix what Git says, then click Start to try again.')).toBeInTheDocument();
@@ -485,7 +485,7 @@ describe('the folder check on a writer’s next-agent ask', () => {
     expect(start()).toBeEnabled();
     fireEvent.click(start());
     await waitFor(() => expect(answer).toHaveBeenCalledWith('ask_7', expect.any(Object), shown, undefined,
-      { workItemId: 'wi_12', flowAgent: 'review', expectedHolder: 'build-session' }));
+      { workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'review', expectedHolder: 'build-session' }));
   });
 
   it('says when an idle holder has a background task that Start stops with it', async () => {

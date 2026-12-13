@@ -1,0 +1,1523 @@
+import { randomBytes } from 'node:crypto';
+import { diagnostic } from '../../shared/diagnostics';
+import {
+  FACTORY_QUEUED_SENDS_PATH,
+  SEND_BOXES,
+  SEND_QUEUE_ROUTES,
+  SEND_RECORD_ID_PATTERN,
+  SEND_RECORD_REASONS,
+  SEND_RECORD_REFUSALS,
+  SEND_RECORD_STATES,
+  SEND_RECORD_TEXT_MAX_CHARS,
+  SESSION_ID_PATTERN,
+  TRAY_REFUSALS,
+  TRAY_SEND_STATES,
+  isOneOf,
+  sendRecordPath,
+  sendRecordTakenPath,
+  trayDeliveryPath,
+  trayReleasePath,
+  traySendNotesPath,
+  type SendBox,
+  type SendRecordReason,
+  type SendRecordRefusal,
+  type SendRecordState,
+  type SendRecordWrite,
+  type TrayDelivery,
+  type TrayNotesEdit,
+  type TrayPrompt,
+  type TrayRefusal,
+  type TrayRelease,
+  type TrayScreenRead,
+  type TraySendAnswer,
+  type TraySendState,
+  type TrayWriterHarness,
+} from '../../shared/factory-contract';
+import {
+  SEND_QUEUE_EDIT_HOLD_MS,
+  type QueuedItem, type ReturnedText, type SendHoldReason, type SendQueueAction, type SendQueueActionOutcome, type SendQueueSnapshot,
+  type SendQueueView, type SendRefusal, type SendReturnCause, type SendTypeOutcome, type SendTypeRequest,
+} from '../../shared/factory-send-queue';
+import type { ScreenBlocker } from '../../shared/factory-tray';
+import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
+import type { ClaudeAgentRead } from './agent-stop';
+import type { ScreenUnread } from './claude-screen';
+import { callSidecar, readJson, type SidecarTarget } from './launch-client';
+import type { TypingTerminal } from './launcher';
+import { messageRefusal } from './terminal-typing';
+import { holdReasonOf, isRecord, parseTraySendAnswer, readRecentPrompts, type TabScreen, type TrayTyping } from './tray-send';
+
+/*
+ * Desktop main's send queue: one FIFO queue per hosted tab, keyed by the
+ * tab's Cowork session id. An item is a tray send (a page's notes, whose id
+ * is the sidecar's send_id) or a text send (the user's text from Chat or the
+ * coordinator's panel, whose id is a send record id desktop main makes). The
+ * sidecar keeps each item's record: a `queued` tray send with its parts, or
+ * a `queued` send record with its text. This module imports nothing from
+ * Electron; launch-wiring.ts builds it and registers its IPC.
+ *
+ * Each item belongs to the Factory store it joined in (its scope): the
+ * snapshot shows only the current store's items and returned words, and
+ * every report or closing write for an item goes to the sidecar while it
+ * serves that store (storeSidecar), whatever the account record names by
+ * then.
+ *
+ * How an item joins. A tray send joins when the sidecar answers it `queued`
+ * or desktop main's checks hold it before Cowork's first key (tray-send.ts).
+ * A text send joins through the window's type IPC (`type`), which refuses a
+ * command (text whose first non-blank character is `/` or `!`), an empty
+ * text, one over SEND_RECORD_TEXT_MAX_CHARS and a session with no hosted tab
+ * up front: a tab whose process exited and that offers Resume still takes
+ * the text, which the sidecar holds as `stopped`. It then writes the record
+ * `queued` and types it at once when the sidecar answers `to_type` and no
+ * older item waits. A new item never types ahead of an older one. A send
+ * that started before a switch drain, or before End agent or an exit that
+ * can't resume ended its writer, never joins (the join fence): a tray send
+ * reports `removed` with `switched_accounts`, or `tab_gone`, and a text
+ * send's record closes the same way.
+ *
+ * The release. While a tab's queue holds items, its head item gets a release
+ * check every SEND_QUEUE_POLL_MS, one sidecar call per tab, and one at once
+ * after each action. A tab whose terminal process is gone gets no check, so
+ * the items a resumable exit kept wait for Resume; the checks go on once
+ * Resume runs a terminal for the tab again. A Cowork tab the user closed
+ * keeps its process, so its head item still gets its checks and types. A tab
+ * any of whose items an open Edit box holds (`edit_begin`, until `edit_end`
+ * or SEND_QUEUE_EDIT_HOLD_MS) gets no check either. A check reads the tab's
+ * screen for the writer's turn. For a head held by desktop main's own checks
+ * (`unsent_text`, `input_not_clear`, `writer_paused`), it first runs those
+ * checks itself, with no sidecar call: factory-m0's hold on the input, and
+ * the screen, which must read clear, with the prompt's draft naming the
+ * reason. Only once they pass does it ask the sidecar, so a draft the user
+ * leaves in the input never moves the send between `queued` and `sending`.
+ * A head held with `needs_you` whose screen reads with no dialog, while the
+ * agent list's last poll still shows the writer waiting on the user, first
+ * gets a fresh read of the agent list, which posts the writer's row to the
+ * sidecar, and then a new screen read. A dialog only the agent list
+ * reported, as the coordinator's or that of a session whose hooks don't
+ * arrive, closes its ask only when a read of the list shows the writer moved
+ * on (the sidecar's claude_agent_view), and the list's own poll comes every
+ * AGENT_LIST_POLL_MS. The sidecar still holds the item until that ask
+ * closes, and a screen that shows the dialog takes no read.
+ * Then it asks the sidecar: the release route for a tray send, a `queued`
+ * record write for a text send. A tray send's release names an attempt id,
+ * kept on the item while no answer came and posted again at the next check,
+ * so the sidecar answers a release whose answer was lost again. The answer
+ * keeps the item with its new hold reason (TRAY_HOLD_REASONS), or releases
+ * it (`to_type`), and the item types through tray-send.ts's typing, which
+ * runs desktop main's own checks: the screen, the agent list and
+ * promptInput. Every item behind a held head waits for what the head waits
+ * for, so each takes the head's reason and blocker. A check the sidecar
+ * answers with `not_found`, `send_not_queued` or `send_record_closed` drops
+ * the item, and a text send's words go back to their box with
+ * `not_delivered`, since desktop main may hold the only copy. A tray send
+ * the sidecar returned (a release answered `held`, or a typing whose report
+ * the sidecar answered `returned`) leaves, since its notes are back in the
+ * tray. A text send whose record the sidecar answers `tab_gone`, or whose
+ * typing finds the terminal gone before Cowork's first key, waits as
+ * `stopped` while no terminal runs for the tab, and the agentEnded call that
+ * follows the exit decides; with a terminal still running, its words go back
+ * to their box (the returned list). A typing that stops after Cowork's first
+ * key reached the terminal, or whose Enter may have gone in before the
+ * terminal ended, never queues the item again: a tray send returns, and a
+ * text send's record becomes `removed` with `not_delivered` and its words go
+ * back to their box with that cause, since some of them may sit in the
+ * agent's input. The type IPC's own typing closes the record the same way
+ * and answers `failed` with `not_delivered`, and the box keeps the text.
+ * While a release types an item, the snapshot marks it `typing`.
+ *
+ * The actions, one at a time per tab with the release checks (section 1.2 of
+ * the build spec):
+ * - Send now types a `no_input_state` item at once, whatever the writer's
+ *   state. It answers `dialog_open` when the agent list's last poll shows
+ *   the writer waiting on the user, the screen shows a dialog (no input box,
+ *   or a dialog under it), or the sidecar answers `needs_you`, and leaves the
+ *   item as it is for every other reason, which keeps Send now off. It also
+ *   answers `dialog_open` for a tab that isn't Claude Code's, whose dialogs
+ *   neither the screen nor the agent list sees. Desktop main's own checks
+ *   still run, so a draft or a menu holds the item. Its `written` report
+ *   carries `send_now`.
+ * - Send anyway types an `unsent_text` item after the user's draft.
+ * - Edit changes a text send's text, or a tray send's notes, before they go.
+ *   A `stopped` item keeps its reason. `edit_begin` and `edit_end` hold the
+ *   tab's release checks while the Edit box is open.
+ * - Remove takes the item out: a tray send goes back to the tray with
+ *   `removed_by_user`, and a text send's words go back to their box, both in
+ *   the answer and in the returned list, so a document that reloads before
+ *   the answer still gets them. Remove of a tray send the queue doesn't hold
+ *   still posts `removed`, so a send whose join never landed leaves the
+ *   sidecar's queue.
+ * - take_returned clears returned words once their box took them, and
+ *   answers `taken` for words the list no longer holds. It posts the record's
+ *   taken mark, which drops the record's text.
+ *
+ * Returned words. A record that leaves the queue unsent keeps its text in
+ * the sidecar until a box takes it (the taken route), so words in the
+ * returned list survive a quit or a crash: the store's next start read
+ * lists them again. Words join the returned list once their record's
+ * closing write is answered.
+ *
+ * The drains. End agent and an exit that can't resume drain the tab's queue,
+ * after any check that types: a tray send reports `tab_gone`, and a text
+ * send's record becomes `tab_gone` with its words back in their box. A
+ * resumable exit keeps the queue, each item held as `stopped`, with no
+ * release check until Resume. Sign-out and an account switch drain every
+ * queue at once with `switched_accounts`, in the store each item belongs
+ * to: a tray send reports `removed`, and a text send's record becomes
+ * `removed` and keeps its words, which the store's next start read gives
+ * back, since the switch replaces the window that would show them. An item
+ * a release types when a drain comes is the release's to settle: the drain
+ * marks it and cancels its typing, which then presses no Enter, and the
+ * release settles it once, by its outcome. Quit (stop) ends the release
+ * checks and reports nothing; an item whose typing the quit cut short stays
+ * `queued` for the restart return.
+ *
+ * Closing writes, `written` writes and the drains' reports post again while
+ * no sidecar answers, RETRY_FIRST_MS after the first try and twice as long
+ * each time after, up to RETRY_MAX_MS, across a sidecar's restart, until a
+ * sidecar answers or refuses them or Cowork quits. Nothing waits for the
+ * retries.
+ *
+ * The restart return (startRead), at the first sidecar ready of each store
+ * in an app run, and again after a switch drain handed that store records,
+ * at that store's next sidecar ready or once the switch failed and the
+ * store stayed: desktop main reads the queued sends a quit, a crash or a
+ * switch left. Each tray send reports `removed` with `restarted`. Each
+ * `queued` record becomes `removed` with `restarted` and keeps its words,
+ * which go back to their box. Each closed record whose words no box took
+ * goes back to its box with the cause its state names (returnCauseOf).
+ * Records this run made, and words the returned list already holds, are
+ * this run's own and stay as they are. Nothing types on its own then.
+ *
+ * Each change to a queue, or to the returned list, pushes the whole
+ * snapshot.
+ */
+
+/* How often a tab's head item gets a release check while its queue holds
+   items. */
+export const SEND_QUEUE_POLL_MS = 1_000;
+const LOGGER = 'main.factory.send-queue';
+const CALL_TIMEOUT_MS = 10_000;
+/* The wait before a closing write, a `written` write, a drain's report or a
+   taken mark posts again while no sidecar answers, doubled each time up to
+   the most, as tray-send.ts's take-back reports wait. */
+const RETRY_FIRST_MS = 500;
+const RETRY_MAX_MS = 30_000;
+/* The hold reasons desktop main's own checks give, which a release check
+   reads again itself before it asks the sidecar. */
+const LOCAL_HOLD_REASONS: readonly SendHoldReason[] = ['unsent_text', 'input_not_clear', 'writer_paused'];
+/* Whether a hold comes from the user's own input as the prompt log reads
+   it (unsent text, or a menu, a command or a paste with no screen blocker),
+   which only a key in the tab clears. */
+function heldByInput(reason: SendHoldReason, screen: ScreenBlocker | null): boolean {
+  return reason === 'unsent_text' || (reason === 'input_not_clear' && screen === null);
+}
+/* How long a check trusts an unchanged input before it asks the sidecar
+   again, so a key the mark missed still clears the hold. */
+export const SEND_QUEUE_INPUT_RECHECK_MS = 15_000;
+
+/* A tray send as it joins its writer's queue (tray-send.ts). */
+export interface TrayJoin {
+  readonly sendId: string;
+  readonly sessionId: string;
+  readonly agentName: string;
+  readonly pageId: string;
+  readonly noteCount: number;
+  readonly reason: SendHoldReason;
+  readonly screen?: ScreenBlocker;
+}
+
+/* What a send that joins after its awaits must still match, read as it
+   starts: the store it started in, and how many switch drains and agent
+   ends (End agent, or an exit that can't resume) came before it. */
+export interface JoinFence {
+  readonly scope: string | null;
+  readonly switches: number;
+  readonly ends: number;
+}
+
+/* A sidecar call's answer: the body read into its model, with the sidecar
+   that answered; a refusal, with its status and its `detail` code when it
+   names one; or no answer, no sidecar this app proved, a 5xx or a body that
+   doesn't read. */
+export type SidecarAnswer<T> =
+  | { readonly kind: 'answered'; readonly value: T; readonly target: SidecarTarget }
+  | { readonly kind: 'refused'; readonly status: number; readonly refusal: TrayRefusal | SendRecordRefusal | null }
+  | { readonly kind: 'unavailable' };
+
+/* A send record write's answer (SendRecordAnswer), as desktop main reads it. */
+export interface RecordAnswer {
+  readonly state: SendRecordState;
+  readonly reason: SendRecordReason | null;
+  readonly agentName: string;
+  readonly delivered: 'to_type' | 'queued' | null;
+  readonly harness: TrayWriterHarness;
+  readonly writerState: 'idle' | 'working' | null;
+  readonly askedSincePrompt: boolean;
+  readonly recentPrompts: readonly TrayPrompt[];
+}
+
+/* A send record the start read lists, with its text. */
+export interface QueuedRecord {
+  readonly recordId: string;
+  readonly sessionId: string;
+  readonly agentName: string;
+  readonly box: SendBox;
+  readonly text: string;
+}
+
+/* A closed record whose words no box took, with the cause they come back
+   with. */
+export interface ReturnedRecord extends QueuedRecord {
+  readonly cause: SendReturnCause;
+}
+
+/* The start read's answer (QueuedSends), as desktop main reads it: the
+   queued tray sends' ids, the queued send records, and the closed records
+   whose words no box took. */
+export interface QueuedAtStart {
+  readonly traySendIds: readonly string[];
+  readonly records: readonly QueuedRecord[];
+  readonly returned: readonly ReturnedRecord[];
+}
+
+/* The sidecar routes the queue calls (SEND_QUEUE_ROUTES), each through the
+   sidecar this app spawned and proved, with the window's proof and the
+   launch's app secret, as the tray sender's calls go (launch-client.ts's
+   callSidecar). */
+export interface SendQueueSidecar {
+  /* FACTORY_TRAY_RELEASE_PATH: a queued tray send's release check. */
+  release(sendId: string, body: TrayRelease): Promise<SidecarAnswer<TraySendAnswer>>;
+  /* FACTORY_TRAY_DELIVERY_PATH: a `removed` or `tab_gone` report, answered
+     with the send's new state. */
+  deliver(sendId: string, delivery: TrayDelivery): Promise<SidecarAnswer<TraySendState>>;
+  /* FACTORY_TRAY_SEND_NOTES_PATH: the user's Edit of a queued tray send's
+     notes, answered with the send's state. */
+  editNotes(sendId: string, body: TrayNotesEdit): Promise<SidecarAnswer<TraySendState>>;
+  /* FACTORY_SEND_RECORD_PATH: a send record write. */
+  writeRecord(recordId: string, body: SendRecordWrite): Promise<SidecarAnswer<RecordAnswer>>;
+  /* FACTORY_SEND_RECORD_TAKEN_PATH: a box took a closed record's words,
+     answered with the record's state. */
+  takeRecord(recordId: string): Promise<SidecarAnswer<SendRecordState>>;
+  /* FACTORY_QUEUED_SENDS_PATH: the start read. */
+  queuedSends(): Promise<SidecarAnswer<QueuedAtStart>>;
+}
+
+/* The queue's clock: the typing's monotonic reading, a timer, and the wall
+   time items and returned words carry. */
+export interface SendQueueClock {
+  now(): number;
+  /* Runs `run` once after `ms`, and answers the call that cancels it. */
+  after(ms: number, run: () => void): () => void;
+  wall(): Date;
+}
+
+export interface SendQueueDeps {
+  /* The sidecar of the store the app serves now: releases, edits, the
+     records a text send queues, Remove and the start read. */
+  readonly sidecar: SendQueueSidecar;
+  /* The running sidecar while it serves the store `scope` names, whatever
+     the account record names now: the reports and closing writes that
+     settle an item of that store, its `written` write and its taken mark. */
+  readonly storeSidecar: (scope: string | null) => SendQueueSidecar;
+  /* The typing tray-send.ts runs: the tab's screen for a release check, and
+     a released item's typing. */
+  readonly typing: Pick<TrayTyping, 'screen' | 'typeTray' | 'typeText'>;
+  /* The session's terminal, or null when none runs (launcher.typingTerminal). */
+  readonly terminal: (sessionId: string) => TypingTerminal | null;
+  /* Whether the session's tab exited and offers Resume
+     (HostedAgentInfo.resumable). */
+  readonly resumable: (sessionId: string) => boolean;
+  /* The agent list's read of the session (agent-list.ts): its last poll,
+     for Send now's dialog check and the release check's, or with `fresh` a
+     new poll, which posts the writer's row to the sidecar. The typing takes
+     its own fresh read. */
+  readonly readAgent: (sessionId: string, fresh: boolean) => Promise<ClaudeAgentRead | null>;
+  readonly clock: SendQueueClock;
+  /* The Factory store the app serves now, or null when none is signed in
+     (launch-wiring.ts's factoryScopeKey). */
+  readonly scope: () => string | null;
+  /* A new send record id: `rec_` and 32 lowercase hex digits. */
+  readonly newRecordId: () => string;
+  /* A new release attempt id (TRAY_RELEASE_ATTEMPT_ID_PATTERN). */
+  readonly newAttemptId: () => string;
+  /* Hands the window the whole snapshot at each change. */
+  readonly push: (snapshot: SendQueueSnapshot) => void;
+}
+
+export interface SendQueue {
+  /* The window's text send (the type IPC). */
+  type(request: SendTypeRequest): Promise<SendTypeOutcome>;
+  /* The window's action on a queued item or on returned words. */
+  act(action: SendQueueAction): Promise<SendQueueActionOutcome>;
+  snapshot(): SendQueueSnapshot;
+  /* tray-send.ts's TraySendQueue. */
+  waiting(sessionId: string): SendHoldReason | null;
+  fence(): JoinFence;
+  join(send: TrayJoin, fence: JoinFence): void;
+  /* The launcher's agentEnded: a resumable end keeps the tab's queue as
+     `stopped`, any other drains it. */
+  agentEnded(sessionId: string, resumable: boolean): Promise<void>;
+  /* Sign-out and the account and organization switches: every queue
+     drains with `switched_accounts`. */
+  drainForSwitch(): Promise<void>;
+  /* The restart return, at the first sidecar ready of each store in an app
+     run, and after a switch that drained the queues and then didn't
+     happen. */
+  startRead(): Promise<void>;
+  /* Quit: no more release checks, actions, reports or retries. */
+  stop(): void;
+}
+
+/* A new send record id. */
+export function newSendRecordId(): string {
+  return `rec_${randomBytes(16).toString('hex')}`;
+}
+
+/* A new release attempt id. */
+export function newReleaseAttemptId(): string {
+  return `ra_${randomBytes(16).toString('hex')}`;
+}
+
+/* The refusal code under FastAPI's `detail`, when the tray's or the send
+   records' refusals name it, or null. */
+function refusalOf(body: unknown): TrayRefusal | SendRecordRefusal | null {
+  const detail = isRecord(body) ? body.detail : undefined;
+  return isOneOf(TRAY_REFUSALS, detail) || isOneOf(SEND_RECORD_REFUSALS, detail) ? detail : null;
+}
+
+/* A send record write's answer, only when every field desktop main reads
+   has the contract's type. */
+export function parseRecordAnswer(body: unknown): RecordAnswer | null {
+  const record = isRecord(body) ? body.record : null;
+  const recentPrompts = isRecord(body) ? readRecentPrompts(body.recent_prompts) : null;
+  if (!isRecord(body) || !isRecord(record) || !isOneOf(SEND_RECORD_STATES, record.state)
+    || !(record.reason === null || isOneOf(SEND_RECORD_REASONS, record.reason)) || typeof record.agent_name !== 'string'
+    || !(body.delivered === null || body.delivered === 'to_type' || body.delivered === 'queued')
+    || (body.harness !== 'claude_code' && body.harness !== 'codex_tab')
+    || !(body.writer_state === null || body.writer_state === 'idle' || body.writer_state === 'working')
+    || typeof body.asked_since_prompt !== 'boolean' || !recentPrompts) return null;
+  return {
+    state: record.state, reason: record.reason, agentName: record.agent_name, delivered: body.delivered, harness: body.harness,
+    writerState: body.writer_state, askedSincePrompt: body.asked_since_prompt, recentPrompts,
+  };
+}
+
+/* The cause a closed record's words come back to their box with: `tab_gone`
+   is the agent's end, and a `removed` record's reason names its own cause.
+   Null for a record no box gets back. */
+export function returnCauseOf(state: SendRecordState, reason: SendRecordReason | null): SendReturnCause | null {
+  if (state === 'tab_gone') return 'agent_ended';
+  if (state !== 'removed') return null;
+  return reason === 'removed_by_user' || reason === 'restarted' || reason === 'switched_accounts' || reason === 'not_delivered' ? reason : null;
+}
+
+/* A start read's record row with its text, state and reason, only when
+   each has its type and the text is there. */
+function readTextRow(row: unknown): { readonly record: QueuedRecord; readonly state: SendRecordState; readonly reason: SendRecordReason | null } | null {
+  if (!isRecord(row) || typeof row.record_id !== 'string' || !SEND_RECORD_ID_PATTERN.test(row.record_id)
+    || typeof row.session_id !== 'string' || !SESSION_ID_PATTERN.test(row.session_id) || typeof row.agent_name !== 'string'
+    || !isOneOf(SEND_BOXES, row.box) || typeof row.text !== 'string' || row.text === ''
+    || !isOneOf(SEND_RECORD_STATES, row.state) || !(row.reason === null || isOneOf(SEND_RECORD_REASONS, row.reason))) return null;
+  return {
+    record: { recordId: row.record_id, sessionId: row.session_id, agentName: row.agent_name, box: row.box, text: row.text },
+    state: row.state, reason: row.reason,
+  };
+}
+
+/* The start read's answer, only when every send id and record has its
+   type. A listed record's text must be there. A closed record whose state
+   gives its words no cause back (returnCauseOf) is left out. */
+export function parseQueuedSends(body: unknown): QueuedAtStart | null {
+  if (!isRecord(body) || !Array.isArray(body.tray) || !Array.isArray(body.records) || !Array.isArray(body.returned)) return null;
+  const traySendIds: string[] = [];
+  for (const send of body.tray) {
+    if (!isRecord(send) || typeof send.send_id !== 'string' || send.send_id === '') return null;
+    traySendIds.push(send.send_id);
+  }
+  const records: QueuedRecord[] = [];
+  for (const row of body.records) {
+    const read = readTextRow(row);
+    if (!read) return null;
+    records.push(read.record);
+  }
+  const returned: ReturnedRecord[] = [];
+  for (const row of body.returned) {
+    const read = readTextRow(row);
+    if (!read) return null;
+    const cause = returnCauseOf(read.state, read.reason);
+    if (cause) returned.push({ ...read.record, cause });
+  }
+  return { traySendIds, records, returned };
+}
+
+/* A tray route's answer that carries a TraySendRow: the send's state. */
+function parseRowState(body: unknown): TraySendState | null {
+  return isRecord(body) && isOneOf(TRAY_SEND_STATES, body.state) ? body.state : null;
+}
+
+/* The taken route's answer, a SendRecordRow: the record's state. */
+function parseRecordState(body: unknown): SendRecordState | null {
+  return isRecord(body) && isOneOf(SEND_RECORD_STATES, body.state) ? body.state : null;
+}
+
+/* The queue's sidecar calls through the sidecar `sidecar` names. A 4xx
+   answers `refused` with its code when the tray's or the send records'
+   refusals name it. */
+export function createSendQueueSidecar(
+  deps: { readonly fetch: typeof fetch; readonly sidecar: () => SidecarTarget | null; readonly callTimeoutMs?: number },
+): SendQueueSidecar {
+  const timeoutMs = deps.callTimeoutMs ?? CALL_TIMEOUT_MS;
+  async function call<T>(
+    method: 'GET' | 'POST' | 'PUT', path: string, body: unknown, parse: (body: unknown) => T | null,
+  ): Promise<SidecarAnswer<T>> {
+    const sent = await callSidecar(deps, {
+      method, path, ...(body !== undefined && { body }), headers: { [FACTORY_SIGNED_IN_HEADER]: '1' }, timeoutMs,
+    });
+    if (sent.kind !== 'response') return { kind: 'unavailable' };
+    const json = await readJson(sent.response);
+    if (sent.response.ok) {
+      const value = parse(json);
+      return value === null ? { kind: 'unavailable' } : { kind: 'answered', value, target: sent.target };
+    }
+    if (sent.response.status >= 500) return { kind: 'unavailable' };
+    return { kind: 'refused', status: sent.response.status, refusal: refusalOf(json) };
+  }
+  const routes = SEND_QUEUE_ROUTES;
+  return {
+    release: (sendId, body) => call(routes.release.method, trayReleasePath(sendId), body, parseTraySendAnswer),
+    deliver: (sendId, delivery) => call(routes.deliver.method, trayDeliveryPath(sendId), delivery, parseRowState),
+    editNotes: (sendId, body) => call(routes.editNotes.method, traySendNotesPath(sendId), body, parseRowState),
+    writeRecord: (recordId, body) => call(routes.writeRecord.method, sendRecordPath(recordId), body, parseRecordAnswer),
+    takeRecord: (recordId) => call(routes.takeRecord.method, sendRecordTakenPath(recordId), undefined, parseRecordState),
+    queuedSends: () => call(routes.queuedSends.method, FACTORY_QUEUED_SENDS_PATH, undefined, parseQueuedSends),
+  };
+}
+
+/* One queued item as desktop main keeps it. `reason`, `screen` and the
+   words change as release checks and edits answer. */
+interface EntryBase {
+  readonly id: string;
+  readonly sessionId: string;
+  agentName: string;
+  reason: SendHoldReason;
+  screen: ScreenBlocker | null;
+  readonly queuedAt: string;
+  /* The store the item joined in. */
+  readonly scope: string | null;
+  /* Until when an open Edit box holds the tab's release checks, on the
+     queue's clock, or null. */
+  editUntil: number | null;
+  /* The unread screens already logged for the item, by reason. */
+  readonly unreadLogged: Set<ScreenUnread>;
+  /* The user's input mark taken before the typing that last held the item
+     for its own input (unsent text, a menu, a command or a paste), and when,
+     on the queue's clock; or null. While no key went in since, the input
+     still holds, so a check holds the item without a release. */
+  heldInput: { readonly mark: number; readonly at: number } | null;
+  /* A release types the item now (QueuedItem's `typing`). */
+  typing: boolean;
+}
+interface TrayEntry extends EntryBase {
+  readonly kind: 'tray';
+  readonly pageId: string;
+  readonly noteCount: number;
+  /* The release attempt whose answer never came, posted again at the next
+     check, or null. */
+  attemptId: string | null;
+}
+interface TextEntry extends EntryBase {
+  readonly kind: 'text';
+  readonly box: SendBox;
+  text: string;
+}
+type Entry = TrayEntry | TextEntry;
+/* What a text send's record write and its returned words need. */
+type TextRecord = Pick<TextEntry, 'id' | 'sessionId' | 'agentName' | 'box' | 'text' | 'scope'>;
+/* What a tray report needs: the send and the store it belongs to. */
+type TraySend = Pick<TrayEntry, 'id' | 'scope'>;
+
+/* Returned words, with the store whose sidecar returned them. */
+interface Returned {
+  readonly scope: string | null;
+  readonly text: ReturnedText;
+}
+
+/* Why a drain took a tab's items. */
+type DrainCause = 'agent_ended' | 'switched_accounts';
+
+/* The item a session's release types now. `cancelled`: a drain or the
+   agent's end came, so the typing presses no Enter. `drained`: the switch
+   drain took the item while it typed, so the release settles it by its
+   outcome. */
+interface Typing {
+  readonly entry: Entry;
+  cancelled: boolean;
+  drained: DrainCause | null;
+}
+
+/* How a release check came out:
+   - `typed`: Enter went in, and the item left the queue.
+   - `held`: the item waits, with its reason and blocker.
+   - `left`: the item left the queue unsent (its terminal is gone, the
+     typing stopped after Cowork's first key, or the sidecar no longer holds
+     it queued).
+   - `dialog`: Send now typed nothing while a dialog shows.
+   - `unavailable`: no sidecar answered, and the item waits as it was. */
+type Released =
+  | { readonly kind: 'typed'; readonly state: 'typed' | 'next_step' }
+  | { readonly kind: 'held'; readonly reason: SendHoldReason; readonly screen: ScreenBlocker | null }
+  | { readonly kind: 'left' }
+  | { readonly kind: 'dialog' }
+  | { readonly kind: 'unavailable' };
+
+/* Which action released the item: the head's release check, or the user's
+   Send now or Send anyway on the item it names. */
+type ReleaseMode = 'check' | 'send_now' | 'send_anyway';
+
+const LEFT: Released = { kind: 'left' };
+const DIALOG: Released = { kind: 'dialog' };
+const UNAVAILABLE: Released = { kind: 'unavailable' };
+const TYPE_UNAVAILABLE: SendTypeOutcome = { kind: 'failed', failure: 'unavailable' };
+const NO_AGENT: SendTypeOutcome = { kind: 'refused', refusal: 'no_agent' };
+const ACT_UNAVAILABLE: SendQueueActionOutcome = { kind: 'failed', failure: 'unavailable' };
+const NOT_QUEUED: SendQueueActionOutcome = { kind: 'refused', refusal: 'not_queued' };
+const DIALOG_OPEN: SendQueueActionOutcome = { kind: 'refused', refusal: 'dialog_open' };
+const EDIT_HELD: SendQueueActionOutcome = { kind: 'edit_held' };
+const TAKEN: SendQueueActionOutcome = { kind: 'taken' };
+const TAB_GONE: TrayDelivery = { result: 'tab_gone', reason: null, at: null, entered_at: null, evidence: null };
+
+/* A `removed` report with its reason. */
+function removedFor(reason: 'removed_by_user' | 'restarted' | 'switched_accounts'): TrayDelivery {
+  return { result: 'removed', reason, at: null, entered_at: null, evidence: null };
+}
+
+/* Whether a release check's refusal says the sidecar no longer holds the
+   item queued, which drops it: the send or record is unknown, a tray send
+   is no longer `queued`, or a record is closed. */
+function dropsItem(answer: Extract<SidecarAnswer<unknown>, { kind: 'refused' }>): boolean {
+  return (answer.status === 404 && answer.refusal === 'not_found')
+    || (answer.status === 409 && (answer.refusal === 'send_not_queued' || answer.refusal === 'send_record_closed'));
+}
+
+/* A text send's refusal before anything is recorded, or null. */
+function textRefusal(text: string): Extract<SendRefusal, 'command' | 'empty' | 'too_long'> | null {
+  const refused = messageRefusal(text);
+  if (refused) return refused;
+  return Array.from(text).length > SEND_RECORD_TEXT_MAX_CHARS ? 'too_long' : null;
+}
+
+/* Send now's dialog: the sidecar's `needs_you`, or the screen check's
+   `dialog` blocker. */
+function showsDialog(reason: SendHoldReason, screen: ScreenBlocker | null): boolean {
+  return reason === 'needs_you' || screen === 'dialog';
+}
+
+export function createSendQueue(deps: SendQueueDeps): SendQueue {
+  /* Each session's items, oldest first. A session with none has no key. */
+  const queues = new Map<string, Entry[]>();
+  const returned: Returned[] = [];
+  /* The action or release check each session runs now, and those waiting
+     behind it. */
+  const locks = new Map<string, Promise<void>>();
+  /* The item each session's release types now. */
+  const typingNow = new Map<string, Typing>();
+  /* The record ids this run made. The start read leaves them to this run,
+     except those a switch drain closed, which it hands to their store's
+     next start read. */
+  const ownRecords = new Set<string>();
+  /* The stores whose start read this run did. */
+  const readScopes = new Set<string>();
+  /* The switch drains and agent ends so far, and the count of ends at each
+     ended session's latest end (the join fence). */
+  let switches = 0;
+  let ends = 0;
+  const endedAt = new Map<string, number>();
+  /* Cancels the retries that wait their turn. */
+  const retries = new Set<() => void>();
+  let cancelTimer: (() => void) | null = null;
+  let stopped = false;
+
+  function snapshot(): SendQueueSnapshot {
+    const scope = deps.scope();
+    const views: SendQueueView[] = [];
+    for (const [sessionId, entries] of queues) {
+      const shown = entries.filter((entry) => entry.scope === scope);
+      if (shown.length > 0) views.push({ sessionId, agentName: shown[shown.length - 1].agentName, items: shown.map(viewOf) });
+    }
+    return {
+      queues: views, returned: returned.filter((entry) => entry.scope === scope).map((entry) => ({ ...entry.text, scope: entry.scope })), scope,
+    };
+  }
+
+  function viewOf(entry: Entry): QueuedItem {
+    const screen = entry.screen === null ? {} : { screen: entry.screen };
+    const typing = entry.typing ? { typing: true } : {};
+    return entry.kind === 'tray'
+      ? {
+        kind: 'tray', id: entry.id, sessionId: entry.sessionId, agentName: entry.agentName, pageId: entry.pageId,
+        noteCount: entry.noteCount, reason: entry.reason, queuedAt: entry.queuedAt, ...screen, ...typing,
+      }
+      : {
+        kind: 'text', id: entry.id, sessionId: entry.sessionId, agentName: entry.agentName, box: entry.box, text: entry.text,
+        reason: entry.reason, queuedAt: entry.queuedAt, ...screen, ...typing,
+      };
+  }
+
+  function changed(): void {
+    try {
+      deps.push(snapshot());
+    } catch {
+      diagnostic(LOGGER, 'WARNING', 'factory_send_queue_push_failed');
+    }
+  }
+
+  function find(id: string): Entry | null {
+    for (const entries of queues.values()) {
+      const entry = entries.find((queued) => queued.id === id);
+      if (entry) return entry;
+    }
+    return null;
+  }
+
+  /* Whether the entry is still in its session's queue. */
+  function holds(entry: Entry): boolean {
+    return queues.get(entry.sessionId)?.includes(entry) ?? false;
+  }
+
+  function add(entry: Entry): void {
+    const entries = queues.get(entry.sessionId) ?? [];
+    entries.push(entry);
+    queues.set(entry.sessionId, entries);
+    changed();
+    schedule();
+  }
+
+  /* Takes the entry out of its queue. */
+  function leave(entry: Entry): void {
+    const entries = queues.get(entry.sessionId);
+    const index = entries?.indexOf(entry) ?? -1;
+    if (!entries || index < 0) return;
+    entries.splice(index, 1);
+    if (entries.length === 0) queues.delete(entry.sessionId);
+    changed();
+  }
+
+  /* Gives the entry its newest hold reason and blocker, and pushes only a
+     change. */
+  function update(entry: Entry, reason: SendHoldReason, screen: ScreenBlocker | null): void {
+    if (entry.reason === reason && entry.screen === screen) return;
+    entry.reason = reason;
+    entry.screen = screen;
+    if (holds(entry)) changed();
+  }
+
+  /* Puts a text send's words back on their way to their box, in the store
+     the item belongs to, once. */
+  function giveBack(entry: TextRecord, cause: SendReturnCause): void {
+    if (returned.some((back) => back.text.id === entry.id)) return;
+    returned.push({
+      scope: entry.scope,
+      text: {
+        id: entry.id, sessionId: entry.sessionId, agentName: entry.agentName, box: entry.box, text: entry.text, cause,
+        returnedAt: deps.clock.wall().toISOString(),
+      },
+    });
+    changed();
+  }
+
+  /* Runs `run` once the session's action or release check before it is
+     done, so one runs at a time per tab. */
+  function exclusive<T>(sessionId: string, run: () => Promise<T>): Promise<T> {
+    const before = locks.get(sessionId) ?? Promise.resolve();
+    const mine = before.then(run);
+    const settled = mine.then(() => {}, () => {});
+    locks.set(sessionId, settled);
+    void settled.then(() => {
+      if (locks.get(sessionId) === settled) locks.delete(sessionId);
+    });
+    return mine;
+  }
+
+  /* The join fence now (JoinFence). */
+  function fence(): JoinFence {
+    return { scope: deps.scope(), switches, ends };
+  }
+
+  /* How the store or the writer changed since `since`: a switch drained the
+     queues, or the session's agent ended for good. */
+  function broken(since: JoinFence, sessionId: string): 'switched' | 'ended' | null {
+    if (since.switches !== switches) return 'switched';
+    return (endedAt.get(sessionId) ?? 0) > since.ends ? 'ended' : null;
+  }
+
+  /* Starts the release checks' timer while any queue holds items. */
+  function schedule(): void {
+    if (cancelTimer || stopped || queues.size === 0) return;
+    cancelTimer = deps.clock.after(SEND_QUEUE_POLL_MS, () => {
+      cancelTimer = null;
+      for (const sessionId of [...queues.keys()]) {
+        /* A tab whose action or check still runs gets its next check at the
+           next tick. */
+        if (!locks.has(sessionId)) checkHead(sessionId);
+      }
+      schedule();
+    });
+  }
+
+  /* Whether an open Edit box holds one of the entries. */
+  function editHeld(entries: readonly Entry[]): boolean {
+    const now = deps.clock.now();
+    return entries.some((entry) => entry.editUntil !== null && now < entry.editUntil);
+  }
+
+  /* The head item's release check, in the session's turn, under the module
+     header's rules. A held head's reason and blocker go to every item behind
+     it. */
+  function checkHead(sessionId: string): void {
+    void exclusive(sessionId, async () => {
+      const entries = queues.get(sessionId);
+      const head = entries?.[0];
+      if (!entries || !head || stopped || head.scope !== deps.scope() || !deps.terminal(sessionId) || editHeld(entries)) return;
+      const released = await release(head, 'check');
+      if (released.kind !== 'held') return;
+      for (const entry of (queues.get(sessionId) ?? []).slice(1)) update(entry, released.reason, released.screen);
+    }).catch(() => diagnostic(LOGGER, 'WARNING', 'factory_send_queue_check_failed'));
+  }
+
+  /* Posts once, and while no sidecar answers, again RETRY_FIRST_MS later and
+     twice as long each time after, up to RETRY_MAX_MS, until a sidecar
+     answers or refuses it or the queue stops. Answers the first try, so no
+     drain or typing waits on the retries; `settled` runs with the answer
+     that ended the tries. Logs the first try no sidecar answered, and a
+     refusal, with no text. */
+  async function persist<T>(
+    name: string, post: () => Promise<SidecarAnswer<T>>, settled?: (answer: SidecarAnswer<T>) => void,
+  ): Promise<SidecarAnswer<T>> {
+    const next = (answer: SidecarAnswer<T>, wait: number): void => {
+      if (answer.kind !== 'unavailable') {
+        if (answer.kind === 'refused') diagnostic(LOGGER, 'WARNING', `factory_send_queue_${name}_refused`, { status: answer.status });
+        settled?.(answer);
+        return;
+      }
+      if (wait === RETRY_FIRST_MS) diagnostic(LOGGER, 'WARNING', `factory_send_queue_${name}_not_recorded`);
+      if (stopped) return;
+      const cancel = deps.clock.after(wait, () => {
+        retries.delete(cancel);
+        if (stopped) return;
+        post().then((again) => next(again, Math.min(wait * 2, RETRY_MAX_MS)), () => {
+          diagnostic(LOGGER, 'WARNING', `factory_send_queue_${name}_failed`);
+        });
+      });
+      retries.add(cancel);
+    };
+    const first = await post();
+    next(first, RETRY_FIRST_MS);
+    return first;
+  }
+
+  /* The body of a `queued` record write: the first write, a release check
+     or an Edit. */
+  function queuedWrite(entry: TextRecord, screen: TrayScreenRead | null, sendNow: boolean): SendRecordWrite {
+    return {
+      state: 'queued', session_id: entry.sessionId, box: entry.box, text: entry.text, reason: null, screen, send_now: sendNow, entered_at: null,
+    };
+  }
+
+  /* A record write that closes the record, or marks it written. */
+  function closingWrite(
+    entry: TextRecord, state: 'written' | 'tab_gone' | 'removed', reason: SendRecordReason | null, enteredAt: string | null, sendNow: boolean,
+  ): SendRecordWrite {
+    return { state, session_id: entry.sessionId, box: entry.box, text: null, reason, screen: null, send_now: sendNow, entered_at: enteredAt };
+  }
+
+  /* Writes a typed record `written` in its store, under persist's rules: a
+     record that stays `queued` would give its typed words back at the
+     store's next start read. */
+  async function recordWritten(entry: TextRecord, enteredAt: string, sendNow: boolean): Promise<void> {
+    await persist('record_written', () => deps.storeSidecar(entry.scope).writeRecord(entry.id, closingWrite(entry, 'written', null, enteredAt, sendNow)));
+  }
+
+  /* Closes a record that left the queue unsent, in its store, under
+     persist's rules. `settled` runs once a sidecar answered or refused the
+     close: the words may then go back to their box, which takes them from
+     the closed record. */
+  async function closeRecord(
+    entry: TextRecord, state: 'tab_gone' | 'removed', reason: SendRecordReason | null, settled?: () => void,
+  ): Promise<void> {
+    await persist(`record_${state}`, () => deps.storeSidecar(entry.scope).writeRecord(entry.id, closingWrite(entry, state, reason, null, false)), settled);
+  }
+
+  /* Closes a record whose words the window's box keeps, and marks them
+     taken once the close is answered, so no start read gives them back. */
+  function closeKept(entry: TextRecord, state: 'tab_gone' | 'removed', reason: SendRecordReason | null): Promise<void> {
+    return closeRecord(entry, state, reason, () => { takeRecord(entry.id, entry.scope); });
+  }
+
+  /* Marks a closed record's words taken in its store, under persist's
+     rules, until the sidecar answers 2xx or refuses it (404, 409). */
+  function takeRecord(recordId: string, scope: string | null): void {
+    void persist('record_taken', () => deps.storeSidecar(scope).takeRecord(recordId));
+  }
+
+  /* Reports a tray send that left the queue unsent, in its store, under
+     persist's rules. */
+  async function reportTray(send: TraySend, delivery: TrayDelivery): Promise<void> {
+    await persist(delivery.result, () => deps.storeSidecar(send.scope).deliver(send.id, delivery));
+  }
+
+  /* Settles an item a drain took: End agent's drain reports a tray send
+     `tab_gone`, and closes a text send's record `tab_gone` with its words
+     back in their box; a switch's reports a tray send `removed`, and closes
+     a text send's record `removed`, both with `switched_accounts`, and gives
+     no words back in memory: the switch replaces the window that would show
+     them, so the record keeps them for its store's next start read. */
+  async function settleDrained(entry: Entry, cause: DrainCause): Promise<void> {
+    const switched = cause === 'switched_accounts';
+    if (entry.kind === 'tray') return reportTray(entry, switched ? removedFor('switched_accounts') : TAB_GONE);
+    if (!switched) return closeRecord(entry, 'tab_gone', null, () => { giveBack(entry, 'agent_ended'); });
+    handToStore(entry);
+    return closeRecord(entry, 'removed', 'switched_accounts');
+  }
+
+  /* Leaves a record a switch closed to its store's next start read. */
+  function handToStore(entry: TextRecord): void {
+    ownRecords.delete(entry.id);
+    if (entry.scope !== null) readScopes.delete(entry.scope);
+  }
+
+  /* Whether the agent list's last poll shows the writer waiting on the
+     user. */
+  async function waitsOnUser(sessionId: string): Promise<boolean> {
+    const read = await deps.readAgent(sessionId, false);
+    return read !== null && read.waitingFor !== null;
+  }
+
+  /* Whether a head the sidecar holds for a dialog shows none on its read
+     screen while the agent list's last poll still shows the writer waiting
+     on the user, so the list's read is what keeps the ask open (the module
+     header's release). */
+  async function listBehindScreen(entry: Entry, screen: TabScreen): Promise<boolean> {
+    return entry.reason === 'needs_you' && screen.unread === null && !screen.dialog && await waitsOnUser(entry.sessionId);
+  }
+
+  /* Logs a screen the release check couldn't read, once per item and
+     reason. */
+  function logUnread(entry: Entry, unread: ScreenUnread | null): void {
+    if (unread === null || entry.unreadLogged.has(unread)) return;
+    entry.unreadLogged.add(unread);
+    diagnostic(LOGGER, 'WARNING', `factory_send_queue_screen_unread_${unread}`);
+  }
+
+  /* Desktop main's own checks for a head they held, with no sidecar call:
+     factory-m0's hold on the input, then the screen, which must read clear.
+     The prompt's draft names the reason the screen holds it for. Null once
+     they pass. */
+  async function localHold(entry: Entry, screen: TabScreen): Promise<Extract<Released, { kind: 'held' }> | null> {
+    const terminal = deps.terminal(entry.sessionId);
+    if (!terminal) return null;
+    const inputHold = await terminal.inputHold();
+    if (inputHold) return { kind: 'held', reason: inputHold === 'writer_paused' ? 'writer_paused' : 'input_not_clear', screen: null };
+    const held = entry.heldInput;
+    if (held && heldByInput(entry.reason, entry.screen) && !terminal.typedSince(held.mark)
+      && deps.clock.now() - held.at < SEND_QUEUE_INPUT_RECHECK_MS) {
+      return { kind: 'held', reason: entry.reason, screen: entry.screen };
+    }
+    if (screen.clear) return null;
+    const input = terminal.promptInput({ askedSincePrompt: false, editorMode: await terminal.editorMode(), screenIdleClear: false, recentPrompts: [] });
+    return input.kind === 'draft' ? { kind: 'held', reason: 'unsent_text', screen: null } : { kind: 'held', reason: 'input_not_clear', screen: screen.blocker };
+  }
+
+  /* An item's release check under the module header's rules. */
+  async function release(entry: Entry, mode: ReleaseMode): Promise<Released> {
+    if (!holds(entry)) return LEFT;
+    const sendNow = mode === 'send_now';
+    let screen = await deps.typing.screen(entry.sessionId);
+    logUnread(entry, screen.unread);
+    /* Send now never types while a dialog shows. */
+    if (sendNow && (screen.dialog || await waitsOnUser(entry.sessionId))) return DIALOG;
+    if (!holds(entry)) return LEFT;
+    if (mode === 'check' && await listBehindScreen(entry, screen)) {
+      await deps.readAgent(entry.sessionId, true);
+      if (!holds(entry)) return LEFT;
+      screen = await deps.typing.screen(entry.sessionId);
+    }
+    if (mode === 'check' && LOCAL_HOLD_REASONS.includes(entry.reason)) {
+      const held = await localHold(entry, screen);
+      if (!holds(entry)) return LEFT;
+      if (held) {
+        update(entry, held.reason, held.screen);
+        return held;
+      }
+    }
+    const mark = deps.terminal(entry.sessionId)?.inputMark() ?? null;
+    const startedAt = deps.clock.now();
+    let released: Released;
+    try {
+      released = entry.kind === 'tray' ? await releaseTray(entry, mode, screen.turn) : await releaseText(entry, mode, screen.turn);
+    } finally {
+      /* The release settled its typing, or threw: an item it kept no longer
+         shows as typing. */
+      if (entry.typing) {
+        entry.typing = false;
+        if (holds(entry)) changed();
+      }
+    }
+    if (holds(entry)) {
+      entry.heldInput = released.kind === 'held' && heldByInput(released.reason, released.screen) && mark !== null
+        ? { mark, at: startedAt } : null;
+    }
+    return released;
+  }
+
+  /* Runs an item's typing as the session's typing now, so a drain that
+     comes meanwhile marks it instead of settling it, and cancels its
+     Enter. The snapshot marks the item `typing` from its first write, once
+     the typing's own checks passed, until its release settles it (release). */
+  async function typeAs<T>(
+    entry: Entry, run: (cancelled: () => boolean, writing: () => void) => Promise<T>,
+  ): Promise<{ readonly result: T; readonly typing: Typing }> {
+    const typing: Typing = { entry, cancelled: false, drained: null };
+    typingNow.set(entry.sessionId, typing);
+    const writing = () => {
+      if (entry.typing) return;
+      entry.typing = true;
+      if (holds(entry)) changed();
+    };
+    try {
+      return { result: await run(() => typing.cancelled, writing), typing };
+    } finally {
+      if (typingNow.get(entry.sessionId) === typing) typingNow.delete(entry.sessionId);
+    }
+  }
+
+  /* The sidecar or the typing says a text send's terminal is gone, before
+     Cowork's first key. While no terminal runs for the tab, the item waits
+     as `stopped`, and the agentEnded call that follows the exit decides.
+     With a terminal running, the item leaves, and its words go back to
+     their box once its record is closed (`recordClosed` says the sidecar
+     closed it already). */
+  async function terminalGone(entry: TextEntry, recordClosed: boolean): Promise<Released> {
+    /* The sidecar closes a record `tab_gone` only for a writer that offers no
+       Resume; one that offers Resume keeps it `queued` as `stopped`. So only a
+       typing that found no terminal, with the record still open, keeps the
+       item for agentEnded to decide. */
+    if (!recordClosed && !deps.terminal(entry.sessionId)) {
+      update(entry, 'stopped', null);
+      return { kind: 'held', reason: 'stopped', screen: null };
+    }
+    leave(entry);
+    if (recordClosed) giveBack(entry, 'agent_ended');
+    else await closeRecord(entry, 'tab_gone', null, () => { giveBack(entry, 'agent_ended'); });
+    return LEFT;
+  }
+
+  async function releaseTray(entry: TrayEntry, mode: ReleaseMode, turn: TrayScreenRead | null): Promise<Released> {
+    const sendNow = mode === 'send_now';
+    const postedAt = deps.clock.now();
+    entry.attemptId ??= deps.newAttemptId();
+    const answered = await deps.sidecar.release(entry.id, { screen: turn, send_now: sendNow, attempt_id: entry.attemptId });
+    /* No answer: the attempt may have released the send, so the next check
+       names it again. */
+    if (answered.kind === 'unavailable') return UNAVAILABLE;
+    entry.attemptId = null;
+    if (answered.kind === 'refused') {
+      if (!dropsItem(answered)) return UNAVAILABLE;
+      leave(entry);
+      return LEFT;
+    }
+    const answer = answered.value;
+    /* A quit or a drain came while the sidecar answered: type nothing. A
+       drain's `removed` report can't return a send the release moved to
+       `sending`, so this returns it. */
+    if (stopped) return UNAVAILABLE;
+    if (!holds(entry)) {
+      if (answer.delivered === 'to_type') await reportTray(entry, { result: 'queued', reason: 'not_delivered', at: null, entered_at: null, evidence: null });
+      return LEFT;
+    }
+    /* The release computes the send's own session's writer, so an answer
+       for another tab types nothing. */
+    if (answer.session_id !== entry.sessionId || answer.send_id !== entry.id) {
+      diagnostic(LOGGER, 'WARNING', 'factory_send_queue_release_names_another_send');
+      return UNAVAILABLE;
+    }
+    entry.agentName = answer.agent_name;
+    /* The terminal is gone, and the sidecar returned the notes to the tray
+       for good, so the item leaves, whatever the terminal reads now. */
+    if (answer.delivered === 'held') {
+      leave(entry);
+      return LEFT;
+    }
+    if (answer.delivered === 'queued') {
+      const reason = holdReasonOf(answer.reason) ?? entry.reason;
+      update(entry, reason, null);
+      return sendNow && reason === 'needs_you' ? DIALOG : { kind: 'held', reason, screen: null };
+    }
+    const { result: outcome, typing } = await typeAs(entry, (cancelled, writing) => deps.typing.typeTray({
+      answer, target: answered.target, pageId: entry.pageId, sendAnyway: mode === 'send_anyway', sendNow, postedAt, cancelled, writing,
+    }));
+    if (outcome.kind === 'typed') {
+      leave(entry);
+      return { kind: 'typed', state: outcome.state };
+    }
+    /* A quit cut the typing short: the sidecar's quit receipt returns the
+       send. */
+    if (stopped) return UNAVAILABLE;
+    if (typing.drained) {
+      await settleDrained(entry, typing.drained);
+      return LEFT;
+    }
+    switch (outcome.kind) {
+      case 'queued': {
+        const screen = outcome.screen ?? null;
+        update(entry, outcome.reason, screen);
+        return sendNow && showsDialog(outcome.reason, screen) ? DIALOG : { kind: 'held', reason: outcome.reason, screen };
+      }
+      /* The sidecar returned the notes to the tray, as for a terminal
+         gone before Cowork's first key: the item leaves. */
+      case 'returned':
+        leave(entry);
+        return LEFT;
+      case 'failed':
+        return UNAVAILABLE;
+    }
+  }
+
+  async function releaseText(entry: TextEntry, mode: ReleaseMode, turn: TrayScreenRead | null): Promise<Released> {
+    const sendNow = mode === 'send_now';
+    const postedAt = deps.clock.now();
+    const answered = await deps.sidecar.writeRecord(entry.id, queuedWrite(entry, turn, sendNow));
+    if (answered.kind === 'unavailable') return UNAVAILABLE;
+    if (answered.kind === 'refused') {
+      if (!dropsItem(answered)) return UNAVAILABLE;
+      if (!holds(entry)) return LEFT;
+      /* The record closed elsewhere, as at a records delete: desktop main
+         may hold the only copy of the words. */
+      leave(entry);
+      giveBack(entry, 'not_delivered');
+      return LEFT;
+    }
+    const answer = answered.value;
+    /* A quit or a drain came while the sidecar answered: type nothing. The
+       drain closes the record. */
+    if (stopped) return UNAVAILABLE;
+    if (!holds(entry)) return LEFT;
+    entry.agentName = answer.agentName;
+    if (answer.delivered === null) {
+      /* The writer's terminal is gone, and the record moved to `tab_gone`,
+         or the record closed elsewhere. */
+      if (answer.state === 'tab_gone') return terminalGone(entry, true);
+      leave(entry);
+      return LEFT;
+    }
+    if (answer.delivered === 'queued') {
+      const reason = holdReasonOf(answer.reason) ?? entry.reason;
+      update(entry, reason, null);
+      return sendNow && reason === 'needs_you' ? DIALOG : { kind: 'held', reason, screen: null };
+    }
+    const { result, typing } = await typeAs(entry, (cancelled, writing) => typeText(
+      entry, answer, answered.target, { sendAnyway: mode === 'send_anyway', sendNow, cancelled, writing }, postedAt,
+    ));
+    if (result.kind === 'typed') {
+      leave(entry);
+      await recordWritten(entry, result.enteredAt, sendNow);
+      return { kind: 'typed', state: result.state };
+    }
+    /* A quit cut the typing short: the record stays `queued` for the
+       restart return. */
+    if (stopped) return UNAVAILABLE;
+    if (typing.drained) {
+      await settleDrained(entry, typing.drained);
+      return LEFT;
+    }
+    switch (result.kind) {
+      case 'held': {
+        const screen = result.screen ?? null;
+        update(entry, result.reason, screen);
+        return sendNow && showsDialog(result.reason, screen) ? DIALOG : { kind: 'held', reason: result.reason, screen };
+      }
+      case 'not_typed':
+        return { kind: 'held', reason: entry.reason, screen: entry.screen };
+      case 'tab_gone':
+        return terminalGone(entry, false);
+      case 'stopped':
+        leave(entry);
+        diagnostic(LOGGER, 'INFO', 'factory_send_queue_text_stopped_after_keys', { leftover: result.leftover });
+        await closeRecord(entry, 'removed', 'not_delivered', () => { giveBack(entry, 'not_delivered'); });
+        return LEFT;
+    }
+  }
+
+  function typeText(
+    entry: TextEntry, answer: RecordAnswer, target: SidecarTarget,
+    how: { readonly sendAnyway: boolean; readonly sendNow: boolean; readonly cancelled: () => boolean; readonly writing?: () => void }, postedAt: number,
+  ) {
+    return deps.typing.typeText({
+      recordId: entry.id, sessionId: entry.sessionId, agentName: entry.agentName, text: entry.text, harness: answer.harness,
+      writerState: answer.writerState, askedSincePrompt: answer.askedSincePrompt, recentPrompts: answer.recentPrompts,
+      sendAnyway: how.sendAnyway, sendNow: how.sendNow, target, postedAt, cancelled: how.cancelled, writing: how.writing,
+    });
+  }
+
+  function actionOutcome(released: Released): SendQueueActionOutcome {
+    switch (released.kind) {
+      case 'typed': return { kind: 'typed', state: released.state };
+      case 'held': return released.screen === null ? { kind: 'queued', reason: released.reason } : { kind: 'queued', reason: released.reason, screen: released.screen };
+      case 'left': return NOT_QUEUED;
+      case 'dialog': return DIALOG_OPEN;
+      case 'unavailable': return ACT_UNAVAILABLE;
+    }
+  }
+
+  /* The item as it waits, for an action that types nothing. */
+  function stillQueued(entry: Entry): SendQueueActionOutcome {
+    return actionOutcome({ kind: 'held', reason: entry.reason, screen: entry.screen });
+  }
+
+  /* A text send the store or the writer changed under (the join fence):
+     after a switch its record closes `removed` with `switched_accounts` and
+     keeps its words for the store's next start read; after the agent's end
+     it closes `tab_gone`, and the box keeps the words. */
+  async function fencedOut(entry: TextEntry, why: 'switched' | 'ended', recordClosed: boolean): Promise<SendTypeOutcome> {
+    if (why === 'switched') {
+      handToStore(entry);
+      await closeRecord(entry, 'removed', 'switched_accounts');
+      return TYPE_UNAVAILABLE;
+    }
+    if (recordClosed) takeRecord(entry.id, entry.scope);
+    else await closeKept(entry, 'tab_gone', null);
+    return NO_AGENT;
+  }
+
+  /* The window's text send, in the session's turn. */
+  async function typeNew(request: SendTypeRequest, id: string, since: JoinFence): Promise<SendTypeOutcome> {
+    const screen = await deps.typing.screen(request.sessionId);
+    if (screen.unread) diagnostic(LOGGER, 'WARNING', `factory_send_queue_screen_unread_${screen.unread}`);
+    const entry: TextEntry = {
+      kind: 'text', id, sessionId: request.sessionId, agentName: '', box: request.box, text: request.text,
+      reason: 'no_input_state', screen: null, queuedAt: deps.clock.wall().toISOString(), scope: since.scope, editUntil: null,
+      unreadLogged: new Set(), heldInput: null, typing: false,
+    };
+    const postedAt = deps.clock.now();
+    const answered = await deps.sidecar.writeRecord(id, queuedWrite(entry, screen.turn, false));
+    if (answered.kind === 'unavailable') return TYPE_UNAVAILABLE;
+    if (answered.kind === 'refused') {
+      const gone = (answered.status === 404 && answered.refusal === 'not_found') || answered.refusal === 'harness_not_supported';
+      return gone ? NO_AGENT : TYPE_UNAVAILABLE;
+    }
+    const answer = answered.value;
+    entry.agentName = answer.agentName;
+    const named = { id, agentName: answer.agentName };
+    /* The writer's terminal is gone, and the record closed `tab_gone`: the
+       box keeps the text. */
+    if (answer.delivered === null) {
+      if (answer.state === 'tab_gone') takeRecord(id, entry.scope);
+      return NO_AGENT;
+    }
+    const fenced = broken(since, request.sessionId);
+    if (fenced) return fencedOut(entry, fenced, false);
+    /* A new item never types ahead of an older one: it waits for what the
+       head waits for. */
+    const ahead = queues.get(request.sessionId)?.[0];
+    if (answer.delivered === 'queued' || ahead) {
+      entry.reason = answer.delivered === 'queued' ? holdReasonOf(answer.reason) ?? entry.reason : ahead?.reason ?? entry.reason;
+      add(entry);
+      return { kind: 'queued', ...named, reason: entry.reason };
+    }
+    const result = await typeText(entry, answer, answered.target, {
+      sendAnyway: false, sendNow: false, cancelled: () => broken(since, request.sessionId) !== null,
+    }, postedAt);
+    if (result.kind === 'typed') {
+      await recordWritten(entry, result.enteredAt, false);
+      return { kind: 'typed', ...named, state: result.state };
+    }
+    /* A quit cut the typing short: the record stays `queued` for the
+       restart return. */
+    if (stopped) return TYPE_UNAVAILABLE;
+    const after = broken(since, request.sessionId);
+    if (after && result.kind !== 'stopped') return fencedOut(entry, after, false);
+    switch (result.kind) {
+      case 'held':
+      case 'not_typed':
+        if (result.kind === 'held') {
+          entry.reason = result.reason;
+          entry.screen = result.screen ?? null;
+        }
+        add(entry);
+        return entry.screen === null ? { kind: 'queued', ...named, reason: entry.reason } : { kind: 'queued', ...named, reason: entry.reason, screen: entry.screen };
+      case 'tab_gone':
+        /* A tab that exited and offers Resume keeps the text for Resume. */
+        if (!deps.terminal(request.sessionId) && deps.resumable(request.sessionId)) {
+          entry.reason = 'stopped';
+          add(entry);
+          return { kind: 'queued', ...named, reason: 'stopped' };
+        }
+        await closeKept(entry, 'tab_gone', null);
+        return NO_AGENT;
+      case 'stopped':
+        /* The box still holds the text, since this answer neither typed nor
+           queued it, so the returned list doesn't. */
+        diagnostic(LOGGER, 'INFO', 'factory_send_queue_text_stopped_after_keys', { leftover: result.leftover });
+        await closeKept(entry, 'removed', 'not_delivered');
+        return { kind: 'failed', failure: 'not_delivered' };
+    }
+  }
+
+  /* One action on a queued item, in its session's turn. */
+  async function actOn(
+    entry: Entry, action: Exclude<SendQueueAction, { action: 'take_returned' | 'edit_begin' | 'edit_end' }>,
+  ): Promise<SendQueueActionOutcome> {
+    if (!holds(entry)) return NOT_QUEUED;
+    switch (action.action) {
+      case 'send_now': {
+        if (entry.reason === 'needs_you') return DIALOG_OPEN;
+        /* Send now is off for every other reason but `no_input_state`, and
+           types nothing into a tab whose terminal is gone. */
+        const terminal = deps.terminal(entry.sessionId);
+        if (entry.reason !== 'no_input_state' || !terminal) return stillQueued(entry);
+        /* Neither the screen nor the agent list sees another harness's
+           dialogs, and no answer says the sidecar watches the tab in full. */
+        if (terminal.harness !== 'claude_code') return DIALOG_OPEN;
+        return actionOutcome(await release(entry, 'send_now'));
+      }
+      case 'send_anyway':
+        if (entry.reason !== 'unsent_text') return stillQueued(entry);
+        return actionOutcome(await release(entry, 'send_anyway'));
+      case 'edit_text':
+        return entry.kind === 'text' ? editText(entry, action.text) : NOT_QUEUED;
+      case 'edit_notes':
+        return entry.kind === 'tray' ? editNotes(entry, action.notes) : NOT_QUEUED;
+      case 'remove':
+        return remove(entry);
+    }
+  }
+
+  async function editText(entry: TextEntry, text: string): Promise<SendQueueActionOutcome> {
+    const refusal = textRefusal(text);
+    if (refusal) return { kind: 'refused', refusal };
+    const answered = await deps.sidecar.writeRecord(entry.id, queuedWrite({ ...entry, text }, null, false));
+    if (answered.kind === 'unavailable') return ACT_UNAVAILABLE;
+    if (answered.kind === 'refused') {
+      if (!dropsItem(answered)) return ACT_UNAVAILABLE;
+      if (!holds(entry)) return NOT_QUEUED;
+      /* The record closed elsewhere: desktop main may hold the only copy of
+         the words. */
+      leave(entry);
+      giveBack(entry, 'not_delivered');
+      return NOT_QUEUED;
+    }
+    entry.text = text;
+    const answer = answered.value;
+    if (answer.delivered === null) {
+      if (answer.state !== 'tab_gone') {
+        leave(entry);
+        return NOT_QUEUED;
+      }
+      return (await terminalGone(entry, true)).kind === 'held' ? { kind: 'edited' } : NOT_QUEUED;
+    }
+    /* A `stopped` item waits for Resume whatever the sidecar answers. */
+    const reason = entry.reason === 'stopped' ? 'stopped' : answer.delivered === 'queued' ? holdReasonOf(answer.reason) ?? entry.reason : entry.reason;
+    entry.reason = reason;
+    changed();
+    return { kind: 'edited' };
+  }
+
+  async function editNotes(entry: TrayEntry, notes: Extract<SendQueueAction, { action: 'edit_notes' }>['notes']): Promise<SendQueueActionOutcome> {
+    const answered = await deps.sidecar.editNotes(entry.id, { notes: notes.map((edit) => ({ note_id: edit.noteId, note: edit.note })) });
+    if (answered.kind === 'unavailable') return ACT_UNAVAILABLE;
+    if (answered.kind === 'refused') {
+      if (!dropsItem(answered)) return ACT_UNAVAILABLE;
+      leave(entry);
+      return NOT_QUEUED;
+    }
+    /* The sidecar rebuilt the message; the next release check reads it. */
+    return { kind: 'edited' };
+  }
+
+  async function remove(entry: Entry): Promise<SendQueueActionOutcome> {
+    if (entry.kind === 'tray') {
+      const answered = await deps.sidecar.deliver(entry.id, removedFor('removed_by_user'));
+      /* A send the sidecar no longer holds queued answers `removed` with
+         delivery_conflict. */
+      const gone = answered.kind === 'refused' && (dropsItem(answered) || answered.refusal === 'delivery_conflict');
+      if (answered.kind !== 'answered' && !gone) return ACT_UNAVAILABLE;
+      leave(entry);
+      return answered.kind === 'answered' ? { kind: 'removed', text: null } : NOT_QUEUED;
+    }
+    const answered = await deps.sidecar.writeRecord(entry.id, closingWrite(entry, 'removed', 'removed_by_user', null, false));
+    if (answered.kind === 'unavailable' || (answered.kind === 'refused' && !dropsItem(answered))) return ACT_UNAVAILABLE;
+    /* The words go back to their box even when the record closed
+       elsewhere, since desktop main holds the only copy. */
+    leave(entry);
+    giveBack(entry, 'removed_by_user');
+    return { kind: 'removed', text: entry.text };
+  }
+
+  /* Remove of a tray send the queue doesn't hold, as one whose join never
+     landed: the sidecar returns it with `removed_by_user` while it holds it
+     queued, and refuses any other. */
+  async function removeUnheld(sendId: string): Promise<SendQueueActionOutcome> {
+    const answered = await deps.sidecar.deliver(sendId, removedFor('removed_by_user'));
+    if (answered.kind === 'answered') return { kind: 'removed', text: null };
+    return answered.kind === 'refused' ? NOT_QUEUED : ACT_UNAVAILABLE;
+  }
+
+  /* An Edit box opened or closed on the item. Its close lets the tab's head
+     get its check at once. */
+  function editHold(entry: Entry, opened: boolean): SendQueueActionOutcome {
+    entry.editUntil = opened ? deps.clock.now() + SEND_QUEUE_EDIT_HOLD_MS : null;
+    if (!opened && queues.has(entry.sessionId)) checkHead(entry.sessionId);
+    return EDIT_HELD;
+  }
+
+  /* Drains a session's queue: types nothing more, and settles each item
+     (settleDrained). An item a release types now is the release's to
+     settle, by its outcome. */
+  async function drain(sessionId: string, cause: DrainCause): Promise<void> {
+    const entries = queues.get(sessionId) ?? [];
+    if (entries.length === 0) return;
+    queues.delete(sessionId);
+    changed();
+    const typing = typingNow.get(sessionId);
+    await Promise.allSettled(entries.map((entry) => {
+      if (typing?.entry !== entry) return settleDrained(entry, cause);
+      typing.cancelled = true;
+      typing.drained = cause;
+      return Promise.resolve();
+    }));
+  }
+
+  return {
+    async type(request) {
+      if (stopped) return TYPE_UNAVAILABLE;
+      const refusal = textRefusal(request.text);
+      if (refusal) return { kind: 'refused', refusal };
+      /* A tab that exited and offers Resume takes the text into its queue. */
+      if (!deps.terminal(request.sessionId) && !deps.resumable(request.sessionId)) return NO_AGENT;
+      const since = fence();
+      const id = deps.newRecordId();
+      ownRecords.add(id);
+      return exclusive(request.sessionId, () => typeNew(request, id, since));
+    },
+
+    async act(action) {
+      /* The box took the words, from the snapshot or from Remove's answer,
+         so this answers `taken` whether the list still holds them or not,
+         after a quit too. */
+      if (action.action === 'take_returned') {
+        const scope = deps.scope();
+        const index = returned.findIndex((entry) => entry.text.id === action.id && entry.scope === scope);
+        if (index >= 0) {
+          const [taken] = returned.splice(index, 1);
+          changed();
+          takeRecord(taken.text.id, taken.scope);
+        }
+        return TAKEN;
+      }
+      if (stopped) return ACT_UNAVAILABLE;
+      const entry = find(action.id);
+      if (!entry) return action.action === 'remove' && !SEND_RECORD_ID_PATTERN.test(action.id) ? removeUnheld(action.id) : NOT_QUEUED;
+      if (action.action === 'edit_begin' || action.action === 'edit_end') return editHold(entry, action.action === 'edit_begin');
+      const outcome = await exclusive(entry.sessionId, () => actOn(entry, action));
+      /* A release check at once, as after each action. */
+      if (queues.has(entry.sessionId) && !stopped) checkHead(entry.sessionId);
+      return outcome;
+    },
+
+    snapshot,
+
+    waiting(sessionId) {
+      return queues.get(sessionId)?.[0]?.reason ?? null;
+    },
+
+    fence,
+
+    join(send, since) {
+      if (stopped) return;
+      const known = find(send.sendId);
+      if (known) {
+        update(known, send.reason, send.screen ?? null);
+        return;
+      }
+      const entry: TrayEntry = {
+        kind: 'tray', id: send.sendId, sessionId: send.sessionId, agentName: send.agentName, pageId: send.pageId,
+        noteCount: send.noteCount, reason: send.reason, screen: send.screen ?? null,
+        queuedAt: deps.clock.wall().toISOString(), scope: since.scope, editUntil: null, unreadLogged: new Set(), heldInput: null, attemptId: null,
+        typing: false,
+      };
+      /* The store moved or the writer ended while the send was on its way:
+         it never joins, and the sidecar returns it. */
+      const fenced = broken(since, send.sessionId);
+      if (fenced) {
+        void reportTray(entry, fenced === 'switched' ? removedFor('switched_accounts') : TAB_GONE);
+        return;
+      }
+      add(entry);
+    },
+
+    agentEnded(sessionId, resumable) {
+      if (stopped) return Promise.resolve();
+      if (!resumable) {
+        ends += 1;
+        endedAt.set(sessionId, ends);
+        /* A typing in flight presses no Enter into the ending agent. */
+        const typing = typingNow.get(sessionId);
+        if (typing) typing.cancelled = true;
+      }
+      /* In the session's turn, so a send in flight joins first and drains
+         with the rest. */
+      return exclusive(sessionId, async () => {
+        if (!resumable) return drain(sessionId, 'agent_ended');
+        for (const entry of queues.get(sessionId) ?? []) update(entry, 'stopped', null);
+      });
+    },
+
+    /* Drains at once, without waiting for a check that still types, so a
+       sign-out never waits on an Enter a pending tool holds. */
+    async drainForSwitch() {
+      if (stopped) return;
+      switches += 1;
+      for (const typing of typingNow.values()) typing.cancelled = true;
+      await Promise.allSettled([...queues.keys()].map((sessionId) => drain(sessionId, 'switched_accounts')));
+    },
+
+    async startRead() {
+      /* A typing a switch drain took settles its item first, so its record
+         is closed and left to its store's start read, as this one. */
+      await Promise.allSettled([...typingNow].filter(([, typing]) => typing.drained !== null).map(([sessionId]) => locks.get(sessionId)));
+      const scope = deps.scope();
+      if (stopped || scope === null || readScopes.has(scope)) return;
+      const answered = await deps.sidecar.queuedSends();
+      /* No answer, or the store moved meanwhile: the store's next sidecar
+         ready reads again. */
+      if (answered.kind !== 'answered' || stopped || deps.scope() !== scope || readScopes.has(scope)) return;
+      readScopes.add(scope);
+      const { traySendIds, records, returned: back } = answered.value;
+      /* An item this run queues, a record it made and words it already
+         gives back are this run's own, not what a quit, a crash or a switch
+         left. */
+      const left = (recordId: string) => !find(recordId) && !ownRecords.has(recordId) && !returned.some((entry) => entry.text.id === recordId);
+      const textOf = (record: QueuedRecord): TextRecord => ({
+        id: record.recordId, sessionId: record.sessionId, agentName: record.agentName, box: record.box, text: record.text, scope,
+      });
+      for (const record of back) if (left(record.recordId)) giveBack(textOf(record), record.cause);
+      await Promise.allSettled([
+        ...traySendIds.filter((sendId) => !find(sendId)).map((sendId) => reportTray({ id: sendId, scope }, removedFor('restarted'))),
+        /* The words come back once the record is closed, which keeps them
+           until their box takes them. */
+        ...records.filter((record) => left(record.recordId)).map((record) => {
+          const entry = textOf(record);
+          return closeRecord(entry, 'removed', 'restarted', () => { giveBack(entry, 'restarted'); });
+        }),
+      ]);
+    },
+
+    stop() {
+      stopped = true;
+      cancelTimer?.();
+      cancelTimer = null;
+      for (const cancel of retries) cancel();
+      retries.clear();
+    },
+  };
+}

@@ -7,7 +7,11 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { utilityProcess, type BrowserWindow } from 'electron';
 
 const electron = vi.hoisted(() => ({ handlers: new Map<string, (...args: unknown[]) => unknown>() }));
-const server = vi.hoisted(() => ({ owner: 'a1', orgId: 'org1', storeRoot: '/org1', running: true, trust: 'protected', generation: 'secret-1' as string | null }));
+const server = vi.hoisted(() => ({
+  owner: 'a1', orgId: 'org1', storeRoot: '/org1', running: true, trust: 'protected', generation: 'secret-1' as string | null,
+  /* The owner and store the running sidecar serves. */
+  runningOwner: 'a1', runningStoreRoot: '/org1',
+}));
 
 vi.mock('electron', () => ({
   app: { isPackaged: false, on: vi.fn(), getPath: vi.fn(() => '/tmp') },
@@ -19,6 +23,7 @@ vi.mock('../server-process', () => ({
   factoryEditScope: () => server.owner ? { owner: server.owner, orgId: server.orgId, storeRoot: server.storeRoot } : null,
   canEditFactoryStore: () => server.running,
   isServerRunning: () => server.running,
+  runningFactoryStore: () => (server.running ? { owner: server.runningOwner, storeRoot: server.runningStoreRoot } : null),
   getServerOrigin: () => 'http://127.0.0.1:47311',
   activeAccountDataRoot: () => server.running ? '/Users/me/accounts/a1' : null,
   runningServerPort: () => 47311,
@@ -57,16 +62,21 @@ import { WORKTREE_INVALID_REQUEST, WORKTREE_UNREACHABLE } from '../../shared/fac
 import type { FactoryLauncher, FactoryLauncherDeps, LaunchRecovery } from './launcher';
 import type { LaunchPreflight } from './launch-checks';
 import type { TraySendOutcome } from '../../shared/factory-tray';
-import type { HostedTabSpawned, RestorableTab } from '../../shared/factory-contract';
+import { CODEX_HOME_MAX_CHARS, type HostedTabSpawned, type RestorableTab } from '../../shared/factory-contract';
 import type { HostedAgentInfo, QuitAskAgents, RestoreCard } from '../../shared/factory-launch';
 import {
   bindFactoryLaunchDocument, captureFactoryLaunchDocument, createClaudeVersionCache, emitTo, factoryLauncherScope, factoryScopeKey, factoryWorkspaceAccount,
   folderExists, forkFactoryPtyHost, forkPtyChild, isOwnersLauncherScope, launchRecoveryStore, launchSidecarTarget, mainCheckoutRoot, QUIT_LIST_WAIT_MS,
-  quitAskAgents, readPtyHostMessage, registerFactoryLaunchHandlers, registerFactoryLaunchIpc, registerFactoryTrayHandler, rememberPreflight,
+  storeSidecarTarget,
+  quitAskAgents, readPtyHostMessage, pushSendQueue, registerFactoryLaunchHandlers, registerFactoryLaunchIpc, registerFactorySendQueueHandlers, registerFactoryTrayHandler, rememberPreflight,
+  spelledRealpath,
   type RestoreCards,
 } from './launch-wiring';
 import type { RestorableTabsResult } from './launch-client';
 import type { TraySender } from './tray-send';
+import { createSendQueue, type SendQueue } from './send-queue';
+import type { TypingTerminal } from './launcher';
+import type { SendQueueSnapshot, SendTypeOutcome, SendTypeRequest } from '../../shared/factory-send-queue';
 import { readFactoryMemory } from './memory-reading';
 import type { ConfigFiles } from './permission-keys';
 import { readPermissionReading } from './permission-reading';
@@ -93,7 +103,9 @@ const PERMISSION_SENTINEL = 'Bash(echo cowork-sentinel-4417)';
 beforeEach(() => {
   electron.handlers.clear();
   vi.mocked(readFactoryMemory).mockClear();
-  Object.assign(server, { owner: 'a1', orgId: 'org1', storeRoot: '/org1', running: true, trust: 'protected', generation: 'secret-1' });
+  Object.assign(server, {
+    owner: 'a1', orgId: 'org1', storeRoot: '/org1', running: true, trust: 'protected', generation: 'secret-1', runningOwner: 'a1', runningStoreRoot: '/org1',
+  });
 });
 
 describe('Factory terminal write receipts', () => {
@@ -187,6 +199,36 @@ describe('launchSidecarTarget', () => {
   });
 });
 
+/* A drain at a sign-in after a lapsed session runs once the account record
+   names the next account: it reaches the store its items belong to through
+   the sidecar that still serves it. */
+describe('storeSidecarTarget', () => {
+  const STORE_A = JSON.stringify(['a1', 'org1', '/org1']);
+
+  it('names the running sidecar for the store it serves, though the account record names another', () => {
+    Object.assign(server, { owner: 'b1', orgId: 'org2', storeRoot: '/org2' });
+    expect(storeSidecarTarget(STORE_A)).toEqual({
+      origin: 'http://127.0.0.1:47311',
+      headers: { Authorization: 'Bearer bearer-1', 'X-Cowork-App-Secret': 'secret-1' },
+      generation: 'secret-1',
+    });
+    expect(storeSidecarTarget(JSON.stringify(['b1', 'org2', '/org2']))).toBeNull();
+  });
+
+  it.each<[string, string | null, Partial<typeof server>]>([
+    ['another owner', JSON.stringify(['b1', 'org1', '/org1']), {}],
+    ['another store', JSON.stringify(['a1', 'org2', '/org2']), {}],
+    ['no store', null, {}],
+    ['a key that does not read', 'a1:/org1', {}],
+    ['a sidecar that is not protected', STORE_A, { trust: 'unverified' }],
+    ['no running sidecar', STORE_A, { running: false }],
+    ['a sidecar without a secret', STORE_A, { generation: null }],
+  ])('is null for %s', (_case, scope, state) => {
+    Object.assign(server, state);
+    expect(storeSidecarTarget(scope)).toBeNull();
+  });
+});
+
 describe('the tray send IPC', () => {
   const top = { name: 'top' };
   const window = { isDestroyed: () => false, webContents: { mainFrame: top } } as unknown as BrowserWindow;
@@ -252,6 +294,209 @@ describe('the tray send IPC', () => {
   });
 });
 
+describe('the send queue IPC', () => {
+  const top = { name: 'top' };
+  const sent: Array<[string, unknown]> = [];
+  const window = {
+    isDestroyed: () => false, webContents: { mainFrame: top, send: (channel: string, payload: unknown) => { sent.push([channel, payload]); } },
+  } as unknown as BrowserWindow;
+  const fromTop = { senderFrame: top };
+  const SESSION_ID = '3b2f6a9e-1c44-4d5e-9e8a-000000000001';
+  const RECORD = `rec_${'a'.repeat(32)}`;
+  const request: SendTypeRequest = { sessionId: SESSION_ID, box: 'chat_view', text: 'run the tests again' };
+  const snapshot: SendQueueSnapshot = {
+    queues: [{ sessionId: SESSION_ID, agentName: 'build-7', items: [{
+      kind: 'text', id: RECORD, sessionId: SESSION_ID, agentName: 'build-7', box: 'chat_view', text: 'hi', reason: 'needs_you', queuedAt: '2026-12-09T15:00:00.000Z',
+    }] }],
+    returned: [],
+  };
+
+  function fakeQueue() {
+    return {
+      type: vi.fn<SendQueue['type']>(async () => ({ kind: 'typed', id: RECORD, agentName: 'build-7', state: 'typed' })),
+      act: vi.fn<SendQueue['act']>(async () => ({ kind: 'removed', text: 'hi' })),
+      snapshot: vi.fn<SendQueue['snapshot']>(() => snapshot),
+    };
+  }
+
+  function call(channel: string, event: object, ...args: unknown[]) {
+    const handler = electron.handlers.get(channel);
+    if (!handler) throw new Error(`no handler for ${channel}`);
+    return handler(event, ...args);
+  }
+
+  it("is registered with the launch IPC, at setupIPC's hook", () => {
+    registerFactoryLaunchIpc(() => null);
+    for (const channel of [IPC.FACTORY_SEND_TYPE, IPC.FACTORY_SEND_QUEUE_ACT, IPC.FACTORY_SEND_QUEUE_SNAPSHOT]) {
+      expect(electron.handlers.has(channel)).toBe(true);
+    }
+  });
+
+  it("types, acts and reads for the main window's top frame", async () => {
+    const queue = fakeQueue();
+    registerFactorySendQueueHandlers(queue, () => window, () => true);
+    expect(await call(IPC.FACTORY_SEND_TYPE, fromTop, { ...request, extra: 1 })).toEqual({ kind: 'typed', id: RECORD, agentName: 'build-7', state: 'typed' });
+    expect(queue.type).toHaveBeenCalledExactlyOnceWith(request);
+    expect(await call(IPC.FACTORY_SEND_QUEUE_ACT, fromTop, { action: 'remove', id: RECORD })).toEqual({ kind: 'removed', text: 'hi' });
+    expect(queue.act).toHaveBeenCalledExactlyOnceWith({ action: 'remove', id: RECORD });
+    expect(await call(IPC.FACTORY_SEND_QUEUE_SNAPSHOT, fromTop)).toEqual(snapshot);
+  });
+
+  it('answers not_main_frame for a subframe, the preview, a gone frame, no window or an expired store, and types nothing', async () => {
+    const queue = fakeQueue();
+    let access = true;
+    let current: BrowserWindow | null = window;
+    registerFactorySendQueueHandlers(queue, () => current, () => access);
+    const untrusted = async () => {
+      for (const frame of [{ senderFrame: { name: 'child' } }, { senderFrame: { name: 'preview' } }, { senderFrame: null }]) {
+        expect(await call(IPC.FACTORY_SEND_TYPE, frame, request)).toEqual({ kind: 'failed', failure: 'not_main_frame' });
+        expect(await call(IPC.FACTORY_SEND_QUEUE_ACT, frame, { action: 'send_now', id: RECORD })).toEqual({ kind: 'failed', failure: 'not_main_frame' });
+        expect(await call(IPC.FACTORY_SEND_QUEUE_SNAPSHOT, frame)).toEqual({ queues: [], returned: [] });
+      }
+    };
+    await untrusted();
+    access = false;
+    expect(await call(IPC.FACTORY_SEND_TYPE, fromTop, request)).toEqual({ kind: 'failed', failure: 'not_main_frame' });
+    access = true;
+    current = null;
+    expect(await call(IPC.FACTORY_SEND_TYPE, fromTop, request)).toEqual({ kind: 'failed', failure: 'not_main_frame' });
+    expect(await call(IPC.FACTORY_SEND_QUEUE_SNAPSHOT, fromTop)).toEqual({ queues: [], returned: [] });
+    expect(queue.type).not.toHaveBeenCalled();
+    expect(queue.act).not.toHaveBeenCalled();
+    expect(queue.snapshot).not.toHaveBeenCalled();
+  });
+
+  it('answers unavailable for a malformed request or action, and passes nothing on', async () => {
+    const queue = fakeQueue();
+    registerFactorySendQueueHandlers(queue, () => window, () => true);
+    for (const args of [[], [null], [{ ...request, sessionId: 'nope' }], [{ ...request, box: 'terminal' }], [{ ...request, text: 7 }]]) {
+      expect(await call(IPC.FACTORY_SEND_TYPE, fromTop, ...args)).toEqual({ kind: 'failed', failure: 'unavailable' });
+    }
+    for (const args of [[], [{ action: 'type', id: RECORD }], [{ action: 'remove' }], [{ action: 'take_returned', id: 'ts_1' }]]) {
+      expect(await call(IPC.FACTORY_SEND_QUEUE_ACT, fromTop, ...args)).toEqual({ kind: 'failed', failure: 'unavailable' });
+    }
+    expect(queue.type).not.toHaveBeenCalled();
+    expect(queue.act).not.toHaveBeenCalled();
+  });
+
+  /* The queue's own refusal: the IPC passes a command on, and the queue
+     answers it before it records anything. */
+  it("refuses a command through the real queue, and records and types nothing", async () => {
+    const sidecar = { release: vi.fn(), deliver: vi.fn(), editNotes: vi.fn(), writeRecord: vi.fn(), takeRecord: vi.fn(), queuedSends: vi.fn() };
+    const typing = { screen: vi.fn(), typeTray: vi.fn(), typeText: vi.fn() };
+    const queue = createSendQueue({
+      sidecar, storeSidecar: () => sidecar, typing, terminal: () => ({ harness: 'claude_code' }) as TypingTerminal, resumable: () => false,
+      readAgent: async () => null, clock: { now: () => 0, after: () => () => {}, wall: () => new Date(0) }, scope: () => 'scope',
+      newRecordId: () => RECORD, newAttemptId: () => `ra_${'0'.repeat(32)}`, push: () => {},
+    });
+    registerFactorySendQueueHandlers(queue, () => window, () => true);
+    for (const text of ['/clear', '!rm -rf build', '  /compact']) {
+      expect(await call(IPC.FACTORY_SEND_TYPE, fromTop, { ...request, text })).toEqual({ kind: 'refused', refusal: 'command' });
+    }
+    expect(sidecar.writeRecord).not.toHaveBeenCalled();
+    expect(typing.typeText).not.toHaveBeenCalled();
+  });
+
+  it('gives a document that navigated while the type ran no outcome', async () => {
+    let navigate!: () => void;
+    let finish!: (outcome: SendTypeOutcome) => void;
+    const bound = { ...window, webContents: { mainFrame: top, on: (_event: string, fn: () => void) => { navigate = fn; } } } as unknown as BrowserWindow;
+    bindFactoryLaunchDocument(bound);
+    const queue = { ...fakeQueue(), type: vi.fn(() => new Promise<SendTypeOutcome>((resolve) => { finish = resolve; })) };
+    registerFactorySendQueueHandlers(queue, () => bound);
+    const outcome = call(IPC.FACTORY_SEND_TYPE, fromTop, request);
+    await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+    navigate();
+    finish({ kind: 'typed', id: RECORD, agentName: 'build-7', state: 'typed' });
+    expect(await outcome).toEqual({ kind: 'failed', failure: 'not_main_frame' });
+  });
+
+  it('pushes the whole snapshot to the main window while its document belongs to the current store', () => {
+    let access = true;
+    sent.length = 0;
+    const push = pushSendQueue(() => window, () => access);
+    push(snapshot);
+    access = false;
+    push(snapshot);
+    expect(sent).toEqual([[IPC.FACTORY_SEND_QUEUE_CHANGED, snapshot]]);
+    pushSendQueue(() => null, () => true)(snapshot);
+    expect(sent).toHaveLength(1);
+  });
+
+  /* Only the window's type IPC starts a text send: no sidecar route,
+     stream event or preview frame reaches the queue's type. */
+  it('starts a text send only from the type IPC', () => {
+    const main = path.join(__dirname, '..');
+    const sources = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) return sources(full);
+      return entry.name.endsWith('.ts') && !entry.name.endsWith('.test.ts') ? [full] : [];
+    });
+    const naming = (pattern: RegExp) => sources(main).filter((file) => pattern.test(fs.readFileSync(file, 'utf8'))).map((file) => path.relative(main, file)).sort();
+    expect(naming(/FACTORY_SEND_TYPE\b/)).toEqual(['factory/launch-wiring.ts', 'factory/preload-bridge.ts']);
+    expect(naming(/createSendQueue\(/)).toEqual(['factory/launch-wiring.ts', 'factory/send-queue.ts']);
+    const wiring = fs.readFileSync(path.join(main, 'factory', 'launch-wiring.ts'), 'utf8');
+    expect(wiring.match(/\.type\(/g)).toHaveLength(1);
+    expect(wiring.indexOf('.type(')).toBeGreaterThan(wiring.indexOf('ipcMain.handle(IPC.FACTORY_SEND_TYPE'));
+    expect(wiring.indexOf('.type(')).toBeLessThan(wiring.indexOf('ipcMain.handle(IPC.FACTORY_SEND_QUEUE_ACT'));
+  });
+
+  /* The other ways into the queue's typing, each from the exact files that
+     call it: Send now and the other actions through the window's act IPC,
+     a tray send's join through the window's tray IPC, and the release's
+     typing from the queue alone. A new caller in a stream, hook or sidecar
+     route handler fails here. */
+  it("reaches the queue's actions, joins and typing only from the window's IPC and the queue itself", () => {
+    const main = path.join(__dirname, '..');
+    const sources = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) return sources(full);
+      return entry.name.endsWith('.ts') && !entry.name.endsWith('.test.ts') ? [full] : [];
+    });
+    const naming = (pattern: RegExp) => sources(main).filter((file) => pattern.test(fs.readFileSync(file, 'utf8'))).map((file) => path.relative(main, file)).sort();
+    /* Any queue handle's act or join call, the module's `sendQueue?.` one
+       included. */
+    const ACT = /queue\??\.act\(/gi;
+    const JOIN = /queue\??\.join\(/gi;
+    for (const call of ['queue.act(', 'sendQueue?.act(', 'sendQueue.act(']) expect(call).toMatch(new RegExp(ACT.source, 'i'));
+    for (const call of ['queue.join(', 'deps.queue.join(', 'sendQueue?.join(']) expect(call).toMatch(new RegExp(JOIN.source, 'i'));
+    expect(naming(/FACTORY_SEND_QUEUE_ACT\b/)).toEqual(['factory/launch-wiring.ts', 'factory/preload-bridge.ts']);
+    expect(naming(/FACTORY_TRAY_SEND\b/)).toEqual(['factory/launch-wiring.ts', 'factory/preload-bridge.ts']);
+    expect(naming(new RegExp(ACT.source, 'i'))).toEqual(['factory/launch-wiring.ts']);
+    expect(naming(new RegExp(JOIN.source, 'i'))).toEqual(['factory/launch-wiring.ts', 'factory/tray-send.ts']);
+    expect(naming(/typing\.(typeTray|typeText)\(/)).toEqual(['factory/send-queue.ts']);
+    expect(naming(/createTrayTyping\(/)).toEqual(['factory/launch-wiring.ts', 'factory/tray-send.ts']);
+    expect(naming(/\bsendQueue\b/)).toEqual(['factory/launch-wiring.ts']);
+    const wiring = fs.readFileSync(path.join(main, 'factory', 'launch-wiring.ts'), 'utf8');
+    /* The act call sits in the act IPC's handler, and the join only in the
+       tray typing's queue the tray IPC's sender uses. */
+    expect([...wiring.matchAll(ACT)].map((match) => match[0])).toEqual(['queue.act(']);
+    expect(wiring.indexOf('queue.act(')).toBeGreaterThan(wiring.indexOf('ipcMain.handle(IPC.FACTORY_SEND_QUEUE_ACT'));
+    expect(wiring.indexOf('queue.act(')).toBeLessThan(wiring.indexOf('ipcMain.handle(IPC.FACTORY_SEND_QUEUE_SNAPSHOT'));
+    expect([...wiring.matchAll(JOIN)].map((match) => match[0])).toEqual(['queue.join(']);
+    expect(wiring.match(/registerFactoryTrayHandler\(typing\.send,/g)).toHaveLength(1);
+    /* tray-send.ts joins only a send the window's tray IPC made. */
+    const tray = fs.readFileSync(path.join(main, 'factory', 'tray-send.ts'), 'utf8');
+    const joins = [...tray.matchAll(JOIN)].map((match) => match.index);
+    expect(joins).toHaveLength(2);
+    for (const at of joins) {
+      expect(at).toBeGreaterThan(tray.indexOf('async function joinInTurn('));
+      expect(at).toBeLessThan(tray.indexOf('const send: TraySender'));
+    }
+  });
+
+  /* A switch that drained the queues and then didn't happen keeps the same
+     sidecar, whose ready hook never runs again: its failure step runs the
+     start read, so the drained words come back in this run. */
+  it("runs the send queue's start read when a switch fails after its drain", () => {
+    const wiring = fs.readFileSync(path.join(__dirname, 'launch-wiring.ts'), 'utf8');
+    const from = wiring.indexOf('export function restoreFactoryAgentsAgain(');
+    const step = wiring.slice(from, wiring.indexOf('\n}\n', from));
+    expect(from).toBeGreaterThan(0);
+    expect(step).toContain('sendQueue?.startRead()');
+  });
+});
+
 /* Delete all drops the kept Terminal output of the owner's exited tabs in
    every store of the account, so a scope matches its owner, whatever its
    organization or store, and no other owner's. */
@@ -271,6 +516,10 @@ describe('isOwnersLauncherScope', () => {
 
 describe('the launch IPC', () => {
   const AGENT = '5b6a9c1e-2f4d-4a8b-9c3e-7d1f0a2b4c6e';
+  /* A work item's canonical ID, and spellings of an ID that every launch
+     check refuses as malformed. */
+  const WORK_ITEM_ID = '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f';
+  const REFUSED_WORK_ITEM_IDS = ['wi_3', '3', WORK_ITEM_ID.toUpperCase()];
   const top = { name: 'top' };
   const window = { isDestroyed: () => false, webContents: { mainFrame: top } } as unknown as BrowserWindow;
   const fromTop = { senderFrame: top };
@@ -350,7 +599,7 @@ describe('the launch IPC', () => {
     expect(fake.preflight).toHaveBeenCalledOnce();
     await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, { harness: 'codex_tab' });
     expect(fake.launch).toHaveBeenCalledWith('ask_1', undefined, { harness: 'codex_tab' });
-    for (const options of [{ harness: 'codex_engine' }, { harness: 'codex_tab', engineWorkItemId: 'wi_12', expectedOpenedSeq: 3 }]) {
+    for (const options of [{ harness: 'codex_engine' }, { harness: 'codex_tab', engineWorkItemId: WORK_ITEM_ID, expectedOpenedSeq: 3 }]) {
       expect(await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, options)).toEqual({ ok: false, refusal: { code: 'not_main_frame' } });
     }
     expect(fake.launch).toHaveBeenCalledOnce();
@@ -443,7 +692,7 @@ describe('the launch IPC', () => {
   it('passes a well-formed branch check and a launch that carries a branch to the launcher', async () => {
     const fake = launcher();
     registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => true);
-    const target = { workItemId: 'wi_12', flowAgent: 'build', name: 'jdoe/wi-12-fix' };
+    const target = { workItemId: WORK_ITEM_ID, flowAgent: 'build', name: 'jdoe/wi-12-fix' };
     expect(await call(IPC.FACTORY_BRANCH_CHECK, fromTop, target)).toMatchObject({ ok: true, check: { name: 'jdoe/wi-12-fix' } });
     expect(fake.checkBranch).toHaveBeenCalledWith(target);
     await call(IPC.FACTORY_BRANCH_CHECK, fromTop, { ...target, name: null });
@@ -458,13 +707,13 @@ describe('the launch IPC', () => {
     const fake = { ...launcher(), previewWorktree: vi.fn(async () => answer), worktreeAuthority: vi.fn(async () => answer), reacquireWorktree: vi.fn(async () => answer) };
     registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => true);
     /* 200 code points, 400 UTF-16 units: the sidecar counts code points. */
-    const opening = { ask_id: 'ask_1', opened_seq: 7, work_item_id: 'wi_12', flow_agent: 'review', part_label: '😀'.repeat(200) };
+    const opening = { ask_id: 'ask_1', opened_seq: 7, work_item_id: WORK_ITEM_ID, flow_agent: 'review', part_label: '😀'.repeat(200) };
     expect(await call(IPC.FACTORY_WORKTREE_PREVIEW, fromTop, opening)).toEqual(answer);
     expect(fake.previewWorktree).toHaveBeenCalledExactlyOnceWith(opening);
     expect(await call(IPC.FACTORY_WORKTREE_AUTHORITY, fromTop, AGENT)).toEqual(answer);
     expect(await call(IPC.FACTORY_WORKTREE_REACQUIRE, fromTop, AGENT, null)).toEqual(answer);
     expect(fake.reacquireWorktree).toHaveBeenCalledExactlyOnceWith(AGENT, null);
-    for (const bad of [null, { ...opening, work_item_id: 'wi_0' }, { ...opening, flow_agent: 'start_work' }, { ...opening, opened_seq: 0 },
+    for (const bad of [null, ...REFUSED_WORK_ITEM_IDS.map(id => ({ ...opening, work_item_id: id })), { ...opening, flow_agent: 'start_work' }, { ...opening, opened_seq: 0 },
       { ...opening, part_label: '' }, { ...opening, part_label: '😀'.repeat(201) }]) {
       expect(await call(IPC.FACTORY_WORKTREE_PREVIEW, fromTop, bad)).toEqual(WORKTREE_INVALID_REQUEST);
     }
@@ -478,13 +727,26 @@ describe('the launch IPC', () => {
     expect(fake.reacquireWorktree).toHaveBeenCalledOnce();
   });
 
+  it('passes an engine launch that names its work item by its canonical ID, and launches nothing for another spelling', async () => {
+    const fake = launcher();
+    registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => true);
+    const options = { expectedOpenedSeq: 3, engineWorkItemId: WORK_ITEM_ID };
+    await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, options);
+    expect(fake.launch).toHaveBeenCalledExactlyOnceWith('ask_1', undefined, options);
+    for (const id of REFUSED_WORK_ITEM_IDS) {
+      expect(await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, { ...options, engineWorkItemId: id }))
+        .toEqual({ ok: false, refusal: { code: 'not_main_frame' } });
+    }
+    expect(fake.launch).toHaveBeenCalledOnce();
+  });
+
   it('launches with a well-formed worktree target and nothing with a malformed one', async () => {
     const fake = launcher();
     registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => true);
-    const worktree = { workItemId: 'wi_12', flowAgent: 'review', expectedHolder: AGENT, partLabel: '😀'.repeat(200) };
+    const worktree = { workItemId: WORK_ITEM_ID, flowAgent: 'review', expectedHolder: AGENT, partLabel: '😀'.repeat(200) };
     await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, { expectedOpenedSeq: 8, worktree });
     expect(fake.launch).toHaveBeenCalledExactlyOnceWith('ask_1', undefined, { expectedOpenedSeq: 8, worktree });
-    for (const bad of [{ ...worktree, workItemId: 'wi_x' }, { ...worktree, flowAgent: 'answer' }, { ...worktree, expectedHolder: '..' },
+    for (const bad of [...REFUSED_WORK_ITEM_IDS.map(id => ({ ...worktree, workItemId: id })), { ...worktree, flowAgent: 'answer' }, { ...worktree, expectedHolder: '..' },
       { ...worktree, partLabel: '😀'.repeat(201) }, { expectedHolder: null }]) {
       expect(await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, { expectedOpenedSeq: 8, worktree: bad }))
         .toEqual({ ok: false, refusal: { code: 'not_main_frame' } });
@@ -497,7 +759,7 @@ describe('the launch IPC', () => {
   it("passes a branch approval that names a coordinator's proposal, and launches nothing with a malformed one", async () => {
     const fake = launcher();
     registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => true);
-    const branch = { workItemId: 'wi_12', flowAgent: 'build', name: 'jdoe/wi-12-fix' };
+    const branch = { workItemId: WORK_ITEM_ID, flowAgent: 'build', name: 'jdoe/wi-12-fix' };
     const approval = {
       decision: 'start', opened_seq: 8, pick: { model: null, effort: null, ultracode: false }, memory_level: null,
       start_line: 'Build the fix.', coordinator_proposal: { ask_id: 'ask-proposal', opened_seq: 5 },
@@ -516,10 +778,11 @@ describe('the launch IPC', () => {
   it('checks no branch for a subframe or a malformed target, and launches nothing with a malformed branch', async () => {
     const fake = launcher();
     registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => true);
-    const target = { workItemId: 'wi_12', flowAgent: 'build', name: 'jdoe/wi-12-fix' };
+    const target = { workItemId: WORK_ITEM_ID, flowAgent: 'build', name: 'jdoe/wi-12-fix' };
     const unavailable = { ok: false, error: 'unavailable' };
     expect(await call(IPC.FACTORY_BRANCH_CHECK, fromSubframe, target)).toEqual(unavailable);
-    for (const bad of [null, 'wi_12', { ...target, workItemId: '' }, { ...target, flowAgent: 'builder' },
+    for (const bad of [null, WORK_ITEM_ID, { ...target, workItemId: '' }, ...REFUSED_WORK_ITEM_IDS.map(id => ({ ...target, workItemId: id })),
+      { ...target, flowAgent: 'builder' },
       { ...target, name: 7 }, { ...target, name: 'x'.repeat(256) }, { flowAgent: 'build', name: null }]) {
       expect(await call(IPC.FACTORY_BRANCH_CHECK, fromTop, bad)).toEqual(unavailable);
       expect(await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, { branch: bad })).toEqual({ ok: false, refusal: { code: 'not_main_frame' } });
@@ -553,7 +816,7 @@ describe('the launch IPC', () => {
 
   it('refuses stops from a subframe, another window, an expired store or malformed input', async () => {
     const stops: AgentStops = {
-      stopNow: vi.fn(async () => true), stopAllNow: vi.fn(async () => true),
+      stopNow: vi.fn(async () => true), stopAllNow: vi.fn(async () => true), stop: vi.fn(async () => true), stopAll: vi.fn(async () => true),
       ready: vi.fn(async () => true), clear: vi.fn(),
     };
     let access = true;
@@ -574,6 +837,34 @@ describe('the launch IPC', () => {
     expect(await call(IPC.FACTORY_STOP_NOW, fromTop, 's1', false, true)).toBe(true);
     expect(stops.stopNow).toHaveBeenCalledWith('s1', false, true);
     expect(await call(IPC.FACTORY_STOP_ALL_NOW, fromTop)).toBe(true);
+  });
+
+  it("refuses Stop's wrap-up from a subframe, another window, an expired store or a malformed session id", async () => {
+    const stops: AgentStops = {
+      stopNow: vi.fn(async () => true), stopAllNow: vi.fn(async () => true), stop: vi.fn(async () => true), stopAll: vi.fn(async () => true),
+      ready: vi.fn(async () => true), clear: vi.fn(),
+    };
+    let access = true;
+    registerFactoryLaunchHandlers(launcher() as unknown as FactoryLauncher, () => window, () => access, stops);
+    for (const frame of [fromSubframe, { senderFrame: { name: 'preview' } }, { senderFrame: null }]) {
+      expect(await call(IPC.FACTORY_STOP, frame, 's1')).toBe(false);
+      expect(await call(IPC.FACTORY_STOP_ALL, frame)).toBe(false);
+    }
+    for (const args of [[null], [''], ['..'], ['a'.repeat(256)], [7]]) {
+      expect(await call(IPC.FACTORY_STOP, fromTop, ...args)).toBe(false);
+    }
+    access = false;
+    expect(await call(IPC.FACTORY_STOP, fromTop, 's1')).toBe(false);
+    expect(await call(IPC.FACTORY_STOP_ALL, fromTop)).toBe(false);
+    expect(stops.stop).not.toHaveBeenCalled();
+    expect(stops.stopAll).not.toHaveBeenCalled();
+    access = true;
+    expect(await call(IPC.FACTORY_STOP, fromTop, 's1')).toBe(true);
+    expect(stops.stop).toHaveBeenCalledWith('s1');
+    expect(await call(IPC.FACTORY_STOP_ALL, fromTop)).toBe(true);
+    expect(stops.stopAll).toHaveBeenCalledOnce();
+    expect(stops.stopNow).not.toHaveBeenCalled();
+    expect(stops.stopAllNow).not.toHaveBeenCalled();
   });
 
   it('saves and restores the desktop layout offline, refusing account or org changes even before the first read', () => {
@@ -675,7 +966,7 @@ describe('the restore IPC', () => {
 
   function exited(overrides: Partial<HostedAgentInfo> = {}): HostedAgentInfo {
     return {
-      sessionId: AGENT, launchSeq: 41, name: 'build-12', flowAgent: 'build', workItemId: 'wi_12', cliVersion: null, model: null,
+      sessionId: AGENT, launchSeq: 41, name: 'build-12', flowAgent: 'build', workItemId: '00000012-0000-4000-8000-000000000012', cliVersion: null, model: null,
       effort: null, ultracode: false, permissionMode: null, cwd: '/w', commit: null, running: false, exitCode: 137, resumable: true,
       ...overrides,
     };
@@ -753,15 +1044,29 @@ describe('the restore IPC', () => {
     expect(fake.startAgain).toHaveBeenCalledOnce();
   });
 
-  it("passes the agent row's launch seq with Start again, and refuses one that is no launch seq", async () => {
+  /* With no tab of the agent, as after a restart, the window names the
+     row's launch and the intent the row needs: start_again for a launch that
+     owes its start line, resume after a trust step opened in place of a
+     resume. Main passes only those two fields on. */
+  it.each(['start_again', 'resume'] as const)("passes the agent row's launch seq and the %s intent with Start again", async (intent) => {
     const fake = { ...launcher(), startAgain: vi.fn(async () => ({ ok: true })) };
     registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => true, undefined, undefined, cards());
-    expect(await call(IPC.FACTORY_START_AGAIN, fromTop, AGENT, 43)).toEqual({ ok: true });
-    expect(fake.startAgain).toHaveBeenCalledExactlyOnceWith(AGENT, 43);
-    for (const launchSeq of [0, -1, 1.5, '43', null, Number.MAX_SAFE_INTEGER + 1]) {
-      expect(await call(IPC.FACTORY_START_AGAIN, fromTop, AGENT, launchSeq)).toEqual({ ok: false, reason: 'not_found' });
+    expect(await call(IPC.FACTORY_START_AGAIN, fromTop, AGENT, { launchSeq: 43, intent, extra: 'dropped' })).toEqual({ ok: true });
+    expect(fake.startAgain).toHaveBeenCalledExactlyOnceWith(AGENT, { launchSeq: 43, intent });
+  });
+
+  it('refuses a Start again row that is no launch seq with an intent Start again sends', async () => {
+    const fake = { ...launcher(), startAgain: vi.fn(async () => ({ ok: true })) };
+    registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => true, undefined, undefined, cards());
+    const rows = [
+      43, null, [43, 'resume'],
+      ...[0, -1, 1.5, '43', null, undefined, Number.MAX_SAFE_INTEGER + 1].map((launchSeq) => ({ launchSeq, intent: 'resume' })),
+      ...['restore', 'reopen', 'RESUME', '', null, undefined].map((intent) => ({ launchSeq: 43, intent })),
+    ];
+    for (const row of rows) {
+      expect(await call(IPC.FACTORY_START_AGAIN, fromTop, AGENT, row)).toEqual({ ok: false, reason: 'not_found' });
     }
-    expect(fake.startAgain).toHaveBeenCalledOnce();
+    expect(fake.startAgain).not.toHaveBeenCalled();
   });
 
   it("drops a Resume's answer once the document changed during the relaunch", async () => {
@@ -817,6 +1122,45 @@ describe('the restore IPC', () => {
     emitTo(() => bound)({ type: 'relaunched', sessionId: AGENT });
     expect(sent.mock.calls).toEqual([[IPC.FACTORY_AGENT_RELAUNCHED, AGENT]]);
   });
+
+  it('pushes a relaunch an extra folder stopped to the window on its own channel', () => {
+    const sent = vi.fn();
+    const bound = { isDestroyed: () => false, webContents: { mainFrame: top, send: sent, on: vi.fn() } } as unknown as BrowserWindow;
+    bindFactoryLaunchDocument(bound);
+    const notice = { sessionId: AGENT, folder: '/Users/me/notes' };
+    emitTo(() => bound)({ type: 'extra_folder_unavailable', notice });
+    expect(sent.mock.calls).toEqual([[IPC.FACTORY_EXTRA_FOLDER_UNAVAILABLE, notice]]);
+  });
+
+  it("reads and dismisses the relaunches an extra folder stopped, for the main window's top frame only", () => {
+    let access = true;
+    const notice = { sessionId: AGENT, folder: '/Users/me/notes' };
+    const fake = { ...launcher(), extraFoldersUnavailable: vi.fn(() => [notice]), dismissExtraFolderUnavailable: vi.fn() };
+    registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => access, undefined, undefined, cards());
+    expect(call(IPC.FACTORY_EXTRA_FOLDERS_UNAVAILABLE, fromTop)).toEqual([notice]);
+    call(IPC.FACTORY_EXTRA_FOLDER_UNAVAILABLE_DISMISS, fromTop, AGENT);
+    expect(fake.dismissExtraFolderUnavailable).toHaveBeenCalledExactlyOnceWith(AGENT);
+    expect(call(IPC.FACTORY_EXTRA_FOLDERS_UNAVAILABLE, fromSubframe)).toEqual([]);
+    call(IPC.FACTORY_EXTRA_FOLDER_UNAVAILABLE_DISMISS, fromSubframe, AGENT);
+    call(IPC.FACTORY_EXTRA_FOLDER_UNAVAILABLE_DISMISS, fromTop, 7);
+    access = false;
+    expect(call(IPC.FACTORY_EXTRA_FOLDERS_UNAVAILABLE, fromTop)).toEqual([]);
+    call(IPC.FACTORY_EXTRA_FOLDER_UNAVAILABLE_DISMISS, fromTop, AGENT);
+    expect(fake.extraFoldersUnavailable).toHaveBeenCalledOnce();
+    expect(fake.dismissExtraFolderUnavailable).toHaveBeenCalledOnce();
+  });
+
+  it("runs the restore again on the notice's Retry, for the main window's top frame only", async () => {
+    let access = true;
+    const again = vi.fn(async () => {});
+    registerFactoryLaunchHandlers(launcher() as unknown as FactoryLauncher, () => window, () => access, undefined, undefined, cards(), again);
+    await call(IPC.FACTORY_EXTRA_FOLDERS_RETRY, fromTop);
+    expect(again).toHaveBeenCalledOnce();
+    await call(IPC.FACTORY_EXTRA_FOLDERS_RETRY, fromSubframe);
+    access = false;
+    await call(IPC.FACTORY_EXTRA_FOLDERS_RETRY, fromTop);
+    expect(again).toHaveBeenCalledOnce();
+  });
 });
 
 describe("a relaunch's folder check", () => {
@@ -836,6 +1180,20 @@ describe("a relaunch's folder check", () => {
     expect(await folderExists(path.join(root, 'file'))).toBe(false);
     expect(await folderExists(path.join(root, 'file', 'below'))).toBe(false);
     await expect(folderExists(path.join(root, 'locked', 'inside'))).rejects.toMatchObject({ code: 'EACCES' });
+  });
+
+  /* An extra folder's check compares this with the path the sidecar's
+     Path.resolve() stored, which resolves links and keeps the rest as typed. */
+  it('resolves links, keeps every other name as spelled, and rejects a path it cannot read', async () => {
+    const real = fs.realpathSync(root);
+    fs.mkdirSync(path.join(root, 'Notes'));
+    fs.symlinkSync(path.join(root, 'Notes'), path.join(root, 'link'));
+    expect(await spelledRealpath(path.join(root, 'link'))).toBe(path.join(real, 'Notes'));
+    await expect(spelledRealpath(path.join(root, 'gone'))).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(spelledRealpath(path.join(root, 'locked', 'inside'))).rejects.toMatchObject({ code: 'EACCES' });
+    /* On a case-insensitive disk, as macOS's default, the native realpath
+       answers the disk's own spelling, Notes. */
+    if (fs.existsSync(path.join(root, 'NOTES'))) expect(await spelledRealpath(path.join(real, 'NOTES'))).toBe(path.join(real, 'NOTES'));
   });
 });
 
@@ -978,6 +1336,59 @@ describe('quit recovery storage', () => {
       expect(restored.load()).toEqual([]);
       restored.save([]);
       expect(fs.existsSync(journal)).toBe(false);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  /* A Codex row carries the Codex home its process runs with, which the
+     sidecar takes as an absolute path with no NUL within
+     CODEX_HOME_MAX_CHARS. A row without one, as a Claude Code row or an
+     older build's row, is kept. */
+  it.each<[string, unknown, boolean]>([
+    ['no Codex home', undefined, true],
+    ['an absolute Codex home', '/Users/me/.codex', true],
+    ['a Codex home at the bound', '/' + 'a'.repeat(CODEX_HOME_MAX_CHARS - 1), true],
+    ['a Codex home past the bound', '/' + 'a'.repeat(CODEX_HOME_MAX_CHARS), false],
+    ['a relative Codex home', '.codex', false],
+    ['a Codex home under ~', '~/.codex', false],
+    ['an empty Codex home', '', false],
+    ['a Codex home with a NUL', '/Users/me/\0/.codex', false],
+    ['a Codex home that is no string', 7, false],
+    ['a null Codex home', null, false],
+  ])('keeps a stored spawn write with %s only when the sidecar takes it', (_case, codexHome, kept) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-cleanup-'));
+    const spawn = { harness_session_id: '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31', pid: 12, cwd: '/w/repo', worktree: 'wt_1',
+      extra_dirs: [], resume_effort: null, permission_pick: null, cowork_tools: 'flags', ...(codexHome !== undefined && { codex_home: codexHome }) };
+    const row = { scope: 'org-a', sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000001',
+      operation: { kind: 'row', seq: 41, visible: null, spawn, exit: null } };
+    try {
+      fs.writeFileSync(path.join(dir, 'factory-launch-cleanup.json'), JSON.stringify([row]));
+      expect(launchRecoveryStore(dir).load()).toEqual(kept ? [row] : []);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  /* A Codex row that runs the trust step says so; the sidecar takes
+     trust_step only as a boolean. A row without it, as any other row or an
+     older build's, is kept. */
+  it.each<[string, unknown, boolean]>([
+    ['no trust_step', undefined, true],
+    ['trust_step true', true, true],
+    ['trust_step false', false, true],
+    ['trust_step as text', 'true', false],
+    ['trust_step as a number', 1, false],
+    ['a null trust_step', null, false],
+  ])('keeps a stored spawn write with %s only when the sidecar takes it', (_case, trustStep, kept) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-cleanup-'));
+    const spawn = { harness_session_id: null, pid: 12, cwd: '/w/repo', worktree: 'wt_1', extra_dirs: [], resume_effort: null,
+      permission_pick: null, cowork_tools: 'flags', codex_home: '/Users/me/.codex', ...(trustStep !== undefined && { trust_step: trustStep }) };
+    const row = { scope: 'org-a', sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000001',
+      operation: { kind: 'row', seq: 41, visible: null, spawn, exit: null } };
+    try {
+      fs.writeFileSync(path.join(dir, 'factory-launch-cleanup.json'), JSON.stringify([row]));
+      expect(launchRecoveryStore(dir).load()).toEqual(kept ? [row] : []);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

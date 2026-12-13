@@ -52,7 +52,9 @@
     "actions": "Acciones del agente",
     "tabLater": "Este agente se abrirá en su pestaña de agente cuando Factory tenga pestañas.",
     "deleteRecords": "Eliminar registros…",
-    "deleteRecordsOnceStopped": "Eliminar registros… (cuando se detenga)"
+    "deleteRecordsOnceStopped": "Eliminar registros… (cuando se detenga)",
+    "stop": "Detener",
+    "stopHint": "Escribe una nota sobre dónde está y luego se detiene. Puedes reanudarlo cuando quieras."
   },
   "time": {
     "waiting": "esperando {time}",
@@ -64,6 +66,8 @@
     "recordsDeleted": "registros eliminados"
   },
   "line": {
+    "codexMayRetry": "Falló la solicitud al modelo, puede que Codex vuelva a intentarlo",
+    "endedByUser": "Finalizado",
     "starting": "Iniciando…",
     "waitingOnTrust": "Responde a la solicitud de confianza en su terminal",
     "waitingOnApproval": "Aprueba la configuración administrada de tu organización en su terminal",
@@ -87,6 +91,7 @@
     "recordsDeleted": "Registros eliminados · sus hallazgos y PR se quedan"
   },
   "watch": {
+    "trustCodexHooks": "Codex aún no confía en los hooks de Cowork; confía en ellos en /hooks",
     "asksInTerminal": "Las solicitudes aparecen en su terminal",
     "chatAndCost": "vista de chat y costo no disponibles",
     "chat": "vista de chat no disponible",
@@ -158,5 +163,12 @@
     "claude_code": "Claude Code",
     "codex_engine": "Codex",
     "codex_tab": "Codex · tu cuenta"
+  },
+  "stopAll": {
+    "action": "Detener todos",
+    "title": "¿Detener todos los agentes?",
+    "body": "Cada agente escribe una nota sobre dónde está y luego se detiene, y el coordinador también se detiene. Al reanudar cualquier agente, primero vuelve el coordinador.",
+    "stopNowCaption": "Detiene todos los agentes de inmediato, sin las notas.",
+    "failed": "Cowork no pudo detener los agentes. Inténtalo de nuevo."
   }
 }

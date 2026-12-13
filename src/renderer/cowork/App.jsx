@@ -76,6 +76,7 @@ import { FactoryProjectSettingsProvider } from './factory/projectSettings/Factor
 import { requestSkillsLibrarySkill } from './factory/skills/skillsLibraryRequest';
 import { useCodeModeLifecycle } from './code/useCodeModeLifecycle';
 import { WorkspaceSearchModal } from './factory/search/WorkspaceSearchModal';
+import { useFactorySearchStore } from './factory/search/useFactorySearchQuery';
 import { projectLabel } from './lib/projectLabel';
 import ConnectorPicker from './components/connector/ConnectorPicker';
 import ServerOfflineHelpModal from './components/ServerOfflineHelpModal';
@@ -4078,6 +4079,8 @@ function AppCore() {
   }, [codeSkillScopeKey]);
   const localWorkspaceMode = workspaceChoice?.scope === codeSkillScopeKey ? workspaceChoice.mode : undefined;
   const libraryRequests = useLibraryRequests(codeSkillScopeKey);
+  // Factory's search query for this account: the search modal edits it, and each pane bar's field shows it.
+  const factorySearch = useFactorySearchStore(codeSkillScopeKey);
   const factoryKeysActive = factoryModeEnabled && effectiveWorkspaceMode === 'factory' && !settingsOpen;
   const { panes: workspacePanes, inbox: factoryInbox, items: workspaceItems, restore: factoryRestore,
     view: activeFactoryView, itemId: factoryItemId, notificationsUnavailable: factoryNotificationsUnavailable,
@@ -4090,14 +4093,15 @@ function AppCore() {
   useEffect(() => {
     if (!factoryRestore.ready || resumedWorkspace.current) return;
     if (!localWorkspaceMode) {
-      const mode = factoryRestore.mode ?? (codeFixtureActive ? 'code' : 'cowork');
+      // A fresh home, with no saved Factory window, opens on Factory.
+      const mode = factoryRestore.mode ?? (codeFixtureActive ? 'code' : factoryRestore.fresh ? 'factory' : 'cowork');
       if ((mode === 'factory' && !factoryModeEnabled) || (mode === 'code' && !codeModeEnabled)) return;
       if (mode === 'factory') mountFactory();
       if (mode === 'code') setCodeWorkspaceMounted(true);
       applyWorkspaceMode(mode);
     }
     resumedWorkspace.current = true;
-  }, [codeSkillScopeKey, factoryRestore.ready, factoryRestore.mode, localWorkspaceMode, factoryModeEnabled, codeModeEnabled, mountFactory, codeFixtureActive]);
+  }, [codeSkillScopeKey, factoryRestore.ready, factoryRestore.mode, factoryRestore.fresh, localWorkspaceMode, factoryModeEnabled, codeModeEnabled, mountFactory, codeFixtureActive]);
   const ignoredEnvLines = useIgnoredEnvLines(factoryModeEnabled, serverOnline);
   const [coordinatorEntry, setCoordinatorEntry] = useState(null);
   const [startUpdate, setStartUpdate] = useState(null);
@@ -8793,7 +8797,7 @@ function AppCore() {
             </div>}
             <FactoryWorkspace panes={workspacePanes} keysActive={factoryKeysActive} describeRoute={workspaceItems.describe}
               shown={effectiveWorkspaceMode === 'factory'} modeSwitch={sidebarCollapsedEffective ? modeSwitch : null}
-              onStartWork={startFactoryWork} onOpenList={openFactoryView} onOpenSearch={() => setSearchOpen(true)} onToggleSidebar={() => sidebarPopout ? setNavPopoutOpen(value => !value) : setSidebarCollapsed(value => !value)}
+              onStartWork={startFactoryWork} onOpenList={openFactoryView} onOpenSearch={() => setSearchOpen(true)} searchStore={factorySearch} onToggleSidebar={() => sidebarPopout ? setNavPopoutOpen(value => !value) : setSidebarCollapsed(value => !value)}
               startBox={factoryKeysActive ? <FactoryStartBox {...startProps(factorySourceProjectId(), 'welcome')} /> : null}
               renderRoute={(location, context) => <FactoryViewContent route={location} context={context} keysActive={factoryKeysActive}
                 inbox={factoryInbox} storeKey={codeSkillScopeKey} serverOnline={serverOnline}
@@ -8947,7 +8951,7 @@ function AppCore() {
           slot={effectiveWorkspaceMode === 'factory' ? terminalSlot : undefined} />
       </AppShell>
       <WorkspaceSearchModal factory={effectiveWorkspaceMode === 'factory'} accountKey={codeSkillScopeKey} openView={workspacePanes.open}
-        factoryModels={factoryModels}
+        factoryModels={factoryModels} searchStore={factorySearch}
         open={searchOpen}
         onClose={() => setSearchOpen(false)}
         onSearch={searchCowork}

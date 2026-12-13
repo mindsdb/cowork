@@ -25,10 +25,13 @@ The first run installs dependencies and takes about five minutes. Sign in to Min
 
 ## Your first agent
 
-1. Make a Project. Click Projects in the side bar, then "New project". Name it, click "Choose a folder", and pick a checkout of a GitHub repository you know. Open the repository's row, type its base branch, such as `main`, and click "Create". Build needs a repository with a GitHub remote, so a local-only folder stops at the hand-off.
-2. Click Factory at the top of the side bar. In the Start box, pick your Project, pick Docs under "Kind of work", and keep "Claude · your sign-in".
-3. Type `Write a one-page overview of this repository for a new engineer` and click "Start".
-4. The agent opens on its Terminal, inside the work item's tab, under "<work item> › Start work". Answer Claude Code's folder question with "Yes, I trust this folder". A permission Claude Code asks for shows as a card above the Terminal: answer it on the card or in the Terminal, and the first answer counts. Back shows the work item's page.
-5. When the agent finishes, open the Library to read the page it wrote. Then open the Inbox and answer what the agent left there. The "Start Build?" card starts the next agent, which writes the change on its own branch, and "Not now" leaves it there.
+After you sign in, Cowork opens on Factory's Welcome view the first time. The quickest first agent runs on a sample repository:
+
+1. Under the Start box, click "Try it" on the "Try it on a sample" card. Cowork clones the public `mindsdb/factory-sample` repository into `~/factory-sample`, makes a `factory-sample` Project on it, and fills the Start box with a small fix: `Fix slugify in sample.py so that python3 -m unittest passes.` Nothing starts yet. A second click reuses that Project, and clones the sample back into `~/factory-sample` if you removed it.
+2. Keep "Claude · your sign-in", and click "Start".
+3. The agent opens on its Terminal, inside the work item's tab, under "<work item> › Start work". Answer Claude Code's folder question with "Yes, I trust this folder". A permission Claude Code asks for shows as a card above the Terminal: answer it on the card or in the Terminal, and the first answer counts. Back shows the work item's page.
+4. When the agent finishes, open the Inbox and answer what the agent left there. The "Start Build?" card starts the next agent, which writes the fix on its own branch, and "Not now" leaves it there. You can't push to `mindsdb/factory-sample`, so decline an ask to push a branch or open a pull request: the fix stays on its branch in `~/factory-sample`.
+
+To start on your own code, make a Project. Click Projects in the side bar, then "New project". Name it, click "Choose a folder", and pick a checkout of a GitHub repository you know. Open the repository's row, type its base branch, such as `main`, and click "Create". Build needs a repository with a GitHub remote, so a local-only folder stops at the hand-off. Then pick your Project and a kind of work in the Start box, such as Docs with `Write a one-page overview of this repository for a new engineer`, and click "Start". When the agent finishes, the Library holds the page it wrote.
 
 Something didn't match? Check [FACTORY-DEV.md](FACTORY-DEV.md).

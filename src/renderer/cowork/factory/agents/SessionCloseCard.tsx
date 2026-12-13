@@ -9,15 +9,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import { DecisionTray } from '../../code/DecisionTray';
+import { sessionCloseName, sessionCloseTitle, type SessionCloseAgent } from '../asks/askHeading';
 import type { FactoryAsk } from '../asks/types';
-import type { InboxAgent } from '../inbox/inboxModel';
-import { agentTitle } from './agentsLabels';
 import { keepRunning } from './agentsRequests';
 import { EndAgentBody, useCloseCheck, useEndAgent } from './EndAgentConfirm';
 import '../asks/ask-cards.css';
-
-/* What the card reads of the agent's row to name it. */
-export type SessionCloseAgent = Pick<InboxAgent, 'name' | 'flow_agent'>;
 
 export interface SessionCloseCardProps {
   ask: FactoryAsk;
@@ -53,7 +49,7 @@ export function SessionCloseCard({ ask, agent, workItem, announce = true }: Sess
   const sessionId = ask.session_id ?? '';
   const open = ask.state === 'open' && sessionId !== '';
   const handle = agent?.name ?? ask.agent_name ?? '';
-  const name = agent ? agentTitle(t, agent) : handle;
+  const name = sessionCloseName(t, ask, agent);
   const check = useCloseCheck(sessionId, open);
   /* A successful answer holds both buttons off until the stream closes the
      ask, so a click in that gap can't reach a request that is gone. */
@@ -112,7 +108,7 @@ export function SessionCloseCard({ ask, agent, workItem, announce = true }: Sess
     }}>
       <div className="factory-ask__body">
         <p className="factory-ask__line">{line}</p>
-        <h3 className="code-decision-tray__question">{t('end.title', { name })}</h3>
+        <h3 className="code-decision-tray__question">{sessionCloseTitle(t, ask, agent)}</h3>
         <EndAgentBody name={name} handle={handle} check={check} changed={ending.changed}
           coordinator={agent?.flow_agent === 'coordinator'} />
         {ending.error && <p role="alert">{ending.error}</p>}

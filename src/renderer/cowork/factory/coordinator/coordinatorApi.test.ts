@@ -10,7 +10,7 @@ const running: FactoryCoordinator = {
   project_id: 'p 1', name: 'alpha coordinator',
   coordinator: { session_id: 's1', name: 'alpha coordinator', state: 'working', launched_at: '2026-12-01T09:30:00Z' },
   replies: [{ id: 'm1', sender: 'alpha coordinator', subject: 'Work item 12', body: 'Build waits on your go.', sent_at: '2026-12-01T09:31:00Z' }],
-  started: [{ ask_id: 'a1', flow_agent: 'review', work_item_id: 'wi_12', work_item_title: 'Add retry to the sync job', started_at: '2026-12-01T09:32:00Z' }],
+  started: [{ ask_id: 'a1', flow_agent: 'review', work_item_id: '00000012-0000-4000-8000-000000000012', work_item_title: 'Add retry to the sync job', started_at: '2026-12-01T09:32:00Z' }],
 };
 const request: FactoryCoordinatorStartRequest = {
   request_id: '54743143-a731-49f5-85fa-3fa0f8483dc7', project_id: 'p 1',

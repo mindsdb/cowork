@@ -182,8 +182,8 @@ const afterPendingCallbacks = () => new Promise<void>((resolve) => setImmediate(
 
 describe('the server token listener', () => {
   it.each([
-    [`http://127.0.0.1:${SERVER_PORT}/api/v1/factory/work-items/wi_1`, null],
-    ['http://localhost:5173/api/v1/factory/work-items/wi_1', '5173'],
+    [`http://127.0.0.1:${SERVER_PORT}/api/v1/factory/work-items/00000001-0000-4000-8000-000000000001`, null],
+    ['http://localhost:5173/api/v1/factory/work-items/00000001-0000-4000-8000-000000000001', '5173'],
   ] as const)('attests only while the requesting account still owns the sidecar at %s', (url, viteDevPort) => {
     const frames = guardedFrames();
     const gate = vi.fn<RequestGate>(() => true);
@@ -245,8 +245,8 @@ describe('the server token listener', () => {
   ] as const)('Factory Start requests through %s', (origin, viteDevPort) => {
     it.each([
       ['POST', 'work-items'], ['POST', 'coordinator'], ['POST', 'asks/~YXNrLzE/answer?id_encoding=base64url'],
-      ['GET', '/api/v1/search/factory?q=login'], ['GET', 'work-items/wi_1/first-start'], ['POST', 'work-items/wi_1/gate'],
-      ['GET', 'work-items/wi_1/launch-opening?ask_id=ask-1'],
+      ['GET', '/api/v1/search/factory?q=login'], ['GET', 'work-items/00000001-0000-4000-8000-000000000001/first-start'], ['POST', 'work-items/00000001-0000-4000-8000-000000000001/gate'],
+      ['GET', 'work-items/00000001-0000-4000-8000-000000000001/launch-opening?ask_id=ask-1'],
       ['GET', 'asks/~YXNrLzE/memory-change/diff?id_encoding=base64url&external_version_id=2'],
       ['GET', 'asks/~YXNrLzE/hunks?id_encoding=base64url'], ['GET', 'asks/~YXNrLzE/rules/0/source?id_encoding=base64url'],
       ['POST', 'asks/~YXNrLzE/undo?id_encoding=base64url'], ['POST', 'asks/~YXNrLzE/more-time?id_encoding=base64url'],
@@ -254,6 +254,7 @@ describe('the server token listener', () => {
       ['GET', 'sessions/s1/submitted-input?launch_seq=1'], ['DELETE', S1_RECORDS],
       ['PUT', 'kind-of-work/refactor?project_id=alpha'], ['DELETE', 'kind-of-work/docs'],
       ['POST', 'kind-of-work/refactor/reset'], ['PUT', 'default-picks/claude_code'], ['DELETE', 'default-picks/codex'],
+      ['PUT', 'projects/p1/extra-folders'],
     ])('attests %s %s for the document’s account alone', (method, path) => {
       const { guard, main, subframe } = guardedFrames();
       const gate = vi.fn<RequestGate>(() => true);
@@ -294,6 +295,7 @@ describe('the server token listener', () => {
     it.each([
       ['DELETE', 'records'], ['DELETE', 'sessions/s1'], ['DELETE', S1_RECORDS + '/extra'],
       ['GET', S1_RECORDS], ['POST', S1_RECORDS],
+      ['GET', 'projects/p1/extra-folders'], ['PUT', 'projects/p1/extra-folders/more'], ['PUT', 'projects/p1/connections'],
     ])('does not attest %s %s', (method, path) => {
       const { guard, main } = guardedFrames();
       const listener = listenerWith({

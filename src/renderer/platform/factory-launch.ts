@@ -23,6 +23,8 @@ const NO_FACTORY_LAUNCH: FactoryLaunchBridge = {
   agents: async () => [],
   stopNow: async () => false,
   stopAllNow: async () => false,
+  stop: async () => false,
+  stopAll: async () => false,
   page: async () => null,
   write: () => {},
   resize: () => {},
@@ -30,12 +32,16 @@ const NO_FACTORY_LAUNCH: FactoryLaunchBridge = {
   onData: () => () => {},
   onExit: () => () => {},
   onOpened: () => () => {},
-  /* A shell without restore relaunches nothing, shows no restore card,
-     never asks before a quit and pushes no relaunch. */
+  /* A shell without restore relaunches nothing, shows no restore card or
+     extra folder notice, never asks before a quit and pushes no relaunch. */
   resumeAgent: async () => ({ ok: false, reason: 'unavailable' }),
   restoreCard: async () => null,
   dismissRestoreCard: async () => {},
   onRestoreCard: () => () => {},
+  extraFoldersUnavailable: async () => [],
+  dismissExtraFolderUnavailable: async () => {},
+  retryExtraFolders: async () => {},
+  onExtraFolderUnavailable: () => () => {},
   onQuitAsk: () => () => {},
   onQuitAskClosed: () => () => {},
   quitAskShown: async () => {},
@@ -54,7 +60,8 @@ export function factoryLaunchHost(bridge: FactoryLaunchBridge | undefined): Fact
   /* A shell from before the permission line answers its read with null. */
   const readsPermission = typeof bridge.readPermission === 'function';
   if (supportsStart && checksBranch && readsPermission && typeof bridge.previewWorktree === 'function' && typeof bridge.worktreeAuthority === 'function'
-    && typeof bridge.reacquireWorktree === 'function' && typeof bridge.stopNow === 'function' && typeof bridge.stopAllNow === 'function') return bridge;
+    && typeof bridge.reacquireWorktree === 'function' && typeof bridge.stopNow === 'function' && typeof bridge.stopAllNow === 'function'
+    && typeof bridge.stop === 'function' && typeof bridge.stopAll === 'function') return bridge;
   return {
     ...NO_FACTORY_LAUNCH, ...bridge,
     supportsHostedClaude: supportsStart ? bridge.supportsHostedClaude : NO_FACTORY_LAUNCH.supportsHostedClaude,

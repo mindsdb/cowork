@@ -47,7 +47,7 @@ function sendRow(sendId: string, state: TraySendState, minutes: number, more: Pa
   return {
     send_id: sendId, page_id: PAGE_ID, project_id: PROJECT_ID, session_id: WRITER.session_id,
     agent_name: WRITER.agent_name, state, reason: null, note_count: 1, created_at: at, updated_at: at, read_at: null,
-    answered_at: null, resolved_at: null, reply: null, answered_version: null, closed: state === 'resolved', ...more,
+    answered_at: null, resolved_at: null, reply: null, answered_version: null, closed: state === 'resolved', notes: [], ...more,
   };
 }
 

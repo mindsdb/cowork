@@ -4,7 +4,7 @@ import {
   isOneOf, keptUpdatePage, START_HARNESSES, WORK_KINDS, type FactoryStartPick, type FactoryStartReceipt,
   type FactoryStartRequest, type MemoryLevel, type StartHarness, type WorkKind,
 } from '../../../../shared/factory-contract';
-import { factoryLaunch } from '../../../platform/host';
+import { factoryLaunch, isWeb } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
 // @ts-expect-error ProjectPicker.jsx has no declaration file.
 import ProjectPicker from '../../components/ProjectPicker';
@@ -20,6 +20,7 @@ import { useStartPrefill } from './useStartPrefill';
 import { createStartWorkItem, StartCreateRefused, StartRequestError } from './startRequest';
 import { dropSpawnChecks, keepSpawnChecks, useSpawnChecks } from './spawnChecks';
 import { DEFAULT_START_PICK, type StartCatalog } from './StartPicks';
+import { TrySample } from './TrySample';
 
 interface ProjectChoice { id: string; name: string; display_name?: string | null }
 interface StartDraft {
@@ -167,8 +168,7 @@ function checkedDraft(value: unknown): StartDraft | null {
         request: validRequest ? request : null,
         editedOpening: Number.isSafeInteger(draft.editedOpening) && draft.editedOpening! > 0 ? draft.editedOpening : undefined,
         receipt: validRequest && receipt && typeof receipt.id === 'string' && receipt.id.length > 0
-          && typeof receipt.proposal_ask_id === 'string' && receipt.proposal_ask_id.length > 0
-          && Number.isSafeInteger(receipt.number) && receipt.number > 0 ? receipt : null,
+          && typeof receipt.proposal_ask_id === 'string' && receipt.proposal_ask_id.length > 0 ? receipt : null,
       };
     }
   } catch { /* A saved draft can hold any JSON. */ }
@@ -317,6 +317,15 @@ function StartDraftForm({
     }
   }
 
+  /* Try it fills the box with the sample's small fix on its project, unless
+     a start is already under way. Start stays the user's click. */
+  function fillSample(projectId: string) {
+    if (current.current.request) return;
+    interaction.current++;
+    save({ ...freshDraft(projectId), text: t('trySample.task'), kind: 'small_fix' });
+    setGeneration(value => value + 1);
+  }
+
   function started(agent: FactoryAgentInfo) {
     const intent = current.current;
     if (!intent.receipt || intent.receipt.id !== agent.workItemId) return;
@@ -452,5 +461,7 @@ function StartDraftForm({
     </HostedStartComposer>
     {draft.receipt && recovery && (!opening || recovery.failed) && <p role="alert">{t('startBox.answerFailed')}{' '}
       <button type="button" className="factory-ask__link" onClick={() => setRefresh(value => value + 1)}>{t('startBox.retry')}</button></p>}
+    {/* The sample clones into the home folder, which only the desktop has. */}
+    {embedded && !isWeb && !draft.request && <TrySample projects={projects} onReady={fillSample} />}
   </Frame>;
 }

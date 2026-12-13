@@ -89,8 +89,9 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  src/shared/factory-notifications.test.ts src/shared/factory-permission.test.ts \
 	  src/renderer/cowork/components/Sidebar.test.jsx \
 	  src/renderer/cowork/App.projectRoute.test.jsx \
-	  src/renderer/platform/factory-launch.test.ts \
+	  src/renderer/platform/factory-launch.test.ts src/renderer/platform/factory-send-queue.test.ts \
 	  src/shared/factory-contract.test.ts src/shared/claude-submit-text.test.ts \
+	  src/shared/factory-send-queue.test.ts \
 	  src/shared/factory-cli.test.ts \
 	  src/shared/ipc-channels.test.ts \
 	  src/renderer/cowork/components/project/repositoryRules.test.ts \
@@ -117,6 +118,7 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_library_trash.py tests/factory/test_library_file_state.py \
 	  tests/factory/test_library_page_files.py \
 	  tests/factory/test_stop_commands.py tests/factory/test_session_transitions.py \
+	  tests/factory/test_wrap_up.py tests/factory/test_wrap_up_hooks.py tests/factory/test_engine_wrap_up.py tests/factory/test_resume_card.py \
 	  tests/factory/test_session_state_contract.py tests/factory/test_session_records.py \
 	  tests/factory/test_factory_event_append.py tests/factory/test_measurement_timing.py \
 	  tests/factory/test_factory_contract.py \
@@ -129,10 +131,12 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_library_preferences.py tests/test_window_proof_pin.py tests/test_window_proof_matrix.py \
 	  tests/factory/test_start_box.py tests/factory/test_launch_go.py \
 	  tests/factory/test_hosted_tab_relaunch.py tests/factory/test_hosted_tab_restorable.py tests/factory/test_stop_effort.py \
-	  tests/factory/test_codex_tab.py \
+	  tests/factory/test_codex_tab.py tests/factory/test_codex_hook_adapter.py tests/factory/test_codex_tab_handoffs.py \
+	  tests/factory/test_engine_plan_go.py \
 	  tests/factory/test_session_end.py tests/factory/test_hosted_tab_end.py \
 	  tests/factory/test_permission_setting.py tests/factory/test_go_records.py \
 	  tests/factory/test_coordinator.py tests/factory/test_worktrees.py tests/factory/test_branch_worktrees.py \
+	  tests/factory/test_worktree_roots.py tests/factory/test_worktree_cleanup.py tests/factory/test_worktree_folder_settings.py tests/factory/test_factory_worktree_folder_lifecycle.py \
 	  tests/factory/test_handoffs.py tests/factory/test_handoff_answers.py tests/factory/test_handoff_engine_roles.py \
 	  tests/factory/test_worktree_ports.py tests/test_coding_repository_setup.py \
 	  tests/factory/test_pr_attribution.py tests/factory/test_pr_records.py tests/factory/test_ask_http.py \
@@ -142,7 +146,7 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_claude_agent_view.py tests/factory/test_claude_agent_view_both_ways.py \
 	  tests/factory/test_managed_hook_watch.py tests/factory/test_managed_settings_store.py tests/factory/test_otlp_receiver.py \
 	  tests/factory/test_project_connections.py tests/factory/test_connector_reads.py \
-	  tests/factory/test_factory_mcp.py tests/factory/test_factory_engine_mcp.py \
+	  tests/factory/test_factory_mcp.py tests/factory/test_factory_engine_mcp.py tests/factory/test_harness_memory_reads.py \
 	  tests/factory/test_mcp_questions.py tests/factory/test_mcp_bridge.py tests/factory/test_ask_hunks.py \
 	  tests/test_coding_codex_config.py tests/test_coding_codex_adapter.py tests/factory/test_ask_records.py \
 	  tests/test_harness_turn_memory.py tests/factory/test_rule_cards.py tests/factory/test_memory_versions.py tests/factory/test_memory_change_versions.py tests/factory/test_memory_change_asks.py \
@@ -152,9 +156,10 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/test_memory_layout.py tests/test_memory_migration.py \
 	  tests/factory/test_library_source_pages.py tests/factory/test_source_text.py \
 	  tests/factory/test_factory_checkout.py tests/factory/test_factory_coverage_contract.py \
-	  tests/factory/test_tray_*.py \
+	  tests/factory/test_tray_*.py tests/factory/test_send_records.py \
 	  tests/factory/test_branch_names.py tests/factory/test_branch_prefix.py \
 	  tests/factory/test_work_item_branch.py tests/factory/test_work_item_patch.py \
+	  tests/factory/test_work_item_uuid_migration.py tests/factory/test_work_item_id_columns.py \
 	  tests/factory/test_anton_events.py tests/factory/test_anton_asks_http.py tests/factory/test_ask_broker.py \
 	  tests/factory/test_agents_preferences.py tests/factory/test_factory_event_stream_http.py \
 	  tests/test_answer_broker.py tests/test_answer_broker_extend.py tests/test_cowork_elicitor.py \

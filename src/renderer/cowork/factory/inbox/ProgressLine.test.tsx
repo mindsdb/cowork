@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authFetch } from '../../api';
 import type { WorkItemPart } from '../workItems';
 import { FactoryInboxMain, InboxSidebarSection, useFactoryInbox } from './FactoryInbox';
-import { agent, ask, NOW, snapshot, workItem } from './inboxFixtures';
+import { agent, ask, NOW, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import type { InboxSnapshot } from './inboxModel';
 
 vi.mock('../../api', () => ({ authFetch: vi.fn(), BASE: 'http://localhost/api/v1' }));
@@ -85,9 +85,9 @@ function dayOne(): InboxSnapshot {
       workItem(15, { title: 'Rotate the deploy key', item_type: 'todo', state: 'draft', flow_step: null, agent_step: null, work_kind: 'ops' }),
     ],
     sessions: [
-      agent('s12', 'wi_12', { name: 'Start work', flow_agent: 'start_work' }),
-      agent('s13', 'wi_13', { name: 'Start work', flow_agent: 'start_work' }),
-      agent('p14', 'wi_14', { name: 'PR review', flow_agent: 'pr_review' }),
+      agent('s12', workItemUuid(12), { name: 'Start work', flow_agent: 'start_work' }),
+      agent('s13', workItemUuid(13), { name: 'Start work', flow_agent: 'start_work' }),
+      agent('p14', workItemUuid(14), { name: 'PR review', flow_agent: 'pr_review' }),
     ],
   });
 }
@@ -97,8 +97,8 @@ function onBuild(step: string | null, fields: Partial<InboxSnapshot['work_items'
   const next = dayOne();
   next.as_of_seq = 41;
   next.work_items[0] = { ...next.work_items[0], flow_step: 'build', agent_step: step, session_ids: ['s12', 'b12'], ...fields };
-  next.sessions[0] = agent('s12', 'wi_12', { name: 'Start work', flow_agent: 'start_work', state: 'done', group: 'ended' });
-  next.sessions.push(agent('b12', 'wi_12', asks ? { state: 'idle', group: 'idle' } : {}));
+  next.sessions[0] = agent('s12', workItemUuid(12), { name: 'Start work', flow_agent: 'start_work', state: 'done', group: 'ended' });
+  next.sessions.push(agent('b12', workItemUuid(12), asks ? { state: 'idle', group: 'idle' } : {}));
   if (asks) next.open_asks = [ask('plan-12', { kind: 'plan_review', session_id: 'b12' })];
   return next;
 }
@@ -108,56 +108,56 @@ describe('the progress line', () => {
 
   it('draws the same bar and label for each work item in the side bar and in Work items', async () => {
     render(<Window />);
-    await waitFor(() => expect(sideBarRow('wi_12')).toBeTruthy());
-    for (const row of [sideBarRow('wi_12'), workItemsRow('wi_12')]) {
+    await waitFor(() => expect(sideBarRow(workItemUuid(12))).toBeTruthy());
+    for (const row of [sideBarRow(workItemUuid(12)), workItemsRow(workItemUuid(12))]) {
       expect(line(row)).toEqual({
         segments: ['running', 'next', 'next'], bar: 'Start work running, Build next, Review next', label: 'Start work',
       });
     }
-    expect(line(sideBarRow('wi_13')).segments).toEqual(['running', 'next']);
-    expect(line(workItemsRow('wi_13')).segments).toEqual(['running', 'next']);
-    expect(line(sideBarRow('wi_14'))).toMatchObject({ segments: ['running'], label: 'PR review · Review' });
-    expect(within(sideBarRow('wi_12')).getByRole('img', { name: 'Start work running, Build next, Review next' })).toBeVisible();
-    expect(sideBarRow('wi_12')).toHaveTextContent('running 31 min');
+    expect(line(sideBarRow(workItemUuid(13))).segments).toEqual(['running', 'next']);
+    expect(line(workItemsRow(workItemUuid(13))).segments).toEqual(['running', 'next']);
+    expect(line(sideBarRow(workItemUuid(14)))).toMatchObject({ segments: ['running'], label: 'PR review · Review' });
+    expect(within(sideBarRow(workItemUuid(12))).getByRole('img', { name: 'Start work running, Build next, Review next' })).toBeVisible();
+    expect(sideBarRow(workItemUuid(12))).toHaveTextContent('running 31 min');
   });
 
   it('shows no bar on a to-do: Work items reads its kind, "To-do" and the day it was added', async () => {
     render(<Window />);
-    await waitFor(() => expect(sideBarRow('wi_15')).toBeTruthy());
-    expect(line(sideBarRow('wi_15'))).toEqual({ segments: null, bar: null, label: null });
-    expect(line(workItemsRow('wi_15'))).toEqual({ segments: null, bar: null, label: null });
-    expect(sideBarRow('wi_15')).toHaveTextContent(/added /);
-    const cell = (name: string) => workItemsRow('wi_15').querySelector('.factory-work-' + name)?.textContent;
+    await waitFor(() => expect(sideBarRow(workItemUuid(15))).toBeTruthy());
+    expect(line(sideBarRow(workItemUuid(15)))).toEqual({ segments: null, bar: null, label: null });
+    expect(line(workItemsRow(workItemUuid(15)))).toEqual({ segments: null, bar: null, label: null });
+    expect(sideBarRow(workItemUuid(15))).toHaveTextContent(/added /);
+    const cell = (name: string) => workItemsRow(workItemUuid(15)).querySelector('.factory-work-' + name)?.textContent;
     expect([cell('kind'), cell('step'), cell('state')]).toEqual(['Ops', 'To-do', expect.stringMatching(/^added /)]);
   });
 
   it("reads Build · Plan within a second of the event that moves the flow to Build's plan, with Start work done", async () => {
     render(<Window />);
-    await waitFor(() => expect(sideBarRow('wi_12')).toBeTruthy());
+    await waitFor(() => expect(sideBarRow(workItemUuid(12))).toBeTruthy());
     await openStream();
     await frame(onBuild(null), 'work_item.changed');
-    await waitFor(() => expect(line(sideBarRow('wi_12'))).toMatchObject({ segments: ['done', 'running', 'next'], label: 'Build' }),
+    await waitFor(() => expect(line(sideBarRow(workItemUuid(12)))).toMatchObject({ segments: ['done', 'running', 'next'], label: 'Build' }),
       { timeout: 1_000 });
     const started = performance.now();
     await frame({ ...onBuild('plan', {}, true), as_of_seq: 42 }, 'work_item.changed');
-    await waitFor(() => expect(line(sideBarRow('wi_12'))).toEqual({
+    await waitFor(() => expect(line(sideBarRow(workItemUuid(12)))).toEqual({
       segments: ['done', 'waiting', 'next'], bar: 'Start work done, Build waits on you, Review next', label: 'Build · Plan',
     }), { timeout: 1_000 });
     expect(performance.now() - started).toBeLessThan(1_000);
-    expect(line(workItemsRow('wi_12'))).toMatchObject({ segments: ['done', 'waiting', 'next'], label: 'Build · Plan' });
+    expect(line(workItemsRow(workItemUuid(12)))).toMatchObject({ segments: ['done', 'waiting', 'next'], label: 'Build · Plan' });
   });
 
   it('changes the label in place while the pointer rests on the side bar, and moves no row', async () => {
     state = onBuild('plan');
     render(<Window />);
-    await waitFor(() => expect(sideBarRow('wi_12')).toBeTruthy());
+    await waitFor(() => expect(sideBarRow(workItemUuid(12))).toBeTruthy());
     await openStream();
     const groups = screen.getByTestId('factory-inbox-groups');
     const order = () => [...groups.querySelectorAll('[data-work-item-id]')].map(row => row.getAttribute('data-work-item-id'));
     const before = order();
     fireEvent.pointerEnter(groups);
     await frame({ ...onBuild('code'), as_of_seq: 42 }, 'work_item.changed');
-    await waitFor(() => expect(line(sideBarRow('wi_12')).label).toBe('Build · Code'), { timeout: 1_000 });
+    await waitFor(() => expect(line(sideBarRow(workItemUuid(12))).label).toBe('Build · Code'), { timeout: 1_000 });
     expect(order()).toEqual(before);
     expect(screen.queryByRole('button', { name: /update/ })).toBeNull();
   });
@@ -165,22 +165,22 @@ describe('the progress line', () => {
   it('counts parts from fixture part.state events, keeps the count when a part drops, and shows a failed part', async () => {
     state = onBuild('code', { parts: [part('a', 'running'), part('b', 'running')] });
     render(<Window />);
-    await waitFor(() => expect(line(sideBarRow('wi_12')).label).toBe('Build · Code · 0 of 2 parts done'));
+    await waitFor(() => expect(line(sideBarRow(workItemUuid(12))).label).toBe('Build · Code · 0 of 2 parts done'));
     await openStream();
     await frame({ ...onBuild('code', { parts: [part('a', 'done'), part('b', 'running')] }), as_of_seq: 42 }, 'part.state');
-    await waitFor(() => expect(line(sideBarRow('wi_12')).label).toBe('Build · Code · 1 of 2 parts done'), { timeout: 1_000 });
-    expect(line(workItemsRow('wi_12')).label).toBe('Build · Code · 1 of 2 parts done');
+    await waitFor(() => expect(line(sideBarRow(workItemUuid(12))).label).toBe('Build · Code · 1 of 2 parts done'), { timeout: 1_000 });
+    expect(line(workItemsRow(workItemUuid(12))).label).toBe('Build · Code · 1 of 2 parts done');
     await frame({ ...onBuild('code', { parts: [part('a', 'done'), part('b', 'dropped')] }), as_of_seq: 43 }, 'part.state');
-    await waitFor(() => expect(line(sideBarRow('wi_12')).label).toBe('Build · Code · 1 of 2 parts done'), { timeout: 1_000 });
+    await waitFor(() => expect(line(sideBarRow(workItemUuid(12))).label).toBe('Build · Code · 1 of 2 parts done'), { timeout: 1_000 });
     await frame({ ...onBuild('code', { parts: [part('a', 'done'), part('b', 'failed')] }), as_of_seq: 44 }, 'part.state');
-    await waitFor(() => expect(line(sideBarRow('wi_12')).label).toBe('Build · Code · 1 failed'), { timeout: 1_000 });
+    await waitFor(() => expect(line(sideBarRow(workItemUuid(12))).label).toBe('Build · Code · 1 failed'), { timeout: 1_000 });
   });
 
   it('shows no parts count for a work item with no parts', async () => {
     state = onBuild('code');
     render(<Window />);
-    await waitFor(() => expect(line(sideBarRow('wi_12')).label).toBe('Build · Code'));
-    expect(sideBarRow('wi_12')).not.toHaveTextContent(/parts/);
+    await waitFor(() => expect(line(sideBarRow(workItemUuid(12))).label).toBe('Build · Code'));
+    expect(sideBarRow(workItemUuid(12))).not.toHaveTextContent(/parts/);
   });
 
   it("shows no PR, CI, finding or notes text, even with the work item's PRs failing CI", async () => {
@@ -190,8 +190,8 @@ describe('the progress line', () => {
         merge_after: [], state: 'draft', ci: 'failing' }],
     });
     render(<Window />);
-    await waitFor(() => expect(line(sideBarRow('wi_12')).label).toBe('Build · Code'));
-    for (const row of [sideBarRow('wi_12'), workItemsRow('wi_12')]) {
+    await waitFor(() => expect(line(sideBarRow(workItemUuid(12))).label).toBe('Build · Code'));
+    for (const row of [sideBarRow(workItemUuid(12)), workItemsRow(workItemUuid(12))]) {
       expect(row.textContent).not.toMatch(/\bPRs?\b|812|\bCI\b|failing|\bdraft\b|last:|\bnotes\b|finding/);
     }
   });
@@ -199,14 +199,14 @@ describe('the progress line', () => {
   it('reads every row the same after quitting and reopening', async () => {
     state = onBuild('plan', {}, true);
     const first = render(<Window />);
-    await waitFor(() => expect(line(sideBarRow('wi_12')).label).toBe('Build · Plan'));
-    const rows = ['wi_12', 'wi_13', 'wi_14', 'wi_15'];
+    await waitFor(() => expect(line(sideBarRow(workItemUuid(12))).label).toBe('Build · Plan'));
+    const rows = [workItemUuid(12), workItemUuid(13), workItemUuid(14), workItemUuid(15)];
     const shown = rows.map(id => [line(sideBarRow(id)), line(workItemsRow(id))]);
     first.unmount();
     Stream.instances = [];
     render(<Window />);
-    await waitFor(() => expect(line(sideBarRow('wi_12')).label).toBe('Build · Plan'));
+    await waitFor(() => expect(line(sideBarRow(workItemUuid(12))).label).toBe('Build · Plan'));
     expect(rows.map(id => [line(sideBarRow(id)), line(workItemsRow(id))])).toEqual(shown);
-    expect(line(sideBarRow('wi_13')).segments).toEqual(['running', 'next']);
+    expect(line(sideBarRow(workItemUuid(13))).segments).toEqual(['running', 'next']);
   });
 });

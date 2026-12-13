@@ -21,6 +21,7 @@ import {
   type TrayNoteList,
   type TrayReturned,
   type TraySendRow,
+  type TraySendRowNote,
   type TraySentPassage,
   type TrayWriter,
 } from '../../../../shared/factory-contract';
@@ -89,6 +90,18 @@ function noteOf(value: unknown): TrayNote {
   };
 }
 
+/* One note of a queued send, which the sidecar lists only while the send is
+   `queued`. */
+function sendNoteOf(value: unknown): TraySendRowNote {
+  const row = record(value);
+  return {
+    note_id: text(row.note_id),
+    anchor: anchorOf(row.anchor),
+    note: nullOr(anyText, row.note),
+    line: count(row.line),
+  };
+}
+
 function sentPassage(value: unknown, pageId: string): TraySentPassage {
   const row = record(value);
   const anchor = anchorOf(row.anchor);
@@ -100,7 +113,8 @@ function sentPassage(value: unknown, pageId: string): TraySentPassage {
 
 function sendOf(value: unknown): TraySendRow {
   const row = record(value);
-  if (typeof row.closed !== 'boolean' || (row.passages !== undefined && !Array.isArray(row.passages))) throw new MalformedBody();
+  if (typeof row.closed !== 'boolean' || !Array.isArray(row.notes)
+    || (row.passages !== undefined && !Array.isArray(row.passages))) throw new MalformedBody();
   const pageId = text(row.page_id);
   return {
     send_id: text(row.send_id),
@@ -120,6 +134,7 @@ function sendOf(value: unknown): TraySendRow {
     reply: nullOr(anyText, row.reply),
     answered_version: nullOr(count, row.answered_version),
     closed: row.closed,
+    notes: row.notes.map(sendNoteOf),
   };
 }
 

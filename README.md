@@ -37,6 +37,8 @@ After a restart, reopen an interrupted local task and send a follow-up to contin
 
 In the Factory, each hosted Claude agent gets a session plugin with the skills for its kind of work and its role. You can see the loaded skills with `/skills` in the agent’s Terminal. [Factory agent skills](FACTORY-DEV.md#factory-agent-skills)
 
+To choose where Factory creates new worktrees on this computer, open **Settings › Factory › Work** and choose **Change folder…**. To use a different folder for one Project, open its **Project settings › Worktrees**. Existing worktrees keep their recorded folders when you change either setting.
+
 Build, Debug, and Review share a worktree for each repository on the work item's branch. The next-agent ask shows the files that carry over, the current holder, and the new agent’s development ports. Start becomes available when the holder finishes its turn. To write again from the stopped agent, choose **Resume agent** when its successor is idle. [Factory worktrees](FACTORY-DEV.md#agent-worktrees)
 
 In Factory Settings, open **Kinds of work** to set the harness, model, effort, and starting mode for any of the twelve kinds. Choose a project in **For** to override your all-projects row there. **Remove project override** brings the all-projects row back into effect. **Reset to the shipped picks** restores Factory’s original settings for the kind in the selected scope.
@@ -459,19 +461,27 @@ Start work puts its draft in a sign-off card in the Inbox. The draft waits until
 
 Welcome and Start work show the Start box in the same centered column, under a heading and a lead line (`src/renderer/cowork/factory/workspace/FactoryStartColumn.tsx`). In a narrow pane the column shrinks with the pane. When the box is narrower than its picks, the project and kind picks keep the first line, the agent's picks move to the next, and Start sits at the right of the last line (`src/renderer/cowork/factory/start/start-box.css`). Start work, from the side bar or with ⌘N, puts the caret in the box's text.
 
+On the desktop, both boxes carry a "Try it on a sample" card (`src/renderer/cowork/factory/start/TrySample.tsx`). Its "Try it" clones the public `mindsdb/factory-sample` repository into `~/factory-sample` and makes a `factory-sample` Project from the clone's row (`src/renderer/cowork/factory/start/sampleProject.ts`). It then fills the box with a Small fix on that Project. A Project named for the sample that holds that repository is reused. When its checkout's folder is named `factory-sample`, the card clones again into that folder's parent: the sidecar answers a checkout still there as it is, and puts a removed one back in the same place. A failed clone makes no Project, and the card shows the sidecar's reason. Start stays the user's click. An account with no saved Factory window opens on Factory after sign-in.
+
 For Codex · MindsHub, the Start box, next-agent card, and Settings offer Max and Ultra when the selected model advertises them. The engine uses the selected effort on the first turn. An approved proposal keeps its saved effort. If the model stops offering that level, the card explains why Start is unavailable.
 
 Use **Split to the right** in the bar to work side by side, and drag the divider to resize the panes. Command-click a side bar row or a Library link, or right-click a row and choose **Open in split view**, to open it in the other pane. A view moved there keeps its state, and the first pane steps back to the view before it. On relaunch, the desktop app returns to the workspace last selected for that account and organization. In Factory, it restores each pane's history, the split and the active pane. A temporary load failure offers Retry or Back. A confirmed deletion drops the missing item, and its pane shows the step before it.
 
 On macOS, ⌘1, ⌘2 and ⌘3 open Inbox, Agents and Library. ⌘N opens Start work, ⌘B toggles the side bar, ⌘\ splits the workspace and ⌘W closes the split view. Use ⌘[ and ⌘] for the active pane's history. On Windows and Linux use Ctrl for these shortcuts.
 
+In a trusted Factory Codex tab, Codex reads the session’s Cowork memory alongside your own developer instructions at startup and after compaction. The session uses the global profile and rules, then the owning project’s rules and lessons, even when the agent works in a separate worktree. Only the `SessionStart` hook returns this text. Cowork accepts hook responses up to 4 MiB, including JSON framing. An oversized response leaves that hook silent.
+
 ### Search in Factory
 
-Press **Cmd+K** from a Factory view to search your work items by number or title, agents by name or work item, Library pages by title, and messages by subject. Enter `12` or `#12` to see work item 12 first, even if other titles mention its number. Work items stay searchable after they close or leave the Inbox.
+Press **Cmd+K** from a Factory view to search your work items by title, short ID or full ID, agents by name or work item, Library pages by title, and messages by subject. A work item's short ID is the first 8 characters of its ID, and Details on the work item's page shows the full ID. Search matches an ID only when you enter all 8 or all 36 characters. Work items stay searchable after they close or leave the Inbox.
 
 Select a result to open and focus its destination. Selecting an ended agent reveals its row in Agents. A message opens its sender’s agent page. Press **Esc** to return to where you opened search. In a list with a search field, press **/** to focus that field.
 
 ### Factory Inbox rows
+
+For **Codex · your sign-in**, Agents shows **Waiting on trust** while a launch waits for you at a trust prompt. Trust Cowork’s hooks in `/hooks` and choose **Start again** to send the task. An active tab that reports only telemetry says that Codex doesn’t trust Cowork’s hooks yet, and points you to `/hooks` in its terminal. A hook from the tab restores full coverage. A finished turn or Esc moves the tab to Idle. A request that Codex may retry stays Working, and **End agent** records that you ended the session, so its row reads **Ended**.
+
+When a hosted Codex Build, Debug or Review asks for plan approval, choose **Approve plan** in the Cowork window. With **Ask in the Inbox for this agent** selected, a restored tab can write to the workspace after you approve its current plan. A revised plan needs its own approval. When the tab moves to another conversation, as after `/new`, Cowork withdraws the earlier conversation’s plan, and its Inbox card reads **Conversation changed**. Restoring a known conversation keeps the model and reasoning effort you selected in Codex.
 
 When Claude Code reports that managed settings block Cowork’s hooks and Cowork receives no hooks from that agent, its Agents row points to its terminal. Use **Open Terminal** on the row or the work item’s Inbox ask to answer there. Cowork can still show costs from Claude Code’s telemetry. When hooks arrive, the agent returns to full watch.
 
@@ -497,11 +507,15 @@ When macOS has notifications turned off for Cowork, the Factory Inbox shows "mac
 
 The read runs inside desktop main through a small Node addon, `notification-settings.node`, because macOS ties the setting to the app's own bundle. `npm run build` builds the addon on macOS from `scripts/notification-settings.mm` as one universal file (`scripts/build-notification-settings.mjs`), and it ships in `app.asar.unpacked` with the other native modules. A dev run reads the setting of the npm Electron app, not Cowork's, so only a signed package shows Cowork's real setting.
 
+### Factory contract checks
+
+A PR into `factory-m0` runs [Cowork's paired Factory contract](src/shared/factory-contract.test.ts) against the PR's head and the other repository's `factory-m0`. To reproduce the check from a Cowork checkout, install its Node 22 dependencies with `npm ci --ignore-scripts`, run `uv sync --locked` in the server checkout with Python 3.12, then run `FACTORY_SIDECAR_CHECKOUT=/absolute/path/to/cowork-server npm test -- src/shared/factory-contract.test.ts` from Cowork.
+
 ### Loopback authentication
 
 Desktop main passes the selected MindsHub API origin in the sidecar launch. Packaged builds use their baked API host or channel default. For an unpackaged development run, set `MINDS_API_HOST` in the launching shell to select a private gateway. A sidecar that supports this field uses it for account-authenticated inference and derives the publishing destination from it. Older sidecars need an update to enforce the selection.
 
-The standard preview installer uses staging. To package the current Cowork PR against its own deployed MindsHub API, a `pull_request` workflow can call [build-installers.yml](.github/workflows/build-installers.yml) with `build_kind: preview` and `minds_api_url: https://api-pr-cowork-${{ github.event.pull_request.number }}.dev.mindshub.ai`. The build verifies that exact origin against the PR ref before baking it into main and the renderer.
+Labeled desktop previews for PRs into `factory-m0` install cowork-server from `factory-m0` through git. Previews for PRs into `staging` use the staging PyPI release stream. Both use the staging MindsHub API. To package the current Cowork PR against its own deployed MindsHub API, a `pull_request` workflow can call [build-installers.yml](.github/workflows/build-installers.yml) with `build_kind: preview` and `minds_api_url: https://api-pr-cowork-${{ github.event.pull_request.number }}.dev.mindshub.ai`. The build verifies that exact origin against the PR ref before baking it into main and the renderer.
 
 Desktop main makes three values fresh for every launch of the sidecar, each 32 random bytes in hex: the bearer token, the window proof and the app secret. It sets `COWORK_APP_SECRET_STDIN=2` in the sidecar's environment and writes the three as one JSON line to its stdin, `{"app_secret": …, "auth_token": …, "window_proof": …, "stdin_held_open": true, "minds_api_origin": …}`, and keeps stdin open until it stops the sidecar. A sidecar that reads `stdin_held_open` moves the pipe off its stdin before it starts any process and exits when the pipe closes, so it outlives a crashed or force-quit app by seconds at most. Such a sidecar lists `stdin-watch` in its `/health` capabilities. An older sidecar ignores the key and keeps the pipe on its stdin, so main closes the pipe once it answers, and its children never inherit a stdin that does not end. The values live only in desktop main's memory (`src/main/server-auth.ts`, `src/main/app-secret.ts`) and in the sidecar's: nothing writes them to disk or into a process environment, which the agent's code would inherit. cowork-server takes its bearer token from this line alone and removes any `COWORK_AUTH_TOKEN` line from `~/.cowork/.env`. A sidecar whose `/api/v1/health/` does not report `app_secret_protocol: 2` is incompatible, and the start fails, with no legacy fallback. A sidecar that refuses the hand-off exits with one line, `cowork-server: <problem>`, which the start error in the backend help panel repeats. Desktop main never adopts a running sidecar, since only one it spawned in this launch holds this launch's values:
 
@@ -1122,22 +1136,24 @@ Each Get Plus or Upgrade control opens the console's plan confirmation through `
 The left rail carries a usage gauge (`components/usage/UsageGauge.jsx`), decided
 by `deriveUsageGauge` in `lib/usageGauge.js`. Collapsed, it is a ring showing the
 limit closest to running out; in the wide sidebar it is a bar above the account
-row. Each shows a share left and, once a limit is at 20% or less, when more is
-available. The limits refresh continuously (usage stops counting 5 hours or 7 days
-after it happens), so the time is when room starts to come back, never a full
-refill. While the balance pays for the next task (a model the allowance does not
-cover, a used-up limit the balance carries on past, or an account with no
-allowance), the ring carries a "$" badge, or shows a coin alone when there are no
-limits to draw. Colour means the next task is likely to stop, as the banners do:
-amber at 20% or less and red at 10% or less only when nothing would take over.
-Either gauge opens a panel with what pays, the limits, the balance, the plan offer
-for a personal organization's owner, and Manage usage, which opens Settings >
-Usage. The pick the gauge reads is App's `currentTaskModel`, passed through
-`HubUsageContext` as `model` and `coveredByTier`. Free's two windows come from
-auth's `plan.windows`; an older auth sends none and the gauge shows Free's one
-figure. `usage_panel_opened` and `usage_panel_action` count opens and actions.
-Open `/usage-gauge-fixture.html` under `npm run dev:renderer` for every state,
-with `?theme=dark` for the dark pass.
+row. Factory's side bar draws neither, since the gauge reads the Cowork chat's
+usage, not what Factory's agents spend. Each shows a share left and, once a limit
+is at 20% or less, when more is available. The limits refresh continuously (usage
+stops counting 5 hours or 7 days after it happens), so the time is when room
+starts to come back, never a full refill. While the balance pays for the next task
+(a model the allowance does not cover, a used-up limit the balance carries on
+past, or an account with no allowance), the ring carries a "$" badge, or shows a
+coin alone when there are no limits to draw. Colour means the next task is likely
+to stop, as the banners do: amber at 20% or less and red at 10% or less only when
+nothing would take over. Either gauge opens a panel with what pays, the limits,
+the balance, the plan offer for a personal organization's owner, and Manage usage,
+which opens Settings > Usage. The pick the gauge reads is App's
+`currentTaskModel`, passed through `HubUsageContext` as `model` and
+`coveredByTier`. Free's two windows come from auth's `plan.windows`; an older auth
+sends none and the gauge shows Free's one figure. `usage_panel_opened` and
+`usage_panel_action` count opens and actions. Open `/usage-gauge-fixture.html`
+under `npm run dev:renderer` for every state, with `?theme=dark` for the dark
+pass.
 
 Settings carries the same figures under Usage, on desktop and on the hosted web
 build alike: the free grant with its reset date, the balance, the spend for the
