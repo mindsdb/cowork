@@ -16,7 +16,7 @@ import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPa
 import { MemoryChangeCard } from '../asks/MemoryChangeCard';
 import { RuleCard } from '../asks/RuleCard';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
-import { askProjectionKey, isAgentQuestion, isOpenMemoryChange, isPageQuestion, type FactoryAsk } from '../asks/types';
+import { askProjectionKey, isAgentQuestion, isPageQuestion, type FactoryAsk } from '../asks/types';
 import type { StartCatalog } from '../start/StartPicks';
 import { useLaunchOutcome } from '../start/HostedStartComposer';
 import type { AnswerAsk } from '../start/ProposalStart';
@@ -28,7 +28,7 @@ import { WorkItemPage, type WorkItemPageProps } from './WorkItemPage';
 import { WorkItemsList } from './WorkItemsList';
 import type { FactoryInbox } from './useFactoryInbox';
 import { InboxLoadLine } from './InboxLoadState';
-import { askWorkItemId, inWorkItemsTab, matchesRulesFilter, terminalPrompts } from './inboxModel';
+import { askWorkItemId, inWorkItemsTab, isOpenSlotChange, matchesRulesFilter, terminalPrompts } from './inboxModel';
 
 export { InboxSidebarSection } from './InboxSidebarSection';
 export { useIgnoredEnvLines } from './EnvNotice';
@@ -150,7 +150,7 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
             onUndo={inbox.undoRuleSave} onOpenMemories={onOpenMemories}
             agentName={(ask.session_id && agentName(ask.session_id)) || ask.agent_name || undefined}
             agentEnded={Boolean(ask.session_id && agents.get(ask.session_id)?.group === 'ended')} />)}
-        {entry?.hasOutsideEdit && asks.filter(isOpenMemoryChange)
+        {entry?.hasOutsideEdit && asks.filter(isOpenSlotChange)
           .filter(ask => ask.project_id === entry.item.project_id && ask.storeEpoch === load.snapshot?.epoch)
           .map(ask => <MemoryChangeCard key={JSON.stringify([ask.storeEpoch, askProjectionKey(ask)])}
             ask={ask} onAnswer={answer} refresh={load.retry} />)}

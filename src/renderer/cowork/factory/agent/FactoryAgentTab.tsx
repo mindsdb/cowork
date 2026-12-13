@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight, Check } from 'lucide-react';
 import type { WorkKind } from '../../../../shared/factory-contract';
-import type { FactoryAgentInfo, HostedAgentInfo } from '../../../../shared/factory-launch';
+import type { FactoryAgentInfo, HostedAgentInfo, ResumeFailure } from '../../../../shared/factory-launch';
 import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
 import { useTranslation } from '../../../lib/i18n';
 import { factoryLaunch, host } from '../../../platform/host';
@@ -59,6 +59,14 @@ const steps: Record<string, readonly string[]> = {
   debug: ['picks', 'reproduce', 'find_cause', 'plan_fix', 'fix', 'sign_off'],
   answer: ['picks', 'answer'],
   pr_review: ['picks', 'read_ask', 'review', 'reconcile', 'draft_comments', 'sign_off', 'post'],
+};
+
+/* The Resume refusals that have their own line, by desktop main's reason.
+   Any other says only that the agent didn't resume. An answer from a
+   sidecar older than this desktop says what a launch's go check says for
+   it. */
+const RESUME_REFUSALS: Partial<Record<ResumeFailure, string>> = {
+  relaunch_unanswered_version_mismatch: 'launch.refusals.sidecar_outdated',
 };
 
 function stepsFor(agent: string, kind?: WorkKind | null): readonly string[] {
@@ -286,7 +294,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
       <div className="factory-agent-tab__actions">
         {item && <span className="factory-agent-tab__mode">{translateInbox('modes.' + item.mode)}</span>}
         {resumable && resume.failed && <span className="factory-agent-tab__resume-failed" role="alert">
-          {resume.missingFolder === null ? t('agent.resumeFailed')
+          {resume.missingFolder === null ? t((resume.reason && RESUME_REFUSALS[resume.reason]) ?? 'agent.resumeFailed')
             : t('agent.resumeExtraFolder', { folder: displayFolder(resume.missingFolder, host.homeDir) })}
         </span>}
         {resumable && <Button size="sm" variant="subtle" disabled={resume.pending} onClick={() => void resume.relaunch()}>

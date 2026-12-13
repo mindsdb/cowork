@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node
 import { devNull, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi, type MockInstance } from 'vitest';
 
 vi.mock('../server-process', () => ({ getServerOrigin: () => 'http://127.0.0.1:26866' }));
 
@@ -13,7 +13,7 @@ import {
   AGENT_VIEW_PATH, CODEX_HOME_MAX_CHARS, CODEX_START_LINE_SHELL, FLOW_AGENTS, STOP_OBSERVATION_PATH, type AgentViewRequest, type FlowAgent, type GoCheckAnswer,
   type GoCheckPick, type NoCodeFlowAgent, type ClaudeRelaunchAnswer, type CodexRelaunchAnswer, type RelaunchRequest,
 } from '../../shared/factory-contract';
-import type { CodexCheckout } from '../../shared/factory-launch';
+import { WRITE_UNANSWERED_REASONS, type CodexCheckout } from '../../shared/factory-launch';
 import type { LaunchCheck } from '../../shared/factory-launch-checks';
 import type { ClaudePermissionMode, CodexPermissionReading } from '../../shared/factory-permission';
 import { createAgentList, wireAgentList, type AgentListRun } from './agent-list';
@@ -46,6 +46,7 @@ import { claudeConfigLocations, diskConfigFiles, readClaudePermissionKeys, type 
 import { createRedirectCounter } from './redirects';
 import { createSendQueue, type SendQueue, type SendQueueSidecar } from './send-queue';
 import { writeSessionFolder } from './session-files';
+import type { SessionSettings } from './session-settings';
 import type { TerminalWriteReceipt } from './terminal-typing';
 import type { TranscriptMode } from './transcript-mode';
 import { createTypingTurns } from './tray-send';
@@ -165,6 +166,7 @@ function yes(sessionId: string, overrides: GoCheckFields = {}): GoCheckAnswer {
     permission_mode: null,
     start_line: 'Start work item 00000012.',
     memory_md: '# Rules\n',
+    auto_memory_directory: null,
     plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }],
     sideload_locked: false,
     extra_folders: [],
@@ -219,6 +221,7 @@ function relaunched(overrides: Partial<ClaudeRelaunchAnswer> = {}): ClaudeRelaun
     permission_mode: null,
     conversation_empty: false,
     memory_md: '# Rules\n',
+    auto_memory_directory: null,
     plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }],
     sideload_locked: false,
     tab_open: true,
@@ -641,6 +644,46 @@ function flagValue(args: readonly string[], flag: string): string | undefined {
   return at < 0 ? undefined : args[at + 1];
 }
 
+/* A login shell that moves Claude Code's config folder and Codex's home
+   away from where this process's environment names them. */
+const TAB_CLAUDE_CONFIG = '/Users/me/claude-config';
+const TAB_CODEX_HOME = '/Users/me/codex-home';
+const MOVED_CONFIG: LaunchPreflight = {
+  ...READY,
+  launch: {
+    cliPath: '/Users/me/.local/bin/claude',
+    tabEnv: { source: 'login_shell', env: { PATH: '/usr/bin', HOME: '/Users/me', CLAUDE_CONFIG_DIR: TAB_CLAUDE_CONFIG, CODEX_HOME: TAB_CODEX_HOME } },
+  },
+};
+
+/* Memory folders the sidecar's own check, which reads this process's
+   ~/.claude and ~/.codex, would pass, and what the launcher does with each
+   under MOVED_CONFIG. */
+const MEMORY_FOLDER_CASES = [
+  { name: "a repository's folder in the tab's Claude Code projects folder", folder: `${TAB_CLAUDE_CONFIG}/projects/-Users-me-src-repo/memory`, verdict: 'keeps' },
+  { name: 'a folder outside every config folder', folder: '/Users/me/notes/claude-memory', verdict: 'keeps' },
+  { name: "the agents folder in the tab's Claude Code config folder", folder: `${TAB_CLAUDE_CONFIG}/agents`, verdict: 'drops' },
+  { name: "the tab's Claude Code projects folder itself", folder: `${TAB_CLAUDE_CONFIG}/projects`, verdict: 'drops' },
+  { name: "the tab's CODEX_HOME", folder: TAB_CODEX_HOME, verdict: 'drops' },
+] as const;
+
+/* settings.json keeps the memory folder and logs nothing, or leaves it out
+   and logs one warning that names no path. */
+function expectMemoryFolderVerdict(
+  settings: SessionSettings | Record<string, never>, warn: MockInstance<typeof console.warn>, folder: string, verdict: 'keeps' | 'drops',
+): void {
+  const printed = warn.mock.calls.map(([line]) => String(line));
+  const dropped = printed.filter((line) => line.includes('factory_memory_folder_dropped')).map((line) => JSON.parse(line));
+  if (verdict === 'keeps') {
+    expect(settings).toMatchObject({ autoMemoryDirectory: folder });
+    expect(dropped).toEqual([]);
+    return;
+  }
+  expect(settings).not.toHaveProperty('autoMemoryDirectory');
+  expect(dropped).toEqual([expect.objectContaining({ log_level: 'WARNING', session_id: SESSION })]);
+  for (const line of printed) expect(line).not.toContain(folder);
+}
+
 describe('a launch on a yes', () => {
   const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
   it.skipIf(!sidecar).each([
@@ -775,6 +818,36 @@ describe('a launch on a yes', () => {
     expect(contents.memoryMd).toBe('# Rules\n');
     expect(contents.pluginSkills).toEqual([{ name: 'findings-format', markdown: '# Save your findings\n' }]);
     expect(JSON.stringify(contents.settings)).toContain('t'.repeat(43));
+  });
+
+  it('names the memory folder in settings.json only when one is in effect', async () => {
+    const folder = '/Users/me/notes/claude-memory';
+    const named = harness({ answer: { auto_memory_directory: folder } });
+    await createFactoryLauncher(named.deps).launch('ask_1');
+    /* The folder's contents carry settings.json's own type, so a key the launcher writes is checked against it. */
+    expectTypeOf(vi.mocked(named.deps.writeFolder).mock.calls[0][1].settings).toEqualTypeOf<SessionSettings | Record<string, never>>();
+    expect(vi.mocked(named.deps.writeFolder).mock.calls[0][1].settings).toMatchObject({ autoMemoryDirectory: folder });
+    const none = harness();
+    await createFactoryLauncher(none.deps).launch('ask_1');
+    expect(vi.mocked(none.deps.writeFolder).mock.calls[0][1].settings).not.toHaveProperty('autoMemoryDirectory');
+  });
+
+  /* The sidecar checks the memory folder against its own environment, which
+     it inherits from desktop main, while the tab runs with the login
+     shell's. */
+  describe("against the tab environment's config folders", () => {
+    afterEach(() => { vi.unstubAllEnvs(); });
+
+    it.each(MEMORY_FOLDER_CASES)('$verdict $name', async ({ folder, verdict }) => {
+      vi.stubEnv('CLAUDE_CONFIG_DIR', '/Users/me/.claude');
+      vi.stubEnv('CODEX_HOME', '/Users/me/.codex');
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const h = harness({ preflight: MOVED_CONFIG, answer: { auto_memory_directory: folder } });
+      expect((await createFactoryLauncher(h.deps).launch('ask_1')).ok).toBe(true);
+      const { settings } = vi.mocked(h.deps.writeFolder).mock.calls[0][1];
+      expectMemoryFolderVerdict(settings, warn, folder, verdict);
+      warn.mockRestore();
+    });
   });
 
   it("keeps Cowork's telemetry out of the settings when the user exports their own", async () => {
@@ -1182,6 +1255,26 @@ describe('a launch that gets no yes', () => {
     expect(h.client.launchFailed).toHaveBeenCalledWith(SESSION, 'go_check_unanswered', 'ask_1', 10);
     expect(h.hosts).toHaveLength(0);
   });
+
+  /* An older sidecar takes only its own launch failure reasons, so the
+     report stays go_check_unanswered, which reopens its ask. */
+  it('tells the window the sidecar is outdated for a yes that lacks a field this desktop requires, and reports go_check_unanswered', async () => {
+    const h = harness({ go: () => ({ ok: false, no: { kind: 'unanswered', reason: 'version_mismatch', status: 200 } }) });
+    expect(await createFactoryLauncher(h.deps).launch('ask_1', undefined, { expectedOpenedSeq: 10 }))
+      .toEqual({ ok: false, refusal: { code: 'sidecar_outdated' } });
+    expect(h.client.launchFailed).toHaveBeenCalledExactlyOnceWith(SESSION, 'go_check_unanswered', 'ask_1', 10);
+    expect(h.client.registerTokens).not.toHaveBeenCalled();
+    expect(h.hosts).toHaveLength(0);
+  });
+
+  it.each(WRITE_UNANSWERED_REASONS.filter((reason) => reason !== 'version_mismatch'))(
+    'reads the unanswered reason %s as no answer', async (reason) => {
+      const h = harness({ go: () => ({ ok: false, no: { kind: 'unanswered', reason, status: null } }) });
+      expect(await createFactoryLauncher(h.deps).launch('ask_1', undefined, { expectedOpenedSeq: 10 }))
+        .toEqual({ ok: false, refusal: { code: 'go_unanswered' } });
+      expect(h.client.launchFailed).toHaveBeenCalledExactlyOnceWith(SESSION, 'go_check_unanswered', 'ask_1', 10);
+    },
+  );
 
   it.each([
     { kind: 'unavailable', reason: 'unreachable', status: null },
@@ -2371,6 +2464,37 @@ describe('a relaunch', () => {
     expect(h.events).toEqual([{ type: 'opened', agent: expect.objectContaining({ sessionId: SESSION, launchSeq: 42, running: true, exitCode: null }) }]);
     expect(launcher.agents()).toMatchObject([{ launchSeq: 42, running: true }]);
     expect(launcher.agents()[0].resumable).toBeUndefined();
+  });
+
+  it.each(['resume', 'restore'] as const)('names the memory folder the %s reads in settings.json only when one is in effect', async (intent) => {
+    const folder = '/Users/me/notes/claude-memory';
+    const named = await exitedAlone({ relaunch: (id) => ({ ok: true, answer: relaunched({ session_id: id, auto_memory_directory: folder }) }) });
+    expect(await named.launcher.relaunch(SESSION, { intent, announce: false, seq: 41 })).toEqual({ ok: true });
+    expect(vi.mocked(named.h.deps.rewriteFolder).mock.calls[0][1].settings).toMatchObject({ autoMemoryDirectory: folder });
+    const none = await exitedAlone();
+    expect(await none.launcher.relaunch(SESSION, { intent, announce: false, seq: 41 })).toEqual({ ok: true });
+    expect(vi.mocked(none.h.deps.rewriteFolder).mock.calls[0][1].settings).not.toHaveProperty('autoMemoryDirectory');
+  });
+
+  /* A Resume and a restore check the memory folder against the tab
+     environment's config folders, as a go does. */
+  describe("against the tab environment's config folders", () => {
+    afterEach(() => { vi.unstubAllEnvs(); });
+
+    it.each((['resume', 'restore'] as const).flatMap((intent) => MEMORY_FOLDER_CASES.map((entry) => ({ ...entry, intent }))))(
+      'the $intent $verdict $name', async ({ intent, folder, verdict }) => {
+        vi.stubEnv('CLAUDE_CONFIG_DIR', '/Users/me/.claude');
+        vi.stubEnv('CODEX_HOME', '/Users/me/.codex');
+        const { h, launcher } = await exitedAlone({
+          preflight: MOVED_CONFIG,
+          relaunch: (id) => ({ ok: true, answer: relaunched({ session_id: id, auto_memory_directory: folder }) }),
+        });
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        expect(await launcher.relaunch(SESSION, { intent, announce: false, seq: 41 })).toEqual({ ok: true });
+        expectMemoryFolderVerdict(vi.mocked(h.deps.rewriteFolder).mock.calls[0][1].settings, warn, folder, verdict);
+        warn.mockRestore();
+      },
+    );
   });
 
   /* A tray send to a relaunched writer types into its new tab as into a
@@ -4121,6 +4245,14 @@ describe('Factory engine launch', () => {
     expect(h.deps.prepareWorktrees).toHaveBeenCalledTimes(2);
   });
 
+  it('tells the window the sidecar is outdated for a yes that lacks a field this desktop requires, and keeps the worktree', async () => {
+    const h = harness({ go: () => ({ ok: false, no: { kind: 'unanswered', reason: 'version_mismatch', status: 200 } }) });
+    expect(await createFactoryLauncher(h.deps).launch('ask_1', undefined, options)).toEqual({ ok: false, refusal: { code: 'sidecar_outdated' } });
+    expect(h.client.engineOpening).toHaveBeenCalledTimes(2);
+    expect(h.deps.releaseWorktrees).not.toHaveBeenCalled();
+    expect(h.client.launchFailed).not.toHaveBeenCalled();
+  });
+
   it('recovers a committed launch after a lost reply and after a restart without starting again', async () => {
     const h = harness({ go: () => ({ ok: false, no: { kind: 'unanswered', reason: 'timeout', status: null } }) });
     h.client.engineOpening.mockResolvedValueOnce({ flowAgent: 'start_work', sessionId: null })
@@ -5427,6 +5559,18 @@ describe('a Codex tab', () => {
     await launcher.launch('ask_1', undefined, { harness: 'codex_tab' });
     expect(await launcher.startAgain(SESSION)).toEqual({ ok: false, reason: 'not_found' });
     expect(h.client.relaunch).not.toHaveBeenCalled();
+  });
+
+  it('writes no settings, so no memory folder, at a Codex launch or restore', async () => {
+    const folder = '/Users/me/notes/claude-memory';
+    const launched = codexHarness({ answer: { auto_memory_directory: folder } });
+    expect((await launched.launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
+    expect(vi.mocked(launched.h.deps.writeFolder).mock.calls[0][1].settings).toEqual({});
+    const restored = codexHarness({
+      relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, auto_memory_directory: folder }) }),
+    });
+    expect(await restored.launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
+    expect(vi.mocked(restored.h.deps.rewriteFolder).mock.calls[0][1].settings).toEqual({});
   });
 
   it('restores through Codex’s picker with the go’s effort and the agent’s model when the row holds no conversation id', async () => {
