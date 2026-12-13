@@ -94,7 +94,8 @@
     "added": "추가됨({day})",
     "due": "기한 {date}",
     "dueToday": "오늘",
-    "waitingInTerminal": "터미널에서 {time} 대기 중"
+    "waitingInTerminal": "터미널에서 {time} 대기 중",
+    "inTerminal": "터미널에서 대기 중"
   },
   "state": {
     "needsYouFor": "응답 필요 · {time}",
@@ -290,7 +291,8 @@
       "running": "{agent}: 실행 중",
       "idle": "{agent}: 대기 중",
       "next": "{agent}: 다음"
-    }
+    },
+    "barWithStep": "{step}. {states}"
   },
   "rules": {
     "filter": "규칙",

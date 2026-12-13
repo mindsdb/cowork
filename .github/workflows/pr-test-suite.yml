@@ -25,10 +25,27 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           path: cowork
           persist-credentials: false
+      # A paired API change opens its PRs from one branch name in both
+      # repositories, so each PR checks against the other's branch.
+      - name: Pick the paired cowork-server branch
+        id: pair
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          if git ls-remote --exit-code --heads https://github.com/mindsdb/cowork-server.git "refs/heads/$HEAD_REF" > /dev/null; then
+            ref=$HEAD_REF
+          else
+            # 2 means no such branch; anything else is a failed lookup.
+            status=$?
+            [[ $status == 2 ]] || exit "$status"
+            ref=factory-m0
+          fi
+          echo "Pairing with cowork-server $ref"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
           repository: mindsdb/cowork-server
-          ref: factory-m0
+          ref: ${{ steps.pair.outputs.ref }}
           path: cowork-server
           persist-credentials: false
       - uses: actions/setup-node@v4
