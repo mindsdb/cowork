@@ -169,7 +169,9 @@ const names = (name: string) => [...group(name).querySelectorAll('[data-session-
 /* The group lists on screen, top to bottom. */
 const groupNames = () => screen.queryAllByRole('list').map(list => list.getAttribute('aria-label')).filter(Boolean);
 /* A group bar names its group and counts its rows shown out of all of them. */
-const groupBar = (name: string, shown: number, total: number) => screen.getByRole('button', { name: `${name} ${shown} of ${total} shown` });
+/* A group bar names its total alone when no filter hides a row, and "N of M shown" when one does. */
+const groupBar = (name: string, shown: number, total: number) =>
+  screen.getByRole('button', { name: shown === total ? `${name} ${total}` : `${name} ${shown} of ${total} shown` });
 const row = (sessionId: string) => document.querySelector<HTMLElement>(`[data-session-id="${sessionId}"]`)!;
 /* A row's time column: an icon, the value it shows, and the words a screen reader hears. */
 const timeOf = (sessionId: string) => row(sessionId).querySelector<HTMLElement>('.factory-row__time')!;
@@ -736,7 +738,7 @@ describe("the Agents list's saved view", () => {
     expect(row('w1')).toBeNull();
 
     /* Folding the group the search opened ends the visit, and the view goes back to the one picked. */
-    await userEvent.click(screen.getByRole('button', { name: /^Ended \d+ of \d+ shown$/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Ended \d+( of \d+ shown)?$/ }));
     expect(row('e1')).toBeNull();
     expect(pill(/^Open/)).toHaveAttribute('aria-selected', 'true');
     view.rerender(<Window revealAgent={{ id: 'e1' }} />);
