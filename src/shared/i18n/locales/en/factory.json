@@ -264,6 +264,20 @@
   },
   "asks": {
     "agentKind": "{agent} · {kind}",
+    "rows": {
+      "waiting": "{count, plural, one {# waiting on you} other {# waiting on you}}",
+      "order": "· errors first, then asks, newest first",
+      "details": "Details",
+      "startOff": "Start is off",
+      "error": "Error",
+      "retry": "Retry"
+    },
+    "details": {
+      "handoff": "Hand-off",
+      "plan": "Plan",
+      "proposal": "Proposal",
+      "refused": "{count, plural, one {# refused} other {# refused}}"
+    },
     "needsYou": "{agent} needs you",
     "needsAnswer": "An ask needs your answer",
     "minute": "About a minute remains for {ask}",

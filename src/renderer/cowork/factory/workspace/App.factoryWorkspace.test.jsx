@@ -1055,8 +1055,9 @@ describe('Factory\'s keys', { timeout: 30_000 }, () => {
     await user.keyboard('{Escape}');
     act(() => factory.focus());
     await user.keyboard('a');
-    const heading = await screen.findByRole('heading', { name: 'Review the change?' });
-    await waitFor(() => expect(heading.closest('article')).toHaveFocus());
+    /* A focuses the proposal's row. */
+    const row = await screen.findByRole('group', { name: /Review the change\?$/ });
+    await waitFor(() => expect(row).toHaveFocus());
   });
 
   it('keeps A and ? on a Factory side bar control whose view is not open', async () => {
@@ -1073,8 +1074,9 @@ describe('Factory\'s keys', { timeout: 30_000 }, () => {
     await user.keyboard('{Escape}');
     act(() => startWork().focus());
     await user.keyboard('a');
-    const heading = await screen.findByRole('heading', { name: 'Review the change?' });
-    await waitFor(() => expect(heading.closest('article')).toHaveFocus());
+    /* A focuses the proposal's row. */
+    const row = await screen.findByRole('group', { name: /Review the change\?$/ });
+    await waitFor(() => expect(row).toHaveFocus());
     expect(shownView('B runs')).toBeVisible();
   });
 
@@ -1095,8 +1097,7 @@ describe('Factory\'s keys', { timeout: 30_000 }, () => {
     await user.keyboard('?');
     expect(await screen.findByRole('dialog', { name: 'Keys' })).toBeVisible();
     await user.keyboard('{Escape}a');
-    const heading = await screen.findByRole('heading', { name: 'Review the change?' });
-    const card = heading.closest('article');
+    const card = await screen.findByRole('group', { name: /Review the change\?$/ });
     await waitFor(() => expect(card).toHaveFocus());
     expect(shownView('B runs')).toBeVisible();
     expect(screen.queryByText('Terminal session-2', { ignore: '[hidden] *' })).toBeNull();
@@ -1351,11 +1352,11 @@ describe('a notification click', { timeout: 30_000 }, () => {
 
     expect(screen.queryByRole('tab', { name: 'Terminal' })).toBeNull();
     expect(await screen.findByRole('heading', { name: 'B runs' })).toBeVisible();
-    expect(await screen.findByRole('heading', { name: 'Review this change' })).toBeVisible();
-    expect(screen.getAllByRole('button', { name: 'Start' })).toHaveLength(1);
+    expect(await screen.findByRole('group', { name: /Review this change$/ })).toBeVisible();
+    expect(screen.getAllByRole('group', { name: /Review this change$/ })).toHaveLength(1);
     /* A Claude Code agent's ask opens that agent on its Terminal as one step, with the card above. */
     act(() => spies.openNotification({ kind: 'agent', workItemId: workItemUuid(2), sessionId: 'b1', askId: 'permission', openedSeq: 39 }));
-    expect(await screen.findByRole('heading', { name: 'Run this check?' })).toBeVisible();
+    expect(await screen.findByRole('group', { name: /Run this check\?$/ })).toBeVisible();
     expect(screen.getByRole('tab', { name: 'Terminal' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByRole('tab', { name: 'Chat' })).toBeNull();
     expect(breadcrumb()).toHaveTextContent(/^B runs›/);

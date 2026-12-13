@@ -133,17 +133,17 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
     {target?.kind === 'work-item' && target.changeLine && <p role="status" className="px-8 text-sm text-ink">{target.changeLine}</p>}
     <WorkItemPage key={id} entry={entry} load={load} projectName={projectName}
       titleOf={other => inbox.latest.find(candidate => candidate.item.id === other)?.item.title}
-      onOpenPage={onOpenPage} navigationActive={navigationActive} visible={visible} connected={connected} models={models}>
-      {entry && entry.ruleCount > 0 && <button type="button" className="factory-rule-count"
-        onClick={() => rulesRef.current?.querySelector<HTMLElement>('article')?.focus()}>{t('rules.count', { count: entry.ruleCount })}</button>}
-      {load.stale && <InboxLoadLine load={load} hasEntries />}
-      {storeKey !== undefined
+      onOpenPage={onOpenPage} navigationActive={navigationActive} visible={visible} connected={connected} models={models}
+      asks={storeKey !== undefined
         ? <WorkItemStartAsks storeKey={storeKey} workItemId={id} workItemTitle={entry?.item.title} projectId={entry?.item.project_id} repositories={entry?.item.repositories} asks={asks} notification={target}
             answer={answer} prompts={prompts} agentName={agentName} closeRequests={closeRequests} agentRow={agentRow} onOpenPage={onOpenPage}
             models={models} modelMeta={modelMeta} onStarted={onStarted} />
-        : prompts.length + closeRequests.length > 0 && <FactoryAskCards asks={[...prompts, ...closeRequests]} onAnswer={answer}
+        : prompts.length + closeRequests.length > 0 && <FactoryAskCards layout="rows" asks={[...prompts, ...closeRequests]} onAnswer={answer}
             agentName={agentName} agentRow={agentRow} onOpenAgent={openFactoryAgentPage} onOpenTerminal={openFactoryAgentTerminal}
-            onOpenPage={onOpenPage} />}
+            onOpenPage={onOpenPage} />}>
+      {entry && entry.ruleCount > 0 && <button type="button" className="factory-rule-count"
+        onClick={() => rulesRef.current?.querySelector<HTMLElement>('article')?.focus()}>{t('rules.count', { count: entry.ruleCount })}</button>}
+      {load.stale && <InboxLoadLine load={load} hasEntries />}
       <div ref={rulesRef} className="grid gap-3 empty:hidden">
         {entry && asks.filter(ask => ask.kind === 'rule_proposal' && ask.project_id === entry.item.project_id
           && askWorkItemId(ask, ask.session_id ? agents.get(ask.session_id) : undefined) === id
