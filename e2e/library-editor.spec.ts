@@ -683,6 +683,7 @@ for (const { locale, library, shell, frame, panelOpen, oneLine } of [
 
     if (oneLine) {
       expect(Math.abs(center(unreadBox) - center(titleBox))).toBeLessThanOrEqual(1);
+      expect(unreadBox.x - right(chip)).toBeCloseTo(20, 0);
     } else {
       for (const found of controls) expect(found.y).toBeGreaterThanOrEqual(bottom(titleBox));
     }

@@ -31,13 +31,14 @@
    and the Read and Edit switch at the row's end. When the title and the
    kind would get less than 200px, the controls wrap onto a line of their
    own under them, and wrap among themselves in a pane too narrow for one
-   line of controls, so nothing runs past the pane's edge. */
+   line of controls, so nothing runs past the pane's edge. The board puts
+   a spacer between the kind and Mark unread, so the two sit 20px apart. */
 .library-page-title {
   display: flex;
   flex: none;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 10px;
+  gap: 8px 20px;
   min-width: 0;
   padding: 14px 22px 4px;
 }
