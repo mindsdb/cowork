@@ -441,6 +441,13 @@ describe("a Claude Code agent's own plan as its row", () => {
     expect(screen.getByRole('textbox', { name: 'Your input' })).toHaveValue('Run the migration first.');
   });
 
+  it('puts a failed Approve plan’s input back in the field of a copy that mounts after the last one went', async () => {
+    render(rows([{ ...plan, untypedNote: { note: 'Run the migration first.', outcome: { kind: 'answer_failed' } } }], { inAgentView: true }));
+    const details = await openDetails('Plan Build’s plan is ready');
+    expect(details.getByRole('textbox', { name: 'Add your input (optional)' })).toHaveValue('Run the migration first.');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('points to the Terminal alone once the sidecar restarted, off the agent page', () => {
     render(rows([{ ...plan, answerable_in: ['tab'] }]));
     expect(rowButtons(askRow('Plan Build’s plan is ready'))).toEqual(['Open Terminal', 'Details']);

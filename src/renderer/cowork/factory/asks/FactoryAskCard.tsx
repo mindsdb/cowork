@@ -413,6 +413,12 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
   const planLine = planLive && folded;
   const planNote = planInput(note);
   const planNoteTooLong = hookPlan && planNote.tooLong;
+  /* A failed Approve plan keeps its input in the plan's note, which stays
+     hidden while the plan waits, since the field still holds the words. A
+     copy that mounts after the last copy went puts them back in the field. */
+  const failedInput = planLive && ask.untypedNote?.outcome.kind === 'answer_failed' ? ask.untypedNote.note : '';
+  const restoreFailedInput = useEffectEvent(() => { if (failedInput && !note) setNote(failedInput); });
+  useEffect(() => { restoreFailedInput(); }, [failedInput]);
   const mac = usesMacShortcuts();
   const answerShortcut = mac ? 'Meta+Enter' : 'Control+Enter';
   /* A question's and a Claude Code plan's chord works from any field of the
