@@ -26,7 +26,7 @@ import { MAIL_BADGES, type AnswerHistoryPage } from '../renderer/cowork/factory/
 import { flowFor } from '../renderer/cowork/factory/flow';
 import { BRANCH_BLOCKED_ERRORS, BRANCH_CHECK_STATES, BRANCH_CREATE_STATES, makesBranch } from './factory-branch';
 import { MalformedBody } from '../renderer/cowork/factory/health/parseHelpers';
-import { parseRepositoryMemory } from '../renderer/cowork/lib/repositoryMemory';
+import { type LearnedRemoval, parseRepositoryMemory } from '../renderer/cowork/lib/repositoryMemory';
 import {
   ASK_ID_MAX_CHARS,
   CODEX_HOME_MAX_CHARS,
@@ -1207,11 +1207,12 @@ describe('the factory launch contract with the sidecar', () => {
     expect(docs).toEqual({ key: 'github.com/example-org/docs', name: 'docs', version: null, facts: [], unreadable: true });
   }, 30_000);
 
-  /* Memories reads the facts with GET and removes one with POST, which names
-     the fact by its repository's key and its id. A route moved or a method
-     changed on one side reads as no facts or fails every Remove, and a body
-     field renamed fails every Remove with 422, since the sidecar's
-     RepositoryFactRemoval forbids fields it doesn't declare. */
+  /* Memories reads the facts and the project lessons with GET and removes one
+     with POST, which names a fact by its repository's key, or a lesson by its
+     project's id, and its id. A route moved or a method changed on one side
+     reads as no facts or fails every Remove, and a body field renamed fails
+     every Remove with 422, since the sidecar's RepositoryFactRemoval forbids
+     fields it doesn't declare. */
   it.skipIf(!sidecar)("matches the paired sidecar's repository facts routes and Remove body fields", () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json',
@@ -1225,8 +1226,27 @@ describe('the factory launch contract with the sidecar', () => {
       'print(json.dumps([served(read_repository_facts), served(remove_fact), sorted(RepositoryFactRemoval.model_fields)]))',
     ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toEqual([
-      [FACTORY_REPOSITORY_MEMORY_PATH, ['GET']], [FACTORY_REPOSITORY_FACT_REMOVE_PATH, ['POST']], ['fact_id', 'key'],
+      [FACTORY_REPOSITORY_MEMORY_PATH, ['GET']], [FACTORY_REPOSITORY_FACT_REMOVE_PATH, ['POST']], ['fact_id', 'key', 'project_id'],
     ]);
+  }, 30_000);
+
+  /* Remove sends one of LearnedRemoval's two bodies (repositoryMemory.ts),
+     whose exact JSON repositoryMemory.test.ts pins: a repository fact by its
+     repository's key, or a project lesson by its project's id. The sidecar's
+     strict RepositoryFactRemoval must take each one, or that Remove fails
+     with 422. */
+  it.skipIf(!sidecar)("sends Remove bodies the paired sidecar's RepositoryFactRemoval takes", () => {
+    const bodies: LearnedRemoval[] = [
+      { key: 'github.com/example-org/svc', fact_id: 'a'.repeat(64) },
+      { project_id: '6f1c2e3a-0000-4000-8000-000000000001', fact_id: 'c'.repeat(64) },
+    ];
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory.repository_facts import RepositoryFactRemoval',
+      'print(json.dumps([RepositoryFactRemoval.model_validate_json(body).model_dump(exclude_none=True)',
+      '    for body in json.load(sys.stdin)]))',
+    ].join('\n')], { input: JSON.stringify(bodies.map(body => JSON.stringify(body))), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual(bodies);
   }, 30_000);
 
   /* Memories takes this refusal of the facts read as nobody signed in, which

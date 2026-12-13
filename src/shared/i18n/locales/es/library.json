@@ -344,6 +344,7 @@
     "draftChanged": "Esta entrada cambió mientras la editabas. Antes de guardar, compara tu borrador con el archivo actual que aparece abajo.",
     "reviewed": "He revisado el archivo actual",
     "listingTimedOut": "Las memorias tardaron demasiado en cargarse.",
+    "reloadFailed": "No se pudieron volver a cargar tus memorias. Es posible que esta página no esté actualizada.",
     "title": "Memorias",
     "subtitle": "Perfil, reglas y lecciones que el agente puede reutilizar entre tareas.",
     "scope": {
@@ -360,13 +361,14 @@
       "removeFailed": "No se pudo quitar este hecho. Inténtalo de nuevo.",
       "removeLessonFailed": "No se pudo quitar esta lección. Inténtalo de nuevo.",
       "outside": "Agregado fuera de {product}",
-      "loadFailed": "No se pudo cargar lo que los agentes aprendieron sobre tus repositorios.",
+      "loadFailed": "No se pudo cargar lo que los agentes aprendieron sobre tus repositorios y proyectos.",
+      "savedAutomatically": "Guardado automáticamente",
       "facts": "Hechos",
+      "lessons": "Lecciones",
       "origin": "{agent} en {workItem}",
       "fromCommand": "de {command}",
       "removeLabel": "Quitar hecho: {text}",
-      "savedAutomatically": "Guardado automáticamente",
-      "removeLessonLabel": "Quitar esta lección"
+      "removeLessonLabel": "Quitar lección: {text}"
     },
     "readOnly": {
       "deployment": "Solo lectura. Tu operador define estas reglas para todos y cada respuesta las sigue.",

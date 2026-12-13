@@ -387,7 +387,9 @@
       "offHint": "Keine Aktualisierungen des Langzeitgedächtnisses.",
       "factoryAutopilotHint": "Lektionen und Repository-Fakten werden selbstständig gespeichert, jeweils mit ihrer Quelle. Regeln warten auf Sie.",
       "factoryCopilotHint": "Jede Lektion, jeder Repository-Fakt und jede Regel wartet auf einer Karte auf Sie.",
-      "factoryOffHint": "Agenten lesen das Gespeicherte und speichern nichts Neues."
+      "factoryOffHint": "Agenten lesen das Gespeicherte und speichern nichts Neues.",
+      "factoryHeldAutopilotHint": "Vorgeschlagene Regeln und Lektionen warten auf Ihre Prüfung.",
+      "factoryHeldCopilotHint": "Jede vorgeschlagene Änderung am Gedächtnis wartet auf Ihre Prüfung."
     },
     "episodic": {
       "title": "Episodisches Gedächtnis",

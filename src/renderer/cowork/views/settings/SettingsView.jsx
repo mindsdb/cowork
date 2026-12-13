@@ -959,6 +959,21 @@ function SettingsNav({ section, onSectionChange, serverOnline = true, items = []
   );
 }
 
+/* Each Memory mode's hint, by what the sidecar does with an agent's
+   proposals. A Factory sidecar that reports autopilot_saves saves lessons
+   and repository facts on its own under Autopilot. An older Factory sidecar
+   holds each proposal for review, and a sidecar without Factory routes keeps
+   its own memory behavior. */
+const MEMORY_MODE_HINTS = {
+  memory: { autopilot: 'memory.mode.autopilotHint', copilot: 'memory.mode.copilotHint', off: 'memory.mode.offHint' },
+  factoryHeld: {
+    autopilot: 'memory.mode.factoryHeldAutopilotHint', copilot: 'memory.mode.factoryHeldCopilotHint', off: 'memory.mode.offHint',
+  },
+  factorySaves: {
+    autopilot: 'memory.mode.factoryAutopilotHint', copilot: 'memory.mode.factoryCopilotHint', off: 'memory.mode.factoryOffHint',
+  },
+};
+
 export default function SettingsView({
   settings: committedSettings, setSetting: setSettingProp, onSave, onAppearancePreview,
   theme, onThemeChange,
@@ -1039,6 +1054,12 @@ export default function SettingsView({
   // A sidecar without Factory routes keeps its own memory behavior. A Factory
   // sidecar enables writes when its rule card is ready.
   const canEnableMemory = host.isWeb || factoryVersion?.kind === 'missing' || factoryVersion?.rule_cards === true;
+  /* Both Memory mode controls, Agent's and Standards and learning's, show
+     these hints, so neither promises an Autopilot save the sidecar won't
+     make. With no mode saved, both show the sidecar's default, Autopilot. */
+  const memoryModeHints = !factoryAvailable ? MEMORY_MODE_HINTS.memory
+    : factoryVersion.autopilot_saves === true ? MEMORY_MODE_HINTS.factorySaves : MEMORY_MODE_HINTS.factoryHeld;
+  const memoryMode = settings.memoryMode ?? 'autopilot';
   /* A read that failed while the service was down or still starting is read
      again once the service answers. A kept `version` or `missing` answer
      makes this read nothing. */
@@ -2297,13 +2318,13 @@ export default function SettingsView({
           <Section title={t('memory.mode.title')} subtitle={t(factoryAvailable ? 'memory.mode.factorySubtitle' : 'memory.mode.subtitle', { agent: agentLabel || 'Anton' })}>
             <div className="flex items-center">
               <ToggleGroup
-                value={settings.memoryMode ?? 'off'}
+                value={memoryMode}
                 onValueChange={(v) => autoSaveSetting('memoryMode', v)}
                 aria-label={t('memory.mode.ariaLabel')}
                 options={[
-                  { value: 'autopilot', disabled: !canEnableMemory, label: t('memory.mode.autopilot'), title: t(factoryAvailable ? 'memory.mode.factoryAutopilotHint' : 'memory.mode.autopilotHint', { agent: agentLabel || 'Anton' }) },
-                  { value: 'copilot', disabled: !canEnableMemory, label: t('memory.mode.copilot'), title: t(factoryAvailable ? 'memory.mode.factoryCopilotHint' : 'memory.mode.copilotHint', { agent: agentLabel || 'Anton' }) },
-                  { value: 'off', label: t('memory.mode.off'), title: t(factoryAvailable ? 'memory.mode.factoryOffHint' : 'memory.mode.offHint') },
+                  { value: 'autopilot', disabled: !canEnableMemory, label: t('memory.mode.autopilot'), title: t(memoryModeHints.autopilot, { agent: agentLabel || 'Anton' }) },
+                  { value: 'copilot', disabled: !canEnableMemory, label: t('memory.mode.copilot'), title: t(memoryModeHints.copilot, { agent: agentLabel || 'Anton' }) },
+                  { value: 'off', label: t('memory.mode.off'), title: t(memoryModeHints.off) },
                 ]}
               />
               <AutoSaveTag settingKey="memoryMode" />
@@ -2680,7 +2701,7 @@ export default function SettingsView({
      folder. */
   const renderFactoryStandardsSection = () => (
     <SettingsSectionPanel>
-      <FactoryStandardsPane key={factoryAccountKey} memoryMode={settings.memoryMode ?? 'off'}
+      <FactoryStandardsPane key={factoryAccountKey} memoryMode={memoryMode} hints={memoryModeHints}
         canEnableMemory={canEnableMemory} onMemoryModeChange={(mode) => autoSaveSetting('memoryMode', mode)}
         memoryStatus={<AutoSaveTag settingKey="memoryMode" />} inbox={factoryInbox} />
     </SettingsSectionPanel>

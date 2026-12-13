@@ -1,7 +1,8 @@
 /*
- * What agents learned about each repository, and the project lessons they
- * saved on their own under Autopilot, as the sidecar serves them to the
- * Memories page, and the one change the page makes to them: removing one.
+ * What agents learned about each repository, and the project lessons Cowork
+ * saved, as the sidecar serves them to the Memories page, and the one change
+ * the page makes to them: removing one. Each lesson Cowork saved has a
+ * source, whether saved on a card or by Autopilot.
  * cowork-server serves both routes under its Factory router. A server without
  * them answers the read with a 404, which means it keeps no repository facts.
  */
@@ -55,7 +56,8 @@ export interface RepositoryMemory {
   unreadable: boolean;
 }
 
-/** One project's lessons that Autopilot saved and its lessons.md still holds, each in a fact's shape. */
+/** One project's lessons that Cowork saved and its lessons.md still holds, each in a fact's shape. Each has a
+    source, whether saved on a card or by Autopilot. */
 export interface ProjectLessons {
   project_id: string;
   version: number | null;
@@ -117,7 +119,7 @@ export function parseRepositoryMemory(body: unknown): LearnedMemory {
         unreadable: repository.unreadable,
       };
     }),
-    /* A sidecar from before Autopilot saved lessons on its own sends no projects. */
+    /* A sidecar from before it kept each project lesson's source sends no projects. */
     projects: fields.projects === undefined ? [] : list(fields.projects).map(value => {
       const project = record(value);
       return { project_id: text(project.project_id), version: versionOrNull(project.version), lessons: list(project.lessons).map(parseFact) };
@@ -151,22 +153,37 @@ export async function fetchRepositoryMemory(signal: AbortSignal): Promise<Reposi
   return { kind: 'read', ...parseRepositoryMemory(result.body) };
 }
 
+/** The remove route's body for a repository fact: its repository's key and the fact's id. */
+export interface RepositoryFactRemoval {
+  key: string;
+  fact_id: string;
+}
+
+/** The remove route's body for a project lesson: its project's id and the lesson's id. */
+export interface ProjectLessonRemoval {
+  project_id: string;
+  fact_id: string;
+}
+
+/** The remove route names its file by a repository's key or a project's id, never both. Mirrors
+    RepositoryFactRemoval in cowork-server's cowork/factory/repository_facts.py, which refuses any other field. */
+export type LearnedRemoval = RepositoryFactRemoval | ProjectLessonRemoval;
+
 /** Removes one fact from a repository's lessons and returns the file's new version. */
 export function removeRepositoryFact(key: string, factId: string): Promise<number> {
-  return removeLearned({ key }, factId);
+  return removeLearned({ key, fact_id: factId });
 }
 
-/** Removes one lesson Autopilot saved from a project's lessons and returns the file's new version. */
+/** Removes one lesson Cowork saved from a project's lessons and returns the file's new version. */
 export function removeProjectLesson(projectId: string, factId: string): Promise<number> {
-  return removeLearned({ project_id: projectId }, factId);
+  return removeLearned({ project_id: projectId, fact_id: factId });
 }
 
-/* The remove route names its file by a repository's key or a project's id, never both. */
-async function removeLearned(tier: { key: string } | { project_id: string }, factId: string): Promise<number> {
+async function removeLearned(removal: LearnedRemoval): Promise<number> {
   const response = await authFetch(BASE + REPOSITORY_FACT_REMOVE_PATH, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...tier, fact_id: factId }),
+    body: JSON.stringify(removal),
   });
   if (!response.ok) throw new Error(String(response.status));
   const { version } = record(await response.json());

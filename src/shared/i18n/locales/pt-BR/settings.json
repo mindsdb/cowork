@@ -387,7 +387,9 @@
       "offHint": "Desativa as atualizações da memória de longo prazo.",
       "factoryAutopilotHint": "Lições e fatos do repositório são salvos sozinhos, cada um com sua origem. As regras aguardam você.",
       "factoryCopilotHint": "Cada lição, fato do repositório e regra aguarda você em um cartão.",
-      "factoryOffHint": "Os agentes leem o que está salvo e não salvam nada novo."
+      "factoryOffHint": "Os agentes leem o que está salvo e não salvam nada novo.",
+      "factoryHeldAutopilotHint": "As regras e lições propostas aguardam sua revisão.",
+      "factoryHeldCopilotHint": "Cada alteração proposta na memória aguarda sua revisão."
     },
     "episodic": {
       "title": "Memória episódica",

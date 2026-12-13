@@ -344,6 +344,7 @@
     "draftChanged": "Dieser Eintrag hat sich während der Bearbeitung geändert. Vergleiche deinen Entwurf vor dem Speichern mit der aktuellen Datei unten.",
     "reviewed": "Ich habe die aktuelle Datei geprüft",
     "listingTimedOut": "Das Laden der Erinnerungen hat zu lange gedauert.",
+    "reloadFailed": "Ihre Erinnerungen konnten nicht erneut geladen werden. Diese Seite ist möglicherweise nicht aktuell.",
     "title": "Erinnerungen",
     "subtitle": "Profil, Regeln und Lektionen, die der Agent aufgabenübergreifend nutzen kann.",
     "scope": {
@@ -360,13 +361,14 @@
       "removeFailed": "Der Fakt konnte nicht entfernt werden. Versuchen Sie es erneut.",
       "removeLessonFailed": "Die Lektion konnte nicht entfernt werden. Versuchen Sie es erneut.",
       "outside": "Außerhalb von {product} hinzugefügt",
-      "loadFailed": "Was Agenten über Ihre Repositorys gelernt haben, konnte nicht geladen werden.",
+      "loadFailed": "Was Agenten über Ihre Repositorys und Projekte gelernt haben, konnte nicht geladen werden.",
+      "savedAutomatically": "Automatisch gespeichert",
       "facts": "Fakten",
+      "lessons": "Lektionen",
       "origin": "{agent} bei {workItem}",
       "fromCommand": "aus {command}",
       "removeLabel": "Fakt entfernen: {text}",
-      "savedAutomatically": "Automatisch gespeichert",
-      "removeLessonLabel": "Diese Lektion entfernen"
+      "removeLessonLabel": "Lektion entfernen: {text}"
     },
     "readOnly": {
       "deployment": "Schreibgeschützt. Ihr Betreiber legt diese Regeln für alle fest, und jede Antwort hält sich daran.",

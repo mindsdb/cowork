@@ -40,8 +40,11 @@ beforeEach(() => { version.result = { kind: 'version', version: '0123456789ab', 
 import { ask, snapshot } from '../../factory/inbox/inboxFixtures';
 import SettingsView from './SettingsView';
 
-const OFF = 'Agents read what is saved and save nothing new.';
-const COPILOT = 'Every lesson, repository fact and rule waits on a card for you.';
+/* Each mode's hint from a Factory sidecar that holds every proposal for
+   review, the one beforeEach sets up. */
+const AUTOPILOT = 'Proposed rules and lessons wait for your review.';
+const COPILOT = 'Each proposed memory change waits for your review.';
+const OFF = 'Disable long-term memory updates.';
 
 /* Settings as App holds them: a save that succeeds becomes the saved value. */
 function Settings({ section, initial, onSave, factoryInbox }) {
@@ -85,11 +88,33 @@ it('keeps Memory mode’s line about the agent alone without Factory', () => {
   expect(screen.getByText('How Anton updates its long-term memory.')).toBeVisible();
 });
 
-it('shows Off in Save what agents learn for a profile that never chose a Memory mode', async () => {
+it('shows Autopilot, the sidecar’s default, in Save what agents learn for a profile that never chose a Memory mode', async () => {
   renderSection('factoryStandards');
   await screen.findByRole('group', { name: 'Save what agents learn' });
-  expect(option('Save what agents learn', OFF)).toHaveAttribute('aria-pressed', 'true');
-  expect(option('Save what agents learn', COPILOT)).toHaveAttribute('aria-pressed', 'false');
+  expect(option('Save what agents learn', AUTOPILOT)).toHaveAttribute('aria-pressed', 'true');
+  expect(option('Save what agents learn', OFF)).toHaveAttribute('aria-pressed', 'false');
+});
+
+/* One gate picks the hints for both controls: only a sidecar that reports
+   autopilot_saves gets the promise that Autopilot saves on its own. */
+it.each([
+  [true, 'Lessons and repository facts save on their own, each with its source. Rules wait for you.',
+    'Every lesson, repository fact and rule waits on a card for you.', 'Agents read what is saved and save nothing new.'],
+  [false, AUTOPILOT, COPILOT, OFF],
+])('gives Save what agents learn the hints Memory mode shows in Agent (autopilot_saves: %s)', async (saves, autopilot, copilot, off) => {
+  version.result = { kind: 'version', version: '0123456789ab', markers: ['api-markers', 'factory-api-110'], branch: null, commit: null, rule_cards: true, ...(saves && { autopilot_saves: true }) };
+  const { show } = renderSection('factoryStandards', { configReady: true, memoryMode: 'autopilot' });
+  await screen.findByRole('group', { name: 'Save what agents learn' });
+  expect(option('Save what agents learn', autopilot)).toHaveAttribute('aria-pressed', 'true');
+  expect(option('Save what agents learn', copilot)).toBeEnabled();
+  expect(option('Save what agents learn', off)).toBeEnabled();
+  expect(screen.getByText(autopilot, { selector: 'p' })).toBeVisible();
+  if (!saves) expect(screen.queryByText(/save on their own/)).toBeNull();
+
+  show('agent');
+  expect(option('Memory mode', autopilot)).toHaveAttribute('aria-pressed', 'true');
+  expect(option('Memory mode', copilot)).toBeEnabled();
+  expect(option('Memory mode', off)).toBeEnabled();
 });
 
 it('keeps the Copilot a profile picked in Save what agents learn', async () => {

@@ -387,7 +387,9 @@
       "offHint": "長期メモリの更新を無効にします。",
       "factoryAutopilotHint": "教訓とリポジトリの事実は、それぞれ出典付きで自動的に保存されます。ルールはあなたの確認を待ちます。",
       "factoryCopilotHint": "教訓、リポジトリの事実、ルールはすべてカードであなたの確認を待ちます。",
-      "factoryOffHint": "エージェントは保存済みの内容を読み、新しいものは保存しません。"
+      "factoryOffHint": "エージェントは保存済みの内容を読み、新しいものは保存しません。",
+      "factoryHeldAutopilotHint": "提案されたルールと教訓はあなたの確認を待ちます。",
+      "factoryHeldCopilotHint": "メモリの変更案はそれぞれあなたの確認を待ちます。"
     },
     "episodic": {
       "title": "エピソード記憶",

@@ -344,6 +344,7 @@
     "draftChanged": "编辑期间，此条目发生了更改。保存前请将草稿与下方的当前文件进行比较。",
     "reviewed": "我已查看当前文件",
     "listingTimedOut": "加载记忆的时间过长。",
+    "reloadFailed": "无法重新加载你的记忆。此页面可能不是最新的。",
     "title": "记忆",
     "subtitle": "智能体可在各个任务中重复使用的个人资料、规则和经验。",
     "scope": {
@@ -360,13 +361,14 @@
       "removeFailed": "无法移除此事实，请重试。",
       "removeLessonFailed": "无法移除此经验，请重试。",
       "outside": "在 {product} 之外添加",
-      "loadFailed": "无法加载智能体对你的仓库所学到的内容。",
+      "loadFailed": "无法加载智能体对你的仓库和项目所学到的内容。",
+      "savedAutomatically": "已自动保存",
       "facts": "事实",
+      "lessons": "经验",
       "origin": "{workItem} 中的 {agent}",
       "fromCommand": "来自 {command}",
       "removeLabel": "移除事实：{text}",
-      "savedAutomatically": "已自动保存",
-      "removeLessonLabel": "移除此经验"
+      "removeLessonLabel": "移除经验：{text}"
     },
     "readOnly": {
       "deployment": "只读。这些规则由你的运营方为所有人设定，每个回答都会遵循。",
