@@ -50,13 +50,15 @@ function LongRequestPage() {
   };
   const noop = () => {};
   return <WorkItemOpenerProvider value={noop}><div className="workspace-mode-panel h-full">
-    <LibraryPage summary={page} opened={page} listed connected onList={noop} onLinkedPage={noop}
+    <LibraryPage summary={page} opened={page} listed connected onLinkedPage={noop}
       onDisplayed={noop} onMarkUnread={noop} markDisabled markError={null} />
   </div></WorkItemOpenerProvider>;
 }
 
-/* The reader boards' finding (E-Reader, R8-Reader), in the dark theme, for
-   the design pairs and the 1440 by 900 checks. */
+/* The reader boards' finding (R8-Reader-Linear-v3), in the dark theme, for
+   the design pairs and the 1440 by 900 checks. It shows as the workspace
+   shows a page, with no list to go back to and so no Library crumb, as the
+   long request's page does. */
 function BoardPage() {
   const page: PageDetail = {
     page_id: 'pg_login', project_id: 'auth', project_name: 'auth', kind: 'findings',
@@ -78,7 +80,7 @@ function BoardPage() {
   };
   const noop = () => {};
   return <WorkItemOpenerProvider value={noop}><div className="workspace-mode-panel h-full">
-    <LibraryPage summary={page} opened={page} listed connected onList={noop} onLinkedPage={noop}
+    <LibraryPage summary={page} opened={page} listed connected onLinkedPage={noop}
       onDisplayed={noop} onMarkUnread={noop} markDisabled markError={null} />
   </div></WorkItemOpenerProvider>;
 }
@@ -111,6 +113,8 @@ function Fixture() {
 const params = new URLSearchParams(location.search);
 /* `?board&light` draws the board's page in the light theme. */
 document.body.dataset.theme = !params.has('light') && (params.has('dark') || params.has('board')) ? 'dark' : 'light';
+/* The app's own skin, which gives the parts the boards' Normal Dark values. */
+document.body.dataset.skin = 'normal';
 /* `?lang=de` draws the page in another language, for the chip's German check. */
 const lang = params.get('lang');
 void (lang ? changeLocale(lang as Parameters<typeof changeLocale>[0]) : Promise.resolve()).then(() => {

@@ -117,7 +117,9 @@ test('the document stays readable below a long original request and the contents
   await expect(last).toBeInViewport({ ratio: (height - 0.5) / height });
   const active = currentEntry(article);
   await expect(active).toHaveText('Check 100');
-  await expect(active).toBeInViewport({ ratio: 0.99 });
+  // The contents list scrolls to a whole pixel too, under a title row whose height is fractional.
+  const entry = await active.evaluate(element => element.getBoundingClientRect().height);
+  await expect(active).toBeInViewport({ ratio: (entry - 0.5) / entry });
 });
 
 test('the active contents label has readable contrast in both stock themes', async ({ page }) => {
@@ -143,64 +145,76 @@ function opacity(locator: Locator) {
 test.describe('the reader at 1440 by 900, as the reader boards draw it', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test('sets the header and the text in one centered 640 px column, with the rail at the right edge', async ({ page }) => {
+  test('sets the title, the pills and the text on the 22 px edge, in a 560 px column beside a 160 px contents list and the 360 px panel, and 640 px without the panel', async ({ page }) => {
     await page.goto('/?long-request&dark');
-    const geometry = await page.evaluate(() => {
-      const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
-      const column = box('.library-reader-column');
-      const reader = box('.library-reader');
-      const rail = box('.library-contents');
+    const measure = () => page.evaluate(() => {
+      const box = (selector: string) => document.querySelector(selector)?.getBoundingClientRect() ?? null;
       const style = getComputedStyle(document.querySelector('.library-contents')!);
       return {
-        column, reader, rail, viewport: document.documentElement.clientWidth,
-        title: box('.library-reader-column h1').left,
-        text: box('.library-reader-column [data-line] ').left,
+        main: box('.library-page__col')!, column: box('.library-reader-column')!, rail: box('.library-contents')!,
+        panel: box('.library-panel'), viewport: document.documentElement.clientWidth,
+        title: box('.library-page-title__name')!.left, pill: box('[role="tab"]')!.left,
+        text: box('.library-reader-column [data-line]')!.left,
         rule: style.borderInlineStartColor, padding: style.padding,
       };
     });
-    expect(geometry.column.width).toBe(640);
-    expect(Math.abs((geometry.column.left - geometry.reader.left) - (geometry.reader.right - geometry.column.right))).toBeLessThanOrEqual(1);
-    expect(geometry.title).toBeCloseTo(geometry.text, 0);
-    expect(geometry.rail.width).toBe(230);
-    expect(geometry.rail.right).toBe(geometry.viewport);
-    expect(geometry.rule).toBe('rgb(30, 42, 68)');
-    expect(geometry.padding).toBe('22px 16px');
+    const open = await measure();
+    for (const left of [open.column.left, open.title, open.pill, open.text]) expect(left - open.main.left).toBe(22);
+    expect(open.column.width).toBe(560);
+    expect(open.rail.width).toBe(160);
+    expect(open.rail.right).toBe(open.panel!.left);
+    expect(open.panel!.width).toBe(360);
+    expect(open.panel!.right).toBe(open.viewport);
+    expect(open.rule).toBe('rgb(30, 42, 68)');
+    expect(open.padding).toBe('22px 12px');
+
+    await page.getByRole('button', { name: 'Right panel' }).click();
+    const closed = await measure();
+    expect(closed.panel).toBeNull();
+    expect(closed.column.left - closed.main.left).toBe(22);
+    expect(closed.text - closed.main.left).toBe(22);
+    expect(closed.column.width).toBe(640);
+    expect(closed.rail.width).toBe(230);
+    expect(closed.rail.right).toBe(closed.viewport);
+    expect(closed.padding).toBe('22px 16px');
   });
 
-  test('draws the page kind in the board\'s outlined chip on its own row between the crumb and the title', async ({ page }) => {
+  test('draws the page kind in the board\'s outlined chip after the title, in the title row, and no byline', async ({ page }) => {
     await page.goto('/?board');
-    const chip = page.locator('.library-kind-chip');
-    await expect(chip).toHaveText('Finding');
+    const chip = page.locator('.library-page-title .factory-kind-chip');
+    await expect(chip.locator('span[aria-hidden="true"]')).toHaveText('Finding');
     const drawn = await chip.evaluate(element => {
       const s = getComputedStyle(element);
-      const box = (el: Element) => el.getBoundingClientRect();
-      const chipBox = box(element);
+      const icon = element.querySelector('svg')!;
+      const chipBox = element.getBoundingClientRect();
+      const title = document.querySelector('.library-page-title h1')!.getBoundingClientRect();
       return {
         height: chipBox.height, padding: s.padding, radius: s.borderRadius, border: s.border,
         fill: s.backgroundColor, size: s.fontSize, color: s.color,
-        belowCrumb: chipBox.top - box(document.querySelector('header nav')!).bottom,
-        aboveTitle: box(document.querySelector('header h1')!).top - chipBox.bottom,
+        icon: icon.getBoundingClientRect().width, iconColor: getComputedStyle(icon).color,
+        afterTitle: chipBox.left - title.right, centers: (chipBox.top + chipBox.bottom - title.top - title.bottom) / 2,
       };
     });
     expect(drawn).toMatchObject({
       height: 22, padding: '0px 8px', radius: '6px', border: '1px solid rgb(42, 57, 87)',
-      fill: 'rgb(11, 19, 34)', size: '12px', color: 'rgb(199, 210, 229)',
+      fill: 'rgba(0, 0, 0, 0)', size: '12px', color: 'rgb(199, 210, 229)', icon: 12, iconColor: 'rgb(138, 151, 174)',
     });
-    expect(drawn.belowCrumb).toBeGreaterThan(0);
-    expect(drawn.aboveTitle).toBeGreaterThan(0);
+    expect(drawn.afterTitle).toBeCloseTo(10, 0);
+    expect(Math.abs(drawn.centers)).toBeLessThanOrEqual(1);
     await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName(/^Login flake/);
-    await expect(page.locator('header h1 + div')).toHaveText('Written by Build on Fix the flaky login test');
+    await expect(page.getByText(/^Written by Build on/)).toHaveCount(0);
   });
 
-  test('draws the byline\'s work item title as a cyan link with no underline until hover or focus', async ({ page }) => {
+  test('draws Properties\' work item link in cyan with no underline until hover or focus', async ({ page }) => {
     await page.goto('/?board');
-    const link = page.locator('header h1 + div').getByRole('button', { name: 'Fix the flaky login test' });
+    const properties = page.getByRole('group', { name: 'Properties' });
+    const link = properties.getByRole('button', { name: 'Fix the flaky login test' });
     const drawn = () => link.evaluate(element => {
       const style = getComputedStyle(element);
       return { color: style.color, line: style.textDecorationLine,
-        byline: getComputedStyle(element.closest('header h1 + div')!).color };
+        label: getComputedStyle(element.closest('dd')!.previousElementSibling!).color };
     });
-    expect(await drawn()).toEqual({ color: 'rgb(103, 232, 249)', line: 'none', byline: 'rgb(138, 151, 174)' });
+    expect(await drawn()).toEqual({ color: 'rgb(103, 232, 249)', line: 'none', label: 'rgb(138, 151, 174)' });
     const screenshot = process.env.LIBRARY_BYLINE_SCREENSHOT;
     if (screenshot) {
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
@@ -215,16 +229,27 @@ test.describe('the reader at 1440 by 900, as the reader boards draw it', () => {
     expect((await drawn()).line).toBe('underline');
   });
 
-  test('draws the byline\'s work item title in the accent color in the light theme', async ({ page }) => {
+  test('draws Properties\' work item link in a readable accent ink in the light theme', async ({ page }) => {
     await page.goto('/?board&light');
-    const link = page.locator('header h1 + div').getByRole('button', { name: 'Fix the flaky login test' });
-    await expect(link).toHaveCSS('color', 'rgb(17, 85, 98)');
+    const link = page.getByRole('group', { name: 'Properties' }).getByRole('button', { name: 'Fix the flaky login test' });
     await expect(link).toHaveCSS('text-decoration-line', 'none');
+    const colors = await link.evaluate(element => ({
+      link: getComputedStyle(element).color, ink: getComputedStyle(document.querySelector('.library-page-title h1')!).color,
+      panel: getComputedStyle(element.closest('.library-panel')!).backgroundColor,
+    }));
+    /* The ink is the accent mixed toward the text, which the browser writes as rgb() or color(srgb …). */
+    const rgb = (value: string): [number, number, number] => {
+      const numbers = value.match(/[\d.]+/g)!.map(Number);
+      const [red, green, blue] = value.startsWith('color(') ? numbers.map(n => Math.round(n * 255)) : numbers;
+      return [red, green, blue];
+    };
+    expect(colors.link).not.toBe(colors.ink);
+    expect(contrastRatio(rgb(colors.link), rgb(colors.panel))).toBeGreaterThanOrEqual(4.5);
   });
 
   test('names the kind in German when the app is in German', async ({ page }) => {
     await page.goto('/?board&lang=de');
-    await expect(page.locator('.library-kind-chip')).toHaveText('Erkenntnis');
+    await expect(page.locator('.library-page-title .factory-kind-chip span[aria-hidden="true"]')).toHaveText('Erkenntnis');
   });
 
   test('draws the contents rail in gray, with the current entry in white at regular weight and a cyan bar', async ({ page }) => {
