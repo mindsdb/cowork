@@ -10,16 +10,35 @@
  * agent's start asks for the mirror. Without it, a screen read answers null,
  * a write goes straight to the pty, and every other call does nothing.
  *
+ * A screen read and the Enter's check below read the mirror only at the end
+ * of a frame. Claude Code 2.1.337 opens each frame it draws with
+ * synchronized output's start (CSI ? 2026 h) and closes it with its end
+ * (CSI ? 2026 l) because the tab's environment tells it to
+ * (launch-env.ts's CLAUDE_CODE_FORCE_SYNC_OUTPUT). On its own it frames
+ * its draws only for a terminal it knows by a variable or by an answer to
+ * XTVERSION, and a tab gives it neither. A frame can come in more than one
+ * chunk: macOS hands the host at most 1024 bytes of a pty's output per
+ * read, and the frame that draws a permission dialog is larger. That frame
+ * draws the dialog from its top rule down over the rows the screen showed,
+ * so between two of its chunks the mirror shows the dialog's first rows
+ * with no question and no choices: over the input box the dialog replaces,
+ * which still reads as the box, or, when Claude Code redraws the whole
+ * screen, with nothing under them yet. A read that comes while a frame is
+ * open waits until the mirror parsed the chunk that closes it. Output that
+ * never opens a frame, as from a launch whose environment holds TMUX, is
+ * read after any chunk.
+ *
  * Cowork's Enter (a write with `enter: true`) goes to the pty only once the
- * mirror has parsed every chunk so far and shows no dialog (claude-screen.ts's
- * dialogShows), since a lone Enter there would answer it. The host refuses it,
- * with nothing written, when the mirror shows one, when the mirror went before
- * the check or goes while it waits, or when the Enter's receipt expires
- * first, at the deadline the launcher gave it. A tab that never had a mirror
- * writes it at once: its screen check held the send before the Enter. The writes that reach the host while the check waits, the user's
- * keys and Cowork's alike, wait behind the Enter in the order they came and
- * go once it was written or refused, so no key passes it; a second Enter
- * among them waits for its own check there.
+ * mirror has parsed every chunk so far, no frame is open, and it shows no
+ * dialog (claude-screen.ts's dialogShows), since a lone Enter there would
+ * answer it. The host refuses it, with nothing written, when the mirror
+ * shows one, when the mirror went before the check or goes while it waits,
+ * or when the Enter's receipt expires first, at the deadline the launcher
+ * gave it. A tab that never had a mirror writes it at once: its screen check
+ * held the send before the Enter. The writes that reach the host while the
+ * check waits, the user's keys and Cowork's alike, wait behind the Enter in
+ * the order they came and go once it was written or refused, so no key
+ * passes it; a second Enter among them waits for its own check there.
  */
 import type { Terminal } from '@xterm/headless';
 
@@ -90,13 +109,28 @@ function readWrite(message: unknown): PtyHostWrite | null {
   };
 }
 
-/* The mirror of `@xterm/headless`, or null when it can't load. A missing
-   mirror only holds tray sends, so it never fails the start. */
-async function screenMirror(cols: number, rows: number): Promise<Terminal | null> {
+/* Synchronized output's mode number (DEC mode 2026), whose start and end
+   open and close a frame of Claude Code's (module header). */
+const SYNCHRONIZED_OUTPUT = 2026;
+
+/* The mirror of `@xterm/headless`, which tells `onFrame` each time a frame
+   opens or closes, or null when it can't load or can't follow frames. A
+   missing mirror only holds tray sends, so it never fails the start. The
+   mirror's own handling of each mode still runs. */
+async function screenMirror(cols: number, rows: number, onFrame: (open: boolean) => void): Promise<Terminal | null> {
+  let mirror: Terminal | null = null;
   try {
     const headless = await import('@xterm/headless');
-    return new headless.Terminal({ ...SCREEN_TERMINAL_OPTIONS, cols, rows });
+    mirror = new headless.Terminal({ ...SCREEN_TERMINAL_OPTIONS, cols, rows });
+    const mark = (open: boolean) => (params: readonly (number | number[])[]) => {
+      if (params.includes(SYNCHRONIZED_OUTPUT)) onFrame(open);
+      return false;
+    };
+    mirror.parser.registerCsiHandler({ prefix: '?', final: 'h' }, mark(true));
+    mirror.parser.registerCsiHandler({ prefix: '?', final: 'l' }, mark(false));
+    return mirror;
   } catch {
+    mirror?.dispose();
     return null;
   }
 }
@@ -127,15 +161,38 @@ export function createPtyHostScreen(deps: PtyHostScreenDeps): PtyHostScreen {
   // answer, which a mirror that goes meanwhile gives at once.
   let afterEnter: PtyHostWrite[] | null = null;
   let enterWaits: ((allowed: boolean) => void) | null = null;
+  // Whether the mirror parsed a frame's start and not yet its end (module
+  // header), and the screen reads and Enter checks that wait for that end.
+  let frameOpen = false;
+  let frameWaits: Array<() => void> = [];
 
   /* Drops a mirror that failed, so every later read answers null, and
-     refuses the Enter that waits for its check. */
+     refuses the Enter that waits for its check. A read that waits for a
+     frame's end answers now, with no screen. */
   function dropMirror(mirror: Terminal, err: unknown): void {
     screen = null;
     mirrorDropped = true;
     mirror.dispose();
     deps.reportError(err, 'screen');
     enterWaits?.(false);
+    endFrameWaits();
+  }
+
+  /* Runs `read` once the mirror parsed every chunk written so far and no
+     frame is open, or answers false when the mirror can't take the write
+     that waits for the chunks. */
+  function atFrameEnd(mirror: Terminal, read: () => void): boolean {
+    return writeMirror('', () => {
+      if (screen === mirror && frameOpen) frameWaits.push(read);
+      else read();
+    });
+  }
+
+  /* Runs the reads that waited for a frame's end. */
+  function endFrameWaits(): void {
+    const waits = frameWaits;
+    frameWaits = [];
+    for (const read of waits) read();
   }
 
   /* Writes to the mirror, which throws once its unparsed input passes its
@@ -199,11 +256,12 @@ export function createPtyHostScreen(deps: PtyHostScreenDeps): PtyHostScreen {
     if (write.kind === 'cowork' && write.data.includes('\r')) restores.enter(Date.now());
   }
 
-  /* Cowork's Enter: written once the mirror parsed every chunk so far and
-     shows no dialog, and refused when it shows one, when it goes first, or
-     when the Enter's receipt expires first. A tab that never had a mirror
-     writes it at once. The writes that came meanwhile go after it, in order,
-     and the next Enter among them waits for its own check. */
+  /* Cowork's Enter: written once the mirror parsed every chunk so far, no
+     frame is open, and it shows no dialog, and refused when it shows one,
+     when it goes first, or when the Enter's receipt expires first. A tab
+     that never had a mirror writes it at once. The writes that came
+     meanwhile go after it, in order, and the next Enter among them waits for
+     its own check. */
   function coworkEnter(enter: PtyHostWrite & { readonly kind: 'cowork' }): void {
     afterEnter = [];
     let answered = false;
@@ -225,7 +283,7 @@ export function createPtyHostScreen(deps: PtyHostScreenDeps): PtyHostScreen {
       return;
     }
     enterWaits = answer;
-    if (!writeMirror('', () => answer(screen === mirror && !dialogShows(snapshotOf(mirror))))) answer(false);
+    if (!atFrameEnd(mirror, () => answer(screen === mirror && !dialogShows(snapshotOf(mirror))))) answer(false);
   }
 
   /* Reads the box once more when a restore that waits for a later read is
@@ -250,17 +308,24 @@ export function createPtyHostScreen(deps: PtyHostScreenDeps): PtyHostScreen {
   return {
     async start(ask, cols, rows) {
       if (ask !== true) return;
-      screen = await screenMirror(cols, rows);
+      screen = await screenMirror(cols, rows, (open) => { frameOpen = open; });
       if (!screen) return;
       readBox = liveBoxReader(screen);
       readRecall = liveRecallReader(screen);
       readQueued = liveQueuedReader(screen);
     },
 
+    /* Once the mirror parsed the chunk, the restore watch reads the box if
+       it was armed when the chunk came, and the reads that wait for a
+       frame's end run if the chunk closed it. */
     output(data) {
       const mirror = screen;
       const at = Date.now();
-      writeMirror(data, mirror && restores.size() > 0 ? () => watchChunk(mirror, at) : undefined);
+      const watching = restores.size() > 0;
+      writeMirror(data, mirror ? () => {
+        if (watching) watchChunk(mirror, at);
+        if (!frameOpen) endFrameWaits();
+      } : undefined);
     },
 
     write(message) {
@@ -282,17 +347,18 @@ export function createPtyHostScreen(deps: PtyHostScreenDeps): PtyHostScreen {
     },
 
     /* Answers once the mirror has parsed every chunk written to it so far,
-       since a write's callback runs after the chunks before it. Without a
-       mirror it answers null, and so it does when the mirror went while the
-       read waited, with `unread` naming why: the mirror dropped after a
-       write it couldn't take, or there never was one. */
+       since a write's callback runs after the chunks before it, and no
+       frame is open. Without a mirror it answers null, and so it does when
+       the mirror went while the read waited, with `unread` naming why: the
+       mirror dropped after a write it couldn't take, or there never was
+       one. */
     read(requestId) {
       const reply = (snapshot: ScreenSnapshot | null) => deps.post({
         type: 'screen', requestId, screen: snapshot,
         unread: snapshot ? null : mirrorDropped ? 'mirror_dropped' : 'no_mirror',
       });
       const mirror = screen;
-      if (!mirror || !writeMirror('', () => reply(screen === mirror ? snapshotOf(mirror) : null))) reply(null);
+      if (!mirror || !atFrameEnd(mirror, () => reply(screen === mirror ? snapshotOf(mirror) : null))) reply(null);
     },
 
     unwatch(id) {

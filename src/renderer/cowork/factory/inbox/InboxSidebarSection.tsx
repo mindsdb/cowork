@@ -23,32 +23,34 @@ import { useLibraryPages } from '../library/useLibraryPages';
 import type { OpenOptions, WorkspaceRoute } from '../workspace/workspaceModel';
 import { agentTone } from './WorkItemAgents';
 import { EnvNotice, type IgnoredEnvLine } from './EnvNotice';
-import { sideBarGroups, SIDE_BAR_GROUPS, type InboxEntry, type SideBarGroup } from './inboxModel';
-import { sideBarTime, type Translate } from './inboxLabels';
+import { sideBarGroups, SIDE_BAR_GROUPS, type EntryStanding, type InboxEntry, type SideBarGroup } from './inboxModel';
+import { sideBarTimePart, type Translate } from './inboxLabels';
 import { InboxLoadLine } from './InboxLoadState';
-import { ProgressLine, showsProgress } from './ProgressLine';
+import { ProgressLine } from './ProgressLine';
+import { PartTime } from '../parts/PartTime';
+import { StateDot, type DotState } from '../parts/StateDot';
 import { useNow } from './useNow';
 import { useHoldHandlers, type FactoryInbox } from './useFactoryInbox';
+
+/* A row's dot: amber while it waits on the user, cyan while an agent runs, dim while idle. A to-do has no agent, so no dot. */
+const ROW_DOTS: Readonly<Record<EntryStanding, DotState | null>> = {
+  needs_you: 'needs_you', in_progress: 'working', idle: 'idle', todos: null, done: 'done', dropped: null, combined: null,
+};
 
 const GROUP_KEYS: Record<SideBarGroup, string> = {
   needs_you: 'groups.needsYou', in_progress: 'groups.inProgress', idle: 'groups.idle', todos: 'groups.todos',
 };
 
-/* The amber dot of a row that waits on the user, named for screen readers. */
-export function WaitingDot() {
-  const { t } = useTranslation('factoryInbox');
-  return <StatusDot tone="warning"><span className="sr-only">{t('row.waitsOnYou')}</span></StatusDot>;
-}
-
 /* The line under a Needs you row's title: the first heading of its oldest
    ask's card (askCardHeading), else the Agents list's line for the prompt
    its longest-waiting agent at one answers in its terminal (InboxEntry.prompt).
-   A row whose agents wait only on asks that count toward other work items
-   shows none. A row in any other group has neither, so it shows none either. */
-function waitLine(entry: InboxEntry, now: number, factory: Translate, agents: Translate, inbox: Translate): ReactNode {
+   A row whose agents wait only on asks that count toward other work items,
+   or on a dialog Cowork can't name, gets none here, and Row says "Waiting in
+   its terminal". A row in any other group has neither, so it gets none either. */
+function waitLine(entry: InboxEntry, now: number, locale: string, factory: Translate, agents: Translate, inbox: Translate): ReactNode {
   const ask = entry.asks.at(0);
   if (ask) return askCardHeading(ask, entry.agents.find(a => a.session_id === ask.session_id), factory);
-  return entry.prompt ? stateLine(agents, inbox, entry.prompt, now) : null;
+  return entry.prompt ? stateLine(agents, inbox, entry.prompt, now, locale) : null;
 }
 
 /* A line's words without their markup, for its tooltip. */
@@ -94,7 +96,7 @@ function ItemViews({ entry, selection, online, onOpen, splitMenu }: {
       {entry.agents.map(agent => {
         const route: WorkspaceRoute = { kind: 'agent', id: agent.session_id };
         const here = selection.agentId === agent.session_id;
-        /* Lowercase, as the row's own "waiting 34 min" reads. */
+        /* Lowercase, since the state follows the agent's name, as in "Build needs you". */
         const state = agent.state ? t('sideBarAgentStates.' + agent.state) : agentsT('groups.' + agent.group);
         return <button key={agent.session_id} type="button" className="factory-sidebar__subrow"
           aria-current={here ? 'page' : undefined} onClick={open(route)} onContextMenu={splitMenu(route)}>
@@ -130,33 +132,34 @@ function Row({ entry, now, selection, online, onOpen, onOpenItem, splitMenu, key
   const { t, i18n } = useTranslation('factoryInbox');
   const { t: factory } = useTranslation('factory');
   const { t: agentWords } = useTranslation('factoryAgents');
-  const time = sideBarTime(t, entry, now, i18n.language);
-  const progress = showsProgress(t, entry);
-  const line = waitLine(entry, now, factory, agentWords, t);
+  const time = sideBarTimePart(t, entry, now, i18n.language);
+  const line = waitLine(entry, now, i18n.language, factory, agentWords, t);
+  /* A wait at a dialog in its terminal that Cowork can't name has no line of its own, so the row says where it waits. */
+  const waitContent = entry.standing !== 'needs_you' ? null : line ?? (entry.asks.length ? null : t('row.inTerminal'));
+  const wait = waitContent ? { content: waitContent, text: nodeText(waitContent) } : null;
   const id = entry.item.id;
   /* The row's own page shows: it is the current page. One of its agents or pages shows: it is the current work item. */
   const current = selection ? (selection.agentId || selection.pageId ? 'true' : 'page') : undefined;
   const route: WorkspaceRoute = { kind: 'workItem', id };
+  const dot = ROW_DOTS[entry.standing];
   return <li data-work-item-id={id} data-needs-you-item={entry.standing === 'needs_you' ? id : undefined}
     tabIndex={keys ? -1 : undefined} onClickCapture={keys ? event => keys.onRowClick(event, id) : undefined}
     className="flex flex-col rounded-sm focus:outline-2 focus:outline-solid focus:outline-accent">
-    <button type="button" className="nav-item factory-sidebar__item h-auto !py-1.5 min-w-0 flex-1 text-left"
+    <button type="button" className="nav-item factory-sidebar__item h-auto !py-1 min-w-0 flex-1 text-left"
       onClick={event => onOpen && opensInOtherPane(event) ? onOpen(route, { otherPane: true }) : onOpenItem()}
       onContextMenu={onOpen ? splitMenu(route) : undefined} aria-current={current}>
-      <span className="flex min-w-0 flex-1 flex-col gap-[5px]">
-        <span className="flex min-w-0 items-center gap-2">
-          {entry.standing === 'needs_you' ? <WaitingDot /> : <span className="w-[7px] shrink-0" />}
+      {/* Two lines, 49px a row with its padding: the title, then the bar, what the row waits for (or its step when nothing waits) and the time. Each line has a set height, so every row matches, and each text cuts with … before the time leaves the row. */}
+      <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
+        <span className="flex h-5 min-w-0 items-center gap-2">
+          {dot ? <StateDot state={dot} label={dot === 'needs_you' ? t('row.waitsOnYou') : undefined} /> : <span className="w-[7px] shrink-0" />}
           <span className="factory-sidebar__item-title min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">{entry.item.title}</span>
         </span>
-        {/* One line, under the title's text and 1 px below it, a step brighter than the progress line. A command in it is monospace in the line's own color. Its tooltip holds the whole line, which an ellipsis may cut. */}
-        {line && <span data-wait-line="" title={nodeText(line)} className="-mt-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap pl-[15px] text-xs leading-[15px] text-ink-2 [&_code]:font-mono [&_code]:font-normal">
-          {line}
-        </span>}
-        {/* A time too long to share the line with the step, such as "waiting in its terminal 5 min", wraps to the next line, right-aligned, so the step keeps its width. */}
-        {(progress || time) && <span className="flex min-w-0 flex-wrap items-center gap-x-2 pl-[15px] text-xs text-ink-3">
-          <ProgressLine entry={entry} wrap />
-          {time && <span className={`shrink-0 whitespace-nowrap text-[11.5px]${progress ? ' ml-auto' : ''}`}>{time}</span>}
-        </span>}
+        <span className="factory-sidebar__item-line flex h-[18px] min-w-0 items-center gap-2 pl-[15px] text-[11.5px] leading-[18px] text-ink-3">
+          <ProgressLine entry={entry} wait={wait} />
+          {time && <span className="ml-auto shrink-0 whitespace-nowrap">
+            {'kind' in time ? <PartTime kind={time.kind} value={time.value} /> : <span className="factory-time">{time.words}</span>}
+          </span>}
+        </span>
       </span>
     </button>
     {selection && onOpen && <ItemViews entry={entry} selection={selection} online={online} onOpen={onOpen} splitMenu={splitMenu} />}

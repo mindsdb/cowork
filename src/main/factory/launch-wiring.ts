@@ -37,23 +37,37 @@ import {
   type LaunchOptions, type LaunchResult, type QuitAskAgent, type QuitAskAgents, type RestoreCard, type ResumeResult, type StartAgainRow,
 } from '../../shared/factory-launch';
 import type { TraySendOutcome } from '../../shared/factory-tray';
+import {
+  readSendQueueAction, readSendTypeRequest, type SendQueueActionOutcome, type SendQueueSnapshot, type SendTypeOutcome,
+} from '../../shared/factory-send-queue';
 import { LAUNCH_CHECK_CODES, type LaunchCheckContext } from '../../shared/factory-launch-checks';
 import type { PermissionReading, PermissionReadRequest } from '../../shared/factory-permission';
 import { IPC } from '../../shared/ipc-channels';
 import type { PtyHostForeground } from '../../shared/user-terminal';
 import { sanitizedParentEnv } from '../agent-env';
 import { appSecretGeneration, appSecretHeader, serverTrust } from '../app-secret';
-import { managedSettingsDir } from '../coding-resume';
+import { anthropicTerminalClient, applyMindsHubEnvironment, MindsHubLaunchError } from '../coding-anthropic';
+import { claudeLoginPinned } from '../coding-managed-login';
+import { getAccessToken } from '../token-store';
+import { desktopIdentityFromToken } from '../jwt';
+import { factoryInferenceIdentityReady } from '../minds-credential';
+import { hostedClaudeConfigDir, importHostedClaudeTranscript, managedSettingsDir, prepareMindsHubConfig } from '../coding-resume';
 import { accountDataRoot } from '../cowork-home';
 import { authHeader } from '../server-auth';
 import { isAlive, processIdentity, signalGroup } from '../server-os';
-import { activeAccountDataRoot, canEditFactoryStore, factoryEditScope, getServerOrigin, isServerRunning, runningServerPort, type FactoryEditScope } from '../server-process';
+import {
+  activeAccountDataRoot, canEditFactoryStore, factoryEditScope, getServerOrigin, isServerRunning, runningFactoryStore, runningServerPort,
+  type FactoryEditScope,
+} from '../server-process';
 import { createFactoryBranch, parseBranchTarget } from './branch';
 import { findClaudeOnPath, readClaudeVersion } from './claude-cli';
 import { readCodexCheckoutTrust, readCodexLaunchConfig } from './codex-config';
 import { writeCodexRules } from './codex-rules';
 import { readCodexHookTrust } from './codex-hook-trust';
 import { GIT_TIMEOUT_MS, includedByCheckout, readGitBlob } from './git-read';
+import { PACKAGED_HOOK_SWITCH } from '../../shared/factory-launch-checks';
+import { reinstallHookShim } from './hook-relay';
+import { factoryRunEnabled } from './run-mode';
 import { installCodexShellHelper, installOtelHeadersHelper } from './hook-shim';
 import { projectLaunchChecks, runLaunchPreflight, type LaunchPreflight, type LaunchPreflightDeps } from './launch-checks';
 import { readScreenSnapshot, type ScreenRead } from './claude-screen';
@@ -61,7 +75,7 @@ import { RESTORE_REPORT_KINDS, type RestoreReportKind } from './restore-watch';
 import { dismissRestoreCard, previousUnexpectedClose, readRestoreCard, saveRestoreCard } from './close-marker';
 import { createLaunchClient, sidecarTakesCodexHome, type LaunchClient, type RestorableTabsResult, type SidecarTarget } from './launch-client';
 import { buildTabEnv } from './launch-env';
-import { createFactoryLauncher, type FactoryLauncher, type LauncherEvent, type LaunchRecovery, type PtyHost, type PtyHostMessage, type PtyHostRequest, type PtyStartRequest } from './launcher';
+import { createFactoryLauncher, TYPING_CLOCK, type FactoryLauncher, type LauncherEvent, type LaunchRecovery, type PtyHost, type PtyHostMessage, type PtyHostRequest, type PtyStartRequest } from './launcher';
 import { readFactoryMemory } from './memory-reading';
 import { readClaudeEditorMode } from './editor-mode';
 import { claudeConfigLocations, readClaudePermissionKeys } from './permission-keys';
@@ -76,8 +90,9 @@ import { coworkMcpPath, mintCapabilityTokens, rewriteSessionFolder, writeSession
 import { readTelemetryChoice, TELEMETRY_WHEN_UNREADABLE } from './telemetry-choice';
 import { lastPermissionMode } from './transcript-mode';
 import { factoryAgentEnv, readLoginShellEnv } from './login-shell-env';
-import type { TerminalWriteReceipt, TypingClock } from './terminal-typing';
-import { createTraySender, readTraySendRequest, type TraySender } from './tray-send';
+import type { TerminalWriteReceipt } from './terminal-typing';
+import { createTrayTyping, createTypingTurns, readTraySendRequest, type TraySender } from './tray-send';
+import { createSendQueue, createSendQueueSidecar, newReleaseAttemptId, newSendRecordId, type SendQueue, type SendQueueClock } from './send-queue';
 import { factoryQuitting, postToSidecar, prepareFactoryWorktrees, releaseFactoryWorktrees, restoreFactoryWorktrees } from './worktrees';
 import { createSideloadDelivery, runClaude, trackedSkillFolders } from './worktree-sideload';
 
@@ -86,6 +101,25 @@ export function launchSidecarTarget(): SidecarTarget | null {
   const generation = appSecretGeneration();
   const scope = factoryEditScope();
   if (!scope || !canEditFactoryStore(scope) || serverTrust() !== 'protected' || !isServerRunning() || generation === null) return null;
+  return { origin: getServerOrigin(), headers: { ...authHeader(), ...appSecretHeader() }, generation };
+}
+
+/* The sidecar this app started and handed its app secret, while it serves
+   the store a launcher scope (factoryLauncherScope) names, whatever the
+   account record names now, or null. A drain at a sign-out or a switch runs
+   after the record names the next account, and reaches the store its items
+   belong to through it. */
+export function storeSidecarTarget(scope: string | null): SidecarTarget | null {
+  const generation = appSecretGeneration();
+  const running = runningFactoryStore();
+  if (scope === null || !running || serverTrust() !== 'protected' || generation === null) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(scope);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(parsed) || parsed[0] !== running.owner || parsed[2] !== running.storeRoot) return null;
   return { origin: getServerOrigin(), headers: { ...authHeader(), ...appSecretHeader() }, generation };
 }
 
@@ -161,7 +195,17 @@ const claudeVersions = createClaudeVersionCache(readTabClaudeVersion);
    holds only the line's reading, never the user's rules. */
 export async function readAskPermission(request: PermissionReadRequest): Promise<PermissionReading | null> {
   if (!hostedAgentsRun(process.platform, process.arch)) return null;
-  const env = buildTabEnv(await readLoginShellEnv()).env;
+  let env = buildTabEnv(await readLoginShellEnv()).env;
+  if (request.launchMode === 'mindshub') {
+    const home = activeAccountDataRoot();
+    try {
+      const dir = home && hostedClaudeConfigDir(home, request.projectId);
+      if (!dir) return null;
+      env = { ...env, CLAUDE_CONFIG_DIR: dir };
+    } catch {
+      return null;
+    }
+  }
   return readPermissionReading(request, {
     env, homeDir: homedir(), managedDir: managedSettingsDir(), mainCheckoutRoot, readGitBlob,
     claudeVersion: (tabEnv) => claudeVersions.get(tabEnv),
@@ -375,7 +419,7 @@ export function forkFactoryPtyHost(): PtyHost {
       unsent: false,
     }),
     /* The host answers with the mirror's rows once it has parsed every chunk
-       it got so far, or null with why. No answer within
+       it got so far and no frame is open, or null with why. No answer within
        SCREEN_READ_TIMEOUT_MS reads as a timeout, a host that is gone or
        took no question as gone, and an answer it can't read as no mirror;
        each holds the send. */
@@ -412,9 +456,10 @@ function preflight(
   return runLaunchPreflight({
     coworkHome: accountHome, repairMcpShim, sideload,
     sidecarHealthy: () => launchSidecarTarget() !== null,
-    /* A packaged build doesn't install cowork-hook yet (server-process.ts
-       installs it only from a checkout), so the preflight only reports it. */
-    reinstallHookShim: app.isPackaged ? () => {} : undefined,
+    reinstallHookShim: (home) => {
+      if (app.isPackaged && !factoryRunEnabled()) return;
+      reinstallHookShim(home, app.isPackaged ? PACKAGED_HOOK_SWITCH : undefined);
+    },
   }, harness, context).then((result) => rememberPreflight(claudeVersions, harness, result));
 }
 
@@ -690,6 +735,7 @@ export function createAppFactoryLauncher(
   mainWindow: () => BrowserWindow | null, claudeProcessesChanged?: () => void, client: LaunchClient = appLaunchClient(),
 ): FactoryLauncher {
   const currentScope = factoryScopeKey;
+  const hosted = anthropicTerminalClient(runningServerPort, () => launchSidecarTarget()?.headers ?? {}, () => desktopIdentityFromToken(getAccessToken()));
   /* The sidecar's sideload answer for a project, while the store `scope` names is the current one. */
   const sideloadFor = (scope: string | null) => async (projectId: string) =>
     (scope !== null && currentScope() === scope ? client.sideload(projectId) : null);
@@ -707,7 +753,7 @@ export function createAppFactoryLauncher(
       checkoutTrust: (env, roots) => readCodexCheckoutTrust(env, homedir(), roots),
       hookTrust: (request) => readCodexHookTrust(request),
       installHeadersHelper: installOtelHeadersHelper,
-      installShellHelper: (accountHome) => installCodexShellHelper(accountHome),
+      installShellHelper: (accountHome) => installCodexShellHelper(accountHome, process.execPath, app.isPackaged && factoryRunEnabled() ? PACKAGED_HOOK_SWITCH : undefined),
       writeRules: writeCodexRules,
     },
     projectChecks: (context) => projectLaunchChecks({ sideload: sideloadFor(currentScope()) }, context),
@@ -751,6 +797,27 @@ export function createAppFactoryLauncher(
       harnessSessionId, configDir: claudeConfigLocations(env, homedir()).configDir,
     }),
     mintTokens: () => mintCapabilityTokens(),
+    importHostedTranscript: async ({ projectId, cwd, harnessSessionId, env, stopped }) => {
+      const home = activeAccountDataRoot();
+      try {
+        if (!home) throw new Error();
+        await importHostedClaudeTranscript(home, projectId, cwd, harnessSessionId, claudeConfigLocations(env, homedir()).configDir, stopped);
+      } catch {
+        throw new MindsHubLaunchError('The saved Claude Code conversation could not be opened on your sign-in.');
+      }
+    },
+    inferenceIdentityReady: factoryInferenceIdentityReady,
+    prepareHostedClaude: async ({ sessionId, projectId, cwd, env }) => {
+      const home = activeAccountDataRoot();
+      if (!home || !projectId) throw new MindsHubLaunchError('The project is unavailable.');
+      const proxyPort = hosted.proxyPort();
+      if (await claudeLoginPinned({ projectDir: cwd, proxyPort })) throw new MindsHubLaunchError('Claude Code settings require a specific sign-in or provider.');
+      const configDir = await prepareMindsHubConfig(home, projectId, cwd, claudeConfigLocations(env, homedir()).configDir, proxyPort);
+      const lease = await hosted.mint(sessionId, sessionId, proxyPort);
+      const hostedEnv = { ...env };
+      applyMindsHubEnvironment(hostedEnv, lease, configDir, true);
+      return { lease, env: hostedEnv };
+    },
     newUuid: randomUUID,
     forkPtyHost: forkFactoryPtyHost,
     /* The group only, unlike signalGroup: a freeze that reached claude but
@@ -770,6 +837,7 @@ export function createAppFactoryLauncher(
     }),
     quitting: factoryQuitting,
     emit: emitTo(mainWindow),
+    agentEnded: (sessionId, resumable) => { void sendQueue?.agentEnded(sessionId, resumable); },
     claudeProcessesChanged,
   });
 }
@@ -940,6 +1008,11 @@ export function registerFactoryLaunchHandlers(
     return stops?.stopNow(sessionId, force, interruptPending) ?? false;
   });
   ipcMain.handle(IPC.FACTORY_STOP_ALL_NOW, (event) => trusted(event) && (stops?.stopAllNow() ?? false));
+  ipcMain.handle(IPC.FACTORY_STOP, (event, sessionId: unknown) => {
+    if (!trusted(event) || !validStopSessionId(sessionId)) return false;
+    return stops?.stop(sessionId) ?? false;
+  });
+  ipcMain.handle(IPC.FACTORY_STOP_ALL, (event) => trusted(event) && (stops?.stopAll() ?? false));
   ipcMain.handle(IPC.FACTORY_AGENTS, (event) => (trusted(event) ? launcher.agents() : []));
   ipcMain.handle(IPC.FACTORY_END_AGENT, (event, sessionId: unknown, askIds: unknown): Promise<EndAgentResult> | EndAgentResult => {
     if (!trusted(event)) return { ok: false, reason: 'failed' };
@@ -965,10 +1038,18 @@ export function registerFactoryLaunchHandlers(
      newest launch, only when main read the exit as one that offers Resume
      (HostedAgentInfo.resumable). End agent, a clean exit 0 and a stop Cowork
      asked for are refused here, and the sidecar refuses one End ruled out. */
-  ipcMain.handle(IPC.FACTORY_RESUME_AGENT, async (event, sessionId: unknown): Promise<ResumeResult> => {
+  ipcMain.handle(IPC.FACTORY_MINDSHUB_NOTICES, (event) => trusted(event) ? launcher.mindsHubNotices() : []);
+  ipcMain.handle(IPC.FACTORY_RESUME_AGENT, async (event, sessionId: unknown, mode?: unknown): Promise<ResumeResult> => {
     const notMain: ResumeResult = { ok: false, reason: 'not_main_frame' };
     if (!trusted(event)) return notMain;
     if (typeof sessionId !== 'string' || !SESSION_ID_PATTERN.test(sessionId)) return { ok: false, reason: 'not_found' };
+    if (mode !== undefined) {
+      if (mode !== 'mindshub' && mode !== 'own_login') return { ok: false, reason: 'not_resumable' };
+      const window = mainWindow()!;
+      const origin = documents.get(window);
+      const result = await launcher.resumeMindsHub(sessionId, mode);
+      return trusted(event) && documents.get(window) === origin ? result : notMain;
+    }
     const agent = launcher.agents().find((entry) => entry.sessionId === sessionId);
     if (!agent || agent.launchSeq === undefined) return { ok: false, reason: 'not_found' };
     if (agent.running) return { ok: false, reason: 'running' };
@@ -1034,9 +1115,64 @@ export function registerFactoryTrayHandler(send: TraySender, mainWindow: () => B
   });
 }
 
-const TYPING_CLOCK: TypingClock = {
+/* The window's send queue calls (send-queue.ts): its text send, its
+   action on a queued item and its snapshot read. Only the main window's top
+   frame, on a document that still matches the running store, may ask: any
+   other caller gets `not_main_frame` and an empty snapshot, and types
+   nothing. A request that doesn't read answers `unavailable`. These are the
+   only way to start a text send: no sidecar route, stream event or preview
+   frame reaches the queue's type. */
+export function registerFactorySendQueueHandlers(
+  queue: Pick<SendQueue, 'type' | 'act' | 'snapshot'>, mainWindow: () => BrowserWindow | null, canAccess = documentCanAccess,
+): void {
+  const trusted = trustedCaller(mainWindow, canAccess);
+  const notMainFrame = { kind: 'failed', failure: 'not_main_frame' } as const;
+  const unavailable = { kind: 'failed', failure: 'unavailable' } as const;
+  ipcMain.handle(IPC.FACTORY_SEND_TYPE, async (event, request: unknown): Promise<SendTypeOutcome> => {
+    if (!trusted(event)) return notMainFrame;
+    const read = readSendTypeRequest(request);
+    if (!read) return unavailable;
+    const window = mainWindow()!;
+    const origin = documents.get(window);
+    const outcome = await queue.type(read);
+    return trusted(event) && documents.get(window) === origin ? outcome : notMainFrame;
+  });
+  ipcMain.handle(IPC.FACTORY_SEND_QUEUE_ACT, async (event, action: unknown): Promise<SendQueueActionOutcome> => {
+    if (!trusted(event)) return notMainFrame;
+    const read = readSendQueueAction(action);
+    if (!read) return unavailable;
+    const window = mainWindow()!;
+    const origin = documents.get(window);
+    const outcome = await queue.act(read);
+    return trusted(event) && documents.get(window) === origin ? outcome : notMainFrame;
+  });
+  ipcMain.handle(IPC.FACTORY_SEND_QUEUE_SNAPSHOT, (event): SendQueueSnapshot => (
+    trusted(event) ? queue.snapshot() : { queues: [], returned: [] }
+  ));
+}
+
+/* The send queue's snapshot, pushed to the main window while its document
+   belongs to the current store. */
+export function pushSendQueue(mainWindow: () => BrowserWindow | null, canAccess = documentCanAccess): (snapshot: SendQueueSnapshot) => void {
+  return (snapshot) => {
+    const window = mainWindow();
+    if (!window || window.isDestroyed() || !canAccess(window)) return;
+    try {
+      window.webContents.send(IPC.FACTORY_SEND_QUEUE_CHANGED, snapshot);
+    } catch (error) {
+      diagnostic('main.factory.send-queue', 'WARNING', 'factory_send_queue_push_failed', error);
+    }
+  };
+}
+
+const SEND_QUEUE_CLOCK: SendQueueClock = {
   now: () => performance.now(),
-  sleep: (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }),
+  after: (ms, run) => {
+    const timer = setTimeout(run, ms);
+    timer.unref();
+    return () => { clearTimeout(timer); };
+  },
+  wall: () => new Date(),
 };
 
 let launcher: FactoryLauncher | null = null;
@@ -1044,6 +1180,7 @@ let launchClient: LaunchClient | null = null;
 let restore: FactoryRestore | undefined;
 let agentStops: AgentStops | undefined;
 let agentList: AgentList | undefined;
+let sendQueue: SendQueue | undefined;
 
 /* The protected sidecar, for the store whose document the main window shows.
    The connection stops being current when the window, its document, the store
@@ -1092,21 +1229,47 @@ export function registerFactoryLaunchIpc(mainWindow: () => BrowserWindow | null)
   }
   const currentLauncher = launcher;
   restore ??= createAppFactoryRestore(currentLauncher, launchClient, mainWindow);
+  /* Tray sends and the stops' wrap-ups type into a terminal one at a time. */
+  const typingTurns = createTypingTurns();
   const wired = wireAgentList(launcher, {
     run: runClaudeAgents,
     connect: () => connectFactorySidecar(mainWindow),
     fetch: (url, init) => fetch(url, init),
+    typingTurns,
   });
   agentList = wired.list;
   agentStops = wired.stops;
   registerFactoryLaunchHandlers(launcher, mainWindow, documentCanAccess, wired.stops);
-  registerFactoryTrayHandler(createTraySender({
+  const typing = createTrayTyping({
     fetch: (url, init) => fetch(url, init),
     sidecar: launchSidecarTarget,
     terminal: (sessionId) => currentLauncher.typingTerminal(sessionId),
-    readAgent: (sessionId) => wired.list.read(sessionId, true),
+    readAgent: (sessionId, fresh) => wired.list.read(sessionId, fresh),
+    typingTurns,
     clock: TYPING_CLOCK,
-  }), mainWindow);
+    queue: {
+      waiting: (sessionId) => queue.waiting(sessionId),
+      fence: () => queue.fence(),
+      join: (send, fence) => { queue.join(send, fence); },
+    },
+    quitting: factoryQuitting,
+  });
+  const queue = createSendQueue({
+    sidecar: createSendQueueSidecar({ fetch: (url, init) => fetch(url, init), sidecar: launchSidecarTarget }),
+    storeSidecar: (scope) => createSendQueueSidecar({ fetch: (url, init) => fetch(url, init), sidecar: () => storeSidecarTarget(scope) }),
+    typing,
+    terminal: (sessionId) => currentLauncher.typingTerminal(sessionId),
+    resumable: (sessionId) => currentLauncher.agents().some((agent) => agent.sessionId === sessionId && agent.resumable === true),
+    readAgent: (sessionId, fresh) => wired.list.read(sessionId, fresh),
+    clock: SEND_QUEUE_CLOCK,
+    scope: factoryScopeKey,
+    newRecordId: newSendRecordId,
+    newAttemptId: newReleaseAttemptId,
+    push: pushSendQueue(mainWindow),
+  });
+  sendQueue = queue;
+  registerFactoryTrayHandler(typing.send, mainWindow);
+  registerFactorySendQueueHandlers(queue, mainWindow);
 }
 
 /* The newest agent-list read of a Claude Code agent this app launched, or
@@ -1119,18 +1282,29 @@ export function readClaudeAgent(sessionId: string, fresh = false): Promise<Claud
 /* The server-started hook's first step: the sidecar keeps its token registry
    in memory, and the running agents' hooks answer 401 until their tokens
    are back. */
+export async function revokeFactoryInferenceAccess(): Promise<void> {
+  await launcher?.revokeInferenceAccess();
+}
+
 export async function reregisterFactoryAgentTokens(): Promise<void> {
-  await launcher?.reregisterTokens();
+  await launcher?.reregisterTokens(true);
+}
+
+export async function reregisterFactoryInference(): Promise<void> {
+  await launcher?.reregisterInference();
 }
 
 /* The server-started hook's step after the credential hand-off, which boot
    waits on and so waits on nothing here: the restore brings back the agents
-   a quit, a crash or a sign-out stopped, and the agent list posts to the new
-   sidecar at once rather than at its next tick. The hook waits for neither:
+   a quit, a crash or a sign-out stopped, the agent list posts to the new
+   sidecar at once rather than at its next tick, and the send queue returns
+   the sends a quit, a crash or a switch left queued, at the first ready of
+   each store in this app run (send-queue.ts's startRead). The hook waits for none of them:
    run() and kick() log their own failures and never reject. */
 export async function restoreFactoryAgents(): Promise<void> {
   void restore?.run();
   void agentList?.kick();
+  void sendQueue?.startRead().catch(() => diagnostic('main.factory.send-queue', 'WARNING', 'factory_send_queue_start_read_failed'));
   await agentStops?.ready();
 }
 
@@ -1150,6 +1324,9 @@ export function forgetOwnersExitedFactoryTerminals(owner: string): void {
 
 /* The main window's closed hook. */
 export async function stopFactoryAgents(): Promise<void> {
+  /* A quit types nothing more and reports nothing: the sidecar's quit
+     receipt returns each queued tray send. */
+  sendQueue?.stop();
   agentStops?.clear();
   agentList?.stop();
   await launcher?.stopAll();
@@ -1159,13 +1336,21 @@ export async function stopFactoryAgents(): Promise<void> {
    agent stops as a quit stops it and keeps its row, so the account's next
    start brings it back. */
 export async function stopFactoryAgentsKeepingRows(): Promise<void> {
+  /* Each queue drains first, while the sidecar still serves the account
+     whose sends they are: the drain reaches that store through the running
+     sidecar, even when the account record already names the next account. */
+  await sendQueue?.drainForSwitch();
   await launcher?.stopAll({ keepRows: true });
 }
 
 /* The organization switch's step when the switch fails after its agents
    stopped: the sidecar kept running, so a new restore pass brings them back.
-   It leaves alone every agent still running, and never rejects. */
+   It leaves alone every agent still running, and never rejects. The drain
+   before the stop left each queued text's words to its store's next start
+   read, which no sidecar ready runs now, so the send queue runs it here and
+   the words come back to their box in this run. */
 export function restoreFactoryAgentsAgain(): Promise<void> {
+  void sendQueue?.startRead().catch(() => diagnostic('main.factory.send-queue', 'WARNING', 'factory_send_queue_start_read_failed'));
   return restore?.again() ?? Promise.resolve();
 }
 

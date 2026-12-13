@@ -6,7 +6,6 @@ interface AntonTronAPI {
   codeModeAvailable?: boolean;
   /** The user's home folder, or null on a shell that doesn't pass it. */
   homeDir?: string | null;
-  getMindsHubGrant?: () => Promise<import('./platform/host').MindsHubGrant>;
   getCodingTerminalMode?: (taskId: string) => Promise<import('./platform/host').CodingTerminalMode | null>;
   /** True on shells whose main process guards the document preview frame. */
   supportsDocumentPreview?: boolean;
@@ -38,6 +37,8 @@ interface AntonTronAPI {
   factoryLaunch?: import('../shared/factory-launch').FactoryLaunchBridge;
   /** A Library tray send; absent on older shells. */
   factoryTray?: import('../shared/factory-tray').FactoryTrayBridge;
+  /** The send queue: text sends to a hosted tab and the actions on queued items; absent on older shells. */
+  factorySendQueue?: import('../shared/factory-send-queue').FactorySendQueueBridge;
   /** The user's own terminal tabs; null off Apple silicon, absent on older shells. */
   userTerminal?: import('../shared/user-terminal').UserTerminalBridge | null;
   checkConfigured: () => Promise<{ configured: boolean; provider: string }>;

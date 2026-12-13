@@ -7,6 +7,7 @@
 import { formatList } from '../../../lib/i18n';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { catalogModelName, modelName } from '../agent/agentPage';
+import type { PartTimeKind } from '../parts/PartTime';
 import type { InboxAgent, InboxEntry } from './inboxModel';
 import type { ProgressSegment } from './progress';
 
@@ -33,13 +34,16 @@ export function hoursAndMinutes(t: Translate, seconds: number): string {
   return minutes % 60 === 0 ? t('time.hours', { count: hours }) : t('time.hoursMinutes', { hours, minutes: minutes % 60 });
 }
 
+/* The clock time alone, on the user's clock: "9:41 PM". */
+export function clockTime(at: string, locale: string): string {
+  return new Date(at).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
+}
+
 /* The time today, the weekday within the past week, else the date. */
 export function dayLabel(at: string, now: number, locale: string): string {
   const when = new Date(at);
   const today = new Date(now);
-  if (when.toDateString() === today.toDateString()) {
-    return when.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
-  }
+  if (when.toDateString() === today.toDateString()) return clockTime(at, locale);
   if (now - when.getTime() < 6 * DAY) return when.toLocaleDateString(locale, { weekday: 'short' });
   return when.toLocaleDateString(locale, { month: 'short', day: 'numeric' });
 }
@@ -95,15 +99,31 @@ export function barLabel(t: Translate, segments: readonly ProgressSegment[]): st
   return formatList(segments.map(segment => t('progress.segment.' + segment.state, { agent: t('agents.' + segment.agent) })));
 }
 
-/* The side bar row's time: "waiting 2 min" on an open ask, "waiting in its
-   terminal 3 min" on a wait in a terminal with no open ask, "running 31
-   min", "Idle since Mon" or "added Mon". */
+/* A work item's time in words, as its page shows it: "waiting 2 min" on an
+   open ask, "waiting in its terminal 3 min" on a wait in a terminal with no
+   open ask, "running 31 min", "Idle since Mon" or "added Mon". The side bar
+   row draws its time with sideBarTimePart instead. */
 export function sideBarTime(t: Translate, entry: InboxEntry, now: number, locale: string): string | null {
   switch (entry.standing) {
     case 'needs_you': return t(entry.asks.length ? 'row.waiting' : 'row.waitingInTerminal', { time: duration(t, entry.since, now) });
     case 'in_progress': return t('row.running', { time: duration(t, entry.since, now) });
     case 'idle': return t('row.idleSince', { day: dayLabel(entry.since, now, locale) });
     case 'todos': return t('row.added', { day: dayLabel(entry.since, now, locale) });
+    default: return null;
+  }
+}
+
+/** A side bar row's time: a part's kind and value, or, for a to-do, which no part's kind fits, its words. */
+export type SideBarTime = { kind: PartTimeKind; value: string } | { words: string };
+
+/* The side bar row's time as PartTime draws it: "4 h" waiting, a wait in a
+   terminal included, "12 min" running, "Mon" idle. A to-do keeps "added Mon". */
+export function sideBarTimePart(t: Translate, entry: InboxEntry, now: number, locale: string): SideBarTime | null {
+  switch (entry.standing) {
+    case 'needs_you': return { kind: 'waiting', value: duration(t, entry.since, now) };
+    case 'in_progress': return { kind: 'running', value: duration(t, entry.since, now) };
+    case 'idle': return { kind: 'idle', value: dayLabel(entry.since, now, locale) };
+    case 'todos': return { words: t('row.added', { day: dayLabel(entry.since, now, locale) }) };
     default: return null;
   }
 }
@@ -163,7 +183,7 @@ export function pickParts({ harness, model, harnessName, effortName }: AgentPick
 
 /* "Build · Claude Code · Opus 5.5 · High · Working". The harness and the
    effort use the names Factory health and the model picker show; the model
-   reads as the Agents row names it. An Anton agent's line reads "answer-2 ·
+   reads as the Agents row names it. An Anton agent's line reads "answer-3f9a1c2e ·
    Anton · Sonnet 5.5 · Idle" (pickParts). */
 export function agentLine(t: Translate, agent: InboxAgent, models: readonly ModelPickerSource[] | undefined): string {
   const harness = agent.harness ? t('health.harness.' + agent.harness, { ns: 'factory', defaultValue: agent.harness }) : null;

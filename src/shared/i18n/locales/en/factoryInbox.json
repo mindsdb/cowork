@@ -94,7 +94,8 @@
     "added": "added {day}",
     "due": "Due {date}",
     "dueToday": "today",
-    "waitingInTerminal": "waiting in its terminal {time}"
+    "waitingInTerminal": "waiting in its terminal {time}",
+    "inTerminal": "Waiting in its terminal"
   },
   "state": {
     "needsYouFor": "Needs you · {time}",
@@ -149,7 +150,7 @@
     "title": "Work item title"
   },
   "fields": {
-    "number": "Number",
+    "id": "ID",
     "kind": "Kind",
     "workItem": "Work item",
     "todo": "To-do",
@@ -290,7 +291,8 @@
       "running": "{agent} running",
       "idle": "{agent} idle",
       "next": "{agent} next"
-    }
+    },
+    "barWithStep": "{step}. {states}"
   },
   "rules": {
     "filter": "Rules",
@@ -346,11 +348,22 @@
       "lessons": "lessons",
       "profile": "profile"
     },
+    "standardTitle": {
+      "coding": "Your coding standards changed outside Cowork",
+      "writing": "Your writing register changed outside Cowork",
+      "review": "Your review rules changed outside Cowork"
+    },
+    "standard": {
+      "coding": "coding standards",
+      "writing": "writing register",
+      "review": "review rules"
+    },
     "writer": "A program on this Mac",
     "message": {
       "project": "{writer} {attribution, select, suspected {may have edited} other {edited}} this project’s {slot} {time}. Keep the change, or go back to your last version.",
       "global": "{writer} {attribution, select, suspected {may have edited} other {edited}} your global {slot} {time}. Keep the change, or go back to your last version.",
-      "managed": "{writer} {attribution, select, suspected {may have edited} other {edited}} the managed {slot} {time}. Keep the change to record it in Cowork."
+      "managed": "{writer} {attribution, select, suspected {may have edited} other {edited}} the managed {slot} {time}. Keep the change to record it in Cowork.",
+      "standards": "{writer} {attribution, select, suspected {may have edited} other {edited}} your {slot} {time}. Keep the change, or go back to your last version."
     },
     "see": "See the change",
     "hide": "Hide the change",

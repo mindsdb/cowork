@@ -94,7 +94,8 @@
     "added": "ajouté {day}",
     "due": "Échéance {date}",
     "dueToday": "aujourd’hui",
-    "waitingInTerminal": "attend dans son terminal depuis {time}"
+    "waitingInTerminal": "attend dans son terminal depuis {time}",
+    "inTerminal": "Attend dans son terminal"
   },
   "state": {
     "needsYouFor": "A besoin de vous · {time}",
@@ -149,7 +150,7 @@
     "title": "Titre de l’élément de travail"
   },
   "fields": {
-    "number": "Numéro",
+    "id": "ID",
     "kind": "Type",
     "workItem": "Élément de travail",
     "todo": "À faire",
@@ -290,7 +291,8 @@
       "running": "{agent} en cours",
       "idle": "{agent} inactif",
       "next": "{agent} ensuite"
-    }
+    },
+    "barWithStep": "{step}. {states}"
   },
   "rules": {
     "filter": "Règles",
@@ -346,11 +348,22 @@
       "lessons": "leçons",
       "profile": "profil"
     },
+    "standardTitle": {
+      "coding": "Vos normes de code ont changé en dehors de Cowork",
+      "writing": "Votre registre d’écriture a changé en dehors de Cowork",
+      "review": "Vos règles de revue ont changé en dehors de Cowork"
+    },
+    "standard": {
+      "coding": "normes de code",
+      "writing": "registre d’écriture",
+      "review": "règles de revue"
+    },
     "writer": "Un programme sur ce Mac",
     "message": {
       "project": "{writer} {attribution, select, suspected {a peut-être modifié} other {a modifié}} le fichier « {slot} » de ce projet {time}. Conservez la modification ou restaurez votre dernière version.",
       "global": "{writer} {attribution, select, suspected {a peut-être modifié} other {a modifié}} votre fichier global « {slot} » {time}. Conservez la modification ou restaurez votre dernière version.",
-      "managed": "{writer} {attribution, select, suspected {a peut-être modifié} other {a modifié}} le fichier géré « {slot} » {time}. Conservez la modification pour l’enregistrer dans Cowork."
+      "managed": "{writer} {attribution, select, suspected {a peut-être modifié} other {a modifié}} le fichier géré « {slot} » {time}. Conservez la modification pour l’enregistrer dans Cowork.",
+      "standards": "{writer} {attribution, select, suspected {a peut-être modifié} other {a modifié}} votre fichier « {slot} » {time}. Conservez la modification ou restaurez votre dernière version."
     },
     "see": "Voir la modification",
     "hide": "Masquer la modification",

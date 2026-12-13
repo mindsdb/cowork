@@ -43,6 +43,7 @@ import {
   type PluginSkill,
 } from '../../shared/factory-contract';
 import type { TokenHashes } from './launch-client';
+import type { SessionSettings } from './session-settings';
 
 /* The plugin name Claude Code shows for the session's plugin/ folder. */
 export const COWORK_PLUGIN_NAME = 'cowork-factory';
@@ -177,9 +178,11 @@ export function buildPluginManifest(): PluginManifest {
 }
 
 /* Everything the folder holds, built before anything is written. settings
-   is settings.json's object (session-settings.ts). */
+   is settings.json's object: buildSessionSettings's for a Claude Code agent
+   (session-settings.ts), and an empty one for a Codex tab, which reads none
+   of it. */
 export interface SessionFolderContents {
-  readonly settings: object;
+  readonly settings: SessionSettings | Record<string, never>;
   readonly mcpConfig: McpConfigFile;
   readonly pluginManifest: PluginManifest;
   readonly memoryMd: string;

@@ -52,7 +52,9 @@
     "actions": "에이전트 작업",
     "tabLater": "Factory에 탭이 추가되면 이 에이전트는 에이전트 탭에서 열립니다.",
     "deleteRecords": "기록 삭제…",
-    "deleteRecordsOnceStopped": "기록 삭제…(중지된 후)"
+    "deleteRecordsOnceStopped": "기록 삭제…(중지된 후)",
+    "stop": "중지",
+    "stopHint": "현재 진행 상황을 메모로 남긴 후 중지합니다. 언제든지 다시 시작할 수 있습니다."
   },
   "time": {
     "waiting": "{time} 대기 중",
@@ -161,5 +163,12 @@
     "claude_code": "Claude Code",
     "codex_engine": "Codex",
     "codex_tab": "Codex · 내 계정"
+  },
+  "stopAll": {
+    "action": "모두 중지",
+    "title": "모든 에이전트를 중지할까요?",
+    "body": "각 에이전트가 현재 진행 상황을 메모로 남긴 후 중지하고, 코디네이터도 중지합니다. 에이전트를 다시 시작하면 코디네이터가 먼저 돌아옵니다.",
+    "stopNowCaption": "메모 없이 모든 에이전트를 바로 중지합니다.",
+    "failed": "Cowork에서 에이전트를 중지하지 못했습니다. 다시 시도하세요."
   }
 }

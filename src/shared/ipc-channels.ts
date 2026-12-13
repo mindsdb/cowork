@@ -84,6 +84,9 @@ export const IPC = {
   FACTORY_END_AGENT: 'factory:end-agent',
   FACTORY_STOP_NOW: 'factory:stop-now',
   FACTORY_STOP_ALL_NOW: 'factory:stop-all-now',
+  /* Stop, which lets the running turn end and has the agent write its resume card. */
+  FACTORY_STOP: 'factory:stop',
+  FACTORY_STOP_ALL: 'factory:stop-all',
   FACTORY_WORKSPACE_CAPTURE_CLOSE: 'factory:workspace-capture-close',
   FACTORY_WORKSPACE_CLOSE_PANE: 'factory:workspace-close-pane',
   FACTORY_WORKSPACE_READ: 'factory:workspace-read',
@@ -96,6 +99,13 @@ export const IPC = {
   FACTORY_TERMINAL_EXIT: 'factory:terminal-exit',
   FACTORY_AGENT_OPENED: 'factory:agent-opened',
   FACTORY_TRAY_SEND: 'factory:tray-send',
+  /* The send queue (src/shared/factory-send-queue.ts): the window's text
+     send, its action on a queued item and its snapshot read, and the
+     snapshot main pushes to the window at each change (CHANGED). */
+  FACTORY_SEND_TYPE: 'factory:send-type',
+  FACTORY_SEND_QUEUE_ACT: 'factory:send-queue-act',
+  FACTORY_SEND_QUEUE_SNAPSHOT: 'factory:send-queue-snapshot',
+  FACTORY_SEND_QUEUE_CHANGED: 'factory:send-queue-changed',
   /* A relaunch that opens no page, as a restore at the start, confirmed its
      row: main pushes the session id, and a page already open reads the
      agent again. */
@@ -106,6 +116,7 @@ export const IPC = {
      says it drew the dialog and answers it, and main withdraws it by id once
      the ask is over. */
   FACTORY_RESUME_AGENT: 'factory:resume-agent',
+  FACTORY_MINDSHUB_NOTICES: 'factory:mindshub-notices',
   /* Start again after a Codex tab's trust step. */
   FACTORY_START_AGAIN: 'factory:start-again',
   FACTORY_RESTORE_CARD: 'factory:restore-card',
@@ -273,7 +284,6 @@ export const IPC = {
   // Coding mode: detect a local `claude` CLI install, then relaunch a saved
   // claude-code-harness task in a real PTY embedded in its task view.
   CODING_DETECT_CLI: 'coding:detect-cli',
-  CODING_MINDSHUB_GRANT: 'coding:mindshub-grant',
   CODING_TERMINAL_MODE: 'coding:terminal-mode',
   CODING_TERMINAL_START: 'coding:terminal-start',
   CODING_TERMINAL_DATA: 'coding:terminal-data',

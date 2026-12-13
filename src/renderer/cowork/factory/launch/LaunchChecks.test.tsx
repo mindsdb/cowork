@@ -8,7 +8,8 @@ import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 const { openProjectSettings } = vi.hoisted(() => ({ openProjectSettings: vi.fn<(projectId: string) => void>() }));
 vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProjectSettings: () => openProjectSettings }));
 
-import { LaunchChecks, LaunchRefusalNote, launchGate, RefusalCard } from './LaunchChecks';
+import type { LaunchRefusal } from '../../../../shared/factory-launch';
+import { LaunchChecks, LaunchRefusalNote, launchGate, RefusalCard, refusalFailsStart } from './LaunchChecks';
 
 function bodyOf(card: HTMLElement): string | null | undefined {
   return card.querySelector('.factory-launch-checks__body')?.textContent;
@@ -333,7 +334,7 @@ describe('LaunchRefusalNote', () => {
     expect(bodyOf(screen.getByRole('alert'))).toMatch(/^Build didn't start: [^{]+\.$/);
   });
 
-  it.each(ASK_REOPEN_REASONS.filter(reason => !isWorktreesFolderUnavailable(reason)))('never names Claude Code when a Codex launch failed with %s', (reason) => {
+  it.each(ASK_REOPEN_REASONS.filter(reason => !isWorktreesFolderUnavailable(reason) && reason !== 'mindshub_cost_records_pending'))('never names Claude Code when a Codex launch failed with %s', (reason) => {
     render(<LaunchRefusalNote agent="Build" harness="codex_tab" refusal={{ code: 'launch_failed', reason }} />);
     expect(bodyOf(screen.getByRole('alert'))).toMatch(/^Build didn't start: [^{]+\.$/);
     expect(bodyOf(screen.getByRole('alert'))).not.toMatch(/Claude/);
@@ -365,6 +366,9 @@ describe('LaunchRefusalNote', () => {
 
   it.each([
     [{ code: 'go_unanswered' }, "Cowork's service didn't answer, so Build didn't start."],
+    /* A go check that a sidecar older than this desktop answered. */
+    [{ code: 'sidecar_outdated' },
+      'Cowork’s service is older than this app. Quit Cowork and open it again to update it, then start the agent again.'],
     [{ code: 'launch_failed', reason: 'spawn_failed' }, "Build didn't start: Claude Code didn't start."],
   ] as const)('shows a launch refusal as a card titled "didn\'t start", with Retry where the caller has one', async (refusal, body) => {
     const onRetry = vi.fn();
@@ -379,7 +383,7 @@ describe('LaunchRefusalNote', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
-  it.each(['not_main_frame', 'launch_running', 'go_unanswered'] as const)('says why a launch with %s started nothing', (code) => {
+  it.each(['not_main_frame', 'launch_running', 'go_unanswered', 'sidecar_outdated'] as const)('says why a launch with %s started nothing', (code) => {
     render(<LaunchRefusalNote agent="Build" harness="claude_code" refusal={{ code }} />);
     expect(screen.getByRole('alert').textContent).not.toMatch(/launch\.(checks|refusals|failed)\.|\{\w+\}/);
   });
@@ -392,5 +396,20 @@ describe('LaunchRefusalNote', () => {
   it('shows the checks the spawn refused after the go', () => {
     render(<LaunchRefusalNote agent="Build" harness="codex_tab" refusal={{ code: 'spawn_checks', checks: [{ code: 'codex_folder_untrusted', level: 'refusal' }] }} />);
     expect(screen.getByText('Codex doesn’t trust this repository')).toBeVisible();
+  });
+});
+
+describe('refusalFailsStart', () => {
+  it('fails a Start on a failed setup or a refusal for good, and holds it on a refused check, branch or worktree', () => {
+    const fails: LaunchRefusal[] = [
+      { code: 'setup_failed', output: 'log', timedOut: false }, { code: 'launch_failed', reason: 'config_unreadable' },
+      { code: 'go_unanswered' }, { code: 'extra_folder_unavailable', folder: '/tmp/docs' },
+    ];
+    const holds: LaunchRefusal[] = [
+      { code: 'checks', checks: [] }, { code: 'spawn_checks', checks: [] }, { code: 'row_pending', sessionId: 's1' },
+      { code: 'branch_refused', refusal: { error: 'ask_changed' } }, { code: 'worktree_busy' },
+    ];
+    expect(fails.map(refusalFailsStart)).toEqual(fails.map(() => true));
+    expect(holds.map(refusalFailsStart)).toEqual(holds.map(() => false));
   });
 });

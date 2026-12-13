@@ -25,7 +25,7 @@
     "codexOwn": "Codex · tu cuenta",
     "anton": "Anton",
     "claudeOwnPayer": "pagas tú con tu plan",
-    "claudeMindsHubPayer": "se factura a tu organización",
+    "claudeMindsHubPayer": "tus créditos de MindsHub",
     "codexMindsHubPayer": "tus créditos de MindsHub",
     "codexOwnPayer": "tu plan de ChatGPT o tu clave de API",
     "antonPayer": "MindsHub o la clave de tu proveedor",
@@ -34,8 +34,7 @@
     "codexMindsHubHelp": "Se basa en Codex, el software de código abierto de OpenAI. Usa los modelos de MindsHub y tus créditos de MindsHub. No necesitas instalar nada.",
     "codexOwnHelp": "Ejecuta tu propia CLI de Codex en un terminal con tu plan de ChatGPT o tu clave de OpenAI.",
     "antonHelp": "Se ejecuta con MindsHub o con la clave de un proveedor que hayas configurado en Configuración.",
-    "codexMissing": "La CLI de Codex no está instalada en este equipo",
-    "claudeWrongOrg": "Claude a través de MindsHub solo funciona en una organización que tenga acceso. Cambia a esa organización para usarlo."
+    "codexMissing": "La CLI de Codex no está instalada en este equipo"
   },
   "notifications": {
     "settings": {
@@ -263,6 +262,20 @@
     "openAriaLabel": "Abrir {name}"
   },
   "asks": {
+    "rows": {
+      "waiting": "{count, plural, one {# espera tu respuesta} other {# esperan tu respuesta}}",
+      "order": "· primero los errores, luego las preguntas, las más recientes primero",
+      "details": "Detalles",
+      "startOff": "Iniciar está desactivado",
+      "error": "Error",
+      "retry": "Reintentar"
+    },
+    "details": {
+      "handoff": "Traspaso",
+      "plan": "Plan",
+      "proposal": "Propuesta",
+      "refused": "{count, plural, one {# rechazado} other {# rechazados}}"
+    },
     "agentKind": "{agent} · {kind}",
     "needsYou": "{agent} te necesita",
     "needsAnswer": "Una solicitud espera tu respuesta",
@@ -435,6 +448,17 @@
     "kindsLoading": "Cargando tipos de trabajo…",
     "kindsFailed": "No se pudieron cargar los tipos de trabajo de este proyecto.",
     "editKinds": "Editar para este proyecto",
+    "memoryFolder": "Carpeta de memoria de Claude Code",
+    "memoryFolderDetail": "Los agentes de Claude Code de este proyecto cargan y guardan aquí su memoria automática.",
+    "memoryFolderDefault": "Carpeta: {path} (la predeterminada)",
+    "memoryFolderOwn": "Carpeta: {path}",
+    "memoryFolderNone": "Carpeta: la propia de cada repositorio (la predeterminada)",
+    "memoryFolderChange": "Cambiar carpeta…",
+    "memoryFolderUseDefault": "Usar la predeterminada",
+    "memoryFolderLoading": "Cargando la carpeta de memoria…",
+    "memoryFolderFailed": "No se pudo cargar la carpeta de memoria.",
+    "memoryFolderChangeFailed": "No se pudo cambiar la carpeta. Vuelve a intentarlo.",
+    "memoryFolderDialogTitle": "Elegir la carpeta de memoria de este proyecto",
     "extraFolders": {
       "title": "Carpetas adicionales",
       "lead": "Todos los agentes de este proyecto pueden leer y escribir en estas carpetas.",
@@ -684,9 +708,11 @@
       "folder_busy": "Otro agente está trabajando en esta carpeta. Inténtalo de nuevo cuando termine.",
       "go_not_found": "Cowork no tiene ningún inicio registrado para esta pregunta.",
       "go_used": "Este inicio ya lanzó a {agent}.",
+      "go_auto_skips_asks": "Auto podrá iniciar Claude en MindsHub cuando Cowork confirme que la configuración del proyecto permite las preguntas en la bandeja de entrada.",
       "go_auto_own_login": "Auto no inicia un agente con tu propia sesión de Claude. Haz clic en Iniciar para lanzar a {agent}.",
       "go_unsupported": "Esta compilación solo lanza Claude con tu propia sesión en una pestaña de Cowork.",
       "go_unanswered": "El servicio de Cowork no respondió, así que {agent} no se inició.",
+      "sidecar_outdated": "El servicio de Cowork es más antiguo que esta app. Sal de Cowork y vuelve a abrirlo para actualizarlo, y luego vuelve a iniciar el agente.",
       "title": "{agent} no se inició",
       "launch_failed": "{agent} no se inició: {reason}.",
       "project_not_found": "Este proyecto de Cowork ya no existe, así que {agent} no se inició.",
@@ -746,12 +772,43 @@
     "agentsCount": "{count, plural, one {Agentes, # en ejecución} other {Agentes, # en ejecución}}",
     "back": "Atrás",
     "forward": "Adelante",
+    "search": "Buscar",
+    "searchPrefix": "Búsqueda:",
+    "searchLast": "Buscar, última búsqueda: {query}",
+    "searchTitle": "Buscar ({shortcut})",
     "backTo": "Volver a",
     "history": "Historial",
     "whereYouAre": "Dónde estás",
     "welcome": "Bienvenida",
     "welcomeTitle": "Empieza tu primer elemento de trabajo",
     "welcomeLead": "Di lo que quieres hacer. Factory lo planifica, pone agentes a trabajar en ello y te pregunta cuando necesita una decisión."
+  },
+  "parts": {
+    "asks": "{count, plural, one {# pregunta} other {# preguntas}}",
+    "access": {
+      "fullAccessTip": "Ejecuta comandos y edita archivos sin preguntarte"
+    },
+    "kind": {
+      "label": "Tipo: {name}"
+    },
+    "effort": {
+      "label": "Esfuerzo: {level}, {filled} de {total}",
+      "labelCodex": "Esfuerzo: {level}, {filled} de {total}, Codex"
+    },
+    "time": {
+      "waiting": "Esperando {value}",
+      "running": "En curso {value}",
+      "idle": "Inactivo {value}",
+      "stopped": "Detenido {value}",
+      "due": "Vence {value}",
+      "dueToday": "Vence hoy",
+      "done": "Terminado {value}",
+      "failed": "Fallido {value}"
+    },
+    "group": {
+      "count": "{shown} / {total}",
+      "countLabel": "{shown} de {total} mostrados"
+    }
   },
   "stop": {
     "actions": {
@@ -770,7 +827,21 @@
       "stop_pending_ask": "se detendrá cuando termine esta herramienta",
       "stop_pending_limit": "Detención pendiente. Si en su terminal aparece «Continuing automatically», pulsa Esc allí para cancelar.",
       "stopped_then_sent": "Se detuvo y después envió tu siguiente mensaje",
-      "stopped": "Detenido"
+      "stopped": "Detenido",
+      "stopping_wrap_up": "Deteniendo… escribe su nota",
+      "stop_wrap_up_waits_ask": "El cierre espera esta solicitud",
+      "stop_wrap_up_waits_limit": "El cierre espera a que termine el límite de uso",
+      "stop_wrap_up_unfinished": "Cierre sin terminar",
+      "stop_wrap_up_waits_draft": "El cierre espera tu texto sin enviar en su terminal",
+      "stop_wrap_up_typed_not_sent": "Cierre escrito, sin enviar. Pulsa Enter en su terminal o usa Detener ahora.",
+      "stop_wrap_up_waits_outside": "Escribe su nota y se detiene cuando termine su espera",
+      "stopped_wrote_note": "Se detuvo a las {time} · escribió su nota",
+      "stopped_no_note": "Detenido, sin nota"
+    },
+    "wrapUpCauses": {
+      "background_tasks": "Cierre sin terminar: dejó tareas en segundo plano en ejecución antes de escribir su nota",
+      "recurring_crons": "Cierre sin terminar: programó una tarea recurrente antes de escribir su nota",
+      "waiting_set": "Cierre sin terminar: estableció una espera antes de escribir su nota"
     }
   },
   "tray": {
@@ -811,20 +882,20 @@
       "idleNoItem": "El agente que escribió esta página. Está inactivo, así que tus notas van a su entrada.",
       "working": "El agente de {item} que escribió esta página · trabajando: las lee en su siguiente paso",
       "workingNoItem": "El agente que escribió esta página · trabajando: las lee en su siguiente paso",
-      "needs_you": "El agente de {item} que escribió esta página · te necesita: tus notas se quedan en la bandeja",
-      "needs_youNoItem": "El agente que escribió esta página · te necesita: tus notas se quedan en la bandeja",
-      "stopped": "El agente de {item} que escribió esta página · detenido: tus notas se quedan en la bandeja",
-      "stoppedNoItem": "El agente que escribió esta página · detenido: tus notas se quedan en la bandeja",
-      "no_input_state": "El agente de {item} que escribió esta página · no puede recibir entradas ahora: tus notas se quedan en la bandeja",
-      "no_input_stateNoItem": "El agente que escribió esta página · no puede recibir entradas ahora: tus notas se quedan en la bandeja",
-      "tab_gone": "El agente de {item} que escribió esta página · su terminal se cerró: tus notas se quedan en la bandeja",
-      "tab_goneNoItem": "El agente que escribió esta página · su terminal se cerró: tus notas se quedan en la bandeja",
-      "paused": "El agente de {item} que escribió esta página · en pausa sin la carpeta de su rama: tus notas se quedan en la bandeja",
-      "pausedNoItem": "El agente que escribió esta página · en pausa sin la carpeta de su rama: tus notas se quedan en la bandeja",
-      "restarted": "El agente de {item} que escribió esta página · Cowork se reinició mientras se ejecutaba: tus notas entran solo si su pestaña lo muestra inactivo; si no, se quedan en la bandeja",
-      "restartedNoItem": "El agente que escribió esta página · Cowork se reinició mientras se ejecutaba: tus notas entran solo si su pestaña lo muestra inactivo; si no, se quedan en la bandeja",
-      "unwatched": "El agente de {item} que escribió esta página · Cowork no sabe cuándo recibe entradas: tus notas se quedan en la bandeja",
-      "unwatchedNoItem": "El agente que escribió esta página · Cowork no sabe cuándo recibe entradas: tus notas se quedan en la bandeja",
+      "needs_you": "El agente de {item} que escribió esta página · te necesita: tus notas esperan en su cola hasta que respondas",
+      "needs_youNoItem": "El agente que escribió esta página · te necesita: tus notas esperan en su cola hasta que respondas",
+      "stopped": "El agente de {item} que escribió esta página · detenido hasta que se reanude: tus notas esperan en su cola",
+      "stoppedNoItem": "El agente que escribió esta página · detenido hasta que se reanude: tus notas esperan en su cola",
+      "no_input_state": "El agente de {item} que escribió esta página · no puede recibir entradas ahora: tus notas esperan en su cola",
+      "no_input_stateNoItem": "El agente que escribió esta página · no puede recibir entradas ahora: tus notas esperan en su cola",
+      "tab_gone": "El agente de {item} que escribió esta página · su terminal ya no está: tus notas se quedan en la bandeja",
+      "tab_goneNoItem": "El agente que escribió esta página · su terminal ya no está: tus notas se quedan en la bandeja",
+      "paused": "El agente de {item} que escribió esta página · en pausa sin la carpeta de su rama: tus notas esperan en su cola",
+      "pausedNoItem": "El agente que escribió esta página · en pausa sin la carpeta de su rama: tus notas esperan en su cola",
+      "restarted": "El agente de {item} que escribió esta página · Cowork se reinició mientras se ejecutaba: tus notas entran solo si su pestaña lo muestra inactivo; si no, esperan en su cola",
+      "restartedNoItem": "El agente que escribió esta página · Cowork se reinició mientras se ejecutaba: tus notas entran solo si su pestaña lo muestra inactivo; si no, esperan en su cola",
+      "unwatched": "El agente de {item} que escribió esta página · Cowork no sabe cuándo recibe entradas: tus notas esperan en su cola",
+      "unwatchedNoItem": "El agente que escribió esta página · Cowork no sabe cuándo recibe entradas: tus notas esperan en su cola",
       "unknown": "El agente de {item} que escribió esta página.",
       "unknownNoItem": "El agente que escribió esta página.",
       "none": "sin autor: escribiste tú esta página",
@@ -836,7 +907,7 @@
       "input_not_clear": "No enviado: en {agent}, cierra menús y diálogos, pulsa Ctrl+U al menos una vez y hasta vaciar la entrada, luego un Retroceso, y envía un mensaje. En vim, tras G y A, todo en modo de inserción. Luego reenvía tus notas.",
       "stopped": "No enviado: {agent} está detenido",
       "no_input_state": "No enviado: {agent} no puede recibir entradas ahora. Puede estar iniciándose, deteniéndose, ocupado o en un límite de uso. Reenvía tus notas cuando esté inactivo.",
-      "tab_gone": "No enviado: el terminal de {agent} se cerró",
+      "tab_gone": "No enviado: el terminal de {agent} ya no está",
       "not_delivered": "Puede que {agent} no haya leído el mensaje de Cowork: su sesión terminó o se reinició antes, o Cowork perdió el rastro del envío. Mira primero su pestaña, si sigue abierta, y reenvía tus notas solo si el mensaje no está.",
       "taken_back": "Puede que {agent} no haya leído el mensaje de Cowork: volvió a la entrada, o el turno se detuvo antes de que {agent} actuara. Tus notas están otra vez en la bandeja.",
       "stale_passage": "No enviado: la página cambió desde que anotaste algunos pasajes. Revisa las notas marcadas y vuelve a enviar.",
@@ -847,7 +918,10 @@
       "writer_paused": "No enviado: {agent} no recibe entradas hasta que Cowork confirme que tiene la carpeta de su rama. En su pestaña, pulsa Reanudar agente si aparece, o espera a que se reconecte. Luego reenvía tus notas.",
       "taken_back_by_user": "Recuperaste estas notas de {agent}. Si {agent} ya leyó el mensaje de Cowork, puede recibirlas dos veces.",
       "stopped_by_hook": "Un hook tuyo detuvo a {agent} antes de que respondiera. Aún tiene el mensaje de Cowork y puede actuar sobre estas notas, que volvieron a la bandeja. Si las reenvías, puede recibirlas dos veces.",
-      "open_sends_limit": "No enviado: {agent} tiene demasiados envíos abiertos. En la pestaña Enviados de las páginas desde las que los enviaste, pulsa Resolver o Devolver a la bandeja en algunos y luego reenvía tus notas."
+      "open_sends_limit": "No enviado: {agent} tiene demasiados envíos abiertos. En la pestaña Enviados de las páginas desde las que los enviaste, pulsa Resolver o Devolver a la bandeja en algunos y luego reenvía tus notas.",
+      "removed_by_user": "Quitado de la cola. Tus notas han vuelto a la bandeja.",
+      "restarted": "Cowork se reinició antes de enviar esto.",
+      "switched_accounts": "Cowork cambió de cuenta antes de enviar esto."
     },
     "screen": {
       "menuOrDialog": "No enviado: Cowork vio un menú o un diálogo en la pestaña de {agent}. Ciérralo, pulsa Ctrl+U hasta vaciar la entrada y reenvía tus notas. Si no hay ninguno, Cowork aún no puede leer esta pestaña.",
@@ -891,7 +965,9 @@
         "read": "{agent} está trabajando en tus notas",
         "working": "{agent} está trabajando en tus notas · {time}",
         "answered": "Respondido",
-        "resolved": "Resuelto"
+        "resolved": "Resuelto",
+        "queued": "En cola",
+        "queuedWhy": "En cola: {reason}"
       },
       "notDelivered": "Puede que {agent} no haya leído el mensaje de Cowork: su sesión terminó o se reinició antes, o Cowork perdió el rastro del envío. Tus notas están otra vez en la bandeja.",
       "resolve": "Resolver",
@@ -915,6 +991,67 @@
       "note": "Nota"
     }
   },
+  "sendQueue": {
+    "heading": "En cola para {agent}:",
+    "reasons": {
+      "needs_you": "Espera tu respuesta en {agent}.",
+      "no_input_state": "Espera hasta que {agent} pueda recibir texto.",
+      "stopped": "Espera hasta que {agent} se reanude.",
+      "writer_paused": "Espera mientras Factory pausa a {agent}.",
+      "unsent_text": "Puede que {agent} tenga texto tuyo sin enviar o un menú abierto: Enviar de todos modos, o Copiar como Markdown.",
+      "input_not_clear": "La entrada de {agent} tiene un menú, un comando o un texto pegado. Esto se escribe en cuanto se despeje, o Copiar como Markdown."
+    },
+    "watch": {
+      "hooks": "Espera hasta que Cowork sepa cuándo {agent} recibe entradas: {cause}. Reinicia {agent} cuando eso se resuelva, o pulsa Enviar ahora.",
+      "restarted": "Espera hasta que {agent} esté inactivo en su pestaña, sin diálogos: {cause}."
+    },
+    "screen": {
+      "no_mirror": "Espera hasta que {agent} se reinicie: Cowork no puede leer su pestaña. Reinicia {agent}, o Copiar como Markdown.",
+      "mirror_dropped": "Espera hasta que {agent} se reinicie: Cowork perdió su copia de la pantalla de {agent}. Reinicia {agent}, o Copiar como Markdown.",
+      "host_gone": "Espera hasta que {agent} se reinicie: el proceso detrás de su pestaña se detuvo. Reinicia {agent}, o Copiar como Markdown.",
+      "insert_unseen": "Espera hasta que se vea el -- INSERT -- de vim bajo la entrada de {agent}. Pulsa ahí G y luego A, o Copiar como Markdown. Si nunca aparece, Cowork no puede escribir ahí.",
+      "mode": "Espera mientras la entrada de {agent} esté en modo shell. Pulsa ahí Ctrl+U hasta vaciarla y luego un Retroceso, o Copiar como Markdown.",
+      "unrecognized": "Espera hasta que Cowork encuentre el cuadro de entrada en la pestaña de {agent}. Responde o cierra lo que aparece en su lugar, o Copiar como Markdown.",
+      "dialog": "Espera hasta que se cierre el diálogo en la pestaña de {agent}. Respóndelo o ciérralo ahí, o Copiar como Markdown."
+    },
+    "sendNowOff": "Enviar ahora sigue desactivado mientras haya abierto un diálogo de permiso o de confianza.",
+    "sending": "Enviando…",
+    "actions": {
+      "sendNow": "Enviar ahora",
+      "sendAnyway": "Enviar de todos modos",
+      "copyMarkdown": "Copiar como Markdown",
+      "edit": "Editar",
+      "remove": "Quitar",
+      "save": "Guardar",
+      "cancel": "Cancelar"
+    },
+    "returned": {
+      "removed_by_user": "Quitado de la cola. Tu texto ha vuelto al cuadro.",
+      "restarted": "Cowork se reinició antes de enviar esto.",
+      "switched_accounts": "Cowork cambió de cuenta antes de enviar esto.",
+      "agent_ended": "{agent} terminó antes de enviar esto.",
+      "not_delivered": "No enviado: {agent} se detuvo mientras Cowork escribía, y puede que algunas de estas palabras estén en su entrada. Allí, pulsa Ctrl+U hasta vaciarla y luego vuelve a enviar esto."
+    },
+    "refusals": {
+      "command": "Cowork no escribe un comando. Escríbelo en el Terminal de {agent}.",
+      "empty": "No hay nada que enviar.",
+      "too_long": "Es demasiado largo para que Cowork lo escriba en {agent}. Acórtalo y vuelve a enviarlo.",
+      "no_agent": "{agent} no se está ejecutando en una pestaña de Cowork, así que Cowork no puede escribir ahí.",
+      "not_queued": "Esto ya salió de la cola."
+    },
+    "failures": {
+      "not_main_frame": "Cowork solo acepta esto desde su propia ventana.",
+      "unavailable": "Cowork no pudo llegar a la cola de {agent}. Vuelve a intentarlo en un momento.",
+      "not_delivered": "No enviado: {agent} se detuvo mientras Cowork escribía, y puede que algunas de estas palabras estén en su entrada. Allí, pulsa Ctrl+U hasta vaciarla y luego vuelve a enviar esto."
+    },
+    "copied": "Copiado como Markdown.",
+    "copyFailed": "No se pudo copiar. Vuelve a intentarlo.",
+    "notesUnread": "No se pudieron leer estas notas. Vuelve a intentarlo en un momento.",
+    "lineLink": "Línea {line}",
+    "textLabel": "Texto en cola para {agent}",
+    "noteLabel": "Texto de la nota {number}",
+    "itemNotes": "{count, plural, one {# nota} other {# notas}}"
+  },
   "coordinator": {
     "openSession": "Abrir su sesión",
     "close": "Cerrar el panel",
@@ -931,7 +1068,6 @@
     "startFailed": "No se pudo iniciar el coordinador. Inténtalo de nuevo.",
     "checkRepositories": "Revisa la configuración de los repositorios del proyecto y vuelve a intentarlo.",
     "placeholder": "Pregunta al coordinador",
-    "sendOff": "Enviar está desactivado en esta versión. Para hablar con el coordinador, usa Abrir su sesión.",
     "noMessages": "Todavía no hay mensajes.",
     "started": "{agent} iniciado en {title}, tras tu aprobación",
     "messages": "Mensajes",
@@ -1038,6 +1174,80 @@
       "unnamedUnmarked": "Todavía hay registros en esta Mac que Cowork no puede asociar con ninguna organización. Vuelve a eliminar todos los registros para eliminarlos."
     }
   },
+  "standards": {
+    "title": "Estándares y aprendizaje",
+    "yours": "Tus estándares",
+    "coding": {
+      "title": "Estándares de código",
+      "text": "Build, Review, Debug y PR review los cargan en cada inicio."
+    },
+    "writing": {
+      "title": "Registro de escritura",
+      "text": "Todos los agentes lo cargan en cada inicio."
+    },
+    "review": {
+      "title": "Reglas de revisión",
+      "text": "Review y PR review las cargan en cada inicio."
+    },
+    "none": "Ninguno. Los agentes solo siguen sus skills.",
+    "meta": "{source} · {bytes, plural, one {# byte} many {# bytes} other {# bytes}}",
+    "source": {
+      "edited": "Editado en Cowork",
+      "outside": "Editado fuera de Cowork"
+    },
+    "edit": "Editar",
+    "reimport": "Volver a importar",
+    "import": "Importar un archivo",
+    "editRow": "Editar {name}",
+    "reimportRow": "Volver a importar {name}",
+    "clearRow": "Borrar {name}",
+    "importRow": "Importar un archivo en {name}",
+    "clear": {
+      "button": "Borrar",
+      "title": "¿Borrar {name}?",
+      "body": "Los agentes dejan de cargar este estándar en su próximo inicio. Sus versiones anteriores se quedan en su historial.",
+      "confirm": "Borrar"
+    },
+    "tooLarge": "Este archivo tiene {bytes, number} bytes. Los agentes cargan como máximo {limit, number}. Acórtalo o divídelo entre Estándares de código y Reglas de revisión.",
+    "pending": "Cowork aún está publicando un cambio anterior. Vuelve a intentarlo en un momento.",
+    "failed": "No se pudo guardar. Vuelve a intentarlo.",
+    "overCap": "El archivo en el disco supera el tamaño que cargan los agentes, así que cargan su versión más reciente que cabe.",
+    "unreadable": "El archivo de la carpeta de estándares de Cowork es un enlace o no es un archivo normal, así que los agentes cargan la última versión guardada aquí. Al guardar, se reemplaza el archivo.",
+    "folderUnusable": "La carpeta de estándares de Cowork es un enlace o no es una carpeta. Quítala y vuelve a guardar.",
+    "notUtf8": "Este archivo no es texto UTF-8. Guárdalo como UTF-8 y vuelve a importarlo.",
+    "emptyFile": "Este archivo no contiene texto, así que no cambió nada.",
+    "loading": "Cargando…",
+    "readFailed": "No se pudieron cargar tus estándares.",
+    "retry": "Reintentar",
+    "learn": {
+      "title": "Lo que aprenden los agentes",
+      "save": "Guardar lo que aprenden los agentes",
+      "claudeCode": "Claude Code también mantiene su propia memoria automática. Desactívala con /memory en Claude Code."
+    },
+    "folder": {
+      "title": "Carpeta de memoria de Claude Code",
+      "text": "Los agentes de Claude Code cargan y guardan aquí su memoria automática, en cada proyecto que no indique la suya.",
+      "none": "La propia de cada repositorio",
+      "choose": "Elegir",
+      "clear": "Borrar",
+      "dialogTitle": "Elegir la carpeta de memoria de Claude Code",
+      "readFailed": "No se pudo cargar la carpeta.",
+      "refused": {
+        "invalid": "Elige una carpeta de esta computadora.",
+        "private": "Elige una carpeta fuera de los datos de Cowork.",
+        "overlapsCode": "Elige una carpeta fuera de tus repositorios y de la configuración de tus agentes, ya que los agentes guardan allí archivos de memoria sin preguntar."
+      }
+    },
+    "dialog": {
+      "editTitle": "Editar {name}",
+      "reimportTitle": "Volver a importar {name}",
+      "reimportLead": "{file} reemplaza lo que cargan ahora los agentes. Nada cambia hasta que guardes.",
+      "now": "Lo que cargan ahora los agentes",
+      "cancel": "Cancelar",
+      "save": "Guardar",
+      "saving": "Guardando…"
+    }
+  },
   "workPicks": {
     "kindsTitle": "Tipos de trabajo",
     "defaultsTitle": "Tus opciones predeterminadas",
@@ -1131,5 +1341,12 @@
     "pasteConfigReplace": "Reemplaza {keys} en {file} por estas líneas.",
     "pasteRules": "Pega esto en {file} para que Codex deje de preguntar antes de estos comandos de Git.",
     "runConfig": "Ejecuta esto en Claude Code para definir solo el modo predeterminado."
+  },
+  "mindsHubLaunch": {
+    "title": "Claude · MindsHub no pudo iniciarse",
+    "costPending": "Claude · MindsHub estará disponible cuando Cowork pueda registrar el modelo y el coste de cada solicitud.",
+    "nothingRan": "No se inició ningún agente. No se introdujo ninguna clave en el terminal.",
+    "updateDesktop": "Actualiza la aplicación de escritorio de Cowork para iniciar Claude en MindsHub.",
+    "ownSignIn": "Usar tu propio inicio de sesión"
   }
 }

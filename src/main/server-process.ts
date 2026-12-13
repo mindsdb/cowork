@@ -35,7 +35,9 @@ import { authHeader, clearServerCredentials, newServerCredentials, publishServer
 import { APP_CHALLENGE_HEADER, clearAppSecret, judgeServer, newAppChallenge, newAppSecret, provenServerPid, setServerTrust } from './app-secret';
 import { HANDOFF_PROTOCOL, STDIN_FLAG, launchStdinLine, serverSecuritySwitches, type LaunchHandoff } from '../shared/server-launch';
 import { outsideServerLifecycle, withServerLifecycle } from './server-lifecycle';
-import { installHookShim } from './factory/hook-shim';
+import { PACKAGED_HOOK_SWITCH } from '../shared/factory-launch-checks';
+import { factoryRunEnabled } from './factory/run-mode';
+import { installHookShim, packagedRelayClient } from './factory/hook-shim';
 import { installWarmHookShim } from './factory/hook-relay';
 import { terminalInputCounter } from './factory/redirects';
 import { claudeHookSeen } from './factory/hook-taps';
@@ -295,6 +297,14 @@ export function factoryEditScope(): FactoryEditScope | null {
   const dataRoot = accountDataRoot(active);
   const orgId = readActiveOrg(dataRoot);
   return { owner, orgId, storeRoot: orgStoreRoot(dataRoot, orgId) };
+}
+
+/** The owner and store the running sidecar serves, whatever the account
+ *  record names now, or null while none runs. A drain at a store move
+ *  reaches the store its items belong to through it. */
+export function runningFactoryStore(): Pick<FactoryEditScope, 'owner' | 'storeRoot'> | null {
+  if (!isServerRunning() || !_runningFactoryOwner || !_runningOrgStoreRoot) return null;
+  return { owner: _runningFactoryOwner, storeRoot: _runningOrgStoreRoot };
 }
 
 export function canEditFactoryStore(scope: FactoryEditScope): boolean {
@@ -1520,10 +1530,11 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
     const owner = factoryOwnerUserId(active);
     const accountDataRootAtSpawn = accountDataRoot(active);
     _startingAccountDataRoot = accountDataRootAtSpawn;
-    const installCheckoutHooks = !app.isPackaged && kind === 'dev' && process.platform === 'darwin';
-    if (installCheckoutHooks) {
+    const installHooks = factoryRunEnabled();
+    const hookEntry = app.isPackaged ? PACKAGED_HOOK_SWITCH : undefined;
+    if (installHooks) {
       try {
-        installHookShim(accountDataRootAtSpawn);
+        installHookShim(accountDataRootAtSpawn, process.execPath, hookEntry);
       } catch (error) {
         diagnostic("main.server-process", "WARNING", "factory_hook_install_failed", 'Could not install cowork-hook for this account', error);
       }
@@ -1979,7 +1990,7 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
     lastStartErrorKind = null;
     lastPortHolderPid = null;
     await settleStartedFactoryStart(factoryStart);
-    if (installCheckoutHooks) {
+    if (installHooks) {
       try {
         /* The relay tells the counter of each dialog the writer's hooks
            open and close, which a tray send reads (redirects.ts), and the
@@ -1994,6 +2005,8 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
                ask (redirects.ts, hook-relay.ts). */
             return terminalInputCounter().claudeHook(sessionId, hook, end);
           },
+          app.isPackaged ? packagedRelayClient(process.execPath) : undefined,
+          hookEntry,
         );
         if (relay) {
           // The sidecar can exit during the socket bind. A later account or
@@ -2002,7 +2015,7 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
           else child.once('exit', () => { void relay.stop(); });
         }
       } catch (error) {
-        diagnostic("main.server-process", "WARNING", "factory_hook_relay_unavailable", 'Using the checkout hook without the desktop relay', error);
+        diagnostic("main.server-process", "WARNING", "factory_hook_relay_unavailable", 'Using the standalone hook without the desktop relay', error);
       }
     }
     return { ok: true, port: serverPort };

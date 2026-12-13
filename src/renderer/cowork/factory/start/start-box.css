@@ -112,7 +112,7 @@
   flex: none;
 }
 
-.factory-start__picks .harness-menu-trigger {
+:is(.factory-start__picks, .factory-ask-details__actions) .harness-menu-trigger {
   flex: 0 1 auto;
   min-width: 0;
 }
@@ -126,9 +126,10 @@
   flex: none;
 }
 
-/* Every pick is the board's pill: no fill, a --line-2 border, 30px tall. */
-.factory-start__picks .meta-pill,
-.factory-start__picks [role="combobox"] {
+/* Every pick is the board's pill: no fill, a --line-2 border, 30px tall, on
+   the card and in its Details popup's action row. */
+:is(.factory-start__picks, .factory-ask-details__actions) .meta-pill,
+:is(.factory-start__picks, .factory-ask-details__actions) [role="combobox"] {
   max-width: 100%;
   min-width: 0;
   height: 30px;
@@ -142,13 +143,13 @@
   white-space: nowrap;
 }
 
-.factory-start__picks button.meta-pill:hover,
-.factory-start__picks [role="combobox"]:hover {
+:is(.factory-start__picks, .factory-ask-details__actions) button.meta-pill:hover,
+:is(.factory-start__picks, .factory-ask-details__actions) [role="combobox"]:hover {
   border-color: var(--line-2);
   background: var(--ghost-hover);
 }
 
-.factory-start__picks .meta-pill > span:not(.inline-flex) {
+:is(.factory-start__picks, .factory-ask-details__actions) .meta-pill > span:not(.inline-flex) {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -156,12 +157,12 @@
 
 /* The harness pill's "Agents" prefix keeps its width, so a short row cuts only
    the harness name, the part that tells Claude from Codex. */
-.factory-start__picks .harness-menu-trigger > span:first-child {
+:is(.factory-start__picks, .factory-ask-details__actions) .harness-menu-trigger > span:first-child {
   flex: none;
 }
 
-.factory-start__picks .meta-pill > svg,
-.factory-start__picks .meta-pill > span.inline-flex {
+:is(.factory-start__picks, .factory-ask-details__actions) .meta-pill > svg,
+:is(.factory-start__picks, .factory-ask-details__actions) .meta-pill > span.inline-flex {
   flex: none;
 }
 

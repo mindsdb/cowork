@@ -1286,7 +1286,8 @@
       "medium": "中",
       "high": "高",
       "xhigh": "超高",
-      "max": "最大"
+      "max": "最大",
+      "ultra": "ウルトラ"
     },
     "levelEffort": "推論レベル：{level}",
     "projectDefault": "プロジェクトのデフォルト",

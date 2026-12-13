@@ -67,6 +67,8 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  src/renderer/cowork/components/Composer.modelControl.test.jsx \
 	  src/main/factory/ \
 	  src/main/coding-pty-host.test.ts src/main/coding-mode.test.ts \
+	  src/main/coding-anthropic.test.ts src/main/coding-resume.test.ts src/main/coding-terminal.test.ts \
+	  src/main/minds-credential.test.ts src/renderer/cowork/components/CodingTerminal.test.jsx \
 	  src/main/updater.quit.test.ts src/main/shell-auto-update-runtime.quit.test.ts \
 	  src/main/sign-out.test.ts src/main/quit-signals.test.ts src/main/server-process.test.ts \
 	  src/main/minds-auth.test.ts src/main/minds-auth.orgs.test.ts \
@@ -89,8 +91,9 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  src/shared/factory-notifications.test.ts src/shared/factory-permission.test.ts \
 	  src/renderer/cowork/components/Sidebar.test.jsx \
 	  src/renderer/cowork/App.projectRoute.test.jsx \
-	  src/renderer/platform/factory-launch.test.ts \
+	  src/renderer/platform/factory-launch.test.ts src/renderer/platform/factory-send-queue.test.ts \
 	  src/shared/factory-contract.test.ts src/shared/claude-submit-text.test.ts \
+	  src/shared/factory-send-queue.test.ts \
 	  src/shared/factory-cli.test.ts \
 	  src/shared/ipc-channels.test.ts \
 	  src/renderer/cowork/components/project/repositoryRules.test.ts \
@@ -102,6 +105,7 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  src/renderer/cowork/code/TerminalScreen.test.tsx src/renderer/cowork/components/CodingTerminal.test.jsx \
 	  src/renderer/cowork/views/UtilitiesView.permissions.test.jsx src/renderer/cowork/views/settings/settingsNavigation.factory.test.js \
 	  src/renderer/cowork/views/settings/SettingsView.memoryMode.test.jsx src/renderer/cowork/views/settings/SettingsView.factory.test.jsx \
+	  src/renderer/cowork/views/settings/SettingsView.standards.test.jsx \
 	  src/renderer/cowork/views/SkillsView.orgSharing.test.jsx src/renderer/cowork/views/SkillsView.permissions.test.jsx \
 	  src/renderer/cowork/views/settings/UpdatesSection.factory.test.jsx \
 	  src/renderer/cowork/views/settings/UpdatesSection.health.test.jsx
@@ -117,6 +121,7 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_library_trash.py tests/factory/test_library_file_state.py \
 	  tests/factory/test_library_page_files.py \
 	  tests/factory/test_stop_commands.py tests/factory/test_session_transitions.py \
+	  tests/factory/test_wrap_up.py tests/factory/test_wrap_up_hooks.py tests/factory/test_engine_wrap_up.py tests/factory/test_resume_card.py \
 	  tests/factory/test_session_state_contract.py tests/factory/test_session_records.py \
 	  tests/factory/test_factory_event_append.py tests/factory/test_measurement_timing.py \
 	  tests/factory/test_factory_contract.py \
@@ -129,6 +134,8 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_library_preferences.py tests/test_window_proof_pin.py tests/test_window_proof_matrix.py \
 	  tests/factory/test_start_box.py tests/factory/test_launch_go.py \
 	  tests/test_factory_skill_layers.py tests/factory/test_team_skill_layer.py tests/test_coding_codex_models.py \
+	  tests/test_claude_tab_access.py tests/factory/test_factory_credentials.py tests/test_capability_tokens.py \
+	  tests/test_runtime_credential.py tests/test_coding_anthropic_proxy.py tests/test_coding_inference_auth_wiring.py \
 	  tests/factory/test_hosted_tab_relaunch.py tests/factory/test_hosted_tab_restorable.py tests/factory/test_stop_effort.py \
 	  tests/factory/test_codex_tab.py tests/factory/test_codex_hook_adapter.py tests/factory/test_codex_tab_handoffs.py \
 	  tests/factory/test_engine_plan_go.py \
@@ -145,19 +152,22 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_claude_agent_view.py tests/factory/test_claude_agent_view_both_ways.py \
 	  tests/factory/test_managed_hook_watch.py tests/factory/test_managed_settings_store.py tests/factory/test_otlp_receiver.py \
 	  tests/factory/test_project_connections.py tests/factory/test_connector_reads.py \
-	  tests/factory/test_factory_mcp.py tests/factory/test_factory_engine_mcp.py \
+	  tests/factory/test_factory_mcp.py tests/factory/test_factory_engine_mcp.py tests/factory/test_harness_memory_reads.py \
 	  tests/factory/test_mcp_questions.py tests/factory/test_mcp_bridge.py tests/factory/test_ask_hunks.py \
 	  tests/test_coding_codex_config.py tests/test_coding_codex_adapter.py tests/factory/test_ask_records.py \
 	  tests/test_harness_turn_memory.py tests/factory/test_rule_cards.py tests/factory/test_memory_versions.py tests/factory/test_memory_change_versions.py tests/factory/test_memory_change_asks.py \
 	  tests/factory/test_codex_mcp_inventory.py tests/factory/test_native_engine_launch.py tests/factory/test_engine_launch.py tests/factory/test_engine_events.py \
 	  tests/factory/test_library_outside_replay.py \
 	  tests/factory/test_library_watcher.py tests/factory/test_memory_watch.py \
+	  tests/factory/test_standards.py tests/factory/test_standards_store.py tests/factory/test_standards_memory_folder.py \
+	  tests/factory/test_standards_launch.py tests/factory/test_standards_both_ways.py \
 	  tests/test_memory_layout.py tests/test_memory_migration.py \
 	  tests/factory/test_library_source_pages.py tests/factory/test_source_text.py \
 	  tests/factory/test_factory_checkout.py tests/factory/test_factory_coverage_contract.py \
-	  tests/factory/test_tray_*.py \
+	  tests/factory/test_tray_*.py tests/factory/test_send_records.py \
 	  tests/factory/test_branch_names.py tests/factory/test_branch_prefix.py \
 	  tests/factory/test_work_item_branch.py tests/factory/test_work_item_patch.py \
+	  tests/factory/test_work_item_uuid_migration.py tests/factory/test_work_item_id_columns.py \
 	  tests/factory/test_anton_events.py tests/factory/test_anton_asks_http.py tests/factory/test_ask_broker.py \
 	  tests/factory/test_agents_preferences.py tests/factory/test_factory_event_stream_http.py \
 	  tests/test_answer_broker.py tests/test_answer_broker_extend.py tests/test_cowork_elicitor.py \

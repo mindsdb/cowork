@@ -10,10 +10,10 @@
  */
 import {
   ASK_TERMINAL_REASONS, askSource, isAgentQuestion, isOpenMemoryChange, isPageQuestion, parseAskAgentFolder, parseAskPermission, parseAskProposal,
-  RULE_KINDS, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot,
+  RULE_KINDS, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot, type MemoryChange,
 } from '../asks/types';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
-import { SESSION_STATES, type SessionState } from '../../../../shared/factory-contract';
+import { SESSION_STATES, STANDARD_KINDS, type SessionState } from '../../../../shared/factory-contract';
 import type { StartAgainRow } from '../../../../shared/factory-launch';
 import type { WorkItem } from '../workItems';
 import { progressOf, type ProgressLine } from './progress';
@@ -67,6 +67,9 @@ export const LINE_CODES = [
   'starting', 'waiting_on_trust', 'waiting_on_approval', 'working', 'needs_you', 'waiting_outside',
   'stopping_now', 'stop_no_row', 'stop_dialog', 'stop_force_offered', 'stop_unconfirmed',
   'stop_pending_ask', 'stop_pending_limit', 'stopped_then_sent', 'stop_codex_unconfirmed',
+  'stopping_wrap_up', 'stop_wrap_up_waits_ask', 'stop_wrap_up_waits_limit', 'stop_wrap_up_unfinished',
+  'stop_wrap_up_waits_draft', 'stop_wrap_up_typed_not_sent', 'stop_wrap_up_waits_outside',
+  'stopped_wrote_note', 'stopped_no_note',
   'background_tasks', 'recurring_crons', 'wait_ended', 'limit_reached', 'idle', 'stopped', 'interrupted',
   'failed', 'failed_exit', 'trust_not_accepted', 'managed_settings_rejected', 'done', 'task_deleted', 'archived',
   'chat_deleted', 'turn_cut', 'ended_by_user', 'model_request_failed',
@@ -82,6 +85,11 @@ export interface AgentPick {
   launch_mode?: string | null;
 }
 
+/* What kept a Stop's wrap-up from finishing before the agent wrote its
+   note, as line_args.cause names it with stop_wrap_up_unfinished. */
+export const WRAP_UP_CAUSES = ['background_tasks', 'recurring_crons', 'waiting_set'] as const;
+export type WrapUpCause = typeof WRAP_UP_CAUSES[number];
+
 /* The values a row's state line names: SessionRow.line_args. */
 export interface LineArgs {
   exit_code: number | null;
@@ -89,6 +97,8 @@ export interface LineArgs {
   recurring_crons: number;
   reason: string | null;
   until: string | null;
+  /* A cause this build doesn't name reads as null. */
+  cause: WrapUpCause | null;
 }
 
 /* An agent as the snapshot's `sessions` part carries it (SessionRow). The
@@ -99,7 +109,7 @@ export interface InboxAgent {
   session_id: string;
   project_id: string;
   work_item_id: string | null;
-  /* The launch's handle, such as build-12. */
+  /* The launch's handle, such as build-3f9a1c2e. */
   name: string;
   harness: AgentHarness | null;
   flow_agent: string;
@@ -197,6 +207,19 @@ export type EntryStanding = SideBarGroup | 'done' | 'dropped' | 'combined';
    item. */
 export type EntryWait = { kind: 'ask'; ask: FactoryAsk } | { kind: 'agent'; agent: InboxAgent };
 
+/* An open outside-edit card on one of the user's standards. Settings ›
+   Factory › Standards and learning shows it under the standard's row, so no
+   work item's page shows or counts it, and Memories doesn't list it. */
+export function isOpenStandardChange(ask: FactoryAsk): ask is FactoryAsk & { memory_change: Extract<MemoryChange, { scope: 'standards' }> } {
+  return isOpenMemoryChange(ask) && ask.memory_change.scope === 'standards';
+}
+
+/* An open outside-edit card on a memory slot, which a work item's page and
+   Memories show. */
+export function isOpenSlotChange(ask: FactoryAsk): ask is FactoryAsk & { memory_change: MemoryChange } {
+  return isOpenMemoryChange(ask) && ask.memory_change.scope !== 'standards';
+}
+
 /* The prompts in its terminal that an agent waits on with no ask, which the
    Agents list words in its line (stateLine): the sidecar's needs-you states
    other than `needs_you` itself. */
@@ -286,7 +309,6 @@ function workItem(value: unknown): InboxWorkItem {
   text(row.item_type);
   stringFields(row, ['title', 'project_id', 'mode']);
   if (row.origin != null) optionalText(record(row.origin).url);
-  count(row.number);
   count(row.priority);
   stamp(row.created_at);
   stamp(row.updated_at);
@@ -308,7 +330,7 @@ function workItem(value: unknown): InboxWorkItem {
     count(fields.number);
   }
   /* A sidecar from before `changed_seq` still lists its items; they then order
-     by number alone. */
+     by creation time alone. */
   const changed = row.changed_seq === undefined ? 0 : count(row.changed_seq);
   return { ...(row as unknown as WorkItem), changed_seq: changed };
 }
@@ -349,6 +371,7 @@ function lineArgs(value: unknown): LineArgs {
     recurring_crons: optionalNumber(args.recurring_crons, 0),
     reason: optionalText(args.reason),
     until: optionalStamp(args.until),
+    cause: known(WRAP_UP_CAUSES, optionalText(args.cause)),
   };
 }
 
@@ -459,6 +482,7 @@ function ask(value: unknown): FactoryAsk {
   stamp(row.opened_at);
   stringFields(row, ['summary', 'project_id', 'state']);
   texts(row.answerable_in);
+  if (row.claude_mindshub_skips_asks != null) boolean(row.claude_mindshub_skips_asks);
   const questions = list(row.questions).map(askQuestion);
   if (row.kind === 'rule_proposal' && row.rules !== undefined) {
     if (row.rule_publication_pending !== undefined && typeof row.rule_publication_pending !== 'boolean') throw new MalformedBody();
@@ -476,8 +500,12 @@ function ask(value: unknown): FactoryAsk {
   }
   if (row.kind === 'memory_change' && row.memory_change != null) {
     const change = record(row.memory_change);
-    oneOf(['profile', 'rules', 'lessons'], change.slot);
-    oneOf(['project', 'global', 'managed'], change.scope);
+    /* A standard changes only in the standards scope, and a memory slot only in a memory tier. */
+    if (change.scope === 'standards') oneOf(STANDARD_KINDS, change.slot);
+    else {
+      oneOf(['profile', 'rules', 'lessons'], change.slot);
+      oneOf(['project', 'global', 'managed'], change.scope);
+    }
     text(change.external_version_id);
     stringFields(change, ['diff']);
     boolean(change.initial_snapshot);
@@ -682,7 +710,7 @@ export function buildEntries(snapshot: InboxSnapshot): InboxEntry[] {
   const asksByItem = new Map<string, FactoryAsk[]>();
   for (const open of snapshot.open_asks) {
     if (open.state !== 'open') continue;
-    if (isOpenMemoryChange(open)) outsideEdits.add(open.project_id);
+    if (isOpenSlotChange(open)) outsideEdits.add(open.project_id);
     const itemId = askWorkItemId(open, open.session_id ? agentsById.get(open.session_id) : undefined);
     if (!itemId) continue;
     if (open.kind === 'rule_proposal' && open.project_id === itemProjects.get(itemId)) {
@@ -725,7 +753,16 @@ function priorityRank(priority: number): number {
   return priority === 0 ? 5 : priority;
 }
 
-/* "Priority, then due": priority, then due date with none last, then number. */
+/* Oldest created first, then by ID, so items created in the same
+   millisecond keep one order whatever order the snapshot lists them in. */
+function compareCreated(a: InboxEntry, b: InboxEntry): number {
+  const byTime = time(a.item.created_at) - time(b.item.created_at);
+  if (byTime) return byTime;
+  return a.item.id < b.item.id ? -1 : a.item.id > b.item.id ? 1 : 0;
+}
+
+/* "Priority, then due": priority, then due date with none last, then oldest
+   created first. */
 export function comparePriorityThenDue(a: InboxEntry, b: InboxEntry): number {
   const byPriority = priorityRank(a.item.priority) - priorityRank(b.item.priority);
   if (byPriority) return byPriority;
@@ -735,12 +772,12 @@ export function comparePriorityThenDue(a: InboxEntry, b: InboxEntry): number {
     if (bDue === null) return -1;
     return aDue < bDue ? -1 : 1;
   }
-  return a.item.number - b.item.number;
+  return compareCreated(a, b);
 }
 
-/* Most recently changed first. */
+/* Most recently changed first, then newest created first. */
 function compareChanged(a: InboxEntry, b: InboxEntry): number {
-  return b.item.changed_seq - a.item.changed_seq || b.item.number - a.item.number;
+  return b.item.changed_seq - a.item.changed_seq || compareCreated(b, a);
 }
 
 /* The order an entry's first wait began in among waits that began at the
@@ -751,11 +788,11 @@ function waitSeq(entry: InboxEntry): number {
 }
 
 /* Longest wait first, by `since`: the start of the entry's first wait, an
-   ask and a wait in a terminal alike. Then by waitSeq and the item's number,
-   so the order holds whatever order the entries come in. */
+   ask and a wait in a terminal alike. Then by waitSeq, then oldest created
+   first, so the order holds whatever order the entries come in. */
 function compareLongestWait(a: InboxEntry, b: InboxEntry): number {
   const seqA = waitSeq(a), seqB = waitSeq(b);
-  return time(a.since) - time(b.since) || (seqA === seqB ? 0 : seqA < seqB ? -1 : 1) || a.item.number - b.item.number;
+  return time(a.since) - time(b.since) || (seqA === seqB ? 0 : seqA < seqB ? -1 : 1) || compareCreated(a, b);
 }
 
 const GROUP_ORDER: Record<SideBarGroup, (a: InboxEntry, b: InboxEntry) => number> = {

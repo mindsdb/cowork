@@ -5,7 +5,7 @@ import type { EndAgentResult, FactoryMemoryReading } from '../../../../shared/fa
 import { authFetch } from '../../api';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { onOpenFactoryAgentPage } from '../agent/agentPage';
-import { agent, minutesAgo, NOW, snapshot, workItem } from '../inbox/inboxFixtures';
+import { agent, minutesAgo, NOW, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
 import type { InboxAgent, InboxSnapshot, SessionCost } from '../inbox/inboxModel';
 import { INBOX_FRAME_READ_MS } from '../asks/useFactoryAsks';
 import { useFactoryInbox } from '../inbox/useFactoryInbox';
@@ -20,12 +20,14 @@ const launch = vi.hoisted(() => {
     endAgent: vi.fn<(sessionId: string, askIds: readonly string[] | null) => Promise<EndAgentResult>>(
       async () => ({ ok: true })),
     readMemory: vi.fn(async (): Promise<FactoryMemoryReading | null> => host.memory),
+    stopAll: vi.fn(async () => true),
+    stopAllNow: vi.fn(async () => true),
   };
   return host;
 });
 vi.mock('../../../platform/host', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../../platform/host')>(),
-  factoryLaunch: { endAgent: launch.endAgent, readMemory: launch.readMemory },
+  factoryLaunch: { endAgent: launch.endAgent, readMemory: launch.readMemory, stopAll: launch.stopAll, stopAllNow: launch.stopAllNow },
 }));
 
 class Stream extends EventTarget {
@@ -59,24 +61,24 @@ function board(): InboxSnapshot {
     sessions: [
       agent('coord', null, { name: 'coordinator', flow_agent: 'coordinator', group: 'needs_you', state: 'needs_you',
         line_code: 'needs_you', pick: { model: 'claude-opus-5-5' }, launched_at: minutesAgo(160) }),
-      agent('n1', 'wi_1', { name: 'build-1', group: 'needs_you', state: 'needs_you', line_code: 'needs_you',
+      agent('n1', workItemUuid(1), { name: 'build-1', group: 'needs_you', state: 'needs_you', line_code: 'needs_you',
         state_since: minutesAgo(17), pick: { model: 'claude-opus-5-5', effort: 'high' } }),
-      agent('n2', 'wi_2', { name: 'build-2', group: 'needs_you', state: 'needs_you', line_code: 'needs_you',
+      agent('n2', workItemUuid(2), { name: 'build-2', group: 'needs_you', state: 'needs_you', line_code: 'needs_you',
         state_since: minutesAgo(2), pick: { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: true }, conversation_count: 2 }),
-      agent('w1', 'wi_3', { name: 'review-3', flow_agent: 'review', harness: 'codex_engine', permission_mode: 'full_access',
+      agent('w1', workItemUuid(3), { name: 'review-3', flow_agent: 'review', harness: 'codex_engine', permission_mode: 'full_access',
         state_since: minutesAgo(49), pick: { model: 'gpt-6.1-sol', effort: 'high' } }),
-      agent('w2', 'wi_1', { name: 'debug-1', flow_agent: 'debug', state_since: minutesAgo(3), watch_level: 'agent_list',
+      agent('w2', workItemUuid(1), { name: 'debug-1', flow_agent: 'debug', state_since: minutesAgo(3), watch_level: 'agent_list',
         watch_cause: 'all_hooks_off', watch_codes: ['asks_in_terminal', 'chat_unavailable'],
         watch_action_code: 'open_terminal' }),
-      agent('i1', 'wi_2', { name: 'answer-2', flow_agent: 'answer', group: 'idle', state: 'waiting_outside',
+      agent('i1', workItemUuid(2), { name: 'answer-2', flow_agent: 'answer', group: 'idle', state: 'waiting_outside',
         state_since: minutesAgo(180), line_code: 'waiting_outside',
-        line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: 'CI on PR #815', until: minutesAgo(-10) } }),
-      agent('i2', 'wi_3', { name: 'build-3', group: 'idle', state: 'idle', state_since: minutesAgo(5), line_code: 'wait_ended',
-        line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: 'CI on PR #809', until: null } }),
-      agent('s1', 'wi_3', { name: 'pr-review-3', flow_agent: 'pr_review', group: 'stopped', state: 'stopped', line_code: 'stopped',
+        line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: 'CI on PR #815', until: minutesAgo(-10), cause: null } }),
+      agent('i2', workItemUuid(3), { name: 'build-3', group: 'idle', state: 'idle', state_since: minutesAgo(5), line_code: 'wait_ended',
+        line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: 'CI on PR #809', until: null, cause: null } }),
+      agent('s1', workItemUuid(3), { name: 'pr-review-3', flow_agent: 'pr_review', group: 'stopped', state: 'stopped', line_code: 'stopped',
         state_since: minutesAgo(60), watch_level: 'agent_list', watch_cause: 'sidecar_restarted',
         watch_codes: ['asks_in_terminal', 'chat_unavailable'], watch_action_code: 'open_terminal' }),
-      agent('e1', 'wi_3', { name: 'start-work-3', flow_agent: 'start_work', group: 'ended', state: 'done', line_code: 'done',
+      agent('e1', workItemUuid(3), { name: 'start-work-3', flow_agent: 'start_work', group: 'ended', state: 'done', line_code: 'done',
         state_since: minutesAgo(90), watch_level: 'agent_list', watch_cause: 'sidecar_restarted',
         watch_codes: ['asks_in_terminal', 'chat_unavailable'] }),
     ],
@@ -120,6 +122,8 @@ beforeEach(() => {
   launch.memory = { level: 'normal', swap: '0.00M' };
   launch.endAgent.mockClear().mockImplementation(async () => ({ ok: true }));
   launch.readMemory.mockClear().mockImplementation(async () => launch.memory);
+  launch.stopAll.mockClear().mockImplementation(async () => true);
+  launch.stopAllNow.mockClear().mockImplementation(async () => true);
   vi.mocked(authFetch).mockImplementation(async (url: RequestInfo | URL, init?: RequestInit) => {
     const path = String(url);
     if (path.endsWith('/factory/state')) return json(state, stateStatus);
@@ -225,10 +229,10 @@ describe('the Agents list', () => {
 
   it('keeps the last state and drops live Codex watch while the sidecar is disconnected', async () => {
     state.sessions = [
-      agent('codex', 'wi_1', { harness: 'codex_tab' }),
-      agent('stopped', 'wi_1', { harness: 'codex_tab', state: 'stopped', line_code: 'stopped', group: 'stopped' }),
-      agent('ended', 'wi_1', { harness: 'codex_tab', state: 'done', line_code: 'done', group: 'ended' }),
-      agent('claude', 'wi_1'),
+      agent('codex', '00000001-0000-4000-8000-000000000001', { harness: 'codex_tab' }),
+      agent('stopped', '00000001-0000-4000-8000-000000000001', { harness: 'codex_tab', state: 'stopped', line_code: 'stopped', group: 'stopped' }),
+      agent('ended', '00000001-0000-4000-8000-000000000001', { harness: 'codex_tab', state: 'done', line_code: 'done', group: 'ended' }),
+      agent('claude', '00000001-0000-4000-8000-000000000001'),
     ];
     const view = render(<Window />);
     await screen.findByRole('region', { name: 'Working' });
@@ -262,13 +266,13 @@ describe('the Agents list', () => {
       watch_action_code: 'open_terminal',
     };
     state.sessions = [
-      agent('trust', 'wi_1', {
+      agent('trust', '00000001-0000-4000-8000-000000000001', {
         ...codex, group: 'needs_you', state: 'waiting_on_trust', line_code: 'waiting_on_trust', action_code: 'open_terminal',
       }),
-      agent('telemetry', 'wi_1', { ...codex, watch_level: 'telemetry', watch_cause: 'no_hooks' }),
-      agent('exited', 'wi_1', {
+      agent('telemetry', '00000001-0000-4000-8000-000000000001', { ...codex, watch_level: 'telemetry', watch_cause: 'no_hooks' }),
+      agent('exited', '00000001-0000-4000-8000-000000000001', {
         ...codex, group: 'stopped', state: 'failed', line_code: 'failed_exit',
-        line_args: { exit_code: 1, background_tasks: 0, recurring_crons: 0, reason: null, until: null },
+        line_args: { exit_code: 1, background_tasks: 0, recurring_crons: 0, reason: null, until: null, cause: null },
       }),
     ];
     render(<Window />);
@@ -340,7 +344,7 @@ describe('the Agents list', () => {
   it('shows the day a wait ended when it ended before today', async () => {
     const ended = minutesAgo(3 * 24 * 60);
     state = snapshot({ sessions: [agent('i2', null, { name: 'build-3', group: 'idle', state: 'idle', state_since: ended,
-      line_code: 'wait_ended', line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: 'CI', until: null } })] });
+      line_code: 'wait_ended', line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: 'CI', until: null, cause: null } })] });
     render(<Window />);
     await screen.findByRole('region', { name: 'Idle' });
     expect(row('i2')).toHaveTextContent(new Date(ended).toLocaleDateString('en', { weekday: 'short' }));
@@ -385,7 +389,7 @@ describe('the Agents list', () => {
   });
 
   it('says no agents match the saved filters, and Clear filters saves both filters as All', async () => {
-    saved = { work_item_id: 'wi_1', harness: 'codex_engine', show_cost: false };
+    saved = { work_item_id: workItemUuid(1), harness: 'codex_engine', show_cost: false };
     render(<Window />);
     const clear = await screen.findByRole('button', { name: 'Clear filters' });
     expect(screen.getByText('No agents match these filters.')).toBeVisible();
@@ -395,8 +399,8 @@ describe('the Agents list', () => {
     expect(patches).toEqual([{ work_item_id: null, harness: null }]);
   });
 
-  it("names a saved work item as saved until the snapshot loads, then as another account's if the snapshot doesn't list it", async () => {
-    saved = { work_item_id: 'wi_6', harness: null, show_cost: false };
+  it("names a saved work item as saved until the snapshot loads, then as another account's if the snapshot doesn't list it, each with its short ID", async () => {
+    saved = { work_item_id: workItemUuid(6), harness: null, show_cost: false };
     let answer!: () => void;
     const held = new Promise<void>(done => { answer = done; });
     const answerState = vi.mocked(authFetch).getMockImplementation()!;
@@ -405,13 +409,26 @@ describe('the Agents list', () => {
       return answerState(url, init);
     });
     render(<Window />);
-    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Work item' })).toHaveTextContent('Saved work item'));
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Work item' })).toHaveTextContent(/^Saved work item · 00000006$/));
     answer();
     expect(await screen.findByText('No agents match these filters.')).toBeVisible();
-    const filter = screen.getByRole('combobox', { name: 'Work item' });
-    expect(filter).toHaveTextContent('Another account’s work item');
-    /* wi_6 holds the sidecar's row id, not a number that account's page shows. */
-    expect(filter).not.toHaveTextContent(/\d/);
+    expect(screen.getByRole('combobox', { name: 'Work item' })).toHaveTextContent(/^Another account’s work item · 00000006$/);
+  });
+
+  it('adds the short ID to each work item whose title another shares, and keeps a title no other has alone', async () => {
+    state = snapshot({
+      work_items: [workItem(1, { title: 'Fix login' }), workItem(2, { title: 'Fix login' }), workItem(3, { title: 'Other' })],
+      sessions: [agent('b1', workItemUuid(1), { name: 'build-00000001' }), agent('b2', workItemUuid(2), { name: 'build-00000002' }),
+        agent('b3', workItemUuid(3), { name: 'build-00000003' })],
+    });
+    render(<Window />);
+    await userEvent.click(await screen.findByRole('combobox', { name: 'Work item' }));
+    expect(screen.getAllByRole('option').map(option => option.textContent))
+      .toEqual(['All work items', 'Fix login · 00000001', 'Fix login · 00000002', 'Other']);
+    await userEvent.click(screen.getByRole('option', { name: 'Fix login · 00000002' }));
+    await waitFor(() => expect(row('b1')).toBeNull());
+    expect(row('b2')).not.toBeNull();
+    expect(screen.getByRole('combobox', { name: 'Work item' })).toHaveTextContent(/^Fix login · 00000002$/);
   });
 
   it('shows the load error with Retry, and Retry loads the list', async () => {
@@ -595,7 +612,7 @@ describe("the Agents list's cost", () => {
 
 describe("the Agents list's saved view", () => {
   it('reveals and focuses an ended search result hidden by both filters, keeping the saved view', async () => {
-    saved = { work_item_id: 'wi_1', harness: 'codex_engine', show_cost: false };
+    saved = { work_item_id: workItemUuid(1), harness: 'codex_engine', show_cost: false };
     const view = render(<Window />);
     await screen.findByText('No agents match these filters.');
     expect(row('e1')).toBeNull();
@@ -617,7 +634,7 @@ describe("the Agents list's saved view", () => {
   });
 
   it('loads the saved filters and Show cost, saves only the field that changed, and reads them back on a remount', async () => {
-    saved = { work_item_id: 'wi_1', harness: null, show_cost: true };
+    saved = { work_item_id: workItemUuid(1), harness: null, show_cost: true };
     const view = render(<Window />);
     await screen.findByRole('region', { name: 'Needs you' });
     expect(screen.getByRole('combobox', { name: 'Work item' })).toHaveTextContent('Fix the flaky login test');
@@ -644,7 +661,7 @@ describe("the Agents list's saved view", () => {
 
   it('lists an Anton agent as Anton and its model, offers Anton in the harness filter, and saves that filter', async () => {
     state = board();
-    state.sessions.push(agent('a1', 'wi_2', { name: 'answer-2b', flow_agent: 'answer', harness: 'anton', group: 'idle',
+    state.sessions.push(agent('a1', workItemUuid(2), { name: 'answer-2b', flow_agent: 'answer', harness: 'anton', group: 'idle',
       state: 'idle', line_code: 'idle', state_since: minutesAgo(180), pick: { model: 'claude-sonnet-5-5', effort: null } }));
     await loaded();
     /* The Anton agent has idled as long as answer-2, so the two keep their ids' order. */
@@ -666,7 +683,7 @@ describe("the Agents list's saved view", () => {
 
   it("names an Anton agent's MindsHub model as Cowork's composer does, with no effort", async () => {
     state = board();
-    state.sessions.push(agent('a1', 'wi_2', { name: 'answer-2b', flow_agent: 'answer', harness: 'anton', group: 'idle',
+    state.sessions.push(agent('a1', workItemUuid(2), { name: 'answer-2b', flow_agent: 'answer', harness: 'anton', group: 'idle',
       state: 'idle', line_code: 'idle', state_since: minutesAgo(180), pick: { model: 'gpt-sol-6-1', effort: 'high' } }));
     render(<Window models={[{ id: 'sonnet-5-5', name: 'Claude Sonnet 5.5' }, { id: 'gpt-sol-6-1', name: 'GPT-6.1 Sol' }]} />);
     await waitFor(() => expect(row('a1')).not.toBeNull());
@@ -684,7 +701,7 @@ describe("the Agents list's saved view", () => {
   });
 
   it('keeps the skeleton until the saved view answers, so no row its filters hide ever shows', async () => {
-    saved = { work_item_id: 'wi_1', harness: null, show_cost: true };
+    saved = { work_item_id: workItemUuid(1), harness: null, show_cost: true };
     let answer!: () => void;
     const held = new Promise<void>(done => { answer = done; });
     const respond = vi.mocked(authFetch).getMockImplementation()!;
@@ -713,13 +730,38 @@ describe("the Agents list's saved view", () => {
   });
 
   it("reads the saved view again when the window's store changes", async () => {
-    saved = { work_item_id: 'wi_1', harness: null, show_cost: false };
+    saved = { work_item_id: workItemUuid(1), harness: null, show_cost: false };
     const view = render(<Window storeKey="account-1" />);
     await waitFor(() => expect(screen.getByRole('combobox', { name: 'Work item' })).toHaveTextContent('Fix the flaky login test'));
     saved = { work_item_id: null, harness: 'codex_engine', show_cost: false };
     view.rerender(<Window storeKey="account-2" />);
     await waitFor(() => expect(screen.getByRole('combobox', { name: 'Harness' })).toHaveTextContent('Codex'));
     expect(screen.getByRole('combobox', { name: 'Work item' })).toHaveTextContent('All work items');
+  });
+});
+
+describe("the Agents list's Stop all", () => {
+  it('sits on the title line after Show cost, and opens its dialog, which Cancel closes without stopping anything', async () => {
+    await loaded();
+    const showCost = screen.getByRole('switch', { name: 'Show cost' });
+    const stopAll = screen.getByRole('button', { name: 'Stop all' });
+    expect(showCost.compareDocumentPosition(stopAll) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await userEvent.click(stopAll);
+    const dialog = await screen.findByRole('dialog', { name: 'Stop all agents?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Stop all agents?' })).toBeNull());
+    expect(launch.stopAll).not.toHaveBeenCalled();
+    expect(launch.stopAllNow).not.toHaveBeenCalled();
+  });
+
+  it('stops every agent from its dialog with Stop all, once, and closes it', async () => {
+    await loaded();
+    await userEvent.click(screen.getByRole('button', { name: 'Stop all' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Stop all agents?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Stop all' }));
+    expect(launch.stopAll).toHaveBeenCalledOnce();
+    expect(launch.stopAllNow).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Stop all agents?' })).toBeNull());
   });
 });
 
@@ -745,7 +787,7 @@ describe("the Agents list's row menu", () => {
   it("ends an Anton agent behind the same confirm body every harness shows", async () => {
     state = snapshot({
       work_items: [workItem(2, { title: 'Add retry to the sync job' })],
-      sessions: [agent('a1', 'wi_2', { name: 'answer-2', flow_agent: 'answer', harness: 'anton', group: 'idle', state: 'idle',
+      sessions: [agent('a1', workItemUuid(2), { name: 'answer-2', flow_agent: 'answer', harness: 'anton', group: 'idle', state: 'idle',
         line_code: 'idle', state_since: minutesAgo(180), pick: { model: 'claude-sonnet-5-5', effort: null } })],
     });
     render(<Window />);
@@ -990,7 +1032,7 @@ describe("the Agents list's row menu", () => {
     runningTurn = true;
     state = snapshot({
       work_items: [workItem(12, { title: 'Document the Library tray' })],
-      sessions: [agent('sw', 'wi_12', { name: 'start-work-12b', flow_agent: 'start_work' })],
+      sessions: [agent('sw', workItemUuid(12), { name: 'start-work-12b', flow_agent: 'start_work' })],
     });
     render(<Window />);
     await screen.findByRole('region', { name: 'Working' });

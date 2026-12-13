@@ -1,0 +1,253 @@
+/*
+ * What the window and desktop main share about the send queue. Desktop main
+ * keeps one queue per hosted tab, keyed by the tab's Cowork session id. An
+ * item waits there, oldest first, until the tab can take input, and is
+ * either a tray send (a page's notes from the Library tray) or a text send
+ * (the user's text from Chat or the coordinator's panel). The window types
+ * text and acts on queued items only through the preload's `factorySendQueue`
+ * member, which src/renderer/platform/host.ts exposes, and desktop main
+ * pushes the whole snapshot at each change.
+ */
+
+import {
+  isOneOf,
+  SEND_BOXES,
+  SEND_RECORD_ID_PATTERN,
+  SESSION_ID_PATTERN,
+  TRAY_NOTE_MAX_CHARS,
+  TRAY_SEND_MAX_NOTES,
+  type SendBox,
+  type TrayHoldReason,
+} from './factory-contract';
+import type { ScreenBlocker } from './factory-tray';
+
+/* Why a queued item waits, as the sidecar or desktop main's own checks
+   answered at its latest release check. */
+export type SendHoldReason = TrayHoldReason;
+/* Why a text send's words went back to their box unsent: the user's Remove,
+   a quit or restart of Cowork, a sign-out or account switch, the agent
+   ended before the text typed, or the typing stopped after Cowork's first
+   key reached the terminal, so some of the words may sit in the agent's
+   input (`not_delivered`). */
+export type SendReturnCause = 'removed_by_user' | 'restarted' | 'switched_accounts' | 'agent_ended' | 'not_delivered';
+
+/* A queued tray send: a page's notes waiting for the page's writer. */
+export interface QueuedTraySend {
+  readonly kind: 'tray';
+  /* The sidecar's send_id. */
+  readonly id: string;
+  readonly sessionId: string;
+  readonly agentName: string;
+  readonly pageId: string;
+  /* How many notes the send carries. The sidecar's sends list holds the
+     notes themselves while the send is queued (TraySendRow's `notes`), and
+     each view of the queue reads the user's words there. */
+  readonly noteCount: number;
+  readonly reason: SendHoldReason;
+  /* When the item joined the queue, an ISO time. */
+  readonly queuedAt: string;
+  /* What blocked it, when desktop main's screen check held it. */
+  readonly screen?: ScreenBlocker;
+  /* True while a release types the item, until the typing's outcome
+     settles it; absent otherwise. The window offers no action on it then. */
+  readonly typing?: boolean;
+}
+/* A queued text send: the user's text waiting for a hosted tab. */
+export interface QueuedText {
+  readonly kind: 'text';
+  /* The send record id, matching SEND_RECORD_ID_PATTERN. */
+  readonly id: string;
+  readonly sessionId: string;
+  readonly agentName: string;
+  readonly box: SendBox;
+  readonly text: string;
+  readonly reason: SendHoldReason;
+  readonly queuedAt: string;
+  readonly screen?: ScreenBlocker;
+  readonly typing?: boolean;
+}
+export type QueuedItem = QueuedTraySend | QueuedText;
+
+/* One hosted tab's queue, oldest item first. */
+export interface SendQueueView {
+  readonly sessionId: string;
+  readonly agentName: string;
+  readonly items: readonly QueuedItem[];
+}
+/* A text send's words back on their way to their box, which desktop main
+   keeps until the box takes them (`take_returned`). */
+export interface ReturnedText {
+  /* The send record id. */
+  readonly id: string;
+  readonly sessionId: string;
+  readonly agentName: string;
+  readonly box: SendBox;
+  readonly text: string;
+  readonly cause: SendReturnCause;
+  readonly returnedAt: string;
+  /* The Factory store whose queue the words left, as desktop main keys its
+     stores. Absent or null when desktop main doesn't say. */
+  readonly scope?: string | null;
+}
+/* Every hosted tab's queue and every text not yet back in its box. */
+export interface SendQueueSnapshot {
+  readonly queues: readonly SendQueueView[];
+  readonly returned: readonly ReturnedText[];
+  /* The Factory store the window shows, whose returned texts the snapshot
+     lists, keyed as ReturnedText's `scope`. Absent or null when desktop
+     main doesn't say. */
+  readonly scope?: string | null;
+}
+
+/* The window's text send to the hosted tab of `sessionId`. */
+export interface SendTypeRequest {
+  readonly sessionId: string;
+  readonly box: SendBox;
+  readonly text: string;
+}
+/* Why desktop main typed nothing and queued nothing. The box keeps the text. */
+export type SendRefusal =
+  /* The text starts with `/` or `!`, which Cowork never types. */
+  | 'command'
+  | 'empty'
+  /* Over SEND_RECORD_TEXT_MAX_CHARS. */
+  | 'too_long'
+  /* No hosted tab runs for the session. */
+  | 'no_agent'
+  /* Send now while a dialog shows in the tab. */
+  | 'dialog_open'
+  /* An action on an item that has left the queue. */
+  | 'not_queued';
+/* What a text send came to. `typed` with `next_step` means the writer was
+   working, so it reads the text at its next step. `queued` means the text
+   waits in the tab's queue. `failed` with `not_main_frame` means the call
+   came from a subframe or another window, with `unavailable` that no
+   sidecar this app started answered, and with `not_delivered` that the
+   typing stopped after Cowork's first key reached the terminal: the box
+   keeps the text, and some of it may sit in the agent's input. */
+export type SendTypeOutcome =
+  | { readonly kind: 'typed'; readonly id: string; readonly agentName: string; readonly state: 'typed' | 'next_step' }
+  | { readonly kind: 'queued'; readonly id: string; readonly agentName: string; readonly reason: SendHoldReason; readonly screen?: ScreenBlocker }
+  | { readonly kind: 'refused'; readonly refusal: SendRefusal }
+  | { readonly kind: 'failed'; readonly failure: 'not_main_frame' | 'unavailable' | 'not_delivered' };
+
+/* The user's action on a queued item, or the box taking returned text.
+   `send_anyway` is offered only for `unsent_text`, `edit_text` only for a
+   text send, and `edit_notes` only for a tray send, where each note's words
+   change and its quote stays. `edit_begin` says an Edit box opened on the
+   item, and `edit_end` that it saved, cancelled or closed: while any item of
+   a tab's queue is held for editing, desktop main runs no release check for
+   the tab, so the original words never type under an open editor. A hold
+   lapses SEND_QUEUE_EDIT_HOLD_MS after its `edit_begin`. The window sends a
+   save's `edit_text` or `edit_notes` before its `edit_end`. */
+export type SendQueueAction =
+  | { readonly action: 'send_now'; readonly id: string }
+  | { readonly action: 'send_anyway'; readonly id: string }
+  | { readonly action: 'edit_text'; readonly id: string; readonly text: string }
+  | { readonly action: 'edit_notes'; readonly id: string; readonly notes: readonly { readonly noteId: string; readonly note: string | null }[] }
+  | { readonly action: 'edit_begin'; readonly id: string }
+  | { readonly action: 'edit_end'; readonly id: string }
+  | { readonly action: 'remove'; readonly id: string }
+  | { readonly action: 'take_returned'; readonly id: string };
+/* How long an Edit box's hold on its tab's release checks lasts at most. */
+export const SEND_QUEUE_EDIT_HOLD_MS = 10 * 60_000;
+/* What an action came to. `removed` carries the text for a text send, which
+   goes back to its box, and null for a tray send, whose notes go back to the
+   tray. `edit_held` answers `edit_begin` and `edit_end` on a queued item. */
+export type SendQueueActionOutcome =
+  | { readonly kind: 'typed'; readonly state: 'typed' | 'next_step' }
+  | { readonly kind: 'queued'; readonly reason: SendHoldReason; readonly screen?: ScreenBlocker }
+  | { readonly kind: 'edited' }
+  | { readonly kind: 'edit_held' }
+  | { readonly kind: 'removed'; readonly text: string | null }
+  | { readonly kind: 'taken' }
+  | { readonly kind: 'refused'; readonly refusal: SendRefusal }
+  | { readonly kind: 'failed'; readonly failure: 'not_main_frame' | 'unavailable' };
+
+/* The preload's `factorySendQueue` member. `onChanged` hands each snapshot
+   desktop main pushes to the listener, and returns its unsubscribe. */
+export interface FactorySendQueueBridge {
+  type(request: SendTypeRequest): Promise<SendTypeOutcome>;
+  act(action: SendQueueAction): Promise<SendQueueActionOutcome>;
+  snapshot(): Promise<SendQueueSnapshot>;
+  onChanged(listener: (snapshot: SendQueueSnapshot) => void): () => void;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function nonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0;
+}
+
+function sendRecordId(value: unknown): value is string {
+  return typeof value === 'string' && SEND_RECORD_ID_PATTERN.test(value);
+}
+
+/* A lone surrogate, which a paste or a cut can leave in a string. JSON
+   carries it as an escape the sidecar's reader refuses, and it can't be
+   typed as UTF-8. In `u` mode a paired surrogate is one code point, so only
+   a lone one matches. */
+const LONE_SURROGATE = /\p{Cs}/u;
+
+function wellFormedText(value: unknown): value is string {
+  return typeof value === 'string' && !LONE_SURROGATE.test(value);
+}
+
+/* The window's text send, only when every field has its type: a Cowork
+   session id, a known box and well-formed text. Unknown fields are dropped.
+   An empty, overlong or command text still reads, so desktop main can answer
+   its own refusal for it. */
+export function readSendTypeRequest(value: unknown): SendTypeRequest | null {
+  if (!isRecord(value) || typeof value.sessionId !== 'string' || !SESSION_ID_PATTERN.test(value.sessionId)
+    || !isOneOf(SEND_BOXES, value.box) || !wellFormedText(value.text)) return null;
+  return { sessionId: value.sessionId, box: value.box, text: value.text };
+}
+
+/* One note of an `edit_notes` action: a note id and its new words, at most
+   TRAY_NOTE_MAX_CHARS code points, or null for a highlight. */
+type NoteEdit = Extract<SendQueueAction, { readonly action: 'edit_notes' }>['notes'][number];
+
+/* An `edit_notes` action's notes: one to TRAY_SEND_MAX_NOTES of them, since
+   a send carries no more. */
+function readNoteEdits(value: unknown): NoteEdit[] | null {
+  if (!Array.isArray(value) || value.length === 0 || value.length > TRAY_SEND_MAX_NOTES) return null;
+  const notes: NoteEdit[] = [];
+  for (const edit of value) {
+    if (!isRecord(edit) || !nonEmptyString(edit.noteId)) return null;
+    const { note } = edit;
+    if (note !== null && !(wellFormedText(note) && Array.from(note).length <= TRAY_NOTE_MAX_CHARS)) return null;
+    notes.push({ noteId: edit.noteId, note });
+  }
+  return notes;
+}
+
+/* The window's action on a queued item, only when every field has its type.
+   Unknown fields are dropped. An action on a text send (`edit_text`) or on
+   returned text (`take_returned`) names a send record id; the others name a
+   send record id or a tray send id, any non-empty string. An empty or
+   overlong `edit_text` still reads, so desktop main can answer its own
+   refusal for it. */
+export function readSendQueueAction(value: unknown): SendQueueAction | null {
+  if (!isRecord(value)) return null;
+  const { action, id } = value;
+  switch (action) {
+    case 'send_now':
+    case 'send_anyway':
+    case 'edit_begin':
+    case 'edit_end':
+    case 'remove':
+      return nonEmptyString(id) ? { action, id } : null;
+    case 'take_returned':
+      return sendRecordId(id) ? { action, id } : null;
+    case 'edit_text':
+      return sendRecordId(id) && wellFormedText(value.text) ? { action, id, text: value.text } : null;
+    case 'edit_notes': {
+      const notes = readNoteEdits(value.notes);
+      return nonEmptyString(id) && notes ? { action, id, notes } : null;
+    }
+    default:
+      return null;
+  }
+}

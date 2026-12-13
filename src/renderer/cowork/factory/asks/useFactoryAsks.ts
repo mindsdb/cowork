@@ -5,7 +5,7 @@ import type { BranchTarget } from '../../../../shared/factory-branch';
 import type { CodexCheckout } from '../../../../shared/factory-launch';
 import { sharedTranslator } from '../../../lib/i18n';
 import { parseRefusalBody, readRefusalObject } from '../../lib/httpRefusal';
-import { StartRequestError } from '../start/startRequest';
+import { MindsHubCostRecordsPending, StartRequestError, StartSignInRequired } from '../start/startRequest';
 import { launchHarness, readFirstStart, readLaunchOpening, samePick } from '../start/firstStart';
 import type { ShownChecks } from '../start/useHostedPreflight';
 import { factoryLaunch } from '../../../platform/host';
@@ -93,9 +93,11 @@ export async function postFactoryAnswer(askId: string, answer: FactoryAnswerBody
        refusal the card acts on, such as `unsupported_start_proposal`. */
     if ('items' in answer || 'retry' in answer) throw await ruleRefusal(response);
     const text = await response.text();
+    if ('pick' in answer && response.status === 401 && answer.pick.launch_mode === 'mindshub') throw new StartSignInRequired();
     if ('pick' in answer && response.status === 409) {
       const { code, message, body } = parseRefusalBody(text);
       const reason = code ?? (body && typeof body === 'object' && 'reason' in body ? body.reason : message);
+      if (reason === 'mindshub_cost_records_pending') throw new MindsHubCostRecordsPending();
       if (reason === 'code_worktree_unavailable') throw new StartRequestError(sharedTranslator('factory')('handoff.worktreeUnavailable'));
       if (reason === 'go_changed') throw new StartRequestError(sharedTranslator('factory')('startBox.proposalChanged'));
       throw new Error(String(response.status));
@@ -177,6 +179,10 @@ interface FactoryEventFrame {
   seq: number;
   /** The project the event belongs to; null when the frame names none. */
   project_id: string | null;
+  /** The work item the event belongs to, from the event's own row; null when
+   *  the frame names none. A body can name an ID the store has since
+   *  rewritten, so readers take this one. */
+  work_item_id: string | null;
   /** The event's producer; null when the frame names none, or one this build doesn't know. */
   source: FactoryEventSource | null;
   /** When the event happened, as its producer recorded it; null when the frame carries no readable time. */
@@ -189,11 +195,12 @@ interface FactoryEventFrame {
 function parseEventFrame(message: string): FactoryEventFrame | null {
   try {
     const frame = record(JSON.parse(message));
-    const { kind, seq, project_id: project, at } = frame;
+    const { kind, seq, project_id: project, work_item_id: workItem, at } = frame;
     if (typeof kind !== 'string' || typeof seq !== 'number' || !Number.isSafeInteger(seq)) return null;
     return {
       kind, seq, data: record(frame.data),
       project_id: typeof project === 'string' ? project : null,
+      work_item_id: typeof workItem === 'string' ? workItem : null,
       source: askSource(frame.source),
       at: typeof at === 'string' && Number.isFinite(Date.parse(at)) ? at : null,
     };
@@ -243,7 +250,7 @@ function isAskKind(value: unknown): value is AskKind {
 
 /** A short-lived opening may never appear in a snapshot. Keep its historical
  * label for a later close. Only a snapshot can supply an actionable card. */
-function openingPreview({ project_id: project, source, seq, data }: FactoryEventFrame): FactoryAsk | undefined {
+function openingPreview({ project_id: project, work_item_id: workItem, source, seq, data }: FactoryEventFrame): FactoryAsk | undefined {
   if (project === null || typeof data.ask_id !== 'string' || !data.ask_id || !isAskKind(data.kind)
     || typeof data.summary !== 'string' || typeof data.opened_at !== 'string'
     || !Number.isFinite(Date.parse(data.opened_at))) return;
@@ -252,7 +259,7 @@ function openingPreview({ project_id: project, source, seq, data }: FactoryEvent
     harness: HARNESSES.find(harness => harness === data.harness) ?? null,
     source,
     session_id: typeof data.session_id === 'string' ? data.session_id : null,
-    work_item_id: typeof data.work_item_id === 'string' ? data.work_item_id : null,
+    work_item_id: workItem,
     agent_name: null, state: 'open', opened_at: data.opened_at,
     expires_at: typeof data.expires_at === 'string' && Number.isFinite(Date.parse(data.expires_at)) ? data.expires_at : null,
     expiry_effect: data.expiry_effect === 'model_told' || data.expiry_effect === 'deny'

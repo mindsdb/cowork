@@ -11,8 +11,9 @@ import { formatResetTime, formatUsd } from '../../lib/usageWarnings';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { modelName } from '../agent/agentPage';
 import type { SessionState } from '../../../../shared/factory-contract';
+import { shortWorkItemId } from '../../../../shared/factory-worktree';
 import type { InboxAgent, LineCode, SessionCost, WatchCode } from '../inbox/inboxModel';
-import { ANTON_NAME, dayLabel, duration, hoursAndMinutes, pickParts, type Translate } from '../inbox/inboxLabels';
+import { ANTON_NAME, clockTime, dayLabel, duration, hoursAndMinutes, pickParts, type Translate } from '../inbox/inboxLabels';
 import type { WorkItemOption } from './agentsModel';
 
 const MICRO_USD = 1_000_000;
@@ -27,29 +28,34 @@ export function dollars(microUsd: number): string {
 /*
  * The name a row and End agent's confirm give an agent: its kind's label from
  * the Inbox's `agents.<flow_agent>` map, such as "Start work". The handle
- * (SessionRow.name, such as start-work-12) stays where the design keeps it,
- * as in "start-work-12 is mid-turn.". No handle carries a part's letter
- * today: _launch_names in cowork-server's cowork/factory/launches.py
- * builds start-work-12, then start-work-12b to start-work-12z and
- * start-work-12-27 for another open launch of the same agent on the same
- * work item, so a letter after the number is a duplicate's suffix, and the
- * title leaves it out. A kind this build doesn't name keeps the handle. `t`
- * may belong to any namespace.
+ * (SessionRow.name, such as start-work-3f9a1c2e) stays where the design keeps
+ * it, as in "start-work-3f9a1c2e is mid-turn.". No handle carries a part's
+ * letter today: _launch_names in cowork-server's cowork/factory/launches.py
+ * names a launch after the work item's short ID, its first 8 hex characters:
+ * start-work-3f9a1c2e, then start-work-3f9a1c2e-b to start-work-3f9a1c2e-z
+ * and start-work-3f9a1c2e-27 for another open launch of the same agent on
+ * the same work item, so a letter after the short ID is a duplicate's
+ * suffix, and the title leaves it out. A kind this build doesn't name keeps
+ * the handle. `t` may belong to any namespace.
  */
 export function agentTitle(t: Translate, agent: { name: string; flow_agent: string }): string {
   return t('agents.' + agent.flow_agent, { ns: 'factoryInbox', defaultValue: agent.name });
 }
 
-/* The work item filter's name for a work item: its title, never its id. The
-   snapshot lists only this account's work items, so once it has loaded, a
-   work item it doesn't list is another account's on this Mac, whose agent
-   the list still shows. Its id (wi_6) holds the sidecar's row id, not the
-   number that account's page shows, so the label claims no number. Before
-   the snapshot loads, nothing says whose it is, so the saved filter's work
-   item reads "Saved work item". */
-export function workItemLabel(t: Translate, option: WorkItemOption, loaded: boolean): string {
-  if (option.title !== null) return option.title;
-  return loaded ? t('filters.otherAccountWorkItem') : t('filters.savedWorkItem');
+/* The work item filter's name for a work item: its title, with " · " and its
+   short ID after a title another option shares ("Fix login · 3f9a1c2e"), or,
+   with no title, whose it is and its short ID. The snapshot lists only this account's work
+   items, so once it has loaded, a work item it doesn't list is another
+   account's on this Mac, whose agent the list still shows but whose title the
+   snapshot doesn't carry: "Another account's work item · 3f9a1c2e". A short
+   ID reads the same on every account, so it matches what that account's
+   pages and branch names show, and it tells two such work items apart.
+   Before the snapshot loads, nothing says whose it is, so the saved filter's
+   work item reads "Saved work item · 3f9a1c2e". */
+export function workItemLabel(t: Translate, option: WorkItemOption, loaded: boolean, titleShared: boolean): string {
+  if (option.title !== null) return titleShared ? option.title + ' · ' + shortWorkItemId(option.id) : option.title;
+  const whose = loaded ? t('filters.otherAccountWorkItem') : t('filters.savedWorkItem');
+  return whose + ' · ' + shortWorkItemId(option.id);
 }
 
 /* "Claude Code", "Codex" for the engine, "Codex · your sign-in" for the
@@ -87,9 +93,12 @@ export function pickLine(t: Translate, agent: InboxAgent, models: readonly Model
  * `inbox` formats the time a wait may still last. A usage limit's line names
  * its reset on the user's clock, as the allowance's refill reads: "11:30 PM",
  * or "Dec 8, 11:30 PM" on another local day. A reset the sidecar doesn't
- * know, or one already past, leaves the line without a time.
+ * know, or one already past, leaves the line without a time. An agent that
+ * wrote its note at Stop names when it stopped, its state_since, as a clock
+ * time in `locale`: "Stopped at 9:41 PM · wrote its note". A wrap-up that
+ * didn't finish names what kept it, from line_args.cause.
  */
-export function stateLine(t: Translate, inbox: Translate, agent: InboxAgent, now: number): string | null {
+export function stateLine(t: Translate, inbox: Translate, agent: InboxAgent, now: number, locale: string): string | null {
   const args = agent.line_args;
   switch (agent.line_code) {
     case 'starting': return t('line.starting');
@@ -113,7 +122,15 @@ export function stateLine(t: Translate, inbox: Translate, agent: InboxAgent, now
     }
     case 'stopping_now': case 'stop_no_row': case 'stop_dialog': case 'stop_force_offered': case 'stop_unconfirmed':
     case 'stop_pending_ask': case 'stop_pending_limit': case 'stopped_then_sent': case 'stop_codex_unconfirmed':
+    case 'stopping_wrap_up': case 'stop_wrap_up_waits_ask': case 'stop_wrap_up_waits_limit': case 'stopped_no_note':
+    case 'stop_wrap_up_waits_draft': case 'stop_wrap_up_typed_not_sent': case 'stop_wrap_up_waits_outside':
       return t('stop.lines.' + agent.line_code, { ns: 'factory' });
+    case 'stop_wrap_up_unfinished':
+      return args.cause
+        ? t('stop.wrapUpCauses.' + args.cause, { ns: 'factory' })
+        : t('stop.lines.stop_wrap_up_unfinished', { ns: 'factory' });
+    case 'stopped_wrote_note':
+      return t('stop.lines.stopped_wrote_note', { ns: 'factory', time: clockTime(agent.state_since, locale) });
     case 'interrupted': return t('line.interrupted');
     case 'turn_cut': return t('line.turnCut');
     case 'failed': return t('line.failed');
@@ -127,18 +144,39 @@ export function stateLine(t: Translate, inbox: Translate, agent: InboxAgent, now
   }
 }
 
-/* The states in which the sidecar takes a new Stop now, as `_ELIGIBLE` in
-   cowork-server's cowork/factory/stop_commands.py lists them, and the
-   lines of a stop still under way, which takes no second one. A stop that
-   waits on a tool shows its own Stop now beside its line instead. */
-const STOP_NOW_STATES: ReadonlySet<SessionState> = new Set(['working', 'needs_you', 'limit_reached', 'waiting_outside', 'idle']);
+/* The states in which the sidecar takes a new Stop or Stop now, as
+   `_ELIGIBLE` in cowork-server's cowork/factory/stop_commands.py lists them,
+   and the lines of a stop still under way, Stop's wrap-up included, which
+   takes no second one. A stop that waits on a tool, and a wrap-up that is
+   writing its note, waits on an ask or on the user's unsent text, or typed
+   its text and waits for Enter, shows its own Stop now beside its line
+   instead. A coordinator takes them as any agent does. */
+const STOP_STATES: ReadonlySet<SessionState> = new Set(['working', 'needs_you', 'limit_reached', 'waiting_outside', 'idle']);
 const STOP_UNDER_WAY_LINES: ReadonlySet<LineCode> = new Set([
   'stopping_now', 'stop_force_offered', 'stop_pending_ask', 'stop_pending_limit', 'stop_codex_unconfirmed',
+  'stopping_wrap_up', 'stop_wrap_up_waits_ask', 'stop_wrap_up_waits_limit', 'stop_wrap_up_waits_draft',
+  'stop_wrap_up_typed_not_sent',
+]);
+/* The lines of a row that already took Stop, whose menu offers no second
+   one: every stop under way, and a wrap-up that waits for the agent's wait
+   outside Cowork to end or left work outside before its note, whose menu
+   still offers Stop now. */
+const STOP_TAKEN_LINES: ReadonlySet<LineCode> = new Set([
+  ...STOP_UNDER_WAY_LINES, 'stop_wrap_up_unfinished', 'stop_wrap_up_waits_outside',
 ]);
 
+/* Whether the row's menu offers Stop now. */
 export function offersStopNow(agent: InboxAgent): boolean {
-  return agent.state !== null && STOP_NOW_STATES.has(agent.state)
+  return agent.state !== null && STOP_STATES.has(agent.state)
     && !(agent.line_code !== null && STOP_UNDER_WAY_LINES.has(agent.line_code));
+}
+
+/* Whether the row's menu offers Stop. An Anton agent can't write its note
+   yet, so its row offers Stop now alone, and the sidecar's Stop route
+   (STOP_NOW_PATH) refuses its wrap-up. */
+export function offersStop(agent: InboxAgent): boolean {
+  return offersStopNow(agent) && agent.harness !== 'anton'
+    && !(agent.line_code !== null && STOP_TAKEN_LINES.has(agent.line_code));
 }
 
 /* The lines that send the user to a prompt in the agent's terminal. */
@@ -241,7 +279,7 @@ export function timeInState(t: Translate, inbox: Translate, agent: InboxAgent, n
   const time = spanInState(inbox, agent, now);
   if (time === null) {
     const day = dayLabel(agent.state_since, now, locale);
-    if (stateLine(t, inbox, agent, now) !== null) return day;
+    if (stateLine(t, inbox, agent, now, locale) !== null) return day;
     return agent.group === 'stopped' ? t('time.stopped', { day }) : t('time.ended', { day });
   }
   if (justEntered(agent, now)) return time;

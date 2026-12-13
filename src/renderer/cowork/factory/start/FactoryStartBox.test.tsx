@@ -8,7 +8,7 @@ import { libraryMarkdownAddress } from '../../components/markdown/markdownReader
 import { FactoryStartBox, type PageUpdateOpening } from './FactoryStartBox';
 import { requestPageUpdate, usePageUpdateStart, type PageUpdateTarget } from './pageUpdateStart';
 import { readFirstStart, type ResolvedStartPrefill } from './firstStart';
-import { createStartWorkItem, readStartPrefill, StartCreateRefused } from './startRequest';
+import { createStartWorkItem, MindsHubCostRecordsPending, readStartPrefill, StartCreateRefused } from './startRequest';
 import { postFirstStartAnswer } from '../asks/useFactoryAsks';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
 import type { FactoryAsk } from '../asks/types';
@@ -20,7 +20,7 @@ import askFirstBase from './askFirstMatrix.base-f8d1bb39.json';
 
 const host = vi.hoisted(() => ({
   supportsHostedClaude: vi.fn(), supportsEngine: vi.fn(), preflight: vi.fn(), projectChecks: vi.fn(), readMemory: vi.fn(), launch: vi.fn(), heldSetup: vi.fn(), onOpened: vi.fn(() => () => {}), agents: vi.fn(async () => []),
-  readPermission: vi.fn(),
+  readPermission: vi.fn(), mindshubNotices: vi.fn(async () => []),
 }));
 const cliVersions = vi.hoisted(() => vi.fn());
 const fetchProject = vi.hoisted(() => vi.fn());
@@ -42,11 +42,12 @@ vi.mock('../../components/ProjectPicker', () => ({ default: ({ project, projects
 </select> }));
 
 const alpha = { id: '09aca8eb-f48a-46a9-8771-b97447cbd320', name: 'alpha' };
-const receipt: FactoryStartReceipt = { id: 'wi_12', number: 12, proposal_ask_id: 'ask12' };
+const WORK_ITEM_ID = '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f';
+const receipt: FactoryStartReceipt = { id: WORK_ITEM_ID, proposal_ask_id: 'ask12' };
 let status: FactoryFirstStart;
 const options = (seq: number) => expect.objectContaining({ expectedOpenedSeq: seq });
 const projects = [alpha];
-const success = { ok: true, agent: { sessionId: 's12', workItemId: 'wi_12' } };
+const success = { ok: true, agent: { sessionId: 's12', workItemId: WORK_ITEM_ID } };
 const props = { storeKey: 'user1/project1', initialProjectId: alpha.id, projects };
 const harnessDefault: ResolvedStartPrefill = {
   prefill: { harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false, mode: 'manual' },
@@ -74,7 +75,7 @@ beforeEach(() => {
   host.readMemory.mockResolvedValue({ level: 'warning', swap: 'total = 1024M' });
   host.launch.mockResolvedValue(success);
   fetchProject.mockResolvedValue({ resources: [{ kind: 'repository', local_path: '/work/project' }] });
-  status = { work_item_id: 'wi_12', ask_id: 'ask12', opened_seq: 3, original_opening: true, state: 'approved', work_kind: 'small_fix',
+  status = { work_item_id: WORK_ITEM_ID, ask_id: 'ask12', opened_seq: 3, original_opening: true, state: 'approved', work_kind: 'small_fix',
     flow_agent: 'start_work', pick: { model: null, effort: null, ultracode: false }, session_id: null };
   host.heldSetup.mockResolvedValue(null);
   vi.mocked(readStartPrefill).mockResolvedValue(harnessDefault);
@@ -154,7 +155,7 @@ describe('Factory Start', () => {
     expect(host.launch).not.toHaveBeenCalled();
     expect(screen.queryByText(/memory pressure/i)).toBeNull();
     fireEvent.keyDown(description(), { key: 'Enter', metaKey: true });
-    await waitFor(() => expect(onStarted).toHaveBeenCalledWith('wi_12', success.agent));
+    await waitFor(() => expect(onStarted).toHaveBeenCalledWith(WORK_ITEM_ID, success.agent));
     expect(createStartWorkItem).toHaveBeenCalledExactlyOnceWith({
       request_id: expect.any(String), project_id: alpha.id, text: title, work_kind: 'small_fix',
       pick: { model: null, effort: null, ultracode: false, ask_first: true }, opening: harnessDefault, memory_level: 'warning',
@@ -291,7 +292,7 @@ describe('Factory Start', () => {
     expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent('High');
     expect(readStartPrefill).not.toHaveBeenCalled();
     await userEvent.click(start());
-    await waitFor(() => expect(host.launch).toHaveBeenCalledWith('ask12', undefined, expect.objectContaining({ engineWorkItemId: 'wi_12' })));
+    await waitFor(() => expect(host.launch).toHaveBeenCalledWith('ask12', undefined, expect.objectContaining({ engineWorkItemId: WORK_ITEM_ID })));
     expect(createStartWorkItem).toHaveBeenCalledWith(expect.objectContaining({
       pick, opening: { ...harnessDefault, prefill: { ...harnessDefault.prefill, harness: 'codex_engine', launch_mode: null } },
     }), expect.any(AbortSignal));
@@ -449,7 +450,7 @@ describe('Factory Start', () => {
     await userEvent.click(screen.getByRole('combobox', { name: 'Model' }));
     await userEvent.click(await screen.findByRole('option', { name: /gpt.?other/i }));
     fireEvent.click(start());
-    await waitFor(() => expect(host.launch).toHaveBeenCalledWith('ask12', undefined, expect.objectContaining({engineWorkItemId: 'wi_12'})));
+    await waitFor(() => expect(host.launch).toHaveBeenCalledWith('ask12', undefined, expect.objectContaining({engineWorkItemId: WORK_ITEM_ID})));
     expect(vi.mocked(createStartWorkItem).mock.calls[0][0]).toMatchObject({
       opening: testsRow, pick: {harness: 'codex_engine', model: 'gpt-other', effort: null, ultracode: false},
     });
@@ -481,7 +482,7 @@ describe('Factory Start', () => {
       harness === 'codex_engine' ? projectOpening : harnessDefault);
     render(<FactoryStartBox {...props} />);
     await fill('Answer the question', 'General');
-    async function selectHarness(name: 'Claude' | 'Codex · MindsHub') {
+    async function selectHarness(name: 'Claude · your sign-in' | 'Codex · MindsHub') {
       await userEvent.click(screen.getByRole('button', { name: /^Agents / }));
       await userEvent.click(screen.getByRole('menuitemradio', { name }));
     }
@@ -489,7 +490,7 @@ describe('Factory Start', () => {
     await screen.findByText(t('startBox.prefillSource.project_default'));
     expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent(/^Model$/);
     expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent('High');
-    await selectHarness('Claude');
+    await selectHarness('Claude · your sign-in');
     await screen.findByText(t('startBox.prefillSource.harness_default'));
     expect(readStartPrefill).toHaveBeenLastCalledWith(alpha.id, 'general', expect.any(AbortSignal), 'claude_code');
     await selectHarness('Codex · MindsHub');
@@ -711,7 +712,7 @@ describe('Factory Start', () => {
     await userEvent.click(await screen.findByRole('option', { name: /^opus$/i }));
     fireEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledTimes(2));
-    expect(postFirstStartAnswer).toHaveBeenCalledExactlyOnceWith('wi_12', 'ask12', {
+    expect(postFirstStartAnswer).toHaveBeenCalledExactlyOnceWith(WORK_ITEM_ID, 'ask12', {
       decision: 'start', opened_seq: 37, pick: { model: 'opus', effort: null, ultracode: false, ask_first: true }, memory_level: 'warning',
     }, expect.any(AbortSignal));
     expect(createStartWorkItem).toHaveBeenCalledOnce();
@@ -748,16 +749,71 @@ describe('Factory Start', () => {
     expect(within(agents).getByText('Agents')).toBeVisible();
     await userEvent.click(agents);
     const menu = await screen.findByRole('menu', { name: 'Who runs PR review' });
-    const claude = within(menu).getByRole('menuitemradio', { name: 'Claude' });
+    const claude = within(menu).getByRole('menuitemradio', { name: 'Claude · your sign-in' });
     const codex = within(menu).getByRole('menuitemradio', { name: 'Codex · MindsHub' });
     const ownCodex = within(menu).getByRole('menuitemradio', { name: 'Codex · your sign-in' });
-    expect(within(menu).getAllByRole('menuitemradio')).toEqual([claude, codex, ownCodex]);
+    expect(within(menu).getAllByRole('menuitemradio')).toEqual([claude, within(menu).getByRole('menuitemradio', { name: 'Claude · MindsHub' }), codex, ownCodex]);
     expect(claude).toHaveTextContent('you pay, on your plan');
     expect(claude).toHaveTextContent('Runs your own Claude Code in a terminal, on your own sign-in.');
     await userEvent.keyboard('{Escape}');
     fireEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     expect(vi.mocked(createStartWorkItem).mock.calls[0][0]).toMatchObject({ work_kind: 'pr_review', memory_level: null });
+  });
+
+  it('keeps the hosted pick on a cost refusal and switches payer only after the user chooses', async () => {
+    vi.mocked(createStartWorkItem).mockRejectedValue(new MindsHubCostRecordsPending());
+    vi.mocked(readStartPrefill).mockResolvedValue(docsRow);
+    render(<FactoryStartBox {...props} />);
+    await fill('Review the changes', 'PR review');
+    await userEvent.click(screen.getByRole('combobox', { name: 'Model' }));
+    await userEvent.click(await screen.findByRole('option', { name: /^opus$/i }));
+    await userEvent.click(screen.getByRole('button', { name: 'Agents Claude · your sign-in' }));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Claude · MindsHub' }));
+    await waitFor(() => expect(start()).toBeEnabled());
+    await userEvent.click(start());
+    const note = await screen.findByRole('alert');
+    expect(note).toHaveTextContent('Claude · MindsHub couldn’t start');
+    expect(note).toHaveTextContent('No agent started. No key was put in the terminal.');
+    expect(start()).toBeDisabled();
+    expect(vi.mocked(createStartWorkItem).mock.calls[0][0].pick).toMatchObject({ launch_mode: 'mindshub', model: 'opus', effort: 'low' });
+    await userEvent.click(within(note).getByRole('button', { name: 'Retry' }));
+    expect(vi.mocked(createStartWorkItem).mock.calls[1][0].pick.launch_mode).toBe('mindshub');
+    expect(host.launch).not.toHaveBeenCalled();
+    await userEvent.click(await screen.findByRole('button', { name: 'Use your own sign-in' }));
+    expect(await screen.findByRole('button', { name: 'Agents Claude · your sign-in' })).toBeVisible();
+    await waitFor(() => expect(start()).toBeEnabled());
+    expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent(/opus/i);
+    expect(createStartWorkItem).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads the metering refusal on remount and reuses the created item for the explicit switch', async () => {
+    host.launch.mockImplementationOnce(async () => {
+      status = { ...status, original_opening: false, opened_seq: 4, state: 'open', launch_failure_reason: 'mindshub_cost_records_pending' };
+      return { ok: false, refusal: { code: 'go_refused', go: 'mindshub_cost_records_pending' } };
+    });
+    const page = render(<FactoryStartBox {...props} />);
+    await fill('Review the changes', 'PR review');
+    await userEvent.click(screen.getByRole('button', { name: 'Agents Claude · your sign-in' }));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Claude · MindsHub' }));
+    await waitFor(() => expect(start()).toBeEnabled());
+    await userEvent.click(start());
+    expect(await screen.findByRole('button', { name: 'Use your own sign-in' })).toBeVisible();
+    page.unmount();
+
+    render(<FactoryStartBox {...props} />);
+    const switchPayer = await screen.findByRole('button', { name: 'Use your own sign-in' });
+    expect(screen.getByRole('button', { name: 'Agents Claude · MindsHub' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeVisible();
+    expect(start()).toBeDisabled();
+    expect(postFirstStartAnswer).not.toHaveBeenCalled();
+    await userEvent.click(switchPayer);
+    await waitFor(() => expect(start()).toBeEnabled());
+    await userEvent.click(start());
+    await waitFor(() => expect(postFirstStartAnswer).toHaveBeenCalledOnce());
+    expect(vi.mocked(postFirstStartAnswer).mock.calls[0][2]).toMatchObject({ opened_seq: 4, pick: { launch_mode: 'own_login' } });
+    expect(createStartWorkItem).toHaveBeenCalledOnce();
+    expect(host.launch).toHaveBeenCalledTimes(2);
   });
 
   it('starts personal Claude when the menu probe misses it and the launcher preflight passes', async () => {
@@ -767,12 +823,12 @@ describe('Factory Start', () => {
     await fill('Write docs', 'Docs');
     await userEvent.click(screen.getByRole('button', { name: 'Agents Claude · your sign-in' }));
     const menu = await screen.findByRole('menu', { name: 'Who runs Start work' });
-    const row = within(menu).getByRole('menuitemradio', { name: 'Claude' });
+    const row = within(menu).getByRole('menuitemradio', { name: 'Claude · your sign-in' });
     await waitFor(() => expect(row).toHaveAttribute('title', "Claude Code isn't installed on this computer"));
     await userEvent.click(row);
     expect(onStarted).not.toHaveBeenCalled();
     await userEvent.click(start());
-    await waitFor(() => expect(onStarted).toHaveBeenCalledWith('wi_12', success.agent));
+    await waitFor(() => expect(onStarted).toHaveBeenCalledWith(WORK_ITEM_ID, success.agent));
     expect(host.preflight).toHaveBeenCalled();
     expect(host.launch.mock.calls[0][2]).not.toHaveProperty('engineWorkItemId');
   });
@@ -907,7 +963,7 @@ it('uses each reopened proposal’s recorded kind and model until this opening i
   await waitFor(() => expect(screen.getByRole('combobox',{name:'Model'})).toHaveTextContent(/sonnet/i));
   expect(screen.getByRole('combobox',{name:'Kind of work'})).toHaveTextContent(/PR review/i);
   fireEvent.click(start());
-  await waitFor(() => expect(postFirstStartAnswer).toHaveBeenCalledExactlyOnceWith('wi_12','ask12',
+  await waitFor(() => expect(postFirstStartAnswer).toHaveBeenCalledExactlyOnceWith(WORK_ITEM_ID,'ask12',
     expect.objectContaining({opened_seq:15,pick:status.pick}),expect.any(AbortSignal)));
 });
 
@@ -918,7 +974,7 @@ it.each([true, false])('starts the Codex engine without a personal CLI (terminal
     harness === 'codex_engine' ? { ...harnessDefault, prefill: { ...harnessDefault.prefill, harness, launch_mode: null } } : harnessDefault);
   cliVersions.mockResolvedValue({ claude: { kind: 'not_installed' }, codex: { kind: 'not_installed' } });
   host.preflight.mockResolvedValue([{ code: 'cli_missing', level: 'refusal' }]);
-  const agent = { harness: 'codex_engine', sessionId: 'engine-session', workItemId: 'wi_12', flowAgent: 'start_work' };
+  const agent = { harness: 'codex_engine', sessionId: 'engine-session', workItemId: WORK_ITEM_ID, flowAgent: 'start_work' };
   host.launch.mockResolvedValue({ ok: true, agent });
   const onStarted = vi.fn();
   const user = userEvent.setup();
@@ -934,7 +990,7 @@ it.each([true, false])('starts the Codex engine without a personal CLI (terminal
   /* Without terminal tabs the engine is the one Codex path, so its row says Codex alone. */
   const codex = within(menu).getByRole('menuitemradio', { name: supported ? 'Codex · MindsHub' : 'Codex' });
   const rows = within(menu).getAllByRole('menuitemradio');
-  expect(rows).toEqual(supported ? [within(menu).getByRole('menuitemradio', { name: 'Claude' }), codex,
+  expect(rows).toEqual(supported ? [within(menu).getByRole('menuitemradio', { name: 'Claude · your sign-in' }), within(menu).getByRole('menuitemradio', { name: 'Claude · MindsHub' }), codex,
     within(menu).getByRole('menuitemradio', { name: 'Codex · your sign-in' })] : [codex]);
   expect(cliVersions).toHaveBeenCalledOnce();
   expect(codex).not.toHaveAttribute('title');
@@ -945,8 +1001,8 @@ it.each([true, false])('starts the Codex engine without a personal CLI (terminal
   expect(Boolean(screen.queryByText(/Terminal tabs need a Mac/))).toBe(!supported);
   await waitFor(() => expect(start()).toBeEnabled());
   await user.click(start());
-  await waitFor(() => expect(onStarted).toHaveBeenCalledExactlyOnceWith('wi_12', agent));
-  expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask12', undefined, expect.objectContaining({ engineWorkItemId: 'wi_12' }));
+  await waitFor(() => expect(onStarted).toHaveBeenCalledExactlyOnceWith(WORK_ITEM_ID, agent));
+  expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask12', undefined, expect.objectContaining({ engineWorkItemId: WORK_ITEM_ID }));
   expect(createStartWorkItem).toHaveBeenCalledWith(expect.objectContaining({ pick: { harness: 'codex_engine', model: null, effort: null, ultracode: false } }), expect.anything());
   if (!supported) expect(host.preflight).not.toHaveBeenCalled();
 });
@@ -1038,7 +1094,7 @@ it("holds Start on the Start box and on the reopened ask's card while the checks
   /* The sidecar reopened the ask for the spawn failure. */
   status = { ...status, state: 'open', opened_seq: 4 };
   const reopened: FactoryAsk = {
-    ask_id: 'ask12', kind: 'next_agent', project_id: alpha.id, session_id: null, agent_name: null, work_item_id: 'wi_12',
+    ask_id: 'ask12', kind: 'next_agent', project_id: alpha.id, session_id: null, agent_name: null, work_item_id: WORK_ITEM_ID,
     summary: 'Start the first agent', opened_at: '2026-12-01T09:31:00Z', opened_seq: 4, state: 'open', grant: null,
     questions: [], secret: false, answerable_in: ['inbox'], expires_at: null, decision: null, sent_at: null,
     refused_at: null, repeatedly_asking: false, repeatedly_asking_until: null, queue_blocked: false, launch_failure_reason: 'spawn_failed',
@@ -1069,7 +1125,7 @@ it("holds Start on the Start box and on the reopened ask's card while the checks
    `ask_first`, and a request sent before replays as it was sent. */
 describe('Ask first', () => {
   const sentPick = (call = 0) => vi.mocked(createStartWorkItem).mock.calls[call][0].pick;
-  async function selectHarness(name: 'Claude' | 'Codex · MindsHub' | 'Codex · your sign-in') {
+  async function selectHarness(name: 'Claude · your sign-in' | 'Codex · MindsHub' | 'Codex · your sign-in') {
     await userEvent.click(screen.getByRole('button', { name: /^Agents / }));
     await userEvent.click(await screen.findByRole('menuitemradio', { name }));
   }
@@ -1111,7 +1167,7 @@ describe('Ask first', () => {
     await userEvent.click(await screen.findByRole('option', { name: /^haiku$/i }));
     fireEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledTimes(2));
-    expect(postFirstStartAnswer).toHaveBeenCalledExactlyOnceWith('wi_12', 'ask12', {
+    expect(postFirstStartAnswer).toHaveBeenCalledExactlyOnceWith(WORK_ITEM_ID, 'ask12', {
       decision: 'start', opened_seq: 37, pick: { model: 'haiku', effort: null, ultracode: false, ask_first: true }, memory_level: 'warning',
     }, expect.any(AbortSignal));
   });
@@ -1161,7 +1217,7 @@ describe('Ask first', () => {
     await fill('Trace the import', 'Feature');
     await selectHarness(name);
     await waitFor(() => expect(start()).toBeEnabled());
-    await selectHarness('Claude');
+    await selectHarness('Claude · your sign-in');
     await waitFor(() => expect(start()).toBeEnabled());
     fireEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledTimes(2));

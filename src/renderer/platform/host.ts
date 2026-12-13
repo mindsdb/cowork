@@ -56,6 +56,7 @@ import type { LegacyStateVerdict } from '../cowork/lib/accountLocalState';
 import { isMobileShell, mobileShell } from '../lib/mobileShell';
 import { factoryLaunchHost } from './factory-launch';
 import { factoryTrayHost } from './factory-tray';
+import { factorySendQueueHost } from './factory-send-queue';
 import { factoryStartHost } from './factory-start';
 import { keepScreenAwake } from '../lib/screenWakeLock';
 import { CUSTOM_MCP_REDIRECT_URI } from '../../shared/custom-mcp';
@@ -463,17 +464,6 @@ export type CodingLaunchMode = 'own_login' | 'mindshub';
    revoked, and 'mindshub_restarted' says Cowork's local service restarted
    since the launch. */
 export type CodingTerminalMode = CodingLaunchMode | 'mindshub_revoked' | 'mindshub_restarted';
-/* Mirrors GrantState in src/main/coding-anthropic.ts. 'wrong_org' says
-   the active organization is not the one auth's entitlement names, and
-   'wrong_key_org' says the saved MindsHub API key belongs to another
-   organization. */
-export type MindsHubGrant = { state: 'allowed' | 'wrong_org' | 'wrong_key_org' | 'hidden' | 'retrying' };
-
-export async function getMindsHubGrant(): Promise<MindsHubGrant> {
-  if (isElectron && typeof bridge.getMindsHubGrant === 'function') return bridge.getMindsHubGrant();
-  return { state: 'hidden' };
-}
-
 export async function getCodingTerminalMode(taskId: string): Promise<CodingTerminalMode | null> {
   if (isElectron && typeof bridge.getCodingTerminalMode === 'function') return bridge.getCodingTerminalMode(taskId);
   return null;
@@ -496,6 +486,8 @@ export type CodingStartFailure =
   | 'hostExited'
   | 'stopped'
   | 'managedLogin'
+  | 'signedOut'
+  | 'organizationKeyUnavailable'
   | 'mintFailed'
   | 'missingModel'
   | 'prepareFailed'
@@ -529,7 +521,7 @@ export async function startCodingTerminal(
     return { ok: false, reason: 'updateDesktop', code: 'updateDesktop' };
   }
   // An own-sign-in-only shell ignores the requested mode.
-  if (opts.mode === 'mindshub' && typeof bridge.getMindsHubGrant !== 'function') {
+  if (opts.mode === 'mindshub' && typeof bridge.getCodingTerminalMode !== 'function') {
     return { ok: false, reason: 'updateDesktop', code: 'updateDesktop' };
   }
   return bridge.startCodingTerminal(taskId, opts, cols, rows);
@@ -865,6 +857,7 @@ export async function restartServer(): Promise<void> {
 export const factoryStart = factoryStartHost(isElectron ? bridge.factoryStart : undefined);
 export const factoryLaunch = factoryLaunchHost(isElectron ? bridge.factoryLaunch : undefined);
 export const factoryTray = factoryTrayHost(isElectron ? bridge.factoryTray : undefined);
+export const factorySendQueue = factorySendQueueHost(isElectron ? bridge.factorySendQueue : undefined);
 
 /* Desktop layout storage and native tab-close events, when supported by the shell. */
 export const factoryWorkspace: FactoryWorkspaceBridge | null = (isElectron ? bridge.factoryWorkspace : undefined) ?? null;
@@ -2739,7 +2732,6 @@ export const host = {
   pickCodeFolder,
   detectClaudeCode,
   startCodingTerminal,
-  getMindsHubGrant,
   getCodingTerminalMode,
   sendCodingTerminalInput,
   resizeCodingTerminal,
@@ -2763,6 +2755,7 @@ export const host = {
   factoryWorkspace,
   factoryLaunch,
   factoryTray,
+  factorySendQueue,
   userTerminal,
   checkInstall,
   checkConfigured,

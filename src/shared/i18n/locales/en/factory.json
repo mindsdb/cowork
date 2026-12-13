@@ -25,7 +25,7 @@
     "codexOwn": "Codex · your sign-in",
     "anton": "Anton",
     "claudeOwnPayer": "you pay, on your plan",
-    "claudeMindsHubPayer": "billed to your organization",
+    "claudeMindsHubPayer": "your MindsHub credits",
     "codexMindsHubPayer": "your MindsHub credits",
     "codexOwnPayer": "your ChatGPT plan or key",
     "antonPayer": "MindsHub, or your provider key",
@@ -34,8 +34,7 @@
     "codexMindsHubHelp": "Built on OpenAI's open-source Codex. Uses MindsHub models and your MindsHub credits. Nothing to install.",
     "codexOwnHelp": "Runs your own Codex CLI in a terminal, on your ChatGPT plan or OpenAI key.",
     "antonHelp": "Runs on MindsHub, or on a provider key you set in Settings.",
-    "codexMissing": "The Codex CLI isn't installed on this computer",
-    "claudeWrongOrg": "Claude on MindsHub works only in an organization that has it. Switch to that organization to use it."
+    "codexMissing": "The Codex CLI isn't installed on this computer"
   },
   "notifications": {
     "settings": {
@@ -264,6 +263,20 @@
   },
   "asks": {
     "agentKind": "{agent} · {kind}",
+    "rows": {
+      "waiting": "{count, plural, one {# waiting on you} other {# waiting on you}}",
+      "order": "· errors first, then asks, newest first",
+      "details": "Details",
+      "startOff": "Start is off",
+      "error": "Error",
+      "retry": "Retry"
+    },
+    "details": {
+      "handoff": "Hand-off",
+      "plan": "Plan",
+      "proposal": "Proposal",
+      "refused": "{count, plural, one {# refused} other {# refused}}"
+    },
     "needsYou": "{agent} needs you",
     "needsAnswer": "An ask needs your answer",
     "minute": "About a minute remains for {ask}",
@@ -435,6 +448,17 @@
     "kindsLoading": "Loading kinds of work…",
     "kindsFailed": "Couldn’t load this project’s kinds of work.",
     "editKinds": "Edit for this project",
+    "memoryFolder": "Claude Code memory folder",
+    "memoryFolderDetail": "Claude Code agents in this project load and save auto memory here.",
+    "memoryFolderDefault": "Folder: {path} (the default)",
+    "memoryFolderOwn": "Folder: {path}",
+    "memoryFolderNone": "Folder: each repository’s own (the default)",
+    "memoryFolderChange": "Change folder…",
+    "memoryFolderUseDefault": "Use the default",
+    "memoryFolderLoading": "Loading the memory folder…",
+    "memoryFolderFailed": "Couldn’t load the memory folder.",
+    "memoryFolderChangeFailed": "Couldn’t change the folder. Try again.",
+    "memoryFolderDialogTitle": "Choose this project’s memory folder",
     "extraFolders": {
       "title": "Extra folders",
       "lead": "Every agent in this project can read and write these folders.",
@@ -684,9 +708,11 @@
       "folder_busy": "Another agent is working in this folder. Try again when it finishes.",
       "go_not_found": "Cowork has no Start recorded for this ask.",
       "go_used": "This Start already launched {agent}.",
+      "go_auto_skips_asks": "Auto can’t start Claude on MindsHub until Cowork can confirm this project’s settings allow Inbox asks.",
       "go_auto_own_login": "Auto doesn't start an agent on your own Claude sign-in. Click Start to launch {agent}.",
       "go_unsupported": "This build launches only Claude on your own sign-in in a Cowork tab.",
       "go_unanswered": "Cowork's service didn't answer, so {agent} didn't start.",
+      "sidecar_outdated": "Cowork’s service is older than this app. Quit Cowork and open it again to update it, then start the agent again.",
       "title": "{agent} didn't start",
       "launch_failed": "{agent} didn't start: {reason}.",
       "project_not_found": "This Cowork project no longer exists, so {agent} didn't start.",
@@ -746,12 +772,43 @@
     "agentsCount": "{count, plural, one {Agents, # running} other {Agents, # running}}",
     "back": "Back",
     "forward": "Forward",
+    "search": "Search",
+    "searchPrefix": "Search:",
+    "searchLast": "Search, last search: {query}",
+    "searchTitle": "Search ({shortcut})",
     "backTo": "Back to",
     "history": "History",
     "whereYouAre": "Where you are",
     "welcome": "Welcome",
     "welcomeTitle": "Start your first work item",
     "welcomeLead": "Say what you want done. The factory plans it, runs agents on it, and asks you when it needs a decision."
+  },
+  "parts": {
+    "asks": "{count, plural, one {# ask} other {# asks}}",
+    "access": {
+      "fullAccessTip": "Runs commands and edits files without asking you"
+    },
+    "kind": {
+      "label": "Kind: {name}"
+    },
+    "effort": {
+      "label": "Effort: {level}, {filled} of {total}",
+      "labelCodex": "Effort: {level}, {filled} of {total}, Codex"
+    },
+    "time": {
+      "waiting": "Waiting {value}",
+      "running": "Running {value}",
+      "idle": "Idle {value}",
+      "stopped": "Stopped {value}",
+      "due": "Due {value}",
+      "dueToday": "Due today",
+      "done": "Done {value}",
+      "failed": "Failed {value}"
+    },
+    "group": {
+      "count": "{shown} / {total}",
+      "countLabel": "{shown} of {total} shown"
+    }
   },
   "stop": {
     "actions": {
@@ -770,7 +827,21 @@
       "stop_pending_ask": "stops after this tool finishes",
       "stop_pending_limit": "Stop pending. If its terminal says 'Continuing automatically', press Esc there to cancel.",
       "stopped_then_sent": "Stopped, then sent your next message",
-      "stopped": "Stopped"
+      "stopped": "Stopped",
+      "stopping_wrap_up": "Stopping… writing its note",
+      "stop_wrap_up_waits_ask": "Wrap-up waits for this ask",
+      "stop_wrap_up_waits_limit": "Wrap-up waits for the usage limit to end",
+      "stop_wrap_up_unfinished": "Wrap-up not finished",
+      "stop_wrap_up_waits_draft": "Wrap-up waits for your unsent text in its terminal",
+      "stop_wrap_up_typed_not_sent": "Wrap-up typed, not sent. Press Enter in its terminal, or use Stop now.",
+      "stop_wrap_up_waits_outside": "Writes its note and stops when its wait ends",
+      "stopped_wrote_note": "Stopped at {time} · wrote its note",
+      "stopped_no_note": "Stopped, no note"
+    },
+    "wrapUpCauses": {
+      "background_tasks": "Wrap-up not finished: it left background tasks running before writing its note",
+      "recurring_crons": "Wrap-up not finished: it scheduled a recurring task before writing its note",
+      "waiting_set": "Wrap-up not finished: it set a wait before writing its note"
     }
   },
   "tray": {
@@ -811,20 +882,20 @@
       "idleNoItem": "The agent that wrote this page. It’s idle, so your notes go into its input.",
       "working": "The agent on {item} that wrote this page · working: reads it at its next step",
       "workingNoItem": "The agent that wrote this page · working: reads it at its next step",
-      "needs_you": "The agent on {item} that wrote this page · needs you: your notes stay in the tray",
-      "needs_youNoItem": "The agent that wrote this page · needs you: your notes stay in the tray",
-      "stopped": "The agent on {item} that wrote this page · stopped: your notes stay in the tray",
-      "stoppedNoItem": "The agent that wrote this page · stopped: your notes stay in the tray",
-      "no_input_state": "The agent on {item} that wrote this page · can’t take input right now: your notes stay in the tray",
-      "no_input_stateNoItem": "The agent that wrote this page · can’t take input right now: your notes stay in the tray",
-      "tab_gone": "The agent on {item} that wrote this page · its terminal ended: your notes stay in the tray",
-      "tab_goneNoItem": "The agent that wrote this page · its terminal ended: your notes stay in the tray",
-      "paused": "The agent on {item} that wrote this page · paused without its branch’s folder: your notes stay in the tray",
-      "pausedNoItem": "The agent that wrote this page · paused without its branch’s folder: your notes stay in the tray",
-      "restarted": "The agent on {item} that wrote this page · Cowork restarted while it ran: your notes go in only if its tab shows it idle, else they stay in the tray",
-      "restartedNoItem": "The agent that wrote this page · Cowork restarted while it ran: your notes go in only if its tab shows it idle, else they stay in the tray",
-      "unwatched": "The agent on {item} that wrote this page · Cowork can’t tell when it takes input: your notes stay in the tray",
-      "unwatchedNoItem": "The agent that wrote this page · Cowork can’t tell when it takes input: your notes stay in the tray",
+      "needs_you": "The agent on {item} that wrote this page · needs you: your notes wait in its queue until you answer",
+      "needs_youNoItem": "The agent that wrote this page · needs you: your notes wait in its queue until you answer",
+      "stopped": "The agent on {item} that wrote this page · stopped until it resumes: your notes wait in its queue",
+      "stoppedNoItem": "The agent that wrote this page · stopped until it resumes: your notes wait in its queue",
+      "no_input_state": "The agent on {item} that wrote this page · can’t take input right now: your notes wait in its queue",
+      "no_input_stateNoItem": "The agent that wrote this page · can’t take input right now: your notes wait in its queue",
+      "tab_gone": "The agent on {item} that wrote this page · its terminal is gone: your notes stay in the tray",
+      "tab_goneNoItem": "The agent that wrote this page · its terminal is gone: your notes stay in the tray",
+      "paused": "The agent on {item} that wrote this page · paused without its branch’s folder: your notes wait in its queue",
+      "pausedNoItem": "The agent that wrote this page · paused without its branch’s folder: your notes wait in its queue",
+      "restarted": "The agent on {item} that wrote this page · Cowork restarted while it ran: your notes go in only if its tab shows it idle, else they wait in its queue",
+      "restartedNoItem": "The agent that wrote this page · Cowork restarted while it ran: your notes go in only if its tab shows it idle, else they wait in its queue",
+      "unwatched": "The agent on {item} that wrote this page · Cowork can’t tell when it takes input: your notes wait in its queue",
+      "unwatchedNoItem": "The agent that wrote this page · Cowork can’t tell when it takes input: your notes wait in its queue",
       "unknown": "The agent on {item} that wrote this page.",
       "unknownNoItem": "The agent that wrote this page.",
       "none": "no writer: you wrote this page",
@@ -836,7 +907,7 @@
       "input_not_clear": "Not sent: in {agent}’s tab, close any menu or dialog, press Ctrl+U at least once and until the input is empty, Backspace once, and send a message. In vim, do it all in insert mode, after G then A. Then send your notes again.",
       "stopped": "Not sent: {agent} is stopped",
       "no_input_state": "Not sent: {agent} can’t take input right now. It may be starting, stopping, busy, or at a usage limit. Send your notes again when it’s idle.",
-      "tab_gone": "Not sent: {agent}’s terminal ended",
+      "tab_gone": "Not sent: {agent}’s terminal is gone",
       "not_delivered": "{agent} may not have read Cowork’s message: its session ended or restarted first, or Cowork lost track of the send. Check its tab first, if it’s open, and send your notes again only if the message isn’t there.",
       "taken_back": "{agent} may not have read Cowork’s message: it came back into the input, or the turn stopped before {agent} acted on it. Your notes are back in the tray.",
       "stale_passage": "Not sent: the page changed since you noted some passages. Check the marked notes, then send again.",
@@ -847,7 +918,10 @@
       "writer_paused": "Not sent: {agent} takes no input until Cowork confirms it holds its branch’s folder. In its tab, press Resume agent if it shows, or wait while it reconnects. Then send your notes again.",
       "taken_back_by_user": "You took these notes back from {agent}. If {agent} already read Cowork’s message, it may get them twice.",
       "stopped_by_hook": "A hook of yours stopped {agent} before it answered. It still has Cowork’s message and may act on these notes, now back in the tray. If you send them again, it may get them twice.",
-      "open_sends_limit": "Not sent: {agent} has too many open sends. In the Sent tab of the pages you sent them from, press Resolve or Back to tray on some, then send your notes again."
+      "open_sends_limit": "Not sent: {agent} has too many open sends. In the Sent tab of the pages you sent them from, press Resolve or Back to tray on some, then send your notes again.",
+      "removed_by_user": "Removed from the queue. Your notes are back in the tray.",
+      "restarted": "Cowork restarted before this was sent.",
+      "switched_accounts": "Cowork switched accounts before this was sent."
     },
     "screen": {
       "menuOrDialog": "Not sent: Cowork saw a menu or dialog in {agent}’s tab. Close it, press Ctrl+U until the input is empty, then send your notes again. If none shows, Cowork can’t read this tab yet.",
@@ -891,7 +965,9 @@
         "read": "{agent} is working on your notes",
         "working": "{agent} is working on your notes · {time}",
         "answered": "Answered",
-        "resolved": "Resolved"
+        "resolved": "Resolved",
+        "queued": "Queued",
+        "queuedWhy": "Queued: {reason}"
       },
       "notDelivered": "{agent} may not have read Cowork’s message: its session ended or restarted first, or Cowork lost track of the send. Your notes are back in the tray.",
       "resolve": "Resolve",
@@ -915,6 +991,67 @@
       "note": "Note"
     }
   },
+  "sendQueue": {
+    "heading": "Queued for {agent}:",
+    "reasons": {
+      "needs_you": "Waits for your answer in {agent}.",
+      "no_input_state": "Waits until {agent} can take text.",
+      "stopped": "Waits until {agent} resumes.",
+      "writer_paused": "Waits while Factory pauses {agent}.",
+      "unsent_text": "{agent} may have your unsent text or an open menu: Send anyway, or Copy as Markdown.",
+      "input_not_clear": "{agent}’s input holds a menu, a command or a paste. This types once it clears, or Copy as Markdown."
+    },
+    "watch": {
+      "hooks": "Waits until Cowork can tell when {agent} takes input: {cause}. Restart {agent} once that’s fixed, or Send now.",
+      "restarted": "Waits until {agent} is idle in its tab with no dialog: {cause}."
+    },
+    "screen": {
+      "no_mirror": "Waits until {agent} restarts: Cowork can’t read its tab. Restart {agent}, or Copy as Markdown.",
+      "mirror_dropped": "Waits until {agent} restarts: Cowork lost its copy of {agent}’s screen. Restart {agent}, or Copy as Markdown.",
+      "host_gone": "Waits until {agent} restarts: the process behind its tab stopped. Restart {agent}, or Copy as Markdown.",
+      "insert_unseen": "Waits until vim’s -- INSERT -- shows under {agent}’s input. Press G then A there, or Copy as Markdown. If it never shows, Cowork can’t type there.",
+      "mode": "Waits while {agent}’s input is in shell mode. Press Ctrl+U there until the input is empty, then Backspace once, or Copy as Markdown.",
+      "unrecognized": "Waits until Cowork finds the input box in {agent}’s tab. Answer or close what shows in its place, or Copy as Markdown.",
+      "dialog": "Waits until the dialog in {agent}’s tab closes. Answer or close it there, or Copy as Markdown."
+    },
+    "sendNowOff": "Send now stays off while a permission or trust dialog is open.",
+    "sending": "Sending…",
+    "actions": {
+      "sendNow": "Send now",
+      "sendAnyway": "Send anyway",
+      "copyMarkdown": "Copy as Markdown",
+      "edit": "Edit",
+      "remove": "Remove",
+      "save": "Save",
+      "cancel": "Cancel"
+    },
+    "returned": {
+      "removed_by_user": "Removed from the queue. Your text is back in the box.",
+      "restarted": "Cowork restarted before this was sent.",
+      "switched_accounts": "Cowork switched accounts before this was sent.",
+      "agent_ended": "{agent} ended before this was sent.",
+      "not_delivered": "Not sent: {agent} was stopped while Cowork typed, and some of these words may be in its input. There, press Ctrl+U until it’s empty, then send this again."
+    },
+    "refusals": {
+      "command": "Cowork doesn’t type a command. Type it in {agent}’s Terminal.",
+      "empty": "There’s nothing to send.",
+      "too_long": "This is too long for Cowork to type into {agent}. Shorten it, then send it again.",
+      "no_agent": "{agent} isn’t running in a Cowork tab, so Cowork can’t type there.",
+      "not_queued": "This already left the queue."
+    },
+    "failures": {
+      "not_main_frame": "Cowork takes this only from its own window.",
+      "unavailable": "Cowork couldn’t reach {agent}’s queue. Try again in a moment.",
+      "not_delivered": "Not sent: {agent} was stopped while Cowork typed, and some of these words may be in its input. There, press Ctrl+U until it’s empty, then send this again."
+    },
+    "copied": "Copied as Markdown.",
+    "copyFailed": "Couldn’t copy. Try again.",
+    "notesUnread": "Couldn’t read these notes. Try again in a moment.",
+    "lineLink": "Line {line}",
+    "textLabel": "Queued text for {agent}",
+    "noteLabel": "Words of note {number}",
+    "itemNotes": "{count, plural, one {# note} other {# notes}}"
+  },
   "coordinator": {
     "openSession": "Open its session",
     "close": "Close the panel",
@@ -931,7 +1068,6 @@
     "startFailed": "Couldn’t start the coordinator. Try again.",
     "checkRepositories": "Check the Project’s repository settings, then try again.",
     "placeholder": "Ask the coordinator",
-    "sendOff": "Send is off on this build. To talk to the coordinator, use Open its session.",
     "noMessages": "No messages yet.",
     "started": "Started {agent} on {title}, after your go",
     "messages": "Messages",
@@ -1038,6 +1174,80 @@
       "unnamedUnmarked": "Records Cowork can’t tie to an organization are still on this Mac. Delete all records again to delete them."
     }
   },
+  "standards": {
+    "title": "Standards and learning",
+    "yours": "Your standards",
+    "coding": {
+      "title": "Coding standards",
+      "text": "Build, Review, Debug and PR review load it at every start."
+    },
+    "writing": {
+      "title": "Writing register",
+      "text": "Every agent loads it at every start."
+    },
+    "review": {
+      "title": "Review rules",
+      "text": "Review and PR review load it at every start."
+    },
+    "none": "None. Agents follow their skills only.",
+    "meta": "{source} · {bytes, plural, one {# byte} other {# bytes}}",
+    "source": {
+      "edited": "Edited in Cowork",
+      "outside": "Edited outside Cowork"
+    },
+    "edit": "Edit",
+    "reimport": "Re-import",
+    "import": "Import a file",
+    "editRow": "Edit {name}",
+    "reimportRow": "Re-import {name}",
+    "clearRow": "Clear {name}",
+    "importRow": "Import a file into {name}",
+    "clear": {
+      "button": "Clear",
+      "title": "Clear {name}?",
+      "body": "Agents stop loading it at their next start. Its earlier versions stay in its history.",
+      "confirm": "Clear"
+    },
+    "tooLarge": "This file is {bytes, number} bytes. Agents load at most {limit, number}. Shorten it, or split it across Coding standards and Review rules.",
+    "pending": "Cowork is still publishing an earlier change. Try again in a moment.",
+    "failed": "Couldn’t save. Try again.",
+    "overCap": "The file on disk is over the size agents load, so they load its newest version that fits.",
+    "unreadable": "The file in Cowork’s standards folder is a link or not a regular file, so agents load the last version saved here. Saving replaces it.",
+    "folderUnusable": "Cowork’s standards folder is a link or not a folder. Remove it, then save again.",
+    "notUtf8": "This file isn’t UTF-8 text. Save it as UTF-8, then import it again.",
+    "emptyFile": "This file holds no text, so nothing changed.",
+    "loading": "Loading…",
+    "readFailed": "Couldn’t load your standards.",
+    "retry": "Retry",
+    "learn": {
+      "title": "What agents learn",
+      "save": "Save what agents learn",
+      "claudeCode": "Claude Code also keeps its own auto memory. Turn that off with /memory in Claude Code."
+    },
+    "folder": {
+      "title": "Claude Code memory folder",
+      "text": "Claude Code agents load and save auto memory here, in every Project that doesn’t name its own.",
+      "none": "Each repository’s own",
+      "choose": "Choose",
+      "clear": "Clear",
+      "dialogTitle": "Choose Claude Code’s memory folder",
+      "readFailed": "Couldn’t load the folder.",
+      "refused": {
+        "invalid": "Pick a folder on this computer.",
+        "private": "Pick a folder outside Cowork’s own data.",
+        "overlapsCode": "Pick a folder outside your repositories and your agents’ settings, since agents save memory files there without asking."
+      }
+    },
+    "dialog": {
+      "editTitle": "Edit {name}",
+      "reimportTitle": "Re-import {name}",
+      "reimportLead": "{file} replaces what agents load now. Nothing changes until you save.",
+      "now": "What agents load now",
+      "cancel": "Cancel",
+      "save": "Save",
+      "saving": "Saving…"
+    }
+  },
   "workPicks": {
     "kindsTitle": "Kinds of work",
     "defaultsTitle": "Your default picks",
@@ -1131,5 +1341,12 @@
     "pasteConfigReplace": "Replace {keys} in {file} with these lines.",
     "pasteRules": "Paste this into {file} so Codex stops asking before these Git commands.",
     "runConfig": "Run this in Claude Code to set only the default mode."
+  },
+  "mindsHubLaunch": {
+    "title": "Claude · MindsHub couldn’t start",
+    "costPending": "Claude · MindsHub will be available when Cowork can record the model and cost of each request.",
+    "nothingRan": "No agent started. No key was put in the terminal.",
+    "updateDesktop": "Update the Cowork desktop app to start Claude on MindsHub.",
+    "ownSignIn": "Use your own sign-in"
   }
 }

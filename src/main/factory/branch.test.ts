@@ -19,10 +19,11 @@ import {
 import type { SidecarAnswer, SidecarPost } from './worktrees';
 
 const TARGET = { origin: 'http://127.0.0.1:47311', headers: { Authorization: 'Bearer b', 'X-Cowork-App-Secret': 's' }, generation: 'g1' };
-const BUILD: BranchTarget = { workItemId: 'wi 12', flowAgent: 'build', name: 'jdoe/wi-12-fix-the-flaky-login-test' };
+const WORK_ITEM_ID = '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f';
+const BUILD: BranchTarget = { workItemId: WORK_ITEM_ID, flowAgent: 'build', name: 'jdoe/wi-3f9a1c2e-fix-the-flaky-login-test' };
 const ENV = { PATH: '/usr/bin', HOME: '/Users/me', GIT_TERMINAL_PROMPT: '1' };
 const FREE = { resource_id: 'res_1', repo: 'alpha-api', state: 'free', git: null };
-const TAKEN = { resource_id: 'res_2', repo: 'alpha-web', state: 'taken', git: 'abc123\trefs/heads/jdoe/wi-12-fix-the-flaky-login-test' };
+const TAKEN = { resource_id: 'res_2', repo: 'alpha-web', state: 'taken', git: 'abc123\trefs/heads/jdoe/wi-3f9a1c2e-fix-the-flaky-login-test' };
 const MISSING = { resource_id: 'res_3', repo: 'alpha-docs', state: 'missing', git: 'Repository alpha-docs has no checkout on this computer' };
 const YES = () => true;
 
@@ -48,7 +49,7 @@ describe('the branch check', () => {
     const { api, posts } = branch(answered(200, check));
     expect(await api.check(BUILD, YES)).toEqual({ ok: true, check });
     expect(posts).toEqual([{
-      url: 'http://127.0.0.1:47311/api/v1/factory/work-items/wi%2012/branch-check',
+      url: `http://127.0.0.1:47311/api/v1/factory/work-items/${WORK_ITEM_ID}/branch-check`,
       headers: TARGET.headers,
       body: { flow_agent: 'build', name: BUILD.name, environment: ENV },
       deadlineMs: 60_000,
@@ -72,7 +73,7 @@ describe('the branch check', () => {
 
   it('reads a refused name and a Project with no repository', async () => {
     expect(await branch(answered(422, { error: 'invalid_branch_name' })).api.check(BUILD, YES)).toEqual({ ok: false, error: 'invalid_branch_name' });
-    const none = { name: 'wi-12', own: false, refusal: 'no_repository', startable: false, repositories: [] };
+    const none = { name: 'wi-3f9a1c2e', own: false, refusal: 'no_repository', startable: false, repositories: [] };
     expect(await branch(answered(200, none)).api.check(BUILD, YES)).toEqual({ ok: true, check: none });
     const noRemote = { ...none, refusal: 'no_remote_repository' };
     expect(await branch(answered(200, noRemote)).api.check(BUILD, YES)).toEqual({ ok: true, check: noRemote });
@@ -100,7 +101,7 @@ describe('making the branch', () => {
     const result = { branch: BUILD.name, repositories: [{ ...FREE, state: 'created' }, { ...TAKEN, state: 'own', git: null }] };
     const { api, posts } = branch(answered(200, result));
     expect(await api.create(BUILD, 'ask_1', YES)).toEqual({ ok: true, result });
-    expect(posts[0].url).toBe('http://127.0.0.1:47311/api/v1/factory/work-items/wi%2012/branch');
+    expect(posts[0].url).toBe(`http://127.0.0.1:47311/api/v1/factory/work-items/${WORK_ITEM_ID}/branch`);
     expect(posts[0].body).toEqual({ flow_agent: 'build', name: BUILD.name, environment: ENV, ask_id: 'ask_1' });
     expect(posts[0].deadlineMs).toBe(150_000);
   });
@@ -140,7 +141,7 @@ describe('the deadline', () => {
     await api.check(BUILD, YES);
     next = answered(200, { branch: BUILD.name, repositories: [] });
     await api.create(BUILD, 'ask_1', YES);
-    await api.check({ ...BUILD, workItemId: 'wi_other' }, YES);
+    await api.check({ ...BUILD, workItemId: '7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f' }, YES);
     expect(posts.map(post => post.deadlineMs)).toEqual([60_000, 100_000, 600_000, 60_000]);
   });
 
@@ -184,8 +185,12 @@ describe('parseBranchTarget', () => {
     expect(parseBranchTarget({ ...BUILD, name: null })).toEqual({ ...BUILD, name: null });
   });
 
+  /* The work item ID must be canonical, as the worktree checks require: an
+     old `wi_` ID, a bare number and an uppercase UUID are malformed. */
   it.each([
-    null, [], 'wi_12', { ...BUILD, workItemId: '' }, { ...BUILD, workItemId: 'w'.repeat(257) }, { ...BUILD, flowAgent: 'builder' },
+    null, [], WORK_ITEM_ID, { ...BUILD, workItemId: '' }, { ...BUILD, workItemId: 'w'.repeat(257) },
+    { ...BUILD, workItemId: 'wi_3' }, { ...BUILD, workItemId: '3' }, { ...BUILD, workItemId: WORK_ITEM_ID.toUpperCase() },
+    { ...BUILD, workItemId: '{' + WORK_ITEM_ID + '}' }, { ...BUILD, flowAgent: 'builder' },
     { ...BUILD, name: undefined }, { ...BUILD, name: 'x'.repeat(256) },
   ])('refuses %j', (value) => {
     expect(parseBranchTarget(value)).toBeNull();

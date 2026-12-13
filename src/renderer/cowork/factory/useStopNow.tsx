@@ -1,6 +1,8 @@
 /*
- * Stop now through desktop main's stop IPC, and what the control shows after
- * the click. A repeated agent's ask group and an Agents row share it. The
+ * Stop and Stop now through desktop main's stop IPC, and what the control
+ * shows after the click. Stop is the graceful stop: the agent writes a note
+ * on where it is, then stops. A repeated agent's ask group shows Stop now, and
+ * an Agents row shows both, with one result line for its latest request. The
  * sidecar refuses a stop the agent's state doesn't allow, which reads as a
  * failed request.
  */
@@ -17,17 +19,28 @@ export interface StopNowOptions {
   interruptPending?: boolean;
 }
 
-export function useStopNow(sessionId: string) {
+/* Stop and Stop now for one agent, sharing the state of the latest request. */
+export function useStopRequests(sessionId: string) {
   const [state, setState] = useState<StopNowState>('ready');
-  async function stop({ force = false, interruptPending = false }: StopNowOptions = {}) {
+  async function send(request: () => Promise<boolean>) {
     setState('sending');
     try {
-      setState(await factoryLaunch.stopNow(sessionId, force, interruptPending) ? 'accepted' : 'failed');
+      setState(await request() ? 'accepted' : 'failed');
     } catch {
       setState('failed');
     }
   }
-  return { state, stop };
+  return {
+    state,
+    stop: () => send(() => factoryLaunch.stop(sessionId)),
+    stopNow: ({ force = false, interruptPending = false }: StopNowOptions = {}) =>
+      send(() => factoryLaunch.stopNow(sessionId, force, interruptPending)),
+  };
+}
+
+export function useStopNow(sessionId: string) {
+  const { state, stopNow } = useStopRequests(sessionId);
+  return { state, stop: stopNow };
 }
 
 export function StopNowResult({ state, className }: { state: StopNowState; className?: string }) {

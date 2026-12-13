@@ -1,12 +1,13 @@
 /*
  * The Agents list: every Factory agent on this Mac, the coordinators pinned
  * on top, the rest grouped by state with Ended folded, filtered by work item
- * and harness, with Show cost. The view reads the window's one snapshot, the
- * InboxLoad that useFactoryInbox builds from the ask stream (useFactoryAsks),
- * and never opens a stream of its own. Its filters and Show cost are the
- * user's saved view, and its header names this Mac's memory pressure from
- * desktop main's reading. The filters and Show cost sit on the title's line,
- * and each group is a flat list of rows with a divider under each. A row's
+ * and harness, with Show cost and Stop all. The view reads the window's one
+ * snapshot, the InboxLoad that useFactoryInbox builds from the ask stream
+ * (useFactoryAsks), and never opens a stream of its own. Its filters and Show
+ * cost are the user's saved view, and its header names this Mac's memory
+ * pressure from desktop main's reading. The filters, Show cost and Stop all,
+ * which opens its dialog, sit on the title's line, and each group is a flat
+ * list of rows with a divider under each. A row's
  * Delete records… that fails after its confirm closed shows its failure above
  * the list, with Try again, or with Dismiss when the sidecar couldn't find the
  * agent.
@@ -23,12 +24,14 @@ import type { MemoryLevel } from '../../../../shared/factory-contract';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { AGENT_GROUPS, type AgentGroup, type InboxAgent, type SessionCost } from '../inbox/inboxModel';
 import { hoursAndMinutes } from '../inbox/inboxLabels';
+import { sharedTitles } from '../library/pages';
 import { staleLine } from '../inbox/InboxLoadState';
 import type { InboxLoad } from '../inbox/useFactoryInbox';
 import { useNow } from '../inbox/useNow';
 import { StaleBar } from '../StaleBar';
 import { useFactoryMemorySample } from '../useFactoryMemorySample';
 import type { WorkspaceRoute } from '../workspace/workspaceModel';
+import { useMindsHubAccess } from '../agent/MindsHubAccess';
 import { AgentRow, CoordinatorRow, opensTerminal } from './AgentRow';
 import {
   AGENT_HARNESSES, agentsList, costsBySession, countActiveAgents, isAgentHarness, totalsAreToday, workItemOptions,
@@ -37,6 +40,7 @@ import {
 import { agentTitle, dollars, harnessLabel, workItemLabel } from './agentsLabels';
 import { DeleteRecordsConfirm, deleteRecordsFailureLine, useRecordsDeletes, type RecordsDeletes } from './DeleteRecordsConfirm';
 import { EndAgentConfirm } from './EndAgentConfirm';
+import { StopAllDialog } from './StopAllDialog';
 import { useAgentsPreferences } from './useAgentsPreferences';
 
 export interface FactoryAgentsViewProps {
@@ -149,6 +153,7 @@ export function FactoryAgentsView({ load, storeKey, serverOnline, onOpenAgent, o
   const now = useNow();
   const memory: MemoryLevel | null = useFactoryMemorySample()?.level ?? null;
   const prefs = useAgentsPreferences(storeKey, serverOnline);
+  const mindsHubAccess = useMindsHubAccess(storeKey);
   const { work_item_id: workItem, harness, show_cost: showCost } = prefs.picks;
   /* With Show cost on, each settled request reads the snapshot again, so the
      costs rise as the agents work. */
@@ -170,6 +175,7 @@ export function FactoryAgentsView({ load, storeKey, serverOnline, onOpenAgent, o
   const endedOpen = expanded || Boolean(reveal);
   const [ending, setEnding] = useState<InboxAgent | null>(null);
   const [deleting, setDeleting] = useState<InboxAgent | null>(null);
+  const [stoppingAll, setStoppingAll] = useState(false);
   /* The sidecar asks every stream to read the snapshot again after a delete.
      The list also reads it at once, so the row reads "records deleted"
      without waiting for the stream's coalesced read. The confirm can close
@@ -200,9 +206,12 @@ export function FactoryAgentsView({ load, storeKey, serverOnline, onOpenAgent, o
     if (today.unpriced_requests > 0) header.push(t('cost.unpriced', { count: today.unpriced_requests }));
   }
 
+  const itemOptions = workItemOptions(rows, titles, workItem);
+  const shared = sharedTitles(itemOptions.map(option => option.title));
   const workItems = [{ value: ALL, label: t('filters.allWorkItems') },
-    ...workItemOptions(rows, titles, workItem)
-      .map(option => ({ value: option.id, label: workItemLabel(t, option, snapshot !== null) }))];
+    ...itemOptions.map(option => ({
+      value: option.id, label: workItemLabel(t, option, snapshot !== null, option.title !== null && shared.has(option.title)),
+    }))];
   const harnesses = [{ value: ALL, label: t('filters.allHarnesses') },
     ...AGENT_HARNESSES.map(value => ({ value, label: harnessLabel(t, value) }))];
 
@@ -214,7 +223,7 @@ export function FactoryAgentsView({ load, storeKey, serverOnline, onOpenAgent, o
   function row(agent: InboxAgent) {
     const title = agent.work_item_id ? titles.get(agent.work_item_id) ?? null : null;
     const cost: SessionCost | undefined = costs.get(agent.session_id);
-    return <AgentRow key={agent.session_id} rowRef={agent.session_id === reveal?.id ? focusRow : undefined} agent={agent} workItemTitle={title}
+    return <AgentRow key={agent.session_id} mindsHubAccess={mindsHubAccess.get(agent.session_id)} rowRef={agent.session_id === reveal?.id ? focusRow : undefined} agent={agent} workItemTitle={title}
       cost={cost} showCost={showCost} terminalColumn={terminalColumn} now={now} models={models} onEnd={setEnding} onDeleteRecords={setDeleting}
       onOpenAgent={onOpenAgent} />;
   }
@@ -236,7 +245,7 @@ export function FactoryAgentsView({ load, storeKey, serverOnline, onOpenAgent, o
           <Switch size="sm" checked={showCost} disabled={disableFilters} aria-label={t('filters.showCost')}
             onCheckedChange={checked => prefs.change({ show_cost: checked })} />
         </span>
-        {/* Stop all joins the line here, after Show cost. */}
+        <Button size="sm" onClick={() => setStoppingAll(true)}>{t('stopAll.action')}</Button>
       </div>} />
     {/* The line under the title runs the page's width under the title's
         line, so the filters never squeeze it. Its -18px top margin takes back
@@ -259,7 +268,7 @@ export function FactoryAgentsView({ load, storeKey, serverOnline, onOpenAgent, o
           actions={<Button size="sm" variant="subtle" onClick={load.retry}>{t('load.retry')}</Button>}>{t('load.error')}</Alert>
         : <>
           {list.coordinators.length > 0 && <section aria-label={t('coordinator.region')} className="grid min-w-0 grid-cols-1 gap-2">
-            {list.coordinators.map(agent => <CoordinatorRow key={agent.session_id} rowRef={agent.session_id === reveal?.id ? focusRow : undefined} agent={agent} projectName={projectName}
+            {list.coordinators.map(agent => <CoordinatorRow key={agent.session_id} mindsHubAccess={mindsHubAccess.get(agent.session_id)} rowRef={agent.session_id === reveal?.id ? focusRow : undefined} agent={agent} projectName={projectName}
               now={now} models={models} onOpen={onOpenCoordinator && canOpenCoordinator?.(agent.project_id) !== false ? onOpenCoordinator : undefined}
               onOpenAgent={onOpenAgent} />)}
           </section>}
@@ -273,6 +282,7 @@ export function FactoryAgentsView({ load, storeKey, serverOnline, onOpenAgent, o
           </CollectionState>
         </>}
     </div>
+    {stoppingAll && <StopAllDialog onClose={() => setStoppingAll(false)} />}
     {ending && <EndAgentConfirm key={ending.session_id} sessionId={ending.session_id} name={agentTitle(t, ending)}
       handle={ending.name} onClose={() => setEnding(null)} />}
     {/* Closing the confirm also forgets the failure it showed, so the list
