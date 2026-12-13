@@ -8,7 +8,7 @@ vi.mock('../../api', () => ({ BASE: '/api/v1', authFetch: vi.fn() }));
 const signal = new AbortController().signal;
 const running: FactoryCoordinator = {
   project_id: 'p 1', name: 'alpha coordinator',
-  coordinator: { session_id: 's1', name: 'alpha coordinator', state: 'working', launched_at: '2026-12-01T09:30:00Z' },
+  coordinator: { session_id: 's1', name: 'alpha coordinator', state: 'working', launched_at: '2026-12-01T09:30:00Z', launch_seq: 2, harness: 'claude_code' },
   replies: [{ id: 'm1', sender: 'alpha coordinator', subject: 'Work item 12', body: 'Build waits on your go.', sent_at: '2026-12-01T09:31:00Z' }],
   started: [{ ask_id: 'a1', flow_agent: 'review', work_item_id: '00000012-0000-4000-8000-000000000012', work_item_title: 'Add retry to the sync job', started_at: '2026-12-01T09:32:00Z' }],
 };
@@ -44,6 +44,10 @@ describe("the project's coordinator", () => {
     ['no state', { ...running, coordinator: { ...running.coordinator, state: null } }],
     ['a state the sidecar never names', { ...running, coordinator: { ...running.coordinator, state: 'busy' } }],
     ['a launch time that is no time', { ...running, coordinator: { ...running.coordinator, launched_at: 'soon' } }],
+    ['no launch seq', { ...running, coordinator: { ...running.coordinator, launch_seq: undefined } }],
+    ['a launch seq that is no whole number', { ...running, coordinator: { ...running.coordinator, launch_seq: 2.5 } }],
+    ['a launch seq below 1', { ...running, coordinator: { ...running.coordinator, launch_seq: 0 } }],
+    ['a harness that runs no tab', { ...running, coordinator: { ...running.coordinator, harness: 'codex_engine' } }],
     ['no coordinator field', { project_id: 'p 1', name: 'alpha coordinator', replies: [], started: [] }],
     ['no replies field', { project_id: 'p 1', name: 'alpha coordinator', coordinator: null, started: [] }],
     ['no started field', { project_id: 'p 1', name: 'alpha coordinator', coordinator: null, replies: [] }],

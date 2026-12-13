@@ -570,6 +570,16 @@
         "saveFailed": "Não foi possível salvar o prefixo da branch. Tente novamente.",
         "saved": "Salvo"
       }
+    },
+    "newWork": {
+      "title": "Trabalho novo",
+      "coordinator": {
+        "label": "Usar um coordenador para trabalho novo",
+        "description": "Start também inicia o coordenador do projeto, ou retoma um que foi parado, antes de Start work.",
+        "readFailed": "Não foi possível ler a configuração do coordenador.",
+        "retry": "Tentar novamente",
+        "saveFailed": "Não foi possível salvar a configuração do coordenador. Tente novamente."
+      }
     }
   },
   "zdrUnknownSubtitle": "Indisponível no momento. Tente novamente em instantes."

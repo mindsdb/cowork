@@ -570,6 +570,16 @@
         "saveFailed": "브랜치 접두사를 저장하지 못했습니다. 다시 시도하세요.",
         "saved": "저장됨"
       }
+    },
+    "newWork": {
+      "title": "새 작업",
+      "coordinator": {
+        "label": "새 작업에 코디네이터 사용",
+        "description": "Start는 Start work 전에 프로젝트의 코디네이터도 시작하거나, 중지된 코디네이터를 다시 시작합니다.",
+        "readFailed": "코디네이터 설정을 읽지 못했습니다.",
+        "retry": "다시 시도",
+        "saveFailed": "코디네이터 설정을 저장하지 못했습니다. 다시 시도하세요."
+      }
     }
   },
   "zdrUnknownSubtitle": "지금은 사용할 수 없습니다. 잠시 후 다시 시도해 주세요."

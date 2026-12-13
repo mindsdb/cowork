@@ -570,6 +570,16 @@
         "saveFailed": "Das Branch-Präfix konnte nicht gespeichert werden. Versuche es erneut.",
         "saved": "Gespeichert"
       }
+    },
+    "newWork": {
+      "title": "Neue Arbeit",
+      "coordinator": {
+        "label": "Einen Koordinator für neue Arbeit verwenden",
+        "description": "Start startet auch den Koordinator des Projekts oder setzt einen gestoppten fort, bevor Start work beginnt.",
+        "readFailed": "Die Koordinator-Einstellung konnte nicht gelesen werden.",
+        "retry": "Erneut versuchen",
+        "saveFailed": "Die Koordinator-Einstellung konnte nicht gespeichert werden. Versuche es erneut."
+      }
     }
   },
   "zdrUnknownSubtitle": "Gerade nicht verfügbar. Versuchen Sie es gleich noch einmal."

@@ -570,6 +570,16 @@
         "saveFailed": "Couldn’t save the branch prefix. Try again.",
         "saved": "Saved"
       }
+    },
+    "newWork": {
+      "title": "New work",
+      "coordinator": {
+        "label": "Use a coordinator for new work",
+        "description": "Start also starts the project’s coordinator, or resumes a stopped one, before Start work.",
+        "readFailed": "Couldn’t read the coordinator setting.",
+        "retry": "Try again",
+        "saveFailed": "Couldn’t save the coordinator setting. Try again."
+      }
     }
   },
   "zdrUnknownSubtitle": "Unavailable right now. Try again in a moment."

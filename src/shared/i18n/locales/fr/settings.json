@@ -570,6 +570,16 @@
         "saveFailed": "Impossible d’enregistrer le préfixe de branche. Réessayez.",
         "saved": "Enregistré"
       }
+    },
+    "newWork": {
+      "title": "Nouveau travail",
+      "coordinator": {
+        "label": "Utiliser un coordinateur pour le nouveau travail",
+        "description": "Start lance aussi le coordinateur du projet, ou reprend un coordinateur arrêté, avant Start work.",
+        "readFailed": "Impossible de lire le réglage du coordinateur.",
+        "retry": "Réessayer",
+        "saveFailed": "Impossible d’enregistrer le réglage du coordinateur. Réessayez."
+      }
     }
   },
   "zdrUnknownSubtitle": "Indisponible pour le moment. Réessayez dans un instant."

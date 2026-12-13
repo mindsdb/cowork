@@ -6,7 +6,7 @@
  */
 import { authFetch, BASE } from '../../api';
 import {
-  COORDINATOR_RUNNING, FACTORY_COORDINATOR_PATH, FLOW_AGENTS, SESSION_STATES, type FactoryCoordinator,
+  COORDINATOR_RUNNING, FACTORY_COORDINATOR_PATH, FLOW_AGENTS, HOSTED_HARNESSES, SESSION_STATES, type FactoryCoordinator,
   type FactoryCoordinatorReply, type FactoryCoordinatorSession, type FactoryCoordinatorStart,
   type FactoryCoordinatorStartReceipt, type FactoryCoordinatorStartRequest,
 } from '../../../../shared/factory-contract';
@@ -43,10 +43,14 @@ function isOneOf<T extends string>(allowed: readonly T[], value: unknown): value
 function session(value: unknown): FactoryCoordinatorSession | null {
   if (value === null) return null;
   if (!isRecord(value) || !filled(value.session_id) || !filled(value.name) || !isOneOf(SESSION_STATES, value.state)
-    || !isTime(value.launched_at)) {
+    || !isTime(value.launched_at) || !Number.isSafeInteger(value.launch_seq) || (value.launch_seq as number) < 1
+    || !isOneOf(HOSTED_HARNESSES, value.harness)) {
     throw new CoordinatorAnswerUnreadable();
   }
-  return { session_id: value.session_id, name: value.name, state: value.state, launched_at: value.launched_at };
+  return {
+    session_id: value.session_id, name: value.name, state: value.state, launched_at: value.launched_at,
+    launch_seq: value.launch_seq as number, harness: value.harness,
+  };
 }
 
 function reply(value: unknown): FactoryCoordinatorReply {

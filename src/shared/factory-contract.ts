@@ -2143,6 +2143,15 @@ export const FACTORY_COORDINATOR_PATH = '/api/v1/factory/coordinator';
    coordinator runs. */
 export const COORDINATOR_RUNNING = 'coordinator_running' satisfies GoRefusal;
 
+/* Mirrored in cowork-server's cowork/factory/contract.py and
+   new_work_coordinator.py: the "Use a coordinator for new work" setting's
+   route, whose GET and PUT carry this body. On when nothing is stored. */
+export const FACTORY_NEW_WORK_COORDINATOR_PATH = '/api/v1/factory/new-work-coordinator';
+
+export interface FactoryNewWorkCoordinator {
+  readonly use_coordinator: boolean;
+}
+
 /* Mirrored in cowork-server's cowork/factory/start_box.py.
    The coordinator's start card's POST body. */
 export interface FactoryCoordinatorStartRequest {
@@ -2162,13 +2171,18 @@ export interface FactoryCoordinatorStartReceipt {
 }
 
 /* Mirrored in cowork-server's cowork/factory/coordinator.py.
-   The project's running coordinator. */
+   The project's coordinator whose launch is open, a Stopped one included. */
 export interface FactoryCoordinatorSession {
   readonly session_id: string;
   readonly name: string;
+  /* `stopped` after the user's Stop, which keeps the launch open, so a
+     resume brings it back on its own conversation. */
   readonly state: SessionState;
   /* ISO 8601. */
   readonly launched_at: string;
+  /* The open launch's seq, which a resume names. */
+  readonly launch_seq: number;
+  readonly harness: HostedHarness;
 }
 
 /* Mirrored in cowork-server's cowork/factory/coordinator.py.
