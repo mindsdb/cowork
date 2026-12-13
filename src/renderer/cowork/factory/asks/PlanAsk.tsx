@@ -1,34 +1,57 @@
 /*
  * The parts of a Claude Code agent's own plan card (isHookPlan) that
  * FactoryAskCard draws beside its own: the line's wait, the plan's first
- * line, and the input that desktop main couldn't type after Approve plan.
+ * line, and the input that never reached the agent's Terminal after Approve
+ * plan.
  */
 import { useEffect, useRef, useState } from 'react';
 import { Hourglass } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
+import type { AnswerRefusal } from '../../../../shared/factory-contract';
+import type { SendRefusal, SendReturnCause } from '../../../../shared/factory-send-queue';
 import { MarkdownContent } from '../../components/markdown/MarkdownContent';
 import { Textarea } from '../../components/ui/Input';
 import { duration } from '../inbox/inboxLabels';
 import { useNow } from '../inbox/useNow';
-import { FAILURE_LINES, REFUSAL_LINES } from '../queue/queueModel';
-import type { UntypedNote } from './types';
+import type { SendFailure } from '../queue/queueModel';
+import { oneLineText } from './askHeading';
+import type { UntypedNote, UntypedNoteOutcome } from './types';
 
 /* A markdown block's own marks at the start of a line: a heading's #, a
-   list's bullet or number, a quote's >. */
-const BLOCK_MARKS = /^(?:#{1,6}\s+|[-*+]\s+|\d+[.)]\s+|>\s*)+/u;
+   list's bullet or number, a quote's >, and a task list's box. */
+const BLOCK_MARKS = /^(?:#{1,6}\s+|[-*+]\s+|\d+[.)]\s+|>\s*|\[[ xX]\]\s+)+/u;
+/* A line that opens or closes a fenced code block. */
+const FENCE = /^\s{0,3}(?:`{3,}|~{3,})/u;
+/* A thematic break or a setext heading's underline: three or more of one
+   mark, alone on the line. */
+const RULE = /^\s{0,3}(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,}|=+\s*)$/u;
 
-/* The plan's first line with words, without its markdown marks, which the
-   plan's line shows under "Build's plan is ready". */
+/* The plan's first line with words, outside any code block and past any
+   rule, without its markdown marks, which the plan's line shows under
+   "Build's plan is ready". Its inline marks and link syntax go as a row's
+   line drops them (oneLineText). */
 export function planFirstLine(plan: string): string {
-  const line = plan.split(/\r\n|\r|\n/).map(text => text.trim().replace(BLOCK_MARKS, '').trim()).find(Boolean) ?? '';
-  return line.replace(/\*\*|__|`/g, '');
+  let fenced = false;
+  for (const line of plan.split(/\r\n|\r|\n/)) {
+    if (FENCE.test(line)) {
+      fenced = !fenced;
+      continue;
+    }
+    if (fenced || RULE.test(line)) continue;
+    const words = oneLineText(line.trim().replace(BLOCK_MARKS, '')).trim();
+    if (words) return words;
+  }
+  return '';
 }
 
 /* The plan as the agent wrote it, its markdown drawn, in a box that scrolls
    once the plan runs long. An overlay scrollbar shows nothing until the user
    scrolls, so each edge with more of the plan past it fades, as the
    Terminal's tab strip does.
-   Chromium lets the keyboard focus a box that scrolls, so it takes no tabIndex. */
+   While the box scrolls, it is a tab stop, so the keyboard can scroll it,
+   as axe's scrollable-region-focusable asks; a plan that fits takes none.
+   The fade's mask clips the box's own outline, so the frame around it draws
+   the focus ring (ask-cards.css). */
 export function PlanBox({ plan, label }: { plan: string; label: string }) {
   const box = useRef<HTMLDivElement>(null);
   const [cut, setCut] = useState({ start: false, end: false });
@@ -51,8 +74,11 @@ export function PlanBox({ plan, label }: { plan: string; label: string }) {
     };
   }, [plan]);
   const className = ['factory-ask__plan', cut.start && 'is-cut-start', cut.end && 'is-cut-end'].filter(Boolean).join(' ');
-  return <div ref={box} className={className} role="region" aria-label={label}>
-    <MarkdownContent reader text={plan} size="dense" />
+  const tabStop = cut.start || cut.end ? 0 : undefined;
+  return <div className="factory-ask__plan-frame">
+    <div ref={box} className={className} role="region" aria-label={label} tabIndex={tabStop}>
+      <MarkdownContent reader text={plan} size="dense" />
+    </div>
   </div>;
 }
 
@@ -67,14 +93,53 @@ export function PlanLineWait({ openedAt }: { openedAt: string }) {
   </span>;
 }
 
-/* The plan was approved, but its input neither typed nor queued: why, from
-   the send queue's own lines, and the words, for the user to type. */
+/* Why the input didn't type, by the send queue's refusal, failure or return,
+   or by the answer that never reached the sidecar, each line telling the user
+   to type the words in the Terminal. */
+const REFUSED_LINES: Readonly<Record<SendRefusal, string>> = {
+  command: 'asks.plan.untyped.refused.command',
+  empty: 'asks.plan.untyped.refused.empty',
+  too_long: 'asks.plan.untyped.refused.too_long',
+  no_agent: 'asks.plan.untyped.refused.no_agent',
+  dialog_open: 'asks.plan.untyped.refused.dialog_open',
+  not_queued: 'asks.plan.untyped.refused.not_queued',
+};
+const FAILED_LINES: Readonly<Record<SendFailure, string>> = {
+  not_main_frame: 'asks.plan.untyped.failed.not_main_frame',
+  unavailable: 'asks.plan.untyped.failed.unavailable',
+  not_delivered: 'asks.plan.untyped.failed.not_delivered',
+};
+const RETURNED_LINES: Readonly<Record<SendReturnCause, string>> = {
+  removed_by_user: 'asks.plan.untyped.returned.removed_by_user',
+  restarted: 'asks.plan.untyped.returned.restarted',
+  switched_accounts: 'asks.plan.untyped.returned.switched_accounts',
+  agent_ended: 'asks.plan.untyped.returned.agent_ended',
+  not_delivered: 'asks.plan.untyped.returned.not_delivered',
+};
+const ANSWER_REFUSED_LINES: Readonly<Record<AnswerRefusal, string>> = {
+  moved_on: 'asks.plan.untyped.answerRefused.moved_on',
+  hold_lost: 'asks.plan.untyped.answerRefused.hold_lost',
+};
+
+function untypedLine(outcome: UntypedNoteOutcome): string {
+  switch (outcome.kind) {
+    case 'refused': return REFUSED_LINES[outcome.refusal];
+    case 'failed': return FAILED_LINES[outcome.failure];
+    case 'returned': return RETURNED_LINES[outcome.cause];
+    case 'answer_refused': return ANSWER_REFUSED_LINES[outcome.refusal];
+    case 'answer_failed': return 'asks.plan.untyped.answerFailed';
+  }
+}
+
+/* The input added to Approve plan never reached the agent's Terminal: why,
+   and the words, for the user to type there. Where the sidecar took the go,
+   the alert says so first. */
 export function UntypedNoteAlert({ untyped, agent }: { untyped: UntypedNote; agent: string }) {
   const { t } = useTranslation('factory');
   const { outcome } = untyped;
-  const reason = outcome.kind === 'refused' ? t(REFUSAL_LINES[outcome.refusal], { agent }) : t(FAILURE_LINES[outcome.failure], { agent });
+  const approved = outcome.kind !== 'answer_refused' && outcome.kind !== 'answer_failed';
   return <div className="factory-ask__untyped">
-    <p role="alert">{t('asks.plan.noteNotTyped', { agent })} {reason}</p>
-    <Textarea className="text-sm" rows={2} readOnly value={untyped.note} aria-label={t('asks.plan.input')} />
+    <p role="alert">{approved && <>{t('asks.plan.noteNotTyped', { agent })}{' '}</>}{t(untypedLine(outcome), { agent })}</p>
+    <Textarea className="text-sm" rows={2} readOnly value={untyped.note} aria-label={t('asks.plan.yourInput')} />
   </div>;
 }

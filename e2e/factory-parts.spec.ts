@@ -130,8 +130,10 @@ test('a group bar is 36px with its caret on the 22px edge, and its rows are 40px
   const left = (await box(bar)).x;
   expect((await box(bar)).height).toBe(36);
   expect(Math.abs(await inkLeft(bar.locator('svg')) - left - EDGE)).toBeLessThanOrEqual(0.5);
-  await expect(bar).toHaveAccessibleName(/Needs you\s*2 of 2 shown/);
-  await expect(bar.locator('.factory-group-bar__count')).toHaveText('2 / 2');
+  /* A bar that shows every row reads its total alone; one a filter cuts
+     reads "1 / 3", which a screen reader hears as words. */
+  await expect(bar).toHaveAccessibleName(/^Needs you\s*2$/);
+  await expect(bar.locator('.factory-group-bar__count')).toHaveText('2');
   const row = list.locator('.factory-row').first();
   expect((await box(row)).height).toBe(40);
   expect((await box(row.locator('.factory-dot'))).x - (await box(row)).x).toBe(EDGE);
@@ -140,6 +142,8 @@ test('a group bar is 36px with its caret on the 22px edge, and its rows are 40px
   /* One line between the groups, open or folded: a folded group's own bottom
      line is the line, so the next bar draws no top line on it. */
   const working = list.locator('.factory-group-bar').nth(1);
+  await expect(working).toHaveAccessibleName(/^Working\s*1 of 3 shown$/);
+  await expect(working.locator('.factory-group-bar__count')).toHaveText('1 / 3');
   expect(await style(working, 'border-top-width')).toBe('1px');
   await bar.click();
   await expect(bar).toHaveAttribute('aria-expanded', 'false');
@@ -278,5 +282,127 @@ test.describe('the side bar rows', () => {
   test('the side bar rows have no accessibility violations', async ({ page }) => {
     await open(page, '?view=sidebar');
     expect(await axeViolations(page, '[data-testid="sidebar"]')).toEqual([]);
+  });
+});
+
+/* A Claude Code agent's own plan on the hosted agent's visual fixture
+   (agent.html), at 850px tall, about what a 1440 by 900 screen leaves the
+   window: the plan box is the card's only scroller, the frame around it draws
+   the focus ring its fade would clip, and on the agent's page the plan waits
+   as one row whose Details holds the plan. */
+test.describe("a Claude Code agent's own plan", () => {
+  const LONG_PLAN = '6 · Coordinator panel: a long plan';
+
+  async function openAgent(page: Page, query: string) {
+    await page.setViewportSize({ width: 1440, height: 850 });
+    await page.goto('/agent.html' + query);
+  }
+
+  async function planCard(page: Page, frame: string) {
+    await openAgent(page, '?case=plan-cards');
+    const card = page.locator(`[data-state="${frame}"] .factory-ask--plan`);
+    await expect(card).toBeVisible();
+    return card;
+  }
+
+  /* The share of the pixels in `clip` within 48 of `color` on each channel,
+     read from a screenshot the page draws on a canvas. */
+  async function shareOf(page: Page, clip: { x: number; y: number; width: number; height: number }, color: string) {
+    const png = await page.screenshot({ clip });
+    return page.evaluate(async ({ data, rgb }) => {
+      const image = new Image();
+      image.src = 'data:image/png;base64,' + data;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext('2d')!;
+      context.drawImage(image, 0, 0);
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      let near = 0;
+      for (let at = 0; at < pixels.length; at += 4) {
+        if ([0, 1, 2].every(channel => Math.abs(pixels[at + channel] - rgb[channel]) <= 48)) near += 1;
+      }
+      return near / (pixels.length / 4);
+    }, { data: png.toString('base64'), rgb: color.match(/\d+/g)!.slice(0, 3).map(Number) });
+  }
+
+  test('a focused, scrolled plan box draws its focus ring above and below its fade', async ({ page }) => {
+    const card = await planCard(page, LONG_PLAN);
+    const plan = card.getByRole('region', { name: 'Plan', exact: true });
+    const frame = card.locator('.factory-ask__plan-frame');
+    await card.scrollIntoViewIfNeeded();
+    await plan.evaluate(element => { element.scrollTop = (element.scrollHeight - element.clientHeight) / 2; });
+    await expect(plan).toHaveClass(/is-cut-start/);
+    await expect(plan).toHaveClass(/is-cut-end/);
+    const edges = async () => {
+      const { x, y, width, height } = await box(frame);
+      /* The ring's 2px line, 2px outside the frame. */
+      return [{ x: x + 16, y: y - 4, width: width - 32, height: 2 }, { x: x + 16, y: y + height + 2, width: width - 32, height: 2 }];
+    };
+    const accent = await page.evaluate(() => {
+      const probe = document.createElement('span');
+      probe.style.color = 'var(--accent)';
+      document.body.append(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    });
+    for (const edge of await edges()) expect(await shareOf(page, edge, accent)).toBeLessThan(0.1);
+    /* Tab walks the card's stops from the card, as it does in the panel: the
+       box is one of them, once, and draws its ring while it holds focus. */
+    await card.focus();
+    let visits = 0;
+    for (let presses = 0; presses < 12; presses += 1) {
+      await page.keyboard.press('Tab');
+      const focus = await card.evaluate(element => ({ inCard: element.contains(document.activeElement),
+        onPlan: document.activeElement?.matches('.factory-ask__plan:focus-visible') === true && document.activeElement.scrollTop > 0 }));
+      if (!focus.inCard) break;
+      if (!focus.onPlan) continue;
+      visits += 1;
+      for (const edge of await edges()) expect(await shareOf(page, edge, accent)).toBeGreaterThan(0.9);
+    }
+    expect(visits).toBe(1);
+  });
+
+  test('a long coordinator plan keeps Keep planning and Approve plan in view at 850px, its box the only scroller', async ({ page }) => {
+    const card = await planCard(page, LONG_PLAN);
+    const plan = card.getByRole('region', { name: 'Plan', exact: true });
+    expect(await plan.evaluate(element => element.scrollHeight > element.clientHeight + 1)).toBe(true);
+    const tray = card.locator(':scope > .code-decision-tray');
+    expect(await tray.evaluate(element => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(1);
+    await card.evaluate(element => element.scrollIntoView({ block: 'start' }));
+    expect((await box(card)).height).toBeLessThanOrEqual(850);
+    for (const name of ['Keep planning', 'Approve plan']) await expect(card.getByRole('button', { name })).toBeInViewport({ ratio: 1 });
+  });
+
+  test("Build's plan waits as one row above its Terminal, and Details holds the plan with both answers in view", async ({ page }) => {
+    await openAgent(page, '?case=plan');
+    const row = page.getByRole('group', { name: 'Plan Build’s plan is ready' });
+    await expect(row).toBeVisible();
+    await expect(row.getByRole('button')).toHaveText([/^Approve plan/, 'Details']);
+    const rowBox = await box(row);
+    expect(rowBox.height).toBeLessThanOrEqual(48);
+    for (const button of await row.getByRole('button').all()) {
+      const { y, height } = await box(button);
+      expect(y).toBeGreaterThanOrEqual(rowBox.y);
+      expect(y + height).toBeLessThanOrEqual(rowBox.y + rowBox.height);
+    }
+    expect(rowBox.y + rowBox.height).toBeLessThanOrEqual((await box(page.getByRole('tabpanel', { name: 'Terminal' }))).y);
+    await row.getByRole('button', { name: 'Details' }).click();
+    const details = page.getByRole('dialog', { name: 'Build · Plan' });
+    await expect(details.getByRole('heading', { name: 'Retry the sync job on network errors' })).toBeVisible();
+    await expect(details.getByText('Effort for the build: Xhigh')).toBeVisible();
+    await expect(details.getByRole('textbox', { name: 'Add your input (optional)' })).toBeVisible();
+    for (const name of ['Keep planning', 'Approve plan']) await expect(details.getByRole('button', { name })).toBeInViewport({ ratio: 1 });
+  });
+
+  test('the plan cards and rows have no accessibility violations', async ({ page }) => {
+    await planCard(page, LONG_PLAN);
+    const plans = await page.locator('[data-shot="plan-cards"] > section').evaluateAll(frames => frames
+      .filter(frame => frame.querySelector('[data-factory-ask^="plan-"]'))
+      .map(frame => `[data-state="${frame.getAttribute('data-state')}"]`));
+    expect(plans).toHaveLength(10);
+    expect(await axeViolations(page, ...plans)).toEqual([]);
   });
 });

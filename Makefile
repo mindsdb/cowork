@@ -67,6 +67,8 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  src/renderer/cowork/components/Composer.modelControl.test.jsx \
 	  src/main/factory/ \
 	  src/main/coding-pty-host.test.ts src/main/coding-mode.test.ts \
+	  src/main/coding-anthropic.test.ts src/main/coding-resume.test.ts src/main/coding-terminal.test.ts \
+	  src/main/minds-credential.test.ts src/renderer/cowork/components/CodingTerminal.test.jsx \
 	  src/main/updater.quit.test.ts src/main/shell-auto-update-runtime.quit.test.ts \
 	  src/main/sign-out.test.ts src/main/quit-signals.test.ts src/main/server-process.test.ts \
 	  src/main/minds-auth.test.ts src/main/minds-auth.orgs.test.ts \
@@ -103,7 +105,11 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  src/renderer/cowork/code/TerminalScreen.test.tsx src/renderer/cowork/components/CodingTerminal.test.jsx \
 	  src/renderer/cowork/views/UtilitiesView.permissions.test.jsx src/renderer/cowork/views/settings/settingsNavigation.factory.test.js \
 	  src/renderer/cowork/views/settings/SettingsView.memoryMode.test.jsx src/renderer/cowork/views/settings/SettingsView.factory.test.jsx \
+	  src/renderer/cowork/views/settings/SettingsView.standards.test.jsx \
 	  src/renderer/cowork/views/SkillsView.orgSharing.test.jsx src/renderer/cowork/views/SkillsView.permissions.test.jsx \
+	  src/renderer/cowork/views/SkillsView.adapt.test.jsx src/renderer/cowork/api.skillAdapt.test.js \
+	  src/renderer/cowork/lib/skillAdaptContract.test.ts src/renderer/cowork/lib/skillsStore.adapt.test.jsx \
+	  src/renderer/cowork/components/SkillCard.permissions.test.jsx src/renderer/cowork/code/DiffPatchView.test.tsx \
 	  src/renderer/cowork/views/settings/UpdatesSection.factory.test.jsx \
 	  src/renderer/cowork/views/settings/UpdatesSection.health.test.jsx
 	@cd "$(CHECKOUT)" && npm run test:e2e -- --config playwright.harness-menu.config.ts
@@ -127,9 +133,11 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/test_migration_backup.py tests/test_coding_endpoint_errors.py tests/test_cowork_home.py \
 	  tests/factory/test_factory_connection_rules.py tests/factory/test_factory_backup.py tests/test_binary_file_descriptors.py \
 	  tests/test_coding_codex_threads.py \
-	  tests/factory/test_starter_skills.py tests/test_factory_skill_isolation.py \
+	  tests/factory/test_starter_skills.py tests/test_factory_skill_isolation.py tests/test_skill_adaptation.py \
 	  tests/factory/test_library_preferences.py tests/test_window_proof_pin.py tests/test_window_proof_matrix.py \
 	  tests/factory/test_start_box.py tests/factory/test_launch_go.py \
+	  tests/test_claude_tab_access.py tests/factory/test_factory_credentials.py tests/test_capability_tokens.py \
+	  tests/test_runtime_credential.py tests/test_coding_anthropic_proxy.py tests/test_coding_inference_auth_wiring.py \
 	  tests/factory/test_hosted_tab_relaunch.py tests/factory/test_hosted_tab_restorable.py tests/factory/test_stop_effort.py \
 	  tests/factory/test_codex_tab.py tests/factory/test_codex_hook_adapter.py tests/factory/test_codex_tab_handoffs.py \
 	  tests/factory/test_engine_plan_go.py \
@@ -144,6 +152,9 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_claude_hook_mapping.py tests/factory/test_factory_hooks_transport.py \
 	  tests/factory/test_claude_hook_integration.py tests/factory/test_claude_hook_run_boundaries.py \
 	  tests/factory/test_claude_agent_view.py tests/factory/test_claude_agent_view_both_ways.py \
+	  tests/factory/test_claude_dialog_asks.py tests/factory/test_dialog_asks_both_ways.py \
+	  tests/factory/test_claude_2_1_337_recordings.py tests/factory/test_claude_hook_decisions.py \
+	  tests/factory/test_requires_user_interaction_fixture.py tests/factory/test_claude_dialog_takeover.py \
 	  tests/factory/test_managed_hook_watch.py tests/factory/test_managed_settings_store.py tests/factory/test_otlp_receiver.py \
 	  tests/factory/test_project_connections.py tests/factory/test_connector_reads.py \
 	  tests/factory/test_factory_mcp.py tests/factory/test_factory_engine_mcp.py tests/factory/test_harness_memory_reads.py \
@@ -153,6 +164,8 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_codex_mcp_inventory.py tests/factory/test_native_engine_launch.py tests/factory/test_engine_launch.py tests/factory/test_engine_events.py \
 	  tests/factory/test_library_outside_replay.py \
 	  tests/factory/test_library_watcher.py tests/factory/test_memory_watch.py \
+	  tests/factory/test_standards.py tests/factory/test_standards_store.py tests/factory/test_standards_memory_folder.py \
+	  tests/factory/test_standards_launch.py tests/factory/test_standards_both_ways.py \
 	  tests/test_memory_layout.py tests/test_memory_migration.py \
 	  tests/factory/test_library_source_pages.py tests/factory/test_source_text.py \
 	  tests/factory/test_factory_checkout.py tests/factory/test_factory_coverage_contract.py \

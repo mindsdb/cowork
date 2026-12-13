@@ -10,6 +10,8 @@
     "loading": "Caricamento della competenza…",
     "notFound": "La libreria delle Competenze non ha nessuna competenza chiamata {skill}.",
     "loadFailed": "Impossibile caricare la libreria delle Competenze.",
-    "retry": "Riprova"
+    "retry": "Riprova",
+    "adaptNote": "Integrata. Adattala per creare la tua versione con lo stesso nome.",
+    "adapt": "Adatta"
   }
 }

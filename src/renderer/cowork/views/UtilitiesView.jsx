@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { MemoryChangeCard } from '../factory/asks/MemoryChangeCard';
-import { askProjectionKey, isOpenMemoryChange } from '../factory/asks/types';
+import { askProjectionKey } from '../factory/asks/types';
+import { isOpenSlotChange } from '../factory/inbox/inboxModel';
 import { scopeToApi, scopeToLabel } from '../lib/memoryTransform';
 import { projectLabel, projectLabelByName } from '../lib/projectLabel';
 import Ico from '../components/Icons';
@@ -83,7 +84,8 @@ export default function UtilitiesView({ kind, project, onRefreshArtifacts, proje
   const [listingError, setListingError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [listedRevision, setListedRevision] = useState(null);
-  const changes = kind === 'memory' ? (factoryInbox?.asks ?? []).filter(isOpenMemoryChange)
+  // A standard is no memory slot, so its outside edit stays out of the Memories listing.
+  const changes = kind === 'memory' ? (factoryInbox?.asks ?? []).filter(isOpenSlotChange)
     .filter(ask => ask.storeEpoch === factoryInbox.load.snapshot?.epoch) : [];
   const hasFactoryMemory = kind === 'memory' && Boolean(factoryInbox);
   const revision = JSON.stringify([hasFactoryMemory ? factoryInbox.load.snapshot?.epoch : null,

@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { openDetails } from '../asks/askRowsTesting';
 import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -112,6 +113,12 @@ function InboxWithAgentTabs() {
 const group = (name: string) => screen.getByRole('list', { name });
 const rowTitles = (name: string) => within(group(name)).getAllByRole('button').map(button => button.textContent);
 
+/* Sets the Work items list's "Rules to review" chip from its filter menu. */
+async function filterRules() {
+  await userEvent.click(within(screen.getByRole('main')).getByRole('button', { name: 'Filter' }));
+  await userEvent.click(within(await screen.findByRole('dialog', { name: 'Filter' })).getByRole('button', { name: 'Rules to review' }));
+}
+
 async function openStream() {
   await waitFor(() => expect(Stream.instances[0]).toBeDefined());
   await act(async () => { Stream.instances.forEach(stream => stream.onopen?.()); });
@@ -159,6 +166,8 @@ describe('the side bar', () => {
     await userEvent.click(start);
     await waitFor(() => expect(launch).toHaveBeenCalledOnce());
     await act(async () => refuse());
+    /* The agent tab shows the failed Start as an error row, and Details holds its log and Retry. */
+    if (surface === 'agent tab') await openDetails(/^Error/);
     expect(await screen.findByText('Checkout needs attention.')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled();
   });
@@ -193,9 +202,9 @@ describe('the side bar', () => {
     render(<Window />);
     await openStream();
     expect(await screen.findByRole('button', { name: 'Sign off' })).toBeEnabled();
-    await userEvent.click(screen.getByRole('button', { name: 'Rules' }));
+    await filterRules();
     expect(screen.queryByRole('button', { name: 'Sign off' })).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Rules' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Remove filter: Rules to review' }));
     for (const tab of [/^Done/, /^Dropped/]) {
       await userEvent.click(screen.getByRole('tab', { name: tab }));
       expect(screen.queryByRole('button', { name: 'Sign off' })).toBeNull();
@@ -322,6 +331,66 @@ describe('the side bar', () => {
       ['http://localhost/api/v1/factory/asks/coordinator-plan/answer', { decision: 'send_back' }]]);
   });
 
+  it("keeps the coordinator's question under a Kind chip, narrows it by Project, and hides it under Rules", async () => {
+    state = snapshot({ open_asks: [ask('coordinator-question', {
+      kind: 'question', harness: 'codex_engine', session_id: 'coordinator-1', work_item_id: null, opened_seq: 40,
+      summary: 'Which milestone comes first?', questions: [{ text: 'Milestone', options: [], multi_select: false, is_other: true }],
+      source: 'mcp', expiry_effect: 'no_answer', expires_at: minutesAgo(-10),
+    })], work_items: [workItem(1, { work_kind: 'feature' }), workItem(2, { project_id: 'p2', work_kind: 'small_fix' })],
+    sessions: [agent('coordinator-1', null, { harness: 'codex_engine', flow_agent: 'coordinator' })] });
+    render(<Window storeKey="account-1" projectName={id => ({ p1: 'Compiler', p2: 'Billing' } as Record<string, string>)[id]} />);
+    await openStream();
+    const main = within(screen.getByRole('main'));
+    const pick = async (property: string, value: string) => {
+      await userEvent.click(main.getByRole('button', { name: 'Filter' }));
+      const menu = within(await screen.findByRole('dialog', { name: 'Filter' }));
+      await userEvent.click(menu.getByRole('button', { name: property }));
+      await userEvent.click(menu.getByRole('checkbox', { name: value }));
+      await userEvent.keyboard('{Escape}');
+    };
+    expect(await main.findByRole('region', { name: 'Compiler' })).toBeVisible();
+    // A Kind chip hides the Compiler work item, and its project's question stays.
+    await pick('Kind', 'Small fix');
+    expect(main.queryByRole('button', { name: 'Work item 1' })).toBeNull();
+    expect(within(main.getByRole('region', { name: 'Compiler' })).getByText('Which milestone comes first?')).toBeVisible();
+    await pick('Project', 'Billing');
+    expect(main.queryByRole('region', { name: 'Compiler' })).toBeNull();
+    await userEvent.click(main.getByRole('button', { name: 'Clear' }));
+    expect(main.getByRole('region', { name: 'Compiler' })).toBeVisible();
+    await filterRules();
+    expect(main.queryByRole('region', { name: 'Compiler' })).toBeNull();
+  });
+
+  it("keeps a Claude Code coordinator's own plan and question under a Kind chip, and hides them under Rules", async () => {
+    const hook: Partial<FactoryAsk> = { source: 'hook', harness: 'claude_code', session_id: 'coordinator-1', work_item_id: null,
+      answerable_in: ['inbox', 'tab'] };
+    state = snapshot({ open_asks: [
+      ask('coordinator-plan', { ...hook, kind: 'plan_review', opened_seq: 40, summary: 'ExitPlanMode', handoff: null,
+        plan: '## Split the epic' }),
+      ask('coordinator-hook-question', { ...hook, kind: 'question', opened_seq: 41, summary: 'AskUserQuestion',
+        questions: [{ text: 'Which milestone comes first?', options: [{ label: 'Compile', description: null },
+          { label: 'Verify', description: null }], multi_select: false, is_other: true }] }),
+    ], work_items: [workItem(1, { work_kind: 'feature' })],
+    sessions: [agent('coordinator-1', null, { harness: 'claude_code', flow_agent: 'coordinator', name: 'coordinator-1' })] });
+    render(<Window storeKey="account-1" projectName={id => id === 'p1' ? 'Compiler' : undefined} />);
+    await openStream();
+    const main = within(screen.getByRole('main'));
+    const section = within(await main.findByRole('region', { name: 'Compiler' }));
+    expect(await section.findByRole('heading', { name: 'Approve Coordinator’s plan?' })).toBeVisible();
+    await userEvent.click(main.getByRole('button', { name: 'Filter' }));
+    const menu = within(await screen.findByRole('dialog', { name: 'Filter' }));
+    await userEvent.click(menu.getByRole('button', { name: 'Kind' }));
+    await userEvent.click(menu.getByRole('checkbox', { name: 'Small fix' }));
+    await userEvent.keyboard('{Escape}');
+    expect(main.queryByRole('button', { name: 'Work item 1' })).toBeNull();
+    const kept = within(main.getByRole('region', { name: 'Compiler' }));
+    expect(kept.getByRole('heading', { name: 'Approve Coordinator’s plan?' })).toBeVisible();
+    expect(kept.getByRole('button', { name: 'Compile' })).toBeVisible();
+    await userEvent.click(main.getByRole('button', { name: 'Clear' }));
+    await filterRules();
+    expect(main.queryByRole('region', { name: 'Compiler' })).toBeNull();
+  });
+
   it("shows the coordinator's request to end in its project, named by its kind", async () => {
     state = snapshot({ open_asks: [ask('coordinator-close', {
       kind: 'session_close', harness: 'codex_engine', session_id: 'coordinator-1', work_item_id: null, opened_seq: 40,
@@ -362,7 +431,7 @@ describe('the side bar', () => {
     render(<Counted />);
     await openStream();
     await waitFor(() => expect(openAskCount).toBe(1));
-    expect(screen.getByRole('heading', { name: 'Work items' })).toBeVisible();
+    expect(screen.getByRole('tablist', { name: 'Work items' })).toBeVisible();
     expect(screen.queryByRole('region', { name: 'Compiler' })).toBeNull();
     expect(screen.queryByText('Which milestone comes first?')).toBeNull();
   });
@@ -488,9 +557,10 @@ describe('the side bar', () => {
     await openStream();
     const needsYou = await screen.findByRole('list', { name: 'Needs you' });
     await userEvent.click(within(needsYou).getByRole('button', { name: /A asks/ }));
+    const details = await openDetails();
     expect(await screen.findByText('src/auth.ts')).toBeVisible();
     expect(screen.getByText('auth')).toBeVisible();
-    expect(within(document.querySelector<HTMLElement>('[data-factory-ask="merge/12"]')!).getByText(/(^|· )A asks$/)).toBeVisible();
+    expect(details.getByText(/(^|· )A asks$/)).toBeVisible();
     expect(screen.getByText(/<<<<<<< HEAD/)).toHaveTextContent('left ======= right');
     const choice = screen.getByRole('button', { name: 'part b' });
     await waitFor(() => expect(choice).toBeEnabled());
@@ -518,6 +588,7 @@ describe('the side bar', () => {
     await openStream();
     const needsYou = await screen.findByRole('list', { name: 'Needs you' });
     await userEvent.click(within(needsYou).getByRole('button', { name: /A asks/ }));
+    await openDetails();
     const choice = await screen.findByRole('button', { name: 'Postgres' });
     await waitFor(() => expect(choice).toBeEnabled());
     await userEvent.click(choice);
@@ -534,7 +605,7 @@ describe('the side bar', () => {
     next.as_of_seq = 41;
     next.open_asks.push(ask('new-b', { session_id: 'b1', opened_seq: 41 }));
     await frame(next);
-    await waitFor(() => expect(within(screen.getByRole('main')).getAllByText(/^Needs you ·/)).toHaveLength(2));
+    await waitFor(() => expect(within(screen.getByRole('main')).getByRole('region', { name: 'Needs you' }).querySelectorAll('[data-work-item-id]')).toHaveLength(2));
     page.rerender(<Window visible={false} />);
     expect(await screen.findByText('1 new')).toBeInTheDocument();
     const row = within(group('Needs you')).getByText('B runs').closest('li')!;
@@ -584,7 +655,7 @@ describe('the side bar', () => {
   it('releases held rows and unfolds Needs you on a grouped notification click', async () => {
     render(<Window target={{ kind: 'inbox', needsYou: true }} />);
     await openStream();
-    const toggle = await screen.findByRole('button', { name: /^Needs you/ });
+    const toggle = await within(screen.getByTestId('factory-inbox-groups')).findByRole('button', { name: /^Needs you/ });
     await userEvent.click(toggle);
     fireEvent.pointerEnter(screen.getByTestId('factory-inbox-groups'));
     const next = fourGroups();
@@ -597,23 +668,30 @@ describe('the side bar', () => {
     expect(within(group('Needs you')).getByText('B runs')).toBeVisible();
   });
 
-  it('shows the coordinator card and session for the target project and leaves it on an epoch change', async () => {
+  it("hands a coordinator's notification to its coordinator page, and opens the list for a store that has moved on", async () => {
     state.sessions.push(agent('planner', null, { project_id: 'p1', name: 'Planning session', flow_agent: 'coordinator' }));
     state.open_asks.push(ask('change', { kind: 'work_item_change', session_id: 'planner', opened_seq: 35, summary: 'Move this task?' }));
     const target = { kind: 'coordinator' as const, projectId: 'p1', sessionId: 'planner', askId: 'change', openedSeq: 35, storeEpoch: 1 };
-    render(<Window target={target} />);
+    const onOpen = vi.fn();
+    const view = render(<Window target={target} onOpen={onOpen} />);
     await openStream();
+    expect(await screen.findByRole('tablist', { name: 'Work items' })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Notification' }));
-    expect(await screen.findByRole('heading', { name: 'Coordinator · Engineering' })).toBeVisible();
-    expect(screen.getByText(/Planning session ·/)).toBeVisible();
-    expect(await screen.findByRole('heading', { name: 'Move this task?' })).toBeVisible();
+    expect(onOpen).toHaveBeenLastCalledWith({ kind: 'coordinator', notification: target });
+    /* The Inbox's own view stays on its list. */
+    expect(screen.getByRole('tablist', { name: 'Work items' })).toBeVisible();
+    view.unmount();
+
     const restored = structuredClone(state);
     restored.epoch = 2;
-    restored.open_asks[1].summary = 'Replacement proposal';
     state = restored;
-    await act(async () => { window.dispatchEvent(new Event('focus')); });
-    expect(await screen.findByRole('heading', { name: 'Work items' })).toBeVisible();
-    expect(screen.queryByRole('heading', { name: 'Replacement proposal' })).toBeNull();
+    const later = vi.fn();
+    render(<Window target={target} onOpen={later} />);
+    expect(await screen.findByRole('tablist', { name: 'Work items' })).toBeVisible();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Notification' })).toBeVisible());
+    await act(async () => { await new Promise(resolve => { setTimeout(resolve, 0); }); });
+    fireEvent.click(screen.getByRole('button', { name: 'Notification' }));
+    expect(later).toHaveBeenLastCalledWith({ kind: 'list', tab: 'open' });
   });
 
   /* A question on a coordinator's page belongs to no work item: the list
@@ -661,10 +739,10 @@ describe('the side bar', () => {
     if (harness === 'claude_code') {
       expect(onOpen).toHaveBeenCalledExactlyOnceWith({ kind: 'agent', sessionId: 'b1', workItemId: workItemUuid(2), notification: target });
       /* The Inbox's own view stays on its list. */
-      expect(screen.getByRole('heading', { name: 'Work items' })).toBeVisible();
+      expect(screen.getByRole('tablist', { name: 'Work items' })).toBeVisible();
     } else {
       expect(onOpen).toHaveBeenCalledExactlyOnceWith({ kind: 'item', id: workItemUuid(2), notification: target });
-      expect(await screen.findByRole('heading', { name: 'Run this check?' })).toBeVisible();
+      expect(await screen.findByRole('group', { name: /Run this check\?$/ })).toBeVisible();
     }
   });
 
@@ -701,7 +779,7 @@ describe('the side bar', () => {
     render(<Window target={target} />);
     await openStream();
     fireEvent.click(screen.getByRole('button', { name: 'Notification' }));
-    expect(await screen.findByRole('heading', { name: 'Run this check?' })).toBeVisible();
+    expect(await screen.findByRole('group', { name: /Run this check\?$/ })).toBeVisible();
     vi.mocked(authFetch).mockClear();
     await act(async () => { window.dispatchEvent(new Event('focus')); });
     const snapshots = vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).endsWith('/factory/state'));
@@ -779,7 +857,8 @@ describe('the side bar', () => {
 
   it('counts each group in its header and folds it', async () => {
     render(<Window />);
-    const header = await screen.findByRole('button', { name: /^Needs you\s*1$/ });
+    const sidebar = within(screen.getByRole('navigation', { name: 'Test sidebar' }));
+    const header = await sidebar.findByRole('button', { name: /^Needs you\s*1$/ });
     expect(header).toHaveAttribute('aria-expanded', 'true');
     await userEvent.click(header);
     expect(header).toHaveAttribute('aria-expanded', 'false');
@@ -853,7 +932,7 @@ describe('the side bar', () => {
     const main = within(screen.getByRole('main'));
     const sidebar = within(screen.getByRole('navigation', { name: 'Test sidebar' }));
     expect(await main.findByText(/^Reconnecting… showing the list as of .+\. Answers wait until Cowork reconnects\.$/)).toBeVisible();
-    expect(main.getByRole('list', { name: 'Open' })).toHaveClass('opacity-60');
+    expect(main.getByRole('region', { name: 'Needs you' }).parentElement).toHaveClass('opacity-60');
     expect(sidebar.queryByText(/^Reconnecting… showing the Inbox/)).toBeNull();
     expect(sidebar.getByRole('list', { name: 'Needs you' }).parentElement).not.toHaveClass('opacity-[.55]');
     expect(sidebar.getByText('Reconnecting to Cowork…')).toBeVisible();
@@ -870,7 +949,7 @@ describe('the side bar', () => {
     expect(screen.getAllByText(/^Reconnecting…/)).not.toHaveLength(0);
     await act(async () => { Stream.instances[1].onopen?.(); });
     await waitFor(() => expect(screen.queryAllByText(/^Reconnecting…/)).toHaveLength(0));
-    expect(main.getByRole('list', { name: 'Open' })).not.toHaveClass('opacity-60');
+    expect(main.getByRole('region', { name: 'Needs you' }).parentElement).not.toHaveClass('opacity-60');
     expect(rowTitles('Needs you')).toEqual([expect.stringContaining('A asks')]);
     expect(rowTitles('To-dos')).toEqual([expect.stringContaining('D to-do'), expect.stringContaining('E new')]);
   });
@@ -963,8 +1042,10 @@ describe('the Needs you line', () => {
     await waitFor(() => expect(rowTitles('Needs you')).toEqual([expect.stringContaining('Work item 13'), expect.stringContaining('Work item 14')]));
     expect(within(sideBarRow(workItemUuid(13))).getByText('Waiting 5 min')).toBeInTheDocument();
     expect(within(sideBarRow(workItemUuid(14))).getByText('Waiting 2 min')).toBeInTheDocument();
-    const state13 = screen.getByRole('main').querySelector(`[data-work-item-id="${workItemUuid(13)}"] .factory-work-state`);
-    expect(state13).toHaveTextContent(/^Needs you · 5 min$/);
+    const needsYou = within(screen.getByRole('main')).getByRole('region', { name: 'Needs you' });
+    const row13 = needsYou.querySelector<HTMLElement>(`[data-work-item-id="${workItemUuid(13)}"]`)!;
+    expect(within(row13).getByText('Waiting 5 min')).toBeInTheDocument();
+    expect(needsYou.querySelector(`[data-work-item-id="${workItemUuid(14)}"]`)).not.toBeNull();
   });
 
   it.each([
@@ -1007,6 +1088,24 @@ describe('the Needs you line', () => {
     expect(waitLine(workItemUuid(20))).toHaveAttribute('title', 'Start work · Picks. Run git status?');
     expect(waitLine(workItemUuid(20))).toHaveAttribute('aria-hidden', 'true');
     expect(within(sideBarRow(workItemUuid(20))).getByText('Start work · Picks. Run git status?', { selector: '.sr-only' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['fix_plan', 'Review’s fix plan is ready'],
+    ['verify', 'Review’s plan is ready'],
+  ])("reads Review's own plan as its card does, by the step Review is at (%s)", async (step, words) => {
+    state = snapshot({
+      work_items: [workItem(21, { flow_step: 'review', agent_step: step, session_ids: ['review-21'] })],
+      sessions: [agent('review-21', workItemUuid(21), {
+        name: 'review-21', flow_agent: 'review', state: 'needs_you', group: 'needs_you', line_code: 'needs_you',
+      })],
+      open_asks: [ask('plan-21', {
+        kind: 'plan_review', source: 'hook', harness: 'claude_code', session_id: 'review-21', work_item_id: workItemUuid(21),
+        summary: 'ExitPlanMode', handoff: null, plan: '## Handle the empty header', answerable_in: ['inbox', 'tab'],
+      })],
+    });
+    render(<Window />);
+    await waitFor(() => expect(waitLine(workItemUuid(21))?.textContent).toBe(words));
   });
 
   it("names the trust prompt of a row whose joined agent has waited longer on another work item's ask", async () => {
@@ -1160,7 +1259,7 @@ describe('Work items and the work item page', () => {
     await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
   });
 
-  it('moves keyboard focus to the Work items heading when the restore card is dismissed', async () => {
+  it('moves keyboard focus to the selected pill when the restore card is dismissed', async () => {
     vi.spyOn(factoryLaunch, 'restoreCard').mockResolvedValue({
       closedAt: new Date(NOW).toISOString(), agentCount: 1,
       agents: [{ sessionId: 'a1', name: 'build-1', flowAgent: 'build', workItemTitle: 'A asks', projectLabel: null, back: 'back' }],
@@ -1171,7 +1270,7 @@ describe('Work items and the work item page', () => {
     dismiss.focus();
     await userEvent.keyboard('{Enter}');
     expect(main.queryByText(/^Cowork closed unexpectedly/)).toBeNull();
-    expect(main.getByRole('heading', { name: 'Work items' })).toHaveFocus();
+    expect(main.getByRole('tab', { name: /^Open/ })).toHaveFocus();
   });
 
   function commandAsk() {
@@ -1205,14 +1304,14 @@ describe('Work items and the work item page', () => {
     render(<Window />);
     await openStream();
     const page = await openFirstItem();
-    expect(await page.findByText('touch probe.txt')).toBeVisible();
+    const row = await page.findByRole('group', { name: /touch probe\.txt/ });
     expect(page.queryByText('Another work item')).toBeNull();
     expect(page.queryByText('Another project')).toBeNull();
-    await userEvent.click(page.getByRole('button', { name: label }));
+    await userEvent.click(within(row).getByRole('button', { name: label }));
     expect(fetch).toHaveBeenCalledWith('http://localhost/api/v1/factory/asks/ask-a/answer', expect.objectContaining({
       method: 'POST', body: JSON.stringify({ decision, rule: null }),
     }));
-    expect(await page.findByText(/· Sent$/)).toBeVisible();
+    expect(await within(row).findByText('Sent')).toBeVisible();
     await frame({ ...state, as_of_seq: 41, open_asks: [] }, 'ask.answered', {
       ask_id: 'ask-a', opened_seq: 37, answered_in: 'inbox', decision,
     });
@@ -1235,17 +1334,17 @@ describe('Work items and the work item page', () => {
     render(<Window />);
     await openStream();
     const page = await openFirstItem();
-    expect(await page.findByRole('heading', { name: proposal.summary })).toBeVisible();
+    expect(await page.findByRole('group', { name: /Start the first agent$/ })).toBeVisible();
     const reads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => url.endsWith('/factory/state')).length;
     const prior = reads();
     const permission = commandAsk();
     await frame({ ...state, as_of_seq: 41, open_asks: [proposal, question, permission] }, 'ask.opened', permission);
-    expect(await page.findByText('touch probe.txt')).toBeVisible();
+    expect(await page.findByRole('group', { name: /touch probe\.txt/ })).toBeVisible();
     expect(page.getByRole('button', { name: 'Open Terminal' })).toBeEnabled();
-    expect(page.getByRole('button', { name: 'Run tests' })).toBeEnabled();
-    expect(page.getByRole('heading', { name: proposal.summary })).toBeVisible();
+    expect(page.getByRole('group', { name: /Start the first agent$/ })).toBeVisible();
     expect(reads()).toBe(prior + 1);
     expect(Stream.instances).toHaveLength(1);
+    expect((await openDetails(/Which task comes first\?$/)).getByRole('button', { name: 'Run tests' })).toBeEnabled();
   });
 
   it('keeps a Terminal receipt while another route is open and shares one snapshot read per ask event', async () => {
@@ -1307,6 +1406,63 @@ describe('Work items and the work item page', () => {
     expect(vi.mocked(authFetch).mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false);
   });
 
+  it.each([
+    ['fix_plan', 'Plan Review’s fix plan is ready', 'Approve fix plan'],
+    ['verify', 'Plan Review’s plan is ready', 'Approve plan'],
+  ])("names Review's own plan on its work item's page by the step Review is at (%s)", async (step, name, approve) => {
+    state.work_items[0] = { ...state.work_items[0], flow_step: 'review', agent_step: step };
+    state.sessions[0] = { ...state.sessions[0], flow_agent: 'review', name: 'review-1' };
+    state.open_asks = [ask('plan', {
+      kind: 'plan_review', source: 'hook', harness: 'claude_code', session_id: 'a1', work_item_id: workItemUuid(1), opened_seq: 37,
+      summary: 'ExitPlanMode', handoff: null, plan: '## Handle the empty header', answerable_in: ['inbox', 'tab'],
+    })];
+    render(<Window />);
+    await openStream();
+    const page = await openFirstItem();
+    const row = await page.findByRole('group', { name });
+    expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual([approve + 'Ctrl↵', 'Details']);
+  });
+
+  it("gives the work item's Fix plan step to its newest Review alone, so an older Review's plan reads as a plan", async () => {
+    state.work_items[0] = { ...state.work_items[0], flow_step: 'review', agent_step: 'fix_plan', session_ids: ['a1', 'a2'] };
+    state.sessions = [{ ...state.sessions[0], flow_agent: 'review', name: 'review-1' },
+      agent('a2', workItemUuid(1), { flow_agent: 'review', name: 'review-2' }), ...state.sessions.slice(1)];
+    state.open_asks = [ask('plan', {
+      kind: 'plan_review', source: 'hook', harness: 'claude_code', session_id: 'a1', work_item_id: workItemUuid(1), opened_seq: 37,
+      summary: 'ExitPlanMode', handoff: null, plan: '## Handle the empty header', answerable_in: ['inbox', 'tab'],
+    })];
+    render(<Window />);
+    await openStream();
+    const line = () => document.querySelector(`[data-factory-inbox-sidebar] [data-work-item-id="${workItemUuid(1)}"] [data-wait-line]`);
+    await waitFor(() => expect(line()?.textContent).toBe('Review’s plan is ready'));
+    const page = await openFirstItem();
+    const row = await page.findByRole('group', { name: 'Plan Review’s plan is ready' });
+    expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual(['Approve planCtrl↵', 'Details']);
+  });
+
+  it("shows Build's own plan and question as rows beside an outside edit's card on its work item's page", async () => {
+    const hook: Partial<FactoryAsk> = { source: 'hook', harness: 'claude_code', session_id: 'a1', work_item_id: workItemUuid(1),
+      handoff: null, answerable_in: ['inbox', 'tab'] };
+    state.open_asks = [
+      ask('plan', { ...hook, kind: 'plan_review', opened_seq: 37, summary: 'ExitPlanMode', plan: '## Retry the sync job' }),
+      ask('question', { ...hook, kind: 'question', opened_seq: 38, summary: 'AskUserQuestion', questions: [{
+        text: 'Which parser?', multi_select: false, is_other: true,
+        options: [{ label: 'Streaming', description: null }, { label: 'Batch', description: null }],
+      }] }),
+      ask('mem1', { kind: 'memory_change', work_item_id: null, session_id: null, opened_seq: 39,
+        memory_change: { scope: 'project', slot: 'rules', external_version_id: '2', diff: '+rule', initial_snapshot: false } }),
+    ];
+    render(<Window />);
+    await openStream();
+    const page = await openFirstItem();
+    const plan = await page.findByRole('group', { name: 'Plan Build’s plan is ready' });
+    expect(within(plan).getAllByRole('button').map(button => button.textContent)).toEqual(['Approve planCtrl↵', 'Details']);
+    const question = page.getByRole('group', { name: /Which parser\?$/ });
+    expect(within(question).getAllByRole('button').map(button => button.textContent)).toEqual(['Streaming', 'Batch', 'Details']);
+    expect(page.getByRole('heading', { name: 'Your rules changed outside Cowork' })).toBeVisible();
+    expect(page.getByRole('button', { name: 'Keep' })).toBeEnabled();
+  });
+
   it('offers only Open Terminal when Claude Code keeps its own question', async () => {
     state.open_asks = [ask('question', {
       kind: 'question', harness: 'claude_code', work_item_id: workItemUuid(1), session_id: 'a1',
@@ -1315,7 +1471,7 @@ describe('Work items and the work item page', () => {
     render(<Window />);
     await openStream();
     const page = await openFirstItem();
-    expect(await page.findByText('Which branch?')).toBeVisible();
+    expect(await page.findByRole('group', { name: /Which branch\?$/ })).toBeVisible();
     expect(page.getByRole('button', { name: 'Open Terminal' })).toBeEnabled();
     expect(page.queryByRole('button', { name: 'Send answer' })).toBeNull();
     expect(page.queryByRole('button', { name: 'Allow once' })).toBeNull();
@@ -1343,25 +1499,30 @@ describe('Work items and the work item page', () => {
     render(<Window />);
     const main = screen.getByRole('main');
     await within(main).findByText('A asks');
-    const dueCell = (id: string) => main.querySelector(`[data-work-item-id="${id}"] .factory-work-due`);
-    expect(dueCell(workItemUuid(1))).toHaveTextContent(/^today$/);
-    expect(dueCell(workItemUuid(1))).toHaveAttribute('data-today');
-    expect(dueCell(workItemUuid(2))).toHaveTextContent(/^Wed$/);
-    expect(dueCell(workItemUuid(3))).toHaveTextContent(/^Dec 18$/);
-    expect(dueCell(workItemUuid(4))).toHaveTextContent(/^Dec 1$/);
-    for (const id of [workItemUuid(2), workItemUuid(3), workItemUuid(4)]) expect(dueCell(id)).not.toHaveAttribute('data-today');
-    expect(main.textContent).not.toMatch(/Due /);
+    /* The due column shows the day after a calendar icon, and a screen reader hears "Due Wed". */
+    const due = (id: string) => main.querySelector<HTMLElement>(`[data-work-item-id="${id}"] .factory-row__due .factory-time`)!;
+    const shown = (id: string) => due(id).querySelector('[aria-hidden="true"]:not(svg)');
+    expect(shown(workItemUuid(1))).toHaveTextContent(/^Today$/);
+    expect(due(workItemUuid(1))).toHaveClass('factory-time--due-today');
+    expect(within(due(workItemUuid(1))).getByText('Due today')).toHaveClass('sr-only');
+    expect(shown(workItemUuid(2))).toHaveTextContent(/^Wed$/);
+    expect(within(due(workItemUuid(2))).getByText('Due Wed')).toHaveClass('sr-only');
+    expect(shown(workItemUuid(3))).toHaveTextContent(/^Dec 18$/);
+    expect(shown(workItemUuid(4))).toHaveTextContent(/^Dec 1$/);
+    for (const id of [workItemUuid(2), workItemUuid(3), workItemUuid(4)]) expect(due(id)).not.toHaveClass('factory-time--due-today');
   });
 
-  it('names each row\'s state with its time, and no row reads "Running"', async () => {
+  it("gives each row its group's dot and its time: a wait, a run, the day it went idle, or the day it was added", async () => {
     render(<Window />);
     const main = screen.getByRole('main');
-    expect(await within(main).findByText('Needs you · 2 min')).toBeVisible();
-    expect(within(main).getByText('In progress · 31 min')).toBeVisible();
-    expect(within(main).getByText(/^Idle since /)).toBeVisible();
-    expect(within(main).getByText('To-do', { selector: 'span' })).toBeVisible();
-    expect(within(main).getByText(/^added /)).toBeVisible();
-    expect(main.textContent).not.toMatch(/Running/);
+    const row = (id: number) => main.querySelector<HTMLElement>(`[data-work-item-id="${workItemUuid(id)}"]`)!;
+    expect(await within(main).findByText('Waiting 2 min')).toHaveClass('sr-only');
+    expect(within(row(2)).getByText('Running 31 min')).toHaveClass('sr-only');
+    expect(within(row(3)).getByText(/^Idle /)).toHaveClass('sr-only');
+    expect(within(row(4)).getByText('To-do')).toBeVisible();
+    expect(within(row(4)).getByText(/^added /)).toBeVisible();
+    expect([1, 2, 3, 4].map(id => row(id).querySelector('.factory-dot')?.getAttribute('data-state')))
+      .toEqual(['needs_you', 'working', 'idle', 'idle']);
   });
 
   it('reopens a Factory engine Chat from the work item agent list', async () => {
@@ -1373,7 +1534,7 @@ describe('Work items and the work item page', () => {
       state.sessions = state.sessions.map(row => row.session_id === 'b1' ? { ...row, harness: 'codex_engine' } : row);
       render(<Window />);
       await userEvent.click(await waitFor(() => within(group('In progress')).getByRole('button')));
-      await userEvent.click(within(screen.getByRole('main')).getByRole('button', { name: /^Build · Codex · / }));
+      await userEvent.click(within(screen.getByRole('main')).getByRole('button', { name: /^Build( · |$)/ }));
       expect(opened).toHaveBeenCalledExactlyOnceWith({
         harness: 'codex_engine', sessionId: 'b1', name: 'Build', workItemId: workItemUuid(2), flowAgent: 'build',
       });
@@ -1388,13 +1549,15 @@ describe('Work items and the work item page', () => {
     const sidebar = within(screen.getByRole('navigation', { name: 'Test sidebar' }));
     await userEvent.click(await sidebar.findByRole('button', { name: /B runs/ }));
     const main = within(screen.getByRole('main'));
-    expect(main.getByRole('button', { name: 'Answer · Anton · GPT-6.1 Sol · Idle' })).toBeVisible();
+    const row = main.getByRole('button', { name: /^Answer · Anton · GPT-6\.1 Sol · Idle / });
+    expect(Array.from(row.querySelectorAll('.factory-chip'), chip => chip.textContent)).toEqual(['Anton · GPT-6.1 Sol']);
   });
 
-  it('opens the page from a row, shows the same page on a second click, and lays out its chips, description, agents and folded Details', async () => {
+  it('opens the page from a row, shows the same page on a second click, and lays out its chips, rows, description, agents and folded Details', async () => {
     state = fourGroups();
     state.work_items[1] = workItem(2, { title: 'B runs', session_ids: ['b1', 'b2', 'b3', 'b4'], priority: 2, notes_page_id: 'note-2',
       work_kind: 'feature' });
+    state.open_asks = [ask('b4-permission', { session_id: 'b4', work_item_id: workItemUuid(2), opened_seq: 41, harness: 'claude_code' })];
     state.sessions.push(agent('b2', workItemUuid(2), { name: 'review-2', flow_agent: 'review', state: 'idle', group: 'idle' }),
       agent('b3', workItemUuid(2), { name: 'debug-2', flow_agent: 'debug', state: 'done', group: 'ended',
         pick: { model: 'Opus 5.5', effort: 'xhigh', ultracode: true } }),
@@ -1409,29 +1572,24 @@ describe('Work items and the work item page', () => {
     expect(within(main).getAllByRole('heading', { name: 'B runs' })).toHaveLength(1);
     expect(onOpen).toHaveBeenCalledTimes(2);
     expect(within(main).queryByRole('button', { name: 'Work items' })).toBeNull();
-    expect(within(main).getByRole('button', { name: 'High' })).toBeVisible();
-    expect(within(main).getByRole('button', { name: 'Set due date' })).toBeVisible();
+    expect(within(main).getByRole('button', { name: 'Priority: High' })).toBeVisible();
+    expect(within(main).getByRole('button', { name: 'Due: Set due date' })).toBeVisible();
     expect(within(main).getByText('Feature · Engineering')).toBeVisible();
-    expect(within(main).getByRole('region', { name: 'Description' })).toBeVisible();
-    expect(within(main).getByRole('heading', { name: 'Description' })).toHaveClass('sr-only');
-    const agentsToggle = within(main).getByRole('button', { name: /^Agents/ });
-    expect(agentsToggle).toHaveTextContent('Agents4');
-    expect(agentsToggle).toHaveAttribute('aria-expanded', 'true');
-    const agents = within(main).getAllByRole('listitem').filter(item => item.closest('[data-panel-open], [data-open]'));
-    expect(agents.map(item => item.textContent)).toEqual([
-      'BuildClaude Code · Opus 5.5 · HighWorking',
-      'ReviewClaude Code · Opus 5.5 · HighIdle',
-      'DebugClaude Code · Opus 5.5 · XhighUltracodeDone',
-      'BuildClaude Code · Opus 5.5 · HighNeeds you',
-    ]);
-    expect(agents.map(item => within(item).getByRole('button')).map(button => button.getAttribute('aria-label'))).toEqual([
-      'Build · Claude Code · Opus 5.5 · High · Working',
-      'Review · Claude Code · Opus 5.5 · High · Idle',
-      'Debug · Claude Code · Opus 5.5 · Xhigh · Ultracode · Done',
-      'Build · Claude Code · Opus 5.5 · High · Needs you',
-    ]);
-    const details = within(main).getByRole('button', { name: /^Details/ });
-    expect(details).toHaveTextContent('Detailsticket, branch, PRs, created');
+    const description = within(main).getByRole('region', { name: 'Description' });
+    expect(description.closest('[role="group"]')).toHaveAccessibleName('Description');
+    expect(within(description).getByRole('heading', { name: 'Description' })).toHaveClass('sr-only');
+    /* The open asks lead the main column, above the agents. */
+    const rows = within(main).getByRole('region', { name: '1 waiting on you' });
+    expect(within(rows).getByRole('group', { name: /Run npm test\?$/ })).toBeVisible();
+    expect(rows.compareDocumentPosition(main.querySelector('.factory-wi-agents') as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(Array.from(main.querySelectorAll('.factory-group-bar__name'), bar => bar.textContent)).toEqual(['Needs you', 'Working', 'Idle', 'Done']);
+    const agents = Array.from(main.querySelectorAll<HTMLElement>('.factory-wi-agent'));
+    expect(agents.map(row => row.querySelector('.factory-row__name')?.textContent)).toEqual(['Build', 'Build', 'Review', 'Debug']);
+    expect(Array.from(agents[3].querySelectorAll('.factory-chip'), chip => chip.textContent))
+      .toEqual(['Claude Code · Opus 5.5', 'XhighEffort: Xhigh, 4 of 5', 'Ultracode']);
+    /* The ask row has a Details button of its own. */
+    const details = within(main).getByRole('button', { name: /^Details ?ID/ });
+    expect(details).toHaveTextContent('DetailsID, sources, repositories, parts');
     expect(details).toHaveAttribute('aria-expanded', 'false');
     await userEvent.click(details);
     const fields = details.closest('[data-open]') as HTMLElement;
@@ -1439,7 +1597,8 @@ describe('Work items and the work item page', () => {
     for (const gone of ['Priority', 'Due date', 'Kind of work', 'Project', 'Agents']) {
       expect(within(fields).queryByText(gone)).toBeNull();
     }
-    for (const empty of ['Branch', 'Sources', 'Repositories', 'Parts', 'PRs and CI', 'Open asks', 'Combined from']) {
+    expect(within(fields).getByText('Open asks')).toBeVisible();
+    for (const empty of ['Branch', 'Sources', 'Repositories', 'Parts', 'PRs and CI', 'Combined from']) {
       expect(within(fields).queryByText(empty)).toBeNull();
     }
     await userEvent.click(within(screen.getByRole('navigation', { name: 'Test sidebar' })).getByRole('button', { name: 'Inbox' }));
@@ -1475,14 +1634,15 @@ it.each([
   await userEvent.click(row!);
   const main = screen.getByRole('main');
   expect(within(main).getByRole('heading', { name: 'B runs' })).toBeVisible();
-  const tray = within(await within(main).findByRole('region', { name: 'Build · End agent' }));
-  expect(tray.getByRole('heading', { name: 'End Build?' })).toBeVisible();
-  expect(await tray.findByText('build-2 is mid-turn.')).toBeVisible();
-  expect(tray.getByRole('button', { name: 'End agent' })).toBeVisible();
-  expect(tray.getByRole('button', { name: 'Cancel' })).toBeVisible();
+  const endRow = within(await within(main).findByRole('group', { name: /End Build\?$/ }));
+  expect(endRow.getByRole('button', { name: 'End agent' })).toBeVisible();
+  expect(endRow.getByRole('button', { name: 'Cancel' })).toBeVisible();
   /* The same read brought a1's request, which stays on A asks' page. */
-  expect(within(main).getAllByRole('region', { name: / · End agent$/ })).toHaveLength(1);
-  expect(within(main).queryByRole('heading', { name: 'End Review?' })).toBeNull();
+  expect(within(main).getAllByRole('group', { name: /End \w+\?$/ })).toHaveLength(1);
+  expect(within(main).queryByRole('group', { name: /End Review\?/ })).toBeNull();
+  const details = await openDetails(/End Build\?$/);
+  expect(details.getByRole('heading', { name: 'End Build?' })).toBeVisible();
+  expect(await details.findByText('build-2 is mid-turn.')).toBeVisible();
 });
 
 it("opens the work item's page from its title in a Library page's byline", async () => {
@@ -1532,8 +1692,8 @@ it('shows no breadcrumb while loading or after a failed load, and no empty box o
   const [entry] = buildEntries(snapshot({ work_items: [workItem(1, { priority: 0, due: null, notes_page_id: null })], sessions: [] }));
   rerender(<WorkItemPage entry={entry} titleOf={() => undefined} models={undefined} />);
   expect(screen.queryByRole('button', { name: 'Work items' })).toBeNull();
-  expect(screen.getByRole('button', { name: 'No priority' })).toBeVisible();
-  expect(screen.getByRole('button', { name: 'Set due date' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Priority: No priority' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Due: Set due date' })).toBeVisible();
   expect(screen.queryByRole('region', { name: 'Description' })).toBeNull();
   expect(screen.queryByRole('button', { name: /^Agents/ })).toBeNull();
   expect(screen.getByRole('button', { name: /^Details/ })).toHaveAttribute('aria-expanded', 'false');
@@ -1555,10 +1715,12 @@ it("links a source only when its address is http or https", async () => {
     { provider: 'github', ref: 'PR 2', url: 'javascript:alert(1)' },
   ] })] }));
   render(<WorkItemPage entry={entries[0]} titleOf={() => undefined} models={undefined} />);
-  await userEvent.click(screen.getByRole('button', { name: /^Details/ }));
-  expect(screen.getByRole('link', { name: 'ENG-1' })).toHaveAttribute('href', 'https://linear.app/example/issue/ENG-1');
-  expect(screen.queryByRole('link', { name: 'PR 2' })).toBeNull();
-  expect(screen.getByText('PR 2')).toBeVisible();
+  const toggle = screen.getByRole('button', { name: /^Details/ });
+  await userEvent.click(toggle);
+  const details = within(toggle.closest('[data-open]') as HTMLElement);
+  expect(details.getByRole('link', { name: 'ENG-1' })).toHaveAttribute('href', 'https://linear.app/example/issue/ENG-1');
+  expect(details.queryByRole('link', { name: 'PR 2' })).toBeNull();
+  expect(details.getByText('PR 2')).toBeVisible();
 });
 
 it('filters work items by open rules, shows their chip and opens the card on an in-progress item', async () => {
@@ -1569,7 +1731,7 @@ it('filters work items by open rules, shows their chip and opens the card on an 
   render(<Window />);
   await openStream();
   const main = screen.getByRole('main');
-  await userEvent.click(within(main).getByRole('button', { name: 'Rules' }));
+  await filterRules();
   expect(within(main).queryByRole('button', { name: 'A asks' })).toBeNull();
   expect(rowTitles('In progress')).toContainEqual(expect.stringContaining('B runs'));
   await userEvent.click(within(main).getByRole('button', { name: '1 rule to review' }));
@@ -1577,7 +1739,8 @@ it('filters work items by open rules, shows their chip and opens the card on an 
   await userEvent.click(chip);
   expect(within(main).getByText('Log retries.').closest('article')).toHaveFocus();
   await userEvent.click(within(screen.getByRole('navigation', { name: 'Test sidebar' })).getByRole('button', { name: 'Inbox' }));
-  expect(within(main).getByRole('button', { name: 'Rules' })).toHaveAttribute('aria-pressed', 'true');
+  // The chip stays set when the list comes back.
+  expect(within(main).getByRole('button', { name: 'Remove filter: Rules to review' })).toBeVisible();
   await userEvent.click(within(main).getByRole('button', { name: 'B runs' }));
   expect(within(main).getByRole('heading', { name: 'Build wants to remember 1 rule' })).toBeVisible();
 });
@@ -1600,7 +1763,7 @@ it('projects one outside edit onto each open project item and closes every proje
   render(<Window />);
   await openStream();
   const main = within(screen.getByRole('main'));
-  await userEvent.click(main.getByRole('button', { name: 'Rules' }));
+  await filterRules();
   expect(main.getByRole('button', { name: 'Work item 1' })).toBeVisible();
   expect(main.getByRole('button', { name: 'Work item 2' })).toBeVisible();
   expect(main.queryByRole('button', { name: 'Work item 3' })).toBeNull();
@@ -1620,6 +1783,30 @@ it('projects one outside edit onto each open project item and closes every proje
   await waitFor(() => expect(main.queryByRole('button', { name: 'Keep' })).toBeNull());
   await userEvent.click(within(screen.getByRole('navigation', { name: 'Test sidebar' })).getByRole('button', { name: 'Inbox' }));
   await waitFor(() => expect(main.queryByRole('button', { name: 'Work item 1' })).toBeNull());
+});
+
+it('keeps an outside edit of a standard off work item pages, which show only memory slots', async () => {
+  const change = { external_version_id: '2', diff: '+line', initial_snapshot: false };
+  const slot = ask('mem1', { kind: 'memory_change', work_item_id: null, session_id: null, opened_seq: 35,
+    memory_change: { ...change, scope: 'project', slot: 'rules' } });
+  const standard = ask('std1', { kind: 'memory_change', work_item_id: null, session_id: null, opened_seq: 36,
+    memory_change: { ...change, scope: 'standards', slot: 'coding' } });
+  state = snapshot({ open_asks: [slot, standard], work_items: [workItem(1)] });
+  render(<Window />);
+  await openStream();
+  const main = within(screen.getByRole('main'));
+  await filterRules();
+  await userEvent.click(main.getByRole('button', { name: 'Work item 1' }));
+  expect(await main.findByRole('heading', { name: 'Your rules changed outside Cowork' })).toBeVisible();
+  expect(main.queryByRole('heading', { name: 'Your coding standards changed outside Cowork' })).toBeNull();
+
+  /* With only the standard's card open, the Rules filter has nothing to show. */
+  await frame({ ...state, open_asks: [standard], as_of_seq: state.as_of_seq + 1 }, 'ask.answered', {
+    ask_id: slot.ask_id, opened_seq: slot.opened_seq, decision: 'keep',
+  });
+  await userEvent.click(within(screen.getByRole('navigation', { name: 'Test sidebar' })).getByRole('button', { name: 'Inbox' }));
+  await waitFor(() => expect(main.queryByRole('button', { name: 'Work item 1' })).toBeNull());
+  expect(main.queryByRole('heading', { name: 'Your coding standards changed outside Cowork' })).toBeNull();
 });
 
 describe("the side bar's work item in view", () => {

@@ -5,10 +5,14 @@ import { MalformedBody } from '../health/parseHelpers';
 import { agent, ask, fourGroups, minutesAgo, NOW, snapshot, trustAndPermission, workItem, workItemUuid } from './inboxFixtures';
 import { sideBarTime, sideBarTimePart, stateLabel } from './inboxLabels';
 import {
-  agentPageAsks, buildEntries, countUpdates, parseInboxSnapshot, sideBarGroups, terminalPrompts, workItemsTabs, type InboxEntry,
+  agentPageAsks, buildEntries, countUpdates, isOpenSlotChange, isOpenStandardChange, parseInboxSnapshot, sideBarGroups, terminalPrompts,
+  type InboxEntry, type WorkItemsTab,
 } from './inboxModel';
+import { workItemsList } from './workItemFilters';
 
 const titles = (entries: { item: { title: string } }[]) => entries.map(entry => entry.item.title);
+/* A Work items pill's rows with no chip set, group by group. */
+const pillRows = (entries: InboxEntry[], tab: WorkItemsTab) => workItemsList(entries, tab, [], NOW).groups.flatMap(group => group.rows);
 /* The agent whose wait sets an entry's time, or null when an ask or nothing does. */
 const waitAgent = (entry: InboxEntry) => (entry.wait?.kind === 'agent' ? entry.wait.agent.session_id : null);
 const inbox = sharedTranslator('factoryInbox');
@@ -47,7 +51,7 @@ describe('the side bar groups', () => {
       expect(titles(groups.todos)).toEqual(['D to-do']);
       const shown = Object.values(groups).flat().map(entry => entry.item.id);
       expect(shown.sort()).toEqual([workItemUuid(1), workItemUuid(2), workItemUuid(3), workItemUuid(4)]);
-      expect(workItemsTabs(entries).open.map(entry => entry.item.id).sort()).toEqual([workItemUuid(1), workItemUuid(2), workItemUuid(3), workItemUuid(4)]);
+      expect(pillRows(entries, 'open').map(entry => entry.item.id).sort()).toEqual([workItemUuid(1), workItemUuid(2), workItemUuid(3), workItemUuid(4)]);
     }
   });
 
@@ -326,7 +330,7 @@ describe('the side bar groups', () => {
       const entries = buildEntries(snapshot({ work_items: workItems }));
       const oldestFirst = ['same time, lower ID', 'same time, higher ID', 'older', 'newer'];
       expect(titles(sideBarGroups(entries).todos)).toEqual(oldestFirst);
-      expect(titles(workItemsTabs(entries).open)).toEqual(oldestFirst);
+      expect(titles(pillRows(entries, 'open'))).toEqual(oldestFirst);
     }
   });
 
@@ -371,11 +375,11 @@ describe('the Work items tabs', () => {
     const closed = fourGroups();
     closed.work_items.push(workItem(5, { title: 'done', state: 'done' }), workItem(6, { title: 'dropped', state: 'dropped' }),
       workItem(7, { title: 'combined', state: 'combined' }));
-    const tabs = workItemsTabs(buildEntries(closed));
-    expect(titles(tabs.open)).toEqual(['A asks', 'B runs', 'C stopped', 'D to-do']);
-    expect(titles(tabs.done)).toEqual(['done']);
-    expect(titles(tabs.dropped)).toEqual(['dropped', 'combined']);
-    expect(tabs.all).toHaveLength(7);
+    const entries = buildEntries(closed);
+    expect(titles(pillRows(entries, 'open'))).toEqual(['A asks', 'B runs', 'C stopped', 'D to-do']);
+    expect(titles(pillRows(entries, 'done'))).toEqual(['done']);
+    expect(titles(pillRows(entries, 'dropped'))).toEqual(['dropped', 'combined']);
+    expect(pillRows(entries, 'all')).toHaveLength(7);
     expect(titles(sideBarGroups(buildEntries(closed)).in_progress)).not.toContain('done');
   });
 });
@@ -443,6 +447,20 @@ describe('the snapshot', () => {
     for (const fields of [{ line: 0 }, { line: -1 }, { line: 1.5 }, { line: '9' }, { page_id: 7 }, { item_key: {} }, { page_title: 1 }]) {
       expect(() => read(fields), JSON.stringify(fields)).toThrow(MalformedBody);
     }
+  });
+
+  it('reads the hosted Claude Auto mark independently of the engine setting', () => {
+    const next = ask('gate', { kind: 'next_agent' });
+    const read = (fields: object) => parseInboxSnapshot({ ...fourGroups(), open_asks: [
+      { ...next, permission: { engine_mode: 'workspace', skips_asks: true }, ...fields },
+    ] }).open_asks[0];
+    for (const mark of [true, false, null]) {
+      expect(read({ claude_mindshub_skips_asks: mark })).toMatchObject({
+        claude_mindshub_skips_asks: mark, permission: { engine_mode: 'workspace', skips_asks: true },
+      });
+    }
+    expect(read({}).claude_mindshub_skips_asks).toBeUndefined();
+    expect(() => read({ claude_mindshub_skips_asks: 'false' })).toThrow(MalformedBody);
   });
 
   it("reads a next-agent ask's engine setting and agent folder, and either out of its shape as an error", () => {
@@ -547,6 +565,32 @@ it('joins an existing outside edit when a project gains its first open item', ()
   expect(entries[0]).toMatchObject({ standing: 'idle', ruleCount: 0, asks: [] });
   expect(() => parseInboxSnapshot({ ...store, open_asks: [{ ...open,
     memory_change: { ...open.memory_change, external_version_id: '' } }] })).toThrow(MalformedBody);
+});
+
+it('leaves an outside edit of a standard off every work item, since Settings shows it under the standard’s row', () => {
+  const standard = ask('std1', { kind: 'memory_change', memory_change: {
+    slot: 'coding', scope: 'standards', external_version_id: '4', diff: '', initial_snapshot: false,
+  } });
+  const entries = buildEntries(parseInboxSnapshot({ epoch: 1, as_of_seq: 38, open_asks: [standard], work_items: [workItem(1), workItem(2)] }));
+  expect(entries.map(row => row.hasOutsideEdit)).toEqual([false, false]);
+});
+
+it('tells an open outside edit of a standard from one of a memory slot', () => {
+  const change = { external_version_id: '4', diff: '', initial_snapshot: false };
+  const slot = ask('mem1', { kind: 'memory_change', memory_change: { ...change, slot: 'rules', scope: 'global' } });
+  const standard = ask('std1', { kind: 'memory_change', memory_change: { ...change, slot: 'review', scope: 'standards' } });
+  const answered = { ...standard, state: 'answered' as const };
+  expect([slot, standard, answered].map(isOpenSlotChange)).toEqual([true, false, false]);
+  expect([slot, standard, answered].map(isOpenStandardChange)).toEqual([false, true, false]);
+});
+
+it('takes an outside edit of a standard, and only a standard in the standards scope', () => {
+  const change = { slot: 'coding', scope: 'standards', external_version_id: '4', diff: '+line', initial_snapshot: false };
+  const store = (memory_change: object) => ({ epoch: 1, as_of_seq: 38, open_asks: [{ ...ask('std1', { kind: 'memory_change' }), memory_change }] });
+  expect(parseInboxSnapshot(store(change)).open_asks[0].memory_change).toEqual(change);
+  for (const bad of [{ ...change, slot: 'rules' }, { ...change, scope: 'global' }, { ...change, slot: 'style' }]) {
+    expect(() => parseInboxSnapshot(store(bad))).toThrow(MalformedBody);
+  }
 });
 
 describe("the asks only a Claude Code agent's Terminal shows", () => {

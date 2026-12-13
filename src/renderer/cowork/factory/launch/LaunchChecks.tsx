@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react';
-import type { LaunchRefusal } from '../../../../shared/factory-launch';
+import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { isHeldRefusal, type LaunchRefusal } from '../../../../shared/factory-launch';
 import type { CodexSettingFix, LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { useTranslation } from '../../../lib/i18n';
 import { host } from '../../../platform/host';
@@ -119,6 +119,25 @@ export interface RefusalAction {
    it where the board draws two. Start stays off or on as its caller decides;
    the card only says why. A note that is there when the surface opens takes
    role "note", so a screen reader doesn't announce it. */
+/* The refusals a Details popup shows (HostedStartComposer's details layout):
+   each RefusalCard inside it counts itself for the tab's "1 refused", and
+   hands its fix to the popup's action row, where it sits beside Start in
+   place of the card's own button. */
+export interface RefusalRegistry {
+  set: (id: string, fix: RefusalAction | null) => void;
+  remove: (id: string) => void;
+}
+
+export const RefusalRegistryContext = createContext<RefusalRegistry | null>(null);
+
+/* Whether a refusal failed the Start, so a row shows it as an error: a setup
+   that failed, or a launch refused for good. A refused check, branch or
+   worktree leaves the go in place for the user to fix on the Before tab, so
+   its row says "Start is off" instead. */
+export function refusalFailsStart(refusal: LaunchRefusal): boolean {
+  return refusal.code === 'setup_failed' || !(isHeldRefusal(refusal) || refusal.code === 'spawn_checks');
+}
+
 export function RefusalCard({ title, body, action, secondary, role = 'alert' }: {
   title: string;
   body: ReactNode;
@@ -127,7 +146,18 @@ export function RefusalCard({ title, body, action, secondary, role = 'alert' }: 
   role?: 'alert' | 'note';
 }) {
   const { t } = useTranslation('factory');
-  const primary = action && <Button type="button" variant="primary" size="sm" onClick={action.onClick}>{action.label}</Button>;
+  const registry = useContext(RefusalRegistryContext);
+  const id = useId();
+  /* The fix runs the card's newest action, whichever render registered it. */
+  const latest = useRef(action);
+  useLayoutEffect(() => { latest.current = action; });
+  const fixLabel = action?.label;
+  useLayoutEffect(() => {
+    if (!registry) return;
+    registry.set(id, fixLabel === undefined ? null : { label: fixLabel, onClick: () => latest.current?.onClick() });
+    return () => registry.remove(id);
+  }, [registry, id, fixLabel]);
+  const primary = action && !registry && <Button type="button" variant="primary" size="sm" onClick={action.onClick}>{action.label}</Button>;
   return <div className="factory-launch-checks__card" data-level="refusal" role={role}>
     <p className="factory-launch-checks__kicker">{t('launch.refused')}</p>
     <p className="factory-launch-checks__title">{title}</p>
@@ -212,7 +242,7 @@ function ExtraFolderRefusal({ folder, body, projectId, agent, onRetry }: {
 }
 
 /* Why a launch started nothing, under the Start box or on the ask. */
-export function LaunchRefusalNote({ refusal, agent, harness, projectId, onRetry, onStartAnyway }: {
+export function LaunchRefusalNote({ refusal, agent, harness, projectId, onRetry, onStartAnyway, onOwnSignIn }: {
   /* A launch's refusal, or the reason a reopened ask's card names. */
   refusal: LaunchRefusal | { readonly code: 'launch_failed'; readonly reason: AskReopenReason };
   agent: string;
@@ -221,10 +251,19 @@ export function LaunchRefusalNote({ refusal, agent, harness, projectId, onRetry,
   /* The launch's Project, so a missing extra folder's card opens its
      Project settings. */
   projectId?: string;
+  onOwnSignIn?: () => void;
   onStartAnyway?: () => void;
   onRetry?: () => void;
 }) {
   const { t } = useTranslation('factory');
+  const pending = (refusal.code === 'go_refused' && refusal.go === 'mindshub_cost_records_pending')
+    || (refusal.code === 'launch_failed' && refusal.reason === 'mindshub_cost_records_pending');
+  if (pending || refusal.code === 'mindshub_unavailable') {
+    const reason = refusal.code === 'mindshub_unavailable' ? refusal.reason : t('mindsHubLaunch.costPending');
+    return <RefusalCard title={t('mindsHubLaunch.title')} body={<>{reason}<br />{t('mindsHubLaunch.nothingRan')}</>}
+      action={onRetry && { label: t('launch.retry'), onClick: onRetry }}
+      secondary={onOwnSignIn && { label: t('mindsHubLaunch.ownSignIn'), onClick: onOwnSignIn }} />;
+  }
   if (projectId !== undefined && refusal.code === 'extra_folder_unavailable') {
     return <ExtraFolderRefusal folder={refusal.folder} projectId={projectId} agent={agent} onRetry={onRetry}
       body={t('launch.refusals.extraFolderBody', { agent })} />;

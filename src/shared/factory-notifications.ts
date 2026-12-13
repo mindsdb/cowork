@@ -31,10 +31,15 @@ export interface NotificationSession {
   state_since?: string;
 }
 
+/* A work item, with the agents and steps a banner reads to tell Review's fix
+   plan from its plan (agentStep in factory-worktree.ts). */
 export interface NotificationWorkItem {
   id: string;
   title: string;
-  parts?: { label: string; state: string }[];
+  session_ids?: string[];
+  flow_step?: string | null;
+  agent_step?: string | null;
+  parts?: { label: string; state: string; session_id?: string | null; agent_step?: string | null }[];
   prs?: { repo: string; number: number; ci: string }[];
 }
 
@@ -103,8 +108,11 @@ function isSession(value: unknown): value is NotificationSession {
 
 function isWorkItem(value: unknown): value is NotificationWorkItem {
   return isNotificationRecord(value) && typeof value.id === 'string' && typeof value.title === 'string'
+    && (value.session_ids === undefined || (Array.isArray(value.session_ids) && value.session_ids.every(id => typeof id === 'string')))
+    && optionalText(value.flow_step) && optionalText(value.agent_step)
     && (value.parts === undefined || (Array.isArray(value.parts) && value.parts.every(part =>
-      isNotificationRecord(part) && typeof part.label === 'string' && typeof part.state === 'string')))
+      isNotificationRecord(part) && typeof part.label === 'string' && typeof part.state === 'string'
+      && optionalText(part.session_id) && optionalText(part.agent_step))))
     && (value.prs === undefined || (Array.isArray(value.prs) && value.prs.every(pr =>
       isNotificationRecord(pr) && typeof pr.repo === 'string' && isPosition(pr.number) && typeof pr.ci === 'string')));
 }

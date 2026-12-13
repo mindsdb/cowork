@@ -1,10 +1,5 @@
 {
   "title": "Agenti",
-  "header": {
-    "active": "{count, plural, one {# al lavoro o in attesa su questo Mac} other {# al lavoro o in attesa su questo Mac}}",
-    "memoryPressure": "pressione della memoria {level}",
-    "today": "oggi {cost} e {time}"
-  },
   "memoryPressure": {
     "normal": "normale",
     "warning": "elevata",
@@ -15,8 +10,6 @@
     "otherAccountWorkItem": "Elemento di lavoro di un altro account",
     "savedWorkItem": "Elemento di lavoro salvato",
     "harness": "Ambiente",
-    "allWorkItems": "Tutti gli elementi di lavoro",
-    "allHarnesses": "Tutti gli ambienti",
     "showCost": "Mostra costo"
   },
   "preferences": {
@@ -38,10 +31,10 @@
     "working": "Al lavoro",
     "idle": "Inattivi",
     "stopped": "Arrestati",
-    "ended": "Terminati"
+    "ended": "Terminati",
+    "coordinator": "Coordinatore"
   },
   "coordinator": {
-    "region": "Il coordinamento",
     "openLabel": "Apri il coordinamento: {details}",
     "open": "aperto da {time}",
     "project": "Il progetto {name}"
@@ -170,5 +163,23 @@
     "body": "Ogni agente scrive una nota sul punto in cui si trova, poi si ferma, e si ferma anche il coordinatore. Riprendendo un agente, torna prima il coordinatore.",
     "stopNowCaption": "Interrompe subito ogni agente, senza le note.",
     "failed": "Cowork non è riuscito a interrompere gli agenti. Riprova."
+  },
+  "views": {
+    "label": "Viste degli agenti",
+    "open": "Aperti",
+    "ended": "Terminati",
+    "all": "Tutti",
+    "none": {
+      "open": "Nessun agente aperto.",
+      "ended": "Nessun agente terminato.",
+      "all": "Nessun agente."
+    }
+  },
+  "display": {
+    "label": "Opzioni di visualizzazione",
+    "labelCostOn": "Opzioni di visualizzazione: Mostra costo è attivo"
+  },
+  "total": {
+    "today": "Oggi {cost} e {time}"
   }
 }

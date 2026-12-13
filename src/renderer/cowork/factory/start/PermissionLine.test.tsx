@@ -187,13 +187,17 @@ describe('the Claude Code line', () => {
     expect(screen.queryByText(/can’t start/)).toBeNull();
   });
 
-  it('says plan holds until the go on the plan, and recommends plan where the user set another mode', () => {
-    const { page } = show(reading(claude({ defaultMode: 'plan', source: 'user' })));
+  it.each([
+    ['Build', 'build'],
+    ['Start work', 'start_work'],
+    ['Answer', 'answer'],
+  ] as const)('says plan holds until the go on %s’s plan, and recommends plan where the user set another mode', (agent, flowAgent) => {
+    const { page } = show(reading(claude({ defaultMode: 'plan', source: 'user' })), flowAgent, agent);
     expect(row('Permissions: plan until your go on the plan, from your Claude Code settings.')).toBeVisible();
     expect(screen.queryByText(/^Recommended for/)).toBeNull();
     page.unmount();
-    show(reading(claude({ defaultMode: 'acceptEdits', source: 'user' })));
-    expect(row('Recommended for Build: plan, then default after your go on the plan.')).toBeVisible();
+    show(reading(claude({ defaultMode: 'acceptEdits', source: 'user' })), flowAgent, agent);
+    expect(row(`Recommended for ${agent}: plan, then default after your go on the plan.`)).toBeVisible();
   });
 
   it('leads with the /config command, then the mode and the whole allow list for a file with no allow rules', async () => {

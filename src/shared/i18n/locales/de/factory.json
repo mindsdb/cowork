@@ -25,7 +25,7 @@
     "codexOwn": "Codex · eigene Anmeldung",
     "anton": "Anton",
     "claudeOwnPayer": "Sie zahlen über Ihren Tarif",
-    "claudeMindsHubPayer": "Abrechnung über Ihre Organisation",
+    "claudeMindsHubPayer": "Ihr MindsHub-Guthaben",
     "codexMindsHubPayer": "Ihr MindsHub-Guthaben",
     "codexOwnPayer": "Ihr ChatGPT-Tarif oder Ihr API-Schlüssel",
     "antonPayer": "MindsHub oder Ihr Anbieterschlüssel",
@@ -34,8 +34,7 @@
     "codexMindsHubHelp": "Basiert auf Codex, der Open-Source-Software von OpenAI. Nutzt die Modelle von MindsHub und Ihr MindsHub-Guthaben. Keine Installation erforderlich.",
     "codexOwnHelp": "Führt Ihre Codex-CLI mit Ihrem ChatGPT-Tarif oder Ihrem OpenAI-Schlüssel in einem Terminal aus.",
     "antonHelp": "Läuft über MindsHub oder mit einem Anbieterschlüssel, den Sie in den Einstellungen hinterlegt haben.",
-    "codexMissing": "Die Codex-CLI ist auf diesem Computer nicht installiert",
-    "claudeWrongOrg": "Claude über MindsHub funktioniert nur in einer Organisation, die darüber verfügt. Wechseln Sie dafür zu dieser Organisation."
+    "codexMissing": "Die Codex-CLI ist auf diesem Computer nicht installiert"
   },
   "notifications": {
     "settings": {
@@ -263,6 +262,21 @@
     "openAriaLabel": "{name} öffnen"
   },
   "asks": {
+    "rows": {
+      "waiting": "{count, plural, one {# wartet auf Sie} other {# warten auf Sie}}",
+      "order": "· Fehler zuerst, dann Fragen, neueste zuerst",
+      "details": "Details",
+      "startOff": "Start ist aus",
+      "error": "Fehler",
+      "retry": "Erneut versuchen",
+      "answer": "Antworten"
+    },
+    "details": {
+      "handoff": "Übergabe",
+      "plan": "Plan",
+      "proposal": "Vorschlag",
+      "refused": "{count, plural, one {# abgelehnt} other {# abgelehnt}}"
+    },
     "agentKind": "{agent} · {kind}",
     "needsYou": "{agent} braucht Sie",
     "needsAnswer": "Eine Anfrage wartet auf Ihre Antwort",
@@ -396,7 +410,36 @@
       "keys": "Mit Tab wechseln Sie zwischen den Schaltflächen · Esc schließt es ohne Antwort",
       "openPlan": "Plan öffnen",
       "waiting": "Wartet seit {time}",
-      "noteNotTyped": "{agent} hat Ihre Freigabe für den Plan, aber Cowork hat Ihre Ergänzung nicht in sein Terminal eingegeben."
+      "noteNotTyped": "{agent} hat Ihre Freigabe für den Plan, aber Cowork hat Ihre Ergänzung nicht in sein Terminal eingegeben.",
+      "yourInput": "Ihre Ergänzung",
+      "withInput": "Mit Ihrer Ergänzung",
+      "untyped": {
+        "refused": {
+          "command": "Cowork gibt keine Zeile ein, die mit / oder ! beginnt. Geben Sie Ihre Ergänzung selbst im Terminal von {agent} ein.",
+          "empty": "Cowork hat keinen Text zum Eingeben gefunden. Für eine Ergänzung geben Sie sie im Terminal von {agent} ein.",
+          "too_long": "Ihre Ergänzung ist zu lang, als dass Cowork sie eingeben könnte. Geben Sie sie selbst im Terminal von {agent} ein.",
+          "no_agent": "{agent} läuft in keinem Cowork-Tab. Geben Sie Ihre Ergänzung in seinem Terminal ein, sobald es wieder läuft.",
+          "dialog_open": "Im Terminal von {agent} war ein Dialog offen. Beantworten Sie ihn dort und geben Sie dann Ihre Ergänzung selbst ein.",
+          "not_queued": "Ihre Ergänzung hat die Warteschlange von {agent} verlassen, bevor Cowork sie eingab. Geben Sie sie selbst in seinem Terminal ein."
+        },
+        "failed": {
+          "not_main_frame": "Cowork gibt nur aus seinem eigenen Fenster ein. Geben Sie Ihre Ergänzung selbst im Terminal von {agent} ein.",
+          "unavailable": "Cowork hat das Terminal von {agent} nicht erreicht. Geben Sie Ihre Ergänzung dort selbst ein.",
+          "not_delivered": "{agent} wurde gestoppt, als Cowork tippte, daher ist ein Teil Ihrer Ergänzung vielleicht in seiner Eingabe. Drücken Sie in seinem Terminal Ctrl+U, bis die Eingabe leer ist, und geben Sie dann Ihre Ergänzung selbst ein."
+        },
+        "returned": {
+          "removed_by_user": "Sie haben Ihre Ergänzung aus der Warteschlange von {agent} entfernt. Um sie zu senden, geben Sie sie selbst in seinem Terminal ein.",
+          "restarted": "Cowork wurde neu gestartet, bevor es Ihre Ergänzung eingab. Geben Sie sie selbst im Terminal von {agent} ein.",
+          "switched_accounts": "Cowork hat das Konto gewechselt, bevor es Ihre Ergänzung eingab. Geben Sie sie selbst im Terminal von {agent} ein.",
+          "agent_ended": "{agent} wurde beendet, bevor Cowork Ihre Ergänzung eingab. Wenn Sie es fortsetzen, geben Sie Ihre Ergänzung selbst in seinem Terminal ein.",
+          "not_delivered": "{agent} wurde gestoppt, als Cowork tippte, daher ist ein Teil Ihrer Ergänzung vielleicht in seiner Eingabe. Drücken Sie in seinem Terminal Ctrl+U, bis die Eingabe leer ist, und geben Sie dann Ihre Ergänzung selbst ein."
+        },
+        "answerRefused": {
+          "moved_on": "Der Plan von {agent} wurde zuerst in seinem Terminal beantwortet, daher hat Cowork Ihre Ergänzung nicht eingegeben. Geben Sie sie dort selbst ein.",
+          "hold_lost": "Der Plan von {agent} wartet jetzt in seinem Terminal, daher hat Cowork Ihre Ergänzung nicht eingegeben. Beantworten Sie den Plan dort und geben Sie dann Ihre Ergänzung selbst ein."
+        },
+        "answerFailed": "Cowork konnte nicht bestätigen, dass {agent} Ihre Freigabe für den Plan hat, daher hat es Ihre Ergänzung nicht eingegeben. Sobald {agent} Ihre Freigabe hat, geben Sie Ihre Ergänzung selbst in seinem Terminal ein."
+      }
     }
   },
   "reader": {
@@ -451,6 +494,17 @@
     "kindsLoading": "Arbeitsarten werden geladen…",
     "kindsFailed": "Die Arbeitsarten dieses Projekts konnten nicht geladen werden.",
     "editKinds": "Für dieses Projekt bearbeiten",
+    "memoryFolder": "Gedächtnisordner von Claude Code",
+    "memoryFolderDetail": "Claude-Code-Agenten in diesem Projekt laden und speichern hier ihr automatisches Gedächtnis.",
+    "memoryFolderDefault": "Ordner: {path} (Standard)",
+    "memoryFolderOwn": "Ordner: {path}",
+    "memoryFolderNone": "Ordner: der eigene jedes Repositorys (Standard)",
+    "memoryFolderChange": "Ordner ändern…",
+    "memoryFolderUseDefault": "Standard verwenden",
+    "memoryFolderLoading": "Gedächtnisordner wird geladen…",
+    "memoryFolderFailed": "Der Gedächtnisordner konnte nicht geladen werden.",
+    "memoryFolderChangeFailed": "Der Ordner konnte nicht geändert werden. Versuchen Sie es noch einmal.",
+    "memoryFolderDialogTitle": "Gedächtnisordner dieses Projekts auswählen",
     "extraFolders": {
       "title": "Zusätzliche Ordner",
       "lead": "Jeder Agent in diesem Projekt kann diese Ordner lesen und schreiben.",
@@ -598,6 +652,7 @@
     "exited": "Mit Code {code} beendet",
     "ended": "Beendet",
     "resume": "Fortsetzen",
+    "resumeAgent": "{agent} fortsetzen",
     "resumeFailed": "Dieser Agent konnte nicht fortgesetzt werden.",
     "trustHooks": "Codex fragt Sie vor jedem git push und jedem Schreibzugriff auf GitHub erst, wenn es den Hooks von Cowork vertraut. Wählen Sie in Codex „Trust all and continue“ oder vertrauen Sie ihnen in /hooks, und starten Sie dann erneut. Codex wurde ohne Startzeile geöffnet.",
     "trustHooksResume": "Codex fragt Sie vor jedem git push und jedem Schreibzugriff auf GitHub erst, wenn es den Hooks von Cowork vertraut. Wählen Sie in Codex „Trust all and continue“ oder vertrauen Sie ihnen in /hooks, und starten Sie dann erneut. Erneut starten setzt seine Unterhaltung fort.",
@@ -695,9 +750,11 @@
       "folder_busy": "Ein anderer Agent arbeitet in diesem Ordner. Versuchen Sie es erneut, wenn er fertig ist.",
       "go_not_found": "Cowork hat für diese Frage keinen Start gespeichert.",
       "go_used": "Dieser Start hat {agent} bereits gestartet.",
+      "go_auto_skips_asks": "Auto kann Claude über MindsHub erst starten, wenn Cowork bestätigen kann, dass die Projekteinstellungen Rückfragen im Posteingang erlauben.",
       "go_auto_own_login": "Auto startet keinen Agenten mit Ihrer eigenen Claude-Anmeldung. Klicken Sie auf „Starten“, um {agent} zu starten.",
       "go_unsupported": "Dieser Build startet nur Claude mit Ihrer eigenen Anmeldung in einem Cowork-Tab.",
       "go_unanswered": "Der Dienst von Cowork hat nicht geantwortet, daher ist {agent} nicht gestartet.",
+      "sidecar_outdated": "Der Dienst von Cowork ist älter als diese App. Beenden Sie Cowork und öffnen Sie es erneut, um ihn zu aktualisieren, und starten Sie den Agenten dann erneut.",
       "title": "{agent} ist nicht gestartet",
       "launch_failed": "{agent} ist nicht gestartet: {reason}.",
       "project_not_found": "Dieses Cowork-Projekt gibt es nicht mehr, daher ist {agent} nicht gestartet.",
@@ -783,11 +840,25 @@
       "due": "Fällig {value}",
       "dueToday": "Heute fällig",
       "done": "Fertig {value}",
-      "failed": "Fehlgeschlagen {value}"
+      "failed": "Fehlgeschlagen {value}",
+      "dropped": "Verworfen {value}",
+      "combined": "Zusammengeführt {value}"
     },
     "group": {
       "count": "{shown} / {total}",
-      "countLabel": "{shown} von {total} angezeigt"
+      "countLabel": "{shown} von {total} angezeigt",
+      "total": "{total, number}"
+    },
+    "filter": {
+      "filter": "Filter",
+      "filters": "Filter",
+      "addFilter": "Filter hinzufügen",
+      "clear": "Zurücksetzen",
+      "is": "ist",
+      "isAnyOf": "ist eines von",
+      "remove": "Filter entfernen: {property}",
+      "searchPlaceholder": "{property}…",
+      "noValues": "Keine Treffer"
     }
   },
   "stop": {
@@ -1033,8 +1104,6 @@
     "itemNotes": "{count, plural, one {# Notiz} other {# Notizen}}"
   },
   "coordinator": {
-    "openSession": "Seine Sitzung öffnen",
-    "close": "Bereich schließen",
     "loading": "Wird geladen…",
     "loadFailed": "Der Koordinator konnte nicht geladen werden.",
     "retry": "Erneut versuchen",
@@ -1052,7 +1121,7 @@
     "started": "{agent} für {title} gestartet, nach Ihrer Zustimmung",
     "messages": "Nachrichten",
     "replyFrom": "{sender} · {time}",
-    "reopen": "Öffnen Sie das Koordinator-Panel erneut im Cowork-Fenster und versuchen Sie es noch einmal."
+    "reopen": "Öffnen Sie die Seite des Koordinators erneut im Cowork-Fenster und versuchen Sie es noch einmal."
   },
   "userTerminal": {
     "title": "Terminal",
@@ -1154,6 +1223,80 @@
       "unnamedUnmarked": "Auf diesem Mac sind noch Einträge, die Cowork keiner Organisation zuordnen kann. Löschen Sie erneut alle Einträge, um sie zu löschen."
     }
   },
+  "standards": {
+    "title": "Standards und Lernen",
+    "yours": "Ihre Standards",
+    "coding": {
+      "title": "Coding-Standards",
+      "text": "Build, Review, Debug und PR-Review laden sie bei jedem Start."
+    },
+    "writing": {
+      "title": "Schreibstil",
+      "text": "Jeder Agent lädt ihn bei jedem Start."
+    },
+    "review": {
+      "title": "Review-Regeln",
+      "text": "Review und PR-Review laden sie bei jedem Start."
+    },
+    "none": "Keine. Agenten folgen nur ihren Skills.",
+    "meta": "{source} · {bytes, plural, one {# Byte} other {# Bytes}}",
+    "source": {
+      "edited": "In Cowork bearbeitet",
+      "outside": "Außerhalb von Cowork bearbeitet"
+    },
+    "edit": "Bearbeiten",
+    "reimport": "Neu importieren",
+    "import": "Datei importieren",
+    "editRow": "{name} bearbeiten",
+    "reimportRow": "{name} neu importieren",
+    "clearRow": "{name} leeren",
+    "importRow": "Datei in {name} importieren",
+    "clear": {
+      "button": "Leeren",
+      "title": "{name} leeren?",
+      "body": "Agenten laden diesen Standard ab ihrem nächsten Start nicht mehr. Die früheren Versionen bleiben im Verlauf.",
+      "confirm": "Leeren"
+    },
+    "tooLarge": "Diese Datei hat {bytes, number} Bytes. Agenten laden höchstens {limit, number}. Kürzen Sie sie, oder teilen Sie sie auf Coding-Standards und Review-Regeln auf.",
+    "pending": "Cowork veröffentlicht noch eine frühere Änderung. Versuchen Sie es gleich noch einmal.",
+    "failed": "Speichern fehlgeschlagen. Versuchen Sie es noch einmal.",
+    "overCap": "Die Datei auf der Festplatte ist größer, als Agenten laden. Sie laden daher ihre neueste Version, die passt.",
+    "unreadable": "Die Datei im Standards-Ordner von Cowork ist ein Link oder keine reguläre Datei. Agenten laden daher die zuletzt hier gespeicherte Version. Speichern ersetzt die Datei.",
+    "folderUnusable": "Der Standards-Ordner von Cowork ist ein Link oder kein Ordner. Entfernen Sie ihn und speichern Sie dann erneut.",
+    "notUtf8": "Diese Datei ist kein UTF-8-Text. Speichern Sie sie als UTF-8 und importieren Sie sie dann erneut.",
+    "emptyFile": "Diese Datei enthält keinen Text, daher hat sich nichts geändert.",
+    "loading": "Wird geladen…",
+    "readFailed": "Ihre Standards konnten nicht geladen werden.",
+    "retry": "Erneut versuchen",
+    "learn": {
+      "title": "Was Agenten lernen",
+      "save": "Speichern, was Agenten lernen",
+      "claudeCode": "Claude Code führt zusätzlich ein eigenes automatisches Gedächtnis. Schalten Sie es in Claude Code mit /memory aus."
+    },
+    "folder": {
+      "title": "Gedächtnisordner von Claude Code",
+      "text": "Claude-Code-Agenten laden und speichern hier ihr automatisches Gedächtnis, in jedem Projekt, das keinen eigenen Ordner nennt.",
+      "none": "Der eigene jedes Repositorys",
+      "choose": "Auswählen",
+      "clear": "Leeren",
+      "dialogTitle": "Gedächtnisordner von Claude Code auswählen",
+      "readFailed": "Der Ordner konnte nicht geladen werden.",
+      "refused": {
+        "invalid": "Wählen Sie einen Ordner auf diesem Computer.",
+        "private": "Wählen Sie einen Ordner außerhalb der Daten von Cowork.",
+        "overlapsCode": "Wählen Sie einen Ordner außerhalb Ihrer Repositorys und der Einstellungen Ihrer Agenten, denn Agenten speichern dort Gedächtnisdateien, ohne zu fragen."
+      }
+    },
+    "dialog": {
+      "editTitle": "{name} bearbeiten",
+      "reimportTitle": "{name} neu importieren",
+      "reimportLead": "{file} ersetzt, was Agenten jetzt laden. Bis Sie speichern, ändert sich nichts.",
+      "now": "Was Agenten jetzt laden",
+      "cancel": "Abbrechen",
+      "save": "Speichern",
+      "saving": "Wird gespeichert…"
+    }
+  },
   "workPicks": {
     "kindsTitle": "Arbeitsarten",
     "defaultsTitle": "Ihre Standardauswahl",
@@ -1192,7 +1335,32 @@
     "modelId": "Modell-ID",
     "invalidModel": "Beginnen Sie mit einem Buchstaben. Erlaubt sind Buchstaben, Ziffern, Punkte, Bindestriche, Unterstriche, Doppelpunkte und eckige Klammern. Maximal 256 Zeichen.",
     "cancel": "Abbrechen",
-    "save": "Speichern"
+    "save": "Speichern",
+    "copies": {
+      "title": "Ihre Kopien",
+      "updateAvailable": "Update verfügbar",
+      "updateAvailableLine": "Ihre vollständige Kopie. Die integrierte Version hat sich geändert, seit Sie sie kopiert haben.",
+      "review": "Update prüfen",
+      "reviewNamed": "Update für {name} prüfen",
+      "keepMine": "Meine behalten",
+      "keepMineNamed": "Meine Version von {name} behalten",
+      "sourceChangedLine": "Die integrierte Version hat sich geändert. Ihre folgt ihr, daher gilt die Änderung bereits.",
+      "gotIt": "Verstanden",
+      "gotItNamed": "Verstanden: {name}",
+      "thinUpToDate": "Folgt der integrierten Version, mit Ihren Änderungen.",
+      "copyUpToDate": "Ihre vollständige Kopie der integrierten Version.",
+      "upToDate": "aktuell",
+      "empty": "Noch keine Kopien. Passen Sie einen integrierten Skill an, um eine zu erstellen.",
+      "loading": "Ihre Kopien werden geladen…",
+      "loadError": "Ihre Kopien konnten nicht geladen werden.",
+      "reviewTitle": "Was sich in {name} geändert hat",
+      "reviewIntro": "Die Änderungen der integrierten Version, seit Sie sie kopiert haben. Ihre Kopie bleibt, wie sie ist.",
+      "reviewNoDiff": "Die Version, die Sie kopiert haben, wird nicht aufbewahrt, daher zeigt dies die integrierte Version, wie sie jetzt ist.",
+      "reviewLoading": "Update wird geladen…",
+      "reviewError": "Das Update konnte nicht geladen werden.",
+      "close": "Schließen",
+      "resetNamed": "Auf die integrierte Version zurücksetzen: {name}"
+    }
   },
   "permission": {
     "claudeLine": "Berechtigungen: {mode}, aus Ihren Claude-Code-Einstellungen.",
@@ -1247,5 +1415,40 @@
     "pasteConfigReplace": "Ersetzen Sie {keys} in {file} durch diese Zeilen.",
     "pasteRules": "Fügen Sie dies in {file} ein, damit Codex vor diesen Git-Befehlen nicht mehr fragt.",
     "runConfig": "Führen Sie dies in Claude Code aus, um nur den Standardmodus festzulegen."
+  },
+  "coordinatorPage": {
+    "views": "Koordinator-Ansichten",
+    "details": "Details",
+    "showDetails": "Details einblenden",
+    "hideDetails": "Details ausblenden",
+    "load": {
+      "title": "Auslastung",
+      "headline": "{count, plural, one {# Agent läuft} other {# Agents laufen}}",
+      "waiting": "{count} warten auf Sie",
+      "none": "keiner läuft",
+      "running": "{count, plural, one {# läuft} other {# laufen}}",
+      "withWaiting": "{running}, {waiting}",
+      "waitingSome": "{waiting} warten auf Sie",
+      "waitingOne": "wartet auf Sie",
+      "waitingBoth": "beide warten auf Sie",
+      "waitingAll": "alle warten auf Sie",
+      "openHarness": "{harness}: {line}. Diese Agents in der Agents-Liste zeigen",
+      "memory": "Speicherdruck: {level}",
+      "note": "Zählt die Agents, die arbeiten oder auf Sie warten. Inaktive und gestoppte Agents sowie der Koordinator zählen nicht."
+    },
+    "properties": {
+      "title": "Eigenschaften",
+      "project": "Projekt",
+      "harness": "Harness",
+      "effort": "Aufwand",
+      "openFor": "Offen seit"
+    }
+  },
+  "mindsHubLaunch": {
+    "title": "Claude · MindsHub konnte nicht starten",
+    "costPending": "Claude · MindsHub ist verfügbar, sobald Cowork das Modell und die Kosten jeder Anfrage erfassen kann.",
+    "nothingRan": "Es wurde kein Agent gestartet. Es wurde kein Schlüssel im Terminal hinterlegt.",
+    "updateDesktop": "Aktualisiere die Cowork-Desktop-App, um Claude über MindsHub zu starten.",
+    "ownSignIn": "Eigene Anmeldung verwenden"
   }
 }

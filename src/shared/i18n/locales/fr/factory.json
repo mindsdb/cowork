@@ -25,7 +25,7 @@
     "codexOwn": "Codex · votre compte",
     "anton": "Anton",
     "claudeOwnPayer": "vous payez avec votre forfait",
-    "claudeMindsHubPayer": "facturé à votre organisation",
+    "claudeMindsHubPayer": "vos crédits MindsHub",
     "codexMindsHubPayer": "vos crédits MindsHub",
     "codexOwnPayer": "votre forfait ChatGPT ou votre clé API",
     "antonPayer": "MindsHub ou votre clé de fournisseur",
@@ -34,8 +34,7 @@
     "codexMindsHubHelp": "Repose sur la version open source de Codex d’OpenAI. Utilise les modèles MindsHub et vos crédits MindsHub. Vous n’avez rien à installer.",
     "codexOwnHelp": "Lance votre CLI Codex dans un terminal avec votre forfait ChatGPT ou votre clé OpenAI.",
     "antonHelp": "Fonctionne sur MindsHub ou avec une clé de fournisseur définie dans les paramètres.",
-    "codexMissing": "La CLI Codex n’est pas installée sur cet ordinateur",
-    "claudeWrongOrg": "Claude via MindsHub fonctionne uniquement dans une organisation qui y a accès. Passez à cette organisation pour l’utiliser."
+    "codexMissing": "La CLI Codex n’est pas installée sur cet ordinateur"
   },
   "notifications": {
     "settings": {
@@ -263,6 +262,21 @@
     "openAriaLabel": "Ouvrir {name}"
   },
   "asks": {
+    "rows": {
+      "waiting": "{count, plural, one {# en attente de vous} other {# en attente de vous}}",
+      "order": "· erreurs d’abord, puis demandes, les plus récentes en premier",
+      "details": "Détails",
+      "startOff": "Démarrer est désactivé",
+      "error": "Erreur",
+      "retry": "Réessayer",
+      "answer": "Répondre"
+    },
+    "details": {
+      "handoff": "Passation",
+      "plan": "Plan",
+      "proposal": "Proposition",
+      "refused": "{count, plural, one {# refusé} other {# refusés}}"
+    },
     "agentKind": "{agent} · {kind}",
     "needsYou": "{agent} a besoin de vous",
     "needsAnswer": "Une demande attend votre réponse",
@@ -396,7 +410,36 @@
       "keys": "Tab passe d’un bouton à l’autre · Échap le ferme sans répondre",
       "openPlan": "Ouvrir le plan",
       "waiting": "En attente depuis {time}",
-      "noteNotTyped": "{agent} a votre accord sur le plan, mais Cowork n’a pas saisi votre remarque dans son terminal."
+      "noteNotTyped": "{agent} a votre accord sur le plan, mais Cowork n’a pas saisi votre remarque dans son terminal.",
+      "yourInput": "Votre remarque",
+      "withInput": "Avec votre remarque",
+      "untyped": {
+        "refused": {
+          "command": "Cowork ne saisit pas une ligne qui commence par / ou !. Saisissez vous-même votre remarque dans le terminal de {agent}.",
+          "empty": "Cowork n’a trouvé aucun mot à saisir. Pour ajouter une remarque, saisissez-la dans le terminal de {agent}.",
+          "too_long": "Votre remarque est trop longue pour que Cowork la saisisse. Saisissez-la vous-même dans le terminal de {agent}.",
+          "no_agent": "{agent} ne tourne dans aucun onglet Cowork. Saisissez votre remarque dans son terminal dès qu’il tourne de nouveau.",
+          "dialog_open": "Une boîte de dialogue était ouverte dans le terminal de {agent}. Répondez-y, puis saisissez vous-même votre remarque.",
+          "not_queued": "Votre remarque a quitté la file de {agent} avant que Cowork la saisisse. Saisissez-la vous-même dans son terminal."
+        },
+        "failed": {
+          "not_main_frame": "Cowork ne saisit que depuis sa propre fenêtre. Saisissez vous-même votre remarque dans le terminal de {agent}.",
+          "unavailable": "Cowork n’a pas pu joindre le terminal de {agent}. Saisissez-y vous-même votre remarque.",
+          "not_delivered": "{agent} a été arrêté pendant que Cowork tapait, donc une partie de votre remarque est peut-être dans sa saisie. Dans son terminal, appuyez sur Ctrl+U jusqu’à ce que la saisie soit vide, puis saisissez vous-même votre remarque."
+        },
+        "returned": {
+          "removed_by_user": "Vous avez retiré votre remarque de la file de {agent}. Pour l’envoyer, saisissez-la vous-même dans son terminal.",
+          "restarted": "Cowork a redémarré avant de saisir votre remarque. Saisissez-la vous-même dans le terminal de {agent}.",
+          "switched_accounts": "Cowork a changé de compte avant de saisir votre remarque. Saisissez-la vous-même dans le terminal de {agent}.",
+          "agent_ended": "{agent} s’est arrêté avant que Cowork saisisse votre remarque. Si vous le reprenez, saisissez vous-même votre remarque dans son terminal.",
+          "not_delivered": "{agent} a été arrêté pendant que Cowork tapait, donc une partie de votre remarque est peut-être dans sa saisie. Dans son terminal, appuyez sur Ctrl+U jusqu’à ce que la saisie soit vide, puis saisissez vous-même votre remarque."
+        },
+        "answerRefused": {
+          "moved_on": "Le plan de {agent} a d’abord reçu une réponse dans son terminal, donc Cowork n’a pas saisi votre remarque. Saisissez-la vous-même dans ce terminal.",
+          "hold_lost": "Le plan de {agent} attend maintenant dans son terminal, donc Cowork n’a pas saisi votre remarque. Répondez au plan dans ce terminal, puis saisissez vous-même votre remarque."
+        },
+        "answerFailed": "Cowork n’a pas pu confirmer que {agent} a votre accord sur le plan, donc il n’a pas saisi votre remarque. Une fois que {agent} a votre accord, saisissez vous-même votre remarque dans son terminal."
+      }
     }
   },
   "reader": {
@@ -451,6 +494,17 @@
     "kindsLoading": "Chargement des types de travail…",
     "kindsFailed": "Impossible de charger les types de travail de ce projet.",
     "editKinds": "Modifier pour ce projet",
+    "memoryFolder": "Dossier de mémoire de Claude Code",
+    "memoryFolderDetail": "Les agents Claude Code de ce projet chargent et enregistrent ici leur mémoire automatique.",
+    "memoryFolderDefault": "Dossier : {path} (par défaut)",
+    "memoryFolderOwn": "Dossier : {path}",
+    "memoryFolderNone": "Dossier : celui de chaque dépôt (par défaut)",
+    "memoryFolderChange": "Changer de dossier…",
+    "memoryFolderUseDefault": "Utiliser le dossier par défaut",
+    "memoryFolderLoading": "Chargement du dossier de mémoire…",
+    "memoryFolderFailed": "Impossible de charger le dossier de mémoire.",
+    "memoryFolderChangeFailed": "Impossible de changer le dossier. Réessayez.",
+    "memoryFolderDialogTitle": "Choisir le dossier de mémoire de ce projet",
     "extraFolders": {
       "title": "Dossiers supplémentaires",
       "lead": "Chaque agent de ce projet peut lire et écrire dans ces dossiers.",
@@ -598,6 +652,7 @@
     "exited": "Terminé avec le code {code}",
     "ended": "Terminé",
     "resume": "Reprendre",
+    "resumeAgent": "Reprendre {agent}",
     "resumeFailed": "Impossible de reprendre cet agent.",
     "trustHooks": "Codex ne vous demande avant chaque git push et chaque écriture sur GitHub qu’une fois qu’il approuve les hooks de Cowork. Choisissez « Trust all and continue » dans Codex, ou approuvez-les dans /hooks, puis redémarrez-le. Codex s’est ouvert sans ligne de départ.",
     "trustHooksResume": "Codex ne vous demande avant chaque git push et chaque écriture sur GitHub qu’une fois qu’il approuve les hooks de Cowork. Choisissez « Trust all and continue » dans Codex, ou approuvez-les dans /hooks, puis redémarrez-le. Redémarrer reprend sa conversation.",
@@ -695,9 +750,11 @@
       "folder_busy": "Un autre agent travaille dans ce dossier. Réessayez quand il aura terminé.",
       "go_not_found": "Cowork n’a aucun démarrage enregistré pour cette demande.",
       "go_used": "Ce démarrage a déjà lancé {agent}.",
+      "go_auto_skips_asks": "Le mode Auto pourra lancer Claude sur MindsHub lorsque Cowork aura vérifié que les paramètres du projet autorisent les demandes dans la boîte de réception.",
       "go_auto_own_login": "Auto ne démarre pas d’agent avec votre propre connexion Claude. Cliquez sur Démarrer pour lancer {agent}.",
       "go_unsupported": "Cette version ne lance que Claude avec votre propre connexion dans un onglet Cowork.",
       "go_unanswered": "Le service de Cowork n’a pas répondu, donc {agent} n’a pas démarré.",
+      "sidecar_outdated": "Le service de Cowork est plus ancien que cette application. Quittez Cowork et rouvrez-le pour le mettre à jour, puis redémarrez l’agent.",
       "title": "{agent} n’a pas démarré",
       "launch_failed": "{agent} n’a pas démarré : {reason}.",
       "project_not_found": "Ce projet Cowork n’existe plus, donc {agent} n’a pas démarré.",
@@ -783,11 +840,25 @@
       "due": "Échéance {value}",
       "dueToday": "Échéance aujourd’hui",
       "done": "Terminé {value}",
-      "failed": "Échec {value}"
+      "failed": "Échec {value}",
+      "dropped": "Abandonné {value}",
+      "combined": "Fusionné {value}"
     },
     "group": {
       "count": "{shown} / {total}",
-      "countLabel": "{shown} sur {total} affichés"
+      "countLabel": "{shown} sur {total} affichés",
+      "total": "{total, number}"
+    },
+    "filter": {
+      "filter": "Filtrer",
+      "filters": "Filtres",
+      "addFilter": "Ajouter un filtre",
+      "clear": "Effacer",
+      "is": "est",
+      "isAnyOf": "est l’un de",
+      "remove": "Retirer le filtre : {property}",
+      "searchPlaceholder": "{property}…",
+      "noValues": "Aucun résultat"
     }
   },
   "stop": {
@@ -1033,8 +1104,6 @@
     "itemNotes": "{count, plural, one {# note} other {# notes}}"
   },
   "coordinator": {
-    "openSession": "Ouvrir sa session",
-    "close": "Fermer le panneau",
     "loading": "Chargement…",
     "loadFailed": "Impossible de charger le coordinateur.",
     "retry": "Réessayer",
@@ -1052,7 +1121,7 @@
     "started": "{agent} démarré sur {title}, après votre accord",
     "messages": "Messages",
     "replyFrom": "{sender} · {time}",
-    "reopen": "Rouvrez le panneau du coordinateur dans la fenêtre Cowork et réessayez."
+    "reopen": "Rouvrez la page du coordinateur dans la fenêtre Cowork, puis réessayez."
   },
   "userTerminal": {
     "title": "Terminal",
@@ -1154,6 +1223,80 @@
       "unnamedUnmarked": "Des enregistrements que Cowork ne peut rattacher à aucune organisation sont encore sur ce Mac. Supprimez de nouveau tous les enregistrements pour les supprimer."
     }
   },
+  "standards": {
+    "title": "Normes et apprentissage",
+    "yours": "Vos normes",
+    "coding": {
+      "title": "Normes de code",
+      "text": "Build, Review, Debug et PR review les chargent à chaque démarrage."
+    },
+    "writing": {
+      "title": "Registre d’écriture",
+      "text": "Chaque agent le charge à chaque démarrage."
+    },
+    "review": {
+      "title": "Règles de revue",
+      "text": "Review et PR review les chargent à chaque démarrage."
+    },
+    "none": "Aucune. Les agents suivent seulement leurs skills.",
+    "meta": "{source} · {bytes, plural, one {# octet} other {# octets}}",
+    "source": {
+      "edited": "Modifié dans Cowork",
+      "outside": "Modifié hors de Cowork"
+    },
+    "edit": "Modifier",
+    "reimport": "Réimporter",
+    "import": "Importer un fichier",
+    "editRow": "Modifier {name}",
+    "reimportRow": "Réimporter {name}",
+    "clearRow": "Effacer {name}",
+    "importRow": "Importer un fichier dans {name}",
+    "clear": {
+      "button": "Effacer",
+      "title": "Effacer {name} ?",
+      "body": "Les agents cessent de charger cette norme à leur prochain démarrage. Ses versions précédentes restent dans son historique.",
+      "confirm": "Effacer"
+    },
+    "tooLarge": "Ce fichier fait {bytes, number} octets. Les agents chargent au plus {limit, number}. Raccourcissez-le, ou répartissez-le entre Normes de code et Règles de revue.",
+    "pending": "Cowork publie encore une modification précédente. Réessayez dans un instant.",
+    "failed": "Échec de l’enregistrement. Réessayez.",
+    "overCap": "Le fichier sur le disque dépasse la taille que chargent les agents : ils chargent sa version la plus récente qui tient.",
+    "unreadable": "Le fichier du dossier des normes de Cowork est un lien ou n’est pas un fichier ordinaire. Les agents chargent donc la dernière version enregistrée ici. L’enregistrement remplace ce fichier.",
+    "folderUnusable": "Le dossier des normes de Cowork est un lien ou n’est pas un dossier. Retirez-le, puis enregistrez de nouveau.",
+    "notUtf8": "Ce fichier n’est pas un texte UTF-8. Enregistrez-le en UTF-8, puis importez-le de nouveau.",
+    "emptyFile": "Ce fichier ne contient aucun texte. Rien n’a donc changé.",
+    "loading": "Chargement…",
+    "readFailed": "Impossible de charger vos normes.",
+    "retry": "Réessayer",
+    "learn": {
+      "title": "Ce que les agents apprennent",
+      "save": "Enregistrer ce que les agents apprennent",
+      "claudeCode": "Claude Code tient aussi sa propre mémoire automatique. Désactivez-la avec /memory dans Claude Code."
+    },
+    "folder": {
+      "title": "Dossier de mémoire de Claude Code",
+      "text": "Les agents Claude Code chargent et enregistrent ici leur mémoire automatique, dans chaque projet qui n’indique pas le sien.",
+      "none": "Celui de chaque dépôt",
+      "choose": "Choisir",
+      "clear": "Effacer",
+      "dialogTitle": "Choisir le dossier de mémoire de Claude Code",
+      "readFailed": "Impossible de charger le dossier.",
+      "refused": {
+        "invalid": "Choisissez un dossier sur cet ordinateur.",
+        "private": "Choisissez un dossier en dehors des données de Cowork.",
+        "overlapsCode": "Choisissez un dossier en dehors de vos dépôts et des paramètres de vos agents, car les agents y enregistrent des fichiers de mémoire sans demander."
+      }
+    },
+    "dialog": {
+      "editTitle": "Modifier {name}",
+      "reimportTitle": "Réimporter {name}",
+      "reimportLead": "{file} remplace ce que les agents chargent maintenant. Rien ne change avant l’enregistrement.",
+      "now": "Ce que les agents chargent maintenant",
+      "cancel": "Annuler",
+      "save": "Enregistrer",
+      "saving": "Enregistrement…"
+    }
+  },
   "workPicks": {
     "kindsTitle": "Types de travail",
     "defaultsTitle": "Vos choix par défaut",
@@ -1192,7 +1335,32 @@
     "modelId": "Identifiant du modèle",
     "invalidModel": "Commencez par une lettre. Utilisez uniquement des lettres, des chiffres, des points, des traits d’union, des tirets bas, des deux-points ou des crochets. Limite : 256 caractères.",
     "cancel": "Annuler",
-    "save": "Enregistrer"
+    "save": "Enregistrer",
+    "copies": {
+      "title": "Vos copies",
+      "updateAvailable": "Mise à jour disponible",
+      "updateAvailableLine": "Votre copie complète. La version intégrée a changé depuis que vous l’avez copiée.",
+      "review": "Examiner la mise à jour",
+      "reviewNamed": "Examiner la mise à jour de {name}",
+      "keepMine": "Garder la mienne",
+      "keepMineNamed": "Garder la mienne pour {name}",
+      "sourceChangedLine": "La version intégrée a changé. La vôtre la suit, donc la modification s’applique déjà.",
+      "gotIt": "Compris",
+      "gotItNamed": "Compris pour {name}",
+      "thinUpToDate": "Suit la version intégrée, avec vos modifications.",
+      "copyUpToDate": "Votre copie complète de la version intégrée.",
+      "upToDate": "à jour",
+      "empty": "Aucune copie pour l’instant. Adaptez une compétence intégrée pour en créer une.",
+      "loading": "Chargement de vos copies…",
+      "loadError": "Impossible de charger vos copies.",
+      "reviewTitle": "Ce qui a changé dans {name}",
+      "reviewIntro": "Les modifications de la version intégrée depuis que vous l’avez copiée. Votre copie reste telle quelle.",
+      "reviewNoDiff": "La version que vous avez copiée n’est pas conservée, donc ceci montre la version intégrée telle qu’elle est maintenant.",
+      "reviewLoading": "Chargement de la mise à jour…",
+      "reviewError": "Impossible de charger la mise à jour.",
+      "close": "Fermer",
+      "resetNamed": "Rétablir la version intégrée pour {name}"
+    }
   },
   "permission": {
     "claudeLine": "Autorisations : {mode}, d’après vos paramètres Claude Code.",
@@ -1247,5 +1415,40 @@
     "pasteConfigReplace": "Remplacez {keys} dans {file} par ces lignes.",
     "pasteRules": "Collez ceci dans {file} pour que Codex ne demande plus avant ces commandes Git.",
     "runConfig": "Exécutez ceci dans Claude Code pour définir uniquement le mode par défaut."
+  },
+  "coordinatorPage": {
+    "views": "Vues du coordinateur",
+    "details": "Détails",
+    "showDetails": "Afficher les détails",
+    "hideDetails": "Masquer les détails",
+    "load": {
+      "title": "Charge",
+      "headline": "{count, plural, one {# agent en cours} other {# agents en cours}}",
+      "waiting": "{count} vous attendent",
+      "none": "aucun en cours",
+      "running": "{count, plural, other {# en cours}}",
+      "withWaiting": "{running}, {waiting}",
+      "waitingSome": "{waiting} vous attendent",
+      "waitingOne": "qui vous attend",
+      "waitingBoth": "qui vous attendent tous les deux",
+      "waitingAll": "qui vous attendent tous",
+      "openHarness": "{harness} : {line}. Afficher ces agents dans la liste des agents",
+      "memory": "Pression mémoire : {level}",
+      "note": "Compte les agents qui travaillent ou vous attendent. Les agents inactifs ou arrêtés et le coordinateur ne comptent pas."
+    },
+    "properties": {
+      "title": "Propriétés",
+      "project": "Projet",
+      "harness": "Harness",
+      "effort": "Effort",
+      "openFor": "Ouvert depuis"
+    }
+  },
+  "mindsHubLaunch": {
+    "title": "Claude · MindsHub n’a pas pu démarrer",
+    "costPending": "Claude · MindsHub sera disponible lorsque Cowork pourra enregistrer le modèle et le coût de chaque requête.",
+    "nothingRan": "Aucun agent n’a démarré. Aucune clé n’a été placée dans le terminal.",
+    "updateDesktop": "Mettez à jour l’application de bureau Cowork pour lancer Claude sur MindsHub.",
+    "ownSignIn": "Utiliser votre propre compte"
   }
 }

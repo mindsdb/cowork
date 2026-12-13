@@ -52,7 +52,32 @@
     "modelId": "モデルID",
     "invalidModel": "先頭は英字にしてください。英数字、ピリオド、ハイフン、アンダースコア、コロン、角括弧が使えます。上限は256文字です。",
     "cancel": "キャンセル",
-    "save": "保存"
+    "save": "保存",
+    "copies": {
+      "title": "あなたのコピー",
+      "updateAvailable": "更新あり",
+      "updateAvailableLine": "あなたの完全なコピーです。コピーした後に組み込み版が変更されました。",
+      "review": "更新を確認",
+      "reviewNamed": "{name}の更新を確認",
+      "keepMine": "自分の版を残す",
+      "keepMineNamed": "{name}の自分の版を残す",
+      "sourceChangedLine": "組み込み版が変更されました。あなたの版はそれに従うので、変更はすでに反映されています。",
+      "gotIt": "了解",
+      "gotItNamed": "{name}について了解",
+      "thinUpToDate": "組み込み版に従い、あなたの変更を加えています。",
+      "copyUpToDate": "組み込み版の完全なコピーです。",
+      "upToDate": "最新",
+      "empty": "まだコピーはありません。組み込みスキルをカスタマイズすると作成されます。",
+      "loading": "あなたのコピーを読み込み中…",
+      "loadError": "あなたのコピーを読み込めませんでした。",
+      "reviewTitle": "{name}の変更点",
+      "reviewIntro": "コピーした後の組み込み版の変更点です。あなたのコピーはそのまま残ります。",
+      "reviewNoDiff": "コピーした版は保存されていないため、現在の組み込み版を表示しています。",
+      "reviewLoading": "更新を読み込み中…",
+      "reviewError": "更新を読み込めませんでした。",
+      "close": "閉じる",
+      "resetNamed": "{name}を組み込み版に戻す"
+    }
   },
   "harnessMenu": {
     "whoRuns": "{agent}の実行元",
@@ -65,7 +90,7 @@
     "codexOwn": "Codex · 自分のアカウント",
     "anton": "Anton",
     "claudeOwnPayer": "ご自身のプランでお支払い",
-    "claudeMindsHubPayer": "ご利用の組織に請求",
+    "claudeMindsHubPayer": "ご自身のMindsHubクレジット",
     "codexMindsHubPayer": "ご自身のMindsHubクレジット",
     "codexOwnPayer": "ご自身のChatGPTプランまたはAPIキー",
     "antonPayer": "MindsHubまたはご自身のプロバイダーキー",
@@ -74,8 +99,7 @@
     "codexMindsHubHelp": "OpenAIのオープンソース版Codexをベースにしています。MindsHubのモデルとご自身のMindsHubクレジットを使用します。インストールは不要です。",
     "codexOwnHelp": "ご自身のChatGPTプランまたはOpenAIキーを使い、ターミナルでご自身のCodex CLIを実行します。",
     "antonHelp": "MindsHubまたは設定で指定したプロバイダーキーを使用します。",
-    "codexMissing": "このコンピューターにCodex CLIがインストールされていません",
-    "claudeWrongOrg": "MindsHub経由のClaudeは、利用権のある組織でのみ利用できます。その組織に切り替えてからご利用ください。"
+    "codexMissing": "このコンピューターにCodex CLIがインストールされていません"
   },
   "notifications": {
     "settings": {
@@ -303,6 +327,21 @@
     "openAriaLabel": "{name}を開く"
   },
   "asks": {
+    "rows": {
+      "waiting": "{count, plural, other {#件があなたの対応待ち}}",
+      "order": "· エラーが先、次に質問、新しい順",
+      "details": "詳細",
+      "startOff": "開始できません",
+      "error": "エラー",
+      "retry": "再試行",
+      "answer": "回答"
+    },
+    "details": {
+      "handoff": "引き継ぎ",
+      "plan": "プラン",
+      "proposal": "提案",
+      "refused": "{count, plural, other {#件拒否}}"
+    },
     "agentKind": "{agent} · {kind}",
     "needsYou": "{agent}が応答を待っています",
     "needsAnswer": "回答を待っているリクエストがあります",
@@ -436,7 +475,36 @@
       "keys": "Tab でボタン間を移動 · Esc で回答せずに閉じます",
       "openPlan": "プランを開く",
       "waiting": "{time} 待機中",
-      "noteNotTyped": "{agent}はプランの承認を受け取りましたが、Cowork は補足をターミナルに入力しませんでした。"
+      "noteNotTyped": "{agent}はプランの承認を受け取りましたが、Cowork は補足をターミナルに入力しませんでした。",
+      "yourInput": "あなたの補足",
+      "withInput": "補足あり",
+      "untyped": {
+        "refused": {
+          "command": "Cowork は / や ! で始まる行を入力しません。補足は {agent} のターミナルにご自身で入力してください。",
+          "empty": "Cowork が入力する文字が見つかりませんでした。補足を加えるには {agent} のターミナルに入力してください。",
+          "too_long": "補足が長すぎて Cowork は入力できません。{agent} のターミナルにご自身で入力してください。",
+          "no_agent": "{agent} は Cowork のタブで実行されていません。再び実行されたら、そのターミナルに補足を入力してください。",
+          "dialog_open": "{agent} のターミナルでダイアログが開いていました。そこで回答してから、補足をご自身で入力してください。",
+          "not_queued": "Cowork が入力する前に、補足が {agent} のキューから外れました。そのターミナルにご自身で入力してください。"
+        },
+        "failed": {
+          "not_main_frame": "Cowork は自分のウィンドウからのみ入力します。補足は {agent} のターミナルにご自身で入力してください。",
+          "unavailable": "Cowork は {agent} のターミナルに接続できませんでした。補足はそこにご自身で入力してください。",
+          "not_delivered": "Cowork の入力中に {agent} が停止されたため、補足の一部が入力に残っているかもしれません。そのターミナルで入力が空になるまで Ctrl+U を押してから、補足をご自身で入力してください。"
+        },
+        "returned": {
+          "removed_by_user": "補足を {agent} のキューから削除しました。送るには、そのターミナルにご自身で入力してください。",
+          "restarted": "Cowork が補足を入力する前に再起動しました。{agent} のターミナルにご自身で入力してください。",
+          "switched_accounts": "Cowork が補足を入力する前にアカウントを切り替えました。{agent} のターミナルにご自身で入力してください。",
+          "agent_ended": "Cowork が補足を入力する前に {agent} が終了しました。再開したら、そのターミナルに補足をご自身で入力してください。",
+          "not_delivered": "Cowork の入力中に {agent} が停止されたため、補足の一部が入力に残っているかもしれません。そのターミナルで入力が空になるまで Ctrl+U を押してから、補足をご自身で入力してください。"
+        },
+        "answerRefused": {
+          "moved_on": "{agent} のプランは先にそのターミナルで回答されたため、Cowork は補足を入力しませんでした。そこでご自身で入力してください。",
+          "hold_lost": "{agent} のプランは現在そのターミナルで待機しているため、Cowork は補足を入力しませんでした。そこでプランに回答してから、補足をご自身で入力してください。"
+        },
+        "answerFailed": "{agent} がプランの承認を受け取ったことを Cowork が確認できなかったため、補足は入力されていません。{agent} が承認を受け取ったら、そのターミナルに補足をご自身で入力してください。"
+      }
     }
   },
   "reader": {
@@ -491,6 +559,17 @@
     "kindsFailed": "このプロジェクトの作業の種類を読み込めませんでした。",
     "editKinds": "このプロジェクト用に編集",
     "notFound": "このプロジェクトはもう存在しません。",
+    "memoryFolder": "Claude Code のメモリフォルダー",
+    "memoryFolderDetail": "このプロジェクトの Claude Code エージェントは、ここに自動メモリを読み書きします。",
+    "memoryFolderDefault": "フォルダー: {path}（デフォルト）",
+    "memoryFolderOwn": "フォルダー: {path}",
+    "memoryFolderNone": "フォルダー: 各リポジトリ独自のもの（デフォルト）",
+    "memoryFolderChange": "フォルダーを変更…",
+    "memoryFolderUseDefault": "デフォルトを使用",
+    "memoryFolderLoading": "メモリフォルダーを読み込み中…",
+    "memoryFolderFailed": "メモリフォルダーを読み込めませんでした。",
+    "memoryFolderChangeFailed": "フォルダーを変更できませんでした。もう一度お試しください。",
+    "memoryFolderDialogTitle": "このプロジェクトのメモリフォルダーを選択",
     "extraFolders": {
       "title": "追加フォルダ",
       "lead": "このプロジェクトのすべてのエージェントが、これらのフォルダを読み書きできます。",
@@ -638,6 +717,7 @@
     "exited": "コード{code}で終了しました",
     "ended": "終了しました",
     "resume": "再開",
+    "resumeAgent": "{agent} を再開",
     "resumeFailed": "このエージェントを再開できませんでした。",
     "trustHooks": "CodexがCoworkのフックを信頼している場合にのみ、git pushとGitHubへの書き込みの前に毎回確認されます。Codexで「Trust all and continue」を選ぶか、/hooksで信頼してから、もう一度開始してください。Codexは開始行なしで開きました。",
     "trustHooksResume": "CodexがCoworkのフックを信頼している場合にのみ、git pushとGitHubへの書き込みの前に毎回確認されます。Codexで「Trust all and continue」を選ぶか、/hooksで信頼してから、もう一度開始してください。もう一度開始すると、その会話を再開します。",
@@ -735,9 +815,11 @@
       "folder_busy": "別のエージェントがこのフォルダで作業中です。終了してからもう一度お試しください。",
       "go_not_found": "この確認に記録された開始がCoworkにありません。",
       "go_used": "この開始ではすでに{agent}を起動しました。",
+      "go_auto_skips_asks": "プロジェクト設定で受信トレイへの確認が許可されていることを Cowork が確認できると、自動モードで MindsHub の Claude を起動できます。",
       "go_auto_own_login": "Autoはあなた自身のClaudeのサインインでエージェントを開始しません。{agent}を起動するには開始をクリックしてください。",
       "go_unsupported": "このビルドがCoworkのタブで起動するのは、あなた自身のサインインのClaudeだけです。",
       "go_unanswered": "Coworkのサービスが応答しなかったため、{agent}は開始しませんでした。",
+      "sidecar_outdated": "Coworkのサービスがこのアプリより古いバージョンです。サービスを更新するには、Coworkを終了してもう一度開いてください。その後、エージェントをもう一度開始してください。",
       "title": "{agent}は開始しませんでした",
       "launch_failed": "{agent}は開始しませんでした: {reason}。",
       "project_not_found": "このCoworkプロジェクトはもう存在しないため、{agent}は開始しませんでした。",
@@ -823,11 +905,25 @@
       "due": "期限 {value}",
       "dueToday": "今日が期限",
       "done": "完了 {value}",
-      "failed": "失敗 {value}"
+      "failed": "失敗 {value}",
+      "dropped": "破棄 {value}",
+      "combined": "統合済み {value}"
     },
     "group": {
       "count": "{shown} / {total}",
-      "countLabel": "{total} 件中 {shown} 件を表示"
+      "countLabel": "{total} 件中 {shown} 件を表示",
+      "total": "{total, number}"
+    },
+    "filter": {
+      "filter": "フィルタ",
+      "filters": "フィルタ",
+      "addFilter": "フィルタを追加",
+      "clear": "クリア",
+      "is": "が次と一致",
+      "isAnyOf": "が次のいずれか",
+      "remove": "フィルタを削除: {property}",
+      "searchPlaceholder": "{property}…",
+      "noValues": "一致する項目はありません"
     }
   },
   "stop": {
@@ -1073,8 +1169,6 @@
     "itemNotes": "{count, plural, other {メモ # 件}}"
   },
   "coordinator": {
-    "openSession": "セッションを開く",
-    "close": "パネルを閉じる",
     "loading": "読み込み中…",
     "loadFailed": "コーディネーターを読み込めませんでした。",
     "retry": "再試行",
@@ -1092,7 +1186,7 @@
     "started": "あなたの許可を受けて、{title}で{agent}を開始しました",
     "messages": "メッセージ",
     "replyFrom": "{sender} · {time}",
-    "reopen": "Coworkのウィンドウでコーディネーターのパネルを開き直して、もう一度お試しください。"
+    "reopen": "Coworkのウィンドウでコーディネーターのページを開き直して、もう一度お試しください。"
   },
   "userTerminal": {
     "title": "ターミナル",
@@ -1194,6 +1288,80 @@
       "unnamedUnmarked": "Coworkがどの組織にも結び付けられない記録がまだこのMacにあります。削除するには、もう一度すべての記録を削除してください。"
     }
   },
+  "standards": {
+    "title": "標準と学習",
+    "yours": "あなたの標準",
+    "coding": {
+      "title": "コーディング標準",
+      "text": "Build、Review、Debug、PR review が毎回の開始時に読み込みます。"
+    },
+    "writing": {
+      "title": "文章のスタイル",
+      "text": "すべてのエージェントが毎回の開始時に読み込みます。"
+    },
+    "review": {
+      "title": "レビューのルール",
+      "text": "Review と PR review が毎回の開始時に読み込みます。"
+    },
+    "none": "なし。エージェントは自分のスキルだけに従います。",
+    "meta": "{source} · {bytes, plural, other {# バイト}}",
+    "source": {
+      "edited": "Cowork で編集",
+      "outside": "Cowork の外で編集"
+    },
+    "edit": "編集",
+    "reimport": "再インポート",
+    "import": "ファイルをインポート",
+    "editRow": "{name}を編集",
+    "reimportRow": "{name}を再インポート",
+    "clearRow": "{name}をクリア",
+    "importRow": "{name}にファイルをインポート",
+    "clear": {
+      "button": "クリア",
+      "title": "{name}をクリアしますか？",
+      "body": "エージェントは次回の開始時から読み込まなくなります。以前のバージョンは履歴に残ります。",
+      "confirm": "クリア"
+    },
+    "tooLarge": "このファイルは {bytes, number} バイトです。エージェントが読み込めるのは最大 {limit, number} バイトです。短くするか、コーディング標準とレビューのルールに分けてください。",
+    "pending": "Cowork は以前の変更をまだ公開しています。少し待ってからもう一度お試しください。",
+    "failed": "保存できませんでした。もう一度お試しください。",
+    "overCap": "ディスク上のファイルがエージェントの読み込める大きさを超えているため、収まる最新のバージョンを読み込みます。",
+    "unreadable": "Cowork の標準フォルダー内のファイルがリンクであるか、通常のファイルではないため、エージェントはここで最後に保存したバージョンを読み込みます。保存するとそのファイルが置き換えられます。",
+    "folderUnusable": "Cowork の標準フォルダーがリンクか、フォルダーではないものになっています。それを削除してから、もう一度保存してください。",
+    "notUtf8": "このファイルは UTF-8 テキストではありません。UTF-8 で保存してから、もう一度インポートしてください。",
+    "emptyFile": "このファイルにはテキストがないため、何も変更されていません。",
+    "loading": "読み込み中…",
+    "readFailed": "標準を読み込めませんでした。",
+    "retry": "再試行",
+    "learn": {
+      "title": "エージェントが学ぶこと",
+      "save": "エージェントが学んだことを保存",
+      "claudeCode": "Claude Code は独自の自動メモリも保持します。Claude Code で /memory を使ってオフにできます。"
+    },
+    "folder": {
+      "title": "Claude Code のメモリフォルダー",
+      "text": "Claude Code エージェントは、独自のフォルダーを指定していないすべてのプロジェクトで、ここに自動メモリを読み書きします。",
+      "none": "各リポジトリ独自のもの",
+      "choose": "選択",
+      "clear": "クリア",
+      "dialogTitle": "Claude Code のメモリフォルダーを選択",
+      "readFailed": "フォルダーを読み込めませんでした。",
+      "refused": {
+        "invalid": "このコンピューター上のフォルダーを選んでください。",
+        "private": "Cowork 自身のデータの外にあるフォルダーを選んでください。",
+        "overlapsCode": "リポジトリとエージェントの設定の外にあるフォルダーを選んでください。エージェントはそこに確認せずにメモリファイルを保存します。"
+      }
+    },
+    "dialog": {
+      "editTitle": "{name}を編集",
+      "reimportTitle": "{name}を再インポート",
+      "reimportLead": "{file} が、エージェントが今読み込んでいる内容を置き換えます。保存するまで何も変わりません。",
+      "now": "エージェントが今読み込んでいる内容",
+      "cancel": "キャンセル",
+      "save": "保存",
+      "saving": "保存中…"
+    }
+  },
   "permission": {
     "claudeLine": "権限: {mode}（Claude Code の設定より）。",
     "claudeLineUntilGo": "権限: プランを承認するまで {mode}（Claude Code の設定より）。",
@@ -1247,5 +1415,40 @@
     "pasteConfigReplace": "{file} の {keys} をこれらの行に置き換えてください。",
     "pasteRules": "これを {file} に貼り付けると、Codex はこれらの Git コマンドの前に確認しなくなります。",
     "runConfig": "Claude Code でこれを実行すると、デフォルトのモードだけを設定できます。"
+  },
+  "coordinatorPage": {
+    "views": "コーディネーターの表示",
+    "details": "詳細",
+    "showDetails": "詳細を表示",
+    "hideDetails": "詳細を隠す",
+    "load": {
+      "title": "負荷",
+      "headline": "{count, plural, other {# 個のエージェントが実行中}}",
+      "waiting": "{count} 件があなたを待っています",
+      "none": "実行中なし",
+      "running": "{count, plural, other {# 個が実行中}}",
+      "withWaiting": "{running}、{waiting}",
+      "waitingSome": "{waiting} 個があなたを待っています",
+      "waitingOne": "あなたを待っています",
+      "waitingBoth": "どちらもあなたを待っています",
+      "waitingAll": "すべてあなたを待っています",
+      "openHarness": "{harness}: {line}。エージェント一覧でこれらのエージェントを表示",
+      "memory": "メモリプレッシャー: {level}",
+      "note": "作業中またはあなたを待っているエージェントを数えます。待機中・停止済みのエージェントとコーディネーターは数えません。"
+    },
+    "properties": {
+      "title": "プロパティ",
+      "project": "プロジェクト",
+      "harness": "ハーネス",
+      "effort": "エフォート",
+      "openFor": "開いている時間"
+    }
+  },
+  "mindsHubLaunch": {
+    "title": "Claude · MindsHub を起動できませんでした",
+    "costPending": "Cowork が各リクエストのモデルと費用を記録できるようになると、Claude · MindsHub を利用できます。",
+    "nothingRan": "エージェントは起動していません。ターミナルにキーは設定されていません。",
+    "updateDesktop": "MindsHub で Claude を起動するには Cowork デスクトップアプリを更新してください。",
+    "ownSignIn": "自分のアカウントでサインイン"
   }
 }

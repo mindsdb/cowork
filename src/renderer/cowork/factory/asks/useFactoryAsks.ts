@@ -1,11 +1,11 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ANSWER_REFUSALS, CODEX_START_LINE_SHELL, type AnswerRefusal, type FactoryEventSource } from '../../../../shared/factory-contract';
 import type { WorktreeTarget } from '../../../../shared/factory-worktree';
 import type { BranchTarget } from '../../../../shared/factory-branch';
 import type { CodexCheckout } from '../../../../shared/factory-launch';
 import { sharedTranslator } from '../../../lib/i18n';
 import { parseRefusalBody, readRefusalObject } from '../../lib/httpRefusal';
-import { StartRequestError } from '../start/startRequest';
+import { MindsHubCostRecordsPending, StartRequestError, StartSignInRequired } from '../start/startRequest';
 import { launchHarness, readFirstStart, readLaunchOpening, samePick } from '../start/firstStart';
 import type { ShownChecks } from '../start/useHostedPreflight';
 import { factoryLaunch } from '../../../platform/host';
@@ -23,8 +23,12 @@ import { antonAnswer, postMoreTime } from './antonAnswer';
 import {
   askProjectionKey, askSource, hasOpeningSequence, isAgentQuestion, isAntonAsk, isEngineAsk, isHookPlan, isPageQuestion,
   type AntonAsk, type AskAnswer, type AskKind, type AskState, type FactoryAnswerBody, type FactoryAsk, type FactoryAskSnapshot,
-  type LaunchAnswer, type UntypedNote,
+  type LaunchAnswer,
 } from './types';
+import {
+  claimReturnedNotes, dropUntypedNote, followQueuedNote, keepUntypedNote, planNoteTarget, readUntypedNote, resetUntypedNotes,
+  subscribeUntypedNotes, type PlanNoteTarget,
+} from './untypedNotes';
 
 interface AnswerResult {
   ask_id: string;
@@ -95,9 +99,11 @@ export async function postFactoryAnswer(askId: string, answer: FactoryAnswerBody
        refusal the card acts on, such as `unsupported_start_proposal`. */
     if ('items' in answer || 'retry' in answer) throw await ruleRefusal(response);
     const text = await response.text();
+    if ('pick' in answer && response.status === 401 && answer.pick.launch_mode === 'mindshub') throw new StartSignInRequired();
     if ('pick' in answer && response.status === 409) {
       const { code, message, body } = parseRefusalBody(text);
       const reason = code ?? (body && typeof body === 'object' && 'reason' in body ? body.reason : message);
+      if (reason === 'mindshub_cost_records_pending') throw new MindsHubCostRecordsPending();
       if (reason === 'code_worktree_unavailable') throw new StartRequestError(sharedTranslator('factory')('handoff.worktreeUnavailable'));
       if (reason === 'go_changed') throw new StartRequestError(sharedTranslator('factory')('startBox.proposalChanged'));
       throw new Error(String(response.status));
@@ -322,10 +328,6 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
      askProjectionKey. Anton's answer route keeps no sent_at on the ask, so the
      store keeps the mark, as it keeps a moved_on mark, until the ask closes. */
   const antonSent = useRef(new Map<string, string>());
-  /* The input of each approved Claude Code plan that desktop main neither
-     typed nor queued, by askProjectionKey, so every copy of its card shows
-     the words and why, open or closed, until the store changes. */
-  const untypedNotes = useRef(new Map<string, UntypedNote>());
   const sendQueue = useSendQueueStore();
   const showPending = useRef<() => void>(() => {});
   const store = useMemo(() => ({ key: storeKey, enabled, followInbox }), [storeKey, enabled, followInbox]);
@@ -343,6 +345,8 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
   }
   const activeStore = useRef(store);
   const activeAnswerSignal = useRef<AbortSignal | null>(null);
+  /* The store's epoch that the active answer signal belongs to. */
+  const answerEpoch = useRef<number | undefined>(undefined);
   const openById = useRef<(id: string) => FactoryAsk | undefined>(() => undefined);
   /* The last row this view holds for an ask, open or closed. */
   const knownById = useRef<(id: string) => FactoryAsk | undefined>(() => undefined);
@@ -401,7 +405,6 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
     sending.current = new Set();
     movedOn.current = new Set();
     antonSent.current = new Map();
-    untypedNotes.current = new Map();
     synchronized.current = false;
 
     function remember(map: Map<string, FactoryAsk>, ask: FactoryAsk) {
@@ -443,12 +446,12 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
           announcements.set(rowKey, announcementState);
         }
         const sentHere = antonSent.current.get(rowKey);
-        const untypedNote = untypedNotes.current.get(rowKey);
+        const untypedNote = readUntypedNote(store.key, epoch, rowKey);
         return { ...ask, storeEpoch: epoch, announcementState, disconnected: !synchronized.current,
           submitting: sending.current.has(ask.ask_id), movedOn: movedOn.current.has(rowKey),
           ...(sentHere && !ask.sent_at && { sent_at: sentHere }), ...(untypedNote && { untypedNote }) };
       }).concat(Array.from(terminal.values(), ask => {
-        const untypedNote = untypedNotes.current.get(askProjectionKey(ask));
+        const untypedNote = readUntypedNote(store.key, epoch, askProjectionKey(ask));
         return { ...ask, storeEpoch: epoch, disconnected: !synchronized.current, ...(untypedNote && { untypedNote }) };
       })));
     }
@@ -613,9 +616,13 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
             answerController?.abort();
             answerController = new AbortController();
             activeAnswerSignal.current = answerController.signal;
+            answerEpoch.current = snapshot.epoch;
             sending.current = new Set();
             movedOn.current = new Set();
             antonSent.current = new Map();
+            /* At the epoch this view already read, the restore only took
+               the sequences back. */
+            resetUntypedNotes(store.key, snapshot.epoch, epoch === snapshot.epoch);
             closed.clear();
             sentText.clear();
             previews.clear();
@@ -699,6 +706,9 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
       void read();
     };
     showPending.current = show;
+    /* A note that any view of the window keeps or drops shows on this view's
+       copy of the card too. */
+    const stopNotes = subscribeUntypedNotes(show);
     receivedAnswer.current = (result, body) => {
       writeVersion++;
       const answerText = result.state === 'answered' && 'answers' in body ? body.answers[0]?.text ?? null : null;
@@ -731,6 +741,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
     return () => {
       controller.abort();
       answerController?.abort();
+      stopNotes();
       stream?.close();
       clearTimeout(retry);
       clearTimeout(deadlineTimer);
@@ -747,25 +758,42 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
     };
   }, [store]);
 
+  /* Plan input that the send queue gives back unsent becomes its plan's
+     note, whichever view of the window answered the plan. */
+  useEffect(() => {
+    if (!enabled) return;
+    const claim = () => claimReturnedNotes(sendQueue);
+    const stop = sendQueue.subscribe(claim);
+    claim();
+    return stop;
+  }, [sendQueue, enabled]);
+
   /* Types an approved plan's input through desktop main's send queue, from the
      coordinator's panel box for the coordinator and from Chat's box for a
-     work item's agent, where words a queue gives back belong. */
-  const typePlanNote = useCallback(async (row: FactoryAsk, sessionId: string, note: string) => {
+     work item's agent, where words a queue gives back belong. Queued input is
+     followed until the queue gives it back (claimReturnedNotes). The note
+     belongs to its store's notes (PlanNoteTarget), not to this view, so an
+     outcome that lands after this view unmounts or moves to another store
+     still shows on every copy of the plan in its own store, and one that
+     lands after a restore goes. */
+  const typePlanNote = useCallback(async (row: FactoryAsk, sessionId: string, note: string, target: PlanNoteTarget) => {
     let outcome: SendTypeOutcome;
     try {
       outcome = await sendQueue.type({ sessionId, box: row.work_item_id === null ? 'dock' : 'chat_view', text: note });
     } catch {
       outcome = { kind: 'failed', failure: 'unavailable' };
     }
-    if (outcome.kind !== 'refused' && outcome.kind !== 'failed') return;
-    untypedNotes.current.set(askProjectionKey(row), { note, outcome });
-    showPending.current();
+    if (outcome.kind === 'queued') {
+      followQueuedNote(outcome.id, target);
+      claimReturnedNotes(sendQueue);
+    } else if (outcome.kind === 'refused' || outcome.kind === 'failed') keepUntypedNote(target, { note, outcome });
   }, [sendQueue]);
 
   const answer = useCallback(async (askId: string, body: AskAnswer, shownChecks?: ShownChecks, branch?: BranchTarget, worktree?: WorktreeTarget,
     codexCheckouts?: readonly CodexCheckout[], { source }: AnswerOptions = {}) => {
     const signal = activeAnswerSignal.current;
-    if (activeStore.current !== store || !signal || signal.aborted) throw new Error('Factory store changed');
+    const epoch = answerEpoch.current;
+    if (activeStore.current !== store || !signal || signal.aborted || epoch === undefined) throw new Error('Factory store changed');
     if (!synchronized.current) throw new Error('Factory is reconnecting');
     if (sending.current.has(askId)) {
       if ('decision' in body && body.decision === 'start') throw new Error('Launch already in progress');
@@ -774,6 +802,10 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
     sending.current.add(askId);
     showPending.current();
     const opening = openById.current(askId);
+    /* A Claude Code agent's own plan, whose note keeps the input added to
+       Approve plan when Cowork doesn't type it, and that input. */
+    const plan = opening && isHookPlan(opening) ? planNoteTarget(store.key, epoch, askProjectionKey(opening)) : null;
+    const planNote = plan && 'decision' in body && body.decision === 'plan_accepted' ? body.note : undefined;
     /* An Anton ask's answer and More time never go to the Factory's answer
        route. The ask may have closed since its card drew, so the check reads
        its last known row too. */
@@ -810,12 +842,15 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
       if (activeAnswerSignal.current !== signal) return;
       if (result.ask_id !== askId) throw new Error('Unexpected ask receipt');
       receivedAnswer.current(result, body);
-      /* The hook's allow that ends a Claude Code agent's plan mode carries no
-         words, so the input added to Approve plan types into the agent's
-         Terminal after the receipt, as the user's own words. A queued send
-         types once the agent can take it. */
-      if (opening?.session_id && isHookPlan(opening) && 'decision' in body && body.decision === 'plan_accepted' && body.note) {
-        await typePlanNote(opening, opening.session_id, body.note);
+      if (plan) {
+        /* The sidecar took this answer, so a note that an earlier refused or
+           failed Approve plan kept no longer holds. */
+        dropUntypedNote(plan);
+        /* The hook's allow that ends a Claude Code agent's plan mode carries
+           no words, so the input added to Approve plan types into the
+           agent's Terminal after the receipt, as the user's own words. A
+           queued send types once the agent can take it. */
+        if (opening?.session_id && planNote) await typePlanNote(opening, opening.session_id, planNote, plan);
       }
       /* The accepted click belongs to this store. The card can disappear as
          soon as its answer reaches the event stream, even before this POST
@@ -830,6 +865,12 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
          mark before the card hears of the refusal. */
       if (error instanceof AskAnswerRefused && error.reason === 'moved_on' && opening && activeAnswerSignal.current === signal) {
         movedOn.current.add(askProjectionKey(opening));
+      }
+      /* The sidecar refused the Approve plan, or its POST failed, so Cowork
+         typed none of its input: the plan's note keeps the words. */
+      if (plan && planNote && activeAnswerSignal.current === signal) {
+        keepUntypedNote(plan, { note: planNote, outcome: error instanceof AskAnswerRefused && error.reason
+          ? { kind: 'answer_refused', refusal: error.reason } : { kind: 'answer_failed' } });
       }
       throw error;
     } finally {

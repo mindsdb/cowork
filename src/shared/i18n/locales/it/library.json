@@ -106,6 +106,7 @@
     "savedToSkills": "Salvata nelle tue competenze",
     "noPermission": "Non hai l’autorizzazione per sostituire questa competenza condivisa.",
     "verifyFailed": "Impossibile verificare l’autorizzazione a sostituire questa competenza condivisa. Riprova.",
+    "factoryBuiltin": "{name} è una competenza integrata di Factory. Adattala in Competenze, oppure salva la tua con un altro nome.",
     "sharingKept": "Salvata sopra la competenza esistente. Chi può usarla non è cambiato: impostalo nella pagina della competenza.",
     "saveFailed": "Impossibile salvare la competenza.",
     "saved": "Salvata",
@@ -215,7 +216,9 @@
       "stoppedSharing": "Condivisione di {name} interrotta.",
       "updateFailed": "Impossibile aggiornare la competenza.",
       "onForEveryone": "{name} attivata per tutti.",
-      "offForEveryone": "{name} disattivata per tutti."
+      "offForEveryone": "{name} disattivata per tutti.",
+      "reset": "{name} ripristinata alla versione integrata.",
+      "resetFailed": "Impossibile ripristinare la competenza."
     },
     "menu": {
       "disableEveryone": "Disattiva per tutti",
@@ -224,7 +227,8 @@
       "edit": "Modifica",
       "noEditPermission": "Non hai l’autorizzazione per modificare questa competenza.",
       "uninstall": "Disinstalla",
-      "noUninstallPermission": "Non hai l’autorizzazione per disinstallare questa competenza."
+      "noUninstallPermission": "Non hai l’autorizzazione per disinstallare questa competenza.",
+      "noResetPermission": "Non hai l’autorizzazione per ripristinare questa competenza."
     },
     "sharedAriaLabel": "Condivisa: {name}",
     "moreActionsFor": "Altre azioni per {name}",
@@ -248,6 +252,30 @@
     "disableEveryone": {
       "title": "Disattivare {name} per tutte le persone con cui è condivisa?",
       "message": "Anton non la userà nelle attività di nessuno finché un editor non la riattiva."
+    },
+    "adapt": {
+      "button": "Adatta",
+      "title": "Adatta {name}",
+      "keepsName": "La tua mantiene il nome {name}, quindi ogni agente che la carica esegue la tua.",
+      "thin": "Parti da quella integrata (riceve i suoi aggiornamenti)",
+      "thinHint": "La tua segue quella integrata ed elenca solo le tue modifiche, così le correzioni successive la raggiungono ancora.",
+      "copy": "Copia completa",
+      "copyHint": "La tua contiene tutto il testo. Quando quella integrata cambia, vedi Aggiornamento disponibile e decidi tu.",
+      "continue": "Continua",
+      "formLabel": "Come inizia la tua",
+      "editorThinHint": {
+        "before": "Scrivi le tue modifiche sotto la prima riga. Indica un passaggio con il suo id, ad esempio ",
+        "after": "."
+      },
+      "editorCopyHint": "Questo è tutto il testo della versione integrata. Cambia ciò che ti serve.",
+      "thinHeaderMissing": "La prima riga deve restare com’era, così la tua continua a ricevere gli aggiornamenti della versione integrata. Ripristinala per salvare.",
+      "thinNothingAfterHeader": "Scrivi almeno una modifica sotto la prima riga per salvare."
+    },
+    "reset": {
+      "action": "Ripristina la versione integrata",
+      "title": "Ripristinare la versione integrata di {name}?",
+      "message": "Le tue modifiche a {name} vanno perse e torna il testo della versione integrata.",
+      "confirm": "Ripristina"
     }
   },
   "connections": {

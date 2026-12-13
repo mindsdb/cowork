@@ -143,7 +143,7 @@ it('keeps A and ? in Code after leaving an open Factory Inbox', async () => {
   // The Inbox lives in Factory, so the visit goes through Factory's switch.
   await user.click((await screen.findAllByRole('button', { name: 'Factory' }))[0]);
   await user.click(await screen.findByRole('button', { name: 'Inbox, 1 open ask' }));
-  await screen.findByRole('heading', { name: 'Work items' });
+  await screen.findByRole('tablist', { name: 'Work items' });
   await screen.findAllByText('B runs');
   await user.click(await workspace('Code'));
   expect(await screen.findByText('Code workspace')).toBeVisible();

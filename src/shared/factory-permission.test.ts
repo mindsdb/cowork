@@ -257,8 +257,8 @@ describe('the recommendation', () => {
   });
 
   it.each([
-    ['start_work', 'plan', null],
-    ['answer', 'plan', null],
+    ['start_work', 'plan', 'default'],
+    ['answer', 'plan', 'default'],
     ['pr_review', 'default', null],
     ['coordinator', 'default', null],
     ['build', 'plan', 'default'],

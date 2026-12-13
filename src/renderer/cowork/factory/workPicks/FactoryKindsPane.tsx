@@ -8,6 +8,7 @@ import Select from '../../components/ui/Select';
 import { HarnessMenu } from '../harness/HarnessMenu';
 import { pathHarness } from '../harness/harnessOptions';
 import { DEFAULT_START_PICK, StartPicks, type StartCatalog } from '../start/StartPicks';
+import { AdaptedSkillsCard } from './AdaptedSkillsCard';
 import { listKindPicks, removeKindPick, resetKindPick, saveKindPick, type KindPickFields, type KindPickRow } from './api';
 import { availablePicks, PickLoadState, storedPath, usePickRows, usePickWrite } from './pickSettings';
 import './work-picks.css';
@@ -38,7 +39,7 @@ function KindRow({ kind, row, projectId, onStored, ...catalog }: RowProps) {
   const familyLabel = row?.harness === 'claude_code' ? 'claude' : row?.harness === 'anton' ? 'anton' : 'codex';
   const engine = option?.path === 'codexMindsHub';
   const pick: FactoryStartPick | null = row && option ? {
-    harness: pathHarness(option.path), model: row.model, effort: row.effort, ultracode: row.ultracode,
+    harness: pathHarness(option.path), launch_mode: row.launch_mode, model: row.model, effort: row.effort, ultracode: row.ultracode,
   } : null;
   function save(next: KindPickFields) {
     void run(async () => {
@@ -67,7 +68,8 @@ function KindRow({ kind, row, projectId, onStored, ...catalog }: RowProps) {
           rowLabel={t(option?.label ?? 'harnessMenu.' + (path ?? familyLabel))} onChange={next => {
             if (next === path) return;
             const harness = pathHarness(next);
-            save({ ...DEFAULT_START_PICK, harness, launch_mode: harness === 'claude_code' ? 'own_login' : null, mode: row.mode });
+            const fields = harness === row.harness ? row : DEFAULT_START_PICK;
+            save({ ...fields, harness, launch_mode: next === 'claudeMindsHub' ? 'mindshub' : harness === 'claude_code' ? 'own_login' : null, mode: row.mode });
           }} />
         {pick ? <StartPicks {...catalog} fixedHarness settings="kind" flexibleUltracode
           supported={!engine} engineSupported={engine} disabled={busy} pick={pick}
@@ -125,6 +127,7 @@ function ScopedKindsPane({ projects, initialProjectId, onOpenSkills, ...catalog 
     <p className="work-picks-intro">{t('workPicks.intro')}</p>
     {projectId && <p className="work-picks-intro">{t('workPicks.projectPriority')}</p>}
     <KindTable key={projectId ?? ''} projectId={projectId} {...catalog} />
+    <AdaptedSkillsCard />
     <button type="button" className="work-picks-skills" onClick={onOpenSkills}>{t('workPicks.addSkill')}</button>
   </section>;
 }

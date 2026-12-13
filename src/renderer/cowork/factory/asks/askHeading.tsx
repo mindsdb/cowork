@@ -7,8 +7,9 @@
  */
 import { Fragment, type ReactNode } from 'react';
 import { currentLocale } from '../../../lib/i18n';
+import { agentStep, plansAFix, writesCode } from '../../../../shared/factory-worktree';
 import { agentTitle } from '../agents/agentsLabels';
-import type { InboxAgent } from '../inbox/inboxModel';
+import type { InboxAgent, InboxEntry } from '../inbox/inboxModel';
 import type { Translate } from '../inbox/inboxLabels';
 import { isAntonAsk, isHookPlan, isHookQuestion, type FactoryAsk } from './types';
 
@@ -109,12 +110,22 @@ export interface AskHeadings {
 }
 
 /* What a card reads of its agent's row: its kind, which names a request to
-   end and a plan's buttons, and its picks, whose effort a plan's card shows. */
-export type AskAgentRow = Pick<InboxAgent, 'name' | 'flow_agent'> & { pick?: InboxAgent['pick'] };
+   end and a plan's buttons, its picks, whose effort a plan's card shows, and
+   the step it is at on its work item (agentStep), which tells Review's fix
+   plan from a plan at another step. */
+export type AskAgentRow = Pick<InboxAgent, 'name' | 'flow_agent'> & { pick?: InboxAgent['pick']; step?: string | null };
+
+/* What a card reads of `agent`, with the step it is at on the work item of
+   `entry` (agentStep, which reads the entry's agents to find the newest one
+   of each kind). */
+export function askAgentRow(agent: InboxAgent, entry: Pick<InboxEntry, 'item' | 'agents'> | undefined): AskAgentRow {
+  return { name: agent.name, flow_agent: agent.flow_agent, pick: agent.pick, step: entry ? agentStep(entry.item, entry.agents, agent) : null };
+}
 
 /* The words of a Claude Code agent's own plan (isHookPlan), by the asking
-   agent's row. Review's ExitPlanMode is its Fix plan step, so Review's plan
-   reads as a fix plan. Without the row they name no agent. */
+   agent's row. Review's ExitPlanMode at its Fix plan step reads as a fix
+   plan; a plan at any other step, or with no step known, reads as a plan.
+   Without the row they name no agent. */
 export interface HookPlanWords {
   /* "Build's plan is ready": the work item's line, and the Needs you row. */
   ready: string;
@@ -124,19 +135,16 @@ export interface HookPlanWords {
   approve: string;
 }
 
-/* The agents that write code once the user approves their plan, so their
-   plan card says the effort the build runs at. Mirrors WRITERS in
-   cowork-server's cowork/factory/work_item_contracts.py. */
-const WRITERS: ReadonlySet<string> = new Set(['build', 'debug', 'review']);
-
+/* The agents that write code once the user approves their plan (writesCode),
+   so their plan card says the effort the build runs at. */
 export function buildsAfterPlan(agent: AskAgentRow | undefined): boolean {
-  return Boolean(agent?.flow_agent && WRITERS.has(agent.flow_agent));
+  return Boolean(agent && writesCode(agent.flow_agent));
 }
 
 export function hookPlanWords(t: Translate, agent: AskAgentRow | undefined): HookPlanWords {
   if (!agent) return { ready: t('asks.plan.readyNoAgent'), question: t('asks.plan.questionNoAgent'), approve: t('handoff.approvePlan') };
   const name = agentTitle(t, agent);
-  const fix = agent.flow_agent === 'review';
+  const fix = plansAFix(agent.flow_agent, agent.step);
   return {
     ready: t(fix ? 'asks.plan.fixReady' : 'asks.plan.ready', { agent: name }),
     question: t(fix ? 'asks.plan.fixQuestion' : 'handoff.approvePlanQuestion', { agent: name }),
@@ -145,9 +153,9 @@ export function hookPlanWords(t: Translate, agent: AskAgentRow | undefined): Hoo
 }
 
 /* A Claude Code agent's own question names its tool in the summary, so the
-   card asks its one question's text, or counts several. A form an MCP server
-   asks for keeps the summary, which names the server. */
-function hookQuestionHeading(ask: FactoryAsk, t: Translate): string | null {
+   card and its row ask its one question's text, or count several. A form an
+   MCP server asks for keeps the summary, which names the server. */
+export function hookQuestionHeading(ask: FactoryAsk, t: Translate): string | null {
   if (!isHookQuestion(ask) || ask.questions.length === 0) return null;
   return ask.questions.length === 1 ? ask.questions[0].text : t('asks.questionCount', { count: ask.questions.length });
 }
@@ -197,4 +205,39 @@ export function askCardHeading(ask: FactoryAsk, agent: AskAgentRow | undefined, 
   if (isHookPlan(ask)) return hookPlanWords(t, agent).ready;
   const { next, question } = askHeadings(ask, t, agent);
   return next ?? question;
+}
+
+/* A summary's `TLDR;` line, the way agents open a hand-off. The label ends
+   where a letter or digit can't follow it, so "TLDRs" is a word, not a label. */
+const TLDR_LINE = /^(?:[*_]{1,2})?TLDR(?![a-z0-9])(?:[*_]{1,2})?[;:]?(?:[*_]{1,2})?\s*/i;
+/* Inline Markdown a one-line row reads as plain text: links keep their
+   words, emphasis loses its marks, and a heading or list loses its marker. */
+const LINK = /!?\[([^\]]*)\]\([^)]*\)/g;
+const EMPHASIS = /(\*\*|\*|~~)(?=\S)([^\n]*?\S)\1/g;
+/* Underscores mark emphasis only at a word's edge, so snake_case keeps them. */
+const UNDERSCORE_EMPHASIS = /(?<!\w)(__|_)(?=\S)([^\n]*?\S)\1(?!\w)/g;
+const BLOCK_MARK = /^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/;
+
+/**
+ * What a row says an ask asks, in one line: the summary's `TLDR;` line
+ * without its label, else its first line that holds words, as plain text
+ * with each `code` span kept apart, so the row draws it as code.
+ */
+export function oneLineParts(text: string): { text: string; code: boolean }[] {
+  const lines = text.split(/\r\n|\r|\n/).map(line => line.trim()).filter(Boolean);
+  const tldr = lines.find(line => TLDR_LINE.test(line));
+  const line = (tldr ? tldr.replace(TLDR_LINE, '') : lines[0] ?? '').replace(BLOCK_MARK, '');
+  return line.split(/(`[^`]+`)/).filter(Boolean).map(part => part.startsWith('`') && part.endsWith('`') && part.length > 1
+    ? { text: part.slice(1, -1), code: true }
+    : { text: part.replace(LINK, '$1').replace(EMPHASIS, '$2').replace(UNDERSCORE_EMPHASIS, '$2'), code: false });
+}
+
+/** The one line as nodes, each `code` span as code. */
+export function oneLine(text: string): ReactNode {
+  return oneLineParts(text).map((part, index) => part.code ? <code key={index}>{part.text}</code> : <Fragment key={index}>{part.text}</Fragment>);
+}
+
+/** The one line as plain text, for a title or an accessible name. */
+export function oneLineText(text: string): string {
+  return oneLineParts(text).map(part => part.text).join('');
 }

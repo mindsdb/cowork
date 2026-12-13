@@ -11,10 +11,12 @@
 import {
   ASK_TERMINAL_REASONS, askSource, isAgentQuestion, isHookPlan, isHookQuestion, isOpenMemoryChange, isPageQuestion, parseAskAgentFolder,
   parseAskPermission, parseAskProposal, RULE_KINDS, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot,
+  type MemoryChange,
 } from '../asks/types';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
-import { SESSION_STATES, type SessionState } from '../../../../shared/factory-contract';
+import { SESSION_STATES, STANDARD_KINDS, type SessionState } from '../../../../shared/factory-contract';
 import type { StartAgainRow } from '../../../../shared/factory-launch';
+import { workItemAgents } from '../../../../shared/factory-worktree';
 import type { WorkItem } from '../workItems';
 import { progressOf, type ProgressLine } from './progress';
 
@@ -206,6 +208,19 @@ export type EntryStanding = SideBarGroup | 'done' | 'dropped' | 'combined';
    terminal, which opens no ask, or one whose ask counts toward another work
    item. */
 export type EntryWait = { kind: 'ask'; ask: FactoryAsk } | { kind: 'agent'; agent: InboxAgent };
+
+/* An open outside-edit card on one of the user's standards. Settings ›
+   Factory › Standards and learning shows it under the standard's row, so no
+   work item's page shows or counts it, and Memories doesn't list it. */
+export function isOpenStandardChange(ask: FactoryAsk): ask is FactoryAsk & { memory_change: Extract<MemoryChange, { scope: 'standards' }> } {
+  return isOpenMemoryChange(ask) && ask.memory_change.scope === 'standards';
+}
+
+/* An open outside-edit card on a memory slot, which a work item's page and
+   Memories show. */
+export function isOpenSlotChange(ask: FactoryAsk): ask is FactoryAsk & { memory_change: MemoryChange } {
+  return isOpenMemoryChange(ask) && ask.memory_change.scope !== 'standards';
+}
 
 /* The prompts in its terminal that an agent waits on with no ask, which the
    Agents list words in its line (stateLine): the sidecar's needs-you states
@@ -469,6 +484,7 @@ function ask(value: unknown): FactoryAsk {
   stamp(row.opened_at);
   stringFields(row, ['summary', 'project_id', 'state']);
   texts(row.answerable_in);
+  if (row.claude_mindshub_skips_asks != null) boolean(row.claude_mindshub_skips_asks);
   const questions = list(row.questions).map(askQuestion);
   if (row.kind === 'rule_proposal' && row.rules !== undefined) {
     if (row.rule_publication_pending !== undefined && typeof row.rule_publication_pending !== 'boolean') throw new MalformedBody();
@@ -486,8 +502,12 @@ function ask(value: unknown): FactoryAsk {
   }
   if (row.kind === 'memory_change' && row.memory_change != null) {
     const change = record(row.memory_change);
-    oneOf(['profile', 'rules', 'lessons'], change.slot);
-    oneOf(['project', 'global', 'managed'], change.scope);
+    /* A standard changes only in the standards scope, and a memory slot only in a memory tier. */
+    if (change.scope === 'standards') oneOf(STANDARD_KINDS, change.slot);
+    else {
+      oneOf(['profile', 'rules', 'lessons'], change.slot);
+      oneOf(['project', 'global', 'managed'], change.scope);
+    }
     text(change.external_version_id);
     stringFields(change, ['diff']);
     boolean(change.initial_snapshot);
@@ -693,7 +713,7 @@ export function buildEntries(snapshot: InboxSnapshot): InboxEntry[] {
   const asksByItem = new Map<string, FactoryAsk[]>();
   for (const open of snapshot.open_asks) {
     if (open.state !== 'open') continue;
-    if (isOpenMemoryChange(open)) outsideEdits.add(open.project_id);
+    if (isOpenSlotChange(open)) outsideEdits.add(open.project_id);
     const itemId = askWorkItemId(open, open.session_id ? agentsById.get(open.session_id) : undefined);
     if (!itemId) continue;
     if (open.kind === 'rule_proposal' && open.project_id === itemProjects.get(itemId)) {
@@ -706,11 +726,7 @@ export function buildEntries(snapshot: InboxSnapshot): InboxEntry[] {
   }
   return snapshot.work_items.map(item => {
     const asks = (asksByItem.get(item.id) ?? []).sort(compareAsks);
-    const joined = new Set(item.session_ids);
-    const agents = [
-      ...item.session_ids.flatMap(id => agentsById.get(id) ?? []),
-      ...(agentsByItem.get(item.id) ?? []).filter(a => !joined.has(a.session_id)),
-    ];
+    const agents = workItemAgents(item, agentsById, agentsByItem.get(item.id) ?? []);
     /* An agent in the needs-you group runs (agentRuns); a stopped one never waits. */
     const waiting = agents.filter(a => a.group === 'needs_you');
     const standing = workItemStanding(item, asks.length > 0 || waiting.length > 0, agents.some(agentRuns));
@@ -804,17 +820,6 @@ export function inWorkItemsTab(entry: InboxEntry, tab: WorkItemsTab): boolean {
   if (tab === 'done') return entry.standing === 'done';
   if (tab === 'dropped') return entry.standing === 'dropped' || entry.standing === 'combined';
   return SIDE_BAR_GROUPS.includes(entry.standing as SideBarGroup);
-}
-
-/* Every work item under each Work items tab, in "Priority, then due" order. */
-export function workItemsTabs(entries: InboxEntry[]): Record<WorkItemsTab, InboxEntry[]> {
-  const sorted = [...entries].sort(comparePriorityThenDue);
-  return {
-    open: sorted.filter(e => inWorkItemsTab(e, 'open')),
-    done: sorted.filter(e => inWorkItemsTab(e, 'done')),
-    dropped: sorted.filter(e => inWorkItemsTab(e, 'dropped')),
-    all: sorted,
-  };
 }
 
 /* What a row shows, so the hold can count the rows a change would move or

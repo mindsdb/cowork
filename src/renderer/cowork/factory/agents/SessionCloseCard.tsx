@@ -9,6 +9,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import { DecisionTray } from '../../code/DecisionTray';
+import type { ActionBarProps } from '../../components/ui/ActionBar';
+import { AskDetails, AskRow, AskRowActions, AskRowIcon, DetailsActions, useKeptContent } from '../asks/AskRow';
 import { sessionCloseName, sessionCloseTitle, type AskAgentRow } from '../asks/askHeading';
 import type { FactoryAsk } from '../asks/types';
 import { keepRunning } from './agentsRequests';
@@ -23,6 +25,9 @@ export interface SessionCloseCardProps {
   workItem?: string;
   /* Only the visible view announces when the same ask appears in several tabs. */
   announce?: boolean;
+  /* `row`: one row with Cancel, End agent and Details, as the agent page and
+     the work item page show open asks (AskRow). */
+  layout?: 'card' | 'row';
 }
 
 type AnnouncementState = NonNullable<FactoryAsk['announcementState']>;
@@ -43,7 +48,7 @@ function claimOpening(ask: FactoryAsk): boolean {
   return true;
 }
 
-export function SessionCloseCard({ ask, agent, workItem, announce = true }: SessionCloseCardProps) {
+export function SessionCloseCard({ ask, agent, workItem, announce = true, layout = 'card' }: SessionCloseCardProps) {
   const { t: factoryT } = useTranslation('factory');
   const { t } = useTranslation('factoryAgents');
   const sessionId = ask.session_id ?? '';
@@ -59,6 +64,8 @@ export function SessionCloseCard({ ask, agent, workItem, announce = true }: Sess
   const [keepFailed, setKeepFailed] = useState(false);
   const keepSent = useRef(false);
   const liveRegion = useRef<HTMLDivElement>(null);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const detailsContent = useKeptContent();
   const off = answered || ending.busy || keeping;
   const label = name
     ? factoryT('asks.agentKind', { agent: name, kind: factoryT('asks.kinds.session_close') })
@@ -97,22 +104,41 @@ export function SessionCloseCard({ ask, agent, workItem, announce = true }: Sess
   const line = [...(parts.length ? parts : [factoryT('asks.kinds.session_close')]),
     ...(state === 'open' ? [] : [factoryT('asks.states.' + state)])].join(' · ');
 
+  const actions: ActionBarProps = {
+    secondary: { label: keeping ? t('end.keeping') : t('end.cancel'), busy: keeping, disabled: off, onClick: () => void keep() },
+    primary: {
+      label: ending.busy ? t('end.ending') : t('end.confirm'), tone: 'danger', busy: ending.busy,
+      disabled: off || ending.gone || check.load.state === 'loading', onClick: end,
+    },
+  };
+  const title = sessionCloseTitle(t, ask, agent);
+  const body = <>
+    <EndAgentBody name={name} handle={handle} check={check} changed={ending.changed}
+      coordinator={agent?.flow_agent === 'coordinator'} />
+    {ending.error && <p role="alert">{ending.error}</p>}
+    {keepFailed && <p role="alert">{t('end.keepFailed', { name })}</p>}
+  </>;
+
+  if (layout === 'row' && open) return <>
+    <AskRow tone="ask" icon={<AskRowIcon kind="session_close" tone="ask" />} kind={factoryT('asks.kinds.session_close')} text={title}
+      onDetails={() => setDetailsOpen(true)} live={<div ref={liveRegion} role="status" aria-live="polite" className="sr-only" />}>
+      <AskRowActions actions={actions} primary secondary />
+    </AskRow>
+    <AskDetails open={detailsOpen} onClose={() => setDetailsOpen(false)} title={title} subtitle={line} content={detailsContent}>
+      <article className="factory-ask factory-ask--details">
+        <div className="factory-ask-details__panel">{body}</div>
+        <DetailsActions actions={actions} />
+      </article>
+    </AskDetails>
+  </>;
+
   return <article className="factory-ask">
     <div ref={liveRegion} role="status" aria-live="polite" className="sr-only" />
-    {open ? <DecisionTray focusOnMount={false} label={label} actions={{
-      secondary: { label: keeping ? t('end.keeping') : t('end.cancel'), busy: keeping, disabled: off, onClick: () => void keep() },
-      primary: {
-        label: ending.busy ? t('end.ending') : t('end.confirm'), tone: 'danger', busy: ending.busy,
-        disabled: off || ending.gone || check.load.state === 'loading', onClick: end,
-      },
-    }}>
+    {open ? <DecisionTray focusOnMount={false} label={label} actions={actions}>
       <div className="factory-ask__body">
         <p className="factory-ask__line">{line}</p>
-        <h3 className="code-decision-tray__question">{sessionCloseTitle(t, ask, agent)}</h3>
-        <EndAgentBody name={name} handle={handle} check={check} changed={ending.changed}
-          coordinator={agent?.flow_agent === 'coordinator'} />
-        {ending.error && <p role="alert">{ending.error}</p>}
-        {keepFailed && <p role="alert">{t('end.keepFailed', { name })}</p>}
+        <h3 className="code-decision-tray__question">{title}</h3>
+        {body}
       </div>
     </DecisionTray> : <p className="factory-ask__line">{line}</p>}
   </article>;

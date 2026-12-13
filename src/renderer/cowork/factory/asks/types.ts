@@ -1,10 +1,10 @@
 import type { LaunchAnswer } from '../../../../shared/factory-launch';
 import {
   ENGINE_PERMISSION_MODES, EVENT_SOURCES, FIRST_AGENTS, FLOW_AGENTS, LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, START_HARNESSES, harnessOffers,
-  type EnginePermissionMode, type HarnessEffort,
-  type FactoryEventSource, type FlowAgent, type ProposalLaunchMode, type StartHarness,
+  type AnswerRefusal, type EnginePermissionMode, type HarnessEffort,
+  type FactoryEventSource, type FlowAgent, type ProposalLaunchMode, type StandardKind, type StartHarness,
 } from '../../../../shared/factory-contract';
-import type { SendTypeOutcome } from '../../../../shared/factory-send-queue';
+import type { SendReturnCause, SendTypeOutcome } from '../../../../shared/factory-send-queue';
 import type { StartLineHeads } from '../../../../shared/factory-start-line';
 import { HARNESSES } from '../health/coverage';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
@@ -16,7 +16,11 @@ export type AskState = 'open' | 'answered' | 'answered_in_tab' | 'withdrawn' | '
 /** Mirrored in cowork-server's cowork/factory/ask_records.py as
  * TerminalReason. Why an open ask still needs the agent's Terminal.
  * `still_asks`: Claude Code ignored an Inbox allow and still asks in its own
- * Terminal. */
+ * Terminal, or asks there whatever the hook answers: an MCP tool whose
+ * PermissionRequest carries an empty `permission_suggestions` list reads as
+ * a requiresUserInteraction tool, whose hook allow Claude Code ignores, so
+ * its ask opens for the Terminal alone (cowork-server's
+ * cowork/factory/claude_permission_asks.py). */
 export const ASK_TERMINAL_REASONS = ['still_asks'] as const;
 export type AskTerminalReason = typeof ASK_TERMINAL_REASONS[number];
 /** Why the sidecar reopened a next-agent ask, for the reasons its card
@@ -25,7 +29,7 @@ export type AskTerminalReason = typeof ASK_TERMINAL_REASONS[number];
  * "Codex · MindsHub" go whose Code Project's permission mode changed after
  * the ask showed it. The sidecar sends the reason as free text and reopens
  * an ask for other reasons too, which the card doesn't name. */
-export const ASK_REOPEN_REASONS = [...LAUNCH_FAILED_REASONS, 'permission_changed'] as const;
+export const ASK_REOPEN_REASONS = [...LAUNCH_FAILED_REASONS, 'permission_changed', 'mindshub_cost_records_pending'] as const;
 export type AskReopenReason = typeof ASK_REOPEN_REASONS[number];
 
 /** Mirrored in cowork-server's cowork/factory/ask_records.py as
@@ -71,10 +75,19 @@ export interface RuleItem {
   decision?: 'save' | 'edit' | 'drop' | null;
 }
 
-/** The bounded card body from the sidecar. See the change reads the complete diff for this version. */
-export interface MemoryChange {
-  slot: RuleItem['slot'];
-  scope: 'global' | 'project' | 'managed';
+/** Where the changed file sits: a memory tier, or the user's standards in
+    Cowork's home. Mirrors MemoryChangeScope in cowork-server's
+    cowork/factory/ask_records.py. */
+export type MemoryChangeScope = MemoryChange['scope'];
+
+/** The bounded card body from the sidecar. See the change reads the complete diff for this version.
+    A standard changes only in the standards scope, and a memory slot only in a memory tier. */
+export type MemoryChange = MemoryChangeFields & (
+  | { slot: RuleItem['slot']; scope: 'global' | 'project' | 'managed' }
+  | { slot: StandardKind; scope: 'standards' }
+);
+
+interface MemoryChangeFields {
   external_version_id: string;
   diff: string;
   initial_snapshot: boolean;
@@ -111,6 +124,9 @@ export interface FactoryAsk {
    * lets the user switch. null for any other ask, and where the sidecar
    * couldn't read the Project's mode. */
   permission?: AskPermission | null;
+  /** Whether the project's hosted Claude settings skip Inbox asks. An unreadable
+   * setting is absent or null, so Auto needs an explicit false to proceed. */
+  claude_mindshub_skips_asks?: boolean | null;
   /** A next-agent ask's folder: where its agent would work first on Claude
    * Code, whose Claude settings apply to it, whatever harness the proposal
    * names. null for any other ask, and where the sidecar can't name the
@@ -162,9 +178,10 @@ export interface FactoryAsk {
   /** The sidecar refused an answer to this open ask as moved_on: the agent's
       own view answered first. The store keeps the mark until the ask closes. */
   movedOn?: boolean;
-  /** The input the user added to an approved Claude Code plan, when desktop
-      main neither typed nor queued it into the agent's Terminal. The store
-      keeps it, so every copy of the card says so and shows the words. */
+  /** The input the user added to Approve plan on a Claude Code plan, when
+      it never reached the agent's Terminal, for any UntypedNoteOutcome.
+      Every view of the window reads it from one store (untypedNotes.ts), so
+      every copy of the card says so and shows the words. */
   untypedNote?: UntypedNote;
   disconnected?: boolean;
   /** Restore starts another stream epoch, which may reuse opening sequences. */
@@ -334,7 +351,7 @@ export function parseAskProposal(value: unknown): AskProposal | null {
 export function agentProposal(ask: FactoryAsk): AgentProposal | null {
   const proposal = ask.proposal;
   if (ask.kind !== 'next_agent' || !proposal || proposal.flow_agent === 'coordinator') return null;
-  const claude = proposal.harness === 'claude_code' && proposal.launch_mode === 'own_login';
+  const claude = proposal.harness === 'claude_code' && proposal.launch_mode !== null;
   const codex = (proposal.harness === 'codex_engine' || proposal.harness === 'codex_tab') && proposal.launch_mode === null;
   if (!claude && !codex) return null;
   if (ask.handoff) return ask.handoff.kind === 'next' && proposal.start_line.trim() ? { proposal, startable: true } : null;
@@ -395,8 +412,9 @@ export function isPageQuestion(ask: FactoryAsk): boolean {
 }
 
 /** A Claude Code agent's own plan, its ExitPlanMode, which its hook opened.
- * Cowork's own plan asks carry a hand-off. Mirrors _hook_plan in
- * cowork-server's cowork/factory/ask_answers.py. */
+ * Cowork's own plan asks carry a hand-off. Mirrors _plan_opening, and
+ * _hook_plan on the stored row, in cowork-server's
+ * cowork/factory/ask_answers.py. */
 export function isHookPlan(ask: FactoryAsk): boolean {
   return ask.kind === 'plan_review' && ask.harness === 'claude_code' && !ask.handoff;
 }
@@ -451,11 +469,24 @@ export interface PlanAnswer {
   note?: string;
 }
 
-/** The input of an approved plan that desktop main neither typed nor queued:
-    the words, and its refusal or failure (SendTypeOutcome). */
+/** Why Cowork didn't type the input added to Approve plan. `refused` and
+    `failed` are desktop main's answer to the type, which typed and queued
+    nothing (SendTypeOutcome). `returned` is input the tab's queue gave back
+    unsent, with the queue's SendReturnCause. `answer_refused` is an Approve
+    plan the sidecar refused because the agent no longer waits on the card
+    (AnswerRefusal), and `answer_failed` one that failed in any other way, so
+    Cowork typed nothing, though the sidecar may have taken the approval. */
+export type UntypedNoteOutcome =
+  | Extract<SendTypeOutcome, { kind: 'refused' | 'failed' }>
+  | { readonly kind: 'returned'; readonly cause: SendReturnCause }
+  | { readonly kind: 'answer_refused'; readonly refusal: AnswerRefusal }
+  | { readonly kind: 'answer_failed' };
+
+/** The input added to Approve plan that never reached the agent's
+    Terminal: the words, and why. */
 export interface UntypedNote {
   note: string;
-  outcome: Extract<SendTypeOutcome, { kind: 'refused' | 'failed' }>;
+  outcome: UntypedNoteOutcome;
 }
 
 /** An Anton ask's More time: the sidecar moves the ask's deadline, and

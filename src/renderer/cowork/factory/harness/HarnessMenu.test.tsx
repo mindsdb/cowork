@@ -13,13 +13,13 @@ vi.mock('../../../platform/host', async importOriginal => {
 
 const entries = [
   ['claudeOwn', 'Claude · your sign-in', 'you pay, on your plan', 'Runs your own Claude Code in a terminal, on your own sign-in.'],
-  ['claudeMindsHub', 'Claude · MindsHub', 'billed to your organization', 'Runs your own Claude Code in a terminal, through MindsHub.'],
+  ['claudeMindsHub', 'Claude · MindsHub', 'your MindsHub credits', 'Runs your own Claude Code in a terminal, through MindsHub.'],
   ['codexMindsHub', 'Codex · MindsHub', 'your MindsHub credits', "Built on OpenAI's open-source Codex. Uses MindsHub models and your MindsHub credits. Nothing to install."],
   ['codexOwn', 'Codex · your sign-in', 'your ChatGPT plan or key', 'Runs your own Codex CLI in a terminal, on your ChatGPT plan or OpenAI key.'],
   ['anton', 'Anton', 'MindsHub, or your provider key', 'Runs on MindsHub, or on a provider key you set in Settings.'],
 ] as const;
 const allPaths: HarnessAvailability = {
-  paths: entries.map(([path]) => path), terminalTabs: true, claudeGrant: 'enabled',
+  paths: entries.map(([path]) => path), terminalTabs: true,
 };
 const installed: FactoryCliVersions = {
   claude: { kind: 'version', version: '2.1.322' }, codex: { kind: 'version', version: '0.173.0' },
@@ -62,26 +62,7 @@ it('orders every shipped path and gives each its payer, help, and own launch cho
   }
 });
 
-it('keeps the organization-restricted path visible, explains it, and refuses selection', async () => {
-  cliVersions.mockResolvedValueOnce(missing);
-  const onChange = renderMenu({ ...allPaths, claudeGrant: 'wrong_org' }, null);
-  const menu = await openMenu();
-  const row = within(menu).getByRole('menuitemradio', { name: /^Claude · MindsHub/ });
-  const personal = within(menu).getByRole('menuitemradio', { name: 'Claude · your sign-in' });
-  await waitFor(() => expect(personal).toHaveAttribute('title', claudeTooltip));
-  expect(row).not.toHaveAttribute('title');
-  expect(row).not.toHaveAccessibleDescription(expect.stringContaining(claudeTooltip));
-  expect(row).toHaveTextContent('Claude on MindsHub works only in an organization that has it. Switch to that organization to use it.');
-  expect(row).toHaveAttribute('aria-disabled', 'true');
-  await userEvent.click(row);
-  expect(onChange).not.toHaveBeenCalled();
-  await userEvent.click(personal);
-  expect(onChange).toHaveBeenCalledExactlyOnceWith('claudeOwn');
-});
-
 it.each([
-  { name: 'no managed-Claude grant', availability: { ...allPaths, claudeGrant: 'hidden' },
-    labels: ['Claude', 'Codex · MindsHub', 'Codex · your sign-in', 'Anton'] },
   { name: 'engine and personal Claude shipped', availability: { ...allPaths, paths: ['claudeOwn', 'codexMindsHub'] },
     labels: ['Claude', 'Codex'] },
   { name: 'terminal tabs unsupported', availability: { ...allPaths, terminalTabs: false },
@@ -191,4 +172,6 @@ it('maps each Start path to its harness and back, and reads no harness as Claude
   expect((['claudeOwn', 'codexMindsHub', 'codexOwn'] as const).map(pathHarness)).toEqual(['claude_code', 'codex_engine', 'codex_tab']);
   for (const harness of START_HARNESSES) expect(pathHarness(startPath(harness))).toBe(harness);
   expect(startPath()).toBe('claudeOwn');
+  expect(startPath('claude_code', 'mindshub')).toBe('claudeMindsHub');
+  expect(pathHarness('claudeMindsHub')).toBe('claude_code');
 });

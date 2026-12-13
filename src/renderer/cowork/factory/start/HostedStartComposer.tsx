@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { factoryLaunch } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
 import type { FactoryStartPick, FlowAgent, HostedHarness, MemoryLevel } from '../../../../shared/factory-contract';
@@ -14,11 +14,11 @@ import { isOlderVersion } from '../../../../shared/factory-cli';
 import { codingApi, projectResources, type RepositoryResource } from '../../code/api';
 import { ComposerFrame } from '../../components/chat/ComposerFrame';
 import Button from '../../components/ui/Button';
-import { launchGate, LaunchChecks, LaunchRefusalNote, RefusalCard, type LaunchGate } from '../launch/LaunchChecks';
+import { launchGate, LaunchChecks, LaunchRefusalNote, RefusalCard, RefusalRegistryContext, refusalFailsStart, type LaunchGate, type RefusalAction, type RefusalRegistry } from '../launch/LaunchChecks';
 import { useOpenFactoryProjectSettings } from '../projectSettings/FactoryProjectSettings';
 import { useFactoryMemorySample } from '../useFactoryMemorySample';
 import { StartPicks, supportedStartPick, type StartCatalog } from './StartPicks';
-import { StartRequestError } from './startRequest';
+import { MindsHubCostRecordsPending, StartRequestError, StartSignInRequired } from './startRequest';
 import type { SpawnChecks } from './spawnChecks';
 import './start-box.css';
 
@@ -134,6 +134,8 @@ export function useLaunchOutcome(onStarted: (agent: FactoryAgentInfo) => void) {
 /* What starts an agent from a click: the checks before it, the project's
    repositories, and the click's own run, held off while one runs. A Codex
    engine start runs no checks, and a Codex tab's checks look for `codex`. */
+type RecoveredRefusal = HeldSetup | SpawnChecks | { code: 'go_refused'; go: 'mindshub_cost_records_pending' };
+
 interface HostedStartOptions extends Pick<StartCatalog, 'modelMeta'> {
   projectId: string | null;
   /* The agent the card starts, which some checks depend on. */
@@ -168,8 +170,8 @@ interface HostedStartOptions extends Pick<StartCatalog, 'modelMeta'> {
   failureMessage: string;
   /* A refusal of a launch this surface didn't run, shown until a click
      replaces it: a setup refusal the caller recovered, or the checks a Codex
-     tab's spawn refused after an earlier go of the ask (spawnChecks.ts). */
-  heldRefusal?: HeldSetup | SpawnChecks | null;
+     tab's spawn refused after an earlier go of the ask, or a hosted cost hold. */
+  heldRefusal?: RecoveredRefusal | null;
   /* Called when Retry reads the checks again, so the caller drops the spawn
      checks it passes as `heldRefusal`. */
   onReread?: () => void;
@@ -216,12 +218,13 @@ export interface HostedStart {
   waitingForCatalog: boolean;
   /* True from the click until its run ends, before `busy` renders. */
   inFlight: () => boolean;
-  submit: (action?: SetupAction) => Promise<void>;
+  submit: (action?: SetupAction, retry?: boolean) => Promise<void>;
   reread: () => void;
 }
 
 export function useHostedStart({ projectId, flowAgent, repositories, includeCopy = true, pick, modelMeta, savedPick, ready, startOff, startable = true, startLine, agentFolder = null,
   failureMessage, heldRefusal, onReread, settingsFixed = false, onPendingConfirmed, onStart }: HostedStartOptions): HostedStart {
+  const { t } = useTranslation('factory');
   const supported = factoryLaunch.supportsHostedClaude();
   const engineSupported = factoryLaunch.supportsEngine?.() === true;
   const engine = pick.harness === 'codex_engine';
@@ -252,7 +255,9 @@ export function useHostedStart({ projectId, flowAgent, repositories, includeCopy
   const [launchRefusal, setRefusal] = useState<LaunchRefusal | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const lastRefusal = launchRefusal ?? (busy ? null : heldRefusal ?? null);
+  const hostedFailure = launchRefusal?.code === 'mindshub_unavailable'
+    || (launchRefusal?.code === 'go_refused' && launchRefusal.go === 'mindshub_cost_records_pending');
+  const lastRefusal = (hostedFailure && shownPick.launch_mode !== 'mindshub' ? null : launchRefusal) ?? (busy ? null : heldRefusal ?? null);
   const refusal = settingsFixed && lastRefusal?.code === 'launch_failed' && lastRefusal.reason === 'config_unreadable' ? null : lastRefusal;
   /* The checks a Codex tab's spawn refused after the go, this surface's own
      launch's or an earlier go's of the ask. The read before the go never
@@ -288,17 +293,24 @@ export function useHostedStart({ projectId, flowAgent, repositories, includeCopy
   const gate = shownChecks ? launchGate(shownChecks) : 'waiting';
   const canLaunch = !busy && !incompatibleApproval && !waitingForCatalog && (engine ? engineSupported : supported) && repoCheck === 'ready' && (gate === 'clear' || gate === 'warned');
   const validLine = startLine === undefined || validHandoffStartLine(startLine, pick.harness ?? 'claude_code');
-  const canStart = ready && canLaunch && !startOff && validLine;
-  async function submit(action?: SetupAction) {
+  const startReady = ready && canLaunch && !startOff && validLine;
+  const hostedRefused = shownPick.launch_mode === 'mindshub' && (refusal?.code === 'mindshub_unavailable'
+    || (refusal?.code === 'go_refused' && refusal.go === 'mindshub_cost_records_pending'));
+  const canStart = startReady && !hostedRefused;
+  async function submit(action?: SetupAction, retry = false) {
     const signal = lifetime.current?.signal;
     const recoveringSetup = !!action && canLaunch && refusal?.code === 'setup_failed';
-    if (!signal || signal.aborted || inFlight.current || (!canStart && !recoveringSetup)
+    if (!signal || signal.aborted || inFlight.current || (!canStart && !recoveringSetup && !(retry && startReady && hostedRefused))
       || (!action && refusal?.code === 'setup_failed')) return;
     inFlight.current = true;
     setBusy(true);
     setError('');
     setRefusal(null);
     try {
+      if (shownPick.launch_mode === 'mindshub' && !factoryLaunch.mindshubNotices) {
+        setRefusal({ code: 'mindshub_unavailable', reason: t('mindsHubLaunch.updateDesktop') });
+        return;
+      }
       const warnings = checks?.filter(check => check.level === 'warning') ?? [];
       const shownChecks: ShownChecks = { ...(warnings.length > 0 && { acknowledgedWarnings: warnings }), ...(checkContext && { checkContext }) };
       const shownCheckouts = checkouts ?? NO_CHECKOUTS;
@@ -310,7 +322,10 @@ export function useHostedStart({ projectId, flowAgent, repositories, includeCopy
         if (result.refusal.code === 'checks') setHostedChecks(hosted, result.refusal.checks, shownCheckouts, checkContext);
       }
     } catch (cause) {
-      if (!signal.aborted) setError(cause instanceof StartRequestError ? cause.message : failureMessage);
+      if (signal.aborted) return;
+      if (cause instanceof MindsHubCostRecordsPending) setRefusal({ code: 'go_refused', go: 'mindshub_cost_records_pending' });
+      else if (cause instanceof StartSignInRequired && shownPick.launch_mode === 'mindshub') setRefusal({ code: 'mindshub_unavailable', reason: cause.message });
+      else setError(cause instanceof StartRequestError ? cause.message : failureMessage);
     } finally {
       inFlight.current = false;
       if (!signal.aborted) setBusy(false);
@@ -337,7 +352,7 @@ function CloneRepositoryNotice({ agent, projectId }: { agent: string; projectId:
 /* Why the start can't run, or why its last click started nothing. A
    hand-off's card names its agent in `handoffAgent`: a Codex engine hand-off
    shows none of the terminal tab's notes. */
-export function HostedStartNotes({ start, agent, handoffAgent }: { start: HostedStart; agent: string; handoffAgent?: string }) {
+export function HostedStartNotes({ start, agent, handoffAgent, onOwnSignIn }: { start: HostedStart; agent: string; handoffAgent?: string; onOwnSignIn?: () => void }) {
   const { t } = useTranslation('factory');
   const { projectId, supported, engine, repoCheck, checks, refusal, canLaunch, error, submit, reread, incompatibleApproval, waitingForCatalog, validLine } = start;
   const tabNotes = handoffAgent === undefined || !engine;
@@ -361,7 +376,8 @@ export function HostedStartNotes({ start, agent, handoffAgent }: { start: Hosted
         Retry is the Start click again. The spawn's checks show with the
         checks above. */}
     {refusal && refusal.code !== 'checks' && refusal.code !== 'spawn_checks' && <LaunchRefusalNote refusal={refusal} agent={agent} harness={start.shownPick.harness} projectId={projectId ?? undefined}
-      onRetry={canLaunch ? () => { void submit(refusal.code === 'setup_failed' ? 'retry' : undefined); } : undefined}
+      onRetry={canLaunch ? () => { void submit(refusal.code === 'setup_failed' ? 'retry' : undefined, true); } : undefined}
+      onOwnSignIn={onOwnSignIn}
       onStartAnyway={canLaunch ? () => { void submit('start_anyway'); } : undefined} />}
     {error && <p role="alert">{error}</p>}
   </>;
@@ -403,22 +419,60 @@ interface HostedStartProps extends StartCatalog {
   failureMessage: string;
   onNewDraft?: () => void;
   onPendingConfirmed?: (agent: FactoryAgentInfo) => void;
-  heldRefusal?: HeldSetup | SpawnChecks | null;
+  heldRefusal?: RecoveredRefusal | null;
   onReread?: () => void;
   settingsFixed?: boolean;
   onStart: (pick: FactoryStartPick, memory: MemoryLevel | null, signal: AbortSignal, action: SetupAction | undefined,
     shownChecks: ShownChecks, codexCheckouts?: readonly CodexCheckout[]) => Promise<LaunchResult>;
+  /* A hand-off's card in Details: the checks sit in the Before tab, and the
+     picks, each refusal's fix, Not now and Start in the action row at the
+     popup's foot. */
+  details?: StartDetails;
+}
+
+/* Whether Start can go now, for the row that shows the same Start as the
+   popup: off while a refusal holds it, and how many refusals show. `failed`:
+   a Start that ran failed, as when setup failed or the launch was refused
+   for good (refusalFailsStart); its row shows an error, and Details shows
+   the failure and its Retry. */
+export interface StartState {
+  canStart: boolean;
+  busy: boolean;
+  refused: number;
+  failed: boolean;
+}
+
+export interface StartDetails {
+  /* The Before tab shows; else `lead`, the Hand-off tab, shows. */
+  showChecks: boolean;
+  lead: ReactNode;
+  onState: (state: StartState) => void;
+}
+
+/* The refusals the Before tab shows, each with its fix or none. */
+function useRefusalRegistry(): [Map<string, RefusalAction | null>, RefusalRegistry] {
+  const [refusals, setRefusals] = useState<Map<string, RefusalAction | null>>(() => new Map());
+  const registry = useMemo<RefusalRegistry>(() => ({
+    set: (id, fix) => setRefusals(current => new Map(current).set(id, fix)),
+    remove: id => setRefusals(current => {
+      if (!current.has(id)) return current;
+      const next = new Map(current);
+      next.delete(id);
+      return next;
+    }),
+  }), []);
+  return [refusals, registry];
 }
 
 export function HostedStartComposer({ projectId, repositories, agentFolder = null, agent, flowAgent, pick, onPick, ready, startOff, startable, claudeOnly = false, freezeContext,
   freezePick, waitingForPrefill, savedPick, children, contextPills, summary, handoff, startLine, models, modelMeta, failureMessage, onStart, onNewDraft,
-  onPendingConfirmed, heldRefusal, onReread, settingsFixed }: HostedStartProps) {
+  onPendingConfirmed, heldRefusal, onReread, settingsFixed, details }: HostedStartProps) {
   const { t } = useTranslation('factory');
   const start = useHostedStart({
     projectId, flowAgent, repositories, agentFolder, pick, modelMeta, savedPick, ready, startOff, startable, startLine: handoff?.startLine ?? startLine, failureMessage, heldRefusal,
     onReread, settingsFixed, onPendingConfirmed, onStart,
   });
-  const { supported, engineSupported, busy, gate, canStart, refusal, submit } = start;
+  const { supported, engineSupported, busy, gate, canStart, refusal, error, submit } = start;
   const startButton = (
     <Button type="button" className="factory-start__go" data-factory-start="" aria-keyshortcuts="Meta+Enter" variant="primary" size="sm" disabled={!canStart || refusal?.code === 'setup_failed'}
       onClick={() => { void submit(); }}>
@@ -426,13 +480,48 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
       <kbd aria-hidden="true" className="ml-1 text-xs opacity-75">⌘↵</kbd>
     </Button>
   );
+  const [refusals, registry] = useRefusalRegistry();
+  const startNow = canStart && refusal?.code !== 'setup_failed';
+  const reportState = useEffectEvent((state: StartState) => details?.onState(state));
+  const refused = refusals.size;
+  const failed = Boolean(error) || (refusal !== null && refusalFailsStart(refusal));
+  useEffect(() => { reportState({ canStart: startNow, busy, refused, failed }); }, [startNow, busy, refused, failed]);
   // ⌘↵ from any control in the box starts the work; the box only catches the key as it bubbles.
-  return <div role="presentation" className="flex flex-col gap-3" onKeyDown={event => {
+  const startKey = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Enter' && event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey
       && !event.nativeEvent.isComposing && !event.defaultPrevented) {
       event.preventDefault(); event.stopPropagation(); void submit();
     }
-  }}>
+  };
+  const startNotes = <HostedStartNotes start={start} agent={agent} handoffAgent={handoff?.flowAgent}
+    onOwnSignIn={!busy && !freezePick && start.shownPick.launch_mode === 'mindshub' ? () => {
+      start.reread();
+      onPick({ ...start.shownPick, launch_mode: 'own_login' });
+    } : undefined} />;
+  if (details) return <RefusalRegistryContext value={registry}>
+    <div role="presentation" className="factory-ask-details__start" onKeyDown={startKey}>
+      <div className="factory-ask-details__panel" hidden={details.showChecks}>{details.lead}</div>
+      <div className="factory-ask-details__panel factory-ask-details__checks" hidden={!details.showChecks}>
+        {children && <fieldset className="m-0 min-w-0 border-0 p-0" disabled={busy || freezeContext}>{children}</fieldset>}
+        {summary}
+        {startNotes}
+      </div>
+      <div className="factory-ask-details__actions">
+        <div className="factory-start__agent-picks factory-start__pick-group">
+          {handoff && <span className="factory-start__runs-on">{t('handoff.runsOn', { agent })}</span>}
+          <StartPicks agent={agent} pick={start.shownPick} onChange={onPick} supported={supported} engineSupported={!claudeOnly && engineSupported}
+            codexTab={!claudeOnly} disabled={busy || Boolean(freezePick)} waitingForPrefill={waitingForPrefill} flexibleUltracode={start.flexibleUltracode}
+            models={models} modelMeta={modelMeta} />
+        </div>
+        <span className="factory-start__spacer" aria-hidden="true" />
+        {[...refusals].flatMap(([id, fix]) => fix ? [<Button key={id} type="button" size="sm" className="factory-ask-details__fix" onClick={fix.onClick}>{fix.label}</Button>] : [])}
+        {handoff?.onNotNow && <Button type="button" size="sm" variant="subtle" className="factory-start__not-now" disabled={busy || !handoff.canDefer}
+          onClick={handoff.onNotNow}>{t('handoff.notNow')}</Button>}
+        {startButton}
+      </div>
+    </div>
+  </RefusalRegistryContext>;
+  return <RefusalRegistryContext value={null}><div role="presentation" className="flex flex-col gap-3" onKeyDown={startKey}>
     <ComposerFrame className="factory-start__frame p-3">
       {children && <fieldset className="m-0 min-w-0 border-0 p-0" disabled={busy || freezeContext}>{children}</fieldset>}
       {/* One row with Start at its right end: the context picks, then the agent's picks. In the
@@ -456,11 +545,11 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
     </ComposerFrame>
     {handoff && <p className="factory-launch-checks__heading">{t('launch.before', { agent })}</p>}
     {summary}
-    <HostedStartNotes start={start} agent={agent} handoffAgent={handoff?.flowAgent} />
+    {startNotes}
     {handoff?.onNotNow && <div className="flex justify-end">
       <Button type="button" size="sm" className="factory-start__not-now" disabled={busy || !handoff.canDefer} onClick={handoff.onNotNow}>{t('handoff.notNow')}</Button>
     </div>}
     {onNewDraft && <div><Button type="button" variant="subtle" size="sm" disabled={busy}
       onClick={() => { if (!start.inFlight()) onNewDraft(); }}>{t('startBox.newDraft')}</Button></div>}
-  </div>;
+  </div></RefusalRegistryContext>;
 }
