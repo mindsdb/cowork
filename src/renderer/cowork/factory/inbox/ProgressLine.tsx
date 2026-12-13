@@ -1,9 +1,11 @@
 /*
  * A work item's progress on its Inbox row: one bar segment per agent of its
  * kind of work, then the current agent and its step, with Build's parts
- * count. The side bar's groups and Work items draw the same line; the side
- * bar wraps a long step onto a second line, and Work items cuts it short.
+ * count. The side bar's groups and Work items draw the same line. A side bar
+ * row that waits on the user passes what it waits for, which takes the
+ * step's place; the step then moves into the bar's tooltip.
  */
+import type { ReactNode } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import './progress.css';
 import { barLabel, progressLabel, type Translate } from './inboxLabels';
@@ -14,16 +16,31 @@ export function showsProgress(t: Translate, entry: InboxEntry): boolean {
   return entry.progress.segments.length > 0 || progressLabel(t, entry) !== null;
 }
 
-export function ProgressLine({ entry, wrap = false }: { entry: InboxEntry; wrap?: boolean }) {
+/** What a row waits for, shown in the step's place: its words, and their plain text for the tooltip. */
+export interface WaitLine {
+  content: ReactNode;
+  text: string;
+}
+
+export function ProgressLine({ entry, wait }: { entry: InboxEntry; wait?: WaitLine | null }) {
   const { t } = useTranslation('factoryInbox');
-  if (!showsProgress(t, entry)) return null;
+  if (!showsProgress(t, entry) && !wait) return null;
   const { segments } = entry.progress;
   const label = progressLabel(t, entry);
-  const bar = segments.length > 0 ? barLabel(t, segments) : null;
-  return <span className="factory-progress" data-progress-line="" data-wrap={wrap ? '' : undefined}>
-    {bar && <span className="factory-progress-bar" role="img" aria-label={bar} title={bar}>
+  const states = segments.length > 0 ? barLabel(t, segments) : null;
+  /* With the wait line in the step's place, the bar names the agent and step on hover, and says it to a screen reader. */
+  const bar = states && wait && label ? t('progress.barWithStep', { step: label, states }) : states;
+  /* With no bar to hover, as on a work item with no kind, the wait line's tooltip names the step before what the row
+     waits for, and a screen reader hears the same words in place of the line. */
+  const stepWithWait = wait && label && !states ? t('progress.barWithStep', { step: label, states: wait.text }) : null;
+  return <span className="factory-progress" data-progress-line="">
+    {bar && <span className="factory-progress-bar" role="img" aria-label={bar} title={wait && label ? label : bar}>
       {segments.map(segment => <i key={segment.agent} data-state={segment.state} />)}
     </span>}
-    {label && <span className="factory-progress-label" title={label}>{label}</span>}
+    {stepWithWait && <span className="sr-only">{stepWithWait}</span>}
+    {wait
+      ? <span className="factory-progress-wait" data-wait-line="" title={stepWithWait ?? wait.text}
+        aria-hidden={stepWithWait ? true : undefined}>{wait.content}</span>
+      : label && <span className="factory-progress-label" title={label}>{label}</span>}
   </span>;
 }

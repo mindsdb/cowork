@@ -98,6 +98,7 @@
     "due": "Vence {date}",
     "dueToday": "Hoy",
     "waitingInTerminal": "esperando en su terminal {time}",
+    "inTerminal": "Esperando en su terminal",
     "pr": "PR #{number}",
     "prs": "{count} PR",
     "prsLabel": "{count, plural, one {PR {numbers}} other {PR {numbers}}}"
@@ -296,7 +297,8 @@
       "running": "{agent} en ejecución",
       "idle": "{agent} inactivo",
       "next": "{agent} a continuación"
-    }
+    },
+    "barWithStep": "{step}. {states}"
   },
   "rules": {
     "count": "{count, plural, one {# regla por revisar} other {# reglas por revisar}}",

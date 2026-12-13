@@ -509,7 +509,7 @@ The read runs inside desktop main through a small Node addon, `notification-sett
 
 ### Factory contract checks
 
-A PR into `factory-m0` runs [Cowork's paired Factory contract](src/shared/factory-contract.test.ts) against the PR's head and the other repository's `factory-m0`. To reproduce the check from a Cowork checkout, install its Node 22 dependencies with `npm ci --ignore-scripts`, run `uv sync --locked` in the server checkout with Python 3.12, then run `FACTORY_SIDECAR_CHECKOUT=/absolute/path/to/cowork-server npm test -- src/shared/factory-contract.test.ts` from Cowork.
+A PR into `factory-m0` runs [Cowork's paired Factory contract](src/shared/factory-contract.test.ts) against the PR's head and the other repository's branch of the same name, or its `factory-m0` when it has none. Open both PRs of a paired API change from one branch name, so each checks against the other. To reproduce the check from a Cowork checkout, install its Node 22 dependencies with `npm ci --ignore-scripts`, run `uv sync --locked` in the server checkout with Python 3.12, then run `FACTORY_SIDECAR_CHECKOUT=/absolute/path/to/cowork-server npm test -- src/shared/factory-contract.test.ts` from Cowork.
 
 ### Loopback authentication
 

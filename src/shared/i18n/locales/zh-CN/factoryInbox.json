@@ -98,6 +98,7 @@
     "due": "截止 {date}",
     "dueToday": "今天",
     "waitingInTerminal": "已在终端中等待 {time}",
+    "inTerminal": "正在终端中等待",
     "pr": "PR #{number}",
     "prs": "{count} 个 PR",
     "prsLabel": "{count, plural, other {PR {numbers}}}"
@@ -296,7 +297,8 @@
       "running": "{agent}：运行中",
       "idle": "{agent}：空闲",
       "next": "{agent}：下一个"
-    }
+    },
+    "barWithStep": "{step}。{states}"
   },
   "rules": {
     "count": "{count, plural, other {#}} 条规则待审核",

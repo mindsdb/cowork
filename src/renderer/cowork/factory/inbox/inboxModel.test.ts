@@ -3,7 +3,7 @@ import { sharedTranslator } from '../../../lib/i18n';
 import { agentsList } from '../agents/agentsModel';
 import { MalformedBody } from '../health/parseHelpers';
 import { agent, ask, fourGroups, minutesAgo, NOW, snapshot, trustAndPermission, workItem, workItemUuid } from './inboxFixtures';
-import { sideBarTime, stateLabel } from './inboxLabels';
+import { sideBarTime, sideBarTimePart, stateLabel } from './inboxLabels';
 import {
   agentPageAsks, buildEntries, countUpdates, parseInboxSnapshot, sideBarGroups, terminalPrompts, type InboxEntry, type WorkItemsTab,
 } from './inboxModel';
@@ -98,6 +98,20 @@ describe('the side bar groups', () => {
     ]);
     expect(needsYou.map(entry => sideBarTime(inbox, entry, NOW, 'en'))).toEqual(['waiting in its terminal 5 min', 'waiting 2 min']);
     expect(needsYou.map(entry => stateLabel(inbox, entry, NOW, 'en'))).toEqual(['Needs you · 5 min', 'Needs you · 2 min']);
+    /* The side bar's part draws a wait in a terminal and a wait on an ask alike; the row's line says where. */
+    expect(needsYou.map(entry => sideBarTimePart(inbox, entry, NOW, 'en'))).toEqual([
+      { kind: 'waiting', value: '5 min' }, { kind: 'waiting', value: '2 min' },
+    ]);
+  });
+
+  it("gives each side bar group its time part, and a to-do, which no part's kind fits, its words", () => {
+    const groups = sideBarGroups(buildEntries(fourGroups()));
+    const [needs, running, idle, todo] = [groups.needs_you[0], groups.in_progress[0], groups.idle[0], groups.todos[0]];
+    expect(sideBarTimePart(inbox, needs, NOW, 'en')).toMatchObject({ kind: 'waiting' });
+    expect(sideBarTimePart(inbox, running, NOW, 'en')).toMatchObject({ kind: 'running' });
+    expect(sideBarTimePart(inbox, idle, NOW, 'en')).toMatchObject({ kind: 'idle' });
+    expect(sideBarTimePart(inbox, todo, NOW, 'en')).toEqual({ words: expect.stringMatching(/^added /) });
+    expect(sideBarTimePart(inbox, { ...running, standing: 'done' }, NOW, 'en')).toBeNull();
   });
 
   it('keeps a work item under Needs you while another of its agents works, and moves it on once the wait ends', () => {

@@ -98,6 +98,7 @@
     "due": "Fällig {date}",
     "dueToday": "Heute",
     "waitingInTerminal": "wartet seit {time} im Terminal",
+    "inTerminal": "Wartet im Terminal",
     "pr": "PR #{number}",
     "prs": "{count} PRs",
     "prsLabel": "{count, plural, one {PR {numbers}} other {PRs {numbers}}}"
@@ -296,7 +297,8 @@
       "running": "{agent} läuft",
       "idle": "{agent} inaktiv",
       "next": "{agent} als Nächstes"
-    }
+    },
+    "barWithStep": "{step}. {states}"
   },
   "rules": {
     "count": "{count, plural, one {# Regel zu prüfen} other {# Regeln zu prüfen}}",

@@ -98,6 +98,7 @@
     "due": "期限: {date}",
     "dueToday": "今日",
     "waitingInTerminal": "ターミナルで{time}待機中",
+    "inTerminal": "ターミナルで待機中",
     "pr": "PR #{number}",
     "prs": "PR {count} 件",
     "prsLabel": "{count, plural, other {PR {numbers}}}"
@@ -296,7 +297,8 @@
       "running": "{agent}: 実行中",
       "idle": "{agent}: 待機中",
       "next": "{agent}: 次"
-    }
+    },
+    "barWithStep": "{step}。{states}"
   },
   "rules": {
     "count": "確認するルール {count, plural, other {#}} 件",
