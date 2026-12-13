@@ -6,6 +6,7 @@ import { FactoryInboxMain, InboxSnapshotProvider, WorkItemOpenerProvider } from 
 import type { FactoryInbox, InboxView } from '../inbox/useFactoryInbox';
 import { FactoryAgentsView } from '../agents/FactoryAgentsView';
 import { FactoryAgentTab } from '../agent/FactoryAgentTab';
+import { CoordinatorPage } from '../coordinator/CoordinatorPage';
 import { FactoryLibraryWindow } from '../library/FactoryLibrary';
 import { FactoryLibraryTab } from '../library/FactoryLibraryTab';
 import type { OpenLibraryTab } from '../library/LibraryPage';
@@ -22,7 +23,6 @@ export function inboxViewFor(route: WorkspaceRoute | undefined, list: InboxView,
   if (route?.kind === 'workItem' && route.id) {
     return { kind: 'item', id: route.id, notification: current && (target?.kind === 'agent' || target?.kind === 'work-item') ? target : undefined };
   }
-  if (current && target?.kind === 'coordinator') return { kind: 'coordinator', notification: target };
   return { kind: 'list', tab: route?.listTab ?? (list.kind === 'list' ? list.tab : 'open'), notification: target?.kind === 'inbox' ? target : undefined };
 }
 
@@ -45,7 +45,6 @@ interface Props {
   projectName: (id: string) => string | undefined;
   startProps: StartProps;
   onOpenMemories: () => void;
-  onOpenCoordinator?: (sessionId: string) => void;
   canOpenCoordinator?: (projectId: string) => boolean;
   onOutcome: (route: WorkspaceRoute, outcome: Outcome, title?: string, workItem?: ViewWorkItem) => void;
   receipt?: ComponentProps<typeof FactoryAgentTab>['receipt'];
@@ -53,7 +52,7 @@ interface Props {
 
 /** The view a pane shows for one step of its history. */
 export function FactoryViewContent({ route, context, inbox, keysActive, storeKey, serverOnline, requests, loadProjects,
-  models, modelMeta, projectName, startProps, onOpenMemories, onOpenCoordinator, canOpenCoordinator, onOutcome, receipt }: Props) {
+  models, modelMeta, projectName, startProps, onOpenMemories, canOpenCoordinator, onOutcome, receipt }: Props) {
   const { t } = useTranslation('factory');
   const { visible, back, open } = context;
   const isItem = route.kind === 'workItem';
@@ -70,6 +69,11 @@ export function FactoryViewContent({ route, context, inbox, keysActive, storeKey
   };
   const onAgent = (id: string, terminalOnly = false) => open({ kind: 'agent', id, ...(terminalOnly && { section: 'terminal' as const }) });
   const onItem = (id: string) => open({ kind: 'workItem', id });
+  /* A coordinator row's Open shows its project's coordinator page. */
+  const onCoordinator = (sessionId: string) => {
+    const row = load.snapshot?.sessions.find(agent => agent.session_id === sessionId);
+    if (row && canOpenCoordinator?.(row.project_id) !== false) open({ kind: 'coordinator', projectId: row.project_id });
+  };
   const onList = (projectId?: string) => open({ kind: 'library', ...(projectId && { projectId }) });
   const report = (result: Outcome, title?: string, workItem?: ViewWorkItem) => onOutcome(route, result, title, workItem);
   switch (route.kind) {
@@ -79,6 +83,7 @@ export function FactoryViewContent({ route, context, inbox, keysActive, storeKey
         showList: inbox.showList,
         showTab: tab => open({ kind: 'inbox', listTab: tab }) }}
         models={models} modelMeta={modelMeta} onStarted={startProps.onStarted} onOpenPage={onPage} navigationActive={context.active && keysActive}
+        onOpenAgent={(id, { terminal, otherPane }) => open({ kind: 'agent', id, ...(terminal && { section: 'terminal' as const }) }, { otherPane })}
         projectName={projectName} storeKey={storeKey} onOpenMemories={onOpenMemories}
         visible={visible && keysActive} connected={serverOnline && !load.stale && !load.failed} />
         {isItem && (itemOutcome === 'missing' || itemOutcome === 'error') && <div className="factory-workspace__view-actions">
@@ -88,7 +93,13 @@ export function FactoryViewContent({ route, context, inbox, keysActive, storeKey
       </>;
     case 'agents':
       return <FactoryAgentsView load={load} storeKey={storeKey} serverOnline={serverOnline} projectName={projectName} onOpenAgent={onAgent}
-        models={models} onOpenCoordinator={onOpenCoordinator} canOpenCoordinator={canOpenCoordinator} revealAgent={context.active && keysActive ? route.revealAgent : undefined} />;
+        models={models} onOpenCoordinator={onCoordinator} canOpenCoordinator={canOpenCoordinator} revealAgent={context.active && keysActive ? route.revealAgent : undefined}
+        harnessFilter={route.harnessFilter} />;
+    case 'coordinator':
+      return route.projectId && <CoordinatorPage route={route} projectId={route.projectId} projectName={projectName?.(route.projectId)}
+        storeKey={storeKey} serverOnline={serverOnline} inbox={{ ...inbox, showItem: onItem }} models={models} modelMeta={modelMeta}
+        onOpenPage={onPage} active={visible && keysActive} focused={context.active && keysActive} onBack={back} onOutcome={report}
+        onOpenHarness={harness => open({ kind: 'agents', harnessFilter: { harness } })} />;
     case 'agent':
       return route.id && <FactoryAgentTab sessionId={route.id} navigation={route} section={route.section} notification={route.notification} active={visible && keysActive} focused={context.active && keysActive}
         inbox={{ ...inbox, showItem: onItem }} receipt={receipt} models={models} modelMeta={modelMeta}

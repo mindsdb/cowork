@@ -106,6 +106,7 @@
     "savedToSkills": "Guardada en tus habilidades",
     "noPermission": "No tienes permiso para reemplazar esta habilidad compartida.",
     "verifyFailed": "No se pudo verificar el permiso para reemplazar esta habilidad compartida. Inténtalo de nuevo.",
+    "factoryBuiltin": "{name} es una habilidad integrada de Factory. Adáptala en Habilidades o guarda la tuya con otro nombre.",
     "sharingKept": "Se guardó sobre la habilidad existente. Quién puede usarla no cambió: configúralo en la página de la habilidad.",
     "saveFailed": "No se pudo guardar la habilidad.",
     "saved": "Guardada",
@@ -215,7 +216,9 @@
       "stoppedSharing": "Se dejó de compartir {name}.",
       "updateFailed": "No se pudo actualizar la habilidad.",
       "onForEveryone": "Se activó {name} para todos.",
-      "offForEveryone": "Se desactivó {name} para todos."
+      "offForEveryone": "Se desactivó {name} para todos.",
+      "reset": "Se restableció {name} a la integrada.",
+      "resetFailed": "No se pudo restablecer la habilidad."
     },
     "menu": {
       "disableEveryone": "Desactivar para todos",
@@ -224,7 +227,8 @@
       "edit": "Editar",
       "noEditPermission": "No tienes permiso para editar esta habilidad.",
       "uninstall": "Desinstalar",
-      "noUninstallPermission": "No tienes permiso para desinstalar esta habilidad."
+      "noUninstallPermission": "No tienes permiso para desinstalar esta habilidad.",
+      "noResetPermission": "No tienes permiso para restablecer esta habilidad."
     },
     "sharedAriaLabel": "Compartida: {name}",
     "moreActionsFor": "Más acciones para {name}",
@@ -248,6 +252,30 @@
     "disableEveryone": {
       "title": "¿Desactivar {name} para todos con quienes se comparte?",
       "message": "Anton no la usará en las tareas de nadie hasta que un editor la vuelva a activar."
+    },
+    "adapt": {
+      "button": "Adaptar",
+      "title": "Adaptar {name}",
+      "keepsName": "La tuya conserva el nombre {name}, así que todo agente que la cargue ejecuta la tuya.",
+      "thin": "Partir de la integrada (recibe sus actualizaciones)",
+      "thinHint": "La tuya sigue a la integrada y solo enumera tus cambios, así que las correcciones posteriores le siguen llegando.",
+      "copy": "Copia completa",
+      "copyHint": "La tuya contiene el texto completo. Cuando la integrada cambia, ves Actualización disponible y decides.",
+      "continue": "Continuar",
+      "formLabel": "Cómo empieza la tuya",
+      "editorThinHint": {
+        "before": "Escribe tus cambios debajo de la primera línea. Nombra un paso por su id, como ",
+        "after": "."
+      },
+      "editorCopyHint": "Este es el texto completo de la integrada. Cambia lo que necesites.",
+      "thinHeaderMissing": "La primera línea debe quedar como estaba, para que la tuya siga recibiendo las actualizaciones de la integrada. Restáurala para guardar.",
+      "thinNothingAfterHeader": "Escribe al menos un cambio debajo de la primera línea para guardar."
+    },
+    "reset": {
+      "action": "Restablecer la integrada",
+      "title": "¿Restablecer {name} a la integrada?",
+      "message": "Tus cambios en {name} se descartan y vuelve el texto de la integrada.",
+      "confirm": "Restablecer"
     }
   },
   "connections": {

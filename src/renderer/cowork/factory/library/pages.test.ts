@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { authFetch } from '../../api';
 import {
-  LibraryHttpError, listPages, listPagesWithTrash, moveToTrash, refusedFileState, restoreFile, restoreFromTrash,
+  LibraryHttpError, listPages, listPagesWithTrash, listWorkItemPages, moveToTrash, refusedFileState, restoreFile, restoreFromTrash,
   restoreVersion,
 } from './pages';
 
@@ -128,4 +128,14 @@ it('reads reminders, Trash and watcher status together for the Library list', as
     expect(params.has('include_trashed')).toBe(false);
     expect(params.has('include_reminded')).toBe(false);
   }
+});
+
+it("lists a work item's pages by its id, with no search words, and keeps only that work item's pages", async () => {
+  const mine = { page_id: 'mine', project_id: 'project-1', kind: 'findings', work_item_id: 'item-1' };
+  const other = { page_id: 'other', project_id: 'project-1', kind: 'findings', work_item_id: 'item-2' };
+  vi.mocked(authFetch).mockResolvedValue(Response.json({ pages: [mine, other] }));
+  await expect(listWorkItemPages('project-1', 'item-1', signal)).resolves.toEqual([mine]);
+  const [{ method, url }] = sent();
+  expect(method).toBe('GET');
+  expect(Object.fromEntries(new URL(url, 'http://x').searchParams)).toEqual({ project_id: 'project-1', work_item_id: 'item-1' });
 });

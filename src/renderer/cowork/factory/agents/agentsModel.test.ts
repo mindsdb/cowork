@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { agent, minutesAgo, NOW, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
+import { agent, ask, minutesAgo, NOW, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
 import { MalformedBody } from '../health/parseHelpers';
 import { AGENT_GROUPS, parseInboxSnapshot, type TodayTotals } from '../inbox/inboxModel';
 import {
-  AGENT_HARNESSES, agentsList, canDeleteRecords, countActiveAgents, totalsAreToday, workItemOptions, workItemTitles,
+  AGENT_HARNESSES, agentsList, agentsLoad, canDeleteRecords, countActiveAgents, openAsksBySession, totalsAreToday, viewCounts,
+  viewShowsCoordinators, VIEW_GROUPS, workItemOptions, workItemTitles,
 } from './agentsModel';
 
 const ALL = { work_item_id: null, harness: null };
@@ -220,5 +221,107 @@ describe('totalsAreToday', () => {
     const tomorrow = new Date(midnight);
     tomorrow.setDate(tomorrow.getDate() + 1);
     expect(totalsAreToday(totals(midnight), tomorrow.getTime() + 60_000)).toBe(false);
+  });
+});
+
+describe('the Open, Ended and All views', () => {
+  /* Two in Needs you, two Working, one Idle, one Stopped and nine Ended, as the ticket's first criterion counts them. */
+  const fifteen = [
+    agent('coord', null, { flow_agent: 'coordinator', group: 'working' }),
+    agent('n1', workItemUuid(1), { group: 'needs_you', state: 'needs_you' }),
+    agent('n2', workItemUuid(2), { group: 'needs_you', state: 'needs_you' }),
+    agent('w1', workItemUuid(1), { group: 'working', harness: 'codex_engine' }),
+    agent('w2', workItemUuid(2), { group: 'working', harness: 'codex_engine' }),
+    agent('i1', workItemUuid(1), { group: 'idle', state: 'idle' }),
+    agent('s1', workItemUuid(2), { group: 'stopped', state: 'stopped' }),
+    ...Array.from({ length: 9 }, (_, n) => agent('e' + n, workItemUuid(n % 2 + 1), { group: 'ended', state: 'done' })),
+  ];
+
+  it('counts each view by the rows it shows', () => {
+    expect(viewCounts(agentsList(fifteen, ALL))).toEqual({ open: 6, ended: 9, all: 15 });
+  });
+
+  it('counts only the rows the filters let through, so a pill never disagrees with its rows', () => {
+    expect(viewCounts(agentsList(fifteen, { work_item_id: null, harness: 'codex_engine' }))).toEqual({ open: 2, ended: 0, all: 2 });
+    expect(viewCounts(agentsList(fifteen, { work_item_id: workItemUuid(1), harness: null }))).toEqual({ open: 3, ended: 5, all: 8 });
+  });
+
+  it('puts the four running groups in Open, Ended alone in Ended, and every group in All', () => {
+    expect(VIEW_GROUPS.open).toEqual(['needs_you', 'working', 'idle', 'stopped']);
+    expect(VIEW_GROUPS.ended).toEqual(['ended']);
+    expect(VIEW_GROUPS.all).toEqual(AGENT_GROUPS);
+  });
+
+  it('shows the coordinators on Open and All only', () => {
+    expect(viewShowsCoordinators('open')).toBe(true);
+    expect(viewShowsCoordinators('all')).toBe(true);
+    expect(viewShowsCoordinators('ended')).toBe(false);
+  });
+});
+
+describe('openAsksBySession', () => {
+  it('counts each agent\'s open asks, and leaves out closed asks and asks with no agent', () => {
+    const counts = openAsksBySession([
+      ask('a', { session_id: 'n1' }), ask('b', { session_id: 'n1' }), ask('c', { session_id: 'w1' }),
+      ask('d', { session_id: 'w1', state: 'answered' }), ask('e', { session_id: null }),
+    ]);
+    expect(counts.get('n1')).toBe(2);
+    expect(counts.get('w1')).toBe(1);
+    expect(counts.has('e')).toBe(false);
+    expect(counts.size).toBe(2);
+  });
+});
+
+describe('agentsLoad', () => {
+  const load = [
+    agent('coord', null, { flow_agent: 'coordinator', group: 'needs_you', state: 'needs_you' }),
+    agent('c1', workItemUuid(1), { group: 'needs_you', state: 'needs_you' }),
+    agent('c2', workItemUuid(2), { group: 'needs_you', state: 'needs_you' }),
+    agent('x1', workItemUuid(1), { group: 'working', harness: 'codex_engine' }),
+    agent('x2', workItemUuid(2), { group: 'working', harness: 'codex_engine' }),
+    agent('i1', workItemUuid(1), { group: 'idle', state: 'idle' }),
+    agent('a1', workItemUuid(2), { group: 'idle', state: 'idle', harness: 'anton' }),
+    agent('e1', workItemUuid(2), { group: 'ended', state: 'done' }),
+  ];
+
+  it('counts what runs and what waits, without the coordinator, as the side bar does', () => {
+    const card = agentsLoad(load);
+    expect(card.running).toBe(4);
+    expect(card.running).toBe(countActiveAgents(load));
+    expect(card.waiting).toBe(2);
+  });
+
+  it('gives Claude Code, Codex and Anton a line each, which add up to the headline', () => {
+    const card = agentsLoad(load);
+    expect(card.harnesses).toEqual([
+      { harness: 'claude_code', running: 2, waiting: 2 },
+      { harness: 'codex_engine', running: 2, waiting: 0 },
+      { harness: 'anton', running: 0, waiting: 0 },
+    ]);
+    expect(card.harnesses.reduce((sum, line) => sum + line.running, 0)).toBe(card.running);
+  });
+
+  it('counts a working Anton agent on its own line, so the lines still add up to the headline', () => {
+    const rows = [...load, agent('a2', workItemUuid(1), { group: 'needs_you', state: 'needs_you', harness: 'anton' })];
+    const card = agentsLoad(rows);
+    expect(card.running).toBe(5);
+    expect(card.running).toBe(countActiveAgents(rows));
+    expect(card.harnesses.find(line => line.harness === 'anton')).toEqual({ harness: 'anton', running: 1, waiting: 1 });
+    expect(card.harnesses.reduce((sum, line) => sum + line.running, 0)).toBe(card.running);
+  });
+
+  it('lists a user\'s own Codex sign-in only while it runs an agent', () => {
+    expect(agentsLoad(load).harnesses.map(line => line.harness)).not.toContain('codex_tab');
+    const tab = agentsLoad([...load, agent('t1', workItemUuid(1), { group: 'working', harness: 'codex_tab' })]);
+    expect(tab.harnesses.map(line => line.harness)).toEqual(['claude_code', 'codex_engine', 'codex_tab', 'anton']);
+    expect(tab.harnesses.find(line => line.harness === 'codex_tab')).toEqual({ harness: 'codex_tab', running: 1, waiting: 0 });
+    expect(tab.running).toBe(5);
+  });
+
+  it('keeps all three lines at none running with no agent', () => {
+    expect(agentsLoad([])).toEqual({ running: 0, waiting: 0, harnesses: [
+      { harness: 'claude_code', running: 0, waiting: 0 }, { harness: 'codex_engine', running: 0, waiting: 0 },
+      { harness: 'anton', running: 0, waiting: 0 },
+    ] });
   });
 });

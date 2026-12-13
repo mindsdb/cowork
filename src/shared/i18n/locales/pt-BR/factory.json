@@ -606,6 +606,7 @@
     "exited": "Encerrado com o código {code}",
     "ended": "Encerrado",
     "resume": "Retomar",
+    "resumeAgent": "Retomar {agent}",
     "resumeFailed": "Não foi possível retomar este agente.",
     "trustHooks": "O Codex só pergunta a você antes de cada git push e cada gravação no GitHub depois que confia nos hooks do Cowork. Escolha “Trust all and continue” no Codex, ou confie neles em /hooks, e inicie de novo. O Codex abriu sem linha inicial.",
     "trustHooksResume": "O Codex só pergunta a você antes de cada git push e cada gravação no GitHub depois que confia nos hooks do Cowork. Escolha “Trust all and continue” no Codex, ou confie neles em /hooks, e inicie de novo. Iniciar de novo retoma a conversa.",
@@ -1057,8 +1058,6 @@
     "itemNotes": "{count, plural, one {# nota} other {# notas}}"
   },
   "coordinator": {
-    "openSession": "Abrir a sessão dele",
-    "close": "Fechar o painel",
     "loading": "Carregando…",
     "loadFailed": "Não foi possível carregar o coordenador.",
     "retry": "Tentar novamente",
@@ -1076,7 +1075,7 @@
     "started": "{agent} iniciado em {title}, após a sua aprovação",
     "messages": "Mensagens",
     "replyFrom": "{sender} · {time}",
-    "reopen": "Abra novamente o painel do coordenador na janela do Cowork e tente de novo."
+    "reopen": "Abra de novo a página do coordenador na janela do Cowork e tente outra vez."
   },
   "userTerminal": {
     "title": "Terminal",
@@ -1290,7 +1289,32 @@
     "modelId": "ID do modelo",
     "invalidModel": "Comece com uma letra. Use apenas letras, números, pontos, hífens, sublinhados, dois-pontos ou colchetes. Use até 256 caracteres.",
     "cancel": "Cancelar",
-    "save": "Salvar"
+    "save": "Salvar",
+    "copies": {
+      "title": "Suas cópias",
+      "updateAvailable": "Atualização disponível",
+      "updateAvailableLine": "Sua cópia completa. A integrada mudou desde que você a copiou.",
+      "review": "Revisar a atualização",
+      "reviewNamed": "Revisar a atualização de {name}",
+      "keepMine": "Manter a minha",
+      "keepMineNamed": "Manter a minha para {name}",
+      "sourceChangedLine": "A integrada mudou. A sua a segue, então a mudança já vale.",
+      "gotIt": "Entendi",
+      "gotItNamed": "Entendi para {name}",
+      "thinUpToDate": "Segue a integrada, com suas alterações.",
+      "copyUpToDate": "Sua cópia completa da integrada.",
+      "upToDate": "atualizada",
+      "empty": "Ainda não há cópias. Adapte uma habilidade integrada para criar uma.",
+      "loading": "Carregando suas cópias…",
+      "loadError": "Não foi possível carregar suas cópias.",
+      "reviewTitle": "O que mudou em {name}",
+      "reviewIntro": "As mudanças da integrada desde que você a copiou. Sua cópia fica como está.",
+      "reviewNoDiff": "A versão que você copiou não é mantida, então aqui aparece a integrada como está agora.",
+      "reviewLoading": "Carregando a atualização…",
+      "reviewError": "Não foi possível carregar a atualização.",
+      "close": "Fechar",
+      "resetNamed": "Restaurar a integrada para {name}"
+    }
   },
   "permission": {
     "claudeLine": "Permissões: {mode}, das suas configurações do Claude Code.",
@@ -1345,6 +1369,34 @@
     "pasteConfigReplace": "Substitua {keys} em {file} por estas linhas.",
     "pasteRules": "Cole isto em {file} para que o Codex pare de perguntar antes destes comandos do Git.",
     "runConfig": "Execute isto no Claude Code para definir apenas o modo padrão."
+  },
+  "coordinatorPage": {
+    "views": "Visualizações do coordenador",
+    "details": "Detalhes",
+    "showDetails": "Mostrar detalhes",
+    "hideDetails": "Ocultar detalhes",
+    "load": {
+      "title": "Carga",
+      "headline": "{count, plural, one {# agente em execução} other {# agentes em execução}}",
+      "waiting": "{count} esperando por você",
+      "none": "nenhum em execução",
+      "running": "{count, plural, other {# em execução}}",
+      "withWaiting": "{running}, {waiting}",
+      "waitingSome": "{waiting} esperando por você",
+      "waitingOne": "esperando por você",
+      "waitingBoth": "ambos esperando por você",
+      "waitingAll": "todos esperando por você",
+      "openHarness": "{harness}: {line}. Mostrar esses agentes na lista de agentes",
+      "memory": "Pressão de memória: {level}",
+      "note": "Conta os agentes que trabalham ou esperam por você. Agentes inativos e parados e o coordenador não contam."
+    },
+    "properties": {
+      "title": "Propriedades",
+      "project": "Projeto",
+      "harness": "Harness",
+      "effort": "Esforço",
+      "openFor": "Aberto há"
+    }
   },
   "mindsHubLaunch": {
     "title": "Não foi possível iniciar o Claude · MindsHub",

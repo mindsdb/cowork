@@ -332,6 +332,14 @@ describe('an agent in the workspace', () => {
     expect(codexTab.answer).not.toHaveBeenCalled();
   });
 
+  it("marks no current step on an older Build's page, as the work item page's row shows none", async () => {
+    launch.agents.mockResolvedValue([AGENT]);
+    const newer = agent('newer-build', item.id);
+    const both = inboxWith(snapshot({ work_items: [{ ...item, session_ids: [AGENT.sessionId, 'newer-build'] }], sessions: [agentRow, newer] }));
+    render(<FactoryAgentTab {...props} inbox={both} receipt={AGENT} />);
+    expect(screen.getByText('Plan').closest('li')).not.toHaveAttribute('aria-current');
+  });
+
   it('opens on Terminal, shows its work-item position and steps, and replays its terminal', async () => {
     launch.agents.mockResolvedValue([AGENT]);
     const view = render(<FactoryAgentTab {...props} receipt={AGENT} />);
@@ -873,6 +881,19 @@ describe("a hosted Claude Code agent's page", () => {
   });
   /* An open ask's row, found by the command in its line. */
   const card = async (command: string) => screen.findByRole('group', { name: new RegExp(command.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) });
+
+  it('keeps the embedded Terminal across section and visibility changes', async () => {
+    const view = render(<FactoryAgentTab {...props} receipt={AGENT} terminalAlone section="messages" />);
+    const pane = await screen.findByTestId('terminal');
+    expect(pane).toBeVisible();
+    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(screen.queryByRole('heading', { name: /Messages between/ })).toBeNull();
+    view.rerender(<FactoryAgentTab {...props} receipt={AGENT} terminalAlone section="chat" active={false} />);
+    view.rerender(<FactoryAgentTab {...props} receipt={AGENT} terminalAlone section="chat" />);
+    expect(screen.getByTestId('terminal')).toBe(pane);
+    expect(pane).toBeVisible();
+    expect(terminal.mounts).toBe(1);
+  });
 
   it('defaults to Terminal while Chat is unavailable, and honors a link to Messages', async () => {
     for (const section of [undefined, 'chat', 'messages'] as const) {

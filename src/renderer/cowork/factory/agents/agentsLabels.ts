@@ -14,6 +14,7 @@ import type { SessionState } from '../../../../shared/factory-contract';
 import { shortWorkItemId } from '../../../../shared/factory-worktree';
 import type { InboxAgent, LineCode, SessionCost, WatchCode } from '../inbox/inboxModel';
 import { ANTON_NAME, clockTime, dayLabel, duration, hoursAndMinutes, pickParts, type Translate } from '../inbox/inboxLabels';
+import type { PartTimeKind } from '../parts/PartTime';
 import type { WorkItemOption } from './agentsModel';
 
 const MICRO_USD = 1_000_000;
@@ -85,6 +86,18 @@ export function pickLine(t: Translate, agent: InboxAgent, models: readonly Model
     }, models),
     mode,
   ].filter(Boolean).join(' · ');
+}
+
+/* The harness chip's words: "Claude Code · Opus 5.5", the harness and the
+   model with no effort, which its own chip shows. An Anton agent's reads
+   "Anton · Sonnet 5.5" (pickParts). */
+export function harnessModel(t: Translate, agent: InboxAgent, models: readonly ModelPickerSource[] | undefined): string {
+  return pickParts({
+    harness: agent.harness,
+    model: agent.pick?.model,
+    harnessName: agent.harness ? harnessLabel(t, agent.harness) : null,
+    effortName: null,
+  }, models).filter(Boolean).join(' · ');
 }
 
 /*
@@ -286,6 +299,29 @@ export function timeInState(t: Translate, inbox: Translate, agent: InboxAgent, n
   if (agent.group === 'needs_you' || agent.line_code === 'limit_reached') return t('time.waiting', { time });
   if (agent.group === 'working') return t('time.running', { time });
   return agent.state === 'waiting_outside' ? t('time.waiting', { time }) : t('time.idle', { time });
+}
+
+/* A row's time as the time column shows it: an icon and a value with no
+   word, "34 min" with an hourglass while the agent waits on the user, a
+   spinner while it works, a moon while it is idle, a square and its day once
+   it stopped, and a check, or a failure's circle, with its end time once it
+   ended. Its word stays for screen readers (PartTime). An agent at a usage
+   limit waits, and after an hour with no news its words say when it last
+   sent anything: that text has no icon. */
+export type RowTime = { kind: PartTimeKind; value: string } | { kind: null; text: string };
+
+export function rowTime(t: Translate, inbox: Translate, agent: InboxAgent, now: number, locale: string): RowTime {
+  if (agent.line_code === 'limit_reached') {
+    const lastNews = agent.last_signal_at ?? agent.state_since;
+    if (now - Date.parse(lastNews) >= HOUR) return { kind: null, text: t('time.noNewsSince', { day: dayLabel(lastNews, now, locale) }) };
+  }
+  const value = spanInState(inbox, agent, now) ?? dayLabel(agent.state_since, now, locale);
+  if (agent.group === 'ended') return { kind: agent.state === 'failed' ? 'failed' : 'done', value };
+  if (agent.group === 'stopped') return { kind: 'stopped', value };
+  if (agent.group === 'needs_you' || agent.line_code === 'limit_reached' || agent.state === 'waiting_outside') {
+    return { kind: 'waiting', value };
+  }
+  return { kind: agent.group === 'working' ? 'running' : 'idle', value };
 }
 
 /* What a row's cost shows with Show cost on. `line` ("$3.10 · 42 min") is the

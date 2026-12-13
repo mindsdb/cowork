@@ -7,6 +7,11 @@ import Button from '../../components/ui/Button';
 import type { InboxAgent } from '../inbox/inboxModel';
 import { queueOf, useSendQueue } from '../queue/sendQueueStore';
 
+export function mailBadgeCount(agent: InboxAgent): number {
+  if (!agent.mail_badge) return 0;
+  return agent.mail_badge === 'no_wait' ? agent.unread_mail : agent.held_mail;
+}
+
 /* Both controls type the same fixed line. A held send lives in desktop main's
    queue, so removing it there makes the control available again here. */
 export function AgentMailBadge({ agent, loopSender }: { agent: InboxAgent; loopSender?: string }) {
@@ -17,7 +22,7 @@ export function AgentMailBadge({ agent, loopSender }: { agent: InboxAgent; loopS
   const inFlight = useRef(false);
   const preview = useId();
   const queued = queueOf(state, agent.session_id)?.items.some(item => item.kind === 'text' && item.box === 'mail_delivery');
-  const count = agent.mail_badge === 'no_wait' ? agent.unread_mail : agent.held_mail;
+  const count = mailBadgeCount(agent);
   const blocked = agent.mail_badge && count > 0;
   const rule = blocked && (agent.mail_badge === 'loop_stopped' || agent.mail_badge === 'permission_class');
   const canDeliver = rule && agent.group !== 'stopped' && agent.group !== 'ended' && agent.harness === 'claude_code';
