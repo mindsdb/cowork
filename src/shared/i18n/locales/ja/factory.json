@@ -622,6 +622,7 @@
     "exited": "コード{code}で終了しました",
     "ended": "終了しました",
     "resume": "再開",
+    "resumeAgent": "{agent} を再開",
     "resumeFailed": "このエージェントを再開できませんでした。",
     "trustHooks": "CodexがCoworkのフックを信頼している場合にのみ、git pushとGitHubへの書き込みの前に毎回確認されます。Codexで「Trust all and continue」を選ぶか、/hooksで信頼してから、もう一度開始してください。Codexは開始行なしで開きました。",
     "trustHooksResume": "CodexがCoworkのフックを信頼している場合にのみ、git pushとGitHubへの書き込みの前に毎回確認されます。Codexで「Trust all and continue」を選ぶか、/hooksで信頼してから、もう一度開始してください。もう一度開始すると、その会話を再開します。",

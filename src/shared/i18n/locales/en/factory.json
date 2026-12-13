@@ -582,6 +582,7 @@
     "exited": "Exited with code {code}",
     "ended": "Ended",
     "resume": "Resume",
+    "resumeAgent": "Resume {agent}",
     "resumeFailed": "Couldn’t resume this agent.",
     "trustHooks": "Codex asks you before each git push and GitHub write only once it trusts Cowork’s hooks. Pick “Trust all and continue” in Codex, or trust them in /hooks, then start it again. Codex opened with no start line.",
     "trustHooksResume": "Codex asks you before each git push and GitHub write only once it trusts Cowork’s hooks. Pick “Trust all and continue” in Codex, or trust them in /hooks, then start it again. Start again resumes its conversation.",

@@ -582,6 +582,7 @@
     "exited": "已退出，代码 {code}",
     "ended": "已结束",
     "resume": "恢复",
+    "resumeAgent": "恢复 {agent}",
     "resumeFailed": "无法恢复此智能体。",
     "trustHooks": "只有在 Codex 信任 Cowork 的钩子之后，它才会在每次 git push 和 GitHub 写入之前询问你。请在 Codex 中选择“Trust all and continue”，或在 /hooks 中信任它们，然后重新开始。Codex 打开时没有开始行。",
     "trustHooksResume": "只有在 Codex 信任 Cowork 的钩子之后，它才会在每次 git push 和 GitHub 写入之前询问你。请在 Codex 中选择“Trust all and continue”，或在 /hooks 中信任它们，然后重新开始。重新开始将恢复其对话。",

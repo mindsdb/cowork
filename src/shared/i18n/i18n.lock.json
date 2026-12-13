@@ -113797,6 +113797,40 @@
       "text": "e0534b8a4e46"
     }
   },
+  "factory:agent.resumeAgent": {
+    "de": {
+      "from": "a7dd48a436c4",
+      "text": "1293941b6dca"
+    },
+    "es": {
+      "from": "a7dd48a436c4",
+      "text": "c7e768cb2aa4"
+    },
+    "fr": {
+      "from": "a7dd48a436c4",
+      "text": "e398783b4751"
+    },
+    "it": {
+      "from": "a7dd48a436c4",
+      "text": "52cf5a6f7bac"
+    },
+    "ja": {
+      "from": "a7dd48a436c4",
+      "text": "5321f0125195"
+    },
+    "ko": {
+      "from": "a7dd48a436c4",
+      "text": "b80969bf240e"
+    },
+    "pt-BR": {
+      "from": "a7dd48a436c4",
+      "text": "c0643f895f0d"
+    },
+    "zh-CN": {
+      "from": "a7dd48a436c4",
+      "text": "667b8774af02"
+    }
+  },
   "factory:agent.resumeExtraFolder": {
     "de": {
       "from": "ac68836fab5f",

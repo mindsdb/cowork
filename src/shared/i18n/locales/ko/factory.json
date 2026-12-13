@@ -622,6 +622,7 @@
     "exited": "코드 {code}(으)로 종료됨",
     "ended": "종료됨",
     "resume": "재개",
+    "resumeAgent": "{agent} 다시 시작",
     "resumeFailed": "이 에이전트를 재개하지 못했습니다.",
     "trustHooks": "Codex는 Cowork의 후크를 신뢰한 뒤에만 git push와 GitHub 쓰기 전에 매번 묻습니다. Codex에서 ‘Trust all and continue’를 선택하거나 /hooks에서 신뢰한 다음 다시 시작하세요. Codex가 시작 줄 없이 열렸습니다.",
     "trustHooksResume": "Codex는 Cowork의 후크를 신뢰한 뒤에만 git push와 GitHub 쓰기 전에 매번 묻습니다. Codex에서 ‘Trust all and continue’를 선택하거나 /hooks에서 신뢰한 다음 다시 시작하세요. 다시 시작하면 그 대화를 재개합니다.",

@@ -352,6 +352,26 @@ describe("an Agents row's Stop now and Force stop", () => {
     return within(menu).queryAllByRole('menuitem').map(item => item.textContent);
   }
 
+  it('offers Resume on a stopped agent the sidecar can resume, sends the agent page\'s resume, and says when it fails', async () => {
+    const resume = vi.spyOn(factoryLaunch, 'resumeAgent')
+      .mockResolvedValueOnce({ ok: false, reason: 'not_resumable' } as never).mockResolvedValueOnce({ ok: true });
+    const stopped = { ...build, group: 'stopped' as const, state: 'stopped' as const, line_code: 'stopped' as const, launch_seq: 4 };
+    const view = render(rowOf({ ...stopped, action_code: null }));
+    expect(screen.queryByRole('button', { name: 'Resume Build' })).toBeNull();
+    view.rerender(rowOf({ ...stopped, action_code: 'resume' }));
+    /* Resume sits before the menu, which still offers End agent. */
+    const button = screen.getByRole('button', { name: 'Resume Build' });
+    expect(button.nextElementSibling).toBe(screen.getByRole('button', { name: 'More for Build' }));
+    await userEvent.click(button);
+    expect(resume).toHaveBeenCalledExactlyOnceWith('n1');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t resume this agent.');
+    await userEvent.click(button);
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(resume).toHaveBeenCalledTimes(2);
+    view.rerender(rowOf({ ...stopped, action_code: 'resume', records_deleted: true }));
+    expect(screen.queryByRole('button', { name: 'Resume Build' })).toBeNull();
+  });
+
   it('stops a working agent of either harness from its menu', async () => {
     const stop = vi.spyOn(factoryLaunch, 'stopNow').mockResolvedValue(true);
     const view = render(rowOf({ ...build, group: 'working', state: 'working', line_code: 'working' }));
@@ -692,9 +712,8 @@ describe("the coordinator's row", () => {
       expect(row.querySelector('.factory-row__due')).toHaveTextContent(word);
       expect(within(row).getByText(word)).toHaveClass('sr-only');
       expect(row.querySelector('.factory-dot')).toHaveAttribute('data-state', dot);
-      /* The amber box the boards draw while the coordinator needs you. */
-      if (word === 'Needs you') expect(row).toHaveClass('factory-agents__coordinator--needs-you');
-      else expect(row).not.toHaveClass('factory-agents__coordinator--needs-you');
+      /* R9-Agents-Linear-v5 draws the coordinator's row as any row: no box, whatever its state. */
+      expect(row).not.toHaveClass('factory-agents__coordinator--needs-you');
       view.unmount();
     }
   });

@@ -36,6 +36,7 @@ import { Tooltip } from '../../components/ui/Tooltip';
 import type { MenuItem } from '../../components/ui/Menu';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
+import { useRelaunch } from '../agent/useRelaunch';
 import type { AgentGroup, InboxAgent, LineCode, SessionCost } from '../inbox/inboxModel';
 import { hoursAndMinutes } from '../inbox/inboxLabels';
 import {
@@ -210,11 +211,25 @@ export function AgentRow({
     trailing={<>
       {showCost && <span className="factory-agents__cost">{!agent.records_deleted && cell.kind === 'cost' ? cell.line : null}</span>}
       <span className="factory-agents__menu">
+        {agent.action_code === 'resume' && !agent.records_deleted && <RowResume agent={agent} title={title} />}
         <OverflowMenu items={items} label={t('row.menu', { agent: title })} ariaLabel={t('row.actions')} />
         {stoppable && <span id={stopHintId} hidden>{t('row.stopHint')}</span>}
       </span>
     </>}
     detail={detail} />;
+}
+
+/* Resume on a stopped agent the sidecar says can resume (action_code
+   'resume'), as R9-Agents-Linear-v5 draws it on the Debug row. It sends what
+   the agent page's Resume sends, and says so when the resume fails. */
+function RowResume({ agent, title }: { agent: InboxAgent; title: string }) {
+  const { t } = useTranslation('factory');
+  const resume = useRelaunch(agent.session_id, agent.launch_seq ?? undefined, 'resumeAgent');
+  return <>
+    {resume.failed && <span className="factory-agents__line text-danger" role="alert">{t('agent.resumeFailed')}</span>}
+    <Button size="xs" disabled={resume.pending} aria-label={t('agent.resumeAgent', { agent: title })}
+      onClick={event => { event.stopPropagation(); void resume.relaunch(); }}>{t('agent.resume')}</Button>
+  </>;
 }
 
 export interface CoordinatorRowProps {
@@ -268,12 +283,11 @@ export function CoordinatorRow({ rowRef, agent, projectName, now, models, onOpen
   const records = recordsLine(t, agent);
   const project = projectName?.(agent.project_id);
   const picks = harnessModel(t, agent, models);
-  const needsYou = agent.group === 'needs_you';
   const group = t('groups.' + agent.group);
   const second = Boolean(watch || records || queueOf(queues, agent.session_id) !== null);
   return <DenseRow
     ref={rowRef} role="listitem" tabIndex={rowRef ? -1 : undefined}
-    className={cn('factory-agents__row', 'factory-agents__coordinator', needsYou && 'factory-agents__coordinator--needs-you')}
+    className="factory-agents__row factory-agents__coordinator"
     data-session-id={agent.session_id}
     onClick={event => { if (onOpen && !fromControl(event)) onOpen(agent.session_id); }}
     state={agentDot(agent)}

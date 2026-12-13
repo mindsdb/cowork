@@ -582,6 +582,7 @@
     "exited": "Terminato con codice {code}",
     "ended": "Terminato",
     "resume": "Riprendi",
+    "resumeAgent": "Riprendi {agent}",
     "resumeFailed": "Impossibile riprendere questo agente.",
     "trustHooks": "Codex ti chiede conferma prima di ogni git push e di ogni scrittura su GitHub solo quando considera attendibili gli hook di Cowork. Scegli «Trust all and continue» in Codex, oppure considerali attendibili in /hooks, poi riavvialo. Codex si è aperto senza riga iniziale.",
     "trustHooksResume": "Codex ti chiede conferma prima di ogni git push e di ogni scrittura su GitHub solo quando considera attendibili gli hook di Cowork. Scegli «Trust all and continue» in Codex, oppure considerali attendibili in /hooks, poi riavvialo. Riavvia riprende la sua conversazione.",

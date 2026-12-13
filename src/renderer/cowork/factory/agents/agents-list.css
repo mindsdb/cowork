@@ -68,18 +68,6 @@
   margin-top: 2px;
   cursor: auto;
 }
-/* The coordinator's row sits in the warning tone's box while it needs the
-   user, inset from the 22px edge so its dot keeps the edge. */
-.factory-agents__coordinator--needs-you {
-  margin: 0 8px;
-  border: 1px solid color-mix(in srgb, var(--warning) 35%, transparent);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--warning) 6%, transparent);
-}
-.factory-agents__coordinator--needs-you,
-.factory-agents__coordinator--needs-you .factory-row__line {
-  padding-left: 13px;
-}
 /* The day's total under the pills row with Show cost on, on the 22px edge
    (R9-Agents-Linear-v5): "Today $5.62 and 2 h 27 min", the amount in white
    at weight 500. */

@@ -582,6 +582,7 @@
     "exited": "Mit Code {code} beendet",
     "ended": "Beendet",
     "resume": "Fortsetzen",
+    "resumeAgent": "{agent} fortsetzen",
     "resumeFailed": "Dieser Agent konnte nicht fortgesetzt werden.",
     "trustHooks": "Codex fragt Sie vor jedem git push und jedem Schreibzugriff auf GitHub erst, wenn es den Hooks von Cowork vertraut. Wählen Sie in Codex „Trust all and continue“ oder vertrauen Sie ihnen in /hooks, und starten Sie dann erneut. Codex wurde ohne Startzeile geöffnet.",
     "trustHooksResume": "Codex fragt Sie vor jedem git push und jedem Schreibzugriff auf GitHub erst, wenn es den Hooks von Cowork vertraut. Wählen Sie in Codex „Trust all and continue“ oder vertrauen Sie ihnen in /hooks, und starten Sie dann erneut. Erneut starten setzt seine Unterhaltung fort.",

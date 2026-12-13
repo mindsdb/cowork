@@ -582,6 +582,7 @@
     "exited": "Terminó con el código {code}",
     "ended": "Terminado",
     "resume": "Reanudar",
+    "resumeAgent": "Reanudar {agent}",
     "resumeFailed": "No se pudo reanudar este agente.",
     "trustHooks": "Codex te pregunta antes de cada git push y cada escritura en GitHub solo cuando confía en los hooks de Cowork. Elige «Trust all and continue» en Codex, o confía en ellos en /hooks, y vuelve a iniciarlo. Codex se abrió sin línea de inicio.",
     "trustHooksResume": "Codex te pregunta antes de cada git push y cada escritura en GitHub solo cuando confía en los hooks de Cowork. Elige «Trust all and continue» en Codex, o confía en ellos en /hooks, y vuelve a iniciarlo. Volver a iniciar reanuda su conversación.",
