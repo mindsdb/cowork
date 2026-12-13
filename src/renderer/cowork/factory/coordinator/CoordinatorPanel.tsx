@@ -276,6 +276,7 @@ function OpenCoordinatorPanel({ storeKey, projectId, projectName, onClose, serve
 
   function changePick(next: FactoryStartPick) {
     pending.current = null;
+    setRefused(null);
     setPick(next);
   }
 
@@ -337,7 +338,7 @@ function OpenCoordinatorPanel({ storeKey, projectId, projectName, onClose, serve
         <Button type="button" variant="default" size="sm" onClick={retry}>{t('coordinator.retry')}</Button>
       </div>}
       {loaded && !session && <CoordinatorStartCard projectId={projectId} projectName={projectName} agent={agent}
-        pick={pick} modelMeta={modelMeta} onFlexibleUltracode={setFlexibleUltracode}
+        pick={pick} modelMeta={modelMeta} onOwnSignIn={pick.launch_mode === 'mindshub' && !held ? () => changePick({ ...pick, launch_mode: 'own_login' }) : undefined} onFlexibleUltracode={setFlexibleUltracode}
         ready={!reconnecting} dismissed={dismissed} onDismiss={() => setDismissed(true)}
         failureMessage={failureMessage} refused={refused} onStart={start} />}
       {/* An ended coordinator's lines stay, under the start card. */}
@@ -389,7 +390,7 @@ function footText(t: (key: string, vars?: Record<string, unknown>) => string, li
 /* The start card, or its lone Start after Not now, with what holds the start.
    It mounts only while the project has no coordinator, so the checks before a
    launch, the memory reading and the project read run only then. */
-function CoordinatorStartCard({ projectId, projectName, agent, pick, modelMeta, onFlexibleUltracode, ready, dismissed, onDismiss, failureMessage,
+function CoordinatorStartCard({ projectId, projectName, agent, pick, modelMeta, onOwnSignIn, onFlexibleUltracode, ready, dismissed, onDismiss, failureMessage,
   refused, onStart }: Pick<StartCatalog, 'modelMeta'> & {
   projectId: string;
   projectName: string;
@@ -398,6 +399,7 @@ function CoordinatorStartCard({ projectId, projectName, agent, pick, modelMeta, 
   pick: FactoryStartPick;
   /* Hears whether the checks found a Claude Code that takes Ultracode at any
      effort, for the panel's picks. */
+  onOwnSignIn?: () => void;
   onFlexibleUltracode: (flexible: boolean) => void;
   ready: boolean;
   dismissed: boolean;
@@ -449,10 +451,10 @@ function CoordinatorStartCard({ projectId, projectName, agent, pick, modelMeta, 
     {/* The start's notes, such as where the coordinator's permission prompts
        go, in the card's text rather than the panel's larger default. */}
     <div className="flex flex-col gap-2 text-sm text-ink-2 empty:hidden [&_p]:m-0">
-      <HostedStartNotes start={launcher} agent={agent} />
+      <HostedStartNotes start={launcher} agent={agent} onOwnSignIn={onOwnSignIn && (() => { launcher.reread(); onOwnSignIn(); })} />
       {/* This card's own note shows a refusal it saw; the panel's shows one
          that came after an earlier card unmounted. */}
-      {refused && !launcher.refusal && !launcher.busy && <LaunchRefusalNote refusal={refused} agent={agent} harness={launcher.shownPick.harness} projectId={projectId} />}
+      {refused && !launcher.refusal && !launcher.busy && <LaunchRefusalNote refusal={refused} agent={agent} harness={launcher.shownPick.harness} projectId={projectId} onOwnSignIn={onOwnSignIn} onRetry={launcher.canStart ? () => { void launcher.submit(); } : undefined} />}
     </div>
   </>;
 }
