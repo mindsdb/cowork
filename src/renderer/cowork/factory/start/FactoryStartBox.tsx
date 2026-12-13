@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CodexCheckout, FactoryAgentInfo, SetupAction } from '../../../../shared/factory-launch';
 import {
   isOneOf, keptUpdatePage, START_HARNESSES, WORK_KINDS, type FactoryStartPick, type FactoryStartReceipt,
@@ -6,6 +6,7 @@ import {
 } from '../../../../shared/factory-contract';
 import { factoryLaunch, isWeb } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
+import { useToastManager } from '../../components/ui/Toast';
 // @ts-expect-error ProjectPicker.jsx has no declaration file.
 import ProjectPicker from '../../components/ProjectPicker';
 import Ico from '../../components/Icons';
@@ -204,6 +205,39 @@ export function FactoryStartBox(props: FactoryStartBoxProps) {
   return <StartDraftForm key={`${props.storeKey}:${props.pageUpdate?.number ?? 0}`} {...props} />;
 }
 
+interface CoordinatorMissed {
+  readonly id: string;
+  readonly label: string;
+}
+
+/* Says in a toast that the project's coordinator didn't start, since a Start
+   whose Start work launches moves to Start work's page, away from the line
+   under the box. The toast stays until the user closes it or opens the panel.
+   It mounts only while a failure waits, so a Start box rendered without the
+   app's ToastProvider needs one only when the coordinator fails. */
+function CoordinatorMissedToast({ missed, onOpenCoordinator }: {
+  missed: CoordinatorMissed;
+  onOpenCoordinator?: (projectId: string) => void;
+}) {
+  const { t } = useTranslation('factory');
+  const { add, close } = useToastManager();
+  /* The app passes a new opener on each render, and the toast reads the
+     latest one. The toast shows once per failure. */
+  const open = useRef(onOpenCoordinator);
+  useLayoutEffect(() => { open.current = onOpenCoordinator; }, [onOpenCoordinator]);
+  const canOpen = onOpenCoordinator !== undefined;
+  useEffect(() => {
+    const id = add({
+      type: 'warning', timeout: 0, title: t('startBox.coordinator.missed', { project: missed.label }),
+      ...(canOpen ? { actionProps: { children: t('startBox.coordinator.openPanel'), onClick: () => {
+        close(id);
+        open.current?.(missed.id);
+      } } } : {}),
+    });
+  }, [missed, canOpen, add, close, t]);
+  return null;
+}
+
 function StartDraftForm({
   projects, initialProjectId = null, storeKey, models, modelMeta, onStarted, onOpenSkills, onOpenCoordinator, embedded = false, standalone = false,
   pageUpdate = null, focusRequest = null,
@@ -247,7 +281,7 @@ function StartDraftForm({
   const projectLabel = project ? project.display_name || project.name : '';
   const coordinator = useCoordinatorOnStart(project?.id ?? null);
   /* The project whose coordinator the last Start couldn't start or resume. */
-  const [coordinatorMissed, setCoordinatorMissed] = useState<{ readonly id: string; readonly label: string } | null>(null);
+  const [coordinatorMissed, setCoordinatorMissed] = useState<CoordinatorMissed | null>(null);
   const claude = factoryLaunch.supportsHostedClaude();
   const engine = factoryLaunch.supportsEngine?.() === true;
   /* Claude Code and the user's own Codex both run in terminal tabs. */
@@ -453,6 +487,7 @@ function StartDraftForm({
     </span>)}</div>
   </div>;
   const summary = (coordinatorMissed !== null || coordinatorLine || flowSummary) && <>
+    {coordinatorMissed !== null && <CoordinatorMissedToast missed={coordinatorMissed} onOpenCoordinator={onOpenCoordinator} />}
     {coordinatorMissed !== null && <p role="status" className="factory-start__coordinator">
       {t('startBox.coordinator.missed', { project: coordinatorMissed.label })}{' '}
       {onOpenCoordinator

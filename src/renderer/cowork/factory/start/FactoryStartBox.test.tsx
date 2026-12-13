@@ -2,7 +2,7 @@ import { START_HARNESSES, type FactoryFirstStart, type StartHarness } from '../.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { writeFileSync } from 'node:fs';
-import { useState } from 'react';
+import { useState, type ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { libraryMarkdownAddress } from '../../components/markdown/markdownReader';
 import { FactoryStartBox, type PageUpdateOpening } from './FactoryStartBox';
@@ -18,6 +18,7 @@ import type { FactoryAsk } from '../asks/types';
 import { forgetSpawnChecks } from './spawnChecks';
 import type { FactoryStartReceipt } from '../../../../shared/factory-contract';
 import { sharedTranslator } from '../../../lib/i18n';
+import { ToastProvider } from '../../components/ui/Toast';
 import askFirstFile from './askFirstMatrix.json';
 import askFirstBase from './askFirstMatrix.base-f8d1bb39.json';
 
@@ -1637,6 +1638,8 @@ describe('the Start box and the project’s coordinator', () => {
     launched_at: '2026-12-13T01:00:00Z', launch_seq: 7, harness: 'claude_code',
   };
   const coordinatorSuccess = { ok: true, agent: { sessionId: 'coord-session', workItemId: null } };
+  /* The app mounts Cowork's ToastProvider at its root; the "didn't start" toast needs it. */
+  const renderBox = (box: ReactElement) => render(box, { wrapper: ToastProvider });
   const starts = 'Start also starts alpha’s coordinator.';
   const resumes = 'Start also resumes alpha’s coordinator.';
   const missed = 'alpha’s coordinator didn’t start. Open its panel to start it.';
@@ -1656,7 +1659,7 @@ describe('the Start box and the project’s coordinator', () => {
 
   it('names the coordinator under Start, then starts it once before Start work', async () => {
     coordinatorOn(null, { ...stopped, state: 'idle' });
-    render(<FactoryStartBox {...props} />);
+    renderBox(<FactoryStartBox {...props} />);
     await fill('Fix the flaky login test');
     expect(await screen.findByText(starts)).toBeVisible();
     await userEvent.click(start());
@@ -1675,7 +1678,7 @@ describe('the Start box and the project’s coordinator', () => {
     coordinatorOn(stopped, { ...stopped, state: 'idle', launch_seq: 8 });
     /* Its tab from this run exited, as after the wrap-up ended the process. */
     host.agents.mockResolvedValue([{ sessionId: stopped.session_id, running: false }]);
-    render(<FactoryStartBox {...props} />);
+    renderBox(<FactoryStartBox {...props} />);
     await fill('Fix the flaky login test');
     expect(await screen.findByText(resumes)).toBeVisible();
     await userEvent.click(start());
@@ -1689,7 +1692,7 @@ describe('the Start box and the project’s coordinator', () => {
   it('leaves alone a Stopped coordinator whose process still runs here, as right after its Stop', async () => {
     coordinatorOn(stopped);
     host.agents.mockResolvedValue([{ sessionId: stopped.session_id, running: true }]);
-    render(<FactoryStartBox {...props} />);
+    renderBox(<FactoryStartBox {...props} />);
     await fill('Fix the flaky login test');
     await waitFor(() => expect(readCoordinator).toHaveBeenCalled());
     await userEvent.click(start());
@@ -1703,7 +1706,7 @@ describe('the Start box and the project’s coordinator', () => {
     ['works', 'working'], ['waits on the user', 'needs_you'],
   ] as const)('shows no line and starts no second coordinator while one %s', async (_label, state) => {
     coordinatorOn({ ...stopped, state });
-    render(<FactoryStartBox {...props} />);
+    renderBox(<FactoryStartBox {...props} />);
     await fill('Fix the flaky login test');
     await waitFor(() => expect(readCoordinator).toHaveBeenCalled());
     await userEvent.click(start());
@@ -1714,7 +1717,7 @@ describe('the Start box and the project’s coordinator', () => {
   });
 
   it('shows no line and starts no coordinator with the setting off', async () => {
-    render(<FactoryStartBox {...props} />);
+    renderBox(<FactoryStartBox {...props} />);
     await fill('Fix the flaky login test');
     await waitFor(() => expect(readNewWorkCoordinator).toHaveBeenCalled());
     await userEvent.click(start());
@@ -1727,7 +1730,7 @@ describe('the Start box and the project’s coordinator', () => {
   it('starts nothing for the coordinator in a shell that runs no Claude Code tab', async () => {
     coordinatorOn(null);
     host.supportsHostedClaude.mockReturnValue(false);
-    render(<FactoryStartBox {...props} />);
+    renderBox(<FactoryStartBox {...props} />);
     fireEvent.change(description(), { target: { value: 'Fix the flaky login test' } });
     await act(async () => { await Promise.resolve(); });
     expect(screen.queryByText(starts)).toBeNull();
@@ -1746,24 +1749,46 @@ describe('the Start box and the project’s coordinator', () => {
   ])('still starts Start work and says so when %s', async (_label, refuse) => {
     coordinatorOn(null);
     refuse();
-    render(<FactoryStartBox {...props} />);
+    renderBox(<FactoryStartBox {...props} />);
     await fill('Fix the flaky login test');
     await screen.findByText(/alpha’s coordinator\./);
     await userEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledWith('ask12', undefined, expect.anything()));
     expect(await screen.findByRole('status')).toHaveTextContent(missed);
+    /* The toast says so too, since a launched Start work moves away from the box. */
+    expect(await screen.findByText('alpha’s coordinator didn’t start.', { selector: 'h2' })).toBeVisible();
   });
 
   it('opens the project’s coordinator panel from the line that says it didn’t start', async () => {
     coordinatorOn(null);
     vi.mocked(startCoordinator).mockRejectedValue(new Error('refused'));
     const openCoordinator = vi.fn();
-    render(<FactoryStartBox {...props} onOpenCoordinator={openCoordinator} />);
+    renderBox(<FactoryStartBox {...props} onOpenCoordinator={openCoordinator} />);
     await fill('Fix the flaky login test');
     await screen.findByText(starts);
     await userEvent.click(start());
-    await userEvent.click(await screen.findByRole('button', { name: 'Open its panel to start it.' }));
+    const links = await screen.findAllByRole('button', { name: 'Open its panel to start it.' });
+    expect(links).toHaveLength(2);
+    await userEvent.click(links[0]);
     expect(openCoordinator).toHaveBeenCalledExactlyOnceWith(alpha.id);
+  });
+
+  it('shows the toast once, with an opener that changes on each render, and opens the panel from it', async () => {
+    coordinatorOn(null);
+    vi.mocked(startCoordinator).mockRejectedValue(new Error('refused'));
+    const opened: string[] = [];
+    const view = renderBox(<FactoryStartBox {...props} onOpenCoordinator={id => opened.push(id)} />);
+    await fill('Fix the flaky login test');
+    await screen.findByText(starts);
+    await userEvent.click(start());
+    await screen.findByText('alpha’s coordinator didn’t start.', { selector: 'h2' });
+    view.rerender(<FactoryStartBox {...props} onOpenCoordinator={id => opened.push('again:' + id)} />);
+    view.rerender(<FactoryStartBox {...props} onOpenCoordinator={id => opened.push('latest:' + id)} />);
+    expect(screen.getAllByText('alpha’s coordinator didn’t start.', { selector: 'h2' })).toHaveLength(1);
+    const toast = screen.getByText('alpha’s coordinator didn’t start.', { selector: 'h2' }).parentElement!;
+    await userEvent.click(within(toast.parentElement!).getByRole('button', { name: 'Open its panel to start it.' }));
+    expect(opened).toEqual(['latest:' + alpha.id]);
+    await waitFor(() => expect(screen.queryByText('alpha’s coordinator didn’t start.', { selector: 'h2' })).toBeNull());
   });
 
   it('drops the line that says the coordinator didn’t start when the user starts another work item', async () => {
@@ -1773,20 +1798,22 @@ describe('the Start box and the project’s coordinator', () => {
       if (askId === 'ask12') status = { ...status, state: 'used', session_id: 's12' };
       return { ok: false, refusal: { code: 'go_refused', go: 'go_used' } };
     });
-    render(<FactoryStartBox {...props} />);
+    renderBox(<FactoryStartBox {...props} />);
     await fill('Fix the flaky login test');
     await screen.findByText(starts);
     await userEvent.click(start());
     expect(await screen.findByRole('status')).toHaveTextContent(missed);
     fireEvent.click(await screen.findByRole('button', { name: 'Start another work item' }));
     await waitFor(() => expect(description()).toHaveValue(''));
-    expect(screen.queryByText(/didn’t start\./)).toBeNull();
+    /* The line goes; the toast stays until the user closes it. */
+    expect(document.querySelector('.factory-start__coordinator')?.textContent ?? '').not.toMatch(/didn’t start/);
+    expect(screen.getByText('alpha’s coordinator didn’t start.', { selector: 'h2' })).toBeVisible();
   });
 
   it('treats a coordinator another start began first as running', async () => {
     coordinatorOn(null);
     vi.mocked(startCoordinator).mockResolvedValue({ kind: 'running' });
-    render(<FactoryStartBox {...props} />);
+    renderBox(<FactoryStartBox {...props} />);
     await fill('Fix the flaky login test');
     await screen.findByText(starts);
     await userEvent.click(start());
@@ -1798,7 +1825,7 @@ describe('the Start box and the project’s coordinator', () => {
   it('brings the coordinator once when the same request is sent again', async () => {
     coordinatorOn(null);
     vi.mocked(createStartWorkItem).mockRejectedValueOnce(new Error('lost reply'));
-    render(<FactoryStartBox {...props} />);
+    renderBox(<FactoryStartBox {...props} />);
     await fill('Fix the flaky login test');
     await screen.findByText(starts);
     await userEvent.click(start());
