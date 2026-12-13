@@ -732,6 +732,7 @@
       },
       "tray": "Dal vassoio della Raccolta",
       "subagent": "subagente",
+      "searchIn": "{pattern} in {path}",
       "terminalReply": "le risposte compaiono nel terminale",
       "compacted": "Contesto compattato",
       "newConversation": "Nuova conversazione",

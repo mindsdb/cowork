@@ -797,6 +797,7 @@
       },
       "tray": "ライブラリのトレイから",
       "subagent": "サブエージェント",
+      "searchIn": "{path} 内の {pattern}",
       "terminalReply": "返答はターミナルに表示されます",
       "compacted": "コンテキストを圧縮しました",
       "newConversation": "新しい会話",

@@ -70,7 +70,9 @@ describe("a hosted agent's Chat", () => {
     const status = screen.getByRole('status');
     expect(status).toHaveAttribute('aria-busy', 'true');
     expect(status).toHaveTextContent('Loading this agent’s chat…');
-    expect(status.querySelectorAll('.collection-shimmer').length).toBeGreaterThan(0);
+    /* R14-AgentChat-States' two turns: a prompt bar and two reply lines each. */
+    expect([...status.querySelectorAll('.factory-chat__placeholder')].map(turn => turn.children.length)).toEqual([3, 3]);
+    expect(status.querySelectorAll('.factory-chat__bar:not(.collection-shimmer)')).toHaveLength(0);
   });
 
   it('says a first read failed, with Retry, when it holds nothing', async () => {
@@ -144,6 +146,18 @@ describe("a hosted agent's Chat", () => {
     expect(screen.getByText('A turn Cowork saw without its prompt')).toBeVisible();
     expect(screen.getByText('Another agent’s message opened this turn')).toBeVisible();
     expect(screen.getByText('Review says hi')).toBeVisible();
+  });
+
+  it('names a search by its pattern and folder, and opens a Write onto the text it sent', async () => {
+    history({ events: [
+      tool(1, { tool_name: 'Grep', input: { pattern: 'upsert', path: 'src/db' }, output: 'src/db/rows.ts:12' }),
+      tool(2, { tool_name: 'Write', input: { file_path: 'src/sync/retry.ts', content: 'export const tries = 3;' } }, ['input']),
+    ] });
+    render(<HostedAgentChat {...props} />);
+    expect(screen.getByRole('button', { name: /Grep upsert in src\/db/ })).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: /Write src\/sync\/retry\.ts/ }));
+    expect(screen.getByText('export const tries = 3;')).toBeVisible();
+    expect(screen.queryByText(/"file_path"/)).toBeNull();
   });
 
   it("says a Codex tab's replies show in its terminal when its Stop carries none", () => {

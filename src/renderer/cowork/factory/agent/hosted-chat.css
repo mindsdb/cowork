@@ -1,6 +1,9 @@
 /* A hosted agent's Chat (HostedAgentChat.tsx). The transcript, its bubbles,
    step rows and answers are Code mode's (code.css, components/chat); these
-   rules place only the Chat's own lines, marks and notes in that column. */
+   rules place only the Chat's own lines, marks and notes in that column.
+   R14-AgentChat-States sets 10px between one item's box and the next: a
+   bubble, a line of text, a step's row inside its 3px padding. Each margin
+   here makes that gap beside Code mode's own. */
 
 .factory-hosted-chat .code-timeline {
   padding-bottom: 12px;
@@ -118,10 +121,12 @@
   margin: 0;
   color: var(--ink-3);
   font-size: 12px;
+  line-height: 1.5;
 }
 
+/* With a step's 4px, 7px plus the row's 3px padding below the time. */
 .factory-chat__prompt {
-  margin-bottom: 14px;
+  margin-bottom: 7px;
 }
 
 /* Under the bubble, at its right edge: the prompt's time, after "From the
@@ -141,23 +146,35 @@
   color: var(--factory-ink-idle);
 }
 
-/* A prompt's note sits right-aligned under its time, no wider than the
-   bubble can grow (.user-turn-inner). */
+/* A prompt's note sits right-aligned 5px under its time, no wider than
+   the bubble can grow (.user-turn-inner). */
 .factory-chat__prompt > .factory-chat__note {
   max-width: 78%;
+  margin-top: 5px;
   margin-inline-start: auto;
   text-align: end;
 }
 
+/* 4px, plus each row's 3px padding, between two steps' rows. */
 .factory-chat__step {
-  margin: 2px 0;
+  margin: 4px 0;
+}
+
+/* A step's note, 10px under its row, or, under an open step, in line with
+   the open step's box and 7px under it (.code-step__detail's margin). */
+.factory-chat__step > .factory-chat__note {
+  margin-top: 7px;
+}
+
+.factory-chat__step > .code-step.is-open ~ .factory-chat__note {
+  margin-inline-start: 20px;
 }
 
 /* A subagent's or a teammate's step. */
 .factory-chat__subagent {
   flex: none;
   padding: 0 6px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-2);
   border-radius: 999px;
   color: var(--ink-3);
   font-size: 11px;
@@ -166,13 +183,14 @@
 
 /* A turn Cowork opened, or one it saw without its prompt. */
 .factory-chat__line {
-  margin: 12px 0;
+  margin: 7px 0;
 }
 
 .factory-chat__line-text {
   margin: 0;
   color: var(--ink-3);
   font-size: 12.5px;
+  line-height: 1.5;
 }
 
 .factory-chat__line-prompt {
@@ -181,12 +199,18 @@
   border-left: 2px solid var(--line);
   color: var(--ink-2);
   font-size: 13px;
+  line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
+/* A reply's time, 8px under its text, and a note 8px under the time. */
 .factory-chat__time {
   margin: 8px 0 0;
+}
+
+.factory-chat__reply > .factory-chat__note {
+  margin-top: 8px;
 }
 
 /* A compaction or a new conversation: a label across the column. */
@@ -194,9 +218,10 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  margin: 16px 0;
-  color: var(--ink-4);
+  margin: 7px 0;
+  color: var(--factory-ink-idle);
   font-size: 11.5px;
+  line-height: 1.5;
 }
 
 .factory-chat__mark::before,
@@ -210,6 +235,7 @@
   margin: 4px 0 0;
   color: var(--ink-3);
   font-size: 12px;
+  line-height: 1.5;
 }
 
 .factory-chat__open-terminal {
@@ -217,6 +243,7 @@
   border: 0;
   background: none;
   color: var(--accent);
+  white-space: nowrap;
   font: inherit;
   cursor: pointer;
 }
@@ -235,40 +262,35 @@
   margin: 0;
   color: var(--ink-3);
   font-size: 13px;
+  line-height: 1.5;
 }
 
 .factory-chat__failed {
   padding-top: 16px;
 }
 
-/* Placeholder turns while the first read runs: a prompt bubble at the
-   right, then two lines of the reply. */
+/* Placeholder turns while the first read runs, where the transcript's
+   first turn starts: a prompt bubble at the right, then two lines of the
+   reply, each turn's width from PLACEHOLDER_TURNS. */
 .factory-chat__placeholders {
   display: grid;
-  gap: 28px;
+  gap: 16px;
   padding-top: 24px;
 }
 
 .factory-chat__placeholder {
   display: grid;
-  gap: 8px;
+  gap: 10px;
 }
 
 .factory-chat__bar {
-  height: 12px;
-  width: 80%;
-  border-radius: var(--r);
-  background-color: var(--surface-2);
+  height: 9px;
+  border-radius: 5px;
+  background-color: var(--surface-3);
 }
 
 .factory-chat__bar--prompt {
   justify-self: end;
-  height: 32px;
-  width: 45%;
-  margin-bottom: 8px;
-  border-radius: 14px;
-}
-
-.factory-chat__bar--short {
-  width: 55%;
+  height: 30px;
+  border-radius: 12px;
 }

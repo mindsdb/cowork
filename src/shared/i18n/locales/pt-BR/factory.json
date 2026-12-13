@@ -732,6 +732,7 @@
       },
       "tray": "Da bandeja da Biblioteca",
       "subagent": "subagente",
+      "searchIn": "{pattern} em {path}",
       "terminalReply": "as respostas aparecem no terminal",
       "compacted": "Contexto compactado",
       "newConversation": "Nova conversa",

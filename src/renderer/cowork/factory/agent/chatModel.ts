@@ -60,6 +60,9 @@ export interface ChatStep extends ChatItemBase {
   readonly tool: string;
   /* A short summary of the input for the closed step; empty when none reads well. */
   readonly summary: string;
+  /* The folder a search ran in, which the closed step names after the
+     pattern in its summary; null for any other step. */
+  readonly scope: string | null;
   readonly input: unknown;
   /* The shell command the input names, which an open step shows as Code mode's shell step does. */
   readonly command: string | null;
@@ -117,10 +120,18 @@ export function firstLine(text: string): string {
   return text.split(/\r?\n/).map(line => line.trim()).find(Boolean) ?? '';
 }
 
-/** What a closed step names of its input: a command, a path, a pattern or a description. */
+/** The folder a search ran in: the path an input names beside its pattern; null for any other input. */
+export function searchScope(input: unknown): string | null {
+  if (!isRecord(input) || typeof input.pattern !== 'string' || !input.pattern.trim()) return null;
+  return typeof input.path === 'string' && input.path.trim() ? firstLine(input.path) : null;
+}
+
+/** What a closed step names of its input: a command, a path, a pattern or a description. A search names its pattern, and searchScope the folder. */
 export function stepSummary(input: unknown): string {
   if (typeof input === 'string') return firstLine(input);
   if (!isRecord(input)) return '';
+  const { pattern } = input;
+  if (typeof pattern === 'string' && searchScope(input) !== null) return firstLine(pattern);
   for (const field of SUMMARY_FIELDS) {
     const value = input[field];
     if (typeof value === 'string' && value.trim()) return firstLine(value);
@@ -179,7 +190,8 @@ export function chatModel(events: readonly SessionEvent[], harness: HostedHarnes
         if (otel && id !== null && hookToolUses.has(id)) break;
         items.push({
           ...base, kind: 'step', tool, success, subagent, nameOnly: otel,
-          summary: otel ? '' : stepSummary(input), input: otel ? null : input, output: otel ? null : output,
+          summary: otel ? '' : stepSummary(input), scope: otel ? null : searchScope(input),
+          input: otel ? null : input, output: otel ? null : output,
           command: !otel && isRecord(input) && typeof input.command === 'string' ? input.command : null,
           notes: otel ? [] : stepNotes(event),
         });

@@ -732,6 +732,7 @@
       },
       "tray": "Depuis le panier de la Bibliothèque",
       "subagent": "sous-agent",
+      "searchIn": "{pattern} dans {path}",
       "terminalReply": "les réponses s’affichent dans le terminal",
       "compacted": "Contexte compacté",
       "newConversation": "Nouvelle conversation",

@@ -6,6 +6,7 @@ import '../cowork/styles/globals.css';
 import '../styles.css';
 import '../cowork/styles/tailwind.css';
 import { FactoryAgentTab } from '../cowork/factory/agent/FactoryAgentTab';
+import { HostedAgentChat } from '../cowork/factory/agent/HostedAgentChat';
 import { LaunchChecks, LaunchRefusalNote, RefusalCard } from '../cowork/factory/launch/LaunchChecks';
 import { FactoryProjectSettingsProvider } from '../cowork/factory/projectSettings/FactoryProjectSettings';
 import { FactoryProjectExtraFoldersRow } from '../cowork/factory/projectSettings/FactoryProjectExtraFoldersRow';
@@ -34,10 +35,10 @@ import { agent, ask, snapshot, workItem } from '../cowork/factory/inbox/inboxFix
    coordinator panel, short and long, at the narrowest width, for Review,
    after a restart and with input that didn't type, ?case=chat the agent's
    Chat from recorded session events, with a quiet stream and a Prompts rail
-   too long to fit, and ?theme=dark the dark pass, in the Normal look the
-   boards draw. The factory-parts
-   browser suite serves the same fixture at /agent.html
-   (e2e/factory-parts/agent.tsx). */
+   too long to fit, ?case=chat-states each panel of R14-AgentChat-States as a
+   Chat of its own, and ?theme=dark the dark pass, in the Normal look the
+   boards draw. The factory-parts browser suite serves the same fixture at
+   /agent.html (e2e/factory-parts/agent.tsx). */
 
 const params = new URLSearchParams(window.location.search);
 document.body.dataset.skin = 'normal';
@@ -166,12 +167,174 @@ const CHAT_EVENTS = [
   }),
   chatEvent(14 + LATER_TURNS.length * 3, 'turn.started', { turn_index: 4 + LATER_TURNS.length, opened_by: 'wrap_up', prompt: null, spans: [] }),
 ];
-const chatEventsRoute = /\/api\/v1\/factory\/sessions\/[^/]+\/events$/;
-if (chatCase) {
-  /* The stream opens and stays quiet, so the Chat shows what it read. */
+/* ?case=chat-states: R14-AgentChat-States' panels, each a Chat of its own
+   session, read from recorded events and grouped as the board groups them.
+   A capture opens the steps the board draws open. The board's times are
+   UTC wall times here, so a capture runs in UTC, with the clock fixed at
+   14:32, when the Reconnecting panel's stream fails. */
+const statesCase = params.get('case') === 'chat-states';
+const at = (time: string) => `2026-12-12T${time}:00Z`;
+function stateEvent(seq: number, time: string, kind: SessionEvent['kind'], data: Record<string, unknown>,
+  { partial = [], harness = 'claude_code', source = 'hook' }: { partial?: string[]; harness?: string; source?: string } = {}) {
+  return { seq, at: at(time), session_id: '', harness, source, prompt_id: null, kind, data, partial_fields: partial };
+}
+const prompted = (seq: number, time: string, prompt: string | null, extra: Record<string, unknown> = {}, partial: string[] = []) =>
+  stateEvent(seq, time, 'turn.started', { turn_index: seq, opened_by: 'user', prompt, spans: [], ...extra }, { partial });
+const used = (seq: number, time: string, tool_name: string, input: unknown, output: string | null,
+  extra: Record<string, unknown> = {}, partial: string[] = []) =>
+  stateEvent(seq, time, 'tool.used', { tool_name, tool_use_id: `toolu_${seq}`, success: true, input, output, from_agent: false, ...extra }, { partial });
+const replied = (seq: number, time: string, reply: string | null, partial: string[] = []) =>
+  stateEvent(seq, time, 'turn.ended', { turn_index: seq, reason: 'stop', reply }, { partial });
+const TEST_OUT = ' ✓ src/sync/job.test.ts (9 tests) 412ms\n ✓ src/sync/writer.test.ts (3 tests) 88ms\n'
+  + ' Test Files  2 passed (2)\n      Tests  12 passed (12)';
+const TRAY_PROMPT = 'From my notes on “Login flake: the cookie parser throws on an empty Set-Cookie header”:\n'
+  + '› the session store is down\nIs this only on staging?';
+const HELD = [prompted(1, '14:31', 'Run the sync tests again'), used(2, '14:31', 'Bash', { command: 'pnpm test --filter sync' }, TEST_OUT),
+  replied(3, '14:32', 'All 12 sync tests pass, including the new 503 test.')];
+const otelShell = (seq: number) => stateEvent(seq, '14:31', 'tool.used', { tool_name: 'shell', tool_use_id: null, success: true, input: null,
+  output: null, from_agent: false }, { harness: 'codex_tab', source: 'otel' });
+
+interface StatePanel {
+  readonly id: string;
+  readonly title: string;
+  readonly rule: string;
+  readonly harness?: 'claude_code' | 'codex_tab';
+  readonly watchLevel?: string;
+  /* What the read answers: the session's events, or a read that never
+     answers, fails, or answers once and then fails with its stream. */
+  readonly events?: readonly ReturnType<typeof stateEvent>[];
+  readonly read?: 'pending' | 'failed' | 'reconnecting';
+  /* The steps a capture opens, by their order in the panel. */
+  readonly open?: readonly number[];
+}
+const STATE_GROUPS: readonly { id: string; name: string; sub: string; panels: readonly StatePanel[] }[] = [
+  { id: 'items', name: 'Items', sub: 'one flat list in seq order', panels: [
+    { id: 'prompt', title: 'A prompt', rule: 'turn.started · opened_by user or start_line · a Prompts entry',
+      events: [prompted(1, '14:27', 'Add a test for a 503 followed by a success')] },
+    { id: 'tray', title: 'A prompt from the Library tray', rule: 'a span with origin tray_fence · a Prompts entry',
+      events: [prompted(1, '14:33', TRAY_PROMPT, { spans: [{ start: 0, end: TRAY_PROMPT.length, origin: 'tray_fence' }] })] },
+    { id: 'reply', title: 'A reply', rule: 'turn.ended with a string reply · Markdown',
+      events: [replied(1, '14:19', 'The job gives up in `fetchPage` on the first network error. My plan:\n\n'
+        + '1. Retry it three times, with a longer wait each time.\n2. Make the row write an upsert on `record_id`.')] },
+    { id: 'closed', title: 'A step, closed', rule: 'tool.used · the tool’s name and a short summary',
+      events: [used(1, '14:20', 'Read', { file_path: 'src/sync/job.ts' }, 'Read 120 lines'),
+        used(2, '14:20', 'Grep', { pattern: 'upsert', path: 'src/db' }, 'src/db/rows.ts:12'),
+        used(3, '14:21', 'Bash', { command: 'pnpm test --filter sync' }, TEST_OUT)] },
+    { id: 'open', title: 'A step, open', rule: 'opening it shows the input and the output', open: [0],
+      events: [used(1, '14:21', 'Bash', { command: 'pnpm test --filter sync' }, TEST_OUT)] },
+    { id: 'subagent', title: 'A subagent’s step', rule: 'tool.used with from_agent',
+      events: [used(1, '14:22', 'Grep', { pattern: 'retry', path: 'src/jobs' }, 'src/jobs/backoff.ts:8', { from_agent: true }),
+        used(2, '14:22', 'Read', { file_path: 'src/jobs/backoff.ts' }, 'Read 40 lines', { from_agent: true })] },
+  ] },
+  { id: 'notes', name: 'Notes under an item', sub: 'each with Open Terminal, which only selects the Terminal section', panels: [
+    { id: 'output-cut', title: 'Output cut', rule: 'partial_fields holds output', open: [0],
+      events: [used(1, '14:23', 'Bash', { command: 'pnpm test --reporter verbose' },
+        ' ✓ sync › retries a timeout 3 times\n ✓ sync › stops after a 404\n ✓ sync › writes each row on', {}, ['output'])] },
+    { id: 'input-cut', title: 'Input cut', rule: 'partial_fields holds input', open: [0],
+      events: [used(1, '14:24', 'Write', { file_path: 'src/sync/retry.ts', content: 'export async function withRetry<T>(run: () => '
+        + 'Promise<T>, tries = 3): Promise<T> {\n  for (let attempt = 1; ; attempt++) {\n    try { return await ru' }, null, {}, ['input'])] },
+    { id: 'prompt-cut', title: 'Prompt cut', rule: 'partial_fields holds prompt',
+      events: [prompted(1, '14:44', 'Here’s the CI log from last night’s failed run:\n2026-12-11T22:14:03Z sync: fetch page 41 of 230\n'
+        + '2026-12-11T22:14:33Z sync: ETIMEDOUT after 30 s\n2026-12-11T22:14:33Z sync: job failed, 40 pages wri', {}, ['prompt'])] },
+    { id: 'reply-cut', title: 'Reply cut', rule: 'partial_fields holds reply',
+      events: [replied(1, '14:05', 'Here is every caller of `syncRecords`, with the line each one passes its batch on:\n\n'
+        + '- `src/jobs/nightly.ts`, line 18\n- `src/jobs/backfill.ts`, line 52\n\nBoth pass batches of up to 500 rows, which the wri', ['reply'])] },
+    { id: 'answer-length', title: 'An answer Cowork keeps as its length',
+      rule: 'AskUserQuestion, mcp__cowork__ask_user or request_user_input with answer_chars',
+      events: [used(1, '14:25', 'AskUserQuestion', { answer_chars: [18] }, '{"answer_chars": [18]}')] },
+    { id: 'not-stored', title: 'A command Cowork didn’t store', rule: 'input.command is "[redacted]"',
+      events: [used(1, '14:26', 'Bash', { command: '[redacted]' }, '[redacted]')] },
+  ] },
+  { id: 'lines', name: 'Cowork lines and marks', sub: 'none of these is a Prompts entry', panels: [
+    { id: 'wrap-up', title: 'Stop’s wrap-up', rule: 'turn.started · opened_by wrap_up',
+      events: [prompted(1, '14:40', null, { opened_by: 'wrap_up' })] },
+    { id: 'unseen', title: 'A turn without its prompt', rule: 'turn.started with prompt null', events: [prompted(1, '14:40', null)] },
+    { id: 'mail', title: 'A turn mail opened', rule: 'opened_by mail, peer_message, task_notification or resume, with the text under it',
+      events: [prompted(1, '14:41', 'Review asks: does the retry cover the 429 from the rate limiter?', { opened_by: 'mail' })] },
+    { id: 'compacted', title: 'Context compacted', rule: 'compacted',
+      events: [used(1, '14:28', 'Bash', { command: 'pnpm test --filter sync' }, TEST_OUT),
+        stateEvent(2, '14:29', 'compacted', { trigger: 'auto' }), used(3, '14:30', 'Read', { file_path: 'src/sync/job.ts' }, 'Read 120 lines')] },
+    { id: 'conversation', title: 'New conversation', rule: 'conversation.started',
+      events: [replied(1, '14:43', 'The plan is ready for your approval.'), stateEvent(2, '14:50', 'conversation.started', { opened_by: 'clear' }),
+        prompted(3, '15:02', 'Start on the tests first')] },
+    { id: 'codex-reply', title: 'A Codex turn’s reply', rule: 'codex_tab · a Stop with no reply', harness: 'codex_tab',
+      events: [prompted(1, '14:31', 'Run the sync tests again'), used(2, '14:31', 'shell', { command: 'pnpm test --filter sync' }, TEST_OUT),
+        replied(3, '14:32', null)] },
+  ] },
+  { id: 'states', name: 'Loading, errors and what Cowork can see', sub: 'the history stays, and the Terminal keeps working', panels: [
+    { id: 'first-load', title: 'First load', rule: 'placeholder turns while the first read runs', read: 'pending' },
+    { id: 'load-error', title: 'Load error', rule: 'the read failed and Chat holds nothing', read: 'failed' },
+    { id: 'empty', title: 'Empty', rule: 'the session has no prompts yet', events: [] },
+    { id: 'reconnecting', title: 'Reconnecting', rule: 'a read failed with history held · Factory’s StaleBar', read: 'reconnecting', events: HELD },
+    { id: 'agent-view', title: 'Claude Code, watching from its agent view', rule: 'claude_code at watch level agent_list',
+      watchLevel: 'agent_list', events: HELD },
+    { id: 'telemetry', title: 'Codex, watching from telemetry', rule: 'codex_tab at watch level telemetry', harness: 'codex_tab',
+      watchLevel: 'telemetry', events: [prompted(1, '14:31', 'Run the sync tests again'), otelShell(2), otelShell(3)] },
+  ] },
+];
+const STATE_PANELS = new Map<string, StatePanel>(STATE_GROUPS.flatMap(group => group.panels.map(panel => [`state-${panel.id}`, panel] as const)));
+/* The Reconnecting panel's store epoch, so its stream is its own. */
+const RECONNECTING_EPOCH = 7;
+/* Its stream failed, so its reads from then on never answer. */
+let reconnectingFailed = false;
+/* One state panel's read: its events, a read that never answers, or a 500. */
+function statesRead(sessionId: string): Promise<Response> | null {
+  const panel = STATE_PANELS.get(sessionId);
+  if (!panel) return null;
+  if (panel.read === 'pending' || (panel.read === 'reconnecting' && reconnectingFailed)) return new Promise<Response>(() => {});
+  if (panel.read === 'failed') return Promise.resolve(new Response('{}', { status: 500 }));
+  const items = (panel.events ?? []).map(event => ({ ...event, session_id: sessionId }));
+  return Promise.resolve(Response.json({ items, as_of_seq: items.length, epoch: panel.read === 'reconnecting' ? RECONNECTING_EPOCH : 1, more: false }));
+}
+
+function ChatStates() {
+  return <main data-shot="chat-states" className="chat-states">
+    <style>{`
+      .chat-states { width: 1340px; margin: 0 auto; padding: 40px 0; display: flex; flex-direction: column; gap: 12px; font: 14px/1.5 var(--font-sans); color: var(--ink-2); }
+      .chat-states__group { display: flex; flex-direction: column; gap: 12px; padding-bottom: 8px; }
+      .chat-states__sec { margin: 18px 0 0; font-size: 16px; font-weight: 600; color: var(--ink); }
+      .chat-states__sec span { margin-left: 8px; font-size: 13px; font-weight: 400; color: var(--ink-3); }
+      .chat-states__grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; align-items: stretch; }
+      .chat-states__panel { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; }
+      .chat-states__head { display: flex; flex-direction: column; gap: 1px; padding: 9px 14px; border-bottom: 1px solid var(--line); background: var(--surface); }
+      .chat-states__head b { font-size: 13px; font-weight: 600; color: var(--ink); }
+      .chat-states__head span { font-size: 11.5px; color: var(--factory-ink-idle); }
+      /* The board's panels hold a 404px slice of the column: its 16px sides
+         stand for the column's gutter. The Prompts rail is R14-AgentChat-Outline's. */
+      .chat-states__body { display: flex; height: var(--panel-body, 200px); min-height: 0; }
+      .chat-states__body .chat-column { --chat-gutter: 16px; }
+      .chat-states__body .factory-chat-outline { display: none; }
+    `}</style>
+    {STATE_GROUPS.map(group => <section key={group.id} data-group={group.id} className="chat-states__group">
+      <h2 className="chat-states__sec">{group.name}<span>{group.sub}</span></h2>
+      <div className="chat-states__grid">
+        {group.panels.map(panel => <div key={panel.id} data-panel={panel.id} data-open={panel.open?.join(' ')} className="chat-states__panel">
+          <div className="chat-states__head"><b>{panel.title}</b><span>{panel.rule}</span></div>
+          <div className="chat-states__body">
+            <HostedAgentChat sessionId={`state-${panel.id}`} harness={panel.harness ?? 'claude_code'} agentName="Build"
+              watchLevel={panel.watchLevel ?? 'full'} recordsDeleted={false} active onOpenTerminal={() => {}} />
+          </div>
+        </div>)}
+      </div>
+    </section>)}
+  </main>;
+}
+
+const chatEventsRoute = /\/api\/v1\/factory\/sessions\/([^/]+)\/events$/;
+if (chatCase || statesCase) {
+  /* The stream opens and stays quiet, so the Chat shows what it read. The
+     Reconnecting panel's stream fails once it opens. */
   window.EventSource = class extends EventTarget {
     onopen: (() => void) | null = null;
     onerror: (() => void) | null = null;
+    constructor(url: string) {
+      super();
+      if (!url.includes(`after=${RECONNECTING_EPOCH}%3A`)) return;
+      setTimeout(() => {
+        reconnectingFailed = true;
+        this.onerror?.();
+      }, 50);
+    }
     close() {}
   } as unknown as typeof EventSource;
 }
@@ -180,9 +343,12 @@ const extraFoldersRoute = /\/api\/v1\/factory\/projects\/([^/]+)\/extra-folders$
 const fixtureFetch = window.fetch.bind(window);
 window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(input instanceof Request ? input.url : input, window.location.href);
-  if (chatCase && chatEventsRoute.test(url.pathname)) {
+  const events = chatEventsRoute.exec(url.pathname);
+  if (chatCase && events) {
     return Response.json({ items: CHAT_EVENTS, as_of_seq: CHAT_EVENTS.length, epoch: 1, more: false });
   }
+  const read = statesCase && events ? statesRead(decodeURIComponent(events[1])) : null;
+  if (read) return read;
   const match = extraFoldersRoute.exec(url.pathname);
   const state = match && EXTRA_FOLDER_STATES.find(candidate => candidate.id === match[1]);
   if (!state) return fixtureFetch(input, init);
@@ -356,4 +522,5 @@ const page = params.get('case') === 'plan-cards' ? <PlanCards /> : params.get('c
   </main>
 );
 
-createRoot(document.getElementById('root')!).render(<StrictMode>{params.get('case') === 'extra-folders' ? <ExtraFolderStates /> : page}</StrictMode>);
+createRoot(document.getElementById('root')!).render(<StrictMode>{params.get('case') === 'extra-folders' ? <ExtraFolderStates />
+  : statesCase ? <ChatStates /> : page}</StrictMode>);

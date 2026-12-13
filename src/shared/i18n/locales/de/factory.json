@@ -732,6 +732,7 @@
       },
       "tray": "Aus der Ablage der Bibliothek",
       "subagent": "Subagent",
+      "searchIn": "{pattern} in {path}",
       "terminalReply": "Antworten erscheinen im Terminal",
       "compacted": "Kontext komprimiert",
       "newConversation": "Neue Unterhaltung",

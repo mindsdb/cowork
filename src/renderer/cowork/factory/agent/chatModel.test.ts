@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type {
   ConversationStartedData, SessionEvent, SessionEventCutField, ToolUsedData, TurnEndedData, TurnStartedData,
 } from '../../../../shared/factory-contract';
-import { chatModel, firstLine, stepSummary, type ChatItem } from './chatModel';
+import { chatModel, firstLine, searchScope, stepSummary, type ChatItem } from './chatModel';
 
 const AT = '2026-12-12T15:00:00Z';
 
@@ -233,6 +233,14 @@ describe("a hosted agent's Chat", () => {
     expect(firstLine('\n\n  hello  \nworld')).toBe('hello');
     expect(firstLine('   ')).toBe('');
     expect(stepSummary({ command: '  ', file_path: 'a.ts' })).toBe('a.ts');
+    /* A search names its pattern, and its scope the folder it ran in. */
+    expect(stepSummary({ pattern: 'upsert', path: 'src/db' })).toBe('upsert');
+    expect(searchScope({ pattern: 'upsert', path: 'src/db' })).toBe('src/db');
+    expect(stepSummary({ pattern: '**/*.ts' })).toBe('**/*.ts');
+    expect(searchScope({ pattern: '**/*.ts' })).toBeNull();
+    expect(stepSummary({ path: 'src' })).toBe('src');
+    expect(searchScope({ path: 'src' })).toBeNull();
+    expect(searchScope({ command: 'grep -r x', path: 'src' })).toBeNull();
     expect(stepSummary('plain text input')).toBe('plain text input');
     expect(stepSummary(['a'])).toBe('');
     expect(stepSummary(null)).toBe('');

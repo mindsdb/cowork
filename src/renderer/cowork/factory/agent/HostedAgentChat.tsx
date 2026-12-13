@@ -86,12 +86,16 @@ export function degradedLine(t: Translate, harness: HostedHarness, watchLevel: s
   return null;
 }
 
+/* A file's text as a Write sent it, or the input as it is. */
 function inputText(input: unknown): string {
-  return typeof input === 'string' ? input : JSON.stringify(input, null, 2);
+  if (typeof input === 'string') return input;
+  const content = typeof input === 'object' && input !== null && 'content' in input ? input.content : undefined;
+  return typeof content === 'string' ? content : JSON.stringify(input, null, 2);
 }
 
 /* An open step shows its input, a command as Code mode's shell step shows
-   it, and its output. An otel-only step has nothing to open. */
+   it and a file's text as a Write sent it, and its output. An otel-only
+   step has nothing to open. */
 function stepDetail(step: ChatStep): (() => ReactNode) | undefined {
   const hasInput = step.input !== null && step.input !== undefined;
   if (step.nameOnly || (!hasInput && !step.output)) return undefined;
@@ -135,7 +139,8 @@ function ChatEntry({ item, agentName, now, onOpenTerminal }: { item: ChatItem; a
     case 'step':
       return <div className="factory-chat__step" data-seq={item.seq}>
         <Step failed={!item.success} detail={stepDetail(item)} head={<StepHead icon={TOOL_ICONS[item.tool] ?? 'tool'} verb={item.tool}
-          target={item.summary} failed={!item.success}
+          target={item.scope === null ? item.summary : t('agent.chatView.searchIn', { pattern: item.summary, path: item.scope })}
+          failed={!item.success}
           extra={item.subagent ? <span className="factory-chat__subagent">{t('agent.chatView.subagent')}</span> : undefined} />} />
         {notes}
       </div>;
@@ -158,15 +163,21 @@ function ChatEntry({ item, agentName, now, onOpenTerminal }: { item: ChatItem; a
   }
 }
 
+/* R14-AgentChat-States' two placeholder turns: each one's prompt bar and
+   reply lines, as widths of the column. */
+const PLACEHOLDER_TURNS: readonly { readonly prompt: string; readonly lines: readonly string[] }[] = [
+  { prompt: '46%', lines: ['84%', '38%'] },
+  { prompt: '34%', lines: ['62%', '84%'] },
+];
+
 /* Placeholder turns while the first read runs. */
 function Placeholders() {
   const { t } = useTranslation('factory');
   return <div className="factory-chat__placeholders chat-column" role="status" aria-busy="true">
     <span className="sr-only">{t('agent.chatView.loading')}</span>
-    {[0, 1].map(turn => <div key={turn} className="factory-chat__placeholder" aria-hidden="true">
-      <div className="factory-chat__bar factory-chat__bar--prompt collection-shimmer" />
-      <div className="factory-chat__bar collection-shimmer" />
-      <div className="factory-chat__bar factory-chat__bar--short collection-shimmer" />
+    {PLACEHOLDER_TURNS.map(({ prompt, lines }) => <div key={prompt} className="factory-chat__placeholder" aria-hidden="true">
+      <div className="factory-chat__bar factory-chat__bar--prompt collection-shimmer" style={{ width: prompt }} />
+      {lines.map((width, line) => <div key={line} className="factory-chat__bar collection-shimmer" style={{ width }} />)}
     </div>)}
   </div>;
 }

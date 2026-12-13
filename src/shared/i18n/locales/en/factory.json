@@ -732,6 +732,7 @@
       },
       "tray": "From the Library tray",
       "subagent": "subagent",
+      "searchIn": "{pattern} in {path}",
       "terminalReply": "replies show in the terminal",
       "compacted": "Context compacted",
       "newConversation": "New conversation",

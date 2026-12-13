@@ -797,6 +797,7 @@
       },
       "tray": "라이브러리 트레이에서",
       "subagent": "서브에이전트",
+      "searchIn": "{path}에서 {pattern}",
       "terminalReply": "답변은 터미널에 표시됩니다",
       "compacted": "컨텍스트 압축됨",
       "newConversation": "새 대화",
