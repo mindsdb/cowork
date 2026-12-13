@@ -84,9 +84,10 @@ afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); });
 describe('desktop main dispatches each claimed stop in the current store', () => {
   it('binds immediate and graceful requests to the confirmed launch and leaves stale attempts alone', async () => {
     const h = harness([]);
-    await h.stops.stopNow(id, false, false, 42, 'item-1');
-    await h.stops.stop(id, 41, 'item-1');
+    await h.stops.stopNow(id, false, false, 42, 'item-1', 'close-1');
+    await h.stops.stop(id, 41, 'item-1', 'close-2');
     await h.stops.stop(id);
+    expect(h.calls.map(call => call.body.close_operation_id)).toEqual(['close-1', 'close-2', undefined]);
     expect(h.calls.map(call => call.body.close_work_item_id)).toEqual(['item-1', 'item-1', undefined]);
     expect(h.calls.map(call => new Headers(call.init?.headers).get('X-Cowork-Launch-Seq'))).toEqual(['42', '41', null]);
     h.fetch.mockResolvedValueOnce(new Response(null, { status: 412 }));
@@ -132,6 +133,22 @@ describe('desktop main dispatches each claimed stop in the current store', () =>
     const checked = h.fetch.mock.calls.length;
     await vi.advanceTimersByTimeAsync(60_000);
     expect(h.fetch).toHaveBeenCalledTimes(checked);
+  });
+
+  it('backs off an inconclusive writer observation and stops polling after it succeeds', async () => {
+    const h = harness([]);
+    const holder = { session_id: id, work_item_id: 'wi1', launch_seq: 41, stopped_since: new Date().toISOString(), harness: 'claude_code' };
+    h.fetch.mockImplementation(async () => Response.json({ commands: [], pending: false, cleanup_holders: [holder] }));
+    h.releaseStoppedWriter.mockResolvedValueOnce(false).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    await h.stops.ready();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.releaseStoppedWriter).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(h.releaseStoppedWriter).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(h.releaseStoppedWriter).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(h.releaseStoppedWriter).toHaveBeenCalledTimes(3);
   });
 
   it('dispatches a new Stop while another stopped writer waits for cleanup', async () => {

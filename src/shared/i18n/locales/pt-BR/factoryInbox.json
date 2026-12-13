@@ -7,7 +7,7 @@
     "closeMany": "{count, plural, one {Fechar # item de trabalho?} other {Fechar # itens de trabalho?}}",
     "dropMany": "{count, plural, one {Descartar # item de trabalho?} other {Descartar # itens de trabalho?}}",
     "changesTitle": "Descartar alterações locais?",
-    "changesHelp": "Os arquivos e os commits não enviados que aparecem na lista serão removidos deste computador.",
+    "changesHelp": "O Factory desativa a árvore de trabalho gerenciada e guarda seus arquivos na pasta de recuperação retained-worktrees. A limpeza pode excluir a branch local mesmo que ela contenha commits não enviados. Nenhuma branch remota é alterada.",
     "stopAgent": "Parar {name}",
     "stopNowAgent": "Parar {name} agora",
     "keep": "Manter em execução",
@@ -17,6 +17,8 @@
     "cancel": "Cancelar",
     "reopen": "Reabrir",
     "undo": "Desfazer",
+    "closed": "Fechado: {titles}",
+    "stopUnavailable": "Não é possível parar {name} nesta etapa. O agente continuará em execução.",
     "dropped": "Descartado: {titles}",
     "retry": "Tentar novamente",
     "changed": "Os resultados das verificações mudaram. Confira-os novamente.",
@@ -76,6 +78,9 @@
     "click": "clique"
   },
   "selection": {
+    "cannotClose": "A ação Fechar não está disponível para {titles}.",
+    "cannotDrop": "A ação Descartar não está disponível para {titles}.",
+    "cannotCloseOrDrop": "As ações Fechar e Descartar não estão disponíveis para {titles}.",
     "row": "Selecionar {title}",
     "all": "Seleção: {selected} de {total}",
     "count": "Seleção: {count}",

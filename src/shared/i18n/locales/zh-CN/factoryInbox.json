@@ -7,7 +7,7 @@
     "closeMany": "{count, plural, other {关闭 # 个工作项？}}",
     "dropMany": "{count, plural, other {放弃 # 个工作项？}}",
     "changesTitle": "丢弃本地更改？",
-    "changesHelp": "列出的文件和未推送的提交将从此计算机中删除。",
+    "changesHelp": "Factory 会停用受管理的工作树，并将其中的工作文件保存在 retained-worktrees 恢复文件夹中。即使本地分支包含尚未推送的提交，清理时也可能删除该分支。清理不会更改远程分支。",
     "stopAgent": "停止 {name}",
     "stopNowAgent": "立即停止 {name}",
     "keep": "继续运行",
@@ -17,6 +17,8 @@
     "cancel": "取消",
     "reopen": "重新打开",
     "undo": "撤销",
+    "closed": "已关闭：{titles}",
+    "stopUnavailable": "此阶段无法停止 {name}，该智能体将继续运行。",
     "dropped": "已放弃：{titles}",
     "retry": "重试",
     "changed": "检查结果已更改。请重新确认。",
@@ -76,6 +78,9 @@
     "click": "点按"
   },
   "selection": {
+    "cannotClose": "无法关闭 {titles}。",
+    "cannotDrop": "无法放弃 {titles}。",
+    "cannotCloseOrDrop": "无法关闭或放弃 {titles}。",
     "row": "选择{title}",
     "all": "已选 {selected} 项，共 {total} 项",
     "count": "已选 {count} 项",

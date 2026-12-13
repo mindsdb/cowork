@@ -13,7 +13,7 @@
  */
 import { useId, type ReactNode } from 'react';
 import {
-  CalendarX, Check, CircleAlert, Folder, GitPullRequest, ListChecks, ScrollText, Shapes, SignalHigh, X,
+  CalendarX, CircleAlert, Folder, GitPullRequest, ListChecks, ScrollText, Shapes, SignalHigh, X,
 } from 'lucide-react';
 import { Tabs as BaseTabs } from '@base-ui/react/tabs';
 import { useWorkItemActions, WorkItemBulkBar } from '../keys/workItemActions';
@@ -72,8 +72,8 @@ const DUE_ICONS: Readonly<Record<DueWindow, typeof CalendarGlyph>> = {
 };
 
 /* What a row's time column says: how long it has waited or run, the day it
-   went idle, was added or closed. A closed work item's day is its record's
-   last change, which cowork-server stamps on every change, its close too. */
+   went idle, was added or closed. Older work items use the last
+   update when the snapshot has no recorded finish time. */
 function RowTime({ entry, now }: { entry: InboxEntry; now: number }) {
   const { t, i18n } = useTranslation('factoryInbox');
   const day = (at: string) => dayLabel(at, now, i18n.language);
@@ -82,7 +82,7 @@ function RowTime({ entry, now }: { entry: InboxEntry; now: number }) {
     case 'in_progress': return <PartTime kind="running" value={duration(t, entry.since, now)} />;
     case 'idle': return <PartTime kind="idle" value={day(entry.since)} />;
     case 'todos': return <span className="factory-time">{t('row.added', { day: day(entry.since) })}</span>;
-    case 'done': return <PartTime kind="done" value={day(entry.item.updated_at)} />;
+    case 'done': return <PartTime kind="done" value={day(entry.item.finished_at ?? entry.item.updated_at)} />;
     case 'dropped': return <PartTime kind="dropped" value={day(entry.item.updated_at)} />;
     case 'combined': return <PartTime kind="combined" value={day(entry.item.updated_at)} />;
   }
@@ -121,7 +121,7 @@ function Row({ entry, now, onOpen, keys, selecting, showReopen }: {
     state={GROUP_DOTS[entry.standing]}
     name={<button type="button" className="factory-work-title" title={item.title} onClick={onOpen}>{item.title}</button>}
     context={<>
-      {retained ?? (canReopen && <span className="inline-flex items-center gap-1"><Check aria-hidden size={13} className="text-success" />{t('state.done')}</span>)}
+      {retained}
       {entry.ruleCount > 0 && <button type="button" className="factory-work-rules" onClick={onOpen}>
         {t('rules.count', { count: entry.ruleCount })}
       </button>}
@@ -133,9 +133,9 @@ function Row({ entry, now, onOpen, keys, selecting, showReopen }: {
       item.prs.length > 0 && <PrChip prs={item.prs} />,
     ]}
     due={item.due ? <PartTime kind={item.due === calendarDate(now) ? 'dueToday' : 'due'} value={dueDayLabel(t, item.due, now, i18n.language)} /> : null}
-    time={canReopen
-      ? <Button size="sm" onClick={() => reopen(item.id)}>{t('lifecycle.reopen')}</Button>
-      : <RowTime entry={entry} now={now} />}
+    time={<span className="inline-flex items-center gap-2"><RowTime entry={entry} now={now} />
+      {canReopen && <Button size="sm" onClick={() => reopen(item.id)}>{t('lifecycle.reopen')}</Button>}
+    </span>}
   />;
 }
 
@@ -172,7 +172,7 @@ function WorkItemGroups({ list, onOpen, now, stale, showReopen }: {
         </section>;
       })}
     </div>
-    <WorkItemBulkBar ids={keys.selectedIds} onClear={keys.clearSelection} titleOf={keys.titleOf} />
+    <WorkItemBulkBar blockedTitles={keys.blockedTitles} ids={keys.selectedIds} onClear={keys.clearSelection} titleOf={keys.titleOf} />
   </div>;
 }
 

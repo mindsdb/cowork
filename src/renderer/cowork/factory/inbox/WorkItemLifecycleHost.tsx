@@ -1,12 +1,15 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { formatList, useTranslation } from '../../../lib/i18n';
 import { factoryLaunch } from '../../../platform/host';
 import { useToastManager } from '../../components/ui/Toast';
 import { useWorkItemActions, type LifecycleActions } from '../keys/workItemActions';
 import { initialChoice, WorkItemCloseDialog, type CloseDialogState } from './WorkItemCloseDialog';
-import { reopenWorkItem, transition, undoDrop, WorkItemRestoreConflict, type CloseAction, type CloseCheck } from './workItemLifecycle';
+import { lifecycleJournal, type LifecycleOperation, type PendingCheck, type SelectedStop } from './workItemLifecycleJournal';
+import { canMoveWorkItem } from './inboxModel';
+import { reopenWorkItem, transition, undoTransition, WorkItemRestoreConflict, type CloseAction, type CloseCheck } from './workItemLifecycle';
 import type { FactoryInbox } from './useFactoryInbox';
 
+const pendingKey = (id: string, pending: PendingCheck) => JSON.stringify([id, pending.reason, pending.changed_seq]);
 const hasLocalChanges = (check: CloseCheck) => Boolean(check.uncommitted_files.length || check.unpushed_branches.length);
 
 /* Mounted once per account and snapshot epoch. Losing the store cancels dialogs,
@@ -14,39 +17,62 @@ const hasLocalChanges = (check: CloseCheck) => Boolean(check.uncommitted_files.l
 type LifecycleInbox = Pick<FactoryInbox, 'latest' | 'applyUpdates'> & {
   load: Pick<FactoryInbox['load'], 'retry' | 'stale' | 'failed'>;
 };
-export function WorkItemLifecycleHost({ inbox, showPending }: { inbox: LifecycleInbox; showPending: boolean }) {
+export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
+  inbox: LifecycleInbox; showPending: boolean; storeKey: string;
+}) {
   const { t } = useTranslation('factoryInbox');
   const toast = useToastManager();
   const { registerLifecycle } = useWorkItemActions();
+  const journal = useMemo(() => lifecycleJournal(storeKey), [storeKey]);
+  const [wake, setWake] = useState(0);
+  const delayed = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const scope = useRef<AbortController | null>(null);
   const inFlight = useRef(false);
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState<CloseDialogState | null>(null);
   const presented = useRef(new Set<string>());
+  const announced = useRef(new Set<string>());
   const waitingFor = useRef(new Map<string, CloseCheck['results'][number]>());
   const titleOf = (id: string) => inbox.latest.find(({ item }) => item.id === id)?.item.title ?? id;
 
   useLayoutEffect(() => {
     const controller = new AbortController();
     scope.current = controller;
-    return () => controller.abort();
+    const timers = delayed.current;
+    return () => {
+      controller.abort();
+      for (const timer of timers.values()) clearTimeout(timer);
+      timers.clear();
+    };
   }, []);
 
-  function failure(cause: unknown) {
-    toast.add({ title: t('lifecycle.failure'), description: cause instanceof WorkItemRestoreConflict ? cause.message : undefined, type: 'danger' });
+  useEffect(() => journal.listen(() => setWake(value => value + 1)), [journal]);
+
+  function failure(cause: unknown, id?: string) {
+    toast.add({ id, title: t('lifecycle.failure'), description: cause instanceof WorkItemRestoreConflict ? cause.message : undefined, type: 'danger' });
     inbox.load.retry();
   }
 
-  async function run(runRequest: (signal: AbortSignal) => Promise<void>) {
+  function retryLater(key: string) {
+    if (delayed.current.has(key)) return;
+    delayed.current.set(key, setTimeout(() => {
+      delayed.current.delete(key);
+      setWake(n => n + 1);
+    }, 3000));
+  }
+
+  async function run(runRequest: (signal: AbortSignal) => Promise<void>, onFailure?: () => void, failureId?: string) {
     const signal = scope.current?.signal;
     if (!signal || signal.aborted || inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
     try { await runRequest(signal); }
-    catch (cause) { if (!signal.aborted) failure(cause); }
+    catch (cause) { if (!signal.aborted) { onFailure?.(); failure(cause, failureId); } }
     finally {
-      inFlight.current = false;
-      if (!signal.aborted) setBusy(false);
+      if (scope.current?.signal === signal) {
+        inFlight.current = false;
+        if (!signal.aborted) setBusy(false);
+      }
     }
   }
 
@@ -74,88 +100,155 @@ export function WorkItemLifecycleHost({ inbox, showPending }: { inbox: Lifecycle
   });
 
   async function restore(id: string, bulk: boolean, signal: AbortSignal) {
-    const items = bulk ? await undoDrop(id, signal) : await reopenWorkItem(id, signal);
+    const items = bulk ? await undoTransition(id, signal) : await reopenWorkItem(id, signal);
     if (!signal.aborted) refreshAfterChange(items);
   }
 
-  function dropped(check: CloseCheck, signal: AbortSignal) {
+  function showUndo(operation: LifecycleOperation, check: CloseCheck, signal: AbortSignal) {
     const token = check.undo_token;
-    if (!token || signal.aborted) return;
+    if (!token || check.kind !== 'transition' || operation.pending || signal.aborted) return;
+    if (announced.current.has(operation.operation_id)) return;
+    announced.current.add(operation.operation_id);
     const close = () => toast.close(toastId);
+    let restoring = false;
     const toastId = toast.add({
-      title: t('lifecycle.dropped', { titles: formatList(check.results.map(row => row.title)) }),
+      id: 'factory-lifecycle-' + operation.operation_id,
+      title: t(operation.action === 'drop' ? 'lifecycle.dropped' : 'lifecycle.closed', {
+        titles: formatList(check.results.map(row => row.title)),
+      }),
       timeout: 10000,
       onRemove: () => signal.removeEventListener('abort', close),
-      actionProps: { children: t('lifecycle.undo'), onClick: () => {
-        if (inFlight.current || signal.aborted) return;
-        void run(async current => {
-          await restore(token, true, current);
-          if (!current.aborted) close();
-        });
+      actionProps: { children: t('lifecycle.undo'), onClick: async () => {
+        if (restoring || signal.aborted) return;
+        restoring = true;
+        try {
+          await restore(token, true, signal);
+          if (!signal.aborted) close();
+        } catch (cause) { if (!signal.aborted) failure(cause); }
+        finally { restoring = false; }
       } },
     });
     signal.addEventListener('abort', close, { once: true });
   }
 
-  function update(action: CloseAction, ids: readonly string[], accepted: CloseDialogState | null = null) {
-    void run(async signal => {
-      const check = await transition(action, ids, accepted?.check.confirmation_token ?? null, signal);
+  function chosenStops(state: CloseDialogState): SelectedStop[] {
+    return state.check.running_agents.flatMap(agent => {
+      const choice = state.choices[agent.session_id] ?? initialChoice(agent);
+      if (choice === 'keep' || !agent.launch_seq || !agent.stop_capability) return [];
+      const { session_id, work_item_id, launch_seq, harness, name } = agent;
+      return [{ session_id, work_item_id, launch_seq, harness, name, choice }];
+    });
+  }
+
+  function update(operation: LifecycleOperation, accepted?: CloseDialogState, replayOnly = false) {
+    const journaled = !operation.pending || Boolean(operation.confirmation_token);
+    const postpone = () => {
+      retryLater(operation.operation_id);
+      if (operation.pending) retryLater(pendingKey(operation.ids[0], operation.pending));
+    };
+    void run(signal => journal.exclusively(operation.operation_id, replayOnly, async () => {
       if (signal.aborted) return;
+      // A pending notification can only request a preview. Any operation that might commit
+      // is saved before the POST so an interrupted reply or Stop can recover in its own store.
+      if (journaled && !replayOnly) journal.save(operation);
+      const check = await transition(operation, signal, replayOnly);
+      if (signal.aborted) return;
+      if (check.kind === 'stale') {
+        // A replay can also be stale because the original request never committed.
+        // Let a still-current notification obtain a fresh preview in that case.
+        if (operation.pending && !replayOnly) presented.current.add(pendingKey(operation.ids[0], operation.pending));
+        if (journaled) journal.finish(operation.operation_id);
+        setDialog(null);
+        inbox.load.retry();
+        return;
+      }
       if (check.needs_confirm) {
+        if (journaled) journal.finish(operation.operation_id);
+        const choices: CloseDialogState['choices'] = {};
+        for (const agent of check.running_agents) {
+          const before = accepted?.check.running_agents.find(previous => previous.session_id === agent.session_id &&
+            previous.work_item_id === agent.work_item_id && previous.launch_seq === agent.launch_seq &&
+            previous.harness === agent.harness && previous.stop_capability === agent.stop_capability);
+          const choice = before && accepted?.choices[agent.session_id];
+          if (choice) choices[agent.session_id] = choice;
+        }
+        if (operation.pending) presented.current.add(pendingKey(operation.ids[0], operation.pending));
         setDialog({
-          ids, action, check, choices: {}, changed: accepted !== null,
+          operation, check, choices, changed: Boolean(accepted),
           changes: hasLocalChanges(check) && !check.open_asks.length && !check.running_agents.length,
         });
         return;
       }
       setDialog(null);
       refreshAfterChange(check.results);
-      if (action === 'drop') dropped(check, signal);
-      /* A successful Done releases its asks before Stop. Drop preserves ordinary permission
-         asks, which the user can answer from the retained agent while a graceful Stop waits. */
-      if (accepted) await Promise.all(accepted.check.running_agents.map(async agent => {
-        const choice = accepted.choices[agent.session_id] ?? initialChoice(agent);
-        if (choice === 'keep' || signal.aborted) return;
-        const committed = check.running_agents.find(row => row.work_item_id === agent.work_item_id && row.session_id === agent.session_id);
-        if (!committed) return;
-        let stopped = false;
-        if (agent.launch_seq !== null && committed.launch_seq === agent.launch_seq && committed.harness === agent.harness) {
-          stopped = await (choice === 'now'
-            ? factoryLaunch.stopNow(agent.session_id, false, false, agent.launch_seq, agent.work_item_id)
-            : factoryLaunch.stop(agent.session_id, agent.launch_seq, agent.work_item_id)).catch(() => false);
+      // Keep the user's original choices until the window acknowledges its last dispatch.
+      // Server replay checks the exact operation and launch, even after Undo or relaunch.
+      const remaining = new Set(operation.stops);
+      await Promise.all(operation.stops.map(async stop => {
+        const eligible = check.running_agents.some(agent => agent.session_id === stop.session_id &&
+          agent.work_item_id === stop.work_item_id && agent.launch_seq === stop.launch_seq && agent.harness === stop.harness &&
+          agent.stop_capability === (stop.choice === 'now' ? 'now' : 'graceful'));
+        const stopped = eligible && await (stop.choice === 'now'
+          ? factoryLaunch.stopNow(stop.session_id, false, false, stop.launch_seq, stop.work_item_id, operation.operation_id)
+          : factoryLaunch.stop(stop.session_id, stop.launch_seq, stop.work_item_id, operation.operation_id)).catch(() => false);
+        if (signal.aborted) return;
+        if (!stopped && !replayOnly) toast.add({ type: 'danger', title: t('lifecycle.stopFailed', { name: stop.name }) });
+        if (stopped || !eligible) {
+          remaining.delete(stop);
+          journal.save({ ...operation, stops: [...remaining] });
         }
-        if (!stopped && !signal.aborted) toast.add({ type: 'danger', title: t('lifecycle.stopFailed', { name: agent.name }) });
       }));
-    });
+      if (signal.aborted) return;
+      if (remaining.size) postpone();
+      else if (journaled) journal.finish(operation.operation_id);
+      showUndo(operation, check, signal);
+    }, postpone), () => {
+      postpone();
+      if (journaled) setDialog(null);
+    }, 'factory-lifecycle-failure-' + (operation.pending ? pendingKey(operation.ids[0], operation.pending) : operation.operation_id));
+  }
+
+  function begin(action: CloseAction, ids: readonly string[], pending?: PendingCheck) {
+    update({ operation_id: crypto.randomUUID(), action, ids, pending, confirmation_token: null, stops: [] });
   }
 
   const commands = useRef<LifecycleActions | null>(null);
   useLayoutEffect(() => {
-    const allowed = (ids: readonly string[]) => !dialog && ids.length > 0;
+    const allowed = (ids: readonly string[], action: CloseAction) => !dialog && ids.length > 0 &&
+      ids.every(id => {
+        const entry = inbox.latest.find(({ item }) => item.id === id);
+        return entry && canMoveWorkItem(entry.item, action);
+      });
+    const inspect = (id: string) => {
+      const item = inbox.latest.find(entry => entry.item.id === id)?.item;
+      if (!dialog && item?.pending_close) begin(item.state === 'dropped' ? 'drop' : 'done', [id],
+        { reason: item.pending_close, changed_seq: item.changed_seq });
+    };
     commands.current = {
-      close: ids => { if (allowed(ids)) update('done', ids); },
-      drop: ids => { if (allowed(ids)) update('drop', ids); },
+      close: ids => { if (allowed(ids, 'done')) begin('done', ids); },
+      drop: ids => { if (allowed(ids, 'drop')) begin('drop', ids); },
+      inspect,
       reopen: id => { if (!dialog) void run(signal => restore(id, false, signal)); },
     };
   });
   useLayoutEffect(() => {
     registerLifecycle?.({ close: ids => commands.current?.close(ids), drop: ids => commands.current?.drop(ids),
-      reopen: id => commands.current?.reopen(id) });
+      reopen: id => commands.current?.reopen(id), inspect: id => commands.current?.inspect(id) });
     return () => registerLifecycle?.(undefined);
   }, [registerLifecycle]);
 
+  const replay = useEffectEvent((operation: LifecycleOperation) => update(operation, undefined, true));
   useEffect(() => {
     const pending = inbox.latest.filter(({ item }) => item.pending_close);
-    const keyOf = ({ item }: typeof pending[number]) => JSON.stringify([item.id, item.pending_close]);
+    const keyOf = ({ item }: typeof pending[number]) => pendingKey(item.id, { reason: item.pending_close!, changed_seq: item.changed_seq });
     const active = new Set(pending.map(keyOf));
     for (const seen of presented.current) if (!active.has(seen)) presented.current.delete(seen);
-    if (!showPending || dialog || busy || inFlight.current || inbox.load.stale || inbox.load.failed) return;
-    const next = pending.find(row => !presented.current.has(keyOf(row)));
-    if (!next) return;
-    presented.current.add(keyOf(next));
-    const act = next.item.state === 'dropped' ? 'drop' : 'close';
-    commands.current?.[act]([next.item.id]);
-  }, [inbox.latest, inbox.load.stale, inbox.load.failed, showPending, dialog, busy]);
+    if (dialog || busy || inFlight.current || inbox.load.stale || inbox.load.failed) return;
+    const outstanding = journal.next(id => delayed.current.has(id));
+    if (outstanding) { replay(outstanding); return; }
+    const next = showPending && pending.find(row => !presented.current.has(keyOf(row)) && !delayed.current.has(keyOf(row)));
+    if (next) commands.current?.inspect(next.item.id);
+  }, [journal, inbox.latest, inbox.load.stale, inbox.load.failed, showPending, dialog, busy, wake]);
 
   if (!dialog) return null;
   return <WorkItemCloseDialog state={dialog} busy={busy} titleOf={titleOf}
@@ -163,8 +256,9 @@ export function WorkItemLifecycleHost({ inbox, showPending }: { inbox: Lifecycle
     choose={(id, choice) => setDialog({ ...dialog, choices: { ...dialog.choices, [id]: choice } })}
     proceed={() => {
       if (inFlight.current) return;
-      if (dialog.check.unavailable.length) update(dialog.action, dialog.ids);
+      if (dialog.check.unavailable.length) update({ ...dialog.operation, confirmation_token: null, stops: [] }, dialog);
       else if (!dialog.changes && hasLocalChanges(dialog.check)) setDialog({ ...dialog, changes: true });
-      else if (dialog.check.confirmation_token) update(dialog.action, dialog.ids, dialog);
+      else if (dialog.check.confirmation_token) update({ ...dialog.operation,
+        confirmation_token: dialog.check.confirmation_token, stops: chosenStops(dialog) }, dialog);
     }} />;
 }

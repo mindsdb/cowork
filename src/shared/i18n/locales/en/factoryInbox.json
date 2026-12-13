@@ -7,7 +7,7 @@
     "closeMany": "{count, plural, one {Close # work item?} other {Close # work items?}}",
     "dropMany": "{count, plural, one {Drop # work item?} other {Drop # work items?}}",
     "changesTitle": "Discard local changes?",
-    "changesHelp": "The listed files and unpushed commits will be removed from this computer.",
+    "changesHelp": "Factory retires the managed worktree and keeps its working files in the retained-worktrees recovery folder. Cleanup can delete the local branch even if it has unpushed commits. It never changes remote branches.",
     "stopAgent": "Stop {name}",
     "stopNowAgent": "Stop {name} now",
     "keep": "Keep it running",
@@ -17,6 +17,8 @@
     "cancel": "Cancel",
     "reopen": "Reopen",
     "undo": "Undo",
+    "closed": "Closed: {titles}",
+    "stopUnavailable": "{name} cannot stop at this stage and will keep running.",
     "dropped": "Dropped: {titles}",
     "retry": "Retry",
     "changed": "The checks changed. Review them again.",
@@ -76,6 +78,9 @@
     "click": "click"
   },
   "selection": {
+    "cannotClose": "Close is unavailable for {titles}.",
+    "cannotDrop": "Drop is unavailable for {titles}.",
+    "cannotCloseOrDrop": "Close and Drop are unavailable for {titles}.",
     "row": "Select {title}",
     "all": "{selected} of {total} selected",
     "count": "{count} selected",

@@ -1783,6 +1783,7 @@ export interface StopRequest {
   readonly session_id: string;
   /** A Stop chosen while closing this work item, bound to its confirmed launch. */
   readonly close_work_item_id?: string;
+  readonly close_operation_id?: string;
   readonly how?: StopHow;
   readonly force: boolean;
   readonly interrupt_pending: boolean;

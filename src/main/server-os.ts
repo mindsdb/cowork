@@ -7,6 +7,7 @@
 import { execFile } from 'child_process';
 import * as fs from 'fs';
 import * as net from 'net';
+import { join } from 'node:path';
 
 export function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -309,18 +310,19 @@ export function isAlive(pid: number): boolean {
   }
 }
 
-/** Confirm that the hosted writer's group has actually stopped before retiring its checkout.
- * The PTY child leads its own session and process group. BSD ps selects the group with -g.
- * Linux ps selects the PTY session and lists each thread, including a thread waiting in the kernel. */
-export async function writerGroupStopped(pid: number, platform = process.platform): Promise<boolean> {
-  if ((platform !== 'darwin' && platform !== 'linux') || !Number.isSafeInteger(pid) || pid <= 1) return false;
+/** Confirm every member of the hosted PTY session is parked by our group signal.
+ * A separate job-control group retains the lease until it exits. */
+export async function writerGroupStopped(pid: number, platform = process.platform,
+  macObserver = join(__dirname, 'factory', 'writer-session')): Promise<boolean | null> {
+  if (platform !== 'darwin' && platform !== 'linux') return null;
+  if (!Number.isSafeInteger(pid) || pid <= 1) return false;
   const id = String(pid);
-  const args = platform === 'darwin' ? ['-g', id, '-o', 'pid=,pgid=,state=']
-    : ['--sid', id, '-L', '-o', 'pid=,pgid=,stat='];
+  const args = platform === 'darwin' ? [id] : ['--sid', id, '-L', '-o', 'pid=,pgid=,stat='];
+  const command = platform === 'darwin' ? macObserver : '/bin/ps';
   const deadline = Date.now() + 750;
   let previous: string | undefined;
   while (Date.now() < deadline) {
-    const output = await run('/bin/ps', args, Math.max(1, deadline - Date.now()));
+    const output = await run(command, args, Math.max(1, deadline - Date.now()));
     if (!output?.trim()) return false;
     const members: string[] = [];
     let leaderStopped = false;

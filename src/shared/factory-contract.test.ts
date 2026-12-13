@@ -1,3 +1,4 @@
+import { INACTIVE_SESSION_STATES } from '../renderer/cowork/factory/inbox/inboxModel';
 import type { CloseCheck as WorkItemCloseCheck } from '../renderer/cowork/factory/inbox/workItemLifecycle';
 import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
@@ -448,6 +449,13 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
   });
 
   const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
+  it.skipIf(!sidecar)('keeps the Inbox retained-agent states aligned with the sidecar', () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c',
+      'import json; from cowork.factory.session_state import INACTIVE_SESSION_STATES; print(json.dumps(sorted(INACTIVE_SESSION_STATES)))'],
+    { encoding: 'utf8', timeout: 25_000 });
+    expect([...INACTIVE_SESSION_STATES].sort()).toEqual(JSON.parse(output));
+  }, 30_000);
+
   it.skipIf(!sidecar)('matches the paired sidecar’s agent sets', () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json',
@@ -1017,7 +1025,7 @@ describe('the factory launch contract with the sidecar', () => {
      one side turns every Stop into a 422. Each body carries every field
      desktop main can send. */
   it.skipIf(!sidecar)('accepts the desktop stop bodies and receipt in the paired sidecar, and matches its receipt reasons', () => {
-    const stop = { session_id: 'build-1', how: 'now', force: true, interrupt_pending: true, close_work_item_id: 'item-1' } satisfies Required<StopRequest>;
+    const stop = { session_id: 'build-1', how: 'now', force: true, interrupt_pending: true, close_work_item_id: 'item-1', close_operation_id: 'e8a7195a-2103-43f3-85b2-e4ac954421d8' } satisfies Required<StopRequest>;
     const stopAll = { how: 'wrap_up' } satisfies Required<StopAllRequest>;
     const receipt = {
       session_id: 'build-1', attempt_id: 'attempt-1', outcome: 'unconfirmed', at: '2026-12-11T09:30:05.000Z', watching: false,
@@ -1699,9 +1707,9 @@ describe('the factory launch contract with the sidecar', () => {
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)('reads every kind of finding from the paired sidecar lifecycle result', () => {
     const work_item_id = windowWorkItem.id;
     const check = {
-      closed: false, dropped: false, needs_confirm: true, confirmation_token: null, undo_token: null, results: [windowWorkItem],
+      kind: 'transition', closed: false, dropped: false, needs_confirm: true, confirmation_token: null, undo_token: null, results: [windowWorkItem],
       open_asks: [{ work_item_id, ask_id: 'plan', summary: 'Review the plan' }],
-      running_agents: [{ work_item_id, session_id: 'build', name: 'Build', harness: 'claude_code', launch_seq: 42 }],
+      running_agents: [{ work_item_id, session_id: 'build', name: 'Build', harness: 'claude_code', launch_seq: 42, stop_capability: 'graceful' }],
       uncommitted_files: [{ work_item_id, repo: 'sync', branch: 'retry-sync', path: 'draft.txt' }],
       unpushed_branches: [{ work_item_id, repo: 'sync', branch: 'alex/fix' }],
       unavailable: [{ work_item_id, reason: 'git_unavailable' }],

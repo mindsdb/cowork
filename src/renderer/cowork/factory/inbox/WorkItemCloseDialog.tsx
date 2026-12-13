@@ -4,16 +4,16 @@ import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
 import { Radio, RadioGroup } from '../../components/ui/RadioGroup';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '../../components/ui/Modal';
-import type { CloseAction, CloseCheck, CheckedAgent } from './workItemLifecycle';
+import type { LifecycleOperation } from './workItemLifecycleJournal';
+import type { CloseCheck, CheckedAgent } from './workItemLifecycle';
 
 export type StopChoice = 'stop' | 'now' | 'keep';
 export function initialChoice(agent: CheckedAgent): StopChoice {
-  return agent.harness === 'anton' ? 'keep' : 'stop';
+  return agent.stop_capability === 'graceful' && agent.launch_seq !== null ? 'stop' : 'keep';
 }
 
 export interface CloseDialogState {
-  action: CloseAction;
-  ids: readonly string[];
+  operation: LifecycleOperation;
   check: CloseCheck;
   changes: boolean;
   changed: boolean;
@@ -27,7 +27,7 @@ export function WorkItemCloseDialog({ state, busy, titleOf, choose, cancel, proc
   const { t } = useTranslation('factoryInbox');
   const titleId = useId();
   const cancelButton = useRef<HTMLButtonElement>(null);
-  const { action, ids, changes, check, changed, choices } = state;
+  const { operation: { action, ids }, changes, check, changed, choices } = state;
   const unavailable = check.unavailable.length > 0;
   const title = changes ? t('lifecycle.changesTitle') : ids.length === 1
     ? t(action === 'done' ? 'lifecycle.closeTitle' : 'lifecycle.dropTitle', { title: titleOf(ids[0]) })
@@ -56,7 +56,7 @@ export function WorkItemCloseDialog({ state, busy, titleOf, choose, cancel, proc
           const branches = check.unpushed_branches.filter(row => row.work_item_id === id);
           if (changes ? !files.length && !branches.length : !asks.length && !agents.length) return null;
           return <section key={id} className="grid gap-2">
-            {ids.length > 1 && <strong>{titleOf(id)}</strong>}
+            {(ids.length > 1 || changes) && <strong>{titleOf(id)}</strong>}
             {changes ? <ul className="m-0 grid list-disc gap-1 ps-5">
               {files.map(file => <li key={JSON.stringify([file.repo, file.branch, file.path])}><code>{file.repo} · {file.branch} · {file.path}</code></li>)}
               {branches.map(row => <li key={JSON.stringify([row.repo, row.branch])}>{row.repo} · {t('lifecycle.unpushed', { branch: row.branch })}</li>)}
@@ -66,7 +66,10 @@ export function WorkItemCloseDialog({ state, busy, titleOf, choose, cancel, proc
                 {agents.map(agent => <li key={agent.session_id}>{t('lifecycle.running', { name: agent.name })}</li>)}
               </ul>}
               {agents.map(agent => {
-                const stop = agent.harness === 'anton' ? 'now' : 'stop';
+                if (agent.stop_capability === null || agent.launch_seq === null) return <p key={agent.session_id} className="m-0 text-ink-3">
+                  {t('lifecycle.stopUnavailable', { name: agent.name })}
+                </p>;
+                const stop = agent.stop_capability === 'now' ? 'now' : 'stop';
                 const choice = choices[agent.session_id] ?? initialChoice(agent);
                 return <RadioGroup key={agent.session_id} name={agent.session_id} aria-label={t('lifecycle.running', { name: agent.name })}
                   value={choice} onValueChange={value => choose(agent.session_id, value === 'keep' ? 'keep' : stop)} disabled={busy}

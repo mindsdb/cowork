@@ -223,11 +223,9 @@ export interface WorkItemsList {
 export function workItemsList(entries: readonly InboxEntry[], tab: WorkItemsTab, chips: readonly FilterChip[], now: number): WorkItemsList {
   const pill = entries.filter(entry => inWorkItemsTab(entry, tab));
   const shown = pill.filter(entry => matchesChips(entry, chips, now));
-  // A terminal item with a running agent stays in Open's In progress group as well as its terminal tab.
-  const groupOf = (entry: InboxEntry) => tab === 'done' || tab === 'dropped' ? entry.item.state : entry.standing;
   const groups = LIST_GROUPS.flatMap((key): ListGroup[] => {
-    const rows = shown.filter(entry => groupOf(entry) === key).sort(comparePriorityThenDue);
-    return rows.length ? [{ key, total: pill.filter(entry => groupOf(entry) === key).length, rows }] : [];
+    const rows = shown.filter(entry => entry.standing === key).sort(comparePriorityThenDue);
+    return rows.length ? [{ key, total: pill.filter(entry => entry.standing === key).length, rows }] : [];
   });
   return { groups, hidden: pill.length - shown.length, pillTotal: pill.length };
 }

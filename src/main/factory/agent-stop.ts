@@ -278,6 +278,7 @@ export function createAgentStops(deps: StopDependencies) {
   const wrapUpsTyped = new Set<string>();
   const wrapUpsInFlight = new Set<string>();
   let readyTimer: NodeJS.Timeout | undefined;
+  let holderRetryMs = pollMs;
   let generation = 0;
 
   function bind(target: StopConnection, lifecycle = generation): BoundConnection {
@@ -546,11 +547,11 @@ export function createAgentStops(deps: StopDependencies) {
     await report(connection, cmd, cmd.force ? 'forced' : 'dispatched', sentAt, { settled: settleReceipt });
   }
 
-  function pollReady(connection: StopConnection) {
+  function pollReady(connection: StopConnection, delay = pollMs) {
     clearTimeout(readyTimer);
     readyTimer = setTimeout(() => {
       if (connection.current()) void request(connection, STOP_READY_PATH, {});
-    }, pollMs);
+    }, delay);
     readyTimer.unref();
   }
 
@@ -598,28 +599,34 @@ export function createAgentStops(deps: StopDependencies) {
         if (watching.get(cmd.session_id) === existingWatches.get(cmd.session_id)) watchClaude(connection, cmd);
       }
     }
-    if (reply.pending || reply.watches?.length) pollReady(target);
     const dispatched = Promise.allSettled(reply.commands.map(c => dispatch(connection, c)));
+    let retryHolder = false;
     for (const holder of reply.cleanup_holders ?? []) {
-      if (!await releaseHolder(connection, holder) && connection.current()) pollReady(target);
+      if (!await releaseHolder(connection, holder)) retryHolder = true;
+    }
+    if (connection.current()) {
+      if (reply.pending || reply.watches?.length) pollReady(target);
+      else if (retryHolder) pollReady(target, holderRetryMs);
+      holderRetryMs = retryHolder ? Math.min(holderRetryMs * 2, 60_000) : pollMs;
     }
     const results = await dispatched;
     return connection.current() && results.every(result => result.status === 'fulfilled');
   }
 
   return {
-    stopNow: (sessionId: string, force: boolean, interruptPending = false, launchSeq?: number, closeWorkItemId?: string) =>
+    stopNow: (sessionId: string, force: boolean, interruptPending = false, launchSeq?: number, closeWorkItemId?: string, closeOperationId?: string) =>
       request(deps.connect(), STOP_NOW_PATH, { session_id: sessionId, force, interrupt_pending: interruptPending,
-        close_work_item_id: closeWorkItemId } satisfies StopRequest, launchSeq),
+        close_work_item_id: closeWorkItemId, close_operation_id: closeOperationId } satisfies StopRequest, launchSeq),
     stopAllNow: () => request(deps.connect(), STOP_ALL_NOW_PATH, {}),
     /* Stop: the agent's running turn ends, then it writes its resume card. */
-    stop: (sessionId: string, launchSeq?: number, closeWorkItemId?: string) =>
+    stop: (sessionId: string, launchSeq?: number, closeWorkItemId?: string, closeOperationId?: string) =>
       request(deps.connect(), STOP_NOW_PATH, { session_id: sessionId, how: 'wrap_up', force: false, interrupt_pending: false,
-        close_work_item_id: closeWorkItemId } satisfies StopRequest, launchSeq),
+        close_work_item_id: closeWorkItemId, close_operation_id: closeOperationId } satisfies StopRequest, launchSeq),
     stopAll: () => request(deps.connect(), STOP_ALL_NOW_PATH, { how: 'wrap_up' } satisfies StopAllRequest),
     ready: () => request(deps.connect(), STOP_READY_PATH, {}),
     clear() {
       generation++;
+      holderRetryMs = pollMs;
       clearTimeout(readyTimer);
       for (const timer of reports) clearTimeout(timer);
       reports.clear();

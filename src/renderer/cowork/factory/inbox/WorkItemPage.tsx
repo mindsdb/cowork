@@ -219,10 +219,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
       </PillsRow>
       {notice}
       <BaseTabs.Panel value="overview" keepMounted className="factory-wi__main select-text">
-        {item.pending_close && <div><Button size="sm" onClick={() => {
-          const act = item.state === 'dropped' ? lifecycle.drop : lifecycle.close;
-          act?.([item.id]);
-        }}>{t(item.pending_close === 'merge' ? 'lifecycle.reviewChecks' : 'lifecycle.reviewCleanup')}</Button></div>}
+        {item.pending_close && <div><Button size="sm" onClick={() => lifecycle.inspect?.(item.id)}>{t(item.pending_close === 'merge' ? 'lifecycle.reviewChecks' : 'lifecycle.reviewCleanup')}</Button></div>}
         {asks}
         {children}
         {pages.failed && <FailedRead text={t('workItemPage.findingsFailed')} retry={pages.retry} />}

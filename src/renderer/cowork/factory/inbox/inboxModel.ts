@@ -263,11 +263,17 @@ export function agentRuns(agent: InboxAgent): boolean {
 
 /* Close and Drop follow the sidecar's INACTIVE_SESSION_STATES, including an idle
    agent that can take another turn. A missing state gives no evidence it is live. */
+export const INACTIVE_SESSION_STATES: ReadonlySet<SessionState> = new Set(['stopped', 'failed', 'interrupted', 'done']);
+
+export function canMoveWorkItem(item: Pick<WorkItem, 'state' | 'item_type'>, action: 'done' | 'drop'): boolean {
+  return item.item_type === 'work_item' && (item.state === 'in_progress' || (action === 'drop' && item.state === 'draft'));
+}
+
 export function retainedAgents(entry: Pick<InboxEntry, 'item' | 'agents'>): InboxAgent[] {
   if (entry.item.state !== 'done' && entry.item.state !== 'dropped') return [];
   const members = new Set(entry.item.session_ids);
-  return entry.agents.filter(agent => members.has(agent.session_id) && agent.project_id === entry.item.project_id && agent.state !== null &&
-    !['stopped', 'failed', 'interrupted', 'done'].includes(agent.state));
+  return entry.agents.filter(agent => members.has(agent.session_id) && agent.project_id === entry.item.project_id &&
+    (agent.work_item_id === null || agent.work_item_id === entry.item.id) && agent.state !== null && !INACTIVE_SESSION_STATES.has(agent.state));
 }
 
 /* The Start again a stopped Codex tab's row offers when desktop main holds
@@ -836,8 +842,8 @@ export function matchesRulesFilter(entry: InboxEntry): boolean {
 
 export function inWorkItemsTab(entry: InboxEntry, tab: WorkItemsTab): boolean {
   if (tab === 'all') return true;
-  if (tab === 'done') return entry.item.state === 'done';
-  if (tab === 'dropped') return entry.item.state === 'dropped' || entry.item.state === 'combined';
+  if (tab === 'done') return entry.standing === 'done';
+  if (tab === 'dropped') return entry.standing === 'dropped' || entry.standing === 'combined';
   return SIDE_BAR_GROUPS.includes(entry.standing as SideBarGroup);
 }
 

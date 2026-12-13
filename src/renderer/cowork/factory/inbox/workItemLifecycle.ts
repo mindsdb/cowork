@@ -1,10 +1,13 @@
 import { authFetch, BASE } from '../../api';
 import { MalformedBody, record, text } from '../health/parseHelpers';
 
+import type { LifecycleOperation } from './workItemLifecycleJournal';
+
 export type CloseAction = 'done' | 'drop';
 type ScopedFinding = { work_item_id: string };
-export interface CheckedAgent extends ScopedFinding { session_id: string; name: string; harness: string; launch_seq: number | null }
+export interface CheckedAgent extends ScopedFinding { session_id: string; name: string; harness: string; launch_seq: number | null; stop_capability: 'graceful' | 'now' | null }
 export interface CloseCheck {
+  kind: 'transition' | 'cleanup' | 'stale';
   closed: boolean;
   dropped: boolean;
   needs_confirm: boolean;
@@ -36,8 +39,10 @@ function checkedAgents(value: unknown): CheckedAgent[] {
   return value.map(entry => {
     const row = record(entry);
     const seq = row.launch_seq;
-    if (seq !== null && (typeof seq !== 'number' || !Number.isSafeInteger(seq) || seq < 0)) throw new MalformedBody();
-    return { work_item_id: text(row.work_item_id), session_id: text(row.session_id),
+    if (seq !== null && (typeof seq !== 'number' || !Number.isSafeInteger(seq) || seq <= 0)) throw new MalformedBody();
+    const capability = row.stop_capability;
+    if (capability !== null && capability !== 'graceful' && capability !== 'now') throw new MalformedBody();
+    return { stop_capability: capability, work_item_id: text(row.work_item_id), session_id: text(row.session_id),
       name: text(row.name), harness: text(row.harness), launch_seq: seq };
   });
 }
@@ -45,8 +50,9 @@ function checkedAgents(value: unknown): CheckedAgent[] {
 function closeCheck(value: unknown): CloseCheck {
   const body = record(value);
   if (typeof body.needs_confirm !== 'boolean' || typeof body.closed !== 'boolean' || typeof body.dropped !== 'boolean') throw new Error('Invalid work item response');
+  if (body.kind !== 'stale' && body.kind !== 'cleanup' && body.kind !== 'transition') throw new MalformedBody();
   return {
-    closed: body.closed, dropped: body.dropped, needs_confirm: body.needs_confirm,
+    kind: body.kind, closed: body.closed, dropped: body.dropped, needs_confirm: body.needs_confirm,
     results: resultItems(body),
     open_asks: strings(body.open_asks, ['work_item_id', 'ask_id', 'summary']),
     running_agents: checkedAgents(body.running_agents),
@@ -74,14 +80,16 @@ async function post(path: string, body: object, signal: AbortSignal): Promise<un
   return response.json();
 }
 
-export async function transition(action: CloseAction, ids: readonly string[], token: string | null, signal: AbortSignal) {
-  const confirmation = token ? { confirm: true, confirmation_token: token } : {};
+export async function transition(operation: LifecycleOperation, signal: AbortSignal, replayOnly = false) {
+  const { action, ids, confirmation_token, operation_id, pending } = operation;
+  const confirmation = { operation_id, pending, ...(replayOnly ? { replay_only: true } : {}),
+    ...(confirmation_token ? { confirm: true, confirmation_token } : {}) };
   const response = ids.length === 1
     ? await post(encodeURIComponent(ids[0]) + '/' + action, confirmation, signal)
     : await post('bulk', { ids, action, ...confirmation }, signal);
   const check = closeCheck(response);
   // Dispatch Stop only after the sidecar confirms the whole selection made the requested transition.
-  if (!check.needs_confirm && (!(action === 'done' ? check.closed : check.dropped)
+  if (check.kind !== 'stale' && !check.needs_confirm && (!(action === 'done' ? check.closed : check.dropped)
       || check.results.length !== ids.length || !ids.every(id => check.results.some(item => item.id === id)))) {
     throw new MalformedBody();
   }
@@ -90,5 +98,5 @@ export async function transition(action: CloseAction, ids: readonly string[], to
 
 export const reopenWorkItem = (id: string, signal: AbortSignal) =>
   post(encodeURIComponent(id) + '/reopen', {}, signal).then(body => resultItems(record(body)));
-export const undoDrop = (token: string, signal: AbortSignal) =>
+export const undoTransition = (token: string, signal: AbortSignal) =>
   post('bulk/undo', { undo_token: token }, signal).then(body => resultItems(record(body)));

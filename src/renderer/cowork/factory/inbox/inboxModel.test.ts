@@ -666,7 +666,7 @@ it.each(['done', 'dropped'] as const)('keeps a %s item and new asks visible thro
   const data = snapshot({ work_items: [item], sessions: [session], open_asks: [ask('permission', { session_id: 'writer' })] });
   const [entry] = buildEntries(data);
   expect(pillRows([entry], 'open')).toEqual([entry]);
-  expect(pillRows([entry], state)).toEqual([entry]);
+  expect(pillRows([entry], state)).toEqual([]);
   expect(sideBarGroups([entry]).in_progress).toEqual([entry]);
   expect(entry.standing).toBe('in_progress');
   expect(entry.asks.map(row => row.ask_id)).toEqual(['permission']);

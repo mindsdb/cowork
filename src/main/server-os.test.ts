@@ -1,7 +1,7 @@
 /* The operating-system lookups behind the server start, against real
    processes and real ports on macOS and Linux, and the Windows netstat parse. */
-import { describe, it, expect, afterEach } from 'vitest';
-import { spawn, type ChildProcess } from 'child_process';
+import { describe, it, expect, afterEach, beforeAll, afterAll } from 'vitest';
+import { execFileSync, spawn, type ChildProcess } from 'child_process';
 import * as fs from 'fs';
 import * as net from 'net';
 import * as os from 'os';
@@ -57,11 +57,21 @@ describe('parseNetstatListeners', () => {
 });
 
 it('leaves a Windows or unsupported writer registered when a group stop cannot be observed', async () => {
-  expect(await writerGroupStopped(process.pid, 'win32')).toBe(false);
-  expect(await writerGroupStopped(process.pid, 'freebsd')).toBe(false);
+  expect(await writerGroupStopped(process.pid, 'win32')).toBeNull();
+  expect(await writerGroupStopped(process.pid, 'freebsd')).toBeNull();
 });
 
 describe.skipIf(process.platform === 'win32')('the lookups on macOS and Linux', () => {
+  let tools: string | undefined;
+  let observer: string | undefined;
+  beforeAll(() => {
+    if (process.platform !== 'darwin') return;
+    tools = fs.mkdtempSync(path.join(os.tmpdir(), 'cw-writer-session-'));
+    observer = path.join(tools, 'writer-session');
+    execFileSync('xcrun', ['clang', '-Wall', '-Werror', path.join(__dirname, '../../scripts/factory-writer-session.c'), '-o', observer]);
+  });
+  afterAll(() => { if (tools) fs.rmSync(tools, { recursive: true, force: true }); });
+  const parked = (pid: number) => writerGroupStopped(pid, process.platform, observer);
   it('finds the process listening on a port, and nothing on a free one', async () => {
     const { proc, port } = await listener();
 
@@ -128,14 +138,41 @@ describe.skipIf(process.platform === 'win32')('the lookups on macOS and Linux', 
     const pid = writer.pid!;
     try {
       process.kill(pid, 'SIGSTOP');
-      expect(await writerGroupStopped(pid)).toBe(false);
+      expect(await parked(pid)).toBe(false);
       process.kill(-pid, 'SIGSTOP');
-      expect(await writerGroupStopped(pid)).toBe(true);
+      expect(await parked(pid)).toBe(true);
       process.kill(-pid, 'SIGCONT');
-      expect(await writerGroupStopped(pid)).toBe(false);
+      expect(await parked(pid)).toBe(false);
     } finally {
       const exited = new Promise(resolve => writer.once('exit', resolve));
       process.kill(-pid, 'SIGKILL');
+      await exited;
+    }
+  });
+
+  it('keeps the checkout when a child runs in a separate job-control group of the hosted session', async () => {
+    const script = [
+      'import os, signal',
+      'if os.fork() == 0:',
+      '    os.setpgid(0, 0)',
+      '    print(os.getpid(), flush=True)',
+      '    signal.pause()',
+      'else:',
+      '    os.wait()',
+    ].join('\n');
+    const leader = spawn('python3', ['-c', script], { detached: true, stdio: ['ignore', 'pipe', 'inherit'] });
+    const child = await new Promise<number>((resolve, reject) => {
+      leader.stdout.once('data', data => resolve(Number(data.toString().trim())));
+      leader.once('error', reject);
+      leader.once('exit', () => reject(new Error('writer exited before establishing its job group')));
+    });
+    try {
+      process.kill(-leader.pid!, 'SIGSTOP');
+      expect(await parked(leader.pid!)).toBe(false);
+    } finally {
+      const exited = new Promise(resolve => leader.once('exit', resolve));
+      process.kill(-leader.pid!, 'SIGCONT');
+      process.kill(child, 'SIGTERM');
       await exited;
     }
   });

@@ -284,7 +284,7 @@ function Fixture() {
         )}
       </main>
       {lifecycleBoard && <>
-        <WorkItemLifecycleHost inbox={inbox} showPending />
+        <WorkItemLifecycleHost storeKey={JSON.stringify([board, inbox.load.snapshot?.epoch])} inbox={inbox} showPending />
         <OpenLifecycleBoard ready={Boolean(inbox.load.snapshot)} />
       </>}
       {quitAsk && <QuitConfirmHost />}

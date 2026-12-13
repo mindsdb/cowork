@@ -4510,7 +4510,7 @@ describe('ownership of a writing agent’s folder', () => {
     const holder = { session_id: old, launch_seq: 41, work_item_id: project, stopped_since: new Date().toISOString(), harness: 'claude_code' as const };
     const release = vi.fn(async () => true); // A stale grant, for example after Reopen.
     vi.mocked(h.deps.signalWriter).mockReturnValueOnce(false);
-    expect(await launcher.releaseStoppedWriter(holder, release)).toBe(true);
+    expect(await launcher.releaseStoppedWriter(holder, release)).toBe(process.platform === 'win32');
     expect(release).not.toHaveBeenCalled();
     expect(await launcher.releaseStoppedWriter(holder, release)).toBe(true);
     expect(signals(h, 'SIGCONT')).toEqual([[4242, 'SIGCONT']]);
@@ -4522,11 +4522,15 @@ describe('ownership of a writing agent’s folder', () => {
     const { h, launcher, old } = await heldByBuild();
     vi.mocked(h.deps.writerGroupStopped).mockResolvedValue(false);
     const release = vi.fn(async () => true);
-    await launcher.releaseStoppedWriter({ session_id: old, launch_seq: 41, work_item_id: project,
-      stopped_since: new Date().toISOString(), harness: 'claude_code' }, release);
+    const grant = { session_id: old, launch_seq: 41, work_item_id: project,
+      stopped_since: new Date().toISOString(), harness: 'claude_code' as const };
+    expect(await launcher.releaseStoppedWriter(grant, release)).toBe(false);
     expect(h.deps.writerGroupStopped).toHaveBeenCalledExactlyOnceWith(4242);
     expect(release).not.toHaveBeenCalled();
     expect(vi.mocked(h.deps.signalWriter).mock.calls).toEqual([[4242, 'SIGSTOP'], [4242, 'SIGCONT']]);
+    vi.mocked(h.deps.writerGroupStopped).mockResolvedValueOnce(true);
+    expect(await launcher.releaseStoppedWriter(grant, release)).toBe(true);
+    expect(release).toHaveBeenCalledOnce();
   });
 
   it('leaves a resumed writer alone if Enter followed the granted stop, even after the agent-list poll window', async () => {

@@ -709,11 +709,11 @@ describe('the takeover of the interim Factory hooks', { timeout: 30_000 }, () =>
       if (options?.method === 'POST' && path.endsWith('/work-items/' + changed.id + '/' + route)) {
         committed = JSON.parse(options.body).confirmation_token === 'checked';
         return answer({
-          needs_confirm: !committed, closed: committed && route === 'done', dropped: committed && route === 'drop',
+          kind: 'transition', needs_confirm: !committed, closed: committed && route === 'done', dropped: committed && route === 'drop',
           results: committed ? [changed] : [], open_asks: [],
-          running_agents: [{ work_item_id: changed.id, session_id: 'a1', name: 'Build', harness: 'claude_code', launch_seq: 1 }],
+          running_agents: [{ work_item_id: changed.id, session_id: 'a1', name: 'Build', harness: 'claude_code', launch_seq: 1, stop_capability: 'graceful' }],
           uncommitted_files: [], unpushed_branches: [], unavailable: [],
-          confirmation_token: committed ? null : 'checked', undo_token: committed && route === 'drop' ? 'drop-undo' : null,
+          confirmation_token: committed ? null : 'checked', undo_token: committed ? 'operation-undo' : null,
         });
       }
       if (options?.method === 'POST' && (path.endsWith('/work-items/' + changed.id + '/reopen') || path.endsWith('/work-items/bulk/undo'))) {
@@ -740,11 +740,9 @@ describe('the takeover of the interim Factory hooks', { timeout: 30_000 }, () =>
       const retained = label + ', 1 agent still running';
       expect(await within(within(list).getByRole('region', { name: 'In progress' })).findByText(retained)).toBeVisible();
       expect(within(groups()).getByText(retained)).toBeVisible();
-      fireEvent.click(within(list).getByRole('tab', { name: tab + ' 1' }));
-      const terminalGroup = within(list).getByRole('region', { name: route === 'done' ? 'Done' : 'Dropped' });
-      expect(within(terminalGroup).getByRole('button', { name: 'A asks' })).toBeVisible();
-
-      fireEvent.click(screen.getByRole('button', { name: route === 'done' ? 'Reopen' : 'Undo' }));
+      fireEvent.click(within(list).getByRole('tab', { name: tab + ' 0' }));
+      expect(within(list).queryByRole('button', { name: 'A asks' })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
       await waitFor(() => expect(restoring).toBe(true));
       fireEvent.pointerEnter(list);
       await act(async () => { deliverRestored(after(restored)); });
@@ -767,8 +765,8 @@ describe('the takeover of the interim Factory hooks', { timeout: 30_000 }, () =>
       if (options?.method === 'POST' && ['/done', '/drop'].some(action => path.endsWith('/factory/work-items/' + itemId + action))) {
         lifecycleRequests.push([path, JSON.parse(options.body)]);
         return answer({
-          needs_confirm: true, closed: false, dropped: false, results: [], open_asks: [],
-          running_agents: [{ work_item_id: itemId, session_id: 'b1', name: 'Build', harness: 'claude_code', launch_seq: 1 }],
+          kind: 'transition', needs_confirm: true, closed: false, dropped: false, results: [], open_asks: [],
+          running_agents: [{ work_item_id: itemId, session_id: 'b1', name: 'Build', harness: 'claude_code', launch_seq: 1, stop_capability: 'graceful' }],
           uncommitted_files: [], unpushed_branches: [], unavailable: [], confirmation_token: 'checked-b', undo_token: null,
         });
       }
@@ -840,7 +838,7 @@ describe('the takeover of the interim Factory hooks', { timeout: 30_000 }, () =>
       expect(row).toHaveFocus();
       await checkLifecycleKeys(row);
       expect(lifecycleRequests).toEqual(['done', 'drop', 'done', 'drop'].map(action =>
-        ['/api/v1/factory/work-items/' + itemId + '/' + action, {}]));
+        ['/api/v1/factory/work-items/' + itemId + '/' + action, { operation_id: expect.any(String) }]));
     });
   });
 

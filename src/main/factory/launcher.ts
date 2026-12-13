@@ -362,7 +362,7 @@ export interface FactoryLauncherDeps {
   readonly forkPtyHost: () => PtyHost;
   /* SIGSTOP or SIGCONT to a writer's process group, and whether it was sent. */
   readonly signalWriter: (pid: number, signal: 'SIGSTOP' | 'SIGCONT') => boolean;
-  readonly writerGroupStopped: (pid: number) => Promise<boolean>;
+  readonly writerGroupStopped: (pid: number) => Promise<boolean | null>;
   /* SIGKILL to the process group `pid` leads. The pty host starts `claude` as
      its own session's leader, so the group holds claude and what it started. */
   readonly killProcessGroup: (pid: number) => void;
@@ -2819,14 +2819,15 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       const host = tab.host;
       try {
         return await withHolderStopped(holder.session_id, holder.stopped_since, async () => {
-          if (!await deps.writerGroupStopped(tab.row.pid) || !tab.frozen || currentTab(holder.session_id) !== tab
-            || tab.host !== host || deps.quitting()) return true;
+          const stopped = await deps.writerGroupStopped(tab.row.pid);
+          if (stopped === null || currentTab(holder.session_id) !== tab || tab.host !== host || deps.quitting()) return true;
+          if (!tab.frozen || !stopped) return false;
           return release();
         });
       } catch (error) {
-        // A host whose process group cannot be parked (including on Windows) keeps its checkout until exit.
-        // Transport failures while checking authority can be retried against the latest grant.
-        return error instanceof LaunchStepFailed;
+        // Enter supersedes this Stop. An inconclusive freeze or authority read needs a fresh grant.
+        return error instanceof WorktreeBusy || (error instanceof LaunchStepFailed &&
+          process.platform !== 'darwin' && process.platform !== 'linux');
       }
     },
     async worktreeAuthority(sessionId) {
