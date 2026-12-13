@@ -1,8 +1,9 @@
 /*
  * The row under a work item's title: its priority and its due date as two
  * outlined chips that edit them, then its kind of work and its project as one
- * gray line. The chips edit this one work item with the same write the
- * selection bar's Priority menu and due form use.
+ * gray line, where WorkItemKind changes the kind. The chips edit this one
+ * work item with the same write the selection bar's Priority menu and due
+ * form use.
  */
 import { useEffect, useRef, useState } from 'react';
 import { Calendar, ChevronDown } from 'lucide-react';
@@ -14,6 +15,7 @@ import { patchWorkItem, type WorkItem } from '../workItems';
 import { PRIORITIES, usePageAction } from '../keys/workItemActions';
 import { PriorityMark } from './PriorityMark';
 import { priorityLabel } from './inboxLabels';
+import { WorkItemKind } from './WorkItemKind';
 
 type Patch = { priority: WorkItem['priority'] } | { due: string | null };
 
@@ -71,8 +73,7 @@ export function WorkItemChips({ item, projectName, navigationActive }: { item: W
 
   const priority = priorityLabel(t, item.priority) ?? t('selection.noPriority');
   const due = item.due ? t('row.due', { date: dueDate(item.due, i18n.language) }) : t('selection.setDue');
-  const line = [item.work_kind ? t('workKinds.' + item.work_kind) : null, projectName ?? item.project_id]
-    .filter(Boolean).join(' · ');
+  const project = projectName ?? item.project_id;
   return <div className="grid gap-2">
     <div className="flex flex-wrap items-center gap-2">
       <Menu ariaLabel={t('selection.priority')} align="start" open={menuOpen} onOpenChange={setMenuOpen}
@@ -91,7 +92,11 @@ export function WorkItemChips({ item, projectName, navigationActive }: { item: W
         onClick={() => openDate(!dateOpen)}>
         <Calendar aria-hidden size={13} className="text-ink-3" />{due}<ChevronDown aria-hidden size={14} />
       </Button>
-      {line && <span className="text-[12.5px] text-ink-3">{line}</span>}
+      {/* With no kind, the project comes first and Change follows it. */}
+      <span className="inline-flex flex-wrap items-center gap-1.5 text-[12.5px] text-ink-3" data-work-item-line="">
+        {item.work_kind ? <><WorkItemKind item={item} />{project && <>{' '}<span>· {project}</span></>}</>
+          : <>{project && <><span>{project}</span>{' '}</>}<WorkItemKind item={item} /></>}
+      </span>
     </div>
     {dateOpen && <form className="flex flex-wrap items-center gap-2" onSubmit={event => {
       event.preventDefault();

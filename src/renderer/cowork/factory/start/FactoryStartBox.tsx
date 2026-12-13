@@ -106,8 +106,7 @@ function storeDraft(key: string, draft: StartDraft): boolean {
  * holds a request, or a receipt whose first agent holds no setup, is replaced:
  * a work item its request created stays in the Inbox. A draft whose first
  * agent holds a setup stays as it is, as Start another keeps it, and the
- * answer is null. Nothing is sent: the user still picks a kind and clicks
- * Start.
+ * answer is null. Nothing is sent: the user still clicks Start.
  */
 export async function seedPageUpdateDraft(storeKey: string, seed: PageUpdateSeed): Promise<PageUpdateOpening | null> {
   const key = draftStorageKey(storeKey, true);
@@ -195,6 +194,9 @@ export interface FactoryStartBoxProps extends StartCatalog {
 
 export type StartFocusRequest = object;
 
+/* The kind menu's value for no kind: Start work picks one as it hands off. */
+const NO_KIND = 'no-kind';
+
 export function FactoryStartBox(props: FactoryStartBoxProps) {
   return <StartDraftForm key={`${props.storeKey}:${props.pageUpdate?.number ?? 0}`} {...props} />;
 }
@@ -236,7 +238,7 @@ function StartDraftForm({
   const [refresh, setRefresh] = useState(0);
   const recovery = useFirstStart(draft.receipt?.id ?? null, refresh);
   const opening = recovery?.record?.ask_id === draft.receipt?.proposal_ask_id ? recovery?.record : null;
-  const shownKind = opening?.work_kind ?? draft.kind;
+  const shownKind = opening ? opening.work_kind : draft.kind;
   const editedCurrentOpening = opening?.state === 'open' && draft.editedOpening === opening.opened_seq;
   const project = projects.find(row => row.id === (draft.projectId ?? initialProjectId)) ?? null;
   const claude = factoryLaunch.supportsHostedClaude();
@@ -249,7 +251,7 @@ function StartDraftForm({
   const selected = draft.selectedHarness && available(draft.selectedHarness) ? draft.selectedHarness : undefined;
   const harness = selected ?? (claude && engine ? undefined : engine ? 'codex_engine' : 'claude_code');
   const manualOpening = draft.manualOpening && available(draft.manualOpening.prefill.harness) ? draft.manualOpening : null;
-  const resolution = useStartPrefill(project?.id ?? null, (claude || engine) && !draft.request && !manualOpening ? draft.kind : null, harness);
+  const resolution = useStartPrefill((claude || engine) && !draft.request && !manualOpening ? project?.id ?? null : null, draft.kind, harness);
   const draftOpening = manualOpening ?? resolution.opening;
   const shownSource = opening ? opening.opening?.prefill_source
     : draft.request ? draft.request.opening?.prefill_source : draftOpening?.prefill_source;
@@ -338,7 +340,7 @@ function StartDraftForm({
     interaction.current++;
     const latest = current.current;
     const projectId = latest.projectId ?? initialProjectId;
-    if (!latest.kind || !projectId || !latest.text.trim()) throw new StartRequestError(t('startBox.createFailed'));
+    if (!projectId || !latest.text.trim()) throw new StartRequestError(t('startBox.createFailed'));
     if (!latest.request && !draftOpening) throw new StartRequestError(t('startBox.prefillUnavailable'));
     const request = latest.request ?? {
       request_id: crypto.randomUUID(), project_id: projectId, text: latest.text, work_kind: latest.kind,
@@ -411,23 +413,34 @@ function StartDraftForm({
     : recovery && !recovery.failed && !recovery.refreshing && !recovery.held
       && (!recovery.record || opening?.state === 'open' || finishedReceipt === draft.receipt.proposal_ask_id);
   const flow = shownKind ? flowFor(shownKind) : [];
-  const summary = shownKind && <div className="factory-start__flow">
-    {shownSource && <p className="m-0">{t('startBox.prefillSource.' + shownSource)}</p>}
-    {resolution.failed && <p role="alert">{t('startBox.prefillUnavailable')}{' '}
-      <button type="button" className="factory-ask__link" onClick={resolution.retry}>{t('startBox.retry')}</button></p>}
-    <p className="m-0">{t('startBox.flows.' + shownKind)}</p>
-    <div className="factory-start__chips">{flow.map((agent, index) => <span className="inline-flex items-center gap-1.5" key={agent}>
-      {index > 0 && <span className="factory-start__arrow" aria-hidden="true">→</span>}
-      <span className="factory-start__chip">{writer('writers.' + agent)}</span>
-    </span>)}</div>
-  </div>;
+  /* Why Start is off, when the user can fix it here. The box never asks for
+     a kind: Start work picks one. */
+  let offReason: string | null = null;
+  if (!draft.request && !project) offReason = t('startBox.offReasons.project');
+  else if (!draft.request && !draft.text.trim()) offReason = t('startBox.offReasons.text');
+  const summary = <>
+    {offReason && <p className="factory-launch-checks__check">{offReason}</p>}
+    {(shownKind || shownSource || resolution.failed) && <div className="factory-start__flow">
+      {shownSource && <p className="m-0">{t('startBox.prefillSource.' + shownSource)}</p>}
+      {resolution.failed && <p role="alert">{t('startBox.prefillUnavailable')}{' '}
+        <button type="button" className="factory-ask__link" onClick={resolution.retry}>{t('startBox.retry')}</button></p>}
+      {shownKind && <>
+        <p className="m-0">{t('startBox.flows.' + shownKind)}</p>
+        <div className="factory-start__chips">{flow.map((agent, index) => <span className="inline-flex items-center gap-1.5" key={agent}>
+          {index > 0 && <span className="factory-start__arrow" aria-hidden="true">→</span>}
+          <span className="factory-start__chip">{writer('writers.' + agent)}</span>
+        </span>)}</div>
+      </>}
+    </div>}
+  </>;
 
   const Frame = embedded ? 'div' : 'main';
   return <Frame className={embedded ? 'flex flex-col gap-3' : 'mx-auto flex w-full max-w-3xl flex-col gap-5 px-6 py-10'}>
     {!embedded && <h1 className="m-0 text-2xl font-semibold text-ink">{t('startBox.title')}</h1>}
+    {!shownKind && <p className="m-0 text-[13px] text-ink-3">{t('startBox.noKindLead')}</p>}
     <HostedStartComposer key={generation} projectId={project?.id ?? null} agent={writer('writers.' + (flow[0] ?? 'start_work'))} flowAgent={flow[0] ?? 'start_work'}
       models={models} modelMeta={modelMeta} pick={shownPick} onPick={pick => edit({ pick })}
-      ready={Boolean(project && shownKind && draft.text.trim() && (draft.request || draftOpening) && (!draft.receipt || (opening && !recovery?.refreshing)))}
+      ready={Boolean(project && draft.text.trim() && (draft.request || draftOpening) && (!draft.receipt || (opening && !recovery?.refreshing)))}
       freezeContext={Boolean(draft.request)}
       freezePick={Boolean(draft.request) && opening?.state !== 'open'}
       waitingForPrefill={!draft.request && !draftOpening}
@@ -437,12 +450,15 @@ function StartDraftForm({
       onNewDraft={canStartAnother ? startAnother : undefined}
       contextPills={<>
         <ProjectPicker projects={projects} project={project} onChange={(next: ProjectChoice | null) => edit({ projectId: next?.id ?? null })} />
-        <Select variant="pill" size="sm" showLabel={false} value={shownKind ?? ''} placeholder={t('startBox.kind')}
-          ariaLabel={t('startBox.kind')} menuMinWidth={onOpenSkills ? 'min(380px, calc(100vw - 24px))' : 200} menuLabel={t('startBox.kind')} onValueChange={value => {
+        <Select variant="pill" size="sm" showLabel={false} value={shownKind ?? NO_KIND} placeholder={t('startBox.kind')}
+          ariaLabel={shownKind ? t('startBox.kind') : t('startBox.noKindName')} title={shownKind ? undefined : t('startBox.noKindName')}
+          menuMinWidth={onOpenSkills ? 'min(380px, calc(100vw - 24px))' : 200} menuLabel={t('startBox.kind')} onValueChange={value => {
             if (value === 'edit-in-skills') return onOpenSkills?.();
+            if (value === NO_KIND) return edit({ kind: null });
             const kind = WORK_KINDS.find(entry => entry === value);
             if (kind) edit({ kind });
           }} options={[
+            { value: NO_KIND, label: t('startBox.noKind') },
             ...WORK_KINDS.map(kind => ({ value: kind, label: t('startBox.kindLabels.' + kind) })),
             ...(onOpenSkills ? [
               { separator: true },

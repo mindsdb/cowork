@@ -140,6 +140,13 @@
     "description": "Descreva o trabalho ou cole o link de uma issue do Linear ou do GitHub",
     "placeholder": "Corrigir o teste de login instável",
     "kind": "Tipo de trabalho",
+    "noKind": "Iniciar trabalho escolhe",
+    "noKindName": "Tipo: Iniciar trabalho escolhe",
+    "noKindLead": "Sem um tipo escolhido, Iniciar trabalho propõe um ao passar o trabalho adiante, e você pode alterá-lo na página do item de trabalho.",
+    "offReasons": {
+      "project": "Escolha um projeto",
+      "text": "Descreva o trabalho"
+    },
     "model": "Modelo",
     "effort": "Esforço",
     "defaultModel": "Modelo padrão",

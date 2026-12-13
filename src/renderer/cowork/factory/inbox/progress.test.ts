@@ -92,6 +92,23 @@ describe('the bar', () => {
     expect(states(rerun)).toEqual(['done', 'idle', 'next']);
   });
 
+  it('draws Start work alone for a work item started with no kind, in its current state', () => {
+    const noKind = snapshot({
+      work_items: [
+        workItem(1, { work_kind: null, flow_step: 'start_work', agent_step: null, session_ids: ['s1'] }),
+        workItem(2, { work_kind: null, flow_step: 'start_work', agent_step: null, session_ids: ['s2'] }),
+      ],
+      sessions: [
+        agent('s1', workItemUuid(1), { name: 'Start work', flow_agent: 'start_work' }),
+        agent('s2', workItemUuid(2), { name: 'Start work', flow_agent: 'start_work', state: 'needs_you', group: 'needs_you' }),
+      ],
+    });
+    const progressOf = (n: number) => buildEntries(noKind).find(entry => entry.item.id === workItemUuid(n))!.progress;
+    const [running, waiting] = [progressOf(1), progressOf(2)];
+    expect(running).toMatchObject({ segments: [{ agent: 'start_work', state: 'running' }], agent: 'start_work' });
+    expect(waiting.segments).toEqual([{ agent: 'start_work', state: 'waiting' }]);
+  });
+
   it('shows no bar for a to-do, a draft that has not started, a work item with no kind, or a step outside its kind', () => {
     const none = snapshot({
       work_items: [
@@ -99,9 +116,10 @@ describe('the bar', () => {
         workItem(2, { state: 'draft', flow_step: 'start_work', agent_step: null }),
         workItem(3, { work_kind: null }),
         workItem(4, { work_kind: 'general', flow_step: 'build' }),
+        workItem(5, { state: 'draft', work_kind: null, flow_step: 'start_work', agent_step: null }),
       ],
     });
-    expect(buildEntries(none).map(entry => entry.progress.segments)).toEqual([[], [], [], []]);
+    expect(buildEntries(none).map(entry => entry.progress.segments)).toEqual([[], [], [], [], []]);
   });
 });
 

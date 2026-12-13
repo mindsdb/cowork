@@ -24,7 +24,7 @@ export function workItem(n: number, fields: Partial<InboxWorkItem> = {}): InboxW
   return {
     id: workItemUuid(n), item_type: 'work_item', title: 'Work item ' + n, state: 'in_progress',
     flow_step: 'build', agent_step: 'plan', project_id: 'p1', sources: [], origin: null, repositories: [],
-    work_kind: 'small_fix', owner_user_id: 'owner', session_ids: [], parts_requested: null, parts: [],
+    work_kind: 'small_fix', work_kind_fixed: false, owner_user_id: 'owner', session_ids: [], parts_requested: null, parts: [],
     branch: null, prs: [], priority: 0, due: null, notes_page_id: null, mode: 'manual', prompts: [],
     combined_into: null, combined_from: [], snoozed_until: null, created_at: new Date(NOW - 600 * 60_000 + n).toISOString(),
     updated_at: minutesAgo(300), closed_reason: null, changed_seq: n, ...fields,

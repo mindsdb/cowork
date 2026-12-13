@@ -51,11 +51,13 @@ function currentState(agent: FlowAgent, asks: readonly FactoryAsk[], agents: rea
 }
 
 /* The bar follows the kind's flow: the agents before `flow_step` are done and
-   the ones after it are next. A to-do, a draft that hasn't started, a work
-   item with no kind, or a step outside its kind's flow shows no bar. */
+   the ones after it are next. A work item started with no kind is on Start
+   work, which picks the kind as it hands off, so its bar is Start work alone
+   until then. A to-do, a draft that hasn't started, a work item with no kind
+   past Start work, or a step outside its kind's flow shows no bar. */
 function segmentsOf(item: InboxWorkItem, asks: readonly FactoryAsk[], agents: readonly InboxAgent[]): ProgressSegment[] {
-  if (item.item_type !== 'work_item' || item.state === 'draft' || !item.work_kind || !item.flow_step) return [];
-  const flow = flowFor(item.work_kind);
+  if (item.item_type !== 'work_item' || item.state === 'draft' || !item.flow_step) return [];
+  const flow: readonly FlowAgent[] = item.work_kind ? flowFor(item.work_kind) : ['start_work'];
   const current = flow.indexOf(item.flow_step);
   if (current < 0) return [];
   return flow.map((agent, index) => ({

@@ -30,7 +30,7 @@ export function ProgressLine({ entry, wait }: { entry: InboxEntry; wait?: WaitLi
   const states = segments.length > 0 ? barLabel(t, segments) : null;
   /* With the wait line in the step's place, the bar names the agent and step on hover, and says it to a screen reader. */
   const bar = states && wait && label ? t('progress.barWithStep', { step: label, states }) : states;
-  /* With no bar to hover, as on a work item with no kind, the wait line's tooltip names the step before what the row
+  /* With no bar to hover, as on a step outside its kind, the wait line's tooltip names the step before what the row
      waits for, and a screen reader hears the same words in place of the line. */
   const stepWithWait = wait && label && !states ? t('progress.barWithStep', { step: label, states: wait.text }) : null;
   return <span className="factory-progress" data-progress-line="">

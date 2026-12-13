@@ -10,15 +10,22 @@ afterEach(() => vi.resetAllMocks());
 
 describe("the work item page's chip row", () => {
   it('shows the priority with its mark, the due date, and the kind of work and project as one line', () => {
-    render(<WorkItemChips item={workItem(4, { priority: 1, due: '2026-12-11', work_kind: 'feature' })} projectName="general" />);
+    const { container } = render(<WorkItemChips item={workItem(4, { priority: 1, due: '2026-12-11', work_kind: 'feature', work_kind_fixed: true })}
+      projectName="general" />);
     const priority = screen.getByRole('button', { name: 'Urgent' });
     expect(priority.querySelector('.factory-work-priority')).toHaveAttribute('data-priority', '1');
     expect(screen.getByRole('button', { name: 'Due Dec 11' })).toBeVisible();
-    expect(screen.getByText('Feature · general')).toBeVisible();
+    expect(container.querySelector('[data-work-item-line]')).toHaveTextContent(/^Feature · general$/);
   });
 
-  it('keeps both chips as editors with their empty words, and shows the project alone with no kind of work', () => {
-    render(<WorkItemChips item={workItem(4, { priority: 0, due: null, work_kind: null })} projectName="general" />);
+  it("shows Start work's pick of kind with Change before the project", () => {
+    const { container } = render(<WorkItemChips item={workItem(4, { work_kind: 'feature', work_kind_fixed: false })} projectName="general" />);
+    expect(container.querySelector('[data-work-item-line]')).toHaveTextContent(/^Feature, picked by Start work Change · general$/);
+  });
+
+  it('keeps both chips as editors with their empty words, and shows the project alone with no kind of work, then Change', () => {
+    const { container } = render(<WorkItemChips item={workItem(4, { priority: 0, due: null, work_kind: null })} projectName="general" />);
+    expect(container.querySelector('[data-work-item-line]')).toHaveTextContent(/^general Change$/);
     const priority = screen.getByRole('button', { name: 'No priority' });
     expect(priority.querySelector('.factory-work-priority')).toHaveAttribute('data-priority', '0');
     expect(screen.getByRole('button', { name: 'Set due date' })).toBeVisible();

@@ -20,10 +20,12 @@ export class StartCreateRefused extends StartRequestError {
   }
 }
 
-export async function readStartPrefill(projectId: string, kind: WorkKind, signal: AbortSignal, harness?: StartHarness): Promise<ResolvedStartPrefill> {
+/* With no kind, the sidecar skips the kind-of-work table and answers the
+   project's, the user's or the harness's defaults. */
+export async function readStartPrefill(projectId: string, kind: WorkKind | null, signal: AbortSignal, harness?: StartHarness): Promise<ResolvedStartPrefill> {
   const url = factoryRouteUrl(FACTORY_START_PREFILL_PATH);
   url.searchParams.set('project_id', projectId);
-  url.searchParams.set('work_kind', kind);
+  if (kind) url.searchParams.set('work_kind', kind);
   if (harness) url.searchParams.set('harness', harness);
   const response = await authFetch(url.href, { signal });
   if (!response.ok) throw new StartRequestError(t('startBox.prefillUnavailable'));

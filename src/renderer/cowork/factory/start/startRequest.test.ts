@@ -28,6 +28,15 @@ it('reads the resolved pick for the selected project, kind, and launchable harne
   expect(authFetch).toHaveBeenCalledExactlyOnceWith(url.href, { signal });
 });
 
+it('reads the picks with no kind by leaving out the kind', async () => {
+  const userDefault = { ...opening, prefill_source: 'user_default' };
+  vi.mocked(authFetch).mockResolvedValue(Response.json(userDefault));
+  await expect(readStartPrefill('alpha', null, signal, 'claude_code')).resolves.toEqual(userDefault);
+  const url = new URL(String(vi.mocked(authFetch).mock.calls[0][0]));
+  expect(url.searchParams.has('work_kind')).toBe(false);
+  expect(Object.fromEntries(url.searchParams)).toEqual({ project_id: 'alpha', harness: 'claude_code' });
+});
+
 it('only accepts an engine row on the unrestricted read or an explicit engine selection', async () => {
   const engine = { ...opening, prefill: { ...opening.prefill, harness: 'codex_engine', launch_mode: null,
     model: 'gpt-sol-6-1', effort: 'minimal' } };

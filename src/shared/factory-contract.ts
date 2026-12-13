@@ -1938,6 +1938,11 @@ export interface DefaultPickRow extends DefaultPickFields {
   harness: DefaultFamily;
 }
 
+/* The `error` of cowork-server's 409 to a work item PATCH that names a kind
+   the work item can no longer take: its kind is fixed and differs, or the
+   work item has started and the kind is PR review. */
+export const WORK_KIND_FIXED = 'work_kind_fixed';
+
 export const WORK_KINDS = [
   'feature', 'small_fix', 'debug', 'pr_review', 'refactor', 'tests',
   'docs', 'dependency_update', 'security', 'ops', 'architecture', 'general',
@@ -2061,7 +2066,9 @@ export interface FactoryStartRequest {
   readonly request_id: string;
   readonly project_id: string;
   readonly text: string;
-  readonly work_kind: WorkKind;
+  /** Null when the user picked no kind: Start work then picks one as it
+   *  hands off. */
+  readonly work_kind: WorkKind | null;
   readonly pick: FactoryStartPick;
   readonly opening?: StartPrefill | null;
   readonly memory_level: MemoryLevel | null;
@@ -2109,7 +2116,8 @@ export interface FactoryFirstStart {
   opened_seq: number;
   /** True for the opening approved in the work item's original create transaction. */
   original_opening: boolean;
-  work_kind: WorkKind;
+  /** Null for a work item started with no kind, whose first agent is Start work. */
+  work_kind: WorkKind | null;
   flow_agent: FirstAgent;
   state: 'open' | 'approved' | 'used';
   pick: FactoryStartPick;

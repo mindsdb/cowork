@@ -955,9 +955,9 @@ describe('the Needs you line', () => {
     expect(within(sideBarRow(workItemUuid(14))).getByText('Waiting 9 min')).toBeInTheDocument();
   });
 
-  it('names the step on the wait line of a row with no bar, such as a work item with no kind', async () => {
+  it('names the step on the wait line of a row with no bar, such as a step outside its kind', async () => {
     state = snapshot({
-      work_items: [workItem(20, { work_kind: null, flow_step: 'start_work', agent_step: 'picks', session_ids: ['start-20'] })],
+      work_items: [workItem(20, { work_kind: 'pr_review', flow_step: 'start_work', agent_step: 'picks', session_ids: ['start-20'] })],
       sessions: [agent('start-20', workItemUuid(20), { name: 'Start work', state: 'needs_you', group: 'needs_you', line_code: 'needs_you' })],
       open_asks: [ask('ask-20', {
         session_id: 'start-20', agent_name: 'Start work', summary: 'Bash',
@@ -1358,7 +1358,7 @@ describe('Work items and the work item page', () => {
   it('opens the page from a row, shows the same page on a second click, and lays out its chips, description, agents and folded Details', async () => {
     state = fourGroups();
     state.work_items[1] = workItem(2, { title: 'B runs', session_ids: ['b1', 'b2', 'b3', 'b4'], priority: 2, notes_page_id: 'note-2',
-      work_kind: 'feature' });
+      work_kind: 'feature', work_kind_fixed: true });
     state.sessions.push(agent('b2', workItemUuid(2), { name: 'review-2', flow_agent: 'review', state: 'idle', group: 'idle' }),
       agent('b3', workItemUuid(2), { name: 'debug-2', flow_agent: 'debug', state: 'done', group: 'ended',
         pick: { model: 'Opus 5.5', effort: 'xhigh', ultracode: true } }),
@@ -1375,7 +1375,7 @@ describe('Work items and the work item page', () => {
     expect(within(main).queryByRole('button', { name: 'Work items' })).toBeNull();
     expect(within(main).getByRole('button', { name: 'High' })).toBeVisible();
     expect(within(main).getByRole('button', { name: 'Set due date' })).toBeVisible();
-    expect(within(main).getByText('Feature · Engineering')).toBeVisible();
+    expect(main.querySelector('[data-work-item-line]')).toHaveTextContent(/^Feature · Engineering$/);
     expect(within(main).getByRole('region', { name: 'Description' })).toBeVisible();
     expect(within(main).getByRole('heading', { name: 'Description' })).toHaveClass('sr-only');
     const agentsToggle = within(main).getByRole('button', { name: /^Agents/ });

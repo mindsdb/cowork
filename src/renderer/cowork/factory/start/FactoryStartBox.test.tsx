@@ -36,8 +36,9 @@ vi.mock('./firstStart', async actual => ({ ...await actual<typeof import('./firs
 vi.mock('../asks/useFactoryAsks', () => ({ postFirstStartAnswer: vi.fn() }));
 vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProjectSettings: () => vi.fn() }));
 vi.mock('../../components/ProjectPicker', () => ({ default: ({ project, projects, onChange }: {
-  project: { id: string }; projects: typeof alpha[]; onChange: (project: typeof alpha) => void;
-}) => <select aria-label="Project" value={project.id} onChange={event => onChange(projects.find(row => row.id === event.target.value)!)}>
+  project: { id: string } | null; projects: typeof alpha[]; onChange: (project: typeof alpha) => void;
+}) => <select aria-label="Project" value={project?.id ?? ''} onChange={event => onChange(projects.find(row => row.id === event.target.value)!)}>
+  {!project && <option value="">No project</option>}
   {projects.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
 </select> }));
 
@@ -88,9 +89,12 @@ beforeEach(() => {
 
 const description = () => screen.getByRole('textbox', { name: /describe the work/i });
 const start = () => screen.getByRole('button', { name: /^Start$/ });
+/* The kind pill: "Kind of work" with a kind picked, "Kind: Start work picks"
+   with none. */
+const kindPill = () => screen.getByRole('combobox', { name: /^Kind/ });
 async function choose(label: string) {
   const user = userEvent.setup();
-  await user.click(screen.getByRole('combobox', { name: 'Kind of work' }));
+  await user.click(kindPill());
   await user.click(screen.getByRole('option', { name: new RegExp(label, 'i') }));
 }
 async function fill(text: string, kind = 'Small fix') {
@@ -123,7 +127,7 @@ describe('Factory Start', () => {
     const openSkills = vi.fn();
     const view = render(<FactoryStartBox {...props} onOpenSkills={openSkills} standalone={standalone} />);
     await fill('Finish the docs', 'Docs');
-    await userEvent.click(screen.getByRole('combobox', { name: 'Kind of work' }));
+    await userEvent.click(kindPill());
     const options = screen.getAllByRole('option');
     const edit = options[options.length - 1];
     expect(edit).toHaveAccessibleName(/Edit in Skills/);
@@ -236,7 +240,7 @@ describe('Factory Start', () => {
   });
 
   it('holds Start on a failed lookup, then applies the result of Retry without starting an agent', async () => {
-    vi.mocked(readStartPrefill).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(docsRow);
+    vi.mocked(readStartPrefill).mockResolvedValueOnce(harnessDefault).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(docsRow);
     render(<FactoryStartBox {...props} />);
     fireEvent.change(description(), {target: {value: 'Docs'}});
     await choose('Docs');
@@ -381,7 +385,7 @@ describe('Factory Start', () => {
     await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Codex · MindsHub' }));
     expect(screen.getByRole('button', { name: 'Agents Codex · MindsHub' })).toBeEnabled();
     expect(screen.getByRole('combobox', { name: 'Model' })).toBeDisabled();
-    expect(readStartPrefill).not.toHaveBeenCalled();
+    expect(readStartPrefill).toHaveBeenLastCalledWith(alpha.id, null, expect.any(AbortSignal), 'codex_engine');
     fireEvent.change(description(), { target: { value: 'Review the changes' } });
     await choose('Tests');
     expect(readStartPrefill).toHaveBeenLastCalledWith(alpha.id, 'tests', expect.any(AbortSignal), 'codex_engine');
@@ -523,11 +527,11 @@ describe('Factory Start', () => {
   it('names the picked kind alone, in a menu of kind names only', async () => {
     const user = userEvent.setup();
     render(<FactoryStartBox {...props} />);
-    const kind = screen.getByRole('combobox', { name: 'Kind of work' });
+    const kind = kindPill();
     expect(kind).not.toHaveTextContent('Kind of work:');
     await user.click(kind);
     expect(within(screen.getByRole('listbox')).getAllByRole('option').map(option => option.textContent)).toEqual([
-      'Feature', 'Small fix', 'Debug', 'PR review', 'Refactor', 'Tests', 'Docs', 'Dependency update', 'Security', 'Ops', 'Architecture', 'General',
+      'Start work picks', 'Feature', 'Small fix', 'Debug', 'PR review', 'Refactor', 'Tests', 'Docs', 'Dependency update', 'Security', 'Ops', 'Architecture', 'General',
     ]);
     await user.click(screen.getByRole('option', { name: 'Feature' }));
     expect(kind).toHaveTextContent(/^Feature$/);
@@ -1068,6 +1072,82 @@ it("holds Start on the Start box and on the reopened ask's card while the checks
 /* Every Claude Code agent the Start box starts asks first, in Claude Code's
    `default` permission mode for its own session. A Codex pick sends no
    `ask_first`, and a request sent before replays as it was sent. */
+describe('A Start with no kind', () => {
+  const userDefault: ResolvedStartPrefill = { ...harnessDefault, prefill_source: 'user_default' };
+  const lead = 'With no kind picked, Start work proposes one as it hands off, and you can change it on the work item\u2019s page.';
+
+  beforeEach(() => { vi.mocked(readStartPrefill).mockResolvedValue(userDefault); });
+
+  it('opens on Start work picks, with the lead line, the picks read with no kind and their source, and no flow', async () => {
+    render(<FactoryStartBox {...props} />);
+    const pill = screen.getByRole('combobox', { name: 'Kind: Start work picks' });
+    expect(pill).toHaveTextContent(/^Start work picks$/);
+    expect(pill).toHaveAttribute('title', 'Kind: Start work picks');
+    expect(screen.getByText(lead)).toBeVisible();
+    expect(await screen.findByText('Your default picks')).toBeVisible();
+    expect(readStartPrefill).toHaveBeenCalledExactlyOnceWith(alpha.id, null, expect.any(AbortSignal), undefined);
+    expect(screen.queryByText(/^Three agents/)).toBeNull();
+    expect(screen.queryByText('Build')).toBeNull();
+  });
+
+  it('shows the lead line at the top of an embedded box too', () => {
+    render(<FactoryStartBox {...props} embedded />);
+    expect(screen.queryByRole('heading')).toBeNull();
+    expect(screen.getByText(lead)).toBeVisible();
+  });
+
+  it('starts with a project and a sentence, sends no kind, and opens on no kind again', async () => {
+    const onStarted = vi.fn();
+    render(<FactoryStartBox {...props} onStarted={onStarted} />);
+    expect(screen.getByText('Describe the work')).toBeVisible();
+    fireEvent.change(description(), { target: { value: 'Fix the export' } });
+    await waitFor(() => expect(start()).toBeEnabled());
+    expect(screen.queryByText('Describe the work')).toBeNull();
+    fireEvent.click(start());
+    await waitFor(() => expect(onStarted).toHaveBeenCalledWith(WORK_ITEM_ID, success.agent));
+    expect(createStartWorkItem).toHaveBeenCalledExactlyOnceWith({
+      request_id: expect.any(String), project_id: alpha.id, text: 'Fix the export', work_kind: null,
+      pick: { model: null, effort: null, ultracode: false, ask_first: true }, opening: userDefault, memory_level: 'warning',
+    }, expect.any(AbortSignal));
+    expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask12', undefined, options(3));
+    expect(description()).toHaveValue('');
+    expect(screen.getByRole('combobox', { name: 'Kind: Start work picks' })).toHaveTextContent(/^Start work picks$/);
+    expect(screen.getByText(lead)).toBeVisible();
+  });
+
+  it('says to pick a project while none is picked, and not to describe the work', async () => {
+    render(<FactoryStartBox {...props} initialProjectId={null} />);
+    fireEvent.change(description(), { target: { value: '   ' } });
+    expect(screen.getByText('Pick a project')).toBeVisible();
+    expect(screen.queryByText('Describe the work')).toBeNull();
+    expect(readStartPrefill).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Project' }), { target: { value: alpha.id } });
+    expect(screen.queryByText('Pick a project')).toBeNull();
+    expect(screen.getByText('Describe the work')).toBeVisible();
+    fireEvent.change(description(), { target: { value: 'Fix the export' } });
+    await waitFor(() => expect(start()).toBeEnabled());
+    expect(screen.queryByText('Describe the work')).toBeNull();
+  });
+
+  it('brings Start work picks back from a picked kind, from the first row of the menu', async () => {
+    const user = userEvent.setup();
+    render(<FactoryStartBox {...props} />);
+    await choose('Docs');
+    const pill = screen.getByRole('combobox', { name: 'Kind of work' });
+    expect(pill).toHaveTextContent(/^Docs$/);
+    expect(pill).not.toHaveAttribute('title');
+    expect(screen.queryByText(lead)).toBeNull();
+    expect(readStartPrefill).toHaveBeenLastCalledWith(alpha.id, 'docs', expect.any(AbortSignal), undefined);
+    await user.click(pill);
+    const rows = within(screen.getByRole('listbox')).getAllByRole('option');
+    expect(rows[0]).toHaveTextContent('Start work picks');
+    await user.click(rows[0]);
+    expect(screen.getByRole('combobox', { name: 'Kind: Start work picks' })).toHaveTextContent(/^Start work picks$/);
+    expect(screen.getByText(lead)).toBeVisible();
+    expect(readStartPrefill).toHaveBeenLastCalledWith(alpha.id, null, expect.any(AbortSignal), undefined);
+  });
+});
+
 describe('Ask first', () => {
   const sentPick = (call = 0) => vi.mocked(createStartWorkItem).mock.calls[call][0].pick;
   async function selectHarness(name: 'Claude' | 'Codex · MindsHub' | 'Codex · your sign-in') {
@@ -1246,7 +1326,7 @@ describe('Update it with an agent', () => {
   const pageId = 'pg_0123456789abcdef0123456789abcdef';
   const target: PageUpdateTarget = { pageId, projectId: beta.id, address: libraryMarkdownAddress(pageId, 'Clock drift') };
   const project = () => screen.getByRole('combobox', { name: 'Project' });
-  const kind = () => screen.getByRole('combobox', { name: 'Kind of work' });
+  const kind = kindPill;
   const sentBody = (call = 0) => vi.mocked(createStartWorkItem).mock.calls[call][0];
   const savedDraft = () => JSON.parse(sessionStorage.getItem('factory.startTab.' + props.storeKey) || 'null');
 

@@ -223,6 +223,12 @@
     "architecture": "Architecture",
     "general": "Général"
   },
+  "kind": {
+    "pickedByStartWork": "{kind}, choisi par « Démarrer le travail »",
+    "change": "Modifier",
+    "menu": "Type de travail",
+    "fixed": "Le type de travail ne peut plus être modifié."
+  },
   "priority": {
     "1": "Urgente",
     "2": "Haute",

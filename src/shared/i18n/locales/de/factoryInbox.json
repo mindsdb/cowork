@@ -223,6 +223,12 @@
     "architecture": "Architektur",
     "general": "Allgemein"
   },
+  "kind": {
+    "pickedByStartWork": "{kind}, gewählt von „Arbeit starten“",
+    "change": "Ändern",
+    "menu": "Art der Arbeit",
+    "fixed": "Die Art der Arbeit lässt sich nicht mehr ändern."
+  },
   "priority": {
     "1": "Dringend",
     "2": "Hoch",

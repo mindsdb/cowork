@@ -74,7 +74,7 @@ async function readOpening(workItemId: string, route: string, signal: AbortSigna
   const record: LaunchOpening = await response.json();
   if (!record || record.work_item_id !== workItemId || typeof record.ask_id !== 'string' || !record.ask_id
     || !Number.isSafeInteger(record.opened_seq) || record.opened_seq < 1 || typeof record.original_opening !== 'boolean'
-    || !WORK_KINDS.includes(record.work_kind)
+    || (record.work_kind !== null && !WORK_KINDS.includes(record.work_kind))
     || !FLOW_AGENTS.includes(record.flow_agent) || !validPick(record.pick)
     || (record.opening != null && !validStartPrefill(record.opening))
     || !['open', 'approved', 'used'].includes(record.state)
