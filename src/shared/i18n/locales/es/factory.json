@@ -502,6 +502,7 @@
         "dataFolder": "Esta es la carpeta de datos de Cowork, una carpeta dentro de ella o una carpeta que la contiene. Elige una carpeta propia.",
         "worktreesFolder": "Factory guarda árboles de trabajo en esta carpeta, en una carpeta dentro de ella o en una carpeta que la contiene. Elige otra carpeta.",
         "memoryFolder": "La carpeta de memoria de Claude Code es esta carpeta, una carpeta dentro de ella o una carpeta que la contiene, y los agentes guardan allí archivos de memoria sin preguntar. Elige otra carpeta o cambia la carpeta de memoria.",
+        "agentConfig": "La carpeta de configuración de otro agente o herramienta es esta carpeta, una carpeta dentro de ella o una carpeta que la contiene, y editar páginas aquí cambiaría esa configuración. Elige otra carpeta.",
         "projectFolder": "Los agentes de {project} editan los archivos de esta carpeta sin preguntar. Elige una carpeta fuera de la carpeta propia de cualquier proyecto, de las carpetas que incluye y de sus repositorios sin remoto.",
         "inUse": "Otro proyecto, {project}, usa esta carpeta, una carpeta dentro de ella o una carpeta que la contiene. Elige otra carpeta.",
         "tooLarge": "Esta carpeta tiene más de {limit, number} archivos Markdown. Elige una carpeta más pequeña, como las notas de un proyecto.",

@@ -170,6 +170,7 @@ function yes(sessionId: string, overrides: GoCheckFields = {}): GoCheckAnswer {
     plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }],
     sideload_locked: false,
     extra_folders: [],
+    library_folders: [],
     ...overrides,
   } as GoCheckAnswer;
 }
@@ -212,6 +213,7 @@ function relaunched(overrides: Partial<ClaudeRelaunchAnswer> = {}): ClaudeRelaun
     worktree: 'wt_1',
     extra_dirs: [OTHER_WORKTREE],
     extra_folders: [],
+    library_folders: [],
     model: 'claude-sonnet-5-5',
     effort: 'high',
     ultracode: false,

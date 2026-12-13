@@ -353,6 +353,8 @@ describe('the Library folder row', () => {
       'Factory keeps worktrees in this folder, a folder inside it, or a folder that holds it. Pick a different folder.'],
     ['library_folder_memory_folder', {},
       'Claude Code’s memory folder is this folder, a folder inside it, or a folder that holds it, and agents save memory files there without asking. Pick a different folder, or change the memory folder.'],
+    ['library_folder_agent_config', {},
+      'Another agent’s or tool’s settings folder is this folder, a folder inside it, or a folder that holds it, and page edits here would change those settings. Pick a different folder.'],
     ['library_folder_project_folder', { project_name: 'auth' },
       'Agents in auth edit the files in this folder without asking. Pick a folder outside every project’s own folder, the folders it lists, and its repositories with no remote.'],
     ['library_folder_in_use', { project_name: 'billing' },

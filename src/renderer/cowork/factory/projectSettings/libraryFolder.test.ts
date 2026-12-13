@@ -57,6 +57,7 @@ describe("the Library folder's answers", () => {
     expect(parseRefusal({ error: 'library_folder_worktrees_folder' })).toEqual({ error: 'library_folder_worktrees_folder' });
     expect(parseRefusal({ error: 'library_folder_memory_folder', project_name: 'auth' }))
       .toEqual({ error: 'library_folder_memory_folder' });
+    expect(parseRefusal({ error: 'library_folder_agent_config' })).toEqual({ error: 'library_folder_agent_config' });
     expect(parseRefusal({ error: 'library_folder_in_use', project_name: 'auth', other: 1 }))
       .toEqual({ error: 'library_folder_in_use', project_name: 'auth' });
     expect(parseRefusal({ error: 'library_folder_too_large', limit: 10_000 }))

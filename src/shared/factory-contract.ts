@@ -508,6 +508,17 @@ export interface GoCheckPick {
      worktrees. Empty for a Codex · MindsHub go, whose engine reads the list
      itself. An answer without the field reads as an empty list. */
   readonly extra_folders: readonly string[];
+  /* Mirrored as GoCheckAnswer.library_folders in cowork-server's
+     cowork/factory/contract.py. Every Project's own Library folder saved in
+     any store on this desktop, as saved. The sidecar refuses Claude Code's
+     and the other agents' config folders as a Library folder as its own
+     environment names them, and a tab runs with the login shell's, which can
+     move them, so the sidecar answers the list for desktop main, which knows
+     the tab's environment, to compare with the tab's own config folders.
+     Empty for a Codex · MindsHub go, which the sidecar starts with its own
+     environment. Required: an answer without it comes from a sidecar older
+     than this desktop. */
+  readonly library_folders: readonly string[];
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. */
@@ -711,6 +722,10 @@ interface RelaunchAnswerFields {
      one is missing, and never asks the sidecar to put one back. An answer
      without the field reads as an empty list. */
   readonly extra_folders: readonly string[];
+  /* Mirrored as RelaunchAnswer.library_folders in cowork-server's
+     cowork/factory/contract.py. As GoCheckPick's, read when the relaunch
+     writes. */
+  readonly library_folders: readonly string[];
   /* The agent's current pick, which a fresh session starts with. */
   readonly model: string | null;
   /* Whether the newest conversation has nothing to resume: a first start, or
@@ -1069,6 +1084,14 @@ export const LIBRARY_FOLDER_REFUSALS = [
      as pages every agent in the project reads. The memory folder's PUT
      refuses the same overlap as memory_folder_overlaps_library. */
   'library_folder_memory_folder',
+  /* The picked folder is another agent's or tool's config folder, is inside
+     one, or holds one: ~/.codex or $CODEX_HOME, ~/.agents, ~/.ssh, ~/.config
+     and the rest of the folders a Project's extra folders refuse as
+     user_config_folder. Cowork writes each page's file into the Library
+     folder, so a page edit would change that agent's settings or skills.
+     Claude Code's config folder answers library_folder_memory_folder, which
+     the sidecar checks first. */
+  'library_folder_agent_config',
 ] as const;
 export type LibraryFolderRefusal = (typeof LIBRARY_FOLDER_REFUSALS)[number];
 

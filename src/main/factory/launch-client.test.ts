@@ -42,6 +42,7 @@ function yes(overrides: GoCheckFields = {}): GoCheckAnswer {
     plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }],
     sideload_locked: false,
     extra_folders: [],
+    library_folders: [],
     ...overrides,
   } as GoCheckAnswer;
 }
@@ -201,14 +202,17 @@ describe('the go check', () => {
     expect(result).toEqual({ ok: false, no: { kind: 'unanswered', reason: 'unreadable', status: 200 } });
   });
 
-  /* A sidecar older than this desktop sends no memory folder field, which
-     names the version mismatch; a field it sends wrong stays unreadable. */
+  /* A sidecar older than this desktop sends no Library folders field, the
+     newest one it requires, which names the version mismatch; a field it
+     sends wrong stays unreadable. */
   it('names a yes without a field this desktop requires a version mismatch', async () => {
     const older: Record<string, unknown> = { ...yes() };
-    delete older.auto_memory_directory;
+    delete older.library_folders;
     expect(await client(vi.fn(async () => json(200, older))).goCheck(request))
       .toEqual({ ok: false, no: { kind: 'unanswered', reason: 'version_mismatch', status: 200 } });
     expect(await client(vi.fn(async () => json(200, yes({ auto_memory_directory: 'memory' })))).goCheck(request))
+      .toEqual({ ok: false, no: { kind: 'unanswered', reason: 'unreadable', status: 200 } });
+    expect(await client(vi.fn(async () => json(200, yes({ library_folders: ['notes'] })))).goCheck(request))
       .toEqual({ ok: false, no: { kind: 'unanswered', reason: 'unreadable', status: 200 } });
   });
 
@@ -260,8 +264,20 @@ describe('parseGoCheckAnswer', () => {
     ['extra folder type', { extra_folders: [7] }],
     ['extra folders', { extra_folders: null }],
     ['extra folder count', { extra_folders: Array.from({ length: 17 }, (_, i) => `/Users/me/f${i}`) }],
+    ['Library folder', { library_folders: ['relative/notes'] }],
+    ['Library folder with a NUL', { library_folders: ['/Users/me/no\u0000tes'] }],
+    ['Library folder type', { library_folders: [7] }],
+    ['Library folders', { library_folders: null }],
+    ['missing library_folders', { library_folders: undefined }],
   ])('refuses a bad %s', (_field, override) => {
     expect(parseGoCheckAnswer({ ...yes(), ...override }, SESSION)).toBeNull();
+  });
+
+  it("takes every Project's Library folder on this desktop in the sidecar's order", () => {
+    const listed = yes({ library_folders: ['/Users/me/notes', '/Users/me/team/notes'] });
+    expect(parseGoCheckAnswer(listed, SESSION)).toEqual(listed);
+    const engine = yes({ harness: 'codex_engine', launch_mode: null, model: 'gpt-6-astra', effort: 'ultra' });
+    expect(parseGoCheckAnswer(engine, SESSION, 'codex_engine')?.library_folders).toEqual([]);
   });
 
   it("takes the Project's extra folders in their order, and reads an answer without them as none", () => {
@@ -530,7 +546,7 @@ function relaunched(overrides: Partial<ClaudeRelaunchAnswer> = {}): ClaudeRelaun
   return {
     session_id: SESSION, launch_seq: 42, name: 'build-12b', flow_agent: 'build', work_item_id: '00000012-0000-4000-8000-000000000012', harness: 'claude_code',
     harness_session_id: HARNESS_ID, cwd: '/Users/me/wt/00000012-0000-4000-8000-000000000012', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'], extra_folders: [],
-    model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, resume_effort: 'high', resume_model: null, permission_pick: null,
+    library_folders: [], model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, resume_effort: 'high', resume_model: null, permission_pick: null,
     permission_mode: 'default', conversation_empty: false, memory_md: '# Memory\n', auto_memory_directory: null,
     plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }], sideload_locked: true, tab_open: false, ports: { PORT: 41000 },
     start_line: null, trust_step: false, ask_first: false, plan_approved: false, pick_hint: null, ...overrides,
@@ -683,7 +699,7 @@ describe('the relaunch', () => {
 
   it('names an answer without a field this desktop requires a version mismatch, and says so in its reason', async () => {
     const older: Record<string, unknown> = { ...relaunched() };
-    delete older.auto_memory_directory;
+    delete older.library_folders;
     const result = await client(vi.fn(async () => json(200, older))).relaunch(SESSION, relaunchBody, 41);
     expect(result).toEqual({ ok: false, no: { kind: 'unanswered', reason: 'version_mismatch', status: 200 } });
     if (result.ok) throw new Error('the older answer launched');
@@ -779,8 +795,17 @@ describe('parseRelaunchAnswer', () => {
     ['extra folder with a NUL', { extra_folders: ['/Users/me/no\u0000tes'] }],
     ['extra folders', { extra_folders: 'not-a-list' }],
     ['extra folder count', { extra_folders: Array.from({ length: 17 }, (_, i) => `/Users/me/f${i}`) }],
+    ['Library folder', { library_folders: ['~/notes'] }],
+    ['Library folder with a NUL', { library_folders: ['/Users/me/no\u0000tes'] }],
+    ['Library folders', { library_folders: 'not-a-list' }],
+    ['missing library_folders', { library_folders: undefined }],
   ])('refuses a bad %s', (_field, override) => {
     expect(parseRelaunchAnswer({ ...relaunched(), ...override }, SESSION)).toBeNull();
+  });
+
+  it("takes every Project's Library folder on this desktop in the sidecar's order", () => {
+    const listed = relaunched({ library_folders: ['/Users/me/notes', '/Users/me/team/notes'] });
+    expect(parseRelaunchAnswer(listed, SESSION)).toEqual(listed);
   });
 
   it("takes the Project's extra folders in their order, and reads an answer without them as none", () => {

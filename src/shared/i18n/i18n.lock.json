@@ -132769,6 +132769,40 @@
       "text": "687e1aafd303"
     }
   },
+  "factory:projectSettings.libraryFolder.refusals.agentConfig": {
+    "de": {
+      "from": "b2a28d766a3c",
+      "text": "92310341c71f"
+    },
+    "es": {
+      "from": "b2a28d766a3c",
+      "text": "fa18d404c8af"
+    },
+    "fr": {
+      "from": "b2a28d766a3c",
+      "text": "dbd84206e613"
+    },
+    "it": {
+      "from": "b2a28d766a3c",
+      "text": "a9a02d6ff3cd"
+    },
+    "ja": {
+      "from": "b2a28d766a3c",
+      "text": "cd2ec7cc3dfe"
+    },
+    "ko": {
+      "from": "b2a28d766a3c",
+      "text": "de7b04a26ffb"
+    },
+    "pt-BR": {
+      "from": "b2a28d766a3c",
+      "text": "c69bb962a527"
+    },
+    "zh-CN": {
+      "from": "b2a28d766a3c",
+      "text": "0d3982904f1f"
+    }
+  },
   "factory:projectSettings.libraryFolder.refusals.alreadySet": {
     "de": {
       "from": "e7b67bfcd27c",

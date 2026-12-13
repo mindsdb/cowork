@@ -53,6 +53,7 @@ function refusalText({ t, refusal }: { t: TFunction; refusal: LibraryFolderRefus
     case 'library_folder_data_folder': return t('projectSettings.libraryFolder.refusals.dataFolder');
     case 'library_folder_worktrees_folder': return t('projectSettings.libraryFolder.refusals.worktreesFolder');
     case 'library_folder_memory_folder': return t('projectSettings.libraryFolder.refusals.memoryFolder');
+    case 'library_folder_agent_config': return t('projectSettings.libraryFolder.refusals.agentConfig');
     case 'library_folder_project_folder':
       return t('projectSettings.libraryFolder.refusals.projectFolder', { project: refusal.project_name });
     case 'library_folder_in_use': return t('projectSettings.libraryFolder.refusals.inUse', { project: refusal.project_name });

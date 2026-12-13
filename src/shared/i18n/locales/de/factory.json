@@ -502,6 +502,7 @@
         "dataFolder": "Dies ist der Datenordner von Cowork, ein Ordner darin oder ein Ordner, der ihn enthält. Wählen Sie einen eigenen Ordner.",
         "worktreesFolder": "Factory speichert Worktrees in diesem Ordner, einem Ordner darin oder einem Ordner, der ihn enthält. Wählen Sie einen anderen Ordner.",
         "memoryFolder": "Der Gedächtnisordner von Claude Code ist dieser Ordner, ein Ordner darin oder ein Ordner, der ihn enthält, und Agenten speichern dort Gedächtnisdateien, ohne zu fragen. Wählen Sie einen anderen Ordner oder ändern Sie den Gedächtnisordner.",
+        "agentConfig": "Der Einstellungsordner eines anderen Agenten oder Tools ist dieser Ordner, ein Ordner darin oder ein Ordner, der ihn enthält, und wenn Sie hier Seiten bearbeiten, ändern sich diese Einstellungen. Wählen Sie einen anderen Ordner.",
         "projectFolder": "Agenten in {project} bearbeiten die Dateien in diesem Ordner, ohne zu fragen. Wählen Sie einen Ordner außerhalb des eigenen Ordners jedes Projekts, der Ordner, die es aufführt, und seiner Repositorys ohne Remote.",
         "inUse": "Ein anderes Projekt, {project}, verwendet diesen Ordner, einen Ordner darin oder einen Ordner, der ihn enthält. Wählen Sie einen anderen Ordner.",
         "tooLarge": "Dieser Ordner enthält mehr als {limit, number} Markdown-Dateien. Wählen Sie einen kleineren Ordner, etwa die Notizen eines Projekts.",

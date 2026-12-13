@@ -704,7 +704,7 @@ describe('the factory launch contract with the sidecar', () => {
       session_id: tab.session_id, launch_seq: 42, name: tab.name, flow_agent: 'build', work_item_id: '00000012-0000-4000-8000-000000000012',
       cwd: '/Users/me/wt/00000012-0000-4000-8000-000000000012', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'], conversation_empty: false, memory_md: '# Memory\n', auto_memory_directory: null,
       plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }], sideload_locked: false, tab_open: true,
-      ports: { PORT: 41000 }, extra_folders: ['/Users/me/notes'],
+      ports: { PORT: 41000 }, extra_folders: ['/Users/me/notes'], library_folders: ['/Users/me/team-notes'],
     } as const;
     const answer = {
       ...shared, harness: 'claude_code', harness_session_id: tab.harness_session_id, model: 'claude-sonnet-5-5', effort: 'xhigh',
@@ -876,6 +876,26 @@ describe('the factory launch contract with the sidecar', () => {
     expectTypeOf<GoCheckPick['extra_folders']>().toEqualTypeOf<readonly string[]>();
     expectTypeOf<RelaunchAnswer['extra_folders']>().toEqualTypeOf<readonly string[]>();
   });
+
+  /* Checked by `npm run typecheck:test`; the assertions do nothing at run time. */
+  it("pins the launch answers' Library folders field", () => {
+    expectTypeOf<GoCheckPick['library_folders']>().toEqualTypeOf<readonly string[]>();
+    expectTypeOf<RelaunchAnswer['library_folders']>().toEqualTypeOf<readonly string[]>();
+  });
+
+  /* The go and relaunch answers both require library_folders, as
+     parseGoCheckAnswer and parseRelaunchAnswer do, so an answer without the
+     field reads as a sidecar older than this desktop and never as no
+     Library folders. */
+  it.skipIf(!sidecar)("requires the launch answers' Library folders in the paired sidecar", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from cowork.factory import contract',
+      'models = (contract.GoCheckAnswer, contract.ClaudeRelaunchAnswer, contract.CodexRelaunchAnswer)',
+      'print(json.dumps([model.model_fields["library_folders"].is_required() for model in models]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([true, true, true]);
+  }, 30_000);
 
   /* Save's bodies, each validated by the sidecar model that takes it, with
      the route, the bounds, the refusal codes in Save's order and the folder
@@ -1269,7 +1289,7 @@ describe('the factory launch contract with the sidecar', () => {
       work_item_id: null, harness: 'claude_code', launch_mode: 'mindshub', project_id: request.project_id, model: null, effort: null, ultracode: false,
       mode: 'manual', permission_mode: null, ask_first: false, start_line: 'You are the coordinator for the Cowork project "alpha".',
       memory_md: '', auto_memory_directory: null, plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings' }], sideload_locked: false,
-      extra_folders: ['/Users/me/notes'],
+      extra_folders: ['/Users/me/notes'], library_folders: ['/Users/me/team-notes'],
     } satisfies GoCheckAnswer;
     const env = { PATH: '/usr/bin' };
     const coordinator: PrepareRequest = { sessionId: go.session_id, workItemId: null, flowAgent: 'coordinator' };
@@ -2243,6 +2263,7 @@ describe('the Library folder contract with the sidecar', () => {
       'library_folder_in_use', 'library_folder_too_large', 'library_folder_file_exists', 'library_folder_already_set',
       'library_folder_unreadable', 'library_folder_unwritable', 'library_folder_too_many_entries',
       'library_folder_page_file_unkept', 'library_folder_worktrees_folder', 'library_folder_memory_folder',
+      'library_folder_agent_config',
     ]);
   });
 
@@ -2254,7 +2275,7 @@ describe('the Library folder contract with the sidecar', () => {
     expectTypeOf<Carrying<'path'>>().toEqualTypeOf<'library_folder_file_exists' | 'library_folder_page_file_unkept'>();
     expectTypeOf<Exclude<LibraryFolderRefusal, Carrying<'project_name'> | Carrying<'limit'> | Carrying<'path'>>>().toEqualTypeOf<
       'library_folder_not_found' | 'library_folder_link' | 'library_folder_data_folder' | 'library_folder_worktrees_folder'
-      | 'library_folder_memory_folder' | 'library_folder_already_set' | 'library_folder_unreadable'
+      | 'library_folder_memory_folder' | 'library_folder_agent_config' | 'library_folder_already_set' | 'library_folder_unreadable'
       | 'library_folder_unwritable'>();
   });
 
@@ -2283,6 +2304,7 @@ describe('the Library folder contract with the sidecar', () => {
       { error: 'library_folder_link' },
       { error: 'library_folder_worktrees_folder' },
       { error: 'library_folder_memory_folder' },
+      { error: 'library_folder_agent_config' },
       { error: 'library_folder_project_folder', project_name: 'notes' },
       { error: 'library_folder_in_use', project_name: 'auth' },
       { error: 'library_folder_too_large', limit: LIBRARY_FOLDER_FILE_LIMIT },
