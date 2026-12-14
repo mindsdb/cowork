@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Check } from 'lucide-react';
 import type { WorkKind } from '../../../../shared/factory-contract';
 import type { FactoryAgentInfo, HostedAgentInfo, ResumeFailure } from '../../../../shared/factory-launch';
@@ -14,6 +14,8 @@ import { GROUP_TONES } from '../agents/AgentRow';
 import { EndAgentAction } from '../agents/EndAgentConfirm';
 import { agentTitle } from '../agents/agentsLabels';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
+import { AnswerHistoryList } from '../asks/AnswerHistory';
+import { useAnswerHistory } from '../asks/useAnswerHistory';
 import { isAntonAsk, type FactoryAsk } from '../asks/types';
 import { flowFor } from '../flow';
 import { matchesNotificationOpening } from '../inbox/NotificationAsk';
@@ -32,7 +34,7 @@ import { useRelaunch, type Relaunch } from './useRelaunch';
 import { AgentMessages } from './AgentMessages';
 import { EngineAgentChat, EngineAgentRecordsDeleted } from './EngineAgentChat';
 
-type Section = 'chat' | 'terminal' | 'messages';
+type Section = 'chat' | 'terminal' | 'messages' | 'history';
 type Outcome = 'ready' | 'error' | 'missing';
 
 interface Props extends StartCatalog {
@@ -121,6 +123,12 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   const { t: translateInbox } = useTranslation('factoryInbox');
   const { load } = inbox;
   const row = load.snapshot?.sessions.find(candidate => candidate.session_id === sessionId);
+  /* History: this agent's closed asks and your answers, read from the
+     sidecar, with the ones this window saw close since. The coordinator
+     page's Terminal alone shows no History, so it reads none. */
+  const agentAsks = useMemo(() => inbox.asks.filter(ask => ask.session_id === sessionId), [inbox.asks, sessionId]);
+  const history = useAnswerHistory(terminalAlone ? null : { sessionId }, agentAsks);
+  const historyCount = history.status === 'ready' ? String(history.answers.length) + (history.more ? '+' : '') : null;
   const mindsHubAccess = useMindsHubAccess(row?.project_id).get(sessionId);
   const accepted = receipt?.sessionId === sessionId ? receipt : null;
   const fromReceipt = accepted?.harness === 'codex_engine' ? null : accepted;
@@ -297,10 +305,10 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
      dialog is the one waiting in the Terminal right below. */
   const livePrompt = prompts.filter(ask => ask.state === 'open').reduce<FactoryAsk | undefined>((newest, ask) =>
     !newest || (ask.opened_seq ?? 0) > (newest.opened_seq ?? 0) ? ask : newest, undefined);
-  /* An Anton agent's questions and write approvals, open and closed, whose
-     session is its chat. The tab's answers send no source, so the sidecar
-     records them as answered in the agent's tab. */
-  const antonCards = row?.harness === 'anton' ? inbox.asks.filter(ask => isAntonAsk(ask) && ask.session_id === sessionId) : [];
+  /* An Anton agent's open questions and write approvals, whose session is
+     its chat; History keeps the closed ones. The tab's answers send no
+     source, so the sidecar records them as answered in the agent's tab. */
+  const antonCards = row?.harness === 'anton' ? inbox.asks.filter(ask => isAntonAsk(ask) && ask.session_id === sessionId && ask.state === 'open') : [];
   const openTerminal = () => setSelected('terminal');
   /* The Terminal stays mounted once it showed, so a switch away and back
      draws nothing again. A records delete clears an ended agent's output in
@@ -331,12 +339,13 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
       </li>)}</ol>}
     {(terminalAlone || selected === 'terminal') && !hasTerminal && <p role="status">{t('agent.terminalUnavailable')}</p>}
     <Tabs value={view} onValueChange={value => {
-      if (value === 'chat' || value === 'terminal' || value === 'messages') setSelected(value);
+      if (value === 'chat' || value === 'terminal' || value === 'messages' || value === 'history') setSelected(value);
     }} className="flex min-h-0 flex-1 flex-col">
       {!terminalAlone && <TabList className="factory-agent-tab__sections" aria-label={title}>
         {!chatIsTerminal && <Tab value="chat">{t('agent.chat')}</Tab>}
         {hasTerminal && <Tab value="terminal">{t('agent.terminal')}</Tab>}
         <Tab value="messages">{t('agent.messages')}{row && row.unread_mail > 0 && <span className="ml-1 tabular-nums">{row.unread_mail}</span>}</Tab>
+        <Tab value="history">{t('history.tab')}{historyCount !== null && <>{' '}<span className="factory-agent-tab__count">{historyCount}</span></>}</Tab>
       </TabList>}
       {hosted && view === 'terminal' && hosted.harness !== 'codex_tab' && <HostedAgentLine agent={hosted} branch={item?.branch} />}
       {/* The cards give way to the Terminal's least height (agent-page.css). */}
@@ -368,6 +377,9 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
         {/* What waits to be typed into the agent's tab, at the Terminal's foot. */}
         <SendQueueList sessionId={sessionId} session={row} className="factory-send-queue--terminal mx-[22px] mb-2 mt-2" />
       </TabPanel>}
+      <TabPanel value="history" className="factory-agent-tab__history flex min-h-0 flex-1 flex-col [&[hidden]]:hidden">
+        <AnswerHistoryList history={history} title={t('history.title', { agent: title })} onOpenPage={onOpenPage} models={models} modelMeta={modelMeta} />
+      </TabPanel>
       {!terminalAlone && <TabPanel value="messages" className="factory-mail-panel">
         <AgentMessages key={JSON.stringify([row?.project_id, load.snapshot?.epoch, sessionId])} sessionId={sessionId}
           name={row?.name || title} agent={row} active={active && view === 'messages'} chatIsTerminal={chatIsTerminal}

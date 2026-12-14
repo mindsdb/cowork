@@ -10,6 +10,7 @@ import { useDescriptionChanges, useWorkItemPages } from './useWorkItemReads';
 import { WorkItemPage } from './WorkItemPage';
 
 vi.mock('../../api', () => ({ authFetch: vi.fn(), submitAnswer: vi.fn(), BASE: 'http://localhost/api/v1' }));
+import { authFetch } from '../../api';
 vi.mock('../../lib/clipboard', () => ({ copyText: vi.fn() }));
 vi.mock('./useWorkItemReads', () => ({ useWorkItemPages: vi.fn(), useDescriptionChanges: vi.fn() }));
 beforeEach(() => {
@@ -295,5 +296,62 @@ describe('a reminded work item page', () => {
     expect(container.querySelector('.factory-reminder')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Clear reminder' })).toBeNull();
     expect(container.querySelector('[data-remind-anchor]')).not.toBeNull();
+  });
+});
+
+describe('the History pill', () => {
+  const signOff = ask('signed-off', { kind: 'sign_off', state: 'answered', decision: 'send_back', opened_seq: 9, session_id: 'a1', work_item_id: ID,
+    answered_at: minutesAgo(5), closed_at: minutesAgo(5), summary: 'Sign off the plan?',
+    handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true, note: 'Cover the retry limit.' } });
+  const denied = ask('denied', { state: 'answered', decision: 'deny', opened_seq: 4, session_id: 'a2', work_item_id: ID,
+    answered_at: minutesAgo(20), closed_at: minutesAgo(20), summary: 'Run rm -rf build?' });
+
+  function withAgents() {
+    return buildEntries(snapshot({
+      work_items: [workItem(12, { id: ID, title: 'Add retry to the sync job', branch: BRANCH })],
+      sessions: [agent('a1', ID), agent('a2', ID, { name: 'start-work-3f9a1c2e', flow_agent: 'start_work' })],
+    }))[0];
+  }
+
+  function serve(body: unknown) {
+    vi.mocked(authFetch).mockImplementation(async (url: string) => (String(url).includes('/factory/answers?')
+      ? new Response(JSON.stringify(body), { status: 200 }) : new Response('{}', { status: 404 })));
+  }
+
+  it('sits beside Overview and Activity with its count, and lists every agent’s answers newest first', async () => {
+    serve({ asks: [signOff, denied], next_before: null });
+    const user = userEvent.setup();
+    render(<WorkItemPage entry={withAgents()} titleOf={() => undefined} models={undefined} />);
+    const pill = await screen.findByRole('tab', { name: 'History 2' });
+    expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Overview', 'Activity', 'History 2']);
+    expect(vi.mocked(authFetch).mock.calls.map(([url]) => String(url)).filter(url => url.includes('/factory/answers?')))
+      .toEqual([`http://localhost/api/v1/factory/answers?work_item_id=${ID}`]);
+    await user.click(pill);
+    const history = screen.getByRole('region', { name: 'Your answers on this work item' });
+    const rows = within(history).getAllByRole('listitem');
+    expect(rows[0]).toHaveTextContent('Build · Sign-off');
+    expect(rows[0]).toHaveTextContent('Sent back');
+    expect(rows[0]).toHaveTextContent('Your note: “Cover the retry limit.”');
+    expect(rows[1]).toHaveTextContent('Start work · Permission');
+    expect(rows[1]).toHaveTextContent('Denied');
+  });
+
+  it('lists an ask this window saw close before the sidecar’s page has it, and none it shows open', async () => {
+    serve({ asks: [denied], next_before: null });
+    const user = userEvent.setup();
+    const waiting = ask('waiting', { opened_seq: 12, session_id: 'a1', work_item_id: ID, summary: 'Run npm test?' });
+    render(<WorkItemPage entry={withAgents()} titleOf={() => undefined} models={undefined} windowAsks={[signOff, waiting]} />);
+    await user.click(await screen.findByRole('tab', { name: 'History 2' }));
+    const rows = within(screen.getByRole('region', { name: 'Your answers on this work item' })).getAllByRole('listitem');
+    expect(rows.map(row => row.getAttribute('data-factory-ask'))).toEqual(['signed-off', 'denied']);
+  });
+
+  it('names the agent of an answer by the ask’s own agent name once the agent left the work item’s list', async () => {
+    serve({ asks: [{ ...denied, session_id: 'gone', agent_name: 'Review' }], next_before: null });
+    const user = userEvent.setup();
+    render(<WorkItemPage entry={withAgents()} titleOf={() => undefined} models={undefined} />);
+    await user.click(await screen.findByRole('tab', { name: 'History 1' }));
+    const row = within(screen.getByRole('region', { name: 'Your answers on this work item' })).getByRole('listitem');
+    expect(row).toHaveTextContent('Review · Permission');
   });
 });
