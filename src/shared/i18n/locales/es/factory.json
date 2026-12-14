@@ -831,8 +831,6 @@
     "back": "Atrás",
     "forward": "Adelante",
     "search": "Buscar",
-    "searchPrefix": "Búsqueda:",
-    "searchLast": "Buscar, última búsqueda: {query}",
     "searchTitle": "Buscar ({shortcut})",
     "backTo": "Volver a",
     "history": "Historial",

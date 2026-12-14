@@ -895,8 +895,6 @@
     "back": "戻る",
     "forward": "進む",
     "search": "検索",
-    "searchPrefix": "検索:",
-    "searchLast": "検索、前回の検索: {query}",
     "searchTitle": "検索 ({shortcut})",
     "backTo": "戻り先",
     "history": "履歴",

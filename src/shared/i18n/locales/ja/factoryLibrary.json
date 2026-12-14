@@ -166,6 +166,19 @@
     "draftFull": "このウィンドウのストレージがいっぱいのため、下書きはこのコンピューターに保持されません。変更を残すには保存してください。",
     "draftUnavailable": "このウィンドウはストレージを使用できないため、下書きはこのコンピューターに保持されません。変更を残すには保存してください。",
     "closingNotSaved": "「{title}」の変更を保存できませんでした。Coworkが下書きを保持し、ページをもう一度開くと復元します。",
+    "image": {
+      "saving": "画像を保存中…",
+      "tooLarge": "この画像は{size}です。ページに貼り付けられる画像は{limit}までです。",
+      "unsupported": "ページに貼り付けられるのはPNG、JPEG、GIF、WebPの画像だけです。",
+      "failed": "画像を保存できませんでした: {reason}",
+      "folderLink": "プロジェクトの画像フォルダーがシンボリックリンクです",
+      "folderReadOnly": "プロジェクトの画像フォルダーが読み取り専用です",
+      "folderNotAFolder": "プロジェクトの画像フォルダーがフォルダーではなくファイルです",
+      "inCode": "画像はコードの外にしか貼り付けられません。",
+      "pasted": "{name} · 貼り付け済み · {size}",
+      "kilobytes": "{size} KB",
+      "megabytes": "{size} MB"
+    },
     "baseByline": "あなた · ここから編集を開始",
     "baseSide": "バージョン{version} · あなた",
     "phrases": {

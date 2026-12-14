@@ -12,8 +12,6 @@ import { shortcut, usesMacShortcuts } from '../../lib/shortcutLabel';
 import { onClosingSaveFailure, type ClosingSaveFailure } from '../library/closingSaveFailures';
 import { useViewEditMarks, type PageEditMark } from '../library/pageEditMarks';
 import { viewEditSave } from '../library/pageEditSaves';
-import { SearchField } from '../parts/SearchField';
-import { NO_FACTORY_SEARCH, useFactorySearchQuery, type FactorySearchStore } from '../search/useFactorySearchQuery';
 import { TERMINAL_HEIGHT, terminalHeight, useTerminalHeight } from '../../terminal/panelState';
 import { FACTORY_ROW_GLYPHS, START_WORK_GLYPH, START_WORK_SHORTCUT, useFactoryRowLabels } from './FactorySideBar';
 import { WorkItemGlyph } from '../parts/glyphs';
@@ -123,15 +121,8 @@ function keptOrder(previous: readonly string[], views: readonly Mounted[]): read
   return next.length === previous.length && next.every((mount, at) => mount === previous[at]) ? previous : next;
 }
 
-/* A pane bar's search field. It reads the query from the store itself, so a
-   keystroke in the search re-renders the fields and not the workspace. */
-function PaneSearchField({ store, onOpen }: { store: FactorySearchStore; onOpen: () => void }) {
-  const [query] = useFactorySearchQuery(store);
-  return <SearchField query={query} onOpen={onOpen} />;
-}
-
 export function FactoryWorkspace({ panes, renderRoute, describeRoute, keysActive, onOpenList, onOpenSearch, onToggleSidebar,
-  onStartWork, modeSwitch, startBox, terminal, shown = true, searchStore = NO_FACTORY_SEARCH }: FactoryWorkspaceProps) {
+  onStartWork, modeSwitch, startBox, terminal, shown = true }: FactoryWorkspaceProps) {
   const { t } = useTranslation('factory');
   const labels = useFactoryRowLabels();
   /* One height with the Terminal panel in Cowork and Code. */
@@ -388,9 +379,6 @@ export function FactoryWorkspace({ panes, renderRoute, describeRoute, keysActive
                     <Icon of={ChevronRight} size={16} />
                   </button>
                 </div>
-                {/* A press makes this pane active before the search opens. Pointer
-                    presses do so already on the bar; Enter and Space do not. */}
-                {onOpenSearch && <PaneSearchField store={searchStore} onOpen={() => { panes.focus(index); onOpenSearch(); }} />}
                 {breadcrumb(index, route)}
                 <BarMenuSlot pane={index} onSlot={barMenuSlot} />
                 <span className="factory-workspace__bar-end">
