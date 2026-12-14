@@ -74,6 +74,7 @@
     "open": "Open",
     "openPage": "Open {title}",
     "artifacts": "Artifacts:",
+    "separator": " · ",
     "menu": "More for {agent}",
     "actions": "Agent actions",
     "tabLater": "This agent opens in its agent tab once Factory has tabs.",

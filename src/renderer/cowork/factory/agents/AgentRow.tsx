@@ -13,10 +13,10 @@
  *
  * An Anton agent that works or idles names the latest Library page its
  * session wrote in place of its state's line, "Wrote a page: Retry limits in
- * our other jobs · Open", as D-Badges draws it, and Open shows the page in
- * the Library. Under it, its own line links each Live Artifact its chat made,
- * "Artifacts: Sync dashboard", and a link opens that artifact in Cowork's
- * Artifacts view.
+ * our other jobs · Open", in the progress tone, and Open shows the page in
+ * the Library. Under it, its own line lists a link to each Live Artifact its
+ * chat made, "Artifacts: Sync dashboard", and a link opens that artifact in
+ * Cowork's Artifacts view.
  *
  * The name opens the agent's page, and so does a press on the row outside its
  * buttons. The menu offers Open, Stop, Stop now, End agent and Delete
@@ -30,7 +30,7 @@
  * words, its state and Open, which shows its page. Its dot shows its state,
  * and it draws no box, as R9-Agents-Linear-v5 draws it.
  */
-import { Fragment, useId, type MouseEvent, type ReactNode, type Ref } from 'react';
+import { useId, type MouseEvent, type ReactNode, type Ref } from 'react';
 import { Terminal } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { cn } from '../../lib/cn';
@@ -141,13 +141,13 @@ interface PageLineProps {
 }
 
 /* An Anton row's line for the latest Library page its session wrote, in the
-   cyan D-Badges draws it in: "Wrote a page: Retry limits in our other jobs ·
-   Open". Open shows the page in the Library, or in the other pane with Cmd
-   or Ctrl held, as a finding's link on the work item page does. */
+   progress tone: "Wrote a page: Retry limits in our other jobs · Open". Open
+   shows the page in the Library, or in the other pane with Cmd or Ctrl held,
+   as a finding's link on the work item page does. */
 function PageLine({ page, projectId, onOpenPage }: PageLineProps) {
   const { t } = useTranslation('factoryAgents');
   return <span className={cn('factory-agents__line', TONE_INK.progress)}>
-    {t('line.wrotePage', { title: page.title })}{' · '}
+    {t('line.wrotePage', { title: page.title })}{t('row.separator')}
     <button type="button" className="factory-agents__link" aria-label={t('row.openPage', { title: page.title })}
       onClick={event => onOpenPage({ id: page.page_id, title: page.title, projectId }, event.metaKey || event.ctrlKey)}>
       {t('row.open')}
@@ -162,15 +162,19 @@ interface ArtifactLinksProps {
 
 /* An Anton row's links to the Live Artifacts its chat made, on a line of
    their own so the state's line keeps its shape: "Artifacts: Sync dashboard ·
-   Retry report". A link opens its artifact in Cowork's Artifacts view. */
+   Retry report". The links are one named list, and a screen reader skips the
+   separators between them. A link opens its artifact in Cowork's Artifacts
+   view. */
 function ArtifactLinks({ artifacts, onOpenArtifact }: ArtifactLinksProps) {
   const { t } = useTranslation('factoryAgents');
   return <span className="factory-agents__line text-ink-2">
     {t('row.artifacts')}{' '}
-    {artifacts.map((artifact, index) => <Fragment key={artifact.path ?? index}>
-      {index > 0 && ' · '}
-      <button type="button" className="factory-agents__link" onClick={() => onOpenArtifact(artifact)}>{displayTitle(artifact)}</button>
-    </Fragment>)}
+    <span role="list" aria-label={t('row.artifacts')}>
+      {artifacts.map((artifact, index) => <span role="listitem" key={artifact.path ?? index}>
+        {index > 0 && <span aria-hidden="true">{t('row.separator')}</span>}
+        <button type="button" className="factory-agents__link" onClick={() => onOpenArtifact(artifact)}>{displayTitle(artifact)}</button>
+      </span>)}
+    </span>
   </span>;
 }
 

@@ -74,6 +74,7 @@
     "open": "Abrir",
     "openPage": "Abrir {title}",
     "artifacts": "Artefactos:",
+    "separator": " · ",
     "menu": "Más acciones para {agent}",
     "actions": "Acciones del agente",
     "tabLater": "Este agente se abrirá en su pestaña de agente cuando Factory tenga pestañas.",

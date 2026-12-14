@@ -74,6 +74,7 @@
     "open": "열기",
     "openPage": "{title} 열기",
     "artifacts": "아티팩트:",
+    "separator": " · ",
     "menu": "{agent} 추가 작업",
     "actions": "에이전트 작업",
     "tabLater": "Factory에 탭이 추가되면 이 에이전트는 에이전트 탭에서 열립니다.",

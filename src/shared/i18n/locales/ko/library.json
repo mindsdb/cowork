@@ -344,13 +344,31 @@
     "draftChanged": "편집하는 동안 이 항목이 변경되었습니다. 저장하기 전에 초안과 아래의 현재 파일을 비교하세요.",
     "reviewed": "현재 파일을 확인했습니다",
     "listingTimedOut": "메모리를 불러오는 데 시간이 너무 오래 걸렸습니다.",
+    "reloadFailed": "메모리를 다시 불러오지 못했습니다. 이 페이지가 최신 상태가 아닐 수 있습니다.",
     "title": "메모리",
-    "subtitle": "에이전트가 여러 작업에서 재사용할 수 있는 프로필, 규칙, 학습 내용입니다.",
+    "subtitle": "에이전트가 여러 작업에서 재사용할 수 있는 프로필, 규칙, 교훈입니다.",
     "scope": {
       "global": "전역",
       "deployment": "배포",
       "projectMemory": "프로젝트 메모리",
-      "project": "프로젝트 · {name}"
+      "project": "프로젝트 · {name}",
+      "repository": "저장소 · {name}"
+    },
+    "repository": {
+      "noFacts": "아직 사실이 없습니다.",
+      "unreadable": "{product}에서 이 저장소의 사실 파일을 읽을 수 없습니다.",
+      "remove": "제거",
+      "removeFailed": "이 사실을 제거하지 못했습니다. 다시 시도하세요.",
+      "removeLessonFailed": "이 교훈을 제거하지 못했습니다. 다시 시도하세요.",
+      "outside": "{product} 외부에서 추가됨",
+      "loadFailed": "에이전트가 저장소와 프로젝트에 대해 학습한 내용을 불러오지 못했습니다.",
+      "savedAutomatically": "자동으로 저장됨",
+      "facts": "사실",
+      "lessons": "교훈",
+      "origin": "{workItem}의 {agent}",
+      "fromCommand": "{command}에서",
+      "removeLabel": "사실 제거: {text}",
+      "removeLessonLabel": "교훈 제거: {text}"
     },
     "readOnly": {
       "deployment": "읽기 전용입니다. 운영자가 모든 사용자에게 이 규칙을 설정하며, 모든 답변이 이 규칙을 따릅니다.",
@@ -375,7 +393,7 @@
     "resetFailed": "메모리를 초기화하지 못했습니다.",
     "reset": {
       "title": "메모리를 초기화하시겠습니까?",
-      "message": "{product}이(가) 나에 대해 학습한 모든 내용(내 모든 프로젝트의 프로필, 규칙, 학습 내용)이 삭제됩니다. 다음 질문은 학습한 내용이 없는 상태에서 시작됩니다. 배포 규칙은 유지됩니다. 이 작업은 실행 취소할 수 없습니다.",
+      "message": "{product}이(가) 나에 대해 학습한 모든 내용(내 모든 프로젝트의 프로필, 규칙, 교훈)이 삭제됩니다. 다음 질문은 학습한 내용이 없는 상태에서 시작됩니다. 배포 규칙은 유지됩니다. 이 작업은 실행 취소할 수 없습니다.",
       "confirm": "내 메모리 초기화",
       "busy": "초기화 중…"
     },

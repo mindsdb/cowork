@@ -373,7 +373,7 @@ export function updateArtifact(
   options?: { approvedDatasources?: { engine: string; name: string }[] },
 ): Promise<Record<string, unknown>>;
 export function fetchPendingDatasources(path: string): Promise<{ engine: string; name: string; label: string }[]>;
-/** GET /artifacts/, scoped to one project by either field; rejects when the list can't be read, never answers an empty list for a failure. */
+/** GET /artifacts/, scoped to one project by either field; rejects when the list can't be read or the answer holds no list, never answers an empty list for a failure. */
 export function fetchArtifactsStrict(scope?: {
   projectId?: string;
   projectPath?: string;

@@ -34,7 +34,7 @@ const findings: Partial<CloseCheck> = {
   open_asks: [{ work_item_id: ids[0], ask_id: 'plan-12', summary: 'Plan waits for approval' }],
   running_agents: [
     { work_item_id: ids[0], session_id: 'build-12', name: 'Build', harness: 'claude_code', launch_seq: 32, stop_capability: 'graceful' },
-    { work_item_id: ids[1], session_id: 'answer-14', name: 'Answer', harness: 'anton', launch_seq: 34, stop_capability: 'now' },
+    { work_item_id: ids[1], session_id: 'answer-14', name: 'Answer', harness: 'anton', launch_seq: 34, stop_capability: 'graceful' },
   ],
   uncommitted_files: ['part-a', 'part-b'].map(branch => ({ work_item_id: ids[0], repo: 'sync', branch, path: 'scratch.txt' })),
   unpushed_branches: [{ work_item_id: ids[1], repo: 'queue', branch: 'retry-a' }],
@@ -60,14 +60,14 @@ beforeEach(() => {
   vi.mocked(factoryLaunch.stopNow).mockResolvedValue(true);
 });
 
-it('cancels the whole selection at the file warning before either Stop, and rereads the checks on a second Close', async () => {
+it('cancels the whole selection at the file warning before any Stop, and rereads the checks on a second Close', async () => {
   reply(findings);
   mount();
   fireEvent.click(screen.getByTitle('Close (E)'));
   expect(await screen.findByRole('dialog')).toHaveTextContent('Plan waits for approval');
   expect(screen.getByRole('radio', { name: /Stop Build/ })).toBeChecked();
-  expect(screen.getByRole('radio', { name: /Stop Answer now/ })).not.toBeChecked();
-  fireEvent.click(screen.getByRole('radio', { name: /Stop Answer now/ }));
+  expect(screen.getByRole('radio', { name: /Stop Answer/ })).toBeChecked();
+  fireEvent.click(within(screen.getByRole('radiogroup', { name: /Answer/ })).getByRole('radio', { name: /Keep it running/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Close anyway' }));
   expect(await screen.findByText('sync · part-a · scratch.txt')).toBeVisible();
   expect(screen.getByText('sync · part-b · scratch.txt')).toBeVisible();
@@ -79,7 +79,7 @@ it('cancels the whole selection at the file warning before either Stop, and rere
   expect(factoryLaunch.stopNow).not.toHaveBeenCalled();
   reply(findings);
   fireEvent.click(screen.getByTitle('Close (E)'));
-  expect(await screen.findByRole('radio', { name: /Stop Answer now/ })).not.toBeChecked();
+  expect(await screen.findByRole('radio', { name: /Stop Answer/ })).toBeChecked();
 });
 
 it('rechecks changed findings, then stops only the selected agents after the final confirmation', async () => {
@@ -92,10 +92,10 @@ it('rechecks changed findings, then stops only the selected agents after the fin
   fireEvent.click(await screen.findByRole('button', { name: 'Discard and continue' }));
   expect(await screen.findByText('The checks changed. Review them again.')).toBeVisible();
   expect(factoryLaunch.stop).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('radio', { name: /Stop Answer now/ }));
+  fireEvent.click(within(screen.getByRole('radiogroup', { name: /Build/ })).getByRole('radio', { name: /Keep it running/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Close anyway' }));
-  await waitFor(() => expect(factoryLaunch.stop).toHaveBeenCalledExactlyOnceWith('build-12', 32, ids[0], expect.any(String)));
-  expect(factoryLaunch.stopNow).toHaveBeenCalledExactlyOnceWith('answer-14', false, false, 34, ids[1], expect.any(String));
+  await waitFor(() => expect(factoryLaunch.stop).toHaveBeenCalledExactlyOnceWith('answer-14', 34, ids[1], expect.any(String)));
+  expect(factoryLaunch.stopNow).not.toHaveBeenCalled();
   const operation_id = vi.mocked(factoryLaunch.stop).mock.calls[0][3];
   expect(vi.mocked(authFetch).mock.calls.map(([url, request]) => [url, JSON.parse(String(request?.body))])).toEqual([
     ['/api/v1/factory/work-items/bulk', { ids, action: 'done', operation_id }],
@@ -202,15 +202,31 @@ it('checks restored cleanup on the original dropped item and asks again about it
   expect(factoryLaunch.stop).not.toHaveBeenCalled();
 });
 
-it('reports the individual failed graceful Stop and keeps Anton running on its default', async () => {
+it('reports the individual failed graceful Stop, and stops Anton on its default with the same graceful Stop', async () => {
   reply({ ...findings, uncommitted_files: [], unpushed_branches: [] });
   reply({ running_agents: findings.running_agents });
-  vi.mocked(factoryLaunch.stop).mockResolvedValue(false);
+  vi.mocked(factoryLaunch.stop).mockResolvedValueOnce(false);
   mount();
   fireEvent.click(screen.getByTitle('Close (E)'));
   fireEvent.click(await screen.findByRole('button', { name: 'Close anyway' }));
   expect(await screen.findByText(/Could not stop Build/)).toBeVisible();
-  expect(factoryLaunch.stop).toHaveBeenCalledExactlyOnceWith('build-12', 32, ids[0], expect.any(String));
+  expect(screen.queryByText(/Could not stop Answer/)).toBeNull();
+  expect(vi.mocked(factoryLaunch.stop).mock.calls).toEqual([
+    ['build-12', 32, ids[0], expect.any(String)], ['answer-14', 34, ids[1], expect.any(String)],
+  ]);
+  expect(factoryLaunch.stopNow).not.toHaveBeenCalled();
+});
+
+it('reads a close check that offers an agent any Stop but the graceful one as a failed check', async () => {
+  const check = await response(findings).json() as CloseCheck;
+  vi.mocked(authFetch).mockResolvedValueOnce(Response.json({
+    ...check, running_agents: [{ ...findings.running_agents![1], stop_capability: 'now' }],
+  }));
+  mount();
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  expect(await screen.findByText(/Could not update the work item/)).toBeVisible();
+  expect(screen.queryByRole('dialog', { name: 'Close ' + items[0].title + '?' })).toBeNull();
+  expect(factoryLaunch.stop).not.toHaveBeenCalled();
   expect(factoryLaunch.stopNow).not.toHaveBeenCalled();
 });
 
@@ -249,7 +265,7 @@ it('preserves a Keep choice when only the checked files change', async () => {
   expect(within(screen.getByRole('radiogroup', { name: /Build/ })).getByRole('radio', { name: /Keep it running/ })).toBeChecked();
   fireEvent.click(screen.getByRole('button', { name: 'Close anyway' }));
   await waitFor(() => expect(retry).toHaveBeenCalled());
-  expect(factoryLaunch.stop).not.toHaveBeenCalled();
+  expect(factoryLaunch.stop).toHaveBeenCalledExactlyOnceWith('answer-14', 34, ids[1], expect.any(String));
 });
 
 it('keeps a checked session with no available Stop running', async () => {
@@ -316,7 +332,8 @@ it('recovers the original launch and selection only in their original account af
   other.unmount();
   reply({ running_agents: findings.running_agents });
   mount();
-  await waitFor(() => expect(factoryLaunch.stop).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(factoryLaunch.stop).toHaveBeenCalledTimes(3));
+  expect(vi.mocked(factoryLaunch.stop).mock.calls.map(([session]) => session)).toEqual(['build-12', 'answer-14', 'build-12']);
   expect(factoryLaunch.stop).toHaveBeenLastCalledWith('build-12', 32, ids[0], original.operation_id);
   expect(factoryLaunch.stopNow).not.toHaveBeenCalled();
   expect(JSON.parse(String(vi.mocked(authFetch).mock.calls[2][1]?.body))).toEqual({ ...original, replay_only: true });

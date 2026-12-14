@@ -1380,6 +1380,34 @@ describe("the Agents list's links to an Anton agent's Live Artifacts", () => {
     await waitFor(() => expect(links('a1')).toHaveTextContent(/^Artifacts: Sync dashboard · Retry chart$/));
   });
 
+  it('reads the list again once the service answers again after a read failed, though no Anton agent changed state', async () => {
+    state = board();
+    state.sessions.push(anton('a1', 2));
+    vi.mocked(fetchArtifactsStrict).mockRejectedValueOnce(new Error('offline')).mockResolvedValue([dashboard]);
+    const view = render(<Window />);
+    await screen.findByRole('list', { name: 'Needs you' });
+    await waitFor(() => expect(fetchArtifactsStrict).toHaveBeenCalledTimes(1));
+    await act(async () => {});
+    expect(links('a1')).toBeNull();
+
+    view.rerender(<Window serverOnline={false} />);
+    expect(fetchArtifactsStrict).toHaveBeenCalledTimes(1);
+    view.rerender(<Window />);
+    await waitFor(() => expect(links('a1')).toHaveTextContent(/^Artifacts: Sync dashboard$/));
+    expect(fetchArtifactsStrict).toHaveBeenCalledTimes(2);
+  });
+
+  it("lists an Anton row's artifact links as one list a screen reader names", async () => {
+    state = board();
+    state.sessions.push(anton('a1', 2));
+    vi.mocked(fetchArtifactsStrict).mockResolvedValue([dashboard, card(6, 'Retry chart', 'a1')]);
+    await loaded();
+    const list = await waitFor(() => within(row('a1')).getByRole('list', { name: 'Artifacts:' }));
+    expect(within(list).getAllByRole('listitem').map(item => within(item).getByRole('button').textContent))
+      .toEqual(['Sync dashboard', 'Retry chart']);
+    expect(links('a1')).toHaveTextContent(/^Artifacts: Sync dashboard · Retry chart$/);
+  });
+
   it("opens the page an Anton agent wrote from its row's line", async () => {
     state = board();
     state.sessions.push(anton('a1', 2, { latest_page: { page_id: 'page-7', title: 'Retry limits in our other jobs' } }));

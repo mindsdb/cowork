@@ -794,10 +794,18 @@ describe('Stop types the wrap-up text once after the running turn ends', () => {
   });
 
   /* The sidecar sends an Anton agent's wrap-up into its chat and strips the
-     command, so one that came anyway meets no terminal that runs Anton. */
-  it('types nothing for an Anton wrap-up the sidecar should have kept, and cancels no run', async () => {
+     command (cowork-server's deliver_anton_wrap_ups, in
+     cowork/factory/anton_wrap_up.py), so one that came anyway reports while
+     a tray send holds the terminal's typing turn. */
+  it('types nothing for an Anton wrap-up the sidecar should have kept, takes no typing turn, and cancels no run', async () => {
     const h = harness([{ ...wrapUp, harness: 'anton', harness_session_id: 'conversation', engine_turn_id: 'run-1' }]);
-    await h.stops.ready();
+    let release!: () => void;
+    const send = h.typingTurns.take(id, { afterEnter: false, entered: false }, () => new Promise<void>(done => { release = done; }));
+    const ready = h.stops.ready();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(h.outcomes()).toEqual(['unconfirmed']);
+    release();
+    await Promise.all([send, ready]);
     expect(h.typePrompt).not.toHaveBeenCalled();
     expect(h.cancel).not.toHaveBeenCalled();
     expect(h.claudeRow).not.toHaveBeenCalled();

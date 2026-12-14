@@ -39,7 +39,8 @@ function lastWeekday(day: number, daysEarlier = 0) {
    names and its draft PR, created on Monday. */
 export const detailsSample = snapshot({ ...sample, work_items: [{ ...retry,
   sources: [{ provider: 'linear', ref: 'NW-128', url: 'https://linear.app/northwind/issue/NW-128' }],
-  repositories: [{ resource_id: 'res-mindsdb/cowork-server', repo: 'mindsdb/cowork-server', base_branch: 'main', branch_created_at: lastWeekday(1) }],
+  repositories: [{ resource_id: 'res-mindsdb/cowork-server', repo: 'mindsdb/cowork-server', base_branch: 'main', branch_created_at: lastWeekday(1),
+    tier_key: 'github.com/mindsdb/cowork-server' }],
   branch: 'feat/add-retry-sync-job',
   prs: [{ repo: 'mindsdb/cowork-server', number: 812, branch: 'feat/add-retry-sync-job', session_id: 'build', linked_by: 'branch',
     merge_after: [], state: 'draft', ci: 'passing' }],
@@ -84,7 +85,7 @@ function page(id: string, title: string, body: string, kind: PageDetail['kind'],
     work_item_id: item.id, work_item_title: item.title,
     writer_name: 'Build', writer_flow_agent: 'build', writer_session_id: 'build',
     updated_at: retry.updated_at, read_at: null, asked: null, path: id + '.md', version: 1, head_version: 1,
-    trashed_at: null, purge_at: null, file_missing: false, file_state: 'ok', body_markdown: body };
+    trashed_at: null, file_missing: false, file_state: 'ok', body_markdown: body };
 }
 export const samplePages = [
   page('plan', 'Retry the sync job on network errors',

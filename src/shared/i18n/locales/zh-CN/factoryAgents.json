@@ -74,6 +74,7 @@
     "open": "打开",
     "openPage": "打开 {title}",
     "artifacts": "产物：",
+    "separator": " · ",
     "menu": "{agent} 的更多操作",
     "actions": "智能体操作",
     "tabLater": "Factory 支持标签页后，此智能体将在其智能体标签页中打开。",

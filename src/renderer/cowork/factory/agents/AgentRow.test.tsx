@@ -653,7 +653,7 @@ describe("an Anton row's page and artifacts", () => {
   it.each([
     ['working', working],
     ['idle', { ...working, group: 'idle' as const, state: 'idle' as const, line_code: 'idle' as const }],
-  ])('reads "Wrote a page: <title> · Open" on its second line while it is %s, as D-Badges draws it, and Open shows the page', async (_state, anton) => {
+  ])('reads "Wrote a page: <title> · Open" on its second line while it is %s, and Open shows the page', async (_state, anton) => {
     const onOpenPage = vi.fn();
     const onOpenAgent = vi.fn();
     render(rowOf(anton, { onOpenPage, onOpenAgent }));

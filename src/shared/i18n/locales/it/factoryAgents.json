@@ -74,6 +74,7 @@
     "open": "Apri",
     "openPage": "Apri {title}",
     "artifacts": "Artefatti:",
+    "separator": " · ",
     "menu": "Altre azioni per {agent}",
     "actions": "Azioni dell’agente",
     "tabLater": "Questo agente si aprirà nella sua scheda agente quando Factory avrà le schede.",

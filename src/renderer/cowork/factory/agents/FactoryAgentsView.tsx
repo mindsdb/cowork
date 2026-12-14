@@ -253,7 +253,7 @@ export function FactoryAgentsView({
   const titles = workItemTitles(snapshot);
   const costs = costsBySession(snapshot?.session_costs ?? []);
   const asks = openAsksBySession(snapshot?.open_asks ?? []);
-  const artifacts = useProjectArtifacts(rows);
+  const artifacts = useProjectArtifacts(rows, serverOnline);
   const disableFilters = !serverOnline || !prefs.ready;
   const countsReady = !load.loading && !prefs.loading && snapshot !== null;
   const filters = agentsFilterSet(t, rows, titles, snapshot !== null, { work_item_id: workItem, harness },

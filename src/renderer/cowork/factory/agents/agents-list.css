@@ -64,8 +64,8 @@
   overflow-wrap: anywhere;
 }
 /* A link in a second-line item, such as an Anton row's Open and its
-   artifacts' names: it reads in its line's own ink, as D-Badges draws "·
-   Open", and underlines on hover and focus. */
+   artifacts' names: it reads in its line's own ink and underlines on hover
+   and focus. */
 .factory-agents__link {
   display: inline;
   padding: 0;

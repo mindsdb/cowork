@@ -187,8 +187,9 @@ export function offersStopNow(agent: InboxAgent): boolean {
 
 /* Whether the row's menu offers Stop, which has the agent write its note,
    then stop. Every harness writes one: the sidecar sends an Anton agent's
-   wrap-up into its chat itself, as it queues an engine agent's, and desktop
-   main types a terminal agent's (wrapUp in src/main/factory/agent-stop.ts). */
+   wrap-up into its chat itself (deliver_anton_wrap_ups in cowork-server's
+   cowork/factory/anton_wrap_up.py), as it queues an engine agent's, and
+   desktop main types a terminal agent's (wrapUp in src/main/factory/agent-stop.ts). */
 export function offersStop(agent: InboxAgent): boolean {
   return offersStopNow(agent) && !(agent.line_code !== null && STOP_TAKEN_LINES.has(agent.line_code));
 }
@@ -200,9 +201,9 @@ export function offersStop(agent: InboxAgent): boolean {
 const PAGE_LINE_CODES: ReadonlySet<LineCode> = new Set(['working', 'idle']);
 
 /* The Library page an Anton row names in place of its state's line, "Wrote a
-   page: Retry limits in our other jobs · Open", as D-Badges draws it: the
-   latest page its session wrote, while the agent works or idles. Any other
-   row, and an Anton row whose session wrote no page, names none. */
+   page: Retry limits in our other jobs · Open": the latest page its session
+   wrote, while the agent works or idles. Any other row, and an Anton row
+   whose session wrote no page, names none. */
 export function writtenPage(agent: InboxAgent): AgentLatestPage | null {
   return agent.harness === 'anton' && agent.line_code !== null && PAGE_LINE_CODES.has(agent.line_code)
     ? agent.latest_page : null;

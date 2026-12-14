@@ -3,7 +3,7 @@ import type { ComponentProps } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import type { ArtifactViewerArtifact } from '../../components/artifact';
 import Button from '../../components/ui/Button';
-import { FactoryInboxMain, InboxSnapshotProvider, WorkItemOpenerProvider } from '../inbox/FactoryInbox';
+import { FactoryInboxMain, InboxEntriesProvider, InboxSnapshotProvider, WorkItemOpenerProvider } from '../inbox/FactoryInbox';
 import type { FactoryInbox, InboxView } from '../inbox/useFactoryInbox';
 import { FactoryAgentsView } from '../agents/FactoryAgentsView';
 import { FactoryAgentTab } from '../agent/FactoryAgentTab';
@@ -14,7 +14,7 @@ import type { OpenLibraryTab } from '../library/LibraryPage';
 import { FactoryStartBox } from '../start/FactoryStartBox';
 import { FactoryStartColumn } from './FactoryStartColumn';
 import type { FactoryWorkspaceProps } from './types';
-import type { ViewWorkItem } from './useRestoredPanes';
+import type { Outcome, Report } from './useRestoredPanes';
 import type { WorkspaceRoute } from './workspaceModel';
 
 export function inboxViewFor(route: WorkspaceRoute | undefined, list: InboxView, epoch?: number): InboxView {
@@ -30,7 +30,6 @@ export function inboxViewFor(route: WorkspaceRoute | undefined, list: InboxView,
 type LocationContext = Parameters<FactoryWorkspaceProps['renderRoute']>[1];
 type StartProps = ComponentProps<typeof FactoryStartBox>;
 type LibraryProps = ComponentProps<typeof FactoryLibraryWindow>;
-type Outcome = 'ready' | 'missing' | 'error';
 
 interface Props {
   route: WorkspaceRoute;
@@ -49,7 +48,7 @@ interface Props {
   canOpenCoordinator?: (projectId: string) => boolean;
   /* Opens an artifact in Cowork's Artifacts view, from an Anton agent's row. */
   onOpenArtifact: (artifact: ArtifactViewerArtifact) => void;
-  onOutcome: (route: WorkspaceRoute, outcome: Outcome, title?: string, workItem?: ViewWorkItem) => void;
+  onOutcome: (route: WorkspaceRoute, report: Report) => void;
   receipt?: ComponentProps<typeof FactoryAgentTab>['receipt'];
 }
 
@@ -63,7 +62,7 @@ export function FactoryViewContent({ route, context, inbox, keysActive, storeKey
   const load = inbox.load;
   const itemOutcome = item ? 'ready' : load.failed ? 'error' : load.snapshot && !load.stale ? 'missing' : null;
   useEffect(() => {
-    if (isItem && itemOutcome) onOutcome(route, itemOutcome);
+    if (isItem && itemOutcome) onOutcome(route, { outcome: itemOutcome });
   }, [isItem, itemOutcome, onOutcome, route]);
   const onPage: OpenLibraryTab = (target, otherPane, detail) => {
     const next = { ...target, kind: 'page' as const, ...(detail?.work_item_id && { workItemId: detail.work_item_id }) };
@@ -78,7 +77,10 @@ export function FactoryViewContent({ route, context, inbox, keysActive, storeKey
     if (row && canOpenCoordinator?.(row.project_id) !== false) open({ kind: 'coordinator', projectId: row.project_id });
   };
   const onList = (projectId?: string) => open({ kind: 'library', ...(projectId && { projectId }) });
-  const report = (result: Outcome, title?: string, workItem?: ViewWorkItem) => onOutcome(route, result, title, workItem);
+  /* An agent's or the coordinator's view reports its outcome and its title. */
+  const report = (outcome: Outcome, title?: string) => onOutcome(route, { outcome, title });
+  /* A Library page reports its own outcome, its project included. */
+  const reportPage = (next: Report) => onOutcome(route, next);
   switch (route.kind) {
     case 'inbox':
     case 'workItem':
@@ -107,18 +109,19 @@ export function FactoryViewContent({ route, context, inbox, keysActive, storeKey
       return route.id && <FactoryAgentTab sessionId={route.id} navigation={route} section={route.section} notification={route.notification} active={visible && keysActive} focused={context.active && keysActive}
         inbox={{ ...inbox, showItem: onItem }} receipt={receipt} models={models} modelMeta={modelMeta}
         onStarted={startProps.onStarted} onOutcome={report} onBack={back} onOpenPage={onPage} />;
-    // A Library page's tray reads its writer's state from the Inbox snapshot.
+    // A Library page's tray reads its writer's state from the Inbox snapshot,
+    // and the list's group bars each work item's standing from its entries.
     case 'library':
-      return <WorkItemOpenerProvider value={onItem}><InboxSnapshotProvider value={load.snapshot}>
+      return <WorkItemOpenerProvider value={onItem}><InboxSnapshotProvider value={load.snapshot}><InboxEntriesProvider value={inbox.latest}>
         <FactoryLibraryWindow key={JSON.stringify([route.projectId, route.workItemId])} initialProjectId={route.projectId ?? null}
           initialWorkItemId={route.workItemId} requests={requests} loadProjects={loadProjects}
-          serverOnline={serverOnline} onOpenPage={onPage} onRemoved={context.removePage} />
-      </InboxSnapshotProvider></WorkItemOpenerProvider>;
+          serverOnline={serverOnline} onOpenPage={onPage} onRemoved={context.removePage} onOpenSearch={context.openSearch} />
+      </InboxEntriesProvider></InboxSnapshotProvider></WorkItemOpenerProvider>;
     case 'page':
       return route.id && <WorkItemOpenerProvider value={onItem}><InboxSnapshotProvider value={load.snapshot}>
         <FactoryLibraryTab pageId={route.id} navigation={route} readVisit={context.pageOpen} line={route.line} heading={route.heading}
           active={visible && keysActive} focused={context.active && keysActive} requests={requests} serverOnline={serverOnline} onOpenPage={onPage} onList={onList}
-          epoch={load.snapshot?.epoch} onRemoved={context.removePage} onBack={back} onOutcome={report} />
+          epoch={load.snapshot?.epoch} onRemoved={context.removePage} onBack={back} onOutcome={reportPage} />
       </InboxSnapshotProvider></WorkItemOpenerProvider>;
     case 'start':
       return <FactoryStartColumn title={t('workspace.startWork')} lead={t('workspace.welcomeLead')}>

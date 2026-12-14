@@ -78,6 +78,26 @@ describe('ArtifactsView opens the artifact another view asks for', () => {
     expect(screen.getByTestId('artifact-viewer')).toHaveTextContent('Preview: Sync dashboard');
   });
 
+  /* The list holds only every project's newest cards, so an older artifact
+     an Anton agent made can be missing from it. */
+  it('opens the card the ask carries when the list lacks its path, and keeps it open when the ask goes', () => {
+    const older = art(3, 'Sync dashboard from last week');
+    const view = render(<ArtifactsView artifacts={ARTIFACTS} openRequest={{ path: older.path, artifact: older }} />);
+    expect(screen.getByTestId('artifact-viewer')).toHaveTextContent('Preview: Sync dashboard from last week');
+    view.rerender(<ArtifactsView artifacts={ARTIFACTS} openRequest={null} />);
+    expect(screen.getByTestId('artifact-viewer')).toHaveTextContent('Preview: Sync dashboard from last week');
+  });
+
+  it("shows the list's card for the ask's path once the list holds it", () => {
+    const carried = { ...ARTIFACTS[1], title: 'Sync dashboard as linked' };
+    const view = render(<ArtifactsView artifacts={[ARTIFACTS[0]]} openRequest={{ path: carried.path, artifact: carried }} />);
+    expect(screen.getByTestId('artifact-viewer')).toHaveTextContent('Preview: Sync dashboard as linked');
+    view.rerender(<ArtifactsView artifacts={ARTIFACTS} openRequest={null} />);
+    const viewer = screen.getByTestId('artifact-viewer');
+    expect(viewer).toHaveTextContent('Preview: Sync dashboard');
+    expect(viewer).not.toHaveTextContent('as linked');
+  });
+
   it('opens nothing without an ask, and keeps a viewer open when the ask goes', () => {
     const view = render(<ArtifactsView artifacts={ARTIFACTS} />);
     expect(screen.queryByTestId('artifact-viewer')).toBeNull();

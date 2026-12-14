@@ -74,6 +74,7 @@
     "open": "開く",
     "openPage": "{title}を開く",
     "artifacts": "アーティファクト:",
+    "separator": " · ",
     "menu": "{agent}のその他の操作",
     "actions": "エージェントの操作",
     "tabLater": "このエージェントは、Factoryにタブが追加されるとエージェントタブで開きます。",

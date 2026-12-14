@@ -56,8 +56,7 @@ export function closeResponse(path: string, init: RequestInit | undefined, snaps
       agent.state && !INACTIVE_SESSION_STATES.has(agent.state)).map(agent => ({
         session_id: agent.session_id, work_item_id: item.id, name: agent.flow_agent === 'build' ? 'Build' : agent.name,
         harness: agent.harness ?? 'claude_code', launch_seq: agent.launch_seq,
-        stop_capability: agent.launch_seq && agent.state && stopStates.has(agent.state)
-          ? (agent.harness === 'anton' ? 'now' : 'graceful') : null,
+        stop_capability: agent.launch_seq && agent.state && stopStates.has(agent.state) ? 'graceful' : null,
       }))),
     uncommitted_files: dirty && selected.length ? ['retry-sync', 'retry-sync-part-2'].map(branch => ({
       work_item_id: selected[0].id, repo: 'sync', branch, path: 'scratch.txt',

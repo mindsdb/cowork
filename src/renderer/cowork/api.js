@@ -1805,7 +1805,8 @@ export async function fetchArtifactsStrict({ projectId, projectPath } = {}) {
   if (projectId) suffix = `?project_id=${encodeURIComponent(projectId)}`;
   else if (projectPath) suffix = `?project_path=${encodeURIComponent(projectPath)}`;
   const data = await req(`/artifacts/${suffix}`);
-  return Array.isArray(data) ? data : [];
+  if (!Array.isArray(data)) throw new Error(`API /artifacts/${suffix} answered no list`);
+  return data;
 }
 
 export function fetchSharedArtifactPreview(target, signal) {
@@ -4376,7 +4377,7 @@ export const MOCK_DATA = {
     codingProvider: 'minds-cloud',
     codingModel: 'latest:haiku',
     memoryEnabled: true,
-    memoryMode: 'off',
+    memoryMode: 'autopilot',
     episodicMemory: true,
     proactiveDashboards: false,
     actFirst: true,

@@ -15,11 +15,16 @@ const anton = (sessionId: string, fields: Partial<InboxAgent> = {}) => agent(ses
   harness: 'anton', flow_agent: 'answer', ...fields,
 });
 
-/* A read that answers only when the test says so. */
+/* A read that answers, or fails, only when the test says so. */
 function heldRead() {
   let answer!: (list: ArtifactViewerArtifact[]) => void;
-  const read = new Promise<ArtifactViewerArtifact[]>(done => { answer = done; });
-  return { read, answer: async (list: ArtifactViewerArtifact[]) => { await act(async () => { answer(list); await read; }); } };
+  let refuse!: (error: Error) => void;
+  const read = new Promise<ArtifactViewerArtifact[]>((done, failed) => { answer = done; refuse = failed; });
+  return {
+    read,
+    answer: async (list: ArtifactViewerArtifact[]) => { await act(async () => { answer(list); await read; }); },
+    fail: async () => { await act(async () => { refuse(new Error('offline')); await read.catch(() => undefined); }); },
+  };
 }
 
 afterEach(() => { vi.resetAllMocks(); });
@@ -45,7 +50,7 @@ describe("the Agents view's artifact lists", () => {
     const first = heldRead();
     const second = heldRead();
     vi.mocked(fetchArtifactsStrict).mockReturnValueOnce(first.read).mockReturnValueOnce(second.read);
-    const view = renderHook(({ rows }) => useProjectArtifacts(rows), { initialProps: { rows: [anton('a1')] } });
+    const view = renderHook(({ rows }) => useProjectArtifacts(rows, true), { initialProps: { rows: [anton('a1')] } });
     view.rerender({ rows: [anton('a1', { group: 'idle', state: 'idle', line_code: 'idle' })] });
     expect(fetchArtifactsStrict).toHaveBeenCalledTimes(2);
     await second.answer([card(2, 'Retry chart', 'a1')]);
@@ -56,7 +61,7 @@ describe("the Agents view's artifact lists", () => {
   it('reads each project once for all its Anton agents, and again only when one of them changes state', async () => {
     vi.mocked(fetchArtifactsStrict).mockResolvedValue([]);
     const rows = [anton('a1'), anton('a2'), anton('a3', { project_id: 'p2' }), agent('n1', null)];
-    const view = renderHook(({ rows }) => useProjectArtifacts(rows), { initialProps: { rows } });
+    const view = renderHook(({ rows }) => useProjectArtifacts(rows, true), { initialProps: { rows } });
     view.rerender({ rows: [...rows].reverse() });
     view.rerender({ rows: rows.map(row => (row.session_id === 'n1' ? { ...row, state: 'idle' as const } : row)) });
     expect(vi.mocked(fetchArtifactsStrict).mock.calls).toEqual([[{ projectId: 'p1' }], [{ projectId: 'p2' }]]);
@@ -65,10 +70,57 @@ describe("the Agents view's artifact lists", () => {
     await act(async () => {});
   });
 
+  it('reads a project again once the service answers again after its read failed, with its agents in the same states', async () => {
+    vi.mocked(fetchArtifactsStrict).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([card(1, 'Sync dashboard', 'a1')]);
+    const rows = [anton('a1')];
+    const view = renderHook(({ online }) => useProjectArtifacts(rows, online), { initialProps: { online: true } });
+    await act(async () => {});
+    view.rerender({ online: false });
+    view.rerender({ online: true });
+    await act(async () => {});
+    expect(vi.mocked(fetchArtifactsStrict).mock.calls).toEqual([[{ projectId: 'p1' }], [{ projectId: 'p1' }]]);
+    expect(view.result.current.get('p1')?.map(artifact => artifact.title)).toEqual(['Sync dashboard']);
+  });
+
+  it('reads a project again on the next snapshot after its read failed, though its agents kept their states', async () => {
+    vi.mocked(fetchArtifactsStrict).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([card(1, 'Sync dashboard', 'a1')]);
+    const view = renderHook(({ rows }) => useProjectArtifacts(rows, true), { initialProps: { rows: [anton('a1')] } });
+    await act(async () => {});
+    view.rerender({ rows: [anton('a1')] });
+    await act(async () => {});
+    expect(fetchArtifactsStrict).toHaveBeenCalledTimes(2);
+    expect(view.result.current.get('p1')?.map(artifact => artifact.title)).toEqual(['Sync dashboard']);
+  });
+
+  it("keeps a later read's place when an earlier read of the project fails", async () => {
+    const first = heldRead();
+    vi.mocked(fetchArtifactsStrict).mockReturnValueOnce(first.read).mockResolvedValue([card(1, 'Sync dashboard', 'a1')]);
+    const idle = [anton('a1', { group: 'idle', state: 'idle', line_code: 'idle' })];
+    const view = renderHook(({ rows }) => useProjectArtifacts(rows, true), { initialProps: { rows: [anton('a1')] } });
+    view.rerender({ rows: idle });
+    await first.fail();
+    view.rerender({ rows: [...idle] });
+    expect(fetchArtifactsStrict).toHaveBeenCalledTimes(2);
+    await act(async () => {});
+    expect(view.result.current.get('p1')?.map(artifact => artifact.title)).toEqual(['Sync dashboard']);
+  });
+
+  it('reads no list while the service is offline, and reads it once the service answers', async () => {
+    vi.mocked(fetchArtifactsStrict).mockResolvedValue([card(1, 'Sync dashboard', 'a1')]);
+    const rows = [anton('a1')];
+    const view = renderHook(({ online }) => useProjectArtifacts(rows, online), { initialProps: { online: false } });
+    await act(async () => {});
+    expect(fetchArtifactsStrict).not.toHaveBeenCalled();
+    view.rerender({ online: true });
+    await act(async () => {});
+    expect(fetchArtifactsStrict).toHaveBeenCalledExactlyOnceWith({ projectId: 'p1' });
+    expect(view.result.current.get('p1')?.map(artifact => artifact.title)).toEqual(['Sync dashboard']);
+  });
+
   /* A read with no project would list every project's artifacts. */
   it('reads no list for an Anton agent the snapshot files under no project', async () => {
     vi.mocked(fetchArtifactsStrict).mockResolvedValue([]);
-    renderHook(() => useProjectArtifacts([anton('a1', { project_id: '' })]));
+    renderHook(() => useProjectArtifacts([anton('a1', { project_id: '' })], true));
     await act(async () => {});
     expect(fetchArtifactsStrict).not.toHaveBeenCalled();
   });
