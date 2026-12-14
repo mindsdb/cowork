@@ -109,8 +109,12 @@ describe('letterTile — the glyph stays legible in both themes', () => {
   /* The declaration that wins for a theme is the LAST one in its block, so read
      the block and take the final match rather than the first. */
   const tokensIn = (selector) => {
-    const block = css.slice(css.indexOf(selector) + selector.length);
-    const body = block.slice(0, block.indexOf('}'));
+    // First top-level rule whose selector list has `selector` as an entry.
+    const rules = css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/(?:^|\})\s*([^{}]+)\{([^}]*)\}/g);
+    const body = [...rules].find(([, head]) =>
+      head.split(',').some((entry) => entry.trim() === selector)
+    )?.[2];
+    if (body === undefined) throw new Error(`globals.css: no ${selector} block`);
     const read = (name) => {
       const found = [...body.matchAll(new RegExp(`--${name}:\\s*(#[0-9A-Fa-f]{6})`, 'g'))];
       if (!found.length) throw new Error(`globals.css: no --${name} under ${selector}`);
@@ -119,8 +123,8 @@ describe('letterTile — the glyph stays legible in both themes', () => {
     return { surface: read('surface'), ink: read('ink') };
   };
 
-  const LIGHT = tokensIn('body, body[data-theme="light"] {');
-  const DARK = tokensIn('body[data-theme="dark"] {');
+  const LIGHT = tokensIn('body[data-theme="light"]');
+  const DARK = tokensIn('body[data-theme="dark"]');
 
   const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
