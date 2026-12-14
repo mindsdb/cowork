@@ -6,7 +6,7 @@ import { host } from '../../../platform/host';
 import Button from '../../components/ui/Button';
 import { useOpenBackendSettings, useOpenFactoryProjectSettings } from '../projectSettings/FactoryProjectSettings';
 import { displayFolder } from '../../terminal/userTerminalLabels';
-import { isWorktreesFolderUnavailable, type AntonTooOld, type RefusedSkill } from '../../../../shared/factory-contract';
+import { isAntonReopenReason, isWorktreesFolderUnavailable, type AntonTooOld, type RefusedSkill } from '../../../../shared/factory-contract';
 import type { AskProposal, AskReopenReason } from '../asks/types';
 import './launch-checks.css';
 
@@ -343,6 +343,9 @@ export function LaunchRefusalNote({ refusal, agent, harness, projectId, onRetry,
   else if (refusal.code === 'launch_failed' && isWorktreesFolderUnavailable(refusal.reason)) text = t(`worktreesFolder.${refusal.reason}`);
   else if (refusal.code === 'launch_failed') text = t('launch.refusals.launch_failed', { agent, reason: failedReason(refusal.reason, harness, t) });
   else text = t(`launch.refusals.${refusal.code}`, { agent });
+  /* Anton's own refusals stand until Anton or the Project changes, so a
+     Retry would only meet them again: another harness starts instead. */
+  const standing = refusal.code === 'anton_port_name_not_supported' || (refusal.code === 'go_refused' && isAntonReopenReason(refusal.go));
   return <RefusalCard title={t('launch.refusals.title', { agent })} body={text}
-    action={onRetry && { label: t('launch.retry'), onClick: onRetry }} />;
+    action={onRetry && !standing ? { label: t('launch.retry'), onClick: onRetry } : undefined} />;
 }

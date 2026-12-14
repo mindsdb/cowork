@@ -260,6 +260,22 @@ describe('LaunchRefusalNote', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Rename it in Project settings, then start again.');
   });
 
+  /* Retry would meet Anton's standing refusals again, so their cards offer
+     none, while a refusal a retry can clear keeps its Retry. */
+  it.each([
+    { code: 'go_refused', go: 'anton_git_source_unwritable' },
+    { code: 'anton_port_name_not_supported', port: 'PYTHON_APP_PORT' },
+  ] as const)('offers no Retry on $code', refusal => {
+    render(<LaunchRefusalNote agent="Build" harness="anton" refusal={refusal} onRetry={vi.fn()} />);
+    expect(screen.getByRole('alert')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+
+  it('keeps Retry on a refusal that a retry can clear', () => {
+    render(<LaunchRefusalNote agent="Build" harness="anton" refusal={{ code: 'go_refused', go: 'anton_worktree_not_ready' }} onRetry={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeVisible();
+  });
+
   /* D-Refusals v2's card: the folder in its title, Retry, and Project
      settings beside it. */
   it('names a missing extra folder, with Retry and Project settings', async () => {
