@@ -527,7 +527,6 @@
     "note": "Nota",
     "comments": "Comentarios",
     "addComment": "Añadir un comentario",
-    "add": "Añadir",
     "commentFailed": "No se pudo añadir el comentario. Tu texto sigue aquí.",
     "commentsFailed": "No se pudieron cargar los comentarios.",
     "hint": "Un pendiente no ejecuta agentes. Iniciar trabajo abre el cuadro de inicio con esta nota ya escrita, y ahí eliges el tipo de trabajo.",

@@ -527,7 +527,6 @@
     "note": "Notiz",
     "comments": "Kommentare",
     "addComment": "Kommentar hinzufügen",
-    "add": "Hinzufügen",
     "commentFailed": "Der Kommentar konnte nicht hinzugefügt werden. Ihr Text ist noch da.",
     "commentsFailed": "Die Kommentare konnten nicht geladen werden.",
     "hint": "Ein To-do startet keine Agenten. „Arbeit starten“ öffnet das Startfeld mit dieser Notiz, und dort wählen Sie die Art der Arbeit.",

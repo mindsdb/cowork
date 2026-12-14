@@ -7,7 +7,8 @@
  * work (⌘↵) adds it and opens the Start box on it. Esc closes the box and
  * keeps what it holds for the next plain C.
  */
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { TODO_TEXT_MAX, FACTORY_SIGNED_IN_ACCOUNT_REQUIRED } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
@@ -25,7 +26,7 @@ import { pageGroup, pageWorkItemLabel, readPage, type PageSummary } from '../lib
 import { CalendarGlyph } from '../parts/glyphs';
 import { requestTodoStart } from '../start/todoStart';
 import { captureTodo, WorkItemRequestError } from '../workItems';
-import { parseCaptureTitle, type CaptureProjectName } from './captureTitle';
+import { parseCaptureTitle, type CaptureProjectName, type CaptureTitleWord } from './captureTitle';
 import {
   closeAnyCapture, closeCapture, keepCaptureDraft, readCaptureDraft, useCaptureOpening, type CaptureDraft, type CaptureOpening,
 } from './captureStore';
@@ -89,6 +90,45 @@ function pageSource(t: Translate, page: Pick<PageSummary, 'kind' | 'title' | 'wo
   return workItem ? t('capture.source.onWorkItem', { source, workItem }) : source;
 }
 
+/*
+ * The words the title gave up, such as "tomorrow", drawn in the link ink
+ * over the title field. The layer repeats the field's text with the field's
+ * padding, border and font, and follows its scroll; the field's own text goes
+ * clear while the layer shows, so the caret and the selection stay the
+ * field's.
+ */
+function ReadWords({ field, text, words }: { field: RefObject<HTMLInputElement | null>; text: string; words: readonly CaptureTitleWord[] }) {
+  const layer = useRef<HTMLDivElement>(null);
+  const line = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const input = field.current;
+    const box = layer.current;
+    if (!input || !box) return undefined;
+    const style = getComputedStyle(input);
+    box.style.padding = style.padding;
+    box.style.borderWidth = style.borderWidth;
+    box.style.font = style.font;
+    box.style.letterSpacing = style.letterSpacing;
+    const follow = () => {
+      if (line.current) line.current.style.transform = `translateX(${-input.scrollLeft}px)`;
+    };
+    follow();
+    input.addEventListener('scroll', follow);
+    return () => input.removeEventListener('scroll', follow);
+  }, [field, text]);
+  const parts: ReactNode[] = [];
+  let at = 0;
+  for (const word of words) {
+    parts.push(text.slice(at, word.start), <span key={word.start} className="factory-capture__read">{text.slice(word.start, word.end)}</span>);
+    at = word.end;
+  }
+  parts.push(text.slice(at));
+  return <div ref={layer} aria-hidden="true" className="factory-capture__read-layer"><span ref={line}>{parts}</span></div>;
+}
+
+/* A pill's chevron, which says it opens a menu or a form. */
+const PILL_CHEVRON = <Icon of={ChevronDown} size={12} className="factory-capture__chevron" />;
+
 export function CaptureDialog(props: CaptureDialogProps) {
   const opening = useCaptureOpening();
   /* The box lives in Factory's view for one account. Leaving Factory, or a
@@ -139,7 +179,10 @@ function CaptureForm({ opening, storeKey, projects, defaultProjectId, onOpenItem
   ]);
   const parsed = parseCaptureTitle(draft.title, { projects: names, today: new Date(now) });
   const byId = (id: string | null | undefined) => (id ? projects.find(project => project.id === id) : undefined);
-  const project = byId(draft.picks.projectId) ?? byId(parsed.projectId) ?? byId(defaultProjectId) ?? null;
+  const pickedProject = byId(draft.picks.projectId);
+  const readProject = pickedProject ? undefined : byId(parsed.projectId);
+  const project = pickedProject ?? readProject ?? byId(defaultProjectId) ?? null;
+  const dueRead = draft.picks.due === undefined && parsed.due !== null;
   const due = draft.picks.due !== undefined ? draft.picks.due : parsed.due;
   const priority = draft.picks.priority ?? 0;
   const ready = !busy && parsed.title !== '' && project !== null;
@@ -201,21 +244,27 @@ function CaptureForm({ opening, storeKey, projects, defaultProjectId, onOpenItem
   const priorityName = priorityLabel(inbox, priority);
   const dueDay = due ? dueDayLabel(inbox, due, now, i18n.language) : null;
   const quote = draft.quote;
-  return <Modal open size="sm" width="min(560px, 92vw)" ariaLabel={t('capture.title')} onClose={close} dismissible={!busy}
+  const readWords = parsed.read.length > 0;
+  return <Modal open size="sm" width="min(600px, 92vw)" ariaLabel={t('capture.title')} onClose={close} dismissible={!busy}
     initialFocus={titleField}>
     <div role="presentation" className="factory-capture" onKeyDown={onKeyDown}>
       <div className="factory-capture__head">
         <span className="factory-capture__title">{t('capture.title')}</span>
         <Kbd>C</Kbd>
+        <span className="factory-capture__hint">{t('capture.escHint')}</span>
       </div>
-      <Input ref={titleField} className="factory-capture__field" aria-label={t('capture.titleField')}
-        placeholder={t('capture.placeholder')} value={draft.title} maxLength={TODO_TEXT_MAX} readOnly={busy}
-        onChange={title => setDraft(current => ({ ...current, title }))}
-        onKeyDown={event => {
-          if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-          event.preventDefault();
-          void submit(false);
-        }} />
+      <div className="factory-capture__title-box">
+        <Input ref={titleField} className={'factory-capture__field' + (readWords ? ' factory-capture__field--read' : '')}
+          aria-label={t('capture.titleField')}
+          placeholder={t('capture.placeholder')} value={draft.title} maxLength={TODO_TEXT_MAX} readOnly={busy}
+          onChange={title => setDraft(current => ({ ...current, title }))}
+          onKeyDown={event => {
+            if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+            event.preventDefault();
+            void submit(false);
+          }} />
+        {readWords && <ReadWords field={titleField} text={draft.title} words={parsed.read} />}
+      </div>
       {(quote || draft.note) && <div className="factory-capture__source">
         {quote && <blockquote className="factory-capture__quote">{quote}</blockquote>}
         {draft.note && <p className="factory-capture__note">{draft.note}</p>}
@@ -225,7 +274,7 @@ function CaptureForm({ opening, storeKey, projects, defaultProjectId, onOpenItem
         <Menu ariaLabel={inbox('selection.priority')} align="start"
           trigger={<button type="button" className="factory-capture__pill" disabled={busy}
             aria-label={inbox('fields.priority') + ': ' + (priorityName ?? inbox('selection.noPriority'))}>
-            <PriorityMark priority={priority} />{priorityName ?? t('capture.priority')}
+            <PriorityMark priority={priority} />{priorityName ?? t('capture.priority')}{PILL_CHEVRON}
           </button>}
           items={PRIORITIES.map(level => ({
             id: String(level),
@@ -234,13 +283,13 @@ function CaptureForm({ opening, storeKey, projects, defaultProjectId, onOpenItem
             aria: { role: 'menuitemradio', 'aria-checked': level === priority },
             onClick: () => pick({ priority: level }),
           }))} />
-        <button type="button" className="factory-capture__pill" disabled={busy} aria-expanded={dueOpen}
+        <button type="button" className="factory-capture__pill" disabled={busy} aria-expanded={dueOpen} data-read={dueRead || undefined}
           aria-label={inbox('selection.due') + ': ' + (dueDay ?? inbox('selection.setDue'))} onClick={() => openDue(!dueOpen)}>
-          <Icon of={CalendarGlyph} size={12} />{dueDay ? t('capture.dueOn', { day: dueDay }) : t('capture.due')}
+          <Icon of={CalendarGlyph} size={12} className="factory-capture__calendar" />{dueDay ? t('capture.dueOn', { day: dueDay }) : t('capture.due')}{PILL_CHEVRON}
         </button>
         <Menu ariaLabel={t('capture.project')} align="start"
-          trigger={<button type="button" className="factory-capture__pill" disabled={busy}>
-            {project ? t('capture.projectIs', { project: projectName(project) }) : t('capture.noProject')}
+          trigger={<button type="button" className="factory-capture__pill" disabled={busy} data-read={readProject ? true : undefined}>
+            {project ? t('capture.projectIs', { project: projectName(project) }) : t('capture.noProject')}{PILL_CHEVRON}
           </button>}
           items={projects.map(choice => ({
             id: choice.id,
@@ -262,7 +311,6 @@ function CaptureForm({ opening, storeKey, projects, defaultProjectId, onOpenItem
       </form>}
       {error && <p role="alert" className="factory-capture__error">{error}</p>}
       <div className="factory-capture__foot">
-        <span className="factory-capture__hint">{t('capture.escHint')}</span>
         <Button size="sm" disabled={!ready} onClick={() => { void submit(true); }}>
           {t('capture.startWork')}<Kbd>{shortcut('↵')}</Kbd>
         </Button>

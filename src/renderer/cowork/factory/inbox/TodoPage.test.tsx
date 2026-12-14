@@ -157,15 +157,17 @@ afterEach(() => {
 });
 
 describe("a to-do's page", () => {
-  it('shows the title, the Priority and Due pills and the meta line, and names E and S in the action tips', async () => {
-    sidecar();
-    render(<Page state={withTodo()} />);
+  it('shows the title, the Priority and Due pills, the meta line and a note only the user edits, and names E and S in the action tips', async () => {
+    sidecar({ pages: [originPage({ page_id: 'note1', kind: 'note', title: TITLE, path: 'notes/check-the-flaky-login-test-note1.md' })] });
+    render(<Page state={withTodo({ notes_page_id: 'note1' })} />);
     expect(within(page()).getByRole('heading', { name: TITLE })).toBeVisible();
     expect(within(page()).getByRole('button', { name: 'Priority: High' })).toBeVisible();
     expect(within(page()).getByRole('button', { name: 'Due Tue' })).toBeVisible();
     expect(within(page()).getByText('To-do · general · added Tue')).toBeVisible();
     expect(within(page()).getByText(/^A to-do runs no agents\. Start work opens the Start box/)).toBeVisible();
     expect(within(page()).queryByRole('button', { name: /Remind/ })).toBeNull();
+    expect(await within(page()).findByText('You keep it up to date ·')).toBeVisible();
+    expect(within(page()).queryByText(/the agents keep it/)).toBeNull();
 
     await userEvent.hover(within(page()).getByRole('button', { name: 'Mark done' }));
     expect((await screen.findByText('E', { selector: 'kbd' })).parentElement).toHaveTextContent(/^Mark doneE$/);
@@ -226,7 +228,7 @@ describe("a to-do's page", () => {
     expect(state.posts.map(post => post.path)).toEqual([`/factory/work-items/${ID}/done`]);
   });
 
-  it('lists the comments oldest first with their times and count, and adds one with Add or Cmd+Enter', async () => {
+  it('lists the comments oldest first with their times and count, and adds one with Enter', async () => {
     const state = sidecar({ comments: [
       { id: 'c1', work_item_id: ID, body: 'Seen twice on CI.', created_at: TUESDAY },
       { id: 'c2', work_item_id: ID, body: 'Fails on Linux only.', created_at: '2026-12-04T11:30:00Z' },
@@ -236,32 +238,31 @@ describe("a to-do's page", () => {
     /* A time may hold a narrow space before AM, so the words compare with their spaces made plain. */
     expect(within(comments()).getAllByRole('listitem').map(item => item.textContent?.replace(/\s+/g, ' ')))
       .toEqual(['Seen twice on CI.Tue', 'Fails on Linux only.11:30 AM']);
-    expect(within(comments()).getByRole('button', { name: /^Comments/ })).toHaveTextContent(/^Comments\s*2$/);
+    expect(within(comments()).getByRole('heading')).toHaveTextContent(/^Comments\s*2$/);
 
-    const add = within(comments()).getByRole('button', { name: 'Add' });
-    expect(add).toBeDisabled();
-    await userEvent.type(commentField(), '  Retry with --runInBand  ');
-    await userEvent.click(add);
+    /* Enter in an empty field, or one holding only spaces, adds nothing. */
+    await userEvent.type(commentField(), '   {Enter}');
+    expect(state.posts).toEqual([]);
+    await userEvent.clear(commentField());
+    await userEvent.type(commentField(), '  Retry with --runInBand  {Enter}');
     expect(await within(comments()).findByText('Retry with --runInBand')).toBeVisible();
     expect(commentField()).toHaveValue('');
-    await userEvent.type(commentField(), 'Pinned the seed.');
-    await userEvent.keyboard('{Meta>}{Enter}{/Meta}');
+    await userEvent.type(commentField(), 'Pinned the seed.{Enter}');
     expect(await within(comments()).findByText('Pinned the seed.')).toBeVisible();
     expect(within(comments()).getAllByRole('listitem').at(-1)).toHaveTextContent('Pinned the seed.12:00 PM');
-    expect(within(comments()).getByRole('button', { name: /^Comments/ })).toHaveTextContent(/^Comments\s*4$/);
+    expect(within(comments()).getByRole('heading')).toHaveTextContent(/^Comments\s*4$/);
     expect(state.posts.map(post => post.body)).toEqual([{ body: 'Retry with --runInBand' }, { body: 'Pinned the seed.' }]);
   });
 
   it('keeps the text and says so when adding a comment fails, and adds it on the next try', async () => {
     const state = sidecar({ addStatus: 503 });
     render(<Page state={withTodo()} />);
-    await userEvent.type(commentField(), 'Lost on the way');
-    await userEvent.click(within(comments()).getByRole('button', { name: 'Add' }));
+    await userEvent.type(commentField(), 'Lost on the way{Enter}');
     expect(await within(comments()).findByRole('alert')).toHaveTextContent('Couldn’t add the comment. Your text is still here.');
     expect(commentField()).toHaveValue('Lost on the way');
     expect(commentField()).toHaveAttribute('aria-invalid', 'true');
     state.addStatus = 0;
-    await userEvent.click(within(comments()).getByRole('button', { name: 'Add' }));
+    await userEvent.type(commentField(), '{Enter}');
     expect(await within(comments()).findByText('Lost on the way')).toBeVisible();
     expect(within(comments()).queryByRole('alert')).toBeNull();
     expect(commentField()).toHaveValue('');

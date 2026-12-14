@@ -322,6 +322,7 @@
   },
   "descriptionEdit": {
     "shared": "Tú y los agentes la mantenéis al día",
+    "yours": "Tú la mantienes al día",
     "edit": "haz clic para editar",
     "done": "Listo",
     "versions": "Versiones"

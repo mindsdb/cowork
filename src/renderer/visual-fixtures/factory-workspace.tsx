@@ -3,9 +3,15 @@ import { StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { WorkItemLifecycleHost } from '../cowork/factory/inbox/WorkItemLifecycleHost';
 import { FactoryWorkItemActions, useWorkItemActions } from '../cowork/factory/keys/workItemActions';
-import { CLOSE_BOARDS, closeResponse, doneSamples, dropSample } from './factory-close';
+import { CLOSE_BOARDS, closeResponse, doneSamples, dropSample, markedDoneSamples } from './factory-close';
 import { SYNC_JOB_ID } from './factory-sample-ids';
-import { FACTORY_START_PREFILL_PATH, type StartPrefill } from '../../shared/factory-contract';
+import {
+  FACTORY_START_PREFILL_PATH, FACTORY_TODOS_PATH, FACTORY_TRAY_NOTES_PATH, FACTORY_TRAY_SENDS_PATH, type StartPrefill, type TodoCapture,
+  type WorkItemComment,
+} from '../../shared/factory-contract';
+import { CaptureDialog } from '../cowork/factory/capture/CaptureDialog';
+import { openCapture } from '../cowork/factory/capture/captureStore';
+import { useTodoAddedToast } from '../cowork/factory/capture/todoAddedToast';
 
 import '../cowork/styles/globals.css';
 import '../styles.css';
@@ -15,7 +21,7 @@ import Sidebar from '../cowork/components/Sidebar';
 import { ToastProvider } from '../cowork/components/ui/Toast';
 import { WorkspaceModeSwitch, type WorkspaceMode } from '../cowork/components/WorkspaceModeSwitch';
 import { InboxSidebarSection, useFactoryInbox, useIgnoredEnvLines } from '../cowork/factory/inbox/FactoryInbox';
-import { agent, fourGroups, snapshot } from '../cowork/factory/inbox/inboxFixtures';
+import { agent, fourGroups, snapshot, workItem } from '../cowork/factory/inbox/inboxFixtures';
 import { FactoryStartBox } from '../cowork/factory/start/FactoryStartBox';
 import { FactoryProjectSettingsProvider } from '../cowork/factory/projectSettings/FactoryProjectSettings';
 import { FactoryRail } from '../cowork/factory/workspace/FactoryRail';
@@ -28,8 +34,9 @@ import { useWorkspaceRestore } from '../cowork/factory/workspace/useWorkspaceRes
 import { FactoryViewContent } from '../cowork/factory/workspace/FactoryViewContent';
 import { useTranslation } from '../lib/i18n';
 import { agentsSnapshot, mailHistory, type AgentsCase } from './factory-agents-snapshot';
-import { boardLayout, boardSample, detailsSample, LINEAR_BOARDS, linearAnswers, linearPages, linearSample, linearVersionBody, linearVersions, navigationPages,
-  samplePages, SIDE_BAR_BOARDS, workspaceSample } from './factory-workspace-samples';
+import { boardLayout, boardSample, CAPTURE_QUOTE, CAPTURE_SOURCE, CAPTURE_TITLE, capturedTodo, deployKeyTodo, detailsSample, LINEAR_BOARDS,
+  linearAnswers, linearPages, linearSample, linearVersionBody, linearVersions, navigationPages, samplePages, SIDE_BAR_BOARDS, TODO_BOARDS,
+  todoBoardSample, todoPages, workspaceSample } from './factory-workspace-samples';
 import { useWorkspacePanes } from '../cowork/factory/workspace/useWorkspacePanes';
 import { activeView } from '../cowork/factory/workspace/workspaceModel';
 import { FactoryWorkspace } from '../cowork/factory/workspace/FactoryWorkspace';
@@ -61,7 +68,14 @@ import type { FactorySideBarProps, FactoryView } from '../cowork/factory/workspa
    ?stopped for one agent that stays stopped), ?folder the coordinator kept
    back by a missing extra folder (alone, as after a quit and a reopen, or on
    the card with ?restore), and ?theme=dark the dark pass. The bridge
-   supplies the card, the notice and the quit ask. */
+   supplies the card, the notice and the quit ask. The to-do boards
+   (TODO_BOARDS) draw Capture and a to-do's page: ?board=R10-Todo the deploy
+   key's to-do page, ?board=ST-Pages-Todo&load=error the same page when the
+   Inbox can't load and &load=stale while Cowork reconnects, ?board=R11-Capture
+   Capture on the finding's passage with the title typed over it,
+   ?board=R8-Reader the passage selected under the selection toolbar, and
+   ?board=C-Done-Todo the Done list with a to-do that Mark done ended, under
+   the "To-do added" toast. */
 
 const params = new URLSearchParams(window.location.search);
 document.body.dataset.theme = params.get('theme') === 'dark' ? 'dark' : 'light';
@@ -96,39 +110,77 @@ function pickedSample(sample: typeof linearSample): typeof linearSample {
   return { ...sample, work_items: sample.work_items.map(item => ({ ...item, work_kind_fixed: false })) };
 }
 const linear = board !== null && LINEAR_BOARDS.includes(board);
+const todoBoard = board !== null && TODO_BOARDS.includes(board);
+const loadCase = todoBoard ? params.get('load') : null;
 // The preview Project has three configured kind rows and uses the harness
-// default for the rest. The Linear boards name it "general", as they draw it.
-const project = { id: 'p1', name: linear ? 'general' : 'engineering', resources: [] };
+// default for the rest. The Linear and to-do boards name it "general", as
+// they draw it.
+const project = { id: 'p1', name: linear || todoBoard ? 'general' : 'engineering', resources: [] };
 const picks = new Map([
   ['feature', { model: 'claude-opus-5-5', effort: 'high' }],
   ['small_fix', { model: 'claude-sonnet-5-5', effort: 'medium' }],
   ['docs', { model: 'claude-sonnet-5-5', effort: 'low' }],
 ]);
-const lifecycleBoard = board && CLOSE_BOARDS.includes(board);
+// A to-do's Mark done, Start work, Drop and Reopen run the lifecycle host's actions.
+const lifecycleBoard = board && (CLOSE_BOARDS.includes(board) || todoBoard);
 const populated = board && board !== 'Main' && board !== 'Terminal';
 const askCase = params.get('ask');
 const navigation = board !== null && SIDE_BAR_BOARDS.includes(board);
-// The Linear boards draw in the Normal style.
-if (linear) document.body.dataset.skin = 'normal';
-const plain = agentsCase ? agentsSnapshot(agentsCase) : navigation || lifecycleBoard ? boardSample(board) : board === 'C-Details' ? detailsSample
+// The Linear and to-do boards draw in the Normal style.
+if (linear || todoBoard) document.body.dataset.skin = 'normal';
+const plain = agentsCase ? agentsSnapshot(agentsCase) : todoBoard ? todoBoardSample(board)
+  : navigation || lifecycleBoard ? boardSample(board) : board === 'C-Details' ? detailsSample
   : linear ? (params.has('picked') ? pickedSample(linearSample) : linearSample)
   : populated ? workspaceSample : params.has('items') ? fourGroups() : snapshot();
 // ?folder lists the auth project's coordinator, whom the notice names.
 if (lifecycleBoard) {
-  plain.work_items.push(...doneSamples);
+  plain.work_items.push(...(board === 'C-Done-Todo' ? markedDoneSamples : doneSamples));
   plain.sessions = plain.sessions.map((row, index) => ({ ...row, launch_seq: index + 1 }));
 }
 if (board === 'R10-All') plain.work_items.push(dropSample);
 const groups = folderNotice ? { ...plain, sessions: [...plain.sessions, agent('coord-1', null, {
   name: 'coord-auth', flow_agent: 'coordinator', project_id: 'p-auth', group: 'idle', state: 'idle',
 })] } : plain;
-const pages = navigation ? navigationPages : linear ? linearPages : samplePages;
+const pages = navigation ? navigationPages : linear ? linearPages : todoBoard ? [...samplePages, ...todoPages] : samplePages;
 const state = askCase === 'tab' || askCase === 'still'
   ? { ...groups, open_asks: groups.open_asks.map(open => ({
     ...open, answerable_in: ['tab' as const], terminal_reason: askCase === 'still' ? 'still_asks' as const : null,
   })) }
   : groups;
 const answer = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+/* The to-do boards' routes: Capture's Add, which lists the new Draft to-do
+   on the next read, the toast's Undo, a to-do's comments, and the tray's
+   empty lists, which attach it to the reader. ?load=error answers the
+   Inbox's read with a 503. */
+const comments = new Map<string, WorkItemComment[]>();
+function todoResponse(path: string, init: RequestInit | undefined): Response | null {
+  const method = init?.method ?? 'GET';
+  if (loadCase === 'error' && path.endsWith('/factory/state')) return new Response(null, { status: 503 });
+  if (path.endsWith(FACTORY_TODOS_PATH) && method === 'POST') {
+    const capture = JSON.parse(String(init?.body)) as TodoCapture;
+    const item = workItem(70 + state.work_items.length, {
+      title: capture.title, item_type: 'todo', state: 'draft', flow_step: null, agent_step: null, project_id: capture.project_id,
+      priority: capture.priority, due: capture.due, origin: capture.origin, created_at: new Date().toISOString(),
+      changed_seq: ++state.as_of_seq,
+    });
+    state.work_items.push(item);
+    return Response.json(item);
+  }
+  const commented = /\/factory\/work-items\/([^/]+)\/comments$/.exec(path);
+  if (commented) {
+    const id = decodeURIComponent(commented[1]);
+    const list = comments.get(id) ?? [];
+    if (method !== 'POST') return Response.json({ comments: list });
+    const comment = { id: 'comment-' + list.length, work_item_id: id, body: JSON.parse(String(init?.body)).body,
+      created_at: new Date().toISOString() };
+    comments.set(id, [...list, comment]);
+    return Response.json(comment);
+  }
+  if (method === 'DELETE' && /\/factory\/work-items\/[^/]+$/.test(path)) return new Response(null, { status: 204 });
+  if (path.endsWith(FACTORY_TRAY_NOTES_PATH)) return Response.json({ notes: [], writer: null, returned: null });
+  if (path.endsWith(FACTORY_TRAY_SENDS_PATH)) return Response.json({ sends: [] });
+  return null;
+}
 let firstMailRead: number | null = null;
 window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(input instanceof Request ? input.url : input, window.location.href);
@@ -145,6 +197,10 @@ window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     const unchanged = url.searchParams.get('revision') === 'fixture';
     return answer({ messages: unchanged ? [] : messages, unchanged, revision: 'fixture', next_cursor: null,
       loop_sender: loop ? { name: loop.from_name } : null });
+  }
+  if (todoBoard) {
+    const response = todoResponse(path, init);
+    if (response) return Promise.resolve(response);
   }
   if (lifecycleBoard) {
     const response = closeResponse(path, init, state, params.has('dirty'));
@@ -186,7 +242,7 @@ window.EventSource = class extends EventTarget {
     super();
     this.timer = setTimeout(() => {
       this.onopen?.();
-      if (board === 'W-Conn') this.timer = setTimeout(() => this.onerror?.(), 200);
+      if (board === 'W-Conn' || loadCase === 'stale') this.timer = setTimeout(() => this.onerror?.(), 200);
     }, 10);
   }
   close() { clearTimeout(this.timer); }
@@ -226,6 +282,59 @@ function OpenLifecycleBoard({ ready }: { ready: boolean }) {
     if (board === 'R10-Close') actions.close([SYNC_JOB_ID]);
     if (board === 'R10-All') actions.drop([dropSample.id]);
   }, [ready, actions]);
+  return null;
+}
+
+/* R11-Capture types the board's title over the quote Capture filled in, as
+   the user does, once the box shows. */
+if (board === 'R11-Capture') {
+  const type = new MutationObserver(() => {
+    const field = document.querySelector<HTMLInputElement>('.factory-capture__field');
+    if (!field) return;
+    type.disconnect();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, CAPTURE_TITLE);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  type.observe(document.body, { childList: true, subtree: true });
+}
+/* R8-Reader selects the passage once the reader attaches its tray, which
+   shows the selection toolbar over it. */
+if (board === 'R8-Reader') {
+  const select = new MutationObserver(() => {
+    const reader = document.querySelector('[data-reader-tray]');
+    const walker = reader && document.createTreeWalker(reader, NodeFilter.SHOW_TEXT);
+    for (let node = walker?.nextNode(); node; node = walker?.nextNode()) {
+      const start = node.textContent?.indexOf(CAPTURE_QUOTE) ?? -1;
+      if (start < 0) continue;
+      select.disconnect();
+      const range = document.createRange();
+      range.setStart(node, start);
+      range.setEnd(node, start + CAPTURE_QUOTE.length);
+      window.getSelection()?.removeAllRanges();
+      window.getSelection()?.addRange(range);
+      return;
+    }
+  });
+  select.observe(document.body, { childList: true, subtree: true, characterData: true });
+}
+
+/* The to-do boards' first step once the Inbox has read: R10-Todo and
+   ST-Pages-Todo open the to-do as its side bar row does, R11-Capture opens
+   Capture on the finding's passage, and C-Done-Todo shows the toast Capture's
+   Add shows. ST-Pages-Todo's load error opens the to-do once the read fails. */
+function OpenTodoBoard({ inbox }: { inbox: ReturnType<typeof useFactoryInbox> }) {
+  const shown = useRef(false);
+  const showAdded = useTodoAddedToast(id => inbox.showItem(id, 'todo'));
+  const ready = Boolean(inbox.load.snapshot) || inbox.load.failed;
+  useEffect(() => {
+    if (!ready || shown.current) return;
+    shown.current = true;
+    if (board === 'R10-Todo' || board === 'ST-Pages-Todo') inbox.showItem(deployKeyTodo.id, 'todo');
+    if (board === 'R11-Capture') {
+      openCapture({ quote: CAPTURE_QUOTE, sourceLabel: CAPTURE_SOURCE, origin: { page_id: 'flake', session_id: null, url: null, line: 11 } });
+    }
+    if (board === 'C-Done-Todo') showAdded(capturedTodo);
+  }, [ready, inbox, showAdded]);
   return null;
 }
 
@@ -320,6 +429,10 @@ function Fixture() {
       {lifecycleBoard && <>
         <WorkItemLifecycleHost storeKey={JSON.stringify([board, inbox.load.snapshot?.epoch])} inbox={inbox} showPending />
         <OpenLifecycleBoard ready={Boolean(inbox.load.snapshot)} />
+      </>}
+      {todoBoard && <>
+        <CaptureDialog storeKey="fixture" projects={[project]} defaultProjectId={project.id} onOpenItem={id => inbox.showItem(id, 'todo')} />
+        <OpenTodoBoard inbox={inbox} />
       </>}
       {quitAsk && <QuitConfirmHost />}
     </div>

@@ -527,7 +527,6 @@
     "note": "Note",
     "comments": "Commentaires",
     "addComment": "Ajouter un commentaire",
-    "add": "Ajouter",
     "commentFailed": "Impossible d’ajouter le commentaire. Votre texte est toujours là.",
     "commentsFailed": "Impossible de charger les commentaires.",
     "hint": "Un élément à faire ne lance aucun agent. Démarrer le travail ouvre la zone de démarrage avec cette note déjà remplie, et vous y choisissez le type de travail.",

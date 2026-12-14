@@ -527,7 +527,6 @@
     "note": "Note",
     "comments": "Comments",
     "addComment": "Add a comment",
-    "add": "Add",
     "commentFailed": "Couldn’t add the comment. Your text is still here.",
     "commentsFailed": "Couldn’t load the comments.",
     "hint": "A to-do runs no agents. Start work opens the Start box with this note filled in, and you pick its kind of work there.",

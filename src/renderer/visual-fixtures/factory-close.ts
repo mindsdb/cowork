@@ -8,6 +8,10 @@ export const doneSamples = ([
   ['Upgrade Electron to 39', 'dependency_update'], ['Renew the staging TLS certificate', 'ops'],
   ['Show the build’s version in Settings', 'small_fix'], ['Speed up the docs build', 'refactor'],
 ] as const).map(([title, kind], index) => workItem(52 + index, { title, work_kind: kind, state: 'done', closed_reason: 'done' }));
+/* C-Done-Todo's TLS certificate is a Low to-do that Mark done ended from
+   Draft, so it never had a kind, as the sidecar stores one. */
+export const markedDoneSamples = doneSamples.map(item => (item.title === 'Renew the staging TLS certificate'
+  ? { ...item, item_type: 'todo' as const, work_kind: null, flow_step: null, agent_step: null, priority: 4 as const } : item));
 
 const undo = new Map<string, InboxSnapshot['work_items']>();
 const receipts = new Map<string, CloseCheck>();

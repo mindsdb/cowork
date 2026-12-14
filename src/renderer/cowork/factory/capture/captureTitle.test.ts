@@ -10,7 +10,7 @@ const today = new Date(2026, 11, 14, 23, 30);
 describe('parseCaptureTitle', () => {
   it('sets the due date to the local day after today for "tomorrow" and takes the word out', () => {
     expect(parseCaptureTitle('Rotate the staging deploy key tomorrow', { projects, today })).toEqual({
-      title: 'Rotate the staging deploy key', due: '2026-12-15', projectId: null, ticketRef: null,
+      title: 'Rotate the staging deploy key', due: '2026-12-15', projectId: null, ticketRef: null, read: [{ start: 30, end: 38 }],
     });
   });
 
@@ -31,22 +31,30 @@ describe('parseCaptureTitle', () => {
 
   it('picks the project a #tag names, in any case, with hyphens for spaces, and takes the tag out', () => {
     expect(parseCaptureTitle('Fix the export #General', { projects, today }))
-      .toEqual({ title: 'Fix the export', due: null, projectId: 'p-general', ticketRef: null });
+      .toEqual({ title: 'Fix the export', due: null, projectId: 'p-general', ticketRef: null, read: [{ start: 15, end: 23 }] });
     expect(parseCaptureTitle('Check the #web-app login page', { projects, today }))
       .toMatchObject({ title: 'Check the login page', projectId: 'p-web' });
   });
 
   it('keeps a #tag that names no project in the title', () => {
     expect(parseCaptureTitle('Retry the #flaky test', { projects, today }))
-      .toEqual({ title: 'Retry the #flaky test', due: null, projectId: null, ticketRef: null });
+      .toEqual({ title: 'Retry the #flaky test', due: null, projectId: null, ticketRef: null, read: [] });
   });
 
   it('takes the first ticket number and keeps it in the title', () => {
     expect(parseCaptureTitle('Answer NW-128 and NW-129 (ENG-7) tomorrow #general', { projects, today })).toEqual({
       title: 'Answer NW-128 and NW-129 (ENG-7)', due: '2026-12-15', projectId: 'p-general', ticketRef: 'NW-128',
+      read: [{ start: 33, end: 41 }, { start: 42, end: 50 }],
     });
     expect(parseCaptureTitle('Read (NW-128) first', { projects, today }).ticketRef).toBe('NW-128');
     expect(parseCaptureTitle('Not a ticket: nw-128 or NW-0', { projects, today }).ticketRef).toBeNull();
+  });
+
+  it('names where each word it took out sits in the text, its punctuation and the spaces around it kept', () => {
+    const text = '  Rotate   the key \t tomorrow,  #web-app now ';
+    const { read } = parseCaptureTitle(text, { projects, today });
+    expect(read.map(({ start, end }) => text.slice(start, end))).toEqual(['tomorrow,', '#web-app']);
+    expect(parseCaptureTitle('Retry the #flaky test on NW-128', { projects, today }).read).toEqual([]);
   });
 
   it('collapses extra whitespace', () => {

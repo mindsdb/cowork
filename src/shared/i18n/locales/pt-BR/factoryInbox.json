@@ -527,7 +527,6 @@
     "note": "Nota",
     "comments": "Comentários",
     "addComment": "Adicionar um comentário",
-    "add": "Adicionar",
     "commentFailed": "Não foi possível adicionar o comentário. Seu texto continua aqui.",
     "commentsFailed": "Não foi possível carregar os comentários.",
     "hint": "Um afazer não executa agentes. Iniciar trabalho abre a caixa de início com esta nota já preenchida, e você escolhe o tipo de trabalho ali.",

@@ -20,6 +20,14 @@ export interface ParsedCaptureTitle {
   readonly due: string | null;
   readonly projectId: string | null;
   readonly ticketRef: string | null;
+  /** The words that left the title, in order: where each sits in the text. */
+  readonly read: readonly CaptureTitleWord[];
+}
+
+/** A word of the text, from `start` up to `end`, as offsets into it. */
+export interface CaptureTitleWord {
+  readonly start: number;
+  readonly end: number;
 }
 
 /* Punctuation a word can carry that isn't part of it, as in "tomorrow." or
@@ -49,11 +57,14 @@ export function parseCaptureTitle(
   let projectId: string | null = null;
   let ticketRef: string | null = null;
   const kept: string[] = [];
-  for (const token of text.split(/\s+/)) {
-    if (!token) continue;
+  const read: CaptureTitleWord[] = [];
+  for (const match of text.matchAll(/\S+/g)) {
+    const token = match[0];
     const word = bare(token);
+    const at = { start: match.index, end: match.index + token.length };
     if (word.toLowerCase() === 'tomorrow') {
       due = nextDay(today);
+      read.push(at);
       continue;
     }
     if (projectId === null && word.startsWith('#') && word.length > 1) {
@@ -61,11 +72,12 @@ export function parseCaptureTitle(
       const project = projects.find(candidate => tagOf(candidate.name) === tag);
       if (project) {
         projectId = project.id;
+        read.push(at);
         continue;
       }
     }
     if (ticketRef === null && TODO_TICKET_REF.test(word)) ticketRef = word;
     kept.push(token);
   }
-  return { title: kept.join(' '), due, projectId, ticketRef };
+  return { title: kept.join(' '), due, projectId, ticketRef, read };
 }

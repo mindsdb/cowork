@@ -527,7 +527,6 @@
     "note": "Nota",
     "comments": "Commenti",
     "addComment": "Aggiungi un commento",
-    "add": "Aggiungi",
     "commentFailed": "Impossibile aggiungere il commento. Il tuo testo è ancora qui.",
     "commentsFailed": "Impossibile caricare i commenti.",
     "hint": "Un elemento da fare non avvia agenti. Avvia lavoro apre il riquadro di avvio con questa nota già compilata, e lì scegli il tipo di lavoro.",

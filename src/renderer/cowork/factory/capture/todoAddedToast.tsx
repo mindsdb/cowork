@@ -2,18 +2,17 @@
  * The toast after Capture adds a to-do: "To-do added: <title>", with Open,
  * which opens the to-do's page in the active pane, and Undo, which removes
  * the fresh to-do. The app's Toast takes one action, so both buttons sit in
- * the toast's description.
+ * the toast's description, each drawn as the toast's action is.
  */
 import { useTranslation } from '../../../lib/i18n';
-import Button from '../../components/ui/Button';
-import { useToastManager } from '../../components/ui/Toast';
+import { TOAST_ACTION_CLASS, useToastManager } from '../../components/ui/Toast';
 import { deleteTodo, WorkItemRequestError, type WorkItem } from '../workItems';
 
 function TodoAddedActions({ onOpen, onUndo }: { onOpen: () => void; onUndo: () => void }) {
   const { t } = useTranslation('factory');
   return <span className="factory-capture-toast">
-    <Button size="xs" variant="subtle" onClick={onOpen}>{t('capture.toast.open')}</Button>
-    <Button size="xs" variant="subtle" onClick={onUndo}>{t('capture.toast.undo')}</Button>
+    <button type="button" className={TOAST_ACTION_CLASS} onClick={onOpen}>{t('capture.toast.open')}</button>
+    <button type="button" className={TOAST_ACTION_CLASS} onClick={onUndo}>{t('capture.toast.undo')}</button>
   </span>;
 }
 

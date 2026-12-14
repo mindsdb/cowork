@@ -1,37 +1,37 @@
 /*
  * A to-do's page, which FactoryInboxMain opens in place of the work item page
- * for an item whose item_type is `todo`. Under the title, the Priority and
- * Due pills and "To-do · general · added Mon", then Mark done (E), Start work
- * (S) and More, which holds Drop. A to-do runs no agents, so the page has no
- * agents, steps, cost or Close. The Note card shows the to-do's note through
- * the work item page's Description (WorkItemDescription), so a
- * `library:<page>#L42` link in it opens that page at its line, then where the
- * to-do came from and what Start work does. Comments lists the to-do's
- * comments, oldest first, and adds one. While Cowork reconnects, the page
- * keeps the to-do it last loaded under the stale line; it has no empty state,
- * since a to-do always has its note.
+ * for an item whose item_type is `todo`. Under the title, one row holds the
+ * Priority and Due pills and "To-do · general · added Mon", then, at its
+ * right, Mark done (E), Start work (S) and More, which holds Drop. A to-do
+ * runs no agents, so the page has no agents, steps, cost or Close. The Note
+ * card shows the to-do's note through the work item page's Description
+ * (WorkItemDescription), so a `library:<page>#L42` link in it opens that page
+ * at its line, then where the to-do came from; the line under the card says
+ * what Start work does. Comments lists the to-do's comments, oldest first,
+ * and adds one. While Cowork reconnects, the page keeps the to-do it last
+ * loaded under the stale line; it has no empty state, since a to-do always
+ * has its note.
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { MoreHorizontal } from 'lucide-react';
+import { ChevronDown, MoreHorizontal } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { WORK_ITEM_COMMENT_MAX, type WorkItemComment } from '../../../../shared/factory-contract';
 import { SafeCodeExternalLink } from '../../code/SafeCodeExternalLink';
 import { PageHeader } from '../../components/collection';
 import { wellFormed } from '../../components/markdown/markdownEditorText';
-import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
-import { Textarea } from '../../components/ui/Input';
+import { Icon } from '../../components/ui/Icon';
+import Input from '../../components/ui/Input';
 import Kbd from '../../components/ui/Kbd';
 import Menu from '../../components/ui/Menu';
 import { Tooltip } from '../../components/ui/Tooltip';
-import { shortcut } from '../../lib/shortcutLabel';
 import { openFactoryAgentPage } from '../agent/agentPage';
 import { agentTitle } from '../agents/agentsLabels';
 import { openFactoryStream } from '../factoryStream';
 import { usePageAction, useWorkItemActions } from '../keys/workItemActions';
 import { WorkItemDescription, type OpenLibraryTab } from '../library/LibraryPage';
 import { readPage, type PageDetail } from '../library/pages';
-import { PanelCard, StateDot, standingDot } from '../parts';
+import { StateDot, standingDot } from '../parts';
 import { StaleBar } from '../StaleBar';
 import { addWorkItemComment, workItemComments, type WorkItem } from '../workItems';
 import { dayLabel, dueDayLabel, stateLabel } from './inboxLabels';
@@ -72,11 +72,13 @@ export function TodoPage({ entry, ...rest }: TodoPageProps) {
     const waiting = !load.snapshot || (openedAt !== null && load.snapshot.as_of_seq <= openedAt);
     const title = load.loading ? t('load.loading') : failed ? t('todoPage.loadError')
       : waiting ? t('load.loading') : t('todoPage.missing');
-    return <div className="w-full">
-      <PageHeader title={title} />
-      {failed && <div className="px-8"><Alert variant="danger" role="alert"
-        actions={<Button size="sm" variant="subtle" onClick={load.retry}>{t('load.retry')}</Button>}>{t('todoPage.loadError')}</Alert></div>}
+    /* A failed read says so in one line with Retry, as the agent page's
+       Messages tab does. */
+    if (failed) return <div className="factory-todo factory-todo--failed">
+      <p role="alert" className="factory-todo__failed">{title}</p>
+      <Button size="sm" onClick={load.retry}>{t('load.retry')}</Button>
     </div>;
+    return <div className="w-full"><PageHeader title={title} /></div>;
   }
   return <LoadedTodoPage entry={entry} {...rest} />;
 }
@@ -85,6 +87,7 @@ function LoadedTodoPage({ entry, load, projectName, onOpenPage, onOpenAgent, nav
   TodoPageProps & { entry: InboxEntry }) {
   const { t, i18n } = useTranslation('factoryInbox');
   const now = useNow();
+  const noteId = useId();
   const { item } = entry;
   const locale = i18n.language;
   const draft = item.state === 'draft';
@@ -95,27 +98,34 @@ function LoadedTodoPage({ entry, load, projectName, onOpenPage, onOpenAgent, nav
       meta={!draft && <span className="factory-wi-title__state" data-standing={entry.standing}>
         <StateDot state={standingDot(entry.standing)} />{stateLabel(t, entry, now, locale)}
       </span>} />
-    <TodoProperties item={item} meta={meta} navigationActive={navigationActive} />
-    {draft && <TodoActions id={item.id} />}
+    <TodoProperties item={item} meta={meta} navigationActive={navigationActive} actions={draft && <TodoActions id={item.id} />} />
     {load.stale && <div className="factory-todo__stale"><StaleBar>{staleLine(t, load, locale, TODO_STALE)}</StaleBar></div>}
     <div className="factory-todo__body select-text">
-      <PanelCard title={t('todoPage.note')}>
-        {item.notes_page_id && <WorkItemDescription notesPageId={item.notes_page_id} fileRead={load.fileRead} onOpenPage={onOpenPage}
-          navigationActive={navigationActive} visible={visible} connected={connected} />}
+      <section className="factory-todo__note" aria-labelledby={noteId}>
+        <h2 id={noteId} className="factory-todo__label">{t('todoPage.note')}</h2>
+        {item.notes_page_id && <div className="factory-todo__note-text">
+          <WorkItemDescription notesPageId={item.notes_page_id} fileRead={load.fileRead} onOpenPage={onOpenPage}
+            navigationActive={navigationActive} visible={visible} connected={connected} agentsEdit={false} />
+        </div>}
         <p className="factory-todo__source">
           <TodoSource item={item} agents={load.snapshot?.sessions ?? []} onOpenPage={onOpenPage} onOpenAgent={onOpenAgent} />
         </p>
-        <p className="factory-todo__hint">{t('todoPage.hint')}</p>
-      </PanelCard>
+      </section>
+      <p className="factory-todo__hint">{t('todoPage.hint')}</p>
       <TodoComments key={item.id} id={item.id} snapshot={load.snapshot} />
     </div>
   </article>;
 }
 
+/* A pill's chevron, which says it opens a menu or a form. */
+const PILL_CHEVRON = <Icon of={ChevronDown} size={12} className="factory-todo__chevron" />;
+
 /* The Priority and Due pills, which edit the to-do with the work item
-   page's Properties editors, and the "To-do · general · added Mon" line. P
-   and D open the pills from the keyboard. */
-function TodoProperties({ item, meta, navigationActive }: { item: WorkItem; meta: string; navigationActive?: boolean }) {
+   page's Properties editors, the "To-do · general · added Mon" line, and
+   `actions` at the row's right. P and D open the pills from the keyboard. */
+function TodoProperties({ item, meta, navigationActive, actions }: {
+  item: WorkItem; meta: string; navigationActive?: boolean; actions: ReactNode;
+}) {
   const { t, i18n } = useTranslation('factoryInbox');
   const now = useNow();
   const editor = usePropertyEditor(item);
@@ -124,9 +134,10 @@ function TodoProperties({ item, meta, navigationActive }: { item: WorkItem; meta
   const due = item.due ? t('row.due', { date: dueDayLabel(t, item.due, now, i18n.language) }) : t('selection.setDue');
   return <div className="factory-todo__props">
     <div className="factory-todo__line">
-      <PriorityEditor editor={editor} className="factory-chip factory-todo__pill" />
-      <DueEditor editor={editor} className="factory-chip factory-todo__pill" label={due} />
+      <PriorityEditor editor={editor} className="factory-todo__pill" trailing={PILL_CHEVRON} />
+      <DueEditor editor={editor} className="factory-todo__pill" label={due} trailing={PILL_CHEVRON} />
       <span className="factory-todo__meta">{meta}</span>
+      {actions}
     </div>
     <PropertyEditorForms editor={editor} />
   </div>;
@@ -154,7 +165,8 @@ function TodoActions({ id }: { id: string }) {
       <Button size="sm" variant="primary" disabled={!actions.start} aria-keyshortcuts="S" onClick={() => actions.start?.(id)}>{startWork}</Button>
     </Tooltip>
     <Menu ariaLabel={more} align="end"
-      trigger={<Button size="sm" variant="subtle" icon disabled={!actions.drop} aria-label={more}><MoreHorizontal size={15} aria-hidden /></Button>}
+      trigger={<button type="button" className="factory-todo__pill factory-todo__more" disabled={!actions.drop} aria-label={more}>
+        <MoreHorizontal size={16} aria-hidden /></button>}
       items={[{ id: 'drop', label: t('keys.drop'), danger: true, onClick: () => actions.drop?.([id]) }]} />
   </div>;
 }
@@ -293,15 +305,16 @@ function useCommentAdded(id: string, cursor: StoreCursor | null, onAdded: () => 
 }
 
 /*
- * The to-do's comments, oldest first, each with its time, then the field that
- * adds one, with Add or Cmd/Ctrl+Enter. The list reads again when a comment is
- * added to the to-do, in this window or another, and on a new store. A failed
- * add keeps the text.
+ * "Comments 2", the to-do's comments, oldest first, each with its time, then
+ * the one-line field that adds one with Enter. The list reads again when a
+ * comment is added to the to-do, in this window or another, and on a new
+ * store. A failed add keeps the text.
  */
 function TodoComments({ id, snapshot }: { id: string; snapshot: StoreCursor | null }) {
   const { t, i18n } = useTranslation('factoryInbox');
   const now = useNow();
   const errorId = useId();
+  const headingId = useId();
   const [read, setRead] = useState<CommentsRead>({ comments: null, failure: null });
   const [attempt, setAttempt] = useState(0);
   const [text, setText] = useState('');
@@ -342,7 +355,8 @@ function TodoComments({ id, snapshot }: { id: string; snapshot: StoreCursor | nu
   }
 
   const { comments, failure } = read;
-  return <PanelCard title={t('todoPage.comments')} count={comments?.length}>
+  return <section role="group" className="factory-todo-comments-section" aria-labelledby={headingId}>
+    <h2 className="factory-todo__heading"><span id={headingId}>{t('todoPage.comments')}</span>{comments && ' ' + comments.length}</h2>
     {failure && comments === null && <p role="alert" className="factory-wi-empty factory-wi-failed">
       {t('todoPage.commentsFailed')}
       {failure.retry && <Button size="sm" variant="subtle" onClick={() => setAttempt(value => value + 1)}>{t('load.retry')}</Button>}
@@ -357,18 +371,15 @@ function TodoComments({ id, snapshot }: { id: string; snapshot: StoreCursor | nu
       event.preventDefault();
       void add();
     }}>
-      <Textarea className="factory-todo-comment-form__field" rows={2} value={text} maxLength={WORK_ITEM_COMMENT_MAX}
+      <Input value={text} maxLength={WORK_ITEM_COMMENT_MAX} enterKeyHint="send"
         readOnly={sending} aria-busy={sending || undefined} aria-label={t('todoPage.addComment')} placeholder={t('todoPage.addComment')}
         aria-invalid={addFailed || undefined} aria-describedby={addFailed ? errorId : undefined}
         onChange={setText}
         onKeyDown={event => {
-          if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey
-            || event.repeat || event.nativeEvent.isComposing) return;
-          event.preventDefault();
-          void add();
+          /* The form's Enter adds; a held key or a composing one adds nothing. */
+          if (event.key === 'Enter' && (event.repeat || event.nativeEvent.isComposing)) event.preventDefault();
         }} />
       {addFailed && <p id={errorId} role="alert" className="factory-todo-comment-form__error">{t('todoPage.commentFailed')}</p>}
-      <Button type="submit" size="sm" disabled={sending || !text.trim()} title={shortcut('↵')}>{t('todoPage.add')}</Button>
     </form>
-  </PanelCard>;
+  </section>;
 }

@@ -10,7 +10,7 @@
  * The two editors (usePropertyEditor, PriorityEditor, DueEditor and
  * PropertyEditorForms) also draw a to-do page's Priority and Due pills.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
@@ -121,14 +121,15 @@ export function usePropertyEditor(item: WorkItem): PropertyEditor {
 }
 
 /* The Priority menu on its button, which shows the level's mark and name. */
-export function PriorityEditor({ editor, className }: { editor: PropertyEditor; className: string }) {
+/* `trailing`, such as a pill's chevron, follows each editor's words. */
+export function PriorityEditor({ editor, className, trailing }: { editor: PropertyEditor; className: string; trailing?: ReactNode }) {
   const { t } = useTranslation('factoryInbox');
   const { item, busy, menuOpen, setMenuOpen, apply } = editor;
   const priority = priorityLabel(t, item.priority) ?? t('selection.noPriority');
   return <Menu ariaLabel={t('selection.priority')} align="start" open={menuOpen} onOpenChange={setMenuOpen}
     trigger={<button type="button" className={className} disabled={busy}
       title={t('selection.setPriority') + ' (P)'} aria-keyshortcuts="P" aria-label={t('fields.priority') + ': ' + priority}>
-      <PriorityMark priority={item.priority} />{priority}
+      <PriorityMark priority={item.priority} />{priority}{trailing}
     </button>}
     items={PRIORITIES.map(level => ({
       id: String(level),
@@ -143,14 +144,14 @@ export function PriorityEditor({ editor, className }: { editor: PropertyEditor; 
 /* The Due button, which opens and closes the due date form. `label` is its
    words, such as "Fri" or "Set due date"; `ariaLabel` names it where the
    words alone don't say it is the due date. */
-export function DueEditor({ editor, className, label, ariaLabel }: {
-  editor: PropertyEditor; className: string; label: string; ariaLabel?: string;
+export function DueEditor({ editor, className, label, ariaLabel, trailing }: {
+  editor: PropertyEditor; className: string; label: string; ariaLabel?: string; trailing?: ReactNode;
 }) {
   const { t } = useTranslation('factoryInbox');
   const { busy, dateOpen, openDate } = editor;
   return <button type="button" className={className} disabled={busy} title={t('selection.setDue') + ' (D)'}
     aria-keyshortcuts="D" aria-expanded={dateOpen} aria-label={ariaLabel} onClick={() => openDate(!dateOpen)}>
-    <Icon of={CalendarGlyph} size={14} className="factory-wi-props__icon" />{label}
+    <Icon of={CalendarGlyph} size={14} className="factory-wi-props__icon" />{label}{trailing}
   </button>;
 }
 
