@@ -10,7 +10,7 @@ import { diagnostic } from '../../../shared/diagnostics';
    plus _streaming) and our real Composer + project/model state. Tokens come
    from CSS vars so the panel reads correctly in both light and dark themes. */
 
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { retryDroppedTurnsNow } from '../lib/droppedTurn';
 import { projectLabel } from '../lib/projectLabel';
 import { cn } from '../lib/cn';
@@ -26,7 +26,7 @@ import { planQuickEditCards } from '../lib/quickEditGroup';
 import { QuickEditGroupCard } from '../components/chat/QuickEditGroupCard';
 import { ArtifactRefPill } from '../components/artifacts/ArtifactRefPill';
 import Composer from '../components/Composer';
-import { ChatHeaderPlacement } from '../components/MobileChatHeader';
+import { ChatHeaderPlacement, MobileChatHeaderTarget } from '../components/MobileChatHeader';
 import CodingTerminal from '../components/CodingTerminal';
 import { ActionBar, Alert, Badge, Card, Collapsible, Tooltip } from '../components/ui';
 import { Modal, ModalBody } from '../components/ui/Modal';
@@ -94,7 +94,8 @@ import { useIntersection } from '../hooks/useIntersection';
 import { useRevealOnHover } from '../hooks/useRevealOnHover';
 import { harnessLabel } from '../lib/agentLabel';
 import { artifactOpenTarget, noPreviewDownloadedNote } from '../lib/artifactActions';
-import { revalidate as revalidateArtifacts, setArtifactsScope, useArtifactCardBySlug, useArtifactLiveness } from '../lib/artifactsStore';
+import { revalidate as revalidateArtifacts, setArtifactsScope, useArtifactCardById, useArtifactCardBySlug, useArtifactLiveness } from '../lib/artifactsStore';
+import { artifactIdentity } from '../lib/artifactIdentity';
 import { useOrgMode } from '../../lib/orgMode';
 import { displayModelLabel } from '../lib/settingsTransform';
 import { providerOverloadedButtons } from '../lib/turnErrorActions';
@@ -954,7 +955,16 @@ function StepConnectorDrafts({ steps, onConnect }) {
   );
 }
 
-export function ArtifactCard({ artifact, onOpen, onShare = null, live = false, inlineSuperseded = false, onInlineSubmit = null }) {
+// The list's card for an artifact: by its full id, since old slugs are not
+// unique across projects; by slug only for a card without a full id.
+function useListedArtifactCard(artifact) {
+  const fullId = artifactIdentity(artifact);
+  const byId = useArtifactCardById(fullId || '');
+  const bySlug = useArtifactCardBySlug(fullId ? '' : artifact.slug);
+  return byId || bySlug;
+}
+
+export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null, live = false, inlineSuperseded = false, onInlineSubmit = null }) {
   // This card is an artifact surface like the panel's rows, so it answers to the
   // same deployment gate. Without it the chat offered a local preview, Export
   // and Show in Finder for content an org deployment does not serve, while the
@@ -962,13 +972,17 @@ export function ArtifactCard({ artifact, onOpen, onShare = null, live = false, i
   const { t } = useTranslation('chat');
   const orgMode = useOrgMode();
   const liveApps = useLiveApps();
+  // The card is drawn from the turn's stream events, which a rename never
+  // rewrites; the list has the current name. A chat card carries no
+  // capabilities either (only the artifacts list adds them).
+  const listedCard = useListedArtifactCard(streamArtifact);
+  const artifact = listedCard?.title && listedCard.title !== streamArtifact.title
+    ? { ...streamArtifact, title: listedCard.title }
+    : streamArtifact;
   // Same question the artifacts panel answers by simply not listing the row:
   // is this artifact still there? The card outlives the artifact because it is
   // rendered from the turn's persisted stream events, which no delete rewrites.
   const deleted = useArtifactLiveness(artifact, { live });
-  // A chat card carries no capabilities (only the artifacts list adds them),
-  // so the listed card for the same artifact says whether the person may edit it.
-  const listedCard = useArtifactCardBySlug(artifact.capabilities ? '' : artifact.slug);
   const capabilities = artifact.capabilities || listedCard?.capabilities || null;
   const [status, setStatus] = useState(null);
   const statusTimerRef = useRef(null);
@@ -3333,6 +3347,11 @@ export default function ChatView({
   ) : null;
   // The floating Expand button's spot, when it shows; the icons sit beside it.
   const expandShown = !pane && !railHidden && !(effectiveRailOpen || railOverlayOpen);
+  // The header takes a grid row only when it renders inside the chat.
+  const headerTarget = useContext(MobileChatHeaderTarget);
+  const headerRows = !pane && !headerTarget
+    ? (phoneDock ? 'grid-rows-[auto_auto_1fr]' : 'grid-rows-[auto_1fr]')
+    : (phoneDock ? 'grid-rows-[auto_1fr]' : 'grid-rows-[1fr]');
   /* The web browser takes a while to wake, so a task that used it starts it
      when it opens and when the person types. The desktop has nothing to
      start. */
@@ -3650,7 +3669,7 @@ export default function ChatView({
         // for the "header + scrollable body" layout — the 1fr row pins
         // the scroll area to the column's available height, so the inner
         // overflowY can actually scroll.
-        className={`relative overflow-hidden grid ${pane ? 'grid-rows-[1fr]' : phoneDock ? 'grid-rows-[auto_auto_1fr]' : 'grid-rows-[auto_1fr]'} min-w-0 min-h-0`}
+        className={`relative overflow-hidden grid ${headerRows} min-w-0 min-h-0`}
       >
         {/* Floating expand-rail button — appears on the right edge of
             the conv column when the rail is collapsed. Mirror of the

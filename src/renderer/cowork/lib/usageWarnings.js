@@ -189,7 +189,13 @@ export function formatResetTime(iso, now = new Date()) {
     && d.getMonth() === now.getMonth()
     && d.getDate() === now.getDate();
   if (sameLocalDay) return time;
-  return `${d.toLocaleDateString(dateLocale(), { month: 'short', day: 'numeric' })}, ${time}`;
+  // The order is translated: where messages put the hour's article or "at" right
+  // before the value ("hasta las {time}", "às {time}"), the time comes first. A
+  // date that then ends the phrase spells the month out, since an abbreviation's
+  // period ("dez.") would run into the sentence's own.
+  const dateLast = tr('resetDateTime', { date: '\u0001', time: '' }).endsWith('\u0001');
+  const date = d.toLocaleDateString(dateLocale(), { month: dateLast ? 'long' : 'short', day: 'numeric' });
+  return tr('resetDateTime', { date, time });
 }
 
 // `available`: a free pick can run on the free tokens right now. -1 is auth's
@@ -739,6 +745,12 @@ function planWindowWarning(plan, { balanceUsable: walletUsable, balanceCarries: 
     };
   }
   return null;
+}
+
+/** The read the next `usageTransitions` call compares against. A failed read keeps the
+ *  last known one; no read yet (account or org switch) or signing out clears it. */
+export function usageBaseline(held, read) {
+  return !read || read.reachable || read.noAccount ? read ?? null : held;
 }
 
 /**
