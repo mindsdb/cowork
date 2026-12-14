@@ -259,6 +259,17 @@ describe('Factory ask notifications in desktop main', () => {
     expect(d.banners.map(n => n.body)).toEqual(['Start work', 'Couldn’t start this agent. Try again.']);
   });
 
+  /* Fix my PR's first agent is Review, so its Start reads as a first Start;
+     a Review with no session on any other kind reads as a hand-off. */
+  it.each([['pr_fix', 'Review'], ['feature', 'Agent is done. Review is next.']] as const)("names a Review proposal on %s as %s", (workKind, body) => {
+    const d = desktop();
+    const card = ask(1, { ask_id: 'start', kind: 'next_agent', session_id: null });
+    d.notifier.onSnapshot(state(1, [card]));
+    d.notifier.onEvent(opened(card, { proposal: { flow_agent: 'review', work_kind: workKind, launch_mode: 'own_login', harness: 'claude_code' } }));
+    d.advance(10_001);
+    expect(d.banners.map(n => n.body)).toEqual([body]);
+  });
+
   it('names the coordinator that proposed an agent, on its work item, with one badge unit per card', () => {
     const d = desktop();
     const proposal = { harness: 'claude_code', launch_mode: 'own_login', proposed_by_session_id: 'coord-1' };

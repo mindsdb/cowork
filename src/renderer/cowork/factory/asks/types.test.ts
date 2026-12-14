@@ -23,7 +23,7 @@ const stored = {
 describe("a next-agent ask's proposal", () => {
   it('reads the fields the card shows, and no proposal as none', () => {
     expect(parseAskProposal(stored)).toEqual({
-      flow_agent: 'start_work', harness: 'claude_code', launch_mode: 'own_login', model: 'opus', effort: 'high', ultracode: false,
+      flow_agent: 'start_work', work_kind: 'small_fix', harness: 'claude_code', launch_mode: 'own_login', model: 'opus', effort: 'high', ultracode: false,
       start_line: 'Fix the flaky login test.', repositories: [], proposed_by_session_id: 'coord-1', proposed_by_name: 'coord-alpha',
     } satisfies AskProposal);
     expect(parseAskProposal({ ...stored, model: null, effort: null, launch_mode: null, proposed_by_session_id: null, proposed_by_name: null }))
@@ -98,6 +98,21 @@ describe("a next-agent ask's proposal", () => {
   ] as const)("lets a %s proposal's Start launch: %s", (flowAgent, startable) => {
     const ask = { kind: 'next_agent', proposal: parseAskProposal({ ...stored, flow_agent: flowAgent }) } as FactoryAsk;
     expect(agentProposal(ask)?.startable).toBe(startable);
+  });
+
+  /* Review is the first agent of Fix my PR alone: on every other kind it
+     comes after Build, through a hand-off, so a proposal of it without one
+     shows with Start off. */
+  it.each([['pr_fix', true], ['feature', false], [null, false]] as const)(
+    "lets a coordinator's Review proposal on %s start: %s", (workKind, startable) => {
+      const proposal = parseAskProposal({ ...stored, flow_agent: 'review', work_kind: workKind });
+      expect(proposal?.work_kind).toBe(workKind ?? undefined);
+      expect(agentProposal({ kind: 'next_agent', proposal } as FactoryAsk)?.startable).toBe(startable);
+    });
+
+  it("reads a proposal's kind of work, and refuses one it doesn't know", () => {
+    expect(parseAskProposal({ ...stored, work_kind: null })).not.toHaveProperty('work_kind');
+    expect(() => parseAskProposal({ ...stored, work_kind: 'pr_fixes' })).toThrow(MalformedBody);
   });
 
   /* A hand-off's next agent starts on its card whatever its role, on Claude

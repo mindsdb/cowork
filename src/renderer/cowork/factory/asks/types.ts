@@ -1,8 +1,8 @@
 import type { LaunchAnswer } from '../../../../shared/factory-launch';
 import {
-  ENGINE_PERMISSION_MODES, EVENT_SOURCES, FIRST_AGENTS, FLOW_AGENTS, LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, START_HARNESSES, harnessOffers,
-  type EnginePermissionMode, type HarnessEffort,
-  type FactoryEventSource, type FlowAgent, type ProposalLaunchMode, type StandardKind, type StartHarness,
+  ENGINE_PERMISSION_MODES, EVENT_SOURCES, FLOW_AGENTS, LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, START_HARNESSES, WORK_KINDS, harnessOffers,
+  proposesFirstAgent, type AnsweredPick, type EnginePermissionMode, type HarnessEffort,
+  type FactoryEventSource, type FlowAgent, type ProposalLaunchMode, type StandardKind, type StartHarness, type WorkKind,
 } from '../../../../shared/factory-contract';
 import type { StartLineHeads } from '../../../../shared/factory-start-line';
 import { HARNESSES } from '../health/coverage';
@@ -127,7 +127,14 @@ export interface FactoryAsk {
    * names. null for any other ask, and where the sidecar can't name the
    * folder. */
   agent_folder?: AskAgentFolder | null;
-  handoff?: { kind: 'next' | 'sign_off' | 'ended' | 'final' | 'plan'; flow_agent: FlowAgent; report_written: boolean; redo_of?: string | null } | null;
+  handoff?: {
+    kind: 'next' | 'sign_off' | 'ended' | 'final' | 'plan'; flow_agent: FlowAgent; report_written: boolean; redo_of?: string | null;
+    /** The note a Send back sent with the sign-off, which the sidecar keeps on the answered ask. */
+    note?: string | null;
+  } | null;
+  /** The pick the user started the agent with, on a next-agent ask whose
+   * Start recorded a go. Only the answers route sends it. */
+  go_pick?: AnsweredPick | null;
   launch_failure_reason?: AskReopenReason | null;
   plan?: string | null;
   parts?: { label: string; behavior: string; repository_ids: string[]; low_hours: number; high_hours: number; effort?: string | null }[];
@@ -139,6 +146,10 @@ export interface FactoryAsk {
   messages_unchecked?: boolean;
   rule_publication_pending?: boolean;
   answered_at?: string | null;
+  /** Where the answer came from: the Inbox, the agent's own Terminal or chat, or Auto. */
+  answered_in?: 'inbox' | 'tab' | 'auto' | null;
+  /** A typed answer's length. The sidecar keeps the length, never the words. */
+  answer_chars?: number | null;
   undoAvailable?: boolean;
   files?: string[];
   grant: { type: string; tool_name?: string | null; command: string | null; paths: string[]; hosts: string[]; remember: string | null } | null;
@@ -188,6 +199,10 @@ export interface FactoryAsk {
 export type AskProposal = HarnessEffort & {
   part_label?: string;
   flow_agent: FlowAgent;
+  /** The work item's kind of work, which decides with the agent whether its
+   * first start takes a branch and whether it is a first agent; missing on a
+   * proposal for a work item with no kind, and on the coordinator's own. */
+  work_kind?: WorkKind;
   launch_mode: ProposalLaunchMode | null;
   model: string | null;
   ultracode: boolean;
@@ -369,6 +384,7 @@ export function parseAskProposal(value: unknown): AskProposal | null {
   return {
     ...harnessEffort(row.harness, row.effort),
     flow_agent: oneOf(FLOW_AGENTS, row.flow_agent),
+    ...(row.work_kind != null && { work_kind: oneOf(WORK_KINDS, row.work_kind) }),
     launch_mode: row.launch_mode === null ? null : oneOf(PROPOSAL_LAUNCH_MODES, row.launch_mode),
     model: stringOrNull(row.model),
     ultracode: row.ultracode,
@@ -393,7 +409,7 @@ export function agentProposal(ask: FactoryAsk): AgentProposal | null {
   const codex = (proposal.harness === 'codex_engine' || proposal.harness === 'codex_tab') && proposal.launch_mode === null;
   if (!claude && !codex) return null;
   if (ask.handoff) return ask.handoff.kind === 'next' && proposal.start_line.trim() ? { proposal, startable: true } : null;
-  if ((FIRST_AGENTS as readonly FlowAgent[]).includes(proposal.flow_agent)) return { proposal, startable: true };
+  if (proposesFirstAgent(proposal.flow_agent, proposal.work_kind)) return { proposal, startable: true };
   return claude && proposal.proposed_by_session_id ? { proposal, startable: false } : null;
 }
 

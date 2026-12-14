@@ -133,6 +133,15 @@ function conversationFlag(conversation: ClaudeConversation): '--session-id' | '-
   return conversation.kind === 'new' ? '--session-id' : '--resume';
 }
 
+/* The hosted process's actual argv ends its options before the user's start line.
+   A plan-mode process can offer bypass independently of its current mode. */
+export function claudeBypassAvailable(args: readonly string[], effectiveMode: string | null): boolean {
+  const end = args.indexOf('--');
+  const flags = end < 0 ? args : args.slice(0, end);
+  return effectiveMode === 'bypassPermissions' || flags.includes('--allow-dangerously-skip-permissions')
+    || flags.includes('--dangerously-skip-permissions');
+}
+
 function sessionArgs(input: ClaudeSessionArgsInput, files: SessionFilePaths): ClaudeArgsResult {
   if (input.model !== null && !MODEL_ID_PATTERN.test(input.model)) return { ok: false, refused: 'model' };
   if (input.effort !== null && !isOneOf(CLAUDE_EFFORT_LEVELS, input.effort)) return { ok: false, refused: 'effort' };
