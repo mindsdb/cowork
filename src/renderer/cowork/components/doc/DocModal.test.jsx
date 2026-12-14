@@ -215,6 +215,17 @@ describe('DocModal panel rail', () => {
     })));
   });
 
+  it('opens the appearance bar read-only in comment mode', async () => {
+    comments.current = commentsOn();
+    api.fetchDoc.mockResolvedValue({ doc, capabilities: { canEdit: true, themes: true } });
+    await renderModal();
+    fireEvent.click(railButton(/^Comments/));
+    fireEvent.click(screen.getByRole('button', { name: 'Appearance' }));
+    const bar = screen.getByRole('region', { name: 'Doc appearance' });
+    expect(within(bar).getByRole('button', { name: 'Light' })).toBeDisabled();
+    expect(within(bar).getByLabelText('Text color')).toBeDisabled();
+  });
+
   it('switches to Edit and back, and closing the comments leaves edit mode on', async () => {
     comments.current = commentsOn();
     await renderModal();

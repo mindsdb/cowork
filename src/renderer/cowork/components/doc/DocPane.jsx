@@ -8,6 +8,8 @@
 // is looking at — tab, selection — so the next chat message carries it as the
 // doc view context. Cmd+Z and Shift+Cmd+Z are the doc's undo and redo
 // (useDoc), and a deletion offers its undo in a notice.
+// The palette opens the appearance bar (AppearanceBar): the doc's theme draws
+// the page and its tabs (.doc-themed), never the pane's chrome.
 // As a preview (`variant="modal"`) it has the artifact viewer's panel rail on
 // its right edge: Add tab, and Comments, which opens the viewer's comments
 // inbox beside the page. Comments sit on blocks (docComments); the doc beside
@@ -15,8 +17,8 @@
 // Comments opened from the rail start in comment mode (the Comment / Edit
 // switch over the page): the page is read-only to the person, and a click on a
 // block comments on it. The agent's writes still land and show.
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, ChevronDown, FilePlus, FileText, Maximize2, Minimize2, X } from 'lucide-react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ArrowUpRight, ChevronDown, FilePlus, FileText, Maximize2, Minimize2, Palette, X } from 'lucide-react';
 import { Icon } from '../ui/Icon';
 import { Button, Menu, Spinner, Tooltip } from '../ui';
 import { useDocAsk } from './useDocAsk';
@@ -26,6 +28,8 @@ import DocCanvas from './DocCanvas';
 import { elementOf } from './crossEdit';
 import DocHeaderTitle from './DocHeaderTitle';
 import { ShowTabsButton, TabRail, TabStrip, tabElementId, useTabsHidden } from './DocTabs';
+import AppearanceBar from './AppearanceBar';
+import { paintTheme, resolveAutoColours, themedProps } from './docThemeStyle';
 import { docPageTarget } from './docArtifact';
 import { useDoc } from './useDoc';
 import { lockBlocks, lockedBlocks, releaseMissing, releaseWritten, touchesLocked, useLockedBlocks } from './agentLocks';
@@ -171,6 +175,12 @@ export default function DocPane({
   const [unseen, setUnseen] = useState(new Set());
   const [notice, setNotice] = useState(null);
   const [narrow, setNarrow] = useState(false);
+  // The appearance bar: closed whenever a doc opens in this pane.
+  const [appearance, setAppearance] = useState({ artifactId, open: false });
+  const appearanceOpen = appearance.artifactId === artifactId && appearance.open;
+  const toggleAppearance = () => setAppearance({ artifactId, open: !appearanceOpen });
+  // The themed page's element: a colour being dragged is painted on it directly (previewTheme).
+  const themedRef = useRef(null);
   const rootRef = useRef(null);
   const tabsId = useId();
   // The tab rail folds away, as the app's sidebar does; Show tabs, where the
@@ -228,6 +238,7 @@ export default function DocPane({
     return done;
   }, [undo, redo, warn, t]);
   const renameDoc = useCallback((title) => apply([{ op: 'rename_doc', title }]), [apply]);
+  const autoColours = useCallback(() => resolveAutoColours(themedRef.current), []);
   const uploadImage = useCallback(async (file) => {
     try {
       return await uploadDocImage(projectRef, artifactId, file);
@@ -276,6 +287,29 @@ export default function DocPane({
   const named = useCallback(() => setNaming(null), []);
   const shown = version?.doc || doc;
   const shownTab = version ? shown.tabs.find((t) => t.id === activeTab) || shown.tabs[0] : tab;
+  // A version looked at is drawn in its own theme: the one restoring it brings back.
+  const pageTheme = version ? version.doc.theme : doc?.theme;
+  const tabsAt = pageTheme?.tabs || 'left';
+  // The theme React last drew on the page: painting it back leaves the element
+  // as React's next render expects to find it.
+  const pageThemeRef = useRef(pageTheme);
+  useLayoutEffect(() => { pageThemeRef.current = pageTheme; }, [pageTheme]);
+  // A colour being dragged sends `input` per pixel: it is painted on the page's
+  // element, never through state, so the pane and its blocks do not render per
+  // event and typing stays responsive. null paints the doc's own theme back.
+  const previewTheme = useCallback((theme) => paintTheme(themedRef.current, theme || pageThemeRef.current), []);
+  // The doc's theme shows at once (useDoc applies set_theme locally). A native
+  // picker may blur before its last `input` events, so the preview is cleared
+  // again once the op lands or fails. Never rejects: the bar's Save awaits it.
+  const setTheme = useCallback((theme) => {
+    previewTheme(null);
+    return apply([{ op: 'set_theme', theme }])
+      .catch(() => null)
+      .then((res) => {
+        previewTheme(null);
+        return res;
+      });
+  }, [apply, previewTheme]);
 
   // ── The preview's rail and its comments ──
   const preview = variant === 'modal';
@@ -297,6 +331,7 @@ export default function DocPane({
   };
   // Someone who cannot edit has nothing to switch to: the open inbox is comment mode.
   const commenting = inboxOpen && !version && (commentMode || !editable);
+  const themeReadOnly = !editable || !!version || commenting;
   useEffect(() => {
     if (inboxOpen && unreadCount > 0) markRead();
   }, [inboxOpen, unreadCount, markRead]);
@@ -507,7 +542,8 @@ export default function DocPane({
   }, [stepBack]);
   // A field of its own (a tab's name, the "Ask for a change" bar, a comment
   // box) keeps its own undo; a code block's textarea is the doc's text.
-  const ownField = (target) => target instanceof HTMLInputElement
+  // A colour swatch has no undo of its own: Cmd+Z there undoes the theme change.
+  const ownField = (target) => (target instanceof HTMLInputElement && target.type !== 'color')
     || (target instanceof HTMLTextAreaElement && !target.closest('[data-block-id]'));
   const ownUndo = (target) => editable && !version && !commenting && !ownField(target);
   const onKeyDownCapture = (e) => {
@@ -598,6 +634,16 @@ export default function DocPane({
   // the chat beside it may be about something else entirely.
   const live = agentActive;
   const tabbed = (shown?.tabs.length || 0) > 1;
+  // The rail beside the page on the theme's side, or the strip over it: in a
+  // narrow pane and for tabs on top, where folding the tabs away has no meaning.
+  const railSide = tabbed && !narrow && tabsAt !== 'top' ? tabsAt : null;
+  const strip = tabbed && !railSide;
+  const railHidden = !!railSide && tabsHidden;
+  const tabsEditable = editable && !version && !commenting;
+  const rail = railSide && shownTab && (
+    <TabRail tabs={shown.tabs} activeId={shownTab.id} unseen={version ? NO_TABS : unseen} editable={tabsEditable}
+      onSelect={setActiveTab} apply={apply} idBase={tabsId} hidden={tabsHidden} onHide={hideTabs} addable={!preview} side={railSide} />
+  );
   const headerTitle = shown?.title || fallbackTitle || t('doc');
   const offline = writeError?.code === 'offline';
   const statusEl = live
@@ -652,6 +698,14 @@ export default function DocPane({
             ]}
           />
         )}
+        {doc && capabilities?.themes && (
+          <Tooltip content={t('appearance.button')}>
+            <button type="button" className="doc-iconbtn" aria-label={t('appearance.button')}
+              aria-pressed={appearanceOpen} onClick={toggleAppearance}>
+              <Icon of={Palette} size={16} />
+            </button>
+          </Tooltip>
+        )}
         {/* The artifact viewer's ⋯ menu, in every mode. The server sends the
             card to the doc's owner only, and a delete needs it. */}
         {doc && (
@@ -690,6 +744,10 @@ export default function DocPane({
         )}
       </header>
 
+      {appearanceOpen && doc && capabilities?.themes && (
+        <AppearanceBar theme={pageTheme} disabled={themeReadOnly} onApply={setTheme}
+          onPreview={previewTheme} autoColours={autoColours} onError={warn} />
+      )}
       {version && <VersionBanner history={history} />}
       {/* No stale refusals here: the app sends no ifRev, and its server
           rebases every edit onto the doc as it stands. */}
@@ -726,47 +784,48 @@ export default function DocPane({
               <div className="doc-state">{error?.status === 404 ? t('pane.gone') : t('pane.openFailed', { reason: error?.message || '' })}</div>
             )}
             {shown && shownTab && (
-              <div className="doc-body" data-tabs-hidden={(tabbed && !narrow && tabsHidden) || undefined}>
-                {tabbed && !narrow && (
-                  <TabRail tabs={shown.tabs} activeId={shownTab.id} unseen={version ? NO_TABS : unseen} editable={editable && !version && !commenting}
-                    onSelect={setActiveTab} apply={apply} idBase={tabsId} hidden={tabsHidden} onHide={hideTabs} addable={!preview} />
-                )}
-                {tabbed && !narrow && tabsHidden && (
-                  <ShowTabsButton onShow={showTabs} changed={unseen.size > 0 && !version} buttonRef={showTabsRef} />
-                )}
-                <div className="doc-scroll">
-                  {tabbed && narrow && (
-                    <TabStrip tabs={shown.tabs} activeId={shownTab.id} onSelect={setActiveTab} idBase={tabsId}
-                      onAdd={addOnPage} unseen={version ? NO_TABS : unseen} />
+              <div className="doc-themed" ref={themedRef} {...themedProps(pageTheme)}>
+                <div className="doc-body" data-tabs-hidden={railHidden || undefined}
+                  data-tabs-side={railSide === 'right' ? 'right' : undefined}>
+                  {railSide === 'left' && rail}
+                  {railHidden && (
+                    <ShowTabsButton side={railSide} onShow={showTabs} changed={unseen.size > 0 && !version} buttonRef={showTabsRef} />
                   )}
-                  <div {...(tabbed ? { role: 'tabpanel', id: `${tabsId}-panel`, 'aria-labelledby': tabElementId(tabsId, shownTab.id) } : {})}>
-                    <PendingEdits.Provider value={onPendingChange}>
-                      <DocImageLoader.Provider value={loadImage}>
-                      <DocCanvas
-                        key={version ? `${shownTab.id}@${version.entry.rev}` : shownTab.id}
-                        doc={shown}
-                        tab={shownTab}
-                        editable={editable && !version && !commenting}
-                        apply={apply}
-                        flash={version ? NO_FLASH : flash}
-                        changed={changed}
-                        agentLive={live}
-                        locked={version ? NO_BLOCKS : locked}
-                        onAskAgent={version ? undefined : askHere}
-                        onSelectionChange={onSelectionChange}
-                        onAddTab={addOnPage}
-                        nameTitle={naming === shownTab.id}
-                        onNamed={named}
-                        onUploadImage={uploadImage}
-                        onComment={commentsEnabled && !version ? commentOnBlocks : undefined}
-                        commented={commented}
-                        highlighted={highlighted}
-                        commenting={commenting}
-                        onCopyBlocks={copyBlocks}
-                      />
-                      </DocImageLoader.Provider>
-                    </PendingEdits.Provider>
+                  <div className="doc-scroll">
+                    {strip && (
+                      <TabStrip tabs={shown.tabs} activeId={shownTab.id} onSelect={setActiveTab} idBase={tabsId}
+                        onAdd={addOnPage} unseen={version ? NO_TABS : unseen} editable={tabsEditable} apply={apply} />
+                    )}
+                    <div {...(tabbed ? { role: 'tabpanel', id: `${tabsId}-panel`, 'aria-labelledby': tabElementId(tabsId, shownTab.id) } : {})}>
+                      <PendingEdits.Provider value={onPendingChange}>
+                        <DocImageLoader.Provider value={loadImage}>
+                        <DocCanvas
+                          key={version ? `${shownTab.id}@${version.entry.rev}` : shownTab.id}
+                          doc={shown}
+                          tab={shownTab}
+                          editable={editable && !version && !commenting}
+                          apply={apply}
+                          flash={version ? NO_FLASH : flash}
+                          changed={changed}
+                          agentLive={live}
+                          locked={version ? NO_BLOCKS : locked}
+                          onAskAgent={version ? undefined : askHere}
+                          onSelectionChange={onSelectionChange}
+                          onAddTab={addOnPage}
+                          nameTitle={naming === shownTab.id}
+                          onNamed={named}
+                          onUploadImage={uploadImage}
+                          onComment={commentsEnabled && !version ? commentOnBlocks : undefined}
+                          commented={commented}
+                          highlighted={highlighted}
+                          commenting={commenting}
+                          onCopyBlocks={copyBlocks}
+                        />
+                        </DocImageLoader.Provider>
+                      </PendingEdits.Provider>
+                    </div>
                   </div>
+                  {railSide === 'right' && rail}
                 </div>
               </div>
             )}
