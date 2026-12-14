@@ -33,7 +33,9 @@
     "stopHelp": "It writes a note on where it is, then stops.",
     "keepHelp": "The work item stays under In progress until the agent ends.",
     "closeHelp": "Closing withdraws the open asks. The work item moves to Done, and you can reopen it.",
-    "dropHelp": "The work item is dropped. You can undo the drop."
+    "dropHelp": "The work item is dropped. You can undo the drop.",
+    "closeWaits": "Close waits until Cowork reconnects.",
+    "dropWaits": "Drop waits until Cowork reconnects."
   },
   "keys": {
     "title": "Keys",
@@ -419,6 +421,8 @@
     "today": "today",
     "findingsFailed": "Couldn’t load this work item’s findings.",
     "descriptionFailed": "Couldn’t load the description’s history.",
+    "loadError": "Couldn’t load this work item.",
+    "activityFailed": "Couldn’t load this work item’s activity.",
     "detailsSummary": "ID, sources, repositories, parts",
     "standing": {
       "todo": "To-do"
@@ -466,6 +470,7 @@
         "asks": "Asks",
         "agents": "Agents",
         "findings": "Findings",
+        "comments": "Comments",
         "description": "Description"
       },
       "today": "Today",
@@ -474,8 +479,11 @@
       "anAgent": "An agent",
       "started": "{agent} started",
       "finished": "{agent} finished",
+      "stopped": "{agent} stopped",
+      "endedWithoutHandoff": "{agent} ended without a hand-off",
       "wrote": "{agent} wrote {title}",
       "description": "{agent} added a note to the description",
+      "comment": "You sent {agent} {count, plural, one {# note} other {# notes}}",
       "created": "You created the work item",
       "createdBy": "{agent} created the work item",
       "ask": {
@@ -488,6 +496,9 @@
         "sessionClose": "{agent} asks to end",
         "other": "{agent} asks you"
       }
+    },
+    "description": {
+      "addedBy": "{agent}, {time}:"
     }
   },
   "filters": {
@@ -519,5 +530,13 @@
     "clear": "Clear filters",
     "noMatch": "No work items match these filters.",
     "hidden": "{count, plural, one {# work item hidden by filters} other {# work items hidden by filters}}"
+  },
+  "calendar": {
+    "previousMonth": "Previous month",
+    "nextMonth": "Next month",
+    "today": "Today",
+    "tomorrow": "Tomorrow",
+    "nextWeek": "Next week",
+    "noDueDate": "No due date"
   }
 }

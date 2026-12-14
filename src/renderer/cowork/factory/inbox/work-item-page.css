@@ -636,3 +636,32 @@
 .factory-wi-events--full .factory-wi-event__more {
   grid-column: 2 / span 2;
 }
+
+/* A comment in the view: each passage the user sent, quoted, over the
+   user's note, then the agent's reply, as the Library's threads draw them. */
+.factory-wi-comment {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+.factory-wi-comment > blockquote {
+  margin: 0;
+  padding-inline-start: 8px;
+  border-inline-start: 2px solid var(--line-2);
+  color: var(--ink-3);
+}
+.factory-wi-comment > p {
+  margin: 0;
+  color: var(--ink-2);
+}
+.factory-wi-comment__reply {
+  min-width: 0;
+  overflow-x: auto;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.factory-wi-comment__reply > strong {
+  color: var(--ink);
+}

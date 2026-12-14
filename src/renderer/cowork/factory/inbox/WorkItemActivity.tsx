@@ -1,19 +1,23 @@
 /*
  * A work item's Activity: one timeline, newest first, under day headings,
- * of what the window holds today (activityEntries in workItemView.ts). The
- * Activity view shows it whole, with its filter chips, and draws the open
- * asks' cards under the newest open ask. The right panel's Activity card shows
- * its newest entries with "See all".
+ * of the open asks, the agents' launches, Stops and ends, the comments sent
+ * from the work item's pages, its findings and description notes, and its
+ * creation (activityEntries in workItemView.ts). The Activity view shows it
+ * whole, with its filter chips, draws each comment's passages, notes and
+ * reply, and draws the open asks' cards under the newest open ask. The right
+ * panel's Activity card shows its newest entries with "See all".
  */
 import type { ReactNode } from 'react';
-import { Check, CirclePlus, SquareTerminal } from 'lucide-react';
+import { Check, CirclePlus, Power, SquareTerminal } from 'lucide-react';
+import type { TraySendRow } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
 import type { FactoryAsk } from '../asks/types';
 import { Icon } from '../../components/ui/Icon';
 import { agentTitle } from '../agents/agentsLabels';
 import { effortLabel } from '../../code/reasoning';
 import { Chip } from '../parts';
-import { NoteGlyph, PageGlyph } from '../parts/glyphs';
+import { BubbleGlyph, NoteGlyph, PageGlyph, StopGlyph } from '../parts/glyphs';
+import { ThreadReply } from '../library/SendThreads';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { clockTime, dayLabel, duration, type Translate } from './inboxLabels';
 import { harnessModel, type OpenFinding } from './WorkItemAgents';
@@ -23,10 +27,15 @@ import { ACTIVITY_FILTERS, byDay, inFilter, plainLine, type ActivityEntry, type 
 const HOUR = 60 * 60_000;
 
 /* Each entry's mark: an open ask is the amber dot of a state that waits on
-   you, a finish the green check, the rest an icon in the muted ink. */
+   you, a finish the green check, the rest an icon in the muted ink: the
+   terminal for a launch, the stop square for a Stop, the power mark for an
+   end without a hand-off, and the speech bubble for a comment. */
 function EntryMark({ type }: { type: ActivityEntry['type'] }) {
   if (type === 'ask') return <span className="factory-wi-event__dot" />;
-  const icon = { launch: SquareTerminal, finish: Check, finding: PageGlyph, description: NoteGlyph, created: CirclePlus }[type];
+  const icon = {
+    launch: SquareTerminal, finish: Check, stop: StopGlyph, end: Power, comment: BubbleGlyph, finding: PageGlyph,
+    description: NoteGlyph, created: CirclePlus,
+  }[type];
   return <Icon of={icon} size={12} className={type === 'finish' ? 'factory-wi-event__done' : undefined} />;
 }
 
@@ -52,7 +61,7 @@ export function entryTime(t: Translate, at: string, now: number, locale: string)
   return today ? clockTime(at, locale) : dayLabel(at, now, locale);
 }
 
-function agentName(t: Translate, agent: { name: string; flow_agent: string } | undefined, fallback: string | null | undefined): string {
+export function agentName(t: Translate, agent: { name: string; flow_agent: string } | undefined, fallback: string | null | undefined): string {
   return agent ? agentTitle(t, agent) : fallback || t('workItemPage.activity.anAgent');
 }
 
@@ -75,17 +84,53 @@ function withNames(text: string, agent: string, title?: string): ReactNode {
 
 /* The entry's words, with its agent and its page title in the strong ink. */
 function entryText(t: Translate, entry: ActivityEntry): ReactNode {
-  const say = (key: string, agent: string, title?: string) =>
-    withNames(t(key, { agent: AGENT_SLOT, title: TITLE_SLOT }), agent, title);
+  const say = (key: string, agent: string, title?: string, vars?: Record<string, unknown>) =>
+    withNames(t(key, { ...vars, agent: AGENT_SLOT, title: TITLE_SLOT }), agent, title);
   switch (entry.type) {
     case 'ask': return say(ASK_WORDS[entry.ask.kind] ?? 'workItemPage.activity.ask.other', agentName(t, entry.agent, entry.ask.agent_name));
     case 'launch': return say('workItemPage.activity.started', agentTitle(t, entry.agent));
-    case 'finish': return say('workItemPage.activity.finished', agentTitle(t, entry.agent));
+    case 'finish': return say('workItemPage.activity.finished', agentName(t, entry.agent, null));
+    case 'stop': return say('workItemPage.activity.stopped', agentName(t, entry.agent, null));
+    case 'end': return say('workItemPage.activity.endedWithoutHandoff', agentName(t, entry.agent, null));
+    case 'comment': return say('workItemPage.activity.comment', agentName(t, entry.agent, entry.send.agent_name), undefined,
+      { count: entry.send.note_count });
     case 'finding': return say('workItemPage.activity.wrote', agentName(t, entry.agent, entry.page.writer_name), entry.page.title);
     case 'description':
       return say('workItemPage.activity.description', agentName(t, entry.agent, entry.version.actor_name ?? entry.version.actor.name));
     case 'created': return entry.agent ? say('workItemPage.activity.createdBy', agentTitle(t, entry.agent)) : t('workItemPage.activity.created');
   }
+}
+
+/* The text a comment's thread shows for what the user sent: the message the
+   send typed once a note it carried has left the tray, since the passages
+   that are left no longer say everything it sent; else null, and the thread
+   shows each passage with its note. */
+function sentMessage(send: TraySendRow): string | null {
+  return send.sent_notes.length < send.note_count ? send.sent_message : null;
+}
+
+/* Whether a comment has a thread to show under its line. */
+function hasThread(send: TraySendRow): boolean {
+  return send.sent_notes.length > 0 || sentMessage(send) !== null || Boolean(send.reply);
+}
+
+/* A comment's passages, each with the user's note, or the message it typed
+   when some of its notes left the tray, then the reply of the agent, whom
+   `writer` names. */
+function CommentThread({ send, writer }: { send: TraySendRow; writer: string }) {
+  const message = sentMessage(send);
+  return <>
+    {message !== null
+      ? <div className="factory-wi-comment"><ThreadReply text={message} /></div>
+      : send.sent_notes.map(note => <div key={note.note_id} className="factory-wi-comment">
+        <blockquote>{note.anchor.end_quote === null ? note.anchor.quote : `${note.anchor.quote}…${note.anchor.end_quote}`}</blockquote>
+        {note.note && <p>{note.note}</p>}
+      </div>)}
+    {send.reply && <div className="factory-wi-comment__reply">
+      <strong>{writer}</strong>
+      <ThreadReply text={send.reply} />
+    </div>}
+  </>;
 }
 
 export interface ActivityListProps {
@@ -106,7 +151,8 @@ export function ActivityList({ entries, models, onOpenFinding, asks, full = fals
   const firstAsk = entries.find(entry => entry.type === 'ask');
   const row = (entry: ActivityEntry) => {
     const picks = full && entry.type === 'launch'
-      ? launchPicks(harnessModel(agentsT, entry.agent, models), entry.agent.pick?.effort, entry.agent.harness === 'anton') : null;
+      ? launchPicks(harnessModel(agentsT, entry.launched, models), entry.launched.pick?.effort, entry.launched.harness === 'anton') : null;
+    const thread = full && entry.type === 'comment' && hasThread(entry.send);
     const text = entryText(t, entry);
     const time = entryTime(t, entry.at, now, locale);
     /* The card reads the time on the line, after the words; the view puts
@@ -119,8 +165,9 @@ export function ActivityList({ entries, models, onOpenFinding, asks, full = fals
           onClick={event => onOpenFinding(entry.page, event.metaKey || event.ctrlKey)}>{words}</button>
         : <span className="factory-wi-event__text">{words}{picks && <Chip>{picks}</Chip>}</span>}
       {full && <span className="factory-wi-event__time">{time}</span>}
-      {((entry.type === 'description' && entry.added) || (full && entry === firstAsk && asks)) && <div className="factory-wi-event__more">
+      {((entry.type === 'description' && entry.added) || thread || (full && entry === firstAsk && asks)) && <div className="factory-wi-event__more">
         {entry.type === 'description' && entry.added && <q className="factory-wi-event__quote">{plainLine(entry.added)}</q>}
+        {thread && entry.type === 'comment' && <CommentThread send={entry.send} writer={agentName(t, entry.agent, entry.send.agent_name)} />}
         {full && entry === firstAsk && asks}
       </div>}
     </li>;

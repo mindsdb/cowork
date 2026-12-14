@@ -6,11 +6,13 @@
  * which both views show. Overview's main column
  * shows the open asks first, then the agents under a group bar per state,
  * each with the findings it wrote, then Details, folded, with the fields the
- * panel doesn't show. Activity's main column shows the timeline. The right
- * panel holds Description, Properties, Steps, Time and cost, and, on
- * Overview, Activity. P and D open Priority and Due, showing the panel and
- * the Properties card first when either is hidden. Overview stays mounted on
- * Activity, so an answer typed in an ask's card survives the switch.
+ * panel doesn't show. Activity's main column shows the timeline, with the
+ * work item's history (useWorkItemHistory). The right panel holds
+ * Description, with a label over each block an agent added, Properties,
+ * Steps, Time and cost, and, on Overview, Activity. P and D open Priority
+ * and Due, showing the panel and the Properties card first when either is
+ * hidden. Overview stays mounted on Activity, so an answer typed in an ask's
+ * card survives the switch.
  */
 import { useMemo, useState, type ReactNode } from 'react';
 import { Tabs as BaseTabs } from '@base-ui/react/tabs';
@@ -25,20 +27,24 @@ import { Icon } from '../../components/ui/Icon';
 import { copyText } from '../../lib/clipboard';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
 import { usePageAction, useWorkItemActions } from '../keys/workItemActions';
+import { useWorkItemChange } from '../asks/workItemChanges';
 import { WorkItemDescription, type OpenLibraryTab } from '../library/LibraryPage';
 import { PillsRow, StateDot, ViewPill, type DotState } from '../parts';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import type { EntryStanding, InboxAgent, InboxEntry } from './inboxModel';
-import { retainedLabel } from './inboxLabels';
+import { duration, retainedLabel } from './inboxLabels';
 import type { InboxLoad } from './useFactoryInbox';
 import { WorkItemAgents, type OpenAgent, type OpenFinding } from './WorkItemAgents';
-import { ActivityList, ActivityView } from './WorkItemActivity';
+import { ActivityList, ActivityView, agentName } from './WorkItemActivity';
 import { CostCard, PanelCard, StepsCard } from './WorkItemPanel';
 import { WorkItemProperties, type PropertyRequest } from './WorkItemProperties';
 import { WorkItemTitle } from './WorkItemTitle';
+import { useNow } from './useNow';
 import { useDescriptionChanges, useWorkItemPages } from './useWorkItemReads';
+import { useWorkItemHistory } from './useWorkItemHistory';
 import {
-  activityEntries, agentGroups, costSummary, creatorAgent, stepRows, ticketSource, workItemFindings, type ActivityFilter,
+  activityEntries, agentGroups, costSummary, creatorAgent, stepRows, ticketSource, versionAgent, workItemFindings, type ActivityFilter,
+  type BlockLabel, type DescriptionChange,
 } from './workItemView';
 import { SafeCodeExternalLink } from '../../code/SafeCodeExternalLink';
 import './work-item-page.css';
@@ -63,8 +69,9 @@ const STANDING_WORDS: Readonly<Record<EntryStanding, string>> = {
 
 export interface WorkItemPageProps {
   entry: InboxEntry | undefined;
-  /* The Inbox's load, for a page opened before the Inbox has loaded. */
-  load?: Pick<InboxLoad, 'loading' | 'failed' | 'snapshot' | 'fileRead' | 'retry'>;
+  /* The Inbox's load, for a page opened before the Inbox has loaded, and the
+     stream's state the page's history follows. */
+  load?: Pick<InboxLoad, 'loading' | 'failed' | 'snapshot' | 'fileRead' | 'retry'> & Partial<Pick<InboxLoad, 'live' | 'workItemChanges'>>;
   /* Titles of other work items, for Combined from. */
   titleOf: (id: string) => string | undefined;
   projectName?: (id: string) => string | undefined;
@@ -142,14 +149,36 @@ export function WorkItemPage({ entry, load, ...rest }: WorkItemPageProps) {
   const { t } = useTranslation('factoryInbox');
   if (!entry) {
     const failed = load?.failed && !load.snapshot;
-    const title = load?.loading ? t('load.loading') : failed ? t('load.error') : t('page.missing');
+    const title = load?.loading ? t('load.loading') : failed ? t('workItemPage.loadError') : t('page.missing');
     return <div className="w-full">
       <PageHeader title={title} />
       {failed && <div className="px-8"><Alert variant="danger" role="alert"
-        actions={<Button size="sm" variant="subtle" onClick={load.retry}>{t('load.retry')}</Button>}>{t('load.error')}</Alert></div>}
+        actions={<Button size="sm" variant="subtle" onClick={load.retry}>{t('load.retry')}</Button>}>{t('workItemPage.loadError')}</Alert></div>}
     </div>;
   }
   return <LoadedWorkItemPage entry={entry} load={load} {...rest} />;
+}
+
+/* The description card's labels: "Build, 12 min ago:" over each block an
+   agent's version added, by that version's agent and its age, which reads
+   in minutes, hours or days. It keeps the clock here, so the page doesn't
+   render again each time the labels' ages move. */
+function LabeledDescription({ changes, agents, ...props }: Parameters<typeof WorkItemDescription>[0] & {
+  changes: readonly DescriptionChange[]; agents: readonly InboxAgent[];
+}) {
+  const { t } = useTranslation('factoryInbox');
+  const now = useNow();
+  const blockLabels = useMemo(() => {
+    const byId = new Map(agents.map(agent => [agent.session_id, agent]));
+    return changes.flatMap(({ version, blocks }): BlockLabel[] => {
+      const label = t('workItemPage.description.addedBy', {
+        agent: agentName(t, versionAgent(version, byId), version.actor_name ?? version.actor.name),
+        time: t('workItemPage.activity.ago', { time: duration(t, version.created_at, now) }),
+      });
+      return blocks.map(line => ({ line, label }));
+    });
+  }, [changes, agents, t, now]);
+  return <WorkItemDescription {...props} blockLabels={blockLabels} />;
 }
 
 function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onOpenAgent, navigationActive, visible, connected, models, asks,
@@ -174,14 +203,17 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   usePageAction('due', item.id, navigationActive, () => edit('due'));
   const pages = useWorkItemPages(item.project_id, item.id, load?.fileRead);
   const description = useDescriptionChanges(item.notes_page_id, load?.fileRead);
+  const change = useWorkItemChange(load?.workItemChanges, item.id);
+  const history = useWorkItemHistory(item.id, snapshot?.epoch, load?.live ?? false, change);
   const findings = useMemo(() => workItemFindings(entry, pages.value), [entry, pages.value]);
   const groups = useMemo(() => agentGroups(entry, snapshot?.open_asks ?? [], findings), [entry, snapshot?.open_asks, findings]);
   const costs = useMemo(() => snapshot?.session_costs ?? [], [snapshot?.session_costs]);
   const cost = useMemo(() => costSummary(entry.agents, costs), [entry.agents, costs]);
   const working = (agent: InboxAgent) => costs.find(row => row.session_id === agent.session_id)?.working_seconds ?? 0;
   const creator = useMemo(() => creatorAgent(item, snapshot?.sessions ?? []), [item, snapshot?.sessions]);
-  const activity = useMemo(() => activityEntries(entry, findings, description.value, creator),
-    [entry, findings, description.value, creator]);
+  const { events, sends } = history;
+  const activity = useMemo(() => activityEntries(entry, findings, description.value, creator, { events, sends }),
+    [entry, findings, description.value, creator, events, sends]);
   const openAgent = openAgentFrom(onOpenAgent);
   const openFinding: OpenFinding = (page, otherPane) =>
     onOpenPage?.({ id: page.page_id, title: page.title, projectId: page.project_id }, otherPane);
@@ -234,14 +266,15 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
       <BaseTabs.Panel value="activity" className="factory-wi__main select-text">
         {pages.failed && <FailedRead text={t('workItemPage.findingsFailed')} retry={pages.retry} />}
         {description.failed && <FailedRead text={t('workItemPage.descriptionFailed')} retry={description.retry} />}
+        {history.failed && <FailedRead text={t('workItemPage.activityFailed')} retry={history.retry} />}
         <ActivityView entries={activity} filter={filter} onFilter={setFilter} models={models}
           onOpenFinding={openFinding} asks={asks} />
       </BaseTabs.Panel>
     </BaseTabs.Root>
     {panel && <aside className="factory-wi__panel" aria-label={t('workItemPage.panel')}>
       {item.notes_page_id && <PanelCard title={t('workItemPage.cards.description')}>
-        <WorkItemDescription notesPageId={item.notes_page_id} fileRead={load?.fileRead} onOpenPage={onOpenPage}
-          navigationActive={navigationActive} visible={visible} connected={connected} />
+        <LabeledDescription notesPageId={item.notes_page_id} fileRead={load?.fileRead} onOpenPage={onOpenPage}
+          navigationActive={navigationActive} visible={visible} connected={connected} changes={description.value} agents={entry.agents} />
       </PanelCard>}
       <PanelCard title={t('workItemPage.cards.properties')} open={propertiesOpen} onOpenChange={setPropertiesOpen}>
         <WorkItemProperties item={item} projectName={projectName?.(item.project_id)} creator={creator}

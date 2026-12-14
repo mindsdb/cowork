@@ -38,7 +38,8 @@ export function agentTone(agent: Pick<InboxAgent, 'state' | 'group'>): StatusTon
 
 /* "Claude Code · Opus 5.5", or "Anton · Sonnet 5.5" in the composer's names,
    with no effort: the effort has its own chip. */
-export function harnessModel(agentsT: Translate, agent: InboxAgent, models: readonly ModelPickerSource[] | undefined): string | null {
+export function harnessModel(agentsT: Translate, agent: Pick<InboxAgent, 'harness' | 'pick'>, models: readonly ModelPickerSource[] | undefined):
+  string | null {
   const model = agent.pick?.model;
   if (agent.harness === 'anton') return [ANTON_NAME, model ? catalogModelName(model, models) : null].filter(Boolean).join(' · ');
   return [agent.harness ? harnessLabel(agentsT, agent.harness) : null, model ? modelName(model) : null].filter(Boolean).join(' · ') || null;

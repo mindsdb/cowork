@@ -895,6 +895,9 @@ describe('the side bar', () => {
     await userEvent.click(await sidebar.findByRole('button', { name: /A asks/ }));
     await act(async () => { Stream.instances[0].onerror?.(); });
     expect(await sidebar.findByText(/^Reconnecting… showing the Inbox as of /)).toBeVisible();
+    /* The page takes the Work items list's words, which say what waits. */
+    const page = within(screen.getByRole('article', { name: 'A asks' }));
+    expect(page.getByText(/^Reconnecting… showing the list as of .+\. Answers wait until Cowork reconnects\.$/)).toBeVisible();
     expect(sidebar.getByRole('list', { name: 'Needs you' }).parentElement).toHaveClass('opacity-[.55]');
     expect(sidebar.getByText('Reconnecting to Cowork…')).toBeVisible();
     await waitFor(() => expect(Stream.instances[1]).toBeDefined(), { timeout: 2_000 });
@@ -1288,7 +1291,7 @@ describe('Work items and the work item page', () => {
     const page = await openFirstItem();
     expect(await page.findByRole('button', { name: 'Allow once' })).toBeEnabled();
     act(() => Stream.instances[0].onerror?.());
-    expect(page.getByText(/^Reconnecting… showing the Inbox/)).toBeVisible();
+    expect(page.getByText(/^Reconnecting… showing the list as .+ Answers wait until Cowork reconnects\.$/)).toBeVisible();
     expect(page.getByRole('button', { name: 'Allow once' })).toBeDisabled();
   });
 
@@ -1532,6 +1535,8 @@ it("says the Inbox is loading, or failed with Retry, for a page opened before th
   expect(screen.getByRole('heading', { name: 'Loading the Inbox…' })).toBeVisible();
   rerender(<WorkItemPage entry={undefined} load={{ loading: false, failed: true, snapshot: null, retry }}
     titleOf={() => undefined} models={undefined} />);
+  expect(screen.getByRole('heading', { name: 'Couldn’t load this work item.' })).toBeVisible();
+  expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load this work item.');
   await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
   expect(retry).toHaveBeenCalledOnce();
   rerender(<WorkItemPage entry={undefined} load={{ loading: false, failed: false, snapshot: snapshot(), retry }}

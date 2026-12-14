@@ -90,8 +90,8 @@ function noteOf(value: unknown): TrayNote {
   };
 }
 
-/* One note of a queued send, which the sidecar lists only while the send is
-   `queued`. */
+/* One note of a send: a queued send's note, which the sidecar lists only
+   while the send is `queued`, or a note any send carried. */
 function sendNoteOf(value: unknown): TraySendRowNote {
   const row = record(value);
   return {
@@ -113,7 +113,7 @@ function sentPassage(value: unknown, pageId: string): TraySentPassage {
 
 function sendOf(value: unknown): TraySendRow {
   const row = record(value);
-  if (typeof row.closed !== 'boolean' || !Array.isArray(row.notes)
+  if (typeof row.closed !== 'boolean' || !Array.isArray(row.notes) || !Array.isArray(row.sent_notes)
     || (row.passages !== undefined && !Array.isArray(row.passages))) throw new MalformedBody();
   const pageId = text(row.page_id);
   return {
@@ -135,6 +135,9 @@ function sendOf(value: unknown): TraySendRow {
     answered_version: nullOr(count, row.answered_version),
     closed: row.closed,
     notes: row.notes.map(sendNoteOf),
+    work_item_id: nullOr(text, row.work_item_id),
+    sent_notes: row.sent_notes.map(sendNoteOf),
+    sent_message: nullOr(text, row.sent_message),
   };
 }
 
@@ -166,16 +169,27 @@ export async function listTrayNotes(pageId: string, signal: AbortSignal): Promis
   };
 }
 
-/* Every send the Sent tab lists from the page: the open ones, the Resolved
-   ones and the ones the user took back with Back to tray. The sidecar lists
-   only the sends that may still change unless `open` is false. A row the
-   contract doesn't allow throws, as in listTrayNotes. */
-export async function listTraySends(pageId: string, signal: AbortSignal): Promise<TraySendRow[]> {
-  const response = await authFetch(pageQuery(FACTORY_TRAY_SENDS_PATH, { page_id: pageId, open: 'false' }), { signal: within(signal) });
+/* The sends route's rows for one page or one work item, open or closed.
+   The sidecar lists only the sends that may still change unless `open` is
+   false. A row the contract doesn't allow throws, as in listTrayNotes. */
+async function listSends(query: { page_id: string } | { work_item_id: string }, signal: AbortSignal): Promise<TraySendRow[]> {
+  const response = await authFetch(pageQuery(FACTORY_TRAY_SENDS_PATH, { ...query, open: 'false' }), { signal: within(signal) });
   if (!response.ok) throw new LibraryHttpError(response.status);
   const body = record(await response.json());
   if (!Array.isArray(body.sends)) throw new Error('Invalid tray sends');
-  return body.sends.map(sendOf).filter(send => send.page_id === pageId);
+  return body.sends.map(sendOf);
+}
+
+/* Every send the Sent tab lists from the page: the open ones, the Resolved
+   ones and the ones the user took back with Back to tray. */
+export async function listTraySends(pageId: string, signal: AbortSignal): Promise<TraySendRow[]> {
+  return (await listSends({ page_id: pageId }, signal)).filter(send => send.page_id === pageId);
+}
+
+/* Every send made from a page on the work item, open or closed, for its
+   Activity's comments. */
+export async function listWorkItemSends(workItemId: string, signal: AbortSignal): Promise<TraySendRow[]> {
+  return (await listSends({ work_item_id: workItemId }, signal)).filter(send => send.work_item_id === workItemId);
 }
 
 export async function createTrayNote(body: TrayNoteCreate, signal: AbortSignal): Promise<TrayNote> {

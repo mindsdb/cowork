@@ -15,7 +15,7 @@ const hasLocalChanges = (check: CloseCheck) => Boolean(check.uncommitted_files.l
 /* Mounted once per account and snapshot epoch. Losing the store cancels dialogs,
    pending fetches, Undo callbacks, and stop dispatches belonging to that store. */
 type LifecycleInbox = Pick<FactoryInbox, 'latest' | 'applyUpdates'> & {
-  load: Pick<FactoryInbox['load'], 'retry' | 'stale' | 'failed'>;
+  load: Pick<FactoryInbox['load'], 'retry' | 'stale' | 'failed' | 'live'>;
 };
 export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
   inbox: LifecycleInbox; showPending: boolean; storeKey: string;
@@ -214,7 +214,9 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
 
   const commands = useRef<LifecycleActions | null>(null);
   useLayoutEffect(() => {
-    const allowed = (ids: readonly string[], action: CloseAction) => !dialog && ids.length > 0 &&
+    /* Close and Drop wait for the live stream, as an answer does, so the
+       checks read a store the window follows. */
+    const allowed = (ids: readonly string[], action: CloseAction) => !dialog && inbox.load.live && ids.length > 0 &&
       ids.every(id => {
         const entry = inbox.latest.find(({ item }) => item.id === id);
         return entry && canMoveWorkItem(entry.item, action);
@@ -243,19 +245,21 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
     const keyOf = ({ item }: typeof pending[number]) => pendingKey(item.id, { reason: item.pending_close!, changed_seq: item.changed_seq });
     const active = new Set(pending.map(keyOf));
     for (const seen of presented.current) if (!active.has(seen)) presented.current.delete(seen);
-    if (dialog || busy || inFlight.current || inbox.load.stale || inbox.load.failed) return;
+    /* A replay can commit, so it waits for the live stream too. */
+    if (dialog || busy || inFlight.current || inbox.load.stale || inbox.load.failed || !inbox.load.live) return;
     const outstanding = journal.next(id => delayed.current.has(id));
     if (outstanding) { replay(outstanding); return; }
     const next = showPending && pending.find(row => !presented.current.has(keyOf(row)) && !delayed.current.has(keyOf(row)));
     if (next) commands.current?.inspect(next.item.id);
-  }, [journal, inbox.latest, inbox.load.stale, inbox.load.failed, showPending, dialog, busy, wake]);
+  }, [journal, inbox.latest, inbox.load.stale, inbox.load.failed, inbox.load.live, showPending, dialog, busy, wake]);
 
   if (!dialog) return null;
-  return <WorkItemCloseDialog state={dialog} busy={busy} titleOf={titleOf}
+  return <WorkItemCloseDialog state={dialog} busy={busy} live={inbox.load.live} titleOf={titleOf}
     cancel={() => { if (!inFlight.current) setDialog(null); }}
     choose={(id, choice) => setDialog({ ...dialog, choices: { ...dialog.choices, [id]: choice } })}
     proceed={() => {
-      if (inFlight.current) return;
+      /* Each of Proceed's requests can commit the Close or Drop. */
+      if (inFlight.current || !inbox.load.live) return;
       if (dialog.check.unavailable.length) update({ ...dialog.operation, confirmation_token: null, stops: [] }, dialog);
       else if (!dialog.changes && hasLocalChanges(dialog.check)) setDialog({ ...dialog, changes: true });
       else if (dialog.check.confirmation_token) update({ ...dialog.operation,

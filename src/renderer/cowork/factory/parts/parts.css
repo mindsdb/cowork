@@ -1,6 +1,6 @@
 /* Factory's shared parts: the view pill and its row, the chips, the effort
-   meter, the times, the state dots, the group bar, the dense row, and the
-   filter button, bar and menu. Every color is a Cowork theme token, or one
+   meter, the times, the state dots, the group bar, the dense row, the
+   filter button, bar and menu, and the Due calendar. Every color is a Cowork theme token, or one
    of the four Factory part tokens below, so a theme change reaches every
    part. */
 
@@ -671,3 +671,66 @@ body[data-skin="normal"][data-theme="dark"] .factory-filter-popup {
   color: var(--ink-3);
   font-size: 12px;
 }
+
+/* The Due calendar: the month's name between Previous and Next, a grid of
+   28px days, and the shortcuts under a rule. Today's number takes the
+   accent, and the selected day is filled with it. */
+.factory-calendar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: max-content;
+  padding: 8px;
+  color: var(--ink);
+  font-size: 12.5px;
+}
+.factory-calendar__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.factory-calendar__title { font-weight: 500; }
+.factory-calendar__month,
+.factory-calendar__day,
+.factory-calendar__shortcut {
+  margin: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.factory-calendar__month {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  color: var(--ink-2);
+}
+.factory-calendar__grid { display: flex; flex-direction: column; }
+.factory-calendar__week { display: grid; grid-template-columns: repeat(7, 28px); }
+.factory-calendar__weekday {
+  height: 24px;
+  color: var(--ink-3);
+  line-height: 24px;
+  text-align: center;
+}
+.factory-calendar__day { width: 28px; height: 28px; }
+.factory-calendar__day[aria-current="date"] { color: var(--accent); font-weight: 600; }
+.factory-calendar :is(.factory-calendar__month, .factory-calendar__day, .factory-calendar__shortcut):hover { background: var(--surface-3); }
+.factory-calendar [aria-selected="true"] > .factory-calendar__day { background: var(--accent); color: var(--bg); }
+.factory-calendar :is(.factory-calendar__month, .factory-calendar__day, .factory-calendar__shortcut):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.factory-calendar__shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.factory-calendar__shortcut { padding: 4px 8px; color: var(--ink-2); }

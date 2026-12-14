@@ -33,7 +33,7 @@ import {
 import { CalendarGlyph } from '../parts/glyphs';
 import { WORK_ITEMS_TABS, type EntryStanding, type InboxEntry, type InboxWorkItem, type WorkItemsTab } from './inboxModel';
 import { calendarDate, dayLabel, dueDayLabel, duration, priorityLabel, retainedLabel, type Translate } from './inboxLabels';
-import { staleLine, type StaleKeys } from './InboxLoadState';
+import { LIST_STALE, staleLine } from './InboxLoadState';
 import { StaleBar } from '../StaleBar';
 import { ProgressLine, showsProgress } from './ProgressLine';
 import { useNow } from './useNow';
@@ -44,9 +44,6 @@ import {
   FILTER_PROPERTIES, clearChips, pillCounts, removeChip, setFlagChip, toggleChipValue, valueCounts, workItemsList,
   type ChipValue, type DueWindow, type FilterProperty, type StepValue,
 } from './workItemFilters';
-
-/* The list's own stale words, as W-Conn writes them. */
-const LIST_STALE: StaleKeys = { asOf: 'load.listStaleAsOf', lastLoaded: 'load.listStale' };
 
 const TAB_KEYS: Record<WorkItemsTab, string> = {
   open: 'tabs.open', done: 'tabs.done', dropped: 'tabs.dropped', all: 'tabs.all',

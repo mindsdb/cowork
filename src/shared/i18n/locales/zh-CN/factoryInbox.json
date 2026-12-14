@@ -33,7 +33,9 @@
     "stopHelp": "智能体会先写一条进度备注，然后停止运行。",
     "keepHelp": "在智能体结束之前，工作项将保留在“进行中”。",
     "closeHelp": "关闭后，待处理的请求将被撤回。工作项将移至“已完成”，之后可以重新打开。",
-    "dropHelp": "工作项将被放弃。你可以撤销此操作。"
+    "dropHelp": "工作项将被放弃。你可以撤销此操作。",
+    "closeWaits": "Cowork 重新连接后才能关闭。",
+    "dropWaits": "Cowork 重新连接后才能放弃。"
   },
   "keys": {
     "title": "键盘快捷键",
@@ -419,6 +421,8 @@
     "today": "今天",
     "findingsFailed": "无法加载此工作项的发现。",
     "descriptionFailed": "无法加载描述的历史记录。",
+    "loadError": "无法加载此工作项。",
+    "activityFailed": "无法加载此工作项的动态。",
     "detailsSummary": "ID、来源、仓库、部分",
     "standing": {
       "todo": "待办"
@@ -466,6 +470,7 @@
         "asks": "请求",
         "agents": "智能体",
         "findings": "发现",
+        "comments": "评论",
         "description": "描述"
       },
       "today": "今天",
@@ -474,8 +479,11 @@
       "anAgent": "某个智能体",
       "started": "{agent} 已开始",
       "finished": "{agent} 已完成",
+      "stopped": "{agent} 已停止",
+      "endedWithoutHandoff": "{agent} 已结束，未进行交接",
       "wrote": "{agent} 写了 {title}",
       "description": "{agent} 为描述添加了备注",
+      "comment": "你向 {agent} 发送了 {count, plural, other {# 条笔记}}",
       "created": "你创建了此工作项",
       "createdBy": "{agent} 创建了此工作项",
       "ask": {
@@ -488,6 +496,9 @@
         "sessionClose": "{agent} 请求结束",
         "other": "{agent} 向你询问"
       }
+    },
+    "description": {
+      "addedBy": "{agent}，{time}："
     }
   },
   "filters": {
@@ -519,5 +530,13 @@
     "clear": "清除筛选",
     "noMatch": "没有符合这些筛选条件的工作项。",
     "hidden": "{count, plural, other {# 个工作项被筛选隐藏}}"
+  },
+  "calendar": {
+    "previousMonth": "上个月",
+    "nextMonth": "下个月",
+    "today": "今天",
+    "tomorrow": "明天",
+    "nextWeek": "下周",
+    "noDueDate": "无截止日期"
   }
 }

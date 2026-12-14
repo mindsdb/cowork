@@ -7,6 +7,7 @@ import { type FactoryAsk, type FactoryAskSnapshot } from './types';
 import { AskAnswerRefused, postFactoryAnswer, useFactoryAsks } from './useFactoryAsks';
 import { FactoryAskCards } from './FactoryAskCards';
 import type { ShownChecks } from '../start/useHostedPreflight';
+import { agent, snapshot as inboxSnapshot, workItemUuid } from '../inbox/inboxFixtures';
 
 const hostedLaunch = vi.hoisted(() => vi.fn());
 vi.mock('../../../platform/host', async importActual => ({
@@ -434,6 +435,72 @@ it("tells a view of no tray send's change, and the Inbox reads nothing for it", 
   expect(vi.mocked(authFetch).mock.calls.length).toBe(reads);
   act(() => stream.frame('mail.sent', {}, 14));
   expect(moved).toHaveBeenCalledOnce();
+});
+
+describe("the stream's state a work item's page follows", () => {
+  it('is live only while the stream is open and read since it opened, and names the store epoch', async () => {
+    vi.mocked(authFetch).mockImplementation(async () => json(snapshot([open])));
+    const view = renderHook(() => useFactoryAsks('one'));
+    await waitFor(() => expect(view.result.current.snapshot).not.toBeNull());
+    expect(view.result.current).toMatchObject({ live: false, epoch: 7 });
+    await openStream();
+    await waitFor(() => expect(view.result.current.live).toBe(true));
+    vi.useFakeTimers();
+    await act(async () => { Stream.instances[0].onerror?.(); });
+    expect(view.result.current.live).toBe(false);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    vi.useRealTimers();
+    expect(view.result.current.live).toBe(false);
+    await openStream(1);
+    await waitFor(() => expect(view.result.current.live).toBe(true));
+  });
+
+  it("counts each frame that names a work item, by its own ID or its session's, a tray send's too, but no model request", async () => {
+    const item = workItemUuid(1);
+    vi.mocked(authFetch).mockImplementation(async () => json(inboxSnapshot({ epoch: 7, as_of_seq: 12, sessions: [agent('s9', item)] })));
+    const view = renderHook(() => useFactoryAsks('one'));
+    await openStream();
+    await waitFor(() => expect(view.result.current.live).toBe(true));
+    const changes = view.result.current.workItemChanges;
+    const heard = vi.fn();
+    changes.subscribe(heard);
+    const stream = Stream.instances[0];
+    act(() => {
+      stream.frame('stopped', {}, 13, { work_item_id: item });
+      stream.frame('turn.started', {}, 14, { session_id: 's9' });
+      stream.frame('tray_send.changed', { send_id: 'snd_1', page_id: 'pg_1' }, 15, { work_item_id: item, session_id: 's9' });
+      stream.frame('usage.request', {}, 16, { work_item_id: item });
+      stream.frame('mail.sent', {}, 17, { session_id: 'another' });
+      stream.frame('stopped', {}, 15, { work_item_id: item });
+    });
+    expect(changes.of(item)).toEqual({ events: 3, sends: 1, chat: 1 });
+    expect(changes.of(workItemUuid(2))).toEqual({ events: 0, sends: 0, chat: 0 });
+    expect(heard).toHaveBeenCalledTimes(3);
+    expect(view.result.current.workItemChanges).toBe(changes);
+  });
+
+  /* A launch's own frames name its work item; a later frame of the session
+     may name none before the next snapshot lists the session. */
+  it("counts a frame of a session that joined a work item after the last snapshot, by the frame that named both", async () => {
+    const item = workItemUuid(1);
+    const other = workItemUuid(2);
+    vi.mocked(authFetch).mockImplementation(async () => json(inboxSnapshot({ epoch: 7, as_of_seq: 12, sessions: [agent('s9', item)] })));
+    const view = renderHook(() => useFactoryAsks('one'));
+    await openStream();
+    await waitFor(() => expect(view.result.current.live).toBe(true));
+    const changes = view.result.current.workItemChanges;
+    const stream = Stream.instances[0];
+    act(() => {
+      stream.frame('stopped', {}, 13, { session_id: 'new' });
+      stream.frame('session.launching', {}, 14, { session_id: 'new', work_item_id: other });
+      stream.frame('stopped', {}, 15, { session_id: 'new' });
+      /* The snapshot's own session keeps its work item. */
+      stream.frame('mail.sent', {}, 16, { session_id: 's9', work_item_id: other });
+      stream.frame('stopped', {}, 17, { session_id: 's9' });
+    });
+    expect(changes.of(other)).toEqual({ events: 3, sends: 0, chat: 0 });
+    expect(changes.of(item)).toEqual({ events: 1, sends: 0, chat: 0 });
+  });
 });
 
 it("reads a refused answer's status and detail", async () => {

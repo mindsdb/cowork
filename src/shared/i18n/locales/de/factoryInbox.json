@@ -33,7 +33,9 @@
     "stopHelp": "Der Agent hält seinen Stand in einer Notiz fest und stoppt dann.",
     "keepHelp": "Das Arbeitselement bleibt unter „In Bearbeitung“, bis der Agent endet.",
     "closeHelp": "Beim Schließen werden die offenen Anfragen zurückgezogen. Das Arbeitselement wird als erledigt markiert und kann wieder geöffnet werden.",
-    "dropHelp": "Das Arbeitselement wird verworfen. Sie können das Verwerfen rückgängig machen."
+    "dropHelp": "Das Arbeitselement wird verworfen. Sie können das Verwerfen rückgängig machen.",
+    "closeWaits": "Schließen ist möglich, sobald Cowork wieder verbunden ist.",
+    "dropWaits": "Verwerfen ist möglich, sobald Cowork wieder verbunden ist."
   },
   "keys": {
     "title": "Tastenkürzel",
@@ -419,6 +421,8 @@
     "today": "heute",
     "findingsFailed": "Die Ergebnisse dieses Arbeitselements konnten nicht geladen werden.",
     "descriptionFailed": "Der Verlauf der Beschreibung konnte nicht geladen werden.",
+    "loadError": "Dieses Arbeitselement konnte nicht geladen werden.",
+    "activityFailed": "Die Aktivität dieses Arbeitselements konnte nicht geladen werden.",
     "detailsSummary": "ID, Quellen, Repositorys, Teile",
     "standing": {
       "todo": "To-do"
@@ -466,6 +470,7 @@
         "asks": "Fragen",
         "agents": "Agenten",
         "findings": "Ergebnisse",
+        "comments": "Kommentare",
         "description": "Beschreibung"
       },
       "today": "Heute",
@@ -474,8 +479,11 @@
       "anAgent": "Ein Agent",
       "started": "{agent} hat begonnen",
       "finished": "{agent} ist fertig",
+      "stopped": "{agent} wurde gestoppt",
+      "endedWithoutHandoff": "{agent} wurde ohne Übergabe beendet",
       "wrote": "{agent} hat {title} geschrieben",
       "description": "{agent} hat der Beschreibung eine Notiz hinzugefügt",
+      "comment": "Sie haben {agent} {count, plural, one {# Notiz} other {# Notizen}} gesendet",
       "created": "Sie haben das Arbeitselement erstellt",
       "createdBy": "{agent} hat das Arbeitselement erstellt",
       "ask": {
@@ -488,6 +496,9 @@
         "sessionClose": "{agent} bittet darum, zu enden",
         "other": "{agent} fragt Sie"
       }
+    },
+    "description": {
+      "addedBy": "{agent}, {time}:"
     }
   },
   "filters": {
@@ -519,5 +530,13 @@
     "clear": "Filter löschen",
     "noMatch": "Keine Arbeitselemente passen zu diesen Filtern.",
     "hidden": "{count, plural, one {# Arbeitselement durch Filter ausgeblendet} other {# Arbeitselemente durch Filter ausgeblendet}}"
+  },
+  "calendar": {
+    "previousMonth": "Vorheriger Monat",
+    "nextMonth": "Nächster Monat",
+    "today": "Heute",
+    "tomorrow": "Morgen",
+    "nextWeek": "Nächste Woche",
+    "noDueDate": "Kein Fälligkeitsdatum"
   }
 }

@@ -24,7 +24,7 @@ import { RestoreCard } from './RestoreCard';
 import { WorkItemPage, type WorkItemPageProps } from './WorkItemPage';
 import { WorkItemsList } from './WorkItemsList';
 import type { FactoryInbox } from './useFactoryInbox';
-import { InboxLoadLine } from './InboxLoadState';
+import { InboxLoadLine, LIST_STALE } from './InboxLoadState';
 import { askWorkItemId, inWorkItemsTab, isOpenSlotChange, terminalPrompts } from './inboxModel';
 import { useNow } from './useNow';
 import { matchesChips, showsProjectQuestions } from './workItemFilters';
@@ -127,7 +127,7 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
         : prompts.length + closeRequests.length > 0 && <FactoryAskCards layout="rows" asks={[...prompts, ...closeRequests]} onAnswer={answer}
             agentName={agentName} agentRow={agentRow} onOpenAgent={openFactoryAgentPage} onOpenTerminal={openFactoryAgentTerminal}
             onOpenPage={onOpenPage} />}
-      notice={load.stale && <InboxLoadLine load={load} hasEntries />}>
+      notice={load.stale && <InboxLoadLine load={load} hasEntries staleKeys={LIST_STALE} />}>
       {entry && entry.ruleCount > 0 && <button type="button" className="factory-rule-count"
         onClick={() => rulesRef.current?.querySelector<HTMLElement>('article')?.focus()}>{t('rules.count', { count: entry.ruleCount })}</button>}
       <div ref={rulesRef} className="grid gap-3 empty:hidden">

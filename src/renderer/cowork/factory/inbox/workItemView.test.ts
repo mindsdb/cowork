@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import type { TraySendRow, TraySendRowNote, WorkItemEvent } from '../../../../shared/factory-contract';
 import type { PageSummary, PageVersion } from '../library/pages';
 import { agent, ask, minutesAgo, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxAgent, type InboxEntry, type SessionCost } from './inboxModel';
 import {
-  activityEntries, agentGroups, agentStep, costSummary, creatorAgent, firstAddedLine, inFilter, plainLine, stepRows, ticketSource, wholeCents,
-  wholeShares, workItemFindings,
+  ACTIVITY_FILTERS, activityEntries, addedBlocks, agentGroups, agentStep, costSummary, creatorAgent, inFilter, labelBlocks, plainLine, stepRows,
+  ticketSource, versionAgent, wholeCents, wholeShares, workItemFindings, type ActivityEntry,
 } from './workItemView';
 
 const ID = workItemUuid(12);
@@ -139,20 +140,108 @@ describe('the Activity timeline', () => {
 
   it('lists asks, launches, a finish, findings, agent description notes and the creation, newest first', () => {
     const entries = activityEntries(entryOf(), [page('c', 'build', 5)],
-      [{ version: version(2, { kind: 'session', id: 'build' }, 12), added: 'The API client already has a timeout.' }]);
+      [{ version: version(2, { kind: 'session', id: 'build' }, 12), blocks: ['The API client already has a timeout.'] }]);
     expect(entries.map(row => row.key)).toEqual([
       'ask:plan', 'finding:c', 'launch:anton', 'description:2', 'finish:start', 'launch:build', 'launch:start', 'created',
     ]);
   });
 
   it('shows only its kind of entry under each filter, and every entry under All', () => {
-    const entries = activityEntries(entryOf(), [page('c', 'build', 5)], [{ version: version(2, { kind: 'session', id: 'build' }, 12), added: null }]);
+    const entries = activityEntries(entryOf(), [page('c', 'build', 5)], [{ version: version(2, { kind: 'session', id: 'build' }, 12), blocks: [] }],
+      undefined, { events: [launching(1, 'gone', 70, 'Review'), stopped(2, 'gone', 60), ended(3, 'gone', 59)], sends: [send('s1', 'build', 4)] });
     const kinds = (filter: Parameters<typeof inFilter>[1]) => entries.filter(row => inFilter(row, filter)).map(row => row.type);
+    expect(ACTIVITY_FILTERS).toEqual(['all', 'asks', 'agents', 'findings', 'comments', 'description']);
     expect(kinds('asks')).toEqual(['ask']);
-    expect(kinds('agents')).toEqual(['launch', 'finish', 'launch', 'launch']);
+    expect(kinds('agents')).toEqual(['launch', 'finish', 'launch', 'finish', 'stop', 'launch', 'launch']);
     expect(kinds('findings')).toEqual(['finding']);
+    expect(kinds('comments')).toEqual(['comment']);
     expect(kinds('description')).toEqual(['description']);
     expect(kinds('all')).toHaveLength(entries.length);
+  });
+
+  it("adds each launch, Stop and end from the work item's events, with the end's agent ended without a hand-off", () => {
+    const events = [
+      launching(1, 'review', 70, 'Review', { model: 'gpt-5.5', effort: 'high' }, 'codex_engine'),
+      stopped(2, 'review', 65),
+      ended(3, 'review', 64),
+      endedHandoff(4, 'review', 64),
+      launching(5, 'review', 50, 'Review'),
+      ended(6, 'review', 45),
+    ];
+    const entries = activityEntries(entryOf([], []), [], [], undefined, { events, sends: [] });
+    expect(entries.map(row => [row.type, row.key, 'agent' in row ? row.agent?.name : null])).toEqual([
+      ['finish', 'end:6', 'Review'], ['launch', 'launch:5', 'Review'], ['end', 'end:3', 'Review'], ['stop', 'stop:2', 'Review'],
+      ['launch', 'launch:1', 'Review'], ['created', 'created', undefined],
+    ]);
+    const first = entries.find(row => row.key === 'launch:1') as Extract<ActivityEntry, { type: 'launch' }>;
+    expect(first.launched).toEqual({ harness: 'codex_engine', pick: { model: 'gpt-5.5', effort: 'high' } });
+  });
+
+  it("counts one end per launch, and none for a conversation /clear, /resume or a fork starts again", () => {
+    const events = [
+      launching(1, 'build', 30, 'Build'), ended(2, 'build', 29, 'clear'), ended(3, 'build', 28, 'resume'), ended(4, 'build', 27, 'fork'),
+      ended(5, 'build', 20), ended(6, 'build', 20, 'launcher_exit'), endedHandoff(7, 'build', 20),
+    ];
+    const entries = activityEntries(entryOf([], []), [], [], undefined, { events, sends: [] });
+    expect(entries.filter(row => row.type !== 'created').map(row => [row.type, row.key])).toEqual([['end', 'end:5'], ['launch', 'launch:1']]);
+  });
+
+  /* The launcher ends a launch that failed before its agent ran with a
+     LaunchFailedReason, which cowork-server's agent_ended skips and
+     session_state files as failed. */
+  it('counts no finish for a launch that failed to start, and still counts a launcher end of an agent that ran', () => {
+    const failed = { ...ended(2, 'build', 29, 'spawn_failed'), source: 'launcher' };
+    const events = [launching(1, 'build', 30, 'Build'), failed, launching(3, 'build', 20, 'Build'), ended(4, 'build', 10, 'launcher_exit')];
+    const entries = activityEntries(entryOf([], []), [], [], undefined, { events, sends: [] });
+    expect(entries.filter(row => row.type !== 'created').map(row => [row.type, row.key])).toEqual([
+      ['finish', 'end:4'], ['launch', 'launch:3'], ['launch', 'launch:1'],
+    ]);
+    const failedAgent = agent('failed', ID, { name: 'Build', flow_agent: 'build', group: 'ended', state: 'failed',
+      launched_at: minutesAgo(30), state_since: minutesAgo(29) });
+    const fromSnapshot = activityEntries(entryOf([failedAgent], []), [], [], undefined,
+      { events: [launching(1, 'failed', 30, 'Build'), { ...ended(2, 'failed', 29, 'worktree_failed'), source: 'launcher' }], sends: [] });
+    expect(fromSnapshot.map(row => row.key)).toEqual(['launch:1', 'created']);
+  });
+
+  /* ENG-5416's History lists the answered asks; Activity shows an ask only
+     while it is open. */
+  it("adds no entry for an answered ask's own events, a next agent's or a sign-off's", () => {
+    const opened = (seq: number, kind: string, handoff: string) =>
+      event(seq, 'ask.opened', 'build', 20, { kind, ask_id: 'ask-' + seq, handoff: { kind: handoff, session_id: 'build' } });
+    const events = [
+      launching(1, 'build', 30, 'Build'),
+      opened(2, 'sign_off', 'sign_off'), event(3, 'ask.answered', 'build', 19, { ask_id: 'ask-2', decision: 'sign_off' }),
+      opened(4, 'next_agent', 'next'), event(5, 'ask.answered', 'build', 18, { ask_id: 'ask-4', decision: 'start' }),
+    ];
+    const entries = activityEntries(entryOf([], []), [], [], undefined, { events, sends: [] });
+    expect(entries.map(row => row.key)).toEqual(['launch:1', 'created']);
+  });
+
+  it("names a description version's agent by its flow agent when the snapshot no longer lists it, else by its launch name", () => {
+    const gone = { ...version(2, { kind: 'session', id: 'gone' }, 12), actor_name: 'review-3f9a', actor_flow_agent: 'review' as const };
+    const agents = new Map([[build.session_id, build]]);
+    expect(versionAgent(gone, agents)).toEqual({ name: 'review-3f9a', flow_agent: 'review' });
+    expect(versionAgent(version(3, { kind: 'session', id: 'build' }, 5), agents)).toBe(build);
+    expect(versionAgent({ ...version(4, { kind: 'session', id: 'gone' }, 5), actor_name: 'review-3f9a' }, agents)).toBeUndefined();
+    const entries = activityEntries(entryOf([], []), [], [{ version: gone, blocks: ['Added.'] }]);
+    const description = entries.find(row => row.type === 'description');
+    expect(description && description.type === 'description' && description.agent).toEqual({ name: 'review-3f9a', flow_agent: 'review' });
+  });
+
+  it("takes an agent's launches and finish from its events once they hold them, and from the snapshot until then", () => {
+    const events = [launching(1, 'start', 80, 'Start work'), ended(2, 'start', 42)];
+    const entries = activityEntries(entryOf(), [], [], undefined, { events, sends: [] });
+    expect(entries.map(row => row.key)).toEqual(['ask:plan', 'launch:anton', 'launch:build', 'end:2', 'launch:1', 'created']);
+    const named = entries.find(row => row.key === 'end:2');
+    expect(named && named.type === 'finish' && named.agent).toBe(startWork);
+  });
+
+  it("lists each send from the work item's pages as one comment by its agent, at the time it was sent", () => {
+    const entries = activityEntries(entryOf(), [], [], undefined, { events: [], sends: [send('s1', 'build', 4), send('s2', 'gone', 6)] });
+    const comments = entries.filter(row => row.type === 'comment');
+    expect(comments.map(row => [row.key, row.at, row.agent?.name])).toEqual([
+      ['comment:s1', minutesAgo(4), 'Build'], ['comment:s2', minutesAgo(6), undefined],
+    ]);
   });
 
   it('names the agent that captured the work item, and no one when the user created it', () => {
@@ -165,9 +254,23 @@ describe('the Activity timeline', () => {
     expect(created && created.type === 'created' && created.agent?.session_id).toBe('start');
   });
 
-  it("names the first line a version added that the version before it didn't hold", () => {
-    expect(firstAddedLine('Retry the sync job.\n', 'Retry the sync job.\n\n- Build: keep the timeout.\n')).toBe('- Build: keep the timeout.');
-    expect(firstAddedLine('Same.', 'Same.')).toBeNull();
+  it("names the first line of each block a version added that the version before it didn't hold", () => {
+    expect(addedBlocks('Retry the sync job.\n', 'Retry the sync job.\n\n- Build: keep the timeout.\n')).toEqual(['- Build: keep the timeout.']);
+    expect(addedBlocks('Same.', 'Same.')).toEqual([]);
+    expect(addedBlocks('One.\n\nTwo.', 'Added first.\nIts second line.\n\nMore of it.\n\nOne.\n\nTwo.\n\nAdded last.'))
+      .toEqual(['Added first.', 'Added last.']);
+  });
+
+  it('names the first line of an added block that a label can go before, past a heading, a table, a fence or a task box', () => {
+    const before = 'Retry the sync job.';
+    expect(addedBlocks(before, before + '\n\n## Review notes\n\nThe API retries twice.')).toEqual(['The API retries twice.']);
+    expect(addedBlocks(before, before + '\n\n| a | b |\n| - | - |\n\n- [ ] Check it\n- Keep the timeout.')).toEqual(['- Keep the timeout.']);
+    expect(addedBlocks(before, before + '\n\n```\nretry()\n```\n\nIt waits a second.')).toEqual(['It waits a second.']);
+    /* A block with no such line keeps its first line, which takes no label. */
+    expect(addedBlocks(before, before + '\n\n## Only a heading')).toEqual(['## Only a heading']);
+    const after = before + '\n\n## Review notes\n\nThe API retries twice.';
+    const labeled = labelBlocks(after, addedBlocks(before, after).map(line => ({ line, label: 'Build, 2 h ago:' })));
+    expect(labeled.split('\n')).toEqual(['Retry the sync job.', '', '## Review notes', '', '**Build, 2 h ago:** The API retries twice.']);
   });
 
   it("quotes an added line as its words, without Markdown marks or the label the entry already says", () => {
@@ -188,5 +291,58 @@ describe('the ticket', () => {
     expect(ticketSource({ sources: [pr, issue] })).toBe(issue);
     expect(ticketSource({ sources: [pr] })).toBeUndefined();
     expect(ticketSource({ sources: [] })).toBeUndefined();
+  });
+});
+
+const at = (minutes: number) => minutesAgo(minutes);
+function event(seq: number, kind: string, sessionId: string, minutes: number, data: Record<string, unknown> = {},
+  harness: string | null = 'claude_code'): WorkItemEvent {
+  return { seq, kind, at: at(minutes), session_id: sessionId, work_item_id: ID, harness, source: 'launcher', data };
+}
+function launching(seq: number, sessionId: string, minutes: number, name: string, pick: Record<string, unknown> = {},
+  harness = 'claude_code'): WorkItemEvent {
+  return event(seq, 'session.launching', sessionId, minutes, { name, flow_agent: name.toLowerCase(), mode: 'manual', ...pick }, harness);
+}
+function stopped(seq: number, sessionId: string, minutes: number): WorkItemEvent {
+  return event(seq, 'stopped', sessionId, minutes, { attempt_id: 'a' + seq, how: 'now', wrote_note: false });
+}
+function ended(seq: number, sessionId: string, minutes: number, reason = 'prompt_input_exit'): WorkItemEvent {
+  return event(seq, 'session.ended', sessionId, minutes, { reason });
+}
+function endedHandoff(seq: number, sessionId: string, minutes: number): WorkItemEvent {
+  return event(seq, 'ask.opened', sessionId, minutes, { kind: 'next_agent', handoff: { kind: 'ended', session_id: sessionId } });
+}
+function send(id: string, sessionId: string, minutes: number, notes: TraySendRowNote[] = []): TraySendRow {
+  return {
+    send_id: id, page_id: 'note', project_id: 'p1', session_id: sessionId, agent_name: 'build-1', state: 'answered', reason: null,
+    note_count: notes.length, created_at: at(minutes), updated_at: at(minutes), read_at: null, answered_at: null, resolved_at: null,
+    reply: null, answered_version: null, closed: false, notes: [], work_item_id: ID, sent_notes: notes, sent_message: null,
+  };
+}
+
+describe("the description's block labels", () => {
+  const label = (line: string) => ({ line, label: 'Build, 12 min ago:' });
+
+  it('puts each label in bold at the start of its block, after the list and quote marks, on the same line', () => {
+    const body = 'Retry the sync job.\n\n- Keep the timeout.\n\n> 1. Log each wait.\n\n  Indented words.';
+    const labeled = labelBlocks(body, [label('- Keep the timeout.'), label('> 1. Log each wait.'), label('Indented words.')]);
+    expect(labeled.split('\n')).toEqual([
+      'Retry the sync job.', '', '- **Build, 12 min ago:** Keep the timeout.', '', '> 1. **Build, 12 min ago:** Log each wait.', '',
+      '  **Build, 12 min ago:** Indented words.',
+    ]);
+    expect(labeled.split('\n')).toHaveLength(body.split('\n').length);
+  });
+
+  it("escapes the label's Markdown, so an agent's name reads as its words", () => {
+    expect(labelBlocks('Added.', [{ line: 'Added.', label: '*Build* [x](y), 2 h ago:' }]))
+      .toBe('**\\*Build\\* \\[x\\]\\(y\\), 2 h ago:** Added.');
+  });
+
+  it('labels a line once, outside a fenced block, and never a heading, a table, HTML, a task box, a rule or code', () => {
+    const body = ['```', 'Added.', '```', 'Added.', 'Added.', '## Heading', '| a | b |', '<div>', '- [ ] Task', '---', '    Code.'].join('\n');
+    const labels = ['Added.', '## Heading', '| a | b |', '<div>', '- [ ] Task', '---', 'Code.'].map(label);
+    expect(labelBlocks(body, labels).split('\n')).toEqual(
+      ['```', 'Added.', '```', '**Build, 12 min ago:** Added.', 'Added.', '## Heading', '| a | b |', '<div>', '- [ ] Task', '---', '    Code.']);
+    expect(labelBlocks(body, [])).toBe(body);
   });
 });

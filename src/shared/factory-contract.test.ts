@@ -222,6 +222,9 @@ import {
   type SessionEndRequest,
   type AgentViewRequest,
   COWORK_TOOLS, SIDELOAD_PATH, type SideloadAnswer,
+  WORK_ITEM_EVENTS_PATH, WORK_ITEM_NEXT_AGENT_PATH, NEXT_AGENT_REFUSALS, WORK_ITEM_EVENTS_MAX_LIMIT, WORK_ITEM_EVENTS_LEFT_OUT, workItemRoute,
+  type NextAgentReceipt, type NextAgentRefusal, type NextAgentRequest, type WorkItemEvent, type WorkItemEventsPage,
+  WORK_ITEM_GATE_PATH, GATE_KINDS, SIGN_OFF_REFUSALS, type GateReceipt, type GateRequest,
 } from './factory-contract';
 import { agentViewSession, type ClaudeProcess } from '../main/factory/agent-list';
 import type { AntonCancelRequest } from '../main/factory/agent-stop';
@@ -1996,7 +1999,7 @@ describe('the tray contract with the sidecar', () => {
     expect(TRAY_HOLD_REASONS).toEqual(['needs_you', 'no_input_state', 'stopped', 'unsent_text', 'input_not_clear', 'writer_paused']);
     expect(TRAY_REMOVED_REASONS).toEqual(['removed_by_user', 'restarted', 'switched_accounts']);
     expect(TRAY_REASONS.slice(-3)).toEqual(['removed_by_user', 'restarted', 'switched_accounts']);
-    expect(TRAY_REFUSALS.slice(-2)).toEqual(['send_queued', 'send_not_queued']);
+    expect(TRAY_REFUSALS.slice(-3)).toEqual(['send_queued', 'send_not_queued', 'work_item_not_found']);
     expect(TRAY_DELIVERY_RESULTS).toEqual(['written', 'queued', 'tab_gone', 'taken_back', 'hooks_running', 'hooks_done', 'removed']);
     expect(TRAY_DELIVERED).toEqual(['to_type', 'queued', 'held']);
     /* The queued report keeps its members: `not_delivered` and
@@ -2030,7 +2033,7 @@ describe('the tray contract with the sidecar', () => {
     expectTypeOf<keyof TraySendRow>().toEqualTypeOf<
       'send_id' | 'page_id' | 'project_id' | 'session_id' | 'agent_name' | 'state' | 'reason' | 'note_count' | 'created_at'
       | 'updated_at' | 'read_at' | 'answered_at' | 'resolved_at' | 'reply' | 'answered_version' | 'closed' | 'notes'
-      | 'passages'>();
+      | 'passages' | 'work_item_id' | 'sent_notes' | 'sent_message'>();
     expectTypeOf<keyof TraySentPassage>().toEqualTypeOf<'note_id' | 'line' | 'resolved_version' | 'anchor'>();
     expectTypeOf<keyof TraySendChangedData>().toEqualTypeOf<'send_id' | 'page_id' | 'state' | 'reason' | 'note_count'>();
     expectTypeOf<keyof TrayPart>().toEqualTypeOf<'kind' | 'text'>();
@@ -2135,8 +2138,8 @@ describe('the tray contract with the sidecar', () => {
     expect(contract.prompt).toEqual(['at', 'digest', 'drained_at', 'queued']);
     expect(contract.row).toEqual([
       'agent_name', 'answered_at', 'answered_version', 'closed', 'created_at', 'note_count', 'notes', 'page_id',
-      'passages', 'project_id', 'read_at', 'reason', 'reply', 'resolved_at', 'send_id', 'session_id', 'state',
-      'updated_at',
+      'passages', 'project_id', 'read_at', 'reason', 'reply', 'resolved_at', 'send_id', 'sent_message', 'sent_notes', 'session_id',
+      'state', 'updated_at', 'work_item_id',
     ]);
     expect(contract.note).toEqual(['anchor', 'created_at', 'note', 'note_id', 'page_id', 'project_id']);
     expect(contract.create).toEqual(['anchor', 'note', 'page_id', 'request_id']);
@@ -2189,6 +2192,9 @@ describe('the tray contract with the sidecar', () => {
       read_at: null, answered_at: null, resolved_at: null, reply: null, answered_version: null, closed: false,
       notes: [{ note_id: 'tn_1', anchor, note: 'Is this cached?', line: 11 }],
       passages: [{ note_id: 'tn_1', anchor, line: 11, resolved_version: 3 }],
+      work_item_id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f',
+      sent_notes: [{ note_id: 'tn_1', anchor, note: 'Is this cached?', line: 11 }],
+      sent_message: null,
     } satisfies TraySendRow;
     const source = [
       'import json, sys',
@@ -2650,3 +2656,117 @@ print(json.dumps({"path": FACTORY_SEARCH_PATH, "response": response.model_dump(m
     { kind: 'page', id: 'pg_12' }, { kind: 'agent', id: 'session-12' },
   ]);
 }, 30_000);
+
+describe("the work item page's reads and its next-agent route", () => {
+  it('fills a work item route with its ID as one encoded path segment', () => {
+    expect(workItemRoute(WORK_ITEM_EVENTS_PATH, 'a/b c')).toBe('/api/v1/factory/work-items/a%2Fb%20c/events');
+    expect(workItemRoute(WORK_ITEM_NEXT_AGENT_PATH, '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f'))
+      .toBe('/api/v1/factory/work-items/3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f/next-agent');
+  });
+
+  it('names the fields of the events page and of the next-agent request and answers', () => {
+    expectTypeOf<keyof WorkItemEventsPage>().toEqualTypeOf<'items' | 'as_of_seq' | 'epoch' | 'more'>();
+    expectTypeOf<keyof WorkItemEvent>().toEqualTypeOf<
+      'seq' | 'kind' | 'at' | 'session_id' | 'work_item_id' | 'harness' | 'source' | 'data'>();
+    expectTypeOf<keyof NextAgentRequest>().toEqualTypeOf<'flow_agent'>();
+    expectTypeOf<keyof NextAgentReceipt>().toEqualTypeOf<'ask_id'>();
+    expectTypeOf<keyof NextAgentRefusal>().toEqualTypeOf<'error' | 'ask_id'>();
+    expect(NEXT_AGENT_REFUSALS).toEqual([
+      'not_open', 'invalid_agent', 'wrong_agent', 'ask_open', 'redo_session_unavailable', 'go_pending', 'agent_running',
+      'sign_off_required',
+    ]);
+    expect(WORK_ITEM_EVENTS_MAX_LIMIT).toBe(500);
+    expect(WORK_ITEM_EVENTS_LEFT_OUT).toEqual([
+      'usage.request', 'turn.started', 'turn.ended', 'tool.used', 'compacted', 'conversation.started',
+    ]);
+  });
+
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("matches the paired sidecar's events route, page size and page fields", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json',
+      'from cowork.factory import contract, schemas',
+      'print(json.dumps({"path": contract.WORK_ITEM_EVENTS_PATH, "max": contract.WORK_ITEM_EVENTS_MAX_LIMIT,',
+      '                  "page": sorted(schemas.WorkItemEventsPage.model_fields)}))',
+    ].join('\n')], { encoding: 'utf8' });
+    expect(JSON.parse(output)).toEqual({ path: WORK_ITEM_EVENTS_PATH, max: WORK_ITEM_EVENTS_MAX_LIMIT, page: ['as_of_seq', 'epoch', 'items', 'more'] });
+  }, 30_000);
+
+  /* The page parses each item as a WorkItemEvent, so a frame body that the
+     stream's serializer adds a field to, or renames one in, shows here. */
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("reads an event as the paired sidecar's events route serves it, minus the kinds it leaves out", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json',
+      'from datetime import datetime, timezone',
+      'from cowork.factory.event_stream import frame_body',
+      'from cowork.factory.models import FactoryEventRow',
+      'from cowork.factory.work_item_events import WORK_ITEM_EVENTS_LEFT_OUT',
+      'row = FactoryEventRow(seq=7, event_id="e7", user_id="owner", project_id="p1", kind="stopped", source="launcher",',
+      '                      at=datetime(2026, 12, 13, 10, 0, tzinfo=timezone.utc), session_id="build-1", harness="claude_code",',
+      '                      work_item_id="3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f", data={"how": "now"})',
+      'print(json.dumps({"body": frame_body(row=row), "left_out": list(WORK_ITEM_EVENTS_LEFT_OUT)}, default=str))',
+    ].join('\n')], { encoding: 'utf8' });
+    const { body, left_out: leftOut } = JSON.parse(output) as { body: Record<string, unknown>; left_out: string[] };
+    const fields: readonly (keyof WorkItemEvent)[] = ['seq', 'kind', 'at', 'session_id', 'work_item_id', 'harness', 'source', 'data'];
+    expect(fields.filter(field => !(field in body))).toEqual([]);
+    expect(body).toMatchObject({
+      seq: 7, kind: 'stopped', at: '2026-12-13T10:00:00Z', session_id: 'build-1', work_item_id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f',
+      harness: 'claude_code', source: 'launcher', data: { how: 'now' },
+    });
+    expect(leftOut).toEqual([...WORK_ITEM_EVENTS_LEFT_OUT]);
+  }, 30_000);
+
+  /* The sidecar types NextAgentRefusal.error as any string, so the codes
+     are pinned by the route's own 409 and 422 descriptions, which name each
+     one it answers. */
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("matches the paired sidecar's next-agent route, request, answer and refusals", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json, typing',
+      'from cowork.factory import contract',
+      'from cowork.factory.handoff_answers import NextAgentAnswer, NextAgentRefusal, NextAgentRequest',
+      'from cowork.factory.next_agent_routes import router',
+      'routes = [route for route in router.routes if getattr(route, "path", None) == "/work-items/{work_item_id}/next-agent"]',
+      'print(json.dumps({',
+      '  "request": sorted(NextAgentRequest.model_fields), "extra": NextAgentRequest.model_config.get("extra"),',
+      '  "flow_agents": list(typing.get_args(NextAgentRequest.model_fields["flow_agent"].annotation)),',
+      '  "answer": sorted(NextAgentAnswer.model_fields), "refusal": sorted(NextAgentRefusal.model_fields),',
+      '  "routes": [[sorted(route.methods), route.status_code] for route in routes],',
+      '  "described": {str(status): route.responses[status]["description"] for route in routes for status in (409, 422)},',
+      '}))',
+    ].join('\n')], { encoding: 'utf8' });
+    const contract = JSON.parse(output) as {
+      request: string[]; extra: string; flow_agents: string[]; answer: string[]; refusal: string[]; routes: unknown[];
+      described: Record<string, string>;
+    };
+    expect(contract).toMatchObject({
+      request: ['flow_agent'], extra: 'forbid', flow_agents: [...FLOW_AGENTS], answer: ['ask_id'], refusal: ['ask_id', 'error'],
+      routes: [[['POST'], 201]],
+    });
+    /* The router's own paths leave out the /api/v1/factory prefix that FACTORY_WORK_ITEMS_PATH carries. */
+    expect(WORK_ITEM_NEXT_AGENT_PATH).toBe('/api/v1/factory/work-items/{work_item_id}/next-agent');
+    const described = (status: string) => [...contract.described[status].matchAll(/(?:^|; )([a-z_]+):/g)].map(match => match[1]);
+    expect([...described('409'), ...described('422')].sort()).toEqual([...NEXT_AGENT_REFUSALS].sort());
+    expect(described('422')).toEqual(['invalid_agent']);
+  }, 30_000);
+
+  it('names the manual gate, its request, its receipt and the refusals of a sign-off by hand', () => {
+    expect(workItemRoute(WORK_ITEM_GATE_PATH, '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f'))
+      .toBe('/api/v1/factory/work-items/3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f/gate');
+    expectTypeOf<keyof GateRequest>().toEqualTypeOf<'kind'>();
+    expectTypeOf<keyof GateReceipt>().toEqualTypeOf<'gate_ask_id'>();
+    expect(SIGN_OFF_REFUSALS).toEqual(['gate_open', 'signed_off', 'not_open', 'wrong_agent', 'invalid_argument']);
+  });
+
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("matches the paired sidecar's manual gate route and request", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json, typing',
+      'from cowork.factory.handoffs import GateRequest',
+      'from cowork.factory.router import router',
+      'print(json.dumps({"fields": sorted(GateRequest.model_fields),',
+      '                  "kinds": list(typing.get_args(GateRequest.model_fields["kind"].annotation)),',
+      '                  "routes": [sorted(route.methods) for route in router.routes',
+      '                             if getattr(route, "path", None) == "/work-items/{work_item_id}/gate"]}))',
+    ].join('\n')], { encoding: 'utf8' });
+    /* The router's own paths leave out the /api/v1/factory prefix that FACTORY_WORK_ITEMS_PATH carries. */
+    expect(JSON.parse(output)).toEqual({ fields: ['kind'], kinds: [...GATE_KINDS], routes: [['POST']] });
+  }, 30_000);
+});

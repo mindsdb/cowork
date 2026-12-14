@@ -5,7 +5,9 @@ import { WorkItemLifecycleHost } from '../cowork/factory/inbox/WorkItemLifecycle
 import { FactoryWorkItemActions, useWorkItemActions } from '../cowork/factory/keys/workItemActions';
 import { CLOSE_BOARDS, closeResponse, doneSamples, dropSample } from './factory-close';
 import { SYNC_JOB_ID } from './factory-sample-ids';
-import { FACTORY_START_PREFILL_PATH, type StartPrefill } from '../../shared/factory-contract';
+import {
+  FACTORY_START_PREFILL_PATH, FACTORY_TRAY_SENDS_PATH, type StartPrefill, type TraySendList, type WorkItemEventsPage,
+} from '../../shared/factory-contract';
 
 import '../cowork/styles/globals.css';
 import '../styles.css';
@@ -145,6 +147,12 @@ window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
   }
   if (path.endsWith('/factory/agents/preferences')) return answer({ work_item_id: null, harness: null, show_cost: false });
   if (path.endsWith('/factory/state')) return answer(state);
+  /* No work item has history beyond the snapshot's: its page's Activity
+     shows the snapshot's launches and finishes. */
+  if (/\/factory\/work-items\/[^/]+\/events$/.test(path)) {
+    return answer({ items: [], as_of_seq: 0, epoch: state.epoch, more: false } satisfies WorkItemEventsPage);
+  }
+  if (path === FACTORY_TRAY_SENDS_PATH && url.searchParams.has('work_item_id')) return answer({ sends: [] } satisfies TraySendList);
   if (path.endsWith('/security/events')) return answer({ events: [] });
   return Promise.resolve(new Response('{}', { status: 404 }));
 };
@@ -285,7 +293,7 @@ function Fixture() {
       </main>
       {lifecycleBoard && <>
         <WorkItemLifecycleHost storeKey={JSON.stringify([board, inbox.load.snapshot?.epoch])} inbox={inbox} showPending />
-        <OpenLifecycleBoard ready={Boolean(inbox.load.snapshot)} />
+        <OpenLifecycleBoard ready={inbox.load.live} />
       </>}
       {quitAsk && <QuitConfirmHost />}
     </div>

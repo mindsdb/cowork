@@ -164,7 +164,7 @@ describe('the agent lines', () => {
 
 function inboxWith(data: InboxSnapshot | null, failed = false) {
   return {
-    load: { snapshot: data, failed, stale: false, loading: !data && !failed, syncedAt: null, retry: vi.fn() },
+    load: { snapshot: data, failed, stale: false, live: !failed, loading: !data && !failed, syncedAt: null, retry: vi.fn() },
     asks: [], answer: vi.fn(), latest: [],
   };
 }

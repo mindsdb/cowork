@@ -79,7 +79,7 @@ function sendRow(id: string, state: TraySendState, minutesAgo = 2, more: Partial
   return {
     send_id: id, page_id: 'pg', project_id: 'auth', session_id: 'build-1', agent_name: 'build-1', state, reason: null,
     note_count: 2, created_at: at, updated_at: at, read_at: null, answered_at: null, resolved_at: null, reply: null,
-    answered_version: null, closed: state === 'resolved', notes: [], ...more,
+    answered_version: null, closed: state === 'resolved', notes: [], work_item_id: null, sent_notes: [], sent_message: null, ...more,
   };
 }
 

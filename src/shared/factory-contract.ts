@@ -1357,10 +1357,11 @@ export type TrayTakeBackEvidence = (typeof TRAY_TAKE_BACK_EVIDENCE)[number];
    the 422 reasons above. `send_queued` (409) refuses Resolve and Back to tray
    on a `queued` send, so the sidecar never closes a send desktop main may be
    typing. `send_not_queued` (409) refuses a release or a notes edit on a send
-   that is not `queued`. */
+   that is not `queued`. `work_item_not_found` (404) refuses a read of a work
+   item's sends when the work item isn't the signed-in account's. */
 export const TRAY_REFUSALS = [
   'not_found', 'request_conflict', 'note_not_in_tray', 'delivery_conflict', 'send_not_open',
-  'delivery_pending', 'page_check_failed', 'invalid_argument', 'send_queued', 'send_not_queued',
+  'delivery_pending', 'page_check_failed', 'invalid_argument', 'send_queued', 'send_not_queued', 'work_item_not_found',
 ] as const;
 export type TrayRefusal = (typeof TRAY_REFUSALS)[number];
 /* The harnesses a page's writer can run, as its launch names them. */
@@ -1641,6 +1642,18 @@ export interface TraySendRow {
   /* The send's notes in its note order, only while it is `queued`; empty in
      every other state. */
   readonly notes: readonly TraySendRowNote[];
+  /* The page's work item when the send was made, or null for a page on no
+     work item. */
+  readonly work_item_id: string | null;
+  /* The notes the send carried, in their order, in every state: what a work
+     item's Activity shows as the comment. A note the user removed from the
+     tray after the send came back leaves this list, so it can hold fewer
+     notes than `note_count`. */
+  readonly sent_notes: readonly TraySendRowNote[];
+  /* The text the send typed, its stored message parts joined, while
+     `sent_notes` holds fewer notes than `note_count`; null while it holds
+     them all, and for a send that typed no message. */
+  readonly sent_message: string | null;
 }
 export interface TraySendList {
   readonly sends: readonly TraySendRow[];
@@ -1988,6 +2001,116 @@ export interface AgentViewAnswer {
 /* Mirrored in cowork/factory/contract.py; cowork/factory/start_box.py
    defines the request, proposal answer and receipt served at these routes. */
 export const FACTORY_WORK_ITEMS_PATH = '/api/v1/factory/work-items';
+
+/* Mirrored in cowork-server's cowork/factory/contract.py, with the page in
+   cowork/factory/schemas.py. GET one work item's events with a `seq` above
+   `after`, oldest first, at most `limit` (1 to WORK_ITEM_EVENTS_MAX_LIMIT)
+   a page. The work item's events are its own and those of its member
+   sessions that name no work item, as the snapshot counts them, of every
+   kind but `usage.request` and the chat kinds an agent's page reads. With
+   `epoch`, a store on another epoch answers 409 `cursor_stale`, and so does
+   an `after` past the newest event. An unknown work item, or another
+   account's, answers 404 `work_item_not_found`. */
+export const WORK_ITEM_EVENTS_PATH = FACTORY_WORK_ITEMS_PATH + '/{work_item_id}/events';
+export const WORK_ITEM_EVENTS_MAX_LIMIT = 500;
+/* Mirrored in cowork-server's cowork/factory/work_item_events.py. The kinds
+   the events route leaves out: each model request's usage, and the chat
+   kinds an agent's page reads by its session. */
+export const WORK_ITEM_EVENTS_LEFT_OUT = [
+  'usage.request', 'turn.started', 'turn.ended', 'tool.used', 'compacted', 'conversation.started',
+] as const;
+
+/* One event as the stream serves a frame's data, with the fields a work
+   item's page reads. `at` is when its producer recorded it, and `harness`
+   the session's harness, null for an event of no session. */
+export interface WorkItemEvent {
+  readonly seq: number;
+  readonly kind: string;
+  readonly at: string;
+  readonly session_id: string | null;
+  readonly work_item_id: string | null;
+  readonly harness: string | null;
+  readonly source: string;
+  readonly data: Readonly<Record<string, unknown>>;
+}
+
+/* The events route's answer, read in one transaction: `as_of_seq` is the
+   store's newest `seq`, which a later read passes as `after`, and `more`
+   says a matching event follows the last item. */
+export interface WorkItemEventsPage {
+  readonly items: readonly WorkItemEvent[];
+  readonly as_of_seq: number;
+  readonly epoch: number;
+  readonly more: boolean;
+}
+
+/* POST a work item's next agent by hand, with the window's proof: 201 with
+   the next-agent ask it opened, or 200 with the one already open for that
+   agent. A refusal answers `{"error": code}`, with `ask_id` on `ask_open`,
+   and an unknown work item 404 `work_item_not_found`. */
+export const WORK_ITEM_NEXT_AGENT_PATH = FACTORY_WORK_ITEMS_PATH + '/{work_item_id}/next-agent';
+
+export interface NextAgentRequest {
+  readonly flow_agent: FlowAgent;
+}
+
+export interface NextAgentReceipt {
+  readonly ask_id: string;
+}
+
+/* Why the route opened no ask: no current flow session (not_open), an agent
+   outside the kind's flow (invalid_agent, a 422), neither the current agent
+   nor the one after it (wrong_agent), another hand-off ask of the current
+   agent waits (ask_open), the ended card's Rerun can't run because its
+   session's records were deleted (redo_session_unavailable), a recorded go
+   isn't used yet (go_pending), the current agent still runs
+   (agent_running), or Start work's draft isn't signed off, so the agent
+   after it can't start (sign_off_required). The sidecar's NextAgentRefusal
+   types `error` as any string, since the gate's and the ended card's own
+   refusals pass through it, so a code outside this list can come too. */
+export const NEXT_AGENT_REFUSALS = [
+  'not_open', 'invalid_agent', 'wrong_agent', 'ask_open', 'redo_session_unavailable', 'go_pending', 'agent_running',
+  'sign_off_required',
+] as const;
+export type NextAgentRefusalCode = (typeof NEXT_AGENT_REFUSALS)[number];
+
+export interface NextAgentRefusal {
+  readonly error: NextAgentRefusalCode;
+  readonly ask_id?: string;
+}
+
+/* Mirrored in cowork-server's cowork/factory/router.py (open_gate) and
+   cowork/factory/handoffs.py (GateRequest). POST a work item's manual gate,
+   with the window's proof. `sign_off` opens a sign-off ask for the current
+   agent, which keeps running, and `next_agent` hands on to the agent after
+   it. 201 names the ask in `gate_ask_id`. A refusal answers
+   `{"detail": code}`: 422 for `invalid_argument`, 409 for every other code,
+   and 404 `work_item_not_found`. */
+export const WORK_ITEM_GATE_PATH = FACTORY_WORK_ITEMS_PATH + '/{work_item_id}/gate';
+export const GATE_KINDS = ['next_agent', 'sign_off'] as const;
+
+export interface GateRequest {
+  readonly kind: (typeof GATE_KINDS)[number];
+}
+
+export interface GateReceipt {
+  readonly gate_ask_id: string;
+}
+
+/* Why a sign-off by hand opened no ask: the current agent already has a
+   hand-off ask open, or a recorded go isn't used yet, and the 409 names
+   neither (gate_open); its latest sign-off was answered Sign off
+   (signed_off); the work item has no current agent (not_open); the current
+   agent's launch is not the work item's step (wrong_agent); or the step
+   takes no sign-off, such as Answer's (invalid_argument, a 422). */
+export const SIGN_OFF_REFUSALS = ['gate_open', 'signed_off', 'not_open', 'wrong_agent', 'invalid_argument'] as const;
+export type SignOffRefusalCode = (typeof SIGN_OFF_REFUSALS)[number];
+
+/* A work item route, such as WORK_ITEM_EVENTS_PATH, with its
+   `{work_item_id}` filled, encoded as one path segment. */
+export function workItemRoute(path: string, workItemId: string): string {
+  return path.replace('{work_item_id}', () => encodeURIComponent(workItemId));
+}
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. GET reads a
    Project's extra folders, the folders outside the Project that its agents

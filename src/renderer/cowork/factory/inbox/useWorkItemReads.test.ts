@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { listVersions, listWorkItemPages, readVersion, type PageSummary, type PageVersion } from '../library/pages';
-import { useDescriptionChanges, useWorkItemPages } from './useWorkItemReads';
+import { DESCRIPTION_VERSIONS, useDescriptionChanges, useWorkItemPages } from './useWorkItemReads';
 
 vi.mock('../library/pages', () => ({ listWorkItemPages: vi.fn(), listVersions: vi.fn(), readVersion: vi.fn() }));
 
@@ -24,7 +24,7 @@ beforeEach(() => {
   vi.mocked(listWorkItemPages).mockReset();
   vi.mocked(listVersions).mockReset();
   vi.mocked(readVersion).mockReset();
-  vi.mocked(readVersion).mockImplementation(async (pageId, n) => ({ ...version(n, 'session'), page_id: pageId, body_markdown: BODIES[n] }));
+  vi.mocked(readVersion).mockImplementation(async (pageId, n) => ({ ...version(n, 'session'), page_id: pageId, body_markdown: BODIES[n] ?? BODIES[3] }));
 });
 
 describe('the findings read', () => {
@@ -54,11 +54,26 @@ describe('the findings read', () => {
 });
 
 describe('the description read', () => {
-  it("keeps only the agents' versions, each with the first line it added", async () => {
+  it("keeps only the agents' versions, each with the first line of each block it added", async () => {
     vi.mocked(listVersions).mockResolvedValue([version(3, 'session'), version(2, 'user'), version(1, 'session')]);
     const { result } = renderHook(() => useDescriptionChanges('note', 1));
     await waitFor(() => expect(result.current.value).toHaveLength(2));
-    expect(result.current.value.map(change => [change.version.version, change.added])).toEqual([[3, '- Log each wait.'], [1, 'Retry the sync job.']]);
+    expect(result.current.value.map(change => [change.version.version, change.blocks]))
+      .toEqual([[3, ['- Log each wait.']], [1, ['Retry the sync job.']]]);
+  });
+
+  it("caps the agents' versions after it drops the user's, so the user's edits never push an agent's note out", async () => {
+    const user = Array.from({ length: DESCRIPTION_VERSIONS }, (_, index) => version(DESCRIPTION_VERSIONS + 2 - index, 'user'));
+    vi.mocked(listVersions).mockResolvedValue([...user, version(2, 'session'), version(1, 'user')]);
+    const { result } = renderHook(() => useDescriptionChanges('note', 1));
+    await waitFor(() => expect(result.current.value).toHaveLength(1));
+    expect(result.current.value[0]).toMatchObject({ version: { version: 2 }, blocks: ['- Keep the timeout.'] });
+
+    const agents = Array.from({ length: DESCRIPTION_VERSIONS + 2 }, (_, index) => version(DESCRIPTION_VERSIONS + 2 - index, 'session'));
+    vi.mocked(listVersions).mockResolvedValue([...agents].reverse());
+    const many = renderHook(() => useDescriptionChanges('note', 1));
+    await waitFor(() => expect(many.result.current.value).toHaveLength(DESCRIPTION_VERSIONS));
+    expect(many.result.current.value[0].version.version).toBe(DESCRIPTION_VERSIONS + 2);
   });
 
   it('reads each saved body once, so a Library change reads only the version list', async () => {

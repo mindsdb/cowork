@@ -3,6 +3,8 @@ export { AccessChip, AttentionChip, Chip, ChipIcon, PropertyChip, UltracodeChip 
 export type { AccessChipProps, ChipProps, PropertyChipProps, UltracodeChipProps } from './Chip';
 export { DenseRow } from './DenseRow';
 export type { DenseRowProps, RowChips } from './DenseRow';
+export { DueCalendar } from './DueCalendar';
+export type { DueCalendarProps } from './DueCalendar';
 export { EffortChip, effortSteps, METER_STEPS } from './EffortChip';
 export type { EffortChipProps } from './EffortChip';
 export { FilterBar } from './FilterBar';

@@ -9,6 +9,7 @@ import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPa
 import { readCloseCheck } from '../agents/agentsRequests';
 import type { FactoryAsk } from '../asks/types';
 import { useFactoryAsks } from '../asks/useFactoryAsks';
+import { WorkItemChanges } from '../asks/workItemChanges';
 import { agent, ask, snapshot } from '../inbox/inboxFixtures';
 import type { InboxSnapshot } from '../inbox/inboxModel';
 import { useFactoryInbox } from '../inbox/useFactoryInbox';
@@ -103,7 +104,7 @@ function withInbox(inbox: InboxSnapshot) {
   vi.mocked(useFactoryAsks).mockImplementation((_store, options) => {
     storeMoved = options?.onStoreMoved;
     return { ...asksState, loading: false, answer: vi.fn(), undoRuleSave: vi.fn(), snapshot: inbox, syncedAt: null, fileRead: 0,
-      retry: vi.fn(), followUsage: vi.fn(() => () => {}) };
+      retry: vi.fn(), followUsage: vi.fn(() => () => {}), live: true, epoch: inbox.epoch, workItemChanges: new WorkItemChanges() };
   });
 }
 
@@ -139,7 +140,7 @@ beforeEach(() => {
   vi.mocked(useFactoryAsks).mockImplementation((_store, options) => {
     storeMoved = options?.onStoreMoved;
     return { ...asksState, loading: false, answer: vi.fn(), undoRuleSave: vi.fn(), snapshot: null, syncedAt: null, fileRead: 0, retry: vi.fn(),
-      followUsage: vi.fn(() => () => {}) };
+      followUsage: vi.fn(() => () => {}), live: false, epoch: undefined, workItemChanges: new WorkItemChanges() };
   });
 });
 
@@ -477,7 +478,7 @@ describe('with a running coordinator', () => {
     const answer = vi.fn().mockResolvedValue(undefined);
     vi.mocked(useFactoryAsks).mockImplementation(() => ({
       ...asksState, loading: false, answer, undoRuleSave: vi.fn(), snapshot: null, syncedAt: null, fileRead: 0, retry: vi.fn(),
-      followUsage: vi.fn(() => () => {}),
+      followUsage: vi.fn(() => () => {}), live: false, epoch: undefined, workItemChanges: new WorkItemChanges(),
     }));
     render(<CoordinatorPanel {...props} />);
     expect(await screen.findByRole('heading', { name: 'Anton asks: Which database?' })).toBeVisible();

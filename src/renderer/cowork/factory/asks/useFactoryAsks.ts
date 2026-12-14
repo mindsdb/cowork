@@ -17,6 +17,7 @@ import { HARNESSES } from '../health/coverage';
 import { record } from '../health/parseHelpers';
 import { parseInboxSnapshot, type InboxSnapshot } from '../inbox/inboxModel';
 import { askRoute } from './askRoute';
+import { WorkItemChanges } from './workItemChanges';
 import { antonAnswer, postMoreTime } from './antonAnswer';
 import {
   askProjectionKey, askSource, hasOpeningSequence, isAgentQuestion, isAntonAsk, isEngineAsk, isPageQuestion,
@@ -183,6 +184,8 @@ interface FactoryEventFrame {
    *  the frame names none. A body can name an ID the store has since
    *  rewritten, so readers take this one. */
   work_item_id: string | null;
+  /** The session the event belongs to; null when the frame names none. */
+  session_id: string | null;
   /** The event's producer; null when the frame names none, or one this build doesn't know. */
   source: FactoryEventSource | null;
   /** When the event happened, as its producer recorded it; null when the frame carries no readable time. */
@@ -195,12 +198,13 @@ interface FactoryEventFrame {
 function parseEventFrame(message: string): FactoryEventFrame | null {
   try {
     const frame = record(JSON.parse(message));
-    const { kind, seq, project_id: project, work_item_id: workItem, at } = frame;
+    const { kind, seq, project_id: project, work_item_id: workItem, session_id: session, at } = frame;
     if (typeof kind !== 'string' || typeof seq !== 'number' || !Number.isSafeInteger(seq)) return null;
     return {
       kind, seq, data: record(frame.data),
       project_id: typeof project === 'string' ? project : null,
       work_item_id: typeof workItem === 'string' ? workItem : null,
+      session_id: typeof session === 'string' ? session : null,
       source: askSource(frame.source),
       at: typeof at === 'string' && Number.isFinite(Date.parse(at)) ? at : null,
     };
@@ -300,7 +304,10 @@ interface FactoryAsksOptions {
  * any other but a model request's telemetry or a tray send's change
  * (IGNORED_FRAME_KINDS), and a
  * store that another one replaced, so a view that reads more than asks reads
- * again with no stream of its own. */
+ * again with no stream of its own. `live` is true while the view follows an
+ * open stream and has read the store since it opened, the state an answer
+ * needs. `workItemChanges` counts the frames that name each work item, a
+ * tray send's included, but not a model request's telemetry (WorkItemChanges). */
 export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox = false, onStoreMoved }: FactoryAsksOptions = {}) {
   const storeMoved = useRef(onStoreMoved);
   useLayoutEffect(() => { storeMoved.current = onStoreMoved; }, [onStoreMoved]);
@@ -310,6 +317,8 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
   const [asks, setAsks] = useState<FactoryAsk[]>([]);
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(enabled);
+  const [live, setLive] = useState(false);
+  const [workItemChanges] = useState(() => new WorkItemChanges());
   const refresh = useRef<() => void>(() => {});
   const receivedAnswer = useRef<(result: AnswerResult, body: AskAnswer) => void>(() => {});
   const sending = useRef(new Set<string>());
@@ -335,6 +344,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
     setAsks([]);
     setError(false);
     setLoading(store.enabled);
+    setLive(false);
   }
   const activeStore = useRef(store);
   const activeAnswerSignal = useRef<AbortSignal | null>(null);
@@ -372,6 +382,12 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
     let epoch: number | undefined;
     let lastSeq: number | undefined;
     let lastAskSeq = 0;
+    /* Each session's work item, as the last snapshot names it, for a frame
+       that names its session but no work item. A session that joined a work
+       item since that snapshot is known by the frame that named both, until
+       a snapshot lists it; the store's next epoch forgets those. */
+    let sessionItems = new Map<string, string>();
+    const joinedItems = new Map<string, string>();
     /* Keep the card when its resolution arrives on the stream. Snapshots can
        also restore recently expired MCP questions after the window reopens. */
     const seen = new Map<string, FactoryAsk>();
@@ -397,6 +413,13 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
     movedOn.current = new Set();
     antonSent.current = new Map();
     synchronized.current = false;
+
+    /* `synchronized` for the answers, which read it at click time, and
+       `live` for the views. */
+    function synchronize(value: boolean) {
+      synchronized.current = value;
+      setLive(value);
+    }
 
     function remember(map: Map<string, FactoryAsk>, ask: FactoryAsk) {
       map.set(askProjectionKey(ask), ask);
@@ -468,7 +491,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
       stream = undefined;
       openedStream = undefined;
       if (synchronized.current) setSyncedAt(Date.now());
-      synchronized.current = false;
+      synchronize(false);
       if (signal.aborted) return;
       show();
       setError(true);
@@ -520,6 +543,10 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
         }
         if (lastSeq !== undefined && frame.seq <= lastSeq) return;
         lastSeq = frame.seq;
+        const session = frame.session_id;
+        if (session !== null && frame.work_item_id !== null) joinedItems.set(session, frame.work_item_id);
+        const workItem = frame.work_item_id ?? (session === null ? undefined : sessionItems.get(session) ?? joinedItems.get(session));
+        if (workItem) workItemChanges.count(workItem, frame.kind);
         if (!IGNORED_FRAME_KINDS.has(frame.kind)) storeMoved.current?.();
         if (!frame.kind.startsWith('ask.') && frame.kind !== 'security.denied') {
           // A tray send changes no Inbox row, and a Library page follows it
@@ -615,13 +642,15 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
             stream?.close();
             stream = undefined;
             openedStream = undefined;
-            synchronized.current = false;
+            synchronize(false);
             lastAskSeq = 0;
             lastDeadline = 0;
             lastSeq = undefined;
+            joinedItems.clear();
           }
           epoch = snapshot.epoch;
           setSnapshot(snapshot);
+          sessionItems = new Map(snapshot.sessions.flatMap(row => (row.work_item_id ? [[row.session_id, row.work_item_id]] : [])));
           if (filesChanged) {
             filesChanged = false;
             setFileRead(read => read + 1);
@@ -669,7 +698,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
           }
           scheduleRefresh(snapshot.open_asks);
           if (connection && connection === openedStream) {
-            synchronized.current = true;
+            synchronize(true);
             setSyncedAt(Date.now());
             setError(false);
           }
@@ -735,7 +764,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
         showPending.current = () => {};
       }
     };
-  }, [store]);
+  }, [store, workItemChanges]);
 
   const answer = useCallback(async (askId: string, body: AskAnswer, shownChecks?: ShownChecks, branch?: BranchTarget, worktree?: WorktreeTarget,
     codexCheckouts?: readonly CodexCheckout[], { source }: AnswerOptions = {}) => {
@@ -833,5 +862,8 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
       usageFollowers.current -= 1;
     };
   }, []);
-  return { asks, loading, error, answer, undoRuleSave, snapshot, syncedAt, fileRead, retry, followUsage };
+  return {
+    asks, loading, error, answer, undoRuleSave, snapshot, syncedAt, fileRead, retry, followUsage, live, epoch: snapshot?.epoch,
+    workItemChanges,
+  };
 }

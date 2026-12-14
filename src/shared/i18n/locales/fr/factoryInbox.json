@@ -33,7 +33,9 @@
     "stopHelp": "L’agent écrit une note sur son avancement, puis s’arrête.",
     "keepHelp": "L’élément de travail reste dans « En cours » jusqu’à la fin de l’agent.",
     "closeHelp": "La fermeture retire les demandes ouvertes. L’élément de travail passe dans « Terminé » et vous pouvez le rouvrir.",
-    "dropHelp": "L’élément de travail est abandonné. Vous pouvez annuler cet abandon."
+    "dropHelp": "L’élément de travail est abandonné. Vous pouvez annuler cet abandon.",
+    "closeWaits": "La fermeture attend que Cowork se reconnecte.",
+    "dropWaits": "L’abandon attend que Cowork se reconnecte."
   },
   "keys": {
     "title": "Raccourcis clavier",
@@ -419,6 +421,8 @@
     "today": "aujourd’hui",
     "findingsFailed": "Impossible de charger les constats de cet élément de travail.",
     "descriptionFailed": "Impossible de charger l’historique de la description.",
+    "loadError": "Impossible de charger cet élément de travail.",
+    "activityFailed": "Impossible de charger l’activité de cet élément de travail.",
     "detailsSummary": "ID, sources, dépôts, parties",
     "standing": {
       "todo": "À faire"
@@ -466,6 +470,7 @@
         "asks": "Demandes",
         "agents": "Agents",
         "findings": "Constats",
+        "comments": "Commentaires",
         "description": "Description"
       },
       "today": "Aujourd’hui",
@@ -474,8 +479,11 @@
       "anAgent": "Un agent",
       "started": "{agent} a démarré",
       "finished": "{agent} a terminé",
+      "stopped": "{agent} s’est arrêté",
+      "endedWithoutHandoff": "{agent} a terminé sans passer le relais",
       "wrote": "{agent} a écrit {title}",
       "description": "{agent} a ajouté une note à la description",
+      "comment": "Vous avez envoyé {count, plural, one {# note} other {# notes}} à {agent}",
       "created": "Vous avez créé l’élément de travail",
       "createdBy": "{agent} a créé l’élément de travail",
       "ask": {
@@ -488,6 +496,9 @@
         "sessionClose": "{agent} demande à s’arrêter",
         "other": "{agent} vous demande"
       }
+    },
+    "description": {
+      "addedBy": "{agent}, {time} :"
     }
   },
   "filters": {
@@ -519,5 +530,13 @@
     "clear": "Effacer les filtres",
     "noMatch": "Aucun élément de travail ne correspond à ces filtres.",
     "hidden": "{count, plural, one {# élément de travail masqué par les filtres} other {# éléments de travail masqués par les filtres}}"
+  },
+  "calendar": {
+    "previousMonth": "Mois précédent",
+    "nextMonth": "Mois suivant",
+    "today": "Aujourd’hui",
+    "tomorrow": "Demain",
+    "nextWeek": "La semaine prochaine",
+    "noDueDate": "Sans échéance"
   }
 }

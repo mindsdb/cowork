@@ -44,10 +44,11 @@ function Single() {
   const actions = useWorkItemActions();
   return <><button onClick={() => actions.drop?.([ids[0]])}>Drop first</button><button onClick={() => actions.reopen?.(ids[0])}>Reopen item</button></>;
 }
-function host(entries = latest, showPending = false, storeKey = 'account-a') {
+function host(entries = latest, showPending = false, storeKey = 'account-a', live = true) {
   return <ToastProvider><FactoryWorkItemActions>
     <WorkItemBulkBar ids={ids} onClear={vi.fn()} /><Single />
-    <WorkItemLifecycleHost storeKey={storeKey} inbox={{ latest: entries, applyUpdates, load: { retry, stale: false, failed: false } }} showPending={showPending} />
+    <WorkItemLifecycleHost storeKey={storeKey} inbox={{ latest: entries, applyUpdates, load: { retry, stale: false, failed: false, live } }}
+      showPending={showPending} />
   </FactoryWorkItemActions></ToastProvider>;
 }
 function mount(entries = latest, showPending = false, storeKey = 'account-a') {
@@ -117,6 +118,59 @@ it('drops a clean group without a dialog, groups its Undo, and reopens a single 
   expect(JSON.parse(String(vi.mocked(authFetch).mock.calls[1][1]?.body))).toEqual({ undo_token: 'group-1' });
   expect(vi.mocked(authFetch).mock.lastCall?.[0]).toBe('/api/v1/factory/work-items/' + ids[0] + '/reopen');
   expect(factoryLaunch.stop).not.toHaveBeenCalled();
+});
+
+it('starts no Close or Drop until the stream is live, then starts them once it is', async () => {
+  reply({ closed: false, dropped: true, undo_token: 'group-1' });
+  const view = render(host(latest, false, 'account-a', false));
+  fireEvent.click(screen.getByTitle('Drop (X)'));
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  await act(async () => {});
+  expect(authFetch).not.toHaveBeenCalled();
+  view.rerender(host(latest, false, 'account-a', true));
+  fireEvent.click(screen.getByTitle('Drop (X)'));
+  await screen.findByRole('button', { name: 'Undo' });
+  expect(vi.mocked(authFetch).mock.calls[0][0]).toBe('/api/v1/factory/work-items/bulk');
+});
+
+it("sends no Close from the dialog while the stream is down, says it waits, and sends it once the stream is back", async () => {
+  reply({ ...findings, uncommitted_files: [], unpushed_branches: [] });
+  reply({ running_agents: findings.running_agents });
+  const view = render(host());
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  const proceed = await screen.findByRole('button', { name: 'Close anyway' });
+  expect(screen.queryByText('Close waits until Cowork reconnects.')).toBeNull();
+  view.rerender(host(latest, false, 'account-a', false));
+  expect(within(screen.getByRole('dialog')).getByRole('status')).toHaveTextContent('Close waits until Cowork reconnects.');
+  expect(proceed).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled();
+  fireEvent.click(proceed);
+  await act(async () => {});
+  expect(authFetch).toHaveBeenCalledTimes(1);
+  expect(factoryLaunch.stop).not.toHaveBeenCalled();
+  view.rerender(host(latest, false, 'account-a', true));
+  expect(screen.queryByText('Close waits until Cowork reconnects.')).toBeNull();
+  fireEvent.click(proceed);
+  await waitFor(() => expect(factoryLaunch.stop).toHaveBeenCalledOnce());
+  expect(JSON.parse(String(vi.mocked(authFetch).mock.calls[1][1]?.body))).toMatchObject({ confirmation_token: 'checked-1' });
+});
+
+it('replays a saved Close only once the stream is live', async () => {
+  reply({ ...findings, uncommitted_files: [], unpushed_branches: [] });
+  reply({ running_agents: findings.running_agents });
+  vi.mocked(factoryLaunch.stop).mockResolvedValueOnce(false);
+  const first = mount();
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Close anyway' }));
+  await screen.findByText(/Could not stop Build/);
+  first.unmount();
+  reply({ running_agents: findings.running_agents });
+  const second = render(host(latest, false, 'account-a', false));
+  await act(async () => {});
+  expect(authFetch).toHaveBeenCalledTimes(2);
+  second.rerender(host(latest, false, 'account-a', true));
+  await waitFor(() => expect(factoryLaunch.stop).toHaveBeenCalledTimes(2));
+  expect(JSON.parse(String(vi.mocked(authFetch).mock.calls[2][1]?.body))).toMatchObject({ replay_only: true });
 });
 
 it('waits for both restored work items when a grouped Undo overtakes the Drop snapshot', async () => {

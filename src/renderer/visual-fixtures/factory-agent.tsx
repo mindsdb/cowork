@@ -141,7 +141,7 @@ const page = params.get('case') === 'setup' ? (
   <main data-shot={params.get('case') === 'exited-alone' ? 'agent-exited-alone' : params.get('case') === 'codex-trust' ? 'agent-codex-trust' : 'agent-page'}
     style={{ height: 620, width: 1100, display: 'flex', border: '1px solid var(--line)' }}>
     <FactoryAgentTab sessionId={fixtureAgent.sessionId} section="terminal" active receipt={fixtureAgent}
-      inbox={{ load: { snapshot: null, loading: false, stale: false, failed: false, syncedAt: null, retry() {} },
+      inbox={{ load: { snapshot: null, loading: false, stale: false, failed: false, live: false, syncedAt: null, retry() {} },
         latest: [], asks: [], answer: async () => undefined }} onBack={() => {}} onOutcome={() => {}} />
   </main>
 );

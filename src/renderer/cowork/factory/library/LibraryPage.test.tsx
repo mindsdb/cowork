@@ -325,6 +325,21 @@ it('shows a work item note\'s read-only line and asks before Restore file writes
   expect(state.fileRequests).toEqual([{ confirmed: true }]);
 });
 
+it("draws an agent's label in bold at the start of the block it added, and moves no block off its line", async () => {
+  const note = { ...summary, version: 2, body_markdown: 'Retry the sync job.\n\n- Keep the timeout.' };
+  vi.mocked(authFetch).mockImplementation(async () => json(note));
+  const labels = [{ line: '- Keep the timeout.', label: 'Build, 12 min ago:' }];
+  const view = render(<WorkItemDescription notesPageId="p1" onOpenPage={vi.fn()} blockLabels={labels} />);
+  const label = await screen.findByText('Build, 12 min ago:');
+  expect(label.tagName).toBe('STRONG');
+  const item = label.closest('li') as HTMLElement;
+  expect(item).toHaveTextContent('Build, 12 min ago: Keep the timeout.');
+  expect(item.closest('[data-line]')?.getAttribute('data-line')).toBe('3');
+  view.rerender(<WorkItemDescription notesPageId="p1" onOpenPage={vi.fn()} />);
+  expect(screen.queryByText('Build, 12 min ago:')).toBeNull();
+  expect(screen.getByText('Keep the timeout.')).toBeVisible();
+});
+
 it('opens a note link at its fragment in the requested pane and ignores it after leaving', async () => {
   const open = vi.fn();
   let resolve!: (value: Response) => void;

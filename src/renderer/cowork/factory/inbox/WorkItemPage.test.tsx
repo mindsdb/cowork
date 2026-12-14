@@ -2,19 +2,27 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { copyText } from '../../lib/clipboard';
-import type { PageSummary } from '../library/pages';
+import type { TraySendRow, WorkItemEvent } from '../../../../shared/factory-contract';
+import { WorkItemDescription } from '../library/LibraryPage';
+import type { PageSummary, PageVersion } from '../library/pages';
 import { FactoryWorkItemActions, useWorkItemActions, type WorkItemActions } from '../keys/workItemActions';
 import { agent, ask, minutesAgo, NOW, snapshot, workItem } from './inboxFixtures';
 import { buildEntries, type InboxSnapshot, type InboxWorkItem } from './inboxModel';
 import { useDescriptionChanges, useWorkItemPages } from './useWorkItemReads';
+import { useWorkItemHistory } from './useWorkItemHistory';
 import { WorkItemPage } from './WorkItemPage';
 
 vi.mock('../../api', () => ({ authFetch: vi.fn(), submitAnswer: vi.fn(), BASE: 'http://localhost/api/v1' }));
 vi.mock('../../lib/clipboard', () => ({ copyText: vi.fn() }));
 vi.mock('./useWorkItemReads', () => ({ useWorkItemPages: vi.fn(), useDescriptionChanges: vi.fn() }));
+vi.mock('./useWorkItemHistory', () => ({ useWorkItemHistory: vi.fn() }));
+vi.mock('../library/LibraryPage', async importOriginal => ({
+  ...await importOriginal<typeof import('../library/LibraryPage')>(), WorkItemDescription: vi.fn(() => <></>),
+}));
 beforeEach(() => {
   vi.mocked(useWorkItemPages).mockReturnValue({ value: [], failed: false, retry: vi.fn() });
   vi.mocked(useDescriptionChanges).mockReturnValue({ value: [], failed: false, retry: vi.fn() });
+  vi.mocked(useWorkItemHistory).mockReturnValue({ events: [], sends: [], failed: false, retry: vi.fn() });
 });
 afterEach(() => { vi.resetAllMocks(); });
 
@@ -211,17 +219,22 @@ describe("the work item page in Linear's layout", () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const retryPages = vi.fn();
     const retryDescription = vi.fn();
+    const retryHistory = vi.fn();
     page({ notice: <p role="status">Showing the last snapshot</p> });
     vi.mocked(useWorkItemPages).mockReturnValue({ value: [], failed: true, retry: retryPages });
     vi.mocked(useDescriptionChanges).mockReturnValue({ value: [], failed: true, retry: retryDescription });
+    vi.mocked(useWorkItemHistory).mockReturnValue({ events: [], sends: [], failed: true, retry: retryHistory });
     await user.click(screen.getByRole('tab', { name: 'Activity' }));
     expect(screen.getByRole('status')).toHaveTextContent('Showing the last snapshot');
     const view = screen.getByRole('tabpanel');
     expect(within(view).getAllByRole('alert').map(alert => alert.textContent)).toEqual([
       'Couldn’t load this work item’s findings.Retry', 'Couldn’t load the description’s history.Retry',
+      'Couldn’t load this work item’s activity.Retry',
     ]);
     await user.click(within(view).getAllByRole('button', { name: 'Retry' })[1]);
     expect(retryDescription).toHaveBeenCalledOnce();
+    await user.click(within(view).getAllByRole('button', { name: 'Retry' })[2]);
+    expect(retryHistory).toHaveBeenCalledOnce();
     await user.click(screen.getByRole('tab', { name: 'Overview' }));
     expect(screen.getByRole('status')).toHaveTextContent('Showing the last snapshot');
     await user.click(within(screen.getByRole('tabpanel')).getByRole('button', { name: 'Retry' }));
@@ -251,10 +264,102 @@ describe("the work item page in Linear's layout", () => {
     const texts = () => Array.from(view.querySelectorAll('.factory-wi-event__text'), node => node.textContent);
     expect(texts()[0]).toBe('Build asks you to approve its plan');
     expect(texts().at(-1)).toBe('You created the work item');
-    expect(within(view).queryByRole('button', { name: 'Comments' })).toBeNull();
+    expect(Array.from(within(view).getByRole('group', { name: 'Show' }).querySelectorAll('button'), chip => chip.textContent))
+      .toEqual(['All', 'Asks', 'Agents', 'Findings', 'Comments', 'Description']);
     await user.click(within(view).getByRole('button', { name: 'Findings' }));
     expect(within(view).getByRole('button', { name: 'Findings' })).toHaveAttribute('aria-pressed', 'true');
     expect(texts()).toEqual(['Build wrote Where the sync job retries']);
+  });
+
+  it("lists the history's launches, Stops, ends and comments, each with its own mark, and the comments alone under Comments", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const at = (seq: number, minutes: number, kind: string, sessionId: string, data: Record<string, unknown>): WorkItemEvent =>
+      ({ seq, kind, at: minutesAgo(minutes), session_id: sessionId, work_item_id: ID, harness: 'codex_engine', source: 'launcher', data });
+    const anchor = { page_id: 'f1', version: 1, block_line: 3, quote: 'retries twice', end_quote: null, prefix: '', suffix: '' };
+    const sent: TraySendRow = {
+      send_id: 'snd-1', page_id: 'f1', project_id: 'p1', session_id: 'build', agent_name: 'build-3f9a', state: 'answered', reason: null,
+      note_count: 2, created_at: minutesAgo(4), updated_at: minutesAgo(3), read_at: null, answered_at: minutesAgo(3), resolved_at: null,
+      reply: 'It retries **three** times now.', answered_version: 2, closed: false, notes: [], work_item_id: ID, sent_message: null,
+      sent_notes: [{ note_id: 'n1', anchor, note: 'Should this be three?', line: 3 },
+        { note_id: 'n2', anchor: { ...anchor, quote: 'the wait', end_quote: 'doubles' }, note: null, line: 4 }],
+    };
+    vi.mocked(useWorkItemHistory).mockReturnValue({ events: [
+      at(1, 30, 'session.launching', 'review', { name: 'Review', flow_agent: 'review', model: 'gpt-5.5', effort: 'high', mode: 'manual' }),
+      at(2, 25, 'stopped', 'review', { how: 'now' }),
+      at(3, 24, 'session.ended', 'review', { reason: 'other' }),
+      at(4, 24, 'ask.opened', 'review', { handoff: { kind: 'ended', session_id: 'review' } }),
+    ], sends: [sent], failed: false, retry: vi.fn() });
+    page();
+    await user.click(screen.getByRole('tab', { name: 'Activity' }));
+    const view = screen.getByRole('tabpanel');
+    const rows = () => Array.from(view.querySelectorAll('.factory-wi-event'), row => [row.getAttribute('data-type'),
+      row.querySelector('.factory-wi-event__text')?.textContent, row.querySelector('.factory-wi-event__icon svg')?.getAttribute('class')]);
+    expect(rows().filter(([type]) => ['stop', 'end', 'comment'].includes(type!) || type === 'launch')).toEqual([
+      ['comment', 'You sent Build 2 notes', expect.stringContaining('factory-bubble')],
+      ['launch', 'Answer startedAnton · Opus 5.5', expect.stringContaining('square-terminal')],
+      ['end', 'Review ended without a hand-off', expect.stringContaining('power')],
+      ['stop', 'Review stopped', expect.stringContaining('factory-stop')],
+      ['launch', 'Review startedCodex · GPT-5.5 · High', expect.stringContaining('square-terminal')],
+      ['launch', 'Build startedClaude Code · Opus 5.5 · Xhigh', expect.stringContaining('square-terminal')],
+      ['launch', 'Start work startedClaude Code · Opus 5.5 · High', expect.stringContaining('square-terminal')],
+    ]);
+    await user.click(within(view).getByRole('button', { name: 'Comments' }));
+    expect(rows().map(([type, text]) => [type, text])).toEqual([['comment', 'You sent Build 2 notes']]);
+    const comment = view.querySelector('.factory-wi-event') as HTMLElement;
+    expect(Array.from(comment.querySelectorAll('blockquote'), quote => quote.textContent)).toEqual(['retries twice', 'the wait…doubles']);
+    expect(within(comment).getByText('Should this be three?')).toBeVisible();
+    expect(within(comment).getByText('three').tagName).toBe('STRONG');
+    expect(within(comment).getByText('Build', { selector: 'strong' })).toBeVisible();
+  });
+
+  /* The sidecar's TraySendRow: a note the user removed from the tray after
+     the send came back leaves sent_notes, and sent_message holds the text. */
+  it('shows the message a comment typed, and counts every note it sent, once a note it carried left the tray', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const anchor = { page_id: 'f1', version: 1, block_line: 3, quote: 'retries twice', end_quote: null, prefix: '', suffix: '' };
+    const sent: TraySendRow = {
+      send_id: 'snd-2', page_id: 'f1', project_id: 'p1', session_id: 'build', agent_name: 'build-3f9a', state: 'resolved', reason: null,
+      note_count: 2, created_at: minutesAgo(4), updated_at: minutesAgo(3), read_at: null, answered_at: minutesAgo(3), resolved_at: minutesAgo(3),
+      reply: 'Both are fixed.', answered_version: 2, closed: true, notes: [], work_item_id: ID,
+      sent_notes: [{ note_id: 'n1', anchor, note: 'Should this be three?', line: 3 }],
+      sent_message: 'snd-2: notes from the Library tray on f1.md.\n\nPassage 1 at f1.md:3.\nMy note: Should this be three?\n\n'
+        + 'Passage 2 at f1.md:9.\nMy note: Log **each** wait.',
+    };
+    const empty: TraySendRow = { ...sent, send_id: 'snd-3', created_at: minutesAgo(6), note_count: 1, sent_notes: [], sent_message: null, reply: null };
+    vi.mocked(useWorkItemHistory).mockReturnValue({ events: [], sends: [sent, empty], failed: false, retry: vi.fn() });
+    page();
+    await user.click(screen.getByRole('tab', { name: 'Activity' }));
+    const view = screen.getByRole('tabpanel');
+    await user.click(within(view).getByRole('button', { name: 'Comments' }));
+    const rows = Array.from(view.querySelectorAll('.factory-wi-event'), row => row as HTMLElement);
+    expect(rows.map(row => row.querySelector('.factory-wi-event__text')?.textContent)).toEqual(['You sent Build 2 notes', 'You sent Build 1 note']);
+    expect(rows[0].querySelector('blockquote')).toBeNull();
+    expect(within(rows[0]).getByText(/Passage 2 at f1\.md:9/)).toBeVisible();
+    expect(within(rows[0]).getByText('each').tagName).toBe('STRONG');
+    expect(within(rows[0]).getByText('Both are fixed.')).toBeVisible();
+    expect(rows[1].querySelector('.factory-wi-event__more')).toBeNull();
+  });
+
+  it('labels each block an agent added to the description with its agent and age, from its version', () => {
+    const version = (n: number, id: string, minutes: number, more: Partial<PageVersion> = {}): PageVersion => ({
+      page_id: 'note', version: n, sha256: 'v' + n, base_version: n - 1, actor: { kind: 'session', id }, summary: null, restored_from: null,
+      created_at: minutesAgo(minutes), ...more });
+    vi.mocked(useDescriptionChanges).mockReturnValue({ value: [
+      { version: version(5, 'build', 12, { actor_name: 'build-3f9a' }), blocks: ['- Keep the timeout.', 'Log each wait.'] },
+      { version: version(4, 'gone', 30, { actor_name: 'Review' }), blocks: ['Older words.'] },
+      { version: version(3, 'build', 3 * 60 + 5), blocks: ['From this morning.'] },
+      /* Yesterday, by an agent the snapshot no longer lists: its label is
+         its flow agent's, not its launch name. */
+      { version: version(2, 'gone-review', 26 * 60, { actor_name: 'review-3f9a', actor_flow_agent: 'review' }), blocks: ['From yesterday.'] },
+    ], failed: false, retry: vi.fn() });
+    const labels = vi.fn();
+    vi.mocked(WorkItemDescription).mockImplementation(props => { labels(props.blockLabels); return <></>; });
+    page({}, { notes_page_id: 'note' });
+    expect(labels).toHaveBeenLastCalledWith([
+      { line: '- Keep the timeout.', label: 'Build, 12 min ago:' }, { line: 'Log each wait.', label: 'Build, 12 min ago:' },
+      { line: 'Older words.', label: 'Review, 30 min ago:' }, { line: 'From this morning.', label: 'Build, 3 h ago:' },
+      { line: 'From yesterday.', label: 'Review, 1 d ago:' },
+    ]);
   });
 
   it("opens a Claude Code agent on its Terminal, and in the other pane with ⌘", async () => {

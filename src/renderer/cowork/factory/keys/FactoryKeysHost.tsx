@@ -1,25 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { askProjectionKey, isAgentQuestion, isPageQuestion, isWorkItemCard, type FactoryAsk } from '../asks/types';
+import { focusAsk } from '../asks/focusAsk';
+import { isAgentQuestion, isPageQuestion, isWorkItemCard, type FactoryAsk } from '../asks/types';
 import { canMoveWorkItem, compareAsks } from '../inbox/inboxModel';
 import type { FactoryInbox, InboxLoad } from '../inbox/useFactoryInbox';
 import type { WorkItem } from '../workItems';
-import { acceptsFactoryShortcut, dialogOwnsFactoryKeys, isFactoryField, isVisibleKeyTarget } from './factoryKeys';
+import { acceptsFactoryShortcut, dialogOwnsFactoryKeys, isFactoryField } from './factoryKeys';
 import { FactoryKeysSheet } from './FactoryKeysSheet';
 import { useWorkItemActions, type WorkItemActions } from './workItemActions';
-
-function focusAsk(scope: HTMLElement, ask: FactoryAsk, epoch: number, requireEpoch = false): boolean {
-  const key = askProjectionKey(ask);
-  /* The Inbox and the card store can observe a restore at different times.
-     Opening sequences and ask IDs can both be reused in the new epoch. */
-  const card = Array.from(scope.querySelectorAll<HTMLElement>('[data-factory-ask]')).find(element =>
-    element.dataset.factoryAsk === ask.ask_id && element.dataset.factoryOpening === key &&
-    element.dataset.factoryProject === ask.project_id &&
-    ((!requireEpoch && element.dataset.factoryEpoch === undefined) || element.dataset.factoryEpoch === String(epoch)) &&
-    element.dataset.factoryAskState === 'open' && isVisibleKeyTarget(element));
-  if (!card) return false;
-  card.focus();
-  return document.activeElement === card;
-}
 
 type PageShortcut = (item: WorkItem, actions: WorkItemActions) => (() => void) | undefined;
 const pageShortcuts = new Map<string, PageShortcut>([

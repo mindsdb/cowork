@@ -12,6 +12,9 @@ import type { InboxLoad } from './useFactoryInbox';
 export interface StaleKeys { asOf: string; lastLoaded: string }
 
 const INBOX_STALE: StaleKeys = { asOf: 'load.staleAsOf', lastLoaded: 'load.stale' };
+/* The Work items list's stale words, as W-Conn writes them, which a work
+   item's page shows too. */
+export const LIST_STALE: StaleKeys = { asOf: 'load.listStaleAsOf', lastLoaded: 'load.listStale' };
 
 export function staleLine(t: (key: string, vars?: Record<string, unknown>) => string, load: InboxLoad, locale: string,
   keys: StaleKeys = INBOX_STALE): string {
@@ -24,9 +27,9 @@ export function staleLine(t: (key: string, vars?: Record<string, unknown>) => st
    startShortcut, which Factory passes once Start work is on the build, the
    empty line also says how to start one. showStale={false} leaves the stale
    bar to another view, as the side bar does while the Work items list shows
-   its own. */
-export function InboxLoadLine({ load, hasEntries, startShortcut, showStale = true }: {
-  load: InboxLoad; hasEntries: boolean; startShortcut?: string; showStale?: boolean;
+   its own. `staleKeys` words the stale bar, the side bar's own by default. */
+export function InboxLoadLine({ load, hasEntries, startShortcut, showStale = true, staleKeys = INBOX_STALE }: {
+  load: InboxLoad; hasEntries: boolean; startShortcut?: string; showStale?: boolean; staleKeys?: StaleKeys;
 }) {
   const { t, i18n } = useTranslation('factoryInbox');
   if (load.loading) return <p role="status" className="m-0 px-1 text-xs text-ink-3">{t('load.loading')}</p>;
@@ -37,7 +40,7 @@ export function InboxLoadLine({ load, hasEntries, startShortcut, showStale = tru
     </Alert>;
   }
   return <>
-    {load.stale && showStale && <StaleBar>{staleLine(t, load, i18n.language)}</StaleBar>}
+    {load.stale && showStale && <StaleBar>{staleLine(t, load, i18n.language, staleKeys)}</StaleBar>}
     {/* The canvas's empty line: 13px type, 10px in from the list's rule and 14px below it, and
         "how to start one" on its own line. */}
     {load.snapshot && !hasEntries && <p className="m-0 mt-3.5 px-2.5 text-[13px] leading-normal text-ink-3">

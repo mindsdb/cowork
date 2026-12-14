@@ -20,8 +20,10 @@ export interface CloseDialogState {
   choices: Record<string, StopChoice>;
 }
 
-export function WorkItemCloseDialog({ state, busy, titleOf, choose, cancel, proceed }: {
-  state: CloseDialogState; busy: boolean; titleOf: (id: string) => string;
+/* `live` is false while the Inbox's stream is down: Proceed waits until
+   Cowork reconnects, and the dialog says so. */
+export function WorkItemCloseDialog({ state, busy, live, titleOf, choose, cancel, proceed }: {
+  state: CloseDialogState; busy: boolean; live: boolean; titleOf: (id: string) => string;
   choose: (id: string, choice: StopChoice) => void; cancel: () => void; proceed: () => void;
 }) {
   const { t } = useTranslation('factoryInbox');
@@ -37,6 +39,7 @@ export function WorkItemCloseDialog({ state, busy, titleOf, choose, cancel, proc
     <ModalBody>
       <div className="grid gap-3 break-words text-[13.5px] text-ink">
         {changed && <Alert role="status">{t('lifecycle.changed')}</Alert>}
+        {!live && <Alert role="status">{t(action === 'done' ? 'lifecycle.closeWaits' : 'lifecycle.dropWaits')}</Alert>}
         {unavailable && <Alert role="alert" variant="warning">
           {t('lifecycle.checkFailed')}
           <ul className="mt-1 mb-0 grid list-disc gap-1 ps-5">
@@ -91,7 +94,7 @@ export function WorkItemCloseDialog({ state, busy, titleOf, choose, cancel, proc
     </ModalBody>
     <ModalFooter>
       <Button ref={cancelButton} disabled={busy} onClick={cancel}>{t('lifecycle.cancel')}</Button>
-      <Button disabled={busy} variant={changes ? 'danger' : 'primary'} onClick={proceed}>
+      <Button disabled={busy || !live} variant={changes ? 'danger' : 'primary'} onClick={proceed}>
         {t(unavailable ? 'lifecycle.retry' : changes ? 'lifecycle.discard' : action === 'done' ? 'lifecycle.closeAnyway' : 'lifecycle.dropAnyway')}
       </Button>
     </ModalFooter>

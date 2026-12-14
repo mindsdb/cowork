@@ -33,7 +33,9 @@
     "stopHelp": "O agente escreve uma nota sobre o andamento e depois para.",
     "keepHelp": "O item de trabalho fica em “Em andamento” até o agente terminar.",
     "closeHelp": "Ao fechar, as solicitações abertas são retiradas. O item de trabalho passa para “Concluído” e pode ser reaberto.",
-    "dropHelp": "O item de trabalho é descartado. Você pode desfazer essa ação."
+    "dropHelp": "O item de trabalho é descartado. Você pode desfazer essa ação.",
+    "closeWaits": "O fechamento aguarda o Cowork se reconectar.",
+    "dropWaits": "O descarte aguarda o Cowork se reconectar."
   },
   "keys": {
     "title": "Atalhos de teclado",
@@ -419,6 +421,8 @@
     "today": "hoje",
     "findingsFailed": "Não foi possível carregar as descobertas deste item de trabalho.",
     "descriptionFailed": "Não foi possível carregar o histórico da descrição.",
+    "loadError": "Não foi possível carregar este item de trabalho.",
+    "activityFailed": "Não foi possível carregar a atividade deste item de trabalho.",
     "detailsSummary": "ID, fontes, repositórios, partes",
     "standing": {
       "todo": "A fazer"
@@ -466,6 +470,7 @@
         "asks": "Pedidos",
         "agents": "Agentes",
         "findings": "Descobertas",
+        "comments": "Comentários",
         "description": "Descrição"
       },
       "today": "Hoje",
@@ -474,8 +479,11 @@
       "anAgent": "Um agente",
       "started": "{agent} começou",
       "finished": "{agent} terminou",
+      "stopped": "{agent} parou",
+      "endedWithoutHandoff": "{agent} terminou sem repassar o trabalho",
       "wrote": "{agent} escreveu {title}",
       "description": "{agent} adicionou uma nota à descrição",
+      "comment": "Você enviou {count, plural, one {# nota} other {# notas}} para {agent}",
       "created": "Você criou o item de trabalho",
       "createdBy": "{agent} criou o item de trabalho",
       "ask": {
@@ -488,6 +496,9 @@
         "sessionClose": "{agent} pede para encerrar",
         "other": "{agent} pergunta a você"
       }
+    },
+    "description": {
+      "addedBy": "{agent}, {time}:"
     }
   },
   "filters": {
@@ -519,5 +530,13 @@
     "clear": "Limpar filtros",
     "noMatch": "Nenhum item de trabalho corresponde a estes filtros.",
     "hidden": "{count, plural, one {# item de trabalho oculto pelos filtros} other {# itens de trabalho ocultos pelos filtros}}"
+  },
+  "calendar": {
+    "previousMonth": "Mês anterior",
+    "nextMonth": "Próximo mês",
+    "today": "Hoje",
+    "tomorrow": "Amanhã",
+    "nextWeek": "Próxima semana",
+    "noDueDate": "Sem prazo"
   }
 }

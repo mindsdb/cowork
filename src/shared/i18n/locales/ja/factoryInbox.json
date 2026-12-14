@@ -33,7 +33,9 @@
     "stopHelp": "エージェントは進捗をメモに書き残してから停止します。",
     "keepHelp": "エージェントが終了するまで、作業項目は「進行中」に残ります。",
     "closeHelp": "閉じると未処理のリクエストは取り下げられます。作業項目は「完了」に移動し、再度開くことができます。",
-    "dropHelp": "作業項目を破棄します。破棄は取り消せます。"
+    "dropHelp": "作業項目を破棄します。破棄は取り消せます。",
+    "closeWaits": "Cowork が再接続されると閉じられます。",
+    "dropWaits": "Cowork が再接続されると破棄できます。"
   },
   "keys": {
     "title": "キーボードショートカット",
@@ -419,6 +421,8 @@
     "today": "今日",
     "findingsFailed": "この作業項目の調査結果を読み込めませんでした。",
     "descriptionFailed": "説明の履歴を読み込めませんでした。",
+    "loadError": "この作業項目を読み込めませんでした。",
+    "activityFailed": "この作業項目のアクティビティを読み込めませんでした。",
     "detailsSummary": "ID、ソース、リポジトリ、パーツ",
     "standing": {
       "todo": "To-do"
@@ -466,6 +470,7 @@
         "asks": "質問",
         "agents": "エージェント",
         "findings": "調査結果",
+        "comments": "コメント",
         "description": "説明"
       },
       "today": "今日",
@@ -474,8 +479,11 @@
       "anAgent": "エージェント",
       "started": "{agent} が開始しました",
       "finished": "{agent} が完了しました",
+      "stopped": "{agent} が停止しました",
+      "endedWithoutHandoff": "{agent} は引き継ぎを行わずに終了しました",
       "wrote": "{agent} が {title} を書きました",
       "description": "{agent} が説明にメモを追加しました",
+      "comment": "{agent} に {count, plural, other {# 件のメモ}}を送信しました",
       "created": "あなたが作業項目を作成しました",
       "createdBy": "{agent} が作業項目を作成しました",
       "ask": {
@@ -488,6 +496,9 @@
         "sessionClose": "{agent} が終了を求めています",
         "other": "{agent} が確認しています"
       }
+    },
+    "description": {
+      "addedBy": "{agent}、{time}:"
     }
   },
   "filters": {
@@ -519,5 +530,13 @@
     "clear": "フィルターをクリア",
     "noMatch": "このフィルターに一致する作業項目はありません。",
     "hidden": "{count, plural, other {# 件の作業項目がフィルターで非表示}}"
+  },
+  "calendar": {
+    "previousMonth": "前の月",
+    "nextMonth": "次の月",
+    "today": "今日",
+    "tomorrow": "明日",
+    "nextWeek": "来週",
+    "noDueDate": "期限なし"
   }
 }

@@ -334,7 +334,7 @@ describe('a standard changed outside Cowork', () => {
   function paneInbox(asks: FactoryAsk[]): PaneInbox {
     return {
       asks, answer: vi.fn<PaneInbox['answer']>(async () => undefined),
-      load: { snapshot: snapshot({ epoch: 1 }), loading: false, failed: false, stale: false, syncedAt: null, retry: vi.fn() },
+      load: { snapshot: snapshot({ epoch: 1 }), loading: false, failed: false, stale: false, live: true, syncedAt: null, retry: vi.fn() },
     };
   }
 
