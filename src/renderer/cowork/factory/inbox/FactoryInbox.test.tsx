@@ -1013,9 +1013,9 @@ describe('the Needs you line', () => {
     expect(within(sideBarRow(workItemUuid(14))).getByText('Waiting 9 min')).toBeInTheDocument();
   });
 
-  it('names the step on the wait line of a row with no bar, such as a work item with no kind', async () => {
+  it('names the step on the wait line of a row with no bar, such as a step outside its kind', async () => {
     state = snapshot({
-      work_items: [workItem(20, { work_kind: null, flow_step: 'start_work', agent_step: 'picks', session_ids: ['start-20'] })],
+      work_items: [workItem(20, { work_kind: 'pr_review', flow_step: 'start_work', agent_step: 'picks', session_ids: ['start-20'] })],
       sessions: [agent('start-20', workItemUuid(20), { name: 'Start work', state: 'needs_you', group: 'needs_you', line_code: 'needs_you' })],
       open_asks: [ask('ask-20', {
         session_id: 'start-20', agent_name: 'Start work', summary: 'Bash',

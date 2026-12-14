@@ -1,7 +1,8 @@
 /*
  * The right panel's Properties card: Priority and Due, which edit the work
  * item with the same write the selection bar's Priority menu and due form
- * use, then Kind, Mode, Branch, PR, Ticket and Created as text. The Priority
+ * use, then Kind, which changes the kind while an agent's pick can still
+ * change, then Mode, Branch, PR, Ticket and Created as text. The Priority
  * menu takes a level's digit while it is open: 1 to 4 for Urgent to Low, 0
  * for No priority. P and D open the two editors from the keyboard: the page
  * takes the keys, shows the card, and asks for the editor (`request`).
@@ -15,7 +16,6 @@ import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
 import Menu from '../../components/ui/Menu';
 import { SafeCodeExternalLink } from '../../code/SafeCodeExternalLink';
-import { WORK_KIND_ICONS } from '../parts/kindIcons';
 import { CalendarGlyph } from '../parts/glyphs';
 import { Icon } from '../../components/ui/Icon';
 import { patchWorkItem, WorkItemRequestError, type WorkItem } from '../workItems';
@@ -23,6 +23,7 @@ import { PRIORITIES } from '../keys/workItemActions';
 import { agentTitle } from '../agents/agentsLabels';
 import type { InboxAgent } from './inboxModel';
 import { ticketSource } from './workItemView';
+import { WorkItemKind } from './WorkItemKind';
 import { PriorityMark } from './PriorityMark';
 import { dayLabel, dueDayLabel, priorityLabel } from './inboxLabels';
 import { useNow } from './useNow';
@@ -202,7 +203,6 @@ export function WorkItemProperties({ item, projectName, creator, request, onRequ
   }, [request, onRequestHandled]);
 
   const due = item.due ? dueDayLabel(t, item.due, now, locale) : t('selection.setDue');
-  const kind = [item.work_kind ? t('workKinds.' + item.work_kind) : null, projectName ?? item.project_id].filter(Boolean).join(' · ');
   const ticket = ticketSource(item);
   const day = dayLabel(item.created_at, now, locale);
   return <>
@@ -212,7 +212,7 @@ export function WorkItemProperties({ item, projectName, creator, request, onRequ
       <dt>{t('workItemPage.properties.due')}</dt>
       <dd><DueEditor editor={editor} className="factory-wi-props__edit" label={due} ariaLabel={t('selection.due') + ': ' + due} /></dd>
       <dt>{t('fields.kind')}</dt>
-      <dd>{item.work_kind && <Icon of={WORK_KIND_ICONS[item.work_kind]} size={14} className="factory-wi-props__icon" />}<span className="factory-wi-props__text">{kind}</span></dd>
+      <dd><WorkItemKind item={item} project={projectName ?? item.project_id} /></dd>
       <dt>{t('fields.mode')}</dt>
       <dd>{t('modes.' + item.mode)}</dd>
       <dt>{t('fields.branch')}</dt>

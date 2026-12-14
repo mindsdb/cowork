@@ -136,6 +136,13 @@
     "description": "Describe the work or paste a Linear or GitHub issue link",
     "placeholder": "Fix the flaky login test",
     "kind": "Kind of work",
+    "noKind": "Start work picks",
+    "noKindName": "Kind: Start work picks",
+    "noKindLead": "With no kind picked, Start work proposes one as it hands off, and you can change it on the work item’s page.",
+    "offReasons": {
+      "project": "Pick a project",
+      "text": "Describe the work"
+    },
     "model": "Model",
     "effort": "Effort",
     "defaultModel": "Default model",
@@ -1483,5 +1490,12 @@
       "undoRefused": "This to-do stays, because it already has an agent, a comment or an edited note.",
       "undoFailed": "Couldn’t undo. The to-do is still in the Inbox."
     }
+  },
+  "sendRecord": {
+    "list": "Your messages to {agent}",
+    "working": "{agent} is working on your message · {time}",
+    "retryClosed": "This message can’t go again. Resolve it.",
+    "resolveFailed": "Couldn’t resolve the message. Try again in a moment.",
+    "reconnecting": "Reconnecting… your messages as of {time}"
   }
 }

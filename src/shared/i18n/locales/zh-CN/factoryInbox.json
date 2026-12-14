@@ -265,6 +265,12 @@
     "architecture": "架构",
     "general": "通用"
   },
+  "kind": {
+    "pickedByStartWork": "{kind}（由开始工作选择）",
+    "change": "更改",
+    "named": "类型：{kind}",
+    "fixed": "工作类型已无法更改。"
+  },
   "priority": {
     "1": "紧急",
     "2": "高",

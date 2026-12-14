@@ -64,6 +64,13 @@ export interface CoordinatorOpening {
   notification: Extract<FactoryNotificationTarget, { kind: 'coordinator' }>;
 }
 
+/* An answered-notes notification, which opens its Library page with the
+   send's thread in view (useFactoryWindow). The Inbox's own view stays as it was. */
+export interface LibraryThreadOpening {
+  kind: 'library-thread';
+  notification: Extract<FactoryNotificationTarget, { kind: 'library-thread' }>;
+}
+
 /*
  * Whether a Claude Code agent's ask notification opens the agent rather than
  * its work item's page. Only a hosted Claude Code agent's page shows asks
@@ -127,7 +134,7 @@ interface UseFactoryInboxOptions {
   enabled: boolean;
   storeKey: string;
   /* Brings the Inbox, or an agent's ask, into the main area. */
-  onOpen: (view: InboxView | AgentOpening | CoordinatorOpening) => void;
+  onOpen: (view: InboxView | AgentOpening | CoordinatorOpening | LibraryThreadOpening) => void;
 }
 
 function keyboardFocus(target: EventTarget): boolean {
@@ -214,7 +221,7 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
   const showTab = useCallback((tab: WorkItemsTab) => {
     setViewFor({ store, epoch: latestRef.current?.epoch, view: { kind: 'list', tab } });
   }, [store]);
-  const show = useCallback((next: InboxView | AgentOpening | CoordinatorOpening) => {
+  const show = useCallback((next: InboxView | AgentOpening | CoordinatorOpening | LibraryThreadOpening) => {
     if (next.kind === 'list' || next.kind === 'item') setViewFor({ store, epoch: latestRef.current?.epoch, view: next });
     openRef.current(next);
   }, [store]);
@@ -242,6 +249,8 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
       show({ kind: 'item', id: target.workItemId, notification: target });
     } else if (target.kind === 'coordinator') {
       show({ kind: 'coordinator', notification: target });
+    } else if (target.kind === 'library-thread') {
+      show({ kind: 'library-thread', notification: target });
     } else {
       if (target.needsYou) {
         holdScope.keys.clear();

@@ -138,6 +138,13 @@
     "description": "Descreva o trabalho ou cole o link de uma issue do Linear ou do GitHub",
     "placeholder": "Corrigir o teste de login instável",
     "kind": "Tipo de trabalho",
+    "noKind": "Iniciar trabalho escolhe",
+    "noKindName": "Tipo: Iniciar trabalho escolhe",
+    "noKindLead": "Sem um tipo escolhido, Iniciar trabalho propõe um ao passar o trabalho adiante, e você pode alterá-lo na página do item de trabalho.",
+    "offReasons": {
+      "project": "Escolha um projeto",
+      "text": "Descreva o trabalho"
+    },
     "model": "Modelo",
     "effort": "Esforço",
     "defaultModel": "Modelo padrão",
@@ -1483,5 +1490,12 @@
       "undoRefused": "Este afazer continua, porque já tem um agente, um comentário ou uma nota editada.",
       "undoFailed": "Não foi possível desfazer. O afazer continua na caixa de entrada."
     }
+  },
+  "sendRecord": {
+    "list": "Suas mensagens para {agent}",
+    "working": "{agent} está trabalhando na sua mensagem · {time}",
+    "retryClosed": "Esta mensagem não pode ser enviada de novo. Resolva-a.",
+    "resolveFailed": "Não foi possível resolver a mensagem. Tente outra vez em instantes.",
+    "reconnecting": "Reconectando… suas mensagens atualizadas às {time}"
   }
 }
