@@ -138,6 +138,13 @@
     "description": "Descrivi il lavoro o incolla il link a un ticket di Linear o GitHub",
     "placeholder": "Correggere il test di accesso instabile",
     "kind": "Tipo di lavoro",
+    "noKind": "Lo sceglie Avvia lavoro",
+    "noKindName": "Tipo: lo sceglie Avvia lavoro",
+    "noKindLead": "Se non scegli un tipo, Avvia lavoro ne propone uno al passaggio di consegne, e puoi cambiarlo nella pagina dell’elemento di lavoro.",
+    "offReasons": {
+      "project": "Scegli un progetto",
+      "text": "Descrivi il lavoro"
+    },
     "model": "Modello",
     "effort": "Impegno",
     "defaultModel": "Modello predefinito",

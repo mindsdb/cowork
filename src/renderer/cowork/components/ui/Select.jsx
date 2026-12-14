@@ -230,6 +230,11 @@ export function Select({
   // Floor for the popup's width, for a compact trigger whose menu carries
   // descriptions or metas. The popup otherwise matches the trigger's width.
   menuMinWidth,
+  // For a list taller than the room on either side of its trigger. The popup
+  // keeps its side and moves within the window, over its trigger if it must,
+  // so it takes the window's height before it scrolls. Off, the popup flips
+  // to the side with more room and scrolls there.
+  menuFitsWindow = false,
   className,
   style,
   zIndex = 95,
@@ -314,6 +319,7 @@ export function Select({
           className="box-border outline-none"
           sideOffset={6}
           alignItemWithTrigger={false}
+          {...(menuFitsWindow && { collisionAvoidance: { side: 'shift', fallbackAxisSide: 'none' } })}
           style={{ zIndex }}
         >
           <BaseSelect.Popup

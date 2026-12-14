@@ -342,8 +342,9 @@ export const FIRST_AGENTS = ['start_work', 'pr_review', 'review'] as const satis
 export type FirstAgent = (typeof FIRST_AGENTS)[number];
 
 /* Mirrored as first_agent in cowork-server's cowork/factory/first_start.py.
-   The agent a work item's first Start launches, by its kind of work. */
-export function firstAgentFor(kind: WorkKind): FirstAgent {
+   The agent a work item's first Start launches, by its kind of work: Start
+   work for a work item with no kind, which Start work picks. */
+export function firstAgentFor(kind: WorkKind | null): FirstAgent {
   if (kind === 'pr_review') return 'pr_review';
   return kind === 'pr_fix' ? 'review' : 'start_work';
 }
@@ -2293,6 +2294,14 @@ export interface DefaultPickRow extends DefaultPickFields {
   harness: DefaultFamily;
 }
 
+/* The `error` of cowork-server's 409 to a work item PATCH that names a kind
+   the work item can no longer take. The server's `patch_work_item`
+   (cowork/factory/work_items.py) refuses for three causes: the work item's
+   kind is fixed and the PATCH names another, the work item is closed and
+   Reopen returns it to In progress, or the work item has started and the kind
+   is PR review. */
+export const WORK_KIND_FIXED = 'work_kind_fixed';
+
 /* Mirrored as WorkKind in cowork-server's cowork/factory/work_item_contracts.py. */
 export const WORK_KINDS = [
   'feature', 'small_fix', 'debug', 'pr_review', 'pr_fix', 'refactor', 'tests',
@@ -2438,7 +2447,9 @@ export interface FactoryStartRequest {
   readonly request_id: string;
   readonly project_id: string;
   readonly text: string;
-  readonly work_kind: WorkKind;
+  /** Null when the user picked no kind: Start work then picks one as it
+   *  hands off. */
+  readonly work_kind: WorkKind | null;
   readonly pick: FactoryStartPick;
   readonly opening?: StartPrefill | null;
   readonly memory_level: MemoryLevel | null;
@@ -2487,7 +2498,8 @@ export interface FactoryFirstStart {
   /** True for the opening approved in the work item's original create transaction. */
   original_opening: boolean;
   launch_failure_reason?: string | null;
-  work_kind: WorkKind;
+  /** Null for a work item started with no kind, whose first agent is Start work. */
+  work_kind: WorkKind | null;
   flow_agent: FirstAgent;
   state: 'open' | 'approved' | 'used';
   pick: FactoryStartPick;

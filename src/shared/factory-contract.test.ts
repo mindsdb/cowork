@@ -1419,6 +1419,14 @@ describe('the factory launch contract with the sidecar', () => {
       work_item_id: receipt.id, ask_id: receipt.proposal_ask_id, opened_seq: answer.opened_seq, original_opening: true, state: 'approved',
       work_kind: request.work_kind, flow_agent: 'start_work', opening, pick, session_id: null, launch_failure_reason: null,
     } satisfies FactoryFirstStart;
+    /* A Start with no kind picked: Start work picks the kind as it hands off,
+       on the user's default picks. */
+    const unpickedRequest = {
+      ...request, request_id: '1c0bd7a5-3f53-4a3e-9d0c-2b8e6a1f4d70', work_kind: null, opening: { ...opening, prefill_source: 'user_default' },
+    } satisfies FactoryStartRequest;
+    const unpickedFirstStart = {
+      ...firstStart, work_kind: null, flow_agent: 'start_work', opening: unpickedRequest.opening,
+    } satisfies FactoryFirstStart;
     const notNow = { decision: 'not_now', opened_seq: 18 } satisfies FactoryProposalAnswer;
     const panel = {
       project_id: request.project_id, name: 'coord-alpha',
@@ -1437,13 +1445,16 @@ describe('the factory launch contract with the sidecar', () => {
       'from cowork.factory.first_start import FactoryFirstStart',
       'from cowork.factory.library_contracts import PAGE_ID_PATTERN',
       'from cowork.factory.coordinator import FactoryCoordinator, FactoryCoordinatorReply, FactoryCoordinatorSession, FactoryCoordinatorStart',
-      'request, receipt, answers, first_start, panel = json.load(sys.stdin)',
+      'request, receipt, answers, first_start, panel, unpicked_request, unpicked_first_start = json.load(sys.stdin)',
       'for model, body in [(FactoryStartRequest, request), (FactoryStartReceipt, receipt), (FactoryStartPick, request["pick"]),',
       '                    (StartPrefill, request["opening"]), (FactoryFirstStart, first_start),',
+      '                    (FactoryStartRequest, unpicked_request), (FactoryFirstStart, unpicked_first_start),',
       '                    (FactoryCoordinator, panel), (FactoryCoordinatorSession, panel["coordinator"]),',
       '                    (FactoryCoordinatorReply, panel["replies"][0]), (FactoryCoordinatorStart, panel["started"][0])]:',
       '    model.model_validate(body)',
       '    assert set(body) == set(model.model_fields), (model.__name__, body, tuple(model.model_fields))',
+      'assert FactoryStartRequest.model_validate(unpicked_request).work_kind is None',
+      'assert FactoryFirstStart.model_validate(unpicked_first_start).work_kind is None',
       'for body in answers:',
       '    parsed = TypeAdapter(FactoryProposalAnswer).validate_python(body)',
       '    assert set(body) == set(type(parsed).model_fields), (body, tuple(type(parsed).model_fields))',
@@ -1454,7 +1465,9 @@ describe('the factory launch contract with the sidecar', () => {
       'assert FactoryStartPick.model_validate(legacy).harness == "claude_code"',
       'enums = [TypeAdapter(t).json_schema()["enum"] for t in (WorkKind, MemoryLevel, ClaudeStartEffort, StartHarness)]',
       'print(json.dumps([FACTORY_WORK_ITEMS_PATH, *enums, TypeAdapter(ReasoningEffort).json_schema()["pattern"], FACTORY_KIND_OF_WORK_PATH, FACTORY_START_PREFILL_PATH, TypeAdapter(PrefillSource).json_schema()["enum"], CODEX_START_EFFORTS, PAGE_ID_PATTERN]))',
-    ].join('\n')], { input: JSON.stringify([request, receipt, [answer, notNow], firstStart, panel]), encoding: 'utf8', timeout: 90_000 });
+    ].join('\n')], {
+      input: JSON.stringify([request, receipt, [answer, notNow], firstStart, panel, unpickedRequest, unpickedFirstStart]), encoding: 'utf8', timeout: 90_000,
+    });
     const [path, kinds, levels, efforts, harnesses, effortPattern, rowPath, prefillPath, sources, codexEfforts, pageIdPattern] = JSON.parse(output);
     expect(path).toBe(FACTORY_WORK_ITEMS_PATH);
     expect([rowPath, prefillPath]).toEqual([FACTORY_KIND_OF_WORK_PATH, FACTORY_START_PREFILL_PATH]);
@@ -2051,7 +2064,7 @@ describe('the factory launch contract with the sidecar', () => {
     origin: { page_id: 'pg_0123456789abcdef0123456789abcdef', session_id: null, url: null, line: 3 },
     repositories: [{ resource_id: 'r1', repo: 'example/auth', base_branch: 'main', branch_created_at: '2026-12-04T11:00:00Z',
       tier_key: 'github.com/example/auth' }],
-    work_kind: 'small_fix', owner_user_id: 'owner', session_ids: ['s1'], parts_requested: 1,
+    work_kind: 'small_fix', work_kind_fixed: true, owner_user_id: 'owner', session_ids: ['s1'], parts_requested: 1,
     parts: [{ label: 'Login', behavior: 'The test passes', repository_ids: ['r1'], low_hours: 1, high_hours: 2, session_id: 's1',
       branch: 'alex/wi-3f9a1c2e-fix-the-flaky-login-test', ticket_ref: null, state: 'running', agent_step: 'code' }],
     branch: 'alex/wi-3f9a1c2e-fix-the-flaky-login-test',

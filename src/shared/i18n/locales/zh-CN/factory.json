@@ -138,6 +138,13 @@
     "description": "描述工作内容，或粘贴 Linear 或 GitHub 的议题链接",
     "placeholder": "修复不稳定的登录测试",
     "kind": "工作类型",
+    "noKind": "由开始工作选择",
+    "noKindName": "类型：由开始工作选择",
+    "noKindLead": "未选择类型时，开始工作会在交接时提议一个类型，你可以在工作项页面上更改。",
+    "offReasons": {
+      "project": "选择一个项目",
+      "text": "描述工作内容"
+    },
     "model": "模型",
     "effort": "推理强度",
     "defaultModel": "默认模型",
