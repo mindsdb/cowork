@@ -1812,9 +1812,21 @@ export interface TrayRelease {
    again. `attempt_id` names the try as a release's does, and the sidecar
    answers a repeat of the try that moved the send to `sending`, while
    nothing typed it yet, with `to_type` and the stored parts again. */
+/* Mirrored as TrayRetryNote: one note a send carries, as the reader found
+   it again on the page's head just before the user's Retry or Ask again. */
+export interface TrayRetryNote {
+  readonly note_id: string;
+  readonly resolved_version: number;
+  readonly line: number;
+}
+
 export interface TrayRetry {
   readonly screen: TrayScreenRead | null;
   readonly attempt_id: string;
+  /* The send's notes the reader found on the version it shows, so a version
+     saved since the send leaves a passage the reader still finds sendable.
+     A note left out keeps the version the send carried it from. */
+  readonly notes: readonly TrayRetryNote[];
 }
 
 /* A release attempt's id (TrayRelease.attempt_id), which desktop main makes:

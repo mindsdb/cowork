@@ -109,7 +109,7 @@ describe('the factory start bridge in the preload', () => {
     await import('../preload');
     const bridge = exposed.current?.factoryTray as FactoryTrayBridge | undefined;
     const request = { pageId: 'pg_1', notes: [{ note_id: 'tn_1', resolved_version: 3, line: 12, number: 1 }], sendAnyway: false };
-    const retry = { sendId: 'ts_1', sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000001', pageId: 'pg_1', noteCount: 1 };
+    const retry = { sendId: 'ts_1', sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000001', pageId: 'pg_1', noteCount: 1, notes: [] };
 
     expect(bridge).toMatchObject({ send: expect.any(Function), retry: expect.any(Function) });
     await bridge?.send(request);

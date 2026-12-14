@@ -4533,11 +4533,23 @@ describe('a send that stalled after it left the tray', () => {
     fireEvent.click(panel.getByRole('button', { name: 'Retry' }));
     await settle();
     expect(trayRetry).toHaveBeenCalledTimes(1);
-    expect(trayRetry).toHaveBeenCalledWith({ sendId: 's1', sessionId: 'build-1', pageId: 'pg', noteCount: 3 });
+    expect(trayRetry).toHaveBeenCalledWith({ sendId: 's1', sessionId: 'build-1', pageId: 'pg', noteCount: 3, notes: [] });
     const row = rowOf(panel, 's1');
     expect(row).toHaveTextContent('Typed into Build');
     expect(buttonsOf(row)).toEqual(['Resolve', 'Back to tray']);
     expect(panel.queryByRole('alert')).toBeNull();
+  });
+
+  it('retries with each passage where the reader finds it on a version saved since the send', async () => {
+    /* The send carried "Part b" from version 2's line 3; the reader shows version 3, where it sits on line 5. */
+    const passage = { note_id: 'n2', number: 1, resolved_version: 2, line: 3, anchor: anchor('Part b', 3, { version: 2 }) };
+    const { panel } = await sentTab({ sends: [sendRow('s1', 'needs_attention', 1, { reason: 'typed_not_sent', note_count: 1, passages: [passage] })] });
+    trayRetry.mockResolvedValue({ kind: 'typed', sendId: 's1', agentName: 'build-1', state: 'typed' });
+    fireEvent.click(panel.getByRole('button', { name: 'Retry' }));
+    await settle();
+    expect(trayRetry).toHaveBeenCalledWith({
+      sendId: 's1', sessionId: 'build-1', pageId: 'pg', noteCount: 1, notes: [{ note_id: 'n2', resolved_version: 3, line: 5 }],
+    });
   });
 
   it('shows the refusal of a send that can’t go again, with no Retry after it', async () => {

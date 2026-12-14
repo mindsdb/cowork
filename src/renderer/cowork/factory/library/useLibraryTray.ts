@@ -17,6 +17,7 @@ import {
   type TrayNoteList,
   type TrayReason,
   type TrayReturned,
+  type TrayRetryNote,
   type TraySendNote,
   type TraySendRow,
   type TraySendState,
@@ -306,6 +307,16 @@ function cameBack(sendId: string, sends: readonly TraySendRow[] | null): boolean
 /* Whether the user's Retry or Ask again can type the send again. */
 export function retryable(send: TraySendRow): boolean {
   return (TRAY_RETRY_STATES as readonly TraySendState[]).includes(send.state);
+}
+
+/* A send's notes the reader found on the version it shows, which its Retry
+   carries; none while the reader shows another page. */
+function foundAgain(send: TraySendRow, placements: TrayPlacements | null): TrayRetryNote[] {
+  if (!placements || placements.pageId !== send.page_id) return [];
+  return (send.passages ?? []).flatMap(passage => {
+    const line = placements.sent.get(passage.note_id);
+    return line === undefined ? [] : [{ note_id: passage.note_id, resolved_version: placements.version, line }];
+  });
 }
 
 /* The notes Send sends, each with the number the Notes tab shows it under:
@@ -783,7 +794,9 @@ export function useLibraryTray({
     update(forPage, state => ({ busy: new Set([...state.busy, sendId]), retryErrors: withoutError(state.retryErrors) }));
     let outcome: TrayRetryOutcome;
     try {
-      outcome = await factoryTray.retry({ sendId, sessionId: row.session_id, pageId: forPage, noteCount: row.note_count });
+      outcome = await factoryTray.retry({
+        sendId, sessionId: row.session_id, pageId: forPage, noteCount: row.note_count, notes: foundAgain(row, placements),
+      });
     } catch {
       outcome = { kind: 'failed', failure: 'unavailable' };
     }

@@ -29,6 +29,7 @@ import {
   type TrayReason,
   type TrayRefusal,
   type TrayRetry,
+  type TrayRetryNote,
   type TrayScreenRead,
   type TrayScreenTurn,
   type TraySendAnswer,
@@ -618,12 +619,21 @@ export function readTraySendRequest(value: unknown): TraySendIpcRequest | null {
 }
 
 /* The window's Retry or Ask again, only when every field has its type: a
-   send id, the send's writer as a Cowork session id, its page, and its note
-   count, which no send exceeds TRAY_SEND_MAX_NOTES of. */
+   send id, the send's writer as a Cowork session id, its page, its note
+   count, which no send exceeds TRAY_SEND_MAX_NOTES of, and at most that
+   many notes the reader found again. */
 export function readTrayRetryRequest(value: unknown): TrayRetryIpcRequest | null {
   if (!isRecord(value) || !nonEmptyString(value.sendId) || typeof value.sessionId !== 'string' || !SESSION_ID_PATTERN.test(value.sessionId)
     || !nonEmptyString(value.pageId) || !positiveInteger(value.noteCount) || value.noteCount > TRAY_SEND_MAX_NOTES) return null;
-  return { sendId: value.sendId, sessionId: value.sessionId, pageId: value.pageId, noteCount: value.noteCount };
+  const { notes } = value;
+  if (!Array.isArray(notes) || notes.length > TRAY_SEND_MAX_NOTES) return null;
+  const read: TrayRetryNote[] = [];
+  for (const note of notes) {
+    if (!isRecord(note) || !nonEmptyString(note.note_id) || !positiveInteger(note.resolved_version)
+      || !positiveInteger(note.line) || note.line > TRAY_LINE_MAX) return null;
+    read.push({ note_id: note.note_id, resolved_version: note.resolved_version, line: note.line });
+  }
+  return { sendId: value.sendId, sessionId: value.sessionId, pageId: value.pageId, noteCount: value.noteCount, notes: read };
 }
 
 /* A new release attempt id (TRAY_RELEASE_ATTEMPT_ID_PATTERN), for a queued
@@ -1866,7 +1876,7 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
     const fence = deps.queue.fence();
     const attemptId = retryAttempts.get(request.sendId) ?? (deps.newAttemptId ?? newReleaseAttemptId)();
     retryAttempts.set(request.sendId, attemptId);
-    const body: TrayRetry = { screen: (await tabScreen(request.sessionId, true)).turn, attempt_id: attemptId };
+    const body: TrayRetry = { screen: (await tabScreen(request.sessionId, true)).turn, attempt_id: attemptId, notes: request.notes };
     const postedAt = deps.clock.now();
     const sent = await post(trayRetryPath(request.sendId), body);
     if (sent.kind !== 'response' || sent.response.status >= 500) return UNAVAILABLE;

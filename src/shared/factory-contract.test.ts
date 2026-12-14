@@ -2373,7 +2373,7 @@ describe('the tray contract with the sidecar', () => {
     expectTypeOf<keyof TrayNoteList>().toEqualTypeOf<'notes' | 'writer' | 'returned'>();
     expectTypeOf<keyof TrayWriter>().toEqualTypeOf<'session_id' | 'agent_name' | 'harness'>();
     expectTypeOf<keyof TrayReturned>().toEqualTypeOf<'send_id' | 'agent_name' | 'reason' | 'returned_at' | 'note_count'>();
-    expectTypeOf<keyof TrayRetry>().toEqualTypeOf<'screen' | 'attempt_id'>();
+    expectTypeOf<keyof TrayRetry>().toEqualTypeOf<'screen' | 'attempt_id' | 'notes'>();
     expectTypeOf<keyof SendRecordChangedData>().toEqualTypeOf<'record_id' | 'box' | 'state' | 'reason'>();
     expectTypeOf<keyof TraySendRow>().toEqualTypeOf<
       'send_id' | 'page_id' | 'project_id' | 'session_id' | 'agent_name' | 'state' | 'reason' | 'note_count' | 'created_at'
@@ -2510,7 +2510,7 @@ describe('the tray contract with the sidecar', () => {
     expect(contract.delivery_reason).toEqual([...new Set([...TRAY_QUEUED_REASONS, ...TRAY_REMOVED_REASONS])].sort());
     expect(contract.row_note).toEqual(['anchor', 'line', 'note', 'note_id']);
     expect(contract.release).toEqual(['attempt_id', 'screen', 'send_now']);
-    expect(contract.retry).toEqual(['attempt_id', 'screen']);
+    expect(contract.retry).toEqual(['attempt_id', 'notes', 'screen']);
     expect(contract.retry_states).toEqual([...TRAY_RETRY_STATES].sort());
     expect(contract.attention).toEqual([...TRAY_ATTENTION_REASONS]);
     expect(contract.note_edit).toEqual(['note', 'note_id']);

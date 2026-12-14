@@ -267,6 +267,8 @@ describe('the reader with a tray', () => {
     /* The tray note's own number, then the sent passages' tray numbers;
        a send that came back draws none. */
     expect(numbers.map(number => [number.textContent, number.dataset.sent])).toEqual([['1', undefined], ['4', ''], ['2', '']]);
+    /* Each open send's passage it found, by its line on this version, for a Retry. */
+    expect(lastPlaced(tray).sent).toEqual(new Map([['n7', 3], ['n8', 5]]));
     expect(bodyOf(container).contains(numbers[1])).toBe(false);
     expect(readRenderedText(bodyOf(container))).toEqual(without);
   });
