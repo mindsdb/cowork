@@ -142663,6 +142663,40 @@
       "text": "c55a384d0fdb"
     }
   },
+  "projects:messages.projectUploads.unsupportedType": {
+    "de": {
+      "from": "5aefebd06446",
+      "text": "c8dbd9abee70"
+    },
+    "es": {
+      "from": "5aefebd06446",
+      "text": "899d7b026847"
+    },
+    "fr": {
+      "from": "5aefebd06446",
+      "text": "8a6334593523"
+    },
+    "it": {
+      "from": "5aefebd06446",
+      "text": "4504ade60d46"
+    },
+    "ja": {
+      "from": "5aefebd06446",
+      "text": "30e2a8157bd8"
+    },
+    "ko": {
+      "from": "5aefebd06446",
+      "text": "449a04e6ab5d"
+    },
+    "pt-BR": {
+      "from": "5aefebd06446",
+      "text": "1194d89a915d"
+    },
+    "zh-CN": {
+      "from": "5aefebd06446",
+      "text": "ced2f4841b9d"
+    }
+  },
   "projects:messages.providerStatus.connectError": {
     "de": {
       "from": "dcf9f40a5753",
