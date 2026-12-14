@@ -1,8 +1,8 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { devNull, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi, type MockInstance } from 'vitest';
 
@@ -167,7 +167,7 @@ function yes(sessionId: string, overrides: GoCheckFields = {}): GoCheckAnswer {
     start_line: 'Start work item 00000012.',
     memory_md: '# Rules\n',
     auto_memory_directory: null,
-    plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }],
+    plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n', files: [] }],
     sideload_locked: false,
     extra_folders: [],
     ...overrides,
@@ -222,7 +222,7 @@ function relaunched(overrides: Partial<ClaudeRelaunchAnswer> = {}): ClaudeRelaun
     conversation_empty: false,
     memory_md: '# Rules\n',
     auto_memory_directory: null,
-    plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }],
+    plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n', files: [] }],
     sideload_locked: false,
     tab_open: true,
     ports: {},
@@ -691,9 +691,16 @@ describe('a launch on a yes', () => {
     { kind: 'pr_review', agent: 'pr_review', skills: ['findings-format', 'pr-review'] },
   ] as const)('installs the paired sidecar’s $kind bundle in the hosted $agent plugin', async ({ kind, agent, skills }) => {
     const { stdout } = await promisify(execFile)('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
-      'import json, sys',
-      'from cowork.factory.launches import plugin_skills',
-      'skills = plugin_skills(work_kind=sys.argv[1], flow_agent=sys.argv[2])',
+      'import json, sys, tempfile',
+      'from pathlib import Path',
+      'from cowork.coding.project_store import CodeProjectStore',
+      'from cowork.coding.skill_layers import SkillLayers',
+      'from cowork.coding.skill_library import SkillLibraryService',
+      'from cowork.coding.skill_runtime import SkillRuntimeResolver',
+      'from cowork.factory.launches import resolve_plugin_skills',
+      'with tempfile.TemporaryDirectory() as root:',
+      '    runtime = SkillRuntimeResolver(SkillLibraryService(Path(root), CodeProjectStore(Path(root))))',
+      '    skills = resolve_plugin_skills(runtime=runtime, session_id="paired", work_kind=sys.argv[1], flow_agent=sys.argv[2], layers=SkillLayers())',
       'print(json.dumps([skill.model_dump() for skill in skills]))',
     ].join('\n'), kind, agent], { encoding: 'utf8', timeout: 90_000 });
     const answer = parseGoCheckAnswer({
@@ -714,6 +721,70 @@ describe('a launch on a yes', () => {
       for (const slug of skills) {
         const source = await readFile(join(sidecar!, 'cowork', 'skills_builtin', slug, 'SKILL.md'));
         expect(await readFile(join(plugin, 'skills', slug, 'SKILL.md'))).toEqual(source);
+      }
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  }, 100_000);
+
+  /* A managed start-work above the built-in, with a reference, a script,
+     a file that isn't UTF-8 and a git folder, through the paired sidecar's
+     own resolver into this side's parse and writer. */
+  it.skipIf(!sidecar)('installs the paired sidecar’s managed winner, with its files, in the hosted start_work plugin', async () => {
+    const { stdout } = await promisify(execFile)('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, os, tempfile',
+      'from pathlib import Path',
+      'from cowork.coding.project_store import CodeProjectStore',
+      'from cowork.coding.skill_layers import ManagedLayer, SkillLayers',
+      'from cowork.coding.skill_library import SkillLibraryService',
+      'from cowork.coding.skill_runtime import SkillRuntimeResolver',
+      'from cowork.factory.launches import resolve_plugin_skills',
+      'with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as managed:',
+      '    folder = Path(managed) / "start-work"',
+      '    for sub in ("references", "scripts", ".git"):',
+      '        (folder / sub).mkdir(parents=True)',
+      '    (folder / "SKILL.md").write_text(',
+      '        "---\\nname: start-work\\ndescription: The operator\'s start.\\nmetadata:\\n  cowork.builtin: start-work\\n---\\n"',
+      '        "Follow `replaced/built-in.md`, and read `references/lint.md` first.\\n", encoding="utf-8")',
+      '    (folder / "references" / "lint.md").write_text("# Lint\\n", encoding="utf-8")',
+      '    (folder / "scripts" / "check.sh").write_text("#!/bin/sh\\necho checked\\n", encoding="utf-8")',
+      '    os.chmod(folder / "scripts" / "check.sh", 0o755)',
+      '    (folder / "diagram.png").write_bytes(b"\\x89PNG\\r\\n\\x1a\\n\\xff\\xfe")',
+      '    (folder / ".git" / "HEAD").write_text("ref: refs/heads/main\\n", encoding="utf-8")',
+      '    runtime = SkillRuntimeResolver(SkillLibraryService(Path(root), CodeProjectStore(Path(root))))',
+      '    layers = SkillLayers(managed=ManagedLayer.read(root=Path(managed)))',
+      '    skills = resolve_plugin_skills(runtime=runtime, session_id="paired", work_kind="small_fix", flow_agent="start_work", layers=layers)',
+      'print(json.dumps([skill.model_dump() for skill in skills]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 90_000 });
+    const answer = parseGoCheckAnswer({ ...yes(SESSION), plugin_skills: JSON.parse(stdout) }, SESSION);
+    if (!answer) throw new Error('Desktop refused the paired sidecar’s skill bundle');
+
+    const home = await mkdtemp(join(tmpdir(), 'hosted-skills-'));
+    /* Each file under `folder` by its relative path, with its mode. */
+    const filesUnder = async (folder: string): Promise<Record<string, number>> => {
+      const found: Record<string, number> = {};
+      for (const entry of await readdir(folder, { recursive: true, withFileTypes: true })) {
+        const path = join(entry.parentPath, entry.name);
+        if (!entry.isDirectory()) found[relative(folder, path)] = (await lstat(path)).mode & 0o777;
+      }
+      return found;
+    };
+    try {
+      const h = harness({ answer, overrides: { accountHome: () => home, writeFolder: writeSessionFolder } });
+      expect((await createFactoryLauncher(h.deps).launch('ask_1')).ok).toBe(true);
+      const args = h.hosts[0].started[0].args;
+      const skills = join(args[args.indexOf('--plugin-dir') + 1], 'skills');
+      expect((await readdir(skills)).sort()).toEqual(['findings-format', 'small-fix', 'start-work']);
+      const shipped = (slug: string) => readFile(join(sidecar!, 'cowork', 'skills_builtin', slug, 'SKILL.md'));
+      expect(await filesUnder(join(skills, 'start-work'))).toEqual({
+        'SKILL.md': 0o600, 'references/lint.md': 0o600, 'replaced/built-in.md': 0o600, 'scripts/check.sh': 0o700,
+      });
+      expect(await readFile(join(skills, 'start-work', 'replaced', 'built-in.md'))).toEqual(await shipped('start-work'));
+      expect(await readFile(join(skills, 'start-work', 'SKILL.md'), 'utf8'))
+        .toMatch(/\n---\nFollow `replaced\/built-in\.md`, and read `references\/lint\.md` first\.\n$/);
+      for (const slug of ['findings-format', 'small-fix']) {
+        expect(await filesUnder(join(skills, slug))).toEqual({ 'SKILL.md': 0o600 });
+        expect(await readFile(join(skills, slug, 'SKILL.md'))).toEqual(await shipped(slug));
       }
     } finally {
       await rm(home, { recursive: true, force: true });
@@ -816,7 +887,7 @@ describe('a launch on a yes', () => {
     const [paths, contents] = vi.mocked(h.deps.writeFolder).mock.calls[0];
     expect(paths.folder).toBe(`${ACCOUNT_HOME}/factory/sessions/${SESSION}`);
     expect(contents.memoryMd).toBe('# Rules\n');
-    expect(contents.pluginSkills).toEqual([{ name: 'findings-format', markdown: '# Save your findings\n' }]);
+    expect(contents.pluginSkills).toEqual([{ name: 'findings-format', markdown: '# Save your findings\n', files: [] }]);
     expect(JSON.stringify(contents.settings)).toContain('t'.repeat(43));
   });
 
@@ -1233,6 +1304,20 @@ describe('a launch that gets no yes', () => {
     expect(h.client.launchFailed).not.toHaveBeenCalled();
     expect(h.client.registerTokens).not.toHaveBeenCalled();
     expect(h.hosts).toHaveLength(0);
+  });
+
+  it("names the skill the go check refused, and passes a refusal that names none on as the go's", async () => {
+    const skill = { name: 'kickoff-ticket', layer: 'team', source: 'Platform' } as const;
+    const named = harness({ go: () => ({ ok: false, no: { kind: 'refused', code: 'skill_unavailable', skill } }) });
+    expect(await createFactoryLauncher(named.deps).launch('ask_1')).toEqual({ ok: false, refusal: { code: 'skill_unavailable', skill } });
+    const unnamed = harness({ go: () => ({ ok: false, no: { kind: 'refused', code: 'skill_unavailable', skill: null } }) });
+    expect(await createFactoryLauncher(unnamed.deps).launch('ask_1'))
+      .toEqual({ ok: false, refusal: { code: 'go_refused', go: 'skill_unavailable' } });
+    for (const h of [named, unnamed]) {
+      expect(h.client.launchFailed).not.toHaveBeenCalled();
+      expect(h.client.registerTokens).not.toHaveBeenCalled();
+      expect(h.hosts).toHaveLength(0);
+    }
   });
 
   it("names the extra folder the go check refused, and passes a refusal that names none on as the go's", async () => {
@@ -2919,6 +3004,17 @@ describe('a relaunch', () => {
       expect(h.order).toEqual(['relaunch']);
       expect(h.events).toEqual(folder ? [{ type: 'extra_folder_unavailable', notice: { sessionId: SESSION, folder } }] : []);
       expect(launcher.extraFoldersUnavailable()).toEqual(folder ? [{ sessionId: SESSION, folder }] : []);
+    }
+  });
+
+  it("passes the sidecar's refusal of a skill on with the skill, and writes no receipt, since nothing was written", async () => {
+    for (const skill of [{ name: 'kickoff-ticket', layer: 'yours' } as const, null]) {
+      const h = harness({ relaunch: () => ({ ok: false, no: { kind: 'refused', code: 'skill_unavailable', status: 409, skill } }) });
+      const launcher = createFactoryLauncher(h.deps);
+      expect(await launcher.relaunch(SESSION, { intent: 'resume', announce: true, seq: 41 }))
+        .toEqual({ ok: false, reason: 'skill_unavailable', skill });
+      expect(h.order).toEqual(['relaunch']);
+      expect(h.events).toEqual([]);
     }
   });
 
