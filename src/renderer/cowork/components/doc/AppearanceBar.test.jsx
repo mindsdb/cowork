@@ -197,6 +197,35 @@ describe('Save and Delete', () => {
     expect(onApply).not.toHaveBeenCalled();
   });
 
+  it('show a save that failed without a server reply in the app\'s words', async () => {
+    const user = userEvent.setup();
+    api.createDocTheme.mockRejectedValue(new TypeError('Failed to fetch'));
+    const { onError } = setup({ theme: { ...DARK, name: 'Custom' } });
+    await tiles().findByRole('button', { name: 'Ocean' });
+    await user.type(screen.getByLabelText('Theme name'), 'Night');
+    await user.click(screen.getByRole('button', { name: 'Save theme' }));
+    await waitFor(() => expect(onError).toHaveBeenCalledWith('Could not save the theme.'));
+  });
+
+  it('forget a typed name once the doc\'s theme is named anew', async () => {
+    const user = userEvent.setup();
+    const custom = { ...OCEAN_THEME, name: 'Custom', font: 'mono' };
+    const night = { ...custom, name: 'Night' };
+    api.fetchDocThemes.mockResolvedValueOnce([OCEAN]).mockResolvedValueOnce([OCEAN, { id: 'th_2', ...night }]);
+    api.createDocTheme.mockResolvedValue({ id: 'th_2', ...night });
+    const { onApply, rerender } = setup({ theme: custom });
+    await tiles().findByRole('button', { name: 'Ocean' });
+    await user.type(screen.getByLabelText('Theme name'), 'Night');
+    await user.click(screen.getByRole('button', { name: 'Save theme' }));
+    await waitFor(() => expect(onApply).toHaveBeenCalledWith(night));
+    rerender({ theme: night });
+    expect(await tiles().findByRole('button', { name: 'Night' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByLabelText('Theme name')).toHaveValue('Night');
+    rerender({ theme: { ...night, font: 'sans', name: 'Custom' } });
+    expect(screen.getByLabelText('Theme name')).toHaveValue('');
+    expect(screen.queryByText(/already/)).toBeNull();
+  });
+
   it('say a theme deleted elsewhere is gone, and show the list as it is now', async () => {
     const user = userEvent.setup();
     api.fetchDocThemes.mockResolvedValueOnce([OCEAN]).mockResolvedValueOnce([]);

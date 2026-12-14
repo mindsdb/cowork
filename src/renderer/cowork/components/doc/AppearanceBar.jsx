@@ -71,6 +71,7 @@ export default function AppearanceBar({ theme, disabled = false, onApply, onPrev
   // anew (a tile picked, a theme saved or deleted); typing sends nothing.
   const baseName = selected ? tileName(selected) : (!theme || theme.name === CUSTOM_NAME ? '' : theme.name);
   const [typed, setTyped] = useState({ base: baseName, value: baseName });
+  if (typed.base !== baseName) setTyped({ base: baseName, value: baseName });
   const name = typed.base === baseName ? typed.value : baseName;
   const problem = selected ? null : nameProblem(name, saved.themes);
   const [busy, setBusy] = useState(false);
@@ -89,10 +90,12 @@ export default function AppearanceBar({ theme, disabled = false, onApply, onPrev
       onCommit={(value) => change({ [which]: value })} />
   );
 
-  // A known refusal in the app's language; an unknown one in the server's words.
-  const failure = (e, fallback) => (ERROR_CODES.has(e?.code)
-    ? t(`appearance.errors.${e.code}`, { limit: SAVED_THEMES_LIMIT })
-    : e?.message || t(fallback));
+  // A known refusal in the app's language; an unknown one in the server's
+  // words. Errors without a server reply (network, client-side) are not shown raw.
+  const failure = (e, fallback) => {
+    if (ERROR_CODES.has(e?.code)) return t(`appearance.errors.${e.code}`, { limit: SAVED_THEMES_LIMIT });
+    return (e?.status && e.message) || t(fallback);
+  };
   const save = async () => {
     setBusy(true);
     try {
