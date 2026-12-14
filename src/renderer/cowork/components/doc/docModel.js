@@ -8,6 +8,7 @@
 // `inlineToHtml` / `htmlToInline` translate it for contentEditable.
 
 import { currentLocale, sharedTranslator } from '../../../lib/i18n';
+import { validateTheme } from './docTheme';
 
 const tr = sharedTranslator('docs');
 
@@ -697,6 +698,18 @@ export function applyLocal(doc, ops, { tab: tabId } = {}) {
       }
       case 'add_tab':
         break; // the server mints the tab
+      case 'set_theme': {
+        if (!Object.hasOwn(op, 'theme')) return null;
+        // No theme is the key gone, never `theme: null`.
+        if (op.theme === null) {
+          delete work.theme;
+          break;
+        }
+        const { theme } = validateTheme(op.theme);
+        if (!theme) return null;
+        work.theme = theme;
+        break;
+      }
       default:
         return null;
     }
@@ -785,6 +798,8 @@ export function undoStillApplies(doc, { ops, after }) {
       case 'add_tab': return tabTitle(doc, op.id) === undefined;
       case 'rename_tab': return tabTitle(doc, op.tab) === tabTitle(after, op.tab);
       case 'rename_doc': return doc.title === after.title;
+      // Another window may have changed the theme since; undoing would take that with it.
+      case 'set_theme': return sameValue(doc.theme ?? null, after.theme ?? null);
       default: return true;
     }
   });
