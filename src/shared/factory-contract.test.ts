@@ -471,6 +471,7 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
       readonly coordinator: {
         readonly session_id: string; readonly name: string; readonly state: SessionState; readonly launched_at: string;
         readonly launch_seq: number; readonly harness: 'claude_code' | 'codex_tab';
+        readonly launch_mode?: 'own_login' | 'mindshub' | null;
       } | null;
       readonly replies: readonly {
         readonly id: string; readonly sender: string; readonly subject: string; readonly body: string; readonly sent_at: string;
