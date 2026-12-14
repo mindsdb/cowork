@@ -975,7 +975,13 @@
         "answered": "Beantwortet",
         "resolved": "Erledigt",
         "queued": "In der Warteschlange",
-        "queuedWhy": "In der Warteschlange: {reason}"
+        "queuedWhy": "In der Warteschlange: {reason}",
+        "queuedReasons": {
+          "needs_you": "wartet auf Ihre Antwort in {agent}",
+          "no_input_state": "wartet, bis {agent} Text annehmen kann",
+          "stopped": "wartet, bis {agent} fortgesetzt wird",
+          "writer_paused": "wartet, solange Factory {agent} pausiert"
+        }
       },
       "notDelivered": "{agent} hat Coworks Nachricht vielleicht nicht gelesen: Die Sitzung endete oder startete neu, oder Cowork verlor die Sendung aus den Augen. Ihre Notizen sind wieder in der Ablage.",
       "resolve": "Erledigen",

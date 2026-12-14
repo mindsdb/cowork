@@ -975,7 +975,13 @@
         "answered": "Respondido",
         "resolved": "Resuelto",
         "queued": "En cola",
-        "queuedWhy": "En cola: {reason}"
+        "queuedWhy": "En cola: {reason}",
+        "queuedReasons": {
+          "needs_you": "espera tu respuesta en {agent}",
+          "no_input_state": "espera hasta que {agent} pueda recibir texto",
+          "stopped": "espera hasta que {agent} se reanude",
+          "writer_paused": "espera mientras Factory pausa a {agent}"
+        }
       },
       "notDelivered": "Puede que {agent} no haya leído el mensaje de Cowork: su sesión terminó o se reinició antes, o Cowork perdió el rastro del envío. Tus notas están otra vez en la bandeja.",
       "resolve": "Resolver",
