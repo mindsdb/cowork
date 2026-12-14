@@ -1,7 +1,7 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { SEND_RECORD_TEXT_MAX_CHARS, TRAY_NOTE_MAX_CHARS, TRAY_SEND_MAX_NOTES } from './factory-contract';
 import {
-  SEND_QUEUE_EDIT_HOLD_MS, readSendQueueAction, readSendTypeRequest, type QueuedItem, type SendQueueActionOutcome, type SendReturnCause,
+  SEND_QUEUE_EDIT_HOLD_MS, SIGN_OFF_LINE, readSendQueueAction, readSendTypeRequest, type QueuedItem, type SendQueueActionOutcome, type SendReturnCause,
   type SendTypeOutcome,
 } from './factory-send-queue';
 
@@ -47,6 +47,24 @@ describe('readSendTypeRequest', () => {
     ['text that is not a string', { sessionId: SESSION, box: 'dock', text: 42 }],
     ['a lone high surrogate', { sessionId: SESSION, box: 'dock', text: `cut ${LONE_HIGH}` }],
     ['a lone low surrogate', { sessionId: SESSION, box: 'dock', text: `${LONE_LOW} cut` }],
+  ])('refuses %s', (_name, value) => {
+    expect(readSendTypeRequest(value)).toBeNull();
+  });
+});
+
+describe('readSendTypeRequest for a Sign off', () => {
+  it('reads the sign-off it names and supplies the fixed line itself', () => {
+    expect(readSendTypeRequest({ sessionId: SESSION, box: 'sign_off_delivery', askId: 'ask-1', mailBatchId: 'a'.repeat(64) }))
+      .toEqual({ sessionId: SESSION, box: 'sign_off_delivery', text: SIGN_OFF_LINE, askId: 'ask-1' });
+  });
+
+  it.each<[string, unknown]>([
+    ['text of its own', { sessionId: SESSION, box: 'sign_off_delivery', askId: 'ask-1', text: SIGN_OFF_LINE }],
+    ['no sign-off', { sessionId: SESSION, box: 'sign_off_delivery' }],
+    ['an empty sign-off', { sessionId: SESSION, box: 'sign_off_delivery', askId: '' }],
+    ['a sign-off past the bound', { sessionId: SESSION, box: 'sign_off_delivery', askId: 'a'.repeat(257) }],
+    ['a sign-off that is not a string', { sessionId: SESSION, box: 'sign_off_delivery', askId: 7 }],
+    ['a lone surrogate in the sign-off', { sessionId: SESSION, box: 'sign_off_delivery', askId: `ask ${LONE_HIGH}` }],
   ])('refuses %s', (_name, value) => {
     expect(readSendTypeRequest(value)).toBeNull();
   });

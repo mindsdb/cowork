@@ -34,6 +34,7 @@ import {
   type TrayWriterHarness,
 } from '../../shared/factory-contract';
 import {
+  isFixedLineBox,
   SEND_QUEUE_EDIT_HOLD_MS,
   type QueuedItem, type ReturnedText, type SendHoldReason, type SendQueueAction, type SendQueueActionOutcome, type SendQueueSnapshot,
   type SendQueueView, type SendRefusal, type SendReturnCause, type SendTypeOutcome, type SendTypeRequest,
@@ -528,13 +529,15 @@ interface TrayEntry extends EntryBase {
 }
 interface TextEntry extends EntryBase {
   readonly mailBatchId?: string;
+  /* The answered sign-off a `sign_off_delivery` send carries the line of. */
+  readonly askId?: string;
   readonly kind: 'text';
   readonly box: SendBox;
   text: string;
 }
 type Entry = TrayEntry | TextEntry;
 /* What a text send's record write and its returned words need. */
-type TextRecord = Pick<TextEntry, 'id' | 'sessionId' | 'agentName' | 'box' | 'text' | 'scope' | 'mailBatchId'>;
+type TextRecord = Pick<TextEntry, 'id' | 'sessionId' | 'agentName' | 'box' | 'text' | 'scope' | 'mailBatchId' | 'askId'>;
 /* What a tray report needs: the send and the store it belongs to. */
 type TraySend = Pick<TrayEntry, 'id' | 'scope'>;
 
@@ -717,7 +720,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
   /* Puts a text send's words back on their way to their box, in the store
      the item belongs to, once. */
   function giveBack(entry: TextRecord, cause: SendReturnCause): void {
-    if (entry.box === 'mail_delivery') return;
+    if (isFixedLineBox(entry.box)) return;
     if (returned.some((back) => back.text.id === entry.id)) return;
     returned.push({
       scope: entry.scope,
@@ -825,6 +828,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     return {
       state: 'queued', session_id: entry.sessionId, box: entry.box, text: entry.text, reason: null, screen, send_now: sendNow, entered_at: null,
       ...(entry.mailBatchId ? { mail_batch_id: entry.mailBatchId } : {}),
+      ...(entry.askId ? { ask_id: entry.askId } : {}),
     };
   }
 
@@ -1215,18 +1219,18 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     const screen = await deps.typing.screen(request.sessionId);
     if (screen.unread) diagnostic(LOGGER, 'WARNING', `factory_send_queue_screen_unread_${screen.unread}`);
     const entry: TextEntry = {
-      kind: 'text', id, sessionId: request.sessionId, agentName: '', box: request.box, text: request.text, mailBatchId: request.mailBatchId,
+      kind: 'text', id, sessionId: request.sessionId, agentName: '', box: request.box, text: request.text, mailBatchId: request.mailBatchId, askId: request.askId,
       reason: 'no_input_state', screen: null, queuedAt: deps.clock.wall().toISOString(), scope: since.scope, editUntil: null,
       unreadLogged: new Set(), heldInput: null, typing: false,
     };
     const postedAt = deps.clock.now();
-    if (entry.box === 'mail_delivery' && (stopped || broken(since, entry.sessionId))) return TYPE_UNAVAILABLE;
+    if (isFixedLineBox(entry.box) && (stopped || broken(since, entry.sessionId))) return TYPE_UNAVAILABLE;
     const answered = await deps.sidecar.writeRecord(id, queuedWrite(entry, screen.turn, false));
     if (answered.kind === 'unavailable') {
-      if (entry.box !== 'mail_delivery' || stopped) return TYPE_UNAVAILABLE;
+      if (!isFixedLineBox(entry.box) || stopped) return TYPE_UNAVAILABLE;
       const fenced = broken(since, entry.sessionId);
       if (fenced) return fencedOut(entry, fenced, false);
-      // The claim may already be durable. Release checks retry this ID and batch before typing.
+      // The claim may already be durable. Release checks retry this ID, and its batch or sign-off, before typing.
       entry.agentName = entry.sessionId;
       add(entry);
       return { kind: 'queued', id, agentName: entry.agentName, reason: entry.reason };
@@ -1314,7 +1318,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
         if (entry.reason !== 'unsent_text') return stillQueued(entry);
         return actionOutcome(await release(entry, 'send_anyway'));
       case 'edit_text':
-        return entry.kind === 'text' && entry.box !== 'mail_delivery' ? editText(entry, action.text) : NOT_QUEUED;
+        return entry.kind === 'text' && !isFixedLineBox(entry.box) ? editText(entry, action.text) : NOT_QUEUED;
       case 'edit_notes':
         return entry.kind === 'tray' ? editNotes(entry, action.notes) : NOT_QUEUED;
       case 'remove':
@@ -1380,7 +1384,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
        elsewhere, since desktop main holds the only copy. */
     leave(entry);
     giveBack(entry, 'removed_by_user');
-    return { kind: 'removed', text: entry.box === 'mail_delivery' ? null : entry.text };
+    return { kind: 'removed', text: isFixedLineBox(entry.box) ? null : entry.text };
   }
 
   /* Remove of a tray send the queue doesn't hold, as one whose join never
@@ -1448,7 +1452,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
       const entry = find(action.id);
       if (!entry) return action.action === 'remove' && !SEND_RECORD_ID_PATTERN.test(action.id) ? removeUnheld(action.id) : NOT_QUEUED;
       if (action.action === 'edit_begin' || action.action === 'edit_end') {
-        return entry.kind === 'text' && entry.box === 'mail_delivery' ? NOT_QUEUED : editHold(entry, action.action === 'edit_begin');
+        return entry.kind === 'text' && isFixedLineBox(entry.box) ? NOT_QUEUED : editHold(entry, action.action === 'edit_begin');
       }
       const outcome = await exclusive(entry.sessionId, () => actOn(entry, action));
       /* A release check at once, as after each action. */

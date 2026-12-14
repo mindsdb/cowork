@@ -11,7 +11,7 @@
  */
 import { Fragment, useEffect, useId, useState } from 'react';
 import type { TraySendRowNote } from '../../../../shared/factory-contract';
-import type { QueuedItem as QueuedItemRecord } from '../../../../shared/factory-send-queue';
+import { isFixedLineBox, type QueuedItem as QueuedItemRecord } from '../../../../shared/factory-send-queue';
 import { useTranslation } from '../../../lib/i18n';
 import { agentTitle } from '../agents/agentsLabels';
 import type { InboxAgent, WatchCause } from '../inbox/inboxModel';
@@ -118,7 +118,7 @@ function QueueRow({ item, agent, store, watchCause }: {
       {item.kind === 'tray' && <small>{t('sendQueue.itemNotes', { count: item.noteCount })}</small>}
       {editing === null && !typing && <div className="code-prompt-queue__actions">
         <QueuedActions id={item.id} reason={item.reason} screen={item.screen} markdown={markdown}
-          onEdit={item.kind === 'text' && item.box === 'mail_delivery' ? undefined : () => { void edit(); }}
+          onEdit={item.kind === 'text' && isFixedLineBox(item.box) ? undefined : () => { void edit(); }}
           editButton={editButton} />
       </div>}
     </div>

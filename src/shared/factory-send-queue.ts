@@ -10,6 +10,7 @@
  */
 
 import {
+  ASK_ID_MAX_CHARS,
   isOneOf,
   SEND_BOXES,
   SEND_RECORD_ID_PATTERN,
@@ -102,12 +103,22 @@ export interface SendQueueSnapshot {
 /* The window's text send to the hosted tab of `sessionId`. */
 export interface SendTypeRequest {
   readonly mailBatchId?: string;
+  /* The answered sign-off a `sign_off_delivery` send carries the line of. */
+  readonly askId?: string;
   readonly sessionId: string;
   readonly box: SendBox;
   readonly text: string;
 }
 /* Desktop main supplies these words for the user's Deliver now or Continue click. */
 export const FACTORY_MAIL_DELIVERY_TEXT = 'Read your new messages with mail_read.';
+/* Desktop main supplies these words for a Sign off whose agent's own work
+   goes on after it. Mirrored as cowork-server's SIGN_OFF_LINE. */
+export const SIGN_OFF_LINE = 'Sign off is recorded. Read sign_off with work_item_get and go on.';
+/* The boxes whose text is a fixed line desktop main supplies: the window
+   can't edit it, and no box takes it back once it leaves the queue unsent. */
+export function isFixedLineBox(box: SendBox): boolean {
+  return box === 'mail_delivery' || box === 'sign_off_delivery';
+}
 /* Why desktop main typed nothing and queued nothing. The box keeps the text. */
 export type SendRefusal =
   /* The text starts with `/` or `!`, which Cowork never types. */
@@ -171,6 +182,7 @@ export type SendQueueActionOutcome =
    desktop main pushes to the listener, and returns its unsubscribe. */
 export interface FactorySendQueueBridge {
   deliverMail?(sessionId: string, mailBatchId: string): Promise<SendTypeOutcome>;
+  deliverSignOff?(sessionId: string, askId: string): Promise<SendTypeOutcome>;
   type(request: SendTypeRequest): Promise<SendTypeOutcome>;
   act(action: SendQueueAction): Promise<SendQueueActionOutcome>;
   snapshot(): Promise<SendQueueSnapshot>;
@@ -209,6 +221,11 @@ export function readSendTypeRequest(value: unknown): SendTypeRequest | null {
   if (value.box === 'mail_delivery') {
     if (value.text !== undefined || typeof value.mailBatchId !== 'string' || !/^[0-9a-f]{64}$/.test(value.mailBatchId)) return null;
     return { sessionId: value.sessionId, box: value.box, text: FACTORY_MAIL_DELIVERY_TEXT, mailBatchId: value.mailBatchId };
+  }
+  if (value.box === 'sign_off_delivery') {
+    if (value.text !== undefined || !nonEmptyString(value.askId) || value.askId.length > ASK_ID_MAX_CHARS
+      || !wellFormedText(value.askId)) return null;
+    return { sessionId: value.sessionId, box: value.box, text: SIGN_OFF_LINE, askId: value.askId };
   }
   if (!wellFormedText(value.text)) return null;
   return { sessionId: value.sessionId, box: value.box, text: value.text };

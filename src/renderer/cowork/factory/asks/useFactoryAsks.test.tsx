@@ -9,9 +9,11 @@ import { FactoryAskCards } from './FactoryAskCards';
 import type { ShownChecks } from '../start/useHostedPreflight';
 
 const hostedLaunch = vi.hoisted(() => vi.fn());
+const signOffLine = vi.hoisted(() => vi.fn());
 vi.mock('../../../platform/host', async importActual => ({
   ...await importActual<typeof import('../../../platform/host')>(),
   factoryLaunch: { launch: hostedLaunch, supportsHostedClaude: () => false, readMemory: async () => null },
+  deliverFactorySignOff: signOffLine,
 }));
 
 vi.mock('../../api', () => ({ authFetch: vi.fn(), BASE: 'http://localhost/api/v1', submitAnswer: vi.fn() }));
@@ -1219,4 +1221,51 @@ it('closes a Codex engine ask and an Anton ask a restart withdrew as Cowork rest
   await waitFor(() => expect(screen.getAllByText(/· Cowork restarted$/)).toHaveLength(2));
   expect(screen.getByRole('heading', { name: 'Anton asked: Which database?' })).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull();
+});
+
+describe('a Sign off whose agent goes on after it', () => {
+  const signOff: FactoryAsk = {
+    ...open, ask_id: 'sign-1', agent_name: 'PR review', kind: 'sign_off', grant: null, opened_seq: 16, harness: 'claude_code',
+    summary: 'Two findings to post.', handoff: { kind: 'sign_off', flow_agent: 'pr_review', report_written: true },
+  };
+
+  async function answerSignOff(ask: FactoryAsk, decision: 'sign_off' | 'send_back', continueLine: boolean) {
+    vi.mocked(authFetch).mockImplementation(async (_url, options) => options?.method === 'POST'
+      ? json({ ask_id: ask.ask_id, state: 'answered', continue_line: continueLine })
+      : json(snapshot([ask])));
+    signOffLine.mockResolvedValue({ kind: 'typed', id: `rec_${'0'.repeat(32)}`, agentName: 'PR review', state: 'typed' });
+    const view = renderHook(() => useFactoryAsks('account-1'));
+    await openStream();
+    await waitFor(() => expect(view.result.current.asks).toHaveLength(1));
+    const body = decision === 'sign_off'
+      ? { decision, opened_seq: 16 } as const : { decision, opened_seq: 16, note: 'Check the retry.' } as const;
+    await act(() => view.result.current.answer(ask.ask_id, body));
+  }
+
+  it.each(['claude_code', 'codex_tab'] as const)('types the line into its %s tab', async harness => {
+    await answerSignOff({ ...signOff, harness }, 'sign_off', true);
+    expect(signOffLine).toHaveBeenCalledExactlyOnceWith('s1', 'sign-1');
+  });
+
+  /* The sidecar starts a Codex engine agent's turn itself. */
+  it.each([
+    ['Send back', signOff, 'send_back', false],
+    ['a Sign off that offers the next agent', { ...signOff, handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true } }, 'sign_off', false],
+    ['a Codex engine agent', { ...signOff, harness: 'codex_engine' }, 'sign_off', true],
+  ] as const)('sends nothing on %s', async (_name, ask, decision, continueLine) => {
+    await answerSignOff(ask as FactoryAsk, decision, continueLine);
+    expect(signOffLine).not.toHaveBeenCalled();
+  });
+
+  it('keeps the answer when the line cannot go', async () => {
+    signOffLine.mockRejectedValue(new Error('bridge gone'));
+    vi.mocked(authFetch).mockImplementation(async (_url, options) => options?.method === 'POST'
+      ? json({ ask_id: signOff.ask_id, state: 'answered', continue_line: true })
+      : json(snapshot([signOff])));
+    const view = renderHook(() => useFactoryAsks('account-1'));
+    await openStream();
+    await waitFor(() => expect(view.result.current.asks).toHaveLength(1));
+    await act(() => view.result.current.answer(signOff.ask_id, { decision: 'sign_off', opened_seq: 16 }));
+    expect(signOffLine).toHaveBeenCalledOnce();
+  });
 });

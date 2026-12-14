@@ -8,7 +8,8 @@ import { parseRefusalBody, readRefusalObject } from '../../lib/httpRefusal';
 import { MindsHubCostRecordsPending, StartRequestError, StartSignInRequired } from '../start/startRequest';
 import { launchHarness, readFirstStart, readLaunchOpening, samePick } from '../start/firstStart';
 import type { ShownChecks } from '../start/useHostedPreflight';
-import { factoryLaunch } from '../../../platform/host';
+import { deliverFactorySignOff, factoryLaunch } from '../../../platform/host';
+import { diagnostic } from '../../../../shared/diagnostics';
 import { authFetch, BASE, submitAnswer, type AnswerSource } from '../../api';
 import { FactoryReadFailed, readFactoryRoute } from '../factoryRead';
 import { IGNORED_FRAME_KINDS, openFactoryStream, type FactoryStream } from '../factoryStream';
@@ -24,10 +25,35 @@ import {
   type LaunchAnswer,
 } from './types';
 
+const LOGGER = 'renderer.factory';
+
 interface AnswerResult {
   ask_id: string;
   state: 'open' | 'answered';
   sent_at?: string;
+  /* True when the answer signed off an agent whose own work goes on after
+     its sign-off, such as Review's Ask for reviews or PR review's Post. */
+  continue_line?: boolean;
+}
+
+/* The harnesses whose hosted tab takes the Sign off line through desktop
+   main's send queue. The sidecar starts a Codex engine agent's turn itself. */
+const TYPED_LINE_HARNESSES: ReadonlySet<string> = new Set(['claude_code', 'codex_tab']);
+
+/* Carries a Sign off to the hosted tab of an agent whose own work goes on
+   after it: desktop main types the fixed line, or queues it while the tab
+   shows a dialog or runs a turn. A line that can't go leaves the agent idle
+   at its prompt, as before, so the answer still stands and the failure is
+   logged. */
+async function sendSignOffLine(sessionId: string, askId: string): Promise<void> {
+  try {
+    const outcome = await deliverFactorySignOff(sessionId, askId);
+    if (outcome.kind === 'refused' || outcome.kind === 'failed') {
+      diagnostic(LOGGER, 'WARNING', `factory_sign_off_line_${outcome.kind === 'refused' ? outcome.refusal : outcome.failure}`);
+    }
+  } catch (error) {
+    diagnostic(LOGGER, 'WARNING', 'factory_sign_off_line_failed', error);
+  }
 }
 
 export async function getAskSnapshot(signal: AbortSignal): Promise<InboxSnapshot> {
@@ -785,6 +811,9 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
       if (activeAnswerSignal.current !== signal) return;
       if (result.ask_id !== askId) throw new Error('Unexpected ask receipt');
       receivedAnswer.current(result, body);
+      if (result.continue_line && opening?.session_id && opening.harness && TYPED_LINE_HARNESSES.has(opening.harness)) {
+        await sendSignOffLine(opening.session_id, askId);
+      }
       /* The accepted click belongs to this store. The card can disappear as
          soon as its answer reaches the event stream, even before this POST
          returns. Finish the launch here, independently of card rendering. */

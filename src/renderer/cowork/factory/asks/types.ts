@@ -127,7 +127,7 @@ export interface FactoryAsk {
    * names. null for any other ask, and where the sidecar can't name the
    * folder. */
   agent_folder?: AskAgentFolder | null;
-  handoff?: { kind: 'next' | 'sign_off' | 'ended' | 'final' | 'plan'; flow_agent: FlowAgent; report_written: boolean; redo_of?: string | null } | null;
+  handoff?: { kind: 'next' | 'sign_off' | 'ended' | 'final' | 'plan'; flow_agent: FlowAgent; report_written: boolean; redo_of?: string | null; continue_line?: boolean } | null;
   launch_failure_reason?: AskReopenReason | null;
   plan?: string | null;
   parts?: { label: string; behavior: string; repository_ids: string[]; low_hours: number; high_hours: number; effort?: string | null }[];

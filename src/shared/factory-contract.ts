@@ -1775,9 +1775,12 @@ export const SEND_RECORD_ID_PATTERN = /^rec_[0-9a-f]{32}$/;
 export const SEND_RECORD_TEXT_MAX_CHARS = TRAY_TYPED_MAX_CHARS;
 
 /* The box a text send came from: Chat's own box (`chat_view`) or the
-   coordinator's panel (`dock`). Its words go back there when the send
-   leaves the queue unsent. */
-export const SEND_BOXES = ['chat_view', 'dock', 'mail_delivery'] as const;
+   coordinator's panel (`dock`), whose words go back there when the send
+   leaves the queue unsent; or a fixed line desktop main supplies, which no
+   box takes back: a Deliver now or Continue click on held mail
+   (`mail_delivery`), or a Sign off whose agent's own work goes on after it
+   (`sign_off_delivery`). */
+export const SEND_BOXES = ['chat_view', 'dock', 'mail_delivery', 'sign_off_delivery'] as const;
 export type SendBox = (typeof SEND_BOXES)[number];
 /* Where a send record stands. `queued` waits in desktop main's send queue
    and keeps its text. `written` is typed, and keeps only its text's SHA-256
@@ -1819,6 +1822,9 @@ export type SendRecordRefusal = (typeof SEND_RECORD_REFUSALS)[number];
    the record's final state. */
 export interface SendRecordWrite {
   readonly mail_batch_id?: string | null;
+  /* The answered sign-off whose line a `sign_off_delivery` record types:
+     required with a queued write of that box, and refused otherwise. */
+  readonly ask_id?: string | null;
   readonly state: SendRecordState;
   /* The hosted tab's Cowork session id. */
   readonly session_id: string;

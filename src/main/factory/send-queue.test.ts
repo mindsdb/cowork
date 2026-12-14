@@ -22,7 +22,7 @@ import {
   type TrayRefusal,
   type TrayWriterHarness,
 } from '../../shared/factory-contract';
-import { SEND_QUEUE_EDIT_HOLD_MS, type SendHoldReason, type SendQueueSnapshot } from '../../shared/factory-send-queue';
+import { SEND_QUEUE_EDIT_HOLD_MS, SIGN_OFF_LINE, type SendHoldReason, type SendQueueSnapshot } from '../../shared/factory-send-queue';
 import type { TraySendOutcome } from '../../shared/factory-tray';
 import { FACTORY_SIGNED_IN_HEADER, WINDOW_PROOF_HEADER } from '../../shared/server-launch';
 import { AGENT_LIST_POLL_MS } from './agent-list';
@@ -408,6 +408,45 @@ describe('the type IPC', () => {
     expect(await h.queue.act({ action: 'remove', id: RECORD_1 })).toEqual({ kind: 'removed', text: null });
     expect(h.queue.snapshot()).toMatchObject({ queues: [], returned: [] });
     expect(h.typing.texts).toEqual([]);
+  });
+
+  const signOff = { sessionId: SESSION, box: 'sign_off_delivery', text: SIGN_OFF_LINE, askId: 'ask-1' } as const;
+
+  it('types the Sign off line with the sign-off it names', async () => {
+    const h = harness();
+    expect(await h.queue.type(signOff)).toMatchObject({ kind: 'typed', id: RECORD_1 });
+    expect(h.sidecar.calls[0]).toMatchObject({ id: RECORD_1, body: { state: 'queued', box: 'sign_off_delivery', text: SIGN_OFF_LINE, ask_id: 'ask-1' } });
+    expect(h.typing.texts).toEqual([expect.objectContaining({ recordId: RECORD_1, text: SIGN_OFF_LINE })]);
+  });
+
+  it('holds the Sign off line behind a dialog, offers no Edit, and returns no draft when removed', async () => {
+    const h = harness();
+    h.sidecar.recordWith = (_id, write) => answered(write.state === 'queued'
+      ? recordAnswer({ delivered: 'queued', reason: 'needs_you', writerState: null })
+      : recordAnswer({ state: write.state, delivered: null }));
+    expect(await h.queue.type(signOff)).toMatchObject({ kind: 'queued', reason: 'needs_you' });
+    expect(h.typing.texts).toEqual([]);
+    expect(await h.queue.act({ action: 'edit_text', id: RECORD_1, text: 'Post every comment.' })).toEqual({ kind: 'refused', refusal: 'not_queued' });
+    expect(await h.queue.act({ action: 'edit_begin', id: RECORD_1 })).toEqual({ kind: 'refused', refusal: 'not_queued' });
+    expect(h.queue.snapshot().queues[0].items[0]).toMatchObject({ box: 'sign_off_delivery', text: SIGN_OFF_LINE });
+    expect(await h.queue.act({ action: 'remove', id: RECORD_1 })).toEqual({ kind: 'removed', text: null });
+    expect(h.queue.snapshot()).toMatchObject({ queues: [], returned: [] });
+  });
+
+  it('types a held Sign off line once the dialog closes', async () => {
+    const h = harness();
+    let dialog = true;
+    h.sidecar.recordWith = (_id, write) => answered(write.state === 'queued'
+      ? (dialog ? recordAnswer({ delivered: 'queued', reason: 'needs_you', writerState: null }) : recordAnswer({}))
+      : recordAnswer({ state: write.state, delivered: null }));
+    expect(await h.queue.type(signOff)).toMatchObject({ kind: 'queued', reason: 'needs_you' });
+    await h.clock.advance(SEND_QUEUE_POLL_MS);
+    expect(h.typing.texts).toEqual([]);
+    dialog = false;
+    await h.clock.advance(SEND_QUEUE_POLL_MS);
+    expect(h.typing.texts).toEqual([expect.objectContaining({ recordId: RECORD_1, text: SIGN_OFF_LINE })]);
+    expect(h.sidecar.calls.filter(call => (call.body as SendRecordWrite).state === 'queued')
+      .every(call => (call.body as SendRecordWrite).ask_id === 'ask-1')).toBe(true);
   });
 
   it('answers next_step for a working writer, with the answer the typing reads', async () => {
