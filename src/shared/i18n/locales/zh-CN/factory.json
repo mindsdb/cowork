@@ -211,7 +211,14 @@
       "pr_not_yours": "此 PR 属于其他人：请使用 PR 审查。"
     },
     "editInSkills": "在“技能”中编辑",
-    "forThisProject": "仅限此项目"
+    "forThisProject": "仅限此项目",
+    "coordinator": {
+      "starts": "“开始”还会启动 {project} 的协调者。",
+      "resumes": "“开始”还会恢复 {project} 的协调者。",
+      "missed": "{project} 的协调者没有启动。",
+      "openPage": "打开它的页面来启动它。",
+      "changed": "{project} 的协调者状态已更改。请检查“开始”下方的说明，然后再次点击“开始”。"
+    }
   },
   "trySample": {
     "title": "用示例试一试",
@@ -284,7 +291,8 @@
       "details": "详情",
       "startOff": "无法开始",
       "error": "错误",
-      "retry": "重试"
+      "retry": "重试",
+      "answer": "答复"
     },
     "details": {
       "handoff": "交接",
@@ -410,6 +418,51 @@
       "moreTimeFailed": "Cowork 无法延长时间。",
       "expiredQuestion": "已于 {time} 过期 · Anton 已收到未获答复的通知",
       "expiredApproval": "已于 {time} 过期 · Anton 未做此更改并继续"
+    },
+    "questionCount": "{count, plural, other {# 个问题}}",
+    "plan": {
+      "keepPlanning": "继续规划",
+      "approveFix": "批准修复计划",
+      "fixQuestion": "批准{agent}的修复计划？",
+      "questionNoAgent": "批准该计划？",
+      "ready": "{agent}的计划已就绪",
+      "fixReady": "{agent}的修复计划已就绪",
+      "readyNoAgent": "有计划已就绪",
+      "effort": "构建的推理强度：{effort}",
+      "input": "添加补充说明（可选）",
+      "keys": "按 Tab 在按钮间切换 · 按 Esc 关闭且不作答",
+      "openPlan": "打开计划",
+      "waiting": "已等待 {time}",
+      "noteNotTyped": "{agent}已收到你对计划的批准，但 Cowork 未将你的补充说明输入其终端。",
+      "yourInput": "你的补充说明",
+      "withInput": "附带你的补充说明",
+      "untyped": {
+        "refused": {
+          "command": "Cowork 不会输入以 / 或 ! 开头的行。请自己在 {agent} 的终端中输入补充说明。",
+          "empty": "Cowork 没有找到要输入的文字。如需补充说明，请在 {agent} 的终端中输入。",
+          "too_long": "你的补充说明太长，Cowork 无法输入。请自己在 {agent} 的终端中输入。",
+          "no_agent": "{agent} 没有在 Cowork 标签页中运行。等它再次运行后，请在其终端中输入补充说明。",
+          "dialog_open": "{agent} 的终端中有一个对话框处于打开状态。请先在那里作答，然后自己输入补充说明。",
+          "not_queued": "在 Cowork 输入之前，你的补充说明已离开 {agent} 的队列。请自己在其终端中输入。"
+        },
+        "failed": {
+          "not_main_frame": "Cowork 只从自己的窗口输入。请自己在 {agent} 的终端中输入补充说明。",
+          "unavailable": "Cowork 无法连接到 {agent} 的终端。请自己在那里输入补充说明。",
+          "not_delivered": "Cowork 输入时 {agent} 被停止了，你的补充说明可能有一部分留在它的输入中。请在其终端中按 Ctrl+U 直到输入为空，然后自己输入补充说明。"
+        },
+        "returned": {
+          "removed_by_user": "你已将补充说明从 {agent} 的队列中移除。如需发送，请自己在其终端中输入。",
+          "restarted": "在输入你的补充说明之前 Cowork 已重启。请自己在 {agent} 的终端中输入。",
+          "switched_accounts": "在输入你的补充说明之前 Cowork 已切换账户。请自己在 {agent} 的终端中输入。",
+          "agent_ended": "在 Cowork 输入你的补充说明之前 {agent} 已结束。如果你恢复它，请自己在其终端中输入补充说明。",
+          "not_delivered": "Cowork 输入时 {agent} 被停止了，你的补充说明可能有一部分留在它的输入中。请在其终端中按 Ctrl+U 直到输入为空，然后自己输入补充说明。"
+        },
+        "answerRefused": {
+          "moved_on": "{agent} 的计划已先在其终端中得到答复，因此 Cowork 未输入你的补充说明。请自己在那里输入。",
+          "hold_lost": "{agent} 的计划现在在其终端中等待，因此 Cowork 未输入你的补充说明。请在那里答复计划，然后自己输入补充说明。"
+        },
+        "answerFailed": "Cowork 无法确认 {agent} 已收到你对计划的批准，因此未输入你的补充说明。{agent} 收到批准后，请自己在其终端中输入补充说明。"
+      }
     }
   },
   "reader": {
@@ -1447,6 +1500,7 @@
       "not_now": "暂不",
       "sign_off": "已签核",
       "send_back": "已退回",
+      "plan_accepted": "已批准计划",
       "rerun": "已重新运行",
       "approve_review_edits": "修改已批准",
       "keep": "已保留",

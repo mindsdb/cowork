@@ -4,7 +4,7 @@ import type { LaunchRefusal, LaunchResult } from '../../../../shared/factory-lau
 import { LaunchRefusalNote, refusalFailsStart } from '../launch/LaunchChecks';
 import { useTranslation } from '../../../lib/i18n';
 import { SessionCloseCard } from '../agents/SessionCloseCard';
-import type { SessionCloseAgent } from './askHeading';
+import type { AskAgentRow } from './askHeading';
 import { BLOCKING_ASK_KINDS } from '../inbox/inboxModel';
 import { StopNowResult, useStopNow } from '../useStopNow';
 import { agentTitle } from '../agents/agentsLabels';
@@ -20,8 +20,9 @@ export interface FactoryAskCardsProps extends Pick<AskCardProps, 'onAnswer' | 'o
   revealedAsk?: FactoryAsk;
   agentName?: (sessionId: string, projectId: string) => string | undefined;
   /* The agent's row, where the caller holds it, so a request to end can name
-     the agent by its kind. */
-  agentRow?: (sessionId: string, projectId: string) => SessionCloseAgent | undefined;
+     the agent by its kind, and a Claude Code agent's plan its buttons and its
+     effort. */
+  agentRow?: (sessionId: string, projectId: string) => AskAgentRow | undefined;
   workItemTitle?: (workItemId: string, projectId: string) => string | undefined;
   onOpenAgent?: (sessionId: string, projectId: string) => void;
   /** `rows`: each open ask, and each kept Start that failed, as one row
@@ -114,11 +115,13 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
     // A notification can reveal a queued card without replacing the first answerable card.
     if (group && !representsGroup && ask !== revealedAsk) return null;
     const sessionId = ask.session_id;
-    /* A page question names the page's writer by its kind, such as Build,
-       from its row, and otherwise by the ask's own agent name. */
-    const writer = isPageQuestion(ask) ? sessionId && agentRow?.(sessionId, ask.project_id) : undefined;
-    const agent = isPageQuestion(ask) ? (writer ? agentTitle(t, writer) : ask.agent_name || undefined)
-      : (sessionId && agentName?.(sessionId, ask.project_id)) || ask.agent_name || undefined;
+    /* A card names its agent by the view's name for it, and otherwise by its
+       kind, such as Build, from its row, and last by the ask's own agent
+       name. A page question names the page's writer by its row first. */
+    const row = sessionId ? agentRow?.(sessionId, ask.project_id) : undefined;
+    const rowTitle = row ? agentTitle(t, row) : undefined;
+    const agent = isPageQuestion(ask) ? rowTitle ?? (ask.agent_name || undefined)
+      : (sessionId && agentName?.(sessionId, ask.project_id)) || rowTitle || ask.agent_name || undefined;
     const workItem = ask.work_item_id ? workItemTitle?.(ask.work_item_id, ask.project_id) : undefined;
     const key = askProjectionKey(ask);
     // The answer POST can close an ask while desktop is still preparing the launch. Keep its composer
@@ -166,9 +169,9 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
           onClick={() => onOpenAgent(sessionId, ask.project_id)}>{t('asks.openAgent')}</button>}
         <StopRepeatedAgent sessionId={sessionId} disconnected={ask.disconnected} />
       </div>}
-      {ask.kind === 'session_close' ? <SessionCloseCard ask={ask} workItem={workItem} announce={announce} layout={asRow ? 'row' : 'card'}
-        agent={sessionId ? agentRow?.(sessionId, ask.project_id) : undefined} />
-        : <FactoryAskCard {...{ ask, agent, workItem, onOpenTerminal, onOpenAgent, inAgentView, onOpenPage, onStarted, announce, models, modelMeta, terminalBelow }} onAnswer={retainStarts ? answer : onAnswer}
+      {ask.kind === 'session_close' ? <SessionCloseCard ask={ask} workItem={workItem} announce={announce} layout={asRow ? 'row' : 'card'} agent={row} />
+        : <FactoryAskCard {...{ ask, agent, workItem, onOpenTerminal, onOpenAgent, inAgentView, onOpenPage, onStarted, announce, models, modelMeta, terminalBelow }}
+          agentRow={row} onAnswer={retainStarts ? answer : onAnswer}
           route={coordinatorRoute(ask, asks)}
           onOutcome={retainStarts ? outcome : onOutcome}
           recovery={recoveries?.find(({ record }) => record.ask_id === ask.ask_id && record.opened_seq === ask.opened_seq)}
@@ -202,5 +205,12 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
      remounting. */
   const listed = [...extraRows.filter(extra => extra.error).map(extra => extra.row), ...shown,
     ...extraRows.filter(extra => !extra.error).map(extra => extra.row)];
-  return <AskRows count={listed.length}>{listed}</AskRows>;
+  /* A closed plan whose input Cowork didn't type stays a card under the rows,
+     outside the count, so the user's words stay in reach: History holds the
+     answer, not the words. */
+  const untyped = sorted.filter(ask => !isRow(ask) && ask.untypedNote).map(ask => render(ask, false));
+  return <>
+    <AskRows count={listed.length}>{listed}</AskRows>
+    {untyped.length > 0 && <div className={'flex flex-col gap-2' + (listed.length > 0 ? ' mt-2' : '')}>{untyped}</div>}
+  </>;
 }

@@ -9,8 +9,9 @@
  * groups never mix an ask from one moment with a work item from another.
  */
 import {
-  ASK_TERMINAL_REASONS, askSource, isAgentQuestion, isOpenMemoryChange, isPageQuestion, parseAskAgentFolder, parseAskPermission, parseAskProposal,
-  MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot, type MemoryChange,
+  ASK_TERMINAL_REASONS, askSource, isAgentQuestion, isHookPlan, isHookQuestion, isOpenMemoryChange, isPageQuestion, parseAskAgentFolder,
+  parseAskPermission, parseAskProposal, MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES, type AskOption, type AskQuestion, type FactoryAsk,
+  type FactoryAskSnapshot, type MemoryChange,
 } from '../asks/types';
 import { NO_RULE_ITEMS, addRuleItems, ruleItemTotal, type RuleItemCounts } from '../asks/ruleItemCounts';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
@@ -18,6 +19,7 @@ import {
   SESSION_STATES, STANDARD_KINDS, START_HARNESSES, type AgentLatestPage, type AnsweredPick, type SessionState,
 } from '../../../../shared/factory-contract';
 import type { StartAgainRow } from '../../../../shared/factory-launch';
+import { workItemAgents } from '../../../../shared/factory-worktree';
 import type { WorkItem, WorkItemRepository } from '../workItems';
 import { progressOf, type ProgressLine } from './progress';
 
@@ -749,16 +751,17 @@ export interface TerminalPromptScope {
 
 /**
  * A Claude Code prompt a work item's agents wait on in their terminals: each
- * permission ask, and each question or plan review the window can't answer.
- * The work item's page shows them all, and an agent's page shows its own, so
- * both pages pick them with this one rule.
+ * permission ask, each question or plan the agent's hook opened, which the
+ * window may answer too, and each other question or plan review the window
+ * can't answer. The work item's page shows them all, and an agent's page
+ * shows its own, so both pages pick them with this one rule.
  */
 export function terminalPrompts(asks: readonly FactoryAsk[], scope: TerminalPromptScope): FactoryAsk[] {
   return asks.filter(ask => {
     if (ask.project_id !== scope.projectId || ask.storeEpoch !== scope.epoch) return false;
     const agent = ask.session_id ? scope.agent(ask.session_id) : undefined;
     if (askWorkItemId(ask, agent) !== scope.workItemId || (ask.harness ?? agent?.harness) !== 'claude_code') return false;
-    if (ask.kind === 'permission') return true;
+    if (ask.kind === 'permission' || isHookQuestion(ask) || isHookPlan(ask)) return true;
     const terminalPrompt = (ask.kind === 'question' && !isAgentQuestion(ask)) || ask.kind === 'plan_review';
     return terminalPrompt && !ask.answerable_in.includes('inbox');
   });
@@ -799,17 +802,6 @@ export function agentPageAsks(asks: readonly FactoryAsk[], scope: AgentPageScope
     || (terminalOnly && isAgentQuestion(ask) && ask.state === 'open'))
     && ask.project_id === projectId && ask.work_item_id === workItemId && ask.session_id === sessionId);
   return { prompts, cards: [...prompts, ...own.filter(ask => !prompts.includes(ask))] };
-}
-
-/* A work item's agents in its order: the sessions it lists, oldest first,
-   then the agents that name it but that it doesn't list. */
-export function workItemAgents(item: Pick<InboxWorkItem, 'session_ids'>, agentsById: ReadonlyMap<string, InboxAgent>,
-  naming: readonly InboxAgent[]): InboxAgent[] {
-  const joined = new Set(item.session_ids);
-  return [
-    ...item.session_ids.flatMap(id => agentsById.get(id) ?? []),
-    ...naming.filter(agent => !joined.has(agent.session_id)),
-  ];
 }
 
 type OpenMemoryChange = FactoryAsk & { memory_change: MemoryChange };

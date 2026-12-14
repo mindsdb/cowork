@@ -162,7 +162,7 @@ describe('the Claude Code line', () => {
     ['the built-in default', claude(), 'Permissions: Claude Code’s built-in default (auto mode on v2.1.283 or later).', false],
     ['the auto note', claude({ defaultMode: 'auto', source: 'user' }), 'In Claude Code’s auto permission mode, a classifier decides instead of asking you, '
       + 'so the Inbox shows few or no permission asks from this agent.', false],
-    ['the recommendation', claude({ defaultMode: 'acceptEdits', source: 'user' }), 'Recommended for Build: plan, then acceptEdits after your go on the plan.', false],
+    ['the recommendation', claude({ defaultMode: 'acceptEdits', source: 'user' }), 'Recommended for Build: plan, then default after your go on the plan.', false],
     ['the folder row where the ask names no folder', claude({ defaultMode: 'plan', source: 'user' }),
       'Folder settings: unknown, since Cowork can’t tell which folder Build will start in.', true],
     ['the folder row where git couldn’t read the shared file', claude({ defaultMode: 'plan', source: 'user', sharedSettingsUnread: true }),
@@ -187,13 +187,17 @@ describe('the Claude Code line', () => {
     expect(screen.queryByText(/can’t start/)).toBeNull();
   });
 
-  it('says plan holds until the go on the plan, and recommends plan where the user set another mode', () => {
-    const { page } = show(reading(claude({ defaultMode: 'plan', source: 'user' })));
+  it.each([
+    ['Build', 'build'],
+    ['Start work', 'start_work'],
+    ['Answer', 'answer'],
+  ] as const)('says plan holds until the go on %s’s plan, and recommends plan where the user set another mode', (agent, flowAgent) => {
+    const { page } = show(reading(claude({ defaultMode: 'plan', source: 'user' })), flowAgent, agent);
     expect(row('Permissions: plan until your go on the plan, from your Claude Code settings.')).toBeVisible();
     expect(screen.queryByText(/^Recommended for/)).toBeNull();
     page.unmount();
-    show(reading(claude({ defaultMode: 'acceptEdits', source: 'user' })));
-    expect(row('Recommended for Build: plan, then acceptEdits after your go on the plan.')).toBeVisible();
+    show(reading(claude({ defaultMode: 'acceptEdits', source: 'user' })), flowAgent, agent);
+    expect(row(`Recommended for ${agent}: plan, then default after your go on the plan.`)).toBeVisible();
   });
 
   it('leads with the /config command, then the mode and the whole allow list for a file with no allow rules', async () => {

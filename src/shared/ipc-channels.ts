@@ -126,6 +126,9 @@ export const IPC = {
   FACTORY_MINDSHUB_NOTICES: 'factory:mindshub-notices',
   /* Start again after a Codex tab's trust step. */
   FACTORY_START_AGAIN: 'factory:start-again',
+  /* Resume of an agent on its own conversation, which the Start box's Start
+     sends for the project's Stopped coordinator (FactoryLaunchBridge.resumeStopped). */
+  FACTORY_RESUME_STOPPED: 'factory:resume-stopped',
   FACTORY_RESTORE_CARD: 'factory:restore-card',
   FACTORY_RESTORE_CARD_DISMISS: 'factory:restore-card-dismiss',
   FACTORY_RESTORE_CARD_CHANGED: 'factory:restore-card-changed',

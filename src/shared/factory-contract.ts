@@ -455,6 +455,12 @@ export const GO_CHECK_TIMEOUT_SECONDS = 15;
    it (claude_below_2_1_337). */
 export const CLAUDE_CODE_INBOX_ANSWERS_VERSION = '2.1.337';
 
+/* Mirrored in cowork-server's cowork/factory/contract.py. The most code
+   points in the input a person adds to a Claude Code agent's own plan, with
+   Keep planning or Approve plan (PlanAnswer in cowork/factory/ask_answers.py).
+   A hand-off's Send back takes the same bound (AskNoteText there). */
+export const PLAN_NOTE_MAX_CHARS = 4_000;
+
 /* Mirrored in cowork-server's cowork/factory/contract.py. Whether the launch
    writes Cowork's telemetry block into the session's settings.json (cowork)
    or leaves it out because the user already exports telemetry (user_exporter). */
@@ -2706,6 +2712,15 @@ export interface CoordinatorLifecycle {
    coordinator runs. */
 export const COORDINATOR_RUNNING = 'coordinator_running' satisfies GoRefusal;
 
+/* Mirrored in cowork-server's cowork/factory/contract.py and
+   new_work_coordinator.py: the "Use a coordinator for new work" setting's
+   route, whose GET and PUT carry this body. On when nothing is stored. */
+export const FACTORY_NEW_WORK_COORDINATOR_PATH = '/api/v1/factory/new-work-coordinator';
+
+export interface FactoryNewWorkCoordinator {
+  readonly use_coordinator: boolean;
+}
+
 /* Mirrored in cowork-server's cowork/factory/start_box.py.
    The coordinator's start card's POST body. */
 export interface FactoryCoordinatorStartRequest {
@@ -2725,13 +2740,19 @@ export interface FactoryCoordinatorStartReceipt {
 }
 
 /* Mirrored in cowork-server's cowork/factory/coordinator.py.
-   The project's running coordinator. */
+   The project's coordinator whose launch is open, a Stopped one included. */
 export interface FactoryCoordinatorSession {
   readonly session_id: string;
   readonly name: string;
+  /* `stopped` after the user's Stop, which keeps the launch open, and
+     `failed` after its process failed, whose launch still takes a resume:
+     a resume brings either back on its own conversation. */
   readonly state: SessionState;
   /* ISO 8601. */
   readonly launched_at: string;
+  /* The newest launch's seq, which a resume names. */
+  readonly launch_seq: number;
+  readonly harness: HostedHarness;
 }
 
 /* Mirrored in cowork-server's cowork/factory/coordinator.py.
