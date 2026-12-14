@@ -39,6 +39,7 @@ import { ProgressLine, showsProgress } from './ProgressLine';
 import { useNow } from './useNow';
 import { useHoldHandlers, type FactoryInbox } from './useFactoryInbox';
 import { PriorityMark } from './PriorityMark';
+import { NewDot, NewLineText, useNewLineText } from './NewMark';
 import type { WorkKind } from '../workItems';
 import {
   FILTER_PROPERTIES, clearChips, pillCounts, removeChip, setFlagChip, toggleChipValue, valueCounts, workItemsList,
@@ -77,6 +78,8 @@ const DUE_ICONS: Readonly<Record<DueWindow, typeof CalendarGlyph>> = {
 function RowTime({ entry, now }: { entry: InboxEntry; now: number }) {
   const { t, i18n } = useTranslation('factoryInbox');
   const day = (at: string) => dayLabel(at, now, i18n.language);
+  /* A reminded work item shows on All alone, and says why it left Open. */
+  if (entry.remindedUntil) return <span className="factory-time">{t('search.reminded', { ns: 'factory' })}</span>;
   switch (entry.standing) {
     case 'needs_you': return <PartTime kind="waiting" value={duration(t, entry.since, now)} />;
     case 'in_progress': return <PartTime kind="running" value={duration(t, entry.since, now)} />;
@@ -107,10 +110,12 @@ function Row({ entry, now, onOpen, keys, selecting, showReopen }: {
   const canReopen = showReopen && item.item_type === 'work_item' && reopen;
   const retained = retainedLabel(t, entry);
   const selected = keys.isSelected(item.id);
+  const newLine = useNewLineText(entry);
   /* A dropped or combined work item stopped short of its flow, so its row draws no step chip. */
   const step = entry.standing === 'todos' ? <Chip>{t('state.todo')}</Chip>
     : entry.standing !== 'dropped' && entry.standing !== 'combined' && showsProgress(t, entry) ? <Chip className="factory-work-step"><ProgressLine entry={entry} /></Chip> : null;
   return <DenseRow role="listitem" className="factory-work-row" data-work-item-id={item.id} data-selected={selected || undefined}
+    data-new={entry.newLine ? '' : undefined}
     // A click on the row focuses it for the keys; the title opens the work item.
     tabIndex={-1} onClickCapture={event => keys.onRowClick(event, item.id)}
     lead={<>
@@ -121,6 +126,7 @@ function Row({ entry, now, onOpen, keys, selecting, showReopen }: {
     state={GROUP_DOTS[entry.standing]}
     name={<button type="button" className="factory-work-title" title={item.title} onClick={onOpen}>{item.title}</button>}
     context={<>
+      {entry.newLine && <span className="factory-work-new"><NewDot />{newLine && <NewLineText text={newLine} />}</span>}
       {retained}
       {entry.ruleCount > 0 && <button type="button" className="factory-work-rules" onClick={onOpen}>
         {t('rules.count', { count: entry.ruleCount })}

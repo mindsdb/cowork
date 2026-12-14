@@ -522,10 +522,12 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
         lastSeq = frame.seq;
         if (!IGNORED_FRAME_KINDS.has(frame.kind)) storeMoved.current?.();
         if (!frame.kind.startsWith('ask.') && frame.kind !== 'security.denied') {
-          // A tray send changes no Inbox row, and a Library page follows it
-          // itself. A settled request changes only costs, so it reads only
-          // while a view shows them, and at most once per INBOX_USAGE_READ_MS.
-          if (frame.kind === 'tray_send.changed') return;
+          // A Library page follows a tray send itself, and only an answered
+          // one changes an Inbox row: it marks its work item New
+          // (notes_answered in cowork-server's cowork/factory/inbox_new.py).
+          // A settled request changes only costs, so it reads only while a
+          // view shows them, and at most once per INBOX_USAGE_READ_MS.
+          if (frame.kind === 'tray_send.changed' && frame.data.state !== 'answered') return;
           const usage = frame.kind === 'usage.request';
           if (store.followInbox && (!usage || usageFollowers.current > 0)) {
             readSoon(usage ? INBOX_USAGE_READ_MS : INBOX_FRAME_READ_MS);

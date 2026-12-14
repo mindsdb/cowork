@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { calendarDate, dueDayLabel, type Translate } from './inboxLabels';
+import { sharedTranslator } from '../../../lib/i18n';
+import { calendarDate, dueDayLabel, newLineText, remindedWhen, type Translate } from './inboxLabels';
 
 /* Friday 4 December 2026, at noon local time. */
 const NOW = new Date(2026, 11, 4, 12).getTime();
@@ -33,5 +34,52 @@ describe('dueDayLabel', () => {
 describe('calendarDate', () => {
   it('writes the local date as a due date is written', () => {
     expect(calendarDate(NOW)).toBe('2026-12-04');
+  });
+});
+
+describe('newLineText', () => {
+  const inbox = sharedTranslator('factoryInbox');
+
+  it.each([
+    [{ code: 'ask.permission.command', params: { agent: 'build', target: 'npm test' } }, 'Build asks to run npm test'],
+    [{ code: 'ask.permission.command', params: { agent: 'build' } }, 'Build asks for permission'],
+    [{ code: 'ask.next_agent', params: { agent: 'build', other_agent: 'review' } }, 'Build is done. Review is next.'],
+    [{ code: 'ask.reaches_people', params: { agent: 'answer' } }, 'Answer asks to reach other people'],
+    [{ code: 'report.findings', params: { agent: 'debug', summary: 'The retry loop never backs off' } }, 'New finding: The retry loop never backs off'],
+    [{ code: 'report.plan', params: { agent: 'build', summary: '  ' } }, 'New plan'],
+    [{ code: 'pr.merged', params: { number: 812 } }, 'PR #812 merged'],
+    [{ code: 'ci.failing', params: { number: 812, checks: ['unit', 'lint'] } }, 'CI failing: unit, lint'],
+    [{ code: 'ci.failing', params: { number: 812, checks: [] } }, 'CI failing'],
+    [{ code: 'part.done', params: { part: 'B' } }, 'Part B done'],
+    [{ code: 'failed', params: {} }, 'An agent failed'],
+    [{ code: 'mail.stopped', params: { agent: 'review', count: 1 } }, 'Review: 1 message held until it resumes'],
+    [{ code: 'mail.permission_class', params: { agent: 'review', count: 3 } }, 'Review: 3 messages held · a rule blocked the wake'],
+    [{ code: 'mail.loop_stopped', params: { agent: 'build', other_agent: 'review', count: 6 } },
+      'Build and Review messaged each other 6 times in a row, so their messages stopped'],
+    [{ code: 'reminder_due', params: {} }, 'Your reminder came due'],
+  ] as const)('reads %o as %s', (line, words) => {
+    expect(newLineText(inbox, line)).toBe(words);
+  });
+
+  it('never reads a permission ask as "asks: run"', () => {
+    const line = newLineText(inbox, { code: 'ask.permission.command', params: { agent: 'build', target: 'run' } });
+    expect(line).toBe('Build asks to run run');
+    expect(line).not.toMatch(/asks:/);
+  });
+
+  it('shows no line for a code this build does not know, or for one that lacks its value', () => {
+    expect(newLineText(inbox, { code: null, params: { agent: 'build' } })).toBeNull();
+    expect(newLineText(inbox, { code: 'pr.opened', params: {} })).toBeNull();
+    expect(newLineText(inbox, { code: 'mail.stopped', params: { agent: 'build' } })).toBeNull();
+  });
+});
+
+describe('remindedWhen', () => {
+  const inbox = sharedTranslator('factoryInbox');
+
+  it('names today and tomorrow, then the day, and the minutes only off the hour', () => {
+    expect(remindedWhen(inbox, new Date(2026, 11, 4, 18).toISOString(), NOW, 'en')).toMatch(/^Today, 6\sPM$/);
+    expect(remindedWhen(inbox, new Date(2026, 11, 5, 9, 30).toISOString(), NOW, 'en')).toMatch(/^Tomorrow, 9:30\sAM$/);
+    expect(remindedWhen(inbox, new Date(2026, 11, 7, 9).toISOString(), NOW, 'en')).toMatch(/^Mon, Dec 7, 9\sAM$/);
   });
 });

@@ -19,14 +19,22 @@ export interface LifecycleActions {
   reopen: (id: string) => void;
 }
 
+/* Remind me later and its clear, which WorkItemRemindHost supplies. */
+export interface ReminderActions {
+  remind: (ids: readonly string[]) => void;
+  clearReminder: (id: string) => void;
+}
+
 export interface WorkItemActions {
   registerLifecycle?: (actions: LifecycleActions | undefined) => void;
+  registerReminders?: (actions: ReminderActions | undefined) => void;
   reopen?: LifecycleActions['reopen'];
   inspect?: LifecycleActions['inspect'];
   registerPageAction?: (action: PageAction, id: string, open: () => void) => () => void;
   close?: (ids: readonly string[]) => void;
   drop?: (ids: readonly string[]) => void;
   remind?: (ids: readonly string[]) => void;
+  clearReminder?: (id: string) => void;
   combine?: (ids: readonly string[]) => void;
   markDone?: (id: string) => void;
   start?: (id: string) => void;
@@ -47,6 +55,7 @@ export function useWorkItemActions() {
    register, and every shortcut also checks the id selected by the key host. */
 export function FactoryWorkItemActions({ children }: { children: ReactNode }) {
   const [lifecycle, registerLifecycle] = useState<LifecycleActions>();
+  const [reminders, registerReminders] = useState<ReminderActions>();
   const [actions] = useState<WorkItemActions>(() => {
     const controls = new Map<PageAction, { id: string; open: () => void }>();
     function run(action: PageAction, id: string) {
@@ -64,7 +73,9 @@ export function FactoryWorkItemActions({ children }: { children: ReactNode }) {
       },
     };
   });
-  return <WorkItemActionsProvider value={{ ...actions, ...lifecycle, registerLifecycle }}>{children}</WorkItemActionsProvider>;
+  return <WorkItemActionsProvider value={{ ...actions, ...lifecycle, ...reminders, registerLifecycle, registerReminders }}>
+    {children}
+  </WorkItemActionsProvider>;
 }
 
 export function usePageAction(action: PageAction, id: string, active: boolean | undefined, open: () => void) {

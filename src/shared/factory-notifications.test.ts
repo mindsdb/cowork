@@ -25,6 +25,12 @@ describe('the desktop Factory wire contract', () => {
       { open_asks: [{ ...antonAsk, source: 1 }] }, { open_asks: [{ ...antonAsk, harness: ['anton'] }] }]) {
       expect(isFactoryNotificationSnapshot({ ...snapshot, ...changes })).toBe(false);
     }
+    /* A New entry's line, including a code this build doesn't know. */
+    const unread = { entry_key: 'w', last_read_seq: 3, unread_reason: 'ask.question', unread_params: { agent: 'build' }, marked_seq: 5 };
+    expect(isFactoryNotificationSnapshot({ ...snapshot, unread: [unread, { ...unread, unread_reason: 'future.code' }] })).toBe(true);
+    for (const row of [{ ...unread, marked_seq: -1 }, { ...unread, unread_params: null }, { ...unread, unread_reason: null }]) {
+      expect(isFactoryNotificationSnapshot({ ...snapshot, unread: [row] })).toBe(false);
+    }
     const event = { seq: 2, kind: 'future.event', project_id: 'p', session_id: null, data: {} };
     expect(isFactoryNotificationEvent(event)).toBe(true);
     /* Optional fields a newer sidecar adds to a known kind's data, such as

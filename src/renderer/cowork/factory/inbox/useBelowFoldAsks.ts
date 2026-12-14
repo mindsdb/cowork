@@ -5,7 +5,8 @@ import type { FactoryInbox } from './useFactoryInbox';
 
 /** The controller stays mounted while the sidebar is collapsed or the drawer is closed. */
 export function useBelowFoldAsks(store: string, epoch: number | undefined, entries: InboxEntry[]) {
-  const openings = useMemo(() => new Set(entries.filter(entry => entry.standing === 'needs_you')
+  /* A reminded work item is off the side bar, so its asks never count as new below the fold. */
+  const openings = useMemo(() => new Set(entries.filter(entry => entry.standing === 'needs_you' && !entry.remindedUntil)
     .flatMap(entry => entry.asks.map(askProjectionKey))), [entries]);
   const [tracked, setTracked] = useState<{ store: string; epoch: number; openings: Set<string>; pending: Set<string> }>();
   /* The openings follow the entries during render, React's pattern for state

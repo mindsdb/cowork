@@ -257,7 +257,7 @@ describe('Factory activity notifications', () => {
   it('keeps a marked wait through a later CI change and deduplicates a reminder across a desktop restart', async () => {
     const first = harness();
     const latest = state(13);
-    latest.unread = [{ entry_key: 'wi', last_read_seq: 10, unread_reason: 'CI failing on cowork #812' }];
+    latest.unread = [{ entry_key: 'wi', last_read_seq: 10, unread_reason: 'ci.failing', unread_params: { number: 812 }, marked_seq: 12 }];
     const wait = (seq: number, marked_new: boolean) => event('waiting.user', seq, { marked_new });
     const marked = wait(11, true);
     const red = ci(12, 'failing');

@@ -1,5 +1,7 @@
 // The notification reader uses this subset of cowork-server's FactoryState
 // and event envelope. Other Factory features may extend either payload.
+import type { UnreadEntry } from './factory-contract';
+
 export interface NotificationAsk {
   ask_id: string;
   kind: string;
@@ -44,7 +46,8 @@ export interface FactoryNotificationSnapshot {
   open_asks: NotificationAsk[];
   sessions: NotificationSession[];
   work_items: NotificationWorkItem[];
-  unread?: { entry_key: string; last_read_seq: number; unread_reason: string | null }[];
+  /* The New Inbox entries; absent from a sidecar from before them. */
+  unread?: NotificationUnreadEntry[];
 }
 
 export interface FactoryNotificationEvent {
@@ -101,6 +104,16 @@ function isSession(value: unknown): value is NotificationSession {
     && (value.state_since === undefined || typeof value.state_since === 'string');
 }
 
+/* A New Inbox entry as this reader takes it. Its line's code stays a string,
+   so a code a newer sidecar adds still leaves the snapshot readable; the
+   Inbox's own parse reads only the codes it knows. */
+export type NotificationUnreadEntry = Omit<UnreadEntry, 'unread_reason'> & { unread_reason: string };
+
+function isUnreadEntry(value: unknown): value is NotificationUnreadEntry {
+  return isNotificationRecord(value) && typeof value.entry_key === 'string' && isPosition(value.last_read_seq)
+    && isPosition(value.marked_seq) && typeof value.unread_reason === 'string' && isNotificationRecord(value.unread_params);
+}
+
 function isWorkItem(value: unknown): value is NotificationWorkItem {
   return isNotificationRecord(value) && typeof value.id === 'string' && typeof value.title === 'string'
     && (value.parts === undefined || (Array.isArray(value.parts) && value.parts.every(part =>
@@ -114,9 +127,7 @@ export function isFactoryNotificationSnapshot(value: unknown): value is FactoryN
     && Array.isArray(value.open_asks) && value.open_asks.every(isAsk)
     && Array.isArray(value.sessions) && value.sessions.every(isSession)
     && Array.isArray(value.work_items) && value.work_items.every(isWorkItem)
-    && (value.unread === undefined || (Array.isArray(value.unread) && value.unread.every(row =>
-      isNotificationRecord(row) && typeof row.entry_key === 'string' && isPosition(row.last_read_seq)
-      && (typeof row.unread_reason === 'string' || row.unread_reason === null))));
+    && (value.unread === undefined || (Array.isArray(value.unread) && value.unread.every(isUnreadEntry)));
 }
 
 export function isFactoryNotificationEvent(value: unknown): value is FactoryNotificationEvent {

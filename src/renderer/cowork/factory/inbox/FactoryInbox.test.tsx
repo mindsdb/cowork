@@ -761,6 +761,22 @@ describe('the side bar', () => {
     expect(rowTitles('In progress')).toEqual([expect.stringContaining('A asks'), expect.stringContaining('B runs')]);
   });
 
+  it("puts a New row's cyan dot in its state dot's place and its line under the title, and leaves a reminded item out", async () => {
+    state.unread = [{ entry_key: workItemUuid(1), last_read_seq: 2, marked_seq: 39, unread_reason: 'ask.permission.command',
+      unread_params: { agent: 'build', target: 'npm test' } }];
+    state.work_items[2] = { ...state.work_items[2], snoozed_until: new Date(NOW + 3_600_000).toISOString() };
+    render(<Window />);
+    const needs = await waitFor(() => within(group('Needs you')).getByRole('button'));
+    expect(within(needs).getByRole('img', { name: 'New' })).toHaveClass('factory-new-dot');
+    expect(needs.querySelector('.factory-dot')).toBeNull();
+    expect(within(needs).getByText('Build asks to run npm test')).toHaveClass('factory-new-line');
+    expect(needs.querySelector('[data-wait-line]')).toBeNull();
+    expect(within(needs).getByText('Waiting 2 min')).toBeInTheDocument();
+    const running = within(group('In progress')).getByRole('button');
+    expect(within(running).queryByRole('img', { name: 'New' })).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Idle' })).toBeNull();
+  });
+
   it("shows a row's title and its dot, then its bar, what it waits for or its step, and its time", async () => {
     render(<Window />);
     const needs = await waitFor(() => within(group('Needs you')).getByRole('button'));

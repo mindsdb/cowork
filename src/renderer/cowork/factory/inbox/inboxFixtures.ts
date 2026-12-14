@@ -41,7 +41,7 @@ export function agent(sessionId: string, workItemId: string | null, fields: Part
     unread_mail: 0, held_mail: fields.unread_mail ?? 0, mail_badge: null,
     mail_batch_id: fields.mail_badge === 'loop_stopped' || fields.mail_badge === 'permission_class' ? 'a'.repeat(64) : null,
     woken_by: null, woken_by_fallback: null, woken_by_others: 0,
-    action_code: null, group: 'working', watch_codes: [], watch_action_code: null, records_deleted: false,
+    action_code: null, group: 'working', watch_codes: [], watch_action_code: null, records_deleted: false, last_finding: null,
     ...fields,
   };
 }
@@ -56,7 +56,7 @@ export function ask(askId: string, fields: Partial<FactoryAsk> = {}): FactoryAsk
 }
 
 export function snapshot(parts: Partial<InboxSnapshot> = {}): InboxSnapshot {
-  return { epoch: 1, as_of_seq: 40, open_asks: [], sessions: [], work_items: [], session_costs: [], today: null, ...parts };
+  return { epoch: 1, as_of_seq: 40, open_asks: [], sessions: [], work_items: [], unread: [], session_costs: [], today: null, ...parts };
 }
 
 /* Two work items that wait on the user, read at NOW: work item 13's agent

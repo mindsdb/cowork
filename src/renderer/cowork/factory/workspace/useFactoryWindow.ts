@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo } from 'react';
 import type { WorkspaceMode } from '../../../../shared/factory-workspace';
 import { activeView, asCoordinatorStep, workspaceReducer, type OpenOptions, type WorkspaceRoute } from './workspaceModel';
+import { useAgentsInView } from './agentsInView';
 import type { InboxAgent } from '../inbox/inboxModel';
 import { useFactoryInbox, type AgentOpening } from '../inbox/useFactoryInbox';
 import { useNotificationClicks } from '../inbox/useNotificationClicks';
@@ -60,8 +61,16 @@ export function useFactoryWindow({ scope, enabled, selectedMode, active, bringTo
   } });
   const sessions = inbox.load.snapshot?.sessions;
   const ownOpen = ownPanes.open;
-  const open = useCallback((route: WorkspaceRoute, options?: OpenOptions) =>
-    ownOpen(coordinatorRoute(route, sessions), options), [ownOpen, sessions]);
+  const { markRead } = inbox;
+  /* Every open of a work item's page clears its New mark: a row's click in
+     the side bar or Work items, a notification's, a search result's or a
+     breadcrumb's. So does an agent's ask notification, which opens the agent
+     for its work item. */
+  const open = useCallback((route: WorkspaceRoute, options?: OpenOptions) => {
+    if (route.kind === 'workItem' && route.id) markRead(route.id);
+    if (route.kind === 'agent' && route.notification?.kind === 'agent') markRead(route.notification.workItemId);
+    ownOpen(coordinatorRoute(route, sessions), options);
+  }, [ownOpen, sessions, markRead]);
   const panes: WorkspacePanes = { ...ownPanes, open };
   const epoch = inbox.load.snapshot?.epoch;
   const { expireNotifications } = panes;
@@ -83,6 +92,7 @@ export function useFactoryWindow({ scope, enabled, selectedMode, active, bringTo
   const restore = useWorkspaceRestore({ scopeKey: scope, enabled: Boolean(scope && scope !== 'signed-out'), selectedMode,
     layout: panes.layout, replaceLayout: panes.replaceLayout, persistable });
   useNativeWorkspaceClose(active, panes.closeSecondPane);
+  useAgentsInView({ enabled, active, layout: panes.layout, sessions });
   const view = inboxViewFor(panes.route, inbox.view, inbox.load.snapshot?.epoch);
   const items = useWorkspaceItems(scope, panes, inbox, restore.restoredPanes, active, enabled, bringToFront);
   const notificationsUnavailable = useNotificationClicks(enabled, scope, target => {

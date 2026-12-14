@@ -15,6 +15,7 @@ import {
 import { matchesNotificationOpening } from './NotificationAsk';
 import { useBelowFoldAsks } from './useBelowFoldAsks';
 import type { FilterChip } from './workItemFilters';
+import { markWorkItemRead } from '../workItems';
 
 export interface InboxLoad {
   snapshot: InboxSnapshot | null;
@@ -115,6 +116,21 @@ export interface FactoryInbox {
   showTab: (tab: WorkItemsTab) => void;
   showList: () => void;
   showItem: (id: string) => void;
+  /* Clears the work item's New mark when it has one: the entry stops showing
+     New at once, and the next snapshot confirms it. The workspace calls it on
+     every open of the work item's page (useFactoryWindow). */
+  markRead: (workItemId: string) => void;
+}
+
+/* The longest delay setTimeout keeps: a reminder further out waits in steps. */
+const MAX_TIMER_MS = 2_147_483_647;
+
+/* The snapshot without the New marks this window cleared: each entry it
+   opened, through the seq it posted. A mark above that seq is newer than the
+   open and still shows. */
+function withReads(snapshot: InboxSnapshot, reads: ReadonlyMap<string, number>): InboxSnapshot {
+  if (!reads.size) return snapshot;
+  return { ...snapshot, unread: snapshot.unread.filter(row => row.marked_seq > (reads.get(row.entry_key) ?? -1)) };
 }
 
 interface UseFactoryInboxOptions {
@@ -198,9 +214,61 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
     },
   }), [hold, release]);
 
-  const latest = useMemo(() => (latestSnapshot ? buildEntries(latestSnapshot) : []), [latestSnapshot]);
+  /* The reads this window posted, by work item: the store's, until the store changes. */
+  const [readsFor, setReadsFor] = useState<{ store: typeof store; reads: ReadonlyMap<string, number> } | null>(null);
+  const reads = useMemo(() => (readsFor?.store === store ? readsFor.reads : new Map<string, number>()), [readsFor, store]);
+  const readsRef = useRef(reads);
+  useLayoutEffect(() => { readsRef.current = reads; }, [reads]);
+  /* The time a reminder counts against: it moves when the nearest reminder comes due. */
+  const [clock, setClock] = useState(() => Date.now());
+  const latest = useMemo(() => (latestSnapshot ? buildEntries(withReads(latestSnapshot, reads), clock) : []), [latestSnapshot, reads, clock]);
   const { newAskCount, markAsksSeen } = useBelowFoldAsks(storeKey, latestSnapshot?.epoch, latest);
-  const shown = useMemo(() => (held ? withLatestProgress(buildEntries(held), latest) : latest), [held, latest]);
+  const shown = useMemo(() => (held ? withLatestProgress(buildEntries(withReads(held, reads), clock), latest) : latest),
+    [held, reads, clock, latest]);
+  const retryRef = useRef(retry);
+  useLayoutEffect(() => { retryRef.current = retry; }, [retry]);
+  /* A reminder that comes due brings its work item back into the side bar
+     and the Open tab, and reads the snapshot again, beside the sidecar's own
+     release of it. */
+  useEffect(() => {
+    const due = (latestSnapshot?.work_items ?? []).flatMap(item => (item.snoozed_until ? [Date.parse(item.snoozed_until)] : []))
+      .filter(at => at > clock);
+    if (!due.length) return;
+    const next = Math.min(...due);
+    const timer = setTimeout(() => {
+      setClock(Date.now());
+      if (Date.now() >= next) retryRef.current();
+    }, Math.min(MAX_TIMER_MS, Math.max(0, next - Date.now()) + 1));
+    return () => clearTimeout(timer);
+  }, [latestSnapshot, clock]);
+  /* Opens that came before the first snapshot, which names no mark to clear yet. */
+  const pendingReads = useRef(new Set<string>());
+  const markRead = useCallback((workItemId: string) => {
+    const known = latestRef.current;
+    if (!known) {
+      pendingReads.current.add(workItemId);
+      return;
+    }
+    const row = known.unread.find(entry => entry.entry_key === workItemId);
+    if (!row || row.marked_seq <= (readsRef.current.get(workItemId) ?? -1)) return;
+    const through = Math.max(known.as_of_seq, row.marked_seq);
+    const scope = store;
+    const forget = () => setReadsFor(current => {
+      if (current?.store !== scope || current.reads.get(workItemId) !== through) return current;
+      const next = new Map(current.reads);
+      next.delete(workItemId);
+      return { store: scope, reads: next };
+    });
+    setReadsFor(current => ({ store: scope, reads: new Map(current?.store === scope ? current.reads : []).set(workItemId, through) }));
+    /* A read that fails shows the mark again, so the next open posts it again. */
+    markWorkItemRead(workItemId, through).catch(forget);
+  }, [store]);
+  useEffect(() => {
+    if (!latestSnapshot || !pendingReads.current.size) return;
+    const opened = [...pendingReads.current];
+    pendingReads.current.clear();
+    for (const id of opened) markRead(id);
+  }, [latestSnapshot, markRead]);
   const pendingUpdates = useMemo(() => (held ? countUpdates(shown, latest) : 0), [held, shown, latest]);
   const applyUpdates = useCallback(() => {
     if (holdScope.keys.size) freeze();
@@ -247,7 +315,7 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
 
   return {
     load, asks, answer, undoRuleSave, chips, setChips, openAskCount, newAskCount, markAsksSeen, showNotification, entries: shown, latest, pendingUpdates, applyUpdates,
-    holdHandlers, releaseList, view, showList, showTab, showItem,
+    holdHandlers, releaseList, view, showList, showTab, showItem, markRead,
   };
 }
 

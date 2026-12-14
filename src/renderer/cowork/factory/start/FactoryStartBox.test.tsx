@@ -10,6 +10,7 @@ import { requestPageUpdate, usePageUpdateStart, type PageUpdateTarget } from './
 import { readFirstStart, type ResolvedStartPrefill } from './firstStart';
 import { createStartWorkItem, MindsHubCostRecordsPending, PrFixRefused, readStartPrefill, StartCreateRefused } from './startRequest';
 import { postFirstStartAnswer } from '../asks/useFactoryAsks';
+import { markWorkItemRead } from '../workItems';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
 import type { FactoryAsk } from '../asks/types';
 import { forgetSpawnChecks } from './spawnChecks';
@@ -34,6 +35,7 @@ vi.mock('../../code/api', () => ({
 vi.mock('./startRequest', async actual => ({ ...await actual<typeof import('./startRequest')>(), createStartWorkItem: vi.fn(), readStartPrefill: vi.fn() }));
 vi.mock('./firstStart', async actual => ({ ...await actual<typeof import('./firstStart')>(), readFirstStart: vi.fn() }));
 vi.mock('../asks/useFactoryAsks', () => ({ postFirstStartAnswer: vi.fn() }));
+vi.mock('../workItems', async actual => ({ ...await actual<typeof import('../workItems')>(), markWorkItemRead: vi.fn() }));
 vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProjectSettings: () => vi.fn() }));
 vi.mock('../../components/ProjectPicker', () => ({ default: ({ project, projects, onChange }: {
   project: { id: string }; projects: typeof alpha[]; onChange: (project: typeof alpha) => void;
@@ -43,7 +45,7 @@ vi.mock('../../components/ProjectPicker', () => ({ default: ({ project, projects
 
 const alpha = { id: '09aca8eb-f48a-46a9-8771-b97447cbd320', name: 'alpha' };
 const WORK_ITEM_ID = '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f';
-const receipt: FactoryStartReceipt = { id: WORK_ITEM_ID, proposal_ask_id: 'ask12' };
+const receipt: FactoryStartReceipt = { id: WORK_ITEM_ID, proposal_ask_id: 'ask12', last_seq: 12 };
 let status: FactoryFirstStart;
 const options = (seq: number) => expect.objectContaining({ expectedOpenedSeq: seq });
 const projects = [alpha];
@@ -78,6 +80,7 @@ beforeEach(() => {
   status = { work_item_id: WORK_ITEM_ID, ask_id: 'ask12', opened_seq: 3, original_opening: true, state: 'approved', work_kind: 'small_fix',
     flow_agent: 'start_work', pick: { model: null, effort: null, ultracode: false }, session_id: null };
   host.heldSetup.mockResolvedValue(null);
+  vi.mocked(markWorkItemRead).mockResolvedValue();
   vi.mocked(readStartPrefill).mockResolvedValue(harnessDefault);
   vi.mocked(readFirstStart).mockImplementation(async () => status);
   vi.mocked(createStartWorkItem).mockImplementation(async request => {
@@ -163,6 +166,16 @@ describe('Factory Start', () => {
     expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask12', undefined, options(3));
     expect(description()).toHaveValue('');
     expect(start()).toBeDisabled();
+  });
+
+  it("marks the new work item read through its create's last event, so its own opening shows no New", async () => {
+    const onStarted = vi.fn();
+    render(<FactoryStartBox {...props} onStarted={onStarted} />);
+    await fill('Fix the flaky login test');
+    fireEvent.click(start());
+    await waitFor(() => expect(onStarted).toHaveBeenCalledWith(WORK_ITEM_ID, success.agent));
+    expect(markWorkItemRead).toHaveBeenCalledExactlyOnceWith(WORK_ITEM_ID, receipt.last_seq);
+    expect(vi.mocked(markWorkItemRead).mock.invocationCallOrder[0]).toBeLessThan(host.launch.mock.invocationCallOrder[0]);
   });
 
   it('rejects an older project read even before the user edits a model', async () => {

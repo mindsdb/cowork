@@ -173,3 +173,30 @@ it('leaves an agent route alone when its session is not a coordinator, or the sn
   expect(coordinatorRoute({ kind: 'agent', id: 'c1', section: 'messages' }, sessions)).toEqual({ kind: 'coordinator', projectId: 'p1', section: 'messages' });
   expect(coordinatorRoute({ kind: 'agent', id: 'c1', section: 'chat' }, sessions)).toEqual({ kind: 'coordinator', projectId: 'p1' });
 });
+
+it('marks a New work item read through the snapshot when it opens, once, and shows the mark again when the read fails', async () => {
+  current = { ...current, unread: [{ entry_key: workItemUuid(1), last_read_seq: 3, marked_seq: 38, unread_reason: 'failed', unread_params: {} }] };
+  const { result } = mount();
+  await waitFor(() => expect(result.current.inbox.load.snapshot).not.toBeNull());
+  const entry = () => result.current.inbox.latest.find(row => row.item.id === workItemUuid(1));
+  expect(entry()?.newLine).toEqual({ code: 'failed', params: {} });
+  const reads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).endsWith('/read'));
+  let refuse!: () => void;
+  vi.mocked(authFetch).mockImplementationOnce(() => new Promise(resolve => { refuse = () => resolve(new Response(null, { status: 503 })); }));
+  act(() => result.current.panes.open({ kind: 'workItem', id: workItemUuid(1) }));
+  expect(reads()).toEqual([[`http://localhost/api/v1/factory/work-items/${workItemUuid(1)}/read`,
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ through_seq: current.as_of_seq }) }]]);
+  expect(entry()?.newLine).toBeNull();
+  act(() => result.current.panes.open({ kind: 'workItem', id: workItemUuid(2) }));
+  act(() => result.current.panes.open({ kind: 'workItem', id: workItemUuid(1) }));
+  expect(reads()).toHaveLength(1);
+  await act(async () => refuse());
+  await waitFor(() => expect(entry()?.newLine).toEqual({ code: 'failed', params: {} }));
+});
+
+it('posts no read for an entry that is not New', async () => {
+  const { result } = mount();
+  await waitFor(() => expect(result.current.inbox.load.snapshot).not.toBeNull());
+  act(() => result.current.panes.open({ kind: 'workItem', id: workItemUuid(1) }));
+  expect(vi.mocked(authFetch).mock.calls.some(([url]) => String(url).endsWith('/read'))).toBe(false);
+});

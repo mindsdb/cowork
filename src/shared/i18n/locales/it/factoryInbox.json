@@ -520,5 +520,67 @@
     "clear": "Cancella filtri",
     "noMatch": "Nessun elemento di lavoro corrisponde a questi filtri.",
     "hidden": "{count, plural, one {# elemento di lavoro nascosto dai filtri} other {# elementi di lavoro nascosti dai filtri}}"
+  },
+  "newLine": {
+    "label": "Nuovo",
+    "ask": {
+      "permission": {
+        "command": "{agent} chiede di eseguire {target}",
+        "file_write": "{agent} chiede di modificare {target}",
+        "network": "{agent} chiede di raggiungere {target}",
+        "tool": "{agent} chiede di usare {target}"
+      },
+      "question": "{agent} ti fa una domanda",
+      "plan_review": "Il piano di {agent} è pronto",
+      "next_agent": "{agent} ha finito. Tocca a {other_agent}.",
+      "sign_off": "{agent} chiede la tua approvazione",
+      "reaches_people": "{agent} chiede di: {target}"
+    },
+    "trust_pending": "Rispondi alla richiesta di fiducia nel terminale di {agent}",
+    "waiting": "{agent} ti sta aspettando",
+    "report": {
+      "findings": "Nuova scoperta: {summary}",
+      "plan": "Nuovo piano: {summary}",
+      "answer": "Nuova risposta: {summary}"
+    },
+    "pr": {
+      "opened": "PR #{number} aperta",
+      "merged": "PR #{number} unita",
+      "closed": "PR #{number} chiusa"
+    },
+    "ci": {
+      "failing": "CI non riuscita: {checks}",
+      "passing_again": "La CI passa di nuovo"
+    },
+    "part": {
+      "done": "Parte {part} completata",
+      "failed": "Parte {part} non riuscita"
+    },
+    "failed": "{agent} non è riuscito",
+    "interrupted": "{agent} è stato interrotto",
+    "resume_needed": "{agent} può riprendere, apri la sua scheda",
+    "mail": {
+      "stopped": "{agent}: {count, plural, one {# messaggio trattenuto finché non riprende} other {# messaggi trattenuti finché non riprende}}",
+      "loop_stopped": "{agent} e {other_agent} si sono scritti {count, plural, one {# volta} other {# volte}} di fila, quindi i loro messaggi sono stati fermati",
+      "permission_class": "{agent}: {count, plural, one {# messaggio trattenuto} other {# messaggi trattenuti}} · una regola ha bloccato il risveglio"
+    },
+    "notes_answered": "{agent} ha risposto alle tue note",
+    "reminder_due": "È scaduto il tuo promemoria",
+    "unnamed": {
+      "permission": "{agent} chiede un’autorizzazione",
+      "reachesPeople": "{agent} chiede di contattare altre persone",
+      "findings": "Nuova scoperta",
+      "plan": "Nuovo piano",
+      "answer": "Nuova risposta",
+      "ciFailing": "CI non riuscita"
+    }
+  },
+  "reminder": {
+    "today": "Oggi, {time}",
+    "tomorrow": "Domani, {time}",
+    "chip": "Promemoria impostato · {time}",
+    "clear": "Rimuovi promemoria",
+    "failed": "Impossibile impostare il promemoria. Riprova.",
+    "clearFailed": "Impossibile rimuovere il promemoria. Riprova."
   }
 }

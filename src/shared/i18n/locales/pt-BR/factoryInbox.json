@@ -520,5 +520,67 @@
     "clear": "Limpar filtros",
     "noMatch": "Nenhum item de trabalho corresponde a estes filtros.",
     "hidden": "{count, plural, one {# item de trabalho oculto pelos filtros} other {# itens de trabalho ocultos pelos filtros}}"
+  },
+  "newLine": {
+    "label": "Novo",
+    "ask": {
+      "permission": {
+        "command": "{agent} pede para executar {target}",
+        "file_write": "{agent} pede para editar {target}",
+        "network": "{agent} pede para acessar {target}",
+        "tool": "{agent} pede para usar {target}"
+      },
+      "question": "{agent} tem uma pergunta para você",
+      "plan_review": "O plano de {agent} está pronto",
+      "next_agent": "{agent} terminou. {other_agent} é o próximo.",
+      "sign_off": "{agent} pede sua aprovação",
+      "reaches_people": "{agent} pede para: {target}"
+    },
+    "trust_pending": "Responda à solicitação de confiança no terminal de {agent}",
+    "waiting": "{agent} está esperando por você",
+    "report": {
+      "findings": "Nova descoberta: {summary}",
+      "plan": "Novo plano: {summary}",
+      "answer": "Nova resposta: {summary}"
+    },
+    "pr": {
+      "opened": "PR #{number} aberto",
+      "merged": "PR #{number} mesclado",
+      "closed": "PR #{number} fechado"
+    },
+    "ci": {
+      "failing": "CI falhando: {checks}",
+      "passing_again": "CI passando novamente"
+    },
+    "part": {
+      "done": "Parte {part} concluída",
+      "failed": "Parte {part} falhou"
+    },
+    "failed": "{agent} falhou",
+    "interrupted": "{agent} foi interrompido",
+    "resume_needed": "{agent} pode continuar; abra a aba dele",
+    "mail": {
+      "stopped": "{agent}: {count, plural, one {# mensagem retida até que ele continue} other {# mensagens retidas até que ele continue}}",
+      "loop_stopped": "{agent} e {other_agent} trocaram mensagens {count, plural, one {# vez} other {# vezes}} seguidas, então as mensagens deles foram interrompidas",
+      "permission_class": "{agent}: {count, plural, one {# mensagem retida} other {# mensagens retidas}} · uma regra bloqueou o despertar"
+    },
+    "notes_answered": "{agent} respondeu às suas notas",
+    "reminder_due": "Chegou a hora do seu lembrete",
+    "unnamed": {
+      "permission": "{agent} pede permissão",
+      "reachesPeople": "{agent} pede para contatar outras pessoas",
+      "findings": "Nova descoberta",
+      "plan": "Novo plano",
+      "answer": "Nova resposta",
+      "ciFailing": "CI falhando"
+    }
+  },
+  "reminder": {
+    "today": "Hoje, {time}",
+    "tomorrow": "Amanhã, {time}",
+    "chip": "Lembrete agendado · {time}",
+    "clear": "Remover lembrete",
+    "failed": "Não foi possível definir o lembrete. Tente novamente.",
+    "clearFailed": "Não foi possível remover o lembrete. Tente novamente."
   }
 }

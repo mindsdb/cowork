@@ -68,6 +68,17 @@ describe('useBelowFoldAsks', () => {
     expect(result.current.newAskCount).toBe(0);
   });
 
+  it('counts no opening on a reminded work item, which the side bar leaves out', () => {
+    const reminded = (snap: InboxSnapshot) => ({ ...snap, work_items: snap.work_items.map(item => (
+      { ...item, snoozed_until: new Date(Date.now() + 3_600_000).toISOString() })) });
+    const { result, rerender } = renderHook(
+      ({ snap }) => useBelowFoldAsks('store', 1, buildEntries(snap)),
+      { initialProps: { snap: reminded(asking('k1')) } },
+    );
+    rerender({ snap: reminded(asking('k1', 'k2')) });
+    expect(result.current.newAskCount).toBe(0);
+  });
+
   it('counts nothing before the store has an epoch', () => {
     const { result } = renderHook(() => useBelowFoldAsks('store', undefined, buildEntries(asking('k1'))));
     expect(result.current.newAskCount).toBe(0);

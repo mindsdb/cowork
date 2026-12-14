@@ -16,7 +16,7 @@ vi.mock('../workItems', () => ({ patchWorkItem: vi.fn() }));
 function inbox(data = fourGroups()): FactoryInbox {
   const entries = buildEntries(data);
   return {
-    chips: [], setChips: vi.fn(), openAskCount: data.open_asks.length, newAskCount: 0, markAsksSeen: vi.fn(), showNotification: vi.fn(),
+    chips: [], setChips: vi.fn(), openAskCount: data.open_asks.length, newAskCount: 0, markAsksSeen: vi.fn(), showNotification: vi.fn(), markRead: vi.fn(),
     entries, latest: entries, asks: data.open_asks, answer: vi.fn(), undoRuleSave: vi.fn(), pendingUpdates: 0, applyUpdates: vi.fn(), showItem: vi.fn(), showList: vi.fn(), showTab: vi.fn(),
     load: { snapshot: data, stale: false, failed: false, loading: false, syncedAt: null, retry: vi.fn() },
     view: { kind: 'list', tab: 'open' }, releaseList: vi.fn(),

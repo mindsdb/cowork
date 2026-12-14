@@ -14,7 +14,7 @@
  */
 import { useMemo, useState, type ReactNode } from 'react';
 import { Tabs as BaseTabs } from '@base-ui/react/tabs';
-import { PanelRight } from 'lucide-react';
+import { Bell, PanelRight } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { shortWorkItemId } from '../../../../shared/factory-worktree';
 import { PageHeader } from '../../components/collection';
@@ -29,7 +29,9 @@ import { WorkItemDescription, type OpenLibraryTab } from '../library/LibraryPage
 import { PillsRow, StateDot, ViewPill, type DotState } from '../parts';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import type { EntryStanding, InboxAgent, InboxEntry } from './inboxModel';
-import { retainedLabel } from './inboxLabels';
+import { remindedWhen, retainedLabel } from './inboxLabels';
+import { useNow } from './useNow';
+import { REMIND_ANCHOR_ATTRIBUTE } from './WorkItemRemindHost';
 import type { InboxLoad } from './useFactoryInbox';
 import { WorkItemAgents, type OpenAgent, type OpenFinding } from './WorkItemAgents';
 import { ActivityList, ActivityView } from './WorkItemActivity';
@@ -42,6 +44,7 @@ import {
 } from './workItemView';
 import { SafeCodeExternalLink } from '../../code/SafeCodeExternalLink';
 import './work-item-page.css';
+import './new-and-reminded.css';
 
 const LINK_FOCUS_CLASS = 'underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent rounded-sm';
 const LINK_CLASS = 'text-accent ' + LINK_FOCUS_CLASS;
@@ -101,6 +104,23 @@ function FailedRead({ text, retry }: { text: string; retry: () => void }) {
   return <p role="alert" className="factory-wi-empty factory-wi-failed">
     {text}<Button size="sm" variant="subtle" onClick={retry}>{t('load.retry')}</Button>
   </p>;
+}
+
+/* A reminded work item's chip, "Reminded later · Tomorrow, 9 AM", and Clear
+   reminder. The wrapper always draws, so the menu Z opens on the page has a
+   spot to open beside (WorkItemRemindHost). */
+function Reminder({ entry }: { entry: InboxEntry }) {
+  const { t, i18n } = useTranslation('factoryInbox');
+  const { clearReminder } = useWorkItemActions();
+  const now = useNow();
+  const until = entry.remindedUntil;
+  return <span className="inline-flex flex-none items-center gap-1" {...{ [REMIND_ANCHOR_ATTRIBUTE]: '' }}>
+    {until && <span className="factory-reminder" role="status">
+      <Icon of={Bell} size={12} />{t('reminder.chip', { time: remindedWhen(t, until, now, i18n.language) })}
+    </span>}
+    {until && clearReminder && <button type="button" className="factory-reminder__clear"
+      onClick={() => clearReminder(entry.item.id)}>{t('reminder.clear')}</button>}
+  </span>;
 }
 
 function Lines({ items }: { items: ReactNode[] }) {
@@ -191,6 +211,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
     <span className="factory-wi-title__state" data-standing={entry.standing}>
       <StateDot state={STANDING_DOTS[entry.standing]} />{retainedLabel(t, entry) ?? t(STANDING_WORDS[entry.standing])}
     </span>
+    <Reminder entry={entry} />
   </>;
   const details: [string, ReactNode][] = [
     [t('fields.id'), <CopyValue key={item.id} value={item.id} />],

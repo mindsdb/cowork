@@ -826,16 +826,26 @@ describe('the takeover of the interim Factory hooks', { timeout: 30_000 }, () =>
       }
       const titleButton = within(renamed).getByRole('button');
       await checkLifecycleKeys(titleButton);
-      for (const key of ['z', 's']) expect(fireEvent.keyDown(titleButton, { key })).toBe(true);
+      // Z on the page opens Remind me later for this work item; S stays unbound.
+      expect(fireEvent.keyDown(titleButton, { key: 'z' })).toBe(false);
+      expect(await screen.findByRole('menu', { name: 'Remind me later' })).toBeVisible();
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('menu', { name: 'Remind me later' })).toBeNull());
+      expect(fireEvent.keyDown(titleButton, { key: 's' })).toBe(true);
 
       fireEvent.click(inboxRow());
       const list = within(await screen.findByTestId('factory-work-items'));
       const row = await list.findByRole('button', { name: 'Updated import' });
       act(() => row.focus());
-      for (const key of ['F2', 'p', 'd', 'z', 's']) {
+      for (const key of ['F2', 'p', 'd', 's']) {
         expect(fireEvent.keyDown(row, { key })).toBe(true);
       }
       expect(row).toHaveFocus();
+      // Z on a focused row opens Remind me later for that work item.
+      expect(fireEvent.keyDown(row, { key: 'z' })).toBe(false);
+      expect(await screen.findByRole('menu', { name: 'Remind me later' })).toBeVisible();
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('menu', { name: 'Remind me later' })).toBeNull());
       await checkLifecycleKeys(row);
       expect(lifecycleRequests).toEqual(['done', 'drop', 'done', 'drop'].map(action =>
         ['/api/v1/factory/work-items/' + itemId + '/' + action, { operation_id: expect.any(String) }]));

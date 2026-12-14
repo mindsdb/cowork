@@ -1,6 +1,10 @@
 import { authFetch, BASE } from '../api';
 import { parseRefusalBody } from '../lib/httpRefusal';
-import type { FlowAgent, SourceLink, WorkKind } from '../../../shared/factory-contract';
+import {
+  FACTORY_INBOX_IN_VIEW_PATH, FACTORY_WORK_ITEM_READ_PATH, FACTORY_WORK_ITEM_SNOOZE_PATH, type FlowAgent, type InboxInViewReport,
+  type SourceLink, type WorkItemReadRequest, type WorkItemSnoozeRequest, type WorkKind,
+} from '../../../shared/factory-contract';
+import { underBase } from './contractRoute';
 
 export type { WorkKind };
 
@@ -87,23 +91,55 @@ export class WorkItemPatchError extends Error {
   }
 }
 
+/* The refusal a work item write answered, with the sidecar's code when it names one. */
+async function workItemRefusal(response: Response): Promise<WorkItemPatchError> {
+  const text = await response.text().catch(() => '');
+  const refusal = parseRefusalBody(text);
+  const { body, message } = refusal;
+  let code = response.headers.get('X-Cowork-Reason') ?? refusal.code;
+  if (body && typeof body === 'object' && 'error' in body && typeof body.error === 'string') {
+    code ??= body.error;
+  }
+  if (message === 'work_item_not_found' || message === 'signed_in_account_required') code ??= message;
+  return new WorkItemPatchError(response.status, code, body, message || code || `HTTP ${response.status}`);
+}
+
+/* Sends one of the window's work item writes as JSON, and throws its refusal. */
+async function sendWorkItemWrite(path: string, method: 'PATCH' | 'POST' | 'PUT', body: unknown): Promise<Response> {
+  const response = await authFetch(BASE + path, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) throw await workItemRefusal(response);
+  return response;
+}
+
+function workItemPath(contractPath: typeof FACTORY_WORK_ITEM_READ_PATH | typeof FACTORY_WORK_ITEM_SNOOZE_PATH, id: string): string {
+  return underBase(contractPath).replace('{work_item_id}', encodeURIComponent(id));
+}
+
 /** Omitted fields keep their values. An empty repository selection clears the list. */
 export async function patchWorkItem(id: string, patch: WorkItemPatch): Promise<WorkItem> {
-  const response = await authFetch(`${BASE}/factory/work-items/${encodeURIComponent(id)}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(patch),
-  });
-  if (!response.ok) {
-    const text = await response.text().catch(() => '');
-    const refusal = parseRefusalBody(text);
-    const { body, message } = refusal;
-    let code = response.headers.get('X-Cowork-Reason') ?? refusal.code;
-    if (body && typeof body === 'object' && 'error' in body && typeof body.error === 'string') {
-      code ??= body.error;
-    }
-    if (message === 'work_item_not_found' || message === 'signed_in_account_required') code ??= message;
-    throw new WorkItemPatchError(response.status, code, body, message || code || `HTTP ${response.status}`);
-  }
+  const response = await sendWorkItemWrite(`/factory/work-items/${encodeURIComponent(id)}`, 'PATCH', patch);
+  return response.json();
+}
+
+/** Moves the work item's Inbox entry's read point to `throughSeq`, which clears its New mark at or below it. */
+export async function markWorkItemRead(id: string, throughSeq: number): Promise<void> {
+  const body: WorkItemReadRequest = { through_seq: throughSeq };
+  await sendWorkItemWrite(workItemPath(FACTORY_WORK_ITEM_READ_PATH, id), 'POST', body);
+}
+
+/** Tells the sidecar which agents' pages the user has in view, so their events don't mark the Inbox New. */
+export async function reportAgentsInView(sessionIds: readonly string[]): Promise<void> {
+  const body: InboxInViewReport = { session_ids: sessionIds };
+  await sendWorkItemWrite(underBase(FACTORY_INBOX_IN_VIEW_PATH), 'PUT', body);
+}
+
+/** Reminds the user about the work item at `until`, an ISO 8601 time with an offset; null clears the reminder. */
+export async function snoozeWorkItem(id: string, until: string | null): Promise<WorkItem> {
+  const body: WorkItemSnoozeRequest = { until };
+  const response = await sendWorkItemWrite(workItemPath(FACTORY_WORK_ITEM_SNOOZE_PATH, id), 'PUT', body);
   return response.json();
 }
