@@ -70,6 +70,12 @@ export default function DocCanvas({
   // The box over picked blocks: "Edit with agent" (mode 'edit' or 'write') or a comment (mode 'comment').
   const [askFor, setAskFor] = useState(null); // {rect, blockIds, quote, mode}
   const posting = useRef(false);
+  // The slash menu closes a moment after its block loses the caret; none may fire once the page is gone.
+  const blurTimers = useRef(new Set());
+  useEffect(() => {
+    const timers = blurTimers.current;
+    return () => { timers.forEach(clearTimeout); timers.clear(); };
+  }, []);
   // Without a handler there is nothing to send; drop the box so it does not come back stale.
   const askHandler = askFor?.mode === 'comment' ? onComment : onAskAgent;
   useEffect(() => { if (!askHandler) setAskFor(null); }, [askHandler]);
@@ -368,7 +374,10 @@ export default function DocCanvas({
     onInput: onInput(b),
     onPaste: onPaste(b),
     onPasteImages: canImage ? (files) => insertImages(files, b) : undefined,
-    onBlur: () => setTimeout(() => slashMenu.closeFor(b.id), 120),
+    onBlur: () => {
+      const timer = setTimeout(() => { blurTimers.current.delete(timer); slashMenu.closeFor(b.id); }, 120);
+      blurTimers.current.add(timer);
+    },
   });
 
   // ── The page ────────────────────────────────────────────────────────
