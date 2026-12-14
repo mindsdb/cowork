@@ -35,7 +35,7 @@ describe('Factory Keys', () => {
       expect(group.getAllByRole('definition').map(row => row.textContent)).toEqual(expected.split(' '));
     }
     const reader = within(sheet.getByRole('region', { name: 'On a Library page' }));
-    expect(reader.getByText('Open or close the tray').nextElementSibling).toHaveTextContent(']');
+    expect(reader.getByText('Open or close the right panel').nextElementSibling).toHaveTextContent(']');
     expect(reader.getByText('Send the tray’s notes').nextElementSibling).toHaveTextContent('⌘↵');
     const item = within(sheet.getByRole('region', { name: 'On a work item' }));
     expect(item.getByText('Start work on a to-do').nextElementSibling).toHaveTextContent('S');

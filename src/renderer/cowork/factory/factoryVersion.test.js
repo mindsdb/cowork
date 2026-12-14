@@ -226,3 +226,14 @@ it.each([true, false, 'true', undefined])('reads verified rule card support (%j)
   vi.stubGlobal('fetch', vi.fn(async () => jsonRes(body({ rule_cards }))));
   expect((await fetchFactoryVersion()).rule_cards).toBe(rule_cards === true ? true : undefined);
 });
+
+it.each([true, false, 'true', undefined])('reads whether the sidecar saves lessons and facts on its own under Autopilot (%j)', async autopilot_saves => {
+  vi.stubGlobal('fetch', vi.fn(async () => jsonRes(body({ autopilot_saves }))));
+  expect((await fetchFactoryVersion()).autopilot_saves).toBe(autopilot_saves === true ? true : undefined);
+});
+
+/* The capability mirrors FactoryVersion in cowork-server's cowork/factory/schemas.py, which always sends it. */
+it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)('matches the paired sidecar\'s Autopilot saves capability', () => {
+  const schemas = readFileSync(join(process.env.FACTORY_SIDECAR_CHECKOUT, 'cowork/factory/schemas.py'), 'utf8');
+  expect(schemas).toContain('\n    autopilot_saves: Literal[True] = True\n');
+});

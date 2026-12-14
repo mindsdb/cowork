@@ -145,7 +145,7 @@ function mayHaveSaved(error: unknown): boolean {
    id. A refusal it makes after it looks the id up, for the page's file (409)
    or a full disk (507), or one the same first post got too, for its size
    (413) or its text (422), proves that the first post never landed. A 404
-   says the page is gone or moved to the Trash, which the sidecar answers
+   says the page is gone or archived, which the sidecar answers
    before it looks the id up, so the first post may have landed all the same.
    Nothing is lost either way: the draft stays, and an editor that opens on
    the page later drops a draft that holds the page's text. A busy store (503)
