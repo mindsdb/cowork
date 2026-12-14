@@ -17,7 +17,11 @@ import { WorkspaceModeSwitch, type WorkspaceMode } from '../cowork/components/Wo
 import { InboxSidebarSection, useFactoryInbox, useIgnoredEnvLines } from '../cowork/factory/inbox/FactoryInbox';
 import { agent, fourGroups, snapshot } from '../cowork/factory/inbox/inboxFixtures';
 import { FactoryStartBox } from '../cowork/factory/start/FactoryStartBox';
-import { FactoryProjectSettingsProvider } from '../cowork/factory/projectSettings/FactoryProjectSettings';
+import {
+  FactoryProjectSettingsProvider, useOpenFactoryProjectSettings, useOpenFactorySkill,
+} from '../cowork/factory/projectSettings/FactoryProjectSettings';
+import type { CodeProject } from '../cowork/code/api';
+import { AUTH, AUTH_SKILL_SOURCES, skillLayerRoute } from './skill-layers-scenario';
 import { FactoryRail } from '../cowork/factory/workspace/FactoryRail';
 import { factoryCountsOf, hasCount } from '../cowork/factory/workspace/counts';
 import { FactorySideBar, START_WORK_SHORTCUT } from '../cowork/factory/workspace/FactorySideBar';
@@ -60,7 +64,15 @@ import type { FactorySideBarProps, FactoryView } from '../cowork/factory/workspa
    ?stopped for one agent that stays stopped), ?folder the coordinator kept
    back by a missing extra folder (alone, as after a quit and a reopen, or on
    the card with ?restore), and ?theme=dark the dark pass. The bridge
-   supplies the card, the notice and the quit ask. */
+   supplies the card, the notice and the quit ask.
+   ?layers draws the ENG-5314 boards in their scenario (skill-layers-scenario.ts),
+   with the project auth: ?layers=start the Start box draft with Feature
+   picked and its skill line under it (C-StartBox-coord-eng5314; add
+   ?hosted for its picks), ?layers=project auth's Project settings scrolled
+   to the Skills group's Team sources with factory-skills' Show changes open
+   (R12-Project-TeamSources-eng5314), and ?layers=reader the team's
+   kickoff-ticket in Factory's reader, opened from those settings
+   (E-Skill-v2-eng5314). */
 
 const params = new URLSearchParams(window.location.search);
 document.body.dataset.theme = params.get('theme') === 'dark' ? 'dark' : 'light';
@@ -78,21 +90,33 @@ const folderNotice = params.has('folder');
 const quitAsk = params.has('quit');
 // ?restore opens on the Inbox's list, where the card shows.
 const startView: FactoryView = viewParam === 'inbox' || viewParam === 'agents' ? viewParam : restoreCard || folderNotice ? 'inbox' : 'welcome';
+const layersParam = params.get('layers');
+const layersCase = layersParam === 'start' || layersParam === 'project' || layersParam === 'reader' ? layersParam : null;
+
+const board = params.get('board');
+const linear = board !== null && LINEAR_BOARDS.includes(board);
+// The preview Project has three configured kind rows and uses the harness
+// default for the rest. The Linear boards name it "general", as they draw it,
+// and ?layers names it auth.
+const project = layersCase ? { ...AUTH, resources: [] }
+  : { id: 'p1', name: linear ? 'general' : 'engineering', resources: [] };
+/* auth as Code's project list holds it, with factory-skills' kickoff-ticket switched on. */
+const codeProject: CodeProject = {
+  schema_version: 1, settings_revision: 'rev-1', id: AUTH.id, name: AUTH.name, resources: [], folders: [],
+  skill_sources: AUTH_SKILL_SOURCES, connections: [], environment: { variables: {}, port_names: [] },
+  default_engine_id: 'claude_code', default_model: '', permission_mode: 'workspace',
+  created_at: '2026-12-01T09:00:00Z', updated_at: '2026-12-12T09:00:00Z',
+};
+
 // ?draft fills the Start box as the canvas's first-open board draws it.
-if (params.has('draft')) {
+if (params.has('draft') || layersCase === 'start') {
   sessionStorage.setItem('factory.startBox.fixture', JSON.stringify({
-    projectId: 'p1', text: 'Fix the flaky login test', kind: 'feature',
+    projectId: project.id, text: 'Fix the flaky login test', kind: 'feature',
     pick: { model: null, effort: null, ultracode: false }, request: null, receipt: null,
   }));
 } else {
   sessionStorage.removeItem('factory.startBox.fixture');
 }
-
-const board = params.get('board');
-const linear = board !== null && LINEAR_BOARDS.includes(board);
-// The preview Project has three configured kind rows and uses the harness
-// default for the rest. The Linear boards name it "general", as they draw it.
-const project = { id: 'p1', name: linear ? 'general' : 'engineering', resources: [] };
 const picks = new Map([
   ['feature', { model: 'claude-opus-5-5', effort: 'high' }],
   ['small_fix', { model: 'claude-sonnet-5-5', effort: 'medium' }],
@@ -152,7 +176,18 @@ window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
   const version = linear ? /\/factory\/library\/pages\/note\/versions\/(\d+)$/.exec(path) : null;
   if (version) return answer({ ...linearVersions.find(row => row.version === Number(version[1])), body_markdown: linearVersionBody(Number(version[1])) });
   if (path.endsWith('/factory/library/versions') || path.endsWith('/versions')) return answer({ versions: linear ? linearVersions : [] });
-  if (path.endsWith('/projects/p1')) return answer(project);
+  if (path.endsWith('/projects/' + project.id)) return answer(layersCase ? codeProject : project);
+  if (layersCase) {
+    /* Unified projects, as Factory's server answers, so Project settings names Repositories. */
+    if (path.endsWith('/coding/projects')) return answer({ items: [codeProject], unified_projects: true });
+    /* The Factory group under Skills: auth keeps every kind's picks, the
+       default memory folder and no extra folders. */
+    if (path.endsWith('/factory/kind-of-work')) return answer([]);
+    if (path.endsWith('/factory/memory-folder')) return answer({ default: null, project: null, effective: null });
+    if (path.endsWith(`/factory/projects/${project.id}/extra-folders`)) return answer({ project_id: project.id, folders: [] });
+    const scenario = skillLayerRoute(url);
+    if (scenario !== undefined) return answer(scenario);
+  }
   if (path === FACTORY_START_PREFILL_PATH) {
     const row = picks.get(url.searchParams.get('work_kind') ?? '');
     return answer({
@@ -238,6 +273,46 @@ if (pickedView) {
   pick.observe(document.body, { childList: true, subtree: true });
 }
 
+/* ?layers=project opens auth's Project settings once the page mounts, and
+   ?layers=reader opens the team's kickoff-ticket from them, so the reader
+   has its back link. */
+function OpenLayersBoard() {
+  const openProjectSettings = useOpenFactoryProjectSettings();
+  const openSkill = useOpenFactorySkill();
+  useEffect(() => {
+    openProjectSettings(AUTH.id);
+    if (layersCase === 'reader') openSkill('kickoff-ticket', { projectId: AUTH.id });
+  }, [openProjectSettings, openSkill]);
+  return null;
+}
+
+/* ?layers=project opens factory-skills' changes once its row shows, then
+   scrolls the dialog's body to the Skills group, 13 px under the body's top
+   edge, as R12-Project-TeamSources-eng5314 draws it. */
+if (layersCase === 'project') {
+  const showChanges = new MutationObserver(() => {
+    const button = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button[aria-expanded="false"]'))
+      .find(candidate => candidate.textContent === 'Show changes');
+    if (!button) return;
+    showChanges.disconnect();
+    button.click();
+  });
+  showChanges.observe(document.body, { childList: true, subtree: true });
+  const scroll = new MutationObserver(() => {
+    const diff = document.querySelector('[role="dialog"] .factory-team-source__changes .code-diff-file');
+    const group = diff?.closest('fieldset');
+    /* The dialog's body is the group's nearest ancestor that scrolls. */
+    let body = group?.parentElement ?? null;
+    while (body && getComputedStyle(body).overflowY !== 'auto') body = body.parentElement;
+    if (!group || !body) return;
+    scroll.disconnect();
+    body.scrollTop += group.getBoundingClientRect().top - body.getBoundingClientRect().top - 13;
+  });
+  scroll.observe(document.body, { childList: true, subtree: true });
+  markShot('[role="dialog"]', 'project-settings');
+}
+if (layersCase === 'reader') markShot('[role="dialog"]', 'reader');
+
 function Fixture() {
   const [workspace, setWorkspace] = useState<WorkspaceMode>(params.get('case') === 'cowork' || before ? 'cowork' : 'factory');
   const panes = useWorkspacePanes('fixture');
@@ -322,10 +397,13 @@ function Fixture() {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ToastProvider>
-      {folderNotice ? (
+      {folderNotice || layersCase === 'project' || layersCase === 'reader' ? (
         <FactoryProjectSettingsProvider connections={[]} defaultEngineId="" defaultModel="" models={[]} modelMeta={{}}
-          skillScopeKey="fixture" onOpenConnectors={() => {}} onOpenSkills={() => {}}>
+          skillScopeKey="fixture" onOpenConnectors={() => {}} onOpenSkills={() => {}}
+          /* As App passes it wherever Factory is available, so the Factory group follows Skills. */
+          onOpenProjectKinds={layersCase ? () => {} : undefined}>
           <Fixture />
+          {layersCase && <OpenLayersBoard />}
         </FactoryProjectSettingsProvider>
       ) : lifecycleBoard ? <FactoryWorkItemActions><Fixture /></FactoryWorkItemActions> : <Fixture />}
     </ToastProvider>

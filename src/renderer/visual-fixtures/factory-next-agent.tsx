@@ -11,6 +11,7 @@ import { WorkItemStartAsks } from '../cowork/factory/start/WorkItemStartAsks';
 import { changeLocale, type AppLocale } from '../lib/i18n';
 import { LOGIN_TEST_ID, SYNC_JOB_ID } from './factory-sample-ids';
 import { shortWorkItemId } from '../../shared/factory-worktree';
+import { AUTH, skillLayerRoute } from './skill-layers-scenario';
 
 /* The next-agent card an agent's hand-off opens: Start work hands off to
    Build, as the D-NextMore board draws it, and Build hands off to Review, as
@@ -20,9 +21,17 @@ import { shortWorkItemId } from '../../shared/factory-worktree';
    ?theme=dark the dark pass in the Normal style, and ?lng=de another language.
    ?case=rows gives the hand-off a Markdown summary, and ?case=five opens five
    permission asks on an agent, as the agent page lists them, so the rows
-   scroll. */
+   scroll. ?layers puts the ask in the project auth on a Feature work item,
+   in the ENG-5314 boards' scenario (skill-layers-scenario.ts), so the
+   card's Before Build starts (Details, then that tab) lists Build's skill
+   lines; with ?case=launch it draws D-NextMore-Line-eng5314's state, where
+   the bridge reads the user's Claude Code settings as dontAsk and Build's
+   worktree folder is known. */
 
 const params = new URLSearchParams(window.location.search);
+const layers = params.has('layers');
+/* The ask's Project: auth with ?layers. */
+const projectId = layers ? AUTH.id : 'p-1';
 const theme = params.get('theme') === 'dark' ? 'dark' : 'light';
 document.body.dataset.theme = theme;
 document.body.dataset.skin = 'normal';
@@ -40,6 +49,8 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   if (url.includes('/coding/projects/')) return Response.json({ resources: [] });
   /* No first start and no hand-off opening yet: the agent hasn't started. */
   if (url.includes('/first-start') || url.includes('/launch-opening')) return new Response(null, { status: 404 });
+  const scenario = layers ? skillLayerRoute(new URL(url, window.location.href)) : undefined;
+  if (scenario !== undefined) return Response.json(scenario);
   return originalFetch(input, init);
 };
 
@@ -62,13 +73,15 @@ const BUILD_LINE = `Build on work item ${shortWorkItemId(LOGIN_TEST_ID)} (featur
 /* R13-Launch's line: the head alone, for the sync job, a feature with no ticket. */
 const LAUNCH_LINE = `Build on work item ${shortWorkItemId(SYNC_JOB_ID)} (feature). Read it with work_item_get for ${SYNC_JOB_ID}.`;
 const ask = openAsk('handoff', {
-  kind: 'next_agent', opened_seq: 7, agent_name: review ? 'Build' : 'Start work', project_id: 'p-1',
+  kind: 'next_agent', opened_seq: 7, agent_name: review ? 'Build' : 'Start work', project_id: projectId,
   opened_at: new Date(Date.now() - 60_000).toISOString(),
   work_item_id: workItemId, session_id: review ? 'build-3f9a1c2e' : launch ? 'start-work-3f9a1c2e' : 'start-work-8b2d4e6f',
+  /* The folder Build starts in, so the permission line reads its settings. */
+  ...(layers && { agent_folder: { path: '/Users/alex/.cowork/worktrees/auth/feat-add-retry-sync-job', base_ref: 'main' } }),
   summary: review ? 'Ready for review' : 'Ready to build', questions: [],
   handoff: { kind: 'next', flow_agent: review ? 'build' : 'start_work', report_written: true },
   proposal: {
-    flow_agent: review ? 'review' : 'build', harness: 'claude_code', launch_mode: 'own_login', model: OPUS,
+    flow_agent: review ? 'review' : 'build', ...(layers && { work_kind: 'feature' as const }), harness: 'claude_code', launch_mode: 'own_login', model: OPUS,
     effort: review ? 'high' : 'xhigh', ultracode: false, proposed_by_session_id: null, proposed_by_name: null,
     start_line: review ? 'Review the retry change on the sync job, then save your findings with library_write.'
       : launch ? LAUNCH_LINE : BUILD_LINE,
@@ -100,7 +113,7 @@ function Fixture() {
   if (!ready) return null;
   return <main style={{ maxWidth: 1040, margin: '0 auto', padding: '24px' }}>
     {rowsCase === 'five' ? <FactoryAskCards layout="rows" inAgentView asks={five} onAnswer={async () => {}} onOpenTerminal={() => {}} /> :
-    <WorkItemStartAsks asks={[rowsCase === 'rows' ? { ...ask, summary: HANDOFF } : ask]} workItemId={workItemId} storeKey="fixture" projectId="p-1"
+    <WorkItemStartAsks asks={[rowsCase === 'rows' ? { ...ask, summary: HANDOFF } : ask]} workItemId={workItemId} storeKey="fixture" projectId={projectId}
       answer={async () => {}} models={MODELS} modelMeta={MODEL_META} />}
   </main>;
 }

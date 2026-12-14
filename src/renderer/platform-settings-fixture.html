@@ -20,7 +20,10 @@
       // a signed-in account in MindsDB and Personal, the stores that still
       // hold the records marker (none; ?records=personal Personal's;
       // ?records=other Personal's and one Settings can't name), and terminal
-      // tabs, so the Factory group lists Terminal before Records.
+      // tabs, so the Factory group lists Terminal before Records. ?kinds
+      // opens Settings › Factory › Kinds of work for auth on the same bridge,
+      // with Code available, so the side list has its Code group as on a Mac;
+      // the module answers its Factory reads (see platform-settings.jsx).
       const records = new URLSearchParams(location.search).get('records');
       // ?health opens Settings › Factory › Health on the same bridge, with a
       // sidecar that answers this build's markers (match), one marker more and
@@ -31,7 +34,8 @@
         gap: { factory_api_version: '0123456789ab', factory_api_markers: ['factory-api-110', 'resume-note'] },
         integer: { factory_api_version: 91 },
       }[health ?? 'match'];
-      if (records !== null || health !== null) {
+      const kinds = new URLSearchParams(location.search).has('kinds');
+      if (records !== null || health !== null || kinds) {
         const part = (value) => btoa(JSON.stringify(value)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
         const orgIds = records === 'personal' ? ['org-personal'] : records === 'other' ? ['org-personal', null] : [];
         window.antontron = {
@@ -45,6 +49,10 @@
             list: async () => null, restoredCount: async () => null, settings: async () => null,
             setAvailable: () => {}, onData: () => () => {}, onChanged: () => () => {}, onToggle: () => () => {},
           },
+          // ?kinds: a launcher that offers every harness, so each row's picks read as they do on a Mac.
+          ...(kinds && { codeModeAvailable: true, factoryLaunch: {
+            supportsHostedClaude: () => true, supportsEngine: () => true, heldSetup: async () => null, readMemory: async () => null,
+          } }),
         };
       }
       // This development-only entry never contacts an API or opens an external page.
