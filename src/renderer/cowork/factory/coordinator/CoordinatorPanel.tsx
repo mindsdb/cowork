@@ -10,15 +10,20 @@
  * send queue, which types it at once or queues it until the coordinator can
  * take it. The panel lists what waits, and text that comes back from the
  * queue, as by Remove, a restart or the coordinator's end, goes back into
- * its box with a line that says why.
+ * its box with a line that says why. Once typed, each message shows what
+ * became of it until it is answered or resolved (SendRecordList): Working
+ * while the coordinator's turn reads it, and Needs attention or Finished
+ * without answering, with Retry or Ask again and Resolve. Its answer, a
+ * message to the user, shows as a reply.
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { CirclePlay } from 'lucide-react';
 import type {
   FactoryCoordinatorReply, FactoryCoordinatorStart, FactoryCoordinatorStartRequest, FactoryStartPick, MemoryLevel,
 } from '../../../../shared/factory-contract';
+import { COORDINATOR_LIFECYCLE_KINDS, isOneOf } from '../../../../shared/factory-contract';
 import { isHeldRefusal, type CodexCheckout, type LaunchRefusal, type LaunchResult, type SetupAction } from '../../../../shared/factory-launch';
-import type { ReturnedText, SendRefusal, SendReturnCause, SendTypeOutcome } from '../../../../shared/factory-send-queue';
+import type { ReturnedText, SendTypeOutcome } from '../../../../shared/factory-send-queue';
 import { factoryLaunch } from '../../../platform/host';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import Composer from '../../components/Composer';
@@ -29,17 +34,20 @@ import { FactoryAskCards } from '../asks/FactoryAskCards';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { writerSession } from '../library/trayModel';
 import { useFactoryAsks } from '../asks/useFactoryAsks';
-import type { InboxSnapshot } from '../inbox/inboxModel';
-import { FAILURE_LINES, REFUSAL_LINES, RETURN_LINES, type SendFailure } from '../queue/queueModel';
+import type { AgentPick, InboxSnapshot } from '../inbox/inboxModel';
+import { draftHolds, FAILURE_LINES, REFUSAL_LINES, sendFootText, type SendFootLine } from '../queue/queueModel';
 import { SendQueueList } from '../queue/SendQueueList';
+import { SendRecordList } from '../queue/SendRecordList';
 import { returnedTo, useSendQueueStore } from '../queue/sendQueueStore';
 import { LaunchRefusalNote } from '../launch/LaunchChecks';
 import { HostedStartNotes, useHostedStart } from '../start/HostedStartComposer';
-import { launchHarness } from '../start/firstStart';
+import { launchHarness, menuPick, validPick } from '../start/firstStart';
 import type { ShownChecks } from '../start/useHostedPreflight';
 import { DEFAULT_START_PICK, StartPicks, supportedStartPick, type StartCatalog } from '../start/StartPicks';
+import { CoordinatorLifecycleCard, restartCoordinator } from './CoordinatorLifecycleCard';
 import { startCoordinator } from './coordinatorApi';
-import { useCoordinator } from './useCoordinator';
+import { heldCoordinatorStart, onHeldCoordinatorStart, releaseCoordinatorStart } from './heldStart';
+import { useCoordinator, type CoordinatorView } from './useCoordinator';
 
 export interface CoordinatorPanelProps extends StartCatalog {
   /* The Factory store the window shows, as the Inbox's storeKey. */
@@ -53,15 +61,16 @@ export interface CoordinatorPanelProps extends StartCatalog {
   onOpenPage?: OpenLibraryTab;
 }
 
-/* The line under the panel's box: what the last send came to, or why text
-   came back into the box. Each line names the coordinator "Coordinator", as
-   the panel's queue, its tab and its Agents row do, never by its handle,
-   such as coord-general. */
-type FootLine =
-  | { readonly kind: 'typed'; readonly state: 'typed' | 'next_step' }
-  | { readonly kind: 'refused'; readonly refusal: SendRefusal }
-  | { readonly kind: 'failed'; readonly failure: SendFailure }
-  | { readonly kind: 'returned'; readonly cause: SendReturnCause };
+/* The pick a running coordinator's Agents row holds, as its locked picks
+   show it; null when the row holds no pick the picks can show. */
+function runningPick(pick: AgentPick | null | undefined): FactoryStartPick | null {
+  if (!pick) return null;
+  const shown = {
+    ...(pick.harness != null && { harness: pick.harness }), launch_mode: pick.launch_mode ?? null,
+    model: pick.model ?? null, effort: pick.effort ?? null, ultracode: pick.ultracode === true,
+  };
+  return validPick(shown) ? menuPick(shown) : null;
+}
 
 /* Whether text that came back to a coordinator's box belongs in this
    panel's: it went to this coordinator, or to another of this project's,
@@ -76,13 +85,6 @@ function returnsHere(text: ReturnedText, sessionId: string | null, projectId: st
   const session = snapshot.sessions.find(candidate => candidate.session_id === text.sessionId);
   if (session) return session.project_id === projectId;
   return storeScope != null && text.scope === storeScope;
-}
-
-/* Whether the box's draft already holds `words` on lines of their own, as
-   when the box kept the text of a send a quit cut short and the restart
-   gives the same words back. */
-function draftHolds(draft: string, words: string): boolean {
-  return `\n${draft.trim()}\n`.includes(`\n${words.trim()}\n`);
 }
 
 /* The messages area's lines, oldest first. */
@@ -108,20 +110,23 @@ type StartCoordinator = (pick: FactoryStartPick, memory: MemoryLevel | null, sig
   shownChecks: ShownChecks, codexCheckouts?: readonly CodexCheckout[]) => Promise<LaunchResult | null>;
 
 export function CoordinatorPanel(props: CoordinatorPanelProps) {
-  /* Each store's and project's chat is its own: Not now lasts until the page closes. */
-  return <CoordinatorChat key={JSON.stringify([props.storeKey, props.projectId])} {...props} />;
+  const view = useCoordinator(props.storeKey, props.projectId);
+  return <CoordinatorChat key={JSON.stringify([props.storeKey, props.projectId])} view={view} {...props} />;
 }
 
-function CoordinatorChat({ storeKey, projectId, projectName, serverOnline, models, modelMeta, onOpenPage }: CoordinatorPanelProps) {
+export function CoordinatorChat({ view, storeKey, projectId, projectName, serverOnline, models, modelMeta, onOpenPage }:
+  CoordinatorPanelProps & { view: CoordinatorView }) {
   const { t } = useTranslation('factory');
   const { t: writer } = useTranslation('factoryLibrary');
-  const view = useCoordinator(storeKey, projectId);
   /* The asks' stream also tells the panel when to read the coordinator again. */
   const { asks, answer, error: streamDown, snapshot } = useFactoryAsks(storeKey, { onStoreMoved: view.reload });
   const queue = useSendQueueStore();
   /* Text that came back from the queue, appended to the box's draft. */
   const [prefill, setPrefill] = useState<{ text: string; bump: number; append: true } | null>(null);
-  const [footLine, setFootLine] = useState<FootLine | null>(null);
+  /* The line under the panel's box. Each line names the coordinator
+     "Coordinator", as the panel's queue, its tab and its Agents row do,
+     never by its handle, such as coord-general. */
+  const [footLine, setFootLine] = useState<SendFootLine | null>(null);
   const [pick, setPick] = useState<FactoryStartPick>(DEFAULT_START_PICK);
   /* Whether the user's Claude Code takes Ultracode at any effort, as the
      start card's checks found; false until they answer. */
@@ -144,6 +149,12 @@ function CoordinatorChat({ storeKey, projectId, projectName, serverOnline, model
   const loaded = view.load.status === 'loaded' ? view.load.coordinator : null;
   const session = loaded?.coordinator ?? null;
   const sessionId = session?.session_id ?? null;
+  const sessionRow = writerSession(snapshot, sessionId);
+  const harness = sessionRow?.harness;
+  /* The picks start a coordinator. While one runs they are off and show
+     what it runs, as its row says, or the panel's own pick before the row
+     loads. */
+  const shownPick = (session ? runningPick(sessionRow?.pick) : null) ?? supportedStartPick(pick, modelMeta, flexibleUltracode);
   const lines = loaded ? panelLines(loaded.started, loaded.replies) : [];
   const agent = writer('writers.coordinator');
   const failureMessage = t('coordinator.startFailed');
@@ -210,6 +221,17 @@ function CoordinatorChat({ storeKey, projectId, projectName, serverOnline, model
     setFootLine(null);
     let outcome: SendTypeOutcome;
     try {
+      if (session?.state === 'stopped' && loaded?.lifecycle?.kind === 'coordinator_restart') {
+        const resumed = await restartCoordinator(sessionId, projectId, loaded.lifecycle.note, text);
+        if (resumed === 'opened') {
+          view.reload();
+          return Promise.reject(new Error());
+        }
+        if (resumed === 'failed') throw new Error();
+        setFootLine({ kind: 'typed', state: 'typed' });
+        view.reload();
+        return;
+      }
       outcome = await queue.type({ sessionId, box: 'dock', text });
     } catch {
       outcome = { kind: 'failed', failure: 'unavailable' };
@@ -221,7 +243,8 @@ function CoordinatorChat({ storeKey, projectId, projectName, serverOnline, model
       throw new Error(outcome.kind === 'refused' ? t(REFUSAL_LINES[outcome.refusal], { agent }) : t(FAILURE_LINES[outcome.failure], { agent }));
     }
   }
-  const canSend = (text: string) => Boolean(sessionId) && !reconnecting && Boolean(text.trim());
+  const canSend = (text: string) => Boolean(sessionId) && !reconnecting && Boolean(text.trim())
+    && !(loaded?.lifecycle?.kind === 'coordinator_replace' && loaded.lifecycle.stage !== 'offer');
 
   /* The start card and its Start unmount once the coordinator runs. */
   useLayoutEffect(() => {
@@ -233,14 +256,32 @@ function CoordinatorChat({ storeKey, projectId, projectName, serverOnline, model
     (field ?? panel.current)?.focus();
   }, [sessionId]);
 
+  /* A go the Start box recorded and couldn't launch is this panel's held go:
+     the start card's Start launches it again with its checks. */
+  useEffect(() => {
+    function adopt() {
+      const start = heldCoordinatorStart(projectId);
+      if (!start) return;
+      pending.current = null;
+      setRefused(null);
+      setPick(start.pick);
+      setHeld(start.askId);
+    }
+    adopt();
+    return onHeldCoordinatorStart(adopt);
+  }, [projectId]);
+
   /* `startPick` is the go's: a held go's picks stay frozen, so the panel's picks are its. */
   async function launch(askId: string, startPick: FactoryStartPick, action: SetupAction | undefined, shownChecks: ShownChecks,
     codexCheckouts?: readonly CodexCheckout[]): Promise<LaunchResult> {
     try {
       const result = await factoryLaunch.launch(askId, action, { ...shownChecks, ...launchHarness(startPick, codexCheckouts) });
       /* A held go launches again as recorded, as ProposalStart's does. */
-      setHeld(!result.ok && isHeldRefusal(result.refusal) ? askId : null);
-      setRefused(!result.ok && !isHeldRefusal(result.refusal) ? result.refusal : null);
+      const stillHeld = !result.ok && isHeldRefusal(result.refusal);
+      setHeld(stillHeld ? askId : null);
+      setRefused(!result.ok && !stillHeld ? result.refusal : null);
+      /* A go the Start box held is used, or refused for good. */
+      if (!stillHeld) releaseCoordinatorStart(projectId, askId);
       return result;
     } finally {
       view.reload();
@@ -283,7 +324,8 @@ function CoordinatorChat({ storeKey, projectId, projectName, serverOnline, model
     view.retry();
   }
 
-  const ownAsks = session ? asks.filter(ask => ask.session_id === session.session_id) : [];
+  const ownAsks = session ? asks.filter(ask => ask.session_id === session.session_id
+    && !isOneOf(COORDINATOR_LIFECYCLE_KINDS, ask.kind)) : [];
   const showReconnecting = reconnecting && view.load.status !== 'failed';
 
   return <div ref={panel} tabIndex={-1} role="region" aria-label={agent} className="flex h-full min-h-0 flex-col focus:outline-none">
@@ -312,6 +354,10 @@ function CoordinatorChat({ storeKey, projectId, projectName, serverOnline, model
         pick={pick} modelMeta={modelMeta} onOwnSignIn={pick.launch_mode === 'mindshub' && !held ? () => changePick({ ...pick, launch_mode: 'own_login' }) : undefined} onFlexibleUltracode={setFlexibleUltracode}
         ready={!reconnecting} dismissed={dismissed} onDismiss={() => setDismissed(true)}
         failureMessage={failureMessage} refused={refused} onStart={start} />}
+      {session && loaded?.lifecycle && <CoordinatorLifecycleCard
+        key={[loaded.lifecycle.ask_id, loaded.lifecycle.stage, loaded.lifecycle.note?.page_id].join('/')}
+        card={loaded.lifecycle} storeKey={storeKey} harness={harness === 'claude_code' || harness === 'codex_tab' ? harness : null} projectId={projectId} agentName={session.name} onOpenPage={onOpenPage}
+        disabled={reconnecting} onChanged={view.reload} />}
       {/* An ended coordinator's lines stay, under the start card. */}
       {lines.length > 0 && <ol aria-label={t('coordinator.messages')} className="m-0 flex list-none flex-col gap-3.5 p-0">
         {lines.map(line => line.kind === 'started'
@@ -327,35 +373,32 @@ function CoordinatorChat({ storeKey, projectId, projectName, serverOnline, model
       {session && <>
         {lines.length === 0 && ownAsks.length === 0 && <p className="m-0 text-sm text-ink-3">{t('coordinator.noMessages')}</p>}
         {/* Every ask here is this coordinator's own, so its request to end
-            names it by its kind, with a coordinator's lines. */}
-        {ownAsks.length > 0 && <FactoryAskCards asks={ownAsks} onAnswer={answer} onOpenTerminal={openFactoryAgentTerminal} onOpenPage={onOpenPage}
-          agentRow={() => ({ name: session.name, flow_agent: 'coordinator' })} />}
+            names it by its kind, with a coordinator's lines. The panel is the
+            Chat pill of the coordinator's own page, so its cards offer no
+            Open the agent. */}
+        {ownAsks.length > 0 && <FactoryAskCards asks={ownAsks} inAgentView onAnswer={answer} onOpenTerminal={openFactoryAgentTerminal}
+          onOpenPage={onOpenPage} agentRow={() => ({ name: session.name, flow_agent: 'coordinator' })} />}
       </>}
     </div>
     <footer className="flex flex-col gap-2 px-[22px] pb-4 pt-2">
-      <SendQueueList sessionId={sessionId} session={writerSession(snapshot, sessionId)} className="factory-send-queue--panel shrink-0" />
+      <SendRecordList sessionId={sessionId} box="dock" agent={agent} className="max-h-[30vh] shrink-0 overflow-y-auto overscroll-contain" />
+      <SendQueueList sessionId={sessionId} session={sessionRow} className="factory-send-queue--panel shrink-0" />
       <Composer placeholder={t('coordinator.placeholder')} canSend={canSend} onSend={send} prefill={prefill} hideMeta hideUsage
         draftKey={draftKey}
         modelControl={<span className="flex min-w-0 items-center justify-end gap-1">
-          <StartPicks compact agent={agent} pick={supportedStartPick(pick, modelMeta, flexibleUltracode)} onChange={changePick}
+          <StartPicks compact agent={agent} pick={shownPick} onChange={changePick}
             supported={factoryLaunch.supportsHostedClaude()} flexibleUltracode={flexibleUltracode}
             disabled={starting || held !== null || Boolean(session)} models={models} modelMeta={modelMeta} />
         </span>} />
       {/* Mounted throughout, so a screen reader hears the line when it comes. */}
       <p role="status" className={'m-0 text-xs empty:hidden ' + (footLine?.kind === 'typed' ? 'text-ink-3' : 'text-warning-text')}>
-        {footLine && footText(t, footLine, agent)}
+        {footLine && sendFootText(t, footLine, agent)}
       </p>
+      {/* The picks start a coordinator. One that runs keeps its own, as the
+          sidecar holds them, so the line says why they are off. */}
+      {session && session.state !== 'stopped' && <p className="m-0 text-xs text-ink-3">{t('agent.chatView.composer.picksHeld', { agent })}</p>}
     </footer>
   </div>;
-}
-
-function footText(t: (key: string, vars?: Record<string, unknown>) => string, line: FootLine, agent: string): string {
-  switch (line.kind) {
-    case 'typed': return t('tray.sent.states.' + line.state, { agent });
-    case 'refused': return t(REFUSAL_LINES[line.refusal], { agent });
-    case 'failed': return t(FAILURE_LINES[line.failure], { agent });
-    case 'returned': return t(RETURN_LINES[line.cause], { agent });
-  }
 }
 
 /* The start card, or its lone Start after Not now, with what holds the start.

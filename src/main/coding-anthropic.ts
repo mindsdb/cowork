@@ -42,7 +42,7 @@ const HOSTED_KEPT_CLAUDE_SETTINGS = new Set([
 export function applyMindsHubEnvironment(env: NodeJS.ProcessEnv, lease: TerminalToken, configDir: string, factory = false): void {
   const factorySettings = ['CLAUDE_CODE_DISABLE_AGENT_VIEW', 'CLAUDE_CODE_FORCE_SYNC_OUTPUT',
     'CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD', 'CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN',
-    'CLAUDE_CODE_NO_FLICKER', 'CLAUDE_CODE_EFFORT_LEVEL'];
+    'CLAUDE_CODE_NO_FLICKER', 'CLAUDE_CODE_EFFORT_LEVEL', 'CLAUDE_CODE_ENABLE_TELEMETRY'];
   for (const key of Object.keys(env)) {
     const upper = key.toUpperCase();
     if (/^(ANTHROPIC_|OPENAI_|CLAUDE_)/.test(upper) && !HOSTED_KEPT_CLAUDE_SETTINGS.has(upper)

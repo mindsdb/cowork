@@ -1,3 +1,5 @@
+import { COORDINATOR_LIFECYCLE_KINDS, isOneOf, type UnreadEntry } from './factory-contract';
+
 // The notification reader uses this subset of cowork-server's FactoryState
 // and event envelope. Other Factory features may extend either payload.
 export interface NotificationAsk {
@@ -13,9 +15,11 @@ export interface NotificationAsk {
   session_id?: string | null;
   page_id?: string | null;
   secret?: boolean;
+  coordinator_writing?: boolean;
   launch_failure_reason?: string | null;
   /* An Anton agent's ask carries source `anton_stream` and harness `anton`
-     (isAntonAsk in the renderer's asks/types.ts). */
+     (isAntonAsk in the renderer's asks/types.ts), and a Codex tab's Plan mode
+     question source `hook` and harness `codex_tab` (isCodexTabQuestion). */
   source?: string | null;
   harness?: string | null;
 }
@@ -31,10 +35,17 @@ export interface NotificationSession {
   state_since?: string;
 }
 
+/* A work item, with the agents and steps a banner reads to tell Review's fix
+   plan from its plan (agentStep in factory-worktree.ts). */
 export interface NotificationWorkItem {
   id: string;
   title: string;
-  parts?: { label: string; state: string }[];
+  /* When a work item reminded later comes back; null or absent when it isn't reminded. */
+  snoozed_until?: string | null;
+  session_ids?: string[];
+  flow_step?: string | null;
+  agent_step?: string | null;
+  parts?: { label: string; state: string; session_id?: string | null; agent_step?: string | null }[];
   prs?: { repo: string; number: number; ci: string }[];
 }
 
@@ -44,7 +55,8 @@ export interface FactoryNotificationSnapshot {
   open_asks: NotificationAsk[];
   sessions: NotificationSession[];
   work_items: NotificationWorkItem[];
-  unread?: { entry_key: string; last_read_seq: number; unread_reason: string | null }[];
+  /* The New Inbox entries; absent from a sidecar from before them. */
+  unread?: NotificationUnreadEntry[];
 }
 
 export interface FactoryNotificationEvent {
@@ -61,12 +73,24 @@ export interface FactoryNotificationEvent {
 interface AskOpening { storeEpoch?: number; openedSeq?: number; openedAt?: string }
 
 /* `anton` marks an Anton agent's ask, which a click opens in the agent's
-   Chat rather than on its work item's page or in the coordinator's view. */
+   Chat rather than on its work item's page or in the coordinator's view.
+   `library-thread` is a tray send a writer answered: a click opens its
+   Library page with the send's thread in view. */
 export type FactoryNotificationTarget =
   | (AskOpening & { kind: 'agent'; workItemId: string; sessionId: string; askId: string; anton?: true })
-  | (AskOpening & { kind: 'coordinator'; projectId: string; askId?: string; sessionId?: string; anton?: true })
+  | (AskOpening & { kind: 'coordinator'; projectId: string; section?: 'chat'; askId?: string; sessionId?: string; anton?: true })
   | (AskOpening & { kind: 'work-item'; workItemId: string; askId?: string; changeLine?: string })
+  | { kind: 'library-thread'; pageId: string; sendId: string; storeEpoch?: number }
   | { kind: 'inbox'; needsYou: boolean };
+
+/** A Codex tab's Plan mode question. The sidecar opens it from Codex's
+    PreToolUse hook with the tool's name as its summary and no question text,
+    since Codex shows the question in its own Terminal (_open_question in
+    cowork-server's cowork/factory/codex_hook_adapter.py). The renderer's ask
+    card and desktop main's ask notifier both read it here. */
+export function isCodexTabQuestion(ask: Pick<NotificationAsk, 'source' | 'harness' | 'kind'>): boolean {
+  return ask.source === 'hook' && ask.harness === 'codex_tab' && ask.kind === 'question';
+}
 
 export function isNotificationRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -86,6 +110,7 @@ function isAsk(value: unknown): value is NotificationAsk {
     && (value.opened_seq == null || isPosition(value.opened_seq))
     && (value.opened_at === undefined || typeof value.opened_at === 'string')
     && (value.state === undefined || typeof value.state === 'string')
+    && (value.coordinator_writing === undefined || typeof value.coordinator_writing === 'boolean')
     && (value.secret === undefined || typeof value.secret === 'boolean')
     && optionalText(value.launch_failure_reason) && optionalText(value.agent_name) && optionalText(value.work_item_id)
     && optionalText(value.session_id) && optionalText(value.page_id)
@@ -101,10 +126,24 @@ function isSession(value: unknown): value is NotificationSession {
     && (value.state_since === undefined || typeof value.state_since === 'string');
 }
 
+/* A New Inbox entry as this reader takes it. Its line's code stays a string,
+   so a code a newer sidecar adds still leaves the snapshot readable; the
+   Inbox's own parse reads only the codes it knows. */
+export type NotificationUnreadEntry = Omit<UnreadEntry, 'unread_reason'> & { unread_reason: string };
+
+function isUnreadEntry(value: unknown): value is NotificationUnreadEntry {
+  return isNotificationRecord(value) && typeof value.entry_key === 'string' && isPosition(value.last_read_seq)
+    && isPosition(value.marked_seq) && typeof value.unread_reason === 'string' && isNotificationRecord(value.unread_params);
+}
+
 function isWorkItem(value: unknown): value is NotificationWorkItem {
   return isNotificationRecord(value) && typeof value.id === 'string' && typeof value.title === 'string'
+    && (value.snoozed_until === undefined || value.snoozed_until === null || typeof value.snoozed_until === 'string')
+    && (value.session_ids === undefined || (Array.isArray(value.session_ids) && value.session_ids.every(id => typeof id === 'string')))
+    && optionalText(value.flow_step) && optionalText(value.agent_step)
     && (value.parts === undefined || (Array.isArray(value.parts) && value.parts.every(part =>
-      isNotificationRecord(part) && typeof part.label === 'string' && typeof part.state === 'string')))
+      isNotificationRecord(part) && typeof part.label === 'string' && typeof part.state === 'string'
+      && optionalText(part.session_id) && optionalText(part.agent_step))))
     && (value.prs === undefined || (Array.isArray(value.prs) && value.prs.every(pr =>
       isNotificationRecord(pr) && typeof pr.repo === 'string' && isPosition(pr.number) && typeof pr.ci === 'string')));
 }
@@ -114,9 +153,7 @@ export function isFactoryNotificationSnapshot(value: unknown): value is FactoryN
     && Array.isArray(value.open_asks) && value.open_asks.every(isAsk)
     && Array.isArray(value.sessions) && value.sessions.every(isSession)
     && Array.isArray(value.work_items) && value.work_items.every(isWorkItem)
-    && (value.unread === undefined || (Array.isArray(value.unread) && value.unread.every(row =>
-      isNotificationRecord(row) && typeof row.entry_key === 'string' && isPosition(row.last_read_seq)
-      && (typeof row.unread_reason === 'string' || row.unread_reason === null))));
+    && (value.unread === undefined || (Array.isArray(value.unread) && value.unread.every(isUnreadEntry)));
 }
 
 export function isFactoryNotificationEvent(value: unknown): value is FactoryNotificationEvent {
@@ -127,21 +164,51 @@ export function isFactoryNotificationEvent(value: unknown): value is FactoryNoti
 }
 
 const countedKinds = new Set([
-  'permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'reaches_people', 'work_item_change',
+  'permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'reaches_people', 'work_item_change', ...COORDINATOR_LIFECYCLE_KINDS,
 ]);
 
-type CountableAsk = Pick<NotificationAsk, 'ask_id' | 'kind' | 'state'>;
+type CountableAsk = Pick<NotificationAsk, 'ask_id' | 'kind' | 'state' | 'work_item_id' | 'coordinator_writing'>;
+
+export function isActionableCoordinatorAsk(ask: CountableAsk): boolean {
+  return isOneOf(COORDINATOR_LIFECYCLE_KINDS, ask.kind) && countsAsOpenFactoryAsk(ask);
+}
 
 export function countsAsOpenFactoryAsk(ask: CountableAsk): boolean {
-  return (ask.state === undefined || ask.state === 'open') && countedKinds.has(ask.kind);
+  return (ask.state === undefined || ask.state === 'open') && countedKinds.has(ask.kind) && !ask.coordinator_writing;
+}
+
+/** Whether the work item is reminded later at `now`: its reminder still lies
+ * ahead. A reminder that came due no longer counts, though the snapshot keeps
+ * it until the sidecar releases it (`release_due_work_items` in cowork-server's
+ * cowork/factory/inbox_watch.py, which runs every few seconds). */
+export function isRemindedLater(item: Pick<NotificationWorkItem, 'snoozed_until'>, now: number): boolean {
+  return typeof item.snoozed_until === 'string' && Date.parse(item.snoozed_until) > now;
+}
+
+/** The work items reminded later at `now`, whose open asks wait with them until they come back. */
+export function remindedWorkItemIds(items: Iterable<Pick<NotificationWorkItem, 'id' | 'snoozed_until'>>, now: number): Set<string> {
+  const ids = new Set<string>();
+  for (const item of items) {
+    if (isRemindedLater(item, now)) ids.add(item.id);
+  }
+  return ids;
+}
+
+/** Whether an ask waits with its work item, reminded later, so neither the
+ * open-ask count nor the A key takes it until the item comes back. */
+export function waitsWithReminder(ask: Pick<NotificationAsk, 'work_item_id'>, reminded: ReadonlySet<string>): boolean {
+  return Boolean(ask.work_item_id && reminded.has(ask.work_item_id));
 }
 
 /** The Dock and the renderer count each open card once, including a coordinator's
- * proposal with any number of changes. Starting a coordinator is a UI action. */
-export function countOpenFactoryAsks(asks: Iterable<CountableAsk>): number {
+ * proposal with any number of changes. Starting a coordinator is a UI action. An
+ * ask on a work item reminded later counts once the item comes back; a new ask
+ * brings it back at once, since the sidecar's `mark_new` (cowork-server's
+ * cowork/factory/inbox_new.py) then clears the reminder. */
+export function countOpenFactoryAsks(asks: Iterable<CountableAsk>, reminded: ReadonlySet<string> = new Set()): number {
   const ids = new Set<string>();
   for (const ask of asks) {
-    if (countsAsOpenFactoryAsk(ask)) ids.add(ask.ask_id);
+    if (countsAsOpenFactoryAsk(ask) && !waitsWithReminder(ask, reminded)) ids.add(ask.ask_id);
   }
   return ids.size;
 }

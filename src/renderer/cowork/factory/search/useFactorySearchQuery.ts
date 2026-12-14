@@ -1,8 +1,8 @@
 import { useState, useSyncExternalStore } from 'react';
 
-/* Factory's search query, which the search modal edits and each pane's
-   search field shows. It lives in a small store, not in App's state, so a
-   keystroke re-renders only the modal and the fields that read it. */
+/* Factory's search query, which the search modal edits and opens on again.
+   It lives in a small store, not in App's state, so a keystroke re-renders
+   only the modal. */
 export interface FactorySearchStore {
   get: () => string;
   set: (query: string) => void;
@@ -30,7 +30,7 @@ export function createFactorySearchStore(): FactorySearchStore {
 export const NO_FACTORY_SEARCH: FactorySearchStore = { get: () => '', set: () => {}, subscribe: () => () => {} };
 
 /* One store per account: a new account key gets a new, empty store in the
-   same render, so no bar or modal ever shows another account's query.
+   same render, so the modal never shows another account's query.
    Coming back to an earlier account starts empty too, and a write to an
    earlier account's store reaches nobody. */
 export function useFactorySearchStore(accountKey: string): FactorySearchStore {

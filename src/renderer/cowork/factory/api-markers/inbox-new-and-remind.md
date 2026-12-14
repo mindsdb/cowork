@@ -1,0 +1,1 @@
+The snapshot's `unread` list marks an Inbox entry New with a line code and its values, the window posts a read, reports the agent pages in view and sets or clears a work item's reminder, and the Start receipt carries `last_seq`.

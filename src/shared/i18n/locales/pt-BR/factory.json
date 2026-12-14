@@ -138,6 +138,13 @@
     "description": "Descreva o trabalho ou cole o link de uma issue do Linear ou do GitHub",
     "placeholder": "Corrigir o teste de login instável",
     "kind": "Tipo de trabalho",
+    "noKind": "Iniciar trabalho escolhe",
+    "noKindName": "Tipo: Iniciar trabalho escolhe",
+    "noKindLead": "Sem um tipo escolhido, Iniciar trabalho propõe um ao passar o trabalho adiante, e você pode alterá-lo na página do item de trabalho.",
+    "offReasons": {
+      "project": "Escolha um projeto",
+      "text": "Descreva o trabalho"
+    },
     "model": "Modelo",
     "effort": "Esforço",
     "defaultModel": "Modelo padrão",
@@ -204,7 +211,14 @@
       "pr_not_yours": "Este PR é de outra pessoa: use Revisão de PR."
     },
     "editInSkills": "Editar em Habilidades",
-    "forThisProject": "para este projeto"
+    "forThisProject": "para este projeto",
+    "coordinator": {
+      "starts": "Iniciar também inicia o coordenador de {project}.",
+      "resumes": "Iniciar também retoma o coordenador de {project}.",
+      "missed": "O coordenador de {project} não foi iniciado.",
+      "openPage": "Abra a página dele para iniciá-lo.",
+      "changed": "O coordenador de {project} mudou. Confira a linha abaixo de Iniciar e clique em Iniciar novamente."
+    }
   },
   "trySample": {
     "title": "Experimente com um exemplo",
@@ -277,7 +291,8 @@
       "details": "Detalhes",
       "startOff": "Iniciar está desativado",
       "error": "Erro",
-      "retry": "Tentar de novo"
+      "retry": "Tentar de novo",
+      "answer": "Responder"
     },
     "details": {
       "handoff": "Passagem",
@@ -363,6 +378,10 @@
       "toolOn": "Usar {tool} em {values}?"
     },
     "stillAsksInTerminal": "O Claude Code ainda está perguntando no próprio terminal.",
+    "codexOutsideSandbox": "É possível que o Codex execute o comando fora do próprio sandbox.",
+    "codexTabQuestion": "O Codex está fazendo uma pergunta no próprio terminal",
+    "earlierAskFirst": "Responda primeiro à solicitação anterior de {agent}.",
+    "earlierAskFirstUnknown": "Responda primeiro à solicitação anterior do agente.",
     "reconnecting": "Reconectando ao Cowork…",
     "expiry": {
       "model_told": "Quando o tempo se esgota, o agente é informado de que não houve resposta.",
@@ -403,6 +422,51 @@
       "moreTimeFailed": "O Cowork não conseguiu adicionar mais tempo.",
       "expiredQuestion": "Expirou às {time} · Anton foi informado de que não houve resposta",
       "expiredApproval": "Expirou às {time} · Anton continuou sem a alteração"
+    },
+    "questionCount": "{count, plural, one {# pergunta} other {# perguntas}}",
+    "plan": {
+      "keepPlanning": "Continuar planejando",
+      "approveFix": "Aprovar plano de correção",
+      "fixQuestion": "Aprovar o plano de correção de {agent}?",
+      "questionNoAgent": "Aprovar o plano?",
+      "ready": "O plano de {agent} está pronto",
+      "fixReady": "O plano de correção de {agent} está pronto",
+      "readyNoAgent": "Um plano está pronto",
+      "effort": "Esforço para o build: {effort}",
+      "input": "Adicione seu comentário (opcional)",
+      "keys": "Tab passa de um botão para outro · Esc fecha sem responder",
+      "openPlan": "Abrir o plano",
+      "waiting": "Aguardando há {time}",
+      "noteNotTyped": "{agent} tem sua aprovação do plano, mas o Cowork não digitou seu comentário no terminal dele.",
+      "yourInput": "Seu comentário",
+      "withInput": "Com seu comentário",
+      "untyped": {
+        "refused": {
+          "command": "O Cowork não digita uma linha que começa com / ou !. Digite você mesmo seu comentário no terminal de {agent}.",
+          "empty": "O Cowork não encontrou palavras para digitar. Para adicionar um comentário, digite-o no terminal de {agent}.",
+          "too_long": "Seu comentário é longo demais para o Cowork digitar. Digite-o você mesmo no terminal de {agent}.",
+          "no_agent": "{agent} não está rodando em uma aba do Cowork. Digite seu comentário no terminal dele quando ele rodar de novo.",
+          "dialog_open": "Havia uma caixa de diálogo aberta no terminal de {agent}. Responda-a lá e depois digite você mesmo seu comentário.",
+          "not_queued": "Seu comentário saiu da fila de {agent} antes de o Cowork digitá-lo. Digite-o você mesmo no terminal dele."
+        },
+        "failed": {
+          "not_main_frame": "O Cowork só digita a partir da própria janela. Digite você mesmo seu comentário no terminal de {agent}.",
+          "unavailable": "O Cowork não conseguiu acessar o terminal de {agent}. Digite você mesmo seu comentário lá.",
+          "not_delivered": "{agent} foi parado enquanto o Cowork digitava, então parte do seu comentário pode estar na entrada dele. No terminal dele, pressione Ctrl+U até esvaziar a entrada e depois digite você mesmo seu comentário."
+        },
+        "returned": {
+          "removed_by_user": "Você removeu seu comentário da fila de {agent}. Para enviá-lo, digite-o você mesmo no terminal dele.",
+          "restarted": "O Cowork reiniciou antes de digitar seu comentário. Digite-o você mesmo no terminal de {agent}.",
+          "switched_accounts": "O Cowork trocou de conta antes de digitar seu comentário. Digite-o você mesmo no terminal de {agent}.",
+          "agent_ended": "{agent} foi encerrado antes de o Cowork digitar seu comentário. Se você o retomar, digite você mesmo seu comentário no terminal dele.",
+          "not_delivered": "{agent} foi parado enquanto o Cowork digitava, então parte do seu comentário pode estar na entrada dele. No terminal dele, pressione Ctrl+U até esvaziar a entrada e depois digite você mesmo seu comentário."
+        },
+        "answerRefused": {
+          "moved_on": "O plano de {agent} foi respondido primeiro no terminal dele, então o Cowork não digitou seu comentário. Digite-o você mesmo lá.",
+          "hold_lost": "O plano de {agent} agora aguarda no terminal dele, então o Cowork não digitou seu comentário. Responda ao plano lá e depois digite você mesmo seu comentário."
+        },
+        "answerFailed": "O Cowork não conseguiu confirmar que {agent} tem sua aprovação do plano, então não digitou seu comentário. Quando {agent} tiver sua aprovação, digite você mesmo seu comentário no terminal dele."
+      }
     }
   },
   "reader": {
@@ -690,7 +754,61 @@
     "resumeSkillUnavailableYours": "Não foi possível retomar: {skill}, uma habilidade da sua biblioteca de Habilidades, passa de 8 MB ou não pode ser lida. Corrija-a ou desative-a na biblioteca de Habilidades e retome o agente.",
     "resumeSkillUnavailableTeam": "Não foi possível retomar: {skill}, uma habilidade da fonte da equipe {source}, passa de 8 MB ou não pode ser lida. Corrija-a nessa fonte ou tire-a deste projeto na biblioteca de habilidades do modo Código e retome o agente.",
     "resumeSkillUnavailableManaged": "Não foi possível retomar: {skill}, uma das habilidades gerenciadas da sua organização, passa de 8 MB ou não pode ser lida, ou a pasta de habilidades gerenciadas não pode ser lida. Peça ao seu administrador para corrigir o problema ou desative a habilidade para você na biblioteca de Habilidades e retome o agente.",
-    "resumeTeamSourcesUnreadable": "Não foi possível retomar: o Cowork não consegue ler a lista de fontes da equipe. Confira-as na biblioteca de habilidades do modo Código e retome o agente."
+    "resumeTeamSourcesUnreadable": "Não foi possível retomar: o Cowork não consegue ler a lista de fontes da equipe. Confira-as na biblioteca de habilidades do modo Código e retome o agente.",
+    "chatView": {
+      "loading": "Carregando o chat deste agente…",
+      "loadFailed": "Não foi possível carregar o chat deste agente.",
+      "empty": "Ainda não há prompts. O que você digitar no terminal aparece aqui.",
+      "trustQuestion": "Se o Claude Code perguntar se você confia nesta pasta, a pergunta aparece no terminal.",
+      "reconnecting": "Reconectando… este chat atualizado às {time}",
+      "degraded": {
+        "agentView": "visão do chat indisponível: acompanhando pela visão de agentes do Claude Code",
+        "telemetry": "visão do chat indisponível: acompanhando pela telemetria"
+      },
+      "lines": {
+        "wrapUp": "Parar pediu a {agent} que escrevesse sua nota",
+        "unseenPrompt": "Um turno que o Cowork viu sem o prompt",
+        "mail": "Um e-mail abriu este turno",
+        "peerMessage": "A mensagem de outro agente abriu este turno",
+        "taskNotification": "Uma notificação de tarefa abriu este turno",
+        "resume": "Retomar a sessão abriu este turno"
+      },
+      "tray": "Da bandeja da Biblioteca",
+      "subagent": "subagente",
+      "searchIn": "{pattern} em {path}",
+      "terminalReply": "as respostas aparecem no terminal",
+      "compacted": "Contexto compactado",
+      "newConversation": "Nova conversa",
+      "outline": {
+        "title": "Prompts"
+      },
+      "reply": "Resposta de {agent}",
+      "notes": {
+        "outputCut": "Mostrando os primeiros 8 KiB desta saída, com dados ocultos. A saída completa está no terminal: pressione Ctrl+O lá.",
+        "inputCut": "Mostrando o início desta entrada. O resto está no terminal: pressione Ctrl+O lá.",
+        "promptCut": "Mostrando os primeiros 8.192 caracteres deste prompt. O resto está no terminal: pressione Ctrl+O lá.",
+        "replyCut": "Mostrando os primeiros 8.192 caracteres desta resposta. O resto está no terminal: pressione Ctrl+O lá.",
+        "answerLength": "O Cowork guarda só o tamanho da resposta. A resposta está no terminal.",
+        "commandNotStored": "O Cowork não guardou este comando nem a saída dele. Eles estão no terminal."
+      },
+      "codexNotes": {
+        "outputCut": "Mostrando os primeiros 8 KiB desta saída, com dados ocultos. A saída completa está no terminal.",
+        "inputCut": "Mostrando o início desta entrada. O resto está no terminal.",
+        "promptCut": "Mostrando os primeiros 8.192 caracteres deste prompt. O resto está no terminal.",
+        "replyCut": "Mostrando os primeiros 8.192 caracteres desta resposta. O resto está no terminal."
+      },
+      "composer": {
+        "placeholder": "Mensagem para {agent}",
+        "nextResume": "{agent} aplica isto na próxima retomada.",
+        "picksFailed": "Não foi possível salvar as escolhas de {agent}. Tente de novo.",
+        "picksLocked": "O Cowork não pode mudar o modelo nem o esforço de {agent}.",
+        "picksHeld": "{agent} mantém o modelo e o esforço enquanto está em execução.",
+        "picksEffortRequired": "Escolha um esforço para usar o Ultracode.",
+        "picksNotFound": "Não foi possível salvar as escolhas de {agent}: o Cowork não encontra este agente nesta conta.",
+        "picksRefused": "Não foi possível salvar as escolhas de {agent}: o Claude Code não aceita este modelo ou esforço.",
+        "draftUnread": "Não foi possível carregar seu texto não enviado para {agent}. O Cowork não vai manter o que você digitar aqui depois de reiniciar."
+      }
+    }
   },
   "quitDialog": {
     "title": "Sair do Cowork?",
@@ -827,8 +945,6 @@
     "back": "Voltar",
     "forward": "Avançar",
     "search": "Pesquisar",
-    "searchPrefix": "Pesquisa:",
-    "searchLast": "Pesquisar, última pesquisa: {query}",
     "searchTitle": "Pesquisar ({shortcut})",
     "backTo": "Voltar para",
     "history": "Histórico",
@@ -1095,6 +1211,17 @@
     "itemNotes": "{count, plural, one {# nota} other {# notas}}"
   },
   "coordinator": {
+    "afterStopped": "Depois de parar",
+    "contextFull": "Quando está travado ou o contexto está cheio",
+    "waitsOnYou": "Coordenador aguardando sua resposta",
+    "restartTitle": "Reiniciar o coordenador a partir da nota?",
+    "restartBody": "Ele parou às {time} e anotou onde estava. Ao reiniciar, ele continua a partir dessa nota.",
+    "replaceTitle": "Substituir o coordenador?",
+    "replaceBody": "O novo coordenador começa a partir da nota do anterior, que é encerrado. Seus itens de trabalho não mudam.",
+    "replace": "Substituir",
+    "openNote": "Abrir a nota",
+    "writing": "Aguardando o coordenador escrever a nota e parar.",
+    "actionFailed": "Não foi possível concluir esta ação. Verifique o cartão atual e tente novamente.",
     "loading": "Carregando…",
     "loadFailed": "Não foi possível carregar o coordenador.",
     "retry": "Tentar novamente",
@@ -1440,7 +1567,7 @@
   },
   "mindsHubLaunch": {
     "title": "Não foi possível iniciar o Claude · MindsHub",
-    "costPending": "O Claude · MindsHub estará disponível quando o Cowork puder registrar o modelo e o custo de cada solicitação.",
+    "costPending": "Na tentativa anterior, o Cowork não conseguiu registrar o modelo e o custo de cada solicitação. A nova tentativa usará a conta de cobrança selecionada.",
     "nothingRan": "Nenhum agente foi iniciado. Nenhuma chave foi inserida no terminal.",
     "updateDesktop": "Atualize o aplicativo Cowork para desktop para iniciar o Claude no MindsHub.",
     "ownSignIn": "Usar seu próprio login"
@@ -1471,6 +1598,7 @@
       "not_now": "Agora não",
       "sign_off": "Aprovado",
       "send_back": "Devolvido",
+      "plan_accepted": "Plano aprovado",
       "rerun": "Executado de novo",
       "approve_review_edits": "Edições aprovadas",
       "keep": "Mantido",
@@ -1481,5 +1609,12 @@
       "edit": "Editado e salvo",
       "drop": "Descartado"
     }
+  },
+  "sendRecord": {
+    "list": "Suas mensagens para {agent}",
+    "working": "{agent} está trabalhando na sua mensagem · {time}",
+    "retryClosed": "Esta mensagem não pode ser enviada de novo. Resolva-a.",
+    "resolveFailed": "Não foi possível resolver a mensagem. Tente outra vez em instantes.",
+    "reconnecting": "Reconectando… suas mensagens atualizadas às {time}"
   }
 }

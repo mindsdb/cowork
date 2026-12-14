@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { copyText } from '../../lib/clipboard';
 import type { PageSummary } from '../library/pages';
-import { FactoryWorkItemActions, useWorkItemActions, type WorkItemActions } from '../keys/workItemActions';
+import { FactoryWorkItemActions, useWorkItemActions, WorkItemActionsProvider, type WorkItemActions } from '../keys/workItemActions';
 import { agent, ask, minutesAgo, NOW, snapshot, workItem } from './inboxFixtures';
 import { buildEntries, type InboxSnapshot, type InboxWorkItem } from './inboxModel';
 import { useDescriptionChanges, useWorkItemPages } from './useWorkItemReads';
@@ -271,6 +271,31 @@ describe("the work item page in Linear's layout", () => {
     await user.keyboard('{/Meta}');
     expect(onOpenAgent).toHaveBeenLastCalledWith('anton', { terminal: false, otherPane: true });
     expect(onOpenPage).toHaveBeenLastCalledWith({ id: 'f1', title: 'Where the sync job retries', projectId: 'p1' }, true);
+  });
+});
+
+describe('a reminded work item page', () => {
+  it('shows when the reminder comes back, and clears it from Clear reminder', async () => {
+    const clearReminder = vi.fn();
+    const until = new Date(Date.now() + 3 * 86_400_000);
+    until.setHours(9, 0, 0, 0);
+    render(<WorkItemActionsProvider value={{ clearReminder }}>
+      <WorkItemPage entry={entry({ snoozed_until: until.toISOString() })} titleOf={() => undefined} models={undefined} />
+    </WorkItemActionsProvider>);
+    const chip = screen.getByRole('status');
+    expect(chip).toHaveClass('factory-reminder');
+    expect(chip).toHaveTextContent(/^Reminded later · .*9\s?AM$/);
+    expect(chip.closest('[data-remind-anchor]')).not.toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Clear reminder' }));
+    expect(clearReminder).toHaveBeenCalledExactlyOnceWith(ID);
+  });
+
+  it('shows no chip once the reminder has come due, and keeps the spot the menu opens beside', () => {
+    const { container } = render(<WorkItemPage entry={entry({ snoozed_until: new Date(Date.now() - 60_000).toISOString() })}
+      titleOf={() => undefined} models={undefined} />);
+    expect(container.querySelector('.factory-reminder')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Clear reminder' })).toBeNull();
+    expect(container.querySelector('[data-remind-anchor]')).not.toBeNull();
   });
 });
 

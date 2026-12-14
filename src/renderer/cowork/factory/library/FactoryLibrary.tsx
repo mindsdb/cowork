@@ -128,6 +128,8 @@ interface ProjectLibraryProps {
     line?: number;
     heading?: string;
     fallbackHeading?: string;
+    /* A tray send whose thread the page opens in view. */
+    sendId?: string;
     navigation?: object;
     readVisit?: number;
     active: boolean;
@@ -740,7 +742,7 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
     }
     return <>{pickerMenu}<LibraryPage key={workspacePage ? 'direct' : epoch} summary={selected} listed={Boolean(listed)} connected={!stale} opened={opened}
       written={written[selected.page_id]} trayChanged={trayChanges[selected.page_id] ?? 0} openedVersion={location?.epoch === epoch ? location?.openedVersion : undefined}
-      line={workspacePage?.line} heading={workspacePage?.heading} fallbackHeading={workspacePage?.fallbackHeading} navigation={workspacePage?.navigation} onOpenPage={onOpenPage} navigationActive={workspacePage?.focused} visible={workspacePage?.active}
+      line={workspacePage?.line} heading={workspacePage?.heading} fallbackHeading={workspacePage?.fallbackHeading} sendId={workspacePage?.sendId} navigation={workspacePage?.navigation} onOpenPage={onOpenPage} navigationActive={workspacePage?.focused} visible={workspacePage?.active}
       initialScrollTop={workspacePage?.initialScrollTop ?? (location?.epoch === epoch ? location?.scrollTop : undefined)}
       onScrollPosition={workspacePage?.onScrollPosition} onMissing={workspacePage?.onRemoved}
       refreshRead={refreshRead} onList={workspacePage ? undefined : showList}

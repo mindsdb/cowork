@@ -1,11 +1,16 @@
-/** Source lines are one-based. A bare page, and the reader's existing L0 link, open at the top. */
+/** Source lines are one-based. A bare page, and the reader's existing L0 link, open at the top.
+ * A tray send's thread address, `#snd_<32 lowercase hex>`, names the send whose thread the page shows. */
 interface Passage {
   line: number | null;
   /** The reader's id of the heading to open. */
   heading?: string;
   /** The reader's id to open when the page has no `heading`. */
   fallbackHeading?: string;
+  sendId?: string;
 }
+
+/* A tray send's id as the sidecar writes it (`tray.send_notes`). */
+const SEND_ID = /^snd_[0-9a-f]{32}$/;
 
 export interface LibraryHref extends Passage {
   pageId: string;
@@ -26,9 +31,10 @@ export function isLibraryHref(href: unknown): href is string {
 type FragmentSource = 'address' | 'markdown';
 
 /* A fragment, decoded once, since Markdown encodes non-ASCII URL characters.
-   `L<n>` is a line. Any other fragment names a heading, whose id in the
-   reader's DOM is "doc-" and the heading's slug. A fragment that doesn't
-   start with "doc-" is a slug. A `library:` address's `doc-…` fragment is
+   `L<n>` is a line, and a tray send's id is the send whose thread the page
+   shows. Any other fragment names a heading, whose id in the reader's DOM
+   is "doc-" and the heading's slug. A fragment that doesn't start with
+   "doc-" is a slug. A `library:` address's `doc-…` fragment is
    the reader's id as the app wrote it, including "doc-" for a heading that
    holds only punctuation. A Markdown link's `doc-…` fragment is a slug
    first, as GitHub reads it: `#doc-tools` opens "Doc tools", whose id is
@@ -51,6 +57,7 @@ function passage(fragment: string | undefined, source: FragmentSource): Passage 
     const line = Number(id.slice(1));
     return Number.isSafeInteger(line) ? { line: line || null } : null;
   }
+  if (SEND_ID.test(id)) return { line: null, sendId: id };
   if (!id.startsWith('doc-')) return { line: null, heading: 'doc-' + id };
   if (source === 'address') return { line: null, heading: id };
   return { line: null, heading: 'doc-' + id, fallbackHeading: id };

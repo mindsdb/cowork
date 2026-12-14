@@ -13,6 +13,7 @@ interface Props {
   line?: number;
   heading?: string;
   fallbackHeading?: string;
+  sendId?: string;
   navigation?: object;
   readVisit?: number;
   epoch?: number;
@@ -62,8 +63,8 @@ export function FactoryLibraryTab(props: Props) {
     epoch={store.epoch} onListingEpoch={observeListingEpoch} onOutcome={report} />;
 }
 
-function PageVisit({ pageId, line, heading, fallbackHeading, navigation, readVisit, epoch, onListingEpoch, active = true, focused = active, requests,
-  serverOnline, onOpenPage, onList, onBack, onRemoved, onOutcome }: Props & { onListingEpoch: (epoch: number) => void }) {
+function PageVisit({ pageId, line, heading, fallbackHeading, sendId, navigation, readVisit, epoch, onListingEpoch, active = true, focused = active,
+  requests, serverOnline, onOpenPage, onList, onBack, onRemoved, onOutcome }: Props & { onListingEpoch: (epoch: number) => void }) {
   const { t } = useTranslation('factoryLibrary');
   const [seed] = useState(() => requests.pageSeed(navigation, pageId, epoch));
   const [detail, setDetail] = useState<PageDetail | null>(seed ?? null);
@@ -105,7 +106,8 @@ function PageVisit({ pageId, line, heading, fallbackHeading, navigation, readVis
   if (detail) return <ProjectLibrary projectId={detail.project_id} projectName={detail.project_name ?? ''}
     requests={requests} serverOnline={serverOnline} projectSelector={null} addToLibrary={null} onOpenPage={onOpenPage}
     workspacePage={{ detail, line: savedTop === undefined ? line : undefined,
-      heading: savedTop === undefined ? heading : undefined, fallbackHeading: savedTop === undefined ? fallbackHeading : undefined, navigation, readVisit, active, focused, initialScrollTop: savedTop,
+      heading: savedTop === undefined ? heading : undefined, fallbackHeading: savedTop === undefined ? fallbackHeading : undefined,
+      sendId: savedTop === undefined ? sendId : undefined, navigation, readVisit, active, focused, initialScrollTop: savedTop,
       onScrollPosition: navigation ? top => requests.readingPositions.set(navigation, top) : undefined,
       onList, onListingEpoch, onRemoved: onRemoved ?? onBack }} />;
   if (problem || !serverOnline) return <div><LoadError

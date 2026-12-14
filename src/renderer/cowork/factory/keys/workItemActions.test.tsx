@@ -36,11 +36,44 @@ describe('the selection bar', () => {
     const actions = { close: vi.fn(), drop: vi.fn(), remind: vi.fn(), combine: vi.fn() };
     const user = userEvent.setup();
     render(<WorkItemActionsProvider value={actions}><WorkItemBulkBar ids={ids} onClear={vi.fn()} /></WorkItemActionsProvider>);
-    for (const [name, callback] of [[/^Close/, actions.close], [/^Drop/, actions.drop],
-      [/Remind me later/, actions.remind], [/Combine/, actions.combine]] as const) {
+    for (const [name, callback] of [[/^Close/, actions.close], [/^Drop/, actions.drop], [/Combine/, actions.combine]] as const) {
       await user.click(screen.getByRole('button', { name }));
       expect(callback).toHaveBeenCalledExactlyOnceWith(ids);
     }
+    /* The bar takes the menu's pick, to report a failure in its own row. */
+    await user.click(screen.getByRole('button', { name: /Remind me later/ }));
+    expect(actions.remind).toHaveBeenCalledExactlyOnceWith(ids, expect.any(Function));
+  });
+
+  it('shows a reminder that failed for some work items in the failure row, and Retry sends the same time', async () => {
+    const user = userEvent.setup();
+    const until = '2026-12-15T14:00:00.000Z';
+    const setReminder = vi.fn<(targets: readonly string[], time: string) => Promise<string[]>>()
+      .mockResolvedValueOnce([ids[1]]).mockResolvedValueOnce([]);
+    const actions = { remind: vi.fn((_: readonly string[], onPick?: (time: string) => void) => onPick?.(until)), setReminder };
+    const titleOf = (id: string) => id === ids[1] ? 'Release notes' : id;
+    render(<WorkItemActionsProvider value={actions}><WorkItemBulkBar ids={ids} onClear={vi.fn()} titleOf={titleOf} /></WorkItemActionsProvider>);
+    await user.click(screen.getByRole('button', { name: /Remind me later/ }));
+    expect(setReminder).toHaveBeenCalledExactlyOnceWith(ids, until);
+    const failure = await screen.findByRole('alert');
+    expect(failure).toHaveTextContent('Remind me later · Couldn’t update Release notes.');
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(setReminder).toHaveBeenLastCalledWith([ids[1]], until);
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(patchWorkItem).not.toHaveBeenCalled();
+  });
+
+  it('turns Remind me later off for a selection with a closed work item and says which', () => {
+    const actions = { close: vi.fn(), drop: vi.fn(), remind: vi.fn() };
+    const blockedTitles = (_: readonly string[], action: 'done' | 'drop' | 'remind') => action === 'remind' ? ['Release notes'] : [];
+    render(<WorkItemActionsProvider value={actions}>
+      <WorkItemBulkBar ids={ids} onClear={vi.fn()} blockedTitles={blockedTitles} />
+    </WorkItemActionsProvider>);
+    const remind = screen.getByRole('button', { name: /Remind me later/ });
+    expect(remind).toBeDisabled();
+    expect(remind).toHaveAttribute('title', 'Remind me later is unavailable for Release notes.');
+    expect(screen.getByRole('button', { name: /^Close/ })).toBeEnabled();
+    expect(screen.getByText('Remind me later is unavailable for Release notes.')).toBeInTheDocument();
   });
 
   it('sets a priority on each selected record and retries only the failed edit', async () => {

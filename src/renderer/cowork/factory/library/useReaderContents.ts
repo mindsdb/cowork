@@ -24,6 +24,17 @@ export function activeHeading(headings: HTMLElement[], top: number, bottom: numb
   return next && next.getBoundingClientRect().top < bottom ? next : headings[first - 1];
 }
 
+/** Scrolls a contents rail the least distance that shows its entry marked `aria-current="location"`, if it has one. */
+export function revealCurrent(panel: HTMLElement) {
+  const button = panel.querySelector<HTMLElement>('[aria-current="location"]');
+  if (!button) return;
+  const top = panel.getBoundingClientRect().top + panel.clientTop;
+  const bottom = top + panel.clientHeight;
+  const entry = button.getBoundingClientRect();
+  if (entry.top < top) panel.scrollTop += entry.top - top;
+  else if (entry.bottom > bottom) panel.scrollTop += Math.min(entry.top - top, entry.bottom - bottom);
+}
+
 function alignHeading(pane: HTMLElement, heading: HTMLElement) {
   pane.scrollTop += heading.getBoundingClientRect().top - pane.getBoundingClientRect().top - pane.clientTop;
 }
@@ -132,13 +143,7 @@ export function useReaderContents(
 
   useLayoutEffect(() => {
     const panel = contentsRef.current;
-    const button = panel?.querySelector<HTMLElement>('[aria-current="location"]');
-    if (!current || !panel || !button) return;
-    const top = panel.getBoundingClientRect().top + panel.clientTop;
-    const bottom = top + panel.clientHeight;
-    const entry = button.getBoundingClientRect();
-    if (entry.top < top) panel.scrollTop += entry.top - top;
-    else if (entry.bottom > bottom) panel.scrollTop += Math.min(entry.top - top, entry.bottom - bottom);
+    if (current && panel) revealCurrent(panel);
   }, [current, active]);
 
   /* The id of the heading a link opens: `id` when the page has a heading

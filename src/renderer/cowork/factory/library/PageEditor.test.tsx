@@ -19,6 +19,7 @@ import { LibraryPage, WorkItemDescription } from './LibraryPage';
 import { PageEditSession } from './PageEditor';
 import { clearPageDraft, flushPageDrafts } from './pageDraft';
 import type { StatusLine } from './StatusRegion';
+import { settledPageSaves } from './usePageSave';
 import type {
   PageActor, PageDetail, PageFileState, PageSave, PageSummary, PageVersion, PageVersionDetail, WrittenVersion,
 } from './pages';
@@ -105,10 +106,19 @@ const backedOut = shownTwice('p31');
 /* A findings page whose pane's Back holds keyboard focus while the window
    loses focus or a click lands on text. */
 const tabKept = shownTwice('p32');
+/* A findings page an image is pasted into. */
+const pastedInto = shownTwice('p33');
 /* A page in Edit in the first pane while the user clicks in the second pane's bar. */
-const otherBarClicked = shownTwice('p33');
+const otherBarClicked = shownTwice('p34');
+/* Findings pages whose pasted image is still on its way as Read saves, as
+   the page closes, and as Discard drops a restored draft. */
+const pastedThenRead = shownTwice('p35');
+const pastedThenClosed = shownTwice('p36');
+const pastedThenDiscarded = shownTwice('p37');
 /* A note whose line breaks are mixed, for a merge no earlier test saved. */
 const mixedBreaks: PageSummary = { ...note, page_id: 'note-2', path: 'note/2026-12-06-fix-login-note-2.md' };
+/* A note whose pasted image is still on its way as Merge takes in a newer version. */
+const pastedThenMerged: PageSummary = { ...note, page_id: 'note-3', path: 'note/2026-12-06-fix-login-note-3.md' };
 
 const NOTE_5 = '# Fix login\n\nThe cookie parser throws.\n\nRetry once.\n';
 const NOTE_6 = '# Fix login\n\nThe cookie parser throws on an empty header.\n\nRetry once.\n';
@@ -128,7 +138,8 @@ afterEach(async () => {
     note, findings, compared, twice, twiceUnsaved, twiceRestored, twiceWaiting, twiceClaimed, hiddenRestored, unfocused,
     inTab, scrolled, diffOverDiff, strictRestored, savedDraft, inDialog, twiceLost, splitMarks, revisited, mixedBreaks,
     imaged, hiddenTyped, trashed, reshownByMouse, savedFromBody, clickedText, reshown, placed, closedFailing, handedOver,
-    ordered, closedTab, backedOut, tabKept,
+    ordered, closedTab, backedOut, tabKept, pastedInto, otherBarClicked, pastedThenRead, pastedThenClosed,
+    pastedThenDiscarded, pastedThenMerged,
   ]) clearPageDraft(page.page_id);
   flushPageDrafts();
   localStorage.clear();
@@ -256,10 +267,10 @@ function lines(given: StatusLine[]) {
 
 /* The session as a page hosts it: the bar's save text, the status region
    with the notices, the body, and the status region after it with the lines
-   about the last save. */
-function session(page: PageDetail, headVersion: number, agent: string | null = 'Build') {
+   about the last save. `pastesImages` is true for a Library page's own edit. */
+function session(page: PageDetail, headVersion: number, agent: string | null = 'Build', pastesImages = false) {
   return <PageEditSession page={page} headVersion={headVersion} agent={agent} writerSessionId={BUILD.id} connected
-    onFinished={() => {}}>
+    pastesImages={pastesImages} onFinished={() => {}}>
     {edit => <div>
       <div data-testid="bar">{edit.statusText}</div>
       <div role="status">{lines(edit.notices)}</div>
@@ -2392,4 +2403,186 @@ it('reports no failed closing save while another edit of the page holds the draf
   } finally {
     stop();
   }
+});
+
+/* Image files on the clipboard, as Chromium fills a paste's clipboard. */
+function pasteImage(target: HTMLElement, ...files: File[]) {
+  const items = files.map(file => ({ kind: 'file', type: file.type, getAsFile: () => file, getAsString: () => {} }));
+  fireEvent.paste(target, { clipboardData: { files, items, types: ['Files'], getData: () => '' } });
+}
+
+/* A 4-byte PNG on the clipboard. */
+const pngFile = (name: string) => new File([new Uint8Array(4)], name, { type: 'image/png' });
+
+const IMAGE_LINK = '../images/0123456789abcdef0123456789abcdef.png';
+
+/* The sidecar's answer to an image upload, with every other route left to
+   `sidecar`. While `wait` is set, each upload waits for it before it answers. */
+function storesImages(link: string, wait?: Promise<void>): string[] {
+  const posted: string[] = [];
+  const pages = vi.mocked(authFetch).getMockImplementation()!;
+  vi.mocked(authFetch).mockImplementation(async (url, options) => {
+    if (!new URL(url).pathname.endsWith('/images')) return pages(url, options);
+    posted.push(`${options?.method} ${new URL(url).pathname}`);
+    if (wait) await wait;
+    return json({ path: link.replace('../', ''), link, size: 4, media_type: 'image/png' }, 201);
+  });
+  return posted;
+}
+
+/* Whether the page bar's save text says "Saving image…", as it does while a
+   save waits for a pasted image. The editor shows the same words at the paste. */
+const barSaysSavingImage = () => screen.queryAllByText('Saving image…')
+  .some(node => node.getAttribute('aria-live') === 'polite' && node.closest('.cm-editor') === null);
+
+it("writes a pasted image's link into a Library page's draft, once the page's project Library folder holds the image", async () => {
+  const user = userEvent.setup();
+  sidecar(pastedInto, [PAGE_1]);
+  const posted = storesImages('../images/0123456789abcdef0123456789abcdef.png');
+  render(<LibraryPage {...pageProps} summary={pastedInto} />);
+  await screen.findByText('Version 1 of the page.');
+  await user.click(option('Edit'));
+  const view = await openEditor();
+  /* happy-dom reports a focused editor's selection change while CodeMirror
+     still applies the change that moved it, so the paste lands unfocused. */
+  act(() => view.contentDOM.blur());
+  const at = view.state.selection.main.head;
+  pasteImage(view.contentDOM, pngFile('ci-failure.png'));
+  expect(await screen.findByText('ci-failure.png · pasted · 1 KB')).toBeInTheDocument();
+  expect(posted).toEqual([`POST /api/v1/factory/library/pages/${pastedInto.page_id}/images`]);
+  const link = '![ci-failure](../images/0123456789abcdef0123456789abcdef.png)';
+  expect(view.state.sliceDoc()).toBe(PAGE_1.slice(0, at) + link + PAGE_1.slice(at));
+  expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+});
+
+it("takes no image paste in a work item's description", async () => {
+  const user = userEvent.setup();
+  const itemNote = { ...note, page_id: 'description-image' };
+  sidecar(itemNote, ['First sentence.']);
+  const posted = storesImages('../images/0123456789abcdef0123456789abcdef.png');
+  render(<WorkItemDescription notesPageId={itemNote.page_id} />);
+  await user.click(await screen.findByText('First sentence.'));
+  const view = await openEditor();
+  pasteImage(view.contentDOM, new File([new Uint8Array(4)], 'ci-failure.png', { type: 'image/png' }));
+  await settle();
+  expect(posted).toEqual([]);
+  expect(screen.queryByText('Saving image…')).toBeNull();
+  expect(view.state.sliceDoc()).toBe('First sentence.');
+});
+
+it('holds Read until a pasted image on its way has its link in the draft, says so in the bar, and saves the link', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(pastedThenRead, [PAGE_1]);
+  const upload = hold();
+  const posted = storesImages(IMAGE_LINK, upload.wait);
+  render(<LibraryPage {...pageProps} summary={pastedThenRead} />);
+  await screen.findByText('Version 1 of the page.');
+  await user.click(option('Edit'));
+  const view = await openEditor();
+  act(() => view.contentDOM.blur());
+  const at = view.state.selection.main.head;
+  pasteImage(view.contentDOM, pngFile('ci-failure.png'));
+  await waitFor(() => expect(posted).toHaveLength(1));
+
+  await user.click(option('Read'));
+  await waitFor(() => expect(barSaysSavingImage()).toBe(true));
+  await settle();
+  expect(state.saves).toEqual([]);
+  expect(screen.getByRole('textbox', { name: 'Markdown' })).toBeInTheDocument();
+  await upload.release();
+  await waitFor(() => expect(option('Read')).toHaveAttribute('aria-pressed', 'true'));
+  expect(screen.queryByRole('textbox', { name: 'Markdown' })).toBeNull();
+  expect(state.saves).toEqual([
+    { base_version: 1, body_markdown: PAGE_1.slice(0, at) + `![ci-failure](${IMAGE_LINK})` + PAGE_1.slice(at) },
+  ]);
+});
+
+it("saves a pasted image's link as the page closes during its upload, and sends no image of the paste still waiting", async () => {
+  const user = userEvent.setup();
+  const state = sidecar(pastedThenClosed, [PAGE_1]);
+  const upload = hold();
+  const posted = storesImages(IMAGE_LINK, upload.wait);
+  const page = render(<LibraryPage {...pageProps} summary={pastedThenClosed} />);
+  await screen.findByText('Version 1 of the page.');
+  await user.click(option('Edit'));
+  const view = await openEditor();
+  act(() => view.contentDOM.blur());
+  const at = view.state.selection.main.head;
+  pasteImage(view.contentDOM, pngFile('first.png'), pngFile('second.png'));
+  await waitFor(() => expect(posted).toHaveLength(1));
+
+  page.unmount();
+  await settle();
+  /* The closing save waits for the image on its way, and an edit that opens
+     on the page meanwhile waits for both. */
+  expect(state.saves).toEqual([]);
+  let settled = false;
+  void settledPageSaves(pastedThenClosed.page_id).then(() => { settled = true; });
+  await settle();
+  expect(settled).toBe(false);
+  await upload.release();
+  await waitFor(() => expect(state.saves).toHaveLength(1));
+  await waitFor(() => expect(settled).toBe(true));
+  await settle();
+  expect(state.saves).toEqual([
+    { base_version: 1, body_markdown: PAGE_1.slice(0, at) + `![first](${IMAGE_LINK})` + PAGE_1.slice(at) },
+  ]);
+  expect(posted).toHaveLength(1);
+});
+
+it('holds Merge until a pasted image on its way has its link in the draft, so the merged text keeps the link where it was pasted', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(pastedThenMerged, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', NOTE_5]);
+  const upload = hold();
+  const posted = storesImages(IMAGE_LINK, upload.wait);
+  const page = render(session(pageDetail(pastedThenMerged, 5, NOTE_5), 5, 'Build', true));
+  const view = await openEditor();
+  append(view, 'Check the logs.\n');
+  act(() => view.contentDOM.blur());
+  act(() => view.dispatch({ selection: { anchor: NOTE_5.indexOf('Retry once.') + 'Retry once.'.length } }));
+  pasteImage(view.contentDOM, pngFile('ci-failure.png'));
+  await waitFor(() => expect(posted).toHaveLength(1));
+  agentSaves(state, NOTE_6);
+  page.rerender(session(pageDetail(pastedThenMerged, 5, NOTE_5), 6, 'Build', true));
+
+  await user.click(await screen.findByRole('button', { name: 'Merge' }));
+  /* Merge read both versions, and waits for the image before it replaces the text. */
+  await waitFor(() => expect(barSaysSavingImage()).toBe(true));
+  expect(view.state.sliceDoc()).toBe(NOTE_5 + 'Check the logs.\n');
+  await upload.release();
+  const link = `![ci-failure](${IMAGE_LINK})`;
+  await waitFor(() => expect(view.state.sliceDoc())
+    .toBe(NOTE_6.replace('Retry once.', 'Retry once.' + link) + 'Check the logs.\n'));
+  expect(screen.getByTestId('base')).toHaveTextContent('6');
+  expect(barSaysSavingImage()).toBe(false);
+  /* The merge swapped the whole text, and the image's block stays under its link. */
+  expect(screen.getByText('ci-failure.png · pasted · 1 KB').previousElementSibling).toHaveTextContent(`Retry once.${link}`);
+});
+
+it('holds Discard until a pasted image on its way has its link in the restored draft, then drops the draft and the link', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(pastedThenDiscarded, [PAGE_1]);
+  const upload = hold();
+  const posted = storesImages(IMAGE_LINK, upload.wait);
+  storedDraft(pastedThenDiscarded, 1, PAGE_1 + 'Typed before the crash.\n', Date.now() - 5 * 60_000);
+  render(session(pageDetail(pastedThenDiscarded, 1, PAGE_1), 1, 'Build', true));
+  const view = await openEditor();
+  act(() => view.contentDOM.blur());
+  act(() => view.dispatch({ selection: { anchor: view.state.doc.length } }));
+  pasteImage(view.contentDOM, pngFile('ci-failure.png'));
+  await waitFor(() => expect(posted).toHaveLength(1));
+
+  await user.click(within(noticeRegion()).getByRole('button', { name: 'Discard' }));
+  await settle();
+  /* Discard waits, so the editor still holds the draft. */
+  expect(editorView()).toBe(view);
+  expect(barSaysSavingImage()).toBe(true);
+  await upload.release();
+  await waitFor(() => expect(editorView().state.sliceDoc()).toBe(PAGE_1));
+  expect(editorView()).not.toBe(view);
+  expect(noticeRegion()).toBeEmptyDOMElement();
+  expect(localStorage.getItem(`cowork:library-page-draft:${pastedThenDiscarded.page_id}:1`)).toBeNull();
+  cleanup();
+  await new Promise(resolve => { setTimeout(resolve, 0); });
+  expect(state.saves).toEqual([]);
 });

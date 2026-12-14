@@ -10,7 +10,7 @@ import { validHandoffStartLine } from '../../../../shared/factory-start-line';
 import { hasRemoteIdentity } from '../../../../shared/factory-worktree';
 import type { AskAgentFolder, SelectedRepository } from '../asks/types';
 import { refreshHostedChecks, setHostedChecks, useHostedPreflight, type ShownChecks } from './useHostedPreflight';
-import { isOlderVersion } from '../../../../shared/factory-cli';
+import { FLEXIBLE_ULTRACODE_CLAUDE_CODE_VERSION, isOlderVersion } from '../../../../shared/factory-cli';
 import { codingApi, projectResources, type RepositoryResource } from '../../code/api';
 import { ComposerFrame } from '../../components/chat/ComposerFrame';
 import Button from '../../components/ui/Button';
@@ -20,6 +20,7 @@ import { useFactoryMemorySample } from '../useFactoryMemorySample';
 import { StartPicks, supportedStartPick, type StartCatalog } from './StartPicks';
 import { MindsHubCostRecordsPending, StartRequestError, StartSignInRequired } from './startRequest';
 import type { SpawnChecks } from './spawnChecks';
+import '../parts/parts.css';
 import './start-box.css';
 
 export type RepositoryCheck = 'ready' | 'remote' | 'loading' | 'failed';
@@ -247,7 +248,7 @@ export function useHostedStart({ projectId, flowAgent, repositories, includeCopy
      Earlier than 2.1.284, Ultracode only works through the xhigh effort flag. */
   const flexibleUltracode = !startable || (checks !== null && !checks.some(check =>
     check.code === 'claude_version_unread' || check.code === 'cli_missing' || check.code === 'sidecar_waiting'
-    || (check.code === 'claude_below_2_1_337' && isOlderVersion(check.detail.version, '2.1.284'))));
+    || (check.code === 'claude_below_2_1_337' && isOlderVersion(check.detail.version, FLEXIBLE_ULTRACODE_CLAUDE_CODE_VERSION))));
   const finalPick = supportedStartPick(pick, modelMeta, flexibleUltracode);
   const incompatibleApproval = savedPick === 'approval' && finalPick !== pick;
   const waitingForCatalog = Boolean(pick.model && modelMeta?.modelsLoading && savedPick !== 'request');
@@ -312,7 +313,10 @@ export function useHostedStart({ projectId, flowAgent, repositories, includeCopy
         return;
       }
       const warnings = checks?.filter(check => check.level === 'warning') ?? [];
-      const shownChecks: ShownChecks = { ...(warnings.length > 0 && { acknowledgedWarnings: warnings }), ...(checkContext && { checkContext }) };
+      const shownChecks: ShownChecks = {
+        ...(warnings.length > 0 && { acknowledgedWarnings: warnings }), ...(checkContext && { checkContext }),
+        ...(checkContext && shownPick.launch_mode === 'mindshub' && { hostedProjectId: checkContext.projectId }),
+      };
       const shownCheckouts = checkouts ?? NO_CHECKOUTS;
       const result = await onStart(shownPick, sample?.level ?? null, signal, action, shownChecks,
         ...(shownCheckouts.length ? [shownCheckouts] as const : []));

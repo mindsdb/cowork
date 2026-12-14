@@ -19,7 +19,6 @@
     "asked": "{sender} から {receiver} への質問",
     "wakeDetail": "このメッセージで {agent} が起動しました。",
     "openChat": "{agent} のチャットを開く",
-    "openTerminal": "{agent} のターミナルを開く",
     "stopped": "{count, plural, other {再開まで # 件保留中}}",
     "unchecked": "他のエージェントからのメッセージは未検証で届きます。",
     "blocked": "{count, plural, other {# 件保留中 · ルールにより起動がブロックされました}}",
@@ -72,6 +71,9 @@
   },
   "row": {
     "open": "開く",
+    "openPage": "{title}を開く",
+    "artifacts": "アーティファクト:",
+    "separator": " · ",
     "menu": "{agent}のその他の操作",
     "actions": "エージェントの操作",
     "tabLater": "このエージェントは、Factoryにタブが追加されるとエージェントタブで開きます。",
@@ -93,6 +95,7 @@
     "codexMayRetry": "モデルへのリクエストに失敗しましたが、Codexが再試行する場合があります",
     "endedByUser": "終了済み",
     "starting": "起動中…",
+    "wrotePage": "ページを書きました: {title}",
     "waitingOnTrust": "ターミナルで信頼の確認に回答してください",
     "waitingOnApproval": "ターミナルで所属組織の管理設定を承認してください",
     "waitingOutside": "{reason}を待っています",
@@ -112,7 +115,8 @@
     "taskDeleted": "タスクが削除されました",
     "chatDeleted": "チャットが削除されました",
     "archived": "タスクがアーカイブされました",
-    "recordsDeleted": "記録削除済み・調査結果とPRは残ります"
+    "recordsDeleted": "記録削除済み・調査結果とPRは残ります",
+    "trayWorking": "トレイからのメモに取り組んでいます · {time}"
   },
   "watch": {
     "trustCodexHooks": "CodexがまだCoworkのフックを信頼していないため、/hooksで信頼してください",

@@ -39,6 +39,7 @@ interface AntonTronAPI {
   factoryTray?: import('../shared/factory-tray').FactoryTrayBridge;
   /** The send queue: text sends to a hosted tab and the actions on queued items; absent on older shells. */
   factorySendQueue?: import('../shared/factory-send-queue').FactorySendQueueBridge;
+  factoryChatDrafts?: import('../shared/factory-chat-drafts').FactoryChatDraftsBridge;
   /** The user's own terminal tabs; null off Apple silicon, absent on older shells. */
   userTerminal?: import('../shared/user-terminal').UserTerminalBridge | null;
   checkConfigured: () => Promise<{ configured: boolean; provider: string }>;

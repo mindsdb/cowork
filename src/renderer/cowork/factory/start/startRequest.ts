@@ -34,10 +34,13 @@ export class PrFixRefused extends StartCreateRefused {
   constructor(message: string, readonly reason: PrFixRefusal) { super(message); }
 }
 
-export async function readStartPrefill(projectId: string, kind: WorkKind, signal: AbortSignal, harness?: StartHarness): Promise<ResolvedStartPrefill> {
+/* With no kind, cowork-server's `resolve_start_prefill` skips the
+   kind-of-work table and answers the project's, the user's or the harness's
+   defaults. */
+export async function readStartPrefill(projectId: string, kind: WorkKind | null, signal: AbortSignal, harness?: StartHarness): Promise<ResolvedStartPrefill> {
   const url = factoryRouteUrl(FACTORY_START_PREFILL_PATH);
   url.searchParams.set('project_id', projectId);
-  url.searchParams.set('work_kind', kind);
+  if (kind) url.searchParams.set('work_kind', kind);
   if (harness) url.searchParams.set('harness', harness);
   const response = await authFetch(url.href, { signal });
   if (!response.ok) throw new StartRequestError(t('startBox.prefillUnavailable'));
@@ -109,6 +112,7 @@ export async function createStartWorkItem(body: FactoryStartRequest, signal: Abo
   if (!response.ok) throw createRefusal(response.status, await response.text(), project);
   const result = await response.json().catch(() => null);
   if (!result || typeof result.id !== 'string' || !result.id
-    || typeof result.proposal_ask_id !== 'string' || !result.proposal_ask_id) throw new StartRequestError(t('startBox.createFailed'));
-  return { id: result.id, proposal_ask_id: result.proposal_ask_id };
+    || typeof result.proposal_ask_id !== 'string' || !result.proposal_ask_id
+    || !Number.isSafeInteger(result.last_seq) || result.last_seq < 0) throw new StartRequestError(t('startBox.createFailed'));
+  return { id: result.id, proposal_ask_id: result.proposal_ask_id, last_seq: result.last_seq };
 }

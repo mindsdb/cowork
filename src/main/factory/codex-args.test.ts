@@ -141,11 +141,24 @@ describe('a Codex launch', () => {
     ]);
   });
 
-  it('passes the hooks bridge with no folder, hidden from the model', () => {
+  it('passes the hooks bridge hidden from the model, with the session folder in its own environment', () => {
     const args = launchArgs();
     expect(value(args, 'mcp_servers.cowork_hooks.command')).toBe(`${HOME}/bin/cowork-mcp`);
     expect(value(args, 'mcp_servers.cowork_hooks.args')).toEqual(['hooks']);
     expect(value(args, 'mcp_servers.cowork_hooks.omit_tools_from')).toEqual(['direct', 'deferred', 'code_mode']);
+    expect(overrides(args)).toContain(`mcp_servers.cowork_hooks.env.COWORK_SESSION_FOLDER="${FOLDER}"`);
+    expect(effective(args, ['mcp_servers', 'cowork_hooks', 'env'])).toEqual({ COWORK_SESSION_FOLDER: FOLDER });
+    /* restore.ts's runsAgent() finds a leftover codex by the cowork entry's
+       folder argument, which the bridge's folder key never repeats. */
+    expect(args.filter((arg) => arg.includes(codexSessionArg(FOLDER)))).toEqual([codexSessionArg(FOLDER)]);
+  });
+
+  it('quotes the bridge’s session folder as the cowork entry’s argument quotes it', () => {
+    const accountHome = '/Users/Jane "JD" Doe/.cowork/accounts/a1';
+    const sessionFolder = `${accountHome}/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001`;
+    const args = launchArgs({ accountHome, sessionFolder });
+    expect(value(args, 'mcp_servers.cowork_hooks.env.COWORK_SESSION_FOLDER')).toBe(sessionFolder);
+    expect(value(args, 'mcp_servers.cowork.args')).toEqual([sessionFolder]);
   });
 
   it('blanks the three token names in the commands Codex runs, and no token is an argument', () => {
@@ -316,6 +329,18 @@ describe('a Codex launch', () => {
     expect(value(args, 'mcp_servers.cowork_hooks.enabled')).toBe(true);
   });
 
+  /* Codex stops at start when a server marked required fails to start, and
+     otherwise starts without it. So a bridge that fails to start leaves the
+     tab running without Cowork's tools. */
+  it('marks neither of Cowork’s servers required, on a launch, a resume or the trust step', () => {
+    const resumed = buildCodexResumeArgs({ ...input(), harnessSessionId: null, resumeEffort: null });
+    if (!resumed.ok) throw new Error(`refused: ${resumed.refused}`);
+    const trust = codexTrustArgs({ accountHome: HOME, askServers: [], apps: [], askFirst: [] });
+    for (const args of [launchArgs(), resumed.args, trust]) {
+      for (const server of ['cowork', 'cowork_hooks']) expect(effective(args, ['mcp_servers', server, 'required'])).toBeUndefined();
+    }
+  });
+
   it('never bypasses hook trust', () => {
     for (const args of [launchArgs(), codexTrustArgs({ accountHome: HOME, askServers: [], apps: [], askFirst: [] })]) {
       expect(args).not.toContain('--dangerously-bypass-hook-trust');
@@ -425,6 +450,15 @@ describe('a Codex resume', () => {
     }
   });
 
+  it('gives the hooks bridge the session folder in its own environment, with an id and without', () => {
+    for (const harnessSessionId of [ID, null]) {
+      const result = buildCodexResumeArgs({ ...session, harnessSessionId, resumeEffort: null, model: null });
+      if (!result.ok) throw new Error('refused');
+      expect(effective(result.args, ['mcp_servers', 'cowork_hooks', 'env'])).toEqual({ COWORK_SESSION_FOLDER: FOLDER });
+      expect(value(result.args, 'mcp_servers.cowork_hooks.args')).toEqual(['hooks']);
+    }
+  });
+
   it('throws on an id that is not a lowercase UUID', () => {
     expect(() => buildCodexResumeArgs({ ...session, harnessSessionId: '--last', resumeEffort: null, model: null })).toThrow();
   });
@@ -480,14 +514,32 @@ describe('the trust step', () => {
     expect(value(args, 'apps.gmail.links.work.default_tools_approval_mode')).toBe('prompt');
   });
 
-  it('defines the cowork_hooks server its PermissionRequest hook calls, as a launch does', () => {
+  /* `env` is launch-only: a launch and a resume name the session's folder
+     there, and the trust step has no session, so its bridge answers each ask
+     with no decision. Every other key is the same in both. */
+  it('defines the cowork_hooks server its PermissionRequest hook calls as a launch does, less the launch-only session folder', () => {
     const args = codexTrustArgs(trust);
     const launch = launchArgs();
-    for (const key of ['enabled', 'command', 'args', 'omit_tools_from']) {
-      expect(value(args, `mcp_servers.cowork_hooks.${key}`)).toEqual(value(launch, `mcp_servers.cowork_hooks.${key}`));
-    }
+    const shared = ['enabled', 'command', 'args', 'omit_tools_from'];
+    const launchOnly = ['env'];
+    const server = (all: readonly string[]) => effective(all, ['mcp_servers', 'cowork_hooks']) as Record<string, unknown>;
+    expect(Object.keys(server(args))).toEqual(shared);
+    expect(Object.keys(server(launch))).toEqual([...shared, ...launchOnly]);
+    for (const key of shared) expect(server(args)[key]).toEqual(server(launch)[key]);
     const hook = value(args, 'hooks.PermissionRequest') as { hooks: { server: string }[] }[];
     expect(hook[0].hooks[0].server).toBe('cowork_hooks');
+  });
+
+  /* Codex keeps its trust on the hook definitions, so a launch and a resume
+     pass the very ones the trust step showed it. */
+  it('gives a launch and a resume the trust step’s hook definitions, byte for byte', () => {
+    const hooks = (all: readonly string[]) => overrides(all).filter((arg) => arg.startsWith('hooks.'));
+    const resumed = buildCodexResumeArgs({ ...input(), harnessSessionId: null, resumeEffort: null });
+    if (!resumed.ok) throw new Error(`refused: ${resumed.refused}`);
+    const setup = hooks(codexTrustArgs(trust));
+    expect(setup).toHaveLength(CODEX_HOOK_EVENTS.length + 1);
+    expect(hooks(launchArgs())).toEqual(setup);
+    expect(hooks(resumed.args)).toEqual(setup);
   });
 
   it('keeps the hook definitions, and so the trust Codex keeps for them, whatever overrides come before them', () => {

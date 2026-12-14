@@ -97,6 +97,12 @@ describe('the restore pass', () => {
     ]);
   });
 
+  it('reads the hosted project profile for a saved MindsHub tab before its restore', async () => {
+    const h = harness({ listed: () => ({ ok: true, tabs: [row({ launch_mode: 'mindshub', project_id: 'project-1' })] }) });
+    await createFactoryRestore(h.deps).run();
+    expect(h.deps.relaunch).toHaveBeenCalledWith(BUILD, expect.objectContaining({ hostedProjectId: 'project-1' }));
+  });
+
   it('leaves alone an agent whose process or start this run holds, as after a sidecar that restarted alone', async () => {
     const h = harness({ overrides: { holdsSession: vi.fn((sessionId: string) => sessionId === BUILD) } });
     await createFactoryRestore(h.deps).run();

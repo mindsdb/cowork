@@ -168,6 +168,19 @@
     "draftFull": "此窗口的存储空间已满，因此你的草稿不会保留在这台电脑上。请保存以保留你的更改。",
     "draftUnavailable": "此窗口无法使用其存储空间，因此你的草稿不会保留在这台电脑上。请保存以保留你的更改。",
     "closingNotSaved": "无法保存你对“{title}”的更改。Cowork 会保留草稿，再次打开该页面时会恢复它。",
+    "image": {
+      "saving": "正在保存图片…",
+      "tooLarge": "此图片大小为 {size}。只能将不超过 {limit} 的图片粘贴到页面中。",
+      "unsupported": "只能将 PNG、JPEG、GIF 和 WebP 图片粘贴到页面中。",
+      "failed": "无法保存图片：{reason}",
+      "folderLink": "项目的图片文件夹是符号链接",
+      "folderReadOnly": "项目的图片文件夹为只读",
+      "folderNotAFolder": "项目的图片文件夹是文件，而不是文件夹",
+      "inCode": "图片只能粘贴到代码之外。",
+      "pasted": "{name} · 已粘贴 · {size}",
+      "kilobytes": "{size} KB",
+      "megabytes": "{size} MB"
+    },
     "baseByline": "你 · 你的编辑从这里开始",
     "baseSide": "版本 {version} · 你",
     "phrases": {
@@ -314,5 +327,26 @@
     "edit": "点击编辑",
     "done": "完成",
     "versions": "版本"
+  },
+  "traySent": {
+    "needsAttention": "需要处理：{reason}",
+    "needsAttentionPlain": "需要处理",
+    "finishedUnanswered": "{agent} 已结束，但没有回答",
+    "attention": {
+      "typed_not_sent": "已输入，未发送",
+      "queued_too_long": "已在队列中等待 10 分钟",
+      "tab_gone": "它的终端已不在",
+      "writer_stopped": "{agent} 已被停止",
+      "writer_interrupted": "{agent} 被中断",
+      "writer_failed": "{agent} 失败了",
+      "writer_limited": "{agent} 达到了用量上限",
+      "turn_error": "{agent} 的回合因错误结束",
+      "writer_ended": "{agent} 已结束"
+    },
+    "retry": "重试",
+    "askAgain": "再问一次",
+    "resolvedCount": "已解决（{count}）",
+    "retryFailed": "无法再次发送。请稍后重试。",
+    "retryRefused": "此发送无法再次发送。请将其标为已解决，或把笔记放回托盘。"
   }
 }

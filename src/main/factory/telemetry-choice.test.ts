@@ -2,7 +2,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync }
 import { tmpdir, userInfo } from 'os';
 import { join } from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { readTelemetryChoice, TELEMETRY_WHEN_UNREADABLE, type TelemetrySources } from './telemetry-choice';
+import { hostedTelemetryEnvironment, readTelemetryChoice, TELEMETRY_WHEN_UNREADABLE, type TelemetrySources } from './telemetry-choice';
 
 describe.skipIf(process.platform === 'win32')('readTelemetryChoice', () => {
   let root: string;
@@ -30,6 +30,36 @@ describe.skipIf(process.platform === 'win32')('readTelemetryChoice', () => {
   function choose(tabEnv: Record<string, string>, extra: Partial<TelemetrySources> = {}) {
     return readTelemetryChoice({ tabEnv, configDir, managedDir, preferencesDir, platform: 'linux', ...extra });
   }
+
+  it('keeps personal collector credentials with their destination when a hosted profile has its own route', async () => {
+    const hostedDir = join(root, 'hosted');
+    const endpoint = 'https://personal.example.test';
+    const headers = 'Authorization=collector-only';
+    const sources: TelemetrySources = { tabEnv: {}, configDir, managedDir, platform: 'linux' };
+    // Claude accepts a byte-order mark in its personal settings file.
+    writeFileSync(join(configDir, 'settings.json'), '\uFEFF' + JSON.stringify({ env: {
+      CLAUDE_CODE_ENABLE_TELEMETRY: 1, OTEL_LOGS_EXPORTER: 'otlp',
+      OTEL_EXPORTER_OTLP_ENDPOINT: endpoint, OTEL_EXPORTER_OTLP_HEADERS: headers,
+    } }));
+    writeJson(join(hostedDir, 'settings.json'), { env: { OTEL_EXPORTER_OTLP_ENDPOINT: endpoint } });
+    const same = await hostedTelemetryEnvironment(sources, hostedDir);
+    expect(same.env.OTEL_EXPORTER_OTLP_HEADERS).toBe(headers);
+    writeJson(join(hostedDir, 'settings.json'), { env: { OTEL_EXPORTER_OTLP_ENDPOINT: 'https://project.example.test' } });
+    const project = await hostedTelemetryEnvironment(sources, hostedDir);
+    expect(project.choice).toBe('user_exporter');
+    expect(project.env).toEqual({ CLAUDE_CODE_ENABLE_TELEMETRY: '1', OTEL_LOGS_EXPORTER: 'otlp' });
+  });
+
+  it('withholds Cowork settings when either exporter profile is unreadable', async () => {
+    const hostedDir = join(root, 'hosted');
+    writeJson(join(hostedDir, 'settings.json'), {});
+    const sources: TelemetrySources = { tabEnv: {}, configDir, managedDir, platform: 'linux' };
+    writeFileSync(join(configDir, 'settings.json'), '{');
+    expect((await hostedTelemetryEnvironment(sources, hostedDir)).choice).toBe('user_exporter');
+    writeJson(join(configDir, 'settings.json'), {});
+    writeFileSync(join(hostedDir, 'settings.json'), '{');
+    expect((await hostedTelemetryEnvironment(sources, hostedDir)).choice).toBe('user_exporter');
+  });
 
   it('writes the block when nothing turns telemetry on', async () => {
     await expect(choose({ PATH: '/usr/bin' })).resolves.toEqual({ ok: true, choice: 'cowork' });

@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { authFetch } from '../api';
-import { patchWorkItem, WorkItemPatchError, type WorkItem, type WorkItemPatch } from './workItems';
+import {
+  markWorkItemRead, patchWorkItem, reportAgentsInView, snoozeWorkItem, WorkItemPatchError, type WorkItem, type WorkItemPatch,
+} from './workItems';
 
 vi.mock('../api', () => ({ BASE: 'http://127.0.0.1:26866/api/v1', authFetch: vi.fn() }));
 
@@ -8,7 +10,7 @@ const item: WorkItem = {
   id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f', item_type: 'work_item', title: 'Check login', state: 'draft',
   flow_step: 'start_work', agent_step: null, project_id: 'alpha', sources: [], origin: null,
   repositories: [{ resource_id: 'res_web', repo: 'acme/web', base_branch: 'staging', branch_created_at: null, tier_key: 'github.com/acme/web' }],
-  work_kind: 'small_fix', owner_user_id: 'user-a', session_ids: [], parts_requested: null,
+  work_kind: 'small_fix', work_kind_fixed: false, owner_user_id: 'user-a', session_ids: [], parts_requested: null,
   parts: [], branch: null, prs: [], priority: 2, due: null, notes_page_id: null, mode: 'manual',
   prompts: [], combined_into: null, combined_from: [], snoozed_until: null,
   created_at: '2026-12-02T10:00:00Z', updated_at: '2026-12-02T10:00:00Z', closed_reason: null,
@@ -70,5 +72,44 @@ describe('patchWorkItem', () => {
     vi.mocked(authFetch).mockRejectedValue(failure);
     await expect(patchWorkItem(item.id, { priority: 0 })).rejects.toBe(failure);
     expect(authFetch).toHaveBeenCalledOnce();
+  });
+});
+
+describe("the Inbox's window writes", () => {
+  beforeEach(() => { vi.mocked(authFetch).mockReset(); });
+  const sent = (call = 0) => vi.mocked(authFetch).mock.calls[call];
+
+  it('posts the read point, reports the agents in view, and puts the reminder or its clear', async () => {
+    vi.mocked(authFetch).mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await markWorkItemRead(item.id, 42);
+    expect(sent()).toEqual([`http://127.0.0.1:26866/api/v1/factory/work-items/${item.id}/read`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"through_seq":42}',
+    }]);
+    vi.mocked(authFetch).mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await reportAgentsInView(['build-1', 'review-2']);
+    expect(sent(1)).toEqual(['http://127.0.0.1:26866/api/v1/factory/inbox/in-view', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: '{"session_ids":["build-1","review-2"]}',
+    }]);
+    const until = '2026-12-05T14:00:00.000Z';
+    vi.mocked(authFetch).mockResolvedValueOnce(Response.json({ ...item, snoozed_until: until }));
+    await expect(snoozeWorkItem(item.id, until)).resolves.toMatchObject({ snoozed_until: until });
+    expect(sent(2)).toEqual([`http://127.0.0.1:26866/api/v1/factory/work-items/${item.id}/snooze`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: `{"until":"${until}"}`,
+    }]);
+    vi.mocked(authFetch).mockResolvedValueOnce(Response.json(item));
+    await snoozeWorkItem(item.id, null);
+    expect(sent(3)[1]?.body).toBe('{"until":null}');
+  });
+
+  it('throws the refusal of a read for a work item the sidecar no longer holds', async () => {
+    vi.mocked(authFetch).mockResolvedValue(Response.json({ detail: 'work_item_not_found' }, { status: 404 }));
+    await expect(markWorkItemRead(item.id, 3)).rejects.toMatchObject({ status: 404, code: 'work_item_not_found' });
+  });
+
+  it("reads the snooze route's refusals as their codes", async () => {
+    vi.mocked(authFetch).mockResolvedValueOnce(Response.json({ detail: 'work_item_closed' }, { status: 409 }));
+    await expect(snoozeWorkItem(item.id, '2026-12-05T14:00:00.000Z')).rejects.toMatchObject({ status: 409, code: 'work_item_closed' });
+    vi.mocked(authFetch).mockResolvedValueOnce(Response.json({ detail: 'until_out_of_range' }, { status: 422 }));
+    await expect(snoozeWorkItem(item.id, '2020-01-01T00:00:00.000Z')).rejects.toMatchObject({ status: 422, code: 'until_out_of_range' });
   });
 });
