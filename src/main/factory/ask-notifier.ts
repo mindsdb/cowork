@@ -1,4 +1,4 @@
-import { FLOW_AGENTS } from '../../shared/factory-contract';
+import { FLOW_AGENTS, WORK_KINDS, isOneOf, proposesFirstAgent } from '../../shared/factory-contract';
 import {
   countOpenFactoryAsks, countsAsOpenFactoryAsk, isNotificationRecord,
   type FactoryNotificationEvent, type FactoryNotificationSnapshot, type FactoryNotificationTarget,
@@ -43,7 +43,6 @@ interface AskBanner {
 
 const FOLD_MS = 10_000;
 const closedKinds = new Set(['ask.answered', 'ask.withdrawn', 'ask.expired']);
-const flowAgents = new Set<string>(FLOW_AGENTS);
 
 export class FactoryAskNotifier {
   private snapshot?: FactoryNotificationSnapshot;
@@ -164,9 +163,11 @@ export class FactoryAskNotifier {
       if (ask.kind === 'permission' && isNotificationRecord(grant) && typeof grant.command === 'string' && grant.command) {
         body = t('notifications.banner.permission', { agent, command: grant.command });
       } else if (ask.kind === 'next_agent' && isNotificationRecord(proposal)
-        && typeof proposal.flow_agent === 'string' && flowAgents.has(proposal.flow_agent)) {
+        && isOneOf(FLOW_AGENTS, proposal.flow_agent)) {
         const next = t('factoryInbox:agents.' + proposal.flow_agent);
-        const first = !ask.session_id && (proposal.flow_agent === 'start_work' || proposal.flow_agent === 'pr_review')
+        /* A first agent's proposal: Fix my PR's first agent is Review. */
+        const first = !ask.session_id
+          && proposesFirstAgent(proposal.flow_agent, isOneOf(WORK_KINDS, proposal.work_kind) ? proposal.work_kind : null)
           && proposal.harness === 'claude_code' && proposal.launch_mode === 'own_login';
         /* A coordinator's proposal names no session, and no agent finished
            before it, so the banner names the coordinator that proposed it, as
@@ -216,7 +217,7 @@ export class FactoryAskNotifier {
   private hookPlanReady(session: NotificationSession | undefined, item: NotificationWorkItem | undefined): string {
     const t = this.options.translate;
     if (!session) return t('asks.plan.readyNoAgent');
-    const agent = session.flow_agent && flowAgents.has(session.flow_agent) ? t('factoryInbox:agents.' + session.flow_agent) : session.name;
+    const agent = isOneOf(FLOW_AGENTS, session.flow_agent) ? t('factoryInbox:agents.' + session.flow_agent) : session.name;
     const fix = item !== undefined && session.flow_agent !== undefined
       && plansAFix(session.flow_agent, agentStep(item, this.workItemAgents(item), session));
     return t(fix ? 'asks.plan.fixReady' : 'asks.plan.ready', { agent });

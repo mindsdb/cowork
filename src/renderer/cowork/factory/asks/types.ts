@@ -1,8 +1,8 @@
 import type { LaunchAnswer } from '../../../../shared/factory-launch';
 import {
-  ENGINE_PERMISSION_MODES, EVENT_SOURCES, FIRST_AGENTS, FLOW_AGENTS, LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, START_HARNESSES, harnessOffers,
-  type AnswerRefusal, type EnginePermissionMode, type HarnessEffort,
-  type FactoryEventSource, type FlowAgent, type ProposalLaunchMode, type StandardKind, type StartHarness,
+  ENGINE_PERMISSION_MODES, EVENT_SOURCES, FLOW_AGENTS, LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, START_HARNESSES, WORK_KINDS, harnessOffers,
+  proposesFirstAgent, type AnswerRefusal, type EnginePermissionMode, type HarnessEffort,
+  type FactoryEventSource, type FlowAgent, type ProposalLaunchMode, type StandardKind, type StartHarness, type WorkKind,
 } from '../../../../shared/factory-contract';
 import type { SendReturnCause, SendTypeOutcome } from '../../../../shared/factory-send-queue';
 import type { StartLineHeads } from '../../../../shared/factory-start-line';
@@ -196,6 +196,10 @@ export interface FactoryAsk {
 export type AskProposal = HarnessEffort & {
   part_label?: string;
   flow_agent: FlowAgent;
+  /** The work item's kind of work, which decides with the agent whether its
+   * first start takes a branch and whether it is a first agent; missing on a
+   * proposal for a work item with no kind, and on the coordinator's own. */
+  work_kind?: WorkKind;
   launch_mode: ProposalLaunchMode | null;
   model: string | null;
   ultracode: boolean;
@@ -331,6 +335,7 @@ export function parseAskProposal(value: unknown): AskProposal | null {
   return {
     ...harnessEffort(row.harness, row.effort),
     flow_agent: oneOf(FLOW_AGENTS, row.flow_agent),
+    ...(row.work_kind != null && { work_kind: oneOf(WORK_KINDS, row.work_kind) }),
     launch_mode: row.launch_mode === null ? null : oneOf(PROPOSAL_LAUNCH_MODES, row.launch_mode),
     model: stringOrNull(row.model),
     ultracode: row.ultracode,
@@ -355,7 +360,7 @@ export function agentProposal(ask: FactoryAsk): AgentProposal | null {
   const codex = (proposal.harness === 'codex_engine' || proposal.harness === 'codex_tab') && proposal.launch_mode === null;
   if (!claude && !codex) return null;
   if (ask.handoff) return ask.handoff.kind === 'next' && proposal.start_line.trim() ? { proposal, startable: true } : null;
-  if ((FIRST_AGENTS as readonly FlowAgent[]).includes(proposal.flow_agent)) return { proposal, startable: true };
+  if (proposesFirstAgent(proposal.flow_agent, proposal.work_kind)) return { proposal, startable: true };
   return claude && proposal.proposed_by_session_id ? { proposal, startable: false } : null;
 }
 
