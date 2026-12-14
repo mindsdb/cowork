@@ -21,6 +21,8 @@ The frontend and backend are developed and released independently. At runtime, t
 
 In Agents, choose **Resume** on a stopped agent to review its latest note, its writer and changes since the stop. If its project coordinator also stopped, review both notes and choose **Resume with the coordinator**. Library Send uses the same order before delivering your notes. After Cowork closes mid-turn, **Continue** resumes the interrupted step.
 
+On the Coordinator page, **Restart** resumes the same stopped coordinator. **Open its note** opens the note in the Library. After four hours or a compaction, choose **Replace** to ask the coordinator to write a handoff. Review the note and the start line, then choose **Start**. The new coordinator takes the project name and receives messages addressed to the old one.
+
 ## Factory Library
 
 When you send notes to a page’s writer, the reader underlines the passages and opens a thread beside the first one. The writer’s reply appears there and in the tray’s Sent tab. Choose **Open the thread** to jump back to the passage. If the passage changes or disappears, look under **Text changed since** to open the version where you sent the notes. Resolving the thread also resolves the send in the tray.
@@ -483,7 +485,9 @@ In a trusted Factory Codex tab, Codex reads the session’s Cowork memory alongs
 
 ### Search in Factory
 
-Press **Cmd+K** from a Factory view to search your work items by title, short ID or full ID, agents by name or work item, Library pages by title or by their current text, and messages by subject. A work item's short ID is the first 8 characters of its ID, and Details on the work item's page shows the full ID. Search matches an ID only when you enter all 8 or all 36 characters. Work items stay searchable after they close or leave the Inbox.
+Press **Cmd+K** from a Factory view, or click the magnifier in the side bar's header, to search your work items by title, short ID or full ID, agents by name or work item, Library pages by title or by their current text, and messages by subject. A work item's short ID is the first 8 characters of its ID, and Details on the work item's page shows the full ID. Search matches an ID only when you enter all 8 or all 36 characters. Work items stay searchable after they close or leave the Inbox.
+
+When the side bar is folded to its rail, the magnifier sits right after Start work.
 
 Select a result to open and focus its destination. Selecting an ended agent reveals its row in Agents. A message opens its sender’s agent page. Press **Esc** to return to where you opened search. In a list with a search field, press **/** to focus that field. In the Library list, **/** opens Cmd+K search.
 

@@ -2,9 +2,14 @@ import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SendRecordRow, SendRecordState } from '../../../../shared/factory-contract';
-import type { FactorySendQueueBridge, SendQueueActionOutcome } from '../../../../shared/factory-send-queue';
+import type {
+  FactorySendQueueBridge, ReturnedText, SendQueueActionOutcome, SendQueueSnapshot,
+} from '../../../../shared/factory-send-queue';
+import {
+  claimReturnedNotes, followQueuedNote, planNoteTarget, readUntypedNote, resetUntypedNotesForTests,
+} from '../asks/untypedNotes';
 import { followFactoryEvents, type FollowFactoryEvents } from '../followFactoryEvents';
-import { createSendQueueStore, SendQueueStoreProvider } from './sendQueueStore';
+import { createSendQueueStore, returnedTo, SendQueueStoreProvider } from './sendQueueStore';
 import { SendRecordList } from './SendRecordList';
 import { listSendRecords } from './sendRecords';
 import { SEND_RECORD_CHANGED } from './useSendRecords';
@@ -100,6 +105,34 @@ describe('a box’s send records', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Ask again' }));
     expect(sent.mock.calls).toEqual([[{ action: 'retry_record', id: id('a'), sessionId: 'coord-1' }], [{ action: 'retry_record', id: id('b'), sessionId: 'coord-1' }]]);
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('stops a plan card following its input on Ask again, so words the queue gives back then stay for the box', async () => {
+    resetUntypedNotesForTests();
+    const plan = planNoteTarget('one', 7, 'plan-1@12');
+    followQueuedNote(id('b'), plan);
+    const fake = bridge();
+    fake.answers.push({ kind: 'queued', reason: 'needs_you' });
+    let push: (next: SendQueueSnapshot) => void = () => {};
+    const store = createSendQueueStore({ ...fake.queue, onChanged: listener => {
+      push = listener;
+      return () => {};
+    } });
+    vi.mocked(listSendRecords).mockResolvedValue([record('b', 'finished_unanswered')]);
+    render(<SendQueueStoreProvider value={store}>
+      <SendRecordList sessionId="coord-1" box="dock" agent="Coordinator" />
+    </SendQueueStoreProvider>);
+    await settle();
+    await userEvent.click(screen.getByRole('button', { name: 'Ask again' }));
+    const back: ReturnedText = {
+      id: id('b'), sessionId: 'coord-1', agentName: 'coord-general', box: 'dock', text: 'Which items wait on review?',
+      cause: 'removed_by_user', returnedAt: ago(0),
+    };
+    act(() => { push({ queues: [], returned: [back] }); });
+    claimReturnedNotes(store);
+    expect(readUntypedNote('one', 7, plan.askKey)).toBeUndefined();
+    expect(returnedTo(store.getState(), 'dock')).toEqual([back]);
+    expect(fake.queue.act).toHaveBeenCalledExactlyOnceWith({ action: 'retry_record', id: id('b'), sessionId: 'coord-1' });
   });
 
   it('offers no Retry once desktop main says the message can’t go again, and reads the records again', async () => {

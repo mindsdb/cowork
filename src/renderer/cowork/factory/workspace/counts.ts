@@ -1,3 +1,4 @@
+import { isActionableCoordinatorAsk } from '../../../../shared/factory-notifications';
 import { countActiveAgents } from '../agents/agentsModel';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import type { FactoryCounts } from './types';
@@ -13,7 +14,9 @@ export function hasCount(n: number | null | undefined): n is number {
  * The open-ask count is the Dock badge's: countOpenFactoryAsks over the same
  * snapshot. The agents count waits for the first snapshot.
  */
-export function factoryCountsOf(inbox: Pick<FactoryInbox, 'openAskCount' | 'load'>): FactoryCounts {
+export function factoryCountsOf(inbox: Pick<FactoryInbox, 'openAskCount' | 'load'>, coordinatorProject?: string | null): FactoryCounts {
   const snapshot = inbox.load.snapshot;
-  return { openAsks: inbox.openAskCount, agents: snapshot ? countActiveAgents(snapshot.sessions) : null };
+  const waiting = coordinatorProject && snapshot?.open_asks.some(ask => ask.project_id === coordinatorProject
+    && isActionableCoordinatorAsk(ask));
+  return { ...(waiting && { coordinatorWaiting: true }), openAsks: inbox.openAskCount, agents: snapshot ? countActiveAgents(snapshot.sessions) : null };
 }

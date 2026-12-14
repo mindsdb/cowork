@@ -1,6 +1,8 @@
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
 import type { HostedHarness } from '../../shared/factory-contract';
-import { SESSION_RESUME_PATH, SESSION_RESUME_SIGNAL_PATH, SESSION_RESUME_CONFIRM_PATH, SESSION_RESUME_RECEIPT_PATH, type ContinueResult, isResumePreview, isResumeSignal, type ResumeEdit, type ResumePreview, type ResumeSignal, type ResumeTarget } from '../../shared/factory-resume';
+import { SESSION_RESUME_PATH, SESSION_RESUME_SIGNAL_PATH, SESSION_RESUME_CONFIRM_PATH, SESSION_RESUME_RECEIPT_PATH, type ContinueResult, type CoordinatorReplacement, isResumePreview, isResumeSignal, type ResumeEdit, type ResumePreview, type ResumeSignal, type ResumeTarget } from '../../shared/factory-resume';
+import { textRefusal } from './send-queue';
+import { typedKeys } from './terminal-typing';
 import { type StopConnection, type StopPromptContext, typeStopPrompt, validStopSessionId } from './agent-stop';
 import type { ResumeDispatch } from './resume-nonterminal';
 import { type FactoryLauncher, TYPING_CLOCK } from './launcher';
@@ -21,7 +23,7 @@ export interface ResumeDependencies {
   readonly missingTranscript: (target: ResumeTarget) => Promise<boolean>;
   readonly stopPrevious: (target: ResumeTarget, harness: HostedHarness, current: () => boolean) => Promise<boolean>;
   readonly deliverNonterminal: (connection: StopConnection, target: ResumeTarget) => Promise<ResumeDispatch | null>;
-  readonly launchContinuation: (connection: StopConnection, target: ResumeTarget, preview: ResumePreview, startLine?: string) => Promise<Submission | null>;
+  readonly launchContinuation: (connection: StopConnection, target: ResumeTarget, preview: ResumePreview, startLine?: string, replacement?: CoordinatorReplacement) => Promise<ContinuationResult>;
   readonly now?: () => number;
   readonly sleep?: (ms: number) => Promise<void>;
 }
@@ -34,7 +36,10 @@ interface Submission {
   observedTurnSeq?: number;
 }
 
+export type ContinuationResult = Submission | Exclude<ContinueResult, { ok: true }> | null;
+
 interface PendingReceipt {
+  coordinatorPrompt?: string;
   sourceLaunch: number;
   sourceTurn: number;
   point: Submission;
@@ -198,7 +203,7 @@ export function createAgentResume(deps: ResumeDependencies) {
       && current.note?.version === reviewed.note?.version && current.note?.page_id === reviewed.note?.page_id;
   }
 
-  async function deliver(connection: StopConnection, target: ResumeTarget, preview: ResumePreview, edits: readonly ResumeEdit[]): Promise<ContinueResult> {
+  async function deliver(connection: StopConnection, target: ResumeTarget, preview: ResumePreview, edits: readonly ResumeEdit[], coordinatorPrompt?: string): Promise<ContinueResult> {
     const id = target.session_id;
     const key = JSON.stringify([connection.storeKey, id]);
     let uncertain = false;
@@ -215,6 +220,7 @@ export function createAgentResume(deps: ResumeDependencies) {
       if (target.replacement && !await missing(connection, target)) return STALE;
       const fresh = await deps.launchContinuation(connection, target, preview, startLine);
       if (!fresh) return UNAVAILABLE;
+      if ('ok' in fresh) return fresh;
       point = fresh;
     } else if (target.harness === 'codex_engine' || target.harness === 'anton') {
       const accepted = await deps.deliverNonterminal(connection, target);
@@ -258,21 +264,27 @@ export function createAgentResume(deps: ResumeDependencies) {
           typedSince: (m: number) => !connection.current() || terminal.typedSince(m) || terminal.typedSince(mark),
           write: (data: string) => connection.current() ? terminal.write(data) : Promise.resolve(false as const),
         };
-        const result = await typeStopPrompt(guarded, harness, target.input, TYPING_CLOCK, seen.prompt);
+        const result = await typeStopPrompt(guarded, harness, coordinatorPrompt ?? target.input, TYPING_CLOCK, seen.prompt);
         slot.entered = result.kind === 'entered';
         return result;
       });
       if (result?.kind !== 'entered') return manual(id);
     }
-    const pending: PendingReceipt = { sourceLaunch: target.launch_seq, sourceTurn: target.turn_seq, point, uncertain };
+    const pending: PendingReceipt = { sourceLaunch: target.launch_seq, sourceTurn: target.turn_seq, point, uncertain, coordinatorPrompt };
     submitted.set(key, pending);
-    return acknowledge(connection, key, pending);
+    const receipt = acknowledge(connection, key, pending);
+    // Direct Send owns the draft. Once Enter landed, it can clear the box
+    // while the original submission continues reconciling its receipt.
+    return coordinatorPrompt !== undefined ? OK : receipt;
   }
 
-  async function continueStoppedAgent(id: string, revision: string, edits: readonly ResumeEdit[]): Promise<ContinueResult> {
+  async function continueStoppedAgent(id: string, revision: string, edits: readonly ResumeEdit[], coordinatorPrompt?: string): Promise<ContinueResult> {
     const entry = offer;
     if (!entry?.connection.current() || entry.preview.agent.session_id !== id || entry.preview.revision !== revision) return STALE;
     const { connection, preview } = entry;
+    if (coordinatorPrompt !== undefined && (textRefusal(coordinatorPrompt) || typedKeys(coordinatorPrompt) !== coordinatorPrompt
+      || preview.agent.flow_agent !== 'coordinator' || preview.agent.state !== 'stopped' || preview.agent.replacement || preview.coordinator
+      || (preview.agent.harness !== 'claude_code' && preview.agent.harness !== 'codex_tab') || edits.length)) return STALE;
     const ids = [id, ...(preview.coordinator ? [preview.coordinator.session_id] : [])];
     const keys = ids.map(sessionId => JSON.stringify([connection.storeKey, sessionId]));
     if (keys.some(key => active.has(key)) || edits.some(edit => !ids.includes(edit.session_id))) return STALE;
@@ -313,10 +325,10 @@ export function createAgentResume(deps: ResumeDependencies) {
         }
         if (sameTurn) {
           if (offer === entry) offer = null;
-          return receipt;
+          return prior.coordinatorPrompt === coordinatorPrompt ? receipt : STALE;
         }
       }
-      const response = await request(connection, id, SESSION_RESUME_CONFIRM_PATH, { revision, edits, ...(replace && { missing_transcript: true }) });
+      const response = await request(connection, id, SESSION_RESUME_CONFIRM_PATH, { revision, edits, ...(replace && { missing_transcript: true }), ...(coordinatorPrompt && { coordinator_prompt: coordinatorPrompt }) });
       if (!response?.ok) return response?.status === 409 ? STALE : UNAVAILABLE;
       const confirmed: unknown = await response.json();
       if (!connection.current() || !isResumePreview(confirmed, id) || confirmed.coordinator?.session_id !== preview.coordinator?.session_id) return STALE;
@@ -336,12 +348,38 @@ export function createAgentResume(deps: ResumeDependencies) {
         })) return STALE;
         actual = replace ? { ...current, agent: { ...current.agent, replacement: true } } : current;
       }
-      const result = await deliver(connection, actual.agent, actual, edits);
+      const result = await deliver(connection, actual.agent, actual, edits, coordinatorPrompt);
       if (result.ok && offer === entry) offer = null;
       return result;
     } catch { return UNAVAILABLE; }
     finally { for (const key of keys) active.delete(key); }
   }
 
-  return { previewStoppedAgent, continueStoppedAgent };
+  async function replaceCoordinator(id: string, revision: string, edits: readonly ResumeEdit[], replacement: CoordinatorReplacement): Promise<ContinueResult> {
+    const entry = offer;
+    if (!entry?.connection.current() || entry.preview.revision !== revision || entry.preview.coordinator) return STALE;
+    const { connection, preview } = entry;
+    const target = preview.agent;
+    if (target.session_id !== id || target.project_id !== replacement.project_id || target.flow_agent !== 'coordinator'
+      || target.state !== 'stopped' || !target.note || edits.some(edit => edit.session_id !== id)) return STALE;
+    if (replacement.launch && target.harness !== replacement.launch.harness) return STALE;
+    const key = JSON.stringify([connection.storeKey, id]);
+    if (active.has(key)) return STALE;
+    active.add(key);
+    try {
+      const response = await request(connection, id, SESSION_RESUME_CONFIRM_PATH, { revision, edits, replacement_ask_id: replacement.ask_id });
+      if (!response?.ok) return response?.status === 409 ? STALE : UNAVAILABLE;
+      const confirmed: unknown = await response.json();
+      if (!connection.current() || !isResumePreview(confirmed, id) || confirmed.coordinator
+        || confirmed.agent.flow_agent !== 'coordinator' || confirmed.agent.project_id !== target.project_id) return STALE;
+      const fresh = await deps.launchContinuation(connection, confirmed.agent, confirmed, replacement.start_line, replacement);
+      if (!fresh) return UNAVAILABLE;
+      if ('ok' in fresh) return fresh;
+      if (offer === entry) offer = null;
+      return OK;
+    } catch { return UNAVAILABLE; }
+    finally { active.delete(key); }
+  }
+
+  return { previewStoppedAgent, continueStoppedAgent, replaceCoordinator };
 }

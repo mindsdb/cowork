@@ -810,3 +810,106 @@ test('Tab nests a bullet under a numbered item at its text, and Read draws it in
   await option(page, 'Read').click();
   await expect(page.locator('.library-reader ol li ul li')).toContainText('Repeat it 100 times');
 });
+
+/* Pastes files into the editor as Chromium's clipboard hands them over: in
+   the event's DataTransfer, beside nothing else. Each `{ name, png }` is a
+   real 64×48 PNG the page draws, and each `{ name, bytes }` is that many
+   zero bytes typed as a PNG. */
+type PastedFile = { name: string; png: string } | { name: string; bytes: number };
+
+async function pasteFiles(page: Page, files: PastedFile[]) {
+  await page.evaluate(async list => {
+    const data = new DataTransfer();
+    for (const file of list) {
+      if ('png' in file) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 64;
+        canvas.height = 48;
+        const context = canvas.getContext('2d')!;
+        context.fillStyle = file.png;
+        context.fillRect(0, 0, 64, 48);
+        const blob = await new Promise<Blob>(resolve => canvas.toBlob(made => resolve(made!), 'image/png'));
+        data.items.add(new File([blob], file.name, { type: 'image/png' }));
+      } else {
+        data.items.add(new File([new Uint8Array(file.bytes)], file.name, { type: 'image/png' }));
+      }
+    }
+    document.querySelector('.cm-content')?.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  }, files);
+}
+
+const PASTED_LINK = /^!\[ci-failure\]\(\.\.\/images\/[0-9a-f]{32}\.png\)$/;
+
+test('a pasted image shows Saving image… until it is stored, then its link at the paste and its block, and Read shows it', async ({ page }) => {
+  await edit(page, '/?editor=login');
+  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.press('Enter');
+  await page.evaluate(() => window.holdNextImage());
+  await pasteFiles(page, [{ name: 'ci-failure.png', png: '#f87171' }]);
+  await expect(editorBox(page).getByRole('status')).toHaveText('Saving image…');
+  await page.keyboard.type('After.');
+  await page.evaluate(() => window.releaseImage());
+  /* The saving mark sits inline in the line until the link replaces it. */
+  await expect(editorBox(page).getByRole('status')).toHaveCount(0);
+  const lines = editorBox(page).locator('.cm-line');
+  await expect(lines.last()).toHaveText(/After\.$/);
+  const text = (await lines.last().textContent())!.replace(/After\.$/, '');
+  expect(text).toMatch(PASTED_LINK);
+  await expect(editorBox(page).getByText(/^ci-failure\.png · pasted · \d+ KB$/)).toBeVisible();
+  expect(await page.evaluate(() => window.imagePosts.length)).toBe(1);
+  await option(page, 'Read').click();
+  const image = page.locator('.library-reader img[alt="ci-failure"]');
+  await expect(image).toBeVisible();
+  await expect.poll(() => image.evaluate(element => (element as HTMLImageElement).naturalWidth)).toBe(64);
+});
+
+test('an image over 10 MB is refused in place, sends nothing and writes nothing', async ({ page }) => {
+  await edit(page, '/?editor=login');
+  await page.keyboard.press('ControlOrMeta+End');
+  const before = await editorBox(page).locator('.cm-line').allTextContents();
+  await pasteFiles(page, [{ name: 'trace.png', bytes: Math.round(14.2 * 1024 * 1024) }]);
+  await expect(editorBox(page).getByRole('alert')).toHaveText('That image is 14.2 MB. Images up to 10 MB paste into a page.');
+  expect(await editorBox(page).locator('.cm-line').allTextContents()).toEqual(before);
+  expect(await page.evaluate(() => window.imagePosts)).toEqual([]);
+  await page.keyboard.type('x');
+  await expect(editorBox(page).getByRole('alert')).toHaveCount(0);
+});
+
+test('two images with one clipboard name store two files, and Read shows each its own', async ({ page }) => {
+  await edit(page, '/?editor=login');
+  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.press('Enter');
+  await pasteFiles(page, [{ name: 'ci-failure.png', png: '#f87171' }]);
+  await expect(editorBox(page).getByText(/^ci-failure\.png · pasted/)).toHaveCount(1);
+  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.press('Enter');
+  await pasteFiles(page, [{ name: 'ci-failure.png', png: '#60a5fa' }]);
+  await expect(editorBox(page).getByText(/^ci-failure\.png · pasted/)).toHaveCount(2);
+  const links = (await editorBox(page).locator('.cm-line').allTextContents()).filter(line => PASTED_LINK.test(line));
+  expect(links).toHaveLength(2);
+  expect(new Set(links).size).toBe(2);
+  await option(page, 'Read').click();
+  const images = page.locator('.library-reader img[alt="ci-failure"]');
+  await expect(images).toHaveCount(2);
+  const colors = await images.evaluateAll(async elements => Promise.all(
+    elements.map(async element => {
+      const image = element as HTMLImageElement;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = 1;
+      canvas.height = 1;
+      const context = canvas.getContext('2d')!;
+      context.drawImage(image, 0, 0, 1, 1);
+      return Array.from(context.getImageData(0, 0, 1, 1).data.slice(0, 3)).join();
+    })));
+  expect(colors).toEqual(['248,113,113', '96,165,250']);
+});
+
+test('a paste without the window proof stores nothing and inserts nothing', async ({ page }) => {
+  await edit(page, '/?editor=login&proof=missing');
+  await page.keyboard.press('ControlOrMeta+End');
+  const before = await editorBox(page).locator('.cm-line').allTextContents();
+  await pasteFiles(page, [{ name: 'ci-failure.png', png: '#f87171' }]);
+  await expect(editorBox(page).getByRole('alert')).toContainText('Couldn’t save the image');
+  expect((await editorBox(page).locator('.cm-line').allTextContents())).toEqual(before);
+});

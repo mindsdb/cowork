@@ -21,7 +21,8 @@ import { EffortChip, PillsRow, StateDot, ViewPill } from '../parts';
 import { agentDot } from '../agents/AgentRow';
 import { useFactoryMemorySample } from '../useFactoryMemorySample';
 import type { WorkspaceRoute } from '../workspace/workspaceModel';
-import { CoordinatorPanel, type CoordinatorPanelProps } from './CoordinatorPanel';
+import { CoordinatorChat, type CoordinatorPanelProps } from './CoordinatorPanel';
+import { useCoordinator } from './useCoordinator';
 import { FoldCard, LoadCard } from './LoadCard';
 import './coordinator-page.css';
 
@@ -59,7 +60,10 @@ export function CoordinatorPage({ route, projectId, projectName, inbox, active, 
   const [details, setDetails] = useState(true);
   const memory = useFactoryMemorySample(active && details)?.level ?? null;
   const rows = inbox.load.snapshot?.sessions ?? [];
-  const coordinator = coordinatorOf(rows, projectId);
+  const view = useCoordinator(chat.storeKey, projectId);
+  const owner = view.load.status === 'loaded' ? view.load.coordinator.coordinator : null;
+  const coordinator = owner ? rows.find(row => row.session_id === owner.session_id && row.project_id === projectId)
+    : view.load.status === 'loaded' ? coordinatorOf(rows.filter(row => row.group === 'ended'), projectId) : undefined;
   const hasTerminal = coordinator?.harness === 'claude_code' || coordinator?.harness === 'codex_tab';
   const section: Section = !coordinator || (picked === 'terminal' && !hasTerminal) ? 'chat' : picked;
   const project = projectName ?? projectId;
@@ -88,7 +92,7 @@ export function CoordinatorPage({ route, projectId, projectName, inbox, active, 
           {coordinator && <ViewPill value="messages" count={coordinator.unread_mail || undefined}>{t('agent.messages')}</ViewPill>}
         </PillsRow>
         <BaseTabs.Panel value="chat" keepMounted className="factory-coordinator-page__panel">
-          <CoordinatorPanel projectId={projectId} projectName={project} {...chat} />
+          <CoordinatorChat key={JSON.stringify([chat.storeKey, projectId])} view={view} projectId={projectId} projectName={project} {...chat} />
         </BaseTabs.Panel>
         {hasTerminal && coordinator && <BaseTabs.Panel value="terminal" keepMounted className="factory-coordinator-page__panel">
           <FactoryAgentTab terminalAlone sessionId={coordinator.session_id} section="terminal" navigation={route}

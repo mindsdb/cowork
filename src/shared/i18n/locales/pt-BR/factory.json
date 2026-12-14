@@ -211,7 +211,14 @@
       "pr_not_yours": "Este PR é de outra pessoa: use Revisão de PR."
     },
     "editInSkills": "Editar em Habilidades",
-    "forThisProject": "para este projeto"
+    "forThisProject": "para este projeto",
+    "coordinator": {
+      "starts": "Iniciar também inicia o coordenador de {project}.",
+      "resumes": "Iniciar também retoma o coordenador de {project}.",
+      "missed": "O coordenador de {project} não foi iniciado.",
+      "openPage": "Abra a página dele para iniciá-lo.",
+      "changed": "O coordenador de {project} mudou. Confira a linha abaixo de Iniciar e clique em Iniciar novamente."
+    }
   },
   "trySample": {
     "title": "Experimente com um exemplo",
@@ -284,7 +291,8 @@
       "details": "Detalhes",
       "startOff": "Iniciar está desativado",
       "error": "Erro",
-      "retry": "Tentar de novo"
+      "retry": "Tentar de novo",
+      "answer": "Responder"
     },
     "details": {
       "handoff": "Passagem",
@@ -410,6 +418,51 @@
       "moreTimeFailed": "O Cowork não conseguiu adicionar mais tempo.",
       "expiredQuestion": "Expirou às {time} · Anton foi informado de que não houve resposta",
       "expiredApproval": "Expirou às {time} · Anton continuou sem a alteração"
+    },
+    "questionCount": "{count, plural, one {# pergunta} other {# perguntas}}",
+    "plan": {
+      "keepPlanning": "Continuar planejando",
+      "approveFix": "Aprovar plano de correção",
+      "fixQuestion": "Aprovar o plano de correção de {agent}?",
+      "questionNoAgent": "Aprovar o plano?",
+      "ready": "O plano de {agent} está pronto",
+      "fixReady": "O plano de correção de {agent} está pronto",
+      "readyNoAgent": "Um plano está pronto",
+      "effort": "Esforço para o build: {effort}",
+      "input": "Adicione seu comentário (opcional)",
+      "keys": "Tab passa de um botão para outro · Esc fecha sem responder",
+      "openPlan": "Abrir o plano",
+      "waiting": "Aguardando há {time}",
+      "noteNotTyped": "{agent} tem sua aprovação do plano, mas o Cowork não digitou seu comentário no terminal dele.",
+      "yourInput": "Seu comentário",
+      "withInput": "Com seu comentário",
+      "untyped": {
+        "refused": {
+          "command": "O Cowork não digita uma linha que começa com / ou !. Digite você mesmo seu comentário no terminal de {agent}.",
+          "empty": "O Cowork não encontrou palavras para digitar. Para adicionar um comentário, digite-o no terminal de {agent}.",
+          "too_long": "Seu comentário é longo demais para o Cowork digitar. Digite-o você mesmo no terminal de {agent}.",
+          "no_agent": "{agent} não está rodando em uma aba do Cowork. Digite seu comentário no terminal dele quando ele rodar de novo.",
+          "dialog_open": "Havia uma caixa de diálogo aberta no terminal de {agent}. Responda-a lá e depois digite você mesmo seu comentário.",
+          "not_queued": "Seu comentário saiu da fila de {agent} antes de o Cowork digitá-lo. Digite-o você mesmo no terminal dele."
+        },
+        "failed": {
+          "not_main_frame": "O Cowork só digita a partir da própria janela. Digite você mesmo seu comentário no terminal de {agent}.",
+          "unavailable": "O Cowork não conseguiu acessar o terminal de {agent}. Digite você mesmo seu comentário lá.",
+          "not_delivered": "{agent} foi parado enquanto o Cowork digitava, então parte do seu comentário pode estar na entrada dele. No terminal dele, pressione Ctrl+U até esvaziar a entrada e depois digite você mesmo seu comentário."
+        },
+        "returned": {
+          "removed_by_user": "Você removeu seu comentário da fila de {agent}. Para enviá-lo, digite-o você mesmo no terminal dele.",
+          "restarted": "O Cowork reiniciou antes de digitar seu comentário. Digite-o você mesmo no terminal de {agent}.",
+          "switched_accounts": "O Cowork trocou de conta antes de digitar seu comentário. Digite-o você mesmo no terminal de {agent}.",
+          "agent_ended": "{agent} foi encerrado antes de o Cowork digitar seu comentário. Se você o retomar, digite você mesmo seu comentário no terminal dele.",
+          "not_delivered": "{agent} foi parado enquanto o Cowork digitava, então parte do seu comentário pode estar na entrada dele. No terminal dele, pressione Ctrl+U até esvaziar a entrada e depois digite você mesmo seu comentário."
+        },
+        "answerRefused": {
+          "moved_on": "O plano de {agent} foi respondido primeiro no terminal dele, então o Cowork não digitou seu comentário. Digite-o você mesmo lá.",
+          "hold_lost": "O plano de {agent} agora aguarda no terminal dele, então o Cowork não digitou seu comentário. Responda ao plano lá e depois digite você mesmo seu comentário."
+        },
+        "answerFailed": "O Cowork não conseguiu confirmar que {agent} tem sua aprovação do plano, então não digitou seu comentário. Quando {agent} tiver sua aprovação, digite você mesmo seu comentário no terminal dele."
+      }
     }
   },
   "reader": {
@@ -795,8 +848,6 @@
     "back": "Voltar",
     "forward": "Avançar",
     "search": "Pesquisar",
-    "searchPrefix": "Pesquisa:",
-    "searchLast": "Pesquisar, última pesquisa: {query}",
     "searchTitle": "Pesquisar ({shortcut})",
     "backTo": "Voltar para",
     "history": "Histórico",
@@ -1063,6 +1114,17 @@
     "itemNotes": "{count, plural, one {# nota} other {# notas}}"
   },
   "coordinator": {
+    "afterStopped": "Depois de parar",
+    "contextFull": "Quando está travado ou o contexto está cheio",
+    "waitsOnYou": "Coordenador aguardando sua resposta",
+    "restartTitle": "Reiniciar o coordenador a partir da nota?",
+    "restartBody": "Ele parou às {time} e anotou onde estava. Ao reiniciar, ele continua a partir dessa nota.",
+    "replaceTitle": "Substituir o coordenador?",
+    "replaceBody": "O novo coordenador começa a partir da nota do anterior, que é encerrado. Seus itens de trabalho não mudam.",
+    "replace": "Substituir",
+    "openNote": "Abrir a nota",
+    "writing": "Aguardando o coordenador escrever a nota e parar.",
+    "actionFailed": "Não foi possível concluir esta ação. Verifique o cartão atual e tente novamente.",
     "loading": "Carregando…",
     "loadFailed": "Não foi possível carregar o coordenador.",
     "retry": "Tentar novamente",
@@ -1438,6 +1500,7 @@
       "not_now": "Agora não",
       "sign_off": "Aprovado",
       "send_back": "Devolvido",
+      "plan_accepted": "Plano aprovado",
       "rerun": "Executado de novo",
       "approve_review_edits": "Edições aprovadas",
       "keep": "Mantido",
