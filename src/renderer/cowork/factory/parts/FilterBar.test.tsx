@@ -119,4 +119,26 @@ describe('FilterBar', () => {
     const menu = await screen.findByRole('dialog', { name: 'Filter' });
     expect(within(menu).getAllByRole('button').map(row => row.textContent)).toEqual(['Kind', 'Project', 'Step', 'Has PR']);
   });
+
+  it("keeps its chips and turns off +, each chip's values and ×, and Clear while the filters can't change", async () => {
+    const onRemove = vi.fn();
+    const onClear = vi.fn();
+    function Locked() {
+      const menu = useFilterMenu();
+      const filters: FilterSet = { properties: [KIND, HAS_PR], onToggleValue: () => {}, onSetFlag: () => {}, onRemove, onClear };
+      return <><FilterMenu menu={menu} disabled {...filters} /><FilterBar menu={menu} disabled {...filters} /></>;
+    }
+    render(<Locked />);
+    const bar = screen.getByRole('group', { name: 'Filters' });
+    expect(chip('Kind')).toBeInTheDocument();
+    for (const name of ['Add filter', 'Kind is any of Small fix, Feature', 'Remove filter: Kind', 'Remove filter: Has PR', 'Clear']) {
+      expect(within(bar).getByRole('button', { name })).toBeDisabled();
+    }
+    await userEvent.click(within(bar).getByRole('button', { name: 'Clear' }));
+    await userEvent.click(within(bar).getByRole('button', { name: 'Remove filter: Kind' }));
+    await userEvent.click(within(bar).getByRole('button', { name: 'Add filter' }));
+    expect(onClear).not.toHaveBeenCalled();
+    expect(onRemove).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
 });

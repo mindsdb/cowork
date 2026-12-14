@@ -50,10 +50,15 @@ test('an open heading keeps its place, and the block under it copies its new lin
 test('the page\'s end scrolls into view while a load error shows above the reader', async ({ page }) => {
   await page.goto('/?scenario=failed');
   await expect(page.locator('body[data-ready="1"]')).toBeAttached();
-  await expect(page.getByRole('alert')).toContainText('Couldn’t load this page.');
+  await expect(page.getByRole('tabpanel', { name: 'Page' }).getByRole('alert')).toContainText('Couldn’t load this page.');
   const last = page.locator('.library-reader [data-line]').last();
   await expect(last).toContainText('The planner reads file 24 of the checkout');
   await expect(last).toBeInViewport({ ratio: 1 });
+  /* The reader's end leaves room for its last heading to reach the reader's
+     top, and no more, past the column's bottom padding. */
+  const top = await page.getByRole('heading', { name: 'Finding 24', exact: true }).evaluate(heading =>
+    heading.getBoundingClientRect().top - heading.closest('.library-reader')!.getBoundingClientRect().top);
+  expect(Math.abs(top)).toBeLessThanOrEqual(1);
 });
 
 /* Where the first mark's number sits against the mark's last line box: the
@@ -166,16 +171,42 @@ async function highlight(page: Page, words: string) {
   await page.keyboard.press('h');
 }
 
+/* The tray: the Comments and notes card in the page's 360 px right panel,
+   which shows by default. The panel's toggle opens it when it's closed. */
+async function openTray(page: Page): Promise<Locator> {
+  await expect(page.locator('.library-page')).toBeVisible();
+  const panel = page.locator('.library-panel');
+  if (!await panel.isVisible()) await page.locator('.library-page .factory-panel-toggle').click();
+  await expect(panel).toBeVisible();
+  expect((await panel.boundingBox())!.width).toBe(360);
+  return panel.locator('[data-tray]');
+}
+
+/* The tray's Sent fold's toggle, which names Sent and its count of open sends. */
+const sentToggle = (tray: Locator) => tray.locator('[data-tray-sent] button[aria-expanded]').first();
+
+/* Unfolds the tray's Sent, which lists the sends that left the tray. */
+async function unfoldSent(tray: Locator) {
+  const toggle = sentToggle(tray);
+  if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+}
+
+/* The count of notes in the tray, beside the Comments and notes card's title. */
+const noteCount = (page: Page) => page.locator('.library-panel .factory-panel-card__count');
+
+/* The tray's Send, at the end of the heading of its notes. */
+const sendButton = (tray: Locator) => tray.locator('.library-tray-head button');
+
 /* happy-dom has no CSS Custom Highlight API and lays nothing out, so the
    marks Chromium paints, the numbers placed after them, the page text they
-   leave alone and the tray's dock need a real browser. */
+   leave alone and the right panel that holds the tray need a real browser. */
 test('a highlight marks its passage without changing the page text, and the mark follows a new version', async ({ page }) => {
   await page.goto('/?tray=1');
   const passage = 'adds about 36 ms';
   const reader = page.locator('.library-reader');
   await expect(reader.locator('p', { hasText: passage })).toBeVisible();
-  /* The page's own text: the reader's column without the page header, whose
-     Tray button counts the page's notes. */
+  /* The page's own text: the reader's column without the page's lines above it. */
   const text = () => reader.evaluate(el => {
     const column = el.firstElementChild!.cloneNode(true) as Element;
     column.querySelector('.library-reader-head')?.remove();
@@ -184,7 +215,7 @@ test('a highlight marks its passage without changing the page text, and the mark
   const before = await text();
   expect(before).toContain(passage);
   await highlight(page, passage);
-  await expect(page.getByRole('button', { name: 'Tray, 1 note' })).toBeVisible();
+  await expect(noteCount(page)).toHaveText('1');
   const marked = () => page.evaluate(() => Array.from(CSS.highlights.get('library-tray') ?? [], range => range.toString()));
   await expect.poll(marked).toEqual([passage]);
   expect(await text()).toBe(before);
@@ -212,21 +243,29 @@ test('a highlight marks its passage without changing the page text, and the mark
   await expect.poll(async () => { const place = await numberPlace(page); return Math.abs(place.left - place.lineEnd); })
     .toBeLessThanOrEqual(2);
   const settled = await numberPlace(page);
-  await page.getByRole('button', { name: 'Tray, 1 note' }).click();
-  const tray = page.getByRole('complementary', { name: 'Tray' });
+  const tray = await openTray(page);
   await expect(tray.getByText('1 note on this page')).toBeVisible();
   await expect(tray.getByText(/^planner-reads\.md:\d+$/)).toBeVisible();
+  /* The head's Send names the writer it goes to, as R8-Reader-Linear-v3
+     draws it, and no writer picker or empty footer shows under the notes. */
+  await expect(sendButton(tray)).toHaveText(/^Send to \S/);
+  await expect(tray.getByRole('combobox')).toHaveCount(0);
+  await expect(tray.locator('.library-tray-footer')).toHaveCount(0);
 
-  /* The tray docks full height at the window's right edge, beside the reader
-     column that holds the page header. */
-  const docked = (await tray.boundingBox())!;
+  /* The right panel that holds the tray runs full height at the window's
+     right edge, beside the main column, whose pills row ends in its toggle. */
+  const panel = page.locator('.library-panel');
+  const docked = (await panel.boundingBox())!;
   const shell = (await page.getByTestId('main').boundingBox())!;
-  expect(docked).toEqual({ x: shell.width - 400, y: shell.y, width: 400, height: shell.height });
-  const button = (await page.getByRole('button', { name: 'Tray, 1 note' }).boundingBox())!;
+  expect(docked).toEqual({ x: shell.width - 360, y: shell.y, width: 360, height: shell.height });
+  const toggle = page.getByRole('button', { name: 'Right panel' });
+  const button = (await toggle.boundingBox())!;
   expect(button.x + button.width).toBeLessThanOrEqual(docked.x);
 
-  /* The open tray narrows the reader, so the page's lines wrap anew and the
-     number follows the mark's new end. */
+  /* Closing the panel widens the text column from 560 to 640 px, so the
+     page's lines wrap anew and the number follows the mark's new end. */
+  await toggle.click();
+  await expect(panel).toHaveCount(0);
   await expect.poll(async () => { const place = await numberPlace(page); return Math.abs(place.left - place.lineEnd); })
     .toBeLessThanOrEqual(2);
   const after = await numberPlace(page);
@@ -294,12 +333,11 @@ async function expectBoardRow(row: Locator) {
   ]);
 }
 
-test('the Sent tab resolves an answered send, and a returned send\'s reason shows again after a reload', async ({ page }) => {
+test('Sent resolves an answered send, and a returned send\'s reason shows again after a reload', async ({ page }) => {
   await page.goto('/?tray=sends&theme=dark');
   const lost = 'Start work may not have read Cowork’s message: its session ended or restarted first, or Cowork lost track of '
     + 'the send. Check its tab first, if it’s open, and send your notes again only if the message isn’t there.';
-  const tray = page.getByRole('complementary', { name: 'Tray' });
-  await page.getByRole('button', { name: 'Tray, 1 note' }).click();
+  const tray = await openTray(page);
   await expect(tray.getByText(lost)).toBeVisible();
   await expect(tray.getByText('Is the hash read cached too?')).toBeVisible();
   await expect(tray.getByRole('button', { name: 'Send anyway' })).toHaveCount(0);
@@ -313,10 +351,11 @@ test('the Sent tab resolves an answered send, and a returned send\'s reason show
   await page.evaluate(() => document.body.style.removeProperty('--accent'));
 
   await page.reload();
-  await page.getByRole('button', { name: 'Tray, 1 note' }).click();
+  await openTray(page);
   await expect(tray.getByText(lost)).toBeVisible();
 
-  await tray.getByRole('tab', { name: 'Sent 1' }).click();
+  await expect(sentToggle(tray)).toHaveText(/^Sent\s*1$/);
+  await unfoldSent(tray);
   const answered = tray.locator('[data-send-id="send-answered"]');
   await expect(answered).toContainText('Answered');
   /* The returned send's row names its return, with no Resolve and no count. */
@@ -325,21 +364,19 @@ test('the Sent tab resolves an answered send, and a returned send\'s reason show
     + 'or Cowork lost track of the send. Your notes are back in the tray.');
   await expect(returned.getByRole('button', { name: 'Resolve' })).toHaveCount(0);
   await answered.getByRole('button', { name: 'Resolve' }).click();
-  await expect(tray.getByRole('tab', { name: 'Sent 0' })).toBeVisible();
+  await expect(sentToggle(tray)).toHaveText(/^Sent\s*0$/);
   const folded = tray.getByRole('button', { name: /Resolved/ });
   await expect(folded).toHaveAttribute('aria-expanded', 'false');
   await expect(answered).toBeHidden();
   await folded.click();
   await expect(answered).toBeVisible();
   await expect(answered.getByRole('button', { name: 'Resolve' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Tray, 1 note' })).toBeVisible();
+  await expect(noteCount(page)).toHaveText('1');
 });
 
-/* The Tray button's word, the tray's reasons, its screen, watch and stop
-   words, and the Sent tab's row words and buttons in a locale's factory
-   catalog. */
+/* The tray's reasons, its screen, watch and stop words, and Sent's row
+   words and buttons in a locale's factory catalog. */
 interface TrayWords {
-  button: string;
   reasons: Record<string, string>;
   screen: Record<string, string>;
   watch: { restarted: string; restartedAsk: string; restartedWorking: string; hooks: string };
@@ -380,10 +417,12 @@ function textLines(element: Element, share: number): { full: number; narrow: num
 /* Every reason a send comes back with, the words for a send that failed,
    the screen check's words, no_input_state's words for each watch cause and,
    after a sidecar restart, for each row state that has its own step, and the
-   words for a send Cowork's Stop cut short fit the 400 px dock in 4 lines
-   or fewer in every locale: in the Notes tab's footer, and taken_back,
-   not_delivered, stopped_by_hook and taken_back_by_user on the send's row
-   in the Sent tab. Each also fits in a box
+   words for a send Cowork's Stop cut short fit the 360 px right panel's
+   Comments and notes card in 5 lines or fewer in every locale: in the
+   tray's footer, and taken_back, not_delivered, stopped_by_hook and
+   taken_back_by_user on the send's row under Sent. The card's body is
+   about 310 px wide, narrower than the tray's old 400 px dock, where the same
+   words took 4 lines or fewer. Each also fits in a box
    95% as wide as the one it gets, set at its font's own advances
    (geometricPrecision), so the bound holds for a font or a platform that
    sets the text up to 5% wider than those advances. Chromium on Linux, at
@@ -400,13 +439,13 @@ function textLines(element: Element, share: number): { full: number; narrow: num
    SD Gothic Neo do, so on Linux Japanese and Korean words get a 97% box.
    Chinese words keep the 95% box there: WenQuanYi Zen Hei is a Chinese
    font, and they fit it. */
-const MAX_REASON_LINES = 4;
+const MAX_REASON_LINES = 5;
 /* Japanese and Korean words: kana or Hangul, which Chinese text has none of. */
 const KANA_OR_HANGUL = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
 const NOTICE_REASONS = TRAY_REASONS;
 /* Desktop main's failures with words of their own, and those words' key. */
 const FAILURES = [['unavailable', 'failed'], ['page_check_failed', 'page_check_failed']] as const;
-/* The reasons whose send gets a row in the Sent tab, and that row's words. */
+/* The reasons whose send gets a row under Sent, and that row's words. */
 const SENT_ROW_WORDS: Record<string, (words: TrayWords) => string> = {
   taken_back: words => words.reasons.taken_back,
   not_delivered: words => words.sent.notDelivered,
@@ -439,13 +478,6 @@ async function fitsTheTray(element: Locator, words: string, what: string) {
   expect(narrow, `${what}, ${share}% wide`).toBeLessThanOrEqual(MAX_REASON_LINES);
 }
 
-async function openTray(page: Page, button: string): Promise<Locator> {
-  await page.locator('button[aria-pressed]').filter({ hasText: button }).click();
-  const tray = page.locator('aside[data-tray]');
-  expect((await tray.boundingBox())!.width).toBe(400);
-  return tray;
-}
-
 const named = (text: string) => text.replaceAll('{agent}', 'Start work');
 const footerWords = (tray: Locator) => tray.locator('.library-tray-footer [role="status"] span');
 
@@ -454,11 +486,11 @@ for (const locale of SUPPORTED_LOCALES) {
     const words = trayWords(locale);
     for (const reason of NOTICE_REASONS) {
       await page.goto(`/?tray=sends&reason=${reason}&lang=${locale}`);
-      const tray = await openTray(page, words.button);
+      const tray = await openTray(page);
       await fitsTheTray(footerWords(tray), named(words.reasons[reason]), `${reason} in the footer`);
       const row = sentRowWords(words, reason);
       if (row === null) continue;
-      await tray.locator('[data-tray-tab="sent"]').click();
+      await unfoldSent(tray);
       await fitsTheTray(tray.locator('[data-send-id="send-returned"] p').nth(1), named(row), `${reason} on its Sent row`);
     }
   });
@@ -467,8 +499,8 @@ for (const locale of SUPPORTED_LOCALES) {
     const words = trayWords(locale);
     for (const [failure, key] of FAILURES) {
       await page.goto(`/?tray=sends&failed=${failure}&lang=${locale}`);
-      const tray = await openTray(page, words.button);
-      await tray.locator('.library-tray-footer button').last().click();
+      const tray = await openTray(page);
+      await sendButton(tray).click();
       await fitsTheTray(footerWords(tray), words.reasons[key], `the ${failure} words in the footer`);
     }
   });
@@ -477,22 +509,22 @@ for (const locale of SUPPORTED_LOCALES) {
     const words = trayWords(locale);
     for (const [blocker, kind] of SCREEN_HOLDS) {
       await page.goto(`/?tray=sends&screen=${blocker}&lang=${locale}`);
-      const tray = await openTray(page, words.button);
-      await tray.locator('.library-tray-footer button').last().click();
+      const tray = await openTray(page);
+      await sendButton(tray).click();
       await fitsTheTray(footerWords(tray), named(words.screen[kind]), `the ${kind} words in the footer`);
     }
     /* A typing the screen check stopped because the input didn't match what Cowork typed. */
     await page.goto(`/?tray=sends&typing=other_words&lang=${locale}`);
-    const tray = await openTray(page, words.button);
-    await tray.locator('.library-tray-footer button').last().click();
+    const tray = await openTray(page);
+    await sendButton(tray).click();
     await fitsTheTray(footerWords(tray), named(words.screen.otherWords), 'the otherWords words in the footer');
   });
 
   test(`Resolve and Back to tray stay inside their Sent row in ${locale}`, async ({ page }) => {
     const words = trayWords(locale);
     await page.goto(`/?tray=back&lang=${locale}`);
-    const tray = await openTray(page, words.button);
-    await tray.locator('[data-tray-tab="sent"]').click();
+    const tray = await openTray(page);
+    await unfoldSent(tray);
     await expect(tray.locator('[data-send-id="send-open"] [data-take-back]')).toHaveText(words.sent.takeBack);
     await page.evaluate(() => document.fonts.ready);
     for (const width of ['', '95%']) {
@@ -523,34 +555,34 @@ for (const locale of SUPPORTED_LOCALES) {
     const causes = watchCauses(locale);
     for (const cause of WATCH_CAUSES) {
       await page.goto(`/?tray=sends&reason=no_input_state&watch=${cause}&lang=${locale}`);
-      const tray = await openTray(page, words.button);
+      const tray = await openTray(page);
       await fitsTheTray(footerWords(tray), named(words.watch.hooks.replace('{cause}', causes[cause])),
         `the watch words for ${cause} in the footer`);
     }
     for (const [state, kind] of RESTART_STATES) {
       await page.goto(`/?tray=sends&reason=no_input_state&watch=sidecar_restarted&state=${state}&lang=${locale}`);
-      const tray = await openTray(page, words.button);
+      const tray = await openTray(page);
       await fitsTheTray(footerWords(tray), named(words.watch[kind]), `the restart words for a ${state} writer in the footer`);
     }
     for (const stop of STOPS) {
       await page.goto(`/?tray=sends&stopped=${stop}&lang=${locale}`);
-      const tray = await openTray(page, words.button);
-      await tray.locator('.library-tray-footer button').last().click();
+      const tray = await openTray(page);
+      await sendButton(tray).click();
       await fitsTheTray(footerWords(tray), named(words.stopped[stop]), `the ${stop} stop words in the footer`);
     }
   });
 }
 
 /* Back to tray on an open send's row returns its notes to the tray: the
-   Notes tab shows them, marked on the page, with the return's words first
-   in the footer, and the send keeps its row in the Sent tab with those
-   words and no buttons. */
-test('Back to tray returns a send\'s notes to the Notes tab and keeps its row in the Sent tab', async ({ page }) => {
+   notes show them, marked on the page, with the return's words first in
+   the footer, and the send keeps its row under Sent with those words and
+   no buttons. */
+test('Back to tray returns a send\'s notes to the tray\'s notes and keeps its row under Sent', async ({ page }) => {
   await page.goto('/?tray=back&theme=dark');
   const words = trayWords('en');
-  const tray = await openTray(page, words.button);
-  await tray.locator('[data-tray-tab="sent"]').click();
-  await expect(tray.getByRole('tab', { name: 'Sent 2' })).toBeVisible();
+  const tray = await openTray(page);
+  await unfoldSent(tray);
+  await expect(sentToggle(tray)).toHaveText(/^Sent\s*2$/);
   /* Each open send past sending offers Back to tray after Resolve, at Cowork's small button size. */
   await expect(tray.locator('[data-send-id="send-answered"] [data-take-back]')).toBeVisible();
   const row = tray.locator('[data-send-id="send-open"]');
@@ -565,12 +597,12 @@ test('Back to tray returns a send\'s notes to the Notes tab and keeps its row in
   expectColor(await row.evaluate(el => getComputedStyle(el).borderTopColor), BOARD_LINE, 'the open row\'s border');
   expectColor(await row.locator(':scope > p').nth(1).evaluate(el => getComputedStyle(el).color), BOARD_CYAN, 'the open row\'s state line');
 
+  /* Sent folds, and focus goes to the heading of the notes, where they came back. */
   await back.click();
-  const notesTab = tray.locator('[data-tray-tab="notes"]');
-  await expect(notesTab).toHaveAttribute('aria-selected', 'true');
-  await expect(notesTab).toBeFocused();
-  await expect(notesTab).toContainText('2');
-  await expect(page.getByRole('button', { name: 'Tray, 2 notes' })).toBeVisible();
+  await expect(sentToggle(tray)).toHaveAttribute('aria-expanded', 'false');
+  await expect(tray.locator('[data-tray-notes]')).toBeFocused();
+  await expect(tray.getByText('2 notes on this page')).toBeVisible();
+  await expect(noteCount(page)).toHaveText('2');
   const returned = named(words.reasons.taken_back_by_user);
   const footer = tray.locator('.library-tray-footer');
   await expect(footer.locator(':scope > :first-child')).toHaveAttribute('role', 'status');
@@ -579,8 +611,8 @@ test('Back to tray returns a send\'s notes to the Notes tab and keeps its row in
   await expect.poll(marked).toEqual(['adds about 24 ms', 'adds about 36 ms']);
   await expect(page.locator('.library-reader .library-tray-mark-number')).toHaveText(['1', '2']);
 
-  await tray.locator('[data-tray-tab="sent"]').click();
-  await expect(tray.getByRole('tab', { name: 'Sent 1' })).toBeVisible();
+  await unfoldSent(tray);
+  await expect(sentToggle(tray)).toHaveText(/^Sent\s*1$/);
   await expect(row).toHaveAttribute('data-returned', 'taken_back_by_user');
   await fitsTheTray(row.locator('p').nth(1), returned, 'the Back to tray words on the Sent row');
   await expect(row.getByRole('button')).toHaveCount(0);
@@ -593,10 +625,10 @@ test('Back to tray returns a send\'s notes to the Notes tab and keeps its row in
      lists the send. The fixture keeps no state across a reload, so the page
      that starts with such a send stands in for it. */
   await page.goto('/?tray=sends&reason=taken_back_by_user&theme=dark');
-  await page.getByRole('button', { name: 'Tray, 1 note' }).click();
+  await openTray(page);
   await expect(footerWords(tray)).toHaveText(returned);
-  await tray.locator('[data-tray-tab="sent"]').click();
-  await expect(tray.getByRole('tab', { name: 'Sent 1' })).toBeVisible();
+  await unfoldSent(tray);
+  await expect(sentToggle(tray)).toHaveText(/^Sent\s*1$/);
   const kept = tray.locator('[data-send-id="send-returned"]');
   await expect(kept).toHaveAttribute('data-returned', 'taken_back_by_user');
   await expect(kept).toContainText(returned);
@@ -605,44 +637,28 @@ test('Back to tray returns a send\'s notes to the Notes tab and keeps its row in
   /* A send that came back on its own lists as returned while its note is in
      the tray, with the same head, state line and amber border. */
   await page.goto('/?tray=sends&reason=stopped_by_hook&theme=dark');
-  await page.getByRole('button', { name: 'Tray, 1 note' }).click();
-  await tray.locator('[data-tray-tab="sent"]').click();
+  await openTray(page);
+  await unfoldSent(tray);
   const stopped = tray.locator('[data-send-id="send-returned"]');
   await expect(stopped).toContainText(named(words.reasons.stopped_by_hook));
   await expectBoardRow(stopped);
   expectColor(await stopped.evaluate(el => getComputedStyle(el).borderTopColor), BOARD_ATTENTION, 'the returned row\'s border');
 });
 
-/* The page's kind sits in a chip above the title, and the byline under it
-   names the work item as a link (ENG-5152), inside the reader's column, so
-   the header is taller than before them. The Tray button leads the page's
-   actions in the row the chip starts, above the title. The selection
-   toolbar, the Tray button, the marks' numbers and an open note box must still sit where they
-   belong, and a header that grows later must carry the numbers, the toolbar
-   and the note box with the page, the note box with its typed words. */
-test('the kind chip, the byline link and a header that grows leave the toolbar, the Tray button, the numbers and the note box in place', async ({ page }) => {
-  await page.goto('/?tray=1&item=1');
+/* The page's lines sit in a header inside the reader's column, above the
+   text, and the title row sits above the reader. The selection toolbar, the
+   marks' numbers and an open note box must still sit where they belong, and
+   a header that grows later must carry the numbers, the toolbar and the note
+   box with the page, the note box with its typed words. */
+test('a header that grows leaves the toolbar, the numbers and the note box in place, and a selection in the title shows no toolbar', async ({ page }) => {
+  await page.goto('/?tray=1');
   const reader = page.locator('.library-reader');
-  const chip = page.locator('.library-reader-head .library-kind-chip');
-  await expect(chip).toBeVisible();
-  const title = page.locator('.library-reader-head h1');
-  const trayButton = page.locator('button[aria-pressed]').filter({ hasText: 'Tray' });
-  const itemLink = page.locator('.library-reader-head').getByRole('button', { name: 'Fix the flaky login test' });
-  await expect(itemLink).toBeVisible();
-  const [chipBox, titleBox, buttonBox, linkBox] = [(await chip.boundingBox())!, (await title.boundingBox())!,
-    (await trayButton.boundingBox())!, (await itemLink.boundingBox())!];
-  expect(buttonBox.y, 'the Tray button sits on the chip\'s row').toBeLessThan(chipBox.y + chipBox.height);
-  expect(buttonBox.y + buttonBox.height, 'the Tray button sits on the chip\'s row').toBeGreaterThan(chipBox.y);
-  expect(buttonBox.y + buttonBox.height, 'the Tray button sits above the title').toBeLessThanOrEqual(titleBox.y);
-  /* The byline's link sits under the title, clear of the Tray button. */
-  expect(linkBox.y, 'the byline link sits under the title').toBeGreaterThanOrEqual(titleBox.y + titleBox.height);
-  expect(linkBox.x + linkBox.width <= buttonBox.x || linkBox.y >= buttonBox.y + buttonBox.height,
-    'the byline link clears the Tray button').toBe(true);
+  await expect(reader).toContainText('adds about 36 ms');
+  const title = page.locator('.library-page-title h1');
+  await expect(page.locator('.library-reader-head')).toHaveCount(1);
 
-  /* A selection in the header alone, the byline's link included, shows no toolbar. */
+  /* A selection in the title alone shows no toolbar. */
   await title.evaluate(el => getSelection()!.selectAllChildren(el));
-  await expect(page.getByRole('toolbar', { name: 'Selection' })).toHaveCount(0);
-  await itemLink.evaluate(el => getSelection()!.selectAllChildren(el));
   await expect(page.getByRole('toolbar', { name: 'Selection' })).toHaveCount(0);
 
   const passage = 'adds about 36 ms';
@@ -723,9 +739,8 @@ const pageTitle = 'Why the planner re-reads every file';
 const writerReply = 'The planner hashes both files again on every turn. Caching the hash removes the extra read.';
 
 async function openThreadTray(page: Page) {
-  await page.getByRole('button', { name: /^Tray(?:,|$)/ }).click();
-  const tray = page.getByRole('complementary', { name: 'Tray' });
-  await tray.locator('[data-tray-tab="sent"]').click();
+  const tray = await openTray(page);
+  await unfoldSent(tray);
   return tray;
 }
 
@@ -768,6 +783,15 @@ test('the writer thread follows the first sent passage across edits and resolves
   await thread.getByRole('button', { name: 'Start work saved version 3' }).click();
   const history = page.getByRole('dialog', { name: pageTitle });
   await expect(history).toContainText('Version 3');
+  /* The old version's text centers in its dialog. Only a Library page puts
+     the column on the main column's 22 px edge. */
+  const gaps = await history.locator('.library-reader-column').evaluate(column => {
+    const reader = column.closest('.library-reader')!;
+    const left = column.getBoundingClientRect().left - reader.getBoundingClientRect().left - reader.clientLeft;
+    return { left, right: reader.clientWidth - left - column.getBoundingClientRect().width };
+  });
+  expect(gaps.left).toBeGreaterThan(22);
+  expect(Math.abs(gaps.left - gaps.right)).toBeLessThanOrEqual(1);
   await expect(history.getByRole('heading', { name: 'Summary', exact: true })).toHaveCount(0);
   await expect(history).toContainText('adds about 24 ms');
   await page.keyboard.press('Escape');
@@ -802,9 +826,17 @@ test('the writer thread and Sent row render a reply as inactive Markdown', async
   }
 });
 
-test('the writer thread fits beside its passage in a 600 pixel pane', async ({ page }) => {
+test('the writer thread fits beside its passage in a 600 pixel pane with the right panel closed', async ({ page }) => {
   await page.setViewportSize({ width: 600, height: 800 });
   await page.goto(threadFixture);
+  /* The panel would leave the text half the pane, so a pane under 720 px
+     opens the page with it closed. */
+  const toggle = page.getByRole('button', { name: 'Right panel' });
+  await expect(page.locator('.library-reader')).toBeVisible();
+  const pane = await page.locator('.library-page').evaluate(element => element.clientWidth);
+  expect(pane).toBeLessThan(720);
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator('.library-panel')).toHaveCount(0);
   const card = page.locator('article[data-send-thread="send-answered"]');
   await expect(card).toContainText(writerReply);
   await card.scrollIntoViewIfNeeded();
@@ -823,4 +855,9 @@ test('the writer thread fits beside its passage in a 600 pixel pane', async ({ p
     const box = await placement();
     return box !== null && box.below <= 8 && box.beside && box.fits;
   }).toBe(true);
+
+  /* The user's toggle still opens the panel, at half the pane. */
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  expect((await page.locator('.library-panel').boundingBox())!.width).toBe(pane / 2);
 });

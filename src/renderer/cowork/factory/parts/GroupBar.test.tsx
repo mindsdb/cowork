@@ -1,5 +1,6 @@
 import { act, render, renderHook, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Folder } from 'lucide-react';
 import { describe, expect, it, vi } from 'vitest';
 import { GroupBar, useGroupFolds, type GroupBarProps } from './GroupBar';
 
@@ -41,6 +42,69 @@ describe('GroupBar', () => {
   });
 });
 
+describe('GroupBar with a link', () => {
+  function linked(props: Partial<GroupBarProps> = {}) {
+    return bar({ name: 'Fix login', shown: 2, total: 2, link: { onOpen: vi.fn(), label: 'Open the work item Fix login' }, ...props });
+  }
+
+  it('makes the name and its arrow one button that opens the target, apart from the caret', async () => {
+    const onToggle = vi.fn();
+    const onOpen = vi.fn();
+    render(linked({ onToggle, link: { onOpen, label: 'Open the work item Fix login' } }));
+    const open = screen.getByRole('button', { name: 'Open the work item Fix login' });
+    expect(open).toHaveTextContent('Fix login');
+    expect(open.querySelector('.factory-group-bar__arrow')).not.toBeNull();
+    await userEvent.click(open);
+    expect(onOpen).toHaveBeenCalledOnce();
+    expect(onToggle).not.toHaveBeenCalled();
+  });
+
+  it('folds only from the caret, which says whether the group is open and names the rows it holds', async () => {
+    const onToggle = vi.fn();
+    const onOpen = vi.fn();
+    const { rerender } = render(linked({ onToggle, link: { onOpen, label: 'Open the work item Fix login' } }));
+    const fold = screen.getByRole('button', { name: 'Fix login 2' });
+    expect(fold).toHaveAttribute('aria-expanded', 'true');
+    expect(fold).toHaveAttribute('aria-controls', 'needs-you-rows');
+    expect(fold).not.toHaveTextContent('Fix login');
+    await userEvent.click(fold);
+    expect(onToggle).toHaveBeenCalledOnce();
+    expect(onOpen).not.toHaveBeenCalled();
+    rerender(linked({ folded: true }));
+    expect(screen.getByRole('button', { name: 'Fix login 2' })).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('names the caret for the group and its count, as an unlinked bar is named', () => {
+    const { rerender } = render(linked({ shown: 1, total: 2 }));
+    expect(screen.getByRole('button', { name: 'Fix login 1 of 2 shown', expanded: true })).toHaveClass('factory-group-bar__fold');
+    rerender(bar({ name: 'Fix login', shown: 1, total: 2 }));
+    expect(screen.getByRole('button', { name: 'Fix login 1 of 2 shown', expanded: true })).toHaveClass('factory-group-bar');
+  });
+
+  it('keeps the dot and the count beside the link', () => {
+    const { container } = render(linked({ shown: 1, total: 2 }));
+    expect(container.querySelector('.factory-dot')).toHaveAttribute('data-state', 'needs_you');
+    expect(screen.getByText('1 / 2')).toHaveClass('factory-group-bar__count');
+  });
+});
+
+describe('GroupBar leads', () => {
+  it('draws an icon in the dot\'s place, and the whole bar stays one fold button with no link', async () => {
+    const onToggle = vi.fn();
+    const { container } = render(bar({ icon: Folder, name: 'Auth', shown: 5, total: 5, onToggle }));
+    expect(container.querySelector('.factory-dot')).toBeNull();
+    expect(container.querySelector('.factory-group-bar__icon')).not.toBeNull();
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    await userEvent.click(screen.getByRole('button', { name: 'Auth 5' }));
+    expect(onToggle).toHaveBeenCalledOnce();
+  });
+
+  it('draws no dot without a state or an icon', () => {
+    const { container } = render(bar({ state: undefined }));
+    expect(container.querySelector('.factory-dot')).toBeNull();
+  });
+});
+
 describe('useGroupFolds', () => {
   it('folds and unfolds each group on its own', () => {
     const { result } = renderHook(() => useGroupFolds<'needs_you' | 'working'>());
@@ -52,5 +116,19 @@ describe('useGroupFolds', () => {
     act(() => result.current.toggle('needs_you'));
     expect(result.current.isFolded('needs_you')).toBe(false);
     expect(result.current.isFolded('working')).toBe(true);
+  });
+
+  it('unfolds every group once its scope changes, and folds afresh in the new scope', () => {
+    const { result, rerender } = renderHook(({ scope }) => useGroupFolds<'needs_you' | 'working'>(scope), { initialProps: { scope: 'all' } });
+    act(() => result.current.toggle('needs_you'));
+    expect(result.current.isFolded('needs_you')).toBe(true);
+    rerender({ scope: 'plans' });
+    expect(result.current.isFolded('needs_you')).toBe(false);
+    act(() => result.current.toggle('working'));
+    expect(result.current.isFolded('working')).toBe(true);
+    expect(result.current.isFolded('needs_you')).toBe(false);
+    rerender({ scope: 'all' });
+    expect(result.current.isFolded('working')).toBe(false);
+    expect(result.current.isFolded('needs_you')).toBe(false);
   });
 });

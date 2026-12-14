@@ -25,9 +25,9 @@ const page: PageSummary = {
   page_id: 'p1', project_id: 'auth', project_name: 'Auth', kind: 'findings', title: 'The retry race',
   path: 'findings/2026-12-03-the-retry-race-p1.md', work_item_id: null, work_item_title: null,
   writer_session_id: 'start-12', writer_flow_agent: 'start_work', read_at: null, asked: null, head_version: 1,
-  updated_at: '2026-12-03T11:10:00Z', trashed_at: null, purge_at: null, file_missing: false,
+  updated_at: '2026-12-03T11:10:00Z', trashed_at: null, file_missing: false,
 };
-const inTrash: PageSummary = { ...page, trashed_at: '2026-12-05T10:00:00Z', purge_at: '2027-01-04T10:00:00Z' };
+const inTrash: PageSummary = { ...page, trashed_at: '2026-12-05T10:00:00Z' };
 
 /* A sidecar whose list reads each wait until the test answers them, in the
    order they started, and whose Delete answers `deleteStatus`. */
