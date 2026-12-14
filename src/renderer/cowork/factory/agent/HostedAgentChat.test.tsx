@@ -48,8 +48,8 @@ function history(state: Partial<SessionEvents>) {
 
 const onOpenTerminal = vi.fn();
 const props: HostedAgentChatProps = {
-  sessionId: 's1', harness: 'claude_code', agentName: 'Build', watchLevel: 'full', terminalPrompt: null, recordsDeleted: false, store: null,
-  active: true, onOpenTerminal,
+  sessionId: 's1', harness: 'claude_code', agentName: 'Build', watchLevel: 'full', watchCause: null, terminalPrompt: null, recordsDeleted: false,
+  store: null, active: true, onOpenTerminal,
 };
 
 let write: ReturnType<typeof vi.spyOn>;
@@ -270,13 +270,13 @@ describe("a hosted agent's Chat", () => {
   });
 
   it.each([
-    ['claude_code', 'agent_list', 'chat view unavailable: watching from Claude Code’s agent view'],
-    ['codex_tab', 'telemetry', 'chat view unavailable: watching from telemetry'],
-    ['codex_tab', 'none', 'terminal only · chat view and cost unavailable'],
-    ['claude_code', 'none', 'terminal only · chat view and cost unavailable'],
-  ] as const)('says above the history what a %s agent at %s watch can’t show, and keeps the history', (harness, watchLevel, line) => {
+    ['claude_code', 'agent_list', 'no_hooks', 'chat view unavailable: watching from Claude Code’s agent view'],
+    ['codex_tab', 'telemetry', 'no_hooks', 'chat view unavailable: watching from telemetry'],
+    ['codex_tab', 'none', 'sidecar_restarted', 'terminal only · chat view and cost unavailable'],
+    ['claude_code', 'none', 'agent_view_disabled', 'terminal only · chat view and cost unavailable'],
+  ] as const)('says above the history what a %s agent at %s watch for %s can’t show, and keeps the history', (harness, watchLevel, watchCause, line) => {
     history({ events: [started(1, { prompt: 'Still here' })] });
-    render(<HostedAgentChat {...props} harness={harness} watchLevel={watchLevel} />);
+    render(<HostedAgentChat {...props} harness={harness} watchLevel={watchLevel} watchCause={watchCause} />);
     const degraded = screen.getByText(line);
     expect(degraded).toBeVisible();
     expect(degraded.compareDocumentPosition(within(screen.getByRole('log')).getByText('Still here')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -299,6 +299,14 @@ describe("a hosted agent's Chat", () => {
   ] as const)('shows no degraded line for a %s agent at %s watch', (harness, watchLevel) => {
     history({ events: [] });
     render(<HostedAgentChat {...props} harness={harness} watchLevel={watchLevel} />);
+    expect(screen.queryByText(/chat view unavailable|chat view and cost unavailable/)).toBeNull();
+  });
+
+  /* A launch sets the row to `none` with no cause until the agent's first
+     hook, so the Chat doesn't call a starting agent terminal only. */
+  it.each(['claude_code', 'codex_tab'] as const)('shows no degraded line for a starting %s agent, whose watch has no cause yet', harness => {
+    history({ events: [] });
+    render(<HostedAgentChat {...props} harness={harness} watchLevel="none" watchCause={null} />);
     expect(screen.queryByText(/chat view unavailable|chat view and cost unavailable/)).toBeNull();
   });
 });

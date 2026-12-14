@@ -29,6 +29,7 @@ import type { StepIcon } from '../../code/activitySummary';
 import { Step, StepHead } from '../../code/EventTimeline';
 import '../../code/code.css';
 import { clockTime, dayLabel } from '../inbox/inboxLabels';
+import type { WatchCause } from '../inbox/inboxModel';
 import { useNow } from '../inbox/useNow';
 import { PartTime } from '../parts';
 import { StaleBar } from '../StaleBar';
@@ -44,6 +45,10 @@ export interface HostedAgentChatProps {
   agentName: string;
   /* The row's watch_level; null before the row loads. */
   watchLevel: string | null;
+  /* The row's watch_cause, why it watches less than every hook; null at
+     full watch, while a launch waits for its first hook, and before the
+     row loads. */
+  watchCause: WatchCause | null;
   /* The Agents row's own line while the agent waits on a prompt in its
      Terminal that opens no ask (terminalPromptLine), such as Claude Code's
      folder trust question; null otherwise. */
@@ -99,12 +104,14 @@ const TOOL_ICONS: Readonly<Partial<Record<string, StepIcon>>> = {
 
 /**
  * What Cowork can't see of the agent while its hooks don't reach it, from
- * the row's watch level and harness; null at full watch.
+ * the row's watch level, its cause and the harness; null at full watch. A
+ * launch sets `none` with no cause until the agent's first hook, so the
+ * starting agent shows no line until the sidecar knows its watch.
  */
-export function degradedLine(t: Translate, harness: HostedHarness, watchLevel: string | null): string | null {
+export function degradedLine(t: Translate, harness: HostedHarness, watchLevel: string | null, watchCause: WatchCause | null): string | null {
   if (harness === 'claude_code' && watchLevel === 'agent_list') return t('agent.chatView.degraded.agentView');
   if (harness === 'codex_tab' && watchLevel === 'telemetry') return t('agent.chatView.degraded.telemetry');
-  if (watchLevel === 'none') return t('health.watch.none');
+  if (watchLevel === 'none' && watchCause !== null) return t('health.watch.none');
   return null;
 }
 
@@ -219,7 +226,7 @@ function Placeholders() {
 }
 
 export function HostedAgentChat({
-  sessionId, harness, agentName, watchLevel, terminalPrompt, recordsDeleted, store, active, onOpenTerminal,
+  sessionId, harness, agentName, watchLevel, watchCause, terminalPrompt, recordsDeleted, store, active, onOpenTerminal,
 }: HostedAgentChatProps) {
   const { t, i18n } = useTranslation('factory');
   const history = useSessionEvents(sessionId, { active, recordsDeleted, store });
@@ -241,7 +248,7 @@ export function HostedAgentChat({
   }, [scrollRef, follow, history.loaded]);
   /* A prompt waiting in the Terminal says what to do, where the degraded
      line would say only what Cowork can't see while it waits. */
-  const degraded = terminalPrompt === null ? degradedLine(t, harness, watchLevel) : null;
+  const degraded = terminalPrompt === null ? degradedLine(t, harness, watchLevel, watchCause) : null;
   /* A failed read with history held keeps the history, as of its last sync. */
   const staleAt = history.error && history.loaded ? history.syncedAt : null;
   const empty = !items.some(item => item.kind !== 'conversation');

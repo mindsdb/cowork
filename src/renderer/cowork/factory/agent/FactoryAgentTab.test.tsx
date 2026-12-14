@@ -68,8 +68,9 @@ vi.mock('./EngineAgentChat', () => ({
 }));
 /* The hosted Chat stands in as its props, with its terminal prompt line and a note's Open Terminal link. */
 vi.mock('./HostedAgentChat', () => ({
-  HostedAgentChat: ({ sessionId, harness, agentName, watchLevel, terminalPrompt, recordsDeleted, store, active, onOpenTerminal }: HostedAgentChatProps) =>
+  HostedAgentChat: ({ sessionId, harness, agentName, watchLevel, watchCause, terminalPrompt, recordsDeleted, store, active, onOpenTerminal }: HostedAgentChatProps) =>
     <div data-testid="hosted-chat" data-session={sessionId} data-harness={harness} data-agent={agentName} data-watch={String(watchLevel)}
+      data-watch-cause={String(watchCause)}
       data-records-deleted={String(recordsDeleted)} data-store={store ? `${store.epoch}:${store.as_of_seq}` : 'null'} data-active={String(active)}>
       {terminalPrompt !== null && <p>{terminalPrompt}</p>}
       <button type="button" onClick={onOpenTerminal}>Open the Terminal from a Chat note</button>
@@ -1041,7 +1042,7 @@ describe("a hosted Claude Code agent's page", () => {
     render(<FactoryAgentTab {...props} inbox={inboxWith(snapshot())} receipt={AGENT} />);
     expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Chat', 'Terminal', 'Messages', 'History']);
     /* With no row, whether its records were deleted is unknown. */
-    expect(screen.getByTestId('hosted-chat').dataset).toMatchObject({ harness: 'claude_code', watch: 'null', recordsDeleted: 'null', store: '1:40' });
+    expect(screen.getByTestId('hosted-chat').dataset).toMatchObject({ harness: 'claude_code', watch: 'null', watchCause: 'null', recordsDeleted: 'null', store: '1:40' });
   });
 
   it('shows only its Terminal on a page that asks for the terminal alone, with no tabs and no Chat reading events', async () => {
@@ -1051,10 +1052,10 @@ describe("a hosted Claude Code agent's page", () => {
     expect(screen.queryByTestId('hosted-chat')).toBeNull();
   });
 
-  it("passes the row's watch level and records-deleted flag to its Chat, and follows only while the Chat shows", async () => {
-    const row = { ...agentRow, watch_level: 'agent_list', records_deleted: true };
+  it("passes the row's watch level, its cause and records-deleted flag to its Chat, and follows only while the Chat shows", async () => {
+    const row = { ...agentRow, watch_level: 'agent_list', watch_cause: 'no_hooks' as const, records_deleted: true };
     const view = render(<FactoryAgentTab {...props} inbox={inboxWith(snapshot({ work_items: [item], sessions: [row] }))} receipt={AGENT} />);
-    expect(screen.getByTestId('hosted-chat').dataset).toMatchObject({ watch: 'agent_list', recordsDeleted: 'true', active: 'true' });
+    expect(screen.getByTestId('hosted-chat').dataset).toMatchObject({ watch: 'agent_list', watchCause: 'no_hooks', recordsDeleted: 'true', active: 'true' });
     view.rerender(<FactoryAgentTab {...props} inbox={inboxWith(snapshot({ work_items: [item], sessions: [row] }))} receipt={AGENT} active={false} />);
     expect(screen.getByTestId('hosted-chat')).toHaveAttribute('data-active', 'false');
   });
