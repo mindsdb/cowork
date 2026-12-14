@@ -1,10 +1,11 @@
 import type { LaunchAnswer } from '../../../../shared/factory-launch';
 import {
   ENGINE_PERMISSION_MODES, EVENT_SOURCES, FLOW_AGENTS, LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, START_HARNESSES, WORK_KINDS, harnessOffers,
-  proposesFirstAgent, type AnsweredPick, type EnginePermissionMode, type HarnessEffort,
+  proposesFirstAgent, type AnswerRefusal, type AnsweredPick, type EnginePermissionMode, type HarnessEffort,
   type CoordinatorLifecycleKind, type FactoryEventSource, type FlowAgent, type ProposalLaunchMode, type StandardKind, type StartHarness, type WorkKind,
   type WorkItemChangeOutcome, type WorkItemChangeRefusal,
 } from '../../../../shared/factory-contract';
+import type { SendReturnCause, SendTypeOutcome } from '../../../../shared/factory-send-queue';
 import type { StartLineHeads } from '../../../../shared/factory-start-line';
 import { HARNESSES } from '../health/coverage';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
@@ -17,7 +18,11 @@ export type AskState = 'open' | 'answered' | 'answered_in_tab' | 'withdrawn' | '
 /** Mirrored in cowork-server's cowork/factory/ask_records.py as
  * TerminalReason. Why an open ask still needs the agent's Terminal.
  * `still_asks`: Claude Code ignored an Inbox allow and still asks in its own
- * Terminal. */
+ * Terminal, or asks there whatever the hook answers: an MCP tool whose
+ * PermissionRequest carries an empty `permission_suggestions` list reads as
+ * a requiresUserInteraction tool, whose hook allow Claude Code ignores, so
+ * its ask opens for the Terminal alone (cowork-server's
+ * cowork/factory/claude_permission_asks.py). */
 export const ASK_TERMINAL_REASONS = ['still_asks'] as const;
 export type AskTerminalReason = typeof ASK_TERMINAL_REASONS[number];
 /** Why the sidecar reopened a next-agent ask, for the reasons its card
@@ -269,6 +274,11 @@ export interface FactoryAsk {
   /** The sidecar refused an answer to this open ask as moved_on: the agent's
       own view answered first. The store keeps the mark until the ask closes. */
   movedOn?: boolean;
+  /** The input the user added to Approve plan on a Claude Code plan, when
+      it never reached the agent's Terminal, for any UntypedNoteOutcome.
+      Every view of the window reads it from one store (untypedNotes.ts), so
+      every copy of the card says so and shows the words. */
+  untypedNote?: UntypedNote;
   disconnected?: boolean;
   /** Restore starts another stream epoch, which may reuse opening sequences. */
   storeEpoch?: number;
@@ -504,6 +514,20 @@ export function isPageQuestion(ask: FactoryAsk): boolean {
   return ask.kind === 'question' && ask.page_id != null;
 }
 
+/** A Claude Code agent's own plan, its ExitPlanMode, which its hook opened.
+ * Cowork's own plan asks carry a hand-off. Mirrors _plan_opening, and
+ * hook_plan on the stored row, in cowork-server's
+ * cowork/factory/ask_answers.py. */
+export function isHookPlan(ask: FactoryAsk): boolean {
+  return ask.kind === 'plan_review' && ask.harness === 'claude_code' && !ask.handoff;
+}
+
+/** A Claude Code agent's own question, its AskUserQuestion or an MCP
+ * server's form, which its hook opened. */
+export function isHookQuestion(ask: FactoryAsk): boolean {
+  return ask.kind === 'question' && ask.source === 'hook' && ask.harness === 'claude_code';
+}
+
 export function isWorkItemCard(ask: FactoryAsk): boolean {
   return Boolean(ask.handoff) || isAgentQuestion(ask) || isPageQuestion(ask) || isEngineAsk(ask) || isAntonAsk(ask)
     || Boolean(agentProposal(ask));
@@ -536,6 +560,38 @@ export type { LaunchAnswer } from '../../../../shared/factory-launch';
 export type HandoffDecision = { decision: 'not_now' | 'sign_off' | 'rerun' | 'start' | 'approve_review_edits'; opened_seq: number }
   | { decision: 'send_back'; opened_seq: number; note: string };
 
+/** The answer to a Claude Code agent's own plan (isHookPlan): Approve plan
+    (`plan_accepted`), or Keep planning (`send_back`). Mirrors PlanAnswer in
+    cowork-server's cowork/factory/ask_answers.py. */
+export interface PlanAnswer {
+  decision: 'plan_accepted' | 'send_back';
+  /** The input the user added: some words, at most PLAN_NOTE_MAX_CHARS code
+      points, with no NUL. Keep planning hands it to the agent with the deny.
+      After Approve plan's receipt, desktop main types it into the agent's
+      Terminal as the user's own words, since the hook's allow carries none. */
+  note?: string;
+}
+
+/** Why Cowork didn't type the input added to Approve plan. `refused` and
+    `failed` are desktop main's answer to the type, which typed and queued
+    nothing (SendTypeOutcome). `returned` is input the tab's queue gave back
+    unsent, with the queue's SendReturnCause. `answer_refused` is an Approve
+    plan the sidecar refused because the agent no longer waits on the card
+    (AnswerRefusal), and `answer_failed` one that failed in any other way, so
+    Cowork typed nothing, though the sidecar may have taken the approval. */
+export type UntypedNoteOutcome =
+  | Extract<SendTypeOutcome, { kind: 'refused' | 'failed' }>
+  | { readonly kind: 'returned'; readonly cause: SendReturnCause }
+  | { readonly kind: 'answer_refused'; readonly refusal: AnswerRefusal }
+  | { readonly kind: 'answer_failed' };
+
+/** The input added to Approve plan that never reached the agent's
+    Terminal: the words, and why. */
+export interface UntypedNote {
+  note: string;
+  outcome: UntypedNoteOutcome;
+}
+
 /** An Anton ask's More time: the sidecar moves the ask's deadline, and
     Anton's own, by five minutes. It goes through the views' answer function,
     so every copy of the card shares its outcome, but it answers nothing and
@@ -559,7 +615,7 @@ export interface ChangeAnswer {
 
 /** What the Factory's answer route takes. */
 export type FactoryAnswerBody = { decision: 'allow_once' | 'deny' | 'allow_rule'; rule: string | null }
-  | { answers: QuestionReply[] } | LaunchAnswer | HandoffDecision
+  | { answers: QuestionReply[] } | LaunchAnswer | HandoffDecision | PlanAnswer
   | { decision: 'keep' | 'revert'; external_version_id: string }
   | { retry: true }
   | { items: { index: number; decision: 'save' | 'drop'; text?: string; rule_kind?: RuleKind }[] }

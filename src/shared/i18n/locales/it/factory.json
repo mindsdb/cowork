@@ -211,7 +211,14 @@
       "pr_not_yours": "Questa PR è di qualcun altro: usa Revisione PR."
     },
     "editInSkills": "Modifica in Competenze",
-    "forThisProject": "per questo progetto"
+    "forThisProject": "per questo progetto",
+    "coordinator": {
+      "starts": "Avvia fa partire anche il coordinatore di {project}.",
+      "resumes": "Avvia riprende anche il coordinatore di {project}.",
+      "missed": "Il coordinatore di {project} non si è avviato.",
+      "openPage": "Apri la sua pagina per avviarlo.",
+      "changed": "Il coordinatore di {project} è cambiato. Controlla la riga sotto Avvia e fai di nuovo clic su Avvia."
+    }
   },
   "trySample": {
     "title": "Provalo su un esempio",
@@ -284,7 +291,8 @@
       "details": "Dettagli",
       "startOff": "Avvia è disattivato",
       "error": "Errore",
-      "retry": "Riprova"
+      "retry": "Riprova",
+      "answer": "Rispondi"
     },
     "details": {
       "handoff": "Passaggio di consegne",
@@ -410,6 +418,51 @@
       "moreTimeFailed": "Cowork non ha potuto aggiungere altro tempo.",
       "expiredQuestion": "Scaduta alle {time} · Anton è stato informato che non è arrivata alcuna risposta",
       "expiredApproval": "Scaduta alle {time} · Anton ha proseguito senza la modifica"
+    },
+    "questionCount": "{count, plural, one {# domanda} other {# domande}}",
+    "plan": {
+      "keepPlanning": "Continua a pianificare",
+      "approveFix": "Approva piano di correzione",
+      "fixQuestion": "Approvare il piano di correzione di {agent}?",
+      "questionNoAgent": "Approvare il piano?",
+      "ready": "Il piano di {agent} è pronto",
+      "fixReady": "Il piano di correzione di {agent} è pronto",
+      "readyNoAgent": "Un piano è pronto",
+      "effort": "Impegno per la build: {effort}",
+      "input": "Aggiungi il tuo commento (facoltativo)",
+      "keys": "Tab passa da un pulsante all’altro · Esc lo chiude senza rispondere",
+      "openPlan": "Apri il piano",
+      "waiting": "In attesa da {time}",
+      "noteNotTyped": "{agent} ha il tuo via libera sul piano, ma Cowork non ha digitato il tuo commento nel suo terminale.",
+      "yourInput": "Il tuo commento",
+      "withInput": "Con il tuo commento",
+      "untyped": {
+        "refused": {
+          "command": "Cowork non digita una riga che inizia con / o !. Digita tu il commento nel terminale di {agent}.",
+          "empty": "Cowork non ha trovato parole da digitare. Per aggiungere un commento, digitalo nel terminale di {agent}.",
+          "too_long": "Il tuo commento è troppo lungo perché Cowork lo digiti. Digitalo tu nel terminale di {agent}.",
+          "no_agent": "{agent} non è in esecuzione in una scheda di Cowork. Digita il commento nel suo terminale quando torna in esecuzione.",
+          "dialog_open": "Nel terminale di {agent} era aperta una finestra di dialogo. Rispondi lì, poi digita tu il commento.",
+          "not_queued": "Il tuo commento è uscito dalla coda di {agent} prima che Cowork lo digitasse. Digitalo tu nel suo terminale."
+        },
+        "failed": {
+          "not_main_frame": "Cowork digita solo dalla propria finestra. Digita tu il commento nel terminale di {agent}.",
+          "unavailable": "Cowork non è riuscito a raggiungere il terminale di {agent}. Digita tu il commento lì.",
+          "not_delivered": "{agent} è stato fermato mentre Cowork scriveva, quindi parte del tuo commento potrebbe essere nel suo input. Nel suo terminale premi Ctrl+U finché l’input è vuoto, poi digita tu il commento."
+        },
+        "returned": {
+          "removed_by_user": "Hai tolto il tuo commento dalla coda di {agent}. Per inviarlo, digitalo tu nel suo terminale.",
+          "restarted": "Cowork si è riavviato prima di digitare il tuo commento. Digitalo tu nel terminale di {agent}.",
+          "switched_accounts": "Cowork ha cambiato account prima di digitare il tuo commento. Digitalo tu nel terminale di {agent}.",
+          "agent_ended": "{agent} è terminato prima che Cowork digitasse il tuo commento. Se lo riprendi, digita tu il commento nel suo terminale.",
+          "not_delivered": "{agent} è stato fermato mentre Cowork scriveva, quindi parte del tuo commento potrebbe essere nel suo input. Nel suo terminale premi Ctrl+U finché l’input è vuoto, poi digita tu il commento."
+        },
+        "answerRefused": {
+          "moved_on": "Il piano di {agent} ha ricevuto prima una risposta nel suo terminale, quindi Cowork non ha digitato il tuo commento. Digitalo tu lì.",
+          "hold_lost": "Il piano di {agent} ora attende nel suo terminale, quindi Cowork non ha digitato il tuo commento. Rispondi al piano lì, poi digita tu il commento."
+        },
+        "answerFailed": "Cowork non è riuscito a confermare che {agent} abbia il tuo via libera sul piano, quindi non ha digitato il tuo commento. Quando {agent} ha il tuo via libera, digita tu il commento nel suo terminale."
+      }
     }
   },
   "reader": {
@@ -1447,6 +1500,7 @@
       "not_now": "Non ora",
       "sign_off": "Approvato",
       "send_back": "Rimandato indietro",
+      "plan_accepted": "Piano approvato",
       "rerun": "Eseguito di nuovo",
       "approve_review_edits": "Modifiche approvate",
       "keep": "Mantenuto",

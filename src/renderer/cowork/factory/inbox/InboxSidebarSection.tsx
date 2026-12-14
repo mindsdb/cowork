@@ -15,7 +15,7 @@ import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
 import Ico from '../../components/Icons';
 import { StatusDot } from '../../components/collection';
-import { askCardHeading } from '../asks/askHeading';
+import { askAgentRow, askCardHeading } from '../asks/askHeading';
 import { Icon } from '../../components/ui/Icon';
 import Menu from '../../components/ui/Menu';
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
@@ -43,14 +43,19 @@ const GROUP_KEYS: Record<SideBarGroup, string> = {
 };
 
 /* The line under a Needs you row's title: the first heading of its oldest
-   ask's card (askCardHeading), else the Agents list's line for the prompt
-   its longest-waiting agent at one answers in its terminal (InboxEntry.prompt).
-   A row whose agents wait only on asks that count toward other work items,
-   or on a dialog Cowork can't name, gets none here, and Row says "Waiting in
-   its terminal". A row in any other group has neither, so it gets none either. */
+   ask's card (askCardHeading), read with the asking agent's row at its step
+   on this work item, so Review's fix plan reads as one, else the Agents
+   list's line for the prompt its longest-waiting agent at one answers in its
+   terminal (InboxEntry.prompt). A row whose agents wait only on asks that
+   count toward other work items, or on a dialog Cowork can't name, gets none
+   here, and Row says "Waiting in its terminal". A row in any other group has
+   neither, so it gets none either. */
 function waitLine(entry: InboxEntry, now: number, locale: string, factory: Translate, agents: Translate, inbox: Translate): ReactNode {
   const ask = entry.asks.at(0);
-  if (ask) return askCardHeading(ask, entry.agents.find(a => a.session_id === ask.session_id), factory);
+  if (ask) {
+    const agent = entry.agents.find(a => a.session_id === ask.session_id);
+    return askCardHeading(ask, agent && askAgentRow(agent, entry), factory);
+  }
   return entry.prompt ? stateLine(agents, inbox, entry.prompt, now, locale) : null;
 }
 

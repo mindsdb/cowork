@@ -4,7 +4,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EndAgentResult, EngineAgentInfo, HostedAgentInfo, ResumeResult, StartAgainRow, TerminalChunk } from '../../../../shared/factory-launch';
-import type { QueuedText, SendQueueSnapshot } from '../../../../shared/factory-send-queue';
+import type { QueuedText, ReturnedText, SendQueueActionOutcome, SendQueueSnapshot } from '../../../../shared/factory-send-queue';
 import type { WorktreeAuthority, WorktreeCall } from '../../../../shared/factory-worktree';
 
 vi.mock('../../api', () => ({ authFetch: vi.fn(), BASE: 'http://localhost/api/v1' }));
@@ -204,6 +204,31 @@ describe('an agent in the workspace', () => {
     expect(screen.getByTestId('terminal')).toHaveTextContent(AGENT.sessionId);
   });
 
+  it.each([
+    ['fix_plan', 'Plan Review’s fix plan is ready', 'Approve fix plan'],
+    ['verify', 'Plan Review’s plan is ready', 'Approve plan'],
+  ])("shows Review's own plan as its row above Terminal, named by the step Review is at (%s)", async (step, name, approve) => {
+    const plan = ask('plan', { kind: 'plan_review', source: 'hook', harness: 'claude_code', opened_seq: 8, session_id: AGENT.sessionId,
+      work_item_id: AGENT.workItemId, summary: 'ExitPlanMode', handoff: null, plan: '## Handle the empty header', storeEpoch: 1 });
+    const inbox = { ...inboxWith(snapshot({ work_items: [{ ...item, flow_step: 'review', agent_step: step }],
+      sessions: [{ ...agentRow, flow_agent: 'review' }] })), asks: [plan] };
+    render(<FactoryAgentTab {...props} inbox={inbox} receipt={{ ...AGENT, flowAgent: 'review' }} section="terminal" />);
+    const row = await screen.findByRole('group', { name });
+    expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual([approve + 'Ctrl↵', 'Details']);
+    expect(screen.queryByRole('button', { name: 'Keep planning' })).toBeNull();
+  });
+
+  it("reads an older Review's own plan as a plan while the work item's Fix plan step is a newer Review's", async () => {
+    const plan = ask('plan', { kind: 'plan_review', source: 'hook', harness: 'claude_code', opened_seq: 8, session_id: AGENT.sessionId,
+      work_item_id: AGENT.workItemId, summary: 'ExitPlanMode', handoff: null, plan: '## Handle the empty header', storeEpoch: 1 });
+    const newer = agent('newer-review', item.id, { flow_agent: 'review' });
+    const inbox = { ...inboxWith(snapshot({ work_items: [{ ...item, flow_step: 'review', agent_step: 'fix_plan',
+      session_ids: [AGENT.sessionId, 'newer-review'] }], sessions: [{ ...agentRow, flow_agent: 'review' }, newer] })), asks: [plan] };
+    render(<FactoryAgentTab {...props} inbox={inbox} receipt={{ ...AGENT, flowAgent: 'review' }} section="terminal" />);
+    const row = await screen.findByRole('group', { name: 'Plan Review’s plan is ready' });
+    expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual(['Approve planCtrl↵', 'Details']);
+  });
+
   it("shows the questions on its own pages above Terminal and opens the finding at the item", async () => {
     const question = ask('page-question', { kind: 'question', opened_seq: 7, session_id: AGENT.sessionId, work_item_id: AGENT.workItemId,
       answerable_in: ['inbox'], summary: 'Ship both together?', questions: [{ text: 'Ship both together?', options: [], multi_select: false, is_other: true }],
@@ -253,6 +278,33 @@ describe('an agent in the workspace', () => {
     expect(list).not.toHaveClass('shrink-0');
     expect(within(list).getAllByRole('listitem').map(row => row.dataset.queuedId)).toEqual([older, newer]);
     expect(screen.queryByText('not this one')).toBeNull();
+  });
+
+  it('shows an approved plan’s input that came back unsent after a restart at the foot of its Terminal, until Dismiss takes it', async () => {
+    const back: ReturnedText = {
+      id: 'rec_' + 'f'.repeat(32), sessionId: AGENT.sessionId, agentName: 'Build', box: 'chat_view', text: 'Run the migration first.',
+      cause: 'restarted', returnedAt: '2026-12-09T10:00:00Z',
+    };
+    const queue: SendQueueSnapshot = { queues: [], returned: [
+      back,
+      { ...back, id: 'rec_' + 'e'.repeat(32), sessionId: OTHER.sessionId, text: 'Another agent’s input.' },
+      { ...back, id: 'rec_' + 'd'.repeat(32), box: 'dock', text: 'The panel’s words.' },
+    ] };
+    const act = vi.fn(async (): Promise<SendQueueActionOutcome> => ({ kind: 'taken' }));
+    const store = createSendQueueStore({ type: vi.fn(), act, snapshot: vi.fn(async () => queue), onChanged: () => () => {} });
+    render(<SendQueueStoreProvider value={store}>
+      <FactoryAgentTab {...props} receipt={AGENT} section="terminal" />
+    </SendQueueStoreProvider>);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Build has your go on the plan, but Cowork didn’t type your input into its Terminal. '
+      + 'Cowork restarted before it typed your input. Type it in Build’s Terminal yourself.');
+    expect(screen.getByRole('tabpanel')).toContainElement(alert);
+    expect(screen.getAllByRole('textbox', { name: 'Your input' }).map(box => (box as HTMLTextAreaElement).value))
+      .toEqual(['Run the migration first.']);
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(act).toHaveBeenCalledExactlyOnceWith({ action: 'take_returned', id: back.id });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('textbox', { name: 'Your input' })).toBeNull();
   });
 
   it('shows what became of the messages Chat typed into its tab at the foot of its Terminal, before its queue', async () => {

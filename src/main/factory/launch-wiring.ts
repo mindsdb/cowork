@@ -35,6 +35,7 @@ import type { BranchCheckAnswer } from '../../shared/factory-branch';
 import {
   CODEX_CHECKOUTS_MAX, hostedAgentsRun, isCheckoutPath, START_AGAIN_INTENTS, type CodexCheckout, type EndAgentResult, type ExtraFolderUnavailable,
   type LaunchOptions, type LaunchResult, type QuitAskAgent, type QuitAskAgents, type RestoreCard, type ResumeResult, type StartAgainRow,
+  type StoppedLaunch,
 } from '../../shared/factory-launch';
 import type { TrayRetryOutcome, TraySendOutcome } from '../../shared/factory-tray';
 import {
@@ -588,6 +589,11 @@ function isStartAgainRow(value: unknown): value is StartAgainRow {
   return record(value) && positive(value.launchSeq) && isOneOf(START_AGAIN_INTENTS, value.intent);
 }
 
+/* The window's StoppedLaunch: a launch seq and a hosted harness. */
+function isStoppedLaunch(value: unknown): value is StoppedLaunch {
+  return record(value) && positive(value.launchSeq) && isOneOf(HOSTED_HARNESSES, value.harness);
+}
+
 /* An optional private config directory as the sidecar's HostedTabSpawned takes it:
    absent, or one sidecarTakesConfigDir() passes. */
 function isConfigDir(value: unknown): boolean {
@@ -1093,6 +1099,23 @@ export function registerFactoryLaunchHandlers(
     const window = mainWindow()!;
     const origin = documents.get(window);
     const result = await launcher.startAgain(sessionId, row && { launchSeq: row.launchSeq, intent: row.intent });
+    return trusted(event) && documents.get(window) === origin ? result : notMain;
+  });
+  /* `launch` is the agent's newest launch and its harness, which the window
+     reads off the agent row (StoppedLaunch). Unlike Resume, this checks no
+     exit of this run: the Start box sends it for the project's coordinator
+     that its read found Stopped, and desktop main holds no flow agent for a
+     session without a tab. The launcher answers running while this run's tab
+     of the agent runs, and the sidecar refuses a launch that doesn't take a
+     resume, as one the user ended. */
+  ipcMain.handle(IPC.FACTORY_RESUME_STOPPED, async (event, sessionId: unknown, launch: unknown): Promise<ResumeResult> => {
+    const notMain: ResumeResult = { ok: false, reason: 'not_main_frame' };
+    if (!trusted(event)) return notMain;
+    if (typeof sessionId !== 'string' || !SESSION_ID_PATTERN.test(sessionId)) return { ok: false, reason: 'not_found' };
+    if (!isStoppedLaunch(launch)) return { ok: false, reason: 'not_found' };
+    const window = mainWindow()!;
+    const origin = documents.get(window);
+    const result = await launcher.resumeStopped(sessionId, { launchSeq: launch.launchSeq, harness: launch.harness });
     return trusted(event) && documents.get(window) === origin ? result : notMain;
   });
   ipcMain.handle(IPC.FACTORY_RESTORE_CARD, (event): RestoreCard | null => {

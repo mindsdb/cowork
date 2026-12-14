@@ -4522,6 +4522,12 @@ function AppCore() {
     if (sidebarPopout) setNavPopoutOpen(false);
     if (coordinatorProjectId) workspacePanes.open({ kind: 'coordinator', projectId: coordinatorProjectId });
   };
+  /* The Start box's line that says a coordinator didn't start opens that
+     project's coordinator page. */
+  const openFactoryCoordinatorFor = (projectId) => {
+    if (sidebarPopout) setNavPopoutOpen(false);
+    if (canRunProjectId(projectId)) workspacePanes.open({ kind: 'coordinator', projectId });
+  };
   /* Factory's Project settings sends its Connections and Skills buttons to
      Cowork's own Connect Apps and Data and Skills pages, closing Settings on
      the way as openFactoryProject does. A skill's read-only view names the
@@ -7963,6 +7969,7 @@ function AppCore() {
   };
   const startProps = (projectId, sourceView, pageUpdate = null, focusRequest = null) => ({
     embedded: true, projects: runnableProjects, storeKey: codeSkillScopeKey, onOpenSkills: openFactorySkills, focusRequest,
+    onOpenCoordinator: openFactoryCoordinatorFor,
     initialProjectId: projectId ?? findDefaultProject(runnableProjects)?.id ?? null,
     models: factoryModels, modelMeta: factoryModelMeta, onStarted: (id, agent) => workspaceItems.started(sourceView, id, agent), pageUpdate,
   });

@@ -20,6 +20,7 @@ import { useFactoryMemorySample } from '../useFactoryMemorySample';
 import { StartPicks, supportedStartPick, type StartCatalog } from './StartPicks';
 import { MindsHubCostRecordsPending, StartRequestError, StartSignInRequired } from './startRequest';
 import type { SpawnChecks } from './spawnChecks';
+import '../parts/parts.css';
 import './start-box.css';
 
 export type RepositoryCheck = 'ready' | 'remote' | 'loading' | 'failed';

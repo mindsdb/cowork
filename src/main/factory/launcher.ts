@@ -21,7 +21,8 @@ import { makesBranch, type BranchCheckAnswer, type BranchTarget } from '../../sh
 import { codexRecommendation, effectiveClaudeMode, type PermissionAgent } from '../../shared/factory-permission';
 import type {
   CodexCheckout, EndAgentResult, ExtraFolderUnavailable, HeldBranch, HeldSetup, HostedAgentInfo, LaunchOptions, LaunchRefusal, LaunchResult,
-  MindsHubNotice, ResumeFailure, ResumeResult, SetupAction, StartAgainIntent, StartAgainRow, TerminalChunk, TerminalPage, TerminalSize,
+  MindsHubNotice, ResumeFailure, ResumeResult, SetupAction, StartAgainIntent, StartAgainRow, StoppedLaunch, TerminalChunk, TerminalPage,
+  TerminalSize,
 } from '../../shared/factory-launch';
 import type { LaunchCheck, LaunchCheckContext } from '../../shared/factory-launch-checks';
 import {
@@ -518,6 +519,13 @@ export interface FactoryLauncher {
      that row needs (StartAgainRow), and the sidecar refuses that intent on a
      launch that doesn't take it. */
   startAgain(sessionId: string, row?: StartAgainRow): Promise<ResumeResult>;
+  /* Resumes an agent on its own conversation, in its newest launch
+     (StoppedLaunch), whether or not this run holds a tab of it. A tab of this
+     run that names another launch or harness answers not_found, and one that
+     still runs answers running. It doesn't check that the agent is Stopped or
+     is a coordinator, which the window read: the sidecar's resume intent
+     decides the rest, and refuses a launch that doesn't take a resume. */
+  resumeStopped(sessionId: string, launch: StoppedLaunch): Promise<ResumeResult>;
   /* The current scope's relaunches that one of the Project's extra folders
      stopped, newest per agent. Each stays until the agent starts again,
      ends, or the window dismisses it, so a window that opens after a
@@ -3174,6 +3182,19 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         if (tab.host && tab.exit === null) await ended(tab, null, 'kept');
       }
       return relaunch(sessionId, { intent: tab.afterTrust ?? 'start_again', harness: 'codex_tab', announce: true, seq: tab.launchSeq });
+    },
+    /* relaunch() holds the guards: a quit, a stop or another store answers
+       unavailable, and a tab that runs or a start under way answers running.
+       A relaunch that failed after the sidecar answered closed a newer
+       launch than this run's tab ran (newestSeq), which the agent row then
+       names, so the tab and the window agree when both lead to that one. */
+    async resumeStopped(sessionId, launch) {
+      const tab = currentTab(sessionId);
+      if (tab && ((tab.info.harness ?? 'claude_code') !== launch.harness
+        || newestSeq(sessionId, tab.launchSeq) !== newestSeq(sessionId, launch.launchSeq))) {
+        return { ok: false, reason: 'not_found' };
+      }
+      return relaunch(sessionId, { intent: 'resume', harness: launch.harness, announce: true, seq: launch.launchSeq });
     },
     extraFoldersUnavailable() {
       const scope = deps.currentScope();

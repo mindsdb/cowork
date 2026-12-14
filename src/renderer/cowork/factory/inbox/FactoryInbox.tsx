@@ -4,7 +4,7 @@
  * view holds one work item id, never a stack of copies. A work item's page
  * shows its first agent's proposal, its agents' questions, Claude Code's
  * prompts and the agents' requests to end. The list shows the coordinator's
- * questions and requests to end, which belong to no work item.
+ * questions, plans and requests to end, which belong to no work item.
  */
 import { useRef } from 'react';
 import type { OpenLibraryTab } from '../library/LibraryPage';
@@ -14,11 +14,12 @@ import { ANSWER_SOURCE_INBOX } from '../../../../shared/factory-contract';
 import type { FactoryAgentInfo } from '../../../../shared/factory-launch';
 import { useTranslation } from '../../../lib/i18n';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
+import { askAgentRow } from '../asks/askHeading';
 import { WorkItemChangeReceipts } from '../asks/CoordinatorChangeCard';
 import { MemoryChangeCard } from '../asks/MemoryChangeCard';
 import { RuleCard } from '../asks/RuleCard';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
-import { askProjectionKey, isAgentQuestion, isPageQuestion, type FactoryAsk } from '../asks/types';
+import { askProjectionKey, isAgentQuestion, isHookPlan, isHookQuestion, isPageQuestion, type FactoryAsk } from '../asks/types';
 import type { StartCatalog } from '../start/StartPicks';
 import { useLaunchOutcome } from '../start/HostedStartComposer';
 import type { AnswerAsk } from '../start/ProposalStart';
@@ -65,9 +66,9 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
     if (agent.workItemId) onStarted?.(agent.workItemId, agent);
   });
   if (inbox.view.kind === 'list') {
-    // Only the coordinator can open an agent question or a request to end
-    // without a work item. A question on a page with no work item lists here
-    // too, under its project.
+    // Only the coordinator can open an agent question, its own Claude Code
+    // question or plan, or a request to end without a work item. A question
+    // on a page with no work item lists here too, under its project.
     const byProject = new Map<string, FactoryAsk[]>();
     const tab = inbox.view.tab;
     const visible = inbox.entries.filter(entry => inWorkItemsTab(entry, tab) && matchesChips(entry, inbox.chips, now));
@@ -76,8 +77,8 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
     const lifecycleAsks = (load.snapshot?.open_asks ?? []).filter(isActionableCoordinatorAsk);
     for (const ask of lifecycleAsks) byProject.set(ask.project_id, []);
     for (const ask of asks) {
-      if (ask.work_item_id !== null
-        || !(isPageQuestion(ask) || (ask.session_id && (isAgentQuestion(ask) || ask.kind === 'session_close')))) continue;
+      if (ask.work_item_id !== null || !(isPageQuestion(ask) || (ask.session_id
+        && (isAgentQuestion(ask) || isHookQuestion(ask) || isHookPlan(ask) || ask.kind === 'session_close')))) continue;
       const group = byProject.get(ask.project_id);
       if (group) group.push(ask);
       else byProject.set(ask.project_id, [ask]);
@@ -128,7 +129,12 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
      counts it, and its card names the agent by its kind, from its row. */
   const closeRequests = asks.filter(ask => ask.kind === 'session_close'
     && askWorkItemId(ask, ask.session_id ? agents.get(ask.session_id) : undefined) === id);
-  const agentRow = (sessionId: string) => agents.get(sessionId);
+  /* An agent's row, with the step it is at on this work item, so Review's
+     plan at its Fix plan step reads as a fix plan. */
+  const agentRow = (sessionId: string) => {
+    const agent = agents.get(sessionId);
+    return agent && askAgentRow(agent, entry);
+  };
   return <>
     {target?.kind === 'work-item' && target.changeLine && <p role="status" className="px-8 text-sm text-ink">{target.changeLine}</p>}
     <WorkItemPage key={id} entry={entry} load={load} projectName={projectName} modelMeta={modelMeta}
