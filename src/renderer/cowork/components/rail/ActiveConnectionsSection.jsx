@@ -2,9 +2,11 @@
 // off for this chat only. It edits the same per-chat mute list as the
 // composer's switches, so both always show the same state. An MCP connection
 // also shows how many tools it sends with each message, about how many tokens
-// their definitions take, and the tools themselves.
+// their definitions take, and opens a popup with the tools themselves.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { Button } from '../ui';
+import { Modal, ModalBody, ModalFooter, ModalHeader } from '../ui/Modal';
 import { useTranslation } from '../../../lib/i18n';
 import { fetchConnectionToolContext } from '../../api';
 import { connectionMuteKey } from '../../lib/connectionMutes';
@@ -98,61 +100,55 @@ function useToolContext(disabledConnections, enabled) {
   return state;
 }
 
-/** One tool as sent: its registered name, opening to its description. */
-function ToolItem({ tool }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <li className="flex flex-col">
-      <button
-        type="button"
-        className="self-start m-0 p-0 border-0 bg-transparent text-left text-xs font-mono text-ink-2 break-all cursor-pointer hover:underline"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-      >
-        {tool.name}
-      </button>
-      {open && <span className="text-xs text-ink-3 whitespace-pre-wrap break-words">{tool.description}</span>}
-    </li>
-  );
-}
-
 /**
- * One MCP connection's tool count and size, opening to a short scrolling list
- * of its tools as sent and, with `onManageTools`, a link to switch them.
+ * One MCP connection's tool count and size. Clicking it opens a popup with
+ * each tool as sent (name and description) and, with `onManageTools`, a
+ * Manage tools button that closes the popup and opens the connection's settings.
  */
-function ToolContextLine({ name, row, loading, onManageTools }) {
+function ToolContextLine({ connection, name, row, loading, onManageTools }) {
   const { t } = useTranslation('shell');
   const [open, setOpen] = useState(false);
+  const titleId = useId();
   if (!row) {
     return loading ? <span className="text-xs text-ink-4">{t('rail.context.toolsLoading')}</span> : null;
   }
   if (row.error) return <span className="text-xs text-ink-4">{t('rail.context.toolsUnavailable')}</span>;
+  const summary = t('rail.context.toolsSummary', { count: row.tools.length, tokens: row.est_tokens });
+  const close = () => setOpen(false);
+  const manage = () => {
+    setOpen(false);
+    onManageTools(connection);
+  };
   return (
-    <span className="flex flex-col gap-1">
+    <>
       <button
         type="button"
         className="self-start m-0 p-0 border-0 bg-transparent text-left text-xs text-ink-3 [font-family:inherit] cursor-pointer underline-offset-2 hover:underline"
-        aria-expanded={open}
-        aria-label={open ? t('rail.context.hideTools', { name }) : t('rail.context.showTools', { name })}
-        onClick={() => setOpen((v) => !v)}
+        aria-haspopup="dialog"
+        aria-label={t('rail.context.showTools', { name })}
+        onClick={() => setOpen(true)}
       >
-        {t('rail.context.toolsSummary', { count: row.tools.length, tokens: row.est_tokens })}
+        {summary}
       </button>
-      {open && (
-        <ul className="m-0 p-0 list-none flex flex-col gap-1 max-h-40 overflow-y-auto">
-          {row.tools.map((tool) => <ToolItem key={tool.name} tool={tool} />)}
-        </ul>
-      )}
-      {open && typeof onManageTools === 'function' && (
-        <button
-          type="button"
-          className="self-start m-0 p-0 border-0 bg-transparent text-left text-xs text-accent [font-family:inherit] cursor-pointer hover:underline"
-          onClick={() => onManageTools()}
-        >
-          {t('rail.context.manageTools')}
-        </button>
-      )}
-    </span>
+      <Modal open={open} onClose={close} size="md" labelledBy={titleId}>
+        <ModalHeader id={titleId} title={name} subtitle={summary} onClose={close} />
+        <ModalBody>
+          <ul className="m-0 p-0 list-none flex flex-col gap-3">
+            {row.tools.map((tool) => (
+              <li key={tool.name} className="flex flex-col gap-0.5">
+                <span className="text-sm font-mono text-ink break-all">{tool.name}</span>
+                <span className="text-sm text-ink-3 whitespace-pre-wrap break-words">{tool.description}</span>
+              </li>
+            ))}
+          </ul>
+        </ModalBody>
+        {typeof onManageTools === 'function' && (
+          <ModalFooter>
+            <Button variant="subtle" onClick={manage}>{t('rail.context.manageTools')}</Button>
+          </ModalFooter>
+        )}
+      </Modal>
+    </>
   );
 }
 
@@ -165,7 +161,7 @@ function ToolContextLine({ name, row, loading, onManageTools }) {
  * @param {{ engine: string, name: string }[]} [props.disabledConnections] The chat's turned-off connections.
  * @param {(connection: object, useInChat: boolean) => void} [props.onToggleConnection]
  *   Turns a connection on (`true`) or off (`false`) for this chat.
- * @param {() => void} [props.onManageTools] Opens Connect Apps and Data, where tools are switched.
+ * @param {(connection: object) => void} [props.onManageTools] Opens a connection's settings, where its tools are switched.
  */
 export function ActiveConnectionsSection({ connections, disabledConnections = [], onToggleConnection, onManageTools }) {
   const { t } = useTranslation('shell');
@@ -193,7 +189,7 @@ export function ActiveConnectionsSection({ connections, disabledConnections = []
               <span className={`text-sm font-medium truncate${muted ? ' text-ink-3' : ''}`}>{name}</span>
               <span className="text-xs text-ink-3 truncate">{connectionKind(connection, t)}</span>
               {!muted && !revoked && isMcpConnection(connection) && (
-                <ToolContextLine name={name} row={rows.get(key)} loading={context.loading} onManageTools={onManageTools} />
+                <ToolContextLine connection={connection} name={name} row={rows.get(key)} loading={context.loading} onManageTools={onManageTools} />
               )}
             </span>
             {revoked ? (

@@ -101,7 +101,6 @@
       "toolsUnavailable": "도구 목록을 가져올 수 없습니다",
       "reconnectNeeded": "다시 연결 필요",
       "showTools": "{name}에서 보내는 도구 표시",
-      "hideTools": "{name}에서 보내는 도구 숨기기",
       "manageTools": "도구 관리"
     },
     "progress": {

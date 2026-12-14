@@ -530,6 +530,9 @@ export default function CustomizeView({
   /** Called with the fresh connections array so App can update the sidebar badge + composer list. */
   onConnectionsSynced,
   agentLabel: agentLabelProp,
+  /** `{engine, name}` of a connection whose settings to open on arrival; `onConnectionOpened` is called once tried. */
+  openConnection,
+  onConnectionOpened,
 }) {
   const { t } = useTranslation('library');
   const agentLabel = agentLabelProp ?? t('connections.theAgent');
@@ -772,6 +775,17 @@ export default function CustomizeView({
     if (isCustomConnectionRow(connection)) return undefined;
     return isDatasourceRow(connection) ? setSelectedDatasource : setSelectedConn;
   };
+
+  // Runs once per request, against the list as it is on arrival: a later list
+  // refresh must not reopen a panel the person has closed.
+  useEffect(() => {
+    if (!openConnection) return;
+    const match = [...(list || []), ...datasources]
+      .find((c) => c.engine === openConnection.engine && c.name === openConnection.name);
+    const open = match ? modifyHandler(match) : undefined;
+    if (open) open(match);
+    onConnectionOpened?.();
+  }, [openConnection]);
 
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();

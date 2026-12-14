@@ -101,7 +101,6 @@
       "toolsUnavailable": "无法列出工具",
       "reconnectNeeded": "需要重新连接",
       "showTools": "显示 {name} 发送的工具",
-      "hideTools": "隐藏 {name} 发送的工具",
       "manageTools": "管理工具"
     },
     "progress": {

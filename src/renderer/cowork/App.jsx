@@ -2301,6 +2301,8 @@ function AppCore() {
   const [comingSoonOffer, setComingSoonOffer] = useState(null);
   const [comingSoonConnectorId, setComingSoonConnectorId] = useState(null);
   const [customConnectors, setCustomConnectors] = useState([]);
+  // The connection whose settings Connect Apps and Data opens next; cleared once it has.
+  const [connectionToOpen, setConnectionToOpen] = useState(null);
   const composerConnectors = useMemo(
     () => composerConnectorList(connectors, datasourceConnectors, customConnectors),
     [connectors, datasourceConnectors, customConnectors],
@@ -4040,6 +4042,11 @@ function AppCore() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /** Opens Connect Apps and Data with one connection's settings open (the side panel's Manage tools). */
+  const openConnectionSettings = (connection) => {
+    setConnectionToOpen({ engine: connection.engine, name: connection.name });
+    navigate('customize');
+  };
   const navigate = (key) => {
     if (sidebarPopout) setNavPopoutOpen(false);
     // Compatibility for any stale internal entry point while the dedicated
@@ -7743,6 +7750,7 @@ function AppCore() {
             onStop={() => handleStopStream({ taskId: currentTask?.id })}
             onSubmitDataVaultForm={handleSubmitDataVaultForm}
             onNavigateToConnectors={() => navigate('customize')}
+            onManageConnectionTools={openConnectionSettings}
             onConnectCustomConnector={(connector) => { void handleConnectorPicked(connector); }}
             onDismissConnectForm={handleConnectFormDismiss}
             onCancelModify={handleCancelModify}
@@ -8001,6 +8009,8 @@ function AppCore() {
             onConnectNew={handleStartConnectChat}
             onReconnect={(spec, opts) => handleConnectorPicked(spec, opts)}
             agentLabel={agentLabel}
+            openConnection={connectionToOpen}
+            onConnectionOpened={() => setConnectionToOpen(null)}
           />
         )}
 

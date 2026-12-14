@@ -225,8 +225,11 @@ describe("the side panel's MCP tool sizes", () => {
     const summary = await within(panel()).findByRole('button', { name: 'Show the tools crm sends' });
     expect(summary).toHaveTextContent('2 tools on · about 1,234 tokens per message');
     await user.click(summary);
-    await user.click(within(panel()).getByRole('button', { name: 'hubspot__search' }));
-    expect(within(panel()).getByText('Find CRM records.')).toBeInTheDocument();
+    const dialog = await screen.findByRole('dialog', { name: 'crm' });
+    expect(within(dialog).getByText('hubspot__search')).toBeInTheDocument();
+    expect(within(dialog).getByText('Find CRM records.')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
     await user.click(within(panel()).getByRole('switch', { name: 'Disable Work mail for this chat' }));
     await waitFor(() => expect(toolContext.asked.at(-1)).toEqual({ disabled_connections: [{ engine: 'gmail', name: 'Work mail' }] }));
@@ -240,14 +243,19 @@ describe("the side panel's MCP tool sizes", () => {
       .toHaveTextContent('1 tool on · about 700 tokens per message'));
   });
 
-  it('open Connect Apps and Data from Manage tools', async () => {
+  it("open Connect Apps and Data on that connection's settings from Manage tools", async () => {
     serveTurns();
     const user = userEvent.setup();
     render(<App />);
     await openChat(user, 'Alpha task');
 
     await user.click(await within(panel()).findByRole('button', { name: 'Show the tools crm sends' }));
-    await user.click(within(panel()).getByRole('button', { name: 'Manage tools' }));
-    expect(await screen.findByRole('heading', { name: 'Connect Apps and Data' })).toBeInTheDocument();
+    await user.click(within(await screen.findByRole('dialog', { name: 'crm' })).getByRole('button', { name: 'Manage tools' }));
+    const settings = await screen.findByRole('dialog', { name: 'hubspot' });
+    expect(within(settings).getByText('crm')).toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'hubspot' })).not.toBeInTheDocument());
+    expect(screen.getByRole('heading', { name: 'Connect Apps and Data' })).toBeInTheDocument();
   });
 });

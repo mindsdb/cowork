@@ -189447,40 +189447,6 @@
       "text": "63d6b47116de"
     }
   },
-  "shell:rail.context.hideTools": {
-    "de": {
-      "from": "662e88a458af",
-      "text": "8fd8b1773af5"
-    },
-    "es": {
-      "from": "662e88a458af",
-      "text": "2e4be97547e7"
-    },
-    "fr": {
-      "from": "662e88a458af",
-      "text": "d6d0e6ec5101"
-    },
-    "it": {
-      "from": "662e88a458af",
-      "text": "99aff4218fef"
-    },
-    "ja": {
-      "from": "662e88a458af",
-      "text": "5ee56b295f4f"
-    },
-    "ko": {
-      "from": "662e88a458af",
-      "text": "c92883160357"
-    },
-    "pt-BR": {
-      "from": "662e88a458af",
-      "text": "c52a84cc92f7"
-    },
-    "zh-CN": {
-      "from": "662e88a458af",
-      "text": "dea1ab2ebd74"
-    }
-  },
   "shell:rail.context.instructions": {
     "de": {
       "from": "934652dce41d",

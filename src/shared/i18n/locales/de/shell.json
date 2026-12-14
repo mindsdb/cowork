@@ -101,7 +101,6 @@
       "toolsUnavailable": "Tools konnten nicht aufgelistet werden",
       "reconnectNeeded": "Erneute Verbindung erforderlich",
       "showTools": "Tools anzeigen, die {name} sendet",
-      "hideTools": "Tools ausblenden, die {name} sendet",
       "manageTools": "Tools verwalten"
     },
     "progress": {

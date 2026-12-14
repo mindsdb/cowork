@@ -101,7 +101,6 @@
       "toolsUnavailable": "Impossibile elencare gli strumenti",
       "reconnectNeeded": "Riconnessione necessaria",
       "showTools": "Mostra gli strumenti inviati da {name}",
-      "hideTools": "Nascondi gli strumenti inviati da {name}",
       "manageTools": "Gestisci strumenti"
     },
     "progress": {

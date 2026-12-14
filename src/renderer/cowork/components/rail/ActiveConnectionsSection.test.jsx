@@ -110,7 +110,7 @@ describe('ActiveConnectionsSection', () => {
 });
 
 describe("an MCP connection's tool context", () => {
-  it('shows the tools on and their size, and opens to each tool as sent', async () => {
+  it('shows the tools on and their size, and opens a popup with each tool as sent', async () => {
     api.fetchConnectionToolContext.mockResolvedValue([HUBSPOT_ROW]);
     const user = userEvent.setup();
     render(<ActiveConnectionsSection connections={[HUBSPOT, GMAIL]} onToggleConnection={() => {}} />);
@@ -120,27 +120,30 @@ describe("an MCP connection's tool context", () => {
     expect(screen.queryByText('hubspot__search')).not.toBeInTheDocument();
 
     await user.click(summary);
-    expect(screen.getByRole('button', { name: 'Hide the tools crm sends' })).toHaveAttribute('aria-expanded', 'true');
-    const search = screen.getByRole('button', { name: 'hubspot__search' });
-    expect(screen.getByRole('button', { name: 'hubspot__add' })).toBeInTheDocument();
-    expect(screen.queryByText('Find CRM records.')).not.toBeInTheDocument();
-
-    await user.click(search);
-    expect(search).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByText('Find CRM records.')).toBeInTheDocument();
-    expect(screen.queryByText('Add a contact.')).not.toBeInTheDocument();
+    const dialog = await screen.findByRole('dialog', { name: 'crm' });
+    expect(within(dialog).getByText('2 tools on · about 1,234 tokens per message')).toBeInTheDocument();
+    expect(within(dialog).getByText('hubspot__search')).toBeInTheDocument();
+    expect(within(dialog).getByText('Find CRM records.')).toBeInTheDocument();
+    expect(within(dialog).getByText('hubspot__add')).toBeInTheDocument();
+    expect(within(dialog).getByText('Add a contact.')).toBeInTheDocument();
     expect(api.fetchConnectionToolContext).toHaveBeenCalledWith([]);
+
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
-  it('offers Manage tools under the list, which goes to the chat handler', async () => {
+  it('offers Manage tools in the popup, which closes it and hands the connection to the chat handler', async () => {
     api.fetchConnectionToolContext.mockResolvedValue([HUBSPOT_ROW]);
     const onManageTools = vi.fn();
     const user = userEvent.setup();
     render(<ActiveConnectionsSection connections={[HUBSPOT]} onToggleConnection={() => {}} onManageTools={onManageTools} />);
 
     await user.click(await screen.findByRole('button', { name: 'Show the tools crm sends' }));
-    await user.click(screen.getByRole('button', { name: 'Manage tools' }));
+    const dialog = await screen.findByRole('dialog', { name: 'crm' });
+    await user.click(within(dialog).getByRole('button', { name: 'Manage tools' }));
     expect(onManageTools).toHaveBeenCalledTimes(1);
+    expect(onManageTools).toHaveBeenCalledWith(HUBSPOT);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
   it('offers no Manage tools without a handler', async () => {
@@ -149,8 +152,9 @@ describe("an MCP connection's tool context", () => {
     render(<ActiveConnectionsSection connections={[HUBSPOT]} onToggleConnection={() => {}} />);
 
     await user.click(await screen.findByRole('button', { name: 'Show the tools crm sends' }));
-    expect(screen.getByRole('button', { name: 'hubspot__search' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Manage tools' })).not.toBeInTheDocument();
+    const dialog = await screen.findByRole('dialog', { name: 'crm' });
+    expect(within(dialog).getByText('hubspot__search')).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Manage tools' })).not.toBeInTheDocument();
   });
 
   it('says it is listing until the answer comes', async () => {
