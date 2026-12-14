@@ -25,7 +25,7 @@ In Agents, choose **Resume** on a stopped agent to review its latest note, its w
 
 When you send notes to a page’s writer, the reader underlines the passages and opens a thread beside the first one. The writer’s reply appears there and in the tray’s Sent tab. Choose **Open the thread** to jump back to the passage. If the passage changes or disappears, look under **Text changed since** to open the version where you sent the notes. Resolving the thread also resolves the send in the tray.
 
-In the Factory Library, choose **Remind me later** on a page or press **Z** on its row. The reminder filter shows its return time and offers **Remind now**. A due page returns unread, including after a restart. Select rows with their checkboxes, Cmd-click, or Shift-click to mark them read, remind later, or move them to Trash together. One **Undo** reverses changes that still belong to that action. Pages keep any newer read marks, reminders, or moves to Trash. **Edit** on a page opens its Markdown in an editor that saves the file's exact text as a new version, keeps an unsaved draft on this computer, and merges a version saved in the meantime. [The editor, its drafts and its saves](FACTORY-DEV.md#factory-library)
+In the Factory Library, choose **Remind me later** on a page or press **Z** on its row. The reminder filter shows its return time and offers **Remind now**. A due page returns unread, including after a restart. Select rows with their checkboxes, Cmd-click, or Shift-click to mark them read, remind later, or archive them together. One **Undo** reverses changes that still belong to that action. Pages keep any newer read marks, reminders, or archives. **Edit** on a page opens its Markdown in an editor that saves the file's exact text as a new version, keeps an unsaved draft on this computer, and merges a version saved in the meantime. [The editor, its drafts and its saves](FACTORY-DEV.md#factory-library)
 
 On a Factory work item, click the title or press F2 to rename it. Enter saves and Esc cancels. Press P to change priority or D to change the due date. Click the description or its edit control to edit the Library note in place. Done saves and returns to reading. Versions opens its versions, including edits made outside Cowork.
 
@@ -481,9 +481,9 @@ In a trusted Factory Codex tab, Codex reads the session’s Cowork memory alongs
 
 ### Search in Factory
 
-Press **Cmd+K** from a Factory view to search your work items by title, short ID or full ID, agents by name or work item, Library pages by title, and messages by subject. A work item's short ID is the first 8 characters of its ID, and Details on the work item's page shows the full ID. Search matches an ID only when you enter all 8 or all 36 characters. Work items stay searchable after they close or leave the Inbox.
+Press **Cmd+K** from a Factory view to search your work items by title, short ID or full ID, agents by name or work item, Library pages by title or by their current text, and messages by subject. A work item's short ID is the first 8 characters of its ID, and Details on the work item's page shows the full ID. Search matches an ID only when you enter all 8 or all 36 characters. Work items stay searchable after they close or leave the Inbox.
 
-Select a result to open and focus its destination. Selecting an ended agent reveals its row in Agents. A message opens its sender’s agent page. Press **Esc** to return to where you opened search. In a list with a search field, press **/** to focus that field.
+Select a result to open and focus its destination. Selecting an ended agent reveals its row in Agents. A message opens its sender’s agent page. Press **Esc** to return to where you opened search. In a list with a search field, press **/** to focus that field. In the Library list, **/** opens Cmd+K search.
 
 ### Factory Inbox rows
 

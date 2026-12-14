@@ -212,7 +212,7 @@ const CONTROL_CHARACTER_NAMES: Readonly<Record<SpecialCharacterName, string>> = 
 };
 
 /* The failed saves no later attempt of the same text can land: the page is
-   gone or in the Trash, or the Library refused the text itself. Retry shows
+   gone or archived, or the Library refused the text itself. Retry shows
    for every other failure, which a later attempt can get past: the sidecar
    answers again, the disk frees up, the window gets its proof back, the
    Library updates, or the user trims the text. */

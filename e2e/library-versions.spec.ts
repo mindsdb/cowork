@@ -17,13 +17,14 @@ test('shows a project watcher stop and the file and writer notices in the reader
   await expect(page.locator('.library-reader')).toContainText('The clock drifts by 2 s an hour.');
   await page.goto('/?watcher=suspected&theme=dark');
   await page.getByRole('button', { name: 'Clock test', exact: true }).click();
-  await page.getByRole('button', { name: 'Versions' }).click();
-  await expect(page.getByText('Your editor · changed outside Cowork, possibly by start-12')).toBeVisible();
+  await page.getByRole('tab', { name: 'Activity' }).click();
+  await expect(page.getByRole('tabpanel', { name: 'Activity' })
+    .getByText('Your editor · changed outside Cowork, possibly by start-12')).toBeVisible();
 });
 
 /* happy-dom applies no style sheet, so whether the diff tints each edited
-   paragraph as its own change, and whether the diff hides the reader, need a
-   real browser. */
+   paragraph as its own change, and whether Activity and its diff take the
+   reader's place, need a real browser. */
 
 /* How many runs of tinted lines one side of the diff shows. */
 async function tintedRuns(rows: Locator): Promise<number> {
@@ -34,15 +35,19 @@ async function tintedRuns(rows: Locator): Promise<number> {
   return tinted.filter((on, index) => on && !tinted[index - 1]).length;
 }
 
-test('compares an older version with the head as one change per edited paragraph, in the reader’s place', async ({ page }) => {
+test('compares an older version with the head as one change per edited paragraph, in the reader’s place under Activity', async ({ page }) => {
   await page.goto('/?versions=1');
   const reader = page.locator('.library-reader');
   await expect(reader).toContainText('The clock drifts by 2 s an hour.');
-  await page.getByRole('button', { name: 'Versions' }).click();
-  const panel = page.getByRole('complementary', { name: 'Versions' });
+  const readerBox = await reader.boundingBox();
+  await page.getByRole('tab', { name: 'Activity' }).click();
+  const panel = page.getByRole('tabpanel', { name: 'Activity' });
   await expect(panel.getByRole('listitem')).toHaveCount(4);
-  const [readerBox, panelBox] = [await reader.boundingBox(), await panel.boundingBox()];
-  expect(panelBox!.x).toBeGreaterThanOrEqual(readerBox!.x + readerBox!.width);
+  /* Activity's list takes the reader's place, from the pills' line down. */
+  await expect(reader).toBeHidden();
+  const panelBox = await panel.boundingBox();
+  expect(panelBox!.x).toBe(readerBox!.x);
+  expect(panelBox!.y).toBe(readerBox!.y);
   await panel.getByRole('button', { name: /^Version 3/ }).click();
   await panel.getByRole('button', { name: 'Compare with yours' }).click();
 
@@ -67,6 +72,10 @@ test('compares an older version with the head as one change per edited paragraph
   }
   await expect(after.locator('.cm-changedText')).toHaveText([' by 2 s an hour', ' interval, which is 1024 s']);
 
+  /* Closing the diff shows the list again, with focus on Activity's view. */
   await page.getByRole('button', { name: 'Close the diff' }).click();
+  await expect(panel.getByRole('button', { name: /^Version 3/ })).toBeVisible();
+  await expect(panel).toBeFocused();
+  await page.getByRole('tab', { name: 'Page' }).click();
   await expect(reader).toBeVisible();
 });
