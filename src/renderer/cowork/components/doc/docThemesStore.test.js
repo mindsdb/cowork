@@ -1,0 +1,99 @@
+// The person's saved doc themes: read once, shared by every open doc pane, and
+// read again after a save or a delete.
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, renderHook, waitFor } from '@testing-library/react';
+
+vi.mock('./docApi');
+
+import * as api from './docApi';
+import {
+  getDocThemes, loadDocThemes, removeDocTheme, resetDocThemes, resetDocThemesForTests, saveDocTheme, useDocThemes,
+} from './docThemesStore';
+
+const THEME = { name: 'Night', font: 'inter', text: '#e6e6e6', background: '#101010', pageWidth: 760, tabs: 'left' };
+const NIGHT = { id: 'th_1', ...THEME };
+// A row as the server sends it (DocThemeResponse, camelCase).
+const ROW = { ...NIGHT, createdAt: '2026-12-14T10:00:00Z' };
+
+beforeEach(() => {
+  resetDocThemesForTests();
+  api.resetDocApi();
+});
+
+describe('saved doc themes', () => {
+  it('are read once and shared by every pane', async () => {
+    api.fetchDocThemes.mockResolvedValue([ROW]);
+    const first = renderHook(() => useDocThemes(true));
+    const second = renderHook(() => useDocThemes(true));
+    await waitFor(() => expect(first.result.current.status).toBe('ready'));
+    expect(second.result.current).toEqual({ status: 'ready', themes: [NIGHT] });
+    await act(() => loadDocThemes());
+    expect(api.fetchDocThemes).toHaveBeenCalledTimes(1);
+  });
+
+  it('are not read while no bar is open', () => {
+    renderHook(() => useDocThemes(false));
+    expect(api.fetchDocThemes).not.toHaveBeenCalled();
+  });
+
+  it('leave out a row that is not a valid theme', async () => {
+    api.fetchDocThemes.mockResolvedValue([ROW, { ...ROW, id: 'th_2', pageWidth: 5 }, { ...ROW, id: undefined }]);
+    await loadDocThemes();
+    expect(getDocThemes().themes).toEqual([NIGHT]);
+  });
+
+  it('are read again after a save and after a delete', async () => {
+    api.fetchDocThemes.mockResolvedValueOnce([]).mockResolvedValueOnce([ROW]).mockResolvedValueOnce([]);
+    api.createDocTheme.mockResolvedValue(ROW);
+    api.deleteDocTheme.mockResolvedValue(null);
+    await loadDocThemes();
+    await expect(saveDocTheme(THEME)).resolves.toEqual(NIGHT);
+    expect(api.createDocTheme).toHaveBeenCalledWith(THEME);
+    expect(getDocThemes().themes).toEqual([NIGHT]);
+    await removeDocTheme('th_1');
+    expect(api.deleteDocTheme).toHaveBeenCalledWith('th_1');
+    expect(getDocThemes().themes).toEqual([]);
+    expect(api.fetchDocThemes).toHaveBeenCalledTimes(3);
+  });
+
+  it('are empty when the list fails to load, and read again the next time', async () => {
+    api.fetchDocThemes.mockRejectedValueOnce(new Error('down')).mockResolvedValueOnce([ROW]);
+    await loadDocThemes();
+    expect(getDocThemes()).toEqual({ status: 'error', themes: [] });
+    await loadDocThemes();
+    expect(getDocThemes()).toEqual({ status: 'ready', themes: [NIGHT] });
+  });
+
+  it('keep the list they had when a reread fails', async () => {
+    api.fetchDocThemes.mockResolvedValueOnce([ROW]).mockRejectedValueOnce(new Error('down'));
+    await loadDocThemes();
+    await loadDocThemes({ force: true });
+    expect(getDocThemes()).toEqual({ status: 'ready', themes: [NIGHT] });
+  });
+
+  it('are dropped by a reset (sign-out, another organization), and a read started before it never lands', async () => {
+    api.fetchDocThemes.mockResolvedValueOnce([ROW]);
+    await loadDocThemes();
+    resetDocThemes();
+    expect(getDocThemes()).toEqual({ status: 'idle', themes: [] });
+    let answer;
+    api.fetchDocThemes.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    const late = loadDocThemes();
+    resetDocThemes();
+    answer([ROW]);
+    await late;
+    expect(getDocThemes()).toEqual({ status: 'idle', themes: [] });
+    api.fetchDocThemes.mockResolvedValueOnce([]);
+    await loadDocThemes();
+    expect(getDocThemes()).toEqual({ status: 'ready', themes: [] });
+    expect(api.fetchDocThemes).toHaveBeenCalledTimes(3);
+  });
+
+  it('pass a failed save on without rereading', async () => {
+    api.fetchDocThemes.mockResolvedValue([]);
+    api.createDocTheme.mockRejectedValue(Object.assign(new Error('Name taken'), { status: 409 }));
+    await loadDocThemes();
+    await expect(saveDocTheme(THEME)).rejects.toThrow('Name taken');
+    expect(api.fetchDocThemes).toHaveBeenCalledTimes(1);
+  });
+});
