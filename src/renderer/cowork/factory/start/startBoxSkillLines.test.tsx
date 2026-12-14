@@ -70,7 +70,7 @@ const start = () => screen.getByRole('button', { name: /^Start$/ });
 
 async function fill(text: string, kind: string) {
   fireEvent.change(screen.getByRole('textbox', { name: /describe the work/i }), { target: { value: text } });
-  await userEvent.click(screen.getByRole('combobox', { name: 'Kind of work' }));
+  await userEvent.click(screen.getByRole('combobox', { name: /^Kind/ }));
   await userEvent.click(screen.getByRole('option', { name: new RegExp(kind, 'i') }));
   await waitFor(() => expect(start()).toBeEnabled());
 }
@@ -150,7 +150,7 @@ describe("the Start box's skill lines", () => {
     answer(authWith({ feature: YOURS }));
     render(<FactoryStartBox {...props} initialProjectId={null} />);
     fireEvent.change(screen.getByRole('textbox', { name: /describe the work/i }), { target: { value: 'Fix the flaky login test' } });
-    await userEvent.click(screen.getByRole('combobox', { name: 'Kind of work' }));
+    await userEvent.click(screen.getByRole('combobox', { name: /^Kind/ }));
     await userEvent.click(screen.getByRole('option', { name: /Feature/i }));
     expect(lines()).toEqual([]);
     expect(skillLayers.reads.at(-1)).toEqual({ projectId: null, enabled: false });

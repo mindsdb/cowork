@@ -262,6 +262,12 @@
     "architecture": "아키텍처",
     "general": "일반"
   },
+  "kind": {
+    "pickedByStartWork": "{kind}(작업 시작이 선택)",
+    "change": "변경",
+    "named": "유형: {kind}",
+    "fixed": "작업 유형을 더 이상 변경할 수 없습니다."
+  },
   "priority": {
     "1": "긴급",
     "2": "높음",

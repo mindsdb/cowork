@@ -153,7 +153,7 @@ const SCOPE = 'account:org';
 const RECORD_ID = `rec_${'1'.padStart(32, '0')}`;
 const NOTES_LIST = { notes: [], writer: { session_id: SESSION, agent_name: 'build-7', harness: 'claude_code' }, returned: null };
 const DELIVERY_PATH = /^\/api\/v1\/factory\/library\/tray\/sends\/([^/]+)\/delivery$/;
-const REQUEST: TraySendIpcRequest = { pageId: 'pg_1', notes: [{ note_id: 'tn_1', resolved_version: 3, line: 12 }], sendAnyway: false };
+const REQUEST: TraySendIpcRequest = { pageId: 'pg_1', notes: [{ note_id: 'tn_1', resolved_version: 3, line: 12, number: 1 }], sendAnyway: false };
 const PARTS: TraySendAnswer['parts'] = [{ kind: 'typed', text: 'Notes on the intro (ts_1):' }, { kind: 'pasted', text: 'the intro' }];
 const TEXT = 'run the tests again';
 
@@ -274,6 +274,8 @@ class GridSidecar implements SendQueueSidecar {
       : recordAnswer({ delivered: 'queued', reason: this.holdFor, writerState: null }));
   }
   async takeRecord() { this.calls += 1; return answered('removed' as const); }
+  async resolveRecord() { this.calls += 1; return answered('resolved' as const); }
+  async recordWords() { this.calls += 1; return answered(null); }
   async queuedSends() { this.calls += 1; return answered({ traySendIds: [], records: [], returned: [] }); }
 }
 

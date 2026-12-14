@@ -102,6 +102,7 @@ exports[`IPC channel contract > locks the full channel map (a rename here is a b
   "FACTORY_TERMINAL_PAGE": "factory:terminal-page",
   "FACTORY_TERMINAL_RESIZE": "factory:terminal-resize",
   "FACTORY_TERMINAL_VISIBILITY": "factory:terminal-visibility",
+  "FACTORY_TRAY_RETRY": "factory:tray-retry",
   "FACTORY_TRAY_SEND": "factory:tray-send",
   "FACTORY_WORKSPACE_CAPTURE_CLOSE": "factory:workspace-capture-close",
   "FACTORY_WORKSPACE_CLOSE_PANE": "factory:workspace-close-pane",

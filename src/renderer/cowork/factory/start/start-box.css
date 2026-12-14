@@ -106,8 +106,8 @@
   display: contents;
 }
 
-/* Only the harness pill shortens when the row is
-   too wide; every other pick keeps its name and Start keeps its size. */
+/* In a hand-off's card only the harness pill shortens when the row is too
+   wide. Every other pick keeps its name and Start keeps its size. */
 .factory-start__pick-group > * {
   flex: none;
 }
@@ -115,6 +115,38 @@
 :is(.factory-start__picks, .factory-ask-details__actions) .harness-menu-trigger {
   flex: 0 1 auto;
   min-width: 0;
+}
+
+/* In the Start box the kind and harness pills keep their names, as the board
+   draws them. The project pill shortens first, then the model and effort
+   pills. The kind pill shortens only in a box narrower than its name. */
+.factory-start__picks:has(.factory-start__kind) .harness-menu-trigger {
+  flex-shrink: 0;
+}
+
+.factory-start__project {
+  display: contents;
+}
+
+.factory-start__project > * {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.factory-start__picks:has(.factory-start__kind) .factory-start__agent-picks > :not(.harness-menu-trigger) {
+  flex: 0 1 auto;
+}
+
+/* On one line, the project pill takes only the room the other picks leave,
+   up to its whole name: its basis is 0, and it grows ahead of the spacer.
+   Its floor keeps the folder and the chevron, and sits below the width of
+   a one-letter name, so a short name never stretches. */
+@container factory-start (width >= 654px) {
+  .factory-start__project > * {
+    flex: 1000 1 0;
+    min-width: 64px;
+    max-width: max-content;
+  }
 }
 
 .factory-start__spacer {

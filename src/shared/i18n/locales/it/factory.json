@@ -138,6 +138,13 @@
     "description": "Descrivi il lavoro o incolla il link a un ticket di Linear o GitHub",
     "placeholder": "Correggere il test di accesso instabile",
     "kind": "Tipo di lavoro",
+    "noKind": "Lo sceglie Avvia lavoro",
+    "noKindName": "Tipo: lo sceglie Avvia lavoro",
+    "noKindLead": "Se non scegli un tipo, Avvia lavoro ne propone uno al passaggio di consegne, e puoi cambiarlo nella pagina dell’elemento di lavoro.",
+    "offReasons": {
+      "project": "Scegli un progetto",
+      "text": "Descrivi il lavoro"
+    },
     "model": "Modello",
     "effort": "Impegno",
     "defaultModel": "Modello predefinito",
@@ -1495,5 +1502,12 @@
     },
     "startLine": "{layer, select, yours {{agent} esegue la tua competenza {skill} (sostituisce la versione integrata).} team {{agent} esegue la competenza {skill} del team (sostituisce la versione integrata).} other {{agent} esegue la competenza {skill} della tua organizzazione (sostituisce la versione integrata).}}",
     "readerSource": "{skill} · {label}"
+  },
+  "sendRecord": {
+    "list": "I tuoi messaggi a {agent}",
+    "working": "{agent} sta lavorando al tuo messaggio · {time}",
+    "retryClosed": "Questo messaggio non può essere inviato di nuovo. Risolvilo.",
+    "resolveFailed": "Impossibile risolvere il messaggio. Riprova tra un momento.",
+    "reconnecting": "Riconnessione… i tuoi messaggi aggiornati alle {time}"
   }
 }

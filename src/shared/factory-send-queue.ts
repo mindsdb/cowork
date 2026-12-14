@@ -163,7 +163,14 @@ export type SendTypeOutcome =
    a tab's queue is held for editing, desktop main runs no release check for
    the tab, so the original words never type under an open editor. A hold
    lapses SEND_QUEUE_EDIT_HOLD_MS after its `edit_begin`. The window sends a
-   save's `edit_text` or `edit_notes` before its `edit_end`. */
+   save's `edit_text` or `edit_notes` before its `edit_end`.
+
+   `retry_record` and `resolve_record` act on a text send after its typing,
+   by its send record id: the user's Retry on a `needs_attention` record or
+   Ask again on a `finished_unanswered` one types the same text again under
+   the same record id, from the copy desktop main keeps after `written` or,
+   after a restart of Cowork, from the record the sidecar still holds for
+   the session it names, and Resolve closes the record. Chat and the coordinator's panel offer them. */
 export type SendQueueAction =
   | { readonly action: 'send_now'; readonly id: string }
   | { readonly action: 'send_anyway'; readonly id: string }
@@ -172,12 +179,19 @@ export type SendQueueAction =
   | { readonly action: 'edit_begin'; readonly id: string }
   | { readonly action: 'edit_end'; readonly id: string }
   | { readonly action: 'remove'; readonly id: string }
-  | { readonly action: 'take_returned'; readonly id: string };
+  | { readonly action: 'take_returned'; readonly id: string }
+  | { readonly action: 'retry_record'; readonly id: string; readonly sessionId: string }
+  | { readonly action: 'resolve_record'; readonly id: string };
 /* How long an Edit box's hold on its tab's release checks lasts at most. */
 export const SEND_QUEUE_EDIT_HOLD_MS = 10 * 60_000;
 /* What an action came to. `removed` carries the text for a text send, which
    goes back to its box, and null for a tray send, whose notes go back to the
-   tray. `edit_held` answers `edit_begin` and `edit_end` on a queued item. */
+   tray. `edit_held` answers `edit_begin` and `edit_end` on a queued item.
+   `retry_record` answers as a text send does, `typed` or `queued`, and
+   `resolve_record` answers `resolved`. `not_open` answers either for a
+   record outside `needs_attention` and `finished_unanswered`, or a Retry
+   whose text neither desktop main nor the sidecar holds: a later try gets
+   the same answer, so the box offers no Retry after it. */
 export type SendQueueActionOutcome =
   | { readonly kind: 'typed'; readonly state: 'typed' | 'next_step' }
   | { readonly kind: 'queued'; readonly reason: SendHoldReason; readonly screen?: ScreenBlocker }
@@ -185,6 +199,8 @@ export type SendQueueActionOutcome =
   | { readonly kind: 'edit_held' }
   | { readonly kind: 'removed'; readonly text: string | null }
   | { readonly kind: 'taken' }
+  | { readonly kind: 'resolved' }
+  | { readonly kind: 'not_open' }
   | { readonly kind: 'refused'; readonly refusal: SendRefusal }
   | { readonly kind: 'failed'; readonly failure: 'not_main_frame' | 'unavailable' };
 
@@ -260,8 +276,9 @@ function readNoteEdits(value: unknown): NoteEdit[] | null {
 }
 
 /* The window's action on a queued item, only when every field has its type.
-   Unknown fields are dropped. An action on a text send (`edit_text`) or on
-   returned text (`take_returned`) names a send record id; the others name a
+   Unknown fields are dropped. An action on a text send (`edit_text`,
+   `retry_record`, `resolve_record`) or on returned text (`take_returned`)
+   names a send record id; the others name a
    send record id or a tray send id, any non-empty string. An empty or
    overlong `edit_text` still reads, so desktop main can answer its own
    refusal for it. */
@@ -276,7 +293,10 @@ export function readSendQueueAction(value: unknown): SendQueueAction | null {
     case 'remove':
       return nonEmptyString(id) ? { action, id } : null;
     case 'take_returned':
+    case 'resolve_record':
       return sendRecordId(id) ? { action, id } : null;
+    case 'retry_record':
+      return sendRecordId(id) && nonEmptyString(value.sessionId) ? { action, id, sessionId: value.sessionId } : null;
     case 'edit_text':
       return sendRecordId(id) && wellFormedText(value.text) ? { action, id, text: value.text } : null;
     case 'edit_notes': {
