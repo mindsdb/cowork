@@ -1068,6 +1068,17 @@
     "itemNotes": "{count, plural, one {# nota} other {# note}}"
   },
   "coordinator": {
+    "afterStopped": "Dopo l’arresto",
+    "contextFull": "Quando è bloccato o il contesto è pieno",
+    "waitsOnYou": "Coordinatore in attesa di una risposta",
+    "restartTitle": "Riavviare il coordinatore dalla sua nota?",
+    "restartBody": "Si è fermato alle {time} e ha annotato dove era arrivato. Al riavvio riprenderà da quella nota.",
+    "replaceTitle": "Sostituire il coordinatore?",
+    "replaceBody": "Il nuovo coordinatore parte dalla nota del precedente, che viene terminato. Gli elementi di lavoro non cambiano.",
+    "replace": "Sostituisci",
+    "openNote": "Apri la sua nota",
+    "writing": "In attesa che il coordinatore scriva la nota e si fermi.",
+    "actionFailed": "Impossibile completare l’azione. Controlla la scheda attuale e riprova.",
     "loading": "Caricamento…",
     "loadFailed": "Impossibile caricare il coordinatore.",
     "retry": "Riprova",

@@ -1,6 +1,6 @@
 import { FLOW_AGENTS, WORK_KINDS, isOneOf, proposesFirstAgent } from '../../shared/factory-contract';
 import {
-  countOpenFactoryAsks, countsAsOpenFactoryAsk, isNotificationRecord,
+  countOpenFactoryAsks, countsAsOpenFactoryAsk, isActionableCoordinatorAsk, isNotificationRecord,
   type FactoryNotificationEvent, type FactoryNotificationSnapshot, type FactoryNotificationTarget,
   type NotificationAsk,
 } from '../../shared/factory-notifications';
@@ -191,7 +191,8 @@ export class FactoryAskNotifier {
     const anton = ask.source === 'anton_stream' && ask.harness === 'anton' ? { anton: true as const } : {};
     let target: FactoryNotificationTarget;
     if (!itemId) {
-      target = { ...identity, kind: 'coordinator', projectId: ask.project_id, askId: ask.ask_id, sessionId: ask.session_id ?? undefined, ...anton };
+      target = { ...identity, kind: 'coordinator', projectId: ask.project_id, askId: ask.ask_id, sessionId: ask.session_id ?? undefined,
+        ...(isActionableCoordinatorAsk(ask) && { section: 'chat' as const }), ...anton };
     } else if (!ask.session_id || ask.page_id || ask.kind === 'next_agent') {
       target = { ...identity, kind: 'work-item', workItemId: itemId, askId: ask.ask_id };
     } else {
@@ -221,8 +222,9 @@ export class FactoryAskNotifier {
     previous?.notification.close();
     const notification = this.post(banner, () => {
       if (count === 1) return ask.target;
-      for (const opening of this.announced.values()) {
-        if (opening.seq >= first && opening.seq <= ask.opening) return { kind: 'inbox', needsYou: true };
+      for (const [id, opening] of this.announced) {
+        const current = this.openAsks.get(id);
+        if (opening.seq >= first && opening.seq <= ask.opening && current && countsAsOpenFactoryAsk(current)) return { kind: 'inbox', needsYou: true };
       }
       return { kind: 'inbox', needsYou: false };
     });

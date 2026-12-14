@@ -3759,6 +3759,35 @@ describe('End agent on a launch that has no confirmed tab yet', () => {
     expect(saved).toEqual([]);
   });
 
+  it('retires only the confirmed predecessor when the replacement spawn acknowledgement is retried', async () => {
+    const agentEnded = vi.fn();
+    const h = harness({ overrides: { agentEnded } });
+    h.client.putHostedTab.mockResolvedValueOnce({ ok: false, status: 503, launchEnded: false });
+    const launcher = createFactoryLauncher(h.deps);
+    expect(await launcher.launch('ask_1')).toMatchObject({ ok: false, refusal: { code: 'row_pending' } });
+    expect(agentEnded).not.toHaveBeenCalled();
+    h.client.putHostedTab.mockResolvedValue({ ok: true, replacedSession: 'old-coordinator' });
+    await launcher.reregisterTokens();
+    expect(agentEnded).toHaveBeenCalledExactlyOnceWith('old-coordinator', false);
+    expect(h.client.endSession).not.toHaveBeenCalled();
+    expect(launcher.agents().map(agent => agent.sessionId)).toContain(SESSION);
+  });
+
+  it.each([true, false])('reports the pending PTY exit before deciding whether its predecessor was replaced (committed=%s)', async committed => {
+    const agentEnded = vi.fn();
+    const h = harness({ overrides: { agentEnded } });
+    h.client.putHostedTab.mockResolvedValueOnce({ ok: false, status: 503, launchEnded: false });
+    const launcher = createFactoryLauncher(h.deps);
+    expect(await launcher.launch('ask_1')).toMatchObject({ ok: false, refusal: { code: 'row_pending' } });
+    h.client.putHostedTab.mockResolvedValue(committed ? { ok: true, replacedSession: 'incumbent' } : LAUNCH_ENDED);
+    h.hosts[0].post({ type: 'exit', exitCode: 7 });
+    await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalled());
+    expect(h.client.putHostedTab).toHaveBeenLastCalledWith(SESSION, expect.objectContaining({
+      knownExit: { pid: 4242, quitting: false, exit_code: 7 },
+    }), 41);
+    expect(agentEnded.mock.calls.filter(([id]) => id === 'incumbent')).toHaveLength(committed ? 1 : 0);
+  });
+
   it('stops a spawned claude whose tab the sidecar has not confirmed, and a later Start on its ask starts nothing', async () => {
     const h = harness();
     h.client.putHostedTab.mockResolvedValueOnce({ ok: false, status: 503, launchEnded: false });
@@ -4307,7 +4336,8 @@ describe('hosted launch reconciliation', () => {
       .mockResolvedValueOnce({ ok: false, status: 503 });
     const launcher = createFactoryLauncher(h.deps);
     await launcher.reregisterTokens();
-    expect(h.client.putHostedTab.mock.calls).toEqual([[SESSION, spawn, undefined], [SESSION, spawn, 41], [SESSION, spawn, 57]]);
+    const registration = { ...spawn, knownExit: exit };
+    expect(h.client.putHostedTab.mock.calls).toEqual([[SESSION, registration, undefined], [SESSION, registration, 41], [SESSION, registration, 57]]);
     expect(h.client.setVisible).not.toHaveBeenCalled();
     expect(h.client.hostedTabExit).not.toHaveBeenCalled();
     expect(records).toEqual([current]);

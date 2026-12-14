@@ -99,7 +99,7 @@ import {
   PR_FIX_REFUSALS,
   type SourceLink,
   SESSION_STATES,
-  FACTORY_COORDINATOR_PATH,
+  FACTORY_COORDINATOR_PATH, FACTORY_COORDINATOR_LIFECYCLE_PATH, KNOWN_EXIT_HEADER, REPLACED_SESSION_HEADER,
   FACTORY_NEW_WORK_COORDINATOR_PATH,
   FACTORY_BACKUP_SUFFIX,
   FACTORY_BACKUP_TEMP_SUFFIX,
@@ -448,6 +448,8 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
   });
 
   it("pins the coordinator's route, its refusal and its bodies", () => {
+    expect(REPLACED_SESSION_HEADER).toBe('X-Factory-Replaced-Session');
+    expect(FACTORY_COORDINATOR_LIFECYCLE_PATH).toBe('/api/v1/factory/coordinator/lifecycle');
     expect(FACTORY_COORDINATOR_PATH).toBe('/api/v1/factory/coordinator');
     expect(COORDINATOR_RUNNING).toBe('coordinator_running');
     expect(FACTORY_NEW_WORK_COORDINATOR_PATH).toBe('/api/v1/factory/new-work-coordinator');
@@ -457,6 +459,11 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
     }>();
     expectTypeOf<FactoryCoordinatorStartReceipt>().toEqualTypeOf<{ readonly proposal_ask_id: string; readonly name: string }>();
     expectTypeOf<FactoryCoordinator>().toEqualTypeOf<{
+      readonly lifecycle?: {
+        readonly ask_id: string; readonly session_id: string; readonly kind: 'coordinator_restart' | 'coordinator_replace';
+        readonly stage: 'offer' | 'writing' | 'review'; readonly note: import('./factory-resume').ResumeNote | null;
+        readonly stopped_at: string | null;
+      } | null;
       readonly project_id: string;
       readonly name: string;
       readonly coordinator: {
@@ -1445,7 +1452,10 @@ describe('the factory launch contract with the sidecar', () => {
     const notNow = { decision: 'not_now', opened_seq: 18 } satisfies FactoryProposalAnswer;
     const panel = {
       project_id: request.project_id, name: 'coord-alpha',
-      coordinator: { session_id: 's1', name: 'coord-alpha', state: 'working', launched_at: '2026-12-04T11:00:00Z', launch_seq: 4, harness: 'claude_code' },
+      coordinator: { session_id: 's1', name: 'coord-alpha', state: 'stopped', launched_at: '2026-12-04T11:00:00Z', launch_seq: 4, harness: 'claude_code' },
+      lifecycle: { session_id: 's1', ask_id: 'ask-1', kind: 'coordinator_replace', stage: 'review', stopped_at: '2026-12-04T12:00:00Z',
+        note: { page_id: 'note-1', version: 1, markdown: 'Build the tests', written_at: '2026-12-04T11:59:00Z',
+          writer_kind: 'session', writer_name: 'coord-alpha', changed_since_stop: false } },
       replies: [{ id: 'mail_1', sender: 'coord-alpha', subject: 'Work item 12', body: 'Build waits on your go.', sent_at: '2026-12-04T11:05:00Z' }],
       started: [{ ask_id: 'ask_1', flow_agent: 'start_work', work_item_id: '00000013-0000-4000-8000-000000000013', work_item_title: 'Fix the login test', started_at: '2026-12-04T11:06:00Z' }],
     } satisfies FactoryCoordinator;
@@ -1460,11 +1470,17 @@ describe('the factory launch contract with the sidecar', () => {
       'from cowork.factory.first_start import FactoryFirstStart',
       'from cowork.factory.library_contracts import PAGE_ID_PATTERN',
       'from cowork.factory.coordinator import FactoryCoordinator, FactoryCoordinatorReply, FactoryCoordinatorSession, FactoryCoordinatorStart',
-      'request, receipt, answers, first_start, panel, unpicked_request, unpicked_first_start = json.load(sys.stdin)',
+      'from cowork.factory.contract import FACTORY_COORDINATOR_LIFECYCLE_PATH, KNOWN_EXIT_HEADER, REPLACED_SESSION_HEADER',
+      'from cowork.factory.coordinator_lifecycle import LifecycleCard, LifecycleAction',
+      'from cowork.factory.session_resume import ResumeNote',
+      '(request, receipt, answers, first_start, panel, unpicked_request, unpicked_first_start,',
+      ' action, route, header, exit_header) = json.load(sys.stdin)',
+      'assert (route, header, exit_header) == (FACTORY_COORDINATOR_LIFECYCLE_PATH, REPLACED_SESSION_HEADER, KNOWN_EXIT_HEADER)',
       'for model, body in [(FactoryStartRequest, request), (FactoryStartReceipt, receipt), (FactoryStartPick, request["pick"]),',
       '                    (StartPrefill, request["opening"]), (FactoryFirstStart, first_start),',
       '                    (FactoryStartRequest, unpicked_request), (FactoryFirstStart, unpicked_first_start),',
       '                    (FactoryCoordinator, panel), (FactoryCoordinatorSession, panel["coordinator"]),',
+      '                    (LifecycleAction, action), (LifecycleCard, panel["lifecycle"]), (ResumeNote, panel["lifecycle"]["note"]),',
       '                    (FactoryCoordinatorReply, panel["replies"][0]), (FactoryCoordinatorStart, panel["started"][0])]:',
       '    model.model_validate(body)',
       '    assert set(body) == set(model.model_fields), (model.__name__, body, tuple(model.model_fields))',
@@ -1481,7 +1497,11 @@ describe('the factory launch contract with the sidecar', () => {
       'enums = [TypeAdapter(t).json_schema()["enum"] for t in (WorkKind, MemoryLevel, ClaudeStartEffort, StartHarness)]',
       'print(json.dumps([FACTORY_WORK_ITEMS_PATH, *enums, TypeAdapter(ReasoningEffort).json_schema()["pattern"], FACTORY_KIND_OF_WORK_PATH, FACTORY_START_PREFILL_PATH, TypeAdapter(PrefillSource).json_schema()["enum"], CODEX_START_EFFORTS, PAGE_ID_PATTERN]))',
     ].join('\n')], {
-      input: JSON.stringify([request, receipt, [answer, notNow], firstStart, panel, unpickedRequest, unpickedFirstStart]), encoding: 'utf8', timeout: 90_000,
+      input: JSON.stringify([
+        request, receipt, [answer, notNow], firstStart, panel, unpickedRequest, unpickedFirstStart,
+        { project_id: panel.project_id, session_id: panel.lifecycle.session_id, ask_id: panel.lifecycle.ask_id, action: 'replace' } satisfies import('./factory-contract').CoordinatorLifecycleAction,
+        FACTORY_COORDINATOR_LIFECYCLE_PATH, REPLACED_SESSION_HEADER, KNOWN_EXIT_HEADER,
+      ]), encoding: 'utf8', timeout: 90_000,
     });
     const [path, kinds, levels, efforts, harnesses, effortPattern, rowPath, prefillPath, sources, codexEfforts, pageIdPattern] = JSON.parse(output);
     expect(path).toBe(FACTORY_WORK_ITEMS_PATH);

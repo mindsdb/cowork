@@ -21,6 +21,7 @@ import { CirclePlay } from 'lucide-react';
 import type {
   FactoryCoordinatorReply, FactoryCoordinatorStart, FactoryCoordinatorStartRequest, FactoryStartPick, MemoryLevel,
 } from '../../../../shared/factory-contract';
+import { COORDINATOR_LIFECYCLE_KINDS, isOneOf } from '../../../../shared/factory-contract';
 import { isHeldRefusal, type CodexCheckout, type LaunchRefusal, type LaunchResult, type SetupAction } from '../../../../shared/factory-launch';
 import type { ReturnedText, SendRefusal, SendReturnCause, SendTypeOutcome } from '../../../../shared/factory-send-queue';
 import { factoryLaunch } from '../../../platform/host';
@@ -43,9 +44,10 @@ import { HostedStartNotes, useHostedStart } from '../start/HostedStartComposer';
 import { launchHarness } from '../start/firstStart';
 import type { ShownChecks } from '../start/useHostedPreflight';
 import { DEFAULT_START_PICK, StartPicks, supportedStartPick, type StartCatalog } from '../start/StartPicks';
+import { CoordinatorLifecycleCard, restartCoordinator } from './CoordinatorLifecycleCard';
 import { startCoordinator } from './coordinatorApi';
 import { heldCoordinatorStart, onHeldCoordinatorStart, releaseCoordinatorStart } from './heldStart';
-import { useCoordinator } from './useCoordinator';
+import { useCoordinator, type CoordinatorView } from './useCoordinator';
 
 export interface CoordinatorPanelProps extends StartCatalog {
   /* The Factory store the window shows, as the Inbox's storeKey. */
@@ -114,14 +116,14 @@ type StartCoordinator = (pick: FactoryStartPick, memory: MemoryLevel | null, sig
   shownChecks: ShownChecks, codexCheckouts?: readonly CodexCheckout[]) => Promise<LaunchResult | null>;
 
 export function CoordinatorPanel(props: CoordinatorPanelProps) {
-  /* Each store's and project's chat is its own: Not now lasts until the page closes. */
-  return <CoordinatorChat key={JSON.stringify([props.storeKey, props.projectId])} {...props} />;
+  const view = useCoordinator(props.storeKey, props.projectId);
+  return <CoordinatorChat key={JSON.stringify([props.storeKey, props.projectId])} view={view} {...props} />;
 }
 
-function CoordinatorChat({ storeKey, projectId, projectName, serverOnline, models, modelMeta, onOpenPage }: CoordinatorPanelProps) {
+export function CoordinatorChat({ view, storeKey, projectId, projectName, serverOnline, models, modelMeta, onOpenPage }:
+  CoordinatorPanelProps & { view: CoordinatorView }) {
   const { t } = useTranslation('factory');
   const { t: writer } = useTranslation('factoryLibrary');
-  const view = useCoordinator(storeKey, projectId);
   /* The asks' stream also tells the panel when to read the coordinator again. */
   const { asks, answer, error: streamDown, snapshot } = useFactoryAsks(storeKey, { onStoreMoved: view.reload });
   const queue = useSendQueueStore();
@@ -150,6 +152,7 @@ function CoordinatorChat({ storeKey, projectId, projectName, serverOnline, model
   const loaded = view.load.status === 'loaded' ? view.load.coordinator : null;
   const session = loaded?.coordinator ?? null;
   const sessionId = session?.session_id ?? null;
+  const harness = writerSession(snapshot, sessionId)?.harness;
   const lines = loaded ? panelLines(loaded.started, loaded.replies) : [];
   const agent = writer('writers.coordinator');
   const failureMessage = t('coordinator.startFailed');
@@ -216,6 +219,17 @@ function CoordinatorChat({ storeKey, projectId, projectName, serverOnline, model
     setFootLine(null);
     let outcome: SendTypeOutcome;
     try {
+      if (session?.state === 'stopped' && loaded?.lifecycle?.kind === 'coordinator_restart') {
+        const resumed = await restartCoordinator(sessionId, projectId, loaded.lifecycle.note, text);
+        if (resumed === 'opened') {
+          view.reload();
+          return Promise.reject(new Error());
+        }
+        if (resumed === 'failed') throw new Error();
+        setFootLine({ kind: 'typed', state: 'typed' });
+        view.reload();
+        return;
+      }
       outcome = await queue.type({ sessionId, box: 'dock', text });
     } catch {
       outcome = { kind: 'failed', failure: 'unavailable' };
@@ -227,7 +241,8 @@ function CoordinatorChat({ storeKey, projectId, projectName, serverOnline, model
       throw new Error(outcome.kind === 'refused' ? t(REFUSAL_LINES[outcome.refusal], { agent }) : t(FAILURE_LINES[outcome.failure], { agent }));
     }
   }
-  const canSend = (text: string) => Boolean(sessionId) && !reconnecting && Boolean(text.trim());
+  const canSend = (text: string) => Boolean(sessionId) && !reconnecting && Boolean(text.trim())
+    && !(loaded?.lifecycle?.kind === 'coordinator_replace' && loaded.lifecycle.stage !== 'offer');
 
   /* The start card and its Start unmount once the coordinator runs. */
   useLayoutEffect(() => {
@@ -307,7 +322,8 @@ function CoordinatorChat({ storeKey, projectId, projectName, serverOnline, model
     view.retry();
   }
 
-  const ownAsks = session ? asks.filter(ask => ask.session_id === session.session_id) : [];
+  const ownAsks = session ? asks.filter(ask => ask.session_id === session.session_id
+    && !isOneOf(COORDINATOR_LIFECYCLE_KINDS, ask.kind)) : [];
   const showReconnecting = reconnecting && view.load.status !== 'failed';
 
   return <div ref={panel} tabIndex={-1} role="region" aria-label={agent} className="flex h-full min-h-0 flex-col focus:outline-none">
@@ -336,6 +352,10 @@ function CoordinatorChat({ storeKey, projectId, projectName, serverOnline, model
         pick={pick} modelMeta={modelMeta} onOwnSignIn={pick.launch_mode === 'mindshub' && !held ? () => changePick({ ...pick, launch_mode: 'own_login' }) : undefined} onFlexibleUltracode={setFlexibleUltracode}
         ready={!reconnecting} dismissed={dismissed} onDismiss={() => setDismissed(true)}
         failureMessage={failureMessage} refused={refused} onStart={start} />}
+      {session && loaded?.lifecycle && <CoordinatorLifecycleCard
+        key={[loaded.lifecycle.ask_id, loaded.lifecycle.stage, loaded.lifecycle.note?.page_id].join('/')}
+        card={loaded.lifecycle} storeKey={storeKey} harness={harness === 'claude_code' || harness === 'codex_tab' ? harness : null} projectId={projectId} agentName={session.name} onOpenPage={onOpenPage}
+        disabled={reconnecting} onChanged={view.reload} />}
       {/* An ended coordinator's lines stay, under the start card. */}
       {lines.length > 0 && <ol aria-label={t('coordinator.messages')} className="m-0 flex list-none flex-col gap-3.5 p-0">
         {lines.map(line => line.kind === 'started'

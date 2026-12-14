@@ -7950,7 +7950,7 @@ function AppCore() {
   };
   const factoryRouteKind = workspacePanes.route?.kind;
   const factorySidebarView = factoryRouteKind === 'workItem' ? 'inbox' : factoryRouteKind;
-  const factoryCounts = factoryCountsOf(factoryInbox);
+  const factoryCounts = factoryCountsOf(factoryInbox, coordinatorProjectId);
   const factorySideBar = {
     view: factorySidebarView,
     views: { inbox: true, agents: true, library: true },
