@@ -546,5 +546,64 @@
     "clear": "Effacer les filtres",
     "noMatch": "Aucun élément de travail ne correspond à ces filtres.",
     "hidden": "{count, plural, one {# élément de travail masqué par les filtres} other {# éléments de travail masqués par les filtres}}"
+  },
+  "changes": {
+    "label": "Modifications proposées par le coordinateur",
+    "appliedLabel": "Modifications appliquées",
+    "heading": "Plan · vous attend",
+    "applied": "Appliquées : {applied} sur {total}",
+    "dismiss": "Ignorer",
+    "apply": "Appliquer la sélection",
+    "ended": "Le coordinateur a terminé. Vous pouvez encore appliquer ces modifications.",
+    "changed": "Le coordinateur a ajouté une modification depuis votre dernière lecture. Vérifiez la liste, puis appliquez à nouveau.",
+    "skipped": "Ignorée",
+    "appliedJustNow": "Appliquée à l’instant",
+    "appliedAgo": "Appliquée il y a {time}",
+    "undo": "Annuler",
+    "undoLabel": "Annuler : {change}",
+    "undoFailed": "Impossible d’annuler. Réessayez.",
+    "undoRefused": "Impossible d’annuler.",
+    "propose": {
+      "set_priority": "{priority, select, urgent {Rendre {title} urgent} high {Donner une priorité haute à {title}} medium {Donner une priorité moyenne à {title}} low {Donner une priorité basse à {title}} other {Retirer la priorité de {title}}}",
+      "set_kind": "Changer {title} en {kind}",
+      "combine": "Fusionner {title} dans {target}",
+      "split": "{count, plural, one {Diviser {title} en # partie} other {Diviser {title} en # parties}}"
+    },
+    "made": {
+      "set_priority": "{priority, select, urgent {{title} rendu urgent} high {Priorité haute donnée à {title}} medium {Priorité moyenne donnée à {title}} low {Priorité basse donnée à {title}} other {Priorité retirée de {title}}}",
+      "set_kind": "{title} changé en {kind}",
+      "combine": "{title} fusionné dans {target}",
+      "split": "{count, plural, one {{title} divisé en # partie} other {{title} divisé en # parties}}"
+    },
+    "couldnt": {
+      "set_priority": "{priority, select, urgent {Impossible de rendre {title} urgent} high {Impossible de donner une priorité haute à {title}} medium {Impossible de donner une priorité moyenne à {title}} low {Impossible de donner une priorité basse à {title}} other {Impossible de retirer la priorité de {title}}}",
+      "set_kind": "Impossible de changer {title} en {kind}",
+      "combine": "Impossible de fusionner {title} dans {target}",
+      "split": "{count, plural, one {Impossible de diviser {title} en # partie} other {Impossible de diviser {title} en # parties}}"
+    },
+    "effect": {
+      "top": "Il passe en tête de {group}.",
+      "up": "Il monte dans {group}.",
+      "down": "Il descend dans {group}.",
+      "same": "Il garde sa place dans {group}.",
+      "set_kind": "Ses prochains agents suivent le flux {kind}.",
+      "combine": "Ses notes, agents et PR sont transférés.",
+      "split": "{count, plural, one {La réalisation le planifie en # partie au plus.} other {La réalisation le planifie en # parties au plus.}}"
+    },
+    "refusals": {
+      "combine_unavailable": "La fusion n’est pas encore disponible.",
+      "split_unavailable": "La division n’est pas encore disponible.",
+      "unknown": "Cowork n’a pas pu appliquer cette modification."
+    },
+    "receiptLabel": "La modification du coordinateur",
+    "receipt": {
+      "set_priority": "{priority, select, urgent {Le coordinateur l’a rendu urgent} high {Le coordinateur lui a donné une priorité haute} medium {Le coordinateur lui a donné une priorité moyenne} low {Le coordinateur lui a donné une priorité basse} other {Le coordinateur a retiré sa priorité}}",
+      "set_kind": "Le coordinateur l’a changé en {kind}"
+    },
+    "undoneLine": {
+      "set_priority": "{ago, select, now {Annulé à l’instant.} other {Annulé il y a {time}.}} {priority, select, urgent {Il est de nouveau urgent.} high {Il a de nouveau une priorité haute.} medium {Il a de nouveau une priorité moyenne.} low {Il a de nouveau une priorité basse.} other {Il n’a de nouveau aucune priorité.}}",
+      "set_kind": "{ago, select, now {Annulé à l’instant.} other {Annulé il y a {time}.}} Il est de nouveau de type {kind}.",
+      "no_kind": "{ago, select, now {Annulé à l’instant.} other {Annulé il y a {time}.}} Il n’a de nouveau aucun type."
+    }
   }
 }

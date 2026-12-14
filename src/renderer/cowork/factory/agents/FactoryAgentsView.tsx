@@ -39,7 +39,7 @@ import { sharedTitles } from '../library/pages';
 import { StaleBar } from '../StaleBar';
 import type { WorkspaceRoute } from '../workspace/workspaceModel';
 import { useMindsHubAccess } from '../agent/MindsHubAccess';
-import { AgentRow, CoordinatorRow, coordinatorsDot, GROUP_DOTS } from './AgentRow';
+import { AgentRow, changeCardCoordinators, CoordinatorRow, coordinatorsDot, GROUP_DOTS } from './AgentRow';
 import {
   agentsList, AGENTS_VIEWS, costsBySession, isCoordinator, openAsksBySession, totalsAreToday, viewCounts, viewShowsCoordinators,
   VIEW_GROUPS, workItemOptions, workItemTitles, type AgentsPreferences, type AgentsView,
@@ -281,6 +281,7 @@ export function FactoryAgentsView({
     }]} />;
 
   const coordinators = viewShowsCoordinators(view) ? list.coordinators : [];
+  const changeWaits = changeCardCoordinators(sessions, snapshot?.open_asks ?? []);
   const coordinatorsFolded = folds.isFolded('coordinator');
 
   return <section aria-label={t('title')} className="factory-agents w-full min-w-0 overflow-y-auto pb-9">
@@ -315,11 +316,12 @@ export function FactoryAgentsView({
         actions={<Button size="sm" variant="subtle" onClick={load.retry}>{t('load.retry')}</Button>}>{t('load.error')}</Alert>}
     </div>
     {!(load.failed && !load.snapshot) && <>
-      {coordinators.length > 0 && <AgentsGroup id={`${groupsId}-coordinator`} state={coordinatorsDot(coordinators)}
+      {coordinators.length > 0 && <AgentsGroup id={`${groupsId}-coordinator`} state={coordinatorsDot(coordinators, changeWaits)}
         name={t('groups.coordinator')} shown={coordinators.length} total={coordinators.length} folded={coordinatorsFolded}
         onToggle={() => folds.toggle('coordinator')}>
         {coordinators.map(agent => <CoordinatorRow key={agent.session_id} rowRef={agent.session_id === reveal?.id ? focusRow : undefined}
-          agent={agent} mindsHubAccess={mindsHubAccess.get(agent.session_id)} projectName={projectName} now={now} models={models}
+          agent={agent} changeWaits={changeWaits.has(agent.session_id)} mindsHubAccess={mindsHubAccess.get(agent.session_id)}
+          projectName={projectName} now={now} models={models}
           onOpen={onOpenCoordinator && canOpenCoordinator?.(agent.project_id) !== false ? onOpenCoordinator : undefined}
           onOpenAgent={onOpenAgent} />)}
       </AgentsGroup>}

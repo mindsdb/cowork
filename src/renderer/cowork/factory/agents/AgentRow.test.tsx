@@ -6,11 +6,12 @@ import type { QueuedText, SendQueueSnapshot } from '../../../../shared/factory-s
 import { factoryLaunch } from '../../../platform/host';
 import { ListGroup } from '../../components/collection';
 import { onFactoryAgentPageSelection, onOpenFactoryAgentPage } from '../agent/agentPage';
-import { agent, minutesAgo, NOW } from '../inbox/inboxFixtures';
+import type { FactoryAsk } from '../asks/types';
+import { agent, ask, minutesAgo, NOW } from '../inbox/inboxFixtures';
 import type { InboxAgent, SessionCost } from '../inbox/inboxModel';
 import { OpenTraySendsProvider } from '../library/openTraySends';
 import { createSendQueueStore, SendQueueStoreProvider } from '../queue/sendQueueStore';
-import { AgentRow, CoordinatorRow, coordinatorsDot, type AgentRowProps } from './AgentRow';
+import { AgentRow, changeCardCoordinators, CoordinatorRow, coordinatorsDot, type AgentRowProps } from './AgentRow';
 
 const clock = (at: string) => new Intl.DateTimeFormat('en', { timeStyle: 'short' }).format(Date.parse(at));
 
@@ -766,6 +767,23 @@ describe("the coordinator's row", () => {
     expect(coordinatorsDot([of('c1', 'idle'), of('c2', 'needs_you')])).toBe('needs_you');
     expect(coordinatorsDot([of('c1', 'idle'), of('c2', 'working'), of('c3', 'stopped')])).toBe('working');
     expect(coordinatorsDot([of('c1', 'stopped'), of('c2', 'idle')])).toBe('stopped');
+  });
+
+  it("lights the project's coordinator, live or last ended, while its change card waits", () => {
+    const change = (project: string, state: FactoryAsk['state'] = 'open') =>
+      ask('change-' + project, { kind: 'work_item_change', project_id: project, state, answerable_in: ['inbox'] });
+    const live = coordinator({ group: 'working', state: 'working', line_code: 'working' });
+    const ended = agent('old', null, { flow_agent: 'coordinator', project_id: 'p2', group: 'ended', state: 'done' });
+    const lit = changeCardCoordinators([live, ended], [change('p1'), change('p2'), change('p3'), change('p1', 'answered')]);
+    expect([...lit]).toEqual(['coord', 'old']);
+    expect(coordinatorsDot([live], lit)).toBe('needs_you');
+    expect(changeCardCoordinators([live], [change('p1', 'answered')]).size).toBe(0);
+    render(<ListGroup aria-label="The coordinator">
+      <CoordinatorRow agent={live} changeWaits projectName={() => 'general'} now={NOW} models={undefined} />
+    </ListGroup>);
+    const row = document.querySelector<HTMLElement>('[data-session-id="coord"]')!;
+    expect(row.querySelector('.factory-dot')).toHaveAttribute('data-state', 'needs_you');
+    expect(within(row).getByText('Needs you')).toHaveClass('sr-only');
   });
 });
 

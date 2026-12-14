@@ -187,6 +187,21 @@ export const linearSample = snapshot({
     parts: [], answerable_in: ['inbox'], summary: 'Retry three times with backoff', opened_at: minutesBefore(2) })],
   session_costs: [linearCost('build', 3_100_000, 29), linearCost('retry-start', 620_000, 38), linearCost('answer', 60_000, 3)],
 });
+/* The Linear sample after the coordinator's change card made the sync job
+   high priority a moment ago, from medium, with its Undo still offered: the
+   work item page's Undo line under the view pills. */
+export function changedSample(sample: typeof linearSample): typeof linearSample {
+  const raise = {
+    action: 'set_priority', work_item_id: retry.id, target_id: null, target_title: null, value: 2, before: 3,
+    reason: 'It blocks the nightly import.', selected: true, title: retry.title, outcome: 'applied', refusal: null, undo: true,
+  } as const;
+  return {
+    ...sample, work_items: sample.work_items.map(item => ({ ...item, priority: 2 })),
+    recent_change_cards: [ask('change-1', { kind: 'work_item_change', session_id: 'coord-1', agent_name: 'coord-general',
+      source: 'sidecar', state: 'answered', summary: 'Plan', answerable_in: ['inbox'], opened_at: minutesBefore(1),
+      answered_at: new Date().toISOString(), changes: [raise], undo_available: [0] })],
+  };
+}
 /* The sync job's answered asks, newest close first, as the answers route
    pages them: Start work's picks and its sign-off sent back with a note, and
    two of Build's permissions allowed once. */

@@ -12,12 +12,13 @@ import { PanelRight } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { AgentMessages } from '../agent/AgentMessages';
 import { FactoryAgentTab } from '../agent/FactoryAgentTab';
+import { isWaitingChangeCard } from '../../../../shared/factory-notifications';
 import { coordinatorOf } from '../agents/agentsModel';
 import { harnessModel } from '../agents/agentsLabels';
-import type { AgentHarness } from '../inbox/inboxModel';
+import type { AgentGroup, AgentHarness } from '../inbox/inboxModel';
 import { hoursAndMinutes } from '../inbox/inboxLabels';
 import { useNow } from '../inbox/useNow';
-import { EffortChip, PillsRow, StateDot, ViewPill } from '../parts';
+import { EffortChip, PillsRow, StateDot, ViewPill, type DotState } from '../parts';
 import { agentDot } from '../agents/AgentRow';
 import { useFactoryMemorySample } from '../useFactoryMemorySample';
 import type { WorkspaceRoute } from '../workspace/workspaceModel';
@@ -45,6 +46,13 @@ export interface CoordinatorPageProps extends Omit<CoordinatorPanelProps, 'proje
 
 export { coordinatorOf } from '../agents/agentsModel';
 
+/* The header's state: the coordinator's group, its dot and its word. */
+interface HeaderState {
+  group: AgentGroup;
+  dot: DotState;
+  text: string;
+}
+
 export function CoordinatorPage({ route, projectId, projectName, inbox, active, focused, onOpenHarness, onBack, onOutcome,
   ...chat }: CoordinatorPageProps) {
   const { t } = useTranslation('factory');
@@ -67,8 +75,15 @@ export function CoordinatorPage({ route, projectId, projectName, inbox, active, 
   const hasTerminal = coordinator?.harness === 'claude_code' || coordinator?.harness === 'codex_tab';
   const section: Section = !coordinator || (picked === 'terminal' && !hasTerminal) ? 'chat' : picked;
   const project = projectName ?? projectId;
-  const state = coordinator && coordinator.group !== 'ended'
-    ? coordinator.state ? inboxT('agentStates.' + coordinator.state) : agents('groups.' + coordinator.group) : null;
+  /* A change card waits on the user without blocking the coordinator, so the
+     sidecar's state for it reads on; the header reads Needs you meanwhile,
+     after the coordinator ends too. */
+  const changeWaits = inbox.load.snapshot?.open_asks.some(ask => ask.project_id === projectId && isWaitingChangeCard(ask)) ?? false;
+  const header: HeaderState | null = changeWaits ? { group: 'needs_you', dot: 'needs_you', text: agents('groups.needs_you') }
+    : coordinator && coordinator.group !== 'ended' ? {
+      group: coordinator.group, dot: agentDot(coordinator),
+      text: coordinator.state ? inboxT('agentStates.' + coordinator.state) : agents('groups.' + coordinator.group),
+    } : null;
   const openFor = coordinator?.launched_at && coordinator.group !== 'ended' && coordinator.group !== 'stopped'
     ? hoursAndMinutes(inboxT, (now - Date.parse(coordinator.launched_at)) / 1000) : null;
 
@@ -77,8 +92,8 @@ export function CoordinatorPage({ route, projectId, projectName, inbox, active, 
       <header className="factory-coordinator-page__title">
         <h1>{t('workspace.coordinator')}</h1>
         <span className="factory-coordinator-page__project" title={project}>{agents('coordinator.project', { name: project })}</span>
-        {coordinator && state && <span role="status" className="factory-coordinator-page__state" data-group={coordinator.group}>
-          <StateDot state={agentDot(coordinator)} />{state}
+        {header && <span role="status" className="factory-coordinator-page__state" data-group={header.group}>
+          <StateDot state={header.dot} />{header.text}
         </span>}
       </header>
       <BaseTabs.Root value={section} onValueChange={value => setPicked(value as Section)} className="factory-coordinator-page__tabs">

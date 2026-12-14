@@ -1,8 +1,9 @@
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FactoryMemoryReading } from '../../../../shared/factory-launch';
-import { agent, minutesAgo, NOW, snapshot } from '../inbox/inboxFixtures';
+import type { FactoryAsk } from '../asks/types';
+import { agent, ask, minutesAgo, NOW, snapshot } from '../inbox/inboxFixtures';
 import type { InboxAgent } from '../inbox/inboxModel';
 import type { WorkspaceRoute } from '../workspace/workspaceModel';
 import { CoordinatorPage, coordinatorOf, type CoordinatorPageProps } from './CoordinatorPage';
@@ -45,9 +46,9 @@ const board = (lead: InboxAgent = coordinator()) => [
   agent('a2', 'w2', { harness: 'anton', group: 'idle', state: 'idle' }),
 ];
 
-function page(props: Partial<CoordinatorPageProps> & { rows?: InboxAgent[] } = {}) {
-  const { rows = board(), ...rest } = props;
-  const load = { snapshot: snapshot({ sessions: rows }), loading: false, failed: false, stale: false, retry: vi.fn() };
+function page(props: Partial<CoordinatorPageProps> & { rows?: InboxAgent[]; asks?: FactoryAsk[] } = {}) {
+  const { rows = board(), asks = [], ...rest } = props;
+  const load = { snapshot: snapshot({ sessions: rows, open_asks: asks }), loading: false, failed: false, stale: false, retry: vi.fn() };
   const all: CoordinatorPageProps = {
     route: { kind: 'coordinator', projectId: 'p1' }, projectId: 'p1', projectName: 'general', storeKey: 'account', serverOnline: true,
     inbox: { load, latest: [], asks: [], answer: vi.fn() } as unknown as CoordinatorPageProps['inbox'],
@@ -71,6 +72,21 @@ describe("the coordinator's page", () => {
     expect(title).toHaveTextContent(/^CoordinatorThe general projectNeeds you$/);
     expect(within(title).getByRole('status')).toHaveTextContent('Needs you');
     expect(title.querySelector('.factory-dot')).toHaveAttribute('data-state', 'needs_you');
+  });
+
+  it('reads Needs you while its change card waits, after the coordinator ends too, and not once it is answered', () => {
+    const change = ask('change', { kind: 'work_item_change', session_id: 'coord', answerable_in: ['inbox'], changes: [] });
+    const view = page({ rows: board(coordinator({ group: 'working', state: 'working', line_code: 'working' })), asks: [change] });
+    const status = () => within(screen.getByRole('heading', { level: 1, name: 'Coordinator' }).parentElement!).queryByRole('status');
+    expect(status()).toHaveTextContent('Needs you');
+    expect(status()).toHaveAttribute('data-group', 'needs_you');
+    view.unmount();
+    page({ rows: [coordinator({ group: 'ended', state: 'done' })], asks: [change] });
+    expect(status()).toHaveTextContent('Needs you');
+    cleanup();
+    page({ rows: board(coordinator({ group: 'working', state: 'working', line_code: 'working' })),
+      asks: [{ ...change, state: 'answered' }] });
+    expect(status()).toHaveTextContent('Working');
   });
 
   it('opens the incumbent terminal while a newer coordinator row still exists', () => {

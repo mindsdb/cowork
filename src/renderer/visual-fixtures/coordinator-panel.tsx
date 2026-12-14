@@ -11,6 +11,8 @@ import { useTranslation } from '../lib/i18n';
 import { readCoordinator } from '../cowork/factory/coordinator/coordinatorApi';
 import type { OpenLibraryTab } from '../cowork/factory/library/LibraryPage';
 import { CoordinatorPanel } from '../cowork/factory/coordinator/CoordinatorPanel';
+import { undoChange } from '../cowork/factory/asks/changeUndo';
+import { LOGIN_TEST_ID } from './factory-sample-ids';
 
 /* The coordinator's panel at the canvas's width, with the sidecar's answers
    supplied by the fixture's bridge.
@@ -18,7 +20,8 @@ import { CoordinatorPanel } from '../cowork/factory/coordinator/CoordinatorPanel
    running coordinator with one reply; ?case=asks adds its own ask,
    ?case=none shows the start card, ?case=states the first load, the start
    card, the load error and Reconnecting side by side, and ?theme=light the
-   light pass. */
+   light pass. The bridge names the change card's cases; ?case=change-undone
+   undoes the applied row as the page loads. */
 
 const params = new URLSearchParams(window.location.search);
 document.body.dataset.theme = params.get('theme') === 'light' ? 'light' : 'dark';
@@ -28,6 +31,8 @@ document.body.style.overflow = 'auto';
 document.body.style.height = 'auto';
 
 const fixtureCase = params.get('case');
+// The C-Change boards draw in the Normal style.
+if (fixtureCase?.startsWith('change')) document.body.dataset.skin = 'normal';
 
 function Panel({ projectId, height = 920, serverOnline = true }: { projectId: string; height?: number; serverOnline?: boolean }) {
   const { t } = useTranslation('factory');
@@ -57,5 +62,8 @@ const page = fixtureCase === 'states' ? (
 ) : (
   <main data-shot="coordinator-panel" style={{ display: "inline-block" }}><Panel projectId={fixtureCase === 'none' ? 'p-none' : 'p1'} /></main>
 );
+
+/* The bridge's answered card made the flaky login test high priority from medium. */
+if (fixtureCase === 'change-undone') void undoChange('change-1', 0, LOGIN_TEST_ID, { priority: 3 });
 
 createRoot(document.getElementById('root')!).render(<StrictMode>{page}</StrictMode>);

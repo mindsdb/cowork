@@ -28,7 +28,7 @@ import { useWorkspaceRestore } from '../cowork/factory/workspace/useWorkspaceRes
 import { FactoryViewContent } from '../cowork/factory/workspace/FactoryViewContent';
 import { useTranslation } from '../lib/i18n';
 import { agentsSnapshot, mailHistory, type AgentsCase } from './factory-agents-snapshot';
-import { boardLayout, boardSample, detailsSample, LINEAR_BOARDS, linearAnswers, linearPages, linearSample, linearVersionBody, linearVersions, navigationPages,
+import { boardLayout, boardSample, changedSample, detailsSample, LINEAR_BOARDS, linearAnswers, linearPages, linearSample, linearVersionBody, linearVersions, navigationPages,
   samplePages, SIDE_BAR_BOARDS, workspaceSample } from './factory-workspace-samples';
 import { useWorkspacePanes } from '../cowork/factory/workspace/useWorkspacePanes';
 import { activeView } from '../cowork/factory/workspace/workspaceModel';
@@ -42,7 +42,8 @@ import type { FactorySideBarProps, FactoryView } from '../cowork/factory/workspa
    ?board=WI-Linear-a-Activity the same page on its Activity view,
    ?board=WI-Linear-a-History on its History view, and ?board=RT2-History
    Build's page on its History tab. Add ?picked to a Linear board to show
-   the sync job's kind as Start work's pick.
+   the sync job's kind as Start work's pick, and ?change to show the
+   coordinator's change that made it high priority, with its Undo.
    Open with `npm run dev:renderer` at /factory-workspace-fixture.html;
    ?case=cowork shows Cowork with Factory on the switch, ?collapsed the rail,
    ?dot the amber dot of an open ask, ?items an Inbox with work items in its
@@ -110,8 +111,9 @@ const askCase = params.get('ask');
 const navigation = board !== null && SIDE_BAR_BOARDS.includes(board);
 // The Linear boards draw in the Normal style.
 if (linear) document.body.dataset.skin = 'normal';
+const linearPicked = params.has('picked') ? pickedSample(linearSample) : linearSample;
 const plain = agentsCase ? agentsSnapshot(agentsCase) : navigation || lifecycleBoard ? boardSample(board) : board === 'C-Details' ? detailsSample
-  : linear ? (params.has('picked') ? pickedSample(linearSample) : linearSample)
+  : linear ? (params.has('change') ? changedSample(linearPicked) : linearPicked)
   : populated ? workspaceSample : params.has('items') ? fourGroups() : snapshot();
 // ?folder lists the auth project's coordinator, whom the notice names.
 if (lifecycleBoard) {

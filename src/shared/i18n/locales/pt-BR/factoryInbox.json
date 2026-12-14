@@ -546,5 +546,64 @@
     "clear": "Limpar filtros",
     "noMatch": "Nenhum item de trabalho corresponde a estes filtros.",
     "hidden": "{count, plural, one {# item de trabalho oculto pelos filtros} other {# itens de trabalho ocultos pelos filtros}}"
+  },
+  "changes": {
+    "label": "Mudanças que o coordenador propõe",
+    "appliedLabel": "Mudanças aplicadas",
+    "heading": "Plano · aguarda você",
+    "applied": "Aplicadas: {applied} de {total}",
+    "dismiss": "Dispensar",
+    "apply": "Aplicar seleção",
+    "ended": "O coordenador terminou. Você ainda pode aplicar estas mudanças.",
+    "changed": "O coordenador adicionou uma mudança desde que você olhou. Confira a lista e aplique de novo.",
+    "skipped": "Ignorada",
+    "appliedJustNow": "Aplicada agora mesmo",
+    "appliedAgo": "Aplicada há {time}",
+    "undo": "Desfazer",
+    "undoLabel": "Desfazer: {change}",
+    "undoFailed": "Não foi possível desfazer. Tente novamente.",
+    "undoRefused": "Não foi possível desfazer.",
+    "propose": {
+      "set_priority": "{priority, select, urgent {Marcar {title} como urgente} high {Dar prioridade alta a {title}} medium {Dar prioridade média a {title}} low {Dar prioridade baixa a {title}} other {Remover a prioridade de {title}}}",
+      "set_kind": "Mudar {title} para {kind}",
+      "combine": "Combinar {title} em {target}",
+      "split": "{count, plural, one {Dividir {title} em # parte} other {Dividir {title} em # partes}}"
+    },
+    "made": {
+      "set_priority": "{priority, select, urgent {{title} marcado como urgente} high {Prioridade alta dada a {title}} medium {Prioridade média dada a {title}} low {Prioridade baixa dada a {title}} other {Prioridade de {title} removida}}",
+      "set_kind": "{title} mudado para {kind}",
+      "combine": "{title} combinado em {target}",
+      "split": "{count, plural, one {{title} dividido em # parte} other {{title} dividido em # partes}}"
+    },
+    "couldnt": {
+      "set_priority": "{priority, select, urgent {Não foi possível marcar {title} como urgente} high {Não foi possível dar prioridade alta a {title}} medium {Não foi possível dar prioridade média a {title}} low {Não foi possível dar prioridade baixa a {title}} other {Não foi possível remover a prioridade de {title}}}",
+      "set_kind": "Não foi possível mudar {title} para {kind}",
+      "combine": "Não foi possível combinar {title} em {target}",
+      "split": "{count, plural, one {Não foi possível dividir {title} em # parte} other {Não foi possível dividir {title} em # partes}}"
+    },
+    "effect": {
+      "top": "Vai para o topo de {group}.",
+      "up": "Sobe em {group}.",
+      "down": "Desce em {group}.",
+      "same": "Mantém seu lugar em {group}.",
+      "set_kind": "Seus próximos agentes seguem o fluxo {kind}.",
+      "combine": "Suas notas, agentes e PRs são transferidos.",
+      "split": "{count, plural, one {A implementação o planeja em até # parte.} other {A implementação o planeja em até # partes.}}"
+    },
+    "refusals": {
+      "combine_unavailable": "Combinar ainda não está disponível.",
+      "split_unavailable": "Dividir ainda não está disponível.",
+      "unknown": "O Cowork não conseguiu aplicar esta mudança."
+    },
+    "receiptLabel": "A mudança do coordenador",
+    "receipt": {
+      "set_priority": "{priority, select, urgent {O coordenador marcou isto como urgente} high {O coordenador deu prioridade alta a isto} medium {O coordenador deu prioridade média a isto} low {O coordenador deu prioridade baixa a isto} other {O coordenador removeu a prioridade disto}}",
+      "set_kind": "O coordenador mudou isto para {kind}"
+    },
+    "undoneLine": {
+      "set_priority": "{ago, select, now {Desfeita agora mesmo.} other {Desfeita há {time}.}} {priority, select, urgent {Voltou a ser urgente.} high {Voltou a ter prioridade alta.} medium {Voltou a ter prioridade média.} low {Voltou a ter prioridade baixa.} other {Voltou a ficar sem prioridade.}}",
+      "set_kind": "{ago, select, now {Desfeita agora mesmo.} other {Desfeita há {time}.}} Voltou a ser {kind}.",
+      "no_kind": "{ago, select, now {Desfeita agora mesmo.} other {Desfeita há {time}.}} Voltou a ficar sem tipo."
+    }
   }
 }

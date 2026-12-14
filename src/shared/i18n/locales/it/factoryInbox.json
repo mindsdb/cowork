@@ -546,5 +546,64 @@
     "clear": "Cancella filtri",
     "noMatch": "Nessun elemento di lavoro corrisponde a questi filtri.",
     "hidden": "{count, plural, one {# elemento di lavoro nascosto dai filtri} other {# elementi di lavoro nascosti dai filtri}}"
+  },
+  "changes": {
+    "label": "Modifiche proposte dal coordinatore",
+    "appliedLabel": "Modifiche applicate",
+    "heading": "Piano · aspetta te",
+    "applied": "Applicate: {applied} di {total}",
+    "dismiss": "Ignora",
+    "apply": "Applica selezione",
+    "ended": "Il coordinatore ha terminato. Puoi ancora applicare queste modifiche.",
+    "changed": "Il coordinatore ha aggiunto una modifica da quando hai guardato. Controlla l’elenco, poi applica di nuovo.",
+    "skipped": "Saltata",
+    "appliedJustNow": "Applicata proprio ora",
+    "appliedAgo": "Applicata {time} fa",
+    "undo": "Annulla",
+    "undoLabel": "Annulla: {change}",
+    "undoFailed": "Impossibile annullare. Riprova.",
+    "undoRefused": "Impossibile annullare.",
+    "propose": {
+      "set_priority": "{priority, select, urgent {Rendi urgente {title}} high {Dai priorità alta a {title}} medium {Dai priorità media a {title}} low {Dai priorità bassa a {title}} other {Togli la priorità a {title}}}",
+      "set_kind": "Cambia {title} in {kind}",
+      "combine": "Unisci {title} a {target}",
+      "split": "{count, plural, one {Dividi {title} in # parte} other {Dividi {title} in # parti}}"
+    },
+    "made": {
+      "set_priority": "{priority, select, urgent {{title} reso urgente} high {Priorità alta data a {title}} medium {Priorità media data a {title}} low {Priorità bassa data a {title}} other {Priorità tolta a {title}}}",
+      "set_kind": "{title} cambiato in {kind}",
+      "combine": "{title} unito a {target}",
+      "split": "{count, plural, one {{title} diviso in # parte} other {{title} diviso in # parti}}"
+    },
+    "couldnt": {
+      "set_priority": "{priority, select, urgent {Impossibile rendere urgente {title}} high {Impossibile dare priorità alta a {title}} medium {Impossibile dare priorità media a {title}} low {Impossibile dare priorità bassa a {title}} other {Impossibile togliere la priorità a {title}}}",
+      "set_kind": "Impossibile cambiare {title} in {kind}",
+      "combine": "Impossibile unire {title} a {target}",
+      "split": "{count, plural, one {Impossibile dividere {title} in # parte} other {Impossibile dividere {title} in # parti}}"
+    },
+    "effect": {
+      "top": "Passa in cima a {group}.",
+      "up": "Sale in {group}.",
+      "down": "Scende in {group}.",
+      "same": "Mantiene il suo posto in {group}.",
+      "set_kind": "I suoi prossimi agenti seguono il flusso {kind}.",
+      "combine": "Le sue note, gli agenti e le PR vengono spostati.",
+      "split": "{count, plural, one {L’implementazione lo pianifica in al massimo # parte.} other {L’implementazione lo pianifica in al massimo # parti.}}"
+    },
+    "refusals": {
+      "combine_unavailable": "L’unione non è ancora disponibile.",
+      "split_unavailable": "La divisione non è ancora disponibile.",
+      "unknown": "Cowork non è riuscito ad applicare questa modifica."
+    },
+    "receiptLabel": "La modifica del coordinatore",
+    "receipt": {
+      "set_priority": "{priority, select, urgent {Il coordinatore l’ha reso urgente} high {Il coordinatore gli ha dato priorità alta} medium {Il coordinatore gli ha dato priorità media} low {Il coordinatore gli ha dato priorità bassa} other {Il coordinatore ha tolto la priorità}}",
+      "set_kind": "Il coordinatore l’ha cambiato in {kind}"
+    },
+    "undoneLine": {
+      "set_priority": "{ago, select, now {Annullata proprio ora.} other {Annullata {time} fa.}} {priority, select, urgent {È di nuovo urgente.} high {Ha di nuovo priorità alta.} medium {Ha di nuovo priorità media.} low {Ha di nuovo priorità bassa.} other {È di nuovo senza priorità.}}",
+      "set_kind": "{ago, select, now {Annullata proprio ora.} other {Annullata {time} fa.}} È di nuovo di tipo {kind}.",
+      "no_kind": "{ago, select, now {Annullata proprio ora.} other {Annullata {time} fa.}} È di nuovo senza tipo."
+    }
   }
 }

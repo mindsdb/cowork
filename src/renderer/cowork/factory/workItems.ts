@@ -83,7 +83,9 @@ export interface WorkItemPatch {
   title?: string;
   priority?: WorkItem['priority'];
   due?: string | null;
-  work_kind?: WorkKind;
+  /* null clears an unfixed kind on a work item no agent has started, as a
+     change card's Undo does to restore "no kind". */
+  work_kind?: WorkKind | null;
   repositories?: { resource_id: string; base_branch?: string | null }[];
 }
 
@@ -97,6 +99,13 @@ export class WorkItemPatchError extends Error {
     super(message);
     this.name = 'WorkItemPatchError';
   }
+}
+
+/** A PATCH a later try can fix: one that never got the sidecar's answer, or
+    that the sidecar failed to answer. Any other answer, such as a 404 for a
+    work item combined into another, comes again on a resend. */
+export function patchRetryable(error: unknown): boolean {
+  return !(error instanceof WorkItemPatchError) || error.status >= 500;
 }
 
 /** Omitted fields keep their values. An empty repository selection clears the list. */

@@ -139,8 +139,24 @@ const countedKinds = new Set([
 
 type CountableAsk = Pick<NotificationAsk, 'ask_id' | 'kind' | 'state' | 'coordinator_writing'>;
 
+/** A coordinator's restart or replace card that waits on the user. The
+ * Inbox makes a project group for each, so only these belong here. */
 export function isActionableCoordinatorAsk(ask: CountableAsk): boolean {
   return isOneOf(COORDINATOR_LIFECYCLE_KINDS, ask.kind) && countsAsOpenFactoryAsk(ask);
+}
+
+/** The coordinator's change card while it waits on the user. It blocks no
+ * agent, so the coordinator's own state never reads Needs you for it, and the
+ * Inbox makes no row for it. */
+export function isWaitingChangeCard(ask: CountableAsk): boolean {
+  return ask.kind === 'work_item_change' && countsAsOpenFactoryAsk(ask);
+}
+
+/** Whether an open ask lights the coordinator's own marks: the side bar's
+ * Coordinator row, and a notification's landing on the coordinator's chat,
+ * where both kinds of card show. */
+export function lightsCoordinator(ask: CountableAsk): boolean {
+  return isActionableCoordinatorAsk(ask) || isWaitingChangeCard(ask);
 }
 
 export function countsAsOpenFactoryAsk(ask: CountableAsk): boolean {

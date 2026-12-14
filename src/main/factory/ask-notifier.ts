@@ -1,6 +1,6 @@
 import { FLOW_AGENTS, WORK_KINDS, isOneOf, proposesFirstAgent } from '../../shared/factory-contract';
 import {
-  countOpenFactoryAsks, countsAsOpenFactoryAsk, isActionableCoordinatorAsk, isNotificationRecord,
+  countOpenFactoryAsks, countsAsOpenFactoryAsk, isNotificationRecord, lightsCoordinator,
   type FactoryNotificationEvent, type FactoryNotificationSnapshot, type FactoryNotificationTarget,
   type NotificationAsk,
 } from '../../shared/factory-notifications';
@@ -192,7 +192,7 @@ export class FactoryAskNotifier {
     let target: FactoryNotificationTarget;
     if (!itemId) {
       target = { ...identity, kind: 'coordinator', projectId: ask.project_id, askId: ask.ask_id, sessionId: ask.session_id ?? undefined,
-        ...(isActionableCoordinatorAsk(ask) && { section: 'chat' as const }), ...anton };
+        ...(lightsCoordinator(ask) && { section: 'chat' as const }), ...anton };
     } else if (!ask.session_id || ask.page_id || ask.kind === 'next_agent') {
       target = { ...identity, kind: 'work-item', workItemId: itemId, askId: ask.ask_id };
     } else {
