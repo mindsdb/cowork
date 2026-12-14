@@ -53,6 +53,7 @@ export function FactoryRail(props: FactoryRailProps) {
             className={`${RAIL_BUTTON}${item.current ? ' active' : ''}`}
           >
             <Icon of={item.glyph} size={16} />
+            {item.waiting && <span aria-hidden="true" className="absolute right-1 top-1 size-[7px] rounded-full bg-warning" />}
             {item.count !== null && (
               <span className={`factory-rail__count factory-rail__count--${item.countTone}`} aria-hidden="true">
                 {badgeText(item.count)}

@@ -392,6 +392,26 @@ describe('the side bar', () => {
     expect(main.queryByRole('region', { name: 'Compiler' })).toBeNull();
   });
 
+  it('links both actionable projects from a grouped notification and leaves out a writing handoff', async () => {
+    const offers = [
+      ask('replace', { kind: 'coordinator_replace', project_id: 'p1', work_item_id: null }),
+      ask('restart', { kind: 'coordinator_restart', project_id: 'p2', work_item_id: null }),
+      ask('writing', { kind: 'coordinator_replace', project_id: 'p3', work_item_id: null, coordinator_writing: true }),
+    ];
+    state = snapshot({ open_asks: offers });
+    const onOpen = vi.fn();
+    render(<Window onOpen={onOpen} target={{ kind: 'inbox', needsYou: true }} />);
+    await openStream();
+    await userEvent.click(screen.getByRole('button', { name: 'Notification' }));
+    const project = screen.getByRole('region', { name: 'p2' });
+    await userEvent.click(within(project).getByRole('button', { name: 'Restart the coordinator from its note?' }));
+    expect(onOpen).toHaveBeenLastCalledWith({ kind: 'coordinator', notification: expect.objectContaining({
+      kind: 'coordinator', projectId: 'p2', section: 'chat', askId: 'restart',
+    }) });
+    expect(within(screen.getByRole('region', { name: 'Engineering' })).getByRole('button', { name: 'Replace the coordinator?' })).toBeVisible();
+    expect(screen.queryByRole('region', { name: 'p3' })).toBeNull();
+  });
+
   it("shows the coordinator's request to end in its project, named by its kind", async () => {
     state = snapshot({ open_asks: [ask('coordinator-close', {
       kind: 'session_close', harness: 'codex_engine', session_id: 'coordinator-1', work_item_id: null, opened_seq: 40,

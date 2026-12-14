@@ -21,6 +21,7 @@ import { readCoordinator, startCoordinator, type CoordinatorStartAnswer } from '
 import { CoordinatorPanel, type CoordinatorPanelProps } from './CoordinatorPanel';
 
 const host = vi.hoisted(() => ({
+  previewStoppedAgent: vi.fn(), promptStoppedCoordinator: vi.fn(), continueStoppedAgent: vi.fn(),
   supportsHostedClaude: vi.fn(), preflight: vi.fn(), projectChecks: vi.fn(), readMemory: vi.fn(), launch: vi.fn(), write: vi.fn(),
 }));
 const fetchProject = vi.hoisted(() => vi.fn());
@@ -543,6 +544,52 @@ describe('with a running coordinator', () => {
     expect(host.launch).not.toHaveBeenCalled();
     /* Desktop main types it; the panel writes nothing to the pty itself. */
     expect(host.write).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])('sends the user’s prompt once to a stopped coordinator, lifecycle available = %s', async available => {
+    const note = { page_id: 'n', version: 1, markdown: 'Next step', written_at: '2026-12-04T11:40:00Z',
+      writer_name: 'alpha coordinator', writer_kind: 'session' as const, changed_since_stop: false };
+    const stopped = { ...running.coordinator!, state: 'stopped' as const };
+    vi.mocked(readCoordinator).mockResolvedValue({ ...running, coordinator: stopped, ...(available && {
+      lifecycle: { ask_id: 'a', kind: 'coordinator_restart', stage: 'offer', session_id: stopped.session_id, note, stopped_at: note.written_at },
+    }) });
+    host.previewStoppedAgent.mockResolvedValue({ revision: 'rev', coordinator: null, agent: {
+      ...stopped, project_id: 'p1', flow_agent: 'coordinator', note,
+    } });
+    host.promptStoppedCoordinator.mockResolvedValue({ ok: true });
+    const queue = fakeQueue();
+    queue.bridge.type.mockResolvedValue({ kind: 'typed', id: REC, agentName: stopped.name, state: 'typed' });
+    renderWith(queue);
+    await screen.findByText('No messages yet.');
+    await userEvent.type(box(), 'What is blocked?');
+    await userEvent.click(send());
+    await waitFor(() => expect(box()).toHaveValue(''));
+    if (available) {
+      expect(host.promptStoppedCoordinator).toHaveBeenCalledExactlyOnceWith(stopped.session_id, 'rev', 'What is blocked?');
+      expect(queue.bridge.type).not.toHaveBeenCalled();
+    } else {
+      expect(queue.bridge.type).toHaveBeenCalledExactlyOnceWith({ sessionId: stopped.session_id, box: 'dock', text: 'What is blocked?' });
+    }
+    expect(host.continueStoppedAgent).not.toHaveBeenCalled();
+  });
+
+  it('opens the requested terminal and keeps the unsent coordinator message in the composer', async () => {
+    const stopped = { ...running.coordinator!, state: 'stopped' as const };
+    vi.mocked(readCoordinator).mockResolvedValue({ ...running, coordinator: stopped, lifecycle: {
+      ask_id: 'a', kind: 'coordinator_restart', stage: 'offer', session_id: stopped.session_id, note: null, stopped_at: stopped.launched_at,
+    } });
+    host.previewStoppedAgent.mockResolvedValue({ revision: 'r', coordinator: null, agent: {
+      ...stopped, project_id: 'p1', flow_agent: 'coordinator', note: null,
+    } });
+    host.promptStoppedCoordinator.mockResolvedValue({ ok: false, reason: 'open_terminal', session_id: stopped.session_id });
+    const queue = fakeQueue();
+    renderWith(queue);
+    await userEvent.type(await screen.findByPlaceholderText('Ask the coordinator'), 'Which tasks are open?');
+    await userEvent.click(send());
+    await waitFor(() => expect(openFactoryAgentTerminal).toHaveBeenCalledExactlyOnceWith(stopped.session_id));
+    expect(box()).toHaveValue('Which tasks are open?');
+    expect(queue.bridge.type).not.toHaveBeenCalled();
+    expect(footLine()).toBeEmptyDOMElement();
   });
 
   it('shows what became of its typed messages, from its own box, with Retry and Resolve where they wait on the user', async () => {

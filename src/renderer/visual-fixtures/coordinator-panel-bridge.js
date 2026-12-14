@@ -22,9 +22,19 @@ const STARTED = {
   ask_id: 'ask-review-12', flow_agent: 'review', work_item_id: SYNC_JOB_ID, work_item_title: 'Add retry to the sync job',
   started_at: minutesAgo(8),
 };
+const lifecycle = ['replace', 'restart', 'review', 'writing'].includes(fixtureCase) ? {
+  session_id: SESSION.session_id, ask_id: 'coordinator-card', kind: fixtureCase === 'restart' ? 'coordinator_restart' : 'coordinator_replace',
+  stage: ['review', 'writing'].includes(fixtureCase) ? fixtureCase : 'offer',
+  stopped_at: ['review', 'restart'].includes(fixtureCase) ? minutesAgo(3) : null,
+  note: ['review', 'restart'].includes(fixtureCase) ? {
+    page_id: 'pg_0123456789abcdef0123456789abcdef', version: 1,
+    markdown: 'The sync retry is in review. Check the two remaining findings before merging.',
+    written_at: minutesAgo(3), writer_kind: 'session', writer_name: SESSION.name, changed_since_stop: false,
+  } : null,
+} : null;
 const coordinator = projectId => projectId === 'p-none'
   ? { project_id: projectId, name: 'coord-general', coordinator: null, replies: [], started: [] }
-  : { project_id: projectId, name: 'coord-general', coordinator: SESSION, replies: [REPLY], started: [STARTED] };
+  : { project_id: projectId, name: 'coord-general', coordinator: lifecycle?.stopped_at ? { ...SESSION, state: 'stopped' } : SESSION, lifecycle, replies: [REPLY], started: [STARTED] };
 const QUESTION = {
   ask_id: 'ask-c1', kind: 'question', session_id: 'coord-1', agent_name: 'coord-general', project_id: 'p1', work_item_id: null,
   summary: 'Which work item goes first?', grant: null, secret: false, state: 'open', opened_at: minutesAgo(2),
@@ -34,8 +44,11 @@ const QUESTION = {
   expires_at: null, sent_at: null, refused_at: null, answerable_in: ['inbox', 'tab'], decision: null,
   repeatedly_asking: false, repeatedly_asking_until: null, queue_blocked: false,
 };
+const incumbent = { ...SESSION, project_id: 'p1', flow_agent: 'coordinator', work_item_id: null, harness: 'claude_code',
+  state: lifecycle?.stopped_at ? 'stopped' : SESSION.state, group: lifecycle?.stopped_at ? 'stopped' : 'working',
+  state_since: lifecycle?.stopped_at ?? SESSION.launched_at };
 const SNAPSHOT = {
-  epoch: 1, as_of_seq: 40, sessions: [], work_items: [], open_asks: fixtureCase === 'asks' ? [QUESTION] : [],
+  epoch: 1, as_of_seq: 40, sessions: [incumbent], work_items: [], open_asks: fixtureCase === 'asks' ? [QUESTION] : [],
 };
 
 const json = body => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
@@ -71,6 +84,10 @@ window.antontron = {
     heldSetup: async () => null,
     readMemory: async () => ({ level: 'normal', swap: '' }),
     preflight: async () => [],
+    projectChecks: async () => [],
+    previewStoppedAgent: async id => id === incumbent.session_id && lifecycle?.note ? {
+      revision: 'fixture-review', coordinator: null, agent: { ...incumbent, note: lifecycle.note },
+    } : null,
     launch: async () => ({ ok: true, agent: { sessionId: 'coord-1', workItemId: null } }),
     agents: async () => [],
     page: async () => null,

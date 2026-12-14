@@ -8,6 +8,8 @@
  */
 import { useRef } from 'react';
 import type { OpenLibraryTab } from '../library/LibraryPage';
+import { isActionableCoordinatorAsk } from '../../../../shared/factory-notifications';
+import Button from '../../components/ui/Button';
 import { ANSWER_SOURCE_INBOX } from '../../../../shared/factory-contract';
 import type { FactoryAgentInfo } from '../../../../shared/factory-launch';
 import { useTranslation } from '../../../lib/i18n';
@@ -71,6 +73,8 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
     const visible = inbox.entries.filter(entry => inWorkItemsTab(entry, tab) && matchesChips(entry, inbox.chips, now));
     const handoffs = asks.filter(ask => ask.handoff && ask.state === 'open' && visible.some(entry =>
       entry.item.id === ask.work_item_id && entry.item.project_id === ask.project_id));
+    const lifecycleAsks = (load.snapshot?.open_asks ?? []).filter(isActionableCoordinatorAsk);
+    for (const ask of lifecycleAsks) byProject.set(ask.project_id, []);
     for (const ask of asks) {
       if (ask.work_item_id !== null || !(isPageQuestion(ask) || (ask.session_id
         && (isAgentQuestion(ask) || isHookQuestion(ask) || isHookPlan(ask) || ask.kind === 'session_close')))) continue;
@@ -96,6 +100,11 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
         const title = projectName?.(projectId) ?? projectId;
         return <section key={projectId} aria-label={title} className="mb-3">
           <h2 className="mb-2 text-base font-semibold">{title}</h2>
+          {lifecycleAsks.filter(ask => ask.project_id === projectId).map(ask =>
+            <Button key={ask.ask_id} size="sm" variant="subtle" onClick={() => inbox.showNotification({
+              kind: 'coordinator', projectId, section: 'chat', askId: ask.ask_id, storeEpoch: load.snapshot?.epoch,
+              openedSeq: ask.opened_seq ?? undefined,
+            })}>{t(ask.kind === 'coordinator_replace' ? 'coordinator.replaceTitle' : 'coordinator.restartTitle', { ns: 'factory' })}</Button>)}
           <FactoryAskCards asks={coordinatorAsks} agentName={() => t('writers.coordinator', { ns: 'factoryLibrary' })} onAnswer={answer}
             agentRow={sessionId => load.snapshot?.sessions.find(agent => agent.session_id === sessionId)}
             onOpenAgent={openFactoryAgentPage} onOpenTerminal={openFactoryAgentTerminal} onOpenPage={onOpenPage} />

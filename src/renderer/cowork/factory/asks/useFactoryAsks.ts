@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  ANSWER_REFUSALS, CODEX_START_LINE_SHELL, HOSTED_HARNESSES, isOneOf, type AnswerReceipt, type AnswerRefusal, type FactoryEventSource,
+  ANSWER_REFUSALS, CODEX_START_LINE_SHELL, COORDINATOR_LIFECYCLE_KINDS, HOSTED_HARNESSES, isOneOf,
+  type AnswerReceipt, type AnswerRefusal, type FactoryEventSource,
 } from '../../../../shared/factory-contract';
 import type { WorktreeTarget } from '../../../../shared/factory-worktree';
 import type { BranchTarget } from '../../../../shared/factory-branch';
@@ -271,7 +272,7 @@ function askClose(frame: FactoryEventFrame): AskClose | null {
 
 const askKinds: ReadonlySet<string> = new Set<AskKind>([
   'permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'reaches_people',
-  'rule_proposal', 'work_item_change', 'memory_change', 'session_close',
+  'rule_proposal', 'work_item_change', 'memory_change', 'session_close', ...COORDINATOR_LIFECYCLE_KINDS,
 ]);
 
 function isAskKind(value: unknown): value is AskKind {

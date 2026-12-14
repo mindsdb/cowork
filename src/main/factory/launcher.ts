@@ -1095,12 +1095,18 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       case 'row': {
         let launchEnded = false;
         if (op.spawn) {
-          const put = await deps.client.putHostedTab(sessionId, op.spawn, op.seq);
+          const put = await deps.client.putHostedTab(sessionId, op.exit ? { ...op.spawn, knownExit: op.exit } : op.spawn, op.seq);
           if (!put.ok && !put.launchEnded) return staleLaunch(put);
+          if (put.ok && put.replacedSession) {
+            if (!stillCurrent()) return false;
+            await finishEnded(put.replacedSession, scope);
+          }
           launchEnded = !put.ok;
-          // The quit kept the worktrees for a restore, and the launch has
-          // ended, so they go.
-          if (launchEnded && op.exit?.quitting) await release(sessionId, scope, op.seq, sweepThenEnd(sessionId));
+          // A quit, a resumable exit or a trust step may have kept the
+          // worktrees. A permanently ended launch cannot use them again.
+          if (launchEnded && op.exit && (op.exit.quitting || op.exit.exit_code !== 0 || op.spawn.trust_step)) {
+            await release(sessionId, scope, op.seq, sweepThenEnd(sessionId));
+          }
         }
         // A launch the user ended has no row for its visibility, but the
         // sidecar still keeps its exit's receipt.
@@ -1197,9 +1203,13 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     return write('row/' + JSON.stringify([scope, sessionId, launchSeq]), scope, async () => {
       if (tab.rowState === 'superseded') return true;
       if (tab.rowState === 'pending' && !tab.launchEnded) {
-        const put = await deps.client.putHostedTab(sessionId, tab.row, launchSeq);
+        const put = await deps.client.putHostedTab(sessionId, tab.exit ? { ...tab.row, knownExit: tab.exit } : tab.row, launchSeq);
         if (!put.ok && !put.launchEnded) return retireIfStale(put);
         if (put.ok) {
+          if (put.replacedSession) {
+            if (deps.currentScope() !== scope) return false;
+            await finishEnded(put.replacedSession, scope);
+          }
           tab.rowState = 'confirmed';
           if (tabs.get(sessionId) === tab && deps.currentScope() === scope && !deps.quitting() && !endedSessions.has(sessionId)) {
             deps.emit(tab.announce ? { type: 'opened', agent: tab.info } : { type: 'relaunched', sessionId });
@@ -1210,7 +1220,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           /* ended() releases nothing for a tab the quit stops, or stopped, or
              whose process exited alone, since its agent could come back. This
              one can't. */
-          const kept = tab.exit ? tab.exit.quitting || tab.info.resumable === true : deps.quitting();
+          const kept = tab.exit ? tab.exit.quitting || tab.info.resumable === true || tab.keptForStartAgain : deps.quitting();
           if (tab.info.resumable) tab.info = { ...tab.info, resumable: false };
           if (kept) await release(sessionId, scope, launchSeq);
         }
@@ -2324,6 +2334,11 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     // second end writes nothing and answers 204, so asking again is safe.
     if (!recorded.ok && (recorded.status === null || recorded.status >= 500)) recorded = await deps.client.endSession(sessionId, askIds);
     if (!recorded.ok) return { ok: false, reason: recorded.reason };
+    await finishEnded(sessionId, scope);
+    return { ok: true };
+  }
+
+  async function finishEnded(sessionId: string, scope: string) {
     endedSessions.add(sessionId);
     /* The agent can't come back, so its send queue drains before its
        process stops, whatever state its tab is in. */
@@ -2373,7 +2388,6 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     // An End that settles after the quit saved its records saves them again,
     // so the release the quit can't send reaches the next run.
     if (deps.quitting()) checkpoint();
-    return { ok: true };
   }
 
   /* Takes the tab's Resume away and sends its exit event again with none, so

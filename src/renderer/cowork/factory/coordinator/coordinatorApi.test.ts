@@ -41,6 +41,8 @@ describe("the project's coordinator", () => {
     ['no name', { ...running, name: '' }],
     ['a session with no id', { ...running, coordinator: { ...running.coordinator, session_id: '' } }],
     ['an empty state', { ...running, coordinator: { ...running.coordinator, state: '' } }],
+    ['a card for the wrong session', { ...running, lifecycle: { ask_id: 'a', session_id: 'someone-else',
+      kind: 'coordinator_replace', stage: 'offer', note: null, stopped_at: null } }],
     ['no state', { ...running, coordinator: { ...running.coordinator, state: null } }],
     ['a state the sidecar never names', { ...running, coordinator: { ...running.coordinator, state: 'busy' } }],
     ['a launch time that is no time', { ...running, coordinator: { ...running.coordinator, launched_at: 'soon' } }],

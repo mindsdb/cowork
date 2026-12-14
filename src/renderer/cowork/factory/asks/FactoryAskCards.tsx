@@ -1,4 +1,5 @@
 import { useCallback, useState, type ReactElement } from 'react';
+import { COORDINATOR_LIFECYCLE_KINDS, isOneOf } from '../../../../shared/factory-contract';
 import type { LaunchRefusal, LaunchResult } from '../../../../shared/factory-launch';
 import { LaunchRefusalNote, refusalFailsStart } from '../launch/LaunchChecks';
 import { useTranslation } from '../../../lib/i18n';
@@ -90,7 +91,8 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
     return next;
   });
   const missing = [...pending.values()].filter(({ ask }) => !asks.some(row => row.ask_id === ask.ask_id));
-  const sorted = [...asks, ...missing.map(({ ask }) => ({ ...ask, state: 'answered' as const }))].sort((a, b) => {
+  const sorted = [...asks, ...missing.map(({ ask }) => ({ ...ask, state: 'answered' as const }))]
+    .filter(ask => !isOneOf(COORDINATOR_LIFECYCLE_KINDS, ask.kind)).sort((a, b) => {
     if ((a.state === 'open') !== (b.state === 'open')) return a.state === 'open' ? -1 : 1;
     /* A notification's ask comes first among the open ones. */
     if (a !== b && (a === revealedAsk || b === revealedAsk)) return a === revealedAsk ? -1 : 1;
