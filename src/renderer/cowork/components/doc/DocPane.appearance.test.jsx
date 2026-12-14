@@ -77,6 +77,17 @@ describe('DocPane appearance', () => {
     expect(screen.queryByRole('region', { name: 'Doc appearance' })).toBeNull();
   });
 
+  it('closes the bar when the pane switches to another doc', async () => {
+    const user = userEvent.setup();
+    const view = render(<DocPane projectRef="p1" artifactId="a1" />);
+    await user.click(await screen.findByRole('button', { name: 'Appearance' }));
+    await screen.findByRole('region', { name: 'Doc appearance' });
+    api.fetchDoc.mockResolvedValue({ doc: { ...doc(), id: 'a2', title: 'Other doc' }, capabilities: caps() });
+    view.rerender(<DocPane projectRef="p1" artifactId="a2" />);
+    await screen.findByRole('region', { name: 'Other doc' });
+    expect(screen.queryByRole('region', { name: 'Doc appearance' })).toBeNull();
+  });
+
   it('draws a doc without a theme as the app does', async () => {
     render(<DocPane projectRef="p1" artifactId="a1" />);
     await screen.findByRole('textbox', { name: 'Title' });
@@ -239,6 +250,16 @@ describe('DocPane tab positions', () => {
     expect(rail).toHaveClass('doc-tabs--right');
     expect(rail.previousElementSibling).toHaveClass('doc-scroll');
     expect(document.querySelector('.doc-body')).toHaveAttribute('data-tabs-side', 'right');
+  });
+
+  it('puts the Show tabs button on the right for a folded rail on the right', async () => {
+    localStorage.setItem(HIDDEN_KEY, '1');
+    api.fetchDoc.mockResolvedValue({ doc: doc({ tabs: 2, theme: themed('right') }), capabilities: caps() });
+    render(<DocPane projectRef="p1" artifactId="a1" />);
+    const show = await screen.findByRole('button', { name: /Show tabs/ });
+    expect(document.querySelector('.doc-body')).toHaveAttribute('data-tabs-side', 'right');
+    expect(document.querySelector('.doc-body')).toHaveAttribute('data-tabs-hidden');
+    expect(show.querySelector('svg')).toHaveClass('lucide-panel-right-open');
   });
 
   it('shows the strip over the page for tabs on top, with no fold even if one was kept', async () => {

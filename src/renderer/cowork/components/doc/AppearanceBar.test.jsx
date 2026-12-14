@@ -197,6 +197,30 @@ describe('Save and Delete', () => {
     expect(onApply).not.toHaveBeenCalled();
   });
 
+  it('reread the saved list when a save is refused as name_taken', async () => {
+    const user = userEvent.setup();
+    api.createDocTheme.mockRejectedValue(refusal(409, 'name_taken'));
+    setup({ theme: { ...DARK, name: 'Custom' } });
+    await tiles().findByRole('button', { name: 'Ocean' });
+    await user.type(screen.getByLabelText('Theme name'), 'Night');
+    api.fetchDocThemes.mockClear();
+    await user.click(screen.getByRole('button', { name: 'Save theme' }));
+    await waitFor(() => expect(api.fetchDocThemes).toHaveBeenCalledTimes(1));
+  });
+
+  it('disable the tiles while a save is in flight', async () => {
+    const user = userEvent.setup();
+    let finish;
+    api.createDocTheme.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    setup({ theme: { ...DARK, name: 'Custom' } });
+    await tiles().findByRole('button', { name: 'Ocean' });
+    await user.type(screen.getByLabelText('Theme name'), 'Night');
+    await user.click(screen.getByRole('button', { name: 'Save theme' }));
+    for (const tile of tiles().getAllByRole('button')) expect(tile).toBeDisabled();
+    await act(async () => finish({ id: 'th_2', ...DARK, name: 'Night' }));
+    for (const tile of tiles().getAllByRole('button')) expect(tile).toBeEnabled();
+  });
+
   it('show a save that failed without a server reply in the app\'s words', async () => {
     const user = userEvent.setup();
     api.createDocTheme.mockRejectedValue(new TypeError('Failed to fetch'));

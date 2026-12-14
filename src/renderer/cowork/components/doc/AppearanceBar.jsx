@@ -103,6 +103,8 @@ export default function AppearanceBar({ theme, disabled = false, onApply, onPrev
       await onApply(themeParams(made));
     } catch (e) {
       onError(failure(e, 'appearance.saveFailed'));
+      // Saved under this name elsewhere: learn it, so the Name field says so.
+      if (e?.code === 'name_taken') loadDocThemes({ force: true });
     } finally {
       setBusy(false);
     }
@@ -136,7 +138,7 @@ export default function AppearanceBar({ theme, disabled = false, onApply, onPrev
       <div className="doc-appearance__tiles" role="group" aria-label={t('appearance.themes')}>
         {tiles.map((tile) => (
           <button key={tile.key} type="button" className="doc-appearance__tile" aria-label={tileName(tile)}
-            aria-pressed={tile.key === selectedKey} disabled={disabled}
+            aria-pressed={tile.key === selectedKey} disabled={disabled || busy}
             style={{
               fontFamily: FONT_STACKS[tile.theme.font],
               ...(tile.theme.text ? { background: tile.theme.background, color: tile.theme.text } : {}),
