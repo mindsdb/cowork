@@ -263,7 +263,12 @@ beforeEach(() => {
   spies.stopNow.mockReset();
   spies.stopAllNow.mockReset();
   window.localStorage.clear();
-  vi.stubGlobal('EventSource', class extends EventTarget { close() {} });
+  /* The window's stream opens on a later tick, as a connected Cowork's does,
+     so Close and Drop can start. A test of a down stream installs its own. */
+  vi.stubGlobal('EventSource', class extends EventTarget {
+    constructor() { super(); setTimeout(() => this.onopen?.(), 0); }
+    close() {}
+  });
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
@@ -839,6 +844,56 @@ describe('the takeover of the interim Factory hooks', { timeout: 30_000 }, () =>
       await checkLifecycleKeys(row);
       expect(lifecycleRequests).toEqual(['done', 'drop', 'done', 'drop'].map(action =>
         ['/api/v1/factory/work-items/' + itemId + '/' + action, { operation_id: expect.any(String) }]));
+    });
+  });
+
+  it('starts no Close or Drop from E or X while the stream is down, and starts them once it opens', async () => {
+    const streams = [];
+    vi.stubGlobal('EventSource', class extends EventTarget {
+      constructor() { super(); streams.push(this); }
+      close() {}
+    });
+    const user = userEvent.setup();
+    const { authFetch } = await import('../../api');
+    const normalRead = authFetch.getMockImplementation();
+    const lifecycleRequests = [];
+    spies.inboxState = fourGroups();
+    const itemId = spies.inboxState.work_items[0].id;
+    await authFetch.withImplementation(async (url, options) => {
+      const path = new URL(url, 'http://localhost').pathname;
+      if (options?.method === 'POST' && ['/done', '/drop'].some(action => path.endsWith('/factory/work-items/' + itemId + action))) {
+        lifecycleRequests.push(path);
+        return answer({
+          kind: 'transition', needs_confirm: true, closed: false, dropped: false, results: [], open_asks: [],
+          running_agents: [{ work_item_id: itemId, session_id: 'a1', name: 'Build', harness: 'claude_code', launch_seq: 1, stop_capability: 'graceful' }],
+          uncommitted_files: [], unpushed_branches: [], unavailable: [], confirmation_token: 'checked-a', undo_token: null,
+        });
+      }
+      return normalRead(url, options);
+    }, async () => {
+      render(<App />);
+      fireEvent.click(await factorySwitch());
+      fireEvent.click(inboxRow());
+      const row = await within(await screen.findByTestId('factory-work-items')).findByRole('button', { name: 'A asks' });
+      await waitFor(() => expect(streams.length).toBeGreaterThan(0));
+
+      for (const key of ['e', 'x']) {
+        act(() => row.focus());
+        fireEvent.keyDown(row, { key });
+      }
+      await act(async () => {});
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(lifecycleRequests).toEqual([]);
+
+      await act(async () => { for (const stream of streams) stream.onopen?.(); });
+      for (const [key, action] of [['e', 'Close'], ['x', 'Drop']]) {
+        act(() => row.focus());
+        fireEvent.keyDown(row, { key });
+        const dialog = await screen.findByRole('dialog', { name: action + ' A asks?' });
+        await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      }
+      expect(lifecycleRequests).toEqual(['done', 'drop'].map(action => '/api/v1/factory/work-items/' + itemId + '/' + action));
     });
   });
 
