@@ -184,7 +184,7 @@ export interface LaunchClient {
      and null sends no header. */
   goCheck(request: GoCheckRequest, uiLocale?: SupportedLocale | null): Promise<GoCheckResult>;
   registerTokens(sessionId: string, launchSeq: number, hashes: TokenHashes): Promise<CallResult>;
-  repairMcpShim(): Promise<CallResult>;
+  repairMcpShim(helper: 'cowork-mcp' | 'cowork-mail'): Promise<CallResult>;
   /* Whether the user's last managed settings lock the sideload flags, and
      whether `projectId` has no repository. null when no proven sidecar
      answered with a readable body. */
@@ -300,7 +300,7 @@ export function refusedSkill(headers: Headers): RefusedSkill | null {
    path.win32. */
 const WINDOWS_DEVICE_SERVERS: ReadonlySet<string> = new Set(['?', '.', '?.']);
 
-/* Whether the sidecar's HostedTabSpawned takes `home` as its codex_home
+/* Whether the sidecar's HostedTabSpawned takes a Codex home or Claude config directory
    (_absolute_path in cowork-server's cowork/factory/contract.py), which
    answers 422 to a spawn record that names any other: at most
    CODEX_HOME_MAX_CHARS, no NUL, and absolute as Python's pathlib reads a
@@ -311,7 +311,7 @@ const WINDOWS_DEVICE_SERVERS: ReadonlySet<string> = new Set(['?', '.', '?.']);
    also takes a rooted path with no drive (\codex), which resolves against
    each process's current drive. A device-namespace root goes unsent too,
    since Python 3.12 refuses some that path.win32 parses as a share. */
-export function sidecarTakesCodexHome(home: string, platform: NodeJS.Platform = process.platform): boolean {
+export function sidecarTakesConfigDir(home: string, platform: NodeJS.Platform = process.platform): boolean {
   if (home.length > CODEX_HOME_MAX_CHARS || home.includes('\0')) return false;
   if (platform !== 'win32') return posix.isAbsolute(home);
   const { root } = win32.parse(home);
@@ -786,7 +786,7 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
       call('PUT', `/api/v1/factory/sessions/${encodeURIComponent(sessionId)}/tokens`, hashes, launchHeaders(launchSeq)),
     revokeTokens: (sessionId, launchSeq) =>
       call('DELETE', `/api/v1/factory/sessions/${encodeURIComponent(sessionId)}/tokens`, undefined, launchHeaders(launchSeq)),
-    repairMcpShim: () => call('POST', REPAIR_MCP_SHIM_PATH, undefined),
+    repairMcpShim: (helper) => call('POST', REPAIR_MCP_SHIM_PATH + '?helper=' + helper, undefined),
     async sideload(projectId) {
       const query = projectId === null ? '' : '?' + new URLSearchParams({ project_id: projectId });
       const response = await send('GET', SIDELOAD_PATH + query, undefined, { [FACTORY_SIGNED_IN_HEADER]: '1' });

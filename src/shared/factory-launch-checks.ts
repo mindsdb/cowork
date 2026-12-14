@@ -42,7 +42,7 @@ export type LaunchCheckCode = (typeof LAUNCH_CHECK_CODES)[number];
 export type LaunchCheckLevel = 'refusal' | 'warning' | 'wait';
 
 /* The helpers in <cowork home>/bin that a tab's hooks and MCP servers name. */
-export type ShimHelper = 'cowork-hook' | 'cowork-mcp';
+export type ShimHelper = 'cowork-hook' | 'cowork-mcp' | 'cowork-mail';
 
 /* Why the login shell read failed, as readLoginShellEnv() in
    src/main/factory/login-shell-env.ts reports it. */
