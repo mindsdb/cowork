@@ -865,7 +865,7 @@ describe('the launch IPC', () => {
       expect(await call(IPC.FACTORY_STOP_NOW, frame, 's1')).toBe(false);
       expect(await call(IPC.FACTORY_STOP_ALL_NOW, frame)).toBe(false);
     }
-    for (const args of [[null], [''], ['..'], ['a'.repeat(256)], ['s1', 'force'], ['s1', false, 'yes']]) {
+    for (const args of [[null], [''], ['..'], ['a'.repeat(256)], ['s1', 'force'], ['s1', false, 'yes'], ['s1', false, false, 0], ['s1', false, false, '7']]) {
       expect(await call(IPC.FACTORY_STOP_NOW, fromTop, ...args)).toBe(false);
     }
     access = false;
@@ -876,6 +876,13 @@ describe('the launch IPC', () => {
     access = true;
     expect(await call(IPC.FACTORY_STOP_NOW, fromTop, 's1', false, true)).toBe(true);
     expect(stops.stopNow).toHaveBeenCalledWith('s1', false, true);
+    expect(await call(IPC.FACTORY_STOP_NOW, fromTop, 's1', false, true, 42)).toBe(true);
+    expect(stops.stopNow).toHaveBeenCalledWith('s1', false, true, 42);
+    expect(await call(IPC.FACTORY_STOP_NOW, fromTop, 's1', false, true, undefined, 'item')).toBe(false);
+    expect(await call(IPC.FACTORY_STOP_NOW, fromTop, 's1', false, true, 42, 'item')).toBe(true);
+    expect(stops.stopNow).toHaveBeenCalledWith('s1', false, true, 42, 'item', undefined);
+    expect(await call(IPC.FACTORY_STOP_NOW, fromTop, 's1', false, false, 42, 'item', 'op1')).toBe(true);
+    expect(stops.stopNow).toHaveBeenCalledWith('s1', false, false, 42, 'item', 'op1');
     expect(await call(IPC.FACTORY_STOP_ALL_NOW, fromTop)).toBe(true);
   });
 
@@ -890,7 +897,7 @@ describe('the launch IPC', () => {
       expect(await call(IPC.FACTORY_STOP, frame, 's1')).toBe(false);
       expect(await call(IPC.FACTORY_STOP_ALL, frame)).toBe(false);
     }
-    for (const args of [[null], [''], ['..'], ['a'.repeat(256)], [7]]) {
+    for (const args of [[null], [''], ['..'], ['a'.repeat(256)], [7], ['s1', 1.5], ['s1', '7']]) {
       expect(await call(IPC.FACTORY_STOP, fromTop, ...args)).toBe(false);
     }
     access = false;
@@ -901,6 +908,14 @@ describe('the launch IPC', () => {
     access = true;
     expect(await call(IPC.FACTORY_STOP, fromTop, 's1')).toBe(true);
     expect(stops.stop).toHaveBeenCalledWith('s1');
+    expect(await call(IPC.FACTORY_STOP, fromTop, 's1', 41)).toBe(true);
+    expect(stops.stop).toHaveBeenCalledWith('s1', 41);
+    expect(await call(IPC.FACTORY_STOP, fromTop, 's1', undefined, 'wi1')).toBe(false);
+    expect(await call(IPC.FACTORY_STOP, fromTop, 's1', 41, 'wi1')).toBe(true);
+    expect(stops.stop).toHaveBeenCalledWith('s1', 41, 'wi1', undefined);
+    expect(await call(IPC.FACTORY_STOP, fromTop, 's1', 41, undefined, 'op1')).toBe(false);
+    expect(await call(IPC.FACTORY_STOP, fromTop, 's1', 41, 'wi1', 'op1')).toBe(true);
+    expect(stops.stop).toHaveBeenCalledWith('s1', 41, 'wi1', 'op1');
     expect(await call(IPC.FACTORY_STOP_ALL, fromTop)).toBe(true);
     expect(stops.stopAll).toHaveBeenCalledOnce();
     expect(stops.stopNow).not.toHaveBeenCalled();
