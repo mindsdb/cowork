@@ -5,7 +5,7 @@ import { selectedAmong, toggleId } from '../../components/collection/useSelectio
 import { Checkbox } from '../../components/ui/Checkbox';
 import { acceptsFactoryShortcut } from '../keys/factoryKeys';
 import { useWorkItemActions } from '../keys/workItemActions';
-import type { InboxEntry } from './inboxModel';
+import { canMoveWorkItem, type InboxEntry } from './inboxModel';
 
 const ROW = '[data-work-item-id]';
 const LIST = '[data-work-item-list]';
@@ -137,6 +137,11 @@ export function useWorkItemListKeys(entries: readonly InboxEntry[], open: (id: s
     if (!target.closest('button, a, select, textarea, [contenteditable]')) event.currentTarget.focus();
   }
 
+  function blockedTitles(idsToMove: readonly string[], action: 'done' | 'drop') {
+    const selected = new Set(idsToMove);
+    return entries.filter(({ item }) => selected.has(item.id) && !canMoveWorkItem(item, action)).map(({ item }) => item.title);
+  }
+
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {
     const target = event.target;
     const key = event.key.toLowerCase();
@@ -193,7 +198,7 @@ export function useWorkItemListKeys(entries: readonly InboxEntry[], open: (id: s
       clearSelection();
       return;
     }
-    if (key === 'enter' && fromRow && !target.closest('[role="checkbox"], input')) {
+    if (key === 'enter' && fromRow && !target.closest('button, a, [role="checkbox"], input')) {
       take();
       open(id);
       return;
@@ -209,14 +214,14 @@ export function useWorkItemListKeys(entries: readonly InboxEntry[], open: (id: s
       return;
     }
     const act = key === 'e' ? actions.close : key === 'x' ? actions.drop : key === 'z' ? actions.remind : undefined;
-    if (act) {
+    if (act && (key === 'z' || !blockedTitles(targets, key === 'e' ? 'done' : 'drop').length)) {
       take();
       act(targets);
     }
   }
 
   return {
-    selectedIds, total: ids.length, onKeyDown, onRowClick, rememberAnchor, onFocusCapture, onBlurCapture, toggle, clearSelection,
+    blockedTitles, selectedIds, total: ids.length, onKeyDown, onRowClick, rememberAnchor, onFocusCapture, onBlurCapture, toggle, clearSelection,
     toggleAll: () => {
       if (selectedIds.length === ids.length) clearSelection();
       else setSelection(new Set(ids));

@@ -223,7 +223,7 @@ export function runClaudeAgents(claudePath: string, env: Readonly<Record<string,
    agent stops whose Claude Code reads it answers, wired as desktop main runs
    them (launch-wiring.ts). */
 export function wireAgentList(
-  launcher: Pick<FactoryLauncher, 'claudeProcesses' | 'cliRunning' | 'stopTerminal'>,
+  launcher: Pick<FactoryLauncher, 'claudeProcesses' | 'cliRunning' | 'stopTerminal' | 'releaseStoppedWriter'>,
   wiring: Pick<AgentListDeps, 'run' | 'fetch' | 'homeDir'> & { connect(): StopConnection | null; typingTurns: TypingTurns },
 ): { readonly list: AgentList; readonly stops: AgentStops } {
   const list = createAgentList({
@@ -236,6 +236,7 @@ export function wireAgentList(
   });
   const stops = createAgentStops({
     terminal: sessionId => launcher.stopTerminal(sessionId),
+    releaseStoppedWriter: (holder, release) => launcher.releaseStoppedWriter(holder, release),
     claudeRow: (sessionId, fresh) => list.read(sessionId, fresh),
     typingTurns: wiring.typingTurns,
     connect: () => wiring.connect(),

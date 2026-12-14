@@ -30,7 +30,7 @@ import {
 } from '../../shared/factory-worktree';
 import type { PtyHostForeground } from '../../shared/user-terminal';
 import type { ClaudeProcess } from './agent-list';
-import { STOP_PROMPT_NOT_TYPED, typeStopPrompt, type StopTerminal } from './agent-stop';
+import { STOP_PROMPT_NOT_TYPED, typeStopPrompt, type CleanupHolder, type StopTerminal } from './agent-stop';
 import { buildAskRules } from './ask-rules';
 import type { FactoryBranch } from './branch';
 import type { LaunchPreflight } from './launch-checks';
@@ -363,6 +363,7 @@ export interface FactoryLauncherDeps {
   readonly forkPtyHost: () => PtyHost;
   /* SIGSTOP or SIGCONT to a writer's process group, and whether it was sent. */
   readonly signalWriter: (pid: number, signal: 'SIGSTOP' | 'SIGCONT') => boolean;
+  readonly writerGroupStopped: (pid: number) => Promise<boolean | null>;
   /* SIGKILL to the process group `pid` leads. The pty host starts `claude` as
      its own session's leader, so the group holds claude and what it started. */
   readonly killProcessGroup: (pid: number) => void;
@@ -447,6 +448,8 @@ export const TYPING_CLOCK: TypingClock = {
 export interface FactoryLauncher {
   resumeProcess(sessionId: string): { readonly info: HostedAgentInfo; readonly relaunched: boolean } | null;
   stopTerminal(sessionId: string): StopTerminal | null;
+  /** While the exact stopped writer is frozen, let its closed item give up the checkout. False asks for a retry. */
+  releaseStoppedWriter(holder: CleanupHolder, release: () => Promise<boolean>): Promise<boolean>;
   /* A hook the session's Claude Code ran, as the hook relay saw it. A
      UserPromptSubmit goes on to the tab's restore watch. */
   claudeHook(sessionId: string, hook: ClaudeHookSeen): void;
@@ -2825,6 +2828,28 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       if (!scope || !generation) return WORKTREE_UNREACHABLE;
       const preview = await deps.client.previewWorktree(opening);
       return scope === deps.currentScope() && generation === deps.generation() ? preview : WORKTREE_UNREACHABLE;
+    },
+    async releaseStoppedWriter(holder, release) {
+      const tab = currentTab(holder.session_id);
+      if (!tab?.host || tab.launchSeq !== holder.launch_seq
+        || tab.info.workItemId !== holder.work_item_id || (tab.info.harness ?? 'claude_code') !== holder.harness
+        || !writesCode(tab.info.flowAgent) || deps.quitting()) return true;
+      // An Enter in this launch supersedes this specific stop even if the sidecar has missed its hook.
+      if (tab.lastEnterAt !== undefined && tab.lastEnterAt >= Date.parse(holder.stopped_since)) return true;
+      if (transferring.has(holder.session_id)) return false;
+      const host = tab.host;
+      try {
+        return await withHolderStopped(holder.session_id, holder.stopped_since, async () => {
+          const stopped = await deps.writerGroupStopped(tab.row.pid);
+          if (stopped === null || currentTab(holder.session_id) !== tab || tab.host !== host || deps.quitting()) return true;
+          if (!tab.frozen || !stopped) return false;
+          return release();
+        });
+      } catch (error) {
+        // Enter supersedes this Stop. An inconclusive freeze or authority read needs a fresh grant.
+        return error instanceof WorktreeBusy || (error instanceof LaunchStepFailed &&
+          process.platform !== 'darwin' && process.platform !== 'linux');
+      }
     },
     async worktreeAuthority(sessionId) {
       const scope = deps.currentScope();

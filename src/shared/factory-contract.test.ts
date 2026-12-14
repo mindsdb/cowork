@@ -1,3 +1,5 @@
+import { INACTIVE_SESSION_STATES } from '../renderer/cowork/factory/inbox/inboxModel';
+import type { CloseCheck as WorkItemCloseCheck } from '../renderer/cowork/factory/inbox/workItemLifecycle';
 import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -462,6 +464,13 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
   });
 
   const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
+  it.skipIf(!sidecar)('keeps the Inbox retained-agent states aligned with the sidecar', () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c',
+      'import json; from cowork.factory.session_state import INACTIVE_SESSION_STATES; print(json.dumps(sorted(INACTIVE_SESSION_STATES)))'],
+    { encoding: 'utf8', timeout: 25_000 });
+    expect([...INACTIVE_SESSION_STATES].sort()).toEqual(JSON.parse(output));
+  }, 30_000);
+
   it.skipIf(!sidecar)('matches the paired sidecar’s agent sets', () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json',
@@ -1060,7 +1069,7 @@ describe('the factory launch contract with the sidecar', () => {
      one side turns every Stop into a 422. Each body carries every field
      desktop main can send. */
   it.skipIf(!sidecar)('accepts the desktop stop bodies and receipt in the paired sidecar, and matches its receipt reasons', () => {
-    const stop = { session_id: 'build-1', how: 'now', force: true, interrupt_pending: true } satisfies Required<StopRequest>;
+    const stop = { session_id: 'build-1', how: 'now', force: true, interrupt_pending: true, close_work_item_id: 'item-1', close_operation_id: 'e8a7195a-2103-43f3-85b2-e4ac954421d8' } satisfies Required<StopRequest>;
     const stopAll = { how: 'wrap_up' } satisfies Required<StopAllRequest>;
     const receipt = {
       session_id: 'build-1', attempt_id: 'attempt-1', outcome: 'unconfirmed', at: '2026-12-11T09:30:05.000Z', watching: false,
@@ -1738,8 +1747,27 @@ describe('the factory launch contract with the sidecar', () => {
     priority: 2, due: '2026-12-20', notes_page_id: null, mode: 'manual',
     prompts: [{ text: 'Fix it', session_id: 's1', saved_at: '2026-12-04T11:00:00Z' }],
     combined_into: null, combined_from: [], snoozed_until: null, created_at: '2026-12-04T10:00:00Z', updated_at: '2026-12-04T11:00:00Z',
-    closed_reason: null,
+    closed_reason: null, pending_close: 'merge', outcome: 'merged', finished_at: '2026-12-04T11:00:00Z',
   } satisfies Required<WorkItem>;
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)('reads every kind of finding from the paired sidecar lifecycle result', () => {
+    const work_item_id = windowWorkItem.id;
+    const check = {
+      kind: 'transition', closed: false, dropped: false, needs_confirm: true, confirmation_token: null, undo_token: null, results: [windowWorkItem],
+      open_asks: [{ work_item_id, ask_id: 'plan', summary: 'Review the plan' }],
+      running_agents: [{ work_item_id, session_id: 'build', name: 'Build', harness: 'claude_code', launch_seq: 42, stop_capability: 'graceful' }],
+      uncommitted_files: [{ work_item_id, repo: 'sync', branch: 'retry-sync', path: 'draft.txt' }],
+      unpushed_branches: [{ work_item_id, repo: 'sync', branch: 'alex/fix' }],
+      unavailable: [{ work_item_id, reason: 'git_unavailable' }],
+    } satisfies WorkItemCloseCheck;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory.lifecycle_contracts import LifecycleResult',
+      'result = LifecycleResult.model_validate(json.load(sys.stdin)).model_dump(mode="json")',
+      'result["results"] = [row["id"] for row in result["results"]]',
+      'print(json.dumps(result))',
+    ].join('\n')], { input: JSON.stringify(check), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual({ ...check, results: [work_item_id] });
+  }, 30_000);
   const windowPageSummary = {
     page_id: 'pg_0123456789abcdef0123456789abcdef', project_id: windowWorkItem.project_id, project_name: 'Auth', kind: 'findings',
     title: 'The retry race', path: 'findings/2026-12-04-the-retry-race-pg_0123456789abcdef0123456789abcdef.md', writer_name: 'Build',

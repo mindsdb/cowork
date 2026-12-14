@@ -17,7 +17,7 @@
     "build": "npm run build:main && npm run build:notification-settings && npm run build:renderer",
     "prebuild:main": "node scripts/gen-build-channel.mjs",
     "build:main": "tsc -p tsconfig.main.json",
-    "build:factory-hook-client": "mkdir -p dist/main/main/factory && xcrun clang -O2 -Wall -Wextra -Werror -fobjc-arc -framework Foundation scripts/factory-hook-relay-client.m -o dist/main/main/factory/hook-relay-client",
+    "build:factory-hook-client": "mkdir -p dist/main/main/factory && xcrun clang -O2 -Wall -Wextra -Werror -fobjc-arc -framework Foundation scripts/factory-hook-relay-client.m -o dist/main/main/factory/hook-relay-client && xcrun clang -O2 -Wall -Wextra -Werror scripts/factory-writer-session.c -o dist/main/main/factory/writer-session",
     "build:notification-settings": "node scripts/build-notification-settings.mjs",
     "build:renderer": "vite build src/renderer",
     "prebuild:renderer": "node scripts/preview-bundles.mjs",
