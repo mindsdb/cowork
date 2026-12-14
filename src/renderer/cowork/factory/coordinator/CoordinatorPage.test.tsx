@@ -8,12 +8,14 @@ import type { WorkspaceRoute } from '../workspace/workspaceModel';
 import { CoordinatorPage, coordinatorOf, type CoordinatorPageProps } from './CoordinatorPage';
 import { harnessLine } from './LoadCard';
 
+const owner = vi.hoisted(() => ({ id: 'coord' }));
+vi.mock('./useCoordinator', () => ({ useCoordinator: () => ({ load: { status: 'loaded', coordinator: { coordinator: { session_id: owner.id } } } }) }));
 const memory = vi.hoisted(() => ({ reading: null as FactoryMemoryReading | null }));
 vi.mock('../useFactoryMemorySample', () => ({ useFactoryMemorySample: () => memory.reading }));
 /* The Chat and the Terminal have their own suites (CoordinatorPanel.test.tsx,
    FactoryAgentTab's); here they say only what they were given. */
 vi.mock('./CoordinatorPanel', () => ({
-  CoordinatorPanel: ({ projectName }: { projectName: string }) => <p>Chat for {projectName}</p>,
+  CoordinatorChat: ({ projectName }: { projectName: string }) => <p>Chat for {projectName}</p>,
 }));
 vi.mock('../agent/AgentMessages', () => ({
   AgentMessages: ({ name, openConversation }: { name: string; openConversation: () => void }) =>
@@ -69,6 +71,13 @@ describe("the coordinator's page", () => {
     expect(title).toHaveTextContent(/^CoordinatorThe general projectNeeds you$/);
     expect(within(title).getByRole('status')).toHaveTextContent('Needs you');
     expect(title.querySelector('.factory-dot')).toHaveAttribute('data-state', 'needs_you');
+  });
+
+  it('opens the incumbent terminal while a newer coordinator row still exists', () => {
+    page({ rows: [coordinator({ session_id: 'unconfirmed', launched_at: minutesAgo(1) }), coordinator()],
+      route: { kind: 'coordinator', projectId: 'p1', section: 'terminal' } });
+    expect(screen.getByText('Terminal of coord')).toBeVisible();
+    expect(screen.queryByText('Terminal of unconfirmed')).toBeNull();
   });
 
   it('opens on Chat, shows the Terminal pill for a coordinator with a terminal, and keeps the Terminal alone in it', async () => {

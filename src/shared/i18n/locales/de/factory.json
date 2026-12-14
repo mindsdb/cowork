@@ -211,7 +211,14 @@
       "pr_not_yours": "Dieser PR gehört jemand anderem: Verwenden Sie PR-Review."
     },
     "editInSkills": "In Skills bearbeiten",
-    "forThisProject": "für dieses Projekt"
+    "forThisProject": "für dieses Projekt",
+    "coordinator": {
+      "starts": "„Starten“ startet auch den Koordinator von {project}.",
+      "resumes": "„Starten“ setzt auch den Koordinator von {project} fort.",
+      "missed": "Der Koordinator von {project} wurde nicht gestartet.",
+      "openPage": "Öffnen Sie seine Seite, um ihn zu starten.",
+      "changed": "Der Koordinator von {project} hat sich geändert. Prüfen Sie die Zeile unter „Starten“ und klicken Sie erneut auf „Starten“."
+    }
   },
   "trySample": {
     "title": "Mit einem Beispiel ausprobieren",
@@ -284,7 +291,8 @@
       "details": "Details",
       "startOff": "Start ist aus",
       "error": "Fehler",
-      "retry": "Erneut versuchen"
+      "retry": "Erneut versuchen",
+      "answer": "Antworten"
     },
     "details": {
       "handoff": "Übergabe",
@@ -410,6 +418,51 @@
       "moreTimeFailed": "Cowork konnte keine zusätzliche Zeit hinzufügen.",
       "expiredQuestion": "Um {time} abgelaufen · Anton hat erfahren, dass keine Antwort kam",
       "expiredApproval": "Um {time} abgelaufen · Anton hat ohne die Änderung weitergemacht"
+    },
+    "questionCount": "{count, plural, one {# Frage} other {# Fragen}}",
+    "plan": {
+      "keepPlanning": "Weiter planen",
+      "approveFix": "Korrekturplan genehmigen",
+      "fixQuestion": "Korrekturplan von {agent} genehmigen?",
+      "questionNoAgent": "Plan genehmigen?",
+      "ready": "Der Plan von {agent} ist fertig",
+      "fixReady": "Der Korrekturplan von {agent} ist fertig",
+      "readyNoAgent": "Ein Plan ist fertig",
+      "effort": "Aufwand für den Build: {effort}",
+      "input": "Ihre Ergänzung (optional)",
+      "keys": "Mit Tab wechseln Sie zwischen den Schaltflächen · Esc schließt es ohne Antwort",
+      "openPlan": "Plan öffnen",
+      "waiting": "Wartet seit {time}",
+      "noteNotTyped": "{agent} hat Ihre Freigabe für den Plan, aber Cowork hat Ihre Ergänzung nicht in sein Terminal eingegeben.",
+      "yourInput": "Ihre Ergänzung",
+      "withInput": "Mit Ihrer Ergänzung",
+      "untyped": {
+        "refused": {
+          "command": "Cowork gibt keine Zeile ein, die mit / oder ! beginnt. Geben Sie Ihre Ergänzung selbst im Terminal von {agent} ein.",
+          "empty": "Cowork hat keinen Text zum Eingeben gefunden. Für eine Ergänzung geben Sie sie im Terminal von {agent} ein.",
+          "too_long": "Ihre Ergänzung ist zu lang, als dass Cowork sie eingeben könnte. Geben Sie sie selbst im Terminal von {agent} ein.",
+          "no_agent": "{agent} läuft in keinem Cowork-Tab. Geben Sie Ihre Ergänzung in seinem Terminal ein, sobald es wieder läuft.",
+          "dialog_open": "Im Terminal von {agent} war ein Dialog offen. Beantworten Sie ihn dort und geben Sie dann Ihre Ergänzung selbst ein.",
+          "not_queued": "Ihre Ergänzung hat die Warteschlange von {agent} verlassen, bevor Cowork sie eingab. Geben Sie sie selbst in seinem Terminal ein."
+        },
+        "failed": {
+          "not_main_frame": "Cowork gibt nur aus seinem eigenen Fenster ein. Geben Sie Ihre Ergänzung selbst im Terminal von {agent} ein.",
+          "unavailable": "Cowork hat das Terminal von {agent} nicht erreicht. Geben Sie Ihre Ergänzung dort selbst ein.",
+          "not_delivered": "{agent} wurde gestoppt, als Cowork tippte, daher ist ein Teil Ihrer Ergänzung vielleicht in seiner Eingabe. Drücken Sie in seinem Terminal Ctrl+U, bis die Eingabe leer ist, und geben Sie dann Ihre Ergänzung selbst ein."
+        },
+        "returned": {
+          "removed_by_user": "Sie haben Ihre Ergänzung aus der Warteschlange von {agent} entfernt. Um sie zu senden, geben Sie sie selbst in seinem Terminal ein.",
+          "restarted": "Cowork wurde neu gestartet, bevor es Ihre Ergänzung eingab. Geben Sie sie selbst im Terminal von {agent} ein.",
+          "switched_accounts": "Cowork hat das Konto gewechselt, bevor es Ihre Ergänzung eingab. Geben Sie sie selbst im Terminal von {agent} ein.",
+          "agent_ended": "{agent} wurde beendet, bevor Cowork Ihre Ergänzung eingab. Wenn Sie es fortsetzen, geben Sie Ihre Ergänzung selbst in seinem Terminal ein.",
+          "not_delivered": "{agent} wurde gestoppt, als Cowork tippte, daher ist ein Teil Ihrer Ergänzung vielleicht in seiner Eingabe. Drücken Sie in seinem Terminal Ctrl+U, bis die Eingabe leer ist, und geben Sie dann Ihre Ergänzung selbst ein."
+        },
+        "answerRefused": {
+          "moved_on": "Der Plan von {agent} wurde zuerst in seinem Terminal beantwortet, daher hat Cowork Ihre Ergänzung nicht eingegeben. Geben Sie sie dort selbst ein.",
+          "hold_lost": "Der Plan von {agent} wartet jetzt in seinem Terminal, daher hat Cowork Ihre Ergänzung nicht eingegeben. Beantworten Sie den Plan dort und geben Sie dann Ihre Ergänzung selbst ein."
+        },
+        "answerFailed": "Cowork konnte nicht bestätigen, dass {agent} Ihre Freigabe für den Plan hat, daher hat es Ihre Ergänzung nicht eingegeben. Sobald {agent} Ihre Freigabe hat, geben Sie Ihre Ergänzung selbst in seinem Terminal ein."
+      }
     }
   },
   "reader": {
@@ -1061,6 +1114,17 @@
     "itemNotes": "{count, plural, one {# Notiz} other {# Notizen}}"
   },
   "coordinator": {
+    "afterStopped": "Nach dem Anhalten",
+    "contextFull": "Wenn er feststeckt oder sein Kontext voll ist",
+    "waitsOnYou": "Koordinator wartet auf Sie",
+    "restartTitle": "Koordinator anhand seiner Notiz neu starten?",
+    "restartBody": "Er hat um {time} angehalten und seinen Stand notiert. Beim Neustart macht er anhand dieser Notiz weiter.",
+    "replaceTitle": "Koordinator ersetzen?",
+    "replaceBody": "Ein neuer Koordinator startet anhand der Notiz des bisherigen Koordinators. Dieser wird beendet. Ihre Arbeitselemente bleiben unverändert.",
+    "replace": "Ersetzen",
+    "openNote": "Notiz öffnen",
+    "writing": "Warten, bis der Koordinator seine Notiz geschrieben und angehalten hat.",
+    "actionFailed": "Die Aktion konnte nicht abgeschlossen werden. Prüfen Sie die aktuelle Karte und versuchen Sie es erneut.",
     "loading": "Wird geladen…",
     "loadFailed": "Der Koordinator konnte nicht geladen werden.",
     "retry": "Erneut versuchen",
@@ -1405,7 +1469,7 @@
   },
   "mindsHubLaunch": {
     "title": "Claude · MindsHub konnte nicht starten",
-    "costPending": "Claude · MindsHub ist verfügbar, sobald Cowork das Modell und die Kosten jeder Anfrage erfassen kann.",
+    "costPending": "Beim letzten Versuch konnte Cowork das Modell und die Kosten nicht für jede Anfrage erfassen. Beim erneuten Versuch werden die Kosten dem ausgewählten Konto berechnet.",
     "nothingRan": "Es wurde kein Agent gestartet. Es wurde kein Schlüssel im Terminal hinterlegt.",
     "updateDesktop": "Aktualisiere die Cowork-Desktop-App, um Claude über MindsHub zu starten.",
     "ownSignIn": "Eigene Anmeldung verwenden"
@@ -1436,6 +1500,7 @@
       "not_now": "Nicht jetzt",
       "sign_off": "Freigegeben",
       "send_back": "Zurückgeschickt",
+      "plan_accepted": "Plan genehmigt",
       "rerun": "Erneut ausgeführt",
       "approve_review_edits": "Änderungen genehmigt",
       "keep": "Behalten",

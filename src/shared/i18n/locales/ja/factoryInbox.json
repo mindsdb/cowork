@@ -9,7 +9,6 @@
     "changesTitle": "ローカルの変更を破棄しますか？",
     "changesHelp": "Factory は管理対象のワークツリーの使用を終了し、作業ファイルを復旧用フォルダー retained-worktrees に保存します。未プッシュのコミットがある場合でも、クリーンアップによりローカルブランチが削除されることがあります。リモートブランチは変更されません。",
     "stopAgent": "{name} を停止",
-    "stopNowAgent": "{name} を今すぐ停止",
     "keep": "実行を継続",
     "closeAnyway": "そのまま閉じる",
     "dropAnyway": "そのまま破棄",

@@ -365,6 +365,15 @@ export const SESSION_STATES = [
 ] as const;
 export type SessionState = (typeof SESSION_STATES)[number];
 
+/* The latest Library page an agent's session wrote with library_write, as the
+   Agents snapshot's row carries it in cowork-server's
+   SnapshotSessionRow.latest_page (cowork/factory/schemas.py): null while it
+   wrote none. A resume card or an archived page doesn't count. */
+export interface AgentLatestPage {
+  readonly page_id: string;
+  readonly title: string;
+}
+
 /* The coordinator works for its whole Cowork project, on no work item, and
    every other agent works on one. The sidecar's GoCheckAnswer and its
    worktree PrepareRequest refuse any other pairing. */
@@ -445,6 +454,12 @@ export const GO_CHECK_TIMEOUT_SECONDS = 15;
    keeps an older release's asks in the terminal, and the launch warns below
    it (claude_below_2_1_337). */
 export const CLAUDE_CODE_INBOX_ANSWERS_VERSION = '2.1.337';
+
+/* Mirrored in cowork-server's cowork/factory/contract.py. The most code
+   points in the input a person adds to a Claude Code agent's own plan, with
+   Keep planning or Approve plan (PlanAnswer in cowork/factory/ask_answers.py).
+   A hand-off's Send back takes the same bound (AskNoteText there). */
+export const PLAN_NOTE_MAX_CHARS = 4_000;
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. Whether the launch
    writes Cowork's telemetry block into the session's settings.json (cowork)
@@ -2751,11 +2766,42 @@ export interface FactoryLaunchOpening extends Omit<FactoryFirstStart, 'flow_agen
    answer names the ask desktop main launches. GET, with `?project_id=`, reads
    the project's coordinator. */
 export const FACTORY_COORDINATOR_PATH = '/api/v1/factory/coordinator';
+export const REPLACED_SESSION_HEADER = 'X-Factory-Replaced-Session';
+/* Carries HostedTabExit on a registration retry when the process already exited. */
+export const KNOWN_EXIT_HEADER = 'X-Cowork-Known-Exit';
+export const FACTORY_COORDINATOR_LIFECYCLE_PATH = FACTORY_COORDINATOR_PATH + '/lifecycle';
+export const COORDINATOR_LIFECYCLE_KINDS = ['coordinator_replace', 'coordinator_restart'] as const;
+export type CoordinatorLifecycleKind = typeof COORDINATOR_LIFECYCLE_KINDS[number];
+
+export interface CoordinatorLifecycleAction {
+  readonly project_id: string;
+  readonly session_id: string;
+  readonly ask_id: string;
+  readonly action: 'replace' | 'cancel';
+}
+
+export interface CoordinatorLifecycle {
+  readonly session_id: string;
+  readonly ask_id: string;
+  readonly kind: CoordinatorLifecycleKind;
+  readonly stage: 'offer' | 'writing' | 'review';
+  readonly stopped_at: string | null;
+  readonly note: import('./factory-resume').ResumeNote | null;
+}
 
 /* Mirrored in cowork-server's cowork/factory/contract.py: the 409's `reason`
    of a coordinator start, and the go check's refusal, while the project's
    coordinator runs. */
 export const COORDINATOR_RUNNING = 'coordinator_running' satisfies GoRefusal;
+
+/* Mirrored in cowork-server's cowork/factory/contract.py and
+   new_work_coordinator.py: the "Use a coordinator for new work" setting's
+   route, whose GET and PUT carry this body. On when nothing is stored. */
+export const FACTORY_NEW_WORK_COORDINATOR_PATH = '/api/v1/factory/new-work-coordinator';
+
+export interface FactoryNewWorkCoordinator {
+  readonly use_coordinator: boolean;
+}
 
 /* Mirrored in cowork-server's cowork/factory/start_box.py.
    The coordinator's start card's POST body. */
@@ -2776,13 +2822,21 @@ export interface FactoryCoordinatorStartReceipt {
 }
 
 /* Mirrored in cowork-server's cowork/factory/coordinator.py.
-   The project's running coordinator. */
+   The project's coordinator whose launch is open, a Stopped one included. */
 export interface FactoryCoordinatorSession {
   readonly session_id: string;
   readonly name: string;
+  /* `stopped` after the user's Stop, which keeps the launch open, and
+     `failed` after its process failed, whose launch still takes a resume:
+     a resume brings either back on its own conversation. */
   readonly state: SessionState;
   /* ISO 8601. */
   readonly launched_at: string;
+  /* The newest launch's seq, which a resume names. */
+  readonly launch_seq: number;
+  readonly harness: HostedHarness;
+  /* The registered Claude process's payer. Earlier sidecars omit it. */
+  readonly launch_mode?: 'own_login' | 'mindshub' | null;
 }
 
 /* Mirrored in cowork-server's cowork/factory/coordinator.py.
@@ -2817,6 +2871,7 @@ export interface FactoryCoordinatorStart {
    started from its proposals. Each list holds at most the newest
    PANEL_LIST_LIMIT (cowork/factory/coordinator.py), oldest first. */
 export interface FactoryCoordinator {
+  readonly lifecycle?: CoordinatorLifecycle | null;
   readonly project_id: string;
   readonly name: string;
   readonly coordinator: FactoryCoordinatorSession | null;

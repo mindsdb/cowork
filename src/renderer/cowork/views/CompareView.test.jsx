@@ -438,7 +438,7 @@ describe('CompareView', () => {
     const [modelA, modelB] = screen.getAllByLabelText('model');
     fireEvent.change(modelA, { target: { value: 'kimi' } });
     fireEvent.change(modelB, { target: { value: 'qwen' } });
-    expect(screen.getByText(/5-hour allowance used up/)).toBeTruthy();
+    expect(screen.getByText(/Session limit used up/)).toBeTruthy();
     expect(screen.getAllByRole('button', { name: 'Start comparison' }).map((b) => b.disabled)).toEqual([true]);
     // The notice is the only explanation for the disabled Start, so it has no close.
     expect(screen.queryByRole('button', { name: 'Dismiss' })).toBeNull();

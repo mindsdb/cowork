@@ -9,7 +9,6 @@
     "changesTitle": "로컬 변경 사항을 버릴까요?",
     "changesHelp": "Factory는 관리 중인 작업 트리의 사용을 종료하고 작업 파일을 retained-worktrees 복구 폴더에 보관합니다. 푸시하지 않은 커밋이 있어도 정리 과정에서 로컬 브랜치가 삭제될 수 있습니다. 원격 브랜치는 변경하지 않습니다.",
     "stopAgent": "{name} 중지",
-    "stopNowAgent": "지금 {name} 중지",
     "keep": "계속 실행",
     "closeAnyway": "그래도 닫기",
     "dropAnyway": "그래도 폐기",

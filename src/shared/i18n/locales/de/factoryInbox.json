@@ -9,7 +9,6 @@
     "changesTitle": "Lokale Änderungen verwerfen?",
     "changesHelp": "Factory nimmt den verwalteten Arbeitsbaum außer Betrieb und bewahrt seine Arbeitsdateien im Wiederherstellungsordner retained-worktrees auf. Bei der Bereinigung kann der lokale Branch auch dann gelöscht werden, wenn er noch nicht gepushte Commits enthält. Remote-Branches werden nie geändert.",
     "stopAgent": "{name} stoppen",
-    "stopNowAgent": "{name} jetzt stoppen",
     "keep": "Weiterlaufen lassen",
     "closeAnyway": "Trotzdem schließen",
     "dropAnyway": "Trotzdem verwerfen",

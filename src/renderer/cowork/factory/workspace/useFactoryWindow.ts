@@ -52,7 +52,8 @@ export function useFactoryWindow({ scope, enabled, selectedMode, active, bringTo
   /* onOpen runs on a click, after `panes` below is set. */
   const inbox = useFactoryInbox({ enabled, storeKey: scope, onOpen: next => {
     dismissDrawer();
-    if (next.kind === 'coordinator') panes.open({ kind: 'coordinator', projectId: next.notification.projectId, notification: next.notification });
+    if (next.kind === 'coordinator') panes.open({ kind: 'coordinator', projectId: next.notification.projectId,
+      ...(next.notification.section && { section: next.notification.section }), notification: next.notification });
     else if (next.kind === 'agent' && next.notification.kind === 'coordinator') {
       panes.open({ kind: 'coordinator', projectId: next.notification.projectId, notification: next.notification });
     } else if (next.kind === 'agent') openAgentOpening(panes, next);

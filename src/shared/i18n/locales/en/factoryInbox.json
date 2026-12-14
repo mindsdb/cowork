@@ -9,7 +9,6 @@
     "changesTitle": "Discard local changes?",
     "changesHelp": "Factory retires the managed worktree and keeps its working files in the retained-worktrees recovery folder. Cleanup can delete the local branch even if it has unpushed commits. It never changes remote branches.",
     "stopAgent": "Stop {name}",
-    "stopNowAgent": "Stop {name} now",
     "keep": "Keep it running",
     "closeAnyway": "Close anyway",
     "dropAnyway": "Drop anyway",

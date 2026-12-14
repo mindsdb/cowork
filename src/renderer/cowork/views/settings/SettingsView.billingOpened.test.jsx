@@ -222,13 +222,14 @@ describe('SettingsView inside the mobile app', () => {
 
 describe('UnavailableModelHint with balance use off (ENG-4707)', () => {
   const RESET = new Date(Date.now() + 2 * 3600 * 1000).toISOString();
-  const withPlan = (ui, { on = false, usd = 9.8 } = {}) => (
+  const withPlan = (ui, { on = false, usd = 9.8, resetsAt = RESET, owner = true } = {}) => (
     <HubUsageContext.Provider value={{
       usage: {
         reachable: true,
-        isBillingOwner: true,
+        isBillingOwner: owner,
+        walletCanConsume: usd > 0,
         balance: { usd, canConsume: usd > 0 },
-        plan: { tier: 'plus', status: 'active', useBalanceBeyondPlan: on, windows: [{ window: '5h', percentUsed: 100, resetsAt: RESET }] },
+        plan: { tier: 'plus', status: 'active', useBalanceBeyondPlan: on, windows: [{ window: '5h', percentUsed: 100, resetsAt }] },
       },
       providerType: 'minds-cloud',
       refresh: () => {},
@@ -245,6 +246,26 @@ describe('UnavailableModelHint with balance use off (ENG-4707)', () => {
     await user.click(screen.getByRole('button', { name: 'Turn on balance use' }));
     expect(analyticsMock.trackBillingOpened).toHaveBeenCalledWith('balance_use_off');
     expect(hostMock.host.openExternal).toHaveBeenCalledWith(forOrg(MINDS_BALANCE_USE_URL));
+  });
+
+  it('with no time to quote, waits on the plan limit rather than a reset', () => {
+    render(withPlan(<UnavailableModelHint label="MindsHub Air" windowLocked isBillingOwner />, { resetsAt: null }));
+
+    expect(document.body.textContent).toMatch(/MindsHub Air is paused until more of your plan limit is available\. Turn on balance use to keep using it\./);
+    expect(document.body.textContent).not.toMatch(/allowance|resets/i);
+  });
+
+  it('with no time, asks someone who cannot change the plan to get an owner, once more of the plan limit is available', () => {
+    render(withPlan(<UnavailableModelHint label="MindsHub Air" windowLocked isBillingOwner={false} />, { resetsAt: null, owner: false }));
+
+    expect(document.body.textContent).toMatch(/MindsHub Air is paused until more of your plan limit is available\. Ask an owner of your organization to turn on balance use\./);
+    expect(document.body.textContent).not.toMatch(/allowance|resets/i);
+  });
+
+  it('with no time and an empty wallet, asks for funds in the same sentence', () => {
+    render(withPlan(<UnavailableModelHint label="MindsHub Air" windowLocked isBillingOwner />, { resetsAt: null, usd: 0 }));
+
+    expect(document.body.textContent).toMatch(/MindsHub Air is paused until more of your plan limit is available, and your balance is empty\. Turn on balance use and add funds to keep using it\./);
   });
 
   it('says a model outside the plan is not in it, and asks for funds in the same sentence when the wallet is empty', () => {

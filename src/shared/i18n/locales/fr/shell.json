@@ -412,6 +412,7 @@
     },
     "closeMenu": "Fermer le menu",
     "openMenu": "Ouvrir le menu",
+    "taskMenu": "Menu de la tâche : {title}",
     "switchToLight": "Passer au thème clair",
     "switchToDark": "Passer au thème sombre",
     "inProject": "dans {project}",
@@ -547,9 +548,13 @@
     "tryItNote": "Le lance maintenant avec des données d’exemple, comme une nouvelle tâche.",
     "ownFile": "Utiliser mon propre fichier",
     "makeSomethingNew": "Créer quelque chose de nouveau",
-    "showingMode": "Cas d'usage : {mode}",
-    "clearMode": "Afficher tous les cas d'usage, pas seulement {mode}",
-    "modeIntro": "Des idées pour bien démarrer avec {mode}."
+    "howToStart": "Comment voulez-vous commencer ?",
+    "seeFinished": "En voir un terminé",
+    "fromPrompt": "Ou partez d’un prompt",
+    "useCases": "Cas d'usage",
+    "backToUseCases": "Retour aux cas d'usage",
+    "useCaseStarts": "{count, plural, one {# façon de commencer} other {# façons de commencer}}",
+    "useCaseExamples": "{count, plural, one {# exemple terminé} other {# exemples terminés}}"
   },
   "usageGauge": {
     "window": {
@@ -581,7 +586,9 @@
       "outsidePlan": "Ce modèle n'est pas inclus dans votre forfait",
       "outsideFree": "Ce modèle n'est pas inclus dans le quota gratuit",
       "limitSpent": "Votre quota est épuisé pour le moment",
-      "limitSpentAt": "Votre quota : plus disponible à {time}"
+      "limitSpentAt": "Votre quota : plus disponible à {time}",
+      "planLimitSpent": "La limite de votre forfait est atteinte pour le moment",
+      "planLimitSpentAt": "Limite de votre forfait : plus disponible à {time}"
     },
     "pausedUntil": "Les tâches sont en pause jusqu'à {time}.",
     "paused": "Les tâches sont en pause pour le moment.",

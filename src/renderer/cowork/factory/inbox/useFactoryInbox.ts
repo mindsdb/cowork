@@ -5,7 +5,9 @@
  * progress line still changes in place.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent } from 'react';
-import { countOpenFactoryAsks, remindedWorkItemIds, type FactoryNotificationTarget } from '../../../../shared/factory-notifications';
+import {
+  countOpenFactoryAsks, isActionableCoordinatorAsk, remindedWorkItemIds, type FactoryNotificationTarget,
+} from '../../../../shared/factory-notifications';
 
 import type { FactoryAsk } from '../asks/types';
 import { useFactoryAsks } from '../asks/useFactoryAsks';
@@ -330,6 +332,7 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
       show({ kind: 'library-thread', notification: target });
     } else {
       if (target.needsYou) {
+        if (known?.open_asks.some(isActionableCoordinatorAsk)) setChipsFor(null);
         holdScope.keys.clear();
         setHeldFor(null);
       }

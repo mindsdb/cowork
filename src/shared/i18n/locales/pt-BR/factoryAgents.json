@@ -72,6 +72,9 @@
   },
   "row": {
     "open": "Abrir",
+    "openPage": "Abrir {title}",
+    "artifacts": "Artefatos:",
+    "separator": " · ",
     "menu": "Mais ações para {agent}",
     "actions": "Ações do agente",
     "tabLater": "Este agente abrirá na própria aba de agente quando o Factory tiver abas.",
@@ -93,6 +96,7 @@
     "codexMayRetry": "Falha na solicitação ao modelo, o Codex pode tentar novamente",
     "endedByUser": "Encerrado",
     "starting": "Iniciando…",
+    "wrotePage": "Escreveu uma página: {title}",
     "waitingOnTrust": "Responda à solicitação de confiança no terminal",
     "waitingOnApproval": "Aprove as configurações gerenciadas da sua organização no terminal",
     "waitingOutside": "Aguarda {reason}",

@@ -10,7 +10,7 @@ import { effortLabel } from '../../code/reasoning';
 import { formatResetTime, formatUsd } from '../../lib/usageWarnings';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { modelName } from '../agent/agentPage';
-import type { SessionState } from '../../../../shared/factory-contract';
+import type { AgentLatestPage, SessionState } from '../../../../shared/factory-contract';
 import { shortWorkItemId } from '../../../../shared/factory-worktree';
 import type { InboxAgent, LineCode, SessionCost, WatchCode } from '../inbox/inboxModel';
 import { ANTON_NAME, clockTime, dayLabel, duration, hoursAndMinutes, pickParts, type Translate } from '../inbox/inboxLabels';
@@ -185,12 +185,28 @@ export function offersStopNow(agent: InboxAgent): boolean {
     && !(agent.line_code !== null && STOP_UNDER_WAY_LINES.has(agent.line_code));
 }
 
-/* Whether the row's menu offers Stop. An Anton agent can't write its note
-   yet, so its row offers Stop now alone, and the sidecar's Stop route
-   (STOP_NOW_PATH) refuses its wrap-up. */
+/* Whether the row's menu offers Stop, which has the agent write its note,
+   then stop. Every harness writes one: the sidecar sends an Anton agent's
+   wrap-up into its chat itself (deliver_anton_wrap_ups in cowork-server's
+   cowork/factory/anton_wrap_up.py), as it queues an engine agent's, and
+   desktop main types a terminal agent's (wrapUp in src/main/factory/agent-stop.ts). */
 export function offersStop(agent: InboxAgent): boolean {
-  return offersStopNow(agent) && agent.harness !== 'anton'
-    && !(agent.line_code !== null && STOP_TAKEN_LINES.has(agent.line_code));
+  return offersStopNow(agent) && !(agent.line_code !== null && STOP_TAKEN_LINES.has(agent.line_code));
+}
+
+/* The lines an Anton row's "Wrote a page" line stands in for: a working or
+   an idle agent's, which say nothing the group doesn't. Every other line
+   keeps its place: one that needs the user, a start, a wait, a stop or its
+   wrap-up, a failure, an interruption or an end. */
+const PAGE_LINE_CODES: ReadonlySet<LineCode> = new Set(['working', 'idle']);
+
+/* The Library page an Anton row names in place of its state's line, "Wrote a
+   page: Retry limits in our other jobs · Open": the latest page its session
+   wrote, while the agent works or idles. Any other row, and an Anton row
+   whose session wrote no page, names none. */
+export function writtenPage(agent: InboxAgent): AgentLatestPage | null {
+  return agent.harness === 'anton' && agent.line_code !== null && PAGE_LINE_CODES.has(agent.line_code)
+    ? agent.latest_page : null;
 }
 
 /* The lines that send the user to a prompt in the agent's terminal. */

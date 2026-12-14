@@ -17,6 +17,7 @@ import type { SendBox, SendRecordRow } from '../../../../shared/factory-contract
 import type { SendQueueActionOutcome } from '../../../../shared/factory-send-queue';
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
+import { unfollowQueuedNote } from '../asks/untypedNotes';
 import { duration } from '../inbox/inboxLabels';
 import { useNow } from '../inbox/useNow';
 import { STATE_LINE, STATE_TONE, stalledLine } from '../library/TrayPanel';
@@ -77,6 +78,11 @@ function SendRecordItem({ row, agent, reread, onResolved }: {
 
   async function retry() {
     setProblem(null);
+    /* An approved plan's input sends from Chat's box or the coordinator's, so
+       its plan card follows the record until the queue gives it back. A Retry
+       or Ask again sends words that already typed, which belong to the box
+       if the queue gives them back now. */
+    unfollowQueuedNote(row.record_id);
     const outcome = await store.act({ action: 'retry_record', id: row.record_id, sessionId: row.session_id });
     if (outcome.kind === 'not_open') {
       setProblem({ kind: 'closed' });

@@ -118,7 +118,8 @@ export function registerFactoryNotifications(
   registerNotificationPreferencesIpc(window, settings, () => policy.refreshBadge());
   const stream = startFactoryNotifierStream({
     target: activeTarget,
-    refreshForEvent: refreshForActivity,
+    refreshForEvent: (event, state) => refreshForActivity(event, state)
+      || (event.kind === 'stopped' && state.open_asks.some(ask => ask.coordinator_writing && ask.session_id === event.session_id)),
     onSnapshot: (state, after) => { policy.onSnapshot(state); activity.onSnapshot(state, after); },
     onEvent: async (event, readBefore, readProjectLabel) => {
       const record = changedSendRecord(event);

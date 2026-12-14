@@ -72,6 +72,9 @@
   },
   "row": {
     "open": "開く",
+    "openPage": "{title}を開く",
+    "artifacts": "アーティファクト:",
+    "separator": " · ",
     "menu": "{agent}のその他の操作",
     "actions": "エージェントの操作",
     "tabLater": "このエージェントは、Factoryにタブが追加されるとエージェントタブで開きます。",
@@ -93,6 +96,7 @@
     "codexMayRetry": "モデルへのリクエストに失敗しましたが、Codexが再試行する場合があります",
     "endedByUser": "終了済み",
     "starting": "起動中…",
+    "wrotePage": "ページを書きました: {title}",
     "waitingOnTrust": "ターミナルで信頼の確認に回答してください",
     "waitingOnApproval": "ターミナルで所属組織の管理設定を承認してください",
     "waitingOutside": "{reason}を待っています",

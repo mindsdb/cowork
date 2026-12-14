@@ -27,6 +27,8 @@ import type { ClaudeHookSeen } from './cowork-hook';
 import { ENTER_RECEIPT_WAIT_MS, ENTER_WRITE_WINDOW_MS } from './hook-relay';
 import type { RestoreArm } from './restore-watch';
 import type { LaunchPreflight } from './launch-checks';
+import { hostedTelemetryEnvironment, readTelemetryChoice } from './telemetry-choice';
+import { hostedClaudeConfigDir, prepareMindsHubConfig } from '../coding-resume';
 import { anthropicTerminalClient, applyMindsHubEnvironment, MindsHubLaunchError } from '../coding-anthropic';
 import {
   parseGoCheckAnswer, type EndSessionResult, type GoCheckResult, type LaunchClient, type RelaunchResult, type SidecarTarget,
@@ -383,7 +385,7 @@ describe('Claude Code on MindsHub', () => {
     const lease = { token: 'session-only', baseUrl: 'http://127.0.0.1:47311/api/v1/coding/anthropic',
       access: async () => 'active' as const, revoke: vi.fn(async () => {}) };
     const prepare = vi.fn<NonNullable<FactoryLauncherDeps['prepareHostedClaude']>>(async ({ env }) => ({
-      lease, env: { ...env, ANTHROPIC_AUTH_TOKEN: lease.token, ANTHROPIC_BASE_URL: lease.baseUrl, CLAUDE_CONFIG_DIR: configDir },
+      lease, telemetryChoice: 'cowork', env: { ...env, ANTHROPIC_AUTH_TOKEN: lease.token, ANTHROPIC_BASE_URL: lease.baseUrl, CLAUDE_CONFIG_DIR: configDir },
     }));
     return { lease, prepare };
   }
@@ -400,6 +402,74 @@ describe('Claude Code on MindsHub', () => {
       expect(h.deps.readPermissionKeys).toHaveBeenCalledWith(expect.objectContaining({ env: expect.objectContaining({ CLAUDE_CONFIG_DIR: configDir }) }));
       if (model === null) expect(args).not.toContain('--model');
       else expect(args[args.indexOf('--model') + 1]).toBe(model);
+    });
+  it.each(['shell', 'personal profile', 'hosted profile', 'default'] as const)(
+    'preserves the %s telemetry route on Start, cold Restore, and a stopped coordinator resume', async (source) => {
+      const root = await realpath(await mkdtemp(join(tmpdir(), 'factory-hosted-telemetry-')));
+      try {
+        const projectId = 'project-1';
+        const personalDir = join(root, 'personal');
+        const hostedDir = hostedClaudeConfigDir(root, projectId)!;
+        const projectDir = join(root, 'checkout');
+        await Promise.all([personalDir, hostedDir, projectDir].map(dir => mkdir(dir, { recursive: true })));
+        const exporter = { CLAUDE_CODE_ENABLE_TELEMETRY: '1', OTEL_LOGS_EXPORTER: 'otlp',
+          OTEL_EXPORTER_OTLP_ENDPOINT: 'https://collector.example.test', OTEL_EXPORTER_OTLP_PROTOCOL: 'grpc',
+          OTEL_EXPORTER_OTLP_HEADERS: 'Authorization=fixture-collector-credential' };
+        if (source === 'personal profile' || source === 'hosted profile') {
+          await writeFile(join(source === 'personal profile' ? personalDir : hostedDir, 'settings.json'),
+            JSON.stringify({ env: { ...exporter, ...(source === 'personal profile' && { UNRELATED_SETTING: 'personal-only' }) } }));
+        }
+        const read = (tabEnv: Readonly<Record<string, string>>) => hostedTelemetryEnvironment({
+          tabEnv, configDir: personalDir, managedDir: join(root, 'managed'), platform: 'linux',
+        }, hostedDir);
+        const answer = { launch_mode: 'mindshub', project_id: projectId } as const;
+        const choice = source === 'default' ? 'cowork' : 'user_exporter';
+        for (const intent of ['start', 'restore', 'resume'] as const) {
+          const { lease } = hosted();
+          const h = harness({ answer, relaunch: () => ({ ok: true, answer: relaunched(answer) }),
+            preflight: { ...READY, launch: { cliPath: '/bin/claude', tabEnv: { source: 'login_shell',
+              env: { PATH: '/usr/bin', ...(source === 'shell' && exporter) } } } },
+            overrides: {
+              telemetryChoice: async (env, id) => {
+                if (id === projectId) return (await read(env)).choice;
+                const personal = await readTelemetryChoice({ tabEnv: env, configDir: personalDir, managedDir: join(root, 'managed'), platform: 'linux' });
+                if (!personal.ok) throw new Error('Could not read the personal test profile');
+                return personal.choice;
+              },
+              prepareHostedClaude: async ({ env }) => {
+                const dir = await prepareMindsHubConfig(root, projectId, projectDir, personalDir);
+                const prepared = await read(env);
+                applyMindsHubEnvironment(prepared.env, lease, dir, true);
+                return { lease, env: prepared.env, telemetryChoice: prepared.choice };
+              },
+            },
+          });
+          const launcher = createFactoryLauncher(h.deps);
+          const project = { hostedProjectId: projectId };
+          let result;
+          if (intent === 'start') result = await launcher.launch('ask_1', undefined, project);
+          else if (intent === 'restore') result = await launcher.relaunch(SESSION, { intent, seq: 41, announce: false, ...project });
+          else result = await launcher.resumeStopped(SESSION, { launchSeq: 41, harness: 'claude_code', ...project });
+          const request = intent === 'start' ? h.client.goCheck.mock.calls[0][0] : h.client.relaunch.mock.calls[0][1];
+          expect(request.telemetry).toBe(choice);
+          expect(result.ok).toBe(true);
+          const files = (intent === 'start' ? vi.mocked(h.deps.writeFolder) : vi.mocked(h.deps.rewriteFolder)).mock.calls[0][1];
+          const spawned = h.hosts[0].started[0].env;
+          const profile = JSON.parse(await readFile(join(spawned.CLAUDE_CONFIG_DIR, 'settings.json'), 'utf8'));
+          expect(spawned.UNRELATED_SETTING).toBeUndefined();
+          if (source === 'default') {
+            expect(files.settings.env).toMatchObject({ CLAUDE_CODE_ENABLE_TELEMETRY: '1', OTEL_LOGS_EXPORTER: 'otlp',
+              OTEL_EXPORTER_OTLP_ENDPOINT: expect.stringContaining('127.0.0.1:47311') });
+          } else {
+            expect({ ...spawned, ...profile.env, ...files.settings.env }).toMatchObject(exporter);
+            expect(files.settings.env).not.toHaveProperty('OTEL_EXPORTER_OTLP_ENDPOINT');
+          }
+          if (source === 'personal profile') expect(profile.env).toBeUndefined();
+          expect(JSON.stringify([files.settings, request])).not.toContain('fixture-collector-credential');
+        }
+      } finally {
+        await rm(root, { recursive: true, force: true });
+      }
     });
   it('revokes on hosted terminal exit and ignores the old host closing after a replacement', async () => {
     const first = hosted();
@@ -452,7 +522,7 @@ describe('Claude Code on MindsHub', () => {
         const lease = await client.mint(sessionId, sessionId);
         const hostedEnv = { ...env };
         applyMindsHubEnvironment(hostedEnv, lease, configDir, true);
-        return { lease, env: hostedEnv };
+        return { lease, env: hostedEnv, telemetryChoice: 'cowork' };
       },
     } });
     const launcher = createFactoryLauncher(h.deps);
@@ -958,7 +1028,7 @@ describe('a launch on a yes', () => {
   it('reads the telemetry choice in the tab environment, before the go check', async () => {
     const h = harness();
     await createFactoryLauncher(h.deps).launch('ask_1');
-    expect(h.deps.telemetryChoice).toHaveBeenCalledWith(expect.objectContaining({ PATH: '/usr/bin', TERM: 'xterm-256color' }));
+    expect(h.deps.telemetryChoice).toHaveBeenCalledWith(expect.objectContaining({ PATH: '/usr/bin', TERM: 'xterm-256color' }), undefined);
     expect(vi.mocked(h.deps.telemetryChoice).mock.invocationCallOrder[0]).toBeLessThan(h.client.goCheck.mock.invocationCallOrder[0]);
   });
 
@@ -2859,6 +2929,78 @@ describe('a relaunch', () => {
     expect(h.client.relaunch).not.toHaveBeenCalled();
   });
 
+  describe('resume of an agent the user stopped', () => {
+    const coordinator = { session_id: SESSION, flow_agent: 'coordinator', work_item_id: null, name: 'coord-auth' } as const;
+
+    /* A launched coordinator whose claude exited 0 alone, which released
+       its worktrees, so they are gone until a relaunch puts them back. */
+    async function exitedClean() {
+      const h = harness({
+        answer: { flow_agent: 'coordinator', work_item_id: null, name: 'coord-auth', start_line: 'You coordinate auth.' },
+        relaunch: () => ({ ok: true, answer: relaunched(coordinator) }),
+        overrides: { folderExists: vi.fn(async (folder: string) => folder !== WORKTREE || h.order.includes('restoreWorktrees')) },
+      });
+      const launcher = createFactoryLauncher(h.deps);
+      if (!(await launcher.launch('ask_coord')).ok) throw new Error('launch failed');
+      h.hosts[0].post({ type: 'exit', exitCode: 0 });
+      await vi.waitFor(() => expect(h.deps.releaseWorktrees).toHaveBeenCalled());
+      h.order.length = 0;
+      h.events.length = 0;
+      return { h, launcher };
+    }
+
+    it('with no tab in this run, resumes the launch and harness the window names, putting its released worktrees back first', async () => {
+      const h = harness({
+        relaunch: () => ({ ok: true, answer: relaunched({ ...coordinator, launch_seq: 44 }) }),
+        overrides: { folderExists: vi.fn(async (folder: string) => folder !== WORKTREE || h.order.includes('restoreWorktrees')) },
+      });
+      const launcher = createFactoryLauncher(h.deps);
+      expect(await launcher.resumeStopped(SESSION, { launchSeq: 43, harness: 'claude_code' })).toEqual({ ok: true });
+      expect(h.client.relaunch).toHaveBeenCalledExactlyOnceWith(SESSION, { intent: 'resume', harness_version: '2.1.335', telemetry: 'cowork' }, 43);
+      expect(h.order).toEqual(['relaunch', 'registerTokens', 'restoreWorktrees', 'rewriteFolder', 'fork', 'putHostedTab']);
+      const { args, cwd } = h.hosts[0].started[0];
+      expect(cwd).toBe(WORKTREE);
+      expect(flagValue(args, '--resume')).toBe(HARNESS_ID);
+      expect(h.events).toEqual([{ type: 'opened', agent: expect.objectContaining({ sessionId: SESSION, flowAgent: 'coordinator', launchSeq: 44, running: true }) }]);
+    });
+
+    it("with this run's tab exited, resumes its launch, putting back the worktrees its exit released", async () => {
+      const { h, launcher } = await exitedClean();
+      expect(launcher.agents()[0]).toMatchObject({ launchSeq: 41, running: false, resumable: false });
+      expect(await launcher.resumeStopped(SESSION, { launchSeq: 41, harness: 'claude_code' })).toEqual({ ok: true });
+      expect(h.client.relaunch).toHaveBeenCalledExactlyOnceWith(SESSION, expect.objectContaining({ intent: 'resume' }), 41);
+      expect(h.order).toEqual(['relaunch', 'registerTokens', 'restoreWorktrees', 'rewriteFolder', 'fork', 'putHostedTab']);
+      expect(flagValue(h.hosts[1].started[0].args, '--resume')).toBe(HARNESS_ID);
+      expect(launcher.agents()).toMatchObject([{ launchSeq: 42, running: true }]);
+    });
+
+    it("refuses while this run's tab of the agent runs", async () => {
+      const h = harness();
+      const launcher = createFactoryLauncher(h.deps);
+      await launcher.launch('ask_1');
+      expect(await launcher.resumeStopped(SESSION, { launchSeq: 41, harness: 'claude_code' })).toEqual({ ok: false, reason: 'running' });
+      expect(h.client.relaunch).not.toHaveBeenCalled();
+    });
+
+    it("refuses a launch or harness other than this run's exited tab ran", async () => {
+      const { h, launcher } = await exitedClean();
+      for (const launch of [{ launchSeq: 40, harness: 'claude_code' }, { launchSeq: 43, harness: 'claude_code' }, { launchSeq: 41, harness: 'codex_tab' }] as const) {
+        expect(await launcher.resumeStopped(SESSION, launch)).toEqual({ ok: false, reason: 'not_found' });
+      }
+      expect(h.client.relaunch).not.toHaveBeenCalled();
+    });
+
+    /* The relaunch's answer wrote launch 42, which the agent row now names,
+       while this run's tab still ran 41. */
+    it("takes the newer launch a failed relaunch closed, which the row names, beside the tab's own", async () => {
+      const { h, launcher } = await exitedClean();
+      vi.mocked(h.deps.restoreWorktrees).mockResolvedValueOnce({ ok: false, status: 409, error: 'checkout_failed', git: null, detail: null });
+      expect(await launcher.relaunch(SESSION, { intent: 'resume', announce: true, seq: 41 })).toEqual({ ok: false, reason: 'restore_checkout_failed' });
+      expect(await launcher.resumeStopped(SESSION, { launchSeq: 42, harness: 'claude_code' })).toEqual({ ok: true });
+      expect(h.client.relaunch).toHaveBeenLastCalledWith(SESSION, expect.objectContaining({ intent: 'resume' }), 42);
+    });
+  });
+
   it("puts a missing working folder back through the restore route before a Resume starts claude, at the commit the route names", async () => {
     let restored = false;
     const { h, launcher } = await exitedAlone({ overrides: { folderExists: vi.fn(async (folder: string) => folder !== WORKTREE || restored) } });
@@ -3687,6 +3829,35 @@ describe('End agent on a launch that has no confirmed tab yet', () => {
     expect(saved).toEqual([]);
   });
 
+  it('retires only the confirmed predecessor when the replacement spawn acknowledgement is retried', async () => {
+    const agentEnded = vi.fn();
+    const h = harness({ overrides: { agentEnded } });
+    h.client.putHostedTab.mockResolvedValueOnce({ ok: false, status: 503, launchEnded: false });
+    const launcher = createFactoryLauncher(h.deps);
+    expect(await launcher.launch('ask_1')).toMatchObject({ ok: false, refusal: { code: 'row_pending' } });
+    expect(agentEnded).not.toHaveBeenCalled();
+    h.client.putHostedTab.mockResolvedValue({ ok: true, replacedSession: 'old-coordinator' });
+    await launcher.reregisterTokens();
+    expect(agentEnded).toHaveBeenCalledExactlyOnceWith('old-coordinator', false);
+    expect(h.client.endSession).not.toHaveBeenCalled();
+    expect(launcher.agents().map(agent => agent.sessionId)).toContain(SESSION);
+  });
+
+  it.each([true, false])('reports the pending PTY exit before deciding whether its predecessor was replaced (committed=%s)', async committed => {
+    const agentEnded = vi.fn();
+    const h = harness({ overrides: { agentEnded } });
+    h.client.putHostedTab.mockResolvedValueOnce({ ok: false, status: 503, launchEnded: false });
+    const launcher = createFactoryLauncher(h.deps);
+    expect(await launcher.launch('ask_1')).toMatchObject({ ok: false, refusal: { code: 'row_pending' } });
+    h.client.putHostedTab.mockResolvedValue(committed ? { ok: true, replacedSession: 'incumbent' } : LAUNCH_ENDED);
+    h.hosts[0].post({ type: 'exit', exitCode: 7 });
+    await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalled());
+    expect(h.client.putHostedTab).toHaveBeenLastCalledWith(SESSION, expect.objectContaining({
+      knownExit: { pid: 4242, quitting: false, exit_code: 7 },
+    }), 41);
+    expect(agentEnded.mock.calls.filter(([id]) => id === 'incumbent')).toHaveLength(committed ? 1 : 0);
+  });
+
   it('stops a spawned claude whose tab the sidecar has not confirmed, and a later Start on its ask starts nothing', async () => {
     const h = harness();
     h.client.putHostedTab.mockResolvedValueOnce({ ok: false, status: 503, launchEnded: false });
@@ -4235,7 +4406,8 @@ describe('hosted launch reconciliation', () => {
       .mockResolvedValueOnce({ ok: false, status: 503 });
     const launcher = createFactoryLauncher(h.deps);
     await launcher.reregisterTokens();
-    expect(h.client.putHostedTab.mock.calls).toEqual([[SESSION, spawn, undefined], [SESSION, spawn, 41], [SESSION, spawn, 57]]);
+    const registration = { ...spawn, knownExit: exit };
+    expect(h.client.putHostedTab.mock.calls).toEqual([[SESSION, registration, undefined], [SESSION, registration, 41], [SESSION, registration, 57]]);
     expect(h.client.setVisible).not.toHaveBeenCalled();
     expect(h.client.hostedTabExit).not.toHaveBeenCalled();
     expect(records).toEqual([current]);
@@ -5679,6 +5851,20 @@ describe('a Codex tab', () => {
     expect(launcher.agents()[0]).toMatchObject({ trustStep: false, launchSeq: 44, running: true });
     expect(vi.mocked(h.client.putHostedTab).mock.calls[0][1]).toMatchObject({ harness_session_id: CODEX_CONVERSATION });
     expect(vi.mocked(h.client.putHostedTab).mock.calls[0][1].trust_step).toBeUndefined();
+  });
+
+  /* After a restart, a Codex agent the user stopped holds no tab of this
+     run: its resume names the row's launch and Codex, and the sidecar's
+     answer resumes the conversation by its id. */
+  it('resumes a stopped Codex agent with no tab in this run as a Codex tab, on the launch the row names', async () => {
+    const { h, launcher } = codexHarness({
+      relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, launch_seq: 44, harness_session_id: CODEX_CONVERSATION }) }),
+    });
+    expect(await launcher.resumeStopped(SESSION, { launchSeq: 43, harness: 'codex_tab' })).toEqual({ ok: true });
+    expect(h.client.relaunch).toHaveBeenCalledExactlyOnceWith(SESSION, { intent: 'resume', harness_version: '0.174.0', telemetry: 'cowork' }, 43);
+    const { args } = h.hosts[0].started[0];
+    expect([args[0], args.at(-1)]).toEqual(['resume', CODEX_CONVERSATION]);
+    expect(launcher.agents()[0]).toMatchObject({ harness: 'codex_tab', launchSeq: 44, running: true });
   });
 
   /* While Codex still doesn't trust the hooks, that Start again opens the

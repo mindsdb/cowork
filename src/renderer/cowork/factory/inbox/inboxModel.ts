@@ -9,17 +9,19 @@
  * groups never mix an ask from one moment with a work item from another.
  */
 import {
-  ASK_TERMINAL_REASONS, askSource, isAgentQuestion, isOpenMemoryChange, isPageQuestion, parseAskAgentFolder, parseAskPermission, parseAskProposal,
-  MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot, type MemoryChange,
+  ASK_TERMINAL_REASONS, askSource, isAgentQuestion, isHookPlan, isHookQuestion, isOpenMemoryChange, isPageQuestion, parseAskAgentFolder,
+  parseAskPermission, parseAskProposal, MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES, type AskOption, type AskQuestion, type FactoryAsk,
+  type FactoryAskSnapshot, type MemoryChange,
 } from '../asks/types';
 import { NO_RULE_ITEMS, addRuleItems, ruleItemTotal, type RuleItemCounts } from '../asks/ruleItemCounts';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
 import {
-  FLOW_AGENTS, INBOX_NEW_LINE_CODES, SESSION_STATES, STANDARD_KINDS, START_HARNESSES, type AnsweredPick, type FlowAgent,
-  type InboxNewLineCode, type InboxNewLineParams, type SessionState,
+  FLOW_AGENTS, INBOX_NEW_LINE_CODES, SESSION_STATES, STANDARD_KINDS, START_HARNESSES, type AgentLatestPage, type AnsweredPick,
+  type FlowAgent, type InboxNewLineCode, type InboxNewLineParams, type SessionState,
 } from '../../../../shared/factory-contract';
 import type { StartAgainRow } from '../../../../shared/factory-launch';
 import { isRemindedLater } from '../../../../shared/factory-notifications';
+import { workItemAgents } from '../../../../shared/factory-worktree';
 import type { WorkItem, WorkItemRepository } from '../workItems';
 import { progressOf, type ProgressLine } from './progress';
 
@@ -173,6 +175,10 @@ export interface InboxAgent {
      deleted loses its Code task whatever its state, and its row gets the
      flag in whatever state it holds. */
   records_deleted: boolean;
+  /* The latest Library page the agent's session wrote, which an Anton row
+     names (writtenPage()); null while it wrote none, and from a sidecar
+     older than the field. */
+  latest_page: AgentLatestPage | null;
 }
 
 /* One agent's cost over all its conversations, in integer micro-USD
@@ -458,6 +464,12 @@ function watchCodes(value: unknown): WatchCode[] {
   return texts(value).filter((code): code is WatchCode => (WATCH_CODES as readonly string[]).includes(code));
 }
 
+function latestPage(value: unknown): AgentLatestPage | null {
+  if (value === undefined || value === null) return null;
+  const page = record(value);
+  return { page_id: text(page.page_id), title: text(page.title) };
+}
+
 function agent(value: unknown): InboxAgent {
   const row = record(value);
   const unread = row.unread_mail == null ? 0 : count(row.unread_mail);
@@ -502,6 +514,7 @@ function agent(value: unknown): InboxAgent {
     watch_codes: watchCodes(row.watch_codes),
     watch_action_code: row.watch_action_code === 'open_terminal' ? 'open_terminal' : null,
     records_deleted: row.records_deleted === true,
+    latest_page: latestPage(row.latest_page),
   };
 }
 
@@ -630,6 +643,7 @@ function ask(value: unknown): FactoryAsk {
   stamp(row.opened_at);
   stringFields(row, ['summary', 'project_id', 'state']);
   texts(row.answerable_in);
+  if (row.coordinator_writing !== undefined) boolean(row.coordinator_writing);
   if (row.claude_mindshub_skips_asks != null) boolean(row.claude_mindshub_skips_asks);
   const questions = list(row.questions).map(askQuestion);
   if (row.kind === 'rule_proposal' && row.rules !== undefined) {
@@ -813,16 +827,17 @@ export interface TerminalPromptScope {
 
 /**
  * A Claude Code prompt a work item's agents wait on in their terminals: each
- * permission ask, and each question or plan review the window can't answer.
- * The work item's page shows them all, and an agent's page shows its own, so
- * both pages pick them with this one rule.
+ * permission ask, each question or plan the agent's hook opened, which the
+ * window may answer too, and each other question or plan review the window
+ * can't answer. The work item's page shows them all, and an agent's page
+ * shows its own, so both pages pick them with this one rule.
  */
 export function terminalPrompts(asks: readonly FactoryAsk[], scope: TerminalPromptScope): FactoryAsk[] {
   return asks.filter(ask => {
     if (ask.project_id !== scope.projectId || ask.storeEpoch !== scope.epoch) return false;
     const agent = ask.session_id ? scope.agent(ask.session_id) : undefined;
     if (askWorkItemId(ask, agent) !== scope.workItemId || (ask.harness ?? agent?.harness) !== 'claude_code') return false;
-    if (ask.kind === 'permission') return true;
+    if (ask.kind === 'permission' || isHookQuestion(ask) || isHookPlan(ask)) return true;
     const terminalPrompt = (ask.kind === 'question' && !isAgentQuestion(ask)) || ask.kind === 'plan_review';
     return terminalPrompt && !ask.answerable_in.includes('inbox');
   });
@@ -863,17 +878,6 @@ export function agentPageAsks(asks: readonly FactoryAsk[], scope: AgentPageScope
     || (terminalOnly && isAgentQuestion(ask) && ask.state === 'open'))
     && ask.project_id === projectId && ask.work_item_id === workItemId && ask.session_id === sessionId);
   return { prompts, cards: [...prompts, ...own.filter(ask => !prompts.includes(ask))] };
-}
-
-/* A work item's agents in its order: the sessions it lists, oldest first,
-   then the agents that name it but that it doesn't list. */
-export function workItemAgents(item: Pick<InboxWorkItem, 'session_ids'>, agentsById: ReadonlyMap<string, InboxAgent>,
-  naming: readonly InboxAgent[]): InboxAgent[] {
-  const joined = new Set(item.session_ids);
-  return [
-    ...item.session_ids.flatMap(id => agentsById.get(id) ?? []),
-    ...naming.filter(agent => !joined.has(agent.session_id)),
-  ];
 }
 
 type OpenMemoryChange = FactoryAsk & { memory_change: MemoryChange };
