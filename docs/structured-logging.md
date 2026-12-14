@@ -32,7 +32,7 @@ shutdown stays quiet. When a healthy sidecar exits unasked, whatever its code,
 main restarts it. Each scheduled restart logs `backend_restart_scheduled`
 (WARNING) with the attempt number as `count` and its wait as `duration_ms`,
 plus the `exit_code` or `exit_signal` when an exit caused it. A restart that
-was already waiting when a shutdown, a session end or an update's quit began
+was already waiting when a macOS or Linux shutdown or an update's quit began
 logs `backend_restart_held` (WARNING) with the hold's remaining wait as
 `duration_ms`, and runs when the hold ends. After six
 restarts since the last stop, or since a sidecar last stayed up for 2 minutes,

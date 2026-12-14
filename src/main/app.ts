@@ -835,10 +835,11 @@ function createWindow() {
   const sendWindowVisibility = (visible: boolean) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.APP_WINDOW_VISIBILITY, visible);
   };
-  // Windows ends the session: a sidecar that dies now stays down until the
-  // hold ends, which the process doesn't outlive. Electron sends
-  // powerMonitor's 'shutdown' only on macOS and Linux.
-  mainWindow.on('session-end', holdServerSupervision);
+  /* Windows ends the session: a sidecar that dies now must stay down. Electron
+     sends this only once the session really ends, and Windows then ends the
+     app, so it can't fail to follow. Electron sends powerMonitor's 'shutdown'
+     only on macOS and Linux. */
+  mainWindow.on('session-end', endServerSupervision);
   mainWindow.on('hide', () => sendWindowVisibility(false));
   mainWindow.on('minimize', () => sendWindowVisibility(false));
   mainWindow.on('show', () => sendWindowVisibility(true));

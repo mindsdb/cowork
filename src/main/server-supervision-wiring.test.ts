@@ -9,9 +9,13 @@ import { describe, expect, it } from 'vitest';
 const app = readFileSync(resolve(__dirname, 'app.ts'), 'utf8');
 
 describe('what ends the sidecar restart supervisor', () => {
-  // Before the drain starts, so nothing the drain's stop leaves restarts.
-  it('a quit', () => {
-    expect(app).toMatch(/function requestQuitDrain\(\)[^{]*\{\s*appQuitting = true;\s*endServerSupervision\(\);\s*quitDrain \?\?=/);
+  it.each([
+    // Before the drain starts, so nothing the drain's stop leaves restarts.
+    ['a quit', /function requestQuitDrain\(\)[^{]*\{\s*appQuitting = true;\s*endServerSupervision\(\);\s*quitDrain \?\?=/],
+    // Electron sends it only once the session really ends, so it can't fail to follow.
+    ['a Windows shutdown, restart or sign-out', /mainWindow\.on\('session-end', endServerSupervision\)/],
+  ])('%s', (_name, wiring) => {
+    expect(app).toMatch(wiring);
   });
 });
 
@@ -21,13 +25,12 @@ describe('what holds the sidecar restart supervisor', () => {
   it.each([
     ['the quit before an update installs', /autoUpdater\.on\('before-quit-for-update',[^\n]*holdServerSupervision\(\)/],
     ['a macOS or Linux shutdown', /powerMonitor\.on\('shutdown', holdServerSupervision\)/],
-    ['a Windows shutdown, restart or sign-out', /mainWindow\.on\('session-end', holdServerSupervision\)/],
   ])('%s', (_name, wiring) => {
     expect(app).toMatch(wiring);
   });
 
-  it('ends none of them for good', () => {
-    expect(app).not.toMatch(/on\('(?:before-quit-for-update|shutdown|session-end)',[^\n]*endServerSupervision/);
+  it('ends neither of them for good', () => {
+    expect(app).not.toMatch(/on\('(?:before-quit-for-update|shutdown)',[^\n]*endServerSupervision/);
   });
 });
 

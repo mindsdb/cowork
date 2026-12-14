@@ -41,6 +41,7 @@ import { installHookShim, packagedRelayClient } from './factory/hook-shim';
 import { installWarmHookShim } from './factory/hook-relay';
 import { terminalInputCounter } from './factory/redirects';
 import { claudeHookSeen } from './factory/hook-taps';
+import { SYSTEM_SHUTDOWN_QUIT_WINDOW_MS } from './factory/quit-confirm';
 import { FACTORY_OWNER_USER_ID_VAR, SIDECAR_DROPPED_FACTORY_ENV_NAMES, withoutEnvNames } from './factory-env';
 import {
   endGroup,
@@ -447,21 +448,23 @@ export const SERVER_RESTART_DELAYS_MS: readonly number[] = [1_000, 2_000, 4_000,
 /* A sidecar that stayed healthy this long before it exited gets the whole
    budget again, so one that crashes now and then always comes back. */
 export const SERVER_RESTART_BUDGET_RESET_MS = 120_000;
-/* How long a shutdown, the end of a Windows session or the quit before an
-   update installs holds restarts back. Each can fail to follow: another app
-   cancels the logout, or the installer fails after the quit began. When the
-   quit does go ahead, the app's own quit reaches `endServerSupervision` well
-   inside this, or the OS ends the process. */
-export const SERVER_SUPERVISION_HOLD_MS = 60_000;
+/* How long a macOS or Linux shutdown, restart or sign-out, or the quit before
+   an update installs, holds restarts back. Each can fail to follow: another
+   app cancels the logout, or the installer fails after the quit began. When
+   the quit does go ahead, the app's own quit reaches `endServerSupervision`
+   well inside this, which is the span the quit-confirm question also gives the
+   system's quit. */
+export const SERVER_SUPERVISION_HOLD_MS = SYSTEM_SHUTDOWN_QUIT_WINDOW_MS;
 
 /* The restart supervisor. Only the exit of a sidecar that had proved the secret
    arms it; a start whose child dies reports its own failure. Every stop, reap
    and successful start bumps `epoch`, so a restart scheduled before it does
    nothing, even one already queued behind the lifecycle lock. `stoppedByPerson`
    holds a person's Stop against a window's start until a person starts the
-   sidecar, or another start brings it up. `ended` is the app's quit, and
-   `heldUntil` the end of a hold that a shutdown, a session end or an update's
-   quit starts. */
+   sidecar, or another start brings it up. `ended` is the app's quit or the end
+   of a Windows session, and `heldUntil` the end of a hold that a macOS or
+   Linux shutdown or an update's quit starts, on `performance.now()`'s clock,
+   which never steps back. */
 interface ServerSupervision {
   attempts: number;
   epoch: number;
@@ -493,7 +496,7 @@ const supervision: ServerSupervision = {
 };
 
 function holdLeftMs(): number {
-  return supervision.heldUntil === null ? 0 : Math.max(0, supervision.heldUntil - Date.now());
+  return supervision.heldUntil === null ? 0 : Math.max(0, supervision.heldUntil - performance.now());
 }
 
 interface RestartCause {
@@ -584,19 +587,21 @@ async function untilPortReleased(port: number, epoch: number): Promise<void> {
 
 async function runServerRestart(epoch: number, deadPid: number | undefined): Promise<void> {
   if (epoch !== supervision.epoch) return;
-  // A hold that began while this restart waited holds it until the hold ends.
-  const heldMs = holdLeftMs();
-  if (heldMs > 0) {
-    diagnostic("main.server-process", "WARNING", "backend_restart_held", { duration_ms: heldMs });
-    armServerRestart(epoch, deadPid, heldMs);
-    return;
-  }
   /* The exit handler dropped the server record, so a process the dead sidecar
      left that still holds the port would read as another process's and refuse
      the start: its group on macOS and Linux, its python on Windows. */
   if (deadPid !== undefined) {
     if (process.platform === 'win32') await untilPortReleased(serverPort, epoch);
     else await endGroup(deadPid, SIGKILL_GRACE_MS);
+  }
+  if (epoch !== supervision.epoch) return;
+  /* A hold that began while this restart waited, or while it ended the dead
+     group, holds it until the hold ends. The group is gone by then. */
+  const heldMs = holdLeftMs();
+  if (heldMs > 0) {
+    diagnostic("main.server-process", "WARNING", "backend_restart_held", { duration_ms: heldMs });
+    armServerRestart(epoch, undefined, heldMs);
+    return;
   }
   let result: StartServerResult;
   try {
@@ -638,20 +643,22 @@ export function resetServerRestartBudget(): void {
   notifyServerState();
 }
 
-/** The app is quitting: no restart from now on. Its drain always ends in the
- *  quit. A later start that comes up arms the supervisor again. */
+/** The app is quitting, or Windows ends the session: no restart from now on.
+ *  The quit's drain always ends in the quit, and Electron sends a Windows
+ *  'session-end' only once the session really ends. A later start that comes
+ *  up arms the supervisor again. */
 export function endServerSupervision(): void {
   supervision.ended = true;
   cancelServerRestart('ended');
 }
 
-/** The machine is going down, the Windows session ends, or the app quits to
- *  install an update. Any of these can fail to follow, so restarts wait out
+/** macOS or Linux is shutting down, restarting or signing out, or the app
+ *  quits to install an update. Each can fail to follow, so restarts wait out
  *  `SERVER_SUPERVISION_HOLD_MS` rather than end: a sidecar that exits unasked
  *  now restarts once the hold ends, unless the app's quit ends supervision
  *  first. A restart already waiting waits for the hold's end as well. */
 export function holdServerSupervision(): void {
-  supervision.heldUntil = Date.now() + SERVER_SUPERVISION_HOLD_MS;
+  supervision.heldUntil = performance.now() + SERVER_SUPERVISION_HOLD_MS;
 }
 
 /** A person's Stop, from Settings or the sidebar. Until a person starts the

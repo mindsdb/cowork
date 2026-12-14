@@ -3768,7 +3768,8 @@ describe('the restart supervisor', () => {
   }
 
   beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    // The hold reads performance.now(), so the fake clock moves it too.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] });
     /* A real timer's callback runs in the async context that set it, and the
        fake clock's would run in the test's. Keep the real behavior, so a timer
        set inside a lifecycle scope stays in it, as in production. */
@@ -4182,10 +4183,10 @@ describe('the restart supervisor', () => {
     expect(spawns).toHaveLength(3);
   });
 
-  /* A shutdown, a Windows session end or an update's quit holds restarts back
-     for a while, since each can fail to follow: another app cancels the
-     logout, or the installer fails after the quit began. */
-  describe('a hold from a shutdown, a session end or an update', () => {
+  /* A macOS or Linux shutdown or an update's quit holds restarts back for a
+     while, since each can fail to follow: another app cancels the logout, or
+     the installer fails after the quit began. */
+  describe('a hold from a shutdown or an update', () => {
     it('restarts a sidecar that dies after the hold, as a cancelled logout leaves it', async () => {
       const child = await startHealthy();
       holdServerSupervision();
@@ -4221,6 +4222,44 @@ describe('the restart supervisor', () => {
       expect(eventsNamed('backend_restart_held')).toHaveLength(1);
       await vi.advanceTimersByTimeAsync(SERVER_SUPERVISION_HOLD_MS - 1_000);
       expect(spawns).toHaveLength(2);
+    });
+
+    it('starts nothing when the quit lands while a held restart waits', async () => {
+      const child = await startHealthy();
+      exitUnasked(child, 1);
+      holdServerSupervision();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(eventsNamed('backend_restart_held')).toHaveLength(1);
+      endServerSupervision();
+      expect(serverRestartPending()).toBe(false);
+      await vi.advanceTimersByTimeAsync(SERVER_RESTART_BUDGET_RESET_MS);
+      expect(spawns).toHaveLength(1);
+    });
+
+    it.skipIf(process.platform === 'win32')('holds a restart that was ending the dead group when the hold began', async () => {
+      let groupEnded!: (gone: boolean) => void;
+      const endGroup = vi.spyOn(serverOs, 'endGroup').mockImplementation(() => new Promise<boolean>((resolve) => {
+        groupEnded = resolve;
+      }));
+      try {
+        const child = await startHealthy();
+        exitUnasked(child, 1);
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(endGroup).toHaveBeenCalledTimes(1);
+        holdServerSupervision();
+        groupEnded(true);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(spawns).toHaveLength(1);
+        expect(eventsNamed('backend_restart_held')).toHaveLength(1);
+        await vi.advanceTimersByTimeAsync(SERVER_SUPERVISION_HOLD_MS - 1);
+        expect(spawns).toHaveLength(1);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(spawns).toHaveLength(2);
+        // The group ended once, before the hold, so the held restart skips it.
+        expect(endGroup).toHaveBeenCalledTimes(1);
+      } finally {
+        endGroup.mockRestore();
+      }
     });
 
     it('starts nothing when the quit follows the hold', async () => {
