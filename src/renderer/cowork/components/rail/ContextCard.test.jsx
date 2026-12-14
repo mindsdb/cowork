@@ -814,6 +814,23 @@ describe('ContextCard — unsupported file types', () => {
     expect(await screen.findByText(REFUSED)).toBeInTheDocument();
   });
 
+  it("shows the server's reason for a project file it refused in a 200 answer", async () => {
+    const refusal = "evil.pdf can't be uploaded: it isn't a valid .pdf file.";
+    apiMock.uploadProjectFiles.mockResolvedValue({
+      results: [{ name: 'notes.md', ok: true, size: 1 }, { name: 'evil.pdf', ok: false, error: refusal }],
+    });
+    await act(async () => {
+      render(<ContextCard project={{ name: 'general', path: '/projects/general' }} conversationId={null} />);
+    });
+    await act(async () => {
+      fireEvent.change(document.querySelector('input[type="file"]'), {
+        target: { files: [new File(['x'], 'notes.md'), new File(['y'], 'evil.pdf')] },
+      });
+    });
+
+    expect(await screen.findByText(refusal)).toBeInTheDocument();
+  });
+
   it('uploads a task file and names the archive it kept back', async () => {
     apiMock.uploadAttachments.mockResolvedValue([]);
     await act(async () => {
