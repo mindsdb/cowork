@@ -190,6 +190,38 @@ test('the bar puts Back on the 22px edge, then the 220 by 28 search field, 10px 
   expect((await box(link)).x - ((await box(field)).x + (await box(field)).width)).toBeCloseTo(10, 0);
 });
 
+test('the Inbox’s breadcrumb draws its 14px glyph, its name and a 26px "Inbox options" button, as InboxA3-Linear-v4 draws them', async ({ page }) => {
+  await open(page, '?view=bar&width=590&route=inbox');
+  const bar = page.locator('.factory-workspace__bar');
+  await shot(page, 'bar-inbox', bar);
+  const crumb = page.getByRole('navigation', { name: 'Where you are' });
+  const glyph = crumb.locator('.factory-workspace__crumb-icon');
+  expect(await box(glyph)).toMatchObject({ width: 14, height: 14 });
+  expect(await style(glyph, 'color')).toBe('rgb(138, 151, 174)');
+  const name = crumb.locator('.factory-workspace__crumb-here');
+  await expect(name).toHaveText('Inbox');
+  expect(await style(name, 'font-weight')).toBe('500');
+  expect(await style(name, 'font-size')).toBe('12.5px');
+  expect(await style(name, 'color')).toBe('rgb(242, 246, 255)');
+  const more = crumb.getByRole('button', { name: 'Inbox options' });
+  expect(await box(more)).toMatchObject({ width: 26, height: 26 });
+  expect(await box(more.locator('svg'))).toMatchObject({ width: 16, height: 16 });
+  expect(await style(more, 'color')).toBe('rgb(138, 151, 174)');
+  /* v4's spacing: 12px from the search field to the glyph, 6px to the name, 4px to the button. */
+  const field = page.getByRole('button', { name: 'Search', exact: true });
+  expect((await box(glyph)).x - ((await box(field)).x + (await box(field)).width)).toBeCloseTo(12, 0);
+  expect((await box(name)).x - ((await box(glyph)).x + 14)).toBeCloseTo(6, 0);
+  expect((await box(more)).x - ((await box(name)).x + (await box(name)).width)).toBeCloseTo(4, 0);
+  await more.click();
+  const menu = page.getByRole('menu', { name: 'Inbox options' });
+  await expect(menu.getByRole('menuitem')).toHaveText([/^Start work/, /^Split to the right/]);
+  await shot(page, 'bar-inbox-menu', page.locator('body'));
+  expect(await axeViolations(page, '.factory-workspace__crumb', '[role="menu"]')).toEqual([]);
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await expect(more).toBeFocused();
+});
+
 test('a wide bar shows the work item’s name whole', async ({ page }) => {
   await open(page, '?view=bar&width=590');
   const link = page.getByRole('navigation', { name: 'Where you are' }).getByRole('button', { name: /Fix the flaky login test/ });

@@ -1090,7 +1090,7 @@ it('keeps an outside version and a typed description when the work item rereads 
   expect(state.versions.slice(-2).map(v => [v.actor.kind, v.body])).toEqual([
     ['external', 'First sentence.\nOutside line.'], ['user', 'First sentence.\nTyped in the work item.'],
   ]);
-  await user.click(screen.getByRole('button', { name: 'History' }));
+  await user.click(screen.getByRole('button', { name: 'Versions' }));
   const panel = await screen.findByRole('complementary', { name: 'Versions' });
   expect(await within(panel).findByText('Version 3')).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Done' }));

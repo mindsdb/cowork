@@ -493,3 +493,60 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 .factory-ask-details__actions .factory-start__spacer { flex: 1 1 auto; }
 /* Over the theme's body[data-theme] .btn.default. */
 .factory-ask-details__actions .factory-ask-details__fix.btn.default { border-color: color-mix(in srgb, var(--accent) 50%, transparent); color: color-mix(in srgb, var(--accent) 65%, var(--ink)); }
+
+/* History: the closed asks of an agent or a work item, newest close first,
+   one line each, as RT2-After-Fold-v4 draws them: the time, the kind, what
+   was asked, the answer, and Details. A Send back's note sits under its
+   answer. */
+.factory-answers { display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.factory-answers__head { display: flex; align-items: baseline; gap: 6px; margin: 0; padding: 14px 16px; border-bottom: 1px solid var(--surface-3); font-size: 13px; font-weight: 600; }
+.factory-answers__head span { color: var(--ink-3); font-size: 12px; font-weight: 400; }
+.factory-answers__list { min-height: 0; overflow-y: auto; }
+.factory-answers__list > * + * { border-top: 1px solid var(--surface-3); }
+.factory-answers__status { display: flex; align-items: center; gap: 10px; margin: 0; padding: 14px 16px; color: var(--ink-3); font-size: 13px; }
+.factory-answers__more { padding: 8px 16px 12px; border-top: 1px solid var(--surface-3); }
+.factory-answer {
+  display: grid;
+  grid-template-columns: 76px 96px minmax(0, 1fr) minmax(0, max-content) minmax(64px, auto);
+  align-items: start;
+  gap: 12px;
+  padding: 12px 16px;
+  font-size: 13px;
+}
+/* A work item's History names each row's agent above its kind. The " · "
+   between them stays for a screen reader. */
+.factory-answers--agents .factory-answer { grid-template-columns: 76px 132px minmax(0, 1fr) minmax(0, max-content) minmax(64px, auto); }
+.factory-answers--agents .factory-answer__kind { display: grid; gap: 2px; }
+.factory-answers--agents .factory-answer__kind > span { overflow: hidden; text-overflow: ellipsis; }
+.factory-answers--agents .factory-answer__sep { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.factory-answer__time { color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.factory-answer__kind { overflow: hidden; color: var(--ink-3); text-overflow: ellipsis; white-space: nowrap; }
+.factory-answer__agent { color: var(--ink-2); }
+.factory-answer__sep { color: var(--ink-3); }
+.factory-answer__asked { display: grid; gap: 6px; min-width: 0; }
+.factory-answer__question { margin: 0; overflow: hidden; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
+.factory-answer__asked code {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font: 11.5px var(--font-mono, ui-monospace, monospace);
+}
+.factory-answer__chip {
+  justify-self: end;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.factory-answer__chip--go { background: var(--success-bg); color: var(--success-text); }
+.factory-answer__chip--held { background: var(--warning-bg); color: var(--warning-text); }
+.factory-answer__chip--refused { background: var(--danger-bg); color: var(--danger-text); }
+.factory-answer__note { margin: 0; color: var(--ink-3); font-size: 12px; }
+.factory-answer .btn { justify-self: end; }
+.factory-answer__footer { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--surface-3); color: var(--ink-3); font-size: 12px; }

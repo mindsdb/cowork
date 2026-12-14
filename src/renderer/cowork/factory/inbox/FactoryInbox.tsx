@@ -83,7 +83,7 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
       const workItem = agent.work_item_id === null ? undefined
         : inbox.latest.find(entry => entry.item.id === agent.work_item_id && entry.item.project_id === agent.project_id);
       return { name: agent.name, flowAgent: agent.flow_agent, workItemTitle: workItem?.item.title ?? null,
-        projectLabel: projectName?.(agent.project_id) ?? null, projectId: agent.project_id };
+        projectLabel: projectName?.(agent.project_id) ?? null, projectId: agent.project_id, state: agent.state };
     };
     return <WorkItemsList inbox={inbox} projectName={projectName} notice={storeKey !== undefined && <RestoreCard key={storeKey} noticeAgent={noticeAgent} />}>
       {storeKey !== undefined && <FactoryAskCards key={JSON.stringify([storeKey, load.snapshot?.epoch, tab, inbox.chips])} retainStarts onOpenWorkItem={inbox.showItem} asks={handoffs} onAnswer={answer}
@@ -123,7 +123,8 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
   };
   return <>
     {target?.kind === 'work-item' && target.changeLine && <p role="status" className="px-8 text-sm text-ink">{target.changeLine}</p>}
-    <WorkItemPage key={id} entry={entry} load={load} projectName={projectName}
+    <WorkItemPage key={id} entry={entry} load={load} projectName={projectName} modelMeta={modelMeta}
+      windowAsks={asks.filter(ask => askWorkItemId(ask, ask.session_id ? agents.get(ask.session_id) : undefined) === id)}
       titleOf={other => inbox.latest.find(candidate => candidate.item.id === other)?.item.title}
       onOpenPage={onOpenPage} onOpenAgent={onOpenAgent} navigationActive={navigationActive} visible={visible} connected={connected} models={models}
       asks={storeKey !== undefined
@@ -137,7 +138,9 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
       {entry && entry.ruleCount > 0 && <button type="button" className="factory-rule-count"
         onClick={() => rulesRef.current?.querySelector<HTMLElement>('article')?.focus()}>{t('rules.count', { count: entry.ruleCount })}</button>}
       <div ref={rulesRef} className="grid gap-3 empty:hidden">
-        {entry && asks.filter(ask => ask.kind === 'rule_proposal' && ask.project_id === entry.item.project_id
+        {/* A rule card shows while it waits, and after a save while its Undo holds; History keeps the rest. */}
+        {entry && asks.filter(ask => ask.kind === 'rule_proposal' && (ask.state === 'open' || ask.undoAvailable)
+          && ask.project_id === entry.item.project_id
           && askWorkItemId(ask, ask.session_id ? agents.get(ask.session_id) : undefined) === id
           && ask.storeEpoch === load.snapshot?.epoch).map(ask =>
           <RuleCard key={JSON.stringify([ask.storeEpoch, askProjectionKey(ask)])} ask={ask} onAnswer={answer}

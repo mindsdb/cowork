@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { renderHook, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { EXPECTED_FACTORY_API_VERSION } from '../factoryVersion';
+import { FACTORY_API_MARKER_MAX_CHARS, FACTORY_API_MARKER_PATTERN, FACTORY_API_MARKERS } from '../factoryVersion';
 import { authFetch } from '../../api';
 import { documentStoreRequest } from '../../../../main/factory/library-document';
 import { PAGE_ACTION_RETRY_MS } from './pageActionQueue';
@@ -61,7 +61,8 @@ const DETAIL_FIELDS = { file_state: true, watcher_stopped: true } satisfies Part
    fields of `ReportWrittenData`, and the actor kinds `concurrent_actor` and
    `PageActor.kind` allow (null when the field is missing). */
 interface SidecarContract {
-  factory_api_version: number;
+  /* The sidecar's own read of its marker folder, with the name rule it holds the folder to. */
+  factory_api: { markers: string[]; pattern: string; max_chars: number };
   waiting_ask_kinds: string[];
   /* What each Agents state answers a send (STATE_ANSWERS), and every
      answer the WriterAnswer literal allows. */
@@ -128,7 +129,7 @@ from cowork.factory.library_actions import RECEIPT_RETENTION
 from cowork.factory.events import LibraryWatcherStoppedData, ReportWrittenData
 from cowork.factory.library import LibraryError
 from cowork.factory.library_files import LIBRARY_MAX_FILE_BYTES
-from cowork.factory.schemas import FACTORY_API_VERSION
+from cowork.factory.schemas import FACTORY_API_MARKER_MAX_CHARS, FACTORY_API_MARKER_PATTERN, factory_api_markers
 from cowork.factory.session_state import WAITING_ASK_KINDS
 
 def literals(annotation):
@@ -191,7 +192,11 @@ detail = next(route.response_model for route in routes.router.routes
               if isinstance(route, APIRoute) and route.path.endswith("/{page_id}") and "GET" in route.methods).model_fields
 watcher_status = routes.PageList.model_fields["watcher_stopped"].annotation
 print(json.dumps({
-    "factory_api_version": FACTORY_API_VERSION,
+    "factory_api": {
+        "markers": list(factory_api_markers()),
+        "pattern": FACTORY_API_MARKER_PATTERN,
+        "max_chars": FACTORY_API_MARKER_MAX_CHARS,
+    },
     "waiting_ask_kinds": sorted(WAITING_ASK_KINDS),
     "state_answers": dict(tray.STATE_ANSWERS),
     "writer_answers": sorted(typing.get_args(tray.WriterAnswer)),
@@ -285,9 +290,11 @@ function readContract(): SidecarContract {
   return read!;
 }
 
-it.skipIf(!sidecar)('mirrors the paired sidecar\'s anchor limits, report.written fields, version, Trash and file fields', () => {
+it.skipIf(!sidecar)('mirrors the paired sidecar\'s anchor limits, report.written fields, API markers, Trash and file fields', () => {
   const contract = readContract();
-  expect(contract.factory_api_version).toBe(EXPECTED_FACTORY_API_VERSION);
+  expect(contract.factory_api).toEqual({
+    markers: FACTORY_API_MARKERS, pattern: FACTORY_API_MARKER_PATTERN.source, max_chars: FACTORY_API_MARKER_MAX_CHARS,
+  });
   expect(contract.source).toEqual({ FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_LIBRARY_ATTACHMENT_PATH, FACTORY_LIBRARY_PAGES_PATH, LIBRARY_MAX_BODY_BYTES, LIBRARY_MAX_TITLE_CHARS, LIBRARY_WATCH_ENTRY_LIMIT });
   expect(contract.anchor).toEqual({ ANCHOR_QUOTE_MAX, ANCHOR_QUOTE_PART, ANCHOR_CONTEXT_MAX });
   expect(contract.report_written_fields).toEqual(expect.arrayContaining(Object.keys(READ_FIELDS)));

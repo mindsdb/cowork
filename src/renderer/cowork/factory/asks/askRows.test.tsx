@@ -53,7 +53,7 @@ const order = () => screen.getAllByRole('group').filter(group => group.classList
   .map(group => group.querySelector('.factory-ask-row__text')!.textContent);
 
 describe('open asks as rows', () => {
-  it('counts what waits, lists errors first and then asks newest first, and keeps answered asks as cards below', async () => {
+  it('counts what waits, lists errors first and then asks newest first, and leaves an answered ask to History', async () => {
     const older = command('older', 'touch older.txt', { opened_at: minutesAgo(10) });
     const newer = command('newer', 'touch newer.txt', { opened_at: minutesAgo(1) });
     const answered = command('answered', 'touch done.txt', { state: 'answered', decision: 'allow_once' });
@@ -62,9 +62,7 @@ describe('open asks as rows', () => {
     const list = screen.getByRole('region', { name: '2 waiting on you' });
     expect(within(list).getByText('· errors first, then asks, newest first')).toBeVisible();
     expect(order()).toEqual(['Run touch newer.txt?', 'Run touch older.txt?']);
-    const card = screen.getByRole('article');
-    expect(card).toHaveTextContent('Run touch done.txt?');
-    expect(list.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText(/touch done\.txt/)).toBeNull();
     /* The answer that failed to send makes its row an error, which comes first. */
     await userEvent.click(within(askRow(/touch older\.txt/)).getByRole('button', { name: /Allow once/ }));
     const error = await screen.findByRole('group', { name: 'Error Cowork could not send your answer.' });
@@ -108,10 +106,26 @@ describe('open asks as rows', () => {
     expect(order()).toEqual(['Run touch older.txt?', 'Run touch newer.txt?']);
   });
 
+  it('keeps a Start as a row while its saved go waits, and lets it go to History once the go started its agent', () => {
+    const started = handoff({ state: 'answered', decision: 'start' });
+    const record = { work_item_id: 'wi_1', ask_id: 'handoff', opened_seq: 7, original_opening: false, work_kind: 'small_fix',
+      flow_agent: 'answer', pick: { model: null, effort: null, ultracode: false }, start_line: 'Answer work item 1.' } as const;
+    const kept = (state: 'approved' | 'used', session_id: string | null) => <FactoryAskCards layout="rows" asks={[started]}
+      onAnswer={vi.fn(async () => {})} onOpenTerminal={vi.fn()}
+      recoveries={[{ record: { ...record, state, session_id }, held: null, refresh: vi.fn() }]} />;
+    const { rerender } = render(kept('used', 'answer-1'));
+    expect(screen.queryByRole('region', { name: /waiting on you/ })).toBeNull();
+    /* Claimed: the go named its agent's session, which desktop main then confirms. */
+    rerender(kept('approved', 'answer-1'));
+    expect(screen.queryByRole('region', { name: /waiting on you/ })).toBeNull();
+    rerender(kept('approved', null));
+    expect(screen.getByRole('region', { name: '1 waiting on you' })).toBeVisible();
+  });
+
   it('shows nothing when no ask is open', () => {
     render(rows([command('answered', 'touch done.txt', { state: 'answered', decision: 'deny' })]));
     expect(screen.queryByRole('region', { name: /waiting on you/ })).toBeNull();
-    expect(screen.getByRole('article')).toBeVisible();
+    expect(screen.queryByText(/touch done\.txt/)).toBeNull();
   });
 
   it("gives a permission's row Deny and Allow once ⌘↵, which ⌘↵ on the row presses", async () => {

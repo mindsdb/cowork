@@ -20,7 +20,7 @@ beforeEach(() => {
   getVersionInfo.mockResolvedValue({ app: '1.2.3', ui: null, source: 'bundled', buildKind: null });
   serverDiagnostics.mockResolvedValue({ recentLog: 'boom happened' });
   copyText.mockResolvedValue(true);
-  fetchFactoryVersion.mockResolvedValue({ kind: 'version', version: '1' });
+  fetchFactoryVersion.mockResolvedValue({ kind: 'version', version: '0123456789ab', markers: ['api-markers', 'factory-api-110'], branch: null, commit: null });
 });
 
 const health = { server_version: '4.5.6', anton_version: '7.8.9' };
@@ -34,7 +34,7 @@ describe('CopyDiagnosticsButton', () => {
     expect(text).toContain('App shell: 1.2.3');
     expect(text).toContain('Server: 4.5.6');
     expect(text).toContain('Agent: 7.8.9');
-    expect(text).toContain('Factory: 1');
+    expect(text).toContain('Factory: 0123456789ab');
     expect(text).toContain('Reference: direct-abc');
     expect(text).toContain('Error code: anton_error');
     expect(text).toContain('boom happened');

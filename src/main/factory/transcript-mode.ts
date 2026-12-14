@@ -58,13 +58,15 @@ async function lstatIfPresent(path: string): Promise<Stats | null> {
 
 /* The conversation's transcript under any folder of `projects`, the most
    recently changed one when more than one folder holds it. */
-async function transcriptPath(configDir: string, harnessSessionId: string): Promise<string | null> {
+async function transcriptPath(configDir: string, harnessSessionId: string, checkAbsence = false): Promise<string | null> {
   const projects = join(configDir, 'projects');
   const folders = await readdir(projects, { withFileTypes: true });
+  if (checkAbsence && folders.some(entry => entry.isSymbolicLink())) throw new Error('A project folder is linked');
   const file = `${harnessSessionId}.jsonl`;
   const found = await Promise.all(folders.filter((entry) => entry.isDirectory()).map(async (entry) => {
     const path = join(projects, entry.name, file);
     const stat = await lstatIfPresent(path);
+    if (checkAbsence && stat && !stat.isFile()) throw new Error('The conversation entry is not a file');
     return stat?.isFile() ? { path, modifiedMs: stat.mtimeMs } : null;
   }));
   let newest: { readonly path: string; readonly modifiedMs: number } | null = null;
@@ -72,6 +74,26 @@ async function transcriptPath(configDir: string, harnessSessionId: string): Prom
     if (transcript && (!newest || transcript.modifiedMs > newest.modifiedMs)) newest = transcript;
   }
   return newest?.path ?? null;
+}
+
+/* Missing is positive evidence for offering a new conversation. An unreadable
+   path or an existing conversation without a permission-mode entry is not. */
+export async function missingClaudeTranscript(target: { claude_config_dir?: string | null; harness_session_id?: string | null }): Promise<boolean> {
+  // Before desktop recorded the profile, a miss in today's profile could retire a valid conversation.
+  return !!target.claude_config_dir && !!target.harness_session_id && missingResumeTranscript({
+    configDir: target.claude_config_dir, harnessSessionId: target.harness_session_id,
+  });
+}
+
+export async function missingResumeTranscript(query: TranscriptModeQuery): Promise<boolean> {
+  if (!SESSION_ID_PATTERN.test(query.harnessSessionId) || !isAbsolute(query.configDir)) return false;
+  try {
+    return await transcriptPath(query.configDir, query.harnessSessionId, true) === null;
+  } catch {
+    /* A missing projects directory, an unreadable store or a moved config
+       folder also fails here. None establishes that this transcript was deleted. */
+    return false;
+  }
 }
 
 /* The file's last TRANSCRIPT_TAIL_BYTES as whole lines. The open never
