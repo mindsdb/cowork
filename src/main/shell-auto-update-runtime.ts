@@ -381,7 +381,8 @@ async function stopServerForInstall(): Promise<void> {
  *  If the install then does not proceed, because the stop threw, the
  *  installer threw or reported an error event, or the app did not begin
  *  quitting within the launch window, the sidecar is started again and the
- *  install is re-armed, so the app the user still has open keeps its backend. */
+ *  install is re-armed, so the app the user still has open keeps its backend.
+ *  The same happens when the installer fails after the app began quitting. */
 export async function installShellAutoUpdate(source: ShellInstallSource = 'user'): Promise<boolean> {
   if (!controller) return false;
   return withUpdateMaintenance(() => withServerMaintenance(async () => {
@@ -413,12 +414,34 @@ export async function installShellAutoUpdate(source: ShellInstallSource = 'user'
     } catch (error) {
       active.abortInstall(error);
     }
-    if (launched) return true;
-    resumeWriters?.();
-    resumeCloseMarker?.();
-    if (wasRunning) await restoreServerAfterAbortedInstall();
+    const undoHandOff = async () => {
+      resumeWriters?.();
+      resumeCloseMarker?.();
+      if (wasRunning) await restoreServerAfterAbortedInstall();
+    };
+    if (launched) {
+      undoIfInstallFailsAfterQuitBegan(active, () => { void undoHandOff(); });
+      return true;
+    }
+    await undoHandOff();
     return false;
   }));
+}
+
+/* Squirrel.Mac can still fail after the app began quitting for the update:
+   the install goes back to ready-to-install and the app keeps running. Then
+   undo the hand-off, as for an install that never launched. A quit that goes
+   ahead ends the process with the install still at installing. */
+function undoIfInstallFailsAfterQuitBegan(active: ShellAutoUpdater, undo: () => void): void {
+  let unsubscribe: (() => void) | null = null;
+  let done = false;
+  unsubscribe = active.subscribe((snapshot) => {
+    if (done || snapshot.phase === 'installing') return;
+    done = true;
+    unsubscribe?.();
+    undo();
+  });
+  if (done) unsubscribe();
 }
 
 async function restoreServerAfterAbortedInstall(): Promise<void> {

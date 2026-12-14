@@ -1711,6 +1711,41 @@ it('keeps an outside edit of a standard off work item pages, which show only mem
   expect(main.queryByRole('heading', { name: 'Your coding standards changed outside Cowork' })).toBeNull();
 });
 
+it("shows a repository's outside edit on a work item with a checkout of it in another project", async () => {
+  const checkout = { resource_id: 'res-1', repo: 'example-org/svc', base_branch: 'main', branch_created_at: null, tier_key: 'github.com/example-org/svc' };
+  const row = ask('mem-repo', { kind: 'memory_change', project_id: 'p1', work_item_id: null, session_id: null, opened_seq: 35,
+    memory_change: { scope: 'repository', repo: 'github.com/example-org/svc', slot: 'lessons', external_version_id: '2',
+      diff: '+a line', initial_snapshot: false } });
+  state = snapshot({ open_asks: [row], work_items: [workItem(1, { project_id: 'p2', repositories: [checkout] })] });
+  render(<Window />);
+  await openStream();
+  const main = within(screen.getByRole('main'));
+  await filterRules();
+  await userEvent.click(main.getByRole('button', { name: 'Work item 1' }));
+  expect(await main.findByRole('heading', { name: 'Facts about svc changed outside Cowork' })).toBeVisible();
+});
+
+it("names a repository on a work item's cards by as much of its key as tells it from the item's other checkouts", async () => {
+  const fork = 'github.com/alice/cowork';
+  const checkout = (owner: string) => ({ resource_id: 'res-' + owner, repo: owner + '/cowork', base_branch: 'main',
+    branch_created_at: null, tier_key: `github.com/${owner}/cowork` });
+  const rule = ask('fact-1', { kind: 'rule_proposal', work_item_id: workItemUuid(1), opened_seq: 34, rules: [{
+    slot: 'lessons', scope: 'repository', repo: fork, repo_name: 'cowork', rule_kind: null, text: 'Build with npm run build.',
+    quote: null, quote_turn_id: null, replaces: null, learned_by_anton: false, command: 'npm run build' }] });
+  const change = ask('mem-fork', { kind: 'memory_change', work_item_id: null, opened_seq: 35,
+    memory_change: { scope: 'repository', repo: fork, slot: 'lessons', external_version_id: '2', diff: '+a line', initial_snapshot: false } });
+  state = snapshot({ open_asks: [rule, change],
+    work_items: [workItem(1, { repositories: [checkout('mindsdb'), checkout('alice')] })] });
+  render(<Window />);
+  await openStream();
+  const main = within(screen.getByRole('main'));
+  await filterRules();
+  await userEvent.click(main.getByRole('button', { name: 'Work item 1' }));
+  // The fact and the outside edit name only alice's fork, and each says which of the two forks it is.
+  expect(await main.findByRole('heading', { name: 'Facts about alice/cowork changed outside Cowork' })).toBeVisible();
+  expect(main.getByText('Repository · alice/cowork')).toHaveAttribute('title', fork);
+});
+
 describe("the side bar's work item in view", () => {
   const finding = (id: string, workItemId: string, updated: string): PageSummary => ({
     page_id: id, project_id: 'p1', project_name: 'Engineering', kind: 'findings', title: `Finding ${id}`, path: `findings/${id}.md`,

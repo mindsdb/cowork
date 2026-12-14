@@ -258,7 +258,7 @@ describe('the server token listener', () => {
       ['POST', 'kind-of-work/refactor/reset'], ['PUT', 'default-picks/claude_code'], ['DELETE', 'default-picks/codex'],
       ['PUT', 'standards/coding'], ['DELETE', 'standards/review'], ['PUT', 'memory-folder'],
       ['DELETE', 'memory-folder?project_id=alpha'],
-      ['PUT', 'projects/p1/extra-folders'],
+      ['GET', 'memory/repositories'], ['POST', 'memory/repositories/remove'], ['PUT', 'projects/p1/extra-folders'],
       ['POST', 'work-items/00000001-0000-4000-8000-000000000001/read'],
       ['PUT', 'work-items/00000001-0000-4000-8000-000000000001/snooze'], ['PUT', 'inbox/in-view'],
     ])('attests %s %s for the document’s account alone', (method, path) => {
@@ -306,6 +306,8 @@ describe('the server token listener', () => {
       ['PUT', 'standards/style'], ['DELETE', 'standards'], ['POST', 'standards/coding'], ['PUT', 'memory-folder/extra'],
       ['GET', 'standards'], ['GET', 'standards/coding'], ['GET', 'memory-folder'], ['GET', 'memory-folder?project_id=alpha'],
       ['GET', 'projects/p1/extra-folders'], ['PUT', 'projects/p1/extra-folders/more'], ['PUT', 'projects/p1/connections'],
+      ['POST', 'memory/repositories'], ['GET', 'memory/repositories/remove'], ['POST', 'memory/repositories/remove/x'],
+      ['GET', 'memory/repositories/x'],
     ])('does not attest %s %s', (method, path) => {
       const { guard, main } = guardedFrames();
       const listener = listenerWith({

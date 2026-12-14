@@ -49,6 +49,29 @@ it.each([
   expect(view.onAnswer).toHaveBeenLastCalledWith(row.ask_id, { decision: 'keep', external_version_id: '2' });
 });
 
+it('names the repository for an outside edit of its facts, and offers Revert', () => {
+  const view = props();
+  render(<MemoryChangeCard {...view} ask={{ ...row, memory_change: {
+    ...body, slot: 'lessons', scope: 'repository', repo: 'github.com/mindsdb/cowork-server', suspected_writer: null,
+  } }} />);
+  expect(screen.getByRole('heading')).toHaveTextContent('Facts about cowork-server changed outside Cowork');
+  expect(screen.getByText(/A program on this Mac edited what agents learned about this repository/)).toBeVisible();
+  fireEvent.click(button('Revert'));
+  expect(view.onAnswer).toHaveBeenCalledWith(row.ask_id, { decision: 'revert', external_version_id: '2' });
+});
+
+it('names the owner when a listed repository shares the name, and titles the heading with the full key', () => {
+  const change: MemoryChange = { ...body, slot: 'lessons', scope: 'repository', repo: 'github.com/alice/cowork-server' };
+  const alone = render(<MemoryChangeCard {...props()} ask={{ ...row, memory_change: change }} />);
+  expect(screen.getByRole('heading')).toHaveTextContent('Facts about cowork-server changed outside Cowork');
+  expect(screen.getByRole('heading')).toHaveAttribute('title', 'github.com/alice/cowork-server');
+  alone.unmount();
+  render(<MemoryChangeCard {...props()} ask={{ ...row, memory_change: change }}
+    repositoryKeys={['github.com/mindsdb/cowork-server', 'github.com/alice/cowork-server']} />);
+  expect(screen.getByRole('heading')).toHaveTextContent('Facts about alice/cowork-server changed outside Cowork');
+  expect(screen.getByRole('article', { name: 'Facts about alice/cowork-server changed outside Cowork' })).toBeVisible();
+});
+
 it('preserves the expanded diff and discards a late read of a superseded edit', async () => {
   let finishFirst!: (value: Response) => void;
   vi.mocked(authFetch).mockImplementationOnce(() => new Promise(resolve => { finishFirst = resolve; }))

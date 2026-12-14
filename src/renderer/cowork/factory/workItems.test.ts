@@ -9,7 +9,7 @@ vi.mock('../api', () => ({ BASE: 'http://127.0.0.1:26866/api/v1', authFetch: vi.
 const item: WorkItem = {
   id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f', item_type: 'work_item', title: 'Check login', state: 'draft',
   flow_step: 'start_work', agent_step: null, project_id: 'alpha', sources: [], origin: null,
-  repositories: [{ resource_id: 'res_web', repo: 'acme/web', base_branch: 'staging', branch_created_at: null }],
+  repositories: [{ resource_id: 'res_web', repo: 'acme/web', base_branch: 'staging', branch_created_at: null, tier_key: 'github.com/acme/web' }],
   work_kind: 'small_fix', owner_user_id: 'user-a', session_ids: [], parts_requested: null,
   parts: [], branch: null, prs: [], priority: 2, due: null, notes_page_id: null, mode: 'manual',
   prompts: [], combined_into: null, combined_from: [], snoozed_until: null,
