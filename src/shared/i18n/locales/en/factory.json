@@ -510,6 +510,7 @@
       "unreadable": "couldn’t read",
       "updateToRecord": "update to record this tab in full",
       "current": "current",
+      "apiDiffers": "API differs",
       "sidecarLacks": "service lacks {markers}",
       "desktopLacks": "this app lacks {markers}",
       "bothLack": "service lacks {sidecarMarkers}; this app lacks {desktopMarkers}",

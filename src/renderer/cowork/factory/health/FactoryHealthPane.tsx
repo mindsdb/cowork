@@ -63,13 +63,18 @@ function clock(iso: string | Date): string {
   return date.toLocaleTimeString(dateLocale(), { hour: 'numeric', minute: '2-digit' });
 }
 
-function Row({ label, value, status }: { label: string; value: string; status: Status }) {
+function Row({ label, value, status, detail }: { label: string; value: string; status: Status; detail?: Status }) {
   return (
-    /* `contents` lets the row's cells sit in the list's grid columns. */
+    /* `contents` lets the row's cells sit in the list's grid columns. A
+       detail takes a line of its own under the value and status, so a long
+       list, such as marker names, wraps at spaces across both columns. */
     <div className="contents">
       <dt className="text-ink-3 m-0">{label}</dt>
       <dd className="font-medium text-ink m-0 min-w-0 break-words">{value}</dd>
       <dd className="text-[12px] text-right m-0 min-w-0 break-words"><StatusText status={status} /></dd>
+      {detail ? (
+        <dd className="col-start-2 col-span-2 text-[12px] m-0 min-w-0 break-words"><StatusText status={detail} /></dd>
+      ) : null}
     </div>
   );
 }
@@ -99,15 +104,19 @@ function cliRow(t: Translate, read: CliVersionRead | undefined, minimum: string)
 /* The Factory row's status: current when the sidecar speaks this build's
    contract markers, else the markers each side lacks, or the integer version
    of a sidecar that predates markers. */
-function apiStatus(t: Translate, result: Extract<FactoryVersionResult, { kind: 'version' }>): Status {
-  if (result.markers === null) return { text: t('health.versions.predatesMarkers', { version: result.version }), tone: 'warning' };
+function apiStatus(t: Translate, result: Extract<FactoryVersionResult, { kind: 'version' }>): { status: Status; detail?: Status } {
+  const differs = (text: string) => ({
+    status: { text: t('health.versions.apiDiffers'), tone: 'warning' as const },
+    detail: { text, tone: 'warning' as const },
+  });
+  if (result.markers === null) return differs(t('health.versions.predatesMarkers', { version: result.version }));
   const gap = compareFactoryApiMarkers(result.markers);
   const sidecarMarkers = gap.sidecarLacks.join(', ');
   const desktopMarkers = gap.desktopLacks.join(', ');
-  if (sidecarMarkers && desktopMarkers) return { text: t('health.versions.bothLack', { sidecarMarkers, desktopMarkers }), tone: 'warning' };
-  if (sidecarMarkers) return { text: t('health.versions.sidecarLacks', { markers: sidecarMarkers }), tone: 'warning' };
-  if (desktopMarkers) return { text: t('health.versions.desktopLacks', { markers: desktopMarkers }), tone: 'warning' };
-  return { text: t('health.versions.current'), tone: 'ok' };
+  if (sidecarMarkers && desktopMarkers) return differs(t('health.versions.bothLack', { sidecarMarkers, desktopMarkers }));
+  if (sidecarMarkers) return differs(t('health.versions.sidecarLacks', { markers: sidecarMarkers }));
+  if (desktopMarkers) return differs(t('health.versions.desktopLacks', { markers: desktopMarkers }));
+  return { status: { text: t('health.versions.current'), tone: 'ok' } };
 }
 
 function Versions({ t, connected }: { t: Translate; connected: boolean }) {
@@ -134,11 +143,12 @@ function Versions({ t, connected }: { t: Translate; connected: boolean }) {
 
   let factoryValue = DASH;
   let factoryStatus = NO_STATUS;
+  let factoryDetail: Status | undefined;
   if (result?.kind === 'version') {
     factoryValue = result.commit
       ? t('health.versions.branchCommit', { branch: result.branch ?? DASH, commit: result.commit.slice(0, SHORT_COMMIT) })
       : result.branch ?? DASH;
-    factoryStatus = apiStatus(t, result);
+    ({ status: factoryStatus, detail: factoryDetail } = apiStatus(t, result));
   }
   const claude = cliRow(t, cli?.claude, MIN_RECORDED_CLAUDE_CODE_VERSION);
   const codex = cliRow(t, cli?.codex, MIN_RECORDED_CODEX_VERSION);
@@ -146,7 +156,7 @@ function Versions({ t, connected }: { t: Translate; connected: boolean }) {
   return (
     <Card title={t('health.versions.title')}>
       <dl className="m-0 grid grid-cols-[200px_minmax(0,1fr)_140px] gap-x-3.5 gap-y-1.5 py-2.5 font-body text-[13px]">
-        <Row label={t('health.versions.factory')} value={factoryValue} status={factoryStatus} />
+        <Row label={t('health.versions.factory')} value={factoryValue} status={factoryStatus} detail={factoryDetail} />
         <Row
           label={t('health.versions.service')}
           value={server === DASH ? DASH : t('health.versions.serviceName', { version: server })}

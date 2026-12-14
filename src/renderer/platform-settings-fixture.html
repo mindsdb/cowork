@@ -22,7 +22,16 @@
       // ?records=other Personal's and one Settings can't name), and terminal
       // tabs, so the Factory group lists Terminal before Records.
       const records = new URLSearchParams(location.search).get('records');
-      if (records !== null) {
+      // ?health opens Settings › Factory › Health on the same bridge, with a
+      // sidecar that answers this build's markers (match), one marker more and
+      // one fewer (gap), or an integer version from before markers (integer).
+      const health = new URLSearchParams(location.search).get('health');
+      const sidecarVersion = {
+        match: { factory_api_version: '0123456789ab', factory_api_markers: ['api-markers', 'factory-api-91'] },
+        gap: { factory_api_version: '0123456789ab', factory_api_markers: ['factory-api-91', 'resume-note'] },
+        integer: { factory_api_version: 91 },
+      }[health ?? 'match'];
+      if (records !== null || health !== null) {
         const part = (value) => btoa(JSON.stringify(value)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
         const orgIds = records === 'personal' ? ['org-personal'] : records === 'other' ? ['org-personal', null] : [];
         window.antontron = {
@@ -44,7 +53,7 @@
         const payload = path.includes('/skills') ? { skills: [] }
           : path.includes('/health') ? { status: 'ok' }
           : path.includes('/validate') ? { config_ready: true }
-          : records !== null && path.endsWith('/factory/version') ? { factory_api_version: '0123456789ab', factory_api_markers: ['api-markers', 'factory-api-91'] }
+          : (records !== null || health !== null) && path.endsWith('/factory/version') ? sidecarVersion
           : {};
         return new Response(JSON.stringify(payload), { headers: { 'Content-Type': 'application/json' } });
       };

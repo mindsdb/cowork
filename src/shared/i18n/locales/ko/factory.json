@@ -575,6 +575,7 @@
       "unreadable": "읽을 수 없음",
       "updateToRecord": "이 탭을 모두 기록하려면 업데이트하세요",
       "current": "최신",
+      "apiDiffers": "API 불일치",
       "sidecarLacks": "서비스에 {markers} 없음",
       "desktopLacks": "이 앱에 {markers} 없음",
       "bothLack": "서비스에 {sidecarMarkers} 없음, 이 앱에 {desktopMarkers} 없음",

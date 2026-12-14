@@ -153,6 +153,7 @@ describe('the Versions card', () => {
 
     await waitFor(() => expect(within(rowOf('Factory')).getByText(text)).toBeTruthy());
     expect(toneOf(rowOf('Factory'), text)).toBe('warning');
+    expect(toneOf(rowOf('Factory'), 'API differs')).toBe('warning');
   });
 
   it('names the integer version of a service that predates API markers, amber', async () => {
@@ -162,6 +163,7 @@ describe('the Versions card', () => {
     const text = 'API 7, before API markers';
     await waitFor(() => expect(within(rowOf('Factory')).getByText(text)).toBeTruthy());
     expect(toneOf(rowOf('Factory'), text)).toBe('warning');
+    expect(toneOf(rowOf('Factory'), 'API differs')).toBe('warning');
   });
 
   it('names a CLI that is not installed and one it could not read', async () => {

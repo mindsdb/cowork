@@ -124099,6 +124099,40 @@
       "text": "42972c1b3e85"
     }
   },
+  "factory:health.versions.apiDiffers": {
+    "de": {
+      "from": "e9e1e5a58c6f",
+      "text": "b302d496ac74"
+    },
+    "es": {
+      "from": "e9e1e5a58c6f",
+      "text": "a12cf6a2d03a"
+    },
+    "fr": {
+      "from": "e9e1e5a58c6f",
+      "text": "d62b6efcc4ad"
+    },
+    "it": {
+      "from": "e9e1e5a58c6f",
+      "text": "f1264c2b93be"
+    },
+    "ja": {
+      "from": "e9e1e5a58c6f",
+      "text": "89e6f13448d8"
+    },
+    "ko": {
+      "from": "e9e1e5a58c6f",
+      "text": "18097fca1f55"
+    },
+    "pt-BR": {
+      "from": "e9e1e5a58c6f",
+      "text": "601390adb60e"
+    },
+    "zh-CN": {
+      "from": "e9e1e5a58c6f",
+      "text": "59088216dbae"
+    }
+  },
   "factory:health.versions.bothLack": {
     "de": {
       "from": "637f58c96e91",

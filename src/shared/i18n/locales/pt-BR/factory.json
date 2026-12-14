@@ -510,6 +510,7 @@
       "unreadable": "não foi possível ler",
       "updateToRecord": "atualize para registrar esta aba por completo",
       "current": "atual",
+      "apiDiffers": "API diferente",
       "sidecarLacks": "falta {markers} ao serviço",
       "desktopLacks": "falta {markers} a este app",
       "bothLack": "falta {sidecarMarkers} ao serviço; falta {desktopMarkers} a este app",

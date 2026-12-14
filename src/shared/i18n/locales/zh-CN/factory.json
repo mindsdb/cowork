@@ -510,6 +510,7 @@
       "unreadable": "无法读取",
       "updateToRecord": "请更新以完整记录此标签页",
       "current": "最新",
+      "apiDiffers": "API 不一致",
       "sidecarLacks": "服务缺少 {markers}",
       "desktopLacks": "此应用缺少 {markers}",
       "bothLack": "服务缺少 {sidecarMarkers}；此应用缺少 {desktopMarkers}",
