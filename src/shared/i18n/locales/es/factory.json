@@ -634,7 +634,12 @@
       "dontAsk": "modo sin preguntar",
       "bypassPermissions": "omitir permisos"
     },
-    "resumeExtraFolder": "No se pudo reanudar: {folder} falta o no se puede usar. Vuelve a ponerla o quítala de la lista en la configuración del proyecto."
+    "resumeExtraFolder": "No se pudo reanudar: {folder} falta o no se puede usar. Vuelve a ponerla o quítala de la lista en la configuración del proyecto.",
+    "resumeSkillUnavailable": "No se pudo reanudar: una habilidad que este agente usa de tu biblioteca de Habilidades, de una fuente del equipo en la biblioteca de habilidades del modo Código o de las habilidades administradas de tu organización supera los 8 MB o no se puede leer. Corrige o desactiva esa habilidad y luego reanúdalo.",
+    "resumeSkillUnavailableYours": "No se pudo reanudar: {skill}, una habilidad de tu biblioteca de Habilidades, supera los 8 MB o no se puede leer. Corrígela o desactívala en la biblioteca de Habilidades y luego reanuda el agente.",
+    "resumeSkillUnavailableTeam": "No se pudo reanudar: {skill}, una habilidad de la fuente del equipo {source}, supera los 8 MB o no se puede leer. Corrígela en esa fuente, o quítala de este proyecto en la biblioteca de habilidades del modo Código, y luego reanuda el agente.",
+    "resumeSkillUnavailableManaged": "No se pudo reanudar: {skill}, una de las habilidades administradas de tu organización, supera los 8 MB o no se puede leer, o no se puede leer la carpeta de habilidades administradas. Pide a tu administrador que lo corrija, o desactiva la habilidad para ti en la biblioteca de Habilidades, y luego reanuda el agente.",
+    "resumeTeamSourcesUnreadable": "No se pudo reanudar: Cowork no puede leer la lista de fuentes del equipo. Revísalas en la biblioteca de habilidades del modo Código y luego reanuda el agente."
   },
   "quitDialog": {
     "title": "¿Salir de Cowork?",
@@ -713,6 +718,11 @@
       "launch_failed": "{agent} no se inició: {reason}.",
       "project_not_found": "Este proyecto de Cowork ya no existe, así que {agent} no se inició.",
       "coordinator_running": "{agent} ya se está ejecutando en este proyecto.",
+      "skill_unavailable": "{agent} no puede iniciarse: una habilidad que usa de tu biblioteca de Habilidades, de una fuente del equipo en la biblioteca de habilidades del modo Código o de las habilidades administradas de tu organización supera los 8 MB o no se puede leer. Corrige o desactiva esa habilidad y vuelve a intentarlo.",
+      "skillUnavailableYours": "{agent} no puede iniciarse: {skill}, una habilidad de tu biblioteca de Habilidades, supera los 8 MB o no se puede leer. Corrígela o desactívala en la biblioteca de Habilidades y vuelve a intentarlo.",
+      "skillUnavailableTeam": "{agent} no puede iniciarse: {skill}, una habilidad de la fuente del equipo {source}, supera los 8 MB o no se puede leer. Corrígela en esa fuente, o quítala de este proyecto en la biblioteca de habilidades del modo Código, y vuelve a intentarlo.",
+      "skillUnavailableManaged": "{agent} no puede iniciarse: {skill}, una de las habilidades administradas de tu organización, supera los 8 MB o no se puede leer, o no se puede leer la carpeta de habilidades administradas. Pide a tu administrador que lo corrija, o desactiva la habilidad para ti en la biblioteca de Habilidades, y vuelve a intentarlo.",
+      "team_sources_unreadable": "{agent} no puede iniciarse: Cowork no puede leer la lista de fuentes del equipo. Revísalas en la biblioteca de habilidades del modo Código y vuelve a intentarlo.",
       "worktree_busy": "Otro agente está trabajando en la carpeta de esta rama. Inicia cuando esté inactivo.",
       "extra_folder_unavailable": "Una de las carpetas adicionales de este proyecto falta, se movió o no se puede leer, así que {agent} no se inició.",
       "extraFolderTitle": "Una carpeta adicional no está disponible: {folder}",

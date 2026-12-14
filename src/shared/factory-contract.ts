@@ -201,11 +201,18 @@ export const HOSTED_TAB_EXIT_PATH = '/api/v1/factory/hosted-tabs/{session_id}/ex
    extra_folder_unavailable: one of the Project's extra folders is missing,
    can't be read, or now fails a check Save runs. Its 409 names the folder in
    ERROR_FOLDER_HEADER, and the sidecar refuses before any write, so the ask
-   stays open. */
+   stays open. skill_unavailable: a skill from a layer above the built-in that
+   holds one of the agent's skill names is over the 8 MB per skill limit or
+   can't be read, so it can't go in the agent's bundle. Its 409 names the
+   skill and its layer in ERROR_SKILL_HEADER and ERROR_SKILL_LAYER_HEADER, and
+   a team skill's source in ERROR_SKILL_SOURCE_HEADER.
+   team_sources_unreadable: the catalog of team skill sources that Code's
+   Skills Library keeps can't be read, so the team layer can't be resolved. */
 export const GO_REFUSALS = [
   'go_not_found', 'go_used', 'go_auto_own_login', 'go_auto_skips_asks', 'go_unsupported', 'go_invalid_origin', 'go_work_item_closed',
   'go_cancelled', 'mcp_shim_unavailable', 'go_changed', 'engine_start_failed', 'engine_worktree_not_ready',
   'folder_busy', 'project_not_found', 'coordinator_running', 'extra_folder_unavailable', 'mindshub_cost_records_pending',
+  'skill_unavailable', 'team_sources_unreadable',
 ] as const;
 export type GoRefusal = (typeof GO_REFUSALS)[number];
 
@@ -432,12 +439,108 @@ export const PLUGIN_SKILL_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
    go check answer carries; desktop main refuses an answer with more. */
 export const PLUGIN_SKILLS_MAX = 32;
 
+/* Mirrored in cowork-server's cowork/factory/contract.py. The most files one
+   plugin skill carries beside its SKILL.md; desktop main refuses a skill with
+   more. */
+export const PLUGIN_SKILL_FILES_MAX = 256;
+
+/* Mirrored in cowork-server's cowork/factory/contract.py. The longest path a
+   plugin skill file may have, in code points, as Python's len() counts them. */
+export const PLUGIN_SKILL_FILE_PATH_MAX = 512;
+
+/* Mirrored in cowork-server's cowork/factory/contract.py. A file of a skill's
+   folder other than its SKILL.md: desktop main writes `text` at `path`, a
+   relative POSIX path under the skill's folder that
+   pluginSkillFilesRefusal() accepts. */
+export interface PluginSkillFile {
+  readonly path: string;
+  readonly text: string;
+  /* Whether the skill's own file has an executable bit, so a script the
+     skill runs by its path runs on Claude Code as it does on Codex. Absent
+     from an older sidecar's answer, which means false; the go check's and
+     the relaunch's parse keep it only when true. */
+  readonly executable?: boolean;
+}
+
 /* Mirrored in cowork-server's cowork/factory/contract.py. A skill the sidecar
    packages for every hosted session: desktop main writes `markdown` to
-   plugin/skills/<name>/SKILL.md. */
+   plugin/skills/<name>/SKILL.md, and each of `files` at its path beside it. */
 export interface PluginSkill {
   readonly name: string;
   readonly markdown: string;
+  readonly files: readonly PluginSkillFile[];
+}
+
+/* Why desktop main refuses a skill's files. */
+export type PluginSkillFileRefusal =
+  | 'too_many_files'
+  | 'path_length'
+  | 'absolute'
+  | 'backslash'
+  | 'nul'
+  | 'empty_segment'
+  | 'dot_segment'
+  | 'skill_md'
+  | 'duplicate';
+
+/* Mirrored as plugin_skill_file_path_key in cowork-server's
+   cowork/factory/contract.py. The key under which two skill file paths of
+   one skill count as one file, so no writer meets a second path that a
+   case-insensitive disk takes for the first: lower case, then upper, then
+   lower. The fold is at least as wide as APFS's case folding (ß and ẞ to
+   ss, the long s to s, the Kelvin sign to k), plus the dotless ı to i, and
+   applies no Unicode normalization. The sidecar's PluginSkillFile refuses a
+   path that holds a code point its Unicode tables leave unassigned, so
+   both runtimes' tables fold every path it sends alike. */
+export function pluginSkillFilePathKey(path: string): string {
+  return path.toLowerCase().toUpperCase().toLowerCase();
+}
+
+/* Why `path` can't name a skill file, or null when it can. A path is 1 to
+   PLUGIN_SKILL_FILE_PATH_MAX code points of segments joined by "/", none
+   empty, "." or "..", with no "\" or NUL, and is not the skill's own SKILL.md
+   in any letter case. */
+export function pluginSkillFilePathRefusal(path: string): PluginSkillFileRefusal | null {
+  const length = [...path].length;
+  if (length < 1 || length > PLUGIN_SKILL_FILE_PATH_MAX) return 'path_length';
+  if (path.startsWith('/')) return 'absolute';
+  if (path.includes('\\')) return 'backslash';
+  if (path.includes('\0')) return 'nul';
+  const segments = path.split('/');
+  if (segments.includes('')) return 'empty_segment';
+  if (segments.includes('.') || segments.includes('..')) return 'dot_segment';
+  if (pluginSkillFilePathKey(path) === 'skill.md') return 'skill_md';
+  return null;
+}
+
+/* Why a skill's files can't be written, or null when they can: at most
+   PLUGIN_SKILL_FILES_MAX of them, each path as pluginSkillFilePathRefusal()
+   takes it, and no two paths with one pluginSkillFilePathKey(). The go
+   check's parse and both of desktop main's writers ask this one rule. */
+export function pluginSkillFilesRefusal(files: readonly PluginSkillFile[]): PluginSkillFileRefusal | null {
+  if (files.length > PLUGIN_SKILL_FILES_MAX) return 'too_many_files';
+  const keys = new Set<string>();
+  for (const file of files) {
+    const refusal = pluginSkillFilePathRefusal(file.path);
+    if (refusal) return refusal;
+    const key = pluginSkillFilePathKey(file.path);
+    if (keys.has(key)) return 'duplicate';
+    keys.add(key);
+  }
+  return null;
+}
+
+/* Why desktop main refuses to write a skill: a name that
+   PLUGIN_SKILL_NAME_PATTERN doesn't take, or a refusal of its files. */
+export type PluginSkillRefusal = 'name_pattern' | PluginSkillFileRefusal;
+
+/* Why `skill` can't be written, or null when it can: its name becomes a
+   folder, so it must match PLUGIN_SKILL_NAME_PATTERN, and its files must pass
+   pluginSkillFilesRefusal(). Both of desktop main's writers ask this of every
+   skill before they write anything. */
+export function pluginSkillRefusal(skill: PluginSkill): PluginSkillRefusal | null {
+  if (!PLUGIN_SKILL_NAME_PATTERN.test(skill.name)) return 'name_pattern';
+  return pluginSkillFilesRefusal(skill.files);
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py.
@@ -626,11 +729,13 @@ export type RelaunchIntent = (typeof RELAUNCH_INTENTS)[number];
    mcp_shim_unavailable: the shim the session's MCP config names could not be
    put back. extra_folder_unavailable: one of the Project's extra folders is
    missing, can't be read, or now fails a check Save runs; its 409 names the
-   folder in ERROR_FOLDER_HEADER, and nothing was written. */
+   folder in ERROR_FOLDER_HEADER, and nothing was written. skill_unavailable
+   and team_sources_unreadable: as the go check's, with the same headers, for
+   a relaunch that resolves the agent's skills again. */
 export const RELAUNCH_REFUSALS = [
   'session_not_found', 'relaunch_unsupported', 'launch_cancelled', 'not_restorable', 'not_resumable', 'not_reopenable',
   'not_startable_again', 'branch_not_held', 'conversation_unknown', 'mcp_shim_unavailable', 'extra_folder_unavailable',
-  'mindshub_cost_records_pending',
+  'mindshub_cost_records_pending', 'skill_unavailable', 'team_sources_unreadable',
 ] as const;
 export type RelaunchRefusal = (typeof RELAUNCH_REFUSALS)[number];
 
@@ -848,6 +953,30 @@ export const ERROR_CODE_HEADER = 'X-MindsHub-Error-Code';
    (src/renderer/cowork/code/api.ts) reads the same header by its literal
    name. */
 export const ERROR_FOLDER_HEADER = 'X-MindsHub-Error-Folder';
+
+/* Mirrored in cowork-server's cowork/factory/contract.py. The response
+   headers that name the skill a go check's or a relaunch's 409
+   skill_unavailable refuses: the agent's skill name, its layer (one of
+   REFUSED_SKILL_LAYERS) and, for a team skill only, its team source's
+   display name. The sidecar percent-encodes each value as it encodes
+   ERROR_FOLDER_HEADER's, with quote(value, safe=""), so a source name
+   outside Latin-1 survives. */
+export const ERROR_SKILL_HEADER = 'X-MindsHub-Error-Skill';
+export const ERROR_SKILL_LAYER_HEADER = 'X-MindsHub-Error-Skill-Layer';
+export const ERROR_SKILL_SOURCE_HEADER = 'X-MindsHub-Error-Skill-Source';
+
+/* Mirrored as SkillLayer, less built_in, in cowork-server's
+   cowork/coding/skill_layers.py: the layers above the built-in whose skill
+   a go check or a relaunch can refuse. */
+export const REFUSED_SKILL_LAYERS = ['managed', 'yours', 'team'] as const;
+export type RefusedSkillLayer = (typeof REFUSED_SKILL_LAYERS)[number];
+
+/* The skill a 409 skill_unavailable names in its headers. A team skill
+   carries its team source's display name, which tells the user where to fix
+   it. */
+export type RefusedSkill =
+  | { readonly name: string; readonly layer: Exclude<RefusedSkillLayer, 'team'> }
+  | { readonly name: string; readonly layer: 'team'; readonly source: string };
 
 /* Mirrored as RecordsDeleteRefusal in cowork-server's
    cowork/factory/contract.py: the `detail` of the records routes' refusals. */

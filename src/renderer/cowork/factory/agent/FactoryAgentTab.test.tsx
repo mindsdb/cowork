@@ -798,6 +798,30 @@ describe('an agent whose process exited', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t resume this agent.');
   });
 
+  it('names the skill, or the team skill sources, that kept a Resume from starting the agent, and where to fix it', async () => {
+    const refusals: readonly (readonly [ResumeResult, string])[] = [
+      [{ ok: false, reason: 'skill_unavailable', skill: { name: 'kickoff-ticket', layer: 'yours' } },
+        'Couldn’t resume: kickoff-ticket, a skill in your Skills library, is over 8 MB or can’t be read. Fix it or turn it off in the Skills library, then resume.'],
+      [{ ok: false, reason: 'skill_unavailable', skill: { name: 'kickoff-ticket', layer: 'team', source: 'Équipe plateforme' } },
+        'Couldn’t resume: kickoff-ticket, a skill from the team skill source Équipe plateforme, is over 8 MB or can’t be read.'
+          + ' Fix it in that source, or take it off this project in Code’s Skills Library, then resume.'],
+      [{ ok: false, reason: 'skill_unavailable', skill: { name: 'start-work', layer: 'managed' } },
+        'Couldn’t resume: start-work, one of your organization’s managed skills, is over 8 MB or can’t be read,'
+          + ' or the managed skills folder can’t be read. Ask your administrator to fix it, or turn the skill off for yourself in the Skills library, then resume.'],
+      [{ ok: false, reason: 'skill_unavailable', skill: null },
+        'Couldn’t resume: a skill this agent uses from your Skills library, a team skill source in Code’s Skills Library, or your organization’s'
+          + ' managed skills is over 8 MB or can’t be read. Fix or turn off that skill, then resume.'],
+      [{ ok: false, reason: 'team_sources_unreadable' },
+        'Couldn’t resume: Cowork can’t read the list of team skill sources. Open Code’s Skills Library to check them, then resume.'],
+    ];
+    await shown({ ...AGENT, launchSeq: 41, running: false, exitCode: 137, resumable: true });
+    for (const [result, line] of refusals) {
+      launch.resumeAgent.mockResolvedValueOnce(result);
+      await userEvent.click(screen.getByRole('button', { name: 'Resume' }));
+      await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(line));
+    }
+  });
+
   it('says to reopen Cowork when a sidecar older than this app answered the Resume, and only then', async () => {
     launch.resumeAgent.mockResolvedValueOnce({ ok: false, reason: 'relaunch_unanswered_version_mismatch' });
     await shown({ ...AGENT, launchSeq: 41, running: false, exitCode: 137, resumable: true });

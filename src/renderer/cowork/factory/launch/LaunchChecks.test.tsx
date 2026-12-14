@@ -302,6 +302,32 @@ describe('LaunchRefusalNote', () => {
     expect(bodyOf(screen.getByRole('alert'))).toBe(expected);
   });
 
+  it('names every place a refused skill can come from when the refusal named no skill', () => {
+    render(<LaunchRefusalNote agent="Build" harness="claude_code" refusal={{ code: 'go_refused', go: 'skill_unavailable' }} />);
+    expect(bodyOf(screen.getByRole('alert'))).toBe("Build can't start: a skill it uses from your Skills library, a team skill source in Code's Skills Library,"
+      + " or your organization's managed skills is over 8 MB or can't be read. Fix or turn off that skill, then try again.");
+  });
+
+  it.each([
+    [{ name: 'kickoff-ticket', layer: 'yours' }, "Build can't start: kickoff-ticket, a skill in your Skills library, is over 8 MB or can't be read."
+      + ' Fix it or turn it off in the Skills library, then try again.'],
+    [{ name: 'kickoff-ticket', layer: 'team', source: 'Équipe plateforme' }, "Build can't start: kickoff-ticket, a skill from the team skill source"
+      + " Équipe plateforme, is over 8 MB or can't be read. Fix it in that source, or take it off this project in Code's Skills Library, then try again."],
+    [{ name: 'start-work', layer: 'managed' }, "Build can't start: start-work, one of your organization's managed skills, is over 8 MB or can't be read,"
+      + " or the managed skills folder can't be read. Ask your administrator to fix it, or turn the skill off for yourself in the Skills library, then try again."],
+  ] as const)('names the refused skill %j and where to fix it', (skill, body) => {
+    render(<LaunchRefusalNote agent="Build" harness="claude_code" refusal={{ code: 'skill_unavailable', skill }} />);
+    const card = screen.getByRole('alert');
+    expect(within(card).getByText("Build didn't start")).toBeVisible();
+    expect(bodyOf(card)).toBe(body);
+  });
+
+  it("points to Code's Skills Library when the team skill sources can't be read", () => {
+    render(<LaunchRefusalNote agent="Build" harness="claude_code" refusal={{ code: 'go_refused', go: 'team_sources_unreadable' }} />);
+    expect(bodyOf(screen.getByRole('alert'))).toBe("Build can't start: Cowork can't read the list of team skill sources."
+      + " Open Code's Skills Library to check them, then try again.");
+  });
+
   it.each(LAUNCH_FAILED_REASONS.filter(reason => !isWorktreesFolderUnavailable(reason)))('says why a launch failed with %s', (reason) => {
     render(<LaunchRefusalNote agent="Build" harness="claude_code" refusal={{ code: 'launch_failed', reason }} />);
     expect(screen.getByRole('alert')).toHaveTextContent(/^RefusedBuild didn't start/);
