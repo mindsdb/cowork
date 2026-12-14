@@ -81,7 +81,8 @@
     "taskDeleted": "La sua attività è stata eliminata",
     "chatDeleted": "La sua chat è stata eliminata",
     "archived": "La sua attività è stata archiviata",
-    "recordsDeleted": "Record eliminati · i suoi risultati e le PR restano"
+    "recordsDeleted": "Record eliminati · i suoi risultati e le PR restano",
+    "trayWorking": "Sta lavorando alle tue note, dal vassoio · {time}"
   },
   "watch": {
     "trustCodexHooks": "Codex non considera ancora attendibili gli hook di Cowork; considerali attendibili in /hooks",

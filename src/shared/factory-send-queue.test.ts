@@ -69,6 +69,20 @@ describe('readSendQueueAction', () => {
     expect(readSendQueueAction({ action: 'take_returned', id: 'ts_1' })).toBeNull();
   });
 
+  it('reads resolve_record only for a send record id', () => {
+    expect(readSendQueueAction({ action: 'resolve_record', id: RECORD, text: 'again' })).toEqual({ action: 'resolve_record', id: RECORD });
+    expect(readSendQueueAction({ action: 'resolve_record', id: 'ts_1' })).toBeNull();
+    expect(readSendQueueAction({ action: 'resolve_record' })).toBeNull();
+  });
+
+  it('reads retry_record only for a send record id with the session that sent it', () => {
+    expect(readSendQueueAction({ action: 'retry_record', id: RECORD, sessionId: 's-1', text: 'again' }))
+      .toEqual({ action: 'retry_record', id: RECORD, sessionId: 's-1' });
+    expect(readSendQueueAction({ action: 'retry_record', id: RECORD })).toBeNull();
+    expect(readSendQueueAction({ action: 'retry_record', id: RECORD, sessionId: '' })).toBeNull();
+    expect(readSendQueueAction({ action: 'retry_record', id: 'ts_1', sessionId: 's-1' })).toBeNull();
+  });
+
   it.each([
     ['a tray send id', 'ts_1'],
     ['uppercase hex', `rec_${'0123456789ABCDEF'.repeat(2)}`],

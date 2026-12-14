@@ -81,7 +81,8 @@
     "taskDeleted": "A tarefa foi excluída",
     "chatDeleted": "O chat foi excluído",
     "archived": "A tarefa foi arquivada",
-    "recordsDeleted": "Registros excluídos · as descobertas e os PRs ficam"
+    "recordsDeleted": "Registros excluídos · as descobertas e os PRs ficam",
+    "trayWorking": "Trabalhando nas suas notas, da bandeja · {time}"
   },
   "watch": {
     "trustCodexHooks": "o Codex ainda não confia nos hooks do Cowork; confie neles em /hooks",

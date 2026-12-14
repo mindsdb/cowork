@@ -293,5 +293,26 @@
     "edit": "fai clic per modificare",
     "done": "Fine",
     "history": "Cronologia"
+  },
+  "traySent": {
+    "needsAttention": "Richiede attenzione: {reason}",
+    "needsAttentionPlain": "Richiede attenzione",
+    "finishedUnanswered": "{agent} ha finito senza rispondere",
+    "attention": {
+      "typed_not_sent": "digitato, non inviato",
+      "queued_too_long": "in coda da 10 minuti",
+      "tab_gone": "il suo terminale non c’è più",
+      "writer_stopped": "{agent} è stato fermato",
+      "writer_interrupted": "{agent} è stato interrotto",
+      "writer_failed": "{agent} non è riuscito",
+      "writer_limited": "{agent} ha raggiunto un limite di utilizzo",
+      "turn_error": "Il turno di {agent} è terminato con un errore",
+      "writer_ended": "{agent} è terminato"
+    },
+    "retry": "Riprova",
+    "askAgain": "Chiedi di nuovo",
+    "resolvedCount": "Risolti ({count})",
+    "retryFailed": "Impossibile inviarlo di nuovo. Riprova tra un momento.",
+    "retryRefused": "Questo invio non può essere ripetuto. Risolvilo o riporta le sue note nel vassoio."
   }
 }

@@ -1414,5 +1414,12 @@
     "nothingRan": "No agent started. No key was put in the terminal.",
     "updateDesktop": "Update the Cowork desktop app to start Claude on MindsHub.",
     "ownSignIn": "Use your own sign-in"
+  },
+  "sendRecord": {
+    "list": "Your messages to {agent}",
+    "working": "{agent} is working on your message · {time}",
+    "retryClosed": "This message can’t go again. Resolve it.",
+    "resolveFailed": "Couldn’t resolve the message. Try again in a moment.",
+    "reconnecting": "Reconnecting… your messages as of {time}"
   }
 }

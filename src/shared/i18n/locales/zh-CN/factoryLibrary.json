@@ -293,5 +293,26 @@
     "edit": "点击编辑",
     "done": "完成",
     "history": "历史记录"
+  },
+  "traySent": {
+    "needsAttention": "需要处理：{reason}",
+    "needsAttentionPlain": "需要处理",
+    "finishedUnanswered": "{agent} 已结束，但没有回答",
+    "attention": {
+      "typed_not_sent": "已输入，未发送",
+      "queued_too_long": "已在队列中等待 10 分钟",
+      "tab_gone": "它的终端已不在",
+      "writer_stopped": "{agent} 已被停止",
+      "writer_interrupted": "{agent} 被中断",
+      "writer_failed": "{agent} 失败了",
+      "writer_limited": "{agent} 达到了用量上限",
+      "turn_error": "{agent} 的回合因错误结束",
+      "writer_ended": "{agent} 已结束"
+    },
+    "retry": "重试",
+    "askAgain": "再问一次",
+    "resolvedCount": "已解决（{count}）",
+    "retryFailed": "无法再次发送。请稍后重试。",
+    "retryRefused": "此发送无法再次发送。请将其标为已解决，或把笔记放回托盘。"
   }
 }

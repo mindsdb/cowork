@@ -81,7 +81,8 @@
     "taskDeleted": "Sa tâche a été supprimée",
     "chatDeleted": "Son chat a été supprimé",
     "archived": "Sa tâche a été archivée",
-    "recordsDeleted": "Enregistrements supprimés · ses résultats et PR restent"
+    "recordsDeleted": "Enregistrements supprimés · ses résultats et PR restent",
+    "trayWorking": "Travaille sur vos notes, depuis le panier · {time}"
   },
   "watch": {
     "trustCodexHooks": "Codex n’approuve pas encore les hooks de Cowork ; approuvez-les dans /hooks",

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { TraySendRow } from '../../../../shared/factory-contract';
 import { LibraryReader, readerTopLine } from './LibraryReader';
@@ -9,11 +9,11 @@ vi.mock('../../lib/skillsStore', () => ({ useSkillNames: () => new Set() }));
 vi.mock('./mermaid/bundle', () => ({ loadMermaidBundle: () => new Promise(() => {}) }));
 
 const first = {
-  note_id: 'n1', resolved_version: 3, line: 1, anchor: {
+  note_id: 'n1', number: 1, resolved_version: 3, line: 1, anchor: {
     page_id: 'page', version: 2, block_line: 1, quote: 'reset the clock', end_quote: null, prefix: '', suffix: '',
   },
 };
-const second = { ...first, note_id: 'n2', line: 3, anchor: { ...first.anchor, quote: 'other flake', block_line: 3 } };
+const second = { ...first, note_id: 'n2', number: 2, line: 3, anchor: { ...first.anchor, quote: 'other flake', block_line: 3 } };
 const send: TraySendRow = {
   send_id: 's1', page_id: 'page', project_id: 'project', session_id: 'build', agent_name: 'Build',
   state: 'answered', reason: null, note_count: 2, created_at: '2026-12-01T10:00:00Z', updated_at: '2026-12-01T10:02:00Z',
@@ -128,5 +128,36 @@ describe('a send in the Library reader', () => {
     secondPane.rerender(reader({ ...store, threadTarget: { sendId: 's2', seq: 2 } }));
     expect(scroll).toHaveBeenCalledTimes(2);
     expect(card).toHaveFocus();
+  });
+  it('opens the Resolved fold that holds a target thread, and scrolls that thread into view', () => {
+    const store = tray([send, { ...send, send_id: 'gone', state: 'resolved', reply: 'An older answer.' }]);
+    const { container, rerender } = render(reader(store));
+    const fold = screen.getByRole('button', { name: 'Resolved (1)' });
+    expect(fold).toHaveAttribute('aria-expanded', 'false');
+    const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView');
+    rerender(reader({ ...store, threadTarget: { sendId: 'gone', seq: 1 } }));
+    expect(fold).toHaveAttribute('aria-expanded', 'true');
+    const card = container.querySelector<HTMLElement>('[data-send-thread="gone"]')!;
+    expect(scroll.mock.contexts).toEqual([card]);
+    expect(card).toHaveFocus();
+    // The user may close the fold again; the same target opens nothing.
+    fireEvent.click(fold);
+    expect(fold).toHaveAttribute('aria-expanded', 'false');
+    scroll.mockRestore();
+  });
+
+  it('opens a thread address on the shown page through the host, and passes one for another page with its send', async () => {
+    const sendId = 'snd_' + 'c'.repeat(32);
+    const onOpenThread = vi.fn();
+    const onOpenPage = vi.fn();
+    const other = { pageId: 'other', text: 'Another page.' };
+    render(<LibraryReader pageId="page" version={3} tray={tray([send])} onOpenThread={onOpenThread} onOpenPage={onOpenPage}
+      loadPage={id => Promise.resolve(id === 'other' ? other : null)}
+      text={`Please reset the clock.\n\n[Replies](library:page#${sendId}) and [theirs](library:other#${sendId})`} />);
+    fireEvent.click(screen.getByText('Replies'));
+    expect(onOpenThread).toHaveBeenCalledExactlyOnceWith(sendId);
+    fireEvent.click(screen.getByText('theirs'));
+    await waitFor(() => expect(onOpenPage).toHaveBeenCalledExactlyOnceWith(other, { sendId }, false));
+    expect(onOpenThread).toHaveBeenCalledOnce();
   });
 });

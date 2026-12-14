@@ -108,11 +108,14 @@ describe('the factory start bridge in the preload', () => {
   it('exposes factoryTray, wired to its IPC channel', async () => {
     await import('../preload');
     const bridge = exposed.current?.factoryTray as FactoryTrayBridge | undefined;
-    const request = { pageId: 'pg_1', notes: [{ note_id: 'tn_1', resolved_version: 3, line: 12 }], sendAnyway: false };
+    const request = { pageId: 'pg_1', notes: [{ note_id: 'tn_1', resolved_version: 3, line: 12, number: 1 }], sendAnyway: false };
+    const retry = { sendId: 'ts_1', sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000001', pageId: 'pg_1', noteCount: 1 };
 
-    expect(bridge).toMatchObject({ send: expect.any(Function) });
+    expect(bridge).toMatchObject({ send: expect.any(Function), retry: expect.any(Function) });
     await bridge?.send(request);
     expect(ipcRenderer.invoke).toHaveBeenCalledWith(IPC.FACTORY_TRAY_SEND, request);
+    await bridge?.retry(retry);
+    expect(ipcRenderer.invoke).toHaveBeenCalledWith(IPC.FACTORY_TRAY_RETRY, retry);
   });
 
   it('exposes factorySendQueue, wired to its IPC channels', async () => {

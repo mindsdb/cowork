@@ -81,7 +81,8 @@
     "taskDeleted": "Its task was deleted",
     "chatDeleted": "Its chat was deleted",
     "archived": "Its task was archived",
-    "recordsDeleted": "Records deleted · its findings and PRs stay"
+    "recordsDeleted": "Records deleted · its findings and PRs stay",
+    "trayWorking": "Working on your notes, from the tray · {time}"
   },
   "watch": {
     "trustCodexHooks": "Codex doesn’t trust Cowork’s hooks yet; trust them in /hooks",

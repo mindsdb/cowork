@@ -13,6 +13,7 @@ import {
   FACTORY_TRAY_SEND_PATH,
   FACTORY_TRAY_SENDS_PATH,
   TRAY_HOLD_REASONS,
+  TRAY_RELEASE_ATTEMPT_ID_PATTERN,
   TRAY_LINE_MAX,
   TRAY_RECENT_PROMPTS,
   TRAY_REOPENABLE_KEPT,
@@ -41,7 +42,8 @@ import { createRedirectCounter, type EditorMode, type PromptInput, type SendCont
 import { createSendQueue, type RecordAnswer, type SendQueueSidecar, type SidecarAnswer, type TrayJoin } from './send-queue';
 import { PASTE_END, PASTE_START, type TerminalWriteReceipt, type TypingClock, type TypingHarness } from './terminal-typing';
 import {
-  agentListHold, createTrayTyping, createTypingTurns, deliveryFor, parseTraySendAnswer, partsOnScreen, readTraySendRequest, takeBackEvidence, WRITTEN_REPEAT_MS,
+  agentListHold, createTrayTyping, createTypingTurns, deliveryFor, newReleaseAttemptId, parseTraySendAnswer, partsOnScreen, readTrayRetryRequest,
+  readTraySendRequest, takeBackEvidence, WRITTEN_REPEAT_MS,
   type TextTyping, type TextTypingResult,
 } from './tray-send';
 
@@ -115,7 +117,7 @@ function without<T extends object>(value: T, key: keyof T): Partial<T> {
 const HEADERS = { Authorization: 'Bearer bearer-1', 'X-Cowork-Window-Proof': 'proof-1', 'X-Cowork-App-Secret': 'secret-1' };
 const REQUEST: TraySendIpcRequest = {
   pageId: 'pg_1',
-  notes: [{ note_id: 'tn_1', resolved_version: 3, line: 12 }, { note_id: 'tn_2', resolved_version: 3, line: 40 }],
+  notes: [{ note_id: 'tn_1', resolved_version: 3, line: 12, number: 1 }, { note_id: 'tn_2', resolved_version: 3, line: 40, number: 2 }],
   sendAnyway: false,
 };
 
@@ -131,6 +133,7 @@ function answer(overrides: Partial<TraySendAnswer> = {}): TraySendAnswer {
 
 const UNAVAILABLE: TraySendOutcome = { kind: 'failed', failure: 'unavailable' };
 const DELIVERY_PATH = /^\/api\/v1\/factory\/library\/tray\/sends\/([^/]+)\/delivery$/;
+const RETRY_PATH = /^\/api\/v1\/factory\/library\/tray\/sends\/([^/]+)\/retry$/;
 
 function returned(reason: TrayReason, sendId = 'ts_1'): Extract<TraySendOutcome, { kind: 'returned' }> {
   return { kind: 'returned', sendId, agentName: 'start-work-12', reason, staleNoteIds: [] };
@@ -278,6 +281,8 @@ interface SidecarOptions {
   waiting?: TrayHoldReason | null | (() => TrayHoldReason | null);
   /* Whether Cowork quits, read at each report. */
   quitting?: () => boolean;
+  /* The retry route's answer for a send's Retry or Ask again. */
+  retry?: (body: unknown, sendId: string) => Response | Promise<Response>;
 }
 
 /* The join fence the harness's queue answers. */
@@ -322,6 +327,7 @@ function sidecar(options: SidecarOptions = {}) {
     return 'returned';
   };
   const joined: TrayJoin[] = [];
+  let attempts = 0;
   const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input));
     const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : null;
@@ -334,6 +340,8 @@ function sidecar(options: SidecarOptions = {}) {
     }
     calls.push({ ...call, path: url.pathname });
     if (url.pathname === FACTORY_TRAY_SEND_PATH) return options.send ? options.send() : json(200, answer());
+    const retried = RETRY_PATH.exec(url.pathname);
+    if (retried) return options.retry ? options.retry(body, decodeURIComponent(retried[1])) : json(200, answer());
     if (DELIVERY_PATH.test(url.pathname)) {
       const delivery = body as TrayDelivery;
       const sendId = decodeURIComponent(DELIVERY_PATH.exec(url.pathname)![1]);
@@ -361,6 +369,7 @@ function sidecar(options: SidecarOptions = {}) {
       join: (joining) => { joined.push(joining); },
     },
     ...(options.quitting && { quitting: options.quitting }),
+    newAttemptId: () => `ra_${(attempts += 1).toString(16).padStart(32, '0')}`,
   });
   const { send } = typing;
   return {
@@ -368,7 +377,7 @@ function sidecar(options: SidecarOptions = {}) {
     target: () => target!,
     restart: () => { target = { origin: ORIGIN, headers: { ...HEADERS, Authorization: 'Bearer bearer-2' }, generation: 'gen-2' }; },
     stop: () => { target = null; },
-    deliveries: () => calls.filter((call) => call.path !== FACTORY_TRAY_SEND_PATH).map((call) => call.body),
+    deliveries: () => calls.filter((call) => DELIVERY_PATH.test(call.path)).map((call) => call.body),
     /* Each delivery with its send id and the bearer token it carried. */
     deliveryCalls: () => calls.flatMap((call) => {
       const sendId = DELIVERY_PATH.exec(call.path)?.[1];
@@ -1331,7 +1340,9 @@ describe('the send queue over this typing', () => {
         });
       },
       takeRecord: async () => answered<SendRecordState>('removed'),
+      resolveRecord: async () => answered<SendRecordState>('resolved'),
       queuedSends: async () => answered({ traySendIds: [], records: [], returned: [] }),
+      recordWords: async () => answered(null),
     };
     const queue = createSendQueue({
       sidecar: queueSidecar,
@@ -3272,7 +3283,7 @@ describe("the window's request", () => {
   });
 
   it('reads a note on the last line a send names', () => {
-    const request = { ...REQUEST, notes: [{ note_id: 'tn_1', resolved_version: 1, line: TRAY_LINE_MAX }] };
+    const request = { ...REQUEST, notes: [{ note_id: 'tn_1', resolved_version: 1, line: TRAY_LINE_MAX, number: 1 }] };
     expect(readTraySendRequest(request)).toEqual(request);
   });
 
@@ -3283,7 +3294,9 @@ describe("the window's request", () => {
     ['a note with no id', { ...REQUEST, notes: [{ resolved_version: 1, line: 1 }] }],
     ['a note on version 0', { ...REQUEST, notes: [{ note_id: 'tn_1', resolved_version: 0, line: 1 }] }],
     ['a note on a fractional line', { ...REQUEST, notes: [{ note_id: 'tn_1', resolved_version: 1, line: 1.5 }] }],
-    ['a note past the last line a send names', { ...REQUEST, notes: [{ note_id: 'tn_1', resolved_version: 1, line: TRAY_LINE_MAX + 1 }] }],
+    ['a note past the last line a send names', { ...REQUEST, notes: [{ note_id: 'tn_1', resolved_version: 1, line: TRAY_LINE_MAX + 1, number: 1 }] }],
+    ['a note with no tray number', { ...REQUEST, notes: [{ note_id: 'tn_1', resolved_version: 1, line: 1 }] }],
+    ['a note numbered 0', { ...REQUEST, notes: [{ note_id: 'tn_1', resolved_version: 1, line: 1, number: 0 }] }],
     ['a sendAnyway that is not a boolean', { ...REQUEST, sendAnyway: 'yes' }],
     ['no object', 'pg_1'],
   ])('refuses %s', (_name, request) => {
@@ -3292,5 +3305,76 @@ describe("the window's request", () => {
 
   it('keeps only the fields the contract names', () => {
     expect(parseTraySendAnswer({ ...answer(), extra: 'x' })).toEqual(answer());
+  });
+
+  it("reads a Retry's request, and refuses one with a field out of type", () => {
+    expect(readTrayRetryRequest({ ...RETRY, extra: 1 })).toEqual(RETRY);
+    for (const bad of [{ ...RETRY, sendId: '' }, { ...RETRY, sessionId: 'tab-1' }, { ...RETRY, pageId: 7 }, { ...RETRY, noteCount: 0 }, { ...RETRY, noteCount: 201 }]) {
+      expect(readTrayRetryRequest(bad)).toBeNull();
+    }
+  });
+});
+
+const RETRY = { sendId: 'ts_1', sessionId: SESSION, pageId: 'pg_1', noteCount: 2 };
+
+describe('Retry and Ask again', () => {
+  it('makes attempt ids the release pattern takes', () => {
+    expect(newReleaseAttemptId()).toMatch(TRAY_RELEASE_ATTEMPT_ID_PATTERN);
+  });
+
+  it("posts the retry route once with an attempt id and the writer's screen, and types a to_type answer as a send's", async () => {
+    const { calls, typing, terminal, deliveries } = sidecar();
+    expect(await typing.retry(RETRY)).toEqual(typedAs('typed'));
+    const posts = calls.filter((call) => RETRY_PATH.test(call.path));
+    expect(posts).toEqual([expect.objectContaining({
+      method: 'POST', path: '/api/v1/factory/library/tray/sends/ts_1/retry',
+      body: { screen: { session_id: SESSION, turn: 'idle' }, attempt_id: `ra_${'1'.padStart(32, '0')}` },
+    })]);
+    expect(posts[0].headers).toMatchObject({ 'x-cowork-app-secret': 'secret-1' });
+    expect(terminal?.written.join('')).toContain('Notes on the intro (ts_1):');
+    expect(deliveries()).toEqual([expect.objectContaining({ result: 'written' })]);
+  });
+
+  it('joins the writer\'s queue for a queued answer, with the note count the window gave', async () => {
+    const { typing, joined, terminal } = sidecar({ retry: () => json(200, answer({ delivered: 'queued', reason: 'needs_you', writer_state: null, parts: [] })) });
+    expect(await typing.retry(RETRY)).toEqual(held('needs_you'));
+    expect(joined).toEqual([expect.objectContaining({ sendId: 'ts_1', pageId: 'pg_1', noteCount: 2, reason: 'needs_you' })]);
+    expect(terminal?.written).toEqual([]);
+  });
+
+  it('gives the notes back for a held answer and a stale_passage refusal, under the send id', async () => {
+    const heldBack = sidecar({ retry: () => json(200, answer({ delivered: 'held', reason: 'tab_gone', writer_state: null, parts: [] })) });
+    expect(await heldBack.typing.retry(RETRY)).toEqual(returned('tab_gone'));
+    const stale = sidecar({ retry: () => json(422, { detail: { notes: ['tn_2'] } }, { 'X-Cowork-Reason': 'stale_passage' }) });
+    expect(await stale.typing.retry(RETRY))
+      .toEqual({ kind: 'returned', sendId: 'ts_1', agentName: null, reason: 'stale_passage', staleNoteIds: ['tn_2'] });
+    expect(stale.terminal?.written).toEqual([]);
+  });
+
+  it.each([
+    ['send_not_retryable', 409],
+    ['not_found', 404],
+  ] as const)('answers not_retryable for a %s refusal and types nothing', async (detail, status) => {
+    const { typing, terminal } = sidecar({ retry: () => json(status, { detail }) });
+    expect(await typing.retry(RETRY)).toEqual({ kind: 'not_retryable' });
+    expect(terminal?.written).toEqual([]);
+  });
+
+  it('names the same attempt again after an answer that never came, and a new one after an answer', async () => {
+    const answers = [() => { throw new Error('timeout'); }, () => json(502, {}), () => json(200, answer()), () => json(200, answer())];
+    const bodies: unknown[] = [];
+    const { typing } = sidecar({ retry: (body) => { bodies.push(body); return answers[bodies.length - 1](); } });
+    expect(await typing.retry(RETRY)).toEqual(UNAVAILABLE);
+    expect(await typing.retry(RETRY)).toEqual(UNAVAILABLE);
+    expect(await typing.retry(RETRY)).toEqual(typedAs('typed'));
+    await typing.retry(RETRY);
+    const ids = bodies.map((body) => (body as { attempt_id: string }).attempt_id);
+    expect(ids).toEqual([ids[0], ids[0], ids[0], `ra_${'2'.padStart(32, '0')}`]);
+  });
+
+  it('types nothing for an answer that names another send', async () => {
+    const { typing, terminal } = sidecar({ retry: () => json(200, answer({ send_id: 'ts_2' })) });
+    expect(await typing.retry(RETRY)).toEqual(UNAVAILABLE);
+    expect(terminal?.written).toEqual([]);
   });
 });

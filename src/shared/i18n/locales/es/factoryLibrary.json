@@ -293,5 +293,26 @@
     "edit": "haz clic para editar",
     "done": "Listo",
     "history": "Historial"
+  },
+  "traySent": {
+    "needsAttention": "Requiere atención: {reason}",
+    "needsAttentionPlain": "Requiere atención",
+    "finishedUnanswered": "{agent} terminó sin responder",
+    "attention": {
+      "typed_not_sent": "escrito, no enviado",
+      "queued_too_long": "en cola durante 10 minutos",
+      "tab_gone": "su terminal ya no está",
+      "writer_stopped": "{agent} se detuvo",
+      "writer_interrupted": "{agent} fue interrumpido",
+      "writer_failed": "{agent} falló",
+      "writer_limited": "{agent} alcanzó un límite de uso",
+      "turn_error": "El turno de {agent} terminó con un error",
+      "writer_ended": "{agent} terminó"
+    },
+    "retry": "Reintentar",
+    "askAgain": "Volver a preguntar",
+    "resolvedCount": "Resueltos ({count})",
+    "retryFailed": "No se pudo enviar de nuevo. Inténtalo otra vez en un momento.",
+    "retryRefused": "Este envío no se puede repetir. Resuélvelo o devuelve sus notas a la bandeja."
   }
 }

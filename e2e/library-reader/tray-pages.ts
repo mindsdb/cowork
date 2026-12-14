@@ -103,7 +103,9 @@ function lastReturn(sends: readonly TraySendRow[], carried: Record<string, reado
     && (carried[send.send_id] ?? []).some(noteId => held.has(noteId)))
     .sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at) || (a.send_id < b.send_id ? 1 : -1))[0];
   if (!latest || latest.reason === null) return null;
-  return { send_id: latest.send_id, agent_name: latest.agent_name, reason: latest.reason, returned_at: latest.updated_at };
+  return {
+    send_id: latest.send_id, agent_name: latest.agent_name, reason: latest.reason, returned_at: latest.updated_at, note_count: latest.note_count,
+  };
 }
 
 /* The returns of a message Cowork entered, so the writer may already hold

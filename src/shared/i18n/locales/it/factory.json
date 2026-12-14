@@ -1414,5 +1414,12 @@
     "nothingRan": "Nessun agente avviato. Nessuna chiave inserita nel terminale.",
     "updateDesktop": "Aggiorna l’app desktop di Cowork per avviare Claude su MindsHub.",
     "ownSignIn": "Usa il tuo accesso personale"
+  },
+  "sendRecord": {
+    "list": "I tuoi messaggi a {agent}",
+    "working": "{agent} sta lavorando al tuo messaggio · {time}",
+    "retryClosed": "Questo messaggio non può essere inviato di nuovo. Risolvilo.",
+    "resolveFailed": "Impossibile risolvere il messaggio. Riprova tra un momento.",
+    "reconnecting": "Riconnessione… i tuoi messaggi aggiornati alle {time}"
   }
 }

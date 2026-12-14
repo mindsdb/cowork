@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   TRAY_OPEN_STATES,
   type TrayAnchor,
+  type TrayAttentionReason,
   type TrayNote,
   type TrayNoteCreate,
   type TrayReason,
@@ -13,7 +14,7 @@ import {
   type TrayWriter,
 } from '../../../../shared/factory-contract';
 import type { FactorySendQueueBridge, SendQueueSnapshot } from '../../../../shared/factory-send-queue';
-import type { ScreenBlocker, TraySendIpcRequest, TraySendOutcome } from '../../../../shared/factory-tray';
+import type { ScreenBlocker, TrayRetryIpcRequest, TrayRetryOutcome, TraySendIpcRequest, TraySendOutcome } from '../../../../shared/factory-tray';
 import { WORKTREE_UNREACHABLE, type WorktreeAuthority, type WorktreeCall } from '../../../../shared/factory-worktree';
 import { SUPPORTED_LOCALES, type SupportedLocale } from '../../../../shared/i18n/locales';
 
@@ -25,13 +26,14 @@ vi.mock('../../api', async importOriginal => ({
   BASE: 'http://localhost/api/v1',
 }));
 const traySend = vi.hoisted(() => vi.fn<(request: TraySendIpcRequest) => Promise<TraySendOutcome>>());
+const trayRetry = vi.hoisted(() => vi.fn<(request: TrayRetryIpcRequest) => Promise<TrayRetryOutcome>>());
 /* factory-m0's folder authority read, which the tray makes for a writer that
    writes code. Each test starts with Cowork unreachable, which pauses no
    writer, as the window outside Electron answers it. */
 const worktreeAuthority = vi.hoisted(() => vi.fn<(sessionId: string) => Promise<WorktreeCall<WorktreeAuthority>>>());
 vi.mock('../../../platform/host', async importOriginal => {
   const host = await importOriginal<typeof import('../../../platform/host')>();
-  return { ...host, factoryTray: { send: traySend }, factoryLaunch: { ...host.factoryLaunch, worktreeAuthority } };
+  return { ...host, factoryTray: { send: traySend, retry: trayRetry }, factoryLaunch: { ...host.factoryLaunch, worktreeAuthority } };
 });
 
 import { authFetch } from '../../api';
@@ -207,7 +209,7 @@ function sidecar(seed: Partial<Sidecar> = {}): Sidecar {
       if (row.page_id !== pageId || !lost || now - Date.parse(row.updated_at) <= 120_000) return row;
       const at = new Date(now).toISOString();
       state.notes = [...state.notes, ...(state.carried[row.send_id] ?? [])];
-      state.returned = { send_id: row.send_id, agent_name: row.agent_name, reason: 'not_delivered', returned_at: at };
+      state.returned = { send_id: row.send_id, agent_name: row.agent_name, reason: 'not_delivered', returned_at: at, note_count: row.note_count };
       return { ...row, state: 'returned', reason: 'not_delivered', updated_at: at };
     });
   }
@@ -286,7 +288,7 @@ function sidecar(seed: Partial<Sidecar> = {}): Sidecar {
       const at = new Date().toISOString();
       state.takenBack.push(id);
       state.notes = [...state.notes, ...(state.carried[id] ?? [])];
-      state.returned = { send_id: id, agent_name: row.agent_name, reason: 'taken_back_by_user', returned_at: at };
+      state.returned = { send_id: id, agent_name: row.agent_name, reason: 'taken_back_by_user', returned_at: at, note_count: row.note_count };
       state.sends = state.sends.map(send => send.send_id === id
         ? { ...send, state: 'returned', reason: 'taken_back_by_user', closed: true, updated_at: at } : send);
       return json({}, 200);
@@ -403,6 +405,7 @@ function later<T = void>(): { promise: Promise<T>; settle: (value: T) => void } 
 
 beforeEach(() => {
   traySend.mockReset();
+  trayRetry.mockReset();
   worktreeAuthority.mockReset();
   worktreeAuthority.mockResolvedValue(WORKTREE_UNREACHABLE);
 });
@@ -1262,13 +1265,26 @@ describe('Send', () => {
     const panel = await openTray();
     await user.click(panel.getByRole('button', { name: /^Send/ }));
     await settle();
-    expect(traySend).toHaveBeenCalledWith({ pageId: 'pg', notes: [{ note_id: 'n1', resolved_version: 3, line: 3 }], sendAnyway: false });
+    expect(traySend).toHaveBeenCalledWith({ pageId: 'pg', notes: [{ note_id: 'n1', resolved_version: 3, line: 3, number: 1 }], sendAnyway: false });
     expect(panel.getByRole('tab', { name: 'Sent 1' })).toHaveAttribute('aria-selected', 'true');
     expect(panel.getByRole('tab', { name: 'Sent 1' })).toHaveFocus();
     expect(panel.getByText('Typed into Build')).toBeInTheDocument();
     fireEvent.click(panel.getByRole('tab', { name: 'Notes 1' }));
     expect(panel.getByText('1 note on this page')).toBeInTheDocument();
     expect(trayButton()).toHaveAccessibleName('Tray, 1 note');
+  });
+
+  it('numbers each sent note as the Notes tab does, counting a note it holds back', async () => {
+    sidecar({ notes: [CHANGED, RUNS, PART] });
+    traySend.mockResolvedValue({ kind: 'typed', sendId: 's1', agentName: 'build-1', state: 'typed' });
+    await show();
+    const panel = await openTray();
+    fireEvent.click(panel.getByRole('button', { name: /^Send/ }));
+    await settle();
+    expect(traySend.mock.calls[0][0].notes).toEqual([
+      { note_id: 'n1', resolved_version: 3, line: 3, number: 2 },
+      { note_id: 'n2', resolved_version: 3, line: 5, number: 3 },
+    ]);
   });
 
   it('sends once when Send fires twice before the tray renders again', async () => {
@@ -1656,7 +1672,7 @@ describe('Send', () => {
     const inbox = snapshot('idle', 'agent_list', 'claude_code', 'sidecar_restarted');
     sidecar({
       notes: [RUNS],
-      returned: { send_id: 's0', agent_name: 'build-1', reason: 'no_input_state', returned_at: '2026-12-05T22:00:00Z' },
+      returned: { send_id: 's0', agent_name: 'build-1', reason: 'no_input_state', returned_at: '2026-12-05T22:00:00Z', note_count: 1 },
     });
     const view = await show({ inbox });
     const panel = await openTray();
@@ -1759,7 +1775,7 @@ describe('Send', () => {
   it('keeps the notes list’s older reason hidden after a typed send whose notes read fails', async () => {
     const state = sidecar({
       notes: [RUNS, CHANGED],
-      returned: { send_id: 's0', agent_name: 'build-1', reason: 'stopped', returned_at: '2026-12-05T22:00:00Z' },
+      returned: { send_id: 's0', agent_name: 'build-1', reason: 'stopped', returned_at: '2026-12-05T22:00:00Z', note_count: 1 },
     });
     traySend.mockImplementation(async () => {
       state.notes = [CHANGED];
@@ -1943,7 +1959,7 @@ describe('Send', () => {
   it('shows why the page’s last send came back after a reload, with no live answer and no Send anyway', async () => {
     sidecar({
       notes: [RUNS],
-      returned: { send_id: 's1', agent_name: 'build-1', reason: 'unsent_text', returned_at: '2026-12-05T22:00:00Z' },
+      returned: { send_id: 's1', agent_name: 'build-1', reason: 'unsent_text', returned_at: '2026-12-05T22:00:00Z', note_count: 1 },
     });
     await show();
     const panel = await openTray();
@@ -1954,10 +1970,10 @@ describe('Send', () => {
   it('puts a live answer in place of the reason the notes list gives', async () => {
     const state = sidecar({
       notes: [RUNS],
-      returned: { send_id: 's0', agent_name: 'build-1', reason: 'stopped', returned_at: '2026-12-05T22:00:00Z' },
+      returned: { send_id: 's0', agent_name: 'build-1', reason: 'stopped', returned_at: '2026-12-05T22:00:00Z', note_count: 1 },
     });
     traySend.mockImplementation(async () => {
-      state.returned = { send_id: 's1', agent_name: 'build-1', reason: 'needs_you', returned_at: new Date().toISOString() };
+      state.returned = { send_id: 's1', agent_name: 'build-1', reason: 'needs_you', returned_at: new Date().toISOString(), note_count: 1 };
       return { kind: 'returned', sendId: 's1', agentName: 'build-1', reason: 'input_not_clear', staleNoteIds: [] };
     });
     await show();
@@ -1985,7 +2001,7 @@ describe('Send', () => {
     /* The sidecar's sweep returns the send, and its tray_send.changed reaches the page. */
     state.notes = [RUNS];
     state.sends = [sendRow('s1', 'returned', 0, { note_count: 1, reason: 'not_delivered' })];
-    state.returned = { send_id: 's1', agent_name: 'build-1', reason: 'not_delivered', returned_at: new Date().toISOString() };
+    state.returned = { send_id: 's1', agent_name: 'build-1', reason: 'not_delivered', returned_at: new Date().toISOString(), note_count: 1 };
     view.again({ changed: 1 });
     await settle();
     fireEvent.click(panel.getByRole('tab', { name: /^Notes/ }));
@@ -1997,7 +2013,7 @@ describe('Send', () => {
   it('puts a newer return the notes list names in place of this window’s answer', async () => {
     const state = sidecar({ notes: [RUNS] });
     traySend.mockImplementation(async () => {
-      state.returned = { send_id: 's1', agent_name: 'build-1', reason: 'unsent_text', returned_at: new Date().toISOString() };
+      state.returned = { send_id: 's1', agent_name: 'build-1', reason: 'unsent_text', returned_at: new Date().toISOString(), note_count: 1 };
       return { kind: 'returned', sendId: 's1', agentName: 'build-1', reason: 'unsent_text', staleNoteIds: [] };
     });
     const view = await show();
@@ -2007,7 +2023,7 @@ describe('Send', () => {
     expect(panel.getByText('Build may have your unsent text or an open menu')).toBeInTheDocument();
     expect(panel.getByRole('button', { name: 'Send anyway' })).toBeEnabled();
     /* Another pane's send from the page came back since. */
-    state.returned = { send_id: 's2', agent_name: 'build-1', reason: 'stopped', returned_at: new Date().toISOString() };
+    state.returned = { send_id: 's2', agent_name: 'build-1', reason: 'stopped', returned_at: new Date().toISOString(), note_count: 1 };
     view.again({ changed: 1 });
     await settle();
     expect(panel.getByText('Not sent: Build is stopped')).toBeInTheDocument();
@@ -2023,7 +2039,7 @@ describe('Send', () => {
     async (_, outcome, words) => {
       sidecar({
         notes: [RUNS],
-        returned: { send_id: 's0', agent_name: 'build-1', reason: 'stopped', returned_at: '2026-12-05T22:00:00Z' },
+        returned: { send_id: 's0', agent_name: 'build-1', reason: 'stopped', returned_at: '2026-12-05T22:00:00Z', note_count: 1 },
       });
       traySend.mockResolvedValue(outcome);
       await show();
@@ -2038,7 +2054,7 @@ describe('Send', () => {
   it('hides the notes list’s reason while a send from the page is in flight', async () => {
     sidecar({
       notes: [RUNS],
-      returned: { send_id: 's0', agent_name: 'build-1', reason: 'stopped', returned_at: '2026-12-05T22:00:00Z' },
+      returned: { send_id: 's0', agent_name: 'build-1', reason: 'stopped', returned_at: '2026-12-05T22:00:00Z', note_count: 1 },
     });
     const typing = later<TraySendOutcome>();
     traySend.mockReturnValue(typing.promise);
@@ -2054,7 +2070,7 @@ describe('Send', () => {
   });
 
   it('hides the notes list’s reason once the tray holds no notes', async () => {
-    sidecar({ returned: { send_id: 's1', agent_name: 'build-1', reason: 'not_delivered', returned_at: '2026-12-05T22:00:00Z' } });
+    sidecar({ returned: { send_id: 's1', agent_name: 'build-1', reason: 'not_delivered', returned_at: '2026-12-05T22:00:00Z', note_count: 1 } });
     await show();
     const panel = await openTray();
     expect(panel.getByText('No notes yet.')).toBeInTheDocument();
@@ -3068,7 +3084,7 @@ describe('the tray’s newer reasons', () => {
     const title = await writerTitle(locale);
     sidecar({
       notes: [RUNS],
-      returned: { send_id: 's0', agent_name: 'build-1', reason: 'not_delivered', returned_at: '2026-12-05T22:00:00Z' },
+      returned: { send_id: 's0', agent_name: 'build-1', reason: 'not_delivered', returned_at: '2026-12-05T22:00:00Z', note_count: 1 },
     });
     traySend.mockResolvedValue({ kind: 'returned', sendId: 's1', agentName: 'build-1', reason: 'input_not_clear', staleNoteIds: [] });
     const view = await show();
@@ -3166,7 +3182,7 @@ describe('the tray’s newer reasons', () => {
     const title = await writerTitle(locale);
     sidecar({
       notes: [RUNS],
-      returned: { send_id: 's1', agent_name: 'build-1', reason: 'taken_back', returned_at: new Date().toISOString() },
+      returned: { send_id: 's1', agent_name: 'build-1', reason: 'taken_back', returned_at: new Date().toISOString(), note_count: 1 },
     });
     await show();
     await openTray();
@@ -3204,7 +3220,7 @@ describe('a send the user takes back', () => {
     expect(panel.getByText(NEXT_STEP)).toBeInTheDocument();
     state.notes = [RUNS];
     state.sends = [sendRow('s1', 'returned', 0, { note_count: 1, reason: 'taken_back' })];
-    state.returned = { send_id: 's1', agent_name: 'build-1', reason: 'taken_back', returned_at: new Date().toISOString() };
+    state.returned = { send_id: 's1', agent_name: 'build-1', reason: 'taken_back', returned_at: new Date().toISOString(), note_count: 1 };
     state.sendsStatus = sendsStatus;
     view.again({ changed: 1 });
     await settle();
@@ -3251,7 +3267,7 @@ describe('a send the user takes back', () => {
        carries a different note, so the sends list holds the earlier one. */
     state.notes = [PART];
     state.sends = [sendRow('s0', 'returned', 1, { note_count: 1, reason: 'taken_back' }), sendRow('s1', 'sending', 0, { note_count: 1 })];
-    state.returned = { send_id: 's0', agent_name: 'build-1', reason: 'taken_back', returned_at: new Date().toISOString() };
+    state.returned = { send_id: 's0', agent_name: 'build-1', reason: 'taken_back', returned_at: new Date().toISOString(), note_count: 1 };
     view.again({ changed: 1 });
     await settle();
     fireEvent.click(panel.getByRole('tab', { name: /^Sent/ }));
@@ -3280,7 +3296,7 @@ describe('a send the user takes back', () => {
     state.notes = [PART];
     state.carried = { s0: [PART] };
     state.sends = [sendRow('s0', 'returned', 1, { note_count: 1, reason: 'taken_back' })];
-    state.returned = { send_id: 's0', agent_name: 'build-1', reason: 'taken_back', returned_at: new Date().toISOString() };
+    state.returned = { send_id: 's0', agent_name: 'build-1', reason: 'taken_back', returned_at: new Date().toISOString(), note_count: 1 };
     state.sendsStatus = 503;
     view.again({ changed: 1 });
     await settle();
@@ -3298,7 +3314,7 @@ describe('a send the user takes back', () => {
        keeps naming the taken-back send for the note it held back. */
     const state = sidecar({
       notes: [RUNS, CHANGED],
-      returned: { send_id: 's1', agent_name: 'build-1', reason: 'taken_back', returned_at: new Date().toISOString() },
+      returned: { send_id: 's1', agent_name: 'build-1', reason: 'taken_back', returned_at: new Date().toISOString(), note_count: 1 },
     });
     traySend.mockImplementation(async () => {
       state.notes = [CHANGED];
@@ -3326,7 +3342,7 @@ describe('a send the user takes back', () => {
        s1 as the sends list holds it, so the send never drops out of the tray. */
     const state = sidecar({
       notes: [RUNS, CHANGED],
-      returned: { send_id: 's1', agent_name: 'build-1', reason: 'taken_back', returned_at: new Date().toISOString() },
+      returned: { send_id: 's1', agent_name: 'build-1', reason: 'taken_back', returned_at: new Date().toISOString(), note_count: 1 },
     });
     traySend.mockImplementation(async () => {
       state.notes = [CHANGED];
@@ -3383,7 +3399,7 @@ describe('a send the user takes back', () => {
   it('shows the send’s row for a not_delivered return the notes list names, with its words', async () => {
     sidecar({
       notes: [RUNS],
-      returned: { send_id: 's1', agent_name: 'build-1', reason: 'not_delivered', returned_at: new Date().toISOString() },
+      returned: { send_id: 's1', agent_name: 'build-1', reason: 'not_delivered', returned_at: new Date().toISOString(), note_count: 1 },
     });
     await show();
     const panel = await openTray();
@@ -3392,7 +3408,7 @@ describe('a send the user takes back', () => {
     expect(panel.queryByText('Nothing sent yet.')).toBeNull();
     const row = panel.getByRole('listitem');
     expect(row).toHaveAttribute('data-send-id', 's1');
-    expect(row).toHaveTextContent(/^To Buildjust now/);
+    expect(row).toHaveTextContent(/^To Build· 1 notejust now/);
     expect(row).toHaveTextContent(LOST_ROW);
     expect(row).toHaveAttribute('data-attention', '');
     expect(within(row).queryByRole('button', { name: 'Resolve' })).toBeNull();
@@ -3401,7 +3417,7 @@ describe('a send the user takes back', () => {
   it('shows the send’s row for a stopped_by_hook return the notes list names, in the Notes tab’s words', async () => {
     sidecar({
       notes: [RUNS],
-      returned: { send_id: 's1', agent_name: 'build-1', reason: 'stopped_by_hook', returned_at: new Date().toISOString() },
+      returned: { send_id: 's1', agent_name: 'build-1', reason: 'stopped_by_hook', returned_at: new Date().toISOString(), note_count: 1 },
     });
     await show();
     const panel = await openTray();
@@ -3409,7 +3425,7 @@ describe('a send the user takes back', () => {
     fireEvent.click(panel.getByRole('tab', { name: 'Sent 0' }));
     const row = panel.getByRole('listitem');
     expect(row).toHaveAttribute('data-send-id', 's1');
-    expect(row).toHaveTextContent(/^To Buildjust now/);
+    expect(row).toHaveTextContent(/^To Build· 1 notejust now/);
     expect(row).toHaveTextContent(STOPPED_BY_HOOK);
     expect(row).toHaveAttribute('data-attention', '');
     expect(within(row).queryByRole('button')).toBeNull();
@@ -3419,7 +3435,7 @@ describe('a send the user takes back', () => {
     'shows no Sent row for a return the notes list names with %s, which held the send before Enter', async reason => {
       sidecar({
         notes: [RUNS],
-        returned: { send_id: 's1', agent_name: 'build-1', reason, returned_at: new Date().toISOString() },
+        returned: { send_id: 's1', agent_name: 'build-1', reason, returned_at: new Date().toISOString(), note_count: 1 },
       });
       await show();
       const panel = await openTray();
@@ -3450,7 +3466,7 @@ describe('the Sent tab’s returned sends', () => {
         sendRow('s4', 'returned', 1, { reason: 'taken_back', note_count: 1 }),
       ],
       carried: { s1: [RUNS], s2: [PART], s4: [CHANGED] },
-      returned: { send_id: 's4', agent_name: 'build-1', reason: 'taken_back', returned_at: at },
+      returned: { send_id: 's4', agent_name: 'build-1', reason: 'taken_back', returned_at: at, note_count: 1 },
     });
   }
 
@@ -3513,7 +3529,7 @@ describe('the Sent tab’s returned sends', () => {
       const at = new Date().toISOString();
       state.sends = [sendRow('s1', 'returned', 0, { reason: 'not_delivered', note_count: 1, closed: true })];
       state.carried = { s1: [RUNS] };
-      state.returned = { send_id: 's1', agent_name: 'build-1', reason: 'not_delivered', returned_at: at };
+      state.returned = { send_id: 's1', agent_name: 'build-1', reason: 'not_delivered', returned_at: at, note_count: 1 };
       return { kind: 'returned', sendId: 's1', agentName: 'build-1', reason: 'not_delivered', staleNoteIds: [], detail: 'stopped' };
     });
     await show();
@@ -3650,7 +3666,7 @@ describe('Back to tray', () => {
     const { state, panel } = await sentWith([sendRow('s1', 'typed', 1)]);
     const at = new Date().toISOString();
     state.notes = [RUNS, PART];
-    state.returned = { send_id: 's1', agent_name: 'build-1', reason: 'taken_back', returned_at: at };
+    state.returned = { send_id: 's1', agent_name: 'build-1', reason: 'taken_back', returned_at: at, note_count: 1 };
     state.sends = state.sends.map(send => ({ ...send, state: 'returned', reason: 'taken_back', updated_at: at }));
     const reads = { ...state.reads };
     fireEvent.click(panel.getByRole('button', { name: 'Back to tray' }));
@@ -3663,6 +3679,21 @@ describe('Back to tray', () => {
     expect(row).toHaveAttribute('data-send-id', 's1');
     expect(row).toHaveAttribute('data-attention', '');
     expect(row).toHaveTextContent('Build may not have read');
+    expect(panel.getByRole('tab', { name: 'Notes 2' })).toBeInTheDocument();
+  });
+
+  /* The sends read after the refusal fails, so the Sent tab's list still
+     holds the send open, but the notes read names its return: the tray
+     shows the send came back, and the alert goes. */
+  it('clears its alert once the tray shows the refused send returned, though the sends list still holds it open', async () => {
+    const { state, panel } = await sentWith([sendRow('s1', 'typed', 1)]);
+    state.takeBackStatus = 409;
+    state.notes = [RUNS, PART];
+    state.returned = { send_id: 's1', agent_name: 'build-1', reason: 'taken_back', returned_at: new Date().toISOString(), note_count: 2 };
+    state.sendsStatus = 503;
+    fireEvent.click(panel.getByRole('button', { name: 'Back to tray' }));
+    await settle();
+    expect(panel.queryByRole('alert')).toBeNull();
     expect(panel.getByRole('tab', { name: 'Notes 2' })).toBeInTheDocument();
   });
 
@@ -3679,7 +3710,7 @@ describe('Back to tray', () => {
     const { state, view, panel } = await sentWith([sendRow('s1', 'typed', 1)]);
     /* Another pane took s1 back, and this pane's sends read after the change fails. */
     state.notes = [RUNS, PART];
-    state.returned = { send_id: 's1', agent_name: 'build-1', reason: 'taken_back_by_user', returned_at: new Date().toISOString() };
+    state.returned = { send_id: 's1', agent_name: 'build-1', reason: 'taken_back_by_user', returned_at: new Date().toISOString(), note_count: 1 };
     state.sendsStatus = 503;
     view.again({ changed: 1 });
     await settle();
@@ -3696,7 +3727,7 @@ describe('Back to tray', () => {
     const now = new Date().toISOString();
     const state = sidecar({
       notes: [RUNS, CHANGED], sends: [sendRow('s1', 'read', 3, { note_count: 1, read_at: now })], carried: { s1: [PART] },
-      returned: { send_id: 's1', agent_name: 'build-1', reason: 'taken_back', returned_at: now },
+      returned: { send_id: 's1', agent_name: 'build-1', reason: 'taken_back', returned_at: now, note_count: 1 },
     });
     traySend.mockImplementation(async () => {
       state.notes = [CHANGED];
@@ -3812,7 +3843,7 @@ describe('the Sent tab', () => {
   });
 
   it('shows the stored answer in its own row and opens the thread even when only a version answered', async () => {
-    const passages = [{ note_id: RUNS.note_id, anchor: RUNS.anchor, resolved_version: 3, line: 3 }];
+    const passages = [{ note_id: RUNS.note_id, anchor: RUNS.anchor, resolved_version: 3, line: 3, number: 1 }];
     const { panel } = await sentTab({
       sends: [
         sendRow('with-reply', 'answered', 1, { passages, reply: '**The fixture resets the clock.**', answered_version: 5 }),
@@ -3868,7 +3899,7 @@ describe('the Sent tab', () => {
     /* Cowork lost track of the send, so the sidecar returned it, and the sends read after that fails. */
     state.sendsStatus = 503;
     state.notes = [RUNS];
-    state.returned = { send_id: 's1', agent_name: 'build-1', reason: 'not_delivered', returned_at: new Date().toISOString() };
+    state.returned = { send_id: 's1', agent_name: 'build-1', reason: 'not_delivered', returned_at: new Date().toISOString(), note_count: 1 };
     view.again({ changed: 1 });
     await settle();
     expect(panel.getByRole('tab', { name: 'Sent 0' })).toBeInTheDocument();
@@ -4359,7 +4390,7 @@ describe('a queued send in the Sent tab', () => {
     queue.bridge.act.mockImplementationOnce(async () => {
       const at = new Date().toISOString();
       state.notes = [RUNS, PART];
-      state.returned = { send_id: 's1', agent_name: 'build-1', reason: 'removed_by_user', returned_at: at };
+      state.returned = { send_id: 's1', agent_name: 'build-1', reason: 'removed_by_user', returned_at: at, note_count: 1 };
       state.sends = state.sends.map(send => ({ ...send, state: 'returned', reason: 'removed_by_user', closed: true, notes: [] }));
       return { kind: 'removed', text: null };
     });
@@ -4386,7 +4417,7 @@ describe('a queued send in the Sent tab', () => {
     expect(panel.getByText('Queued: Waits for your answer in Build.')).toBeInTheDocument();
     const at = new Date().toISOString();
     state.notes = [RUNS, PART];
-    state.returned = { send_id: 's1', agent_name: 'build-1', reason, returned_at: at };
+    state.returned = { send_id: 's1', agent_name: 'build-1', reason, returned_at: at, note_count: 1 };
     state.sends = state.sends.map(send => ({ ...send, state: 'returned', reason, updated_at: at, notes: [] }));
     state.carried = {};
     await queue.push({ queues: [], returned: [] });
@@ -4407,7 +4438,7 @@ describe('a queued send in the Sent tab', () => {
     const at = new Date().toISOString();
     sidecar({
       notes: [RUNS, PART], sends: [sendRow('s1', 'returned', 1, { reason, updated_at: at })],
-      returned: { send_id: 's1', agent_name: 'build-1', reason, returned_at: at },
+      returned: { send_id: 's1', agent_name: 'build-1', reason, returned_at: at, note_count: 1 },
     });
     await show();
     const panel = await openTray();
@@ -4443,5 +4474,123 @@ describe('a queued send in the Sent tab', () => {
     expect(panel.getByRole('tab', { name: 'Sent 1' })).toHaveAttribute('aria-selected', 'true');
     expect(panel.getByRole('tab', { name: 'Sent 1' })).toHaveFocus();
     expect(panel.getByText('Queued: Waits for your answer in Build.')).toBeInTheDocument();
+  });
+});
+
+describe('a send that stalled after it left the tray', () => {
+  async function sentTab(seed: Partial<Sidecar>) {
+    const state = sidecar(seed);
+    const view = await show();
+    const panel = await openTray();
+    fireEvent.click(panel.getByRole('tab', { name: /^Sent/ }));
+    return { state, view, panel };
+  }
+  const rowOf = (panel: ReturnType<typeof tray>, id: string) =>
+    panel.getAllByRole('listitem').find(row => row.dataset.sendId === id) as HTMLElement;
+  const buttonsOf = (row: HTMLElement) => within(row).queryAllByRole('button').map(button => button.textContent);
+
+  it.each<[TrayAttentionReason, string]>([
+    ['typed_not_sent', 'typed, not sent'],
+    ['queued_too_long', 'queued for 10 minutes'],
+    ['tab_gone', 'its terminal is gone'],
+    ['writer_stopped', 'Build was stopped'],
+    ['writer_interrupted', 'Build was interrupted'],
+    ['writer_failed', 'Build failed'],
+    ['writer_limited', 'Build hit a usage limit'],
+    ['turn_error', 'Build’s turn ended with an error'],
+    ['writer_ended', 'Build ended'],
+  ])('reads "Needs attention" with its %s words, in the amber tone, and offers Retry, Resolve and Back to tray', async (reason, words) => {
+    const { panel } = await sentTab({ sends: [sendRow('s1', 'needs_attention', 1, { reason })] });
+    const row = rowOf(panel, 's1');
+    expect(row).toHaveTextContent(`Needs attention: ${words}`);
+    expect(within(row).getByText(`Needs attention: ${words}`)).toHaveClass('text-warning-text');
+    expect(row).toHaveAttribute('data-attention', '');
+    expect(buttonsOf(row)).toEqual(['Retry', 'Resolve', 'Back to tray']);
+    expect(within(row).getByRole('button', { name: 'Retry' }).className.split(' ')).toEqual(['btn', 'default', 'sm']);
+  });
+
+  it('reads "finished without answering" in the plain tone, and offers Ask again, Resolve and Back to tray', async () => {
+    const { panel } = await sentTab({ sends: [sendRow('s1', 'finished_unanswered', 1)] });
+    const row = rowOf(panel, 's1');
+    const line = within(row).getByText('Build finished without answering');
+    expect(line).toHaveClass('text-ink-2');
+    expect(line).not.toHaveClass('text-warning-text');
+    expect(buttonsOf(row)).toEqual(['Ask again', 'Resolve', 'Back to tray']);
+    expect(within(row).getByRole('button', { name: 'Ask again' }).className.split(' ')).toEqual(['btn', 'default', 'sm']);
+  });
+
+  it('counts both in the Sent tab and on the Tray button with no notes, and neither once both are resolved', async () => {
+    const { panel } = await sentTab({
+      sends: [sendRow('s1', 'needs_attention', 1, { reason: 'typed_not_sent' }), sendRow('s2', 'finished_unanswered', 2)],
+    });
+    expect(panel.getByRole('tab', { name: 'Sent 2' })).toBeInTheDocument();
+    expect(trayButton()).toHaveAccessibleName('Tray, 2 sent');
+    expect(trayButton()).toHaveTextContent(/^Tray2$/);
+    fireEvent.click(within(rowOf(panel, 's1')).getByRole('button', { name: 'Resolve' }));
+    await settle();
+    fireEvent.click(within(rowOf(panel, 's2')).getByRole('button', { name: 'Resolve' }));
+    await settle();
+    expect(panel.getByRole('tab', { name: 'Sent 0' })).toBeInTheDocument();
+    expect(trayButton()).toHaveAccessibleName('Tray');
+    expect(trayButton()).toHaveTextContent(/^Tray$/);
+    expect(panel.getByRole('button', { name: 'Resolved (2)' })).toBeInTheDocument();
+  });
+
+  it('retries once through desktop main with the send, its writer and its note count, and lists the send as typed', async () => {
+    const { state, panel } = await sentTab({ sends: [sendRow('s1', 'needs_attention', 1, { reason: 'typed_not_sent', note_count: 3 })] });
+    trayRetry.mockImplementation(async () => {
+      state.sends = state.sends.map(send => ({ ...send, state: 'typed', reason: null }));
+      return { kind: 'typed', sendId: 's1', agentName: 'build-1', state: 'typed' };
+    });
+    fireEvent.click(panel.getByRole('button', { name: 'Retry' }));
+    await settle();
+    expect(trayRetry).toHaveBeenCalledTimes(1);
+    expect(trayRetry).toHaveBeenCalledWith({ sendId: 's1', sessionId: 'build-1', pageId: 'pg', noteCount: 3 });
+    const row = rowOf(panel, 's1');
+    expect(row).toHaveTextContent('Typed into Build');
+    expect(buttonsOf(row)).toEqual(['Resolve', 'Back to tray']);
+    expect(panel.queryByRole('alert')).toBeNull();
+  });
+
+  it('shows the refusal of a send that can’t go again, with no Retry after it', async () => {
+    const { panel } = await sentTab({ sends: [sendRow('s1', 'finished_unanswered', 1)] });
+    trayRetry.mockResolvedValue({ kind: 'not_retryable' });
+    fireEvent.click(panel.getByRole('button', { name: 'Ask again' }));
+    await settle();
+    const row = rowOf(panel, 's1');
+    expect(within(row).getByRole('alert')).toHaveTextContent('This send can’t go again. Resolve it, or bring its notes back to the tray.');
+    expect(buttonsOf(row)).toEqual(['Resolve', 'Back to tray']);
+  });
+
+  it('keeps Retry after a retry that didn’t reach the sidecar, with its alert', async () => {
+    const { panel } = await sentTab({ sends: [sendRow('s1', 'needs_attention', 1, { reason: 'tab_gone' })] });
+    trayRetry.mockResolvedValue({ kind: 'failed', failure: 'unavailable' });
+    fireEvent.click(panel.getByRole('button', { name: 'Retry' }));
+    await settle();
+    const row = rowOf(panel, 's1');
+    expect(within(row).getByRole('alert')).toHaveTextContent('Couldn’t send it again. Try again in a moment.');
+    expect(buttonsOf(row)).toEqual(['Retry', 'Resolve', 'Back to tray']);
+  });
+
+  it('shows a retry the sidecar gives back in the Notes tab with its reason', async () => {
+    const passages = [{ note_id: RUNS.note_id, anchor: RUNS.anchor, resolved_version: 3, line: 3, number: 1 }];
+    const { state, panel } = await sentTab({ sends: [sendRow('s1', 'needs_attention', 1, { reason: 'typed_not_sent', note_count: 1, passages })] });
+    trayRetry.mockImplementation(async () => {
+      state.notes = [RUNS];
+      state.sends = state.sends.map(send => ({ ...send, state: 'returned', reason: 'tab_gone' }));
+      return { kind: 'returned', sendId: 's1', agentName: 'build-1', reason: 'tab_gone', staleNoteIds: [] };
+    });
+    fireEvent.click(panel.getByRole('button', { name: 'Retry' }));
+    await settle();
+    expect(panel.getByRole('tab', { name: 'Notes 1' })).toHaveAttribute('aria-selected', 'true');
+    expect(panel.getByText(TAB_GONE, { exact: false })).toBeInTheDocument();
+  });
+
+  it('counts the notes a returned row gave back, as a sent row does', async () => {
+    const { panel } = await sentTab({
+      notes: [RUNS, PART],
+      returned: { send_id: 's9', agent_name: 'build-1', reason: 'taken_back_by_user', returned_at: new Date().toISOString(), note_count: 2 },
+    });
+    expect(rowOf(panel, 's9')).toHaveTextContent(/^To Build· 2 notes/);
   });
 });

@@ -22,6 +22,7 @@ import { agentStep } from '../inbox/workItemView';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { SendQueueList } from '../queue/SendQueueList';
+import { SendRecordList } from '../queue/SendRecordList';
 import { useLaunchOutcome } from '../start/HostedStartComposer';
 import { displayFolder } from '../../terminal/userTerminalLabels';
 import type { StartCatalog } from '../start/StartPicks';
@@ -364,7 +365,10 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
         {!hosted && registry === 'loaded' && stoppedTrustStep === null && <p role="status">{t('agent.terminalUnavailable')}</p>}
         {registry === 'failed' && <Alert role="alert" variant="danger"
           actions={<Button size="sm" onClick={retry}>{t('launch.retry')}</Button>}>{t('load.error', { ns: 'factoryAgents' })}</Alert>}
-        {/* What waits to be typed into the agent's tab, at the Terminal's foot. */}
+        {/* What became of the messages Chat typed into the agent's tab, and
+            what waits to be typed, at the Terminal's foot. */}
+        <SendRecordList sessionId={sessionId} box="chat_view" agent={title}
+          className="mx-[22px] mt-2 max-h-[30%] shrink-0 overflow-y-auto overscroll-contain" />
         <SendQueueList sessionId={sessionId} session={row} className="factory-send-queue--terminal mx-[22px] mb-2 mt-2" />
       </TabPanel>}
       {!terminalOnly && <TabPanel value="messages"><p className="factory-agent-tab__empty">{t('workspace.rowNotOnBuild', { label: t('agent.messages') })}</p></TabPanel>}

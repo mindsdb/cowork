@@ -34,6 +34,14 @@
   font: 600 10px/1 var(--font-body, inherit);
   white-space: nowrap;
 }
+/* A sent passage's tray number, as E-Reader-Replies draws `mark.snt sup`:
+   in the accent of the passage's dashed underline, 2px after the
+   passage's end. It sits in the numbers' layer, outside the text, so the
+   underline never runs under it. */
+.library-tray-mark-number[data-sent] {
+  transform: translate(2px, calc(-0.17em - var(--library-tray-lift, 0px)));
+  color: var(--accent);
+}
 .library-reader[data-reader-tray]:focus { outline: none; }
 .library-reader[data-reader-tray]:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: -2px; }
 

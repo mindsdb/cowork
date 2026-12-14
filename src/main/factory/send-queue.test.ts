@@ -31,8 +31,8 @@ import type { SidecarTarget } from './launch-client';
 import type { InputHold, TypingTerminal } from './launcher';
 import type { PromptInput } from './redirects';
 import {
-  createSendQueue, createSendQueueSidecar, newReleaseAttemptId, newSendRecordId, parseQueuedSends, returnCauseOf, SEND_QUEUE_INPUT_RECHECK_MS, SEND_QUEUE_POLL_MS,
-  type QueuedAtStart, type RecordAnswer, type SendQueueClock, type SendQueueSidecar, type SidecarAnswer, type TrayJoin,
+  changedSendRecord, createSendQueue, createSendQueueSidecar, newReleaseAttemptId, newSendRecordId, parseQueuedSends, returnCauseOf, SEND_QUEUE_INPUT_RECHECK_MS, SEND_QUEUE_POLL_MS,
+  type QueuedAtStart, type RecordAnswer, type RecordWords, type SendQueueClock, type SendQueueSidecar, type SidecarAnswer, type TrayJoin,
 } from './send-queue';
 import type { TabScreen, TextTyping, TextTypingResult, TrayReleaseTyping } from './tray-send';
 
@@ -69,7 +69,7 @@ function refused(status: number, refusal: TrayRefusal | SendRecordRefusal | null
 
 const UNAVAILABLE: SidecarAnswer<never> = { kind: 'unavailable' };
 
-type Route = 'release' | 'deliver' | 'editNotes' | 'writeRecord' | 'takeRecord' | 'queuedSends';
+type Route = 'release' | 'deliver' | 'editNotes' | 'writeRecord' | 'takeRecord' | 'resolveRecord' | 'queuedSends' | 'recordWords';
 
 /* The sidecar's queue routes, answered as each test sets them. A record
    write that closes the record answers it closed, as the sidecar does. */
@@ -82,7 +82,9 @@ class FakeSidecar implements SendQueueSidecar {
     body.state === 'queued' ? recordAnswer() : recordAnswer({ state: body.state, reason: body.reason, delivered: null, writerState: null }),
   );
   takeWith: (recordId: string) => SidecarAnswer<SendRecordState> = () => answered('removed');
+  resolveWith: (recordId: string) => SidecarAnswer<SendRecordState> = () => answered('resolved');
   queuedWith: () => SidecarAnswer<QueuedAtStart> = () => answered({ traySendIds: [], records: [], returned: [] });
+  wordsWith: (sessionId: string, recordId: string) => SidecarAnswer<RecordWords | null> = () => answered(null);
   /* Each release waits for this first, to hold a check mid-call. */
   gate: Promise<void> = Promise.resolve();
 
@@ -107,9 +109,17 @@ class FakeSidecar implements SendQueueSidecar {
     this.calls.push({ route: 'takeRecord', id: recordId, body: null });
     return this.takeWith(recordId);
   }
+  async resolveRecord(recordId: string) {
+    this.calls.push({ route: 'resolveRecord', id: recordId, body: null });
+    return this.resolveWith(recordId);
+  }
   async queuedSends() {
     this.calls.push({ route: 'queuedSends', id: null, body: null });
     return this.queuedWith();
+  }
+  async recordWords(sessionId: string, recordId: string) {
+    this.calls.push({ route: 'recordWords', id: recordId, body: sessionId });
+    return this.wordsWith(sessionId, recordId);
   }
   of(route: Route): unknown[] {
     return this.calls.filter((call) => call.route === route).map((call) => call.body);
@@ -1127,6 +1137,120 @@ describe('returned words', () => {
     const h = harness();
     expect(await h.queue.act({ action: 'send_now', id: 'ts_404' })).toEqual({ kind: 'refused', refusal: 'not_queued' });
     expect(await h.queue.act({ action: 'remove', id: RECORD_2 })).toEqual({ kind: 'refused', refusal: 'not_queued' });
+  });
+});
+
+/* A typed record's Retry, Ask again and Resolve, from the text desktop main
+   keeps after `written`. */
+describe("a typed record's Retry and Resolve", () => {
+  async function typed(h: Harness): Promise<string> {
+    const outcome = await h.queue.type({ sessionId: SESSION, box: 'chat_view', text: 'run the tests again' });
+    expect(outcome).toMatchObject({ kind: 'typed', id: RECORD_1 });
+    h.sidecar.calls.length = 0;
+    return RECORD_1;
+  }
+
+  it('keeps the text after written, and a Retry writes the record queued again with the same text and id, then written', async () => {
+    const h = harness();
+    const id = await typed(h);
+    expect(await h.queue.act({ action: 'retry_record', id, sessionId: SESSION })).toEqual({ kind: 'typed', state: 'typed' });
+    expect(h.sidecar.of('writeRecord')).toEqual([
+      expect.objectContaining({ state: 'queued', session_id: SESSION, box: 'chat_view', text: 'run the tests again', screen: TURN }),
+      expect.objectContaining({ state: 'written', text: null }),
+    ]);
+    expect(h.sidecar.calls.every((call) => call.id === id)).toBe(true);
+    expect(h.typing.texts.at(-1)).toMatchObject({ recordId: id, text: 'run the tests again' });
+    /* A second Ask again still has the text. */
+    expect(await h.queue.act({ action: 'retry_record', id, sessionId: SESSION })).toEqual({ kind: 'typed', state: 'typed' });
+  });
+
+  it('answers a Retry the sidecar holds as queued, and the queue keeps it under the record id', async () => {
+    const h = harness();
+    const id = await typed(h);
+    h.sidecar.recordWith = () => answered(recordAnswer({ delivered: 'queued', reason: 'needs_you', writerState: null }));
+    expect(await h.queue.act({ action: 'retry_record', id, sessionId: SESSION })).toEqual({ kind: 'queued', reason: 'needs_you' });
+    expect(h.queue.snapshot().queues[0]?.items).toEqual([expect.objectContaining({ id })]);
+  });
+
+  it.each(['read', 'needs_attention', 'finished_unanswered'] as const)('keeps the text when the record comes to %s', async (state) => {
+    const h = harness();
+    const id = await typed(h);
+    h.queue.recordChanged(id, state);
+    expect(await h.queue.act({ action: 'retry_record', id, sessionId: SESSION })).toMatchObject({ kind: 'typed' });
+  });
+
+  it.each(['answered', 'resolved'] as const)('drops the text when the record comes to %s, and a Retry then writes nothing', async (state) => {
+    const h = harness();
+    const id = await typed(h);
+    h.queue.recordChanged(id, state);
+    expect(await h.queue.act({ action: 'retry_record', id, sessionId: SESSION })).toEqual({ kind: 'not_open' });
+    expect(h.sidecar.of('writeRecord')).toEqual([]);
+    expect(h.typing.texts).toHaveLength(1);
+  });
+
+  it('answers not_open for a record it never typed, and for one of another store', async () => {
+    const h = harness();
+    expect(await h.queue.act({ action: 'retry_record', id: RECORD_2, sessionId: SESSION })).toEqual({ kind: 'not_open' });
+    const id = await typed(h);
+    h.state.scope = 'account:other';
+    expect(await h.queue.act({ action: 'retry_record', id, sessionId: SESSION })).toEqual({ kind: 'not_open' });
+    expect(h.sidecar.of('writeRecord')).toEqual([]);
+  });
+
+  it('types the words the sidecar still holds when it kept none, as after a restart of Cowork', async () => {
+    const h = harness();
+    h.sidecar.wordsWith = () => answered({ agentName: 'Build', box: 'dock', text: 'check the release notes' });
+    expect(await h.queue.act({ action: 'retry_record', id: RECORD_2, sessionId: SESSION })).toEqual({ kind: 'typed', state: 'typed' });
+    expect(h.sidecar.calls[0]).toEqual({ route: 'recordWords', id: RECORD_2, body: SESSION });
+    expect(h.sidecar.of('writeRecord')[0]).toEqual(expect.objectContaining({ state: 'queued', session_id: SESSION, box: 'dock', text: 'check the release notes' }));
+    expect(h.typing.texts.at(-1)).toMatchObject({ recordId: RECORD_2, text: 'check the release notes' });
+  });
+
+  it('answers a Retry it can’t read the words for while the sidecar is down as unavailable, and types nothing', async () => {
+    const h = harness();
+    h.sidecar.wordsWith = () => ({ kind: 'unavailable' });
+    expect(await h.queue.act({ action: 'retry_record', id: RECORD_2, sessionId: SESSION })).toEqual({ kind: 'failed', failure: 'unavailable' });
+    expect(h.sidecar.of('writeRecord')).toEqual([]);
+    expect(h.typing.texts).toEqual([]);
+  });
+
+  it('answers not_open for a Retry the sidecar refuses as closed, and types nothing', async () => {
+    const h = harness();
+    const id = await typed(h);
+    h.sidecar.recordWith = () => refused(409, 'send_record_closed');
+    expect(await h.queue.act({ action: 'retry_record', id, sessionId: SESSION })).toEqual({ kind: 'not_open' });
+    expect(h.typing.texts).toHaveLength(1);
+  });
+
+  it('posts Resolve and drops the text', async () => {
+    const h = harness();
+    const id = await typed(h);
+    expect(await h.queue.act({ action: 'resolve_record', id })).toEqual({ kind: 'resolved' });
+    expect(h.sidecar.calls).toEqual([{ route: 'resolveRecord', id, body: null }]);
+    expect(await h.queue.act({ action: 'retry_record', id, sessionId: SESSION })).toEqual({ kind: 'not_open' });
+  });
+
+  it('answers not_open for a Resolve of a record outside the retry states, and keeps its text', async () => {
+    const h = harness();
+    const id = await typed(h);
+    h.sidecar.resolveWith = () => refused(409, 'send_record_not_open');
+    expect(await h.queue.act({ action: 'resolve_record', id })).toEqual({ kind: 'not_open' });
+    expect(await h.queue.act({ action: 'retry_record', id, sessionId: SESSION })).toMatchObject({ kind: 'typed' });
+  });
+
+  it('answers unavailable for a Resolve no sidecar answered, and keeps the text', async () => {
+    const h = harness();
+    const id = await typed(h);
+    h.sidecar.resolveWith = () => UNAVAILABLE;
+    expect(await h.queue.act({ action: 'resolve_record', id })).toEqual({ kind: 'failed', failure: 'unavailable' });
+    expect(await h.queue.act({ action: 'retry_record', id, sessionId: SESSION })).toMatchObject({ kind: 'typed' });
+  });
+
+  it('drops every kept text at a quit', async () => {
+    const h = harness();
+    const id = await typed(h);
+    h.queue.stop();
+    expect(await h.queue.act({ action: 'retry_record', id, sessionId: SESSION })).toEqual({ kind: 'failed', failure: 'unavailable' });
   });
 });
 
@@ -2181,5 +2305,18 @@ describe('an item a release types', () => {
 describe("a send record write's answer", () => {
   it("names the writer's harness as the contract's harnesses do", () => {
     expectTypeOf<RecordAnswer['harness']>().toEqualTypeOf<TrayWriterHarness>();
+  });
+});
+
+describe('changedSendRecord', () => {
+  const RECORD = 'rec_' + 'a'.repeat(32);
+  it('reads the record id and state of a send_record.changed event', () => {
+    expect(changedSendRecord({ kind: 'send_record.changed', data: { record_id: RECORD, box: 'chat', state: 'answered', reason: null } }))
+      .toEqual({ recordId: RECORD, state: 'answered' });
+  });
+  it('ignores another kind, a malformed id and an unknown state', () => {
+    expect(changedSendRecord({ kind: 'tray_send.changed', data: { record_id: RECORD, state: 'answered' } })).toBeNull();
+    expect(changedSendRecord({ kind: 'send_record.changed', data: { record_id: 'rec_x', state: 'answered' } })).toBeNull();
+    expect(changedSendRecord({ kind: 'send_record.changed', data: { record_id: RECORD, state: 'gone' } })).toBeNull();
   });
 });

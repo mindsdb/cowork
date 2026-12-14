@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { diagnostic } from '../../shared/diagnostics';
 import {
   FACTORY_TRAY_NOTES_PATH,
@@ -18,6 +19,7 @@ import {
   TRAY_WRITER_HARNESSES,
   isOneOf,
   trayDeliveryPath,
+  trayRetryPath,
   type TrayDelivery,
   type TrayHoldReason,
   type TrayPart,
@@ -25,6 +27,7 @@ import {
   type TrayQueuedReason,
   type TrayReason,
   type TrayRefusal,
+  type TrayRetry,
   type TrayScreenRead,
   type TrayScreenTurn,
   type TraySendAnswer,
@@ -34,7 +37,7 @@ import {
   type TrayTakeBackEvidence,
   type TrayWriterHarness,
 } from '../../shared/factory-contract';
-import type { ScreenBlocker, TraySendIpcRequest, TraySendOutcome } from '../../shared/factory-tray';
+import type { ScreenBlocker, TrayRetryIpcRequest, TrayRetryOutcome, TraySendIpcRequest, TraySendOutcome } from '../../shared/factory-tray';
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
 import { callSidecar, readJson, type SidecarTarget } from './launch-client';
 import type { ClaudeAgentRead } from './agent-stop';
@@ -338,6 +341,19 @@ import {
  * Cowork's quit cut short before Enter reports nothing, so the sidecar's
  * quit receipt returns the send with `restarted`.
  *
+ * Retry and Ask again. The user's Retry on a `needs_attention` send, or Ask
+ * again on a `finished_unanswered` one, posts a TrayRetry to the sidecar's
+ * retry route (FACTORY_TRAY_RETRY_PATH) with the writer's screen read, as a
+ * queued send's release check reads it, and an attempt id. While no answer
+ * comes, or one that doesn't read, the next Retry of the send names the
+ * same attempt again, as the queue's release does, so the sidecar answers
+ * a retry whose answer was lost with the same parts. The answer goes on as
+ * a new send's does (steps 1 to 6, and the send queue below): `to_type`
+ * types, `queued` joins the writer's queue, `held` and the 422
+ * `stale_passage` give the notes back. The sidecar's `send_not_retryable`,
+ * and its `not_found` for a send or page it doesn't know, refuse for good,
+ * so the window offers no Retry after them (`not_retryable`).
+ *
  * Each delivery goes to the sidecar running now, again up to
  * DELIVERY_ATTEMPTS times in all while no answer comes or the sidecar answers
  * 5xx, since the sidecar answers the same report again as the send stands.
@@ -380,6 +396,9 @@ export interface TraySenderDeps {
      quit cut short before Enter reports nothing, and the sidecar's quit
      receipt returns the send with `restarted`. Never when absent. */
   readonly quitting?: () => boolean;
+  /* A new attempt id for a Retry or Ask again; newReleaseAttemptId when
+     absent. */
+  readonly newAttemptId?: () => string;
 }
 
 /* What a tray send asks of desktop main's send queue (send-queue.ts). */
@@ -396,6 +415,7 @@ export interface TraySendQueue {
 }
 
 export type TraySender = (request: TraySendIpcRequest) => Promise<TraySendOutcome>;
+export type TrayRetrier = (request: TrayRetryIpcRequest) => Promise<TrayRetryOutcome>;
 
 /* What a queued item's release check reads of its tab's screen: the
    writer's turn as a send carries it (TrayRelease.screen), or null when the
@@ -485,6 +505,8 @@ export type TextTypingResult =
    the send queue's typing of a released item. */
 export interface TrayTyping {
   readonly send: TraySender;
+  /* A Sent row's Retry or Ask again (retry). */
+  readonly retry: TrayRetrier;
   /* What the session's tab shows for a release check. */
   screen(sessionId: string): Promise<TabScreen>;
   typeTray(release: TrayReleaseTyping): Promise<TraySendOutcome>;
@@ -586,10 +608,25 @@ export function readTraySendRequest(value: unknown): TraySendIpcRequest | null {
   const read: TraySendNote[] = [];
   for (const note of notes) {
     if (!isRecord(note) || !nonEmptyString(note.note_id) || !positiveInteger(note.resolved_version)
-      || !positiveInteger(note.line) || note.line > TRAY_LINE_MAX) return null;
-    read.push({ note_id: note.note_id, resolved_version: note.resolved_version, line: note.line });
+      || !positiveInteger(note.line) || note.line > TRAY_LINE_MAX || !positiveInteger(note.number)) return null;
+    read.push({ note_id: note.note_id, resolved_version: note.resolved_version, line: note.line, number: note.number });
   }
   return { pageId: value.pageId, notes: read, sendAnyway: value.sendAnyway };
+}
+
+/* The window's Retry or Ask again, only when every field has its type: a
+   send id, the send's writer as a Cowork session id, its page, and its note
+   count, which no send exceeds TRAY_SEND_MAX_NOTES of. */
+export function readTrayRetryRequest(value: unknown): TrayRetryIpcRequest | null {
+  if (!isRecord(value) || !nonEmptyString(value.sendId) || typeof value.sessionId !== 'string' || !SESSION_ID_PATTERN.test(value.sessionId)
+    || !nonEmptyString(value.pageId) || !positiveInteger(value.noteCount) || value.noteCount > TRAY_SEND_MAX_NOTES) return null;
+  return { sendId: value.sendId, sessionId: value.sessionId, pageId: value.pageId, noteCount: value.noteCount };
+}
+
+/* A new release attempt id (TRAY_RELEASE_ATTEMPT_ID_PATTERN), for a queued
+   send's release check and for a Retry or Ask again. */
+export function newReleaseAttemptId(): string {
+  return `ra_${randomBytes(16).toString('hex')}`;
 }
 
 /* A recent prompt's digest: promptDigest's lowercase hex SHA-256. */
@@ -1729,7 +1766,7 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
      sidecar answered still joins: the send may sit `queued` in the
      sidecar, and the queue's next check drops it when it doesn't. */
   async function sendToType(
-    answer: TraySendAnswer, target: SidecarTarget, request: TraySendIpcRequest, postedAt: number, fence: JoinFence,
+    answer: TraySendAnswer, target: SidecarTarget, request: SendFor, postedAt: number, fence: JoinFence,
   ): Promise<TraySendOutcome> {
     /* A hold before Cowork's first key whose report no sidecar answered. */
     const unanswered: { hold: TrayHoldReason | null } = { hold: null };
@@ -1760,17 +1797,16 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
     });
   }
 
-  const send: TraySender = async (request) => {
-    const fence = deps.queue.fence();
-    const body: TraySendRequest = {
-      page_id: request.pageId, to: 'writer', notes: request.notes, screen: await screenTurnOf(request.pageId),
-    };
-    /* At or before the sidecar's sending clock starts for the send. */
-    const postedAt = deps.clock.now();
-    const sent = await post(FACTORY_TRAY_SEND_PATH, body);
-    if (sent.kind !== 'response') return UNAVAILABLE;
+  /* A send's answer, from the send route or the retry route, under the
+     module header's steps: `to_type` types, `queued` joins the writer's
+     queue, and `held` or a 422 refusal gives the notes back. `sendId` is the
+     send a refusal returns, null for a new send, which the sidecar made only
+     once it answered 200. */
+  async function onAnswer(
+    sent: { readonly response: Response; readonly target: SidecarTarget }, json: unknown, request: SendFor, sendId: string | null,
+    postedAt: number, fence: JoinFence,
+  ): Promise<TraySendOutcome> {
     const { response, target } = sent;
-    const json = await readJson(response);
     const answer = response.status === 200 ? parseTraySendAnswer(json) : null;
     /* The sidecar made a send to type, so a delivery accounts for it, even
        to a sidecar that restarted since. */
@@ -1798,11 +1834,54 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
     if (!isOneOf(SEND_REFUSALS, reason)) return UNAVAILABLE;
     const stale = reason === 'stale_passage' ? staleNoteIds(json) : [];
     if (!stale) return UNAVAILABLE;
-    return { kind: 'returned', sendId: null, agentName: null, reason, staleNoteIds: stale };
+    return { kind: 'returned', sendId, agentName: null, reason, staleNoteIds: stale };
+  }
+
+  const send: TraySender = async (request) => {
+    const fence = deps.queue.fence();
+    const body: TraySendRequest = {
+      page_id: request.pageId, to: 'writer', notes: request.notes, screen: await screenTurnOf(request.pageId),
+    };
+    /* At or before the sidecar's sending clock starts for the send. */
+    const postedAt = deps.clock.now();
+    const sent = await post(FACTORY_TRAY_SEND_PATH, body);
+    if (sent.kind !== 'response') return UNAVAILABLE;
+    const forSend: SendFor = { pageId: request.pageId, noteCount: request.notes.length, sendAnyway: request.sendAnyway };
+    return onAnswer(sent, await readJson(sent.response), forSend, null, postedAt, fence);
+  };
+
+  /* Each send's Retry attempt whose answer never came, or came unread,
+     which its next Retry names again (module header). */
+  const retryAttempts = new Map<string, string>();
+
+  const retry: TrayRetrier = async (request) => {
+    const fence = deps.queue.fence();
+    const attemptId = retryAttempts.get(request.sendId) ?? (deps.newAttemptId ?? newReleaseAttemptId)();
+    retryAttempts.set(request.sendId, attemptId);
+    const body: TrayRetry = { screen: (await tabScreen(request.sessionId, true)).turn, attempt_id: attemptId };
+    const postedAt = deps.clock.now();
+    const sent = await post(trayRetryPath(request.sendId), body);
+    if (sent.kind !== 'response' || sent.response.status >= 500) return UNAVAILABLE;
+    const json = await readJson(sent.response);
+    const answered = sent.response.ok ? parseTraySendAnswer(json) : null;
+    if (sent.response.ok && !answered) return UNAVAILABLE;
+    retryAttempts.delete(request.sendId);
+    /* An answer for another send types nothing. */
+    if (answered && answered.send_id !== request.sendId) {
+      diagnostic(LOGGER, 'WARNING', 'factory_tray_retry_names_another_send');
+      return UNAVAILABLE;
+    }
+    const refusal = refusalOf(json);
+    if ((sent.response.status === 409 && refusal === 'send_not_retryable') || (sent.response.status === 404 && refusal === 'not_found')) {
+      return { kind: 'not_retryable' };
+    }
+    const forRetry: SendFor = { pageId: request.pageId, noteCount: request.noteCount, sendAnyway: false };
+    return onAnswer(sent, json, forRetry, request.sendId, postedAt, fence);
   };
 
   return {
     send,
+    retry,
     screen: (sessionId) => tabScreen(sessionId, false),
     typeTray: ({ answer, target, pageId, sendAnyway, sendNow, postedAt, cancelled, writing }) =>
       typeInTurn(trayJob(answer, target, pageId, { sendAnyway, sendNow, fresh: false, cancelled, writing }), postedAt),
@@ -1810,10 +1889,19 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
   };
 }
 
+/* What a send's typing and its queue item take from the window's request:
+   the page, how many notes the send carries, and the user's Send anyway,
+   which a Retry never picks. */
+interface SendFor {
+  readonly pageId: string;
+  readonly noteCount: number;
+  readonly sendAnyway: boolean;
+}
+
 /* A queued send as it joins the writer's queue. */
-function joinOf(answer: TraySendAnswer, request: TraySendIpcRequest, outcome: Extract<TraySendOutcome, { kind: 'queued' }>): TrayJoin {
+function joinOf(answer: TraySendAnswer, request: SendFor, outcome: Extract<TraySendOutcome, { kind: 'queued' }>): TrayJoin {
   return {
     sendId: answer.send_id, sessionId: answer.session_id, agentName: answer.agent_name, pageId: request.pageId,
-    noteCount: request.notes.length, reason: outcome.reason, ...(outcome.screen && { screen: outcome.screen }),
+    noteCount: request.noteCount, reason: outcome.reason, ...(outcome.screen && { screen: outcome.screen }),
   };
 }

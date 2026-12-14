@@ -293,5 +293,26 @@
     "edit": "クリックして編集",
     "done": "完了",
     "history": "履歴"
+  },
+  "traySent": {
+    "needsAttention": "要対応: {reason}",
+    "needsAttentionPlain": "要対応",
+    "finishedUnanswered": "{agent} は回答せずに終了しました",
+    "attention": {
+      "typed_not_sent": "入力済み、未送信",
+      "queued_too_long": "10 分間キューで待機しました",
+      "tab_gone": "ターミナルがなくなりました",
+      "writer_stopped": "{agent} が停止されました",
+      "writer_interrupted": "{agent} が中断されました",
+      "writer_failed": "{agent} が失敗しました",
+      "writer_limited": "{agent} が使用量の上限に達しました",
+      "turn_error": "{agent} のターンがエラーで終了しました",
+      "writer_ended": "{agent} が終了しました"
+    },
+    "retry": "再試行",
+    "askAgain": "もう一度依頼",
+    "resolvedCount": "解決済み ({count})",
+    "retryFailed": "もう一度送れませんでした。少し待ってから再試行してください。",
+    "retryRefused": "この送信はもう一度送れません。解決済みにするか、メモをトレイに戻してください。"
   }
 }

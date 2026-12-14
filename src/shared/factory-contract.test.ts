@@ -218,6 +218,10 @@ import {
   FACTORY_QUEUED_SENDS_PATH, FACTORY_SEND_RECORDS_PATH, FACTORY_SEND_RECORD_PATH, SEND_BOXES, SEND_RECORD_ID_PATTERN,
   SEND_RECORD_REASONS, SEND_RECORD_REFUSALS, SEND_RECORD_STATES, SEND_RECORD_TEXT_MAX_CHARS, sendRecordPath,
   FACTORY_SEND_RECORD_TAKEN_PATH, TRAY_RELEASE_ATTEMPT_ID_PATTERN, SEND_QUEUE_ROUTES, sendRecordTakenPath,
+  FACTORY_TRAY_RETRY_PATH, trayRetryPath, type TrayRetry, TRAY_RETRY_STATES, TRAY_ATTENTION_REASONS, TRAY_SUBMIT_CHECK_SECONDS,
+  TRAY_QUEUED_CHECK_SECONDS, FACTORY_SEND_RECORD_RESOLVE_PATH, sendRecordResolvePath, SEND_RECORD_WRITE_STATES,
+  SEND_RECORD_RETRY_STATES, SEND_RECORD_TEXT_STATES, SEND_RECORD_ATTENTION_REASONS, type SendRecordChangedData,
+  SEND_RECORD_AFTER_STATES,
   type QueuedSends, type SendRecordAnswer, type SendRecordList, type SendRecordRow, type SendRecordWrite,
   type SessionEndRequest,
   type AgentViewRequest,
@@ -1951,9 +1955,9 @@ describe('the tray contract with the sidecar', () => {
   const trayValues = {
     FACTORY_TRAY_PATH, FACTORY_TRAY_NOTES_PATH, FACTORY_TRAY_NOTE_PATH, FACTORY_TRAY_SEND_PATH, FACTORY_TRAY_SENDS_PATH,
     FACTORY_TRAY_DELIVERY_PATH, FACTORY_TRAY_RESOLVE_PATH, FACTORY_TRAY_TAKE_BACK_PATH, FACTORY_TRAY_RELEASE_PATH,
-    FACTORY_TRAY_SEND_NOTES_PATH, TRAY_TYPED_MAX_CHARS,
+    FACTORY_TRAY_SEND_NOTES_PATH, FACTORY_TRAY_RETRY_PATH, TRAY_TYPED_MAX_CHARS,
     TRAY_NOTE_MAX_CHARS, TRAY_SEND_MAX_NOTES, TRAY_LINE_MAX, TRAY_RECENT_PROMPTS, DIALOG_PROMPT_GRACE_SECONDS,
-    TRAY_DRAIN_MARGIN_SECONDS, TRAY_SENDING_TIMEOUT_SECONDS,
+    TRAY_DRAIN_MARGIN_SECONDS, TRAY_SENDING_TIMEOUT_SECONDS, TRAY_SUBMIT_CHECK_SECONDS, TRAY_QUEUED_CHECK_SECONDS,
   };
 
   it('pins the tray routes and limits', () => {
@@ -1968,6 +1972,7 @@ describe('the tray contract with the sidecar', () => {
       FACTORY_TRAY_TAKE_BACK_PATH: '/api/v1/factory/library/tray/sends/{send_id}/take_back',
       FACTORY_TRAY_RELEASE_PATH: '/api/v1/factory/library/tray/sends/{send_id}/release',
       FACTORY_TRAY_SEND_NOTES_PATH: '/api/v1/factory/library/tray/sends/{send_id}/notes',
+      FACTORY_TRAY_RETRY_PATH: '/api/v1/factory/library/tray/sends/{send_id}/retry',
       TRAY_TYPED_MAX_CHARS: 16_000,
       TRAY_NOTE_MAX_CHARS: 4_000,
       TRAY_SEND_MAX_NOTES: 200,
@@ -1976,6 +1981,8 @@ describe('the tray contract with the sidecar', () => {
       DIALOG_PROMPT_GRACE_SECONDS: 2,
       TRAY_DRAIN_MARGIN_SECONDS: 2,
       TRAY_SENDING_TIMEOUT_SECONDS: 120,
+      TRAY_SUBMIT_CHECK_SECONDS: 30,
+      TRAY_QUEUED_CHECK_SECONDS: 600,
     });
   });
 
@@ -1986,17 +1993,29 @@ describe('the tray contract with the sidecar', () => {
     expect(trayTakeBackPath('s/1')).toBe('/api/v1/factory/library/tray/sends/s%2F1/take_back');
     expect(trayReleasePath("s$'1")).toBe("/api/v1/factory/library/tray/sends/s%24'1/release");
     expect(traySendNotesPath('s/1 2')).toBe('/api/v1/factory/library/tray/sends/s%2F1%202/notes');
+    expect(trayRetryPath('s/1 2')).toBe('/api/v1/factory/library/tray/sends/s%2F1%202/retry');
   });
 
   /* A queued send's state, the reasons it waits or leaves the queue unsent,
      and the refusals and results that come with it, as both sides name them. */
   it("pins the send queue's states, reasons, refusals and results", () => {
-    expect(TRAY_SEND_STATES).toEqual(['sending', 'queued', 'typed', 'next_step', 'read', 'answered', 'returned', 'resolved']);
-    expect(TRAY_OPEN_STATES).toEqual(['sending', 'queued', 'typed', 'next_step', 'read', 'answered']);
+    expect(TRAY_SEND_STATES).toEqual([
+      'sending', 'queued', 'typed', 'next_step', 'read', 'answered', 'returned', 'resolved', 'needs_attention',
+      'finished_unanswered',
+    ]);
+    expect(TRAY_OPEN_STATES).toEqual([
+      'sending', 'queued', 'typed', 'next_step', 'read', 'answered', 'needs_attention', 'finished_unanswered',
+    ]);
+    expect(TRAY_RETRY_STATES).toEqual(['needs_attention', 'finished_unanswered']);
+    expect(TRAY_ATTENTION_REASONS).toEqual([
+      'typed_not_sent', 'queued_too_long', 'tab_gone', 'writer_stopped', 'writer_interrupted', 'writer_failed',
+      'writer_limited', 'turn_error', 'writer_ended',
+    ]);
     expect(TRAY_HOLD_REASONS).toEqual(['needs_you', 'no_input_state', 'stopped', 'unsent_text', 'input_not_clear', 'writer_paused']);
     expect(TRAY_REMOVED_REASONS).toEqual(['removed_by_user', 'restarted', 'switched_accounts']);
-    expect(TRAY_REASONS.slice(-3)).toEqual(['removed_by_user', 'restarted', 'switched_accounts']);
-    expect(TRAY_REFUSALS.slice(-2)).toEqual(['send_queued', 'send_not_queued']);
+    expect(TRAY_REASONS.slice(-11, -8)).toEqual(['removed_by_user', 'restarted', 'switched_accounts']);
+    expect(TRAY_REASONS.slice(-8)).toEqual(TRAY_ATTENTION_REASONS.filter((reason) => reason !== 'tab_gone'));
+    expect(TRAY_REFUSALS.slice(-3)).toEqual(['send_queued', 'send_not_queued', 'send_not_retryable']);
     expect(TRAY_DELIVERY_RESULTS).toEqual(['written', 'queued', 'tab_gone', 'taken_back', 'hooks_running', 'hooks_done', 'removed']);
     expect(TRAY_DELIVERED).toEqual(['to_type', 'queued', 'held']);
     /* The queued report keeps its members: `not_delivered` and
@@ -2026,12 +2045,14 @@ describe('the tray contract with the sidecar', () => {
     expectTypeOf<keyof TrayScreenRead>().toEqualTypeOf<'session_id' | 'turn'>();
     expectTypeOf<keyof TrayNoteList>().toEqualTypeOf<'notes' | 'writer' | 'returned'>();
     expectTypeOf<keyof TrayWriter>().toEqualTypeOf<'session_id' | 'agent_name' | 'harness'>();
-    expectTypeOf<keyof TrayReturned>().toEqualTypeOf<'send_id' | 'agent_name' | 'reason' | 'returned_at'>();
+    expectTypeOf<keyof TrayReturned>().toEqualTypeOf<'send_id' | 'agent_name' | 'reason' | 'returned_at' | 'note_count'>();
+    expectTypeOf<keyof TrayRetry>().toEqualTypeOf<'screen' | 'attempt_id'>();
+    expectTypeOf<keyof SendRecordChangedData>().toEqualTypeOf<'record_id' | 'box' | 'state' | 'reason'>();
     expectTypeOf<keyof TraySendRow>().toEqualTypeOf<
       'send_id' | 'page_id' | 'project_id' | 'session_id' | 'agent_name' | 'state' | 'reason' | 'note_count' | 'created_at'
       | 'updated_at' | 'read_at' | 'answered_at' | 'resolved_at' | 'reply' | 'answered_version' | 'closed' | 'notes'
       | 'passages'>();
-    expectTypeOf<keyof TraySentPassage>().toEqualTypeOf<'note_id' | 'line' | 'resolved_version' | 'anchor'>();
+    expectTypeOf<keyof TraySentPassage>().toEqualTypeOf<'note_id' | 'line' | 'resolved_version' | 'anchor' | 'number'>();
     expectTypeOf<keyof TraySendChangedData>().toEqualTypeOf<'send_id' | 'page_id' | 'state' | 'reason' | 'note_count'>();
     expectTypeOf<keyof TrayPart>().toEqualTypeOf<'kind' | 'text'>();
     expectTypeOf<keyof TrayStaleNotes>().toEqualTypeOf<'notes'>();
@@ -2040,7 +2061,7 @@ describe('the tray contract with the sidecar', () => {
       'page_id' | 'version' | 'block_line' | 'quote' | 'end_quote' | 'prefix' | 'suffix' | 'block_id'>();
     expectTypeOf<keyof TrayNote>().toEqualTypeOf<'note_id' | 'page_id' | 'project_id' | 'anchor' | 'note' | 'created_at'>();
     expectTypeOf<keyof TrayNoteCreate>().toEqualTypeOf<'page_id' | 'anchor' | 'note' | 'request_id'>();
-    expectTypeOf<keyof TraySendNote>().toEqualTypeOf<'note_id' | 'resolved_version' | 'line'>();
+    expectTypeOf<keyof TraySendNote>().toEqualTypeOf<'note_id' | 'resolved_version' | 'line' | 'number'>();
     expectTypeOf<TraySendAnswer['harness']>().toEqualTypeOf<'claude_code' | 'codex_tab'>();
     expectTypeOf<TraySendAnswer['writer_state']>().toEqualTypeOf<'idle' | 'working' | null>();
     expectTypeOf<TraySendRequest['to']>().toEqualTypeOf<'writer'>();
@@ -2052,7 +2073,7 @@ describe('the tray contract with the sidecar', () => {
       'import json, sys',
       'from typing import Literal, get_args, get_origin',
       'from cowork.factory import contract, hook_inputs, tray_contracts as tray',
-      'from cowork.factory.events import TraySendChangedData',
+      'from cowork.factory.events import SendRecordChangedData, TraySendChangedData',
       'from cowork.factory.library_contracts import Anchor',
       'def literals(annotation):',
       '  if get_origin(annotation) is Literal:',
@@ -2088,6 +2109,7 @@ describe('the tray contract with the sidecar', () => {
       '  "request": sorted(tray.TraySendRequest.model_fields),',
       '  "delivery": sorted(tray.TrayDelivery.model_fields),',
       '  "changed": sorted(TraySendChangedData.model_fields),',
+      '  "record_changed": sorted(SendRecordChangedData.model_fields),',
       '  "part": sorted(tray.TrayPart.model_fields),',
       '  "stale": sorted(tray.TrayStaleNotes.model_fields),',
       '  "send_list": sorted(tray.TraySendList.model_fields),',
@@ -2100,6 +2122,9 @@ describe('the tray contract with the sidecar', () => {
       '  "delivery_reason": sorted(literals(tray.TrayDelivery.model_fields["reason"].annotation)),',
       '  "row_note": sorted(tray.TraySendRowNote.model_fields),',
       '  "release": sorted(tray.TrayRelease.model_fields),',
+      '  "retry": sorted(tray.TrayRetry.model_fields),',
+      '  "retry_states": sorted(tray.TRAY_RETRY_STATES),',
+      '  "attention": list(get_args(tray.TrayAttentionReason)),',
       '  "note_edit": sorted(tray.TrayNoteEdit.model_fields),',
       '  "notes_edit": sorted(tray.TrayNotesEdit.model_fields),',
       '}))',
@@ -2124,7 +2149,7 @@ describe('the tray contract with the sidecar', () => {
     expect(contract.harnesses).toEqual([...TRAY_WRITER_HARNESSES]);
     expect(contract.note_list).toEqual(['notes', 'returned', 'writer']);
     expect(contract.writer).toEqual(['agent_name', 'harness', 'session_id']);
-    expect(contract.returned).toEqual(['agent_name', 'reason', 'returned_at', 'send_id']);
+    expect(contract.returned).toEqual(['agent_name', 'note_count', 'reason', 'returned_at', 'send_id']);
     expect(contract.results).toEqual([...TRAY_DELIVERY_RESULTS]);
     expect(contract.delivered).toEqual([...TRAY_DELIVERED]);
     expect(contract.parts).toEqual([...TRAY_PART_KINDS]);
@@ -2140,11 +2165,12 @@ describe('the tray contract with the sidecar', () => {
     ]);
     expect(contract.note).toEqual(['anchor', 'created_at', 'note', 'note_id', 'page_id', 'project_id']);
     expect(contract.create).toEqual(['anchor', 'note', 'page_id', 'request_id']);
-    expect(contract.passage).toEqual(['anchor', 'line', 'note_id', 'resolved_version']);
-    expect(contract.send_note).toEqual(['line', 'note_id', 'resolved_version']);
+    expect(contract.passage).toEqual(['anchor', 'line', 'note_id', 'number', 'resolved_version']);
+    expect(contract.send_note).toEqual(['line', 'note_id', 'number', 'resolved_version']);
     expect(contract.request).toEqual(['notes', 'page_id', 'screen', 'to']);
     expect(contract.delivery).toEqual(['after_keys', 'at', 'entered_at', 'evidence', 'reason', 'result', 'send_now']);
     expect(contract.changed).toEqual(['note_count', 'page_id', 'reason', 'send_id', 'state']);
+    expect(contract.record_changed).toEqual(['box', 'reason', 'record_id', 'state']);
     expect(contract.part).toEqual(['kind', 'text']);
     expect(contract.stale).toEqual(['notes']);
     expect(contract.send_list).toEqual(['sends']);
@@ -2157,6 +2183,9 @@ describe('the tray contract with the sidecar', () => {
     expect(contract.delivery_reason).toEqual([...new Set([...TRAY_QUEUED_REASONS, ...TRAY_REMOVED_REASONS])].sort());
     expect(contract.row_note).toEqual(['anchor', 'line', 'note', 'note_id']);
     expect(contract.release).toEqual(['attempt_id', 'screen', 'send_now']);
+    expect(contract.retry).toEqual(['attempt_id', 'screen']);
+    expect(contract.retry_states).toEqual([...TRAY_RETRY_STATES].sort());
+    expect(contract.attention).toEqual([...TRAY_ATTENTION_REASONS]);
     expect(contract.note_edit).toEqual(['note', 'note_id']);
     expect(contract.notes_edit).toEqual(['notes']);
   }, 30_000);
@@ -2188,7 +2217,7 @@ describe('the tray contract with the sidecar', () => {
       state: 'queued', reason: 'needs_you', note_count: 1, created_at: '2026-12-09T15:00:00Z', updated_at: '2026-12-09T15:00:00Z',
       read_at: null, answered_at: null, resolved_at: null, reply: null, answered_version: null, closed: false,
       notes: [{ note_id: 'tn_1', anchor, note: 'Is this cached?', line: 11 }],
-      passages: [{ note_id: 'tn_1', anchor, line: 11, resolved_version: 3 }],
+      passages: [{ note_id: 'tn_1', anchor, line: 11, resolved_version: 3, number: 1 }],
     } satisfies TraySendRow;
     const source = [
       'import json, sys',
@@ -2259,7 +2288,8 @@ describe('the tray contract with the sidecar', () => {
    text send's record write into a 404 or 422, and Cowork types nothing. */
 describe('the send record contract with the sidecar', () => {
   const recordValues = {
-    FACTORY_SEND_RECORDS_PATH, FACTORY_SEND_RECORD_PATH, FACTORY_SEND_RECORD_TAKEN_PATH, FACTORY_QUEUED_SENDS_PATH, SEND_RECORD_TEXT_MAX_CHARS,
+    FACTORY_SEND_RECORDS_PATH, FACTORY_SEND_RECORD_PATH, FACTORY_SEND_RECORD_TAKEN_PATH, FACTORY_SEND_RECORD_RESOLVE_PATH,
+    FACTORY_QUEUED_SENDS_PATH, SEND_RECORD_TEXT_MAX_CHARS,
   };
 
   it('pins the send record routes, the text bound and the literals', () => {
@@ -2267,15 +2297,27 @@ describe('the send record contract with the sidecar', () => {
       FACTORY_SEND_RECORDS_PATH: '/api/v1/factory/send-records',
       FACTORY_SEND_RECORD_PATH: '/api/v1/factory/send-records/{record_id}',
       FACTORY_SEND_RECORD_TAKEN_PATH: '/api/v1/factory/send-records/{record_id}/taken',
+      FACTORY_SEND_RECORD_RESOLVE_PATH: '/api/v1/factory/send-records/{record_id}/resolve',
       FACTORY_QUEUED_SENDS_PATH: '/api/v1/factory/queued-sends',
       SEND_RECORD_TEXT_MAX_CHARS: TRAY_TYPED_MAX_CHARS,
     });
     expect(SEND_RECORD_ID_PATTERN.source).toBe('^rec_[0-9a-f]{32}$');
     expect(TRAY_RELEASE_ATTEMPT_ID_PATTERN.source).toBe('^ra_[0-9a-f]{32}$');
     expect(SEND_BOXES).toEqual(['chat_view', 'dock']);
-    expect(SEND_RECORD_STATES).toEqual(['queued', 'written', 'tab_gone', 'removed']);
-    expect(SEND_RECORD_REASONS).toEqual([...TRAY_HOLD_REASONS, ...TRAY_REMOVED_REASONS, 'not_delivered']);
-    expect(SEND_RECORD_REFUSALS).toEqual(['not_found', 'send_record_closed', 'invalid_argument', 'harness_not_supported', 'send_record_queued']);
+    expect(SEND_RECORD_WRITE_STATES).toEqual(['queued', 'written', 'tab_gone', 'removed']);
+    expect(SEND_RECORD_STATES).toEqual([
+      'queued', 'written', 'tab_gone', 'removed', 'read', 'answered', 'needs_attention', 'finished_unanswered', 'resolved',
+    ]);
+    expect(SEND_RECORD_RETRY_STATES).toEqual(['needs_attention', 'finished_unanswered']);
+    expect(SEND_RECORD_TEXT_STATES).toEqual(['queued', 'written', 'read', 'needs_attention', 'finished_unanswered']);
+    expect(SEND_RECORD_AFTER_STATES).toEqual(['written', 'read', 'needs_attention', 'finished_unanswered']);
+    expect(SEND_RECORD_ATTENTION_REASONS).toEqual(TRAY_ATTENTION_REASONS.filter((reason) => reason !== 'tab_gone'));
+    expect(SEND_RECORD_REASONS).toEqual([
+      ...TRAY_HOLD_REASONS, ...TRAY_REMOVED_REASONS, 'not_delivered', ...SEND_RECORD_ATTENTION_REASONS,
+    ]);
+    expect(SEND_RECORD_REFUSALS).toEqual([
+      'not_found', 'send_record_closed', 'invalid_argument', 'harness_not_supported', 'send_record_queued', 'send_record_not_open',
+    ]);
   });
 
   it("puts a record's id into its routes as one encoded segment", () => {
@@ -2284,15 +2326,19 @@ describe('the send record contract with the sidecar', () => {
     expect(sendRecordPath('r/1 2')).toBe('/api/v1/factory/send-records/r%2F1%202');
     expect(sendRecordTakenPath(id)).toBe(`/api/v1/factory/send-records/${id}/taken`);
     expect(sendRecordTakenPath('r/1 2')).toBe('/api/v1/factory/send-records/r%2F1%202/taken');
+    expect(sendRecordResolvePath('r/1 2')).toBe('/api/v1/factory/send-records/r%2F1%202/resolve');
   });
 
   it("pins the method of each route desktop main's send queue calls", () => {
     expect(Object.fromEntries(Object.entries(SEND_QUEUE_ROUTES).map(([name, route]) => [name, [route.method, route.path]]))).toEqual({
       release: ['POST', FACTORY_TRAY_RELEASE_PATH],
+      retry: ['POST', FACTORY_TRAY_RETRY_PATH],
       deliver: ['POST', FACTORY_TRAY_DELIVERY_PATH],
       editNotes: ['POST', FACTORY_TRAY_SEND_NOTES_PATH],
       writeRecord: ['PUT', FACTORY_SEND_RECORD_PATH],
       takeRecord: ['POST', FACTORY_SEND_RECORD_TAKEN_PATH],
+      resolveRecord: ['POST', FACTORY_SEND_RECORD_RESOLVE_PATH],
+      records: ['GET', FACTORY_SEND_RECORDS_PATH],
       queuedSends: ['GET', FACTORY_QUEUED_SENDS_PATH],
     });
   });
@@ -2303,7 +2349,7 @@ describe('the send record contract with the sidecar', () => {
       'state' | 'session_id' | 'box' | 'text' | 'reason' | 'screen' | 'send_now' | 'entered_at'>();
     expectTypeOf<keyof SendRecordRow>().toEqualTypeOf<
       'record_id' | 'session_id' | 'agent_name' | 'box' | 'state' | 'reason' | 'text' | 'created_at' | 'updated_at' | 'written_at'
-      | 'taken_at'>();
+      | 'taken_at' | 'read_at' | 'answered_at' | 'resolved_at'>();
     expectTypeOf<keyof SendRecordAnswer>().toEqualTypeOf<
       'record' | 'delivered' | 'harness' | 'writer_state' | 'asked_since_prompt' | 'recent_prompts'>();
     expectTypeOf<keyof SendRecordList>().toEqualTypeOf<'records'>();
@@ -2333,6 +2379,7 @@ describe('the send record contract with the sidecar', () => {
     const row = {
       record_id: `rec_${'0123456789abcdef'.repeat(2)}`, session_id: session, agent_name: 'Coordinator', box: 'dock',
       state: 'queued', reason: 'needs_you', text: 'Check the export too.', created_at: at, updated_at: at, written_at: null, taken_at: null,
+      read_at: null, answered_at: null, resolved_at: null,
     } satisfies SendRecordRow;
     const closed = {
       ...row, record_id: `rec_${'fedcba9876543210'.repeat(2)}`, state: 'tab_gone', reason: null,
@@ -2382,6 +2429,11 @@ describe('the send record contract with the sidecar', () => {
       '  "id_pattern": records.SEND_RECORD_ID_PATTERN,',
       '  "boxes": list(get_args(records.SendBox)),',
       '  "states": list(get_args(records.SendRecordState)),',
+      '  "write_states": list(get_args(records.SendRecordWriteState)),',
+      '  "retry_states": sorted(records.SEND_RECORD_RETRY_STATES),',
+      '  "text_states": sorted(records.SEND_RECORD_TEXT_STATES),',
+      '  "after_states": sorted(records.SEND_RECORD_AFTER_STATES),',
+      '  "attention": list(get_args(records.SendRecordAttentionReason)),',
       '  "reasons": list(get_args(records.SendRecordReason)),',
       '  "refusals": list(get_args(records.SendRecordRefusal)),',
       '  "delivered": literals(fields["delivered"].annotation),',
@@ -2399,6 +2451,11 @@ describe('the send record contract with the sidecar', () => {
     expect(contract.id_pattern).toBe(SEND_RECORD_ID_PATTERN.source);
     expect(contract.boxes).toEqual([...SEND_BOXES]);
     expect(contract.states).toEqual([...SEND_RECORD_STATES]);
+    expect(contract.write_states).toEqual([...SEND_RECORD_WRITE_STATES]);
+    expect(contract.retry_states).toEqual([...SEND_RECORD_RETRY_STATES].sort());
+    expect(contract.text_states).toEqual([...SEND_RECORD_TEXT_STATES].sort());
+    expect(contract.after_states).toEqual([...SEND_RECORD_AFTER_STATES].sort());
+    expect(contract.attention).toEqual([...SEND_RECORD_ATTENTION_REASONS]);
     expect(contract.reasons).toEqual([...SEND_RECORD_REASONS]);
     expect(contract.refusals).toEqual([...SEND_RECORD_REFUSALS]);
     expect(contract.delivered).toEqual(['to_type', 'queued']);

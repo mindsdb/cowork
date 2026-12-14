@@ -1414,5 +1414,12 @@
     "nothingRan": "没有启动任何智能体，也没有向终端写入任何密钥。",
     "updateDesktop": "请更新 Cowork 桌面应用，以在 MindsHub 上启动 Claude。",
     "ownSignIn": "使用自己的账号登录"
+  },
+  "sendRecord": {
+    "list": "你发给 {agent} 的消息",
+    "working": "{agent} 正在处理你的消息 · {time}",
+    "retryClosed": "此消息无法再次发送。请将其标为已解决。",
+    "resolveFailed": "无法将此消息标为已解决。请稍后重试。",
+    "reconnecting": "正在重新连接… 消息截至 {time}"
   }
 }

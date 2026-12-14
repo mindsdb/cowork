@@ -70,6 +70,16 @@ export function SendThreads({ threads, tray }: { threads: readonly PlacedThread[
     .sort((a, b) => a.top! - b.top!);
   const orphaned = threads.filter(thread => thread.top === null && thread.send.state !== 'resolved');
   const resolved = threads.filter(thread => thread.send.state === 'resolved');
+  /* A target under "Resolved (N)" opens the fold once, as the target comes
+     or once its thread loads; the user may close it again. */
+  const [resolvedOpen, setResolvedOpen] = useState(false);
+  const [foldTarget, setFoldTarget] = useState<ReaderTray['threadTarget']>(null);
+  const wanted = tray.threadTarget;
+  if (wanted && (foldTarget?.seq !== wanted.seq || foldTarget.sendId !== wanted.sendId)
+    && resolved.some(thread => thread.send.send_id === wanted.sendId)) {
+    setFoldTarget(wanted);
+    setResolvedOpen(true);
+  }
   useLayoutEffect(() => {
     const holder = cards.current;
     if (!holder) return;
@@ -108,7 +118,8 @@ export function SendThreads({ threads, tray }: { threads: readonly PlacedThread[
       <h3>{t('tray.thread.changed')}</h3>
       {orphaned.map(thread => <SendThread key={thread.send.send_id} thread={thread} tray={tray} />)}
     </section>}
-    {resolved.length > 0 && <Collapsible variant="compact" title={t('tray.thread.resolved', { count: resolved.length })}>
+    {resolved.length > 0 && <Collapsible variant="compact" title={t('tray.thread.resolved', { count: resolved.length })}
+      open={resolvedOpen} onOpenChange={setResolvedOpen}>
       <div className="library-thread-group">
         {resolved.map(thread => <SendThread key={thread.send.send_id} thread={thread} tray={tray} />)}
       </div>

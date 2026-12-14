@@ -1414,5 +1414,12 @@
     "nothingRan": "에이전트가 시작되지 않았습니다. 터미널에 키가 입력되지 않았습니다.",
     "updateDesktop": "MindsHub에서 Claude를 시작하려면 Cowork 데스크톱 앱을 업데이트하세요.",
     "ownSignIn": "내 계정으로 로그인"
+  },
+  "sendRecord": {
+    "list": "{agent}에 보낸 메시지",
+    "working": "{agent}이(가) 메시지를 처리하고 있습니다 · {time}",
+    "retryClosed": "이 메시지는 다시 보낼 수 없습니다. 해결하세요.",
+    "resolveFailed": "메시지를 해결할 수 없습니다. 잠시 후 다시 시도하세요.",
+    "reconnecting": "다시 연결하는 중… {time} 기준 메시지"
   }
 }

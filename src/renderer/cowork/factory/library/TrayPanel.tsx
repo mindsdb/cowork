@@ -4,7 +4,7 @@
  */
 import { Inbox } from 'lucide-react';
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type Ref, type RefObject } from 'react';
-import type { TrayNote, TrayReason, TrayReturned, TraySendRow } from '../../../../shared/factory-contract';
+import { isOneOf, TRAY_ATTENTION_REASONS, type TrayNote, type TrayReason, type TrayReturned, type TraySendRow } from '../../../../shared/factory-contract';
 import type { SendHoldReason } from '../../../../shared/factory-send-queue';
 import type { ScreenBlocker, TraySendFailure } from '../../../../shared/factory-tray';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
@@ -25,7 +25,7 @@ import {
   fileName, handleSession, isOpenSend, quoteContext, trayAgentName, writerSession, writerWatchCause, type TrayCount, type TrayRecipient,
   type TrayRowAnswer,
 } from './trayModel';
-import type { LibraryTray, TrayNotice, TrayTab } from './useLibraryTray';
+import { retryable, type LibraryTray, type TrayNotice, type TrayTab } from './useLibraryTray';
 import { trayMarkdown } from './trayMarkdown';
 import { clockTime } from './versionLabels';
 import { ThreadReply } from './SendThreads';
@@ -472,6 +472,7 @@ function resolvable(send: TraySendRow): boolean {
 
 function SentTab({ tray, focus, onOpenThread }: Pick<TrayPanelProps, 'tray' | 'onOpenThread'> & { focus: TrayFocus }) {
   const { t } = useTranslation('factory');
+  const { t: library } = useTranslation('factoryLibrary');
   const { rows, loadedAt, failed, reload } = tray.sends;
   if (failed) return <LoadFailed message={t('tray.sent.loadError')} retry={reload} />;
   if (!rows) return <Placeholder label={t('tray.sent.loading')} />;
@@ -503,6 +504,21 @@ function SentTab({ tray, focus, onOpenThread }: Pick<TrayPanelProps, 'tray' | 'o
   async function takeBack(sendId: string) {
     if (await tray.takeBack(sendId)) focus.when({ ready: () => true, target: () => notesTabOf(focus) });
   }
+  /* A Retry or Ask again that gave the notes back shows the Notes tab, and
+     focus goes to its tab, as after Back to tray. One that went takes the
+     row's Retry away, so focus goes to the row's Resolve, or to the Sent tab
+     while the send waits in the queue. */
+  async function retry(sendId: string) {
+    const outcome = await tray.retry(sendId);
+    if (outcome?.kind === 'returned') focus.when({ ready: () => true, target: () => notesTabOf(focus) });
+    else if (outcome?.kind === 'typed' || outcome?.kind === 'queued') {
+      focus.when({
+        ready: () => true,
+        target: () => focus.find('[data-open-sends] [data-send-id]', element => element.dataset.sendId === sendId)
+          ?.querySelector<HTMLElement>('[data-resolve]') ?? sentTabOf(focus),
+      });
+    }
+  }
   /* Remove on a queued send shows the Notes tab, where its notes came back,
      and focus goes to its tab, as after Back to tray. */
   const queueAct: QueueAct = async action => {
@@ -521,9 +537,9 @@ function SentTab({ tray, focus, onOpenThread }: Pick<TrayPanelProps, 'tray' | 'o
         {listed.length > 0 && <ul data-open-sends="" className="m-0 grid list-none gap-2 p-0">
           {listed.map((send, index) => <SentRow key={send.send_id} send={send} tray={tray} onOpenThread={onOpenThread}
             onResolve={() => resolve(send.send_id, listed.slice(index + 1).find(actionable)?.send_id ?? null)}
-            onTakeBack={() => takeBack(send.send_id)} onQueueAct={queueAct} />)}
+            onTakeBack={() => takeBack(send.send_id)} onRetry={() => retry(send.send_id)} onQueueAct={queueAct} />)}
         </ul>}
-        {resolved.length > 0 && <Collapsible variant="compact" title={t('tray.sent.resolved')}>
+        {resolved.length > 0 && <Collapsible variant="compact" title={library('traySent.resolvedCount', { count: resolved.length })}>
           <ul className="m-0 grid list-none gap-2 p-0">
             {resolved.map(send => <SentRow key={send.send_id} send={send} tray={tray} />)}
           </ul>
@@ -547,10 +563,11 @@ const ROW_HEAD = 'm-0 flex items-center gap-2 font-body text-[12px] text-ink-3';
    in its state's tone. The cyan is the boards' cyan-300 on the dark theme
    and the accent's dark shade on the light one, as the Library byline's
    link draws it. */
-const STATE_LINE = 'm-0 flex items-center gap-1.5 font-body text-[12.5px]';
+export const STATE_LINE = 'm-0 flex items-center gap-1.5 font-body text-[12.5px]';
 const CYAN = 'text-accent-2 dark:text-cyan-300';
-const STATE_TONE: Partial<Record<TraySendRow['state'], string>> = {
+export const STATE_TONE: Partial<Record<TraySendRow['state'], string>> = {
   typed: CYAN, next_step: CYAN, read: CYAN, answered: 'text-[color:var(--success)]', resolved: 'text-ink-3',
+  needs_attention: 'text-warning-text',
 };
 
 interface SentRowProps extends Pick<TrayPanelProps, 'onOpenThread'> {
@@ -559,6 +576,8 @@ interface SentRowProps extends Pick<TrayPanelProps, 'onOpenThread'> {
   /* Each open row's actions, which a Resolved row doesn't take. */
   onResolve?: () => void;
   onTakeBack?: () => void;
+  /* Retry on a `needs_attention` send, Ask again on a `finished_unanswered` one. */
+  onRetry?: () => void;
   /* The actions on a queued send, which only an open row takes. */
   onQueueAct?: QueueAct;
 }
@@ -573,8 +592,12 @@ interface SentRowProps extends Pick<TrayPanelProps, 'onOpenThread'> {
    "Sending…" and offers no action, though an editor already open stays.
    A send that came back says why with its return's words (returnWords), as
    the Notes tab does, offers neither, and draws the board's amber attention
-   border (.sdi.att). */
-function SentRow({ send, tray, onResolve, onTakeBack, onQueueAct, onOpenThread }: SentRowProps) {
+   border (.sdi.att). So does a send that stalled after it left the tray
+   with "Needs attention: …" and its reason's words. One whose reading turn
+   ended unanswered reads "… finished without answering" in the plain state
+   line's tone. Both offer Retry or Ask again before Resolve and Back to
+   tray (stalledLine). */
+function SentRow({ send, tray, onResolve, onTakeBack, onRetry, onQueueAct, onOpenThread }: SentRowProps) {
   const { t } = useTranslation('factory');
   const { t: tInbox } = useTranslation('factoryInbox');
   const { t: library } = useTranslation('factoryLibrary');
@@ -590,7 +613,10 @@ function SentRow({ send, tray, onResolve, onTakeBack, onQueueAct, onOpenThread }
   const shownState = typing ? 'sending' : waits ? 'queued' : send.state;
   const reason = waits ? queuedReason(send, item) : null;
   const why = useReasonWords(reason, agent, writerWatchCause(session), item?.screen ?? null);
+  const stalled = !returned && retryable(send);
+  const retryError = tray.retryError(send.send_id);
   const state = returned ? t(returned, { agent })
+    : stalled ? stalledLine(library, send, agent)
     : why ? t('tray.sent.states.queuedWhy', { reason: why })
     : send.state === 'read' && session?.group === 'working'
       ? t('tray.sent.states.working', { agent, time: duration(tInbox, send.read_at ?? send.updated_at, now) })
@@ -598,7 +624,7 @@ function SentRow({ send, tray, onResolve, onTakeBack, onQueueAct, onOpenThread }
   const tone = returned ? 'text-warning-text' : STATE_TONE[shownState] ?? 'text-ink-2';
   const busy = tray.busy.has(send.send_id);
   return <li className="library-tray-sent" data-send-id={send.send_id}
-    data-returned={returned ? tray.returnOf(send) ?? undefined : undefined} data-attention={returned ? '' : undefined}>
+    data-returned={returned ? tray.returnOf(send) ?? undefined : undefined} data-attention={returned || (stalled && send.state === 'needs_attention') ? '' : undefined}>
     <p className={ROW_HEAD}>
       <strong className="text-[13px] font-medium text-ink">{t('tray.sent.to', { agent })}</strong>
       <span>· {t('tray.sent.notes', { count: send.note_count })}</span>
@@ -617,11 +643,28 @@ function SentRow({ send, tray, onResolve, onTakeBack, onQueueAct, onOpenThread }
         {t('tray.sent.openThread')}
       </Button>}
     </>}
+    {stalled && retryError && <p role="alert" className="m-0 font-body text-[12.5px] font-medium text-danger">
+      {library(retryError === 'refused' ? 'traySent.retryRefused' : 'traySent.retryFailed')}
+    </p>}
     {!returned && resolvable(send) && tray.connected && (onResolve || onTakeBack) && <div className="flex flex-wrap gap-1.5">
+      {stalled && onRetry && retryError !== 'refused' && <Button size="sm" data-retry="" disabled={busy} onClick={onRetry}>
+        {library(send.state === 'finished_unanswered' ? 'traySent.askAgain' : 'traySent.retry')}
+      </Button>}
       {onResolve && <Button size="sm" data-resolve="" disabled={busy} onClick={onResolve}>{t('tray.sent.resolve')}</Button>}
       {onTakeBack && <Button size="sm" data-take-back="" disabled={busy} onClick={onTakeBack}>{t('tray.sent.takeBack')}</Button>}
     </div>}
   </li>;
+}
+
+/* A stalled send's state line: "Needs attention: …" with its reason's
+   words, or "… finished without answering". Chat's and the coordinator
+   panel's send records (SendRecordList) read the same words. */
+export function stalledLine(library: (key: string, vars?: Record<string, unknown>) => string,
+  send: { readonly state: string; readonly reason: TrayReason | null }, agent: string): string {
+  if (send.state === 'finished_unanswered') return library('traySent.finishedUnanswered', { agent });
+  return isOneOf(TRAY_ATTENTION_REASONS, send.reason)
+    ? library('traySent.needsAttention', { reason: library(`traySent.attention.${send.reason}`, { agent }) })
+    : library('traySent.needsAttentionPlain');
 }
 
 /* Why a queued send waits: desktop main's queue's reason, or the sends
@@ -671,8 +714,9 @@ function QueuedSend({ send, act, typing }: { send: TraySendRow; act: QueueAct; t
 /* The row of a return the notes list names with one of SENT_RETURNS, for a
    send the sends list doesn't hold: who it went to, when it came back, and
    `words`, the key of its words there, with the board's amber attention
-   border. It offers no Resolve, since its notes are in the tray again. The
-   return names the page's writer by its handle alone. */
+   border, and how many notes it gave back, as a SentRow counts them. It
+   offers no Resolve, since its notes are in the tray again. The return
+   names the page's writer by its handle alone. */
 function ReturnedRow({ returned, words, writer }: { returned: TrayReturned; words: string; writer: TrayRecipient }) {
   const { t } = useTranslation('factory');
   const now = useNow();
@@ -681,6 +725,7 @@ function ReturnedRow({ returned, words, writer }: { returned: TrayReturned; word
   return <li className="library-tray-sent" data-send-id={returned.send_id} data-attention="">
     <p className={ROW_HEAD}>
       <strong className="text-[13px] font-medium text-ink">{t('tray.sent.to', { agent })}</strong>
+      <span>· {t('tray.sent.notes', { count: returned.note_count })}</span>
       <time dateTime={returned.returned_at} className="ml-auto shrink-0">{sentAge(t, returned.returned_at, now)}</time>
     </p>
     <p className={`${STATE_LINE} text-warning-text`}>{t(words, { agent })}</p>
