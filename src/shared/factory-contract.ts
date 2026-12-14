@@ -2881,6 +2881,8 @@ export interface FactoryCoordinatorSession {
   /* The newest launch's seq, which a resume names. */
   readonly launch_seq: number;
   readonly harness: HostedHarness;
+  /* The registered Claude process's payer. Earlier sidecars omit it. */
+  readonly launch_mode?: 'own_login' | 'mindshub' | null;
 }
 
 /* Mirrored in cowork-server's cowork/factory/coordinator.py.

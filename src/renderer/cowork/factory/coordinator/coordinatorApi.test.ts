@@ -26,6 +26,10 @@ describe("the project's coordinator", () => {
     expect(vi.mocked(authFetch).mock.calls[0][0]).toBe('/api/v1/factory/coordinator?project_id=p%201');
     expect(parseCoordinator({ project_id: 'p 1', name: 'alpha coordinator', coordinator: null, replies: [], started: [] }, 'p 1'))
       .toEqual({ project_id: 'p 1', name: 'alpha coordinator', coordinator: null, replies: [], started: [] });
+    for (const launch_mode of ['own_login', 'mindshub', null]) {
+      const saved = { ...running.coordinator, harness: 'claude_code', launch_mode };
+      expect(parseCoordinator({ ...running, coordinator: saved }, 'p 1').coordinator).toEqual(saved);
+    }
     /* Each state and agent the sidecar names reads as itself. */
     for (const state of SESSION_STATES) {
       expect(parseCoordinator({ ...running, coordinator: { ...running.coordinator, state } }, 'p 1').coordinator?.state).toBe(state);
@@ -50,6 +54,8 @@ describe("the project's coordinator", () => {
     ['a launch seq that is no whole number', { ...running, coordinator: { ...running.coordinator, launch_seq: 2.5 } }],
     ['a launch seq below 1', { ...running, coordinator: { ...running.coordinator, launch_seq: 0 } }],
     ['a harness that runs no tab', { ...running, coordinator: { ...running.coordinator, harness: 'codex_engine' } }],
+    ['an unknown Claude payer', { ...running, coordinator: { ...running.coordinator, harness: 'claude_code', launch_mode: 'unknown' } }],
+    ['a Claude payer on Codex', { ...running, coordinator: { ...running.coordinator, harness: 'codex_tab', launch_mode: 'mindshub' } }],
     ['no coordinator field', { project_id: 'p 1', name: 'alpha coordinator', replies: [], started: [] }],
     ['no replies field', { project_id: 'p 1', name: 'alpha coordinator', coordinator: null, started: [] }],
     ['no started field', { project_id: 'p 1', name: 'alpha coordinator', coordinator: null, replies: [] }],

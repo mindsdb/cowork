@@ -48,6 +48,7 @@ export async function launchNoteContinuation(
     const writer = writesCode(target.flow_agent);
     if (writer && !target.work_item_id) return null;
     const result = await launcher.launch(answer.ask_id, undefined, {
+      ...(target.launch_mode === 'mindshub' && { hostedProjectId: target.project_id }),
       expectedOpenedSeq: answer.opened_seq, harness: target.harness,
       ...(replacement && target.harness === 'claude_code' && { checkContext: { projectId: target.project_id, flowAgent: target.flow_agent } }),
       ...(replacement?.launch?.acknowledgedWarnings && { acknowledgedWarnings: replacement.launch.acknowledgedWarnings }),

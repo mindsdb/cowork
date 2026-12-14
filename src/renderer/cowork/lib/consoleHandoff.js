@@ -1,5 +1,7 @@
-// A link from the MindsHub console that opens Cowork web on a fresh composer,
-// optionally with one of the existing task-mode samples prefilled:
+// A link that opens Cowork web on a fresh composer. Two sources send one.
+//
+// The MindsHub console, optionally with one of the existing task-mode samples
+// prefilled:
 //
 //   /?from=console                                   empty composer
 //   /?from=console&mode=games&sample=classic-snake-game
@@ -8,8 +10,17 @@
 //                                                    …and where in the console it came from
 //   /?from=console&placement=sign-in                 the console's landing after a fresh sign-in
 //
-// The URL names a sample, or a start the app owns, by id and never carries
-// prompt text. It has to be captured before the Keycloak redirect, because
+// The website's sign-up buttons, on the use case a landing page is
+// about, and how the visitor reached it:
+//
+//   /?from=site&usecase=slides&start=make&landing=…&campaign=…&content=…
+//
+// `usecase` is a task mode id and is required; `start` is one of SITE_STARTS;
+// the other three are short slugs. Home selects the use case in the box and
+// opens the Use Case Gallery on it, and records the rest with the arrival.
+//
+// The URL names a sample, a use case or a start the app owns, by id and never
+// carries prompt text. It has to be captured before the Keycloak redirect, because
 // web-main.tsx's redirectUri is the bare pathname and the query string does
 // not survive login. It is then consumed once by HomeView. Nothing here sends
 // a message: a sample is only placed in the composer, the own-work start only
@@ -18,10 +29,12 @@ import { TASK_MODES, OWN_WORK_MODE } from '../components/taskmodes/taskModes';
 
 const STORAGE_KEY = 'anton.consoleHandoff';
 export const CONSOLE_ENTRY_SOURCE = 'console';
+export const SITE_ENTRY_SOURCE = 'site';
 // Long enough to cover a real login round trip, short enough that a handoff
 // abandoned mid-login does not prefill a composer the user opens much later.
 const MAX_AGE_MS = 10 * 60 * 1000;
 const HANDOFF_PARAMS = ['from', 'mode', 'sample', 'start', 'placement'];
+const SITE_PARAMS = ['from', 'usecase', 'start', 'landing', 'campaign', 'content'];
 
 // Starts a link may ask for. Anything else is dropped, so a bad link opens an
 // empty composer.
@@ -34,6 +47,24 @@ const STARTS = [OWN_WORK_START];
 // unknown.
 export const SIGN_IN_PLACEMENT = 'sign-in';
 export const PLACEMENTS = ['gallery', SIGN_IN_PLACEMENT];
+
+// What a website visitor came to do with the use case. Anything else is
+// dropped and the use case still opens.
+export const SITE_STARTS = ['make', 'improve', 'document'];
+// The landing page, campaign and ad content are the website's own names. They
+// are recorded as analytics properties and never shown, and anything that is
+// not a short slug is dropped.
+const SITE_SLUG = /^[A-Za-z0-9_~.-]{1,64}$/;
+const siteSlug = (value) => (typeof value === 'string' && SITE_SLUG.test(value) ? value : null);
+const siteStart = (value) => (SITE_STARTS.includes(value) ? value : null);
+const findUseCase = (modeId) => TASK_MODES.find((m) => m.id === modeId) ?? null;
+
+/** Where a website arrival's use case opens: beside Home in the Use Case
+    Gallery where the gallery is offered, or on Home alone where it is not (a
+    phone), with the use case selected in the box either way. */
+export const SITE_OPENS_GALLERY = 'gallery';
+export const SITE_OPENS_HOME = 'home';
+export const siteArrivalOpens = ({ galleryOffered }) => (galleryOffered ? SITE_OPENS_GALLERY : SITE_OPENS_HOME);
 
 // Sample ids are derived from their labels so the catalog needs no second key.
 // Renaming a label the console links to changes its id; the console's links are
@@ -71,13 +102,53 @@ const sessionStore = () => {
   try { return window.sessionStorage; } catch { return null; }
 };
 
+const stripParams = (loc, params, keys) => {
+  for (const key of keys) params.delete(key);
+  const query = params.toString();
+  try {
+    window.history.replaceState(window.history.state, '', `${loc.pathname}${query ? `?${query}` : ''}${loc.hash || ''}`);
+  } catch {
+    // The address bar keeps the params; the stored handoff still applies once.
+  }
+};
+
+/** A website link's values, each checked; null when its use case is unknown,
+    so the whole link is ignored. */
+function siteHandoff(params) {
+  const mode = findUseCase(params.get('usecase'));
+  if (!mode) return null;
+  return {
+    entrySource: SITE_ENTRY_SOURCE,
+    modeId: mode.id,
+    start: siteStart(params.get('start')),
+    landing: siteSlug(params.get('landing')),
+    campaign: siteSlug(params.get('campaign')),
+    content: siteSlug(params.get('content')),
+    at: Date.now(),
+  };
+}
+
 /** Read the handoff params, stash them, and strip them from the address bar.
     Only a known mode/sample pair is kept; anything else degrades to an empty
-    composer rather than being stored. */
+    composer rather than being stored. A website link with an unknown use case
+    is not stored at all, and replaces any handoff still waiting. */
 export function captureConsoleHandoff(loc = window.location, storage = sessionStore()) {
   let params;
   try { params = new URLSearchParams(loc.search); } catch { return; }
-  if (params.get('from') !== CONSOLE_ENTRY_SOURCE) return;
+  const from = params.get('from');
+
+  if (from === SITE_ENTRY_SOURCE) {
+    const handoff = siteHandoff(params);
+    try {
+      if (handoff) storage?.setItem(STORAGE_KEY, JSON.stringify(handoff));
+      else storage?.removeItem(STORAGE_KEY);
+    } catch {
+      // Storage blocked: the link opens a normal Home.
+    }
+    stripParams(loc, params, SITE_PARAMS);
+    return;
+  }
+  if (from !== CONSOLE_ENTRY_SOURCE) return;
 
   const match = findSample(params.get('mode'), params.get('sample'));
   const start = STARTS.includes(params.get('start')) ? params.get('start') : null;
@@ -92,11 +163,7 @@ export function captureConsoleHandoff(loc = window.location, storage = sessionSt
   };
   try { storage?.setItem(STORAGE_KEY, JSON.stringify(handoff)); } catch {}
 
-  for (const key of HANDOFF_PARAMS) params.delete(key);
-  const query = params.toString();
-  try {
-    window.history.replaceState(window.history.state, '', `${loc.pathname}${query ? `?${query}` : ''}${loc.hash || ''}`);
-  } catch {}
+  stripParams(loc, params, HANDOFF_PARAMS);
 }
 
 function readHandoff(storage, now) {
@@ -105,8 +172,23 @@ function readHandoff(storage, now) {
   if (!raw) return null;
   let handoff;
   try { handoff = JSON.parse(raw); } catch { return null; }
-  if (!handoff || handoff.entrySource !== CONSOLE_ENTRY_SOURCE) return null;
-  if (typeof handoff.at !== 'number' || now - handoff.at > MAX_AGE_MS) return null;
+  if (!handoff || typeof handoff.at !== 'number' || now - handoff.at > MAX_AGE_MS) return null;
+  if (handoff.entrySource === SITE_ENTRY_SOURCE) {
+    const mode = findUseCase(handoff.modeId);
+    if (!mode) return null;
+    return {
+      entrySource: SITE_ENTRY_SOURCE,
+      mode,
+      sample: null,
+      start: siteStart(handoff.start),
+      placement: null,
+      landing: siteSlug(handoff.landing),
+      campaign: siteSlug(handoff.campaign),
+      content: siteSlug(handoff.content),
+      recorded: handoff.recorded === true,
+    };
+  }
+  if (handoff.entrySource !== CONSOLE_ENTRY_SOURCE) return null;
   const match = handoff.modeId ? findSample(handoff.modeId, handoff.sampleId) : null;
   // A sample wins over a start: the link asked for a specific example.
   const start = !match && STARTS.includes(handoff.start) ? handoff.start : null;
@@ -120,6 +202,20 @@ function readHandoff(storage, now) {
     recorded: handoff.recorded === true,
   };
 }
+
+/** A website handoff's values for analytics (setEntryAttribution,
+    trackComposerReady), or null for any other handoff. */
+export function siteArrivalProps(handoff) {
+  if (handoff?.entrySource !== SITE_ENTRY_SOURCE || !handoff.mode) return null;
+  const { start, landing, campaign, content } = handoff;
+  return { useCase: handoff.mode.id, start, landing, campaign, content };
+}
+
+/** Whether a website link with a use case is waiting to be taken. */
+export const siteLinkWaiting = (storage = sessionStore(), now = Date.now()) => {
+  const handoff = peekConsoleHandoff(storage, now);
+  return handoff?.entrySource === SITE_ENTRY_SOURCE && Boolean(handoff.mode);
+};
 
 /** The pending handoff, left in place. Home reads it to record an arrival it
     cannot apply yet, because the composer is not usable. */

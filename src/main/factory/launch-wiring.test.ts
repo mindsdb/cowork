@@ -1186,14 +1186,15 @@ describe('the restore IPC', () => {
     expect(fake.startAgain).not.toHaveBeenCalled();
   });
 
-  /* A Stopped agent's Start: the window names the row's newest launch and
-     its harness, and main passes only those two fields on. */
+  /* A Stopped agent's Start names the newest launch, its harness, and the
+     project profile when the coordinator's saved payer is MindsHub. */
   it.each(['claude_code', 'codex_tab'] as const)('passes a %s agent the user stopped to the launcher from the top frame only', async (harness) => {
     let access = true;
     const fake = { ...launcher(), resumeStopped: vi.fn(async () => ({ ok: true })) };
     registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => access, undefined, undefined, cards());
-    expect(await call(IPC.FACTORY_RESUME_STOPPED, fromTop, AGENT, { launchSeq: 43, harness, extra: 'dropped' })).toEqual({ ok: true });
-    expect(fake.resumeStopped).toHaveBeenCalledExactlyOnceWith(AGENT, { launchSeq: 43, harness });
+    const launch = { launchSeq: 43, harness, ...(harness === 'claude_code' && { hostedProjectId: 'my-project' }) };
+    expect(await call(IPC.FACTORY_RESUME_STOPPED, fromTop, AGENT, { ...launch, extra: 'dropped' })).toEqual({ ok: true });
+    expect(fake.resumeStopped).toHaveBeenCalledExactlyOnceWith(AGENT, launch);
     expect(await call(IPC.FACTORY_RESUME_STOPPED, fromSubframe, AGENT, { launchSeq: 43, harness })).toEqual({ ok: false, reason: 'not_main_frame' });
     for (const sessionId of [undefined, '', 7, `${AGENT}/..`, AGENT.toUpperCase()]) {
       expect(await call(IPC.FACTORY_RESUME_STOPPED, fromTop, sessionId, { launchSeq: 43, harness })).toEqual({ ok: false, reason: 'not_found' });
@@ -1208,6 +1209,8 @@ describe('the restore IPC', () => {
     registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => true, undefined, undefined, cards());
     const launches = [
       undefined, 43, null, [43, 'claude_code'],
+      ...['', 'a'.repeat(256), 42, null].map(hostedProjectId => ({ launchSeq: 43, harness: 'claude_code', hostedProjectId })),
+      { launchSeq: 43, harness: 'codex_tab', hostedProjectId: 'project' },
       ...[0, -1, 1.5, '43', null, undefined, Number.MAX_SAFE_INTEGER + 1].map((launchSeq) => ({ launchSeq, harness: 'claude_code' })),
       ...['codex_engine', 'CLAUDE_CODE', '', null, undefined].map((harness) => ({ launchSeq: 43, harness })),
     ];

@@ -1504,7 +1504,7 @@
   },
   "mindsHubLaunch": {
     "title": "Claude · MindsHub couldn’t start",
-    "costPending": "Claude · MindsHub will be available when Cowork can record the model and cost of each request.",
+    "costPending": "Cowork couldn’t record the model and cost of each request on the previous attempt. Retry uses the selected payer.",
     "nothingRan": "No agent started. No key was put in the terminal.",
     "updateDesktop": "Update the Cowork desktop app to start Claude on MindsHub.",
     "ownSignIn": "Use your own sign-in"
