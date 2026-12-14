@@ -2133,9 +2133,10 @@ export interface NextAgentReceipt {
    session's records were deleted (redo_session_unavailable), a recorded go
    isn't used yet (go_pending), the current agent still runs
    (agent_running), or Start work's draft isn't signed off, so the agent
-   after it can't start (sign_off_required). The sidecar's NextAgentRefusal
-   types `error` as any string, since the gate's and the ended card's own
-   refusals pass through it, so a code outside this list can come too. */
+   after it can't start (sign_off_required). Mirrored as the Literal
+   NextAgentRefusalCode in cowork-server's cowork/factory/contract.py, which
+   types NextAgentRefusal's `error`: the route answers the gate's and the
+   ended card's own refusals as one of these codes. */
 export const NEXT_AGENT_REFUSALS = [
   'not_open', 'invalid_agent', 'wrong_agent', 'ask_open', 'redo_session_unavailable', 'go_pending', 'agent_running',
   'sign_off_required',

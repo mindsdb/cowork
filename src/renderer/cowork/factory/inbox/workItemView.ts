@@ -199,8 +199,8 @@ export function costSummary(agents: readonly InboxAgent[], costs: readonly Sessi
   };
 }
 
-export type ActivityFilter = 'all' | 'asks' | 'agents' | 'findings' | 'comments' | 'description';
-export const ACTIVITY_FILTERS: readonly ActivityFilter[] = ['all', 'asks', 'agents', 'findings', 'comments', 'description'];
+export type ActivityFilter = 'all' | 'asks' | 'agents' | 'findings' | 'description' | 'comments';
+export const ACTIVITY_FILTERS: readonly ActivityFilter[] = ['all', 'asks', 'agents', 'findings', 'description', 'comments'];
 
 /* Who an entry names: the agent's row, or the name and flow agent its launch
    recorded when the snapshot no longer lists it. */
@@ -209,13 +209,23 @@ export type EntryAgent = Pick<InboxAgent, 'name' | 'flow_agent'>;
 /* What a launch ran, for its chip: the harness and the picks. */
 export type LaunchedPick = Pick<InboxAgent, 'harness' | 'pick'>;
 
+/* The page a comment's send was made from, as its heading names it: a page
+   the work item lists, by its title; the work item's description; or a
+   page the work item no longer lists, such as one in the Trash or one
+   moved to another work item. */
+export type CommentPage = { on: 'page'; title: string } | { on: 'description' } | { on: 'other' };
+
 export type ActivityEntry =
   | { type: 'ask'; key: string; at: string; ask: FactoryAsk; agent: InboxAgent | undefined }
   | { type: 'launch'; key: string; at: string; agent: EntryAgent; launched: LaunchedPick }
   | { type: 'finish'; key: string; at: string; agent: EntryAgent | undefined }
-  | { type: 'stop'; key: string; at: string; agent: EntryAgent | undefined }
+  /* `byYou`: the `stopped` event's source is `window`, so the Stop took
+     when the window asked for it. A Stop the sidecar carried out later
+     (a Stop's wrap-up, or a Stop held while the agent waited on an ask or
+     a usage limit) has source `sidecar`. */
+  | { type: 'stop'; key: string; at: string; agent: EntryAgent | undefined; byYou: boolean }
   | { type: 'end'; key: string; at: string; agent: EntryAgent | undefined }
-  | { type: 'comment'; key: string; at: string; send: TraySendRow; agent: EntryAgent | undefined }
+  | { type: 'comment'; key: string; at: string; send: TraySendRow; agent: EntryAgent | undefined; page: CommentPage }
   | { type: 'finding'; key: string; at: string; page: PageSummary; agent: InboxAgent | undefined }
   | { type: 'description'; key: string; at: string; version: PageVersion; agent: EntryAgent | undefined; added: string | null }
   | { type: 'created'; key: string; at: string; agent: InboxAgent | undefined };
@@ -273,13 +283,23 @@ function endedHandoffSession(event: WorkItemEvent): string | null {
   return event.session_id ?? stringField(event.data, 'session_id');
 }
 
+/* The page a comment names: the work item's description, else the page the
+   work item lists, among `pages`, the work item's pages but its
+   description (workItemFindings). */
+function commentPage(item: Pick<WorkItem, 'notes_page_id'>, pages: readonly PageSummary[], pageId: string): CommentPage {
+  if (pageId === item.notes_page_id) return { on: 'description' };
+  const page = pages.find(candidate => candidate.page_id === pageId);
+  return page ? { on: 'page', title: page.title } : { on: 'other' };
+}
+
 /* The entries the work item's events add: each launch, each Stop that took,
    and each end, one per launch, which reads as a finish unless the agent
    ended without a hand-off (the ended hand-off ask that followed it). Then
-   one comment per tray send made from the work item's pages. An entry names
-   the agent's row when the snapshot lists the session, else the name and
-   flow agent its launch recorded. */
-export function historyEntries(history: ActivityHistory, agents: ReadonlyMap<string, InboxAgent>): ActivityEntry[] {
+   one comment per tray send made from the work item's pages, with the page
+   `pageOf` names. An entry names the agent's row when the snapshot lists
+   the session, else the name and flow agent its launch recorded. */
+export function historyEntries(history: ActivityHistory, agents: ReadonlyMap<string, InboxAgent>,
+  pageOf: (pageId: string) => CommentPage): ActivityEntry[] {
   const launches = new Map<string, EntryAgent>();
   for (const event of history.events) {
     const name = stringField(event.data, 'name');
@@ -309,7 +329,7 @@ export function historyEntries(history: ActivityHistory, agents: ReadonlyMap<str
         pick: { model: stringField(event.data, 'model'), effort: stringField(event.data, 'effort') },
       } });
     } else if (event.kind === 'stopped') {
-      entries.push({ type: 'stop', key: 'stop:' + event.seq, at: event.at, agent: agentOf(session) });
+      entries.push({ type: 'stop', key: 'stop:' + event.seq, at: event.at, agent: agentOf(session), byYou: event.source === 'window' });
     } else if (ended) {
       if (!ends.has(ended)) ends.set(ended, entries.push({ type: 'finish', key: 'end:' + event.seq, at: event.at, agent: agentOf(ended) }) - 1);
     } else if (unhanded) {
@@ -320,7 +340,7 @@ export function historyEntries(history: ActivityHistory, agents: ReadonlyMap<str
   }
   for (const send of history.sends) {
     entries.push({ type: 'comment', key: 'comment:' + send.send_id, at: send.created_at, send,
-      agent: agents.get(send.session_id) ?? launches.get(send.session_id) });
+      agent: agents.get(send.session_id) ?? launches.get(send.session_id), page: pageOf(send.page_id) });
   }
   return entries;
 }
@@ -345,7 +365,7 @@ export function versionAgent(version: PageVersion, agents: ReadonlyMap<string, I
 export function activityEntries(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks'>, findings: readonly PageSummary[],
   description: readonly DescriptionChange[], creator?: InboxAgent, history: ActivityHistory = NO_HISTORY): ActivityEntry[] {
   const agents = new Map(entry.agents.map(agent => [agent.session_id, agent]));
-  const past = historyEntries(history, agents);
+  const past = historyEntries(history, agents, pageId => commentPage(entry.item, findings, pageId));
   const launched = new Set(history.events.flatMap(event => (event.kind === 'session.launching' && event.session_id ? [event.session_id] : [])));
   const ended = new Set(history.events.flatMap(event => endedSession(event) ?? []));
   const entries: ActivityEntry[] = [

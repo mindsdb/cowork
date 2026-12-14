@@ -29,7 +29,9 @@ import { notificationOpensAgent } from './useFactoryInbox';
 import { WorkItemPage } from './WorkItemPage';
 import { WorkItemActionsProvider } from '../keys/workItemActions';
 
-vi.mock('../../api', () => ({ authFetch: vi.fn(), submitAnswer: vi.fn(), BASE: 'http://localhost/api/v1' }));
+/* The work item page's account line reads the Project's connections (useAccountLine); here the read waits. */
+vi.mock('../../api', () => ({ authFetch: vi.fn(), submitAnswer: vi.fn(), fetchFactoryProjectConnections: vi.fn(() => new Promise(() => {})),
+  BASE: 'http://localhost/api/v1' }));
 vi.mock('../agent/AgentTerminal', () => ({
   AgentTerminal: ({ sessionId }: { sessionId: string }) => <div data-testid="terminal">{sessionId}</div>,
 }));
@@ -899,9 +901,9 @@ describe('the side bar', () => {
     await userEvent.click(await sidebar.findByRole('button', { name: /A asks/ }));
     await act(async () => { Stream.instances[0].onerror?.(); });
     expect(await sidebar.findByText(/^Reconnecting… showing the Inbox as of /)).toBeVisible();
-    /* The page takes the Work items list's words, which say what waits. */
+    /* The page says when it last loaded and what waits, as ST-Pages' work item cell does. */
     const page = within(screen.getByRole('article', { name: 'A asks' }));
-    expect(page.getByText(/^Reconnecting… showing the list as of .+\. Answers wait until Cowork reconnects\.$/)).toBeVisible();
+    expect(page.getByText(/^Reconnecting… as of .+\. Answers wait until Cowork reconnects\.$/)).toBeVisible();
     expect(sidebar.getByRole('list', { name: 'Needs you' }).parentElement).toHaveClass('opacity-[.55]');
     expect(sidebar.getByText('Reconnecting to Cowork…')).toBeVisible();
     await waitFor(() => expect(Stream.instances[1]).toBeDefined(), { timeout: 2_000 });
@@ -1299,7 +1301,7 @@ describe('Work items and the work item page', () => {
     const page = await openFirstItem();
     expect(await page.findByRole('button', { name: 'Allow once' })).toBeEnabled();
     act(() => Stream.instances[0].onerror?.());
-    expect(page.getByText(/^Reconnecting… showing the list as .+ Answers wait until Cowork reconnects\.$/)).toBeVisible();
+    expect(page.getByText(/^Reconnecting… as .+ Answers wait until Cowork reconnects\.$/)).toBeVisible();
     expect(page.getByRole('button', { name: 'Allow once' })).toBeDisabled();
   });
 

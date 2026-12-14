@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ask } from '../inbox/inboxFixtures';
-import { focusAsk } from './focusAsk';
+import { focusAsk, focusAskOnceMounted } from './focusAsk';
 
 /* A card with the attributes FactoryAskCard sets, focusable as the card is. */
 function card(attributes: Record<string, string>, parent: HTMLElement = document.body): HTMLElement {
@@ -61,5 +61,76 @@ describe('focusAsk', () => {
     expect(focusAsk(scope, target, 1)).toBe(false);
     expect(focusAsk(document.body, target, 1)).toBe(true);
     expect(document.activeElement).toBe(outside);
+  });
+});
+
+/* MutationObserver delivers its records in a microtask. */
+const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+
+describe('focusAskOnceMounted', () => {
+  it('focuses a card that mounts after the wait starts, and ends once', async () => {
+    const onEnd = vi.fn();
+    focusAskOnceMounted(() => focusAsk(document.body, target, 1), onEnd);
+    expect(onEnd).not.toHaveBeenCalled();
+    card({ ...OPEN, 'data-factory-ask-state': 'answered' });
+    await settle();
+    expect(onEnd).not.toHaveBeenCalled();
+    const element = card(OPEN);
+    await settle();
+    expect(document.activeElement).toBe(element);
+    expect(onEnd).toHaveBeenCalledOnce();
+    card(OPEN);
+    await settle();
+    expect(onEnd).toHaveBeenCalledOnce();
+  });
+
+  it('focuses a card that is already mounted at once', () => {
+    const element = card(OPEN);
+    const onEnd = vi.fn();
+    focusAskOnceMounted(() => focusAsk(document.body, target, 1), onEnd);
+    expect(document.activeElement).toBe(element);
+    expect(onEnd).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['a key', () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'j' }))],
+    ['a pointer press', () => document.dispatchEvent(new Event('pointerdown'))],
+    ['focus moving elsewhere', () => {
+      const other = document.createElement('button');
+      document.body.append(other);
+      other.focus();
+    }],
+  ])('ends the wait on %s before the card mounts', async (_, moveOn) => {
+    const onEnd = vi.fn();
+    focusAskOnceMounted(() => focusAsk(document.body, target, 1), onEnd);
+    moveOn();
+    expect(onEnd).toHaveBeenCalledOnce();
+    const element = card(OPEN);
+    await settle();
+    expect(document.activeElement).not.toBe(element);
+  });
+
+  it('ends the wait when a field holds focus as the card mounts', async () => {
+    const field = document.createElement('textarea');
+    document.body.append(field);
+    field.focus();
+    const onEnd = vi.fn();
+    const attempt = vi.fn(() => focusAsk(document.body, target, 1));
+    focusAskOnceMounted(attempt, onEnd);
+    expect(onEnd).toHaveBeenCalledOnce();
+    expect(attempt).not.toHaveBeenCalled();
+    card(OPEN);
+    await settle();
+    expect(document.activeElement).toBe(field);
+  });
+
+  it('stops without ending when its cleanup runs, so the caller can wait again', async () => {
+    const onEnd = vi.fn();
+    const stop = focusAskOnceMounted(() => focusAsk(document.body, target, 1), onEnd);
+    stop();
+    const element = card(OPEN);
+    await settle();
+    expect(document.activeElement).not.toBe(element);
+    expect(onEnd).not.toHaveBeenCalled();
   });
 });

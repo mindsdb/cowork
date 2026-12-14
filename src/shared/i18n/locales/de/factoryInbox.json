@@ -170,7 +170,9 @@
     "stale": "Verbindung wird wiederhergestellt… Der Posteingang wird im zuletzt geladenen Stand angezeigt",
     "staleAsOf": "Verbindung wird wiederhergestellt… Der Posteingang wird mit Stand {time} angezeigt",
     "listStale": "Verbindung wird wiederhergestellt… Die Liste wird im zuletzt geladenen Stand angezeigt. Antworten warten, bis Cowork wieder verbunden ist.",
-    "listStaleAsOf": "Verbindung wird wiederhergestellt… Die Liste wird mit Stand {time} angezeigt. Antworten warten, bis Cowork wieder verbunden ist."
+    "listStaleAsOf": "Verbindung wird wiederhergestellt… Die Liste wird mit Stand {time} angezeigt. Antworten warten, bis Cowork wieder verbunden ist.",
+    "pageStale": "Verbindung wird wiederhergestellt… Antworten warten, bis Cowork wieder verbunden ist.",
+    "pageStaleAsOf": "Verbindung wird wiederhergestellt… Stand {time}. Antworten warten, bis Cowork wieder verbunden ist."
   },
   "envNotice": {
     "title": "Cowork hat eine Zeile in .env ignoriert",
@@ -501,10 +503,14 @@
       "started": "{agent} hat begonnen",
       "finished": "{agent} ist fertig",
       "stopped": "{agent} wurde gestoppt",
+      "youStopped": "Sie haben {agent} gestoppt",
+      "youStoppedAnAgent": "Sie haben einen Agenten gestoppt",
       "endedWithoutHandoff": "{agent} wurde ohne Übergabe beendet",
       "wrote": "{agent} hat {title} geschrieben",
       "description": "{agent} hat der Beschreibung eine Notiz hinzugefügt",
-      "comment": "Sie haben {agent} {count, plural, one {# Notiz} other {# Notizen}} gesendet",
+      "commented": "Sie haben {title} kommentiert",
+      "commentedOnDescription": "Sie haben die Beschreibung kommentiert",
+      "commentedOnPage": "Sie haben eine Seite kommentiert",
       "created": "Sie haben das Arbeitselement erstellt",
       "createdBy": "{agent} hat das Arbeitselement erstellt",
       "ask": {
@@ -520,6 +526,51 @@
     },
     "description": {
       "addedBy": "{agent}, {time}:"
+    },
+    "controls": {
+      "notOpen": "Dieses Arbeitselement ist nicht in Bearbeitung.",
+      "gone": "Dieses Arbeitselement gibt es nicht mehr."
+    },
+    "start": {
+      "label": "Nächster Agent",
+      "lineSignedOffPr": "{agent} hat PR #{number} geöffnet, und Sie haben ihn freigegeben. Starten Sie {next}, wenn Sie bereit sind.",
+      "lineSignedOff": "{agent} ist freigegeben. Starten Sie {next}, wenn Sie bereit sind.",
+      "linePr": "{agent} hat PR #{number} geöffnet. Starten Sie {next}, wenn Sie bereit sind.",
+      "line": "Starten Sie {next}, wenn Sie bereit sind.",
+      "button": "{agent} starten",
+      "failed": "{agent} konnte nicht gestartet werden.",
+      "notNext": "{agent} ist nicht der nächste Agent dieses Arbeitselements.",
+      "redoUnavailable": "{agent} kann nicht erneut laufen: Die Aufzeichnungen seiner letzten Sitzung wurden gelöscht.",
+      "goPending": "{agent} startet bereits.",
+      "running": "{agent} läuft noch.",
+      "signOffRequired": "Geben Sie den Entwurf von {first} frei, bevor {agent} startet.",
+      "refused": "Cowork hat {agent} nicht gestartet."
+    },
+    "signOff": {
+      "open": "Freigabe von {agent} öffnen",
+      "failed": "Die Freigabe von {agent} konnte nicht geöffnet werden.",
+      "signedOff": "{agent} ist bereits freigegeben.",
+      "notCurrent": "{agent} ist nicht der aktuelle Agent dieses Arbeitselements.",
+      "noStep": "{agent} hat keinen Freigabeschritt.",
+      "nextStarting": "Der Agent nach {agent} startet bereits."
+    },
+    "draft": {
+      "title": "Noch kein Agent.",
+      "description": "Starten zeigt zuerst die Auswahl für {agent}.",
+      "descriptionNoKind": "Starten zeigt zuerst die Auswahl für den ersten Agenten.",
+      "starting": "{agent} startet.",
+      "none": "Cowork findet den ersten Start dieses Arbeitselements nicht.",
+      "failed": "Die Auswahl für {agent} konnte nicht geöffnet werden.",
+      "failedNoKind": "Die Auswahl für den ersten Agenten konnte nicht geöffnet werden."
+    },
+    "more": {
+      "label": "Mehr zu diesem Arbeitselement",
+      "tooltip": "Mehr",
+      "combine": "In ein anderes Arbeitselement zusammenführen…"
+    },
+    "account": {
+      "line": "{repo} hat keine GitHub-Verbindung.",
+      "pick": "In den Projekteinstellungen eine auswählen"
     }
   },
   "filters": {
@@ -554,10 +605,6 @@
   },
   "calendar": {
     "previousMonth": "Vorheriger Monat",
-    "nextMonth": "Nächster Monat",
-    "today": "Heute",
-    "tomorrow": "Morgen",
-    "nextWeek": "Nächste Woche",
-    "noDueDate": "Kein Fälligkeitsdatum"
+    "nextMonth": "Nächster Monat"
   }
 }

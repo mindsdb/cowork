@@ -3,9 +3,11 @@
  * of the open asks, the agents' launches, Stops and ends, the comments sent
  * from the work item's pages, its findings and description notes, and its
  * creation (activityEntries in workItemView.ts). The Activity view shows it
- * whole, with its filter chips, draws each comment's passages, notes and
- * reply, and draws the open asks' cards under the newest open ask. The right
- * panel's Activity card shows its newest entries with "See all".
+ * whole, with its filter chips, draws each comment's thread in the Library's
+ * thread card (SendThreadCard), and draws the open asks' cards under the
+ * newest open ask. The right panel's Activity card shows its newest entries
+ * with "See all", a comment as its heading alone. A comment's mark is the
+ * signed-in user's initials in both.
  */
 import type { ReactNode } from 'react';
 import { Check, CirclePlus, Power, SquareTerminal } from 'lucide-react';
@@ -16,25 +18,30 @@ import { Icon } from '../../components/ui/Icon';
 import { agentTitle } from '../agents/agentsLabels';
 import { effortLabel } from '../../code/reasoning';
 import { Chip } from '../parts';
-import { BubbleGlyph, NoteGlyph, PageGlyph, StopGlyph } from '../parts/glyphs';
-import { ThreadReply } from '../library/SendThreads';
+import { NoteGlyph, PageGlyph, StopGlyph } from '../parts/glyphs';
+import { SendThreadCard } from '../library/SendThreads';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { clockTime, dayLabel, duration, type Translate } from './inboxLabels';
 import { harnessModel, type OpenFinding } from './WorkItemAgents';
 import { useNow } from './useNow';
-import { ACTIVITY_FILTERS, byDay, inFilter, plainLine, type ActivityEntry, type ActivityFilter } from './workItemView';
+import {
+  ACTIVITY_FILTERS, byDay, inFilter, plainLine, type ActivityEntry, type ActivityFilter, type CommentPage,
+} from './workItemView';
 
 const HOUR = 60 * 60_000;
 
 /* Each entry's mark: an open ask is the amber dot of a state that waits on
-   you, a finish the green check, the rest an icon in the muted ink: the
-   terminal for a launch, the stop square for a Stop, the power mark for an
-   end without a hand-off, and the speech bubble for a comment. */
-function EntryMark({ type }: { type: ActivityEntry['type'] }) {
+   you, a comment the user's avatar, a finish the green check, the rest an
+   icon in the muted ink: the terminal for a launch, the stop square for a
+   Stop and the power mark for an end without a hand-off. The avatar is the
+   user's initials on a disc that fills the mark's ring, as the approved
+   Activity board draws it. It is hidden from screen readers, as Cowork's
+   own avatar is (UserMenu), since the heading's "You" names the writer. */
+function EntryMark({ type, userInitials }: { type: ActivityEntry['type']; userInitials: string }) {
   if (type === 'ask') return <span className="factory-wi-event__dot" />;
+  if (type === 'comment') return <span className="factory-wi-event__avatar" aria-hidden="true">{userInitials}</span>;
   const icon = {
-    launch: SquareTerminal, finish: Check, stop: StopGlyph, end: Power, comment: BubbleGlyph, finding: PageGlyph,
-    description: NoteGlyph, created: CirclePlus,
+    launch: SquareTerminal, finish: Check, stop: StopGlyph, end: Power, finding: PageGlyph, description: NoteGlyph, created: CirclePlus,
   }[type];
   return <Icon of={icon} size={12} className={type === 'finish' ? 'factory-wi-event__done' : undefined} />;
 }
@@ -54,11 +61,13 @@ const ASK_WORDS: Readonly<Partial<Record<FactoryAsk['kind'], string>>> = {
   session_close: 'workItemPage.activity.ask.sessionClose',
 };
 
-/* "2 min ago" within the hour, the clock time later today, else the day. */
-export function entryTime(t: Translate, at: string, now: number, locale: string): string {
+/* "2 min ago" within the hour, the clock time later today, else the day.
+   Under a day's heading (`underDay`), an earlier day's entry shows its
+   clock time too, since the heading already names the day. */
+export function entryTime(t: Translate, at: string, now: number, locale: string, underDay = false): string {
   const today = new Date(at).toDateString() === new Date(now).toDateString();
   if (today && now - Date.parse(at) < HOUR) return t('workItemPage.activity.ago', { time: duration(t, at, now) });
-  return today ? clockTime(at, locale) : dayLabel(at, now, locale);
+  return today || underDay ? clockTime(at, locale) : dayLabel(at, now, locale);
 }
 
 export function agentName(t: Translate, agent: { name: string; flow_agent: string } | undefined, fallback: string | null | undefined): string {
@@ -82,18 +91,29 @@ function withNames(text: string, agent: string, title?: string): ReactNode {
   return <>{parts}</>;
 }
 
+/* A comment's heading, by the page it was made on: "You commented on
+   {title}", "You commented on the description", or, for a page the work
+   item no longer lists, "You commented on a page". */
+const COMMENT_WORDS: Readonly<Record<CommentPage['on'], string>> = {
+  page: 'workItemPage.activity.commented',
+  description: 'workItemPage.activity.commentedOnDescription',
+  other: 'workItemPage.activity.commentedOnPage',
+};
+
 /* The entry's words, with its agent and its page title in the strong ink. */
 function entryText(t: Translate, entry: ActivityEntry): ReactNode {
-  const say = (key: string, agent: string, title?: string, vars?: Record<string, unknown>) =>
-    withNames(t(key, { ...vars, agent: AGENT_SLOT, title: TITLE_SLOT }), agent, title);
+  const say = (key: string, agent: string, title?: string) => withNames(t(key, { agent: AGENT_SLOT, title: TITLE_SLOT }), agent, title);
   switch (entry.type) {
     case 'ask': return say(ASK_WORDS[entry.ask.kind] ?? 'workItemPage.activity.ask.other', agentName(t, entry.agent, entry.ask.agent_name));
     case 'launch': return say('workItemPage.activity.started', agentTitle(t, entry.agent));
     case 'finish': return say('workItemPage.activity.finished', agentName(t, entry.agent, null));
-    case 'stop': return say('workItemPage.activity.stopped', agentName(t, entry.agent, null));
+    case 'stop':
+      /* "You stopped {agent}" names the agent mid-sentence, so an agent the
+         work item no longer lists takes the sentence that names none. */
+      if (entry.byYou && !entry.agent) return t('workItemPage.activity.youStoppedAnAgent');
+      return say(entry.byYou ? 'workItemPage.activity.youStopped' : 'workItemPage.activity.stopped', agentName(t, entry.agent, null));
     case 'end': return say('workItemPage.activity.endedWithoutHandoff', agentName(t, entry.agent, null));
-    case 'comment': return say('workItemPage.activity.comment', agentName(t, entry.agent, entry.send.agent_name), undefined,
-      { count: entry.send.note_count });
+    case 'comment': return say(COMMENT_WORDS[entry.page.on], '', entry.page.on === 'page' ? entry.page.title : undefined);
     case 'finding': return say('workItemPage.activity.wrote', agentName(t, entry.agent, entry.page.writer_name), entry.page.title);
     case 'description':
       return say('workItemPage.activity.description', agentName(t, entry.agent, entry.version.actor_name ?? entry.version.actor.name));
@@ -114,23 +134,11 @@ function hasThread(send: TraySendRow): boolean {
   return send.sent_notes.length > 0 || sentMessage(send) !== null || Boolean(send.reply);
 }
 
-/* A comment's passages, each with the user's note, or the message it typed
-   when some of its notes left the tray, then the reply of the agent, whom
-   `writer` names. */
+/* A comment's thread in the Library's thread card: its passages, each over
+   the user's note, or the message it typed when some of its notes left the
+   tray, then the reply under the agent's title, which `writer` gives. */
 function CommentThread({ send, writer }: { send: TraySendRow; writer: string }) {
-  const message = sentMessage(send);
-  return <>
-    {message !== null
-      ? <div className="factory-wi-comment"><ThreadReply text={message} /></div>
-      : send.sent_notes.map(note => <div key={note.note_id} className="factory-wi-comment">
-        <blockquote>{note.anchor.end_quote === null ? note.anchor.quote : `${note.anchor.quote}…${note.anchor.end_quote}`}</blockquote>
-        {note.note && <p>{note.note}</p>}
-      </div>)}
-    {send.reply && <div className="factory-wi-comment__reply">
-      <strong>{writer}</strong>
-      <ThreadReply text={send.reply} />
-    </div>}
-  </>;
+  return <SendThreadCard sendId={send.send_id} passages={send.sent_notes} message={sentMessage(send)} writer={writer} reply={send.reply} />;
 }
 
 export interface ActivityListProps {
@@ -141,9 +149,12 @@ export interface ActivityListProps {
   asks?: ReactNode;
   /* Draws the day headings and the launches' chips: the Activity view. */
   full?: boolean;
+  /* The signed-in user's initials, a comment's mark (accountInitials), or
+     empty while the account loads. */
+  userInitials: string;
 }
 
-export function ActivityList({ entries, models, onOpenFinding, asks, full = false }: ActivityListProps) {
+export function ActivityList({ entries, models, onOpenFinding, asks, full = false, userInitials }: ActivityListProps) {
   const { t, i18n } = useTranslation('factoryInbox');
   const { t: agentsT } = useTranslation('factoryAgents');
   const now = useNow();
@@ -154,12 +165,12 @@ export function ActivityList({ entries, models, onOpenFinding, asks, full = fals
       ? launchPicks(harnessModel(agentsT, entry.launched, models), entry.launched.pick?.effort, entry.launched.harness === 'anton') : null;
     const thread = full && entry.type === 'comment' && hasThread(entry.send);
     const text = entryText(t, entry);
-    const time = entryTime(t, entry.at, now, locale);
+    const time = entryTime(t, entry.at, now, locale, full);
     /* The card reads the time on the line, after the words; the view puts
        it at the line's end. */
     const words = full ? text : <>{text} <span className="factory-wi-event__ago">· {time}</span></>;
     return <li key={entry.key} className="factory-wi-event" data-type={entry.type}>
-      <span className="factory-wi-event__icon"><EntryMark type={entry.type} /></span>
+      <span className="factory-wi-event__icon"><EntryMark type={entry.type} userInitials={userInitials} /></span>
       {entry.type === 'finding'
         ? <button type="button" className="factory-wi-event__text factory-wi-event__open"
           onClick={event => onOpenFinding(entry.page, event.metaKey || event.ctrlKey)}>{words}</button>
@@ -167,7 +178,7 @@ export function ActivityList({ entries, models, onOpenFinding, asks, full = fals
       {full && <span className="factory-wi-event__time">{time}</span>}
       {((entry.type === 'description' && entry.added) || thread || (full && entry === firstAsk && asks)) && <div className="factory-wi-event__more">
         {entry.type === 'description' && entry.added && <q className="factory-wi-event__quote">{plainLine(entry.added)}</q>}
-        {thread && entry.type === 'comment' && <CommentThread send={entry.send} writer={agentName(t, entry.agent, entry.send.agent_name)} />}
+        {thread && entry.type === 'comment' && <CommentThread send={entry.send} writer={agentName(t, entry.agent, null)} />}
         {full && entry === firstAsk && asks}
       </div>}
     </li>;

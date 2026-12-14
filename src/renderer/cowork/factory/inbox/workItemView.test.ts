@@ -150,7 +150,7 @@ describe('the Activity timeline', () => {
     const entries = activityEntries(entryOf(), [page('c', 'build', 5)], [{ version: version(2, { kind: 'session', id: 'build' }, 12), blocks: [] }],
       undefined, { events: [launching(1, 'gone', 70, 'Review'), stopped(2, 'gone', 60), ended(3, 'gone', 59)], sends: [send('s1', 'build', 4)] });
     const kinds = (filter: Parameters<typeof inFilter>[1]) => entries.filter(row => inFilter(row, filter)).map(row => row.type);
-    expect(ACTIVITY_FILTERS).toEqual(['all', 'asks', 'agents', 'findings', 'comments', 'description']);
+    expect(ACTIVITY_FILTERS).toEqual(['all', 'asks', 'agents', 'findings', 'description', 'comments']);
     expect(kinds('asks')).toEqual(['ask']);
     expect(kinds('agents')).toEqual(['launch', 'finish', 'launch', 'finish', 'stop', 'launch', 'launch']);
     expect(kinds('findings')).toEqual(['finding']);
@@ -244,6 +244,25 @@ describe('the Activity timeline', () => {
     ]);
   });
 
+  it("marks a Stop as the user's when its stopped event came from the window, and not when the sidecar carried it out", () => {
+    const events = [launching(1, 'build', 30, 'Build'), stopped(2, 'build', 25, 'window'), launching(3, 'build', 20, 'Build'),
+      stopped(4, 'build', 15, 'sidecar')];
+    const entries = activityEntries(entryOf([], []), [], [], undefined, { events, sends: [] });
+    expect(entries.flatMap(row => (row.type === 'stop' ? [[row.key, row.byYou]] : []))).toEqual([['stop:4', false], ['stop:2', true]]);
+  });
+
+  it('names the page each comment was made on: a page the work item lists by its title, the description, or neither', () => {
+    const findings = workItemFindings(entryOf(), [page('c', 'build', 5), page('t', 'build', 3, { trashed_at: minutesAgo(1) }),
+      page('note', null, 2, { kind: 'note', title: 'Add retry to the sync job' })]);
+    const sends = [{ ...send('s1', 'build', 4), page_id: 'c' }, send('s2', 'build', 5), { ...send('s3', 'build', 6), page_id: 't' },
+      { ...send('s4', 'build', 7), page_id: 'elsewhere' }];
+    const entries = activityEntries(entryOf(), findings, [], undefined, { events: [], sends });
+    expect(entries.flatMap(row => (row.type === 'comment' ? [[row.key, row.page]] : []))).toEqual([
+      ['comment:s1', { on: 'page', title: 'Page c' }], ['comment:s2', { on: 'description' }],
+      ['comment:s3', { on: 'other' }], ['comment:s4', { on: 'other' }],
+    ]);
+  });
+
   it('names the agent that captured the work item, and no one when the user created it', () => {
     const captured = { ...entryOf().item, origin: { page_id: null, session_id: 'start', url: null, line: null } };
     const creator = creatorAgent(captured, [startWork, build]);
@@ -303,8 +322,11 @@ function launching(seq: number, sessionId: string, minutes: number, name: string
   harness = 'claude_code'): WorkItemEvent {
   return event(seq, 'session.launching', sessionId, minutes, { name, flow_agent: name.toLowerCase(), mode: 'manual', ...pick }, harness);
 }
-function stopped(seq: number, sessionId: string, minutes: number): WorkItemEvent {
-  return event(seq, 'stopped', sessionId, minutes, { attempt_id: 'a' + seq, how: 'now', wrote_note: false });
+/* A `stopped` event as cowork-server's stop_commands and session_stops write
+   it: from the window when the Stop took at the window's request, from the
+   sidecar when the sidecar carried out a Stop it had held. */
+function stopped(seq: number, sessionId: string, minutes: number, source: 'window' | 'sidecar' = 'window'): WorkItemEvent {
+  return { ...event(seq, 'stopped', sessionId, minutes, { attempt_id: 'a' + seq, how: 'now', wrote_note: false }), source };
 }
 function ended(seq: number, sessionId: string, minutes: number, reason = 'prompt_input_exit'): WorkItemEvent {
   return event(seq, 'session.ended', sessionId, minutes, { reason });

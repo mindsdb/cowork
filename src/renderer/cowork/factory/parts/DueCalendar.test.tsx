@@ -1,5 +1,6 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { createRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../../../lib/i18n';
 import { DueCalendar } from './DueCalendar';
@@ -7,11 +8,15 @@ import { DueCalendar } from './DueCalendar';
 /* Friday 4 December 2026, at noon on the tests' UTC clock. */
 const NOW = Date.parse('2026-12-04T12:00:00Z');
 
-function calendar(value: string | null = '2026-12-16', focusOnMount = true) {
+/* Renders the calendar and, as the Due row's popover does when it opens,
+   focuses the day its dayRef holds. */
+function calendar(value: string | null = '2026-12-16', focus = true) {
   const onPick = vi.fn();
   const onCancel = vi.fn();
-  render(<DueCalendar value={value} now={NOW} onPick={onPick} onCancel={onCancel} focusOnMount={focusOnMount} />);
-  return { onPick, onCancel, grid: screen.getByRole('grid') };
+  const dayRef = createRef<HTMLButtonElement>();
+  render(<DueCalendar value={value} now={NOW} onPick={onPick} onCancel={onCancel} dayRef={dayRef} />);
+  if (focus) act(() => dayRef.current?.focus());
+  return { onPick, onCancel, dayRef, grid: screen.getByRole('grid') };
 }
 
 const day = (name: string) => screen.getByRole('button', { name });
@@ -33,7 +38,13 @@ describe('DueCalendar', () => {
     expect(grid).toHaveAccessibleName('December 2026');
     expect(within(grid).getAllByRole('columnheader').map(header => header.getAttribute('aria-label')))
       .toEqual(['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']);
-    expect(within(grid).getAllByRole('button')).toHaveLength(31);
+    expect(within(grid).getAllByRole('row')).toHaveLength(6);
+    const days = within(grid).getAllByRole('button');
+    expect(days).toHaveLength(35);
+    expect(days.filter(button => button.classList.contains('factory-calendar__day--outside')).map(button => button.textContent))
+      .toEqual(['29', '30', '1', '2']);
+    expect(days[0]).toHaveAccessibleName('Sunday, November 29, 2026');
+    expect(days[34]).toHaveAccessibleName('Saturday, January 2, 2027');
     expect(within(grid).getAllByRole('gridcell').filter(cell => cell.getAttribute('aria-selected') === 'true'))
       .toEqual([day('Wednesday, December 16, 2026').closest('[role="gridcell"]')]);
     expect(within(grid).getAllByRole('button').filter(button => button.getAttribute('aria-current') === 'date'))
@@ -77,9 +88,14 @@ describe('DueCalendar', () => {
     expect(within(grid).getAllByRole('gridcell').some(cell => cell.getAttribute('aria-selected') === 'true')).toBe(false);
   });
 
-  it('leaves focus alone unless asked to take it', () => {
-    calendar('2026-12-16', false);
+  it('takes no focus of its own, and holds the day the keys move from in dayRef', async () => {
+    const user = userEvent.setup();
+    const { dayRef } = calendar('2026-12-16', false);
     expect(document.body).toHaveFocus();
+    expect(dayRef.current).toBe(day('Wednesday, December 16, 2026'));
+    act(() => dayRef.current?.focus());
+    await user.keyboard('{ArrowRight}');
+    expect(dayRef.current).toBe(day('Thursday, December 17, 2026'));
   });
 
   it('moves a day, a week, to the week ends and a month with the keys, showing the month it lands in', async () => {
@@ -118,6 +134,21 @@ describe('DueCalendar', () => {
     expect(onCancel).toHaveBeenCalledOnce();
   });
 
+  it("picks a day of the month beside this one on a press or with Enter, and keeps showing this month as the press lands", async () => {
+    const user = userEvent.setup();
+    const { grid, onPick } = calendar();
+    await user.click(day('Saturday, January 2, 2027'));
+    expect(onPick).toHaveBeenLastCalledWith('2027-01-02');
+    expect(grid).toHaveAccessibleName('December 2026');
+    expect(day('Wednesday, December 16, 2026')).toHaveAttribute('tabindex', '0');
+    await user.keyboard('{Enter}');
+    expect(onPick).toHaveBeenLastCalledWith('2027-01-02');
+    await user.keyboard('{ArrowRight}');
+    expect(grid).toHaveAccessibleName('January 2027');
+    expect(day('Sunday, January 3, 2027')).toHaveFocus();
+    expect(onPick).toHaveBeenCalledTimes(2);
+  });
+
   it('moves the shown month with Previous and Next month, leaving focus on the button', async () => {
     const user = userEvent.setup();
     const { grid, onPick } = calendar();
@@ -130,10 +161,31 @@ describe('DueCalendar', () => {
     expect(onPick).not.toHaveBeenCalled();
   });
 
-  it('picks today, tomorrow, seven days ahead for Next week, and no due date', async () => {
-    const user = userEvent.setup();
-    const { onPick } = calendar();
-    for (const name of ['Today', 'Tomorrow', 'Next week', 'No due date']) await user.click(screen.getByRole('button', { name }));
-    expect(onPick.mock.calls).toEqual([['2026-12-04'], ['2026-12-05'], ['2026-12-11'], [null]]);
+  it('picks today, tomorrow, seven days ahead for In a week, and no due date', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+    try {
+      const user = userEvent.setup();
+      const { onPick } = calendar();
+      for (const name of ['Today', 'Tomorrow', 'In a week', 'No due date']) await user.click(screen.getByRole('button', { name }));
+      expect(onPick.mock.calls).toEqual([['2026-12-04'], ['2026-12-05'], ['2026-12-11'], [null]]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  /* The page's clock ticks every 30 seconds, so `now` can still name
+     yesterday just after midnight or a wake from sleep. */
+  it("counts a shortcut from the click's time, not from a `now` that names yesterday", async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.parse('2026-12-05T00:00:30Z'));
+    try {
+      const user = userEvent.setup();
+      const { onPick } = calendar();
+      for (const name of ['Today', 'Tomorrow', 'In a week']) await user.click(screen.getByRole('button', { name }));
+      expect(onPick.mock.calls).toEqual([['2026-12-05'], ['2026-12-06'], ['2026-12-12']]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

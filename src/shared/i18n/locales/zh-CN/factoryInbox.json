@@ -170,7 +170,9 @@
     "stale": "正在重新连接… 当前显示上次加载的收件箱",
     "staleAsOf": "正在重新连接… 当前显示截至 {time} 的收件箱",
     "listStale": "正在重新连接… 当前显示上次加载的列表。回答将等到 Cowork 重新连接。",
-    "listStaleAsOf": "正在重新连接… 当前显示截至 {time} 的列表。回答将等到 Cowork 重新连接。"
+    "listStaleAsOf": "正在重新连接… 当前显示截至 {time} 的列表。回答将等到 Cowork 重新连接。",
+    "pageStale": "正在重新连接… 回答将等到 Cowork 重新连接。",
+    "pageStaleAsOf": "正在重新连接… 截至 {time}。回答将等到 Cowork 重新连接。"
   },
   "envNotice": {
     "title": "Cowork 忽略了 .env 中的一行",
@@ -501,10 +503,14 @@
       "started": "{agent} 已开始",
       "finished": "{agent} 已完成",
       "stopped": "{agent} 已停止",
+      "youStopped": "你停止了 {agent}",
+      "youStoppedAnAgent": "你停止了某个智能体",
       "endedWithoutHandoff": "{agent} 已结束，未进行交接",
       "wrote": "{agent} 写了 {title}",
       "description": "{agent} 为描述添加了备注",
-      "comment": "你向 {agent} 发送了 {count, plural, other {# 条笔记}}",
+      "commented": "你评论了 {title}",
+      "commentedOnDescription": "你评论了描述",
+      "commentedOnPage": "你评论了一个页面",
       "created": "你创建了此工作项",
       "createdBy": "{agent} 创建了此工作项",
       "ask": {
@@ -520,6 +526,51 @@
     },
     "description": {
       "addedBy": "{agent}，{time}："
+    },
+    "controls": {
+      "notOpen": "此工作项不在进行中。",
+      "gone": "此工作项已不存在。"
+    },
+    "start": {
+      "label": "下一个智能体",
+      "lineSignedOffPr": "{agent} 已创建 PR #{number}，你已签核。准备好后启动 {next}。",
+      "lineSignedOff": "{agent} 已签核。准备好后启动 {next}。",
+      "linePr": "{agent} 已创建 PR #{number}。准备好后启动 {next}。",
+      "line": "准备好后启动 {next}。",
+      "button": "启动{agent}",
+      "failed": "无法启动 {agent}。",
+      "notNext": "{agent} 不是此工作项的下一个智能体。",
+      "redoUnavailable": "{agent} 无法再次运行：其上次会话的记录已被删除。",
+      "goPending": "{agent} 已在启动中。",
+      "running": "{agent} 仍在运行。",
+      "signOffRequired": "请先签核 {first} 的草稿，再启动 {agent}。",
+      "refused": "Cowork 未启动 {agent}。"
+    },
+    "signOff": {
+      "open": "打开 {agent} 的签核",
+      "failed": "无法打开 {agent} 的签核。",
+      "signedOff": "{agent} 已签核。",
+      "notCurrent": "{agent} 不是此工作项的当前智能体。",
+      "noStep": "{agent} 没有签核步骤。",
+      "nextStarting": "{agent} 之后的智能体已在启动中。"
+    },
+    "draft": {
+      "title": "还没有智能体。",
+      "description": "点击开始后，会先显示 {agent} 的选择。",
+      "descriptionNoKind": "点击开始后，会先显示第一个智能体的选择。",
+      "starting": "{agent} 正在启动。",
+      "none": "Cowork 找不到此工作项的首次启动。",
+      "failed": "无法打开 {agent} 的选择。",
+      "failedNoKind": "无法打开第一个智能体的选择。"
+    },
+    "more": {
+      "label": "此工作项的更多操作",
+      "tooltip": "更多",
+      "combine": "合并到另一个工作项…"
+    },
+    "account": {
+      "line": "{repo} 没有 GitHub 连接。",
+      "pick": "在项目设置中选择一个"
     }
   },
   "filters": {
@@ -554,10 +605,6 @@
   },
   "calendar": {
     "previousMonth": "上个月",
-    "nextMonth": "下个月",
-    "today": "今天",
-    "tomorrow": "明天",
-    "nextWeek": "下周",
-    "noDueDate": "无截止日期"
+    "nextMonth": "下个月"
   }
 }

@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { focusAsk } from '../asks/focusAsk';
+import { focusAsk, focusAskOnceMounted } from '../asks/focusAsk';
 import { isAgentQuestion, isPageQuestion, isWorkItemCard, type FactoryAsk } from '../asks/types';
 import { canMoveWorkItem, compareAsks } from '../inbox/inboxModel';
 import type { FactoryInbox, InboxLoad } from '../inbox/useFactoryInbox';
 import type { WorkItem } from '../workItems';
-import { acceptsFactoryShortcut, dialogOwnsFactoryKeys, isFactoryField } from './factoryKeys';
+import { acceptsFactoryShortcut } from './factoryKeys';
 import { FactoryKeysSheet } from './FactoryKeysSheet';
 import { useWorkItemActions, type WorkItemActions } from './workItemActions';
 
@@ -51,32 +51,11 @@ export function FactoryKeysHost({ inbox, pageVisible = false, navigationKey, onO
       return;
     }
     request.visit = visit;
-    const observer = new MutationObserver(tryFocus);
-    function cleanUp() {
-      observer.disconnect();
-      document.removeEventListener('keydown', cancel, true);
-      document.removeEventListener('pointerdown', cancel, true);
-      document.removeEventListener('focusin', cancel, true);
-    }
-    function cancel() {
+    /* A card may appear after its work item first renders, and the user may
+       leave for a different control before the card stream answers. */
+    return focusAskOnceMounted(() => pending.current === request && focusAsk(view, ask, epoch, true), () => {
       if (pending.current === request) pending.current = null;
-      cleanUp();
-    }
-    function tryFocus() {
-      if (pending.current !== request || !view) return;
-      if (dialogOwnsFactoryKeys(document.activeElement) || isFactoryField(document.activeElement)) { cancel(); return; }
-      if (focusAsk(view, ask, epoch, true)) cancel();
-    }
-    tryFocus();
-    if (!pending.current) return;
-    /* A card may appear after its work item first renders. */
-    observer.observe(document.body, { childList: true, subtree: true, attributes: true,
-      attributeFilter: ['data-factory-ask', 'data-factory-opening', 'data-factory-epoch', 'data-factory-ask-state'] });
-    // The user may leave for a different control before the card stream answers.
-    document.addEventListener('keydown', cancel, true);
-    document.addEventListener('pointerdown', cancel, true);
-    document.addEventListener('focusin', cancel, true);
-    return cleanUp;
+    });
   }, [inbox, pageVisible, visit]);
 
   useEffect(() => {

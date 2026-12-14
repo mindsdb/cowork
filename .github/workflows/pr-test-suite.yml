@@ -68,7 +68,7 @@ jobs:
         run: |
           git log -1 --format='Cowork %H'
           git -C "$FACTORY_SIDECAR_CHECKOUT" log -1 --format='cowork-server %H'
-          npm test -- src/shared/factory-contract.test.ts --reporter=default --reporter=junit --outputFile.junit=factory-contract.xml
+          npm test -- src/shared/factory-contract.test.ts src/shared/factory-resume.test.ts --reporter=default --reporter=junit --outputFile.junit=factory-contract.xml
           python3 scripts/check-native-results.py factory-contract.xml --all 1
 
   evidence:

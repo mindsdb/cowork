@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   addDays, addMonths, endOfWeek, isCalendarDay, keyMove, monthWeeks, regionalLocale, shortcutDay, startOfWeek, weekdays, weekStart,
+  type MonthCell,
 } from './calendarDays';
 
 afterEach(() => vi.unstubAllEnvs());
@@ -59,22 +60,31 @@ describe('regionalLocale', () => {
 });
 
 describe('the month grid', () => {
-  it('lays December 2026 out from Sunday or from Monday, with blanks outside the month', () => {
+  it("lays December 2026 out from Sunday or from Monday, filling the first and last week from the months beside it", () => {
+    const days = (week: MonthCell[]) => week.map(cell => cell.day);
+    const inMonth = (week: MonthCell[]) => week.map(cell => cell.inMonth);
     const fromSunday = monthWeeks('2026-12-16', 0);
     expect(fromSunday).toHaveLength(5);
-    expect(fromSunday[0]).toEqual([null, null, '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05']);
-    expect(fromSunday[4]).toEqual(['2026-12-27', '2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', null, null]);
+    expect(days(fromSunday[0])).toEqual(['2026-11-29', '2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05']);
+    expect(inMonth(fromSunday[0])).toEqual([false, false, true, true, true, true, true]);
+    expect(days(fromSunday[4])).toEqual(['2026-12-27', '2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02']);
+    expect(inMonth(fromSunday[4])).toEqual([true, true, true, true, true, false, false]);
     const fromMonday = monthWeeks('2026-12-16', 1);
-    expect(fromMonday[0]).toEqual([null, '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06']);
-    expect(fromMonday[4]).toEqual(['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', null, null, null]);
-    expect(fromMonday.flat().filter(Boolean)).toHaveLength(31);
+    expect(days(fromMonday[0])).toEqual(['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06']);
+    expect(days(fromMonday[4])).toEqual(['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03']);
+    expect(fromMonday.flat().filter(cell => cell.inMonth)).toHaveLength(31);
+    expect(fromMonday.flat().map(cell => cell.day)).toEqual(Array.from({ length: 35 }, (_, index) => addDays('2026-11-30', index)));
   });
 
-  it('fits a February that starts on the first day in four weeks', () => {
-    const weeks = monthWeeks('2026-02-10', 0);
-    expect(weeks).toHaveLength(4);
-    expect(weeks.flat()).not.toContain(null);
-    expect(weeks[0][0]).toBe('2026-02-01');
+  it('fits a February that starts on the first day in four weeks, and a 31-day month that starts late in six', () => {
+    const february = monthWeeks('2026-02-10', 0);
+    expect(february).toHaveLength(4);
+    expect(february.flat().every(cell => cell.inMonth)).toBe(true);
+    expect(february[0][0].day).toBe('2026-02-01');
+    /* 1 August 2026 is a Saturday. */
+    const august = monthWeeks('2026-08-20', 0);
+    expect(august).toHaveLength(6);
+    expect(august[5].map(cell => cell.day)).toEqual(['2026-08-30', '2026-08-31', '2026-09-01', '2026-09-02', '2026-09-03', '2026-09-04', '2026-09-05']);
   });
 
   it('names the weekday headings from the first day', () => {
@@ -103,7 +113,9 @@ describe('moving between days', () => {
     expect(addDays('2026-04-04', 1)).toBe('2026-04-05');
     expect(addDays('2026-09-05', 1)).toBe('2026-09-06');
     expect(addDays('2026-09-07', -1)).toBe('2026-09-06');
-    expect(monthWeeks('2026-09-01', 1).flat().filter(Boolean)).toHaveLength(30);
+    const september = monthWeeks('2026-09-01', 1).flat();
+    expect(september.filter(cell => cell.inMonth)).toHaveLength(30);
+    expect(new Set(september.map(cell => cell.day)).size).toBe(september.length);
   });
 
   it("finds the week's first and last day from the locale's first day", () => {
@@ -123,9 +135,9 @@ describe('moving between days', () => {
 });
 
 describe('due days', () => {
-  it('names Today, Tomorrow and seven days ahead for Next week, on the local clock', () => {
+  it('names Today, Tomorrow and seven days ahead for In a week, on the local clock', () => {
     const now = new Date(2026, 11, 31, 22).getTime();
-    expect(['today', 'tomorrow', 'nextWeek'].map(shortcut => shortcutDay(shortcut as 'today', now)))
+    expect((['today', 'tomorrow', 'inAWeek'] as const).map(shortcut => shortcutDay(shortcut, now)))
       .toEqual(['2026-12-31', '2027-01-01', '2027-01-07']);
     vi.stubEnv('TZ', 'America/Los_Angeles');
     /* 06:00 UTC on 5 December is still 4 December in Los Angeles. */

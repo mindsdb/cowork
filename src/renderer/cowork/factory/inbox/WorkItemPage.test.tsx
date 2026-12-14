@@ -12,11 +12,15 @@ import { useDescriptionChanges, useWorkItemPages } from './useWorkItemReads';
 import { useWorkItemHistory } from './useWorkItemHistory';
 import { WorkItemPage } from './WorkItemPage';
 
-vi.mock('../../api', () => ({ authFetch: vi.fn(), submitAnswer: vi.fn(), BASE: 'http://localhost/api/v1' }));
+/* The account line's read (useAccountLine) waits: WorkItemControls.test.tsx covers the line. */
+vi.mock('../../api', () => ({ authFetch: vi.fn(), submitAnswer: vi.fn(), fetchFactoryProjectConnections: vi.fn(() => new Promise(() => {})),
+  BASE: 'http://localhost/api/v1' }));
 import { authFetch } from '../../api';
 vi.mock('../../lib/clipboard', () => ({ copyText: vi.fn() }));
 vi.mock('./useWorkItemReads', () => ({ useWorkItemPages: vi.fn(), useDescriptionChanges: vi.fn() }));
 vi.mock('./useWorkItemHistory', () => ({ useWorkItemHistory: vi.fn() }));
+/* The signed-in account, whose initials mark a comment. */
+vi.mock('../../hooks/useAccountUser', () => ({ useAccountUser: () => ({ name: 'Ada Mills', email: 'ada@example.test' }) }));
 vi.mock('../library/LibraryPage', async importOriginal => ({
   ...await importOriginal<typeof import('../library/LibraryPage')>(), WorkItemDescription: vi.fn(() => <></>),
 }));
@@ -204,7 +208,7 @@ describe("the work item page in Linear's layout", () => {
     expect(properties).toHaveAttribute('aria-expanded', 'false');
     act(() => keys.due?.(ID));
     expect(properties).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByLabelText('Due')).toBeVisible();
+    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Due date' })).toBeVisible());
   });
 
   it('keeps an answer typed in an ask while the user looks at Activity', async () => {
@@ -266,7 +270,7 @@ describe("the work item page in Linear's layout", () => {
     expect(texts()[0]).toBe('Build asks you to approve its plan');
     expect(texts().at(-1)).toBe('You created the work item');
     expect(Array.from(within(view).getByRole('group', { name: 'Show' }).querySelectorAll('button'), chip => chip.textContent))
-      .toEqual(['All', 'Asks', 'Agents', 'Findings', 'Comments', 'Description']);
+      .toEqual(['All', 'Asks', 'Agents', 'Findings', 'Description', 'Comments']);
     await user.click(within(view).getByRole('button', { name: 'Findings' }));
     expect(within(view).getByRole('button', { name: 'Findings' })).toHaveAttribute('aria-pressed', 'true');
     expect(texts()).toEqual(['Build wrote Where the sync job retries']);
@@ -286,27 +290,32 @@ describe("the work item page in Linear's layout", () => {
     };
     vi.mocked(useWorkItemHistory).mockReturnValue({ events: [
       at(1, 30, 'session.launching', 'review', { name: 'Review', flow_agent: 'review', model: 'gpt-5.5', effort: 'high', mode: 'manual' }),
-      at(2, 25, 'stopped', 'review', { how: 'now' }),
+      { ...at(2, 25, 'stopped', 'review', { how: 'now' }), source: 'window' },
       at(3, 24, 'session.ended', 'review', { reason: 'other' }),
       at(4, 24, 'ask.opened', 'review', { handoff: { kind: 'ended', session_id: 'review' } }),
     ], sends: [sent], failed: false, retry: vi.fn() });
     page();
+    /* The panel's Activity card marks the comment with the same initials. */
+    expect(screen.getByRole('complementary').querySelector('[data-type="comment"] .factory-wi-event__avatar')?.textContent).toBe('AM');
     await user.click(screen.getByRole('tab', { name: 'Activity' }));
     const view = screen.getByRole('tabpanel');
+    /* Each row's mark: its glyph's class, or a comment's avatar's initials. */
     const rows = () => Array.from(view.querySelectorAll('.factory-wi-event'), row => [row.getAttribute('data-type'),
-      row.querySelector('.factory-wi-event__text')?.textContent, row.querySelector('.factory-wi-event__icon svg')?.getAttribute('class')]);
+      row.querySelector('.factory-wi-event__text')?.textContent, row.querySelector('.factory-wi-event__icon svg')?.getAttribute('class')
+        ?? row.querySelector('.factory-wi-event__icon .factory-wi-event__avatar')?.textContent]);
     expect(rows().filter(([type]) => ['stop', 'end', 'comment'].includes(type!) || type === 'launch')).toEqual([
-      ['comment', 'You sent Build 2 notes', expect.stringContaining('factory-bubble')],
+      ['comment', 'You commented on Where the sync job retries', 'AM'],
       ['launch', 'Answer startedAnton · Opus 5.5', expect.stringContaining('square-terminal')],
       ['end', 'Review ended without a hand-off', expect.stringContaining('power')],
-      ['stop', 'Review stopped', expect.stringContaining('factory-stop')],
+      ['stop', 'You stopped Review', expect.stringContaining('factory-stop')],
       ['launch', 'Review startedCodex · GPT-5.5 · High', expect.stringContaining('square-terminal')],
       ['launch', 'Build startedClaude Code · Opus 5.5 · Xhigh', expect.stringContaining('square-terminal')],
       ['launch', 'Start work startedClaude Code · Opus 5.5 · High', expect.stringContaining('square-terminal')],
     ]);
     await user.click(within(view).getByRole('button', { name: 'Comments' }));
-    expect(rows().map(([type, text]) => [type, text])).toEqual([['comment', 'You sent Build 2 notes']]);
+    expect(rows().map(([type, text]) => [type, text])).toEqual([['comment', 'You commented on Where the sync job retries']]);
     const comment = view.querySelector('.factory-wi-event') as HTMLElement;
+    expect(comment.querySelector('.factory-wi-event__more > .library-send-thread')).not.toBeNull();
     expect(Array.from(comment.querySelectorAll('blockquote'), quote => quote.textContent)).toEqual(['retries twice', 'the wait…doubles']);
     expect(within(comment).getByText('Should this be three?')).toBeVisible();
     expect(within(comment).getByText('three').tagName).toBe('STRONG');
@@ -333,7 +342,8 @@ describe("the work item page in Linear's layout", () => {
     const view = screen.getByRole('tabpanel');
     await user.click(within(view).getByRole('button', { name: 'Comments' }));
     const rows = Array.from(view.querySelectorAll('.factory-wi-event'), row => row as HTMLElement);
-    expect(rows.map(row => row.querySelector('.factory-wi-event__text')?.textContent)).toEqual(['You sent Build 2 notes', 'You sent Build 1 note']);
+    expect(rows.map(row => row.querySelector('.factory-wi-event__text')?.textContent))
+      .toEqual(['You commented on Where the sync job retries', 'You commented on Where the sync job retries']);
     expect(rows[0].querySelector('blockquote')).toBeNull();
     expect(within(rows[0]).getByText(/Passage 2 at f1\.md:9/)).toBeVisible();
     expect(within(rows[0]).getByText('each').tagName).toBe('STRONG');

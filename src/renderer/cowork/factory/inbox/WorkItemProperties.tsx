@@ -3,17 +3,21 @@
  * item with the same write the selection bar's Priority menu and due form
  * use, then Kind, Mode, Branch, PR, Ticket and Created as text. The Priority
  * menu takes a level's digit while it is open: 1 to 4 for Urgent to Low, 0
- * for No priority. P and D open the two editors from the keyboard: the page
- * takes the keys, shows the card, and asks for the editor (`request`).
+ * for No priority. Due opens the month calendar (DueCalendar) in a popover
+ * under its row, and each pick saves at once. P and D open the two editors
+ * from the keyboard: the page takes the keys, shows the card, and asks for
+ * the editor (`request`).
  */
 import { useEffect, useRef, useState } from 'react';
+import { Popover } from '@base-ui/react/popover';
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
-import Input from '../../components/ui/Input';
 import Menu from '../../components/ui/Menu';
+import { OutsidePressLayer } from '../../components/ui/OutsidePressLayer';
 import { SafeCodeExternalLink } from '../../code/SafeCodeExternalLink';
 import { WORK_KIND_ICONS } from '../parts/kindIcons';
 import { CalendarGlyph } from '../parts/glyphs';
+import { DueCalendar } from '../parts/DueCalendar';
 import { Icon } from '../../components/ui/Icon';
 import { patchWorkItem, type WorkItem } from '../workItems';
 import { PRIORITIES } from '../keys/workItemActions';
@@ -46,16 +50,13 @@ export function WorkItemProperties({ item, projectName, creator, request, onRequ
   const now = useNow();
   const locale = i18n.language;
   const [dateOpen, setDateOpen] = useState(false);
-  const [date, setDate] = useState('');
+  /* The calendar's focused day, which the popover focuses when it opens. */
+  const calendarDay = useRef<HTMLButtonElement>(null);
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
   const [failed, setFailed] = useState<Patch | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
 
-  function openDate(open: boolean) {
-    setDate(item.due ?? '');
-    setDateOpen(open);
-  }
   /* Each request opens its editor once, however often the card renders
      before the page clears it. */
   const [opened, setOpened] = useState<PropertyRequest | null>(null);
@@ -63,7 +64,7 @@ export function WorkItemProperties({ item, projectName, creator, request, onRequ
     setOpened(request);
     if (!busy) {
       if (request === 'priority') setMenuOpen(true);
-      else openDate(true);
+      else setDateOpen(true);
     }
   }
   if (!request && opened) setOpened(null);
@@ -126,10 +127,26 @@ export function WorkItemProperties({ item, projectName, creator, request, onRequ
       </dd>
       <dt>{t('workItemPage.properties.due')}</dt>
       <dd>
-        <button type="button" className="factory-wi-props__edit" disabled={busy} title={t('selection.setDue') + ' (D)'}
-          aria-keyshortcuts="D" aria-expanded={dateOpen} aria-label={t('selection.due') + ': ' + due} onClick={() => openDate(!dateOpen)}>
-          <Icon of={CalendarGlyph} size={14} className="factory-wi-props__icon" />{due}
-        </button>
+        {/* Cowork's Popover, opened under the row from its left edge as the
+            Priority menu opens. The layer under it takes a press anywhere
+            else, which Electron's drag region would swallow. */}
+        {dateOpen && <OutsidePressLayer data-testid="factory-due-outside" onPress={() => setDateOpen(false)} zIndex={89} />}
+        <Popover.Root open={dateOpen} onOpenChange={setDateOpen}>
+          <Popover.Trigger disabled={busy} className="data-[popup-open]:!bg-surface-2 data-[popup-open]:!text-ink"
+            render={<button type="button" className="factory-wi-props__edit" title={t('selection.setDue') + ' (D)'}
+              aria-keyshortcuts="D" aria-label={t('selection.due') + ': ' + due}>
+              <Icon of={CalendarGlyph} size={14} className="factory-wi-props__icon" />{due}
+            </button>} />
+          <Popover.Portal>
+            <Popover.Positioner side="bottom" align="start" sideOffset={6} style={{ zIndex: 90 }}>
+              <Popover.Popup aria-label={t('fields.due')} initialFocus={calendarDay}
+                className="bg-surface rounded-[14px] shadow-sh-popup overflow-hidden outline-none font-body [-webkit-app-region:no-drag]">
+                <DueCalendar value={item.due} now={now} dayRef={calendarDay}
+                  onPick={pick => { void apply({ due: pick }); }} onCancel={() => setDateOpen(false)} />
+              </Popover.Popup>
+            </Popover.Positioner>
+          </Popover.Portal>
+        </Popover.Root>
       </dd>
       <dt>{t('fields.kind')}</dt>
       <dd>{item.work_kind && <Icon of={WORK_KIND_ICONS[item.work_kind]} size={14} className="factory-wi-props__icon" />}<span className="factory-wi-props__text">{kind}</span></dd>
@@ -159,14 +176,6 @@ export function WorkItemProperties({ item, projectName, creator, request, onRequ
         </span>}
       </dd>
     </dl>
-    {dateOpen && <form className="factory-wi-props__form" onSubmit={event => {
-      event.preventDefault();
-      if (date) void apply({ due: date });
-    }}>
-      <Input type="date" size="sm" className="w-44" value={date} onChange={setDate} aria-label={t('selection.due')} />
-      <Button type="submit" size="sm" disabled={!date}>{t('selection.apply')}</Button>
-      {item.due && <Button size="sm" variant="subtle" onClick={() => { void apply({ due: null }); }}>{t('selection.clearDue')}</Button>}
-    </form>}
     {failed && <div role="alert" className="factory-wi-props__form text-sm">
       {t('priority' in failed ? 'selection.priority' : 'selection.due')} · {t('selection.failed', { titles: item.title })}
       <Button size="sm" disabled={busy} onClick={() => { void apply(failed); }}>{t('selection.retry')}</Button>

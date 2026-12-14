@@ -297,7 +297,9 @@ function engineLines(t: TFunction, shown: AskPermission | null, flowAgent: FlowA
   };
 }
 
-function Row({ level, icon, children, action }: { level?: 'warning'; icon: 'info' | 'warning'; children: ReactNode; action?: ReactNode }) {
+/** One row of the line: its glyph, its words and an action at its end. The
+    work item page's account line draws its warning rows with it too. */
+export function Row({ level, icon, children, action }: { level?: 'warning'; icon: 'info' | 'warning'; children: ReactNode; action?: ReactNode }) {
   const Icon = icon === 'warning' ? TriangleAlert : Info;
   return <li className="factory-launch-checks__check factory-permission__row" data-level={level}>
     <Icon className="factory-permission__icon" aria-hidden="true" size={14} />

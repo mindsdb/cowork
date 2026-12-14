@@ -9,10 +9,17 @@ import { calendarDate } from '../inbox/inboxLabels';
 /* A local day such as "2026-12-04". */
 export type CalendarDay = string;
 
-/* The Due calendar's shortcuts that name a day: Next week is seven days
-   ahead, as the remind menu's `inAWeek` is (remindTimes.ts). */
-export type DueShortcut = 'today' | 'tomorrow' | 'nextWeek';
-const SHORTCUT_DAYS: Readonly<Record<DueShortcut, number>> = { today: 0, tomorrow: 1, nextWeek: 7 };
+/* The Due calendar's shortcuts that name a day: In a week is seven days
+   ahead, as Remind me later's `inAWeek` is (remindTime in remindTimes.ts). */
+export type DueShortcut = 'today' | 'tomorrow' | 'inAWeek';
+const SHORTCUT_DAYS: Readonly<Record<DueShortcut, number>> = { today: 0, tomorrow: 1, inAWeek: 7 };
+
+/* One cell of the month grid: a day, and whether it belongs to the month
+   the grid shows or fills the first or last week from the month beside it. */
+export interface MonthCell {
+  day: CalendarDay;
+  inMonth: boolean;
+}
 
 /* Regions whose week starts on a day other than Monday, from CLDR 48's
    weekData, for an engine whose Intl.Locale has no week info. Every other
@@ -103,18 +110,18 @@ export function endOfWeek(day: CalendarDay, firstDay: number): CalendarDay {
   return addDays(startOfWeek(day, firstDay), 6);
 }
 
-/* The weeks of `day`'s month, each seven cells from `firstDay`, with null
-   in the cells before the month's first day and after its last. */
-export function monthWeeks(day: CalendarDay, firstDay: number): (CalendarDay | null)[][] {
+/* The weeks of `day`'s month, each seven days from `firstDay`. The first and
+   last week take their other days from the months beside it. */
+export function monthWeeks(day: CalendarDay, firstDay: number): MonthCell[][] {
   const date = calendarDayDate(day);
   const year = date.getFullYear();
   const month = date.getMonth();
   const lead = (new Date(year, month, 1).getDay() - firstDay + 7) % 7;
   const length = new Date(year, month + 1, 0).getDate();
-  const cells: (CalendarDay | null)[] = Array.from({ length: lead }, () => null);
-  for (let date = 1; date <= length; date++) cells.push(dayOf(new Date(year, month, date)));
-  while (cells.length % 7) cells.push(null);
-  return Array.from({ length: cells.length / 7 }, (_, week) => cells.slice(week * 7, week * 7 + 7));
+  return Array.from({ length: Math.ceil((lead + length) / 7) }, (_, week) => Array.from({ length: 7 }, (_, index) => {
+    const cell = new Date(year, month, 1 - lead + week * 7 + index);
+    return { day: dayOf(cell), inMonth: cell.getMonth() === month };
+  }));
 }
 
 /* The seven days of one week from `firstDay`, for the weekday headings. */

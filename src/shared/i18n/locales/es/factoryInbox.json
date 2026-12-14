@@ -170,7 +170,9 @@
     "stale": "Reconectando… Se muestra la bandeja de entrada tal como se cargó por última vez",
     "staleAsOf": "Reconectando… Se muestra la bandeja de entrada tal como estaba a las {time}",
     "listStale": "Reconectando… Se muestra la lista tal como se cargó por última vez. Las respuestas esperan hasta que Cowork se reconecte.",
-    "listStaleAsOf": "Reconectando… Se muestra la lista tal como estaba a las {time}. Las respuestas esperan hasta que Cowork se reconecte."
+    "listStaleAsOf": "Reconectando… Se muestra la lista tal como estaba a las {time}. Las respuestas esperan hasta que Cowork se reconecte.",
+    "pageStale": "Reconectando… Las respuestas esperan hasta que Cowork se reconecte.",
+    "pageStaleAsOf": "Reconectando… con los datos de las {time}. Las respuestas esperan hasta que Cowork se reconecte."
   },
   "envNotice": {
     "title": "Cowork ignoró una línea de .env",
@@ -501,10 +503,14 @@
       "started": "{agent} empezó",
       "finished": "{agent} terminó",
       "stopped": "{agent} se detuvo",
+      "youStopped": "Detuviste a {agent}",
+      "youStoppedAnAgent": "Detuviste a un agente",
       "endedWithoutHandoff": "{agent} terminó sin hacer el traspaso",
       "wrote": "{agent} escribió {title}",
       "description": "{agent} añadió una nota a la descripción",
-      "comment": "Enviaste a {agent} {count, plural, one {# nota} other {# notas}}",
+      "commented": "Comentaste en {title}",
+      "commentedOnDescription": "Comentaste en la descripción",
+      "commentedOnPage": "Comentaste en una página",
       "created": "Creaste el elemento de trabajo",
       "createdBy": "{agent} creó el elemento de trabajo",
       "ask": {
@@ -520,6 +526,51 @@
     },
     "description": {
       "addedBy": "{agent}, {time}:"
+    },
+    "controls": {
+      "notOpen": "Este elemento de trabajo no está en curso.",
+      "gone": "Este elemento de trabajo ya no existe."
+    },
+    "start": {
+      "label": "Siguiente agente",
+      "lineSignedOffPr": "{agent} abrió la PR #{number} y la aprobaste. Inicia {next} cuando quieras.",
+      "lineSignedOff": "{agent} está aprobado. Inicia {next} cuando quieras.",
+      "linePr": "{agent} abrió la PR #{number}. Inicia {next} cuando quieras.",
+      "line": "Inicia {next} cuando quieras.",
+      "button": "Iniciar {agent}",
+      "failed": "No se pudo iniciar {agent}.",
+      "notNext": "{agent} no es el siguiente agente de este elemento de trabajo.",
+      "redoUnavailable": "{agent} no puede volver a ejecutarse: se borraron los registros de su última sesión.",
+      "goPending": "{agent} ya se está iniciando.",
+      "running": "{agent} sigue en ejecución.",
+      "signOffRequired": "Aprueba el borrador de {first} antes de que se inicie {agent}.",
+      "refused": "Cowork no inició {agent}."
+    },
+    "signOff": {
+      "open": "Abrir la aprobación de {agent}",
+      "failed": "No se pudo abrir la aprobación de {agent}.",
+      "signedOff": "{agent} ya está aprobado.",
+      "notCurrent": "{agent} no es el agente actual de este elemento de trabajo.",
+      "noStep": "{agent} no tiene un paso de aprobación.",
+      "nextStarting": "El agente que sigue a {agent} ya se está iniciando."
+    },
+    "draft": {
+      "title": "Todavía no hay ningún agente.",
+      "description": "Iniciar muestra primero las elecciones de {agent}.",
+      "descriptionNoKind": "Iniciar muestra primero las elecciones del primer agente.",
+      "starting": "{agent} se está iniciando.",
+      "none": "Cowork no encuentra el primer inicio de este elemento de trabajo.",
+      "failed": "No se pudieron abrir las elecciones de {agent}.",
+      "failedNoKind": "No se pudieron abrir las elecciones del primer agente."
+    },
+    "more": {
+      "label": "Más opciones para este elemento de trabajo",
+      "tooltip": "Más",
+      "combine": "Combinar con otro elemento de trabajo…"
+    },
+    "account": {
+      "line": "{repo} no tiene ninguna conexión de GitHub.",
+      "pick": "Elige una en Configuración del proyecto"
     }
   },
   "filters": {
@@ -554,10 +605,6 @@
   },
   "calendar": {
     "previousMonth": "Mes anterior",
-    "nextMonth": "Mes siguiente",
-    "today": "Hoy",
-    "tomorrow": "Mañana",
-    "nextWeek": "La próxima semana",
-    "noDueDate": "Sin fecha de vencimiento"
+    "nextMonth": "Mes siguiente"
   }
 }

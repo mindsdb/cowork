@@ -1,13 +1,17 @@
 /*
  * A work item's page, opened from a row in the side bar or in Work items, in
  * Linear's layout. A title row names the work item, its ticket, its agent
- * count and its state once. Under it, the Overview, Activity and History view
- * pills, with the right panel's toggle at the row's end, and a stale load's
- * line, which every view shows. Overview's main column
- * shows the open asks first, then the agents under a group bar per state,
- * each with the findings it wrote, then Details, folded, with the fields the
- * panel doesn't show. Activity's main column shows the timeline, with the
- * work item's past events and comments (useWorkItemHistory). The right panel
+ * count and its state once, with the Remind me later bell and More at its
+ * end (Rename, sign-off by hand, Remind me later, Combine, Close and Drop).
+ * Under it, the Overview,
+ * Activity and History view pills, with the right panel's toggle at the
+ * row's end, and a stale load's line, which every view shows. Overview's
+ * main column shows the account line, then the open asks, then the Start
+ * card or a Draft's "No agent yet." frame (WorkItemControls), then the
+ * agents under a group bar per state, each with the findings it wrote, then
+ * Details, folded, with the fields the panel doesn't show. Activity's main
+ * column shows the timeline, with the work item's past events and comments
+ * (useWorkItemHistory). The right panel
  * holds Description, with a label over each block an agent added, Properties,
  * Steps, Time and cost, and, on Overview, Activity. P and D open Priority
  * and Due, showing the panel and the Properties card first when either is
@@ -16,9 +20,10 @@
  * your answers, from every agent, newest first, as the agent page's History
  * tab does.
  */
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Tabs as BaseTabs } from '@base-ui/react/tabs';
 import { PanelRight } from 'lucide-react';
+import type { MenuItem } from '../../components/ui/Menu';
 import { useTranslation } from '../../../lib/i18n';
 import { AnswerHistoryList } from '../asks/AnswerHistory';
 import type { FactoryAsk } from '../asks/types';
@@ -32,23 +37,31 @@ import Button from '../../components/ui/Button';
 import { Collapsible } from '../../components/ui/Collapsible';
 import { Icon } from '../../components/ui/Icon';
 import { copyText } from '../../lib/clipboard';
+import { accountInitials } from '../../lib/accountUser';
+import { useAccountUser } from '../../hooks/useAccountUser';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
 import { usePageAction, useWorkItemActions } from '../keys/workItemActions';
 import { useWorkItemChange } from '../asks/workItemChanges';
 import { WorkItemDescription, type OpenLibraryTab } from '../library/LibraryPage';
 import { PillsRow, StateDot, ViewPill, type DotState } from '../parts';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
-import type { EntryStanding, InboxAgent, InboxEntry } from './inboxModel';
+import { canMoveWorkItem, type EntryStanding, type InboxAgent, type InboxEntry } from './inboxModel';
 import { duration, retainedLabel } from './inboxLabels';
 import type { InboxLoad } from './useFactoryInbox';
 import { WorkItemAgents, type OpenAgent, type OpenFinding } from './WorkItemAgents';
 import { ActivityList, ActivityView, agentName } from './WorkItemActivity';
+import {
+  AccountLine, DraftStartFrame, NoticeLine, RemindLaterButton, StartCard, WorkItemMoreMenu, useWorkItemControlCalls, type WorkItemControl,
+} from './WorkItemControls';
 import { CostCard, PanelCard, StepsCard } from './WorkItemPanel';
 import { WorkItemProperties, type PropertyRequest } from './WorkItemProperties';
-import { WorkItemTitle } from './WorkItemTitle';
+import { WorkItemTitle, type WorkItemTitleHandle } from './WorkItemTitle';
+import { createSavedStartOpeners, SavedStartFrameContext, type SavedStartFrame } from './savedStartFrame';
+import { useAccountLine } from './useAccountLine';
 import { useNow } from './useNow';
 import { useDescriptionChanges, useWorkItemPages } from './useWorkItemReads';
 import { useWorkItemHistory } from './useWorkItemHistory';
+import { currentAgent, isOpenItem, showsDraftFrame, signOffAgent, startCard } from './workItemControlView';
 import {
   activityEntries, agentGroups, costSummary, creatorAgent, stepRows, ticketSource, versionAgent, workItemFindings, type ActivityFilter,
   type BlockLabel, type DescriptionChange,
@@ -116,14 +129,6 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
     <dt className="text-ink-3">{label}</dt>
     <dd className="m-0 min-w-0 break-words text-ink">{children}</dd>
   </div>;
-}
-
-/* A read that failed with nothing to show, and its Retry. */
-function FailedRead({ text, retry }: { text: string; retry: () => void }) {
-  const { t } = useTranslation('factoryInbox');
-  return <p role="alert" className="factory-wi-empty factory-wi-failed">
-    {text}<Button size="sm" variant="subtle" onClick={retry}>{t('load.retry')}</Button>
-  </p>;
 }
 
 function Lines({ items }: { items: ReactNode[] }) {
@@ -238,6 +243,51 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   const { events, sends } = timeline;
   const activity = useMemo(() => activityEntries(entry, findings, description.value, creator, { events, sends }),
     [entry, findings, description.value, creator, events, sends]);
+  /* A comment's mark is the signed-in user's initials. */
+  const account = useAccountUser();
+  const userInitials = account ? accountInitials(account) : '';
+  /* The controls (WorkItemControls): Start, sign-off by hand and a Draft's
+     Start wait on the stream, and none shows on a closed work item. */
+  const root = useRef<HTMLElement>(null);
+  const title = useRef<WorkItemTitleHandle>(null);
+  const [savedStarts] = useState(createSavedStartOpeners);
+  const live = load?.live ?? false;
+  const calls = useWorkItemControlCalls({ workItemId: item.id, live, snapshot, scope: root, frame: savedStarts });
+  const start = useMemo(() => startCard(entry, events), [entry, events]);
+  const signOffBy = signOffAgent(entry, events);
+  const draftFrame = showsDraftFrame(entry);
+  /* While the Draft's frame shows, it stands in its saved Start's place, and
+     the saved Start's own Start waits on the stream as the frame's does. */
+  const frame = useMemo((): SavedStartFrame | null => (draftFrame ? { ...savedStarts, live } : null), [draftFrame, savedStarts, live]);
+  const open = isOpenItem(item);
+  const accounts = useAccountLine(open && item.repositories.length > 0 ? item.project_id : null, item.repositories);
+  /* A control's line shows while the control still offers the same thing. */
+  const lineFor = (control: WorkItemControl, subject: string | undefined) =>
+    calls.notice?.control === control && calls.notice.subject === subject ? calls.notice : null;
+  const signOffLine = lineFor('signOff', currentAgent(entry)?.session_id);
+  const signOffNotice = signOffLine && <NoticeLine text={signOffLine.text}
+    retry={signOffLine.retry && signOffBy ? () => calls.signOff(signOffBy) : undefined} />;
+  const moreGroups: MenuItem[][] = [
+    [
+      { id: 'rename', label: t('keys.rename'), hint: 'F2', onClick: () => title.current?.rename() },
+      ...signOffBy ? [{ id: 'sign-off', label: t('workItemPage.signOff.open', { agent: agentTitle(t, signOffBy) }),
+        disabled: !live || calls.busy !== null, onClick: () => calls.signOff(signOffBy) }] : [],
+    ],
+    [
+      ...open && lifecycle.remind ? [{ id: 'remind', label: t('keys.remind'), hint: 'Z', title: t('selection.remind'),
+        onClick: () => lifecycle.remind?.([item.id]) }] : [],
+      ...open && lifecycle.combine ? [{ id: 'combine', label: t('workItemPage.more.combine'),
+        onClick: () => lifecycle.combine?.([item.id]) }] : [],
+    ],
+    [
+      ...lifecycle.close && canMoveWorkItem(item, 'done') ? [{ id: 'close', label: t('keys.close'), hint: 'E', disabled: !live,
+        onClick: () => lifecycle.close?.([item.id]) }] : [],
+      ...lifecycle.drop && canMoveWorkItem(item, 'drop') ? [{ id: 'drop', label: t('keys.drop'), hint: 'X', danger: true, disabled: !live,
+        onClick: () => lifecycle.drop?.([item.id]) }] : [],
+    ],
+  ];
+  const moreItems = moreGroups.filter(group => group.length > 0)
+    .flatMap((group, index): MenuItem[] => (index > 0 ? [{ id: 'separator-' + index, separator: true }, ...group] : group));
   const openAgent = openAgentFrom(onOpenAgent);
   const openFinding: OpenFinding = (page, otherPane) =>
     onOpenPage?.({ id: page.page_id, title: page.title, projectId: page.project_id }, otherPane);
@@ -263,9 +313,13 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
     [t('fields.combinedFrom'), item.combined_from.length > 0 && <Lines items={item.combined_from.map(id => titleOf(id) ?? shortWorkItemId(id))} />],
   ];
   const panelLabel = t('workItemPage.panelToggle');
-  return <article className="factory-wi" aria-label={item.title}>
+  return <article ref={root} className="factory-wi" aria-label={item.title}>
     <BaseTabs.Root className="factory-wi__col" value={view} onValueChange={value => setView(value as View)}>
-      <WorkItemTitle item={item} navigationActive={navigationActive} onSaved={load?.retry} meta={meta} />
+      <WorkItemTitle ref={title} item={item} navigationActive={navigationActive} onSaved={load?.retry} meta={meta}
+        actions={<>
+          {open && lifecycle.remind && <RemindLaterButton onClick={() => lifecycle.remind?.([item.id])} />}
+          <WorkItemMoreMenu items={moreItems} />
+        </>} />
       <PillsRow label={t('workItemPage.views')} actions={<button type="button" className="factory-wi-toggle"
         aria-pressed={panel} aria-label={panelLabel} title={panelLabel} onClick={() => setPanel(!panel)}>
         <Icon of={PanelRight} size={16} />
@@ -275,11 +329,18 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
         <ViewPill value="history" count={historyCount}>{t('history.tab', { ns: 'factory' })}</ViewPill>
       </PillsRow>
       {notice}
+      <SavedStartFrameContext.Provider value={frame}>
       <BaseTabs.Panel value="overview" keepMounted className="factory-wi__main select-text">
+        {accounts.length > 0 && <AccountLine projectId={item.project_id} repositories={accounts} />}
+        {signOffNotice}
         {item.pending_close && <div><Button size="sm" onClick={() => lifecycle.inspect?.(item.id)}>{t(item.pending_close === 'merge' ? 'lifecycle.reviewChecks' : 'lifecycle.reviewCleanup')}</Button></div>}
         {asks}
+        {start && <StartCard view={start} live={live} busy={calls.busy === 'start'} notice={lineFor('start', start.current.session_id)}
+          onStart={() => calls.startNext(start)} />}
+        {draftFrame && <DraftStartFrame workKind={item.work_kind} live={live} busy={calls.busy === 'draft'} notice={lineFor('draft', item.id)}
+          onStart={() => calls.startDraft(item.work_kind)} />}
         {children}
-        {pages.failed && <FailedRead text={t('workItemPage.findingsFailed')} retry={pages.retry} />}
+        {pages.failed && <NoticeLine text={t('workItemPage.findingsFailed')} retry={pages.retry} />}
         <WorkItemAgents groups={groups} models={models} onOpenAgent={openAgent} onOpenFinding={openFinding} />
         <Collapsible title={<>{t('page.details')}<span className="ms-2 text-ink-4">{t('workItemPage.detailsSummary')}</span></>}>
           <dl className="m-0 text-sm">
@@ -288,12 +349,14 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
           </dl>
         </Collapsible>
       </BaseTabs.Panel>
+      </SavedStartFrameContext.Provider>
       <BaseTabs.Panel value="activity" className="factory-wi__main select-text">
-        {pages.failed && <FailedRead text={t('workItemPage.findingsFailed')} retry={pages.retry} />}
-        {description.failed && <FailedRead text={t('workItemPage.descriptionFailed')} retry={description.retry} />}
-        {timeline.failed && <FailedRead text={t('workItemPage.activityFailed')} retry={timeline.retry} />}
+        {signOffNotice}
+        {pages.failed && <NoticeLine text={t('workItemPage.findingsFailed')} retry={pages.retry} />}
+        {description.failed && <NoticeLine text={t('workItemPage.descriptionFailed')} retry={description.retry} />}
+        {timeline.failed && <NoticeLine text={t('workItemPage.activityFailed')} retry={timeline.retry} />}
         <ActivityView entries={activity} filter={filter} onFilter={setFilter} models={models}
-          onOpenFinding={openFinding} asks={asks} />
+          onOpenFinding={openFinding} asks={asks} userInitials={userInitials} />
       </BaseTabs.Panel>
       <BaseTabs.Panel value="history" className="factory-wi__main select-text">
         <AnswerHistoryList history={history} title={t('history.titleWorkItem', { ns: 'factory' })} agentName={historyAgent}
@@ -313,7 +376,8 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
       <PanelCard title={t('workItemPage.cards.cost')}><CostCard summary={cost} workSeconds={working} /></PanelCard>
       {view === 'overview' && <PanelCard title={t('workItemPage.activity.title')} action={<button type="button" className="factory-wi-card__action"
         onClick={() => setView('activity')}>{t('workItemPage.activity.seeAll')}</button>}>
-        <ActivityList entries={activity.slice(0, ACTIVITY_CARD_ENTRIES)} models={models} onOpenFinding={openFinding} />
+        <ActivityList entries={activity.slice(0, ACTIVITY_CARD_ENTRIES)} models={models} onOpenFinding={openFinding}
+          userInitials={userInitials} />
       </PanelCard>}
     </aside>}
   </article>;

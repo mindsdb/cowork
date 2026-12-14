@@ -47,7 +47,7 @@ export type AnswerAsk = (askId: string, body: AskAnswer, shownChecks?: ShownChec
   codexCheckouts?: readonly CodexCheckout[]) => Promise<void | LaunchResult>;
 
 export function ProposalStart({ ask, proposal, startable: offeredStart, route, projectId, ready, onAnswer, onStarted, onStartRefused, onOutcome, onNotNow,
-  recovery, refusalNote, models, modelMeta, details }: StartCatalog & {
+  recovery, refusalNote, startOff, models, modelMeta, details }: StartCatalog & {
   ask?: FactoryAsk;
   proposal: Omit<FactoryStartPick, 'harness'> & { flow_agent: FlowAgent; work_kind?: WorkKind; part_label?: string; harness?: string; start_line?: string;
     start_line_heads?: StartLineHeads; repositories?: readonly SelectedRepository[] };
@@ -71,6 +71,9 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
   /** The card's note on why the reopened ask's last Start didn't start its
    * agent. The card hides a config_unreadable one once its cause is fixed. */
   refusalNote?: ReactNode;
+  /** Keeps Start off for a reason the caller shows, such as a work item
+   * page's stale line while the Inbox's stream is down. */
+  startOff?: boolean;
   /** The card in Details: the checks go in the Before tab and the action row
    * at the popup's foot (HostedStartComposer). */
   details?: StartDetails;
@@ -332,7 +335,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
       claudeOnly={!later && Boolean(offered?.proposed_by_session_id)}
       ready={startable && (!handoffGo || Boolean(line.trim())) && (held || recoverable || (ready && Boolean(ask?.opened_seq)))}
       startLine={routed ? line : undefined}
-      startOff={branch.startOff || claimed || settingsStop || (writerOpening && (!previewed || previewed.holder_busy))}
+      startOff={startOff || branch.startOff || claimed || settingsStop || (writerOpening && (!previewed || previewed.holder_busy))}
       settingsFixed={settingsFixed}
       pick={pick} onPick={choosePick} freezePick={held || Boolean(approved)} savedPick={held || approved ? 'approval' : undefined} onStart={start}
       handoff={later ? { flowAgent: proposal.flow_agent, startLine: line, onNotNow, canDefer: ready } : undefined}

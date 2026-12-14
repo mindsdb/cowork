@@ -3021,37 +3021,37 @@ describe("the work item page's reads and its next-agent route", () => {
     expect(leftOut).toEqual([...WORK_ITEM_EVENTS_LEFT_OUT]);
   }, 30_000);
 
-  /* The sidecar types NextAgentRefusal.error as any string, so the codes
-     are pinned by the route's own 409 and 422 descriptions, which name each
-     one it answers. */
+  /* The sidecar types NextAgentRefusal.error as its NextAgentRefusalCode
+     Literal, and NextAgentRefused gives each code its status. */
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("matches the paired sidecar's next-agent route, request, answer and refusals", () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
       'import json, typing',
       'from cowork.factory import contract',
-      'from cowork.factory.handoff_answers import NextAgentAnswer, NextAgentRefusal, NextAgentRequest',
+      'from cowork.factory.handoff_answers import NextAgentAnswer, NextAgentRefusal, NextAgentRefused, NextAgentRequest',
       'from cowork.factory.next_agent_routes import router',
       'routes = [route for route in router.routes if getattr(route, "path", None) == "/work-items/{work_item_id}/next-agent"]',
+      'codes = list(typing.get_args(contract.NextAgentRefusalCode))',
       'print(json.dumps({',
       '  "request": sorted(NextAgentRequest.model_fields), "extra": NextAgentRequest.model_config.get("extra"),',
       '  "flow_agents": list(typing.get_args(NextAgentRequest.model_fields["flow_agent"].annotation)),',
       '  "answer": sorted(NextAgentAnswer.model_fields), "refusal": sorted(NextAgentRefusal.model_fields),',
+      '  "error": NextAgentRefusal.model_fields["error"].annotation == contract.NextAgentRefusalCode,',
       '  "routes": [[sorted(route.methods), route.status_code] for route in routes],',
-      '  "described": {str(status): route.responses[status]["description"] for route in routes for status in (409, 422)},',
+      '  "statuses": {code: NextAgentRefused(code).status_code for code in codes},',
       '}))',
     ].join('\n')], { encoding: 'utf8' });
     const contract = JSON.parse(output) as {
-      request: string[]; extra: string; flow_agents: string[]; answer: string[]; refusal: string[]; routes: unknown[];
-      described: Record<string, string>;
+      request: string[]; extra: string; flow_agents: string[]; answer: string[]; refusal: string[]; error: boolean; routes: unknown[];
+      statuses: Record<string, number>;
     };
     expect(contract).toMatchObject({
       request: ['flow_agent'], extra: 'forbid', flow_agents: [...FLOW_AGENTS], answer: ['ask_id'], refusal: ['ask_id', 'error'],
-      routes: [[['POST'], 201]],
+      error: true, routes: [[['POST'], 201]],
     });
     /* The router's own paths leave out the /api/v1/factory prefix that FACTORY_WORK_ITEMS_PATH carries. */
     expect(WORK_ITEM_NEXT_AGENT_PATH).toBe('/api/v1/factory/work-items/{work_item_id}/next-agent');
-    const described = (status: string) => [...contract.described[status].matchAll(/(?:^|; )([a-z_]+):/g)].map(match => match[1]);
-    expect([...described('409'), ...described('422')].sort()).toEqual([...NEXT_AGENT_REFUSALS].sort());
-    expect(described('422')).toEqual(['invalid_agent']);
+    expect(Object.keys(contract.statuses)).toEqual([...NEXT_AGENT_REFUSALS]);
+    expect(Object.entries(contract.statuses).filter(([, status]) => status !== 409)).toEqual([['invalid_agent', 422]]);
   }, 30_000);
 
   it('names the manual gate, its request, its receipt and the refusals of a sign-off by hand', () => {

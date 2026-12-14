@@ -29,8 +29,8 @@ export class WorkItemStartFailed extends Error {}
 /* What Start <Agent> answered: an ask to focus, which the route opened (201)
    or found open for that agent (200); another hand-off ask of the current
    agent that waits first, to focus instead (409 `ask_open`); a refusal by
-   its code, or `other` for a code the route passes on from the gate or the
-   ended card, such as `go_changed`; or nothing sent while the stream is
+   its code, or `other` for a code outside NEXT_AGENT_REFUSALS, which only a
+   sidecar of another version answers; or nothing sent while the stream is
    down. */
 export type NextAgentOutcome =
   | { kind: 'ask'; ask_id: string; opened: boolean }
@@ -88,9 +88,9 @@ export async function startNextAgent(workItemId: string, flowAgent: FlowAgent, l
   const code = member(NEXT_AGENT_REFUSALS, error);
   if (status === 409 && code === 'ask_open' && askId) return { kind: 'ask_open', ask_id: askId };
   if (code && code !== 'ask_open' && status === (code === 'invalid_agent' ? 422 : 409)) return { kind: 'refused', code };
-  /* The route passes on the gate's and the ended card's own refusals with
-     their codes and statuses (open_next_agent in cowork-server's
-     cowork/factory/handoff_answers.py). */
+  /* The paired sidecar answers only NEXT_AGENT_REFUSALS (open_next_agent in
+     cowork-server's cowork/factory/handoff_answers.py), so a code outside
+     them comes from a sidecar of another version. */
   if (error && !code && (status === 409 || status === 422)) return { kind: 'refused', code: 'other' };
   throw new WorkItemStartFailed('Next agent request failed: ' + status);
 }

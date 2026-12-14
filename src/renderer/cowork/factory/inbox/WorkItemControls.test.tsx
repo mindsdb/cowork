@@ -1,0 +1,548 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useLayoutEffect } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { WorkItemEvent } from '../../../../shared/factory-contract';
+import { authFetch, fetchFactoryProjectConnections } from '../../api';
+import { askProjectionKey, type FactoryAsk } from '../asks/types';
+import { WorkItemActionsProvider, type WorkItemActions } from '../keys/workItemActions';
+import type { WorkItemRepository } from '../workItems';
+import { agent, ask, minutesAgo, snapshot, workItem, workItemUuid } from './inboxFixtures';
+import { buildEntries, type InboxAgent, type InboxSnapshot, type InboxWorkItem } from './inboxModel';
+import { useSavedStartFrame } from './savedStartFrame';
+import { useDescriptionChanges, useWorkItemPages } from './useWorkItemReads';
+import { useWorkItemHistory } from './useWorkItemHistory';
+import { WorkItemPage } from './WorkItemPage';
+
+const settings = vi.hoisted(() => ({ open: vi.fn() }));
+vi.mock('../../api', () => ({ authFetch: vi.fn(), fetchFactoryProjectConnections: vi.fn(), submitAnswer: vi.fn(), BASE: 'http://localhost/api/v1' }));
+vi.mock('./useWorkItemReads', () => ({ useWorkItemPages: vi.fn(), useDescriptionChanges: vi.fn() }));
+vi.mock('./useWorkItemHistory', () => ({ useWorkItemHistory: vi.fn() }));
+vi.mock('../library/LibraryPage', async importOriginal => ({
+  ...await importOriginal<typeof import('../library/LibraryPage')>(), WorkItemDescription: vi.fn(() => <></>),
+}));
+vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProjectSettings: () => settings.open }));
+
+const ID = workItemUuid(12);
+const ROUTE = `http://localhost/api/v1/factory/work-items/${ID}`;
+
+/* The sidecar's answers by method and route: each call takes the next
+   answer queued for its route, and every other read answers 404. */
+const answers = new Map<string, (() => Promise<Response>)[]>();
+function serve(method: string, path: string, status: number, body: unknown) {
+  queue(method, path, async () => Response.json(body, { status }));
+}
+function queue(method: string, path: string, answer: () => Promise<Response>) {
+  const key = method + ' ' + ROUTE + path;
+  answers.set(key, [...answers.get(key) ?? [], answer]);
+}
+function posts(path: string) {
+  return vi.mocked(authFetch).mock.calls.filter(([url, init]) => url === ROUTE + path && init?.method === 'POST')
+    .map(([, init]) => JSON.parse(String(init?.body)));
+}
+
+beforeEach(() => {
+  answers.clear();
+  vi.mocked(authFetch).mockImplementation(async (url: string, init?: RequestInit) => {
+    const next = answers.get((init?.method ?? 'GET') + ' ' + url)?.shift();
+    return next ? next() : new Response('{}', { status: 404 });
+  });
+  vi.mocked(useWorkItemPages).mockReturnValue({ value: [], failed: false, retry: vi.fn() });
+  vi.mocked(useDescriptionChanges).mockReturnValue({ value: [], failed: false, retry: vi.fn() });
+  vi.mocked(fetchFactoryProjectConnections).mockResolvedValue({ connections: [], repository_connections: {}, linear_team: null });
+});
+/* Unmount first, so a menu that closes as the test ends renders no page
+   with its reads reset. */
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+});
+
+const startWork = agent('start', ID, { name: 'Start work', flow_agent: 'start_work', group: 'ended', state: 'done' });
+const idleBuild = agent('build', ID, { name: 'build-3f9a', group: 'idle', state: 'idle' });
+const runningBuild = agent('build', ID, { name: 'build-3f9a', group: 'working', state: 'working' });
+const PR: InboxWorkItem['prs'][number] = {
+  repo: 'northwind/app', number: 812, branch: 'b', session_id: 'build', linked_by: 'branch', merge_after: [], state: 'draft', ci: 'passing',
+};
+
+let seq = 0;
+function event(kind: string, sessionId: string, data: Record<string, unknown>): WorkItemEvent {
+  seq += 1;
+  return { seq, kind, at: minutesAgo(30), session_id: sessionId, work_item_id: ID, harness: 'claude_code', source: 'window', data };
+}
+const SIGNED_OFF = [event('ask.opened', 'build', { ask_id: 'so-1', kind: 'sign_off' }), event('ask.answered', 'build', { ask_id: 'so-1', decision: 'sign_off' })];
+
+function handoffAsk(askId: string, kind: FactoryAsk['kind'], handoff: NonNullable<FactoryAsk['handoff']>['kind'], fields: Partial<FactoryAsk> = {}) {
+  return ask(askId, { kind, session_id: 'build', work_item_id: ID, opened_seq: 30, summary: askId,
+    handoff: { kind: handoff, flow_agent: 'build', report_written: true, note: null }, ...fields });
+}
+
+/* The open asks as the page's rows draw them: with the identity attributes
+   FactoryAskCard sets, focusable. */
+function Cards({ asks }: { asks: readonly FactoryAsk[] }) {
+  return <>{asks.map(open => <div key={open.ask_id} role="group" aria-label={open.summary} tabIndex={-1} data-factory-ask={open.ask_id}
+    data-factory-opening={askProjectionKey(open)} data-factory-project={open.project_id} data-factory-ask-state={open.state}>{open.summary}</div>)}</>;
+}
+
+interface Scene {
+  item?: Partial<InboxWorkItem>;
+  sessions?: InboxAgent[];
+  openAsks?: FactoryAsk[];
+  events?: WorkItemEvent[];
+  live?: boolean;
+  actions?: WorkItemActions;
+}
+
+function element({ item = {}, sessions = [startWork, idleBuild], openAsks = [], events = [], live = true, actions = {} }: Scene,
+  asks = <Cards asks={openAsks} />) {
+  const state: InboxSnapshot = snapshot({
+    work_items: [workItem(12, { id: ID, title: 'Add retry to the sync job', work_kind: 'feature', flow_step: 'build',
+      session_ids: sessions.map(row => row.session_id), ...item })],
+    sessions, open_asks: openAsks,
+  });
+  vi.mocked(useWorkItemHistory).mockReturnValue({ events, sends: [], failed: false, retry: vi.fn() });
+  const load = { snapshot: state, loading: false, failed: false, stale: !live, live, retry: vi.fn(), fileRead: 1 };
+  return <WorkItemActionsProvider value={actions}>
+    <WorkItemPage entry={buildEntries(state)[0]} load={load} titleOf={() => undefined} models={undefined} asks={asks} />
+  </WorkItemActionsProvider>;
+}
+
+function page(scene: Scene = {}) {
+  const view = render(element(scene));
+  return { ...view, again: (next: Scene) => view.rerender(element(next)) };
+}
+
+const overview = () => screen.getByRole('tabpanel');
+
+describe('the Start card', () => {
+  const signedOff: Scene = { item: { prs: [PR] }, events: SIGNED_OFF };
+
+  it("leads Overview once the current agent is signed off and idle, naming its PR and the sign-off, with Start Review", () => {
+    page(signedOff);
+    const card = screen.getByRole('group', { name: 'Next agent' });
+    expect(overview().firstElementChild).toBe(card);
+    expect(card).toHaveTextContent('Build is done. Review is next.');
+    expect(card).toHaveTextContent('Build opened PR #812, and you signed it off. Start Review when you’re ready.');
+    expect(card).toHaveClass('factory-ask-rows__list');
+    const start = within(card).getByRole('button', { name: 'Start Review' });
+    expect(start).toHaveClass('btn', 'primary', 'sm');
+  });
+
+  /* WI-Linear-a5-Start keeps each line to one line, cut with an ellipsis as
+     the ask row's text is, and the row's text gives its cut words in its
+     title. */
+  it('keeps each of its lines to one line, cut with an ellipsis, with the whole line in its title', () => {
+    page(signedOff);
+    const card = screen.getByRole('group', { name: 'Next agent' });
+    expect(card.querySelector('.factory-wi-start__head')).toHaveAttribute('title', 'Build is done. Review is next.');
+    expect(card.querySelector('.factory-wi-start__line'))
+      .toHaveAttribute('title', 'Build opened PR #812, and you signed it off. Start Review when you’re ready.');
+    const css = readFileSync(join(__dirname, 'work-item-controls.css'), 'utf8');
+    const start = css.indexOf('\n.factory-wi-start__head,\n.factory-wi-start__line {');
+    expect(start).toBeGreaterThan(-1);
+    const rule = css.slice(start, css.indexOf('\n}', start));
+    for (const declaration of ['overflow: hidden;', 'text-overflow: ellipsis;', 'white-space: nowrap;', 'min-width: 0;']) {
+      expect(rule).toContain(declaration);
+    }
+  });
+
+  it('falls back to the plain line when the history holds no sign-off and the agent opened no PR', () => {
+    page({ sessions: [startWork, agent('build', ID, { group: 'ended', state: 'done' })] });
+    expect(screen.getByRole('group', { name: 'Next agent' })).toHaveTextContent('Start Review when you’re ready.');
+    expect(screen.getByRole('group', { name: 'Next agent' })).not.toHaveTextContent('signed');
+  });
+
+  it('shows no card while the current agent runs, sits idle unsigned, or has a hand-off ask open, or once Review joined', () => {
+    const { again } = page({ ...signedOff, sessions: [startWork, runningBuild] });
+    expect(screen.queryByRole('group', { name: 'Next agent' })).toBeNull();
+    again({ item: { prs: [PR] } });
+    expect(screen.queryByRole('group', { name: 'Next agent' })).toBeNull();
+    again({ ...signedOff, openAsks: [handoffAsk('next-1', 'next_agent', 'next')] });
+    expect(screen.queryByRole('group', { name: 'Next agent' })).toBeNull();
+    again({ ...signedOff, sessions: [startWork, idleBuild, agent('review', ID, { name: 'Review', flow_agent: 'review', state: 'starting' })] });
+    expect(screen.queryByRole('group', { name: 'Next agent' })).toBeNull();
+  });
+
+  /* The user answered Start on Review's ask, so Review's saved Start row
+     stands on the page until its launch, and the sidecar refuses a second
+     Start as go_pending. */
+  it("shows no card while the user's Start on the next agent waits for its launch", () => {
+    const go = [event('ask.opened', 'build', { ask_id: 'next-5', kind: 'next_agent' }),
+      event('ask.answered', 'build', { ask_id: 'next-5', decision: 'start', pick: { harness: 'claude_code', mode: 'manual' } })];
+    page({ ...signedOff, events: [...SIGNED_OFF, ...go] });
+    expect(screen.queryByRole('group', { name: 'Next agent' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Start Review' })).toBeNull();
+  });
+
+  it('posts Review to the next-agent route and focuses the new ask once the stream brings its card', async () => {
+    const user = userEvent.setup();
+    serve('POST', '/next-agent', 201, { ask_id: 'next-2' });
+    const { again } = page(signedOff);
+    await user.click(screen.getByRole('button', { name: 'Start Review' }));
+    await waitFor(() => expect(posts('/next-agent')).toEqual([{ flow_agent: 'review' }]));
+    const next = handoffAsk('next-2', 'next_agent', 'next', { summary: 'Start Review?' });
+    again({ ...signedOff, openAsks: [next] });
+    await waitFor(() => expect(screen.getByRole('group', { name: 'Start Review?' })).toHaveFocus());
+    expect(screen.queryByRole('group', { name: 'Next agent' })).toBeNull();
+  });
+
+  it('focuses the ask a 200 found open, even when its card mounts before the answer comes back', async () => {
+    const user = userEvent.setup();
+    let reply!: () => void;
+    queue('POST', '/next-agent', () => new Promise(resolve => { reply = () => resolve(Response.json({ ask_id: 'next-3' }, { status: 200 })); }));
+    const { again } = page(signedOff);
+    await user.click(screen.getByRole('button', { name: 'Start Review' }));
+    await waitFor(() => expect(posts('/next-agent')).toHaveLength(1));
+    again({ ...signedOff, openAsks: [handoffAsk('next-3', 'next_agent', 'next', { summary: 'Start Review?' })] });
+    expect(screen.getByRole('group', { name: 'Start Review?' })).not.toHaveFocus();
+    await act(async () => reply());
+    await waitFor(() => expect(screen.getByRole('group', { name: 'Start Review?' })).toHaveFocus());
+  });
+
+  it("focuses the agent's other hand-off ask on a 409 ask_open", async () => {
+    const user = userEvent.setup();
+    serve('POST', '/next-agent', 409, { error: 'ask_open', ask_id: 'plan-1' });
+    const { again } = page(signedOff);
+    await user.click(screen.getByRole('button', { name: 'Start Review' }));
+    await waitFor(() => expect(posts('/next-agent')).toHaveLength(1));
+    again({ ...signedOff, openAsks: [handoffAsk('plan-1', 'plan_review', 'plan', { summary: 'Approve the plan?' })] });
+    await waitFor(() => expect(screen.getByRole('group', { name: 'Approve the plan?' })).toHaveFocus());
+  });
+
+  it.each([
+    [409, { error: 'go_pending' }, 'Review is already starting.'],
+    [409, { error: 'agent_running' }, 'Review is still running.'],
+    [409, { error: 'sign_off_required' }, 'Sign off Start work’s draft before Review starts.'],
+    [409, { error: 'not_open' }, 'This work item isn’t in progress.'],
+    [404, { detail: 'work_item_not_found' }, 'This work item is gone.'],
+    [409, { error: 'go_changed' }, 'Cowork didn’t start Review.'],
+  ])('shows a %i %j refusal under the card, with no Retry', async (status, body, line) => {
+    const user = userEvent.setup();
+    serve('POST', '/next-agent', status, body);
+    page(signedOff);
+    await user.click(screen.getByRole('button', { name: 'Start Review' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(line);
+    expect(within(screen.getByRole('alert')).queryByRole('button')).toBeNull();
+    expect(posts('/next-agent')).toHaveLength(1);
+  });
+
+  it('offers Retry after a failure that a later try can fix, and posts again', async () => {
+    const user = userEvent.setup();
+    serve('POST', '/next-agent', 500, { detail: 'boom' });
+    serve('POST', '/next-agent', 201, { ask_id: 'next-4' });
+    page(signedOff);
+    await user.click(screen.getByRole('button', { name: 'Start Review' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Couldn’t start Review.');
+    await user.click(within(alert).getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(posts('/next-agent')).toHaveLength(2));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
+
+  it('waits while the stream is down: Start Review is off and posts nothing', async () => {
+    const user = userEvent.setup();
+    const { again } = page({ ...signedOff, live: false });
+    const start = screen.getByRole('button', { name: 'Start Review' });
+    expect(start).toBeDisabled();
+    await user.click(start);
+    expect(posts('/next-agent')).toEqual([]);
+    again(signedOff);
+    expect(screen.getByRole('button', { name: 'Start Review' })).toBeEnabled();
+  });
+
+  it.each(['done', 'dropped', 'combined'] as const)('shows no Start card and no sign-off by hand on a %s work item', async state => {
+    const user = userEvent.setup();
+    const { again } = page({ ...signedOff, item: { prs: [PR], state }, sessions: [startWork, idleBuild] });
+    expect(screen.queryByRole('group', { name: 'Next agent' })).toBeNull();
+    expect(screen.queryByText('No agent yet.')).toBeNull();
+    again({ ...signedOff, item: { prs: [PR], state }, sessions: [startWork, runningBuild] });
+    await user.click(screen.getByRole('button', { name: 'More for this work item' }));
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['RenameF2']);
+  });
+});
+
+describe('the More menu', () => {
+  const actions = () => ({ close: vi.fn(), drop: vi.fn(), remind: vi.fn(), combine: vi.fn() }) satisfies WorkItemActions;
+
+  async function openMenu() {
+    await userEvent.click(screen.getByRole('button', { name: 'More for this work item' }));
+    return screen.getByRole('menu');
+  }
+  const rows = (menu: HTMLElement) => Array.from(menu.querySelectorAll('[role="menuitem"], [role="separator"]'),
+    row => (row.getAttribute('role') === 'separator' ? '—' : row.textContent));
+
+  it("holds Rename, the current agent's sign-off, Remind me later, Combine, Close and Drop, each with its key", async () => {
+    const lifecycle = actions();
+    page({ sessions: [startWork, runningBuild], actions: lifecycle });
+    const menu = await openMenu();
+    expect(rows(menu)).toEqual(['RenameF2', 'Open Build’s sign-off', '—', 'Remind me laterZ', 'Combine into another work item…', '—',
+      'CloseE', 'DropX']);
+    expect(within(menu).getByRole('menuitem', { name: /^Remind me later/ })).toHaveAttribute('title', 'Remind me later (Z)');
+    await userEvent.click(within(menu).getByRole('menuitem', { name: /^Remind me later/ }));
+    expect(lifecycle.remind).toHaveBeenCalledExactlyOnceWith([ID]);
+    await userEvent.click(within(await openMenu()).getByRole('menuitem', { name: /^Combine/ }));
+    expect(lifecycle.combine).toHaveBeenCalledExactlyOnceWith([ID]);
+    await userEvent.click(within(await openMenu()).getByRole('menuitem', { name: /^Close/ }));
+    expect(lifecycle.close).toHaveBeenCalledExactlyOnceWith([ID]);
+    await userEvent.click(within(await openMenu()).getByRole('menuitem', { name: /^Drop/ }));
+    expect(lifecycle.drop).toHaveBeenCalledExactlyOnceWith([ID]);
+  });
+
+  it('leaves out Remind me later and Combine until their actions exist, with one separator', async () => {
+    const { close, drop } = actions();
+    page({ sessions: [startWork, runningBuild], actions: { close, drop } });
+    expect(rows(await openMenu())).toEqual(['RenameF2', 'Open Build’s sign-off', '—', 'CloseE', 'DropX']);
+  });
+
+  /* Every a5 board draws More with the short title "More". */
+  it('names More for the work item, with the short tooltip the board draws', async () => {
+    page();
+    await userEvent.hover(screen.getByRole('button', { name: 'More for this work item' }));
+    expect(await screen.findByText('More', { exact: true })).toBeInTheDocument();
+  });
+
+  /* Every a5 board draws the bell to More's left, "Remind me later (Z)". */
+  it("puts the Remind me later bell to More's left once its action exists, and only on an open work item", async () => {
+    const lifecycle = actions();
+    const { again } = page({ actions: lifecycle });
+    const bell = screen.getByRole('button', { name: 'Remind me later (Z)' });
+    expect(bell).toHaveAttribute('title', 'Remind me later (Z)');
+    expect(bell).toHaveAttribute('aria-keyshortcuts', 'Z');
+    expect(bell.nextElementSibling).toBe(screen.getByRole('button', { name: 'More for this work item' }));
+    expect(bell.parentElement).toHaveClass('factory-wi-title__actions');
+    await userEvent.click(bell);
+    expect(lifecycle.remind).toHaveBeenCalledExactlyOnceWith([ID]);
+    again({ actions: { close: lifecycle.close } });
+    expect(screen.queryByRole('button', { name: 'Remind me later (Z)' })).toBeNull();
+    again({ actions: lifecycle, item: { state: 'done' } });
+    expect(screen.queryByRole('button', { name: 'Remind me later (Z)' })).toBeNull();
+  });
+
+  it('opens the title field from Rename', async () => {
+    page();
+    await userEvent.click(within(await openMenu()).getByRole('menuitem', { name: /^Rename/ }));
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Work item title' })).toHaveFocus());
+  });
+
+  it('keeps sign-off, Close and Drop off while the stream is down', async () => {
+    page({ sessions: [startWork, runningBuild], actions: actions(), live: false });
+    const menu = await openMenu();
+    for (const name of [/^Open Build’s sign-off/, /^Close/, /^Drop/]) {
+      expect(within(menu).getByRole('menuitem', { name })).toHaveAttribute('aria-disabled', 'true');
+    }
+    expect(within(menu).getByRole('menuitem', { name: /^Remind me later/ })).not.toHaveAttribute('aria-disabled');
+  });
+
+  it("offers no sign-off for an idle agent, for Start work without Cowork's tools, or on a step with none", async () => {
+    const { again } = page();
+    expect(rows(await openMenu())).toEqual(['RenameF2']);
+    await userEvent.keyboard('{Escape}');
+    const noTools = agent('start', ID, { name: 'Start work', flow_agent: 'start_work', tools_cause: 'sideload_flags' });
+    again({ item: { flow_step: 'start_work' }, sessions: [noTools] });
+    expect(rows(await openMenu())).toEqual(['RenameF2']);
+    await userEvent.keyboard('{Escape}');
+    again({ item: { flow_step: 'start_work' }, sessions: [{ ...noTools, tools_cause: null }] });
+    expect(rows(await openMenu())).toEqual(['RenameF2', 'Open Start work’s sign-off']);
+    await userEvent.keyboard('{Escape}');
+    again({ item: { work_kind: 'general', flow_step: 'answer' },
+      sessions: [startWork, agent('anton', ID, { name: 'Answer', flow_agent: 'answer' })] });
+    expect(rows(await openMenu())).toEqual(['RenameF2']);
+  });
+});
+
+describe('sign-off by hand', () => {
+  const running: Scene = { sessions: [startWork, runningBuild] };
+
+  async function signOff() {
+    await userEvent.click(screen.getByRole('button', { name: 'More for this work item' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: /^Open Build’s sign-off/ }));
+  }
+
+  it('posts a sign-off to the gate and focuses the ask it opened once its card mounts', async () => {
+    serve('POST', '/gate', 201, { gate_ask_id: 'so-2' });
+    const { again } = page(running);
+    await signOff();
+    await waitFor(() => expect(posts('/gate')).toEqual([{ kind: 'sign_off' }]));
+    again({ ...running, openAsks: [handoffAsk('so-2', 'sign_off', 'sign_off', { summary: 'Sign off Build?' })] });
+    await waitFor(() => expect(screen.getByRole('group', { name: 'Sign off Build?' })).toHaveFocus());
+  });
+
+  it("offers no sign-off once the user signed the agent off, since the gate refuses a second", async () => {
+    page({ ...running, events: SIGNED_OFF });
+    await userEvent.click(screen.getByRole('button', { name: 'More for this work item' }));
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['RenameF2']);
+  });
+
+  it("focuses the agent's open hand-off ask from the snapshot on a 409 gate_open", async () => {
+    serve('POST', '/gate', 409, { detail: 'gate_open' });
+    const plan = handoffAsk('plan-2', 'plan_review', 'plan', { summary: 'Approve the plan?' });
+    const other = ask('perm-1', { session_id: 'build', work_item_id: ID, summary: 'Run npm test?' });
+    page({ ...running, openAsks: [other, plan] });
+    await signOff();
+    await waitFor(() => expect(screen.getByRole('group', { name: 'Approve the plan?' })).toHaveFocus());
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  /* An agent's step_done can open its own sign-off or plan as the click
+     lands, so the 409 can come before the stream brings that ask. */
+  it('waits for the hand-off ask that the stream brings after a 409 gate_open, and focuses it with no line', async () => {
+    serve('POST', '/gate', 409, { detail: 'gate_open' });
+    const { again } = page(running);
+    await signOff();
+    await waitFor(() => expect(posts('/gate')).toHaveLength(1));
+    await new Promise(resolve => setTimeout(resolve, 120));
+    again({ ...running, openAsks: [handoffAsk('plan-3', 'plan_review', 'plan', { summary: 'Approve the plan?' })] });
+    await waitFor(() => expect(screen.getByRole('group', { name: 'Approve the plan?' })).toHaveFocus());
+    await new Promise(resolve => setTimeout(resolve, 1200));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  /* A gate_open with no hand-off ask in the snapshot waits about a second
+     for one before it says the next agent is starting. */
+  it.each([
+    [{ detail: 'gate_open' }, 409, 'The agent after Build is already starting.'],
+    [{ detail: 'signed_off' }, 409, 'Build is already signed off.'],
+    [{ detail: 'wrong_agent' }, 409, 'Build isn’t this work item’s current agent.'],
+    [{ detail: 'invalid_argument' }, 422, 'Build has no sign-off step.'],
+  ])('shows the refusal %j with no Retry', async (body, status, line) => {
+    serve('POST', '/gate', status, body);
+    page(running);
+    await signOff();
+    const alert = await screen.findByRole('alert', {}, { timeout: 3_000 });
+    expect(alert).toHaveTextContent(line);
+    expect(within(alert).queryByRole('button')).toBeNull();
+  });
+
+  it('offers Retry after a failure that a later try can fix', async () => {
+    serve('POST', '/gate', 503, {});
+    serve('POST', '/gate', 201, { gate_ask_id: 'so-3' });
+    page(running);
+    await signOff();
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Couldn’t open Build’s sign-off.');
+    await userEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(posts('/gate')).toHaveLength(2));
+  });
+});
+
+describe("a Draft's frame", () => {
+  const draft: Scene = { item: { state: 'draft', flow_step: 'start_work', agent_step: null, work_kind: 'small_fix' }, sessions: [] };
+  const record = (fields: Record<string, unknown>) => ({ ask_id: 'first-1', work_item_id: ID, opened_seq: 3, original_opening: true,
+    work_kind: 'small_fix', flow_agent: 'start_work', pick: { model: null, effort: null, ultracode: false }, state: 'approved',
+    session_id: null, opening: null, ...fields });
+
+  /* The saved first Start that WorkItemStartAsks keeps, as it registers with the frame. */
+  function SavedStart({ open }: { open: () => void }) {
+    const frame = useSavedStartFrame();
+    useLayoutEffect(() => frame?.register('first-1', 3, open), [frame, open]);
+    return <span data-testid="framed">{frame ? 'framed' : 'row'}</span>;
+  }
+
+  it('stands where the saved Start was, in the empty collection frame, with a primary Start', () => {
+    render(element(draft, <SavedStart open={vi.fn()} />));
+    const frame = screen.getByText('No agent yet.').closest('.rounded-card') as HTMLElement;
+    expect(frame).toHaveClass('border-line');
+    expect(within(frame).getByText('Start shows Start work’s picks first.')).toBeVisible();
+    expect(within(frame).getByRole('button', { name: 'Start' })).toHaveClass('btn', 'primary');
+    expect(screen.getByTestId('framed')).toHaveTextContent('framed');
+  });
+
+  it('names the first agent of the kind, and shows on no work item an agent joined', () => {
+    const { rerender } = render(element({ ...draft, item: { ...draft.item, work_kind: 'pr_review', flow_step: 'pr_review' } }, <SavedStart open={vi.fn()} />));
+    expect(screen.getByText('Start shows PR review’s picks first.')).toBeVisible();
+    rerender(element({ ...draft, sessions: [agent('start', ID, { flow_agent: 'start_work', state: 'starting' })] }, <SavedStart open={vi.fn()} />));
+    expect(screen.queryByText('No agent yet.')).toBeNull();
+    expect(screen.getByTestId('framed')).toHaveTextContent('row');
+  });
+
+  it("reads the first start and opens the approved one's picks through the saved Start", async () => {
+    serve('GET', '/first-start', 200, record({}));
+    const open = vi.fn();
+    render(element(draft, <SavedStart open={open} />));
+    await userEvent.click(screen.getByRole('button', { name: 'Start' }));
+    await waitFor(() => expect(open).toHaveBeenCalledOnce());
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  /* A failed launch or a change of kind opens the first-start ask again,
+     whose row leads Overview with its own Start, so the page keeps one. */
+  it('leaves once the first-start ask is open again, and focuses that ask once its card mounts', async () => {
+    serve('GET', '/first-start', 200, record({ state: 'open' }));
+    const { again } = page(draft);
+    await userEvent.click(screen.getByRole('button', { name: 'Start' }));
+    await waitFor(() => expect(vi.mocked(authFetch).mock.calls.some(([url]) => url === ROUTE + '/first-start')).toBe(true));
+    const first = ask('first-1', { kind: 'next_agent', work_item_id: ID, opened_seq: 3, summary: 'Start Start work?' });
+    again({ ...draft, openAsks: [first] });
+    await waitFor(() => expect(screen.getByRole('group', { name: 'Start Start work?' })).toHaveFocus());
+    expect(screen.queryByText('No agent yet.')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
+  });
+
+  it('draws no frame on a Draft whose first-start ask is open', () => {
+    const first = ask('first-1', { kind: 'next_agent', work_item_id: ID, opened_seq: 3, summary: 'Start Start work?' });
+    page({ ...draft, openAsks: [first] });
+    expect(screen.queryByText('No agent yet.')).toBeNull();
+    expect(screen.getByRole('group', { name: 'Start Start work?' })).toBeVisible();
+  });
+
+  it('words a Draft with no kind yet as a whole sentence that names no agent', async () => {
+    serve('GET', '/first-start', 500, {});
+    page({ ...draft, item: { ...draft.item, work_kind: null } });
+    expect(screen.getByText('Start shows the first agent’s picks first.')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Start' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t open the first agent’s picks.');
+  });
+
+  it.each([
+    [200, record({ state: 'used', session_id: 's1' }), 'Start work is starting.', false],
+    [404, {}, 'Cowork can’t find this work item’s first start.', false],
+    [500, {}, 'Couldn’t open Start work’s picks.', true],
+    [200, record({}), 'Couldn’t open Start work’s picks.', true],
+  ])('shows a %i read %j as its own line', async (status, body, line, retry) => {
+    serve('GET', '/first-start', status, body);
+    page(draft);
+    await userEvent.click(screen.getByRole('button', { name: 'Start' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(line);
+    expect(within(alert).queryByRole('button', { name: 'Retry' }) !== null).toBe(retry);
+  });
+
+  it('waits while the stream is down', async () => {
+    page({ ...draft, live: false });
+    expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
+  });
+});
+
+describe('the account line', () => {
+  const cowork: WorkItemRepository = { resource_id: 'r-cowork', repo: 'mindsdb/cowork', base_branch: 'main', branch_created_at: null,
+    tier_key: 'github.com/mindsdb/cowork' };
+  const ambiguous = { connections: [{ provider: 'github' as const, name: 'alpha' }, { provider: 'github' as const, name: 'beta' }],
+    repository_connections: { 'r-cowork': null }, linear_team: null };
+
+  it("leads Overview as the warning row, and its link opens the Project's settings on the repository's picker", async () => {
+    vi.mocked(fetchFactoryProjectConnections).mockResolvedValue(ambiguous);
+    page({ item: { repositories: [cowork] }, sessions: [startWork, runningBuild] });
+    const line = await screen.findByText('mindsdb/cowork has no GitHub connection.');
+    const row = line.closest('li') as HTMLElement;
+    expect(row).toHaveClass('factory-launch-checks__check', 'factory-permission__row');
+    expect(row).toHaveAttribute('data-level', 'warning');
+    expect(overview().firstElementChild).toBe(row.parentElement);
+    expect(fetchFactoryProjectConnections).toHaveBeenCalledWith('p1', expect.any(AbortSignal));
+    await userEvent.click(within(row).getByRole('button', { name: 'Pick one in Project settings' }));
+    expect(settings.open).toHaveBeenCalledExactlyOnceWith('p1', { repositoryId: 'r-cowork' });
+  });
+
+  it('shows no line on a 403, and reads nothing for a closed work item or one with no repositories', async () => {
+    vi.mocked(fetchFactoryProjectConnections).mockRejectedValue(Object.assign(new Error('refused'), { status: 403 }));
+    const { again } = page({ item: { repositories: [cowork] } });
+    await waitFor(() => expect(fetchFactoryProjectConnections).toHaveBeenCalledOnce());
+    expect(screen.queryByText(/has no GitHub connection/)).toBeNull();
+    vi.mocked(fetchFactoryProjectConnections).mockReset().mockResolvedValue(ambiguous);
+    again({ item: { repositories: [cowork], state: 'done' } });
+    again({ item: { repositories: [] } });
+    expect(fetchFactoryProjectConnections).not.toHaveBeenCalled();
+    expect(screen.queryByText(/has no GitHub connection/)).toBeNull();
+  });
+});

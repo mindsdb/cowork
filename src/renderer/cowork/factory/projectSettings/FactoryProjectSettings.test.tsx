@@ -1,7 +1,8 @@
 import { act, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
+import type { FactoryProjectConnections, FactoryProjectConnectionsPatch } from '../../api';
 import type { CodeProject, CodeProjectUpdate, RepositoryResource } from '../../code/api';
 
 const { codingApi } = vi.hoisted(() => ({
@@ -102,9 +103,30 @@ const sources: FactoryProjectSettingsSources = {
 };
 
 /* A Factory view as later work builds it: one button and no dialog of its own. */
-function StubFactoryView() {
+function StubFactoryView({ repositoryId }: { repositoryId?: string }) {
   const openProjectSettings = useOpenFactoryProjectSettings();
-  return <button type="button" onClick={() => openProjectSettings('alpha-id')}>Project settings</button>;
+  return <button type="button" onClick={() => openProjectSettings('alpha-id', repositoryId ? { repositoryId } : undefined)}>Project settings</button>;
+}
+
+const CONNECTIONS_URL = 'http://127.0.0.1:26866/api/v1/factory/projects/alpha-id/connections';
+
+/* The sidecar's Project connections route, the Projects view's read and write.
+   `read` answers each GET; `write` answers each PATCH and records its body. */
+function connectionsRoute({ read, write }: {
+  read: () => Response;
+  write?: (patch: FactoryProjectConnectionsPatch) => Response;
+}) {
+  const writes: FactoryProjectConnectionsPatch[] = [];
+  const route = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+    expect(String(url)).toBe(CONNECTIONS_URL);
+    if (init?.method !== 'PATCH') return read();
+    const patch = JSON.parse(String(init.body)) as FactoryProjectConnectionsPatch;
+    writes.push(patch);
+    if (!write) throw new Error('no write expected');
+    return write(patch);
+  });
+  globalThis.fetch = route as unknown as typeof fetch;
+  return { route, writes };
 }
 
 let stored: CodeProject;
@@ -122,10 +144,12 @@ beforeEach(() => {
     stored = { ...stored, ...values };
     return stored;
   });
+  /* No repository a GitHub account serves, so these dialogs draw no picker. */
+  connectionsRoute({ read: () => Response.json({ connections: [], repository_connections: {}, linear_team: null }) });
 });
 
-async function openFromFactoryView(user: UserEvent) {
-  render(<FactoryProjectSettingsProvider {...sources}><StubFactoryView /></FactoryProjectSettingsProvider>);
+async function openFromFactoryView(user: UserEvent, repositoryId?: string, view: Partial<FactoryProjectSettingsSources> = {}) {
+  render(<FactoryProjectSettingsProvider {...sources} {...view}><StubFactoryView repositoryId={repositoryId} /></FactoryProjectSettingsProvider>);
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(codingApi.projects).not.toHaveBeenCalled();
   await user.click(screen.getByRole('button', { name: 'Project settings' }));
@@ -362,6 +386,186 @@ describe('FactoryProjectSettingsProvider', { timeout: 20_000 }, () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     expect(() => renderHook(() => useOpenFactoryProjectSettings())).toThrow(/FactoryProjectSettingsProvider/);
     consoleError.mockRestore();
+  });
+});
+
+/* Two GitHub accounts in Connect Apps and Data, both used by the project. */
+const githubAccounts = [
+  { engine: 'github', name: 'work-gh', display_name: 'Work', status: 'connected' },
+  { engine: 'github', name: 'personal-gh', display_name: 'Personal', status: 'connected' },
+];
+
+/* api has no account picked, web uses Work, and the notes folder is no repository. */
+function twoAccountProject(): CodeProject {
+  return {
+    ...project('main'),
+    resources: [
+      { ...repository('api', 'main'), repository: 'acme/api' },
+      { ...repository('web', 'main'), repository: 'acme/web', connector_name: 'work-gh' },
+      { kind: 'local_folder', id: 'notes-1a2b3c4d', name: 'notes', path: '/notes', computer_id: 'local', commands: [] },
+    ],
+    connections: [
+      { provider: 'github', name: 'work-gh', label: 'Work' },
+      { provider: 'github', name: 'personal-gh', label: 'Personal' },
+    ],
+  };
+}
+
+const savedAccounts: FactoryProjectConnections = {
+  connections: [{ provider: 'github', name: 'work-gh' }, { provider: 'github', name: 'personal-gh' }],
+  repository_connections: { 'api-1a2b3c4d': null, 'web-1a2b3c4d': 'work-gh' },
+  linear_team: null,
+};
+
+function savedWith(patch: FactoryProjectConnectionsPatch) {
+  return Response.json({ ...savedAccounts, repository_connections: { ...savedAccounts.repository_connections, ...patch.repository_connections } });
+}
+
+async function pick(user: UserEvent, dialog: HTMLElement, repository: string, account: string) {
+  await user.click(await within(dialog).findByRole('combobox', { name: repository }));
+  await user.click(await screen.findByRole('option', { name: account }));
+}
+
+/* Lets the dialog take the read's answer before a test checks what it drew. */
+async function settle() {
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+}
+
+describe("Project settings' GitHub account picker", { timeout: 20_000 }, () => {
+  it("draws the Projects view's picker on its own line under each repository's row, with no account checkboxes", async () => {
+    stored = twoAccountProject();
+    connectionsRoute({ read: () => Response.json(savedAccounts) });
+    const user = userEvent.setup({ delay: null });
+    const dialog = await openFromFactoryView(user, undefined, { connections: githubAccounts });
+
+    const api = await within(dialog).findByRole('combobox', { name: 'acme/api' });
+    const web = within(dialog).getByRole('combobox', { name: 'acme/web' });
+    expect(api).toHaveTextContent('Pick a GitHub connection');
+    expect(api.className).toContain('border-warning');
+    expect(web).toHaveTextContent('Work');
+    expect(web.className).not.toContain('border-warning');
+    for (const [picker, row] of [[api, 'api'], [web, 'web']] as const) {
+      const rowButton = within(dialog).getByRole('button', { name: new RegExp(`^${row}\\b`) });
+      expect(rowButton).toHaveAttribute('aria-expanded', 'false');
+      expect(rowButton).not.toContainElement(picker);
+      expect(rowButton.closest('.code-project-resource')).toContainElement(picker);
+      const line = picker.closest<HTMLElement>('.code-project-resource__line')!;
+      expect(within(line).getByText('GitHub').tagName).toBe('LABEL');
+      expect(within(line).queryByRole('checkbox')).toBeNull();
+    }
+    expect(within(dialog).getAllByRole('combobox', { name: /^acme\// })).toHaveLength(2);
+    expect(within(dialog).getAllByRole('checkbox', { name: /^Personal/ })).toHaveLength(1);
+  });
+
+  it("saves a pick through the Projects view's write after the project saves, then closes", async () => {
+    stored = twoAccountProject();
+    const { route, writes } = connectionsRoute({ read: () => Response.json(savedAccounts), write: savedWith });
+    const user = userEvent.setup({ delay: null });
+    const dialog = await openFromFactoryView(user, undefined, { connections: githubAccounts });
+
+    expect(within(dialog).getByRole('checkbox', { name: /^Personal/ })).not.toHaveAttribute('aria-disabled', 'true');
+    await pick(user, dialog, 'acme/api', 'Personal');
+    const api = within(dialog).getByRole('combobox', { name: 'acme/api' });
+    expect(api).toHaveTextContent('Personal');
+    expect(api.className).not.toContain('border-warning');
+    /* The Connections card keeps a picked account checked. */
+    expect(within(dialog).getByRole('checkbox', { name: /^Personal/ })).toHaveAttribute('aria-disabled', 'true');
+    expect(writes).toEqual([]);
+
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(writes).toEqual([{ repository_connections: { 'api-1a2b3c4d': 'personal-gh' } }]);
+    const write = route.mock.calls.findIndex(([, init]) => init?.method === 'PATCH');
+    expect(codingApi.updateProject).toHaveBeenCalledOnce();
+    expect(codingApi.updateProject.mock.invocationCallOrder[0]).toBeLessThan(route.mock.invocationCallOrder[write]);
+    const [apiRow] = codingApi.updateProject.mock.calls[0][1].resources;
+    expect(apiRow.connector_name ?? null).toBeNull();
+  });
+
+  it('keeps the dialog open with the pick when the write refuses it, and saves it on the revision the first Save stored', async () => {
+    stored = { ...twoAccountProject(), settings_revision: 'r1' };
+    let revision = 1;
+    codingApi.updateProject.mockImplementation(async (_id: string, { expected_settings_revision: expected, ...values }: CodeProjectUpdate) => {
+      if (expected !== stored.settings_revision) throw Object.assign(new Error('stale'), { status: 409 });
+      revision += 1;
+      stored = { ...stored, ...values, settings_revision: `r${revision}` };
+      return stored;
+    });
+    let refuse = true;
+    const { writes } = connectionsRoute({
+      read: () => Response.json(savedAccounts),
+      write: (patch) => refuse
+        ? Response.json({ detail: 'Select a GitHub connection attached to this Project' }, { status: 422 })
+        : savedWith(patch),
+    });
+    const user = userEvent.setup({ delay: null });
+    const dialog = await openFromFactoryView(user, undefined, { connections: githubAccounts });
+    await pick(user, dialog, 'acme/api', 'Personal');
+
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Select a GitHub connection attached to this Project');
+    expect(within(dialog).getByRole('combobox', { name: 'acme/api' })).toHaveTextContent('Personal');
+
+    refuse = false;
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(codingApi.updateProject.mock.calls.map(([, values]) => values.expected_settings_revision)).toEqual(['r1', 'r2']);
+    expect(writes).toEqual([
+      { repository_connections: { 'api-1a2b3c4d': 'personal-gh' } },
+      { repository_connections: { 'api-1a2b3c4d': 'personal-gh' } },
+    ]);
+  });
+
+  it.each([403, 404])('draws no picker and no error when the connections read answers %i, and the dialog still saves', async (status) => {
+    stored = twoAccountProject();
+    const { route, writes } = connectionsRoute({ read: () => Response.json({ detail: 'not available on shared deployments yet' }, { status }) });
+    const user = userEvent.setup({ delay: null });
+    const dialog = await openFromFactoryView(user, undefined, { connections: githubAccounts });
+    await waitFor(() => expect(route).toHaveBeenCalledOnce());
+    await settle();
+
+    expect(within(dialog).queryByRole('combobox', { name: /^acme\// })).toBeNull();
+    expect(within(dialog).queryByRole('alert')).toBeNull();
+    const name = within(dialog).getByRole('textbox', { name: 'Project name' });
+    await user.clear(name);
+    await user.type(name, 'beta');
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(codingApi.updateProject.mock.calls[0][1].name).toBe('beta');
+    expect(writes).toEqual([]);
+  });
+
+  it('offers Try again when the connections read fails another way, and draws the pickers once it answers', async () => {
+    stored = twoAccountProject();
+    let fail = true;
+    connectionsRoute({ read: () => fail ? Response.json({ detail: 'database is locked' }, { status: 500 }) : Response.json(savedAccounts) });
+    const user = userEvent.setup({ delay: null });
+    const dialog = await openFromFactoryView(user, undefined, { connections: githubAccounts });
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Could not load the project’s connections.');
+    expect(within(dialog).queryByRole('combobox', { name: /^acme\// })).toBeNull();
+    fail = false;
+    await user.click(within(dialog).getByRole('button', { name: 'Try again' }));
+    expect(await within(dialog).findByRole('combobox', { name: 'acme/api' })).toBeVisible();
+    expect(within(dialog).queryByRole('alert')).toBeNull();
+  });
+
+  it("scrolls a repository's picker into view when a link opens Project settings for that repository", async () => {
+    stored = twoAccountProject();
+    connectionsRoute({ read: () => Response.json(savedAccounts) });
+    const scrollIntoView = vi.fn();
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrollIntoView;
+    onTestFinished(() => { Element.prototype.scrollIntoView = original; });
+    const user = userEvent.setup({ delay: null });
+    const dialog = await openFromFactoryView(user, 'web-1a2b3c4d', { connections: githubAccounts });
+
+    const web = await within(dialog).findByRole('combobox', { name: 'acme/web' });
+    const api = within(dialog).getByRole('combobox', { name: 'acme/api' });
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' }));
+    const scrolled = scrollIntoView.mock.contexts as Element[];
+    expect(scrolled.some((node) => node.contains(web))).toBe(true);
+    expect(scrolled.some((node) => node.contains(api))).toBe(false);
   });
 });
 

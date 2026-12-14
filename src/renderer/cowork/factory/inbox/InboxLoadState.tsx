@@ -12,9 +12,11 @@ import type { InboxLoad } from './useFactoryInbox';
 export interface StaleKeys { asOf: string; lastLoaded: string }
 
 const INBOX_STALE: StaleKeys = { asOf: 'load.staleAsOf', lastLoaded: 'load.stale' };
-/* The Work items list's stale words, as W-Conn writes them, which a work
-   item's page shows too. */
+/* The Work items list's stale words, as W-Conn writes them. */
 export const LIST_STALE: StaleKeys = { asOf: 'load.listStaleAsOf', lastLoaded: 'load.listStale' };
+/* A work item page's stale words, as ST-Pages' work item cell writes them:
+   when it last loaded, and that answers wait. */
+export const PAGE_STALE: StaleKeys = { asOf: 'load.pageStaleAsOf', lastLoaded: 'load.pageStale' };
 
 export function staleLine(t: (key: string, vars?: Record<string, unknown>) => string, load: InboxLoad, locale: string,
   keys: StaleKeys = INBOX_STALE): string {
