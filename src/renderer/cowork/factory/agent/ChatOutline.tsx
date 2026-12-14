@@ -46,7 +46,9 @@ export function ChatOutline({ outline, scrollRef, release }: ChatOutlineProps) {
 
   /* The scroll spy reads on each scroll, which the browser sends once a
      frame, and when the transcript resizes, as a step above opens or the
-     text rewraps, which moves the prompts without a scroll. */
+     text rewraps, which moves the prompts without a scroll. It starts again
+     only when the prompts change, not on each new outline the Chat builds. */
+  const promptSeqs = outline.map(entry => entry.seq).join(' ');
   useLayoutEffect(() => {
     const box = scrollRef.current;
     if (!box) return undefined;
@@ -67,7 +69,7 @@ export function ChatOutline({ outline, scrollRef, release }: ChatOutlineProps) {
       box.removeEventListener('scroll', update);
       resize.disconnect();
     };
-  }, [scrollRef, outline]);
+  }, [scrollRef, promptSeqs]);
 
   /* The rail scrolls on its own; it keeps the marked entry in sight. */
   useLayoutEffect(() => {

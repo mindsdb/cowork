@@ -10,21 +10,22 @@
  * - Every other turn.started is a Cowork line: Stop's wrap-up, a turn seen
  *   without its prompt, or the mail, message, task notification or resume
  *   that opened it, with its prompt text, if any.
- * - A tool.used is a step. An otel row is dropped when a hook row has the
- *   same tool_use_id, and an otel-only row, from a window when hooks were
- *   blocked, is a step with its name only. A step shows its tool's output as
- *   text (outputText), not as the JSON the sidecar stores of the hook's
- *   tool_response.
+ * - A tool.used is a step. An otel row is dropped when a hook row shows the
+ *   same call (telemetryTwins), and an otel-only row, from a window when
+ *   hooks were blocked, is a step with its name only. A step shows its
+ *   tool's output as text (outputText), not as the JSON the sidecar stores of
+ *   the hook's tool_response.
  * - A turn.ended with a reply is a reply. A phantom or restored end, or one
  *   with no reply, adds nothing, except that a Codex tab's Stop with no reply
  *   says replies show in its terminal, unless its turn already showed an
  *   end. An end with the same turn_index and reply as one the conversation
  *   already shows, as a Codex turn's second Stop, adds nothing.
  * - Claude Code submits a prompt typed while a turn runs, which opens the
- *   next turn, just before that turn's Stop. So an end goes before the
- *   prompts and Cowork lines of later turns that came in ahead of it, as
- *   the Terminal shows them; this is the one place the list leaves seq
- *   order.
+ *   next turn, just before that turn's Stop, and a late Stop can follow the
+ *   next turn's steps too. So an end goes right after the last item of its
+ *   own turn, before the items of later turns that came in ahead of it, as
+ *   the Terminal shows them (turnIndexes); this is the one place the list
+ *   leaves seq order.
  * - A compacted event is a compaction mark, and a conversation.started a
  *   divider.
  */
@@ -42,9 +43,6 @@ interface ChatItemBase {
   /* The event's seq, which keys the item. */
   readonly seq: number;
   readonly at: string;
-  /* The seq of the prompt whose turn holds the item, the span from one
-     prompt to the next; null before the first prompt. */
-  readonly turn: number | null;
   readonly notes: readonly ChatNote[];
 }
 
@@ -278,33 +276,100 @@ function stepNotes(event: Extract<SessionEvent, { kind: 'tool.used' }>, outputSh
   return notes;
 }
 
+/* Each event's turn index, by seq: a turn's start and end name their own,
+   and so does a tool.used the sidecar placed in a turn, as it places an otel
+   row; any other event takes the index of the newest turn.started before it
+   in seq order, and null before the first. */
+function turnIndexes(events: readonly SessionEvent[]): Map<number, number | null> {
+  const turns = new Map<number, number | null>();
+  let current: number | null = null;
+  for (const event of events) {
+    switch (event.kind) {
+      case 'turn.started':
+        current = event.data.turn_index;
+        turns.set(event.seq, current);
+        break;
+      case 'turn.ended':
+        turns.set(event.seq, event.data.turn_index);
+        break;
+      case 'tool.used':
+        turns.set(event.seq, event.data.turn_index ?? current);
+        break;
+      default:
+        turns.set(event.seq, current);
+    }
+  }
+  return turns;
+}
+
+/* The name an otel row gives a hook row's tool: `mcp` for an MCP server's
+   tool, as cowork-server's otlp_observations.py stores it, and the tool's
+   own name for a Claude Code built-in. That file names any other tool
+   `other`, which matches no hook row here, so such a call with no id shows
+   its otel step too. */
+function telemetryName(tool: string): string {
+  return tool.startsWith('mcp__') || tool.startsWith('mcp.') ? 'mcp' : tool;
+}
+
+/* The seqs of the otel tool.used rows a hook row already shows. An otel row
+   with an id twins the hook row of that id. An otel row with no id twins,
+   one for one, a hook row of its turn and tool name that no otel row names
+   by id, as cowork-server pairs them (measurement_tools.py). */
+function telemetryTwins(events: readonly SessionEvent[], turns: ReadonlyMap<number, number | null>): Set<number> {
+  const tools = events.filter(event => event.kind === 'tool.used');
+  const idsOf = (source: string) => new Set(tools.flatMap(event =>
+    event.source === source && event.data.tool_use_id !== null ? [event.data.tool_use_id] : []));
+  const hookIds = idsOf('hook');
+  const otelIds = idsOf('otel');
+  const key = (event: Extract<SessionEvent, { kind: 'tool.used' }>) =>
+    `${turns.get(event.seq)}\u0000${telemetryName(event.data.tool_name)}`;
+  /* The hook rows no otel row names by id, counted by turn and tool name. */
+  const unpaired = new Map<string, number>();
+  for (const event of tools) {
+    const id = event.data.tool_use_id;
+    if (event.source !== 'hook' || (id !== null && otelIds.has(id))) continue;
+    unpaired.set(key(event), (unpaired.get(key(event)) ?? 0) + 1);
+  }
+  const twins = new Set<number>();
+  for (const event of tools) {
+    if (event.source !== 'otel') continue;
+    const id = event.data.tool_use_id;
+    if (id !== null) {
+      if (hookIds.has(id)) twins.add(event.seq);
+      continue;
+    }
+    const left = unpaired.get(key(event)) ?? 0;
+    if (left === 0) continue;
+    unpaired.set(key(event), left - 1);
+    twins.add(event.seq);
+  }
+  return twins;
+}
+
 /** `events`, in seq order, as the Chat's items and outline. */
 export function chatModel(events: readonly SessionEvent[], harness: HostedHarness): ChatModel {
-  const hookToolUses = new Set(events.flatMap(event => (event.kind === 'tool.used' && event.source === 'hook'
-    && event.data.tool_use_id !== null ? [event.data.tool_use_id] : [])));
+  const turns = turnIndexes(events);
+  const twins = telemetryTwins(events, turns);
   const items: ChatItem[] = [];
   const outline: OutlineEntry[] = [];
   /* This conversation's turn indexes that showed an end, and the replies
      each showed, so a turn that ends twice shows its end once. */
   let endedTurns = new Set<number>();
   let replies = new Set<string>();
-  let turn: number | null = null;
-  /* The turn_index each prompt and Cowork line opened, by seq. */
-  const opened = new Map<number, number>();
-  /* An end of turn `index`, placed before the trailing prompts and lines of
-     later turns, with the outline turn of the item it follows. */
+  /* An end of turn `index`, placed right after the last item of its own
+     turn or an earlier one, before the items of later turns. It never moves
+     above a new conversation's divider. */
   const pushEnd = (item: Extract<ChatItem, { kind: 'reply' | 'terminal_reply' }>, index: number) => {
     let at = items.length;
-    while (at > 0 && (opened.get(items[at - 1].seq) ?? index) > index) at -= 1;
-    items.splice(at, 0, at === items.length ? item : { ...item, turn: at > 0 ? items[at - 1].turn : null });
+    while (at > 0 && items[at - 1].kind !== 'conversation' && (turns.get(items[at - 1].seq) ?? -1) > index) at -= 1;
+    items.splice(at, 0, item);
   };
   for (const event of events) {
-    const base = { seq: event.seq, at: event.at, turn };
+    const base = { seq: event.seq, at: event.at };
     switch (event.kind) {
       case 'turn.started': {
         const { opened_by: opener, prompt, spans, command } = event.data;
         if (command === 'compact') break;
-        opened.set(event.seq, event.data.turn_index);
         const promptNotes: ChatNote[] = cut(event, 'prompt') ? ['prompt_cut'] : [];
         if (opener === 'wrap_up') {
           items.push({ ...base, kind: 'cowork_line', line: 'wrap_up', text: null, notes: [] });
@@ -313,16 +378,15 @@ export function chatModel(events: readonly SessionEvent[], harness: HostedHarnes
         } else if (prompt === null) {
           items.push({ ...base, kind: 'cowork_line', line: 'unseen_prompt', text: null, notes: [] });
         } else {
-          turn = event.seq;
-          items.push({ ...base, turn, kind: 'prompt', text: prompt, tray: spans.some(span => span.origin === 'tray_fence'), notes: promptNotes });
+          items.push({ ...base, kind: 'prompt', text: prompt, tray: spans.some(span => span.origin === 'tray_fence'), notes: promptNotes });
           outline.push({ seq: event.seq, line: firstLine(prompt), at: event.at });
         }
         break;
       }
       case 'tool.used': {
-        const { tool_name: tool, tool_use_id: id, input, output, success, from_agent: subagent } = event.data;
+        if (twins.has(event.seq)) break;
+        const { tool_name: tool, input, output, success, from_agent: subagent } = event.data;
         const otel = event.source === 'otel';
-        if (otel && id !== null && hookToolUses.has(id)) break;
         const shown = otel ? null : outputText(tool, output, success);
         items.push({
           ...base, kind: 'step', tool, success, subagent, nameOnly: otel,

@@ -717,6 +717,7 @@
       "loading": "Carregando o chat deste agente…",
       "loadFailed": "Não foi possível carregar o chat deste agente.",
       "empty": "Ainda não há prompts. O que você digitar no terminal aparece aqui.",
+      "trustQuestion": "Se o Claude Code perguntar se você confia nesta pasta, a pergunta aparece no terminal.",
       "reconnecting": "Reconectando… este chat atualizado às {time}",
       "degraded": {
         "agentView": "visão do chat indisponível: acompanhando pela visão de agentes do Claude Code",
@@ -747,6 +748,12 @@
         "replyCut": "Mostrando os primeiros 8.192 caracteres desta resposta. O resto está no terminal: pressione Ctrl+O lá.",
         "answerLength": "O Cowork guarda só o tamanho da resposta. A resposta está no terminal.",
         "commandNotStored": "O Cowork não guardou este comando nem a saída dele. Eles estão no terminal."
+      },
+      "codexNotes": {
+        "outputCut": "Mostrando os primeiros 8 KiB desta saída, com dados ocultos. A saída completa está no terminal.",
+        "inputCut": "Mostrando o início desta entrada. O resto está no terminal.",
+        "promptCut": "Mostrando os primeiros 8.192 caracteres deste prompt. O resto está no terminal.",
+        "replyCut": "Mostrando os primeiros 8.192 caracteres desta resposta. O resto está no terminal."
       }
     }
   },

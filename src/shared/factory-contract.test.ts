@@ -3206,7 +3206,7 @@ const SESSION_EVENT_FIELDS = [
 const PROMPT_SPAN_FIELDS = ['start', 'end', 'origin'] as const satisfies readonly (keyof PromptSpan)[];
 const TURN_STARTED_FIELDS = ['turn_index', 'opened_by', 'prompt', 'spans', 'command'] as const satisfies readonly (keyof TurnStartedData)[];
 const TOOL_USED_FIELDS = [
-  'tool_name', 'tool_use_id', 'success', 'input', 'output', 'from_agent', 'measurement_source',
+  'tool_name', 'tool_use_id', 'turn_index', 'success', 'input', 'output', 'from_agent', 'measurement_source',
 ] as const satisfies readonly (keyof ToolUsedData)[];
 const TURN_ENDED_FIELDS = ['turn_index', 'reason', 'reply', 'historical', 'phantom', 'restored'] as const satisfies readonly (keyof TurnEndedData)[];
 const COMPACTED_FIELDS = ['trigger'] as const satisfies readonly (keyof CompactedData)[];
@@ -3244,7 +3244,8 @@ describe("the Chat's session events contract with the sidecar", () => {
       'from cowork.factory.measurement_contracts import EventSource, TurnOpener',
       'from cowork.factory.models import FactoryEventRow',
       'from cowork.factory.router import router',
-      'page = next(route.response_model for route in router.routes',
+      '# The page model, as the route declares it: its response model, or the model its 200 answer documents.',
+      'page = next(route.response_model or route.responses[200]["model"] for route in router.routes',
       '            if FACTORY_PREFIX + route.path == contract.SESSION_EVENTS_PATH and "GET" in route.methods)',
       'models = (events.PromptSpan, events.TurnStartedData, events.ToolUsedData, events.TurnEndedData, events.CompactedData,',
       '          events.ConversationStartedData, FactoryEventRow)',
@@ -3299,8 +3300,8 @@ describe("the Chat's session events contract with the sidecar", () => {
       '        spans=[events.PromptSpan(start=0, end=13, origin="tray_fence")]), partial=["prompt"]),',
       '    row(3, "tool.used", events.ToolUsedData(tool_name="Bash", tool_use_id="t1", success=True, input={"command": "ls"},',
       '        output="a.txt", from_agent=True), partial=["output"]),',
-      '    row(4, "tool.used", events.ToolUsedData(tool_name="Bash", tool_use_id="t1", success=True, measurement_source="otel"),',
-      '        source="otel"),',
+      '    row(4, "tool.used", events.ToolUsedData(tool_name="Bash", tool_use_id=None, turn_index=1, success=True,',
+      '        measurement_source="otel"), source="otel"),',
       '    row(5, "compacted", events.CompactedData(trigger="auto")),',
       '    row(6, "turn.ended", events.TurnEndedData(turn_index=1, reason="stop", reply="Fixed.", phantom=True), partial=[]),',
       '    row(7, "turn.started", events.TurnStartedData(turn_index=2, opened_by="wrap_up", command="compact")),',
@@ -3315,10 +3316,11 @@ describe("the Chat's session events contract with the sidecar", () => {
           turn_index: 1, opened_by: 'user', prompt: 'Fix the flake', spans: [{ start: 0, end: 13, origin: 'tray_fence' }], command: null,
         } },
         { ...envelope, seq: 3, kind: 'tool.used', partial_fields: ['output'], data: {
-          tool_name: 'Bash', tool_use_id: 't1', success: true, input: { command: 'ls' }, output: 'a.txt', from_agent: true, measurement_source: null,
+          tool_name: 'Bash', tool_use_id: 't1', turn_index: null, success: true, input: { command: 'ls' }, output: 'a.txt', from_agent: true,
+          measurement_source: null,
         } },
         { ...envelope, seq: 4, kind: 'tool.used', source: 'otel', data: {
-          tool_name: 'Bash', tool_use_id: 't1', success: true, input: null, output: null, from_agent: false, measurement_source: 'otel',
+          tool_name: 'Bash', tool_use_id: null, turn_index: 1, success: true, input: null, output: null, from_agent: false, measurement_source: 'otel',
         } },
         { ...envelope, seq: 5, kind: 'compacted', data: { trigger: 'auto' } },
         { ...envelope, seq: 6, kind: 'turn.ended', data: {

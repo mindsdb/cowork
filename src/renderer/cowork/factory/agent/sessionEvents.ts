@@ -36,6 +36,10 @@ function count(value: unknown): number {
   return value;
 }
 
+function countOrNull(value: unknown): number | null {
+  return value === undefined || value === null ? null : count(value);
+}
+
 function textOrNull(value: unknown): string | null {
   if (value === undefined || value === null) return null;
   if (typeof value !== 'string') throw new MalformedBody();
@@ -98,6 +102,7 @@ export function parseSessionEvent(value: unknown): SessionEvent {
       return { ...envelope, kind, data: {
         tool_name: text(data.tool_name),
         tool_use_id: textOrNull(data.tool_use_id),
+        turn_index: countOrNull(data.turn_index),
         success: data.success,
         input: data.input ?? null,
         output: textOrNull(data.output),
@@ -132,12 +137,13 @@ export function parseSessionEventsPage(value: unknown): SessionEventsPage {
 }
 
 /* What one `factory-event` frame means to one session's Chat: an event of
-   its own to keep, a frame of anything else whose seq it has passed, or a
+   its own to keep, a frame of anything else whose seq it has passed, with
+   whether it names the session, as its own events of other kinds do, or a
    frame it can't read. A frame of another owner's event carries only its seq
    and the kind `stream.cursor`, so it reads as `other`. */
 export type SessionFrame =
   | { kind: 'event'; event: SessionEvent }
-  | { kind: 'other'; seq: number | null }
+  | { kind: 'other'; seq: number | null; own: boolean }
   | { kind: 'malformed' };
 
 /** What `message`, a `factory-event` frame's data, means to `sessionId`'s Chat. */
@@ -152,7 +158,7 @@ export function readSessionFrame(message: string, sessionId: string): SessionFra
   const frame = value as Record<string, unknown>;
   if (frame.session_id !== sessionId || !isSessionEventKind(frame.kind)) {
     const seq = typeof frame.seq === 'number' && Number.isSafeInteger(frame.seq) ? frame.seq : null;
-    return { kind: 'other', seq };
+    return { kind: 'other', seq, own: frame.session_id === sessionId };
   }
   try {
     return { kind: 'event', event: parseSessionEvent(frame) };

@@ -18,11 +18,16 @@ describe("the Chat's events route and bodies", () => {
       ...base, partial_fields: [], kind: 'turn.started', data: { turn_index: 1, opened_by: 'user', prompt: 'Hi', spans: [], command: null },
     });
     expect(parseSessionEvent({ ...base, kind: 'tool.used', data: { tool_name: 'Bash', success: true } })).toMatchObject({
-      data: { tool_use_id: null, input: null, output: null, from_agent: false, measurement_source: null },
+      data: { tool_use_id: null, turn_index: null, input: null, output: null, from_agent: false, measurement_source: null },
     });
     expect(parseSessionEvent({ ...base, kind: 'turn.ended', partial_fields: null, data: { turn_index: 1, reason: 'stop' } })).toMatchObject({
       partial_fields: [], data: { reply: null, historical: false, phantom: false, restored: false },
     });
+  });
+
+  it('keeps the turn the sidecar placed a step in', () => {
+    expect(parseSessionEvent({ ...base, source: 'otel', kind: 'tool.used', data: { tool_name: 'Bash', success: true, turn_index: 3 } }))
+      .toMatchObject({ data: { tool_use_id: null, turn_index: 3 } });
   });
 
   it.each([
@@ -32,6 +37,7 @@ describe("the Chat's events route and bodies", () => {
     ['a command other than compact', { kind: 'turn.started', data: { turn_index: 1, opened_by: 'user', prompt: 'x', command: 'clear' } }],
     ['a step with no success', { kind: 'tool.used', data: { tool_name: 'Bash' } }],
     ['a measurement source it doesn’t know', { kind: 'tool.used', data: { tool_name: 'Bash', success: true, measurement_source: 'screen' } }],
+    ['a step’s negative turn', { kind: 'tool.used', data: { tool_name: 'Bash', success: true, turn_index: -1 } }],
     ['a flag that isn’t a boolean', { kind: 'turn.ended', data: { turn_index: 1, reason: 'stop', phantom: 'yes' } }],
     ['a cut field it doesn’t know', { kind: 'compacted', partial_fields: ['title'], data: { trigger: 'auto' } }],
     ['a kind outside the chat kinds', { kind: 'ask.opened', data: {} }],
@@ -49,9 +55,9 @@ describe("the Chat's events route and bodies", () => {
   it("reads a frame of this session's chat as its event, any other frame as its seq, and a frame it can't read as malformed", () => {
     const own = { ...base, kind: 'compacted', data: { trigger: 'auto' } };
     expect(readSessionFrame(JSON.stringify(own), 's1')).toEqual({ kind: 'event', event: { ...own, partial_fields: [] } });
-    expect(readSessionFrame(JSON.stringify({ ...own, session_id: 's2' }), 's1')).toEqual({ kind: 'other', seq: 7 });
-    expect(readSessionFrame(JSON.stringify({ ...own, kind: 'ask.opened' }), 's1')).toEqual({ kind: 'other', seq: 7 });
-    expect(readSessionFrame(JSON.stringify({ seq: 'x', kind: 'stream.cursor' }), 's1')).toEqual({ kind: 'other', seq: null });
+    expect(readSessionFrame(JSON.stringify({ ...own, session_id: 's2' }), 's1')).toEqual({ kind: 'other', seq: 7, own: false });
+    expect(readSessionFrame(JSON.stringify({ ...own, kind: 'ask.opened' }), 's1')).toEqual({ kind: 'other', seq: 7, own: true });
+    expect(readSessionFrame(JSON.stringify({ seq: 'x', kind: 'stream.cursor' }), 's1')).toEqual({ kind: 'other', seq: null, own: false });
     expect(readSessionFrame(JSON.stringify({ ...own, data: {} }), 's1')).toEqual({ kind: 'malformed' });
     expect(readSessionFrame('[1]', 's1')).toEqual({ kind: 'malformed' });
     expect(readSessionFrame('not json', 's1')).toEqual({ kind: 'malformed' });

@@ -717,6 +717,7 @@
       "loading": "Loading this agent’s chat…",
       "loadFailed": "Couldn’t load this agent’s chat.",
       "empty": "No prompts yet. What you type in the Terminal shows here.",
+      "trustQuestion": "If Claude Code asks whether to trust this folder, the question shows in the Terminal.",
       "reconnecting": "Reconnecting… this chat as of {time}",
       "degraded": {
         "agentView": "chat view unavailable: watching from Claude Code’s agent view",
@@ -747,6 +748,12 @@
         "replyCut": "Showing the first 8,192 characters of this reply. The rest is in the Terminal: press Ctrl+O there.",
         "answerLength": "Cowork keeps only the answer’s length. The answer is in the Terminal.",
         "commandNotStored": "Cowork didn’t store this command or its output. They’re in the Terminal."
+      },
+      "codexNotes": {
+        "outputCut": "Showing the first 8 KiB of this output, redacted. The full output is in the Terminal.",
+        "inputCut": "Showing the start of this input. The rest is in the Terminal.",
+        "promptCut": "Showing the first 8,192 characters of this prompt. The rest is in the Terminal.",
+        "replyCut": "Showing the first 8,192 characters of this reply. The rest is in the Terminal."
       }
     }
   },

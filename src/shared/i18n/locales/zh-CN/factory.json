@@ -717,6 +717,7 @@
       "loading": "正在加载此智能体的聊天…",
       "loadFailed": "无法加载此智能体的聊天。",
       "empty": "还没有提示词。你在终端中输入的内容会显示在这里。",
+      "trustQuestion": "如果 Claude Code 询问是否信任此文件夹，该问题会显示在终端中。",
       "reconnecting": "正在重新连接… 聊天截至 {time}",
       "degraded": {
         "agentView": "聊天视图不可用：正通过 Claude Code 的智能体视图查看",
@@ -747,6 +748,12 @@
         "replyCut": "显示此回复的前 8,192 个字符。其余内容在终端中：在终端中按 Ctrl+O。",
         "answerLength": "Cowork 只保存回答的长度。回答在终端中。",
         "commandNotStored": "Cowork 没有保存此命令及其输出。它们在终端中。"
+      },
+      "codexNotes": {
+        "outputCut": "显示此输出的前 8 KiB，已脱敏。完整输出在终端中。",
+        "inputCut": "显示此输入的开头。其余内容在终端中。",
+        "promptCut": "显示此提示词的前 8,192 个字符。其余内容在终端中。",
+        "replyCut": "显示此回复的前 8,192 个字符。其余内容在终端中。"
       }
     }
   },

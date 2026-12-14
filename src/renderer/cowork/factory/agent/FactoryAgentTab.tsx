@@ -12,7 +12,7 @@ import Button from '../../components/ui/Button';
 import { Tab, TabList, TabPanel, Tabs } from '../../components/ui/Tabs';
 import { GROUP_TONES } from '../agents/AgentRow';
 import { EndAgentAction } from '../agents/EndAgentConfirm';
-import { agentTitle } from '../agents/agentsLabels';
+import { agentTitle, terminalPromptLine } from '../agents/agentsLabels';
 import { agentStep, workItemAgents } from '../../../../shared/factory-worktree';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
 import { ReturnedPlanInputs } from '../asks/PlanAsk';
@@ -124,6 +124,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   terminalAlone = false }: Props) {
   const { t } = useTranslation('factory');
   const { t: translateInbox } = useTranslation('factoryInbox');
+  const { t: translateAgents } = useTranslation('factoryAgents');
   const { load } = inbox;
   const row = load.snapshot?.sessions.find(candidate => candidate.session_id === sessionId);
   /* History: this agent's closed asks and your answers, read from the
@@ -368,7 +369,8 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
           : engine ? <EngineAgentChat agent={engine} active={active && view === 'chat'} models={models} modelMeta={modelMeta} inbox={inbox}
             onOpenTerminal={openTerminal} onOpenPage={onOpenPage} onOutcome={onLaunchOutcome} announce={focused && view === 'chat'} />
           : hostedChat ? <HostedAgentChat sessionId={sessionId} harness={hostedChat} agentName={title} watchLevel={row?.watch_level ?? null}
-            recordsDeleted={row?.records_deleted ?? false} active={active && view === 'chat'} onOpenTerminal={openTerminal} />
+            terminalPrompt={terminalPromptLine(translateAgents, row?.line_code ?? null)} recordsDeleted={row ? row.records_deleted : null}
+            store={load.snapshot ?? null} active={active && view === 'chat'} onOpenTerminal={openTerminal} />
           : <>
             {antonCards.length > 0 && <div className="mx-4 mb-3">
               <FactoryAskCards asks={antonCards} onAnswer={inbox.answer} onOpenTerminal={openTerminal} onOpenPage={onOpenPage}
@@ -397,7 +399,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
       </TabPanel>
       {!terminalAlone && <TabPanel value="messages" className="factory-mail-panel">
         <AgentMessages key={JSON.stringify([row?.project_id, load.snapshot?.epoch, sessionId])} sessionId={sessionId}
-          name={row?.name || title} agent={row} active={active && view === 'messages'} chatIsTerminal={false}
+          name={row?.name || title} agent={row} active={active && view === 'messages'}
           openConversation={() => setSelected('chat')} />
       </TabPanel>}
     </Tabs>

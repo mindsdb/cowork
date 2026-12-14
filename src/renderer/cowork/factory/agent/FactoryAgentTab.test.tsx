@@ -66,11 +66,12 @@ vi.mock('./EngineAgentChat', () => ({
     <div data-testid="chat" data-active={String(active)}>{agent.name ?? agent.sessionId}</div>,
   EngineAgentRecordsDeleted: () => <div data-testid="records-deleted" />,
 }));
-/* The hosted Chat stands in as its props, with a note's Open Terminal link. */
+/* The hosted Chat stands in as its props, with its terminal prompt line and a note's Open Terminal link. */
 vi.mock('./HostedAgentChat', () => ({
-  HostedAgentChat: ({ sessionId, harness, agentName, watchLevel, recordsDeleted, active, onOpenTerminal }: HostedAgentChatProps) =>
+  HostedAgentChat: ({ sessionId, harness, agentName, watchLevel, terminalPrompt, recordsDeleted, store, active, onOpenTerminal }: HostedAgentChatProps) =>
     <div data-testid="hosted-chat" data-session={sessionId} data-harness={harness} data-agent={agentName} data-watch={String(watchLevel)}
-      data-records-deleted={String(recordsDeleted)} data-active={String(active)}>
+      data-records-deleted={String(recordsDeleted)} data-store={store ? `${store.epoch}:${store.as_of_seq}` : 'null'} data-active={String(active)}>
+      {terminalPrompt !== null && <p>{terminalPrompt}</p>}
       <button type="button" onClick={onOpenTerminal}>Open the Terminal from a Chat note</button>
     </div>,
 }));
@@ -1023,7 +1024,9 @@ describe("a hosted Claude Code agent's page", () => {
       const chat = screen.getByTestId('hosted-chat');
       if (selected === 'Chat') expect(chat).toBeVisible();
       else expect(await screen.findByRole('heading', { name: /Messages between/ })).toBeVisible();
-      expect(chat.dataset).toMatchObject({ session: AGENT.sessionId, harness: 'claude_code', agent: 'Build', watch: 'full', recordsDeleted: 'false', active: String(selected === 'Chat') });
+      expect(chat.dataset).toMatchObject({
+        session: AGENT.sessionId, harness: 'claude_code', agent: 'Build', watch: 'full', recordsDeleted: 'false', store: '1:40', active: String(selected === 'Chat'),
+      });
       expect(screen.queryByText(/not on this build yet/)).toBeNull();
       view.unmount();
     }
@@ -1037,7 +1040,8 @@ describe("a hosted Claude Code agent's page", () => {
   it("shows Chat, Terminal, Messages and History from a receipt before its row loads, since only Claude Code launched receipts with no harness", async () => {
     render(<FactoryAgentTab {...props} inbox={inboxWith(snapshot())} receipt={AGENT} />);
     expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Chat', 'Terminal', 'Messages', 'History']);
-    expect(screen.getByTestId('hosted-chat').dataset).toMatchObject({ harness: 'claude_code', watch: 'null', recordsDeleted: 'false' });
+    /* With no row, whether its records were deleted is unknown. */
+    expect(screen.getByTestId('hosted-chat').dataset).toMatchObject({ harness: 'claude_code', watch: 'null', recordsDeleted: 'null', store: '1:40' });
   });
 
   it('shows only its Terminal on a page that asks for the terminal alone, with no tabs and no Chat reading events', async () => {
@@ -1053,6 +1057,25 @@ describe("a hosted Claude Code agent's page", () => {
     expect(screen.getByTestId('hosted-chat').dataset).toMatchObject({ watch: 'agent_list', recordsDeleted: 'true', active: 'true' });
     view.rerender(<FactoryAgentTab {...props} inbox={inboxWith(snapshot({ work_items: [item], sessions: [row] }))} receipt={AGENT} active={false} />);
     expect(screen.getByTestId('hosted-chat')).toHaveAttribute('data-active', 'false');
+  });
+
+  it.each([
+    ['waiting_on_trust', 'Answer the trust prompt in its terminal'],
+    ['waiting_on_approval', 'Approve your organization’s managed settings in its terminal'],
+  ] as const)('opens on Chat for an agent at %s, which shows the row’s line, and whose Open Terminal selects the Terminal', async (lineCode, line) => {
+    const row = { ...agentRow, state: lineCode, group: 'needs_you' as const, line_code: lineCode, watch_level: 'agent_list' };
+    render(<FactoryAgentTab {...props} inbox={inboxWith(snapshot({ work_items: [item], sessions: [row] }))} receipt={AGENT} />);
+    expect(screen.getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true');
+    const chat = screen.getByTestId('hosted-chat');
+    expect(within(chat).getByText(line)).toBeVisible();
+    await userEvent.click(within(chat).getByRole('button', { name: 'Open the Terminal from a Chat note' }));
+    expect(screen.getByRole('tab', { name: 'Terminal' })).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByTestId('terminal')).toBeVisible();
+  });
+
+  it('gives its Chat no terminal prompt line for any other state', () => {
+    render(<FactoryAgentTab {...props} receipt={AGENT} />);
+    expect(screen.getByTestId('hosted-chat').querySelector('p')).toBeNull();
   });
 
   it("selects the Terminal from a Chat note's Open Terminal, and types nothing into it", async () => {

@@ -24,7 +24,8 @@ function started(seq: number, data: Partial<TurnStartedData>, extra: Omit<Envelo
 
 function tool(seq: number, data: Partial<ToolUsedData>, extra: Omit<Envelope, 'seq'> = {}): SessionEvent {
   return { ...envelope({ seq, ...extra }), kind: 'tool.used', data: {
-    tool_name: 'Bash', tool_use_id: `t${seq}`, success: true, input: null, output: null, from_agent: false, measurement_source: null, ...data,
+    tool_name: 'Bash', tool_use_id: `t${seq}`, turn_index: null, success: true, input: null, output: null, from_agent: false, measurement_source: null,
+    ...data,
   } };
 }
 
@@ -87,8 +88,36 @@ describe("a hosted agent's Chat", () => {
       ['prompt', 'Count to three'], ['reply', 'One. Two. Three.'], ['prompt', 'Now say done'], ['reply', 'done'],
       ['line', 'wrap_up', null], ['step', 'Bash', 'ls'], ['reply', 'Noted.'],
     ]);
-    /* Each reply keeps the outline turn of the prompt it answers. */
-    expect(items.map(item => item.turn)).toEqual([1, 1, 2, 2, 2, 2, 2]);
+  });
+
+  it("puts a turn's reply after its own steps and before the next turn's, when its Stop comes after the next turn's steps", () => {
+    const { items } = chatModel([
+      started(1, { prompt: 'Count to three', turn_index: 7 }),
+      tool(2, { input: { command: 'seq 3' } }),
+      started(3, { prompt: 'Now list the files', turn_index: 8 }),
+      tool(4, { input: { command: 'ls' } }),
+      /* An otel row the sidecar placed in turn 8 by its own turn index. */
+      tool(5, { tool_name: 'Grep', tool_use_id: 'otel-only', turn_index: 8 }, { source: 'otel' }),
+      compacted(6),
+      ended(7, { turn_index: 7, reply: 'One. Two. Three.' }),
+      ended(8, { turn_index: 8, reply: 'a.txt' }),
+    ], 'claude_code');
+    expect(shape(items)).toEqual([
+      ['prompt', 'Count to three'], ['step', 'Bash', 'seq 3'], ['reply', 'One. Two. Three.'],
+      ['prompt', 'Now list the files'], ['step', 'Bash', 'ls'], ['step', 'Grep', ''], ['compacted'], ['reply', 'a.txt'],
+    ]);
+  });
+
+  it("never puts a reply above a new conversation's divider", () => {
+    const { items } = chatModel([
+      started(1, { prompt: 'Old', turn_index: 5 }),
+      conversation(2, { opened_by: 'clear' }),
+      started(3, { prompt: 'New', turn_index: 6 }),
+      tool(4, { input: { command: 'ls' } }),
+      /* An end whose turn index is lower than the conversation before it. */
+      ended(5, { turn_index: 1, reply: 'Done' }),
+    ], 'codex_tab');
+    expect(shape(items)).toEqual([['prompt', 'Old'], ['conversation'], ['reply', 'Done'], ['prompt', 'New'], ['step', 'Bash', 'ls']]);
   });
 
   it("puts a Codex tab's reply-less Stop before a later turn's prompt that came first", () => {
@@ -138,14 +167,6 @@ describe("a hosted agent's Chat", () => {
     expect(chatModel([started(1, { prompt: '/compact', command: 'compact' })], 'claude_code').items).toEqual([]);
   });
 
-  it('places each item in the turn of the prompt before it, the span from one prompt to the next', () => {
-    const { items } = chatModel([
-      conversation(1), started(2, { prompt: 'First' }), tool(3, {}), started(4, { opened_by: 'mail', prompt: 'Mail' }),
-      started(5, { prompt: 'Second' }), ended(6, { reply: 'Done' }),
-    ], 'claude_code');
-    expect(items.map(item => [item.seq, item.turn])).toEqual([[1, null], [2, 2], [3, 2], [4, 2], [5, 5], [6, 5]]);
-  });
-
   describe('steps', () => {
     it('names the tool and a short summary of its input, and keeps the input and output for the open step', () => {
       const { items } = chatModel([
@@ -167,7 +188,7 @@ describe("a hosted agent's Chat", () => {
         tool(1, { tool_use_id: 'shared', input: { command: 'ls' } }),
         tool(2, { tool_use_id: 'shared', measurement_source: 'otel' }, { source: 'otel' }),
         tool(3, { tool_use_id: 'otel-only', tool_name: 'Grep', input: { pattern: 'secret' }, output: 'a.ts' }, { source: 'otel', partial_fields: ['output'] }),
-        /* An otel row with no id can't match a hook row, so it shows. */
+        /* An otel row with no id and no hook row of its tool in its turn shows. */
         tool(4, { tool_use_id: null, tool_name: 'Glob' }, { source: 'otel' }),
       ], 'claude_code');
       expect(items.map(item => item.seq)).toEqual([1, 3, 4]);
@@ -233,6 +254,36 @@ describe("a hosted agent's Chat", () => {
       ], 'claude_code');
       expect(items.map(item => item.kind === 'step' && item.output)).toEqual([null, null, 'String to replace not found in file.']);
       expect(items.map(item => item.notes)).toEqual([[], [], []]);
+    });
+
+    it("drops an otel step with no id that a hook step of its turn and tool shows, one for one, as the sidecar pairs them", () => {
+      const { items } = chatModel([
+        started(1, { prompt: 'Look around', turn_index: 3 }),
+        tool(2, { input: { command: 'ls' } }),
+        tool(3, { input: { command: 'pwd' } }),
+        tool(4, { tool_name: 'mcp__linear__get_issue', input: { id: 'X-1' } }),
+        /* Telemetry names the turn and the tool, no id. Three Bash rows pair with two Bash hooks, so one shows. */
+        tool(5, { tool_use_id: null, turn_index: 3 }, { source: 'otel' }),
+        tool(6, { tool_use_id: null, turn_index: 3 }, { source: 'otel' }),
+        tool(7, { tool_use_id: null, turn_index: 3 }, { source: 'otel' }),
+        /* Telemetry names an MCP server's tool `mcp`. */
+        tool(8, { tool_use_id: null, tool_name: 'mcp', turn_index: 3 }, { source: 'otel' }),
+        started(9, { prompt: 'Again', turn_index: 4 }),
+        /* A turn with no Bash hook row keeps its otel step. */
+        tool(10, { tool_use_id: null, turn_index: 4 }, { source: 'otel' }),
+      ], 'claude_code');
+      expect(items.map(item => item.seq)).toEqual([1, 2, 3, 4, 7, 9, 10]);
+      expect(items.filter(item => item.kind === 'step' && item.nameOnly).map(item => item.seq)).toEqual([7, 10]);
+    });
+
+    it('pairs an otel step with no id only with a hook step that no otel row names by id', () => {
+      const { items } = chatModel([
+        started(1, { prompt: 'Go', turn_index: 2 }),
+        tool(2, { tool_use_id: 'keyed', input: { command: 'ls' } }),
+        tool(3, { tool_use_id: 'keyed', turn_index: 2 }, { source: 'otel' }),
+        tool(4, { tool_use_id: null, turn_index: 2 }, { source: 'otel' }),
+      ], 'claude_code');
+      expect(items.map(item => item.seq)).toEqual([1, 2, 4]);
     });
 
     it('keeps a hook step whose otel row came first', () => {

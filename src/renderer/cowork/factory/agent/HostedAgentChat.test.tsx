@@ -27,7 +27,8 @@ function started(seq: number, data: Partial<TurnStartedData>, partial: SessionEv
 
 function tool(seq: number, data: Partial<ToolUsedData>, partial: SessionEventCutField[] = [], source = 'hook'): SessionEvent {
   return { ...envelope(seq, partial, source), kind: 'tool.used', data: {
-    tool_name: 'Bash', tool_use_id: `t${seq}`, success: true, input: null, output: null, from_agent: false, measurement_source: null, ...data,
+    tool_name: 'Bash', tool_use_id: `t${seq}`, turn_index: null, success: true, input: null, output: null, from_agent: false, measurement_source: null,
+    ...data,
   } };
 }
 
@@ -47,7 +48,8 @@ function history(state: Partial<SessionEvents>) {
 
 const onOpenTerminal = vi.fn();
 const props: HostedAgentChatProps = {
-  sessionId: 's1', harness: 'claude_code', agentName: 'Build', watchLevel: 'full', recordsDeleted: false, active: true, onOpenTerminal,
+  sessionId: 's1', harness: 'claude_code', agentName: 'Build', watchLevel: 'full', terminalPrompt: null, recordsDeleted: false, store: null,
+  active: true, onOpenTerminal,
 };
 
 let write: ReturnType<typeof vi.spyOn>;
@@ -60,12 +62,16 @@ beforeEach(() => {
 afterEach(() => { write.mockRestore(); });
 
 describe("a hosted agent's Chat", () => {
-  it('follows its events only while it shows, and passes the row’s records-deleted flag', () => {
+  it('follows its events only while it shows, and passes the row’s records-deleted flag and the store position', () => {
     history({});
-    const view = render(<HostedAgentChat {...props} recordsDeleted active />);
-    expect(useSessionEvents).toHaveBeenLastCalledWith('s1', { active: true, recordsDeleted: true });
+    const store = { epoch: 2, as_of_seq: 40 };
+    const view = render(<HostedAgentChat {...props} recordsDeleted store={store} active />);
+    expect(useSessionEvents).toHaveBeenLastCalledWith('s1', { active: true, recordsDeleted: true, store });
     view.rerender(<HostedAgentChat {...props} active={false} />);
-    expect(useSessionEvents).toHaveBeenLastCalledWith('s1', { active: false, recordsDeleted: false });
+    expect(useSessionEvents).toHaveBeenLastCalledWith('s1', { active: false, recordsDeleted: false, store: null });
+    /* Before the row loads, the flag is unknown, never false. */
+    view.rerender(<HostedAgentChat {...props} recordsDeleted={null} />);
+    expect(useSessionEvents).toHaveBeenLastCalledWith('s1', { active: true, recordsDeleted: null, store: null });
   });
 
   it('shows placeholder turns while its first read runs', () => {
@@ -107,9 +113,44 @@ describe("a hosted agent's Chat", () => {
 
   it('says an empty session has no prompts yet, alone, with no divider above it', () => {
     history({ events: [{ ...envelope(1), kind: 'conversation.started', data: { opened_by: 'startup' } }] });
-    render(<HostedAgentChat {...props} />);
+    render(<HostedAgentChat {...props} harness="codex_tab" />);
     expect(screen.getByText('No prompts yet. What you type in the Terminal shows here.')).toBeVisible();
     expect(screen.queryByText('New conversation')).toBeNull();
+    /* A Codex tab's folder question opens an ask, so its empty line names none. */
+    expect(screen.queryByText(/trust this folder/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Open Terminal' })).toBeNull();
+  });
+
+  it("says, until Claude Code's first prompt, that its folder question shows in the Terminal, with Open Terminal", async () => {
+    history({ events: [{ ...envelope(1), kind: 'conversation.started', data: { opened_by: 'startup' } }] });
+    const view = render(<HostedAgentChat {...props} />);
+    const line = view.container.querySelector('.factory-chat__empty')!;
+    expect(line).toHaveTextContent('No prompts yet. What you type in the Terminal shows here. '
+      + 'If Claude Code asks whether to trust this folder, the question shows in the Terminal. Open Terminal');
+    await userEvent.click(within(line as HTMLElement).getByRole('button', { name: 'Open Terminal' }));
+    expect(onOpenTerminal).toHaveBeenCalledOnce();
+    expect(write).not.toHaveBeenCalled();
+    /* A first turn ends it, even a compact one the Chat doesn't show. */
+    history({ events: [started(1, { prompt: 'Summarize', command: 'compact' })] });
+    view.rerender(<HostedAgentChat {...props} />);
+    expect(screen.getByText('No prompts yet. What you type in the Terminal shows here.')).toBeVisible();
+    expect(screen.queryByText(/trust this folder/)).toBeNull();
+  });
+
+  it.each([
+    ['folder trust', 'Answer the trust prompt in its terminal'],
+    ['managed settings', 'Approve your organization’s managed settings in its terminal'],
+  ])('shows the Agents row’s %s line above the history, with Open Terminal, in place of the degraded line', async (_, prompt) => {
+    history({ events: [] });
+    render(<HostedAgentChat {...props} watchLevel="agent_list" terminalPrompt={prompt} />);
+    const line = screen.getByText(prompt).closest('p')!;
+    expect(line).toHaveAttribute('role', 'status');
+    expect(line.closest('.factory-hosted-chat__notices')).not.toBeNull();
+    expect(screen.queryByText(/chat view unavailable/)).toBeNull();
+    /* The prompt line says where the question waits, so the empty line doesn't say it again. */
+    expect(screen.queryByText(/trust this folder/)).toBeNull();
+    await userEvent.click(within(line).getByRole('button', { name: 'Open Terminal' }));
+    expect(onOpenTerminal).toHaveBeenCalledOnce();
   });
 
   it('draws prompts as bubbles keyed by seq, Cowork lines, steps, replies and marks, in seq order', async () => {
@@ -211,10 +252,28 @@ describe("a hosted agent's Chat", () => {
     expect(write).not.toHaveBeenCalled();
   });
 
+  it("names no Claude Code key in a Codex tab's notes", () => {
+    history({ events: [
+      started(1, { prompt: 'A long prompt' }, ['prompt']),
+      tool(2, { input: { file_path: 'a.ts' }, output: 'lots' }, ['input', 'output']),
+      ended(3, 'A long reply', ['reply']),
+    ] });
+    render(<HostedAgentChat {...props} harness="codex_tab" />);
+    for (const line of [
+      'Showing the first 8,192 characters of this prompt. The rest is in the Terminal.',
+      'Showing the start of this input. The rest is in the Terminal.',
+      'Showing the first 8 KiB of this output, redacted. The full output is in the Terminal.',
+      'Showing the first 8,192 characters of this reply. The rest is in the Terminal.',
+    ]) expect(screen.getByText(line, { exact: false })).toBeVisible();
+    expect(screen.queryByText(/Ctrl\+O/)).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Open Terminal' })).toHaveLength(4);
+  });
+
   it.each([
     ['claude_code', 'agent_list', 'chat view unavailable: watching from Claude Code’s agent view'],
     ['codex_tab', 'telemetry', 'chat view unavailable: watching from telemetry'],
     ['codex_tab', 'none', 'terminal only · chat view and cost unavailable'],
+    ['claude_code', 'none', 'terminal only · chat view and cost unavailable'],
   ] as const)('says above the history what a %s agent at %s watch can’t show, and keeps the history', (harness, watchLevel, line) => {
     history({ events: [started(1, { prompt: 'Still here' })] });
     render(<HostedAgentChat {...props} harness={harness} watchLevel={watchLevel} />);
@@ -236,7 +295,7 @@ describe("a hosted agent's Chat", () => {
   });
 
   it.each([
-    ['claude_code', 'full'], ['claude_code', 'none'], ['claude_code', null], ['codex_tab', 'full'], ['codex_tab', 'agent_list'], ['claude_code', 'telemetry'],
+    ['claude_code', 'full'], ['claude_code', null], ['codex_tab', 'full'], ['codex_tab', 'agent_list'], ['claude_code', 'telemetry'],
   ] as const)('shows no degraded line for a %s agent at %s watch', (harness, watchLevel) => {
     history({ events: [] });
     render(<HostedAgentChat {...props} harness={harness} watchLevel={watchLevel} />);
@@ -303,6 +362,10 @@ describe("a hosted agent's Prompts rail", () => {
     expect(rule('.factory-chat-outline')).toMatch(/overflow-y: auto/);
     /* A click must leave no caret in the line, which would drop its ellipsis. */
     expect(rule('.factory-chat-outline')).toMatch(/(^|\s)user-select: none/);
+  });
+
+  it('is 260px beside a wide Chat and narrows to about a fifth of a split pane, as the Library rail does', () => {
+    expect(rule('.factory-chat-outline')).toMatch(/(^|\s)width: clamp\(112px, 21%, 260px\);/);
   });
 
   /* The view hides the rail on its own state, whatever the feed holds. */
@@ -439,6 +502,19 @@ describe("a hosted agent's Prompts rail", () => {
         await new Promise(resolve => requestAnimationFrame(resolve));
       });
       expect(marked()).toEqual(['Fix the flaky login test']);
+    });
+
+    it('starts its scroll spy again only when the prompts change, not on each new event', () => {
+      history({ events: OUTLINE_EVENTS });
+      const view = render(<HostedAgentChat {...props} />);
+      const listen = vi.spyOn(scroller(), 'addEventListener');
+      const spies = () => listen.mock.calls.filter(([type]) => type === 'scroll').length;
+      history({ events: [...OUTLINE_EVENTS, atMinute(tool(12, { input: { command: 'npm test' } }), 12)] });
+      view.rerender(<HostedAgentChat {...props} />);
+      expect(spies()).toBe(0);
+      history({ events: [...OUTLINE_EVENTS, atMinute(tool(12, { input: { command: 'npm test' } }), 12), atMinute(started(13, { prompt: 'Ship it' }), 13)] });
+      view.rerender(<HostedAgentChat {...props} />);
+      expect(spies()).toBe(1);
     });
 
     it('keeps a reader at the end there when its box shrinks, as when an ask opens above Chat, and leaves one who scrolled up', () => {

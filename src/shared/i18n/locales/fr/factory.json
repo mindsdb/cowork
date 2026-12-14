@@ -717,6 +717,7 @@
       "loading": "Chargement de la discussion de cet agent…",
       "loadFailed": "Impossible de charger la discussion de cet agent.",
       "empty": "Aucun prompt pour l’instant. Ce que vous tapez dans le terminal s’affiche ici.",
+      "trustQuestion": "Si Claude Code demande si vous approuvez ce dossier, la question s’affiche dans le terminal.",
       "reconnecting": "Reconnexion… cette discussion à jour à {time}",
       "degraded": {
         "agentView": "vue du chat indisponible : suivi depuis la vue des agents de Claude Code",
@@ -747,6 +748,12 @@
         "replyCut": "Affichage des 8 192 premiers caractères de cette réponse. La suite est dans le terminal : appuyez sur Ctrl+O là-bas.",
         "answerLength": "Cowork ne garde que la longueur de la réponse. La réponse est dans le terminal.",
         "commandNotStored": "Cowork n’a pas enregistré cette commande ni sa sortie. Elles sont dans le terminal."
+      },
+      "codexNotes": {
+        "outputCut": "Affichage des 8 premiers Kio de cette sortie, caviardés. La sortie complète est dans le terminal.",
+        "inputCut": "Affichage du début de cette entrée. La suite est dans le terminal.",
+        "promptCut": "Affichage des 8 192 premiers caractères de ce prompt. La suite est dans le terminal.",
+        "replyCut": "Affichage des 8 192 premiers caractères de cette réponse. La suite est dans le terminal."
       }
     }
   },

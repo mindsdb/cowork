@@ -250,7 +250,10 @@
 
 /* Right under the tabs, as on Chat, where no agent line sits between them,
    "1 waiting on you" starts 15px under the tabs' line, as
-   R14-AgentChat-Outline draws it. */
+   R14-AgentChat-Outline draws it: this 12px margin, and 3px of the head's
+   own line box, whose 12px text sits in the body's 1.5 line height. The
+   tabs' line adds nothing below it: the selected tab's underline overlaps
+   the list's bottom border (Tabs.tsx). */
 .factory-agent-tab__sections + .factory-agent-tab__cards {
   margin-top: 12px;
 }

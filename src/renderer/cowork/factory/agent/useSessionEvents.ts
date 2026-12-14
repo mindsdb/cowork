@@ -6,11 +6,16 @@
  *
  * On any stream error it closes the stream, reads the pages again from the
  * seq it holds, and opens the stream again, waiting longer after each
- * failure in a row. A page from another epoch, or one whose store ends
- * before that seq, means the store was replaced, as by a restore, so the
- * history is dropped and read again from seq 0. A records delete reads it
- * again from seq 0 too: one this window sent (records/recordsDeletes.ts), or
- * the row's records_deleted turning true.
+ * failure in a row, until a stream opens. A page from another epoch, or one
+ * whose store ends before that seq, means the store was replaced, as by a
+ * restore, so the history is dropped and read again from seq 0. A records
+ * delete reads it again from seq 0 too: one this window sent
+ * (records/recordsDeletes.ts), or the row's records_deleted turning true.
+ *
+ * A 404 shows the Chat as unavailable. While it follows, it then listens to
+ * the stream from where the window's last snapshot read the store, and
+ * reads again on the first frame of its own session's, as when the sidecar
+ * learns of a session after its Chat opened.
  *
  * It reads only while `active`, and follows, with the stream and its reads
  * again after a failure, only while the app shows too (useAppVisible). A
@@ -52,6 +57,13 @@ export interface SessionEvents extends SessionEventsState {
   readonly retry: () => void;
 }
 
+/* Where a read of the store stood: its epoch, and its last seq then. The
+   window's Inbox snapshot carries both. */
+export interface StorePosition {
+  readonly epoch: number;
+  readonly as_of_seq: number;
+}
+
 const UNREAD: SessionEventsState = { events: [], loaded: false, error: false, unavailable: false, syncedAt: null };
 
 /* The history one Chat holds, and its reads and stream. */
@@ -65,8 +77,14 @@ class SessionEventsFeed {
   private reading = false;
   /* The app shows too, so the feed follows: the stream, and its reads again after a failure. */
   private following = false;
+  /* The reads and streams that failed since a stream last opened. */
   private failures = 0;
+  /* The row's records_deleted as last known; null before the row loads. */
   private recordsDeleted: boolean | null = null;
+  /* Where the window last read the store, which the feed listens from after
+     a 404. Within one epoch it only moves forward, so a frame that made the
+     feed read again never makes it read twice. */
+  private position: { epoch: number; seq: number } | null = null;
   private reads: AbortController | null = null;
   private stream: FactoryStream | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -114,11 +132,27 @@ class SessionEventsFeed {
     if (this.reading) void this.sync();
   }
 
-  /* Reloads when the row's flag turns true. The first value only records it. */
-  noteRecordsDeleted(deleted: boolean): void {
+  /* Reloads when the row's flag turns true. The first known value only
+     records it, and null, before the row loads, says nothing. */
+  noteRecordsDeleted(deleted: boolean | null): void {
+    if (deleted === null) return;
     const before = this.recordsDeleted;
     this.recordsDeleted = deleted;
     if (before === false && deleted) this.reload();
+  }
+
+  /* Records where the window's newest snapshot read the store. A 404 that
+     came before the window's first read of the store listens from it now. */
+  notePosition(epoch: number, seq: number): void {
+    const first = this.position === null;
+    if (this.position?.epoch === epoch) this.heard(epoch, seq);
+    else this.position = { epoch, seq };
+    if (first && this.state.unavailable && this.reads === null && this.stream === null) this.listen();
+  }
+
+  /* Moves the position forward to `seq`, within `epoch` only. */
+  private heard(epoch: number, seq: number): void {
+    if (this.position?.epoch === epoch) this.position = { epoch, seq: Math.max(this.position.seq, seq) };
   }
 
   private publish(next: SessionEventsState): void {
@@ -152,7 +186,6 @@ class SessionEventsFeed {
       const epoch = await this.readPages(reads);
       if (epoch === null) return;
       this.reads = null;
-      this.failures = 0;
       this.publish({ events: this.events(), loaded: true, error: false, unavailable: false, syncedAt: Date.now() });
       if (this.following) this.openStream(epoch);
     } catch {
@@ -172,6 +205,7 @@ class SessionEventsFeed {
       if (read.kind === 'missing') {
         this.reads = null;
         this.publish({ ...UNREAD, unavailable: true });
+        this.listen();
         return null;
       }
       const page = parseSessionEventsPage(read.body);
@@ -193,12 +227,19 @@ class SessionEventsFeed {
     }
   }
 
-  private openStream(epoch: number): void {
-    /* A closed stream hears nothing more from the hub, so a handler here
-       always speaks for the stream the feed holds. */
-    const stream = openFactoryStream(epoch, this.cursor);
+  /* Opens the stream from `epoch:after`. A closed stream hears nothing more
+     from the hub, so a handler here always speaks for the stream the feed
+     holds. A stream that opens ends the failures in a row. */
+  private attach(epoch: number, after: number): FactoryStream {
+    const stream = openFactoryStream(epoch, after);
     this.stream = stream;
+    stream.onopen = () => { this.failures = 0; };
     stream.onerror = () => this.fail();
+    return stream;
+  }
+
+  private openStream(epoch: number): void {
+    const stream = this.attach(epoch, this.cursor);
     stream.addEventListener('factory-event', message => {
       const frame = readSessionFrame(message.data, this.sessionId);
       if (frame.kind === 'malformed') {
@@ -212,6 +253,23 @@ class SessionEventsFeed {
       this.held.set(frame.event.seq, frame.event);
       this.cursor = Math.max(this.cursor, frame.event.seq);
       this.publish({ ...this.state, events: this.events() });
+    });
+  }
+
+  /* After a 404, while following, waits on the stream from the window's last
+     read of the store for a frame of this session's, of any kind, and then
+     reads again. With no read of the store yet, it waits for the first
+     (notePosition). A frame it can't read names no session, so it waits on. */
+  private listen(): void {
+    const position = this.position;
+    if (!this.following || position === null) return;
+    const stream = this.attach(position.epoch, position.seq);
+    stream.addEventListener('factory-event', message => {
+      const frame = readSessionFrame(message.data, this.sessionId);
+      if (frame.kind === 'malformed') return;
+      const seq = frame.kind === 'event' ? frame.event.seq : frame.seq;
+      if (seq !== null) this.heard(position.epoch, seq);
+      if (frame.kind === 'event' || frame.own) void this.sync();
     });
   }
 
@@ -235,12 +293,14 @@ class SessionEventsFeed {
 export interface SessionEventsOptions {
   /* The Chat is the page's visible section. */
   active: boolean;
-  /* The agent row's records_deleted. */
-  recordsDeleted: boolean;
+  /* The agent row's records_deleted; null before the row loads. */
+  recordsDeleted: boolean | null;
+  /* Where the window's last snapshot read the store; null before it loads. */
+  store: StorePosition | null;
 }
 
 /** `sessionId`'s chat history, read while `active`, and followed while the app shows too. */
-export function useSessionEvents(sessionId: string, { active, recordsDeleted }: SessionEventsOptions): SessionEvents {
+export function useSessionEvents(sessionId: string, { active, recordsDeleted, store }: SessionEventsOptions): SessionEvents {
   const [feed, setFeed] = useState(() => new SessionEventsFeed(sessionId));
   if (feed.sessionId !== sessionId) setFeed(new SessionEventsFeed(sessionId));
   const visible = useAppVisible();
@@ -250,6 +310,11 @@ export function useSessionEvents(sessionId: string, { active, recordsDeleted }: 
     return () => feed.stop();
   }, [feed, active, visible]);
   useEffect(() => { feed.noteRecordsDeleted(recordsDeleted); }, [feed, recordsDeleted]);
+  const storeEpoch = store?.epoch ?? null;
+  const storeSeq = store?.as_of_seq ?? null;
+  useEffect(() => {
+    if (storeEpoch !== null && storeSeq !== null) feed.notePosition(storeEpoch, storeSeq);
+  }, [feed, storeEpoch, storeSeq]);
   useEffect(() => onRecordsDelete(scope => {
     if (deletesSession(scope, feed.sessionId)) feed.reload();
   }), [feed]);

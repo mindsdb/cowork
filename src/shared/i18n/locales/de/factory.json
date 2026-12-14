@@ -717,6 +717,7 @@
       "loading": "Chat dieses Agenten wird geladen…",
       "loadFailed": "Der Chat dieses Agenten konnte nicht geladen werden.",
       "empty": "Noch keine Prompts. Was Sie im Terminal eingeben, erscheint hier.",
+      "trustQuestion": "Wenn Claude Code fragt, ob Sie diesem Ordner vertrauen, steht die Frage im Terminal.",
       "reconnecting": "Verbindung wird wiederhergestellt… dieser Chat mit Stand {time}",
       "degraded": {
         "agentView": "Chatansicht nicht verfügbar: Beobachtung über die Agentenansicht von Claude Code",
@@ -747,6 +748,12 @@
         "replyCut": "Angezeigt werden die ersten 8.192 Zeichen dieser Antwort. Der Rest steht im Terminal: Drücken Sie dort Strg+O.",
         "answerLength": "Cowork speichert nur die Länge der Antwort. Die Antwort steht im Terminal.",
         "commandNotStored": "Cowork hat diesen Befehl und seine Ausgabe nicht gespeichert. Beides steht im Terminal."
+      },
+      "codexNotes": {
+        "outputCut": "Angezeigt werden die ersten 8 KiB dieser Ausgabe, geschwärzt. Die vollständige Ausgabe steht im Terminal.",
+        "inputCut": "Angezeigt wird der Anfang dieser Eingabe. Der Rest steht im Terminal.",
+        "promptCut": "Angezeigt werden die ersten 8.192 Zeichen dieses Prompts. Der Rest steht im Terminal.",
+        "replyCut": "Angezeigt werden die ersten 8.192 Zeichen dieser Antwort. Der Rest steht im Terminal."
       }
     }
   },

@@ -1063,6 +1063,9 @@ export interface TurnStartedData {
 export interface ToolUsedData {
   readonly tool_name: string;
   readonly tool_use_id: string | null;
+  /* The turn the sidecar placed the call in, as it places an otel row; null
+     for a hook row, which takes the turn the newest turn.started opened. */
+  readonly turn_index: number | null;
   readonly success: boolean;
   readonly input: unknown;
   readonly output: string | null;

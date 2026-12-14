@@ -40,7 +40,9 @@
   -webkit-user-select: none;
   user-select: none;
   flex: none;
-  width: 260px;
+  /* 260px beside a wide Chat, and about a fifth of a split pane, as the
+     Library's Contents rail narrows (reader-contents.css). */
+  width: clamp(112px, 21%, 260px);
   min-height: 0;
   overflow-y: auto;
   padding: 18px 14px;

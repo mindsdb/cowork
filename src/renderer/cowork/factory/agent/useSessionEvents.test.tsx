@@ -16,7 +16,7 @@ vi.mock('../../code/useAppVisible', async () => {
 
 import { authFetch } from '../../api';
 import { announceRecordsDelete } from '../records/recordsDeletes';
-import { SESSION_EVENTS_RETRY_MAX_MS, useSessionEvents, type SessionEventsOptions } from './useSessionEvents';
+import { SESSION_EVENTS_RETRY_MAX_MS, useSessionEvents, type StorePosition } from './useSessionEvents';
 
 const SESSION = 's1';
 const EVENTS = 'http://localhost/api/v1/factory/sessions/s1/events';
@@ -66,9 +66,17 @@ function setVisible(visible: boolean) {
   for (const listener of [...visibility.listeners]) listener();
 }
 
-function mount(options: Partial<SessionEventsOptions> & { sessionId?: string } = {}) {
-  const initial = { sessionId: SESSION, active: true, recordsDeleted: false, ...options };
-  return renderHook(({ sessionId, active, recordsDeleted }) => useSessionEvents(sessionId, { active, recordsDeleted }), { initialProps: initial });
+interface MountProps {
+  sessionId: string;
+  active: boolean;
+  recordsDeleted: boolean | null;
+  store?: StorePosition | null;
+}
+
+function mount(options: Partial<MountProps> = {}) {
+  const initial: MountProps = { sessionId: SESSION, active: true, recordsDeleted: false, ...options };
+  return renderHook(({ sessionId, active, recordsDeleted, store = null }: MountProps) => useSessionEvents(sessionId, { active, recordsDeleted, store }),
+    { initialProps: initial });
 }
 
 /* Lets the reads and their parse settle. */
@@ -185,6 +193,31 @@ describe("a hosted agent's chat history", () => {
     expect(result.current).toMatchObject({ loaded: true, error: false, events: [] });
   });
 
+  it('waits longer after each stream error in a row, though each read between them succeeds, until a stream opens', async () => {
+    vi.useFakeTimers();
+    const page = { items: [], as_of_seq: 1, epoch: 1 };
+    reply(page);
+    mount();
+    await settle();
+    for (const wait of [1_000, 2_000, 4_000]) {
+      const before = requested().length;
+      reply(page);
+      act(() => { Source.last.onerror?.(); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(wait - 1); });
+      expect(requested()).toHaveLength(before);
+      await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+      await settle();
+      expect(requested()).toHaveLength(before + 1);
+    }
+    /* A stream that opens ends the run: its error waits the least again. */
+    act(() => { Source.last.onopen?.(); });
+    reply(page);
+    act(() => { Source.last.onerror?.(); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+    await settle();
+    expect(requested()).toHaveLength(5);
+  });
+
   it('never waits longer than the most between reads', async () => {
     vi.useFakeTimers();
     reply(500, 500, 500, 500, 500, 500, 500);
@@ -238,6 +271,59 @@ describe("a hosted agent's chat history", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
     expect(requested()).toHaveLength(1);
     expect(Source.instances).toHaveLength(0);
+  });
+
+  it("listens after a 404 from the window's last read of the store, and reads again on its own session's next frame", async () => {
+    reply(404);
+    const { result } = mount({ store: { epoch: 3, as_of_seq: 50 } });
+    await settle();
+    expect(result.current).toMatchObject({ unavailable: true, loaded: false });
+    expect(Source.instances.map(source => source.url)).toEqual([`${STREAM}?after=3%3A50`]);
+
+    act(() => {
+      Source.last.frame({ ...prompt(51, 'Not mine'), session_id: 's2' });
+      Source.last.frame({ seq: 52, kind: 'stream.cursor' });
+      Source.last.frame('{not json');
+    });
+    await settle();
+    expect(requested()).toHaveLength(1);
+    expect(result.current.error).toBe(false);
+
+    /* Its own frame of a kind the Chat doesn't show still reads again. A
+       second 404 listens on from after that frame, so it never reads twice
+       for one frame. */
+    reply(404);
+    act(() => { Source.last.frame({ ...prompt(53, 'An ask'), kind: 'ask.opened' }); });
+    await settle();
+    expect(requested()).toEqual([`${EVENTS}?after=0`, `${EVENTS}?after=0`]);
+    expect(Source.instances[0].closed).toBe(true);
+    expect(Source.last.url).toBe(`${STREAM}?after=3%3A53`);
+
+    reply({ items: [prompt(54, 'Hello')], as_of_seq: 54, epoch: 3 });
+    act(() => { Source.last.frame(prompt(54, 'Hello')); });
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    expect(result.current).toMatchObject({ unavailable: false, error: false });
+    expect(result.current.events.map(event => event.seq)).toEqual([54]);
+    expect(Source.last.url).toBe(`${STREAM}?after=3%3A54`);
+  });
+
+  it("listens after a 404 once the window's first read of the store arrives, and not while the app is hidden", async () => {
+    reply(404);
+    const { rerender } = mount();
+    await settle();
+    expect(Source.instances).toHaveLength(0);
+    rerender({ sessionId: SESSION, active: true, recordsDeleted: false, store: { epoch: 2, as_of_seq: 9 } });
+    expect(Source.instances.map(source => source.url)).toEqual([`${STREAM}?after=2%3A9`]);
+    /* A later snapshot of the same store moves no stream that is open. */
+    rerender({ sessionId: SESSION, active: true, recordsDeleted: false, store: { epoch: 2, as_of_seq: 12 } });
+    expect(Source.instances).toHaveLength(1);
+
+    act(() => setVisible(false));
+    expect(Source.last.closed).toBe(true);
+    reply(404);
+    act(() => setVisible(true));
+    await settle();
+    expect(Source.last.url).toBe(`${STREAM}?after=2%3A12`);
   });
 
   it("fails on a frame of its own it can't read, and reads again from before it", async () => {
@@ -362,6 +448,23 @@ describe("a hosted agent's chat history", () => {
     await settle();
     expect(requested()).toHaveLength(1);
 
+    reply('hang');
+    rerender({ sessionId: SESSION, active: true, recordsDeleted: true });
+    expect(result.current).toMatchObject({ loaded: false, events: [] });
+    expect(requested()[1]).toBe(`${EVENTS}?after=0`);
+  });
+
+  it("keeps the row's last known records_deleted while the row is unknown, so a row seen again flagged still reads again", async () => {
+    reply({ items: [prompt(1, 'One')], as_of_seq: 3, epoch: 1 });
+    const { result, rerender } = mount({ recordsDeleted: null });
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    /* The first known value only records it. */
+    rerender({ sessionId: SESSION, active: true, recordsDeleted: true });
+    await settle();
+    expect(requested()).toHaveLength(1);
+
+    rerender({ sessionId: SESSION, active: true, recordsDeleted: false });
+    rerender({ sessionId: SESSION, active: true, recordsDeleted: null });
     reply('hang');
     rerender({ sessionId: SESSION, active: true, recordsDeleted: true });
     expect(result.current).toMatchObject({ loaded: false, events: [] });
