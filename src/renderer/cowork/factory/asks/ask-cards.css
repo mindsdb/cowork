@@ -312,6 +312,34 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
 .factory-ask-row__off { color: var(--danger-text); }
 .factory-ask-row__off i { width: 7px; height: 7px; border-radius: 50%; background: var(--danger); }
 .factory-ask-row__state { color: var(--ink-3); }
+/* A note beside an open row's buttons, such as a Codex tab's sandbox line,
+   takes only the room the row's line leaves, so the command the row asks
+   about keeps its room: from no width, it grows up to its own length. It
+   cuts with an ellipsis, and its title shows it whole. The row's 10 px gap
+   before it moves inside it as its indent, so a note with no room costs the
+   line nothing. */
+.factory-ask-row__note {
+  flex: 999 1 0;
+  min-width: 0;
+  max-width: max-content;
+  margin-inline-start: -10px;
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: 12px;
+  text-indent: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The note that names an earlier ask links to that ask's row. */
+button.factory-ask-row__note {
+  border: 0;
+  padding: 0;
+  background: none;
+  font-family: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+button.factory-ask-row__note:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* Details: the whole card in a popup (AskDetails), as RT2-After-Fold-v3
    draws it. The popup frame and its header are Cowork's Modal. */

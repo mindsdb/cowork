@@ -31,11 +31,9 @@ import {
   folderPaused,
   folderWriter,
   isOpenSend,
-  trayCount,
   trayRecipient,
   withFolder,
   type PageWriter,
-  type TrayCount,
   type TrayPlacement,
   type TrayPlacements,
   type TrayRecipient,
@@ -298,14 +296,10 @@ function cameBack(sendId: string, sends: readonly TraySendRow[] | null): boolean
 }
 
 export interface LibraryTray {
-  open: boolean;
-  toggle: () => void;
-  close: () => void;
   tab: TrayTab;
   setTab: (tab: TrayTab) => void;
   notes: TrayList<TrayNote>;
   sends: TrayList<TraySendRow>;
-  count: TrayCount;
   noteCount: number;
   openSendCount: number;
   /* Whether the Sent tab lists the send among the open ones. */
@@ -343,7 +337,9 @@ export interface LibraryTray {
   /* An action on a queued send. Remove brings its notes back to the tray
      with `removed_by_user`, and the tray shows the Notes tab. */
   queueAct: (action: SendQueueAction) => Promise<SendQueueActionOutcome>;
-  reader: ReaderTray;
+  /* What the reader's tray takes, but for ], which the page's right panel
+     answers. */
+  reader: Omit<ReaderTray, 'onToggle'>;
 }
 
 interface UseLibraryTrayOptions {
@@ -358,9 +354,17 @@ interface UseLibraryTrayOptions {
   snapshot: InboxSnapshot | null;
   /* A send came back `stale_passage`: the page reads its head again. */
   onStalePage: () => void;
+  /* Whether the page's right panel shows, whose Comments and notes card
+     holds the tray. The page owns it. */
+  panelOpen: boolean;
+  /* Asks the page to show its right panel: a send's outcome and a highlight
+     that failed to save need the user's eye there. */
+  onShowPanel: () => void;
 }
 
-export function useLibraryTray({ pageId, connected, changed, pageWriter, snapshot, onStalePage, requestResume }: UseLibraryTrayOptions): LibraryTray {
+export function useLibraryTray({
+  pageId, connected, changed, pageWriter, snapshot, onStalePage, requestResume, panelOpen, onShowPanel,
+}: UseLibraryTrayOptions): LibraryTray {
   const source = useId();
   const [elsewhere, changedElsewhere] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
@@ -384,7 +388,6 @@ export function useLibraryTray({ pageId, connected, changed, pageWriter, snapsho
   const changeNotes = (forPage: string, update: (rows: readonly TrayNote[]) => readonly TrayNote[]) =>
     notesList.change(forPage, list => ({ ...list, notes: update(list.notes) }));
 
-  const [open, setOpen] = useState(false);
   const [page, setPage] = useState<PageState>(() => freshPage(pageId));
   if (page.pageId !== pageId) setPage(freshPage(pageId));
   const current = page.pageId === pageId ? page : freshPage(pageId);
@@ -434,15 +437,15 @@ export function useLibraryTray({ pageId, connected, changed, pageWriter, snapsho
   const signal = () => controller.current?.signal ?? AbortSignal.abort();
 
   /* While the tray shows, it reads the folder authority of a writer that
-     writes code, so the Send menu shows a writer factory-m0 paused, as the
-     writer's own tab does. */
+     writes code, so a Send to a writer factory-m0 paused holds its notes,
+     as the writer's own tab takes no input. */
   const listedRecipient = trayRecipient(pageWriter, notesList.data === null ? undefined : notesList.data.writer, snapshot);
-  const folder = useWorktreeAuthority(open ? folderWriter(listedRecipient, snapshot) : null);
+  const folder = useWorktreeAuthority(panelOpen ? folderWriter(listedRecipient, snapshot) : null);
   const recipient = withFolder(listedRecipient, snapshot, folder.call);
   const canSend = recipient.kind === 'writer';
   const writerId = canSend ? recipient.sessionId : null;
-  const host = useRef({ onStalePage, pageId, connected, writerId });
-  useLayoutEffect(() => { host.current = { onStalePage, pageId, connected, writerId }; });
+  const host = useRef({ onStalePage, onShowPanel, pageId, connected, writerId });
+  useLayoutEffect(() => { host.current = { onStalePage, onShowPanel, pageId, connected, writerId }; });
   const stillShown = (forPage: string) => host.current.pageId === forPage;
   const pageAnswer = answers.get(pageId) ?? null;
   const placements = current.placements?.pageId === pageId ? current.placements : null;
@@ -684,14 +687,14 @@ export function useLibraryTray({ pageId, connected, changed, pageWriter, snapsho
     if (paused) folder.refresh();
     if (signal().aborted) return null;
     const shown = stillShown(forPage);
-    /* The tray opens on every outcome, so a Cmd+Enter from the reader shows
-       where its notes went, as the tab it opens on says. */
+    /* The panel shows on every outcome, so a Cmd+Enter from the reader shows
+       where its notes went, as the tab the tray opens on says. */
     /* A queued send holds its notes as a typed one does, so they leave the
        tray and the Sent tab lists the send. */
     if (outcome.kind === 'typed' || outcome.kind === 'queued') {
       changeNotes(forPage, rows => rows.filter(row => !noteIds.has(row.note_id)));
       update(forPage, { tab: 'sent' });
-      if (shown) setOpen(true);
+      if (shown) host.current.onShowPanel();
     } else {
       answer(forPage, outcome.kind === 'failed' ? { notice: { kind: 'failed', failure: outcome.failure }, sendId: null, replaced, noteIds } : {
         notice: returnedNotice(outcome),
@@ -709,7 +712,7 @@ export function useLibraryTray({ pageId, connected, changed, pageWriter, snapsho
       }
       /* The reason shows in the Notes tab, wherever the send started. */
       update(forPage, { tab: 'notes' });
-      if (shown) setOpen(true);
+      if (shown) host.current.onShowPanel();
       if (shown && outcome.kind === 'returned' && outcome.reason === 'stale_passage') host.current.onStalePage();
     }
     if (shown) {
@@ -719,7 +722,7 @@ export function useLibraryTray({ pageId, connected, changed, pageWriter, snapsho
     return outcome;
   }
 
-  const reader: ReaderTray = {
+  const reader: Omit<ReaderTray, 'onToggle'> = {
     pageId,
     connected,
     notes: notes.rows ?? NO_NOTES,
@@ -728,11 +731,10 @@ export function useLibraryTray({ pageId, connected, changed, pageWriter, snapsho
     onHighlight: async anchor => {
       const forPage = pageId;
       const saved = await create(anchor, null);
-      if (!saved && stillShown(forPage)) setOpen(true);
+      if (!saved && stillShown(forPage)) host.current.onShowPanel();
       return saved;
     },
     onNote: (anchor, note) => create(anchor, note),
-    onToggle: () => setOpen(value => !value),
     onSend: () => { void send(); },
     onPlaced: placed => {
       if (placed.pageId === pageId) update(pageId, { placements: placed });
@@ -740,14 +742,10 @@ export function useLibraryTray({ pageId, connected, changed, pageWriter, snapsho
   };
 
   return {
-    open,
-    toggle: () => setOpen(value => !value),
-    close: () => setOpen(false),
     tab: current.tab,
     setTab: tab => update(pageId, { tab }),
     notes,
     sends,
-    count: trayCount(noteCount, openSendCount),
     noteCount,
     openSendCount,
     listsAsOpen,

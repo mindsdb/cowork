@@ -93,6 +93,15 @@ describe("End agent's confirm", () => {
     expect(await screen.findByText('It stops now, without writing a note, and any open ask closes.')).toBeVisible();
   });
 
+  /* The close check carries no harness, and the sidecar gives a Codex tab's
+     Plan mode question the tool's name as its summary. */
+  it("names a Codex tab's Plan mode question as its card does, not by its tool's name", async () => {
+    checks.s1 = () => json({ ...quiet, open_asks: [{ ask_id: 'q1', kind: 'question', summary: 'request_user_input' }] });
+    const { dialog } = await shown();
+    expect(within(dialog.getByRole('list', { name: 'Open asks' })).getByText('Codex asks a question in its Terminal')).toBeVisible();
+    expect(dialog.queryByText('request_user_input')).toBeNull();
+  });
+
   it('names a one-shot scheduled wakeup, which the recurring count leaves out', async () => {
     checks.s1 = () => json({ ...quiet, recurring_crons: 0, pending_wakeups: 1 });
     const { dialog } = await shown();

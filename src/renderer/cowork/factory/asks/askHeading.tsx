@@ -6,11 +6,12 @@
  * always read alike.
  */
 import { Fragment, type ReactNode } from 'react';
+import { CODEX_QUESTION_TOOL } from '../../../../shared/factory-contract';
 import { currentLocale } from '../../../lib/i18n';
 import { agentTitle } from '../agents/agentsLabels';
 import type { InboxAgent } from '../inbox/inboxModel';
 import type { Translate } from '../inbox/inboxLabels';
-import { isAntonAsk, type FactoryAsk } from './types';
+import { isAntonAsk, isCodexTabQuestion, type FactoryAsk } from './types';
 
 function usableDetails(values: string[]) {
   return values.length > 0 && values.every(value => value.trim() && !value.includes('[redacted]') && !value.includes('[truncated]'));
@@ -87,7 +88,8 @@ export interface AskHeadings {
   /* "Build ended without a hand-off." on a hand-off whose agent ended; null
      on any other ask. */
   ended: string | null;
-  /* The summary, or the ended line in its place. */
+  /* The summary, or the ended line in its place. A Codex tab's Plan mode
+     question reads "Codex asks a question in its Terminal". */
   summary: string;
   /* What the ask asks in its own words: its summary, else its first
      question's text; null when it has neither. */
@@ -116,8 +118,11 @@ export function askHeadings(ask: FactoryAsk, t: Translate): AskHeadings {
   const writer = (flowAgent: string) => t('writers.' + flowAgent, { ns: 'factoryLibrary' });
   const handoff = ask.handoff;
   const ended = handoff?.kind === 'ended' ? t('handoff.ended', { agent: writer(handoff.flow_agent) }) : null;
-  const summary = ended ?? ask.summary;
-  const asked = ask.summary || ask.questions[0]?.text || null;
+  /* A Codex tab's Plan mode question carries only its tool's name, so its
+     card says the question waits in the Terminal. */
+  const own = isCodexTabQuestion(ask) ? t('asks.codexTabQuestion') : ask.summary;
+  const summary = ended ?? own;
+  const asked = own || ask.questions[0]?.text || null;
   const anton = isAntonAsk(ask) && asked ? t(ask.state === 'open' ? 'asks.anton.asks' : 'asks.anton.asked', { question: asked }) : null;
   const grant = ask.kind === 'permission' && ask.grant ? grantQuestion(ask.grant, t) : null;
   const proposed = handoff?.kind === 'next' ? ask.proposal : null;
@@ -152,6 +157,19 @@ export function askCardHeading(ask: FactoryAsk, agent: SessionCloseAgent | undef
   if (ask.kind === 'session_close') return sessionCloseTitle(t, ask, agent);
   const { next, question } = askHeadings(ask, t);
   return next ?? question;
+}
+
+/**
+ * An open ask's line in End agent's confirm and in the work item's Done or
+ * Drop dialog, which list asks from the sidecar's close checks. Those rows
+ * carry no harness or source for isCodexTabQuestion, so a Codex tab's Plan
+ * mode question is told by its summary there, the name of the tool Codex
+ * asks it with (CODEX_QUESTION_TOOL), and reads as its card does. `kind` is
+ * absent on the Done dialog's rows.
+ */
+export function closeCheckAskLine(ask: { kind?: string; summary: string }, t: Translate): string {
+  return ask.summary === CODEX_QUESTION_TOOL && (ask.kind === undefined || ask.kind === 'question')
+    ? t('asks.codexTabQuestion', { ns: 'factory' }) : ask.summary;
 }
 
 /* A summary's `TLDR;` line, the way agents open a hand-off. The label ends

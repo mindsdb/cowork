@@ -82,6 +82,17 @@ it('cancels the whole selection at the file warning before either Stop, and rere
   expect(await screen.findByRole('radio', { name: /Stop Answer now/ })).not.toBeChecked();
 });
 
+/* The check's asks carry no harness, and the sidecar gives a Codex tab's Plan
+   mode question the tool's name as its summary. */
+it("names a Codex tab's Plan mode question as its card does, not by its tool's name", async () => {
+  reply({ ...findings, open_asks: [{ work_item_id: ids[0], ask_id: 'codex-question', summary: 'request_user_input' }] });
+  mount();
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  const dialog = await screen.findByRole('dialog');
+  expect(within(dialog).getByText('Codex asks a question in its Terminal')).toBeVisible();
+  expect(dialog).not.toHaveTextContent('request_user_input');
+});
+
 it('rechecks changed findings, then stops only the selected agents after the final confirmation', async () => {
   reply(findings);
   reply({ ...findings, confirmation_token: 'changed-2', uncommitted_files: [], unpushed_branches: [] });

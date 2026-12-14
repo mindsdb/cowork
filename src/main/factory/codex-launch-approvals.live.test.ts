@@ -20,7 +20,13 @@
  * tool_search.
  *
  * Codex's hooks stay untrusted here, so no hook runs, and the
- * PermissionRequest hook's call to cowork_hooks is outside this test.
+ * PermissionRequest hook's call to cowork_hooks is outside this test. The
+ * stub records each server's start and tool list, so the last test checks
+ * that Codex starts cowork_hooks as `cowork-mcp hooks` with the launch's
+ * session folder in its environment. The folder's name holds a space, a
+ * quote and a non-ASCII letter, which the launch's TOML strings must keep.
+ * The config turns Codex's plugin sync off, so the run fetches nothing from
+ * GitHub.
  */
 
 import { execFileSync, spawn } from 'node:child_process';
@@ -29,7 +35,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, type TestContext } from 'vitest';
-import { COWORK_MCP_SERVER, COWORK_WRITE_TOOLS, isOneOf } from '../../shared/factory-contract';
+import {
+  CODEX_PERMISSION_TOOL, COWORK_MCP_SERVER, COWORK_SESSION_FOLDER_ENV, COWORK_WRITE_TOOLS, isOneOf,
+} from '../../shared/factory-contract';
 import { MIN_RECORDED_CODEX_VERSION } from '../../shared/factory-cli';
 import { liveCodex, standInModel, type ModelCall, type ModelRequest } from '../../../tests/helpers/codexStandIn';
 import { buildCodexArgs, codexAskFirstArgs, COWORK_HOOKS_SERVER, tomlString } from './codex-args';
@@ -43,7 +51,7 @@ const APPROVED_TOOLS = ['library_write', 'step_done', 'mail_read'] as const;
 /* The one tool of `cowork-mcp hooks`, as HOOKS_PERMISSION_TOOL in
    cowork-server's cowork/factory/mcp_bridge.py defines it. */
 const PERMISSION_TOOL = {
-  name: 'permission_request',
+  name: CODEX_PERMISSION_TOOL,
   description: "Cowork's ask broker for a Codex tab's permission requests.",
   inputSchema: { type: 'object', additionalProperties: true },
 };
@@ -73,27 +81,35 @@ const START_LINE = 'Call each tool once.';
 /* What Codex hands the model for a call it would ask about in `codex exec`. */
 const NO_ASK_IN_EXEC = 'interactive approval is unavailable';
 
-/* One tools/call a stub took, with the arguments its server was started with. */
-interface StubCall {
+/* The requests a stub records: its server's start and list, and each call. */
+type StubMethod = 'initialize' | 'tools/list' | 'tools/call';
+
+/* One request a stub took, with the arguments its server was started with
+   and the session folder its environment names, or null where it names none. */
+interface StubRequest {
   readonly server: StubServer;
-  readonly tool: string;
+  readonly method: StubMethod;
+  /* The tool a tools/call names; null on the other methods. */
+  readonly tool: string | null;
   readonly argv: readonly string[];
+  readonly folder: string | null;
 }
 
 /* What the one `codex exec` run left behind. */
 interface CodexRun {
   readonly sessionFolder: string;
   readonly requests: readonly ModelRequest[];
-  readonly calls: readonly StubCall[];
+  readonly stub: readonly StubRequest[];
   /* The end of what Codex printed, for a failure's message. */
   readonly printed: string;
 }
 
 /* cowork-mcp's stand-in: `cowork-mcp hooks` serves cowork_hooks,
    `cowork-mcp control` the control's server, and `cowork-mcp <session
-   folder>` Cowork's server. Each tools/call adds a line to `record` and
-   answers "ran <tool>", or, on cowork_hooks, the empty answer that
-   `cowork-mcp hooks` gives, which decides nothing. */
+   folder>` Cowork's server. Each initialize, tools/list and tools/call adds
+   a line to `record`. A tools/call answers "ran <tool>", or, on
+   cowork_hooks, the empty answer that `cowork-mcp hooks` gives, which
+   decides nothing. */
 function stubServer(record: string): string {
   if (/\s/.test(process.execPath)) throw new Error('The stub runs node by a #! line, which a path with a space breaks');
   const tool = (name: string) => ({ name, description: `The stand-in's ${name}.`, inputSchema: { type: 'object', properties: {} } });
@@ -108,6 +124,9 @@ const TOOLS = ${JSON.stringify(tools)};
 const argv = process.argv.slice(2);
 const server = argv[0] === 'hooks' ? ${JSON.stringify(COWORK_HOOKS_SERVER)}
   : argv[0] === ${JSON.stringify(CONTROL_SERVER)} ? ${JSON.stringify(CONTROL_SERVER)} : ${JSON.stringify(COWORK_MCP_SERVER)};
+const folder = process.env[${JSON.stringify(COWORK_SESSION_FOLDER_ENV)}] ?? null;
+const note = (method, tool) =>
+  appendFileSync(${JSON.stringify(record)}, JSON.stringify({ server, method, tool, argv, folder }) + '\\n');
 const send = (message) => process.stdout.write(JSON.stringify(message) + '\\n');
 let buffered = '';
 process.stdin.setEncoding('utf8');
@@ -121,12 +140,14 @@ process.stdin.on('data', (chunk) => {
     if (message.id === undefined) continue;
     const reply = (result) => send({ jsonrpc: '2.0', id: message.id, result });
     if (message.method === 'initialize') {
+      note(message.method, null);
       reply({ protocolVersion: message.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: server, version: '1' } });
     } else if (message.method === 'tools/list') {
+      note(message.method, null);
       reply({ tools: TOOLS[server] });
     } else if (message.method === 'tools/call') {
       const tool = message.params.name;
-      appendFileSync(${JSON.stringify(record)}, JSON.stringify({ server, tool, argv }) + '\\n');
+      note(message.method, tool);
       reply({ content: [{ type: 'text', text: server === ${JSON.stringify(COWORK_HOOKS_SERVER)} ? '' : 'ran ' + tool }], isError: false });
     } else {
       reply({});
@@ -162,9 +183,14 @@ function execForm(args: readonly string[]): string[] {
   return end === -1 ? out : [...out, ...args.slice(end)];
 }
 
-function stubCalls(record: string): StubCall[] {
+function stubRequests(record: string): StubRequest[] {
   if (!existsSync(record)) return [];
-  return readFileSync(record, 'utf8').split('\n').filter((line) => line !== '').map((line) => JSON.parse(line) as StubCall);
+  return readFileSync(record, 'utf8').split('\n').filter((line) => line !== '').map((line) => JSON.parse(line) as StubRequest);
+}
+
+/* The tools/call requests the stubs took. */
+function callsOf(run: CodexRun): StubRequest[] {
+  return run.stub.filter((request) => request.method === 'tools/call');
 }
 
 /* What Codex handed the model for the plan's call of `tool` on `server`. */
@@ -187,7 +213,7 @@ describe('a Codex tab on on-request, as its launch arguments run in codex exec',
     if (codex.kind === 'skip') return;
     root = realpathSync(mkdtempSync(join(tmpdir(), 'cw-codex-approvals-')));
     const accountHome = join(root, 'cowork');
-    const sessionFolder = join(accountHome, 'factory', 'sessions', 'stand-in');
+    const sessionFolder = join(accountHome, 'factory', 'sessions', 'stand-in "café" folder');
     const codexHome = join(root, 'codex');
     const work = join(root, 'work');
     const record = join(root, 'stub-calls.jsonl');
@@ -217,6 +243,8 @@ describe('a Codex tab on on-request, as its launch arguments run in codex exec',
         'requires_openai_auth = true',
         `[projects.${tomlString(work)}]`,
         'trust_level = "trusted"',
+        '[features]',
+        'plugins = false',
         `[mcp_servers.${CONTROL_SERVER}]`,
         `command = ${tomlString(coworkMcpPath(accountHome))}`,
         `args = [${tomlString(CONTROL_SERVER)}]`,
@@ -231,15 +259,16 @@ describe('a Codex tab on on-request, as its launch arguments run in codex exec',
       const timer = setTimeout(() => child.kill('SIGKILL'), 150_000);
       await once(child, 'exit');
       clearTimeout(timer);
-      run = { sessionFolder, requests: model.requests, calls: stubCalls(record), printed: Buffer.concat(printed).toString('utf8').slice(-6000) };
+      run = { sessionFolder, requests: model.requests, stub: stubRequests(record), printed: Buffer.concat(printed).toString('utf8').slice(-6000) };
     } finally {
       model.server.closeAllConnections();
       model.server.close();
     }
   }, 240_000);
 
-  /* `codex exec` exits while Codex's own plugin sync may still write into
-     CODEX_HOME's .tmp folder, so the removal retries until that ends. */
+  /* The removal retries in case a process Codex started still writes into
+     CODEX_HOME after `codex exec` exits, as its plugin sync did before the
+     config turned it off. */
   afterAll(() => { if (root) rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }); }, 120_000);
 
   function ran(ctx: TestContext): CodexRun {
@@ -252,8 +281,8 @@ describe('a Codex tab on on-request, as its launch arguments run in codex exec',
     const result = ran(ctx);
     for (const tool of APPROVED_TOOLS) {
       expect(outputOf(result, COWORK_MCP_SERVER, tool), result.printed).toContain(`ran ${tool}`);
-      expect(result.calls.filter((call) => call.server === COWORK_MCP_SERVER && call.tool === tool))
-        .toEqual([{ server: COWORK_MCP_SERVER, tool, argv: [result.sessionFolder] }]);
+      expect(callsOf(result).filter((call) => call.server === COWORK_MCP_SERVER && call.tool === tool))
+        .toEqual([{ server: COWORK_MCP_SERVER, method: 'tools/call', tool, argv: [result.sessionFolder], folder: null }]);
     }
   });
 
@@ -262,13 +291,13 @@ describe('a Codex tab on on-request, as its launch arguments run in codex exec',
     for (const tool of COWORK_WRITE_TOOLS) {
       expect(outputOf(result, COWORK_MCP_SERVER, tool), result.printed).toContain(NO_ASK_IN_EXEC);
     }
-    expect(result.calls.filter((call) => isOneOf(COWORK_WRITE_TOOLS, call.tool))).toEqual([]);
+    expect(callsOf(result).filter((call) => call.tool !== null && isOneOf(COWORK_WRITE_TOOLS, call.tool))).toEqual([]);
   });
 
   it('refuses the same kind of tool on a server the launch does not approve, so approve is what runs Cowork’s', (ctx) => {
     const result = ran(ctx);
     expect(outputOf(result, CONTROL_SERVER, CONTROL_TOOL), result.printed).toContain(NO_ASK_IN_EXEC);
-    expect(result.calls.filter((call) => call.server === CONTROL_SERVER)).toEqual([]);
+    expect(callsOf(result).filter((call) => call.server === CONTROL_SERVER)).toEqual([]);
   });
 
   it('never offers the model permission_request, though the cowork_hooks stub lists it and every other tool is offered', (ctx) => {
@@ -279,6 +308,15 @@ describe('a Codex tab on on-request, as its launch arguments run in codex exec',
       for (const { tool } of PLAN) expect(offers(request, tool), `${tool} is not ${offered}`).toBe(true);
       expect(offers(request, PERMISSION_TOOL.name), offered).toBe(false);
     }
-    expect(result.calls.filter((call) => call.server === COWORK_HOOKS_SERVER)).toEqual([]);
+    expect(callsOf(result).filter((call) => call.server === COWORK_HOOKS_SERVER)).toEqual([]);
+  });
+
+  it('starts cowork_hooks as `cowork-mcp hooks` with the launch’s session folder in its environment', (ctx) => {
+    const result = ran(ctx);
+    const listed = result.stub.filter((request) => request.server === COWORK_HOOKS_SERVER && request.method === 'tools/list');
+    expect(listed.length, result.printed).toBeGreaterThan(0);
+    for (const request of listed) {
+      expect(request).toEqual({ server: COWORK_HOOKS_SERVER, method: 'tools/list', tool: null, argv: ['hooks'], folder: result.sessionFolder });
+    }
   });
 });

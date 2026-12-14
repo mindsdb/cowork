@@ -22,7 +22,7 @@ function opened(row: NotificationAsk, extra: Record<string, unknown> = {}) {
   return event(row.opened_seq!, 'ask.opened', { ...row, grant: { command: 'make deploy' }, ...extra });
 }
 
-function desktop() {
+function desktop(locale = 'en') {
   let now = 10_000;
   let focused = false;
   let asksEnabled = true;
@@ -40,7 +40,7 @@ function desktop() {
       banners.push(native);
       return native;
     },
-    translate: notificationLanguage('en'),
+    translate: notificationLanguage(locale),
     projectName: id => id === 'general' ? 'Team Docs' : undefined,
   });
   return { notifier, banners, onFailed, onAvailable, setBadge, open,
@@ -199,6 +199,19 @@ describe('Factory ask notifications in desktop main', () => {
     d.notifier.onSnapshot(state(4, [secret]));
     d.notifier.onEvent(opened(secret));
     expect(d.banners[0].body).toBe('Build needs you');
+  });
+
+  /* The sidecar gives a Codex tab's Plan mode question the tool's name as its
+     summary, and the question itself shows in Codex's Terminal. */
+  it.each([
+    ['en', 'Build: Codex asks a question in its Terminal'],
+    ['de', 'Build: Codex stellt in seinem Terminal eine Frage'],
+  ])("heads a Codex tab's Plan mode question as its card does in %s, not by its tool's name", (locale, body) => {
+    const d = desktop(locale);
+    const question = ask(1, { kind: 'question', source: 'hook', harness: 'codex_tab', summary: 'request_user_input' });
+    d.notifier.onSnapshot(state(1, [question]));
+    d.notifier.onEvent(opened(question));
+    expect(d.banners[0].body).toBe(body);
   });
 
   it('posts a Next agent ask only once and takes Next agent and findings questions to their work item', () => {

@@ -15,7 +15,8 @@ export interface NotificationAsk {
   secret?: boolean;
   launch_failure_reason?: string | null;
   /* An Anton agent's ask carries source `anton_stream` and harness `anton`
-     (isAntonAsk in the renderer's asks/types.ts). */
+     (isAntonAsk in the renderer's asks/types.ts), and a Codex tab's Plan mode
+     question source `hook` and harness `codex_tab` (isCodexTabQuestion). */
   source?: string | null;
   harness?: string | null;
 }
@@ -67,6 +68,15 @@ export type FactoryNotificationTarget =
   | (AskOpening & { kind: 'coordinator'; projectId: string; askId?: string; sessionId?: string; anton?: true })
   | (AskOpening & { kind: 'work-item'; workItemId: string; askId?: string; changeLine?: string })
   | { kind: 'inbox'; needsYou: boolean };
+
+/** A Codex tab's Plan mode question. The sidecar opens it from Codex's
+    PreToolUse hook with the tool's name as its summary and no question text,
+    since Codex shows the question in its own Terminal (_open_question in
+    cowork-server's cowork/factory/codex_hook_adapter.py). The renderer's ask
+    card and desktop main's ask notifier both read it here. */
+export function isCodexTabQuestion(ask: Pick<NotificationAsk, 'source' | 'harness' | 'kind'>): boolean {
+  return ask.source === 'hook' && ask.harness === 'codex_tab' && ask.kind === 'question';
+}
 
 export function isNotificationRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);

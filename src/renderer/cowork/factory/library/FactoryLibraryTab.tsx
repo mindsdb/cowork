@@ -6,6 +6,7 @@ import type { OpenLibraryTab } from './LibraryPage';
 import type { LibraryRequests } from './libraryRequests';
 import { LoadError } from './LoadError';
 import { readPage, type PageDetail } from './pages';
+import type { Report } from '../workspace/useRestoredPanes';
 
 interface Props {
   pageId: string;
@@ -23,12 +24,18 @@ interface Props {
   /** Back in the pane, from a page that couldn't load. */
   onBack: () => void;
   onRemoved?: (id: string) => void;
-  /** Whether the page loaded, with its title and its work item for the breadcrumb. */
-  onOutcome: (state: 'ready' | 'missing' | 'error', title?: string, workItem?: { id: string; title?: string }) => void;
+  /** Whether the page loaded, with its title, its work item, its kind and its project for the breadcrumb. */
+  onOutcome: (report: Report) => void;
 }
 
 function workItemOf(page: PageDetail) {
   return page.work_item_id ? { id: page.work_item_id, ...(page.work_item_title && { title: page.work_item_title }) } : undefined;
+}
+
+/* A loaded page's report. A project the sidecar names no name for goes by its id. */
+function loaded(page: PageDetail): Report {
+  return { outcome: 'ready', title: page.title, workItem: workItemOf(page), kind: page.kind,
+    project: { id: page.project_id, name: page.project_name || page.project_id } };
 }
 
 /* A direct read also finds private work-item notes that the Library list omits. */
@@ -43,11 +50,10 @@ export function FactoryLibraryTab(props: Props) {
     setStore(previous => previous.epoch === epoch ? previous : { ...previous, epoch,
       generation: previous.generation + Number(previous.epoch !== undefined) });
   }, []);
-  const report: Props['onOutcome'] = (...outcome) => {
-    props.onOutcome(...outcome);
-    const [state] = outcome;
-    if (state === 'ready') lastLoaded.current = props.pageId;
-    if (state === 'missing' && lastLoaded.current === props.pageId) props.onRemoved?.(props.pageId);
+  const report = (next: Report) => {
+    props.onOutcome(next);
+    if (next.outcome === 'ready') lastLoaded.current = props.pageId;
+    if (next.outcome === 'missing' && lastLoaded.current === props.pageId) props.onRemoved?.(props.pageId);
   };
   // The first known epoch adopts a direct read. A replacement drops every
   // part of it, including the project that owned the old page ID.
@@ -72,11 +78,11 @@ function PageVisit({ pageId, line, heading, navigation, readVisit, epoch, onList
   useEffect(() => {
     if (!serverOnline) {
       canUseSeed.current = false;
-      report.current('error');
+      report.current({ outcome: 'error' });
       return;
     }
     if (seed && canUseSeed.current && !attempt) {
-      report.current('ready', seed.title, workItemOf(seed));
+      report.current(loaded(seed));
       return;
     }
     const controller = new AbortController();
@@ -85,13 +91,13 @@ function PageVisit({ pageId, line, heading, navigation, readVisit, epoch, onList
       if (!page) {
         setDetail(null);
         setFailure({ request, reason: 'missing' });
-        report.current('missing');
+        report.current({ outcome: 'missing' });
       } else {
         setDetail(page);
-        report.current('ready', page.title, workItemOf(page));
+        report.current(loaded(page));
       }
     }).catch(() => {
-      if (!controller.signal.aborted) { setFailure({ request, reason: 'error' }); report.current('error'); }
+      if (!controller.signal.aborted) { setFailure({ request, reason: 'error' }); report.current({ outcome: 'error' }); }
     });
     return () => controller.abort();
   }, [pageId, serverOnline, request, seed, attempt]);

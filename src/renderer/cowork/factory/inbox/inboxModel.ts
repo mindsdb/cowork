@@ -10,12 +10,13 @@
  */
 import {
   ASK_TERMINAL_REASONS, askSource, isAgentQuestion, isOpenMemoryChange, isPageQuestion, parseAskAgentFolder, parseAskPermission, parseAskProposal,
-  RULE_KINDS, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot, type MemoryChange,
+  MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot, type MemoryChange,
 } from '../asks/types';
+import { NO_RULE_ITEMS, addRuleItems, ruleItemTotal, type RuleItemCounts } from '../asks/ruleItemCounts';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
 import { HOSTED_HARNESSES, isOneOf, SESSION_STATES, STANDARD_KINDS, START_HARNESSES, type AnsweredPick, type SessionState } from '../../../../shared/factory-contract';
 import type { StartAgainRow } from '../../../../shared/factory-launch';
-import type { WorkItem } from '../workItems';
+import type { WorkItem, WorkItemRepository } from '../workItems';
 import { progressOf, type ProgressLine } from './progress';
 
 /* The seven ask kinds that put a work item under Needs you. An agent's own
@@ -241,7 +242,8 @@ export interface InboxEntry {
   asks: FactoryAsk[];
   /* Every agent on it, in the order they joined. */
   agents: InboxAgent[];
-  ruleCount: number;
+  /* Rules, lessons and repository facts its open rule cards hold, counted apart. */
+  reviewCounts: RuleItemCounts;
   hasOutsideEdit: boolean;
   /* ISO time the entry entered its standing: the start of its first wait,
      the running agents' earliest start, the newest agent change, or its
@@ -326,6 +328,14 @@ function stringFields(row: Record<string, unknown>, keys: string[]): void {
   }
 }
 
+/* A sidecar from before `tier_key` sends none, which reads as a checkout of
+   no facts tier, so no repository's outside-edit card shows on it. */
+function workItemRepository(value: unknown): WorkItemRepository {
+  const row = record(value);
+  stringFields(row, ['repo', 'base_branch']);
+  return { ...(row as unknown as WorkItemRepository), tier_key: optionalText(row.tier_key) };
+}
+
 function workItem(value: unknown): InboxWorkItem {
   const row = record(value);
   text(row.id);
@@ -343,7 +353,7 @@ function workItem(value: unknown): InboxWorkItem {
   texts(row.session_ids);
   texts(row.combined_from);
   for (const source of list(row.sources)) stringFields(record(source), ['ref', 'url']);
-  for (const repo of list(row.repositories)) stringFields(record(repo), ['repo', 'base_branch']);
+  const repositories = list(row.repositories).map(workItemRepository);
   for (const part of list(row.parts)) {
     const fields = record(part);
     stringFields(fields, ['label', 'behavior', 'state']);
@@ -357,7 +367,7 @@ function workItem(value: unknown): InboxWorkItem {
   /* A sidecar from before `changed_seq` still lists its items; they then order
      by creation time alone. */
   const changed = row.changed_seq === undefined ? 0 : count(row.changed_seq);
-  return { ...(row as unknown as WorkItem), changed_seq: changed };
+  return { ...(row as unknown as WorkItem), repositories, changed_seq: changed };
 }
 
 function number(value: unknown): number {
@@ -508,6 +518,34 @@ function askQuestion(value: unknown): AskQuestion {
   };
 }
 
+/* A rule, profile line or lesson (QuotedRuleItem), which names no repository. */
+function quotedRuleItem(rule: Record<string, unknown>): void {
+  oneOf(['profile', 'rules', 'lessons'], rule.slot);
+  if (rule.repo != null || rule.repo_name != null) throw new MalformedBody();
+}
+
+/* A repository fact (RepositoryFactItem), which names its repository and sits in lessons. */
+function repositoryFactItem(rule: Record<string, unknown>): void {
+  oneOf(['lessons'], rule.slot);
+  text(rule.repo);
+  text(rule.repo_name);
+  optionalText(rule.command);
+  if (rule.evidence_seq != null) count(rule.evidence_seq);
+}
+
+/* One item of a rule card, read as the branch of RuleItem its scope names. */
+function ruleItem(value: unknown): void {
+  const rule = record(value);
+  text(rule.text);
+  if (rule.decision != null) oneOf(['save', 'edit', 'drop'], rule.decision);
+  if (rule.replaces_kind != null) oneOf(RULE_KINDS, rule.replaces_kind);
+  if (rule.rule_kind != null) oneOf(RULE_KINDS, rule.rule_kind);
+  for (const key of ['quote', 'quote_turn_id', 'replaces']) optionalText(rule[key]);
+  if (rule.quote_at != null) stamp(rule.quote_at);
+  if (oneOf(RULE_SCOPES, rule.scope) === 'repository') repositoryFactItem(rule);
+  else quotedRuleItem(rule);
+}
+
 function ask(value: unknown): FactoryAsk {
   const row = record(value);
   text(row.ask_id);
@@ -519,17 +557,7 @@ function ask(value: unknown): FactoryAsk {
   const questions = list(row.questions).map(askQuestion);
   if (row.kind === 'rule_proposal' && row.rules !== undefined) {
     if (row.rule_publication_pending !== undefined && typeof row.rule_publication_pending !== 'boolean') throw new MalformedBody();
-    for (const item of list(row.rules)) {
-      const rule = record(item);
-      text(rule.text);
-      oneOf(['profile', 'rules', 'lessons'], rule.slot);
-      oneOf(['project', 'global'], rule.scope);
-      if (rule.decision != null) oneOf(['save', 'edit', 'drop'], rule.decision);
-      if (rule.replaces_kind != null) oneOf(RULE_KINDS, rule.replaces_kind);
-      if (rule.rule_kind != null) oneOf(RULE_KINDS, rule.rule_kind);
-      for (const key of ['quote', 'quote_turn_id', 'replaces']) optionalText(rule[key]);
-      if (rule.quote_at != null) stamp(rule.quote_at);
-    }
+    for (const item of list(row.rules)) ruleItem(item);
   }
   if (row.kind === 'memory_change' && row.memory_change != null) {
     const change = record(row.memory_change);
@@ -537,8 +565,9 @@ function ask(value: unknown): FactoryAsk {
     if (change.scope === 'standards') oneOf(STANDARD_KINDS, change.slot);
     else {
       oneOf(['profile', 'rules', 'lessons'], change.slot);
-      oneOf(['project', 'global', 'managed'], change.scope);
+      oneOf(MEMORY_CHANGE_SCOPES, change.scope);
     }
+    optionalText(change.repo);
     text(change.external_version_id);
     stringFields(change, ['diff']);
     boolean(change.initial_snapshot);
@@ -710,9 +739,8 @@ export interface TerminalPromptScope {
  * the window can't answer, such as a Codex tab's Plan mode question. A Codex
  * tab's permission ask counts while the Inbox holds it too, when Codex's
  * Terminal shows only a status line and the Inbox takes the answer. The work
- * item's page shows them all, and a page that shows its agent's Terminal
- * alone shows its own (agentPageAsks), so both pages pick them with this one
- * rule.
+ * item's page shows them all, and a hosted agent's own page shows its own
+ * (agentPageAsks), so both pages pick them with this one rule.
  */
 export function terminalPrompts(asks: readonly FactoryAsk[], scope: TerminalPromptScope): FactoryAsk[] {
   return asks.filter(ask => {
@@ -733,7 +761,11 @@ export interface AgentPageScope {
   sessionId: string;
   /* The agent's row, when the snapshot holds it. */
   agent: InboxAgent | undefined;
-  /* A hosted Claude Code agent's page, which shows its Terminal alone. */
+  /* A page that shows a hosted agent's Terminal, a Claude Code or Codex
+     tab's, which shows the agent's terminal prompts above it. */
+  showsPrompts: boolean;
+  /* A hosted Claude Code agent's page, which shows its Terminal alone, and
+     with it the agent's open `ask_user` questions. */
   terminalOnly: boolean;
 }
 
@@ -752,8 +784,8 @@ export interface AgentPageAsks {
  * on a Terminal without its card.
  */
 export function agentPageAsks(asks: readonly FactoryAsk[], scope: AgentPageScope): AgentPageAsks {
-  const { projectId, workItemId, epoch, sessionId, agent, terminalOnly } = scope;
-  const prompts = terminalOnly && agent ? terminalPrompts(asks, {
+  const { projectId, workItemId, epoch, sessionId, agent, showsPrompts, terminalOnly } = scope;
+  const prompts = showsPrompts && agent ? terminalPrompts(asks, {
     projectId, workItemId, epoch, agent: id => (id === sessionId ? agent : undefined),
   }).filter(ask => ask.session_id === sessionId) : [];
   const own = asks.filter(ask => ((ask.handoff && ask.state === 'open') || isPageQuestion(ask)
@@ -771,6 +803,23 @@ export function workItemAgents(item: Pick<InboxWorkItem, 'session_ids'>, agentsB
     ...item.session_ids.flatMap(id => agentsById.get(id) ?? []),
     ...naming.filter(agent => !joined.has(agent.session_id)),
   ];
+}
+
+type OpenMemoryChange = FactoryAsk & { memory_change: MemoryChange };
+
+/**
+ * Whether an open outside-edit card shows on a work item. A repository's
+ * facts belong to every work item with a checkout of that repository, since
+ * one repository can sit in several projects. The card names the repository
+ * by its facts tier's key, and the sidecar gives each checkout the same key
+ * (`tier_key`). The keys match as the sidecar made them, so a remote with
+ * capitals still matches its card, and the same path on another host never
+ * does. Any other slot shows on its own project's work items.
+ */
+export function outsideEditBelongsTo(change: OpenMemoryChange, item: Pick<WorkItem, 'project_id' | 'repositories'>): boolean {
+  const { scope, repo } = change.memory_change;
+  if (scope !== 'repository') return change.project_id === item.project_id;
+  return Boolean(repo) && item.repositories.some(row => row.tier_key === repo);
 }
 
 /**
@@ -793,17 +842,17 @@ export function buildEntries(snapshot: InboxSnapshot): InboxEntry[] {
     if (agents) agents.push(agent);
     else agentsByItem.set(agent.work_item_id, [agent]);
   }
-  const outsideEdits = new Set<string>();
-  const ruleCounts = new Map<string, number>();
+  const outsideEdits: OpenMemoryChange[] = [];
+  const ruleCounts = new Map<string, RuleItemCounts>();
   const itemProjects = new Map(snapshot.work_items.map(item => [item.id, item.project_id]));
   const asksByItem = new Map<string, FactoryAsk[]>();
   for (const open of snapshot.open_asks) {
     if (open.state !== 'open') continue;
-    if (isOpenSlotChange(open)) outsideEdits.add(open.project_id);
+    if (isOpenSlotChange(open)) outsideEdits.push(open);
     const itemId = askWorkItemId(open, open.session_id ? agentsById.get(open.session_id) : undefined);
     if (!itemId) continue;
     if (open.kind === 'rule_proposal' && open.project_id === itemProjects.get(itemId)) {
-      ruleCounts.set(itemId, (ruleCounts.get(itemId) ?? 0) + (open.rules?.length ?? 0));
+      ruleCounts.set(itemId, addRuleItems(ruleCounts.get(itemId) ?? NO_RULE_ITEMS, open.rules ?? []));
     }
     if (!BLOCKING_ASK_KINDS.has(open.kind)) continue;
     const asks = asksByItem.get(itemId);
@@ -827,8 +876,8 @@ export function buildEntries(snapshot: InboxSnapshot): InboxEntry[] {
       ? longestWaiting(waiting.filter(a => a.line_code !== null && TERMINAL_PROMPTS.has(a.line_code))) ?? null : null;
     return {
       item, standing, asks, agents, since: sinceOf(standing, item, agents, wait), wait, prompt,
-      hasOutsideEdit: outsideEdits.has(item.project_id) && SIDE_BAR_GROUPS.includes(standing as SideBarGroup),
-      progress: progressOf(item, asks, agents), ruleCount: ruleCounts.get(item.id) ?? 0,
+      hasOutsideEdit: outsideEdits.some(change => outsideEditBelongsTo(change, item)) && SIDE_BAR_GROUPS.includes(standing as SideBarGroup),
+      progress: progressOf(item, asks, agents), reviewCounts: ruleCounts.get(item.id) ?? NO_RULE_ITEMS,
     };
   });
 }
@@ -898,7 +947,7 @@ export function sideBarGroups(entries: InboxEntry[]): Record<SideBarGroup, Inbox
 }
 
 export function matchesRulesFilter(entry: InboxEntry): boolean {
-  return entry.ruleCount > 0 || entry.hasOutsideEdit;
+  return ruleItemTotal(entry.reviewCounts) > 0 || entry.hasOutsideEdit;
 }
 
 export function inWorkItemsTab(entry: InboxEntry, tab: WorkItemsTab): boolean {
@@ -915,7 +964,7 @@ export function inWorkItemsTab(entry: InboxEntry, tab: WorkItemsTab): boolean {
    latest snapshot in place (withLatestProgress). */
 export function entrySignature(entry: InboxEntry): string {
   const { item } = entry;
-  return JSON.stringify([entry.standing, entry.since, entry.asks.length, retainedAgents(entry).length, entry.ruleCount, entry.hasOutsideEdit, item.title, item.priority, item.due,
+  return JSON.stringify([entry.standing, entry.since, entry.asks.length, retainedAgents(entry).length, entry.reviewCounts, entry.hasOutsideEdit, item.title, item.priority, item.due,
     item.work_kind, item.changed_seq, entry.asks.at(0)?.ask_id ?? null, entry.prompt?.line_code ?? null]);
 }
 

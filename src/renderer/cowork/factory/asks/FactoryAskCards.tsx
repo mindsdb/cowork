@@ -5,6 +5,7 @@ import { useTranslation } from '../../../lib/i18n';
 import { SessionCloseCard } from '../agents/SessionCloseCard';
 import type { SessionCloseAgent } from './askHeading';
 import { BLOCKING_ASK_KINDS } from '../inbox/inboxModel';
+import { WAITING_ASK_KINDS } from '../library/trayModel';
 import { StopNowResult, useStopNow } from '../useStopNow';
 import { agentTitle } from '../agents/agentsLabels';
 import { FactoryAskCard, type AskCardProps } from './FactoryAskCard';
@@ -52,6 +53,35 @@ function foldPriority(ask: FactoryAsk) {
   return BLOCKING_ASK_KINDS.has(ask.kind) ? 0 : 1;
 }
 
+/* Oldest first: by opened time, and then by the sidecar's opening sequence. */
+function openingOrder(a: FactoryAsk, b: FactoryAsk) {
+  if (a.opened_at === b.opened_at && hasOpeningSequence(a.opened_seq) && hasOpeningSequence(b.opened_seq)) return a.opened_seq - b.opened_seq;
+  return Date.parse(a.opened_at) - Date.parse(b.opened_at);
+}
+
+/* Whether an open ask holds its agent's later asks in the Inbox until it
+   closes, as queues_inbox_answers in cowork-server's
+   cowork/factory/ask_broker.py reads it: an ask of WAITING_ASK_KINDS that
+   the Inbox can answer, never a secret one or a Library page's question.
+   The Inbox answers a Codex tab's hook ask in any order, and a Codex ·
+   MindsHub ask or a Claude Code hook ask whose answer its harness took
+   holds nothing more. */
+function holdsLaterAsks(ask: FactoryAsk) {
+  if (ask.harness === 'codex_tab' && ask.source === 'hook') return false;
+  if (ask.sent_at && ((ask.harness === 'codex_engine' && ask.source === 'engine') || (ask.harness === 'claude_code' && ask.source === 'hook'))) return false;
+  return WAITING_ASK_KINDS.has(ask.kind) && ask.answerable_in.includes('inbox') && !ask.secret && !isPageQuestion(ask);
+}
+
+/* The earlier ask a queued ask waits behind: its agent's oldest open ask
+   that holds the agent's later asks, as AskBroker._reserve in
+   cowork-server's cowork/factory/ask_broker.py picks it. That ask waits
+   behind none itself. Undefined when the list doesn't hold it. */
+function earlierAsk(ask: FactoryAsk, asks: readonly FactoryAsk[]): FactoryAsk | undefined {
+  if (ask.state !== 'open' || !ask.queue_blocked || !ask.session_id) return undefined;
+  return asks.filter(other => other.ask_id !== ask.ask_id && other.state === 'open' && !other.queue_blocked
+    && other.project_id === ask.project_id && other.session_id === ask.session_id && holdsLaterAsks(other)).sort(openingOrder)[0];
+}
+
 function StopRepeatedAgent({ sessionId, disconnected }: { sessionId: string; disconnected?: boolean }) {
   const { t } = useTranslation('factory');
   const { state, stop } = useStopNow(sessionId);
@@ -78,6 +108,15 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
   const reveal = useCallback((node: HTMLDivElement | null) => {
     node?.scrollIntoView?.({ block: 'nearest' });
   }, []);
+  /* The earlier ask a queued ask's link just showed, by its id: its card or
+     row comes into view and takes the focus, once per click. */
+  const [showing, setShowing] = useState<string | null>(null);
+  const show = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return;
+    node.scrollIntoView?.({ block: 'nearest' });
+    node.querySelector<HTMLElement>('[data-factory-ask]')?.focus();
+    setShowing(null);
+  }, []);
   const [pending, setPending] = useState<Map<string, { ask: FactoryAsk; refusal?: LaunchRefusal; failed?: boolean }>>(() => new Map());
   /* A kept start leaves once a newer projection of its ask arrives. It follows
      the asks during render, React's pattern for state that follows a prop. */
@@ -93,8 +132,7 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
     if ((a.state === 'open') !== (b.state === 'open')) return a.state === 'open' ? -1 : 1;
     /* A notification's ask comes first among the open ones. */
     if (a !== b && (a === revealedAsk || b === revealedAsk)) return a === revealedAsk ? -1 : 1;
-    if (a.opened_at === b.opened_at && hasOpeningSequence(a.opened_seq) && hasOpeningSequence(b.opened_seq)) return a.opened_seq - b.opened_seq;
-    return Date.parse(a.opened_at) - Date.parse(b.opened_at);
+    return openingOrder(a, b);
   });
   const representatives = new Map<string, FactoryAsk>();
   for (const ask of sorted) {
@@ -106,11 +144,18 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
     }
   }
 
+  /* A repeated agent's group shows one ask of the agent's, and any that a
+     notification reveals. */
+  const folded = (ask: FactoryAsk) => {
+    const group = repeatedGroup(ask);
+    return Boolean(group && representatives.get(group) !== ask && ask !== revealedAsk);
+  };
+
   function render(ask: FactoryAsk, asRow: boolean) {
     const group = repeatedGroup(ask);
     const representsGroup = Boolean(group && representatives.get(group) === ask);
     // A notification can reveal a queued card without replacing the first answerable card.
-    if (group && !representsGroup && ask !== revealedAsk) return null;
+    if (folded(ask)) return null;
     const sessionId = ask.session_id;
     /* A page question names the page's writer by its kind, such as Build,
        from its row, and otherwise by the ask's own agent name. */
@@ -139,6 +184,9 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
       });
       onOutcome?.(result);
     }
+    /* A queued ask links to the earlier ask that holds it, where this list shows that ask. */
+    const earlier = earlierAsk(ask, asks);
+    const onShowEarlierAsk = earlier && !folded(earlier) ? () => setShowing(earlier.ask_id) : undefined;
     const failure = pending.get(key);
     const refusal = failure?.refusal;
     /* A kept Start that failed after its ask closed: a card says so under
@@ -156,7 +204,7 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
         onClick={() => onOpenWorkItem(ask.work_item_id!)}>{t('handoff.openWorkItem')}</button>}
     </> : null;
     // The same parent and key preserve input and focus when a rate spike regroups cards.
-    return <div key={JSON.stringify([ask.storeEpoch, key])} ref={ask === revealedAsk ? reveal : undefined}
+    return <div key={JSON.stringify([ask.storeEpoch, key])} ref={ask.ask_id === showing ? show : ask === revealedAsk ? reveal : undefined}
       className={representsGroup ? 'factory-asks__repeated' : undefined}>
       {representsGroup && <h3>{agent ? t('asks.repeated', { agent }) : t('asks.repeatedUnknown')}</h3>}
       {representsGroup && sessionId && <div className="factory-asks__agent-actions">
@@ -166,7 +214,7 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
       </div>}
       {ask.kind === 'session_close' ? <SessionCloseCard ask={ask} workItem={workItem} announce={announce} layout={asRow ? 'row' : 'card'}
         agent={sessionId ? agentRow?.(sessionId, ask.project_id) : undefined} />
-        : <FactoryAskCard {...{ ask, agent, workItem, onOpenTerminal, onOpenAgent, inAgentView, onOpenPage, onStarted, announce, models, modelMeta, terminalBelow }} onAnswer={retainStarts ? answer : onAnswer}
+        : <FactoryAskCard {...{ ask, agent, workItem, onOpenTerminal, onOpenAgent, inAgentView, onShowEarlierAsk, onOpenPage, onStarted, announce, models, modelMeta, terminalBelow }} onAnswer={retainStarts ? answer : onAnswer}
           route={coordinatorRoute(ask, asks)}
           onOutcome={retainStarts ? outcome : onOutcome}
           recovery={recoveries?.find(({ record }) => record.ask_id === ask.ask_id && record.opened_seq === ask.opened_seq)}
@@ -186,8 +234,7 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
       && (Boolean(held) || (record.state === 'approved' && !record.session_id))));
   const newestFirst = (a: FactoryAsk, b: FactoryAsk) => {
     if (a !== b && (a === revealedAsk || b === revealedAsk)) return a === revealedAsk ? -1 : 1;
-    if (a.opened_at === b.opened_at && hasOpeningSequence(a.opened_seq) && hasOpeningSequence(b.opened_seq)) return b.opened_seq - a.opened_seq;
-    return Date.parse(b.opened_at) - Date.parse(a.opened_at);
+    return openingOrder(b, a);
   };
   const failed = (ask: FactoryAsk) => {
     const key = askProjectionKey(ask);

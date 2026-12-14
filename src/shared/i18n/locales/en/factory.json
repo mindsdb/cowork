@@ -1,9 +1,8 @@
 {
   "search": {
     "label": "Search Factory",
-    "hint": "Search work items, agents, Library page titles, and message subjects.",
+    "hint": "Search work items, agents, Library pages, and message subjects.",
     "noResults": "No Factory results found.",
-    "onlyThisList": "Search only this list:",
     "reminded": "Reminded later",
     "onWorkItem": "On {title}",
     "page": "Page",
@@ -137,6 +136,13 @@
     "description": "Describe the work or paste a Linear or GitHub issue link",
     "placeholder": "Fix the flaky login test",
     "kind": "Kind of work",
+    "noKind": "Start work picks",
+    "noKindName": "Kind: Start work picks",
+    "noKindLead": "With no kind picked, Start work proposes one as it hands off, and you can change it on the work item’s page.",
+    "offReasons": {
+      "project": "Pick a project",
+      "text": "Describe the work"
+    },
     "model": "Model",
     "effort": "Effort",
     "defaultModel": "Default model",
@@ -365,6 +371,9 @@
     },
     "stillAsksInTerminal": "Claude Code still asks in its Terminal.",
     "codexOutsideSandbox": "Codex may run it outside its sandbox.",
+    "codexTabQuestion": "Codex asks a question in its Terminal",
+    "earlierAskFirst": "Answer {agent}’s earlier ask first.",
+    "earlierAskFirstUnknown": "Answer the agent’s earlier ask first.",
     "reconnecting": "Reconnecting to Cowork…",
     "expiry": {
       "model_told": "When time runs out, the agent is told that no answer came.",
@@ -876,11 +885,6 @@
     }
   },
   "tray": {
-    "button": "Tray",
-    "buttonNotes": "Tray, {count, plural, one {# note} other {# notes}}",
-    "buttonSent": "Tray, {count, plural, other {# sent}}",
-    "title": "Tray",
-    "notesTab": "Notes",
     "sentTab": "Sent",
     "countLine": "{count, plural, one {# note on this page} other {# notes on this page}}",
     "emptyTitle": "No notes yet.",
@@ -903,38 +907,13 @@
       "resolve": "Couldn’t resolve the send.",
       "takeBack": "Couldn’t take the notes back to the tray."
     },
-    "sendTo": "Send to",
     "send": "Send",
     "sending": "Sending…",
     "sendAnyway": "Send anyway",
     "writerFallback": "the writer",
     "writer": {
-      "idle": "The agent on {item} that wrote this page. It’s idle, so your notes go into its input.",
-      "idleNoItem": "The agent that wrote this page. It’s idle, so your notes go into its input.",
-      "working": "The agent on {item} that wrote this page · working: reads it at its next step",
-      "workingNoItem": "The agent that wrote this page · working: reads it at its next step",
-      "needs_you": "The agent on {item} that wrote this page · needs you: your notes wait in its queue until you answer",
-      "needs_youNoItem": "The agent that wrote this page · needs you: your notes wait in its queue until you answer",
-      "stopped": "The agent on {item} that wrote this page · stopped until it resumes: your notes wait in its queue",
-      "stoppedNoItem": "The agent that wrote this page · stopped until it resumes: your notes wait in its queue",
-      "no_input_state": "The agent on {item} that wrote this page · can’t take input right now: your notes wait in its queue",
-      "no_input_stateNoItem": "The agent that wrote this page · can’t take input right now: your notes wait in its queue",
-      "tab_gone": "The agent on {item} that wrote this page · its terminal is gone: your notes stay in the tray",
-      "tab_goneNoItem": "The agent that wrote this page · its terminal is gone: your notes stay in the tray",
-      "paused": "The agent on {item} that wrote this page · paused without its branch’s folder: your notes wait in its queue",
-      "pausedNoItem": "The agent that wrote this page · paused without its branch’s folder: your notes wait in its queue",
-      "restarted": "The agent on {item} that wrote this page · Cowork restarted while it ran: your notes go in only if its tab shows it idle, else they wait in its queue",
-      "restartedNoItem": "The agent that wrote this page · Cowork restarted while it ran: your notes go in only if its tab shows it idle, else they wait in its queue",
-      "unwatched": "The agent on {item} that wrote this page · Cowork can’t tell when it takes input: your notes wait in its queue",
-      "unwatchedNoItem": "The agent that wrote this page · Cowork can’t tell when it takes input: your notes wait in its queue",
-      "unknown": "The agent on {item} that wrote this page.",
-      "unknownNoItem": "The agent that wrote this page.",
-      "none": "no writer: you wrote this page",
-      "laterHarness": "Tray sends to this harness arrive in a later build",
-      "resume": "The agent on {item} that wrote this page is stopped. Send resumes it, then delivers your notes.",
-      "resumeNoItem": "The agent that wrote this page is stopped. Send resumes it, then delivers your notes.",
-      "resumeWithCoordinator": "The agent on {item} that wrote this page is stopped. Send resumes the coordinator first, then the writer, and delivers your notes.",
-      "resumeWithCoordinatorNoItem": "The agent that wrote this page is stopped. Send resumes the coordinator first, then the writer, and delivers your notes."
+      "none": "No writer: you wrote this page.",
+      "laterHarness": "Tray sends to this harness arrive in a later build"
     },
     "reasons": {
       "needs_you": "Not sent: {agent} needs you. Answer its ask, then send your notes again.",
@@ -953,7 +932,7 @@
       "writer_paused": "Not sent: {agent} takes no input until Cowork confirms it holds its branch’s folder. In its tab, press Resume agent if it shows, or wait while it reconnects. Then send your notes again.",
       "taken_back_by_user": "You took these notes back from {agent}. If {agent} already read Cowork’s message, it may get them twice.",
       "stopped_by_hook": "A hook of yours stopped {agent} before it answered. It still has Cowork’s message and may act on these notes, now back in the tray. If you send them again, it may get them twice.",
-      "open_sends_limit": "Not sent: {agent} has too many open sends. In the Sent tab of the pages you sent them from, press Resolve or Back to tray on some, then send your notes again.",
+      "open_sends_limit": "Not sent: {agent} has too many open sends. Under Sent in Comments and notes on the pages you sent them from, press Resolve or Back to tray on some, then send your notes again.",
       "removed_by_user": "Removed from the queue. Your notes are back in the tray.",
       "restarted": "Cowork restarted before this was sent.",
       "switched_accounts": "Cowork switched accounts before this was sent."

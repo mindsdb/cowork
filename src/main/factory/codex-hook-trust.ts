@@ -102,11 +102,14 @@ export async function readCodexHookTrust(request: CodexHookTrustRequest, timeout
 /* The `hooks/list` result the tab's Codex gives with the launch's hook
    definitions, or null when it gives none in time. It runs in the Cowork
    home, a folder Cowork owns: the session flags' hooks and their trust
-   don't depend on the folder. */
-export function listCodexHooks(request: CodexHookTrustRequest, timeoutMs = HOOK_TRUST_TIMEOUT_MS): Promise<unknown> {
+   don't depend on the folder. The live test passes a launch's whole set of
+   `-c` overrides as `overrides`, to check that the rest leave each hook's
+   hash as the definitions alone give it. */
+export function listCodexHooks(request: CodexHookTrustRequest, timeoutMs = HOOK_TRUST_TIMEOUT_MS,
+  overrides: readonly string[] = codexHookDefinitions(request.accountHome)): Promise<unknown> {
   const folder = request.accountHome;
   return new Promise((resolve) => {
-    const child = spawn(request.codexPath, ['app-server', ...codexHookDefinitions(request.accountHome)], {
+    const child = spawn(request.codexPath, ['app-server', ...overrides], {
       cwd: folder, env: { ...request.env }, stdio: ['pipe', 'pipe', 'ignore'],
     });
     let settled = false;

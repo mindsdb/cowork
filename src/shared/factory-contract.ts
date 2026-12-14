@@ -34,6 +34,18 @@ export const FACTORY_BACKUP_TEMP_SUFFIX = '.factory-backup.tmp';
 export const FACTORY_SEARCH_PATH = '/api/v1/search/factory';
 export const FACTORY_SEARCH_TYPES = ['work_item', 'agent', 'page', 'message'] as const;
 
+/* Mirrored in cowork-server's cowork/factory/repository_memory_routes.py.
+   Memories reads every repository fact and each saved project lesson here,
+   each with its source, and removes one fact or lesson through the second
+   route. Both check the signed-in account. */
+export const FACTORY_REPOSITORY_MEMORY_PATH = '/api/v1/factory/memory/repositories';
+export const FACTORY_REPOSITORY_FACT_REMOVE_PATH = `${FACTORY_REPOSITORY_MEMORY_PATH}/remove` as const;
+
+/* Mirrored in cowork-server's cowork/factory/start_routes.py. The detail of
+   the 401 a Factory route answers when no signed-in account owns the window,
+   such as the repository facts read while nobody is signed in. */
+export const FACTORY_SIGNED_IN_ACCOUNT_REQUIRED = 'signed_in_account_required';
+
 interface SearchRecord {
   readonly id: string;
   readonly title: string;
@@ -292,6 +304,18 @@ export type FactoryEventSource = (typeof EVENT_SOURCES)[number];
 export const ANSWER_REFUSALS = ['moved_on', 'hold_lost'] as const;
 export type AnswerRefusal = (typeof ANSWER_REFUSALS)[number];
 
+/* Mirrored as AnswerReceipt in cowork-server's cowork/factory/ask_routes.py:
+   what an answer's POST returns. `continue_line` is true when the answer
+   signed off an agent whose own work goes on after its sign-off, such as
+   Review's Ask for reviews or PR review's Post, and the sidecar leaves it
+   out when false. */
+export interface AnswerReceipt {
+  readonly ask_id: string;
+  readonly state: 'open' | 'answered';
+  readonly sent_at?: string;
+  readonly continue_line?: boolean;
+}
+
 /* Mirrored as EngineWithdrawal in cowork-server's cowork/factory/contract.py.
    Every reason the sidecar writes when it withdraws a Codex engine's ask that
    no one answered: the engine's own closes, a Stop, a quit, a lost hold, and
@@ -318,8 +342,9 @@ export const FIRST_AGENTS = ['start_work', 'pr_review', 'review'] as const satis
 export type FirstAgent = (typeof FIRST_AGENTS)[number];
 
 /* Mirrored as first_agent in cowork-server's cowork/factory/first_start.py.
-   The agent a work item's first Start launches, by its kind of work. */
-export function firstAgentFor(kind: WorkKind): FirstAgent {
+   The agent a work item's first Start launches, by its kind of work: Start
+   work for a work item with no kind, which Start work picks. */
+export function firstAgentFor(kind: WorkKind | null): FirstAgent {
   if (kind === 'pr_review') return 'pr_review';
   return kind === 'pr_fix' ? 'review' : 'start_work';
 }
@@ -374,6 +399,20 @@ export const COWORK_MCP_SERVER = 'cowork';
    Codex tab's launch and resume set it in the `cowork_hooks` entry's own
    environment table, so `cowork-mcp hooks` finds the session too. */
 export const COWORK_SESSION_FOLDER_ENV = 'COWORK_SESSION_FOLDER';
+
+/* Mirrored in cowork-server's cowork/factory/mcp_bridge.py
+   (HOOKS_PERMISSION_TOOL["name"]). The one tool of `cowork-mcp hooks`,
+   which a Codex tab's PermissionRequest hook calls on the `cowork_hooks`
+   entry. The bridge answers any other name as an unknown tool, so the hook
+   fails and no card opens. */
+export const CODEX_PERMISSION_TOOL = 'permission_request';
+
+/* Mirrored in cowork-server's cowork/factory/codex_hook_inputs.py
+   (BeforeTool.tool_name). The tool through which Codex asks the user a
+   question in Plan mode. A Codex tab's PreToolUse hook fires for it alone,
+   and the sidecar opens its question ask with this name as the summary
+   (_open_question in cowork/factory/codex_hook_adapter.py). */
+export const CODEX_QUESTION_TOOL = 'request_user_input';
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. Cowork's MCP tools
    that write outside Cowork, to GitHub or Linear: a hosted session asks
@@ -1812,9 +1851,12 @@ export const SEND_RECORD_ID_PATTERN = /^rec_[0-9a-f]{32}$/;
 export const SEND_RECORD_TEXT_MAX_CHARS = TRAY_TYPED_MAX_CHARS;
 
 /* The box a text send came from: Chat's own box (`chat_view`) or the
-   coordinator's panel (`dock`). Its words go back there when the send
-   leaves the queue unsent. */
-export const SEND_BOXES = ['chat_view', 'dock', 'mail_delivery'] as const;
+   coordinator's panel (`dock`), whose words go back there when the send
+   leaves the queue unsent; or a fixed line desktop main supplies, which no
+   box takes back: a Deliver now or Continue click on held mail
+   (`mail_delivery`), or a Sign off whose agent's own work goes on after it
+   (`sign_off_delivery`). */
+export const SEND_BOXES = ['chat_view', 'dock', 'mail_delivery', 'sign_off_delivery'] as const;
 export type SendBox = (typeof SEND_BOXES)[number];
 /* Where a send record stands. `queued` waits in desktop main's send queue
    and keeps its text. `written` is typed, and keeps only its text's SHA-256
@@ -1856,6 +1898,9 @@ export type SendRecordRefusal = (typeof SEND_RECORD_REFUSALS)[number];
    the record's final state. */
 export interface SendRecordWrite {
   readonly mail_batch_id?: string | null;
+  /* The answered sign-off whose line a `sign_off_delivery` record types:
+     required with a queued write of that box, and refused otherwise. */
+  readonly ask_id?: string | null;
   readonly state: SendRecordState;
   /* The hosted tab's Cowork session id. */
   readonly session_id: string;
@@ -2265,6 +2310,14 @@ export interface DefaultPickRow extends DefaultPickFields {
   harness: DefaultFamily;
 }
 
+/* The `error` of cowork-server's 409 to a work item PATCH that names a kind
+   the work item can no longer take. The server's `patch_work_item`
+   (cowork/factory/work_items.py) refuses for three causes: the work item's
+   kind is fixed and the PATCH names another, the work item is closed and
+   Reopen returns it to In progress, or the work item has started and the kind
+   is PR review. */
+export const WORK_KIND_FIXED = 'work_kind_fixed';
+
 /* Mirrored as WorkKind in cowork-server's cowork/factory/work_item_contracts.py. */
 export const WORK_KINDS = [
   'feature', 'small_fix', 'debug', 'pr_review', 'pr_fix', 'refactor', 'tests',
@@ -2410,7 +2463,9 @@ export interface FactoryStartRequest {
   readonly request_id: string;
   readonly project_id: string;
   readonly text: string;
-  readonly work_kind: WorkKind;
+  /** Null when the user picked no kind: Start work then picks one as it
+   *  hands off. */
+  readonly work_kind: WorkKind | null;
   readonly pick: FactoryStartPick;
   readonly opening?: StartPrefill | null;
   readonly memory_level: MemoryLevel | null;
@@ -2459,7 +2514,8 @@ export interface FactoryFirstStart {
   /** True for the opening approved in the work item's original create transaction. */
   original_opening: boolean;
   launch_failure_reason?: string | null;
-  work_kind: WorkKind;
+  /** Null for a work item started with no kind, whose first agent is Start work. */
+  work_kind: WorkKind | null;
   flow_agent: FirstAgent;
   state: 'open' | 'approved' | 'used';
   pick: FactoryStartPick;

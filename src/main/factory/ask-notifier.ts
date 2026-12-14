@@ -1,6 +1,6 @@
 import { FLOW_AGENTS, WORK_KINDS, isOneOf, proposesFirstAgent } from '../../shared/factory-contract';
 import {
-  countOpenFactoryAsks, countsAsOpenFactoryAsk, isNotificationRecord,
+  countOpenFactoryAsks, countsAsOpenFactoryAsk, isCodexTabQuestion, isNotificationRecord,
   type FactoryNotificationEvent, type FactoryNotificationSnapshot, type FactoryNotificationTarget,
   type NotificationAsk,
 } from '../../shared/factory-notifications';
@@ -179,6 +179,10 @@ export class FactoryAskNotifier {
           body = t('notifications.banner.proposed', { agent: name, next });
         } else if (first) body = next;
         else body = t('notifications.banner.next', { agent, next });
+      } else if (isCodexTabQuestion(ask)) {
+        /* A Codex tab's Plan mode question, whose summary is only its tool's
+           name, reads as its card does. */
+        body = t('notifications.banner.summary', { agent, summary: t('asks.codexTabQuestion') });
       } else if (typeof summary === 'string' && summary.trim()) {
         body = summary.startsWith(agent + ' ') || summary.startsWith(agent + '’') || summary.startsWith(agent + "'")
           ? summary : t('notifications.banner.summary', { agent, summary });

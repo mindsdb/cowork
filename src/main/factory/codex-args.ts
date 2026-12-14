@@ -77,6 +77,8 @@ import { isAbsolute } from 'node:path';
 import {
   CODEX_CONVERSATION_ID_PATTERN,
   CODEX_EFFORT_LEVELS,
+  CODEX_PERMISSION_TOOL,
+  CODEX_QUESTION_TOOL,
   COWORK_MCP_SERVER,
   COWORK_SESSION_FOLDER_ENV,
   COWORK_WRITE_TOOLS,
@@ -125,7 +127,7 @@ type CodexHookEvent = (typeof CODEX_HOOK_EVENTS)[number];
 
 /* PreToolUse's observational hook fires only for the tool that asks the
    user a question. */
-const HOOK_MATCHERS: Partial<Record<CodexHookEvent, string>> = { PreToolUse: 'request_user_input' };
+const HOOK_MATCHERS: Partial<Record<CodexHookEvent, string>> = { PreToolUse: CODEX_QUESTION_TOOL };
 
 /* The session token names: each is blanked in the commands Codex runs. */
 export const CODEX_TOKEN_ENV_NAMES = ['COWORK_SESSION_TOKEN', 'COWORK_HOOK_TOKEN', 'COWORK_TELEMETRY_TOKEN'] as const;
@@ -256,7 +258,7 @@ export function codexHookDefinitions(accountHome: string): string[] {
   }
   const input = '{session_id="${session_id}", tool_name="${tool_name}", tool_input="${tool_input}"}';
   args.push(...config('hooks.PermissionRequest',
-    `[{hooks=[{type="mcp_tool", server="${COWORK_HOOKS_SERVER}", tool="permission_request", input=${input}, statusMessage=${tomlString(CODEX_PERMISSION_STATUS)}}]}]`));
+    `[{hooks=[{type="mcp_tool", server="${COWORK_HOOKS_SERVER}", tool="${CODEX_PERMISSION_TOOL}", input=${input}, statusMessage=${tomlString(CODEX_PERMISSION_STATUS)}}]}]`));
   return args;
 }
 

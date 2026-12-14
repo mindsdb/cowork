@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Check } from 'lucide-react';
-import type { WorkKind } from '../../../../shared/factory-contract';
+import { HOSTED_HARNESSES, isOneOf, type WorkKind } from '../../../../shared/factory-contract';
 import type { FactoryAgentInfo, HostedAgentInfo, ResumeFailure } from '../../../../shared/factory-launch';
 import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
 import { useTranslation } from '../../../lib/i18n';
@@ -292,17 +292,19 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
       : row ? t('groups.' + row.group, { ns: 'factoryAgents' }) : t('agent.running');
   const view = terminalForSelection ? 'terminal' : !hasTerminal && selected === 'terminal' ? 'chat' : selected;
   /* This agent's open hand-offs and the questions on the pages it wrote. A
-     Claude Code agent's page also shows its own questions, such as its
-     Approve or Revise ask, and its terminal prompts. The notification click
-     reads the same rule (agentPageAsks). */
+     hosted agent's page, a Claude Code or Codex tab's, also shows its
+     terminal prompts, such as a Codex tab's permission while the Inbox holds
+     it, and a Claude Code agent's page its own questions, such as its Approve
+     or Revise ask. The notification click reads the same rule (agentPageAsks). */
   const { prompts, cards: pageCards } = item ? agentPageAsks(inbox.asks, {
-    projectId: item.project_id, workItemId: item.id, epoch: load.snapshot?.epoch, sessionId, agent: row, terminalOnly: terminalAlone || chatIsTerminal,
+    projectId: item.project_id, workItemId: item.id, epoch: load.snapshot?.epoch, sessionId, agent: row,
+    showsPrompts: terminalAlone || isOneOf(HOSTED_HARNESSES, harness), terminalOnly: terminalAlone || chatIsTerminal,
   }) : { prompts: [], cards: [] };
   const cards = !engine && hasTerminal && pageCards;
   const notifiedAsk = notification?.kind === 'agent' && notification.sessionId === sessionId
     ? (cards || []).find(ask => ask.state === 'open' && matchesNotificationOpening(ask, notification)) : undefined;
-  /* With no notification, the newest open terminal prompt comes first: its
-     dialog is the one waiting in the Terminal right below. */
+  /* With no notification, the newest open terminal prompt comes first: it is
+     the one the agent's Terminal waits on. */
   const livePrompt = prompts.filter(ask => ask.state === 'open').reduce<FactoryAsk | undefined>((newest, ask) =>
     !newest || (ask.opened_seq ?? 0) > (newest.opened_seq ?? 0) ? ask : newest, undefined);
   /* An Anton agent's open questions and write approvals, whose session is
@@ -310,6 +312,11 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
      source, so the sidecar records them as answered in the agent's tab. */
   const antonCards = row?.harness === 'anton' ? inbox.asks.filter(ask => isAntonAsk(ask) && ask.session_id === sessionId && ask.state === 'open') : [];
   const openTerminal = () => setSelected('terminal');
+  /* The cards sit right above a hosted agent's Terminal while it shows, so
+     they offer no Open Terminal there. Only a Claude Code card also says the
+     Terminal below takes its answer (answerBelow in FactoryAskCard), since a
+     Codex tab's Terminal shows no prompt while the Inbox holds its ask. */
+  const terminalBelow = view === 'terminal' && (terminalAlone || isOneOf(HOSTED_HARNESSES, harness));
   /* The Terminal stays mounted once it showed, so a switch away and back
      draws nothing again. A records delete clears an ended agent's output in
      desktop main, so its Terminal then mounts again over the cleared buffer. */
@@ -350,7 +357,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
       {hosted && view === 'terminal' && hosted.harness !== 'codex_tab' && <HostedAgentLine agent={hosted} branch={item?.branch} />}
       {/* The cards give way to the Terminal's least height (agent-page.css). */}
       {cards && <div className="factory-agent-tab__cards">
-        <FactoryAskCards layout="rows" retainStarts inAgentView asks={cards} revealedAsk={notifiedAsk ?? livePrompt} terminalBelow={view === 'terminal' && (terminalAlone || chatIsTerminal)} agentName={() => title} onAnswer={inbox.answer} onOpenWorkItem={inbox.showItem}
+        <FactoryAskCards layout="rows" retainStarts inAgentView asks={cards} revealedAsk={notifiedAsk ?? livePrompt} terminalBelow={terminalBelow} agentName={() => title} onAnswer={inbox.answer} onOpenWorkItem={inbox.showItem}
           onOutcome={onLaunchOutcome} onOpenTerminal={openTerminal} onOpenPage={onOpenPage} workItemTitle={() => item?.title}
           models={models} modelMeta={modelMeta} announce={focused} />
       </div>}

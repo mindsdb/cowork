@@ -99,6 +99,11 @@ const KINDS: Record<string, Partial<FactoryAsk>> = {
 
 /* The asks a hosted Claude Code agent's page shows above its Terminal. */
 const AGENT_PAGE = new Set(['permission', 'terminal question', 'ask_user question', 'terminal plan review', 'sign-off hand-off']);
+/* A Codex tab agent's page shows the same above its Terminal, except its
+   ask_user questions, which only a page that shows the Terminal alone lists. */
+const CODEX_TAB_PAGE = new Set(['permission', 'terminal question', 'terminal plan review', 'sign-off hand-off']);
+const opensAgent = (harness: Harness, kind: string) =>
+  (harness === 'claude_code' && AGENT_PAGE.has(kind)) || (harness === 'codex_tab' && CODEX_TAB_PAGE.has(kind));
 
 function clicked(harness: Harness, kind: string, fields: Partial<FactoryAsk> = {}): FactoryAsk {
   /* A Codex · MindsHub agent's own broker sends its approvals and its questions. */
@@ -180,10 +185,10 @@ const own = (ownView: boolean) => (ownView ? 'agent a step back' : 'no agent ste
 describe('an agent ask notification', () => {
   it.each(cells)('$harness $kind, agent a step back: $ownView', async ({ harness, kind, ownView }) => {
     const landing = await land(`${harness} · ${kind} · ${own(ownView)}`, { asks: [earlier, clicked(harness, kind)], harness, ownView });
-    /* A hosted Claude Code agent opens on its Terminal when its page shows the
-       ask. Every other ask opens its work item's page. Either page shows the
-       clicked card first. */
-    const onAgent = harness === 'claude_code' && AGENT_PAGE.has(kind);
+    /* A hosted agent, a Claude Code or Codex tab, opens on its Terminal when
+       its page shows the ask. Every other ask opens its work item's page.
+       Either page shows the clicked card first. */
+    const onAgent = opensAgent(harness, kind);
     expect(landing.route).toBe(onAgent ? 'agent:b1' : 'workItem:' + workItemUuid(2));
     /* Welcome, then the agent and the Inbox when the case opens them, then
        the click's own step. */
@@ -224,7 +229,8 @@ describe('an agent ask notification', () => {
 
   it.each(HARNESSES)("opens a %s agent's click on an ask that already closed where the agent works", async harness => {
     const landing = await land(`${harness} · permission already closed · no agent step`, { asks: [earlier], harness });
-    expect(landing.route).toBe(harness === 'claude_code' ? 'agent:b1' : 'workItem:' + workItemUuid(2));
+    const hosted = harness === 'claude_code' || harness === 'codex_tab';
+    expect(landing.route).toBe(hosted ? 'agent:b1' : 'workItem:' + workItemUuid(2));
     expect(landing.cards).toEqual(['earlier']);
   });
 });

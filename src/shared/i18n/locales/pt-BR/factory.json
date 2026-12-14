@@ -1,9 +1,8 @@
 {
   "search": {
     "label": "Pesquisar na Factory",
-    "hint": "Pesquise itens de trabalho, agentes, títulos de páginas da Biblioteca e assuntos de mensagens.",
+    "hint": "Pesquise itens de trabalho, agentes, páginas da Biblioteca e assuntos de mensagens.",
     "noResults": "Nenhum resultado na Factory.",
-    "onlyThisList": "Pesquisar somente nesta lista:",
     "reminded": "Lembrete agendado",
     "onWorkItem": "Em {title}",
     "page": "Página",
@@ -139,6 +138,13 @@
     "description": "Descreva o trabalho ou cole o link de uma issue do Linear ou do GitHub",
     "placeholder": "Corrigir o teste de login instável",
     "kind": "Tipo de trabalho",
+    "noKind": "Iniciar trabalho escolhe",
+    "noKindName": "Tipo: Iniciar trabalho escolhe",
+    "noKindLead": "Sem um tipo escolhido, Iniciar trabalho propõe um ao passar o trabalho adiante, e você pode alterá-lo na página do item de trabalho.",
+    "offReasons": {
+      "project": "Escolha um projeto",
+      "text": "Descreva o trabalho"
+    },
     "model": "Modelo",
     "effort": "Esforço",
     "defaultModel": "Modelo padrão",
@@ -364,7 +370,10 @@
       "toolOn": "Usar {tool} em {values}?"
     },
     "stillAsksInTerminal": "O Claude Code ainda está perguntando no próprio terminal.",
-    "codexOutsideSandbox": "O Codex pode executar o comando fora do próprio sandbox.",
+    "codexOutsideSandbox": "É possível que o Codex execute o comando fora do próprio sandbox.",
+    "codexTabQuestion": "O Codex está fazendo uma pergunta no próprio terminal",
+    "earlierAskFirst": "Responda primeiro à solicitação anterior de {agent}.",
+    "earlierAskFirstUnknown": "Responda primeiro à solicitação anterior do agente.",
     "reconnecting": "Reconectando ao Cowork…",
     "expiry": {
       "model_told": "Quando o tempo se esgota, o agente é informado de que não houve resposta.",
@@ -876,11 +885,6 @@
     }
   },
   "tray": {
-    "button": "Bandeja",
-    "buttonNotes": "Bandeja, {count, plural, one {# nota} other {# notas}}",
-    "buttonSent": "Bandeja, {count, plural, one {# enviado} other {# enviados}}",
-    "title": "Bandeja",
-    "notesTab": "Notas",
     "sentTab": "Enviados",
     "countLine": "{count, plural, one {# nota nesta página} other {# notas nesta página}}",
     "emptyTitle": "Nenhuma nota ainda.",
@@ -903,38 +907,13 @@
       "resolve": "Não foi possível resolver o envio.",
       "takeBack": "Não foi possível devolver as notas à bandeja."
     },
-    "sendTo": "Enviar para",
     "send": "Enviar",
     "sending": "Enviando…",
     "sendAnyway": "Enviar mesmo assim",
     "writerFallback": "o autor",
     "writer": {
-      "idle": "O agente de {item} que escreveu esta página. Ele está ocioso, então suas notas vão para a entrada dele.",
-      "idleNoItem": "O agente que escreveu esta página. Ele está ocioso, então suas notas vão para a entrada dele.",
-      "working": "O agente de {item} que escreveu esta página · trabalhando: lê no próximo passo",
-      "workingNoItem": "O agente que escreveu esta página · trabalhando: lê no próximo passo",
-      "needs_you": "O agente de {item} que escreveu esta página · precisa de você: suas notas aguardam na fila dele até você responder",
-      "needs_youNoItem": "O agente que escreveu esta página · precisa de você: suas notas aguardam na fila dele até você responder",
-      "stopped": "O agente de {item} que escreveu esta página · parado até ser retomado: suas notas aguardam na fila dele",
-      "stoppedNoItem": "O agente que escreveu esta página · parado até ser retomado: suas notas aguardam na fila dele",
-      "no_input_state": "O agente de {item} que escreveu esta página · não pode receber entradas agora: suas notas aguardam na fila dele",
-      "no_input_stateNoItem": "O agente que escreveu esta página · não pode receber entradas agora: suas notas aguardam na fila dele",
-      "tab_gone": "O agente de {item} que escreveu esta página · o terminal dele não existe mais: suas notas ficam na bandeja",
-      "tab_goneNoItem": "O agente que escreveu esta página · o terminal dele não existe mais: suas notas ficam na bandeja",
-      "paused": "O agente de {item} que escreveu esta página · pausado sem a pasta da sua branch: suas notas aguardam na fila dele",
-      "pausedNoItem": "O agente que escreveu esta página · pausado sem a pasta da sua branch: suas notas aguardam na fila dele",
-      "restarted": "O agente de {item} que escreveu esta página · o Cowork reiniciou enquanto ele rodava: suas notas só entram se a aba dele o mostrar ocioso; senão, aguardam na fila dele",
-      "restartedNoItem": "O agente que escreveu esta página · o Cowork reiniciou enquanto ele rodava: suas notas só entram se a aba dele o mostrar ocioso; senão, aguardam na fila dele",
-      "unwatched": "O agente de {item} que escreveu esta página · o Cowork não sabe quando ele recebe entradas: suas notas aguardam na fila dele",
-      "unwatchedNoItem": "O agente que escreveu esta página · o Cowork não sabe quando ele recebe entradas: suas notas aguardam na fila dele",
-      "unknown": "O agente de {item} que escreveu esta página.",
-      "unknownNoItem": "O agente que escreveu esta página.",
-      "none": "sem autor: você escreveu esta página",
-      "laterHarness": "Envios da bandeja para este ambiente chegam em uma versão futura",
-      "resume": "O agente de {item} que escreveu esta página está parado. Ao selecionar Enviar, o agente é retomado e recebe suas notas.",
-      "resumeNoItem": "O agente que escreveu esta página está parado. Ao selecionar Enviar, o agente é retomado e recebe suas notas.",
-      "resumeWithCoordinator": "O agente de {item} que escreveu esta página está parado. Ao selecionar Enviar, o coordenador é retomado primeiro. Em seguida, o autor da página é retomado e recebe suas notas.",
-      "resumeWithCoordinatorNoItem": "O agente que escreveu esta página está parado. Ao selecionar Enviar, o coordenador é retomado primeiro. Em seguida, o autor da página é retomado e recebe suas notas."
+      "none": "Sem autor: você escreveu esta página.",
+      "laterHarness": "Envios da bandeja para este ambiente chegam em uma versão futura"
     },
     "reasons": {
       "needs_you": "Não enviado: {agent} precisa de você. Responda à solicitação dele e depois reenvie as notas.",
@@ -953,7 +932,7 @@
       "writer_paused": "Não enviado: {agent} não recebe entradas até o Cowork confirmar que está com a pasta da sua branch. Na aba dele, clique em Retomar agente se aparecer ou aguarde a reconexão. Depois reenvie as notas.",
       "taken_back_by_user": "Você pegou estas notas de volta de {agent}. Se {agent} já leu a mensagem do Cowork, ele pode recebê-las duas vezes.",
       "stopped_by_hook": "Um hook seu parou {agent} antes da resposta. Ele ainda tem a mensagem do Cowork e pode agir com base nestas notas, que voltaram para a bandeja. Se você reenviá-las, ele pode recebê-las duas vezes.",
-      "open_sends_limit": "Não enviado: {agent} tem envios abertos demais. Na aba Enviados das páginas de onde você os enviou, clique em Resolver ou Devolver à bandeja em alguns e depois reenvie as notas.",
+      "open_sends_limit": "Não enviado: {agent} tem envios abertos demais. Em Enviados, dentro de Comentários e notas das páginas de onde você os enviou, clique em Resolver ou Devolver à bandeja em alguns e depois reenvie as notas.",
       "removed_by_user": "Removido da fila. Suas notas voltaram para a bandeja.",
       "restarted": "O Cowork reiniciou antes de isto ser enviado.",
       "switched_accounts": "O Cowork trocou de conta antes de isto ser enviado."

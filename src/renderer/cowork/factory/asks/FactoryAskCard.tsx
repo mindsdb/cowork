@@ -43,6 +43,10 @@ export interface AskCardProps extends StartCatalog {
   onOpenAgent?: (sessionId: string, projectId: string) => void;
   /** Set by the agent's own views, where the card offers no Open the agent beside its buttons. */
   inAgentView?: boolean;
+  /** On a queued ask, brings the earlier ask that holds it into view, where
+   * the same list shows that ask: the line that says why its answers are off
+   * then links to it. */
+  onShowEarlierAsk?: () => void;
   /** Opens a page question's Library page at its item's line; without it the card offers no Open the finding. */
   onOpenPage?: OpenLibraryTab;
   /** Only the visible view announces when the same ask appears in several views. */
@@ -357,7 +361,7 @@ function optionNaming(id: string, option: AskOption) {
   return { 'aria-labelledby': id, 'aria-describedby': option.description ? id + '-description' : undefined };
 }
 
-export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTerminal, onOpenAgent = openFactoryAgentPage, inAgentView = false, onOpenPage, onStarted, onOutcome, announce = true, recovery, models, modelMeta, terminalBelow = false,
+export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTerminal, onOpenAgent = openFactoryAgentPage, inAgentView = false, onShowEarlierAsk, onOpenPage, onStarted, onOutcome, announce = true, recovery, models, modelMeta, terminalBelow = false,
   layout = 'card', keptError = null, keptNote, onErrorChange }: AskCardProps) {
   const { close } = useWorkItemActions();
   const { t } = useTranslation('factory');
@@ -422,6 +426,12 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
   const rule = engine ? null : ask.grant?.remember ?? null;
   const tabOnly = askTabOnly(ask);
   const canAnswer = answerableNow(ask) && !movedOn && !tabOnly && !elapsed && !busy;
+  /* The sidecar holds an ask behind an older one of its agent that the Inbox
+     can answer (queues_inbox_answers in cowork-server's
+     cowork/factory/ask_broker.py), so the card says why its answers are off,
+     naming the agent whose earlier ask holds it. */
+  const queued = open && ask.queue_blocked && !ask.sent_at && !tabOnly && !movedOn && !elapsed;
+  const earlierAskFirst = agent ? t('asks.earlierAskFirst', { agent }) : t('asks.earlierAskFirstUnknown');
   const kind = t('asks.kinds.' + ask.kind);
   const label = ask.handoff?.kind === 'final' ? t('writers.' + ask.handoff.flow_agent, { ns: 'factoryLibrary' })
     : agent ? t('asks.agentKind', { agent, kind }) : kind;
@@ -433,8 +443,17 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
      Codex run it with that access. The ask carries no reliable flag for this,
      and an ask that a project rule makes Codex raise need not be such a case,
      so the line under the question says "may". It goes with a permission's
-     question that names the command (headings.grant). */
-  const outsideSandbox = ask.harness === 'codex_tab' && ask.grant?.type === 'command' && Boolean(headings.grant);
+     question that names the command (headings.grant), and only while the ask
+     is open: once it closes, Codex runs nothing more for it. Allow once and
+     Deny point at the line, so a screen reader reads it with them. */
+  const outsideSandbox = open && ask.harness === 'codex_tab' && ask.grant?.type === 'command' && Boolean(headings.grant);
+  const sandboxLineId = radioGroupId + '-sandbox';
+  /* The line under the question that says why a queued ask's answers are
+     off, which Allow once and Deny point at before the sandbox line, as a
+     row's note does. */
+  const queuedLineId = radioGroupId + '-queued';
+  /* A row's note beside its buttons, which they point at (rowNote). */
+  const rowNoteId = radioGroupId + '-row-note';
   const antonLines = anton && ask.expiry_effect ? ANTON_LINES[ask.expiry_effect] : undefined;
   const antonWaits = antonLines?.waits;
   /* A coordinator's proposal keeps the coordinator's Start and Not now; a
@@ -543,12 +562,13 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
     actions.secondary = { label: t('asks.notNow'), disabled: !canAnswer,
       onClick: () => void send({ decision: 'not_now', opened_seq: openedSeq }) };
   } else if (open && !tabOnly && !ask.secret && ask.kind === 'permission') {
+    const describedBy = queued ? queuedLineId : outsideSandbox ? sandboxLineId : undefined;
     actions.primary = {
-      label: t(remember ? 'asks.confirmRule' : 'asks.allow'), shortcut: 'Meta+Enter', disabled: !canAnswer,
+      label: t(remember ? 'asks.confirmRule' : 'asks.allow'), shortcut: 'Meta+Enter', disabled: !canAnswer, describedBy,
       onClick: () => void send(remember && rule
         ? { decision: 'allow_rule', rule } : { decision: 'allow_once', rule: null }),
     };
-    actions.secondary = { label: t('asks.deny'), disabled: !canAnswer, onClick: () => void send({ decision: 'deny', rule: null }) };
+    actions.secondary = { label: t('asks.deny'), disabled: !canAnswer, describedBy, onClick: () => void send({ decision: 'deny', rule: null }) };
     if (rule) actions.tertiary = {
       label: t(remember ? 'asks.cancelRule' : 'asks.remember'), disabled: !canAnswer, onClick: () => setRemember(!remember),
     };
@@ -686,8 +706,14 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
   /* Open Terminal sits beside Allow only on a Claude Code permission, whose
      dialog stays up in its Terminal. While the Inbox holds a Codex tab's ask,
      its Terminal shows only a status line, so the card offers Open Terminal
-     once the ask is tab-only. */
-  const showTerminal = !terminalBelow && !engine && !anton && sessionId && open && (tabOnly || (ask.kind === 'permission' && ask.harness === 'claude_code'));
+     once the ask is tab-only. Codex shows its own prompt for a held
+     permission as soon as the hold's time is up or the hooks bridge loses the
+     sidecar, before the snapshot says tab-only, so such a card offers it too
+     once it is elapsed or disconnected. A Codex tab's other asks, such as an
+     ask_user question or a sign-off, wait on no prompt in the Terminal. */
+  const showTerminal = !terminalBelow && !engine && !anton && sessionId && open && (tabOnly
+    || (ask.harness === 'codex_tab' && ask.source === 'hook' && ask.kind === 'permission' && (elapsed || Boolean(ask.disconnected)))
+    || (ask.kind === 'permission' && ask.harness === 'claude_code'));
   /* Claude Code's own dialog stays up in the Terminal, and the first answer
      wins. A Codex tab's Terminal takes no answer while the Inbox holds its ask. */
   const answerBelow = terminalBelow && open && !tabOnly && !movedOn && !elapsed && ask.kind === 'permission' && ask.harness !== 'codex_tab';
@@ -758,7 +784,7 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
   /* What the card holds under its headings. In a row's Details, the
      hand-off or plan text and the next agent's Start take their own places. */
   const restContent = <>
-            {outsideSandbox && <p className="text-xs text-ink-2">{t('asks.codexOutsideSandbox')}</p>}
+            {outsideSandbox && <p id={sandboxLineId} className="text-sm text-ink-2">{t('asks.codexOutsideSandbox')}</p>}
             {/* A cut title shows in full on hover, and assistive tech reads it in full. */}
             {pageQuestion && (cutTitle === pageTitle ? <p className="text-xs text-ink-3">{sourceLine(pageTitle)}</p>
               : <p className="text-xs text-ink-3" title={pageTitle ?? undefined}>
@@ -872,6 +898,11 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
             {open && !ask.sent_at && ask.refused_at && <p role="note" className="factory-ask__refusal">{t(ask.kind === 'plan_review' ? 'asks.planRefused' : 'asks.refused')}</p>}
             {open && ask.terminal_reason === 'still_asks' && <p>{t('asks.stillAsksInTerminal')}</p>}
             {open && ask.disconnected && <p>{t('asks.reconnecting')}</p>}
+            {/* The card links to the earlier ask. A row's Details opens in
+                a popup over the list, so there the row's own note links to it. */}
+            {queued && (onShowEarlierAsk && !row
+              ? <p id={queuedLineId}><button type="button" className="factory-ask__link" onClick={onShowEarlierAsk}>{earlierAskFirst}</button></p>
+              : <p id={queuedLineId}>{earlierAskFirst}</p>)}
             {open && !ask.sent_at && failure && <p role="alert">{t(failureMessages[failure])}</p>}
 </>;
 
@@ -958,20 +989,28 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
        Start's Retry is in Details, and a refusal that stands has only
        Details. */
     const resend = failedAnswer !== null && RESENDABLE_FAILURES.has(failedAnswer);
+    /* A row has no room under its line, so an open row says beside its
+       buttons what the card says under the question: why its answers are
+       off behind an earlier ask, with a link to that ask's row, else that a
+       Codex tab may run the command outside its sandbox. The note gives way
+       before the line does (ask-cards.css) and shows whole on hover, and the
+       buttons point at it. */
+    const rowNote = errorMessage === null && !startOff && status === 'open'
+      ? (queued ? earlierAskFirst : outsideSandbox ? t('asks.codexOutsideSandbox') : null) : null;
     const buttons = errorMessage !== null
       ? (resend ? <Button size="sm" onClick={() => { if (lastAnswer.current) void send(lastAnswer.current); }}>{t('asks.rows.retry')}</Button>
         : !failedAnswer && <Button size="sm" onClick={openDetails}>{t('asks.rows.retry')}</Button>)
       : <>
-        <AskRowActions actions={actions} primary={showPrimary} secondary={showSecondary} />
+        <AskRowActions actions={actions} primary={showPrimary} secondary={showSecondary} describedBy={rowNote ? rowNoteId : undefined} />
         {showTerminal && <Button size="sm" onClick={() => onOpenTerminal(sessionId, ask.project_id)}>{t('asks.openTerminal')}</Button>}
         {showAgent && <Button size="sm" onClick={() => onOpenAgent(sessionId, ask.project_id)}>{t('asks.openAgent')}</Button>}
         {proposalShown && !startOff && <RowStartButton state={startState} content={detailsContent} />}
       </>;
-    /* A row has no room under its line, so an open row that can allow a Codex
-       tab's command says beside its buttons what Details says under the question. */
     const note = errorMessage !== null ? null : startOff ? <StartOffNote />
       : status !== 'open' ? <span className="factory-ask-row__state">{t('asks.states.' + status)}</span>
-      : outsideSandbox ? <span className="factory-ask-row__state">{t('asks.codexOutsideSandbox')}</span> : null;
+      : rowNote ? (queued && onShowEarlierAsk
+        ? <button type="button" id={rowNoteId} className="factory-ask-row__note" title={rowNote} onClick={onShowEarlierAsk}>{rowNote}</button>
+        : <span id={rowNoteId} className="factory-ask-row__note" title={rowNote}>{rowNote}</span>) : null;
     function rowKey(event: KeyboardEvent<HTMLDivElement>) {
       if (!isRowStartKey(event)) return;
       if (proposalShown) { event.preventDefault(); clickKeptStart(detailsContent); }

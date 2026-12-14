@@ -10,9 +10,14 @@
  * what the shell check rests on in Codex 0.175.0: the PreToolUse hook on
  * `^Bash$` runs before each command, its deny stops the command and reaches
  * the model, an untrusted hook never runs, and `hooks/list` reports the trust
- * Codex runs the hooks by (codex-hook-trust.ts). It pins one more override
- * the same way: a dotted MCP tool name asks first through its table's
- * inline-table value (codex-args.ts), over the user's own `approve`.
+ * Codex runs the hooks by (codex-hook-trust.ts). It checks that a launch's
+ * other overrides, such as the session folder in the cowork_hooks entry's
+ * `env` table, leave each hook's hash as the hook definitions alone give it,
+ * so the trust the user gave holds at every launch. It pins one more
+ * override the same way: a dotted MCP tool name asks first through its
+ * table's inline-table value (codex-args.ts), over the user's own `approve`.
+ * Each config.toml turns Codex's plugin sync off, so no run fetches from
+ * GitHub.
  */
 
 import { execFileSync, spawn } from 'node:child_process';
@@ -21,7 +26,10 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { codexHookDefinitions, codexTrustArgs } from './codex-args';
+import { COWORK_SESSION_FOLDER_ENV } from '../../shared/factory-contract';
+import {
+  buildCodexArgs, codexAskFirstArgs, codexHookDefinitions, codexTrustArgs, COWORK_HOOKS_SERVER, tomlString,
+} from './codex-args';
 import { listCodexHooks, readCodexHookTrust } from './codex-hook-trust';
 import { checkCodexShellCommand, plainFormReason } from './codex-shell-check';
 import { installCodexShellHelper, installHookShim } from './hook-shim';
@@ -60,8 +68,9 @@ describe.skipIf(codexPath === null)('the shell check, as Codex runs it', () => {
     installCodexShellHelper(accountHome, process.execPath, helper);
   }, 60_000);
 
-  /* `codex exec` exits while Codex's own plugin sync still clones into
-     CODEX_HOME's .tmp folder, so the removal retries until that git ends. */
+  /* The removal retries in case a process Codex started still writes into
+     CODEX_HOME after `codex exec` exits, as its plugin sync's git did before
+     the config turned it off. */
   afterAll(() => { if (root) rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }); }, 120_000);
 
   /* A repository whose origin is a bare repository beside it, so a push
@@ -93,6 +102,8 @@ describe.skipIf(codexPath === null)('the shell check, as Codex runs it', () => {
         'requires_openai_auth = true',
         `[projects.${JSON.stringify(repo)}]`,
         'trust_level = "trusted"',
+        '[features]',
+        'plugins = false',
         ...config,
         '',
       ].join('\n'));
@@ -148,11 +159,35 @@ describe.skipIf(codexPath === null)('the shell check, as Codex runs it', () => {
 
   it('says not listed, apart from a failed read, while Codex’s hooks are turned off, even with their trust kept', async () => {
     expect(trusted.length).toBeGreaterThan(0);
-    writeFileSync(join(codexHome, 'config.toml'), ['[features]', 'hooks = false', '', ...trusted].join('\n'));
+    writeFileSync(join(codexHome, 'config.toml'), ['[features]', 'hooks = false', 'plugins = false', '', ...trusted].join('\n'));
     expect(await readCodexHookTrust({ codexPath: codexPath!, env: env(), accountHome })).toBe('not_listed');
-    writeFileSync(join(codexHome, 'config.toml'), trusted.join('\n'));
+    writeFileSync(join(codexHome, 'config.toml'), ['[features]', 'plugins = false', '', ...trusted].join('\n'));
     expect(await readCodexHookTrust({ codexPath: codexPath!, env: env(), accountHome })).toBe('trusted');
     expect(await readCodexHookTrust({ codexPath: join(root, 'no-codex'), env: env(), accountHome })).toBe('unread');
+  }, 60_000);
+
+  /* Each of Cowork's hooks in a `hooks/list` result, by its key, with its
+     event and the hash Codex keeps its trust by. */
+  function sessionHooks(listed: unknown): Record<string, { eventName: string; currentHash: string }> {
+    const { data } = listed as { data: { hooks: { key: string; source: string; eventName: string; currentHash: string }[] }[] };
+    return Object.fromEntries(data.flatMap((entry) => entry.hooks).filter((hook) => hook.source === 'sessionFlags')
+      .map((hook) => [hook.key, { eventName: hook.eventName, currentHash: hook.currentHash }]));
+  }
+
+  it('gives each hook the same hash under a launch’s whole set of overrides as under the hook definitions alone', async () => {
+    const sessionFolder = join(accountHome, 'factory', 'sessions', 'stand-in');
+    const launch = buildCodexArgs({
+      accountHome, sessionFolder, askServers: [], apps: [], telemetry: { choice: 'user_exporter' },
+      extraDirs: [], extraFolders: [], askFirst: codexAskFirstArgs(null), model: null, effort: null, startLine: 'go',
+    });
+    if (!launch.ok) throw new Error(`The launch refused its ${launch.refused}`);
+    /* `codex app-server` takes the launch's `-c` overrides, and none of its flags. */
+    const overrides = launch.args.flatMap((arg, i) => (launch.args[i - 1] === '-c' ? ['-c', arg] : []));
+    expect(overrides).toContain(`mcp_servers.${COWORK_HOOKS_SERVER}.env.${COWORK_SESSION_FOLDER_ENV}=${tomlString(sessionFolder)}`);
+    const request = { codexPath: codexPath!, env: env(), accountHome };
+    const alone = sessionHooks(await listCodexHooks(request));
+    expect(Object.values(alone).map((hook) => hook.eventName)).toContain('permissionRequest');
+    expect(sessionHooks(await listCodexHooks(request, undefined, overrides))).toEqual(alone);
   }, 60_000);
 
   /* A stdio MCP server with one tool, `a.b`, that writes `marker` when it
