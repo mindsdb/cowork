@@ -93,7 +93,9 @@
     "rename": "Cambiar nombre",
     "moveUp": "Mover hacia arriba",
     "moveDown": "Mover hacia abajo",
-    "delete": "Eliminar pestaña"
+    "delete": "Eliminar pestaña",
+    "moveLeft": "Mover a la izquierda",
+    "moveRight": "Mover a la derecha"
   },
   "block": {
     "kind": {
@@ -312,5 +314,60 @@
     "justNow": "justo ahora",
     "minutesAgo": "{count, plural, other {hace # min}}",
     "hoursAgo": "{count, plural, other {hace # h}}"
+  },
+  "appearance": {
+    "button": "Apariencia",
+    "bar": "Apariencia del documento",
+    "themes": "Tema",
+    "settings": "Apariencia",
+    "builtin": {
+      "default": "Predeterminado",
+      "light": "Claro",
+      "dark": "Oscuro"
+    },
+    "sample": "Ag",
+    "font": {
+      "label": "Fuente",
+      "inter": "Inter",
+      "sans": "Sans",
+      "mono": "Mono"
+    },
+    "textColor": "Color del texto",
+    "background": "Fondo",
+    "auto": "Auto",
+    "lowContrast": "Contraste bajo: el texto puede ser difícil de leer.",
+    "width": {
+      "label": "Ancho de página",
+      "narrow": "Estrecho",
+      "normal": "Normal",
+      "wide": "Ancho",
+      "full": "Completo"
+    },
+    "tabs": {
+      "label": "Pestañas",
+      "left": "Izquierda",
+      "right": "Derecha",
+      "top": "Arriba"
+    },
+    "name": "Nombre del tema",
+    "namePlaceholder": "Tema personalizado",
+    "nameReserved": "Un tema integrado ya tiene este nombre.",
+    "nameTaken": "Ya tienes un tema con este nombre.",
+    "save": "Guardar tema",
+    "delete": "Eliminar",
+    "deleteTitle": "¿Eliminar el tema «{name}»?",
+    "deleteLead": "Los documentos que lo usan conservan su aspecto.",
+    "cancel": "Cancelar",
+    "deleteConfirm": "Eliminar tema",
+    "saveFailed": "No se pudo guardar el tema.",
+    "deleteFailed": "No se pudo eliminar el tema.",
+    "errors": {
+      "name_taken": "Ya tienes un tema con este nombre.",
+      "name_reserved": "Un tema integrado ya tiene este nombre.",
+      "limit_reached": "Puedes guardar hasta {limit} temas. Elimina uno para guardar otro.",
+      "no_person": "Inicia sesión para guardar temas.",
+      "not_found": "Este tema ya no existe.",
+      "invalid_theme": "Este tema tiene un valor que no se puede guardar."
+    }
   }
 }

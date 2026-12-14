@@ -93,7 +93,9 @@
     "rename": "Rename",
     "moveUp": "Move up",
     "moveDown": "Move down",
-    "delete": "Delete tab"
+    "delete": "Delete tab",
+    "moveLeft": "Move left",
+    "moveRight": "Move right"
   },
   "block": {
     "kind": {
@@ -312,5 +314,60 @@
     "justNow": "just now",
     "minutesAgo": "{count, plural, other {# min ago}}",
     "hoursAgo": "{count, plural, other {# hr ago}}"
+  },
+  "appearance": {
+    "button": "Appearance",
+    "bar": "Doc appearance",
+    "themes": "Theme",
+    "settings": "Appearance",
+    "builtin": {
+      "default": "Default",
+      "light": "Light",
+      "dark": "Dark"
+    },
+    "sample": "Ag",
+    "font": {
+      "label": "Font",
+      "inter": "Inter",
+      "sans": "Sans",
+      "mono": "Mono"
+    },
+    "textColor": "Text color",
+    "background": "Background",
+    "auto": "Auto",
+    "lowContrast": "Low contrast: the text may be hard to read.",
+    "width": {
+      "label": "Page width",
+      "narrow": "Narrow",
+      "normal": "Normal",
+      "wide": "Wide",
+      "full": "Full"
+    },
+    "tabs": {
+      "label": "Tabs",
+      "left": "Left",
+      "right": "Right",
+      "top": "Top"
+    },
+    "name": "Theme name",
+    "namePlaceholder": "Custom theme",
+    "nameReserved": "A built-in theme already has this name.",
+    "nameTaken": "You already have a theme with this name.",
+    "save": "Save theme",
+    "delete": "Delete",
+    "deleteTitle": "Delete the theme “{name}”?",
+    "deleteLead": "Docs that use it keep their look.",
+    "cancel": "Cancel",
+    "deleteConfirm": "Delete theme",
+    "saveFailed": "Could not save the theme.",
+    "deleteFailed": "Could not delete the theme.",
+    "errors": {
+      "name_taken": "You already have a theme with this name.",
+      "name_reserved": "A built-in theme already has this name.",
+      "limit_reached": "You can save up to {limit} themes. Delete one to save another.",
+      "no_person": "Sign in to save themes.",
+      "not_found": "This theme no longer exists.",
+      "invalid_theme": "This theme has a value that can’t be saved."
+    }
   }
 }
