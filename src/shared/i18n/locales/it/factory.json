@@ -761,6 +761,7 @@
   },
   "workspace": {
     "splitRight": "Dividi a destra",
+    "inboxOptions": "Opzioni di Posta in arrivo",
     "closeSplit": "Chiudi la vista divisa",
     "resizePanes": "Ridimensiona i riquadri",
     "resizeTerminal": "Ridimensiona il terminale",

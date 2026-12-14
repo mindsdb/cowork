@@ -826,6 +826,7 @@
   },
   "workspace": {
     "splitRight": "오른쪽으로 분할",
+    "inboxOptions": "받은 편지함 옵션",
     "closeSplit": "분할 보기 닫기",
     "resizePanes": "창 크기 조절",
     "resizeTerminal": "터미널 크기 조절",

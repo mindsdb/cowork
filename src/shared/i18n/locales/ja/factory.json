@@ -826,6 +826,7 @@
   },
   "workspace": {
     "splitRight": "右に分割",
+    "inboxOptions": "受信トレイのオプション",
     "closeSplit": "分割表示を閉じる",
     "resizePanes": "ペインのサイズを変更",
     "resizeTerminal": "ターミナルのサイズを変更",

@@ -761,6 +761,7 @@
   },
   "workspace": {
     "splitRight": "Dividir à direita",
+    "inboxOptions": "Opções da Caixa de entrada",
     "closeSplit": "Fechar a visualização dividida",
     "resizePanes": "Redimensionar painéis",
     "resizeTerminal": "Redimensionar terminal",

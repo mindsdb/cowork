@@ -213,6 +213,26 @@ body[data-theme="dark"] .factory-workspace__bar[data-active="true"] {
   text-overflow: ellipsis;
 }
 
+/* The Inbox's breadcrumb: the side bar's Inbox glyph before its name, 6px
+   from it, and its "···" menu button 2px after it. */
+.factory-workspace__crumb-icon {
+  flex: none;
+  margin-right: 2px;
+  color: var(--ink-3);
+}
+.factory-workspace__crumb-more {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  margin-left: 2px;
+  color: var(--ink-3);
+}
+.factory-workspace__crumb-more[data-open="true"] {
+  background: var(--surface-3);
+  color: var(--ink);
+}
+
 /* A view that holds a page edit with unsaved text draws a dot after its name. */
 .factory-workspace__edit-mark {
   flex-shrink: 0;
