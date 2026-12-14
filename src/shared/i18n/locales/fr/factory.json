@@ -788,8 +788,6 @@
     "back": "Précédent",
     "forward": "Suivant",
     "search": "Rechercher",
-    "searchPrefix": "Recherche :",
-    "searchLast": "Rechercher, dernière recherche : {query}",
     "searchTitle": "Rechercher ({shortcut})",
     "backTo": "Revenir à",
     "history": "Historique",

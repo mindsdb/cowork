@@ -173,24 +173,20 @@ test('an Anton row shows no effort or access chip', async ({ page }) => {
   await expect(anton.locator('.factory-chip')).toHaveText('Anton · Sonnet 5.5');
 });
 
-test('the bar puts Back on the 22px edge, then the 220 by 28 search field, 10px before the breadcrumb', async ({ page }) => {
-  await open(page, '?view=bar&width=590&query=sync');
+test('the bar puts Back on the 22px edge, then Forward, and the breadcrumb 12px after Forward, with no search field', async ({ page }) => {
+  await open(page, '?view=bar&width=590');
   const bar = page.locator('.factory-workspace__bar');
   await shot(page, 'bar-590', bar);
   const back = page.getByRole('button', { name: 'Back' });
   const forward = page.getByRole('button', { name: 'Forward' });
-  const field = page.getByRole('button', { name: 'Search, last search: sync' });
   expect(Math.abs(await inkLeft(back.locator('svg')) - (await box(bar)).x - EDGE)).toBeLessThanOrEqual(0.5);
-  expect(await box(field)).toMatchObject({ width: 220, height: 28 });
-  expect((await box(field)).x).toBeGreaterThan((await box(forward)).x + (await box(forward)).width);
-  await expect(field).toContainText('Search: sync');
-  await expect(field).toContainText(/⌘K|Ctrl\+K/);
-  /* The breadcrumb starts with the work item's icon, 10px after the field,
+  await expect(bar.getByRole('button', { name: /^Search/ })).toHaveCount(0);
+  /* The breadcrumb starts with the work item's icon, 12px after Forward,
      and the work item's link follows the icon 6px on. */
   const crumb = page.getByRole('navigation', { name: 'Where you are' });
   const icon = await box(crumb.locator('svg.factory-workspace__crumb-icon').first());
   const link = crumb.getByRole('button', { name: /Fix the flaky login test/ });
-  expect(icon.x - ((await box(field)).x + (await box(field)).width)).toBeCloseTo(10, 0);
+  expect(icon.x - ((await box(forward)).x + (await box(forward)).width)).toBeCloseTo(12, 0);
   expect((await box(link)).x - (icon.x + icon.width)).toBeCloseTo(6, 0);
 });
 
@@ -211,9 +207,9 @@ test('the Inbox’s breadcrumb draws its 14px glyph, its name and a 26px "Inbox 
   expect(await box(more)).toMatchObject({ width: 26, height: 26 });
   expect(await box(more.locator('svg'))).toMatchObject({ width: 16, height: 16 });
   expect(await style(more, 'color')).toBe('rgb(138, 151, 174)');
-  /* v4's spacing: 12px from the search field to the glyph, 6px to the name, 4px to the button. */
-  const field = page.getByRole('button', { name: 'Search', exact: true });
-  expect((await box(glyph)).x - ((await box(field)).x + (await box(field)).width)).toBeCloseTo(12, 0);
+  /* 12px from Forward to the glyph, then v4's 6px to the name and 4px to the button. */
+  const forward = page.getByRole('button', { name: 'Forward' });
+  expect((await box(glyph)).x - ((await box(forward)).x + (await box(forward)).width)).toBeCloseTo(12, 0);
   expect((await box(name)).x - ((await box(glyph)).x + 14)).toBeCloseTo(6, 0);
   expect((await box(more)).x - ((await box(name)).x + (await box(name)).width)).toBeCloseTo(4, 0);
   await more.click();
@@ -230,48 +226,22 @@ test('a wide bar shows the work item’s name whole', async ({ page }) => {
   await open(page, '?view=bar&width=590');
   const link = page.getByRole('navigation', { name: 'Where you are' }).getByRole('button', { name: /Fix the flaky login test/ });
   expect(await link.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
-  await expect(page.getByRole('button', { name: 'Search', exact: true })).toContainText('Search');
 });
 
-test('a narrower bar shrinks the field to 120px with the breadcrumb, and drops ⌘K under 160px', async ({ page }) => {
-  await open(page, '?view=bar&width=400&query=sync');
-  const field = page.getByRole('button', { name: 'Search, last search: sync' });
-  expect((await box(field)).width).toBeGreaterThanOrEqual(120);
-  expect((await box(field)).width).toBeLessThan(160);
-  await expect(field).toContainText('Search: sync');
-  await expect(field.locator('kbd')).toBeHidden();
-  await open(page, '?view=bar&width=300');
-  expect((await box(page.getByRole('button', { name: 'Search', exact: true }))).width).toBe(120);
-});
-
-test('in a pane under 300px the field is a 28px magnifier, and its tip names the search and its keys', async ({ page }) => {
-  await open(page, '?view=bar&width=299&query=sync');
-  const button = page.getByRole('button', { name: 'Search, last search: sync' });
-  expect(await box(button)).toMatchObject({ width: 28, height: 28 });
-  await expect(button.locator('.factory-search-field__text')).toBeHidden();
-  await expect(button.locator('kbd')).toBeHidden();
-  await button.hover();
-  await expect(page.getByText(/^Search \((⌘K|Ctrl\+K)\)$/)).toBeVisible();
-});
-
-test('the bar that holds the mode switch swaps in the magnifier under 451px, so its end stays in view', async ({ page }) => {
-  const field = page.getByRole('button', { name: 'Search', exact: true });
+test('the bar that holds the mode switch keeps its end in view down to a 300px pane', async ({ page }) => {
   const bar = page.locator('.factory-workspace__bar');
   const end = page.locator('.factory-workspace__bar-end');
-  await open(page, '?view=bar&width=451&switch=1');
-  expect((await box(field)).width).toBe(120);
-  expect((await box(end)).x + (await box(end)).width).toBeLessThanOrEqual((await box(bar)).x + (await box(bar)).width - 8);
-  await open(page, '?view=bar&width=450&switch=1');
-  expect((await box(field)).width).toBe(28);
-  /* A bar with no switch keeps the field at that width. */
-  await open(page, '?view=bar&width=450');
-  expect((await box(field)).width).toBeGreaterThan(120);
+  for (const width of [451, 300]) {
+    await open(page, `?view=bar&width=${width}&switch=1`);
+    expect((await box(end)).x + (await box(end)).width).toBeLessThanOrEqual((await box(bar)).x + (await box(bar)).width - 8);
+  }
 });
 
-test('each pane of a split bar has its own search field', async ({ page }) => {
-  await open(page, '?view=bar&width=1180&split=1&query=sync');
+test('no pane of a split bar draws a search field', async ({ page }) => {
+  await open(page, '?view=bar&width=1180&split=1');
   await shot(page, 'bar-split', page.getByTestId('pane'));
-  await expect(page.getByRole('button', { name: 'Search, last search: sync' })).toHaveCount(2);
+  await expect(page.getByRole('navigation', { name: 'Where you are' })).toHaveCount(2);
+  await expect(page.getByTestId('pane').getByRole('button', { name: /^Search/ })).toHaveCount(0);
 });
 
 /* The side bar's rows: in a 300px side bar, every row is two lines, whatever its

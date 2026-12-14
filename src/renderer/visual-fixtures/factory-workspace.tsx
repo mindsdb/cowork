@@ -296,9 +296,10 @@ function Fixture() {
         factoryDot={hasCount(counts.openAsks)}
         factoryFooterNotice={inbox.load.stale ? t('workspace.reconnecting') : null}
         factoryBody={<FactorySideBar {...sideBar} />}
-        factoryRail={<FactoryRail {...sideBar} />}
+        factoryRail={<FactoryRail {...sideBar} onOpenSearch={() => {}} />}
         collapsed={collapsed}
         onToggleCollapsed={() => {}}
+        onOpenSearch={() => {}}
       />
       <main style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
         {workspace === 'factory' && (
