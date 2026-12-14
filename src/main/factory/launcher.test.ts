@@ -364,6 +364,7 @@ function harness(options: HarnessOptions = {}): Harness {
     },
     killProcessGroup: vi.fn(),
     signalWriter: vi.fn(() => true),
+    writerGroupStopped: vi.fn(async () => true),
     quitting: () => state.quitting,
     emit: (event) => { events.push(event); },
     startTimeoutMs: 20,
@@ -4600,6 +4601,70 @@ describe('ownership of a writing agent’s folder', () => {
   function signals(h: Harness, signal: 'SIGSTOP' | 'SIGCONT') {
     return vi.mocked(h.deps.signalWriter).mock.calls.filter(([, sent]) => sent === signal);
   }
+
+  it('releases only the stopped launch of a closed item, leaving its live Terminal frozen after cleanup', async () => {
+    const { h, launcher, sidecar, old } = await heldByBuild();
+    const grant = { session_id: old, launch_seq: 41, work_item_id: project, stopped_since: new Date().toISOString(), harness: 'claude_code' as const };
+    const release = vi.fn(async () => {
+      expect(h.deps.signalWriter).toHaveBeenLastCalledWith(4242, 'SIGSTOP');
+      sidecar.holder = null;
+      return true;
+    });
+    for (const wrong of [{ ...grant, session_id: 'missing' }, { ...grant, launch_seq: 42 },
+      { ...grant, harness: 'codex_tab' as const }, { ...grant, work_item_id: 'other' }]) {
+      await launcher.releaseStoppedWriter(wrong, release);
+    }
+    expect(release).not.toHaveBeenCalled();
+    expect(h.deps.signalWriter).not.toHaveBeenCalled();
+    await launcher.releaseStoppedWriter(grant, release);
+    expect(release).toHaveBeenCalledOnce();
+    expect(signals(h, 'SIGCONT')).toEqual([]);
+    launcher.write(old, 'still blocked', 41);
+    expect(h.hosts[0].written).toEqual([]);
+    expect(h.client.endSession).not.toHaveBeenCalled();
+  });
+
+  it('keeps the writer on failed freeze and thaws it after a refused cleanup that left the folder with it', async () => {
+    const { h, launcher, old } = await heldByBuild();
+    const holder = { session_id: old, launch_seq: 41, work_item_id: project, stopped_since: new Date().toISOString(), harness: 'claude_code' as const };
+    const release = vi.fn(async () => true); // A stale grant, for example after Reopen.
+    vi.mocked(h.deps.signalWriter).mockReturnValueOnce(false);
+    expect(await launcher.releaseStoppedWriter(holder, release)).toBe(process.platform === 'win32');
+    expect(release).not.toHaveBeenCalled();
+    expect(await launcher.releaseStoppedWriter(holder, release)).toBe(true);
+    expect(signals(h, 'SIGCONT')).toEqual([[4242, 'SIGCONT']]);
+    launcher.write(old, 'retry', 41);
+    await vi.waitFor(() => expect(h.hosts[0].written).toEqual(['retry']));
+  });
+
+  it('thaws the authorized group without submitting the release when the stop cannot be observed', async () => {
+    const { h, launcher, old } = await heldByBuild();
+    vi.mocked(h.deps.writerGroupStopped).mockResolvedValue(false);
+    const release = vi.fn(async () => true);
+    const grant = { session_id: old, launch_seq: 41, work_item_id: project,
+      stopped_since: new Date().toISOString(), harness: 'claude_code' as const };
+    expect(await launcher.releaseStoppedWriter(grant, release)).toBe(false);
+    expect(h.deps.writerGroupStopped).toHaveBeenCalledExactlyOnceWith(4242);
+    expect(release).not.toHaveBeenCalled();
+    expect(vi.mocked(h.deps.signalWriter).mock.calls).toEqual([[4242, 'SIGSTOP'], [4242, 'SIGCONT']]);
+    vi.mocked(h.deps.writerGroupStopped).mockResolvedValueOnce(true);
+    expect(await launcher.releaseStoppedWriter(grant, release)).toBe(true);
+    expect(release).toHaveBeenCalledOnce();
+  });
+
+  it('leaves a resumed writer alone if Enter followed the granted stop, even after the agent-list poll window', async () => {
+    let now = Date.now();
+    const { h, launcher, old } = await heldByBuild({ overrides: { now: () => now } });
+    const grant = { session_id: old, launch_seq: 41, work_item_id: project, stopped_since: new Date(now).toISOString(), harness: 'claude_code' as const };
+    now += 50;
+    launcher.write(old, 'resume work\r', 41);
+    await vi.waitFor(() => expect(h.hosts[0].written).toEqual(['resume work\r']));
+    now += 30_000;
+    const release = vi.fn(async () => true);
+    expect(await launcher.releaseStoppedWriter(grant, release)).toBe(true);
+    expect(h.deps.signalWriter).not.toHaveBeenCalled();
+    expect(release).not.toHaveBeenCalled();
+  });
 
   it('freezes the old process group before takeover, discards pending input, and resumes only after reacquisition', async () => {
     const { h, launcher, sidecar, old, review } = await heldByBuild();

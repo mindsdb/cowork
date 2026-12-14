@@ -6,7 +6,8 @@ import { WorkItemActionsProvider, type WorkItemActions } from '../keys/workItemA
 import { patchWorkItem } from '../workItems';
 import { InboxSidebarSection } from './InboxSidebarSection';
 import { WorkItemsList } from './WorkItemsList';
-import { ask, fourGroups, workItemUuid } from './inboxFixtures';
+import { dayLabel } from './inboxLabels';
+import { ask, fourGroups, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxSnapshot } from './inboxModel';
 import type { FactoryInbox } from './useFactoryInbox';
 
@@ -67,6 +68,24 @@ describe('Factory work item list shortcuts', () => {
     press('J', { shiftKey: true });
     press('x');
     expect(drop).toHaveBeenLastCalledWith([workItemUuid(2), workItemUuid(1)]);
+  });
+
+  it('disables the whole mixed selection for toolbar and keyboard actions', () => {
+    const data = fourGroups();
+    data.work_items[3].item_type = 'todo';
+    const close = vi.fn(), drop = vi.fn();
+    render(list(inbox(data), { close, drop }));
+    fireEvent.click(row('B runs'));
+    press('a', { metaKey: true });
+    const bar = within(screen.getByRole('group', { name: '4 selected' }));
+    expect(bar.getByRole('button', { name: /^Close/ })).toBeDisabled();
+    expect(bar.getByRole('button', { name: /^Drop/ })).toBeDisabled();
+    expect(bar.getByRole('button', { name: /^Close/ })).toHaveAttribute('title', 'Close is unavailable for D to-do.');
+    expect(screen.getByText('Close and Drop are unavailable for D to-do.')).toHaveAttribute('role', 'status');
+    press('e');
+    press('x');
+    expect(close).not.toHaveBeenCalled();
+    expect(drop).not.toHaveBeenCalled();
   });
 
   it('restores focus by ID after React remounts a sidebar row in another group', () => {
@@ -461,4 +480,17 @@ describe('the work items list notice', () => {
     expect(screen.getByRole('tabpanel')).not.toContainElement(notice);
     expect(screen.getByRole('tabpanel')).toContainElement(screen.getByText('Below the rows'));
   });
+});
+
+it('lets the Done row’s Reopen button handle Enter without opening the page', async () => {
+  const finished = '2026-11-22T12:00:00Z';
+  const model = inbox(snapshot({ work_items: [workItem(12, { state: 'done', closed_reason: 'done', finished_at: finished })] }));
+  model.view = { kind: 'list', tab: 'done' };
+  const reopen = vi.fn();
+  render(list(model, { reopen }));
+  expect(screen.getByText(dayLabel(finished, Date.now(), 'en'))).toBeVisible();
+  screen.getByRole('button', { name: 'Reopen' }).focus();
+  await userEvent.keyboard('{Enter}');
+  expect(reopen).toHaveBeenCalledExactlyOnceWith(workItemUuid(12));
+  expect(model.showItem).not.toHaveBeenCalled();
 });

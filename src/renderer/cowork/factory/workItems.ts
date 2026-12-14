@@ -61,6 +61,9 @@ export interface WorkItem {
   snoozed_until: string | null;
   created_at: string;
   updated_at: string;
+  outcome?: 'open' | 'accepted' | 'abandoned' | 'merged' | 'combined';
+  finished_at?: string | null;
+  pending_close?: 'merge' | 'cleanup' | null;
   closed_reason: 'done' | 'dropped' | null;
 }
 

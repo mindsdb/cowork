@@ -538,8 +538,8 @@ function sessionPath(template: string, sessionId: string): string {
   return template.replace('{session_id}', encodeURIComponent(sessionId));
 }
 
-// A recovery file saved before launch sequences were recorded omits the header.
-function launchHeaders(seq: number | undefined): Record<string, string> {
+// A caller without a recorded launch sequence omits the header.
+export function launchHeaders(seq: number | undefined): Record<string, string> {
   return seq === undefined ? {} : { [LAUNCH_SEQ_HEADER]: String(seq) };
 }
 

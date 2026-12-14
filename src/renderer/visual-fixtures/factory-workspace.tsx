@@ -1,6 +1,10 @@
 import './factory-workspace-bridge';
-import { StrictMode, useEffect, useState } from 'react';
+import { StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { WorkItemLifecycleHost } from '../cowork/factory/inbox/WorkItemLifecycleHost';
+import { FactoryWorkItemActions, useWorkItemActions } from '../cowork/factory/keys/workItemActions';
+import { CLOSE_BOARDS, closeResponse, doneSamples, dropSample } from './factory-close';
+import { SYNC_JOB_ID } from './factory-sample-ids';
 import { FACTORY_START_PREFILL_PATH, type StartPrefill } from '../../shared/factory-contract';
 
 import '../cowork/styles/globals.css';
@@ -92,15 +96,21 @@ const picks = new Map([
   ['small_fix', { model: 'claude-sonnet-5-5', effort: 'medium' }],
   ['docs', { model: 'claude-sonnet-5-5', effort: 'low' }],
 ]);
+const lifecycleBoard = board && CLOSE_BOARDS.includes(board);
 const populated = board && board !== 'Main' && board !== 'Terminal';
 const askCase = params.get('ask');
 const navigation = board !== null && SIDE_BAR_BOARDS.includes(board);
 // The Linear boards draw in the Normal style.
 if (linear) document.body.dataset.skin = 'normal';
-const plain = agentsCase ? agentsSnapshot(agentsCase) : navigation ? boardSample(board) : board === 'C-Details' ? detailsSample
+const plain = agentsCase ? agentsSnapshot(agentsCase) : navigation || lifecycleBoard ? boardSample(board) : board === 'C-Details' ? detailsSample
   : linear ? linearSample
   : populated ? workspaceSample : params.has('items') ? fourGroups() : snapshot();
 // ?folder lists the auth project's coordinator, whom the notice names.
+if (lifecycleBoard) {
+  plain.work_items.push(...doneSamples);
+  plain.sessions = plain.sessions.map((row, index) => ({ ...row, launch_seq: index + 1 }));
+}
+if (board === 'R10-All') plain.work_items.push(dropSample);
 const groups = folderNotice ? { ...plain, sessions: [...plain.sessions, agent('coord-1', null, {
   name: 'coord-auth', flow_agent: 'coordinator', project_id: 'p-auth', group: 'idle', state: 'idle',
 })] } : plain;
@@ -112,7 +122,7 @@ const state = askCase === 'tab' || askCase === 'still'
   : groups;
 const answer = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
 let firstMailRead: number | null = null;
-window.fetch = (input: RequestInfo | URL) => {
+window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(input instanceof Request ? input.url : input, window.location.href);
   const path = url.pathname;
   const history = /^\/api\/v1\/factory\/sessions\/([^/]+)\/messages$/.exec(path);
@@ -127,6 +137,10 @@ window.fetch = (input: RequestInfo | URL) => {
     const unchanged = url.searchParams.get('revision') === 'fixture';
     return answer({ messages: unchanged ? [] : messages, unchanged, revision: 'fixture', next_cursor: null,
       loop_sender: loop ? { name: loop.from_name } : null });
+  }
+  if (lifecycleBoard) {
+    const response = closeResponse(path, init, state, params.has('dirty'));
+    if (response) return Promise.resolve(response);
   }
   if (path.endsWith('/factory/library/pages')) return answer({ pages });
   if (path.endsWith('/factory/library/preferences')) return answer(defaultPreferences);
@@ -185,6 +199,20 @@ if (board === 'C-Details') {
   });
   unfold.observe(document.body, { childList: true, subtree: true });
   markShot('article dl', 'details');
+}
+
+/* The Close board opens the real dialog on the sync job; the All board opens
+   after dropping a clean work item, with its real toast and Undo callback. */
+function OpenLifecycleBoard({ ready }: { ready: boolean }) {
+  const actions = useWorkItemActions();
+  const shown = useRef(false);
+  useEffect(() => {
+    if (!ready || shown.current || !actions.close || !actions.drop) return;
+    shown.current = true;
+    if (board === 'R10-Close') actions.close([SYNC_JOB_ID]);
+    if (board === 'R10-All') actions.drop([dropSample.id]);
+  }, [ready, actions]);
+  return null;
 }
 
 /* WI-Linear-a-Activity draws the page on its Activity view: the fixture picks
@@ -271,6 +299,10 @@ function Fixture() {
             modeSwitch={modeSwitch} startBox={startBox} onStartWork={sideBar.onStartWork} keysActive />
         )}
       </main>
+      {lifecycleBoard && <>
+        <WorkItemLifecycleHost storeKey={JSON.stringify([board, inbox.load.snapshot?.epoch])} inbox={inbox} showPending />
+        <OpenLifecycleBoard ready={Boolean(inbox.load.snapshot)} />
+      </>}
       {quitAsk && <QuitConfirmHost />}
     </div>
   );
@@ -284,7 +316,7 @@ createRoot(document.getElementById('root')!).render(
           skillScopeKey="fixture" onOpenConnectors={() => {}} onOpenSkills={() => {}}>
           <Fixture />
         </FactoryProjectSettingsProvider>
-      ) : <Fixture />}
+      ) : lifecycleBoard ? <FactoryWorkItemActions><Fixture /></FactoryWorkItemActions> : <Fixture />}
     </ToastProvider>
   </StrictMode>,
 );

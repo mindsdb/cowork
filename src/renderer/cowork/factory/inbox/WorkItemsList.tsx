@@ -16,7 +16,7 @@ import {
   CalendarX, CircleAlert, Folder, GitPullRequest, ListChecks, ScrollText, Shapes, SignalHigh, X,
 } from 'lucide-react';
 import { Tabs as BaseTabs } from '@base-ui/react/tabs';
-import { WorkItemBulkBar } from '../keys/workItemActions';
+import { useWorkItemActions, WorkItemBulkBar } from '../keys/workItemActions';
 import { WorkItemSelectAll, useWorkItemListKeys, type WorkItemListKeys } from './useWorkItemListKeys';
 import { formatList, useTranslation } from '../../../lib/i18n';
 import { CollectionState } from '../../components/collection';
@@ -32,7 +32,7 @@ import {
 } from '../parts';
 import { CalendarGlyph } from '../parts/glyphs';
 import { WORK_ITEMS_TABS, type EntryStanding, type InboxEntry, type InboxWorkItem, type WorkItemsTab } from './inboxModel';
-import { calendarDate, dayLabel, dueDayLabel, duration, priorityLabel, type Translate } from './inboxLabels';
+import { calendarDate, dayLabel, dueDayLabel, duration, priorityLabel, retainedLabel, type Translate } from './inboxLabels';
 import { staleLine, type StaleKeys } from './InboxLoadState';
 import { StaleBar } from '../StaleBar';
 import { ProgressLine, showsProgress } from './ProgressLine';
@@ -72,8 +72,8 @@ const DUE_ICONS: Readonly<Record<DueWindow, typeof CalendarGlyph>> = {
 };
 
 /* What a row's time column says: how long it has waited or run, the day it
-   went idle, was added or closed. A closed work item's day is its record's
-   last change, which cowork-server stamps on every change, its close too. */
+   went idle, was added or closed. Older work items use the last
+   update when the snapshot has no recorded finish time. */
 function RowTime({ entry, now }: { entry: InboxEntry; now: number }) {
   const { t, i18n } = useTranslation('factoryInbox');
   const day = (at: string) => dayLabel(at, now, i18n.language);
@@ -82,7 +82,7 @@ function RowTime({ entry, now }: { entry: InboxEntry; now: number }) {
     case 'in_progress': return <PartTime kind="running" value={duration(t, entry.since, now)} />;
     case 'idle': return <PartTime kind="idle" value={day(entry.since)} />;
     case 'todos': return <span className="factory-time">{t('row.added', { day: day(entry.since) })}</span>;
-    case 'done': return <PartTime kind="done" value={day(entry.item.updated_at)} />;
+    case 'done': return <PartTime kind="done" value={day(entry.item.finished_at ?? entry.item.updated_at)} />;
     case 'dropped': return <PartTime kind="dropped" value={day(entry.item.updated_at)} />;
     case 'combined': return <PartTime kind="combined" value={day(entry.item.updated_at)} />;
   }
@@ -98,11 +98,14 @@ function PrChip({ prs }: { prs: InboxWorkItem['prs'] }) {
   </Chip>;
 }
 
-function Row({ entry, now, onOpen, keys, selecting }: {
-  entry: InboxEntry; now: number; onOpen: () => void; keys: WorkItemListKeys; selecting: boolean;
+function Row({ entry, now, onOpen, keys, selecting, showReopen }: {
+  entry: InboxEntry; now: number; onOpen: () => void; keys: WorkItemListKeys; selecting: boolean; showReopen: boolean;
 }) {
   const { t, i18n } = useTranslation('factoryInbox');
   const { item } = entry;
+  const { reopen } = useWorkItemActions();
+  const canReopen = showReopen && item.item_type === 'work_item' && reopen;
+  const retained = retainedLabel(t, entry);
   const selected = keys.isSelected(item.id);
   /* A dropped or combined work item stopped short of its flow, so its row draws no step chip. */
   const step = entry.standing === 'todos' ? <Chip>{t('state.todo')}</Chip>
@@ -117,9 +120,12 @@ function Row({ entry, now, onOpen, keys, selecting }: {
     </>}
     state={GROUP_DOTS[entry.standing]}
     name={<button type="button" className="factory-work-title" title={item.title} onClick={onOpen}>{item.title}</button>}
-    context={entry.ruleCount > 0 && <button type="button" className="factory-work-rules" onClick={onOpen}>
-      {t('rules.count', { count: entry.ruleCount })}
-    </button>}
+    context={<>
+      {retained}
+      {entry.ruleCount > 0 && <button type="button" className="factory-work-rules" onClick={onOpen}>
+        {t('rules.count', { count: entry.ruleCount })}
+      </button>}
+    </>}
     chips={[
       item.work_kind && <WorkKindChip kind={item.work_kind} />,
       step,
@@ -127,12 +133,14 @@ function Row({ entry, now, onOpen, keys, selecting }: {
       item.prs.length > 0 && <PrChip prs={item.prs} />,
     ]}
     due={item.due ? <PartTime kind={item.due === calendarDate(now) ? 'dueToday' : 'due'} value={dueDayLabel(t, item.due, now, i18n.language)} /> : null}
-    time={<RowTime entry={entry} now={now} />}
+    time={<span className="inline-flex items-center gap-2"><RowTime entry={entry} now={now} />
+      {canReopen && <Button size="sm" onClick={() => reopen(item.id)}>{t('lifecycle.reopen')}</Button>}
+    </span>}
   />;
 }
 
-function WorkItemGroups({ list, onOpen, now, stale }: {
-  list: ReturnType<typeof workItemsList>; onOpen: (id: string) => void; now: number; stale: boolean;
+function WorkItemGroups({ list, onOpen, now, stale, showReopen }: {
+  list: ReturnType<typeof workItemsList>; onOpen: (id: string) => void; now: number; stale: boolean; showReopen: boolean;
 }) {
   const { t } = useTranslation('factoryInbox');
   const folds = useGroupFolds<EntryStanding>();
@@ -145,7 +153,7 @@ function WorkItemGroups({ list, onOpen, now, stale }: {
   // The rows' keys bubble to this wrapper, which only catches them.
   return <div role="presentation" data-work-item-list=""
     onFocusCapture={keys.onFocusCapture} onBlurCapture={keys.onBlurCapture} onMouseDownCapture={keys.rememberAnchor} onKeyDown={keys.onKeyDown}
-    className="flex min-w-0 flex-col">
+    className={`flex min-w-0 flex-col${selecting ? ' flex-1' : ''}`}>
     {selecting && <div className="factory-work-select"><WorkItemSelectAll keys={keys} /></div>}
     {/* W-Conn dims the rows under the stale bar to 60%. The list takes focus only from code;
         Tab goes to each row's own controls, and J or K works from any of them. */}
@@ -158,13 +166,13 @@ function WorkItemGroups({ list, onOpen, now, stale }: {
           <GroupBar state={GROUP_DOTS[group.key]} name={name} shown={group.rows.length} total={group.total}
             folded={folded} onToggle={() => folds.toggle(group.key)} controls={region} />
           <div id={region} role="list" hidden={folded}>
-            {!folded && group.rows.map(entry => <Row key={entry.item.id} entry={entry} keys={keys} selecting={selecting} now={now}
+            {!folded && group.rows.map(entry => <Row key={entry.item.id} entry={entry} keys={keys} selecting={selecting} now={now} showReopen={showReopen}
               onOpen={() => onOpen(entry.item.id)} />)}
           </div>
         </section>;
       })}
     </div>
-    <WorkItemBulkBar ids={keys.selectedIds} onClear={keys.clearSelection} titleOf={keys.titleOf} />
+    <WorkItemBulkBar blockedTitles={keys.blockedTitles} ids={keys.selectedIds} onClear={keys.clearSelection} titleOf={keys.titleOf} />
   </div>;
 }
 
@@ -259,7 +267,7 @@ export function WorkItemsList({ inbox, notice, projectName = () => undefined, ch
             onClear={chips.length > 0 ? clear : undefined} clearLabel={t('filters.clear')}
             noMatchTitle={chips.length > 0 ? t('filters.noMatch') : t('load.noneInTab', { tab: t(TAB_KEYS[tab]) })}
             empty={{ icon: Ico.list(20), title: t('load.empty'), description: t('load.emptyDescription') }}>
-            <WorkItemGroups key={tab + ':' + load.snapshot?.epoch} list={list} onOpen={inbox.showItem} now={now} stale={load.stale} />
+            <WorkItemGroups showReopen={tab === 'done'} key={tab + ':' + load.snapshot?.epoch} list={list} onOpen={inbox.showItem} now={now} stale={load.stale} />
             {list.hidden > 0 && <p className="factory-work-hidden">
               {t('filters.hidden', { count: list.hidden })}
               <button type="button" className="factory-work-hidden__clear" onClick={clear}>
