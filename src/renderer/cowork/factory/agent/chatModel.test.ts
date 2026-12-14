@@ -73,6 +73,33 @@ describe("a hosted agent's Chat", () => {
     expect(items.map(item => item.seq)).toEqual([1, 2, 3, 4, 5, 6]);
   });
 
+  it("puts a turn's reply before the next turn's prompt that Claude Code submitted just before the turn's Stop", () => {
+    const { items } = chatModel([
+      started(1, { prompt: 'Count to three', turn_index: 7 }),
+      started(2, { prompt: 'Now say done', turn_index: 8 }),
+      started(3, { opened_by: 'wrap_up', prompt: 'Write your note', turn_index: 9 }),
+      ended(4, { turn_index: 7, reply: 'One. Two. Three.' }),
+      ended(5, { turn_index: 8, reply: 'done' }),
+      tool(6, { input: { command: 'ls' } }),
+      ended(7, { turn_index: 9, reply: 'Noted.' }),
+    ], 'claude_code');
+    expect(shape(items)).toEqual([
+      ['prompt', 'Count to three'], ['reply', 'One. Two. Three.'], ['prompt', 'Now say done'], ['reply', 'done'],
+      ['line', 'wrap_up', null], ['step', 'Bash', 'ls'], ['reply', 'Noted.'],
+    ]);
+    /* Each reply keeps the outline turn of the prompt it answers. */
+    expect(items.map(item => item.turn)).toEqual([1, 1, 2, 2, 2, 2, 2]);
+  });
+
+  it("puts a Codex tab's reply-less Stop before a later turn's prompt that came first", () => {
+    const { items } = chatModel([
+      started(1, { prompt: 'Fix it', turn_index: 3 }),
+      started(2, { prompt: 'And test it', turn_index: 4 }),
+      ended(3, { turn_index: 3 }),
+    ], 'codex_tab');
+    expect(shape(items)).toEqual([['prompt', 'Fix it'], ['terminal_reply'], ['prompt', 'And test it']]);
+  });
+
   it('shows a prompt for the user and the start line only, with a prompt, and lists only those in the outline', () => {
     const { items, outline } = chatModel([
       started(1, { opened_by: 'start_line', prompt: '\n  Build work item 13.\nThen stop.' }),

@@ -20,6 +20,11 @@
  *   says replies show in its terminal, unless its turn already showed an
  *   end. An end with the same turn_index and reply as one the conversation
  *   already shows, as a Codex turn's second Stop, adds nothing.
+ * - Claude Code submits a prompt typed while a turn runs, which opens the
+ *   next turn, just before that turn's Stop. So an end goes before the
+ *   prompts and Cowork lines of later turns that came in ahead of it, as
+ *   the Terminal shows them; this is the one place the list leaves seq
+ *   order.
  * - A compacted event is a compaction mark, and a conversation.started a
  *   divider.
  */
@@ -284,12 +289,22 @@ export function chatModel(events: readonly SessionEvent[], harness: HostedHarnes
   let endedTurns = new Set<number>();
   let replies = new Set<string>();
   let turn: number | null = null;
+  /* The turn_index each prompt and Cowork line opened, by seq. */
+  const opened = new Map<number, number>();
+  /* An end of turn `index`, placed before the trailing prompts and lines of
+     later turns, with the outline turn of the item it follows. */
+  const pushEnd = (item: Extract<ChatItem, { kind: 'reply' | 'terminal_reply' }>, index: number) => {
+    let at = items.length;
+    while (at > 0 && (opened.get(items[at - 1].seq) ?? index) > index) at -= 1;
+    items.splice(at, 0, at === items.length ? item : { ...item, turn: at > 0 ? items[at - 1].turn : null });
+  };
   for (const event of events) {
     const base = { seq: event.seq, at: event.at, turn };
     switch (event.kind) {
       case 'turn.started': {
         const { opened_by: opener, prompt, spans, command } = event.data;
         if (command === 'compact') break;
+        opened.set(event.seq, event.data.turn_index);
         const promptNotes: ChatNote[] = cut(event, 'prompt') ? ['prompt_cut'] : [];
         if (opener === 'wrap_up') {
           items.push({ ...base, kind: 'cowork_line', line: 'wrap_up', text: null, notes: [] });
@@ -326,10 +341,10 @@ export function chatModel(events: readonly SessionEvent[], harness: HostedHarnes
           if (replies.has(key)) break;
           replies.add(key);
           endedTurns.add(index);
-          items.push({ ...base, kind: 'reply', text: reply, notes: cut(event, 'reply') ? ['reply_cut'] : [] });
+          pushEnd({ ...base, kind: 'reply', text: reply, notes: cut(event, 'reply') ? ['reply_cut'] : [] }, index);
         } else if (harness === 'codex_tab' && reason === 'stop' && !endedTurns.has(index)) {
           endedTurns.add(index);
-          items.push({ ...base, kind: 'terminal_reply', notes: [] });
+          pushEnd({ ...base, kind: 'terminal_reply', notes: [] }, index);
         }
         break;
       }
