@@ -34,7 +34,7 @@ export { useIgnoredEnvLines } from './EnvNotice';
 export { useFactoryInbox } from './useFactoryInbox';
 
 export { WorkItemOpenerProvider } from './workItemOpener';
-export { InboxSnapshotProvider } from './inboxSnapshot';
+export { InboxEntriesProvider, InboxSnapshotProvider } from './inboxSnapshot';
 
 export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, models, modelMeta, onOpenMemories, onOpenPage, onOpenAgent, navigationActive, visible, connected }: StartCatalog & {
   inbox: FactoryInbox;

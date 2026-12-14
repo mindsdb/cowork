@@ -437,8 +437,8 @@ interface LibraryPageProps {
   /* The home project's list owns its notice. A page reached across projects
      reads its own project's notice from the detail response. */
   watcherStopped?: WatcherStopped | null;
-  /* Moves the shown page to the Trash. Without it, the page offers no Move
-     to Trash or Remove from the Library. */
+  /* Archives the shown page. Without it, the page offers no Archive or
+     Remove from the Library. */
   onMoveToTrash?: (page: PageSummary) => void;
   trashDisabled?: boolean;
   /* Reads the Library list again after a Restore file the sidecar answered.
@@ -566,11 +566,11 @@ export function LibraryPage({
   });
   const [trayButton, setTrayButton] = useState<HTMLButtonElement | null>(null);
   const raced = saved?.concurrent_with ?? null;
-  /* Moves the page to the Trash, once `saved` ends when it is given. In
-     Edit, that is the draft's save: the sidecar refuses a save of a page in
-     the Trash, as it would the save the editor sends as the move closes the
-     page. The move goes ahead whatever the save left, and a draft a failed
-     save kept stays in the window. */
+  /* Archives the page, once `saved` ends when it is given. In Edit, that is
+     the draft's save: the sidecar refuses a save of an archived page, as it
+     would the save the editor sends as the archive closes the page. The
+     archive goes ahead whatever the save left, and a draft a failed save
+     kept stays in the window. */
   const moveToTrash = onMoveToTrash && isDeletable(summary.kind) ? (saved?: Promise<unknown>) => {
     if (saved) void saved.then(() => onMoveToTrash(summary));
     else onMoveToTrash(summary);

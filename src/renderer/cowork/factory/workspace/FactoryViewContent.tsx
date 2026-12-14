@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import type { ComponentProps } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
-import { FactoryInboxMain, InboxSnapshotProvider, WorkItemOpenerProvider } from '../inbox/FactoryInbox';
+import { FactoryInboxMain, InboxEntriesProvider, InboxSnapshotProvider, WorkItemOpenerProvider } from '../inbox/FactoryInbox';
 import type { FactoryInbox, InboxView } from '../inbox/useFactoryInbox';
 import { FactoryAgentsView } from '../agents/FactoryAgentsView';
 import { FactoryAgentTab } from '../agent/FactoryAgentTab';
@@ -104,13 +104,14 @@ export function FactoryViewContent({ route, context, inbox, keysActive, storeKey
       return route.id && <FactoryAgentTab sessionId={route.id} navigation={route} section={route.section} notification={route.notification} active={visible && keysActive} focused={context.active && keysActive}
         inbox={{ ...inbox, showItem: onItem }} receipt={receipt} models={models} modelMeta={modelMeta}
         onStarted={startProps.onStarted} onOutcome={report} onBack={back} onOpenPage={onPage} />;
-    // A Library page's tray reads its writer's state from the Inbox snapshot.
+    // A Library page's tray reads its writer's state from the Inbox snapshot,
+    // and the list's group bars each work item's standing from its entries.
     case 'library':
-      return <WorkItemOpenerProvider value={onItem}><InboxSnapshotProvider value={load.snapshot}>
+      return <WorkItemOpenerProvider value={onItem}><InboxSnapshotProvider value={load.snapshot}><InboxEntriesProvider value={inbox.latest}>
         <FactoryLibraryWindow key={JSON.stringify([route.projectId, route.workItemId])} initialProjectId={route.projectId ?? null}
           initialWorkItemId={route.workItemId} requests={requests} loadProjects={loadProjects}
           serverOnline={serverOnline} onOpenPage={onPage} onRemoved={context.removePage} onOpenSearch={context.openSearch} />
-      </InboxSnapshotProvider></WorkItemOpenerProvider>;
+      </InboxEntriesProvider></InboxSnapshotProvider></WorkItemOpenerProvider>;
     case 'page':
       return route.id && <WorkItemOpenerProvider value={onItem}><InboxSnapshotProvider value={load.snapshot}>
         <FactoryLibraryTab pageId={route.id} navigation={route} readVisit={context.pageOpen} line={route.line} heading={route.heading}

@@ -83,6 +83,7 @@
     "deleteBody": "Cowork rimuove la pagina, ogni versione e il suo file. Non puoi annullare l’operazione.",
     "deleteKeepsFile": "Cowork rimuove la pagina e ogni versione. Il tuo file resta nella cartella. Non puoi annullare l’operazione.",
     "deleteFailed": "Impossibile eliminare «{title}».",
+    "deleteFileFailed": "Impossibile eliminare «{title}» perché Cowork non è riuscito a rimuovere il file. La pagina resta in Archiviate.",
     "emptyTitle": "Nessuna pagina archiviata.",
     "emptyDescription": "Una pagina che archivi resta qui finché non la elimini."
   },

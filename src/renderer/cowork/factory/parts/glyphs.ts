@@ -115,8 +115,8 @@ export const CalendarGlyph = createLucideIcon('factory-calendar', [
   ['path', { d: 'M16 2v4M8 2v4M3 10h18', key: 'rings' }],
 ]);
 
-/* The Library: a closed book with its spine curved at the bottom left, as the
-   side bar's Library row and every Library row draw it. */
+/* The Library: a closed book with its spine curved at the bottom left, as
+   every Library row draws it. The side bar's Library row draws lucide's Book. */
 export const BookGlyph = createLucideIcon('factory-book', [
   ['path', { d: 'M4 19.5A2.5 2.5 0 0 1 6.5 17H20', key: 'spine' }],
   ['path', { d: 'M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z', key: 'cover' }],

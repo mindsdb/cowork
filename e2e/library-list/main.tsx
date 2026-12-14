@@ -3,12 +3,16 @@
    pages are the Library list boards' sample pages. `?archived=1` opens the
    Archived pill; `?theme=dark` draws the dark theme. `?stale=1` loses Cowork once the
    rows show, so the list goes stale; `?failed=1` fails every list read, and `?pageFailed=1` every page read.
+   `?lang=de` draws the list in another language. Every work item bar is
+   linked, as in the window, where the Inbox opens a work item from it.
    body[data-ready] is set once the rows show, or the load error does. */
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { FactoryLibrary } from '../../src/renderer/cowork/factory/library/FactoryLibrary';
 import { defaultPreferences, type PageKind, type PageSummary } from '../../src/renderer/cowork/factory/library/pages';
 import { ToastProvider } from '../../src/renderer/cowork/components/ui/Toast';
+import { WorkItemOpenerProvider } from '../../src/renderer/cowork/factory/inbox/workItemOpener';
+import { changeLocale } from '../../src/renderer/lib/i18n';
 import '../../src/renderer/cowork/styles/tailwind.css';
 import '../../src/renderer/cowork/styles/globals.css';
 
@@ -44,6 +48,12 @@ const PAGES: PageSummary[] = [
   page('Context', 'context', null, { read_at: TODAY, updated_at: MONDAY }),
   page('RFC 6265: HTTP State Management Mechanism', 'source', null),
   page('Old plan for the sync retry', 'plan', SYNC, { trashed_at: MONDAY }),
+  /* The reminders view's two pages: the longer "Until …" of a two-digit hour
+     after noon, and a shorter one. */
+  page('Check the export fix on a big project', 'findings', EXPORT,
+    { read_at: TODAY, remind_later: { until: new Date(2030, 8, 30, 12, 0).toISOString() } }),
+  page('Ask about the session store again', 'answer', null,
+    { read_at: TODAY, remind_later: { until: new Date(2030, 4, 1, 9, 0).toISOString() } }),
 ];
 
 /* The stream opens and stays quiet, as a live sidecar's does between writes. */
@@ -98,9 +108,16 @@ function Harness() {
   const [online, setOnline] = React.useState(true);
   const loseCowork = React.useCallback(() => { if (params.get('stale') === '1') setOnline(false); }, []);
   return <ToastProvider>
-    <div className="h-screen overflow-auto bg-bg p-6"><FactoryLibrary projects={[PROJECT]} serverOnline={online} /></div>
+    <WorkItemOpenerProvider value={openWorkItem}>
+      <div className="h-screen overflow-auto bg-bg p-6"><FactoryLibrary projects={[PROJECT]} serverOnline={online} /></div>
+    </WorkItemOpenerProvider>
     <Ready onRows={loseCowork} />
   </ToastProvider>;
 }
+/* The fixture has no Inbox to open a work item in. */
+function openWorkItem() {}
 
-createRoot(document.getElementById('root')!).render(<Harness />);
+const lang = params.get('lang');
+void (lang ? changeLocale(lang as Parameters<typeof changeLocale>[0]) : Promise.resolve()).then(() => {
+  createRoot(document.getElementById('root')!).render(<Harness />);
+});

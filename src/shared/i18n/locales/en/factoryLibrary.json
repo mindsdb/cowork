@@ -83,6 +83,7 @@
     "deleteBody": "Cowork removes the page, every version and its file. You can’t undo this.",
     "deleteKeepsFile": "Cowork removes the page and every version. Your file stays in the folder. You can’t undo this.",
     "deleteFailed": "Couldn’t delete “{title}”.",
+    "deleteFileFailed": "Couldn’t delete “{title}”, because Cowork couldn’t remove its file. The page stays in Archived.",
     "emptyTitle": "No archived pages.",
     "emptyDescription": "A page you archive stays here until you delete it."
   },

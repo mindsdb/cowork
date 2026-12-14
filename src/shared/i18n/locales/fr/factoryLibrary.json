@@ -83,6 +83,7 @@
     "deleteBody": "Cowork supprime la page, toutes ses versions et son fichier. Cette action est irréversible.",
     "deleteKeepsFile": "Cowork supprime la page et toutes ses versions. Votre fichier reste dans le dossier. Cette action est irréversible.",
     "deleteFailed": "Impossible de supprimer « {title} ».",
+    "deleteFileFailed": "Impossible de supprimer « {title} », car Cowork n’a pas pu retirer son fichier. La page reste dans Archivées.",
     "emptyTitle": "Aucune page archivée.",
     "emptyDescription": "Une page que vous archivez reste ici jusqu’à ce que vous la supprimiez."
   },

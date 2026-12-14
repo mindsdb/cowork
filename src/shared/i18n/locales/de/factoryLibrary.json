@@ -83,6 +83,7 @@
     "deleteBody": "Cowork entfernt die Seite, jede Version und ihre Datei. Das lässt sich nicht rückgängig machen.",
     "deleteKeepsFile": "Cowork entfernt die Seite und jede Version. Ihre Datei bleibt im Ordner. Das lässt sich nicht rückgängig machen.",
     "deleteFailed": "„{title}“ konnte nicht gelöscht werden.",
+    "deleteFileFailed": "„{title}“ konnte nicht gelöscht werden, weil Cowork die Datei nicht entfernen konnte. Die Seite bleibt unter Archiviert.",
     "emptyTitle": "Keine archivierten Seiten.",
     "emptyDescription": "Eine Seite, die Sie archivieren, bleibt hier, bis Sie sie löschen."
   },

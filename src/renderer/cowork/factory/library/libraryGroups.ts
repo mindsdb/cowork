@@ -57,7 +57,7 @@ export function groupLibraryPages(
     const key = page.work_item_id ? 'item:' + page.work_item_id : 'project';
     const group = byKey.get(key);
     if (group) group.pages.push(page);
-    else byKey.set(key, { workItemId: page.work_item_id, pages: [page] });
+    else byKey.set(key, { workItemId: page.work_item_id || null, pages: [page] });
   }
   const comparePages = (a: PageSummary, b: PageSummary) =>
     Number(order.unread(b)) - Number(order.unread(a)) || order.rank(b) - order.rank(a);

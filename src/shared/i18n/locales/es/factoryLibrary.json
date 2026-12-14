@@ -83,6 +83,7 @@
     "deleteBody": "Cowork elimina la página, todas sus versiones y su archivo. No se puede deshacer.",
     "deleteKeepsFile": "Cowork elimina la página y todas sus versiones. Tu archivo se queda en la carpeta. No se puede deshacer.",
     "deleteFailed": "No se ha podido eliminar «{title}».",
+    "deleteFileFailed": "No se ha podido eliminar «{title}» porque Cowork no ha podido quitar su archivo. La página sigue en Archivadas.",
     "emptyTitle": "No hay páginas archivadas.",
     "emptyDescription": "Una página que archives se queda aquí hasta que la elimines."
   },

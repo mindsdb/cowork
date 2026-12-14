@@ -176901,6 +176901,40 @@
       "text": "bebae0a42bd2"
     }
   },
+  "factoryLibrary:archived.deleteFileFailed": {
+    "de": {
+      "from": "9b093e96c1c7",
+      "text": "05272d5b787f"
+    },
+    "es": {
+      "from": "9b093e96c1c7",
+      "text": "7d9bf1d325fd"
+    },
+    "fr": {
+      "from": "9b093e96c1c7",
+      "text": "710c51c40363"
+    },
+    "it": {
+      "from": "9b093e96c1c7",
+      "text": "27e6e6453fe2"
+    },
+    "ja": {
+      "from": "9b093e96c1c7",
+      "text": "a546616201a2"
+    },
+    "ko": {
+      "from": "9b093e96c1c7",
+      "text": "5e983e7cde5a"
+    },
+    "pt-BR": {
+      "from": "9b093e96c1c7",
+      "text": "2a758ca84a9f"
+    },
+    "zh-CN": {
+      "from": "9b093e96c1c7",
+      "text": "8ffd8f5256ab"
+    }
+  },
   "factoryLibrary:archived.deleteKeepsFile": {
     "de": {
       "from": "f9a87a69f583",

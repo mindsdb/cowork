@@ -83,6 +83,7 @@
     "deleteBody": "Cowork가 페이지, 모든 버전과 파일을 삭제합니다. 이 작업은 되돌릴 수 없습니다.",
     "deleteKeepsFile": "Cowork가 페이지와 모든 버전을 삭제합니다. 파일은 폴더에 그대로 남습니다. 이 작업은 되돌릴 수 없습니다.",
     "deleteFailed": "‘{title}’을(를) 삭제할 수 없습니다.",
+    "deleteFileFailed": "Cowork가 파일을 제거할 수 없어 ‘{title}’을(를) 삭제할 수 없습니다. 페이지는 보관됨에 남아 있습니다.",
     "emptyTitle": "보관된 페이지가 없습니다.",
     "emptyDescription": "보관한 페이지는 삭제할 때까지 여기에 남아 있습니다."
   },

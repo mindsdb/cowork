@@ -16,10 +16,10 @@ import {
 
 type Connection = 'connecting' | 'live' | 'disconnected' | 'unavailable';
 
-/* Where a page sits: on its kind's tab, or in the Trash. */
+/* Where a page sits: in its kind's pill, or in Archived. */
 export type Placement = 'listed' | 'trashed';
 
-/* A move to or from the Trash that the list shows before the sidecar's list
+/* An archive or a restore that the list shows before the sidecar's list
    does. `after` is null while the request runs. Once it ends, the move holds
    until a list read that started after it lands: the read numbered `after`
    or later. */
@@ -232,12 +232,12 @@ export function useLibraryPages(projectId: string | null, online: boolean, linke
     pages: placed.listed,
     watcherStopped: listing?.watcher_stopped ?? null,
     /* The listed pages as the last list read gave them, without the moves
-       still held. It changes only when a list read lands, so a search keyed
-       on it reads again only then, never for a move the window shows first. */
+       still held. It changes only when a list read lands, never for a move
+       the window shows first. */
     listing: read,
     trash: placed.trash,
     waiting: placed.waiting,
-    /* The pages whose move to or from the Trash is still running. */
+    /* The pages whose archive or restore is still running. */
     moving: placed.moving,
     move,
     written,

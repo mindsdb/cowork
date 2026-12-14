@@ -83,6 +83,7 @@
     "deleteBody": "Cowork 会删除该页面、所有版本及其文件。此操作无法撤销。",
     "deleteKeepsFile": "Cowork 会删除该页面及所有版本。你的文件会保留在文件夹中。此操作无法撤销。",
     "deleteFailed": "无法删除“{title}”。",
+    "deleteFileFailed": "无法删除“{title}”，因为 Cowork 无法移除它的文件。该页面仍保留在“已归档”中。",
     "emptyTitle": "没有已归档的页面。",
     "emptyDescription": "你归档的页面会一直保留在这里，直到你将其删除。"
   },

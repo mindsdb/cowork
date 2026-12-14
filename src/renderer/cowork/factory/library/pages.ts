@@ -320,27 +320,6 @@ async function readPageList(projectId: string, params: URLSearchParams, signal: 
   return { pages: pages.filter(page => page.project_id === projectId && pageGroup(page.kind)), watcher_stopped };
 }
 
-/* The project's listed pages. The sidecar leaves every archived page out of
-   this answer. */
-export async function listPages(
-  projectId: string, signal: AbortSignal, query = '', picks?: LibraryPreferences, includeReminded = false,
-): Promise<PageSummary[]> {
-  const params = new URLSearchParams({ project_id: projectId });
-  if (query) params.set('q', query);
-  if (includeReminded) params.set('include_reminded', 'true');
-  if (query && picks) {
-    if (picks.unread_only) params.set('unread_only', 'true');
-    if (picks.work_item_id) params.set('work_item_id', picks.work_item_id);
-    /* A work-item list also includes its private description. Limit the Library
-     * search to the visible kinds even when the user has selected the All tab. */
-    if (picks.kind_tab !== 'all' || picks.work_item_id) {
-      const kinds = picks.kind_tab === 'all' ? Object.values(libraryKinds).flat() : libraryKinds[picks.kind_tab];
-      for (const kind of kinds) params.append('kind', kind);
-    }
-  }
-  return (await readPageList(projectId, params, signal)).pages;
-}
-
 /* One work item's listed pages, its description among them, as a work
    item's page nests them under their writers. */
 export async function listWorkItemPages(projectId: string, workItemId: string, signal: AbortSignal): Promise<PageSummary[]> {
@@ -497,9 +476,12 @@ export async function restoreFromTrash(pageId: string, signal?: AbortSignal): Pr
 }
 
 /* Deletes an archived page for good: the page, every version and its file.
-   The sidecar answers 204 once it is gone, 409 `not_archived` for a page
-   that is still listed, and 404 for a page it doesn't hold. Each refusal
-   throws LibraryHttpError. */
+   The sidecar answers 204 once it is gone and 404 for a page it doesn't hold.
+   It answers 409 `not_archived` for a page that is listed, and 409
+   `page_file_unwritable` when it can't remove the page's file, which keeps
+   the page archived with every version. A desktop launch answers 403 to a
+   request without the window's proof. Each refusal throws LibraryHttpError,
+   whose code names a 409's reason. */
 export async function deleteArchivedPage(pageId: string, signal?: AbortSignal): Promise<void> {
   const response = await send('POST', pagePath(pageId) + '/delete', undefined, signal);
   if (!response.ok) throw await refusal(response);

@@ -83,6 +83,7 @@
     "deleteBody": "O Cowork remove a página, todas as versões e o arquivo dela. Não é possível desfazer.",
     "deleteKeepsFile": "O Cowork remove a página e todas as versões. Seu arquivo fica na pasta. Não é possível desfazer.",
     "deleteFailed": "Não foi possível excluir “{title}”.",
+    "deleteFileFailed": "Não foi possível excluir “{title}”, porque o Cowork não conseguiu remover o arquivo. A página continua em Arquivadas.",
     "emptyTitle": "Nenhuma página arquivada.",
     "emptyDescription": "Uma página que você arquiva fica aqui até você excluí-la."
   },

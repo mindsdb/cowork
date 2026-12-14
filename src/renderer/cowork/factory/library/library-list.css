@@ -133,6 +133,13 @@
   color: var(--ink-3);
   font-size: 12px;
 }
+/* The reminders view's time column holds a whole date and time on one line,
+   such as "Until Sep 30, 2026, 12:00 PM" or "Bis 30.09.2026, 12:00". Every
+   row in the view takes the same width, so the chips still line up. */
+.factory-library-row--reminder .factory-row__time {
+  width: 190px;
+  white-space: nowrap;
+}
 /* The list's top and bottom lines: the first group bar draws a line under
    the pills row, and the list's last row a line under itself, in the line
    between rows. */

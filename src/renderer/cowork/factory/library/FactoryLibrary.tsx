@@ -6,6 +6,7 @@ import { CollectionState } from '../../components/collection';
 import { ItemActivator } from '../../components/collection/itemParts';
 import Ico from '../../components/Icons';
 import OverflowMenu from '../../components/OverflowMenu';
+import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
 import { Checkbox } from '../../components/ui/Checkbox';
 import { Icon } from '../../components/ui/Icon';
@@ -14,13 +15,12 @@ import Modal, { ModalBody, ModalFooter, ModalHeader } from '../../components/ui/
 import Select from '../../components/ui/Select';
 import { useToastManager } from '../../components/ui/Toast';
 import { cn } from '../../lib/cn';
-import { buildEntries } from '../inbox/inboxModel';
-import { useInboxSnapshot } from '../inbox/inboxSnapshot';
+import { useInboxEntries } from '../inbox/inboxSnapshot';
 import { useWorkItemOpener } from '../inbox/workItemOpener';
 import { acceptsFactoryShortcut } from '../keys/factoryKeys';
 import {
   DenseRow, FilterBar, FilterMenu, GroupBar, LibraryKindChip, PillsRow, ViewPill, standingDot, useFilterMenu, useGroupFolds,
-  type DotState, type FilterSet,
+  type FilterSet, type GroupBarProps, type GroupFolds,
 } from '../parts';
 import { BookGlyph, SlidersGlyph } from '../parts/glyphs';
 import { libraryRemindTimes, RemindLaterMenu } from '../RemindLaterMenu';
@@ -204,19 +204,56 @@ function ListedFileRestoreLine({ page, outcome, canRetry, onRetry, onDismiss }: 
     retry={canRetry ? () => onRetry(page) : undefined} onDismiss={onDismiss} />;
 }
 
-/* A Delete for good that failed. A failure a later try can fix, such as a
-   request that timed out or a sidecar that was away, offers Retry. A page
-   the sidecar no longer holds (404), or one that isn't archived (409), gets
-   the same refusal again, so its line has no Retry. */
+/* How a Delete for good failed. A 404 isn't one: the sidecar no longer holds
+   the page, as after a Delete whose answer was lost, so the page counts as
+   deleted. `failed`: a failure a later try can fix, such as a request that
+   timed out or a sidecar that was away. `file_unwritable`: the sidecar
+   couldn't remove the page's file, as when it is a link or its folder
+   refuses writes, and kept the page archived (409 `page_file_unwritable`);
+   a later try can succeed. `not_archived`: the page is listed again, as
+   after a Restore in another window (409 `not_archived`). `refused`: any
+   other 409, which the sidecar would answer again. */
+type DeleteFailureKind = 'failed' | 'file_unwritable' | 'not_archived' | 'refused';
+
 interface DeleteFailure {
   page: PageSummary;
-  retryable: boolean;
+  kind: DeleteFailureKind;
 }
 
-const FINAL_DELETE_REFUSALS: ReadonlySet<number> = new Set([404, 409]);
+/* Each failure's words, and whether Retry can fix it. */
+const DELETE_FAILURE_LINES: Readonly<Record<DeleteFailureKind, { message: string; retryable: boolean }>> = {
+  failed: { message: 'archived.deleteFailed', retryable: true },
+  file_unwritable: { message: 'archived.deleteFileFailed', retryable: true },
+  not_archived: { message: 'archived.deleteFailed', retryable: false },
+  refused: { message: 'archived.deleteFailed', retryable: false },
+};
 
-function deleteFailure(page: PageSummary, error: unknown): DeleteFailure {
-  return { page, retryable: !(error instanceof LibraryHttpError && FINAL_DELETE_REFUSALS.has(error.status)) };
+function deleteFailureKind(error: unknown): DeleteFailureKind {
+  if (!(error instanceof LibraryHttpError)) return 'failed';
+  if (error.code === 'page_file_unwritable') return 'file_unwritable';
+  if (error.code === 'not_archived') return 'not_archived';
+  return error.status === 409 ? 'refused' : 'failed';
+}
+
+interface DeleteFailureLineProps {
+  failure: DeleteFailure;
+  /* False while the sidecar is unreachable or a Delete of the page runs. */
+  canRetry: boolean;
+  onRetry: (page: PageSummary) => void;
+  onDismiss: (page: PageSummary) => void;
+}
+
+/* A Delete that failed, named for its page, with Retry while a later try can
+   fix it and can run, and Dismiss. */
+function DeleteFailureLine({ failure: { page, kind }, canRetry, onRetry, onDismiss }: DeleteFailureLineProps) {
+  const { t } = useTranslation('factoryLibrary');
+  const { message, retryable } = DELETE_FAILURE_LINES[kind];
+  const dismiss = t('shell:ui.toast.dismiss');
+  return <Alert role="alert" variant="danger" actions={<>
+    {retryable && canRetry && <Button size="sm" variant="subtle" aria-label={t('retry') + ' · ' + page.title}
+      onClick={() => onRetry(page)}>{t('retry')}</Button>}
+    <Button size="sm" variant="subtle" aria-label={dismiss + ' · ' + page.title} onClick={() => onDismiss(page)}>{dismiss}</Button>
+  </>}>{t(message, { title: page.title })}</Alert>;
 }
 
 /* What Delete for good removes, which the dialog's body says: the page, its
@@ -262,28 +299,31 @@ function DeleteConfirm({ page, onCancel, onDelete }: DeleteConfirmProps) {
 const PICKED = <Icon of={Check} size={14} />;
 const NOT_PICKED = <span aria-hidden="true" className="inline-block w-3.5" />;
 
+/* What a group's bar shows: a work item's name, its state dot and its link,
+   or the project's name and folder with no link. */
+type GroupBarLook = Pick<GroupBarProps, 'name' | 'state' | 'icon' | 'link'>;
+
 interface LibraryGroupsProps {
   groups: readonly LibraryPageGroup[];
-  bar: (group: LibraryPageGroup) => { name: string; state?: DotState; project: boolean; onOpen?: () => void };
+  /* Which groups are folded. The list keeps them, so a folded group's rows
+     leave its selection. */
+  folds: GroupFolds<string>;
+  bar: (group: LibraryPageGroup) => GroupBarLook;
   row: (page: PageSummary) => ReactNode;
   onMouseDownCapture: (event: MouseEvent<HTMLElement>) => void;
 }
 
-/* The list's groups, each under a bar that folds it. The parent keys this by
-   the shown pill, so a fold lasts until the pill changes. */
-function LibraryGroups({ groups: shown, bar, row, onMouseDownCapture }: LibraryGroupsProps) {
-  const { t } = useTranslation('factoryLibrary');
-  const folds = useGroupFolds<string>();
+/* The list's groups, each under a bar that folds it. */
+function LibraryGroups({ groups: shown, folds, bar, row, onMouseDownCapture }: LibraryGroupsProps) {
   const ids = useId();
   return <div role="presentation" className="factory-library__groups flex min-w-0 flex-col" onMouseDownCapture={onMouseDownCapture}>
     {shown.map(group => {
       const folded = folds.isFolded(group.key);
       const region = `${ids}-${group.key}`;
-      const { name, state, project, onOpen } = bar(group);
-      return <section key={group.key} aria-label={name}>
-        <GroupBar name={name} state={project ? undefined : state} icon={project ? Folder : undefined}
-          shown={group.pages.length} total={group.total} folded={folded} onToggle={() => folds.toggle(group.key)} controls={region}
-          link={onOpen && { onOpen, label: t('groups.openWorkItem', { title: name }) }} />
+      const look = bar(group);
+      return <section key={group.key} aria-label={look.name}>
+        <GroupBar {...look} shown={group.pages.length} total={group.total} folded={folded}
+          onToggle={() => folds.toggle(group.key)} controls={region} />
         <div id={region} role="list" hidden={folded}>{!folded && group.pages.map(row)}</div>
       </section>;
     })}
@@ -340,27 +380,57 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
   /* A page Delete removed leaves the list at once, before the list read that drops it. */
   const [deleted, setDeleted] = useState<ReadonlySet<string>>(() => new Set());
   const archived = trash.filter(page => !deleted.has(page.page_id));
-  /* The kind pills count what the read-state pick lets into the list; the Archived pill counts every archived page. */
-  const countedPages = showsUnreadOnly ? listPages.filter(page => !page.read_at) : listPages;
+  /* The work item filter, which the groups and every pill's count follow,
+     Archived's too. */
+  const inFilter = (page: PageSummary) => !itemId || page.work_item_id === itemId;
+  /* The read-state pick, which the listed pages follow. Archived pages have no read state. */
+  const inReadState = (page: PageSummary) => !showsUnreadOnly || !page.read_at;
+  /* The kind pills count what the filter and the read-state pick let into the list. */
+  const countedPages = listPages.filter(page => inFilter(page) && inReadState(page));
   const inPill = trashOpen ? archived : listPages.filter(page => filter === 'all' || pageGroup(page.kind) === filter);
-  const pageGroups = groupLibraryPages(inPill,
-    page => (!itemId || page.work_item_id === itemId) && (trashOpen || !showsUnreadOnly || !page.read_at),
+  const pageGroups = groupLibraryPages(inPill, page => inFilter(page) && (trashOpen || inReadState(page)),
     trashOpen ? ARCHIVED_ORDER : waitingView ? REMINDED_ORDER : LISTED_ORDER);
+  /* Every page the groups hold, folded or not, which the list counts as shown. */
   const visible = pageGroups.flatMap(group => group.pages);
-  const selection = usePageSelection(trashOpen ? [] : visible.map(page => page.page_id), epoch);
-  const selectedPages = visible.filter(page => selection.selected.has(page.page_id));
+  const shownTab = trashOpen ? 'archived' : filter;
+  /* A fold lasts until the pill or the view changes. */
+  const folds = useGroupFolds<string>(shownTab + (waitingView ? ':reminders' : ''));
+  /* The rows on screen. A folded group's rows leave the selection, and a
+     Shift-click range, Z and the bulk actions never reach them. */
+  const onScreen = pageGroups.flatMap(group => (folds.isFolded(group.key) ? [] : group.pages));
+  const selection = usePageSelection(trashOpen ? [] : onScreen.map(page => page.page_id), epoch);
+  const selectedPages = onScreen.filter(page => selection.selected.has(page.page_id));
   const filterMenu = useFilterMenu();
   /* The archived page whose Delete dialog is open, the deletes still
      running, and the deletes that failed. */
   const [confirmDelete, setConfirmDelete] = useState<PageSummary | null>(null);
   const [deleting, setDeleting] = useState<ReadonlySet<string>>(() => new Set());
   const [deleteErrors, setDeleteErrors] = useState<ReadonlyMap<string, DeleteFailure>>(() => new Map());
+  /* A Delete's failure line goes once its page leaves Archived: restored,
+     as after a Delete refused with `not_archived`, or gone. */
+  const archivedIds = new Set(trash.map(page => page.page_id));
+  const settledFailures = [...deleteErrors.keys()].filter(id => !archivedIds.has(id));
+  if (settledFailures.length) {
+    setDeleteErrors(rows => {
+      const next = new Map(rows);
+      for (const id of settledFailures) next.delete(id);
+      return next;
+    });
+  }
   /* The removed row took away the button focus returned to. */
   useLayoutEffect(() => {
     if (deleted.size && document.activeElement === document.body) focusLibraryHeading(list.current);
   }, [deleted]);
-  const snapshot = useInboxSnapshot();
-  const standings = useMemo(() => new Map((snapshot ? buildEntries(snapshot) : []).map(entry => [entry.item.id, entry.standing])), [snapshot]);
+  /* A failed Delete closed its dialog while the row's Delete, where focus
+     returns, was off. Focus moves to the heading when it fell to the body. */
+  const headingIfLost = useRef(false);
+  useLayoutEffect(() => {
+    if (!headingIfLost.current) return;
+    headingIfLost.current = false;
+    if (document.activeElement === document.body) focusLibraryHeading(list.current);
+  }, [deleteErrors]);
+  const entries = useInboxEntries();
+  const standings = useMemo(() => new Map(entries.map(entry => [entry.item.id, entry.standing])), [entries]);
   const openWorkItem = useWorkItemOpener();
   function triggerFor(page: PageSummary) {
     return list.current?.querySelector<HTMLButtonElement>(`[data-page-id="${CSS.escape(page.page_id)}"] [data-page-menu] button`) ?? null;
@@ -641,14 +711,20 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
   }
   const items = workItemOptionLabels(itemTitles);
   const itemName = (id: string) => items.get(id) || shortWorkItemId(id);
-  /* The filter's options: the work items in the shown pill, each with its
-     page count there, and the saved pick. */
+  /* The filter's options: the work items in the shown pill, each with the
+     count of its pages there that the read-state pick lets in, and the saved
+     pick. */
   const itemCounts = new Map<string, number>();
   for (const page of inPill) {
-    if (page.work_item_id) itemCounts.set(page.work_item_id, (itemCounts.get(page.work_item_id) ?? 0) + 1);
+    if (!page.work_item_id) continue;
+    const counted = trashOpen || inReadState(page) ? 1 : 0;
+    itemCounts.set(page.work_item_id, (itemCounts.get(page.work_item_id) ?? 0) + counted);
   }
   if (itemId && !itemCounts.has(itemId)) itemCounts.set(itemId, 0);
   const disableFilters = !serverOnline || !prefs.ready;
+  /* While picks can't save, only the saved kind pill opens: it is the one
+     shown, or the one Archived goes back to, which saves nothing. */
+  const kindPillDisabled = (value: LibraryGroup | 'all') => disableFilters && value !== filter;
   function pickWorkItem(value: string | null) {
     if (disableFilters) return;
     selection.clear();
@@ -677,7 +753,6 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
     if (serverOnline) prefs.change(defaultPreferences);
     else setShowCachedPages(true);
   }
-  const shownTab = trashOpen ? 'archived' : filter;
   function showTab(value: string) {
     // From Archived, the saved pill opens even while picks can't save, since going back saves nothing.
     if (value !== 'archived' && value !== filter && disableFilters) return;
@@ -714,40 +789,52 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
       <Icon of={SlidersGlyph} size={16} className="factory-filter-button__icon" />
     </button>} />;
 
+  function dropDeleteFailure(id: string) {
+    setDeleteErrors(rows => {
+      const next = new Map(rows);
+      next.delete(id);
+      return next;
+    });
+  }
   /* Deletes an archived page for good, once its dialog is confirmed. The row
-     leaves the list once the sidecar answers; a failure leaves a line. */
+     leaves the list once the sidecar answers, or answers 404 for a page it
+     no longer holds; a failure leaves a line. */
   async function deletePage(page: PageSummary) {
     const scope = requests.signal;
     const id = page.page_id;
     setConfirmDelete(null);
-    setDeleteErrors(rows => { const next = new Map(rows); next.delete(id); return next; });
+    dropDeleteFailure(id);
     setDeleting(rows => new Set(rows).add(id));
     try {
       await deleteArchivedPage(id, scope);
     } catch (error) {
       if (scope.aborted) return;
-      setDeleteErrors(rows => new Map(rows).set(id, deleteFailure(page, error)));
-      invalidate();
-      return;
+      if (!(error instanceof LibraryHttpError && error.status === 404)) {
+        headingIfLost.current = true;
+        setDeleteErrors(rows => new Map(rows).set(id, { page, kind: deleteFailureKind(error) }));
+        invalidate();
+        return;
+      }
     } finally {
       setDeleting(rows => { const next = new Set(rows); next.delete(id); return next; });
     }
     setDeleted(rows => new Set(rows).add(id));
     invalidate();
   }
-  const deleteLines = [...deleteErrors.values()].map(({ page, retryable }) => <LoadError key={page.page_id}
-    message={t('archived.deleteFailed', { title: page.title })} retryLabel={t('retry') + ' · ' + page.title}
-    retry={retryable && serverOnline && !deleting.has(page.page_id) ? () => void deletePage(page) : undefined} />);
+  const deleteLines = [...deleteErrors.values()].map(failure => <DeleteFailureLine key={failure.page.page_id}
+    failure={failure} canRetry={serverOnline && !deleting.has(failure.page.page_id)} onRetry={page => void deletePage(page)}
+    onDismiss={page => { focusLibraryHeading(list.current); dropDeleteFailure(page.page_id); }} />);
 
   /* A work item's bar carries its state dot from the Inbox and opens its
      page; the project's bar carries a folder and opens nothing. */
-  function groupBar(group: LibraryPageGroup) {
+  function groupBar(group: LibraryPageGroup): GroupBarLook {
     const id = group.workItemId;
-    if (id === null) return { name: group.pages[0].project_name || projectName, project: true };
+    if (id === null) return { name: group.pages[0].project_name || projectName, icon: Folder };
+    const name = itemName(id);
     const standing = standings.get(id);
     return {
-      name: itemName(id), project: false, state: standing && standingDot(standing),
-      onOpen: openWorkItem ? () => openWorkItem(id) : undefined,
+      name, state: standing && standingDot(standing),
+      link: openWorkItem ? { onOpen: () => openWorkItem(id), label: t('groups.openWorkItem', { title: name }) } : undefined,
     };
   }
 
@@ -772,7 +859,7 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
       }] : [],
     ];
     return <DenseRow key={page.page_id} role="listitem" data-page-id={page.page_id} tabIndex={-1}
-      className={cn('factory-library-row', page.asked && 'factory-library-row--two')}
+      className={cn('factory-library-row', page.asked && 'factory-library-row--two', waitingView && 'factory-library-row--reminder')}
       data-unread={unread || undefined} data-selected={selected || undefined}
       onClickCapture={event => selection.click(event, page.page_id)}
       lead={<>
@@ -867,7 +954,7 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
       }
       if (event.key.toLowerCase() === 'z' && serverOnline && !actions.busy && event.target instanceof HTMLElement) {
         const id = event.target.closest<HTMLElement>('[data-page-id]')?.dataset.pageId;
-        const targets = selectedPages.length ? selectedPages : visible.filter(page => page.page_id === id);
+        const targets = selectedPages.length ? selectedPages : onScreen.filter(page => page.page_id === id);
         if (!targets.length || trashOpen) return;
         event.preventDefault();
         event.stopPropagation();
@@ -879,18 +966,18 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
     <h1 className="sr-only">{t('title')}</h1>
     <BaseTabs.Root value={shownTab} onValueChange={value => showTab(String(value))} className="flex min-h-0 flex-1 flex-col">
       <PillsRow label={t('title')} actions={<>
-        <FilterMenu menu={filterMenu} {...filters} />
+        <FilterMenu menu={filterMenu} disabled={disableFilters} {...filters} />
         {displayButton}
         <span className="factory-library__divider" aria-hidden="true" />
         {projectSelector}
         {addToLibrary}
       </>}>
-        <ViewPill value="all" count={countedPages.length}>{t('kinds.all')}</ViewPill>
-        {groups.map(group => <ViewPill key={group} value={group}
+        <ViewPill value="all" count={countedPages.length} disabled={kindPillDisabled('all')}>{t('kinds.all')}</ViewPill>
+        {groups.map(group => <ViewPill key={group} value={group} disabled={kindPillDisabled(group)}
           count={countedPages.filter(page => pageGroup(page.kind) === group).length}>{t('kinds.' + group)}</ViewPill>)}
-        <ViewPill value="archived" count={archived.length}>{t('archived.tab')}</ViewPill>
+        <ViewPill value="archived" count={archived.filter(inFilter).length}>{t('archived.tab')}</ViewPill>
       </PillsRow>
-      {itemId && <FilterBar menu={filterMenu} {...filters} />}
+      {itemId && <FilterBar menu={filterMenu} disabled={disableFilters} {...filters} />}
       <BaseTabs.Panel value={shownTab} className={'min-h-0 flex-1 overflow-y-auto ' + (selectedPages.length ? 'pb-24' : 'pb-9')}>
         <div className="factory-library__notices">{notices}</div>
         {/* ST-Lists fades the rows under the stale bar until Cowork reconnects. */}
@@ -899,7 +986,7 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
             loading={loading || Boolean(!trashOpen && projectId && serverOnline && !prefs.ready && !prefs.error)} skeleton="group"
             total={trashOpen ? archived.length : listPages.length} shown={visible.length} empty={emptyState}
             noMatchTitle={noMatch} onClear={showAllPages} clearLabel={t('showAll')}>
-            <LibraryGroups key={shownTab + (waitingView ? ':reminders' : '')} groups={pageGroups} bar={groupBar}
+            <LibraryGroups groups={pageGroups} folds={folds} bar={groupBar}
               row={trashOpen ? archivedRow : listedRow} onMouseDownCapture={selection.rememberAnchor} />
           </CollectionState>}
         </div>

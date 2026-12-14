@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { authFetch } from '../../api';
 import {
-  deleteArchivedPage, LibraryHttpError, listPages, listPagesWithTrash, listWorkItemPages, moveToTrash, refusedFileState, restoreFile, restoreFromTrash,
+  deleteArchivedPage, LibraryHttpError, listPagesWithTrash, listWorkItemPages, moveToTrash, refusedFileState, restoreFile, restoreFromTrash,
   restoreVersion,
 } from './pages';
 
@@ -117,7 +117,7 @@ it('names no file state for any other failed version restore', async () => {
   expect(refusedFileState(new Error('offline'))).toBeNull();
 });
 
-it('reads reminders, Trash and watcher status together for the Library list', async () => {
+it('reads reminders, archived pages and watcher status together for the Library list', async () => {
   const waiting = { page_id: 'waiting', project_id: 'project-1', kind: 'findings', remind_later: { until: '2030-04-07T09:00:00Z' } };
   const stopped = { entries: 10_001, largest_folder: 'findings' };
   vi.mocked(authFetch).mockImplementation(async url => {
@@ -125,18 +125,9 @@ it('reads reminders, Trash and watcher status together for the Library list', as
     return Response.json({ pages: includeReminded ? [waiting] : [], watcher_stopped: stopped });
   });
   await expect(listPagesWithTrash('project-1', signal)).resolves.toEqual({ pages: [waiting], watcher_stopped: stopped });
-  await listPages('project-1', signal);
-  await listPages('project-1', signal, 'plan', { kind_tab: 'all', unread_only: true, work_item_id: null });
-  const [withTrash, ...listed] = sent().map(({ method, url }) => ({ method, params: new URL(url, 'http://x').searchParams }));
+  const [withTrash] = sent().map(({ method, url }) => ({ method, params: new URL(url, 'http://x').searchParams }));
   expect(withTrash.method).toBe('GET');
   expect(Object.fromEntries(withTrash.params)).toEqual({ project_id: 'project-1', include_trashed: 'true', include_reminded: 'true' });
-  expect(listed).toHaveLength(2);
-  for (const { method, params } of listed) {
-    expect(method).toBe('GET');
-    expect(params.get('project_id')).toBe('project-1');
-    expect(params.has('include_trashed')).toBe(false);
-    expect(params.has('include_reminded')).toBe(false);
-  }
 });
 
 it("lists a work item's pages by its id, with no search words, and keeps only that work item's pages", async () => {

@@ -63,7 +63,7 @@ describe('GroupBar with a link', () => {
     const onToggle = vi.fn();
     const onOpen = vi.fn();
     const { rerender } = render(linked({ onToggle, link: { onOpen, label: 'Open the work item Fix login' } }));
-    const fold = screen.getByRole('button', { name: 'Fix login' });
+    const fold = screen.getByRole('button', { name: 'Fix login 2' });
     expect(fold).toHaveAttribute('aria-expanded', 'true');
     expect(fold).toHaveAttribute('aria-controls', 'needs-you-rows');
     expect(fold).not.toHaveTextContent('Fix login');
@@ -71,7 +71,14 @@ describe('GroupBar with a link', () => {
     expect(onToggle).toHaveBeenCalledOnce();
     expect(onOpen).not.toHaveBeenCalled();
     rerender(linked({ folded: true }));
-    expect(screen.getByRole('button', { name: 'Fix login' })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: 'Fix login 2' })).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('names the caret for the group and its count, as an unlinked bar is named', () => {
+    const { rerender } = render(linked({ shown: 1, total: 2 }));
+    expect(screen.getByRole('button', { name: 'Fix login 1 of 2 shown', expanded: true })).toHaveClass('factory-group-bar__fold');
+    rerender(bar({ name: 'Fix login', shown: 1, total: 2 }));
+    expect(screen.getByRole('button', { name: 'Fix login 1 of 2 shown', expanded: true })).toHaveClass('factory-group-bar');
   });
 
   it('keeps the dot and the count beside the link', () => {
@@ -109,5 +116,19 @@ describe('useGroupFolds', () => {
     act(() => result.current.toggle('needs_you'));
     expect(result.current.isFolded('needs_you')).toBe(false);
     expect(result.current.isFolded('working')).toBe(true);
+  });
+
+  it('unfolds every group once its scope changes, and folds afresh in the new scope', () => {
+    const { result, rerender } = renderHook(({ scope }) => useGroupFolds<'needs_you' | 'working'>(scope), { initialProps: { scope: 'all' } });
+    act(() => result.current.toggle('needs_you'));
+    expect(result.current.isFolded('needs_you')).toBe(true);
+    rerender({ scope: 'plans' });
+    expect(result.current.isFolded('needs_you')).toBe(false);
+    act(() => result.current.toggle('working'));
+    expect(result.current.isFolded('working')).toBe(true);
+    expect(result.current.isFolded('needs_you')).toBe(false);
+    rerender({ scope: 'all' });
+    expect(result.current.isFolded('working')).toBe(false);
+    expect(result.current.isFolded('needs_you')).toBe(false);
   });
 });

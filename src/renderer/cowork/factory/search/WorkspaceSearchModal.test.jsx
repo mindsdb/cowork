@@ -4,6 +4,10 @@ import { useState } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { FACTORY_SEARCH_PATH } from '../../../../shared/factory-contract';
 import { authFetch } from '../../api';
+import { ToastProvider } from '../../components/ui/Toast';
+import { useLibraryRequests } from '../library/libraryRequests';
+import { defaultPreferences } from '../library/pages';
+import { FactoryViewContent } from '../workspace/FactoryViewContent';
 import { FactoryWorkspace } from '../workspace/FactoryWorkspace';
 import { useWorkspacePanes } from '../workspace/useWorkspacePanes';
 import { createFactorySearchStore, useFactorySearchStore } from './useFactorySearchQuery';
@@ -42,7 +46,7 @@ function query(text) {
   fireEvent.change(input(), { target: { value: text } });
 }
 
-afterEach(() => vi.clearAllMocks());
+afterEach(() => { vi.clearAllMocks(); vi.unstubAllGlobals(); });
 
 it('opens the existing search box with account-scoped results in Factory order and opens each destination', async () => {
   vi.mocked(authFetch).mockImplementation(async () => json([message, page, agent, item]));
@@ -269,4 +273,50 @@ it('keeps a failed Factory request inside the dialog and leaves Cowork search av
   await userEvent.setup().type(input(), 'cowork');
   await waitFor(() => expect(props.onSearch).toHaveBeenCalledWith('cowork'));
   expect(screen.queryByRole('group', { name: 'Work items' })).toBeNull();
+});
+
+/* The Library list's stream: it opens and stays quiet, as a live sidecar's does between writes. */
+class QuietStream extends EventTarget {
+  constructor() { super(); setTimeout(() => this.onopen?.(), 0); }
+  close() {}
+}
+
+/* The workspace as App mounts it, with the Library route that FactoryViewContent draws. */
+function LibraryWorkspace() {
+  const panes = useWorkspacePanes('alice');
+  const [open, setOpen] = useState(false);
+  const searchStore = useFactorySearchStore('alice');
+  const requests = useLibraryRequests('alice');
+  const inbox = { latest: [], load: { snapshot: null } };
+  return <ToastProvider>
+    <button onClick={() => panes.open({ kind: 'library' })}>Open the Library</button>
+    <FactoryWorkspace panes={panes} keysActive onOpenSearch={() => setOpen(true)} searchStore={searchStore}
+      renderRoute={(route, context) => <FactoryViewContent route={route} context={context} inbox={inbox} requests={requests}
+        loadProjects={async () => [{ id: 'auth', name: 'Auth' }]} serverOnline />} />
+    <WorkspaceSearchModal factory accountKey="alice" open={open} openView={panes.open} onClose={() => setOpen(false)}
+      searchStore={searchStore} />
+  </ToastProvider>;
+}
+
+it('opens from the Library list with slash, through the workspace\'s library route', async () => {
+  const listed = {
+    page_id: page.id, project_id: 'auth', project_name: 'Auth', kind: 'findings', title: page.title, path: 'findings/p12.md',
+    work_item_id: null, work_item_title: null, writer_session_id: null, writer_flow_agent: null, read_at: null, asked: null,
+    head_version: 1, updated_at: item.updated_at, trashed_at: null, file_missing: false,
+  };
+  vi.stubGlobal('EventSource', QuietStream);
+  authFetch.mockImplementation(async url => {
+    const { pathname } = new URL(url);
+    if (pathname.endsWith('/factory/state')) return Response.json({ epoch: 1, as_of_seq: 1 });
+    if (pathname.endsWith('/library/preferences')) return Response.json(defaultPreferences);
+    if (pathname.endsWith('/library/pages')) return Response.json({ pages: [listed] });
+    return json([]);
+  });
+  render(<LibraryWorkspace />);
+  fireEvent.click(screen.getByRole('button', { name: 'Open the Library' }));
+  const row = await screen.findByRole('button', { name: page.title });
+  expect(screen.queryByRole('combobox')).toBeNull();
+  expect(fireEvent.keyDown(row, { key: '/' })).toBe(false);
+  await waitFor(() => expect(input()).toHaveFocus());
+  expect(input()).toHaveAccessibleName('Search Factory');
 });

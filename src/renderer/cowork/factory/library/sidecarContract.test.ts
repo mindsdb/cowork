@@ -236,6 +236,7 @@ print(json.dumps({
     ),
     "refusals": {
         "kind_not_deletable": refusal(routes.move_library_page_to_trash, "trash_page", "kind_not_deletable"),
+        **{code: refusal(routes.delete_archived_library_page, "delete_archived", code) for code in ("not_archived", "page_file_unwritable")},
         "file_changed": refusal(routes.restore_library_page_file, "restore_page_file", "file_changed"),
         "file_state_changed": refusal(routes.restore_library_page_file, "restore_page_file", "file_state_changed"),
         **{code: version_refusal(code) for code in ("page_file_unreadable", "page_file_not_text", "page_file_too_large", "page_file_link")},
@@ -401,12 +402,17 @@ it.skipIf(!sidecar)('sends Archive, Restore, Delete, Restore file and Save to ro
   ]);
   expect(contract.page_routes).toEqual(expect.arrayContaining(sent));
 
-  const codes = ['kind_not_deletable', 'file_changed', 'file_state_changed', 'page_file_unreadable',
-    'page_file_not_text', 'page_file_too_large', 'page_file_link'];
+  const codes = ['kind_not_deletable', 'not_archived', 'page_file_unwritable', 'file_changed', 'file_state_changed',
+    'page_file_unreadable', 'page_file_not_text', 'page_file_too_large', 'page_file_link'];
   expect(contract.refusals).toEqual(Object.fromEntries(codes.map(code =>
     [code, { status: 409, body: { detail: { error: code } } }])));
   vi.mocked(authFetch).mockResolvedValueOnce(answered(contract.refusals, 'kind_not_deletable'));
   await expect(moveToTrash('pg_1')).rejects.toMatchObject({ status: 409, code: 'kind_not_deletable' });
+  /* FactoryLibrary tells these two Delete refusals apart by the code. */
+  for (const code of ['not_archived', 'page_file_unwritable']) {
+    vi.mocked(authFetch).mockResolvedValueOnce(answered(contract.refusals, code));
+    await expect(deleteArchivedPage('pg_1')).rejects.toMatchObject({ status: 409, code });
+  }
   for (const code of ['file_changed', 'file_state_changed'] as const) {
     vi.mocked(authFetch).mockResolvedValueOnce(answered(contract.refusals, code));
     await expect(restoreFile('pg_1')).resolves.toBe(code);

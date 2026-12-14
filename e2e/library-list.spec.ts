@@ -44,14 +44,71 @@ test('the pills, the group bars and the rows share one left edge, 22 px in', asy
   const panel = await page.getByRole('tabpanel').boundingBox();
   const pill = await page.getByRole('tab').first().boundingBox();
   const row = page.locator('[data-page-id]').first();
-  const dot = await row.locator('.factory-library-row__unread').boundingBox();
+  const [slot, dot] = await Promise.all([
+    row.locator('.factory-library-row__unread').boundingBox(), row.locator('.factory-library-row__dot').boundingBox(),
+  ]);
   expect(pill!.x - panel!.x).toBe(22);
-  /* The caret's drawn chevron, not its 14 px box, starts on the edge. */
-  const caret = await page.locator('.factory-group-bar__caret path').first().boundingBox();
-  expect(Math.abs(caret!.x - panel!.x - 22)).toBeLessThanOrEqual(1);
-  expect(dot!.x - panel!.x).toBe(22);
+  /* The caret's drawn chevron, not its 14 px box, starts on the edge: on a
+     linked work item bar, inside its fold button, and on the project's bar. */
+  const linked = page.locator('.factory-group-bar--linked').first();
+  await expect(linked.locator('.factory-group-bar__link')).toBeVisible();
+  const linkedCaret = await linked.locator('.factory-group-bar__fold .factory-group-bar__caret path').boundingBox();
+  expect(Math.abs(linkedCaret!.x - panel!.x - 22)).toBeLessThanOrEqual(1);
+  const projectCaret = await page.locator('button.factory-group-bar .factory-group-bar__caret path').last().boundingBox();
+  expect(Math.abs(projectCaret!.x - panel!.x - 22)).toBeLessThanOrEqual(1);
+  /* The unread dot's 14 px slot starts on the edge, as the board's leading
+     slot does, and centers the 8 px dot in it, so the dot's ink starts 3 px in. */
+  expect(slot!.x - panel!.x).toBe(22);
+  expect([dot!.x - panel!.x, dot!.width]).toEqual([25, 8]);
   expect((await row.boundingBox())!.height).toBe(40);
 });
+
+test('a linked bar underlines its name and brightens its arrow on hover, and its caret only folds', async ({ page }) => {
+  await open(page);
+  const linked = page.locator('.factory-group-bar--linked').first();
+  const name = linked.locator('.factory-group-bar__name');
+  const arrow = linked.locator('.factory-group-bar__arrow');
+  await expect(name).toHaveCSS('text-decoration-line', 'none');
+  const idle = await arrow.evaluate(el => getComputedStyle(el).color);
+  await linked.locator('.factory-group-bar__link').hover();
+  await expect(name).toHaveCSS('text-decoration-line', 'underline');
+  expect(await arrow.evaluate(el => getComputedStyle(el).color)).not.toBe(idle);
+  const fold = linked.locator('.factory-group-bar__fold');
+  await fold.hover();
+  await expect(name).toHaveCSS('text-decoration-line', 'none');
+  await fold.click();
+  await expect(fold).toHaveAttribute('aria-expanded', 'false');
+});
+
+/* Opens the display menu's reminders view, in English or German. */
+async function openReminders(page: Page) {
+  await page.getByRole('button', { name: /^(Display options|Anzeigeoptionen):/ }).click();
+  await page.getByRole('menuitemradio', { name: /^(Remind me later|Später erinnern)$/ }).click();
+}
+
+for (const [lang, until] of [['en', /^Until Sep 30, 2030, 12:00\sPM$/], ['de', /^Bis 30\.09\.2030, 12:00$/]] as const) {
+  test(`the reminders view holds each "Until …" on one line in its wider time column, in ${lang}`, async ({ page }) => {
+    await open(page, lang === 'en' ? '' : '?lang=' + lang);
+    await openReminders(page);
+    const rows = page.locator('.factory-library-row--reminder');
+    await expect(rows).toHaveCount(2);
+    await expect(rows.first().locator('time')).toHaveText(until);
+    const lines = await rows.evaluateAll(els => els.map(row => {
+      const column = row.querySelector<HTMLElement>('.factory-row__time')!;
+      const time = column.querySelector('time')!;
+      const lineHeight = parseFloat(getComputedStyle(time).lineHeight) || 18;
+      return {
+        row: row.getBoundingClientRect().height, columnWidth: column.getBoundingClientRect().width,
+        fits: column.scrollWidth <= column.clientWidth, oneLine: time.getBoundingClientRect().height <= lineHeight + 1,
+        chips: row.querySelector('.factory-row__chips')!.getBoundingClientRect().x,
+      };
+    }));
+    for (const line of lines) {
+      expect(line).toMatchObject({ row: 40, columnWidth: 190, fits: true, oneLine: true });
+    }
+    expect(lines[1].chips, 'the chips line up in one column').toBe(lines[0].chips);
+  });
+}
 
 test('an archived row shows Restore and Delete before its chip, and no unread dot', async ({ page }) => {
   await open(page, '?archived=1');
