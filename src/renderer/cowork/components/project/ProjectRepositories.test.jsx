@@ -256,6 +256,23 @@ describe('ProjectRepositories', { timeout: 20_000 }, () => {
     });
   });
 
+  it("opens Factory's Project settings in place of its own dialog, and reads the project again once they close", async () => {
+    const user = userEvent.setup({ delay: null });
+    stored = [repository('api')];
+    const onOpenProjectSettings = vi.fn();
+    render(<ProjectRepositories project={project} connections={[]} onOpenProjectSettings={onOpenProjectSettings} />);
+    await user.click(await screen.findByRole('button', { name: 'Project settings' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(onOpenProjectSettings).toHaveBeenCalledOnce();
+    expect(codingApi.project).toHaveBeenCalledOnce();
+
+    stored = [repository('api'), repository('web')];
+    const [closed] = onOpenProjectSettings.mock.calls[0];
+    act(() => closed());
+    expect(await screen.findByText('web')).toBeVisible();
+    expect(codingApi.project).toHaveBeenCalledTimes(2);
+  });
+
   it("shows a 409 that isn't a stale revision in the server's words", async () => {
     const user = userEvent.setup({ delay: null });
     const row = repository('api', { connector_name: 'personal' });

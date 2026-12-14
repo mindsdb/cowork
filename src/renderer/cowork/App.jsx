@@ -4397,7 +4397,7 @@ function AppCore() {
     setSettingsOpen(true);
   }, [codeSkillScopeKey]);
   const projectMergeContext = useMemo(() => ({
-    enabled: unifiedProjects, connections: connectors, accountScope: codeSkillScopeKey,
+    enabled: unifiedProjects, connections: connectors, accountScope: codeSkillScopeKey, factoryAvailable,
     onOpenProjectKinds: factoryAvailable ? openProjectKinds : undefined,
     projectSettingsSuspended: settingsOpen || effectiveWorkspaceMode !== 'cowork',
   }), [unifiedProjects, connectors, codeSkillScopeKey, factoryAvailable, openProjectKinds, settingsOpen, effectiveWorkspaceMode]);
@@ -9282,7 +9282,8 @@ function AppCore() {
             <UnifiedProjectsContext.Provider value={projectMergeContext}>
               <CoworkProvider value={coworkValue}>
                 <FactoryProjectSettingsProvider
-                  suspended={settingsOpen || effectiveWorkspaceMode !== 'factory'}
+                  suspended={settingsOpen}
+                  workspace={effectiveWorkspaceMode}
                   connections={connectors}
                   defaultEngineId={settings.codingAgentEngine || DEFAULT_CODING_AGENT_ENGINE}
                   defaultModel={settings.codingAgentModel || DEFAULT_CODING_AGENT_MODEL}

@@ -316,6 +316,49 @@ describe('FactoryProjectSettingsProvider', { timeout: 20_000 }, () => {
     expect(sources.onOpenSkills).not.toHaveBeenCalled();
   });
 
+  it("shows a project page's settings only in Cowork, keeps their edits across a switch, and tells the page once they close", async () => {
+    const user = userEvent.setup({ delay: null });
+    const onClose = vi.fn();
+    /* Cowork's project page: its Project settings opens Factory's in Cowork. */
+    function StubProjectPage() {
+      const openProjectSettings = useOpenFactoryProjectSettings();
+      return <button type="button" onClick={() => openProjectSettings('alpha-id', { workspace: 'cowork', onClose })}>Project settings</button>;
+    }
+    const view = (workspace: string) => <FactoryProjectSettingsProvider {...sources} workspace={workspace}>
+      <StubProjectPage />
+    </FactoryProjectSettingsProvider>;
+    const { rerender } = render(view('cowork'));
+    await user.click(screen.getByRole('button', { name: 'Project settings' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('group', { name: 'Skills' })).toBeVisible();
+    const name = within(dialog).getByRole('textbox', { name: 'Project name' });
+    await user.clear(name);
+    await user.type(name, 'unsaved');
+
+    rerender(view('factory'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    rerender(view('cowork'));
+    const returned = await screen.findByRole('dialog');
+    expect(within(returned).getByRole('textbox', { name: 'Project name' })).toHaveValue('unsaved');
+    expect(onClose).not.toHaveBeenCalled();
+
+    await user.click(within(returned).getByRole('button', { name: 'Open Connectors' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("shows a Factory view's settings only in Factory", async () => {
+    const user = userEvent.setup({ delay: null });
+    const view = (workspace: string) => <FactoryProjectSettingsProvider {...sources} workspace={workspace}>
+      <StubFactoryView />
+    </FactoryProjectSettingsProvider>;
+    const { rerender } = render(view('cowork'));
+    await user.click(screen.getByRole('button', { name: 'Project settings' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    rerender(view('factory'));
+    expect(await screen.findByRole('dialog')).toBeVisible();
+  });
+
   it("shows Team sources in its Skills group in place of Code mode's skill picker", async () => {
     const user = userEvent.setup({ delay: null });
     const dialog = await openFromFactoryView(user);

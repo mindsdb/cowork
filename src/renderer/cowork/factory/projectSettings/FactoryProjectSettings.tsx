@@ -42,9 +42,28 @@ export interface OpenFactorySkillOptions {
 /** Opens a Factory skill, by its bare name, in Factory's read-only view. */
 export type OpenFactorySkill = (slug: string, options: OpenFactorySkillOptions) => void;
 
+/** The workspace Project settings shows in: Factory's views open it in
+ *  Factory, and Cowork's project page opens it in Cowork. */
+export type ProjectSettingsWorkspace = 'factory' | 'cowork';
+
+export interface OpenProjectSettingsOptions {
+  /** Where it shows; Factory when not given. */
+  workspace?: ProjectSettingsWorkspace;
+  /** Called once the dialog closes, so the view that opened it can read
+   *  the project again. */
+  onClose?: () => void;
+}
+
 interface FactoryProjectSettingsOpeners {
-  openProjectSettings: (projectId: string) => void;
+  openProjectSettings: (projectId: string, options?: OpenProjectSettingsOptions) => void;
   openSkill: OpenFactorySkill;
+}
+
+/* One project's open settings: where they show, and who to tell when they close. */
+interface OpenSettings {
+  projectId: string;
+  workspace: ProjectSettingsWorkspace;
+  onClose?: () => void;
 }
 
 const OpenProjectSettingsContext = createContext<FactoryProjectSettingsOpeners | null>(null);
@@ -67,14 +86,24 @@ interface OpenSkill {
 export function FactoryProjectSettingsProvider({
   children,
   suspended = false,
+  workspace,
   ...sources
-}: FactoryProjectSettingsSources & { children: ReactNode; suspended?: boolean }) {
-  const [projectId, setProjectId] = useState<string | null>(null);
+}: FactoryProjectSettingsSources & {
+  children: ReactNode;
+  /* True while Settings covers the window. */
+  suspended?: boolean;
+  /* The workspace on screen. Project settings shows only in the workspace
+     that opened it, and the skill view only in Factory. Not given, as in a
+     visual fixture, both show wherever they are. */
+  workspace?: string;
+}) {
+  const [opened, setOpened] = useState<OpenSettings | null>(null);
+  const projectId = opened?.projectId ?? null;
   const [skill, setSkill] = useState<OpenSkill | null>(null);
   const [dialogScope, setDialogScope] = useState(sources.skillScopeKey);
   if (dialogScope !== sources.skillScopeKey) {
     setDialogScope(sources.skillScopeKey);
-    setProjectId(null);
+    setOpened(null);
     setSkill(null);
   }
   /* The openers below are made once, so they read App's latest
@@ -82,30 +111,37 @@ export function FactoryProjectSettingsProvider({
   const showFactory = useRef(sources.onShowFactory);
   useEffect(() => { showFactory.current = sources.onShowFactory; });
   const [openers] = useState<FactoryProjectSettingsOpeners>(() => ({
-    openProjectSettings: (id) => {
+    openProjectSettings: (id, options = {}) => {
       setSkill(null);
-      setProjectId(id);
+      setOpened({ projectId: id, workspace: options.workspace ?? 'factory', onClose: options.onClose });
     },
     openSkill: (label, { projectId: id }) => {
       showFactory.current?.();
-      // Only that project's open settings stay behind it; any other closes.
-      setProjectId((open) => (open === id ? open : null));
+      /* Only that project's open settings stay behind it, now in Factory
+         with the skill; any other closes. */
+      setOpened((open) => (open?.projectId === id ? { ...open, workspace: 'factory' } : null));
       setSkill({ label, projectId: id });
     },
   }));
+  const closeSettings = () => {
+    opened?.onClose?.();
+    setOpened(null);
+  };
   const closeAll = () => {
     setSkill(null);
-    setProjectId(null);
+    closeSettings();
   };
+  const settingsAway = workspace !== undefined && opened !== null && opened.workspace !== workspace;
+  const skillAway = workspace !== undefined && workspace !== 'factory';
   const skillProjectId = skill?.projectId ?? null;
   return (
     <OpenProjectSettingsContext.Provider value={openers}>
       {children}
       {projectId && (
-        <FactoryProjectSettingsDialog key={projectId} projectId={projectId} suspended={suspended || skill !== null}
-          onClose={() => setProjectId(null)} onOpenSkill={(slug, id) => openers.openSkill(slug, { projectId: id })} {...sources} />
+        <FactoryProjectSettingsDialog key={projectId} projectId={projectId} suspended={suspended || settingsAway || skill !== null}
+          onClose={closeSettings} onOpenSkill={(slug, id) => openers.openSkill(slug, { projectId: id })} {...sources} />
       )}
-      {skill && !suspended && (
+      {skill && !suspended && !skillAway && (
         /* The view reads a team skill through Code mode's skill library,
            whose cache is keyed by the account, as Project settings' is. */
         <SkillScopeContext.Provider value={sources.skillScopeKey}>
@@ -117,7 +153,7 @@ export function FactoryProjectSettingsProvider({
             /* Back to the Project settings the skill was opened from. Opened
                from elsewhere, as from Kinds of work, the view has no back
                link, since openSkill closed any other project's settings. */
-            onBack={projectId !== null && projectId === skillProjectId ? () => openers.openProjectSettings(projectId) : undefined}
+            onBack={projectId !== null && projectId === skillProjectId ? () => setSkill(null) : undefined}
             onEditInSkillsLibrary={(label: string, options?: SkillsLibraryRequestOptions) => {
               closeAll();
               sources.onOpenSkills(label, options);
@@ -136,8 +172,14 @@ function useOpeners(hook: string): FactoryProjectSettingsOpeners {
 }
 
 /** Opens Project settings for a Cowork project by id. */
-export function useOpenFactoryProjectSettings(): (projectId: string) => void {
+export function useOpenFactoryProjectSettings(): FactoryProjectSettingsOpeners['openProjectSettings'] {
   return useOpeners('useOpenFactoryProjectSettings').openProjectSettings;
+}
+
+/** The same opener for a Cowork view, such as a project's page, or null
+ *  where no provider sits above it, as in a test of that view alone. */
+export function useOpenFactoryProjectSettingsIfMounted(): FactoryProjectSettingsOpeners['openProjectSettings'] | null {
+  return useContext(OpenProjectSettingsContext)?.openProjectSettings ?? null;
 }
 
 /**

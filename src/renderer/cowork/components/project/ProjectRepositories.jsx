@@ -32,7 +32,10 @@ function unparsedCommand(resources, drafts) {
   return null;
 }
 
-export default function ProjectRepositories({ project, connections, onNavigateToConnectors, onOpenProjectKinds, suspended = false }) {
+/* onOpenProjectSettings, when given, opens Factory's Project settings in this
+   card's place and calls back once it closes, so the card reads the project
+   again; without it, the card's own dialog edits the repositories. */
+export default function ProjectRepositories({ project, connections, onNavigateToConnectors, onOpenProjectKinds, onOpenProjectSettings, suspended = false }) {
   const { t } = useTranslation('code');
   const { t: tFactory } = useTranslation('factory');
   const [resourceProject, setResourceProject] = useState(null);
@@ -160,7 +163,9 @@ export default function ProjectRepositories({ project, connections, onNavigateTo
           })}
         </ul>}
         {loadError && <Alert variant="danger">{loadError}</Alert>}
-        {resources && <Button size="sm" variant="subtle" disabled={connectionsSaving || resourcesRevision !== revision} onClick={() => startDraft(resourceProject)}>{t('projectSettings.title')}</Button>}
+        {resources && <Button size="sm" variant="subtle" disabled={connectionsSaving || resourcesRevision !== revision} onClick={() => (onOpenProjectSettings
+          ? onOpenProjectSettings(() => setRevision((value) => value + 1))
+          : startDraft(resourceProject))}>{t('projectSettings.title')}</Button>}
         {loadError && <Button size="sm" variant="subtle" onClick={() => {
           setLoadError(''); setRevision((value) => value + 1);
         }}>{t('repositoryPicker.tryAgain')}</Button>}
