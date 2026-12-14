@@ -216,7 +216,7 @@
       "starts": "Démarrer lance aussi le coordinateur de {project}.",
       "resumes": "Démarrer reprend aussi le coordinateur de {project}.",
       "missed": "Le coordinateur de {project} n’a pas démarré.",
-      "openPanel": "Ouvrez son panneau pour le démarrer.",
+      "openPage": "Ouvrez sa page pour le démarrer.",
       "changed": "Le coordinateur de {project} a changé. Vérifiez la ligne sous Démarrer, puis cliquez de nouveau sur Démarrer."
     }
   },

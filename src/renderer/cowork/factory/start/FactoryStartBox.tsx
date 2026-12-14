@@ -246,7 +246,7 @@ function CoordinatorMissedToast({ missed, onOpenCoordinator }: {
     missedToasts.get(missed.id)?.();
     const id = add({
       type: 'warning', timeout: 0, title: t('startBox.coordinator.missed', { project: missed.label }),
-      ...(canOpen ? { actionProps: { children: t('startBox.coordinator.openPanel'), onClick: () => {
+      ...(canOpen ? { actionProps: { children: t('startBox.coordinator.openPage'), onClick: () => {
         close(id);
         open.current?.(missed.id);
       } } } : {}),
@@ -547,8 +547,8 @@ function StartDraftForm({
       {t('startBox.coordinator.missed', { project: coordinatorMissed.label })}{' '}
       {onOpenCoordinator
         ? <button type="button" className="factory-start__coordinator-open" onClick={() => onOpenCoordinator(coordinatorMissed.id)}>
-          {t('startBox.coordinator.openPanel')}</button>
-        : t('startBox.coordinator.openPanel')}</p>}
+          {t('startBox.coordinator.openPage')}</button>
+        : t('startBox.coordinator.openPage')}</p>}
     {coordinatorLine && <p className="factory-start__coordinator">{coordinatorLine}</p>}
     {offReason && <p id={offReasonId} className="factory-launch-checks__check" role="status">{offReason}</p>}
     {prRefused && <div role="alert" className="factory-start__refusal">

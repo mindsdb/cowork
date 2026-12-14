@@ -216,7 +216,7 @@
       "starts": "„Starten“ startet auch den Koordinator von {project}.",
       "resumes": "„Starten“ setzt auch den Koordinator von {project} fort.",
       "missed": "Der Koordinator von {project} wurde nicht gestartet.",
-      "openPanel": "Öffnen Sie sein Panel, um ihn zu starten.",
+      "openPage": "Öffnen Sie seine Seite, um ihn zu starten.",
       "changed": "Der Koordinator von {project} hat sich geändert. Prüfen Sie die Zeile unter „Starten“ und klicken Sie erneut auf „Starten“."
     }
   },

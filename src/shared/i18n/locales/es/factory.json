@@ -216,7 +216,7 @@
       "starts": "Iniciar también inicia el coordinador de {project}.",
       "resumes": "Iniciar también reanuda el coordinador de {project}.",
       "missed": "El coordinador de {project} no se inició.",
-      "openPanel": "Abre su panel para iniciarlo.",
+      "openPage": "Abre su página para iniciarlo.",
       "changed": "El coordinador de {project} ha cambiado. Revisa la línea bajo Iniciar y vuelve a pulsar Iniciar."
     }
   },

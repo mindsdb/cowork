@@ -216,7 +216,7 @@
       "starts": "Start also starts {project}’s coordinator.",
       "resumes": "Start also resumes {project}’s coordinator.",
       "missed": "{project}’s coordinator didn’t start.",
-      "openPanel": "Open its panel to start it.",
+      "openPage": "Open its page to start it.",
       "changed": "{project}’s coordinator changed. Check the line under Start, then click Start again."
     }
   },

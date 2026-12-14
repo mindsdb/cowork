@@ -18,7 +18,7 @@ body {
      AgentRow's progress line mixes it, so it reads on a light surface. */
   --factory-ultracode-ink: color-mix(in srgb, var(--accent) 65%, var(--ink));
   /* A link's text, such as the breadcrumb's work item, a card's See all and
-     the Start box's "Open its panel to start it.": the same mix, which the
+     the Start box's "Open its page to start it.": the same mix, which the
      boards draw in the Ultracode ink's cyan. */
   --factory-link-ink: color-mix(in srgb, var(--accent) 65%, var(--ink));
   /* A chip's hover border: the strong line pushed toward the ink. */

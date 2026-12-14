@@ -140793,38 +140793,38 @@
       "text": "f8ca4e7d5172"
     }
   },
-  "factory:startBox.coordinator.openPanel": {
+  "factory:startBox.coordinator.openPage": {
     "de": {
-      "from": "1228e1618037",
-      "text": "261e3b0b5efa"
+      "from": "1f6061a43108",
+      "text": "00ed9dc0743f"
     },
     "es": {
-      "from": "1228e1618037",
-      "text": "3fa068e4e750"
+      "from": "1f6061a43108",
+      "text": "e09d476f29ce"
     },
     "fr": {
-      "from": "1228e1618037",
-      "text": "bc6ca44e9a51"
+      "from": "1f6061a43108",
+      "text": "1388e9c9db42"
     },
     "it": {
-      "from": "1228e1618037",
-      "text": "59287fe8f880"
+      "from": "1f6061a43108",
+      "text": "ba884b70928e"
     },
     "ja": {
-      "from": "1228e1618037",
-      "text": "2ea245b78bb8"
+      "from": "1f6061a43108",
+      "text": "5f4c10422af8"
     },
     "ko": {
-      "from": "1228e1618037",
-      "text": "9ca8a685fbcd"
+      "from": "1f6061a43108",
+      "text": "ebb9f6c94e3b"
     },
     "pt-BR": {
-      "from": "1228e1618037",
-      "text": "a755d57d8f5a"
+      "from": "1f6061a43108",
+      "text": "7f6dbed9e899"
     },
     "zh-CN": {
-      "from": "1228e1618037",
-      "text": "db053f6cf25b"
+      "from": "1f6061a43108",
+      "text": "46ff49669151"
     }
   },
   "factory:startBox.coordinator.resumes": {

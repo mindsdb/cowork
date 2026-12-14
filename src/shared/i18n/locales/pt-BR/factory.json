@@ -216,7 +216,7 @@
       "starts": "Iniciar também inicia o coordenador de {project}.",
       "resumes": "Iniciar também retoma o coordenador de {project}.",
       "missed": "O coordenador de {project} não foi iniciado.",
-      "openPanel": "Abra o painel dele para iniciá-lo.",
+      "openPage": "Abra a página dele para iniciá-lo.",
       "changed": "O coordenador de {project} mudou. Confira a linha abaixo de Iniciar e clique em Iniciar novamente."
     }
   },
