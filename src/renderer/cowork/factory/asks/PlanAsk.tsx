@@ -152,7 +152,8 @@ export function UntypedNoteAlert({ untyped, agent }: { untyped: UntypedNote; age
 /* An approved plan's input that the send queue gave back unsent to Chat's
    box (`chat_view`), and that no plan card claimed (claimReturnedNotes):
    input queued before Cowork restarted or switched accounts, which the new
-   window never followed, or the input of a plan that a restore replaced.
+   window never followed, the input of a plan that a restore replaced, or
+   typed input that a Retry or Ask again sent again (unfollowQueuedNote).
    Only useFactoryAsks' typePlanNote sends from that box, so a Claude Code
    agent's page shows each with the alert its plan card shows, until Dismiss
    takes the words off desktop main's returned list and the sidecar's send

@@ -4,7 +4,7 @@ import { createSendQueueStore, returnedTo } from '../queue/sendQueueStore';
 import type { UntypedNote } from './types';
 import {
   claimReturnedNotes, followQueuedNote, keepUntypedNote, planNoteTarget, readUntypedNote, resetUntypedNotes, resetUntypedNotesForTests,
-  type PlanNoteTarget,
+  unfollowQueuedNote, type PlanNoteTarget,
 } from './untypedNotes';
 
 const REC = 'rec_' + 'a'.repeat(32);
@@ -63,5 +63,25 @@ describe('untyped notes', () => {
     expect(readUntypedNote('one', 7, target.askKey)).toBeUndefined();
     expect(bridge.act).not.toHaveBeenCalled();
     expect(returnedTo(store.getState(), 'chat_view')).toEqual([back]);
+  });
+
+  it('keeps as its plan’s note the input a queue gives back, and leaves for its box the input a Retry sent again', () => {
+    resetUntypedNotes('one', 7, false);
+    followQueuedNote(REC, target);
+    const first = queueHolding({ queues: [], returned: [back] });
+    claimReturnedNotes(first.store);
+    expect(readUntypedNote('one', 7, target.askKey)).toEqual({ note: back.text, outcome: { kind: 'returned', cause: 'agent_ended' } });
+    expect(first.bridge.act).toHaveBeenCalledExactlyOnceWith({ action: 'take_returned', id: REC });
+
+    /* The input typed, and the Retry that typed it again was removed. */
+    const other = planNoteTarget('one', 7, 'plan-2@14');
+    followQueuedNote(REC, other);
+    unfollowQueuedNote(REC);
+    const retried = { ...back, cause: 'removed_by_user' as const };
+    const second = queueHolding({ queues: [], returned: [retried] });
+    claimReturnedNotes(second.store);
+    expect(readUntypedNote('one', 7, other.askKey)).toBeUndefined();
+    expect(second.bridge.act).not.toHaveBeenCalled();
+    expect(returnedTo(second.store.getState(), 'chat_view')).toEqual([retried]);
   });
 });

@@ -41,8 +41,9 @@ const MAX_KEPT = 50;
 /* Each store's notes, by the store's key. */
 const kept = new Map<string | undefined, StoreNotes>();
 /* The plan input that desktop main queued, by send record id, until the
-   queue gives it back. Input that types never comes back, so past MAX_KEPT
-   the oldest goes. */
+   queue gives it back or a Retry or Ask again sends it again
+   (unfollowQueuedNote). Input that types comes back only after such a
+   send, so past MAX_KEPT the oldest goes. */
 const queued = new Map<string, PlanNoteTarget>();
 const listeners = new Set<() => void>();
 
@@ -117,6 +118,14 @@ export function followQueuedNote(id: string, target: PlanNoteTarget): void {
   queued.delete(id);
   queued.set(id, target);
   if (queued.size > MAX_KEPT) queued.delete(queued.keys().next().value!);
+}
+
+/* Stops following the plan input under the send record `id`. A Retry or Ask
+   again types a typed record's words again under the same id, so words the
+   queue gives back after it belong to their box (ReturnedPlanInputs, or the
+   coordinator's panel box), not to the plan that sent them first. */
+export function unfollowQueuedNote(id: string): void {
+  queued.delete(id);
 }
 
 /* Takes the queued plan input that the send queue gave back unsent, and
