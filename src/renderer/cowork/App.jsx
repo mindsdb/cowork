@@ -6215,8 +6215,14 @@ function AppCore() {
   // with no chat to go back to (made before provenance, its chat deleted,
   // moved to another project or unreadable now) starts a new chat, the doc
   // docked beside that.
+  // `inBackground`: the doc's preview stays open and follows the turn itself
+  // (its ask bar mirrors the reply), so the chat is neither shown nor given
+  // the doc. `onChat` hears the chat's id and its messages so far before the
+  // message goes out.
   const [docToDock, setDocToDock] = useState(null); // { taskId, artifact, tabId? }, until that chat shows it
-  const editDocWithAgent = async ({ artifact, message, docRequest, attachments = [], onTurnEnd }) => {
+  const editDocWithAgent = async ({
+    artifact, message, docRequest, attachments = [], onTurnEnd, inBackground = false, onChat,
+  }) => {
     const target = await resolveRepairConversation({
       artifact,
       tasks: tasksRef.current,
@@ -6236,11 +6242,13 @@ function AppCore() {
       // the doc goes beside that one.
       const id = allocateConversationId();
       const placeholderId = `tmp-${Date.now()}`;
-      setDocToDock({ taskId: id, placeholderId, artifact });
+      if (!inBackground) setDocToDock({ taskId: id, placeholderId, artifact });
+      onChat?.(id, []);
       return sendUntilTurnEnd({
         taskId: id, onTurnEnd, queueWatch: callQueueWatchRef.current,
         send: () => sendFromApp(message, {
           project: projectOfArtifact(artifact), conversationId: id, placeholderId, docRequest, attachments,
+          background: inBackground,
         }),
       });
     }
@@ -6252,8 +6260,11 @@ function AppCore() {
     // while the turn is in flight; the flag drops when the turn completes, or
     // below when no turn starts.
     markOptimisticConversation(target.id);
-    setDocToDock({ taskId: target.id, artifact });
-    selectTask(target.id);
+    if (!inBackground) {
+      setDocToDock({ taskId: target.id, artifact });
+      selectTask(target.id);
+    }
+    onChat?.(target.id, loaded.messages || []);
     let started = false;
     try {
       // The chat's own connections: the composer's are still those of the

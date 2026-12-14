@@ -174,6 +174,8 @@ describe('DocModal panel rail', () => {
       request: 'Address this comment on the text “Beta”:\n> Say by how much',
       attachments: [],
       onTurnEnd: expect.any(Function),
+      // Sent through the ask bar, which follows the chat the host names.
+      onChat: expect.any(Function),
     }));
     // The block the comment is on is the agent's until its turn is over.
     await waitFor(() => expect(document.querySelector('[data-block-id="b_2"]')).toHaveClass('doc-block--locked'));

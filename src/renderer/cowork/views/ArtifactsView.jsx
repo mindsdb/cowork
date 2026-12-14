@@ -1423,18 +1423,18 @@ export default function ArtifactsView({
         <DocModal
           artifact={viewer}
           onClose={() => setViewerPath(null)}
-          onAskAgent={onEditDocWithAgent ? (ask) => {
-            // Sent as the doc beside a chat sends it: the host takes it to the
-            // doc's chat (or a new one) with the doc docked there.
-            // The preview's bar also brings the images pasted into it.
-            setViewerPath(null);
-            return onEditDocWithAgent({
-              artifact: viewer,
-              ...askAgentAbout({ artifactId: viewer.id, projectId: viewer.projectId || 'local' }, ask),
-              attachments: ask.attachments || [],
-              onTurnEnd: ask.onTurnEnd,
-            });
-          } : undefined}
+          // Sent as the doc beside a chat sends it, to the doc's chat (or a
+          // new one), but in the background: the preview stays open and its
+          // ask bar shows the agent's reply.
+          asksInPlace
+          onAskAgent={onEditDocWithAgent ? (ask) => onEditDocWithAgent({
+            artifact: viewer,
+            ...askAgentAbout({ artifactId: viewer.id, projectId: viewer.projectId || 'local' }, ask),
+            attachments: ask.attachments || [],
+            onTurnEnd: ask.onTurnEnd,
+            onChat: ask.onChat,
+            inBackground: true,
+          }) : undefined}
         />
       )}
       <RemoveArtifactDialog
