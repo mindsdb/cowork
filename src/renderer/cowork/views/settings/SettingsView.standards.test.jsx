@@ -36,7 +36,7 @@ const version = vi.hoisted(() => ({ result: { kind: 'missing' } }));
 vi.mock('../../factory/useFactoryVersion', async importOriginal => ({
   ...(await importOriginal()), useFactoryVersion: () => version,
 }));
-beforeEach(() => { version.result = { kind: 'version', version: '35', rule_cards: true }; });
+beforeEach(() => { version.result = { kind: 'version', version: '0123456789ab', markers: ['api-markers', 'factory-api-91'], branch: null, commit: null, rule_cards: true }; });
 import { ask, snapshot } from '../../factory/inbox/inboxFixtures';
 import SettingsView from './SettingsView';
 

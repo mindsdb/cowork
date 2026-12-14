@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { FactoryCliVersions } from '../../../../shared/factory-cli';
 import { authFetch, fetchHealth } from '../../api';
-import { EXPECTED_FACTORY_API_VERSION } from '../factoryVersion';
+import { FACTORY_API_MARKERS } from '../factoryVersion';
 import { refreshFactoryVersion, resetFactoryVersionStoreForTests } from '../useFactoryVersion';
 import { FactoryHealthPane } from './FactoryHealthPane';
 import { HEALTH_REFRESH_MS } from './useFactoryHealth';
@@ -26,6 +26,11 @@ vi.mock('../../../platform/host', () => ({
 const SHA = '0123456789abcdef0123456789abcdef01234567';
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const notFound = () => json({ detail: 'Not Found' }, 404);
+/* The version body of a sidecar that speaks `markers`. The digest's value is
+   the sidecar's to compute; the pane reads only the markers. */
+const versionBody = (markers: readonly string[] = FACTORY_API_MARKERS) => ({
+  factory_api_version: '0123456789ab', factory_api_markers: markers, branch: 'factory-m0', commit: SHA,
+});
 
 const SESSION = {
   session_id: 's-1',
@@ -65,7 +70,7 @@ type Routes = Partial<Record<'version' | 'state' | 'coverage', () => Response | 
 function serve(routes: Routes = {}) {
   vi.mocked(authFetch).mockImplementation(async (url: string) => {
     const path = url.replace('http://sidecar.test/api/v1', '');
-    if (path === '/factory/version') return (routes.version ?? (() => json({ factory_api_version: EXPECTED_FACTORY_API_VERSION, branch: 'factory-m0', commit: SHA })))();
+    if (path === '/factory/version') return (routes.version ?? (() => json(versionBody())))();
     if (path === '/factory/state') return (routes.state ?? (() => json(STATE)))();
     if (path === '/factory/coverage') return (routes.coverage ?? (() => json(COVERAGE)))();
     throw new Error(`unexpected request to ${url}`);
@@ -138,11 +143,23 @@ describe('the Versions card', () => {
     expect(toneOf(rowOf('Cowork’s service'), 'not connected')).toBe('warning');
   });
 
-  it('draws an API mismatch amber', async () => {
+  it.each([
+    ['the markers the service lacks', FACTORY_API_MARKERS.slice(1), `service lacks ${FACTORY_API_MARKERS[0]}`],
+    ['the markers this app lacks', [...FACTORY_API_MARKERS, 'zz-newer'], 'this app lacks zz-newer'],
+    ['the markers each side lacks', [...FACTORY_API_MARKERS.slice(1), 'zz-newer'], `service lacks ${FACTORY_API_MARKERS[0]}; this app lacks zz-newer`],
+  ])('draws %s amber', async (_label, markers, text) => {
+    serve({ version: () => json(versionBody(markers)) });
+    render(<FactoryHealthPane connected />);
+
+    await waitFor(() => expect(within(rowOf('Factory')).getByText(text)).toBeTruthy());
+    expect(toneOf(rowOf('Factory'), text)).toBe('warning');
+  });
+
+  it('names the integer version of a service that predates API markers, amber', async () => {
     serve({ version: () => json({ factory_api_version: 7, branch: 'factory-m0', commit: SHA }) });
     render(<FactoryHealthPane connected />);
 
-    const text = `API 7, expected ${EXPECTED_FACTORY_API_VERSION}`;
+    const text = 'API 7, before API markers';
     await waitFor(() => expect(within(rowOf('Factory')).getByText(text)).toBeTruthy());
     expect(toneOf(rowOf('Factory'), text)).toBe('warning');
   });
@@ -154,13 +171,6 @@ describe('the Versions card', () => {
 
     await waitFor(() => expect(within(rowOf('Claude Code')).getByText('not installed')).toBeTruthy());
     expect(within(rowOf('Codex')).getByText('couldn’t read')).toBeTruthy();
-  });
-
-  it('names an API version other than the one this build expects', async () => {
-    serve({ version: () => json({ factory_api_version: 7, branch: 'factory-m0', commit: SHA }) });
-    render(<FactoryHealthPane connected />);
-
-    await waitFor(() => expect(within(rowOf('Factory')).getByText(`API 7, expected ${EXPECTED_FACTORY_API_VERSION}`)).toBeTruthy());
   });
 
   it('says Anton is not installed when /health answered without its version', async () => {

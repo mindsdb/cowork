@@ -44,7 +44,7 @@
         const payload = path.includes('/skills') ? { skills: [] }
           : path.includes('/health') ? { status: 'ok' }
           : path.includes('/validate') ? { config_ready: true }
-          : records !== null && path.endsWith('/factory/version') ? { factory_api_version: 7 }
+          : records !== null && path.endsWith('/factory/version') ? { factory_api_version: '0123456789ab', factory_api_markers: ['api-markers', 'factory-api-91'] }
           : {};
         return new Response(JSON.stringify(payload), { headers: { 'Content-Type': 'application/json' } });
       };

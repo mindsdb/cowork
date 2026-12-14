@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { versionRows, BUILD_KIND_LABELS } from './versionRows';
 
 const info = (over = {}) => ({ app: '1.2.3', ui: null, source: 'bundled', buildKind: null, ...over });
-const FACTORY_V1 = { kind: 'version', version: '1' };
+const DIGEST = '0123456789ab';
+const FACTORY = { kind: 'version', version: DIGEST, markers: ['api-markers', 'factory-api-91'], branch: null, commit: null };
 
 describe('versionRows', () => {
   it('reports the components in the settings panel order', () => {
@@ -11,14 +12,25 @@ describe('versionRows', () => {
       bakedVersion: '1.2.3',
       serverVersion: '4.5.6',
       antonVersion: '7.8.9',
-      factoryVersion: FACTORY_V1,
+      factoryVersion: FACTORY,
     })).toEqual([
       ['App shell', '1.2.3'],
       ['UI', '1.2.3 (bundled)'],
       ['Server', '4.5.6'],
       ['Agent', '7.8.9'],
-      ['Factory', '1'],
+      ['Factory', DIGEST],
     ]);
+  });
+
+  it('shows the integer version of a sidecar that predates API markers', () => {
+    const rows = versionRows({
+      versionInfo: info(),
+      bakedVersion: '1.2.3',
+      serverVersion: '4.5.6',
+      antonVersion: '7.8.9',
+      factoryVersion: { ...FACTORY, version: '91', markers: null },
+    });
+    expect(rows.at(-1)).toEqual(['Factory', '91']);
   });
 
   it('keeps the Factory row right after Agent when the Build row is present', () => {
@@ -27,7 +39,7 @@ describe('versionRows', () => {
       bakedVersion: '1.2.3',
       serverVersion: '4.5.6',
       antonVersion: '7.8.9',
-      factoryVersion: FACTORY_V1,
+      factoryVersion: FACTORY,
     });
     expect(rows.map(([k]) => k)).toEqual(['App shell', 'Build', 'UI', 'Server', 'Agent', 'Factory']);
   });

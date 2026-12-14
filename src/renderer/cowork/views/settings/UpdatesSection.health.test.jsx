@@ -13,7 +13,7 @@ vi.mock('../../api', () => ({
 // The Factory row has its own suite (UpdatesSection.factory.test.jsx). Here it
 // answers at once, so the placeholder counts below are the Server and Agent
 // rows alone.
-vi.mock('../../factory/factoryVersion', () => ({ fetchFactoryVersion: vi.fn(async () => ({ kind: 'version', version: '1' })) }));
+vi.mock('../../factory/factoryVersion', () => ({ fetchFactoryVersion: vi.fn(async () => ({ kind: 'version', version: '0123456789ab', markers: ['api-markers', 'factory-api-91'], branch: null, commit: null })) }));
 vi.mock('../../../platform/host', () => ({
   host: {
     isElectron: true,

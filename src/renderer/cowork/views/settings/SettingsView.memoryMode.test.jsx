@@ -57,7 +57,7 @@ it('shows a saved memory mode as it is', () => {
   expect(memoryModeOption(OFF)).toHaveAttribute('aria-pressed', 'false');
 });
 
-it.each([null, { kind: 'failed' }, { kind: 'version', version: '3' }])(
+it.each([null, { kind: 'failed' }, { kind: 'version', version: '0123456789ab', markers: ['api-markers', 'factory-api-91'], branch: null, commit: null }])(
   'keeps Off available until the sidecar reports memory rule cards (%j)', result => {
     version.result = result;
     renderAgentSection({ configReady: true });
@@ -71,7 +71,7 @@ it.each([null, { kind: 'failed' }, { kind: 'version', version: '3' }])(
 );
 
 it('offers all modes once the Factory sidecar can review rules and preserves the Off default', () => {
-  version.result = { kind: 'version', version: '3', rule_cards: true };
+  version.result = { kind: 'version', version: '0123456789ab', markers: ['api-markers', 'factory-api-91'], branch: null, commit: null, rule_cards: true };
   renderAgentSection({ configReady: true });
   const [auto, copilot, off] = within(screen.getByRole('group', { name: 'Memory mode' })).getAllByRole('button');
   expect(off).toHaveAttribute('aria-pressed', 'true');

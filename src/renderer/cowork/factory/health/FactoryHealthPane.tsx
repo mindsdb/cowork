@@ -21,7 +21,7 @@ import {
   MIN_RECORDED_CODEX_VERSION,
   type CliVersionRead,
 } from '../../../../shared/factory-cli';
-import { EXPECTED_FACTORY_API_VERSION } from '../factoryVersion';
+import { compareFactoryApiMarkers, type FactoryVersionResult } from '../factoryVersion';
 import { useFactoryVersion } from '../useFactoryVersion';
 import { useCliVersions } from '../useCliVersions';
 import type { FactoryCoverage, SessionCoverage, TelemetryState } from './coverage';
@@ -69,7 +69,7 @@ function Row({ label, value, status }: { label: string; value: string; status: S
     <div className="contents">
       <dt className="text-ink-3 m-0">{label}</dt>
       <dd className="font-medium text-ink m-0 min-w-0 break-words">{value}</dd>
-      <dd className="text-[12px] text-right m-0"><StatusText status={status} /></dd>
+      <dd className="text-[12px] text-right m-0 min-w-0 break-words"><StatusText status={status} /></dd>
     </div>
   );
 }
@@ -94,6 +94,20 @@ function cliRow(t: Translate, read: CliVersionRead | undefined, minimum: string)
       ? { text: t('health.versions.updateToRecord'), tone: 'warning' }
       : { text: t('health.versions.ok'), tone: 'ok' },
   };
+}
+
+/* The Factory row's status: current when the sidecar speaks this build's
+   contract markers, else the markers each side lacks, or the integer version
+   of a sidecar that predates markers. */
+function apiStatus(t: Translate, result: Extract<FactoryVersionResult, { kind: 'version' }>): Status {
+  if (result.markers === null) return { text: t('health.versions.predatesMarkers', { version: result.version }), tone: 'warning' };
+  const gap = compareFactoryApiMarkers(result.markers);
+  const sidecarMarkers = gap.sidecarLacks.join(', ');
+  const desktopMarkers = gap.desktopLacks.join(', ');
+  if (sidecarMarkers && desktopMarkers) return { text: t('health.versions.bothLack', { sidecarMarkers, desktopMarkers }), tone: 'warning' };
+  if (sidecarMarkers) return { text: t('health.versions.sidecarLacks', { markers: sidecarMarkers }), tone: 'warning' };
+  if (desktopMarkers) return { text: t('health.versions.desktopLacks', { markers: desktopMarkers }), tone: 'warning' };
+  return { text: t('health.versions.current'), tone: 'ok' };
 }
 
 function Versions({ t, connected }: { t: Translate; connected: boolean }) {
@@ -124,9 +138,7 @@ function Versions({ t, connected }: { t: Translate; connected: boolean }) {
     factoryValue = result.commit
       ? t('health.versions.branchCommit', { branch: result.branch ?? DASH, commit: result.commit.slice(0, SHORT_COMMIT) })
       : result.branch ?? DASH;
-    factoryStatus = result.version === String(EXPECTED_FACTORY_API_VERSION)
-      ? { text: t('health.versions.current'), tone: 'ok' }
-      : { text: t('health.versions.apiMismatch', { actual: result.version, expected: EXPECTED_FACTORY_API_VERSION }), tone: 'warning' };
+    factoryStatus = apiStatus(t, result);
   }
   const claude = cliRow(t, cli?.claude, MIN_RECORDED_CLAUDE_CODE_VERSION);
   const codex = cliRow(t, cli?.codex, MIN_RECORDED_CODEX_VERSION);

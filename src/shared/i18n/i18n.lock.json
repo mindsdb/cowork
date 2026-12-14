@@ -124099,38 +124099,38 @@
       "text": "42972c1b3e85"
     }
   },
-  "factory:health.versions.apiMismatch": {
+  "factory:health.versions.bothLack": {
     "de": {
-      "from": "41134ccc673f",
-      "text": "c1acf508a586"
+      "from": "637f58c96e91",
+      "text": "36584a446176"
     },
     "es": {
-      "from": "41134ccc673f",
-      "text": "06dcab8b631e"
+      "from": "637f58c96e91",
+      "text": "810882f54849"
     },
     "fr": {
-      "from": "41134ccc673f",
-      "text": "77194eb23722"
+      "from": "637f58c96e91",
+      "text": "6d0ed66ef337"
     },
     "it": {
-      "from": "41134ccc673f",
-      "text": "0539623fc2df"
+      "from": "637f58c96e91",
+      "text": "78850763e65e"
     },
     "ja": {
-      "from": "41134ccc673f",
-      "text": "fafac441fd36"
+      "from": "637f58c96e91",
+      "text": "cae5d64c080f"
     },
     "ko": {
-      "from": "41134ccc673f",
-      "text": "2a377aae3c5c"
+      "from": "637f58c96e91",
+      "text": "e304e7401a59"
     },
     "pt-BR": {
-      "from": "41134ccc673f",
-      "text": "9ad8ff3c6fc0"
+      "from": "637f58c96e91",
+      "text": "cd29aa626d23"
     },
     "zh-CN": {
-      "from": "41134ccc673f",
-      "text": "ce0f87c3519f"
+      "from": "637f58c96e91",
+      "text": "51c21bdb91f9"
     }
   },
   "factory:health.versions.branchCommit": {
@@ -124303,6 +124303,40 @@
       "text": "569af1a47dbd"
     }
   },
+  "factory:health.versions.desktopLacks": {
+    "de": {
+      "from": "1317e704a94c",
+      "text": "d759912ecef2"
+    },
+    "es": {
+      "from": "1317e704a94c",
+      "text": "4bb6ccdfdfd5"
+    },
+    "fr": {
+      "from": "1317e704a94c",
+      "text": "7c26a59f21e8"
+    },
+    "it": {
+      "from": "1317e704a94c",
+      "text": "4787bb6e469b"
+    },
+    "ja": {
+      "from": "1317e704a94c",
+      "text": "d8e3413ba5ab"
+    },
+    "ko": {
+      "from": "1317e704a94c",
+      "text": "72809932ef03"
+    },
+    "pt-BR": {
+      "from": "1317e704a94c",
+      "text": "2c9d781593da"
+    },
+    "zh-CN": {
+      "from": "1317e704a94c",
+      "text": "2f1dcf28fa1b"
+    }
+  },
   "factory:health.versions.factory": {
     "de": {
       "from": "c4b97afe643d",
@@ -124439,6 +124473,40 @@
       "text": "296de0e31f8c"
     }
   },
+  "factory:health.versions.predatesMarkers": {
+    "de": {
+      "from": "cfa82ba96e46",
+      "text": "5b5534667b34"
+    },
+    "es": {
+      "from": "cfa82ba96e46",
+      "text": "3961e3e84da2"
+    },
+    "fr": {
+      "from": "cfa82ba96e46",
+      "text": "45bf76dd6707"
+    },
+    "it": {
+      "from": "cfa82ba96e46",
+      "text": "c909b3752f49"
+    },
+    "ja": {
+      "from": "cfa82ba96e46",
+      "text": "85fa5e5130fc"
+    },
+    "ko": {
+      "from": "cfa82ba96e46",
+      "text": "9addab78ca73"
+    },
+    "pt-BR": {
+      "from": "cfa82ba96e46",
+      "text": "94cda70d5791"
+    },
+    "zh-CN": {
+      "from": "cfa82ba96e46",
+      "text": "f5fc9ab626ed"
+    }
+  },
   "factory:health.versions.service": {
     "de": {
       "from": "710dbecec395",
@@ -124505,6 +124573,40 @@
     "zh-CN": {
       "from": "63bb91b7875e",
       "text": "63bb91b7875e"
+    }
+  },
+  "factory:health.versions.sidecarLacks": {
+    "de": {
+      "from": "d0191806aa63",
+      "text": "48095e18c3c8"
+    },
+    "es": {
+      "from": "d0191806aa63",
+      "text": "95933c96d9ba"
+    },
+    "fr": {
+      "from": "d0191806aa63",
+      "text": "5e1f5eaccb8c"
+    },
+    "it": {
+      "from": "d0191806aa63",
+      "text": "c91f889675ab"
+    },
+    "ja": {
+      "from": "d0191806aa63",
+      "text": "812885988b95"
+    },
+    "ko": {
+      "from": "d0191806aa63",
+      "text": "4cfeccbe8eb7"
+    },
+    "pt-BR": {
+      "from": "d0191806aa63",
+      "text": "9dca658a8529"
+    },
+    "zh-CN": {
+      "from": "d0191806aa63",
+      "text": "b6a26da22eb5"
     }
   },
   "factory:health.versions.title": {

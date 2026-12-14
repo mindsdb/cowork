@@ -137,11 +137,15 @@ beforeEach(() => {
   resetFactoryVersionStoreForTests();
 });
 
+/* The version body of a sidecar that speaks API markers. */
+const FACTORY_VERSION_BODY = {
+  factory_api_version: '0123456789ab', factory_api_markers: ['api-markers', 'factory-api-91'], branch: 'factory-m0', commit: null,
+};
 const factoryReads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).endsWith('/factory/version'));
 
 describe('SettingsView — the Factory group', () => {
   it('shows Work first under Factory, with the branch prefix the sidecar holds', async () => {
-    routes.factory = async () => jsonRes({ factory_api_version: 1, branch: 'factory-m0', commit: null });
+    routes.factory = async () => jsonRes(FACTORY_VERSION_BODY);
     routes.branchPrefix = async () => jsonRes({ branch_prefix: 'jdoe' });
     renderSettings({ section: 'factoryWork' });
 
@@ -156,7 +160,7 @@ describe('SettingsView — the Factory group', () => {
   });
 
   it('keeps Work in the nav and says the sidecar has no Work settings when its branch prefix route answers 404', async () => {
-    routes.factory = async () => jsonRes({ factory_api_version: 1, branch: 'factory-m0', commit: null });
+    routes.factory = async () => jsonRes(FACTORY_VERSION_BODY);
     routes.branchPrefix = async () => jsonRes({ detail: 'Not Found' }, 404);
     renderSettings({ section: 'factoryWork' });
 
@@ -167,7 +171,7 @@ describe('SettingsView — the Factory group', () => {
   });
 
   it('shows Projects, Notifications, Terminal, Records, Health and Standards and learning under Factory when the route answers, and opens the clicked project', async () => {
-    routes.factory = async () => jsonRes({ factory_api_version: 1, branch: 'factory-m0', commit: null });
+    routes.factory = async () => jsonRes(FACTORY_VERSION_BODY);
     const user = userEvent.setup();
     const { onOpenFactoryProject } = renderSettings({ section: 'factoryProjects' });
 
@@ -190,7 +194,7 @@ describe('SettingsView — the Factory group', () => {
   });
 
   it('opens Kinds of work on the requested project and routes its Skills action', async () => {
-    routes.factory = async () => jsonRes({ factory_api_version: 3, branch: 'factory-m0', commit: null });
+    routes.factory = async () => jsonRes(FACTORY_VERSION_BODY);
     const onOpenFactorySkills = vi.fn();
     renderSettings({ section: 'factoryKinds', factoryKindsProjectId: alpha.id, onOpenFactorySkills });
     const pane = await screen.findByRole('region', { name: 'Kinds of work' });
@@ -201,7 +205,7 @@ describe('SettingsView — the Factory group', () => {
   });
 
   it('opens the Notifications pane from Factory and reads the saved switches', async () => {
-    routes.factory = async () => jsonRes({ factory_api_version: 3, branch: 'factory-m0', commit: null });
+    routes.factory = async () => jsonRes(FACTORY_VERSION_BODY);
     const user = userEvent.setup();
     const onSectionChange = vi.fn();
     const { setSection } = renderSettings({ section: 'factoryProjects', onSectionChange });
@@ -218,7 +222,7 @@ describe('SettingsView — the Factory group', () => {
   it('opens the Records pane from Factory and lists the stores that still hold records', async () => {
     const part = (value) => btoa(JSON.stringify(value)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
     account.token = `${part({ alg: 'none' })}.${part({ sub: 'user-1' })}.sig`;
-    routes.factory = async () => jsonRes({ factory_api_version: 3, branch: 'factory-m0', commit: null });
+    routes.factory = async () => jsonRes(FACTORY_VERSION_BODY);
     const user = userEvent.setup();
     const onSectionChange = vi.fn();
     const { setSection } = renderSettings({ section: 'factoryNotifications', onSectionChange });
@@ -234,7 +238,7 @@ describe('SettingsView — the Factory group', () => {
   });
 
   it('opens the Terminal pane from Factory with the login shell picked and Screen reader mode off', async () => {
-    routes.factory = async () => jsonRes({ factory_api_version: 3, branch: 'factory-m0', commit: null });
+    routes.factory = async () => jsonRes(FACTORY_VERSION_BODY);
     renderSettings({ section: 'factoryTerminal' });
     const pane = await screen.findByRole('region', { name: 'Terminal' });
     expect(await within(pane).findByText('Your terminal tabs')).toBeInTheDocument();
@@ -244,7 +248,7 @@ describe('SettingsView — the Factory group', () => {
   });
 
   it('leaves Terminal out of the group on a desktop without terminal tabs', async () => {
-    routes.factory = async () => jsonRes({ factory_api_version: 3, branch: 'factory-m0', commit: null });
+    routes.factory = async () => jsonRes(FACTORY_VERSION_BODY);
     hostFlags.terminal = false;
     renderSettings({ section: 'factoryProjects' });
     await screen.findByRole('region', { name: 'Projects' });
@@ -256,7 +260,7 @@ describe('SettingsView — the Factory group', () => {
   });
 
   it('keeps Terminal usable while the local server is down', async () => {
-    routes.factory = async () => jsonRes({ factory_api_version: 3, branch: 'factory-m0', commit: null });
+    routes.factory = async () => jsonRes(FACTORY_VERSION_BODY);
     const { setServerOnline } = renderSettings({ section: 'factoryProjects' });
     await screen.findByRole('region', { name: 'Projects' });
     setServerOnline(false);
@@ -301,7 +305,7 @@ describe('SettingsView — the Factory group', () => {
     await act(async () => {});
     expect(within(nav()).queryByText('Factory')).toBeNull();
 
-    routes.factory = async () => jsonRes({ factory_api_version: 3, branch: 'factory-m0', commit: null });
+    routes.factory = async () => jsonRes(FACTORY_VERSION_BODY);
     setServerOnline(true);
 
     expect(await within(nav()).findByText('Factory')).toBeInTheDocument();
@@ -312,7 +316,7 @@ describe('SettingsView — the Factory group', () => {
 
   it('never reads the route on web, where the group never shows', async () => {
     hostFlags.isWeb = true;
-    routes.factory = async () => jsonRes({ factory_api_version: 3, branch: 'factory-m0', commit: null });
+    routes.factory = async () => jsonRes(FACTORY_VERSION_BODY);
     renderSettings({ section: 'appearance' });
 
     expect(await screen.findByRole('navigation', { name: 'Settings sections' })).toBeInTheDocument();
