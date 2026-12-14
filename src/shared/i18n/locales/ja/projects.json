@@ -110,6 +110,7 @@
         "rolling": "{window, select, 7d {利用分は7日後にカウントされなくなるため、決まった曜日にリセットされることはありません。} other {利用分は5時間後にカウントされなくなります。}}"
       },
       "resetsAt": "{time}にさらに利用可能になります。",
+      "resetDateTime": "{date}, {time}",
       "notInPlan": {
         "title": "このモデルはご利用のプランに含まれていません",
         "balanceOff": "API料金で使用するには、請求で残高の利用をオンにしてください。",
@@ -529,7 +530,8 @@
       "requestTooLarge": "リクエストのサイズが上限を超えています。送信する内容を減らしてみてください。"
     },
     "projectUploads": {
-      "notUploaded": "アップロードされなかったファイル：{files}。"
+      "notUploaded": "アップロードされなかったファイル：{files}。",
+      "unsupportedType": "アップロードされなかったファイル：{files}。アーカイブ、実行ファイル、SVG 画像には対応していません。"
     },
     "fileDrop": {
       "uploading": "アップロード中…"

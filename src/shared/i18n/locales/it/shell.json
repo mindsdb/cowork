@@ -408,6 +408,7 @@
     },
     "closeMenu": "Chiudi menu",
     "openMenu": "Apri menu",
+    "taskMenu": "Menu dell’attività: {title}",
     "switchToLight": "Passa alla modalità chiara",
     "switchToDark": "Passa alla modalità scura",
     "inProject": "in {project}",

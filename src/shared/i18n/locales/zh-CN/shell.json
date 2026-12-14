@@ -408,6 +408,7 @@
     },
     "closeMenu": "关闭菜单",
     "openMenu": "打开菜单",
+    "taskMenu": "任务菜单：{title}",
     "switchToLight": "切换到浅色模式",
     "switchToDark": "切换到深色模式",
     "inProject": "位于 {project}",

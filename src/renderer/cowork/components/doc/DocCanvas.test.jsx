@@ -387,6 +387,28 @@ describe('DocCanvas comment mode', () => {
   });
 });
 
+describe('DocCanvas leaving the page', () => {
+  it('leaves no timer behind when it unmounts just after a block loses the caret', () => {
+    vi.useFakeTimers();
+    try {
+      const { unmount } = render(<Live initial={docWith([
+        { id: 'b_1', type: 'paragraph', text: 'One' },
+        { id: 'b_2', type: 'paragraph', text: 'Two' },
+      ])} />);
+      for (const text of ['One', 'Two']) {
+        const el = screen.getByText(text);
+        el.focus();
+        caretAt(el, 0);
+        act(() => { document.dispatchEvent(new Event('selectionchange')); });
+      }
+      unmount();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('DocCanvas title', () => {
   it('puts the title back when it is emptied', () => {
     const onOps = vi.fn();

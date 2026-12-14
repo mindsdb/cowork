@@ -408,6 +408,7 @@
     },
     "closeMenu": "メニューを閉じる",
     "openMenu": "メニューを開く",
+    "taskMenu": "タスクメニュー: {title}",
     "switchToLight": "ライトモードに切り替え",
     "switchToDark": "ダークモードに切り替え",
     "inProject": "{project}内",

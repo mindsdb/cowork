@@ -110,6 +110,7 @@
         "rolling": "{window, select, 7d {Cada uso deixa de contar 7 dias depois, então não há um dia fixo para zerar.} other {Cada uso deixa de contar 5 horas depois.}}"
       },
       "resetsAt": "Mais disponível às {time}.",
+      "resetDateTime": "{time} do dia {date}",
       "notInPlan": {
         "title": "Este modelo não está incluído no seu plano",
         "balanceOff": "Ative o uso do saldo em Faturamento para usá-lo com tarifas de API.",
@@ -529,7 +530,8 @@
       "requestTooLarge": "Esta solicitação excede o limite de tamanho. Tente enviar menos conteúdo."
     },
     "projectUploads": {
-      "notUploaded": "Arquivos não enviados: {files}."
+      "notUploaded": "Arquivos não enviados: {files}.",
+      "unsupportedType": "Arquivos não enviados: {files}. Arquivos compactados, executáveis e imagens SVG não são compatíveis."
     },
     "fileDrop": {
       "uploading": "Enviando…"

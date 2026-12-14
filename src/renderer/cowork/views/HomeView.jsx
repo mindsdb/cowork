@@ -1378,7 +1378,8 @@ export default function HomeView({
                     }}
                   />
                 ))
-                : (
+                : isMobile ? null : (
+                  // A phone's Home is the box alone: no use case bubbles.
                   <TaskModePills
                     onPick={(mode) => {
                       setTaskMode(mode);

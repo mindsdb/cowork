@@ -189,7 +189,9 @@ describe('Home on a phone, arriving with a start', () => {
     await user.type(screen.getByPlaceholderText(MAKE), 'A talk on our Q3 results{Enter}');
     expect(props.onSend).toHaveBeenCalledTimes(1);
     expect(startsGroup()).toBeNull();
-    expect(screen.getByRole('button', { name: 'Create slides' })).toBeInTheDocument();
+    // A phone's normal Home is the box alone, with no use case bubbles.
+    expect(screen.queryByRole('button', { name: 'Remove Slides mode' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Create slides' })).toBeNull();
   });
 
   it('is normal Home on the next visit', () => {
@@ -198,7 +200,9 @@ describe('Home on a phone, arriving with a start', () => {
     unmount();
     render(<PhoneHome props={baseProps()} />);
     expect(startsGroup()).toBeNull();
-    expect(screen.getByRole('button', { name: 'Create slides' })).toBeInTheDocument();
+    // A phone's normal Home is the box alone, with no use case bubbles.
+    expect(screen.queryByRole('button', { name: 'Remove Slides mode' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Create slides' })).toBeNull();
   });
 
   it('opens Slides with no starts for a link without a start', () => {
@@ -216,11 +220,11 @@ describe('Home on a phone, arriving with a start', () => {
     expect(screen.queryByTestId('start-attach')).toBeNull();
   });
 
-  it('shows no starts for Slides picked on Home without an arrival', async () => {
+  it('shows neither starts nor use case bubbles without an arrival', () => {
     render(<PhoneHome props={baseProps()} />);
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Create slides' }));
     expect(startsGroup()).toBeNull();
-    expect(screen.getByText('Sample prompts')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Create slides' })).toBeNull();
+    expect(screen.queryByText('Sample prompts')).toBeNull();
   });
 
   it('leaves desktop as it is: no starts on Home there', () => {
@@ -275,17 +279,17 @@ function AppLike({ props, arrival = null, onHandle }) {
   );
 }
 
-const expectNormalSlides = () => {
-  expect(screen.getByRole('button', { name: 'Remove Slides mode' })).toBeInTheDocument();
+// The arrival's start and its use case are gone: the box is plain again.
+const expectPlainHome = () => {
+  expect(screen.queryByRole('button', { name: 'Remove Slides mode' })).toBeNull();
   expect(startsGroup()).toBeNull();
   expect(screen.queryByTestId('start-attach')).toBeNull();
   expect(screen.queryByRole('button', { name: FALLBACK })).toBeNull();
   expect(screen.queryByPlaceholderText(IMPROVE)).toBeNull();
-  expect(screen.getByText('Sample prompts')).toBeInTheDocument();
 };
 
 describe('Home on a phone, the start used up', () => {
-  it('does not bring the arrival\'s start back when Slides is picked on a later Home, after a send', async () => {
+  it('does not bring the arrival\'s start back on a later Home, after a send', async () => {
     const props = baseProps();
     let handle;
     render(<AppLike props={props} arrival={IMPROVE_ARRIVAL} onHandle={(h) => { handle = h; }} />);
@@ -294,8 +298,7 @@ describe('Home on a phone, the start used up', () => {
     expect(props.onSend).toHaveBeenCalledTimes(1);
     act(() => handle.setOnHome(false));
     act(() => handle.setOnHome(true));
-    await user.click(screen.getByRole('button', { name: 'Create slides' }));
-    expectNormalSlides();
+    expectPlainHome();
   });
 
   it('a phone start widened past the phone width leaves neither Slides nor the start, in the box or the gallery', () => {
@@ -312,13 +315,11 @@ describe('Home on a phone, the start used up', () => {
     expect(handle.gallery.pickedStart).toBeNull();
   });
 
-  it('does not bring it back after Home is rebuilt across the phone width', async () => {
+  it('does not bring it back after Home is rebuilt across the phone width', () => {
     render(<AppLike props={baseProps()} arrival={IMPROVE_ARRIVAL} />);
     expect(startsGroup()).not.toBeNull();
     setWidth(800);
     setWidth(390);
-    expect(startsGroup()).toBeNull();
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Create slides' }));
-    expectNormalSlides();
+    expectPlainHome();
   });
 });
