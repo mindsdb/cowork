@@ -5,7 +5,6 @@
  * curtain while an update downloads and the UI reloads.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { mockAppHost } from '../../../tests/helpers/mockHost';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -33,15 +32,7 @@ vi.mock('./api', async (importOriginal) => ({
   recordTaskVisit: vi.fn(async () => ({})),
 }));
 
-vi.mock('../platform/host', (importOriginal) => mockAppHost(importOriginal, {
-  host: {
-    isWeb: true,
-    watchUpdateState: (cb) => {
-      updates.push = cb;
-      return () => { updates.push = null; };
-    },
-  },
-}));
+vi.mock('../platform/host');
 
 vi.mock('./code/codeModeAccess', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -52,8 +43,14 @@ vi.mock('./code/useCodeModeLifecycle', () => ({ useCodeModeLifecycle: () => {} }
 
 import { EMPTY_UPDATE_INPUT, coordinateUpdates } from '../../shared/update-coordinator';
 import App from './App';
+import { host } from '../platform/host';
 import { fetchSettings } from './api';
 import { useNativeOverlayOpen } from './lib/nativeOverlay';
+
+host.watchUpdateState = (cb) => {
+  updates.push = cb;
+  return () => { updates.push = null; };
+};
 
 /* What the desktop browser stage reads: whether any overlay is open. */
 function OverlayProbe() {

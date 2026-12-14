@@ -5,7 +5,6 @@
 //
 // Mounting pattern copied from App.deleteTask.test.jsx.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { mockAppHost } from '../../../tests/helpers/mockHost';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -35,8 +34,7 @@ vi.mock('./api', async (importOriginal) => ({
   recordTaskVisit: vi.fn(async () => ({})),
 }));
 
-// The workspace switch only renders off the web, so isWeb is false here.
-vi.mock('../platform/host', (importOriginal) => mockAppHost(importOriginal, { host: { isWeb: false } }));
+vi.mock('../platform/host');
 
 vi.mock('./code/codeModeAccess', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -58,12 +56,15 @@ vi.mock('./lib/analytics', async (importOriginal) => ({
 }));
 
 import App from './App';
+import { host } from '../platform/host';
 import { __resetDraftsForTests } from './lib/draftStore';
 import { FIRST_TASK_KEY } from './lib/firstRun';
 
 const workspace = (name) => screen.findByRole('button', { name });
 
 beforeEach(() => {
+  // The workspace switch only renders off the web.
+  host.isWeb = false;
   // An existing user: past the first visit's short sidebar and Home (ENG-5349).
   localStorage.setItem(FIRST_TASK_KEY, '1');
   __resetDraftsForTests();

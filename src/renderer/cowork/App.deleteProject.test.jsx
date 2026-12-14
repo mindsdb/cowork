@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { mockAppHost } from '../../../tests/helpers/mockHost';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -69,7 +68,7 @@ vi.mock('./views/ChatView', () => ({
   default: ({ task }) => <div>Chat task: {task?.title || 'none'}</div>,
 }));
 
-vi.mock('../platform/host', (importOriginal) => mockAppHost(importOriginal, { host: { isWeb: true } }));
+vi.mock('../platform/host');
 
 import App from './App';
 import {

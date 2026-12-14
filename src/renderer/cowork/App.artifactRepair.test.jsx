@@ -3,7 +3,6 @@
 // stubbed ArtifactsView runs the viewer's resolve-then-address sequence, and
 // the stubbed ChatView exposes the composer's mutes and the transcript.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { mockAppHost } from '../../../tests/helpers/mockHost';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -153,7 +152,7 @@ vi.mock('./views/ArtifactsView', async () => {
   return { default: Page };
 });
 
-vi.mock('../platform/host', (importOriginal) => mockAppHost(importOriginal, { host: { isWeb: true } }));
+vi.mock('../platform/host');
 
 import App from './App';
 import { SHORT_REQUEST_TIMEOUT_MS } from './api';

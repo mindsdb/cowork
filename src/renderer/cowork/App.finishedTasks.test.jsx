@@ -4,7 +4,6 @@
 // them, so an account with a busy schedule had its own tasks past the warm-up.
 // Home reads those transcripts itself. Opening a task takes it off the list.
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { mockAppHost } from '../../../tests/helpers/mockHost';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 // Each test renders the whole App, which takes 3 to 5 s on a CI runner, so the
@@ -38,7 +37,7 @@ vi.mock('./api', async (importOriginal) => ({
   recordTaskVisit: vi.fn(async () => ({})),
 }));
 
-vi.mock('../platform/host', (importOriginal) => mockAppHost(importOriginal));
+vi.mock('../platform/host');
 
 import App from './App';
 import { __resetDraftsForTests } from './lib/draftStore';

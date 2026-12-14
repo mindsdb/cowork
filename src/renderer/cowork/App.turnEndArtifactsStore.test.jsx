@@ -4,7 +4,6 @@
 //
 // Mounting pattern copied from App.incompleteReason.test.jsx.
 import { it, expect, vi, beforeEach } from 'vitest';
-import { mockAppHost } from '../../../tests/helpers/mockHost';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -58,7 +57,7 @@ vi.mock('./api', async (importOriginal) => ({
   },
 }));
 
-vi.mock('../platform/host', (importOriginal) => mockAppHost(importOriginal));
+vi.mock('../platform/host');
 
 import App from './App';
 import { __resetDraftsForTests } from './lib/draftStore';

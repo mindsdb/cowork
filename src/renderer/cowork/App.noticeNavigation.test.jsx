@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { mockAppHost } from '../../../tests/helpers/mockHost';
 import { act, render, screen, waitFor } from '@testing-library/react';
 
 
@@ -70,12 +69,7 @@ vi.mock('./views/ChatView', () => ({
   default: () => <div>Chat</div>,
 }));
 
-vi.mock('../platform/host', (importOriginal) => mockAppHost(importOriginal, {
-  host: {
-    isWeb: true,
-    getKeychainPref: vi.fn(async () => false),
-  },
-}));
+vi.mock('../platform/host');
 
 vi.mock('./hooks/useNotices', () => ({
   useNotices: ({ onOpen }) => { spies.openNotice = onOpen; return { available: false }; },

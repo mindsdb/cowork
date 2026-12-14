@@ -7,7 +7,6 @@
 // bubble instead of its error card once loaded this way, even though the
 // exact same turn renders correctly as part of the first page.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { mockAppHost } from '../../../tests/helpers/mockHost';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -43,7 +42,7 @@ vi.mock('./api', async (importOriginal) => ({
   unpinTask: vi.fn(async () => ({})),
 }));
 
-vi.mock('../platform/host', (importOriginal) => mockAppHost(importOriginal));
+vi.mock('../platform/host');
 
 import App from './App';
 import { __resetDraftsForTests } from './lib/draftStore';

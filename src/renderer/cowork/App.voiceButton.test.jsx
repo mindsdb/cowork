@@ -4,7 +4,6 @@
  * once a read that failed is asked again and answers yes (ENG-4138).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mockAppHost } from '../../../tests/helpers/mockHost';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -61,13 +60,7 @@ vi.mock('./api', async (importOriginal) => ({
   },
 }));
 
-vi.mock('../platform/host', (importOriginal) => mockAppHost(importOriginal, {
-  host: {
-    isWeb: true,
-    supportsInAppBrowser: false,
-    getKeychainPref: vi.fn(async () => false),
-  },
-}));
+vi.mock('../platform/host');
 
 vi.mock('./code/codeModeAccess', async (importOriginal) => ({
   ...(await importOriginal()),

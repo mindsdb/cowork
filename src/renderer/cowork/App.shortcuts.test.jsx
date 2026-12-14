@@ -2,7 +2,6 @@
    in a doc, Cmd+B bolds and Cmd+K adds a link; neither may also fold the
    sidebar or open search (found in QA, 2026-10-26). */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { mockAppHost } from '../../../tests/helpers/mockHost';
 import { act, render, screen } from '@testing-library/react';
 
 const streams = vi.hoisted(() => ({ capture: () => () => ({ abort: () => {} }) }));
@@ -62,12 +61,7 @@ vi.mock('./views/ProjectsView', () => ({
   ),
 }));
 
-vi.mock('../platform/host', (importOriginal) => mockAppHost(importOriginal, {
-  host: {
-    isWeb: true,
-    getKeychainPref: vi.fn(async () => false),
-  },
-}));
+vi.mock('../platform/host');
 
 import App from './App';
 

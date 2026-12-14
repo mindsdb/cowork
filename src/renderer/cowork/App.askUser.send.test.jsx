@@ -1,5 +1,4 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { mockAppHost } from '../../../tests/helpers/mockHost';
 import { render, screen, waitFor, act, fireEvent, within, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -176,17 +175,7 @@ vi.mock('./components/artifact', () => ({
   ) : null),
 }));
 
-// Spread the real host rather than listing methods, and override only what
-// these tests need to control. A hand-listed mock breaks whenever App gains a
-// host call in a mount effect — `getShellAutoUpdate` / `onShellAutoUpdate`
-// (ENG shell auto-update) did exactly that, and every test in this file died on
-// `host.getShellAutoUpdate is not a function` even though none of them touch
-// updates. This file is the only place that mocks the host and renders the
-// whole App, so there is no shared fixture to keep in sync; spreading the real
-// module is what makes it stop being a tripwire. Safe because every real host
-// method is web-aware: `isElectron` is false under jsdom, so each one returns
-// its no-Electron default instead of reaching for a bridge.
-vi.mock('../platform/host', (importOriginal) => mockAppHost(importOriginal, { host: { getAccessToken: vi.fn(async () => null) } }));
+vi.mock('../platform/host');
 
 vi.mock('./lib/analytics', () => ({
   trackDataSourceConnected: vi.fn(),

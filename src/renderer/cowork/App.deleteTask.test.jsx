@@ -9,7 +9,6 @@
 // not an exported helper. Third copy of the block; a shared fixture is worth
 // doing on the next one.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { mockAppHost } from '../../../tests/helpers/mockHost';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -52,10 +51,7 @@ vi.mock('./api', async (importOriginal) => ({
   moveTaskToProject: (...args) => spies.moveTaskToProject(...args),
 }));
 
-// Spread the real host and override only what a mount needs. isElectron stays
-// false, so every real host method returns its no-Electron default rather than
-// reaching for a bridge.
-vi.mock('../platform/host', (importOriginal) => mockAppHost(importOriginal));
+vi.mock('../platform/host');
 
 import App from './App';
 import { __resetDraftsForTests } from './lib/draftStore';

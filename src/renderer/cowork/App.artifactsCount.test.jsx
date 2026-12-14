@@ -2,7 +2,6 @@
 // delete surface goes through deleteArtifactAndSync, so these tests delete
 // through it directly instead of driving a particular view.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mockAppHost } from '../../../tests/helpers/mockHost';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -62,7 +61,7 @@ vi.mock('./views/ChatView', () => ({
   default: () => <div>Chat</div>,
 }));
 
-vi.mock('../platform/host', (importOriginal) => mockAppHost(importOriginal, { host: { isWeb: true } }));
+vi.mock('../platform/host');
 
 vi.mock('./components/artifact/ArtifactViewer', async (importOriginal) => ({
   ...(await importOriginal()),
