@@ -12,7 +12,7 @@
 // tests drive the real component through both views.
 
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { confirmDialog } from '../../../../tests/helpers/confirmDialog';
 import userEvent from '@testing-library/user-event';
 
@@ -567,7 +567,7 @@ describe('delete gives feedback while it runs', () => {
     return { promise, resolve };
   };
 
-  it('marks the card and the confirm Deleting… until the delete ends', async () => {
+  it('closes the confirm at once and marks the card Deleting… until the delete ends', async () => {
     const gate = deferred();
     api.deleteArtifact.mockReturnValueOnce(gate.promise);
     toastAdd.mockClear();
@@ -579,16 +579,15 @@ describe('delete gives feedback while it runs', () => {
     fireEvent.click(screen.getByText('Delete'));
     await confirmDialog();
 
-    // The confirm stays open and busy, and the card behind it says so too.
-    await within(screen.getByRole('dialog')).findByText('Deleting…');
-    expect(screen.getAllByText('Deleting…').length).toBeGreaterThan(1);
+    // The page stays usable while the delete runs; the card says so.
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getAllByText('Deleting…').length).toBeGreaterThan(0);
 
     gate.resolve();
     // Dropping the card is App's job (it owns the list); see App.artifactsCount.test.jsx.
     await vi.waitFor(() => expect(toastAdd).toHaveBeenCalledWith(
       expect.objectContaining({ title: 'Deleted.', type: 'success' }),
     ));
-    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('clears the phase when the delete fails, so the card is usable again', async () => {

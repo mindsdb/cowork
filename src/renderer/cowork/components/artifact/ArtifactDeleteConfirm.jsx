@@ -8,7 +8,8 @@ import { useTranslation } from '../../../lib/i18n';
 export function useArtifactDeleteConfirm() {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  // The artifact a list asked about; a preview deletes its own and passes none.
+  // Optional artifact passed to `request`, handed to `work` on confirm; null
+  // when the caller deletes a fixed artifact.
   const [target, setTarget] = useState(null);
   return {
     busy,

@@ -997,8 +997,16 @@ export default function ArtifactsView({
   };
 
   // A single delete from a card or row menu asks first, like the viewer's.
-  // Both menus offer Delete only on artifacts the person can delete.
+  // Both menus offer Delete only on artifacts the person can delete. Like the
+  // bulk confirm, this one closes at once: the delete can take seconds, and the
+  // card's Deleting… phase and the toast report it. The artifact is looked up
+  // again by path, so one that changed or left the list while the confirm was
+  // open is not deleted from a stale copy.
   const deletion = useArtifactDeleteConfirm();
+  const confirmTrash = (asked) => {
+    const artifact = (list || []).find((a) => a.path === asked?.path);
+    if (artifact) handleTrash(artifact);
+  };
 
   const handleTrash = async (artifact) => {
     const outcome = await trashOne(artifact);
@@ -1451,7 +1459,7 @@ export default function ArtifactsView({
       />
       <ArtifactDeleteConfirm
         title={deletion.target ? displayTitle(deletion.target) : ''}
-        dialog={deletion.dialog(handleTrash)}
+        dialog={deletion.dialog(confirmTrash)}
       />
       <ConfirmModal
         open={pendingBulkDelete.length > 0}

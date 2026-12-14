@@ -1,5 +1,6 @@
 // Delete from a card or row menu asks first, the same way the viewer and the
-// bulk delete do: cancelling keeps the artifact, confirming deletes it.
+// bulk delete do: cancelling keeps the artifact, confirming deletes it. Like
+// the bulk confirm, this one closes as soon as the delete starts.
 
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
@@ -82,5 +83,28 @@ describe.each(['list', 'grid'])('ArtifactsView single delete (%s view)', (view) 
     expect(deleteArtifactAndSync.mock.calls[0][0].id).toBe('a1');
     await waitFor(() => expect(toastAdd).toHaveBeenCalledWith(expect.objectContaining({ title: 'Deleted.', type: 'success' })));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('closes the confirm, says why and keeps the artifact when the delete fails', async () => {
+    deleteArtifactAndSync.mockRejectedValue(new Error('locked'));
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    render(<ArtifactsView artifacts={[ARTIFACT]} />);
+    const dialog = await chooseDelete(user, view);
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    await waitFor(() => expect(toastAdd).toHaveBeenCalledWith(expect.objectContaining({ title: 'Delete failed: locked', type: 'danger' })));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByText('Sales deck')).toBeInTheDocument();
+  });
+
+  it('deletes nothing when the artifact left the list while the confirm was open', async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    const { rerender } = render(<ArtifactsView artifacts={[ARTIFACT]} />);
+    const dialog = await chooseDelete(user, view);
+    rerender(<ArtifactsView artifacts={[]} />);
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(deleteArtifactAndSync).not.toHaveBeenCalled();
   });
 });
