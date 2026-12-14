@@ -140,6 +140,22 @@ function tail(text) {
   return text.length > CAPTION_CHARS ? `…${text.slice(-CAPTION_CHARS)}` : text;
 }
 
+// A call cut off (ZDR): its line closes once the session confirms the close, or after this.
+export const CUT_OFF_CLOSE_MS = ABANDONED_CLOSE_MS;
+function closeOnceClosed({ channel, peer }, waitForClose) {
+  let timer = null;
+  const close = () => {
+    clearTimeout(timer);
+    try { channel?.close(); } catch { /* already closed */ }
+    try { peer?.close(); } catch { /* already closed */ }
+  };
+  if (!waitForClose || !channel) { close(); return; }
+  timer = setTimeout(close, CUT_OFF_CLOSE_MS);
+  channel.addEventListener('message', ({ data }) => {
+    try { if (JSON.parse(data)?.type === 'session.closed') close(); } catch { /* not an event */ }
+  });
+}
+
 // Whether a call in `phase` still holds the line: an ended one only shows its card.
 export const voiceCallRunning = (phase) => phase !== 'idle' && phase !== 'ended';
 
@@ -478,7 +494,7 @@ export function useVoiceCall({ onAsk, context, busy, onAway }) {
         }
       };
       peer.addEventListener('track', (e) => {
-        if (mine.abandoned) return;
+        if (mine.abandoned || mine.cutOff) return;
         const voice = new MediaStream([e.track]);
         audio.srcObject = voice;
         audio.play().catch(() => {});
@@ -500,7 +516,7 @@ export function useVoiceCall({ onAsk, context, busy, onAway }) {
       const channel = peer.createDataChannel(CHANNEL);
       mine.channel = channel;
       channel.addEventListener('message', ({ data }) => {
-        if (mine.abandoned) return;
+        if (mine.abandoned || mine.cutOff) return;
         try { onEvent(JSON.parse(data)); } catch { /* not an event */ }
       });
       channel.addEventListener('close', () => {
@@ -559,6 +575,28 @@ export function useVoiceCall({ onAsk, context, busy, onAway }) {
   }, [cleanup, send]);
   startRef.current = start;
   endRef.current = end;
+
+  // Ends the call at once, not by the person: the card stays on `reason` (ZDR turned on, ENG-5272).
+  // The microphone stops now; the line closes once the session confirms the close.
+  const cutOff = useCallback((reason) => {
+    const current = call.current;
+    if (current && !current.connecting) {
+      current.cutOff = true;
+      const line = { channel: current.channel, peer: current.peer };
+      const sent = send({ type: 'session.close' });
+      current.channel = null;
+      current.peer = null;
+      cleanup();
+      closeOnceClosed(line, sent);
+    } else if (current) {
+      cleanup();
+    }
+    setMicOn(false);
+    setClosing(false);
+    setNeedsCredits(false);
+    setNotice(reason);
+    setPhase('ended');
+  }, [cleanup, send]);
 
   // The microphone of `owner` goes off now, not when the session confirms it closed.
   const stopMicrophone = useCallback((owner) => {
@@ -723,7 +761,7 @@ export function useVoiceCall({ onAsk, context, busy, onAway }) {
 
   return {
     phase, notice, needsCredits, captions, agentSpeaking, working, micOn, meters, closing, voice, previewing,
-    lingering, analyzing, start, end, hangUp, hangUpAfterAnswer, toggleMic, announce, switchVoice, preview, signOff, callBack, isOn, armAway, resume,
+    lingering, analyzing, start, end, cutOff, hangUp, hangUpAfterAnswer, toggleMic, announce, switchVoice, preview, signOff, callBack, isOn, armAway, resume,
     dismiss: () => { setPhase('idle'); setNotice(''); setNeedsCredits(false); },
   };
 }

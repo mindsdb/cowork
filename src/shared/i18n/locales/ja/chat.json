@@ -875,6 +875,7 @@
     "noMicrophone": "マイクが見つかりません。",
     "couldNotStart": "音声通話を開始できませんでした。",
     "endedReason": "通話が終了しました（{reason}）。",
+    "endedZdr": "データ保持ゼロが有効になったため、通話を終了しました。",
     "needsCredits": "音声モードを使うには、アカウントにクレジットを追加してください。",
     "needsCreditsMobile": "音声モードにはアカウントのクレジットが必要です。",
     "addCredits": "クレジットを追加",
