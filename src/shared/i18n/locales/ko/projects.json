@@ -529,7 +529,8 @@
       "requestTooLarge": "요청 크기가 한도를 초과했습니다. 전송할 내용을 줄여 보세요."
     },
     "projectUploads": {
-      "notUploaded": "업로드되지 않은 파일: {files}."
+      "notUploaded": "업로드되지 않은 파일: {files}.",
+      "unsupportedType": "업로드되지 않은 파일: {files}. 압축 파일, 실행 파일, SVG 이미지는 지원되지 않습니다."
     },
     "fileDrop": {
       "uploading": "업로드 중…"

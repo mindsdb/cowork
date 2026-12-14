@@ -529,7 +529,8 @@
       "requestTooLarge": "本次请求超过了大小限制。请尝试减少发送的内容。"
     },
     "projectUploads": {
-      "notUploaded": "未上传的文件：{files}。"
+      "notUploaded": "未上传的文件：{files}。",
+      "unsupportedType": "未上传的文件：{files}。不支持压缩包、可执行文件和 SVG 图片。"
     },
     "fileDrop": {
       "uploading": "正在上传…"

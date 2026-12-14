@@ -49,6 +49,7 @@ import ProjectsView from './views/ProjectsView';
 import ScheduledView from './views/ScheduledView';
 import ScheduleTaskModal from './components/schedule/ScheduleTaskModal';
 import { localFileAttachments } from './lib/localFileAttachments';
+import { refusedUploadsSentence, splitRefusedUploads } from './lib/uploadFileTypes';
 import { useScheduleFromAnswer } from './hooks/useScheduleFromAnswer';
 import TasksView from './views/TasksView';
 import ScheduleDetailView from './views/ScheduleDetailView';
@@ -4378,7 +4379,9 @@ function AppCore() {
   const attachmentSessionId = route === 'task' && currentTask && !String(currentTask.id).startsWith('tmp-') ? currentTask.id : null;
 
   const handleAttachFiles = (files) => {
-    const list = localFileAttachments(files);
+    const { allowed, refused } = splitRefusedUploads(files);
+    if (refused.length) toastManager.add({ type: 'danger', title: refusedUploadsSentence(refused) });
+    const list = localFileAttachments(allowed);
     setComposerAttachments((prev) => [...prev, ...list]);
   };
 

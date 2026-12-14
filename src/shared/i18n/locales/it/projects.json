@@ -529,7 +529,8 @@
       "requestTooLarge": "Questa richiesta supera il limite di dimensione. Prova a inviare meno contenuti."
     },
     "projectUploads": {
-      "notUploaded": "File non caricati: {files}."
+      "notUploaded": "File non caricati: {files}.",
+      "unsupportedType": "File non caricati: {files}. Archivi, eseguibili e immagini SVG non sono supportati."
     },
     "fileDrop": {
       "uploading": "Caricamento…"

@@ -17,6 +17,7 @@ import { isAntonConfigError } from './lib/antonErrors';
 import { ADDON_REQUEST_TIMEOUT_MS, foldAddonMessages, isValidLocalKey } from './lib/addons';
 import { NO_SERVER_ANSWER_CODE, readRefusalBody, readRefusalObject, readRetryAfter, refusalMessage } from './lib/httpRefusal';
 import { host } from '../platform/host';
+import { refusedUploadsSentence, splitRefusedUploads } from './lib/uploadFileTypes';
 import { withoutNotionPageNotes, stripNotionPageNoteFromTitle } from './lib/notionPageNote';
 import { currentServerLocale } from '../lib/i18n';
 import { transformSettingsRows, diffSettingsForWrite, mergeRecommendedModels, committedSettingsPatch, CLIENT_TO_SERVER } from './lib/settingsTransform';
@@ -1679,14 +1680,21 @@ export async function uploadProjectFiles(projectName, files) {
   // `files` is an iterable of File objects (drag&drop or input).
   // Endpoint accepts a multipart payload with a repeated `files`
   // field — same shape FastAPI's `list[UploadFile]` consumes.
+  // A file of a type the server refuses stays out of the request, and comes
+  // back as a refused result so the rest still upload.
+  const { allowed, refused } = splitRefusedUploads(files);
+  const refusedResults = refused.map((f) => ({ name: f.name, ok: false, unsupportedType: true }));
+  if (!allowed.length) return { results: refusedResults };
   const form = new FormData();
-  for (const f of files) form.append('files', f, f.name);
+  for (const f of allowed) form.append('files', f, f.name);
   const res = await authFetch(BASE + `/projects/${enc(projectName)}/files/upload`, {
     method: 'POST',
     body: form,
   });
   if (!res.ok) throw await responseError(res, `Upload failed (${res.status})`, { fileUpload: true });
-  return res.json();
+  const data = await res.json();
+  if (!refusedResults.length) return data;
+  return { ...data, results: [...(Array.isArray(data?.results) ? data.results : []), ...refusedResults] };
 }
 
 export async function deleteProjectFile(projectName, path) {
@@ -3827,6 +3835,10 @@ export async function uploadAttachments(files, { projectName, sessionId, timeout
     throw new Error('Open a saved task before attaching files (project and conversation id are required).');
   }
   const enc = encodeURIComponent;
+  // The caller sends the ids it gets back, so a file the server would refuse
+  // fails the whole call here rather than going missing from the message.
+  const { refused } = splitRefusedUploads(files);
+  if (refused.length) throw new Error(refusedUploadsSentence(refused));
   const form = new FormData();
   const list = Array.from(files);
   list.forEach((file) => form.append('files', file));

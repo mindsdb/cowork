@@ -529,7 +529,8 @@
       "requestTooLarge": "Cette requête dépasse la taille maximale autorisée. Essayez d’envoyer moins de contenu."
     },
     "projectUploads": {
-      "notUploaded": "Fichiers non importés : {files}."
+      "notUploaded": "Fichiers non importés : {files}.",
+      "unsupportedType": "Fichiers non importés : {files}. Les archives, les exécutables et les images SVG ne sont pas pris en charge."
     },
     "fileDrop": {
       "uploading": "Importation…"
