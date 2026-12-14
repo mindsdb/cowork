@@ -796,8 +796,6 @@
     "back": "Zurück",
     "forward": "Vorwärts",
     "search": "Suchen",
-    "searchPrefix": "Suche:",
-    "searchLast": "Suchen, letzte Suche: {query}",
     "searchTitle": "Suchen ({shortcut})",
     "backTo": "Zurück zu",
     "history": "Verlauf",

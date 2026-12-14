@@ -796,8 +796,6 @@
     "back": "Back",
     "forward": "Forward",
     "search": "Search",
-    "searchPrefix": "Search:",
-    "searchLast": "Search, last search: {query}",
     "searchTitle": "Search ({shortcut})",
     "backTo": "Back to",
     "history": "History",

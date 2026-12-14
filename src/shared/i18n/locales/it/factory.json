@@ -796,8 +796,6 @@
     "back": "Indietro",
     "forward": "Avanti",
     "search": "Cerca",
-    "searchPrefix": "Ricerca:",
-    "searchLast": "Cerca, ultima ricerca: {query}",
     "searchTitle": "Cerca ({shortcut})",
     "backTo": "Torna a",
     "history": "Cronologia",

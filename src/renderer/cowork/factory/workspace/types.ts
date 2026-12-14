@@ -1,7 +1,6 @@
 import type { ComponentType, ReactElement, ReactNode } from 'react';
 import type { LucideProps } from 'lucide-react';
 import type { StatusTone } from '../../components/collection/StatusDot';
-import type { FactorySearchStore } from '../search/useFactorySearchQuery';
 
 import type { WorkspacePanes } from './useWorkspacePanes';
 import type { OpenOptions, WorkspaceRoute } from './workspaceModel';
@@ -51,6 +50,12 @@ export interface FactorySideBarProps {
   groups?: ReactNode;
 }
 
+/** The collapsed side bar takes the side bar's props, and search, which the expanded side bar's header holds. */
+export interface FactoryRailProps extends FactorySideBarProps {
+  /** Opens Factory's search, as Cmd-K does. Absent: no search button. */
+  onOpenSearch?: () => void;
+}
+
 export interface ViewRenderContext {
   pane: number;
   /** The view's key, which a page edit marks and saves under. */
@@ -93,8 +98,6 @@ export interface FactoryWorkspaceProps {
   onOpenList?: (list: FactoryPage) => void;
   onToggleSidebar?: () => void;
   onOpenSearch?: () => void;
-  /** The store of App's query for Factory's search, which each pane bar's search field shows. */
-  searchStore?: FactorySearchStore;
   onStartWork?: () => void;
   modeSwitch?: ReactNode;
   startBox?: ReactNode;
