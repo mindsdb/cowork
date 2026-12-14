@@ -2678,7 +2678,7 @@ describe("the window's requests to the server across a start and an exit", () =>
    *  with what the listener hands Electron once it lets the fetch go. */
   function windowFetch(): { sent: Promise<BeforeSendResponse>; isSent: () => boolean } {
     const listener = serverTokenListener({
-      guard: { mayCarryServerToken: () => true },
+      guard: { mayCarryServerToken: () => true, mayReadPreviewAssets: () => false },
       serverPort: () => PORT,
       token: getServerAuthToken,
       windowProof: getWindowProof,
