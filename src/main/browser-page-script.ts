@@ -29,7 +29,9 @@
  * password the person shows before then, with no read in between, reads as
  * an ordinary field. It watches the document and the open shadow roots it
  * finds, and a toggle in a closed shadow root counts only once a read has
- * seen the field as secret. Challenge frames are reported when the person can
+ * seen the field as secret. An element under another one (a cookie banner, a
+ * modal's backdrop) reads as offscreen, as one outside the viewport does, and
+ * gets no screenshot label. Challenge frames are reported when the person can
  * see them: the page lists its frame elements and whether each one shows, and
  * main joins them with the frame tree's URLs (`challengesFrom`), which counts
  * a check frame with no element in the DOM by its presence.
@@ -98,7 +100,8 @@ export interface RawSnapshot {
   /** Every frame element in the page's DOM (open shadow roots included), and
       whether the person can see it: a non-empty box in the viewport, not hidden. */
   frames: DomFrame[];
-  /** Boxes of the numbered elements in the viewport, in CSS pixels, for screenshot labels. */
+  /** Boxes of the numbered elements a person sees (in the viewport, not
+      covered), in CSS pixels, for screenshot labels. */
   boxes: ElementBox[];
   viewport: { width: number; height: number };
 }
@@ -337,6 +340,46 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     return found;
   };
 
+  /* The deepest element at a point of the viewport, inside open shadow roots too. */
+  const deepAt = (x: number, y: number): Element | null => {
+    let el: Element | null = typeof doc.elementFromPoint === 'function' ? doc.elementFromPoint(x, y) : null;
+    while (el?.shadowRoot) {
+      const inner = el.shadowRoot.elementFromPoint(x, y);
+      if (!inner || inner === el) break;
+      el = inner;
+    }
+    return el;
+  };
+
+  /* Whether another element covers `el` where it is in the viewport: the hit
+     test misses it at the centre of that part and at two more points along
+     it. A hit in one of its labels is a hit, since custom check boxes hide the
+     real input under a styled label. No element at a point means the document
+     has no layout, so nothing counts as covered. */
+  const covered = (el: Element, box: Box): boolean => {
+    if (typeof doc.elementFromPoint !== 'function' || win.getComputedStyle(el).pointerEvents === 'none') return false;
+    const left = Math.max(box.x, 0);
+    const top = Math.max(box.y, 0);
+    const right = Math.min(box.x + box.width, viewport.width);
+    const bottom = Math.min(box.y + box.height, viewport.height);
+    const x = (left + right) / 2;
+    const y = (top + bottom) / 2;
+    const points = right - left >= bottom - top
+      ? [[x, y], [left + (right - left) / 4, y], [right - (right - left) / 4, y]]
+      : [[x, y], [x, top + (bottom - top) / 4], [x, bottom - (bottom - top) / 4]];
+    const enclosing = el.parentElement?.closest('label') ?? null;
+    const isOwn = (at: Node): boolean => at === el || at === enclosing
+      || (at.nodeType === 1 && tagOf(at as Element) === 'label' && (at as HTMLLabelElement).control === el);
+    for (const [px, py] of points) {
+      const hit = deepAt(px, py);
+      if (!hit) return false;
+      for (let at: Node | null = hit; at; at = parentAcross(at)) {
+        if (isOwn(at)) return false;
+      }
+    }
+    return true;
+  };
+
   const snapshot = (maxText: number, maxElements: number) => {
     for (const [id, el] of world.ids) {
       if (!el.isConnected) {
@@ -360,9 +403,10 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       }
       if (!isShown) continue;
       if (elements.length >= maxElements) continue;
+      const seen = visible && !covered(el, box);
       const id = idOf(el);
-      elements.push(describe(el, id, role, !visible));
-      if (visible) {
+      elements.push(describe(el, id, role, !seen));
+      if (seen) {
         boxes.push({
           id,
           x: Math.round(box.x),
@@ -552,13 +596,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       return { ok: true, chosen: matches.map((m) => clean((m as HTMLOptionElement).label || (m as HTMLOptionElement).text, 120)) };
     }
     case 'atPoint': {
-      // The deepest element there, inside open shadow roots too.
-      let el: Element | null = typeof doc.elementFromPoint === 'function' ? doc.elementFromPoint(request.x, request.y) : null;
-      while (el?.shadowRoot) {
-        const inner = el.shadowRoot.elementFromPoint(request.x, request.y);
-        if (!inner || inner === el) break;
-        el = inner;
-      }
+      const el = deepAt(request.x, request.y);
       // The nearest element a person would click: a label inside a button is the button.
       for (let at: Node | null = el; at; at = parentAcross(at)) {
         if (at.nodeType !== 1) continue;

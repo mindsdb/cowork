@@ -462,6 +462,126 @@ describe('the isolated-world page read', () => {
   });
 });
 
+describe('covered elements', () => {
+  /* The test DOM lays nothing out, so the hit test is faked: the last of
+     `stack` whose box holds the point is on top. A shadow root answers for
+     its own elements the same way. */
+  let restore: (() => void) | null = null;
+  function stackOf(...stack: Element[]): void {
+    const contains = (el: Element, x: number, y: number) => {
+      const r = el.getBoundingClientRect();
+      return x >= r.left && x < r.left + r.width && y >= r.top && y < r.top + r.height;
+    };
+    const top = (from: Element[], x: number, y: number) => [...from].reverse().find((el) => contains(el, x, y)) ?? null;
+    const before = Object.getOwnPropertyDescriptor(document, 'elementFromPoint');
+    Object.defineProperty(document, 'elementFromPoint', {
+      configurable: true,
+      value: (x: number, y: number) => top(stack.filter((el) => el.getRootNode() === document), x, y) ?? document.body,
+    });
+    for (const el of stack) {
+      const root = el.getRootNode();
+      if (root instanceof ShadowRoot) root.elementFromPoint = (x: number, y: number) => top(stack.filter((e) => e.getRootNode() === root), x, y);
+    }
+    restore = () => {
+      if (before) Object.defineProperty(document, 'elementFromPoint', before);
+      else delete (document as unknown as Record<string, unknown>).elementFromPoint;
+    };
+  }
+  afterEach(() => {
+    restore?.();
+    restore = null;
+  });
+
+  const byId = (id: string) => document.getElementById(id)!;
+  const entry = (page: RawSnapshot, name: string) => page.elements.find((e) => e.name === name)!;
+  const boxed = (page: RawSnapshot, name: string) => page.boxes.some((b) => b.id === entry(page, name).id);
+
+  it('marks a button under an overlay offscreen with no box, and lists the overlay\'s controls with boxes', () => {
+    document.body.innerHTML = `
+      <button id="buy">Buy</button>
+      <div id="overlay"><button id="accept">Accept cookies</button><button id="close">Close</button></div>`;
+    place(byId('buy'), 10, 10, 80, 20);
+    place(byId('overlay'), 0, 0, 800, 600);
+    place(byId('accept'), 600, 500, 120, 30);
+    place(byId('close'), 740, 500, 40, 30);
+    stackOf(byId('buy'), byId('overlay'), byId('accept'), byId('close'));
+    const page = snapshot(freshWorld());
+    expect(entry(page, 'Buy')).toMatchObject({ offscreen: true });
+    expect(boxed(page, 'Buy')).toBe(false);
+    for (const name of ['Accept cookies', 'Close']) {
+      expect(entry(page, name).offscreen).toBeUndefined();
+      expect(boxed(page, name)).toBe(true);
+    }
+  });
+
+  it('keeps an element visible when part of it shows past what covers it', () => {
+    document.body.innerHTML = '<a id="more" href="/more">Show all results</a><div id="banner"></div>';
+    place(byId('more'), 10, 100, 200, 20);
+    // Covers the centre and the first quarter point, not the third.
+    place(byId('banner'), 0, 90, 120, 40);
+    stackOf(byId('more'), byId('banner'));
+    const page = snapshot(freshWorld());
+    expect(entry(page, 'Show all results').offscreen).toBeUndefined();
+    expect(boxed(page, 'Show all results')).toBe(true);
+  });
+
+  it('tells an element in an open shadow root from what covers it', () => {
+    document.body.innerHTML = '<div id="host"></div><div id="sheet"></div>';
+    const root = byId('host').attachShadow({ mode: 'open' });
+    root.innerHTML = '<button id="in">Inside</button><button id="under">Under the sheet</button>';
+    place(byId('host'), 0, 0, 800, 200);
+    place(root.getElementById('in')!, 10, 10, 80, 20);
+    place(root.getElementById('under')!, 10, 150, 80, 20);
+    place(byId('sheet'), 0, 140, 800, 60);
+    stackOf(byId('host'), root.getElementById('in')!, root.getElementById('under')!, byId('sheet'));
+    const page = snapshot(freshWorld());
+    expect(entry(page, 'Inside').offscreen).toBeUndefined();
+    expect(boxed(page, 'Inside')).toBe(true);
+    expect(entry(page, 'Under the sheet')).toMatchObject({ offscreen: true });
+  });
+
+  it('keeps a check box visible that its label\'s styled box covers, wrapped or named by for', () => {
+    document.body.innerHTML = `
+      <label id="wrap"><input id="keep" type="checkbox"><span id="keep-box"></span> Keep me signed in</label>
+      <input id="terms" type="checkbox"><label id="terms-label" for="terms"><span id="terms-box"></span> I accept the terms</label>`;
+    place(byId('wrap'), 10, 10, 200, 20);
+    place(byId('keep'), 12, 12, 1, 1);
+    place(byId('keep-box'), 10, 10, 20, 20);
+    place(byId('terms'), 12, 52, 1, 1);
+    place(byId('terms-label'), 10, 50, 200, 20);
+    place(byId('terms-box'), 10, 50, 20, 20);
+    stackOf(byId('wrap'), byId('keep'), byId('keep-box'), byId('terms'), byId('terms-label'), byId('terms-box'));
+    const page = snapshot(freshWorld());
+    for (const name of ['Keep me signed in', 'I accept the terms']) {
+      expect(entry(page, name)).toMatchObject({ role: 'checkbox' });
+      expect(entry(page, name).offscreen).toBeUndefined();
+      expect(boxed(page, name)).toBe(true);
+    }
+  });
+
+  it('keeps a pointer-events: none element visible: no hit test can land on it', () => {
+    document.body.innerHTML = '<button id="go" style="pointer-events: none">Go</button><span id="icon"></span>';
+    place(byId('go'), 10, 10, 80, 20);
+    place(byId('icon'), 0, 0, 100, 40);
+    stackOf(byId('go'), byId('icon'));
+    const page = snapshot(freshWorld());
+    expect(entry(page, 'Go').offscreen).toBeUndefined();
+    expect(boxed(page, 'Go')).toBe(true);
+  });
+
+  it('still reports a check frame under an overlay as visible, for the person', () => {
+    document.body.innerHTML = `
+      <iframe id="cf" title="Security check" src="https://challenges.cloudflare.com/cdn-cgi/x"></iframe>
+      <div id="banner"></div>`;
+    place(byId('cf'), 10, 10, 300, 65);
+    place(byId('banner'), 0, 0, 800, 100);
+    stackOf(byId('cf'), byId('banner'));
+    const page = snapshot(freshWorld());
+    expect(page.frames).toEqual([{ url: 'https://challenges.cloudflare.com/cdn-cgi/x', visible: true }]);
+    expect(entry(page, 'Security check')).toMatchObject({ offscreen: true });
+  });
+});
+
 describe('the quiet wait', () => {
   afterEach(() => {
     vi.useRealTimers();
