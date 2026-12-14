@@ -7,7 +7,7 @@
  * src/renderer/platform/host.ts exposes.
  */
 
-import type { TrayReason, TraySendNote } from './factory-contract';
+import type { TrayAttentionReason, TrayReason, TraySendNote } from './factory-contract';
 import type { SendHoldReason } from './factory-send-queue';
 
 /* What desktop main's screen check (src/main/factory/claude-screen.ts) saw
@@ -120,6 +120,15 @@ export type TraySendOutcome =
        when the typing stopped part way and Cowork couldn't take them back
        out. The user's next Enter there would send them. */
     readonly leftover?: true;
+  }
+  /* The sidecar answered the delivery with the send at `needs_attention`, as
+     after a `tab_gone` report: its notes stay out of the tray, and the Sent
+     row offers Retry. */
+  | {
+    readonly kind: 'attention';
+    readonly sendId: string;
+    readonly agentName: string;
+    readonly reason: TrayAttentionReason;
   }
   | { readonly kind: 'failed'; readonly failure: TraySendFailure };
 

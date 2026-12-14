@@ -4079,66 +4079,9 @@ describe('a send the sidecar sweeps', () => {
     }
   });
 
-  it('reads both lists again once a typed send no prompt holds is due for the sweep, and shows the notes it returned', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], shouldAdvanceTime: true });
-    try {
-      /* Cowork's keys went in and the pty took its Enter, but no prompt of
-         the writer's holds the message, so the send stays `typed`. */
-      const state = sidecar({ sends: [sendRow('s1', 'typed', 2, { note_count: 1, updated_at: aged(118) })], carried: { s1: [RUNS] } });
-      await show();
-      expect(trayButton()).toHaveAccessibleName('Tray, 1 sent');
-      expect(state.reads).toMatchObject({ notes: 1, sends: 1 });
-      await act(() => vi.advanceTimersByTimeAsync(2_500));
-      expect(state.reads).toMatchObject({ notes: 1, sends: 1 });
-      await act(() => vi.advanceTimersByTimeAsync(1_000));
-      expect(state.reads).toMatchObject({ notes: 2, sends: 2 });
-      expect(trayButton()).toHaveAccessibleName('Tray, 1 note');
-      const panel = await openTray();
-      expect(panel.getByText(LOST)).toBeInTheDocument();
-      expect(panel.getByText('1 note on this page')).toBeInTheDocument();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('reads both lists again 121 s after a send this window typed, and shows the notes the sweep returned', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], shouldAdvanceTime: true });
-    try {
-      const state = sidecar({ notes: [RUNS] });
-      traySend.mockImplementation(async request => {
-        state.notes = state.notes.filter(row => !request.notes.some(sent => sent.note_id === row.note_id));
-        state.carried = { s1: [RUNS] };
-        state.sends = [sendRow('s1', 'typed', 0, { note_count: 1 })];
-        return { kind: 'typed', sendId: 's1', agentName: 'build-1', state: 'typed' };
-      });
-      await show();
-      const panel = await openTray();
-      fireEvent.click(panel.getByRole('button', { name: /^Send/ }));
-      await settle();
-      expect(traySend).toHaveBeenCalledTimes(1);
-      expect(trayButton()).toHaveAccessibleName('Tray, 1 sent');
-      const { notes, sends } = state.reads;
-      await act(() => vi.advanceTimersByTimeAsync(119_000));
-      expect(state.reads).toMatchObject({ notes, sends });
-      await act(() => vi.advanceTimersByTimeAsync(3_000));
-      expect(state.reads).toMatchObject({ notes: notes + 1, sends: sends + 1 });
-      expect(trayButton()).toHaveAccessibleName('Tray, 1 note');
-      /* The tray still shows the Sent tab, which Send moved to. It names the
-         return, never "Nothing sent yet.". */
-      expect(panel.getByRole('tab', { name: 'Sent 0' })).toHaveAttribute('aria-selected', 'true');
-      expect(panel.queryByText('Nothing sent yet.')).toBeNull();
-      expect(panel.queryByText('Typed into Build')).toBeNull();
-      const row = panel.getByRole('listitem');
-      expect(row).toHaveAttribute('data-send-id', 's1');
-      expect(row).toHaveTextContent(LOST_ROW);
-      fireEvent.click(panel.getByRole('tab', { name: 'Notes 1' }));
-      expect(panel.getByRole('status')).toHaveTextContent(LOST);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it.each(['next_step', 'read', 'answered'] as const)('reads nothing more for a %s send, which the sweep never returns', async state => {
+  /* A typed send no prompt holds moves to needs_attention by the sidecar's
+     own check, whose event brings it, so the tray reads nothing for it. */
+  it.each(['typed', 'next_step', 'read', 'answered'] as const)('reads nothing more for a %s send, which the sweep never returns', async state => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], shouldAdvanceTime: true });
     try {
       const sidecarState = sidecar({ sends: [sendRow('s1', state, 2, { note_count: 1, updated_at: aged(200) })] });

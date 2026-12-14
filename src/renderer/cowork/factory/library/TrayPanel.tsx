@@ -4,7 +4,7 @@
  */
 import { Inbox } from 'lucide-react';
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type Ref, type RefObject } from 'react';
-import { isOneOf, TRAY_ATTENTION_REASONS, type TrayNote, type TrayReason, type TrayReturned, type TraySendRow } from '../../../../shared/factory-contract';
+import { type TrayNote, type TrayReason, type TrayReturned, type TraySendRow } from '../../../../shared/factory-contract';
 import type { SendHoldReason } from '../../../../shared/factory-send-queue';
 import type { ScreenBlocker, TraySendFailure } from '../../../../shared/factory-tray';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
@@ -28,7 +28,10 @@ import {
 import { retryable, type LibraryTray, type TrayNotice, type TrayTab } from './useLibraryTray';
 import { trayMarkdown } from './trayMarkdown';
 import { clockTime } from './versionLabels';
+import { stalledLine } from './sendStateWords';
 import { ThreadReply } from './SendThreads';
+
+export { stalledLine };
 import './tray.css';
 
 const MINUTE = 60_000;
@@ -654,17 +657,6 @@ function SentRow({ send, tray, onResolve, onTakeBack, onRetry, onQueueAct, onOpe
       {onTakeBack && <Button size="sm" data-take-back="" disabled={busy} onClick={onTakeBack}>{t('tray.sent.takeBack')}</Button>}
     </div>}
   </li>;
-}
-
-/* A stalled send's state line: "Needs attention: …" with its reason's
-   words, or "… finished without answering". Chat's and the coordinator
-   panel's send records (SendRecordList) read the same words. */
-export function stalledLine(library: (key: string, vars?: Record<string, unknown>) => string,
-  send: { readonly state: string; readonly reason: TrayReason | null }, agent: string): string {
-  if (send.state === 'finished_unanswered') return library('traySent.finishedUnanswered', { agent });
-  return isOneOf(TRAY_ATTENTION_REASONS, send.reason)
-    ? library('traySent.needsAttention', { reason: library(`traySent.attention.${send.reason}`, { agent }) })
-    : library('traySent.needsAttentionPlain');
 }
 
 /* Why a queued send waits: desktop main's queue's reason, or the sends

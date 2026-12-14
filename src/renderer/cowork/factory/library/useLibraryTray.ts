@@ -221,12 +221,11 @@ function saveKey(pageId: string, anchor: TrayAnchor, note: string | null): strin
 /* The sends the sidecar's sweep returns with `not_delivered`
    TRAY_SENDING_TIMEOUT_SECONDS after their last change, on the next list
    read (`_return_lost_sends` in cowork-server's cowork/factory/tray.py): one
-   still `sending`, and one `typed` that no prompt holds. A prompt that holds a typed send moves it to
-   `next_step` or `read` (`_read` in cowork/factory/tray_joins.py), so every
-   `typed` row is one no prompt holds yet. A `queued` send isn't swept: its
-   clock starts only once desktop main releases it and it moves to
-   `sending`. */
-const SWEPT_STATES: ReadonlySet<TraySendState> = new Set<TraySendState>(['sending', 'typed']);
+   still `sending`. A typed send no prompt holds moves to `needs_attention`
+   by the sidecar's own check, which its `tray_send.changed` event brings,
+   and a `queued` send isn't swept: its clock starts only once desktop main
+   releases it and it moves to `sending`. */
+const SWEPT_STATES: ReadonlySet<TraySendState> = new Set<TraySendState>(['sending']);
 /* The tray reads its lists again 1 s after a swept send is due. */
 const TRAY_SWEEP_RELOAD_MS = TRAY_SENDING_TIMEOUT_SECONDS * 1_000 + 1_000;
 /* A list read past that time leaves the send as it was when the sidecar's
@@ -728,7 +727,7 @@ export function useLibraryTray({ pageId, connected, changed, pageWriter, snapsho
   function showOutcome(forPage: string, outcome: TraySendOutcome, replaced: string | null, noteIds: ReadonlySet<string>,
     version: number) {
     const shown = stillShown(forPage);
-    if (outcome.kind === 'typed' || outcome.kind === 'queued') {
+    if (outcome.kind === 'typed' || outcome.kind === 'queued' || outcome.kind === 'attention') {
       changeNotes(forPage, rows => rows.filter(row => !noteIds.has(row.note_id)));
       update(forPage, { tab: 'sent' });
       if (shown) setOpen(true);

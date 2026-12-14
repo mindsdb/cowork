@@ -20,7 +20,7 @@ describe('a send record row', () => {
 
   it.each<[string, Record<string, unknown>]>([
     ['an id that isn’t a record id', { record_id: 'rec_1' }],
-    ['a box Cowork doesn’t send from', { box: 'mail_delivery' }],
+    ['a box the contract doesn’t name', { box: 'panel' }],
     ['a state the contract doesn’t name', { state: 'working' }],
     ['a reason the contract doesn’t name', { reason: 'tab_gone' }],
     ['empty text', { text: '' }],

@@ -653,6 +653,16 @@ describe('a send to type', () => {
     expect(deliveries()).toEqual([{ result: 'tab_gone', reason: null, at: null, entered_at: null, evidence: null }]);
   });
 
+  it('keeps the notes out of the tray when the sidecar flags a send whose terminal is gone', async () => {
+    const terminal = new FakeTerminal();
+    terminal.live = false;
+    const { send, deliveries } = sidecar({
+      terminal, delivery: () => json(200, { state: 'needs_attention', reason: 'tab_gone', closed: false }),
+    });
+    expect(await send(REQUEST)).toEqual({ kind: 'attention', sendId: 'ts_1', agentName: 'start-work-12', reason: 'tab_gone' });
+    expect(deliveries()).toEqual([{ result: 'tab_gone', reason: null, at: null, entered_at: null, evidence: null }]);
+  });
+
   it('types nothing when the sidecar restarted after the answer, and tells the one running now', async () => {
     const harness = sidecar({ send: async () => { harness.restart(); return json(200, answer()); } });
     expect(await harness.send(REQUEST)).toEqual(returned('not_delivered'));

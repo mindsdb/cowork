@@ -5,6 +5,7 @@ import {
   FACTORY_TRAY_SEND_PATH,
   FACTORY_TRAY_SENDS_PATH,
   SESSION_ID_PATTERN,
+  TRAY_ATTENTION_REASONS,
   TRAY_DELIVERED,
   TRAY_HOLD_REASONS,
   TRAY_LINE_MAX,
@@ -247,8 +248,8 @@ import {
  *    dialog Claude Code draws with no hook (claude-screen.ts's
  *    dialogHoldsSend), and the sidecar still answers the send `typed`, it
  *    posts the same `written` again every WRITTEN_REPEAT_MS, at most
- *    WRITTEN_REPEATS_MAX times, which restarts the sidecar's clock for a
- *    typed send no prompt holds.
+ *    WRITTEN_REPEATS_MAX times, which moves the sidecar's 30 s submit
+ *    check of a typed send no prompt holds to count from that report.
  * 6. For every send whose Enter went in and that the window gets as typed,
  *    desktop main reports each time the user may have taken the message
  *    back into the input, with `taken_back`, from the written report until
@@ -1356,6 +1357,11 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
     if (state.state === 'queued' && held) return { outcome: { kind: 'queued', ...named, reason: held }, answered: true };
     if (state.state === 'returned' && delivery.result !== 'written') {
       return { outcome: { kind: 'returned', ...named, reason: state.reason ?? delivery.reason ?? 'tab_gone', staleNoteIds: [] }, answered: true };
+    }
+    /* A send the sidecar flagged, as after a `tab_gone` report, keeps its
+       notes out of the tray for the user's Retry. */
+    if (state.state === 'needs_attention' && isOneOf(TRAY_ATTENTION_REASONS, state.reason)) {
+      return { outcome: { kind: 'attention', ...named, reason: state.reason }, answered: true };
     }
     return { outcome: failed, answered: true };
   }

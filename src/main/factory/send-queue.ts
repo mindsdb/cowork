@@ -1164,6 +1164,11 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
       case 'returned':
         leave(entry);
         return LEFT;
+      /* The sidecar flagged the send, as for a terminal gone while Cowork
+         typed: it leaves the queue, and the Sent row offers Retry. */
+      case 'attention':
+        leave(entry);
+        return LEFT;
       case 'failed':
         return UNAVAILABLE;
     }

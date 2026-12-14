@@ -4,6 +4,7 @@ import { useTranslation } from '../../../lib/i18n';
 import { MarkdownContent } from '../../components/markdown/MarkdownContent';
 import Button from '../../components/ui/Button';
 import Collapsible from '../../components/ui/Collapsible';
+import { stalledLine } from './sendStateWords';
 import type { ReaderTray } from './trayReader';
 
 export function ThreadReply({ text }: { text: string }) {
@@ -37,6 +38,10 @@ function SendThread({ thread: { send, first, top }, tray }: { thread: PlacedThre
   const savedVersion = send.answered_version;
   return <article tabIndex={-1} aria-label={quote.quote} data-send-thread={send.send_id} className="library-send-thread">
     <blockquote>{quote.end_quote === null ? quote.quote : `${quote.quote}…${quote.end_quote}`}</blockquote>
+    {(send.state === 'needs_attention' || send.state === 'finished_unanswered') &&
+      <p data-stalled="" className={send.state === 'needs_attention' ? 'text-warning-text' : undefined}>
+        {stalledLine(library, send, send.agent_name)}
+      </p>}
     {send.reply && <div className="library-thread-answer">
       <strong>{send.agent_name}</strong>
       <ThreadReply text={send.reply} />

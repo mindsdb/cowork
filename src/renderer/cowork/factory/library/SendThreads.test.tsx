@@ -63,6 +63,17 @@ describe('a send in the Library reader', () => {
     expect(screen.getByText(send.reply!)).toBeVisible();
   });
 
+  it('reads a stalled send’s state on its thread card in the Sent row’s words', () => {
+    const stalled = { ...send, reply: null, answered_version: null, answered_at: null };
+    const { rerender } = render(reader(tray([{ ...stalled, state: 'needs_attention', reason: 'writer_ended' }])));
+    const line = screen.getByText('Needs attention: Build ended');
+    expect(line).toHaveClass('text-warning-text');
+    rerender(reader(tray([{ ...stalled, state: 'finished_unanswered' }])));
+    expect(screen.getByText('Build finished without answering')).not.toHaveClass('text-warning-text');
+    rerender(reader(tray([send])));
+    expect(screen.queryByText(/Needs attention|finished without answering/)).toBeNull();
+  });
+
   it('uses page source lines for navigation and Edit when the reply has its own heading and line 2', () => {
     const store = tray([{ ...send, reply: '# Answer heading\nAnswer on its second line.' }]);
     const { container } = render(reader(store, 'Please reset the clock.\n\n[Go to line 2](library:page#L2)\n\n## Page heading'));
