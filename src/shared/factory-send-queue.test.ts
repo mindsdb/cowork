@@ -1,8 +1,8 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { SEND_RECORD_TEXT_MAX_CHARS, TRAY_NOTE_MAX_CHARS, TRAY_SEND_MAX_NOTES } from './factory-contract';
 import {
-  SEND_QUEUE_EDIT_HOLD_MS, readSendQueueAction, readSendTypeRequest, type QueuedItem, type SendQueueActionOutcome, type SendReturnCause,
-  type SendTypeOutcome,
+  SEND_QUEUE_EDIT_HOLD_MS, SIGN_OFF_LINE, readSendQueueAction, readSendTypeRequest, type QueuedItem, type SendQueueActionOutcome, type SendReturnCause,
+  type SendTypeOutcome, type SendTypeRequest,
 } from './factory-send-queue';
 
 const SESSION = '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23';
@@ -52,6 +52,35 @@ describe('readSendTypeRequest', () => {
   });
 });
 
+describe('readSendTypeRequest for a Sign off', () => {
+  it('reads the sign-off it names and supplies the fixed line itself', () => {
+    expect(readSendTypeRequest({ sessionId: SESSION, box: 'sign_off_delivery', askId: 'ask-1', mailBatchId: 'a'.repeat(64) }))
+      .toEqual({ sessionId: SESSION, box: 'sign_off_delivery', text: SIGN_OFF_LINE, askId: 'ask-1' });
+  });
+
+  it.each<[string, unknown]>([
+    ['text of its own', { sessionId: SESSION, box: 'sign_off_delivery', askId: 'ask-1', text: SIGN_OFF_LINE }],
+    ['no sign-off', { sessionId: SESSION, box: 'sign_off_delivery' }],
+    ['an empty sign-off', { sessionId: SESSION, box: 'sign_off_delivery', askId: '' }],
+    ['a sign-off past the bound', { sessionId: SESSION, box: 'sign_off_delivery', askId: 'a'.repeat(257) }],
+    ['a sign-off that is not a string', { sessionId: SESSION, box: 'sign_off_delivery', askId: 7 }],
+    ['a lone surrogate in the sign-off', { sessionId: SESSION, box: 'sign_off_delivery', askId: `ask ${LONE_HIGH}` }],
+  ])('refuses %s', (_name, value) => {
+    expect(readSendTypeRequest(value)).toBeNull();
+  });
+
+  /* Checked by `npm run typecheck:test`; the assertions do nothing at run time. */
+  it('carries a sign-off only on the Sign off line, and a mail batch only on a mail delivery', () => {
+    expectTypeOf<Extract<SendTypeRequest, { readonly box: 'sign_off_delivery' }>['askId']>().toEqualTypeOf<string>();
+    expectTypeOf<Extract<SendTypeRequest, { readonly box: 'sign_off_delivery' }>>().not.toHaveProperty('mailBatchId');
+    expectTypeOf<Extract<SendTypeRequest, { readonly box: 'mail_delivery' }>['mailBatchId']>().toEqualTypeOf<string>();
+    expectTypeOf<Extract<SendTypeRequest, { readonly box: 'mail_delivery' }>>().not.toHaveProperty('askId');
+    expectTypeOf<Extract<SendTypeRequest, { readonly box: 'chat_view' | 'dock' }>['box']>().toEqualTypeOf<'chat_view' | 'dock'>();
+    expectTypeOf<Extract<SendTypeRequest, { readonly box: 'chat_view' | 'dock' }>>().not.toHaveProperty('askId');
+    expectTypeOf<Extract<SendTypeRequest, { readonly box: 'chat_view' | 'dock' }>>().not.toHaveProperty('mailBatchId');
+  });
+});
+
 describe('readSendQueueAction', () => {
   it.each(['send_now', 'send_anyway', 'edit_begin', 'edit_end', 'remove'] as const)('reads %s on a tray send or a text send, and drops other fields', (action) => {
     expect(readSendQueueAction({ action, id: 'ts_1', text: 'ignored' })).toEqual({ action, id: 'ts_1' });
@@ -67,6 +96,20 @@ describe('readSendQueueAction', () => {
   it('reads take_returned only for a send record id', () => {
     expect(readSendQueueAction({ action: 'take_returned', id: RECORD, box: 'dock' })).toEqual({ action: 'take_returned', id: RECORD });
     expect(readSendQueueAction({ action: 'take_returned', id: 'ts_1' })).toBeNull();
+  });
+
+  it('reads resolve_record only for a send record id', () => {
+    expect(readSendQueueAction({ action: 'resolve_record', id: RECORD, text: 'again' })).toEqual({ action: 'resolve_record', id: RECORD });
+    expect(readSendQueueAction({ action: 'resolve_record', id: 'ts_1' })).toBeNull();
+    expect(readSendQueueAction({ action: 'resolve_record' })).toBeNull();
+  });
+
+  it('reads retry_record only for a send record id with the session that sent it', () => {
+    expect(readSendQueueAction({ action: 'retry_record', id: RECORD, sessionId: 's-1', text: 'again' }))
+      .toEqual({ action: 'retry_record', id: RECORD, sessionId: 's-1' });
+    expect(readSendQueueAction({ action: 'retry_record', id: RECORD })).toBeNull();
+    expect(readSendQueueAction({ action: 'retry_record', id: RECORD, sessionId: '' })).toBeNull();
+    expect(readSendQueueAction({ action: 'retry_record', id: 'ts_1', sessionId: 's-1' })).toBeNull();
   });
 
   it.each([

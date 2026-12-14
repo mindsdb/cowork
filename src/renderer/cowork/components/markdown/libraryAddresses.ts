@@ -1,8 +1,13 @@
-/** Source lines are one-based. A bare page, and the reader's existing L0 link, open at the top. */
+/** Source lines are one-based. A bare page, and the reader's existing L0 link, open at the top.
+ * A tray send's thread address, `#snd_<32 lowercase hex>`, names the send whose thread the page shows. */
 interface Passage {
   line: number | null;
   heading?: string;
+  sendId?: string;
 }
+
+/* A tray send's id as the sidecar writes it (`tray.send_notes`). */
+const SEND_ID = /^snd_[0-9a-f]{32}$/;
 
 export interface LibraryHref extends Passage {
   pageId: string;
@@ -28,6 +33,7 @@ function passage(fragment: string | undefined): Passage | null {
     return null;
   }
   if (/^doc-[^\s#]*$/u.test(id)) return { line: null, heading: id };
+  if (SEND_ID.test(id)) return { line: null, sendId: id };
   if (!/^L\d+$/.test(id)) return null;
   const line = Number(id.slice(1));
   return Number.isSafeInteger(line) ? { line: line || null } : null;

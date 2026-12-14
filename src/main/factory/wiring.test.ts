@@ -108,11 +108,14 @@ describe('the factory start bridge in the preload', () => {
   it('exposes factoryTray, wired to its IPC channel', async () => {
     await import('../preload');
     const bridge = exposed.current?.factoryTray as FactoryTrayBridge | undefined;
-    const request = { pageId: 'pg_1', notes: [{ note_id: 'tn_1', resolved_version: 3, line: 12 }], sendAnyway: false };
+    const request = { pageId: 'pg_1', notes: [{ note_id: 'tn_1', resolved_version: 3, line: 12, number: 1 }], sendAnyway: false };
+    const retry = { sendId: 'ts_1', sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000001', pageId: 'pg_1', noteCount: 1 };
 
-    expect(bridge).toMatchObject({ send: expect.any(Function) });
+    expect(bridge).toMatchObject({ send: expect.any(Function), retry: expect.any(Function) });
     await bridge?.send(request);
     expect(ipcRenderer.invoke).toHaveBeenCalledWith(IPC.FACTORY_TRAY_SEND, request);
+    await bridge?.retry(retry);
+    expect(ipcRenderer.invoke).toHaveBeenCalledWith(IPC.FACTORY_TRAY_RETRY, retry);
   });
 
   it('exposes factorySendQueue, wired to its IPC channels', async () => {
@@ -441,14 +444,18 @@ describe('the run marker on a shell update install', () => {
     expect(install.indexOf('launched = await active.launchInstall();')).toBeGreaterThan(clear);
   });
 
-  /* A run that goes on after an install that did not go ahead needs its
-     marker, or a later crash shows no restore card. */
+  /* A run that goes on after an install that did not go ahead, or that failed
+     after its quit began, needs its marker, or a later crash shows no restore
+     card. */
   it('puts the marker back when the install does not go ahead', () => {
-    const notLaunched = install.indexOf('if (launched) return true;');
+    const undo = install.indexOf('const undoHandOff = async () => {');
     const resume = install.indexOf('resumeCloseMarker?.();');
-    expect(notLaunched).toBeGreaterThan(-1);
-    expect(resume).toBeGreaterThan(notLaunched);
+    expect(undo).toBeGreaterThan(-1);
+    expect(resume).toBeGreaterThan(undo);
     expect(install.indexOf('await restoreServerAfterAbortedInstall();')).toBeGreaterThan(resume);
+    const launched = install.indexOf('if (launched) {');
+    expect(install.indexOf('undoIfInstallFailsAfterQuitBegan(active, () => { void undoHandOff(); });')).toBeGreaterThan(launched);
+    expect(install.indexOf('await undoHandOff();')).toBeGreaterThan(launched);
   });
 });
 
@@ -491,9 +498,10 @@ describe('the hosted agent page in the renderer', () => {
       + "        <FactoryStartBox key={route.projectId} {...startProps} standalone />\n      </FactoryStartColumn>;");
   });
 
-  it("gives the Library list and page views the Inbox snapshot, so the tray's Send menu reads its writer's state", () => {
+  it("gives the Library list and page views the Inbox snapshot, so the tray's Send menu reads its writer's state, and the list its entries, so a group bar shows its work item's standing", () => {
     expect(content).toMatch(/^import \{[^}]*\bInboxSnapshotProvider\b[^}]*\} from '\.\.\/inbox\/FactoryInbox';$/m);
-    expect(content).toMatch(/<InboxSnapshotProvider value=\{load\.snapshot\}>\s*<FactoryLibraryWindow\b[^>]*\/>\s*<\/InboxSnapshotProvider>/);
+    expect(content).toMatch(/^import \{[^}]*\bInboxEntriesProvider\b[^}]*\} from '\.\.\/inbox\/FactoryInbox';$/m);
+    expect(content).toMatch(/<InboxSnapshotProvider value=\{load\.snapshot\}><InboxEntriesProvider value=\{inbox\.latest\}>\s*<FactoryLibraryWindow\b[^>]*\/>\s*<\/InboxEntriesProvider><\/InboxSnapshotProvider>/);
     expect(content).toMatch(/<InboxSnapshotProvider value=\{load\.snapshot\}>\s*<FactoryLibraryTab\b[^>]*\/>\s*<\/InboxSnapshotProvider>/);
   });
 });

@@ -128,11 +128,13 @@ export function factoryLaunchBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 're
   };
 }
 
-/* The preload's `factoryTray` member (preload.ts): a tray send, which desktop
-   main posts to the sidecar and types into the writer's terminal. */
+/* The preload's `factoryTray` member (preload.ts): a tray send, and a Sent
+   row's Retry or Ask again, which desktop main posts to the sidecar and
+   types into the writer's terminal. */
 export function factoryTrayBridge(ipc: Pick<IpcRenderer, 'invoke'>): FactoryTrayBridge {
   return {
     send: (request) => ipc.invoke(IPC.FACTORY_TRAY_SEND, request),
+    retry: (request) => ipc.invoke(IPC.FACTORY_TRAY_RETRY, request),
   };
 }
 
@@ -142,6 +144,7 @@ export function factoryTrayBridge(ipc: Pick<IpcRenderer, 'invoke'>): FactoryTray
 export function factorySendQueueBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 'removeListener'>): FactorySendQueueBridge {
   return {
     deliverMail: (sessionId, mailBatchId) => ipc.invoke(IPC.FACTORY_SEND_TYPE, { sessionId, mailBatchId, box: 'mail_delivery' }),
+    deliverSignOff: (sessionId, askId) => ipc.invoke(IPC.FACTORY_SEND_TYPE, { sessionId, askId, box: 'sign_off_delivery' }),
     type: (request) => ipc.invoke(IPC.FACTORY_SEND_TYPE, request),
     act: (action) => ipc.invoke(IPC.FACTORY_SEND_QUEUE_ACT, action),
     snapshot: () => ipc.invoke(IPC.FACTORY_SEND_QUEUE_SNAPSHOT),

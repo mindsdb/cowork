@@ -28,9 +28,16 @@ import { useMemoryFolder } from './useMemoryFolder';
 
 export type MemoryMode = 'autopilot' | 'copilot' | 'off';
 
+/* Each mode's hint, as a key in the settings catalog. */
+export type MemoryModeHints = Record<MemoryMode, string>;
+
 interface FactoryStandardsPaneProps {
   /* Memory mode as Settings holds it. */
   memoryMode: MemoryMode;
+  /* Each mode's hint: the set Settings › Agent shows too, which Settings
+     picks by what the sidecar does (memoryModeHints). Only a sidecar that
+     reports autopilot_saves gets the hint that Autopilot saves on its own. */
+  hints: MemoryModeHints;
   /* Whether Autopilot and Copilot may be picked: the sidecar takes rule cards. */
   canEnableMemory: boolean;
   onMemoryModeChange: (mode: MemoryMode) => void;
@@ -55,16 +62,10 @@ const SOURCE_KEYS: Record<Exclude<StandardSource, 'imported'>, string> = {
   outside: 'standards.source.outside',
 };
 
-const MEMORY_HINTS: Record<MemoryMode, string> = {
-  autopilot: 'memory.mode.factoryAutopilotHint',
-  copilot: 'memory.mode.factoryCopilotHint',
-  off: 'memory.mode.offHint',
-};
-
 /* An import reads the file's bytes as UTF-8 and refuses any that aren't. */
 const UTF8 = new TextDecoder('utf-8', { fatal: true });
 
-export function FactoryStandardsPane({ memoryMode, canEnableMemory, onMemoryModeChange, memoryStatus, inbox }: FactoryStandardsPaneProps) {
+export function FactoryStandardsPane({ memoryMode, hints, canEnableMemory, onMemoryModeChange, memoryStatus, inbox }: FactoryStandardsPaneProps) {
   const { t } = useTranslation('factory');
   const { t: settings } = useTranslation('settings');
   const titleId = useId();
@@ -281,16 +282,16 @@ export function FactoryStandardsPane({ memoryMode, canEnableMemory, onMemoryMode
         <div className="factory-standards__row grid items-center border-0 border-b border-solid border-surface-2 py-[13px] last:border-0">
           <div className="min-w-0">
             <h4 className="m-0 text-[13.5px] font-semibold text-ink">{t('standards.learn.save')}</h4>
-            <p className="m-0 mt-0.5 text-sm text-ink-3">{settings(MEMORY_HINTS[memoryMode])}</p>
+            <p className="m-0 mt-0.5 text-sm text-ink-3">{settings(hints[memoryMode])}</p>
             <p className="m-0 mt-1 text-sm text-ink-3">{t('standards.learn.claudeCode')}</p>
           </div>
           <div className="flex items-center justify-end gap-1.5">
             <ToggleGroup value={memoryMode} onValueChange={(mode) => onMemoryModeChange(mode as MemoryMode)}
               aria-label={t('standards.learn.save')}
               options={[
-                { value: 'autopilot', disabled: !canEnableMemory, label: settings('memory.mode.autopilot'), title: settings(MEMORY_HINTS.autopilot) },
-                { value: 'copilot', disabled: !canEnableMemory, label: settings('memory.mode.copilot'), title: settings(MEMORY_HINTS.copilot) },
-                { value: 'off', label: settings('memory.mode.off'), title: settings(MEMORY_HINTS.off) },
+                { value: 'autopilot', disabled: !canEnableMemory, label: settings('memory.mode.autopilot'), title: settings(hints.autopilot) },
+                { value: 'copilot', disabled: !canEnableMemory, label: settings('memory.mode.copilot'), title: settings(hints.copilot) },
+                { value: 'off', label: settings('memory.mode.off'), title: settings(hints.off) },
               ]} />
             {memoryStatus}
           </div>

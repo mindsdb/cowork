@@ -68,12 +68,12 @@ import {
   bindFactoryLaunchDocument, captureFactoryLaunchDocument, createClaudeVersionCache, emitTo, factoryLauncherScope, factoryScopeKey, factoryWorkspaceAccount,
   folderExists, forkFactoryPtyHost, forkPtyChild, isOwnersLauncherScope, launchRecoveryStore, launchSidecarTarget, mainCheckoutRoot, QUIT_LIST_WAIT_MS,
   storeSidecarTarget,
-  quitAskAgents, readPtyHostMessage, pushSendQueue, registerFactoryLaunchHandlers, registerFactoryLaunchIpc, registerFactorySendQueueHandlers, registerFactoryResumeHandlers, registerFactoryTrayHandler, rememberPreflight,
+  quitAskAgents, readPtyHostMessage, pushSendQueue, registerFactoryLaunchHandlers, registerFactoryLaunchIpc, registerFactorySendQueueHandlers, registerFactoryResumeHandlers, registerFactoryTrayHandler, registerFactoryTrayRetryHandler, rememberPreflight,
   spelledRealpath,
   type RestoreCards,
 } from './launch-wiring';
 import type { RestorableTabsResult } from './launch-client';
-import type { TraySender } from './tray-send';
+import type { TrayRetrier, TraySender } from './tray-send';
 import { createSendQueue, type SendQueue } from './send-queue';
 import type { TypingTerminal } from './launcher';
 import type { SendQueueSnapshot, SendTypeOutcome, SendTypeRequest } from '../../shared/factory-send-queue';
@@ -260,7 +260,7 @@ describe('the tray send IPC', () => {
   const top = { name: 'top' };
   const window = { isDestroyed: () => false, webContents: { mainFrame: top } } as unknown as BrowserWindow;
   const fromTop = { senderFrame: top };
-  const request = { pageId: 'pg_1', notes: [{ note_id: 'tn_1', resolved_version: 3, line: 12 }], sendAnyway: false };
+  const request = { pageId: 'pg_1', notes: [{ note_id: 'tn_1', resolved_version: 3, line: 12, number: 1 }], sendAnyway: false };
   const typed: TraySendOutcome = { kind: 'typed', sendId: 'ts_1', agentName: 'start-work-12', state: 'typed' };
 
   function call(event: object, ...args: unknown[]) {
@@ -272,6 +272,7 @@ describe('the tray send IPC', () => {
   it("is registered with the launch IPC, at setupIPC's hook", () => {
     registerFactoryLaunchIpc(() => null);
     expect(electron.handlers.has(IPC.FACTORY_TRAY_SEND)).toBe(true);
+    expect(electron.handlers.has(IPC.FACTORY_TRAY_RETRY)).toBe(true);
     expect(electron.handlers.has(IPC.FACTORY_LAUNCH)).toBe(true);
   });
 
@@ -318,6 +319,34 @@ describe('the tray send IPC', () => {
     navigate();
     finish(typed);
     expect(await outcome).toEqual({ kind: 'failed', failure: 'not_main_frame' });
+  });
+
+  describe("a Sent row's Retry", () => {
+    const retryRequest = { sendId: 'ts_1', sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000001', pageId: 'pg_1', noteCount: 1 };
+    const retryCall = (event: object, ...args: unknown[]) => {
+      const handler = electron.handlers.get(IPC.FACTORY_TRAY_RETRY);
+      if (!handler) throw new Error('no tray retry handler');
+      return handler(event, ...args);
+    };
+
+    it("retries a well-formed request from the main window's top frame, and answers not_retryable through", async () => {
+      const retry = vi.fn<TrayRetrier>(async () => typed);
+      registerFactoryTrayRetryHandler(retry, () => window, () => true);
+      expect(await retryCall(fromTop, retryRequest)).toEqual(typed);
+      expect(retry).toHaveBeenCalledWith(retryRequest);
+      retry.mockResolvedValueOnce({ kind: 'not_retryable' });
+      expect(await retryCall(fromTop, retryRequest)).toEqual({ kind: 'not_retryable' });
+    });
+
+    it('answers not_main_frame for a subframe and unavailable for a malformed request, and retries nothing', async () => {
+      const retry = vi.fn<TrayRetrier>(async () => typed);
+      registerFactoryTrayRetryHandler(retry, () => window, () => true);
+      expect(await retryCall({ senderFrame: { name: 'child' } }, retryRequest)).toEqual({ kind: 'failed', failure: 'not_main_frame' });
+      for (const args of [[], [{ ...retryRequest, sendId: '' }], [{ ...retryRequest, sessionId: 'x' }], [{ ...retryRequest, noteCount: 0 }]]) {
+        expect(await retryCall(fromTop, ...args)).toEqual({ kind: 'failed', failure: 'unavailable' });
+      }
+      expect(retry).not.toHaveBeenCalled();
+    });
   });
 });
 
@@ -420,7 +449,7 @@ describe('the send queue IPC', () => {
   /* The queue's own refusal: the IPC passes a command on, and the queue
      answers it before it records anything. */
   it("refuses a command through the real queue, and records and types nothing", async () => {
-    const sidecar = { release: vi.fn(), deliver: vi.fn(), editNotes: vi.fn(), writeRecord: vi.fn(), takeRecord: vi.fn(), queuedSends: vi.fn() };
+    const sidecar = { release: vi.fn(), deliver: vi.fn(), editNotes: vi.fn(), writeRecord: vi.fn(), takeRecord: vi.fn(), resolveRecord: vi.fn(), queuedSends: vi.fn(), recordWords: vi.fn() };
     const typing = { screen: vi.fn(), typeTray: vi.fn(), typeText: vi.fn() };
     const queue = createSendQueue({
       sidecar, storeSidecar: () => sidecar, typing, terminal: () => ({ harness: 'claude_code' }) as TypingTerminal, resumable: () => false,

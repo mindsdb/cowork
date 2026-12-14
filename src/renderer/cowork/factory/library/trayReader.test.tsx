@@ -1,7 +1,7 @@
 import userEvent from '@testing-library/user-event';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { TrayAnchor, TrayNote } from '../../../../shared/factory-contract';
+import type { TrayAnchor, TrayNote, TraySendRow } from '../../../../shared/factory-contract';
 
 vi.mock('../../lib/skillsStore', () => ({ useSkillNames: () => new Set() }));
 vi.mock('./mermaid/bundle', () => ({ loadMermaidBundle: () => new Promise(() => {}) }));
@@ -244,6 +244,31 @@ describe('the reader with a tray', () => {
     expect(readerOf(container).contains(layer)).toBe(true);
     expect(readRenderedText(bodyOf(container))).toEqual(without);
     expect(bodyOf(container).textContent).toBe(bareText);
+  });
+
+  it('keeps each sent passage’s tray number after its underline, outside the page text', () => {
+    const bare = render(<LibraryReader pageId="pg" text={TEXT} version={3} loadPage={noPage} />);
+    const without = readRenderedText(bodyOf(bare.container));
+    bare.unmount();
+    const passage = (noteId: string, at: TrayAnchor, number: number) =>
+      ({ note_id: noteId, anchor: at, line: at.block_line, resolved_version: 3, number });
+    const sent: TraySendRow = {
+      send_id: 'snd_' + 'a'.repeat(32), page_id: 'pg', project_id: 'auth', session_id: 'build-1', agent_name: 'build-1',
+      state: 'read', reason: null, note_count: 2, created_at: '2026-12-05T22:00:00Z', updated_at: '2026-12-05T22:00:00Z',
+      read_at: '2026-12-05T22:01:00Z', answered_at: null, resolved_at: null, reply: null, answered_version: null,
+      closed: false, notes: [], passages: [passage('n7', anchor('runs passed', 3), 4), passage('n8', anchor('Part b', 5), 2)],
+    };
+    const returned: TraySendRow = {
+      ...sent, send_id: 'snd_' + 'b'.repeat(32), state: 'returned', passages: [passage('n9', anchor('login response', 3), 6)],
+    };
+    const tray = fakeTray({ notes: [note('n1', anchor('Every failure', 3))], sends: [sent, returned] });
+    const { container } = render(<LibraryReader pageId="pg" text={TEXT} version={3} loadPage={noPage} tray={tray} />);
+    const numbers = Array.from(container.querySelectorAll<HTMLElement>(`.${TRAY_MARK_NUMBER}`));
+    /* The tray note's own number, then the sent passages' tray numbers;
+       a send that came back draws none. */
+    expect(numbers.map(number => [number.textContent, number.dataset.sent])).toEqual([['1', undefined], ['4', ''], ['2', '']]);
+    expect(bodyOf(container).contains(numbers[1])).toBe(false);
+    expect(readRenderedText(bodyOf(container))).toEqual(without);
   });
 
   it('places the numbers again when the page’s lines wrap anew', () => {

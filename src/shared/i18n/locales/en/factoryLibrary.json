@@ -11,26 +11,39 @@
   "retry": "Retry",
   "loading": "Loading…",
   "description": "Description",
-  "bylineItem": "Written by {writer} on {item}",
-  "byline": "Written by {writer}",
-  "search": "Search the Library",
   "workItem": "Work item",
-  "allWorkItems": "All work items",
-  "readState": "Read state",
   "unreadFirst": "Unread first",
   "unreadOnly": "Show: unread only",
+  "display": "Display options",
+  "displayLabel": "Display options: {value}",
+  "groups": {
+    "openWorkItem": "Open the work item {title}"
+  },
   "unread": "Unread",
   "markUnread": "Mark unread",
   "actions": {
     "updateWithAgent": "Update it with an agent"
   },
   "pageActions": "Page actions",
+  "pageView": {
+    "views": "Page views",
+    "page": "Page",
+    "activity": "Activity",
+    "panel": "Right panel",
+    "properties": "Properties",
+    "comments": "Comments and notes",
+    "kind": "Kind",
+    "writtenBy": "Written by",
+    "version": "Version",
+    "updated": "Updated",
+    "seeAll": "See all",
+    "savedVersion": "{who} saved version {version}",
+    "openVersion": "Open version {version}",
+    "notesInTray": "Notes in the tray",
+    "sendTo": "Send to {agent}"
+  },
   "asked": "You asked: {request}",
-  "answeredOn": "{writer} answered on {day}",
   "noUnread": "No pages are unread.",
-  "noSearchMatch": "No pages in {tab} match “{query}”.",
-  "noFilteredSearchMatch": "No pages match “{query}” with these filters: {filters}.",
-  "searchOffline": "Reconnect to search page text.",
   "noWorkItemMatch": "No pages in {tab} match {item}.",
   "readStateError": "Couldn’t update the read state of “{title}”.",
   "preferencesError": "Couldn’t load or save the Library filters.",
@@ -71,17 +84,23 @@
     "afterOutsideEdit": "{writer} saved version {version} after an edit outside Cowork, version {earlier}. Both are kept.",
     "showDiff": "Show the diff"
   },
-  "trash": {
-    "tab": "Trash",
-    "move": "Move to Trash",
-    "moved": "Page moved to the trash.",
+  "archived": {
+    "tab": "Archived",
+    "move": "Archive",
+    "moved": "Page archived.",
     "undo": "Undo",
-    "moveFailed": "Couldn’t move “{title}” to the Trash.",
+    "moveFailed": "Couldn’t archive “{title}”.",
     "restore": "Restore",
     "restoreFailed": "Couldn’t restore “{title}”.",
-    "daysLeft": "{count, plural, one {# day left} other {# days left}}",
-    "emptyTitle": "The Trash is empty.",
-    "emptyDescription": "A page you move to the Trash stays here for 30 days, then Cowork removes it for good."
+    "delete": "Delete",
+    "cancel": "Cancel",
+    "deleteTitle": "Delete this page for good?",
+    "deleteBody": "Cowork removes the page, every version and its file. You can’t undo this.",
+    "deleteKeepsFile": "Cowork removes the page and every version. Your file stays in the folder. You can’t undo this.",
+    "deleteFailed": "Couldn’t delete “{title}”.",
+    "deleteFileFailed": "Couldn’t delete “{title}”, because Cowork couldn’t remove its file. The page stays in Archived.",
+    "emptyTitle": "No archived pages.",
+    "emptyDescription": "A page you archive stays here until you delete it."
   },
   "file": {
     "missing": "{title}: its file is missing on disk.",
@@ -280,7 +299,7 @@
     "markRead": "Mark read",
     "markedRead": "{count, plural, one {# page marked read.} other {# pages marked read.}}",
     "reminded": "{count, plural, one {Reminder set for # page.} other {Reminders set for # pages.}}",
-    "trashed": "{count, plural, one {# page moved to the trash.} other {# pages moved to the trash.}}",
+    "archived": "{count, plural, one {# page archived.} other {# pages archived.}}",
     "failed": "Couldn’t apply the page action.",
     "undoFailed": "Couldn’t undo the page action.",
     "chooseNewTime": "Choose a new time",
@@ -293,5 +312,26 @@
     "edit": "click to edit",
     "done": "Done",
     "versions": "Versions"
+  },
+  "traySent": {
+    "needsAttention": "Needs attention: {reason}",
+    "needsAttentionPlain": "Needs attention",
+    "finishedUnanswered": "{agent} finished without answering",
+    "attention": {
+      "typed_not_sent": "typed, not sent",
+      "queued_too_long": "queued for 10 minutes",
+      "tab_gone": "its terminal is gone",
+      "writer_stopped": "{agent} was stopped",
+      "writer_interrupted": "{agent} was interrupted",
+      "writer_failed": "{agent} failed",
+      "writer_limited": "{agent} hit a usage limit",
+      "turn_error": "{agent}’s turn ended with an error",
+      "writer_ended": "{agent} ended"
+    },
+    "retry": "Retry",
+    "askAgain": "Ask again",
+    "resolvedCount": "Resolved ({count})",
+    "retryFailed": "Couldn’t send it again. Try again in a moment.",
+    "retryRefused": "This send can’t go again. Resolve it, or bring its notes back to the tray."
   }
 }

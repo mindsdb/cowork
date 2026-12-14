@@ -7,6 +7,10 @@ import { onFactoryAgentPageSelection } from '../agent/agentPage';
 import { agentTitle } from '../agents/agentsLabels';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import { agentTone } from '../inbox/WorkItemAgents';
+import { pageGroup } from '../library/pages';
+import { LIBRARY_KIND_ICONS } from '../parts/kindIcons';
+import { FACTORY_ROW_GLYPHS } from './FactorySideBar';
+import { WorkItemGlyph } from '../parts/glyphs';
 import type { ViewDescription } from './types';
 import { activeView, routeKey, type WorkspaceRoute } from './workspaceModel';
 import type { WorkspacePanes } from './useWorkspacePanes';
@@ -74,7 +78,7 @@ export function useWorkspaceItems(scope: string, panes: WorkspacePanes, inbox: F
   function describe(route: WorkspaceRoute): ViewDescription {
     switch (route.kind) {
       case 'workItem':
-        return { title: workItemOf(route.id)?.title ?? restored.title(route) ?? route.title, workItem: workItemOf(route.id) };
+        return { title: workItemOf(route.id)?.title ?? restored.title(route) ?? route.title, workItem: workItemOf(route.id), icon: WorkItemGlyph };
       case 'agent': {
         const row = inbox.load.snapshot?.sessions.find(agent => agent.session_id === route.id);
         const receipt = route.id ? items.receipts.get(route.id) : undefined;
@@ -87,11 +91,15 @@ export function useWorkspaceItems(scope: string, panes: WorkspacePanes, inbox: F
       case 'page': {
         const page = restored.page(route);
         const workItem = workItemOf(page?.workItem?.id ?? route.workItemId);
-        return { title: page?.title ?? route.title, ...(workItem
-          ? { workItem: { ...workItem, title: workItem.title ?? page?.workItem?.title } } : { row: 'library' }) };
+        const group = page?.kind && pageGroup(page.kind);
+        /* A page with no work item names its project once the page reports
+           it, and the Library until then. */
+        return { title: page?.title ?? route.title, ...(group && { icon: LIBRARY_KIND_ICONS[group] }), ...(workItem
+          ? { workItem: { ...workItem, title: workItem.title ?? page?.workItem?.title } }
+          : page?.project ? { project: page.project } : { row: 'library' }) };
       }
       case 'library':
-        return { row: 'library' };
+        return { row: 'library', icon: FACTORY_ROW_GLYPHS.library };
       case 'agents':
         return { row: 'agents' };
       case 'coordinator':

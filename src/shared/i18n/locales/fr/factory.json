@@ -1,9 +1,8 @@
 {
   "search": {
     "label": "Rechercher dans Factory",
-    "hint": "Recherchez des éléments de travail, des agents, des titres de pages de la bibliothèque et des objets de messages.",
+    "hint": "Recherchez des éléments de travail, des agents, des pages de la bibliothèque et des objets de messages.",
     "noResults": "Aucun résultat dans Factory.",
-    "onlyThisList": "Rechercher uniquement dans cette liste :",
     "reminded": "Rappel programmé",
     "onWorkItem": "Sur {title}",
     "page": "Page",
@@ -139,6 +138,13 @@
     "description": "Décrivez le travail ou collez le lien d’un ticket Linear ou GitHub",
     "placeholder": "Corriger le test de connexion instable",
     "kind": "Type de travail",
+    "noKind": "Choisi par « Démarrer le travail »",
+    "noKindName": "Type : choisi par « Démarrer le travail »",
+    "noKindLead": "Sans type choisi, « Démarrer le travail » en propose un au moment du relais, et vous pouvez le modifier sur la page de l’élément de travail.",
+    "offReasons": {
+      "project": "Choisissez un projet",
+      "text": "Décrivez le travail"
+    },
     "model": "Modèle",
     "effort": "Effort",
     "defaultModel": "Modèle par défaut",
@@ -875,11 +881,6 @@
     }
   },
   "tray": {
-    "button": "Panier",
-    "buttonNotes": "Panier, {count, plural, one {# note} other {# notes}}",
-    "buttonSent": "Panier, {count, plural, one {# envoyé} other {# envoyés}}",
-    "title": "Panier",
-    "notesTab": "Notes",
     "sentTab": "Envoyés",
     "countLine": "{count, plural, one {# note sur cette page} other {# notes sur cette page}}",
     "emptyTitle": "Aucune note pour l’instant.",
@@ -902,38 +903,13 @@
       "resolve": "Impossible de résoudre l’envoi.",
       "takeBack": "Impossible de remettre les notes dans le panier."
     },
-    "sendTo": "Envoyer à",
     "send": "Envoyer",
     "sending": "Envoi…",
     "sendAnyway": "Envoyer quand même",
     "writerFallback": "l’auteur",
     "writer": {
-      "idle": "L’agent de {item} qui a écrit cette page. Il est inactif, donc vos notes vont dans sa saisie.",
-      "idleNoItem": "L’agent qui a écrit cette page. Il est inactif, donc vos notes vont dans sa saisie.",
-      "working": "L’agent de {item} qui a écrit cette page · au travail : il les lit à sa prochaine étape",
-      "workingNoItem": "L’agent qui a écrit cette page · au travail : il les lit à sa prochaine étape",
-      "needs_you": "L’agent de {item} qui a écrit cette page · a besoin de vous : vos notes attendent dans sa file jusqu’à votre réponse",
-      "needs_youNoItem": "L’agent qui a écrit cette page · a besoin de vous : vos notes attendent dans sa file jusqu’à votre réponse",
-      "stopped": "L’agent de {item} qui a écrit cette page · arrêté jusqu’à sa reprise : vos notes attendent dans sa file",
-      "stoppedNoItem": "L’agent qui a écrit cette page · arrêté jusqu’à sa reprise : vos notes attendent dans sa file",
-      "no_input_state": "L’agent de {item} qui a écrit cette page · ne peut pas recevoir de saisie pour l’instant : vos notes attendent dans sa file",
-      "no_input_stateNoItem": "L’agent qui a écrit cette page · ne peut pas recevoir de saisie pour l’instant : vos notes attendent dans sa file",
-      "tab_gone": "L’agent de {item} qui a écrit cette page · son terminal n’existe plus : vos notes restent dans le panier",
-      "tab_goneNoItem": "L’agent qui a écrit cette page · son terminal n’existe plus : vos notes restent dans le panier",
-      "paused": "L’agent de {item} qui a écrit cette page · en pause sans le dossier de sa branche : vos notes attendent dans sa file",
-      "pausedNoItem": "L’agent qui a écrit cette page · en pause sans le dossier de sa branche : vos notes attendent dans sa file",
-      "restarted": "L’agent de {item} qui a écrit cette page · Cowork a redémarré pendant qu’il tournait : vos notes n’y entrent que si son onglet le montre inactif, sinon elles attendent dans sa file",
-      "restartedNoItem": "L’agent qui a écrit cette page · Cowork a redémarré pendant qu’il tournait : vos notes n’y entrent que si son onglet le montre inactif, sinon elles attendent dans sa file",
-      "unwatched": "L’agent de {item} qui a écrit cette page · Cowork ne sait pas quand il reçoit une saisie : vos notes attendent dans sa file",
-      "unwatchedNoItem": "L’agent qui a écrit cette page · Cowork ne sait pas quand il reçoit une saisie : vos notes attendent dans sa file",
-      "unknown": "L’agent de {item} qui a écrit cette page.",
-      "unknownNoItem": "L’agent qui a écrit cette page.",
-      "none": "aucun auteur : vous avez écrit cette page",
-      "laterHarness": "Les envois du panier vers cet environnement arriveront dans une version ultérieure",
-      "resume": "L’agent de {item} qui a écrit cette page est arrêté. Envoyer relance l’agent, puis lui transmet vos notes.",
-      "resumeNoItem": "L’agent qui a écrit cette page est arrêté. Envoyer relance l’agent, puis lui transmet vos notes.",
-      "resumeWithCoordinator": "L’agent de {item} qui a écrit cette page est arrêté. Envoyer relance d’abord le coordinateur, puis l’auteur de la page, qui reçoit vos notes.",
-      "resumeWithCoordinatorNoItem": "L’agent qui a écrit cette page est arrêté. Envoyer relance d’abord le coordinateur, puis l’auteur de la page, qui reçoit vos notes."
+      "none": "Aucun auteur : vous avez écrit cette page.",
+      "laterHarness": "Les envois du panier vers cet environnement arriveront dans une version ultérieure"
     },
     "reasons": {
       "needs_you": "Non envoyé : {agent} a besoin de vous. Répondez à sa demande, puis renvoyez vos notes.",
@@ -952,7 +928,7 @@
       "writer_paused": "Non envoyé : {agent} ne reçoit rien tant que Cowork ne confirme pas qu’il détient le dossier de sa branche. Dans son onglet, cliquez sur « Reprendre l’agent » s’il s’affiche ou attendez la reconnexion, puis renvoyez vos notes.",
       "taken_back_by_user": "Vous avez repris ces notes à {agent}. Si {agent} a déjà lu le message de Cowork, il risque de les recevoir deux fois.",
       "stopped_by_hook": "Un de vos hooks a arrêté {agent} avant sa réponse. Il a toujours le message de Cowork et peut agir sur ces notes, revenues dans le panier. Si vous les renvoyez, il risque de les recevoir deux fois.",
-      "open_sends_limit": "Non envoyé : {agent} a trop d’envois ouverts. Dans l’onglet Envoyés des pages d’où vous les avez envoyés, cliquez sur Résoudre ou Retour au panier pour quelques-uns, puis renvoyez vos notes.",
+      "open_sends_limit": "Non envoyé : {agent} a trop d’envois ouverts. Sous Envoyés, dans Commentaires et notes des pages d’où vous les avez envoyés, cliquez sur Résoudre ou Retour au panier pour quelques-uns, puis renvoyez vos notes.",
       "removed_by_user": "Retiré de la file. Vos notes sont de retour dans le panier.",
       "restarted": "Cowork a redémarré avant l’envoi.",
       "switched_accounts": "Cowork a changé de compte avant l’envoi."
@@ -1472,5 +1448,12 @@
       "edit": "Modifié et enregistré",
       "drop": "Abandonné"
     }
+  },
+  "sendRecord": {
+    "list": "Vos messages à {agent}",
+    "working": "{agent} travaille sur votre message · {time}",
+    "retryClosed": "Ce message ne peut plus être renvoyé. Résolvez-le.",
+    "resolveFailed": "Impossible de résoudre le message. Réessayez dans un instant.",
+    "reconnecting": "Reconnexion… vos messages à jour à {time}"
   }
 }

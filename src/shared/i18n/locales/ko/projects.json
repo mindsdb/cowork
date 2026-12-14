@@ -587,6 +587,7 @@
     },
     "time": {
       "justNow": "방금",
+      "todayAt": "오늘 {time}",
       "ago": {
         "s": "{value}초 전",
         "m": "{value}분 전",
