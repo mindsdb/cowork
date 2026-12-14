@@ -53,15 +53,23 @@ vi.mock('./api', () => ({
       computer_id: 'local', commands: folder.commands,
     })),
     cloneResource: vi.fn(),
+    refreshSkillSource: vi.fn(),
+    applySkillSource: vi.fn(),
+    setProjectSkillSource: vi.fn(),
   },
 }));
+
+/* Factory's Team sources read each skill's layer; Code mode reads none. */
+vi.mock('../factory/skills/useSkillLayers', () => ({ useSkillLayers: vi.fn(() => ({ load: { status: 'unavailable' }, reload: vi.fn() })) }));
 
 vi.mock('../factory/workPicks/api', async (original) => ({
   ...await original<typeof import('../factory/workPicks/api')>(), listKindPicks: vi.fn(async () => []),
 }));
 
 import { FACTORY_PROJECT_EXTRA_FOLDERS_PATH } from '../../../shared/factory-contract';
-import { codingApi } from './api';
+import { useSkillLayers } from '../factory/skills/useSkillLayers';
+import { codingApi, type SkillLibrarySource } from './api';
+import { STALE_SETTINGS_CODE } from './projectSettingsConflict';
 import { ProjectSettingsModal } from './ProjectSettingsModal';
 import { resetSkillLibraryCache } from './useSkillLibrary';
 
@@ -78,6 +86,19 @@ const project: CodeProject = {
   permission_mode: 'supervised',
   created_at: '2026-08-23T09:00:00Z',
   updated_at: '2026-08-23T09:00:00Z',
+};
+
+/* The team source the default skill library's item comes from, with an update fetched. */
+const ENGINEERING: SkillLibrarySource = {
+  id: 'engineering', name: 'Engineering standards', repository: 'https://github.com/acme/engineering-standards', branch: 'main',
+  current_revision: 'a36aac54d1e2f3a4', available_revision: 'e84c7cd3a1b2c3d4', update_available: true,
+  last_checked_at: '2026-12-12T09:00:00Z', item_count: 1, enabled_project_count: 0, diff: ' skills/quality/SKILL.md | 1 +', error: null,
+};
+const QUALITY: SkillLibraryItem = {
+  id: 'quality-skill', kind: 'skill', name: 'Thermo-Nuclear Code Quality Review',
+  description: 'Run an exacting engineering quality review.', origin: 'team',
+  source_id: 'engineering', source_name: 'Engineering standards', path: 'skills/quality/SKILL.md',
+  enabled: true, enabled_project_ids: [],
 };
 
 describe('ProjectSettingsModal', () => {
@@ -124,7 +145,7 @@ describe('ProjectSettingsModal', () => {
     const old = snapshot('personal', 'old');
     const latest = snapshot('work', 'new');
     const onSave = vi.fn(async (values) => {
-      if (values.expected_settings_revision !== latest.settings_revision) throw Object.assign(new Error('stale'), { status: 409 });
+      if (values.expected_settings_revision !== latest.settings_revision) throw Object.assign(new Error('Project settings changed. Reload the project and apply your changes again.'), { status: 409, code: STALE_SETTINGS_CODE });
       return latest;
     });
     const props = { open: true, unified: true, busy: false, connections: [], onClose: vi.fn(), onSave, onReload: vi.fn(async () => {}) };
@@ -446,6 +467,81 @@ describe('ProjectSettingsModal', () => {
     expect(await screen.findByText('Could not assign this skill.')).toBeInTheDocument();
     expect(screen.getByRole('dialog', { name: 'Project settings' })).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("shows a 409 that isn't a stale revision in the server's words, and keeps Save on", async () => {
+    const user = userEvent.setup();
+    const reason = "MindsHub already includes a team skill named 'review' from Engineering standards";
+    const onSave = vi.fn(async () => { throw Object.assign(new Error(reason), { status: 409 }); });
+    const changed = vi.fn();
+    window.addEventListener('anton:projects-changed', changed);
+    try {
+      render(<ProjectSettingsModal open unified project={{ ...project, settings_revision: 'r1' }} connections={[]} busy={false}
+        onClose={vi.fn()} onSave={onSave} onReload={vi.fn(async () => {})} />);
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(reason);
+      expect(screen.queryByText(/Project settings changed/)).toBeNull();
+      expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled();
+      expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull();
+      expect(changed).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener('anton:projects-changed', changed);
+    }
+  });
+
+  it("shows Code mode's Project settings no Team sources, even beside the Factory rows, and keeps its skill picker", async () => {
+    const user = userEvent.setup();
+    vi.mocked(codingApi.skillLibrary).mockResolvedValueOnce({ sources: [ENGINEERING], items: [QUALITY] });
+    /* The Factory rows' own reads fail here, which leaves them on screen. */
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('offline'));
+    try {
+      render(<ProjectSettingsModal open unified connections={[]} busy={false} onClose={vi.fn()} onSave={vi.fn()} onOpenProjectKinds={vi.fn()}
+        project={{ ...project, skill_sources: [{ source_id: 'engineering', enabled_paths: [QUALITY.path] }] }} />);
+
+      const skills = screen.getByRole('group', { name: 'Skills' });
+      await user.click(within(skills).getByText('1 skill added', { selector: 'strong' }));
+      expect(within(skills).getByRole('checkbox', { name: /Thermo-Nuclear Code Quality Review/ })).toBeChecked();
+      expect(screen.getByRole('group', { name: 'Factory' })).toBeVisible();
+      expect(screen.queryByText('Team sources')).toBeNull();
+      expect(screen.queryByText('Update available')).toBeNull();
+      expect(screen.queryByText(/Updates every project/)).toBeNull();
+      for (const name of ['Show changes', 'Apply', /Add a source/]) expect(screen.queryByRole('button', { name })).toBeNull();
+      expect(screen.queryByRole('switch', { name: /Thermo-Nuclear Code Quality Review/ })).toBeNull();
+      expect(codingApi.refreshSkillSource).not.toHaveBeenCalled();
+      expect(useSkillLayers).not.toHaveBeenCalled();
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it("shows Factory's Team sources in place of Code's skill picker, and saves their switches with Save changes", async () => {
+    const user = userEvent.setup();
+    vi.mocked(codingApi.skillLibrary).mockResolvedValue({ sources: [ENGINEERING], items: [QUALITY] });
+    vi.mocked(codingApi.refreshSkillSource).mockResolvedValue(ENGINEERING);
+    const onSave = vi.fn(async (values) => ({ ...project, ...values } as CodeProject));
+    try {
+      render(<ProjectSettingsModal open unified project={project} connections={[]} busy={false} onClose={vi.fn()} onSave={onSave} teamSources={{}} />);
+
+      const skills = screen.getByRole('group', { name: 'Skills' });
+      expect(within(skills).getByText('Team sources')).toBeVisible();
+      expect(within(skills).queryByText('Choose skills')).toBeNull();
+      const quality = await within(skills).findByRole('switch', { name: 'Thermo-Nuclear Code Quality Review in MindsHub' });
+      await waitFor(() => expect(codingApi.refreshSkillSource).toHaveBeenCalledExactlyOnceWith('engineering'));
+      expect(within(skills).getByText('Updates every project that uses Engineering standards')).toBeVisible();
+
+      await user.click(quality);
+      expect(quality).toBeChecked();
+      expect(onSave).not.toHaveBeenCalled();
+      expect(codingApi.setProjectSkillSource).not.toHaveBeenCalled();
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
+        skill_sources: [{ source_id: 'engineering', enabled_paths: ['skills/quality/SKILL.md'] }],
+      })));
+    } finally {
+      vi.mocked(codingApi.skillLibrary).mockReset();
+      vi.mocked(codingApi.refreshSkillSource).mockReset();
+    }
   });
 
   it("saves an unsaved Extra folders list with Save changes first, and stays open when the list is refused", async () => {

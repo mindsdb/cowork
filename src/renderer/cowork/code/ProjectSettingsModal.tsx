@@ -9,6 +9,7 @@ import Checkbox from '../components/ui/Checkbox';
 import { Collapsible } from '../components/ui/Collapsible';
 import type { PendingExtraFoldersSave } from '../factory/projectSettings/FactoryProjectExtraFoldersRow';
 import { FactoryProjectKindsRow } from '../factory/projectSettings/FactoryProjectKindsRow';
+import { FactoryTeamSources, type TeamSourcesOptions } from '../factory/projectSettings/FactoryTeamSources';
 import { Field, FieldSet } from '../components/ui/Field';
 import Input, { Textarea } from '../components/ui/Input';
 import Select from '../components/ui/Select';
@@ -26,7 +27,6 @@ import {
   type CodeComputer,
   type CodeProject,
   type CodeProjectUpdate,
-  type CodingRequestError,
   type PermissionMode,
   type PlaybookStatus,
   type ProjectCommand,
@@ -43,6 +43,7 @@ import { MODEL_DEFAULT_VALUE, effortLevelsFor, projectEffortOptions } from './re
 import { parseEnvironmentVariables, parsePortNames } from './projectDefaults';
 import { ProjectConnectedTools } from './ProjectConnectedTools';
 import { applyCommandDrafts, ProjectResourcesEditor } from './ProjectResourcesEditor';
+import { isStaleSettingsRefusal } from './projectSettingsConflict';
 import { ProjectSkillSelector } from './ProjectSkillSelector';
 import { openCodePath, openCodeRepository } from './shellLinks';
 import { useCodingCatalog, type CodingCatalog } from './useCodingCatalog';
@@ -80,6 +81,7 @@ export function ProjectSettingsModal({
   requireBaseBranch = false,
   cloneRepositories = false,
   baseBranchPlaceholder,
+  teamSources,
 }: {
   open: boolean;
   unified?: boolean;
@@ -104,6 +106,9 @@ export function ProjectSettingsModal({
   /** Clone a repository added by URL into a folder the user picks, as Factory needs a checkout on this computer. */
   cloneRepositories?: boolean;
   baseBranchPlaceholder?: string;
+  /** Shows Factory's Team sources in place of Code's skill picker. Only
+   *  Factory's Project settings passes it, so Code mode's dialog keeps its picker. */
+  teamSources?: TeamSourcesOptions;
 }) {
   const { t } = useTranslation('code');
   const { t: tFactory } = useTranslation('factory');
@@ -329,7 +334,10 @@ export function ProjectSettingsModal({
       });
       onClose();
     } catch (reason) {
-      if (initialRevision.current && (reason as CodingRequestError)?.status === 409) {
+      /* Only the stale-revision refusal reads as "settings changed". Any
+         other 409, such as two team skills of one name, shows its own detail
+         and leaves Save on. */
+      if (initialRevision.current && isStaleSettingsRefusal(reason)) {
         setSettingsConflict(true);
         setError(t('factory:repositories.dialog.settingsChanged'));
         window.dispatchEvent(new Event('anton:projects-changed'));
@@ -412,15 +420,27 @@ export function ProjectSettingsModal({
 
           {project && <>
             <FieldSet legend={t('projectSettings.skills')}>
-              <ProjectSkillSelector
-                items={skillLibrary.items}
-                selected={selectedSkillSources}
-                loading={skillsLoading}
-                error={skillsError}
-                onChange={setSelectedSkillSources}
-                onOpenSkills={onOpenSkills}
-                leavingDisabled={cloning}
-              />
+              {teamSources ? (
+                <FactoryTeamSources
+                  key={JSON.stringify([accountScope, project.id])}
+                  projectId={project.id}
+                  projectName={project.name}
+                  selected={selectedSkillSources}
+                  onChange={setSelectedSkillSources}
+                  disabled={busy || skillsSaving || cloning}
+                  onOpenSkill={teamSources.onOpenSkill}
+                />
+              ) : (
+                <ProjectSkillSelector
+                  items={skillLibrary.items}
+                  selected={selectedSkillSources}
+                  loading={skillsLoading}
+                  error={skillsError}
+                  onChange={setSelectedSkillSources}
+                  onOpenSkills={onOpenSkills}
+                  leavingDisabled={cloning}
+                />
+              )}
             </FieldSet>
 
             {open && onOpenProjectKinds && <FactoryProjectKindsRow key={JSON.stringify([accountScope, project.id])} projectId={project.id} onEdit={onOpenProjectKinds} disabled={busy || skillsSaving || cloning} pendingExtraFoldersRef={pendingExtraFoldersRef} />}

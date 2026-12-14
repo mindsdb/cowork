@@ -58,7 +58,11 @@ import {
 } from '../lib/skillSharing';
 import i18n, { useTranslation } from '../../lib/i18n';
 import { useRequestedSkill } from '../factory/skills/skillsLibraryRequest';
+import { useSkillLayers } from '../factory/skills/useSkillLayers';
+import { replacedByManagedLabel, replacedByYoursLabels } from '../factory/skills/skillLayerLabels';
+import { skillRowLayer, skillRowTitle } from './skillRowLayer';
 import { productName } from '../../lib/deploymentBrand';
+import { host } from '../../platform/host';
 
 const tr = (key, vars) => i18n.t(key, { ns: 'library', ...vars });
 
@@ -163,11 +167,40 @@ function SkillTile({ skill }) {
   );
 }
 
-// A kit row: tile, name, one line of description, then a row of badges (who
-// it reaches, Always on, who shared it). Project and last update sit at the
-// right; the switch, Share and the overflow menu after them. Share and the
-// menu show on hover or focus, and always on a touch screen.
-function SkillRow({ skill, onClick, projects = [], capabilities = null, orgName = null, teams = [], actions = null, disabled = false, disabledForEveryone = false }) {
+/* The badge of a packaged built-in that the user's own copy (`by` yours) or
+   the organization's managed skill (`by` managed) replaces. Yours adds the
+   link that opens the copy; the managed skill's row sits beside this one, so
+   it needs none. The link sits above the row's stretched title button, as
+   the Always on badge's tooltip does, so a click on it opens the copy rather
+   than this row. */
+function ReplacedBuiltIn({ by, onOpenYours }) {
+  if (by === 'managed') return <Badge variant="muted" size="sm">{replacedByManagedLabel()}</Badge>;
+  const labels = replacedByYoursLabels();
+  return (
+    <>
+      <Badge variant="muted" size="sm">{labels.row}</Badge>
+      {onOpenYours && (
+        <button
+          type="button"
+          onClick={onOpenYours}
+          className="relative z-10 m-0 cursor-pointer border-0 bg-transparent p-0 font-body text-sm text-accent hover:underline focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
+        >{labels.action}</button>
+      )}
+    </>
+  );
+}
+
+/* A kit row: tile, name, one line of description, then a row of badges (its
+   Factory skill's layer, who it reaches, Always on, who shared it). Project
+   and last update sit at the right; the switch, Share and the overflow menu
+   after them. Share and the menu show on hover or focus, and always on a
+   touch screen. `title` and `layer` come from skillRowTitle and
+   skillRowLayer. A packaged built-in that the user's own copy or the
+   organization's managed skill replaces shows muted, with "Replaced by
+   yours" or "Replaced by your organization’s" in place of Built-in. Yours
+   adds, when `onOpenYours` is set, an "Open yours" link that opens the
+   copy. */
+function SkillRow({ skill, title, layer, onOpenYours = null, onClick, projects = [], capabilities = null, orgName = null, teams = [], actions = null, disabled = false, disabledForEveryone = false }) {
   const { t } = useTranslation('library');
   const age = relativeAge(skill.updatedAt);
   // Project label, not slug (ENG-1676); unscoped skills apply everywhere.
@@ -186,13 +219,17 @@ function SkillRow({ skill, onClick, projects = [], capabilities = null, orgName 
   const audience = orgSharingOn && !skill.isBuiltin ? skillAudienceChoice(skill, { teams }) : null;
   const reach = audience ? skillAccess(skill) : null;
   const alwaysOn = orgSharingOn && isSkillAlwaysOn(skill);
-  const hasBadges = disabled || disabledForEveryone || skill.isBuiltin || shared || alwaysOn || sharedBy;
+  const replaced = layer.kind === 'replaced';
+  const layerLabel = layer.kind === 'label' ? layer.label : null;
+  const hasBadges = disabled || disabledForEveryone || skill.isBuiltin || layerLabel || shared || alwaysOn || sharedBy;
   return (
     <ListItem
       as="article"
-      aria-label={skill.label}
+      aria-label={title}
       leading={<SkillTile skill={skill} />}
-      title={skill.label}
+      /* The muted row's name in --ink-3. Its description keeps every row's
+         --ink-3, so muted text stays above 4.5:1 contrast. */
+      title={replaced ? <span className="text-ink-3">{title}</span> : title}
       // Who can use it, beside its name as on a project (ENG-5106).
       badges={audience ? (
         <AccessTag
@@ -223,7 +260,9 @@ function SkillRow({ skill, onClick, projects = [], capabilities = null, orgName 
           {disabledForEveryone
             ? <Badge variant="muted" size="sm">{t('skillDetail.disabledForEveryone')}</Badge>
             : disabled && <Badge variant="muted" size="sm">{t('skillDetail.disabled')}</Badge>}
-          {skill.isBuiltin && <Badge variant="muted" size="sm">{t('skillDetail.builtIn')}</Badge>}
+          {replaced ? <ReplacedBuiltIn by={layer.by} onOpenYours={onOpenYours} />
+            : layerLabel ? <Badge variant="muted" size="sm">{layerLabel}</Badge>
+              : skill.isBuiltin && <Badge variant="muted" size="sm">{t('skillDetail.builtIn')}</Badge>}
           {shared && <Badge variant="muted" size="sm">{t('share.shared')}</Badge>}
           {alwaysOn && (
             <Tooltip content={alwaysOnBadgeHint()}>
@@ -447,6 +486,12 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
   // Skills come from the shared store so saves/deletes here sync the composer
   // "/" menu (and skill-card saves sync back to this page) with no reload.
   const { skills, reload, canShare }  = useSkills();
+  /* Each Factory skill's layer, for a new Project and every Project in one
+     read. Web never shows the Factory, so it never reads; useSkillLayers
+     answers `unavailable` on a sidecar without this build's Factory API.
+     Until it is ready, `layers` is null and every row looks as before. */
+  const { load: layersLoad, reload: reloadLayers } = useSkillLayers({ projectId: null, enabled: !host.isWeb });
+  const layers = layersLoad.status === 'ready' ? layersLoad.layers : null;
   const [projects, setProjects]       = useState([]);
   const [selected, setSelected]       = useState(null);
   const [modalSkill, setModalSkill]   = useState(null); // null = closed, undefined = new, skill = edit
@@ -527,10 +572,13 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
      `capabilities` reads as a denial on hosted Cowork, so adopting one would
      lock the creator out of the skill they just saved. The effect above
      re-points `selected` at the reloaded entry; a save response only names
-     the skill for the toast. */
+     the skill for the toast. A save, an edit (its Projects included), an
+     adapt and an upload can each change which layer wins a Factory name, so
+     the layers are read again. */
   const onSkillSaved = (saved, {
     shared = false, stoppedSharing = false, sharedWithAudience = false, updatedSharing = false, adapted = false,
   } = {}) => {
+    reloadLayers();
     const label = saved?.label;
     if (adapted && label) focusEditFor.current = label;
     if (sharedWithAudience) showToast(t('skills.toast.createdShared', { name: label }), 'success');
@@ -558,20 +606,25 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
   };
 
   /* Runs after the dialog closes. The reload inside the reset re-points the
-     open skill at the restored built-in through the effect above. */
+     open skill at the restored built-in through the effect above, and the
+     built-in wins its name again, so the layers are read again. */
   const confirmReset = async (skill) => {
     try {
       await resetSkillAndSync(skill.label);
+      reloadLayers();
       showToast(t('skills.toast.reset', { name: builtinSkillName(skill.label) }), 'success');
     } catch (err) {
       showToast(err.message || t('skills.toast.resetFailed'));
     }
   };
 
-  // Runs after the dialog closes, so the page stays usable while it settles.
+  /* Runs after the dialog closes, so the page stays usable while it settles.
+     A removed copy of a Factory skill no longer wins its name, so the layers
+     are read again. */
   const confirmRemove = async (skill) => {
     try {
       await deleteSkillAndSync(skill.label);
+      reloadLayers();
       setSelected((current) => (
         current?.label === skill.label ? null : current
       ));
@@ -645,7 +698,9 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
      The reload inside the save re-points the open skill through the effect
      above; adopting the response here would trade the catalog entry for a
      serializer that need not carry capabilities. True once it is saved, and
-     only for the latest request on the skill. */
+     only for the latest request on the skill. The user's own copy of a
+     Factory skill wins its name only while it is on, so a saved change reads
+     the layers again. */
   const writeEnabled = async (skill, next) => {
     const targetLabel = skill.label;
     const request = beginToggle('enabled', targetLabel, isEnabledForEveryone(skill));
@@ -653,6 +708,7 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
     patchOpen(targetLabel, { enabled: next });
     try {
       await saveSkillAndSync({ label: targetLabel, enabled: next }, true);
+      reloadLayers();
       request.succeeded(next);
       return request.isLatest();
     } catch (err) {
@@ -847,8 +903,9 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
     return true;
   });
 
+  // By the name each row shows, so a built-in sorts by its bare name.
   const sorted = [...filtered].sort((a, b) => {
-    if (sortBy === 'name') return (a.label || '').localeCompare(b.label || '');
+    if (sortBy === 'name') return (skillRowTitle(a, layers) || '').localeCompare(skillRowTitle(b, layers) || '');
     if (sortBy === 'recent') {
       return (b.updatedAt ? Date.parse(b.updatedAt) : 0) - (a.updatedAt ? Date.parse(a.updatedAt) : 0);
     }
@@ -868,20 +925,33 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
     writeBuiltinOpen(!builtinOpen);
     setBuiltinChoice(!builtinOpen);
   };
-  const skillRow = (skill) => (
-    <SkillRow
-      key={skill.label}
-      skill={skill}
-      onClick={setSelected}
-      projects={projects}
-      capabilities={sharingCapabilities}
-      orgName={orgName}
-      teams={teamsState.teams}
-      actions={rowActions(skill)}
-      disabled={!usesPersonalSwitch(skill) && skill.enabled === false}
-      disabledForEveryone={isDisabledForEveryone(skill)}
-    />
-  );
+  /* "Open yours" on a packaged built-in opens the user's own copy: the
+     skill that isn't a built-in under the same bare name. */
+  const openYours = (skill) => {
+    const name = builtinSkillName(skill.label);
+    const copy = (skills ?? []).find((candidate) => !candidate.isBuiltin && candidate.label === name);
+    return copy ? () => setSelected(copy) : null;
+  };
+  const skillRow = (skill) => {
+    const layer = skillRowLayer(skill, layers);
+    return (
+      <SkillRow
+        key={skill.label}
+        skill={skill}
+        title={skillRowTitle(skill, layers)}
+        layer={layer}
+        onOpenYours={layer.kind === 'replaced' && layer.by === 'yours' ? openYours(skill) : null}
+        onClick={setSelected}
+        projects={projects}
+        capabilities={sharingCapabilities}
+        orgName={orgName}
+        teams={teamsState.teams}
+        actions={rowActions(skill)}
+        disabled={!usesPersonalSwitch(skill) && skill.enabled === false}
+        disabledForEveryone={isDisabledForEveryone(skill)}
+      />
+    );
+  };
 
   return (
     <div className="scroll-clean flex-1 overflow-y-auto pb-10">
@@ -1079,7 +1149,8 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
         onClose={closeModal}
         onSaved={onSkillSaved}
         onError={showToast}
-        onPartialSave={() => reload({ afterCurrent: true })}
+        // The skill saved and only its sharing failed: its layer may have changed.
+        onPartialSave={() => { reloadLayers(); return reload({ afterCurrent: true }); }}
         initial={modalSkill ?? null}
         adapt={adaptForm}
         // A saved adapt moves focus itself, to the Edit button above.

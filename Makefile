@@ -111,6 +111,7 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  src/renderer/cowork/views/settings/SettingsView.standards.test.jsx \
 	  src/renderer/cowork/views/SkillsView.orgSharing.test.jsx src/renderer/cowork/views/SkillsView.permissions.test.jsx \
 	  src/renderer/cowork/views/SkillsView.adapt.test.jsx src/renderer/cowork/api.skillAdapt.test.js \
+	  src/renderer/cowork/views/SkillsView.layers.test.jsx src/renderer/cowork/views/skillRowLayer.test.ts \
 	  src/renderer/cowork/lib/skillAdaptContract.test.ts src/renderer/cowork/lib/skillsStore.adapt.test.jsx \
 	  src/renderer/cowork/components/SkillCard.permissions.test.jsx src/renderer/cowork/code/DiffPatchView.test.tsx \
 	  src/renderer/cowork/views/settings/UpdatesSection.factory.test.jsx \

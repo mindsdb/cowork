@@ -2,7 +2,8 @@
  * What the skill layer read (useSkillLayers) says about a Factory skill, in
  * words: a list's or a cell's label for the skill an agent gets, the Skills
  * library's label for the user's own copy, the packaged row's "Replaced by
- * yours", the Start box's and the next-agent ask's lines, and the reader's
+ * yours" or "Replaced by your organization’s", the Start box's and the
+ * next-agent ask's lines, and the reader's
  * source line. Every message is a whole label or sentence in the factory
  * namespace's skillLayers group, and the agent's name is the one the Start
  * box and the asks show (factoryLibrary's writers map).
@@ -82,6 +83,21 @@ export function builtInReplacedByYours(slug: string, layers: FactorySkillLayers)
    the action that opens the user's copy. */
 export function replacedByYoursLabels(): { readonly row: string; readonly action: string } {
   return { row: t('skillLayers.library.replacedByYours'), action: t('skillLayers.library.openYours') };
+}
+
+/* True only when the organization's managed skill wins `slug` for a new
+   Project, so it wins everywhere, over the built-in. The packaged row then
+   reads replacedByManagedLabel()'s. A managed skill that can't be read
+   doesn't count: the packaged row keeps Built-in. */
+export function builtInReplacedByManaged(slug: string, layers: FactorySkillLayers): boolean {
+  const state = skillState(layers.default, slug);
+  return state?.state === 'resolved' && state.layer === 'managed' && state.replaced.includes('built_in');
+}
+
+/* The packaged row's line when builtInReplacedByManaged holds. It has no
+   action: the Skills library lists the managed skill beside it. */
+export function replacedByManagedLabel(): string {
+  return t('skillLayers.library.replacedByManaged');
 }
 
 /* The role skills a start line names, kind's skill first and then the

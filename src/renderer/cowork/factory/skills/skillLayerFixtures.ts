@@ -10,7 +10,7 @@ import type {
 } from '../../../../shared/factory-contract';
 
 export const KIND_SKILLS: Readonly<Record<WorkKind, string>> = {
-  feature: 'feature', small_fix: 'small-fix', debug: 'debug', pr_review: 'pr-review', refactor: 'refactor',
+  feature: 'feature', small_fix: 'small-fix', debug: 'debug', pr_review: 'pr-review', pr_fix: 'pr-fix', refactor: 'refactor',
   tests: 'tests', docs: 'docs', dependency_update: 'dependency-update', security: 'security', ops: 'ops',
   architecture: 'architecture', general: 'general',
 };

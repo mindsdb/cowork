@@ -4536,6 +4536,14 @@ function AppCore() {
     requestSkillsLibrarySkill(label, options);
     navigate('skills');
   };
+  /* Factory's skill view draws only while Settings is closed and Factory
+     shows, so a skill opened from Settings' Kinds of work closes Settings
+     and brings Factory forward first (FactoryProjectSettingsProvider's
+     opener calls this). */
+  const showFactoryForSkill = () => {
+    setSettingsOpen(false);
+    changeWorkspace('factory');
+  };
 
 
   // URL → state sync for the route elements. enterRoute is the single place a
@@ -9284,6 +9292,7 @@ function AppCore() {
                   onOpenConnectors={openFactoryConnectors}
                   onOpenSkills={openFactorySkills}
                   onOpenProjectKinds={factoryAvailable ? openProjectKinds : undefined}
+                  onShowFactory={showFactoryForSkill}
                 >
                   <AgentResumeProvider scope={codeSkillScopeKey}>
                     <CoworkRouterProvider router={routerRef.current} />

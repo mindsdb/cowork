@@ -1,0 +1,308 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { LAYERS } from '../factory/skills/skillLayerFixtures';
+
+const mocks = vi.hoisted(() => ({
+  reload: vi.fn(),
+  saveSkillAndSync: vi.fn(),
+  deleteSkillAndSync: vi.fn(),
+  adaptSkillAndSync: vi.fn(),
+  resetSkillAndSync: vi.fn(),
+  setSkillEnabledForMeAndSync: vi.fn(),
+  toast: vi.fn(),
+  useSkillLayers: vi.fn(),
+  reloadLayers: vi.fn(),
+}));
+const skillState = vi.hoisted(() => ({ skills: [] }));
+/* The desktop by default; a test sets isWeb for the web build. */
+const hostState = vi.hoisted(() => ({ isWeb: false }));
+/* What the mocked skill layer read answers: useSkillLayers' `load`. */
+const layerRead = vi.hoisted(() => ({ load: { status: 'unavailable' } }));
+
+vi.mock('../api', () => ({
+  fetchProjects: vi.fn(async () => []),
+  uploadSkillFile: vi.fn(),
+  fetchSkillSharingCapabilities: vi.fn(async () => ({ enabled: false })),
+  fetchMindsHubTeams: vi.fn(async () => ({ reachable: true, teams: [] })),
+}));
+
+vi.mock('../lib/skillsStore', () => ({
+  useSkills: () => ({ skills: skillState.skills, catalogueStatus: 'loaded', reload: mocks.reload }),
+  useSkillNames: () => new Set(skillState.skills.map((skill) => skill.label)),
+  saveSkillAndSync: (...args) => mocks.saveSkillAndSync(...args),
+  deleteSkillAndSync: (...args) => mocks.deleteSkillAndSync(...args),
+  adaptSkillAndSync: (...args) => mocks.adaptSkillAndSync(...args),
+  resetSkillAndSync: (...args) => mocks.resetSkillAndSync(...args),
+  setSkillEnabledForMeAndSync: (...args) => mocks.setSkillEnabledForMeAndSync(...args),
+}));
+
+/* The hook's own read, version gate and held answer are tested in
+   useSkillLayers.test.tsx; here it answers what the test sets. */
+vi.mock('../factory/skills/useSkillLayers', () => ({
+  useSkillLayers: (options) => {
+    mocks.useSkillLayers(options);
+    return { load: layerRead.load, reload: mocks.reloadLayers };
+  },
+}));
+
+vi.mock('../components/ui/Toast', () => ({
+  useToastManager: () => ({ add: mocks.toast }),
+}));
+
+vi.mock('../../platform/host', () => ({ host: hostState }));
+
+import SkillsView from './SkillsView';
+import { requestSkillsLibrarySkill } from '../factory/skills/skillsLibraryRequest';
+
+const OWN = { canEdit: true, canDelete: true, canDisable: true };
+const READ_ONLY = { canEdit: false, canDelete: false, canDisable: false };
+const HEADER = 'Follow `replaced/built-in.md`, with these changes:';
+
+/* The Skills library as cowork-server lists it on the desktop for LAYERS:
+   the user adapted feature, which a new Project gets, and keeps a copy of
+   review-own-pr limited to auth and billing, so the packaged entry of each
+   is listed under Factory's prefix; debug and start-work are still the
+   seeded copies; security is the organization's managed skill, beside the
+   packaged built-in it replaces; weekly-report and pdf are no Factory
+   skills. */
+const yourFeature = {
+  label: 'feature', description: 'Deliver a new capability through Start work, Build and Review.',
+  declarative: `${HEADER}\n\n- Ship behind a flag.`, enabled: true, isBuiltin: false, canEdit: true, factoryOnly: true,
+  projects: [], capabilities: OWN, adaptation: { form: 'thin', state: 'up_to_date', adaptedFrom: 'v1', current: 'v1' },
+};
+const yourReview = {
+  label: 'review-own-pr', description: 'Verify the Factory work item’s changes.', declarative: 'Mine.', enabled: true,
+  isBuiltin: false, canEdit: true, factoryOnly: true, projects: ['auth', 'billing'], capabilities: OWN,
+  adaptation: { form: 'copy', state: 'up_to_date', adaptedFrom: 'v1', current: 'v1' },
+};
+const weeklyReport = {
+  label: 'weekly-report', description: 'Summarize the week’s merged PRs and open tickets for Monday’s sync.',
+  declarative: 'Summarize.', enabled: true, isBuiltin: false, canEdit: true, projects: [], capabilities: OWN,
+};
+const packaged = (name, description) => ({
+  label: `cowork-factory:${name}`, description, declarative: 'Shipped.', enabled: true, isBuiltin: true,
+  factoryOnly: true, projects: [], capabilities: READ_ONLY,
+});
+const seeded = (name, description) => ({
+  label: name, description, declarative: 'Shipped.', enabled: true, isBuiltin: true, canEdit: false,
+  projects: [], capabilities: { canEdit: false, canDelete: true, canDisable: false }, canAdapt: true,
+});
+const SKILLS = [
+  yourFeature, yourReview, weeklyReport,
+  seeded('debug', 'Find the cause of a reported failure and verify the repair.'),
+  packaged('feature', yourFeature.description),
+  packaged('review-own-pr', yourReview.description),
+  { ...packaged('security', 'Review a reported security concern.'), label: 'security', section: 'org' },
+  packaged('security', 'Review a reported security concern.'),
+  seeded('start-work', 'Turn a request into a planned work item.'),
+  { label: 'pdf', description: 'Read PDFs.', declarative: 'Read them.', enabled: true, isBuiltin: true, projects: [], capabilities: READ_ONLY },
+];
+
+function builtInSection() {
+  return screen.getByRole('region', { name: 'Built-in' });
+}
+
+/* The row of the user's own skill, outside the Built-in section. */
+function ownRow(name) {
+  return screen.getAllByRole('article', { name }).find((row) => !builtInSection().contains(row));
+}
+
+function builtInRow(name) {
+  return within(builtInSection()).getByRole('article', { name });
+}
+
+/* The texts in a row's badges, in order, or null when the row draws none. */
+function badges(row) {
+  const holder = within(row).queryByTestId('skill-badges');
+  return holder ? [...holder.children].map((child) => child.textContent) : null;
+}
+
+/* Opens the Skills library with the Built-in section open. */
+async function openLibrary(user) {
+  render(<SkillsView />);
+  await user.click(screen.getByRole('button', { name: /^Built-in/ }));
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  requestSkillsLibrarySkill(null);
+  hostState.isWeb = false;
+  layerRead.load = { status: 'ready', layers: LAYERS };
+  skillState.skills = SKILLS;
+  mocks.reload.mockResolvedValue({ ok: true, skills: skillState.skills });
+  localStorage.removeItem('anton:skills-builtin-open');
+});
+
+describe('The Skills library labels each Factory skill with its layer', () => {
+  it('reads the layers of every Project at once, and only on the desktop', () => {
+    render(<SkillsView />);
+    expect(mocks.useSkillLayers).toHaveBeenLastCalledWith({ projectId: null, enabled: true });
+  });
+
+  it('reads nothing on the web build, which never shows the Factory', () => {
+    hostState.isWeb = true;
+    render(<SkillsView />);
+    expect(mocks.useSkillLayers).toHaveBeenLastCalledWith({ projectId: null, enabled: false });
+  });
+
+  it("labels the user's own copies, and leaves a skill that is no Factory skill as it was", async () => {
+    const user = userEvent.setup();
+    await openLibrary(user);
+
+    expect(badges(ownRow('feature'))).toEqual(['Yours · replaces the built-in']);
+    expect(badges(ownRow('review-own-pr'))).toEqual(['Yours · auth and billing']);
+    expect(badges(ownRow('weekly-report'))).toBeNull();
+  });
+
+  it('shows Built-in on the built-ins, each by its bare name', async () => {
+    const user = userEvent.setup();
+    await openLibrary(user);
+
+    const names = within(builtInSection()).getAllByRole('article').map((row) => row.getAttribute('aria-label'));
+    expect(names).toEqual(['debug', 'feature', 'pdf', 'review-own-pr', 'security', 'security', 'start-work']);
+    expect(within(builtInSection()).queryByText(/cowork-factory:/)).toBeNull();
+    expect(badges(builtInRow('debug'))).toEqual(['Built-in']);
+    expect(badges(builtInRow('start-work'))).toEqual(['Built-in']);
+    expect(badges(builtInRow('pdf'))).toEqual(['Built-in']);
+  });
+
+  it("shows Managed on the organization's skill, and mutes the packaged built-in it replaces with no link", async () => {
+    const user = userEvent.setup();
+    await openLibrary(user);
+
+    const rows = within(builtInSection()).getAllByRole('article', { name: 'security' });
+    const managed = rows.find((row) => badges(row)?.[0] === 'Managed');
+    const shipped = rows.find((row) => row !== managed);
+    expect(badges(managed)).toEqual(['Managed']);
+    expect(within(managed).getByText('security')).not.toHaveClass('text-ink-3');
+    expect(badges(shipped)).toEqual(['Replaced by your organization’s']);
+    expect(within(shipped).getByText('security')).toHaveClass('text-ink-3');
+    expect(within(shipped).queryByRole('button', { name: 'Open yours' })).toBeNull();
+
+    /* The muted row is the packaged entry: its detail names its full label. */
+    await user.click(within(shipped).getByText('security'));
+    expect((await screen.findAllByText('cowork-factory:security')).length).toBeGreaterThan(0);
+  });
+
+  it("mutes the built-in the user's copy replaces everywhere, and Open yours opens the copy", async () => {
+    const user = userEvent.setup();
+    await openLibrary(user);
+
+    const replaced = builtInRow('feature');
+    expect(badges(replaced)).toEqual(['Replaced by yours', 'Open yours']);
+    expect(within(replaced).getByText('feature')).toHaveClass('text-ink-3');
+    /* Its description keeps every row's --ink-3, above 4.5:1 contrast. */
+    const description = within(replaced).getByText(yourFeature.description);
+    expect(description).toHaveClass('text-ink-3');
+    expect(description).not.toHaveClass('text-ink-4');
+    expect(description.className).toBe(within(builtInRow('debug')).getByText(/^Find the cause/).className);
+    expect(within(builtInRow('debug')).getByText('debug')).not.toHaveClass('text-ink-3');
+
+    await user.click(within(replaced).getByRole('button', { name: 'Open yours' }));
+    /* The detail of the user's copy, which edits; the packaged built-in's is read only. */
+    expect(await screen.findByRole('button', { name: 'Edit feature' })).toBeInTheDocument();
+    expect(screen.queryByRole('note')).toBeNull();
+  });
+
+  it('keeps Built-in, not muted, on the built-in whose copy is limited to some Projects', async () => {
+    const user = userEvent.setup();
+    await openLibrary(user);
+
+    const kept = builtInRow('review-own-pr');
+    expect(badges(kept)).toEqual(['Built-in']);
+    expect(within(kept).queryByRole('button', { name: 'Open yours' })).toBeNull();
+    expect(within(kept).getByText('review-own-pr')).not.toHaveClass('text-ink-3');
+  });
+
+  it.each([
+    ['loading', { status: 'loading' }],
+    ['unavailable', { status: 'unavailable' }],
+  ])('looks as it did before the read while the read is %s', async (_, load) => {
+    layerRead.load = load;
+    const user = userEvent.setup();
+    await openLibrary(user);
+
+    expect(screen.getAllByRole('article', { name: 'feature' })).toHaveLength(1);
+    expect(badges(ownRow('feature'))).toBeNull();
+    expect(badges(ownRow('review-own-pr'))).toBeNull();
+    const packagedFeature = builtInRow('cowork-factory:feature');
+    expect(badges(packagedFeature)).toEqual(['Built-in']);
+    expect(within(packagedFeature).getByText('cowork-factory:feature')).not.toHaveClass('text-ink-3');
+    expect(badges(builtInRow('security'))).toEqual(['Built-in']);
+    const packagedSecurity = builtInRow('cowork-factory:security');
+    expect(badges(packagedSecurity)).toEqual(['Built-in']);
+    expect(within(packagedSecurity).getByText('cowork-factory:security')).not.toHaveClass('text-ink-3');
+    expect(screen.queryByText(/Yours ·|Managed|Replaced by|Open yours/)).toBeNull();
+  });
+});
+
+describe('The Skills library reads the layers again after a change', () => {
+  it('after a removed skill', async () => {
+    const user = userEvent.setup();
+    mocks.deleteSkillAndSync.mockResolvedValue(undefined);
+    render(<SkillsView />);
+    await user.click(within(ownRow('weekly-report')).getByRole('button', { name: 'More actions for weekly-report' }));
+    await user.click(await screen.findByRole('menuitem', { name: /Uninstall/ }));
+    const confirm = await screen.findByRole('dialog', { name: 'Remove skill "weekly-report"?' });
+    expect(mocks.reloadLayers).not.toHaveBeenCalled();
+    await user.click(within(confirm).getByRole('button', { name: 'Remove' }));
+
+    await waitFor(() => expect(mocks.reloadLayers).toHaveBeenCalledTimes(1));
+    expect(mocks.deleteSkillAndSync).toHaveBeenCalledExactlyOnceWith('weekly-report');
+  });
+
+  it('after a reset to the built-in', async () => {
+    const user = userEvent.setup();
+    mocks.resetSkillAndSync.mockResolvedValue(undefined);
+    render(<SkillsView />);
+    await user.click(within(ownRow('feature')).getByRole('button', { name: 'More actions for feature' }));
+    await user.click(await screen.findByRole('menuitem', { name: /Reset to the built-in/ }));
+    const confirm = await screen.findByRole('dialog', { name: 'Reset feature to the built-in?' });
+    expect(mocks.reloadLayers).not.toHaveBeenCalled();
+    await user.click(within(confirm).getByRole('button', { name: 'Reset' }));
+
+    await waitFor(() => expect(mocks.reloadLayers).toHaveBeenCalledTimes(1));
+  });
+
+  it('after a skill is turned off, since a copy wins its name only while it is on', async () => {
+    const user = userEvent.setup();
+    mocks.saveSkillAndSync.mockResolvedValue({ ...weeklyReport, enabled: false });
+    render(<SkillsView />);
+    await user.click(within(ownRow('weekly-report')).getByRole('switch', { name: /^Turn off:/ }));
+
+    await waitFor(() => expect(mocks.reloadLayers).toHaveBeenCalledTimes(1));
+    expect(mocks.saveSkillAndSync).toHaveBeenCalledExactlyOnceWith({ label: 'weekly-report', enabled: false }, true);
+  });
+
+  it('after an adapt is saved', async () => {
+    const user = userEvent.setup();
+    mocks.adaptSkillAndSync.mockResolvedValue({ ...seeded('debug', ''), isBuiltin: false, canAdapt: undefined });
+    requestSkillsLibrarySkill('debug', { adapt: true });
+    render(<SkillsView />);
+    const dialog = await screen.findByRole('dialog', { name: 'Adapt debug' });
+    await user.click(within(dialog).getByRole('button', { name: 'Continue' }));
+    const editor = await screen.findByRole('dialog', { name: 'Adapt debug' });
+    await user.type(within(editor).getByRole('textbox', { name: 'Instructions' }), '- Log the cause.');
+    expect(mocks.reloadLayers).not.toHaveBeenCalled();
+    await user.click(within(editor).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(mocks.reloadLayers).toHaveBeenCalledTimes(1));
+    expect(mocks.adaptSkillAndSync).toHaveBeenCalledTimes(1);
+  });
+
+  it('after an edit, such as the Projects a copy reaches, is saved', async () => {
+    const user = userEvent.setup();
+    mocks.saveSkillAndSync.mockResolvedValue(yourReview);
+    requestSkillsLibrarySkill('review-own-pr');
+    render(<SkillsView />);
+    await user.click(await screen.findByRole('button', { name: 'Edit review-own-pr' }));
+    const editor = await screen.findByRole('dialog', { name: 'Edit Skill' });
+    await user.type(within(editor).getByRole('textbox', { name: 'Instructions' }), ' More.');
+    expect(mocks.reloadLayers).not.toHaveBeenCalled();
+    await user.click(within(editor).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(mocks.reloadLayers).toHaveBeenCalledTimes(1));
+    expect(mocks.saveSkillAndSync).toHaveBeenCalledTimes(1);
+  });
+});

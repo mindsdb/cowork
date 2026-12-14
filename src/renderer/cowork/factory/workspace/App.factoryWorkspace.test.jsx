@@ -7,6 +7,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+/* A Factory sidecar's version read, in the shape fetchFactoryVersion gives:
+   its digest and markers, with no checkout named. */
+const SIDECAR = vi.hoisted(() => ({
+  kind: 'version', version: '0123456789ab', markers: ['factory-api-110'], branch: null, commit: null,
+}));
+
 const spies = vi.hoisted(() => ({
   codeModeEnabled: true,
   /* The agents main's launch registry holds, as Electron answers them. */
@@ -15,7 +21,7 @@ const spies = vi.hoisted(() => ({
   organization: null,
   readWorkspace: vi.fn(),
   saveWorkspace: vi.fn(),
-  factoryVersion: { kind: 'version' },
+  factoryVersion: SIDECAR,
   fetchSessions: vi.fn(),
   fetchSessionResult: vi.fn(),
   fetchProjects: vi.fn(),
@@ -245,7 +251,7 @@ beforeEach(() => {
   spies.readWorkspace.mockReset();
   spies.saveWorkspace.mockReset().mockResolvedValue(undefined);
   spies.codeModeEnabled = true;
-  spies.factoryVersion = { kind: 'version' };
+  spies.factoryVersion = SIDECAR;
   spies.fetchSessions.mockReset().mockResolvedValue([task]);
   spies.fetchSessionResult.mockReset().mockResolvedValue({ status: 'ok', task });
   spies.fetchProjects.mockReset().mockResolvedValue([general, other]);
@@ -278,7 +284,7 @@ describe('Factory on the switch', { timeout: 30_000 }, () => {
     const view = render(<App />);
     await waitFor(() => expect(spies.readWorkspace).toHaveBeenCalled());
     expect(factoryPanel()).toBeNull();
-    spies.factoryVersion = { kind: 'version' };
+    spies.factoryVersion = SIDECAR;
     view.rerender(<App />);
     expect(await screen.findByRole('region', { name: 'Saved work' })).toBeVisible();
     expect(document.documentElement.dataset.workspace).toBe('factory');
@@ -347,7 +353,7 @@ describe('Factory on the switch', { timeout: 30_000 }, () => {
     view.rerender(<App />);
     await waitFor(() => expect(screen.queryByRole('button', { name: /^Factory/ })).toBeNull());
 
-    spies.factoryVersion = { kind: 'version' };
+    spies.factoryVersion = SIDECAR;
     spies.codeModeEnabled = false;
     view.rerender(<App />);
     await waitFor(() => expect(screen.queryByRole('button', { name: /^Factory/ })).toBeNull());

@@ -11,6 +11,7 @@ import ChatView from '../cowork/views/ChatView';
 import HomeView from '../cowork/views/HomeView';
 import { Modal, ModalHeader, ModalBody } from '../cowork/components/ui/Modal';
 import { ToastProvider } from '../cowork/components/ui/Toast';
+import { FactoryProjectSettingsProvider } from '../cowork/factory/projectSettings/FactoryProjectSettings';
 
 /* Render the real components against synthetic data, using the build's platform
    flag. With BUILD_TARGET=web, use Vite's /@fs/ URL for this checkout's
@@ -46,6 +47,9 @@ function SettingsFixture() {
   return <Modal open onClose={noop} size="lg" height={792} maxHeight={792} labelledBy="fixture-settings-title">
     <ModalHeader id="fixture-settings-title" title="Settings" onClose={noop} />
     <ModalBody padding="0" style={{ overflowY: 'hidden', display: 'flex', flexDirection: 'column' }}>
+      {/* Kinds of work opens a skill through the provider App mounts at its root. */}
+      <FactoryProjectSettingsProvider connections={[]} defaultEngineId="claude_code" defaultModel={model.id} models={[]} modelMeta={modelMeta}
+        skillScopeKey="fixture" onOpenConnectors={noop} onOpenSkills={noop}>
       <SettingsView
         settings={settings}
         setSetting={(key, value) => setSettings((current) => ({ ...current, [key]: value }))}
@@ -54,6 +58,7 @@ function SettingsFixture() {
         onThemeChange={noop} onSkinChange={noop} onCustomThemeChange={noop}
         agentLabel="Anton" serverOnline section={section} onSectionChange={setSection} factoryAccountKey="fixture"
       />
+      </FactoryProjectSettingsProvider>
     </ModalBody>
   </Modal>;
 }

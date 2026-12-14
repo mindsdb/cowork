@@ -14,6 +14,8 @@ import Ico from '../../components/Icons';
 import Select from '../../components/ui/Select';
 import { postFirstStartAnswer } from '../asks/useFactoryAsks';
 import { flowFor } from '../flow';
+import { skillLines } from '../skills/skillLayerLabels';
+import { useSkillLayers } from '../skills/useSkillLayers';
 import { HostedStartComposer } from './HostedStartComposer';
 import { BranchLine } from './BranchLine';
 import { useBranchLine } from './useBranchLine';
@@ -257,6 +259,7 @@ function StartDraftForm({
   const branch = useBranchLine(draft.receipt?.id, firstAgent, shownKind, branchRefused);
   const editedCurrentOpening = opening?.state === 'open' && draft.editedOpening === opening.opened_seq;
   const project = projects.find(row => row.id === (draft.projectId ?? initialProjectId)) ?? null;
+  const skillLayers = useSkillLayers({ projectId: project?.id ?? null, enabled: project !== null });
   const claude = factoryLaunch.supportsHostedClaude();
   const engine = factoryLaunch.supportsEngine?.() === true;
   /* Claude Code and the user's own Codex both run in terminal tabs. */
@@ -452,6 +455,12 @@ function StartDraftForm({
       && (!recovery.record || opening?.state === 'open' || finishedReceipt === draft.receipt.proposal_ask_id);
   const prRefused = prRefusal && prRefusal.text === draft.text && prRefusal.kind === draft.kind
     && prRefusal.projectId === (draft.projectId ?? initialProjectId) ? prRefusal : null;
+  /* Before Start, a line for each of the first agent's skills, the kind's
+     and then its own, that isn't the built-in in the picked project. None
+     once Start sent its request, on a harness the skills don't reach, or
+     until the read answers. */
+  const skillLineList = project && !draft.request && skillLayers.load.status === 'ready'
+    ? skillLines(skillLayers.load.layers, project.id, firstAgent, shownKind, shownPick.harness ?? 'claude_code') : [];
   const flowLine = shownKind && <div className="factory-start__flow">
     {shownSource && <p className="m-0">{t('startBox.prefillSource.' + shownSource)}</p>}
     {resolution.failed && <p role="alert">{t('startBox.prefillUnavailable')}{' '}
@@ -462,11 +471,13 @@ function StartDraftForm({
       <span className="factory-start__chip">{writer('writers.' + agent)}</span>
     </span>)}</div>
   </div>;
-  /* The board draws a refused Fix my PR under the box, above the flow line. */
+  /* The board draws a refused Fix my PR under the box, above the skill
+     lines and the flow line. */
   const summary = <>
     {prRefused && <div role="alert" className="factory-start__refusal">
       <X size={14} aria-hidden="true" /><span>{prRefused.message}</span>
     </div>}
+    {skillLineList.map(line => <p key={line.skill} className="factory-start__skill-line">{line.text}</p>)}
     {flowLine}
   </>;
 

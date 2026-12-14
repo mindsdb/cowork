@@ -7,8 +7,8 @@ import {
   OPS_PROJECT_ID, TEAM, TEAM_UNAVAILABLE, YOURS, YOURS_UNAVAILABLE, layersFor,
 } from './skillLayerFixtures';
 import {
-  answerFor, builtInReplacedByYours, factorySkillsReach, layerBadge, libraryLabel, readerSourceLine, replacedByYoursLabels,
-  roleSkillNames, skillLines, skillState,
+  answerFor, builtInReplacedByManaged, builtInReplacedByYours, factorySkillsReach, layerBadge, libraryLabel, readerSourceLine,
+  replacedByManagedLabel, replacedByYoursLabels, roleSkillNames, skillLines, skillState,
 } from './skillLayerLabels';
 
 /* The read with `answers` in place of every Project's, and `own` as the
@@ -89,6 +89,19 @@ describe("the Skills library's labels", () => {
     expect(builtInReplacedByYours('security', LAYERS)).toBe(false);
     expect(builtInReplacedByYours('my-notes', LAYERS)).toBe(false);
     expect(replacedByYoursLabels()).toEqual({ row: 'Replaced by yours', action: 'Open yours' });
+  });
+
+  it("marks the packaged row replaced by the organization's only when its managed skill wins over the built-in for a new Project", async () => {
+    expect(builtInReplacedByManaged('security', LAYERS)).toBe(true);
+    expect(builtInReplacedByManaged('feature', LAYERS)).toBe(false);
+    expect(builtInReplacedByManaged('debug', LAYERS)).toBe(false);
+    expect(builtInReplacedByManaged('my-notes', LAYERS)).toBe(false);
+    const managed = (state: SkillLayerState) => ({ ...LAYERS, default: { ...DEFAULT_ANSWER, skills: { ...DEFAULT_ANSWER.skills, security: state } } });
+    expect(builtInReplacedByManaged('security', managed({ state: 'unavailable', layer: 'managed', source_name: null }))).toBe(false);
+    expect(builtInReplacedByManaged('security', managed({ ...MANAGED, replaced: ['yours'] }))).toBe(false);
+    expect(replacedByManagedLabel()).toBe('Replaced by your organization’s');
+    await changeLocale('fr');
+    expect(replacedByManagedLabel()).toBe('Remplacée par celle de votre organisation');
   });
 });
 

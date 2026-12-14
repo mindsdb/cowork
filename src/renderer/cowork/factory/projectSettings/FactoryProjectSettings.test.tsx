@@ -2,7 +2,7 @@ import { act, render, renderHook, screen, waitFor, within } from '@testing-libra
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { CodeProject, CodeProjectUpdate, RepositoryResource } from '../../code/api';
+import type { CodeProject, CodeProjectUpdate, RepositoryResource, SkillLibraryPage, SkillLibrarySource } from '../../code/api';
 
 const { codingApi } = vi.hoisted(() => ({
   codingApi: {
@@ -15,7 +15,9 @@ const { codingApi } = vi.hoisted(() => ({
     computers: vi.fn(async () => ({ items: [] })),
     workspaceModes: vi.fn(async () => ({ supported: ['worktree'], default: 'worktree' })),
     projectResources: vi.fn(async () => ({ items: [] })),
-    skillLibrary: vi.fn(async () => ({ sources: [], items: [] })),
+    skillLibrary: vi.fn(async (): Promise<SkillLibraryPage> => ({ sources: [], items: [] })),
+    refreshSkillSource: vi.fn(),
+    skillDocument: vi.fn(),
     githubRepositories: vi.fn(async () => ({ items: [], next_page: null })),
     resolveLocalResource: vi.fn(),
     cloneResource: vi.fn(),
@@ -50,6 +52,7 @@ vi.mock('./extraFolders', async importOriginal => ({
   ...await importOriginal<typeof import('./extraFolders')>(),
   readExtraFolders: async ({ projectId }: { projectId: string }) => ({ project_id: projectId, folders: [] }),
 }));
+import { STALE_SETTINGS_CODE } from '../../code/projectSettingsConflict';
 import { ProjectSettingsModal } from '../../code/ProjectSettingsModal';
 import { resetSkillLibraryCache } from '../../code/useSkillLibrary';
 import {
@@ -313,21 +316,46 @@ describe('FactoryProjectSettingsProvider', { timeout: 20_000 }, () => {
     expect(sources.onOpenSkills).not.toHaveBeenCalled();
   });
 
-  it("closes the dialog and opens App's Skills page from the Skills button", async () => {
+  it("shows Team sources in its Skills group in place of Code mode's skill picker", async () => {
     const user = userEvent.setup({ delay: null });
     const dialog = await openFromFactoryView(user);
 
-    await user.click(await within(dialog).findByText('Choose skills'));
-    await user.click(within(dialog).getByRole('button', { name: 'Open Skills' }));
-    expect(sources.onOpenSkills).toHaveBeenCalledOnce();
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(sources.onOpenConnectors).not.toHaveBeenCalled();
+    const skills = within(dialog).getByRole('group', { name: 'Skills' });
+    expect(within(skills).getByText('Team sources')).toBeVisible();
+    expect(await within(skills).findByText('No team sources yet.')).toBeVisible();
+    expect(within(skills).getByRole('button', { name: /Add a source/ })).toBeEnabled();
+    expect(within(skills).queryByText('Choose skills')).toBeNull();
+    expect(within(skills).queryByRole('button', { name: 'Open Skills' })).toBeNull();
+  });
+
+  it("opens a Team sources skill in Factory's reader, whose back link brings the project's settings back", async () => {
+    const source: SkillLibrarySource = {
+      id: 'src_1', name: 'factory-skills', repository: '/Users/me/factory-skills', branch: 'main',
+      current_revision: 'a1b2c3d4e5f6', available_revision: 'a1b2c3d4e5f6', update_available: false, last_checked_at: '2026-12-12T09:00:00Z',
+      item_count: 1, enabled_project_count: 0, diff: '', error: null,
+    };
+    codingApi.skillLibrary.mockResolvedValue({ sources: [source], items: [{
+      id: 'src_1:kickoff-ticket/SKILL.md', kind: 'skill', name: 'kickoff-ticket', description: '', origin: 'team', source_id: 'src_1',
+      source_name: 'factory-skills', path: 'kickoff-ticket/SKILL.md', enabled: true, enabled_project_ids: [],
+    }] });
+    codingApi.refreshSkillSource.mockResolvedValue(source);
+    const user = userEvent.setup({ delay: null });
+    const dialog = await openFromFactoryView(user);
+    const name = within(dialog).getByRole('textbox', { name: 'Project name' });
+    await user.clear(name);
+    await user.type(name, 'alpha renamed');
+
+    await user.click(await within(dialog).findByRole('button', { name: 'kickoff-ticket' }));
+    const reader = await screen.findByRole('dialog', { name: 'kickoff-ticket' });
+    await user.click(within(reader).getByRole('button', { name: 'Project settings' }));
+    expect(await screen.findByRole('textbox', { name: 'Project name' })).toHaveValue('alpha renamed');
+    expect(screen.queryByRole('dialog', { name: 'kickoff-ticket' })).toBeNull();
   });
 
   it('reads the project again on Refresh after a stale save, and then saves on the new revision', async () => {
     stored = { ...project('main'), settings_revision: 'r1' };
     codingApi.updateProject.mockImplementation(async (_id: string, { expected_settings_revision: expected, ...values }: CodeProjectUpdate) => {
-      if (expected !== stored.settings_revision) throw Object.assign(new Error('stale'), { status: 409 });
+      if (expected !== stored.settings_revision) throw Object.assign(new Error('Project settings changed. Reload the project and apply your changes again.'), { status: 409, code: STALE_SETTINGS_CODE });
       stored = { ...stored, ...values, settings_revision: 'r3' };
       return stored;
     });

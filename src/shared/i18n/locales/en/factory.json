@@ -489,6 +489,42 @@
         "overlaps_project_folder": "{folder} is, holds or sits inside a project’s folder or Cowork’s worktrees folder. Agents work there in their own worktrees. Pick another folder.",
         "unsupported_characters": "{folder} has a character Cowork can’t hand to its agents: * ? [ ] or \". Rename the folder, or pick another."
       }
+    },
+    "teamSources": {
+      "title": "Team sources",
+      "loading": "Loading team sources…",
+      "none": "No team sources yet.",
+      "revision": "Revision {revision}",
+      "unversioned": "Unversioned",
+      "showChanges": "Show changes",
+      "apply": "Apply",
+      "applying": "Applying…",
+      "appliesEverywhere": "Updates every project that uses {source}",
+      "checkFailed": "Couldn’t check for updates: {reason}",
+      "applyFailed": "Couldn’t apply the update: {reason}",
+      "changesLoading": "Loading the changes…",
+      "changesFailed": "Couldn’t load the changes.",
+      "changesIn": "Changes in {path}",
+      "revisionChange": "{from} → {to}",
+      "noChanges": "No files changed between these revisions.",
+      "truncated": "This update is too long to show in full, so the changes stop here.",
+      "refusals": {
+        "skill_source_not_found": "Cowork can’t find this source anymore. Close Project settings and open them again.",
+        "skill_source_unavailable": "This source’s copy on this computer is gone. Reconnect it in Code’s Skills Library.",
+        "team_sources_unreadable": "Cowork can’t read the list of team skill sources. Open Code’s Skills Library to check them."
+      },
+      "skillInProject": "{skill} in {project}",
+      "add": "Add a source",
+      "addTitle": "Add a source",
+      "addLead": "A Git repository, or a Git folder on this computer, that holds your team’s skills. Every project can then switch its skills on.",
+      "repository": "Git URL or folder",
+      "chooseFolder": "Choose folder…",
+      "name": "Name",
+      "nameHelp": "Skills from this source show this name in their label. Leave it empty to use the repository’s name.",
+      "branch": "Branch",
+      "addAction": "Add source",
+      "adding": "Adding…",
+      "addFailed": "Couldn’t add the source."
     }
   },
   "health": {
@@ -1260,7 +1296,6 @@
     "intro": "Each kind is a skill. Its row sets Start work’s picks, with the same menus as the Start box, and the mode a new work item starts in.",
     "projectPriority": "A row for this project wins over your own row here.",
     "enginePriority": "A row here wins over the project’s Code mode default.",
-    "addSkill": "+ Add a kind: make its skill in Skills",
     "kind": "Kind",
     "skill": "Skill",
     "startPicks": "Start work’s harness, model and effort",
@@ -1455,6 +1490,7 @@
     "library": {
       "yoursInProjects": "Yours · {projects}",
       "replacedByYours": "Replaced by yours",
+      "replacedByManaged": "Replaced by your organization’s",
       "openYours": "Open yours"
     },
     "startLine": "{layer, select, yours {{agent} runs your {skill} (replaces the built-in).} team {{agent} runs the team’s {skill} (replaces the built-in).} other {{agent} runs your organization’s {skill} (replaces the built-in).}}",

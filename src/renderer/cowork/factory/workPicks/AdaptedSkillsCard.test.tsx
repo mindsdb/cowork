@@ -26,6 +26,8 @@ vi.mock('./api', async (importOriginal) => ({
   listKindPicks: vi.fn(async () => []),
 }));
 vi.mock('../../code/api', () => ({ codingApi: { models: async () => ({ items: [] }) } }));
+vi.mock('../skills/useSkillLayers', () => ({ useSkillLayers: () => ({ load: { status: 'unavailable' }, reload: () => {} }) }));
+vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactorySkill: () => () => {} }));
 
 import { AdaptedSkillsCard, hunksOnly } from './AdaptedSkillsCard';
 import { FactoryKindsPane } from './FactoryKindsPane';

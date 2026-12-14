@@ -10,6 +10,7 @@ import { FactoryProjectKindsRow } from '../../factory/projectSettings/FactoryPro
 import { RailCard } from '../rail/RailCard';
 import { Alert, Button } from '../ui';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '../ui/Modal';
+import { isStaleSettingsRefusal } from '../../code/projectSettingsConflict';
 import { rowsMissingBranch } from './repositoryRules';
 
 const COMMAND_PHASES = ['setup', 'validate', 'run'];
@@ -118,7 +119,7 @@ export default function ProjectRepositories({ project, connections, onNavigateTo
       window.dispatchEvent(new Event('anton:projects-changed'));
       close();
     } catch (reason) {
-      if (draftRevision && reason.status === 409) {
+      if (draftRevision && isStaleSettingsRefusal(reason)) {
         setSettingsConflict(true);
         setError(tFactory('repositories.dialog.settingsChanged'));
         setRevision((value) => value + 1);
