@@ -13,6 +13,7 @@
 
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
+import { confirmDialog } from '../../../../tests/helpers/confirmDialog';
 import userEvent from '@testing-library/user-event';
 
 // Sharing off and already known, so the page doesn't hold its skeleton
@@ -100,11 +101,6 @@ const DESKTOP_ONLY = ['Preview', 'Show in Finder', 'Show in Explorer', 'Share', 
 
 function openKebab() {
   fireEvent.click(screen.getByLabelText('Artifact menu'));
-}
-
-// Delete from a card asks first; this accepts that confirm.
-async function confirmDelete() {
-  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
 }
 
 afterEach(() => {
@@ -540,7 +536,7 @@ describe('deleting a published artifact', () => {
     openKebab();
 
     fireEvent.click(screen.getByText(/Delete/));
-    await confirmDelete();
+    await confirmDialog();
 
     expect(api.unpublishArtifact).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(api.deleteArtifact).toHaveBeenCalled());
@@ -553,7 +549,7 @@ describe('deleting a published artifact', () => {
     openKebab();
 
     fireEvent.click(screen.getByText(/Delete/));
-    await confirmDelete();
+    await confirmDialog();
 
     await vi.waitFor(() => expect(api.unpublishArtifact).toHaveBeenCalled());
   });
@@ -581,7 +577,7 @@ describe('delete gives feedback while it runs', () => {
     openKebab();
 
     fireEvent.click(screen.getByText('Delete'));
-    await confirmDelete();
+    await confirmDialog();
 
     // The confirm stays open and busy, and the card behind it says so too.
     await within(screen.getByRole('dialog')).findByText('Deleting…');
@@ -603,7 +599,7 @@ describe('delete gives feedback while it runs', () => {
     openKebab();
 
     fireEvent.click(screen.getByText('Delete'));
-    await confirmDelete();
+    await confirmDialog();
 
     // The row survives a failure, and must not be left stuck in Deleting….
     await vi.waitFor(() => expect(screen.queryByText('Deleting…')).toBeNull());

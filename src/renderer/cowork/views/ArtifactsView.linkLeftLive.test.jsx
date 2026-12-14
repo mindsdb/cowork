@@ -5,7 +5,8 @@
  * the page's list, so the page tells that delete's notice itself.
  */
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
+import { confirmDialog } from '../../../../tests/helpers/confirmDialog';
 
 vi.mock('../api', () => ({
   revealArtifact: vi.fn(),
@@ -46,11 +47,6 @@ const TAKEN_DOWN = { status: 'ok', takenDown: true, liveLink: null, reason: null
 function choose(label) {
   fireEvent.click(screen.getByLabelText('Artifact menu'));
   fireEvent.click(screen.getByText(label));
-}
-
-// Delete from a card asks first; this accepts that confirm.
-async function confirmDelete() {
-  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
 }
 
 function toastWith(title) {
@@ -98,7 +94,7 @@ describe('the Artifacts page when Cowork leaves a shared link live', () => {
     api.unpublishArtifact.mockResolvedValueOnce(LEFT_LIVE);
     render(<ArtifactsView artifacts={[shared]} />);
     choose('Delete');
-    await confirmDelete();
+    await confirmDialog();
     await vi.waitFor(() => expect(api.deleteArtifact).toHaveBeenCalled());
     await vi.waitFor(() => expect(toastAdd).toHaveBeenCalledWith(toastWith(LIVE_LINK)));
     expect(toastAdd).not.toHaveBeenCalledWith(toastWith('Deleted.'));

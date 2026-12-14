@@ -997,18 +997,10 @@ export default function ArtifactsView({
   };
 
   // A single delete from a card or row menu asks first, like the viewer's.
+  // Both menus offer Delete only on artifacts the person can delete.
   const deletion = useArtifactDeleteConfirm();
-  const [trashTarget, setTrashTarget] = useState(null);
-  const requestTrash = (artifact) => {
-    setTrashTarget(artifact);
-    deletion.request();
-  };
 
   const handleTrash = async (artifact) => {
-    if (artifact?.capabilities?.canEdit === false) {
-      showToast({ kind: 'error', message: t('artifactsView.ownerOnlyDelete') });
-      return;
-    }
     const outcome = await trashOne(artifact);
     if (!outcome) return;
     if (outcome.error) {
@@ -1270,7 +1262,7 @@ export default function ArtifactsView({
       onUpdate={handleUpdate}
       onShareLiveApp={setShareTarget}
       onLaunchLiveApp={launchOf(a)}
-      onDelete={requestTrash}
+      onDelete={deletion.request}
       onOpenProject={onOpenProject}
       phase={statusByPath[a.path]}
       isMacPlatform={isMacPlatform}
@@ -1458,8 +1450,8 @@ export default function ArtifactsView({
         }}
       />
       <ArtifactDeleteConfirm
-        title={trashTarget ? displayTitle(trashTarget) : ''}
-        dialog={deletion.dialog(() => handleTrash(trashTarget))}
+        title={deletion.target ? displayTitle(deletion.target) : ''}
+        dialog={deletion.dialog(handleTrash)}
       />
       <ConfirmModal
         open={pendingBulkDelete.length > 0}
@@ -1628,14 +1620,14 @@ export default function ArtifactsView({
             items.push({
               id: 'delete',
               // Delete unpublishes remotely first, so it is the slowest item here.
-              // Disabled while it runs: handleTrash already ignores a re-entrant
+              // Disabled while it runs: trashOne already ignores a re-entrant
               // call, but a menu item that still looks clickable reads as "nothing
               // happened" and invites the second click.
               label: busyA ? t('status.deleting') : t('common.delete'),
               icon: Ico.trash(14),
               danger: true,
               disabled: busyA,
-              onClick: () => requestTrash(a),
+              onClick: () => deletion.request(a),
             });
           }
           // Someone else's artifact in the caller's own project: delete it or
