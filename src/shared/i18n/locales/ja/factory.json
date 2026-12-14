@@ -575,7 +575,11 @@
       "unreadable": "読み取れません",
       "updateToRecord": "このタブを完全に記録するには更新してください",
       "current": "最新",
-      "apiMismatch": "API {actual}（想定: {expected}）",
+      "apiDiffers": "API が異なる",
+      "sidecarLacks": "サービスに {markers} がありません",
+      "desktopLacks": "このアプリに {markers} がありません",
+      "bothLack": "サービスに {sidecarMarkers} がありません。このアプリに {desktopMarkers} がありません",
+      "predatesMarkers": "API {version}（APIマーカー導入前）",
       "branchCommit": "{branch} · {commit}"
     },
     "telemetry": {
@@ -826,6 +830,7 @@
   },
   "workspace": {
     "splitRight": "右に分割",
+    "inboxOptions": "受信トレイのオプション",
     "closeSplit": "分割表示を閉じる",
     "resizePanes": "ペインのサイズを変更",
     "resizeTerminal": "ターミナルのサイズを変更",
@@ -989,7 +994,11 @@
       "unknown": "{item} でこのページを書いたエージェント。",
       "unknownNoItem": "このページを書いたエージェント。",
       "none": "作成者なし: このページはあなたが書きました",
-      "laterHarness": "この環境へのトレイ送信は今後のビルドで対応します"
+      "laterHarness": "この環境へのトレイ送信は今後のビルドで対応します",
+      "resume": "{item} でこのページを書いたエージェントは停止しています。「送信」を選ぶと、エージェントを再開してからメモを届けます。",
+      "resumeNoItem": "このページを書いたエージェントは停止しています。「送信」を選ぶと、エージェントを再開してからメモを届けます。",
+      "resumeWithCoordinator": "{item} でこのページを書いたエージェントは停止しています。「送信」を選ぶと、まずコーディネーターを再開し、次にページの作成者を再開してメモを届けます。",
+      "resumeWithCoordinatorNoItem": "このページを書いたエージェントは停止しています。「送信」を選ぶと、まずコーディネーターを再開し、次にページの作成者を再開してメモを届けます。"
     },
     "reasons": {
       "needs_you": "未送信: {agent}が応答を待っています。リクエストに回答してから、メモを送り直してください。",
@@ -1426,5 +1435,42 @@
     "nothingRan": "エージェントは起動していません。ターミナルにキーは設定されていません。",
     "updateDesktop": "MindsHub で Claude を起動するには Cowork デスクトップアプリを更新してください。",
     "ownSignIn": "自分のアカウントでサインイン"
+  },
+  "history": {
+    "tab": "履歴",
+    "title": "{agent} へのあなたの回答",
+    "titleWorkItem": "この作業項目でのあなたの回答",
+    "order": "· 新しい順",
+    "empty": "まだ回答はありません。回答した確認はここに移ります。",
+    "loading": "回答を読み込んでいます…",
+    "failed": "回答を読み込めませんでした。",
+    "retry": "再試行",
+    "showMore": "さらに表示",
+    "note": "あなたのメモ:「{note}」",
+    "byAuto": "{answer} · Auto による",
+    "kinds": {
+      "sign_off": "承認",
+      "picks": "選択"
+    },
+    "answers": {
+      "allow": "許可",
+      "own": "自分で入力した回答",
+      "allow_once": "1 回だけ許可",
+      "allow_rule": "常に許可",
+      "deny": "拒否",
+      "start": "開始",
+      "not_now": "後で",
+      "sign_off": "承認済み",
+      "send_back": "差し戻し",
+      "rerun": "再実行",
+      "approve_review_edits": "変更を承認",
+      "keep": "保持",
+      "revert": "元に戻した",
+      "end_agent": "エージェントを終了",
+      "keep_running": "実行を継続",
+      "save": "保存済み",
+      "edit": "編集して保存",
+      "drop": "破棄"
+    }
   }
 }

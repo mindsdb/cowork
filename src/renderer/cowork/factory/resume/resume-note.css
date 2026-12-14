@@ -1,0 +1,39 @@
+.resume-note__positioner { z-index: 95; }
+.resume-note {
+  display: flex; flex-direction: column; width: min(434px, calc(100vw - 24px));
+  max-height: min(calc(100dvh - 24px), var(--available-height, calc(100dvh - 24px)));
+  border: 1px solid var(--line-2); border-radius: 10px; background: var(--surface-raised);
+  color: var(--ink); box-shadow: 0 12px 42px rgb(0 0 0 / 26%); overflow: hidden;
+}
+.resume-note__head, .resume-note__foot { display: flex; align-items: center; flex-shrink: 0; padding: 10px 15px; }
+.resume-note__head { justify-content: space-between; border-bottom: 1px solid var(--line-2); }
+.resume-note__head h2, .resume-note__top h3 { margin: 0; font-size: 14px; line-height: 1.4; font-weight: 600; }
+.resume-note__head h2 { font-size: 14.5px; letter-spacing: -.012em; }
+.resume-note__close, .resume-note__edit { appearance: none; background: transparent; border: 0; font-family: inherit; cursor: pointer; }
+.resume-note__close:disabled { cursor: default; }
+.resume-note__close { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 5px; color: var(--ink-2); }
+.resume-note__close:hover, .resume-note__edit:hover { background: var(--surface-2); }
+.resume-note__body { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.resume-note__section { padding: 14px 16px; }
+.resume-note__section + .resume-note__section, .resume-note__foot { border-top: 1px solid var(--line-2); }
+.resume-note__top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.resume-note__edit { color: var(--accent); font-size: 12px; padding: 3px 5px; border-radius: 4px; }
+.resume-note__byline { margin: 3px 0 0; color: var(--ink-3); font-size: 12px; line-height: 1.45; }
+.resume-note__changed { color: var(--warning-text); font-size: 12px; margin: 5px 0 0; }
+.resume-note__explain, .resume-note__status { margin: 8px 0 0; font-size: 13px; }
+.resume-note__status { margin: 12px 16px; }
+.resume-note__fields { margin: 12px 0 0; display: grid; gap: 6px; }
+.resume-note__fields > div { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 12px; }
+.resume-note__fields > .resume-note__raw { display: block; }
+.resume-note__fields dt { line-height: 1.42; font-size: 12px; color: var(--ink-3); }
+.resume-note__fields dd { margin: 0; font-size: 13px; line-height: 1.42; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.resume-note textarea {
+  display: block; width: 100%; min-height: 44px; resize: vertical; color: var(--ink); padding: 6px 8px;
+  background: var(--surface); border: 1px solid var(--line-2); border-radius: 5px; font: inherit;
+}
+.resume-note__foot, .resume-note__actions { display: flex; justify-content: flex-end; gap: 8px; }
+.resume-note__actions { margin-top: 10px; }
+@media (max-width: 540px) {
+  .resume-note__section, .resume-note__head, .resume-note__foot { padding-inline: 13px; }
+  .resume-note__fields > div { grid-template-columns: 66px minmax(0,1fr); gap: 8px; }
+}
