@@ -517,7 +517,11 @@
       "unreadable": "nicht lesbar",
       "updateToRecord": "aktualisieren, um diesen Tab vollständig aufzuzeichnen",
       "current": "aktuell",
-      "apiMismatch": "API {actual}, erwartet {expected}",
+      "apiDiffers": "API weicht ab",
+      "sidecarLacks": "Dienst fehlt {markers}",
+      "desktopLacks": "dieser App fehlt {markers}",
+      "bothLack": "Dienst fehlt {sidecarMarkers}; dieser App fehlt {desktopMarkers}",
+      "predatesMarkers": "API {version}, vor API-Markern",
       "branchCommit": "{branch} · {commit}"
     },
     "telemetry": {
