@@ -185,28 +185,10 @@ vi.mock('./components/artifact', () => ({
 // module is what makes it stop being a tripwire. Safe because every real host
 // method is web-aware: `isElectron` is false under jsdom, so each one returns
 // its no-Electron default instead of reaching for a bridge.
-vi.mock('../platform/host', async (importOriginal) => {
-  const actual = await importOriginal();
-  return {
-    ...actual,
-    host: {
-      ...actual.host,
-      isElectron: false,
-      isMac: () => false,
-      getApiOrigin: () => 'http://localhost:1',
-      getAccessToken: vi.fn(async () => null),
-      openPath: vi.fn(),
-      openExternal: vi.fn(),
-      onUpdateStatus: () => () => {},
-      onOAuthRefreshError: () => () => {},
-      serverDiagnostics: vi.fn(async () => ({})),
-      getShellUpdate: vi.fn(async () => null),
-    },
-    getAccessToken: vi.fn(async () => null),
-    getVersionInfo: vi.fn(async () => ({ app: '', ui: null, source: 'web' })),
-    isElectron: false,
-  };
-});
+vi.mock('../platform/host', async (importOriginal) =>
+  (await import('../../../tests/helpers/mockHost')).mockAppHost(importOriginal, {
+    host: { getAccessToken: vi.fn(async () => null) },
+  }));
 
 vi.mock('./lib/analytics', () => ({
   trackDataSourceConnected: vi.fn(),

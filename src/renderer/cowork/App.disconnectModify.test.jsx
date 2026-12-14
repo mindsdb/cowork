@@ -52,31 +52,13 @@ vi.mock('./views/ChatView', () => ({
   ),
 }));
 
-vi.mock('../platform/host', async (importOriginal) => {
-  const actual = await importOriginal();
-  return {
-    ...actual,
+vi.mock('../platform/host', async (importOriginal) =>
+  (await import('../../../tests/helpers/mockHost')).mockAppHost(importOriginal, {
     host: {
-      ...actual.host,
-      isElectron: false,
       isWeb: true,
-      isMac: () => false,
-      getApiOrigin: () => 'http://localhost:1',
-      openPath: vi.fn(),
-      openExternal: vi.fn(),
-      onUpdateStatus: () => () => {},
-      onOAuthRefreshError: () => () => {},
-      onMindsHubAuthChanged: () => () => {},
-      serverDiagnostics: vi.fn(async () => ({})),
-      getShellUpdate: vi.fn(async () => null),
-      removeCodingTask: vi.fn(async () => ({})),
       customMcpDisconnect: (...args) => spies.customMcpDisconnect(...args),
     },
-    getAccessToken: vi.fn(async () => null),
-    getVersionInfo: vi.fn(async () => ({ app: '', ui: null, source: 'web' })),
-    isElectron: false,
-  };
-});
+  }));
 
 import App from './App';
 

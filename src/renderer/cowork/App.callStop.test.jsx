@@ -108,29 +108,13 @@ vi.mock('./api', async (importOriginal) => {
 // Same host mock as App.askUser.send.test.jsx: the real host spread, with
 // only what these tests control overridden, so a new mount-time host call
 // does not break them.
-vi.mock('../platform/host', async (importOriginal) => {
-  const actual = await importOriginal();
-  return {
-    ...actual,
+vi.mock('../platform/host', async (importOriginal) =>
+  (await import('../../../tests/helpers/mockHost')).mockAppHost(importOriginal, {
     host: {
-      ...actual.host,
-      isElectron: false,
-      isMac: () => false,
-      getApiOrigin: () => 'http://localhost:1',
       getAccessToken: vi.fn(async () => null),
-      openPath: vi.fn(),
-      openExternal: vi.fn(),
-      onUpdateStatus: () => () => {},
-      onOAuthRefreshError: () => () => {},
       getKeychainPref: vi.fn(async () => false),
-      serverDiagnostics: vi.fn(async () => ({})),
-      getShellUpdate: vi.fn(async () => null),
     },
-    getAccessToken: vi.fn(async () => null),
-    getVersionInfo: vi.fn(async () => ({ app: '', ui: null, source: 'web' })),
-    isElectron: false,
-  };
-});
+  }));
 
 vi.mock('./lib/analytics', () => ({
   trackDataSourceConnected: vi.fn(),

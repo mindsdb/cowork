@@ -42,32 +42,17 @@ vi.mock('./api', async (importOriginal) => ({
 // Spread the real host and override only what this path needs. `isElectron`
 // must be true — every SSO affordance is gated on it — but the real host
 // methods stay web-safe under happy-dom, so nothing reaches for a bridge.
-vi.mock('../platform/host', async (importOriginal) => {
-  const actual = await importOriginal();
-  return {
-    ...actual,
+vi.mock('../platform/host', async (importOriginal) =>
+  (await import('../../../tests/helpers/mockHost')).mockAppHost(importOriginal, {
     host: {
-      ...actual.host,
       isElectron: true,
-      isMac: () => false,
-      getApiOrigin: () => 'http://localhost:1',
-      openPath: vi.fn(),
-      openExternal: vi.fn(),
-      onUpdateStatus: () => () => {},
-      onOAuthRefreshError: () => () => {},
-      onMindsHubAuthChanged: () => () => {},
-      serverDiagnostics: vi.fn(async () => ({})),
-      getShellUpdate: vi.fn(async () => null),
       mindshubLogin: (...args) => spies.mindshubLogin(...args),
       mindshubFinalize: (...args) => spies.mindshubFinalize(...args),
     },
     // Signed out: keeps the sidebar on its "Settings" footer button and the
     // settings header on its "Sign in" affordance.
-    getAccessToken: vi.fn(async () => null),
-    getVersionInfo: vi.fn(async () => ({ app: '', ui: null, source: 'web' })),
     isElectron: true,
-  };
-});
+  }));
 
 vi.mock('./lib/analytics', () => ({
   trackDataSourceConnected: vi.fn(),
