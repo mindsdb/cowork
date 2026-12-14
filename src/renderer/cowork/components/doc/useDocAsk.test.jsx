@@ -3,7 +3,8 @@
 import { useEffect } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import DocAskBar, { useDocAsk } from './DocAskBar';
+import { useDocAsk } from './useDocAsk';
+import { QuickEditBar } from '../artifact/quickEdit/QuickEditBar';
 import { ConversationTranscriptsContext, transcriptLookup } from '../../lib/chatTranscriptContext';
 
 const artifact = { id: 'a1', slug: 'q3-plan', title: 'Q3 plan' };
@@ -11,7 +12,7 @@ const artifact = { id: 'a1', slug: 'q3-plan', title: 'Q3 plan' };
 function Harness({ tabId = null, onAskAgent, askRef }) {
   const bar = useDocAsk({ artifact, enabled: true, tabId, onAskAgent });
   useEffect(() => { if (askRef) askRef.current = bar.ask; }, [askRef, bar.ask]);
-  return <DocAskBar controller={bar.controller} chatMessages={bar.chatMessages} />;
+  return <QuickEditBar controller={bar.controller} chatMessages={bar.chatMessages} />;
 }
 
 function renderBar({ tasks = [], ...props }) {
@@ -30,7 +31,7 @@ function send(text) {
   fireEvent.keyDown(input, { key: 'Enter' });
 }
 
-describe('DocAskBar', () => {
+describe('useDocAsk', () => {
   it("sends the person's words with the tab on screen, without the artifact suffix", async () => {
     const onAskAgent = vi.fn(async () => true);
     renderBar({ tabId: 't2', onAskAgent });
@@ -55,7 +56,7 @@ describe('DocAskBar', () => {
       { role: 'assistant', content: 'An old answer.' },
     ];
     const onAskAgent = vi.fn(async ({ onChat }) => {
-      onChat('conv-7', earlier);
+      onChat('conv-7', earlier, 'Shorten the summary');
       return true;
     });
     const { setTasks } = renderBar({ onAskAgent, tasks: [{ id: 'conv-7', messages: earlier }] });
@@ -74,7 +75,7 @@ describe('DocAskBar', () => {
   it('takes "Edit with agent" from the page as a bar message, with its blocks and passage', async () => {
     const askRef = { current: null };
     const onAskAgent = vi.fn(async ({ onChat }) => {
-      onChat('conv-7', []);
+      onChat('conv-7', [], '> Hire two engineers\n\nMake it three');
       return true;
     });
     const { setTasks } = renderBar({ onAskAgent, askRef, tabId: 't1', tasks: [{ id: 'conv-7', messages: [] }] });

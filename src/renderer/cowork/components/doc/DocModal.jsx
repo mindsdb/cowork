@@ -33,10 +33,9 @@ export default function DocModal({ artifact, onClose, onAskAgent, conversationId
     dockTab: isNarrow ? undefined : () => shownTab.current,
   });
   const chats = useContext(OriginChatContext);
-  const openAskChat = chats ? (id, tabId) => {
+  const openAskChat = chats ? (id) => {
     onClose?.();
-    if (isNarrow) chats.open(id);
-    else chats.open(id, { dock: { artifact, tabId } });
+    chats.open(id, isNarrow ? undefined : { dock: { artifact, tabId: shownTab.current } });
   } : undefined;
   return (
     <Modal open onClose={onClose} ariaLabel={artifact.title || t('doc')} {...modalProps}>

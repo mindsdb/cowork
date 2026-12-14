@@ -1426,7 +1426,6 @@ export default function ArtifactsView({
           // Sent as the doc beside a chat sends it, to the doc's chat (or a
           // new one), but in the background: the preview stays open and its
           // ask bar shows the agent's reply.
-          asksInPlace
           onAskAgent={onEditDocWithAgent ? (ask) => onEditDocWithAgent({
             artifact: viewer,
             ...askAgentAbout({ artifactId: viewer.id, projectId: viewer.projectId || 'local' }, ask),

@@ -68,15 +68,10 @@ const QUOTE_MAX = 220;
  * and blocks, so the message need not say which doc it means.
  */
 export function askAgentAbout({ artifactId, projectId }, { blockIds, quote, request, tabId, mode }) {
-  return {
-    message: docAskMessage({ quote, request, mode }),
-    docRequest: { artifactId, projectId, tab: tabId, selection: { blockIds, ...(quote ? { quote } : {}) }, request },
-  };
-}
-
-/** The chat message askAgentAbout sends, as the chat shows it. */
-export function docAskMessage({ quote, request, mode }) {
   const short = mode === 'write' ? '' : (quote || '').replace(/\s+/g, ' ').trim();
   const passage = short.length > QUOTE_MAX ? `${short.slice(0, QUOTE_MAX - 1)}…` : short;
-  return passage ? `> ${passage}\n\n${request}` : request;
+  return {
+    message: passage ? `> ${passage}\n\n${request}` : request,
+    docRequest: { artifactId, projectId, tab: tabId, selection: { blockIds, ...(quote ? { quote } : {}) }, request },
+  };
 }

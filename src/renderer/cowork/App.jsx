@@ -6217,8 +6217,8 @@ function AppCore() {
   // docked beside that.
   // `inBackground`: the doc's preview stays open and follows the turn itself
   // (its ask bar mirrors the reply), so the chat is neither shown nor given
-  // the doc. `onChat` hears the chat's id and its messages so far before the
-  // message goes out.
+  // the doc. `onChat(id, messages, message)` hears the chat, its messages so
+  // far and the text about to go out, before it does.
   const [docToDock, setDocToDock] = useState(null); // { taskId, artifact, tabId? }, until that chat shows it
   const editDocWithAgent = async ({
     artifact, message, docRequest, attachments = [], onTurnEnd, inBackground = false, onChat,
@@ -6243,7 +6243,7 @@ function AppCore() {
       const id = allocateConversationId();
       const placeholderId = `tmp-${Date.now()}`;
       if (!inBackground) setDocToDock({ taskId: id, placeholderId, artifact });
-      onChat?.(id, []);
+      onChat?.(id, [], message);
       return sendUntilTurnEnd({
         taskId: id, onTurnEnd, queueWatch: callQueueWatchRef.current,
         send: () => sendFromApp(message, {
@@ -6264,7 +6264,7 @@ function AppCore() {
       setDocToDock({ taskId: target.id, artifact });
       selectTask(target.id);
     }
-    onChat?.(target.id, loaded.messages || []);
+    onChat?.(target.id, loaded.messages || [], message);
     let started = false;
     try {
       // The chat's own connections: the composer's are still those of the
