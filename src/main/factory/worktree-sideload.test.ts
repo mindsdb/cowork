@@ -1,9 +1,16 @@
 import { execFileSync } from 'child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'fs';
+import {
+  existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync,
+} from 'fs';
 import { tmpdir } from 'os';
 import { dirname, join } from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LAYERED_SKILL, SKILL_SCRIPT, refusedFiles, unsafeSkillMessage } from '../../../tests/helpers/pluginSkillWriters';
 import type { PluginSkill } from '../../shared/factory-contract';
+
+const diagnostic = vi.hoisted(() => vi.fn());
+vi.mock('../../shared/diagnostics', () => ({ diagnostic }));
+
 import {
   coworkToolsFor, createSideloadDelivery, readLocalEntry, runClaude as runClaudeCommand, skillFolderPrefix, trackedSkillFolders, type SideloadDeps,
 } from './worktree-sideload';
@@ -11,9 +18,21 @@ import {
 const SESSION_A = 'a1b2c3d4-0000-4000-8000-000000000001';
 const SESSION_B = 'b5e6f7a8-0000-4000-8000-000000000002';
 const SKILLS: readonly PluginSkill[] = [
-  { name: 'findings-format', markdown: '# Save your findings\n' },
-  { name: 'start-work', markdown: '# Start work\n' },
+  { name: 'findings-format', markdown: '# Save your findings\n', files: [] },
+  { name: 'start-work', markdown: '# Start work\n', files: [] },
 ];
+
+/* Each file list the copy must refuse whole. The `..` path climbs from the
+   skill's folder to the worktree's own top level. */
+const REFUSED_FILES = refusedFiles('../../../escape.md');
+
+/* The error the copy logged with factory_sideload_copy_failed, for the
+   delivery that failed. */
+function copyFailure(): unknown {
+  const logged = diagnostic.mock.calls.filter(([, , event]) => event === 'factory_sideload_copy_failed');
+  expect(logged).toHaveLength(1);
+  return logged[0][4];
+}
 
 let root: string;
 let repo: string;
@@ -106,6 +125,7 @@ beforeEach(() => {
   git(repo, 'worktree', 'add', '-q', join(root, 'wt1'), '-b', 'one');
   git(repo, 'worktree', 'add', '-q', join(root, 'wt2'), '-b', 'two');
   runClaude.mockClear();
+  diagnostic.mockClear();
 });
 
 afterEach(() => {
@@ -166,6 +186,117 @@ describe('a locked delivery', () => {
     await sideload.end(SESSION_B);
     expect(await readLocalEntry(configFile, project(), COWORK_MCP)).toBe('absent');
     expect(runClaude.mock.calls[1].slice(1, 3)).toEqual([['mcp', 'remove', '--scope', 'local', 'cowork'], project()]);
+  });
+
+  it("copies each skill's files at their paths beside its SKILL.md and the marker, and git status stays clean", async () => {
+    const wt1 = join(root, 'wt1');
+    expect(await delivery().deliver({ ...request(SESSION_A, wt1), skills: [LAYERED_SKILL] })).toBe('local_entry');
+    const folder = join(wt1, '.claude/skills', `${skillFolderPrefix(SESSION_A)}kickoff-ticket`);
+    expect(readdirSync(folder).sort()).toEqual(['.gitignore', 'SKILL.md', 'references', 'replaced']);
+    expect(readdirSync(join(folder, 'references')).sort()).toEqual(['checks', 'lint.md']);
+    expect(readFileSync(join(folder, 'SKILL.md'), 'utf8')).toBe(LAYERED_SKILL.markdown);
+    for (const file of LAYERED_SKILL.files) expect(readFileSync(join(folder, file.path), 'utf8')).toBe(file.text);
+    expect(readFileSync(join(folder, '.gitignore'), 'utf8')).toBe('*\n');
+    expect(git(wt1, 'status', '--porcelain')).toBe('');
+  });
+
+  it('copies a skill with no files as its SKILL.md beside the marker alone', async () => {
+    const wt1 = join(root, 'wt1');
+    expect(await delivery().deliver(request(SESSION_A, wt1))).toBe('local_entry');
+    for (const name of skillFolders(wt1)) expect(readdirSync(join(wt1, '.claude/skills', name)).sort()).toEqual(['.gitignore', 'SKILL.md']);
+  });
+
+  it.each(['.gitignore', '.GitIgnore'])("leaves out a skill's own top-level %s, which the marker stands in for", async (path) => {
+    const wt1 = join(root, 'wt1');
+    const skill = { ...LAYERED_SKILL, files: [{ path, text: 'node_modules/\n' }, { path: 'references/.gitignore', text: 'drafts/\n' }] };
+    expect(await delivery().deliver({ ...request(SESSION_A, wt1), skills: [skill] })).toBe('local_entry');
+    const folder = join(wt1, '.claude/skills', `${skillFolderPrefix(SESSION_A)}kickoff-ticket`);
+    expect(readdirSync(folder).sort()).toEqual(['.gitignore', 'SKILL.md', 'references']);
+    expect(readFileSync(join(folder, '.gitignore'), 'utf8')).toBe('*\n');
+    expect(readFileSync(join(folder, 'references', '.gitignore'), 'utf8')).toBe('drafts/\n');
+    expect(git(wt1, 'status', '--porcelain')).toBe('');
+  });
+
+  it.each(REFUSED_FILES)('refuses a skill whose files hold $label, and copies nothing and adds no entry', async ({ refusal, files }) => {
+    const wt1 = join(root, 'wt1');
+    expect(await delivery().deliver({ ...request(SESSION_A, wt1), skills: [SKILLS[0], { ...LAYERED_SKILL, files }] })).toBe('none');
+    /* The copy's own check refused, before any write could fail on its own. */
+    expect(copyFailure()).toMatchObject({ message: unsafeSkillMessage(refusal) });
+    expect(existsSync(join(wt1, '.claude'))).toBe(false);
+    expect(git(wt1, 'status', '--porcelain')).toBe('');
+    expect(runClaude).not.toHaveBeenCalled();
+  });
+
+  it.each(['../escape', 'Findings', 'a/b', ''])('refuses a skill named %j, and copies nothing and adds no entry', async (name) => {
+    const wt1 = join(root, 'wt1');
+    expect(await delivery().deliver({ ...request(SESSION_A, wt1), skills: [SKILLS[0], { name, markdown: 'x', files: [] }] })).toBe('none');
+    expect(copyFailure()).toMatchObject({ message: unsafeSkillMessage('name_pattern') });
+    expect(existsSync(join(wt1, '.claude'))).toBe(false);
+    expect(runClaude).not.toHaveBeenCalled();
+  });
+
+  /* A skill folder that is a git clone, as a Skills library import of one
+     keeps it. The sidecar leaves hidden files out of the bundle, and the
+     copy also leaves out a top-level .git, a folder or a linked worktree's
+     gitfile, in any letter case, so git never takes the copy for a nested
+     repository and the worktree's status stays clean. */
+  it.each([
+    ['a .git folder', [
+      { path: '.git/HEAD', text: 'ref: refs/heads/main\n' },
+      { path: '.git/objects/info/packs', text: 'P pack-0123456789abcdef0123456789abcdef01234567.pack\n\n' },
+      { path: '.git/refs/remotes/origin/HEAD', text: 'ref: refs/remotes/origin/main\n' },
+      { path: '.git/config', text: '[remote "origin"]\n\turl = https://x-access-token:secret@github.com/acme/skills.git\n' },
+    ]],
+    ['a .GIT folder', [
+      { path: '.GIT/HEAD', text: 'ref: refs/heads/main\n' },
+      { path: '.GIT/objects/info/packs', text: 'P pack-0123456789abcdef0123456789abcdef01234567.pack\n\n' },
+      { path: '.GIT/refs/remotes/origin/HEAD', text: 'ref: refs/remotes/origin/main\n' },
+    ]],
+    /* From the copy's folder in wt1, the repository's own git folder. */
+    ['a gitfile', [{ path: '.git', text: 'gitdir: ../../../../repo/.git\n' }]],
+  ] as const)("leaves out a skill's own top-level %s, and git status stays clean", async (_label, gitFiles) => {
+    const wt1 = join(root, 'wt1');
+    const skill = { ...LAYERED_SKILL, files: [...gitFiles, ...LAYERED_SKILL.files] };
+    expect(await delivery().deliver({ ...request(SESSION_A, wt1), skills: [skill] })).toBe('local_entry');
+    const folder = join(wt1, '.claude/skills', `${skillFolderPrefix(SESSION_A)}kickoff-ticket`);
+    expect(readdirSync(folder).sort()).toEqual(['.gitignore', 'SKILL.md', 'references', 'replaced']);
+    expect(git(wt1, 'status', '--porcelain', '--untracked-files=all')).toBe('');
+    expect(git(wt1, 'add', '-A', '--dry-run')).toBe('');
+  });
+
+  it("leaves out everything under a skill's own top-level folder named .gitignore, where the marker goes", async () => {
+    const wt1 = join(root, 'wt1');
+    const skill = { ...LAYERED_SKILL, files: [{ path: '.gitignore/x.md', text: '# x\n' }, { path: '.GitIgnore/y/z.md', text: '# z\n' }] };
+    expect(await delivery().deliver({ ...request(SESSION_A, wt1), skills: [skill] })).toBe('local_entry');
+    const folder = join(wt1, '.claude/skills', `${skillFolderPrefix(SESSION_A)}kickoff-ticket`);
+    expect(readdirSync(folder).sort()).toEqual(['.gitignore', 'SKILL.md']);
+    expect(readFileSync(join(folder, '.gitignore'), 'utf8')).toBe('*\n');
+    expect(git(wt1, 'status', '--porcelain')).toBe('');
+  });
+
+  it('copies a file the sidecar marks executable with its executable bits, so the skill runs it by its path, and no other', async () => {
+    const wt1 = join(root, 'wt1');
+    const skill = { ...LAYERED_SKILL, files: [...LAYERED_SKILL.files, SKILL_SCRIPT] };
+    expect(await delivery().deliver({ ...request(SESSION_A, wt1), skills: [skill] })).toBe('local_entry');
+    const folder = join(wt1, '.claude/skills', `${skillFolderPrefix(SESSION_A)}kickoff-ticket`);
+    const script = join(folder, SKILL_SCRIPT.path);
+    expect(lstatSync(script).mode & 0o100).toBe(0o100);
+    expect(execFileSync(script, { encoding: 'utf8' })).toBe('checked\n');
+    for (const path of ['SKILL.md', '.gitignore', ...LAYERED_SKILL.files.map((file) => file.path)]) {
+      expect(lstatSync(join(folder, path)).mode & 0o111).toBe(0);
+    }
+    expect(git(wt1, 'status', '--porcelain')).toBe('');
+  });
+
+  it("copies nothing through a link planted in place of the session's skill folder", async () => {
+    const wt1 = join(root, 'wt1');
+    const elsewhere = join(root, 'elsewhere');
+    mkdirSync(elsewhere);
+    mkdirSync(join(wt1, '.claude/skills'), { recursive: true });
+    symlinkSync(elsewhere, join(wt1, '.claude/skills', `${skillFolderPrefix(SESSION_A)}kickoff-ticket`));
+    expect(await delivery().deliver({ ...request(SESSION_A, wt1), skills: [LAYERED_SKILL] })).toBe('none');
+    expect(readdirSync(elsewhere)).toEqual([]);
+    expect(runClaude).not.toHaveBeenCalled();
   });
 
   it('numbers a skill folder whose name the repository tracks', async () => {
