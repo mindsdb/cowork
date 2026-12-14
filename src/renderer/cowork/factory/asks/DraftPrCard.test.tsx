@@ -99,9 +99,18 @@ describe('a draft PR card', () => {
     expect(screen.getByText(whole('P', DRAFT_PR.body))).toBeVisible();
     expect(screen.getByText(AGENT_LINE)).toBeVisible();
     expect(screen.getAllByRole('button', { name: 'Allow once' })).toHaveLength(2);
-    /* The permission is the rows' one row; the draft PR card stands under them. */
-    expect(screen.getByRole('region', { name: '1 waiting on you' })).toBeVisible();
+    /* The permission is the rows' one row; the draft PR card stands above them. */
+    const rows = screen.getByRole('region', { name: '1 waiting on you' });
+    expect(rows).toBeVisible();
+    const [card] = screen.getAllByRole('article');
     expect(screen.getAllByRole('article')).toHaveLength(1);
+    expect(card.compareDocumentPosition(rows) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('leaves the rows for the History once answered', () => {
+    render(list([draftPrAsk('draft', { state: 'answered', decision: 'allow_once', answered_at: '2026-12-02T11:05:00Z' })], 'rows'));
+    expect(screen.queryByText(AGENT_LINE)).toBeNull();
+    expect(screen.queryAllByRole('article')).toHaveLength(0);
   });
 
   it.each([
