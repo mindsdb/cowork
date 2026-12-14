@@ -175,6 +175,31 @@
   font-size: 12.5px;
 }
 
+/* A refused Fix my PR, as the board draws it: 8px under the box, and 20px
+   above the flow line, inside the composer's 12px column gap. */
+.factory-start__refusal {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: -4px;
+  padding: 8px 10px;
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  border-radius: 8px;
+  background: rgba(239, 68, 68, 0.08);
+  color: var(--danger-text);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.factory-start__refusal > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.factory-start__refusal + .factory-start__flow {
+  margin-top: 8px;
+}
+
 .factory-start__chips {
   display: flex;
   flex-wrap: wrap;

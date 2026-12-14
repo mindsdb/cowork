@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { diagnostic } from '../../shared/diagnostics';
 import {
   COWORK_SESSION_FOLDER_ENV, isWorktreesFolderUnavailable,
-  CLAUDE_EFFORT_LEVELS, CODEX_START_LINE_SHELL, type FlowAgent,
+  CLAUDE_EFFORT_LEVELS, CODEX_START_LINE_SHELL, proposesFirstAgent, type FlowAgent,
   type GoCheckAnswer,
   type HostedHarness,
   type HostedTabSpawned,
@@ -1933,8 +1933,12 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         if (flowAgent === 'coordinator' && answer.work_item_id !== null) throw new LaunchStepFailed('agent_writes_code');
         /* The go's own work item and agent decide whether this start needed
            the branch, never the window's target alone: a Build or Debug go
-           whose branch step didn't run for that work item starts nothing. */
-        if (makesBranch(flowAgent) && (branched?.workItemId !== answer.work_item_id || branched.flowAgent !== flowAgent)) {
+           whose branch step didn't run for that work item starts nothing. The
+           go names no kind of work, so a Review's comes from the target; a
+           Fix my PR Review go with no branch step is refused by the go check
+           itself (_checkouts_ready in cowork-server's
+           cowork/factory/launches.py). */
+        if (makesBranch(flowAgent, branched?.workKind) && (branched?.workItemId !== answer.work_item_id || branched.flowAgent !== flowAgent)) {
           throw new LaunchStepFailed('branch_missing');
         }
         /* The go answers for the harness its pick names, which the go check
@@ -2135,7 +2139,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         if (!opening) return changed;
         const info = { harness: 'codex_engine', workItemId, flowAgent: opening.flowAgent } as const;
         if (opening.sessionId) return { ok: true, agent: { ...info, sessionId: opening.sessionId } };
-        if (makesBranch(opening.flowAgent) && (branched?.workItemId !== workItemId || branched.flowAgent !== opening.flowAgent)) {
+        if (makesBranch(opening.flowAgent, branched?.workKind) && (branched?.workItemId !== workItemId || branched.flowAgent !== opening.flowAgent)) {
           return { ok: false, refusal: { code: 'launch_failed', reason: 'branch_missing' } };
         }
         // A failed release can remain queued across desktop restarts. Finish
@@ -2207,10 +2211,15 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       if (existing.scope === deps.currentScope() && endedSessions.has(existing.info.sessionId)) return LAUNCH_ENDED;
       return launchResult(existing);
     }
-    const branch = options.branch && makesBranch(options.branch.flowAgent) ? options.branch : undefined;
+    const branch = options.branch && makesBranch(options.branch.flowAgent, options.branch.workKind) ? options.branch : undefined;
     /* Refused before the checks, the branch and the go, so a start desktop
-       can't launch spends nothing and leaves nothing behind. */
-    if (branch && !options.branchApproval && !deps.launchable?.(branch.flowAgent)) return { ok: false, refusal: { code: 'launch_failed', reason: 'agent_writes_code' } };
+       can't launch spends nothing and leaves nothing behind. A first agent
+       that takes a branch, Fix my PR's Review, needs no approval here: the
+       sidecar's branch route binds its branch to the click its first start
+       recorded (_start_answers in cowork-server's
+       cowork/factory/work_item_branch.py). */
+    if (branch && !options.branchApproval && !proposesFirstAgent(branch.flowAgent, branch.workKind)
+      && !deps.launchable?.(branch.flowAgent)) return { ok: false, refusal: { code: 'launch_failed', reason: 'agent_writes_code' } };
     async function prepareBranch(branch: BranchTarget): Promise<LaunchResult | null> {
       const active = () => deps.currentScope() === scope && !stopping && !deps.quitting();
       const approval = options.branchApproval === 'approved' ? options.expectedOpenedSeq : options.branchApproval;
