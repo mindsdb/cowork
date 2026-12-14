@@ -6,26 +6,7 @@ const spies = vi.hoisted(() => ({
   fetchConnector: vi.fn(),
 }));
 
-vi.mock('./api', async (importOriginal) => ({
-  ...(await importOriginal()),
-  fetchHealth: vi.fn(async () => ({ status: 'ok', config_ready: true })),
-  fetchSessions: vi.fn(async () => []),
-  fetchSession: vi.fn(async () => ({ messages: [] })),
-  fetchConversationList: vi.fn(async () => []),
-  fetchProjects: vi.fn(async () => [{ id: 'general-id', name: 'general', path: '/projects/general' }]),
-  fetchArtifacts: vi.fn(async () => []),
-  fetchSettings: vi.fn(async () => ({})),
-  fetchPins: vi.fn(async () => ({ pins: [] })),
-  fetchSchedules: vi.fn(async () => []),
-  fetchDatasources: vi.fn(async () => ({ connections: [] })),
-  fetchInFlightList: vi.fn(async () => []),
-  fetchInFlightStatus: vi.fn(async () => ({ in_flight: false })),
-  fetchRecommendedModels: vi.fn(async () => []),
-  fetchConnector: (...args) => spies.fetchConnector(...args),
-  fetchSavedConnection: vi.fn(async () => ({})),
-  updateSettings: vi.fn(async () => ({})),
-  recordTaskVisit: vi.fn(async () => ({})),
-}));
+vi.mock('./api');
 
 /* The Connections page is a stub whose button hands App a picked connector the
    way the picker does, through the same handleConnectorPicked. */
@@ -49,8 +30,12 @@ vi.mock('./views/ChatView', () => ({
 vi.mock('../platform/host');
 
 import App from './App';
+import { fetchProjects, fetchConnector } from './api';
 import { setOrgMode } from '../lib/orgMode';
 import { setForm } from './components/datavault/formStore';
+
+fetchProjects.mockImplementation(async () => [{ id: 'general-id', name: 'general', path: '/projects/general' }]);
+fetchConnector.mockImplementation((...args) => spies.fetchConnector(...args));
 
 beforeEach(() => {
   vi.mocked(setForm).mockClear();

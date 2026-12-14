@@ -26,35 +26,18 @@ const spies = vi.hoisted(() => {
   };
 });
 
-vi.mock('./api', async (importOriginal) => ({
-  ...(await importOriginal()),
-  fetchHealth: vi.fn(async () => ({ status: 'ok', config_ready: true })),
-  fetchSessions: (...args) => spies.fetchSessions(...args),
-  fetchSession: vi.fn(async () => ({ messages: [] })),
-  fetchConversationList: vi.fn(async () => []),
-  fetchProjects: vi.fn(async () => [{ name: 'general', path: '/tmp/general' }]),
-  fetchArtifacts: vi.fn(async () => []),
-  fetchSettings: vi.fn(async () => ({})),
-  fetchPins: vi.fn(async () => ({ pins: [] })),
-  fetchSchedules: vi.fn(async () => []),
-  fetchDatasources: vi.fn(async () => ({ connections: [] })),
-  fetchInFlightList: vi.fn(async () => []),
-  fetchInFlightStatus: vi.fn(async () => ({ in_flight: false })),
-  fetchRecommendedModels: vi.fn(async () => []),
-  fetchConnector: vi.fn(async () => ({})),
-  fetchSavedConnection: vi.fn(async () => ({})),
-  updateSettings: vi.fn(async () => ({})),
-  recordTaskVisit: vi.fn(async () => ({})),
-  unpinTask: vi.fn(async () => ({})),
-  deleteConversation: (...args) => spies.deleteConversation(...args),
-  createProject: (...args) => spies.createProject(...args),
-  moveTaskToProject: (...args) => spies.moveTaskToProject(...args),
-}));
+vi.mock('./api');
 
 vi.mock('../platform/host');
 
 import App from './App';
+import { fetchSessions, deleteConversation, createProject, moveTaskToProject } from './api';
 import { __resetDraftsForTests } from './lib/draftStore';
+
+fetchSessions.mockImplementation((...args) => spies.fetchSessions(...args));
+deleteConversation.mockImplementation((...args) => spies.deleteConversation(...args));
+createProject.mockImplementation((...args) => spies.createProject(...args));
+moveTaskToProject.mockImplementation((...args) => spies.moveTaskToProject(...args));
 
 /** Mounts App and drives the sidebar's Delete all the way through the confirm.
  *

@@ -20,30 +20,7 @@ vi.mock('../lib/mobilePush', async (importOriginal) => ({
   setMobilePushNavigator: (navigate) => spies.setNavigator(navigate),
 }));
 
-vi.mock('./api', async (importOriginal) => ({
-  ...(await importOriginal()),
-  fetchSharedArtifactPreview: (...args) => spies.fetchSharedArtifactPreview(...args),
-  fetchHealth: vi.fn(async () => ({ status: 'ok', config_ready: true })),
-  fetchSessions: vi.fn(async () => []),
-  fetchSession: vi.fn(async () => ({ messages: [] })),
-  fetchConversationList: vi.fn(async () => []),
-  fetchProjects: (...args) => spies.fetchProjects(...args),
-  fetchArtifacts: (...args) => spies.fetchArtifacts(...args),
-  fetchArtifactsStrict: (...args) => spies.fetchArtifactsStrict(...args),
-  deleteArtifact: (...args) => spies.deleteArtifact(...args),
-  deleteProject: (...args) => spies.deleteProject(...args),
-  fetchSettings: vi.fn(async () => ({ showCounters: true })),
-  fetchPins: vi.fn(async () => ({ pins: [] })),
-  fetchSchedules: vi.fn(async () => []),
-  fetchDatasources: vi.fn(async () => ({ connections: [] })),
-  fetchInFlightList: vi.fn(async () => []),
-  fetchInFlightStatus: vi.fn(async () => ({ in_flight: false })),
-  fetchRecommendedModels: vi.fn(async () => []),
-  fetchConnector: vi.fn(async () => ({})),
-  fetchSavedConnection: vi.fn(async () => ({})),
-  updateSettings: vi.fn(async () => ({})),
-  recordTaskVisit: vi.fn(async () => ({})),
-}));
+vi.mock('./api');
 
 vi.mock('./views/ProjectsView', () => ({
   default: ({ projects, onDeleteProject }) => (
@@ -69,8 +46,17 @@ vi.mock('./components/artifact/ArtifactViewer', async (importOriginal) => ({
 }));
 
 import App from './App';
+import { fetchSharedArtifactPreview, fetchProjects, fetchArtifacts, fetchArtifactsStrict, deleteArtifact, deleteProject, fetchSettings } from './api';
 import { __resetForTests, deleteArtifactAndSync, noteArtifactRenamed } from './lib/artifactsStore';
 import { FIRST_TASK_KEY } from './lib/firstRun';
+
+fetchSharedArtifactPreview.mockImplementation((...args) => spies.fetchSharedArtifactPreview(...args));
+fetchProjects.mockImplementation((...args) => spies.fetchProjects(...args));
+fetchArtifacts.mockImplementation((...args) => spies.fetchArtifacts(...args));
+fetchArtifactsStrict.mockImplementation((...args) => spies.fetchArtifactsStrict(...args));
+deleteArtifact.mockImplementation((...args) => spies.deleteArtifact(...args));
+deleteProject.mockImplementation((...args) => spies.deleteProject(...args));
+fetchSettings.mockImplementation(async () => ({ showCounters: true }));
 
 const project = {
   id: 'project-1',

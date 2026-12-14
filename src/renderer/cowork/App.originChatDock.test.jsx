@@ -18,28 +18,7 @@ const loaded = vi.hoisted(() => (id) => ({
   },
 }));
 
-vi.mock('./api', async (importOriginal) => ({
-  ...(await importOriginal()),
-  fetchHealth: vi.fn(async () => ({ status: 'ok', config_ready: true })),
-  fetchSessions: vi.fn(async () => sessions.current.map((t) => ({ ...t }))),
-  fetchSession: vi.fn(async () => ({ messages: [] })),
-  fetchSessionResult: vi.fn(async (id) => loaded(id)),
-  fetchConversationList: vi.fn(async () => []),
-  fetchProjects: vi.fn(async () => [{ id: 'proj-general', name: 'general', path: '/tmp/general' }]),
-  fetchArtifacts: vi.fn(async () => []),
-  fetchArtifactsStrict: vi.fn(async () => []),
-  fetchSettings: vi.fn(async () => ({})),
-  fetchPins: vi.fn(async () => ({ pins: [] })),
-  fetchSchedules: vi.fn(async () => []),
-  fetchDatasources: vi.fn(async () => ({ connections: [] })),
-  fetchInFlightList: vi.fn(async () => []),
-  fetchInFlightStatus: vi.fn(async () => ({ in_flight: false })),
-  fetchRecommendedModels: vi.fn(async () => []),
-  fetchConnector: vi.fn(async () => ({})),
-  fetchSavedConnection: vi.fn(async () => ({})),
-  updateSettings: vi.fn(async () => ({})),
-  recordTaskVisit: vi.fn(async () => ({})),
-}));
+vi.mock('./api');
 
 vi.mock('./views/ChatView', async () => {
   const { useEffect, useState } = await import('react');
@@ -83,8 +62,12 @@ vi.mock('./views/ArtifactsView', async () => {
 vi.mock('../platform/host');
 
 import App from './App';
-import { fetchSessionResult } from './api';
+import { fetchSessionResult, fetchSessions, fetchProjects } from './api';
 import { __resetDraftsForTests } from './lib/draftStore';
+
+fetchSessions.mockImplementation(async () => sessions.current.map((t) => ({ ...t })));
+fetchSessionResult.mockImplementation(async (id) => loaded(id));
+fetchProjects.mockImplementation(async () => [{ id: 'proj-general', name: 'general', path: '/tmp/general' }]);
 
 // The sidebar's Artifacts row; the task panel has an "Artifacts" section too.
 async function openLiveArtifacts(user) {

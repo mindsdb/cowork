@@ -40,82 +40,7 @@ const spies = vi.hoisted(() => ({
 // reducer instead of reaching into its internals.
 const streams = [];
 
-vi.mock('./api', async (importOriginal) => {
-  const actual = await importOriginal();
-  return {
-    ...actual,
-    fetchHealth: (...args) => spies.useActualHealth
-      ? actual.fetchHealth(...args)
-      : spies.fetchHealth(...args),
-    fetchSessions: vi.fn(async () => [
-      { id: 'conv-a', title: 'Alpha task', messages: [], status: 'idle', projectName: 'general' },
-      { id: 'conv-b', title: 'Beta task', messages: [], status: 'idle', projectName: 'general' },
-    ]),
-    fetchSession: (...args) => spies.fetchSession(...args),
-    fetchSessionResult: (...args) => spies.fetchSessionResult(...args),
-    fetchConversationList: vi.fn(async () => []),
-    fetchProjects: vi.fn(async () => [{ name: 'general', path: '/tmp/general' }]),
-    fetchArtifacts: vi.fn(async () => []),
-    fetchArtifactsStrict: (...args) => spies.fetchArtifactsStrict(...args),
-    fetchSettings: vi.fn(async () => ({})),
-    fetchPins: vi.fn(async () => []),
-    fetchSchedules: vi.fn(async () => []),
-    fetchDatasources: vi.fn(async () => ({ connections: [] })),
-    fetchInFlightList: vi.fn(async () => []),
-    fetchInFlightStatus: (...args) => spies.fetchInFlightStatus(...args),
-    fetchConnector: vi.fn(async () => ({})),
-    fetchSavedConnection: vi.fn(async () => ({})),
-    createProject: vi.fn(async () => ({})),
-    updateSettings: vi.fn(async () => ({})),
-    allocateConversationId: vi.fn(() => 'conv-new'),
-    uploadAttachments: vi.fn(async () => []),
-    deleteAttachment: vi.fn(async () => ({})),
-    deletePickedFile: vi.fn(async () => ({})),
-    searchCowork: vi.fn(async () => ({ results: [] })),
-    pinTask: vi.fn(async () => ({})),
-    unpinTask: vi.fn(async () => ({})),
-    recordTaskVisit: vi.fn(async () => ({})),
-    createSchedule: vi.fn(async () => ({})),
-    updateSchedule: vi.fn(async () => ({})),
-    deleteSchedule: vi.fn(async () => ({})),
-    pauseSchedule: vi.fn(async () => ({})),
-    resumeSchedule: vi.fn(async () => ({})),
-    runScheduleNow: vi.fn(async () => ({})),
-    renameConversation: vi.fn(async () => ({})),
-    deleteConversation: vi.fn(async () => ({})),
-    deleteConversationTurn: vi.fn(async () => ({})),
-    moveConversation: vi.fn(async () => ({})),
-    moveTaskToProject: vi.fn(async () => ({})),
-    deleteProject: vi.fn(async () => ({})),
-    deleteDatasource: vi.fn(async () => ({})),
-    cancelScratchpad: vi.fn(async () => ({})),
-    cancelResponse: (...args) => spies.cancelResponse(...args),
-    submitAnswer: (...args) => spies.submitAnswer(...args),
-    streamNewSession: (...args) => {
-      const handle = { kind: 'new', opts: args[args.length - 1], abort: vi.fn() };
-      streams.push(handle);
-      return handle;
-    },
-    streamDataVaultSubmission: (...args) => {
-      const handle = { kind: 'datavault', opts: args[args.length - 1], abort: vi.fn() };
-      streams.push(handle);
-      return handle;
-    },
-    tailInFlight: (...args) => {
-      if (spies.useActualStreams) return actual.tailInFlight(...args);
-      const handle = { kind: 'tail', opts: args[args.length - 1], abort: vi.fn() };
-      streams.push(handle);
-      return handle;
-    },
-    streamMessage: (...args) => {
-      spies.streamMessage(...args);
-      if (spies.useActualStreams) return actual.streamMessage(...args);
-      const handle = { kind: 'reply', opts: args[args.length - 1], abort: vi.fn() };
-      streams.push(handle);
-      return handle;
-    },
-  };
-});
+vi.mock('./api');
 
 // The chat follows a streaming turn's doc events; kept so a test can have the
 // agent make a doc.
@@ -210,21 +135,7 @@ import { composeOwnWorkMessage } from './components/taskmodes/taskModes';
 
 const OWN_WORK_SEND = composeOwnWorkMessage('Weekly ops notes');
 import { markOptimisticConversation, clearOptimisticConversation, isOptimisticConversation } from './CoworkRouter';
-import {
-  fetchSessions,
-  fetchProjects,
-  fetchSettings,
-  createProject,
-  uploadAttachments,
-  renameConversation,
-  moveTaskToProject,
-  cancelScratchpad,
-  SHORT_REQUEST_TIMEOUT_MS,
-  deleteConversationTurn,
-  fetchInFlightList,
-  fetchSchedules,
-  runScheduleNow,
-} from './api';
+import { fetchSessions, fetchProjects, fetchSettings, createProject, uploadAttachments, renameConversation, moveTaskToProject, cancelScratchpad, SHORT_REQUEST_TIMEOUT_MS, deleteConversationTurn, fetchInFlightList, fetchSchedules, runScheduleNow, fetchHealth, fetchSession, fetchSessionResult, fetchArtifactsStrict, fetchPins, fetchInFlightStatus, cancelResponse, submitAnswer, streamNewSession, streamDataVaultSubmission, tailInFlight, streamMessage } from './api';
 import {
   setForm as setDataVaultForm,
   clearForm as clearDataVaultForm,
@@ -232,6 +143,45 @@ import {
 } from './components/datavault/formStore';
 import { __resetDraftsForTests } from './lib/draftStore';
 import { MINDSHUB_AIR_MODEL_ID } from './lib/modelCatalog';
+
+const actual = await vi.importActual('./api');
+fetchHealth.mockImplementation((...args) => spies.useActualHealth
+  ? actual.fetchHealth(...args)
+  : spies.fetchHealth(...args));
+fetchSessions.mockImplementation(async () => [
+  { id: 'conv-a', title: 'Alpha task', messages: [], status: 'idle', projectName: 'general' },
+  { id: 'conv-b', title: 'Beta task', messages: [], status: 'idle', projectName: 'general' },
+]);
+fetchSession.mockImplementation((...args) => spies.fetchSession(...args));
+fetchSessionResult.mockImplementation((...args) => spies.fetchSessionResult(...args));
+fetchArtifactsStrict.mockImplementation((...args) => spies.fetchArtifactsStrict(...args));
+fetchPins.mockImplementation(async () => []);
+fetchInFlightStatus.mockImplementation((...args) => spies.fetchInFlightStatus(...args));
+cancelResponse.mockImplementation((...args) => spies.cancelResponse(...args));
+submitAnswer.mockImplementation((...args) => spies.submitAnswer(...args));
+streamNewSession.mockImplementation((...args) => {
+  const handle = { kind: 'new', opts: args[args.length - 1], abort: vi.fn() };
+  streams.push(handle);
+  return handle;
+});
+streamDataVaultSubmission.mockImplementation((...args) => {
+  const handle = { kind: 'datavault', opts: args[args.length - 1], abort: vi.fn() };
+  streams.push(handle);
+  return handle;
+});
+tailInFlight.mockImplementation((...args) => {
+  if (spies.useActualStreams) return actual.tailInFlight(...args);
+  const handle = { kind: 'tail', opts: args[args.length - 1], abort: vi.fn() };
+  streams.push(handle);
+  return handle;
+});
+streamMessage.mockImplementation((...args) => {
+  spies.streamMessage(...args);
+  if (spies.useActualStreams) return actual.streamMessage(...args);
+  const handle = { kind: 'reply', opts: args[args.length - 1], abort: vi.fn() };
+  streams.push(handle);
+  return handle;
+});
 
 // The sidebar's Artifacts row; the task panel has an "Artifacts" section too.
 const artifactsNav = () => screen.getAllByRole('button', { name: 'Artifacts' }).find((b) => b.classList.contains('nav-item'));

@@ -21,27 +21,7 @@ vi.mock('./hooks/useGoogleDrivePicker', async (importOriginal) => {
   };
 });
 
-vi.mock('./api', async (importOriginal) => ({
-  ...(await importOriginal()),
-  fetchHealth: (...args) => spies.fetchHealth(...args),
-  fetchSessions: vi.fn(async () => []),
-  fetchSession: vi.fn(async () => ({ messages: [] })),
-  fetchConversationList: vi.fn(async () => []),
-  fetchProjects: (...args) => spies.fetchProjects(...args),
-  fetchArtifacts: vi.fn(async () => []),
-  fetchSettings: vi.fn(async () => ({})),
-  fetchPins: vi.fn(async () => ({ pins: [] })),
-  fetchSchedules: vi.fn(async () => []),
-  fetchDatasources: vi.fn(async () => ({ connections: [] })),
-  fetchInFlightList: vi.fn(async () => []),
-  fetchInFlightStatus: vi.fn(async () => ({ in_flight: false })),
-  fetchRecommendedModels: vi.fn(async () => []),
-  fetchConnector: vi.fn(async () => ({})),
-  fetchSavedConnection: vi.fn(async () => ({})),
-  updateSettings: vi.fn(async () => ({})),
-  recordTaskVisit: vi.fn(async () => ({})),
-  createProject: vi.fn(async () => ({})),
-}));
+vi.mock('./api');
 
 vi.mock('./views/ProjectsView', () => ({
   default: ({ projects, selectedProject, onSendInProject }) => (
@@ -76,6 +56,10 @@ vi.mock('./hooks/useNotices', () => ({
 }));
 
 import App from './App';
+import { fetchHealth, fetchProjects } from './api';
+
+fetchHealth.mockImplementation((...args) => spies.fetchHealth(...args));
+fetchProjects.mockImplementation((...args) => spies.fetchProjects(...args));
 
 const general = { id: 'general-id', name: 'general', path: '/projects/general' };
 

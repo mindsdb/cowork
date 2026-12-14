@@ -8,28 +8,7 @@ const spies = vi.hoisted(() => ({
   fetchSessions: vi.fn(),
 }));
 
-vi.mock('./api', async (importOriginal) => ({
-  ...(await importOriginal()),
-  fetchHealth: vi.fn(async () => ({ status: 'ok', config_ready: true })),
-  fetchSessions: (...args) => spies.fetchSessions(...args),
-  fetchSession: vi.fn(async () => ({ messages: [] })),
-  fetchConversationList: vi.fn(async () => []),
-  fetchProjects: (...args) => spies.fetchProjects(...args),
-  fetchArtifacts: vi.fn(async () => []),
-  fetchSettings: vi.fn(async () => ({})),
-  fetchPins: vi.fn(async () => ({ pins: [] })),
-  fetchSchedules: vi.fn(async () => []),
-  fetchDatasources: vi.fn(async () => ({ connections: [] })),
-  fetchInFlightList: vi.fn(async () => []),
-  fetchInFlightStatus: vi.fn(async () => ({ in_flight: false })),
-  fetchRecommendedModels: vi.fn(async () => []),
-  fetchConnector: vi.fn(async () => ({})),
-  fetchSavedConnection: vi.fn(async () => ({})),
-  updateSettings: vi.fn(async () => ({})),
-  recordTaskVisit: vi.fn(async () => ({})),
-  unpinTask: vi.fn(async () => ({})),
-  deleteProject: (...args) => spies.deleteProject(...args),
-}));
+vi.mock('./api');
 
 vi.mock('./views/ProjectsView', () => ({
   default: ({
@@ -71,11 +50,16 @@ vi.mock('./views/ChatView', () => ({
 vi.mock('../platform/host');
 
 import App from './App';
+import { fetchSessions, fetchProjects, deleteProject } from './api';
 import {
   __resetDraftsForTests,
   getDraft,
   setDraft,
 } from './lib/draftStore';
+
+fetchSessions.mockImplementation((...args) => spies.fetchSessions(...args));
+fetchProjects.mockImplementation((...args) => spies.fetchProjects(...args));
+deleteProject.mockImplementation((...args) => spies.deleteProject(...args));
 
 const project = {
   id: 'project-1',
