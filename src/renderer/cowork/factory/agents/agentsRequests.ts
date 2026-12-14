@@ -175,20 +175,22 @@ async function recordsRefusal(response: Response): Promise<DeleteRecordsFailure>
    the confirm that sent it, so only its time bound aborts it. Desktop main
    sees the answer too, and once the records are gone, on a 204 or on the 500
    whose ERROR_CODE_HEADER names RECORDS_DELETE_CLEANUP_FAILED, it drops the
-   kept Terminal output of the agent's exited Claude Code tab
-   (sessionRecordsDeleted in src/main/server-token-listener.ts). Whatever it
-   answers, the agent's Chat reads its history again from the start, since
-   even a failed delete may have removed the rows (records/recordsDeletes.ts). */
+   kept Terminal output of the agent's exited Claude Code tab and the agent's
+   unsent Chat text (sessionRecordsDeleted in
+   src/main/server-token-listener.ts). The announcement says the delete
+   committed on those same two answers. Whatever it answers, the agent's Chat
+   reads its history again from the start, since even a failed delete may
+   have removed the rows (records/recordsDeletes.ts). */
 export async function deleteRecords(sessionId: string): Promise<DeleteRecordsResult> {
+  let result: DeleteRecordsResult;
   try {
     const response = await authFetch(BASE + recordsPath(sessionId), {
       method: 'DELETE', signal: AbortSignal.timeout(RECORDS_DELETE_TIMEOUT_MS),
     });
-    if (response.status === 204) return { ok: true };
-    return { ok: false, reason: await recordsRefusal(response) };
+    result = response.status === 204 ? { ok: true } : { ok: false, reason: await recordsRefusal(response) };
   } catch {
-    return { ok: false, reason: 'failed' };
-  } finally {
-    announceRecordsDelete({ kind: 'agent', sessionId });
+    result = { ok: false, reason: 'failed' };
   }
+  announceRecordsDelete({ kind: 'agent', sessionId, committed: result.ok || result.reason === RECORDS_DELETE_CLEANUP_FAILED });
+  return result;
 }

@@ -3512,7 +3512,8 @@ describe('a relaunch', () => {
 });
 
 /* The send queue (send-queue.ts) keeps a resumable agent's items and
-   drains the others. */
+   drains the others, and the Chat's unsent text stays while the agent comes
+   back. */
 describe("the send queue's agentEnded hook", () => {
   async function hooked() {
     const agentEnded = vi.fn();
@@ -3522,26 +3523,35 @@ describe("the send queue's agentEnded hook", () => {
     return { h, launcher, host: h.hosts[0], agentEnded };
   }
 
-  it('says resumable for an exit Cowork did not ask for', async () => {
-    const { h, host, agentEnded } = await hooked();
+  it('says resumable for an exit Cowork did not ask for, which comes back with Resume', async () => {
+    const { h, launcher, host, agentEnded } = await hooked();
+    expect(launcher.endedForGood(SESSION)).toBe(false);
     host.post({ type: 'exit', exitCode: 1 });
     await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalled());
-    expect(agentEnded).toHaveBeenCalledExactlyOnceWith(SESSION, true);
+    expect(agentEnded).toHaveBeenCalledExactlyOnceWith(SESSION, true, true);
+    expect(launcher.endedForGood(SESSION)).toBe(false);
+    expect(await launcher.end(SESSION, [])).toEqual({ ok: true });
+    expect(agentEnded).toHaveBeenLastCalledWith(SESSION, false, false);
+    expect(launcher.endedForGood(SESSION)).toBe(true);
   });
 
-  it('says not resumable for a clean exit 0', async () => {
-    const { h, host, agentEnded } = await hooked();
+  it('says not resumable for a clean exit 0, which ends the agent for good', async () => {
+    const { h, launcher, host, agentEnded } = await hooked();
     host.post({ type: 'exit', exitCode: 0 });
     await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalled());
-    expect(agentEnded).toHaveBeenCalledExactlyOnceWith(SESSION, false);
+    expect(agentEnded).toHaveBeenCalledExactlyOnceWith(SESSION, false, false);
+    expect(launcher.endedForGood(SESSION)).toBe(true);
+    expect(launcher.endedForGood('7c1d2e3f-4a5b-4c6d-8e7f-901a2b3c4d5e')).toBe(false);
   });
 
   it('says not resumable once the sidecar recorded End agent, and never resumable for the exit that follows', async () => {
     const { h, launcher, agentEnded } = await hooked();
     expect(await launcher.end(SESSION, [])).toEqual({ ok: true });
     await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalled());
-    expect(agentEnded).toHaveBeenCalledWith(SESSION, false);
-    expect(agentEnded).not.toHaveBeenCalledWith(SESSION, true);
+    expect(agentEnded).toHaveBeenCalledWith(SESSION, false, false);
+    expect(agentEnded).not.toHaveBeenCalledWith(SESSION, true, expect.anything());
+    expect(agentEnded).not.toHaveBeenCalledWith(SESSION, expect.anything(), true);
+    expect(launcher.endedForGood(SESSION)).toBe(true);
   });
 
   it('says nothing when the sidecar does not record End agent', async () => {
@@ -3551,11 +3561,13 @@ describe("the send queue's agentEnded hook", () => {
     expect(agentEnded).not.toHaveBeenCalled();
   });
 
+  /* A quit's restore brings the agent back at the next start. */
   it('says nothing for a quit or for a stop that keeps the rows', async () => {
     const quit = await hooked();
     quit.h.quitting = true;
     await quit.launcher.stopAll();
     expect(quit.agentEnded).not.toHaveBeenCalled();
+    expect(quit.launcher.endedForGood(SESSION)).toBe(false);
     const kept = await hooked();
     await kept.launcher.stopAll({ keepRows: true });
     expect(kept.agentEnded).not.toHaveBeenCalled();
@@ -3838,7 +3850,7 @@ describe('End agent on a launch that has no confirmed tab yet', () => {
     expect(agentEnded).not.toHaveBeenCalled();
     h.client.putHostedTab.mockResolvedValue({ ok: true, replacedSession: 'old-coordinator' });
     await launcher.reregisterTokens();
-    expect(agentEnded).toHaveBeenCalledExactlyOnceWith('old-coordinator', false);
+    expect(agentEnded).toHaveBeenCalledExactlyOnceWith('old-coordinator', false, false);
     expect(h.client.endSession).not.toHaveBeenCalled();
     expect(launcher.agents().map(agent => agent.sessionId)).toContain(SESSION);
   });
@@ -5748,6 +5760,33 @@ describe('a Codex tab', () => {
     expect(h.deps.releaseWorktrees).not.toHaveBeenCalled();
     expect(h.events).toContainEqual({ type: 'exit', sessionId: SESSION, exitCode: 0, resumable: false });
     expect(launcher.agents()[0]).toMatchObject({ trustStep: true, running: false, resumable: false });
+  });
+
+  /* The Chat's unsent text stays for Start again, and desktop main keeps
+     the window's writes for it, until End. */
+  it('says a trust step that exits alone comes back, and that End ends it for good', async () => {
+    const agentEnded = vi.fn();
+    const { h, launcher } = codexHarness({ codex: codexDeps({ hooks: 'untrusted' }), overrides: { agentEnded } });
+    await launcher.launch('ask_1', undefined, { harness: 'codex_tab' });
+    h.hosts[0].post({ type: 'exit', exitCode: 0 });
+    await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalled());
+    expect(agentEnded).toHaveBeenCalledExactlyOnceWith(SESSION, false, true);
+    expect(launcher.endedForGood(SESSION)).toBe(false);
+    expect(await launcher.end(SESSION, null)).toEqual({ ok: true });
+    expect(agentEnded).toHaveBeenLastCalledWith(SESSION, false, false);
+    expect(launcher.agents()[0]).toMatchObject({ trustStep: true, running: false });
+    expect(launcher.endedForGood(SESSION)).toBe(true);
+  });
+
+  it('says a running trust step that End stops ends for good', async () => {
+    const agentEnded = vi.fn();
+    const { launcher } = codexHarness({ codex: codexDeps({ hooks: 'untrusted' }), overrides: { agentEnded } });
+    await launcher.launch('ask_1', undefined, { harness: 'codex_tab' });
+    expect(launcher.endedForGood(SESSION)).toBe(false);
+    expect(await launcher.end(SESSION, null)).toEqual({ ok: true });
+    expect(agentEnded).toHaveBeenCalledWith(SESSION, false, false);
+    expect(agentEnded).not.toHaveBeenCalledWith(SESSION, expect.anything(), true);
+    expect(launcher.endedForGood(SESSION)).toBe(true);
   });
 
   it('releases a trust step’s kept worktrees at End, once', async () => {

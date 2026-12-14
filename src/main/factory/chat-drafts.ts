@@ -8,13 +8,15 @@
  * read error throws, and the window, which reads a session's text before it
  * writes any, then writes nothing over the file.
  *
- * The text goes when the agent ends for good, at its records delete, and at
+ * The text goes when the agent ends for good, at its records delete, at
  * Delete all, which takes every session's text in every store of the
- * account, running agents' included.
+ * account, running agents' included, and when its row is Done as the store
+ * opens. A drop also takes the temp files a write left when it stopped
+ * between its write and its rename.
  */
 
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { diagnostic } from '../../shared/diagnostics';
@@ -26,18 +28,50 @@ export const CHAT_DRAFTS_DIR = 'factory-chat-drafts';
 const CHAT_DRAFT_FILE_VERSION = 1;
 const LOGGER = 'main.factory.chat_drafts';
 
-/* The file a session's text lives in. The session id is a uuid4, checked
-   here, so it is one plain path segment. */
-function draftFile(storeRoot: string, sessionId: string): string {
+/* Throws unless `sessionId` is a uuid4, so it is one plain path segment. */
+function checkSessionId(sessionId: string): void {
   if (!SESSION_ID_PATTERN.test(sessionId)) throw new Error('not a session id');
+}
+
+/* The file a session's text lives in. */
+function draftFile(storeRoot: string, sessionId: string): string {
+  checkSessionId(sessionId);
   return path.join(storeRoot, CHAT_DRAFTS_DIR, sessionId + '.json');
 }
 
 /* `text` cut to CHAT_DRAFT_MAX_CHARS code points, so the cut never splits an
-   emoji. */
+   emoji. Those code points lie within the first CHAT_DRAFT_MAX_CHARS * 2
+   UTF-16 units, so only that much of a very large paste is split into code
+   points. */
 export function keptDraftText(text: string): string {
   if (text.length <= CHAT_DRAFT_MAX_CHARS) return text;
-  return Array.from(text).slice(0, CHAT_DRAFT_MAX_CHARS).join('');
+  return Array.from(text.slice(0, CHAT_DRAFT_MAX_CHARS * 2)).slice(0, CHAT_DRAFT_MAX_CHARS).join('');
+}
+
+/* The session a file in the drafts folder belongs to: its text,
+   `<id>.json`, or a write's temp file, `<id>.json.<uuid>.tmp`. null for any
+   other name. */
+function draftFileSession(name: string): string | null {
+  const match = /^(.+)\.json(?:\.[0-9a-f-]+\.tmp)?$/.exec(name);
+  return match && SESSION_ID_PATTERN.test(match[1]) ? match[1] : null;
+}
+
+/* Removes each file in the store's drafts folder whose session `drops`
+   names. A missing folder holds none; any other read error throws. */
+function dropSessionFiles(storeRoot: string, drops: (sessionId: string) => boolean): void {
+  const folder = path.join(storeRoot, CHAT_DRAFTS_DIR);
+  let names: string[];
+  try {
+    names = readdirSync(folder);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT' || code === 'ENOTDIR') return;
+    throw error;
+  }
+  for (const name of names) {
+    const sessionId = draftFileSession(name);
+    if (sessionId !== null && drops(sessionId)) rmSync(path.join(folder, name), { force: true });
+  }
 }
 
 function parseDraftFile(raw: string): string | null {
@@ -100,10 +134,18 @@ export class ChatDraftStore {
     }
   }
 
-  /* Removes the session's text. */
+  /* Removes the session's text, and the temp files of its writes. */
   drop(sessionId: string): void {
-    rmSync(draftFile(this.root(), sessionId), { force: true });
+    const root = this.root();
+    checkSessionId(sessionId);
+    dropSessionFiles(root, (id) => id === sessionId);
   }
+}
+
+/* Removes the text, and the temp files of its writes, of each session in
+   `sessionIds` from the store at `storeRoot`. */
+export function dropStoreChatDrafts(storeRoot: string, sessionIds: ReadonlySet<string>): void {
+  dropSessionFiles(storeRoot, (sessionId) => sessionIds.has(sessionId));
 }
 
 /* Removes every session's text in every store of the account, after Delete

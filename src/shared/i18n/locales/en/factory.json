@@ -760,6 +760,9 @@
         "nextResume": "{agent} takes this at its next resume.",
         "picksFailed": "Couldn’t save {agent}’s picks. Try again.",
         "picksLocked": "Cowork can’t change {agent}’s model or effort.",
+        "picksEffortRequired": "Pick an effort to use Ultracode.",
+        "picksNotFound": "Couldn’t save {agent}’s picks: Cowork can’t find this agent in this account.",
+        "picksRefused": "Couldn’t save {agent}’s picks: Claude Code doesn’t take this model or effort.",
         "draftUnread": "Couldn’t load your unsent text for {agent}. Cowork won’t keep what you type here after a restart."
       }
     }

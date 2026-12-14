@@ -377,7 +377,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
             terminalPrompt={terminalPromptLine(translateAgents, row?.line_code ?? null)} recordsDeleted={row ? row.records_deleted : null}
             store={load.snapshot ?? null} active={active && view === 'chat'} onOpenTerminal={openTerminal}
             footer={<HostedAgentComposer sessionId={sessionId} harness={hostedChat} agentName={title} live={live}
-              picksHeld={flowAgent === 'coordinator' && !ends} row={row} hosted={hosted} models={models} modelMeta={modelMeta} />} />
+              picksHeld={flowAgent === 'coordinator' && running} row={row} hosted={hosted} models={models} modelMeta={modelMeta} />} />
           : <>
             {antonCards.length > 0 && <div className="mx-4 mb-3">
               <FactoryAskCards asks={antonCards} onAnswer={inbox.answer} onOpenTerminal={openTerminal} onOpenPage={onOpenPage}

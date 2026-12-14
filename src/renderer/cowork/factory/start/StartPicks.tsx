@@ -184,8 +184,11 @@ export function StartPicks({ agent, pick, onChange, supported, engineSupported =
   fixedHarness?: false;
   /** A running agent's picks, as its Chat's composer shows them: the
    * harness shows as the agent's own pill and opens no menu. A null model
-   * or effort keeps the agent's own, so the menus offer "Default model"
-   * and "Default effort" only while the pick holds none. */
+   * keeps the agent's own, so the model menu offers "Default model" only
+   * while the pick holds none. A null effort is Default effort, which the
+   * effort menu always offers, so a level the model doesn't take can be
+   * cleared. The effort menu shows for every model, so a model that takes
+   * no level shows its Default effort. */
   harnessLocked?: boolean;
   agent: string;
 })) {
@@ -277,13 +280,13 @@ export function StartPicks({ agent, pick, onChange, supported, engineSupported =
         }
       }} />
     {settings && engine && catalogFailed && <span role="status">{t('chat:composer.model.unavailable')}</span>}
-    {(levels.length > 0 || pick.effort) && <><Menu ariaLabel={t('startBox.effort')} side="bottom"
+    {(levels.length > 0 || pick.effort || harnessLocked) && <><Menu ariaLabel={t('startBox.effort')} side="bottom"
       trigger={<button type="button" className="meta-pill whitespace-nowrap" disabled={modelEffortDisabled} aria-label={t('startBox.effort')}
         aria-describedby={effortDescription}>
         <span>{pick.effort ? effortValue : t('startBox.effort')}{ultraLabel}</span><ChevronDown size={12} aria-hidden />
       </button>}
-      items={[...(harnessLocked && pick.effort ? [] : [{ id: DEFAULT, label: t('startBox.defaultEffort'),
-        aria: { role: 'menuitemradio', 'aria-checked': pick.effort === null }, onClick: () => changeEffort(null) }]),
+      items={[{ id: DEFAULT, label: t('startBox.defaultEffort'),
+        aria: { role: 'menuitemradio', 'aria-checked': pick.effort === null }, onClick: () => changeEffort(null) },
         ...levels.map(effort => ({ id: effort, label: effortLabel(effort),
           aria: { role: 'menuitemradio', 'aria-checked': effort === pick.effort }, onClick: () => changeEffort(effort) })),
         ...(allowUltra && settings !== 'defaults' ? [{ separator: true }, { id: 'ultracode', label: t('startBox.ultracode'), keepOpen: true,

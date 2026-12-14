@@ -169,12 +169,18 @@ describe('Settings › Factory › Records', () => {
     }
   });
 
-  it("tells every open agent's Chat once Delete all answers, deleted or not", async () => {
+  /* The served store's delete committed on ok and on `incomplete`, and only
+     then did desktop main drop the unsent Chat text. */
+  it("tells every open agent's Chat once Delete all answers, deleted or not, and whether it committed", async () => {
     const heard: RecordsDelete[] = [];
     const stop = onRecordsDelete(scope => heard.push(scope));
     for (const deleteAll of [
       async (): Promise<FactoryRecordsDeleteResult> => ({ ok: true }),
       async (): Promise<FactoryRecordsDeleteResult> => { throw new Error('refused'); },
+      async (): Promise<FactoryRecordsDeleteResult> => ({ ok: false, failure: 'incomplete' }),
+      async (): Promise<FactoryRecordsDeleteResult> => ({ ok: false, failure: 'refused' }),
+      async (): Promise<FactoryRecordsDeleteResult> => ({ ok: false, failure: 'unanswered' }),
+      async (): Promise<FactoryRecordsDeleteResult> => ({ ok: false, failure: 'unavailable' }),
     ]) {
       const service = bridge({ deleteAll });
       const user = userEvent.setup();
@@ -187,7 +193,7 @@ describe('Settings › Factory › Records', () => {
       view.unmount();
     }
     stop();
-    expect(heard).toEqual([{ kind: 'all' }, { kind: 'all' }]);
+    expect(heard).toEqual([true, false, true, false, false, false].map(committed => ({ kind: 'all', committed })));
   });
 
   it('turns the button off without a bridge', () => {

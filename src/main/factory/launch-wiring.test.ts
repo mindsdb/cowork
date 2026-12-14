@@ -3,7 +3,7 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { utilityProcess, type BrowserWindow } from 'electron';
 
 const electron = vi.hoisted(() => ({ handlers: new Map<string, (...args: unknown[]) => unknown>() }));
@@ -66,7 +66,7 @@ import { CODEX_HOME_MAX_CHARS, type HostedTabSpawned, type RestorableTab } from 
 import type { HostedAgentInfo, QuitAskAgents, RestoreCard } from '../../shared/factory-launch';
 import { ChatDraftStore } from './chat-drafts';
 import {
-  agentEndedForGood, dropFactoryChatDraft, registerFactoryChatDraftHandlers,
+  dropDoneFactoryChatDrafts, dropFactoryChatDraft, registerFactoryChatDraftHandlers,
   bindFactoryLaunchDocument, captureFactoryLaunchDocument, createClaudeVersionCache, emitTo, factoryLauncherScope, factoryScopeKey, factoryWorkspaceAccount,
   folderExists, forkFactoryPtyHost, forkPtyChild, isOwnersLauncherScope, launchRecoveryStore, launchSidecarTarget, mainCheckoutRoot, QUIT_LIST_WAIT_MS,
   storeSidecarTarget,
@@ -591,8 +591,8 @@ describe("the Chat's unsent text IPC", () => {
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'chat-draft-ipc-'));
   });
-  afterAll(() => {
-    if (root) fs.rmSync(root, { recursive: true, force: true });
+  afterEach(() => {
+    fs.rmSync(root, { recursive: true, force: true });
   });
 
   function call(channel: string, event: object, ...args: unknown[]) {
@@ -651,8 +651,8 @@ describe("the Chat's unsent text IPC", () => {
   });
 
   /* The window holds its writes after a read that failed, so main's file
-     keeps the words it couldn't read. */
-  it('answers failed when the file is there but unreadable, and leaves it as it was', async () => {
+     keeps the words it couldn't read. Root reads a mode-000 file anyway. */
+  it.skipIf(process.getuid?.() === 0)('answers failed when the file is there but unreadable, and leaves it as it was', async () => {
     const store = new ChatDraftStore(() => root);
     store.write(SESSION_ID, 'the words main kept');
     const file = path.join(root, 'factory-chat-drafts', SESSION_ID + '.json');
@@ -680,37 +680,51 @@ describe("the Chat's unsent text IPC", () => {
     expect(await call(IPC.FACTORY_CHAT_DRAFT_WRITE, fromTop, SESSION_ID, 'x')).toBe(false);
   });
 
-  it('counts an agent as ended for good once its tab exited with no Resume and no trust step to start again', () => {
-    const tab = (info: Partial<HostedAgentInfo>) => ({
-      sessionId: SESSION_ID, name: 'build-1', flowAgent: 'build', workItemId: '0f1e2d3c-4b5a-4c6d-8e7f-9a0b1c2d3e4f', cliVersion: null, model: null, effort: null,
-      ultracode: false, running: false, exitCode: 0, ...info,
-    }) as HostedAgentInfo;
-    expect(agentEndedForGood([tab({})], SESSION_ID)).toBe(true);
-    expect(agentEndedForGood([tab({ resumable: false })], SESSION_ID)).toBe(true);
-    expect(agentEndedForGood([tab({ running: true })], SESSION_ID)).toBe(false);
-    expect(agentEndedForGood([tab({ resumable: true })], SESSION_ID)).toBe(false);
-    expect(agentEndedForGood([tab({ trustStep: true })], SESSION_ID)).toBe(false);
-    expect(agentEndedForGood([tab({ sessionId: '7c1d2e3f-4a5b-4c6d-8e7f-901a2b3c4d5e' })], SESSION_ID)).toBe(false);
-    expect(agentEndedForGood([], SESSION_ID)).toBe(false);
-  });
-
   /* The app's launcher drops the text when the agent ends for good, and
-     app.ts drops it once the sidecar deleted the agent's records. */
+     app.ts drops it once the sidecar deleted the agent's records. An exit
+     that comes back keeps it: a Resume, and a Codex trust step's Start
+     again, whose exit offers no Resume. */
   it("drops the agent's text in the current store when it ends for good, and at its records delete", () => {
     server.storeRoot = root;
     registerFactoryLaunchIpc(() => null);
     if (!wiring.deps) throw new Error('the app launcher was not built');
     const store = new ChatDraftStore(() => root);
     store.write(SESSION_ID, 'unsent');
-    wiring.deps.agentEnded?.(SESSION_ID, true);
+    wiring.deps.agentEnded?.(SESSION_ID, true, true);
     expect(store.read(SESSION_ID)).toBe('unsent');
-    wiring.deps.agentEnded?.(SESSION_ID, false);
+    wiring.deps.agentEnded?.(SESSION_ID, false, true);
+    expect(store.read(SESSION_ID)).toBe('unsent');
+    wiring.deps.agentEnded?.(SESSION_ID, false, false);
     expect(store.read(SESSION_ID)).toBe('');
     store.write(SESSION_ID, 'typed again');
     dropFactoryChatDraft(SESSION_ID);
     expect(store.read(SESSION_ID)).toBe('');
     server.owner = '';
     dropFactoryChatDraft(SESSION_ID);
+  });
+
+  /* An agent can reach Done without this run seeing it end, as when a
+     restore gives up, so the store's first snapshot drops its text. */
+  it("drops the text of the store's Done agents at its first snapshot, once per store, and keeps the others'", () => {
+    const running = '7c1d2e3f-4a5b-4c6d-8e7f-901a2b3c4d5e';
+    const later = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
+    const other = fs.mkdtempSync(path.join(os.tmpdir(), 'chat-draft-other-'));
+    try {
+      const store = new ChatDraftStore(() => root);
+      for (const [sessionId, text] of [[SESSION_ID, 'done'], [running, 'running'], [later, 'done later']]) store.write(sessionId, text);
+      new ChatDraftStore(() => other).write(SESSION_ID, 'another store');
+      dropDoneFactoryChatDrafts(root, [
+        { session_id: SESSION_ID, name: 'build-1', state: 'done' },
+        { session_id: running, name: 'build-2', state: 'working' },
+        { session_id: later, name: 'build-3' },
+      ]);
+      expect([store.read(SESSION_ID), store.read(running), store.read(later)]).toEqual(['', 'running', 'done later']);
+      expect(new ChatDraftStore(() => other).read(SESSION_ID)).toBe('another store');
+      dropDoneFactoryChatDrafts(root, [{ session_id: later, name: 'build-3', state: 'done' }]);
+      expect(store.read(later)).toBe('done later');
+    } finally {
+      fs.rmSync(other, { recursive: true, force: true });
+    }
   });
 });
 

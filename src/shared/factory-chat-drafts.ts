@@ -5,10 +5,11 @@
  * preload's `factoryChatDrafts` member.
  */
 
+import { SEND_RECORD_TEXT_MAX_CHARS } from './factory-contract';
+
 /* The most text kept for one session, in code points: four times what one
-   send carries (SEND_RECORD_TEXT_MAX_CHARS), so a long paste being trimmed
-   to size is kept whole. */
-export const CHAT_DRAFT_MAX_CHARS = 64_000;
+   send carries, so a long paste being trimmed to size is kept whole. */
+export const CHAT_DRAFT_MAX_CHARS = 4 * SEND_RECORD_TEXT_MAX_CHARS;
 
 /* What a read answered. `failed` means desktop main couldn't read the text,
    or the caller isn't the main window's top frame on a document of the

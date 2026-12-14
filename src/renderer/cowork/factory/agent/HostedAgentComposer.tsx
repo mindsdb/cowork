@@ -13,7 +13,8 @@
  * effort, with Ultracode in the effort menu for Claude Code. A pick saves to
  * the sidecar (sessionPicks.ts), and the agent takes it at its next resume.
  * A Codex tab keeps its picks, and so does the coordinator while it runs, as
- * its panel's do.
+ * its panel's do. Ultracode needs an effort to ride on, so the composer
+ * never saves it with Default effort, and asks for an effort instead.
  *
  * Desktop main keeps the unsent text (chatDrafts.ts) while the agent runs or
  * can resume. An agent that ended for good keeps its box, for words the
@@ -32,7 +33,7 @@ import { SendQueueList } from '../queue/SendQueueList';
 import { returnedTo, useSendQueueStore } from '../queue/sendQueueStore';
 import { StartPicks, type StartCatalog } from '../start/StartPicks';
 import { chatDraftStore, useChatDraft } from './chatDrafts';
-import { saveSessionPicks } from './sessionPicks';
+import { saveSessionPicks, type SessionPicksRefusal } from './sessionPicks';
 
 export interface HostedAgentComposerProps extends StartCatalog {
   sessionId: string;
@@ -51,10 +52,24 @@ export interface HostedAgentComposerProps extends StartCatalog {
 }
 
 /* What the picks' line says: the agent takes the saved picks at its next
-   resume, until the launch it was saved on is gone; or why the save failed. */
+   resume, while the launch it was saved on runs and the picks show as
+   saved; or why the save failed. The sidecar moves the agent's pick when a
+   /effort typed in its Terminal clears a saved one, so the picks then show
+   something else. `effort_required` also stands for Ultracode with Default
+   effort, which the composer never sends. */
 type PicksLine =
-  | { readonly kind: 'next_resume'; readonly launchSeq: number | undefined }
-  | { readonly kind: 'failed' | 'locked' };
+  | { readonly kind: 'next_resume'; readonly launchSeq: number | undefined; readonly picks: SessionPicks }
+  | { readonly kind: SessionPicksRefusal | 'failed' };
+
+/* Each failure's line, under agent.chatView.composer. Only `failed` says to
+   try again, since the sidecar answers each refusal the same way again. */
+const PICKS_FAILURE_LINES: Readonly<Record<SessionPicksRefusal | 'failed', string>> = {
+  failed: 'picksFailed',
+  locked: 'picksLocked',
+  effort_required: 'picksEffortRequired',
+  not_found: 'picksNotFound',
+  refused: 'picksRefused',
+};
 
 /* The picks the agent runs on, as its row says, else as its tab's go said. */
 function agentPicks(harness: HostedHarness, row: InboxAgent | null | undefined, hosted: HostedAgentInfo | null): FactoryStartPick {
@@ -81,10 +96,10 @@ export function HostedAgentComposer({ sessionId, harness, agentName, live, picks
      read, so the read's text doesn't take its place. */
   useEffect(() => {
     if (loading) return;
-    let live = true;
+    let subscribed = true;
     let checking = false;
     const check = () => {
-      if (!live || checking || inFlight.current) return;
+      if (!subscribed || checking || inFlight.current) return;
       const back = returnedTo(queue.getState(), 'chat_view').filter(text => text.sessionId === sessionId);
       if (back.length === 0) return;
       checking = true;
@@ -105,7 +120,7 @@ export function HostedAgentComposer({ sessionId, harness, agentName, live, picks
     const stop = queue.subscribe(check);
     void Promise.resolve().then(check);
     return () => {
-      live = false;
+      subscribed = false;
       stop();
     };
   }, [queue, sessionId, loading, draft.generation, settled]);
@@ -156,25 +171,35 @@ export function HostedAgentComposer({ sessionId, harness, agentName, live, picks
   const picksOff = !live || harness === 'codex_tab' || picksHeld || saving;
 
   async function changePick(next: FactoryStartPick) {
+    /* StartPicks offers a running Claude Code agent only Claude Code's
+       levels, and a model that takes none of them leaves the effort null.
+       The sidecar reads a null effort as Default effort, so the next resume
+       passes no --effort. */
+    const effort = isOneOf(CLAUDE_EFFORT_LEVELS, next.effort) ? next.effort : null;
+    /* Desktop main passes Ultracode only beside --effort. */
+    if (next.ultracode && effort === null) {
+      setPicksLine({ kind: 'effort_required' });
+      return;
+    }
     const before = saved;
-    setSaved({ picks: { model: next.model, effort: next.effort, ultracode: next.ultracode }, over: sourceKey });
+    setSaved({ picks: { model: next.model, effort, ultracode: next.ultracode }, over: sourceKey });
     setPicksLine(null);
     setSaving(true);
-    /* StartPicks offers a running Claude Code agent only Claude Code's levels; null keeps the agent's effort. */
-    const effort = isOneOf(CLAUDE_EFFORT_LEVELS, next.effort) ? next.effort : null;
     const answer = await saveSessionPicks(sessionId, { model: next.model, effort, ultracode: next.ultracode });
     setSaving(false);
     if (answer.ok) {
       setSaved({ picks: answer.picks, over: sourceKey });
-      setPicksLine({ kind: 'next_resume', launchSeq });
+      setPicksLine({ kind: 'next_resume', launchSeq, picks: answer.picks });
       return;
     }
     setSaved(before);
     setPicksLine({ kind: answer.reason });
   }
 
-  const picksKey = picksLine?.kind === 'next_resume' ? (picksLine.launchSeq === launchSeq ? 'nextResume' : null)
-    : picksLine ? (picksLine.kind === 'locked' ? 'picksLocked' : 'picksFailed') : null;
+  const picksKey = picksLine?.kind === 'next_resume'
+    ? (picksLine.launchSeq === launchSeq && picksLine.picks.model === pick.model && picksLine.picks.effort === pick.effort
+      && picksLine.picks.ultracode === pick.ultracode ? 'nextResume' : null)
+    : picksLine ? PICKS_FAILURE_LINES[picksLine.kind] : null;
 
   return <footer className="factory-hosted-chat__composer chat-column">
     <Composer key={`${sessionId}:${draft.generation}`} placeholder={t('agent.chatView.composer.placeholder', { agent: agentName })}

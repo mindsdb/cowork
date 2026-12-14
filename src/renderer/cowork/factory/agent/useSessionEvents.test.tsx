@@ -496,24 +496,25 @@ describe("a hosted agent's chat history", () => {
     expect(requested()[1]).toBe(`${EVENTS}?after=0`);
   });
 
-  it('reads again from seq 0 after a records delete this window sent of this agent, or of all agents', async () => {
+  /* Even a delete that didn't commit may have removed the rows. */
+  it('reads again from seq 0 after a records delete this window sent of this agent, or of all agents, committed or not', async () => {
     reply({ items: [prompt(1, 'One')], as_of_seq: 3, epoch: 1 });
     const { result } = mount();
     await waitFor(() => expect(result.current.loaded).toBe(true));
 
-    act(() => announceRecordsDelete({ kind: 'agent', sessionId: 's2' }));
+    act(() => announceRecordsDelete({ kind: 'agent', sessionId: 's2', committed: true }));
     expect(result.current.loaded).toBe(true);
     expect(requested()).toHaveLength(1);
 
     reply({ items: [], as_of_seq: 4, epoch: 1 });
-    act(() => announceRecordsDelete({ kind: 'agent', sessionId: SESSION }));
+    act(() => announceRecordsDelete({ kind: 'agent', sessionId: SESSION, committed: false }));
     expect(result.current).toMatchObject({ loaded: false, events: [] });
     await waitFor(() => expect(result.current.loaded).toBe(true));
     expect(result.current.events).toEqual([]);
     expect(requested()[1]).toBe(`${EVENTS}?after=0`);
 
     reply({ items: [], as_of_seq: 4, epoch: 1 });
-    act(() => announceRecordsDelete({ kind: 'all' }));
+    act(() => announceRecordsDelete({ kind: 'all', committed: true }));
     await waitFor(() => expect(requested()).toHaveLength(3));
     expect(requested()[2]).toBe(`${EVENTS}?after=0`);
   });

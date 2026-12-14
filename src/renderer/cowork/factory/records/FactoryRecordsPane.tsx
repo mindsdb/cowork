@@ -10,7 +10,7 @@
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import './FactoryRecordsPane.css';
-import type { FactoryRecordsBridge, FactoryRecordsPending } from '../../../../shared/factory-records';
+import type { FactoryRecordsBridge, FactoryRecordsDeleteResult, FactoryRecordsPending } from '../../../../shared/factory-records';
 import type { Translate } from '../../../../shared/i18n/translate';
 import { organizationLabel, type MindsOrg } from '../../../../shared/minds-orgs';
 import { sharedTranslator, useTranslation } from '../../../lib/i18n';
@@ -122,19 +122,23 @@ export function FactoryRecordsPane({ bridge = host.factoryRecords, orgs }: Facto
   /* Runs once per click, however fast the clicks come. Any answer but ok, and
      a refused call, leaves the confirm open with the failure line. Either way
      the list is read again, since main may have marked some stores, and every
-     open agent's Chat reads its history again (records/recordsDeletes.ts). */
+     open agent's Chat reads its history again (records/recordsDeletes.ts).
+     The served store's delete committed on ok and on `incomplete`, which
+     fails a step after that commit, and only then did main drop the unsent
+     Chat text. */
   async function deleteAll() {
     if (!bridge || sending.current) return;
     sending.current = true;
     setBusy(true);
     setFailed(false);
-    let ok: boolean;
+    let result: FactoryRecordsDeleteResult | null;
     try {
-      ok = (await bridge.deleteAll()).ok;
+      result = await bridge.deleteAll();
     } catch {
-      ok = false;
+      result = null;
     }
-    announceRecordsDelete({ kind: 'all' });
+    const ok = result?.ok === true;
+    announceRecordsDelete({ kind: 'all', committed: ok || (result?.ok === false && result.failure === 'incomplete') });
     sending.current = false;
     setBusy(false);
     if (ok) setConfirming(false);

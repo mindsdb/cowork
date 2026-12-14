@@ -9,9 +9,10 @@
  *
  * A read that fails leaves the session unread: the box works, but nothing
  * it holds goes to main, so the text main kept isn't written over. A text
- * main dropped stays dropped: a records delete this window sent empties the
- * box and cancels the write on its way, and an agent that ended for good
- * keeps its box for this window only.
+ * main dropped stays dropped: a records delete this window sent that
+ * committed empties the box and cancels the write on its way, and an agent
+ * that ended for good keeps its box for this window only. A delete that was
+ * refused or got no answer leaves the box, as main left its text.
  */
 import { useEffect, useSyncExternalStore } from 'react';
 import { diagnostic } from '../../../../shared/diagnostics';
@@ -75,9 +76,9 @@ function flushAll(): void {
   for (const sessionId of [...timers.keys()]) writeNow(sessionId);
 }
 
-/* A records delete this window sent empties each box it covers: desktop
-   main drops the text once the sidecar answers. A box whose read failed
-   stays unread. */
+/* A records delete this window sent that committed empties each box it
+   covers, as desktop main dropped their text. A box whose read failed stays
+   unread. */
 function dropDeleted(sessionId: string): void {
   cancelWrite(sessionId);
   const status = states.get(sessionId)?.status;
@@ -89,6 +90,7 @@ function install(): void {
   installed = true;
   window.addEventListener('pagehide', flushAll);
   onRecordsDelete(scope => {
+    if (!scope.committed) return;
     for (const sessionId of [...states.keys()]) if (deletesSession(scope, sessionId)) dropDeleted(sessionId);
   });
 }

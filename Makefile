@@ -193,7 +193,8 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/test_answer_broker.py tests/test_answer_broker_extend.py tests/test_cowork_elicitor.py \
 	  tests/test_answer_source_hook.py tests/test_conversation_deleted_hook.py \
 	  tests/test_turn_observers.py tests/test_turn_picks_context.py tests/factory/test_anton_picks_http.py \
-	  tests/factory/test_factory_session_events_http.py tests/factory/test_work_items.py tests/test_coding_redaction.py \
+	  tests/factory/test_factory_session_events_http.py tests/factory/test_session_picks.py \
+	  tests/factory/test_work_items.py tests/test_coding_redaction.py \
 	  tests/test_factory_version.py
 
 dev: ## build this checkout and start it on production MindsHub with the sidecar from SERVER_CHECKOUT

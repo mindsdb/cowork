@@ -17,7 +17,9 @@ vi.mock('../../../platform/host', async importActual => ({
 }));
 vi.mock('../../api', async importActual => ({ ...await importActual<typeof import('../../api')>(), authFetch: vi.fn() }));
 
+import { RECORDS_DELETE_CLEANUP_FAILED } from '../../../../shared/factory-contract';
 import { authFetch } from '../../api';
+import { deleteRecords } from '../agents/agentsRequests';
 import { agent, workItemUuid } from '../inbox/inboxFixtures';
 import { createSendQueueStore, SendQueueStoreProvider } from '../queue/sendQueueStore';
 import { announceRecordsDelete } from '../records/recordsDeletes';
@@ -234,15 +236,78 @@ describe("a hosted agent's picks in its Chat", () => {
     expect(effort()).toHaveTextContent(/^Xhigh · Ultracode$/);
   });
 
-  it('shows the agent’s own picks again once its row names others', async () => {
-    vi.mocked(authFetch).mockResolvedValue(answer(200, { model: 'claude-opus-5-5', effort: 'max', ultracode: false }));
-    const { rerender } = renderComposer();
+  /* A null effort is Default effort, so the next resume passes no --effort,
+     which is all a model that takes no level runs at. */
+  it('picks Default effort when the user switches from Opus at High to Haiku, which takes no level, and sends a null effort', async () => {
+    vi.mocked(authFetch).mockResolvedValue(answer(200, { model: 'claude-haiku-5-5', effort: null, ultracode: false }));
+    const models = [{ id: 'claude-opus-5-5', name: 'Claude Opus 5.5' }, { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5' }];
+    renderComposer({ models });
+    await ready();
+    expect(effort()).toHaveTextContent(/^High$/);
+    await userEvent.click(screen.getByRole('combobox', { name: 'Model' }));
+    await userEvent.click(screen.getByRole('option', { name: 'Haiku 5.5' }));
+    await settle();
+    expect(vi.mocked(authFetch)).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(vi.mocked(authFetch).mock.calls[0][1]!.body))).toEqual({ model: 'claude-haiku-5-5', effort: null, ultracode: false });
+    expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent('Haiku 5.5');
+    expect(effort()).toHaveAccessibleDescription('Selected: Default effort');
+    await userEvent.click(effort());
+    expect(screen.getAllByRole('menuitemradio').map(item => [item.textContent, item.getAttribute('aria-checked')]))
+      .toEqual([['Default effort', 'true']]);
+    expect(lines()).toEqual(['Build takes this at its next resume.']);
+  });
+
+  /* Desktop main passes Ultracode only beside --effort, so Ultracode with
+     Default effort never reaches the agent. */
+  it.each([
+    ['picks Default effort while Ultracode is on', { effort: 'xhigh', ultracode: true }, 'Default effort', /^Xhigh · Ultracode$/],
+    ['turns Ultracode on under Default effort', { effort: null, ultracode: false }, 'Ultracode', /^Effort$/],
+  ])('asks for an effort, and sends nothing, when the user %s', async (_name, held, item, shown) => {
+    renderComposer({ row: { ...ROW, pick: { model: 'claude-opus-5-5', ...held } } });
+    await ready();
+    await userEvent.click(effort());
+    await userEvent.click(screen.getByRole(item === 'Ultracode' ? 'menuitemcheckbox' : 'menuitemradio', { name: item }));
+    await settle();
+    expect(authFetch).not.toHaveBeenCalled();
+    expect(effort()).toHaveTextContent(shown);
+    expect(lines()).toEqual(['Pick an effort to use Ultracode.']);
+    expect(effort()).toBeEnabled();
+  });
+
+  /* Only a failure a later try can get past says to try again. */
+  it.each([
+    ['422 effort_required', answer(422, { detail: 'effort_required' }), 'Pick an effort to use Ultracode.'],
+    ['404', answer(404, { detail: 'session_not_found' }), 'Couldn’t save Build’s picks: Cowork can’t find this agent in this account.'],
+    ['standard 422', answer(422, { detail: [{ type: 'literal_error', loc: ['body', 'effort'] }] }),
+      'Couldn’t save Build’s picks: Claude Code doesn’t take this model or effort.'],
+  ])('puts the picks back and says why, with no “Try again”, when the sidecar answers %s', async (_name, response, line) => {
+    vi.mocked(authFetch).mockResolvedValueOnce(response);
+    renderComposer();
     await ready();
     await userEvent.click(effort());
     await userEvent.click(screen.getByRole('menuitemradio', { name: 'Max' }));
     await settle();
+    expect(effort()).toHaveTextContent(/^High$/);
+    expect(lines()).toEqual([line]);
+  });
+
+  /* The row first moves to the saved pick. Then a /effort typed in the
+     Terminal clears it, and the sidecar moves the row to the Stop's level
+     with Ultracode off. */
+  it('shows the agent’s own picks again once its row names others, and no longer says it takes the saved ones', async () => {
+    vi.mocked(authFetch).mockResolvedValue(answer(200, { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: true }));
+    const { rerender } = renderComposer({ row: { ...ROW, pick: { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: false } } });
+    await ready();
+    await userEvent.click(effort());
+    await userEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Ultracode' }));
+    await settle();
+    expect(lines()).toEqual(['Build takes this at its next resume.']);
+    rerender({ row: { ...ROW, pick: { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: true } } });
+    expect(effort()).toHaveTextContent(/^Xhigh · Ultracode$/);
+    expect(lines()).toEqual(['Build takes this at its next resume.']);
     rerender({ row: { ...ROW, pick: { model: 'claude-opus-5-5', effort: 'low', ultracode: false } } });
     expect(effort()).toHaveTextContent(/^Low$/);
+    expect(lines()).toEqual([]);
   });
 
   it('puts the picks back and says so when the save fails or the sidecar answers picks_locked, and leaves them on to try again', async () => {
@@ -370,7 +435,7 @@ describe("a hosted agent's unsent Chat text", () => {
     host.read.mockResolvedValueOnce({ kind: 'failed' });
     renderComposer();
     await ready();
-    act(() => { announceRecordsDelete({ kind: 'all' }); });
+    act(() => { announceRecordsDelete({ kind: 'all', committed: true }); });
     await userEvent.type(box(), 'after the delete');
     await pause();
     expect(host.write).not.toHaveBeenCalled();
@@ -380,15 +445,15 @@ describe("a hosted agent's unsent Chat text", () => {
     let answerRead!: (read: ChatDraftRead) => void;
     host.read.mockImplementation(() => new Promise(resolve => { answerRead = resolve; }));
     renderComposer();
-    act(() => { announceRecordsDelete({ kind: 'agent', sessionId: SESSION }); });
+    act(() => { announceRecordsDelete({ kind: 'agent', sessionId: SESSION, committed: true }); });
     await act(async () => { answerRead({ kind: 'read', text: 'deleted words' }); });
     await ready();
     expect(box()).toHaveValue('');
   });
 
   it.each([
-    ['this agent’s records delete', { kind: 'agent', sessionId: SESSION } as const],
-    ['Delete all', { kind: 'all' } as const],
+    ['this agent’s records delete', { kind: 'agent', sessionId: SESSION, committed: true } as const],
+    ['Delete all', { kind: 'all', committed: true } as const],
   ])('empties the box at %s, and cancels the write on its way', async (_name, scope) => {
     renderComposer();
     await ready();
@@ -399,11 +464,45 @@ describe("a hosted agent's unsent Chat text", () => {
     expect(host.write).not.toHaveBeenCalled();
   });
 
+  /* Desktop main drops the text only once the delete committed, so a box
+     that emptied on a refusal would write over the text main still holds. */
+  it.each([
+    ['this agent’s records delete answers 409', async () => {
+      vi.mocked(authFetch).mockResolvedValueOnce(answer(409, { detail: 'agent_running' }));
+      expect(await deleteRecords(SESSION)).toEqual({ ok: false, reason: 'agent_running' });
+    }],
+    ['this agent’s records delete times out', async () => {
+      vi.mocked(authFetch).mockRejectedValueOnce(new DOMException('The operation timed out.', 'TimeoutError'));
+      expect(await deleteRecords(SESSION)).toEqual({ ok: false, reason: 'failed' });
+    }],
+    ['Delete all is refused', async () => { announceRecordsDelete({ kind: 'all', committed: false }); }],
+  ])('keeps the box’s words and writes them when %s', async (_name, refuse) => {
+    renderComposer();
+    await ready();
+    await userEvent.type(box(), 'private words');
+    await act(refuse);
+    await pause();
+    expect(box()).toHaveValue('private words');
+    expect(host.write).toHaveBeenCalledExactlyOnceWith(SESSION, 'private words');
+    expect(main.get(SESSION)).toBe('private words');
+  });
+
+  it('empties the box when this agent’s records delete commits, its cleanup failed or not', async () => {
+    renderComposer();
+    await ready();
+    await userEvent.type(box(), 'private words');
+    vi.mocked(authFetch).mockResolvedValueOnce(answer(500, { detail: RECORDS_DELETE_CLEANUP_FAILED }));
+    await act(async () => { await deleteRecords(SESSION); });
+    await waitFor(() => expect(box()).toHaveValue(''));
+    await pause();
+    expect(host.write).not.toHaveBeenCalled();
+  });
+
   it('keeps the box at another agent’s records delete', async () => {
     renderComposer();
     await ready();
     await userEvent.type(box(), 'mine');
-    act(() => { announceRecordsDelete({ kind: 'agent', sessionId: OTHER }); });
+    act(() => { announceRecordsDelete({ kind: 'agent', sessionId: OTHER, committed: true }); });
     await pause();
     expect(box()).toHaveValue('mine');
     expect(host.write).toHaveBeenCalledExactlyOnceWith(SESSION, 'mine');
@@ -420,7 +519,7 @@ describe("a hosted agent's unsent Chat text", () => {
     await userEvent.type(box(), ' and after');
     await pause();
     expect(host.write).not.toHaveBeenCalled();
-    act(() => { announceRecordsDelete({ kind: 'all' }); });
+    act(() => { announceRecordsDelete({ kind: 'all', committed: true }); });
     await userEvent.type(box(), 'after the delete');
     await pause();
     expect(host.write).not.toHaveBeenCalled();

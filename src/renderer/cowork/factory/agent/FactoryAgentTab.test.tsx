@@ -1089,20 +1089,25 @@ describe("a hosted Claude Code agent's page", () => {
   });
 
   /* The composer sends and keeps its text while the agent runs or can
-     resume, as End agent shows; the coordinator's picks stay as they are
-     while it runs, as its panel's do. */
+     resume, as End agent shows. The coordinator's picks stay as they are
+     while its newest launch is open, as the sidecar's picks route holds
+     them, which this run's tab shows as its process running: Stop keeps the
+     process, and an exit on its own closes the launch. */
   it("puts the composer at its Chat's foot, live while the agent runs or can resume, with a running coordinator's picks held", async () => {
     const composer = () => screen.getByTestId('composer');
-    const cases: [HostedAgentInfo, string, { live: string; picksHeld: string }][] = [
+    const stopped = { group: 'stopped', state: 'stopped' } as const;
+    const cases: [HostedAgentInfo, string, { live: string; picksHeld: string }, Partial<typeof agentRow>?][] = [
       [AGENT, 'build', { live: 'true', picksHeld: 'false' }],
       [{ ...AGENT, running: false, exitCode: 137, resumable: true }, 'build', { live: 'true', picksHeld: 'false' }],
       [{ ...AGENT, running: false, exitCode: 0, resumable: false }, 'build', { live: 'false', picksHeld: 'false' }],
       [{ ...AGENT, flowAgent: 'coordinator' }, 'coordinator', { live: 'true', picksHeld: 'true' }],
+      [{ ...AGENT, flowAgent: 'coordinator' }, 'coordinator', { live: 'true', picksHeld: 'true' }, stopped],
       [{ ...AGENT, flowAgent: 'coordinator', running: false, exitCode: 137, resumable: true }, 'coordinator', { live: 'true', picksHeld: 'false' }],
+      [{ ...AGENT, flowAgent: 'coordinator', running: false, exitCode: null, resumable: true }, 'coordinator', { live: 'true', picksHeld: 'false' }],
     ];
-    for (const [hosted, flow, expected] of cases) {
+    for (const [hosted, flow, expected, more] of cases) {
       launch.agents.mockResolvedValue([hosted]);
-      const row = { ...agentRow, flow_agent: flow };
+      const row = { ...agentRow, flow_agent: flow, ...more };
       const view = render(<FactoryAgentTab {...props} inbox={inboxWith(snapshot({ work_items: [item], sessions: [row] }))} receipt={hosted} />);
       await act(async () => {});
       expect(within(screen.getByTestId('hosted-chat')).getByTestId('composer').dataset).toMatchObject({
@@ -1110,6 +1115,14 @@ describe("a hosted Claude Code agent's page", () => {
       });
       view.unmount();
     }
+    /* A coordinator with no tab in this run isn't running, as after a
+       relaunch of Cowork that kept it to resume. */
+    launch.agents.mockResolvedValue([]);
+    const kept = render(<FactoryAgentTab {...props}
+      inbox={inboxWith(snapshot({ work_items: [item], sessions: [{ ...agentRow, flow_agent: 'coordinator' }] }))} />);
+    await act(async () => {});
+    expect(composer().dataset).toMatchObject({ hosted: 'false', picksHeld: 'false' });
+    kept.unmount();
     render(<FactoryAgentTab {...props} inbox={inboxWith(snapshot({ work_items: [item], sessions: [{ ...agentRow, group: 'ended' }] }))}
       receipt={AGENT} />);
     expect(composer()).toHaveAttribute('data-live', 'false');

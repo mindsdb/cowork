@@ -33,10 +33,11 @@ import {
 } from '../../shared/factory-contract';
 import type { BranchCheckAnswer } from '../../shared/factory-branch';
 import type { ChatDraftRead } from '../../shared/factory-chat-drafts';
+import type { NotificationSession } from '../../shared/factory-notifications';
 import {
   CODEX_CHECKOUTS_MAX, hostedAgentsRun, isCheckoutPath, START_AGAIN_INTENTS, type CodexCheckout, type EndAgentResult, type ExtraFolderUnavailable,
-  type HostedAgentInfo, type LaunchOptions, type LaunchResult, type QuitAskAgent, type QuitAskAgents, type RestoreCard, type ResumeResult,
-  type StartAgainRow, type StoppedLaunch,
+  type LaunchOptions, type LaunchResult, type QuitAskAgent, type QuitAskAgents, type RestoreCard, type ResumeResult, type StartAgainRow,
+  type StoppedLaunch,
 } from '../../shared/factory-launch';
 import type { TrayRetryOutcome, TraySendOutcome } from '../../shared/factory-tray';
 import {
@@ -62,7 +63,7 @@ import {
   type FactoryEditScope,
 } from '../server-process';
 import { createFactoryBranch, parseBranchTarget } from './branch';
-import { ChatDraftStore } from './chat-drafts';
+import { ChatDraftStore, dropStoreChatDrafts } from './chat-drafts';
 import { findClaudeOnPath, readClaudeVersion } from './claude-cli';
 import { readCodexCheckoutTrust, readCodexLaunchConfig } from './codex-config';
 import { writeCodexRules } from './codex-rules';
@@ -866,9 +867,9 @@ export function createAppFactoryLauncher(
     }),
     quitting: factoryQuitting,
     emit: emitTo(mainWindow),
-    agentEnded: (sessionId, resumable) => {
+    agentEnded: (sessionId, resumable, comesBack) => {
       void sendQueue?.agentEnded(sessionId, resumable);
-      if (!resumable) dropFactoryChatDraft(sessionId);
+      if (!comesBack) dropFactoryChatDraft(sessionId);
     },
     claudeProcessesChanged,
   });
@@ -1266,19 +1267,13 @@ export function registerFactorySendQueueHandlers(
   ));
 }
 
-/* Whether this run saw the agent end for good: its tab exited, offers no
-   Resume, and owes no trust step's Start again. */
-export function agentEndedForGood(agents: readonly HostedAgentInfo[], sessionId: string): boolean {
-  return agents.some((agent) => agent.sessionId === sessionId && !agent.running && agent.resumable !== true && agent.trustStep !== true);
-}
-
 /* A hosted agent's unsent Chat text (chat-drafts.ts), read and written only
    by the main window's top frame, on a document that still matches the
    running store. A read that fails, or a caller that may not ask, answers
    `failed`, and the window then writes nothing over the file. A write keeps
-   nothing for an agent this run saw end for good (`endedForGood`): its text
-   went with its end, and a write the window sent before it heard of the end
-   must not bring it back. */
+   nothing for an agent this run saw end for good (`endedForGood`, the
+   launcher's): its text went with its end, and a write the window sent
+   before it heard of the end must not bring it back. */
 export function registerFactoryChatDraftHandlers(
   store: Pick<ChatDraftStore, 'read' | 'write'>, mainWindow: () => BrowserWindow | null,
   endedForGood: (sessionId: string) => boolean, canAccess = documentCanAccess,
@@ -1445,7 +1440,7 @@ export function registerFactoryLaunchIpc(mainWindow: () => BrowserWindow | null)
   registerFactoryTrayHandler(typing.send, mainWindow);
   registerFactoryTrayRetryHandler(typing.retry, mainWindow);
   registerFactorySendQueueHandlers(queue, mainWindow);
-  registerFactoryChatDraftHandlers(chatDrafts, mainWindow, (sessionId) => agentEndedForGood(currentLauncher.agents(), sessionId));
+  registerFactoryChatDraftHandlers(chatDrafts, mainWindow, (sessionId) => currentLauncher.endedForGood(sessionId));
 }
 
 /* A send record's new state, from the `send_record.changed` event: the send
@@ -1506,6 +1501,24 @@ export function dropFactoryChatDraft(sessionId: string): void {
     chatDrafts.drop(sessionId);
   } catch (error) {
     diagnostic('main.factory.chat_drafts', 'WARNING', 'factory_chat_draft_drop_failed', error);
+  }
+}
+
+/* The stores whose Done agents' unsent Chat text this run dropped. */
+const doneChatDraftsDropped = new Set<string>();
+
+/* Drops the unsent Chat text of each agent whose row is Done in the store at
+   `storeRoot`, at the store's first snapshot in this run, since an agent can
+   reach Done without this run seeing it end, as when a restore gives up or
+   the agent ended in an earlier run. A failure leaves the text, with a
+   diagnostic, and the store's next snapshot tries again. */
+export function dropDoneFactoryChatDrafts(storeRoot: string, sessions: readonly NotificationSession[]): void {
+  if (doneChatDraftsDropped.has(storeRoot)) return;
+  try {
+    dropStoreChatDrafts(storeRoot, new Set(sessions.filter((session) => session.state === 'done').map((session) => session.session_id)));
+    doneChatDraftsDropped.add(storeRoot);
+  } catch (error) {
+    diagnostic('main.factory.chat_drafts', 'WARNING', 'factory_chat_drafts_done_drop_failed', error);
   }
 }
 

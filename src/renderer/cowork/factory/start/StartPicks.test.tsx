@@ -245,7 +245,7 @@ describe('a running agent’s picks (harnessLocked)', () => {
   it('offers a running Claude Code agent only the efforts Claude Code takes', async () => {
     render(<StartPicks {...running} pick={{ harness: 'claude_code', model: 'claude-opus-5-5', effort: 'high', ultracode: false }} />);
     await userEvent.click(screen.getByRole('button', { name: 'Effort' }));
-    expect(screen.getAllByRole('menuitemradio').map(item => item.textContent)).toEqual(['Low', 'Medium', 'High', 'Xhigh', 'Max']);
+    expect(screen.getAllByRole('menuitemradio').map(item => item.textContent)).toEqual(['Default effort', 'Low', 'Medium', 'High', 'Xhigh', 'Max']);
   });
 
   it('names a Codex tab’s own sign-in, and offers it no Ultracode', async () => {
@@ -255,23 +255,41 @@ describe('a running agent’s picks (harnessLocked)', () => {
     expect(screen.queryByRole('menuitemcheckbox', { name: 'Ultracode' })).toBeNull();
   });
 
-  /* A null model or effort keeps the agent's own, so a pick can't go back
-     to the default once it names one. */
-  it('offers “Default model” and “Default effort” only while the pick holds none', async () => {
+  /* A null model keeps the agent's own, so a pick can't go back to the
+     default model once it names one. A null effort is Default effort. */
+  it('offers “Default model” only while the pick holds none, and “Default effort” always', async () => {
     const user = userEvent.setup();
-    const { rerender } = render(<StartPicks {...running} pick={{ harness: 'claude_code', model: 'claude-opus-5-5', effort: 'high', ultracode: false }} />);
+    const onChange = vi.fn();
+    const pick = { harness: 'claude_code' as const, model: 'claude-opus-5-5', effort: 'high', ultracode: false };
+    const { rerender } = render(<StartPicks {...running} pick={pick} onChange={onChange} />);
     await user.click(screen.getByRole('combobox', { name: 'Model' }));
     expect(screen.queryByRole('option', { name: 'Default model' })).toBeNull();
     await user.keyboard('{Escape}');
     await user.click(screen.getByRole('button', { name: 'Effort' }));
-    expect(screen.queryByRole('menuitemradio', { name: 'Default effort' })).toBeNull();
-    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('menuitemradio', { name: 'Default effort' }));
+    expect(onChange).toHaveBeenLastCalledWith({ ...pick, effort: null });
     rerender(<StartPicks {...running} pick={{ harness: 'claude_code', model: null, effort: null, ultracode: false }} />);
     await user.click(screen.getByRole('combobox', { name: 'Model' }));
     expect(screen.getByRole('option', { name: 'Default model' })).toBeVisible();
     await user.keyboard('{Escape}');
     await user.click(screen.getByRole('button', { name: 'Effort' }));
     expect(screen.getByRole('menuitemradio', { name: 'Default effort' })).toBeVisible();
+  });
+
+  /* A null effort is Default effort, so a level the agent's model doesn't
+     take, as /effort typed in a Haiku agent's Terminal leaves on its row,
+     can be cleared. */
+  it('offers “Default effort” for a model that takes no level, and picks it as a null effort', async () => {
+    const onChange = vi.fn();
+    const meta = { ...hubMeta, modelEfforts: { ...hubMeta.modelEfforts, 'haiku-5-5': { efforts: [] } } };
+    const pick = { harness: 'claude_code' as const, model: 'claude-haiku-5-5', effort: 'high', ultracode: false };
+    const { rerender } = render(<StartPicks {...running} modelMeta={meta} pick={pick} onChange={onChange} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Effort' }));
+    expect(screen.getAllByRole('menuitemradio').map(item => item.textContent)).toEqual(['Default effort']);
+    await userEvent.click(screen.getByRole('menuitemradio', { name: 'Default effort' }));
+    expect(onChange).toHaveBeenLastCalledWith({ ...pick, effort: null });
+    rerender(<StartPicks {...running} modelMeta={meta} pick={{ ...pick, effort: null }} onChange={onChange} />);
+    expect(screen.getByRole('button', { name: 'Effort' })).toHaveAccessibleDescription('Selected: Default effort');
   });
 
   it('turns Ultracode on in the effort menu, and the pill reads “Xhigh · Ultracode”', async () => {

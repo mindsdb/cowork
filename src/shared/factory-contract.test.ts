@@ -208,7 +208,7 @@ import {
   SESSION_EVENT_KINDS, SESSION_EVENTS_DEFAULT_LIMIT, SESSION_EVENTS_MAX_LIMIT, SESSION_EVENTS_PATH, TURN_OPENERS, PROMPT_SPAN_ORIGINS,
   type CompactedData, type ConversationStartedData, type PromptSpan, type SessionEvent, type SessionEventCutField,
   type SessionEventsPage, type ToolUsedData, type TurnEndedData, type TurnStartedData,
-  SESSION_PICKS_LOCKED, SESSION_PICKS_PATH, type SessionPicks, type SessionPicksWrite,
+  SESSION_PICKS_EFFORT_REQUIRED, SESSION_PICKS_LOCKED, SESSION_PICKS_PATH, type SessionPicks, type SessionPicksWrite,
   SESSION_ID_PATTERN,
   SESSION_TOKENS_FILE,
   STORE_CODING_FOLDER,
@@ -3343,8 +3343,10 @@ const SESSION_PICKS_FIELDS = ['model', 'effort', 'ultracode'] as const satisfies
    SESSION_PICKS_PATH as a SessionPicksWrite, which forbids a field it
    doesn't name, and reads the SessionPicks it answers
    (cowork/factory/schemas.py). A field renamed on either side reads as
-   a failed save, and a renamed lock detail reads as a failed save in place of
-   the locked line. */
+   a failed save, a renamed lock detail reads as a failed save in place of
+   the locked line, and a renamed effort detail reads as a refused pick in
+   place of the line that asks for an effort. The write's efforts are the
+   levels the composer offers a running Claude Code agent. */
 describe("the Chat composer's picks contract with the sidecar", () => {
   /* Checked by `npm run typecheck:test`; the assertions do nothing at run time. */
   it("lists every field of the window's picks types", () => {
@@ -3353,28 +3355,31 @@ describe("the Chat composer's picks contract with the sidecar", () => {
   });
 
   const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
-  it.skipIf(!sidecar)("matches the paired sidecar's picks route, its body and answer fields, its refusals and its lock detail", () => {
+  it.skipIf(!sidecar)("matches the paired sidecar's picks route, its body and answer fields, its refusals, its lock and effort details, and its efforts", () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json',
+      'import typing',
       'from cowork.factory import contract',
       'from cowork.factory.launch_routes import FACTORY_PREFIX',
       'from cowork.factory.router import router',
       'route = next(route for route in router.routes',
       '             if FACTORY_PREFIX + route.path == contract.SESSION_PICKS_PATH and "PUT" in route.methods)',
       'bodies = [param.field_info.annotation for param in route.dependant.body_params]',
+      'efforts = [level for arg in typing.get_args(bodies[0].model_fields["effort"].annotation) for level in typing.get_args(arg)]',
       'print(json.dumps([',
-      '    [contract.SESSION_PICKS_PATH, contract.SESSION_PICKS_LOCKED],',
+      '    [contract.SESSION_PICKS_PATH, contract.SESSION_PICKS_LOCKED, contract.SESSION_PICKS_EFFORT_REQUIRED],',
       '    [list(body.model_fields) for body in bodies], [body.model_config.get("extra") for body in bodies],',
-      '    list(route.response_model.model_fields), sorted(str(code) for code in route.responses),',
+      '    list(route.response_model.model_fields), sorted(str(code) for code in route.responses), efforts,',
       ']))',
     ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
-    const [constants, bodyFields, extras, answerFields, refusals] =
-      JSON.parse(output) as [string[], string[][], unknown[], string[], string[]];
-    expect(constants).toEqual([SESSION_PICKS_PATH, SESSION_PICKS_LOCKED]);
+    const [constants, bodyFields, extras, answerFields, refusals, efforts] =
+      JSON.parse(output) as [string[], string[][], unknown[], string[], string[], string[]];
+    expect(constants).toEqual([SESSION_PICKS_PATH, SESSION_PICKS_LOCKED, SESSION_PICKS_EFFORT_REQUIRED]);
     expect(bodyFields.map(fields => [...fields].sort())).toEqual([[...SESSION_PICKS_WRITE_FIELDS].sort()]);
     expect(extras).toEqual(['forbid']);
     expect([...answerFields].sort()).toEqual([...SESSION_PICKS_FIELDS].sort());
-    expect(refusals).toEqual(['401', '403', '404', '409']);
+    expect(refusals).toEqual(['401', '403', '404', '409', '422']);
+    expect(efforts).toEqual([...CLAUDE_EFFORT_LEVELS]);
   }, 30_000);
 });
 

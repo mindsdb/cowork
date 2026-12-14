@@ -29,13 +29,20 @@ describe('a hosted agent’s picks save', () => {
     expect(JSON.parse(String(init.body))).toEqual(PICKS);
   });
 
+  /* Only `failed` is a failure a later try can get past; the sidecar
+     answers each refusal the same way again. */
   it.each([
     ['a 409 picks_locked', answer(409, { detail: 'picks_locked' }), 'locked'],
     ['a 409 with another detail', answer(409, { detail: 'conflict' }), 'failed'],
-    ['a 422 for an effort Claude Code doesn’t take', answer(422, { detail: 'Claude Code does not offer this effort' }), 'failed'],
-    ['another status with the lock’s detail', answer(422, { detail: 'picks_locked' }), 'failed'],
-    ['a 404', answer(404, { detail: 'session_not_found' }), 'failed'],
+    ['a 422 effort_required', answer(422, { detail: 'effort_required' }), 'effort_required'],
+    ['the standard 422 for an effort Claude Code doesn’t take', answer(422, { detail: [{ type: 'literal_error', loc: ['body', 'effort'] }] }), 'refused'],
+    ['a 422 with no JSON body', new Response('bad', { status: 422 }), 'refused'],
+    ['another status with the lock’s detail', answer(422, { detail: 'picks_locked' }), 'refused'],
+    ['another status with the effort detail', answer(409, { detail: 'effort_required' }), 'failed'],
+    ['a 404', answer(404, { detail: 'session_not_found' }), 'not_found'],
     ['a 409 with no JSON body', new Response('busy', { status: 409 }), 'failed'],
+    ['a 500', answer(500, { detail: 'boom' }), 'failed'],
+    ['a 503 with no JSON body', new Response('down', { status: 503 }), 'failed'],
     ['an answer of another shape', answer(200, { ...PICKS, ultracode: 'yes' }), 'failed'],
   ])('reads %s as %s', async (_name, response, reason) => {
     vi.mocked(authFetch).mockResolvedValue(response);

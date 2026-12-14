@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { diagnostic } from '../../shared/diagnostics';
 import { CHAT_DRAFT_MAX_CHARS } from '../../shared/factory-chat-drafts';
-import { CHAT_DRAFTS_DIR, ChatDraftStore, dropAccountChatDrafts, keptDraftText } from './chat-drafts';
+import { CHAT_DRAFTS_DIR, ChatDraftStore, dropAccountChatDrafts, dropStoreChatDrafts, keptDraftText } from './chat-drafts';
 
 vi.mock('../../shared/diagnostics', () => ({ diagnostic: vi.fn() }));
 
@@ -34,6 +34,42 @@ describe("desktop main's unsent Chat text", () => {
     expect(fs.readdirSync(path.join(root, CHAT_DRAFTS_DIR))).toEqual([SESSION + '.json']);
   });
 
+  /* A crash between a write and its rename leaves the temp file, which holds
+     the user's words. */
+  it('drops the temp files a stopped write left with the session’s text, and leaves other sessions’ files', () => {
+    const store = new ChatDraftStore(() => root);
+    store.write(SESSION, 'kept');
+    store.write(OTHER, 'theirs');
+    const folder = path.join(root, CHAT_DRAFTS_DIR);
+    const leftover = SESSION + '.json.0b6c1f2e-3d4a-4b5c-8d6e-7f8a9b0c1d2e.tmp';
+    const theirs = OTHER + '.json.1c7d2e3f-4a5b-4c6d-9e7f-8a9b0c1d2e3f.tmp';
+    fs.writeFileSync(path.join(folder, leftover), '{"version":1,"text":"half written"}');
+    fs.writeFileSync(path.join(folder, theirs), '{"version":1,"text":"theirs"}');
+    fs.writeFileSync(path.join(folder, 'notes.txt'), 'not a draft');
+    store.drop(SESSION);
+    expect(fs.readdirSync(folder).sort()).toEqual([OTHER + '.json', theirs, 'notes.txt'].sort());
+    fs.writeFileSync(path.join(folder, leftover), '{"version":1,"text":"half written"}');
+    store.write(SESSION, '');
+    expect(fs.existsSync(path.join(folder, leftover))).toBe(false);
+    expect(() => store.drop('../' + SESSION)).toThrow('not a session id');
+    fs.rmSync(folder, { recursive: true });
+    store.drop(SESSION);
+  });
+
+  it('drops the text and temp files of the sessions it names in one store, and nothing else', () => {
+    const third = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
+    const store = new ChatDraftStore(() => root);
+    store.write(SESSION, 'done agent');
+    store.write(OTHER, 'running agent');
+    const folder = path.join(root, CHAT_DRAFTS_DIR);
+    const leftover = SESSION + '.json.0b6c1f2e-3d4a-4b5c-8d6e-7f8a9b0c1d2e.tmp';
+    fs.writeFileSync(path.join(folder, leftover), '{"version":1,"text":"half written"}');
+    dropStoreChatDrafts(root, new Set([SESSION, third]));
+    expect(fs.readdirSync(folder)).toEqual([OTHER + '.json']);
+    expect(store.read(OTHER)).toBe('running agent');
+    dropStoreChatDrafts(path.join(root, 'no-store'), new Set([OTHER]));
+  });
+
   it('drops the text on an empty write and on drop, and leaves other sessions’ text', () => {
     const store = new ChatDraftStore(() => root);
     store.write(SESSION, 'one');
@@ -57,6 +93,16 @@ describe("desktop main's unsent Chat text", () => {
     expect(keptDraftText('short 😀')).toBe('short 😀');
   });
 
+  /* A paste of emoji alone needs two UTF-16 units per code point, the most
+     any code point takes, and a cut at twice the cap splits the last pair. */
+  it('keeps the same first CHAT_DRAFT_MAX_CHARS code points of a paste many times the cap', () => {
+    const emoji = '😀'.repeat(CHAT_DRAFT_MAX_CHARS * 3);
+    expect(keptDraftText(emoji)).toBe('😀'.repeat(CHAT_DRAFT_MAX_CHARS));
+    const mixed = 'a' + '😀'.repeat(CHAT_DRAFT_MAX_CHARS) + 'tail';
+    expect(keptDraftText(mixed)).toBe('a' + '😀'.repeat(CHAT_DRAFT_MAX_CHARS - 1));
+    expect(keptDraftText('b'.repeat(CHAT_DRAFT_MAX_CHARS * 5))).toBe('b'.repeat(CHAT_DRAFT_MAX_CHARS));
+  });
+
   it('reads a file that isn’t its JSON as no text, with a diagnostic, and the next write replaces it', () => {
     const store = new ChatDraftStore(() => root);
     store.write(SESSION, 'kept');
@@ -69,7 +115,8 @@ describe("desktop main's unsent Chat text", () => {
     expect(store.read(SESSION)).toBe('fresh');
   });
 
-  it('throws on a read it can’t make, and leaves the file as it was', () => {
+  /* Root reads a mode-000 file anyway. */
+  it.skipIf(process.getuid?.() === 0)('throws on a read it can’t make, and leaves the file as it was', () => {
     const store = new ChatDraftStore(() => root);
     store.write(SESSION, 'the words main kept');
     const file = fileOf(root, SESSION);
