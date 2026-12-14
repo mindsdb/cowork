@@ -841,8 +841,6 @@
     "back": "后退",
     "forward": "前进",
     "search": "搜索",
-    "searchPrefix": "搜索：",
-    "searchLast": "搜索，上次搜索：{query}",
     "searchTitle": "搜索 ({shortcut})",
     "backTo": "返回到",
     "history": "历史记录",

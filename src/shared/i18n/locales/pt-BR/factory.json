@@ -841,8 +841,6 @@
     "back": "Voltar",
     "forward": "Avançar",
     "search": "Pesquisar",
-    "searchPrefix": "Pesquisa:",
-    "searchLast": "Pesquisar, última pesquisa: {query}",
     "searchTitle": "Pesquisar ({shortcut})",
     "backTo": "Voltar para",
     "history": "Histórico",

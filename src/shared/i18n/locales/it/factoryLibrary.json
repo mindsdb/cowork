@@ -166,6 +166,19 @@
     "draftFull": "La tua bozza non viene conservata su questo computer perché lo spazio di archiviazione di questa finestra è pieno. Salva per conservare le modifiche.",
     "draftUnavailable": "La tua bozza non viene conservata su questo computer perché questa finestra non può usare il suo spazio di archiviazione. Salva per conservare le modifiche.",
     "closingNotSaved": "Impossibile salvare le modifiche a «{title}». Cowork conserva la bozza e la ripristina quando riapri la pagina.",
+    "image": {
+      "saving": "Salvataggio dell’immagine…",
+      "tooLarge": "Questa immagine pesa {size}. In una pagina si possono incollare immagini fino a {limit}.",
+      "unsupported": "In una pagina si possono incollare solo immagini PNG, JPEG, GIF e WebP.",
+      "failed": "Impossibile salvare l’immagine: {reason}.",
+      "folderLink": "la cartella delle immagini del progetto è un collegamento simbolico",
+      "folderReadOnly": "la cartella delle immagini del progetto è di sola lettura",
+      "folderNotAFolder": "la cartella delle immagini del progetto è un file, non una cartella",
+      "inCode": "Le immagini si possono incollare solo fuori dal codice.",
+      "pasted": "{name} · incollata · {size}",
+      "kilobytes": "{size} KB",
+      "megabytes": "{size} MB"
+    },
     "baseByline": "Tu · la tua modifica parte da qui",
     "baseSide": "Versione {version} · tu",
     "phrases": {

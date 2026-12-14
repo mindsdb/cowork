@@ -125,7 +125,8 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_library_pages.py tests/factory/test_library_versions.py \
 	  tests/factory/test_library_read_state.py tests/factory/test_library_actions.py tests/factory/test_library_reminders.py \
 	  tests/factory/test_library_trash.py tests/factory/test_library_file_state.py \
-	  tests/factory/test_library_page_files.py tests/factory/test_library_page_file_path.py tests/factory/test_release_gate_both_ways.py \
+	  tests/factory/test_library_page_files.py tests/factory/test_library_pasted_images.py \
+	  tests/factory/test_library_page_file_path.py tests/factory/test_release_gate_both_ways.py \
 	  tests/factory/test_stop_commands.py tests/factory/test_session_transitions.py \
 	  tests/factory/test_wrap_up.py tests/factory/test_wrap_up_hooks.py tests/factory/test_engine_wrap_up.py tests/factory/test_resume_card.py \
 	  tests/factory/test_session_state_contract.py tests/factory/test_session_records.py \

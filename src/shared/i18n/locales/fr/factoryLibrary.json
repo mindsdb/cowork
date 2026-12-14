@@ -166,6 +166,19 @@
     "draftFull": "Votre brouillon n’est pas conservé sur cet ordinateur, car le stockage de cette fenêtre est plein. Enregistrez pour garder vos modifications.",
     "draftUnavailable": "Votre brouillon n’est pas conservé sur cet ordinateur, car cette fenêtre ne peut pas utiliser son stockage. Enregistrez pour garder vos modifications.",
     "closingNotSaved": "Impossible d’enregistrer vos modifications de « {title} ». Cowork conserve le brouillon et le restaure quand vous rouvrez la page.",
+    "image": {
+      "saving": "Enregistrement de l’image…",
+      "tooLarge": "Cette image pèse {size}. Seules les images jusqu’à {limit} peuvent être collées dans une page.",
+      "unsupported": "Seules les images PNG, JPEG, GIF et WebP peuvent être collées dans une page.",
+      "failed": "Impossible d’enregistrer l’image : {reason}.",
+      "folderLink": "le dossier d’images du projet est un lien symbolique",
+      "folderReadOnly": "le dossier d’images du projet est en lecture seule",
+      "folderNotAFolder": "le dossier d’images du projet est un fichier, pas un dossier",
+      "inCode": "Les images ne peuvent être collées qu’en dehors du code.",
+      "pasted": "{name} · collée · {size}",
+      "kilobytes": "{size} Ko",
+      "megabytes": "{size} Mo"
+    },
     "baseByline": "Vous · votre modification commence ici",
     "baseSide": "Version {version} · vous",
     "phrases": {
