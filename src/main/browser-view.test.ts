@@ -550,6 +550,20 @@ describe('the wait after a step', () => {
     expect(ended()).toBe(true);
   });
 
+  it('stops waiting for a navigation that ends without a document, such as a download', async () => {
+    const { tab, contents } = setup();
+    quietWith(contents, async () => ({ capped: false }));
+    vi.useFakeTimers();
+    await step(tab, undefined, () => startNavigation(contents));
+    const ended = settle(tab);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(ended()).toBe(false);
+    for (const listener of contents.listeners['did-stop-loading']) listener();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(worldCalls(contents, 'quiet')).toHaveLength(1);
+    expect(ended()).toBe(true);
+  });
+
   it('ends at POST_STEP_WAIT_MS when the new document never gets to dom-ready', async () => {
     const { tab, contents } = setup();
     vi.useFakeTimers();

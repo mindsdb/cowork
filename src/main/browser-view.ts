@@ -74,7 +74,8 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 const tookOver = () => new BridgeError('human_in_control', 'The person took over the browser.');
 
 /* The main frame's navigations since a step began: how many new documents
-   started, and whether the latest one reached dom-ready. */
+   started, and whether the latest one is over: it reached dom-ready, or the
+   tab stopped loading without a document (a download, a 204). */
 class StepWatch {
   readonly startedAt = Date.now();
   starts = 0;
@@ -87,7 +88,7 @@ class StepWatch {
     this.wake();
   }
 
-  domReady(): void {
+  navigationEnded(): void {
     if (!this.starts) return;
     this.ready = true;
     this.wake();
@@ -202,8 +203,9 @@ export class ElectronTab implements TabView {
     contents.on('render-process-gone', changed);
     contents.on('dom-ready', () => {
       this.watchSecrets();
-      this.stepWatch?.domReady();
+      this.stepWatch?.navigationEnded();
     });
+    contents.on('did-stop-loading', () => this.stepWatch?.navigationEnded());
     contents.on('did-start-navigation', (details) => {
       if (details.isMainFrame && !details.isSameDocument) this.stepWatch?.started();
     });
