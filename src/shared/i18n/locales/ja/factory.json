@@ -375,6 +375,11 @@
       "memory_change": "メモリの変更",
       "session_close": "エージェントを終了"
     },
+    "draftPr": {
+      "question": "{head} をプッシュし、{repo} で {base} への下書き PR を作成しますか？",
+      "mergesAfter": "{prs} の後にマージされます",
+      "agentLine": "{agent}はタスクを完了し、テストは成功しています。許可するまで GitHub には何も送られません。"
+    },
     "states": {
       "open": "未回答",
       "sent": "送信済み",

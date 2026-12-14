@@ -134,6 +134,8 @@ export interface FactoryAsk {
   questions: AskQuestion[];
   rules?: RuleItem[];
   memory_change?: MemoryChange | null;
+  /** A draft PR ask's push and PR (isDraftPrAsk); missing on every other ask. */
+  draft_pr?: DraftPr | null;
   messages_unchecked?: boolean;
   rule_publication_pending?: boolean;
   answered_at?: string | null;
@@ -255,6 +257,52 @@ export function parseAskAgentFolder(value: unknown): AskAgentFolder | null {
   const baseRef = stringOrNull(row.base_ref);
   if (baseRef !== null && path === null) throw new MalformedBody();
   return { path, base_ref: baseRef };
+}
+
+/** What a draft PR ask's Allow once pushes and opens: `head` pushed to
+ * `repo` (owner/name), and a draft PR into `base` with this title and body.
+ * `merge_after` names the work item's PRs that merge first, as
+ * owner/name#number, and `agent` is the work item's agent that asks.
+ * Mirrors DraftPr in cowork-server's cowork/factory/ask_records.py, which
+ * the paired test in src/shared/factory-contract.test.ts checks it against. */
+export interface DraftPr {
+  repo: string;
+  head: string;
+  base: string;
+  title: string;
+  body: string;
+  merge_after: string[];
+  agent: FlowAgent;
+}
+
+/** A draft PR ask: a `reaches_people` ask that carries its push and PR. */
+export type DraftPrAsk = FactoryAsk & { kind: 'reaches_people'; draft_pr: DraftPr };
+
+export function isDraftPrAsk(ask: FactoryAsk): ask is DraftPrAsk {
+  return ask.kind === 'reaches_people' && ask.draft_pr != null;
+}
+
+function strings(value: unknown): string[] {
+  if (!Array.isArray(value) || !value.every(item => typeof item === 'string')) throw new MalformedBody();
+  return value;
+}
+
+/** A snapshot ask's draft PR, or null for an ask that carries none. A draft
+ * PR of another shape throws MalformedBody, so a contract drift shows as a
+ * load error, never as a card whose Allow once pushes what it doesn't show.
+ * The sidecar's model takes any string in each text field and defaults
+ * `merge_after` to an empty list. */
+export function parseDraftPr(value: unknown): DraftPr | null {
+  if (value === null || value === undefined) return null;
+  const row = record(value);
+  const { repo, head, base, title, body } = row;
+  if (typeof repo !== 'string' || typeof head !== 'string' || typeof base !== 'string'
+    || typeof title !== 'string' || typeof body !== 'string') throw new MalformedBody();
+  return {
+    repo, head, base, title, body,
+    merge_after: row.merge_after === undefined ? [] : strings(row.merge_after),
+    agent: oneOf(FLOW_AGENTS, row.agent),
+  };
 }
 
 /** A proposal for Claude Code. */
@@ -403,7 +451,7 @@ export function isPageQuestion(ask: FactoryAsk): boolean {
 
 export function isWorkItemCard(ask: FactoryAsk): boolean {
   return Boolean(ask.handoff) || isAgentQuestion(ask) || isPageQuestion(ask) || isEngineAsk(ask) || isAntonAsk(ask)
-    || Boolean(agentProposal(ask));
+    || Boolean(agentProposal(ask)) || isDraftPrAsk(ask);
 }
 
 export function isOpenMemoryChange(ask: FactoryAsk): ask is FactoryAsk & { memory_change: MemoryChange } {
@@ -439,8 +487,15 @@ export type HandoffDecision = { decision: 'not_now' | 'sign_off' | 'rerun' | 'st
     never goes to the Factory's answer route. */
 export interface MoreTimeRequest { more_time: true }
 
+/** A draft PR ask's answer: Allow once pushes and opens the PR, and Deny
+ * refuses it. It carries no rule and no note. Mirrors ReachesPeopleAnswer in
+ * cowork-server's cowork/factory/ask_answers.py, whose validate_answer
+ * refuses send_back and a note on a draft PR ask. */
+export interface DraftPrAnswer { decision: 'allow_once' | 'deny' }
+
 /** What the Factory's answer route takes. */
 export type FactoryAnswerBody = { decision: 'allow_once' | 'deny' | 'allow_rule'; rule: string | null }
+  | DraftPrAnswer
   | { answers: QuestionReply[] } | LaunchAnswer | HandoffDecision
   | { decision: 'keep' | 'revert'; external_version_id: string }
   | { retry: true }

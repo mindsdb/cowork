@@ -157,11 +157,15 @@ export class FactoryAskNotifier {
     const agent = ask.agent_name ?? session?.name ?? t('notifications.banner.agent');
     // Use the redacted event preview for banner text. Raw card detail stays
     // in the window, and a secret question shows only who needs the user.
-    const { grant, proposal, summary } = event.data;
+    const { grant, proposal, summary, draft_pr: draftPr } = event.data;
     let body = t('asks.needsYou', { agent });
     if (!ask.secret) {
       if (ask.kind === 'permission' && isNotificationRecord(grant) && typeof grant.command === 'string' && grant.command) {
         body = t('notifications.banner.permission', { agent, command: grant.command });
+      } else if (ask.kind === 'reaches_people' && isNotificationRecord(draftPr)
+        && typeof draftPr.head === 'string' && draftPr.head && typeof draftPr.repo === 'string' && draftPr.repo) {
+        /* A draft PR ask reads as the work item page's Activity line does. */
+        body = t('factoryInbox:workItemPage.activity.ask.draftPr', { agent, head: draftPr.head, repo: draftPr.repo });
       } else if (ask.kind === 'next_agent' && isNotificationRecord(proposal)
         && typeof proposal.flow_agent === 'string' && flowAgents.has(proposal.flow_agent)) {
         const next = t('factoryInbox:agents.' + proposal.flow_agent);

@@ -485,6 +485,7 @@
         "question": "{agent} te hace una pregunta",
         "permission": "{agent} pide tu permiso",
         "reachesPeople": "{agent} pregunta antes de contactar con personas",
+        "draftPr": "{agent} pide hacer push de {head} y abrir una PR en borrador en {repo}",
         "sessionClose": "{agent} pide terminar",
         "other": "{agent} te pregunta"
       }

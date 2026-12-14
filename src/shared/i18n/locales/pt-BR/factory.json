@@ -310,6 +310,11 @@
       "memory_change": "Alteração na memória",
       "session_close": "Encerrar agente"
     },
+    "draftPr": {
+      "question": "Fazer push de {head} e abrir um PR em rascunho em {repo} para {base}?",
+      "mergesAfter": "É mesclado depois de {prs}",
+      "agentLine": "{agent} concluiu as tarefas e os testes passam. Nada chega ao GitHub até você permitir."
+    },
     "states": {
       "open": "Aberta",
       "sent": "Enviada",

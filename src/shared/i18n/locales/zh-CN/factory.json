@@ -310,6 +310,11 @@
       "memory_change": "记忆变更",
       "session_close": "结束智能体"
     },
+    "draftPr": {
+      "question": "推送 {head} 并在 {repo} 上创建合并到 {base} 的草稿 PR？",
+      "mergesAfter": "在 {prs} 之后合并",
+      "agentLine": "{agent} 已完成任务，测试已通过。在你允许之前，不会有任何内容发送到 GitHub。"
+    },
     "states": {
       "open": "待处理",
       "sent": "已发送",

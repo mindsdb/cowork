@@ -12,9 +12,10 @@ import type { ActionBarProps } from '../../components/ui/ActionBar';
 import { MarkdownContent } from '../../components/markdown/MarkdownContent';
 import Button from '../../components/ui/Button';
 import {
-  agentProposal, answerableNow, ASK_REOPEN_REASONS, askProjectionKey, hasOpeningSequence, isAgentQuestion, isAntonAsk, isEngineAsk,
+  agentProposal, answerableNow, ASK_REOPEN_REASONS, askProjectionKey, hasOpeningSequence, isAgentQuestion, isAntonAsk, isDraftPrAsk, isEngineAsk,
   isPageQuestion, optionValue, takesTypedAnswer, type AskAnswer, type AskOption, type FactoryAsk, type QuestionReply,
 } from './types';
+import { DraftPrLines } from './DraftPrLines';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { AskAnswerRefused } from './useFactoryAsks';
 import { QuestionHunks } from './QuestionHunks';
@@ -213,7 +214,7 @@ export function approvablePlan(ask: FactoryAsk, handoff: NonNullable<FactoryAsk[
 
 function stateLabel(ask: FactoryAsk, tabOnly: boolean, elapsed: boolean) {
   if (ask.state === 'withdrawn') return withdrawalLabels.get(ask.withdrawal_reason ?? '') ?? 'withdrawn';
-  if (ask.state === 'answered' && ask.kind === 'permission') {
+  if (ask.state === 'answered' && (ask.kind === 'permission' || isDraftPrAsk(ask))) {
     if (ask.decision === 'allow_once') return 'allowed';
     if (ask.decision === 'allow_rule') return 'remembered';
     if (ask.decision === 'deny') return 'denied';
@@ -361,6 +362,8 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
   /* A coordinator's proposal keeps the coordinator's Start and Not now; a
      hand-off follows its own, even were it to name a proposer. */
   const coordinatorProposal = !ask.handoff && Boolean(ask.proposal?.proposed_by_session_id);
+  /* A draft PR ask's push and PR, which its card shows in full (DraftPrLines). */
+  const draftPr = isDraftPrAsk(ask) ? ask.draft_pr : null;
 
   /* Closing or sending the ask clears what the user picked. The reset
      follows the props during render, React's pattern for state that follows
@@ -473,6 +476,16 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
     if (rule) actions.tertiary = {
       label: t(remember ? 'asks.cancelRule' : 'asks.remember'), disabled: !canAnswer, onClick: () => setRemember(!remember),
     };
+  } else if (open && !tabOnly && !ask.secret && draftPr) {
+    /* A draft PR ask takes Allow once or Deny alone, with no rule and no
+       note (ReachesPeopleAnswer in cowork-server's cowork/factory/ask_answers.py).
+       Allow once shows its ⌘↵ beside its label, and Deny is bordered, as
+       the D-DraftPR board draws them. */
+    actions.primary = {
+      label: <>{t('asks.allow')}<kbd aria-hidden="true" className="factory-ask__key">⌘↵</kbd></>,
+      shortcut: 'Meta+Enter', disabled: !canAnswer, onClick: () => void send({ decision: 'allow_once' }),
+    };
+    actions.secondary = { label: t('asks.deny'), outlined: true, disabled: !canAnswer, onClick: () => void send({ decision: 'deny' }) };
   } else if (open && !tabOnly && !ask.secret && pageQuestion) {
     actions.primary = { label: t('asks.pageQuestion.answer'), shortcut: 'Meta+Enter', disabled: !canAnswer || !pageAnswer.trim(),
       onClick: sendPageAnswer };
@@ -520,15 +533,16 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
     if (event.defaultPrevented || event.nativeEvent.isComposing) return;
     const card = cardElement.current;
     if (event.key === 'Escape') {
-      /* In Details, Esc closes the popup (Modal). */
-      if (row) return;
+      /* In Details, Esc closes the popup (Modal). A draft PR card never
+         folds: it has no line to fold under, and its PR always shows. */
+      if (row || draftPr) return;
       event.preventDefault();
       event.stopPropagation();
       setFolded(true);
       summaryButton.current?.focus();
     } else if (event.key === 'Enter' && event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey
       && !event.repeat && canAnswer) {
-      if (actions.primary?.shortcut && !actions.primary.disabled && (ask.kind === 'permission' || event.target === card)) {
+      if (actions.primary?.shortcut && !actions.primary.disabled && (ask.kind === 'permission' || draftPr || event.target === card)) {
         event.preventDefault();
         event.stopPropagation();
         actions.primary?.onClick?.();
@@ -674,6 +688,7 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
   /* What the card holds under its headings. In a row's Details, the
      hand-off or plan text and the next agent's Start take their own places. */
   const restContent = <>
+            {draftPr && <DraftPrLines draft={draftPr} />}
             {/* A cut title shows in full on hover, and assistive tech reads it in full. */}
             {pageQuestion && (cutTitle === pageTitle ? <p className="text-xs text-ink-3">{sourceLine(pageTitle)}</p>
               : <p className="text-xs text-ink-3" title={pageTitle ?? undefined}>
@@ -778,11 +793,11 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
             {antonWaits ? seconds !== null && seconds > 0 && open && !ask.sent_at && !tabOnly && !movedOn
               && <p className="factory-ask__waits">{t(antonWaits, { minutes: Math.ceil(seconds / 60) })}</p>
               : <>
-                {seconds !== null && !tabOnly && !movedOn && (seconds > 0 || !engine) && <p>{t('asks.timeLeft', { time: new Intl.NumberFormat(currentLocale(), {
+                {seconds !== null && !tabOnly && !movedOn && (seconds > 0 || !engine) && <p className="factory-ask__deadline">{t('asks.timeLeft', { time: new Intl.NumberFormat(currentLocale(), {
                   style: 'unit', unit: seconds > 60 ? 'minute' : 'second', unitDisplay: 'short',
                 }).format(seconds > 60 ? Math.ceil(seconds / 60) : seconds) })}</p>}
                 {ask.expiry_effect && ((open && ask.expires_at && !tabOnly && !movedOn) || ask.state === 'expired') &&
-                  <p>{t('asks.expiry.' + ask.expiry_effect)}</p>}
+                  <p className="factory-ask__deadline">{t('asks.expiry.' + ask.expiry_effect)}</p>}
               </>}
             {open && !ask.sent_at && ask.refused_at && <p role="note" className="factory-ask__refusal">{t(ask.kind === 'plan_review' ? 'asks.planRefused' : 'asks.refused')}</p>}
             {open && ask.terminal_reason === 'still_asks' && <p>{t('asks.stillAsksInTerminal')}</p>}
@@ -888,17 +903,22 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
   /* The card's keys, and a focus on the card itself, which unfolds it, bubble to
      the wrapper, which only catches them. A closed Anton card (answered,
      answered in its chat, or withdrawn) takes the closed row's neutral frame,
-     so it never reads as a question that still waits. */
+     so it never reads as a question that still waits. A draft PR card draws
+     no who-line while it is open, as the D-DraftPR board draws it: its agent
+     line names who asks. It never folds, and once closed it shows the line
+     as plain text. */
+  const cardClass = draftPr ? 'factory-ask factory-ask--draft-pr' : anton && !open ? 'factory-ask factory-ask--closed' : 'factory-ask';
   return (
     <div role="presentation" className="contents"
       onFocus={event => { if (event.target === cardElement.current) setFolded(false); }}
       onKeyDown={folded ? undefined : keyDown}>
-    <article {...cardIdentity} ref={cardElement} className={anton && !open ? 'factory-ask factory-ask--closed' : 'factory-ask'} tabIndex={-1}>
+    <article {...cardIdentity} ref={cardElement} className={cardClass} tabIndex={-1}>
       <div ref={liveRegion} role="status" aria-live="polite" className="sr-only" />
       <DecisionTray focusOnMount={false} label={endedSummary ?? label} actions={folded ? undefined : actions}>
         <div className="factory-ask__body">
-          <button type="button" ref={summaryButton} aria-expanded={!folded} onClick={() => setFolded(!folded)}
-            className="factory-ask__line">{line}</button>
+          {draftPr ? status !== 'open' && <p className="factory-ask__line">{line}</p>
+            : <button type="button" ref={summaryButton} aria-expanded={!folded} onClick={() => setFolded(!folded)}
+              className="factory-ask__line">{line}</button>}
           {headings.next && <h3 className="code-decision-tray__question factory-ask__next">{headings.next}</h3>}
           {headings.question && <h3 id={radioGroupId + '-summary'} className="code-decision-tray__question">{headings.question}</h3>}
           {(!folded || (proposal && (open || !recovery))) && <div className="factory-ask__rest" hidden={folded}>{restContent}          </div>}

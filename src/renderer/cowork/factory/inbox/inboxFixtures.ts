@@ -1,6 +1,6 @@
 /* Snapshot fixtures for the Inbox's tests, in the shape cowork-server's
    `GET /api/v1/factory/state` answers. */
-import type { FactoryAsk } from '../asks/types';
+import type { DraftPr, FactoryAsk } from '../asks/types';
 import type { InboxAgent, InboxSnapshot, InboxWorkItem } from './inboxModel';
 
 export const NOW = Date.parse('2026-12-04T12:00:00Z');
@@ -50,6 +50,27 @@ export function ask(askId: string, fields: Partial<FactoryAsk> = {}): FactoryAsk
     expires_at: null, sent_at: null, refused_at: null, answerable_in: ['inbox', 'tab'], decision: null,
     repeatedly_asking: false, repeatedly_asking_until: null, queue_blocked: false, ...fields,
   };
+}
+
+/* Build's push and draft PR, as pr_create_draft's ask carries them. */
+export const DRAFT_PR: DraftPr = {
+  repo: 'mindsdb/cowork', head: 'jdoe/ENG-123-login-flake', base: 'staging', title: 'Fix the flaky login test',
+  body: 'The login test waited a fixed 500 ms for the session cookie, which CI sometimes took longer to set.\n\n'
+    + 'It now waits for the cookie itself, for up to 5 seconds, and fails with the cookie jar in its message when the cookie never arrives.\n\n'
+    + 'The test passed 50 runs in a row on CI.',
+  merge_after: [], agent: 'build',
+};
+
+/* A draft PR ask, as the sidecar opens one: a reaches_people ask that the
+   agent's pr_create_draft call opened. The sidecar's ask also carries the
+   call's 10-minute deadline; a test that reads the deadline sets
+   expires_at and expiry_effect against its own clock. */
+export function draftPrAsk(askId: string, fields: Partial<FactoryAsk> = {}, draft: Partial<DraftPr> = {}): FactoryAsk {
+  const draftPr = { ...DRAFT_PR, ...draft };
+  return ask(askId, {
+    kind: 'reaches_people', source: 'mcp',
+    summary: `Push ${draftPr.head} and open a draft PR on ${draftPr.repo} into ${draftPr.base}?`, draft_pr: draftPr, ...fields,
+  });
 }
 
 export function snapshot(parts: Partial<InboxSnapshot> = {}): InboxSnapshot {

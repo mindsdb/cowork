@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { sharedTranslator } from '../../../lib/i18n';
 import { agentsList } from '../agents/agentsModel';
 import { MalformedBody } from '../health/parseHelpers';
-import { agent, ask, fourGroups, minutesAgo, NOW, snapshot, trustAndPermission, workItem, workItemUuid } from './inboxFixtures';
+import { agent, ask, DRAFT_PR, fourGroups, minutesAgo, NOW, snapshot, trustAndPermission, workItem, workItemUuid } from './inboxFixtures';
 import { sideBarTime, sideBarTimePart, stateLabel } from './inboxLabels';
 import {
   agentPageAsks, buildEntries, countUpdates, isOpenSlotChange, isOpenStandardChange, parseInboxSnapshot, sideBarGroups, terminalPrompts,
@@ -640,19 +640,22 @@ describe("the asks an agent's page shows above its Terminal", () => {
     own('page-question', { kind: 'question', page_id: 'pg_1' }),
     own('inbox-question', { kind: 'question', answerable_in: ['inbox', 'tab'] }),
     own('people', { kind: 'reaches_people' }),
+    own('draft-pr', { kind: 'reaches_people', draft_pr: DRAFT_PR }),
+    own('answered-draft-pr', { kind: 'reaches_people', draft_pr: DRAFT_PR, state: 'answered', decision: 'deny' }),
     own('other-agent', { session_id: 'b2' }),
+    own('other-agent-draft-pr', { session_id: 'b2', kind: 'reaches_people', draft_pr: DRAFT_PR }),
   ];
 
-  it('puts its terminal prompts first, then its hand-offs and its own questions', () => {
+  it('puts its terminal prompts first, then its hand-offs, its own questions and its open draft PR asks', () => {
     const { prompts, cards } = agentPageAsks(asks, scope);
     expect(prompts.map(row => row.ask_id)).toEqual(['permission']);
-    expect(cards.map(row => row.ask_id)).toEqual(['permission', 'sign-off', 'agent-question', 'page-question']);
+    expect(cards.map(row => row.ask_id)).toEqual(['permission', 'sign-off', 'agent-question', 'page-question', 'draft-pr']);
   });
 
   it("shows no terminal prompt or agent question on a page that isn't a hosted Claude Code agent's", () => {
     const { prompts, cards } = agentPageAsks(asks, { ...scope, terminalOnly: false });
     expect(prompts).toEqual([]);
-    expect(cards.map(row => row.ask_id)).toEqual(['sign-off', 'page-question']);
+    expect(cards.map(row => row.ask_id)).toEqual(['sign-off', 'page-question', 'draft-pr']);
   });
 
   it("shows no terminal prompt before the agent's row arrives", () => {

@@ -485,6 +485,7 @@
         "question": "{agent} asks you a question",
         "permission": "{agent} asks for your permission",
         "reachesPeople": "{agent} asks before it reaches people",
+        "draftPr": "{agent} asks to push {head} and open a draft PR on {repo}",
         "sessionClose": "{agent} asks to end",
         "other": "{agent} asks you"
       }

@@ -7,6 +7,7 @@ import { type FactoryAsk, type FactoryAskSnapshot } from './types';
 import { AskAnswerRefused, postFactoryAnswer, useFactoryAsks } from './useFactoryAsks';
 import { FactoryAskCards } from './FactoryAskCards';
 import type { ShownChecks } from '../start/useHostedPreflight';
+import { draftPrAsk } from '../inbox/inboxFixtures';
 
 const hostedLaunch = vi.hoisted(() => vi.fn());
 vi.mock('../../../platform/host', async importActual => ({
@@ -350,6 +351,38 @@ it('sends once across two mounted views, updates both cards and preserves unrela
   expect(screen.getAllByText(/· Allowed once by you$/)).toHaveLength(2);
   expect(draft).toHaveFocus();
   expect(vi.mocked(authFetch).mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
+});
+
+it("sends a draft PR ask's Allow once once across two mounted views, as the decision alone, and shows the answer on both", async () => {
+  const draft = draftPrAsk('draft-1', { session_id: 's1', opened_at: '2026-12-02T11:00:00Z' });
+  let current = snapshot([draft]);
+  let deliver: (response: Response) => void = () => {};
+  vi.mocked(authFetch).mockImplementation(async (_url, init) => {
+    if (init?.method === 'POST') return new Promise<Response>(resolve => { deliver = resolve; });
+    return json(current);
+  });
+  function Views() {
+    const { asks, answer } = useFactoryAsks('one');
+    return <><FactoryAskCards asks={asks} onAnswer={answer} onOpenTerminal={vi.fn()} /><FactoryAskCards asks={asks} onAnswer={answer} onOpenTerminal={vi.fn()} /></>;
+  }
+  render(<Views />);
+  await openStream();
+  const [first, second] = await screen.findAllByRole('button', { name: 'Allow once' });
+  fireEvent.click(first);
+  expect(second).toBeDisabled();
+  for (const deny of screen.getAllByRole('button', { name: 'Deny' })) expect(deny).toBeDisabled();
+  fireEvent.click(second);
+  const posts = vi.mocked(authFetch).mock.calls.filter(([, init]) => init?.method === 'POST');
+  expect(posts).toHaveLength(1);
+  expect(String(posts[0][0])).toBe('http://localhost/api/v1/factory/asks/draft-1/answer');
+  expect(JSON.parse(String(posts[0][1]?.body))).toStrictEqual({ decision: 'allow_once' });
+  current = snapshot([{ ...draft, sent_at: draft.opened_at }]);
+  await act(async () => { deliver(json({ ask_id: draft.ask_id, state: 'open', sent_at: draft.opened_at })); });
+  expect(screen.getAllByText(/· Sent$/)).toHaveLength(2);
+  current = snapshot([], 13);
+  await act(async () => { Stream.instances[0].frame('ask.answered', { ask_id: draft.ask_id, answered_in: 'inbox', decision: 'allow_once' }); });
+  expect(screen.getAllByText(/· Allowed once by you$/)).toHaveLength(2);
+  expect(screen.getAllByText('Fix the flaky login test')).toHaveLength(2);
 });
 
 it('keeps cached decisions disabled until the replacement stream is open and its snapshot arrives', async () => {

@@ -375,6 +375,11 @@
       "memory_change": "메모리 변경",
       "session_close": "에이전트 종료"
     },
+    "draftPr": {
+      "question": "{head}을(를) 푸시하고 {repo}에 {base} 대상 초안 PR을 열까요?",
+      "mergesAfter": "{prs} 이후에 병합됩니다",
+      "agentLine": "{agent}이(가) 작업을 마쳤고 테스트를 통과했습니다. 허용하기 전에는 GitHub에 아무것도 전달되지 않습니다."
+    },
     "states": {
       "open": "열림",
       "sent": "전송됨",

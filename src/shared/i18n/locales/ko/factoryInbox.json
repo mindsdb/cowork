@@ -485,6 +485,7 @@
         "question": "{agent}이(가) 질문합니다",
         "permission": "{agent}이(가) 권한을 요청합니다",
         "reachesPeople": "{agent}이(가) 사람에게 연락하기 전에 확인합니다",
+        "draftPr": "{agent}이(가) {head}을(를) 푸시하고 {repo}에 초안 PR을 열도록 요청합니다",
         "sessionClose": "{agent}이(가) 종료를 요청합니다",
         "other": "{agent}이(가) 요청합니다"
       }

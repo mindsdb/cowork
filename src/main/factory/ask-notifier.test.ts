@@ -201,6 +201,21 @@ describe('Factory ask notifications in desktop main', () => {
     expect(d.banners[0].body).toBe('Build needs you');
   });
 
+  it("names a draft PR ask's branch and repository, and falls back to its summary without them", () => {
+    const d = desktop();
+    const draft = ask(1, { kind: 'reaches_people', summary: 'Push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork into staging?' });
+    const draftPr = { repo: 'mindsdb/cowork', head: 'jdoe/ENG-123-login-flake', base: 'staging', title: 'Fix the flaky login test',
+      body: 'Waits for the cookie.', merge_after: [], agent: 'build' };
+    d.notifier.onSnapshot(state(1, [draft]));
+    d.notifier.onEvent(opened(draft, { grant: null, draft_pr: draftPr }));
+    expect(d.banners[0].body).toBe('Build asks to push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork');
+    const people = ask(2, { kind: 'reaches_people', summary: 'Post to the team channel?' });
+    d.advance(15_000);
+    d.notifier.onSnapshot(state(2, [people]));
+    d.notifier.onEvent(opened(people, { grant: null, draft_pr: { ...draftPr, head: 7 } }));
+    expect(d.banners.at(-1)?.body).toBe('Build: Post to the team channel?');
+  });
+
   it('posts a Next agent ask only once and takes Next agent and findings questions to their work item', () => {
     const d = desktop();
     const next = ask(1, { kind: 'next_agent' });

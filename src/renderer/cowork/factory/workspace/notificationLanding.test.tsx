@@ -8,7 +8,7 @@ import { ToastProvider } from '../../components/ui/Toast';
 import { FactoryAgentTab } from '../agent/FactoryAgentTab';
 import type { FactoryAsk } from '../asks/types';
 import { FactoryInboxMain } from '../inbox/FactoryInbox';
-import { agent, ask, minutesAgo, NOW, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
+import { agent, ask, DRAFT_PR, minutesAgo, NOW, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
 import type { InboxAgent, InboxSnapshot } from '../inbox/inboxModel';
 import { FactoryWorkspace } from './FactoryWorkspace';
 import { inboxViewFor } from './FactoryViewContent';
@@ -83,8 +83,10 @@ const grant = { type: 'command' as const, command: 'npm test', paths: [], hosts:
 const handoff = { kind: 'sign_off' as const, flow_agent: 'build' as const, report_written: true };
 
 /* Each kind of ask the notifier sends with an agent target: one with a
-   session and a work item, no page, and not a next-agent proposal.
-   reaches_people and work_item_change have no producer yet. */
+   session and a work item, no page, and not a next-agent proposal. The
+   draft PR ask is the reaches_people ask that pr_create_draft opens; a
+   reaches_people ask with no draft PR, and work_item_change, have no
+   producer yet. */
 const KINDS: Record<string, Partial<FactoryAsk>> = {
   'permission': { kind: 'permission', summary: 'Run npm test?', grant },
   'terminal question': { kind: 'question', answerable_in: ['tab'], ...question('Which branch?') },
@@ -94,11 +96,13 @@ const KINDS: Record<string, Partial<FactoryAsk>> = {
   'window plan review': { kind: 'plan_review', answerable_in: ['inbox', 'tab'], summary: 'Review the plan here' },
   'sign-off hand-off': { kind: 'sign_off', summary: 'Check the parser.', handoff },
   'reaches_people': { kind: 'reaches_people', summary: 'Post to the team channel?' },
+  'draft PR': { kind: 'reaches_people', source: 'mcp', draft_pr: DRAFT_PR,
+    summary: 'Push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork into staging?' },
   'work_item_change': { kind: 'work_item_change', summary: 'Split this work item?' },
 };
 
 /* The asks a hosted Claude Code agent's page shows above its Terminal. */
-const AGENT_PAGE = new Set(['permission', 'terminal question', 'ask_user question', 'terminal plan review', 'sign-off hand-off']);
+const AGENT_PAGE = new Set(['permission', 'terminal question', 'ask_user question', 'terminal plan review', 'sign-off hand-off', 'draft PR']);
 
 function clicked(harness: Harness, kind: string, fields: Partial<FactoryAsk> = {}): FactoryAsk {
   /* A Codex · MindsHub agent's own broker sends its approvals and its questions. */

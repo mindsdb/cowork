@@ -5,7 +5,7 @@ import { createRoot } from 'react-dom/client';
 import '../cowork/styles/globals.css';
 import '../styles.css';
 import '../cowork/styles/tailwind.css';
-import { ask as openAsk } from '../cowork/factory/inbox/inboxFixtures';
+import { draftPrAsk, ask as openAsk } from '../cowork/factory/inbox/inboxFixtures';
 import { FactoryAskCards } from '../cowork/factory/asks/FactoryAskCards';
 import { WorkItemStartAsks } from '../cowork/factory/start/WorkItemStartAsks';
 import { changeLocale, type AppLocale } from '../lib/i18n';
@@ -20,7 +20,8 @@ import { shortWorkItemId } from '../../shared/factory-worktree';
    ?theme=dark the dark pass in the Normal style, and ?lng=de another language.
    ?case=rows gives the hand-off a Markdown summary, and ?case=five opens five
    permission asks on an agent, as the agent page lists them, so the rows
-   scroll. */
+   scroll. ?case=draft-pr shows Build's draft PR ask, as the D-DraftPR board
+   draws it, and ?case=draft-pr-review Review's, with a PR that merges first. */
 
 const params = new URLSearchParams(window.location.search);
 const theme = params.get('theme') === 'dark' ? 'dark' : 'light';
@@ -93,6 +94,14 @@ const permission = (id: string, command: string, minutes: number) => openAsk(id,
   grant: { type: 'command', command, paths: [], hosts: [], remember: null },
 });
 const five = ['npm test', 'pytest -q', 'git status', 'ls -la', 'make lint'].map((command, index) => permission(`perm-${index}`, command, index + 1));
+/* The draft PR ask an agent's pr_create_draft call opens, with the call's
+   10-minute deadline. */
+const draftReview = rowsCase === 'draft-pr-review';
+const draftPr = draftPrAsk('draft-pr', {
+  opened_seq: 9, agent_name: draftReview ? 'Review' : 'Build', project_id: 'p-1', work_item_id: LOGIN_TEST_ID,
+  session_id: draftReview ? 'review-8b2d4e6f' : 'build-8b2d4e6f', opened_at: new Date(Date.now() - 60_000).toISOString(),
+  expires_at: new Date(Date.now() + 9 * 60_000).toISOString(), expiry_effect: 'no_answer',
+}, draftReview ? { agent: 'review', merge_after: ['mindsdb/cowork-server#418'] } : {});
 
 function Fixture() {
   const [ready, setReady] = useState(false);
@@ -100,6 +109,8 @@ function Fixture() {
   if (!ready) return null;
   return <main style={{ maxWidth: 1040, margin: '0 auto', padding: '24px' }}>
     {rowsCase === 'five' ? <FactoryAskCards layout="rows" inAgentView asks={five} onAnswer={async () => {}} onOpenTerminal={() => {}} /> :
+    rowsCase === 'draft-pr' || draftReview ? <WorkItemStartAsks asks={[draftPr]} workItemId={LOGIN_TEST_ID} storeKey="fixture" projectId="p-1"
+      answer={async () => {}} models={MODELS} modelMeta={MODEL_META} /> :
     <WorkItemStartAsks asks={[rowsCase === 'rows' ? { ...ask, summary: HANDOFF } : ask]} workItemId={workItemId} storeKey="fixture" projectId="p-1"
       answer={async () => {}} models={MODELS} modelMeta={MODEL_META} />}
   </main>;

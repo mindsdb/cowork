@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { MalformedBody } from '../health/parseHelpers';
 import {
-  agentProposal, coordinatorRoute, isAntonAsk, isWorkItemCard, optionValue, parseAskProposal, type AskProposal, type FactoryAsk,
+  agentProposal, coordinatorRoute, isAntonAsk, isDraftPrAsk, isWorkItemCard, optionValue, parseAskProposal, parseDraftPr, type AskProposal,
+  type FactoryAsk,
 } from './types';
-import { ask } from '../inbox/inboxFixtures';
+import { ask, DRAFT_PR, draftPrAsk } from '../inbox/inboxFixtures';
+import { parseInboxSnapshot } from '../inbox/inboxModel';
 
 /* A copy of a coordinator's proposal as cowork-server's Proposal model
    dumps it into the snapshot, with the fields the card doesn't read. The
@@ -199,5 +201,54 @@ describe('an Anton ask', () => {
     expect(optionValue({ label: 'Postgres', description: 'primary', value: 'pg' })).toBe('pg');
     expect(optionValue({ label: 'peg', description: null })).toBe('peg');
     expect(optionValue({ label: 'peg', description: null, value: null })).toBe('peg');
+  });
+});
+
+describe("a draft PR ask's push and PR", () => {
+  it('reads every field, with no merge_after as none to wait on', () => {
+    const merging = { ...DRAFT_PR, merge_after: ['mindsdb/cowork-server#12'], agent: 'review' };
+    expect(parseDraftPr(merging)).toEqual(merging);
+    expect(parseDraftPr({ ...DRAFT_PR, merge_after: undefined })).toEqual({ ...DRAFT_PR, merge_after: [] });
+    /* The sidecar's model takes an empty body, so the card shows none. */
+    expect(parseDraftPr({ ...DRAFT_PR, body: '' })?.body).toBe('');
+  });
+
+  it('reads a missing draft PR as none', () => {
+    expect(parseDraftPr(undefined)).toBeNull();
+    expect(parseDraftPr(null)).toBeNull();
+  });
+
+  it.each([
+    ['a list', [DRAFT_PR]],
+    ['a string', 'mindsdb/cowork'],
+    ['no repo', { ...DRAFT_PR, repo: undefined }],
+    ['a numeric head', { ...DRAFT_PR, head: 7 }],
+    ['no base', { ...DRAFT_PR, base: null }],
+    ['no title', { ...DRAFT_PR, title: undefined }],
+    ['no body', { ...DRAFT_PR, body: null }],
+    ['merge_after as one string', { ...DRAFT_PR, merge_after: 'mindsdb/cowork#12' }],
+    ['merge_after with a number', { ...DRAFT_PR, merge_after: [12] }],
+    ['merge_after as null', { ...DRAFT_PR, merge_after: null }],
+    ['an unknown agent', { ...DRAFT_PR, agent: 'deploy' }],
+    ['no agent', { ...DRAFT_PR, agent: undefined }],
+  ])('refuses a draft PR with %s', (_label, value) => {
+    expect(() => parseDraftPr(value)).toThrow(MalformedBody);
+  });
+
+  it("is read from the snapshot's ask, refuses a malformed one there, and is absent on every other ask", () => {
+    const snapshotOf = (...asks: unknown[]) => parseInboxSnapshot({ epoch: 1, as_of_seq: 3, open_asks: asks });
+    const [draft, permission, people] = snapshotOf(draftPrAsk('draft'), ask('permission'), ask('people', { kind: 'reaches_people' })).open_asks;
+    expect(draft.draft_pr).toEqual(DRAFT_PR);
+    expect(isDraftPrAsk(draft)).toBe(true);
+    expect(isWorkItemCard(draft)).toBe(true);
+    expect(permission).not.toHaveProperty('draft_pr');
+    expect(isDraftPrAsk(permission)).toBe(false);
+    expect(people).not.toHaveProperty('draft_pr');
+    expect(isDraftPrAsk(people)).toBe(false);
+    expect(() => snapshotOf(draftPrAsk('draft', {}, { agent: 'deploy' as never }))).toThrow(MalformedBody);
+  });
+
+  it('is a draft PR ask only on a reaches_people ask', () => {
+    expect(isDraftPrAsk({ ...draftPrAsk('draft'), kind: 'permission' })).toBe(false);
   });
 });

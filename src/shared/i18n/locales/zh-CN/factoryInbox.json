@@ -485,6 +485,7 @@
         "question": "{agent} 向你提问",
         "permission": "{agent} 请求你的许可",
         "reachesPeople": "{agent} 在联系他人之前征求你的同意",
+        "draftPr": "{agent} 请求推送 {head} 并在 {repo} 上创建草稿 PR",
         "sessionClose": "{agent} 请求结束",
         "other": "{agent} 向你询问"
       }

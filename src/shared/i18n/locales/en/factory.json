@@ -310,6 +310,11 @@
       "memory_change": "Memory change",
       "session_close": "End agent"
     },
+    "draftPr": {
+      "question": "Push {head} and open a draft PR on {repo} into {base}?",
+      "mergesAfter": "Merges after {prs}",
+      "agentLine": "{agent} finished its tasks, and the tests pass. Nothing reaches GitHub until you allow it."
+    },
     "states": {
       "open": "Open",
       "sent": "Sent",

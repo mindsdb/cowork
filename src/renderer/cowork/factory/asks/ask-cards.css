@@ -244,6 +244,31 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
 /* A hand-off's question, at the board's size and weight. */
 .factory-ask .code-decision-tray__question.factory-ask__next { font: 600 14px/1.4 var(--font-sans); }
 
+/* A draft PR card, as the D-DraftPR board draws it: its text centered beside
+   its buttons, its lines 2px apart, the PR's title in 12px --ink-2, and its
+   body and quiet lines in 12px --ink-3. The body keeps its own line breaks
+   and is never cut. The board draws no deadline; the tool call's deadline
+   lines take D-Expiry's muted sub line, the quiet lines' style. The buttons
+   are the board's 30px with 12px sides, 8px apart, and Allow once's ⌘↵ sits
+   6px after its label. */
+.factory-ask--draft-pr > .code-decision-tray { align-items: center; }
+.factory-ask--draft-pr .factory-ask__body,
+.factory-ask--draft-pr .factory-ask__rest { gap: 2px; }
+.factory-ask--draft-pr .factory-ask__line { cursor: auto; }
+.factory-ask--draft-pr .code-decision-tray__actions { gap: 8px; }
+.factory-ask--draft-pr .btn.sm { height: 30px; padding: 0 12px; gap: 0; }
+.factory-ask__key { margin-left: 6px; font: inherit; font-size: 11px; opacity: 0.75; }
+.factory-ask__pr-title { color: var(--ink-2); font-size: 12px; overflow-wrap: anywhere; }
+.factory-ask__pr-body,
+.factory-ask__quiet,
+.factory-ask--draft-pr .factory-ask__deadline { color: var(--ink-3); font-size: 12px; overflow-wrap: anywhere; }
+.factory-ask__pr-body { white-space: pre-wrap; }
+/* In the light theme --ink-3 falls below WCAG AA on the card's amber tint,
+   as it does for .factory-ask__waits, so these lines take --ink-2 there. */
+body:not([data-theme="dark"]) .factory-ask__pr-body,
+body:not([data-theme="dark"]) .factory-ask__quiet,
+body:not([data-theme="dark"]) .factory-ask--draft-pr .factory-ask__deadline { color: var(--ink-2); }
+
 /* The agent page's and the work item page's open asks and errors, one row
    each (AskRow), as RT3-After-Rows draws them: "N waiting on you", then the
    rows in one box. */

@@ -4,10 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { copyText } from '../../lib/clipboard';
 import type { PageSummary } from '../library/pages';
 import { FactoryWorkItemActions, useWorkItemActions, type WorkItemActions } from '../keys/workItemActions';
-import { agent, ask, minutesAgo, NOW, snapshot, workItem } from './inboxFixtures';
+import { agent, ask, draftPrAsk, minutesAgo, NOW, snapshot, workItem } from './inboxFixtures';
 import { buildEntries, type InboxSnapshot, type InboxWorkItem } from './inboxModel';
 import { useDescriptionChanges, useWorkItemPages } from './useWorkItemReads';
 import { WorkItemPage } from './WorkItemPage';
+import { ActivityList } from './WorkItemActivity';
 
 vi.mock('../../api', () => ({ authFetch: vi.fn(), submitAnswer: vi.fn(), BASE: 'http://localhost/api/v1' }));
 vi.mock('../../lib/clipboard', () => ({ copyText: vi.fn() }));
@@ -270,5 +271,32 @@ describe("the work item page in Linear's layout", () => {
     await user.keyboard('{/Meta}');
     expect(onOpenAgent).toHaveBeenLastCalledWith('anton', { terminal: false, otherPane: true });
     expect(onOpenPage).toHaveBeenLastCalledWith({ id: 'f1', title: 'Where the sync job retries', projectId: 'p1' }, true);
+  });
+});
+
+describe("a draft PR ask's Activity line", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it.each([['build', 'Build'], ['review', 'Review'], ['debug', 'Debug']] as const)(
+    'names the branch %s pushes and the repository it opens the PR on', (flowAgent, name) => {
+      const writer = agent('w1', ID, { name, flow_agent: flowAgent });
+      const draft = draftPrAsk('draft', { session_id: 'w1', work_item_id: ID, opened_at: minutesAgo(2) }, { agent: flowAgent });
+      render(<ActivityList entries={[{ type: 'ask', key: 'ask:draft', at: draft.opened_at, ask: draft, agent: writer }]}
+        models={undefined} onOpenFinding={vi.fn()} />);
+      const line = document.querySelector('.factory-wi-event__text');
+      expect(line?.firstChild?.textContent).toBe(name);
+      expect(line?.firstChild?.nodeName).toBe('B');
+      expect(line?.textContent?.split(' · ')[0]).toBe(`${name} asks to push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork`);
+    });
+
+  it('keeps the kind\'s own line for a reaches_people ask with no draft PR', () => {
+    const people = ask('people', { kind: 'reaches_people', session_id: 'w1', work_item_id: ID, opened_at: minutesAgo(2) });
+    render(<ActivityList entries={[{ type: 'ask', key: 'ask:people', at: people.opened_at, ask: people, agent: agent('w1', ID) }]}
+      models={undefined} onOpenFinding={vi.fn()} />);
+    expect(document.querySelector('.factory-wi-event__text')?.textContent?.split(' · ')[0]).toBe('Build asks before it reaches people');
   });
 });

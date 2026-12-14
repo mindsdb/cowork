@@ -8,7 +8,7 @@
 import type { ReactNode } from 'react';
 import { Check, CirclePlus, SquareTerminal } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
-import type { FactoryAsk } from '../asks/types';
+import { isDraftPrAsk, type FactoryAsk } from '../asks/types';
 import { Icon } from '../../components/ui/Icon';
 import { agentTitle } from '../agents/agentsLabels';
 import { effortLabel } from '../../code/reasoning';
@@ -78,7 +78,15 @@ function entryText(t: Translate, entry: ActivityEntry): ReactNode {
   const say = (key: string, agent: string, title?: string) =>
     withNames(t(key, { agent: AGENT_SLOT, title: TITLE_SLOT }), agent, title);
   switch (entry.type) {
-    case 'ask': return say(ASK_WORDS[entry.ask.kind] ?? 'workItemPage.activity.ask.other', agentName(t, entry.agent, entry.ask.agent_name));
+    case 'ask': {
+      const agent = agentName(t, entry.agent, entry.ask.agent_name);
+      /* A draft PR ask names the branch it pushes and the repository it opens the PR on. */
+      if (isDraftPrAsk(entry.ask)) {
+        const { head, repo } = entry.ask.draft_pr;
+        return withNames(t('workItemPage.activity.ask.draftPr', { agent: AGENT_SLOT, head, repo }), agent);
+      }
+      return say(ASK_WORDS[entry.ask.kind] ?? 'workItemPage.activity.ask.other', agent);
+    }
     case 'launch': return say('workItemPage.activity.started', agentTitle(t, entry.agent));
     case 'finish': return say('workItemPage.activity.finished', agentTitle(t, entry.agent));
     case 'finding': return say('workItemPage.activity.wrote', agentName(t, entry.agent, entry.page.writer_name), entry.page.title);

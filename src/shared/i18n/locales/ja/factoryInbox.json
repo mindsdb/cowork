@@ -485,6 +485,7 @@
         "question": "{agent} が質問しています",
         "permission": "{agent} が許可を求めています",
         "reachesPeople": "{agent} が人に連絡する前に確認しています",
+        "draftPr": "{agent} が {head} をプッシュし、{repo} に下書き PR を作成することを求めています",
         "sessionClose": "{agent} が終了を求めています",
         "other": "{agent} が確認しています"
       }

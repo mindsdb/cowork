@@ -9,8 +9,8 @@
  * groups never mix an ask from one moment with a work item from another.
  */
 import {
-  ASK_TERMINAL_REASONS, askSource, isAgentQuestion, isOpenMemoryChange, isPageQuestion, parseAskAgentFolder, parseAskPermission, parseAskProposal,
-  RULE_KINDS, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot, type MemoryChange,
+  ASK_TERMINAL_REASONS, askSource, isAgentQuestion, isDraftPrAsk, isOpenMemoryChange, isPageQuestion, parseAskAgentFolder, parseAskPermission,
+  parseAskProposal, parseDraftPr, RULE_KINDS, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot, type MemoryChange,
 } from '../asks/types';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
 import { SESSION_STATES, STANDARD_KINDS, type SessionState } from '../../../../shared/factory-contract';
@@ -545,6 +545,8 @@ function ask(value: unknown): FactoryAsk {
      and one a restart withdrew names why. */
   for (const key of ['page_id', 'item_key', 'page_title', 'conversation_id', 'question_id', 'withdrawal_reason']) optionalText(row[key]);
   if (row.line != null && count(row.line) === 0) throw new MalformedBody();
+  /* Only a draft PR ask carries `draft_pr`; the sidecar leaves the key off every other ask. */
+  const draftPr = parseDraftPr(row.draft_pr);
   /* The producer decides which card renders the ask. A sidecar from before
      `source` names none, and a newer one may name a producer this build
      doesn't know, so neither the MCP question card nor the engine card
@@ -552,6 +554,7 @@ function ask(value: unknown): FactoryAsk {
   return {
     ...(row as unknown as FactoryAsk), questions, proposal: parseAskProposal(row.proposal), permission: parseAskPermission(row.permission),
     agent_folder: parseAskAgentFolder(row.agent_folder),
+    ...(draftPr && { draft_pr: draftPr }),
     terminal_reason: terminalReason,
     source: askSource(row.source),
   };
@@ -680,8 +683,8 @@ export interface AgentPageAsks {
   /* Its terminal prompts. The newest open one is the dialog its Terminal shows. */
   prompts: FactoryAsk[];
   /* Every card the page shows: those prompts first, then its open hand-offs,
-     the questions on the pages it wrote and, on a Claude Code page, its open
-     `ask_user` questions. */
+     its open draft PR asks, the questions on the pages it wrote and, on a
+     Claude Code page, its open `ask_user` questions. */
   cards: FactoryAsk[];
 }
 
@@ -696,7 +699,7 @@ export function agentPageAsks(asks: readonly FactoryAsk[], scope: AgentPageScope
     projectId, workItemId, epoch, agent: id => (id === sessionId ? agent : undefined),
   }).filter(ask => ask.session_id === sessionId) : [];
   const own = asks.filter(ask => ((ask.handoff && ask.state === 'open') || isPageQuestion(ask)
-    || (terminalOnly && isAgentQuestion(ask) && ask.state === 'open'))
+    || (terminalOnly && isAgentQuestion(ask) && ask.state === 'open') || (isDraftPrAsk(ask) && ask.state === 'open'))
     && ask.project_id === projectId && ask.work_item_id === workItemId && ask.session_id === sessionId);
   return { prompts, cards: [...prompts, ...own.filter(ask => !prompts.includes(ask))] };
 }

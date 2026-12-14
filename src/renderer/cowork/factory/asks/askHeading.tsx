@@ -10,7 +10,7 @@ import { currentLocale } from '../../../lib/i18n';
 import { agentTitle } from '../agents/agentsLabels';
 import type { InboxAgent } from '../inbox/inboxModel';
 import type { Translate } from '../inbox/inboxLabels';
-import { isAntonAsk, type FactoryAsk } from './types';
+import { isAntonAsk, isDraftPrAsk, type DraftPr, type FactoryAsk } from './types';
 
 function usableDetails(values: string[]) {
   return values.length > 0 && values.every(value => value.trim() && !value.includes('[redacted]') && !value.includes('[truncated]'));
@@ -83,6 +83,13 @@ function grantQuestion(grant: Grant, t: Translate): ReactNode {
   return withSlots(t('asks.grantQuestion.' + grant.type, { values: slot('values') }), { values: codeList(values) });
 }
 
+/* A draft PR ask's question, built from the push and PR its Allow once runs,
+   with the branch as code, as the D-DraftPR board draws it. */
+function draftPrQuestion(draft: DraftPr, t: Translate): ReactNode {
+  return withSlots(t('asks.draftPr.question', { head: slot('head'), repo: draft.repo, base: draft.base }),
+    { head: <code>{draft.head}</code> });
+}
+
 export interface AskHeadings {
   /* "Build ended without a hand-off." on a hand-off whose agent ended; null
      on any other ask. */
@@ -102,8 +109,8 @@ export interface AskHeadings {
   /* "Start Review?", over the question, on a hand-off that proposes its
      next agent. */
   next: string | null;
-  /* The question the card asks: the grant's, Approve plan's while the plan
-     shows, or Anton's, else the summary. */
+  /* The question the card asks: the grant's, a draft PR's, Approve plan's
+     while the plan shows, or Anton's, else the summary. */
   question: ReactNode;
 }
 
@@ -120,11 +127,13 @@ export function askHeadings(ask: FactoryAsk, t: Translate): AskHeadings {
   const asked = ask.summary || ask.questions[0]?.text || null;
   const anton = isAntonAsk(ask) && asked ? t(ask.state === 'open' ? 'asks.anton.asks' : 'asks.anton.asked', { question: asked }) : null;
   const grant = ask.kind === 'permission' && ask.grant ? grantQuestion(ask.grant, t) : null;
+  const draftPr = isDraftPrAsk(ask) ? draftPrQuestion(ask.draft_pr, t) : null;
   const proposed = handoff?.kind === 'next' ? ask.proposal : null;
   return {
     ended, summary, asked, anton, grant,
     next: proposed ? t('handoff.startNext', { agent: writer(proposed.flow_agent) }) : null,
-    question: grant || (handoff && showsPlan(ask) ? t('handoff.approvePlanQuestion', { agent: writer(handoff.flow_agent) }) : anton ?? summary),
+    question: grant || draftPr
+      || (handoff && showsPlan(ask) ? t('handoff.approvePlanQuestion', { agent: writer(handoff.flow_agent) }) : anton ?? summary),
   };
 }
 

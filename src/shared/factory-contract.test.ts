@@ -19,7 +19,7 @@ import { sidecarTakesCodexHome } from '../main/factory/launch-client';
 import { START_AGAIN_INTENTS, type LaunchAnswer } from './factory-launch';
 import { startLineForHarness } from './factory-start-line';
 import { SHORT_WORK_ITEM_ID_CHARS, shortWorkItemId, WORK_ITEM_ID_PATTERN } from './factory-worktree';
-import { parseAskAgentFolder, parseAskPermission, parseAskProposal } from '../renderer/cowork/factory/asks/types';
+import { parseAskAgentFolder, parseAskPermission, parseAskProposal, parseDraftPr, type DraftPrAnswer } from '../renderer/cowork/factory/asks/types';
 import { MalformedBody } from '../renderer/cowork/factory/health/parseHelpers';
 import {
   ASK_ID_MAX_CHARS,
@@ -498,6 +498,53 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
     for (const permission of permissions) expect(parseAskPermission(permission)).toEqual(permission);
     for (const folder of folders) expect(parseAskAgentFolder(folder)).toEqual(folder);
     expect(() => parseAskPermission({ engine_mode: 'unknown_mode', skips_asks: false })).toThrow(MalformedBody);
+  }, 30_000);
+
+  /* A draft PR ask's push and PR, and the answers its card sends. The
+     sidecar's DraftPr dumps into the snapshot's ask, which leaves the key off
+     every other ask, and validate_answer takes Allow once or Deny alone on a
+     draft PR ask: no rule, no note and no send_back. */
+  it.skipIf(!sidecar)("matches the paired sidecar's draft PR, its question and the answers it takes", () => {
+    const sent: DraftPrAnswer[] = [{ decision: 'allow_once' }, { decision: 'deny' }];
+    const refused = [{ decision: 'allow_once', rule: null }, { decision: 'send_back' }, { decision: 'deny', note: 'Not yet' }, { decision: 'allow_rule' }];
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory.ask_answers import validate_answer',
+      'from cowork.factory.ask_records import Ask, DraftPr',
+      'from cowork.factory.draft_prs import DRAFT_PR_AGENTS, ask_summary',
+      'drafts = [',
+      '    DraftPr(repo="mindsdb/cowork", head="jdoe/ENG-123-login-flake", base="staging", title="Fix the flaky login test",',
+      '            body="Waits for the cookie.\\n\\nPassed 50 runs.", merge_after=["mindsdb/cowork-server#12"], agent="build"),',
+      '    DraftPr(repo="mindsdb/cowork-server", head="debug/sync", base="main", title="Retry the sync job", body="", agent="debug"),',
+      ']',
+      'ask = Ask(ask_id="draft", kind="reaches_people", session_id="s1", harness="claude_code", summary=ask_summary(draft=drafts[0]),',
+      '          draft_pr=drafts[0], answerable_in=["inbox", "tab"])',
+      'other = Ask(ask_id="people", kind="reaches_people", session_id="s1", summary="Post to the team channel?", answerable_in=["inbox", "tab"])',
+      'def takes(body):',
+      '    try:',
+      '        validate_answer(ask=ask, body=body)',
+      '        return True',
+      '    except Exception:',
+      '        return False',
+      'bodies = json.loads(sys.argv[1])',
+      'print(json.dumps({"drafts": [draft.model_dump(mode="json") for draft in drafts], "summaries": [ask_summary(draft=draft) for draft in drafts],',
+      '                  "agents": sorted(DRAFT_PR_AGENTS), "ask": ask.model_dump(mode="json"), "other": other.model_dump(mode="json"),',
+      '                  "takes": [takes(body) for body in bodies]}))',
+    ].join('\n'), JSON.stringify([...sent, ...refused])], { encoding: 'utf8', timeout: 25_000 });
+    const result = JSON.parse(output) as {
+      drafts: unknown[]; summaries: string[]; agents: string[]; ask: Record<string, unknown>; other: Record<string, unknown>; takes: boolean[];
+    };
+    const question = english.asks.draftPr.question;
+    result.drafts.forEach((dump, index) => {
+      const draft = parseDraftPr(dump);
+      expect(draft).toEqual(dump);
+      expect(question.replace('{head}', draft!.head).replace('{repo}', draft!.repo).replace('{base}', draft!.base)).toBe(result.summaries[index]);
+    });
+    expect(parseDraftPr(result.ask.draft_pr)).toEqual(result.drafts[0]);
+    expect(result.other).not.toHaveProperty('draft_pr');
+    expect(parseDraftPr(result.other.draft_pr)).toBeNull();
+    expect(result.agents).toEqual(['build', 'debug', 'review']);
+    expect(result.takes).toEqual([...sent.map(() => true), ...refused.map(() => false)]);
   }, 30_000);
 });
 

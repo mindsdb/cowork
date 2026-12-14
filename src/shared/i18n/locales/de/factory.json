@@ -310,6 +310,11 @@
       "memory_change": "Speicheränderung",
       "session_close": "Agent beenden"
     },
+    "draftPr": {
+      "question": "{head} pushen und auf {repo} einen PR-Entwurf nach {base} öffnen?",
+      "mergesAfter": "Wird nach {prs} gemergt",
+      "agentLine": "{agent} hat seine Aufgaben abgeschlossen, und die Tests bestehen. Nichts erreicht GitHub, bevor Sie es erlauben."
+    },
     "states": {
       "open": "Offen",
       "sent": "Gesendet",

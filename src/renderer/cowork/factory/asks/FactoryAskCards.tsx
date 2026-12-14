@@ -9,7 +9,7 @@ import { StopNowResult, useStopNow } from '../useStopNow';
 import { agentTitle } from '../agents/agentsLabels';
 import { FactoryAskCard, type AskCardProps } from './FactoryAskCard';
 import { AskRows } from './AskRow';
-import { askProjectionKey, coordinatorRoute, hasOpeningSequence, isPageQuestion, type FactoryAsk } from './types';
+import { askProjectionKey, coordinatorRoute, hasOpeningSequence, isDraftPrAsk, isPageQuestion, type FactoryAsk } from './types';
 
 export interface FactoryAskCardsProps extends Pick<AskCardProps, 'onAnswer' | 'onOpenTerminal' | 'onStarted' | 'onOutcome' | 'announce' | 'models' | 'modelMeta' | 'onOpenPage' | 'inAgentView' | 'terminalBelow'> {
   asks: FactoryAsk[];
@@ -179,9 +179,11 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
   if (!rows) return <div className="flex flex-col gap-2">{sorted.map(ask => render(ask, false))}</div>;
   /* An open ask is a row, and so is a kept Start until its agent starts or
      its failure clears, and a saved go that waits for its Start or Retry;
-     any other closed ask stays a card, as before. */
-  const isRow = (ask: FactoryAsk) => ask.state === 'open' || pending.has(askProjectionKey(ask))
-    || Boolean(recoveries?.some(({ record }) => record.ask_id === ask.ask_id && record.opened_seq === ask.opened_seq));
+     any other closed ask stays a card, as before. A draft PR ask is always a
+     card: Allow once pushes and opens the PR the card shows in full, which a
+     row can't hold. */
+  const isRow = (ask: FactoryAsk) => !isDraftPrAsk(ask) && (ask.state === 'open' || pending.has(askProjectionKey(ask))
+    || Boolean(recoveries?.some(({ record }) => record.ask_id === ask.ask_id && record.opened_seq === ask.opened_seq)));
   const newestFirst = (a: FactoryAsk, b: FactoryAsk) => {
     if (a !== b && (a === revealedAsk || b === revealedAsk)) return a === revealedAsk ? -1 : 1;
     if (a.opened_at === b.opened_at && hasOpeningSequence(a.opened_seq) && hasOpeningSequence(b.opened_seq)) return b.opened_seq - a.opened_seq;
