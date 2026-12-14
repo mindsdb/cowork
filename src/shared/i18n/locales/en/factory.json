@@ -158,6 +158,7 @@
       "small_fix": "Three agents for a small fix",
       "debug": "Three agents for debugging",
       "pr_review": "One agent for a PR review",
+      "pr_fix": "One agent to fix your PR",
       "refactor": "Three agents for a refactor",
       "tests": "Three agents for tests",
       "docs": "Three agents for docs",
@@ -176,6 +177,7 @@
       "small_fix": "Small fix",
       "debug": "Debug",
       "pr_review": "PR review",
+      "pr_fix": "Fix my PR",
       "refactor": "Refactor",
       "tests": "Tests",
       "docs": "Docs",
@@ -193,6 +195,14 @@
       "existingItem": "This request already belongs to a work item. Open it from the Inbox.",
       "updatePageNotFound": "This page is no longer in the Library. Remove its address to start without it.",
       "updatePageNotInText": "The page’s address is no longer in the text, so the agent would start without it. Start again."
+    },
+    "prFixRefusals": {
+      "pr_link_missing": "Paste a link to your PR to use Fix my PR.",
+      "pr_out_of_project": "This PR isn’t in one of {project}’s repositories.",
+      "pr_unreadable": "Cowork couldn’t read this PR from GitHub. Check {project}’s GitHub connection in Project settings.",
+      "pr_not_open": "This PR is closed. Fix my PR works on an open PR.",
+      "pr_head_in_fork": "This PR’s branch is in a fork. Fix my PR pushes only to a branch in {project}’s repository.",
+      "pr_not_yours": "This PR is someone else’s: use PR review."
     },
     "editInSkills": "Edit in Skills",
     "forThisProject": "for this project"
@@ -1151,6 +1161,8 @@
     "taken": "{repo} already has a branch that takes the name {name}. Edit the name to turn Start on.",
     "unreachable": "Cowork couldn’t reach {repo}’s remote to check the name. Start checks again.",
     "missing": "{repo} is no longer in this project, or has no checkout on this computer. Fix it in Project settings to turn Start on.",
+    "checkedOut": "Switch {repo} off {branch} first: Fix my PR works on that branch in its own folder.",
+    "diverged": "Your {branch} has commits the PR doesn’t. Push them or remove them first.",
     "invalid": "Git can’t use this as a branch name. Edit it to turn Start on.",
     "gitFailed": "Cowork couldn’t make the branch in {repo}. Fix what Git says, then click Start to try again.",
     "gitFailedAnywhere": "Cowork couldn’t make the branch. Fix what Git says, then click Start to try again.",
