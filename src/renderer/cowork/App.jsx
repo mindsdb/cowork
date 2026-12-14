@@ -6215,18 +6215,29 @@ function AppCore() {
   // with no chat to go back to (made before provenance, its chat deleted,
   // moved to another project or unreadable now) starts a new chat, the doc
   // docked beside that.
+  // `inBackground`: the doc's preview stays open and follows the turn itself
+  // (its ask bar mirrors the reply), so the chat is neither shown nor given
+  // the doc. `onChat(id, messages, message)` hears the chat, its messages so
+  // far and the text about to go out, before it does. `conversationId`: the
+  // chat an earlier ask from the same preview went to, which a doc with no
+  // chat of its own joins again rather than starting one per ask.
   const [docToDock, setDocToDock] = useState(null); // { taskId, artifact, tabId? }, until that chat shows it
-  const editDocWithAgent = async ({ artifact, message, docRequest, attachments = [], onTurnEnd }) => {
+  const editDocWithAgent = async ({
+    artifact, message, docRequest, attachments = [], onTurnEnd, inBackground = false, onChat, conversationId = null,
+  }) => {
     const target = await resolveRepairConversation({
       artifact,
       tasks: tasksRef.current,
       fetchConversation: fetchSessionResult,
     });
+    const earlier = String(conversationId || '');
+    const chatId = target.id
+      || (earlier && tasksRef.current.some((t) => String(t.id || '') === earlier) ? earlier : '');
     // A listed chat this window has not read is read now: the turn about to
     // start keeps the route loader off it, so it would show without its history.
-    let chat = target.id ? (tasksRef.current.find((t) => String(t.id || '') === target.id) || target.task) : null;
+    let chat = chatId ? (tasksRef.current.find((t) => String(t.id || '') === chatId) || target.task) : null;
     if (chat && (chat.messagesStatus === 'loading' || chat.messagesStatus === 'unavailable')) {
-      const read = await fetchSessionResult(target.id);
+      const read = await fetchSessionResult(chatId);
       chat = read.status === 'ok' ? { ...chat, ...read.task } : null;
     }
     if (!chat) {
@@ -6236,24 +6247,33 @@ function AppCore() {
       // the doc goes beside that one.
       const id = allocateConversationId();
       const placeholderId = `tmp-${Date.now()}`;
-      setDocToDock({ taskId: id, placeholderId, artifact });
+      if (!inBackground) setDocToDock({ taskId: id, placeholderId, artifact });
+      onChat?.(id, [], message);
       return sendUntilTurnEnd({
         taskId: id, onTurnEnd, queueWatch: callQueueWatchRef.current,
         send: () => sendFromApp(message, {
           project: projectOfArtifact(artifact), conversationId: id, placeholderId, docRequest, attachments,
+          background: inBackground,
         }),
       });
     }
     const loaded = chat;
-    setTasks((prev) => (prev.some((t) => String(t.id || '') === target.id)
-      ? prev.map((t) => (String(t.id || '') === target.id ? loaded : t))
-      : [loaded, ...prev]));
+    // The record as listed needs no write: one in a running turn would lose
+    // the stream's updates made since it was read.
+    if (!tasksRef.current.includes(loaded)) {
+      setTasks((prev) => (prev.some((t) => String(t.id || '') === chatId)
+        ? prev.map((t) => (String(t.id || '') === chatId ? loaded : t))
+        : [loaded, ...prev]));
+    }
     // The `/c/:id` loader must not re-hydrate over the transcript we hold
     // while the turn is in flight; the flag drops when the turn completes, or
     // below when no turn starts.
-    markOptimisticConversation(target.id);
-    setDocToDock({ taskId: target.id, artifact });
-    selectTask(target.id);
+    markOptimisticConversation(chatId);
+    if (!inBackground) {
+      setDocToDock({ taskId: chatId, artifact });
+      selectTask(chatId);
+    }
+    onChat?.(chatId, loaded.messages || [], message);
     let started = false;
     try {
       // The chat's own connections: the composer's are still those of the
@@ -6264,7 +6284,7 @@ function AppCore() {
         holdsOptimistic: true, onTurnEnd,
       });
     } finally {
-      if (!started) clearOptimisticConversation(target.id);
+      if (!started) clearOptimisticConversation(chatId);
     }
     return started;
   };
