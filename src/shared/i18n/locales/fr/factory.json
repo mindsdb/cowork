@@ -761,6 +761,7 @@
   },
   "workspace": {
     "splitRight": "Scinder à droite",
+    "inboxOptions": "Options de la boîte de réception",
     "closeSplit": "Fermer la vue scindée",
     "resizePanes": "Redimensionner les volets",
     "resizeTerminal": "Redimensionner le terminal",

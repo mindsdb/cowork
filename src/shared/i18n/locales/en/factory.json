@@ -761,6 +761,7 @@
   },
   "workspace": {
     "splitRight": "Split to the right",
+    "inboxOptions": "Inbox options",
     "closeSplit": "Close the split view",
     "resizePanes": "Resize panes",
     "resizeTerminal": "Resize Terminal",

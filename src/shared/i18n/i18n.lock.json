@@ -151129,6 +151129,40 @@
       "text": "f689f26c9728"
     }
   },
+  "factory:workspace.inboxOptions": {
+    "de": {
+      "from": "0914ffb43d9b",
+      "text": "4cd03f92fa8e"
+    },
+    "es": {
+      "from": "0914ffb43d9b",
+      "text": "949fafec9591"
+    },
+    "fr": {
+      "from": "0914ffb43d9b",
+      "text": "acf35b7c1f64"
+    },
+    "it": {
+      "from": "0914ffb43d9b",
+      "text": "8e0128617e16"
+    },
+    "ja": {
+      "from": "0914ffb43d9b",
+      "text": "1433a29b5fa9"
+    },
+    "ko": {
+      "from": "0914ffb43d9b",
+      "text": "e1c9d1d868d8"
+    },
+    "pt-BR": {
+      "from": "0914ffb43d9b",
+      "text": "db64a1884bdd"
+    },
+    "zh-CN": {
+      "from": "0914ffb43d9b",
+      "text": "d9c3067f7fda"
+    }
+  },
   "factory:workspace.label": {
     "de": {
       "from": "c4b97afe643d",
