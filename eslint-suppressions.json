@@ -1183,11 +1183,6 @@
       "count": 2
     }
   },
-  "src/renderer/cowork/components/doc/DocHeaderTitle.jsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/components/doc/DocPane.jsx": {
     "react-hooks/refs": {
       "count": 2
@@ -1617,7 +1612,7 @@
   },
   "src/renderer/cowork/lib/consoleHandoff.js": {
     "no-empty": {
-      "count": 3
+      "count": 2
     },
     "no-useless-assignment": {
       "count": 1
