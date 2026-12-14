@@ -675,3 +675,20 @@ describe("the asks an agent's page shows above its Terminal", () => {
     expect(agentPageAsks(asks, { ...scope, agent: undefined }).prompts).toEqual([]);
   });
 });
+
+it.each(['done', 'dropped'] as const)('keeps a %s item and new asks visible through an idle turn until its agent ends', state => {
+  const item = workItem(12, { state, closed_reason: state, session_ids: ['writer'] });
+  const session = agent('writer', item.id, { state: 'idle', group: 'idle' });
+  const data = snapshot({ work_items: [item], sessions: [session], open_asks: [ask('permission', { session_id: 'writer' })] });
+  const [entry] = buildEntries(data);
+  expect(pillRows([entry], 'open')).toEqual([entry]);
+  expect(pillRows([entry], state)).toEqual([]);
+  expect(sideBarGroups([entry]).in_progress).toEqual([entry]);
+  expect(entry.standing).toBe('in_progress');
+  expect(entry.asks.map(row => row.ask_id)).toEqual(['permission']);
+  expect(stateLabel(inbox, entry, NOW, 'en')).toMatch(/1 agent still running/i);
+  const [ended] = buildEntries({ ...data, sessions: [{ ...session, group: 'ended', state: 'done' }] });
+  expect(pillRows([ended], 'open')).toEqual([]);
+  expect(sideBarGroups([ended]).in_progress).toEqual([]);
+  expect(pillRows([ended], state)).toEqual([ended]);
+});

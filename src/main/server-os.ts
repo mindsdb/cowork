@@ -7,6 +7,7 @@
 import { execFile } from 'child_process';
 import * as fs from 'fs';
 import * as net from 'net';
+import { join } from 'node:path';
 
 export function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -307,6 +308,39 @@ export function isAlive(pid: number): boolean {
   } catch (err) {
     return (err as NodeJS.ErrnoException).code === 'EPERM';
   }
+}
+
+/** Confirm every member of the hosted PTY session is parked by our group signal.
+ * A separate job-control group retains the lease until it exits. */
+export async function writerGroupStopped(pid: number, platform = process.platform,
+  macObserver = join(__dirname, 'factory', 'writer-session')): Promise<boolean | null> {
+  if (platform !== 'darwin' && platform !== 'linux') return null;
+  if (!Number.isSafeInteger(pid) || pid <= 1) return false;
+  const id = String(pid);
+  const args = platform === 'darwin' ? [id] : ['--sid', id, '-L', '-o', 'pid=,pgid=,stat='];
+  const command = platform === 'darwin' ? macObserver : '/bin/ps';
+  const deadline = Date.now() + 750;
+  let previous: string | undefined;
+  while (Date.now() < deadline) {
+    const output = await run(command, args, Math.max(1, deadline - Date.now()));
+    if (!output?.trim()) return false;
+    const members: string[] = [];
+    let leaderStopped = false;
+    let allStopped = true;
+    for (const line of output.trim().split('\n')) {
+      const [member, group, state, extra] = line.trim().split(/\s+/);
+      if (!/^\d+$/.test(member) || group !== id || !state || extra) return false;
+      if (member === id && state.startsWith('T')) leaderStopped = true;
+      if (!/^[TZ]/.test(state)) allStopped = false;
+      members.push(member);
+    }
+    // Two stable snapshots include children forked while the group signal was in flight.
+    const snapshot = leaderStopped && allStopped ? members.sort().join(',') : undefined;
+    if (snapshot !== undefined && snapshot === previous) return true;
+    previous = snapshot;
+    await sleep(20);
+  }
+  return false;
 }
 
 /* POSIX: whether any process is left in the group `pgid` leads. */

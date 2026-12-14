@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { askProjectionKey, isAgentQuestion, isPageQuestion, isWorkItemCard, type FactoryAsk } from '../asks/types';
-import { compareAsks } from '../inbox/inboxModel';
+import { canMoveWorkItem, compareAsks } from '../inbox/inboxModel';
 import type { FactoryInbox, InboxLoad } from '../inbox/useFactoryInbox';
 import type { WorkItem } from '../workItems';
 import { acceptsFactoryShortcut, dialogOwnsFactoryKeys, isFactoryField, isVisibleKeyTarget } from './factoryKeys';
@@ -27,8 +27,8 @@ const pageShortcuts = new Map<string, PageShortcut>([
   ['p', ({ id }, actions) => actions.priority?.bind(actions, id)],
   ['d', ({ id }, actions) => actions.due?.bind(actions, id)],
   ['e', (item, actions) => item.item_type === 'todo'
-    ? actions.markDone?.bind(actions, item.id) : actions.close?.bind(actions, [item.id])],
-  ['x', ({ id }, actions) => actions.drop?.bind(actions, [id])],
+    ? actions.markDone?.bind(actions, item.id) : canMoveWorkItem(item, 'done') ? actions.close?.bind(actions, [item.id]) : undefined],
+  ['x', (item, actions) => canMoveWorkItem(item, 'drop') ? actions.drop?.bind(actions, [item.id]) : undefined],
   ['z', ({ id }, actions) => actions.remind?.bind(actions, [id])],
   ['s', (item, actions) => item.item_type === 'todo' ? actions.start?.bind(actions, item.id) : undefined],
 ]);

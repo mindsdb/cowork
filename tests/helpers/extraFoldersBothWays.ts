@@ -327,6 +327,7 @@ async function captureOne(shape: ExtraFolderShape, sidecar: SidecarFolders, pare
     },
     killProcessGroup: () => {},
     signalWriter: () => true,
+    writerGroupStopped: async () => false,
     quitting: () => false,
     emit: () => {},
     startTimeoutMs: 1_000,

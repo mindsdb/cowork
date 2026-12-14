@@ -7,6 +7,7 @@ import { ProposalStart, type ProposalRecovery, type AnswerAsk } from '../start/P
 import type { StartState } from '../start/HostedStartComposer';
 import { LaunchRefusalNote } from '../launch/LaunchChecks';
 import { DecisionTray } from '../../code/DecisionTray';
+import { useWorkItemActions } from '../keys/workItemActions';
 import { effortLabel } from '../../code/reasoning';
 import { ActionBar, type ActionBarProps } from '../../components/ui/ActionBar';
 import { MarkdownContent } from '../../components/markdown/MarkdownContent';
@@ -325,6 +326,7 @@ const ROW_CHOICES_MAX = 4;
 
 export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer, onOpenTerminal, onOpenAgent = openFactoryAgentPage, inAgentView = false, onOpenPage, onStarted, onOutcome, announce = true, recovery, models, modelMeta, terminalBelow = false,
   layout = 'card', keptError = null, keptNote, onErrorChange }: AskCardProps) {
+  const { close } = useWorkItemActions();
   const { t } = useTranslation('factory');
   const row = layout === 'row';
   const [folded, setFolded] = useState(false);
@@ -574,7 +576,11 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
   if (open && openFinding) actions.secondary = { label: t('asks.pageQuestion.openFinding'), onClick: openFinding };
 
   if (open && handoff && !tabOnly && !ask.secret && openedSeq) {
-    if (handoff.kind === 'next' && !proposal) {
+    if (handoff.kind === 'final' && handoff.flow_agent === 'answer' && ask.work_item_id && close) {
+      const id = ask.work_item_id;
+      actions.primary = { label: t('keys.close', { ns: 'factoryInbox' }),
+        onClick: () => close([id]) };
+    } else if (handoff.kind === 'next' && !proposal) {
       actions.secondary = { label: t('handoff.notNow'), disabled: !canAnswer,
         onClick: () => void send({ decision: 'not_now', opened_seq: openedSeq }) };
     } else if (approvablePlan(ask, handoff)) {
