@@ -420,7 +420,7 @@
       "count": 1
     }
   },
-  "src/renderer/pages/arcade/LegalViewer.tsx": {
+  "src/renderer/pages/arcade/TermsScreen.tsx": {
     "jsx-a11y/click-events-have-key-events": {
       "count": 2
     },
