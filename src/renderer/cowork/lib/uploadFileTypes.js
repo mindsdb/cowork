@@ -1,13 +1,16 @@
 /* Files the server is sure to refuse, caught before their bytes go up. The
    server stays the authority: it accepts office documents, data files, common
    images and any UTF-8 text, and answers 415 for the rest. A text file can
-   have any extension, so this list names only types that are never text. */
+   have any extension, so this list names only the types the server refuses
+   whatever their content. */
 import i18n, { formatList } from '../../lib/i18n';
 
-const REFUSED_EXTENSIONS = new Set([
-  'svg',
-  'zip', '7z', 'rar', 'tar', 'gz', 'tgz', 'bz2', 'xz',
-  'exe', 'dll', 'msi', 'dmg', 'app', 'apk', 'bin', 'so', 'dylib',
+// Exactly the server's list; a test checks it against the copy in
+// __fixtures__/upload_refused_extensions.json, which says where the server's is.
+export const REFUSED_EXTENSIONS = new Set([
+  'svg', 'svgz',
+  'zip', 'tar', 'gz', 'tgz', 'bz2', 'xz', '7z', 'rar', 'iso', 'dmg', 'pkg', 'deb', 'rpm', 'apk', 'jar',
+  'exe', 'dll', 'so', 'dylib', 'msi', 'com', 'scr',
 ]);
 
 /** @param {string | undefined} name */
