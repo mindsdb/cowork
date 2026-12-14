@@ -2,6 +2,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FACTORY_MAIL_DELIVERY_TEXT } from '../../../../shared/factory-send-queue';
+import { changeLocale } from '../../../lib/i18n';
 import { deliverFactoryMail } from '../../../platform/host';
 import { readFactoryRoute } from '../factoryRead';
 import { agent, snapshot } from '../inbox/inboxFixtures';
@@ -23,19 +24,30 @@ const message = {
 };
 const reply = { ...message, id: 'm2', from_session: 'build', from_name: 'Build', to_session: 'review', to_name: 'Review',
   subject: 'The plan', body: 'Read the plan.', read_at: '2026-12-13T03:01:00Z', announced_at: null };
-const result = (messages: unknown[]) => ({ kind: 'body' as const, body: { messages } });
+const result = (messages: unknown[], meta: {
+  revision?: string; unchanged?: boolean; next_cursor?: string | null; loop_sender?: { name: string | null } | null;
+} = {}) => ({ kind: 'body' as const, body: { messages, revision: 'first', unchanged: false, next_cursor: null, loop_sender: null, ...meta } });
 afterEach(() => { vi.clearAllMocks(); });
 
 describe('the Messages tab', () => {
+  it('reads the original API 89 history when the sidecar returns no paging metadata', async () => {
+    read.mockResolvedValue({ kind: 'body', body: { messages: [message] } });
+    render(<AgentMessages {...props} />);
+    expect(await screen.findByRole('button', { name: /From Review.*Retry limit/ })).toBeVisible();
+  });
+
   it('reads in both directions, shows the selected body as text, and never marks a read', async () => {
     read.mockResolvedValue(result([message, reply]));
     render(<AgentMessages {...props} />);
     expect(await screen.findByRole('button', { name: /To Review.*The plan.*read by Review/ })).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(screen.getByRole('button', { name: 'Open Build’s chat' }));
+    expect(props.openConversation).toHaveBeenCalledOnce();
+    expect(screen.queryByText('This message woke Build.')).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: /From Review.*Retry limit.*woke Build/ }));
     expect(screen.getByText(message.body)).toBeVisible();
     expect(screen.getByText('This message woke Build.')).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Open Build’s chat' }));
-    expect(props.openConversation).toHaveBeenCalledOnce();
+    expect(props.openConversation).toHaveBeenCalledTimes(2);
     expect(read).toHaveBeenCalledExactlyOnceWith('/factory/sessions/build/messages', expect.any(AbortSignal));
     expect(send).not.toHaveBeenCalled();
     expect(screen.queryByRole('textbox')).toBeNull();
@@ -53,6 +65,38 @@ describe('the Messages tab', () => {
     expect(screen.getByText('No messages yet.')).toBeVisible();
   });
 
+  it('paginates older mail and refreshes receipts without replacing an unchanged head page', async () => {
+    const recent = result([reply], { revision: 'r1', next_cursor: 'cursor' });
+    const unchanged = result([], { revision: 'r1', next_cursor: 'cursor', unchanged: true });
+    const older = { ...message, announced_at: null, subject: 'Older mail' };
+    read.mockResolvedValueOnce(recent).mockResolvedValueOnce(unchanged)
+      .mockResolvedValueOnce(result([older], { revision: 'r2' }))
+      .mockResolvedValueOnce(unchanged).mockResolvedValueOnce(result([{ ...older, read_at: reply.read_at }], { revision: 'r3' }));
+    const page = render(<AgentMessages {...props} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Load older messages' }));
+    await userEvent.click(await screen.findByRole('button', { name: /From Review.*Older mail/ }));
+    expect(screen.queryByRole('button', { name: 'Load older messages' })).toBeNull();
+    page.rerender(<AgentMessages {...props} active={false} />);
+    page.rerender(<AgentMessages {...props} />);
+    expect(await screen.findByRole('button', { name: /Older mail.*read/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /To Review.*The plan/ })).toBeVisible();
+    expect(read.mock.calls.map(([path]) => path)).toEqual(['', '?revision=r1', '?before=cursor',
+      '?revision=r1', '?before=cursor&revision=r2'].map(query => '/factory/sessions/build/messages' + query));
+  });
+
+  it('translates an unidentified Claude session and multi-sender wake in the active locale', async () => {
+    await changeLocale('es');
+    try {
+      read.mockResolvedValue(result([{ ...message, from_session: null, from_name: null }]));
+      const row = agent('build', null, { woken_by: null, woken_by_fallback: 'agent', woken_by_others: 2 });
+      render(<><AgentMessages {...props} /><AgentMailBadge agent={row} /></>);
+      expect(await screen.findByRole('button', { name: /De otra sesión de Claude Code/ })).toBeVisible();
+      expect(screen.getByText('Se activó por un mensaje de otro agente y 2 agentes más')).toBeVisible();
+    } finally {
+      await act(async () => { await changeLocale('en'); });
+    }
+  });
+
   it('keeps the current conversation separate from a late read of another session', async () => {
     let finish!: (answer: ReturnType<typeof result>) => void;
     read.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; })).mockResolvedValueOnce(result([]));
@@ -64,8 +108,9 @@ describe('the Messages tab', () => {
   });
 
   it('continues the unread loop through the same manual action even when another message arrived later', async () => {
-    const blocked = { ...message, announced_at: null, wake_blocked_reason: 'loop_stopped' };
-    read.mockResolvedValue(result([blocked, { ...message, id: 'm3', from_name: 'Coordinator', announced_at: null }]));
+    // The loop's actual message is on an older, unloaded page.
+    read.mockResolvedValue(result([{ ...message, id: 'm3', from_name: 'Coordinator', announced_at: null }],
+      { next_cursor: 'older', loop_sender: { name: 'Review' } }));
     send.mockResolvedValue({ kind: 'typed', id: 'rec', state: 'next_step', agentName: 'Build' });
     const row = agent('build', null, { name: 'Build', unread_mail: 2, mail_badge: 'loop_stopped' });
     render(<AgentMessages {...props} agent={row} />);
@@ -73,7 +118,7 @@ describe('the Messages tab', () => {
     const button = screen.getByRole('button', { name: 'Continue' });
     expect(button).toHaveAccessibleDescription(FACTORY_MAIL_DELIVERY_TEXT);
     await userEvent.click(button);
-    expect(send).toHaveBeenCalledExactlyOnceWith('build');
+    expect(send).toHaveBeenCalledExactlyOnceWith('build', 'a'.repeat(64));
     expect(await screen.findByText('Build reads it at its next step')).toBeVisible();
   });
 });
@@ -91,8 +136,18 @@ describe('mail on an agent row', () => {
     const button = screen.getByRole('button', { name: 'Deliver now' });
     expect(button).toHaveAccessibleDescription(FACTORY_MAIL_DELIVERY_TEXT);
     await userEvent.click(button);
-    await waitFor(() => expect(send).toHaveBeenCalledExactlyOnceWith('build'));
+    await waitFor(() => expect(send).toHaveBeenCalledExactlyOnceWith('build', 'a'.repeat(64)));
     expect(await screen.findByText('Couldn’t deliver the message.')).toBeVisible();
+  });
+  it('clears the delivery result when the reported held batch changes', async () => {
+    send.mockResolvedValue({ kind: 'typed', id: 'rec', state: 'next_step', agentName: 'Build' });
+    const row = agent('build', null, { name: 'Build', unread_mail: 1, mail_badge: 'permission_class' });
+    const page = render(<AgentMailBadge agent={row} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Deliver now' }));
+    await screen.findByText('Build reads it at its next step');
+    page.rerender(<AgentMailBadge agent={{ ...row, mail_batch_id: 'b'.repeat(64) }} />);
+    expect(screen.queryByText('Build reads it at its next step')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Deliver now' })).toBeEnabled();
   });
   it('accepts older rows that omit the new mail fields', () => {
     const { unread_mail, held_mail, mail_badge, woken_by, ...old } = agent('build', null);
@@ -102,5 +157,6 @@ describe('mail on an agent row', () => {
     const row = agent('build', null, { unread_mail: 3, held_mail: 1, mail_badge: 'permission_class' });
     render(<AgentMailBadge agent={parseInboxSnapshot(snapshot({ sessions: [row] })).sessions[0]} />);
     expect(screen.getByText('1 message held · a rule blocked the wake')).toBeVisible();
+    expect(screen.getByText('3 unread messages')).toBeVisible();
   });
 });

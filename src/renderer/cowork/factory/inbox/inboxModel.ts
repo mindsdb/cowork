@@ -111,7 +111,10 @@ export interface InboxAgent {
   unread_mail: number;
   held_mail: number;
   mail_badge: (typeof MAIL_BADGES)[number] | null;
+  mail_batch_id: string | null;
   woken_by: string | null;
+  woken_by_fallback: 'agent' | 'claude_session' | null;
+  woken_by_others: number;
   session_id: string;
   project_id: string;
   work_item_id: string | null;
@@ -404,7 +407,10 @@ function agent(value: unknown): InboxAgent {
     unread_mail: unread,
     held_mail: row.held_mail == null ? unread : count(row.held_mail),
     mail_badge: known(MAIL_BADGES, optionalText(row.mail_badge)),
+    mail_batch_id: optionalText(row.mail_batch_id),
     woken_by: optionalText(row.woken_by),
+    woken_by_fallback: known(['agent', 'claude_session'] as const, optionalText(row.woken_by_fallback)),
+    woken_by_others: row.woken_by_others == null ? 0 : count(row.woken_by_others),
     session_id: text(row.session_id),
     project_id: optionalText(row.project_id) ?? '',
     work_item_id: typeof row.work_item_id === 'string' ? row.work_item_id : null,

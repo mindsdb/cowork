@@ -448,7 +448,7 @@ export function forkFactoryPtyHost(): PtyHost {
 }
 
 function preflight(
-  repairMcpShim: () => Promise<boolean>, sideload: LaunchPreflightDeps['sideload'], harness: HostedHarness = 'claude_code',
+  repairMcpShim: NonNullable<LaunchPreflightDeps['repairMcpShim']>, sideload: LaunchPreflightDeps['sideload'], harness: HostedHarness = 'claude_code',
   context?: LaunchCheckContext,
 ): Promise<LaunchPreflight> {
   const accountHome = activeAccountDataRoot();
@@ -747,7 +747,7 @@ export function createAppFactoryLauncher(
     generation: () => launchSidecarTarget()?.generation ?? null,
     preflight: (harness, context) => {
       const scope = currentScope();
-      return preflight(async () => scope !== null && currentScope() === scope && (await client.repairMcpShim()).ok, sideloadFor(scope), harness, context);
+      return preflight(async (helper) => scope !== null && currentScope() === scope && (await client.repairMcpShim(helper)).ok, sideloadFor(scope), harness, context);
     },
     codex: {
       config: (env, folder) => readCodexLaunchConfig(env, homedir(), folder, undefined, undefined, readGitBlob, includedByCheckout),

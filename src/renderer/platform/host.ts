@@ -858,8 +858,8 @@ export const factoryStart = factoryStartHost(isElectron ? bridge.factoryStart : 
 export const factoryLaunch = factoryLaunchHost(isElectron ? bridge.factoryLaunch : undefined);
 export const factoryTray = factoryTrayHost(isElectron ? bridge.factoryTray : undefined);
 export const factorySendQueue = factorySendQueueHost(isElectron ? bridge.factorySendQueue : undefined);
-export async function deliverFactoryMail(sessionId: string) {
-  return factorySendQueue.deliverMail?.(sessionId) ?? { kind: 'failed', failure: 'unavailable' } as const;
+export async function deliverFactoryMail(sessionId: string, mailBatchId: string) {
+  return factorySendQueue.deliverMail?.(sessionId, mailBatchId) ?? { kind: 'failed', failure: 'unavailable' } as const;
 }
 
 /* Desktop layout storage and native tab-close events, when supported by the shell. */

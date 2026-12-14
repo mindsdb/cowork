@@ -951,6 +951,10 @@ describe("a hosted Claude Code agent's page", () => {
     const other = permission('other', 'rm -rf build', { session_id: OTHER.sessionId });
     const answer = vi.fn().mockResolvedValue(undefined);
     render(<FactoryAgentTab {...props} inbox={{ ...loaded, asks: [own, other], answer }} receipt={AGENT} />);
+    await card('touch factory-check.txt');
+    await userEvent.click(screen.getByRole('tab', { name: 'Messages' }));
+    expect(await card('touch factory-check.txt')).toBeVisible();
+    await userEvent.click(screen.getByRole('tab', { name: 'Terminal' }));
     const ownCard = await card('touch factory-check.txt');
     expect(screen.queryByText('rm -rf build')).toBeNull();
     expect(ownCard.compareDocumentPosition(screen.getByTestId('terminal')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

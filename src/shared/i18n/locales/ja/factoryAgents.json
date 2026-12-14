@@ -1,5 +1,10 @@
 {
   "mail": {
+    "unread": "未読メッセージ {count, plural, other {# 件}}",
+    "older": "過去のメッセージを読み込む",
+    "agent": "別のエージェント",
+    "claude_session": "別の Claude Code セッション",
+    "withOthers": "{sender} とほか {count, plural, other {# 件のエージェント}}",
     "heading": "{agent} と他のエージェントとのメッセージ",
     "empty": "まだメッセージはありません。",
     "emptyDescription": "ここには {agent} と他のエージェントとのメッセージが表示され、内容を確認できます。",

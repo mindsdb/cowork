@@ -1,5 +1,10 @@
 {
   "mail": {
+    "unread": "{count, plural, one {# unread message} other {# unread messages}}",
+    "older": "Load older messages",
+    "agent": "another agent",
+    "claude_session": "another Claude Code session",
+    "withOthers": "{sender} and {count, plural, one {# other agent} other {# other agents}}",
     "heading": "Messages between {agent} and the other agents",
     "empty": "No messages yet.",
     "emptyDescription": "Messages between {agent} and the other agents show here. You can read them.",

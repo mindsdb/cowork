@@ -1,5 +1,10 @@
 {
   "mail": {
+    "unread": "{count, plural, one {# ungelesene Nachricht} other {# ungelesene Nachrichten}}",
+    "older": "Ältere Nachrichten laden",
+    "agent": "anderer Agent",
+    "claude_session": "andere Claude-Code-Sitzung",
+    "withOthers": "{sender} und {count, plural, one {# weiteren Agenten} other {# weiteren Agenten}}",
     "heading": "Nachrichten zwischen {agent} und den anderen Agenten",
     "empty": "Noch keine Nachrichten.",
     "emptyDescription": "Hier kannst du Nachrichten zwischen {agent} und den anderen Agenten lesen.",

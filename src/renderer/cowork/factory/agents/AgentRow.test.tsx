@@ -55,8 +55,11 @@ describe('an Agents row', () => {
     expect(detail()).toBeNull();
     view.rerender(row({ mail_badge: 'no_wait', unread_mail: 2 }));
     expect(detail()).toHaveTextContent('2 unread: it reads them when you start its turn');
-    view.rerender(row({ woken_by: 'review-1' }));
+    view.rerender(row({ woken_by: 'review-1', unread_mail: 2 }));
+    expect(detail()).toHaveTextContent('2 unread messages');
     expect(detail()).toHaveTextContent('Woken by a message from review-1');
+    view.rerender(row({ unread_mail: 1 }));
+    expect(detail()).toHaveTextContent('1 unread message');
     view.rerender(row({ mail_badge: 'no_wait', unread_mail: 0 }));
     expect(detail()).toBeNull();
   });

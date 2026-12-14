@@ -1673,6 +1673,7 @@ export type SendRecordRefusal = (typeof SEND_RECORD_REFUSALS)[number];
    that is no longer `queued` answers the record as it stands when it repeats
    the record's final state. */
 export interface SendRecordWrite {
+  readonly mail_batch_id?: string | null;
   readonly state: SendRecordState;
   /* The hosted tab's Cowork session id. */
   readonly session_id: string;

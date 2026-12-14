@@ -19,6 +19,7 @@ import { START_AGAIN_INTENTS, type LaunchAnswer } from './factory-launch';
 import { startLineForHarness } from './factory-start-line';
 import { SHORT_WORK_ITEM_ID_CHARS, shortWorkItemId, WORK_ITEM_ID_PATTERN } from './factory-worktree';
 import { parseAskAgentFolder, parseAskPermission, parseAskProposal } from '../renderer/cowork/factory/asks/types';
+import { MAIL_BADGES } from '../renderer/cowork/factory/inbox/inboxModel';
 import { MalformedBody } from '../renderer/cowork/factory/health/parseHelpers';
 import {
   ASK_ID_MAX_CHARS,
@@ -2083,7 +2084,7 @@ describe('the send record contract with the sidecar', () => {
   /* Checked by `npm run typecheck:test`; the assertions do nothing at run time. */
   it('keeps every field of each body the sidecar reads or writes', () => {
     expectTypeOf<keyof SendRecordWrite>().toEqualTypeOf<
-      'state' | 'session_id' | 'box' | 'text' | 'reason' | 'screen' | 'send_now' | 'entered_at'>();
+      'state' | 'session_id' | 'box' | 'mail_batch_id' | 'text' | 'reason' | 'screen' | 'send_now' | 'entered_at'>();
     expectTypeOf<keyof SendRecordRow>().toEqualTypeOf<
       'record_id' | 'session_id' | 'agent_name' | 'box' | 'state' | 'reason' | 'text' | 'created_at' | 'updated_at' | 'written_at'
       | 'taken_at'>();
@@ -2103,7 +2104,7 @@ describe('the send record contract with the sidecar', () => {
     const session = '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23';
     const at = '2026-12-09T15:00:00Z';
     const queuedWrite = {
-      state: 'queued', session_id: session, box: 'dock', text: 'Check the export too.', reason: null,
+      state: 'queued', session_id: session, box: 'dock', mail_batch_id: null, text: 'Check the export too.', reason: null,
       screen: { session_id: session, turn: 'working' }, send_now: false, entered_at: null,
     } satisfies SendRecordWrite;
     const writtenWrite = {
@@ -2131,6 +2132,7 @@ describe('the send record contract with the sidecar', () => {
       { ...queuedWrite, text: '' },
       { ...queuedWrite, text: 'x'.repeat(SEND_RECORD_TEXT_MAX_CHARS + 1) },
       { ...queuedWrite, reason: 'needs_you' },
+      { ...queuedWrite, mail_batch_id: 'b'.repeat(64) },
       { ...writtenWrite, text: 'Check the export too.' },
       { ...writtenWrite, entered_at: null },
       { ...removedWrite, reason: null },
@@ -2140,7 +2142,7 @@ describe('the send record contract with the sidecar', () => {
       'import json, sys',
       'from typing import Literal, get_args, get_origin',
       'from pydantic import ValidationError',
-      'from cowork.factory import contract, send_record_contracts as records',
+      'from cowork.factory import contract, events, send_record_contracts as records',
       'names, bodies, refused = json.load(sys.stdin)',
       'queued_write, written_write, removed_write, row, answer, record_list, queued = bodies',
       'for model, body in [(records.SendRecordWrite, queued_write), (records.SendRecordRow, row),',
@@ -2165,6 +2167,7 @@ describe('the send record contract with the sidecar', () => {
       '  "id_pattern": records.SEND_RECORD_ID_PATTERN,',
       '  "boxes": list(get_args(records.SendBox)),',
       '  "mail_delivery_text": records.FACTORY_MAIL_DELIVERY_TEXT,',
+      '  "mail_badges": list(get_args(events.MailWakeReason)),',
       '  "states": list(get_args(records.SendRecordState)),',
       '  "reasons": list(get_args(records.SendRecordReason)),',
       '  "refusals": list(get_args(records.SendRecordRefusal)),',
@@ -2183,6 +2186,7 @@ describe('the send record contract with the sidecar', () => {
     expect(contract.id_pattern).toBe(SEND_RECORD_ID_PATTERN.source);
     expect(contract.boxes).toEqual([...SEND_BOXES]);
     expect(contract.mail_delivery_text).toBe(FACTORY_MAIL_DELIVERY_TEXT);
+    expect(contract.mail_badges.sort()).toEqual([...MAIL_BADGES].sort());
     expect(contract.states).toEqual([...SEND_RECORD_STATES]);
     expect(contract.reasons).toEqual([...SEND_RECORD_REASONS]);
     expect(contract.refusals).toEqual([...SEND_RECORD_REFUSALS]);

@@ -67,7 +67,7 @@ export interface LaunchPreflightDeps {
   readonly readCodexVersion?: (codexPath: string, env: Readonly<Record<string, string>>) => Promise<TabCliVersionRead>;
   /* Whether `file` is an installed helper. */
   readonly helperInstalled?: (file: string) => boolean;
-  readonly repairMcpShim?: () => Promise<boolean>;
+  readonly repairMcpShim?: (helper: 'cowork-mcp' | 'cowork-mail') => Promise<boolean>;
   readonly reinstallHookShim?: (coworkHome: string) => void;
   /* The sidecar's answer on the sideload lock and the project's folder, or
      null when it gave none (launch-client.ts). */
@@ -144,15 +144,15 @@ async function missingHelpers(deps: LaunchPreflightDeps, codex: boolean): Promis
     }
     if (!installed('cowork-hook')) missing.push('cowork-hook');
   }
-  try {
-    if (await deps.repairMcpShim?.()) return missing;
-  } catch {
-    // A sidecar that stopped during preflight could not repair its helpers.
+  const expected = codex ? ['cowork-mcp'] as const : ['cowork-mcp', 'cowork-mail'] as const;
+  for (const helper of expected) {
+    try {
+      if (await deps.repairMcpShim?.(helper)) continue;
+    } catch {
+      // The sidecar could not complete this helper's repair.
+    }
+    missing.push(helper);
   }
-  const expected: ShimHelper[] = codex ? ['cowork-mcp'] : ['cowork-mcp', 'cowork-mail'];
-  const absent = expected.filter((name) => !installed(name));
-  // A repair checks both mode and contents. Present files can still fail that check.
-  missing.push(...(absent.length ? absent : expected));
   return missing;
 }
 

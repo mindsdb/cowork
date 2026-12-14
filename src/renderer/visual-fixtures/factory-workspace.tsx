@@ -122,7 +122,11 @@ window.fetch = (input: RequestInfo | URL) => {
     if (mode === 'error' || (mode === 'stale' && Date.now() - firstMailRead > 1_000)) {
       return Promise.resolve(new Response(null, { status: 503 }));
     }
-    return answer({ messages: mode === 'empty' ? [] : mailHistory(history[1]) });
+    const messages = mode === 'empty' ? [] : mailHistory(history[1]);
+    const loop = messages.find(message => message.to_session === history[1] && message.wake_blocked_reason === 'loop_stopped');
+    const unchanged = url.searchParams.get('revision') === 'fixture';
+    return answer({ messages: unchanged ? [] : messages, unchanged, revision: 'fixture', next_cursor: null,
+      loop_sender: loop ? { name: loop.from_name } : null });
   }
   if (path.endsWith('/factory/library/pages')) return answer({ pages });
   if (path.endsWith('/factory/library/preferences')) return answer(defaultPreferences);

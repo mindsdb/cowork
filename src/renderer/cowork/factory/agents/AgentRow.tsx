@@ -39,7 +39,7 @@ import { MindsHubAccessNotice, type MindsHubAccess } from '../agent/MindsHubAcce
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
 import { useRelaunch } from '../agent/useRelaunch';
 import type { AgentGroup, InboxAgent, LineCode, SessionCost } from '../inbox/inboxModel';
-import { AgentMailBadge, mailBadgeCount } from '../agent/AgentMailBadge';
+import { AgentMailBadge, hasMailStatus } from '../agent/AgentMailBadge';
 import { hoursAndMinutes } from '../inbox/inboxLabels';
 import {
   AccessChip, AttentionChip, DenseRow, EffortChip, PartTime, PropertyChip, UltracodeChip, type DotState, type RowChips,
@@ -201,7 +201,7 @@ export function AgentRow({
   const queued = queueOf(queues, agent.session_id) !== null;
   const stopAnswered = stopState === 'accepted' || stopState === 'failed';
   const second = Boolean(watch || mindsHubAccess || tools || line || resumeFailed || records || costNotesShow(cell) || stopAnswered
-    || agent.woken_by || mailBadgeCount(agent) > 0 || queued);
+    || hasMailStatus(agent) || queued);
   const detail = second ? <>
     {watch && <span className="factory-agents__line text-ink-2">{watch}</span>}
     {mindsHubAccess && <MindsHubAccessNotice sessionId={agent.session_id} access={mindsHubAccess} />}
@@ -306,7 +306,7 @@ export function CoordinatorRow({ rowRef, agent, mindsHubAccess, projectName, now
   const project = projectName?.(agent.project_id);
   const picks = harnessModel(t, agent, models);
   const group = t('groups.' + agent.group);
-  const second = Boolean(watch || mindsHubAccess || records || agent.woken_by || mailBadgeCount(agent) > 0 || queueOf(queues, agent.session_id) !== null);
+  const second = Boolean(watch || mindsHubAccess || records || hasMailStatus(agent) || queueOf(queues, agent.session_id) !== null);
   return <DenseRow
     ref={rowRef} role="listitem" tabIndex={rowRef ? -1 : undefined}
     className="factory-agents__row factory-agents__coordinator"

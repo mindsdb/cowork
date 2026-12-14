@@ -7,9 +7,8 @@ import Button from '../../components/ui/Button';
 import type { InboxAgent } from '../inbox/inboxModel';
 import { queueOf, useSendQueue } from '../queue/sendQueueStore';
 
-export function mailBadgeCount(agent: InboxAgent): number {
-  if (!agent.mail_badge) return 0;
-  return agent.mail_badge === 'no_wait' ? agent.unread_mail : agent.held_mail;
+export function hasMailStatus(agent: InboxAgent): boolean {
+  return agent.unread_mail > 0 || Boolean(agent.woken_by || agent.woken_by_fallback);
 }
 
 /* Both controls type the same fixed line. A held send lives in desktop main's
@@ -17,40 +16,48 @@ export function mailBadgeCount(agent: InboxAgent): number {
 export function AgentMailBadge({ agent, loopSender }: { agent: InboxAgent; loopSender?: string }) {
   const { t } = useTranslation('factoryAgents');
   const { state } = useSendQueue();
-  const [outcome, setOutcome] = useState<SendTypeOutcome | null>(null);
+  const [outcome, setOutcome] = useState<{ batch: string; session: string; result: SendTypeOutcome } | null>(null);
   const [sending, setSending] = useState(false);
   const inFlight = useRef(false);
   const preview = useId();
   const queued = queueOf(state, agent.session_id)?.items.some(item => item.kind === 'text' && item.box === 'mail_delivery');
-  const count = mailBadgeCount(agent);
+  const batch = agent.mail_batch_id;
+  const count = agent.mail_badge === 'no_wait' ? agent.unread_mail : agent.held_mail;
   const blocked = agent.mail_badge && count > 0;
   const rule = blocked && (agent.mail_badge === 'loop_stopped' || agent.mail_badge === 'permission_class');
-  const canDeliver = rule && agent.group !== 'stopped' && agent.group !== 'ended' && agent.harness === 'claude_code';
+  const canDeliver = rule && batch !== null && agent.group !== 'stopped' && agent.group !== 'ended' && agent.harness === 'claude_code';
+  const firstSender = agent.woken_by || (agent.woken_by_fallback ? t('mail.' + agent.woken_by_fallback) : null);
+  const wakeSender = firstSender && agent.woken_by_others > 0
+    ? t('mail.withOthers', { sender: firstSender, count: agent.woken_by_others }) : firstSender;
+  // A hold describes a subset of unread mail. Show the total when the hold does not already count it.
+  const showUnread = !loopSender && agent.unread_mail > 0 && (!blocked || count !== agent.unread_mail);
   const text = loopSender
     ? t('mail.loop', { agent: agent.name, sender: loopSender })
     : blocked ? t('mail.' + (rule ? 'blocked' : agent.mail_badge), { count })
-      : agent.woken_by ? t('mail.wokenBy', { sender: agent.woken_by }) : null;
+      : wakeSender ? t('mail.wokenBy', { sender: wakeSender }) : null;
 
   async function deliver() {
-    if (!canDeliver || inFlight.current || queued) return;
+    if (!canDeliver || !batch || inFlight.current || queued) return;
     inFlight.current = true;
     setSending(true);
     setOutcome(null);
     try {
-      setOutcome(await deliverFactoryMail(agent.session_id));
+      setOutcome({ batch, session: agent.session_id, result: await deliverFactoryMail(agent.session_id, batch) });
     } catch {
-      setOutcome({ kind: 'failed', failure: 'unavailable' });
+      setOutcome({ batch, session: agent.session_id, result: { kind: 'failed', failure: 'unavailable' } });
     } finally {
       inFlight.current = false;
       setSending(false);
     }
   }
 
+  const current = outcome?.batch === batch && outcome?.session === agent.session_id ? outcome?.result : null;
   const feedback = queued ? t('tray.sent.states.queued', { ns: 'factory' })
-    : outcome?.kind === 'typed' ? t('tray.sent.states.' + outcome.state, { ns: 'factory', agent: agent.name })
-      : outcome?.kind === 'failed' || outcome?.kind === 'refused' ? t('mail.deliveryFailed') : null;
-  if (!text && !feedback) return null;
+    : current?.kind === 'typed' ? t('tray.sent.states.' + current.state, { ns: 'factory', agent: agent.name })
+      : current?.kind === 'failed' || current?.kind === 'refused' ? t('mail.deliveryFailed') : null;
+  if (!text && !feedback && !showUnread) return null;
   return <div className="relative z-10 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-2">
+    {showUnread && <span>{t('mail.unread', { count: agent.unread_mail })}</span>}
     {text && (blocked && agent.mail_badge !== 'no_wait' && !loopSender
       ? <Badge className="h-auto max-w-full whitespace-normal py-0.5 text-[12px] leading-[1.5]" variant={rule ? 'warning' : 'accent'}>{text}</Badge>
       : <span className="min-w-0 [overflow-wrap:anywhere]">{text}</span>)}

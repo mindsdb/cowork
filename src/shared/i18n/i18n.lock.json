@@ -155719,6 +155719,40 @@
       "text": "ea4bc474038f"
     }
   },
+  "factoryAgents:mail.agent": {
+    "de": {
+      "from": "03a231792349",
+      "text": "c47e89a4ab9d"
+    },
+    "es": {
+      "from": "03a231792349",
+      "text": "c31b01253bfa"
+    },
+    "fr": {
+      "from": "03a231792349",
+      "text": "864dd0ea9159"
+    },
+    "it": {
+      "from": "03a231792349",
+      "text": "08700b112595"
+    },
+    "ja": {
+      "from": "03a231792349",
+      "text": "c9c1055d0ff4"
+    },
+    "ko": {
+      "from": "03a231792349",
+      "text": "7c59b574bcfd"
+    },
+    "pt-BR": {
+      "from": "03a231792349",
+      "text": "036e5a38e48f"
+    },
+    "zh-CN": {
+      "from": "03a231792349",
+      "text": "3eff95b66c01"
+    }
+  },
   "factoryAgents:mail.asked": {
     "de": {
       "from": "a0db6f81d162",
@@ -155785,6 +155819,40 @@
     "zh-CN": {
       "from": "adbe7e887154",
       "text": "6308a6ff24d4"
+    }
+  },
+  "factoryAgents:mail.claude_session": {
+    "de": {
+      "from": "12dd951c87e0",
+      "text": "386ea9ba2ab3"
+    },
+    "es": {
+      "from": "12dd951c87e0",
+      "text": "d3800c126529"
+    },
+    "fr": {
+      "from": "12dd951c87e0",
+      "text": "c34e6ac5ca37"
+    },
+    "it": {
+      "from": "12dd951c87e0",
+      "text": "240b4441591a"
+    },
+    "ja": {
+      "from": "12dd951c87e0",
+      "text": "ed161876f7a9"
+    },
+    "ko": {
+      "from": "12dd951c87e0",
+      "text": "b769526b7436"
+    },
+    "pt-BR": {
+      "from": "12dd951c87e0",
+      "text": "800fc0b6a1e2"
+    },
+    "zh-CN": {
+      "from": "12dd951c87e0",
+      "text": "e55478bf77c7"
     }
   },
   "factoryAgents:mail.continue": {
@@ -156161,6 +156229,40 @@
       "text": "36c2fd1ecf83"
     }
   },
+  "factoryAgents:mail.older": {
+    "de": {
+      "from": "f17671d83db0",
+      "text": "b15d7a155208"
+    },
+    "es": {
+      "from": "f17671d83db0",
+      "text": "65f044143e8e"
+    },
+    "fr": {
+      "from": "f17671d83db0",
+      "text": "813e710c6752"
+    },
+    "it": {
+      "from": "f17671d83db0",
+      "text": "c35ef0587020"
+    },
+    "ja": {
+      "from": "f17671d83db0",
+      "text": "b3d836a39f41"
+    },
+    "ko": {
+      "from": "f17671d83db0",
+      "text": "de01ab062e1d"
+    },
+    "pt-BR": {
+      "from": "f17671d83db0",
+      "text": "d55901a1acaa"
+    },
+    "zh-CN": {
+      "from": "f17671d83db0",
+      "text": "630644633c9a"
+    }
+  },
   "factoryAgents:mail.openChat": {
     "de": {
       "from": "44e16c9598fc",
@@ -156433,6 +156535,40 @@
       "text": "13169efa6d2a"
     }
   },
+  "factoryAgents:mail.unread": {
+    "de": {
+      "from": "01519c6bb4ca",
+      "text": "cfc4bd82db2c"
+    },
+    "es": {
+      "from": "01519c6bb4ca",
+      "text": "46f4041b85e6"
+    },
+    "fr": {
+      "from": "01519c6bb4ca",
+      "text": "9fbe4ebca801"
+    },
+    "it": {
+      "from": "01519c6bb4ca",
+      "text": "38fc5656a8b6"
+    },
+    "ja": {
+      "from": "01519c6bb4ca",
+      "text": "3f12ae5740c0"
+    },
+    "ko": {
+      "from": "01519c6bb4ca",
+      "text": "e524a737908d"
+    },
+    "pt-BR": {
+      "from": "01519c6bb4ca",
+      "text": "b627b1951930"
+    },
+    "zh-CN": {
+      "from": "01519c6bb4ca",
+      "text": "0121e76272b2"
+    }
+  },
   "factoryAgents:mail.wakeDetail": {
     "de": {
       "from": "abc4e4b3a341",
@@ -156465,6 +156601,40 @@
     "zh-CN": {
       "from": "abc4e4b3a341",
       "text": "12b094d61589"
+    }
+  },
+  "factoryAgents:mail.withOthers": {
+    "de": {
+      "from": "71cc1142c59d",
+      "text": "42398fece046"
+    },
+    "es": {
+      "from": "71cc1142c59d",
+      "text": "140ff89f02ac"
+    },
+    "fr": {
+      "from": "71cc1142c59d",
+      "text": "8a6b8484343a"
+    },
+    "it": {
+      "from": "71cc1142c59d",
+      "text": "08333b8cb7d7"
+    },
+    "ja": {
+      "from": "71cc1142c59d",
+      "text": "7ada688625c0"
+    },
+    "ko": {
+      "from": "71cc1142c59d",
+      "text": "eb40905ecb67"
+    },
+    "pt-BR": {
+      "from": "71cc1142c59d",
+      "text": "049bca0625d1"
+    },
+    "zh-CN": {
+      "from": "71cc1142c59d",
+      "text": "df0b99934167"
     }
   },
   "factoryAgents:mail.woke": {

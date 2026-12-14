@@ -1,5 +1,10 @@
 {
   "mail": {
+    "unread": "{count, plural, other {# 条未读消息}}",
+    "older": "加载更早的消息",
+    "agent": "其他代理",
+    "claude_session": "另一个 Claude Code 会话",
+    "withOthers": "{sender} 和另外 {count, plural, other {# 个代理}}",
     "heading": "{agent} 与其他智能体之间的消息",
     "empty": "暂无消息。",
     "emptyDescription": "你可以在这里阅读 {agent} 与其他智能体之间的消息。",

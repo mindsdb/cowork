@@ -369,7 +369,7 @@ describe('the send queue IPC', () => {
   it('accepts a mail delivery click only from the main document and supplies its fixed words', async () => {
     const queue = fakeQueue();
     registerFactorySendQueueHandlers(queue, () => window, () => true);
-    const click = { sessionId: SESSION_ID, box: 'mail_delivery' };
+    const click = { sessionId: SESSION_ID, box: 'mail_delivery', mailBatchId: 'a'.repeat(64) };
     await expect(call(IPC.FACTORY_SEND_TYPE, { senderFrame: {} }, click)).resolves.toMatchObject({ failure: 'not_main_frame' });
     await expect(call(IPC.FACTORY_SEND_TYPE, fromTop, { ...click, text: 'some mail body' })).resolves.toMatchObject({ failure: 'unavailable' });
     expect(queue.type).not.toHaveBeenCalled();

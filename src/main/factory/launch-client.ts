@@ -165,7 +165,7 @@ export interface LaunchClient {
   engineOpening(workItemId: string, askId: string, openedSeq: number): Promise<EngineOpening | null>;
   goCheck(request: GoCheckRequest): Promise<GoCheckResult>;
   registerTokens(sessionId: string, launchSeq: number, hashes: TokenHashes): Promise<CallResult>;
-  repairMcpShim(): Promise<CallResult>;
+  repairMcpShim(helper: 'cowork-mcp' | 'cowork-mail'): Promise<CallResult>;
   /* Whether the user's last managed settings lock the sideload flags, and
      whether `projectId` has no repository. null when no proven sidecar
      answered with a readable body. */
@@ -695,7 +695,7 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
       call('PUT', `/api/v1/factory/sessions/${encodeURIComponent(sessionId)}/tokens`, hashes, launchHeaders(launchSeq)),
     revokeTokens: (sessionId, launchSeq) =>
       call('DELETE', `/api/v1/factory/sessions/${encodeURIComponent(sessionId)}/tokens`, undefined, launchHeaders(launchSeq)),
-    repairMcpShim: () => call('POST', REPAIR_MCP_SHIM_PATH, undefined),
+    repairMcpShim: (helper) => call('POST', REPAIR_MCP_SHIM_PATH + '?helper=' + helper, undefined),
     async sideload(projectId) {
       const query = projectId === null ? '' : '?' + new URLSearchParams({ project_id: projectId });
       const response = await send('GET', SIDELOAD_PATH + query, undefined, { [FACTORY_SIGNED_IN_HEADER]: '1' });
