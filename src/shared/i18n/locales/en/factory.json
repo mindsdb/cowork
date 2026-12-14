@@ -768,6 +768,7 @@
   },
   "workspace": {
     "splitRight": "Split to the right",
+    "inboxOptions": "Inbox options",
     "closeSplit": "Close the split view",
     "resizePanes": "Resize panes",
     "resizeTerminal": "Resize Terminal",
@@ -931,7 +932,11 @@
       "unknown": "The agent on {item} that wrote this page.",
       "unknownNoItem": "The agent that wrote this page.",
       "none": "no writer: you wrote this page",
-      "laterHarness": "Tray sends to this harness arrive in a later build"
+      "laterHarness": "Tray sends to this harness arrive in a later build",
+      "resume": "The agent on {item} that wrote this page is stopped. Send resumes it, then delivers your notes.",
+      "resumeNoItem": "The agent that wrote this page is stopped. Send resumes it, then delivers your notes.",
+      "resumeWithCoordinator": "The agent on {item} that wrote this page is stopped. Send resumes the coordinator first, then the writer, and delivers your notes.",
+      "resumeWithCoordinatorNoItem": "The agent that wrote this page is stopped. Send resumes the coordinator first, then the writer, and delivers your notes."
     },
     "reasons": {
       "needs_you": "Not sent: {agent} needs you. Answer its ask, then send your notes again.",
@@ -1433,5 +1438,42 @@
     "nothingRan": "No agent started. No key was put in the terminal.",
     "updateDesktop": "Update the Cowork desktop app to start Claude on MindsHub.",
     "ownSignIn": "Use your own sign-in"
+  },
+  "history": {
+    "tab": "History",
+    "title": "Your answers to {agent}",
+    "titleWorkItem": "Your answers on this work item",
+    "order": "· newest first",
+    "empty": "No answers yet. Each ask you answer moves here.",
+    "loading": "Loading your answers…",
+    "failed": "Couldn’t load your answers.",
+    "retry": "Try again",
+    "showMore": "Show more",
+    "note": "Your note: “{note}”",
+    "byAuto": "{answer} · by Auto",
+    "kinds": {
+      "sign_off": "Sign-off",
+      "picks": "Picks"
+    },
+    "answers": {
+      "allow": "Allowed",
+      "own": "Your own answer",
+      "allow_once": "Allowed once",
+      "allow_rule": "Always allowed",
+      "deny": "Denied",
+      "start": "Started",
+      "not_now": "Not now",
+      "sign_off": "Signed off",
+      "send_back": "Sent back",
+      "rerun": "Run again",
+      "approve_review_edits": "Edits approved",
+      "keep": "Kept",
+      "revert": "Reverted",
+      "end_agent": "Agent ended",
+      "keep_running": "Kept running",
+      "save": "Saved",
+      "edit": "Edited and saved",
+      "drop": "Dropped"
+    }
   }
 }

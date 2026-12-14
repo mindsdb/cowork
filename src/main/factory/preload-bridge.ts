@@ -108,6 +108,8 @@ export function factoryLaunchBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 're
     onData: (callback) => subscribe<[string, TerminalChunk]>(IPC.FACTORY_TERMINAL_DATA, callback),
     onExit: (callback) => subscribe<[string, number | null, boolean?]>(IPC.FACTORY_TERMINAL_EXIT, callback),
     onOpened: (callback) => subscribe<[HostedAgentInfo]>(IPC.FACTORY_AGENT_OPENED, callback),
+    previewStoppedAgent: sessionId => ipc.invoke(IPC.FACTORY_RESUME_PREVIEW, sessionId),
+    continueStoppedAgent: (sessionId, revision, edits = []) => ipc.invoke(IPC.FACTORY_RESUME_CONTINUE, sessionId, revision, edits),
     resumeAgent: (sessionId, mode) => ipc.invoke(IPC.FACTORY_RESUME_AGENT, sessionId, ...(mode ? [mode] : [])),
     mindshubNotices: () => ipc.invoke(IPC.FACTORY_MINDSHUB_NOTICES),
     startAgain: (sessionId, row) => ipc.invoke(IPC.FACTORY_START_AGAIN, sessionId, ...(row === undefined ? [] : [row])),

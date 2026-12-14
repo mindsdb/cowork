@@ -74,7 +74,7 @@ import { projectLaunchChecks, runLaunchPreflight, type LaunchPreflight, type Lau
 import { readScreenSnapshot, type ScreenRead } from './claude-screen';
 import { RESTORE_REPORT_KINDS, type RestoreReportKind } from './restore-watch';
 import { dismissRestoreCard, previousUnexpectedClose, readRestoreCard, saveRestoreCard } from './close-marker';
-import { createLaunchClient, sidecarTakesConfigDir, type LaunchClient, type RestorableTabsResult, type SidecarTarget } from './launch-client';
+import { createLaunchClient, reportMissingTranscript, sidecarTakesConfigDir, type LaunchClient, type RestorableTabsResult, type SidecarTarget } from './launch-client';
 import { buildTabEnv } from './launch-env';
 import { createFactoryLauncher, TYPING_CLOCK, type FactoryLauncher, type LauncherEvent, type LaunchRecovery, type PtyHost, type PtyHostMessage, type PtyHostRequest, type PtyStartRequest } from './launcher';
 import { readFactoryMemory } from './memory-reading';
@@ -84,12 +84,15 @@ import { parsePermissionReadRequest, readPermissionReading } from './permission-
 import { terminalInputCounter } from './redirects';
 import { listenToClaudeHooks } from './hook-taps';
 import { runClaudeAgents, wireAgentList, type AgentList } from './agent-list';
+import { createAgentResume } from './agent-resume';
+import { deliverNonterminalResume, launchNoteContinuation } from './resume-delivery';
+import { isResumeEdits, type ContinueResult, type ResumePreview } from '../../shared/factory-resume';
 import { validStopSessionId, type AgentStops, type ClaudeAgentRead, type StopConnection } from './agent-stop';
 import { fromMainWindowTopFrame } from './sender-frame';
-import { createFactoryRestore, type FactoryRestore } from './restore';
+import { createFactoryRestore, stopPreviousAgent, type FactoryRestore } from './restore';
 import { coworkMcpPath, mintCapabilityTokens, rewriteSessionFolder, writeSessionFolder } from './session-files';
 import { readTelemetryChoice, TELEMETRY_WHEN_UNREADABLE } from './telemetry-choice';
-import { lastPermissionMode } from './transcript-mode';
+import { lastPermissionMode, missingClaudeTranscript } from './transcript-mode';
 import { factoryAgentEnv, readLoginShellEnv } from './login-shell-env';
 import type { TerminalWriteReceipt } from './terminal-typing';
 import { createTrayTyping, createTypingTurns, readTraySendRequest, type TraySender } from './tray-send';
@@ -1135,6 +1138,23 @@ export function registerFactoryLaunchHandlers(
   });
 }
 
+/* Both calls are restricted to the window that showed the stopped agent.
+   The preview has no typing side effects. The action reuses its bound store
+   connection through each asynchronous step, including each PTY write. */
+export function registerFactoryResumeHandlers(
+  resume: ReturnType<typeof createAgentResume>,
+  mainWindow: () => BrowserWindow | null, canAccess = documentCanAccess,
+): void {
+  const trusted = trustedCaller(mainWindow, canAccess);
+  ipcMain.handle(IPC.FACTORY_RESUME_PREVIEW, (event, sessionId: unknown): Promise<ResumePreview | null> | null =>
+    trusted(event) && validStopSessionId(sessionId) ? resume.previewStoppedAgent(sessionId) : null);
+  ipcMain.handle(IPC.FACTORY_RESUME_CONTINUE, (event, sessionId: unknown, revision: unknown, edits: unknown): Promise<ContinueResult> | ContinueResult => {
+    if (!trusted(event)) return { ok: false, reason: 'not_main_frame' };
+    if (!validStopSessionId(sessionId) || typeof revision !== 'string' || !isResumeEdits(edits)) return { ok: false, reason: 'stale' };
+    return resume.continueStoppedAgent(sessionId, revision, edits);
+  });
+}
+
 /* The window's tray send. Only the main window's top frame, on a document
    that still matches the running store, may ask, and a document that changed
    while the send ran gets no outcome. */
@@ -1241,7 +1261,9 @@ function createAppFactoryRestore(running: FactoryLauncher, client: LaunchClient,
   return createFactoryRestore({
     generation: () => launchSidecarTarget()?.generation ?? null,
     currentScope: factoryScopeKey,
-    restorableTabs: () => client.restorableTabs(),
+    restorableTabs: () => client.restorableTabs(true),
+    missingTranscript: missingClaudeTranscript,
+    reportMissingTranscript: row => reportMissingTranscript({ fetch, sidecar: launchSidecarTarget }, row),
     holdsSession: (sessionId) => running.holdsSession(sessionId),
     relaunch: (sessionId, options) => running.relaunch(sessionId, options),
     stops: () => running.stopCount(),
@@ -1277,6 +1299,19 @@ export function registerFactoryLaunchIpc(mainWindow: () => BrowserWindow | null)
   agentList = wired.list;
   agentStops = wired.stops;
   registerFactoryLaunchHandlers(launcher, mainWindow, documentCanAccess, wired.stops);
+  const resume = createAgentResume({
+    launcher: currentLauncher,
+    connect: () => connectFactorySidecar(mainWindow),
+    fetch: (url, init) => fetch(url, init),
+    turns: typingTurns,
+    missingTranscript: missingClaudeTranscript,
+    stopPrevious: (target, harness, current) => stopPreviousAgent({ ...target, harness }, {
+      accountHome: runningAccountHome, commandLine: async pid => (await processIdentity(pid))?.commandLine ?? null, signalGroup, isAlive,
+    }, current),
+    deliverNonterminal: deliverNonterminalResume,
+    launchContinuation: (connection, target, preview, startLine) => launchNoteContinuation(connection, target, currentLauncher, preview, startLine),
+  });
+  registerFactoryResumeHandlers(resume, mainWindow);
   const typing = createTrayTyping({
     fetch: (url, init) => fetch(url, init),
     sidecar: launchSidecarTarget,

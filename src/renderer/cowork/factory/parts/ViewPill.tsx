@@ -23,7 +23,8 @@ import './parts.css';
 export interface ViewPillProps {
   value: string;
   children: ReactNode;
-  count?: number;
+  /* A number, or "12+" while more remain to load. */
+  count?: number | string;
 }
 
 export function ViewPill({ value, children, count }: ViewPillProps) {

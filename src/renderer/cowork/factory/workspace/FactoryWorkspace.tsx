@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { ChevronLeft, ChevronRight, Columns2, PanelRightClose } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Columns2, MoreHorizontal, PanelRightClose } from 'lucide-react';
 
 import { useTranslation } from '../../../lib/i18n';
 import StatusDot from '../../components/collection/StatusDot';
@@ -15,7 +15,7 @@ import { viewEditSave } from '../library/pageEditSaves';
 import { SearchField } from '../parts/SearchField';
 import { NO_FACTORY_SEARCH, useFactorySearchQuery, type FactorySearchStore } from '../search/useFactorySearchQuery';
 import { TERMINAL_HEIGHT, terminalHeight, useTerminalHeight } from '../../terminal/panelState';
-import { useFactoryRowLabels } from './FactorySideBar';
+import { FACTORY_ROW_GLYPHS, START_WORK_GLYPH, START_WORK_SHORTCUT, useFactoryRowLabels } from './FactorySideBar';
 import { FactoryStartColumn } from './FactoryStartColumn';
 import { ResizeHandle } from './ResizeHandle';
 import type { FactoryPage, FactoryWorkspaceProps, ViewRenderContext } from './types';
@@ -233,6 +233,8 @@ export function FactoryWorkspace({ panes, renderRoute, describeRoute, keysActive
   }, [layout, keysActive]);
 
   const [menu, setMenu] = useState<{ pane: number; anchor: Element } | null>(null);
+  /* The Inbox's own menu, opened from the "···" after its name in the breadcrumb. */
+  const [inboxMenu, setInboxMenu] = useState<{ pane: number; anchor: Element } | null>(null);
   const hold = useRef<{ timer: number; opened: boolean } | null>(null);
   const endHold = () => {
     if (hold.current) window.clearTimeout(hold.current.timer);
@@ -264,6 +266,13 @@ export function FactoryWorkspace({ panes, renderRoute, describeRoute, keysActive
     </span> },
   ];
 
+  const inboxMenuItems = (): MenuItem[] => [
+    ...(onStartWork ? [{ key: 'start', icon: <Icon of={START_WORK_GLYPH} size={16} />, label: t('workspace.startWork'),
+      hint: START_WORK_SHORTCUT, onClick: onStartWork }] : []),
+    { key: 'split', icon: <Icon of={Columns2} size={16} />, label: t('workspace.splitRight'), hint: shortcut('\\'),
+      disabled: split, onClick: panes.split },
+  ];
+
   /* The breadcrumb: the work item or list the view belongs to, as a link,
      then the view's own name. A work item's page or a list names itself alone. */
   const breadcrumb = (pane: number, route: WorkspaceRoute) => {
@@ -277,8 +286,15 @@ export function FactoryWorkspace({ panes, renderRoute, describeRoute, keysActive
     return <nav className="factory-workspace__crumb" aria-label={t('workspace.whereYouAre')}>
       {parent && <><button type="button" className="factory-workspace__crumb-link" onClick={parent.open}>{parent.name}</button>
         <span className="factory-workspace__crumb-sep" aria-hidden="true">›</span></>}
+      {route.kind === 'inbox' && <Icon of={FACTORY_ROW_GLYPHS.inbox} size={14} className="factory-workspace__crumb-icon" />}
       <span className="factory-workspace__crumb-here" aria-current="page">{title(route)}</span>
       {mark && <EditMark mark={mark} />}
+      {route.kind === 'inbox' && <button type="button" className="icon-btn factory-workspace__crumb-more"
+        aria-label={t('workspace.inboxOptions')} aria-haspopup="menu" aria-expanded={inboxMenu?.pane === pane}
+        data-open={inboxMenu?.pane === pane || undefined}
+        onClick={event => setInboxMenu({ pane, anchor: event.currentTarget })}>
+        <Icon of={MoreHorizontal} size={16} />
+      </button>}
     </nav>;
   };
   const slot = (route: WorkspaceRoute, context: ViewRenderContext): ReactNode => {
@@ -381,6 +397,8 @@ export function FactoryWorkspace({ panes, renderRoute, describeRoute, keysActive
       {menu && layout.panes[menu.pane] && <Menu open anchor={menu.anchor} align="start" width={270}
         ariaLabel={t('workspace.backTo')} items={menuItems(menu.pane)}
         onClose={() => { setMenu(null); if (hold.current) hold.current.opened = false; }} />}
+      {inboxMenu && <Menu open anchor={inboxMenu.anchor} align="start" ariaLabel={t('workspace.inboxOptions')}
+        items={inboxMenuItems()} onClose={() => setInboxMenu(null)} />}
       {terminal && <>
         <ResizeHandle label={t('workspace.resizeTerminal')} vertical={false} min={TERMINAL_HEIGHT.min} max={TERMINAL_HEIGHT.max}
           value={terminalPanelHeight} step={TERMINAL_HEIGHT.step} onChange={terminalHeight.set} />

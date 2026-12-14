@@ -14,10 +14,12 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Check, X } from 'lucide-react';
 import { diagnostic } from '../../../../shared/diagnostics';
 import type { ExtraFolderUnavailable, RestoreCard as RestoreCardData, RestoreCardAgent } from '../../../../shared/factory-launch';
+import type { SessionState } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
 import { factoryLaunch, host } from '../../../platform/host';
 import Button from '../../components/ui/Button';
 import { displayFolder } from '../../terminal/userTerminalLabels';
+import { useAgentResume } from '../resume/AgentResume';
 import { agentTitle } from '../agents/agentsLabels';
 import { useOpenFactoryProjectSettings } from '../projectSettings/FactoryProjectSettings';
 import type { Translate } from './inboxLabels';
@@ -116,6 +118,7 @@ export interface RestoreNoticeAgent {
   readonly workItemTitle: string | null;
   readonly projectLabel: string | null;
   readonly projectId: string;
+  readonly state?: SessionState | null;
 }
 
 /* The notice's Project settings. It reads App's Project settings opener, so
@@ -128,14 +131,18 @@ function ProjectSettingsButton({ projectId }: { projectId: string }) {
 
 /* What follows an agent's name on its row: why it isn't back, with Retry
    and Project settings, or how it came back. */
-function RowEnd({ t, agent, notice, projectId, retrying, onRetry }: {
+function RowEnd({ t, agent, notice, projectId, retrying, onRetry, interrupted, onContinue }: {
   t: Translate;
   agent: RestoreCardAgent | null;
   notice: ExtraFolderUnavailable | undefined;
   projectId: string | undefined;
   retrying: boolean;
   onRetry: () => void;
+  interrupted: boolean;
+  onContinue: (sessionId: string, anchor: HTMLElement) => Promise<boolean>;
 }) {
+  const [continuing, setContinuing] = useState(false);
+  const [continued, setContinued] = useState(false);
   if (notice) {
     return <>
       <span className="factory-restore__missing">{t('restoreCard.extraFolder', { folder: displayFolder(notice.folder, host.homeDir) })}</span>
@@ -143,6 +150,14 @@ function RowEnd({ t, agent, notice, projectId, retrying, onRetry }: {
       {projectId !== undefined && <ProjectSettingsButton projectId={projectId} />}
     </>;
   }
+  if (agent && interrupted && !continued) return <span className="factory-restore__continue">
+    <span className="factory-restore__question">{t('restoreCard.interrupted')}</span>
+    <Button size="sm" variant="primary" disabled={continuing} onClick={async event => {
+      setContinuing(true);
+      try { if (await onContinue(agent.sessionId, event.currentTarget)) setContinued(true); }
+      finally { setContinuing(false); }
+    }}>{t('restoreCard.continue')}</Button>
+  </span>;
   const back = agent && backLabel(t, agent);
   return back && <span className="factory-restore__status">
     <Check size={14} className="factory-restore__check" aria-hidden />{back}
@@ -163,6 +178,7 @@ export function RestoreCard({ noticeAgent }: {
 }) {
   const { t, i18n } = useTranslation('factoryInbox');
   const [card, setCard] = useRestoreCard();
+  const { requestResume, popover } = useAgentResume();
   const { notices, retrying, dismiss: dismissNotices, retry } = useExtraFolderNotices();
   const headerId = useId();
   const section = useRef<HTMLElement>(null);
@@ -215,12 +231,15 @@ export function RestoreCard({ noticeAgent }: {
       {rows.map(({ sessionId, agent, listed }) => {
         const name = agent ? { name: agent.name, flow_agent: agent.flowAgent } : { name: listed!.name, flow_agent: listed!.flowAgent };
         const detail = agent ? agent.workItemTitle ?? agent.projectLabel : listed!.workItemTitle ?? listed!.projectLabel;
-        return <li key={sessionId} className="factory-restore__row">
+        return <li key={JSON.stringify([card?.closedAt, sessionId])} className="factory-restore__row">
           <span className="factory-restore__name">{agentTitle(t, name)}</span>
           {detail && <span className="factory-restore__detail">· {detail}</span>}
-          <RowEnd t={t} agent={agent} notice={noticeFor(sessionId)} projectId={listed?.projectId} retrying={retrying} onRetry={onRetry} />
+          <RowEnd t={t} agent={agent} notice={noticeFor(sessionId)} projectId={listed?.projectId} retrying={retrying} onRetry={onRetry}
+            interrupted={agent?.back === 'back' && agent.interrupted === true && (!listed?.state || listed.state === 'interrupted')}
+            onContinue={(id, anchor) => requestResume(id, { origin: 'restore', anchor })} />
         </li>;
       })}
     </ul>}
+    {popover}
   </section>;
 }

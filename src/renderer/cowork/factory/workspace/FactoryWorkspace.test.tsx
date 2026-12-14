@@ -34,6 +34,8 @@ function Workspace({ start = true, keysActive = true, onToggleSidebar = () => {}
     <button onClick={() => panes.open({ kind: 'workItem', id: '12', title: 'Fix login' })}>Open item</button>
     <button onClick={() => panes.open(plan)}>Open plan</button>
     <button onClick={() => panes.open(plan, { otherPane: true })}>Open plan beside</button>
+    <button onClick={() => panes.open({ kind: 'inbox' })}>Open inbox</button>
+    <button onClick={() => panes.open({ kind: 'agents' })}>Open agents</button>
     <FactoryWorkspace panes={panes} keysActive={keysActive} startBox={<p>Composer</p>} shown={shown} describeRoute={describeRoute}
       onStartWork={start ? () => panes.open({ kind: 'start' }) : undefined}
       onToggleSidebar={onToggleSidebar} onOpenSearch={onOpenSearch} searchStore={searchStore} terminal={<textarea aria-label="Shell" />}
@@ -450,6 +452,64 @@ describe('FactoryWorkspace', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('marks the Inbox\'s breadcrumb with its glyph and an "Inbox options" menu of Start work and Split to the right', async () => {
+    vi.useFakeTimers();
+    try {
+      render(<Workspace />);
+      fireEvent.click(screen.getByText('Open inbox'));
+      const crumb = breadcrumbs()[0];
+      expect(crumb).toHaveTextContent('Inbox');
+      expect(crumb.querySelector('.factory-workspace__crumb-icon')).not.toBeNull();
+      const more = within(crumb).getByRole('button', { name: 'Inbox options' });
+      expect(more).toHaveAttribute('aria-haspopup', 'menu');
+      expect(more).toHaveAttribute('aria-expanded', 'false');
+      fireEvent.click(more);
+      const menu = screen.getByRole('menu', { name: 'Inbox options' });
+      expect(more).toHaveAttribute('aria-expanded', 'true');
+      expect(within(menu).getAllByRole('menuitem').map(item => item.textContent?.replace(/⌘.*$|Ctrl.*$/, '')))
+        .toEqual(['Start work', 'Split to the right']);
+      /* Escape closes the menu and leaves the Inbox in view. */
+      fireEvent.keyDown(menu, { key: 'Escape' });
+      act(() => { vi.runOnlyPendingTimers(); });
+      expect(screen.queryByRole('menu')).toBeNull();
+      expect(breadcrumbs()[0]).toHaveTextContent('Inbox');
+      /* Split to the right opens the second pane; with it open, the item is off. */
+      fireEvent.click(more);
+      fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: /Split to the right/ }));
+      act(() => { vi.runOnlyPendingTimers(); });
+      expect(breadcrumbs()).toHaveLength(2);
+      fireEvent.click(within(breadcrumbs()[0]).getByRole('button', { name: 'Inbox options' }));
+      expect(within(screen.getByRole('menu')).getByRole('menuitem', { name: /Split to the right/ })).toHaveAttribute('aria-disabled', 'true');
+      fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: /Start work/ }));
+      act(() => { vi.runOnlyPendingTimers(); });
+      expect(breadcrumbs().some(crumb => /Start work/.test(crumb.textContent ?? ''))).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('leaves Start work out of "Inbox options" when nothing starts work', () => {
+    render(<Workspace start={false} />);
+    fireEvent.click(screen.getByText('Open inbox'));
+    fireEvent.click(screen.getByRole('button', { name: 'Inbox options' }));
+    expect(within(screen.getByRole('menu', { name: 'Inbox options' })).getAllByRole('menuitem')
+      .map(item => item.textContent?.replace(/⌘.*$|Ctrl.*$/, ''))).toEqual(['Split to the right']);
+  });
+
+  it('draws no Inbox glyph or "Inbox options" on Welcome, a work item\'s page or the Agents list', () => {
+    render(<Workspace />);
+    const none = () => {
+      expect(screen.queryByRole('button', { name: 'Inbox options' })).toBeNull();
+      expect(document.querySelector('.factory-workspace__crumb-icon')).toBeNull();
+    };
+    none();
+    fireEvent.click(screen.getByText('Open item'));
+    none();
+    fireEvent.click(screen.getByText('Open agents'));
+    expect(breadcrumbs()[0]).toHaveTextContent('Agents');
+    none();
   });
 
   it('moves focus to the view the pane shows when a step hides the view that held it', () => {
