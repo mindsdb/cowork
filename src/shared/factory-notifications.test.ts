@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countOpenFactoryAsks, isFactoryNotificationEvent, isFactoryNotificationSnapshot } from './factory-notifications';
+import { countOpenFactoryAsks, isCodexTabQuestion, isFactoryNotificationEvent, isFactoryNotificationSnapshot } from './factory-notifications';
 
 describe('the Factory open-ask count', () => {
   it('counts each open card once across work items and coordinators', () => {
@@ -9,6 +9,16 @@ describe('the Factory open-ask count', () => {
       .map(kind => ({ ask_id: kind, kind, state: 'open' }));
     expect(countOpenFactoryAsks([...asks, ...asks, ...other, { ask_id: 'done', kind: 'question', state: 'answered' }])).toBe(9);
     expect(countOpenFactoryAsks([])).toBe(0);
+  });
+});
+
+describe("a Codex tab's Plan mode question", () => {
+  it("is a question from a Codex tab's hook, and no other harness, source or kind", () => {
+    const question = { source: 'hook', harness: 'codex_tab', kind: 'question' };
+    expect(isCodexTabQuestion(question)).toBe(true);
+    for (const changes of [{ source: 'mcp' }, { harness: 'claude_code' }, { kind: 'permission' }, { source: null }, { harness: undefined }]) {
+      expect(isCodexTabQuestion({ ...question, ...changes })).toBe(false);
+    }
   });
 });
 

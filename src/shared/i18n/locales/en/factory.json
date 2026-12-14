@@ -378,6 +378,10 @@
       "toolOn": "Use {tool} on {values}?"
     },
     "stillAsksInTerminal": "Claude Code still asks in its Terminal.",
+    "codexOutsideSandbox": "Codex may run it outside its sandbox.",
+    "codexTabQuestion": "Codex asks a question in its Terminal",
+    "earlierAskFirst": "Answer {agent}’s earlier ask first.",
+    "earlierAskFirstUnknown": "Answer the agent’s earlier ask first.",
     "reconnecting": "Reconnecting to Cowork…",
     "expiry": {
       "model_told": "When time runs out, the agent is told that no answer came.",

@@ -404,8 +404,24 @@ export const COWORK_MCP_SERVER = 'cowork';
 /* Mirrored in cowork-server's cowork/factory/contract.py (SESSION_FOLDER_ENV),
    which cowork/factory/mcp_bridge.py repeats. The variable every hosted
    Claude Code tab gets, naming its session folder, so the shared local-scope
-   `cowork` entry's cowork-mcp, which has no argument, finds the session. */
+   `cowork` entry's cowork-mcp, which has no argument, finds the session. A
+   Codex tab's launch and resume set it in the `cowork_hooks` entry's own
+   environment table, so `cowork-mcp hooks` finds the session too. */
 export const COWORK_SESSION_FOLDER_ENV = 'COWORK_SESSION_FOLDER';
+
+/* Mirrored in cowork-server's cowork/factory/mcp_bridge.py
+   (HOOKS_PERMISSION_TOOL["name"]). The one tool of `cowork-mcp hooks`,
+   which a Codex tab's PermissionRequest hook calls on the `cowork_hooks`
+   entry. The bridge answers any other name as an unknown tool, so the hook
+   fails and no card opens. */
+export const CODEX_PERMISSION_TOOL = 'permission_request';
+
+/* Mirrored in cowork-server's cowork/factory/codex_hook_inputs.py
+   (BeforeTool.tool_name). The tool through which Codex asks the user a
+   question in Plan mode. A Codex tab's PreToolUse hook fires for it alone,
+   and the sidecar opens its question ask with this name as the summary
+   (_open_question in cowork/factory/codex_hook_adapter.py). */
+export const CODEX_QUESTION_TOOL = 'request_user_input';
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. Cowork's MCP tools
    that write outside Cowork, to GitHub or Linear: a hosted session asks

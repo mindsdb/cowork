@@ -117435,6 +117435,74 @@
       "text": "e77508f8ad35"
     }
   },
+  "factory:asks.codexOutsideSandbox": {
+    "de": {
+      "from": "3ec177fa7bd2",
+      "text": "87b6de0e1dc1"
+    },
+    "es": {
+      "from": "3ec177fa7bd2",
+      "text": "f7ebb0f9256a"
+    },
+    "fr": {
+      "from": "3ec177fa7bd2",
+      "text": "7c440e7947c2"
+    },
+    "it": {
+      "from": "3ec177fa7bd2",
+      "text": "6c3d86eeea16"
+    },
+    "ja": {
+      "from": "3ec177fa7bd2",
+      "text": "cb48069fea9b"
+    },
+    "ko": {
+      "from": "3ec177fa7bd2",
+      "text": "68699244c46c"
+    },
+    "pt-BR": {
+      "from": "3ec177fa7bd2",
+      "text": "079d524aa688"
+    },
+    "zh-CN": {
+      "from": "3ec177fa7bd2",
+      "text": "0c02a06368bd"
+    }
+  },
+  "factory:asks.codexTabQuestion": {
+    "de": {
+      "from": "da4a1fdc4854",
+      "text": "71a4f15421d9"
+    },
+    "es": {
+      "from": "da4a1fdc4854",
+      "text": "6007e2602ee0"
+    },
+    "fr": {
+      "from": "da4a1fdc4854",
+      "text": "7fc40852583e"
+    },
+    "it": {
+      "from": "da4a1fdc4854",
+      "text": "824e8288a2f7"
+    },
+    "ja": {
+      "from": "da4a1fdc4854",
+      "text": "f2335b1b1656"
+    },
+    "ko": {
+      "from": "da4a1fdc4854",
+      "text": "cf360173a98d"
+    },
+    "pt-BR": {
+      "from": "da4a1fdc4854",
+      "text": "26977a594686"
+    },
+    "zh-CN": {
+      "from": "da4a1fdc4854",
+      "text": "71a69e342d19"
+    }
+  },
   "factory:asks.confirmRule": {
     "de": {
       "from": "d1e59c333919",
@@ -117739,6 +117807,74 @@
     "zh-CN": {
       "from": "7828ed7e9f63",
       "text": "3bed35dfa594"
+    }
+  },
+  "factory:asks.earlierAskFirst": {
+    "de": {
+      "from": "7618287b0e5e",
+      "text": "1853129c12e5"
+    },
+    "es": {
+      "from": "7618287b0e5e",
+      "text": "cec961c9f3e9"
+    },
+    "fr": {
+      "from": "7618287b0e5e",
+      "text": "edf2adcdd902"
+    },
+    "it": {
+      "from": "7618287b0e5e",
+      "text": "48f875ebae4f"
+    },
+    "ja": {
+      "from": "7618287b0e5e",
+      "text": "b87e188942b5"
+    },
+    "ko": {
+      "from": "7618287b0e5e",
+      "text": "bf27c256abc9"
+    },
+    "pt-BR": {
+      "from": "7618287b0e5e",
+      "text": "7714ca3ec062"
+    },
+    "zh-CN": {
+      "from": "7618287b0e5e",
+      "text": "b788301e9bce"
+    }
+  },
+  "factory:asks.earlierAskFirstUnknown": {
+    "de": {
+      "from": "99eed2130439",
+      "text": "98a476a7b3a1"
+    },
+    "es": {
+      "from": "99eed2130439",
+      "text": "2098011557b5"
+    },
+    "fr": {
+      "from": "99eed2130439",
+      "text": "8799a9342b81"
+    },
+    "it": {
+      "from": "99eed2130439",
+      "text": "d7d489508f25"
+    },
+    "ja": {
+      "from": "99eed2130439",
+      "text": "86c7a06665bc"
+    },
+    "ko": {
+      "from": "99eed2130439",
+      "text": "68bdba0ec63e"
+    },
+    "pt-BR": {
+      "from": "99eed2130439",
+      "text": "014af155d20f"
+    },
+    "zh-CN": {
+      "from": "99eed2130439",
+      "text": "077440067aaf"
     }
   },
   "factory:asks.engineAskedToRun": {

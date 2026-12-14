@@ -1270,6 +1270,49 @@ describe("a hosted Claude Code agent's page", () => {
   });
 });
 
+describe("a Codex tab agent's page", () => {
+  const CODEX = { ...AGENT, harness: 'codex_tab' as const };
+  const curl = { type: 'command' as const, command: 'curl -sI https://api.github.com', remember: null, paths: [], hosts: [] };
+  /* A Codex tab's permission as the sidecar opens it from Codex's
+     PermissionRequest hook: held for the Inbox for 30 seconds, while Codex's
+     Terminal shows only a status line, and then left to that Terminal. */
+  const held = (askId: string, fields: Parameters<typeof ask>[1] = {}) => {
+    const opened = Date.now();
+    return ask(askId, {
+      session_id: AGENT.sessionId, agent_name: 'build-12', work_item_id: AGENT.workItemId, harness: 'codex_tab', source: 'hook', storeEpoch: 1,
+      summary: 'Bash', grant: curl, answerable_in: ['inbox'], expiry_effect: 'tab_dialog',
+      opened_at: new Date(opened).toISOString(), expires_at: new Date(opened + 30_000).toISOString(), ...fields,
+    });
+  };
+
+  beforeEach(() => { launch.agents.mockResolvedValue([CODEX]); });
+
+  it('shows its held permission above its Terminal to answer there, and a tab-only one with Open Terminal off the Terminal', async () => {
+    const tabOnly = held('tab-only', { opened_seq: 4, answerable_in: ['tab'], grant: { ...curl, command: 'curl -sI https://example.com' } });
+    const other = held('other', { session_id: OTHER.sessionId, grant: { ...curl, command: 'rm -rf build' } });
+    const answer = vi.fn().mockResolvedValue(undefined);
+    render(<FactoryAgentTab {...props} inbox={{ ...codexTab, asks: [held('held', { opened_seq: 3 }), tabOnly, other], answer }}
+      receipt={CODEX} section="terminal" />);
+    const heldRow = await screen.findByRole('group', { name: /api\.github\.com/ });
+    expect(heldRow.closest('.factory-agent-tab__cards')).not.toBeNull();
+    expect(heldRow.compareDocumentPosition(screen.getByTestId('terminal')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText('rm -rf build')).toBeNull();
+    /* Codex's Terminal takes no answer while the Inbox holds the ask. */
+    expect(screen.queryByText('Or answer in the Terminal below. The first answer counts.')).toBeNull();
+    await userEvent.click(within(heldRow).getByRole('button', { name: /Allow once/ }));
+    expect(answer).toHaveBeenCalledOnce();
+    expect(answer.mock.calls[0].slice(0, 2)).toEqual(['held', { decision: 'allow_once', rule: null }]);
+    const tabRow = screen.getByRole('group', { name: /example\.com/ });
+    expect(within(tabRow).queryByRole('button', { name: /Allow once/ })).toBeNull();
+    /* The Terminal shows right below, so the row offers no Open Terminal. */
+    expect(within(tabRow).queryByRole('button', { name: 'Open Terminal' })).toBeNull();
+    /* On the Chat, the row's Open Terminal shows the Terminal. */
+    await userEvent.click(screen.getByRole('tab', { name: 'Chat' }));
+    await userEvent.click(within(screen.getByRole('group', { name: /example\.com/ })).getByRole('button', { name: 'Open Terminal' }));
+    expect(screen.getByRole('tab', { name: 'Terminal' })).toHaveAttribute('aria-selected', 'true');
+  });
+});
+
 describe("the Terminal's lines", () => {
   const CODEX: HostedAgentInfo = { ...AGENT, harness: 'codex_tab', cliVersion: '0.173.0', model: null, effort: 'high', ultracode: false,
     permissionMode: null, launchSeq: 3 };

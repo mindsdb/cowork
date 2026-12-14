@@ -16,7 +16,7 @@ import {
 import { NO_RULE_ITEMS, addRuleItems, ruleItemTotal, type RuleItemCounts } from '../asks/ruleItemCounts';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
 import {
-  SESSION_STATES, STANDARD_KINDS, START_HARNESSES, type AgentLatestPage, type AnsweredPick, type SessionState,
+  HOSTED_HARNESSES, isOneOf, SESSION_STATES, STANDARD_KINDS, START_HARNESSES, type AgentLatestPage, type AnsweredPick, type SessionState,
 } from '../../../../shared/factory-contract';
 import type { StartAgainRow } from '../../../../shared/factory-launch';
 import { workItemAgents } from '../../../../shared/factory-worktree';
@@ -750,17 +750,20 @@ export interface TerminalPromptScope {
 }
 
 /**
- * A Claude Code prompt a work item's agents wait on in their terminals: each
- * permission ask, each question or plan the agent's hook opened, which the
- * window may answer too, and each other question or plan review the window
- * can't answer. The work item's page shows them all, and an agent's page
- * shows its own, so both pages pick them with this one rule.
+ * A prompt a work item's hosted agents, in Claude Code and Codex tabs, wait on
+ * in their terminals: each permission ask, each question or plan a Claude Code
+ * agent's hook opened, which the window may answer too, and each other
+ * question or plan review the window can't answer, such as a Codex tab's Plan
+ * mode question. A Codex tab's permission ask counts while the Inbox holds it
+ * too, when Codex's Terminal shows only a status line and the Inbox takes the
+ * answer. The work item's page shows them all, and a hosted agent's own page
+ * shows its own (agentPageAsks), so both pages pick them with this one rule.
  */
 export function terminalPrompts(asks: readonly FactoryAsk[], scope: TerminalPromptScope): FactoryAsk[] {
   return asks.filter(ask => {
     if (ask.project_id !== scope.projectId || ask.storeEpoch !== scope.epoch) return false;
     const agent = ask.session_id ? scope.agent(ask.session_id) : undefined;
-    if (askWorkItemId(ask, agent) !== scope.workItemId || (ask.harness ?? agent?.harness) !== 'claude_code') return false;
+    if (askWorkItemId(ask, agent) !== scope.workItemId || !isOneOf(HOSTED_HARNESSES, ask.harness ?? agent?.harness)) return false;
     if (ask.kind === 'permission' || isHookQuestion(ask) || isHookPlan(ask)) return true;
     const terminalPrompt = (ask.kind === 'question' && !isAgentQuestion(ask)) || ask.kind === 'plan_review';
     return terminalPrompt && !ask.answerable_in.includes('inbox');
@@ -775,8 +778,12 @@ export interface AgentPageScope {
   sessionId: string;
   /* The agent's row, when the snapshot holds it. */
   agent: InboxAgent | undefined;
+  /* A page that shows a hosted agent's Terminal, a Claude Code or Codex
+     tab's, whose strip shows the agent's terminal prompts above every
+     section. */
+  showsPrompts: boolean;
   /* A hosted Claude Code agent's page, whose strip also shows the agent's
-     terminal prompts and open questions above every section. */
+     open questions above every section. */
   hostedClaude: boolean;
 }
 
@@ -795,8 +802,8 @@ export interface AgentPageAsks {
  * on a Terminal without its card.
  */
 export function agentPageAsks(asks: readonly FactoryAsk[], scope: AgentPageScope): AgentPageAsks {
-  const { projectId, workItemId, epoch, sessionId, agent, hostedClaude } = scope;
-  const prompts = hostedClaude && agent ? terminalPrompts(asks, {
+  const { projectId, workItemId, epoch, sessionId, agent, showsPrompts, hostedClaude } = scope;
+  const prompts = showsPrompts && agent ? terminalPrompts(asks, {
     projectId, workItemId, epoch, agent: id => (id === sessionId ? agent : undefined),
   }).filter(ask => ask.session_id === sessionId) : [];
   const own = asks.filter(ask => ((ask.handoff && ask.state === 'open') || isPageQuestion(ask)

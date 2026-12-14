@@ -86,19 +86,23 @@ export function AskRow({ tone, icon, kind, text, title, note, children, onDetail
 
 /* A row's button, with its chord's hint, such as ⌘↵, or Ctrl↵ where the
    chord is Ctrl+Enter. */
-function RowButton({ action, primary = false }: { action: ActionSpec; primary?: boolean }) {
+function RowButton({ action, primary = false, describedBy }: { action: ActionSpec; primary?: boolean; describedBy?: string }) {
   return <Button size="sm" variant={primary ? 'primary' : action.tone === 'danger' ? 'danger' : 'default'} disabled={action.disabled}
-    aria-busy={action.busy || undefined} aria-keyshortcuts={action.shortcut} onClick={action.onClick}>
+    aria-busy={action.busy || undefined} aria-keyshortcuts={action.shortcut} aria-describedby={describedBy} onClick={action.onClick}>
     {action.label}{action.shortcut && <kbd aria-hidden="true" className="ml-1 text-xs opacity-75">{shortcutHint(action.shortcut)}</kbd>}
   </Button>;
 }
 
 /** A row's main buttons from its card's action row: the secondary, such as
- * Deny, then the primary, such as Allow once. */
-export function AskRowActions({ actions, primary, secondary }: { actions: ActionBarProps; primary: boolean; secondary: boolean }) {
+ * Deny, then the primary, such as Allow once. `describedBy` names the row's
+ * own note that both describe, since the actions' `describedBy` names a line
+ * in Details. */
+export function AskRowActions({ actions, primary, secondary, describedBy }: {
+  actions: ActionBarProps; primary: boolean; secondary: boolean; describedBy?: string;
+}) {
   return <>
-    {secondary && actions.secondary && <RowButton action={actions.secondary} />}
-    {primary && actions.primary && <RowButton action={actions.primary} primary={actions.primary.tone !== 'danger'} />}
+    {secondary && actions.secondary && <RowButton action={actions.secondary} describedBy={describedBy} />}
+    {primary && actions.primary && <RowButton action={actions.primary} primary={actions.primary.tone !== 'danger'} describedBy={describedBy} />}
   </>;
 }
 

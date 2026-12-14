@@ -31,6 +31,8 @@ import { type LearnedRemoval, parseRepositoryMemory } from '../renderer/cowork/l
 import {
   ASK_ID_MAX_CHARS,
   CODEX_HOME_MAX_CHARS,
+  CODEX_PERMISSION_TOOL,
+  CODEX_QUESTION_TOOL,
   COWORK_MCP_SERVER,
   COWORK_SESSION_FOLDER_ENV,
   COWORK_WRITE_TOOLS,
@@ -274,6 +276,7 @@ import type { PageSummary } from '../renderer/cowork/factory/library/pages';
 import { ADAPT_FORMS, ADAPT_THIN_HEADER, ADAPTATION_STATES } from '../renderer/cowork/lib/skillAdaptContract';
 import type { SkillAdaptation, SkillAdaptRequest, SkillUpdate } from '../renderer/cowork/lib/skillsStore';
 import { compareFactoryApiMarkers } from '../renderer/cowork/factory/factoryVersion';
+import { MIN_RECORDED_CODEX_VERSION } from './factory-cli';
 
 /* cowork-server's cowork/factory/contract.py holds the same values under
    the same names, the marker's body as its RestoreMarker model, and the
@@ -1893,18 +1896,19 @@ describe('the factory launch contract with the sidecar', () => {
     }
   }, 30000);
 
-  it.skipIf(!sidecar)('matches the paired sidecar’s sideload route, answer, tools values, row cause and session folder variable', () => {
+  it.skipIf(!sidecar)('matches the paired sidecar’s sideload route, answer, tools values, row cause, session folder variable, hooks bridge tool and Codex question tool', () => {
     const answer = { sideload_locked: true, project_folder: false } satisfies SideloadAnswer;
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
       'from typing import get_args',
-      'from cowork.factory import contract, mcp_bridge, session_state',
+      'from cowork.factory import codex_hook_inputs, contract, mcp_bridge, session_state',
       'answer = contract.SideloadAnswer.model_validate(json.load(sys.stdin))',
       'print(json.dumps([contract.SIDELOAD_PATH, list(contract.SideloadAnswer.model_fields), answer.model_dump(mode="json"),',
       '                  get_args(contract.CoworkTools), get_args(contract.HostedTabSpawned.model_fields["cowork_tools"].annotation),',
-      '                  get_args(session_state.ToolsCause), contract.SESSION_FOLDER_ENV, mcp_bridge.SESSION_FOLDER_ENV]))',
+      '                  get_args(session_state.ToolsCause), contract.SESSION_FOLDER_ENV, mcp_bridge.SESSION_FOLDER_ENV,',
+      '                  mcp_bridge.HOOKS_PERMISSION_TOOL["name"], get_args(codex_hook_inputs.BeforeTool.model_fields["tool_name"].annotation)]))',
     ].join('\n')], { encoding: 'utf8', input: JSON.stringify(answer), timeout: 25_000 });
-    const [path, fields, parsed, tools, spawnedTools, causes, folderEnv, bridgeEnv] = JSON.parse(output);
+    const [path, fields, parsed, tools, spawnedTools, causes, folderEnv, bridgeEnv, hooksTool, questionTools] = JSON.parse(output);
     expect(path).toBe(SIDELOAD_PATH);
     expect(fields.sort()).toEqual(Object.keys(answer).sort());
     expect(parsed).toEqual(answer);
@@ -1912,6 +1916,10 @@ describe('the factory launch contract with the sidecar', () => {
     expect(spawnedTools).toEqual([...COWORK_TOOLS]);
     expect(causes).toEqual([...TOOLS_CAUSES]);
     expect([folderEnv, bridgeEnv]).toEqual([COWORK_SESSION_FOLDER_ENV, COWORK_SESSION_FOLDER_ENV]);
+    expect(hooksTool).toBe(CODEX_PERMISSION_TOOL);
+    /* The tool a Codex tab's PreToolUse hook matches, whose name the sidecar
+       gives a Plan mode question as its summary. */
+    expect(questionTools).toEqual([CODEX_QUESTION_TOOL]);
   }, 30_000);
 
   it.skipIf(!sidecar)('matches the paired sidecar’s event sources', () => {
@@ -2158,6 +2166,13 @@ describe('the factory launch contract with the sidecar', () => {
       'from cowork.factory.contract import CLAUDE_CODE_INBOX_ANSWERS_VERSION; print(CLAUDE_CODE_INBOX_ANSWERS_VERSION)'],
     { encoding: 'utf8', timeout: 25_000 });
     expect(output.trim()).toBe(CLAUDE_CODE_INBOX_ANSWERS_VERSION);
+  }, 30_000);
+
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)('warns below the Codex release from which the paired sidecar answers a Codex tab’s asks in the Inbox', () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c',
+      'from cowork.factory.contract import CODEX_TAB_INBOX_ANSWERS_VERSION; print(CODEX_TAB_INBOX_ANSWERS_VERSION)'],
+    { encoding: 'utf8', timeout: 25_000 });
+    expect(output.trim()).toBe(MIN_RECORDED_CODEX_VERSION);
   }, 30_000);
 
   it('pins the session id as a lowercase UUID4', () => {

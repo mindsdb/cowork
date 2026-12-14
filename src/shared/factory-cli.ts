@@ -45,7 +45,11 @@ export const MIN_RECORDED_CLAUDE_CODE_VERSION = '2.1.310';
 /* The oldest Claude Code that takes Ultracode at any effort. An older one
    takes it only through the xhigh effort flag. */
 export const FLEXIBLE_ULTRACODE_CLAUDE_CODE_VERSION = '2.1.284';
-/* The oldest Codex CLI whose telemetry and hooks let Cowork record a tab in full. */
+/* Mirrored in cowork-server's cowork/factory/contract.py
+   (CODEX_TAB_INBOX_ANSWERS_VERSION). The oldest Codex CLI whose telemetry
+   and hooks let Cowork record a tab in full, and whose permission asks an
+   Inbox answer can decide. The sidecar keeps an older release's asks in the
+   terminal, and the launch warns below it (codex_below_minimum). */
 export const MIN_RECORDED_CODEX_VERSION = '0.173.0';
 
 /* A dotted version's numeric parts, and whether a prerelease suffix such as
