@@ -181,5 +181,36 @@
   },
   "total": {
     "today": "今天 {cost}，{time}"
+  },
+  "resumeNote": {
+    "stopped": "{agent} 于 {time} 停止",
+    "coordinatorStopped": "协调者于 {time} 停止",
+    "interrupted": "{agent} 于 {time} 中断",
+    "ended": "{agent} 于 {time} 结束",
+    "writtenBy": "撰写者：{writer}",
+    "outside": "已在 Cowork 外编辑",
+    "byYou": "由你编辑",
+    "version": "版本 {version}",
+    "changed": "停止后有改动",
+    "noNote": "无笔记",
+    "edit": "编辑",
+    "editLabel": "编辑 {agent} 的笔记",
+    "close": "关闭笔记",
+    "save": "保存笔记",
+    "cancel": "取消",
+    "where": "当前进度",
+    "next": "下一步",
+    "open": "待解决事项",
+    "note": "笔记",
+    "startLine": "启动指令",
+    "staged": "恢复时将保存修改。",
+    "resumePair": "与协调者一起恢复",
+    "start": "启动",
+    "startAgent": "启动新智能体",
+    "stale": "笔记或智能体状态已更改。请查看最新版本后再继续。",
+    "unavailable": "无法恢复此智能体。",
+    "wrongWriter": "写下此页面的智能体已无法接收这些笔记。",
+    "replacement": "会话记录已丢失。请在此工作项的同一步骤启动新智能体。",
+    "loading": "正在读取恢复笔记…"
   }
 }

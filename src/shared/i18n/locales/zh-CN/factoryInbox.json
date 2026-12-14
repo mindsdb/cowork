@@ -146,7 +146,9 @@
     "extraFolder": "无法恢复运行：{folder} 缺失或无法使用。请将它放回原处或从列表中移除，然后选择重试。",
     "retry": "重试",
     "projectSettings": "项目设置",
-    "notBack": "{count, plural, other {# 个智能体无法恢复运行}}"
+    "notBack": "{count, plural, other {# 个智能体无法恢复运行}}",
+    "interrupted": "这个步骤尚未完成。要继续吗？",
+    "continue": "继续"
   },
   "page": {
     "details": "详细信息",

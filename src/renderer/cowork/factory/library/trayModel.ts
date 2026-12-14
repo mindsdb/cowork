@@ -14,6 +14,7 @@ import {
 } from '../../../../shared/factory-contract';
 import { writesCode, type WorktreeAuthority, type WorktreeCall } from '../../../../shared/factory-worktree';
 import { agentTitle } from '../agents/agentsLabels';
+import { coordinatorOf } from '../agents/agentsModel';
 import type { FactoryAsk } from '../asks/types';
 import type { Translate } from '../inbox/inboxLabels';
 import type { InboxAgent, InboxSnapshot, WatchCause } from '../inbox/inboxModel';
@@ -154,7 +155,7 @@ export type TrayRowAnswer = 'idle' | 'working' | 'needs_you' | 'stopped' | 'no_i
    the menu names it without a state. `paused` is a writer whose input
    factory-m0 holds for its branch's folder (folderPaused), so desktop main
    would hold the send with `writer_paused`. */
-export type TrayWriterState = TrayRowAnswer | 'paused' | 'restarted' | 'unwatched' | 'unknown';
+export type TrayWriterState = TrayRowAnswer | 'resume' | 'resumeWithCoordinator' | 'paused' | 'restarted' | 'unwatched' | 'unknown';
 
 /* Who Send reaches: no writer, a writer on a harness the tray doesn't send to
    yet, or the writer with what its state does to a send. `name` is the name
@@ -181,8 +182,8 @@ export type TrayRecipient =
 /* The sidecar's STATE_ANSWERS in cowork/factory/tray.py, by Agents state. The
    sidecar also holds a `working` writer whose ask is still open, which the
    snapshot's row doesn't show, so writerState reads the open ask beside it.
-   A `stopped` writer, whose turn the user's Stop ended, takes text as an idle
-   one does; `interrupted` and `failed` hold a send until the writer resumes. */
+   A stopped row requires an explicit resume. Interrupted and failed rows
+   keep their normal send queue behavior. */
 export const STATE_ANSWERS: Readonly<Record<SessionState, TrayRowAnswer>> = {
   starting: 'no_input_state',
   waiting_on_trust: 'needs_you',
@@ -193,7 +194,7 @@ export const STATE_ANSWERS: Readonly<Record<SessionState, TrayRowAnswer>> = {
   limit_reached: 'no_input_state',
   idle: 'idle',
   stopping: 'no_input_state',
-  stopped: 'idle',
+  stopped: 'stopped',
   interrupted: 'stopped',
   failed: 'stopped',
   done: 'tab_gone',
@@ -264,6 +265,12 @@ function belowFullState(session: InboxAgent, openAsk: boolean): TrayWriterState 
    writer_answer holds its send with needs_you. */
 export function writerState(session: InboxAgent | null, openAsk = false): TrayWriterState {
   if (!session) return 'unknown';
+  if (session.state === 'stopped') {
+    if (openAsk) return 'needs_you';
+    if (session.watch_level !== 'full' && session.watch_cause !== 'sidecar_restarted') {
+      return session.watch_cause ? 'unwatched' : 'no_input_state';
+    }
+  }
   if (session.watch_level !== 'full') return belowFullState(session, openAsk);
   const row = rowAnswer(session) ?? 'no_input_state';
   return row === 'working' && openAsk ? 'needs_you' : row;
@@ -271,7 +278,7 @@ export function writerState(session: InboxAgent | null, openAsk = false): TrayWr
 
 /* The rows of a writer whose process runs, which factory-m0 can pause:
    every row but an interrupted, failed or ended one, at any watch level. A
-   Stopped writer's row reads idle, since its process waits at its prompt. */
+   Stopped writer may still own the process waiting at its prompt. */
 const RUNNING_ROWS: ReadonlySet<TrayRowAnswer> = new Set<TrayRowAnswer>(['idle', 'working', 'needs_you', 'no_input_state']);
 
 /* The writer whose branch's folder the tray reads the authority of: a
@@ -281,8 +288,9 @@ const RUNNING_ROWS: ReadonlySet<TrayRowAnswer> = new Set<TrayRowAnswer>(['idle',
    which reads no_input_state for any writer below full watch. Null for any
    other writer, whose input factory-m0 never holds for a folder. */
 export function folderWriter(recipient: TrayRecipient, snapshot: InboxSnapshot | null): string | null {
-  if (recipient.kind !== 'writer' || recipient.row === null || !RUNNING_ROWS.has(recipient.row)) return null;
+  if (recipient.kind !== 'writer' || recipient.row === null) return null;
   const session = writerSession(snapshot, recipient.sessionId);
+  if (session?.state !== 'stopped' && !RUNNING_ROWS.has(recipient.row)) return null;
   return session && writesCode(session.flow_agent) ? recipient.sessionId : null;
 }
 
@@ -327,8 +335,13 @@ export function trayRecipient(page: PageWriter, listed: TrayWriter | null | unde
   const itemTitle = session?.work_item_id
     ? snapshot?.work_items.find(item => item.id === session.work_item_id)?.title ?? null : null;
   const openAsk = writerOpenAsk(snapshot, sessionId);
+  let state = writerState(session, openAsk);
+  if (session?.state === 'stopped' && state === 'stopped') {
+    const coordinator = snapshot && session.flow_agent !== 'coordinator' ? coordinatorOf(snapshot.sessions, session.project_id) : null;
+    state = coordinator && (coordinator.state === 'stopped' || coordinator.state === 'done') ? 'resumeWithCoordinator' : 'resume';
+  }
   return {
-    kind: 'writer', sessionId, name, state: writerState(session, openAsk), row: rowAnswer(session),
+    kind: 'writer', sessionId, name, state, row: rowAnswer(session),
     item: page.workItemTitle || itemTitle || null, watchCause: writerWatchCause(session), openAsk,
   };
 }

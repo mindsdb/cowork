@@ -181,5 +181,36 @@
   },
   "total": {
     "today": "Aujourd’hui {cost} et {time}"
+  },
+  "resumeNote": {
+    "stopped": "{agent} s’est arrêté à {time}",
+    "coordinatorStopped": "Le coordinateur s’est arrêté à {time}",
+    "interrupted": "{agent} a été interrompu à {time}",
+    "ended": "{agent} s’est terminé à {time}",
+    "writtenBy": "Rédigée par {writer}",
+    "outside": "Modifiée en dehors de Cowork",
+    "byYou": "Modifiée par vous",
+    "version": "Version {version}",
+    "changed": "Modifiée depuis l’arrêt",
+    "noNote": "Aucune note",
+    "edit": "Modifier",
+    "editLabel": "Modifier la note de {agent}",
+    "close": "Fermer les notes",
+    "save": "Enregistrer la note",
+    "cancel": "Annuler",
+    "where": "État actuel",
+    "next": "Prochaines étapes",
+    "open": "Points en suspens",
+    "note": "Note",
+    "startLine": "Instruction de démarrage",
+    "staged": "Les modifications seront enregistrées à la reprise.",
+    "resumePair": "Reprendre avec le coordinateur",
+    "start": "Démarrer",
+    "startAgent": "Démarrer un nouvel agent",
+    "stale": "La note ou l’agent a changé. Vérifiez la dernière version avant de continuer.",
+    "unavailable": "Impossible de reprendre cet agent.",
+    "wrongWriter": "L’agent qui a écrit cette page ne peut plus recevoir ces notes.",
+    "replacement": "La transcription est introuvable. Démarrez un nouvel agent à cette étape de l’élément de travail.",
+    "loading": "Lecture de la note de reprise…"
   }
 }

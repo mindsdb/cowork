@@ -904,7 +904,11 @@
       "unknown": "The agent on {item} that wrote this page.",
       "unknownNoItem": "The agent that wrote this page.",
       "none": "no writer: you wrote this page",
-      "laterHarness": "Tray sends to this harness arrive in a later build"
+      "laterHarness": "Tray sends to this harness arrive in a later build",
+      "resume": "The agent on {item} that wrote this page is stopped. Send resumes it, then delivers your notes.",
+      "resumeNoItem": "The agent that wrote this page is stopped. Send resumes it, then delivers your notes.",
+      "resumeWithCoordinator": "The agent on {item} that wrote this page is stopped. Send resumes the coordinator first, then the writer, and delivers your notes.",
+      "resumeWithCoordinatorNoItem": "The agent that wrote this page is stopped. Send resumes the coordinator first, then the writer, and delivers your notes."
     },
     "reasons": {
       "needs_you": "Not sent: {agent} needs you. Answer its ask, then send your notes again.",

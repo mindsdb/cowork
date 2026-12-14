@@ -12,8 +12,9 @@ import { Tabs as BaseTabs } from '@base-ui/react/tabs';
 import { PanelRight } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { FactoryAgentTab } from '../agent/FactoryAgentTab';
+import { coordinatorOf } from '../agents/agentsModel';
 import { harnessModel } from '../agents/agentsLabels';
-import type { AgentHarness, InboxAgent } from '../inbox/inboxModel';
+import type { AgentHarness } from '../inbox/inboxModel';
 import { hoursAndMinutes } from '../inbox/inboxLabels';
 import { useNow } from '../inbox/useNow';
 import { EffortChip, PillsRow, StateDot, ViewPill } from '../parts';
@@ -41,12 +42,7 @@ export interface CoordinatorPageProps extends Omit<CoordinatorPanelProps, 'proje
   onOutcome: AgentTabProps['onOutcome'];
 }
 
-/* The project's coordinator: the one that runs, or the newest one. */
-export function coordinatorOf(sessions: readonly InboxAgent[], projectId: string): InboxAgent | undefined {
-  return [...sessions].filter(row => row.flow_agent === 'coordinator' && row.project_id === projectId)
-    .sort((a, b) => Number(a.group === 'ended') - Number(b.group === 'ended')
-      || Date.parse(b.launched_at ?? b.state_since ?? '') - Date.parse(a.launched_at ?? a.state_since ?? ''))[0];
-}
+export { coordinatorOf } from '../agents/agentsModel';
 
 export function CoordinatorPage({ route, projectId, projectName, inbox, active, focused, onOpenHarness, onBack, onOutcome,
   ...chat }: CoordinatorPageProps) {

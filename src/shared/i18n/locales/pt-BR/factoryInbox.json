@@ -146,7 +146,9 @@
     "extraFolder": "Não conseguiu voltar: {folder} está ausente ou não pode ser usada. Coloque-a de volta ou tire-a da lista e depois escolha Tentar de novo.",
     "retry": "Tentar de novo",
     "projectSettings": "Configurações do projeto",
-    "notBack": "{count, plural, one {Um agente não conseguiu voltar} other {# agentes não conseguiram voltar}}"
+    "notBack": "{count, plural, one {Um agente não conseguiu voltar} other {# agentes não conseguiram voltar}}",
+    "interrupted": "O agente estava no meio de uma etapa. Continuar?",
+    "continue": "Continuar"
   },
   "page": {
     "details": "Detalhes",

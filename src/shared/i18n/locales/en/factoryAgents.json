@@ -181,5 +181,36 @@
   },
   "total": {
     "today": "Today {cost} and {time}"
+  },
+  "resumeNote": {
+    "stopped": "{agent} stopped at {time}",
+    "coordinatorStopped": "The coordinator stopped at {time}",
+    "interrupted": "{agent} was interrupted at {time}",
+    "ended": "{agent} ended at {time}",
+    "writtenBy": "Written by {writer}",
+    "outside": "Edited outside Cowork",
+    "byYou": "Edited by you",
+    "version": "Version {version}",
+    "changed": "Changed since the stop",
+    "noNote": "No note",
+    "edit": "Edit",
+    "editLabel": "Edit {agent} note",
+    "close": "Close notes",
+    "save": "Save note",
+    "cancel": "Cancel",
+    "where": "Where it is",
+    "next": "Next",
+    "open": "Open",
+    "note": "Note",
+    "startLine": "Start line",
+    "staged": "Edits will be saved on resume.",
+    "resumePair": "Resume with the coordinator",
+    "start": "Start",
+    "startAgent": "Start new agent",
+    "stale": "The note or agent changed. Review the latest version before continuing.",
+    "unavailable": "Couldn’t resume this agent.",
+    "wrongWriter": "This page’s writer can no longer receive these notes.",
+    "replacement": "The transcript is gone. Start a new agent on this work item and step.",
+    "loading": "Reading the resume note…"
   }
 }

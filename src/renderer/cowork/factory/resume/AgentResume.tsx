@@ -1,0 +1,141 @@
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import type { ResumeEdit, ResumePreview } from '../../../../shared/factory-resume';
+import { factoryLaunch } from '../../../platform/host';
+import { openFactoryAgentTerminal } from '../agent/agentPage';
+import { ResumeNotePopover, type Notice } from './ResumeNotePopover';
+
+interface Options { origin: 'agents' | 'restore' | 'send'; anchor?: HTMLElement | null }
+interface Request extends Options {
+  sessionId: string;
+  finish: (ok: boolean) => void;
+  detach: () => void;
+}
+interface View {
+  request: Request;
+  preview: ResumePreview | null;
+  busy: boolean;
+  notice?: Notice;
+}
+type Begin = (sessionId: string, options: Options, signal: AbortSignal) => Promise<boolean>;
+interface Controller { begin: Begin; pending: boolean; popover: ReactNode }
+
+function useResumeController(scope?: string | null): Controller {
+  const active = useRef<Request | null>(null);
+  const sending = useRef(false);
+  const [view, setView] = useState<View | null>(null);
+
+  function close(request: Request, ok: boolean) {
+    if (active.current !== request) return;
+    active.current = null;
+    sending.current = false;
+    setView(null);
+    request.detach();
+    request.finish(ok);
+  }
+
+  function failure(request: Request, notice: Notice) {
+    if (active.current !== request) return;
+    setView({ request, preview: null, busy: false, notice });
+    request.finish(false);
+  }
+
+  function allowed(request: Request, preview: ResumePreview): boolean {
+    if (request.origin === 'restore' && (preview.agent.state !== 'interrupted' || preview.agent.replacement)) return false;
+    return request.origin !== 'send' || (preview.agent.state === 'stopped' && !preview.agent.replacement);
+  }
+
+  async function confirm(request: Request, preview: ResumePreview, edits: ResumeEdit[]) {
+    if (active.current !== request || sending.current) return;
+    sending.current = true;
+    setView({ request, preview, busy: true });
+    try {
+      const answer = await factoryLaunch.continueStoppedAgent?.(request.sessionId, preview.revision, edits);
+      if (active.current !== request) return;
+      if (answer?.ok) {
+        close(request, true);
+      } else if (answer?.reason === 'open_terminal') {
+        close(request, false);
+        openFactoryAgentTerminal(answer.session_id ?? request.sessionId);
+      } else if (answer?.reason === 'stale') {
+        const fresh = await factoryLaunch.previewStoppedAgent?.(request.sessionId);
+        if (active.current !== request) return;
+        if (fresh && allowed(request, fresh)) setView({ request, preview: fresh, busy: false, notice: 'stale' });
+        else failure(request, 'stale');
+      } else {
+        failure(request, 'unavailable');
+      }
+    } catch {
+      failure(request, 'unavailable');
+    } finally {
+      if (active.current === request) sending.current = false;
+    }
+  }
+
+  async function read(request: Request) {
+    try {
+      const preview = await factoryLaunch.previewStoppedAgent?.(request.sessionId);
+      if (active.current !== request) return;
+      if (!preview) return failure(request, 'unavailable');
+      if (!allowed(request, preview)) return failure(request, request.origin === 'send' && preview.agent.replacement ? 'wrongWriter' : 'stale');
+      // A fresh process starts with the reviewed note as its start line.
+      // Ordinary Send/Continue already covers the resume in its original conversation.
+      const freshStart = preview.agent.replacement || preview.coordinator?.state === 'done' || preview.coordinator?.replacement;
+      const requiresReview = freshStart || (request.origin === 'agents'
+        ? preview.agent.state !== 'interrupted' || !!preview.agent.note || !!preview.coordinator
+        : request.origin === 'restore' && !!preview.coordinator);
+      if (requiresReview) setView({ request, preview, busy: false });
+      else await confirm(request, preview, []);
+    } catch {
+      failure(request, 'unavailable');
+    }
+  }
+
+  const begin: Begin = (sessionId, options, signal) => {
+    if (signal.aborted || active.current) return Promise.resolve(false);
+    return new Promise(resolve => {
+      const request: Request = { ...options, sessionId, anchor: options.anchor ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null),
+        finish: resolve, detach: () => signal.removeEventListener('abort', cancel) };
+      const cancel = () => close(request, false);
+      active.current = request;
+      signal.addEventListener('abort', cancel, { once: true });
+      setView({ request, preview: null, busy: false });
+      void read(request);
+    });
+  };
+  useEffect(() => () => {
+    active.current?.detach();
+    active.current?.finish(false);
+    active.current = null;
+    sending.current = false;
+  }, [scope]);
+  useEffect(() => { setView(null); }, [scope]);
+  const popover = view && <ResumeNotePopover key={view.request.sessionId + '/' + (view.preview?.revision ?? '')}
+    anchor={view.request.anchor ?? null} preview={view.preview} notice={view.notice} busy={view.busy}
+    onClose={() => close(view.request, false)} onConfirm={edits => { if (view.preview) void confirm(view.request, view.preview, edits); }} />;
+  return { begin, pending: !!view, popover };
+}
+
+const ResumeContext = createContext<Controller | null>(null);
+
+/** One review across workspace panes, crash recovery and Library. */
+export function AgentResumeProvider({ children, scope }: { children: ReactNode; scope?: string | null }) {
+  const controller = useResumeController(scope);
+  return <ResumeContext.Provider value={controller}>{children}{controller.popover}</ResumeContext.Provider>;
+}
+
+/** Standalone agent surfaces have the same behavior as the complete workspace.
+ * Unmounting the origin discards its outstanding review and delivery callback. */
+export function useAgentResume() {
+  const shared = useContext(ResumeContext);
+  const local = useResumeController();
+  const controller = shared ?? local;
+  const begin = useRef(controller.begin);
+  begin.current = controller.begin;
+  const lifetime = useRef<AbortController | null>(null);
+  useEffect(() => () => { lifetime.current?.abort(); }, []);
+  const requestResume = useCallback((sessionId: string, options: Options) => {
+    if (!lifetime.current || lifetime.current.signal.aborted) lifetime.current = new AbortController();
+    return begin.current(sessionId, options, lifetime.current.signal);
+  }, []);
+  return { requestResume, pending: controller.pending, popover: shared ? null : local.popover };
+}

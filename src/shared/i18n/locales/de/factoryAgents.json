@@ -181,5 +181,36 @@
   },
   "total": {
     "today": "Heute {cost} und {time}"
+  },
+  "resumeNote": {
+    "stopped": "{agent} wurde um {time} gestoppt",
+    "coordinatorStopped": "Der Koordinator wurde um {time} gestoppt",
+    "interrupted": "{agent} wurde um {time} unterbrochen",
+    "ended": "{agent} wurde um {time} beendet",
+    "writtenBy": "Geschrieben von {writer}",
+    "outside": "Außerhalb von Cowork bearbeitet",
+    "byYou": "Von Ihnen bearbeitet",
+    "version": "Version {version}",
+    "changed": "Seit dem Stopp geändert",
+    "noNote": "Keine Notiz",
+    "edit": "Bearbeiten",
+    "editLabel": "Notiz von {agent} bearbeiten",
+    "close": "Notizen schließen",
+    "save": "Notiz speichern",
+    "cancel": "Abbrechen",
+    "where": "Aktueller Stand",
+    "next": "Nächste Schritte",
+    "open": "Offene Punkte",
+    "note": "Notiz",
+    "startLine": "Startanweisung",
+    "staged": "Ihre Änderungen werden beim Fortsetzen gespeichert.",
+    "resumePair": "Mit dem Koordinator fortsetzen",
+    "start": "Starten",
+    "startAgent": "Neuen Agenten starten",
+    "stale": "Die Notiz oder der Agent hat sich geändert. Prüfen Sie die aktuelle Version, bevor Sie fortfahren.",
+    "unavailable": "Dieser Agent konnte nicht fortgesetzt werden.",
+    "wrongWriter": "Der Agent, der diese Seite geschrieben hat, kann diese Notizen nicht mehr empfangen.",
+    "replacement": "Das Protokoll fehlt. Starten Sie für diesen Schritt dieses Arbeitselements einen neuen Agenten.",
+    "loading": "Notiz zum Fortsetzen wird gelesen…"
   }
 }

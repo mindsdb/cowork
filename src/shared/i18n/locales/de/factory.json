@@ -904,7 +904,11 @@
       "unknown": "Der Agent zu {item}, der diese Seite geschrieben hat.",
       "unknownNoItem": "Der Agent, der diese Seite geschrieben hat.",
       "none": "kein Verfasser: Sie haben diese Seite geschrieben",
-      "laterHarness": "Ablage-Sendungen an diese Umgebung kommen in einer späteren Version"
+      "laterHarness": "Ablage-Sendungen an diese Umgebung kommen in einer späteren Version",
+      "resume": "Der Agent zu {item}, der diese Seite geschrieben hat, wurde gestoppt. Mit „Senden“ setzen Sie den Agenten fort und senden ihm anschließend Ihre Notizen.",
+      "resumeNoItem": "Der Agent, der diese Seite geschrieben hat, wurde gestoppt. Mit „Senden“ setzen Sie den Agenten fort und senden ihm anschließend Ihre Notizen.",
+      "resumeWithCoordinator": "Der Agent zu {item}, der diese Seite geschrieben hat, wurde gestoppt. Mit „Senden“ setzen Sie zuerst den Koordinator und dann den Verfasser fort. Anschließend erhält der Verfasser Ihre Notizen.",
+      "resumeWithCoordinatorNoItem": "Der Agent, der diese Seite geschrieben hat, wurde gestoppt. Mit „Senden“ setzen Sie zuerst den Koordinator und dann den Verfasser fort. Anschließend erhält der Verfasser Ihre Notizen."
     },
     "reasons": {
       "needs_you": "Nicht gesendet: {agent} braucht Sie. Beantworten Sie seine Anfrage und senden Sie die Notizen dann neu.",
