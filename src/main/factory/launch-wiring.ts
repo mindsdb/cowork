@@ -55,7 +55,7 @@ import { factoryInferenceIdentityReady } from '../minds-credential';
 import { hostedClaudeConfigDir, importHostedClaudeTranscript, managedSettingsDir, prepareMindsHubConfig } from '../coding-resume';
 import { accountDataRoot } from '../cowork-home';
 import { authHeader } from '../server-auth';
-import { isAlive, processIdentity, signalGroup } from '../server-os';
+import { isAlive, processIdentity, signalGroup, writerGroupStopped } from '../server-os';
 import {
   activeAccountDataRoot, canEditFactoryStore, factoryEditScope, getServerOrigin, isServerRunning, runningFactoryStore, runningServerPort,
   type FactoryEditScope,
@@ -829,6 +829,8 @@ export function createAppFactoryLauncher(
     /* The group only, unlike signalGroup: a freeze that reached claude but
        not what it started would let a tool keep writing in the folder after
        the transfer, so a failed group signal fails the takeover. */
+    writerGroupStopped: pid => writerGroupStopped(pid, process.platform,
+      app.isPackaged ? path.join(process.resourcesPath, 'factory', 'writer-session') : undefined),
     signalWriter: (pid, signal) => {
       try { process.kill(-pid, signal); return true; } catch { return false; }
     },
@@ -1009,14 +1011,25 @@ export function registerFactoryLaunchHandlers(
   ipcMain.handle(IPC.FACTORY_TERMINAL_VISIBILITY, (event, sessionId: unknown, visible: unknown) => {
     if (trusted(event) && typeof sessionId === 'string' && typeof visible === 'boolean') return launcher.setVisible(sessionId, visible);
   });
-  ipcMain.handle(IPC.FACTORY_STOP_NOW, (event, sessionId: unknown, force: unknown = false, interruptPending: unknown = false) => {
+  ipcMain.handle(IPC.FACTORY_STOP_NOW, (event, sessionId: unknown, force: unknown = false, interruptPending: unknown = false, launchSeq?: unknown, closeWorkItemId?: unknown, closeOperationId?: unknown) => {
     if (!trusted(event) || !validStopSessionId(sessionId) || typeof force !== 'boolean' || typeof interruptPending !== 'boolean') return false;
-    return stops?.stopNow(sessionId, force, interruptPending) ?? false;
+    if (launchSeq !== undefined && !positive(launchSeq)) return false;
+    if (closeOperationId !== undefined && (!validStopSessionId(closeOperationId) || closeWorkItemId === undefined)) return false;
+    if (closeWorkItemId !== undefined) {
+      if (!validStopSessionId(closeWorkItemId) || !positive(launchSeq)) return false;
+      return stops?.stopNow(sessionId, force, interruptPending, launchSeq, closeWorkItemId, closeOperationId) ?? false;
+    }
+    return stops?.stopNow(sessionId, force, interruptPending, ...(launchSeq === undefined ? [] : [launchSeq])) ?? false;
   });
   ipcMain.handle(IPC.FACTORY_STOP_ALL_NOW, (event) => trusted(event) && (stops?.stopAllNow() ?? false));
-  ipcMain.handle(IPC.FACTORY_STOP, (event, sessionId: unknown) => {
-    if (!trusted(event) || !validStopSessionId(sessionId)) return false;
-    return stops?.stop(sessionId) ?? false;
+  ipcMain.handle(IPC.FACTORY_STOP, (event, sessionId: unknown, launchSeq?: unknown, closeWorkItemId?: unknown, closeOperationId?: unknown) => {
+    if (!trusted(event) || !validStopSessionId(sessionId) || (launchSeq !== undefined && !positive(launchSeq))) return false;
+    if (closeOperationId !== undefined && (!validStopSessionId(closeOperationId) || closeWorkItemId === undefined)) return false;
+    if (closeWorkItemId !== undefined) {
+      if (!validStopSessionId(closeWorkItemId) || !positive(launchSeq)) return false;
+      return stops?.stop(sessionId, launchSeq, closeWorkItemId, closeOperationId) ?? false;
+    }
+    return stops?.stop(sessionId, ...(launchSeq === undefined ? [] : [launchSeq])) ?? false;
   });
   ipcMain.handle(IPC.FACTORY_STOP_ALL, (event) => trusted(event) && (stops?.stopAll() ?? false));
   ipcMain.handle(IPC.FACTORY_AGENTS, (event) => (trusted(event) ? launcher.agents() : []));

@@ -687,13 +687,89 @@ describe('the takeover of the interim Factory hooks', { timeout: 30_000 }, () =>
     expect(inboxRow()).not.toHaveAttribute('aria-current');
   });
 
-  it('routes F2, P and D to the active work item and shows a saved title across Factory', async () => {
+  it.each([
+    ['x', 'Drop', 'drop', 'dropped', 'Dropped', 'Dropped or combined'],
+    ['e', 'Close', 'done', 'done', 'Closed', 'Done'],
+  ])('shows the %s result and its restore when focus returns before each snapshot arrives', async (key, action, route, state, label, tab) => {
+    const { authFetch } = await import('../../api');
+    const normalRead = authFetch.getMockImplementation();
+    const user = userEvent.setup();
+    const before = fourGroups();
+    spies.inboxState = before;
+    const changed = { ...before.work_items[0], state, closed_reason: state, updated_at: minutesAgo(0), changed_seq: 41 };
+    const restored = { ...before.work_items[0], updated_at: minutesAgo(-1), changed_seq: 42 };
+    const after = item => ({ ...before, as_of_seq: item.changed_seq, work_items: [item, ...before.work_items.slice(1)] });
+    let committed = false;
+    let restoring = false;
+    let deliverChanged, deliverRestored;
+    const changedRead = new Promise(resolve => { deliverChanged = resolve; });
+    const restoredRead = new Promise(resolve => { deliverRestored = resolve; });
+    await authFetch.withImplementation(async (url, options) => {
+      const path = new URL(url, 'http://localhost').pathname;
+      if (options?.method === 'POST' && path.endsWith('/work-items/' + changed.id + '/' + route)) {
+        committed = JSON.parse(options.body).confirmation_token === 'checked';
+        return answer({
+          kind: 'transition', needs_confirm: !committed, closed: committed && route === 'done', dropped: committed && route === 'drop',
+          results: committed ? [changed] : [], open_asks: [],
+          running_agents: [{ work_item_id: changed.id, session_id: 'a1', name: 'Build', harness: 'claude_code', launch_seq: 1, stop_capability: 'graceful' }],
+          uncommitted_files: [], unpushed_branches: [], unavailable: [],
+          confirmation_token: committed ? null : 'checked', undo_token: committed ? 'operation-undo' : null,
+        });
+      }
+      if (options?.method === 'POST' && (path.endsWith('/work-items/' + changed.id + '/reopen') || path.endsWith('/work-items/bulk/undo'))) {
+        restoring = true;
+        return answer({ results: [restored] });
+      }
+      if (committed && path.endsWith('/factory/state')) return (restoring ? restoredRead : changedRead).then(answer);
+      return normalRead(url, options);
+    }, async () => {
+      render(<App />);
+      fireEvent.click(await factorySwitch());
+      fireEvent.click(inboxRow());
+      const list = await screen.findByTestId('factory-work-items');
+      const row = await within(list).findByRole('button', { name: 'A asks' });
+      act(() => row.focus());
+      fireEvent.keyDown(row, { key });
+      const dialog = within(await screen.findByRole('dialog', { name: action + ' A asks?' }));
+      await user.click(dialog.getByRole('radio', { name: /Keep it running/ }));
+      await user.click(dialog.getByRole('button', { name: action + ' anyway' }));
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: action + ' A asks?' })).toBeNull());
+
+      fireEvent.pointerEnter(list);
+      await act(async () => { deliverChanged(after(changed)); });
+      const retained = label + ', 1 agent still running';
+      expect(await within(within(list).getByRole('region', { name: 'In progress' })).findByText(retained)).toBeVisible();
+      expect(within(groups()).getByText(retained)).toBeVisible();
+      fireEvent.click(within(list).getByRole('tab', { name: tab + ' 0' }));
+      expect(within(list).queryByRole('button', { name: 'A asks' })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+      await waitFor(() => expect(restoring).toBe(true));
+      fireEvent.pointerEnter(list);
+      await act(async () => { deliverRestored(after(restored)); });
+      await waitFor(() => expect(within(list).getByRole('tab', { name: tab + ' 0' })).toBeVisible());
+      expect(within(groups()).queryByText(retained)).toBeNull();
+      expect(within(groups()).getByText('A asks')).toBeVisible();
+    });
+  });
+
+  it('routes editing and lifecycle shortcuts to the active work item across Factory', async () => {
     const user = userEvent.setup();
     const { authFetch } = await import('../../api');
     const normalRead = authFetch.getMockImplementation();
     const patches = [];
+    const lifecycleRequests = [];
+    const itemId = workItemUuid(2);
     spies.inboxState = fourGroups();
     await authFetch.withImplementation(async (url, options) => {
+      const path = new URL(url, 'http://localhost').pathname;
+      if (options?.method === 'POST' && ['/done', '/drop'].some(action => path.endsWith('/factory/work-items/' + itemId + action))) {
+        lifecycleRequests.push([path, JSON.parse(options.body)]);
+        return answer({
+          kind: 'transition', needs_confirm: true, closed: false, dropped: false, results: [], open_asks: [],
+          running_agents: [{ work_item_id: itemId, session_id: 'b1', name: 'Build', harness: 'claude_code', launch_seq: 1, stop_capability: 'graceful' }],
+          uncommitted_files: [], unpushed_branches: [], unavailable: [], confirmation_token: 'checked-b', undo_token: null,
+        });
+      }
       if (options?.method !== 'PATCH') return normalRead(url, options);
       const item = spies.inboxState.work_items.find(row => String(url).endsWith('/factory/work-items/' + row.id));
       if (!item) return new Response('{}', { status: 404 });
@@ -738,18 +814,31 @@ describe('the takeover of the interim Factory hooks', { timeout: 30_000 }, () =>
       expect(pane.getByTitle('Set priority (P)')).toBeVisible();
       expect(pane.getByTitle('Set due date (D)')).toBeVisible();
       expect(pane.getByTitle('Rename (F2)')).toBeVisible();
-      for (const key of ['e', 'x', 'z', 's']) {
-        expect(fireEvent.keyDown(within(renamed).getByRole('button'), { key })).toBe(true);
+      async function checkLifecycleKeys(target) {
+        for (const [key, action] of [['e', 'Close'], ['x', 'Drop']]) {
+          act(() => target.focus());
+          expect(fireEvent.keyDown(target, { key })).toBe(false);
+          const dialog = await screen.findByRole('dialog', { name: action + ' Updated import?' });
+          expect(within(dialog).getByText('Build is still running.')).toBeVisible();
+          await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+          await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        }
       }
+      const titleButton = within(renamed).getByRole('button');
+      await checkLifecycleKeys(titleButton);
+      for (const key of ['z', 's']) expect(fireEvent.keyDown(titleButton, { key })).toBe(true);
 
       fireEvent.click(inboxRow());
       const list = within(await screen.findByTestId('factory-work-items'));
       const row = await list.findByRole('button', { name: 'Updated import' });
       act(() => row.focus());
-      for (const key of ['F2', 'p', 'd', 'e', 'x', 'z', 's']) {
+      for (const key of ['F2', 'p', 'd', 'z', 's']) {
         expect(fireEvent.keyDown(row, { key })).toBe(true);
       }
       expect(row).toHaveFocus();
+      await checkLifecycleKeys(row);
+      expect(lifecycleRequests).toEqual(['done', 'drop', 'done', 'drop'].map(action =>
+        ['/api/v1/factory/work-items/' + itemId + '/' + action, { operation_id: expect.any(String) }]));
     });
   });
 

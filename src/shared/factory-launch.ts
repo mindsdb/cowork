@@ -451,12 +451,12 @@ export interface FactoryLaunchBridge {
   setVisible(sessionId: string, visible: boolean): Promise<void>;
   /* Running agents and retained finished terminals in the current store. */
   agents(): Promise<readonly HostedAgentInfo[]>;
-  /** Interrupt one agent, or every agent in the current store. */
-  stopNow(sessionId: string, force?: boolean, interruptPending?: boolean): Promise<boolean>;
+  /** Interrupt an agent. A launch sequence binds the request to the launch the user confirmed. */
+  stopNow(sessionId: string, force?: boolean, interruptPending?: boolean, launchSeq?: number, closeWorkItemId?: string, closeOperationId?: string): Promise<boolean>;
   stopAllNow(): Promise<boolean>;
   /* Stop one agent, or every agent in the current store: the running turn
      ends, then the agent writes its resume card. */
-  stop(sessionId: string): Promise<boolean>;
+  stop(sessionId: string, launchSeq?: number, closeWorkItemId?: string, closeOperationId?: string): Promise<boolean>;
   stopAll(): Promise<boolean>;
   /* The buffered output after `after`, or null for an unknown agent. */
   page(sessionId: string, after: number): Promise<TerminalPage | null>;
