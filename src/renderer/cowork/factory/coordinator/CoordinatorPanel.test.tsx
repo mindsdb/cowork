@@ -457,6 +457,22 @@ describe('with a running coordinator', () => {
     expect(openFactoryAgentPage).not.toHaveBeenCalled();
   });
 
+  it('shows its own Claude Code plan in full, named by its kind, with no way to open the agent from its card', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    asksState.asks = [{
+      ...ask('plan'), kind: 'plan_review', source: 'hook', harness: 'claude_code', handoff: null, session_id: 'coord-1',
+      work_item_id: null, agent_name: 'alpha coordinator', state: 'open', summary: 'ExitPlanMode', answerable_in: ['inbox', 'tab'],
+      plan: '## Merge the two drafts\n\n- Keep the newer title.',
+    }];
+    render(<CoordinatorPanel {...props} />);
+    expect(await screen.findByRole('heading', { name: 'Approve Coordinator’s plan?' })).toBeVisible();
+    expect(screen.getByRole('region', { name: 'Plan' })).toHaveTextContent('Keep the newer title.');
+    expect(screen.getByRole('button', { name: 'Keep planning' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Approve plan' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Open the agent' })).toBeNull();
+    expect(screen.queryByText(/alpha coordinator ·/)).toBeNull();
+  });
+
   it("shows its own request to end with a coordinator's lines, not a work item agent's", async () => {
     vi.mocked(readCoordinator).mockResolvedValue(running);
     vi.mocked(readCloseCheck).mockResolvedValue({

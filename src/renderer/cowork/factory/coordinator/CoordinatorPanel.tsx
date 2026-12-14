@@ -371,9 +371,11 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
       {session && <>
         {lines.length === 0 && ownAsks.length === 0 && <p className="m-0 text-sm text-ink-3">{t('coordinator.noMessages')}</p>}
         {/* Every ask here is this coordinator's own, so its request to end
-            names it by its kind, with a coordinator's lines. */}
-        {ownAsks.length > 0 && <FactoryAskCards asks={ownAsks} onAnswer={answer} onOpenTerminal={openFactoryAgentTerminal} onOpenPage={onOpenPage}
-          agentRow={() => ({ name: session.name, flow_agent: 'coordinator' })} />}
+            names it by its kind, with a coordinator's lines. The panel is the
+            Chat pill of the coordinator's own page, so its cards offer no
+            Open the agent. */}
+        {ownAsks.length > 0 && <FactoryAskCards asks={ownAsks} inAgentView onAnswer={answer} onOpenTerminal={openFactoryAgentTerminal}
+          onOpenPage={onOpenPage} agentRow={() => ({ name: session.name, flow_agent: 'coordinator' })} />}
       </>}
     </div>
     <footer className="flex flex-col gap-2 px-[22px] pb-4 pt-2">

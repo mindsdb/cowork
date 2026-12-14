@@ -7,8 +7,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { MAX_INPUT_SPANS, type WindowSpan } from './factory-input';
 import {
-  MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES, type AskAnswer, type AskOption, type AskQuestion, type RuleItem, type MemoryChange,
-  type MemoryChangeScope,
+  MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES, type AskAnswer, type AskOption, type AskQuestion, type PlanAnswer, type QuestionReply,
+  type RuleItem, type MemoryChange, type MemoryChangeScope,
 } from '../renderer/cowork/factory/asks/types';
 import english from './i18n/locales/en/factory.json';
 import { readSubmitVectors, SUBMIT_VECTORS_FILE } from '../../tests/helpers/claudeSubmitVectors';
@@ -19,9 +19,10 @@ vi.mock('../main/server-process', () => ({ getServerOrigin: () => null, activeSt
 import { prepareBody, type PrepareRequest } from '../main/factory/worktrees';
 import { sidecarTakesConfigDir } from '../main/factory/launch-client';
 import { START_AGAIN_INTENTS, type LaunchAnswer } from './factory-launch';
+import { claudeRecommendation } from './factory-permission';
 import { startLineForHarness } from './factory-start-line';
 import { SHORT_WORK_ITEM_ID_CHARS, shortWorkItemId, WORK_ITEM_ID_PATTERN } from './factory-worktree';
-import { parseAskAgentFolder, parseAskPermission, parseAskProposal, type FactoryAsk } from '../renderer/cowork/factory/asks/types';
+import { isHookPlan, parseAskAgentFolder, parseAskPermission, parseAskProposal, type FactoryAsk } from '../renderer/cowork/factory/asks/types';
 import { MAIL_BADGES, type AnswerHistoryPage } from '../renderer/cowork/factory/inbox/inboxModel';
 import { flowFor } from '../renderer/cowork/factory/flow';
 import { BRANCH_BLOCKED_ERRORS, BRANCH_CHECK_STATES, BRANCH_CREATE_STATES, makesBranch } from './factory-branch';
@@ -112,6 +113,7 @@ import {
   LIBRARY_MAX_FILE_BYTES,
   FACTORY_REDIRECTS_PATH,
   CLAUDE_CODE_INBOX_ANSWERS_VERSION,
+  PLAN_NOTE_MAX_CHARS,
   ANSWER_REFUSALS,
   ANSWER_SOURCE_HEADER,
   ANSWER_SOURCE_INBOX,
@@ -2011,6 +2013,99 @@ describe('the factory launch contract with the sidecar', () => {
     expect(JSON.parse(output)).toEqual([Object.keys(question).sort(), Object.keys(option).sort()]);
   }, 30_000);
 
+  /* Every body a Claude Code agent's own plan and question card sends, as
+     the sidecar's PlanAnswer and QuestionAnswer read them, and the notes the
+     plan's models refuse. The bound counts code points on both sides. */
+  it.skipIf(!sidecar)("takes the plan and question cards' bodies in the paired sidecar, and refuses the notes it refuses", () => {
+    const emoji = '\u{1F33F}';
+    const plans = [
+      { decision: 'plan_accepted' }, { decision: 'plan_accepted', note: 'Run the migration first.' },
+      { decision: 'send_back' }, { decision: 'send_back', note: 'Split the parser change out.' },
+      { decision: 'send_back', note: emoji.repeat(PLAN_NOTE_MAX_CHARS) },
+    ] satisfies PlanAnswer[];
+    const refused = [
+      { decision: 'send_back', note: emoji.repeat(PLAN_NOTE_MAX_CHARS + 1) }, { decision: 'plan_accepted', note: '   ' },
+      { decision: 'plan_accepted', note: 'a\u0000b' },
+    ] satisfies PlanAnswer[];
+    const replies: QuestionReply[] = [{ index: 0, values: ['streaming'], text: null }, { index: 1, values: [], text: 'typed answer' },
+      { index: 2, values: ['a', 'b'], text: null }];
+    const question = { answers: replies } satisfies AskAnswer;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from pydantic import ValidationError',
+      'from cowork.factory.ask_answers import PlanAnswer, QuestionAnswer',
+      'from cowork.factory.contract import PLAN_NOTE_MAX_CHARS',
+      'plans, refused, question = json.load(sys.stdin)',
+      'def refuses(body):',
+      '    try: PlanAnswer.model_validate(body)',
+      '    except ValidationError: return True',
+      '    return False',
+      'print(json.dumps([PLAN_NOTE_MAX_CHARS, [PlanAnswer.model_validate(body).model_dump(exclude_unset=True) for body in plans],',
+      '    [refuses(body) for body in refused], QuestionAnswer.model_validate(question).model_dump()]))',
+    ].join('\n')], { input: JSON.stringify([plans, refused, question]), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([PLAN_NOTE_MAX_CHARS, plans, refused.map(() => true), question]);
+  }, 30_000);
+
+  /* isHookPlan picks the asks whose plan shows whole and whose answer is a
+     PlanAnswer, so it tells a Claude Code agent's own plan from Cowork's
+     hand-off plan as the sidecar's opening (_plan_opening, which keeps the
+     plan whole) and its answer route (hook_plan, on the stored row) do.
+     Every stored row here names the hook as its source, so hook_plan's own
+     harness, hand-off and kind checks decide each case. */
+  it.skipIf(!sidecar)("tells a Claude Code agent's own plan as the paired sidecar's _plan_opening and hook_plan do", () => {
+    const handoff = { kind: 'plan', flow_agent: 'build', report_written: false } as const;
+    const cases = (['plan_review', 'question', 'permission'] as const).flatMap(kind =>
+      (['claude_code', 'codex_tab', 'codex_engine', 'anton', null] as const).flatMap(harness =>
+        [null, handoff].map(planHandoff => ({ kind, harness, handoff: planHandoff }))));
+    const desktop = cases.map(fields => isHookPlan(ask('plan', fields)));
+    expect(desktop.filter(Boolean)).toHaveLength(1);
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory.ask_answers import hook_plan, _plan_opening',
+      'from cowork.factory.ask_records import Ask',
+      'from cowork.factory.models import AskRow',
+      'print(json.dumps([[_plan_opening(ask=Ask(ask_id="plan", summary="Plan", answerable_in=["inbox"], **fields)),',
+      '    hook_plan(row=AskRow(ask_id="plan", source="hook", **fields))]',
+      '    for fields in json.load(sys.stdin)]))',
+    ].join('\n')], { input: JSON.stringify(cases), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual(desktop.map(own => [own, own]));
+  }, 30_000);
+
+  /* The mode the Permissions line names after the go on a plan
+     (claudeRecommendation's afterPlanGo at the recommended start, and the
+     rule its comment states for every other start) is the mode the sidecar's
+     go_mode sets, for each flow agent and each mode it can start in. */
+  it.skipIf(!sidecar)("moves each flow agent after the go on its plan to the mode the paired sidecar's go_mode sets", () => {
+    const starts = [...PERMISSION_MODE_FLAGS, 'later_mode', null];
+    const cells = FLOW_AGENTS.flatMap(flowAgent => starts.map(start => ({ flowAgent, start })));
+    const desktop = cells.map(({ flowAgent, start }) => {
+      const recommended = claudeRecommendation(flowAgent);
+      if (start === recommended.start) return recommended.afterPlanGo ?? recommended.start;
+      return start === 'acceptEdits' && !isOneOf(NO_CODE_FLOW_AGENTS, flowAgent) ? 'acceptEdits' : 'default';
+    });
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from datetime import UTC, datetime',
+      'from sqlalchemy import create_engine',
+      'from sqlmodel import Session',
+      'from cowork.factory.claude_permission_asks import go_mode',
+      'from cowork.factory.models import FACTORY_METADATA, FactoryHostedTab',
+      'engine = create_engine("sqlite://")',
+      'FACTORY_METADATA.create_all(engine)',
+      'modes = []',
+      'with Session(engine) as db:',
+      '    for index, cell in enumerate(json.load(sys.stdin)):',
+      '        tab = f"tab-{index}"',
+      '        db.add(FactoryHostedTab(tab_id=tab, user_id="owner", project_id="project", harness="claude_code",',
+      '            name=cell["flowAgent"], flow_agent=cell["flowAgent"], cwd="/project", extra_dirs=[], launch_mode="own_login",',
+      '            ultracode=False, state="running", tab_open=True, opened_at=datetime.now(UTC), start_permission_mode=cell["start"]))',
+      '        db.flush()',
+      '        modes.append(go_mode(db=db, session_id=tab, flow_agent=cell["flowAgent"]))',
+      'print(json.dumps(modes))',
+    ].join('\n')], { input: JSON.stringify(cells), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual(desktop);
+  }, 30_000);
+
   it('pins the --permission-mode values a go can pick', () => {
     expect(PERMISSION_MODE_FLAGS).toEqual(['default', 'acceptEdits', 'plan', 'auto', 'dontAsk', 'bypassPermissions']);
     expect(FLOW_AGENTS).toEqual(['start_work', 'build', 'review', 'debug', 'answer', 'pr_review', 'coordinator']);
@@ -2027,6 +2122,7 @@ describe('the factory launch contract with the sidecar', () => {
     expect([PLUGIN_SKILL_FILES_MAX, PLUGIN_SKILL_FILE_PATH_MAX]).toEqual([256, 512]);
     expect([GO_CHECK_BUDGET_SECONDS, GO_CHECK_TIMEOUT_SECONDS]).toEqual([10, 15]);
     expect(CLAUDE_CODE_INBOX_ANSWERS_VERSION).toBe('2.1.337');
+    expect(PLAN_NOTE_MAX_CHARS).toBe(4_000);
   });
 
   it('pins the session files the sidecar reads, and the tools that ask', () => {

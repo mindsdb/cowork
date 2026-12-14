@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { FactoryNotificationEvent, FactoryNotificationSnapshot, NotificationAsk } from '../../shared/factory-notifications';
+import type {
+  FactoryNotificationEvent, FactoryNotificationSnapshot, NotificationAsk, NotificationWorkItem,
+} from '../../shared/factory-notifications';
 import { FactoryAskNotifier, type FactoryBanner, type FactoryBannerCallbacks } from './ask-notifier';
 import { notificationLanguage } from './notification-language';
 
@@ -217,6 +219,85 @@ describe('Factory ask notifications in desktop main', () => {
     d.notifier.onSnapshot(state(4, [secret]));
     d.notifier.onEvent(opened(secret));
     expect(d.banners[0].body).toBe('Build needs you');
+  });
+
+  /* A Claude Code agent's own plan and question name their tool in the
+     summary, so the banner reads them as their card's heading does. */
+  describe('a Claude Code agent’s own plan and question', () => {
+    const hook = { source: 'hook', harness: 'claude_code', agent_name: 'build-12' } as const;
+    const parser = { text: 'Which parser?', options: [{ label: 'streaming' }, { label: 'batch' }], multi_select: false, is_other: true };
+    const parts = { text: 'Which parts?', options: [{ label: 'parser' }, { label: 'fixture' }], multi_select: true, is_other: true };
+
+    function banner(row: NotificationAsk, data: Record<string, unknown>, flowAgent?: string, item: Partial<NotificationWorkItem> = {}) {
+      const d = desktop();
+      const sessions = flowAgent ? [{ session_id: 's', name: 'build-12', work_item_id: 'w1', flow_agent: flowAgent }] : [];
+      const snapshot = state(row.opened_seq!, [row]);
+      d.notifier.onSnapshot({ ...snapshot, sessions, work_items: [{ ...snapshot.work_items[0], ...item }, ...snapshot.work_items.slice(1)] });
+      d.notifier.onEvent(opened(row, data));
+      expect(d.banners).toHaveLength(1);
+      return d.banners[0].body;
+    }
+
+    it.each<[string, string | undefined, Partial<NotificationWorkItem>, string]>([
+      ['Build’s plan', 'build', {}, 'Build’s plan is ready'],
+      ['Review’s plan at its Fix plan step', 'review', { flow_step: 'review', agent_step: 'fix_plan' }, 'Review’s fix plan is ready'],
+      ['Review’s plan at its part’s Fix plan step', 'review',
+        { flow_step: 'build', agent_step: 'implement', parts: [{ label: 'parser', state: 'running', session_id: 's', agent_step: 'fix_plan' }] },
+        'Review’s fix plan is ready'],
+      ['Review’s plan at another step', 'review', { flow_step: 'review', agent_step: 'verify' }, 'Review’s plan is ready'],
+      ['Review’s plan while the work item is at another agent', 'review', { flow_step: 'build', agent_step: 'fix_plan' },
+        'Review’s plan is ready'],
+      ['Review’s plan with no step known', 'review', {}, 'Review’s plan is ready'],
+      ['the coordinator’s plan', 'coordinator', {}, 'Coordinator’s plan is ready'],
+      ['the plan of an agent the snapshot doesn’t list', undefined, {}, 'A plan is ready'],
+    ])('reads %s by its ready line, never ExitPlanMode', (_, flowAgent, item, body) => {
+      const plan = ask(1, { kind: 'plan_review', summary: 'ExitPlanMode', ...hook });
+      expect(banner(plan, { plan: '# Plan\n\n1. Split the parser.' }, flowAgent, item)).toBe(body);
+    });
+
+    it.each([
+      ['the newest Review on the work item', 'review-new', 'Review’s fix plan is ready'],
+      ['an older Review on the same work item', 'review-old', 'Review’s plan is ready'],
+    ])('gives the work item’s Fix plan step to %s alone', (_, sessionId, body) => {
+      const d = desktop();
+      const plan = ask(1, { kind: 'plan_review', summary: 'ExitPlanMode', ...hook, session_id: sessionId });
+      const snapshot = state(1, [plan]);
+      /* The work item lists the older Review. The newer one names the work
+         item but isn't listed yet, so it comes last, though the snapshot's
+         sessions hold it first. */
+      d.notifier.onSnapshot({ ...snapshot,
+        sessions: [{ session_id: 'review-new', name: 'review-2', work_item_id: 'w1', flow_agent: 'review' },
+          { session_id: 'review-old', name: 'review-1', work_item_id: 'w1', flow_agent: 'review' }],
+        work_items: [{ ...snapshot.work_items[0], session_ids: ['review-old'], flow_step: 'review', agent_step: 'fix_plan' }] });
+      d.notifier.onEvent(opened(plan, { plan: '# Plan' }));
+      expect(d.banners.map(row => row.body)).toEqual([body]);
+    });
+
+    it('keeps the summary of Cowork’s own plan, which carries a hand-off', () => {
+      const plan = ask(1, { kind: 'plan_review', summary: 'Build’s plan', ...hook, source: 'window' });
+      expect(banner(plan, { handoff: { kind: 'plan', flow_agent: 'build', report_written: false } }, 'build'))
+        .toBe('build-12: Build’s plan');
+    });
+
+    it.each([
+      ['its one question’s text', [parser], 'build-12: Which parser?'],
+      ['a count of several questions', [parser, parts], 'build-12: 2 questions'],
+    ])('reads %s, never AskUserQuestion', (_, questions, body) => {
+      const question = ask(1, { kind: 'question', summary: 'AskUserQuestion', ...hook });
+      expect(banner(question, { questions }, 'build')).toBe(body);
+    });
+
+    it('keeps the summary of a form an MCP server asks for, which names the server', () => {
+      const form = ask(1, { kind: 'question', summary: 'github asks for a reviewer', ...hook });
+      expect(banner(form, { questions: [] }, 'build')).toBe('build-12: github asks for a reviewer');
+    });
+
+    it.each([
+      ['plan', { kind: 'plan_review', summary: 'ExitPlanMode' }, { plan: '# Plan' }],
+      ['question', { kind: 'question', summary: 'AskUserQuestion' }, { questions: [parser] }],
+    ] as const)('shows only who needs the user on a secret %s', (_, fields, data) => {
+      expect(banner(ask(1, { ...fields, ...hook, secret: true }), data, 'build')).toBe('build-12 needs you');
+    });
   });
 
   it('posts a Next agent ask only once and takes Next agent and findings questions to their work item', () => {

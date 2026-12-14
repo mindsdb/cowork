@@ -159,6 +159,10 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_claude_hook_mapping.py tests/factory/test_claude_transcript.py tests/factory/test_factory_hooks_transport.py \
 	  tests/factory/test_claude_hook_integration.py tests/factory/test_claude_hook_run_boundaries.py \
 	  tests/factory/test_claude_agent_view.py tests/factory/test_claude_agent_view_both_ways.py \
+	  tests/factory/test_claude_dialog_asks.py tests/factory/test_dialog_asks_both_ways.py \
+	  tests/factory/test_claude_2_1_337_recordings.py tests/factory/test_claude_hook_decisions.py \
+	  tests/factory/test_requires_user_interaction_fixture.py tests/factory/test_claude_dialog_takeover.py \
+	  tests/factory/test_launch_frame.py tests/factory/test_claude_permission_grants.py tests/factory/test_claude_permission_verdict.py \
 	  tests/factory/test_managed_hook_watch.py tests/factory/test_managed_settings_store.py tests/factory/test_otlp_receiver.py \
 	  tests/factory/test_project_connections.py tests/factory/test_connector_reads.py \
 	  tests/factory/test_factory_mcp.py tests/factory/test_factory_engine_mcp.py tests/factory/test_harness_memory_reads.py \

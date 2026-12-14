@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { agentStep } from '../../../../shared/factory-worktree';
 import type { PageSummary, PageVersion } from '../library/pages';
 import { agent, ask, minutesAgo, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxAgent, type InboxEntry, type SessionCost } from './inboxModel';
 import {
-  activityEntries, agentGroups, agentStep, costSummary, creatorAgent, firstAddedLine, inFilter, plainLine, stepRows, ticketSource, wholeCents,
+  activityEntries, agentGroups, costSummary, creatorAgent, firstAddedLine, inFilter, plainLine, stepRows, ticketSource, wholeCents,
   wholeShares, workItemFindings,
 } from './workItemView';
 

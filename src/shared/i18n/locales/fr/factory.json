@@ -291,7 +291,8 @@
       "details": "Détails",
       "startOff": "Démarrer est désactivé",
       "error": "Erreur",
-      "retry": "Réessayer"
+      "retry": "Réessayer",
+      "answer": "Répondre"
     },
     "details": {
       "handoff": "Passation",
@@ -417,6 +418,51 @@
       "moreTimeFailed": "Cowork n’a pas pu ajouter plus de temps.",
       "expiredQuestion": "Expirée à {time} · Anton a été informé de l’absence de réponse",
       "expiredApproval": "Expirée à {time} · Anton a continué sans la modification"
+    },
+    "questionCount": "{count, plural, one {# question} other {# questions}}",
+    "plan": {
+      "keepPlanning": "Continuer la planification",
+      "approveFix": "Approuver le plan de correction",
+      "fixQuestion": "Approuver le plan de correction de {agent} ?",
+      "questionNoAgent": "Approuver le plan ?",
+      "ready": "Le plan de {agent} est prêt",
+      "fixReady": "Le plan de correction de {agent} est prêt",
+      "readyNoAgent": "Un plan est prêt",
+      "effort": "Effort pour le build : {effort}",
+      "input": "Ajoutez votre remarque (facultatif)",
+      "keys": "Tab passe d’un bouton à l’autre · Échap le ferme sans répondre",
+      "openPlan": "Ouvrir le plan",
+      "waiting": "En attente depuis {time}",
+      "noteNotTyped": "{agent} a votre accord sur le plan, mais Cowork n’a pas saisi votre remarque dans son terminal.",
+      "yourInput": "Votre remarque",
+      "withInput": "Avec votre remarque",
+      "untyped": {
+        "refused": {
+          "command": "Cowork ne saisit pas une ligne qui commence par / ou !. Saisissez vous-même votre remarque dans le terminal de {agent}.",
+          "empty": "Cowork n’a trouvé aucun mot à saisir. Pour ajouter une remarque, saisissez-la dans le terminal de {agent}.",
+          "too_long": "Votre remarque est trop longue pour que Cowork la saisisse. Saisissez-la vous-même dans le terminal de {agent}.",
+          "no_agent": "{agent} ne tourne dans aucun onglet Cowork. Saisissez votre remarque dans son terminal dès qu’il tourne de nouveau.",
+          "dialog_open": "Une boîte de dialogue était ouverte dans le terminal de {agent}. Répondez-y, puis saisissez vous-même votre remarque.",
+          "not_queued": "Votre remarque a quitté la file de {agent} avant que Cowork la saisisse. Saisissez-la vous-même dans son terminal."
+        },
+        "failed": {
+          "not_main_frame": "Cowork ne saisit que depuis sa propre fenêtre. Saisissez vous-même votre remarque dans le terminal de {agent}.",
+          "unavailable": "Cowork n’a pas pu joindre le terminal de {agent}. Saisissez-y vous-même votre remarque.",
+          "not_delivered": "{agent} a été arrêté pendant que Cowork tapait, donc une partie de votre remarque est peut-être dans sa saisie. Dans son terminal, appuyez sur Ctrl+U jusqu’à ce que la saisie soit vide, puis saisissez vous-même votre remarque."
+        },
+        "returned": {
+          "removed_by_user": "Vous avez retiré votre remarque de la file de {agent}. Pour l’envoyer, saisissez-la vous-même dans son terminal.",
+          "restarted": "Cowork a redémarré avant de saisir votre remarque. Saisissez-la vous-même dans le terminal de {agent}.",
+          "switched_accounts": "Cowork a changé de compte avant de saisir votre remarque. Saisissez-la vous-même dans le terminal de {agent}.",
+          "agent_ended": "{agent} s’est arrêté avant que Cowork saisisse votre remarque. Si vous le reprenez, saisissez vous-même votre remarque dans son terminal.",
+          "not_delivered": "{agent} a été arrêté pendant que Cowork tapait, donc une partie de votre remarque est peut-être dans sa saisie. Dans son terminal, appuyez sur Ctrl+U jusqu’à ce que la saisie soit vide, puis saisissez vous-même votre remarque."
+        },
+        "answerRefused": {
+          "moved_on": "Le plan de {agent} a d’abord reçu une réponse dans son terminal, donc Cowork n’a pas saisi votre remarque. Saisissez-la vous-même dans ce terminal.",
+          "hold_lost": "Le plan de {agent} attend maintenant dans son terminal, donc Cowork n’a pas saisi votre remarque. Répondez au plan dans ce terminal, puis saisissez vous-même votre remarque."
+        },
+        "answerFailed": "Cowork n’a pas pu confirmer que {agent} a votre accord sur le plan, donc il n’a pas saisi votre remarque. Une fois que {agent} a votre accord, saisissez vous-même votre remarque dans son terminal."
+      }
     }
   },
   "reader": {
@@ -1454,6 +1500,7 @@
       "not_now": "Pas maintenant",
       "sign_off": "Validé",
       "send_back": "Renvoyé",
+      "plan_accepted": "Plan approuvé",
       "rerun": "Relancé",
       "approve_review_edits": "Modifications approuvées",
       "keep": "Conservé",
