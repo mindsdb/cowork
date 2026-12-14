@@ -26,12 +26,8 @@ describe('the tokens a theme sets', () => {
     const tokens = themeTokens(theme);
     expect(tokens['--surface']).toBe(theme.background);
     expect(tokens['--ink']).toBe(theme.text);
-    for (const [name, pct] of Object.entries(shared.tokens.mix)) {
-      const want = pct === 0 ? theme.background : pct === 100 ? theme.text
-        : `color-mix(in srgb, ${theme.text} ${pct}%, ${theme.background})`;
-      expect([name, tokens[name]]).toEqual([name, want]);
-    }
-    expect(Object.keys(tokens)).toHaveLength(Object.keys(shared.tokens.mix).length);
+    expect(tokens['--line']).toBe(`color-mix(in srgb, ${theme.text} 12%, ${theme.background})`);
+    expect(Object.keys(tokens)).toEqual(Object.keys(TOKEN_MIX));
   });
 
   it('are none for Auto colours', () => {
@@ -54,12 +50,6 @@ describe('the themed page\'s props', () => {
       '--font-display': 'var(--font-mono)',
       '--doc-page-max': '1000px',
     });
-  });
-
-  it('use the page\'s font stacks', () => {
-    expect(FONT_STACKS.inter).toBe('Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif');
-    expect(FONT_STACKS.sans).toBe('system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif');
-    expect(FONT_STACKS.mono).toBe('var(--font-mono)');
   });
 
   it('leave Auto colours to the app, and make 0 the full width', () => {

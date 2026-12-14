@@ -15,12 +15,11 @@ export function subscribeDocThemes(fn) {
   return () => listeners.delete(fn);
 }
 
-/** Publish `next`, unless a reset came since `from`; says whether it landed. */
+/** Publish `next`, unless a reset came since `from`. */
 export function publishDocThemes(next, from) {
-  if (from !== generation) return false;
+  if (from !== generation) return;
   state = next;
   listeners.forEach((fn) => fn());
-  return true;
 }
 
 /** Forget the themes of the account or organization being left; the next bar reads them again. */

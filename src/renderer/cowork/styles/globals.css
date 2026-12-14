@@ -4506,35 +4506,62 @@ body[data-theme] .markdown-steps :is(strong, b) {
    styling elsewhere. The palette pulls from the cyberpunk accent set:
    cyan for names/titles, mint for strings, purple for keywords,
    sand for numbers/built-ins, low-contrast ink-4 for comments.
-   A doc's code block (.doc-code) takes the same palette; cowork-server's page copies it (__fixtures__/docs-code-highlight/contract.json). */
+   A doc's code block (.doc-code) takes the same palette; cowork-server's page copies it (__fixtures__/docs-code-highlight/contract.json).
+   A themed doc's code follows the doc's scheme, not the app's: the
+   `body .doc-themed[data-scheme]` selectors here and in the light rules
+   below outrank the light app's rules in both directions. */
 :is(.anton-code-block, .doc-code) .hljs-keyword,
 :is(.anton-code-block, .doc-code) .hljs-selector-tag,
 :is(.anton-code-block, .doc-code) .hljs-literal,
-:is(.anton-code-block, .doc-code) .hljs-doctag { color: rgb(196, 144, 255); }
+:is(.anton-code-block, .doc-code) .hljs-doctag,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-keyword,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-selector-tag,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-literal,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-doctag { color: rgb(196, 144, 255); }
 :is(.anton-code-block, .doc-code) .hljs-string,
 :is(.anton-code-block, .doc-code) .hljs-regexp,
 :is(.anton-code-block, .doc-code) .hljs-attr,
 :is(.anton-code-block, .doc-code) .hljs-symbol,
 :is(.anton-code-block, .doc-code) .hljs-template-tag,
-:is(.anton-code-block, .doc-code) .hljs-template-variable { color: rgb(125, 226, 184); }
+:is(.anton-code-block, .doc-code) .hljs-template-variable,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-string,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-regexp,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-attr,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-symbol,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-template-tag,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-template-variable { color: rgb(125, 226, 184); }
 :is(.anton-code-block, .doc-code) .hljs-number,
 :is(.anton-code-block, .doc-code) .hljs-built_in,
-:is(.anton-code-block, .doc-code) .hljs-builtin-name { color: rgb(246, 199, 121); }
+:is(.anton-code-block, .doc-code) .hljs-builtin-name,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-number,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-built_in,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-builtin-name { color: rgb(246, 199, 121); }
 :is(.anton-code-block, .doc-code) .hljs-comment,
 :is(.anton-code-block, .doc-code) .hljs-quote { color: var(--ink-4); }
 :is(.anton-code-block, .doc-code) .hljs-title,
 :is(.anton-code-block, .doc-code) .hljs-title.class_,
 :is(.anton-code-block, .doc-code) .hljs-title.function_,
-:is(.anton-code-block, .doc-code) .hljs-section { color: var(--ink); }
+:is(.anton-code-block, .doc-code) .hljs-section,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-title,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-title.class_,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-title.function_,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-section { color: var(--ink); }
 :is(.anton-code-block, .doc-code) .hljs-name,
 :is(.anton-code-block, .doc-code) .hljs-tag,
 :is(.anton-code-block, .doc-code) .hljs-meta,
 :is(.anton-code-block, .doc-code) .hljs-variable,
-:is(.anton-code-block, .doc-code) .hljs-bullet { color: rgb(123, 178, 255); }
+:is(.anton-code-block, .doc-code) .hljs-bullet,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-name,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-tag,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-meta,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-variable,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-bullet { color: rgb(123, 178, 255); }
 :is(.anton-code-block, .doc-code) .hljs-property,
 :is(.anton-code-block, .doc-code) .hljs-params { color: var(--ink-2); }
-:is(.anton-code-block, .doc-code) .hljs-deletion { color: rgb(255, 122, 145); background: rgba(255, 122, 145, 0.12); }
-:is(.anton-code-block, .doc-code) .hljs-addition { color: rgb(125, 226, 184); background: rgba(125, 226, 184, 0.12); }
+:is(.anton-code-block, .doc-code) .hljs-deletion,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-deletion { color: rgb(255, 122, 145); background: rgba(255, 122, 145, 0.12); }
+:is(.anton-code-block, .doc-code) .hljs-addition,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-addition { color: rgb(125, 226, 184); background: rgba(125, 226, 184, 0.12); }
 .anton-code-block .hljs-emphasis { font-style: italic; }
 .anton-code-block .hljs-strong { font-weight: 600; }
 
@@ -4543,78 +4570,50 @@ body[data-theme] .markdown-steps :is(strong, b) {
 body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-keyword,
 body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-selector-tag,
 body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-literal,
-body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-doctag { color: rgb(124, 58, 175); }
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-doctag,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-keyword,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-selector-tag,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-literal,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-doctag { color: rgb(124, 58, 175); }
 body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-string,
 body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-regexp,
 body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-attr,
 body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-symbol,
 body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-template-tag,
-body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-template-variable { color: rgb(20, 121, 79); }
-body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-number,
-body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-built_in,
-body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-builtin-name { color: rgb(170, 100, 0); }
-body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-title,
-body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-title.class_,
-body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-title.function_,
-body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-section { color: rgb(17, 85, 98); }
-body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-name,
-body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-tag,
-body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-meta,
-body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-variable,
-body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-bullet { color: rgb(28, 76, 169); }
-body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-deletion { color: rgb(180, 35, 60); background: rgba(180, 35, 60, 0.12); }
-body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-addition { color: rgb(20, 121, 79); background: rgba(20, 121, 79, 0.12); }
-
-/* A themed doc's code follows the doc's scheme, not the app's: these outrank
-   the light app's rules above in both directions. */
-body .doc-themed[data-scheme="dark"] .doc-code .hljs-keyword,
-body .doc-themed[data-scheme="dark"] .doc-code .hljs-selector-tag,
-body .doc-themed[data-scheme="dark"] .doc-code .hljs-literal,
-body .doc-themed[data-scheme="dark"] .doc-code .hljs-doctag { color: rgb(196, 144, 255); }
-body .doc-themed[data-scheme="dark"] .doc-code .hljs-string,
-body .doc-themed[data-scheme="dark"] .doc-code .hljs-regexp,
-body .doc-themed[data-scheme="dark"] .doc-code .hljs-attr,
-body .doc-themed[data-scheme="dark"] .doc-code .hljs-symbol,
-body .doc-themed[data-scheme="dark"] .doc-code .hljs-template-tag,
-body .doc-themed[data-scheme="dark"] .doc-code .hljs-template-variable { color: rgb(125, 226, 184); }
-body .doc-themed[data-scheme="dark"] .doc-code .hljs-number,
-body .doc-themed[data-scheme="dark"] .doc-code .hljs-built_in,
-body .doc-themed[data-scheme="dark"] .doc-code .hljs-builtin-name { color: rgb(246, 199, 121); }
-body .doc-themed[data-scheme="dark"] .doc-code .hljs-title,
-body .doc-themed[data-scheme="dark"] .doc-code .hljs-title.class_,
-body .doc-themed[data-scheme="dark"] .doc-code .hljs-title.function_,
-body .doc-themed[data-scheme="dark"] .doc-code .hljs-section { color: var(--ink); }
-body .doc-themed[data-scheme="dark"] .doc-code .hljs-name,
-body .doc-themed[data-scheme="dark"] .doc-code .hljs-tag,
-body .doc-themed[data-scheme="dark"] .doc-code .hljs-meta,
-body .doc-themed[data-scheme="dark"] .doc-code .hljs-variable,
-body .doc-themed[data-scheme="dark"] .doc-code .hljs-bullet { color: rgb(123, 178, 255); }
-body .doc-themed[data-scheme="dark"] .doc-code .hljs-deletion { color: rgb(255, 122, 145); background: rgba(255, 122, 145, 0.12); }
-body .doc-themed[data-scheme="dark"] .doc-code .hljs-addition { color: rgb(125, 226, 184); background: rgba(125, 226, 184, 0.12); }
-
-body .doc-themed[data-scheme="light"] .doc-code .hljs-keyword,
-body .doc-themed[data-scheme="light"] .doc-code .hljs-selector-tag,
-body .doc-themed[data-scheme="light"] .doc-code .hljs-literal,
-body .doc-themed[data-scheme="light"] .doc-code .hljs-doctag { color: rgb(124, 58, 175); }
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-template-variable,
 body .doc-themed[data-scheme="light"] .doc-code .hljs-string,
 body .doc-themed[data-scheme="light"] .doc-code .hljs-regexp,
 body .doc-themed[data-scheme="light"] .doc-code .hljs-attr,
 body .doc-themed[data-scheme="light"] .doc-code .hljs-symbol,
 body .doc-themed[data-scheme="light"] .doc-code .hljs-template-tag,
 body .doc-themed[data-scheme="light"] .doc-code .hljs-template-variable { color: rgb(20, 121, 79); }
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-number,
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-built_in,
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-builtin-name,
 body .doc-themed[data-scheme="light"] .doc-code .hljs-number,
 body .doc-themed[data-scheme="light"] .doc-code .hljs-built_in,
 body .doc-themed[data-scheme="light"] .doc-code .hljs-builtin-name { color: rgb(170, 100, 0); }
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-title,
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-title.class_,
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-title.function_,
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-section,
 body .doc-themed[data-scheme="light"] .doc-code .hljs-title,
 body .doc-themed[data-scheme="light"] .doc-code .hljs-title.class_,
 body .doc-themed[data-scheme="light"] .doc-code .hljs-title.function_,
 body .doc-themed[data-scheme="light"] .doc-code .hljs-section { color: rgb(17, 85, 98); }
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-name,
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-tag,
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-meta,
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-variable,
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-bullet,
 body .doc-themed[data-scheme="light"] .doc-code .hljs-name,
 body .doc-themed[data-scheme="light"] .doc-code .hljs-tag,
 body .doc-themed[data-scheme="light"] .doc-code .hljs-meta,
 body .doc-themed[data-scheme="light"] .doc-code .hljs-variable,
 body .doc-themed[data-scheme="light"] .doc-code .hljs-bullet { color: rgb(28, 76, 169); }
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-deletion,
 body .doc-themed[data-scheme="light"] .doc-code .hljs-deletion { color: rgb(180, 35, 60); background: rgba(180, 35, 60, 0.12); }
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-addition,
 body .doc-themed[data-scheme="light"] .doc-code .hljs-addition { color: rgb(20, 121, 79); background: rgba(20, 121, 79, 0.12); }
 
 /* ─── iOS auto-zoom suppression (mobile only) ─────────────────────────

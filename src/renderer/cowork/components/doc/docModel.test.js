@@ -606,6 +606,13 @@ describe('set_theme', () => {
     expect(next.theme).toEqual(DARK);
   });
 
+  it('keeps the theme object through every other op', () => {
+    const doc = { ...plain(), theme: DARK };
+    const next = applyLocal(doc, [{ op: 'rename_tab', tab: 't_1', title: 'Notes' }]);
+    expect(next.tabs[0].title).toBe('Notes');
+    expect(next.theme).toBe(doc.theme);
+  });
+
   it('removes the key for null, and refuses an op without a theme key or with a bad theme', () => {
     const next = applyLocal({ ...plain(), theme: DARK }, [{ op: 'set_theme', theme: null }]);
     expect(Object.hasOwn(next, 'theme')).toBe(false);

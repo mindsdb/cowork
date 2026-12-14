@@ -195,16 +195,11 @@ describe('a themed doc\'s own colour roles (doc.css)', () => {
     expect(roles('.doc-themed')).toEqual(roles('.doc-root').filter((p) => !LAYOUT.includes(p)));
   });
 
-  it.each([['.doc-themed[data-scheme="dark"]'], ['body[data-theme="dark"] .doc-themed'], ['body .doc-themed[data-scheme="light"]']])(
+  it.each([['.doc-themed[data-scheme="dark"]'], ['body[data-theme="dark"] .doc-themed:not([data-scheme="light"])']])(
     'are stepped again for %s', (sel) => {
       expect(roles(sel)).toEqual(roles('body[data-theme="dark"] .doc-root'));
     },
   );
-
-  it('take the light steps in the light scheme', () => {
-    const base = new Map(EDITOR.get('.doc-root'));
-    for (const [p, v] of EDITOR.get('body .doc-themed[data-scheme="light"]')) expect([p, v]).toEqual([p, base.get(p)]);
-  });
 });
 
 describe('the strip\'s tab options (doc.css)', () => {

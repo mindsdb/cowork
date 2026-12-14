@@ -108,6 +108,17 @@ describe('the controls', () => {
     });
   });
 
+  it('read Auto\'s colours once per picker use, not per drag event', () => {
+    const { autoColours } = setup();
+    const background = screen.getByLabelText('Background');
+    fireEvent.focus(background);
+    for (const value of ['#111111', '#222222', '#333333']) fireEvent.input(background, { target: { value } });
+    expect(autoColours).toHaveBeenCalledTimes(1);
+    fireEvent.blur(background);
+    fireEvent.focus(background);
+    expect(autoColours).toHaveBeenCalledTimes(2);
+  });
+
   it('draw a colour while it is picked and send it only when the picker commits it', () => {
     const { onApply, onPreview } = setup({ theme: DARK });
     const text = screen.getByLabelText('Text color');
@@ -157,7 +168,8 @@ describe('Save and Delete', () => {
     await user.click(save);
     await waitFor(() => expect(onApply).toHaveBeenCalledWith({ ...custom, name: 'Night' }));
     expect(api.createDocTheme).toHaveBeenCalledWith({ ...custom, name: 'Night' });
-    expect(api.fetchDocThemes).toHaveBeenCalledTimes(2);
+    expect(await tiles().findByRole('button', { name: 'Night' })).toBeInTheDocument();
+    expect(api.fetchDocThemes).toHaveBeenCalledTimes(1);
   });
 
   it('refuse a reserved or taken name, and say why', async () => {
@@ -235,7 +247,6 @@ describe('Save and Delete', () => {
     const user = userEvent.setup();
     const custom = { ...OCEAN_THEME, name: 'Custom', font: 'mono' };
     const night = { ...custom, name: 'Night' };
-    api.fetchDocThemes.mockResolvedValueOnce([OCEAN]).mockResolvedValueOnce([OCEAN, { id: 'th_2', ...night }]);
     api.createDocTheme.mockResolvedValue({ id: 'th_2', ...night });
     const { onApply, rerender } = setup({ theme: custom });
     await tiles().findByRole('button', { name: 'Ocean' });
@@ -272,7 +283,6 @@ describe('Save and Delete', () => {
 
   it('delete a saved theme after asking; the doc keeps its values, now unsaved', async () => {
     const user = userEvent.setup();
-    api.fetchDocThemes.mockResolvedValueOnce([OCEAN]).mockResolvedValueOnce([]);
     api.deleteDocTheme.mockResolvedValue(null);
     const { onApply } = setup({ theme: OCEAN_THEME });
     await tiles().findByRole('button', { name: 'Ocean' });
@@ -282,6 +292,7 @@ describe('Save and Delete', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Delete theme' }));
     await waitFor(() => expect(api.deleteDocTheme).toHaveBeenCalledWith('th_1'));
     await waitFor(() => expect(tiles().queryByRole('button', { name: 'Ocean' })).toBeNull());
+    expect(api.fetchDocThemes).toHaveBeenCalledTimes(1);
     expect(onApply).not.toHaveBeenCalled();
     expect(screen.getByLabelText('Theme name')).toHaveValue('Ocean');
     expect(screen.getByLabelText('Theme name')).toBeEnabled();

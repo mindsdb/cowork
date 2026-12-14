@@ -290,6 +290,7 @@ export default function DocPane({
   // A version looked at is drawn in its own theme: the one restoring it brings back.
   const pageTheme = version ? version.doc.theme : doc?.theme;
   const tabsAt = pageTheme?.tabs || 'left';
+  const pageThemeProps = useMemo(() => themedProps(pageTheme), [pageTheme]);
   // The theme React last drew on the page: painting it back leaves the element
   // as React's next render expects to find it.
   const pageThemeRef = useRef(pageTheme);
@@ -305,10 +306,7 @@ export default function DocPane({
     previewTheme(null);
     return apply([{ op: 'set_theme', theme }])
       .catch(() => null)
-      .then((res) => {
-        previewTheme(null);
-        return res;
-      });
+      .finally(() => previewTheme(null));
   }, [apply, previewTheme]);
 
   // ── The preview's rail and its comments ──
@@ -331,7 +329,8 @@ export default function DocPane({
   };
   // Someone who cannot edit has nothing to switch to: the open inbox is comment mode.
   const commenting = inboxOpen && !version && (commentMode || !editable);
-  const themeReadOnly = !editable || !!version || commenting;
+  // The page, its tabs and its theme take edits: not in an earlier version, nor in comment mode.
+  const pageEditable = editable && !version && !commenting;
   useEffect(() => {
     if (inboxOpen && unreadCount > 0) markRead();
   }, [inboxOpen, unreadCount, markRead]);
@@ -545,7 +544,7 @@ export default function DocPane({
   // A colour swatch has no undo of its own: Cmd+Z there undoes the theme change.
   const ownField = (target) => (target instanceof HTMLInputElement && target.type !== 'color')
     || (target instanceof HTMLTextAreaElement && !target.closest('[data-block-id]'));
-  const ownUndo = (target) => editable && !version && !commenting && !ownField(target);
+  const ownUndo = (target) => pageEditable && !ownField(target);
   const onKeyDownCapture = (e) => {
     const mod = e.metaKey || e.ctrlKey;
     if (!mod || e.altKey) return;
@@ -639,9 +638,8 @@ export default function DocPane({
   const railSide = tabbed && !narrow && tabsAt !== 'top' ? tabsAt : null;
   const strip = tabbed && !railSide;
   const railHidden = !!railSide && tabsHidden;
-  const tabsEditable = editable && !version && !commenting;
   const rail = railSide && shownTab && (
-    <TabRail tabs={shown.tabs} activeId={shownTab.id} unseen={version ? NO_TABS : unseen} editable={tabsEditable}
+    <TabRail tabs={shown.tabs} activeId={shownTab.id} unseen={version ? NO_TABS : unseen} editable={pageEditable}
       onSelect={setActiveTab} apply={apply} idBase={tabsId} hidden={tabsHidden} onHide={hideTabs} addable={!preview} side={railSide} />
   );
   const headerTitle = shown?.title || fallbackTitle || t('doc');
@@ -745,7 +743,7 @@ export default function DocPane({
       </header>
 
       {appearanceOpen && doc && capabilities?.themes && (
-        <AppearanceBar theme={pageTheme} disabled={themeReadOnly} onApply={setTheme}
+        <AppearanceBar theme={pageTheme} disabled={!pageEditable} onApply={setTheme}
           onPreview={previewTheme} autoColours={autoColours} onError={warn} />
       )}
       {version && <VersionBanner history={history} />}
@@ -784,7 +782,7 @@ export default function DocPane({
               <div className="doc-state">{error?.status === 404 ? t('pane.gone') : t('pane.openFailed', { reason: error?.message || '' })}</div>
             )}
             {shown && shownTab && (
-              <div className="doc-themed" ref={themedRef} {...themedProps(pageTheme)}>
+              <div className="doc-themed" ref={themedRef} {...pageThemeProps}>
                 <div className="doc-body" data-tabs-hidden={railHidden || undefined}
                   data-tabs-side={railSide === 'right' ? 'right' : undefined}>
                   {railSide === 'left' && rail}
@@ -794,7 +792,7 @@ export default function DocPane({
                   <div className="doc-scroll">
                     {strip && (
                       <TabStrip tabs={shown.tabs} activeId={shownTab.id} onSelect={setActiveTab} idBase={tabsId}
-                        onAdd={addOnPage} unseen={version ? NO_TABS : unseen} editable={tabsEditable} apply={apply} />
+                        onAdd={addOnPage} unseen={version ? NO_TABS : unseen} editable={pageEditable} apply={apply} />
                     )}
                     <div {...(tabbed ? { role: 'tabpanel', id: `${tabsId}-panel`, 'aria-labelledby': tabElementId(tabsId, shownTab.id) } : {})}>
                       <PendingEdits.Provider value={onPendingChange}>
@@ -803,7 +801,7 @@ export default function DocPane({
                           key={version ? `${shownTab.id}@${version.entry.rev}` : shownTab.id}
                           doc={shown}
                           tab={shownTab}
-                          editable={editable && !version && !commenting}
+                          editable={pageEditable}
                           apply={apply}
                           flash={version ? NO_FLASH : flash}
                           changed={changed}

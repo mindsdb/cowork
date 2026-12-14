@@ -2,7 +2,7 @@
 // wrapper (the page and its tabs, not the header or the bars) carries the
 // scheme, which picks globals.css's scheme palette, then the theme's own
 // colour tokens over it, its font and its page width.
-import { relativeLuminance } from '../../../lib/customTheme';
+import { hexToRgb, relativeLuminance } from '../../../lib/customTheme';
 import { BUILTIN_THEMES, cssHex } from './docTheme';
 
 /**
@@ -23,15 +23,10 @@ export const FONT_STACKS = Object.freeze({
   mono: 'var(--font-mono)',
 });
 
-const rgb = (hex) => {
-  const n = parseInt(hex.slice(1), 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-};
-
 /** 'dark' when the text is lighter than the background, else 'light'; null for Auto colours. */
 export function themeScheme(theme) {
   if (!theme?.text || !theme?.background) return null;
-  return relativeLuminance(rgb(theme.text)) > relativeLuminance(rgb(theme.background)) ? 'dark' : 'light';
+  return relativeLuminance(hexToRgb(theme.text)) > relativeLuminance(hexToRgb(theme.background)) ? 'dark' : 'light';
 }
 
 /** The colour tokens a theme sets on the page; none for Auto colours. */

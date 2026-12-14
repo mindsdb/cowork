@@ -96,6 +96,26 @@ function tabMenuItems({ tabs, index, activeId, apply, onSelect, onRename, t, ver
   ];
 }
 
+/**
+ * The tab being renamed, shared by the rail and the strip: F2 on a tab starts
+ * it for an editor (other keys go to `arrows`), and `rename` sends a changed,
+ * non-empty name through `apply`.
+ */
+function useTabRename({ tabs, idBase, editable, apply, arrows }) {
+  const [renaming, setRenaming] = useState(null);
+  const onKeyDown = (e) => {
+    const tab = tabs.find((x) => tabElementId(idBase, x.id) === e.target.id);
+    if (tab && e.key === 'F2' && editable) { e.preventDefault(); setRenaming(tab.id); return; }
+    arrows(e);
+  };
+  const rename = (tab, value) => {
+    setRenaming(null);
+    const v = value.trim();
+    if (v && v !== tab.title) apply([{ op: 'rename_tab', tab: tab.id, title: v }]);
+  };
+  return { renaming, setRenaming, onKeyDown, rename };
+}
+
 /** The strip's name box: focused with the name selected; Enter or leaving keeps it, Escape drops it. */
 function StripRenameBox({ tab, label, onDone, onCancel }) {
   const ref = useRef(null);
@@ -122,19 +142,9 @@ function StripRenameBox({ tab, label, onDone, onCancel }) {
  */
 export function TabStrip({ tabs, activeId, onSelect, idBase, onAdd, unseen, editable = false, apply }) {
   const { t } = useTranslation('docs');
-  const [renaming, setRenaming] = useState(null);
-  const [menuFor, setMenuFor] = useState(null);
   const arrows = tabKeys({ tabs, activeId, onSelect, idBase, vertical: false });
-  const onKeyDown = (e) => {
-    const tab = tabs.find((x) => tabElementId(idBase, x.id) === e.target.id);
-    if (tab && e.key === 'F2' && editable) { e.preventDefault(); setRenaming(tab.id); return; }
-    arrows(e);
-  };
-  const rename = (tab, value) => {
-    setRenaming(null);
-    const v = value.trim();
-    if (v && v !== tab.title) apply([{ op: 'rename_tab', tab: tab.id, title: v }]);
-  };
+  const { renaming, setRenaming, onKeyDown, rename } = useTabRename({ tabs, idBase, editable, apply, arrows });
+  const [menuFor, setMenuFor] = useState(null);
   // A strip with more tabs than room scrolls, and a changed tab past its end
   // kept its dot out of sight (found in the packaged app). That end shows the
   // dot then, and brings the tab into view.
@@ -211,24 +221,14 @@ export function TabStrip({ tabs, activeId, onSelect, idBase, onAdd, unseen, edit
  */
 export function TabRail({ tabs, activeId, unseen, editable, onSelect, apply, idBase, hidden = false, onHide, addable = true, side = 'left' }) {
   const { t } = useTranslation('docs');
-  const [renaming, setRenaming] = useState(null);
-  const [menuFor, setMenuFor] = useState(null);
   const arrows = tabKeys({ tabs, activeId, onSelect, idBase, vertical: true });
+  const { renaming, setRenaming, onKeyDown, rename } = useTabRename({ tabs, idBase, editable, apply, arrows });
+  const [menuFor, setMenuFor] = useState(null);
   const add = async () => {
     const before = new Set(tabs.map((t) => t.id));
     const res = await apply([{ op: 'add_tab', title: 'Untitled' }]);
     const created = res?.doc?.tabs?.find((t) => !before.has(t.id));
     if (created) { onSelect(created.id); setRenaming(created.id); }
-  };
-  const onKeyDown = (e) => {
-    const tab = tabs.find((x) => tabElementId(idBase, x.id) === e.target.id);
-    if (tab && e.key === 'F2' && editable) { e.preventDefault(); setRenaming(tab.id); return; }
-    arrows(e);
-  };
-  const rename = (tab, value) => {
-    setRenaming(null);
-    const v = value.trim();
-    if (v && v !== tab.title) apply([{ op: 'rename_tab', tab: tab.id, title: v }]);
   };
   return (
     <nav className={side === 'right' ? 'doc-tabs doc-tabs--right' : 'doc-tabs'} aria-label={t('tabs.label')}

@@ -4,14 +4,15 @@
 // Every change is one set_theme op through `onApply`; a colour being picked is
 // only drawn (`onPreview`) until the picker commits it. Saved themes never
 // change: Save makes one from the doc's values, Delete removes one.
-import { useEffect, useId, useRef, useState } from 'react';
+import { memo, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { Button } from '../ui';
+import { Input } from '../ui/Input';
 import { ToggleGroup } from '../ui/ToggleGroup';
 import { ConfirmModal } from '../ConfirmModal';
 import { useTranslation } from '../../../lib/i18n';
 import {
-  BUILTIN_THEMES, CUSTOM_NAME, DEFAULT_THEME, NAME_MAX, SAVED_THEMES_LIMIT, WIDTH_PRESETS, changedTheme, lowContrast,
-  nameProblem, selectedTileKey, themeParams,
+  BUILTIN_THEMES, CUSTOM_NAME, DEFAULT_THEME, FONTS, NAME_MAX, SAVED_THEMES_LIMIT, TAB_POSITIONS, WIDTH_PRESETS,
+  changedTheme, lowContrast, nameProblem, selectedTileKey, themeParams,
 } from './docTheme';
 import { FONT_STACKS } from './docThemeStyle';
 import { loadDocThemes, removeDocTheme, saveDocTheme, useDocThemes } from './docThemesStore';
@@ -22,33 +23,36 @@ const BUILTIN_TILES = BUILTIN_THEMES.map((theme) => ({ key: `builtin:${theme.nam
 const ERROR_CODES = new Set(['name_taken', 'name_reserved', 'limit_reached', 'no_person', 'not_found', 'invalid_theme']);
 
 /** One colour of the theme: a swatch over the native colour picker. */
-function ColourField({ label, value, autoLabel, disabled, autoValue, onPreview, onCommit }) {
+function ColourField({ label, value, autoLabel, disabled, autoValue, onPreview, onCommit, onDone }) {
   const ref = useRef(null);
   // Left alone while picking; only a new value from the doc moves it.
   useEffect(() => {
     if (ref.current && value) ref.current.value = value;
   }, [value]);
   // `input` fires while picking and only draws; `change` (picked, or the picker
-  // closed) sends one op. React's onChange fires on `input`, so native listeners.
+  // closed) sends one op. React's onChange fires on `input`, so native listeners,
+  // bound once and calling the latest handlers.
+  const draw = useEffectEvent(() => onPreview(ref.current.value));
+  const send = useEffectEvent(() => onCommit(ref.current.value));
   useEffect(() => {
     const el = ref.current;
     if (!el) return undefined;
-    const draw = () => onPreview(el.value);
-    const send = () => onCommit(el.value);
-    el.addEventListener('input', draw);
-    el.addEventListener('change', send);
+    const onInput = () => draw();
+    const onChange = () => send();
+    el.addEventListener('input', onInput);
+    el.addEventListener('change', onChange);
     return () => {
-      el.removeEventListener('input', draw);
-      el.removeEventListener('change', send);
+      el.removeEventListener('input', onInput);
+      el.removeEventListener('change', onChange);
     };
-  }, [onPreview, onCommit]);
+  }, []);
   return (
     <label className="doc-appearance__colour">
       <span className="doc-appearance__swatch" data-auto={value ? undefined : 'true'} style={value ? { background: value } : undefined}>
         <input ref={ref} type="color" aria-label={label} defaultValue={value || '#000000'} disabled={disabled}
           // Auto opens the picker on the colour the page shows now.
           onFocus={(e) => { if (!value) e.currentTarget.value = autoValue(); }}
-          onBlur={() => onPreview(null)} />
+          onBlur={() => { onPreview(null); onDone(); }} />
       </span>
       <span className="doc-appearance__colour-text">
         <span className="doc-appearance__label">{label}</span>
@@ -58,7 +62,7 @@ function ColourField({ label, value, autoLabel, disabled, autoValue, onPreview, 
   );
 }
 
-export default function AppearanceBar({ theme, disabled = false, onApply, onPreview, autoColours, onError }) {
+function AppearanceBar({ theme, disabled = false, onApply, onPreview, autoColours, onError }) {
   const { t } = useTranslation('docs');
   const saved = useDocThemes(true);
   const tiles = [...BUILTIN_TILES, ...saved.themes.map((s) => ({ key: s.id, id: s.id, theme: themeParams(s) }))];
@@ -78,16 +82,21 @@ export default function AppearanceBar({ theme, disabled = false, onApply, onPrev
   const [confirming, setConfirming] = useState(false);
   const nameId = useId();
 
-  const edit = (patch) => changedTheme(theme, patch, { selected: !!selected, auto: autoColours });
+  // Auto's colours are read once per picker use, not per `input` event of a
+  // drag: reading them forces a style recalculation.
+  const autoPair = useRef(null);
+  const auto = () => (autoPair.current ??= autoColours());
+  const edit = (patch) => changedTheme(theme, patch, { selected: !!selected, auto });
   const change = (patch) => {
     const next = edit(patch);
     if (next) onApply(next);
   };
   const colourField = (which, label) => (
     <ColourField label={label} value={current[which]} autoLabel={t('appearance.auto')} disabled={disabled}
-      autoValue={() => autoColours()[which]}
+      autoValue={() => auto()[which]}
       onPreview={(value) => onPreview(value === null ? null : edit({ [which]: value }))}
-      onCommit={(value) => change({ [which]: value })} />
+      onCommit={(value) => change({ [which]: value })}
+      onDone={() => { autoPair.current = null; }} />
   );
 
   // A known refusal in the app's language; an unknown one in the server's
@@ -127,7 +136,7 @@ export default function AppearanceBar({ theme, disabled = false, onApply, onPrev
 
   const canSave = !disabled && !busy && !selected && saved.status === 'ready' && !problem;
   const canDelete = !disabled && !busy && !!selected?.id;
-  // Not while saving: the reread list holds the new name before the doc is on its tile.
+  // Not while saving: the list holds the new name before the doc is on its tile.
   const hint = busy ? null
     : problem === 'reserved' ? t('appearance.nameReserved') : problem === 'taken' ? t('appearance.nameTaken') : null;
   const width = Object.keys(WIDTH_PRESETS).find((key) => WIDTH_PRESETS[key] === current.pageWidth) ?? '';
@@ -156,7 +165,7 @@ export default function AppearanceBar({ theme, disabled = false, onApply, onPrev
           <span className="doc-appearance__label">{t('appearance.font.label')}</span>
           <ToggleGroup size="sm" aria-label={t('appearance.font.label')} disabled={disabled} value={current.font}
             onValueChange={(font) => change({ font })}
-            options={['inter', 'sans', 'mono'].map((font) => ({ value: font, label: t(`appearance.font.${font}`) }))} />
+            options={FONTS.map((font) => ({ value: font, label: t(`appearance.font.${font}`) }))} />
         </div>
         {colourField('text', t('appearance.textColor'))}
         {colourField('background', t('appearance.background'))}
@@ -171,14 +180,14 @@ export default function AppearanceBar({ theme, disabled = false, onApply, onPrev
           <span className="doc-appearance__label">{t('appearance.tabs.label')}</span>
           <ToggleGroup size="sm" aria-label={t('appearance.tabs.label')} disabled={disabled} value={current.tabs}
             onValueChange={(tabs) => change({ tabs })}
-            options={['left', 'right', 'top'].map((side) => ({ value: side, label: t(`appearance.tabs.${side}`) }))} />
+            options={TAB_POSITIONS.map((side) => ({ value: side, label: t(`appearance.tabs.${side}`) }))} />
         </div>
         <div className="doc-appearance__control">
           <label htmlFor={nameId} className="doc-appearance__label">{t('appearance.name')}</label>
-          <input id={nameId} className="doc-appearance__input" value={name} maxLength={NAME_MAX}
+          <Input id={nameId} size="sm" className="doc-appearance__name" value={name} maxLength={NAME_MAX}
             placeholder={t('appearance.namePlaceholder')} disabled={disabled || !!selected}
             aria-describedby={hint ? `${nameId}-hint` : undefined}
-            onChange={(e) => setTyped({ base: baseName, value: e.target.value })} />
+            onChange={(value) => setTyped({ base: baseName, value })} />
           {hint && <p id={`${nameId}-hint`} className="doc-appearance__hint">{hint}</p>}
         </div>
         <div className="doc-appearance__actions">
@@ -193,3 +202,7 @@ export default function AppearanceBar({ theme, disabled = false, onApply, onPrev
     </section>
   );
 }
+
+// Memoised: the pane renders on every edit and the agent's writes, and the
+// props it passes change only with the doc's theme.
+export default memo(AppearanceBar);

@@ -1,5 +1,5 @@
 // The person's saved doc themes: read once, shared by every open doc pane, and
-// read again after a save or a delete.
+// changed by a save or a delete without reading them again.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 
@@ -42,18 +42,29 @@ describe('saved doc themes', () => {
     expect(getDocThemes().themes).toEqual([NIGHT]);
   });
 
-  it('are read again after a save and after a delete', async () => {
-    api.fetchDocThemes.mockResolvedValueOnce([]).mockResolvedValueOnce([ROW]).mockResolvedValueOnce([]);
+  it('take a save and a delete from their answers, without reading the list again', async () => {
     api.createDocTheme.mockResolvedValue(ROW);
     api.deleteDocTheme.mockResolvedValue(null);
     await loadDocThemes();
     await expect(saveDocTheme(THEME)).resolves.toEqual(NIGHT);
     expect(api.createDocTheme).toHaveBeenCalledWith(THEME);
-    expect(getDocThemes().themes).toEqual([NIGHT]);
+    expect(getDocThemes()).toEqual({ status: 'ready', themes: [NIGHT] });
     await removeDocTheme('th_1');
     expect(api.deleteDocTheme).toHaveBeenCalledWith('th_1');
-    expect(getDocThemes().themes).toEqual([]);
-    expect(api.fetchDocThemes).toHaveBeenCalledTimes(3);
+    expect(getDocThemes()).toEqual({ status: 'ready', themes: [] });
+    expect(api.fetchDocThemes).toHaveBeenCalledTimes(1);
+  });
+
+  it('never let a read started before a save land over it', async () => {
+    let answer;
+    api.fetchDocThemes.mockResolvedValueOnce([]).mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    api.createDocTheme.mockResolvedValue(ROW);
+    await loadDocThemes();
+    const older = loadDocThemes({ force: true });
+    await saveDocTheme(THEME);
+    answer([]);
+    await older;
+    expect(getDocThemes().themes).toEqual([NIGHT]);
   });
 
   it('are empty when the list fails to load, and read again the next time', async () => {

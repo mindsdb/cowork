@@ -1,8 +1,8 @@
 // The person's saved doc themes, read once per app session and shared by every
-// open doc pane; Save and Delete read the list again. A list that failed to
-// load is empty (the appearance bar then offers the built-in themes alone) and
-// is read again the next time a bar opens. Sign-out and organization switches
-// drop it (lib/docThemesCache.js).
+// open doc pane; Save and Delete change the list from their own answer, without
+// reading it again. A list that failed to load is empty (the appearance bar
+// then offers the built-in themes alone) and is read again the next time a bar
+// opens. Sign-out and organization switches drop it (lib/docThemesCache.js).
 import { useEffect, useSyncExternalStore } from 'react';
 import { createDocTheme, deleteDocTheme, fetchDocThemes } from './docApi';
 import { savedTheme } from './docTheme';
@@ -10,10 +10,10 @@ import {
   docThemesGeneration, getDocThemes, publishDocThemes, resetDocThemes, subscribeDocThemes,
 } from '../../lib/docThemesCache';
 
-export { getDocThemes, resetDocThemes, subscribeDocThemes };
+export { getDocThemes, resetDocThemes };
 
 let inflight = null;
-// Only the newest read lands: a reread after a write may overtake an older one.
+// Only the newest read lands, and none started before a save or delete updated the list.
 let seq = 0;
 
 /** Read the list, unless it is read or being read; `force` reads it again. */
@@ -39,18 +39,28 @@ export function loadDocThemes({ force = false } = {}) {
   return run;
 }
 
-/** Save `theme` under its name, then reread the list; resolves the saved theme with its id. */
+// Put `edit(list)` in place of the loaded list; a read started earlier no longer lands.
+function updateLoaded(gen, edit) {
+  const now = getDocThemes();
+  if (now.status !== 'ready') return;
+  seq += 1;
+  publishDocThemes({ status: 'ready', themes: edit(now.themes) }, gen);
+}
+
+/** Save `theme` under its name and add it to the list; resolves the saved theme with its id. */
 export async function saveDocTheme(theme) {
+  const gen = docThemesGeneration();
   const row = await createDocTheme(theme);
-  await loadDocThemes({ force: true });
   const [made] = savedTheme(row);
+  if (made) updateLoaded(gen, (list) => [...list.filter((s) => s.id !== made.id), made]);
   return made || { ...theme, id: String(row?.id ?? '') };
 }
 
-/** Delete saved theme `id`, then reread the list. */
+/** Delete saved theme `id` and drop it from the list. */
 export async function removeDocTheme(id) {
+  const gen = docThemesGeneration();
   await deleteDocTheme(id);
-  await loadDocThemes({ force: true });
+  updateLoaded(gen, (list) => list.filter((s) => s.id !== id));
 }
 
 /** The saved themes as they stand; `enabled` reads them on first use. */

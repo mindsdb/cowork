@@ -78,11 +78,12 @@ export function savedTheme(row) {
   return theme && row.id != null ? [{ id: String(row.id), ...theme }] : [];
 }
 
-/** The tile a doc's theme selects: Default for no theme, else the tile alike in name and all five values. */
-export function selectedTileKey(theme, tiles) {
-  if (!theme) return tiles.find((t) => t.builtin && t.theme === DEFAULT_THEME)?.key ?? null;
-  return tiles.find((t) => sameTheme(t.theme, theme))?.key ?? null;
-}
+/**
+ * The tile a doc's theme selects: the first alike in name and all five values,
+ * Default for no theme. Built-in tiles come first and saved themes cannot be
+ * named Default, so the Default tile is the one found.
+ */
+export const selectedTileKey = (theme, tiles) => tiles.find((t) => sameTheme(t.theme, theme || DEFAULT_THEME))?.key ?? null;
 
 /**
  * The doc's theme with `patch` applied: named Custom once it leaves its tile,
