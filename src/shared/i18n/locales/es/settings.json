@@ -575,6 +575,16 @@
         "saveFailed": "No se pudo guardar el prefijo de rama. Inténtalo de nuevo.",
         "saved": "Guardado"
       }
+    },
+    "newWork": {
+      "title": "Trabajo nuevo",
+      "coordinator": {
+        "label": "Usar un coordinador para el trabajo nuevo",
+        "description": "Iniciar también inicia el coordinador del proyecto, o reanuda uno detenido, antes de Start work.",
+        "readFailed": "No se pudo leer el ajuste del coordinador.",
+        "retry": "Reintentar",
+        "saveFailed": "No se pudo guardar el ajuste del coordinador. Inténtalo de nuevo."
+      }
     }
   },
   "zdrUnknownSubtitle": "No disponible en este momento. Vuelve a intentarlo en un momento."

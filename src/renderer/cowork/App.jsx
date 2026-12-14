@@ -4529,6 +4529,12 @@ function AppCore() {
     if (sidebarPopout) setNavPopoutOpen(false);
     if (coordinatorProjectId) workspacePanes.open({ kind: 'coordinator', projectId: coordinatorProjectId });
   };
+  /* The Start box's line that says a coordinator didn't start opens that
+     project's coordinator page. */
+  const openFactoryCoordinatorFor = (projectId) => {
+    if (sidebarPopout) setNavPopoutOpen(false);
+    if (canRunProjectId(projectId)) workspacePanes.open({ kind: 'coordinator', projectId });
+  };
   /* Factory's Project settings sends its Connections and Skills buttons to
      Cowork's own Connect Apps and Data and Skills pages, closing Settings on
      the way as openFactoryProject does. A skill's read-only view names the
@@ -7967,7 +7973,7 @@ function AppCore() {
   };
   const factoryRouteKind = workspacePanes.route?.kind;
   const factorySidebarView = factoryRouteKind === 'workItem' ? 'inbox' : factoryRouteKind;
-  const factoryCounts = factoryCountsOf(factoryInbox);
+  const factoryCounts = factoryCountsOf(factoryInbox, coordinatorProjectId);
   const factorySideBar = {
     view: factorySidebarView,
     views: { inbox: true, agents: true, library: true },
@@ -7986,6 +7992,7 @@ function AppCore() {
   };
   const startProps = (projectId, sourceView, pageUpdate = null, focusRequest = null) => ({
     embedded: true, projects: runnableProjects, storeKey: codeSkillScopeKey, onOpenSkills: openFactorySkills, focusRequest,
+    onOpenCoordinator: openFactoryCoordinatorFor,
     initialProjectId: projectId ?? findDefaultProject(runnableProjects)?.id ?? null,
     models: factoryModels, modelMeta: factoryModelMeta, onStarted: (id, agent) => workspaceItems.started(sourceView, id, agent), pageUpdate,
   });
@@ -8164,7 +8171,7 @@ function AppCore() {
           onNavigate={navigate}
           factoryBody={<FactorySideBar {...factorySideBar} />}
           factoryFooterNotice={factoryInbox.load.stale || factoryInbox.load.failed || !serverOnline ? i18n.t('workspace.reconnecting', { ns: 'factory' }) : null}
-          factoryRail={<FactoryRail {...factorySideBar} />}
+          factoryRail={<FactoryRail {...factorySideBar} onOpenSearch={() => setSearchOpen(true)} />}
           showFactory={factoryModeEnabled}
           factoryDot={hasCount(factoryCounts.openAsks)}
           onWorkspaceChange={changeWorkspace}
@@ -8814,7 +8821,7 @@ function AppCore() {
             </div>}
             <FactoryWorkspace panes={workspacePanes} keysActive={factoryKeysActive} describeRoute={workspaceItems.describe}
               shown={effectiveWorkspaceMode === 'factory'} modeSwitch={sidebarCollapsedEffective ? modeSwitch : null}
-              onStartWork={startFactoryWork} onOpenList={openFactoryView} onOpenSearch={() => setSearchOpen(true)} searchStore={factorySearch} onToggleSidebar={() => sidebarPopout ? setNavPopoutOpen(value => !value) : setSidebarCollapsed(value => !value)}
+              onStartWork={startFactoryWork} onOpenList={openFactoryView} onOpenSearch={() => setSearchOpen(true)} onToggleSidebar={() => sidebarPopout ? setNavPopoutOpen(value => !value) : setSidebarCollapsed(value => !value)}
               startBox={factoryKeysActive ? <FactoryStartBox {...startProps(factorySourceProjectId(), 'welcome')} /> : null}
               renderRoute={(location, context) => <FactoryViewContent route={location} context={context} keysActive={factoryKeysActive}
                 inbox={factoryInbox} storeKey={codeSkillScopeKey} serverOnline={serverOnline}

@@ -1,3 +1,4 @@
+import type { LaunchOptions, LaunchRefusal } from './factory-launch';
 import { FLOW_AGENTS, isOneOf, SESSION_STATES, STOP_HARNESSES, type FlowAgent, type SessionState, type StopHarness } from './factory-contract';
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. */
@@ -52,8 +53,20 @@ export interface ResumePreview {
   readonly coordinator: ResumeTarget | null;
 }
 
+export interface CoordinatorReplacement {
+  readonly ask_id: string;
+  readonly project_id: string;
+  readonly start_line: string;
+  readonly launch?: Pick<LaunchOptions, 'harness' | 'acknowledgedWarnings' | 'codexCheckouts'>;
+}
+export function isCoordinatorReplacement(value: unknown): value is CoordinatorReplacement {
+  return object(value) && typeof value.ask_id === 'string' && value.ask_id.length > 0
+    && typeof value.project_id === 'string' && value.project_id.length > 0
+    && typeof value.start_line === 'string' && value.start_line.trim().length > 0;
+}
 export interface ResumeEdit { readonly session_id: string; readonly markdown: string }
 export type ContinueResult = { readonly ok: true } |
+  { readonly ok: false; readonly reason: 'launch_refused'; readonly refusal: LaunchRefusal } |
   { readonly ok: false; readonly reason: 'stale' | 'unavailable' | 'not_main_frame' | 'open_terminal' | 'open_agent'; readonly session_id?: string };
 
 function object(value: unknown): value is Record<string, unknown> {
@@ -69,7 +82,7 @@ export function isResumeSignal(v: unknown): v is ResumeSignal {
   return object(v) && natural(v.launch_seq) && natural(v.turn_seq) && typeof v.hook_ready === 'boolean'
     && nullableString(v.harness_session_id) && isOneOf(SESSION_STATES, v.state);
 }
-function isNote(v: unknown): v is ResumeNote {
+export function isResumeNote(v: unknown): v is ResumeNote {
   return object(v) && typeof v.page_id === 'string' && natural(v.version) && v.version > 0 && typeof v.markdown === 'string'
     && timestamp(v.written_at) && isOneOf(['session', 'external', 'user'], v.writer_kind)
     && nullableString(v.writer_name) && typeof v.changed_since_stop === 'boolean';
@@ -81,7 +94,7 @@ function isTarget(v: unknown): v is ResumeTarget {
     && timestamp(v.stopped_at) && (v.pid === null || natural(v.pid) && v.pid > 0)
     && (v.launch_mode === null || isOneOf(['own_login', 'mindshub'], v.launch_mode))
     && (v.claude_config_dir === undefined || nullableString(v.claude_config_dir))
-    && typeof v.conversation_empty === 'boolean' && (v.note === null || isNote(v.note))
+    && typeof v.conversation_empty === 'boolean' && (v.note === null || isResumeNote(v.note))
     && v.replacement === undefined && (v.input === 'Continue from your resume card.' || v.input === 'continue');
 }
 export function isResumePreview(v: unknown, sessionId: string): v is ResumePreview {

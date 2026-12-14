@@ -99,6 +99,10 @@ export interface MarkdownEditorProps {
   readOnly?: boolean;
   /* Classes for the element that holds the editor. The editor fills its height. */
   className?: string;
+  /* More CodeMirror extensions for the view, after the editor's own, such as
+     a paste handler of the caller's, which takes a paste before the editor's
+     own handler only at a higher precedence. Read with initialText. */
+  extensions?: readonly Extension[];
 }
 
 export interface ReplaceTextOptions {
@@ -345,6 +349,7 @@ function localWords(phrases: Record<string, string> | undefined): Extension {
 
 function editorExtensions(
   separator: LineSeparator, phrases: Record<string, string> | undefined, events: EditorEvents,
+  extensions: readonly Extension[],
 ): Extension {
   return [
     EditorState.lineSeparator.of(separator),
@@ -386,6 +391,7 @@ function editorExtensions(
     EditorView.updateListener.of(update => {
       if (update.docChanged) events.changed(update.state.sliceDoc());
     }),
+    extensions,
   ];
 }
 
@@ -402,7 +408,7 @@ function resetUndoHistory(view: EditorView) {
 
 function MarkdownEditorBody({
   handle, initialText, separator, initialLine, onChange, onSave, ariaLabel, hint, phrases, focusOnOpen = false,
-  readOnly = false, className,
+  readOnly = false, className, extensions = [],
 }: MarkdownEditorBodyProps) {
   const hintId = useId();
   const parentRef = useRef<HTMLDivElement>(null);
@@ -411,7 +417,9 @@ function MarkdownEditorBody({
      new document mounts a new body, which reads these again. The view opens
      with its phrases: a change of phrases redraws the whole view, which
      would drop the scroll to initialLine on its way. */
-  const [opened] = useState(() => ({ text: wellFormed(initialText), separator, initialLine, focusOnOpen, phrases }));
+  const [opened] = useState(() => ({
+    text: wellFormed(initialText), separator, initialLine, focusOnOpen, phrases, extensions,
+  }));
   /* The text while no view holds it: the opening text before the view
      mounts, which replaceText() may change, so the view opens on it, and the
      last text after the view closes. */
@@ -439,7 +447,7 @@ function MarkdownEditorBody({
         extensions: editorExtensions(opened.separator, opened.phrases, {
           changed: text => callbacksRef.current.onChange(text),
           save: () => callbacksRef.current.onSave(),
-        }),
+        }, opened.extensions),
       }),
     });
     viewRef.current = view;

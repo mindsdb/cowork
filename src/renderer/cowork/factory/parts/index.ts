@@ -19,8 +19,6 @@ export { PanelCard } from './PanelCard';
 export type { PanelCardProps } from './PanelCard';
 export { PartTime } from './PartTime';
 export type { PartTimeKind, PartTimeProps } from './PartTime';
-export { SearchField } from './SearchField';
-export type { SearchFieldProps } from './SearchField';
 export { dotState, standingDot, StateDot } from './StateDot';
 export type { DotState, StateDotProps } from './StateDot';
 export { PillsRow, ViewPill } from './ViewPill';

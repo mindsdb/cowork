@@ -4,9 +4,10 @@
  * records the go in one write. Desktop main adds the window's proof and the
  * signed-in assertion to the start (src/main/server-token-listener.ts).
  */
+import { isResumeNote } from '../../../../shared/factory-resume';
 import { authFetch, BASE } from '../../api';
 import {
-  COORDINATOR_RUNNING, FACTORY_COORDINATOR_PATH, FLOW_AGENTS, SESSION_STATES, type FactoryCoordinator,
+  COORDINATOR_LIFECYCLE_KINDS, type CoordinatorLifecycle, COORDINATOR_RUNNING, FACTORY_COORDINATOR_PATH, FLOW_AGENTS, HOSTED_HARNESSES, SESSION_STATES, type FactoryCoordinator,
   type FactoryCoordinatorReply, type FactoryCoordinatorSession, type FactoryCoordinatorStart,
   type FactoryCoordinatorStartReceipt, type FactoryCoordinatorStartRequest,
 } from '../../../../shared/factory-contract';
@@ -43,10 +44,25 @@ function isOneOf<T extends string>(allowed: readonly T[], value: unknown): value
 function session(value: unknown): FactoryCoordinatorSession | null {
   if (value === null) return null;
   if (!isRecord(value) || !filled(value.session_id) || !filled(value.name) || !isOneOf(SESSION_STATES, value.state)
-    || !isTime(value.launched_at)) {
+    || !isTime(value.launched_at) || !Number.isSafeInteger(value.launch_seq) || (value.launch_seq as number) < 1
+    || !isOneOf(HOSTED_HARNESSES, value.harness)) {
     throw new CoordinatorAnswerUnreadable();
   }
-  return { session_id: value.session_id, name: value.name, state: value.state, launched_at: value.launched_at };
+  return {
+    session_id: value.session_id, name: value.name, state: value.state, launched_at: value.launched_at,
+    launch_seq: value.launch_seq as number, harness: value.harness,
+  };
+}
+
+function lifecycle(value: unknown, coordinator: FactoryCoordinatorSession | null): CoordinatorLifecycle | null {
+  if (value == null) return null;
+  if (!coordinator || !isRecord(value) || value.session_id !== coordinator.session_id || !filled(value.ask_id)
+    || !isOneOf(COORDINATOR_LIFECYCLE_KINDS, value.kind) || !isOneOf(['offer', 'writing', 'review'] as const, value.stage)
+    || !(value.stopped_at === null || isTime(value.stopped_at)) || !(value.note === null || isResumeNote(value.note))) {
+    throw new CoordinatorAnswerUnreadable();
+  }
+  return { ask_id: value.ask_id, session_id: coordinator.session_id, kind: value.kind, stage: value.stage,
+    stopped_at: value.stopped_at, note: value.note };
 }
 
 function reply(value: unknown): FactoryCoordinatorReply {
@@ -75,8 +91,10 @@ export function parseCoordinator(body: unknown, projectId: string): FactoryCoord
     || !Array.isArray(body.started)) {
     throw new CoordinatorAnswerUnreadable();
   }
+  const coordinator = session(body.coordinator);
   return {
-    project_id: projectId, name: body.name, coordinator: session(body.coordinator), replies: body.replies.map(reply),
+    ...(body.lifecycle !== undefined && { lifecycle: lifecycle(body.lifecycle, coordinator) }),
+    project_id: projectId, name: body.name, coordinator, replies: body.replies.map(reply),
     started: body.started.map(started),
   };
 }

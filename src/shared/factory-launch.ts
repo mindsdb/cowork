@@ -5,14 +5,14 @@
  * the launch; the agent's page is in src/renderer/cowork/factory/agent/.
  */
 
-import type { ContinueResult, ResumeEdit, ResumePreview } from './factory-resume';
+import type { ContinueResult, CoordinatorReplacement, ResumeEdit, ResumePreview } from './factory-resume';
 import {
   REFUSAL_CODES, WORKTREE_CALL_FAILURES, type WorktreeAuthority, type WorktreeCall, type WorktreeCallFailure, type WorktreeOpening,
   type WorktreePreview, type WorktreeRefusalCode, type WorktreeTarget,
 } from './factory-worktree';
 import type { BranchCheckAnswer, BranchRefusal, BranchTarget } from './factory-branch';
 import {
-  LAUNCH_FAILED_REASONS, RELAUNCH_REFUSALS, type CoordinatorProposalLink, type FactoryProposalStart, type FlowAgent, type GoRefusal,
+  LAUNCH_FAILED_REASONS, RELAUNCH_REFUSALS, type CoordinatorLifecycleAction, type CoordinatorProposalLink, type FactoryProposalStart, type FlowAgent, type GoRefusal,
   type HostedHarness, type LaunchFailedReason, type MemoryLevel, type RefusedSkill, type RelaunchIntent, type RelaunchRefusal,
 } from './factory-contract';
 import type { LaunchCheck, LaunchCheckContext } from './factory-launch-checks';
@@ -367,6 +367,14 @@ export interface StartAgainRow {
   readonly intent: StartAgainIntent;
 }
 
+/* A Stopped agent's newest launch, which the window reads off the agent's
+   row: `launchSeq` is the launch it names, and `harness` the harness that
+   launch ran, whose CLI resumes its conversation. */
+export interface StoppedLaunch {
+  readonly launchSeq: number;
+  readonly harness: HostedHarness;
+}
+
 /* A terminal's size in cells. */
 export interface TerminalSize {
   readonly cols: number;
@@ -464,10 +472,13 @@ export interface FactoryLaunchBridge {
   /* A go launched an agent: the window opens its page. */
   onOpened(callback: (agent: HostedAgentInfo) => void): () => void;
   /* The members below are absent on an older shell, so the window calls
-     them with `?.`. Resume relaunches an agent whose process exited without
-     Cowork asking, in the same Terminal. */
+     them with `?.`. */
+  coordinatorLifecycle?(action: CoordinatorLifecycleAction): Promise<boolean>;
+  promptStoppedCoordinator?(sessionId: string, revision: string, prompt: string): Promise<ContinueResult>;
+  replaceCoordinator?(sessionId: string, revision: string, edits: readonly ResumeEdit[], replacement: CoordinatorReplacement): Promise<ContinueResult>;
   previewStoppedAgent?(sessionId: string): Promise<ResumePreview | null>;
   continueStoppedAgent?(sessionId: string, revision: string, edits?: readonly ResumeEdit[]): Promise<ContinueResult>;
+  /* Resume relaunches an agent whose process exited without Cowork asking, in the same Terminal. */
   resumeAgent?(sessionId: string, mode?: 'own_login' | 'mindshub'): Promise<ResumeResult>;
   mindshubNotices?(): Promise<readonly MindsHubNotice[]>;
   /* Start again after a Codex tab's trust step: once Codex trusts Cowork's
@@ -479,6 +490,16 @@ export interface FactoryLaunchBridge {
      needs (StartAgainRow), and desktop main relaunches that launch with
      that intent. An older shell reads no row and answers not_found. */
   startAgain?(sessionId: string, row?: StartAgainRow): Promise<ResumeResult>;
+  /* Resumes an agent on its own conversation, in its newest launch
+     (StoppedLaunch), whether or not this run holds a tab of it. Its one
+     caller is the Start box, for the project's Stopped coordinator. Desktop
+     main checks only the session id's and the launch's shapes and this run's
+     tab: it answers running while that tab runs, and not_found when the tab
+     names another launch or harness. Whether the agent is Stopped, and is a
+     coordinator, is the window's read: desktop main holds no flow agent for a
+     session without a tab. The sidecar decides the rest, and refuses a launch
+     that doesn't take a resume, as one End ruled out. */
+  resumeStopped?(sessionId: string, launch: StoppedLaunch): Promise<ResumeResult>;
   /* The restore card for the current store, or null when none shows. */
   restoreCard?(): Promise<RestoreCard | null>;
   /* Closes the card until Cowork closes unexpectedly again. */

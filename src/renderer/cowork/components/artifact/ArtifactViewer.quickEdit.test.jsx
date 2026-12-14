@@ -1319,9 +1319,11 @@ describe('ArtifactViewer quick edit bar', () => {
     it('opens on the place a live inline card was at', async () => {
       renderViewer({ viewRequest: { view: PLACE } });
       await previewShown();
-      expect(restoresAfterReload()).toEqual([
+      // The restore follows the reload's own steps, so under load it can
+      // land after the preview shows: wait for it, as the next test does.
+      await waitFor(() => expect(restoresAfterReload()).toEqual([
         { source: 'anton-preview-parent', type: 'restore', view: PLACE },
-      ]);
+      ]));
     });
 
     it('opens an inline artifact on the state its card holds, and again after the replay', async () => {

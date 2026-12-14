@@ -235,14 +235,30 @@ describe('the stopped agent resume IPC', () => {
 
   it('accepts a preview and confirmation from the current top frame alone', async () => {
     let current = true;
-    const resume = { previewStoppedAgent: vi.fn(async () => null), continueStoppedAgent: vi.fn(async () => ({ ok: true as const })) };
+    const resume = { replaceCoordinator: vi.fn(async () => ({ ok: true as const })), previewStoppedAgent: vi.fn(async () => null), continueStoppedAgent: vi.fn(async () => ({ ok: true as const })) };
     registerFactoryResumeHandlers(resume, () => window, () => current);
     const preview = electron.handlers.get(IPC.FACTORY_RESUME_PREVIEW)!;
     const confirm = electron.handlers.get(IPC.FACTORY_RESUME_CONTINUE)!;
+    const prompt = electron.handlers.get(IPC.FACTORY_COORDINATOR_PROMPT)!;
+    const replacement = electron.handlers.get(IPC.FACTORY_COORDINATOR_REPLACE)!;
+    const choice = { ask_id: 'a', project_id: 'p', start_line: 'Next step' };
     for (const senderFrame of [{ name: 'child' }, { name: 'preview' }, null]) {
       expect(await preview({ senderFrame }, 's')).toBeNull();
+      expect(await prompt({ senderFrame }, 's', 'rev', 'Hello')).toEqual({ ok: false, reason: 'not_main_frame' });
+      expect(await replacement({ senderFrame }, 's', 'rev', [], choice)).toEqual({ ok: false, reason: 'not_main_frame' });
       expect(await confirm({ senderFrame }, 's', 'rev', [])).toEqual({ ok: false, reason: 'not_main_frame' });
     }
+    expect(await replacement({ senderFrame: top }, 's', 'rev', [], { ...choice, ask_id: '' })).toEqual({ ok: false, reason: 'stale' });
+    const replace = (launch: unknown) => replacement({ senderFrame: top }, 's', 'rev', [], { ...choice, launch });
+    expect(await replace({ harness: 'codex_tab', acknowledgedWarnings: ['unseen'] })).toEqual({ ok: false, reason: 'stale' });
+    expect(await replace({ harness: 'claude_code', codexCheckouts: [] })).toEqual({ ok: false, reason: 'stale' });
+    expect(resume.replaceCoordinator).not.toHaveBeenCalled();
+    const checkout = { path: '~/repo', baseRef: null, includeCopy: false };
+    expect(await replace({ harness: 'codex_tab', codexCheckouts: [checkout] })).toEqual({ ok: true });
+    expect(resume.replaceCoordinator).toHaveBeenCalledWith('s', 'rev', [], { ...choice,
+      launch: { harness: 'codex_tab', codexCheckouts: [{ ...checkout, path: path.join(os.homedir(), 'repo') }] },
+    });
+    expect(await prompt({ senderFrame: top }, 's', 'rev', {})).toEqual({ ok: false, reason: 'stale' });
     current = false;
     expect(await confirm({ senderFrame: top }, 's', 'rev', [])).toEqual({ ok: false, reason: 'not_main_frame' });
     current = true;
@@ -896,7 +912,7 @@ describe('the launch IPC', () => {
 
   it('refuses stops from a subframe, another window, an expired store or malformed input', async () => {
     const stops: AgentStops = {
-      stopNow: vi.fn(async () => true), stopAllNow: vi.fn(async () => true), stop: vi.fn(async () => true), stopAll: vi.fn(async () => true),
+      coordinatorLifecycle: vi.fn(async () => true), stopNow: vi.fn(async () => true), stopAllNow: vi.fn(async () => true), stop: vi.fn(async () => true), stopAll: vi.fn(async () => true),
       ready: vi.fn(async () => true), clear: vi.fn(),
     };
     let access = true;
@@ -928,7 +944,7 @@ describe('the launch IPC', () => {
 
   it("refuses Stop's wrap-up from a subframe, another window, an expired store or a malformed session id", async () => {
     const stops: AgentStops = {
-      stopNow: vi.fn(async () => true), stopAllNow: vi.fn(async () => true), stop: vi.fn(async () => true), stopAll: vi.fn(async () => true),
+      coordinatorLifecycle: vi.fn(async () => true), stopNow: vi.fn(async () => true), stopAllNow: vi.fn(async () => true), stop: vi.fn(async () => true), stopAll: vi.fn(async () => true),
       ready: vi.fn(async () => true), clear: vi.fn(),
     };
     let access = true;
@@ -945,7 +961,13 @@ describe('the launch IPC', () => {
     expect(await call(IPC.FACTORY_STOP_ALL, fromTop)).toBe(false);
     expect(stops.stop).not.toHaveBeenCalled();
     expect(stops.stopAll).not.toHaveBeenCalled();
+    const choice = { project_id: 'p', session_id: 's1', ask_id: 'a', action: 'replace' };
+    expect(await call(IPC.FACTORY_COORDINATOR_LIFECYCLE, fromTop, choice)).toBe(false);
     access = true;
+    expect(await call(IPC.FACTORY_COORDINATOR_LIFECYCLE, fromSubframe, choice)).toBe(false);
+    expect(await call(IPC.FACTORY_COORDINATOR_LIFECYCLE, fromTop, { ...choice, action: 'start' })).toBe(false);
+    expect(await call(IPC.FACTORY_COORDINATOR_LIFECYCLE, fromTop, choice)).toBe(true);
+    expect(stops.coordinatorLifecycle).toHaveBeenCalledExactlyOnceWith(choice);
     expect(await call(IPC.FACTORY_STOP, fromTop, 's1')).toBe(true);
     expect(stops.stop).toHaveBeenCalledWith('s1');
     expect(await call(IPC.FACTORY_STOP, fromTop, 's1', 41)).toBe(true);
@@ -1162,6 +1184,49 @@ describe('the restore IPC', () => {
       expect(await call(IPC.FACTORY_START_AGAIN, fromTop, AGENT, row)).toEqual({ ok: false, reason: 'not_found' });
     }
     expect(fake.startAgain).not.toHaveBeenCalled();
+  });
+
+  /* A Stopped agent's Start: the window names the row's newest launch and
+     its harness, and main passes only those two fields on. */
+  it.each(['claude_code', 'codex_tab'] as const)('passes a %s agent the user stopped to the launcher from the top frame only', async (harness) => {
+    let access = true;
+    const fake = { ...launcher(), resumeStopped: vi.fn(async () => ({ ok: true })) };
+    registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => access, undefined, undefined, cards());
+    expect(await call(IPC.FACTORY_RESUME_STOPPED, fromTop, AGENT, { launchSeq: 43, harness, extra: 'dropped' })).toEqual({ ok: true });
+    expect(fake.resumeStopped).toHaveBeenCalledExactlyOnceWith(AGENT, { launchSeq: 43, harness });
+    expect(await call(IPC.FACTORY_RESUME_STOPPED, fromSubframe, AGENT, { launchSeq: 43, harness })).toEqual({ ok: false, reason: 'not_main_frame' });
+    for (const sessionId of [undefined, '', 7, `${AGENT}/..`, AGENT.toUpperCase()]) {
+      expect(await call(IPC.FACTORY_RESUME_STOPPED, fromTop, sessionId, { launchSeq: 43, harness })).toEqual({ ok: false, reason: 'not_found' });
+    }
+    access = false;
+    expect(await call(IPC.FACTORY_RESUME_STOPPED, fromTop, AGENT, { launchSeq: 43, harness })).toEqual({ ok: false, reason: 'not_main_frame' });
+    expect(fake.resumeStopped).toHaveBeenCalledOnce();
+  });
+
+  it('refuses a stopped launch that is no launch seq with a hosted harness', async () => {
+    const fake = { ...launcher(), resumeStopped: vi.fn(async () => ({ ok: true })) };
+    registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => true, undefined, undefined, cards());
+    const launches = [
+      undefined, 43, null, [43, 'claude_code'],
+      ...[0, -1, 1.5, '43', null, undefined, Number.MAX_SAFE_INTEGER + 1].map((launchSeq) => ({ launchSeq, harness: 'claude_code' })),
+      ...['codex_engine', 'CLAUDE_CODE', '', null, undefined].map((harness) => ({ launchSeq: 43, harness })),
+    ];
+    for (const launch of launches) {
+      expect(await call(IPC.FACTORY_RESUME_STOPPED, fromTop, AGENT, launch)).toEqual({ ok: false, reason: 'not_found' });
+    }
+    expect(fake.resumeStopped).not.toHaveBeenCalled();
+  });
+
+  it("drops a stopped agent's resume answer once the document changed during the relaunch", async () => {
+    const fake = { ...launcher(), resumeStopped: vi.fn(async () => ({ ok: true })) };
+    let navigate!: () => void;
+    const bound = { ...window, webContents: { mainFrame: top, send, on: (_event: string, fn: () => void) => { navigate = fn; } } } as unknown as BrowserWindow;
+    bindFactoryLaunchDocument(bound);
+    registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => bound, undefined, undefined, undefined, cards());
+    const answer = call(IPC.FACTORY_RESUME_STOPPED, fromTop, AGENT, { launchSeq: 43, harness: 'claude_code' });
+    navigate();
+    expect(await answer).toEqual({ ok: false, reason: 'not_main_frame' });
+    expect(fake.resumeStopped).toHaveBeenCalledOnce();
   });
 
   it("drops a Resume's answer once the document changed during the relaunch", async () => {
