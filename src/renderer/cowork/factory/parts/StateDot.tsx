@@ -5,6 +5,7 @@
  * visually hidden text; without one, the dot is hidden from it.
  */
 import type { SessionState } from '../../../../shared/factory-contract';
+import type { EntryStanding } from '../inbox/inboxModel';
 import { cn } from '../../lib/cn';
 import './parts.css';
 
@@ -35,6 +36,17 @@ const DOT_STATES: Readonly<Record<SessionState, DotState>> = {
 
 export function dotState(state: SessionState): DotState {
   return DOT_STATES[state];
+}
+
+/* The dot for where a work item stands, which its group bar and its rows
+   carry. A to-do has no agent yet, so it reads as idle; a dropped or
+   combined work item is the hollow ring. */
+const STANDING_DOTS: Readonly<Record<EntryStanding, DotState>> = {
+  needs_you: 'needs_you', in_progress: 'working', idle: 'idle', todos: 'idle', done: 'done', dropped: 'stopped', combined: 'stopped',
+};
+
+export function standingDot(standing: EntryStanding): DotState {
+  return STANDING_DOTS[standing];
 }
 
 export interface StateDotProps {

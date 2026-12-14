@@ -335,7 +335,7 @@ function storedPages(storage: Storage): Set<string> {
 /*
  * Removes the stored drafts of the pages a full read of the project's
  * Library list proves gone. `knownPageIds` holds every page that read
- * returned, the Trash and the reminded pages included. A draft goes only when
+ * returned, the archived and the reminded pages included. A draft goes only when
  * it names this project as the list that shows its page and the read lacks
  * that page. A draft that names no list, such as a work item's note's or one
  * stored before drafts named it, stays, and so does a draft this window wrote:

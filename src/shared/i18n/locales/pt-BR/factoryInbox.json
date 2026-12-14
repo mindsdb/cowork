@@ -49,7 +49,7 @@
     "captureText": "Registrar o texto selecionado",
     "highlight": "Destacar o texto selecionado",
     "note": "Adicionar nota ao texto selecionado",
-    "toggleTray": "Abrir ou fechar a bandeja",
+    "togglePanel": "Abrir ou fechar o painel direito",
     "sendTray": "Enviar as notas da bandeja",
     "oldestAsk": "Abrir a solicitação mais antiga",
     "hideSidebar": "Ocultar a barra lateral",

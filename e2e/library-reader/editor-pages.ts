@@ -93,7 +93,7 @@ type StoredVersion = Omit<PageVersionDetail, 'sha256'>;
 
 const LISTED = {
   project_id: 'project-cowork', project_name: 'cowork', writer_name: null, asked: null, read_at: null,
-  trashed_at: null, purge_at: null, file_missing: false,
+  trashed_at: null, file_missing: false,
 } as const satisfies Partial<PageSummary>;
 
 function markdown(...blocks: string[]): string {
