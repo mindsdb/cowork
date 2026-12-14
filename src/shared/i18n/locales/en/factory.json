@@ -136,6 +136,13 @@
     "description": "Describe the work or paste a Linear or GitHub issue link",
     "placeholder": "Fix the flaky login test",
     "kind": "Kind of work",
+    "noKind": "Start work picks",
+    "noKindName": "Kind: Start work picks",
+    "noKindLead": "With no kind picked, Start work proposes one as it hands off, and you can change it on the work item’s page.",
+    "offReasons": {
+      "project": "Pick a project",
+      "text": "Describe the work"
+    },
     "model": "Model",
     "effort": "Effort",
     "defaultModel": "Default model",
@@ -788,8 +795,6 @@
     "back": "Back",
     "forward": "Forward",
     "search": "Search",
-    "searchPrefix": "Search:",
-    "searchLast": "Search, last search: {query}",
     "searchTitle": "Search ({shortcut})",
     "backTo": "Back to",
     "history": "History",
@@ -1056,6 +1061,17 @@
     "itemNotes": "{count, plural, one {# note} other {# notes}}"
   },
   "coordinator": {
+    "afterStopped": "After it stopped",
+    "contextFull": "When it’s stuck or its context is full",
+    "waitsOnYou": "Coordinator, waits on you",
+    "restartTitle": "Restart the coordinator from its note?",
+    "restartBody": "It stopped at {time} and wrote where it was. A restart starts it again from that note.",
+    "replaceTitle": "Replace the coordinator?",
+    "replaceBody": "A new coordinator starts from the old one’s note, and the old one ends. Your work items don’t change.",
+    "replace": "Replace",
+    "openNote": "Open its note",
+    "writing": "Waiting for the coordinator to write its note and stop.",
+    "actionFailed": "Couldn’t complete this action. Check the latest card and try again.",
     "loading": "Loading…",
     "loadFailed": "Couldn’t load the coordinator.",
     "retry": "Retry",
@@ -1441,5 +1457,12 @@
       "edit": "Edited and saved",
       "drop": "Dropped"
     }
+  },
+  "sendRecord": {
+    "list": "Your messages to {agent}",
+    "working": "{agent} is working on your message · {time}",
+    "retryClosed": "This message can’t go again. Resolve it.",
+    "resolveFailed": "Couldn’t resolve the message. Try again in a moment.",
+    "reconnecting": "Reconnecting… your messages as of {time}"
   }
 }

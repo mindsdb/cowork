@@ -116,7 +116,8 @@
     "taskDeleted": "Se eliminó su tarea",
     "chatDeleted": "Se eliminó su chat",
     "archived": "Se archivó su tarea",
-    "recordsDeleted": "Registros eliminados · sus hallazgos y PR se quedan"
+    "recordsDeleted": "Registros eliminados · sus hallazgos y PR se quedan",
+    "trayWorking": "Trabajando en tus notas, desde la bandeja · {time}"
   },
   "watch": {
     "trustCodexHooks": "Codex aún no confía en los hooks de Cowork; confía en ellos en /hooks",

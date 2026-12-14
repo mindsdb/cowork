@@ -6,7 +6,9 @@
  * terminal, its time as an icon and a value, its cost with Show cost on, and
  * its "⋮" menu. The row grows a second line only for what the chips can't
  * say: what Cowork can't see of the agent, what it started without, its
- * state's own line with Stop now or Force stop beside it, its records line,
+ * state's own line with Stop now or Force stop beside it, or "Working on
+ * your notes, from the tray · 3 min" in a plain line's place while a tray
+ * send to the agent is `read` (trayReadingSince), its records line,
  * the cost's notes, a stop request's answer and what waits to be typed into
  * its tab. Once the user deleted its records, "records deleted" stands in
  * place of its time and cost.
@@ -50,11 +52,12 @@ import { useRelaunch } from '../agent/useRelaunch';
 import type { AgentLatestPage } from '../../../../shared/factory-contract';
 import type { AgentGroup, InboxAgent, LineCode, SessionCost } from '../inbox/inboxModel';
 import { AgentMailBadge, hasMailStatus } from '../agent/AgentMailBadge';
-import { hoursAndMinutes } from '../inbox/inboxLabels';
+import { duration, hoursAndMinutes } from '../inbox/inboxLabels';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import {
   AccessChip, AttentionChip, DenseRow, EffortChip, PartTime, PropertyChip, UltracodeChip, type DotState, type RowChips,
 } from '../parts';
+import { trayReadingSince, useOpenTraySends } from '../library/openTraySends';
 import { queueOf, useSendQueue } from '../queue/sendQueueStore';
 import { SendQueueList } from '../queue/SendQueueList';
 import { StopNowResult, useStopRequests, type StopNowOptions } from '../useStopNow';
@@ -212,8 +215,18 @@ export function AgentRow({
   const { t: factoryT } = useTranslation('factory');
   const { state: queues } = useSendQueue();
   const title = agentTitle(t, agent);
-  const line = stateLine(t, inbox, agent, now, i18n.language);
-  const page = writtenPage(agent);
+  /* A tray send the agent reads takes a plain state line's place, in the
+     progress tone, for as long as the send stays `read`. A prompt in the
+     agent's terminal, a stop under way and a failure keep their own line,
+     since each asks more of the user than the tray line does. */
+  const reading = trayReadingSince(useOpenTraySends(), agent.session_id);
+  const readingSince = reading && lineTone(agent.line_code) === 'plain' ? reading : null;
+  const line = readingSince ? t('line.trayWorking', { time: duration(inbox, readingSince, now) })
+    : stateLine(t, inbox, agent, now, i18n.language);
+  const tone: LineTone = readingSince ? 'progress' : lineTone(agent.line_code);
+  /* The tray line, about the user's own send, wins over the page an Anton
+     agent wrote last. */
+  const page = readingSince ? null : writtenPage(agent);
   const records = recordsLine(t, agent);
   const cell: CostCell = showCost ? costCell(t, inbox, agent, cost) : { kind: 'none' };
   const watch = watchLine(t, agent);
@@ -271,7 +284,7 @@ export function AgentRow({
     {tools && <span className="factory-agents__line text-ink-2">{tools}</span>}
     {page ? <PageLine page={page} projectId={agent.project_id} onOpenPage={onOpenPage} />
       : line && <span className="inline-flex min-w-0 max-w-full items-center gap-2">
-        <span className={cn('factory-agents__line', TONE_INK[lineTone(agent.line_code)])}>{line}</span>
+        <span className={cn('factory-agents__line', TONE_INK[tone])} data-tray-reading={readingSince ? '' : undefined}>{line}</span>
         {lineAction && <Button size="xs" disabled={stopState === 'sending'}
           onClick={() => { void stopNow(lineAction.options); }}>{lineAction.label}</Button>}
       </span>}

@@ -1,9 +1,10 @@
 import {
   STOP_ALL_NOW_PATH, STOP_HARNESSES, STOP_HOWS, STOP_NOW_PATH, STOP_OBSERVATION_PATH, STOP_READY_PATH, STOP_SESSION_ID_MAX_CHARS,
-  WRAP_UP_TEXT, type StopAllRequest, type StopHarness, type StopHow, type StopObservation, type StopObservationOutcome,
+  FACTORY_COORDINATOR_LIFECYCLE_PATH, type CoordinatorLifecycleAction, WRAP_UP_TEXT, type StopAllRequest, type StopHarness, type StopHow, type StopObservation, type StopObservationOutcome,
   type StopRequest, type TrayPrompt,
 } from '../../shared/factory-contract';
 import { checkTypedBox, readScreenVerdict, screenOf } from './claude-screen';
+import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
 import { launchHeaders, type SidecarTarget } from './launch-client';
 import type { TypingTerminal } from './launcher';
 import type { EditorMode, SendContext } from './redirects';
@@ -290,7 +291,8 @@ export function createAgentStops(deps: StopDependencies) {
     try {
       const response = await deps.fetch(connection.origin + path, {
         method: 'POST',
-        headers: { ...connection.headers, ...launchHeaders(launchSeq), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+        headers: { ...connection.headers, ...launchHeaders(launchSeq),
+          ...(path === FACTORY_COORDINATOR_LIFECYCLE_PATH && { [FACTORY_SIGNED_IN_HEADER]: '1' }), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
         body: body === undefined ? undefined : JSON.stringify(body),
         redirect: 'error',
         signal: AbortSignal.timeout(10_000),
@@ -571,7 +573,7 @@ export function createAgentStops(deps: StopDependencies) {
   }
 
   /* The ready poll posts an empty body, as Stop all's Stop now does. */
-  async function request(target: StopConnection | null, path: string, body: StopRequest | StopAllRequest, launchSeq?: number) {
+  async function request(target: StopConnection | null, path: string, body: StopRequest | StopAllRequest | CoordinatorLifecycleAction, launchSeq?: number) {
     if (!target) return false;
     const connection = bind(target);
     const existingWatches = path === STOP_READY_PATH ? new Map(watching) : undefined;
@@ -586,7 +588,10 @@ export function createAgentStops(deps: StopDependencies) {
       if (reply === null) pollReady(target);
       return false;
     }
-    if (path === STOP_NOW_PATH && 'session_id' in body) {
+    if ('action' in body) {
+      if (reply.commands.some(c => body.action !== 'replace' || c.session_id !== body.session_id || c.force || c.how !== 'wrap_up')
+        || reply.cleanup_holders?.length) return false;
+    } else if (path === STOP_NOW_PATH && 'session_id' in body) {
       const how = body.how ?? 'now';
       if (reply.commands.some(c => c.session_id !== body.session_id || c.force !== body.force || c.how !== how)) return false;
     } else if (reply.commands.some(c => c.force)) return false;
@@ -616,6 +621,7 @@ export function createAgentStops(deps: StopDependencies) {
   }
 
   return {
+    coordinatorLifecycle: (action: CoordinatorLifecycleAction) => request(deps.connect(), FACTORY_COORDINATOR_LIFECYCLE_PATH, action),
     stopNow: (sessionId: string, force: boolean, interruptPending = false, launchSeq?: number, closeWorkItemId?: string, closeOperationId?: string) =>
       request(deps.connect(), STOP_NOW_PATH, { session_id: sessionId, force, interrupt_pending: interruptPending,
         close_work_item_id: closeWorkItemId, close_operation_id: closeOperationId } satisfies StopRequest, launchSeq),

@@ -261,6 +261,12 @@
     "architecture": "アーキテクチャ",
     "general": "一般"
   },
+  "kind": {
+    "pickedByStartWork": "{kind}（作業開始が選択）",
+    "change": "変更",
+    "named": "種類：{kind}",
+    "fixed": "作業の種類はもう変更できません。"
+  },
   "priority": {
     "1": "緊急",
     "2": "高",

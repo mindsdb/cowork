@@ -7963,7 +7963,7 @@ function AppCore() {
   };
   const factoryRouteKind = workspacePanes.route?.kind;
   const factorySidebarView = factoryRouteKind === 'workItem' ? 'inbox' : factoryRouteKind;
-  const factoryCounts = factoryCountsOf(factoryInbox);
+  const factoryCounts = factoryCountsOf(factoryInbox, coordinatorProjectId);
   const factorySideBar = {
     view: factorySidebarView,
     views: { inbox: true, agents: true, library: true },
@@ -8160,7 +8160,7 @@ function AppCore() {
           onNavigate={navigate}
           factoryBody={<FactorySideBar {...factorySideBar} />}
           factoryFooterNotice={factoryInbox.load.stale || factoryInbox.load.failed || !serverOnline ? i18n.t('workspace.reconnecting', { ns: 'factory' }) : null}
-          factoryRail={<FactoryRail {...factorySideBar} />}
+          factoryRail={<FactoryRail {...factorySideBar} onOpenSearch={() => setSearchOpen(true)} />}
           showFactory={factoryModeEnabled}
           factoryDot={hasCount(factoryCounts.openAsks)}
           onWorkspaceChange={changeWorkspace}
@@ -8809,7 +8809,7 @@ function AppCore() {
             </div>}
             <FactoryWorkspace panes={workspacePanes} keysActive={factoryKeysActive} describeRoute={workspaceItems.describe}
               shown={effectiveWorkspaceMode === 'factory'} modeSwitch={sidebarCollapsedEffective ? modeSwitch : null}
-              onStartWork={startFactoryWork} onOpenList={openFactoryView} onOpenSearch={() => setSearchOpen(true)} searchStore={factorySearch} onToggleSidebar={() => sidebarPopout ? setNavPopoutOpen(value => !value) : setSidebarCollapsed(value => !value)}
+              onStartWork={startFactoryWork} onOpenList={openFactoryView} onOpenSearch={() => setSearchOpen(true)} onToggleSidebar={() => sidebarPopout ? setNavPopoutOpen(value => !value) : setSidebarCollapsed(value => !value)}
               startBox={factoryKeysActive ? <FactoryStartBox {...startProps(factorySourceProjectId(), 'welcome')} /> : null}
               renderRoute={(location, context) => <FactoryViewContent route={location} context={context} keysActive={factoryKeysActive}
                 inbox={factoryInbox} storeKey={codeSkillScopeKey} serverOnline={serverOnline}

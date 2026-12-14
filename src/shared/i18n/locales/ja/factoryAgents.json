@@ -116,7 +116,8 @@
     "taskDeleted": "タスクが削除されました",
     "chatDeleted": "チャットが削除されました",
     "archived": "タスクがアーカイブされました",
-    "recordsDeleted": "記録削除済み・調査結果とPRは残ります"
+    "recordsDeleted": "記録削除済み・調査結果とPRは残ります",
+    "trayWorking": "トレイからのメモに取り組んでいます · {time}"
   },
   "watch": {
     "trustCodexHooks": "CodexがまだCoworkのフックを信頼していないため、/hooksで信頼してください",

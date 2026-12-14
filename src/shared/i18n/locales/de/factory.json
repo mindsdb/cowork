@@ -138,6 +138,13 @@
     "description": "Arbeit beschreiben oder einen Link zu einem Linear- oder GitHub-Issue einfügen",
     "placeholder": "Den instabilen Login-Test reparieren",
     "kind": "Art der Arbeit",
+    "noKind": "„Arbeit starten“ wählt",
+    "noKindName": "Art: „Arbeit starten“ wählt",
+    "noKindLead": "Ohne gewählte Art schlägt „Arbeit starten“ bei der Übergabe eine vor, und Sie können sie auf der Seite des Arbeitselements ändern.",
+    "offReasons": {
+      "project": "Wählen Sie ein Projekt",
+      "text": "Beschreiben Sie die Arbeit"
+    },
     "model": "Modell",
     "effort": "Aufwand",
     "defaultModel": "Standardmodell",
@@ -788,8 +795,6 @@
     "back": "Zurück",
     "forward": "Vorwärts",
     "search": "Suchen",
-    "searchPrefix": "Suche:",
-    "searchLast": "Suchen, letzte Suche: {query}",
     "searchTitle": "Suchen ({shortcut})",
     "backTo": "Zurück zu",
     "history": "Verlauf",
@@ -1056,6 +1061,17 @@
     "itemNotes": "{count, plural, one {# Notiz} other {# Notizen}}"
   },
   "coordinator": {
+    "afterStopped": "Nach dem Anhalten",
+    "contextFull": "Wenn er feststeckt oder sein Kontext voll ist",
+    "waitsOnYou": "Koordinator wartet auf Sie",
+    "restartTitle": "Koordinator anhand seiner Notiz neu starten?",
+    "restartBody": "Er hat um {time} angehalten und seinen Stand notiert. Beim Neustart macht er anhand dieser Notiz weiter.",
+    "replaceTitle": "Koordinator ersetzen?",
+    "replaceBody": "Ein neuer Koordinator startet anhand der Notiz des bisherigen Koordinators. Dieser wird beendet. Ihre Arbeitselemente bleiben unverändert.",
+    "replace": "Ersetzen",
+    "openNote": "Notiz öffnen",
+    "writing": "Warten, bis der Koordinator seine Notiz geschrieben und angehalten hat.",
+    "actionFailed": "Die Aktion konnte nicht abgeschlossen werden. Prüfen Sie die aktuelle Karte und versuchen Sie es erneut.",
     "loading": "Wird geladen…",
     "loadFailed": "Der Koordinator konnte nicht geladen werden.",
     "retry": "Erneut versuchen",
@@ -1441,5 +1457,12 @@
       "edit": "Bearbeitet und gespeichert",
       "drop": "Verworfen"
     }
+  },
+  "sendRecord": {
+    "list": "Ihre Nachrichten an {agent}",
+    "working": "{agent} arbeitet an Ihrer Nachricht · {time}",
+    "retryClosed": "Diese Nachricht kann nicht erneut gesendet werden. Markieren Sie sie als erledigt.",
+    "resolveFailed": "Die Nachricht konnte nicht als erledigt markiert werden. Versuchen Sie es gleich noch einmal.",
+    "reconnecting": "Verbindung wird wiederhergestellt… Ihre Nachrichten mit Stand {time}"
   }
 }

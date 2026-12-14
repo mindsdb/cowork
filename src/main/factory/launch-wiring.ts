@@ -29,14 +29,14 @@ import { app, ipcMain, utilityProcess, type BrowserWindow } from 'electron';
 import { diagnostic } from '../../shared/diagnostics';
 import {
   ASK_ID_MAX_CHARS, CODEX_CONVERSATION_ID_PATTERN, COWORK_TOOLS, FLOW_AGENTS, HOSTED_HARNESSES, isOneOf, LAUNCH_FAILED_REASONS,
-  PERMISSION_MODE_FLAGS, SESSION_ID_PATTERN, type HostedHarness,
+  PERMISSION_MODE_FLAGS, SESSION_ID_PATTERN, type HostedHarness, type SendRecordState,
 } from '../../shared/factory-contract';
 import type { BranchCheckAnswer } from '../../shared/factory-branch';
 import {
   CODEX_CHECKOUTS_MAX, hostedAgentsRun, isCheckoutPath, START_AGAIN_INTENTS, type CodexCheckout, type EndAgentResult, type ExtraFolderUnavailable,
   type LaunchOptions, type LaunchResult, type QuitAskAgent, type QuitAskAgents, type RestoreCard, type ResumeResult, type StartAgainRow,
 } from '../../shared/factory-launch';
-import type { TraySendOutcome } from '../../shared/factory-tray';
+import type { TrayRetryOutcome, TraySendOutcome } from '../../shared/factory-tray';
 import {
   readSendQueueAction, readSendTypeRequest, type SendQueueActionOutcome, type SendQueueSnapshot, type SendTypeOutcome,
 } from '../../shared/factory-send-queue';
@@ -85,7 +85,7 @@ import { listenToClaudeHooks } from './hook-taps';
 import { runClaudeAgents, wireAgentList, type AgentList } from './agent-list';
 import { createAgentResume } from './agent-resume';
 import { deliverNonterminalResume, launchNoteContinuation } from './resume-delivery';
-import { isResumeEdits, type ContinueResult, type ResumePreview } from '../../shared/factory-resume';
+import { isCoordinatorReplacement, isResumeEdits, type ContinueResult, type ResumePreview } from '../../shared/factory-resume';
 import { validStopSessionId, type AgentStops, type ClaudeAgentRead, type StopConnection } from './agent-stop';
 import { fromMainWindowTopFrame } from './sender-frame';
 import { createFactoryRestore, stopPreviousAgent, type FactoryRestore } from './restore';
@@ -94,7 +94,7 @@ import { readTelemetryChoice, TELEMETRY_WHEN_UNREADABLE } from './telemetry-choi
 import { lastPermissionMode, missingClaudeTranscript } from './transcript-mode';
 import { factoryAgentEnv, readLoginShellEnv } from './login-shell-env';
 import type { TerminalWriteReceipt } from './terminal-typing';
-import { createTrayTyping, createTypingTurns, readTraySendRequest, type TraySender } from './tray-send';
+import { createTrayTyping, createTypingTurns, isRecord, readTrayRetryRequest, readTraySendRequest, type TrayRetrier, type TraySender } from './tray-send';
 import { createSendQueue, createSendQueueSidecar, newReleaseAttemptId, newSendRecordId, type SendQueue, type SendQueueClock } from './send-queue';
 import { factoryQuitting, postToSidecar, prepareFactoryWorktrees, releaseFactoryWorktrees, restoreFactoryWorktrees } from './worktrees';
 import { createSideloadDelivery, runClaude, trackedSkillFolders } from './worktree-sideload';
@@ -1029,6 +1029,11 @@ export function registerFactoryLaunchHandlers(
     }
     return stops?.stop(sessionId, ...(launchSeq === undefined ? [] : [launchSeq])) ?? false;
   });
+  ipcMain.handle(IPC.FACTORY_COORDINATOR_LIFECYCLE, (event, value: unknown) => {
+    if (!trusted(event) || !isRecord(value) || !validStopSessionId(value.session_id) || !validStopSessionId(value.ask_id)
+      || !validStopSessionId(value.project_id) || (value.action !== 'replace' && value.action !== 'cancel')) return false;
+    return stops?.coordinatorLifecycle({ project_id: value.project_id, session_id: value.session_id, ask_id: value.ask_id, action: value.action }) ?? false;
+  });
   ipcMain.handle(IPC.FACTORY_STOP_ALL, (event) => trusted(event) && (stops?.stopAll() ?? false));
   ipcMain.handle(IPC.FACTORY_AGENTS, (event) => (trusted(event) ? launcher.agents() : []));
   ipcMain.handle(IPC.FACTORY_END_AGENT, (event, sessionId: unknown, askIds: unknown): Promise<EndAgentResult> | EndAgentResult => {
@@ -1125,6 +1130,19 @@ export function registerFactoryResumeHandlers(
   const trusted = trustedCaller(mainWindow, canAccess);
   ipcMain.handle(IPC.FACTORY_RESUME_PREVIEW, (event, sessionId: unknown): Promise<ResumePreview | null> | null =>
     trusted(event) && validStopSessionId(sessionId) ? resume.previewStoppedAgent(sessionId) : null);
+  ipcMain.handle(IPC.FACTORY_COORDINATOR_PROMPT, (event, id: unknown, revision: unknown, prompt: unknown): Promise<ContinueResult> | ContinueResult => {
+    if (!trusted(event)) return { ok: false, reason: 'not_main_frame' };
+    if (!validStopSessionId(id) || typeof revision !== 'string' || typeof prompt !== 'string') return { ok: false, reason: 'stale' };
+    return resume.continueStoppedAgent(id, revision, [], prompt);
+  });
+  ipcMain.handle(IPC.FACTORY_COORDINATOR_REPLACE, (event, id: unknown, revision: unknown, edits: unknown, replacement: unknown): Promise<ContinueResult> | ContinueResult => {
+    if (!trusted(event)) return { ok: false, reason: 'not_main_frame' };
+    if (!validStopSessionId(id) || typeof revision !== 'string' || !isResumeEdits(edits) || !isCoordinatorReplacement(replacement)
+      || (replacement.launch !== undefined && !isLaunchOptions(replacement.launch))) return { ok: false, reason: 'stale' };
+    const launch = replacement.launch;
+    return resume.replaceCoordinator(id, revision, edits, !launch?.codexCheckouts ? replacement
+      : { ...replacement, launch: { ...launch, codexCheckouts: expandCheckouts(launch.codexCheckouts, homedir()) } });
+  });
   ipcMain.handle(IPC.FACTORY_RESUME_CONTINUE, (event, sessionId: unknown, revision: unknown, edits: unknown): Promise<ContinueResult> | ContinueResult => {
     if (!trusted(event)) return { ok: false, reason: 'not_main_frame' };
     if (!validStopSessionId(sessionId) || typeof revision !== 'string' || !isResumeEdits(edits)) return { ok: false, reason: 'stale' };
@@ -1145,6 +1163,24 @@ export function registerFactoryTrayHandler(send: TraySender, mainWindow: () => B
     const window = mainWindow()!;
     const origin = documents.get(window);
     const outcome = await send(read);
+    return trusted(event) && documents.get(window) === origin ? outcome : notMainFrame;
+  });
+}
+
+/* A Sent row's Retry or Ask again, under the tray send's rules: only the
+   main window's top frame, on a document that still matches the running
+   store, may ask, and a document that changed while the retry ran gets no
+   outcome. */
+export function registerFactoryTrayRetryHandler(retry: TrayRetrier, mainWindow: () => BrowserWindow | null, canAccess = documentCanAccess): void {
+  const trusted = trustedCaller(mainWindow, canAccess);
+  const notMainFrame: TraySendOutcome = { kind: 'failed', failure: 'not_main_frame' };
+  ipcMain.handle(IPC.FACTORY_TRAY_RETRY, async (event, request: unknown): Promise<TrayRetryOutcome> => {
+    if (!trusted(event)) return notMainFrame;
+    const read = readTrayRetryRequest(request);
+    if (!read) return { kind: 'failed', failure: 'unavailable' };
+    const window = mainWindow()!;
+    const origin = documents.get(window);
+    const outcome = await retry(read);
     return trusted(event) && documents.get(window) === origin ? outcome : notMainFrame;
   });
 }
@@ -1286,7 +1322,8 @@ export function registerFactoryLaunchIpc(mainWindow: () => BrowserWindow | null)
       accountHome: runningAccountHome, commandLine: async pid => (await processIdentity(pid))?.commandLine ?? null, signalGroup, isAlive,
     }, current),
     deliverNonterminal: deliverNonterminalResume,
-    launchContinuation: (connection, target, preview, startLine) => launchNoteContinuation(connection, target, currentLauncher, preview, startLine),
+    launchContinuation: (connection, target, preview, startLine, replacement) =>
+      launchNoteContinuation(connection, target, currentLauncher, preview, startLine, fetch, replacement),
   });
   registerFactoryResumeHandlers(resume, mainWindow);
   const typing = createTrayTyping({
@@ -1318,7 +1355,15 @@ export function registerFactoryLaunchIpc(mainWindow: () => BrowserWindow | null)
   });
   sendQueue = queue;
   registerFactoryTrayHandler(typing.send, mainWindow);
+  registerFactoryTrayRetryHandler(typing.retry, mainWindow);
   registerFactorySendQueueHandlers(queue, mainWindow);
+}
+
+/* A send record's new state, from the `send_record.changed` event: the send
+   queue drops the text it kept for the record's Retry once the record is
+   `answered` or `resolved` (send-queue.ts's recordChanged). */
+export function factorySendRecordChanged(recordId: string, state: SendRecordState): void {
+  sendQueue?.recordChanged(recordId, state);
 }
 
 /* The newest agent-list read of a Claude Code agent this app launched, or

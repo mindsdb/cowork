@@ -63,7 +63,8 @@ beforeEach(() => {
 
 const card = () => screen.getByRole('region', { name: t('trySample.title') });
 const description = () => screen.getByRole('textbox', { name: /describe the work/i });
-const kind = () => screen.getByRole('combobox', { name: 'Kind of work' });
+/* The kind pill: "Kind of work" with a kind picked, "Kind: Start work picks" with none. */
+const kind = () => screen.getByRole('combobox', { name: /^Kind/ });
 
 describe('Try it', () => {
   it('names the folder before anything is written', () => {

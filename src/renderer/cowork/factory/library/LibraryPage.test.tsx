@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { authFetch } from '../../api';
 import { LibraryPage, WorkItemDescription } from './LibraryPage';
+import type { TraySendRow } from '../../../../shared/factory-contract';
 import type { FileRestore, PageFileState, PageSummary } from './pages';
 import { emptyTrayAnswer } from './trayFixtures';
 import { WorkItemOpenerProvider } from '../inbox/workItemOpener';
@@ -701,4 +702,61 @@ it('draws no kind chip for a page whose kind is in no Library group', () => {
   const { container } = render(<LibraryPage {...pageProps} summary={note} opened={opened} />);
   expect(heading()).toBeInTheDocument();
   expect(container.querySelector('.factory-kind-chip')).toBeNull();
+});
+
+/* A page with one resolved send, whose thread sits under "Resolved (1)", and
+   a link to that thread on the page, as the writer's "Replies to your notes"
+   writes it. */
+function threadPage() {
+  const sendId = 'snd_' + 'd'.repeat(32);
+  const page = { ...summary, head_version: 3 };
+  const opened = { ...page, file_state: 'ok' as const, version: 3,
+    body_markdown: `Please reset the clock.\n\n[Replies to your notes](library:${page.page_id}#${sendId})` };
+  const resolved: TraySendRow = {
+    send_id: sendId, page_id: page.page_id, project_id: page.project_id, session_id: 'build-12a', agent_name: 'Build',
+    state: 'resolved', reason: null, note_count: 1, created_at: '2026-12-04T22:41:00Z', updated_at: '2026-12-04T22:45:00Z',
+    read_at: null, answered_at: '2026-12-04T22:43:00Z', resolved_at: '2026-12-04T22:45:00Z', closed: true,
+    reply: 'The clock resets now.', answered_version: null, notes: [],
+    passages: [{ note_id: 'n1', number: 1, resolved_version: 3, line: 1, anchor: {
+      page_id: page.page_id, version: 3, block_line: 1, quote: 'reset the clock', end_quote: null, prefix: '', suffix: '' } }],
+  };
+  vi.mocked(authFetch).mockImplementation(async url => {
+    const path = new URL(String(url)).pathname;
+    if (path.endsWith('/tray/notes')) return json({ notes: [], writer: null, returned: null });
+    if (path.endsWith('/tray/sends')) return json({ sends: [resolved] });
+    if (path.endsWith('/pages/' + page.page_id)) return json(opened);
+    return json({ detail: 'not_found' }, 404);
+  });
+  return { sendId, page, opened };
+}
+
+it('brings the thread a visit names into view, opening the Resolved fold that holds it, and again from its address on the page', async () => {
+  const { sendId, page, opened } = threadPage();
+  const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView');
+  const { container } = render(<LibraryPage {...pageProps} summary={page} opened={opened} sendId={sendId} navigation={{}} />);
+  const card = await waitFor(() => {
+    const found = container.querySelector<HTMLElement>(`[data-send-thread="${sendId}"]`);
+    expect(found).not.toBeNull();
+    return found!;
+  });
+  await waitFor(() => expect(scroll.mock.contexts).toEqual([card]));
+  expect(screen.getByRole('button', { name: 'Resolved (1)' })).toHaveAttribute('aria-expanded', 'true');
+  expect(card).toHaveFocus();
+
+  fireEvent.click(screen.getByText('Replies to your notes'));
+  await waitFor(() => expect(scroll).toHaveBeenCalledTimes(2));
+  expect(scroll.mock.contexts[1]).toBe(card);
+  scroll.mockRestore();
+});
+
+it('brings the thread into view on a new visit to the page it already shows', async () => {
+  const { sendId, page, opened } = threadPage();
+  const view = render(<LibraryPage {...pageProps} summary={page} opened={opened} navigation={{}} />);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Resolved (1)' })).toBeInTheDocument());
+  expect(screen.getByRole('button', { name: 'Resolved (1)' })).toHaveAttribute('aria-expanded', 'false');
+  const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView');
+  view.rerender(<LibraryPage {...pageProps} summary={page} opened={opened} sendId={sendId} navigation={{}} />);
+  await waitFor(() => expect(scroll).toHaveBeenCalledOnce());
+  expect(scroll.mock.contexts[0]).toHaveAttribute('data-send-thread', sendId);
+  scroll.mockRestore();
 });

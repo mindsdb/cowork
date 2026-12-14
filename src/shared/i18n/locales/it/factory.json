@@ -138,6 +138,13 @@
     "description": "Descrivi il lavoro o incolla il link a un ticket di Linear o GitHub",
     "placeholder": "Correggere il test di accesso instabile",
     "kind": "Tipo di lavoro",
+    "noKind": "Lo sceglie Avvia lavoro",
+    "noKindName": "Tipo: lo sceglie Avvia lavoro",
+    "noKindLead": "Se non scegli un tipo, Avvia lavoro ne propone uno al passaggio di consegne, e puoi cambiarlo nella pagina dell’elemento di lavoro.",
+    "offReasons": {
+      "project": "Scegli un progetto",
+      "text": "Descrivi il lavoro"
+    },
     "model": "Modello",
     "effort": "Impegno",
     "defaultModel": "Modello predefinito",
@@ -788,8 +795,6 @@
     "back": "Indietro",
     "forward": "Avanti",
     "search": "Cerca",
-    "searchPrefix": "Ricerca:",
-    "searchLast": "Cerca, ultima ricerca: {query}",
     "searchTitle": "Cerca ({shortcut})",
     "backTo": "Torna a",
     "history": "Cronologia",
@@ -1056,6 +1061,17 @@
     "itemNotes": "{count, plural, one {# nota} other {# note}}"
   },
   "coordinator": {
+    "afterStopped": "Dopo l’arresto",
+    "contextFull": "Quando è bloccato o il contesto è pieno",
+    "waitsOnYou": "Coordinatore in attesa di una risposta",
+    "restartTitle": "Riavviare il coordinatore dalla sua nota?",
+    "restartBody": "Si è fermato alle {time} e ha annotato dove era arrivato. Al riavvio riprenderà da quella nota.",
+    "replaceTitle": "Sostituire il coordinatore?",
+    "replaceBody": "Il nuovo coordinatore parte dalla nota del precedente, che viene terminato. Gli elementi di lavoro non cambiano.",
+    "replace": "Sostituisci",
+    "openNote": "Apri la sua nota",
+    "writing": "In attesa che il coordinatore scriva la nota e si fermi.",
+    "actionFailed": "Impossibile completare l’azione. Controlla la scheda attuale e riprova.",
     "loading": "Caricamento…",
     "loadFailed": "Impossibile caricare il coordinatore.",
     "retry": "Riprova",
@@ -1441,5 +1457,12 @@
       "edit": "Modificato e salvato",
       "drop": "Scartato"
     }
+  },
+  "sendRecord": {
+    "list": "I tuoi messaggi a {agent}",
+    "working": "{agent} sta lavorando al tuo messaggio · {time}",
+    "retryClosed": "Questo messaggio non può essere inviato di nuovo. Risolvilo.",
+    "resolveFailed": "Impossibile risolvere il messaggio. Riprova tra un momento.",
+    "reconnecting": "Riconnessione… i tuoi messaggi aggiornati alle {time}"
   }
 }

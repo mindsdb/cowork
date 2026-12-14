@@ -138,6 +138,13 @@
     "description": "Describe el trabajo o pega un enlace a una incidencia de Linear o GitHub",
     "placeholder": "Arreglar la prueba de inicio de sesión inestable",
     "kind": "Tipo de trabajo",
+    "noKind": "Lo elige Iniciar trabajo",
+    "noKindName": "Tipo: lo elige Iniciar trabajo",
+    "noKindLead": "Si no eliges un tipo, Iniciar trabajo propone uno al entregar el trabajo, y puedes cambiarlo en la página del elemento de trabajo.",
+    "offReasons": {
+      "project": "Elige un proyecto",
+      "text": "Describe el trabajo"
+    },
     "model": "Modelo",
     "effort": "Esfuerzo",
     "defaultModel": "Modelo predeterminado",
@@ -788,8 +795,6 @@
     "back": "Atrás",
     "forward": "Adelante",
     "search": "Buscar",
-    "searchPrefix": "Búsqueda:",
-    "searchLast": "Buscar, última búsqueda: {query}",
     "searchTitle": "Buscar ({shortcut})",
     "backTo": "Volver a",
     "history": "Historial",
@@ -1056,6 +1061,17 @@
     "itemNotes": "{count, plural, one {# nota} other {# notas}}"
   },
   "coordinator": {
+    "afterStopped": "Después de detenerse",
+    "contextFull": "Cuando se atasca o su contexto está lleno",
+    "waitsOnYou": "Coordinador, espera tu respuesta",
+    "restartTitle": "¿Reiniciar el coordinador desde su nota?",
+    "restartBody": "Se detuvo a las {time} y anotó dónde se quedó. Al reiniciarlo, continuará desde esa nota.",
+    "replaceTitle": "¿Reemplazar al coordinador?",
+    "replaceBody": "El nuevo coordinador empieza desde la nota del anterior y el anterior finaliza. Tus elementos de trabajo no cambian.",
+    "replace": "Reemplazar",
+    "openNote": "Abrir su nota",
+    "writing": "Esperando a que el coordinador escriba su nota y se detenga.",
+    "actionFailed": "No se pudo completar la acción. Revisa la tarjeta actual y vuelve a intentarlo.",
     "loading": "Cargando…",
     "loadFailed": "No se pudo cargar el coordinador.",
     "retry": "Reintentar",
@@ -1441,5 +1457,12 @@
       "edit": "Editado y guardado",
       "drop": "Descartado"
     }
+  },
+  "sendRecord": {
+    "list": "Tus mensajes a {agent}",
+    "working": "{agent} está trabajando en tu mensaje · {time}",
+    "retryClosed": "Este mensaje no se puede volver a enviar. Resuélvelo.",
+    "resolveFailed": "No se pudo resolver el mensaje. Inténtalo otra vez en un momento.",
+    "reconnecting": "Reconectando… tus mensajes a las {time}"
   }
 }

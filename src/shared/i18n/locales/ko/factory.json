@@ -205,6 +205,13 @@
     "description": "작업을 설명하거나 Linear 또는 GitHub 이슈 링크를 붙여넣으세요",
     "placeholder": "불안정한 로그인 테스트 수정",
     "kind": "작업 유형",
+    "noKind": "작업 시작이 선택",
+    "noKindName": "유형: 작업 시작이 선택",
+    "noKindLead": "유형을 선택하지 않으면 작업 시작이 인계할 때 유형을 제안하며, 작업 항목 페이지에서 변경할 수 있습니다.",
+    "offReasons": {
+      "project": "프로젝트를 선택하세요",
+      "text": "작업을 설명하세요"
+    },
     "model": "모델",
     "effort": "추론 강도",
     "defaultModel": "기본 모델",
@@ -853,8 +860,6 @@
     "back": "뒤로",
     "forward": "앞으로",
     "search": "검색",
-    "searchPrefix": "검색:",
-    "searchLast": "검색, 마지막 검색: {query}",
     "searchTitle": "검색 ({shortcut})",
     "backTo": "돌아갈 위치",
     "history": "기록",
@@ -1121,6 +1126,17 @@
     "itemNotes": "{count, plural, other {메모 #개}}"
   },
   "coordinator": {
+    "afterStopped": "중지한 후",
+    "contextFull": "응답이 없거나 컨텍스트가 가득 찬 경우",
+    "waitsOnYou": "코디네이터가 응답을 기다립니다",
+    "restartTitle": "메모에서 코디네이터를 다시 시작할까요?",
+    "restartBody": "{time}에 중지하면서 진행 상황을 메모에 기록했습니다. 다시 시작하면 이 메모에서 이어갑니다.",
+    "replaceTitle": "코디네이터를 교체할까요?",
+    "replaceBody": "새 코디네이터가 이전 코디네이터의 메모에서 시작하고 이전 코디네이터는 종료됩니다. 작업 항목은 그대로 유지됩니다.",
+    "replace": "교체",
+    "openNote": "메모 열기",
+    "writing": "코디네이터가 메모를 작성하고 중지할 때까지 기다리는 중입니다.",
+    "actionFailed": "작업을 완료할 수 없습니다. 최신 카드를 확인한 후 다시 시도하세요.",
     "loading": "불러오는 중…",
     "loadFailed": "코디네이터를 불러올 수 없습니다.",
     "retry": "다시 시도",
@@ -1441,5 +1457,12 @@
       "edit": "수정 후 저장",
       "drop": "버림"
     }
+  },
+  "sendRecord": {
+    "list": "{agent}에 보낸 메시지",
+    "working": "{agent}이(가) 메시지를 처리하고 있습니다 · {time}",
+    "retryClosed": "이 메시지는 다시 보낼 수 없습니다. 해결하세요.",
+    "resolveFailed": "메시지를 해결할 수 없습니다. 잠시 후 다시 시도하세요.",
+    "reconnecting": "다시 연결하는 중… {time} 기준 메시지"
   }
 }

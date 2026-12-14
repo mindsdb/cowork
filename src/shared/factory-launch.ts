@@ -5,14 +5,14 @@
  * the launch; the agent's page is in src/renderer/cowork/factory/agent/.
  */
 
-import type { ContinueResult, ResumeEdit, ResumePreview } from './factory-resume';
+import type { ContinueResult, CoordinatorReplacement, ResumeEdit, ResumePreview } from './factory-resume';
 import {
   REFUSAL_CODES, WORKTREE_CALL_FAILURES, type WorktreeAuthority, type WorktreeCall, type WorktreeCallFailure, type WorktreeOpening,
   type WorktreePreview, type WorktreeRefusalCode, type WorktreeTarget,
 } from './factory-worktree';
 import type { BranchCheckAnswer, BranchRefusal, BranchTarget } from './factory-branch';
 import {
-  LAUNCH_FAILED_REASONS, RELAUNCH_REFUSALS, type CoordinatorProposalLink, type FactoryProposalStart, type FlowAgent, type GoRefusal,
+  LAUNCH_FAILED_REASONS, RELAUNCH_REFUSALS, type CoordinatorLifecycleAction, type CoordinatorProposalLink, type FactoryProposalStart, type FlowAgent, type GoRefusal,
   type HostedHarness, type LaunchFailedReason, type MemoryLevel, type RefusedSkill, type RelaunchIntent, type RelaunchRefusal,
 } from './factory-contract';
 import type { LaunchCheck, LaunchCheckContext } from './factory-launch-checks';
@@ -464,10 +464,13 @@ export interface FactoryLaunchBridge {
   /* A go launched an agent: the window opens its page. */
   onOpened(callback: (agent: HostedAgentInfo) => void): () => void;
   /* The members below are absent on an older shell, so the window calls
-     them with `?.`. Resume relaunches an agent whose process exited without
-     Cowork asking, in the same Terminal. */
+     them with `?.`. */
+  coordinatorLifecycle?(action: CoordinatorLifecycleAction): Promise<boolean>;
+  promptStoppedCoordinator?(sessionId: string, revision: string, prompt: string): Promise<ContinueResult>;
+  replaceCoordinator?(sessionId: string, revision: string, edits: readonly ResumeEdit[], replacement: CoordinatorReplacement): Promise<ContinueResult>;
   previewStoppedAgent?(sessionId: string): Promise<ResumePreview | null>;
   continueStoppedAgent?(sessionId: string, revision: string, edits?: readonly ResumeEdit[]): Promise<ContinueResult>;
+  /* Resume relaunches an agent whose process exited without Cowork asking, in the same Terminal. */
   resumeAgent?(sessionId: string, mode?: 'own_login' | 'mindshub'): Promise<ResumeResult>;
   mindshubNotices?(): Promise<readonly MindsHubNotice[]>;
   /* Start again after a Codex tab's trust step: once Codex trusts Cowork's

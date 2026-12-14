@@ -21,9 +21,13 @@ The frontend and backend are developed and released independently. At runtime, t
 
 In Agents, choose **Resume** on a stopped agent to review its latest note, its writer and changes since the stop. If its project coordinator also stopped, review both notes and choose **Resume with the coordinator**. Library Send uses the same order before delivering your notes. After Cowork closes mid-turn, **Continue** resumes the interrupted step.
 
+On the Coordinator page, **Restart** resumes the same stopped coordinator. **Open its note** opens the note in the Library. After four hours or a compaction, choose **Replace** to ask the coordinator to write a handoff. Review the note and the start line, then choose **Start**. The new coordinator takes the project name and receives messages addressed to the old one.
+
 ## Factory Library
 
 When you send notes to a page’s writer, the reader underlines the passages and opens a thread beside the first one. The writer’s reply appears there and in the tray’s Sent tab. Choose **Open the thread** to jump back to the passage. If the passage changes or disappears, look under **Text changed since** to open the version where you sent the notes. Resolving the thread also resolves the send in the tray.
+
+The tray's Sent tab follows each send until it is answered. A send that stalls reads **Needs attention** with the reason, such as "typed, not sent" or "queued for 10 minutes", and offers **Retry**. A send whose writer ended its turn without an answer reads, for example, "Build finished without answering" and offers **Ask again**. Both keep their notes out of the tray, and the Sent tab and the tray button count them until you choose **Resolve** or **Back to tray**. While the writer works on your notes, its Agents row reads "Working on your notes, from the tray". The writer answers on its own findings page, under "Replies to your notes", and each passage keeps the number it had in the tray. When Cowork is in the background, an answer posts a notification such as "Build answered your notes", and clicking it opens the page at the send's thread. Messages you send from the coordinator's panel show the same states in the panel, with **Retry**, **Ask again** and **Resolve**.
 
 In the Factory Library, choose **Remind me later** on a page or press **Z** on its row. The reminder filter shows its return time and offers **Remind now**. A due page returns unread, including after a restart. Select rows with their checkboxes, Cmd-click, or Shift-click to mark them read, remind later, or archive them together. One **Undo** reverses changes that still belong to that action. Pages keep any newer read marks, reminders, or archives. **Edit** on a page opens its Markdown in an editor that saves the file's exact text as a new version, keeps an unsaved draft on this computer, and merges a version saved in the meantime. [The editor, its drafts and its saves](FACTORY-DEV.md#factory-library)
 
@@ -481,7 +485,9 @@ In a trusted Factory Codex tab, Codex reads the session’s Cowork memory alongs
 
 ### Search in Factory
 
-Press **Cmd+K** from a Factory view to search your work items by title, short ID or full ID, agents by name or work item, Library pages by title or by their current text, and messages by subject. A work item's short ID is the first 8 characters of its ID, and Details on the work item's page shows the full ID. Search matches an ID only when you enter all 8 or all 36 characters. Work items stay searchable after they close or leave the Inbox.
+Press **Cmd+K** from a Factory view, or click the magnifier in the side bar's header, to search your work items by title, short ID or full ID, agents by name or work item, Library pages by title or by their current text, and messages by subject. A work item's short ID is the first 8 characters of its ID, and Details on the work item's page shows the full ID. Search matches an ID only when you enter all 8 or all 36 characters. Work items stay searchable after they close or leave the Inbox.
+
+When the side bar is folded to its rail, the magnifier sits right after Start work.
 
 Select a result to open and focus its destination. Selecting an ended agent reveals its row in Agents. A message opens its sender’s agent page. Press **Esc** to return to where you opened search. In a list with a search field, press **/** to focus that field. In the Library list, **/** opens Cmd+K search.
 
