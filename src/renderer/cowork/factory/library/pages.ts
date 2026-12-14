@@ -27,7 +27,7 @@ export function pageGroup(kind: string): LibraryGroup | undefined {
   return groups.find(group => (libraryKinds[group] as readonly string[]).includes(kind));
 }
 
-/* The kinds a person can move to the Trash, as the sidecar's `DELETABLE_KINDS`
+/* The kinds a person can archive, as the sidecar's `DELETABLE_KINDS`
    lists them (cowork-server, cowork/factory/library_contracts.py). Every
    other kind (a work item's note, the project's README, Context, State and Log
    pages, and a resume card) stays in the Library. */
@@ -41,11 +41,6 @@ export function isDeletable(kind: PageKind): boolean {
 export function canUpdateWithAgent(kind: PageKind): boolean {
   return (ANALYSIS_KINDS as readonly PageKind[]).includes(kind);
 }
-
-/* The days a page stays in the Trash before the sidecar removes it for good,
-   as the sidecar's `TRASH_RETENTION` sets them (cowork-server,
-   cowork/factory/library_contracts.py). */
-export const TRASH_RETENTION_DAYS = 30;
 
 /* What the page's file held when the sidecar read the page, as its
    `PageDetail.file_state` names it. The body always comes from the head
@@ -75,10 +70,9 @@ export interface PageSummary {
   remind_later?: PageReminder | null;
   asked: string | null;
   answered_at?: string | null;
-  /* When the page moved to the Trash, and when the sidecar removes it for
-     good. Both are null while the page is listed. */
+  /* When the page was archived; null while the page is listed. The sidecar
+     keeps an archived page until the user deletes it. */
   trashed_at: string | null;
-  purge_at: string | null;
   /* No regular file sits at the page's path. Only the list fills it in. */
   file_missing: boolean;
   /* A link can appear or disappear without changing the head version.
@@ -326,27 +320,6 @@ async function readPageList(projectId: string, params: URLSearchParams, signal: 
   return { pages: pages.filter(page => page.project_id === projectId && pageGroup(page.kind)), watcher_stopped };
 }
 
-/* The project's listed pages. The sidecar leaves every page in the Trash out
-   of this answer. */
-export async function listPages(
-  projectId: string, signal: AbortSignal, query = '', picks?: LibraryPreferences, includeReminded = false,
-): Promise<PageSummary[]> {
-  const params = new URLSearchParams({ project_id: projectId });
-  if (query) params.set('q', query);
-  if (includeReminded) params.set('include_reminded', 'true');
-  if (query && picks) {
-    if (picks.unread_only) params.set('unread_only', 'true');
-    if (picks.work_item_id) params.set('work_item_id', picks.work_item_id);
-    /* A work-item list also includes its private description. Limit the Library
-     * search to the visible kinds even when the user has selected the All tab. */
-    if (picks.kind_tab !== 'all' || picks.work_item_id) {
-      const kinds = picks.kind_tab === 'all' ? Object.values(libraryKinds).flat() : libraryKinds[picks.kind_tab];
-      for (const kind of kinds) params.append('kind', kind);
-    }
-  }
-  return (await readPageList(projectId, params, signal)).pages;
-}
-
 /* One work item's listed pages, its description among them, as a work
    item's page nests them under their writers. */
 export async function listWorkItemPages(projectId: string, workItemId: string, signal: AbortSignal): Promise<PageSummary[]> {
@@ -354,8 +327,8 @@ export async function listWorkItemPages(projectId: string, workItemId: string, s
   return (await readPageList(projectId, params, signal)).pages.filter(page => page.work_item_id === workItemId);
 }
 
-/* The project's listed pages and the pages in its Trash, in one read. Only
-   the Library list asks for the Trash. */
+/* The project's listed pages and its archived pages, in one read. Only the
+   Library list asks for the archived pages. */
 export async function listPagesWithTrash(projectId: string, signal: AbortSignal): Promise<PageList> {
   return readPageList(projectId, new URLSearchParams({ project_id: projectId, include_trashed: 'true', include_reminded: 'true' }), signal);
 }
@@ -488,15 +461,15 @@ async function send(method: 'DELETE' | 'POST', path: string, body?: object, sign
   });
 }
 
-/* Moves the page to the Trash. The sidecar refuses a kept kind with 409
+/* Archives the page. The sidecar refuses a kept kind with 409
    `kind_not_deletable`, which the thrown error's code names, and answers 404
-   for a page already in the Trash. */
+   for a page already archived. */
 export async function moveToTrash(pageId: string): Promise<void> {
   const response = await send('DELETE', pagePath(pageId));
   if (!response.ok) throw await refusal(response);
 }
 
-/* Moves a page in the Trash back to its list with every version. */
+/* Moves an archived page back to its list with every version. */
 export async function restoreFromTrash(pageId: string, signal?: AbortSignal): Promise<void> {
   const response = await send('POST', pagePath(pageId) + '/restore', undefined, signal);
   if (!response.ok) throw await refusal(response);
@@ -530,9 +503,12 @@ export type PageImageUpload =
    page's project Library folder. The sidecar names the file and never reads
    the upload's own name. Any refusal but the two PageImageUpload names
    throws LibraryHttpError, as the page's other writes do: 404 for a page
-   gone or in the Trash, 403 `window_proof_required`, 409
-   `images_folder_link` and 507 `disk_full`. A 10 MiB body takes longer to
-   send than a save, so the upload waits 30 seconds. */
+   gone or in the Trash, 403 `window_proof_required`, 409 with the code
+   `images_folder_link`, `images_folder_read_only` or
+   `images_folder_not_a_folder`, and 507 `disk_full`. A 404's string
+   `detail` is the error's reason: the sidecar's own is `not_found`, and a
+   sidecar older than the route answers the router's `Not Found`. A 10 MiB
+   body takes longer to send than a save, so the upload waits 30 seconds. */
 export async function uploadPageImage(pageId: string, file: Blob): Promise<PageImageUpload> {
   const form = new FormData();
   form.append('file', file);
@@ -541,10 +517,26 @@ export async function uploadPageImage(pageId: string, file: Blob): Promise<PageI
   });
   if (response.status === 413) return { ok: false, refusal: 'too_large' };
   if (response.status === 415) return { ok: false, refusal: 'unsupported' };
+  if (response.status === 404) {
+    const detail = await refusalDetail(response);
+    throw new LibraryHttpError(404, null, typeof detail === 'string' ? detail : null);
+  }
   if (!response.ok) throw await refusal(response);
   const image: PastedImage = await response.json();
   if (typeof image.link !== 'string' || image.link === '') throw new Error('Library returned no image link');
   return { ok: true, image };
+}
+
+/* Deletes an archived page for good: the page, every version and its file.
+   The sidecar answers 204 once it is gone and 404 for a page it doesn't hold.
+   It answers 409 `not_archived` for a page that is listed, and 409
+   `page_file_unwritable` when it can't remove the page's file, which keeps
+   the page archived with every version. A desktop launch answers 403 to a
+   request without the window's proof. Each refusal throws LibraryHttpError,
+   whose code names a 409's reason. */
+export async function deleteArchivedPage(pageId: string, signal?: AbortSignal): Promise<void> {
+  const response = await send('POST', pagePath(pageId) + '/delete', undefined, signal);
+  if (!response.ok) throw await refusal(response);
 }
 
 /* The Restore file route's request body, the sidecar's `FileRestore`.

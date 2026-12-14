@@ -1,11 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { isolateHistory, redo, undo } from '@codemirror/commands';
 import { EditorView } from '@codemirror/view';
 import { authFetch } from '../../api';
 import MarkdownEditor from '../../components/markdown/MarkdownEditor';
 import type { LineSeparator } from '../../components/markdown/markdownEditorText';
 import { pastedImagePhrases, uploadPastedImage } from './PageEditor';
-import { imageAltText, imageSize, pageImagePaste, type PageImageUploadResult } from './pageImagePaste';
+import {
+  imageAltText, imageSize, pageImagePaste, PendingPastes, REFUSAL_HOLD_MS, type PageImageUploadResult,
+} from './pageImagePaste';
 
 vi.mock('../../api', async importOriginal => ({
   ...await importOriginal<typeof import('../../api')>(),
@@ -14,6 +17,7 @@ vi.mock('../../api', async importOriginal => ({
 }));
 
 afterEach(() => {
+  vi.useRealTimers();
   cleanup();
   vi.resetAllMocks();
 });
@@ -29,22 +33,27 @@ function heldUpload() {
   const upload = vi.fn<(file: File) => Promise<PageImageUploadResult>>(
     () => new Promise(resolve => { answers.push(resolve); }),
   );
-  /* Answers the oldest open upload, and lets the editor take the answer. */
+  /* Answers the oldest open upload, and lets the editor take the answer and
+     the next upload, of this paste or a paste after it, start. Each step
+     between them is a promise's turn, and the test's timers may be fake. */
   const answer = async (result: PageImageUploadResult) => {
     const next = answers.shift();
     if (!next) throw new Error('No upload is waiting.');
     await act(async () => {
       next(result);
-      await Promise.resolve();
+      for (let turn = 0; turn < 20; turn += 1) await Promise.resolve();
     });
   };
   return { upload, answer };
 }
 
-function renderEditor({ upload, text = '', separator = '\n', readOnly = false }: {
+function renderEditor({
+  upload, text = '', separator = '\n', readOnly = false, pastes = new PendingPastes(), closedText = () => {},
+}: {
   upload: (file: File) => Promise<PageImageUploadResult>; text?: string; separator?: LineSeparator; readOnly?: boolean;
+  pastes?: PendingPastes; closedText?: (text: string) => void;
 }) {
-  const extensions = [pageImagePaste({ upload, phrases: pastedImagePhrases })];
+  const extensions = [pageImagePaste({ upload, phrases: pastedImagePhrases, pastes, closedText })];
   render(<MarkdownEditor initialText={text} separator={separator} docKey="pg_1" onChange={() => {}} onSave={() => {}}
     ariaLabel="Markdown" readOnly={readOnly} extensions={extensions} />);
   const dom = document.querySelector<HTMLElement>('.cm-editor');
@@ -152,7 +161,15 @@ describe('pasting an image into a page', () => {
     expect(screen.getByText('image.png · pasted · 5 KB')).toBeInTheDocument();
   });
 
-  it('writes nothing for an image the Library refuses as unsupported, and clears the line at the next change', async () => {
+  it('names an image one byte over the limit by its size rounded up, so it never reads as the limit', () => {
+    const upload = vi.fn<(file: File) => Promise<PageImageUploadResult>>();
+    const view = renderEditor({ upload, text: 'Text' });
+    paste(view, [image('edge.png', 10 * MB + 1)]);
+    expect(upload).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent('That image is 10.1 MB. Images up to 10 MB paste into a page.');
+  });
+
+  it('writes nothing for an image the Library refuses as unsupported', async () => {
     const { upload, answer } = heldUpload();
     const view = renderEditor({ upload, text: 'Text' });
     paste(view, [image('photo.heic.png', 40 * KB)]);
@@ -161,7 +178,49 @@ describe('pasting an image into a page', () => {
     const line = screen.getByRole('alert');
     expect(line).toHaveTextContent('Only PNG, JPEG, GIF and WebP images paste into a page.');
     expect(line).toHaveClass('cm-page-image-refused');
-    type(view, 0, 'x');
+  });
+
+  it('keeps a refusal that arrives after the paste through typing until it has shown for a while, then clears it at the next change', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const { upload, answer } = heldUpload();
+    const view = renderEditor({ upload, text: 'Text' });
+    placeCaret(view, 'Text'.length);
+    paste(view, [image('photo.png', 40 * KB)]);
+    /* The user keeps typing while the image uploads. */
+    type(view, view.state.doc.length, ' more');
+    await answer({ ok: false, refusal: 'unsupported' });
+    expect(screen.getByRole('alert')).toHaveTextContent('Only PNG, JPEG, GIF and WebP images paste into a page.');
+    type(view, view.state.doc.length, ' typing');
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    act(() => { vi.advanceTimersByTime(REFUSAL_HOLD_MS - 1); });
+    type(view, view.state.doc.length, ' on');
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    act(() => { vi.advanceTimersByTime(1); });
+    /* Shown long enough, it stays until the next change. */
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    type(view, view.state.doc.length, '.');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(view.state.sliceDoc()).toBe('Text more typing on.');
+  });
+
+  it('ends a held refusal whose line a change with no user event replaces, as Merge\'s whole-text swap does', async () => {
+    const { upload, answer } = heldUpload();
+    const view = renderEditor({ upload, text: 'Line one\nLine two' });
+    placeCaret(view, view.state.doc.length);
+    paste(view, [image('photo.png', 40 * KB)]);
+    await answer({ ok: false, refusal: 'unsupported' });
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    act(() => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: 'New one\nLine one\nLine two' } }));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('clears a refused image\'s line that arrives after the paste at the next paste', async () => {
+    const { upload, answer } = heldUpload();
+    const view = renderEditor({ upload, text: 'Text' });
+    paste(view, [image('photo.png', 40 * KB)]);
+    await answer({ ok: false, refusal: 'unsupported' });
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    paste(view, [image('next.png', KB)]);
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -204,10 +263,102 @@ describe('pasting an image into a page', () => {
   it('takes the image of a browser image copy, which also carries its HTML', async () => {
     const { upload, answer } = heldUpload();
     const view = renderEditor({ upload });
-    paste(view, [image('logo.png', KB)], { 'text/html': '<img src="https://example.com/logo.png">' });
+    paste(view, [image('logo.png', KB)], {
+      'text/html': '<meta charset="utf-8"><!--StartFragment--><img src="https://example.com/logo.png" alt="Logo"><!--EndFragment-->',
+    });
     expect(upload).toHaveBeenCalledTimes(1);
     await answer({ ok: true, link: LINK });
     expect(view.state.sliceDoc()).toBe(`![logo](${LINK})`);
+  });
+
+  it('takes the image of a Firefox image copy, whose text is the image\'s address that its HTML\'s <img> also holds', async () => {
+    const { upload, answer } = heldUpload();
+    const view = renderEditor({ upload });
+    paste(view, [image('logo.png', KB)], {
+      'text/plain': 'https://example.com/logo.png',
+      'text/html': '<img src="https://example.com/logo.png" alt="Logo">',
+    });
+    expect(upload).toHaveBeenCalledTimes(1);
+    await answer({ ok: true, link: LINK });
+    expect(view.state.sliceDoc()).toBe(`![logo](${LINK})`);
+  });
+
+  it('takes the image of a Safari image copy, whose only text is the image\'s web address and which has no HTML', async () => {
+    const { upload, answer } = heldUpload();
+    const view = renderEditor({ upload });
+    paste(view, [image('cat.png', KB)], { 'text/plain': 'https://example.com/photos/cat.jpg' });
+    expect(upload).toHaveBeenCalledTimes(1);
+    await answer({ ok: true, link: LINK });
+    expect(view.state.sliceDoc()).toBe(`![cat](${LINK})`);
+  });
+
+  it('leaves a paste whose text is more than one web address, beside its image and with no HTML, to the editor', () => {
+    const upload = vi.fn<(file: File) => Promise<PageImageUploadResult>>();
+    const view = renderEditor({ upload });
+    paste(view, [image('cat.png', KB)], { 'text/plain': 'https://example.com/a\nhttps://example.com/b' });
+    expect(upload).not.toHaveBeenCalled();
+  });
+
+  it('leaves a paste whose text is an address that no <img> of its HTML holds to the editor', () => {
+    const upload = vi.fn<(file: File) => Promise<PageImageUploadResult>>();
+    const view = renderEditor({ upload });
+    paste(view, [image('logo.png', KB)], {
+      'text/plain': 'https://example.com/about',
+      'text/html': '<img src="https://example.com/logo.png" alt="Logo">',
+    });
+    expect(upload).not.toHaveBeenCalled();
+    expect(screen.queryByText('Saving image…')).toBeNull();
+  });
+
+  it('leaves a Finder copy of an image beside a file that is no image to the editor, which pastes their names', () => {
+    const upload = vi.fn<(file: File) => Promise<PageImageUploadResult>>();
+    const view = renderEditor({ upload });
+    const pdf = new File(['%PDF'], 'notes.pdf', { type: 'application/pdf' });
+    paste(view, [image('shot.png', KB), pdf], { 'text/plain': 'shot.png\rnotes.pdf' });
+    expect(upload).not.toHaveBeenCalled();
+    expect(screen.queryByText('Saving image…')).toBeNull();
+    expect(view.state.sliceDoc()).toBe('shot.png\nnotes.pdf');
+  });
+
+  it('takes the image of a file copied in Finder, whose text is only its name', async () => {
+    const { upload, answer } = heldUpload();
+    const view = renderEditor({ upload });
+    paste(view, [image('shot.png', KB)], { 'text/plain': 'shot.png' });
+    expect(upload).toHaveBeenCalledTimes(1);
+    await answer({ ok: true, link: LINK });
+    expect(view.state.sliceDoc()).toBe(`![shot](${LINK})`);
+  });
+
+  it('leaves a spreadsheet\'s cells, which carry a picture of themselves, to the Markdown paste as a table', () => {
+    const upload = vi.fn<(file: File) => Promise<PageImageUploadResult>>();
+    const view = renderEditor({ upload });
+    paste(view, [image('image.png', 20 * KB)], {
+      'text/plain': 'Region\tSales\r\nEast\t10\r\n',
+      'text/html': '<html><head><style>td { color: black; }</style></head><body><table>'
+        + '<tr><td>Region</td><td>Sales</td></tr><tr><td>East</td><td>10</td></tr></table></body></html>',
+    });
+    expect(upload).not.toHaveBeenCalled();
+    expect(screen.queryByText('Saving image…')).toBeNull();
+    expect(view.state.sliceDoc()).toBe(['| Region | Sales |', '| --- | --- |', '| East | 10 |'].join('\n'));
+  });
+
+  it('leaves a copy of one column of cells, with its picture, to the editor as its text', () => {
+    const upload = vi.fn<(file: File) => Promise<PageImageUploadResult>>();
+    const view = renderEditor({ upload });
+    paste(view, [image('image.png', 8 * KB)], {
+      'text/plain': 'East\nWest\n',
+      'text/html': '<table><tr><td>East</td></tr><tr><td>West</td></tr></table>',
+    });
+    expect(upload).not.toHaveBeenCalled();
+    expect(view.state.sliceDoc()).toBe('East\nWest\n');
+  });
+
+  it('leaves a paste whose HTML holds text beside its image to the editor, though its plain text is empty', () => {
+    const upload = vi.fn<(file: File) => Promise<PageImageUploadResult>>();
+    const view = renderEditor({ upload });
+    paste(view, [image('image.png', 8 * KB)], { 'text/html': '<p>Quarterly <b>totals</b></p><img src="chart.png">' });
+    expect(upload).not.toHaveBeenCalled();
+    expect(view.state.sliceDoc()).toBe('Quarterly **totals**');
   });
 
   it('leaves a paste of a file that is no image to the editor', () => {
@@ -244,6 +395,246 @@ describe('pasting an image into a page', () => {
     act(() => view.dispatch({ changes: { from: 0, to: view.state.doc.length } }));
     expect(screen.queryByText('a.png · pasted · 1 KB')).toBeNull();
   });
+
+  it('keeps a stored image\'s block on its link through a change with no user event that swaps the whole text, as Merge\'s does', async () => {
+    const { upload, answer } = heldUpload();
+    const view = renderEditor({ upload, text: 'Top\n\nMiddle\n' });
+    placeCaret(view, 'Top\n\nMiddle'.length);
+    paste(view, [image('a.png', KB)]);
+    await answer({ ok: true, link: LINK });
+    const link = `![a](${LINK})`;
+    expect(view.state.sliceDoc()).toBe(`Top\n\nMiddle${link}\n`);
+
+    const merged = `New top\n\nTop\n\nMiddle${link}\n`;
+    act(() => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: merged } }));
+    const block = screen.getByText('a.png · pasted · 1 KB');
+    /* The block sits under its link's line. */
+    expect(block.previousElementSibling).toHaveTextContent(`Middle${link}`);
+    /* It still goes with its link's text. */
+    const from = view.state.sliceDoc().indexOf(link);
+    act(() => view.dispatch({ changes: { from, to: from + link.length }, userEvent: 'delete' }));
+    expect(screen.queryByText('a.png · pasted · 1 KB')).toBeNull();
+  });
+
+  it('moves a stored image\'s block to its link when a change with no user event swaps a text that held only the link', async () => {
+    const { upload, answer } = heldUpload();
+    const view = renderEditor({ upload });
+    paste(view, [image('a.png', KB)]);
+    await answer({ ok: true, link: LINK });
+    const link = `![a](${LINK})`;
+    act(() => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: `New top\n\n${link}\n\nEnd` } }));
+    expect(screen.getByText('a.png · pasted · 1 KB').previousElementSibling).toHaveTextContent(link);
+  });
+
+  it('drops a stored image\'s block on a change with a user event that swaps the whole text, though the new text holds its link', async () => {
+    const { upload, answer } = heldUpload();
+    const view = renderEditor({ upload, text: 'Text ' });
+    placeCaret(view, 'Text '.length);
+    paste(view, [image('a.png', KB)]);
+    await answer({ ok: true, link: LINK });
+    act(() => view.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: `Typed ![a](${LINK})` }, userEvent: 'input.paste',
+    }));
+    expect(screen.queryByText('a.png · pasted · 1 KB')).toBeNull();
+  });
+
+  it('drops a stored image\'s block when the user writes over exactly its link, and undo brings both back', async () => {
+    const { upload, answer } = heldUpload();
+    const view = renderEditor({ upload, text: 'Text ' });
+    placeCaret(view, 'Text '.length);
+    paste(view, [image('a.png', KB)]);
+    await answer({ ok: true, link: LINK });
+    act(() => view.dispatch({
+      changes: { from: 'Text '.length, to: view.state.doc.length, insert: 'x' }, userEvent: 'input.type',
+      annotations: isolateHistory.of('full'),
+    }));
+    expect(view.state.sliceDoc()).toBe('Text x');
+    expect(screen.queryByText('a.png · pasted · 1 KB')).toBeNull();
+    act(() => { undo(view); });
+    expect(view.state.sliceDoc()).toBe(`Text ![a](${LINK})`);
+    expect(screen.getByText('a.png · pasted · 1 KB')).toBeInTheDocument();
+  });
+
+  it('takes a stored image\'s block away on undo and brings it back with its link on redo', async () => {
+    const { upload, answer } = heldUpload();
+    const view = renderEditor({ upload, text: 'Text ' });
+    placeCaret(view, 'Text '.length);
+    paste(view, [image('a.png', KB)]);
+    await answer({ ok: true, link: LINK });
+    act(() => { undo(view); });
+    expect(view.state.sliceDoc()).toBe('Text ');
+    expect(screen.queryByText('a.png · pasted · 1 KB')).toBeNull();
+    act(() => { redo(view); });
+    expect(view.state.sliceDoc()).toBe(`Text ![a](${LINK})`);
+    expect(screen.getByText('a.png · pasted · 1 KB')).toBeInTheDocument();
+  });
+
+  it('keeps a stored image\'s block on its link when the link lands inside a CRLF line of an LF file, which moves it', async () => {
+    const { upload, answer } = heldUpload();
+    const view = renderEditor({ upload, text: 'a\r\nb' });
+    /* The caret sits between the line's carriage return and its line feed. */
+    placeCaret(view, 'a\r'.length);
+    paste(view, [image('x.png', KB)]);
+    await answer({ ok: true, link: LINK });
+    const link = `![x](${LINK})`;
+    expect(view.state.sliceDoc()).toBe(`a${link}\r\nb`);
+    expect(screen.getByText('x.png · pasted · 1 KB')).toBeInTheDocument();
+    act(() => view.dispatch({ changes: { from: 1, to: 1 + link.length } }));
+    expect(view.state.sliceDoc()).toBe('a\r\nb');
+    expect(screen.queryByText('x.png · pasted · 1 KB')).toBeNull();
+  });
+
+  it('moves the caret past the link it writes at the caret, so text typed after the answer follows the image', async () => {
+    const { upload, answer } = heldUpload();
+    const view = renderEditor({ upload, text: 'See the trace: ' });
+    placeCaret(view, view.state.doc.length);
+    paste(view, [image('ci-failure.png', KB)]);
+    await answer({ ok: true, link: LINK });
+    expect(view.state.selection.main.head).toBe(view.state.doc.length);
+    type(view, view.state.selection.main.head, ' It fails at step 3.');
+    expect(view.state.sliceDoc()).toBe(`See the trace: ![ci-failure](${LINK}) It fails at step 3.`);
+  });
+
+  it('writes a second paste at a caret the user left alone after the first, in the order of the pastes', async () => {
+    const { upload, answer } = heldUpload();
+    const view = renderEditor({ upload, text: 'Trace: ' });
+    placeCaret(view, view.state.doc.length);
+    paste(view, [image('a.png', KB)]);
+    await answer({ ok: true, link: LINK });
+    paste(view, [image('b.png', KB)]);
+    await answer({ ok: true, link: OTHER_LINK });
+    expect(view.state.sliceDoc()).toBe(`Trace: ![a](${LINK})![b](${OTHER_LINK})`);
+  });
+
+  it('uploads a paste made at one caret while another uploads once that one ends, and writes its link on the line after', async () => {
+    const { upload, answer } = heldUpload();
+    const view = renderEditor({ upload, text: 'Trace: ' });
+    placeCaret(view, view.state.doc.length);
+    const first = image('a.png', KB);
+    const second = image('b.png', KB);
+    paste(view, [first]);
+    paste(view, [second]);
+    expect(upload.mock.calls.map(([file]) => file)).toEqual([first]);
+    /* The two pastes wait at one place, which says Saving image once. */
+    expect(screen.getAllByRole('status')).toHaveLength(1);
+    await answer({ ok: true, link: LINK });
+    expect(upload.mock.calls.map(([file]) => file)).toEqual([first, second]);
+    await answer({ ok: true, link: OTHER_LINK });
+    expect(view.state.sliceDoc()).toBe(`Trace: ![a](${LINK})\n![b](${OTHER_LINK})`);
+    expect(view.state.selection.main.head).toBe(view.state.doc.length);
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it.each([
+    ['forward', 'keep '.length, 'keep REPLACE'.length],
+    ['backward', 'keep REPLACE'.length, 'keep '.length],
+  ])('replaces a %s selection with the pasted image once the image is sent', async (_direction, anchor, head) => {
+    const { upload, answer } = heldUpload();
+    const view = renderEditor({ upload, text: 'keep REPLACE keep' });
+    act(() => view.dispatch({ selection: { anchor, head } }));
+    paste(view, [image('x.png', KB)]);
+    expect(view.state.sliceDoc()).toBe('keep  keep');
+    await answer({ ok: true, link: LINK });
+    expect(view.state.sliceDoc()).toBe(`keep ![x](${LINK}) keep`);
+  });
+
+  it('keeps the selected text when the paste refuses every image of it', () => {
+    const upload = vi.fn<(file: File) => Promise<PageImageUploadResult>>();
+    const view = renderEditor({ upload, text: 'keep REPLACE keep' });
+    act(() => view.dispatch({ selection: { anchor: 'keep '.length, head: 'keep REPLACE'.length } }));
+    paste(view, [image('huge.png', 11 * MB)]);
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(view.state.sliceDoc()).toBe('keep REPLACE keep');
+  });
+
+  it.each([
+    ['a fenced code block', '```\ncode\n```\n', '```\nco'.length],
+    ['inline code', 'Use `x` here', 'Use `'.length],
+  ])('uploads nothing pasted inside %s, and says why in a red line', (_where, text, at) => {
+    const upload = vi.fn<(file: File) => Promise<PageImageUploadResult>>();
+    const view = renderEditor({ upload, text });
+    placeCaret(view, at);
+    expect(paste(view, [image('a.png', KB)])).toBe(true);
+    expect(upload).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent('Images paste outside code, not inside it.');
+    expect(screen.queryByText('Saving image…')).toBeNull();
+    expect(view.state.sliceDoc()).toBe(text);
+  });
+
+  it('refuses an image over the limit and writes the link of the image beside it in the same paste', async () => {
+    const { upload, answer } = heldUpload();
+    const view = renderEditor({ upload, text: 'Text ' });
+    placeCaret(view, 'Text '.length);
+    const small = image('small.png', 3 * KB);
+    paste(view, [image('huge.png', Math.round(14.2 * MB)), small]);
+    expect(upload.mock.calls.map(([file]) => file)).toEqual([small]);
+    await answer({ ok: true, link: LINK });
+    expect(view.state.sliceDoc()).toBe(`Text ![small](${LINK})`);
+    expect(screen.getByRole('alert')).toHaveTextContent('That image is 14.2 MB. Images up to 10 MB paste into a page.');
+    expect(screen.getByText('small.png · pasted · 3 KB')).toBeInTheDocument();
+  });
+
+  it('writes the link of a stored image after a refused one of the same paste, with no line break before it', async () => {
+    const { upload, answer } = heldUpload();
+    const view = renderEditor({ upload, text: 'Text ' });
+    placeCaret(view, 'Text '.length);
+    paste(view, [image('a.png', KB), image('b.png', 2 * KB)]);
+    await answer({ ok: false, refusal: 'failed', reason: 'the disk is full' });
+    expect(upload).toHaveBeenCalledTimes(2);
+    await answer({ ok: true, link: LINK });
+    expect(view.state.sliceDoc()).toBe(`Text ![b](${LINK})`);
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t save the image: the disk is full.');
+    expect(screen.getByText('b.png · pasted · 2 KB')).toBeInTheDocument();
+  });
+});
+
+describe('a paste on its way as its editor closes', () => {
+  it('sends no image still waiting, gives the text with the link on its way to closedText, and sends the closed view nothing', async () => {
+    const { upload, answer } = heldUpload();
+    const closedText = vi.fn<(text: string) => void>();
+    const pastes = new PendingPastes();
+    const view = renderEditor({ upload, text: 'Text ', pastes, closedText });
+    placeCaret(view, 'Text '.length);
+    paste(view, [image('first.png', KB), image('second.png', KB)]);
+    paste(view, [image('third.png', KB)]);
+    expect(upload).toHaveBeenCalledTimes(1);
+    let ended = false;
+    void pastes.after(() => { ended = true; });
+
+    cleanup();
+    const dispatch = vi.spyOn(view, 'dispatch');
+    await answer({ ok: true, link: LINK });
+    expect(closedText).toHaveBeenCalledTimes(1);
+    expect(closedText).toHaveBeenCalledWith(`Text ![first](${LINK})`);
+    expect(upload).toHaveBeenCalledTimes(1);
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(pastes.pending()).toBe(false);
+    expect(ended).toBe(true);
+  });
+});
+
+describe('PendingPastes', () => {
+  it('runs each paste once the one before it ends, and after() once the last one, a paste added meanwhile included', async () => {
+    const pastes = new PendingPastes();
+    const order: string[] = [];
+    const ends: (() => void)[] = [];
+    const started = (name: string) => () => new Promise<void>(resolve => {
+      order.push(name);
+      ends.push(resolve);
+    });
+    const turns = async () => { for (let turn = 0; turn < 10; turn += 1) await Promise.resolve(); };
+    pastes.add(started('a'));
+    const after = pastes.after(() => order.push('after'));
+    pastes.add(started('b'));
+    expect(order).toEqual(['a']);
+    ends.shift()!();
+    await turns();
+    expect(order).toEqual(['a', 'b']);
+    ends.shift()!();
+    await after;
+    expect(order).toEqual(['a', 'b', 'after']);
+    expect(pastes.pending()).toBe(false);
+  });
 });
 
 describe('imageAltText', () => {
@@ -253,6 +644,11 @@ describe('imageAltText', () => {
     ['.png', 'image'],
     ['', 'image'],
     ['line\nbreak\r\nname.png', 'line break name'],
+    ['line separator name.png', 'line separator name'],
+    /* Two names with a backtick each would open one code span across both links. */
+    ['run`42.png', 'run\\`42'],
+    ['a<b>c.png', 'a\\<b\\>c'],
+    ['a*b_c~d$e.png', 'a\\*b\\_c\\~d\\$e'],
   ])('reads %j as %j', (name, alt) => {
     expect(imageAltText(name)).toBe(alt);
   });
@@ -260,12 +656,20 @@ describe('imageAltText', () => {
 
 describe('imageSize', () => {
   it.each([
-    [412 * KB, 'en', { unit: 'kilobytes', value: '412' }],
-    [Math.round(14.2 * MB), 'en', { unit: 'megabytes', value: '14.2' }],
-    [10 * MB, 'en', { unit: 'megabytes', value: '10' }],
-    [Math.round(1.5 * MB), 'de', { unit: 'megabytes', value: '1,5' }],
-  ])('names %d bytes in %s', (bytes, locale, size) => {
-    expect(imageSize(bytes, locale)).toEqual(size);
+    [412 * KB, 'en', 'nearest', { unit: 'kilobytes', value: '412' }],
+    /* Kilobytes take no decimal. */
+    [307_812, 'en', 'nearest', { unit: 'kilobytes', value: '301' }],
+    [4, 'en', 'nearest', { unit: 'kilobytes', value: '1' }],
+    /* Kilobytes that round to 1024 read as megabytes. */
+    [1_048_575, 'en', 'nearest', { unit: 'megabytes', value: '1' }],
+    [Math.round(14.2 * MB), 'en', 'nearest', { unit: 'megabytes', value: '14.2' }],
+    [10 * MB, 'en', 'nearest', { unit: 'megabytes', value: '10' }],
+    [Math.round(1.5 * MB), 'de', 'nearest', { unit: 'megabytes', value: '1,5' }],
+    [10 * MB + 1, 'en', 'up', { unit: 'megabytes', value: '10.1' }],
+    [10 * MB, 'en', 'up', { unit: 'megabytes', value: '10' }],
+    [Math.round(14.2 * MB), 'en', 'up', { unit: 'megabytes', value: '14.2' }],
+  ] as const)('names %d bytes in %s, rounded to the %s', (bytes, locale, rounding, size) => {
+    expect(imageSize(bytes, locale, rounding)).toEqual(size);
   });
 });
 
@@ -285,6 +689,16 @@ describe('uploadPastedImage', () => {
     [{ detail: 'window_proof_required' }, 403, { ok: false, refusal: 'failed', reason: 'this window can’t prove it may write' }],
     [{ detail: 'not_found' }, 404, { ok: false, refusal: 'failed', reason: 'the page no longer exists' }],
     [{ detail: { error: 'images_folder_link' } }, 409, { ok: false, refusal: 'failed', reason: 'the project’s images folder is a link' }],
+    [{ detail: { error: 'images_folder_read_only' } }, 409, {
+      ok: false, refusal: 'failed', reason: 'the project’s images folder is read-only',
+    }],
+    [{ detail: { error: 'images_folder_not_a_folder' } }, 409, {
+      ok: false, refusal: 'failed', reason: 'the project’s images folder is a file, not a folder',
+    }],
+    /* The router's own 404, from a sidecar older than the route. */
+    [{ detail: 'Not Found' }, 404, {
+      ok: false, refusal: 'failed', reason: 'the Library is older than this window and can’t save edits',
+    }],
   ])('reads %j with status %d', async (body, status, result) => {
     answered(body, status);
     await expect(uploadPastedImage('pg_1', file)).resolves.toEqual(result);
@@ -294,6 +708,13 @@ describe('uploadPastedImage', () => {
     vi.mocked(authFetch).mockRejectedValueOnce(new TypeError('Failed to fetch'));
     await expect(uploadPastedImage('pg_1', file)).resolves.toEqual({
       ok: false, refusal: 'failed', reason: 'Cowork can’t reach the Library',
+    });
+  });
+
+  it('reads an upload whose wait ran out as the Library not answering in time', async () => {
+    vi.mocked(authFetch).mockRejectedValueOnce(new DOMException('signal timed out', 'TimeoutError'));
+    await expect(uploadPastedImage('pg_1', file)).resolves.toEqual({
+      ok: false, refusal: 'failed', reason: 'the Library didn’t answer in time',
     });
   });
 });

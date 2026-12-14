@@ -441,14 +441,18 @@ describe('the run marker on a shell update install', () => {
     expect(install.indexOf('launched = await active.launchInstall();')).toBeGreaterThan(clear);
   });
 
-  /* A run that goes on after an install that did not go ahead needs its
-     marker, or a later crash shows no restore card. */
+  /* A run that goes on after an install that did not go ahead, or that failed
+     after its quit began, needs its marker, or a later crash shows no restore
+     card. */
   it('puts the marker back when the install does not go ahead', () => {
-    const notLaunched = install.indexOf('if (launched) return true;');
+    const undo = install.indexOf('const undoHandOff = async () => {');
     const resume = install.indexOf('resumeCloseMarker?.();');
-    expect(notLaunched).toBeGreaterThan(-1);
-    expect(resume).toBeGreaterThan(notLaunched);
+    expect(undo).toBeGreaterThan(-1);
+    expect(resume).toBeGreaterThan(undo);
     expect(install.indexOf('await restoreServerAfterAbortedInstall();')).toBeGreaterThan(resume);
+    const launched = install.indexOf('if (launched) {');
+    expect(install.indexOf('undoIfInstallFailsAfterQuitBegan(active, () => { void undoHandOff(); });')).toBeGreaterThan(launched);
+    expect(install.indexOf('await undoHandOff();')).toBeGreaterThan(launched);
   });
 });
 
@@ -491,9 +495,10 @@ describe('the hosted agent page in the renderer', () => {
       + "        <FactoryStartBox key={route.projectId} {...startProps} standalone />\n      </FactoryStartColumn>;");
   });
 
-  it("gives the Library list and page views the Inbox snapshot, so the tray's Send menu reads its writer's state", () => {
+  it("gives the Library list and page views the Inbox snapshot, so the tray's Send menu reads its writer's state, and the list its entries, so a group bar shows its work item's standing", () => {
     expect(content).toMatch(/^import \{[^}]*\bInboxSnapshotProvider\b[^}]*\} from '\.\.\/inbox\/FactoryInbox';$/m);
-    expect(content).toMatch(/<InboxSnapshotProvider value=\{load\.snapshot\}>\s*<FactoryLibraryWindow\b[^>]*\/>\s*<\/InboxSnapshotProvider>/);
+    expect(content).toMatch(/^import \{[^}]*\bInboxEntriesProvider\b[^}]*\} from '\.\.\/inbox\/FactoryInbox';$/m);
+    expect(content).toMatch(/<InboxSnapshotProvider value=\{load\.snapshot\}><InboxEntriesProvider value=\{inbox\.latest\}>\s*<FactoryLibraryWindow\b[^>]*\/>\s*<\/InboxEntriesProvider><\/InboxSnapshotProvider>/);
     expect(content).toMatch(/<InboxSnapshotProvider value=\{load\.snapshot\}>\s*<FactoryLibraryTab\b[^>]*\/>\s*<\/InboxSnapshotProvider>/);
   });
 });

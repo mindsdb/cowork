@@ -1,8 +1,12 @@
-import { Annotation, Prec, StateEffect, StateField, type EditorState, type Extension, type Range } from '@codemirror/state';
-import { Decoration, EditorView, WidgetType } from '@codemirror/view';
+import { invertedEffects } from '@codemirror/commands';
+import {
+  Annotation, Prec, StateEffect, StateField, Transaction, type ChangeDesc, type EditorState, type Extension,
+  type Range, type TransactionSpec,
+} from '@codemirror/state';
+import { Decoration, EditorView, ViewPlugin, WidgetType } from '@codemirror/view';
 import { LIBRARY_MAX_FILE_BYTES } from '../../../../shared/factory-contract';
+import { isWebAddress, selectionInCode } from '../../components/markdown/markdownCommands';
 import { extractClipboardFiles } from '../../lib/useFileDrop';
-import { formatMegabytes } from './sourcePages';
 import './page-image-paste.css';
 
 /* What the page made of one pasted image. `ok`: the Library stored it, and
@@ -25,8 +29,42 @@ export interface PageImagePhrases {
   unsupported: string;
   /* Any other failure, with its reason, or null when nothing named one. */
   failed(reason: string | null): string;
+  /* The refusal of a paste inside code, which uploads nothing. */
+  inCode: string;
   /* The block under a stored image's link: its clipboard name and its size in bytes. */
   pasted(name: string, size: number): string;
+}
+
+/*
+ * The pastes of one edit that are still on their way, oldest first. Their
+ * images upload one paste at a time, in the order they were pasted, so two
+ * pastes at one place link in that order. A save that must carry their
+ * links, and anything that replaces the editor's text, runs after() them.
+ */
+export class PendingPastes {
+  private readonly running = new Set<Promise<void>>();
+
+  /* Runs `paste` once every paste before it has ended, at once when none is
+     on its way, and holds it here until it ends. */
+  add(paste: () => Promise<void>): void {
+    const before = [...this.running].at(-1);
+    const run = before ? before.then(paste, paste) : paste();
+    this.running.add(run);
+    const forget = () => { this.running.delete(run); };
+    run.then(forget, forget);
+  }
+
+  /* Whether a paste is on its way. */
+  pending(): boolean {
+    return this.running.size > 0;
+  }
+
+  /* Runs `next` once no paste is on its way: at once when none is, else
+     after the last one ends, a paste that starts meanwhile included. */
+  after<T>(next: () => T | PromiseLike<T>): Promise<T> {
+    if (this.running.size === 0) return Promise.resolve(next());
+    return Promise.allSettled([...this.running]).then(() => this.after(next));
+  }
 }
 
 export interface PageImagePasteOptions {
@@ -35,56 +73,154 @@ export interface PageImagePasteOptions {
   /* The words, read at each paste, so a paste after a change of language
      shows the new ones. */
   phrases: () => PageImagePhrases;
+  /* Holds each paste of the edit until its last link is in the text. */
+  pastes: PendingPastes;
+  /* Called with the whole text when a link goes in after the editor's view
+     closed, as when the page closes during an upload: the text the view
+     closed with, with the link. The view's change listener runs no more by
+     then, and the page's closing save waits for the pastes, so it sends
+     this text. */
+  closedText: (text: string) => void;
 }
 
-/* A size in bytes as the editor names it: kilobytes under one megabyte,
-   megabytes from one, both counted in 1024s. */
+/* A size in bytes as the editor names it: whole kilobytes under one
+   megabyte, at least 1, and megabytes with at most one decimal once the
+   kilobytes round to 1024, both counted in 1024s. */
 export interface ImageSize {
   unit: 'kilobytes' | 'megabytes';
-  /* The amount in that unit, with at most one decimal, in the locale's digits. */
+  /* The amount in that unit, in the locale's digits. */
   value: string;
 }
 
 const KILOBYTE = 1024;
 const MEGABYTE = 1024 * 1024;
 
-export function imageSize(bytes: number, locale: string): ImageSize {
-  const megabytes = bytes >= MEGABYTE;
-  return { unit: megabytes ? 'megabytes' : 'kilobytes', value: formatMegabytes(bytes, megabytes ? MEGABYTE : KILOBYTE, locale) };
+/* `rounding` is `up` for a refused image's size, so a size over the limit
+   never reads as the limit itself. */
+export function imageSize(bytes: number, locale: string, rounding: 'nearest' | 'up' = 'nearest'): ImageSize {
+  const round = rounding === 'up' ? Math.ceil : Math.round;
+  const kilobytes = Math.max(1, round(bytes / KILOBYTE));
+  const format = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format;
+  if (kilobytes < 1024) return { unit: 'kilobytes', value: format(kilobytes) };
+  return { unit: 'megabytes', value: format(round(bytes * 10 / MEGABYTE) / 10) };
 }
 
 /* The alt text of an image's Markdown link: its clipboard name without the
-   extension, with each backslash and square bracket escaped, so the name
-   can't end the alt text or escape what follows, and each line break as a
+   extension, with each backslash, square bracket, backtick, angle bracket
+   and inline mark that pairs up (`*`, `_`, `~`, `$`) escaped, so the name
+   can't end the alt text, escape what follows, or open a code span, a tag
+   or emphasis that runs into the next link. Each line break reads as a
    space, since a link's text holds no blank line. A name with nothing left
    is "image". */
 export function imageAltText(name: string): string {
   const stem = name.replace(/\.[^.]*$/, '');
   if (stem.trim() === '') return 'image';
-  return stem.replace(/\r\n|[\r\n\u2028\u2029]/g, ' ').replace(/[\\[\]]/g, '\\$&');
+  return stem.replace(/\r\n|[\r\n\u2028\u2029]/g, ' ').replace(/[\\[\]`<>*_~$]/g, '\\$&');
+}
+
+/* Whether the clipboard holds text the editor's own paste keeps beside its
+   images, so the paste goes to the editor's handlers: `text/plain` with a
+   line that names neither a file nor the `src` of an <img> in the HTML, or
+   `text/html` with text outside its <img> elements, as a spreadsheet's copy
+   of its cells holds beside a picture of them. Finder's copy of a file adds
+   the file's name as text, and Firefox's copy of an image adds the image's
+   address, which its HTML's <img> also holds. Safari's copy of an image adds
+   only the image's web address as text, with no HTML. A browser's image copy
+   otherwise holds only an <img>. The HTML is parsed in a document that never joins the
+   page, so nothing in it loads or runs. */
+function clipboardHoldsText(data: DataTransfer, files: readonly File[]): boolean {
+  const html = data.getData('text/html');
+  const body = html.trim() === '' ? null : new DOMParser().parseFromString(html, 'text/html').body;
+  const names = new Set(files.map(file => file.name));
+  for (const img of body?.querySelectorAll('img') ?? []) {
+    const src = img.getAttribute('src')?.trim();
+    if (src) names.add(src);
+  }
+  const lines = data.getData('text/plain').split(/\r\n|[\r\n]/).map(line => line.trim()).filter(line => line !== '');
+  if (!body && files.length === 1 && lines.length === 1 && isWebAddress(lines[0])) return false;
+  if (lines.some(line => !names.has(line))) return true;
+  if (!body) return false;
+  for (const hidden of body.querySelectorAll('script, style, template')) hidden.remove();
+  return (body.textContent ?? '').trim() !== '';
 }
 
 /* What the editor draws for a paste. `saving`: one mark per paste while any
    of its images is on its way, at the place its next link goes, with `linked`
-   once a link of the paste is in the text, so the next one starts on a line
-   of its own. `refused`: a red line under the line of the paste. `pasted`:
-   the block under a stored image's link, which `from` and `to` hold. */
+   once a link is right before that place, so the next one starts on a line
+   of its own. `refused`: a red line under the line of the paste, which
+   `held` keeps through the user's changes for a while (see
+   REFUSAL_HOLD_MS). `pasted`: the block under a stored image's link, which
+   `from` and `to` hold. */
 type ImageMark =
   | { kind: 'saving'; paste: number; at: number; linked: boolean; text: string }
-  | { kind: 'refused'; at: number; text: string }
+  | { kind: 'refused'; id: number; at: number; text: string; held: boolean }
   | { kind: 'pasted'; from: number; to: number; text: string };
 
+/* A mark's place after `changes`: the saving and refused marks stay before
+   text inserted at them, and a stored image's block keeps to its link's
+   text, so it goes when that text goes, even when a change writes other
+   text in exactly its place. */
+function mapMark(mark: ImageMark, changes: ChangeDesc): ImageMark | null {
+  if (mark.kind !== 'pasted') return { ...mark, at: changes.mapPos(mark.at, -1) };
+  let deleted = false;
+  changes.iterChangedRanges((fromA, toA) => { deleted ||= fromA <= mark.from && toA >= mark.to; });
+  const from = changes.mapPos(mark.from, 1);
+  const to = changes.mapPos(mark.to, -1);
+  return !deleted && from < to ? { ...mark, from, to } : null;
+}
+
+/* Whether `changes` take away text on both sides of `pos`, or text that
+   starts or ends at it, as a whole-text swap does. */
+function replacesAround(changes: ChangeDesc, pos: number): boolean {
+  let replaced = false;
+  changes.iterChangedRanges((fromA, toA) => { replaced ||= fromA < toA && fromA <= pos && pos <= toA; });
+  return replaced;
+}
+
+/* A stored image's link at [from, to) and its block's words. */
+interface LinkRange {
+  from: number;
+  to: number;
+  text: string;
+}
+
+function mapLink(link: LinkRange, changes: ChangeDesc): LinkRange | undefined {
+  const mapped = mapMark({ kind: 'pasted', ...link }, changes);
+  return mapped?.kind === 'pasted' ? { from: mapped.from, to: mapped.to, text: mapped.text } : undefined;
+}
+
 /* A paste begins: its saving mark, if any image of it uploads, and a refused
-   mark for each image over the limit. */
-const pasteStarted = StateEffect.define<readonly ImageMark[]>();
-/* One image of the paste was refused. */
-const imageRefused = StateEffect.define<{ paste: number; text: string }>();
+   mark for each image it refused at once. */
+const pasteStarted = StateEffect.define<readonly ImageMark[]>({
+  map: (marks, changes) => marks.flatMap(mark => mapMark(mark, changes) ?? []),
+});
+/* One image of the paste was refused after the paste: its red line `id`. */
+const imageRefused = StateEffect.define<{ paste: number; id: number; text: string }>();
+/* The red line `id` has shown long enough for the next change to clear it. */
+const refusalReleased = StateEffect.define<number>();
 /* One image's link went in at [from, to), in the transaction's new text. */
-const imageLinked = StateEffect.define<{ paste: number; from: number; to: number; text: string }>();
+const imageLinked = StateEffect.define<LinkRange & { paste: number }>({
+  map: (value, changes) => {
+    const mapped = mapLink(value, changes);
+    return mapped && { ...mapped, paste: value.paste };
+  },
+});
+/* A stored image's link is back at [from, to), as undo or redo brings it. */
+const linkRestored = StateEffect.define<LinkRange>({ map: mapLink });
 /* Every image of the paste is done. */
 const pasteEnded = StateEffect.define<number>();
 /* Marks the transaction that writes a link, which keeps the refused lines. */
 const ownLink = Annotation.define<true>();
+
+/* How long a refusal that arrives after its paste shows before a change
+   clears it, so a user who kept typing during the upload sees it. */
+export const REFUSAL_HOLD_MS = 5000;
+
+let nextRefusal = 0;
+
+function refusedMark(at: number, text: string, held: boolean): ImageMark {
+  return { kind: 'refused', id: nextRefusal++, at, text, held };
+}
 
 function savingMark(marks: readonly ImageMark[], paste: number) {
   return marks.find((mark): mark is Extract<ImageMark, { kind: 'saving' }> => mark.kind === 'saving' && mark.paste === paste);
@@ -97,33 +233,66 @@ const imageMarks = StateField.define<readonly ImageMark[]>({
     if (tr.docChanged) {
       /* Text typed at a mark goes after it, so a link lands before what the
          user typed after the paste. A stored image's block goes with its
-         link's text. Any change but a link's own clears the refused lines. */
+         link's text. A change of the user's clears the refused lines that
+         aren't held. A link's own change keeps them, and a paste waiting at
+         the place the link goes in moves past it, so its own links follow
+         on a line of their own. A change with no user event, such as a
+         merge's replaceText, swaps the whole text in one change and so
+         takes every link's text away. A block it takes away goes to its
+         link's text in the new text, which the link's uuid4 file name
+         keeps unique, and goes for good when the new text lacks it. Such a
+         change ends a refused line, held or not, whose place it replaces,
+         since the line it sat under is gone. */
       const own = tr.annotation(ownLink) === true;
+      const noUserEvent = tr.annotation(Transaction.userEvent) === undefined;
+      let newText: string | undefined;
       next = next.flatMap((mark): ImageMark[] => {
-        if (mark.kind === 'refused') return own ? [{ ...mark, at: tr.changes.mapPos(mark.at, -1) }] : [];
-        if (mark.kind === 'saving') return [{ ...mark, at: tr.changes.mapPos(mark.at, -1) }];
-        const from = tr.changes.mapPos(mark.from, 1);
-        const to = tr.changes.mapPos(mark.to, -1);
-        return from < to ? [{ ...mark, from, to }] : [];
+        if (mark.kind === 'refused' && !own && !mark.held) return [];
+        if (mark.kind === 'refused' && noUserEvent && replacesAround(tr.changes, mark.at)) return [];
+        if (mark.kind === 'saving' && own) {
+          const after = tr.changes.mapPos(mark.at, 1);
+          return [{ ...mark, at: after, linked: mark.linked || after !== tr.changes.mapPos(mark.at, -1) }];
+        }
+        const mapped = mapMark(mark, tr.changes);
+        if (mapped) return [mapped];
+        if (mark.kind !== 'pasted' || !noUserEvent) return [];
+        const link = tr.startState.doc.sliceString(mark.from, mark.to);
+        newText ??= tr.newDoc.sliceString(0);
+        const from = newText.indexOf(link);
+        return from < 0 ? [] : [{ ...mark, from, to: from + link.length }];
       });
     }
     for (const effect of tr.effects) {
       if (effect.is(pasteStarted)) next = [...next.filter(mark => mark.kind !== 'refused'), ...effect.value];
       else if (effect.is(imageRefused)) {
         const saving = savingMark(next, effect.value.paste);
-        if (saving) next = [...next, { kind: 'refused', at: saving.at, text: effect.value.text }];
+        if (saving) next = [...next, { kind: 'refused', id: effect.value.id, at: saving.at, text: effect.value.text, held: true }];
+      } else if (effect.is(refusalReleased)) {
+        next = next.map(mark => (mark.kind === 'refused' && mark.id === effect.value ? { ...mark, held: false } : mark));
       } else if (effect.is(imageLinked)) {
         const { paste, from, to, text } = effect.value;
         next = [
           ...next.map(mark => (mark.kind === 'saving' && mark.paste === paste ? { ...mark, at: to, linked: true } : mark)),
           { kind: 'pasted', from, to, text },
         ];
+      } else if (effect.is(linkRestored)) {
+        next = [...next, { kind: 'pasted', ...effect.value }];
       } else if (effect.is(pasteEnded)) {
         next = next.filter(mark => mark.kind !== 'saving' || mark.paste !== effect.value);
       }
     }
     return next;
   },
+});
+
+/* Undo and redo bring a stored image's block back with its link's text: a
+   change that removes a link's whole text, the undo of the link's paste
+   among them, gives its inverse the block back. */
+const restoreLinks = invertedEffects.of(tr => {
+  if (!tr.docChanged) return [];
+  return (tr.startState.field(imageMarks, false) ?? []).flatMap(mark => (
+    mark.kind === 'pasted' && mapMark(mark, tr.changes) === null
+      ? [linkRestored.of({ from: mark.from, to: mark.to, text: mark.text })] : []));
 });
 
 class SavingWidget extends WidgetType {
@@ -150,12 +319,16 @@ class LineWidget extends WidgetType {
   }
 }
 
-/* The saving mark sits inline at its place, before the caret there. The
-   refused lines and the stored images' blocks sit under their line. */
+/* The saving mark sits inline at its place, before the caret there, and
+   pastes waiting at one place show it once. The refused lines and the
+   stored images' blocks sit under their line. */
 function imageDecorations(state: EditorState) {
   const ranges: Range<Decoration>[] = [];
+  const saving = new Set<number>();
   for (const mark of state.field(imageMarks)) {
     if (mark.kind === 'saving') {
+      if (saving.has(mark.at)) continue;
+      saving.add(mark.at);
       ranges.push(Decoration.widget({ widget: new SavingWidget(mark.text), side: -1 }).range(mark.at));
     } else {
       const lineEnd = state.doc.lineAt(mark.kind === 'pasted' ? mark.from : mark.at).to;
@@ -176,28 +349,51 @@ function refusalText(
   }
 }
 
+/* One editor view's side of its pastes. Once the view closes, no image
+   still waiting is sent, and a link on its way goes into the text the view
+   closed with, which closedText() hands to the page. A closed view gets no
+   dispatch. */
+class PasteTarget {
+  /* The editor's state once its view closed, with each link that went in since. */
+  private closedState: EditorState | null = null;
+
+  constructor(private readonly view: EditorView, private readonly closedText: (text: string) => void) {}
+
+  get closed(): boolean {
+    return this.closedState !== null;
+  }
+
+  get state(): EditorState {
+    return this.closedState ?? this.view.state;
+  }
+
+  dispatch(spec: TransactionSpec): void {
+    if (this.closedState === null) {
+      this.view.dispatch(spec);
+      return;
+    }
+    const tr = this.closedState.update(spec);
+    this.closedState = tr.state;
+    if (tr.docChanged) this.closedText(tr.state.sliceDoc());
+  }
+
+  destroy(): void {
+    this.closedState = this.view.state;
+  }
+}
+
 let nextPaste = 0;
 
-/* Uploads the paste's images one at a time, in clipboard order, and writes
+/* Uploads one paste's images one at a time, in clipboard order, and writes
    each stored image's link where the paste was, each after the one before it
-   on a line of its own. Every outcome lands in the editor, and a rejected
-   upload reads as a failure, so the returned promise never rejects. */
-async function pasteImages(view: EditorView, files: readonly File[], options: PageImagePasteOptions): Promise<void> {
-  /* The sidecar refuses a file over LIBRARY_MAX_FILE_BYTES with 413, so a
-     larger one is refused here and never sent. */
-  const phrases = options.phrases();
-  const paste = nextPaste++;
-  const sent = files.filter(file => file.size <= LIBRARY_MAX_FILE_BYTES);
-  const marks: ImageMark[] = sent.length > 0
-    ? [{ kind: 'saving', paste, at: view.state.selection.main.head, linked: false, text: phrases.saving }]
-    : [];
+   on a line of its own. The caret at that place moves past each link. Every
+   outcome lands in the editor, and a rejected upload reads as a failure, so
+   the returned promise never rejects. */
+async function uploadImages(
+  target: PasteTarget, paste: number, files: readonly File[], phrases: PageImagePhrases, options: PageImagePasteOptions,
+): Promise<void> {
   for (const file of files) {
-    if (file.size > LIBRARY_MAX_FILE_BYTES) {
-      marks.push({ kind: 'refused', at: view.state.selection.main.head, text: phrases.tooLarge(file.size) });
-    }
-  }
-  view.dispatch({ effects: pasteStarted.of(marks) });
-  for (const file of sent) {
+    if (target.closed) break;
     let result: PageImageUploadResult;
     try {
       result = await options.upload(file);
@@ -205,15 +401,22 @@ async function pasteImages(view: EditorView, files: readonly File[], options: Pa
       result = { ok: false, refusal: 'failed', reason: null };
     }
     if (!result.ok) {
-      view.dispatch({ effects: imageRefused.of({ paste, text: refusalText(result, file, phrases) }) });
+      const id = nextRefusal++;
+      target.dispatch({ effects: imageRefused.of({ paste, id, text: refusalText(result, file, phrases) }) });
+      setTimeout(() => {
+        if (!target.closed) target.dispatch({ effects: refusalReleased.of(id) });
+      }, REFUSAL_HOLD_MS);
       continue;
     }
-    const saving = savingMark(view.state.field(imageMarks), paste);
+    const { state } = target;
+    const saving = savingMark(state.field(imageMarks), paste);
     if (!saving) continue;
-    const before = saving.linked ? view.state.lineBreak : '';
+    const before = saving.linked ? state.lineBreak : '';
     const link = `![${imageAltText(file.name)}](${result.link})`;
-    view.dispatch({
-      changes: { from: saving.at, insert: before + link },
+    const changes = state.changes({ from: saving.at, insert: before + link });
+    target.dispatch({
+      changes,
+      selection: state.selection.map(changes, 1),
       effects: imageLinked.of({
         paste, from: saving.at + before.length, to: saving.at + before.length + link.length,
         text: phrases.pasted(file.name, file.size),
@@ -222,28 +425,66 @@ async function pasteImages(view: EditorView, files: readonly File[], options: Pa
       userEvent: 'input.paste',
     });
   }
-  view.dispatch({ effects: pasteEnded.of(paste) });
+  target.dispatch({ effects: pasteEnded.of(paste) });
 }
 
-/* Takes a paste that carries one or more image files, in an editable
-   editor, before the Markdown editor's own paste handler, even when the
-   clipboard also holds the image's HTML, as a browser's image copy does.
-   Each image uploads, shows "Saving image" where the paste was, and its
-   Markdown link goes there once the Library stored it, with a block under
-   the link's line that names the image. A refused image writes nothing and
-   shows its reason in a red line, which the next change to the text or the
-   next paste clears. Any other paste goes on to the editor's handlers. */
+/* Starts a paste of image files at the selection. An image over
+   LIBRARY_MAX_FILE_BYTES, which the sidecar refuses with 413, is refused
+   here and never sent. A paste over a selection replaces it once an image of
+   it is sent, as any other paste does, and a paste whose every image is
+   refused changes no text. The rest uploads once the pastes before it end. */
+function pasteImages(target: PasteTarget, files: readonly File[], options: PageImagePasteOptions): void {
+  const phrases = options.phrases();
+  const paste = nextPaste++;
+  const { from, to } = target.state.selection.main;
+  const sent = files.filter(file => file.size <= LIBRARY_MAX_FILE_BYTES);
+  const marks: ImageMark[] = sent.length > 0
+    ? [{ kind: 'saving', paste, at: from, linked: false, text: phrases.saving }]
+    : [];
+  for (const file of files) {
+    if (file.size > LIBRARY_MAX_FILE_BYTES) marks.push(refusedMark(from, phrases.tooLarge(file.size), false));
+  }
+  const effects = pasteStarted.of(marks);
+  target.dispatch(sent.length > 0 && from < to ? { changes: { from, to }, effects, userEvent: 'input.paste' } : { effects });
+  if (sent.length > 0) options.pastes.add(() => uploadImages(target, paste, sent, phrases, options));
+}
+
+/* Takes a paste that carries only image files, in an editable editor,
+   before the Markdown editor's own paste handler, even when the clipboard
+   also holds the image's HTML, as a browser's image copy does. A paste that
+   carries text beside its images, as a spreadsheet's cells do, or a file
+   that is no image, as a Finder copy of a screenshot and a PDF does, goes
+   on to the editor's handlers, as does any other paste. Each image
+   uploads, shows "Saving image" where the paste was, and its Markdown link
+   goes there once the Library stored it, with a block under the link's line
+   that names the image. A refused image writes nothing and shows its reason
+   in a red line, which the next paste clears, and the next change too, once
+   a refusal that came after the paste has shown for REFUSAL_HOLD_MS. A
+   paste into code uploads nothing and says so in a red line, since a link
+   there would read as code. */
 export function pageImagePaste(options: PageImagePasteOptions): Extension {
+  const targets = ViewPlugin.define(view => new PasteTarget(view, options.closedText));
   return [
     imageMarks,
+    restoreLinks,
+    targets,
     EditorView.decorations.compute([imageMarks], imageDecorations),
     Prec.high(EditorView.domEventHandlers({
       paste(event, view) {
-        if (view.state.readOnly) return false;
-        const images = extractClipboardFiles(event.clipboardData).filter(file => file.type.startsWith('image/'));
-        if (images.length === 0) return false;
+        const data = event.clipboardData;
+        if (!data || view.state.readOnly) return false;
+        const files = extractClipboardFiles(data);
+        if (files.length === 0 || files.some(file => !file.type.startsWith('image/'))
+          || clipboardHoldsText(data, files)) return false;
+        const target = view.plugin(targets);
+        if (!target) return false;
         event.preventDefault();
-        void pasteImages(view, images, options);
+        if (selectionInCode(view.state)) {
+          const at = view.state.selection.main.from;
+          view.dispatch({ effects: pasteStarted.of([refusedMark(at, options.phrases().inCode, false)]) });
+        } else {
+          pasteImages(target, files, options);
+        }
         return true;
       },
     })),

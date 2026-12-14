@@ -63,6 +63,8 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  src/renderer/cowork/components/doc/ \
 	  src/renderer/cowork/lib/commentsReducer.test.js \
 	  src/renderer/cowork/lib/pathBasename.test.ts src/renderer/cowork/lib/textSlot.test.tsx \
+	  src/renderer/cowork/lib/repositoryMemory.test.ts src/renderer/cowork/lib/formatTime.test.js \
+	  src/renderer/cowork/components/InlineCode.test.tsx \
 	  src/renderer/cowork/lib/clickFocus.test.ts src/renderer/cowork/App.keepsClickFocus.test.js \
 	  src/renderer/cowork/components/Composer.modelControl.test.jsx \
 	  src/main/factory/ \
@@ -104,6 +106,7 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  src/renderer/cowork/code/CodeView.test.tsx \
 	  src/renderer/cowork/code/TerminalScreen.test.tsx src/renderer/cowork/components/CodingTerminal.test.jsx \
 	  src/renderer/cowork/views/UtilitiesView.permissions.test.jsx src/renderer/cowork/views/settings/settingsNavigation.factory.test.js \
+	  src/renderer/cowork/lib/lessonLines.test.ts \
 	  src/renderer/cowork/views/settings/SettingsView.memoryMode.test.jsx src/renderer/cowork/views/settings/SettingsView.factory.test.jsx \
 	  src/renderer/cowork/views/settings/SettingsView.standards.test.jsx \
 	  src/renderer/cowork/views/SkillsView.orgSharing.test.jsx src/renderer/cowork/views/SkillsView.permissions.test.jsx \
@@ -122,7 +125,8 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_library_pages.py tests/factory/test_library_versions.py \
 	  tests/factory/test_library_read_state.py tests/factory/test_library_actions.py tests/factory/test_library_reminders.py \
 	  tests/factory/test_library_trash.py tests/factory/test_library_file_state.py \
-	  tests/factory/test_library_page_files.py tests/factory/test_library_page_file_path.py tests/factory/test_release_gate_both_ways.py \
+	  tests/factory/test_library_page_files.py tests/factory/test_library_pasted_images.py \
+	  tests/factory/test_library_page_file_path.py tests/factory/test_release_gate_both_ways.py \
 	  tests/factory/test_stop_commands.py tests/factory/test_session_transitions.py \
 	  tests/factory/test_wrap_up.py tests/factory/test_wrap_up_hooks.py tests/factory/test_engine_wrap_up.py tests/factory/test_resume_card.py \
 	  tests/factory/test_session_state_contract.py tests/factory/test_session_records.py \
@@ -158,9 +162,11 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_project_connections.py tests/factory/test_connector_reads.py \
 	  tests/factory/test_factory_mcp.py tests/factory/test_factory_engine_mcp.py tests/factory/test_harness_memory_reads.py \
 	  tests/factory/test_mail*.py \
+	  tests/factory/test_work_item_repositories.py \
 	  tests/factory/test_mcp_questions.py tests/factory/test_mcp_bridge.py tests/factory/test_ask_hunks.py \
 	  tests/test_coding_codex_config.py tests/test_coding_codex_adapter.py tests/factory/test_ask_records.py \
 	  tests/test_harness_turn_memory.py tests/factory/test_rule_cards.py tests/factory/test_memory_versions.py tests/factory/test_memory_change_versions.py tests/factory/test_memory_change_asks.py \
+	  tests/factory/test_repository_facts.py tests/factory/test_shell_commands.py tests/factory/test_late_tool_steps.py \
 	  tests/factory/test_codex_mcp_inventory.py tests/factory/test_native_engine_launch.py tests/factory/test_engine_launch.py tests/factory/test_engine_events.py \
 	  tests/factory/test_library_outside_replay.py \
 	  tests/factory/test_library_watcher.py tests/factory/test_memory_watch.py \
@@ -169,7 +175,7 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/test_memory_layout.py tests/test_memory_migration.py \
 	  tests/factory/test_library_source_pages.py tests/factory/test_source_text.py \
 	  tests/factory/test_factory_checkout.py tests/factory/test_factory_coverage_contract.py \
-	  tests/factory/test_tray_*.py tests/factory/test_send_records.py \
+	  tests/factory/test_tray_*.py tests/factory/test_send_records.py tests/factory/test_sign_off_line.py tests/factory/test_sign_off_both_ways.py \
 	  tests/factory/test_branch_names.py tests/factory/test_branch_prefix.py \
 	  tests/factory/test_work_item_branch.py tests/factory/test_work_item_patch.py \
 	  tests/factory/test_lifecycle_replay.py tests/factory/test_work_item_close_worktree.py tests/factory/test_work_item_lifecycle.py tests/factory/test_work_item_cleanup.py tests/factory/test_work_item_cost.py \

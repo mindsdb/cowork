@@ -2,6 +2,7 @@ import {
   Suspense, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode,
   type Ref,
 } from 'react';
+import type { Extension } from '@codemirror/state';
 import { currentLocale, sharedTranslator, useTranslation } from '../../../lib/i18n';
 import { LIBRARY_MAX_BODY_BYTES, LIBRARY_MAX_FILE_BYTES } from '../../../../shared/factory-contract';
 import Button from '../../components/ui/Button';
@@ -21,7 +22,9 @@ import { reportClosingSaveFailure } from './closingSaveFailures';
 import { clearPageDraft, readPageDraft, type PageDraft } from './pageDraft';
 import { setViewEditMark, type PageEditMark } from './pageEditMarks';
 import { setViewEditSave } from './pageEditSaves';
-import { imageSize, pageImagePaste, type PageImagePhrases, type PageImageUploadResult } from './pageImagePaste';
+import {
+  imageSize, pageImagePaste, PendingPastes, type PageImagePhrases, type PageImageUploadResult,
+} from './pageImagePaste';
 import {
   LibraryHttpError, pageGroup, readVersion, uploadPageImage, type PageDetail, type PageVersion, type PageVersionDetail,
 } from './pages';
@@ -219,7 +222,7 @@ const CONTROL_CHARACTER_NAMES: Readonly<Record<SpecialCharacterName, string>> = 
 };
 
 /* The failed saves no later attempt of the same text can land: the page is
-   gone or in the Trash, or the Library refused the text itself. Retry shows
+   gone or archived, or the Library refused the text itself. Retry shows
    for every other failure, which a later attempt can get past: the sidecar
    answers again, the disk frees up, the window gets its proof back, the
    Library updates, or the user trims the text. */
@@ -283,9 +286,10 @@ function useUntouchedDraft(initial: boolean, onKeep: () => void) {
 /* The Library's words, in the language of the moment. */
 const libraryWords = sharedTranslator('factoryLibrary');
 
-/* A size in the editor's words: kilobytes under one megabyte, else megabytes. */
-function sizeWords(bytes: number): string {
-  const { unit, value } = imageSize(bytes, currentLocale());
+/* A size in the editor's words: kilobytes under one megabyte, else
+   megabytes, rounded as imageSize() says. */
+function sizeWords(bytes: number, rounding?: 'up'): string {
+  const { unit, value } = imageSize(bytes, currentLocale(), rounding);
   return libraryWords('edit.image.' + unit, { size: value });
 }
 
@@ -293,25 +297,52 @@ function sizeWords(bytes: number): string {
 export function pastedImagePhrases(): PageImagePhrases {
   return {
     saving: libraryWords('edit.image.saving'),
-    tooLarge: bytes => libraryWords('edit.image.tooLarge', { size: sizeWords(bytes), limit: sizeWords(LIBRARY_MAX_FILE_BYTES) }),
+    tooLarge: bytes => libraryWords('edit.image.tooLarge', {
+      size: sizeWords(bytes, 'up'), limit: sizeWords(LIBRARY_MAX_FILE_BYTES),
+    }),
     unsupported: libraryWords('edit.image.unsupported'),
     failed: named => libraryWords('edit.image.failed', { reason: named ?? libraryWords('edit.reasons.unknown') }),
+    inCode: libraryWords('edit.image.inCode'),
     pasted: (name, bytes) => libraryWords('edit.image.pasted', { name, size: sizeWords(bytes) }),
   };
 }
 
+/* The sidecar's 409 codes for the project's images folder, each with its
+   words under edit.image. */
+const IMAGES_FOLDER_REFUSALS: ReadonlyMap<string, string> = new Map([
+  ['images_folder_link', 'folderLink'],
+  ['images_folder_read_only', 'folderReadOnly'],
+  ['images_folder_not_a_folder', 'folderNotAFolder'],
+]);
+
 /* Stores a pasted image in the page's project Library folder. Any other
-   failure than the two the upload names reads as a save's does, and a link
-   in place of the images folder has words of its own. */
+   failure than the two the upload names reads as a save's does, and the
+   images folder's refusals have words of their own. A 404 that isn't the
+   sidecar's own `not_found` comes from a sidecar older than the route. */
 export async function uploadPastedImage(pageId: string, file: File): Promise<PageImageUploadResult> {
   try {
     const answer = await uploadPageImage(pageId, file);
     return answer.ok ? { ok: true, link: answer.image.link } : answer;
   } catch (error) {
-    const folderLink = error instanceof LibraryHttpError && error.code === 'images_folder_link';
-    const reason = folderLink ? libraryWords('edit.image.folderLink') : libraryWords('edit.reasons.' + saveFailure(error));
+    const http = error instanceof LibraryHttpError ? error : null;
+    const folder = http?.code ? IMAGES_FOLDER_REFUSALS.get(http.code) : undefined;
+    const failure: SaveFailure = http?.status === 404 && http.reason !== 'not_found' ? 'outdated' : saveFailure(error);
+    const reason = folder ? libraryWords('edit.image.' + folder) : libraryWords('edit.reasons.' + failure);
     return { ok: false, refusal: 'failed', reason };
   }
+}
+
+/* The paste extension of a Library page's editor, or none for any other
+   editor. It is made once, from the session's first render, since the editor
+   reads its extensions when its view opens. `closedText` gets the text with a
+   link that lands after the editor's view closed. */
+function usePageImagePaste(
+  pageId: string, pastesImages: boolean, pastes: PendingPastes, closedText: (text: string) => void,
+): readonly Extension[] {
+  const [extensions] = useState(() => (pastesImages ? [pageImagePaste({
+    upload: file => uploadPastedImage(pageId, file), phrases: pastedImagePhrases, pastes, closedText,
+  })] : []));
+  return extensions;
 }
 
 /*
@@ -360,6 +391,10 @@ export function PageEditSession({
   const [body, setBody] = useState<EditBody>({ kind: 'editor' });
   const [merge, setMerge] = useState<MergeRun | null>(null);
   const now = useNow();
+  /* The pasted images on their way into the text, and whether something the
+     user asked for waits for them. */
+  const [pastes] = useState(() => new PendingPastes());
+  const [waitingForPaste, setWaitingForPaste] = useState(false);
   const {
     state, baseVersion, ownVersions, race, noteChange, save: saveDraft, retry, rebase, clearRace, close, draftFailure,
   } = usePageSave({
@@ -369,6 +404,7 @@ export function PageEditSession({
     separator: file.separator,
     bom: file.bom,
     getText: () => textRef.current,
+    afterEdits: next => pastes.after(next),
     listedIn: pageGroup(opened.kind) ? opened.project_id : undefined,
   });
   /* Hands a restored draft the user hasn't touched to the saver, which keeps
@@ -382,11 +418,27 @@ export function PageEditSession({
   const { keep: keepRestored, hold: holdRestored } = useUntouchedDraft(
     opening.kind === 'open' && opening.restoredAt !== null, handOver);
   const { newer, versions } = useNewerVersion({ pageId: opened.page_id, baseVersion, ownVersions, headVersion, connected });
-  /* The editor reads its extensions when its view opens. The paste reads
-     its words in the language of the moment. */
-  const [pasteExtensions] = useState(() => (pastesImages ? [pageImagePaste({
-    upload: file => uploadPastedImage(opened.page_id, file), phrases: pastedImagePhrases,
-  })] : []));
+  /* The paste reads its words in the language of the moment. A link that
+     lands after the page closed goes into the text the closing save waits to
+     send. Merge and Discard wait for the pastes, so no editor of a session
+     still mounted closes while one is on its way. The paste keeps the first
+     render's callback, whose refs, keepRestored and noteChange stay the same
+     for the session's life. */
+  const pasteExtensions = usePageImagePaste(opened.page_id, pastesImages, pastes, text => {
+    if (mounted.current) return;
+    textRef.current = text;
+    if (!keepRestored()) noteChange();
+  });
+  /* Runs `next` once the edit's pastes have their links in the text, at
+     once when none is on its way. Meanwhile the bar says "Saving image…". */
+  const afterPastes = useCallback(<T,>(next: () => T | PromiseLike<T>): Promise<T> => {
+    if (!pastes.pending()) return Promise.resolve(next());
+    setWaitingForPaste(true);
+    return pastes.after(() => {
+      setWaitingForPaste(false);
+      return next();
+    });
+  }, [pastes]);
   const phrases = useMemo(() => ({
     'Control character': t('edit.phrases.controlCharacter'),
     'Selection deleted': t('edit.phrases.selectionDeleted'),
@@ -398,7 +450,8 @@ export function PageEditSession({
      hands a restored draft the user hasn't touched to the saver, so the
      closing save carries it too. An edit that opened while this one did
      finishes this one here, and leaves such a draft unsaved: that edit
-     restored the same draft, and keeps it. */
+     restored the same draft, and keeps it. The closing save waits for the
+     pastes on their way, whose links the editor, still open, writes first. */
   const finished = useRef(onFinished);
   useLayoutEffect(() => { finished.current = onFinished; }, [onFinished]);
   useEffect(() => {
@@ -490,7 +543,8 @@ export function PageEditSession({
      say that its closing save failed, so the failure goes to the workspace,
      which shows it as a toast. Another edit of the page that holds the draft,
      open or about to open, says so itself with its restored line, so a
-     failure while one does goes nowhere. */
+     failure while one does goes nowhere. A paste still on its way puts its
+     link in the text first, and so in the closing save. */
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -498,14 +552,14 @@ export function PageEditSession({
       mergeLoad.current?.abort();
       setTimeout(() => {
         if (mounted.current) return;
-        void (keepRestored() ? saveDraft() : close()).then(({ state: left }) => {
+        void pastes.after(() => (keepRestored() ? saveDraft() : close())).then(({ state: left }) => {
           const pageId = opened.page_id;
           if (left.kind !== 'failed' || openEdits.has(pageId) || claimedEdits.has(pageId)) return;
           reportClosingSaveFailure({ id: crypto.randomUUID(), pageId, title: opened.title });
         });
       }, 0);
     };
-  }, [keepRestored, saveDraft, close, opened]);
+  }, [keepRestored, saveDraft, close, opened, pastes]);
 
   /* A diff shows in the editor's place while the line that opened it, the
      newer line or the raced line, names its two versions. A save that moves
@@ -558,11 +612,13 @@ export function PageEditSession({
     else showDiffButton.current?.focus();
   }
 
-  /* Saves the draft, with a restored draft the user hasn't touched in it. */
-  const save = useCallback((): Promise<SaveOutcome> => {
+  /* Saves the draft, with a restored draft the user hasn't touched in it,
+     once the pastes on their way have their links in it, so Read and Archive
+     save those links too. */
+  const save = useCallback((): Promise<SaveOutcome> => afterPastes(() => {
     keepRestored();
     return saveDraft();
-  }, [keepRestored, saveDraft]);
+  }), [afterPastes, keepRestored, saveDraft]);
 
   useImperativeHandle(handle, () => ({ focus: focusShown, save }));
 
@@ -579,10 +635,15 @@ export function PageEditSession({
     if (!keepRestored()) noteChange();
   }
 
+  /* Discard opens a new document, so a paste on its way lands first, and
+     goes with the draft. */
   function discard() {
-    onBodyShown?.();
-    openOnPage();
-    showEditor();
+    void afterPastes(() => {
+      if (!mounted.current) return;
+      onBodyShown?.();
+      openOnPage();
+      showEditor();
+    });
   }
 
   /* A version's stored body, read again only when the window last read another. */
@@ -631,6 +692,13 @@ export function PageEditSession({
       return;
     }
     if (controller.signal.aborted) return;
+    /* A merge replaces the whole text, or opens a new document, so a paste on
+       its way writes its link into the draft first, and the merge keeps it
+       where it was pasted. */
+    if (pastes.pending()) {
+      await afterPastes(() => undefined);
+      if (controller.signal.aborted) return;
+    }
     setMerge(null);
     const draftText = textRef.current;
     if (base === null) {
@@ -711,7 +779,7 @@ export function PageEditSession({
   }
 
   const shown: SaveState = restoredShown ? { kind: 'unsaved' } : state;
-  const words = statusWords(shown);
+  const words = waitingForPaste ? t('edit.image.saving') : statusWords(shown);
   /* The workspace view that holds the edit marks a draft that isn't saved. */
   const viewKey = useContext(WorkspaceViewContext);
   const [markOwner] = useState(() => ({}));
@@ -740,10 +808,11 @@ export function PageEditSession({
      that line as tall as the text's, so the text sits where it sits with no
      Retry, and the padding holds Retry's box. The top padding is 4px more
      than the bottom, so the text's first line centers on the bar's
-     controls. A failure no retry can get past shows no Retry. */
+     controls. A failure no retry can get past shows no Retry, and neither
+     does a save that waits for a pasted image. */
   const statusText = <span className={'block font-body text-[12.5px] text-ink-3' + (words === null ? '' : ' pt-2 pb-1')}>
     <span aria-live="polite">{words}</span>
-    {shown.kind === 'failed' && !RETRY_CANNOT_LAND.has(shown.reason)
+    {shown.kind === 'failed' && !waitingForPaste && !RETRY_CANNOT_LAND.has(shown.reason)
       && <Button size="sm" variant="subtle" className="-my-1 ml-2" onClick={() => {
         /* The save Retry starts takes Retry away, so focus goes back first. */
         focusShown();

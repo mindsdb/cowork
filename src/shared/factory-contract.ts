@@ -34,6 +34,18 @@ export const FACTORY_BACKUP_TEMP_SUFFIX = '.factory-backup.tmp';
 export const FACTORY_SEARCH_PATH = '/api/v1/search/factory';
 export const FACTORY_SEARCH_TYPES = ['work_item', 'agent', 'page', 'message'] as const;
 
+/* Mirrored in cowork-server's cowork/factory/repository_memory_routes.py.
+   Memories reads every repository fact and each saved project lesson here,
+   each with its source, and removes one fact or lesson through the second
+   route. Both check the signed-in account. */
+export const FACTORY_REPOSITORY_MEMORY_PATH = '/api/v1/factory/memory/repositories';
+export const FACTORY_REPOSITORY_FACT_REMOVE_PATH = `${FACTORY_REPOSITORY_MEMORY_PATH}/remove` as const;
+
+/* Mirrored in cowork-server's cowork/factory/start_routes.py. The detail of
+   the 401 a Factory route answers when no signed-in account owns the window,
+   such as the repository facts read while nobody is signed in. */
+export const FACTORY_SIGNED_IN_ACCOUNT_REQUIRED = 'signed_in_account_required';
+
 interface SearchRecord {
   readonly id: string;
   readonly title: string;
@@ -291,6 +303,18 @@ export type FactoryEventSource = (typeof EVENT_SOURCES)[number];
    wait (hold_lost). */
 export const ANSWER_REFUSALS = ['moved_on', 'hold_lost'] as const;
 export type AnswerRefusal = (typeof ANSWER_REFUSALS)[number];
+
+/* Mirrored as AnswerReceipt in cowork-server's cowork/factory/ask_routes.py:
+   what an answer's POST returns. `continue_line` is true when the answer
+   signed off an agent whose own work goes on after its sign-off, such as
+   Review's Ask for reviews or PR review's Post, and the sidecar leaves it
+   out when false. */
+export interface AnswerReceipt {
+  readonly ask_id: string;
+  readonly state: 'open' | 'answered';
+  readonly sent_at?: string;
+  readonly continue_line?: boolean;
+}
 
 /* Mirrored as EngineWithdrawal in cowork-server's cowork/factory/contract.py.
    Every reason the sidecar writes when it withdraws a Codex engine's ask that
@@ -1138,7 +1162,7 @@ export const PROCESS_QUARANTINE_BUCKET_ENV = 'COWORK_PROCESS_QUARANTINE_BUCKET';
    file over it. */
 export const LIBRARY_MAX_BODY_BYTES = 2 * 1024 * 1024;
 
-/* Mirrored in cowork-server's cowork/factory/library_files.py.
+/* Mirrored in cowork-server's cowork/factory/contract.py.
    The most bytes one file in a project's Library folder holds: the sidecar
    reads no larger page image, and refuses a larger pasted image with 413. */
 export const LIBRARY_MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -1815,9 +1839,12 @@ export const SEND_RECORD_ID_PATTERN = /^rec_[0-9a-f]{32}$/;
 export const SEND_RECORD_TEXT_MAX_CHARS = TRAY_TYPED_MAX_CHARS;
 
 /* The box a text send came from: Chat's own box (`chat_view`) or the
-   coordinator's panel (`dock`). Its words go back there when the send
-   leaves the queue unsent. */
-export const SEND_BOXES = ['chat_view', 'dock', 'mail_delivery'] as const;
+   coordinator's panel (`dock`), whose words go back there when the send
+   leaves the queue unsent; or a fixed line desktop main supplies, which no
+   box takes back: a Deliver now or Continue click on held mail
+   (`mail_delivery`), or a Sign off whose agent's own work goes on after it
+   (`sign_off_delivery`). */
+export const SEND_BOXES = ['chat_view', 'dock', 'mail_delivery', 'sign_off_delivery'] as const;
 export type SendBox = (typeof SEND_BOXES)[number];
 /* Where a send record stands. `queued` waits in desktop main's send queue
    and keeps its text. `written` is typed, and keeps only its text's SHA-256
@@ -1859,6 +1886,9 @@ export type SendRecordRefusal = (typeof SEND_RECORD_REFUSALS)[number];
    the record's final state. */
 export interface SendRecordWrite {
   readonly mail_batch_id?: string | null;
+  /* The answered sign-off whose line a `sign_off_delivery` record types:
+     required with a queued write of that box, and refused otherwise. */
+  readonly ask_id?: string | null;
   readonly state: SendRecordState;
   /* The hosted tab's Cowork session id. */
   readonly session_id: string;

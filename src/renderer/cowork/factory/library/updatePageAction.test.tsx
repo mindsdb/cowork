@@ -24,11 +24,11 @@ const findings: PageSummary = {
   page_id: 'pg_0123456789abcdef0123456789abcdef', project_id: 'auth', project_name: 'Auth', kind: 'findings',
   title: 'The [retry] race', path: 'findings/2026-12-03-the-retry-race.md', work_item_id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f',
   work_item_title: 'Fix login', writer_session_id: 'start-12', writer_flow_agent: 'start_work',
-  read_at: null, asked: null, head_version: 1, updated_at: '2026-12-03T11:10:00Z', trashed_at: null, purge_at: null,
+  read_at: null, asked: null, head_version: 1, updated_at: '2026-12-03T11:10:00Z', trashed_at: null,
   file_missing: false,
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
-/* The app mounts one ToastProvider above the Library, which shows Move to Trash's Undo. */
+/* The app mounts one ToastProvider above the Library, which shows Archive's Undo. */
 const render = (ui: ReactElement) => renderBare(ui, { wrapper: ToastProvider });
 
 /* The sidecar's Library routes for `pages`. */
@@ -60,7 +60,7 @@ afterEach(() => {
 });
 
 /* Every request the window sent other than reads and read marks, such as a
-   move to the Trash. */
+   move to Archived. */
 function writes() {
   return vi.mocked(authFetch).mock.calls.filter(([url, options]) =>
     options?.method && !/\/pages\/[^/]+\/read$/.test(new URL(url).pathname));
@@ -79,7 +79,7 @@ it('asks for the Start box from the page’s menu with the address Copy address 
   await user.click(screen.getByRole('button', { name: 'More actions' }));
   const menu = await screen.findByRole('menu');
   expect(within(menu).getAllByRole('menuitem').map(item => item.textContent)).toEqual([
-    'Update it with an agent', 'Remind me laterZ', 'Copy address', 'Move to Trash',
+    'Update it with an agent', 'Remind me laterZ', 'Copy address', 'Archive',
   ]);
   await user.click(within(menu).getByRole('menuitem', { name: 'Update it with an agent' }));
   expect(requested).toEqual([expected]);
@@ -98,7 +98,7 @@ it('asks for the Start box from a row’s menu by keyboard, and sends nothing', 
   await user.keyboard('{Enter}');
   const menu = await screen.findByRole('menu');
   expect(within(menu).getAllByRole('menuitem').map(item => item.textContent)).toEqual([
-    'Remind me laterZ', 'Update it with an agent', 'Copy address', 'Move to Trash',
+    'Remind me laterZ', 'Update it with an agent', 'Copy address', 'Archive',
   ]);
   /* The menu opens on its first item, Remind me later, as E-Actions orders it. */
   await waitFor(() => expect(within(menu).getByRole('menuitem', { name: /Remind me later/ })).toHaveFocus());
@@ -112,7 +112,7 @@ it('asks for the Start box from a row’s menu by keyboard, and sends nothing', 
   expect(screen.queryByRole('heading', { name: findings.title })).not.toBeInTheDocument();
 });
 
-it('offers Update in the row’s menu while Cowork is offline, and holds Move to Trash back', async () => {
+it('offers Update in the row’s menu while Cowork is offline, and holds Archive back', async () => {
   const user = userEvent.setup();
   sidecar([findings]);
   const view = render(<FactoryLibrary projects={[project]} serverOnline />);
@@ -121,7 +121,7 @@ it('offers Update in the row’s menu while Cowork is offline, and holds Move to
   await user.click(screen.getByRole('button', { name: 'Page actions · ' + findings.title }));
   const menu = await screen.findByRole('menu');
   expect(within(menu).getByRole('menuitem', { name: /Remind me later/ })).toHaveAttribute('aria-disabled', 'true');
-  expect(within(menu).getByRole('menuitem', { name: 'Move to Trash' })).toHaveAttribute('aria-disabled', 'true');
+  expect(within(menu).getByRole('menuitem', { name: 'Archive' })).toHaveAttribute('aria-disabled', 'true');
   await user.click(within(menu).getByRole('menuitem', { name: 'Update it with an agent' }));
   expect(requested).toEqual([expected]);
   expect(writes()).toEqual([]);
@@ -129,7 +129,7 @@ it('offers Update in the row’s menu while Cowork is offline, and holds Move to
 
 it.each([
   ['readme', false], ['context', false], ['state', false], ['log', false], ['source', true],
-] as const)('offers no update on a %s page, in its row or its menu (Move to Trash: %s)', async (kind, deletable) => {
+] as const)('offers no update on a %s page, in its row or its menu (Archive: %s)', async (kind, deletable) => {
   const user = userEvent.setup();
   const page = { ...findings, kind, title: 'A ' + kind + ' page', read_at: '2026-12-03T12:00:00Z' };
   sidecar([page]);
@@ -137,7 +137,7 @@ it.each([
   await user.click(await screen.findByRole('button', { name: 'Page actions · ' + page.title }));
   const rowItems = ['Remind me laterZ', 'Mark unread', 'Copy address'];
   expect(within(await screen.findByRole('menu')).getAllByRole('menuitem').map(item => item.textContent))
-    .toEqual(deletable ? [...rowItems, 'Move to Trash'] : rowItems);
+    .toEqual(deletable ? [...rowItems, 'Archive'] : rowItems);
   await user.keyboard('{Escape}');
   await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
   await user.click(screen.getByRole('button', { name: page.title }));
@@ -145,7 +145,7 @@ it.each([
   await user.click(screen.getByRole('button', { name: 'More actions' }));
   const menu = await screen.findByRole('menu');
   expect(within(menu).getAllByRole('menuitem').map(item => item.textContent))
-    .toEqual(deletable ? ['Remind me laterZ', 'Copy address', 'Move to Trash'] : ['Remind me laterZ', 'Copy address']);
+    .toEqual(deletable ? ['Remind me laterZ', 'Copy address', 'Archive'] : ['Remind me laterZ', 'Copy address']);
   expect(requested).toEqual([]);
 });
 

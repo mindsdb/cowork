@@ -1,21 +1,18 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 
-/* happy-dom has no layout, so whether a long title truncates before its kind
-   badge, and the badge stays whole, needs a real browser. */
+/* happy-dom has no layout, so whether a long title truncates before the
+   row's chip column, and the chips line up in one column, needs a real browser. */
 
 const LONG = 'Login flake: the cookie parser throws on an empty Set-Cookie header';
 
-/* The title's own width against the text it holds, and the badge's. */
+/* The title's own width against the text it holds, and the chip column's. */
 async function titleLine(row: Locator) {
-  const badge = row.locator('span', { hasText: /^Finding$|^Plan$/ }).first();
-  const title = badge.locator('xpath=preceding-sibling::*[1]');
-  const [titleBox, badgeBox, rowBox] = await Promise.all([title.boundingBox(), badge.boundingBox(), row.boundingBox()]);
-  const clipped = await title.evaluate(el => {
-    const text = (el.querySelector('*:not(:has(*))') ?? el) as HTMLElement;
-    return text.scrollWidth > text.clientWidth;
-  });
-  const badgeWhole = await badge.evaluate(el => el.scrollWidth <= el.clientWidth);
-  return { titleBox: titleBox!, badgeBox: badgeBox!, rowBox: rowBox!, clipped, badgeWhole };
+  const title = row.locator('.factory-library-row__title');
+  const chips = row.locator('.factory-row__chips');
+  const [titleBox, chipsBox, rowBox] = await Promise.all([title.boundingBox(), chips.boundingBox(), row.boundingBox()]);
+  const clipped = await title.evaluate(el => el.scrollWidth > el.clientWidth);
+  const chipWhole = await chips.locator('.factory-chip').evaluate(el => el.scrollWidth <= el.clientWidth);
+  return { titleBox: titleBox!, chipsBox: chipsBox!, rowBox: rowBox!, clipped, chipWhole };
 }
 
 async function open(page: Page, query = '') {
@@ -23,30 +20,105 @@ async function open(page: Page, query = '') {
   await expect(page.locator('body[data-ready="1"]')).toBeAttached();
 }
 
-test('a long title truncates before its kind badge, and the badge stays whole', async ({ page }) => {
+test('a long title truncates before the chip column, and the chip stays whole', async ({ page }) => {
   await page.setViewportSize({ width: 620, height: 720 });
   await open(page);
   const row = page.locator('[data-page-id]', { hasText: LONG });
   const line = await titleLine(row);
   expect(line.clipped, 'the long title is cut with an ellipsis').toBe(true);
-  expect(line.badgeWhole, 'the badge shows its whole word').toBe(true);
-  expect(line.badgeBox.x).toBeGreaterThanOrEqual(line.titleBox.x + line.titleBox.width);
-  expect(line.badgeBox.x + line.badgeBox.width).toBeLessThanOrEqual(line.rowBox.x + line.rowBox.width);
+  expect(line.chipWhole, 'the chip shows its whole word').toBe(true);
+  expect(line.chipsBox.x).toBeGreaterThanOrEqual(line.titleBox.x + line.titleBox.width);
+  expect(line.chipsBox.x + line.chipsBox.width).toBeLessThanOrEqual(line.rowBox.x + line.rowBox.width);
 });
 
-test('a short title keeps its whole text with the badge right after it', async ({ page }) => {
+test('every row\'s kind chip starts in one column, whatever its title\'s length', async ({ page }) => {
   await open(page);
-  const row = page.locator('[data-page-id]', { hasText: 'Retry the sync job on network errors' });
-  const line = await titleLine(row);
-  expect(line.clipped).toBe(false);
-  expect(line.badgeBox.x - (line.titleBox.x + line.titleBox.width)).toBeLessThanOrEqual(12);
+  const short = await titleLine(page.locator('[data-page-id]', { hasText: 'Retry the sync job on network errors' }));
+  const long = await titleLine(page.locator('[data-page-id]', { hasText: LONG }));
+  expect(short.clipped).toBe(false);
+  expect(short.chipsBox.x).toBe(long.chipsBox.x);
 });
 
-test('a Trash row shows the same badge after its title', async ({ page }) => {
-  await open(page, '?trash=1');
+test('the pills, the group bars and the rows share one left edge, 22 px in', async ({ page }) => {
+  await open(page);
+  const panel = await page.getByRole('tabpanel').boundingBox();
+  const pill = await page.getByRole('tab').first().boundingBox();
+  const row = page.locator('[data-page-id]').first();
+  const [slot, dot] = await Promise.all([
+    row.locator('.factory-library-row__unread').boundingBox(), row.locator('.factory-library-row__dot').boundingBox(),
+  ]);
+  expect(pill!.x - panel!.x).toBe(22);
+  /* The caret's drawn chevron, not its 14 px box, starts on the edge: on a
+     linked work item bar, inside its fold button, and on the project's bar. */
+  const linked = page.locator('.factory-group-bar--linked').first();
+  await expect(linked.locator('.factory-group-bar__link')).toBeVisible();
+  const linkedCaret = await linked.locator('.factory-group-bar__fold .factory-group-bar__caret path').boundingBox();
+  expect(Math.abs(linkedCaret!.x - panel!.x - 22)).toBeLessThanOrEqual(1);
+  const projectCaret = await page.locator('button.factory-group-bar .factory-group-bar__caret path').last().boundingBox();
+  expect(Math.abs(projectCaret!.x - panel!.x - 22)).toBeLessThanOrEqual(1);
+  /* The unread dot's 14 px slot starts on the edge, as the board's leading
+     slot does, and centers the 8 px dot in it, so the dot's ink starts 3 px in. */
+  expect(slot!.x - panel!.x).toBe(22);
+  expect([dot!.x - panel!.x, dot!.width]).toEqual([25, 8]);
+  expect((await row.boundingBox())!.height).toBe(40);
+});
+
+test('a linked bar underlines its name and brightens its arrow on hover, and its caret only folds', async ({ page }) => {
+  await open(page);
+  const linked = page.locator('.factory-group-bar--linked').first();
+  const name = linked.locator('.factory-group-bar__name');
+  const arrow = linked.locator('.factory-group-bar__arrow');
+  await expect(name).toHaveCSS('text-decoration-line', 'none');
+  const idle = await arrow.evaluate(el => getComputedStyle(el).color);
+  await linked.locator('.factory-group-bar__link').hover();
+  await expect(name).toHaveCSS('text-decoration-line', 'underline');
+  expect(await arrow.evaluate(el => getComputedStyle(el).color)).not.toBe(idle);
+  const fold = linked.locator('.factory-group-bar__fold');
+  await fold.hover();
+  await expect(name).toHaveCSS('text-decoration-line', 'none');
+  await fold.click();
+  await expect(fold).toHaveAttribute('aria-expanded', 'false');
+});
+
+/* Opens the display menu's reminders view, in English or German. */
+async function openReminders(page: Page) {
+  await page.getByRole('button', { name: /^(Display options|Anzeigeoptionen):/ }).click();
+  await page.getByRole('menuitemradio', { name: /^(Remind me later|Später erinnern)$/ }).click();
+}
+
+for (const [lang, until] of [['en', /^Until Sep 30, 2030, 12:00\sPM$/], ['de', /^Bis 30\.09\.2030, 12:00$/]] as const) {
+  test(`the reminders view holds each "Until …" on one line in its wider time column, in ${lang}`, async ({ page }) => {
+    await open(page, lang === 'en' ? '' : '?lang=' + lang);
+    await openReminders(page);
+    const rows = page.locator('.factory-library-row--reminder');
+    await expect(rows).toHaveCount(2);
+    await expect(rows.first().locator('time')).toHaveText(until);
+    const lines = await rows.evaluateAll(els => els.map(row => {
+      const column = row.querySelector<HTMLElement>('.factory-row__time')!;
+      const time = column.querySelector('time')!;
+      const lineHeight = parseFloat(getComputedStyle(time).lineHeight) || 18;
+      return {
+        row: row.getBoundingClientRect().height, columnWidth: column.getBoundingClientRect().width,
+        fits: column.scrollWidth <= column.clientWidth, oneLine: time.getBoundingClientRect().height <= lineHeight + 1,
+        chips: row.querySelector('.factory-row__chips')!.getBoundingClientRect().x,
+      };
+    }));
+    for (const line of lines) {
+      expect(line).toMatchObject({ row: 40, columnWidth: 190, fits: true, oneLine: true });
+    }
+    expect(lines[1].chips, 'the chips line up in one column').toBe(lines[0].chips);
+  });
+}
+
+test('an archived row shows Restore and Delete before its chip, and no unread dot', async ({ page }) => {
+  await open(page, '?archived=1');
   const row = page.getByRole('tabpanel').locator('[data-page-id]', { hasText: 'Old plan for the sync retry' });
   await expect(row.getByText('Plan', { exact: true })).toBeVisible();
-  await expect(row.getByText('Add retry to the sync job', { exact: true })).toBeVisible();
+  await expect(row.getByRole('button', { name: 'Restore · Old plan for the sync retry' })).toBeVisible();
+  const remove = await row.getByRole('button', { name: 'Delete · Old plan for the sync retry' }).boundingBox();
+  const chips = await row.locator('.factory-row__chips').boundingBox();
+  expect(remove!.x + remove!.width).toBeLessThanOrEqual(chips!.x);
+  await expect(row.locator('.factory-library-row__dot')).toHaveCount(0);
 });
 
 test('a read row\'s dimmer title lines up with an unread row\'s title, in the dark theme', async ({ page }) => {
@@ -59,6 +131,8 @@ test('a read row\'s dimmer title lines up with an unread row\'s title, in the da
   expect(readBox!.x).toBe(unreadBox!.x);
   await expect(read).toHaveCSS('color', 'rgb(199, 210, 229)');
   await expect(unread).toHaveCSS('color', 'rgb(242, 246, 255)');
+  await expect(read).toHaveCSS('font-weight', '400');
+  await expect(unread).toHaveCSS('font-weight', '500');
 });
 
 test('the paste dialog\'s Text box opens 90 px tall and grows when its corner is dragged', async ({ page }) => {
