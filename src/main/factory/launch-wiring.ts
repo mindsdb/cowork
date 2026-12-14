@@ -29,14 +29,14 @@ import { app, ipcMain, utilityProcess, type BrowserWindow } from 'electron';
 import { diagnostic } from '../../shared/diagnostics';
 import {
   ASK_ID_MAX_CHARS, CODEX_CONVERSATION_ID_PATTERN, COWORK_TOOLS, FLOW_AGENTS, HOSTED_HARNESSES, isOneOf, LAUNCH_FAILED_REASONS,
-  PERMISSION_MODE_FLAGS, SESSION_ID_PATTERN, type HostedHarness,
+  PERMISSION_MODE_FLAGS, SESSION_ID_PATTERN, type HostedHarness, type SendRecordState,
 } from '../../shared/factory-contract';
 import type { BranchCheckAnswer } from '../../shared/factory-branch';
 import {
   CODEX_CHECKOUTS_MAX, hostedAgentsRun, isCheckoutPath, START_AGAIN_INTENTS, type CodexCheckout, type EndAgentResult, type ExtraFolderUnavailable,
   type LaunchOptions, type LaunchResult, type QuitAskAgent, type QuitAskAgents, type RestoreCard, type ResumeResult, type StartAgainRow,
 } from '../../shared/factory-launch';
-import type { TraySendOutcome } from '../../shared/factory-tray';
+import type { TrayRetryOutcome, TraySendOutcome } from '../../shared/factory-tray';
 import {
   readSendQueueAction, readSendTypeRequest, type SendQueueActionOutcome, type SendQueueSnapshot, type SendTypeOutcome,
 } from '../../shared/factory-send-queue';
@@ -94,7 +94,7 @@ import { hostedTelemetryEnvironment, readTelemetryChoice, TELEMETRY_WHEN_UNREADA
 import { lastPermissionMode, missingClaudeTranscript } from './transcript-mode';
 import { factoryAgentEnv, readLoginShellEnv } from './login-shell-env';
 import type { TerminalWriteReceipt } from './terminal-typing';
-import { createTrayTyping, createTypingTurns, readTraySendRequest, type TraySender } from './tray-send';
+import { createTrayTyping, createTypingTurns, readTrayRetryRequest, readTraySendRequest, type TrayRetrier, type TraySender } from './tray-send';
 import { createSendQueue, createSendQueueSidecar, newReleaseAttemptId, newSendRecordId, type SendQueue, type SendQueueClock } from './send-queue';
 import { factoryQuitting, postToSidecar, prepareFactoryWorktrees, releaseFactoryWorktrees, restoreFactoryWorktrees } from './worktrees';
 import { createSideloadDelivery, runClaude, trackedSkillFolders } from './worktree-sideload';
@@ -1160,6 +1160,24 @@ export function registerFactoryTrayHandler(send: TraySender, mainWindow: () => B
   });
 }
 
+/* A Sent row's Retry or Ask again, under the tray send's rules: only the
+   main window's top frame, on a document that still matches the running
+   store, may ask, and a document that changed while the retry ran gets no
+   outcome. */
+export function registerFactoryTrayRetryHandler(retry: TrayRetrier, mainWindow: () => BrowserWindow | null, canAccess = documentCanAccess): void {
+  const trusted = trustedCaller(mainWindow, canAccess);
+  const notMainFrame: TraySendOutcome = { kind: 'failed', failure: 'not_main_frame' };
+  ipcMain.handle(IPC.FACTORY_TRAY_RETRY, async (event, request: unknown): Promise<TrayRetryOutcome> => {
+    if (!trusted(event)) return notMainFrame;
+    const read = readTrayRetryRequest(request);
+    if (!read) return { kind: 'failed', failure: 'unavailable' };
+    const window = mainWindow()!;
+    const origin = documents.get(window);
+    const outcome = await retry(read);
+    return trusted(event) && documents.get(window) === origin ? outcome : notMainFrame;
+  });
+}
+
 /* The window's send queue calls (send-queue.ts): its text send, its
    action on a queued item and its snapshot read. Only the main window's top
    frame, on a document that still matches the running store, may ask: any
@@ -1329,7 +1347,15 @@ export function registerFactoryLaunchIpc(mainWindow: () => BrowserWindow | null)
   });
   sendQueue = queue;
   registerFactoryTrayHandler(typing.send, mainWindow);
+  registerFactoryTrayRetryHandler(typing.retry, mainWindow);
   registerFactorySendQueueHandlers(queue, mainWindow);
+}
+
+/* A send record's new state, from the `send_record.changed` event: the send
+   queue drops the text it kept for the record's Retry once the record is
+   `answered` or `resolved` (send-queue.ts's recordChanged). */
+export function factorySendRecordChanged(recordId: string, state: SendRecordState): void {
+  sendQueue?.recordChanged(recordId, state);
 }
 
 /* The newest agent-list read of a Claude Code agent this app launched, or

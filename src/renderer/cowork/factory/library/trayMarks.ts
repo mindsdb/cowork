@@ -6,8 +6,10 @@
  * Electron's Chromium, a mark is a Range in a named highlight that tray.css
  * paints. Elsewhere, as in happy-dom, the block that holds the mark's start
  * takes a class instead. Each mark's note number sits in a layer of its own
- * beside the page, placed at the mark's end. None of these adds text to the
- * page, so readRenderedText reads it the same with marks or without them.
+ * beside the page, placed at the mark's end, and so does each sent
+ * passage's tray number, after its dashed underline. None of these adds
+ * text to the page or moves its lines, so readRenderedText reads it the
+ * same with marks or without them.
  */
 
 /* The highlight names and fallback classes tray.css styles. */
@@ -92,10 +94,13 @@ export function trayMarkLayer(): TrayMarkLayer {
   return supportsHighlights() ? highlightLayer() : classLayer();
 }
 
-/* A mark and the number of its note's row in the tray. */
+/* A mark and the number of its note's row in the tray. A sent passage
+   (`sent`) keeps the number its note had in the tray when the user sent it
+   (TraySentPassage.number), which tray.css draws in the underline's accent. */
 export interface NumberedMark {
   range: Range;
   number: number;
+  sent?: boolean;
 }
 
 export const TRAY_MARK_NUMBER = 'library-tray-mark-number';
@@ -147,12 +152,13 @@ function endOf(range: Range, container: HTMLElement): MarkEnd | null {
    raises it into that line's leading. React renders `layer` with no
    children, so these nodes are the layer's own. */
 export function paintMarkNumbers(layer: HTMLElement, container: HTMLElement, marks: readonly NumberedMark[]) {
-  const numbers = marks.flatMap(({ range, number }) => {
+  const numbers = marks.flatMap(({ range, number, sent }) => {
     const at = endOf(range, container);
     if (!at) return [];
     const element = document.createElement('span');
     element.className = TRAY_MARK_NUMBER;
     element.textContent = String(number);
+    if (sent) element.dataset.sent = '';
     element.style.top = `${at.top}px`;
     element.style.left = `${at.left}px`;
     element.style.setProperty(TRAY_MARK_LIFT, `${at.lift}px`);

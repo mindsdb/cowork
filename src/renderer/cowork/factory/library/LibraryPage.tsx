@@ -261,6 +261,9 @@ export interface LibraryTabTarget {
   projectId: string;
   line?: number;
   heading?: string;
+  /* A tray send whose thread the page opens in view, from a thread address
+     or an answered-notes notification. */
+  sendId?: string;
 }
 
 export type OpenLibraryTab = (page: LibraryTabTarget, otherPane: boolean, detail?: PageDetail) => void;
@@ -310,7 +313,8 @@ function Description({
       if (controller.signal.aborted) return;
       if (detail && (!target || target.path === detail.path)) {
         onOpenPage({ id: detail.page_id, title: detail.title, projectId: detail.project_id,
-          line: fragment.line ?? undefined, heading: fragment.heading ?? undefined }, otherPane, detail);
+          line: fragment.line ?? undefined, heading: fragment.heading ?? undefined,
+          ...(fragment.sendId && { sendId: fragment.sendId }) }, otherPane, detail);
       } else setLinkError('pageNotFound');
     } catch { if (!controller.signal.aborted) setLinkError('pageLoadFailed'); }
   }
@@ -415,6 +419,8 @@ const NARROW_PANE = 720;
 interface LibraryPageProps {
   line?: number;
   heading?: string;
+  /* A tray send whose thread the page brings into view on each new visit. */
+  sendId?: string;
   onOpenPage?: OpenLibraryTab;
   navigationActive?: boolean;
   navigation?: object;
@@ -457,7 +463,7 @@ interface LibraryPageProps {
 }
 
 export function LibraryPage({
-  summary: initial, line, heading, onOpenPage, navigation, navigationActive = true, visible = true, listed, connected, written, trayChanged = 0,
+  summary: initial, line, heading, sendId, onOpenPage, navigation, navigationActive = true, visible = true, listed, connected, written, trayChanged = 0,
   openedVersion, opened, refreshRead, initialScrollTop,
   onList, onBack, onLinkedPage, onDisplayed, onMarkUnread, markDisabled, markError, onMoveToTrash, trashDisabled = false,
   onFileRestored, watcherStopped, onRemind, remindDisabled = false, onScrollPosition, onMissing,
@@ -497,6 +503,18 @@ export function LibraryPage({
   const [diff, setDiff] = useState<{ pageId: string; before: number; after: number } | null>(null);
   // A diff belongs to the page it opened on, so leaving that page closes it.
   if (diff && diff.pageId !== summary.page_id) setDiff(null);
+  /* Brings a send's thread on this page into view, over the page's diff. */
+  function showThread(id: string) {
+    setDiff(null);
+    setThreadTarget(previous => ({ pageId: summary.page_id, sendId: id, seq: (previous?.seq ?? 0) + 1 }));
+  }
+  /* Each visit that names a send, a new navigation in the workspace, brings
+     its thread into view once (React's "adjust state when a prop changes"). */
+  const [threadVisit, setThreadVisit] = useState<{ navigation?: object; sendId?: string }>({});
+  if (threadVisit.navigation !== navigation || threadVisit.sendId !== sendId) {
+    setThreadVisit({ navigation, sendId });
+    if (sendId) showThread(sendId);
+  }
   /* The page as the switch to Edit found it, while the page shows in Edit,
      whether the editor takes focus as it opens, and the line it opens at.
      The mode belongs to the page, so another page opens in Read. */
@@ -826,7 +844,7 @@ export function LibraryPage({
               onOpenPage={onOpenPage ? ({ detail }, fragment, otherPane) => onOpenPage({
                 id: detail.page_id, title: detail.title, projectId: detail.project_id, ...fragment,
               }, otherPane, detail) : undefined}
-              onDisplayPage={showLinkedPage} />
+              onOpenThread={showThread} onDisplayPage={showLinkedPage} />
               : !error && <p role="status" className="library-reader-column">{t('loading')}</p>}
           </div>
           {diffInPage && <div className="flex min-h-0 flex-1 px-[22px] pb-4">{diffInPage}</div>}
@@ -923,7 +941,7 @@ export function LibraryPage({
         tray: <TrayCardBody tray={tray} path={summary.path}
           onOpenThread={sendId => {
             showView('page');
-            setThreadTarget(previous => ({ pageId: summary.page_id, sendId, seq: (previous?.seq ?? 0) + 1 }));
+            showThread(sendId);
           }} />,
       }} />}
     {!edit && history && history.pageId === summary.page_id && visible &&

@@ -12,6 +12,7 @@ interface Props {
   pageId: string;
   line?: number;
   heading?: string;
+  sendId?: string;
   navigation?: object;
   readVisit?: number;
   epoch?: number;
@@ -61,7 +62,7 @@ export function FactoryLibraryTab(props: Props) {
     epoch={store.epoch} onListingEpoch={observeListingEpoch} onOutcome={report} />;
 }
 
-function PageVisit({ pageId, line, heading, navigation, readVisit, epoch, onListingEpoch, active = true, focused = active, requests,
+function PageVisit({ pageId, line, heading, sendId, navigation, readVisit, epoch, onListingEpoch, active = true, focused = active, requests,
   serverOnline, onOpenPage, onList, onBack, onRemoved, onOutcome }: Props & { onListingEpoch: (epoch: number) => void }) {
   const { t } = useTranslation('factoryLibrary');
   const [seed] = useState(() => requests.pageSeed(navigation, pageId, epoch));
@@ -104,7 +105,7 @@ function PageVisit({ pageId, line, heading, navigation, readVisit, epoch, onList
   if (detail) return <ProjectLibrary projectId={detail.project_id} projectName={detail.project_name ?? ''}
     requests={requests} serverOnline={serverOnline} projectSelector={null} addToLibrary={null} onOpenPage={onOpenPage}
     workspacePage={{ detail, line: savedTop === undefined ? line : undefined,
-      heading: savedTop === undefined ? heading : undefined, navigation, readVisit, active, focused, initialScrollTop: savedTop,
+      heading: savedTop === undefined ? heading : undefined, sendId: savedTop === undefined ? sendId : undefined, navigation, readVisit, active, focused, initialScrollTop: savedTop,
       onScrollPosition: navigation ? top => requests.readingPositions.set(navigation, top) : undefined,
       onList, onListingEpoch, onRemoved: onRemoved ?? onBack }} />;
   if (problem || !serverOnline) return <div><LoadError
