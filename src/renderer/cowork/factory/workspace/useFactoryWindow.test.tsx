@@ -115,6 +115,29 @@ it('drops the step an Anton ask opened before the first snapshot when that snaps
   expect(result.current.panes.route).toMatchObject({ kind: 'inbox', listTab: 'open' });
 });
 
+it('opens an answered-notes notification on its Library page as one step, with the send’s thread named', async () => {
+  const { result } = mount();
+  await waitFor(() => expect(result.current.inbox.load.snapshot).not.toBeNull());
+  act(() => result.current.panes.open({ kind: 'workItem', id: workItemUuid(1) }));
+  const target = { kind: 'library-thread', pageId: 'pg_one', sendId: 'snd_' + 'e'.repeat(32), storeEpoch: 1 } satisfies FactoryNotificationTarget;
+  act(() => result.current.inbox.showNotification(target));
+  expect(result.current.panes.route).toEqual({ kind: 'page', id: 'pg_one', sendId: target.sendId, notification: target });
+  expect(steps(result.current.panes.layout)).toEqual(['welcome', 'workItem:' + workItemUuid(1), 'page:pg_one']);
+  // A second click on the page the pane shows lands in place, naming the newer send.
+  const newer = { ...target, sendId: 'snd_' + 'f'.repeat(32) };
+  act(() => result.current.inbox.showNotification(newer));
+  expect(result.current.panes.route).toMatchObject({ kind: 'page', id: 'pg_one', sendId: newer.sendId });
+  expect(steps(result.current.panes.layout)).toEqual(['welcome', 'workItem:' + workItemUuid(1), 'page:pg_one']);
+});
+
+it('opens the Inbox list for an answered-notes notification from an older store', async () => {
+  const { result } = mount();
+  await waitFor(() => expect(result.current.inbox.load.snapshot).not.toBeNull());
+  act(() => result.current.inbox.showNotification({ kind: 'library-thread', pageId: 'pg_one', sendId: 'snd_' + 'e'.repeat(32), storeEpoch: 0 }));
+  expect(steps(result.current.panes.layout)).not.toContain('page:pg_one');
+  expect(result.current.panes.route).toMatchObject({ kind: 'inbox' });
+});
+
 it("lands every open of a coordinator's agent on its project's coordinator page, Terminal for a Terminal open", async () => {
   current = { ...current, sessions: [...current.sessions,
     agent('coord-1', null, { flow_agent: 'coordinator', name: 'coordinator', project_id: 'p2' })] };
@@ -192,6 +215,106 @@ it('marks a New work item read through the snapshot when it opens, once, and sho
   expect(reads()).toHaveLength(1);
   await act(async () => refuse());
   await waitFor(() => expect(entry()?.newLine).toEqual({ code: 'failed', params: {} }));
+});
+
+/* The reads this window posted: each work item's ID and its `through_seq`. */
+function postedReads(): [string, number][] {
+  return vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).endsWith('/read')).map(([url, init]) =>
+    [String(url).split('/').at(-2)!, (JSON.parse(String(init?.body)) as { through_seq: number }).through_seq]);
+}
+
+function newMark(id: string, marked_seq: number) {
+  return { entry_key: id, last_read_seq: 3, marked_seq, unread_reason: 'failed' as const, unread_params: {} };
+}
+
+it('marks a work item opened before the first snapshot read once the snapshot names its mark', async () => {
+  current = { ...current, unread: [newMark(workItemUuid(1), 38)] };
+  let answerRead: () => void = () => {};
+  const read = new Promise<void>(resolve => { answerRead = resolve; });
+  vi.mocked(authFetch).mockImplementation(async url => {
+    if (!String(url).endsWith('/read')) await read;
+    return new Response(JSON.stringify(current), { status: 200 });
+  });
+  const { result } = mount();
+  act(() => result.current.panes.open({ kind: 'workItem', id: workItemUuid(1) }));
+  expect(postedReads()).toEqual([]);
+  await act(async () => { answerRead(); });
+  await waitFor(() => expect(postedReads()).toEqual([[workItemUuid(1), current.as_of_seq]]));
+  expect(result.current.inbox.latest.find(row => row.item.id === workItemUuid(1))?.newLine).toBeNull();
+});
+
+it('drops an open from before the first snapshot when the account changes before the snapshot comes', async () => {
+  current = { ...current, unread: [newMark(workItemUuid(1), 38)] };
+  let answerRead: () => void = () => {};
+  const read = new Promise<void>(resolve => { answerRead = resolve; });
+  vi.mocked(authFetch).mockImplementation(async url => {
+    if (!String(url).endsWith('/read')) await read;
+    return new Response(JSON.stringify(current), { status: 200 });
+  });
+  const { result, rerender } = renderHook(({ scope }) => useFactoryWindow({
+    scope, enabled: true, active: true, bringToFront: vi.fn(), dismissDrawer: vi.fn(), revealSidebar: vi.fn(),
+  }), { wrapper: ToastProvider, initialProps: { scope: 'account-1' } });
+  act(() => result.current.panes.open({ kind: 'workItem', id: workItemUuid(1) }));
+  rerender({ scope: 'account-2' });
+  await act(async () => { answerRead(); });
+  await waitFor(() => expect(result.current.inbox.load.snapshot).not.toBeNull());
+  expect(postedReads()).toEqual([]);
+});
+
+it('clears only the opened one of two New work items, and shows a newer mark after the clear', async () => {
+  current = { ...current, unread: [newMark(workItemUuid(1), 38), newMark(workItemUuid(2), 39)] };
+  const { result } = mount();
+  await waitFor(() => expect(result.current.inbox.load.snapshot).not.toBeNull());
+  const newLine = (n: number) => result.current.inbox.latest.find(row => row.item.id === workItemUuid(n))?.newLine;
+  act(() => result.current.panes.open({ kind: 'workItem', id: workItemUuid(1) }));
+  expect(postedReads()).toEqual([[workItemUuid(1), 40]]);
+  expect(newLine(1)).toBeNull();
+  expect(newLine(2)).toEqual({ code: 'failed', params: {} });
+  /* An event after the read marks work item 1 New again, past what the read covered. */
+  current = { ...current, as_of_seq: 45, unread: [newMark(workItemUuid(1), 44), newMark(workItemUuid(2), 39)] };
+  act(() => result.current.inbox.load.retry());
+  await waitFor(() => expect(newLine(1)).toEqual({ code: 'failed', params: {} }));
+  expect(newLine(2)).toEqual({ code: 'failed', params: {} });
+});
+
+it('forgets the reads of an epoch when a restore starts another, whose seq starts again', async () => {
+  current = { ...current, unread: [newMark(workItemUuid(1), 38)] };
+  const { result } = mount();
+  await waitFor(() => expect(result.current.inbox.load.snapshot).not.toBeNull());
+  const newLine = () => result.current.inbox.latest.find(row => row.item.id === workItemUuid(1))?.newLine;
+  act(() => result.current.panes.open({ kind: 'workItem', id: workItemUuid(1) }));
+  expect(postedReads()).toEqual([[workItemUuid(1), 40]]);
+  expect(newLine()).toBeNull();
+  /* The restored store marks work item 1 at seq 8, below the read through 40 of the epoch before. */
+  current = { ...current, epoch: 2, as_of_seq: 10, unread: [newMark(workItemUuid(1), 8)] };
+  act(() => result.current.inbox.load.retry());
+  await waitFor(() => expect(result.current.inbox.load.snapshot?.epoch).toBe(2));
+  expect(newLine()).toEqual({ code: 'failed', params: {} });
+});
+
+it('marks a work item read when Back, Forward or a pick from the history reaches its page', async () => {
+  const { result } = mount();
+  await waitFor(() => expect(result.current.inbox.load.snapshot).not.toBeNull());
+  act(() => result.current.panes.open({ kind: 'workItem', id: workItemUuid(1) }));
+  act(() => result.current.panes.open({ kind: 'workItem', id: workItemUuid(2) }));
+  expect(postedReads()).toEqual([]);
+  const markBoth = async (seq: number) => {
+    current = { ...current, as_of_seq: seq, unread: [newMark(workItemUuid(1), seq), newMark(workItemUuid(2), seq)] };
+    act(() => result.current.inbox.load.retry());
+    await waitFor(() => expect(result.current.inbox.load.snapshot?.as_of_seq).toBe(seq));
+  };
+  await markBoth(41);
+  act(() => result.current.panes.history(-1));
+  expect(postedReads()).toEqual([[workItemUuid(1), 41]]);
+  act(() => result.current.panes.history(1));
+  expect(postedReads()).toEqual([[workItemUuid(1), 41], [workItemUuid(2), 41]]);
+  await markBoth(42);
+  act(() => result.current.panes.goTo(0, 1));
+  expect(postedReads()).toEqual([[workItemUuid(1), 41], [workItemUuid(2), 41], [workItemUuid(1), 42]]);
+  /* A step to where the pane already is opens nothing, so it reads nothing, even with a newer mark. */
+  await markBoth(43);
+  act(() => result.current.panes.goTo(0, 1));
+  expect(postedReads()).toHaveLength(3);
 });
 
 it('posts no read for an entry that is not New', async () => {

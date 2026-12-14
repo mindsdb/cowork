@@ -315,6 +315,25 @@ describe('Factory ask notifications in desktop main', () => {
     expect(d.setBadge).toHaveBeenLastCalledWith(1);
   });
 
+  /* The sidecar releases a reminder that came due a few seconds after its
+     time, and the Dock counts its asks from the due time, as the window does. */
+  it('counts the asks of a work item whose reminder came due before the sidecar released it', () => {
+    const d = desktop();
+    const due = new Date(15_000).toISOString();
+    d.notifier.onSnapshot({ ...state(5, [ask(4), ask(5, { work_item_id: 'w2' })]),
+      work_items: [{ id: 'w1', title: 'Retry sync', snoozed_until: new Date(9_000).toISOString() }, { id: 'w2', title: 'Repair login' }] });
+    expect(d.setBadge).toHaveBeenLastCalledWith(2);
+    d.notifier.onEvent({ ...event(6, 'work_item.changed', { snoozed_until: { old: null, new: due } }), work_item_id: 'w2' });
+    expect(d.setBadge).toHaveBeenLastCalledWith(1);
+    d.advance(5_000);
+    d.notifier.onSnapshot({ ...state(7, [ask(4), ask(5, { work_item_id: 'w2' })]),
+      work_items: [{ id: 'w1', title: 'Retry sync' }, { id: 'w2', title: 'Repair login', snoozed_until: due }] });
+    expect(d.setBadge).toHaveBeenLastCalledWith(2);
+    /* An event that arrives after its reminder came due, as on a stream that caught up late, takes nothing away. */
+    d.notifier.onEvent({ ...event(8, 'work_item.changed', { snoozed_until: { old: null, new: new Date(12_000).toISOString() } }), work_item_id: 'w1' });
+    expect(d.setBadge).toHaveBeenLastCalledWith(2);
+  });
+
   it('shows the failure notice once and keeps the Dock clear through later changes', () => {
     const d = desktop();
     const first = ask(1);

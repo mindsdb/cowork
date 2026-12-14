@@ -362,6 +362,20 @@ it('sends once across two mounted views, updates both cards and preserves unrela
   expect(vi.mocked(authFetch).mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
 });
 
+it('counts each open of the event stream, a replacement stream after an error too', async () => {
+  vi.useFakeTimers();
+  vi.mocked(authFetch).mockImplementation(async () => json(snapshot([open])));
+  const view = renderHook(() => useFactoryAsks('one'));
+  await act(async () => {});
+  expect(view.result.current.streamOpens).toBe(0);
+  await act(async () => { Stream.instances[0].onopen?.(); });
+  expect(view.result.current.streamOpens).toBe(1);
+  act(() => Stream.instances[0].onerror?.());
+  await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+  await act(async () => { Stream.instances[1].onopen?.(); });
+  expect(view.result.current.streamOpens).toBe(2);
+});
+
 it('keeps cached decisions disabled until the replacement stream is open and its snapshot arrives', async () => {
   vi.useFakeTimers();
   const answer = { decision: 'deny', rule: null } as const;

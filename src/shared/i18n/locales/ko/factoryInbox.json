@@ -81,6 +81,7 @@
     "cannotClose": "{titles}에는 닫기를 사용할 수 없습니다.",
     "cannotDrop": "{titles}에는 폐기를 사용할 수 없습니다.",
     "cannotCloseOrDrop": "{titles}에는 닫기 및 폐기를 사용할 수 없습니다.",
+    "cannotRemind": "{titles}에는 나중에 알림을 사용할 수 없습니다.",
     "row": "{title} 선택",
     "all": "{total}개 중 {selected}개 선택됨",
     "count": "{count}개 선택됨",
@@ -261,6 +262,12 @@
     "ops": "운영",
     "architecture": "아키텍처",
     "general": "일반"
+  },
+  "kind": {
+    "pickedByStartWork": "{kind}(작업 시작이 선택)",
+    "change": "변경",
+    "named": "유형: {kind}",
+    "fixed": "작업 유형을 더 이상 변경할 수 없습니다."
   },
   "priority": {
     "1": "긴급",
@@ -553,6 +560,8 @@
       "question": "{agent}이(가) 질문이 있습니다",
       "plan_review": "{agent}의 계획이 준비되었습니다",
       "next_agent": "{agent}이(가) 완료했습니다. 다음은 {other_agent}입니다.",
+      "next_agent_final": "{agent}이(가) 완료했습니다",
+      "next_agent_ended": "{agent}이(가) 인계 없이 종료되었습니다",
       "sign_off": "{agent}이(가) 승인을 요청합니다",
       "reaches_people": "{agent}이(가) 다음을 요청합니다: {target}"
     },
@@ -592,7 +601,9 @@
       "findings": "새 발견",
       "plan": "새 계획",
       "answer": "새 답변",
-      "ciFailing": "CI 실패"
+      "ciFailing": "CI 실패",
+      "trustPending": "에이전트의 터미널에서 신뢰 확인에 답하세요",
+      "loopStopped": "{agent}와(과) 다른 에이전트가 연속으로 {count, plural, other {#번}} 메시지를 주고받아 메시지가 중지되었습니다"
     }
   },
   "reminder": {
@@ -601,6 +612,8 @@
     "chip": "나중에 알림 · {time}",
     "clear": "알림 지우기",
     "failed": "알림을 설정하지 못했습니다. 다시 시도하세요.",
-    "clearFailed": "알림을 지우지 못했습니다. 다시 시도하세요."
+    "clearFailed": "알림을 지우지 못했습니다. 다시 시도하세요.",
+    "closed": "알림을 설정하지 못했습니다. {count, plural, other {{titles}은(는) 닫혀 있습니다}}.",
+    "outOfRange": "알림을 설정하지 못했습니다. 지금부터 1년 이내의 시간을 선택하세요."
   }
 }

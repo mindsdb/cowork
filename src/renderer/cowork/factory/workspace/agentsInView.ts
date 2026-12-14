@@ -3,7 +3,7 @@
  * event from an agent whose page is in view marks nothing New, since the
  * user watches it happen (cowork-server's cowork/factory/inbox_view.py).
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { coordinatorOf } from '../coordinator/CoordinatorPage';
 import type { InboxAgent } from '../inbox/inboxModel';
 import { reportAgentsInView } from '../workItems';
@@ -34,21 +34,44 @@ function windowShown(): boolean {
   return document.visibilityState !== 'hidden';
 }
 
+/* Why the window reports: the agents in view may have changed, the window
+   came back into focus, or the event stream opened again. */
+type ReportCause = 'change' | 'focus' | 'open';
+
 /**
  * Reports the agents in view whenever they change, and again when the window
- * comes back into focus, since a restarted sidecar forgets the last report.
- * A hidden window has nothing in view. `active` is whether Factory is the
- * picked mode with nothing covering it; `enabled` whether Factory runs.
+ * comes back into focus or the event stream opens again, since a sidecar
+ * that restarted forgets the last report. Each document sends its first list,
+ * even an empty one, since the sidecar may still hold the list of the
+ * document before a reload. A hidden window has nothing in view. `active` is
+ * whether Factory is the picked mode with nothing covering it; `enabled`
+ * whether Factory runs; `streamOpens` counts the stream's opens
+ * (InboxLoad.streamOpens). Focus and visibility read the window as they
+ * happen and set no state, so they render nothing.
  */
-export function useAgentsInView({ enabled, active, layout, sessions }: {
-  enabled: boolean; active: boolean; layout: WorkspaceLayout; sessions: readonly InboxAgent[] | undefined;
+export function useAgentsInView({ enabled, active, layout, sessions, streamOpens = 0 }: {
+  enabled: boolean; active: boolean; layout: WorkspaceLayout; sessions: readonly InboxAgent[] | undefined; streamOpens?: number;
 }): void {
-  const [shown, setShown] = useState(windowShown);
-  /* Bumps on each focus, so the effect below sends the same list again. */
-  const [focuses, setFocuses] = useState(0);
+  /* The list the sidecar last heard, as its JSON; null matches no list. */
+  const sent = useRef<string | null>(null);
+  const report = useRef<(cause: ReportCause) => void>(() => {});
+  useLayoutEffect(() => {
+    report.current = cause => {
+      if (!enabled || !sessions) return;
+      const key = JSON.stringify(agentsInView(layout, active && windowShown(), sessions));
+      /* Focus sends the same list again unless it is empty, as a restarted sidecar's own list is. */
+      if (key === sent.current && (cause === 'change' || (cause === 'focus' && key === '[]'))) return;
+      sent.current = key;
+      /* A lost report leaves the sidecar's last list, so the next change or
+         focus sends the whole list again. */
+      reportAgentsInView(JSON.parse(key) as string[]).catch(() => {
+        if (sent.current === key) sent.current = null;
+      });
+    };
+  });
   useEffect(() => {
-    const visibility = () => setShown(windowShown());
-    const focus = () => setFocuses(count => count + 1);
+    const visibility = () => report.current('change');
+    const focus = () => report.current('focus');
     document.addEventListener('visibilitychange', visibility);
     window.addEventListener('focus', focus);
     return () => {
@@ -56,18 +79,12 @@ export function useAgentsInView({ enabled, active, layout, sessions }: {
       window.removeEventListener('focus', focus);
     };
   }, []);
-  const key = sessions ? JSON.stringify(agentsInView(layout, active && shown, sessions)) : null;
-  /* What the sidecar last heard, starting from its own empty list. */
-  const sent = useRef({ key: '[]', focuses: 0 });
+  useEffect(() => { report.current('change'); }, [enabled, active, layout, sessions]);
+  /* The opens before this document mounted need nothing: its first report goes anyway. */
+  const opensSeen = useRef(streamOpens);
   useEffect(() => {
-    if (!enabled || key === null) return;
-    const refocused = focuses !== sent.current.focuses && key !== '[]';
-    if (key === sent.current.key && !refocused) return;
-    sent.current = { key, focuses };
-    /* A lost report leaves the sidecar's last list, so the next change or
-       focus sends the whole list again. */
-    reportAgentsInView(JSON.parse(key) as string[]).catch(() => {
-      if (sent.current.key === key) sent.current = { key: '', focuses };
-    });
-  }, [enabled, key, focuses]);
+    if (streamOpens === opensSeen.current) return;
+    opensSeen.current = streamOpens;
+    report.current('open');
+  }, [streamOpens]);
 }

@@ -1,5 +1,6 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { RemindLaterMenu, libraryRemindTimes } from './RemindLaterMenu';
 
@@ -51,4 +52,24 @@ it('only submits a future custom date and time through the dialog', async () => 
   await userEvent.click(submit);
   expect(onPick).toHaveBeenCalledExactlyOnceWith(new Date(2026, 11, 6, 13, 2));
   expect(onClose).not.toHaveBeenCalled();
+});
+
+/* The menu as a caller mounts it: a pick or a close unmounts it. */
+function OpenMenu({ anchor }: { anchor: HTMLElement }) {
+  const [open, setOpen] = useState(true);
+  return open ? <RemindLaterMenu anchor={anchor} choices={libraryRemindTimes} onClose={() => setOpen(false)} onPick={() => setOpen(false)} /> : null;
+}
+
+it.each([['a pick', '{ArrowDown}{Enter}'], ['Escape', '{Escape}']])('returns focus to the row it opened from after %s, though Tab skips the row', async (_, keys) => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(2026, 10, 28, 8));
+  render(<><button type="button">Earlier</button><div role="listitem" tabIndex={-1}>Row</div></>);
+  act(() => screen.getByRole('button', { name: 'Earlier' }).focus());
+  const row = screen.getByRole('listitem');
+  act(() => row.focus());
+  render(<OpenMenu anchor={row} />);
+  act(() => screen.getAllByRole('menuitem')[0].focus());
+  await userEvent.keyboard(keys);
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+  await waitFor(() => expect(document.activeElement).toBe(row));
 });

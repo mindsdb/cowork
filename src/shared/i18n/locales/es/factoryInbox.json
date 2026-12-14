@@ -81,6 +81,7 @@
     "cannotClose": "La acción Cerrar no está disponible para {titles}.",
     "cannotDrop": "La acción Descartar no está disponible para {titles}.",
     "cannotCloseOrDrop": "Las acciones Cerrar y Descartar no están disponibles para {titles}.",
+    "cannotRemind": "La acción Recordármelo más tarde no está disponible para {titles}.",
     "row": "Seleccionar {title}",
     "all": "Selección: {selected} de {total}",
     "count": "Selección: {count}",
@@ -261,6 +262,12 @@
     "ops": "Operaciones",
     "architecture": "Arquitectura",
     "general": "General"
+  },
+  "kind": {
+    "pickedByStartWork": "{kind}, elegido por Iniciar trabajo",
+    "change": "Cambiar",
+    "named": "Tipo: {kind}",
+    "fixed": "El tipo de trabajo ya no se puede cambiar."
   },
   "priority": {
     "1": "Urgente",
@@ -553,6 +560,8 @@
       "question": "{agent} te hace una pregunta",
       "plan_review": "El plan de {agent} está listo",
       "next_agent": "{agent} terminó. Sigue {other_agent}.",
+      "next_agent_final": "{agent} terminó",
+      "next_agent_ended": "{agent} terminó sin hacer el traspaso",
       "sign_off": "{agent} pide tu aprobación",
       "reaches_people": "{agent} pide: {target}"
     },
@@ -592,7 +601,9 @@
       "findings": "Nuevo hallazgo",
       "plan": "Nuevo plan",
       "answer": "Nueva respuesta",
-      "ciFailing": "CI falla"
+      "ciFailing": "CI falla",
+      "trustPending": "Responde a la solicitud de confianza en la terminal del agente",
+      "loopStopped": "{agent} y otro agente se escribieron {count, plural, one {# vez} other {# veces}} seguidas, así que sus mensajes se detuvieron"
     }
   },
   "reminder": {
@@ -601,6 +612,8 @@
     "chip": "Recordatorio pendiente · {time}",
     "clear": "Quitar recordatorio",
     "failed": "No se pudo crear el recordatorio. Inténtalo de nuevo.",
-    "clearFailed": "No se pudo quitar el recordatorio. Inténtalo de nuevo."
+    "clearFailed": "No se pudo quitar el recordatorio. Inténtalo de nuevo.",
+    "closed": "No se pudo crear el recordatorio: {count, plural, one {{titles} está cerrado} other {{titles} están cerrados}}.",
+    "outOfRange": "No se pudo crear el recordatorio: elige una hora entre ahora y dentro de un año."
   }
 }

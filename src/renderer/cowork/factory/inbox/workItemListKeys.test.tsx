@@ -88,6 +88,28 @@ describe('Factory work item list shortcuts', () => {
     expect(drop).not.toHaveBeenCalled();
   });
 
+  it('skips Z on a closed work item, and turns Remind me later off for a selection that holds one', () => {
+    const data = fourGroups();
+    data.work_items.push(workItem(5, { title: 'E done', state: 'done', closed_reason: 'done' }));
+    const model = inbox(data);
+    model.view = { kind: 'list', tab: 'all' };
+    const remind = vi.fn();
+    render(list(model, { remind }));
+    fireEvent.click(row('E done'));
+    press('z');
+    expect(remind).not.toHaveBeenCalled();
+    press('a', { metaKey: true });
+    const bar = within(screen.getByRole('group', { name: '5 selected' }));
+    expect(bar.getByRole('button', { name: /Remind me later/ })).toBeDisabled();
+    expect(bar.getByRole('button', { name: /Remind me later/ })).toHaveAttribute('title', 'Remind me later is unavailable for E done.');
+    press('z');
+    expect(remind).not.toHaveBeenCalled();
+    press('Escape');
+    fireEvent.click(row('B runs'));
+    press('z');
+    expect(remind).toHaveBeenCalledExactlyOnceWith([workItemUuid(2)]);
+  });
+
   it('restores focus by ID after React remounts a sidebar row in another group', () => {
     const drop = vi.fn();
     const side = (state: InboxSnapshot) => <WorkItemActionsProvider value={{ drop }}>

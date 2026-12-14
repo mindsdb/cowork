@@ -5,9 +5,14 @@ import type { FactoryInbox } from './useFactoryInbox';
 
 /** The controller stays mounted while the sidebar is collapsed or the drawer is closed. */
 export function useBelowFoldAsks(store: string, epoch: number | undefined, entries: InboxEntry[]) {
-  /* A reminded work item is off the side bar, so its asks never count as new below the fold. */
-  const openings = useMemo(() => new Set(entries.filter(entry => entry.standing === 'needs_you' && !entry.remindedUntil)
-    .flatMap(entry => entry.asks.map(askProjectionKey))), [entries]);
+  /* A reminded work item keeps its asks among the openings, so one the user
+     saw before the reminder (WorkItemRemindHost marks them seen) doesn't
+     count as new when the item comes back. It is off the side bar meanwhile,
+     so its asks don't count as new until then. */
+  const needsYou = useMemo(() => entries.filter(entry => entry.standing === 'needs_you'), [entries]);
+  const openings = useMemo(() => new Set(needsYou.flatMap(entry => entry.asks.map(askProjectionKey))), [needsYou]);
+  const away = useMemo(() => new Set(needsYou.filter(entry => entry.remindedUntil)
+    .flatMap(entry => entry.asks.map(askProjectionKey))), [needsYou]);
   const [tracked, setTracked] = useState<{ store: string; epoch: number; openings: Set<string>; pending: Set<string> }>();
   /* The openings follow the entries during render, React's pattern for state
      that follows a prop. An opening that is new in this store and epoch stays
@@ -29,7 +34,8 @@ export function useBelowFoldAsks(store: string, epoch: number | undefined, entri
       return { ...current, pending };
     });
   }, [store, epoch]);
-  const newAskCount = tracked?.store === store && tracked.epoch === epoch ? tracked.pending.size : 0;
+  const newAskCount = tracked?.store === store && tracked.epoch === epoch
+    ? [...tracked.pending].filter(key => !away.has(key)).length : 0;
   return { newAskCount, markAsksSeen };
 }
 

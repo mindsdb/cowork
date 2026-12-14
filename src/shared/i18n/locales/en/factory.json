@@ -136,6 +136,13 @@
     "description": "Describe the work or paste a Linear or GitHub issue link",
     "placeholder": "Fix the flaky login test",
     "kind": "Kind of work",
+    "noKind": "Start work picks",
+    "noKindName": "Kind: Start work picks",
+    "noKindLead": "With no kind picked, Start work proposes one as it hands off, and you can change it on the work item’s page.",
+    "offReasons": {
+      "project": "Pick a project",
+      "text": "Describe the work"
+    },
     "model": "Model",
     "effort": "Effort",
     "defaultModel": "Default model",
@@ -788,8 +795,6 @@
     "back": "Back",
     "forward": "Forward",
     "search": "Search",
-    "searchPrefix": "Search:",
-    "searchLast": "Search, last search: {query}",
     "searchTitle": "Search ({shortcut})",
     "backTo": "Back to",
     "history": "History",
@@ -1441,5 +1446,12 @@
       "edit": "Edited and saved",
       "drop": "Dropped"
     }
+  },
+  "sendRecord": {
+    "list": "Your messages to {agent}",
+    "working": "{agent} is working on your message · {time}",
+    "retryClosed": "This message can’t go again. Resolve it.",
+    "resolveFailed": "Couldn’t resolve the message. Try again in a moment.",
+    "reconnecting": "Reconnecting… your messages as of {time}"
   }
 }

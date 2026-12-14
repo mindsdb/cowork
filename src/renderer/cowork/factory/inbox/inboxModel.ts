@@ -19,6 +19,7 @@ import {
   type InboxNewLineCode, type InboxNewLineParams, type SessionState,
 } from '../../../../shared/factory-contract';
 import type { StartAgainRow } from '../../../../shared/factory-launch';
+import { isRemindedLater } from '../../../../shared/factory-notifications';
 import type { WorkItem, WorkItemRepository } from '../workItems';
 import { progressOf, type ProgressLine } from './progress';
 
@@ -172,9 +173,6 @@ export interface InboxAgent {
      deleted loses its Code task whatever its state, and its row gets the
      flag in whatever state it holds. */
   records_deleted: boolean;
-  /* The summary line of the newest findings page the agent wrote
-     (SessionRow.last_finding), or null when it wrote none. */
-  last_finding: string | null;
 }
 
 /* One agent's cost over all its conversations, in integer micro-USD
@@ -310,6 +308,13 @@ export const INACTIVE_SESSION_STATES: ReadonlySet<SessionState> = new Set(['stop
 
 export function canMoveWorkItem(item: Pick<WorkItem, 'state' | 'item_type'>, action: 'done' | 'drop'): boolean {
   return item.item_type === 'work_item' && (item.state === 'in_progress' || (action === 'drop' && item.state === 'draft'));
+}
+
+/* Remind me later takes an open work item or to-do. A done, dropped or
+   combined one has nothing to come back to, and the sidecar's snooze route
+   refuses it; a reminder it still holds can only be cleared. */
+export function canRemindWorkItem(item: Pick<WorkItem, 'state'>): boolean {
+  return item.state === 'draft' || item.state === 'in_progress';
 }
 
 export function retainedAgents(entry: Pick<InboxEntry, 'item' | 'agents'>): InboxAgent[] {
@@ -497,7 +502,6 @@ function agent(value: unknown): InboxAgent {
     watch_codes: watchCodes(row.watch_codes),
     watch_action_code: row.watch_action_code === 'open_terminal' ? 'open_terminal' : null,
     records_deleted: row.records_deleted === true,
-    last_finding: optionalText(row.last_finding),
   };
 }
 
@@ -949,7 +953,7 @@ export function buildEntries(snapshot: InboxSnapshot, now = Date.now()): InboxEn
       hasOutsideEdit: outsideEdits.some(change => outsideEditBelongsTo(change, item)) && SIDE_BAR_GROUPS.includes(standing as SideBarGroup),
       progress: progressOf(item, asks, agents), reviewCounts: ruleCounts.get(item.id) ?? NO_RULE_ITEMS,
       newLine: newLines.get(item.id) ?? null,
-      remindedUntil: item.snoozed_until !== null && Date.parse(item.snoozed_until) > now ? item.snoozed_until : null,
+      remindedUntil: isRemindedLater(item, now) ? item.snoozed_until : null,
     };
   });
 }

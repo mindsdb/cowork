@@ -107,8 +107,9 @@ function sentPassage(value: unknown, pageId: string): TraySentPassage {
   const anchor = anchorOf(row.anchor);
   const line = count(row.line);
   const version = count(row.resolved_version);
-  if (anchor.page_id !== pageId || !line || !version) throw new MalformedBody();
-  return { note_id: text(row.note_id), anchor, line, resolved_version: version };
+  const number = count(row.number);
+  if (anchor.page_id !== pageId || !line || !version || !number) throw new MalformedBody();
+  return { note_id: text(row.note_id), anchor, line, resolved_version: version, number };
 }
 
 function sendOf(value: unknown): TraySendRow {
@@ -146,6 +147,7 @@ function returnedOf(value: unknown): TrayReturned | null {
     agent_name: text(row.agent_name),
     reason: oneOf(TRAY_REASONS, row.reason),
     returned_at: text(row.returned_at),
+    note_count: count(row.note_count),
   };
 }
 
@@ -176,6 +178,18 @@ export async function listTraySends(pageId: string, signal: AbortSignal): Promis
   const body = record(await response.json());
   if (!Array.isArray(body.sends)) throw new Error('Invalid tray sends');
   return body.sends.map(sendOf).filter(send => send.page_id === pageId);
+}
+
+/* Every open send the user owns (TRAY_OPEN_STATES), across pages, each with
+   its page and its writer's session: the sends list with no `page_id`,
+   which the sidecar answers only with `open=true`. A row the contract
+   doesn't allow throws, as in listTrayNotes. */
+export async function listOpenTraySends(signal: AbortSignal): Promise<TraySendRow[]> {
+  const response = await authFetch(pageQuery(FACTORY_TRAY_SENDS_PATH, { open: 'true' }), { signal: within(signal) });
+  if (!response.ok) throw new LibraryHttpError(response.status);
+  const body = record(await response.json());
+  if (!Array.isArray(body.sends)) throw new Error('Invalid tray sends');
+  return body.sends.map(sendOf);
 }
 
 export async function createTrayNote(body: TrayNoteCreate, signal: AbortSignal): Promise<TrayNote> {

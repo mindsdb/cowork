@@ -19,12 +19,14 @@ export function workItemUuid(n: number): string {
 
 /* Work item `n`, created `n` milliseconds after 10 hours before NOW, so a
    higher `n` is newer and every fixture's created time shows the same
-   minute. */
+   minute. It is in progress at Build, so its kind is fixed, as the sidecar
+   stores it. Start work's pick, which can still change, takes
+   `flow_step: 'start_work'` and `work_kind_fixed: false`. */
 export function workItem(n: number, fields: Partial<InboxWorkItem> = {}): InboxWorkItem {
   return {
     id: workItemUuid(n), item_type: 'work_item', title: 'Work item ' + n, state: 'in_progress',
     flow_step: 'build', agent_step: 'plan', project_id: 'p1', sources: [], origin: null, repositories: [],
-    work_kind: 'small_fix', owner_user_id: 'owner', session_ids: [], parts_requested: null, parts: [],
+    work_kind: 'small_fix', work_kind_fixed: true, owner_user_id: 'owner', session_ids: [], parts_requested: null, parts: [],
     branch: null, prs: [], priority: 0, due: null, notes_page_id: null, mode: 'manual', prompts: [],
     combined_into: null, combined_from: [], snoozed_until: null, created_at: new Date(NOW - 600 * 60_000 + n).toISOString(),
     updated_at: minutesAgo(300), closed_reason: null, changed_seq: n, ...fields,
@@ -41,7 +43,7 @@ export function agent(sessionId: string, workItemId: string | null, fields: Part
     unread_mail: 0, held_mail: fields.unread_mail ?? 0, mail_badge: null,
     mail_batch_id: fields.mail_badge === 'loop_stopped' || fields.mail_badge === 'permission_class' ? 'a'.repeat(64) : null,
     woken_by: null, woken_by_fallback: null, woken_by_others: 0,
-    action_code: null, group: 'working', watch_codes: [], watch_action_code: null, records_deleted: false, last_finding: null,
+    action_code: null, group: 'working', watch_codes: [], watch_action_code: null, records_deleted: false,
     ...fields,
   };
 }

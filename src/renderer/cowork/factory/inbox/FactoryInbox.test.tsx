@@ -27,7 +27,8 @@ import { buildEntries, type InboxSnapshot } from './inboxModel';
 import type { SideBarSelection } from './InboxSidebarSection';
 import { notificationOpensAgent } from './useFactoryInbox';
 import { WorkItemPage } from './WorkItemPage';
-import { WorkItemActionsProvider } from '../keys/workItemActions';
+import { FactoryWorkItemActions, WorkItemActionsProvider } from '../keys/workItemActions';
+import { WorkItemRemindHost } from './WorkItemRemindHost';
 
 vi.mock('../../api', () => ({ authFetch: vi.fn(), submitAnswer: vi.fn(), BASE: 'http://localhost/api/v1' }));
 vi.mock('../agent/AgentTerminal', () => ({
@@ -1044,9 +1045,9 @@ describe('the Needs you line', () => {
     expect(within(sideBarRow(workItemUuid(14))).getByText('Waiting 9 min')).toBeInTheDocument();
   });
 
-  it('names the step on the wait line of a row with no bar, such as a work item with no kind', async () => {
+  it('names the step on the wait line of a row with no bar, such as a step outside its kind', async () => {
     state = snapshot({
-      work_items: [workItem(20, { work_kind: null, flow_step: 'start_work', agent_step: 'picks', session_ids: ['start-20'] })],
+      work_items: [workItem(20, { work_kind: 'pr_review', flow_step: 'start_work', agent_step: 'picks', session_ids: ['start-20'] })],
       sessions: [agent('start-20', workItemUuid(20), { name: 'Start work', state: 'needs_you', group: 'needs_you', line_code: 'needs_you' })],
       open_asks: [ask('ask-20', {
         session_id: 'start-20', agent_name: 'Start work', summary: 'Bash',
@@ -1377,6 +1378,49 @@ describe('Work items and the work item page', () => {
     expect(page.getByRole('button', { name: 'Open Terminal' })).toBeEnabled();
     expect(page.queryByRole('button', { name: 'Send answer' })).toBeNull();
     expect(page.queryByRole('button', { name: 'Allow once' })).toBeNull();
+  });
+
+  /* Z on a row that J reached, and a pick from the keyboard: the menu puts
+     focus back on the row, whose list holds what it showed before the write. */
+  it('takes a row reminded from the keyboard out of the list once the snapshot holds the reminder', async () => {
+    const reminded = workItemUuid(1);
+    const prior = vi.mocked(authFetch).getMockImplementation()!;
+    /* The PUT answers when the test lets it, so focus is checked while the write is in flight. */
+    let answer!: () => void;
+    const answered = new Promise<void>(resolve => { answer = resolve; });
+    vi.mocked(authFetch).mockImplementation(async (url, init) => {
+      if (String(url).endsWith(`/factory/work-items/${reminded}/snooze`) && init?.method === 'PUT') {
+        await answered;
+        const { until } = JSON.parse(String(init.body)) as { until: string };
+        const updated = { ...state.work_items[0], snoozed_until: until, updated_at: new Date(NOW).toISOString() };
+        state = { ...state, as_of_seq: state.as_of_seq + 1, work_items: [updated, ...state.work_items.slice(1)] };
+        return json(updated);
+      }
+      return prior(url, init);
+    });
+    function RemindWindow() {
+      const inbox = useFactoryInbox({ enabled: true, storeKey: 'account-1', onOpen: () => {} });
+      return <ToastProvider><FactoryWorkItemActions>
+        <main><FactoryInboxMain inbox={inbox} storeKey="account-1" /></main>
+        {inbox.load.snapshot && <WorkItemRemindHost inbox={inbox} />}
+      </FactoryWorkItemActions></ToastProvider>;
+    }
+    render(<RemindWindow />);
+    const main = screen.getByRole('main');
+    await within(main).findByRole('button', { name: 'A asks' });
+    await openStream();
+    const list = main.querySelector<HTMLElement>('[data-work-item-list-focus]')!;
+    await act(async () => { list.focus(); });
+    await userEvent.keyboard('j');
+    expect(document.activeElement).toHaveAttribute('data-work-item-id', reminded);
+    await userEvent.keyboard('z');
+    await screen.findByRole('menu', { name: 'Remind me later' });
+    await userEvent.keyboard('{ArrowDown}{Enter}');
+    /* The pick puts focus back on the row, so the list holds what it showed. */
+    expect(document.activeElement?.closest('[data-work-item-id]')).toHaveAttribute('data-work-item-id', reminded);
+    answer();
+    await waitFor(() => expect(state.work_items[0].snoozed_until).toBe(new Date(NOW + 6 * 3_600_000).toISOString()));
+    await waitFor(() => expect(within(main).queryByRole('button', { name: 'A asks' })).toBeNull());
   });
 
   it('opens on Open, counts each tab, and lists a done work item under Done and All but not Open', async () => {

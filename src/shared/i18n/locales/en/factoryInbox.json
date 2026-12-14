@@ -81,6 +81,7 @@
     "cannotClose": "Close is unavailable for {titles}.",
     "cannotDrop": "Drop is unavailable for {titles}.",
     "cannotCloseOrDrop": "Close and Drop are unavailable for {titles}.",
+    "cannotRemind": "Remind me later is unavailable for {titles}.",
     "row": "Select {title}",
     "all": "{selected} of {total} selected",
     "count": "{count} selected",
@@ -261,6 +262,12 @@
     "ops": "Ops",
     "architecture": "Architecture",
     "general": "General"
+  },
+  "kind": {
+    "pickedByStartWork": "{kind}, picked by Start work",
+    "change": "Change",
+    "named": "Kind: {kind}",
+    "fixed": "The kind of work can no longer change."
   },
   "priority": {
     "1": "Urgent",
@@ -553,6 +560,8 @@
       "question": "{agent} asks you a question",
       "plan_review": "{agent}’s plan is ready",
       "next_agent": "{agent} is done. {other_agent} is next.",
+      "next_agent_final": "{agent} is done",
+      "next_agent_ended": "{agent} ended without a hand-off",
       "sign_off": "{agent} asks for your sign-off",
       "reaches_people": "{agent} asks to {target}"
     },
@@ -592,7 +601,9 @@
       "findings": "New finding",
       "plan": "New plan",
       "answer": "New answer",
-      "ciFailing": "CI failing"
+      "ciFailing": "CI failing",
+      "trustPending": "Answer the trust prompt in its terminal",
+      "loopStopped": "{agent} and another agent messaged each other {count, plural, one {# time} other {# times}} in a row, so their messages stopped"
     }
   },
   "reminder": {
@@ -601,6 +612,8 @@
     "chip": "Reminded later · {time}",
     "clear": "Clear reminder",
     "failed": "Couldn’t set the reminder. Try again.",
-    "clearFailed": "Couldn’t clear the reminder. Try again."
+    "clearFailed": "Couldn’t clear the reminder. Try again.",
+    "closed": "Couldn’t set the reminder: {titles} {count, plural, one {is closed} other {are closed}}.",
+    "outOfRange": "Couldn’t set the reminder: pick a time between now and a year from now."
   }
 }

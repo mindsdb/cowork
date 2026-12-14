@@ -81,6 +81,7 @@
     "cannotClose": "L’azione Chiudi non è disponibile per {titles}.",
     "cannotDrop": "L’azione Scarta non è disponibile per {titles}.",
     "cannotCloseOrDrop": "Le azioni Chiudi e Scarta non sono disponibili per {titles}.",
+    "cannotRemind": "L’azione Ricordamelo più tardi non è disponibile per {titles}.",
     "row": "Seleziona {title}",
     "all": "Selezione: {selected} su {total}",
     "count": "Selezione: {count}",
@@ -261,6 +262,12 @@
     "ops": "Operazioni",
     "architecture": "Architettura",
     "general": "Generale"
+  },
+  "kind": {
+    "pickedByStartWork": "{kind}, scelto da Avvia lavoro",
+    "change": "Cambia",
+    "named": "Tipo: {kind}",
+    "fixed": "Il tipo di lavoro non si può più cambiare."
   },
   "priority": {
     "1": "Urgente",
@@ -553,6 +560,8 @@
       "question": "{agent} ti fa una domanda",
       "plan_review": "Il piano di {agent} è pronto",
       "next_agent": "{agent} ha finito. Tocca a {other_agent}.",
+      "next_agent_final": "{agent} ha finito",
+      "next_agent_ended": "{agent} ha terminato senza passare il lavoro",
       "sign_off": "{agent} chiede la tua approvazione",
       "reaches_people": "{agent} chiede di: {target}"
     },
@@ -592,7 +601,9 @@
       "findings": "Nuova scoperta",
       "plan": "Nuovo piano",
       "answer": "Nuova risposta",
-      "ciFailing": "CI non riuscita"
+      "ciFailing": "CI non riuscita",
+      "trustPending": "Rispondi alla richiesta di fiducia nel terminale dell’agente",
+      "loopStopped": "{agent} e un altro agente si sono scritti {count, plural, one {# volta} other {# volte}} di fila, quindi i loro messaggi sono stati fermati"
     }
   },
   "reminder": {
@@ -601,6 +612,8 @@
     "chip": "Promemoria impostato · {time}",
     "clear": "Rimuovi promemoria",
     "failed": "Impossibile impostare il promemoria. Riprova.",
-    "clearFailed": "Impossibile rimuovere il promemoria. Riprova."
+    "clearFailed": "Impossibile rimuovere il promemoria. Riprova.",
+    "closed": "Impossibile impostare il promemoria: {count, plural, one {{titles} è chiuso} other {{titles} sono chiusi}}.",
+    "outOfRange": "Impossibile impostare il promemoria: scegli un orario tra adesso e un anno da oggi."
   }
 }

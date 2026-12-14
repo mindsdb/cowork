@@ -7,13 +7,18 @@
  * tab, or back. Mounted once per account and snapshot epoch, beside
  * WorkItemLifecycleHost, so a store change drops an open menu.
  */
-import { useLayoutEffect, useRef, useState } from 'react';
-import { useTranslation } from '../../../lib/i18n';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  isWorkItemSnoozeRefusal, WORK_ITEM_SNOOZE_REFUSAL_STATUS, type WorkItemSnoozeRefusal,
+} from '../../../../shared/factory-contract';
+import { formatList, useTranslation } from '../../../lib/i18n';
 import { useToastManager } from '../../components/ui/Toast';
-import { useWorkItemActions } from '../keys/workItemActions';
+import { askProjectionKey } from '../asks/types';
+import { useWorkItemActions, type ReminderActions } from '../keys/workItemActions';
 import { libraryRemindTimes, RemindLaterMenu } from '../RemindLaterMenu';
-import { snoozeWorkItem } from '../workItems';
-import type { InboxLoad } from './useFactoryInbox';
+import { snoozeWorkItem, WorkItemPatchError } from '../workItems';
+import { canRemindWorkItem } from './inboxModel';
+import type { FactoryInbox, InboxLoad } from './useFactoryInbox';
 
 /* The element a page marks for the menu to open beside when nothing in it
    has focus, as after Z on the page itself. */
@@ -28,38 +33,117 @@ function menuAnchor(): HTMLElement | null {
   return document.querySelector<HTMLElement>(`[data-factory-key-view] [${REMIND_ANCHOR_ATTRIBUTE}]`);
 }
 
-export function WorkItemRemindHost({ load }: { load: Pick<InboxLoad, 'retry'> }) {
+/* Why one work item's write failed: the sidecar's snooze route refused it
+   for good (WORK_ITEM_SNOOZE_REFUSAL_STATUS), or it may succeed when tried
+   again. */
+type ReminderFailure = WorkItemSnoozeRefusal | 'retryable';
+
+function failureOf(cause: unknown): ReminderFailure {
+  return cause instanceof WorkItemPatchError && isWorkItemSnoozeRefusal(cause.code)
+    && cause.status === WORK_ITEM_SNOOZE_REFUSAL_STATUS[cause.code] ? cause.code : 'retryable';
+}
+
+interface Picker {
+  ids: readonly string[];
+  anchor: HTMLElement | null;
+  /* The selection bar takes the pick, so it reports a failure in its own row. */
+  onPick?: (until: string) => void;
+}
+
+/* The registered actions, and the menu's pick, which sends or hands the
+   time to the caller that asked for it. */
+interface RemindCommands extends ReminderActions {
+  pick: (chosen: Picker, until: string) => void;
+}
+
+type RemindInbox = Pick<FactoryInbox, 'latest' | 'applyUpdates' | 'markAsksSeen'> & { load: Pick<InboxLoad, 'retry'> };
+
+export function WorkItemRemindHost({ inbox }: { inbox: RemindInbox }) {
   const { t } = useTranslation('factoryInbox');
   const toast = useToastManager();
   const { registerReminders } = useWorkItemActions();
-  const [picker, setPicker] = useState<{ ids: readonly string[]; anchor: HTMLElement | null } | null>(null);
+  const [picker, setPicker] = useState<Picker | null>(null);
+  /* Each write's work item, by ID, as the PUT answered it: its `updated_at`. */
+  const waitingFor = useRef(new Map<string, string>());
 
-  /* The writes read the latest translator, toast manager and retry, while the
-     actions this host registers stay the same functions. */
-  const send = useRef<(ids: readonly string[], until: string | null) => Promise<void>>(async () => {});
+  /* The actions this host registers stay the same functions and read the
+     latest inbox, translator and toast manager through this one. */
+  const commands = useRef<RemindCommands | null>(null);
   useLayoutEffect(() => {
-    send.current = async (ids, until) => {
+    const entryOf = (id: string) => inbox.latest.find(({ item }) => item.id === id);
+    const titles = (ids: readonly string[]) => formatList(ids.map(id => entryOf(id)?.item.title ?? id));
+    /* Puts each reminder and reads the snapshot again. A refusal says why in
+       a toast; the IDs of the other failures go back to the caller. */
+    const setReminder = async (ids: readonly string[], until: string | null) => {
       const results = await Promise.allSettled(ids.map(id => snoozeWorkItem(id, until)));
-      if (results.some(result => result.status === 'rejected')) {
+      const failed = new Map<ReminderFailure, string[]>();
+      results.forEach((result, index) => {
+        const id = ids[index];
+        if (result.status === 'fulfilled') {
+          waitingFor.current.set(id, result.value.updated_at);
+          /* A work item reminded later takes its asks with it, which the
+             user has seen, so they don't count as new when it comes back. */
+          if (until !== null) inbox.markAsksSeen(entryOf(id)?.asks.map(askProjectionKey) ?? []);
+          return;
+        }
+        const kind = failureOf(result.reason);
+        failed.set(kind, [...(failed.get(kind) ?? []), id]);
+      });
+      const closed = failed.get('work_item_closed');
+      if (closed) toast.add({ type: 'danger', title: t('reminder.closed', { titles: titles(closed), count: closed.length }) });
+      if (failed.has('until_out_of_range')) toast.add({ type: 'danger', title: t('reminder.outOfRange') });
+      inbox.load.retry();
+      return failed.get('retryable') ?? [];
+    };
+    /* A write no caller reports on says a retryable failure in a toast. */
+    const send = async (ids: readonly string[], until: string | null) => {
+      if ((await setReminder(ids, until)).length) {
         toast.add({ type: 'danger', title: t(until === null ? 'reminder.clearFailed' : 'reminder.failed') });
       }
-      load.retry();
+    };
+    commands.current = {
+      /* A closed work item takes no reminder, so the menu opens only when every one is open. */
+      remind: (ids, onPick) => {
+        if (ids.length && ids.every(id => { const entry = entryOf(id); return entry && canRemindWorkItem(entry.item); })) {
+          setPicker({ ids: [...ids], anchor: menuAnchor(), onPick });
+        }
+      },
+      setReminder,
+      clearReminder: id => { void send([id], null); },
+      pick: (chosen, until) => {
+        if (chosen.onPick) chosen.onPick(until);
+        else void send(chosen.ids, until);
+      },
     };
   });
   useLayoutEffect(() => {
     registerReminders?.({
-      remind: ids => { if (ids.length) setPicker({ ids: [...ids], anchor: menuAnchor() }); },
-      clearReminder: id => { void send.current([id], null); },
+      remind: (ids, onPick) => commands.current?.remind(ids, onPick),
+      setReminder: (ids, until) => commands.current?.setReminder(ids, until) ?? Promise.resolve([...ids]),
+      clearReminder: id => commands.current?.clearReminder(id),
     });
     return () => registerReminders?.(undefined);
   }, [registerReminders]);
 
+  /* The menu puts focus back on the row it opened from, and a list that has
+     keyboard focus holds what it showed before the write. Advance that hold
+     once the snapshot holds each write, or a later change to its work item. */
+  useEffect(() => {
+    if (!waitingFor.current.size) return;
+    let advanced = false;
+    for (const { item } of inbox.latest) {
+      const written = waitingFor.current.get(item.id);
+      if (written === undefined || Date.parse(item.updated_at) < Date.parse(written)) continue;
+      waitingFor.current.delete(item.id);
+      advanced = true;
+    }
+    if (advanced) inbox.applyUpdates();
+  });
+
   if (!picker) return null;
   return <RemindLaterMenu choices={libraryRemindTimes} anchor={picker.anchor} onClose={() => setPicker(null)}
     onPick={until => {
-      /* Focus goes back where it was, as a close without a pick leaves it. */
-      if (picker.anchor?.isConnected) picker.anchor.focus({ preventScroll: true });
       setPicker(null);
-      void send.current(picker.ids, until.toISOString());
+      commands.current?.pick(picker, until.toISOString());
     }} />;
 }

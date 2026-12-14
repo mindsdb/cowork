@@ -1,6 +1,6 @@
 import { FLOW_AGENTS, WORK_KINDS, isOneOf, proposesFirstAgent } from '../../shared/factory-contract';
 import {
-  countOpenFactoryAsks, countsAsOpenFactoryAsk, isNotificationRecord, remindedWorkItemIds,
+  countOpenFactoryAsks, countsAsOpenFactoryAsk, isNotificationRecord, isRemindedLater, remindedWorkItemIds,
   type FactoryNotificationEvent, type FactoryNotificationSnapshot, type FactoryNotificationTarget,
   type NotificationAsk,
 } from '../../shared/factory-notifications';
@@ -87,7 +87,7 @@ export class FactoryAskNotifier {
     this.projectionSeq = snapshot.as_of_seq;
     this.snapshot = snapshot;
     this.openAsks = new Map(snapshot.open_asks.map(ask => [ask.ask_id, ask]));
-    this.reminded = remindedWorkItemIds(snapshot.work_items);
+    this.reminded = remindedWorkItemIds(snapshot.work_items, this.now());
     this.byOpening.clear();
     for (const ask of this.openAsks.values()) {
       if (ask.opened_seq) this.byOpening.set(ask.opened_seq, ask);
@@ -124,7 +124,8 @@ export class FactoryAskNotifier {
     const reminder = event.data.snoozed_until;
     if (event.kind === 'work_item.changed' && event.work_item_id && isNotificationRecord(reminder)
       && event.seq > this.snapshot.as_of_seq) {
-      if (typeof reminder.new === 'string') this.reminded.add(event.work_item_id);
+      const until = typeof reminder.new === 'string' ? reminder.new : null;
+      if (isRemindedLater({ snoozed_until: until }, this.now())) this.reminded.add(event.work_item_id);
       else this.reminded.delete(event.work_item_id);
       this.refreshBadge();
       return;
@@ -213,8 +214,12 @@ export class FactoryAskNotifier {
       banner: { title, body }, target };
   }
 
+  private now(): number {
+    return this.options.now?.() ?? Date.now();
+  }
+
   private showOpening(ask: AskBanner): void {
-    const now = this.options.now?.() ?? Date.now();
+    const now = this.now();
     const previous = this.group && now - this.group.at < FOLD_MS ? this.group : undefined;
     const destinations = previous?.destinations ?? new Set<string>();
     const titles = previous?.titles ?? [];

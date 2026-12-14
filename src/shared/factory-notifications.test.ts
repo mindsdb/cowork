@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { countOpenFactoryAsks, isFactoryNotificationEvent, isFactoryNotificationSnapshot, remindedWorkItemIds } from './factory-notifications';
+import {
+  countOpenFactoryAsks, isFactoryNotificationEvent, isFactoryNotificationSnapshot, isRemindedLater, remindedWorkItemIds,
+} from './factory-notifications';
 
 describe('the Factory open-ask count', () => {
   it('counts each open card once across work items and coordinators', () => {
@@ -12,9 +14,10 @@ describe('the Factory open-ask count', () => {
   });
 
   it('leaves out the asks of a work item reminded later', () => {
+    const now = Date.parse('2026-12-14T09:00:00Z');
     const reminded = remindedWorkItemIds([
       { id: 'w1', snoozed_until: '2026-12-15T09:00:00Z' }, { id: 'w2', snoozed_until: null }, { id: 'w3' },
-    ]);
+    ], now);
     expect([...reminded]).toEqual(['w1']);
     const asks = [
       { ask_id: 'a1', kind: 'permission', state: 'open', work_item_id: 'w1' },
@@ -23,6 +26,17 @@ describe('the Factory open-ask count', () => {
     ];
     expect(countOpenFactoryAsks(asks, reminded)).toBe(2);
     expect(countOpenFactoryAsks(asks)).toBe(3);
+  });
+
+  /* The snapshot keeps a reminder that came due until the sidecar releases
+     it, and the count takes its asks back at the due time, as the rows do. */
+  it('counts the asks of a work item whose reminder came due before the sidecar released it', () => {
+    const items = [{ id: 'w1', snoozed_until: '2026-12-15T09:00:00Z' }];
+    expect(isRemindedLater(items[0], Date.parse('2026-12-15T08:59:59Z'))).toBe(true);
+    expect(isRemindedLater(items[0], Date.parse('2026-12-15T09:00:00Z'))).toBe(false);
+    const reminded = remindedWorkItemIds(items, Date.parse('2026-12-15T09:00:01Z'));
+    expect(reminded.size).toBe(0);
+    expect(countOpenFactoryAsks([{ ask_id: 'a1', kind: 'permission', state: 'open', work_item_id: 'w1' }], reminded)).toBe(1);
   });
 });
 

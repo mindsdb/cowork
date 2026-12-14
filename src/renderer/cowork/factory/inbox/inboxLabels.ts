@@ -163,10 +163,16 @@ export function stateLabel(t: Translate, entry: InboxEntry, now: number, locale:
   }
 }
 
+/* The values a line can lack, which its text then names another way. */
+type NamedValue = 'agent' | 'other_agent' | 'target' | 'summary' | 'checks';
+
 /* The lines whose text names a value the event may lack, with the value and
    the line that reads in its place: a permission ask with no target reads
-   "Build asks for permission". */
-const UNNAMED: Partial<Record<InboxNewLineCode, { needs: 'target' | 'summary' | 'checks'; key: string }>> = {
+   "Build asks for permission". A line that names an agent in mid-sentence
+   reads in its own words without it, since "An agent" starts a sentence. */
+const UNNAMED: Partial<Record<InboxNewLineCode, { needs: NamedValue; key: string }>> = {
+  'trust_pending': { needs: 'agent', key: 'unnamed.trustPending' },
+  'mail.loop_stopped': { needs: 'other_agent', key: 'unnamed.loopStopped' },
   'ask.permission.command': { needs: 'target', key: 'unnamed.permission' },
   'ask.permission.file_write': { needs: 'target', key: 'unnamed.permission' },
   'ask.permission.network': { needs: 'target', key: 'unnamed.permission' },
@@ -186,7 +192,7 @@ const REQUIRED: Partial<Record<InboxNewLineCode, 'number' | 'part' | 'count'>> =
   'mail.stopped': 'count', 'mail.loop_stopped': 'count', 'mail.permission_class': 'count',
 };
 
-function names(params: InboxNewLineParams, value: 'target' | 'summary' | 'checks'): boolean {
+function names(params: InboxNewLineParams, value: NamedValue): boolean {
   const named = params[value];
   return typeof named === 'string' ? named.trim() !== '' : Boolean(named?.length);
 }
@@ -195,7 +201,7 @@ function names(params: InboxNewLineParams, value: 'target' | 'summary' | 'checks
    test" or "PR #812 merged", or null for a code this build doesn't know or
    a line that lacks its value.
    An agent reads as its flow agent's label, or "An agent" when the event
-   named none. */
+   named none. The failing checks read as the locale's list. */
 export function newLineText(t: Translate, line: NewLine): string | null {
   const { code, params } = line;
   const required = code === null ? undefined : REQUIRED[code];
@@ -204,7 +210,8 @@ export function newLineText(t: Translate, line: NewLine): string | null {
   const key = unnamed && !names(params, unnamed.needs) ? unnamed.key : code;
   const agentName = (agent: FlowAgent | undefined) => (agent ? t('agents.' + agent) : t('workItemPage.activity.anAgent'));
   return t('newLine.' + key, {
-    ...params, agent: agentName(params.agent), other_agent: agentName(params.other_agent), checks: params.checks?.join(', '),
+    ...params, agent: agentName(params.agent), other_agent: agentName(params.other_agent),
+    checks: params.checks && formatList(params.checks),
   });
 }
 

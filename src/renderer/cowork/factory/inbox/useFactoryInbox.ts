@@ -34,6 +34,10 @@ export interface InboxLoad {
      shows costs, until the returned release (useFactoryAsks). Absent on a
      fixture load. */
   followUsage?: () => () => void;
+  /* How many times the event stream opened, each perhaps to a sidecar that
+     restarted and forgot what the window told it (useFactoryAsks). Absent on
+     a fixture load. */
+  streamOpens?: number;
 }
 
 export type InboxView =
@@ -57,6 +61,13 @@ export interface AgentOpening {
 export interface CoordinatorOpening {
   kind: 'coordinator';
   notification: Extract<FactoryNotificationTarget, { kind: 'coordinator' }>;
+}
+
+/* An answered-notes notification, which opens its Library page with the
+   send's thread in view (useFactoryWindow). The Inbox's own view stays as it was. */
+export interface LibraryThreadOpening {
+  kind: 'library-thread';
+  notification: Extract<FactoryNotificationTarget, { kind: 'library-thread' }>;
 }
 
 /*
@@ -137,7 +148,7 @@ interface UseFactoryInboxOptions {
   enabled: boolean;
   storeKey: string;
   /* Brings the Inbox, or an agent's ask, into the main area. */
-  onOpen: (view: InboxView | AgentOpening | CoordinatorOpening) => void;
+  onOpen: (view: InboxView | AgentOpening | CoordinatorOpening | LibraryThreadOpening) => void;
 }
 
 function keyboardFocus(target: EventTarget): boolean {
@@ -146,10 +157,10 @@ function keyboardFocus(target: EventTarget): boolean {
 
 /** Mount once per window: the side bar's groups and the main area share it. */
 export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOptions): FactoryInbox {
-  const { asks, answer, undoRuleSave, snapshot: latestSnapshot, error, loading, syncedAt, fileRead, retry, followUsage } =
+  const { asks, answer, undoRuleSave, snapshot: latestSnapshot, error, loading, syncedAt, fileRead, streamOpens, retry, followUsage } =
     useFactoryAsks(storeKey, { enabled, followInbox: true });
   const load: InboxLoad = {
-    snapshot: latestSnapshot, loading, syncedAt, fileRead, retry, followUsage,
+    snapshot: latestSnapshot, loading, syncedAt, fileRead, streamOpens, retry, followUsage,
     failed: error && !latestSnapshot, stale: error && latestSnapshot !== null,
   };
   const latestRef = useRef(latestSnapshot);
@@ -214,9 +225,12 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
     },
   }), [hold, release]);
 
-  /* The reads this window posted, by work item: the store's, until the store changes. */
-  const [readsFor, setReadsFor] = useState<{ store: typeof store; reads: ReadonlyMap<string, number> } | null>(null);
-  const reads = useMemo(() => (readsFor?.store === store ? readsFor.reads : new Map<string, number>()), [readsFor, store]);
+  /* The reads this window posted, by work item: the store's and the epoch's,
+     until either changes. A restore can bring the seq back, so a read through
+     a seq of the epoch before would hide a newer mark. */
+  const [readsFor, setReadsFor] = useState<{ store: typeof store; epoch: number; reads: ReadonlyMap<string, number> } | null>(null);
+  const reads = useMemo(() => (readsFor?.store === store && readsFor.epoch === epoch ? readsFor.reads : new Map<string, number>()),
+    [readsFor, store, epoch]);
   const readsRef = useRef(reads);
   useLayoutEffect(() => { readsRef.current = reads; }, [reads]);
   /* The time a reminder counts against: it moves when the nearest reminder comes due. */
@@ -241,34 +255,43 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
     }, Math.min(MAX_TIMER_MS, Math.max(0, next - Date.now()) + 1));
     return () => clearTimeout(timer);
   }, [latestSnapshot, clock]);
-  /* Opens that came before the first snapshot, which names no mark to clear yet. */
-  const pendingReads = useRef(new Set<string>());
+  /* Opens that came before the store's first snapshot, which names no mark to
+     clear yet. They belong to that store: a store change before the snapshot
+     drops them. A store's snapshot is never absent again until the store
+     changes, so they can't outlive an epoch. */
+  const pendingReads = useRef<{ store: typeof store; ids: Set<string> } | null>(null);
   const markRead = useCallback((workItemId: string) => {
     const known = latestRef.current;
     if (!known) {
-      pendingReads.current.add(workItemId);
+      if (pendingReads.current?.store !== store) pendingReads.current = { store, ids: new Set() };
+      pendingReads.current.ids.add(workItemId);
       return;
     }
     const row = known.unread.find(entry => entry.entry_key === workItemId);
     if (!row || row.marked_seq <= (readsRef.current.get(workItemId) ?? -1)) return;
     const through = Math.max(known.as_of_seq, row.marked_seq);
     const scope = store;
+    const { epoch: readEpoch } = known;
+    const holds = (current: typeof readsFor): current is NonNullable<typeof readsFor> =>
+      current?.store === scope && current.epoch === readEpoch;
     const forget = () => setReadsFor(current => {
-      if (current?.store !== scope || current.reads.get(workItemId) !== through) return current;
+      if (!holds(current) || current.reads.get(workItemId) !== through) return current;
       const next = new Map(current.reads);
       next.delete(workItemId);
-      return { store: scope, reads: next };
+      return { store: scope, epoch: readEpoch, reads: next };
     });
-    setReadsFor(current => ({ store: scope, reads: new Map(current?.store === scope ? current.reads : []).set(workItemId, through) }));
+    setReadsFor(current => ({
+      store: scope, epoch: readEpoch, reads: new Map(holds(current) ? current.reads : []).set(workItemId, through),
+    }));
     /* A read that fails shows the mark again, so the next open posts it again. */
     markWorkItemRead(workItemId, through).catch(forget);
   }, [store]);
   useEffect(() => {
-    if (!latestSnapshot || !pendingReads.current.size) return;
-    const opened = [...pendingReads.current];
-    pendingReads.current.clear();
-    for (const id of opened) markRead(id);
-  }, [latestSnapshot, markRead]);
+    const pending = pendingReads.current;
+    if (!latestSnapshot || !pending) return;
+    pendingReads.current = null;
+    if (pending.store === store) for (const id of pending.ids) markRead(id);
+  }, [latestSnapshot, markRead, store]);
   const pendingUpdates = useMemo(() => (held ? countUpdates(shown, latest) : 0), [held, shown, latest]);
   const applyUpdates = useCallback(() => {
     if (holdScope.keys.size) freeze();
@@ -276,7 +299,7 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
   const showTab = useCallback((tab: WorkItemsTab) => {
     setViewFor({ store, epoch: latestRef.current?.epoch, view: { kind: 'list', tab } });
   }, [store]);
-  const show = useCallback((next: InboxView | AgentOpening | CoordinatorOpening) => {
+  const show = useCallback((next: InboxView | AgentOpening | CoordinatorOpening | LibraryThreadOpening) => {
     if (next.kind === 'list' || next.kind === 'item') setViewFor({ store, epoch: latestRef.current?.epoch, view: next });
     openRef.current(next);
   }, [store]);
@@ -303,6 +326,8 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
       show({ kind: 'item', id: target.workItemId, notification: target });
     } else if (target.kind === 'coordinator') {
       show({ kind: 'coordinator', notification: target });
+    } else if (target.kind === 'library-thread') {
+      show({ kind: 'library-thread', notification: target });
     } else {
       if (target.needsYou) {
         holdScope.keys.clear();
@@ -311,8 +336,9 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
       show({ kind: 'list', tab: 'open', notification: target });
     }
   }, [show, holdScope]);
+  /* The count leaves out the asks the rows leave out, against the same clock. */
   const openAskCount = useMemo(() => countOpenFactoryAsks(
-    latestSnapshot?.open_asks ?? [], remindedWorkItemIds(latestSnapshot?.work_items ?? [])), [latestSnapshot]);
+    latestSnapshot?.open_asks ?? [], remindedWorkItemIds(latestSnapshot?.work_items ?? [], clock)), [latestSnapshot, clock]);
 
   return {
     load, asks, answer, undoRuleSave, chips, setChips, openAskCount, newAskCount, markAsksSeen, showNotification, entries: shown, latest, pendingUpdates, applyUpdates,

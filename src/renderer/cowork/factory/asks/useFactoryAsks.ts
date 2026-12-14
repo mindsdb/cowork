@@ -331,6 +331,8 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
   const [snapshot, setSnapshot] = useState<InboxSnapshot | null>(null);
   const [fileRead, setFileRead] = useState(0);
   const [syncedAt, setSyncedAt] = useState<number | null>(null);
+  /* Counts the event stream's opens: each is a new connection, perhaps to a sidecar that restarted. */
+  const [streamOpens, setStreamOpens] = useState(0);
   const [asks, setAsks] = useState<FactoryAsk[]>([]);
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(enabled);
@@ -524,6 +526,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
         if (stream !== source) return;
         openedStream = source;
         filesChanged = true;
+        setStreamOpens(opens => opens + 1);
         void read();
       };
       source.onerror = () => { if (!signal.aborted && stream === source) reconnect(); };
@@ -546,11 +549,13 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
         lastSeq = frame.seq;
         if (!IGNORED_FRAME_KINDS.has(frame.kind)) storeMoved.current?.();
         if (!frame.kind.startsWith('ask.') && frame.kind !== 'security.denied') {
-          // A Library page follows a tray send itself, and only an answered
-          // one changes an Inbox row: it marks its work item New
-          // (notes_answered in cowork-server's cowork/factory/inbox_new.py).
-          // A settled request changes only costs, so it reads only while a
-          // view shows them, and at most once per INBOX_USAGE_READ_MS.
+          /* A text send record changes no Inbox row, and its views follow it
+             themselves. A tray send changes one only once answered: it
+             marks its work item New (`new_line` in cowork-server's
+             cowork/factory/inbox_new.py). A settled request changes only
+             costs, so it reads only while a view shows them, and at most
+             once per INBOX_USAGE_READ_MS. */
+          if (frame.kind === 'send_record.changed') return;
           if (frame.kind === 'tray_send.changed' && frame.data.state !== 'answered') return;
           const usage = frame.kind === 'usage.request';
           if (store.followInbox && (!usage || usageFollowers.current > 0)) {
@@ -870,5 +875,5 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
       usageFollowers.current -= 1;
     };
   }, []);
-  return { asks, loading, error, answer, undoRuleSave, snapshot, syncedAt, fileRead, retry, followUsage };
+  return { asks, loading, error, answer, undoRuleSave, snapshot, syncedAt, fileRead, streamOpens, retry, followUsage };
 }

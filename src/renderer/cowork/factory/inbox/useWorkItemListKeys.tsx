@@ -4,8 +4,8 @@ import { shortWorkItemId } from '../../../../shared/factory-worktree';
 import { selectedAmong, toggleId } from '../../components/collection/useSelection';
 import { Checkbox } from '../../components/ui/Checkbox';
 import { acceptsFactoryShortcut } from '../keys/factoryKeys';
-import { useWorkItemActions } from '../keys/workItemActions';
-import { canMoveWorkItem, type InboxEntry } from './inboxModel';
+import { useWorkItemActions, type BlockableAction } from '../keys/workItemActions';
+import { canMoveWorkItem, canRemindWorkItem, type InboxEntry } from './inboxModel';
 
 const ROW = '[data-work-item-id]';
 const LIST = '[data-work-item-list]';
@@ -137,9 +137,10 @@ export function useWorkItemListKeys(entries: readonly InboxEntry[], open: (id: s
     if (!target.closest('button, a, select, textarea, [contenteditable]')) event.currentTarget.focus();
   }
 
-  function blockedTitles(idsToMove: readonly string[], action: 'done' | 'drop') {
+  function blockedTitles(idsToMove: readonly string[], action: BlockableAction) {
     const selected = new Set(idsToMove);
-    return entries.filter(({ item }) => selected.has(item.id) && !canMoveWorkItem(item, action)).map(({ item }) => item.title);
+    const allowed = (item: InboxEntry['item']) => (action === 'remind' ? canRemindWorkItem(item) : canMoveWorkItem(item, action));
+    return entries.filter(({ item }) => selected.has(item.id) && !allowed(item)).map(({ item }) => item.title);
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {
@@ -214,7 +215,7 @@ export function useWorkItemListKeys(entries: readonly InboxEntry[], open: (id: s
       return;
     }
     const act = key === 'e' ? actions.close : key === 'x' ? actions.drop : key === 'z' ? actions.remind : undefined;
-    if (act && (key === 'z' || !blockedTitles(targets, key === 'e' ? 'done' : 'drop').length)) {
+    if (act && !blockedTitles(targets, key === 'e' ? 'done' : key === 'x' ? 'drop' : 'remind').length) {
       take();
       act(targets);
     }

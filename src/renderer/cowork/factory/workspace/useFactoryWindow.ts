@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo } from 'react';
 import type { WorkspaceMode } from '../../../../shared/factory-workspace';
-import { activeView, asCoordinatorStep, workspaceReducer, type OpenOptions, type WorkspaceRoute } from './workspaceModel';
+import { activeView, asCoordinatorStep, workspaceReducer, type OpenOptions, type WorkspaceAction, type WorkspaceRoute } from './workspaceModel';
 import { useAgentsInView } from './agentsInView';
 import type { InboxAgent } from '../inbox/inboxModel';
 import { useFactoryInbox, type AgentOpening } from '../inbox/useFactoryInbox';
@@ -57,6 +57,10 @@ export function useFactoryWindow({ scope, enabled, selectedMode, active, bringTo
       panes.open({ kind: 'coordinator', projectId: next.notification.projectId, notification: next.notification });
     } else if (next.kind === 'agent') openAgentOpening(panes, next);
     else if (next.kind === 'item') panes.open({ kind: 'workItem', id: next.id, notification: next.notification });
+    else if (next.kind === 'library-thread') {
+      /* The step carries the notification, so a click from an older store drops out (expireNotifications). */
+      panes.open({ kind: 'page', id: next.notification.pageId, sendId: next.notification.sendId, notification: next.notification });
+    }
     else panes.open({ kind: 'inbox', notification: next.notification, listTab: next.kind === 'list' ? next.tab : undefined });
   } });
   const sessions = inbox.load.snapshot?.sessions;
@@ -71,7 +75,23 @@ export function useFactoryWindow({ scope, enabled, selectedMode, active, bringTo
     if (route.kind === 'agent' && route.notification?.kind === 'agent') markRead(route.notification.workItemId);
     ownOpen(coordinatorRoute(route, sessions), options);
   }, [ownOpen, sessions, markRead]);
-  const panes: WorkspacePanes = { ...ownPanes, open };
+  /* Back, Forward and a pick from a pane's history open a work item's page
+     too, and clear its mark the same way. */
+  const { layout: ownLayout, history: ownHistory, goTo: ownGoTo } = ownPanes;
+  const readStep = useCallback((step: Extract<WorkspaceAction, { type: 'history' | 'goTo' }>) => {
+    const next = workspaceReducer(ownLayout, step);
+    const reached = activeView(next);
+    if (next !== ownLayout && reached.kind === 'workItem' && reached.id) markRead(reached.id);
+  }, [ownLayout, markRead]);
+  const history = useCallback((delta: -1 | 1, pane?: number) => {
+    readStep({ type: 'history', delta, pane });
+    ownHistory(delta, pane);
+  }, [readStep, ownHistory]);
+  const goTo = useCallback((pane: number, index: number) => {
+    readStep({ type: 'goTo', pane, index });
+    ownGoTo(pane, index);
+  }, [readStep, ownGoTo]);
+  const panes: WorkspacePanes = { ...ownPanes, open, history, goTo };
   const epoch = inbox.load.snapshot?.epoch;
   const { expireNotifications } = panes;
   // The saved layout may keep changing while an early notification waits for the first Inbox snapshot.
@@ -92,7 +112,7 @@ export function useFactoryWindow({ scope, enabled, selectedMode, active, bringTo
   const restore = useWorkspaceRestore({ scopeKey: scope, enabled: Boolean(scope && scope !== 'signed-out'), selectedMode,
     layout: panes.layout, replaceLayout: panes.replaceLayout, persistable });
   useNativeWorkspaceClose(active, panes.closeSecondPane);
-  useAgentsInView({ enabled, active, layout: panes.layout, sessions });
+  useAgentsInView({ enabled, active, layout: panes.layout, sessions, streamOpens: inbox.load.streamOpens });
   const view = inboxViewFor(panes.route, inbox.view, inbox.load.snapshot?.epoch);
   const items = useWorkspaceItems(scope, panes, inbox, restore.restoredPanes, active, enabled, bringToFront);
   const notificationsUnavailable = useNotificationClicks(enabled, scope, target => {

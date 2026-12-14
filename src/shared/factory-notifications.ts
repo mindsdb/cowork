@@ -66,11 +66,14 @@ export interface FactoryNotificationEvent {
 interface AskOpening { storeEpoch?: number; openedSeq?: number; openedAt?: string }
 
 /* `anton` marks an Anton agent's ask, which a click opens in the agent's
-   Chat rather than on its work item's page or in the coordinator's view. */
+   Chat rather than on its work item's page or in the coordinator's view.
+   `library-thread` is a tray send a writer answered: a click opens its
+   Library page with the send's thread in view. */
 export type FactoryNotificationTarget =
   | (AskOpening & { kind: 'agent'; workItemId: string; sessionId: string; askId: string; anton?: true })
   | (AskOpening & { kind: 'coordinator'; projectId: string; askId?: string; sessionId?: string; anton?: true })
   | (AskOpening & { kind: 'work-item'; workItemId: string; askId?: string; changeLine?: string })
+  | { kind: 'library-thread'; pageId: string; sendId: string; storeEpoch?: number }
   | { kind: 'inbox'; needsYou: boolean };
 
 export function isNotificationRecord(value: unknown): value is Record<string, unknown> {
@@ -150,23 +153,38 @@ export function countsAsOpenFactoryAsk(ask: CountableAsk): boolean {
   return (ask.state === undefined || ask.state === 'open') && countedKinds.has(ask.kind);
 }
 
-/** The work items reminded later, whose open asks wait with them until they come back. */
-export function remindedWorkItemIds(items: Iterable<Pick<NotificationWorkItem, 'id' | 'snoozed_until'>>): Set<string> {
+/** Whether the work item is reminded later at `now`: its reminder still lies
+ * ahead. A reminder that came due no longer counts, though the snapshot keeps
+ * it until the sidecar releases it (`release_due_work_items` in cowork-server's
+ * cowork/factory/inbox_watch.py, which runs every few seconds). */
+export function isRemindedLater(item: Pick<NotificationWorkItem, 'snoozed_until'>, now: number): boolean {
+  return typeof item.snoozed_until === 'string' && Date.parse(item.snoozed_until) > now;
+}
+
+/** The work items reminded later at `now`, whose open asks wait with them until they come back. */
+export function remindedWorkItemIds(items: Iterable<Pick<NotificationWorkItem, 'id' | 'snoozed_until'>>, now: number): Set<string> {
   const ids = new Set<string>();
   for (const item of items) {
-    if (item.snoozed_until) ids.add(item.id);
+    if (isRemindedLater(item, now)) ids.add(item.id);
   }
   return ids;
+}
+
+/** Whether an ask waits with its work item, reminded later, so neither the
+ * open-ask count nor the A key takes it until the item comes back. */
+export function waitsWithReminder(ask: Pick<NotificationAsk, 'work_item_id'>, reminded: ReadonlySet<string>): boolean {
+  return Boolean(ask.work_item_id && reminded.has(ask.work_item_id));
 }
 
 /** The Dock and the renderer count each open card once, including a coordinator's
  * proposal with any number of changes. Starting a coordinator is a UI action. An
  * ask on a work item reminded later counts once the item comes back; a new ask
- * brings it back at once, since the sidecar then clears the reminder. */
+ * brings it back at once, since the sidecar's `mark_new` (cowork-server's
+ * cowork/factory/inbox_new.py) then clears the reminder. */
 export function countOpenFactoryAsks(asks: Iterable<CountableAsk>, reminded: ReadonlySet<string> = new Set()): number {
   const ids = new Set<string>();
   for (const ask of asks) {
-    if (countsAsOpenFactoryAsk(ask) && !(ask.work_item_id && reminded.has(ask.work_item_id))) ids.add(ask.ask_id);
+    if (countsAsOpenFactoryAsk(ask) && !waitsWithReminder(ask, reminded)) ids.add(ask.ask_id);
   }
   return ids.size;
 }

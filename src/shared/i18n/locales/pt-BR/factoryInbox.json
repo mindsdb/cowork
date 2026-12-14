@@ -81,6 +81,7 @@
     "cannotClose": "A ação Fechar não está disponível para {titles}.",
     "cannotDrop": "A ação Descartar não está disponível para {titles}.",
     "cannotCloseOrDrop": "As ações Fechar e Descartar não estão disponíveis para {titles}.",
+    "cannotRemind": "A ação Lembrar mais tarde não está disponível para {titles}.",
     "row": "Selecionar {title}",
     "all": "Seleção: {selected} de {total}",
     "count": "Seleção: {count}",
@@ -261,6 +262,12 @@
     "ops": "Operações",
     "architecture": "Arquitetura",
     "general": "Geral"
+  },
+  "kind": {
+    "pickedByStartWork": "{kind}, escolhido por Iniciar trabalho",
+    "change": "Alterar",
+    "named": "Tipo: {kind}",
+    "fixed": "O tipo de trabalho não pode mais ser alterado."
   },
   "priority": {
     "1": "Urgente",
@@ -553,6 +560,8 @@
       "question": "{agent} tem uma pergunta para você",
       "plan_review": "O plano de {agent} está pronto",
       "next_agent": "{agent} terminou. {other_agent} é o próximo.",
+      "next_agent_final": "{agent} terminou",
+      "next_agent_ended": "{agent} terminou sem repassar o trabalho",
       "sign_off": "{agent} pede sua aprovação",
       "reaches_people": "{agent} pede para: {target}"
     },
@@ -592,7 +601,9 @@
       "findings": "Nova descoberta",
       "plan": "Novo plano",
       "answer": "Nova resposta",
-      "ciFailing": "CI falhando"
+      "ciFailing": "CI falhando",
+      "trustPending": "Responda à solicitação de confiança no terminal do agente",
+      "loopStopped": "{agent} e outro agente trocaram mensagens {count, plural, one {# vez} other {# vezes}} seguidas, então as mensagens deles foram interrompidas"
     }
   },
   "reminder": {
@@ -601,6 +612,8 @@
     "chip": "Lembrete agendado · {time}",
     "clear": "Remover lembrete",
     "failed": "Não foi possível definir o lembrete. Tente novamente.",
-    "clearFailed": "Não foi possível remover o lembrete. Tente novamente."
+    "clearFailed": "Não foi possível remover o lembrete. Tente novamente.",
+    "closed": "Não foi possível definir o lembrete: {count, plural, one {{titles} está fechado} other {{titles} estão fechados}}.",
+    "outOfRange": "Não foi possível definir o lembrete: escolha um horário entre agora e daqui a um ano."
   }
 }

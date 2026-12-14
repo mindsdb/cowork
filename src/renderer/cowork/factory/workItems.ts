@@ -2,7 +2,7 @@ import { authFetch, BASE } from '../api';
 import { parseRefusalBody } from '../lib/httpRefusal';
 import {
   FACTORY_INBOX_IN_VIEW_PATH, FACTORY_SIGNED_IN_ACCOUNT_REQUIRED, FACTORY_WORK_ITEM_READ_PATH, FACTORY_WORK_ITEM_SNOOZE_PATH,
-  type FlowAgent, type InboxInViewReport, type SourceLink, type WorkItemReadRequest, type WorkItemSnoozeRequest, type WorkKind,
+  isWorkItemSnoozeRefusal, type FlowAgent, type InboxInViewReport, type SourceLink, type WorkItemReadRequest, type WorkItemSnoozeRequest, type WorkKind,
 } from '../../../shared/factory-contract';
 import { underBase } from './contractRoute';
 
@@ -47,6 +47,11 @@ export interface WorkItem {
   origin: { page_id: string | null; session_id: string | null; url: string | null; line: number | null } | null;
   repositories: WorkItemRepository[];
   work_kind: WorkKind | null;
+  /* True once the kind can no longer change: a kind the user picked, from the
+     moment Start work starts, or with Change on a started work item. An
+     agent's pick stays open until the agent after Start work starts. A
+     sidecar that predates the field sends none. */
+  work_kind_fixed?: boolean;
   owner_user_id: string;
   session_ids: string[];
   parts_requested: number | null;
@@ -107,7 +112,7 @@ async function workItemRefusal(response: Response): Promise<WorkItemPatchError> 
   if (body && typeof body === 'object' && 'error' in body && typeof body.error === 'string') {
     code ??= body.error;
   }
-  if (message === 'work_item_not_found' || message === FACTORY_SIGNED_IN_ACCOUNT_REQUIRED) code ??= message;
+  if (message === 'work_item_not_found' || message === FACTORY_SIGNED_IN_ACCOUNT_REQUIRED || isWorkItemSnoozeRefusal(message)) code ??= message;
   return new WorkItemPatchError(response.status, code, body, message || code || `HTTP ${response.status}`);
 }
 

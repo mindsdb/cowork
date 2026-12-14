@@ -152,3 +152,12 @@ it('keeps the snapshot a read brings when a usage frame arrives during it', asyn
   expect(load!.snapshot?.as_of_seq).toBe(held);
   release();
 });
+
+it('reads no snapshot again for a tray send or a send record change, which their own views follow', async () => {
+  await mount();
+  const before = reads;
+  await send('tray_send.changed');
+  await send('send_record.changed');
+  await wait(INBOX_FRAME_READ_MS + INBOX_USAGE_READ_MS);
+  expect(reads).toBe(before);
+});

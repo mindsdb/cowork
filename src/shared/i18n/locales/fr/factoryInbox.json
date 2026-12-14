@@ -81,6 +81,7 @@
     "cannotClose": "L’action Fermer est indisponible pour {titles}.",
     "cannotDrop": "L’action Abandonner est indisponible pour {titles}.",
     "cannotCloseOrDrop": "Les actions Fermer et Abandonner sont indisponibles pour {titles}.",
+    "cannotRemind": "L’action Me le rappeler plus tard est indisponible pour {titles}.",
     "row": "Sélectionner {title}",
     "all": "Sélection : {selected} sur {total}",
     "count": "Sélection : {count}",
@@ -261,6 +262,12 @@
     "ops": "Exploitation",
     "architecture": "Architecture",
     "general": "Général"
+  },
+  "kind": {
+    "pickedByStartWork": "{kind}, choisi par « Démarrer le travail »",
+    "change": "Modifier",
+    "named": "Type : {kind}",
+    "fixed": "Le type de travail ne peut plus être modifié."
   },
   "priority": {
     "1": "Urgente",
@@ -553,6 +560,8 @@
       "question": "{agent} vous pose une question",
       "plan_review": "Le plan de {agent} est prêt",
       "next_agent": "{agent} a terminé. {other_agent} prend la suite.",
+      "next_agent_final": "{agent} a terminé",
+      "next_agent_ended": "{agent} a terminé sans passer le relais",
       "sign_off": "{agent} demande votre validation",
       "reaches_people": "{agent} demande à : {target}"
     },
@@ -592,7 +601,9 @@
       "findings": "Nouveau constat",
       "plan": "Nouveau plan",
       "answer": "Nouvelle réponse",
-      "ciFailing": "CI en échec"
+      "ciFailing": "CI en échec",
+      "trustPending": "Répondez à la demande de confiance dans le terminal de l’agent",
+      "loopStopped": "{agent} et un autre agent se sont écrit {count, plural, one {# fois} other {# fois}} de suite, leurs messages ont donc été arrêtés"
     }
   },
   "reminder": {
@@ -601,6 +612,8 @@
     "chip": "Rappel programmé · {time}",
     "clear": "Supprimer le rappel",
     "failed": "Impossible de programmer le rappel. Réessayez.",
-    "clearFailed": "Impossible de supprimer le rappel. Réessayez."
+    "clearFailed": "Impossible de supprimer le rappel. Réessayez.",
+    "closed": "Impossible de programmer le rappel : {count, plural, one {{titles} est fermé} other {{titles} sont fermés}}.",
+    "outOfRange": "Impossible de programmer le rappel : choisissez une heure entre maintenant et dans un an."
   }
 }

@@ -52,17 +52,62 @@ describe('useAgentsInView', () => {
     const { rerender } = renderHook(props => useAgentsInView(props), {
       initialProps: { enabled: true, active: true, layout: single(item), sessions },
     });
-    expect(reportAgentsInView).not.toHaveBeenCalled();
+    /* The first report goes even when it is empty: the sidecar may hold the list of a document before a reload. */
+    expect(reportAgentsInView).toHaveBeenCalledExactlyOnceWith([]);
     rerender({ enabled: true, active: true, layout: single(item, build), sessions });
     rerender({ enabled: true, active: true, layout: single(item, build), sessions: [...sessions] });
-    expect(reportAgentsInView).toHaveBeenCalledExactlyOnceWith(['build-1']);
-    act(() => { window.dispatchEvent(new Event('focus')); });
     expect(reportAgentsInView).toHaveBeenLastCalledWith(['build-1']);
     expect(reportAgentsInView).toHaveBeenCalledTimes(2);
+    act(() => { window.dispatchEvent(new Event('focus')); });
+    expect(reportAgentsInView).toHaveBeenLastCalledWith(['build-1']);
+    expect(reportAgentsInView).toHaveBeenCalledTimes(3);
     rerender({ enabled: true, active: false, layout: single(item, build), sessions });
     expect(reportAgentsInView).toHaveBeenLastCalledWith([]);
     act(() => { window.dispatchEvent(new Event('focus')); });
-    expect(reportAgentsInView).toHaveBeenCalledTimes(3);
+    expect(reportAgentsInView).toHaveBeenCalledTimes(4);
+  });
+
+  it('sends the list again each time the event stream opens again, even an unchanged empty one', () => {
+    const { rerender } = renderHook(props => useAgentsInView(props), {
+      initialProps: { enabled: true, active: true, layout: single(item), sessions, streamOpens: 1 },
+    });
+    expect(reportAgentsInView).toHaveBeenCalledExactlyOnceWith([]);
+    rerender({ enabled: true, active: true, layout: single(item), sessions, streamOpens: 2 });
+    expect(reportAgentsInView).toHaveBeenCalledTimes(2);
+    expect(reportAgentsInView).toHaveBeenLastCalledWith([]);
+    rerender({ enabled: true, active: true, layout: single(build), sessions, streamOpens: 2 });
+    rerender({ enabled: true, active: true, layout: single(build), sessions, streamOpens: 3 });
+    expect(reportAgentsInView).toHaveBeenCalledTimes(4);
+    expect(reportAgentsInView).toHaveBeenLastCalledWith(['build-1']);
+  });
+
+  it('sends the same list again after a report that failed', async () => {
+    vi.mocked(reportAgentsInView).mockRejectedValueOnce(new Error('offline'));
+    const { rerender } = renderHook(props => useAgentsInView(props), {
+      initialProps: { enabled: true, active: true, layout: single(build), sessions },
+    });
+    expect(reportAgentsInView).toHaveBeenCalledExactlyOnceWith(['build-1']);
+    await act(async () => {});
+    rerender({ enabled: true, active: true, layout: single(build), sessions });
+    expect(reportAgentsInView).toHaveBeenCalledTimes(2);
+    expect(reportAgentsInView).toHaveBeenLastCalledWith(['build-1']);
+    /* A report that landed holds until the list changes. */
+    await act(async () => {});
+    rerender({ enabled: true, active: true, layout: single(build), sessions });
+    expect(reportAgentsInView).toHaveBeenCalledTimes(2);
+  });
+
+  it('sends a focus report from the listener, without rendering again', () => {
+    let renders = 0;
+    renderHook(() => {
+      renders += 1;
+      useAgentsInView({ enabled: true, active: true, layout: single(build), sessions });
+    });
+    const before = renders;
+    act(() => { window.dispatchEvent(new Event('focus')); });
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(reportAgentsInView).toHaveBeenCalledTimes(2);
+    expect(renders).toBe(before);
   });
 
   it('reports an empty list while the window is hidden, and the agents again once it shows', () => {
