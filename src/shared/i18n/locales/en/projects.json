@@ -110,6 +110,7 @@
         "rolling": "{window, select, 7d {Each use stops counting 7 days after it happens, so there's no fixed reset day.} other {Each use stops counting 5 hours after it happens.}}"
       },
       "resetsAt": "More available at {time}.",
+      "resetDateTime": "{date}, {time}",
       "notInPlan": {
         "title": "This model isn't in your plan",
         "balanceOff": "Turn on balance use in Billing to use it at API rates.",
