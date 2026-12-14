@@ -1061,6 +1061,17 @@
     "itemNotes": "{count, plural, one {# nota} other {# notas}}"
   },
   "coordinator": {
+    "afterStopped": "Depois de parar",
+    "contextFull": "Quando está travado ou o contexto está cheio",
+    "waitsOnYou": "Coordenador aguardando sua resposta",
+    "restartTitle": "Reiniciar o coordenador a partir da nota?",
+    "restartBody": "Ele parou às {time} e anotou onde estava. Ao reiniciar, ele continua a partir dessa nota.",
+    "replaceTitle": "Substituir o coordenador?",
+    "replaceBody": "O novo coordenador começa a partir da nota do anterior, que é encerrado. Seus itens de trabalho não mudam.",
+    "replace": "Substituir",
+    "openNote": "Abrir a nota",
+    "writing": "Aguardando o coordenador escrever a nota e parar.",
+    "actionFailed": "Não foi possível concluir esta ação. Verifique o cartão atual e tente novamente.",
     "loading": "Carregando…",
     "loadFailed": "Não foi possível carregar o coordenador.",
     "retry": "Tentar novamente",

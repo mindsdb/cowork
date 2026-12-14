@@ -81,6 +81,24 @@ describe('Factory ask notifications in desktop main', () => {
     expect(d.banners[1].close).not.toHaveBeenCalled();
   });
 
+  it('opens lifecycle offers in Chat, groups projects in the Inbox and updates the writing badge', () => {
+    const d = desktop();
+    const first = ask(1, { kind: 'coordinator_replace', session_id: 'old', work_item_id: null });
+    const second = ask(2, { kind: 'coordinator_restart', session_id: 'other', project_id: 'other', work_item_id: null });
+    d.notifier.onSnapshot(state(1, [first]));
+    d.notifier.onEvent(opened(first));
+    d.banners[0].click();
+    expect(d.open).toHaveBeenLastCalledWith(expect.objectContaining({ projectId: 'general', section: 'chat' }));
+    d.notifier.onSnapshot(state(2, [first, second]));
+    d.notifier.onEvent(opened(second));
+    d.banners[1].click();
+    expect(d.open).toHaveBeenLastCalledWith({ kind: 'inbox', needsYou: true });
+    d.notifier.onSnapshot(state(3, [{ ...first, coordinator_writing: true }]));
+    expect(d.setBadge).toHaveBeenLastCalledWith(0);
+    d.notifier.onSnapshot(state(4, [first]));
+    expect(d.setBadge).toHaveBeenLastCalledWith(1);
+  });
+
   it('uses one notification and one badge unit for a coordinator proposal, including after adding another row', () => {
     const d = desktop();
     const proposal = ask(8, { kind: 'work_item_change', session_id: 'coord', agent_name: 'Coordinator', work_item_id: null });

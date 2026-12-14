@@ -1061,6 +1061,17 @@
     "itemNotes": "{count, plural, one {# note} other {# notes}}"
   },
   "coordinator": {
+    "afterStopped": "After it stopped",
+    "contextFull": "When it’s stuck or its context is full",
+    "waitsOnYou": "Coordinator, waits on you",
+    "restartTitle": "Restart the coordinator from its note?",
+    "restartBody": "It stopped at {time} and wrote where it was. A restart starts it again from that note.",
+    "replaceTitle": "Replace the coordinator?",
+    "replaceBody": "A new coordinator starts from the old one’s note, and the old one ends. Your work items don’t change.",
+    "replace": "Replace",
+    "openNote": "Open its note",
+    "writing": "Waiting for the coordinator to write its note and stop.",
+    "actionFailed": "Couldn’t complete this action. Check the latest card and try again.",
     "loading": "Loading…",
     "loadFailed": "Couldn’t load the coordinator.",
     "retry": "Retry",

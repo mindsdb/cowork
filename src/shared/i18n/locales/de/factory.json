@@ -1061,6 +1061,17 @@
     "itemNotes": "{count, plural, one {# Notiz} other {# Notizen}}"
   },
   "coordinator": {
+    "afterStopped": "Nach dem Anhalten",
+    "contextFull": "Wenn er feststeckt oder sein Kontext voll ist",
+    "waitsOnYou": "Koordinator wartet auf Sie",
+    "restartTitle": "Koordinator anhand seiner Notiz neu starten?",
+    "restartBody": "Er hat um {time} angehalten und seinen Stand notiert. Beim Neustart macht er anhand dieser Notiz weiter.",
+    "replaceTitle": "Koordinator ersetzen?",
+    "replaceBody": "Ein neuer Koordinator startet anhand der Notiz des bisherigen Koordinators. Dieser wird beendet. Ihre Arbeitselemente bleiben unverändert.",
+    "replace": "Ersetzen",
+    "openNote": "Notiz öffnen",
+    "writing": "Warten, bis der Koordinator seine Notiz geschrieben und angehalten hat.",
+    "actionFailed": "Die Aktion konnte nicht abgeschlossen werden. Prüfen Sie die aktuelle Karte und versuchen Sie es erneut.",
     "loading": "Wird geladen…",
     "loadFailed": "Der Koordinator konnte nicht geladen werden.",
     "retry": "Erneut versuchen",
