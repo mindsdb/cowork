@@ -2360,6 +2360,30 @@ describe('app secret handoff', () => {
     expect(authHeader()).toEqual({ Authorization: `Bearer ${handoff.auth_token}`, [WINDOW_PROOF_HEADER]: handoff.window_proof });
   });
 
+  it.each([true, false])('sends Mac connector secrets only on stdin (server support: %s)', async (supported) => {
+    setPlatform('darwin');
+    vi.stubEnv('github_client_secret', 'synthetic-inherited');
+    vi.stubEnv('GOOGLE_DRIVE_CLIENT_ID', 'synthetic-public-id');
+    const { loadBundledServerCredentials } = await import('./credential-provisioning');
+    vi.mocked(loadBundledServerCredentials).mockResolvedValueOnce({ GITHUB_CLIENT_SECRET: 'synthetic-stored' });
+    if (supported) healthCapabilities.push('connector-secrets-stdin');
+    try {
+      const child = spawnAnswering({ app_secret_protocol: HANDOFF_PROTOCOL });
+      const result = await startServer({ port: PORT, readyTimeoutMs: 5_000 });
+      expect(result.ok).toBe(supported);
+      if (!supported) expect(getServerDiagnostics().lastErrorKind).toBe('incompatible');
+      expect(JSON.parse(child.stdin.written).connector_secrets).toEqual({ GITHUB_CLIENT_SECRET: 'synthetic-stored' });
+      const [, args, options] = vi.mocked(cp.spawn).mock.calls[0];
+      const env = (options as cp.SpawnOptions).env;
+      expect(env).toHaveProperty('GOOGLE_DRIVE_CLIENT_ID', 'synthetic-public-id');
+      expect(env).not.toHaveProperty('github_client_secret');
+      expect(env).not.toHaveProperty('GITHUB_CLIENT_SECRET');
+      expect(JSON.stringify([env, args])).not.toContain('synthetic-stored');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('ends the pipe once a server without the stdin watch answers, so its children never inherit it', async () => {
     healthCapabilities = ['coding'];
     const child = spawnAnswering({ app_secret_protocol: HANDOFF_PROTOCOL });
