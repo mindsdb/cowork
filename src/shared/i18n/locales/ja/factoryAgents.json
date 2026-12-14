@@ -212,5 +212,36 @@
   },
   "total": {
     "today": "今日 {cost}・{time}"
+  },
+  "resumeNote": {
+    "stopped": "{agent} は {time} に停止しました",
+    "coordinatorStopped": "コーディネーターは {time} に停止しました",
+    "interrupted": "{agent} は {time} に中断されました",
+    "ended": "{agent} は {time} に終了しました",
+    "writtenBy": "作成者：{writer}",
+    "outside": "Cowork の外部で編集",
+    "byYou": "自分が編集",
+    "version": "バージョン {version}",
+    "changed": "停止後に変更あり",
+    "noNote": "メモなし",
+    "edit": "編集",
+    "editLabel": "{agent} のメモを編集",
+    "close": "メモを閉じる",
+    "save": "メモを保存",
+    "cancel": "キャンセル",
+    "where": "現在の状況",
+    "next": "次のステップ",
+    "open": "未解決の項目",
+    "note": "メモ",
+    "startLine": "開始時の指示",
+    "staged": "変更は再開時に保存されます。",
+    "resumePair": "コーディネーターと一緒に再開",
+    "start": "開始",
+    "startAgent": "新しいエージェントを開始",
+    "stale": "メモまたはエージェントの状態が変わりました。続行する前に最新版を確認してください。",
+    "unavailable": "このエージェントを再開できませんでした。",
+    "wrongWriter": "このページを書いたエージェントは、これらのメモを受け取れなくなりました。",
+    "replacement": "会話記録が見つかりません。この作業項目の同じステップで新しいエージェントを開始してください。",
+    "loading": "再開用のメモを読み込み中…"
   }
 }

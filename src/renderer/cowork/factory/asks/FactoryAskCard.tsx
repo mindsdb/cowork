@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent,
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import type { FactoryAgentInfo, LaunchResult } from '../../../../shared/factory-launch';
 import { startHarnessPath, type StartCatalog } from '../start/StartPicks';
+import { startPath } from '../harness/harnessOptions';
 import type { LaunchOpening } from '../start/firstStart';
 import { ProposalStart, type ProposalRecovery, type AnswerAsk } from '../start/ProposalStart';
 import type { StartState } from '../start/HostedStartComposer';
@@ -13,7 +14,7 @@ import { MarkdownContent } from '../../components/markdown/MarkdownContent';
 import Button from '../../components/ui/Button';
 import {
   agentProposal, answerableNow, ASK_REOPEN_REASONS, askProjectionKey, hasOpeningSequence, isAgentQuestion, isAntonAsk, isEngineAsk,
-  isPageQuestion, optionValue, takesTypedAnswer, type AskAnswer, type AskOption, type FactoryAsk, type QuestionReply,
+  isPageQuestion, optionValue, takesTypedAnswer, type AskAnswer, type AskOption, type FactoryAsk, type QuestionReply, type RuleItem,
 } from './types';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { AskAnswerRefused } from './useFactoryAsks';
@@ -21,6 +22,9 @@ import { QuestionHunks } from './QuestionHunks';
 import { askHeadings, askTabOnly, oneLine, oneLineText, showsPlan } from './askHeading';
 import { AskDetails, AskRow, AskRowActions, AskRowIcon, clickKeptStart, DetailsActions, isRowStartKey, RowStartButton, StartOffNote, useKeptContent } from './AskRow';
 import { openFactoryAgentPage } from '../agent/agentPage';
+import { closedAt } from './useAnswerHistory';
+import { pickParts, type Translate } from '../inbox/inboxLabels';
+import type { AnsweredPick } from '../../../../shared/factory-contract';
 import { writesCode } from '../../../../shared/factory-worktree';
 import './ask-cards.css';
 
@@ -48,8 +52,9 @@ export interface AskCardProps extends StartCatalog {
   terminalBelow?: boolean;
   /** `row`: one row with the card's main buttons and Details, which opens
    * the whole card in a popup (AskRow). The agent page and the work item page
-   * show open asks so. */
-  layout?: 'card' | 'row';
+   * show open asks so. `history`: one line of History, with when the ask
+   * closed and how, and Details read-only, as the ask was when it closed. */
+  layout?: 'card' | 'row' | 'history';
   /** A kept Start that failed after its ask closed: the row shows it as an
    * error, and Retry opens Details, where the Start's own Retry sits. */
   keptError?: string | null;
@@ -233,6 +238,72 @@ function stateLabel(ask: FactoryAsk, tabOnly: boolean, elapsed: boolean) {
   return ask.state;
 }
 
+/* How History names each decision the sidecar records on an ask, and the
+   color its answer takes: green for a go, amber for an answer that
+   holds or redoes the work, and red for a refusal. */
+const HISTORY_DECISIONS: Readonly<Record<string, AnswerTone>> = {
+  allow_once: 'go', allow_rule: 'go', allow: 'go', deny: 'refused', start: 'go', not_now: 'held', sign_off: 'go', send_back: 'held',
+  rerun: 'held', approve_review_edits: 'go', keep: 'go', revert: 'refused', end_agent: 'refused', keep_running: 'held',
+  save: 'go', edit: 'go', drop: 'refused',
+};
+export type AnswerTone = 'go' | 'held' | 'refused' | 'neutral';
+
+/* "Claude · Sonnet 5.5 · Medium": the pick a Start started its agent with.
+   A Codex pick names its path as the harness menu does, and Claude reads
+   Claude alone, as RT2-After-Fold-v4 draws it. */
+function pickAnswer(pick: AnsweredPick, t: Translate, models: AskCardProps['models']): string {
+  const harnessName = t('harnessMenu.' + (pick.harness === 'claude_code' ? 'claude' : pick.harness === 'anton' ? 'anton'
+    : startPath(pick.harness, pick.launch_mode)));
+  const effortName = pick.effort ? t('effort.levels.' + pick.effort, { ns: 'models', defaultValue: pick.effort }) : null;
+  return pickParts({ harness: pick.harness, model: pick.model, harnessName, effortName }, models).filter(Boolean).join(' · ');
+}
+
+/* A rule card's answer: the sidecar records each rule's choice on the rule
+   (`rules[].decision`), never on the ask. Every rule dropped reads Dropped,
+   any rule edited reads Edited and saved, and the rest Saved. */
+function ruleCardDecision(rules: readonly RuleItem[] | undefined): string {
+  if (!rules?.length) return '';
+  if (rules.every(rule => rule.decision === 'drop')) return 'drop';
+  return rules.some(rule => rule.decision === 'edit') ? 'edit' : 'save';
+}
+
+/** How a closed ask ended, in History's words, and the color its answer
+ * takes. A question names the option picked, and an answer typed in your own
+ * words only as such, since the sidecar keeps its length alone. So does a
+ * question answered in the agent's own Terminal or chat, whose harness
+ * reported its option (an Anton label) or its typed length; with neither, it
+ * reads as its state. Auto's answer says so. */
+export function historyAnswer(ask: FactoryAsk, t: Translate, models?: AskCardProps['models']): { text: string; tone: AnswerTone } {
+  const decision = ask.kind === 'rule_proposal' ? ruleCardDecision(ask.rules) : ask.decision ?? '';
+  const answeredQuestion = ask.kind === 'question'
+    && (ask.state === 'answered' || (ask.state === 'answered_in_tab' && Boolean(decision || ask.answer_chars)));
+  let answer: { text: string; tone: AnswerTone };
+  if (answeredQuestion) {
+    answer = { text: decision || t(ask.answer_text || ask.answer_chars ? 'history.answers.own' : 'asks.states.answered'), tone: 'neutral' };
+  } else if (ask.state !== 'answered') answer = { text: t('asks.states.' + stateLabel(ask, false, false)), tone: 'neutral' };
+  else if (decision === 'start' && ask.go_pick) answer = { text: pickAnswer(ask.go_pick, t, models), tone: 'neutral' };
+  else if (Object.hasOwn(HISTORY_DECISIONS, decision)) answer = { text: t('history.answers.' + decision), tone: HISTORY_DECISIONS[decision] };
+  else answer = { text: t('asks.states.answered'), tone: 'neutral' };
+  return ask.answered_in === 'auto' ? { ...answer, text: t('history.byAuto', { answer: answer.text }) } : answer;
+}
+
+/* History's kind column: the card's kind, except Your sign-off reads
+   Sign-off, and a Start box's or a coordinator's proposal reads Picks, as
+   the boards draw them. */
+function historyKind(ask: FactoryAsk, t: Translate): string {
+  if (ask.kind === 'sign_off') return t('history.kinds.sign_off');
+  if (ask.kind === 'next_agent' && !ask.handoff) return t('history.kinds.picks');
+  return t('asks.kinds.' + ask.kind);
+}
+
+/* "1:14 AM" today, and "Dec 12, 1:14 AM" on another day. */
+function historyTime(at: string): string {
+  const date = new Date(at);
+  const today = new Date().toDateString() === date.toDateString();
+  return date.toLocaleString(currentLocale(), today ? { hour: 'numeric', minute: '2-digit' }
+    : { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
 /* The go record of a next-agent ask whose Start started its agent: the go
    check claimed a session for it, which a reopened ask clears. A go that a
    setup refusal holds keeps the card's Retry, and a go that never launched
@@ -291,6 +362,7 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
   const { close } = useWorkItemActions();
   const { t } = useTranslation('factory');
   const row = layout === 'row';
+  const history = layout === 'history';
   const [folded, setFolded] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [detailsTab, setDetailsTab] = useState<DetailsTab>('text');
@@ -434,7 +506,7 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
   }
 
   const proposal = agentProposal(ask);
-  const proposalShown = proposal !== null && !tabOnly && !ask.secret;
+  const proposalShown = proposal !== null && !tabOnly && !ask.secret && !history;
   /* Why the reopened ask's last Start didn't start its agent. The proposal's
      card shows it, and hides a settings refusal once its cause is fixed. */
   const launchNote = open && ask.kind === 'next_agent' && ask.launch_failure_reason && ASK_REOPEN_REASONS.includes(ask.launch_failure_reason)
@@ -621,7 +693,7 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
   /* An expired MCP question, an engine ask its engine's own record expired,
      and an Anton ask Anton stopped waiting on, close to one line with the
      agent to open. Anton's line says when its wait ran out and what Anton did. */
-  if (expiredQuestion || expiredAt) {
+  if (!history && (expiredQuestion || expiredAt)) {
     const command = expiredAt && ask.kind === 'permission' ? ask.grant?.command : null;
     const [before, after = ''] = command ? t('asks.engineAskedToRun', { command: COMMAND_SLOT }).split(COMMAND_SLOT) : [];
     const [commandLine, moreLines] = command ? commandFirstLine(command) : ['', false];
@@ -642,7 +714,7 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
     </article>;
   }
   /* An answered page question folds into one line. */
-  if (pageQuestion && ask.state === 'answered') {
+  if (!history && pageQuestion && ask.state === 'answered') {
     return <article {...cardIdentity} ref={cardElement} tabIndex={-1} aria-label={[label, workItem].filter(Boolean).join(' · ')}
       className="factory-ask factory-ask--answered-line">
       <p className="min-w-0"><span className="factory-ask__answered">{t('asks.states.answered')}</span>{' · '}
@@ -651,7 +723,7 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
   }
   /* An answered next-agent ask whose go started its agent folds into one
      line that names the agent and the harness it started on. */
-  const started = startedGo(recovery);
+  const started = history ? null : startedGo(recovery);
   if (started) {
     const startedAgent = t('writers.' + started.flow_agent, { ns: 'factoryLibrary' });
     return <article {...cardIdentity} ref={cardElement} tabIndex={-1} aria-label={[label, workItem].filter(Boolean).join(' · ')}
@@ -789,6 +861,56 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
             {open && ask.disconnected && <p>{t('asks.reconnecting')}</p>}
             {open && !ask.sent_at && failure && <p role="alert">{t(failureMessages[failure])}</p>}
 </>;
+
+  if (history) {
+    const answer = historyAnswer(ask, t, models);
+    const sentBackNote = ask.handoff?.note?.trim();
+    const at = closedAt(ask);
+    const shownText = handoff && !planShown ? summary : null;
+    const startLine = ask.proposal?.start_line.trim() ? ask.proposal.start_line : null;
+    const chip = <span className={'factory-answer__chip factory-answer__chip--' + answer.tone}>{answer.text}</span>;
+    const note = sentBackNote ? <p className="factory-answer__note">{t('history.note', { note: sentBackNote })}</p> : null;
+    /* Details opens only on an ask with more than its one line to read: a
+       hand-off, a plan, or several questions. A
+       permission or a Start's picks says all of it in the row. */
+    const hasDetails = Boolean(ask.handoff || ask.plan || ask.questions.length > 1);
+    return <>
+      <div {...cardIdentity} ref={rowElement} className="factory-answer" role="listitem">
+        <time className="factory-answer__time" dateTime={at}>{historyTime(at)}</time>
+        <span className="factory-answer__kind">{agent && <><span className="factory-answer__agent">{agent}</span><span className="factory-answer__sep">{' · '}</span></>}<span>{historyKind(ask, t)}</span></span>
+        <div className="factory-answer__asked">
+          <p className="factory-answer__question" title={oneLineText(asked ?? summary) || undefined}>
+            {ask.kind === 'permission' && headings.grant ? headings.grant : antonHeading ?? oneLine(headings.next ?? asked ?? summary)}
+          </p>
+          {note}
+        </div>
+        {chip}
+        {hasDetails
+          ? <Button size="sm" variant="subtle" className="factory-answer__details" onClick={() => setDetailsOpen(true)}>{t('asks.rows.details')}</Button>
+          : <span aria-hidden="true" />}
+      </div>
+      {/* Details holds nothing to keep, such as a draft, so it renders only while open. */}
+      {detailsOpen && <AskDetails open onClose={() => setDetailsOpen(false)} title={headings.next ?? label} subtitle={line} content={detailsContent}>
+        <article ref={cardElement} className="factory-ask factory-ask--details factory-ask--history" tabIndex={-1}>
+          <div className="factory-ask-details__panel">
+            {shownText ? <div className="factory-ask-details__text">
+              <MarkdownContent text={shownText} softBreaks neutralizeLoopback enableForms={false} enableCharts={false} />
+            </div> : headings.question && <h3 className="code-decision-tray__question">{headings.question}</h3>}
+            <div className="factory-ask__rest">{restContent}</div>
+            {startLine && <div className="code-decision-tray__detail">
+              <p className="text-xs text-ink-3">{t('asks.startLine')}</p>
+              <pre>{startLine}</pre>
+            </div>}
+          </div>
+          <footer className="factory-answer__footer">
+            <time dateTime={at}>{historyTime(at)}</time>
+            <div>{note}</div>
+            {chip}
+          </footer>
+        </article>
+      </AskDetails>}
+    </>;
+  }
 
   if (row) {
     /* The text the popup's first tab shows: the hand-off, the plan, or a
