@@ -60,6 +60,7 @@ import {
   validPorts, validPreview, writesCode, type WorktreeAuthority, type WorktreeCall, type WorktreeOpening, type WorktreePreview,
 } from '../../shared/factory-worktree';
 import type { EndAgentResult, RelaunchNoReason, WriteUnansweredReason, WriteUnavailableReason } from '../../shared/factory-launch';
+import { SESSION_RESUME_MISSING_TRANSCRIPT_PATH } from '../../shared/factory-resume';
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
 
 /*
@@ -175,7 +176,7 @@ export interface LaunchClient {
   engineOpening(workItemId: string, askId: string, openedSeq: number): Promise<EngineOpening | null>;
   goCheck(request: GoCheckRequest): Promise<GoCheckResult>;
   registerTokens(sessionId: string, launchSeq: number, hashes: TokenHashes): Promise<CallResult>;
-  repairMcpShim(): Promise<CallResult>;
+  repairMcpShim(helper: 'cowork-mcp' | 'cowork-mail'): Promise<CallResult>;
   /* Whether the user's last managed settings lock the sideload flags, and
      whether `projectId` has no repository. null when no proven sidecar
      answered with a readable body. */
@@ -190,7 +191,7 @@ export interface LaunchClient {
      comparing them with the asks the end withdraws. */
   endSession(sessionId: string, askIds: readonly string[] | null): Promise<EndSessionResult>;
   /* The signed-in owner's hosted agents a start brings back. */
-  restorableTabs(): Promise<RestorableTabsResult>;
+  restorableTabs(includeStopped?: boolean): Promise<RestorableTabsResult>;
   /* Appends a new launch of the session. `launchSeq` names its newest
      launch, which the sidecar requires. */
   relaunch(sessionId: string, body: RelaunchRequest, launchSeq: number): Promise<RelaunchResult>;
@@ -291,7 +292,7 @@ export function refusedSkill(headers: Headers): RefusedSkill | null {
    path.win32. */
 const WINDOWS_DEVICE_SERVERS: ReadonlySet<string> = new Set(['?', '.', '?.']);
 
-/* Whether the sidecar's HostedTabSpawned takes `home` as its codex_home
+/* Whether the sidecar's HostedTabSpawned takes a Codex home or Claude config directory
    (_absolute_path in cowork-server's cowork/factory/contract.py), which
    answers 422 to a spawn record that names any other: at most
    CODEX_HOME_MAX_CHARS, no NUL, and absolute as Python's pathlib reads a
@@ -302,7 +303,7 @@ const WINDOWS_DEVICE_SERVERS: ReadonlySet<string> = new Set(['?', '.', '?.']);
    also takes a rooted path with no drive (\codex), which resolves against
    each process's current drive. A device-namespace root goes unsent too,
    since Python 3.12 refuses some that path.win32 parses as a share. */
-export function sidecarTakesCodexHome(home: string, platform: NodeJS.Platform = process.platform): boolean {
+export function sidecarTakesConfigDir(home: string, platform: NodeJS.Platform = process.platform): boolean {
   if (home.length > CODEX_HOME_MAX_CHARS || home.includes('\0')) return false;
   if (platform !== 'win32') return posix.isAbsolute(home);
   const { root } = win32.parse(home);
@@ -376,6 +377,12 @@ function parseRestorableTab(row: unknown): RestorableTab | null {
   if (typeof row.name !== 'string' || row.name === '' || !isOneOf(FLOW_AGENTS, row.flow_agent)) return null;
   if (!stringOrNull(row.work_item_id) || !stringOrNull(row.work_item_title) || !stringOrNull(row.project_label)) return null;
   if (!isOneOf(SESSION_STATES, row.state) || typeof row.tab_open !== 'boolean') return null;
+  if (row.project_id !== undefined && typeof row.project_id !== 'string') return null;
+  if (row.launch_mode !== undefined && row.launch_mode !== null && !isOneOf(['own_login', 'mindshub'] as const, row.launch_mode)) return null;
+  if (row.conversation_empty !== undefined && typeof row.conversation_empty !== 'boolean') return null;
+  if (row.claude_config_dir != null && (typeof row.claude_config_dir !== 'string' || !sidecarTakesConfigDir(row.claude_config_dir))) return null;
+  if (row.inspect_only !== undefined && typeof row.inspect_only !== 'boolean') return null;
+  if (row.interrupted_step !== undefined && typeof row.interrupted_step !== 'boolean') return null;
   if (row.pid !== null && !isPositiveInteger(row.pid)) return null;
   if (!isOneOf(HOSTED_HARNESSES, row.harness) || !conversationIdOrNull(row.harness, row.harness_session_id)) return null;
   return {
@@ -387,6 +394,12 @@ function parseRestorableTab(row: unknown): RestorableTab | null {
     work_item_title: row.work_item_title,
     project_label: row.project_label,
     state: row.state,
+    ...(row.project_id !== undefined && { project_id: row.project_id }),
+    ...(row.launch_mode !== undefined && { launch_mode: row.launch_mode }),
+    ...(row.conversation_empty !== undefined && { conversation_empty: row.conversation_empty }),
+    ...(row.claude_config_dir !== undefined && { claude_config_dir: row.claude_config_dir }),
+    ...(row.inspect_only !== undefined && { inspect_only: row.inspect_only }),
+    ...(row.interrupted_step !== undefined && { interrupted_step: row.interrupted_step }),
     tab_open: row.tab_open,
     pid: row.pid,
     harness: row.harness,
@@ -460,6 +473,7 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
   if (b.harness === 'claude_code') {
     const launchMode = b.launch_mode ?? 'own_login';
     if (launchMode !== 'mindshub' && launchMode !== 'own_login') return null;
+    if (b.claude_config_dir !== undefined && (typeof b.claude_config_dir !== 'string' || !sidecarTakesConfigDir(b.claude_config_dir))) return null;
     if (launchMode === 'mindshub' && typeof b.project_id !== 'string') return null;
     const effort = { harness: b.harness, effort: b.effort } as const;
     const resumeEffort = { harness: b.harness, effort: b.resume_effort } as const;
@@ -469,6 +483,7 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
     if (startLine !== null || trustStep || askFirst || planApproved || pickHint !== null) return null;
     return {
       ...fields, harness: 'claude_code', ...(b.launch_mode != null && { launch_mode: launchMode }),
+      ...(typeof b.claude_config_dir === 'string' && { claude_config_dir: b.claude_config_dir }),
       ...(typeof b.project_id === 'string' && { project_id: b.project_id }), harness_session_id: b.harness_session_id, effort: effort.effort, ultracode: b.ultracode,
       resume_effort: resumeEffort.effort, resume_model: b.resume_model, permission_pick: b.permission_pick,
       permission_mode: b.permission_mode, start_line: null, trust_step: false, ask_first: false, plan_approved: false, pick_hint: null,
@@ -652,6 +667,19 @@ export async function callSidecar(
   }
 }
 
+/* The restore pass confirmed the recorded, nonempty conversation has no file.
+   The proof names its exact launch so a concurrent relaunch remains untouched. */
+export async function reportMissingTranscript(
+  deps: Pick<LaunchClientDeps, 'fetch' | 'sidecar'>, row: RestorableTab,
+): Promise<boolean> {
+  const result = await callSidecar(deps, {
+    method: 'POST', path: sessionPath(SESSION_RESUME_MISSING_TRANSCRIPT_PATH, row.session_id),
+    body: { launch_seq: row.launch_seq, harness_session_id: row.harness_session_id },
+    headers: { [FACTORY_SIGNED_IN_HEADER]: '1' }, timeoutMs: CALL_TIMEOUT_MS,
+  });
+  return result.kind === 'response' && result.response.ok;
+}
+
 export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
   const goCheckTimeoutMs = deps.goCheckTimeoutMs ?? GO_CHECK_TIMEOUT_MS;
   const callTimeoutMs = deps.callTimeoutMs ?? CALL_TIMEOUT_MS;
@@ -750,7 +778,7 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
       call('PUT', `/api/v1/factory/sessions/${encodeURIComponent(sessionId)}/tokens`, hashes, launchHeaders(launchSeq)),
     revokeTokens: (sessionId, launchSeq) =>
       call('DELETE', `/api/v1/factory/sessions/${encodeURIComponent(sessionId)}/tokens`, undefined, launchHeaders(launchSeq)),
-    repairMcpShim: () => call('POST', REPAIR_MCP_SHIM_PATH, undefined),
+    repairMcpShim: (helper) => call('POST', REPAIR_MCP_SHIM_PATH + '?helper=' + helper, undefined),
     async sideload(projectId) {
       const query = projectId === null ? '' : '?' + new URLSearchParams({ project_id: projectId });
       const response = await send('GET', SIDELOAD_PATH + query, undefined, { [FACTORY_SIGNED_IN_HEADER]: '1' });
@@ -779,8 +807,9 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
       if (status === 409 && detail === 'close_check_changed') return { ok: false, reason: 'close_check_changed', status };
       return { ok: false, reason: 'failed', status };
     },
-    async restorableTabs() {
-      const response = await send('GET', HOSTED_TABS_RESTORABLE_PATH, undefined);
+    async restorableTabs(includeStopped = false) {
+      const path = HOSTED_TABS_RESTORABLE_PATH + (includeStopped ? '?include_stopped=true' : '');
+      const response = await send('GET', path, undefined);
       if (!response) return { ok: false, status: null };
       if (!response.ok) return { ok: false, status: response.status };
       const tabs = parseRestorableTabs(await readJson(response));

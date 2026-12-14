@@ -517,7 +517,11 @@
       "unreadable": "no se pudo leer",
       "updateToRecord": "actualiza para registrar esta pestaña por completo",
       "current": "actual",
-      "apiMismatch": "API {actual}, se esperaba {expected}",
+      "apiDiffers": "API distinta",
+      "sidecarLacks": "al servicio le falta {markers}",
+      "desktopLacks": "a esta app le falta {markers}",
+      "bothLack": "al servicio le falta {sidecarMarkers}; a esta app le falta {desktopMarkers}",
+      "predatesMarkers": "API {version}, anterior a los marcadores de API",
       "branchCommit": "{branch} · {commit}"
     },
     "telemetry": {
@@ -768,6 +772,7 @@
   },
   "workspace": {
     "splitRight": "Dividir a la derecha",
+    "inboxOptions": "Opciones de Bandeja de entrada",
     "closeSplit": "Cerrar la vista dividida",
     "resizePanes": "Cambiar el tamaño de los paneles",
     "resizeTerminal": "Cambiar el tamaño de la terminal",
@@ -931,7 +936,11 @@
       "unknown": "El agente de {item} que escribió esta página.",
       "unknownNoItem": "El agente que escribió esta página.",
       "none": "sin autor: escribiste tú esta página",
-      "laterHarness": "Los envíos de la bandeja a este entorno llegarán en una versión posterior"
+      "laterHarness": "Los envíos de la bandeja a este entorno llegarán en una versión posterior",
+      "resume": "El agente de {item} que escribió esta página está detenido. Al pulsar Enviar, se reanuda el agente y se le entregan tus notas.",
+      "resumeNoItem": "El agente que escribió esta página está detenido. Al pulsar Enviar, se reanuda el agente y se le entregan tus notas.",
+      "resumeWithCoordinator": "El agente de {item} que escribió esta página está detenido. Al pulsar Enviar, se reanuda primero el coordinador y luego el autor de la página, que recibe tus notas.",
+      "resumeWithCoordinatorNoItem": "El agente que escribió esta página está detenido. Al pulsar Enviar, se reanuda primero el coordinador y luego el autor de la página, que recibe tus notas."
     },
     "reasons": {
       "needs_you": "No enviado: {agent} te necesita. Responde a su solicitud y luego reenvía tus notas.",
@@ -1433,5 +1442,42 @@
     "nothingRan": "No se inició ningún agente. No se introdujo ninguna clave en el terminal.",
     "updateDesktop": "Actualiza la aplicación de escritorio de Cowork para iniciar Claude en MindsHub.",
     "ownSignIn": "Usar tu propio inicio de sesión"
+  },
+  "history": {
+    "tab": "Historial",
+    "title": "Tus respuestas a {agent}",
+    "titleWorkItem": "Tus respuestas en este elemento de trabajo",
+    "order": "· lo más reciente primero",
+    "empty": "Aún no hay respuestas. Cada pregunta que respondas pasa aquí.",
+    "loading": "Cargando tus respuestas…",
+    "failed": "No se pudieron cargar tus respuestas.",
+    "retry": "Reintentar",
+    "showMore": "Mostrar más",
+    "note": "Tu nota: «{note}»",
+    "byAuto": "{answer} · por Auto",
+    "kinds": {
+      "sign_off": "Aprobación",
+      "picks": "Selección"
+    },
+    "answers": {
+      "allow": "Permitido",
+      "own": "Tu propia respuesta",
+      "allow_once": "Permitido una vez",
+      "allow_rule": "Siempre permitido",
+      "deny": "Denegado",
+      "start": "Iniciado",
+      "not_now": "Ahora no",
+      "sign_off": "Aprobado",
+      "send_back": "Devuelto",
+      "rerun": "Ejecutado de nuevo",
+      "approve_review_edits": "Cambios aprobados",
+      "keep": "Conservado",
+      "revert": "Revertido",
+      "end_agent": "Agente finalizado",
+      "keep_running": "Sigue en marcha",
+      "save": "Guardado",
+      "edit": "Editado y guardado",
+      "drop": "Descartado"
+    }
   }
 }

@@ -185,7 +185,9 @@
     "extraFolder": "N’a pas pu revenir : {folder} manque ou ne peut pas être utilisé. Remettez-le ou retirez-le de la liste, puis choisissez Réessayer.",
     "retry": "Réessayer",
     "projectSettings": "Paramètres du projet",
-    "notBack": "{count, plural, one {Un agent n’a pas pu revenir} other {# agents n’ont pas pu revenir}}"
+    "notBack": "{count, plural, one {Un agent n’a pas pu revenir} other {# agents n’ont pas pu revenir}}",
+    "interrupted": "L’agent était au milieu d’une étape. Continuer ?",
+    "continue": "Continuer"
   },
   "page": {
     "details": "Détails",

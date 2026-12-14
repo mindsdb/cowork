@@ -634,12 +634,16 @@ export interface HostedTabSpawned {
   readonly extra_dirs: readonly string[];
   readonly resume_effort: string | null;
   readonly permission_pick: PermissionModeFlag | null;
+  /* Claude's bypass availability at spawn, absent on older desktop receipts. */
+  readonly bypass_available?: boolean | null;
+  /* The Claude profile this PTY actually uses. The sidecar verifies native notifications in its transcript. */
+  readonly claude_config_dir?: string | null;
   readonly cowork_tools: CoworkTools;
   /* A Codex tab's Codex home: $CODEX_HOME when the tab's login shell sets it
      to an absolute path, else ~/.codex (codexLocations() in
      permission-reading.ts). The sidecar reads a usage limit's reset time in
      the rollout under it. Absent on a Claude Code tab, and on a Codex tab
-     whose home the sidecar would refuse (sidecarTakesCodexHome() in
+     whose home the sidecar would refuse (sidecarTakesConfigDir() in
      src/main/factory/launch-client.ts). */
   readonly codex_home?: string;
   /* True when the process runs Codex's trust step: a go's, or one desktop
@@ -680,6 +684,31 @@ export const ASK_USER_EXTENDED_EVENT = 'response.ask_user_extended';
    moves an Anton ask's deadline by MORE_TIME_SECONDS, which the waits lines
    state as "More time adds 5 minutes" (factory.json's asks.anton). */
 export const MORE_TIME_SECONDS = 300;
+
+/* Mirrored in cowork-server's cowork/factory/contract.py. A work item's or
+   an agent's closed asks, newest close first, read with `work_item_id` or
+   `session_id`, and paged with `before`, the last page's `next_before`. */
+export const FACTORY_ANSWERS_PATH = '/api/v1/factory/answers';
+
+/* The query of FACTORY_ANSWERS_PATH, as cowork-server's AnswerHistoryQuery
+   (cowork/factory/schemas.py) reads it: exactly one of `work_item_id` and
+   `session_id`, and `before`, a page's opaque `next_before` sent back
+   unchanged. History sends no `limit`, so the sidecar's page size applies. */
+export interface AnswerHistoryQuery {
+  readonly work_item_id?: string;
+  readonly session_id?: string;
+  readonly before?: string;
+  readonly limit?: number;
+}
+
+/* The part of cowork-server's GoPick (cowork/factory/go_records.py) that
+   History names a Start's answer by, as "Claude · Sonnet 5.5 · Medium". */
+export interface AnsweredPick {
+  readonly harness: StartHarness | 'anton';
+  readonly launch_mode?: 'own_login' | 'mindshub' | null;
+  readonly model: string | null;
+  readonly effort: string | null;
+}
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. */
 export const ASK_MORE_TIME_PATH = '/api/v1/factory/asks/{ask_id}/more-time';
@@ -765,8 +794,17 @@ export interface RestorableTab {
   readonly work_item_title: string | null;
   /* The coordinator's Cowork project label; null for every other agent. */
   readonly project_label: string | null;
-  /* The agent's state before Cowork closed. */
+  /* The agent's state before Cowork closed. An older sidecar omits the
+     interrupted-step check, so its restore card offers no automatic input. */
   readonly state: SessionState;
+  readonly interrupted_step?: boolean;
+  /* A retained Stopped conversation is checked on startup but never relaunched. */
+  readonly inspect_only?: boolean;
+  readonly claude_config_dir?: string | null;
+  /* Older sidecars omit the metadata used to check for a missing transcript. */
+  readonly project_id?: string;
+  readonly launch_mode?: 'own_login' | 'mindshub' | null;
+  readonly conversation_empty?: boolean;
   readonly tab_open: boolean;
   /* The last pid the row recorded; null once an exit receipt cleared it. */
   readonly pid: number | null;
@@ -836,6 +874,7 @@ interface RelaunchAnswerFields {
    --resume` on its recorded session. It names a Codex tab's fields too,
    always empty, as the sidecar sends them. */
 export interface ClaudeRelaunchAnswer extends RelaunchAnswerFields {
+  readonly claude_config_dir?: string;
   readonly harness: 'claude_code';
   /** Older Claude sessions use their personal login. */
   readonly launch_mode?: 'own_login' | 'mindshub';
@@ -1774,7 +1813,7 @@ export const SEND_RECORD_TEXT_MAX_CHARS = TRAY_TYPED_MAX_CHARS;
 /* The box a text send came from: Chat's own box (`chat_view`) or the
    coordinator's panel (`dock`). Its words go back there when the send
    leaves the queue unsent. */
-export const SEND_BOXES = ['chat_view', 'dock'] as const;
+export const SEND_BOXES = ['chat_view', 'dock', 'mail_delivery'] as const;
 export type SendBox = (typeof SEND_BOXES)[number];
 /* Where a send record stands. `queued` waits in desktop main's send queue
    and keeps its text. `written` is typed, and keeps only its text's SHA-256
@@ -1815,6 +1854,7 @@ export type SendRecordRefusal = (typeof SEND_RECORD_REFUSALS)[number];
    that is no longer `queued` answers the record as it stands when it repeats
    the record's final state. */
 export interface SendRecordWrite {
+  readonly mail_batch_id?: string | null;
   readonly state: SendRecordState;
   /* The hosted tab's Cowork session id. */
   readonly session_id: string;

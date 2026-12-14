@@ -185,7 +185,9 @@
     "extraFolder": "Non è potuto tornare: {folder} manca o non è utilizzabile. Rimettila al suo posto o toglila dall’elenco, poi scegli Riprova.",
     "retry": "Riprova",
     "projectSettings": "Impostazioni del progetto",
-    "notBack": "{count, plural, one {Un agente non è potuto tornare} other {# agenti non sono potuti tornare}}"
+    "notBack": "{count, plural, one {Un agente non è potuto tornare} other {# agenti non sono potuti tornare}}",
+    "interrupted": "L’agente era a metà di un passaggio. Vuoi continuare?",
+    "continue": "Continua"
   },
   "page": {
     "details": "Dettagli",
