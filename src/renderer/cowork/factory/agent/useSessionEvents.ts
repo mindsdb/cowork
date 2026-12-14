@@ -17,15 +17,18 @@
  * reads again on the first frame of its own session's, as when the sidecar
  * learns of a session after its Chat opened.
  *
- * It reads only while `active`, and follows, with the stream and its reads
- * again after a failure, only while the app shows too (useAppVisible). A
- * Chat that opens while the app reads hidden still reads its history once,
- * so its first page never waits on the app's visibility. It keeps the
- * history it holds while hidden, and reads from its seq when shown again.
+ * It reads, and follows with the stream and its reads again after a
+ * failure, only while `active`, whatever the app's visibility
+ * (useAppVisible). On macOS, Electron reads a window that other windows
+ * cover as hidden, and a Chat that waited for it would keep showing what its
+ * first read held, such as an empty history for an agent that has just
+ * started, while the agent works. The Chat joins the window's shared stream
+ * when it can, and the Inbox (asks/useFactoryAsks.ts) holds that stream open
+ * whatever the app's visibility. It keeps the history it holds while its
+ * section hides, and reads from its seq when the section shows again.
  */
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { SessionEvent } from '../../../../shared/factory-contract';
-import { useAppVisible } from '../../code/useAppVisible';
 import { readFactoryRoute } from '../factoryRead';
 import { openFactoryStream, type FactoryStream } from '../factoryStream';
 import { deletesSession, onRecordsDelete } from '../records/recordsDeletes';
@@ -73,10 +76,8 @@ class SessionEventsFeed {
      frame's seq the stream carried. */
   private cursor = 0;
   private epoch: number | null = null;
-  /* The Chat shows, so the feed reads. */
+  /* The Chat shows, so the feed reads and follows: the stream, and its reads again after a failure. */
   private reading = false;
-  /* The app shows too, so the feed follows: the stream, and its reads again after a failure. */
-  private following = false;
   /* The reads and streams that failed since a stream last opened. */
   private failures = 0;
   /* The row's records_deleted as last known; null before the row loads. */
@@ -106,18 +107,15 @@ class SessionEventsFeed {
     void this.sync();
   };
 
-  /* Starts reading, and following when `follow`. Without following it reads
-     only a history it hasn't loaded, once. The hook's effect calls start()
-     and stop() in turn. */
-  start(follow: boolean): void {
+  /* Reads from the seq it holds, then follows. The hook's effect calls
+     start() and stop() in turn. */
+  start(): void {
     this.reading = true;
-    this.following = follow;
-    if (follow || !this.state.loaded) void this.sync();
+    void this.sync();
   }
 
   stop(): void {
     this.reading = false;
-    this.following = false;
     this.halt();
   }
 
@@ -187,7 +185,7 @@ class SessionEventsFeed {
       if (epoch === null) return;
       this.reads = null;
       this.publish({ events: this.events(), loaded: true, error: false, unavailable: false, syncedAt: Date.now() });
-      if (this.following) this.openStream(epoch);
+      this.openStream(epoch);
     } catch {
       if (this.reads !== reads) return;
       this.reads = null;
@@ -256,13 +254,13 @@ class SessionEventsFeed {
     });
   }
 
-  /* After a 404, while following, waits on the stream from the window's last
+  /* After a 404, while reading, waits on the stream from the window's last
      read of the store for a frame of this session's, of any kind, and then
      reads again. With no read of the store yet, it waits for the first
      (notePosition). A frame it can't read names no session, so it waits on. */
   private listen(): void {
     const position = this.position;
-    if (!this.following || position === null) return;
+    if (!this.reading || position === null) return;
     const stream = this.attach(position.epoch, position.seq);
     stream.addEventListener('factory-event', message => {
       const frame = readSessionFrame(message.data, this.sessionId);
@@ -274,13 +272,12 @@ class SessionEventsFeed {
   }
 
   /* Only a read or the stream fails, and halt() ends both, so this runs
-     only while reading. It reads again only while following. */
+     only while reading. */
   private fail(): void {
     this.closeStream();
     /* A history the stream kept current was current until now. */
     const syncedAt = this.state.loaded && !this.state.error ? Date.now() : this.state.syncedAt;
     this.publish({ ...this.state, error: true, syncedAt });
-    if (!this.following) return;
     const wait = Math.min(SESSION_EVENTS_RETRY_MS * 2 ** this.failures, SESSION_EVENTS_RETRY_MAX_MS);
     this.failures += 1;
     this.retryTimer = setTimeout(() => {
@@ -299,16 +296,15 @@ export interface SessionEventsOptions {
   store: StorePosition | null;
 }
 
-/** `sessionId`'s chat history, read while `active`, and followed while the app shows too. */
+/** `sessionId`'s chat history, read and followed while `active`. */
 export function useSessionEvents(sessionId: string, { active, recordsDeleted, store }: SessionEventsOptions): SessionEvents {
   const [feed, setFeed] = useState(() => new SessionEventsFeed(sessionId));
   if (feed.sessionId !== sessionId) setFeed(new SessionEventsFeed(sessionId));
-  const visible = useAppVisible();
   useEffect(() => {
     if (!active) return;
-    feed.start(visible);
+    feed.start();
     return () => feed.stop();
-  }, [feed, active, visible]);
+  }, [feed, active]);
   useEffect(() => { feed.noteRecordsDeleted(recordsDeleted); }, [feed, recordsDeleted]);
   const storeEpoch = store?.epoch ?? null;
   const storeSeq = store?.as_of_seq ?? null;

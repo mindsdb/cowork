@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../api', () => ({ authFetch: vi.fn(), BASE: 'http://localhost/api/v1' }));
 
-/* The app's visibility, which a test turns off and on. */
+/* The app's visibility, which a test turns off and on: the Chat reads and follows either way. */
 const visibility = vi.hoisted(() => ({ visible: true, listeners: new Set<() => void>() }));
 vi.mock('../../code/useAppVisible', async () => {
   const { useSyncExternalStore } = await import('react');
@@ -15,6 +15,7 @@ vi.mock('../../code/useAppVisible', async () => {
 });
 
 import { authFetch } from '../../api';
+import { openFactoryStream } from '../factoryStream';
 import { announceRecordsDelete } from '../records/recordsDeletes';
 import { SESSION_EVENTS_RETRY_MAX_MS, useSessionEvents, type StorePosition } from './useSessionEvents';
 
@@ -39,6 +40,13 @@ function prompt(seq: number, text: string, extra: Record<string, unknown> = {}) 
   return {
     seq, at: '2026-12-12T15:00:00Z', session_id: SESSION, harness: 'claude_code', source: 'hook', prompt_id: null, kind: 'turn.started',
     data: { turn_index: seq, opened_by: 'user', prompt: text, spans: [] }, ...extra,
+  };
+}
+
+function step(seq: number) {
+  return {
+    seq, at: '2026-12-12T15:00:01Z', session_id: SESSION, harness: 'claude_code', source: 'hook', prompt_id: null, kind: 'tool.used',
+    data: { tool_name: 'Read', success: true, input: { file_path: 'calc.py' }, output: 'def add(a, b): ...' },
   };
 }
 
@@ -307,7 +315,7 @@ describe("a hosted agent's chat history", () => {
     expect(Source.last.url).toBe(`${STREAM}?after=3%3A54`);
   });
 
-  it("listens after a 404 once the window's first read of the store arrives, and not while the app is hidden", async () => {
+  it("listens after a 404 once the window's first read of the store arrives, and not while its Chat hides", async () => {
     reply(404);
     const { rerender } = mount();
     await settle();
@@ -318,12 +326,57 @@ describe("a hosted agent's chat history", () => {
     rerender({ sessionId: SESSION, active: true, recordsDeleted: false, store: { epoch: 2, as_of_seq: 12 } });
     expect(Source.instances).toHaveLength(1);
 
-    act(() => setVisible(false));
+    rerender({ sessionId: SESSION, active: false, recordsDeleted: false, store: { epoch: 2, as_of_seq: 12 } });
     expect(Source.last.closed).toBe(true);
     reply(404);
-    act(() => setVisible(true));
+    rerender({ sessionId: SESSION, active: true, recordsDeleted: false, store: { epoch: 2, as_of_seq: 12 } });
     await settle();
     expect(Source.last.url).toBe(`${STREAM}?after=2%3A12`);
+  });
+
+  /* On macOS, Electron reads a window that other windows cover as hidden. */
+  it("follows its session's stream while the app reads hidden, so a Chat opened before the session's first event shows each event as it comes", async () => {
+    visibility.visible = false;
+    reply({ items: [], as_of_seq: 504, epoch: 2 });
+    const { result } = mount({ store: { epoch: 2, as_of_seq: 503 } });
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    expect(result.current.events).toEqual([]);
+    expect(Source.instances.map(source => source.url)).toEqual([`${STREAM}?after=2%3A504`]);
+
+    act(() => {
+      Source.last.frame({ ...prompt(505, 'Started'), kind: 'session.started', data: {} });
+      Source.last.frame(prompt(506, 'Start work on the item'));
+    });
+    expect(result.current.events.map(event => event.seq)).toEqual([506]);
+    act(() => { Source.last.frame(step(507)); });
+    expect(result.current.events.map(event => event.seq)).toEqual([506, 507]);
+
+    /* The app showing again reads nothing and changes nothing. */
+    act(() => setVisible(true));
+    await settle();
+    expect(requested()).toEqual([`${EVENTS}?after=0`]);
+    expect(Source.instances).toHaveLength(1);
+    expect(result.current.events.map(event => event.seq)).toEqual([506, 507]);
+  });
+
+  it("shows each event once while the app reads hidden, when its Chat opens between the session's first event and the stream's frame of it", async () => {
+    visibility.visible = false;
+    /* The window's shared stream, as the Inbox holds it, from before the launch. */
+    const inbox = openFactoryStream(2, 504);
+    const shared = Source.last;
+    reply({ items: [prompt(506, 'Start work on the item')], as_of_seq: 506, epoch: 2 });
+    const { result } = mount({ store: { epoch: 2, as_of_seq: 504 } });
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    expect(result.current.events.map(event => event.seq)).toEqual([506]);
+    expect(Source.instances).toEqual([shared]);
+
+    act(() => {
+      shared.frame({ ...prompt(505, 'Started'), kind: 'session.started', data: {} });
+      shared.frame(prompt(506, 'Start work on the item'));
+      shared.frame(step(507));
+    });
+    expect(result.current.events.map(event => event.seq)).toEqual([506, 507]);
+    inbox.close();
   });
 
   it("fails on a frame of its own it can't read, and reads again from before it", async () => {
@@ -354,7 +407,7 @@ describe("a hosted agent's chat history", () => {
     expect(requested()).toHaveLength(1);
   });
 
-  it('reads and follows only while its Chat shows and the app is visible, and reads on from the seq it holds', async () => {
+  it('reads and follows only while its Chat shows, and reads on from the seq it holds', async () => {
     const { result, rerender } = mount({ active: false });
     await settle();
     expect(requested()).toEqual([]);
@@ -363,55 +416,27 @@ describe("a hosted agent's chat history", () => {
     await waitFor(() => expect(result.current.loaded).toBe(true));
     const first = Source.last;
 
-    act(() => setVisible(false));
+    rerender({ sessionId: SESSION, active: false, recordsDeleted: false });
     expect(first.closed).toBe(true);
     expect(result.current.events.map(event => event.seq)).toEqual([1]);
     reply({ items: [prompt(7, 'Two')], as_of_seq: 8, epoch: 2 });
-    act(() => setVisible(true));
-    await waitFor(() => expect(result.current.events.map(event => event.seq)).toEqual([1, 7]));
-    expect(requested()[1]).toBe(`${EVENTS}?after=6`);
-    expect(Source.last.url).toBe(`${STREAM}?after=2%3A8`);
-
-    rerender({ sessionId: SESSION, active: false, recordsDeleted: false });
-    expect(Source.last.closed).toBe(true);
-  });
-
-  it("reads a Chat's history once while the app reads hidden, and follows it only once the app shows", async () => {
-    visibility.visible = false;
-    reply({ items: [prompt(1, 'One')], as_of_seq: 6, epoch: 2 });
-    const { result } = mount();
-    await waitFor(() => expect(result.current.loaded).toBe(true));
-    expect(requested()).toEqual([`${EVENTS}?after=0`]);
-    expect(result.current.events.map(event => event.seq)).toEqual([1]);
-    expect(Source.instances).toHaveLength(0);
-
-    reply({ items: [prompt(7, 'Two')], as_of_seq: 8, epoch: 2 });
-    act(() => setVisible(true));
+    rerender({ sessionId: SESSION, active: true, recordsDeleted: false });
     await waitFor(() => expect(result.current.events.map(event => event.seq)).toEqual([1, 7]));
     expect(requested()[1]).toBe(`${EVENTS}?after=6`);
     expect(Source.last.url).toBe(`${STREAM}?after=2%3A8`);
   });
 
-  it('reads again after a failed first read while the app reads hidden only on Retry, and follows once it shows', async () => {
+  it('reads again after a failed read while the app reads hidden, as it does while the app shows', async () => {
     vi.useFakeTimers();
     visibility.visible = false;
-    reply(500);
+    reply(500, { items: [prompt(1, 'One')], as_of_seq: 1, epoch: 1 });
     const { result } = mount();
     await settle();
     expect(result.current).toMatchObject({ loaded: false, error: true });
-    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
-    expect(requested()).toHaveLength(1);
-
-    reply({ items: [prompt(1, 'One')], as_of_seq: 1, epoch: 1 });
-    act(() => { result.current.retry(); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
     await settle();
     expect(result.current).toMatchObject({ loaded: true, error: false });
-    expect(Source.instances).toHaveLength(0);
-
-    reply({ items: [], as_of_seq: 1, epoch: 1 });
-    act(() => setVisible(true));
-    await settle();
-    expect(requested()).toEqual([`${EVENTS}?after=0`, `${EVENTS}?after=0`, `${EVENTS}?after=1`]);
+    expect(requested()).toEqual([`${EVENTS}?after=0`, `${EVENTS}?after=0`]);
     expect(Source.last.url).toBe(`${STREAM}?after=1%3A1`);
   });
 
