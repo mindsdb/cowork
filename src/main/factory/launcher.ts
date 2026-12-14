@@ -13,6 +13,7 @@ import {
   type CoworkTools,
   type LaunchFailedReason,
   type PluginSkill,
+  type RefusedSkill,
   type RelaunchIntent,
   type TelemetryChoice,
 } from '../../shared/factory-contract';
@@ -563,7 +564,7 @@ const LAUNCH_ENDED: LaunchResult = { ok: false, refusal: { code: 'go_refused', g
 /* A screen read of a terminal that no longer runs. */
 const HOST_GONE: ScreenRead = { kind: 'unread', reason: 'host_gone' };
 /* What Start again answers while Codex doesn't trust Cowork's hooks. */
-const START_AGAIN_REFUSALS: Readonly<Record<Exclude<CodexHookTrust, 'trusted'>, Exclude<ResumeFailure, 'extra_folder_unavailable' | 'mindshub_unavailable'>>> = {
+const START_AGAIN_REFUSALS: Readonly<Record<Exclude<CodexHookTrust, 'trusted'>, Exclude<ResumeFailure, 'extra_folder_unavailable' | 'skill_unavailable' | 'mindshub_unavailable'>>> = {
   untrusted: 'hooks_untrusted',
   not_listed: 'hooks_not_listed',
   unread: 'hooks_unread',
@@ -822,11 +823,13 @@ class ExtraFolderUnavailableError extends LaunchStepFailed {
 }
 
 /* The window's refusal for the go check's. A refused extra folder names
-   the folder when the sidecar's header held one desktop main could read. */
+   the folder, and a refused skill names the skill, when the sidecar's
+   headers held one desktop main could read. */
 function goRefusal(no: Extract<GoCheckNo, { readonly kind: 'refused' }>): LaunchRefusal {
   if (no.code === 'anton_too_old') return no.refusal;
   if (no.code === 'anton_port_name_not_supported' && no.port) return { code: no.code, port: no.port };
   if (no.code === 'extra_folder_unavailable' && no.folder !== null) return { code: 'extra_folder_unavailable', folder: no.folder };
+  if (no.code === 'skill_unavailable' && no.skill !== null) return { code: 'skill_unavailable', skill: no.skill };
   return { code: 'go_refused', go: no.code };
 }
 
@@ -2506,12 +2509,17 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
 
   async function relaunchAgent(scope: string, sessionId: string, options: RelaunchOptions, abort: AbortController): Promise<ResumeResult> {
     /* `status` is the restore route's, when its answer is the reason.
-       `folder` is the extra folder that stopped the relaunch, which only the
-       window hears, and null when the sidecar's refusal named none. Only a
-       restore keeps a notice: a Resume or a reopen answers the agent's page,
-       which shows the refusal itself. */
-    const no = (reason: Exclude<ResumeFailure, 'mindshub_unavailable'>, status: number | null = null, folder: string | null = null): ResumeResult => {
+       `folder` is the extra folder that stopped the relaunch, and `skill`
+       the skill the sidecar refused, which only the window hears, each null
+       when the sidecar's refusal named none. Only a restore keeps a folder
+       notice: a Resume or a reopen answers the agent's page, which shows the
+       refusal itself. */
+    const no = (
+      reason: Exclude<ResumeFailure, 'mindshub_unavailable'>, status: number | null = null, folder: string | null = null,
+      skill: RefusedSkill | null = null,
+    ): ResumeResult => {
       diagnostic(LOGGER, 'WARNING', 'factory_relaunch_failed', { session_id: sessionId, intent: options.intent, relaunch_reason: reason, status });
+      if (reason === 'skill_unavailable') return { ok: false, reason, skill };
       if (reason !== 'extra_folder_unavailable') return { ok: false, reason };
       if (folder !== null && options.intent === 'restore') extraFolderStopped(scope, sessionId, folder);
       return { ok: false, reason, folder };
@@ -2581,6 +2589,12 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
        agent stays as restorable as it was, and no receipt is due. */
     if (!relaunched.ok && relaunched.no.kind === 'refused' && relaunched.no.code === 'extra_folder_unavailable' && !endedNow()) {
       return no(relaunched.no.code, null, relaunched.no.folder);
+    }
+    /* The sidecar refuses a skill it can't bundle inside the relaunch's
+       write, so it records nothing either, and the agent's page names the
+       skill. */
+    if (!relaunched.ok && relaunched.no.kind === 'refused' && relaunched.no.code === 'skill_unavailable' && !endedNow()) {
+      return no(relaunched.no.code, null, null, relaunched.no.skill);
     }
     if (!relaunched.ok) {
       if (relaunched.no.kind === 'refused' && relaunched.no.code === 'mindshub_cost_records_pending' && !endedNow()) {

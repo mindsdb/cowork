@@ -635,7 +635,12 @@
       "dontAsk": "Nicht-fragen-Modus",
       "bypassPermissions": "Berechtigungen umgehen"
     },
-    "resumeExtraFolder": "Fortsetzen nicht möglich: {folder} fehlt oder kann nicht verwendet werden. Stellen Sie ihn wieder her oder nehmen Sie ihn in den Projekteinstellungen von der Liste."
+    "resumeExtraFolder": "Fortsetzen nicht möglich: {folder} fehlt oder kann nicht verwendet werden. Stellen Sie ihn wieder her oder nehmen Sie ihn in den Projekteinstellungen von der Liste.",
+    "resumeSkillUnavailable": "Fortsetzen nicht möglich: Ein Skill, den dieser Agent aus Ihrer Skills-Bibliothek, aus einer Teamquelle in der Skills-Bibliothek des Code-Modus oder aus den verwalteten Skills Ihrer Organisation nutzt, ist größer als 8 MB oder kann nicht gelesen werden. Korrigieren oder deaktivieren Sie diesen Skill und setzen Sie den Agenten dann fort.",
+    "resumeSkillUnavailableYours": "Fortsetzen nicht möglich: {skill}, ein Skill in Ihrer Skills-Bibliothek, ist größer als 8 MB oder kann nicht gelesen werden. Korrigieren oder deaktivieren Sie ihn in der Skills-Bibliothek und setzen Sie den Agenten dann fort.",
+    "resumeSkillUnavailableTeam": "Fortsetzen nicht möglich: {skill}, ein Skill aus der Teamquelle {source}, ist größer als 8 MB oder kann nicht gelesen werden. Korrigieren Sie ihn in dieser Quelle oder nehmen Sie ihn in der Skills-Bibliothek des Code-Modus aus diesem Projekt heraus, und setzen Sie den Agenten dann fort.",
+    "resumeSkillUnavailableManaged": "Fortsetzen nicht möglich: {skill}, einer der verwalteten Skills Ihrer Organisation, ist größer als 8 MB oder kann nicht gelesen werden, oder der Ordner der verwalteten Skills kann nicht gelesen werden. Bitten Sie Ihren Administrator, das zu korrigieren, oder deaktivieren Sie den Skill für sich in der Skills-Bibliothek, und setzen Sie den Agenten dann fort.",
+    "resumeTeamSourcesUnreadable": "Fortsetzen nicht möglich: Cowork kann die Liste der Teamquellen nicht lesen. Prüfen Sie sie in der Skills-Bibliothek des Code-Modus und setzen Sie den Agenten dann fort."
   },
   "quitDialog": {
     "title": "Cowork beenden?",
@@ -726,6 +731,11 @@
       "launch_failed": "{agent} ist nicht gestartet: {reason}.",
       "project_not_found": "Dieses Cowork-Projekt gibt es nicht mehr, daher ist {agent} nicht gestartet.",
       "coordinator_running": "{agent} läuft für dieses Projekt bereits.",
+      "skill_unavailable": "{agent} kann nicht starten: Ein Skill, den er aus Ihrer Skills-Bibliothek, aus einer Teamquelle in der Skills-Bibliothek des Code-Modus oder aus den verwalteten Skills Ihrer Organisation nutzt, ist größer als 8 MB oder kann nicht gelesen werden. Korrigieren oder deaktivieren Sie diesen Skill und versuchen Sie es dann erneut.",
+      "skillUnavailableYours": "{agent} kann nicht starten: {skill}, ein Skill in Ihrer Skills-Bibliothek, ist größer als 8 MB oder kann nicht gelesen werden. Korrigieren oder deaktivieren Sie ihn in der Skills-Bibliothek und versuchen Sie es dann erneut.",
+      "skillUnavailableTeam": "{agent} kann nicht starten: {skill}, ein Skill aus der Teamquelle {source}, ist größer als 8 MB oder kann nicht gelesen werden. Korrigieren Sie ihn in dieser Quelle oder nehmen Sie ihn in der Skills-Bibliothek des Code-Modus aus diesem Projekt heraus, und versuchen Sie es dann erneut.",
+      "skillUnavailableManaged": "{agent} kann nicht starten: {skill}, einer der verwalteten Skills Ihrer Organisation, ist größer als 8 MB oder kann nicht gelesen werden, oder der Ordner der verwalteten Skills kann nicht gelesen werden. Bitten Sie Ihren Administrator, das zu korrigieren, oder deaktivieren Sie den Skill für sich in der Skills-Bibliothek, und versuchen Sie es dann erneut.",
+      "team_sources_unreadable": "{agent} kann nicht starten: Cowork kann die Liste der Teamquellen nicht lesen. Prüfen Sie sie in der Skills-Bibliothek des Code-Modus und versuchen Sie es dann erneut.",
       "worktree_busy": "Ein anderer Agent arbeitet im Ordner dieses Branches. Starten Sie, sobald er inaktiv ist.",
       "extra_folder_unavailable": "Einer der zusätzlichen Ordner dieses Projekts fehlt, wurde verschoben oder ist nicht lesbar, daher ist {agent} nicht gestartet.",
       "extraFolderTitle": "Ein zusätzlicher Ordner ist nicht verfügbar: {folder}",

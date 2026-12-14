@@ -28,7 +28,7 @@ import type { StartCatalog } from '../start/StartPicks';
 import { HostedAgentLine, HostedAgentTerminal, TrustStep } from './HostedAgentTerminal';
 import { MindsHubAccessNotice, useMindsHubAccess } from './MindsHubAccess';
 import { useKeptTerminal } from './keptTerminals';
-import { useRelaunch } from './useRelaunch';
+import { useRelaunch, type Relaunch } from './useRelaunch';
 import { AntonAgentChat } from './AntonAgentChat';
 import { EngineAgentChat, EngineAgentRecordsDeleted } from './EngineAgentChat';
 
@@ -77,6 +77,21 @@ function stepsFor(agent: string, kind?: WorkKind | null): readonly string[] {
   if (agent === 'start_work' && kind === 'general') return steps.start_work.filter(step => step !== 'create_ticket');
   if (agent === 'review' && kind === 'debug') return ['picks', 'verify', ...steps.review.slice(1)];
   return steps[agent] ?? [];
+}
+
+/* Why the last Resume launched nothing, for the line beside it: the extra
+   folder or the skill that stopped it, or the team skill sources the
+   sidecar couldn't read, each with where to fix it. A sidecar too old for
+   this build says so (RESUME_REFUSALS). Any other reason shows the general
+   line, and the relaunch's log names it. */
+function resumeFailedLine(resume: Relaunch, t: (key: string, options?: Record<string, unknown>) => string): string {
+  if (resume.missingFolder !== null) return t('agent.resumeExtraFolder', { folder: displayFolder(resume.missingFolder, host.homeDir) });
+  if (resume.reason === 'team_sources_unreadable') return t('agent.resumeTeamSourcesUnreadable');
+  if (resume.reason !== 'skill_unavailable') return t((resume.reason && RESUME_REFUSALS[resume.reason]) ?? 'agent.resumeFailed');
+  const skill = resume.refusedSkill;
+  if (skill === null) return t('agent.resumeSkillUnavailable');
+  if (skill.layer === 'team') return t('agent.resumeSkillUnavailableTeam', { skill: skill.name, source: skill.source });
+  return t(skill.layer === 'yours' ? 'agent.resumeSkillUnavailableYours' : 'agent.resumeSkillUnavailableManaged', { skill: skill.name });
 }
 
 /* The same session may be visible inside a work item and in its own tab.
@@ -304,10 +319,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
       {!terminalAlone && <span role="status"><StatusDot tone={ends ? (exitedAlone ? 'warning' : 'muted') : row ? GROUP_TONES[row.group] : 'accent'}>{state}</StatusDot></span>}
       <div className="factory-agent-tab__actions">
         {item && <span className="factory-agent-tab__mode">{translateInbox('modes.' + item.mode)}</span>}
-        {resumable && resume.failed && <span className="factory-agent-tab__resume-failed" role="alert">
-          {resume.missingFolder === null ? t((resume.reason && RESUME_REFUSALS[resume.reason]) ?? 'agent.resumeFailed')
-            : t('agent.resumeExtraFolder', { folder: displayFolder(resume.missingFolder, host.homeDir) })}
-        </span>}
+        {resumable && resume.failed && <span className="factory-agent-tab__resume-failed" role="alert">{resumeFailedLine(resume, t)}</span>}
         {resumable && <Button size="sm" variant="subtle" disabled={resume.pending} onClick={() => void resume.relaunch()}>
           {Ico.refresh(12)} {t('agent.resume')}
         </Button>}

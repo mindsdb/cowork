@@ -5,6 +5,9 @@ import {
   ENGINE_RECORDS_DELETED,
   ERROR_CODE_HEADER,
   ERROR_FOLDER_HEADER,
+  ERROR_SKILL_HEADER,
+  ERROR_SKILL_LAYER_HEADER,
+  ERROR_SKILL_SOURCE_HEADER,
   EXTRA_FOLDERS_MAX,
   FLOW_AGENTS,
   GO_CHECK_PATH,
@@ -26,6 +29,8 @@ import {
   PERMISSION_MODE_FLAGS,
   PLUGIN_SKILL_NAME_PATTERN,
   PLUGIN_SKILLS_MAX,
+  pluginSkillFilesRefusal,
+  REFUSED_SKILL_LAYERS,
   RELAUNCH_REFUSALS,
   SESSION_STATES,
   harnessOffers,
@@ -41,6 +46,8 @@ import {
   type HostedTabSpawned,
   type LaunchFailedReason,
   type PluginSkill,
+  type PluginSkillFile,
+  type RefusedSkill,
   type RelaunchAnswer,
   type SideloadAnswer,
   type RelaunchRefusal,
@@ -85,11 +92,13 @@ export interface LaunchClientDeps {
 
 /* A refusal for one of the Project's extra folders names the folder when
    the sidecar's header holds one desktop main can read, and null when not.
-   The folder goes only to the window, never into a log. */
+   A skill_unavailable refusal names the skill the same way. The folder and
+   the skill go only to the window, never into a log. */
 export type GoCheckNo =
-  | { readonly kind: 'refused'; readonly code: Exclude<GoRefusal, 'extra_folder_unavailable' | 'anton_too_old' | 'anton_port_name_not_supported'> }
-  | { readonly kind: 'refused'; readonly code: 'anton_port_name_not_supported'; readonly port: string | null }
+  | { readonly kind: 'refused'; readonly code: Exclude<GoRefusal, 'extra_folder_unavailable' | 'skill_unavailable' | 'anton_too_old' | 'anton_port_name_not_supported'> }
   | { readonly kind: 'refused'; readonly code: 'extra_folder_unavailable'; readonly folder: string | null }
+  | { readonly kind: 'refused'; readonly code: 'skill_unavailable'; readonly skill: RefusedSkill | null }
+  | { readonly kind: 'refused'; readonly code: 'anton_port_name_not_supported'; readonly port: string | null }
   | { readonly kind: 'refused'; readonly code: 'anton_too_old'; readonly refusal: AntonTooOld }
   | { readonly kind: 'app_secret_required' }
   | { readonly kind: 'sidecar_untrusted' }
@@ -122,8 +131,9 @@ export type RestorableTabsResult =
    as the go check's do: the first may have written the new launch, the
    second wrote nothing. */
 export type RelaunchNo =
-  | { readonly kind: 'refused'; readonly code: Exclude<RelaunchRefusal, 'extra_folder_unavailable'>; readonly status: number }
+  | { readonly kind: 'refused'; readonly code: Exclude<RelaunchRefusal, 'extra_folder_unavailable' | 'skill_unavailable'>; readonly status: number }
   | { readonly kind: 'refused'; readonly code: 'extra_folder_unavailable'; readonly status: number; readonly folder: string | null }
+  | { readonly kind: 'refused'; readonly code: 'skill_unavailable'; readonly status: number; readonly skill: RefusedSkill | null }
   | { readonly kind: 'stale_launch'; readonly status: number; readonly newestSeq: number | null }
   | { readonly kind: 'sidecar_untrusted' }
   | Extract<GoCheckNo, { readonly kind: 'unanswered' | 'unavailable' }>;
@@ -249,19 +259,40 @@ function parseExtraFolders(value: unknown): string[] | null {
   return [...value];
 }
 
-/* The folder a refusal names in ERROR_FOLDER_HEADER, percent-encoded by the
-   sidecar. null when the header is absent, isn't valid percent-encoding, or
-   decodes to anything but an absolute, NUL-free path. */
-export function refusedFolder(headers: Headers): string | null {
-  const encoded = headers.get(ERROR_FOLDER_HEADER);
+/* A refusal header's value, which the sidecar percent-encodes with
+   quote(value, safe=""). null when the header is absent or isn't valid
+   percent-encoding. */
+function decodedHeader(headers: Headers, name: string): string | null {
+  const encoded = headers.get(name);
   if (encoded === null) return null;
-  let folder: string;
   try {
-    folder = decodeURIComponent(encoded);
+    return decodeURIComponent(encoded);
   } catch {
     return null;
   }
-  return isAbsolutePath(folder) ? folder : null;
+}
+
+/* The folder a refusal names in ERROR_FOLDER_HEADER. null when the header
+   is absent, isn't valid percent-encoding, or decodes to anything but an
+   absolute, NUL-free path. */
+export function refusedFolder(headers: Headers): string | null {
+  const folder = decodedHeader(headers, ERROR_FOLDER_HEADER);
+  return folder !== null && isAbsolutePath(folder) ? folder : null;
+}
+
+/* The skill a 409 skill_unavailable names in ERROR_SKILL_HEADER and
+   ERROR_SKILL_LAYER_HEADER, with a team skill's source in
+   ERROR_SKILL_SOURCE_HEADER. null, so the card names every place a skill can
+   come from, when a sidecar from before the headers sends none, or when one
+   can't be read: a name that is no plugin skill name, a layer outside
+   REFUSED_SKILL_LAYERS, or a team skill without a source name. */
+export function refusedSkill(headers: Headers): RefusedSkill | null {
+  const name = decodedHeader(headers, ERROR_SKILL_HEADER);
+  const layer = decodedHeader(headers, ERROR_SKILL_LAYER_HEADER);
+  if (name === null || !PLUGIN_SKILL_NAME_PATTERN.test(name) || !isOneOf(REFUSED_SKILL_LAYERS, layer)) return null;
+  if (layer !== 'team') return { name, layer };
+  const source = decodedHeader(headers, ERROR_SKILL_SOURCE_HEADER);
+  return source !== null && source.trim() !== '' && !source.includes('\0') ? { name, layer, source } : null;
 }
 
 /* The server names of a UNC root that Python's pathlib reads as Windows's
@@ -474,16 +505,37 @@ export function parseSideloadAnswer(body: unknown): SideloadAnswer | null {
 }
 
 /* Each skill becomes a folder under plugin/skills, so a name is one lowercase
-   folder name, and no two share one. */
+   folder name, and no two share one. Its files must pass
+   pluginSkillFilesRefusal(), the rule both writers check again. A skill
+   from a sidecar that predates `files` carries none, which reads as no
+   files, so this desktop still starts agents beside an older sidecar; a
+   null or any other value refuses the whole answer. A file's `executable`
+   reads the same way: absent is false, and a value that isn't a boolean
+   refuses. */
 function parsePluginSkills(value: unknown): PluginSkill[] | null {
   if (!Array.isArray(value) || value.length > PLUGIN_SKILLS_MAX) return null;
   const skills: PluginSkill[] = [];
   for (const entry of value) {
     if (!isRecord(entry) || typeof entry.name !== 'string' || typeof entry.markdown !== 'string') return null;
     if (!PLUGIN_SKILL_NAME_PATTERN.test(entry.name) || skills.some((skill) => skill.name === entry.name)) return null;
-    skills.push({ name: entry.name, markdown: entry.markdown });
+    const files = parsePluginSkillFiles(entry.files);
+    if (!files) return null;
+    skills.push({ name: entry.name, markdown: entry.markdown, files });
   }
   return skills;
+}
+
+function parsePluginSkillFiles(value: unknown): PluginSkillFile[] | null {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) return null;
+  const files: PluginSkillFile[] = [];
+  for (const entry of value) {
+    if (!isRecord(entry) || typeof entry.path !== 'string' || typeof entry.text !== 'string') return null;
+    const executable = entry.executable === undefined ? false : entry.executable;
+    if (typeof executable !== 'boolean') return null;
+    files.push({ path: entry.path, text: entry.text, ...(executable && { executable: true }) });
+  }
+  return pluginSkillFilesRefusal(files) === null ? files : null;
 }
 
 /* The reacquire route's body. */
@@ -711,6 +763,9 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
           if (detail === 'extra_folder_unavailable') {
             return { ok: false, no: { kind: 'refused', code: detail, folder: refusedFolder(response.headers) } };
           }
+          if (detail === 'skill_unavailable') {
+            return { ok: false, no: { kind: 'refused', code: detail, skill: refusedSkill(response.headers) } };
+          }
           return { ok: false, no: { kind: 'refused', code: detail } };
         }
         if (response.status === 503 && detail === ANTON_START_UNCONFIRMED) return { ok: false, no: { kind: 'anton_start_unconfirmed' } };
@@ -790,6 +845,9 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
         if (status === 409 && isOneOf(RELAUNCH_REFUSALS, detail)) {
           if (detail === 'extra_folder_unavailable') {
             return { ok: false, no: { kind: 'refused', code: detail, status, folder: refusedFolder(response.headers) } };
+          }
+          if (detail === 'skill_unavailable') {
+            return { ok: false, no: { kind: 'refused', code: detail, status, skill: refusedSkill(response.headers) } };
           }
           return { ok: false, no: { kind: 'refused', code: detail, status } };
         }
