@@ -49,9 +49,9 @@ function TargetNote({ target, first, markdown, staged, editing, canEdit, onEdit,
       </button>}
     </div>
     {note ? <>
-      <p className="resume-note__byline">
+      <p className="resume-note__byline" title={note.writer_kind === 'session' ? note.writer_name ?? undefined : undefined}>
         {note.writer_kind === 'external' ? t('resumeNote.outside') : note.writer_kind === 'user' ? t('resumeNote.byYou')
-          : t('resumeNote.writtenBy', { writer: note.writer_name || name })}
+          : t('resumeNote.writtenBy', { writer: !note.writer_name || note.writer_name === target.name ? name : note.writer_name })}
         {' · '}<time dateTime={note.written_at} title={new Date(note.written_at).toLocaleString(i18n.language)}>
           {clockTime(note.written_at, i18n.language)}
         </time>{' · '}{t('resumeNote.version', { version: note.version })}

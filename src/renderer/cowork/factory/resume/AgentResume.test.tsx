@@ -56,6 +56,7 @@ describe('reviewing and confirming a stopped agent', () => {
     const dialog = within(await screen.findByRole('dialog', { name: 'Resume Build' }));
     const headings = dialog.getAllByRole('heading', { level: 3 }).map(h => h.textContent);
     expect(headings[0]).toMatch(/coordinator stopped at/i);
+    expect(dialog.getByTitle('coord-main')).toHaveTextContent('Written by Coordinator');
     expect(headings[1]).toMatch(/Build stopped at/);
     expect(dialog.queryByRole('button', { name: 'Resume' })).toBeNull();
     const edit = () => userEvent.click(dialog.getByRole('button', { name: 'Edit Build note' }));
@@ -174,4 +175,14 @@ it('preserves arbitrary note Markdown and separators when a structured field cha
   const source = 'Where it is: Done.\r\n\r\nNext: More.\r\n';
   const fields = noteFields(source);
   expect(editedMarkdown(source, fields, ['Done.', 'Ready.'])).toBe(source.replace('More.', 'Ready.'));
+});
+
+it('shows the native stop-card sections and keeps their Markdown intact when edited', () => {
+  const markdown = '# Resume card: retry count fix\r\n\r\n**Where it stands:** The fix is committed.\r\n\r\n**Next:** Review.\r\n\r\n**Open items:** None.\r\n';
+  const fields = noteFields(markdown);
+  expect(fields.map(({ key, value }) => [key, value])).toEqual([
+    ['note', 'Resume card: retry count fix'], ['where', 'The fix is committed.'], ['next', 'Review.'], ['open', 'None.'],
+  ]);
+  expect(editedMarkdown(markdown, fields, fields.map(field => field.key === 'next' ? 'Run tests.' : field.value)))
+    .toBe(markdown.replace('Review.', 'Run tests.'));
 });
