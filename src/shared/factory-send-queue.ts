@@ -10,6 +10,7 @@
  */
 
 import {
+  ASK_ID_MAX_CHARS,
   isOneOf,
   SEND_BOXES,
   SEND_RECORD_ID_PATTERN,
@@ -99,15 +100,30 @@ export interface SendQueueSnapshot {
   readonly scope?: string | null;
 }
 
+/* The boxes whose text is a fixed line desktop main supplies, as
+   cowork-server's `_FIXED_LINE_BOXES` (cowork/factory/send_records.py)
+   lists them: the window can't edit the line, and no box takes it back once
+   it leaves the queue unsent. */
+export const FIXED_LINE_BOXES = ['mail_delivery', 'sign_off_delivery'] as const satisfies readonly SendBox[];
+export type FixedLineBox = (typeof FIXED_LINE_BOXES)[number];
+/* A text send's box, with what a fixed line carries: held mail's batch for
+   `mail_delivery`, and the answered sign-off whose line it types for
+   `sign_off_delivery`. */
+export type SendBoxFields =
+  | { readonly box: Exclude<SendBox, FixedLineBox> }
+  | { readonly box: 'mail_delivery'; readonly mailBatchId: string }
+  | { readonly box: 'sign_off_delivery'; readonly askId: string };
 /* The window's text send to the hosted tab of `sessionId`. */
-export interface SendTypeRequest {
-  readonly mailBatchId?: string;
+export type SendTypeRequest = SendBoxFields & {
   readonly sessionId: string;
-  readonly box: SendBox;
   readonly text: string;
-}
+};
 /* Desktop main supplies these words for the user's Deliver now or Continue click. */
 export const FACTORY_MAIL_DELIVERY_TEXT = 'Read your new messages with mail_read.';
+/* Desktop main supplies these words for a Sign off whose agent's own work
+   goes on after it. Mirrored as SIGN_OFF_LINE in cowork-server's
+   cowork/factory/send_record_contracts.py. */
+export const SIGN_OFF_LINE = 'Sign off is recorded. Read sign_off with work_item_get and go on.';
 /* Why desktop main typed nothing and queued nothing. The box keeps the text. */
 export type SendRefusal =
   /* The text starts with `/` or `!`, which Cowork never types. */
@@ -120,7 +136,12 @@ export type SendRefusal =
   /* Send now while a dialog shows in the tab. */
   | 'dialog_open'
   /* An action on an item that has left the queue. */
-  | 'not_queued';
+  | 'not_queued'
+  /* The sidecar refused the Sign off line's claim: another send already
+     claimed that Sign off, or the ask isn't the agent's answered sign-off
+     whose work goes on (`claim_typed_line` in cowork-server's
+     cowork/factory/sign_off_line.py). */
+  | 'not_due';
 /* What a text send came to. `typed` with `next_step` means the writer was
    working, so it reads the text at its next step. `queued` means the text
    waits in the tab's queue. `failed` with `not_main_frame` means the call
@@ -187,6 +208,7 @@ export type SendQueueActionOutcome =
    desktop main pushes to the listener, and returns its unsubscribe. */
 export interface FactorySendQueueBridge {
   deliverMail?(sessionId: string, mailBatchId: string): Promise<SendTypeOutcome>;
+  deliverSignOff?(sessionId: string, askId: string): Promise<SendTypeOutcome>;
   type(request: SendTypeRequest): Promise<SendTypeOutcome>;
   act(action: SendQueueAction): Promise<SendQueueActionOutcome>;
   snapshot(): Promise<SendQueueSnapshot>;
@@ -225,6 +247,11 @@ export function readSendTypeRequest(value: unknown): SendTypeRequest | null {
   if (value.box === 'mail_delivery') {
     if (value.text !== undefined || typeof value.mailBatchId !== 'string' || !/^[0-9a-f]{64}$/.test(value.mailBatchId)) return null;
     return { sessionId: value.sessionId, box: value.box, text: FACTORY_MAIL_DELIVERY_TEXT, mailBatchId: value.mailBatchId };
+  }
+  if (value.box === 'sign_off_delivery') {
+    if (value.text !== undefined || !nonEmptyString(value.askId) || value.askId.length > ASK_ID_MAX_CHARS
+      || !wellFormedText(value.askId)) return null;
+    return { sessionId: value.sessionId, box: value.box, text: SIGN_OFF_LINE, askId: value.askId };
   }
   if (!wellFormedText(value.text)) return null;
   return { sessionId: value.sessionId, box: value.box, text: value.text };
