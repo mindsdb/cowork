@@ -8,7 +8,7 @@ export interface SelectedStop {
   name: string;
   harness: string;
   launch_seq: number;
-  choice: 'stop' | 'now';
+  choice: 'stop';
 }
 export interface LifecycleOperation {
   operation_id: string;
@@ -33,7 +33,7 @@ function readOperation(raw: string, id: string): LifecycleOperation {
   }
   const stops = row.stops.map((value): SelectedStop => {
     const stop = record(value);
-    if ((stop.choice !== 'stop' && stop.choice !== 'now') || typeof stop.launch_seq !== 'number' ||
+    if (stop.choice !== 'stop' || typeof stop.launch_seq !== 'number' ||
       !Number.isSafeInteger(stop.launch_seq) || stop.launch_seq <= 0) throw new Error('Invalid selected Stop');
     return { choice: stop.choice, launch_seq: stop.launch_seq, session_id: text(stop.session_id),
       work_item_id: text(stop.work_item_id), name: text(stop.name), harness: text(stop.harness) };

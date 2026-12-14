@@ -1,9 +1,8 @@
 {
   "search": {
     "label": "搜索 Factory",
-    "hint": "搜索工作项、智能体、资料库页面标题和消息主题。",
+    "hint": "搜索工作项、智能体、资料库页面和消息主题。",
     "noResults": "Factory 中没有匹配的结果。",
-    "onlyThisList": "仅搜索此列表：",
     "reminded": "稍后提醒",
     "onWorkItem": "工作项：{title}",
     "page": "页面",
@@ -139,6 +138,13 @@
     "description": "描述工作内容，或粘贴 Linear 或 GitHub 的议题链接",
     "placeholder": "修复不稳定的登录测试",
     "kind": "工作类型",
+    "noKind": "由开始工作选择",
+    "noKindName": "类型：由开始工作选择",
+    "noKindLead": "未选择类型时，开始工作会在交接时提议一个类型，你可以在工作项页面上更改。",
+    "offReasons": {
+      "project": "选择一个项目",
+      "text": "描述工作内容"
+    },
     "model": "模型",
     "effort": "推理强度",
     "defaultModel": "默认模型",
@@ -205,7 +211,14 @@
       "pr_not_yours": "此 PR 属于其他人：请使用 PR 审查。"
     },
     "editInSkills": "在“技能”中编辑",
-    "forThisProject": "仅限此项目"
+    "forThisProject": "仅限此项目",
+    "coordinator": {
+      "starts": "“开始”还会启动 {project} 的协调者。",
+      "resumes": "“开始”还会恢复 {project} 的协调者。",
+      "missed": "{project} 的协调者没有启动。",
+      "openPage": "打开它的页面来启动它。",
+      "changed": "{project} 的协调者状态已更改。请检查“开始”下方的说明，然后再次点击“开始”。"
+    }
   },
   "trySample": {
     "title": "用示例试一试",
@@ -278,7 +291,8 @@
       "details": "详情",
       "startOff": "无法开始",
       "error": "错误",
-      "retry": "重试"
+      "retry": "重试",
+      "answer": "答复"
     },
     "details": {
       "handoff": "交接",
@@ -371,6 +385,10 @@
       "toolOn": "对 {values} 使用 {tool}？"
     },
     "stillAsksInTerminal": "Claude Code 仍在其终端中询问。",
+    "codexOutsideSandbox": "Codex 可能会在其沙盒之外运行该命令。",
+    "codexTabQuestion": "Codex 正在其终端中提问",
+    "earlierAskFirst": "请先答复 {agent} 之前的请求。",
+    "earlierAskFirstUnknown": "请先答复该智能体之前的请求。",
     "reconnecting": "正在重新连接 Cowork…",
     "expiry": {
       "model_told": "超时后，智能体将收到未获答复的通知。",
@@ -411,6 +429,51 @@
       "moreTimeFailed": "Cowork 无法延长时间。",
       "expiredQuestion": "已于 {time} 过期 · Anton 已收到未获答复的通知",
       "expiredApproval": "已于 {time} 过期 · Anton 未做此更改并继续"
+    },
+    "questionCount": "{count, plural, other {# 个问题}}",
+    "plan": {
+      "keepPlanning": "继续规划",
+      "approveFix": "批准修复计划",
+      "fixQuestion": "批准{agent}的修复计划？",
+      "questionNoAgent": "批准该计划？",
+      "ready": "{agent}的计划已就绪",
+      "fixReady": "{agent}的修复计划已就绪",
+      "readyNoAgent": "有计划已就绪",
+      "effort": "构建的推理强度：{effort}",
+      "input": "添加补充说明（可选）",
+      "keys": "按 Tab 在按钮间切换 · 按 Esc 关闭且不作答",
+      "openPlan": "打开计划",
+      "waiting": "已等待 {time}",
+      "noteNotTyped": "{agent}已收到你对计划的批准，但 Cowork 未将你的补充说明输入其终端。",
+      "yourInput": "你的补充说明",
+      "withInput": "附带你的补充说明",
+      "untyped": {
+        "refused": {
+          "command": "Cowork 不会输入以 / 或 ! 开头的行。请自己在 {agent} 的终端中输入补充说明。",
+          "empty": "Cowork 没有找到要输入的文字。如需补充说明，请在 {agent} 的终端中输入。",
+          "too_long": "你的补充说明太长，Cowork 无法输入。请自己在 {agent} 的终端中输入。",
+          "no_agent": "{agent} 没有在 Cowork 标签页中运行。等它再次运行后，请在其终端中输入补充说明。",
+          "dialog_open": "{agent} 的终端中有一个对话框处于打开状态。请先在那里作答，然后自己输入补充说明。",
+          "not_queued": "在 Cowork 输入之前，你的补充说明已离开 {agent} 的队列。请自己在其终端中输入。"
+        },
+        "failed": {
+          "not_main_frame": "Cowork 只从自己的窗口输入。请自己在 {agent} 的终端中输入补充说明。",
+          "unavailable": "Cowork 无法连接到 {agent} 的终端。请自己在那里输入补充说明。",
+          "not_delivered": "Cowork 输入时 {agent} 被停止了，你的补充说明可能有一部分留在它的输入中。请在其终端中按 Ctrl+U 直到输入为空，然后自己输入补充说明。"
+        },
+        "returned": {
+          "removed_by_user": "你已将补充说明从 {agent} 的队列中移除。如需发送，请自己在其终端中输入。",
+          "restarted": "在输入你的补充说明之前 Cowork 已重启。请自己在 {agent} 的终端中输入。",
+          "switched_accounts": "在输入你的补充说明之前 Cowork 已切换账户。请自己在 {agent} 的终端中输入。",
+          "agent_ended": "在 Cowork 输入你的补充说明之前 {agent} 已结束。如果你恢复它，请自己在其终端中输入补充说明。",
+          "not_delivered": "Cowork 输入时 {agent} 被停止了，你的补充说明可能有一部分留在它的输入中。请在其终端中按 Ctrl+U 直到输入为空，然后自己输入补充说明。"
+        },
+        "answerRefused": {
+          "moved_on": "{agent} 的计划已先在其终端中得到答复，因此 Cowork 未输入你的补充说明。请自己在那里输入。",
+          "hold_lost": "{agent} 的计划现在在其终端中等待，因此 Cowork 未输入你的补充说明。请在那里答复计划，然后自己输入补充说明。"
+        },
+        "answerFailed": "Cowork 无法确认 {agent} 已收到你对计划的批准，因此未输入你的补充说明。{agent} 收到批准后，请自己在其终端中输入补充说明。"
+      }
     }
   },
   "reader": {
@@ -660,7 +723,61 @@
     "resumeSkillUnavailableYours": "无法恢复：你的技能库中的技能 {skill} 超过了 8 MB 或无法读取。请在技能库中修复或关闭它，然后恢复。",
     "resumeSkillUnavailableTeam": "无法恢复：团队来源 {source} 中的技能 {skill} 超过了 8 MB 或无法读取。请在该来源中修复它，或在代码模式的技能库中将它从此项目移除，然后恢复。",
     "resumeSkillUnavailableManaged": "无法恢复：你所在组织的托管技能 {skill} 超过了 8 MB 或无法读取，或者托管技能文件夹无法读取。请让管理员修复，或在技能库中为自己关闭该技能，然后恢复。",
-    "resumeTeamSourcesUnreadable": "无法恢复：Cowork 无法读取团队来源列表。请在代码模式的技能库中检查这些来源，然后恢复。"
+    "resumeTeamSourcesUnreadable": "无法恢复：Cowork 无法读取团队来源列表。请在代码模式的技能库中检查这些来源，然后恢复。",
+    "chatView": {
+      "loading": "正在加载此智能体的聊天…",
+      "loadFailed": "无法加载此智能体的聊天。",
+      "empty": "还没有提示词。你在终端中输入的内容会显示在这里。",
+      "trustQuestion": "如果 Claude Code 询问是否信任此文件夹，该问题会显示在终端中。",
+      "reconnecting": "正在重新连接… 聊天截至 {time}",
+      "degraded": {
+        "agentView": "聊天视图不可用：正通过 Claude Code 的智能体视图查看",
+        "telemetry": "聊天视图不可用：正通过遥测查看"
+      },
+      "lines": {
+        "wrapUp": "“停止”已让 {agent} 写下它的笔记",
+        "unseenPrompt": "Cowork 看到了这一轮，但没有看到它的提示词",
+        "mail": "一封邮件开启了这一轮",
+        "peerMessage": "另一个智能体的消息开启了这一轮",
+        "taskNotification": "一条任务通知开启了这一轮",
+        "resume": "恢复会话开启了这一轮"
+      },
+      "tray": "来自资料库托盘",
+      "subagent": "子智能体",
+      "searchIn": "{path} 中的 {pattern}",
+      "terminalReply": "回复显示在终端中",
+      "compacted": "上下文已压缩",
+      "newConversation": "新对话",
+      "outline": {
+        "title": "提示词"
+      },
+      "reply": "{agent} 的回复",
+      "notes": {
+        "outputCut": "显示此输出的前 8 KiB，已脱敏。完整输出在终端中：在终端中按 Ctrl+O。",
+        "inputCut": "显示此输入的开头。其余内容在终端中：在终端中按 Ctrl+O。",
+        "promptCut": "显示此提示词的前 8,192 个字符。其余内容在终端中：在终端中按 Ctrl+O。",
+        "replyCut": "显示此回复的前 8,192 个字符。其余内容在终端中：在终端中按 Ctrl+O。",
+        "answerLength": "Cowork 只保存回答的长度。回答在终端中。",
+        "commandNotStored": "Cowork 没有保存此命令及其输出。它们在终端中。"
+      },
+      "codexNotes": {
+        "outputCut": "显示此输出的前 8 KiB，已脱敏。完整输出在终端中。",
+        "inputCut": "显示此输入的开头。其余内容在终端中。",
+        "promptCut": "显示此提示词的前 8,192 个字符。其余内容在终端中。",
+        "replyCut": "显示此回复的前 8,192 个字符。其余内容在终端中。"
+      },
+      "composer": {
+        "placeholder": "给 {agent} 发消息",
+        "nextResume": "{agent} 会在下次恢复时采用这些设置。",
+        "picksFailed": "无法保存 {agent} 的选择。请重试。",
+        "picksLocked": "Cowork 无法更改 {agent} 的模型或推理强度。",
+        "picksHeld": "{agent} 运行期间，模型和推理强度保持不变。",
+        "picksEffortRequired": "请选择推理强度以使用 Ultracode。",
+        "picksNotFound": "无法保存 {agent} 的选择：Cowork 在此账户中找不到这个代理。",
+        "picksRefused": "无法保存 {agent} 的选择：Claude Code 不支持此模型或推理强度。",
+        "draftUnread": "无法加载你给 {agent} 的未发送文本。重启后，Cowork 不会保留你在这里输入的内容。"
+      }
+    }
   },
   "quitDialog": {
     "title": "退出 Cowork？",
@@ -796,8 +913,6 @@
     "back": "后退",
     "forward": "前进",
     "search": "搜索",
-    "searchPrefix": "搜索：",
-    "searchLast": "搜索，上次搜索：{query}",
     "searchTitle": "搜索 ({shortcut})",
     "backTo": "返回到",
     "history": "历史记录",
@@ -882,11 +997,6 @@
     }
   },
   "tray": {
-    "button": "托盘",
-    "buttonNotes": "托盘，{count, plural, other {# 条笔记}}",
-    "buttonSent": "托盘，{count, plural, other {已发送 # 条}}",
-    "title": "托盘",
-    "notesTab": "笔记",
     "sentTab": "已发送",
     "countLine": "{count, plural, other {此页面有 # 条笔记}}",
     "emptyTitle": "还没有笔记。",
@@ -909,38 +1019,13 @@
       "resolve": "无法将此发送标为已解决。",
       "takeBack": "无法将笔记退回托盘。"
     },
-    "sendTo": "发送给",
     "send": "发送",
     "sending": "正在发送…",
     "sendAnyway": "仍然发送",
     "writerFallback": "作者",
     "writer": {
-      "idle": "在 {item} 上写下此页面的代理。它处于空闲状态，所以你的笔记会进入它的输入。",
-      "idleNoItem": "写下此页面的代理。它处于空闲状态，所以你的笔记会进入它的输入。",
-      "working": "在 {item} 上写下此页面的代理 · 工作中：会在下一步读取",
-      "workingNoItem": "写下此页面的代理 · 工作中：会在下一步读取",
-      "needs_you": "在 {item} 上写下此页面的代理 · 正在等你回应：你回应之前，你的笔记在它的队列中等待",
-      "needs_youNoItem": "写下此页面的代理 · 正在等你回应：你回应之前，你的笔记在它的队列中等待",
-      "stopped": "在 {item} 上写下此页面的代理 · 已停止，等待恢复：你的笔记在它的队列中等待",
-      "stoppedNoItem": "写下此页面的代理 · 已停止，等待恢复：你的笔记在它的队列中等待",
-      "no_input_state": "在 {item} 上写下此页面的代理 · 现在无法接收输入：你的笔记在它的队列中等待",
-      "no_input_stateNoItem": "写下此页面的代理 · 现在无法接收输入：你的笔记在它的队列中等待",
-      "tab_gone": "在 {item} 上写下此页面的代理 · 终端已不存在：你的笔记留在托盘中",
-      "tab_goneNoItem": "写下此页面的代理 · 终端已不存在：你的笔记留在托盘中",
-      "paused": "在 {item} 上写下此页面的代理 · 已暂停，未持有其分支的文件夹：你的笔记在它的队列中等待",
-      "pausedNoItem": "写下此页面的代理 · 已暂停，未持有其分支的文件夹：你的笔记在它的队列中等待",
-      "restarted": "在 {item} 上写下此页面的代理 · 它运行期间 Cowork 重启了：只有它的标签页显示空闲时笔记才会输入，否则在它的队列中等待",
-      "restartedNoItem": "写下此页面的代理 · 它运行期间 Cowork 重启了：只有它的标签页显示空闲时笔记才会输入，否则在它的队列中等待",
-      "unwatched": "在 {item} 上写下此页面的代理 · Cowork 无法判断它何时能接收输入：你的笔记在它的队列中等待",
-      "unwatchedNoItem": "写下此页面的代理 · Cowork 无法判断它何时能接收输入：你的笔记在它的队列中等待",
-      "unknown": "在 {item} 上写下此页面的代理。",
-      "unknownNoItem": "写下此页面的代理。",
-      "none": "没有作者：此页面是你写的",
-      "laterHarness": "向此环境发送托盘的功能将在后续版本中提供",
-      "resume": "在 {item} 上写下此页面的智能体已停止。选择“发送”后，将恢复该智能体，再将你的笔记发给它。",
-      "resumeNoItem": "写下此页面的智能体已停止。选择“发送”后，将恢复该智能体，再将你的笔记发给它。",
-      "resumeWithCoordinator": "在 {item} 上写下此页面的智能体已停止。选择“发送”后，将先恢复协调者，再恢复页面作者，并将你的笔记发给作者。",
-      "resumeWithCoordinatorNoItem": "写下此页面的智能体已停止。选择“发送”后，将先恢复协调者，再恢复页面作者，并将你的笔记发给作者。"
+      "none": "没有作者：此页面是你写的。",
+      "laterHarness": "向此环境发送托盘的功能将在后续版本中提供"
     },
     "reasons": {
       "needs_you": "未发送：{agent} 正在等你回应。请先答复它的请求，再重新发送你的笔记。",
@@ -959,7 +1044,7 @@
       "writer_paused": "未发送：在 Cowork 确认 {agent} 持有其分支的文件夹之前，它不接收输入。如果它的标签页中显示“恢复代理”，请点击它；如果正在重新连接，请等待。然后重新发送你的笔记。",
       "taken_back_by_user": "你已从 {agent} 取回这些笔记。如果 {agent} 已经读过 Cowork 的消息，它可能会收到两次。",
       "stopped_by_hook": "你的某个钩子在 {agent} 回答前让它停了下来。{agent} 仍持有 Cowork 的消息，可能会按这些笔记行事。笔记已回到托盘，重新发送可能让 {agent} 收到两次。",
-      "open_sends_limit": "未发送：{agent} 的未结发送过多。请在发出它们的页面的“已发送”标签中，对其中一些点按“标为已解决”或“退回托盘”，然后重新发送你的笔记。",
+      "open_sends_limit": "未发送：{agent} 的未结发送过多。请在发出它们的页面上，在“评论和笔记”中的“已发送”里，对其中一些点按“标为已解决”或“退回托盘”，然后重新发送你的笔记。",
       "removed_by_user": "已从队列中移除。你的笔记已回到托盘。",
       "restarted": "发送前 Cowork 已重启。",
       "switched_accounts": "发送前 Cowork 已切换账户。"
@@ -1094,6 +1179,17 @@
     "itemNotes": "{count, plural, other {# 条笔记}}"
   },
   "coordinator": {
+    "afterStopped": "停止后",
+    "contextFull": "卡住或上下文已满时",
+    "waitsOnYou": "协调员正在等待你的回复",
+    "restartTitle": "从笔记重新启动协调员？",
+    "restartBody": "协调员已于 {time} 停止，并记录了当时的进度。重新启动后会从这份笔记继续。",
+    "replaceTitle": "替换协调员？",
+    "replaceBody": "新协调员将从旧协调员的笔记开始工作，旧协调员随即结束。你的工作项不会改变。",
+    "replace": "替换",
+    "openNote": "打开笔记",
+    "writing": "正在等待协调员写好笔记并停止。",
+    "actionFailed": "无法完成此操作。请查看最新卡片并重试。",
     "loading": "正在加载…",
     "loadFailed": "无法加载协调者。",
     "retry": "重试",
@@ -1438,7 +1534,7 @@
   },
   "mindsHubLaunch": {
     "title": "无法启动 Claude · MindsHub",
-    "costPending": "当 Cowork 能够记录每个请求的模型和费用时，即可使用 Claude · MindsHub。",
+    "costPending": "上次尝试时，Cowork 无法记录每个请求的模型和费用。重试时将使用所选的付款账户。",
     "nothingRan": "没有启动任何智能体，也没有向终端写入任何密钥。",
     "updateDesktop": "请更新 Cowork 桌面应用，以在 MindsHub 上启动 Claude。",
     "ownSignIn": "使用自己的账号登录"
@@ -1469,6 +1565,7 @@
       "not_now": "暂不",
       "sign_off": "已签核",
       "send_back": "已退回",
+      "plan_accepted": "已批准计划",
       "rerun": "已重新运行",
       "approve_review_edits": "修改已批准",
       "keep": "已保留",
@@ -1479,5 +1576,12 @@
       "edit": "已编辑并保存",
       "drop": "已丢弃"
     }
+  },
+  "sendRecord": {
+    "list": "你发给 {agent} 的消息",
+    "working": "{agent} 正在处理你的消息 · {time}",
+    "retryClosed": "此消息无法再次发送。请将其标为已解决。",
+    "resolveFailed": "无法将此消息标为已解决。请稍后重试。",
+    "reconnecting": "正在重新连接… 消息截至 {time}"
   }
 }

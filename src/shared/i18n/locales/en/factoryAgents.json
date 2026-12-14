@@ -19,7 +19,6 @@
     "asked": "{sender} asked {receiver}",
     "wakeDetail": "This message woke {agent}.",
     "openChat": "Open {agent}’s chat",
-    "openTerminal": "Open {agent}’s terminal",
     "stopped": "{count, plural, one {# message held until it resumes} other {# messages held until it resumes}}",
     "unchecked": "They arrive unchecked: from your other agents.",
     "blocked": "{count, plural, one {# message held · a rule blocked the wake} other {# messages held · a rule blocked the wake}}",
@@ -72,6 +71,9 @@
   },
   "row": {
     "open": "Open",
+    "openPage": "Open {title}",
+    "artifacts": "Artifacts:",
+    "separator": " · ",
     "menu": "More for {agent}",
     "actions": "Agent actions",
     "tabLater": "This agent opens in its agent tab once Factory has tabs.",
@@ -93,6 +95,7 @@
     "codexMayRetry": "Model request failed, Codex may retry",
     "endedByUser": "Ended",
     "starting": "Starting…",
+    "wrotePage": "Wrote a page: {title}",
     "waitingOnTrust": "Answer the trust prompt in its terminal",
     "waitingOnApproval": "Approve your organization’s managed settings in its terminal",
     "waitingOutside": "Waits for {reason}",
@@ -112,7 +115,8 @@
     "taskDeleted": "Its task was deleted",
     "chatDeleted": "Its chat was deleted",
     "archived": "Its task was archived",
-    "recordsDeleted": "Records deleted · its findings and PRs stay"
+    "recordsDeleted": "Records deleted · its findings and PRs stay",
+    "trayWorking": "Working on your notes, from the tray · {time}"
   },
   "watch": {
     "trustCodexHooks": "Codex doesn’t trust Cowork’s hooks yet; trust them in /hooks",

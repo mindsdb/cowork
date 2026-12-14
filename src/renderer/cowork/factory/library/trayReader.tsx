@@ -1,7 +1,8 @@
 /*
  * The reader's side of the tray: a selection becomes an anchor on the
  * version the reader shows, each note's passage is marked wherever the
- * resolver finds it, with its row's number after it, and the keys h, n, ]
+ * resolver finds it, with its row's number after it, each sent passage is
+ * underlined with the number its note had in the tray, and the keys h, n, ]
  * and Cmd+Enter act while the reader has focus. The marks never change the
  * page's DOM text (see trayMarks.ts). A MutationObserver draws them again
  * whenever MarkdownContent replaces the nodes they covered, as a diagram does
@@ -153,6 +154,8 @@ export function useReaderTray({ tray, pageId, version, text, ready, scrollRef, b
     if (!body || !ready || !notes || version === undefined) return;
     const layer = trayMarkLayer();
     let reported: string | null = null;
+    /* The numbers the layer draws: each tray note's, then each sent
+       passage's. */
     let numbered: NumberedMark[] = [];
     let firstRanges = new Map<string, Range | null>();
     /* The numbers sit in their own layer beside the page, so the text
@@ -169,18 +172,18 @@ export function useReaderTray({ tray, pageId, version, text, ready, scrollRef, b
     const paint = () => {
       const { rendered, segments } = readRenderedSegments(body);
       const byNote = new Map<string, TrayPlacement>();
-      numbered = [];
+      const marks: NumberedMark[] = [];
       notes.forEach((note, index) => {
         const placement = placeNote(note.anchor, rendered);
         byNote.set(note.note_id, placement);
         if (placement.outcome !== 'found' && placement.outcome !== 'moved') return;
         const range = offsetsToRange(segments, placement);
-        if (range) numbered.push({ range, number: index + 1 });
+        if (range) marks.push({ range, number: index + 1 });
       });
       const open = pending && resolveAnchor(pending, rendered);
       const pendingRange = open && (open.outcome === 'found' || open.outcome === 'moved')
         ? offsetsToRange(segments, open) : null;
-      const sentRanges: Range[] = [];
+      const sent: NumberedMark[] = [];
       firstRanges = new Map();
       for (const send of sends ?? []) {
         if (send.state === 'returned' || send.page_id !== pageId) continue;
@@ -191,11 +194,12 @@ export function useReaderTray({ tray, pageId, version, text, ready, scrollRef, b
           const sentAnchor = { ...passage.anchor, block_line: passage.line, version: passage.resolved_version };
           const placed = resolveAnchor(sentAnchor, rendered);
           const range = 'start' in placed ? offsetsToRange(segments, placed) : null;
-          if (range) sentRanges.push(range);
+          if (range) sent.push({ range, number: passage.number, sent: true });
           if (index === 0) firstRanges.set(send.send_id, range);
         });
       }
-      layer.paint(numbered.map(mark => mark.range), pendingRange, sentRanges);
+      layer.paint(marks.map(mark => mark.range), pendingRange, sent.map(mark => mark.range));
+      numbered = [...marks, ...sent];
       placeNumbers();
       const key = placementKey(byNote);
       if (key !== reported) {

@@ -9,7 +9,6 @@
     "changesTitle": "Supprimer les modifications locales ?",
     "changesHelp": "Factory retire l’arbre de travail géré et conserve ses fichiers dans le dossier de récupération retained-worktrees. Le nettoyage peut supprimer la branche locale même si elle contient des commits non poussés. Il ne modifie jamais les branches distantes.",
     "stopAgent": "Arrêter {name}",
-    "stopNowAgent": "Arrêter {name} maintenant",
     "keep": "Laisser en cours d’exécution",
     "closeAnyway": "Fermer quand même",
     "dropAnyway": "Abandonner quand même",
@@ -49,7 +48,7 @@
     "captureText": "Capturer le texte sélectionné",
     "highlight": "Surligner le texte sélectionné",
     "note": "Annoter le texte sélectionné",
-    "toggleTray": "Ouvrir ou fermer le panier",
+    "togglePanel": "Ouvrir ou fermer le panneau de droite",
     "sendTray": "Envoyer les notes du panier",
     "oldestAsk": "Ouvrir la demande la plus ancienne",
     "hideSidebar": "Masquer la barre latérale",
@@ -261,6 +260,12 @@
     "ops": "Exploitation",
     "architecture": "Architecture",
     "general": "Général"
+  },
+  "kind": {
+    "pickedByStartWork": "{kind}, choisi par « Démarrer le travail »",
+    "change": "Modifier",
+    "named": "Type : {kind}",
+    "fixed": "Le type de travail ne peut plus être modifié."
   },
   "priority": {
     "1": "Urgente",

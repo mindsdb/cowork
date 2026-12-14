@@ -31,10 +31,11 @@
 // Nothing inside the body scrolls on its own, except a capped code/log
 // block or a searchable list embedded in a longer form (a repo picker).
 
-import { createContext, useContext, useEffect, useRef } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Dialog } from '@base-ui/react/dialog';
 import Ico from '../Icons';
 import { useNativeOverlay } from '../../lib/nativeOverlay';
+import { useBreakpoint } from '../../hooks/useBreakpoint';
 import { useTranslation } from '../../../lib/i18n';
 
 // Opacity-only fade for the backdrop/popup on open/close (styled with
@@ -131,6 +132,12 @@ export function Modal({
   children,
 }) {
   const sz = SIZES[size] || SIZES.md;
+  // On a phone a centered md/lg modal is a full-screen sheet: a card capped at
+  // 86vh leaves its list under the keyboard. The sheet (.modal-sheet) fits
+  // the box the keyboard leaves and clears the status bar and home indicator.
+  // Small modals (confirmations) stay cards.
+  const { isMobile } = useBreakpoint();
+  const sheet = fullBleed || (isMobile && size !== 'sm' && placement === 'center');
   const backdropCloses = dismissible && closeOnBackdrop;
   const escCloses = dismissible && closeOnEsc;
   const z  = LAYERS[layer] ?? LAYERS.default;
@@ -164,6 +171,27 @@ export function Modal({
     return () => clearTimeout(timer);
   }, [open]);
 
+  // The element that had focus as the dialog opened, read as it renders
+  // open, before Base UI moves focus into it. It stays after a close, which
+  // the return below reads.
+  const [opening, setOpening] = useState(() => ({ open, from: open ? document.activeElement : null }));
+  if (opening.open !== open) setOpening({ open, from: open ? document.activeElement : opening.from });
+  // Base UI gives focus back to that element when it is tabbable, and
+  // otherwise to the first tabbable element inside it. For an element the
+  // keyboard focused with tabIndex -1, such as a Factory ask's row, that is a
+  // button the user never chose, such as Sign off, which the next Space or
+  // Enter presses. Focus goes back to the element itself instead, unless it
+  // moved out of the dialog meanwhile.
+  const returnFocus = finalFocus ?? (() => {
+    const from = opening.from;
+    if (!(from instanceof HTMLElement) || from === document.body || !from.isConnected || from.tabIndex >= 0) return true;
+    queueMicrotask(() => {
+      const active = document.activeElement;
+      if (!active || active === document.body || popupRef.current?.contains(active)) from.focus({ preventScroll: true });
+    });
+    return false;
+  });
+
   return (
     <Dialog.Root
       actionsRef={actionsRef}
@@ -189,7 +217,7 @@ export function Modal({
         <Dialog.Viewport
           style={{
             position: 'fixed', inset: 0, zIndex: z,
-            display: 'flex', alignItems: placement === 'top' ? 'flex-start' : 'center',
+            display: 'flex', alignItems: placement === 'top' || sheet ? 'flex-start' : 'center',
             justifyContent: placement === 'left' ? 'flex-start' : placement === 'right' ? 'flex-end' : 'center',
             // `top`: command-palette anchoring, so the box grows downward as results arrive.
             ...(placement === 'top' ? { paddingTop: 'min(14vh, 120px)' } : {}),
@@ -205,20 +233,18 @@ export function Modal({
             aria-modal="true"
             ref={popupRef}
             initialFocus={initialFocus}
-            finalFocus={finalFocus}
-            className={FADE_POPUP}
+            finalFocus={returnFocus}
+            className={sheet ? `${FADE_POPUP} modal-sheet` : FADE_POPUP}
             aria-labelledby={labelledBy || undefined}
             aria-label={ariaLabel || undefined}
             style={{
-              ...(fullBleed
+              ...(sheet
                 ? {
-                    width: '100vw', height: '100dvh',
+                    // Height and the safe-area padding are .modal-sheet's
+                    // (globals.css), which follow the keyboard.
+                    width: '100vw',
                     background: 'var(--bg)',
                     border: 'none', borderRadius: 0, boxShadow: 'none',
-                    paddingTop: 'env(safe-area-inset-top, 0)',
-                    paddingBottom: 'env(safe-area-inset-bottom, 0)',
-                    paddingLeft: 'env(safe-area-inset-left, 0)',
-                    paddingRight: 'env(safe-area-inset-right, 0)',
                   }
                 : {
                     width: width || sz.width,

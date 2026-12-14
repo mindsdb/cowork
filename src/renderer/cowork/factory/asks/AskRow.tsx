@@ -10,7 +10,7 @@ import { createPortal } from 'react-dom';
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { ArrowRight, CircleAlert, FileText, ListChecks, MessageCircleQuestion, PenLine, Power, Shield } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
-import { ActionBar, type ActionBarProps, type ActionSpec } from '../../components/ui/ActionBar';
+import { ActionBar, shortcutHint, type ActionBarProps, type ActionSpec } from '../../components/ui/ActionBar';
 import Button from '../../components/ui/Button';
 import { Modal, ModalHeader } from '../../components/ui/Modal';
 import type { StartState } from '../start/HostedStartComposer';
@@ -84,19 +84,25 @@ export function AskRow({ tone, icon, kind, text, title, note, children, onDetail
   </div>;
 }
 
-function RowButton({ action, primary = false }: { action: ActionSpec; primary?: boolean }) {
+/* A row's button, with its chord's hint, such as ⌘↵, or Ctrl↵ where the
+   chord is Ctrl+Enter. */
+function RowButton({ action, primary = false, describedBy }: { action: ActionSpec; primary?: boolean; describedBy?: string }) {
   return <Button size="sm" variant={primary ? 'primary' : action.tone === 'danger' ? 'danger' : 'default'} disabled={action.disabled}
-    aria-busy={action.busy || undefined} aria-keyshortcuts={action.shortcut} onClick={action.onClick}>
-    {action.label}{action.shortcut === 'Meta+Enter' && <kbd aria-hidden="true" className="ml-1 text-xs opacity-75">⌘↵</kbd>}
+    aria-busy={action.busy || undefined} aria-keyshortcuts={action.shortcut} aria-describedby={describedBy} onClick={action.onClick}>
+    {action.label}{action.shortcut && <kbd aria-hidden="true" className="ml-1 text-xs opacity-75">{shortcutHint(action.shortcut)}</kbd>}
   </Button>;
 }
 
 /** A row's main buttons from its card's action row: the secondary, such as
- * Deny, then the primary, such as Allow once. */
-export function AskRowActions({ actions, primary, secondary }: { actions: ActionBarProps; primary: boolean; secondary: boolean }) {
+ * Deny, then the primary, such as Allow once. `describedBy` names the row's
+ * own note that both describe, since the actions' `describedBy` names a line
+ * in Details. */
+export function AskRowActions({ actions, primary, secondary, describedBy }: {
+  actions: ActionBarProps; primary: boolean; secondary: boolean; describedBy?: string;
+}) {
   return <>
-    {secondary && actions.secondary && <RowButton action={actions.secondary} />}
-    {primary && actions.primary && <RowButton action={actions.primary} primary={actions.primary.tone !== 'danger'} />}
+    {secondary && actions.secondary && <RowButton action={actions.secondary} describedBy={describedBy} />}
+    {primary && actions.primary && <RowButton action={actions.primary} primary={actions.primary.tone !== 'danger'} describedBy={describedBy} />}
   </>;
 }
 
@@ -106,10 +112,22 @@ export function DetailsActions({ actions }: { actions: ActionBarProps }) {
   return <ActionBar {...actions} menuSide="top" className="factory-ask-details__actions" />;
 }
 
+/** The platform's chord modifier: Cmd with no Ctrl on macOS (`mac`), and
+ * Ctrl with no Cmd elsewhere, as Factory's other shortcuts read the platform. */
+export function answerChord(event: KeyboardEvent<HTMLElement>, mac: boolean): boolean {
+  return mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+}
+
+/** The chord alone on Enter, as a row's buttons take it: ⌘↵ where `mac`,
+ * and Ctrl+Enter elsewhere. */
+export function isRowKey(event: KeyboardEvent<HTMLElement>, mac: boolean): boolean {
+  return !event.defaultPrevented && !event.nativeEvent.isComposing && event.key === 'Enter' && answerChord(event, mac)
+    && !event.altKey && !event.shiftKey && !event.repeat;
+}
+
 /** ⌘↵ alone, as a row's Start or primary button takes it. */
 export function isRowStartKey(event: KeyboardEvent<HTMLElement>): boolean {
-  return !event.defaultPrevented && !event.nativeEvent.isComposing && event.key === 'Enter' && event.metaKey
-    && !event.ctrlKey && !event.altKey && !event.shiftKey && !event.repeat;
+  return isRowKey(event, true);
 }
 
 /** Clicks the Start of the composer kept in a row's Details, so its checks,

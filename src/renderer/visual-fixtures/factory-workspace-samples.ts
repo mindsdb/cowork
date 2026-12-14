@@ -1,4 +1,5 @@
 import { agent, ask, snapshot, workItem } from '../cowork/factory/inbox/inboxFixtures';
+import type { FactoryAsk } from '../cowork/factory/asks/types';
 import type { PageDetail } from '../cowork/factory/library/pages';
 import { initialWorkspace, restoredLayout, workspaceReducer, type WorkspaceRoute } from '../cowork/factory/workspace/workspaceModel';
 import { savedWorkspace } from '../../shared/factory-workspace';
@@ -20,6 +21,37 @@ const sample = {
   open_asks: [ask('plan', { session_id: build.session_id, work_item_id: retry.id, summary: 'Approve the plan?' })],
 };
 export const workspaceSample = snapshot(sample);
+
+/* A Codex tab's asks on the sync job, from its Start work agent, in the
+   shapes cowork-server's codex_permission_asks.py and codex_hook_adapter.py
+   open them: `held` a shell command that needs more than Codex's sandbox
+   allows, which only the Inbox can answer for 30 seconds, `tab` the same ask
+   left to the agent's Terminal, and `plan` a Plan mode question, which Codex
+   shows in its Terminal alone. */
+export const CODEX_ASK_CASES = ['held', 'tab', 'plan'] as const;
+export type CodexAskCase = typeof CODEX_ASK_CASES[number];
+const CODEX_HOLD_MS = 30_000;
+export function codexAsk(codexCase: CodexAskCase, openedAt: number): FactoryAsk {
+  const opening = { session_id: 'codex-start', work_item_id: retry.id, agent_name: 'Start work', harness: 'codex_tab' as const,
+    source: 'hook' as const, opened_seq: 20, opened_at: new Date(openedAt).toISOString() };
+  if (codexCase === 'plan') return ask('codex-plan', { ...opening, kind: 'question', summary: 'request_user_input', answerable_in: ['tab'] });
+  const held = codexCase === 'held';
+  return ask('codex-shell', { ...opening, summary: 'Bash',
+    grant: { type: 'command', command: 'curl api.github.com', paths: [], hosts: [], remember: null },
+    answerable_in: held ? ['inbox'] : ['tab'], expires_at: held ? new Date(openedAt + CODEX_HOLD_MS).toISOString() : null,
+    expiry_effect: held ? 'tab_dialog' : null });
+}
+/* The sync job at Start work, whose Codex tab waits on the ask. */
+export function codexSample(codexCase: CodexAskCase, openedAt: number) {
+  const startWork = agent('codex-start', retry.id, { harness: 'codex_tab', name: 'Start work', flow_agent: 'start_work',
+    group: 'needs_you', state: 'needs_you', line_code: 'needs_you', state_since: new Date(openedAt).toISOString(),
+    pick: { model: 'gpt-6.1-sol', effort: 'high' } });
+  return snapshot({
+    work_items: [{ ...retry, flow_step: 'start_work', agent_step: 'draft', session_ids: [startWork.session_id] }],
+    sessions: [startWork],
+    open_asks: [codexAsk(codexCase, openedAt)],
+  });
+}
 
 /* The R14 workspace boards' side bar: the login test, its Review waiting
    on a fix plan for 34 minutes, above the sync job's Build, waiting 2
@@ -85,7 +117,7 @@ function page(id: string, title: string, body: string, kind: PageDetail['kind'],
     work_item_id: item.id, work_item_title: item.title,
     writer_name: 'Build', writer_flow_agent: 'build', writer_session_id: 'build',
     updated_at: retry.updated_at, read_at: null, asked: null, path: id + '.md', version: 1, head_version: 1,
-    trashed_at: null, purge_at: null, file_missing: false, file_state: 'ok', body_markdown: body };
+    trashed_at: null, file_missing: false, file_state: 'ok', body_markdown: body };
 }
 export const samplePages = [
   page('plan', 'Retry the sync job on network errors',

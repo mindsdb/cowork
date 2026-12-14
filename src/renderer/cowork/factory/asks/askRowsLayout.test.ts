@@ -74,6 +74,32 @@ describe('the rows of open asks', () => {
     expect(text.get('white-space')).toBe('nowrap');
     expect(text.get('text-overflow')).toBe('ellipsis');
   });
+
+  /* A Codex tab's sandbox line beside the buttons runs up to 67 characters in
+     German. A note with no width of its own grows only into the room the
+     line leaves, up to its own length, so the command the row's Allow once
+     allows keeps its whole width, and the note ends with … when cut. Its
+     indent takes the row's gap before it, which its negative margin gives
+     back, so a note with no room costs the line no pixel either. Measured
+     in headless Chromium with Inter, at 405 to 1100 px in English, German
+     and pt-BR, a row cuts its line no more with the note than without it. */
+  it("gives way before the row's line with a note beside its buttons, ending with … when cut", () => {
+    const note = declarations(asks, '.factory-ask-row__note');
+    expect(note.get('flex')).toBe('999 1 0');
+    expect(note.get('min-width')).toBe('0');
+    expect(note.get('max-width')).toBe('max-content');
+    const gap = declarations(asks, '.factory-ask-row').get('gap');
+    expect(gap).toBe('10px');
+    expect(note.get('margin-inline-start')).toBe('-' + gap);
+    expect(note.get('text-indent')).toBe(gap);
+    expect(note.get('overflow')).toBe('hidden');
+    expect(note.get('white-space')).toBe('nowrap');
+    expect(note.get('text-overflow')).toBe('ellipsis');
+    /* The size and color of the row's state note, which it shows in place of. */
+    const state = declarations(asks, '.factory-ask-row__off, .factory-ask-row__state');
+    expect(note.get('font-size')).toBe(state.get('font-size'));
+    expect(note.get('color')).toBe(declarations(asks, '.factory-ask-row__state').get('color'));
+  });
 });
 
 describe("the agent's info line", () => {

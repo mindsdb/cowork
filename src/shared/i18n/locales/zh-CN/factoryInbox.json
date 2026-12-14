@@ -9,7 +9,6 @@
     "changesTitle": "丢弃本地更改？",
     "changesHelp": "Factory 会停用受管理的工作树，并将其中的工作文件保存在 retained-worktrees 恢复文件夹中。即使本地分支包含尚未推送的提交，清理时也可能删除该分支。清理不会更改远程分支。",
     "stopAgent": "停止 {name}",
-    "stopNowAgent": "立即停止 {name}",
     "keep": "继续运行",
     "closeAnyway": "仍然关闭",
     "dropAnyway": "仍然放弃",
@@ -49,7 +48,7 @@
     "captureText": "记录选中的文本",
     "highlight": "高亮选中的文本",
     "note": "为选中的文本添加笔记",
-    "toggleTray": "打开或关闭托盘",
+    "togglePanel": "打开或关闭右侧面板",
     "sendTray": "发送托盘中的笔记",
     "oldestAsk": "打开最早的请求",
     "hideSidebar": "隐藏侧栏",
@@ -261,6 +260,12 @@
     "ops": "运维",
     "architecture": "架构",
     "general": "通用"
+  },
+  "kind": {
+    "pickedByStartWork": "{kind}（由开始工作选择）",
+    "change": "更改",
+    "named": "类型：{kind}",
+    "fixed": "工作类型已无法更改。"
   },
   "priority": {
     "1": "紧急",

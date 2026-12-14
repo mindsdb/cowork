@@ -115,7 +115,7 @@ describe("the work item page in Linear's layout", () => {
   const planAsk = ask('plan', { kind: 'plan_review', session_id: 'build', work_item_id: ID, opened_at: minutesAgo(2) });
   const finding: PageSummary = { page_id: 'f1', project_id: 'p1', project_name: 'general', kind: 'findings',
     title: 'Where the sync job retries', path: 'f1.md', writer_session_id: 'build', writer_flow_agent: 'build', work_item_id: ID,
-    work_item_title: null, head_version: 1, updated_at: minutesAgo(5), read_at: null, asked: null, trashed_at: null, purge_at: null,
+    work_item_title: null, head_version: 1, updated_at: minutesAgo(5), read_at: null, asked: null, trashed_at: null,
     file_missing: false };
 
   function page(props: Partial<Parameters<typeof WorkItemPage>[0]> = {}, fields: Partial<InboxWorkItem> = {}) {
@@ -165,7 +165,7 @@ describe("the work item page in Linear's layout", () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     page();
     const panel = screen.getByRole('complementary', { name: 'Work item panel' });
-    expect(Array.from(panel.querySelectorAll('.factory-wi-card__toggle'), node => node.textContent))
+    expect(Array.from(panel.querySelectorAll('.factory-panel-card__toggle'), node => node.textContent))
       .toEqual(['Properties', 'Steps', 'Time and cost', 'Activity']);
     expect(within(panel).getByText('$3.72 so far')).toBeVisible();
     expect(within(panel).getByText('83%')).toBeVisible();

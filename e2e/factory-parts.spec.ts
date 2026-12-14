@@ -173,21 +173,21 @@ test('an Anton row shows no effort or access chip', async ({ page }) => {
   await expect(anton.locator('.factory-chip')).toHaveText('Anton · Sonnet 5.5');
 });
 
-test('the bar puts Back on the 22px edge, then the 220 by 28 search field, 10px before the breadcrumb', async ({ page }) => {
-  await open(page, '?view=bar&width=590&query=sync');
+test('the bar puts Back on the 22px edge, then Forward, and the breadcrumb 12px after Forward, with no search field', async ({ page }) => {
+  await open(page, '?view=bar&width=590');
   const bar = page.locator('.factory-workspace__bar');
   await shot(page, 'bar-590', bar);
   const back = page.getByRole('button', { name: 'Back' });
   const forward = page.getByRole('button', { name: 'Forward' });
-  const field = page.getByRole('button', { name: 'Search, last search: sync' });
   expect(Math.abs(await inkLeft(back.locator('svg')) - (await box(bar)).x - EDGE)).toBeLessThanOrEqual(0.5);
-  expect(await box(field)).toMatchObject({ width: 220, height: 28 });
-  expect((await box(field)).x).toBeGreaterThan((await box(forward)).x + (await box(forward)).width);
-  await expect(field).toContainText('Search: sync');
-  await expect(field).toContainText(/⌘K|Ctrl\+K/);
+  await expect(bar.getByRole('button', { name: /^Search/ })).toHaveCount(0);
+  /* The breadcrumb starts with the work item's icon, 12px after Forward,
+     and the work item's link follows the icon 6px on. */
   const crumb = page.getByRole('navigation', { name: 'Where you are' });
+  const icon = await box(crumb.locator('svg.factory-workspace__crumb-icon').first());
   const link = crumb.getByRole('button', { name: /Fix the flaky login test/ });
-  expect((await box(link)).x - ((await box(field)).x + (await box(field)).width)).toBeCloseTo(10, 0);
+  expect(icon.x - ((await box(forward)).x + (await box(forward)).width)).toBeCloseTo(12, 0);
+  expect((await box(link)).x - (icon.x + icon.width)).toBeCloseTo(6, 0);
 });
 
 test('the Inbox’s breadcrumb draws its 14px glyph, its name and a 26px "Inbox options" button, as InboxA3-Linear-v4 draws them', async ({ page }) => {
@@ -207,9 +207,9 @@ test('the Inbox’s breadcrumb draws its 14px glyph, its name and a 26px "Inbox 
   expect(await box(more)).toMatchObject({ width: 26, height: 26 });
   expect(await box(more.locator('svg'))).toMatchObject({ width: 16, height: 16 });
   expect(await style(more, 'color')).toBe('rgb(138, 151, 174)');
-  /* v4's spacing: 12px from the search field to the glyph, 6px to the name, 4px to the button. */
-  const field = page.getByRole('button', { name: 'Search', exact: true });
-  expect((await box(glyph)).x - ((await box(field)).x + (await box(field)).width)).toBeCloseTo(12, 0);
+  /* 12px from Forward to the glyph, then v4's 6px to the name and 4px to the button. */
+  const forward = page.getByRole('button', { name: 'Forward' });
+  expect((await box(glyph)).x - ((await box(forward)).x + (await box(forward)).width)).toBeCloseTo(12, 0);
   expect((await box(name)).x - ((await box(glyph)).x + 14)).toBeCloseTo(6, 0);
   expect((await box(more)).x - ((await box(name)).x + (await box(name)).width)).toBeCloseTo(4, 0);
   await more.click();
@@ -226,48 +226,22 @@ test('a wide bar shows the work item’s name whole', async ({ page }) => {
   await open(page, '?view=bar&width=590');
   const link = page.getByRole('navigation', { name: 'Where you are' }).getByRole('button', { name: /Fix the flaky login test/ });
   expect(await link.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
-  await expect(page.getByRole('button', { name: 'Search', exact: true })).toContainText('Search');
 });
 
-test('a narrower bar shrinks the field to 120px with the breadcrumb, and drops ⌘K under 160px', async ({ page }) => {
-  await open(page, '?view=bar&width=400&query=sync');
-  const field = page.getByRole('button', { name: 'Search, last search: sync' });
-  expect((await box(field)).width).toBeGreaterThanOrEqual(120);
-  expect((await box(field)).width).toBeLessThan(160);
-  await expect(field).toContainText('Search: sync');
-  await expect(field.locator('kbd')).toBeHidden();
-  await open(page, '?view=bar&width=300');
-  expect((await box(page.getByRole('button', { name: 'Search', exact: true }))).width).toBe(120);
-});
-
-test('in a pane under 300px the field is a 28px magnifier, and its tip names the search and its keys', async ({ page }) => {
-  await open(page, '?view=bar&width=299&query=sync');
-  const button = page.getByRole('button', { name: 'Search, last search: sync' });
-  expect(await box(button)).toMatchObject({ width: 28, height: 28 });
-  await expect(button.locator('.factory-search-field__text')).toBeHidden();
-  await expect(button.locator('kbd')).toBeHidden();
-  await button.hover();
-  await expect(page.getByText(/^Search \((⌘K|Ctrl\+K)\)$/)).toBeVisible();
-});
-
-test('the bar that holds the mode switch swaps in the magnifier under 451px, so its end stays in view', async ({ page }) => {
-  const field = page.getByRole('button', { name: 'Search', exact: true });
+test('the bar that holds the mode switch keeps its end in view down to a 300px pane', async ({ page }) => {
   const bar = page.locator('.factory-workspace__bar');
   const end = page.locator('.factory-workspace__bar-end');
-  await open(page, '?view=bar&width=451&switch=1');
-  expect((await box(field)).width).toBe(120);
-  expect((await box(end)).x + (await box(end)).width).toBeLessThanOrEqual((await box(bar)).x + (await box(bar)).width - 8);
-  await open(page, '?view=bar&width=450&switch=1');
-  expect((await box(field)).width).toBe(28);
-  /* A bar with no switch keeps the field at that width. */
-  await open(page, '?view=bar&width=450');
-  expect((await box(field)).width).toBeGreaterThan(120);
+  for (const width of [451, 300]) {
+    await open(page, `?view=bar&width=${width}&switch=1`);
+    expect((await box(end)).x + (await box(end)).width).toBeLessThanOrEqual((await box(bar)).x + (await box(bar)).width - 8);
+  }
 });
 
-test('each pane of a split bar has its own search field', async ({ page }) => {
-  await open(page, '?view=bar&width=1180&split=1&query=sync');
+test('no pane of a split bar draws a search field', async ({ page }) => {
+  await open(page, '?view=bar&width=1180&split=1');
   await shot(page, 'bar-split', page.getByTestId('pane'));
-  await expect(page.getByRole('button', { name: 'Search, last search: sync' })).toHaveCount(2);
+  await expect(page.getByRole('navigation', { name: 'Where you are' })).toHaveCount(2);
+  await expect(page.getByTestId('pane').getByRole('button', { name: /^Search/ })).toHaveCount(0);
 });
 
 /* The side bar's rows: in a 300px side bar, every row is two lines, whatever its
@@ -314,5 +288,182 @@ test.describe('the side bar rows', () => {
   test('the side bar rows have no accessibility violations', async ({ page }) => {
     await open(page, '?view=sidebar');
     expect(await axeViolations(page, '[data-testid="sidebar"]')).toEqual([]);
+  });
+});
+
+/* A Claude Code agent's own plan and question on the hosted agent's visual
+   fixture (agent.html), at 850px tall, about what a 1440 by 900 screen leaves
+   the window: the plan box is the card's only scroller, the frame around it
+   draws the focus ring its fade would clip, on the agent's page the plan
+   waits as one row whose Details holds the plan, and a question's Your
+   answer is the plan input's box. */
+test.describe("a Claude Code agent's own plan and question", () => {
+  const LONG_PLAN = '6 · Coordinator panel: a long plan';
+
+  async function openAgent(page: Page, query: string) {
+    await page.setViewportSize({ width: 1440, height: 850 });
+    await page.goto('/agent.html' + query);
+  }
+
+  async function planCard(page: Page, frame: string) {
+    await openAgent(page, '?case=plan-cards');
+    const card = page.locator(`[data-state="${frame}"] .factory-ask--plan`);
+    await expect(card).toBeVisible();
+    return card;
+  }
+
+  /* The share of the pixels in `clip` within 48 of `color` on each channel,
+     read from a screenshot the page draws on a canvas. */
+  async function shareOf(page: Page, clip: { x: number; y: number; width: number; height: number }, color: string) {
+    const png = await page.screenshot({ clip });
+    return page.evaluate(async ({ data, rgb }) => {
+      const image = new Image();
+      image.src = 'data:image/png;base64,' + data;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext('2d')!;
+      context.drawImage(image, 0, 0);
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      let near = 0;
+      for (let at = 0; at < pixels.length; at += 4) {
+        if ([0, 1, 2].every(channel => Math.abs(pixels[at + channel] - rgb[channel]) <= 48)) near += 1;
+      }
+      return near / (pixels.length / 4);
+    }, { data: png.toString('base64'), rgb: color.match(/\d+/g)!.slice(0, 3).map(Number) });
+  }
+
+  test('a focused, scrolled plan box draws its focus ring above and below its fade', async ({ page }) => {
+    const card = await planCard(page, LONG_PLAN);
+    const plan = card.getByRole('region', { name: 'Plan', exact: true });
+    const frame = card.locator('.factory-ask__plan-frame');
+    await card.scrollIntoViewIfNeeded();
+    await plan.evaluate(element => { element.scrollTop = (element.scrollHeight - element.clientHeight) / 2; });
+    await expect(plan).toHaveClass(/is-cut-start/);
+    await expect(plan).toHaveClass(/is-cut-end/);
+    const edges = async () => {
+      const { x, y, width, height } = await box(frame);
+      /* The ring's 2px line, 2px outside the frame. */
+      return [{ x: x + 16, y: y - 4, width: width - 32, height: 2 }, { x: x + 16, y: y + height + 2, width: width - 32, height: 2 }];
+    };
+    const accent = await page.evaluate(() => {
+      const probe = document.createElement('span');
+      probe.style.color = 'var(--accent)';
+      document.body.append(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    });
+    for (const edge of await edges()) expect(await shareOf(page, edge, accent)).toBeLessThan(0.1);
+    /* Tab walks the card's stops from the card, as it does in the panel: the
+       box is one of them, once, and draws its ring while it holds focus. */
+    await card.focus();
+    let visits = 0;
+    for (let presses = 0; presses < 12; presses += 1) {
+      await page.keyboard.press('Tab');
+      const focus = await card.evaluate(element => ({ inCard: element.contains(document.activeElement),
+        onPlan: document.activeElement?.matches('.factory-ask__plan:focus-visible') === true && document.activeElement.scrollTop > 0 }));
+      if (!focus.inCard) break;
+      if (!focus.onPlan) continue;
+      visits += 1;
+      for (const edge of await edges()) expect(await shareOf(page, edge, accent)).toBeGreaterThan(0.9);
+    }
+    expect(visits).toBe(1);
+  });
+
+  test('a long coordinator plan keeps Keep planning and Approve plan in view at 850px, its box the only scroller', async ({ page }) => {
+    const card = await planCard(page, LONG_PLAN);
+    const plan = card.getByRole('region', { name: 'Plan', exact: true });
+    expect(await plan.evaluate(element => element.scrollHeight > element.clientHeight + 1)).toBe(true);
+    const tray = card.locator(':scope > .code-decision-tray');
+    expect(await tray.evaluate(element => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(1);
+    await card.evaluate(element => element.scrollIntoView({ block: 'start' }));
+    expect((await box(card)).height).toBeLessThanOrEqual(850);
+    for (const name of ['Keep planning', 'Approve plan']) await expect(card.getByRole('button', { name })).toBeInViewport({ ratio: 1 });
+  });
+
+  test("Build's plan waits as one row above its Terminal, and Details holds the plan with both answers in view", async ({ page }) => {
+    await openAgent(page, '?case=plan');
+    const row = page.getByRole('group', { name: 'Plan Build’s plan is ready' });
+    await expect(row).toBeVisible();
+    await expect(row.getByRole('button')).toHaveText([/^Approve plan/, 'Details']);
+    const rowBox = await box(row);
+    expect(rowBox.height).toBeLessThanOrEqual(48);
+    for (const button of await row.getByRole('button').all()) {
+      const { y, height } = await box(button);
+      expect(y).toBeGreaterThanOrEqual(rowBox.y);
+      expect(y + height).toBeLessThanOrEqual(rowBox.y + rowBox.height);
+    }
+    expect(rowBox.y + rowBox.height).toBeLessThanOrEqual((await box(page.getByRole('tabpanel', { name: 'Terminal' }))).y);
+    await row.getByRole('button', { name: 'Details' }).click();
+    const details = page.getByRole('dialog', { name: 'Build · Plan' });
+    await expect(details.getByRole('heading', { name: 'Retry the sync job on network errors' })).toBeVisible();
+    await expect(details.getByText('Effort for the build: Xhigh')).toBeVisible();
+    await expect(details.getByRole('textbox', { name: 'Add your input (optional)' })).toBeVisible();
+    for (const name of ['Keep planning', 'Approve plan']) await expect(details.getByRole('button', { name })).toBeInViewport({ ratio: 1 });
+  });
+
+  /* MarkdownContent gives a ## heading a 1.3 line, so Details sets each
+     heading on the text's own line. */
+  test("Details sets the plan's headings on its text's line", async ({ page }) => {
+    await openAgent(page, '?case=plan');
+    await page.getByRole('group', { name: 'Plan Build’s plan is ready' }).getByRole('button', { name: 'Details' }).click();
+    const text = page.getByRole('dialog', { name: 'Build · Plan' }).locator('.factory-ask-details__text');
+    const body = await style(text.getByText(/^The sync job fails the whole run/), 'line-height');
+    expect(parseFloat(body)).toBeCloseTo(13.5 * 1.55, 1);
+    await expect(text.getByRole('heading').first()).toHaveText('Retry the sync job on network errors');
+    for (const heading of await text.getByRole('heading').all()) expect(await style(heading, 'line-height')).toBe(body);
+  });
+
+  /* A question's Your answer takes the box of the plan's input
+     (R7-Asks-v3): 9px corners, no grip, 13.5px type, the strong border and
+     8 by 12 padding, under the board's 12px label on an 18px line, in a
+     lone question's Details and in a set's. */
+  test("every Your answer box in a question's Details is the plan input's box", async ({ page }) => {
+    const BOX = ['border-radius', 'resize', 'font-size', 'border-color', 'padding'];
+    const boxOf = (input: Locator) => input.evaluate((element, names) => {
+      const computed = getComputedStyle(element);
+      return Object.fromEntries(names.map(name => [name, computed.getPropertyValue(name)]));
+    }, BOX);
+    /* Opens a frame's row's Details, with neither the pointer nor the focus on a box. */
+    const details = async (frame: string, name: string) => {
+      await page.locator(`[data-state="${frame}"] .factory-ask-row`).getByRole('button', { name: 'Details', exact: true }).click();
+      const dialog = page.getByRole('dialog', { name });
+      await expect(dialog).toBeVisible();
+      await page.mouse.move(0, 0);
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      return dialog;
+    };
+    await openAgent(page, '?case=plan-cards');
+    const plan = await boxOf((await details('1 · Agent page: the plan as its row', 'Build · Plan'))
+      .getByRole('textbox', { name: 'Add your input (optional)' }));
+    expect(plan).toMatchObject({ 'border-radius': '9px', resize: 'none', 'font-size': '13.5px', padding: '8px 12px' });
+    await page.keyboard.press('Escape');
+    const labels: Record<string, string>[] = [];
+    for (const [frame, count] of [['10 · A question: one click answers', 1], ['11 · Two questions: Answer opens Details', 2]] as const) {
+      const answers = (await details(frame, 'Build · Question')).getByRole('textbox', { name: 'Your answer' });
+      await expect(answers).toHaveCount(count);
+      for (const answer of await answers.all()) {
+        expect.soft(await boxOf(answer), frame).toEqual(plan);
+        labels.push(await answer.evaluate(element => {
+          const computed = getComputedStyle(element.closest('label')!);
+          return { 'font-size': computed.fontSize, 'line-height': computed.lineHeight, color: computed.color };
+        }));
+      }
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    }
+    expect(labels[0]).toMatchObject({ 'font-size': '12px', 'line-height': '18px' });
+    for (const label of labels) expect.soft(label).toEqual(labels[0]);
+  });
+
+  test('the plan cards and rows have no accessibility violations', async ({ page }) => {
+    await planCard(page, LONG_PLAN);
+    const plans = await page.locator('[data-shot="plan-cards"] > section').evaluateAll(frames => frames
+      .filter(frame => frame.querySelector('[data-factory-ask^="plan-"]'))
+      .map(frame => `[data-state="${frame.getAttribute('data-state')}"]`));
+    expect(plans).toHaveLength(9);
+    expect(await axeViolations(page, ...plans)).toEqual([]);
   });
 });

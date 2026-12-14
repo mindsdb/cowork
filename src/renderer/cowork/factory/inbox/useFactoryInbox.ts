@@ -5,7 +5,8 @@
  * progress line still changes in place.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent } from 'react';
-import { countOpenFactoryAsks, type FactoryNotificationTarget } from '../../../../shared/factory-notifications';
+import { HOSTED_HARNESSES, isOneOf } from '../../../../shared/factory-contract';
+import { countOpenFactoryAsks, isActionableCoordinatorAsk, type FactoryNotificationTarget } from '../../../../shared/factory-notifications';
 
 import type { FactoryAsk } from '../asks/types';
 import { useFactoryAsks } from '../asks/useFactoryAsks';
@@ -58,24 +59,33 @@ export interface CoordinatorOpening {
   notification: Extract<FactoryNotificationTarget, { kind: 'coordinator' }>;
 }
 
+/* An answered-notes notification, which opens its Library page with the
+   send's thread in view (useFactoryWindow). The Inbox's own view stays as it was. */
+export interface LibraryThreadOpening {
+  kind: 'library-thread';
+  notification: Extract<FactoryNotificationTarget, { kind: 'library-thread' }>;
+}
+
 /*
- * Whether a Claude Code agent's ask notification opens the agent rather than
- * its work item's page. Only a hosted Claude Code agent's page shows asks
- * above its Terminal, and only the ones agentPageAsks picks, so any other ask
- * opens the work item's page, which shows it. An ask the store no longer holds
- * still opens the agent. Before the first snapshot the harness is unknown, and
- * the work item's page shows the ask.
+ * Whether a hosted agent's ask notification, a Claude Code or Codex tab's,
+ * opens the agent rather than its work item's page. Only a hosted agent's
+ * page shows its terminal asks above its sections, which the notification
+ * opens on its Terminal, and only the ones agentPageAsks picks, so any other
+ * ask opens the work item's page, which shows it. An ask the store no longer
+ * holds still opens the agent. Before the first snapshot the harness is
+ * unknown, and the work item's page shows the ask.
  */
 export function notificationOpensAgent(target: Extract<FactoryNotificationTarget, { kind: 'agent' }>,
   snapshot: InboxSnapshot | null, asks: readonly FactoryAsk[]): boolean {
   const agent = snapshot?.sessions.find(row => row.session_id === target.sessionId);
-  if (!snapshot || agent?.harness !== 'claude_code') return false;
+  if (!snapshot || !agent || !isOneOf(HOSTED_HARNESSES, agent.harness)) return false;
   const ask = asks.find(candidate => matchesNotificationOpening(candidate, target));
   if (!ask) return true;
   const item = snapshot.work_items.find(candidate => candidate.id === agent.work_item_id && candidate.project_id === agent.project_id);
   if (!item) return false;
   return agentPageAsks(asks, {
-    projectId: item.project_id, workItemId: item.id, epoch: snapshot.epoch, sessionId: agent.session_id, agent, terminalOnly: true,
+    projectId: item.project_id, workItemId: item.id, epoch: snapshot.epoch, sessionId: agent.session_id, agent, showsPrompts: true,
+    hostedClaude: agent.harness === 'claude_code',
   }).cards.includes(ask);
 }
 
@@ -121,7 +131,7 @@ interface UseFactoryInboxOptions {
   enabled: boolean;
   storeKey: string;
   /* Brings the Inbox, or an agent's ask, into the main area. */
-  onOpen: (view: InboxView | AgentOpening | CoordinatorOpening) => void;
+  onOpen: (view: InboxView | AgentOpening | CoordinatorOpening | LibraryThreadOpening) => void;
 }
 
 function keyboardFocus(target: EventTarget): boolean {
@@ -208,7 +218,7 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
   const showTab = useCallback((tab: WorkItemsTab) => {
     setViewFor({ store, epoch: latestRef.current?.epoch, view: { kind: 'list', tab } });
   }, [store]);
-  const show = useCallback((next: InboxView | AgentOpening | CoordinatorOpening) => {
+  const show = useCallback((next: InboxView | AgentOpening | CoordinatorOpening | LibraryThreadOpening) => {
     if (next.kind === 'list' || next.kind === 'item') setViewFor({ store, epoch: latestRef.current?.epoch, view: next });
     openRef.current(next);
   }, [store]);
@@ -228,15 +238,18 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
       show({ kind: 'agent', sessionId: target.sessionId, workItemId: target.kind === 'agent' ? target.workItemId : null,
         notification: target });
     } else if (target.kind === 'agent' && notificationOpensAgent(target, known, asksRef.current)) {
-      /* A Claude Code agent's page shows its own asks above its Terminal, so
+      /* A hosted agent's page shows its own asks above its Terminal, so
          the click opens the agent when that page shows this ask. */
       show({ kind: 'agent', sessionId: target.sessionId, workItemId: target.workItemId, notification: target });
     } else if (target.kind === 'agent' || target.kind === 'work-item') {
       show({ kind: 'item', id: target.workItemId, notification: target });
     } else if (target.kind === 'coordinator') {
       show({ kind: 'coordinator', notification: target });
+    } else if (target.kind === 'library-thread') {
+      show({ kind: 'library-thread', notification: target });
     } else {
       if (target.needsYou) {
+        if (known?.open_asks.some(isActionableCoordinatorAsk)) setChipsFor(null);
         holdScope.keys.clear();
         setHeldFor(null);
       }

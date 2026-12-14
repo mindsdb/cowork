@@ -187,10 +187,9 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
       await Promise.all(operation.stops.map(async stop => {
         const eligible = check.running_agents.some(agent => agent.session_id === stop.session_id &&
           agent.work_item_id === stop.work_item_id && agent.launch_seq === stop.launch_seq && agent.harness === stop.harness &&
-          agent.stop_capability === (stop.choice === 'now' ? 'now' : 'graceful'));
-        const stopped = eligible && await (stop.choice === 'now'
-          ? factoryLaunch.stopNow(stop.session_id, false, false, stop.launch_seq, stop.work_item_id, operation.operation_id)
-          : factoryLaunch.stop(stop.session_id, stop.launch_seq, stop.work_item_id, operation.operation_id)).catch(() => false);
+          agent.stop_capability === 'graceful');
+        const stopped = eligible && await factoryLaunch.stop(stop.session_id, stop.launch_seq, stop.work_item_id, operation.operation_id)
+          .catch(() => false);
         if (signal.aborted) return;
         if (!stopped && !replayOnly) toast.add({ type: 'danger', title: t('lifecycle.stopFailed', { name: stop.name }) });
         if (stopped || !eligible) {

@@ -2,6 +2,12 @@ import type { ReactNode } from 'react';
 
 /* Hand-written types for the Composer.jsx props that TypeScript callers pass.
    Composer.jsx documents each prop; keep the two in step. */
+
+/* A store of unsent text by surface, as useDraft reads and writes it. */
+export interface ComposerDraftStore {
+  get(key: string): string;
+  set(key: string, text: string): void;
+}
 export interface ComposerProps {
   /* Told the trimmed text on Send. Never called while `canSend` refuses. */
   onSend?: (text: string) => unknown;
@@ -13,6 +19,10 @@ export interface ComposerProps {
   canSend?: ((text: string) => boolean) | null;
   /* The surface the unsent text belongs to, so a draft survives navigation. */
   draftKey?: string | null;
+  /* Where the unsent text lives; the window's own draft store by default. */
+  draftStore?: ComposerDraftStore;
+  /* Told the text after each change, typed, pasted or placed, and once as the box mounts. */
+  onValueChange?: (text: string) => void;
   hideMeta?: boolean;
   /* Leaves out the usage bar above the box, for a surface that doesn't spend the Cowork chat's usage (Factory's coordinator panel). */
   hideUsage?: boolean;

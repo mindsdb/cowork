@@ -9,7 +9,6 @@
     "changesTitle": "Lokale Änderungen verwerfen?",
     "changesHelp": "Factory nimmt den verwalteten Arbeitsbaum außer Betrieb und bewahrt seine Arbeitsdateien im Wiederherstellungsordner retained-worktrees auf. Bei der Bereinigung kann der lokale Branch auch dann gelöscht werden, wenn er noch nicht gepushte Commits enthält. Remote-Branches werden nie geändert.",
     "stopAgent": "{name} stoppen",
-    "stopNowAgent": "{name} jetzt stoppen",
     "keep": "Weiterlaufen lassen",
     "closeAnyway": "Trotzdem schließen",
     "dropAnyway": "Trotzdem verwerfen",
@@ -49,7 +48,7 @@
     "captureText": "Ausgewählten Text erfassen",
     "highlight": "Ausgewählten Text hervorheben",
     "note": "Notiz zum ausgewählten Text",
-    "toggleTray": "Ablage öffnen oder schließen",
+    "togglePanel": "Rechten Bereich öffnen oder schließen",
     "sendTray": "Notizen der Ablage senden",
     "oldestAsk": "Älteste Anfrage öffnen",
     "hideSidebar": "Seitenleiste ausblenden",
@@ -261,6 +260,12 @@
     "ops": "Betrieb",
     "architecture": "Architektur",
     "general": "Allgemein"
+  },
+  "kind": {
+    "pickedByStartWork": "{kind}, gewählt von „Arbeit starten“",
+    "change": "Ändern",
+    "named": "Art: {kind}",
+    "fixed": "Die Art der Arbeit lässt sich nicht mehr ändern."
   },
   "priority": {
     "1": "Dringend",

@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { sharedTranslator } from '../../../lib/i18n';
 import { agent, minutesAgo, NOW } from '../inbox/inboxFixtures';
 import type { Translate } from '../inbox/inboxLabels';
-import { TOOLS_CAUSES, WRAP_UP_CAUSES, type InboxAgent, type SessionCost } from '../inbox/inboxModel';
+import { LINE_CODES, TOOLS_CAUSES, WRAP_UP_CAUSES, type InboxAgent, type SessionCost } from '../inbox/inboxModel';
 import {
   agentTitle, costCell, harnessLabel, lineTone, offersStop, offersStopNow, pickLine, recordsLine, stateLine, timeInState,
-  toolsLine, watchLine, workItemLabel,
+  toolsLine, watchLine, workItemLabel, writtenPage,
 } from './agentsLabels';
 
 const t = sharedTranslator('factoryAgents');
@@ -447,9 +447,13 @@ describe('the Stop and Stop now a row offers', () => {
     expect([offersStop(ended), offersStopNow(ended)]).toEqual([false, false]);
   });
 
-  it('offers an Anton agent Stop now and no Stop, since it writes no note', () => {
-    const anton = row({ harness: 'anton' });
-    expect([offersStop(anton), offersStopNow(anton)]).toEqual([false, true]);
+  it('offers a running Anton agent both, since the sidecar delivers its wrap-up to its chat', () => {
+    for (const state of ['working', 'needs_you', 'idle'] as const) {
+      const anton = row({ harness: 'anton', state, line_code: state });
+      expect([offersStop(anton), offersStopNow(anton)], state).toEqual([true, true]);
+    }
+    const stopping = row({ harness: 'anton', state: 'stopping', line_code: 'stopping_wrap_up' });
+    expect([offersStop(stopping), offersStopNow(stopping)]).toEqual([false, false]);
   });
 
   it.each(['stop_wrap_up_unfinished', 'stop_wrap_up_waits_outside'] as const)(
@@ -463,4 +467,32 @@ describe('the Stop and Stop now a row offers', () => {
       const waiting = row({ state: 'idle', group: 'idle', line_code, action_code: 'stop_now' });
       expect([offersStop(waiting), offersStopNow(waiting)]).toEqual([false, false]);
     });
+});
+
+describe('the page an Anton row names', () => {
+  const page = { page_id: 'page-7', title: 'Retry limits in our other jobs' };
+  const anton = (fields: Partial<InboxAgent>) => agent('a1', '00000001-0000-4000-8000-000000000001', {
+    harness: 'anton', flow_agent: 'answer', latest_page: page, ...fields,
+  });
+
+  it('names the latest page its session wrote in place of a working or an idle line, which say nothing of their own', () => {
+    expect(writtenPage(anton({ state: 'working', line_code: 'working' }))).toEqual(page);
+    expect(writtenPage(anton({ group: 'idle', state: 'idle', line_code: 'idle' }))).toEqual(page);
+    expect(stateLine(t, inbox, anton({ state: 'working', line_code: 'working' }), NOW, 'en')).toBeNull();
+    expect(stateLine(t, inbox, anton({ group: 'idle', state: 'idle', line_code: 'idle' }), NOW, 'en')).toBeNull();
+  });
+
+  it('leaves every other line in its place: one that needs the user, a start, a wait, a stop, a failure or an end', () => {
+    for (const code of LINE_CODES.filter(code => code !== 'working' && code !== 'idle')) {
+      expect(writtenPage(anton({ line_code: code })), code).toBeNull();
+    }
+    expect(writtenPage(anton({ line_code: null }))).toBeNull();
+  });
+
+  it('names none while its session wrote no page, nor for another harness', () => {
+    expect(writtenPage(anton({ line_code: 'working', latest_page: null }))).toBeNull();
+    for (const harness of ['claude_code', 'codex_engine', 'codex_tab', null] as const) {
+      expect(writtenPage(anton({ harness, line_code: 'working' })), String(harness)).toBeNull();
+    }
+  });
 });

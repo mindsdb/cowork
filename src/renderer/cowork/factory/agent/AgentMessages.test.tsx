@@ -16,7 +16,7 @@ vi.mock('../../../platform/host', async actual => ({
 }));
 const read = vi.mocked(readFactoryRoute);
 const send = vi.mocked(deliverFactoryMail);
-const props = { sessionId: 'build', name: 'Build', active: true, chatIsTerminal: false, openConversation: vi.fn() };
+const props = { sessionId: 'build', name: 'Build', active: true, openConversation: vi.fn() };
 const message = {
   id: 'm1', from_session: 'review', from_name: 'Review', to_session: 'build', to_name: 'Build', kind: 'agent_message',
   subject: 'Retry limit?', body: '<strong>Only retry once.</strong>', created_at: '2026-12-13T03:00:00Z',
@@ -34,6 +34,15 @@ describe('the Messages tab', () => {
     read.mockResolvedValue({ kind: 'body', body: { messages: [message] } });
     render(<AgentMessages {...props} />);
     expect(await screen.findByRole('button', { name: /From Review.*Retry limit/ })).toBeVisible();
+  });
+
+  it('shows forwarded peer mail as incoming and attributes a wake to its receiving session', async () => {
+    read.mockResolvedValue(result([{ ...message, to_session: 'previous', to_name: 'Previous coordinator',
+      wake_recipient: { session_id: 'build', name: 'Build' } }]));
+    render(<AgentMessages {...props} />);
+    expect(await screen.findByRole('button', { name: /From Review.*Retry limit.*woke Build/ })).toBeVisible();
+    expect(screen.getByText('This message woke Build.')).toBeVisible();
+    expect(screen.getByText(/Review.*Previous coordinator/)).toBeVisible();
   });
 
   it('reads in both directions, shows the selected body as text, and never marks a read', async () => {

@@ -8,12 +8,17 @@ import { LibraryPage, WorkItemDescription } from './LibraryPage';
 import { FactoryLibraryTab } from './FactoryLibraryTab';
 import { LibraryRequests, useLibraryRequests } from './libraryRequests';
 import { authFetch } from '../../api';
+import { snapshot as inboxSnapshot, workItem as inboxItem } from '../inbox/inboxFixtures';
+import { buildEntries } from '../inbox/inboxModel';
+import { InboxEntriesProvider } from '../inbox/inboxSnapshot';
+import { WorkItemOpenerProvider } from '../inbox/workItemOpener';
 import {
   defaultPreferences, isDeletable, libraryKinds, readCursor, type FileRestore, type PageActionRequest,
   type PageFileState, type PageKind, type PageSummary, type WatcherStopped,
 } from './pages';
+import { emptyTrayAnswer } from './trayFixtures';
 
-/* The app mounts one ToastProvider above the Library, which shows Move to Trash's Undo. */
+/* The app mounts one ToastProvider above the Library, which shows Archive's Undo. */
 const render = (ui: ReactElement) => renderBare(ui, { wrapper: ToastProvider });
 
 vi.mock('../../api', async importOriginal => ({
@@ -43,9 +48,19 @@ const summary: PageSummary = {
   path: 'findings/2026-12-03-the-retry-race-p1.md',
   work_item_id: FIX_LOGIN, work_item_title: 'Fix login', writer_session_id: 'start-12',
   writer_flow_agent: 'start_work', read_at: null, asked: null, head_version: 1, updated_at: '2026-12-03T11:10:00Z',
-  trashed_at: null, purge_at: null, file_missing: false,
+  trashed_at: null, file_missing: false,
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+
+/* The open page's status line, in its main column apart from the right panel's tray. */
+const pageStatus = () => within(screen.getByRole('article')).getByRole('status');
+
+/* The open page's writer and work item, as its Properties card lists them. */
+function writtenBy() {
+  const terms = [...screen.getByRole('group', { name: 'Properties' }).querySelectorAll('dt')];
+  const value = (term: string) => terms.find(dt => dt.textContent === term)?.nextElementSibling?.textContent;
+  return `Written by ${value('Written by')} on ${value('Work item')}`;
+}
 const DAY = 24 * 60 * 60 * 1000;
 function fixture(pages: PageSummary[]) {
   const state = {
@@ -56,9 +71,9 @@ function fixture(pages: PageSummary[]) {
     attachments: new Map<string, { name: string }>(),
     /* While set, a page read waits for it, as a slow sidecar's would. */
     pageReadsWait: null as Promise<void> | null,
-    /* The statuses of Move to Trash, Restore from the Trash and Restore file. */
-    trashStatus: 204, restoreStatus: 204, fileStatus: 204,
-    /* While set, those three requests wait for it. */
+    /* The statuses of Archive, Restore, Delete for good and Restore file. */
+    trashStatus: 204, restoreStatus: 204, deleteStatus: 204, fileStatus: 204,
+    /* While set, those four requests wait for it. */
     writesWait: null as Promise<void> | null,
     /* Each page's file state on its read; `ok` when absent. */
     fileStates: new Map<string, PageFileState>(),
@@ -70,6 +85,8 @@ function fixture(pages: PageSummary[]) {
     state.pages = state.pages.map(row => row.page_id === id ? { ...row, ...changes } : row);
   }
   vi.mocked(authFetch).mockImplementation(async (url, options = {}) => {
+    const tray = emptyTrayAnswer(url);
+    if (tray) return tray;
     const { pathname, searchParams } = new URL(url);
     const file = pathname.match(/\/pages\/([^/]+)\/files\/(.+)$/);
     if (file) {
@@ -82,17 +99,15 @@ function fixture(pages: PageSummary[]) {
       return json(state.preferences);
     }
     if (pathname.endsWith('/pages')) {
-      const q = (searchParams.get('q') ?? '').toLowerCase();
       return state.errorStatus ? json({}, state.errorStatus) : json({
         watcher_stopped: state.stopped.get(searchParams.get('project_id') ?? '') ?? null,
         pages: state.pages.filter(page => page.project_id === searchParams.get('project_id')
           && (searchParams.get('include_trashed') === 'true' || !page.trashed_at)
-          && (searchParams.get('include_reminded') === 'true' || !page.remind_later)
-          && (page.title + ' ' + (state.bodies.get(page.page_id) ?? state.markdown)).toLowerCase().includes(q)),
+          && (searchParams.get('include_reminded') === 'true' || !page.remind_later)),
       });
     }
-    const [, id, action] = pathname.match(/\/pages\/([^/]+)(?:\/(read|unread|restore|file))?$/) ?? [];
-    const write = options.method === 'DELETE' || action === 'restore' || action === 'file';
+    const [, id, action] = pathname.match(/\/pages\/([^/]+)(?:\/(read|unread|restore|delete|file))?$/) ?? [];
+    const write = options.method === 'DELETE' || action === 'restore' || action === 'delete' || action === 'file';
     if (!action && !write) {
       if (state.pageReadsWait) await state.pageReadsWait;
       if (state.pageErrors[id]) return json({}, state.pageErrors[id]);
@@ -103,13 +118,19 @@ function fixture(pages: PageSummary[]) {
     if (options.method === 'DELETE') {
       if (page.trashed_at) return json({}, 404);
       if (state.trashStatus !== 204) return json({ detail: { error: 'kind_not_deletable' } }, state.trashStatus);
-      update(id, { trashed_at: new Date().toISOString(), purge_at: new Date(Date.now() + 30 * DAY).toISOString() });
+      update(id, { trashed_at: new Date().toISOString() });
       return new Response(null, { status: 204 });
     }
     if (action === 'restore') {
       if (!page.trashed_at) return json({}, 404);
       if (state.restoreStatus !== 204) return json({}, state.restoreStatus);
-      update(id, { trashed_at: null, purge_at: null });
+      update(id, { trashed_at: null });
+      return new Response(null, { status: 204 });
+    }
+    if (action === 'delete') {
+      if (!page.trashed_at) return json({ detail: { error: 'not_archived' } }, 409);
+      if (state.deleteStatus !== 204) return json({}, state.deleteStatus);
+      state.pages = state.pages.filter(row => row.page_id !== id);
       return new Response(null, { status: 204 });
     }
     if (action === 'file') {
@@ -167,15 +188,15 @@ it('groups every visible kind, omits descriptions, and opens the current report 
   expect(await screen.findByRole('tab', { name: 'All 3' })).toBeInTheDocument();
   expect(screen.getByRole('tab', { name: 'Findings 1' })).toBeInTheDocument();
   expect(screen.getByRole('tab', { name: 'Project notes 1' })).toBeInTheDocument();
-  expect(screen.getAllByText('Fix login')).toHaveLength(2);
-  expect(screen.getByText('Auth · Fix login')).toBeInTheDocument();
+  /* Every page carries the work item, so one bar holds all three. */
+  expect(screen.getByRole('button', { name: 'Fix login 3' })).toHaveAttribute('aria-expanded', 'true');
   expect(screen.queryByText('Private description')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('tab', { name: 'Plans 0' }));
   expect(screen.getByText('No pages in Plans.')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Show all pages' }));
   fireEvent.click(screen.getByRole('button', { name: 'The retry race' }));
   expect(screen.getByRole('heading', { name: summary.title })).toHaveFocus();
-  expect(screen.getByText('Written by Start work on Fix login')).toBeInTheDocument();
+  expect(writtenBy()).toBe('Written by Start work on Fix login');
   const imageAlt = await screen.findByRole('img', { name: 'trace' });
   expect(await screen.findByText('(image not found)')).toBeInTheDocument();
   expect(imageAlt.closest('p')).toHaveTextContent('A trace and local(image not found).');
@@ -190,20 +211,22 @@ it('groups every visible kind, omits descriptions, and opens the current report 
   expect(screen.getByRole('button', { name: summary.title })).toHaveFocus();
 });
 
-/* The row's kind sits in its title line, right after the title, as a badge
-   that doesn't shrink; the gray line under it no longer names the kind. */
-function expectKindBadge(pageId: string, title: string, kind: string) {
+/* The row's kind sits in the row's one chip column, as its icon and name on
+   the plain chip with no colored dot, and no writer chip beside it. */
+function expectKindChip(pageId: string, kind: string) {
   const row = document.querySelector<HTMLElement>(`[data-page-id="${pageId}"]`)!;
-  const badge = within(row).getByText(kind);
-  expect(badge).toHaveClass('shrink-0');
-  expect(badge.previousElementSibling).toHaveTextContent(title);
-  expect(within(row).queryByText(new RegExp('^' + kind + 's? · '))).toBeNull();
+  const chips = row.querySelector<HTMLElement>('.factory-row__chips')!;
+  expect(chips.children).toHaveLength(1);
+  expect(within(chips).getByText('Kind: ' + kind)).toHaveClass('sr-only');
+  expect(chips.querySelector('.factory-chip svg')).not.toBeNull();
+  expect(chips.querySelector('.factory-chip__dot')).toBeNull();
+  expect(row.querySelector('.factory-row__chips + .factory-row__time')).not.toBeNull();
 }
 
-it('shows each page’s kind as a badge after its title, read or unread, and keeps the gray line', async () => {
+it('shows each page’s kind as a chip with its icon in one column after the title, and no writer chip', async () => {
   const read = '2026-12-03T12:00:00Z';
   fixture([
-    summary,
+    { ...summary, writer_flow_agent: 'build', writer_name: 'Build 1' },
     { ...summary, page_id: 'plan', kind: 'plan', title: 'Retry plan', read_at: read },
     { ...summary, page_id: 'answer', kind: 'answer', title: 'Why it retries', asked: 'Why retry?', read_at: read },
     { ...summary, page_id: 'state', kind: 'state', title: 'Project state' },
@@ -212,15 +235,18 @@ it('shows each page’s kind as a badge after its title, read or unread, and kee
   ]);
   render(<FactoryLibrary projects={[project]} serverOnline />);
   expect(await screen.findByRole('tab', { name: 'All 5' })).toBeInTheDocument();
-  expectKindBadge('p1', summary.title, 'Finding');
-  expectKindBadge('plan', 'Retry plan', 'Plan');
-  expectKindBadge('answer', 'Why it retries', 'Answer');
-  expectKindBadge('state', 'Project state', 'Project notes');
-  expectKindBadge('source', 'Pasted thread', 'Source');
-  expect(screen.getByText('Auth · Fix login')).toBeInTheDocument();
-  expect(screen.getByText(/^You asked: Why retry\?/)).toBeInTheDocument();
+  expectKindChip('p1', 'Finding');
+  expectKindChip('plan', 'Plan');
+  expectKindChip('answer', 'Answer');
+  expectKindChip('state', 'Project notes');
+  expectKindChip('source', 'Source');
+  for (const icon of ['lightbulb', 'factory-checklist', 'factory-bubble', 'factory-note', 'factory-paperclip']) {
+    expect(document.querySelector(`.factory-row__chips svg.lucide-${icon}`)).not.toBeNull();
+  }
+  expect(screen.queryByText(/Build 1|Build$|Start work/)).toBeNull();
+  expect(screen.getByText(/^You asked: Why retry\?$/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('tab', { name: 'Plans 1' }));
-  expectKindBadge('plan', 'Retry plan', 'Plan');
+  expectKindChip('plan', 'Plan');
 });
 
 it('names the work item alone on a row, and the writer only in the open page\'s byline', async () => {
@@ -228,11 +254,12 @@ it('names the work item alone on a row, and the writer only in the open page\'s 
   const second = { ...first, page_id: 'p2', writer_session_id: 'part-2', writer_name: 'Build 2' };
   fixture([first, second]);
   render(<FactoryLibrary projects={[project]} serverOnline />);
-  await waitFor(() => expect(screen.getAllByText('Fix login')).toHaveLength(2));
+  expect(await screen.findByRole('button', { name: 'Fix login 2' })).toBeInTheDocument();
+  expect(screen.getAllByText('Fix login')).toHaveLength(1);
   expect(screen.queryByText(new RegExp(FIX_LOGIN.slice(0, 8)))).toBeNull();
   expect(screen.queryByText(/Build [12]/)).toBeNull();
   fireEvent.click(screen.getAllByRole('button', { name: summary.title })[1]);
-  expect(screen.getByText('Written by Build 2 on Fix login')).toBeInTheDocument();
+  expect(writtenBy()).toBe('Written by Build 2 on Fix login');
 });
 
 it('retains just the stream position from the Factory snapshot', async () => {
@@ -414,7 +441,7 @@ it('drops the stored drafts of pages its whole list no longer holds once that li
   store('elsewhere', 'billing');
   const state = fixture([
     summary, { ...summary, page_id: 'plan', kind: 'plan', title: 'Retry plan' },
-    { ...summary, page_id: 'trashed', title: 'Trashed', trashed_at: '2026-12-03T12:00:00Z', purge_at: '2027-01-02T12:00:00Z' },
+    { ...summary, page_id: 'trashed', title: 'Trashed', trashed_at: '2026-12-03T12:00:00Z' },
     { ...summary, page_id: 'waiting', title: 'Waiting', remind_later: { until: '2026-12-09T09:00:00Z' } },
   ]);
   /* The Findings tab shows, so the plan's row is filtered out of view. */
@@ -528,7 +555,7 @@ it('refreshes the open page after a second write and ignores events for other pr
   expect(screen.queryByText('Initial body')).toBeNull();
   state.pages = [{ ...state.pages[0], work_item_title: 'Investigate login retries' }];
   act(() => Stream.instances[0].event('auth', 10, 'work_item.changed'));
-  expect(await screen.findByText('Written by Start work on Investigate login retries')).toBeInTheDocument();
+  await waitFor(() => expect(writtenBy()).toBe('Written by Start work on Investigate login retries'));
   expect(screen.getByText('A new finding')).toBeInTheDocument();
 });
 
@@ -545,7 +572,7 @@ it('names the writer and version of a new version once the open page shows it', 
   expect(await screen.findByText('Two lines added.')).toBeInTheDocument();
   expect(performance.now() - start).toBeLessThan(2000);
   // The line names the writer's agent, not its launch name.
-  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Start work saved version 2'));
+  await waitFor(() => expect(pageStatus()).toHaveTextContent('Start work saved version 2'));
 });
 
 it('names the agent that saved a new version when it is not the page\'s writer', async () => {
@@ -559,7 +586,7 @@ it('names the agent that saved a new version when it is not the page\'s writer',
     { page_id: 'p1', report_kind: 'findings', version: 2, concurrent_with: null, actor_name: 'start-14' }));
   expect(await screen.findByText('A Cause section.')).toBeInTheDocument();
   // An agent started to update the page saves it under its own name.
-  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('start-14 saved version 2'));
+  await waitFor(() => expect(pageStatus()).toHaveTextContent('start-14 saved version 2'));
 });
 
 it('waits to name a new version until the page shows its text', async () => {
@@ -577,11 +604,11 @@ it('waits to name a new version until the page shows its text', async () => {
   expect(screen.getByText('Initial body')).toBeInTheDocument();
   /* The status region is there, empty, before the line, so a screen reader
      announces the line's text when it arrives. */
-  const status = screen.getByRole('status');
+  const status = pageStatus();
   expect(status).toBeEmptyDOMElement();
   await act(async () => { release(); });
   expect(await screen.findByText('Version two.')).toBeInTheDocument();
-  expect(screen.getByRole('status')).toBe(status);
+  expect(pageStatus()).toBe(status);
   await waitFor(() => expect(status).toHaveTextContent('Start work saved version 2'));
 });
 
@@ -599,7 +626,7 @@ it.each([
   act(() => Stream.instances[0].event('auth', 8, 'report.written',
     { page_id: 'p1', report_kind: 'findings', version: 4, concurrent_with: 3, ...actor }));
   expect(await screen.findByText('Line A. Line B.')).toBeInTheDocument();
-  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('2 versions were saved at once, 3 and 4. Both are kept.'));
+  await waitFor(() => expect(pageStatus()).toHaveTextContent('2 versions were saved at once, 3 and 4. Both are kept.'));
 });
 
 it('names an edit made outside Cowork that a save kept before its own version', async () => {
@@ -612,7 +639,7 @@ it('names an edit made outside Cowork that a save kept before its own version', 
   act(() => Stream.instances[0].event('auth', 8, 'report.written',
     { page_id: 'p1', report_kind: 'findings', version: 6, concurrent_with: 5, concurrent_actor: 'external' }));
   expect(await screen.findByText('Saved after the outside edit.')).toBeInTheDocument();
-  await waitFor(() => expect(screen.getByRole('status'))
+  await waitFor(() => expect(pageStatus())
     .toHaveTextContent('Start work saved version 6 after an edit outside Cowork, version 5. Both are kept.'));
 });
 
@@ -631,7 +658,7 @@ it('shows no line for a version saved before the page opened, or for an event th
   act(() => Stream.instances[0].event('auth', 9, 'report.written', { page_id: 'p1', report_kind: 'findings' }));
   expect(await screen.findByText('Saved by an older sidecar.')).toBeInTheDocument();
   await frames();
-  expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  expect(pageStatus()).toBeEmptyDOMElement();
 });
 
 it('stays on a linked page when the open page gets a new version, and shows it with its line on the way back', async () => {
@@ -643,7 +670,7 @@ it('stays on a linked page when the open page gets a new version, and shows it w
   fireEvent.click(await screen.findByRole('button', { name: 'The retry race' }));
   fireEvent.click(await screen.findByRole('button', { name: 'the other report' }));
   expect(await screen.findByRole('heading', { name: 'The other report' })).toBeInTheDocument();
-  expect(screen.getByText('Written by Review on Fix login')).toBeInTheDocument();
+  expect(writtenBy()).toBe('Written by Review on Fix login');
   const beforeSave = listReads();
   state.pages = [{ ...summary, head_version: 2 }, other];
   state.markdown = 'The retry race, version 2.';
@@ -655,12 +682,12 @@ it('stays on a linked page when the open page gets a new version, and shows it w
   expect(screen.getByText(/^Body of the other report\./)).toBeInTheDocument();
   expect(screen.queryByText('The retry race, version 2.')).toBeNull();
   await frames();
-  expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  expect(pageStatus()).toBeEmptyDOMElement();
 
   fireEvent.click(screen.getByRole('button', { name: 'the retry race' }));
   expect(await screen.findByText('The retry race, version 2.')).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'The retry race' })).toBeInTheDocument();
-  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Start work saved version 2'));
+  await waitFor(() => expect(pageStatus()).toHaveTextContent('Start work saved version 2'));
 });
 
 it('keeps the header on the page the reader shows when the open page saves the same body again', async () => {
@@ -681,7 +708,7 @@ it('keeps the header on the page the reader shows when the open page saves the s
   await frames();
   const header = screen.getByRole('heading', { level: 1 }).textContent;
   const reader = view.container.querySelector('.library-reader [data-line="1"]')?.textContent;
-  const status = screen.getByRole('status').textContent;
+  const status = pageStatus().textContent;
   expect(`HEADER=${header} | READER=${reader} | STATUS=${status}`)
     .toBe('HEADER=The other report | READER=Body of the other report. | STATUS=');
 });
@@ -760,16 +787,46 @@ it('keeps an explicitly selected project, its tab and its cached rows across a f
 const listReads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => url.includes('/library/pages?')).length;
 const markRequests = () => vi.mocked(authFetch).mock.calls.filter(([url]) => /\/pages\/[^/]+\/(read|unread)$/.test(url));
 const openList = () => fireEvent.click(screen.getByRole('button', { name: 'Library' }));
+type User = ReturnType<typeof userEvent.setup>;
+/* Picks a work item in the filter: the funnel, "Work item", then its checkbox. */
+async function filterWorkItem(user: User, name: string) {
+  await user.click(screen.getByRole('button', { name: 'Filter' }));
+  await user.click(within(await screen.findByRole('dialog', { name: 'Filter' })).getByRole('button', { name: 'Work item' }));
+  await user.click(await screen.findByRole('checkbox', { name }));
+  await user.keyboard('{Escape}');
+}
+/* The filter bar's chip for the work item filter, which names the pick, or null with none set. */
+const workItemChip = () => screen.queryByRole('button', { name: /^Work item is / });
+/* The display button, which names the read state it shows. */
+const displayButton = () => screen.getByRole('button', { name: /^Display options/ });
+/* Picks one of the display menu's read states. */
+async function display(user: User, choice: 'Unread first' | 'Show: unread only' | 'Remind me later') {
+  await user.click(displayButton());
+  await user.click(await screen.findByRole('menuitemradio', { name: choice }));
+}
 
-it('attributes the answer to its agent and day while dating the row by the latest edit', async () => {
+it('shows an answer\'s question as its gray second line, dates the row by the latest edit, and files it under its work item', async () => {
   const monday = new Date(2026, 10, 30, 12).toISOString();
   const tuesday = new Date(2026, 11, 1, 12).toISOString();
-  fixture([{ ...summary, writer_name: 'start-12', asked: 'What breaks on retry?', answered_at: monday, updated_at: tuesday }]);
-  const view = render(<FactoryLibrary projects={[project]} serverOnline />);
-  expect(await screen.findByText('You asked: What breaks on retry? · Start work answered on Mon')).toBeInTheDocument();
-  expect(view.container.querySelector('time')).toHaveAttribute('datetime', tuesday);
-  /* As R8-List draws an answer: the question's line alone, with no work item line under it. */
-  expect(screen.queryByText('Fix login')).toBeNull();
+  fixture([
+    { ...summary, kind: 'answer', writer_name: 'start-12', asked: 'What breaks on retry?', answered_at: monday, updated_at: tuesday },
+    { ...summary, page_id: 'loose', kind: 'answer', title: 'How sessions are stored', asked: 'How do we store sessions?',
+      work_item_id: null, work_item_title: null },
+  ]);
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  const question = await screen.findByText('You asked: What breaks on retry?');
+  expect(question).toHaveClass('factory-library-row__second');
+  const row = rowOf(summary.title);
+  expect(row).toHaveClass('factory-library-row--two');
+  expect(row.querySelector('time')).toHaveAttribute('datetime', tuesday);
+  /* As R8-List-Linear-v3 draws an answer: the question alone, with no writer or answer day. */
+  expect(screen.queryByText(/answered on/)).toBeNull();
+  /* The answer with a work item sits under that work item's bar; the one with none under the project's. */
+  const [item, projectBar] = screen.getAllByRole('region').filter(region => region.tagName === 'SECTION');
+  expect(item).toHaveAccessibleName('Fix login');
+  expect(within(item).getByRole('button', { name: summary.title })).toBeInTheDocument();
+  expect(projectBar).toHaveAccessibleName('Auth');
+  expect(within(projectBar).getByText('You asked: How do we store sessions?')).toBeInTheDocument();
 });
 
 it('opens the viewed version once, keeps the reader open in unread only, and marks unread from either surface', async () => {
@@ -778,7 +835,7 @@ it('opens the viewed version once, keeps the reader open in unread only, and mar
   render(<FactoryLibrary projects={[project]} serverOnline />);
   const open = await screen.findByRole('button', { name: summary.title });
   expect(screen.getByRole('img', { name: 'Unread' })).toBeInTheDocument();
-  expect(screen.getByText(/You asked: Why does the login test flake\? · Start work answered on/)).toBeInTheDocument();
+  expect(screen.getByText('You asked: Why does the login test flake?')).toBeInTheDocument();
   expect(markRequests()).toHaveLength(0);
   const start = performance.now();
   fireEvent.click(open);
@@ -822,7 +879,7 @@ it('leaves a new agent version unread when the open reader refreshes, then retri
   expect(state.pages[0].read_at).toBeNull();
 });
 
-it('intersects a body search, the work item, kind and unread pick, and restores only the saved picks', async () => {
+it('intersects the work item, kind and unread pick, and restores only the saved picks', async () => {
   const user = userEvent.setup();
   const state = fixture([
     { ...summary, page_id: 'old', kind: 'plan', title: 'Already read', read_at: summary.updated_at },
@@ -830,71 +887,63 @@ it('intersects a body search, the work item, kind and unread pick, and restores 
     { ...summary, page_id: 'other', kind: 'plan', title: 'Other ticket', work_item_id: SYNC, work_item_title: 'Sync' },
     { ...summary, kind: 'findings' },
   ]);
-  state.bodies.set('new', 'A timeout in the login flow');
-  state.bodies.set('other', 'A timeout in the other flow');
   const props = { projects: [project], serverOnline: true };
   const view = render(<FactoryLibrary {...props} />);
   await screen.findByRole('button', { name: 'Next steps' });
-  expect(screen.getByRole('combobox', { name: 'Work item' })).toHaveTextContent('All work items');
+  expect(workItemChip()).toBeNull();
+  expect(displayButton()).toHaveAccessibleName('Display options: Unread first');
   const all = within(screen.getByRole('tabpanel')).getAllByRole('button');
   expect(all.indexOf(screen.getByRole('button', { name: 'Next steps' }))).toBeLessThan(all.indexOf(screen.getByRole('button', { name: 'Already read' })));
   await user.click(screen.getByRole('tab', { name: 'Plans 3' }));
-  await user.click(screen.getByRole('combobox', { name: 'Work item' }));
-  await user.click(screen.getByRole('option', { name: 'Fix login' }));
-  await user.click(screen.getByRole('combobox', { name: 'Read state' }));
-  await user.click(screen.getByRole('option', { name: 'Show: unread only' }));
-  fireEvent.change(screen.getByRole('textbox', { name: 'Search the Library' }), { target: { value: 'timeout' } });
-  await screen.findByRole('button', { name: 'Next steps' });
+  await filterWorkItem(user, 'Fix login');
+  await display(user, 'Show: unread only');
+  expect(await screen.findByRole('button', { name: 'Next steps' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Other ticket' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Already read' })).toBeNull();
-  const query = vi.mocked(authFetch).mock.calls.map(([url]) => new URL(url).searchParams)
-    .find(params => params.get('q') === 'timeout')!;
-  expect(query.getAll('kind')).toEqual(['plan', 'design']);
-  expect(query.get('unread_only')).toBe('true');
-  expect(query.get('work_item_id')).toBe(FIX_LOGIN);
-  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'timeoutzzz' } });
-  expect(await screen.findByText('No pages match “timeoutzzz” with these filters: Plans · Fix login · Unread.')).toBeInTheDocument();
+  /* The filter hides the read plan, so the bar counts what it shows out of its pages in the pill. */
+  expect(screen.getByRole('button', { name: 'Fix login 1 of 2 shown' })).toBeInTheDocument();
   expect(markRequests()).toHaveLength(0);
   await waitFor(() => expect(state.preferences).toEqual({ unread_only: true, kind_tab: 'plans', work_item_id: FIX_LOGIN }));
   view.unmount();
   render(<FactoryLibrary {...props} />);
   await screen.findByRole('button', { name: 'Next steps' });
-  expect(screen.getByRole('textbox')).toHaveValue('');
-  expect(screen.getByRole('tab', { name: 'Plans 2' })).toHaveAttribute('aria-selected', 'true');
-  expect(screen.getByRole('combobox', { name: 'Read state' })).toHaveTextContent('Show: unread only');
-  expect(screen.getByRole('combobox', { name: 'Work item' })).toHaveTextContent('Fix login');
+  /* The pill counts the unread plans the work item filter lets in: Sync's plan stays out. */
+  expect(screen.getByRole('tab', { name: 'Plans 1' })).toHaveAttribute('aria-selected', 'true');
+  expect(displayButton()).toHaveAccessibleName('Display options: Show: unread only');
+  expect(workItemChip()).toHaveAccessibleName('Work item is Fix login');
   expect(screen.queryByText(/You asked:/)).toBeNull();
 });
 
-it('clears a saved work-item filter and shows All work items on the closed selector', async () => {
-  const state = fixture([summary, { ...summary, page_id: 'other', title: 'Other ticket', work_item_id: SYNC }]);
+it('clears a saved work-item filter from the filter bar\'s Clear', async () => {
+  const state = fixture([summary, { ...summary, page_id: 'other', title: 'Other ticket', work_item_id: SYNC, work_item_title: 'Sync' }]);
   state.preferences.work_item_id = FIX_LOGIN;
   const user = userEvent.setup();
   render(<FactoryLibrary projects={[project]} serverOnline />);
   await screen.findByRole('button', { name: summary.title });
   expect(screen.queryByRole('button', { name: 'Other ticket' })).toBeNull();
-  await user.click(screen.getByRole('combobox', { name: 'Work item' }));
-  await user.click(screen.getByRole('option', { name: 'All work items' }));
+  const bar = screen.getByRole('group', { name: 'Filters' });
+  expect(workItemChip()).toHaveAccessibleName('Work item is Fix login');
+  await user.click(within(bar).getByRole('button', { name: 'Clear' }));
   await waitFor(() => expect(state.preferences.work_item_id).toBeNull());
-  expect(screen.getByRole('combobox', { name: 'Work item' })).toHaveTextContent('All work items');
+  expect(screen.queryByRole('group', { name: 'Filters' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Filter' })).toHaveFocus();
   expect(screen.getByRole('button', { name: 'Other ticket' })).toBeInTheDocument();
 });
 
-it("names a work item by its short ID where its pages carry no title: on a row, in the filter and in the Trash", async () => {
+it("names a work item by its short ID where its pages carry no title: on its bar, in the filter and in Archived", async () => {
   const user = userEvent.setup();
   const untitled = { work_item_id: SYNC, work_item_title: null };
-  fixture([{ ...summary, ...untitled }, { ...trashed('old', 'Old plan', 'plan', 30 * DAY), ...untitled }]);
+  fixture([{ ...summary, ...untitled }, { ...trashed('old', 'Old plan', 'plan'), ...untitled }]);
   render(<FactoryLibrary projects={[project]} serverOnline />);
   expect(await screen.findByText('8b2d4e6f')).toBeInTheDocument();
-  await user.click(screen.getByRole('combobox', { name: 'Work item' }));
-  await user.click(screen.getByRole('option', { name: '8b2d4e6f' }));
-  expect(screen.getByRole('combobox', { name: 'Work item' })).toHaveTextContent('8b2d4e6f');
-  await user.click(screen.getByRole('tab', { name: 'Trash 1' }));
+  await filterWorkItem(user, '8b2d4e6f');
+  expect(workItemChip()).toHaveAccessibleName('Work item is 8b2d4e6f');
+  await user.click(screen.getByRole('tab', { name: 'Archived 1' }));
   expect(within(screen.getByRole('tabpanel')).getByText('8b2d4e6f')).toBeInTheDocument();
   expect(screen.queryByText(new RegExp(SYNC))).toBeNull();
 });
 
-it('adds the short ID to each work item whose title another shares in the filter, and keeps a title no other has alone', async () => {
+it('adds the short ID to each work item whose title another shares in the filter and on its bar, and keeps a title no other has alone', async () => {
   const user = userEvent.setup();
   const state = fixture([
     summary,
@@ -903,37 +952,38 @@ it('adds the short ID to each work item whose title another shares in the filter
   ]);
   render(<FactoryLibrary projects={[project]} serverOnline />);
   await screen.findByRole('button', { name: summary.title });
-  await user.click(screen.getByRole('combobox', { name: 'Work item' }));
-  const [all, ...items] = screen.getAllByRole('option').map(option => option.textContent);
-  expect(all).toBe('All work items');
+  expect(screen.getByRole('button', { name: 'Fix login · 8b2d4e6f 1' })).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Filter' }));
+  await user.click(within(await screen.findByRole('dialog', { name: 'Filter' })).getByRole('button', { name: 'Work item' }));
+  const options = await screen.findByRole('group', { name: 'Work item' });
+  const items = within(options).getAllByRole('checkbox').map(option => option.textContent!.replace(/\d+$/, ''));
   expect(items.sort()).toEqual(['Fix login · 3f9a1c2e', 'Fix login · 8b2d4e6f', 'Other']);
-  await user.click(screen.getByRole('option', { name: 'Fix login · 8b2d4e6f' }));
+  await user.click(screen.getByRole('checkbox', { name: 'Fix login · 8b2d4e6f' }));
+  await user.keyboard('{Escape}');
   await waitFor(() => expect(state.preferences.work_item_id).toBe(SYNC));
-  expect(screen.getByRole('combobox', { name: 'Work item' })).toHaveTextContent(/^Fix login · 8b2d4e6f$/);
+  expect(workItemChip()).toHaveAccessibleName('Work item is Fix login · 8b2d4e6f');
   expect(screen.getByRole('button', { name: 'Retried findings' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: summary.title })).toBeNull();
 });
 
-it('names a saved work item filter that no page carries by its short ID, on the closed selector and when nothing matches', async () => {
+it('names a saved work item filter that no page carries by its short ID, on its chip and when nothing matches', async () => {
   const state = fixture([summary]);
   state.preferences.work_item_id = SYNC;
   render(<FactoryLibrary projects={[project]} serverOnline />);
   expect(await screen.findByText('No pages in All match 8b2d4e6f.')).toBeInTheDocument();
-  expect(screen.getByRole('combobox', { name: 'Work item' })).toHaveTextContent(/^8b2d4e6f$/);
+  expect(workItemChip()).toHaveAccessibleName('Work item is 8b2d4e6f');
   expect(screen.queryByText(new RegExp(SYNC))).toBeNull();
-  fireEvent.change(screen.getByRole('textbox', { name: 'Search the Library' }), { target: { value: 'timeout' } });
-  expect(await screen.findByText('No pages match “timeout” with these filters: All · 8b2d4e6f.')).toBeInTheDocument();
 });
 
-it('names a saved work item filter by its short ID when only an untitled page in the Trash carries it', async () => {
-  const state = fixture([summary, { ...trashed('old', 'Old plan', 'plan', 30 * DAY), work_item_id: SYNC, work_item_title: null }]);
+it('names a saved work item filter by its short ID when only an untitled archived page carries it', async () => {
+  const state = fixture([summary, { ...trashed('old', 'Old plan', 'plan'), work_item_id: SYNC, work_item_title: null }]);
   state.preferences.work_item_id = SYNC;
   render(<FactoryLibrary projects={[project]} serverOnline />);
   /* The line names an item that no page carries by the same short ID, so the
-     checks first see the Trash count the one page that carries it. */
-  await screen.findByRole('tab', { name: 'Trash 1' });
+     checks first see Archived count the one page that carries it. */
+  await screen.findByRole('tab', { name: 'Archived 1' });
   expect(await screen.findByText('No pages in All match 8b2d4e6f.')).toBeInTheDocument();
-  expect(screen.getByRole('combobox', { name: 'Work item' })).toHaveTextContent(/^8b2d4e6f$/);
+  expect(workItemChip()).toHaveAccessibleName('Work item is 8b2d4e6f');
   expect(screen.queryByText(new RegExp(SYNC))).toBeNull();
 });
 
@@ -953,29 +1003,6 @@ it('shows a save failure, restores the saved tab, and retries the original pick'
   await waitFor(() => expect(state.preferences.kind_tab).toBe('findings'));
   expect(screen.getByRole('tab', { name: 'Findings 1' })).toHaveAttribute('aria-selected', 'true');
   expect(screen.queryByText('Couldn’t load or save the Library filters.')).toBeNull();
-});
-
-it('retries a failed search refresh when an agent removes the matching text from a page', async () => {
-  const state = fixture([summary]);
-  state.bodies.set(summary.page_id, 'Timeout details');
-  const serve = vi.mocked(authFetch).getMockImplementation()!;
-  let refuseSearch = false;
-  vi.mocked(authFetch).mockImplementation((url, options) => refuseSearch && new URL(url).searchParams.has('q')
-    ? Promise.resolve(json({}, 503)) : serve(url, options));
-  render(<FactoryLibrary projects={[project]} serverOnline />);
-  await screen.findByRole('button', { name: summary.title });
-  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'timeout' } });
-  await screen.findByRole('button', { name: summary.title });
-
-  state.bodies.set(summary.page_id, 'Updated notes');
-  state.pages = [{ ...summary, head_version: 2 }];
-  refuseSearch = true;
-  act(() => Stream.instances[0].event('auth', 8));
-  const retry = await screen.findByRole('button', { name: 'Retry' });
-  expect(screen.queryByRole('button', { name: summary.title })).toBeNull();
-  refuseSearch = false;
-  fireEvent.click(retry);
-  expect(await screen.findByText('No pages in All match “timeout”.')).toBeInTheDocument();
 });
 
 it('marks the first displayed version after a failed open, even if another version arrives while the mark is in flight', async () => {
@@ -1079,66 +1106,17 @@ it('finishes a displayed-version mark queued behind Mark unread after navigating
   expect(state.pages[0].read_at).toBeTruthy();
 });
 
-it('identifies the unread filter when a read Plan matches the search', async () => {
-  const state = fixture([{ ...summary, read_at: summary.updated_at, kind: 'plan', title: 'Retry plan' }]);
-  state.preferences.kind_tab = 'plans';
-  state.preferences.unread_only = true;
-  render(<FactoryLibrary projects={[project]} serverOnline />);
-  await screen.findByText('No pages are unread.');
-  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'retry' } });
-  expect(await screen.findByText('No pages are unread.')).toBeInTheDocument();
-  expect(screen.queryByText('No pages in Plans match “retry”.')).toBeNull();
-});
-
-it('clears an uncached offline search and shows cached read pages without saving new preferences', async () => {
+it('shows cached read pages offline from Show all pages without saving new preferences', async () => {
   const state = fixture([{ ...summary, read_at: summary.updated_at }]);
   state.preferences.unread_only = true;
   const view = render(<FactoryLibrary projects={[project]} serverOnline />);
   await screen.findByText('No pages are unread.');
   view.rerender(<FactoryLibrary projects={[project]} serverOnline={false} />);
-  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'retry' } });
-  expect(screen.getByText('Reconnect to search page text.')).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Show all pages' }));
   expect(screen.getByRole('button', { name: summary.title })).toBeInTheDocument();
   expect(state.preferences.unread_only).toBe(true);
   view.rerender(<FactoryLibrary projects={[project]} serverOnline />);
   expect(await screen.findByText('No pages are unread.')).toBeInTheDocument();
-});
-
-it('starts the query during list updates and coalesces updates received during search', async () => {
-  const state = fixture([summary]);
-  const serve = vi.mocked(authFetch).getMockImplementation()!;
-  const hold = deferred();
-  const searches: RequestInit[] = [];
-  vi.mocked(authFetch).mockImplementation(async (url, options) => {
-    if (new URL(url).searchParams.has('q')) {
-      searches.push(options ?? {});
-      if (searches.length === 1) {
-        const first = await serve(url, options);
-        await hold.promise;
-        return first;
-      }
-    }
-    return serve(url, options);
-  });
-  render(<FactoryLibrary projects={[project]} serverOnline />);
-  await screen.findByRole('button', { name: summary.title });
-  vi.useFakeTimers();
-  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'retry' } });
-  for (let seq = 8; seq < 16; seq++) {
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(45);
-      Stream.instances[0].event('auth', seq, 'work_item.changed');
-    });
-  }
-  expect(searches).toHaveLength(1);
-  expect(searches[0].signal?.aborted).toBe(false);
-  state.pages = [{ ...summary, title: 'Different subject' }];
-  await act(async () => Stream.instances[0].event('auth', 16));
-  await act(async () => hold.resolve());
-  expect(searches).toHaveLength(2);
-  expect(screen.getByText('No pages in All match “retry”.')).toBeInTheDocument();
 });
 
 it('keeps each page’s failed mark until its own retry succeeds', async () => {
@@ -1159,15 +1137,24 @@ it('keeps each page’s failed mark until its own retry succeeds', async () => {
   expect(state.pages.every(page => page.read_at === null)).toBe(true);
 });
 
-it.each([false, true])('focuses Library search with slash (Shift: %s) and leaves Cmd+K available', async shiftKey => {
+it.each([false, true])('opens Factory\'s search with slash (Shift: %s), draws no search box, and leaves Cmd+K alone', async shiftKey => {
+  fixture([summary]);
+  const onOpenSearch = vi.fn();
+  render(<FactoryLibrary projects={[project]} serverOnline onOpenSearch={onOpenSearch} />);
+  const row = await screen.findByRole('button', { name: summary.title });
+  expect(screen.queryByRole('textbox')).toBeNull();
+  expect(screen.queryByRole('searchbox')).toBeNull();
+  expect(fireEvent.keyDown(row, { key: '/', shiftKey })).toBe(false);
+  expect(onOpenSearch).toHaveBeenCalledOnce();
+  expect(fireEvent.keyDown(row, { key: 'k', metaKey: true })).toBe(true);
+  expect(onOpenSearch).toHaveBeenCalledOnce();
+});
+
+it('leaves slash alone when the workspace has no search', async () => {
   fixture([summary]);
   render(<FactoryLibrary projects={[project]} serverOnline />);
-  const field = screen.getByRole('textbox', { name: 'Search the Library' });
-  const heading = await screen.findByRole('heading', { name: 'Library' });
-  expect(fireEvent.keyDown(heading, { key: '/', shiftKey })).toBe(false);
-  expect(field).toHaveFocus();
-  expect(fireEvent.keyDown(field, { key: 'k', metaKey: true })).toBe(true);
-  expect(fireEvent.keyDown(field, { key: '/' })).toBe(true);
+  const row = await screen.findByRole('button', { name: summary.title });
+  expect(fireEvent.keyDown(row, { key: '/' })).toBe(true);
 });
 
 async function markUnreadFromMenu(title: string) {
@@ -1187,11 +1174,18 @@ it('draws a read row with an empty leading slot, a dimmer title and no Mark unre
   const read = rowOf(summary.title);
   expect(within(read).queryByRole('img')).toBeNull();
   expect(within(read).queryByRole('button', { name: /Mark unread/ })).toBeNull();
-  expect(within(read).getByText(summary.title)).toHaveClass('text-ink-2');
-  expect(read.querySelector('[aria-hidden="true"]')).not.toBeNull();
+  /* The unread dot's slot stays, empty, so both titles start at one x. */
+  expect(read.querySelector('.factory-library-row__unread')).toBeEmptyDOMElement();
+  expect(read).not.toHaveAttribute('data-unread');
   const unread = rowOf('Unread page');
-  expect(within(unread).getByRole('img', { name: 'Unread' })).toBeInTheDocument();
-  expect(within(unread).getByText('Unread page')).not.toHaveClass('text-ink-2');
+  expect(within(unread).getByRole('img', { name: 'Unread' })).toHaveClass('factory-library-row__dot');
+  expect(unread).toHaveAttribute('data-unread');
+  /* Each row leads with the book and carries no state dot. */
+  for (const row of [read, unread]) {
+    expect(row.querySelector('svg.lucide-factory-book')).not.toBeNull();
+    expect(row.querySelector('.factory-dot')).toBeNull();
+    expect(row).toHaveClass('factory-row');
+  }
 });
 
 it('lists a row\'s actions in the board\'s order, with Mark unread only on a read row', async () => {
@@ -1200,12 +1194,12 @@ it('lists a row\'s actions in the board\'s order, with Mark unread only on a rea
     { ...summary, page_id: 'readme', kind: 'readme', title: 'README', read_at: summary.updated_at }]);
   render(<FactoryLibrary projects={[project]} serverOnline />);
   await user.click(await screen.findByRole('button', { name: 'Page actions · ' + summary.title }));
-  await screen.findByRole('menuitem', { name: 'Move to Trash' });
+  await screen.findByRole('menuitem', { name: 'Archive' });
   const names = (items: HTMLElement[]) => items.map(item => item.textContent!.replace(/Z$/, ''));
   const finding = names(screen.getAllByRole('menuitem'));
   expect(finding[0]).toBe('Remind me later');
-  expect(finding.slice(-3)).toStrictEqual(['Mark unread', 'Copy address', 'Move to Trash']);
-  expect(screen.getByRole('menuitem', { name: 'Move to Trash' }).previousElementSibling).toBe(screen.getByRole('separator'));
+  expect(finding.slice(-3)).toStrictEqual(['Mark unread', 'Copy address', 'Archive']);
+  expect(screen.getByRole('menuitem', { name: 'Archive' }).previousElementSibling).toBe(screen.getByRole('separator'));
   await user.keyboard('{Escape}');
   await user.click(screen.getByRole('button', { name: 'Page actions · Unread page' }));
   await screen.findByRole('menuitem', { name: 'Copy address' });
@@ -1213,7 +1207,7 @@ it('lists a row\'s actions in the board\'s order, with Mark unread only on a rea
   await user.keyboard('{Escape}');
   await user.click(screen.getByRole('button', { name: 'Page actions · README' }));
   await screen.findByRole('menuitem', { name: 'Copy address' });
-  expect(screen.queryByRole('menuitem', { name: 'Move to Trash' })).toBeNull();
+  expect(screen.queryByRole('menuitem', { name: 'Archive' })).toBeNull();
   expect(screen.queryByRole('separator')).toBeNull();
 });
 
@@ -1224,7 +1218,7 @@ it('copies a row\'s library address while Cowork is offline, with only the write
   await screen.findByRole('button', { name: summary.title });
   view.rerender(<FactoryLibrary projects={[project]} serverOnline={false} />);
   await user.click(screen.getByRole('button', { name: 'Page actions · ' + summary.title }));
-  expect(await screen.findByRole('menuitem', { name: 'Move to Trash' })).toHaveAttribute('aria-disabled', 'true');
+  expect(await screen.findByRole('menuitem', { name: 'Archive' })).toHaveAttribute('aria-disabled', 'true');
   expect(screen.getByRole('menuitem', { name: 'Mark unread' })).toHaveAttribute('aria-disabled', 'true');
   await user.click(screen.getByRole('menuitem', { name: 'Copy address' }));
   await waitFor(async () => expect(await navigator.clipboard.readText()).toBe('[' + summary.title + '](library:p1)'));
@@ -1345,7 +1339,7 @@ it('shows a save to a linked page from another project while its heading is open
   fireEvent.click(await screen.findByRole('button', { name: 'Follow the finding' }));
   expect(await screen.findByText('First observation.')).toBeInTheDocument();
   await frames();
-  expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  expect(pageStatus()).toBeEmptyDOMElement();
 
   state.pages = state.pages.map(page => page.page_id === remote.page_id ? { ...page, head_version: 2 } : page);
   state.bodies.set(remote.page_id, '## Evidence\n\nNew observation.');
@@ -1353,7 +1347,7 @@ it('shows a save to a linked page from another project while its heading is open
     { page_id: remote.page_id, version: 2, concurrent_with: null }));
   expect(await screen.findByText('New observation.')).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: remote.title })).toBeInTheDocument();
-  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Review saved version 2'));
+  await waitFor(() => expect(pageStatus()).toHaveTextContent('Review saved version 2'));
 });
 
 it('copies the displayed linked page from its actions and returns focus to that page in the list', async () => {
@@ -1450,12 +1444,12 @@ it('drops a pending linked page read when the user goes back to the Library', as
   expect(state.pages.find(row => row.page_id === linked.page_id)?.read_at).toBeNull();
 });
 
-/* The Trash and Restore file requests the window sent, as their method and
+/* The Archive, Restore, Delete and Restore file requests the window sent, as their method and
    their path under the Library's pages route. */
 function pageWrites() {
   return vi.mocked(authFetch).mock.calls.flatMap(([url, options]) => {
     const path = new URL(url).pathname.split('/factory/library')[1];
-    return options?.method === 'DELETE' || /^\/pages\/[^/]+\/(restore|file)$/.test(path) ? [[options?.method, path]] : [];
+    return options?.method === 'DELETE' || /^\/pages\/[^/]+\/(restore|delete|file)$/.test(path) ? [[options?.method, path]] : [];
   });
 }
 const pageReads = (id: string) => vi.mocked(authFetch).mock.calls.filter(([url, options]) =>
@@ -1463,34 +1457,32 @@ const pageReads = (id: string) => vi.mocked(authFetch).mock.calls.filter(([url, 
 /* The body of each Restore file request the window sent. */
 const fileRestores = () => vi.mocked(authFetch).mock.calls.flatMap(([url, options]) =>
   new URL(url).pathname.endsWith('/file') ? [JSON.parse(String(options?.body)) as FileRestore] : []);
-function trashed(id: string, title: string, kind: PageKind, purgeIn: number): PageSummary {
-  return {
-    ...summary, page_id: id, title, kind,
-    trashed_at: new Date(Date.now() - DAY).toISOString(), purge_at: new Date(Date.now() + purgeIn).toISOString(),
-  };
+/* A page archived `archivedAgo` milliseconds ago. */
+function trashed(id: string, title: string, kind: PageKind, archivedAgo = DAY): PageSummary {
+  return { ...summary, page_id: id, title, kind, trashed_at: new Date(Date.now() - archivedAgo).toISOString() };
 }
 const libraryPageProps = {
   listed: true, connected: true, onList: () => {}, onLinkedPage: () => {}, onDisplayed: () => {},
   onMarkUnread: () => {}, markDisabled: false, markError: null,
 };
 
-it('offers Move to Trash on the row of a deletable kind and on no kept kind’s row', async () => {
+it('offers Archive on the row of a deletable kind and on no kept kind’s row', async () => {
   const user = userEvent.setup();
   fixture([summary, { ...summary, page_id: 'st', kind: 'state', title: 'Project state' }]);
   render(<FactoryLibrary projects={[project]} serverOnline />);
   await screen.findByRole('button', { name: 'Project state' });
   await user.click(screen.getByRole('button', { name: 'Page actions · Project state' }));
   expect(await screen.findByRole('menuitem', { name: /Remind me later/ })).toBeInTheDocument();
-  expect(screen.queryByRole('menuitem', { name: 'Move to Trash' })).toBeNull();
+  expect(screen.queryByRole('menuitem', { name: 'Archive' })).toBeNull();
   expect(screen.queryByRole('separator')).toBeNull();
   await user.keyboard('{Escape}');
   await user.click(screen.getByRole('button', { name: 'Page actions · ' + summary.title }));
-  const trash = await screen.findByRole('menuitem', { name: 'Move to Trash' });
+  const trash = await screen.findByRole('menuitem', { name: 'Archive' });
   expect(trash.previousElementSibling).toBe(screen.getByRole('separator'));
 });
 
 it.each([['findings', true], ['state', false], ['note', false]] as const)(
-  'offers Move to Trash in the actions of a %s page: %s', async (kind, offered) => {
+  'offers Archive in the actions of a %s page: %s', async (kind, offered) => {
     const user = userEvent.setup();
     const page = { ...summary, kind };
     fixture([page]);
@@ -1499,7 +1491,7 @@ it.each([['findings', true], ['state', false], ['note', false]] as const)(
     await screen.findByText('Initial body');
     await user.click(screen.getByRole('button', { name: 'More actions' }));
     expect(await screen.findByRole('menuitem', { name: 'Copy address' })).toBeInTheDocument();
-    const item = screen.queryByRole('menuitem', { name: 'Move to Trash' });
+    const item = screen.queryByRole('menuitem', { name: 'Archive' });
     expect(item !== null).toBe(offered);
     if (item) {
       await user.click(item);
@@ -1508,7 +1500,7 @@ it.each([['findings', true], ['state', false], ['note', false]] as const)(
   },
 );
 
-it('hides a page moved to the Trash from its tabs at once, then Undo shows it again at once', async () => {
+it('hides an archived page from its pills at once, then Undo shows it again at once', async () => {
   const user = userEvent.setup();
   const state = fixture([summary, { ...summary, page_id: 'p2', title: 'Second finding' }]);
   render(<FactoryLibrary projects={[project]} serverOnline />);
@@ -1516,17 +1508,17 @@ it('hides a page moved to the Trash from its tabs at once, then Undo shows it ag
   const deleted = deferred();
   state.writesWait = deleted.promise;
   await user.click(screen.getByRole('button', { name: 'Page actions · ' + summary.title }));
-  await user.click(await screen.findByRole('menuitem', { name: 'Move to Trash' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Archive' }));
   /* The DELETE hasn't answered yet: the toast waits for its answer. */
-  expect(screen.queryByText('Page moved to the trash.')).toBeNull();
+  expect(screen.queryByText('Page archived.')).toBeNull();
   expect(screen.queryByRole('button', { name: summary.title })).toBeNull();
   expect(screen.getByRole('tab', { name: 'All 1' })).toBeInTheDocument();
   expect(screen.getByRole('tab', { name: 'Findings 1' })).toBeInTheDocument();
   expect(pageWrites()).toEqual([['DELETE', '/pages/p1']]);
   await waitFor(() => expect(screen.getByRole('heading', { name: 'Library' })).toHaveFocus());
   await act(async () => deleted.resolve());
-  expect(await screen.findByText('Page moved to the trash.')).toBeInTheDocument();
-  expect(await screen.findByRole('tab', { name: 'Trash 1' })).toBeInTheDocument();
+  expect(await screen.findByText('Page archived.')).toBeInTheDocument();
+  expect(await screen.findByRole('tab', { name: 'Archived 1' })).toBeInTheDocument();
 
   const restored = deferred();
   state.writesWait = restored.promise;
@@ -1534,13 +1526,13 @@ it('hides a page moved to the Trash from its tabs at once, then Undo shows it ag
   /* The restore hasn't answered yet. Focus is on the row Undo put back. */
   expect(screen.getByRole('button', { name: summary.title })).toHaveFocus();
   expect(screen.getByRole('tab', { name: 'All 2' })).toBeInTheDocument();
-  expect(screen.getByRole('tab', { name: 'Trash 0' })).toBeInTheDocument();
+  expect(screen.getByRole('tab', { name: 'Archived 0' })).toBeInTheDocument();
   expect(pageWrites()).toEqual([['DELETE', '/pages/p1'], ['POST', '/pages/p1/restore']]);
   await act(async () => restored.resolve());
   await waitFor(() => expect(state.pages[0].trashed_at).toBeNull());
   await settle();
   expect(screen.getByRole('button', { name: summary.title })).toBeInTheDocument();
-  expect(screen.getByRole('tab', { name: 'Trash 0' })).toBeInTheDocument();
+  expect(screen.getByRole('tab', { name: 'Archived 0' })).toBeInTheDocument();
 });
 
 it('moves focus to the heading when the restore Undo started fails and takes away the row focus moved to', async () => {
@@ -1548,8 +1540,8 @@ it('moves focus to the heading when the restore Undo started fails and takes awa
   const state = fixture([summary, { ...summary, page_id: 'p2', title: 'Second finding' }]);
   render(<FactoryLibrary projects={[project]} serverOnline />);
   await user.click(await screen.findByRole('button', { name: 'Page actions · ' + summary.title }));
-  await user.click(await screen.findByRole('menuitem', { name: 'Move to Trash' }));
-  expect(await screen.findByText('Page moved to the trash.')).toBeInTheDocument();
+  await user.click(await screen.findByRole('menuitem', { name: 'Archive' }));
+  expect(await screen.findByText('Page archived.')).toBeInTheDocument();
   const restored = deferred();
   state.writesWait = restored.promise;
   state.restoreStatus = 500;
@@ -1561,113 +1553,279 @@ it('moves focus to the heading when the restore Undo started fails and takes awa
   expect(screen.getByRole('heading', { level: 1, name: 'Library' })).toHaveFocus();
 });
 
-it('puts a page back with a Retry line when its move to the Trash fails', async () => {
+it('puts a page back with a Retry line when its archive fails', async () => {
   const user = userEvent.setup();
   const state = fixture([summary]);
   state.trashStatus = 500;
   render(<FactoryLibrary projects={[project]} serverOnline />);
   await user.click(await screen.findByRole('button', { name: 'Page actions · ' + summary.title }));
-  await user.click(await screen.findByRole('menuitem', { name: 'Move to Trash' }));
-  expect(await screen.findByText('Couldn’t move “The retry race” to the Trash.')).toBeInTheDocument();
+  await user.click(await screen.findByRole('menuitem', { name: 'Archive' }));
+  expect(await screen.findByText('Couldn’t archive “The retry race”.')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: summary.title })).toBeInTheDocument();
   expect(screen.getByRole('tab', { name: 'All 1' })).toBeInTheDocument();
-  expect(screen.queryByText('Page moved to the trash.')).toBeNull();
+  expect(screen.queryByText('Page archived.')).toBeNull();
   state.trashStatus = 204;
   await user.click(screen.getByRole('button', { name: 'Retry · ' + summary.title }));
-  expect(await screen.findByText('Page moved to the trash.')).toBeInTheDocument();
+  expect(await screen.findByText('Page archived.')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: summary.title })).toBeNull();
-  expect(screen.queryByText('Couldn’t move “The retry race” to the Trash.')).toBeNull();
+  expect(screen.queryByText('Couldn’t archive “The retry race”.')).toBeNull();
   expect(pageWrites()).toEqual([['DELETE', '/pages/p1'], ['DELETE', '/pages/p1']]);
 });
 
-it('moves the open page to the Trash from its actions and returns to the list', async () => {
+it('archives the open page from its actions and returns to the list', async () => {
   const user = userEvent.setup();
   fixture([summary, { ...summary, page_id: 'p2', title: 'Second finding' }]);
   render(<FactoryLibrary projects={[project]} serverOnline />);
   await user.click(await screen.findByRole('button', { name: summary.title }));
   await screen.findByText('Initial body');
   await user.click(screen.getByRole('button', { name: 'More actions' }));
-  await user.click(await screen.findByRole('menuitem', { name: 'Move to Trash' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Archive' }));
   expect(screen.queryByRole('heading', { name: summary.title })).toBeNull();
   expect(screen.getByRole('tab', { name: 'All 1' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: summary.title })).toBeNull();
-  expect(await screen.findByText('Page moved to the trash.')).toBeInTheDocument();
+  expect(await screen.findByText('Page archived.')).toBeInTheDocument();
   expect(pageWrites()).toEqual([['DELETE', '/pages/p1']]);
 });
 
-it('counts the Trash, shows each page’s days left, restores a page, and opens none', async () => {
+it('counts the archived pages, groups them as the list does, restores a page, and opens none', async () => {
   const user = userEvent.setup();
   const state = fixture([
     summary,
-    trashed('old', 'Old plan', 'plan', 30 * DAY),
-    trashed('last', 'Last-day finding', 'findings', 2 * 60 * 60 * 1000),
+    trashed('old', 'Old plan', 'plan', 3 * DAY),
+    trashed('last', 'Newer finding', 'findings', 60 * 60 * 1000),
+    { ...trashed('loose', 'Loose source', 'source', 2 * DAY), work_item_id: null, work_item_title: null },
   ]);
   render(<FactoryLibrary projects={[project]} serverOnline />);
   expect(await screen.findByRole('tab', { name: 'All 1' })).toBeInTheDocument();
   expect(screen.getByRole('tab', { name: 'Findings 1' })).toBeInTheDocument();
   expect(screen.getByRole('tab', { name: 'Plans 0' })).toBeInTheDocument();
-  await user.click(screen.getByRole('tab', { name: 'Trash 2' }));
-  const trash = within(screen.getByRole('tabpanel'));
-  expect(trash.getByText('30 days left')).toBeInTheDocument();
-  expect(trash.getByText('1 day left')).toBeInTheDocument();
-  expect(trash.getAllByText('Fix login')).toHaveLength(2);
-  expectKindBadge('old', 'Old plan', 'Plan');
-  expect(trash.queryByText(summary.title)).toBeNull();
-  /* A Trash row has no button that opens its page. */
-  expect(trash.queryByRole('button', { name: 'Old plan' })).toBeNull();
-  fireEvent.click(trash.getByText('Old plan'));
+  await user.click(screen.getByRole('tab', { name: 'Archived 3' }));
+  const archived = within(screen.getByRole('tabpanel'));
+  /* The work item's bar, then the project's bar; the newest archive first in each. */
+  expect(archived.getAllByRole('button', { name: /^(Fix login|Auth) \d/ }).map(bar => bar.textContent))
+    .toEqual(['Fix login 2', 'Auth 1']);
+  expect(archived.getAllByText(/^(Old plan|Newer finding|Loose source)$/).map(title => title.textContent))
+    .toEqual(['Newer finding', 'Old plan', 'Loose source']);
+  expectKindChip('old', 'Plan');
+  /* No unread dot and no count of days: the time column shows the day the page was archived. */
+  expect(archived.queryByRole('img', { name: 'Unread' })).toBeNull();
+  expect(screen.queryByText(/days? left/)).toBeNull();
+  expect(rowById('old').querySelector('time')).toHaveAttribute('datetime', state.pages[1].trashed_at);
+  /* Restore and Delete sit before the chip column. */
+  const buttons = rowById('old').querySelector('.factory-library-row__actions')!;
+  expect(buttons.parentElement!.nextElementSibling).toHaveClass('factory-row__chips');
+  expect(archived.queryByText(summary.title)).toBeNull();
+  /* An archived row has no button that opens its page. */
+  expect(archived.queryByRole('button', { name: 'Old plan' })).toBeNull();
+  fireEvent.click(archived.getByText('Old plan'));
   expect(pageReads('old')).toHaveLength(0);
 
   state.restoreStatus = 500;
-  await user.click(trash.getByRole('button', { name: 'Restore · Old plan' }));
+  await user.click(archived.getByRole('button', { name: 'Restore · Old plan' }));
   expect(await screen.findByText('Couldn’t restore “Old plan”.')).toBeInTheDocument();
-  expect(screen.getByRole('tab', { name: 'Trash 2' })).toBeInTheDocument();
+  expect(screen.getByRole('tab', { name: 'Archived 3' })).toBeInTheDocument();
   state.restoreStatus = 204;
   const restored = deferred();
   state.writesWait = restored.promise;
-  await user.click(trash.getByRole('button', { name: 'Restore · Old plan' }));
-  expect(screen.getByRole('tab', { name: 'Trash 1' })).toBeInTheDocument();
+  await user.click(archived.getByRole('button', { name: 'Restore · Old plan' }));
+  expect(screen.getByRole('tab', { name: 'Archived 2' })).toBeInTheDocument();
   expect(screen.getByRole('tab', { name: 'Plans 1' })).toBeInTheDocument();
-  /* The row and its Restore left the Trash, so focus moved to the heading. */
+  /* The row and its Restore left Archived, so focus moved to the heading. */
   expect(screen.getByRole('heading', { level: 1, name: 'Library' })).toHaveFocus();
   await act(async () => restored.resolve());
   await waitFor(() => expect(state.pages.find(row => row.page_id === 'old')?.trashed_at).toBeNull());
   expect(pageWrites()).toEqual([['POST', '/pages/old/restore'], ['POST', '/pages/old/restore']]);
   expect(screen.queryByText('Couldn’t restore “Old plan”.')).toBeNull();
-  /* The Trash is a view: choosing it and leaving it save no filter. */
+  /* Archived is a view: choosing it and leaving it save no filter. */
   await user.click(screen.getByRole('tab', { name: 'All 2' }));
   expect(screen.getByRole('button', { name: 'Old plan' })).toBeInTheDocument();
   expect(vi.mocked(authFetch).mock.calls.filter(([, options]) => options?.method === 'PATCH')).toEqual([]);
 });
 
-it('says the Trash is empty and how long a page stays there', async () => {
+function rowById(id: string) {
+  return document.querySelector<HTMLElement>(`[data-page-id="${id}"]`)!;
+}
+
+it('asks before Delete, and Cancel deletes nothing', async () => {
+  const user = userEvent.setup();
+  const state = fixture([summary, trashed('old', 'Old plan', 'plan')]);
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await user.click(await screen.findByRole('tab', { name: 'Archived 1' }));
+  await user.click(screen.getByRole('button', { name: 'Delete · Old plan' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Delete this page for good?' });
+  expect(within(dialog).getByText('Old plan')).toHaveClass('font-semibold');
+  expect(within(dialog).getByText('Cowork removes the page, every version and its file. You can’t undo this.')).toBeInTheDocument();
+  expect(within(dialog).getByRole('button', { name: 'Delete' })).toHaveClass('danger-solid');
+  await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(pageWrites()).toEqual([]);
+  expect(state.pages).toHaveLength(2);
+  expect(screen.getByRole('tab', { name: 'Archived 1' })).toBeInTheDocument();
+  expect(screen.getByText('Old plan')).toBeInTheDocument();
+});
+
+it('deletes an archived page for good once Delete is confirmed, and removes its row', async () => {
+  const user = userEvent.setup();
+  const state = fixture([summary, trashed('old', 'Old plan', 'plan'), trashed('kept', 'Kept finding', 'findings')]);
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await user.click(await screen.findByRole('tab', { name: 'Archived 2' }));
+  const deleted = deferred();
+  state.writesWait = deleted.promise;
+  await user.click(screen.getByRole('button', { name: 'Delete · Old plan' }));
+  await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
+  expect(pageWrites()).toEqual([['POST', '/pages/old/delete']]);
+  /* While the request runs, the row's buttons wait. */
+  expect(screen.getByRole('button', { name: 'Restore · Old plan' })).toBeDisabled();
+  await act(async () => deleted.resolve());
+  await waitFor(() => expect(screen.queryByText('Old plan')).toBeNull());
+  expect(screen.getByRole('tab', { name: 'Archived 1' })).toBeInTheDocument();
+  expect(screen.getByText('Kept finding')).toBeInTheDocument();
+  expect(state.pages.map(page => page.page_id)).toEqual(['p1', 'kept']);
+});
+
+it('shows a Delete that failed with Retry, and one the sidecar refused for good without it', async () => {
+  const user = userEvent.setup();
+  const state = fixture([summary, trashed('old', 'Old plan', 'plan')]);
+  state.deleteStatus = 503;
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await user.click(await screen.findByRole('tab', { name: 'Archived 1' }));
+  await user.click(screen.getByRole('button', { name: 'Delete · Old plan' }));
+  await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
+  expect(await screen.findByText('Couldn’t delete “Old plan”.')).toBeInTheDocument();
+  expect(screen.getByText('Old plan')).toBeInTheDocument();
+  state.deleteStatus = 204;
+  await user.click(screen.getByRole('button', { name: 'Retry · Old plan' }));
+  await waitFor(() => expect(screen.queryByText('Couldn’t delete “Old plan”.')).toBeNull());
+  await waitFor(() => expect(screen.queryByText('Old plan')).toBeNull());
+  expect(pageWrites()).toEqual([['POST', '/pages/old/delete'], ['POST', '/pages/old/delete']]);
+  /* A page the list still shows as archived but the sidecar holds as listed,
+     as after a Restore in another window, answers 409 `not_archived`. Its
+     line has no Retry, and it goes once a list read shows the page listed. */
+  state.pages = [...state.pages, trashed('moved', 'Moved back', 'plan')];
+  act(() => Stream.instances[0].event('auth', 8));
+  await user.click(await screen.findByRole('button', { name: 'Delete · Moved back' }));
+  state.pages = state.pages.map(page => page.page_id === 'moved' ? { ...page, trashed_at: null } : page);
+  const listRead = holdListReads();
+  await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
+  expect(await screen.findByText('Couldn’t delete “Moved back”.')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Retry · Moved back' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Dismiss · Moved back' })).toBeInTheDocument();
+  await act(async () => listRead.resolve());
+  await waitFor(() => expect(screen.queryByText('Couldn’t delete “Moved back”.')).toBeNull());
+  expect(screen.getByRole('tab', { name: 'Archived 0' })).toBeInTheDocument();
+  expect(pageWrites().at(-1)).toEqual(['POST', '/pages/moved/delete']);
+});
+
+/* Holds every list read until the test releases it, so a line the next list
+   read would settle stays in view. */
+function holdListReads() {
+  const hold = deferred();
+  const serve = vi.mocked(authFetch).getMockImplementation()!;
+  vi.mocked(authFetch).mockImplementation(async (url, options) => {
+    if (new URL(url).pathname.endsWith('/pages')) await hold.promise;
+    return serve(url, options);
+  });
+  return hold;
+}
+
+it('reads a 404 on Delete as a page already gone: a Retry after a lost answer leaves no line and removes the row', async () => {
+  const user = userEvent.setup();
+  const state = fixture([summary, trashed('old', 'Old plan', 'plan'), trashed('kept', 'Kept finding', 'findings')]);
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await user.click(await screen.findByRole('tab', { name: 'Archived 2' }));
+  const listRead = holdListReads();
+  const serve = vi.mocked(authFetch).getMockImplementation()!;
+  let loseAnswer = true;
+  vi.mocked(authFetch).mockImplementation(async (url, options) => {
+    const response = await serve(url, options);
+    if (new URL(url).pathname.endsWith('/old/delete') && loseAnswer) {
+      /* The sidecar deleted the page, and its answer never came back. */
+      loseAnswer = false;
+      throw new TypeError('Failed to fetch');
+    }
+    return response;
+  });
+  await user.click(screen.getByRole('button', { name: 'Delete · Old plan' }));
+  await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
+  expect(await screen.findByText('Couldn’t delete “Old plan”.')).toBeInTheDocument();
+  expect(state.pages.map(page => page.page_id)).toEqual(['p1', 'kept']);
+  await user.click(screen.getByRole('button', { name: 'Retry · Old plan' }));
+  /* The list read still holds the page; the 404 alone removes its row. */
+  await waitFor(() => expect(screen.queryByText('Old plan')).toBeNull());
+  expect(screen.queryByText('Couldn’t delete “Old plan”.')).toBeNull();
+  expect(screen.getByRole('tab', { name: 'Archived 1' })).toBeInTheDocument();
+  expect(pageWrites()).toEqual([['POST', '/pages/old/delete'], ['POST', '/pages/old/delete']]);
+  await act(async () => listRead.resolve());
+  await settle();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByText('Kept finding')).toBeInTheDocument();
+});
+
+it("says when Cowork couldn't remove a page's file, keeps the page archived with Retry, and drops the line on Dismiss", async () => {
+  const user = userEvent.setup();
+  const state = fixture([summary, trashed('old', 'Old plan', 'plan')]);
+  const serve = vi.mocked(authFetch).getMockImplementation()!;
+  let unwritable = true;
+  vi.mocked(authFetch).mockImplementation((url, options) => new URL(url).pathname.endsWith('/old/delete') && unwritable
+    ? Promise.resolve(json({ detail: { error: 'page_file_unwritable' } }, 409)) : serve(url, options));
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await user.click(await screen.findByRole('tab', { name: 'Archived 1' }));
+  const unwritableLine = 'Couldn’t delete “Old plan”, because Cowork couldn’t remove its file. The page stays in Archived.';
+  const deleteOld = async () => {
+    await user.click(screen.getByRole('button', { name: 'Delete · Old plan' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
+    expect(await screen.findByText(unwritableLine)).toBeInTheDocument();
+  };
+  await deleteOld();
+  await settle();
+  /* The list read after the refusal still holds the page in Archived, so the line stays. */
+  expect(screen.getByText(unwritableLine)).toBeInTheDocument();
+  expect(screen.getByRole('tab', { name: 'Archived 1' })).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Dismiss · Old plan' }));
+  expect(screen.queryByText(unwritableLine)).toBeNull();
+  expect(screen.getByRole('heading', { level: 1, name: 'Library' })).toHaveFocus();
+
+  await deleteOld();
+  unwritable = false;
+  await user.click(screen.getByRole('button', { name: 'Retry · Old plan' }));
+  await waitFor(() => expect(screen.queryByText('Old plan')).toBeNull());
+  expect(screen.queryByText(unwritableLine)).toBeNull();
+  expect(state.pages.map(page => page.page_id)).toEqual(['p1']);
+  expect(pageWrites()).toEqual([['POST', '/pages/old/delete'], ['POST', '/pages/old/delete'], ['POST', '/pages/old/delete']]);
+});
+
+it('moves focus to the heading after a Delete fails, since the dialog closed while the row\'s Delete was off', async () => {
+  const user = userEvent.setup();
+  const state = fixture([summary, trashed('old', 'Old plan', 'plan')]);
+  state.deleteStatus = 503;
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await user.click(await screen.findByRole('tab', { name: 'Archived 1' }));
+  await user.click(screen.getByRole('button', { name: 'Delete · Old plan' }));
+  await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
+  expect(await screen.findByText('Couldn’t delete “Old plan”.')).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(screen.getByRole('heading', { level: 1, name: 'Library' })).toHaveFocus();
+});
+
+it('says Archived is empty, keeps a page there until it is deleted, and shows no Trash or days left anywhere', async () => {
   fixture([summary]);
   render(<FactoryLibrary projects={[project]} serverOnline />);
   await screen.findByRole('tab', { name: 'All 1' });
-  fireEvent.click(screen.getByRole('tab', { name: 'Trash 0' }));
-  expect(screen.getByText('The Trash is empty.')).toBeInTheDocument();
-  expect(screen.getByText('A page you move to the Trash stays here for 30 days, then Cowork removes it for good.'))
-    .toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab', { name: 'Archived 0' }));
+  expect(screen.getByText('No archived pages.')).toBeInTheDocument();
+  expect(screen.getByText('A page you archive stays here until you delete it.')).toBeInTheDocument();
+  expect(document.body).not.toHaveTextContent(/Trash|days? left/);
 });
 
-it('leaves a trashed page out of All, its kind tab and search, and asks for the Trash only in the list read', async () => {
-  const state = fixture([summary, trashed('gone', 'Trashed retry notes', 'findings', 10 * DAY)]);
-  /* The search answer carries the trashed page too, as a sidecar that ignored the default would send it. */
-  const serve = vi.mocked(authFetch).getMockImplementation()!;
-  vi.mocked(authFetch).mockImplementation((url, options) => new URL(url).searchParams.has('q')
-    ? Promise.resolve(json({ pages: state.pages })) : serve(url, options));
+it('leaves an archived page out of All and its kind pill, and asks for the archived pages in the list read', async () => {
+  fixture([summary, trashed('gone', 'Archived retry notes', 'findings')]);
   render(<FactoryLibrary projects={[project]} serverOnline />);
   expect(await screen.findByRole('tab', { name: 'All 1' })).toBeInTheDocument();
   expect(screen.getByRole('tab', { name: 'Findings 1' })).toBeInTheDocument();
-  expect(screen.getByRole('tab', { name: 'Trash 1' })).toBeInTheDocument();
-  fireEvent.change(screen.getByRole('textbox', { name: 'Search the Library' }), { target: { value: 'retry' } });
-  expect(await screen.findByRole('button', { name: summary.title })).toBeInTheDocument();
-  expect(screen.queryByText('Trashed retry notes')).toBeNull();
-  const reads = vi.mocked(authFetch).mock.calls.map(([url]) => new URL(url)).filter(url => url.pathname.endsWith('/pages'));
-  const searches = reads.filter(url => url.searchParams.has('q'));
-  expect(searches.length).toBeGreaterThan(0);
-  expect(searches.map(url => url.searchParams.get('include_trashed'))).toEqual(searches.map(() => null));
-  const lists = reads.filter(url => !url.searchParams.has('q'));
+  expect(screen.getByRole('tab', { name: 'Archived 1' })).toBeInTheDocument();
+  expect(screen.queryByText('Archived retry notes')).toBeNull();
+  const lists = vi.mocked(authFetch).mock.calls.map(([url]) => new URL(url)).filter(url => url.pathname.endsWith('/pages'));
+  expect(lists.length).toBeGreaterThan(0);
   expect(lists.map(url => url.searchParams.get('include_trashed'))).toEqual(lists.map(() => 'true'));
 });
 
@@ -1716,7 +1874,7 @@ it('shows a line under the tabs, above the list, for each missing file, with Rem
   expect(screen.queryByRole('button', { name: 'Retry plan' })).toBeNull();
   expect(screen.queryByText('Retry plan: its file is missing on disk.')).toBeNull();
   expect(screen.getByRole('heading', { level: 1, name: 'Library' })).toHaveFocus();
-  expect(await screen.findByText('Page moved to the trash.')).toBeInTheDocument();
+  expect(await screen.findByText('Page archived.')).toBeInTheDocument();
   expect(pageWrites()).toEqual([
     ['POST', '/pages/p1/file'], ['POST', '/pages/p1/file'], ['POST', '/pages/st/file'], ['DELETE', '/pages/pl'],
   ]);
@@ -1813,7 +1971,7 @@ it('moves focus to the Library heading after Remove from the Library on a page',
   act(() => { Stream.instances[0].onopen?.(); });
   await user.click(screen.getByRole('button', { name: summary.title }));
   await user.click(await screen.findByRole('button', { name: 'Remove from the Library' }));
-  expect(await screen.findByText('Page moved to the trash.')).toBeInTheDocument();
+  expect(await screen.findByText('Page archived.')).toBeInTheDocument();
   expect(screen.getByRole('heading', { level: 1, name: 'Library' })).toHaveFocus();
   expect(pageWrites()).toEqual([['DELETE', '/pages/p1']]);
 });
@@ -1830,7 +1988,7 @@ it('drops a failed Restore file line once Remove from the Library takes its page
   expect(screen.queryByText('Couldn’t restore the file of “The retry race”.')).toBeNull();
   expect(screen.queryByText('The retry race: its file is missing on disk.')).toBeNull();
   expect(screen.getByRole('heading', { level: 1, name: 'Library' })).toHaveFocus();
-  expect(await screen.findByText('Page moved to the trash.')).toBeInTheDocument();
+  expect(await screen.findByText('Page archived.')).toBeInTheDocument();
   /* Undo brings the page and its missing file back, without the old failure. */
   await user.click(screen.getByRole('button', { name: 'Undo · ' + summary.title }));
   expect(await screen.findByText('The retry race: its file is missing on disk.')).toBeInTheDocument();
@@ -1855,16 +2013,16 @@ it('reads a 404 as a move already made: a Retry after a lost answer and an Undo 
   });
   render(<FactoryLibrary projects={[project]} serverOnline />);
   await user.click(await screen.findByRole('button', { name: 'Page actions · ' + summary.title }));
-  await user.click(await screen.findByRole('menuitem', { name: 'Move to Trash' }));
-  expect(await screen.findByText('Couldn’t move “The retry race” to the Trash.')).toBeInTheDocument();
+  await user.click(await screen.findByRole('menuitem', { name: 'Archive' }));
+  expect(await screen.findByText('Couldn’t archive “The retry race”.')).toBeInTheDocument();
   /* The list read after the failure shows the page where the sidecar put it. */
-  expect(await screen.findByRole('tab', { name: 'Trash 1' })).toBeInTheDocument();
+  expect(await screen.findByRole('tab', { name: 'Archived 1' })).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Retry · ' + summary.title }));
-  expect(await screen.findByText('Page moved to the trash.')).toBeInTheDocument();
-  expect(screen.queryByText('Couldn’t move “The retry race” to the Trash.')).toBeNull();
-  expect(screen.getByRole('tab', { name: 'Trash 1' })).toBeInTheDocument();
+  expect(await screen.findByText('Page archived.')).toBeInTheDocument();
+  expect(screen.queryByText('Couldn’t archive “The retry race”.')).toBeNull();
+  expect(screen.getByRole('tab', { name: 'Archived 1' })).toBeInTheDocument();
 
-  await user.click(screen.getByRole('tab', { name: 'Trash 1' }));
+  await user.click(screen.getByRole('tab', { name: 'Archived 1' }));
   await user.click(within(screen.getByRole('tabpanel')).getByRole('button', { name: 'Restore · ' + summary.title }));
   await waitFor(() => expect(state.pages[0].trashed_at).toBeNull());
   await user.click(screen.getByRole('button', { name: 'Undo · ' + summary.title }));
@@ -1872,14 +2030,14 @@ it('reads a 404 as a move already made: a Retry after a lost answer and an Undo 
   await settle();
   expect(screen.queryByText('Couldn’t restore “The retry race”.')).toBeNull();
   expect(screen.getByRole('tab', { name: 'All 1' })).toBeInTheDocument();
-  /* The Trash tab, still shown, doesn't hold the page Undo put back. */
+  /* Archived, still shown, doesn't hold the page Undo put back. */
   expect(screen.getByRole('heading', { level: 1, name: 'Library' })).toHaveFocus();
   expect(pageWrites()).toEqual([
     ['DELETE', '/pages/p1'], ['DELETE', '/pages/p1'], ['POST', '/pages/p1/restore'], ['POST', '/pages/p1/restore'],
   ]);
 });
 
-it('follows a page moved to the Trash into the Trash tab with 30 days left before the sidecar answers', async () => {
+it('follows an archived page into Archived before the sidecar answers, with no count of days', async () => {
   const user = userEvent.setup();
   const state = fixture([summary]);
   render(<FactoryLibrary projects={[project]} serverOnline />);
@@ -1887,76 +2045,45 @@ it('follows a page moved to the Trash into the Trash tab with 30 days left befor
   const deleted = deferred();
   state.writesWait = deleted.promise;
   await user.click(screen.getByRole('button', { name: 'Page actions · ' + summary.title }));
-  await user.click(await screen.findByRole('menuitem', { name: 'Move to Trash' }));
-  await user.click(screen.getByRole('tab', { name: 'Trash 1' }));
-  let trash = within(screen.getByRole('tabpanel'));
-  expect(trash.getByText(summary.title)).toBeInTheDocument();
-  expect(trash.getByText('30 days left')).toBeInTheDocument();
+  await user.click(await screen.findByRole('menuitem', { name: 'Archive' }));
+  await user.click(screen.getByRole('tab', { name: 'Archived 1' }));
+  let archived = within(screen.getByRole('tabpanel'));
+  expect(archived.getByText(summary.title)).toBeInTheDocument();
+  expect(archived.getByRole('button', { name: 'Delete · ' + summary.title })).toBeDisabled();
   await act(async () => deleted.resolve());
-  await waitFor(() => expect(state.pages[0].purge_at).not.toBeNull());
+  await waitFor(() => expect(state.pages[0].trashed_at).not.toBeNull());
   await settle();
-  trash = within(screen.getByRole('tabpanel'));
-  expect(trash.getByText('30 days left')).toBeInTheDocument();
+  archived = within(screen.getByRole('tabpanel'));
+  expect(archived.getByRole('button', { name: 'Delete · ' + summary.title })).toBeEnabled();
+  expect(screen.queryByText(/days? left/)).toBeNull();
 });
 
-it('puts the Trash after the kind tabs, lists the newest move first, and turns search and the filters off there', async () => {
+it('puts Archived after the kind pills, lists the newest archive first, and turns the display menu off there', async () => {
   const user = userEvent.setup();
   const now = Date.now();
   fixture([
     summary,
-    { ...trashed('older', 'Older plan', 'plan', 25 * DAY), trashed_at: new Date(now - 5 * DAY).toISOString() },
-    { ...trashed('due', 'Due finding', 'findings', -2 * 60 * 60 * 1000), trashed_at: new Date(now - 31 * DAY).toISOString() },
-    { ...trashed('newer', 'Newer plan', 'plan', 29 * DAY), trashed_at: new Date(now - DAY / 2).toISOString() },
+    { ...trashed('older', 'Older plan', 'plan'), trashed_at: new Date(now - 5 * DAY).toISOString() },
+    { ...trashed('due', 'Old finding', 'findings'), trashed_at: new Date(now - 31 * DAY).toISOString() },
+    { ...trashed('newer', 'Newer plan', 'plan'), trashed_at: new Date(now - DAY / 2).toISOString() },
   ]);
   render(<FactoryLibrary projects={[project]} serverOnline />);
   await screen.findByRole('tab', { name: 'All 1' });
   expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual([
-    'All 1', 'Findings 1', 'Plans 0', 'Answers 0', 'Project notes 0', 'Sources 0', 'Trash 3',
+    'All 1', 'Findings 1', 'Plans 0', 'Answers 0', 'Project notes 0', 'Sources 0', 'Archived 3',
   ]);
-  const controls = () => [
-    screen.getByRole('textbox', { name: 'Search the Library' }),
-    screen.getByRole('combobox', { name: 'Work item' }),
-    screen.getByRole('combobox', { name: 'Read state' }),
-  ];
-  await waitFor(() => { for (const control of controls()) expect(control).toBeEnabled(); });
-  await user.click(screen.getByRole('tab', { name: 'Trash 3' }));
-  for (const control of controls()) expect(control).toBeDisabled();
+  await waitFor(() => expect(displayButton()).toBeEnabled());
+  await user.click(screen.getByRole('tab', { name: 'Archived 3' }));
+  expect(displayButton()).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Filter' })).toBeEnabled();
   const panel = screen.getByRole('tabpanel');
   expect([...panel.querySelectorAll('[data-page-id]')].map(row => row.getAttribute('data-page-id')))
     .toEqual(['newer', 'older', 'due']);
-  /* A page past its purge time reads as its last day until the sidecar's purge removes it. */
-  expect(within(panel).getByText('1 day left')).toBeInTheDocument();
-  expect(within(panel).queryByText('0 days left')).toBeNull();
   await user.click(screen.getByRole('tab', { name: 'All 1' }));
-  for (const control of controls()) expect(control).toBeEnabled();
+  expect(displayButton()).toBeEnabled();
 });
 
-it('makes no search read for a move the list shows first, and searches again once the list read lands', async () => {
-  const user = userEvent.setup();
-  const state = fixture([summary, { ...summary, page_id: 'p2', title: 'Second retry note' }]);
-  render(<FactoryLibrary projects={[project]} serverOnline />);
-  await screen.findByRole('tab', { name: 'All 2' });
-  const searches = () => vi.mocked(authFetch).mock.calls.filter(([url]) => new URL(url).searchParams.has('q')).length;
-  fireEvent.change(screen.getByRole('textbox', { name: 'Search the Library' }), { target: { value: 'retry' } });
-  expect(await screen.findByRole('button', { name: 'Second retry note' })).toBeInTheDocument();
-  await settle();
-  const before = searches();
-  expect(before).toBeGreaterThan(0);
-  const deleted = deferred();
-  state.writesWait = deleted.promise;
-  await user.click(screen.getByRole('button', { name: 'Page actions · ' + summary.title }));
-  await user.click(await screen.findByRole('menuitem', { name: 'Move to Trash' }));
-  expect(screen.queryByRole('button', { name: summary.title })).toBeNull();
-  await settle();
-  expect(searches()).toBe(before);
-  await act(async () => deleted.resolve());
-  await waitFor(() => expect(searches()).toBe(before + 1));
-  await settle();
-  expect(searches()).toBe(before + 1);
-  expect(screen.getByRole('button', { name: 'Second retry note' })).toBeInTheDocument();
-});
-
-it('keeps the Undo of a move to the Trash for 10 seconds', async () => {
+it('keeps the Undo of an archive for 10 seconds', async () => {
   vi.useFakeTimers();
   fixture([{ ...summary, file_missing: true }]);
   await act(async () => { render(<FactoryLibrary projects={[project]} serverOnline />); });
@@ -2068,7 +2195,7 @@ function servePageActions(state: ReturnType<typeof fixture>) {
   return behavior;
 }
 
-it('applies one action to the displayed range, skips protected pages in Trash, and undoes once', async () => {
+it('applies one action to the displayed range, skips protected pages in Archive, and undoes once', async () => {
   const user = userEvent.setup();
   const state = fixture([
     summary,
@@ -2089,11 +2216,11 @@ it('applies one action to the displayed range, skips protected pages in Trash, a
   expect(actions.calls[0].pages).toEqual(['p1', 'st', 'p3'].map(page_id => ({ page_id, head_version: 1 })));
   await user.click(screen.getByRole('button', { name: 'Undo · 2 pages marked read.' }));
   await waitFor(() => expect(screen.getAllByRole('img', { name: 'Unread' })).toHaveLength(2));
-  fireEvent.click(selectRange().getByRole('button', { name: 'Move to Trash' }));
-  expect(await screen.findByText('2 pages moved to the trash.')).toBeInTheDocument();
-  await screen.findByRole('tab', { name: 'Trash 2' });
+  fireEvent.click(selectRange().getByRole('button', { name: 'Archive' }));
+  expect(await screen.findByText('2 pages archived.')).toBeInTheDocument();
+  await screen.findByRole('tab', { name: 'Archived 2' });
   expect(screen.getByRole('button', { name: 'State' })).toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: 'Undo · 2 pages moved to the trash.' }));
+  await user.click(screen.getByRole('button', { name: 'Undo · 2 pages archived.' }));
   await screen.findByRole('tab', { name: 'All 3' });
   const box = screen.getByRole('checkbox', { name: 'Select State' });
   await user.click(box);
@@ -2103,7 +2230,7 @@ it('applies one action to the displayed range, skips protected pages in Trash, a
   expect(markRequests()).toHaveLength(0);
 });
 
-it('snoozes from the row menu and the reader, and searches waiting pages by body', async () => {
+it('snoozes from the row menu and the reader, and wakes a waiting page with Remind now', async () => {
   const user = userEvent.setup();
   const state = fixture([summary, { ...summary, page_id: 'st', title: 'State', kind: 'state' }]);
   state.bodies.set('st', 'Term only inside this body');
@@ -2114,9 +2241,7 @@ it('snoozes from the row menu and the reader, and searches waiting pages by body
   await user.click(await screen.findByRole('menuitem', { name: /Tomorrow/ }));
   await screen.findByRole('tab', { name: 'All 1' });
   expect(screen.queryByRole('button', { name: 'State' })).toBeNull();
-  const readState = screen.getByRole('combobox', { name: 'Read state' });
-  await user.click(readState);
-  await user.click(screen.getByRole('option', { name: 'Remind me later' }));
+  await display(user, 'Remind me later');
   expect(screen.getByText(/^Until /)).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: summary.title })).toBeNull();
   const checkbox = screen.getByRole('checkbox', { name: 'Select State' });
@@ -2124,17 +2249,10 @@ it('snoozes from the row menu and the reader, and searches waiting pages by body
   fireEvent.keyDown(checkbox, { key: 'z' });
   expect(await screen.findByRole('menuitem', { name: /Tomorrow/ })).toBeInTheDocument();
   await user.keyboard('{Escape}');
-  const search = screen.getByRole('textbox');
-  await user.type(search, 'z');
-  expect(screen.queryByRole('menu')).toBeNull();
-  expect(search).toHaveValue('z');
-  fireEvent.change(search, { target: { value: 'only inside' } });
   await user.click(await screen.findByRole('button', { name: 'Remind now · State' }));
   await screen.findByText('No pages are waiting for a reminder.');
   expect(actions.calls.map(({ action }) => action)).toEqual(['remind', 'remind_now']);
-  fireEvent.change(search, { target: { value: '' } });
-  await user.click(readState);
-  await user.click(screen.getByRole('option', { name: 'Unread first' }));
+  await display(user, 'Unread first');
   await user.click(screen.getByRole('button', { name: summary.title }));
   const heading = await screen.findByRole('heading', { name: summary.title });
   fireEvent.keyDown(heading, { key: 'z' });
@@ -2221,11 +2339,24 @@ it('reports zero moves when the whole selection consists of protected pages', as
   servePageActions(state);
   render(<FactoryLibrary projects={[project]} serverOnline />);
   await user.click(await screen.findByRole('checkbox', { name: 'Select Project state' }));
-  await user.click(within(screen.getByRole('toolbar', { name: '1 selected' })).getByRole('button', { name: 'Move to Trash' }));
-  expect(await screen.findByText('0 pages moved to the trash.')).toBeInTheDocument();
+  await user.click(within(screen.getByRole('toolbar', { name: '1 selected' })).getByRole('button', { name: 'Archive' }));
+  expect(await screen.findByText('0 pages archived.')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /^Undo/ })).toBeNull();
-  expect(screen.getByRole('tab', { name: 'Trash 0' })).toBeInTheDocument();
+  expect(screen.getByRole('tab', { name: 'Archived 0' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Project state' })).toBeInTheDocument();
+});
+
+it('marks the list while a row is selected, so every row shows its checkbox', async () => {
+  const user = userEvent.setup();
+  servePageActions(fixture([summary]));
+  const { container } = render(<FactoryLibrary projects={[project]} serverOnline />);
+  const box = await screen.findByRole('checkbox', { name: `Select ${summary.title}` });
+  const list = container.querySelector('.factory-library')!;
+  expect(list).not.toHaveAttribute('data-selecting');
+  await user.click(box);
+  expect(list).toHaveAttribute('data-selecting');
+  await user.click(box);
+  expect(list).not.toHaveAttribute('data-selecting');
 });
 
 it('reminds only the still-selected pages when an open picker receives a list update', async () => {
@@ -2257,16 +2388,12 @@ it.each(['offline', 'preferences unavailable'])('lets a user navigate between ca
   }
   const view = render(<FactoryLibrary projects={[project]} serverOnline />);
   await screen.findByRole('button', { name: summary.title });
-  const select = screen.getByRole('combobox', { name: 'Read state' });
-  await user.click(select);
-  await user.click(screen.getByRole('option', { name: 'Remind me later' }));
+  await display(user, 'Remind me later');
   expect(screen.getByText('No pages are waiting for a reminder.')).toBeInTheDocument();
   if (condition === 'offline') view.rerender(<FactoryLibrary projects={[project]} serverOnline={false} />);
-  await user.click(select);
-  await user.click(screen.getByRole('option', { name: 'Unread first' }));
+  await display(user, 'Unread first');
   expect(screen.getByRole('button', { name: summary.title })).toBeInTheDocument();
-  await user.click(select);
-  await user.click(screen.getByRole('option', { name: 'Remind me later' }));
+  await display(user, 'Remind me later');
   expect(screen.getByText('No pages are waiting for a reminder.')).toBeInTheDocument();
   expect(vi.mocked(authFetch).mock.calls.filter(([, options]) => options?.method === 'PATCH')).toHaveLength(0);
 });
@@ -2280,13 +2407,10 @@ it('keeps the active work item named across views and clears the selection when 
   await user.click(await screen.findByRole('checkbox', { name: 'Select ' + summary.title }));
   await user.click(screen.getByRole('checkbox', { name: 'Select Other item' }));
   expect(screen.getByRole('toolbar', { name: '2 selected' })).toBeInTheDocument();
-  const item = screen.getByRole('combobox', { name: 'Work item' });
-  await user.click(item);
-  await user.click(screen.getByRole('option', { name: 'Fix login' }));
+  await filterWorkItem(user, 'Fix login');
   expect(screen.queryByRole('toolbar')).toBeNull();
-  await user.click(screen.getByRole('combobox', { name: 'Read state' }));
-  await user.click(screen.getByRole('option', { name: 'Remind me later' }));
-  expect(item).toHaveTextContent('Fix login');
+  await display(user, 'Remind me later');
+  expect(workItemChip()).toHaveAccessibleName('Work item is Fix login');
   expect(screen.getByText('No pages in All match Fix login.')).toBeInTheDocument();
 });
 
@@ -2309,7 +2433,7 @@ it('links an all-snoozed Library to its waiting pages', async () => {
   expect(await screen.findByText('All pages are waiting for reminders.')).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'View reminders' }));
   expect(screen.getByRole('button', { name: summary.title })).toBeInTheDocument();
-  expect(screen.getByRole('combobox', { name: 'Read state' })).toHaveTextContent('Remind me later');
+  expect(displayButton()).toHaveAccessibleName('Display options: Remind me later');
 });
 
 it('opens a Library list row in the workspace without changing the list view', async () => {
@@ -2321,7 +2445,7 @@ it('opens a Library list row in the workspace without changing the list view', a
   expect(screen.getByRole('tab', { name: 'All 1' })).toBeVisible();
 });
 
-it('restores a page by ID, marks it read only when shown, and keeps its Versions panel', async () => {
+it('restores a page by ID, marks it read only when shown, and keeps its Activity view', async () => {
   const state = fixture([summary]);
   const props = { pageId: summary.page_id, requests: new LibraryRequests(), serverOnline: true,
     onOpenPage: vi.fn(), onOutcome: vi.fn(), onList: vi.fn(), onBack: vi.fn() };
@@ -2330,8 +2454,20 @@ it('restores a page by ID, marks it read only when shown, and keeps its Versions
   expect(state.pages[0].read_at).toBeNull();
   view.rerender(<FactoryLibraryTab {...props} active />);
   await waitFor(() => expect(state.pages[0].read_at).not.toBeNull());
-  expect(props.onOutcome).toHaveBeenCalledWith('ready', summary.title, { id: FIX_LOGIN, title: 'Fix login' });
-  expect(screen.getByRole('button', { name: 'Versions' })).toBeVisible();
+  expect(props.onOutcome).toHaveBeenCalledWith({ outcome: 'ready', title: summary.title, workItem: { id: FIX_LOGIN, title: 'Fix login' },
+    kind: summary.kind, project: { id: 'auth', name: 'Auth' } });
+  expect(screen.getByRole('tab', { name: 'Activity' })).toBeVisible();
+});
+
+/* The workspace's pane bar names where the page sits and takes Back, so a
+   page the workspace hosts draws no crumb row of its own. */
+it('draws no Library crumb or button on a page the workspace hosts', async () => {
+  const state = fixture([summary]);
+  render(<FactoryLibraryTab {...workspacePageProps()} />);
+  await screen.findByText(state.markdown);
+  expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Library' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^← / })).toBeNull();
 });
 
 it('closes only an absent restored page and retries an unreachable page', async () => {
@@ -2341,11 +2477,11 @@ it('closes only an absent restored page and retries an unreachable page', async 
     onOpenPage: vi.fn(), onOutcome: vi.fn(), onList: vi.fn(), onBack: vi.fn() };
   render(<FactoryLibraryTab {...props} />);
   await screen.findByRole('button', { name: 'Retry' });
-  expect(props.onOutcome).toHaveBeenCalledWith('error');
-  expect(props.onOutcome).not.toHaveBeenCalledWith('missing');
+  expect(props.onOutcome).toHaveBeenCalledWith({ outcome: 'error' });
+  expect(props.onOutcome).not.toHaveBeenCalledWith({ outcome: 'missing' });
   state.pageErrors[summary.page_id] = 404;
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-  await waitFor(() => expect(props.onOutcome).toHaveBeenCalledWith('missing'));
+  await waitFor(() => expect(props.onOutcome).toHaveBeenCalledWith({ outcome: 'missing' }));
 });
 
 function workspacePageProps() {
@@ -2384,7 +2520,7 @@ it('returns a cross-project page reminder to its owning workspace list with its 
   expect(screen.queryByRole('button', { name: summary.title })).toBeNull();
 });
 
-it('keeps the open Versions panel when the initial epoch arrives and marks the displayed version once', async () => {
+it('keeps the open Activity view when the initial epoch arrives and marks the displayed version once', async () => {
   const state = fixture([summary]);
   const initialListing = deferred();
   const readMark = deferred();
@@ -2395,7 +2531,7 @@ it('keeps the open Versions panel when the initial epoch arrives and marks the d
     return serve(url, options);
   });
   render(<FactoryLibraryTab {...workspacePageProps()} />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Versions' }));
+  fireEvent.click(await screen.findByRole('tab', { name: 'Activity' }));
   await waitFor(() => expect(markRequests()).toHaveLength(1));
   await act(async () => initialListing.resolve());
   await waitFor(() => expect(Stream.instances).toHaveLength(1));
@@ -2403,7 +2539,7 @@ it('keeps the open Versions panel when the initial epoch arrives and marks the d
   await act(async () => readMark.resolve());
   await waitFor(() => expect(state.pages[0].read_at).not.toBeNull());
   expect(markRequests()).toHaveLength(1);
-  expect(screen.getByRole('button', { name: 'Versions' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('tab', { name: 'Activity' })).toHaveAttribute('aria-selected', 'true');
 });
 
 it.each(['reactivated', 'opened again'])('marks a page read again when it is %s after Mark unread', async transition => {
@@ -2481,8 +2617,8 @@ it('offers a working Retry if Undo fails after trashing and unmounting a page ta
   }
   render(<Workspace />);
   await user.click(await screen.findByRole('button', { name: 'More actions' }));
-  await user.click(await screen.findByRole('menuitem', { name: 'Move to Trash' }));
-  await screen.findByRole('tab', { name: 'Trash 1' });
+  await user.click(await screen.findByRole('menuitem', { name: 'Archive' }));
+  await screen.findByRole('tab', { name: 'Archived 1' });
   state.restoreStatus = 503;
   await user.click(await screen.findByRole('button', { name: 'Undo · ' + summary.title }));
   await screen.findByText('Couldn’t restore “The retry race”.');
@@ -2513,17 +2649,119 @@ it('reuses a link’s resolved body in its epoch and restores the scroll for its
   expect(reads()).toHaveLength(1);
 });
 
-it('shows the project picker only when there is a second project to pick', async () => {
+/* Three work items and pages under each, with two pages under no work item. */
+function groupedPages(): PageSummary[] {
+  const at = (hours: number) => new Date(Date.UTC(2026, 11, 10, hours)).toISOString();
+  const read = at(23);
+  return [
+    { ...summary, page_id: 'login-old', title: 'Login notes', updated_at: at(1), read_at: read },
+    { ...summary, page_id: 'login-new', title: 'Login plan', kind: 'plan', updated_at: at(9), read_at: read },
+    { ...summary, page_id: 'sync-read', title: 'Sync findings', work_item_id: SYNC, work_item_title: 'Sync',
+      updated_at: at(12), read_at: read },
+    { ...summary, page_id: 'other-unread', title: 'Other question', kind: 'answer', asked: 'Why?',
+      work_item_id: OTHER, work_item_title: 'Other', updated_at: at(2) },
+    { ...summary, page_id: 'other-read', title: 'Other plan', kind: 'plan', work_item_id: OTHER,
+      work_item_title: 'Other', updated_at: at(8), read_at: read },
+    { ...summary, page_id: 'loose-new', title: 'Loose source', kind: 'source', work_item_id: null,
+      work_item_title: null, updated_at: at(20) },
+    { ...summary, page_id: 'loose-old', title: 'Project state', kind: 'state', work_item_id: null,
+      work_item_title: null, updated_at: at(3), read_at: read },
+  ];
+}
+const bars = () => [...document.querySelectorAll<HTMLElement>('.factory-group-bar')];
+const rowIds = () => [...document.querySelectorAll('[data-page-id]')].map(row => row.getAttribute('data-page-id'));
+
+it('groups pages under a bar per work item and the project\'s bar last, unread groups first, then by the newest page', async () => {
+  fixture(groupedPages());
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await screen.findByRole('tab', { name: 'All 7' });
+  /* Other has the one unread page, so it leads though its pages are older; then
+     Sync's newest page beats Fix login's; the project's bar comes last though it
+     holds the newest page and an unread one. */
+  expect(bars().map(bar => bar.textContent)).toEqual(['Other 2', 'Sync 1', 'Fix login 2', 'Auth 2']);
+  /* Inside a group: unread first, then newest first. */
+  expect(rowIds()).toEqual(['other-unread', 'other-read', 'sync-read', 'login-new', 'login-old', 'loose-new', 'loose-old']);
+  /* The project's bar leads with a folder, carries no link and is one fold button. */
+  const projectBar = bars().at(-1)!;
+  expect(projectBar.querySelector('svg.lucide-folder')).not.toBeNull();
+  expect(projectBar.querySelector('.factory-dot')).toBeNull();
+  expect(projectBar.tagName).toBe('BUTTON');
+  expect(screen.queryByRole('button', { name: /^Open the work item Auth/ })).toBeNull();
+  /* A pill shows only its kind, and a bar counts only its pages there. */
+  fireEvent.click(screen.getByRole('tab', { name: 'Plans 2' }));
+  expect(bars().map(bar => bar.textContent)).toEqual(['Fix login 1', 'Other 1']);
+});
+
+it('opens a work item from its bar\'s name and arrow, while its caret only folds the group', async () => {
+  const user = userEvent.setup();
+  fixture(groupedPages());
+  const open = vi.fn();
+  render(<WorkItemOpenerProvider value={open}><FactoryLibrary projects={[project]} serverOnline /></WorkItemOpenerProvider>);
+  await screen.findByRole('tab', { name: 'All 7' });
+  const link = screen.getByRole('button', { name: 'Open the work item Fix login' });
+  expect(link).toHaveTextContent('Fix login');
+  expect(link.querySelector('svg.lucide-arrow-up-right')).not.toBeNull();
+  /* The caret is named for the group and its count, as an unlinked bar is. */
+  const caret = screen.getByRole('button', { name: 'Fix login 2', expanded: true });
+  await user.click(caret);
+  expect(open).not.toHaveBeenCalled();
+  expect(caret).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByRole('button', { name: 'Login plan' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Other plan' })).toBeInTheDocument();
+  await user.click(link);
+  expect(open).toHaveBeenCalledExactlyOnceWith(FIX_LOGIN);
+  expect(caret).toHaveAttribute('aria-expanded', 'false');
+  await user.click(caret);
+  expect(screen.getByRole('button', { name: 'Login plan' })).toBeInTheDocument();
+  /* The project's bar folds and opens nothing. */
+  await user.click(screen.getByRole('button', { name: 'Auth 2' }));
+  expect(screen.queryByRole('button', { name: 'Project state' })).toBeNull();
+  expect(open).toHaveBeenCalledOnce();
+});
+
+it('draws no link on a work item bar where nothing opens work items', async () => {
+  fixture(groupedPages());
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await screen.findByRole('tab', { name: 'All 7' });
+  expect(screen.queryByRole('button', { name: /^Open the work item/ })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Fix login 2' })).toHaveAttribute('aria-expanded', 'true');
+});
+
+it('dots each work item bar with its Inbox state, and draws no dot for a work item the Inbox doesn\'t hold', async () => {
+  fixture(groupedPages());
+  const inbox = inboxSnapshot({ work_items: [
+    inboxItem(1, { id: FIX_LOGIN, state: 'done', project_id: 'auth' }),
+    inboxItem(2, { id: SYNC, state: 'dropped', project_id: 'auth' }),
+  ] });
+  render(<InboxEntriesProvider value={buildEntries(inbox)}><FactoryLibrary projects={[project]} serverOnline /></InboxEntriesProvider>);
+  await screen.findByRole('tab', { name: 'All 7' });
+  const dot = (name: string) => bars().find(bar => bar.textContent?.startsWith(name))!.querySelector('.factory-dot');
+  expect(dot('Fix login')).toHaveAttribute('data-state', 'done');
+  expect(dot('Sync')).toHaveAttribute('data-state', 'stopped');
+  expect(dot('Other')).toBeNull();
+  expect(dot('Auth')).toBeNull();
+});
+
+it('puts the project picker, shown only when there is a second project, and Add after the filter and display buttons', async () => {
   fixture([summary]);
   const view = render(<FactoryLibrary projects={[project]} serverOnline />);
   await screen.findByRole('button', { name: summary.title });
   expect(screen.getByRole('heading', { name: 'Library' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Add to the Library' })).toBeInTheDocument();
   expect(screen.queryByRole('combobox', { name: 'Project' })).toBeNull();
-  expect(screen.getByRole('textbox', { name: 'Search the Library' })).toHaveAttribute('placeholder', 'Search the Library');
+  /* No page header: the heading is for screen readers alone. */
+  expect(screen.getByRole('heading', { name: 'Library' })).toHaveClass('sr-only');
   view.rerender(<FactoryLibrary projects={[project, { id: 'second', name: 'Second' }]} serverOnline />);
   expect(screen.getByRole('combobox', { name: 'Project' })).toHaveTextContent('Auth');
-  expect(screen.getByRole('button', { name: 'Add to the Library' })).toBeInTheDocument();
+  const actions = document.querySelector<HTMLElement>('.factory-pills-row__actions')!;
+  const controls = [
+    screen.getByRole('button', { name: 'Filter' }), displayButton(),
+    screen.getByRole('combobox', { name: 'Project' }), screen.getByRole('button', { name: 'Add to the Library' }),
+  ];
+  for (const control of controls) expect(actions).toContainElement(control);
+  for (const [index, control] of controls.slice(1).entries()) {
+    expect(controls[index].compareDocumentPosition(control) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  }
 });
 
 it('counts only unread pages on the kind tabs with unread only, and every page with unread first', async () => {
@@ -2541,15 +2779,142 @@ it('counts only unread pages on the kind tabs with unread only, and every page w
   expect(await screen.findByRole('tab', { name: 'All 6' })).toBeInTheDocument();
   expect(screen.getByRole('tab', { name: 'Findings 4' })).toBeInTheDocument();
   expect(screen.getByRole('tab', { name: 'Plans 1' })).toBeInTheDocument();
-  await user.click(screen.getByRole('combobox', { name: 'Read state' }));
-  await user.click(screen.getByRole('option', { name: 'Show: unread only' }));
+  await display(user, 'Show: unread only');
   expect(await screen.findByRole('tab', { name: 'All 3' })).toBeInTheDocument();
   expect(screen.getByRole('tab', { name: 'Findings 3' })).toBeInTheDocument();
   expect(screen.getByRole('tab', { name: 'Plans 0' })).toBeInTheDocument();
   expect(screen.getByRole('tab', { name: 'Sources 0' })).toBeInTheDocument();
-  expect(screen.getByRole('tab', { name: 'Trash 0' })).toBeInTheDocument();
-  await user.click(screen.getByRole('combobox', { name: 'Read state' }));
-  await user.click(screen.getByRole('option', { name: 'Unread first' }));
+  expect(screen.getByRole('tab', { name: 'Archived 0' })).toBeInTheDocument();
+  await display(user, 'Unread first');
   expect(await screen.findByRole('tab', { name: 'All 6' })).toBeInTheDocument();
   expect(screen.getByRole('tab', { name: 'Plans 1' })).toBeInTheDocument();
+});
+
+it("leaves a folded group's rows out of a Shift-click range, and drops a selected row from the selection when its group folds", async () => {
+  const user = userEvent.setup();
+  const at = (hours: number) => new Date(Date.UTC(2026, 11, 10, hours)).toISOString();
+  fixture([
+    { ...summary, page_id: 'login', title: 'Login notes', updated_at: at(3) },
+    { ...summary, page_id: 'sync', title: 'Sync notes', work_item_id: SYNC, work_item_title: 'Sync', updated_at: at(2) },
+    { ...summary, page_id: 'other', title: 'Other notes', work_item_id: OTHER, work_item_title: 'Other', updated_at: at(1) },
+  ]);
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await screen.findByRole('tab', { name: 'All 3' });
+  expect(bars().map(bar => bar.textContent)).toEqual(['Fix login 1', 'Sync 1', 'Other 1']);
+  await user.click(screen.getByRole('button', { name: 'Sync 1' }));
+  expect(screen.queryByRole('button', { name: 'Sync notes' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Login notes' }), { metaKey: true });
+  fireEvent.click(screen.getByRole('button', { name: 'Other notes' }), { shiftKey: true });
+  expect(screen.getByRole('toolbar', { name: '2 selected' })).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Other 1' }));
+  expect(screen.getByRole('toolbar', { name: '1 selected' })).toBeInTheDocument();
+  /* Another pill opens with every group unfolded. */
+  await user.click(screen.getByRole('tab', { name: 'Findings 3' }));
+  expect(screen.getByRole('button', { name: 'Sync notes' })).toBeInTheDocument();
+});
+
+it('counts on every pill only the pages the work item filter lets in, Archived too', async () => {
+  const user = userEvent.setup();
+  const sync = { work_item_id: SYNC, work_item_title: 'Sync' };
+  const state = fixture([
+    summary,
+    { ...summary, page_id: 'login-plan', kind: 'plan', title: 'Login plan' },
+    { ...summary, ...sync, page_id: 'sync-plan', kind: 'plan', title: 'Sync plan' },
+    { ...summary, ...sync, page_id: 'sync-source', kind: 'source', title: 'Sync source' },
+    trashed('old-login', 'Old login plan', 'plan'),
+    { ...trashed('old-sync', 'Old sync plan', 'plan'), ...sync },
+    { ...trashed('old-sync-notes', 'Old sync notes', 'findings'), ...sync },
+  ]);
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await screen.findByRole('tab', { name: 'All 4' });
+  const pills = () => screen.getAllByRole('tab').map(tab => tab.textContent);
+  expect(pills()).toEqual(['All 4', 'Findings 1', 'Plans 2', 'Answers 0', 'Project notes 0', 'Sources 1', 'Archived 3']);
+  await filterWorkItem(user, 'Sync');
+  await waitFor(() => expect(state.preferences.work_item_id).toBe(SYNC));
+  expect(pills()).toEqual(['All 2', 'Findings 0', 'Plans 1', 'Answers 0', 'Project notes 0', 'Sources 1', 'Archived 2']);
+  await user.click(screen.getByRole('tab', { name: 'Archived 2' }));
+  expect(within(screen.getByRole('tabpanel')).getAllByText(/^Old /).map(title => title.textContent))
+    .toEqual(['Old sync plan', 'Old sync notes']);
+});
+
+it("counts in the work item filter only the pages the read-state pick lets in", async () => {
+  const user = userEvent.setup();
+  const read = summary.updated_at;
+  fixture([
+    summary,
+    { ...summary, page_id: 'read', title: 'Read login notes', read_at: read },
+    { ...summary, page_id: 'sync', title: 'Sync notes', work_item_id: SYNC, work_item_title: 'Sync', read_at: read },
+  ]);
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await screen.findByRole('button', { name: summary.title });
+  const counts = async () => {
+    await user.click(screen.getByRole('button', { name: 'Filter' }));
+    await user.click(within(await screen.findByRole('dialog', { name: 'Filter' })).getByRole('button', { name: 'Work item' }));
+    const options = within(await screen.findByRole('group', { name: 'Work item' })).getAllByRole('checkbox');
+    const shown = Object.fromEntries(options.map(option => {
+      const [, label, count] = option.textContent!.match(/^(.*?)(\d+)$/)!;
+      return [label, Number(count)];
+    }));
+    await user.keyboard('{Escape}');
+    return shown;
+  };
+  expect(await counts()).toEqual({ 'Fix login': 2, Sync: 1 });
+  await display(user, 'Show: unread only');
+  await screen.findByRole('tab', { name: 'All 1' });
+  expect(await counts()).toEqual({ 'Fix login': 1, Sync: 0 });
+});
+
+it("turns off the filter, the filter bar's buttons and every kind pill but the saved one while picks can't save", async () => {
+  const user = userEvent.setup();
+  const state = fixture([summary, { ...summary, page_id: 'plan', kind: 'plan', title: 'Retry plan' }, trashed('old', 'Old plan', 'plan')]);
+  state.preferences.work_item_id = FIX_LOGIN;
+  const view = render(<FactoryLibrary projects={[project]} serverOnline />);
+  await screen.findByRole('button', { name: summary.title });
+  const bar = screen.getByRole('group', { name: 'Filters' });
+  expect(screen.getByRole('button', { name: 'Filter' })).toBeEnabled();
+  expect(within(bar).getByRole('button', { name: 'Clear' })).toBeEnabled();
+  expect(screen.getByRole('tab', { name: 'Plans 1' })).not.toHaveAttribute('aria-disabled', 'true');
+
+  view.rerender(<FactoryLibrary projects={[project]} serverOnline={false} />);
+  expect(screen.getByRole('button', { name: 'Filter' })).toBeDisabled();
+  expect(within(bar).getByRole('button', { name: 'Clear' })).toBeDisabled();
+  expect(within(bar).getByRole('button', { name: 'Remove filter: Work item' })).toBeDisabled();
+  for (const name of ['Findings 1', 'Plans 1', 'Answers 0', 'Project notes 0', 'Sources 0']) {
+    expect(screen.getByRole('tab', { name })).toHaveAttribute('aria-disabled', 'true');
+  }
+  /* The shown pill and Archived stay open. */
+  expect(screen.getByRole('tab', { name: 'All 2' })).not.toHaveAttribute('aria-disabled', 'true');
+  expect(screen.getByRole('tab', { name: 'Archived 1' })).not.toHaveAttribute('aria-disabled', 'true');
+  await user.click(screen.getByRole('tab', { name: 'Plans 1' }));
+  expect(screen.getByRole('tab', { name: 'All 2' })).toHaveAttribute('aria-selected', 'true');
+  /* From Archived, the saved pill opens again, which saves nothing. */
+  await user.click(screen.getByRole('tab', { name: 'Archived 1' }));
+  expect(screen.getByRole('tab', { name: 'All 2' })).not.toHaveAttribute('aria-disabled', 'true');
+  await user.click(screen.getByRole('tab', { name: 'All 2' }));
+  expect(screen.getByRole('tab', { name: 'All 2' })).toHaveAttribute('aria-selected', 'true');
+  expect(vi.mocked(authFetch).mock.calls.filter(([, options]) => options?.method === 'PATCH')).toEqual([]);
+});
+
+it('gives the reminders view its own wider time column, which holds "Until …" on one line', async () => {
+  const user = userEvent.setup();
+  fixture([summary, { ...summary, page_id: 'waiting', title: 'Waiting page', remind_later: { until: '2030-01-01T09:00:00Z' } }]);
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await screen.findByRole('button', { name: summary.title });
+  expect(rowById('p1')).not.toHaveClass('factory-library-row--reminder');
+  await display(user, 'Remind me later');
+  /* library-list.css gives this class's time column one width with no wrap; e2e/library-list.spec.ts measures it. */
+  expect(rowById('waiting')).toHaveClass('factory-library-row--reminder');
+  expect(rowById('waiting').querySelector('.factory-row__time time')).toHaveTextContent(/^Until /);
+});
+
+it("files a page whose work item id is empty under the project's bar, last and with no link", async () => {
+  fixture([
+    { ...summary, page_id: 'blank', title: 'Blank item', work_item_id: '', work_item_title: null, updated_at: '2026-12-04T11:10:00Z' },
+    summary,
+  ]);
+  render(<WorkItemOpenerProvider value={vi.fn()}><FactoryLibrary projects={[project]} serverOnline /></WorkItemOpenerProvider>);
+  await screen.findByRole('tab', { name: 'All 2' });
+  expect(bars().map(bar => bar.textContent)).toEqual(['Fix login 1', 'Auth 1']);
+  expect(bars().at(-1)!.querySelector('svg.lucide-folder')).not.toBeNull();
+  expect(screen.getAllByRole('button', { name: /^Open the work item/ })).toHaveLength(1);
 });

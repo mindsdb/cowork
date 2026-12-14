@@ -1,0 +1,1 @@
+The Library keeps an archived page until the user deletes it: the list's `purge_at` field is gone, and `POST /api/v1/factory/library/pages/{page_id}/delete` deletes one archived page for good. `GET /api/v1/search/factory` also matches a Library page by the text of its head version.

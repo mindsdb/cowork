@@ -5,7 +5,7 @@ import { changeLocale } from '../../../lib/i18n';
 import { FactoryAskCard } from './FactoryAskCard';
 import { FactoryAskCards } from './FactoryAskCards';
 import type { FactoryAsk } from './types';
-import { openDetails } from './askRowsTesting';
+import { askRow, openDetails } from './askRowsTesting';
 import { ask, DRAFT_PR, DRAFT_PR_GRANT, draftPrAsk, minutesAgo } from '../inbox/inboxFixtures';
 
 const onAnswer = vi.fn(async () => {});
@@ -137,6 +137,31 @@ describe('a draft PR card', () => {
     const [card] = screen.getAllByRole('article');
     expect(screen.getAllByRole('article')).toHaveLength(1);
     expect(card.compareDocumentPosition(rows) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  /* The sidecar holds the draft PR ask's answers behind its agent's earlier
+     ask, so the card's buttons point at the line that says why, and the line
+     links to that ask as a card or as a row. */
+  it("links to its agent's earlier ask while that ask holds it, and its buttons point at that line", async () => {
+    const EARLIER = 'Answer Build’s earlier ask first.';
+    const permission = ask('permission', { session_id: 'b1', opened_at: minutesAgo(3),
+      grant: { type: 'command', command: 'npm test', paths: [], hosts: [], remember: null } });
+    const queued = draftPrAsk('draft', { session_id: 'b1', opened_at: minutesAgo(1), queue_blocked: true });
+    const holder = () => document.querySelector('[data-factory-ask="permission"]');
+    const draftCard = () => document.querySelector<HTMLElement>('[data-factory-ask="draft"]')!;
+    const { rerender } = render(list([permission, queued]));
+    for (const name of ['Allow once', 'Deny']) {
+      const button = within(draftCard()).getByRole('button', { name });
+      expect(button).toBeDisabled();
+      expect(button).toHaveAccessibleDescription(EARLIER);
+    }
+    await userEvent.click(within(draftCard()).getByRole('button', { name: EARLIER }));
+    expect(holder()).toHaveFocus();
+    rerender(list([permission, queued], 'rows'));
+    await userEvent.click(within(draftCard()).getByRole('button', { name: EARLIER }));
+    expect(holder()).toHaveFocus();
+    expect(holder()).toBe(askRow(/npm test/));
+    expect(onAnswer).not.toHaveBeenCalled();
   });
 
   it("puts the notification's draft PR card first, ahead of the rows, though it is the older one", () => {

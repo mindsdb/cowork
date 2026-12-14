@@ -104,6 +104,7 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  src/renderer/cowork/code/useCodeTaskList.test.tsx src/renderer/cowork/code/useCodeModeLifecycle.test.tsx \
 	  src/renderer/cowork/code/DeliveryAutomationMonitor.test.tsx src/renderer/cowork/code/TaskAttentionBar.test.tsx \
 	  src/renderer/cowork/code/CodeView.test.tsx \
+	  src/renderer/cowork/code/EventTimeline.test.tsx src/renderer/cowork/code/EventTimeline.turns.test.tsx \
 	  src/renderer/cowork/code/TerminalScreen.test.tsx src/renderer/cowork/components/CodingTerminal.test.jsx \
 	  src/renderer/cowork/views/UtilitiesView.permissions.test.jsx src/renderer/cowork/views/settings/settingsNavigation.factory.test.js \
 	  src/renderer/cowork/lib/lessonLines.test.ts \
@@ -125,7 +126,8 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_library_pages.py tests/factory/test_library_versions.py \
 	  tests/factory/test_library_read_state.py tests/factory/test_library_actions.py tests/factory/test_library_reminders.py \
 	  tests/factory/test_library_trash.py tests/factory/test_library_file_state.py \
-	  tests/factory/test_library_page_files.py tests/factory/test_library_page_file_path.py tests/factory/test_release_gate_both_ways.py \
+	  tests/factory/test_library_page_files.py tests/factory/test_library_pasted_images.py \
+	  tests/factory/test_library_page_file_path.py tests/factory/test_release_gate_both_ways.py \
 	  tests/factory/test_stop_commands.py tests/factory/test_session_transitions.py \
 	  tests/factory/test_wrap_up.py tests/factory/test_wrap_up_hooks.py tests/factory/test_engine_wrap_up.py tests/factory/test_resume_card.py \
 	  tests/factory/test_session_state_contract.py tests/factory/test_session_records.py \
@@ -145,10 +147,12 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_note_continuation.py tests/factory/test_note_continuation_worktree.py tests/factory/test_session_resume.py \
 	  tests/factory/test_hosted_tab_relaunch.py tests/factory/test_hosted_tab_restorable.py tests/factory/test_stop_effort.py \
 	  tests/factory/test_codex_tab.py tests/factory/test_codex_hook_adapter.py tests/factory/test_codex_tab_handoffs.py \
+	  tests/factory/test_codex_permission_asks.py tests/factory/test_codex_tab_telemetry_asks.py \
 	  tests/factory/test_engine_plan_go.py \
 	  tests/factory/test_session_end.py tests/factory/test_hosted_tab_end.py \
 	  tests/factory/test_permission_setting.py tests/factory/test_go_records.py \
-	  tests/factory/test_coordinator.py tests/factory/test_worktrees.py tests/factory/test_branch_worktrees.py \
+	  tests/factory/test_coordinator*.py tests/factory/test_new_work_coordinator.py tests/test_factory_version.py \
+	  tests/factory/test_worktrees.py tests/factory/test_branch_worktrees.py \
 	  tests/factory/test_worktree_roots.py tests/factory/test_worktree_cleanup.py tests/factory/test_worktree_folder_settings.py tests/factory/test_factory_worktree_folder_lifecycle.py \
 	  tests/factory/test_handoffs.py tests/factory/test_handoff_answers.py tests/factory/test_handoff_engine_roles.py \
 	  tests/factory/test_worktree_ports.py tests/test_coding_repository_setup.py \
@@ -157,7 +161,11 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_claude_hook_mapping.py tests/factory/test_claude_transcript.py tests/factory/test_factory_hooks_transport.py \
 	  tests/factory/test_claude_hook_integration.py tests/factory/test_claude_hook_run_boundaries.py \
 	  tests/factory/test_claude_agent_view.py tests/factory/test_claude_agent_view_both_ways.py \
-	  tests/factory/test_managed_hook_watch.py tests/factory/test_managed_settings_store.py tests/factory/test_otlp_receiver.py \
+	  tests/factory/test_claude_dialog_asks.py tests/factory/test_dialog_asks_both_ways.py \
+	  tests/factory/test_claude_2_1_337_recordings.py tests/factory/test_claude_hook_decisions.py \
+	  tests/factory/test_requires_user_interaction_fixture.py tests/factory/test_claude_dialog_takeover.py \
+	  tests/factory/test_launch_frame.py tests/factory/test_claude_permission_grants.py tests/factory/test_claude_permission_verdict.py \
+	  tests/factory/test_managed_hook_watch.py tests/factory/test_managed_settings_store.py tests/factory/test_otlp_receiver.py tests/factory/test_otlp_hosted_pricing.py tests/factory/test_claude_proxy_rollback.py \
 	  tests/factory/test_project_connections.py tests/factory/test_connector_reads.py \
 	  tests/factory/test_factory_mcp.py tests/factory/test_factory_engine_mcp.py tests/factory/test_harness_memory_reads.py \
 	  tests/factory/test_mail*.py \
@@ -174,16 +182,20 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/test_memory_layout.py tests/test_memory_migration.py \
 	  tests/factory/test_library_source_pages.py tests/factory/test_source_text.py \
 	  tests/factory/test_factory_checkout.py tests/factory/test_factory_coverage_contract.py \
-	  tests/factory/test_tray_*.py tests/factory/test_send_records.py \
+	  tests/factory/test_tray_*.py tests/factory/test_send_records.py tests/factory/test_sign_off_line.py tests/factory/test_sign_off_both_ways.py \
 	  tests/factory/test_branch_names.py tests/factory/test_branch_prefix.py \
 	  tests/factory/test_work_item_branch.py tests/factory/test_work_item_patch.py \
 	  tests/factory/test_lifecycle_replay.py tests/factory/test_work_item_close_worktree.py tests/factory/test_work_item_lifecycle.py tests/factory/test_work_item_cleanup.py tests/factory/test_work_item_cost.py \
 	  tests/factory/test_work_item_uuid_migration.py tests/factory/test_work_item_id_columns.py \
 	  tests/factory/test_anton_events.py tests/factory/test_anton_asks_http.py tests/factory/test_ask_broker.py \
+	  tests/factory/test_anton_bridge.py tests/factory/test_anton_tools_both_ways.py tests/test_anton_factory_turns.py \
+	  tests/factory/test_anton_wrap_up.py tests/factory/test_anton_wrap_up_races.py tests/factory/test_latest_page_ranking.py \
 	  tests/factory/test_agents_preferences.py tests/factory/test_factory_event_stream_http.py \
 	  tests/test_answer_broker.py tests/test_answer_broker_extend.py tests/test_cowork_elicitor.py \
 	  tests/test_answer_source_hook.py tests/test_conversation_deleted_hook.py \
 	  tests/test_turn_observers.py tests/test_turn_picks_context.py tests/factory/test_anton_picks_http.py \
+	  tests/factory/test_factory_session_events_http.py tests/factory/test_session_picks.py \
+	  tests/factory/test_work_items.py tests/test_coding_redaction.py \
 	  tests/test_factory_version.py
 
 dev: ## build this checkout and start it on production MindsHub with the sidecar from SERVER_CHECKOUT

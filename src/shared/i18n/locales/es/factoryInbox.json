@@ -9,7 +9,6 @@
     "changesTitle": "¿Descartar los cambios locales?",
     "changesHelp": "Factory retira el árbol de trabajo gestionado y conserva sus archivos en la carpeta de recuperación retained-worktrees. La limpieza puede eliminar la rama local aunque contenga commits sin enviar. Nunca modifica las ramas remotas.",
     "stopAgent": "Detener a {name}",
-    "stopNowAgent": "Detener a {name} ahora",
     "keep": "Mantener en ejecución",
     "closeAnyway": "Cerrar de todos modos",
     "dropAnyway": "Descartar de todos modos",
@@ -49,7 +48,7 @@
     "captureText": "Capturar el texto seleccionado",
     "highlight": "Resaltar el texto seleccionado",
     "note": "Anotar el texto seleccionado",
-    "toggleTray": "Abrir o cerrar la bandeja",
+    "togglePanel": "Abrir o cerrar el panel derecho",
     "sendTray": "Enviar las notas de la bandeja",
     "oldestAsk": "Abrir la solicitud más antigua",
     "hideSidebar": "Ocultar la barra lateral",
@@ -261,6 +260,12 @@
     "ops": "Operaciones",
     "architecture": "Arquitectura",
     "general": "General"
+  },
+  "kind": {
+    "pickedByStartWork": "{kind}, elegido por Iniciar trabajo",
+    "change": "Cambiar",
+    "named": "Tipo: {kind}",
+    "fixed": "El tipo de trabajo ya no se puede cambiar."
   },
   "priority": {
     "1": "Urgente",

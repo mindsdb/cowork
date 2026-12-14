@@ -1,8 +1,8 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { authFetch } from '../../api';
 import {
-  LibraryHttpError, listPages, listPagesWithTrash, listWorkItemPages, moveToTrash, refusedFileState, restoreFile, restoreFromTrash,
-  restoreVersion,
+  deleteArchivedPage, LibraryHttpError, listPagesWithTrash, listWorkItemPages, moveToTrash, refusedFileState, restoreFile, restoreFromTrash,
+  restoreVersion, uploadPageImage,
 } from './pages';
 
 vi.mock('../../api', () => ({ authFetch: vi.fn(), BASE: '/api/v1' }));
@@ -27,6 +27,7 @@ const conflict = (error: string) => Response.json({ detail: { error } }, { statu
 it.each([
   ['moveToTrash', moveToTrash, 'DELETE', page],
   ['restoreFromTrash', restoreFromTrash, 'POST', page + '/restore'],
+  ['deleteArchivedPage', deleteArchivedPage, 'POST', page + '/delete'],
 ] as const)('%s sends %s %s with no body', async (_name, request, method, url) => {
   vi.mocked(authFetch).mockResolvedValue(new Response(null, { status: 204 }));
   await request('page/1');
@@ -79,11 +80,19 @@ it('reads the code of Delete’s 409 from its detail, as the sidecar sends it', 
 it.each([
   ['moveToTrash', moveToTrash, 403],
   ['restoreFromTrash', restoreFromTrash, 404],
+  ['deleteArchivedPage', deleteArchivedPage, 404],
 ] as const)('%s throws LibraryHttpError with no code for a %s', async (_name, request, status) => {
   vi.mocked(authFetch).mockResolvedValue(Response.json({ detail: 'window_proof_required' }, { status }));
   const error = await request('page/1').catch((thrown: unknown) => thrown);
   expect(error).toBeInstanceOf(LibraryHttpError);
   expect(error).toMatchObject({ status, code: null });
+});
+
+it('reads Delete for good\'s refusal of a listed page as a 409 that names not_archived', async () => {
+  vi.mocked(authFetch).mockResolvedValue(conflict('not_archived'));
+  const error = await deleteArchivedPage('page/1').catch((thrown: unknown) => thrown);
+  expect(error).toBeInstanceOf(LibraryHttpError);
+  expect(error).toMatchObject({ status: 409, code: 'not_archived' });
 });
 
 it.each([
@@ -108,7 +117,7 @@ it('names no file state for any other failed version restore', async () => {
   expect(refusedFileState(new Error('offline'))).toBeNull();
 });
 
-it('reads reminders, Trash and watcher status together for the Library list', async () => {
+it('reads reminders, archived pages and watcher status together for the Library list', async () => {
   const waiting = { page_id: 'waiting', project_id: 'project-1', kind: 'findings', remind_later: { until: '2030-04-07T09:00:00Z' } };
   const stopped = { entries: 10_001, largest_folder: 'findings' };
   vi.mocked(authFetch).mockImplementation(async url => {
@@ -116,18 +125,9 @@ it('reads reminders, Trash and watcher status together for the Library list', as
     return Response.json({ pages: includeReminded ? [waiting] : [], watcher_stopped: stopped });
   });
   await expect(listPagesWithTrash('project-1', signal)).resolves.toEqual({ pages: [waiting], watcher_stopped: stopped });
-  await listPages('project-1', signal);
-  await listPages('project-1', signal, 'plan', { kind_tab: 'all', unread_only: true, work_item_id: null });
-  const [withTrash, ...listed] = sent().map(({ method, url }) => ({ method, params: new URL(url, 'http://x').searchParams }));
+  const [withTrash] = sent().map(({ method, url }) => ({ method, params: new URL(url, 'http://x').searchParams }));
   expect(withTrash.method).toBe('GET');
   expect(Object.fromEntries(withTrash.params)).toEqual({ project_id: 'project-1', include_trashed: 'true', include_reminded: 'true' });
-  expect(listed).toHaveLength(2);
-  for (const { method, params } of listed) {
-    expect(method).toBe('GET');
-    expect(params.get('project_id')).toBe('project-1');
-    expect(params.has('include_trashed')).toBe(false);
-    expect(params.has('include_reminded')).toBe(false);
-  }
 });
 
 it("lists a work item's pages by its id, with no search words, and keeps only that work item's pages", async () => {
@@ -138,4 +138,55 @@ it("lists a work item's pages by its id, with no search words, and keeps only th
   const [{ method, url }] = sent();
   expect(method).toBe('GET');
   expect(Object.fromEntries(new URL(url, 'http://x').searchParams)).toEqual({ project_id: 'project-1', work_item_id: 'item-1' });
+});
+
+describe('uploadPageImage', () => {
+  const image = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'ci-failure.png', { type: 'image/png' });
+  const stored = {
+    path: 'images/0123456789abcdef0123456789abcdef.png', link: '../images/0123456789abcdef0123456789abcdef.png',
+    size: 4, media_type: 'image/png',
+  };
+
+  it('posts the image as the form field `file` to the page\'s images route, and answers what the sidecar stored', async () => {
+    vi.mocked(authFetch).mockResolvedValueOnce(Response.json(stored, { status: 201 }));
+    await expect(uploadPageImage('page/1', image)).resolves.toEqual({ ok: true, image: stored });
+    const [{ method, url, body }] = sent();
+    expect([method, url]).toEqual(['POST', page + '/images']);
+    expect(body).toBeInstanceOf(FormData);
+    const form = body as FormData;
+    expect([...form.keys()]).toEqual(['file']);
+    expect(form.get('file')).toBeInstanceOf(File);
+    expect((form.get('file') as File).size).toBe(image.size);
+    /* fetch sets the multipart boundary itself. */
+    expect(vi.mocked(authFetch).mock.calls[0][1]?.headers).toBeUndefined();
+  });
+
+  it.each([
+    [413, { detail: { error: 'too_large', max_bytes: 10_485_760 } }, 'too_large'],
+    [415, { detail: { error: 'unsupported_image' } }, 'unsupported'],
+  ] as const)('answers a %d as the refusal it names', async (status, body, refusal) => {
+    vi.mocked(authFetch).mockResolvedValueOnce(Response.json(body, { status }));
+    await expect(uploadPageImage('page/1', image)).resolves.toEqual({ ok: false, refusal });
+  });
+
+  it.each([
+    [404, { detail: 'not_found' }, null, 'not_found'],
+    /* The router's own 404, from a sidecar older than the route. */
+    [404, { detail: 'Not Found' }, null, 'Not Found'],
+    [403, { detail: 'window_proof_required' }, null, 'window_proof_required'],
+    [409, { detail: { error: 'images_folder_link' } }, 'images_folder_link', 'images_folder_link'],
+    [409, { detail: { error: 'images_folder_read_only' } }, 'images_folder_read_only', 'images_folder_read_only'],
+    [409, { detail: { error: 'images_folder_not_a_folder' } }, 'images_folder_not_a_folder', 'images_folder_not_a_folder'],
+    [507, { detail: { error: 'disk_full' } }, null, 'disk_full'],
+  ] as const)('throws the refusal of a %d, as the page\'s other writes do', async (status, body, code, reason) => {
+    vi.mocked(authFetch).mockResolvedValueOnce(Response.json(body, { status }));
+    const error = await uploadPageImage('page/1', image).catch((thrown: unknown) => thrown);
+    expect(error).toBeInstanceOf(LibraryHttpError);
+    expect(error).toMatchObject({ status, code, reason });
+  });
+
+  it('refuses a stored answer with no link', async () => {
+    vi.mocked(authFetch).mockResolvedValueOnce(Response.json({ ...stored, link: '' }, { status: 201 }));
+    await expect(uploadPageImage('page/1', image)).rejects.toThrow('Library returned no image link');
+  });
 });

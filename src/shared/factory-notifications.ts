@@ -1,3 +1,5 @@
+import { COORDINATOR_LIFECYCLE_KINDS, isOneOf } from './factory-contract';
+
 // The notification reader uses this subset of cowork-server's FactoryState
 // and event envelope. Other Factory features may extend either payload.
 export interface NotificationAsk {
@@ -13,9 +15,11 @@ export interface NotificationAsk {
   session_id?: string | null;
   page_id?: string | null;
   secret?: boolean;
+  coordinator_writing?: boolean;
   launch_failure_reason?: string | null;
   /* An Anton agent's ask carries source `anton_stream` and harness `anton`
-     (isAntonAsk in the renderer's asks/types.ts). */
+     (isAntonAsk in the renderer's asks/types.ts), and a Codex tab's Plan mode
+     question source `hook` and harness `codex_tab` (isCodexTabQuestion). */
   source?: string | null;
   harness?: string | null;
 }
@@ -31,10 +35,15 @@ export interface NotificationSession {
   state_since?: string;
 }
 
+/* A work item, with the agents and steps a banner reads to tell Review's fix
+   plan from its plan (agentStep in factory-worktree.ts). */
 export interface NotificationWorkItem {
   id: string;
   title: string;
-  parts?: { label: string; state: string }[];
+  session_ids?: string[];
+  flow_step?: string | null;
+  agent_step?: string | null;
+  parts?: { label: string; state: string; session_id?: string | null; agent_step?: string | null }[];
   prs?: { repo: string; number: number; ci: string }[];
 }
 
@@ -61,12 +70,24 @@ export interface FactoryNotificationEvent {
 interface AskOpening { storeEpoch?: number; openedSeq?: number; openedAt?: string }
 
 /* `anton` marks an Anton agent's ask, which a click opens in the agent's
-   Chat rather than on its work item's page or in the coordinator's view. */
+   Chat rather than on its work item's page or in the coordinator's view.
+   `library-thread` is a tray send a writer answered: a click opens its
+   Library page with the send's thread in view. */
 export type FactoryNotificationTarget =
   | (AskOpening & { kind: 'agent'; workItemId: string; sessionId: string; askId: string; anton?: true })
-  | (AskOpening & { kind: 'coordinator'; projectId: string; askId?: string; sessionId?: string; anton?: true })
+  | (AskOpening & { kind: 'coordinator'; projectId: string; section?: 'chat'; askId?: string; sessionId?: string; anton?: true })
   | (AskOpening & { kind: 'work-item'; workItemId: string; askId?: string; changeLine?: string })
+  | { kind: 'library-thread'; pageId: string; sendId: string; storeEpoch?: number }
   | { kind: 'inbox'; needsYou: boolean };
+
+/** A Codex tab's Plan mode question. The sidecar opens it from Codex's
+    PreToolUse hook with the tool's name as its summary and no question text,
+    since Codex shows the question in its own Terminal (_open_question in
+    cowork-server's cowork/factory/codex_hook_adapter.py). The renderer's ask
+    card and desktop main's ask notifier both read it here. */
+export function isCodexTabQuestion(ask: Pick<NotificationAsk, 'source' | 'harness' | 'kind'>): boolean {
+  return ask.source === 'hook' && ask.harness === 'codex_tab' && ask.kind === 'question';
+}
 
 export function isNotificationRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -86,6 +107,7 @@ function isAsk(value: unknown): value is NotificationAsk {
     && (value.opened_seq == null || isPosition(value.opened_seq))
     && (value.opened_at === undefined || typeof value.opened_at === 'string')
     && (value.state === undefined || typeof value.state === 'string')
+    && (value.coordinator_writing === undefined || typeof value.coordinator_writing === 'boolean')
     && (value.secret === undefined || typeof value.secret === 'boolean')
     && optionalText(value.launch_failure_reason) && optionalText(value.agent_name) && optionalText(value.work_item_id)
     && optionalText(value.session_id) && optionalText(value.page_id)
@@ -103,8 +125,11 @@ function isSession(value: unknown): value is NotificationSession {
 
 function isWorkItem(value: unknown): value is NotificationWorkItem {
   return isNotificationRecord(value) && typeof value.id === 'string' && typeof value.title === 'string'
+    && (value.session_ids === undefined || (Array.isArray(value.session_ids) && value.session_ids.every(id => typeof id === 'string')))
+    && optionalText(value.flow_step) && optionalText(value.agent_step)
     && (value.parts === undefined || (Array.isArray(value.parts) && value.parts.every(part =>
-      isNotificationRecord(part) && typeof part.label === 'string' && typeof part.state === 'string')))
+      isNotificationRecord(part) && typeof part.label === 'string' && typeof part.state === 'string'
+      && optionalText(part.session_id) && optionalText(part.agent_step))))
     && (value.prs === undefined || (Array.isArray(value.prs) && value.prs.every(pr =>
       isNotificationRecord(pr) && typeof pr.repo === 'string' && isPosition(pr.number) && typeof pr.ci === 'string')));
 }
@@ -127,13 +152,17 @@ export function isFactoryNotificationEvent(value: unknown): value is FactoryNoti
 }
 
 const countedKinds = new Set([
-  'permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'reaches_people', 'work_item_change',
+  'permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'reaches_people', 'work_item_change', ...COORDINATOR_LIFECYCLE_KINDS,
 ]);
 
-type CountableAsk = Pick<NotificationAsk, 'ask_id' | 'kind' | 'state'>;
+type CountableAsk = Pick<NotificationAsk, 'ask_id' | 'kind' | 'state' | 'coordinator_writing'>;
+
+export function isActionableCoordinatorAsk(ask: CountableAsk): boolean {
+  return isOneOf(COORDINATOR_LIFECYCLE_KINDS, ask.kind) && countsAsOpenFactoryAsk(ask);
+}
 
 export function countsAsOpenFactoryAsk(ask: CountableAsk): boolean {
-  return (ask.state === undefined || ask.state === 'open') && countedKinds.has(ask.kind);
+  return (ask.state === undefined || ask.state === 'open') && countedKinds.has(ask.kind) && !ask.coordinator_writing;
 }
 
 /** The Dock and the renderer count each open card once, including a coordinator's

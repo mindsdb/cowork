@@ -9,7 +9,6 @@
     "changesTitle": "Descartar alterações locais?",
     "changesHelp": "O Factory desativa a árvore de trabalho gerenciada e guarda seus arquivos na pasta de recuperação retained-worktrees. A limpeza pode excluir a branch local mesmo que ela contenha commits não enviados. Nenhuma branch remota é alterada.",
     "stopAgent": "Parar {name}",
-    "stopNowAgent": "Parar {name} agora",
     "keep": "Manter em execução",
     "closeAnyway": "Fechar mesmo assim",
     "dropAnyway": "Descartar mesmo assim",
@@ -49,7 +48,7 @@
     "captureText": "Registrar o texto selecionado",
     "highlight": "Destacar o texto selecionado",
     "note": "Adicionar nota ao texto selecionado",
-    "toggleTray": "Abrir ou fechar a bandeja",
+    "togglePanel": "Abrir ou fechar o painel direito",
     "sendTray": "Enviar as notas da bandeja",
     "oldestAsk": "Abrir a solicitação mais antiga",
     "hideSidebar": "Ocultar a barra lateral",
@@ -261,6 +260,12 @@
     "ops": "Operações",
     "architecture": "Arquitetura",
     "general": "Geral"
+  },
+  "kind": {
+    "pickedByStartWork": "{kind}, escolhido por Iniciar trabalho",
+    "change": "Alterar",
+    "named": "Tipo: {kind}",
+    "fixed": "O tipo de trabalho não pode mais ser alterado."
   },
   "priority": {
     "1": "Urgente",

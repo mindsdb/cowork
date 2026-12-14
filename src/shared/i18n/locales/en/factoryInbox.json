@@ -9,7 +9,6 @@
     "changesTitle": "Discard local changes?",
     "changesHelp": "Factory retires the managed worktree and keeps its working files in the retained-worktrees recovery folder. Cleanup can delete the local branch even if it has unpushed commits. It never changes remote branches.",
     "stopAgent": "Stop {name}",
-    "stopNowAgent": "Stop {name} now",
     "keep": "Keep it running",
     "closeAnyway": "Close anyway",
     "dropAnyway": "Drop anyway",
@@ -49,7 +48,7 @@
     "captureText": "Capture the selected text",
     "highlight": "Highlight the selected text",
     "note": "Note on the selected text",
-    "toggleTray": "Open or close the tray",
+    "togglePanel": "Open or close the right panel",
     "sendTray": "Send the tray’s notes",
     "oldestAsk": "Open the oldest ask",
     "hideSidebar": "Hide the side bar",
@@ -261,6 +260,12 @@
     "ops": "Ops",
     "architecture": "Architecture",
     "general": "General"
+  },
+  "kind": {
+    "pickedByStartWork": "{kind}, picked by Start work",
+    "change": "Change",
+    "named": "Kind: {kind}",
+    "fixed": "The kind of work can no longer change."
   },
   "priority": {
     "1": "Urgent",

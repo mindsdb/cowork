@@ -1,9 +1,8 @@
 {
   "search": {
     "label": "Cerca in Factory",
-    "hint": "Cerca elementi di lavoro, agenti, titoli delle pagine della Raccolta e oggetti dei messaggi.",
+    "hint": "Cerca elementi di lavoro, agenti, pagine della Raccolta e oggetti dei messaggi.",
     "noResults": "Nessun risultato in Factory.",
-    "onlyThisList": "Cerca solo in questo elenco:",
     "reminded": "Promemoria impostato",
     "onWorkItem": "Su {title}",
     "page": "Pagina",
@@ -139,6 +138,13 @@
     "description": "Descrivi il lavoro o incolla il link a un ticket di Linear o GitHub",
     "placeholder": "Correggere il test di accesso instabile",
     "kind": "Tipo di lavoro",
+    "noKind": "Lo sceglie Avvia lavoro",
+    "noKindName": "Tipo: lo sceglie Avvia lavoro",
+    "noKindLead": "Se non scegli un tipo, Avvia lavoro ne propone uno al passaggio di consegne, e puoi cambiarlo nella pagina dell’elemento di lavoro.",
+    "offReasons": {
+      "project": "Scegli un progetto",
+      "text": "Descrivi il lavoro"
+    },
     "model": "Modello",
     "effort": "Impegno",
     "defaultModel": "Modello predefinito",
@@ -205,7 +211,14 @@
       "pr_not_yours": "Questa PR è di qualcun altro: usa Revisione PR."
     },
     "editInSkills": "Modifica in Competenze",
-    "forThisProject": "per questo progetto"
+    "forThisProject": "per questo progetto",
+    "coordinator": {
+      "starts": "Avvia fa partire anche il coordinatore di {project}.",
+      "resumes": "Avvia riprende anche il coordinatore di {project}.",
+      "missed": "Il coordinatore di {project} non si è avviato.",
+      "openPage": "Apri la sua pagina per avviarlo.",
+      "changed": "Il coordinatore di {project} è cambiato. Controlla la riga sotto Avvia e fai di nuovo clic su Avvia."
+    }
   },
   "trySample": {
     "title": "Provalo su un esempio",
@@ -278,7 +291,8 @@
       "details": "Dettagli",
       "startOff": "Avvia è disattivato",
       "error": "Errore",
-      "retry": "Riprova"
+      "retry": "Riprova",
+      "answer": "Rispondi"
     },
     "details": {
       "handoff": "Passaggio di consegne",
@@ -371,6 +385,10 @@
       "toolOn": "Usare {tool} su {values}?"
     },
     "stillAsksInTerminal": "Claude Code continua a chiedere nel suo terminale.",
+    "codexOutsideSandbox": "Codex potrebbe eseguirlo fuori dalla sua sandbox.",
+    "codexTabQuestion": "Codex fa una domanda nel suo terminale",
+    "earlierAskFirst": "Rispondi prima alla richiesta precedente di {agent}.",
+    "earlierAskFirstUnknown": "Rispondi prima alla richiesta precedente dell’agente.",
     "reconnecting": "Riconnessione a Cowork…",
     "expiry": {
       "model_told": "Allo scadere del tempo, l’agente viene informato che non è arrivata alcuna risposta.",
@@ -411,6 +429,51 @@
       "moreTimeFailed": "Cowork non ha potuto aggiungere altro tempo.",
       "expiredQuestion": "Scaduta alle {time} · Anton è stato informato che non è arrivata alcuna risposta",
       "expiredApproval": "Scaduta alle {time} · Anton ha proseguito senza la modifica"
+    },
+    "questionCount": "{count, plural, one {# domanda} other {# domande}}",
+    "plan": {
+      "keepPlanning": "Continua a pianificare",
+      "approveFix": "Approva piano di correzione",
+      "fixQuestion": "Approvare il piano di correzione di {agent}?",
+      "questionNoAgent": "Approvare il piano?",
+      "ready": "Il piano di {agent} è pronto",
+      "fixReady": "Il piano di correzione di {agent} è pronto",
+      "readyNoAgent": "Un piano è pronto",
+      "effort": "Impegno per la build: {effort}",
+      "input": "Aggiungi il tuo commento (facoltativo)",
+      "keys": "Tab passa da un pulsante all’altro · Esc lo chiude senza rispondere",
+      "openPlan": "Apri il piano",
+      "waiting": "In attesa da {time}",
+      "noteNotTyped": "{agent} ha il tuo via libera sul piano, ma Cowork non ha digitato il tuo commento nel suo terminale.",
+      "yourInput": "Il tuo commento",
+      "withInput": "Con il tuo commento",
+      "untyped": {
+        "refused": {
+          "command": "Cowork non digita una riga che inizia con / o !. Digita tu il commento nel terminale di {agent}.",
+          "empty": "Cowork non ha trovato parole da digitare. Per aggiungere un commento, digitalo nel terminale di {agent}.",
+          "too_long": "Il tuo commento è troppo lungo perché Cowork lo digiti. Digitalo tu nel terminale di {agent}.",
+          "no_agent": "{agent} non è in esecuzione in una scheda di Cowork. Digita il commento nel suo terminale quando torna in esecuzione.",
+          "dialog_open": "Nel terminale di {agent} era aperta una finestra di dialogo. Rispondi lì, poi digita tu il commento.",
+          "not_queued": "Il tuo commento è uscito dalla coda di {agent} prima che Cowork lo digitasse. Digitalo tu nel suo terminale."
+        },
+        "failed": {
+          "not_main_frame": "Cowork digita solo dalla propria finestra. Digita tu il commento nel terminale di {agent}.",
+          "unavailable": "Cowork non è riuscito a raggiungere il terminale di {agent}. Digita tu il commento lì.",
+          "not_delivered": "{agent} è stato fermato mentre Cowork scriveva, quindi parte del tuo commento potrebbe essere nel suo input. Nel suo terminale premi Ctrl+U finché l’input è vuoto, poi digita tu il commento."
+        },
+        "returned": {
+          "removed_by_user": "Hai tolto il tuo commento dalla coda di {agent}. Per inviarlo, digitalo tu nel suo terminale.",
+          "restarted": "Cowork si è riavviato prima di digitare il tuo commento. Digitalo tu nel terminale di {agent}.",
+          "switched_accounts": "Cowork ha cambiato account prima di digitare il tuo commento. Digitalo tu nel terminale di {agent}.",
+          "agent_ended": "{agent} è terminato prima che Cowork digitasse il tuo commento. Se lo riprendi, digita tu il commento nel suo terminale.",
+          "not_delivered": "{agent} è stato fermato mentre Cowork scriveva, quindi parte del tuo commento potrebbe essere nel suo input. Nel suo terminale premi Ctrl+U finché l’input è vuoto, poi digita tu il commento."
+        },
+        "answerRefused": {
+          "moved_on": "Il piano di {agent} ha ricevuto prima una risposta nel suo terminale, quindi Cowork non ha digitato il tuo commento. Digitalo tu lì.",
+          "hold_lost": "Il piano di {agent} ora attende nel suo terminale, quindi Cowork non ha digitato il tuo commento. Rispondi al piano lì, poi digita tu il commento."
+        },
+        "answerFailed": "Cowork non è riuscito a confermare che {agent} abbia il tuo via libera sul piano, quindi non ha digitato il tuo commento. Quando {agent} ha il tuo via libera, digita tu il commento nel suo terminale."
+      }
     }
   },
   "reader": {
@@ -660,7 +723,61 @@
     "resumeSkillUnavailableYours": "Impossibile riprendere: {skill}, una competenza della tua libreria delle Competenze, supera 8 MB o non può essere letta. Correggila o disattivala nella libreria delle Competenze, poi riprendi l’agente.",
     "resumeSkillUnavailableTeam": "Impossibile riprendere: {skill}, una competenza dell’origine del team {source}, supera 8 MB o non può essere letta. Correggila in quell’origine, o toglila da questo progetto nella Libreria delle competenze della modalità Codice, poi riprendi l’agente.",
     "resumeSkillUnavailableManaged": "Impossibile riprendere: {skill}, una delle competenze gestite della tua organizzazione, supera 8 MB o non può essere letta, oppure la cartella delle competenze gestite non può essere letta. Chiedi al tuo amministratore di risolvere il problema, o disattiva la competenza per te nella libreria delle Competenze, poi riprendi l’agente.",
-    "resumeTeamSourcesUnreadable": "Impossibile riprendere: Cowork non riesce a leggere l’elenco delle origini del team. Controllale nella Libreria delle competenze della modalità Codice, poi riprendi l’agente."
+    "resumeTeamSourcesUnreadable": "Impossibile riprendere: Cowork non riesce a leggere l’elenco delle origini del team. Controllale nella Libreria delle competenze della modalità Codice, poi riprendi l’agente.",
+    "chatView": {
+      "loading": "Caricamento della chat di questo agente…",
+      "loadFailed": "Impossibile caricare la chat di questo agente.",
+      "empty": "Ancora nessun prompt. Ciò che digiti nel terminale compare qui.",
+      "trustQuestion": "Se Claude Code chiede se consideri attendibile questa cartella, la domanda compare nel terminale.",
+      "reconnecting": "Riconnessione… questa chat aggiornata alle {time}",
+      "degraded": {
+        "agentView": "vista chat non disponibile: monitoraggio dalla vista agenti di Claude Code",
+        "telemetry": "vista chat non disponibile: monitoraggio dalla telemetria"
+      },
+      "lines": {
+        "wrapUp": "Interrompi ha chiesto a {agent} di scrivere la sua nota",
+        "unseenPrompt": "Un turno che Cowork ha visto senza il suo prompt",
+        "mail": "Una mail ha aperto questo turno",
+        "peerMessage": "Il messaggio di un altro agente ha aperto questo turno",
+        "taskNotification": "Una notifica di attività ha aperto questo turno",
+        "resume": "La ripresa della sessione ha aperto questo turno"
+      },
+      "tray": "Dal vassoio della Raccolta",
+      "subagent": "subagente",
+      "searchIn": "{pattern} in {path}",
+      "terminalReply": "le risposte compaiono nel terminale",
+      "compacted": "Contesto compattato",
+      "newConversation": "Nuova conversazione",
+      "outline": {
+        "title": "Prompt"
+      },
+      "reply": "Risposta di {agent}",
+      "notes": {
+        "outputCut": "Sono mostrati i primi 8 KiB di questo output, oscurati. L’output completo è nel terminale: premi Ctrl+O lì.",
+        "inputCut": "È mostrato l’inizio di questo input. Il resto è nel terminale: premi Ctrl+O lì.",
+        "promptCut": "Sono mostrati i primi 8.192 caratteri di questo prompt. Il resto è nel terminale: premi Ctrl+O lì.",
+        "replyCut": "Sono mostrati i primi 8.192 caratteri di questa risposta. Il resto è nel terminale: premi Ctrl+O lì.",
+        "answerLength": "Cowork conserva solo la lunghezza della risposta. La risposta è nel terminale.",
+        "commandNotStored": "Cowork non ha salvato questo comando né il suo output. Sono nel terminale."
+      },
+      "codexNotes": {
+        "outputCut": "Sono mostrati i primi 8 KiB di questo output, oscurati. L’output completo è nel terminale.",
+        "inputCut": "È mostrato l’inizio di questo input. Il resto è nel terminale.",
+        "promptCut": "Sono mostrati i primi 8.192 caratteri di questo prompt. Il resto è nel terminale.",
+        "replyCut": "Sono mostrati i primi 8.192 caratteri di questa risposta. Il resto è nel terminale."
+      },
+      "composer": {
+        "placeholder": "Messaggio per {agent}",
+        "nextResume": "{agent} lo applicherà alla prossima ripresa.",
+        "picksFailed": "Impossibile salvare le scelte di {agent}. Riprova.",
+        "picksLocked": "Cowork non può cambiare il modello o l’impegno di {agent}.",
+        "picksHeld": "{agent} mantiene il modello e l’impegno finché è in esecuzione.",
+        "picksEffortRequired": "Scegli un impegno per usare Ultracode.",
+        "picksNotFound": "Impossibile salvare le scelte di {agent}: Cowork non trova questo agente in questo account.",
+        "picksRefused": "Impossibile salvare le scelte di {agent}: Claude Code non accetta questo modello o impegno.",
+        "draftUnread": "Impossibile caricare il tuo testo non inviato per {agent}. Cowork non conserverà ciò che digiti qui dopo un riavvio."
+      }
+    }
   },
   "quitDialog": {
     "title": "Uscire da Cowork?",
@@ -796,8 +913,6 @@
     "back": "Indietro",
     "forward": "Avanti",
     "search": "Cerca",
-    "searchPrefix": "Ricerca:",
-    "searchLast": "Cerca, ultima ricerca: {query}",
     "searchTitle": "Cerca ({shortcut})",
     "backTo": "Torna a",
     "history": "Cronologia",
@@ -882,11 +997,6 @@
     }
   },
   "tray": {
-    "button": "Vassoio",
-    "buttonNotes": "Vassoio, {count, plural, one {# nota} other {# note}}",
-    "buttonSent": "Vassoio, {count, plural, one {# inviato} other {# inviati}}",
-    "title": "Vassoio",
-    "notesTab": "Note",
     "sentTab": "Inviati",
     "countLine": "{count, plural, one {# nota in questa pagina} other {# note in questa pagina}}",
     "emptyTitle": "Ancora nessuna nota.",
@@ -909,38 +1019,13 @@
       "resolve": "Impossibile risolvere l’invio.",
       "takeBack": "Impossibile riportare le note nel vassoio."
     },
-    "sendTo": "Invia a",
     "send": "Invia",
     "sending": "Invio in corso…",
     "sendAnyway": "Invia comunque",
     "writerFallback": "l’autore",
     "writer": {
-      "idle": "L’agente di {item} che ha scritto questa pagina. È inattivo, quindi le tue note vanno nel suo input.",
-      "idleNoItem": "L’agente che ha scritto questa pagina. È inattivo, quindi le tue note vanno nel suo input.",
-      "working": "L’agente di {item} che ha scritto questa pagina · al lavoro: le legge al prossimo passo",
-      "workingNoItem": "L’agente che ha scritto questa pagina · al lavoro: le legge al prossimo passo",
-      "needs_you": "L’agente di {item} che ha scritto questa pagina · ha bisogno di te: le tue note attendono nella sua coda finché non rispondi",
-      "needs_youNoItem": "L’agente che ha scritto questa pagina · ha bisogno di te: le tue note attendono nella sua coda finché non rispondi",
-      "stopped": "L’agente di {item} che ha scritto questa pagina · fermo finché non riprende: le tue note attendono nella sua coda",
-      "stoppedNoItem": "L’agente che ha scritto questa pagina · fermo finché non riprende: le tue note attendono nella sua coda",
-      "no_input_state": "L’agente di {item} che ha scritto questa pagina · non può ricevere input adesso: le tue note attendono nella sua coda",
-      "no_input_stateNoItem": "L’agente che ha scritto questa pagina · non può ricevere input adesso: le tue note attendono nella sua coda",
-      "tab_gone": "L’agente di {item} che ha scritto questa pagina · il suo terminale non c’è più: le tue note restano nel vassoio",
-      "tab_goneNoItem": "L’agente che ha scritto questa pagina · il suo terminale non c’è più: le tue note restano nel vassoio",
-      "paused": "L’agente di {item} che ha scritto questa pagina · in pausa senza la cartella del suo branch: le tue note attendono nella sua coda",
-      "pausedNoItem": "L’agente che ha scritto questa pagina · in pausa senza la cartella del suo branch: le tue note attendono nella sua coda",
-      "restarted": "L’agente di {item} che ha scritto questa pagina · Cowork si è riavviato mentre era in esecuzione: le tue note entrano solo se la sua scheda lo mostra inattivo, altrimenti attendono nella sua coda",
-      "restartedNoItem": "L’agente che ha scritto questa pagina · Cowork si è riavviato mentre era in esecuzione: le tue note entrano solo se la sua scheda lo mostra inattivo, altrimenti attendono nella sua coda",
-      "unwatched": "L’agente di {item} che ha scritto questa pagina · Cowork non sa quando riceve input: le tue note attendono nella sua coda",
-      "unwatchedNoItem": "L’agente che ha scritto questa pagina · Cowork non sa quando riceve input: le tue note attendono nella sua coda",
-      "unknown": "L’agente di {item} che ha scritto questa pagina.",
-      "unknownNoItem": "L’agente che ha scritto questa pagina.",
-      "none": "nessun autore: hai scritto tu questa pagina",
-      "laterHarness": "Gli invii dal vassoio a questo ambiente arriveranno in una versione successiva",
-      "resume": "L’agente di {item} che ha scritto questa pagina è fermo. Quando scegli Invia, l’agente riprende e riceve le tue note.",
-      "resumeNoItem": "L’agente che ha scritto questa pagina è fermo. Quando scegli Invia, l’agente riprende e riceve le tue note.",
-      "resumeWithCoordinator": "L’agente di {item} che ha scritto questa pagina è fermo. Quando scegli Invia, riprende prima il coordinatore, poi l’autore della pagina, che riceve le tue note.",
-      "resumeWithCoordinatorNoItem": "L’agente che ha scritto questa pagina è fermo. Quando scegli Invia, riprende prima il coordinatore, poi l’autore della pagina, che riceve le tue note."
+      "none": "Nessun autore: hai scritto tu questa pagina.",
+      "laterHarness": "Gli invii dal vassoio a questo ambiente arriveranno in una versione successiva"
     },
     "reasons": {
       "needs_you": "Non inviato: {agent} ha bisogno di te. Rispondi alla sua richiesta, poi reinvia le note.",
@@ -959,7 +1044,7 @@
       "writer_paused": "Non inviato: {agent} non riceve input finché Cowork non conferma che detiene la cartella del suo branch. Nella sua scheda premi «Riprendi agente», se compare, o attendi la riconnessione. Poi reinvia le note.",
       "taken_back_by_user": "Hai ripreso queste note da {agent}. Se {agent} ha già letto il messaggio di Cowork, potrebbe riceverle due volte.",
       "stopped_by_hook": "Un tuo hook ha fermato {agent} prima che rispondesse. Ha ancora il messaggio di Cowork e potrebbe agire su queste note, tornate nel vassoio. Se le reinvii, potrebbe riceverle due volte.",
-      "open_sends_limit": "Non inviato: {agent} ha troppi invii aperti. Nella scheda Inviati delle pagine da cui li hai inviati, premi Risolvi o Riporta nel vassoio su alcuni, poi reinvia le note.",
+      "open_sends_limit": "Non inviato: {agent} ha troppi invii aperti. In Inviati, dentro Commenti e note delle pagine da cui li hai inviati, premi Risolvi o Riporta nel vassoio su alcuni, poi reinvia le note.",
       "removed_by_user": "Rimosso dalla coda. Le tue note sono di nuovo nel vassoio.",
       "restarted": "Cowork si è riavviato prima dell’invio.",
       "switched_accounts": "Cowork ha cambiato account prima dell’invio."
@@ -1094,6 +1179,17 @@
     "itemNotes": "{count, plural, one {# nota} other {# note}}"
   },
   "coordinator": {
+    "afterStopped": "Dopo l’arresto",
+    "contextFull": "Quando è bloccato o il contesto è pieno",
+    "waitsOnYou": "Coordinatore in attesa di una risposta",
+    "restartTitle": "Riavviare il coordinatore dalla sua nota?",
+    "restartBody": "Si è fermato alle {time} e ha annotato dove era arrivato. Al riavvio riprenderà da quella nota.",
+    "replaceTitle": "Sostituire il coordinatore?",
+    "replaceBody": "Il nuovo coordinatore parte dalla nota del precedente, che viene terminato. Gli elementi di lavoro non cambiano.",
+    "replace": "Sostituisci",
+    "openNote": "Apri la sua nota",
+    "writing": "In attesa che il coordinatore scriva la nota e si fermi.",
+    "actionFailed": "Impossibile completare l’azione. Controlla la scheda attuale e riprova.",
     "loading": "Caricamento…",
     "loadFailed": "Impossibile caricare il coordinatore.",
     "retry": "Riprova",
@@ -1438,7 +1534,7 @@
   },
   "mindsHubLaunch": {
     "title": "Impossibile avviare Claude · MindsHub",
-    "costPending": "Claude · MindsHub sarà disponibile quando Cowork potrà registrare il modello e il costo di ogni richiesta.",
+    "costPending": "Al tentativo precedente Cowork non ha potuto registrare il modello e il costo di ogni richiesta. Il nuovo tentativo usa l’account di fatturazione selezionato.",
     "nothingRan": "Nessun agente avviato. Nessuna chiave inserita nel terminale.",
     "updateDesktop": "Aggiorna l’app desktop di Cowork per avviare Claude su MindsHub.",
     "ownSignIn": "Usa il tuo accesso personale"
@@ -1469,6 +1565,7 @@
       "not_now": "Non ora",
       "sign_off": "Approvato",
       "send_back": "Rimandato indietro",
+      "plan_accepted": "Piano approvato",
       "rerun": "Eseguito di nuovo",
       "approve_review_edits": "Modifiche approvate",
       "keep": "Mantenuto",
@@ -1479,5 +1576,12 @@
       "edit": "Modificato e salvato",
       "drop": "Scartato"
     }
+  },
+  "sendRecord": {
+    "list": "I tuoi messaggi a {agent}",
+    "working": "{agent} sta lavorando al tuo messaggio · {time}",
+    "retryClosed": "Questo messaggio non può essere inviato di nuovo. Risolvilo.",
+    "resolveFailed": "Impossibile risolvere il messaggio. Riprova tra un momento.",
+    "reconnecting": "Riconnessione… i tuoi messaggi aggiornati alle {time}"
   }
 }

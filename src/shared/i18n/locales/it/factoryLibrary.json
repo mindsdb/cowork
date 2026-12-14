@@ -11,26 +11,39 @@
   "retry": "Riprova",
   "loading": "Caricamento…",
   "description": "Descrizione",
-  "bylineItem": "Scritto da {writer} per {item}",
-  "byline": "Scritto da {writer}",
-  "search": "Cerca nella raccolta",
   "workItem": "Elemento di lavoro",
-  "allWorkItems": "Tutti gli elementi di lavoro",
-  "readState": "Stato di lettura",
   "unreadFirst": "Prima le pagine da leggere",
   "unreadOnly": "Mostra solo le pagine da leggere",
+  "display": "Opzioni di visualizzazione",
+  "displayLabel": "Opzioni di visualizzazione: {value}",
+  "groups": {
+    "openWorkItem": "Apri l’elemento di lavoro {title}"
+  },
   "unread": "Da leggere",
   "markUnread": "Segna come da leggere",
   "actions": {
     "updateWithAgent": "Aggiorna con un agente"
   },
   "pageActions": "Azioni della pagina",
+  "pageView": {
+    "views": "Viste della pagina",
+    "page": "Pagina",
+    "activity": "Attività",
+    "panel": "Pannello destro",
+    "properties": "Proprietà",
+    "comments": "Commenti e note",
+    "kind": "Tipo",
+    "writtenBy": "Scritto da",
+    "version": "Versione",
+    "updated": "Aggiornato",
+    "seeAll": "Vedi tutto",
+    "savedVersion": "{who} ha salvato la versione {version}",
+    "openVersion": "Apri la versione {version}",
+    "notesInTray": "Note nel vassoio",
+    "sendTo": "Invia a {agent}"
+  },
   "asked": "Hai chiesto: {request}",
-  "answeredOn": "{writer} ha risposto {day}",
   "noUnread": "Non ci sono pagine da leggere.",
-  "noSearchMatch": "Nessuna pagina nella scheda «{tab}» corrisponde a «{query}».",
-  "noFilteredSearchMatch": "Nessuna pagina corrisponde a «{query}» con questi filtri: {filters}.",
-  "searchOffline": "Riconnettiti per cercare nel testo delle pagine.",
   "noWorkItemMatch": "Nessuna pagina nella scheda «{tab}» è associata all’elemento di lavoro «{item}».",
   "readStateError": "Impossibile aggiornare lo stato di lettura di «{title}».",
   "preferencesError": "Impossibile caricare o salvare i filtri della raccolta.",
@@ -71,17 +84,23 @@
     "afterOutsideEdit": "{writer} ha salvato la versione {version} dopo una modifica al di fuori di Cowork, la versione {earlier}. Sono conservate entrambe.",
     "showDiff": "Mostra le differenze"
   },
-  "trash": {
-    "tab": "Cestino",
-    "move": "Sposta nel cestino",
-    "moved": "Pagina spostata nel cestino.",
+  "archived": {
+    "tab": "Archiviate",
+    "move": "Archivia",
+    "moved": "Pagina archiviata.",
     "undo": "Annulla",
-    "moveFailed": "Impossibile spostare «{title}» nel cestino.",
+    "moveFailed": "Impossibile archiviare «{title}».",
     "restore": "Ripristina",
     "restoreFailed": "Impossibile ripristinare «{title}».",
-    "daysLeft": "{count, plural, one {# giorno rimasto} other {# giorni rimasti}}",
-    "emptyTitle": "Il cestino è vuoto.",
-    "emptyDescription": "Una pagina che sposti nel cestino resta qui per 30 giorni, poi Cowork la rimuove definitivamente."
+    "delete": "Elimina",
+    "cancel": "Annulla",
+    "deleteTitle": "Eliminare definitivamente questa pagina?",
+    "deleteBody": "Cowork rimuove la pagina, ogni versione e il suo file. Non puoi annullare l’operazione.",
+    "deleteKeepsFile": "Cowork rimuove la pagina e ogni versione. Il tuo file resta nella cartella. Non puoi annullare l’operazione.",
+    "deleteFailed": "Impossibile eliminare «{title}».",
+    "deleteFileFailed": "Impossibile eliminare «{title}» perché Cowork non è riuscito a rimuovere il file. La pagina resta in Archiviate.",
+    "emptyTitle": "Nessuna pagina archiviata.",
+    "emptyDescription": "Una pagina che archivi resta qui finché non la elimini."
   },
   "file": {
     "missing": "{title}: il suo file non si trova sul disco.",
@@ -147,6 +166,19 @@
     "draftFull": "La tua bozza non viene conservata su questo computer perché lo spazio di archiviazione di questa finestra è pieno. Salva per conservare le modifiche.",
     "draftUnavailable": "La tua bozza non viene conservata su questo computer perché questa finestra non può usare il suo spazio di archiviazione. Salva per conservare le modifiche.",
     "closingNotSaved": "Impossibile salvare le modifiche a «{title}». Cowork conserva la bozza e la ripristina quando riapri la pagina.",
+    "image": {
+      "saving": "Salvataggio dell’immagine…",
+      "tooLarge": "Questa immagine pesa {size}. In una pagina si possono incollare immagini fino a {limit}.",
+      "unsupported": "In una pagina si possono incollare solo immagini PNG, JPEG, GIF e WebP.",
+      "failed": "Impossibile salvare l’immagine: {reason}.",
+      "folderLink": "la cartella delle immagini del progetto è un collegamento simbolico",
+      "folderReadOnly": "la cartella delle immagini del progetto è di sola lettura",
+      "folderNotAFolder": "la cartella delle immagini del progetto è un file, non una cartella",
+      "inCode": "Le immagini si possono incollare solo fuori dal codice.",
+      "pasted": "{name} · incollata · {size}",
+      "kilobytes": "{size} KB",
+      "megabytes": "{size} MB"
+    },
     "baseByline": "Tu · la tua modifica parte da qui",
     "baseSide": "Versione {version} · tu",
     "phrases": {
@@ -280,7 +312,7 @@
     "markRead": "Segna come lette",
     "markedRead": "{count, plural, one {# pagina segnata come letta.} other {# pagine segnate come lette.}}",
     "reminded": "{count, plural, one {Promemoria impostato per # pagina.} other {Promemoria impostati per # pagine.}}",
-    "trashed": "{count, plural, one {# pagina spostata nel cestino.} other {# pagine spostate nel cestino.}}",
+    "archived": "{count, plural, one {# pagina archiviata.} other {# pagine archiviate.}}",
     "failed": "Impossibile applicare l’azione alle pagine.",
     "undoFailed": "Impossibile annullare l’azione sulle pagine.",
     "chooseNewTime": "Scegli un altro orario",
@@ -293,5 +325,26 @@
     "edit": "fai clic per modificare",
     "done": "Fine",
     "versions": "Versioni"
+  },
+  "traySent": {
+    "needsAttention": "Richiede attenzione: {reason}",
+    "needsAttentionPlain": "Richiede attenzione",
+    "finishedUnanswered": "{agent} ha finito senza rispondere",
+    "attention": {
+      "typed_not_sent": "digitato, non inviato",
+      "queued_too_long": "in coda da 10 minuti",
+      "tab_gone": "il suo terminale non c’è più",
+      "writer_stopped": "{agent} è stato fermato",
+      "writer_interrupted": "{agent} è stato interrotto",
+      "writer_failed": "{agent} non è riuscito",
+      "writer_limited": "{agent} ha raggiunto un limite di utilizzo",
+      "turn_error": "Il turno di {agent} è terminato con un errore",
+      "writer_ended": "{agent} è terminato"
+    },
+    "retry": "Riprova",
+    "askAgain": "Chiedi di nuovo",
+    "resolvedCount": "Risolti ({count})",
+    "retryFailed": "Impossibile inviarlo di nuovo. Riprova tra un momento.",
+    "retryRefused": "Questo invio non può essere ripetuto. Risolvilo o riporta le sue note nel vassoio."
   }
 }

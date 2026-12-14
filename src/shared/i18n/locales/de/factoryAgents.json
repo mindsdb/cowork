@@ -19,7 +19,6 @@
     "asked": "{sender} fragte {receiver}",
     "wakeDetail": "Diese Nachricht hat {agent} geweckt.",
     "openChat": "Chat von {agent} öffnen",
-    "openTerminal": "Terminal von {agent} öffnen",
     "stopped": "{count, plural, one {# Nachricht wartet auf die Fortsetzung} other {# Nachrichten warten auf die Fortsetzung}}",
     "unchecked": "Die Nachrichten kommen ungeprüft von deinen anderen Agenten.",
     "blocked": "{count, plural, one {# Nachricht zurückgehalten · eine Regel hat das Aufwecken verhindert} other {# Nachrichten zurückgehalten · eine Regel hat das Aufwecken verhindert}}",
@@ -72,6 +71,9 @@
   },
   "row": {
     "open": "Öffnen",
+    "openPage": "{title} öffnen",
+    "artifacts": "Artefakte:",
+    "separator": " · ",
     "menu": "Weitere Aktionen für {agent}",
     "actions": "Agentenaktionen",
     "tabLater": "Dieser Agent öffnet sich in seinem Agenten-Tab, sobald Factory Tabs hat.",
@@ -93,6 +95,7 @@
     "codexMayRetry": "Modellanfrage fehlgeschlagen, Codex versucht es möglicherweise erneut",
     "endedByUser": "Beendet",
     "starting": "Startet…",
+    "wrotePage": "Hat eine Seite geschrieben: {title}",
     "waitingOnTrust": "Beantworten Sie die Vertrauensabfrage in seinem Terminal",
     "waitingOnApproval": "Genehmigen Sie die verwalteten Einstellungen Ihrer Organisation in seinem Terminal",
     "waitingOutside": "Wartet auf {reason}",
@@ -112,7 +115,8 @@
     "taskDeleted": "Seine Aufgabe wurde gelöscht",
     "chatDeleted": "Sein Chat wurde gelöscht",
     "archived": "Seine Aufgabe wurde archiviert",
-    "recordsDeleted": "Einträge gelöscht · seine Ergebnisse und PRs bleiben"
+    "recordsDeleted": "Einträge gelöscht · seine Ergebnisse und PRs bleiben",
+    "trayWorking": "Arbeitet an Ihren Notizen aus der Ablage · {time}"
   },
   "watch": {
     "trustCodexHooks": "Codex vertraut den Hooks von Cowork noch nicht; vertrauen Sie ihnen in /hooks",

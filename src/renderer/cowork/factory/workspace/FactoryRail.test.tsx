@@ -3,10 +3,10 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import { FactoryRail } from './FactoryRail';
-import type { FactorySideBarProps } from './types';
+import type { FactoryRailProps } from './types';
 
-function renderRail(overrides: Partial<FactorySideBarProps> = {}) {
-  const props: FactorySideBarProps = { view: 'welcome', views: {}, onOpen: vi.fn(), ...overrides };
+function renderRail(overrides: Partial<FactoryRailProps> = {}) {
+  const props: FactoryRailProps = { view: 'welcome', views: {}, onOpen: vi.fn(), ...overrides };
   render(<FactoryRail {...props} />);
   return props;
 }
@@ -21,6 +21,26 @@ describe('FactoryRail', () => {
       expect(button).toHaveClass('sidebar-rail__btn');
       expect(button.textContent).toBe('');
     }
+  });
+
+  it('draws search after Start work and before the rows, named "Search" with the Cmd-K tip, and opens the search', async () => {
+    const onOpenSearch = vi.fn();
+    renderRail({ onStartWork: vi.fn(), onOpenSearch });
+    const nav = screen.getByRole('group', { name: 'Factory' });
+    const names = within(nav).getAllByRole('button').map((button) => button.getAttribute('aria-label'));
+    expect(names).toEqual(['Start work', 'Search', 'Inbox', 'Agents', 'Library', 'Coordinator']);
+    const search = screen.getByRole('button', { name: 'Search' });
+    expect(search).toHaveClass('sidebar-rail__btn');
+    expect(search).toHaveAttribute('aria-keyshortcuts', expect.stringMatching(/^(Meta|Control)\+K$/));
+    search.focus();
+    expect(await screen.findByText(/^Search \((⌘K|Ctrl\+K)\)$/)).toBeInTheDocument();
+    await userEvent.click(search);
+    expect(onOpenSearch).toHaveBeenCalledOnce();
+  });
+
+  it('draws no search when nothing opens it', () => {
+    renderRail();
+    expect(screen.queryByRole('button', { name: 'Search' })).toBeNull();
   });
 
   it('shows a row whose view is not on the build as disabled, and names it in its tooltip', async () => {

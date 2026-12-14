@@ -1,6 +1,6 @@
-import type { ReactElement, ReactNode } from 'react';
+import type { ComponentType, ReactElement, ReactNode } from 'react';
+import type { LucideProps } from 'lucide-react';
 import type { StatusTone } from '../../components/collection/StatusDot';
-import type { FactorySearchStore } from '../search/useFactorySearchQuery';
 
 import type { WorkspacePanes } from './useWorkspacePanes';
 import type { OpenOptions, WorkspaceRoute } from './workspaceModel';
@@ -27,6 +27,7 @@ export function hasView(views: FactoryViews, page: FactoryPage): boolean {
 
 /** A count that isn't read yet shows nothing, and a count of 0 shows nothing too. */
 export interface FactoryCounts {
+  coordinatorWaiting?: boolean;
   /** Open asks: the Inbox row's count and the amber dot on Factory in the switch. */
   openAsks?: number | null;
   /** Running agents: the Agents row's count. */
@@ -50,6 +51,12 @@ export interface FactorySideBarProps {
   groups?: ReactNode;
 }
 
+/** The collapsed side bar takes the side bar's props, and search, which the expanded side bar's header holds. */
+export interface FactoryRailProps extends FactorySideBarProps {
+  /** Opens Factory's search, as Cmd-K does. Absent: no search button. */
+  onOpenSearch?: () => void;
+}
+
 export interface ViewRenderContext {
   pane: number;
   /** The view's key, which a page edit marks and saves under. */
@@ -62,16 +69,22 @@ export interface ViewRenderContext {
   /** Back in this pane, or the Inbox when the pane has nothing before. */
   back: () => void;
   removePage: (id: string) => void;
+  /** Opens Factory's search, as the pane bar's search field does. Absent when the workspace has no search. */
+  openSearch?: () => void;
 }
 
 /** What the breadcrumb, the "Back to" menu and the side bar's selection read about a view. */
 export interface ViewDescription {
   /** The view's own name: a work item's title, an agent's name or a page's title. */
   title?: string;
+  /** The line icon before the view's own name in the breadcrumb, such as a Library page's kind. */
+  icon?: ComponentType<LucideProps>;
   /** An agent's dot, in the tone the side bar and the work item page give it. */
   tone?: StatusTone;
   /** The work item the view belongs to. The breadcrumb names it first and links to its page. */
   workItem?: { id: string; title?: string };
+  /** The project a Library page with no work item belongs to. The breadcrumb names it first and links to its Library. */
+  project?: { id: string; name: string };
   /** The side bar row a view with no work item belongs to, which the breadcrumb names first. */
   row?: FactoryPage;
   /** The agent the side bar selects under its work item. */
@@ -86,8 +99,6 @@ export interface FactoryWorkspaceProps {
   onOpenList?: (list: FactoryPage) => void;
   onToggleSidebar?: () => void;
   onOpenSearch?: () => void;
-  /** The store of App's query for Factory's search, which each pane bar's search field shows. */
-  searchStore?: FactorySearchStore;
   onStartWork?: () => void;
   modeSwitch?: ReactNode;
   startBox?: ReactNode;

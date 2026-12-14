@@ -38,7 +38,10 @@ export interface LibraryReaderProps<TPage extends LibraryPageText = LibraryPageT
   loadPage: (pageId: string) => Promise<TPage | null>;
   loadRelativePage?: (path: string, fromPageId: string) => Promise<TPage | null>;
   /* A workspace opens the resolved page in a tab and leaves this reader in place. */
-  onOpenPage?: (page: TPage, fragment: { line?: number; heading?: string }, otherPane: boolean) => void;
+  onOpenPage?: (page: TPage, fragment: { line?: number; heading?: string; sendId?: string }, otherPane: boolean) => void;
+  /* A thread address on the shown page, `library:<page_id>#snd_<id>`: the
+     host brings that send's thread into view. */
+  onOpenThread?: (sendId: string) => void;
   navigationActive?: boolean;
   navigation?: object;
   visible?: boolean;
@@ -254,7 +257,7 @@ function keepReadingPlace(container: HTMLElement, column: HTMLElement, place: Pl
    through `onShowPage`. */
 export function LibraryReader<TPage extends LibraryPageText = LibraryPageText>({
   pageId, text, attachmentName, path, version, line = null, heading = null, loadPage, loadRelativePage, initialScrollTop, onScrollPosition, onOpenPage,
-  navigation, navigationActive = true, visible = true, onDisplayPage, onShowPage = null, header, tray = null,
+  onOpenThread, navigation, navigationActive = true, visible = true, onDisplayPage, onShowPage = null, header, tray = null,
 }: LibraryReaderProps<TPage>) {
   const { t } = useTranslation('factory');
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -272,9 +275,9 @@ export function LibraryReader<TPage extends LibraryPageText = LibraryPageText>({
   const flash = useRef<{ el: HTMLElement; timer: ReturnType<typeof setTimeout> } | null>(null);
   // Read at click time, so a host passing fresh callbacks every render doesn't
   // make the page parse again.
-  const host = useRef({ loadPage, loadRelativePage, onOpenPage, onScrollPosition, onDisplayPage, onShowPage });
+  const host = useRef({ loadPage, loadRelativePage, onOpenPage, onOpenThread, onScrollPosition, onDisplayPage, onShowPage });
   useLayoutEffect(() => {
-    host.current = { loadPage, loadRelativePage, onOpenPage, onScrollPosition, onDisplayPage, onShowPage };
+    host.current = { loadPage, loadRelativePage, onOpenPage, onOpenThread, onScrollPosition, onDisplayPage, onShowPage };
   });
 
   // The host showing another page or line replaces whatever a link opened
@@ -424,7 +427,8 @@ export function LibraryReader<TPage extends LibraryPageText = LibraryPageText>({
     const openTarget = () => setTarget(prev => ({ line: parsed.line, heading: parsed.heading, seq: prev.seq + 1 }));
     if (absolute?.pageId === page.pageId && (!otherPane || !host.current.onOpenPage)) {
       setNotice(null);
-      openTarget();
+      if (parsed.sendId) host.current.onOpenThread?.(parsed.sendId);
+      else openTarget();
       return;
     }
     const request = absolute ? host.current.loadPage(absolute.pageId)
@@ -443,7 +447,8 @@ export function LibraryReader<TPage extends LibraryPageText = LibraryPageText>({
       setNotice(null);
       if (host.current.onOpenPage) {
         host.current.onScrollPosition?.(previousScrollTop);
-        host.current.onOpenPage(loaded, { line: parsed.line ?? undefined, heading: parsed.heading ?? undefined }, otherPane);
+        host.current.onOpenPage(loaded, { line: parsed.line ?? undefined, heading: parsed.heading ?? undefined,
+          ...(parsed.sendId && { sendId: parsed.sendId }) }, otherPane);
         return;
       }
       setPage(loaded);
@@ -462,17 +467,10 @@ export function LibraryReader<TPage extends LibraryPageText = LibraryPageText>({
      page whose sections start at h2 lists them flush. */
   const topLevel = Math.min(...headings.map(entry => Number(entry.tagName[1])));
 
+  /* The contents list follows the text in the page's order, as it sits to
+     the text's right, so Tab goes from the title row into the text. */
   return (
     <div className="library-reader-layout">
-      {headings.length > 0 && <nav ref={contentsRef} className="library-contents" aria-label={t('reader.contents')}>
-        <p>{t('reader.contents')}</p>
-        <ul>{headings.map(entry => <li key={entry.id} data-level={Number(entry.tagName[1]) - topLevel + 1}>
-          <button type="button" aria-current={active === entry.id ? 'location' : undefined}
-            onClick={() => openLink(`library:${page.pageId}#${entry.id}`)}>
-            {entry.dataset.headingLabel || t('reader.untitledHeading')}
-          </button>
-        </li>)}</ul>
-      </nav>}
       <div className="library-reader-main">
         {notice && (
           <div role="alert" className="library-reader-notice">
@@ -500,6 +498,15 @@ export function LibraryReader<TPage extends LibraryPageText = LibraryPageText>({
           {readerTray.overlay}
         </div>
       </div>
+      {headings.length > 0 && <nav ref={contentsRef} className="library-contents" aria-label={t('reader.contents')}>
+        <p>{t('reader.contents')}</p>
+        <ul>{headings.map(entry => <li key={entry.id} data-level={Number(entry.tagName[1]) - topLevel + 1}>
+          <button type="button" aria-current={active === entry.id ? 'location' : undefined}
+            onClick={() => openLink(`library:${page.pageId}#${entry.id}`)}>
+            {entry.dataset.headingLabel || t('reader.untitledHeading')}
+          </button>
+        </li>)}</ul>
+      </nav>}
     </div>
   );
 }

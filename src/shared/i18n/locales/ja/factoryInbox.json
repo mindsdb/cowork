@@ -9,7 +9,6 @@
     "changesTitle": "ローカルの変更を破棄しますか？",
     "changesHelp": "Factory は管理対象のワークツリーの使用を終了し、作業ファイルを復旧用フォルダー retained-worktrees に保存します。未プッシュのコミットがある場合でも、クリーンアップによりローカルブランチが削除されることがあります。リモートブランチは変更されません。",
     "stopAgent": "{name} を停止",
-    "stopNowAgent": "{name} を今すぐ停止",
     "keep": "実行を継続",
     "closeAnyway": "そのまま閉じる",
     "dropAnyway": "そのまま破棄",
@@ -49,7 +48,7 @@
     "captureText": "選択したテキストを記録",
     "highlight": "選択したテキストをハイライト",
     "note": "選択したテキストにメモを追加",
-    "toggleTray": "トレイを開く・閉じる",
+    "togglePanel": "右パネルを開く・閉じる",
     "sendTray": "トレイのメモを送信",
     "oldestAsk": "最も古いリクエストを開く",
     "hideSidebar": "サイドバーを隠す",
@@ -261,6 +260,12 @@
     "ops": "運用",
     "architecture": "アーキテクチャ",
     "general": "一般"
+  },
+  "kind": {
+    "pickedByStartWork": "{kind}（作業開始が選択）",
+    "change": "変更",
+    "named": "種類：{kind}",
+    "fixed": "作業の種類はもう変更できません。"
   },
   "priority": {
     "1": "緊急",
