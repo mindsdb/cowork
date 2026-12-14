@@ -248,6 +248,13 @@
   overflow-y: auto;
 }
 
+/* Right under the tabs, as on Chat, where no agent line sits between them,
+   "1 waiting on you" starts 15px under the tabs' line, as
+   R14-AgentChat-Outline draws it. */
+.factory-agent-tab__sections + .factory-agent-tab__cards {
+  margin-top: 12px;
+}
+
 /* While the Terminal's panel holds the Terminal, the panel never gets
    shorter than its top padding, the Terminal's least height and its box's
    bottom margin. While a queue bar shows, it also holds the bar's first
