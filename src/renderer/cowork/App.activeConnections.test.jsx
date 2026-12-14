@@ -25,11 +25,7 @@ vi.mock('./api', async (importOriginal) => ({
   fetchPins: vi.fn(async () => ({ pins: [] })),
   fetchSchedules: vi.fn(async () => []),
   fetchDatasources: vi.fn(async () => ({
-    connections: [
-      { engine: 'gmail', name: 'Work mail', display_name: 'Gmail' },
-      { engine: 'slack', name: 'Team', display_name: 'Slack' },
-      { engine: 'hubspot', name: 'crm', display_name: 'HubSpot', method: 'mcp' },
-    ],
+    connections: [],
   })),
   fetchInFlightList: vi.fn(async () => []),
   fetchInFlightStatus: vi.fn(async () => ({ in_flight: false })),
@@ -67,9 +63,14 @@ vi.mock('../platform/host', async (importOriginal) => {
 });
 
 import App from './App';
-import { fetchProjects } from './api';
+import { fetchDatasources, fetchProjects } from './api';
 
 const GMAIL_OFF = { engine: 'gmail', name: 'Work mail' };
+const CONNECTIONS = [
+  { engine: 'gmail', name: 'Work mail', display_name: 'Gmail' },
+  { engine: 'slack', name: 'Team', display_name: 'Slack' },
+  { engine: 'hubspot', name: 'crm', display_name: 'HubSpot', method: 'mcp' },
+];
 
 function savedTask(id, title) {
   return { id, title, status: 'idle', projectName: 'general', hasMoreMessages: false, messagesCursor: null, messages: [] };
@@ -144,6 +145,7 @@ beforeEach(() => {
     status: 'ok',
     task: savedTask(id, id === 'conv-a' ? 'Alpha task' : 'Beta task'),
   }));
+  vi.mocked(fetchDatasources).mockResolvedValue({ connections: CONNECTIONS });
   toolContext.rows = TWO_TOOLS;
   toolContext.asked = [];
   window.history.replaceState(null, '', '/');
@@ -191,6 +193,25 @@ describe("the side panel's connection switches", () => {
     const alpha = await send(user, bodies, 'in alpha');
     expect(alpha.conversation).toBe('conv-a');
     expect(alpha.disabled_connections).toEqual([GMAIL_OFF]);
+  });
+});
+
+describe("the side panel's revoked connections", () => {
+  it('show a revoked Slack sign-in as needing a reconnect, while Gmail keeps its switch and still applies', async () => {
+    vi.mocked(fetchDatasources).mockResolvedValue({
+      connections: CONNECTIONS.map((c) => (c.engine === 'slack' ? { ...c, status: 'needs_reconnect' } : c)),
+    });
+    const bodies = serveTurns();
+    const user = userEvent.setup();
+    render(<App />);
+    await openChat(user, 'Alpha task');
+
+    expect(within(panel()).getByText('Reconnect needed')).toBeInTheDocument();
+    expect(within(panel()).queryByRole('switch', { name: /Team/ })).not.toBeInTheDocument();
+
+    await user.click(within(panel()).getByRole('switch', { name: 'Disable Work mail for this chat' }));
+    const off = await send(user, bodies, 'first');
+    expect(off.disabled_connections).toEqual([GMAIL_OFF]);
   });
 });
 

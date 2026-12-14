@@ -71,6 +71,25 @@ describe('ActiveConnectionsSection', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it('marks a revoked connection as needing a reconnect, with no switch, beside a working one', () => {
+    const revoked = { ...SLACK, status: 'needs_reconnect' };
+    render(<ActiveConnectionsSection connections={[GMAIL, revoked]} onToggleConnection={() => {}} />);
+
+    expect(screen.getByText('Team')).toBeInTheDocument();
+    expect(screen.getByText('Reconnect needed')).toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: /Team/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Disable Work mail for this chat' })).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('shows no tool size for a revoked MCP connection', async () => {
+    api.fetchConnectionToolContext.mockResolvedValue([HUBSPOT_ROW]);
+    render(<ActiveConnectionsSection connections={[{ ...HUBSPOT, status: 'needs_reconnect' }]} onToggleConnection={() => {}} />);
+
+    expect(screen.getByText('Reconnect needed')).toBeInTheDocument();
+    await waitFor(() => expect(api.fetchConnectionToolContext).toHaveBeenCalled());
+    expect(screen.queryByRole('button', { name: 'Show the tools crm sends' })).not.toBeInTheDocument();
+  });
+
   it('leaves the switches unusable without a handler', () => {
     render(<ActiveConnectionsSection connections={[GMAIL]} />);
 

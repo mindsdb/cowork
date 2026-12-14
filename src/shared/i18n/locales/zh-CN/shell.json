@@ -99,6 +99,7 @@
       "toolsSummary": "{count, plural, other {# 个工具}} · 每条消息约 {tokens, number} 个 token",
       "toolsLoading": "正在列出工具…",
       "toolsUnavailable": "无法列出工具",
+      "reconnectNeeded": "需要重新连接",
       "showTools": "显示 {name} 发送的工具",
       "hideTools": "隐藏 {name} 发送的工具"
     },

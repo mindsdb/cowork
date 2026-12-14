@@ -190059,6 +190059,40 @@
       "text": "116874b29524"
     }
   },
+  "shell:rail.context.reconnectNeeded": {
+    "de": {
+      "from": "2b0211b3421a",
+      "text": "6d37a4775431"
+    },
+    "es": {
+      "from": "2b0211b3421a",
+      "text": "deb48b2a282f"
+    },
+    "fr": {
+      "from": "2b0211b3421a",
+      "text": "25b39f17dc18"
+    },
+    "it": {
+      "from": "2b0211b3421a",
+      "text": "904c25bbe421"
+    },
+    "ja": {
+      "from": "2b0211b3421a",
+      "text": "e5df3c6b33a3"
+    },
+    "ko": {
+      "from": "2b0211b3421a",
+      "text": "9831fc280e81"
+    },
+    "pt-BR": {
+      "from": "2b0211b3421a",
+      "text": "01c737dddad4"
+    },
+    "zh-CN": {
+      "from": "2b0211b3421a",
+      "text": "2a7573e8891b"
+    }
+  },
   "shell:rail.context.removeDriveFileMessage": {
     "de": {
       "from": "45960a28772d",

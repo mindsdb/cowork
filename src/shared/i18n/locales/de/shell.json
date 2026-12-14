@@ -99,6 +99,7 @@
       "toolsSummary": "{count, plural, one {# Tool} other {# Tools}} · etwa {tokens, number} Tokens pro Nachricht",
       "toolsLoading": "Tools werden aufgelistet…",
       "toolsUnavailable": "Tools konnten nicht aufgelistet werden",
+      "reconnectNeeded": "Erneute Verbindung erforderlich",
       "showTools": "Tools anzeigen, die {name} sendet",
       "hideTools": "Tools ausblenden, die {name} sendet"
     },

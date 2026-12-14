@@ -22,6 +22,11 @@ function connectionName(connection) {
   return connection.name;
 }
 
+/** Whether a connection's sign-in was revoked, so a chat cannot use it until it is reconnected. */
+function needsReconnect(connection) {
+  return connection.status === 'needs_reconnect';
+}
+
 /** Whether a connection sends MCP tools with each message. */
 function isMcpConnection(connection) {
   return connection.method === 'mcp' || isCustomMcp(connection.engine);
@@ -118,7 +123,8 @@ function ToolContextLine({ name, row, loading }) {
 }
 
 /**
- * Lists `connections` with a switch each; renders nothing when there are none.
+ * Lists `connections` with a switch each, or a reconnect notice in place of the
+ * switch for one whose sign-in was revoked; renders nothing when there are none.
  *
  * @param {object} props
  * @param {object[]} props.connections The composer's connection list for this chat.
@@ -145,28 +151,33 @@ export function ActiveConnectionsSection({ connections, disabledConnections = []
         const key = connectionMuteKey(connection.engine, connection.name);
         const muted = off.has(key);
         const name = connectionName(connection);
+        const revoked = needsReconnect(connection);
         return (
           <div key={`${connection.engine}:${connection.name}`} className="flex items-start gap-2 px-1 py-1">
             <span className="flex-1 min-w-0 flex flex-col">
               <span className={`text-sm font-medium truncate${muted ? ' text-ink-3' : ''}`}>{name}</span>
               <span className="text-xs text-ink-3 truncate">{connection.display_name || connection.engine}</span>
-              {!muted && isMcpConnection(connection) && (
+              {!muted && !revoked && isMcpConnection(connection) && (
                 <ToolContextLine name={name} row={rows.get(key)} loading={context.loading} />
               )}
             </span>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={!muted}
-              aria-label={muted
-                ? t('rail.context.enableConnection', { name })
-                : t('rail.context.disableConnection', { name })}
-              className={`toggle shrink-0${muted ? '' : ' on'}`}
-              disabled={typeof onToggleConnection !== 'function'}
-              onClick={() => onToggleConnection(connection, muted)}
-            >
-              <span className="toggle-thumb" />
-            </button>
+            {revoked ? (
+              <span className="shrink-0 text-xs text-ink-3">{t('rail.context.reconnectNeeded')}</span>
+            ) : (
+              <button
+                type="button"
+                role="switch"
+                aria-checked={!muted}
+                aria-label={muted
+                  ? t('rail.context.enableConnection', { name })
+                  : t('rail.context.disableConnection', { name })}
+                className={`toggle shrink-0${muted ? '' : ' on'}`}
+                disabled={typeof onToggleConnection !== 'function'}
+                onClick={() => onToggleConnection(connection, muted)}
+              >
+                <span className="toggle-thumb" />
+              </button>
+            )}
           </div>
         );
       })}
