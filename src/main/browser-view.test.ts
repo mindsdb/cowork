@@ -1,6 +1,6 @@
 import type { BrowserWindow, Session, WebContents } from 'electron';
-import { describe, expect, it, vi } from 'vitest';
-import { ANTON_REQUEST_TIMEOUT_MS, parseStepRequest, type StepRequest } from '../shared/browser-contract';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ANTON_REQUEST_TIMEOUT_MS, parseStepRequest, STEP_TIMEOUT_MS, type StepRequest } from '../shared/browser-contract';
 import type { TabHooks } from './browser-sessions';
 import { PAGE_READ_TIMEOUT_MS, PAGE_WORLD_ID } from './browser-page-script';
 
@@ -80,7 +80,7 @@ vi.mock('electron', () => ({ WebContentsView: electron.WebContentsView, nativeIm
 const diagnostics = vi.hoisted(() => ({ diagnostic: vi.fn() }));
 vi.mock('../shared/diagnostics', () => diagnostics);
 
-const { ElectronTab, NAVIGATION_WAIT_MS } = await import('./browser-view');
+const { ElectronTab, NAVIGATION_WAIT_MS, POST_STEP_WAIT_MS, QUIET_HOLD_MS } = await import('./browser-view');
 
 type Contents = InstanceType<typeof electron.FakeContents>;
 
@@ -442,5 +442,185 @@ describe('ElectronTab', () => {
     expect(contents.destroyed).toBe(true);
     tab.show({ x: 1, y: 2, width: 3, height: 4 });
     expect(view.bounds).toEqual({ x: -799, y: -699, width: 800, height: 700 });
+  });
+});
+
+describe('the wait after a step', () => {
+  /* The page's quiet requests answer through `answer`; every other request as before. */
+  function quietWith(contents: Contents, answer: () => Promise<unknown>): void {
+    const original = contents.executeJavaScriptInIsolatedWorld.getMockImplementation()!;
+    contents.executeJavaScriptInIsolatedWorld.mockImplementation((world: number, scripts: Array<{ code: string }>) =>
+      (scripts[0].code.includes('"kind":"quiet"') ? answer() as ReturnType<typeof original> : original(world, scripts)));
+  }
+
+  const startNavigation = (contents: Contents, isMainFrame = true, isSameDocument = false) => {
+    for (const listener of contents.listeners['did-start-navigation']) listener({ isMainFrame, isSameDocument });
+  };
+  const domReady = (contents: Contents) => {
+    for (const listener of contents.listeners['dom-ready']) listener();
+  };
+
+  /* Runs a step to its end under fake timers; `during` runs while it runs. */
+  async function step(tab: InstanceType<typeof ElectronTab>, body: Record<string, unknown> = { action: 'click', element: 1 }, during = () => {}) {
+    const running = tab.act(stepOf(body));
+    during();
+    await vi.advanceTimersByTimeAsync(5_000);
+    await running;
+  }
+
+  /* Starts the wait; the getter tells whether it ended. */
+  function settle(tab: InstanceType<typeof ElectronTab>): () => boolean {
+    let ended = false;
+    void tab.settleAfterStep().then(() => { ended = true; });
+    return () => ended;
+  }
+
+  afterEach(() => {
+    vi.useRealTimers();
+    diagnostics.diagnostic.mockClear();
+  });
+
+  it("waits for the new document's dom-ready, then for a quiet page", async () => {
+    const { tab, contents } = setup();
+    let quieted: (result: unknown) => void = () => {};
+    quietWith(contents, () => new Promise((resolve) => { quieted = resolve; }));
+    vi.useFakeTimers();
+    await step(tab, undefined, () => startNavigation(contents));
+    const ended = settle(tab);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(worldCalls(contents, 'quiet')).toHaveLength(0);
+    domReady(contents);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(worldCalls(contents, 'quiet')).toHaveLength(1);
+    expect(ended()).toBe(false);
+    quieted({ capped: false });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ended()).toBe(true);
+  });
+
+  it('does not wait again for a dom-ready that came during the step', async () => {
+    const { tab, contents } = setup();
+    quietWith(contents, async () => ({ capped: false }));
+    vi.useFakeTimers();
+    await step(tab, undefined, () => {
+      startNavigation(contents);
+      domReady(contents);
+    });
+    const ended = settle(tab);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(worldCalls(contents, 'quiet')).toHaveLength(1);
+    expect(ended()).toBe(true);
+  });
+
+  it('ignores a page that was loading before the step and a subframe that loads, and waits only for a quiet page', async () => {
+    const { tab, contents } = setup();
+    quietWith(contents, async () => ({ capped: false }));
+    vi.useFakeTimers();
+    startNavigation(contents);
+    await step(tab, undefined, () => {
+      domReady(contents);
+      startNavigation(contents, false);
+      startNavigation(contents, true, true);
+    });
+    const ended = settle(tab);
+    await vi.advanceTimersByTimeAsync(149);
+    expect(worldCalls(contents, 'quiet')).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(worldCalls(contents, 'quiet')).toHaveLength(1);
+    expect(ended()).toBe(true);
+  });
+
+  it('switches to the new document when a main-frame navigation starts while the page settles', async () => {
+    const { tab, contents } = setup();
+    const answers: Array<(result: unknown) => void> = [];
+    quietWith(contents, () => new Promise((resolve) => { answers.push(resolve); }));
+    vi.useFakeTimers();
+    await step(tab);
+    const ended = settle(tab);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(worldCalls(contents, 'quiet')).toHaveLength(1);
+    startNavigation(contents);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(ended()).toBe(false);
+    domReady(contents);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(worldCalls(contents, 'quiet')).toHaveLength(2);
+    answers[1]({ capped: false });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ended()).toBe(true);
+  });
+
+  it('ends at POST_STEP_WAIT_MS when the new document never gets to dom-ready', async () => {
+    const { tab, contents } = setup();
+    vi.useFakeTimers();
+    await step(tab, undefined, () => startNavigation(contents));
+    const ended = settle(tab);
+    await vi.advanceTimersByTimeAsync(POST_STEP_WAIT_MS - 1);
+    expect(ended()).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(ended()).toBe(true);
+    expect(worldCalls(contents, 'quiet')).toHaveLength(0);
+  });
+
+  it("waits only what is left of the step's budget, so step and wait end inside STEP_TIMEOUT_MS", async () => {
+    const { tab, contents } = setup();
+    vi.useFakeTimers();
+    const running = tab.act(stepOf({ action: 'wait', ms: 30_000 }));
+    startNavigation(contents);
+    await vi.advanceTimersByTimeAsync(30_000);
+    await running;
+    const ended = settle(tab);
+    const left = STEP_TIMEOUT_MS - 30_000;
+    expect(left).toBeLessThan(POST_STEP_WAIT_MS);
+    await vi.advanceTimersByTimeAsync(left - 1);
+    expect(ended()).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(ended()).toBe(true);
+  });
+
+  it('ends a quiet request Electron holds at main\'s own timer', async () => {
+    const { tab, contents } = setup();
+    quietWith(contents, () => new Promise(() => {}));
+    vi.useFakeTimers();
+    await step(tab);
+    const ended = settle(tab);
+    await vi.advanceTimersByTimeAsync(150 + QUIET_HOLD_MS - 1);
+    expect(ended()).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(ended()).toBe(true);
+    expect(diagnostics.diagnostic).not.toHaveBeenCalled();
+  });
+
+  it('logs a quiet wait that ended at its cap', async () => {
+    const { tab, contents } = setup();
+    quietWith(contents, async () => ({ capped: true }));
+    vi.useFakeTimers();
+    await step(tab);
+    const ended = settle(tab);
+    await vi.advanceTimersByTimeAsync(150);
+    expect(ended()).toBe(true);
+    expect(diagnostics.diagnostic).toHaveBeenCalledWith('main.browser-view', 'INFO', 'browser_view_quiet_cap');
+  });
+
+  it('never fails when the quiet request fails, and logs it', async () => {
+    const { tab, contents } = setup();
+    quietWith(contents, async () => { throw new Error('Script failed to execute'); });
+    vi.useFakeTimers();
+    await step(tab);
+    const settling = tab.settleAfterStep();
+    await vi.advanceTimersByTimeAsync(150);
+    await expect(settling).resolves.toBeUndefined();
+    expect(diagnostics.diagnostic).toHaveBeenCalledWith('main.browser-view', 'INFO', 'browser_view_post_step_wait_failed', expect.any(Error));
+  });
+
+  it('ends at once when the person takes over', async () => {
+    const { tab, contents } = setup();
+    vi.useFakeTimers();
+    await step(tab, undefined, () => startNavigation(contents));
+    const ended = settle(tab);
+    await vi.advanceTimersByTimeAsync(100);
+    tab.abortInput();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ended()).toBe(true);
   });
 });

@@ -9,6 +9,11 @@
  * debugger for the step only (browser-input.ts). Screenshots are captured
  * without showing a hidden tab (browser-screenshot.ts).
  *
+ * After a click, type, press or select, the tab waits for the page to react
+ * (settleAfterStep): a new main-frame document the step started is waited for
+ * until its DOMContentLoaded, not until its resources load, then the page's
+ * nodes and text must go quiet.
+ *
  * Popups become tabs of the same task, keeping window.opener for sign-in
  * flows, and only right after an agent step or the person's own input. A
  * site's sign-in prompt (HTTP authentication) goes to the person in the pane,
@@ -34,6 +39,7 @@ import {
   pageWorldSource,
   type PageWorldRequest,
   type PointControl,
+  type QuietResult,
   type RawSnapshot,
   type SelectResult,
   type TypingFocus,
@@ -47,6 +53,13 @@ import type { TabFactory, TabHooks, TabView, ViewBounds } from './browser-sessio
    shorter than STEP_TIMEOUT_MS, so a slow load answers 200, not page_blocked. */
 export const NAVIGATION_WAIT_MS = 30_000;
 const MAX_ELEMENTS = 300;
+/** The post-step wait never runs longer, nor past STEP_TIMEOUT_MS from the step's start. */
+export const POST_STEP_WAIT_MS = 6_000;
+/* A main-frame navigation that starts this soon after a step is the step's. */
+const NAVIGATION_START_MS = 150;
+/* Main's own limit on a quiet request: Electron holds isolated-world scripts
+   while the main frame loads, so the page's own limit may never get to run. */
+export const QUIET_HOLD_MS = 2_500;
 
 function withTimeout<T>(work: Promise<T>, ms: number, onTimeout: () => Error): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
@@ -59,6 +72,53 @@ function withTimeout<T>(work: Promise<T>, ms: number, onTimeout: () => Error): P
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 const tookOver = () => new BridgeError('human_in_control', 'The person took over the browser.');
+
+/* The main frame's navigations since a step began: how many new documents
+   started, and whether the latest one reached dom-ready. */
+class StepWatch {
+  readonly startedAt = Date.now();
+  starts = 0;
+  ready = false;
+  private wakers: Array<() => void> = [];
+
+  started(): void {
+    this.starts += 1;
+    this.ready = false;
+    this.wake();
+  }
+
+  domReady(): void {
+    if (!this.starts) return;
+    this.ready = true;
+    this.wake();
+  }
+
+  /* Resolves true once `done` holds, false when `ms` runs out or `signal` aborts. */
+  async until(done: () => boolean, ms: number, signal: AbortSignal): Promise<boolean> {
+    const end = Date.now() + ms;
+    while (!done()) {
+      const left = end - Date.now();
+      if (left <= 0 || signal.aborted) return false;
+      let timer: NodeJS.Timeout | undefined;
+      let onAbort: () => void = () => {};
+      await new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, left);
+        onAbort = resolve;
+        signal.addEventListener('abort', onAbort, { once: true });
+        this.wakers.push(resolve);
+      });
+      clearTimeout(timer);
+      signal.removeEventListener('abort', onAbort);
+    }
+    return true;
+  }
+
+  private wake(): void {
+    const wakers = this.wakers;
+    this.wakers = [];
+    for (const wake of wakers) wake();
+  }
+}
 
 /* What Electron's loadURL rejects with: Chromium's error name, and the
    address that failed, which is a redirect's target when the redirect failed. */
@@ -121,6 +181,10 @@ export class ElectronTab implements TabView {
   private mouse: Point | null = null;
   /* The step in flight, which abortInput ends. */
   private step: AbortController | null = null;
+  /* The main frame's navigations since the last step began, for settleAfterStep. */
+  private stepWatch: StepWatch | null = null;
+  /* The post-step wait in flight, which abortInput ends. */
+  private settling: AbortController | null = null;
   private closed = false;
 
   constructor(private readonly ctx: TabContext, private readonly hooks: TabHooks, url: string | null, adopted?: WebContentsView) {
@@ -136,7 +200,13 @@ export class ElectronTab implements TabView {
     contents.on('did-navigate-in-page', changed);
     contents.on('page-title-updated', changed);
     contents.on('render-process-gone', changed);
-    contents.on('dom-ready', () => this.watchSecrets());
+    contents.on('dom-ready', () => {
+      this.watchSecrets();
+      this.stepWatch?.domReady();
+    });
+    contents.on('did-start-navigation', (details) => {
+      if (details.isMainFrame && !details.isSameDocument) this.stepWatch?.started();
+    });
     contents.on('did-frame-navigate', (_event, _url, _status, _statusText, isMainFrame) => {
       if (isMainFrame) this.watchSecrets();
     });
@@ -324,6 +394,7 @@ export class ElectronTab implements TabView {
   async act(request: StepRequest): Promise<void> {
     const step = new AbortController();
     this.step = step;
+    this.stepWatch = new StepWatch();
     const waitMs = request.step.action === 'wait' ? request.step.ms : 0;
     try {
       await withTimeout(runStep(this.stepHost(step.signal), request), STEP_TIMEOUT_MS + waitMs, () => {
@@ -335,6 +406,41 @@ export class ElectronTab implements TabView {
       throw error;
     } finally {
       if (this.step === step) this.step = null;
+    }
+  }
+
+  /** Waits for the page to react to the step that just ran: a new main-frame
+      document it started until DOMContentLoaded, then a quiet page; with
+      none started within NAVIGATION_START_MS, a quiet page. Never throws,
+      and never runs past POST_STEP_WAIT_MS or STEP_TIMEOUT_MS from the
+      step's start; abortInput ends it. */
+  async settleAfterStep(): Promise<void> {
+    const watch = this.stepWatch;
+    if (!watch || this.closed) return;
+    const settling = new AbortController();
+    this.settling = settling;
+    const end = Date.now() + Math.max(0, Math.min(POST_STEP_WAIT_MS, STEP_TIMEOUT_MS - (Date.now() - watch.startedAt)));
+    const left = () => end - Date.now();
+    const signal = settling.signal;
+    try {
+      await watch.until(() => watch.starts > 0, Math.min(NAVIGATION_START_MS, left()), signal);
+      while (left() > 0 && !signal.aborted) {
+        if (watch.starts > 0 && !(await watch.until(() => watch.ready, left(), signal))) return;
+        const starts = watch.starts;
+        const outcome = await Promise.race([
+          this.runInWorld<QuietResult>({ kind: 'quiet' }),
+          watch.until(() => watch.starts !== starts, Math.min(QUIET_HOLD_MS, left()), signal),
+        ]);
+        // A new document started while the page was settling: wait for it instead.
+        if (watch.starts !== starts) continue;
+        if (typeof outcome === 'object' && outcome.capped) diagnostic('main.browser-view', 'INFO', 'browser_view_quiet_cap');
+        return;
+      }
+    } catch (error) {
+      diagnostic('main.browser-view', 'INFO', 'browser_view_post_step_wait_failed', error);
+    } finally {
+      if (this.settling === settling) this.settling = null;
+      if (this.stepWatch === watch) this.stepWatch = null;
     }
   }
 
@@ -412,6 +518,7 @@ export class ElectronTab implements TabView {
     /* Ended whether or not the debugger is attached yet: a step reading the
        page before its input, or waiting, stops too. */
     this.step?.abort();
+    this.settling?.abort();
     const dbg = this.contents.debugger;
     if (dbg.isAttached()) dbg.detach();
   }

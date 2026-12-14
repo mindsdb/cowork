@@ -11,6 +11,7 @@ import {
   pageWorld,
   pageWorldSource,
   type PageWorldState,
+  type QuietResult,
   type RawSnapshot,
   type SelectResult,
   type TypingFocus,
@@ -457,6 +458,70 @@ describe('the isolated-world page read', () => {
       expect(Object.getOwnPropertyNames(window).filter((name) => !before.has(name))).toEqual(['__coworkBrowserWorld']);
     } finally {
       delete (window as unknown as Record<string, unknown>).__coworkBrowserWorld;
+    }
+  });
+});
+
+describe('the quiet wait', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    document.body.innerHTML = '';
+  });
+
+  /* Starts a quiet request; the getter tells how it ended so far. */
+  function startQuiet(): () => QuietResult | 'waiting' {
+    let outcome: QuietResult | 'waiting' = 'waiting';
+    void (pageWorld(document, freshWorld(), { kind: 'quiet' }) as Promise<QuietResult>).then((result) => { outcome = result; });
+    return () => outcome;
+  }
+
+  it('ends once nodes and text stay unchanged for 300 ms, and never before 500 ms', async () => {
+    vi.useFakeTimers();
+    const outcome = startQuiet();
+    await vi.advanceTimersByTimeAsync(499);
+    expect(outcome()).toBe('waiting');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(outcome()).toEqual({ capped: false });
+  });
+
+  it('waits 300 ms past the last added node', async () => {
+    vi.useFakeTimers();
+    const outcome = startQuiet();
+    await vi.advanceTimersByTimeAsync(400);
+    document.body.append(document.createElement('li'));
+    await vi.advanceTimersByTimeAsync(299);
+    expect(outcome()).toBe('waiting');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(outcome()).toEqual({ capped: false });
+  });
+
+  it('ends at 2 s, capped, while the text keeps changing', async () => {
+    document.body.innerHTML = '<p>0</p>';
+    const text = document.querySelector('p')!.firstChild as Text;
+    vi.useFakeTimers();
+    const ticking = setInterval(() => { text.data = String(Number(text.data) + 1); }, 100);
+    try {
+      const outcome = startQuiet();
+      await vi.advanceTimersByTimeAsync(1_999);
+      expect(outcome()).toBe('waiting');
+      await vi.advanceTimersByTimeAsync(1);
+      expect(outcome()).toEqual({ capped: true });
+    } finally {
+      clearInterval(ticking);
+    }
+  });
+
+  it('does not count attribute changes, such as a style animation', async () => {
+    document.body.innerHTML = '<div class="spinner"></div>';
+    const spinner = document.querySelector('div')!;
+    vi.useFakeTimers();
+    const ticking = setInterval(() => { spinner.setAttribute('style', `opacity: ${Math.random()}`); }, 50);
+    try {
+      const outcome = startQuiet();
+      await vi.advanceTimersByTimeAsync(500);
+      expect(outcome()).toEqual({ capped: false });
+    } finally {
+      clearInterval(ticking);
     }
   });
 });

@@ -84,7 +84,9 @@ export type PageWorldRequest =
   | { kind: 'select'; id: number; values: string[] }
   /* The control a click at this point of the viewport lands on. */
   | { kind: 'atPoint'; x: number; y: number }
-  | { kind: 'watch' };
+  | { kind: 'watch' }
+  /* Resolves once the page's nodes and text stop changing (QuietResult). */
+  | { kind: 'quiet' };
 
 export interface RawSnapshot {
   url: string;
@@ -99,6 +101,11 @@ export interface RawSnapshot {
   /** Boxes of the numbered elements in the viewport, in CSS pixels, for screenshot labels. */
   boxes: ElementBox[];
   viewport: { width: number; height: number };
+}
+
+/** How a `quiet` request ended: `capped` when the page still changed at its time limit. */
+export interface QuietResult {
+  capped: boolean;
 }
 
 export type LocateResult =
@@ -158,6 +165,12 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
   /* An ordinary field's value is read up to this many characters. */
   const MAX_VALUE_CHARS = 200;
   const NOT_TEXT_INPUTS = new Set(['button', 'checkbox', 'color', 'file', 'hidden', 'image', 'radio', 'range', 'reset', 'submit']);
+  /* `quiet`: this long without a node or text change, never sooner than the
+     minimum (a debounced fetch, such as suggestions, gets time to land), never
+     later than the maximum. */
+  const QUIET_SILENCE_MS = 300;
+  const QUIET_MIN_MS = 500;
+  const QUIET_MAX_MS = 2_000;
   const viewport = { width: Math.round(win.innerWidth), height: Math.round(win.innerHeight) };
   const clean = (value: string | null | undefined, max: number): string =>
     (value || '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -455,6 +468,27 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     }
   };
 
+  /* Attribute changes don't count: CSS and style-only animations would hold
+     every step. */
+  const quiet = (): Promise<QuietResult> => new Promise((resolve) => {
+    const started = Date.now();
+    let last = started;
+    const observer = new MutationObserver(() => { last = Date.now(); });
+    observer.observe(doc, { childList: true, characterData: true, subtree: true });
+    const check = (): void => {
+      const now = Date.now();
+      const capped = now - started >= QUIET_MAX_MS;
+      if (capped || (now - started >= QUIET_MIN_MS && now - last >= QUIET_SILENCE_MS)) {
+        observer.disconnect();
+        resolve({ capped });
+        return;
+      }
+      const next = Math.min(Math.max(started + QUIET_MIN_MS, last + QUIET_SILENCE_MS), started + QUIET_MAX_MS);
+      setTimeout(check, next - now);
+    };
+    setTimeout(check, QUIET_MIN_MS);
+  });
+
   switch (request.kind) {
     case 'snapshot':
       return snapshot(request.maxText, request.maxElements);
@@ -540,6 +574,8 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       watchRoot(doc);
       markSecrets(doc);
       return { ok: true };
+    case 'quiet':
+      return quiet();
   }
 }
 

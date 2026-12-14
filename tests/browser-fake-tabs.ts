@@ -47,6 +47,7 @@ export function fakeFactory(): TabFactory & { tabs: FakeTab[] } {
         act: vi.fn(async (request: StepRequest) => {
           tab.actions.push(request);
         }),
+        settleAfterStep: vi.fn(async () => {}),
         screenshot: vi.fn(async () => ({ jpeg: Buffer.from([0xff, 0xd8, 0xff, 0xd9]), width: 1024, height: 640 })),
         load: vi.fn(async (next: string) => {
           current = next;

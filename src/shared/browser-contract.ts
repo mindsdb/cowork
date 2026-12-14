@@ -74,7 +74,9 @@ export const ANTON_REQUEST_TIMEOUT_MS = 45_000;
     plus the page read an include_page step adds (PAGE_READ_TIMEOUT_MS in
     src/main/browser-page-script.ts) ends inside ANTON_REQUEST_TIMEOUT_MS, so
     page_blocked reaches anton, which tells the agent a dialog may be open,
-    before anton stops waiting. A type step's keyed typing is sized to end
+    before anton stops waiting. The wait for the page to react after a click,
+    type, press or select (POST_STEP_WAIT_MS in src/main/browser-view.ts)
+    comes out of the same budget. A type step's keyed typing is sized to end
     inside the budget (KEYED_CHARS in src/main/browser-input.ts). */
 export const STEP_TIMEOUT_MS = 33_000;
 
