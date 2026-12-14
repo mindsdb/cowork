@@ -324,6 +324,15 @@ export const SESSION_STATES = [
 ] as const;
 export type SessionState = (typeof SESSION_STATES)[number];
 
+/* The latest Library page an agent's session wrote with library_write, as the
+   Agents snapshot's row carries it in cowork-server's
+   SnapshotSessionRow.latest_page (cowork/factory/schemas.py): null while it
+   wrote none. A resume card or a page in the Trash doesn't count. */
+export interface AgentLatestPage {
+  readonly page_id: string;
+  readonly title: string;
+}
+
 /* The coordinator works for its whole Cowork project, on no work item, and
    every other agent works on one. The sidecar's GoCheckAnswer and its
    worktree PrepareRequest refuse any other pairing. */

@@ -221,7 +221,7 @@ import {
   type QueuedSends, type SendRecordAnswer, type SendRecordList, type SendRecordRow, type SendRecordWrite,
   type SessionEndRequest,
   type AgentViewRequest,
-  COWORK_TOOLS, SIDELOAD_PATH, type SideloadAnswer,
+  COWORK_TOOLS, SIDELOAD_PATH, type AgentLatestPage, type SideloadAnswer,
 } from './factory-contract';
 import { agentViewSession, type ClaudeProcess } from '../main/factory/agent-list';
 import type { AntonCancelRequest } from '../main/factory/agent-stop';
@@ -2442,6 +2442,7 @@ const CLOSE_CHECK_FIELDS = [
 const CLOSE_CHECK_ASK_FIELDS = ['ask_id', 'kind', 'summary'] as const satisfies readonly (keyof CloseCheckAsk)[];
 const AGENTS_PREFERENCES_FIELDS = ['work_item_id', 'harness', 'show_cost'] as const satisfies readonly (keyof AgentsPreferences)[];
 const SESSION_END_REQUEST_FIELDS = ['ask_ids'] as const satisfies readonly (keyof SessionEndRequest)[];
+const LATEST_PAGE_FIELDS = ['page_id', 'title'] as const satisfies readonly (keyof AgentLatestPage)[];
 
 /* The Agents list reads these sidecar models and paths, which
    cowork-server holds in cowork/factory/schemas.py (SessionCost,
@@ -2459,6 +2460,7 @@ describe('the Agents list contract with the sidecar', () => {
     expectTypeOf<(typeof CLOSE_CHECK_ASK_FIELDS)[number]>().toEqualTypeOf<keyof CloseCheckAsk>();
     expectTypeOf<(typeof AGENTS_PREFERENCES_FIELDS)[number]>().toEqualTypeOf<keyof AgentsPreferences>();
     expectTypeOf<(typeof SESSION_END_REQUEST_FIELDS)[number]>().toEqualTypeOf<keyof SessionEndRequest>();
+    expectTypeOf<(typeof LATEST_PAGE_FIELDS)[number]>().toEqualTypeOf<keyof AgentLatestPage>();
   });
 
   const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
@@ -2522,6 +2524,28 @@ describe('the Agents list contract with the sidecar', () => {
       'print(json.dumps(None if info is None else [info.annotation.__name__, info.default]))',
     ].join('\n'), field], { encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toEqual(['bool', false]);
+  }, 30_000);
+
+  /* An Anton row names the latest page its session wrote off its row's
+     latest_page (writtenPage() in agentsLabels.ts). A field the sidecar
+     renamed or dropped would read as no page on every row, and a page model
+     with other fields would fail the whole snapshot's read. */
+  it.skipIf(!sidecar)("reads the latest page the paired sidecar puts on an agent row", () => {
+    const field = 'latest_page' satisfies keyof InboxAgent;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory.schemas import SnapshotSessionRow',
+      'schema = SnapshotSessionRow.model_json_schema()',
+      'field = schema["properties"].get(sys.argv[1]) or {}',
+      'refs = [option["$ref"].rsplit("/", 1)[1] for option in field.get("anyOf", []) if "$ref" in option]',
+      'page = schema.get("$defs", {}).get(refs[0], {}) if refs else {}',
+      'print(json.dumps([field.get("anyOf"), page.get("properties"), sorted(page.get("required", []))]))',
+    ].join('\n'), field], { encoding: 'utf8', timeout: 25_000 });
+    const [options, properties, required] = JSON.parse(output) as [unknown[], Record<string, unknown>, string[]];
+    expect(options).toContainEqual({ type: 'null' });
+    expect(Object.keys(properties).sort()).toEqual([...LATEST_PAGE_FIELDS].sort());
+    for (const name of LATEST_PAGE_FIELDS) expect(properties[name], name).toMatchObject({ type: 'string' });
+    expect(required).toEqual([...LATEST_PAGE_FIELDS].sort());
   }, 30_000);
 
   /* Start again on an agent desktop main holds no tab of, as after a

@@ -279,7 +279,7 @@ function Fixture() {
             renderRoute={(shown, context) => <FactoryViewContent route={shown} context={context} inbox={inbox} keysActive
               storeKey="fixture" serverOnline={!inbox.load.stale} requests={requests} loadProjects={async () => [project]}
               startProps={startProps(context.viewKey, shown.kind === 'start' ? startFocus : null)} models={undefined} modelMeta={undefined} projectName={id => (id === 'p-auth' ? 'auth' : project.name)}
-              onOpenMemories={() => {}} onOutcome={items.report} />}
+              onOpenMemories={() => {}} onOpenArtifact={() => {}} onOutcome={items.report} />}
             modeSwitch={modeSwitch} startBox={startBox} onStartWork={sideBar.onStartWork} keysActive />
         )}
       </main>

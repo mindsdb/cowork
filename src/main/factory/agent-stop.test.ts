@@ -784,8 +784,19 @@ describe('Stop types the wrap-up text once after the running turn ends', () => {
     expect(later.afterEnter).toBe(true);
   });
 
-  it.each(['codex_engine', 'anton'])('types nothing for a %s wrap-up, which the sidecar never hands desktop main', async engine => {
-    const h = harness([{ ...wrapUp, harness: engine, engine_turn_id: 'turn-1' }]);
+  it('types nothing for an engine wrap-up, which the sidecar queues itself', async () => {
+    const h = harness([{ ...wrapUp, harness: 'codex_engine', engine_turn_id: 'turn-1' }]);
+    await h.stops.ready();
+    expect(h.typePrompt).not.toHaveBeenCalled();
+    expect(h.cancel).not.toHaveBeenCalled();
+    expect(h.claudeRow).not.toHaveBeenCalled();
+    expect(h.outcomes()).toEqual(['unconfirmed']);
+  });
+
+  /* The sidecar sends an Anton agent's wrap-up into its chat and strips the
+     command, so one that came anyway meets no terminal that runs Anton. */
+  it('types nothing for an Anton wrap-up the sidecar should have kept, and cancels no run', async () => {
+    const h = harness([{ ...wrapUp, harness: 'anton', harness_session_id: 'conversation', engine_turn_id: 'run-1' }]);
     await h.stops.ready();
     expect(h.typePrompt).not.toHaveBeenCalled();
     expect(h.cancel).not.toHaveBeenCalled();

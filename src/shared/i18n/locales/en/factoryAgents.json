@@ -41,6 +41,8 @@
   },
   "row": {
     "open": "Open",
+    "openPage": "Open {title}",
+    "artifacts": "Artifacts:",
     "menu": "More for {agent}",
     "actions": "Agent actions",
     "tabLater": "This agent opens in its agent tab once Factory has tabs.",
@@ -62,6 +64,7 @@
     "codexMayRetry": "Model request failed, Codex may retry",
     "endedByUser": "Ended",
     "starting": "Starting…",
+    "wrotePage": "Wrote a page: {title}",
     "waitingOnTrust": "Answer the trust prompt in its terminal",
     "waitingOnApproval": "Approve your organization’s managed settings in its terminal",
     "waitingOutside": "Waits for {reason}",

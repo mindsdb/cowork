@@ -817,6 +817,9 @@ export default function ArtifactsView({
   agentLabel = 'the agent',
   // True until the app's first artifacts fetch settles; shows skeletons.
   loading = false,
+  // An artifact another view sent here to open, such as an Anton agent's link
+  // on Factory's Agents list: `{ path }`, a new object for each ask.
+  openRequest = null,
 }) {
   // For the grid's shared menu below. The list view's menu (rowMenuItems) reads
   // this for itself; the grid's is built here, so the gate has to be applied at
@@ -871,6 +874,13 @@ export default function ArtifactsView({
     setViewerPath(artifact?.path || null);
   };
   const openComments = (artifact) => openViewer(artifact, { comments: true });
+  // Each ask from another view opens its artifact once, as a click on its
+  // card does; a viewer closed since stays closed.
+  const [openTaken, setOpenTaken] = useState(null);
+  if (openRequest !== openTaken) {
+    setOpenTaken(openRequest);
+    if (openRequest) openViewer(openRequest);
+  }
   // Read again after the viewer closes: its comments may have been resolved
   // or added while it was open.
   const [commentsRefresh, setCommentsRefresh] = useState(0);

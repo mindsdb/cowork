@@ -11,23 +11,31 @@
  * its tab. Once the user deleted its records, "records deleted" stands in
  * place of its time and cost.
  *
+ * An Anton agent that works or idles names the latest Library page its
+ * session wrote in place of its state's line, "Wrote a page: Retry limits in
+ * our other jobs · Open", as D-Badges draws it, and Open shows the page in
+ * the Library. Under it, its own line links each Live Artifact its chat made,
+ * "Artifacts: Sync dashboard", and a link opens that artifact in Cowork's
+ * Artifacts view.
+ *
  * The name opens the agent's page, and so does a press on the row outside its
  * buttons. The menu offers Open, Stop, Stop now, End agent and Delete
  * records…, which stays off while the agent runs. Stop's item says on hover
  * that the agent writes a note on where it is, then stops, and keyboard and
- * screen-reader users get the same words as its description. An Anton
- * agent's menu offers Stop now but not Stop, and a row that already took Stop
- * offers no second one.
+ * screen-reader users get the same words as its description. A row that
+ * already took Stop offers no second one.
  *
  * The coordinator's row is one line in the coordinator's group: "Coordinator",
  * its project, its harness and model, its effort meter, "open 2 h 40 min" in
  * words, its state and Open, which shows its page. Its dot shows its state,
  * and it draws no box, as R9-Agents-Linear-v5 draws it.
  */
-import { useId, type MouseEvent, type ReactNode, type Ref } from 'react';
+import { Fragment, useId, type MouseEvent, type ReactNode, type Ref } from 'react';
 import { Terminal } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { cn } from '../../lib/cn';
+import type { ArtifactViewerArtifact } from '../../components/artifact';
+import { displayTitle } from '../../components/artifacts/ArtifactIcon';
 import type { StatusTone } from '../../components/collection/StatusDot';
 import { OverflowMenu } from '../../components/OverflowMenu';
 import Badge from '../../components/ui/Badge';
@@ -38,8 +46,10 @@ import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { MindsHubAccessNotice, type MindsHubAccess } from '../agent/MindsHubAccess';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
 import { useRelaunch } from '../agent/useRelaunch';
+import type { AgentLatestPage } from '../../../../shared/factory-contract';
 import type { AgentGroup, InboxAgent, LineCode, SessionCost } from '../inbox/inboxModel';
 import { hoursAndMinutes } from '../inbox/inboxLabels';
+import type { OpenLibraryTab } from '../library/LibraryPage';
 import {
   AccessChip, AttentionChip, DenseRow, EffortChip, PartTime, PropertyChip, UltracodeChip, type DotState, type RowChips,
 } from '../parts';
@@ -48,7 +58,7 @@ import { SendQueueList } from '../queue/SendQueueList';
 import { StopNowResult, useStopRequests, type StopNowOptions } from '../useStopNow';
 import {
   agentTitle, costCell, harnessModel, lineTone, offersStop, offersStopNow, recordsLine, rowTime, stateLine, timeInState, toolsLine,
-  watchLine, type CostCell, type LineTone,
+  watchLine, writtenPage, type CostCell, type LineTone,
 } from './agentsLabels';
 import { canDeleteRecords } from './agentsModel';
 import './agents-list.css';
@@ -122,6 +132,46 @@ function costNotesShow(cell: CostCell): boolean {
   return cell.kind === 'cost' && (cell.conversations !== null || cell.servedBy.length > 0 || cell.unpriced > 0);
 }
 
+interface PageLineProps {
+  page: AgentLatestPage;
+  projectId: string;
+  onOpenPage: OpenLibraryTab;
+}
+
+/* An Anton row's line for the latest Library page its session wrote, in the
+   cyan D-Badges draws it in: "Wrote a page: Retry limits in our other jobs ·
+   Open". Open shows the page in the Library, or in the other pane with Cmd
+   or Ctrl held, as a finding's link on the work item page does. */
+function PageLine({ page, projectId, onOpenPage }: PageLineProps) {
+  const { t } = useTranslation('factoryAgents');
+  return <span className={cn('factory-agents__line', TONE_INK.progress)}>
+    {t('line.wrotePage', { title: page.title })}{' · '}
+    <button type="button" className="factory-agents__link" aria-label={t('row.openPage', { title: page.title })}
+      onClick={event => onOpenPage({ id: page.page_id, title: page.title, projectId }, event.metaKey || event.ctrlKey)}>
+      {t('row.open')}
+    </button>
+  </span>;
+}
+
+interface ArtifactLinksProps {
+  artifacts: readonly ArtifactViewerArtifact[];
+  onOpenArtifact: (artifact: ArtifactViewerArtifact) => void;
+}
+
+/* An Anton row's links to the Live Artifacts its chat made, on a line of
+   their own so the state's line keeps its shape: "Artifacts: Sync dashboard ·
+   Retry report". A link opens its artifact in Cowork's Artifacts view. */
+function ArtifactLinks({ artifacts, onOpenArtifact }: ArtifactLinksProps) {
+  const { t } = useTranslation('factoryAgents');
+  return <span className="factory-agents__line text-ink-2">
+    {t('row.artifacts')}{' '}
+    {artifacts.map((artifact, index) => <Fragment key={artifact.path ?? index}>
+      {index > 0 && ' · '}
+      <button type="button" className="factory-agents__link" onClick={() => onOpenArtifact(artifact)}>{displayTitle(artifact)}</button>
+    </Fragment>)}
+  </span>;
+}
+
 export interface AgentRowProps {
   mindsHubAccess?: MindsHubAccess;
   rowRef?: Ref<HTMLDivElement>;
@@ -135,13 +185,21 @@ export interface AgentRowProps {
   /* Cowork's composer catalog, which names an Anton agent's model
      (pickParts), or undefined when the host has none. */
   models: readonly ModelPickerSource[] | undefined;
+  /* The Live Artifacts the agent's own chat made (agentArtifacts), which an
+     Anton row links to. */
+  artifacts: readonly ArtifactViewerArtifact[];
   onOpenAgent?: (id: string, terminalOnly?: boolean) => void;
+  /* Shows a Library page, for an Anton row's "Wrote a page" line. */
+  onOpenPage: OpenLibraryTab;
+  /* Opens an artifact in Cowork's Artifacts view. */
+  onOpenArtifact: (artifact: ArtifactViewerArtifact) => void;
   onEnd: (agent: InboxAgent) => void;
   onDeleteRecords: (agent: InboxAgent) => void;
 }
 
 export function AgentRow({
-  rowRef, agent, mindsHubAccess, workItemTitle, cost, showCost, asks, now, models, onEnd, onDeleteRecords, onOpenAgent,
+  rowRef, agent, mindsHubAccess, workItemTitle, cost, showCost, asks, now, models, artifacts, onEnd, onDeleteRecords, onOpenAgent,
+  onOpenPage, onOpenArtifact,
 }: AgentRowProps) {
   const { t, i18n } = useTranslation('factoryAgents');
   const { t: inbox } = useTranslation('factoryInbox');
@@ -149,6 +207,7 @@ export function AgentRow({
   const { state: queues } = useSendQueue();
   const title = agentTitle(t, agent);
   const line = stateLine(t, inbox, agent, now, i18n.language);
+  const page = writtenPage(agent);
   const records = recordsLine(t, agent);
   const cell: CostCell = showCost ? costCell(t, inbox, agent, cost) : { kind: 'none' };
   const watch = watchLine(t, agent);
@@ -199,17 +258,19 @@ export function AgentRow({
 
   const queued = queueOf(queues, agent.session_id) !== null;
   const stopAnswered = stopState === 'accepted' || stopState === 'failed';
-  const second = Boolean(watch || mindsHubAccess || tools || line || resumeFailed || records || costNotesShow(cell) || stopAnswered
-    || queued);
+  const second = Boolean(watch || mindsHubAccess || tools || line || page || artifacts.length > 0 || resumeFailed || records
+    || costNotesShow(cell) || stopAnswered || queued);
   const detail = second ? <>
     {watch && <span className="factory-agents__line text-ink-2">{watch}</span>}
     {mindsHubAccess && <MindsHubAccessNotice sessionId={agent.session_id} access={mindsHubAccess} />}
     {tools && <span className="factory-agents__line text-ink-2">{tools}</span>}
-    {line && <span className="inline-flex min-w-0 max-w-full items-center gap-2">
-      <span className={cn('factory-agents__line', TONE_INK[lineTone(agent.line_code)])}>{line}</span>
-      {lineAction && <Button size="xs" disabled={stopState === 'sending'}
-        onClick={() => { void stopNow(lineAction.options); }}>{lineAction.label}</Button>}
-    </span>}
+    {page ? <PageLine page={page} projectId={agent.project_id} onOpenPage={onOpenPage} />
+      : line && <span className="inline-flex min-w-0 max-w-full items-center gap-2">
+        <span className={cn('factory-agents__line', TONE_INK[lineTone(agent.line_code)])}>{line}</span>
+        {lineAction && <Button size="xs" disabled={stopState === 'sending'}
+          onClick={() => { void stopNow(lineAction.options); }}>{lineAction.label}</Button>}
+      </span>}
+    {artifacts.length > 0 && <ArtifactLinks artifacts={artifacts} onOpenArtifact={onOpenArtifact} />}
     {resumeFailed && <span className="factory-agents__line text-danger" role="alert">{factoryT('agent.resumeFailed')}</span>}
     {records && <span className="factory-agents__line text-ink-2">{records}</span>}
     <CostNotes cell={cell} />

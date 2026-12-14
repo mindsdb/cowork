@@ -449,12 +449,13 @@ export function createAgentStops(deps: StopDependencies) {
   /* Types WRAP_UP_TEXT into the agent's terminal after its turn ended, in the
      terminal's turn with tray sends (TypingTurns), and never again once some
      of it may sit in the box or went in. The sidecar queues an engine agent's
-     text itself (engine_wrap_up.py) and sends no Anton wrap-up, since its
-     Stop route refuses one and Stop all stops an Anton agent now; a command
-     for either types nothing. The sidecar follows the wrap-up turn through
+     text itself (engine_wrap_up.py), and a command for one types nothing. It
+     sends an Anton agent's wrap-up into its chat itself too and hands desktop
+     main no command for it; one that came anyway would find no terminal that
+     runs Anton and type nothing. The sidecar follows the wrap-up turn through
      hooks, so no watch follows the receipt. */
   async function wrapUp(connection: BoundConnection, cmd: StopCommand) {
-    if (cmd.harness === 'codex_engine' || cmd.harness === 'anton') { await report(connection, cmd, 'unconfirmed'); return; }
+    if (cmd.harness === 'codex_engine') { await report(connection, cmd, 'unconfirmed'); return; }
     const id = cmd.attempt_id;
     if (wrapUpsTyped.has(id) || wrapUpsInFlight.has(id)) return;
     wrapUpsInFlight.add(id);
