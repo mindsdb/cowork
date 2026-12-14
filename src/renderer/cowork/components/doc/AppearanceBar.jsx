@@ -152,7 +152,9 @@ function AppearanceBar({ theme, disabled = false, onApply, onPreview, autoColour
               fontFamily: FONT_STACKS[tile.theme.font],
               ...(tile.theme.text ? { background: tile.theme.background, color: tile.theme.text } : {}),
             }}
-            onClick={() => onApply(tile.theme === DEFAULT_THEME ? null : themeParams(tile.theme))}>
+            onClick={() => {
+              if (tile.key !== selectedKey) onApply(tile.theme === DEFAULT_THEME ? null : themeParams(tile.theme));
+            }}>
             <span className="doc-appearance__sample" aria-hidden="true">{t('appearance.sample')}</span>
             <span className="doc-appearance__tile-name" aria-hidden="true">{tileName(tile)}</span>
           </button>

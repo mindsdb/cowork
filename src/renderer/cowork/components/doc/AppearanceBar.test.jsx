@@ -58,6 +58,13 @@ describe('the tiles', () => {
     expect(onApply).toHaveBeenLastCalledWith(null);
   });
 
+  it('send nothing for the tile already selected', async () => {
+    const user = userEvent.setup();
+    const { onApply } = setup({ theme: DARK });
+    await user.click(await tiles().findByRole('button', { name: 'Dark' }));
+    expect(onApply).not.toHaveBeenCalled();
+  });
+
   it('show only the built-in themes, and Save stays off, when the list fails to load', async () => {
     api.fetchDocThemes.mockRejectedValue(new Error('down'));
     const user = userEvent.setup();
