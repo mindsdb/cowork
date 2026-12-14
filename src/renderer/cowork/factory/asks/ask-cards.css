@@ -249,8 +249,10 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
    card, such as the agent tab's cards, even when a narrow card wraps them
    under the whole text: the card clips its corners without scrolling, the
    tray drops the Code tray's own scroller, and the buttons stick to that
-   edge on the header's fill, since wrapped buttons pass over the body. The
-   board draws no deadline; the tool call's deadline lines take D-Expiry's
+   edge on the header's fill, since wrapped buttons pass over the body.
+   Wrapped buttons take a line of their own, which grows to the card's
+   width, so that fill covers the body passing under them; beside the text
+   they take almost none of the free space. The board draws no deadline; the tool call's deadline lines take D-Expiry's
    muted sub line, the quiet lines' style. The buttons are the board's 30px
    with 12px sides, 8px apart, and Allow once's ⌘↵ sits 6px after its
    label. */
@@ -263,8 +265,10 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
   position: sticky;
   bottom: 0;
   z-index: 1;
+  flex-grow: 1;
   background: color-mix(in srgb, var(--warning) 6%, var(--surface-0));
 }
+.factory-ask--draft-pr > .code-decision-tray > .factory-ask__body { flex-grow: 1000; }
 .factory-ask--draft-pr .factory-ask__body,
 .factory-ask--draft-pr .factory-ask__rest { gap: 2px; }
 .factory-ask--draft-pr .factory-ask__line { cursor: auto; }
@@ -276,8 +280,9 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
 .factory-ask__quiet,
 .factory-ask--draft-pr .factory-ask__deadline { color: var(--ink-3); font-size: 12px; overflow-wrap: anywhere; }
 .factory-ask__pr-body { max-height: 18rem; overflow-y: auto; overscroll-behavior: contain; white-space: pre-wrap; }
-/* The D-DraftPR board's 10px paragraph gap. */
-.factory-ask__pr-body > p + p { margin-top: 10px; }
+/* The D-DraftPR board's 10px paragraph gap, specific enough to win over
+   the zero margin every Factory card's tray sets on its paragraphs. */
+.factory-ask--draft-pr .factory-ask__pr-body > p + p { margin-top: 10px; }
 /* In the light theme --ink-3 falls below WCAG AA on the card's amber tint,
    as it does for .factory-ask__waits, so these lines take --ink-2 there,
    and the title takes --ink, so it still stands one step above the body. */

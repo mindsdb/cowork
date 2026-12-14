@@ -129,7 +129,9 @@ describe('a draft PR card above the rows', () => {
     expect(body.get('overflow-y')).toBe('auto');
     expect(body.get('overscroll-behavior')).toBe('contain');
     expect(body.get('white-space')).toBe('pre-wrap');
-    expect(declarations(asks, '.factory-ask__pr-body > p + p').get('margin-top')).toBe('10px');
+    /* Every Factory card's tray zeroes its paragraphs' margins, so the gap's rule must be more specific. */
+    expect(declarations(asks, '.factory-ask .code-decision-tray p').get('margin')).toBe('0');
+    expect(declarations(asks, '.factory-ask--draft-pr .factory-ask__pr-body > p + p').get('margin-top')).toBe('10px');
   });
 
   /* A narrow card wraps Deny and Allow once under the whole text, which can
@@ -145,6 +147,9 @@ describe('a draft PR card above the rows', () => {
     expect(actions.get('position')).toBe('sticky');
     expect(actions.get('bottom')).toBe('0');
     expect(actions.get('background')).toBe('color-mix(in srgb, var(--warning) 6%, var(--surface-0))');
+    /* Wrapped onto a line of their own, the buttons' fill spans the card; beside the text, the text takes the free space. */
+    expect(actions.get('flex-grow')).toBe('1');
+    expect(declarations(asks, '.factory-ask--draft-pr > .code-decision-tray > .factory-ask__body').get('flex-grow')).toBe('1000');
     /* It has the specificity of every Factory card's static rule, so it wins only by coming after it. */
     const everyCard = '.factory-ask .code-decision-tray__actions:last-child';
     expect(declarations(asks, everyCard).get('position')).toBe('static');
