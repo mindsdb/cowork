@@ -14,7 +14,7 @@ import { pathToFileURL } from 'node:url';
 import { installHideOnClose, shouldQuitWhenAllWindowsClosed } from './window-close';
 import { IPC } from '../shared/ipc-channels';
 import { checkInstallStatus, runInstaller } from './installer';
-import { canEditFactoryStore, factoryEditScope, ensureSidecarOnCurrentAccountRoot, placeSidecarOnCurrentAccountRoot, startServer, stopServer, forceReapServer, isServerRunning, isServerStarting, getServerPort, getServerDiagnostics, getServerLogPath, resolveServerPort, fetchServerVersions, setServerStartedHook, activeStoreRoot, activeAccountDataRoot, runningServerPort, serverClearsPendingCredentials, SERVER_STOP_CEILING_MS, untilServerStartSettles, serverState, setServerStateListener, endServerSupervision, serverRestartPending, startServerForWindow, stopServerForPerson, setServerStoreMoveHook } from './server-process';
+import { canEditFactoryStore, factoryEditScope, ensureSidecarOnCurrentAccountRoot, placeSidecarOnCurrentAccountRoot, startServer, stopServer, forceReapServer, isServerRunning, isServerStarting, getServerPort, getServerDiagnostics, getServerLogPath, resolveServerPort, fetchServerVersions, setServerStartedHook, activeStoreRoot, activeAccountDataRoot, runningServerPort, serverClearsPendingCredentials, SERVER_STOP_CEILING_MS, untilServerStartSettles, serverState, setServerStateListener, endServerSupervision, holdServerSupervision, serverRestartPending, startServerForWindow, stopServerForPerson, setServerStoreMoveHook } from './server-process';
 import { markStoresForSignOut, storesToClearAtSignOut } from './pending-credential-clear';
 import { setUpdateNotifier, recreateVenvIfUnsupportedPython, repairServerInstall } from './server-updater';
 import { recordUpdatePhase, registerUpdateJournalHandlers } from './update-journal';
@@ -109,7 +109,7 @@ import { loadDesktopBrandImages, loadOrgIconDataUris } from './org-branding';
 import { resolveChannelIconPath } from './app-icon';
 import { applyChannelUvIsolation, primeLoginShellPath } from './uv-paths';
 import { shellAutoUpdateEnabledFor } from './shell-auto-update-rollout';
-import { getShellAutoUpdateSnapshot } from './shell-auto-update-runtime';
+import { getShellAutoUpdateSnapshot, onShellAutoUpdateSnapshot } from './shell-auto-update-runtime';
 import { getServerAuthToken, getWindowProof, authHeader, envForRenderer } from './server-auth';
 import { getAppDisplayVersion } from './server-source';
 import { unifiedVersion, SKEW_WARN_DAYS } from '../shared/version';
@@ -455,6 +455,8 @@ let activeLibraryDocument: ReturnType<typeof libraryDocumentScope> | null = null
 // Set once the app has started to quit, so closing the window on macOS stops
 // meaning "hide it" (see window-close.ts).
 let appQuitting = false;
+// Set while the app quits to install an update, until the install gives up.
+let quittingForUpdate = false;
 let reopenMainWindow: (() => boolean) | null = null;
 let activeInstall: { cancelled: boolean } | null = null;
 
@@ -833,9 +835,10 @@ function createWindow() {
   const sendWindowVisibility = (visible: boolean) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.APP_WINDOW_VISIBILITY, visible);
   };
-  // Windows ends the session: a sidecar that dies now must stay down. Electron
-  // sends powerMonitor's 'shutdown' only on macOS and Linux.
-  mainWindow.on('session-end', endServerSupervision);
+  // Windows ends the session: a sidecar that dies now stays down until the
+  // hold ends, which the process doesn't outlive. Electron sends
+  // powerMonitor's 'shutdown' only on macOS and Linux.
+  mainWindow.on('session-end', holdServerSupervision);
   mainWindow.on('hide', () => sendWindowVisibility(false));
   mainWindow.on('minimize', () => sendWindowVisibility(false));
   mainWindow.on('show', () => sendWindowVisibility(true));
@@ -2047,8 +2050,10 @@ app.whenReady().then(async () => {
      NSWorkspaceWillPowerOffNotification, and reads their answer in
      terminate:, which starts the system's quit and its before-quit. */
   powerMonitor.on('shutdown', () => { quitConfirm.systemShuttingDown(); });
-  // The machine is going down: a sidecar that dies now must stay down.
-  powerMonitor.on('shutdown', endServerSupervision);
+  /* The machine is going down: a sidecar that dies now stays down until the
+     hold ends. Another app can still cancel the logout or shutdown, and then
+     Cowork keeps running, so the restarts come back. */
+  powerMonitor.on('shutdown', holdServerSupervision);
 
   diagnostic("main.app", "INFO", "boot_uv_isolation", '[boot] uv isolation');
   // Isolate this channel's uv tool install (cowork-server binary + venv) so
@@ -2089,7 +2094,16 @@ app.whenReady().then(async () => {
     // Squirrel.Mac closes every window before it quits to install an update,
     // and emits this first. Without it the hidden-on-close window would refuse
     // to close and the install would stall.
-    autoUpdater.on('before-quit-for-update', () => { appQuitting = true; endServerSupervision(); });
+    autoUpdater.on('before-quit-for-update', () => { appQuitting = true; quittingForUpdate = true; holdServerSupervision(); });
+    /* Squirrel.Mac can fail after this quit began, and the app keeps running
+       with the install back at ready-to-install. The update's quit then no
+       longer holds: closing the window hides it again, and the next quit asks
+       about running agents. A quit drain is the app's own quit and keeps it. */
+    onShellAutoUpdateSnapshot((snapshot) => {
+      if (!quittingForUpdate || snapshot.phase === 'installing') return;
+      quittingForUpdate = false;
+      if (quitDrain === null) appQuitting = false;
+    });
   }
 
   /* Wording matches each platform's file manager so the label isn't a

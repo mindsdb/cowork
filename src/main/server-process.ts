@@ -447,13 +447,21 @@ export const SERVER_RESTART_DELAYS_MS: readonly number[] = [1_000, 2_000, 4_000,
 /* A sidecar that stayed healthy this long before it exited gets the whole
    budget again, so one that crashes now and then always comes back. */
 export const SERVER_RESTART_BUDGET_RESET_MS = 120_000;
+/* How long a shutdown, the end of a Windows session or the quit before an
+   update installs holds restarts back. Each can fail to follow: another app
+   cancels the logout, or the installer fails after the quit began. When the
+   quit does go ahead, the app's own quit reaches `endServerSupervision` well
+   inside this, or the OS ends the process. */
+export const SERVER_SUPERVISION_HOLD_MS = 60_000;
 
 /* The restart supervisor. Only the exit of a sidecar that had proved the secret
    arms it; a start whose child dies reports its own failure. Every stop, reap
    and successful start bumps `epoch`, so a restart scheduled before it does
    nothing, even one already queued behind the lifecycle lock. `stoppedByPerson`
    holds a person's Stop against a window's start until a person starts the
-   sidecar, or another start brings it up. */
+   sidecar, or another start brings it up. `ended` is the app's quit, and
+   `heldUntil` the end of a hold that a shutdown, a session end or an update's
+   quit starts. */
 interface ServerSupervision {
   attempts: number;
   epoch: number;
@@ -461,6 +469,7 @@ interface ServerSupervision {
   restarting: boolean;
   gaveUp: boolean;
   ended: boolean;
+  heldUntil: number | null;
   stoppedByPerson: boolean;
   healthySince: number | null;
   settled: { readonly promise: Promise<ServerRestartOutcome>; readonly resolve: (outcome: ServerRestartOutcome) => void } | null;
@@ -477,10 +486,15 @@ const supervision: ServerSupervision = {
   restarting: false,
   gaveUp: false,
   ended: false,
+  heldUntil: null,
   stoppedByPerson: false,
   healthySince: null,
   settled: null,
 };
+
+function holdLeftMs(): number {
+  return supervision.heldUntil === null ? 0 : Math.max(0, supervision.heldUntil - Date.now());
+}
 
 interface RestartCause {
   readonly exitCode?: number | null;
@@ -535,19 +549,23 @@ function scheduleServerRestart(cause: RestartCause): void {
     notifyServerState();
     return;
   }
-  const delayMs = SERVER_RESTART_DELAYS_MS[attempt - 1];
-  const epoch = supervision.epoch;
+  // During a hold, the restart waits for its end too.
+  const delayMs = Math.max(SERVER_RESTART_DELAYS_MS[attempt - 1], holdLeftMs());
   supervision.attempts = attempt;
   supervision.gaveUp = false;
   beginRestart();
   diagnostic("main.server-process", "WARNING", "backend_restart_scheduled", { count: attempt, duration_ms: delayMs, ...fields });
+  armServerRestart(supervision.epoch, cause.deadPid, delayMs);
+  notifyServerState();
+}
+
+function armServerRestart(epoch: number, deadPid: number | undefined, delayMs: number): void {
   const timer = outsideServerLifecycle(() => setTimeout(() => {
     if (supervision.timer === timer) supervision.timer = null;
-    void runServerRestart(epoch, cause.deadPid);
+    void runServerRestart(epoch, deadPid);
   }, delayMs));
   timer.unref?.();
   supervision.timer = timer;
-  notifyServerState();
 }
 
 /* On Windows the sidecar is not detached, so nothing ends a dead launcher's
@@ -566,6 +584,13 @@ async function untilPortReleased(port: number, epoch: number): Promise<void> {
 
 async function runServerRestart(epoch: number, deadPid: number | undefined): Promise<void> {
   if (epoch !== supervision.epoch) return;
+  // A hold that began while this restart waited holds it until the hold ends.
+  const heldMs = holdLeftMs();
+  if (heldMs > 0) {
+    diagnostic("main.server-process", "WARNING", "backend_restart_held", { duration_ms: heldMs });
+    armServerRestart(epoch, deadPid, heldMs);
+    return;
+  }
   /* The exit handler dropped the server record, so a process the dead sidecar
      left that still holds the port would read as another process's and refuse
      the start: its group on macOS and Linux, its python on Windows. */
@@ -613,12 +638,20 @@ export function resetServerRestartBudget(): void {
   notifyServerState();
 }
 
-/** The app is quitting or the machine is going down: no restart from now on.
- *  A later start that comes up arms the supervisor again, for a quit that did
- *  not happen, such as a cancelled logout or an update that failed to install. */
+/** The app is quitting: no restart from now on. Its drain always ends in the
+ *  quit. A later start that comes up arms the supervisor again. */
 export function endServerSupervision(): void {
   supervision.ended = true;
   cancelServerRestart('ended');
+}
+
+/** The machine is going down, the Windows session ends, or the app quits to
+ *  install an update. Any of these can fail to follow, so restarts wait out
+ *  `SERVER_SUPERVISION_HOLD_MS` rather than end: a sidecar that exits unasked
+ *  now restarts once the hold ends, unless the app's quit ends supervision
+ *  first. A restart already waiting waits for the hold's end as well. */
+export function holdServerSupervision(): void {
+  supervision.heldUntil = Date.now() + SERVER_SUPERVISION_HOLD_MS;
 }
 
 /** A person's Stop, from Settings or the sidebar. Until a person starts the
@@ -664,7 +697,7 @@ export function __resetServerSupervisionForTests(): void {
   supervision.settled?.resolve('cancelled');
   Object.assign(supervision, {
     attempts: 0, epoch: supervision.epoch + 1, timer: null, restarting: false,
-    gaveUp: false, ended: false, stoppedByPerson: false, healthySince: null, settled: null,
+    gaveUp: false, ended: false, heldUntil: null, stoppedByPerson: false, healthySince: null, settled: null,
   });
   lastCrash = null;
   _stopping = false;
@@ -1970,6 +2003,7 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
     _handingOver = true;
     supervision.healthySince = Date.now();
     supervision.ended = false;
+    supervision.heldUntil = null;
     // The sidecar is up, so a restart still pending has nothing to do.
     cancelServerRestart('came-up');
     _runningAccountRoot = account;
