@@ -1,0 +1,247 @@
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ResumePreview, ResumeTarget } from '../../../../shared/factory-resume';
+import { factoryLaunch } from '../../../platform/host';
+import { AgentResumeProvider, useAgentResume } from './AgentResume';
+import { onFactoryAgentPageSelection } from '../agent/agentPage';
+import { editedMarkdown, noteFields } from './resumeNoteFields';
+
+const stoppedAt = '2026-12-13T16:32:00Z';
+const writer: ResumeTarget = { session_id: 'worker', work_item_id: 'item', project_id: 'project', flow_agent: 'build',
+  harness: 'claude_code', state: 'stopped', launch_seq: 5, turn_seq: 4, name: 'build-12',
+  hook_ready: true, harness_session_id: 'same', stopped_at: stoppedAt, pid: 2222, launch_mode: 'own_login',
+  conversation_empty: false, input: 'Continue from your resume card.', note: { page_id: 'page', version: 4,
+    markdown: '## Where it is\nTwo tasks are done.\n\n## Next\nFix the retry.\n\n## Open\nAsk about the cap.\n', written_at: '2026-12-13T16:40:00Z',
+    writer_kind: 'external', writer_name: null, changed_since_stop: true } };
+const coordinator: ResumeTarget = { ...writer, name: 'coord-main', session_id: 'coord', flow_agent: 'coordinator',
+  work_item_id: null, note: { ...writer.note!, markdown: 'Waiting for Build.', writer_kind: 'session', writer_name: 'coord-main' } };
+const single = { revision: 'one', agent: writer, coordinator: null };
+const pair = { ...single, coordinator };
+
+function Trigger({ origin = 'agents', done = () => {}, expectedCoordinator }: {
+  origin?: 'agents'|'restore'|'send'; done?: (ok: boolean) => void; expectedCoordinator?: string | null;
+}) {
+  const { requestResume, popover } = useAgentResume();
+  return <><button type="button" onClick={e => { void requestResume('worker', { origin, expectedCoordinator, anchor: e.currentTarget }).then(done); }}>
+    Open resume
+  </button>{popover}</>;
+}
+function offer(preview: ResumePreview) {
+  const read = vi.spyOn(factoryLaunch, 'previewStoppedAgent').mockResolvedValue(preview);
+  const send = vi.spyOn(factoryLaunch, 'continueStoppedAgent').mockResolvedValue({ ok: true });
+  return { read, send };
+}
+const open = () => userEvent.click(screen.getByRole('button', { name: 'Open resume' }));
+afterEach(() => vi.restoreAllMocks());
+
+describe('reviewing and confirming a stopped agent', () => {
+  it.each([null, 'older-coordinator'])('requires a new click when Send preview adds or replaces the coordinator (%s)', async expected => {
+    const { send } = offer(pair);
+    render(<Trigger origin="send" expectedCoordinator={expected} />);
+    await open();
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(send).not.toHaveBeenCalled();
+    await userEvent.click(dialog.getByRole('button', { name: 'Resume with the coordinator' }));
+    expect(send).toHaveBeenCalledExactlyOnceWith('worker', 'one', []);
+  });
+
+  it('uses the Send click when the reviewed coordinator matches the menu', async () => {
+    const { send } = offer(pair);
+    render(<Trigger origin="send" expectedCoordinator={coordinator.session_id} />);
+    await open();
+    expect(send).toHaveBeenCalledExactlyOnceWith('worker', 'one', []);
+  });
+
+  it.each(['ended coordinator', 'replacement'] as const)('requires an explicit start line for a %s with no note', async kind => {
+    const who = kind === 'replacement' ? writer : coordinator;
+    const { send } = offer(kind === 'replacement'
+      ? { ...single, agent: { ...writer, replacement: true, note: null } }
+      : { ...single, coordinator: { ...coordinator, state: 'done', note: null } });
+    render(<Trigger />);
+    await open();
+    const dialog = within(await screen.findByRole('dialog'));
+    const confirm = dialog.getByRole('button', { name: kind === 'replacement' ? 'Start' : 'Resume with the coordinator' });
+    const input = dialog.getByRole('textbox', { name: 'Start line' });
+    await userEvent.type(input, '   ');
+    expect(confirm).toBeDisabled();
+    await userEvent.clear(input);
+    await userEvent.type(input, 'Review the remaining work.');
+    await userEvent.click(confirm);
+    expect(send).toHaveBeenCalledExactlyOnceWith('worker', 'one', [{ session_id: who.session_id, markdown: 'Review the remaining work.' }]);
+  });
+
+  it('opens the native agent page when a dispatch is uncertain and keeps the Library notes', async () => {
+    const { send } = offer(single);
+    send.mockResolvedValueOnce({ ok: false, reason: 'open_agent', session_id: 'worker' });
+    const opened = vi.fn();
+    const done = vi.fn();
+    const off = onFactoryAgentPageSelection(opened);
+    try {
+      render(<Trigger origin="send" expectedCoordinator={null} done={done} />);
+      await open();
+      expect(opened).toHaveBeenCalledExactlyOnceWith('worker');
+      expect(done).toHaveBeenCalledExactlyOnceWith(false);
+      expect(send).toHaveBeenCalledOnce();
+    } finally { off(); }
+  });
+
+  it('shows the newest version, its own time and writer before sending a single confirmed input', async () => {
+    const { send } = offer(single);
+    const done = vi.fn();
+    render(<AgentResumeProvider><Trigger done={done} /></AgentResumeProvider>);
+    await open();
+    const dialog = within(await screen.findByRole('dialog', { name: 'Resume Build' }));
+    expect(dialog.getByText(/Edited outside Cowork/)).toHaveTextContent('Version 4');
+    expect(dialog.getByText(/Edited outside Cowork/).querySelector('time')).toHaveAttribute('dateTime', writer.note!.written_at);
+    expect(dialog.getByText('Changed since the stop')).toBeVisible();
+    expect(dialog.getByText('Two tasks are done.')).toBeVisible();
+    expect(send).not.toHaveBeenCalled();
+    await userEvent.click(dialog.getByRole('button', { name: 'Resume' }));
+    expect(send).toHaveBeenCalledExactlyOnceWith('worker', 'one', []);
+    expect(done).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  it('shows the coordinator first, stages only a changed section and discards a canceled edit', async () => {
+    const { send } = offer(pair);
+    render(<Trigger />);
+    await open();
+    const dialog = within(await screen.findByRole('dialog', { name: 'Resume Build' }));
+    const headings = dialog.getAllByRole('heading', { level: 3 }).map(h => h.textContent);
+    expect(headings[0]).toMatch(/coordinator stopped at/i);
+    expect(dialog.getByTitle('coord-main')).toHaveTextContent('Written by Coordinator');
+    expect(headings[1]).toMatch(/Build stopped at/);
+    expect(dialog.queryByRole('button', { name: 'Resume' })).toBeNull();
+    const edit = () => userEvent.click(dialog.getByRole('button', { name: 'Edit Build note' }));
+    await edit();
+    const input = dialog.getByRole('textbox', { name: 'Next' });
+    await userEvent.clear(input);
+    await userEvent.type(input, 'Discarded');
+    await userEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+    expect(dialog.getByText('Fix the retry.')).toBeVisible();
+    await edit();
+    const next = dialog.getByRole('textbox', { name: 'Next' });
+    await userEvent.clear(next);
+    await userEvent.type(next, 'Run the retry tests.');
+    expect(dialog.getByRole('button', { name: 'Resume with the coordinator' })).toBeDisabled();
+    await userEvent.click(dialog.getByRole('button', { name: 'Save note' }));
+    expect(send).not.toHaveBeenCalled();
+    await userEvent.click(dialog.getByRole('button', { name: 'Resume with the coordinator' }));
+    expect(send).toHaveBeenCalledExactlyOnceWith('worker', 'one', [{ session_id: 'worker',
+      markdown: writer.note!.markdown.replace('Fix the retry.', 'Run the retry tests.') }]);
+  });
+
+  it('requires another explicit confirmation after a stale revision, without carrying the older edit', async () => {
+    const { read, send } = offer(single);
+    read.mockResolvedValueOnce(single).mockResolvedValueOnce({ ...single, revision: 'two',
+      agent: { ...writer, note: { ...writer.note!, markdown: 'A newer outside edit.' } } });
+    send.mockResolvedValueOnce({ ok: false, reason: 'stale' }).mockResolvedValueOnce({ ok: true });
+    render(<Trigger />);
+    await open();
+    const dialog = within(await screen.findByRole('dialog'));
+    await userEvent.click(dialog.getByRole('button', { name: 'Edit Build note' }));
+    const next = dialog.getByRole('textbox', { name: 'Next' });
+    await userEvent.clear(next);
+    await userEvent.type(next, 'A proposed edit.');
+    await userEvent.click(dialog.getByRole('button', { name: 'Save note' }));
+    await userEvent.click(dialog.getByRole('button', { name: 'Resume' }));
+    expect(send).toHaveBeenNthCalledWith(1, 'worker', 'one', [
+      { session_id: 'worker', markdown: writer.note!.markdown.replace('Fix the retry.', 'A proposed edit.') },
+    ]);
+    expect(await screen.findByText('A newer outside edit.')).toBeVisible();
+    expect(screen.queryByText('A proposed edit.')).toBeNull();
+    expect(send).toHaveBeenCalledTimes(1);
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Resume' }));
+    expect(send).toHaveBeenNthCalledWith(2, 'worker', 'two', []);
+  });
+
+  it.each(['agents', 'restore'] as const)('continues an interrupted agent without a note on the first %s click', async origin => {
+    const { send } = offer({ ...single, agent: { ...writer, state: 'interrupted', note: null, input: 'continue' } });
+    render(<Trigger origin={origin} />);
+    expect(send).not.toHaveBeenCalled();
+    await open();
+    expect(send).toHaveBeenCalledExactlyOnceWith('worker', 'one', []);
+  });
+
+  it('reviews an ordinary stopped agent without a note and a replacement’s editable start line', async () => {
+    const { read, send } = offer(single);
+    read.mockResolvedValueOnce({ ...single, agent: { ...writer, note: null, input: 'continue' } })
+      .mockResolvedValueOnce({ ...single, agent: { ...writer, replacement: true } });
+    render(<Trigger />);
+    await open();
+    expect(await screen.findByText('No note')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Close notes' }));
+    expect(send).not.toHaveBeenCalled();
+    await open();
+    expect(await screen.findByText('Start line')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Start' }));
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects a stale crash card and keeps Library notes for the writer that owns the page', async () => {
+    const { read, send } = offer(single);
+    const done = vi.fn();
+    const view = render(<Trigger origin="restore" done={done} />);
+    await open();
+    expect(done).toHaveBeenCalledWith(false);
+    await userEvent.click(screen.getByRole('button', { name: 'Close notes' }));
+    view.rerender(<Trigger origin="send" done={done} />);
+    read.mockResolvedValueOnce({ ...single, agent: { ...writer, replacement: true } });
+    await open();
+    expect(await screen.findByText('This page’s writer can no longer receive these notes.')).toBeVisible();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('closes an open review when the account changes and keeps it closed when switching back', async () => {
+    const { send } = offer(single);
+    const workspace = (scope: string) => <AgentResumeProvider scope={scope}><Trigger /></AgentResumeProvider>;
+    const view = render(workspace('first'));
+    await open();
+    expect(await screen.findByText('Two tasks are done.')).toBeVisible();
+    view.rerender(workspace('second'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    view.rerender(workspace('first'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('uses one shared review across panes and discards a preview that arrived after the origin unmounted', async () => {
+    let finish!: (preview: ResumePreview) => void;
+    const { read, send } = offer(single);
+    read.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const done = vi.fn();
+    const view = render(<AgentResumeProvider><Trigger done={done} /><Trigger /></AgentResumeProvider>);
+    const [first, second] = screen.getAllByRole('button', { name: 'Open resume' });
+    await userEvent.click(first);
+    await userEvent.click(second);
+    expect(read).toHaveBeenCalledTimes(1);
+    view.unmount();
+    await act(async () => { finish(single); });
+    await waitFor(() => expect(done).toHaveBeenCalledWith(false));
+    expect(send).not.toHaveBeenCalled();
+  });
+});
+
+it('preserves arbitrary note Markdown and separators when a structured field changes', () => {
+  const raw = '## Other heading\n\n**Keep this markup and URL.**\n';
+  expect(noteFields(raw)).toEqual([{ key: 'note', start: 0, end: raw.length, value: raw }]);
+  const source = 'Where it is: Done.\r\n\r\nNext: More.\r\n';
+  const fields = noteFields(source);
+  expect(editedMarkdown(source, fields, ['Done.', 'Ready.'])).toBe(source.replace('More.', 'Ready.'));
+});
+
+it('shows the native stop-card sections and keeps their Markdown intact when edited', () => {
+  const markdown = '# Resume card: retry count fix\r\n\r\n**Where it stands:** The fix is committed.\r\n\r\n**Next:** Review.\r\n\r\n**Open items:** None.\r\n';
+  const fields = noteFields(markdown);
+  expect(fields.map(({ key, value }) => [key, value])).toEqual([
+    ['note', 'Resume card: retry count fix'], ['where', 'The fix is committed.'], ['next', 'Review.'], ['open', 'None.'],
+  ]);
+  expect(editedMarkdown(markdown, fields, fields.map(field => field.key === 'next' ? 'Run tests.' : field.value)))
+    .toBe(markdown.replace('Review.', 'Run tests.'));
+});
+
+it.each(['\n', '\r\n'])('preserves heading boundaries when filling empty Markdown sections (%j)', newline => {
+  const source = ['## Where it is', '## Next', 'Run tests.', '## Open'].join(newline);
+  expect(editedMarkdown(source, noteFields(source), ['Done.', 'Run tests.', 'QA.']))
+    .toBe(['## Where it is', 'Done.', '## Next', 'Run tests.', '## Open', 'QA.'].join(newline));
+});

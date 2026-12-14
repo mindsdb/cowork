@@ -761,6 +761,7 @@
   },
   "workspace": {
     "splitRight": "Nach rechts teilen",
+    "inboxOptions": "Posteingang-Optionen",
     "closeSplit": "Geteilte Ansicht schließen",
     "resizePanes": "Bereichsgröße ändern",
     "resizeTerminal": "Terminalgröße ändern",
@@ -924,7 +925,11 @@
       "unknown": "Der Agent zu {item}, der diese Seite geschrieben hat.",
       "unknownNoItem": "Der Agent, der diese Seite geschrieben hat.",
       "none": "kein Verfasser: Sie haben diese Seite geschrieben",
-      "laterHarness": "Ablage-Sendungen an diese Umgebung kommen in einer späteren Version"
+      "laterHarness": "Ablage-Sendungen an diese Umgebung kommen in einer späteren Version",
+      "resume": "Der Agent zu {item}, der diese Seite geschrieben hat, wurde gestoppt. Mit „Senden“ setzen Sie den Agenten fort und senden ihm anschließend Ihre Notizen.",
+      "resumeNoItem": "Der Agent, der diese Seite geschrieben hat, wurde gestoppt. Mit „Senden“ setzen Sie den Agenten fort und senden ihm anschließend Ihre Notizen.",
+      "resumeWithCoordinator": "Der Agent zu {item}, der diese Seite geschrieben hat, wurde gestoppt. Mit „Senden“ setzen Sie zuerst den Koordinator und dann den Verfasser fort. Anschließend erhält der Verfasser Ihre Notizen.",
+      "resumeWithCoordinatorNoItem": "Der Agent, der diese Seite geschrieben hat, wurde gestoppt. Mit „Senden“ setzen Sie zuerst den Koordinator und dann den Verfasser fort. Anschließend erhält der Verfasser Ihre Notizen."
     },
     "reasons": {
       "needs_you": "Nicht gesendet: {agent} braucht Sie. Beantworten Sie seine Anfrage und senden Sie die Notizen dann neu.",
@@ -1426,5 +1431,42 @@
     "nothingRan": "Es wurde kein Agent gestartet. Es wurde kein Schlüssel im Terminal hinterlegt.",
     "updateDesktop": "Aktualisiere die Cowork-Desktop-App, um Claude über MindsHub zu starten.",
     "ownSignIn": "Eigene Anmeldung verwenden"
+  },
+  "history": {
+    "tab": "Verlauf",
+    "title": "Ihre Antworten an {agent}",
+    "titleWorkItem": "Ihre Antworten zu diesem Arbeitselement",
+    "order": "· neueste zuerst",
+    "empty": "Noch keine Antworten. Jede Anfrage, die Sie beantworten, landet hier.",
+    "loading": "Ihre Antworten werden geladen…",
+    "failed": "Ihre Antworten konnten nicht geladen werden.",
+    "retry": "Erneut versuchen",
+    "showMore": "Mehr anzeigen",
+    "note": "Ihre Notiz: „{note}“",
+    "byAuto": "{answer} · durch Auto",
+    "kinds": {
+      "sign_off": "Freigabe",
+      "picks": "Auswahl"
+    },
+    "answers": {
+      "allow": "Erlaubt",
+      "own": "Ihre eigene Antwort",
+      "allow_once": "Einmal erlaubt",
+      "allow_rule": "Immer erlaubt",
+      "deny": "Abgelehnt",
+      "start": "Gestartet",
+      "not_now": "Nicht jetzt",
+      "sign_off": "Freigegeben",
+      "send_back": "Zurückgeschickt",
+      "rerun": "Erneut ausgeführt",
+      "approve_review_edits": "Änderungen genehmigt",
+      "keep": "Behalten",
+      "revert": "Zurückgesetzt",
+      "end_agent": "Agent beendet",
+      "keep_running": "Läuft weiter",
+      "save": "Gespeichert",
+      "edit": "Bearbeitet und gespeichert",
+      "drop": "Verworfen"
+    }
   }
 }

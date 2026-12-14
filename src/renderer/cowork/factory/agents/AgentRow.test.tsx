@@ -391,28 +391,20 @@ describe("an Agents row's Stop now and Force stop", () => {
     return within(menu).queryAllByRole('menuitem').map(item => item.textContent);
   }
 
-  it('offers Resume on a stopped agent the sidecar can resume, sends the agent page\'s resume, and says when it fails', async () => {
-    const resume = vi.spyOn(factoryLaunch, 'resumeAgent')
-      .mockResolvedValueOnce({ ok: false, reason: 'not_resumable' } as never).mockResolvedValueOnce({ ok: true });
+  it('reviews an eligible stopped agent through the note bridge and leaves deleted records alone', async () => {
+    const peek = vi.spyOn(factoryLaunch, 'previewStoppedAgent').mockResolvedValue(null);
+    const resume = vi.spyOn(factoryLaunch, 'resumeAgent');
     const stopped = { ...build, group: 'stopped' as const, state: 'stopped' as const, line_code: 'stopped' as const, launch_seq: 4 };
     const view = render(rowOf({ ...stopped, action_code: null }));
     expect(screen.queryByRole('button', { name: 'Resume Build' })).toBeNull();
     view.rerender(rowOf({ ...stopped, action_code: 'resume' }));
-    /* Resume sits before the menu, which still offers End agent. */
     const button = screen.getByRole('button', { name: 'Resume Build' });
     expect(button.nextElementSibling).toBe(screen.getByRole('button', { name: 'More for Build' }));
     await userEvent.click(button);
-    expect(resume).toHaveBeenCalledExactlyOnceWith('n1');
-    const failed = await screen.findByRole('alert');
-    expect(failed).toHaveTextContent('Couldn’t resume this agent.');
-    /* The failure reads on the second line, so the row's right side keeps its width. */
-    expect(failed.closest('.factory-row__detail')).not.toBeNull();
-    expect(failed.closest('.factory-agents__menu')).toBeNull();
-    /* The row grows its second line without rebuilding its first, so Resume keeps focus. */
-    expect(button).toHaveFocus();
-    await userEvent.click(button);
-    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
-    expect(resume).toHaveBeenCalledTimes(2);
+    expect(peek).toHaveBeenCalledExactlyOnceWith('n1');
+    expect(resume).not.toHaveBeenCalled();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t resume this agent.');
+    await userEvent.click(screen.getByRole('button', { name: 'Close notes' }));
     view.rerender(rowOf({ ...stopped, action_code: 'resume', records_deleted: true }));
     expect(screen.queryByRole('button', { name: 'Resume Build' })).toBeNull();
   });
@@ -759,6 +751,11 @@ describe("the coordinator's row", () => {
   const show = (row: InboxAgent) => render(<ListGroup aria-label="The coordinator">
     <CoordinatorRow agent={row} projectName={() => 'general'} now={NOW} models={undefined} onOpen={vi.fn()} />
   </ListGroup>);
+
+  it('names the missing-transcript coordinator action as a new start', () => {
+    show(coordinator({ group: 'ended', state: 'done', action_code: 'resume', line_code: 'transcript_missing' }));
+    expect(screen.getByRole('button', { name: 'Start new agent' })).toBeVisible();
+  });
 
   it('says asks show in its terminal at watch level telemetry, and Open Terminal opens its tab on Terminal', async () => {
     const opened = vi.fn();
