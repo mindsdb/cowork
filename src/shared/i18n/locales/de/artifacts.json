@@ -747,8 +747,7 @@
     "placeholderChat": "Frage zu diesem Artefakt stellen oder es ändern…",
     "openInChat": "Im Chat öffnen",
     "needsAnswer": "Braucht deine Antwort im Chat",
-    "workingInChat": "Wird im Chat bearbeitet…",
-    "sentToChat": "An den Chat gesendet.",
+    "workingOnIt": "Wird bearbeitet…",
     "chatStopped": "Der Chat-Durchlauf wurde vor einer Antwort beendet.",
     "resolveThread": {
       "question": "Kommentar als erledigt markieren?",

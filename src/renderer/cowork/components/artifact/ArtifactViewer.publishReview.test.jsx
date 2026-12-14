@@ -328,7 +328,7 @@ describe('ArtifactViewer: a quick edit to a published artifact', () => {
       const view = renderInChat([]);
       await screen.findByTitle('Launch brief');
       ask('Add Q3 sales');
-      await within(thread()).findByText('Sent to the chat.');
+      await within(thread()).findByText('Working on it…');
 
       view.update([user, { role: '_streaming', content: 'Working', steps: [] }]);
       view.update([user, { role: 'assistant', content: 'Added a Q3 column.' }]);
