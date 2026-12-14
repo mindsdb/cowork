@@ -105,6 +105,8 @@ const backedOut = shownTwice('p31');
 /* A findings page whose pane's Back holds keyboard focus while the window
    loses focus or a click lands on text. */
 const tabKept = shownTwice('p32');
+/* A findings page an image is pasted into. */
+const pastedInto = shownTwice('p33');
 /* A page in Edit in the first pane while the user clicks in the second pane's bar. */
 const otherBarClicked = shownTwice('p33');
 /* A note whose line breaks are mixed, for a merge no earlier test saved. */
@@ -128,7 +130,7 @@ afterEach(async () => {
     note, findings, compared, twice, twiceUnsaved, twiceRestored, twiceWaiting, twiceClaimed, hiddenRestored, unfocused,
     inTab, scrolled, diffOverDiff, strictRestored, savedDraft, inDialog, twiceLost, splitMarks, revisited, mixedBreaks,
     imaged, hiddenTyped, trashed, reshownByMouse, savedFromBody, clickedText, reshown, placed, closedFailing, handedOver,
-    ordered, closedTab, backedOut, tabKept,
+    ordered, closedTab, backedOut, tabKept, pastedInto,
   ]) clearPageDraft(page.page_id);
   flushPageDrafts();
   localStorage.clear();
@@ -2354,4 +2356,57 @@ it('reports no failed closing save while another edit of the page holds the draf
   } finally {
     stop();
   }
+});
+
+/* An image file on the clipboard, as Chromium fills a paste's clipboard. */
+function pasteImage(target: HTMLElement, file: File) {
+  const items = [{ kind: 'file', type: file.type, getAsFile: () => file, getAsString: () => {} }];
+  fireEvent.paste(target, { clipboardData: { files: [file], items, types: ['Files'], getData: () => '' } });
+}
+
+/* The sidecar's answer to an image upload, with every other route left to `sidecar`. */
+function storesImages(link: string): string[] {
+  const posted: string[] = [];
+  const pages = vi.mocked(authFetch).getMockImplementation()!;
+  vi.mocked(authFetch).mockImplementation(async (url, options) => {
+    if (!new URL(url).pathname.endsWith('/images')) return pages(url, options);
+    posted.push(`${options?.method} ${new URL(url).pathname}`);
+    return json({ path: link.replace('../', ''), link, size: 4, media_type: 'image/png' }, 201);
+  });
+  return posted;
+}
+
+it("writes a pasted image's link into a Library page's draft, once the page's project Library folder holds the image", async () => {
+  const user = userEvent.setup();
+  sidecar(pastedInto, [PAGE_1]);
+  const posted = storesImages('../images/0123456789abcdef0123456789abcdef.png');
+  render(<LibraryPage {...pageProps} summary={pastedInto} />);
+  await screen.findByText('Version 1 of the page.');
+  await user.click(option('Edit'));
+  const view = await openEditor();
+  /* happy-dom reports a focused editor's selection change while CodeMirror
+     still applies the change that moved it, so the paste lands unfocused. */
+  act(() => view.contentDOM.blur());
+  const at = view.state.selection.main.head;
+  pasteImage(view.contentDOM, new File([new Uint8Array(4)], 'ci-failure.png', { type: 'image/png' }));
+  expect(await screen.findByText('ci-failure.png · pasted · 0 KB')).toBeInTheDocument();
+  expect(posted).toEqual([`POST /api/v1/factory/library/pages/${pastedInto.page_id}/images`]);
+  const link = '![ci-failure](../images/0123456789abcdef0123456789abcdef.png)';
+  expect(view.state.sliceDoc()).toBe(PAGE_1.slice(0, at) + link + PAGE_1.slice(at));
+  expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+});
+
+it("takes no image paste in a work item's description", async () => {
+  const user = userEvent.setup();
+  const itemNote = { ...note, page_id: 'description-image' };
+  sidecar(itemNote, ['First sentence.']);
+  const posted = storesImages('../images/0123456789abcdef0123456789abcdef.png');
+  render(<WorkItemDescription notesPageId={itemNote.page_id} />);
+  await user.click(await screen.findByText('First sentence.'));
+  const view = await openEditor();
+  pasteImage(view.contentDOM, new File([new Uint8Array(4)], 'ci-failure.png', { type: 'image/png' }));
+  await settle();
+  expect(posted).toEqual([]);
+  expect(screen.queryByText('Saving image…')).toBeNull();
+  expect(view.state.sliceDoc()).toBe('First sentence.');
 });

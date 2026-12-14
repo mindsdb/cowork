@@ -1103,6 +1103,11 @@ export const PROCESS_QUARANTINE_BUCKET_ENV = 'COWORK_PROCESS_QUARANTINE_BUCKET';
    file over it. */
 export const LIBRARY_MAX_BODY_BYTES = 2 * 1024 * 1024;
 
+/* Mirrored in cowork-server's cowork/factory/library_files.py.
+   The most bytes one file in a project's Library folder holds: the sidecar
+   reads no larger page image, and refuses a larger pasted image with 413. */
+export const LIBRARY_MAX_FILE_BYTES = 10 * 1024 * 1024;
+
 /* Maximum direct entries in a project's watched Library folders, mirrored
    by cowork-server in cowork/factory/contract.py. */
 export const LIBRARY_WATCH_ENTRY_LIMIT = 10_000;

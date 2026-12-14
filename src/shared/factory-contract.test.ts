@@ -101,6 +101,7 @@ import {
   LIBRARY_MAX_TITLE_CHARS,
   FACTORY_NEWER_REFUSAL,
   LIBRARY_MAX_BODY_BYTES,
+  LIBRARY_MAX_FILE_BYTES,
   FACTORY_REDIRECTS_PATH,
   CLAUDE_CODE_INBOX_ANSWERS_VERSION,
   ANSWER_REFUSALS,
@@ -349,6 +350,10 @@ describe('the factory contract with the sidecar', () => {
 
   it('caps one Library page version at 2 MiB of UTF-8', () => {
     expect(LIBRARY_MAX_BODY_BYTES).toBe(2_097_152);
+  });
+
+  it('caps one file in a Library folder, such as a pasted image, at 10 MiB', () => {
+    expect(LIBRARY_MAX_FILE_BYTES).toBe(10_485_760);
   });
 
   it('pins the Library page route', () => {

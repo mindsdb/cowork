@@ -151,6 +151,7 @@ describe('documentStoreRequest', () => {
 
   it.each([
     ['a write to the same path', `${PAGES}/pg_1/files/images/x.png`, 'POST'],
+    ['a read of the image upload route', `${PAGES}/pg_1/images`, 'GET'],
     ['a files route with no path', `${PAGES}/pg_1/files/`, 'GET'],
     ['a files route with no page', `${PAGES}//files/x.png`, 'GET'],
   ])('leaves %s unclassified', (_label, path, method) => {
@@ -168,6 +169,7 @@ describe('documentStoreRequest', () => {
     [`${PAGES}/pg_1/unread`, 'POST', 'write'],
     [`${PAGES}/pg_1/versions`, 'POST', 'write'],
     [`${PAGES}/pg_1/versions/3/restore`, 'POST', 'write'],
+    [`${PAGES}/pg_1/images`, 'POST', 'write'],
   ])('keeps classifying %s %s as %s', (path, method, expected) => {
     expect(documentStoreRequest(path, method)).toBe(expected);
   });

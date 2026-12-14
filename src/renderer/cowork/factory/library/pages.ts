@@ -502,6 +502,51 @@ export async function restoreFromTrash(pageId: string, signal?: AbortSignal): Pr
   if (!response.ok) throw await refusal(response);
 }
 
+/* The image types the sidecar stores a pasted image as, the literals of its
+   `PastedImage.media_type` (cowork-server, cowork/factory/library_files.py). */
+export const PASTED_IMAGE_MEDIA_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] as const;
+export type PastedImageMediaType = (typeof PASTED_IMAGE_MEDIA_TYPES)[number];
+
+/* A pasted image as the sidecar stored it, its `PastedImage`: the file's path
+   in the project's Library folder, such as `images/<32 hex>.png`, the link a
+   page writes to it, relative to the page's own folder, its size in bytes and
+   the type its bytes show. */
+export interface PastedImage {
+  path: string;
+  link: string;
+  size: number;
+  media_type: PastedImageMediaType;
+}
+
+/* What an image upload did: `stored` it, or the sidecar refused it for a
+   reason the page names on its own. `too_large`: the image is over
+   LIBRARY_MAX_FILE_BYTES (413). `unsupported`: its bytes are no PNG, JPEG,
+   GIF or WebP (415). */
+export type PageImageUpload =
+  | { ok: true; image: PastedImage }
+  | { ok: false; refusal: 'too_large' | 'unsupported' };
+
+/* Stores an image the user pasted into the page under `images/` in the
+   page's project Library folder. The sidecar names the file and never reads
+   the upload's own name. Any refusal but the two PageImageUpload names
+   throws LibraryHttpError, as the page's other writes do: 404 for a page
+   gone or in the Trash, 403 `window_proof_required`, 409
+   `images_folder_link` and 507 `disk_full`. A 10 MiB body takes longer to
+   send than a save, so the upload waits 30 seconds. */
+export async function uploadPageImage(pageId: string, file: Blob): Promise<PageImageUpload> {
+  const form = new FormData();
+  form.append('file', file);
+  const response = await authFetch(BASE + pagePath(pageId) + '/images', {
+    method: 'POST', body: form, signal: AbortSignal.timeout(30_000),
+  });
+  if (response.status === 413) return { ok: false, refusal: 'too_large' };
+  if (response.status === 415) return { ok: false, refusal: 'unsupported' };
+  if (!response.ok) throw await refusal(response);
+  const image: PastedImage = await response.json();
+  if (typeof image.link !== 'string' || image.link === '') throw new Error('Library returned no image link');
+  return { ok: true, image };
+}
+
 /* The Restore file route's request body, the sidecar's `FileRestore`.
    `confirmed` is true only after the user confirmed replacing a file Cowork
    can't keep as a version. */

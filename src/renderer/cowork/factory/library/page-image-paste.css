@@ -1,0 +1,23 @@
+/* A pasted image in a Library page's editor (pageImagePaste.ts). While it
+   uploads, "Saving image" sits where its link goes. A stored image's block
+   sits under its link's line, drawn as the canvas board draws it: a dashed
+   box that names the image. A refused image's reason is a red line under the
+   paste's line. */
+.cm-page-image-saving {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.cm-page-image-pasted {
+  height: 90px;
+  border-radius: 8px;
+  border: 1px dashed var(--line-2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.cm-page-image-refused {
+  color: var(--danger-text);
+  font-size: 12.5px;
+}

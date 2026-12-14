@@ -2,8 +2,8 @@ import {
   Suspense, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode,
   type Ref,
 } from 'react';
-import { currentLocale, useTranslation } from '../../../lib/i18n';
-import { LIBRARY_MAX_BODY_BYTES } from '../../../../shared/factory-contract';
+import { currentLocale, sharedTranslator, useTranslation } from '../../../lib/i18n';
+import { LIBRARY_MAX_BODY_BYTES, LIBRARY_MAX_FILE_BYTES } from '../../../../shared/factory-contract';
 import Button from '../../components/ui/Button';
 import MarkdownEditor from '../../components/markdown/LazyMarkdownEditor';
 import type { MarkdownEditorHandle } from '../../components/markdown/MarkdownEditor';
@@ -21,13 +21,16 @@ import { reportClosingSaveFailure } from './closingSaveFailures';
 import { clearPageDraft, readPageDraft, type PageDraft } from './pageDraft';
 import { setViewEditMark, type PageEditMark } from './pageEditMarks';
 import { setViewEditSave } from './pageEditSaves';
-import { pageGroup, readVersion, type PageDetail, type PageVersion, type PageVersionDetail } from './pages';
+import { imageSize, pageImagePaste, type PageImagePhrases, type PageImageUploadResult } from './pageImagePaste';
+import {
+  LibraryHttpError, pageGroup, readVersion, uploadPageImage, type PageDetail, type PageVersion, type PageVersionDetail,
+} from './pages';
 import { formatMegabytes } from './sourcePages';
 import type { StatusLine } from './StatusRegion';
 import { threeWayMerge, type MergeClash } from './threeWayMerge';
 import { useNewerVersion } from './useNewerVersion';
 import {
-  DRAFT_IDLE_MS, usePageSave, type SaveFailure, type SaveOutcome, type SaveState, type StoredBody,
+  DRAFT_IDLE_MS, saveFailure, usePageSave, type SaveFailure, type SaveOutcome, type SaveState, type StoredBody,
 } from './usePageSave';
 import { VersionDiff } from './VersionDiff';
 import { WorkspaceViewContext } from '../workspace/workspaceViewContext';
@@ -81,6 +84,10 @@ export interface PageEditSessionProps {
      at the top of the view: the line of the block at the top of the reader
      when Read switched to Edit. Without it, the editor opens at the top. */
   initialLine?: number;
+  /* Whether a pasted image goes to the page's project Library folder, with
+     its link in the text: a Library page's editor, not a work item's
+     description. Read when the session mounts. */
+  pastesImages?: boolean;
   handle?: Ref<PageEditHandle>;
   /* Called when a line's button shows something in the editor's place or
      changes the editor's text, so the page closes a diff of its own that
@@ -273,6 +280,40 @@ function useUntouchedDraft(initial: boolean, onKeep: () => void) {
   return { keep, hold };
 }
 
+/* The Library's words, in the language of the moment. */
+const libraryWords = sharedTranslator('factoryLibrary');
+
+/* A size in the editor's words: kilobytes under one megabyte, else megabytes. */
+function sizeWords(bytes: number): string {
+  const { unit, value } = imageSize(bytes, currentLocale());
+  return libraryWords('edit.image.' + unit, { size: value });
+}
+
+/* The words around a pasted image. */
+export function pastedImagePhrases(): PageImagePhrases {
+  return {
+    saving: libraryWords('edit.image.saving'),
+    tooLarge: bytes => libraryWords('edit.image.tooLarge', { size: sizeWords(bytes), limit: sizeWords(LIBRARY_MAX_FILE_BYTES) }),
+    unsupported: libraryWords('edit.image.unsupported'),
+    failed: named => libraryWords('edit.image.failed', { reason: named ?? libraryWords('edit.reasons.unknown') }),
+    pasted: (name, bytes) => libraryWords('edit.image.pasted', { name, size: sizeWords(bytes) }),
+  };
+}
+
+/* Stores a pasted image in the page's project Library folder. Any other
+   failure than the two the upload names reads as a save's does, and a link
+   in place of the images folder has words of its own. */
+export async function uploadPastedImage(pageId: string, file: File): Promise<PageImageUploadResult> {
+  try {
+    const answer = await uploadPageImage(pageId, file);
+    return answer.ok ? { ok: true, link: answer.image.link } : answer;
+  } catch (error) {
+    const folderLink = error instanceof LibraryHttpError && error.code === 'images_folder_link';
+    const reason = folderLink ? libraryWords('edit.image.folderLink') : libraryWords('edit.reasons.' + saveFailure(error));
+    return { ok: false, refusal: 'failed', reason };
+  }
+}
+
 /*
  * One edit of one page. It opens the page's draft when the window holds one,
  * else the page's text, saves the draft as usePageSave does, and offers the
@@ -288,8 +329,8 @@ function useUntouchedDraft(initial: boolean, onKeep: () => void) {
  * "Unsaved changes" for it all along.
  */
 export function PageEditSession({
-  page, headVersion, agent, writerSessionId, connected, visible = true, focusOnOpen = true, initialLine, handle, onBodyShown,
-  onFinished, children,
+  page, headVersion, agent, writerSessionId, connected, visible = true, focusOnOpen = true, initialLine, pastesImages = false,
+  handle, onBodyShown, onFinished, children,
 }: PageEditSessionProps): ReactNode {
   const { t } = useTranslation('factoryLibrary');
   const { t: tArtifacts } = useTranslation('artifacts');
@@ -341,6 +382,11 @@ export function PageEditSession({
   const { keep: keepRestored, hold: holdRestored } = useUntouchedDraft(
     opening.kind === 'open' && opening.restoredAt !== null, handOver);
   const { newer, versions } = useNewerVersion({ pageId: opened.page_id, baseVersion, ownVersions, headVersion, connected });
+  /* The editor reads its extensions when its view opens. The paste reads
+     its words in the language of the moment. */
+  const [pasteExtensions] = useState(() => (pastesImages ? [pageImagePaste({
+    upload: file => uploadPastedImage(opened.page_id, file), phrases: pastedImagePhrases,
+  })] : []));
   const phrases = useMemo(() => ({
     'Control character': t('edit.phrases.controlCharacter'),
     'Selection deleted': t('edit.phrases.selectionDeleted'),
@@ -744,7 +790,7 @@ export function PageEditSession({
           initialLine={opening.docKey === 0 ? initialLine : undefined}
           separator={opening.file.separator} onChange={changed} onSave={() => save()}
           ariaLabel={t('edit.editorLabel')} hint={t('edit.hint', { title: opened.title })} phrases={phrases}
-          focusOnOpen={focusOnOpen} className="min-h-0 flex-1" />
+          focusOnOpen={focusOnOpen} extensions={pasteExtensions} className="min-h-0 flex-1" />
       </Suspense>
     </div>
     {/* A diff takes its own height and no more, so the lines after the body

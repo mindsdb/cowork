@@ -147,6 +147,16 @@
     "draftFull": "Tu borrador no se conserva en este equipo porque el almacenamiento de esta ventana está lleno. Guarda para conservar tus cambios.",
     "draftUnavailable": "Tu borrador no se conserva en este equipo porque esta ventana no puede usar su almacenamiento. Guarda para conservar tus cambios.",
     "closingNotSaved": "No se han podido guardar tus cambios en «{title}». Cowork conserva el borrador y lo restaura cuando vuelvas a abrir la página.",
+    "image": {
+      "saving": "Guardando la imagen…",
+      "tooLarge": "Esta imagen ocupa {size}. Solo se pueden pegar en una página imágenes de hasta {limit}.",
+      "unsupported": "Solo se pueden pegar en una página imágenes PNG, JPEG, GIF y WebP.",
+      "failed": "No se ha podido guardar la imagen: {reason}.",
+      "folderLink": "la carpeta de imágenes del proyecto es un enlace simbólico",
+      "pasted": "{name} · pegada · {size}",
+      "kilobytes": "{size} KB",
+      "megabytes": "{size} MB"
+    },
     "baseByline": "Tú · tu edición empieza aquí",
     "baseSide": "Versión {version} · tú",
     "phrases": {

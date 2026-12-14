@@ -9,10 +9,10 @@ import { ANCHOR_CONTEXT_MAX, ANCHOR_QUOTE_MAX, ANCHOR_QUOTE_PART } from './ancho
 import type { PageImageResult } from './pageImages';
 import { usePageImages } from './usePageImages';
 import { STATE_ANSWERS, WAITING_ASK_KINDS, type TrayRowAnswer } from './trayModel';
-import { FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_LIBRARY_ATTACHMENT_PATH, FACTORY_LIBRARY_PAGES_PATH, LIBRARY_MAX_BODY_BYTES, LIBRARY_MAX_TITLE_CHARS, LIBRARY_WATCH_ENTRY_LIMIT } from '../../../../shared/factory-contract';
+import { FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_LIBRARY_ATTACHMENT_PATH, FACTORY_LIBRARY_PAGES_PATH, LIBRARY_MAX_BODY_BYTES, LIBRARY_MAX_FILE_BYTES, LIBRARY_MAX_TITLE_CHARS, LIBRARY_WATCH_ENTRY_LIMIT } from '../../../../shared/factory-contract';
 import {
-  ANALYSIS_KINDS, applyPageAction, DELETABLE_KINDS, moveToTrash, PAGE_ACTOR_KINDS, PAGE_FILE_STATES, refusedFileState, restoreFile, restoreFromTrash, undoPageAction,
-  restoreVersion, savePageVersion, TRASH_RETENTION_DAYS, type FileRestore, type PageActor, type PageDetail, type PageFileState, type PageRestore,
+  ANALYSIS_KINDS, applyPageAction, DELETABLE_KINDS, moveToTrash, PAGE_ACTOR_KINDS, PAGE_FILE_STATES, PASTED_IMAGE_MEDIA_TYPES, refusedFileState, restoreFile, restoreFromTrash, undoPageAction,
+  restoreVersion, savePageVersion, TRASH_RETENTION_DAYS, uploadPageImage, type FileRestore, type PastedImage, type PageActor, type PageDetail, type PageFileState, type PageRestore,
   type PageAction, type PageActionRequest, type PageActionTarget, type PageActionResult, type PageReminder, type PageSave,
   type PageList, type PageSummary, type PageVersion, type PageVersionList, type PageWriteResult, type WatcherStopped, type WrittenVersion,
 } from './pages';
@@ -56,6 +56,8 @@ const LIST_ITEM_FIELDS = {
   trashed_at: true, purge_at: true, file_missing: true, file_link: true, remind_later: true,
 } satisfies Partial<Record<keyof PageSummary, true>>;
 const DETAIL_FIELDS = { file_state: true, watcher_stopped: true } satisfies Partial<Record<keyof PageDetail, true>>;
+/* A stored pasted image, the image upload's answer. */
+const PASTED_IMAGE_FIELDS = { path: true, link: true, size: true, media_type: true } satisfies Record<keyof PastedImage, true>;
 
 /* What the paired sidecar holds for each mirror: its anchor limits, the
    fields of `ReportWrittenData`, and the actor kinds `concurrent_actor` and
@@ -107,6 +109,11 @@ interface SidecarContract {
   window_proof_refusal: SidecarRefusal;
   /* What the page-file route answers when its read refuses with the code that keys it. */
   file_refusals: Record<'not_found' | 'too_large', SidecarRefusal | null>;
+  /* The fields and image types of the image upload's answer, the sidecar's
+     `PastedImage`, or null when the sidecar has none, and the largest file
+     it stores. */
+  pasted_image: { fields: string[]; media_types: string[] } | null;
+  max_file_bytes: number;
 }
 
 interface SidecarRefusal {
@@ -124,6 +131,7 @@ from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from cowork.factory import contract as factory, library_contracts as contracts, library_routes as routes, tray
 from cowork.factory import library_action_contracts as actions
+from cowork.factory import library_files
 from cowork.factory.library_actions import RECEIPT_RETENTION
 from cowork.factory.events import LibraryWatcherStoppedData, ReportWrittenData
 from cowork.factory.library import LibraryError
@@ -190,6 +198,7 @@ actor = fields.get("concurrent_actor")
 detail = next(route.response_model for route in routes.router.routes
               if isinstance(route, APIRoute) and route.path.endswith("/{page_id}") and "GET" in route.methods).model_fields
 watcher_status = routes.PageList.model_fields["watcher_stopped"].annotation
+pasted_image = getattr(library_files, "PastedImage", None)
 print(json.dumps({
     "factory_api_version": FACTORY_API_VERSION,
     "waiting_ask_kinds": sorted(WAITING_ASK_KINDS),
@@ -240,6 +249,11 @@ print(json.dumps({
     "save_refusals": {code: save_refusal(code) for code in typing.get_args(factory.SaveRefusal)},
     "restore_refusals": {code: version_refusal(code) for code in ("page_file_read_only", "disk_full", "store_busy")},
     "window_proof_refusal": window_proof_refusal(),
+    "pasted_image": {
+        "fields": sorted(pasted_image.model_fields),
+        "media_types": sorted(literals(pasted_image.model_fields["media_type"].annotation)),
+    } if pasted_image else None,
+    "max_file_bytes": LIBRARY_MAX_FILE_BYTES,
     "file_refusals": {
         "not_found": file_refusal(LibraryError("not_found")),
         "too_large": file_refusal(LibraryError("too_large", max_bytes=LIBRARY_MAX_FILE_BYTES)),
@@ -438,6 +452,26 @@ it.skipIf(!sidecar)('reads page images from the route the paired sidecar serves,
   for (const path of sent) expect(documentStoreRequest(path, 'GET')).toBe('read');
   const routes = sent.map(path => ['GET', path.replace(FACTORY_LIBRARY_PAGES_PATH, '').replace(/^\/pg_1\/files\/.+$/, '/{page_id}/files/{path:path}')]);
   expect(routes).toEqual([['GET', '/{page_id}/files/{path:path}'], ['GET', '/{page_id}/files/{path:path}']]);
+  expect(contract.page_routes).toEqual(expect.arrayContaining(routes));
+}, 30_000);
+
+it.skipIf(!sidecar)('posts a pasted image to the route the paired sidecar serves, which desktop main binds to the page\'s store, and reads its answer', async () => {
+  const contract = readContract();
+  expect(contract.max_file_bytes).toBe(LIBRARY_MAX_FILE_BYTES);
+  expect(contract.pasted_image).toEqual({
+    fields: Object.keys(PASTED_IMAGE_FIELDS).sort(), media_types: [...PASTED_IMAGE_MEDIA_TYPES].sort(),
+  });
+  const stored: PastedImage = {
+    path: 'images/0123456789abcdef0123456789abcdef.png', link: '../images/0123456789abcdef0123456789abcdef.png',
+    size: 4, media_type: 'image/png',
+  };
+  vi.mocked(authFetch).mockReset();
+  vi.mocked(authFetch).mockResolvedValueOnce(Response.json(stored, { status: 201 }));
+  await expect(uploadPageImage('pg_1', new Blob([new Uint8Array(4)], { type: 'image/png' }))).resolves.toEqual({ ok: true, image: stored });
+  const sent = vi.mocked(authFetch).mock.calls.map(([url, init]) => [init?.method, new URL(String(url)).pathname]);
+  for (const [method, path] of sent) expect(documentStoreRequest(path!, method!)).toBe('write');
+  const routes = sent.map(([method, path]) => [method, path!.replace(FACTORY_LIBRARY_PAGES_PATH, '').replace('/pg_1', '/{page_id}')]);
+  expect(routes).toEqual([['POST', '/{page_id}/images']]);
   expect(contract.page_routes).toEqual(expect.arrayContaining(routes));
 }, 30_000);
 
