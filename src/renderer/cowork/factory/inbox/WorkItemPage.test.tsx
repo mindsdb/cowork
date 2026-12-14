@@ -311,12 +311,22 @@ describe('the History pill', () => {
     expect(rows[1]).toHaveTextContent('Denied');
   });
 
-  it('lists an ask this window saw close before the sidecar’s page has it', async () => {
+  it('lists an ask this window saw close before the sidecar’s page has it, and none it shows open', async () => {
     serve({ asks: [denied], next_before: null });
     const user = userEvent.setup();
-    render(<WorkItemPage entry={withAgents()} titleOf={() => undefined} models={undefined} closedAsks={[signOff]} />);
+    const waiting = ask('waiting', { opened_seq: 12, session_id: 'a1', work_item_id: ID, summary: 'Run npm test?' });
+    render(<WorkItemPage entry={withAgents()} titleOf={() => undefined} models={undefined} windowAsks={[signOff, waiting]} />);
     await user.click(await screen.findByRole('tab', { name: 'History 2' }));
     const rows = within(screen.getByRole('region', { name: 'Your answers on this work item' })).getAllByRole('listitem');
     expect(rows.map(row => row.getAttribute('data-factory-ask'))).toEqual(['signed-off', 'denied']);
+  });
+
+  it('names the agent of an answer by the ask’s own agent name once the agent left the work item’s list', async () => {
+    serve({ asks: [{ ...denied, session_id: 'gone', agent_name: 'Review' }], next_before: null });
+    const user = userEvent.setup();
+    render(<WorkItemPage entry={withAgents()} titleOf={() => undefined} models={undefined} />);
+    await user.click(await screen.findByRole('tab', { name: 'History 1' }));
+    const row = within(screen.getByRole('region', { name: 'Your answers on this work item' })).getByRole('listitem');
+    expect(row).toHaveTextContent('Review · Permission');
   });
 });

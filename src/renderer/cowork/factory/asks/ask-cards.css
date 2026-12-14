@@ -457,7 +457,7 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.factory-answer__chip--go { background: color-mix(in srgb, var(--success) 14%, transparent); color: var(--success); }
+.factory-answer__chip--go { background: var(--success-bg); color: var(--success-text); }
 .factory-answer__chip--held { background: var(--warning-bg); color: var(--warning-text); }
 .factory-answer__chip--refused { background: var(--danger-bg); color: var(--danger-text); }
 .factory-answer__note { margin: 0; color: var(--ink-3); font-size: 12px; }

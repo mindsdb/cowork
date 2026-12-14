@@ -1423,7 +1423,6 @@
     },
     "answers": {
       "allow": "已允许",
-      "undo": "已撤销",
       "own": "你自己的回答",
       "allow_once": "允许一次",
       "allow_rule": "始终允许",

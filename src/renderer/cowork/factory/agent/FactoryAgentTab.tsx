@@ -108,9 +108,10 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   const { load } = inbox;
   const row = load.snapshot?.sessions.find(candidate => candidate.session_id === sessionId);
   /* History: this agent's closed asks and your answers, read from the
-     sidecar, with the ones this window saw close since. */
-  const closedHere = useMemo(() => inbox.asks.filter(ask => ask.session_id === sessionId && ask.state !== 'open'), [inbox.asks, sessionId]);
-  const history = useAnswerHistory({ sessionId }, closedHere);
+     sidecar, with the ones this window saw close since. The coordinator
+     page's Terminal alone shows no History, so it reads none. */
+  const agentAsks = useMemo(() => inbox.asks.filter(ask => ask.session_id === sessionId), [inbox.asks, sessionId]);
+  const history = useAnswerHistory(terminalAlone ? null : { sessionId }, agentAsks);
   const historyCount = history.status === 'ready' ? String(history.answers.length) + (history.more ? '+' : '') : null;
   const mindsHubAccess = useMindsHubAccess(row?.project_id).get(sessionId);
   const accepted = receipt?.sessionId === sessionId ? receipt : null;

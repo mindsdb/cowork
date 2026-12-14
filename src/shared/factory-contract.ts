@@ -562,9 +562,20 @@ export const ASK_USER_EXTENDED_EVENT = 'response.ask_user_extended';
 export const MORE_TIME_SECONDS = 300;
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. A work item's or
-   an agent's closed asks, newest opening first, read with `work_item_id` or
+   an agent's closed asks, newest close first, read with `work_item_id` or
    `session_id`, and paged with `before`, the last page's `next_before`. */
 export const FACTORY_ANSWERS_PATH = '/api/v1/factory/answers';
+
+/* The query of FACTORY_ANSWERS_PATH, as cowork-server's AnswerHistoryQuery
+   (cowork/factory/schemas.py) reads it: exactly one of `work_item_id` and
+   `session_id`, and `before`, a page's opaque `next_before` sent back
+   unchanged. History sends no `limit`, so the sidecar's page size applies. */
+export interface AnswerHistoryQuery {
+  readonly work_item_id?: string;
+  readonly session_id?: string;
+  readonly before?: string;
+  readonly limit?: number;
+}
 
 /* The part of cowork-server's GoPick (cowork/factory/go_records.py) that
    History names a Start's answer by, as "Claude · Sonnet 5.5 · Medium". */

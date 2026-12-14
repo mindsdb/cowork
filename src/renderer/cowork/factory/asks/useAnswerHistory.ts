@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { FACTORY_ANSWERS_PATH } from '../../../../shared/factory-contract';
+import { FACTORY_ANSWERS_PATH, type AnswerHistoryQuery } from '../../../../shared/factory-contract';
 import { underBase } from '../contractRoute';
 import { readFactoryRoute } from '../factoryRead';
 import { parseAnswerHistory, type AnswerHistoryPage } from '../inbox/inboxModel';
@@ -11,13 +11,30 @@ export type AnswerHistoryScope = { sessionId: string; workItemId?: never } | { w
 export interface AnswerHistory {
   /** The closed asks, newest close first. */
   answers: FactoryAsk[];
-  /** `loading` until the first page answers; `failed` when it couldn't load. */
-  status: 'loading' | 'ready' | 'failed';
+  /** `idle` with no scope, which reads nothing; `loading` until the first
+   * page answers; `failed` when it couldn't load. */
+  status: 'idle' | 'loading' | 'ready' | 'failed';
   /** Whether the sidecar holds older answers than the ones loaded. */
   more: boolean;
   loadingMore: boolean;
+  /** Whether the last Show more couldn't load its page. The next Show more clears it. */
+  moreFailed: boolean;
   showMore: () => void;
   retry: () => void;
+}
+
+/* The pages read for one scope, named by its two ids, and the cursor of the
+   page after them. */
+interface LoadedAnswers {
+  sessionId: string | undefined;
+  workItemId: string | undefined;
+  asks: FactoryAsk[];
+  nextBefore: string | null;
+}
+
+/* Whether the loaded pages are the scope's that the two ids name. */
+function holds(pages: LoadedAnswers | null, sessionId: string | undefined, workItemId: string | undefined): pages is LoadedAnswers {
+  return pages !== null && pages.sessionId === sessionId && pages.workItemId === workItemId;
 }
 
 /** When the ask closed: its close event's time, its answer's, or else when it opened. */
@@ -29,10 +46,16 @@ function newestClosedFirst(a: FactoryAsk, b: FactoryAsk): number {
   return Date.parse(closedAt(b)) - Date.parse(closedAt(a)) || (b.opened_seq ?? 0) - (a.opened_seq ?? 0);
 }
 
-function readPage(scope: AnswerHistoryScope, before: number | null, signal: AbortSignal): Promise<AnswerHistoryPage> {
-  const query = new URLSearchParams(scope.sessionId !== undefined ? { session_id: scope.sessionId } : { work_item_id: scope.workItemId });
-  if (before !== null) query.set('before', String(before));
-  return readFactoryRoute(underBase(FACTORY_ANSWERS_PATH) + '?' + query.toString(), signal).then(read => {
+/* The scope its two ids name, so the reads depend on the ids alone. */
+function scopeOf(sessionId: string | undefined, workItemId: string | undefined): AnswerHistoryScope | null {
+  if (sessionId !== undefined) return { sessionId };
+  return workItemId !== undefined ? { workItemId } : null;
+}
+
+function readPage(scope: AnswerHistoryScope, before: string | null, signal: AbortSignal): Promise<AnswerHistoryPage> {
+  const query: [keyof AnswerHistoryQuery, string][] = [scope.sessionId !== undefined ? ['session_id', scope.sessionId] : ['work_item_id', scope.workItemId]];
+  if (before !== null) query.push(['before', before]);
+  return readFactoryRoute(underBase(FACTORY_ANSWERS_PATH) + '?' + new URLSearchParams(query).toString(), signal).then(read => {
     /* The paired sidecar always serves the route (EXPECTED_FACTORY_API_VERSION). */
     if (read.kind !== 'body') throw new Error('The sidecar serves no answers route.');
     return parseAnswerHistory(read.body);
@@ -48,54 +71,69 @@ function merge(head: FactoryAsk[], rest: FactoryAsk[]): FactoryAsk[] {
 
 /**
  * The scope's closed asks from the answers route, with the asks this window
- * saw close since (`closedHere`, from the stream). Each change to those reads
- * the first page again, since the sidecar's copy carries what the stream
- * doesn't, such as a Send back's note and a Start's pick. Older pages load
- * with showMore and stay through those reads.
+ * saw close since, from `windowAsks`: the scope's asks in the window, open
+ * and closed. Each change to the closed ones reads the first page again,
+ * since the sidecar's copy carries what the stream doesn't, such as a Send
+ * back's note and a Start's pick. Older pages load with showMore and stay
+ * through those reads. A null scope reads nothing.
  */
-export function useAnswerHistory(scope: AnswerHistoryScope, closedHere: readonly FactoryAsk[]): AnswerHistory {
-  const scopeKey = JSON.stringify(scope);
-  const [loaded, setLoaded] = useState<{ scopeKey: string; asks: FactoryAsk[]; nextBefore: number | null } | null>(null);
+export function useAnswerHistory(scope: AnswerHistoryScope | null, windowAsks: readonly FactoryAsk[]): AnswerHistory {
+  const sessionId = scope?.sessionId;
+  const workItemId = scope?.workItemId;
+  const idle = sessionId === undefined && workItemId === undefined;
+  const [loaded, setLoaded] = useState<LoadedAnswers | null>(null);
   const [failed, setFailed] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [moreFailed, setMoreFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const closedHere = useMemo(() => windowAsks.filter(ask => ask.state !== 'open'), [windowAsks]);
   const closedKey = JSON.stringify(closedHere.map(askProjectionKey).sort());
-  const current = loaded?.scopeKey === scopeKey ? loaded : null;
+  const current = holds(loaded, sessionId, workItemId) ? loaded : null;
 
   useEffect(() => {
+    const read = scopeOf(sessionId, workItemId);
+    if (!read) return;
     const request = new AbortController();
-    readPage(JSON.parse(scopeKey) as AnswerHistoryScope, null, request.signal).then(page => {
+    readPage(read, null, request.signal).then(page => {
       setFailed(false);
       setLoaded(previous => {
-        if (previous?.scopeKey !== scopeKey) return { scopeKey, asks: page.asks, nextBefore: page.next_before };
+        if (!holds(previous, sessionId, workItemId)) return { sessionId, workItemId, asks: page.asks, nextBefore: page.next_before };
         /* A later page already loaded keeps its cursor. */
         const olderLoaded = previous.asks.length > page.asks.length;
-        return { scopeKey, asks: merge(page.asks, previous.asks), nextBefore: olderLoaded ? previous.nextBefore : page.next_before };
+        return { ...previous, asks: merge(page.asks, previous.asks), nextBefore: olderLoaded ? previous.nextBefore : page.next_before };
       });
     }, () => { if (!request.signal.aborted) setFailed(true); });
     return () => request.abort();
-  }, [scopeKey, closedKey, attempt]);
+  }, [sessionId, workItemId, closedKey, attempt]);
 
   const showMore = useCallback(() => {
-    if (!current || current.nextBefore === null || loadingMore) return;
+    const read = scopeOf(sessionId, workItemId);
+    if (!read || !current || current.nextBefore === null || loadingMore) return;
     setLoadingMore(true);
-    const before = current.nextBefore;
-    readPage(JSON.parse(scopeKey) as AnswerHistoryScope, before, new AbortController().signal).then(page => {
-      setLoaded(previous => previous?.scopeKey === scopeKey
-        ? { scopeKey, asks: merge(previous.asks, page.asks), nextBefore: page.next_before } : previous);
-    }, () => setFailed(true)).finally(() => setLoadingMore(false));
-  }, [current, loadingMore, scopeKey]);
+    setMoreFailed(false);
+    readPage(read, current.nextBefore, new AbortController().signal).then(page => {
+      setLoaded(previous => holds(previous, sessionId, workItemId)
+        ? { ...previous, asks: merge(previous.asks, page.asks), nextBefore: page.next_before } : previous);
+    }, () => setMoreFailed(true)).finally(() => setLoadingMore(false));
+  }, [current, loadingMore, sessionId, workItemId]);
 
   const answers = useMemo(() => {
-    const listed = merge(current?.asks ?? [], closedHere.filter(ask => ask.state !== 'open'));
-    return listed.sort(newestClosedFirst);
-  }, [current, closedHere]);
+    if (idle) return [];
+    const listed = merge(current?.asks ?? [], closedHere);
+    /* A Start that reopens after a failed launch keeps its ask with a newer
+       opening, so a closed copy of an older opening is no longer an answer,
+       here or in the sidecar's records. */
+    const newest = new Map<string, number>();
+    for (const ask of [...windowAsks, ...listed]) newest.set(ask.ask_id, Math.max(newest.get(ask.ask_id) ?? 0, ask.opened_seq ?? 0));
+    return listed.filter(ask => (ask.opened_seq ?? 0) >= (newest.get(ask.ask_id) ?? 0)).sort(newestClosedFirst);
+  }, [idle, current, closedHere, windowAsks]);
 
   return {
     answers,
-    status: current ? 'ready' : failed ? 'failed' : 'loading',
+    status: idle ? 'idle' : current ? 'ready' : failed ? 'failed' : 'loading',
     more: current?.nextBefore != null,
     loadingMore,
+    moreFailed,
     showMore,
     retry: () => { setFailed(false); setAttempt(value => value + 1); },
   };

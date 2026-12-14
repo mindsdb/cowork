@@ -661,25 +661,31 @@ describe("the asks an agent's page shows above its Terminal", () => {
 });
 
 describe('a page of the answers route', () => {
-  const sentBack = ask('sent-back', { kind: 'sign_off', state: 'answered', decision: 'send_back', opened_seq: 9,
+  const sentBack = ask('sent-back', { kind: 'sign_off', state: 'answered', decision: 'send_back', opened_seq: 9, closed_at: minutesAgo(5),
     handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true, note: 'Name the audience first.' } });
-  const started = { ...ask('started', { kind: 'next_agent', state: 'answered', decision: 'start', opened_seq: 8 }),
+  const started = { ...ask('started', { kind: 'next_agent', state: 'answered', decision: 'start', opened_seq: 8, closed_at: minutesAgo(9) }),
     go_pick: { flow_agent: 'build', harness: 'codex_engine', launch_mode: null, model: 'gpt-6.1', effort: 'high', ultracode: false,
       mode: 'manual', permission_mode: null } };
+  /* The sidecar's cursor, which the desktop sends back as it came. */
+  const cursor = '1797159389123456_8';
 
   it("reads each closed ask with its Send back note, its Start's pick and the next page's cursor", () => {
-    const page = parseAnswerHistory({ asks: [sentBack, started], next_before: 8 });
-    expect(page.next_before).toBe(8);
+    const page = parseAnswerHistory({ asks: [sentBack, started], next_before: cursor });
+    expect(page.next_before).toBe(cursor);
     expect(page.asks[0].handoff?.note).toBe('Name the audience first.');
+    expect(page.asks[0].closed_at).toBe(sentBack.closed_at);
     expect(page.asks[0].go_pick).toBeNull();
     expect(page.asks[1].go_pick).toEqual({ harness: 'codex_engine', launch_mode: null, model: 'gpt-6.1', effort: 'high' });
     expect(parseAnswerHistory({ asks: [], next_before: null })).toEqual({ asks: [], next_before: null });
   });
 
-  it('refuses an open ask, a note that is not text and a pick out of shape', () => {
-    expect(() => parseAnswerHistory({ asks: [ask('open')], next_before: null })).toThrow(MalformedBody);
+  it('refuses an open ask, one with no close time, a note that is not text, a pick out of shape and a cursor that is not text', () => {
+    expect(() => parseAnswerHistory({ asks: [{ ...ask('open'), closed_at: minutesAgo(1) }], next_before: null })).toThrow(MalformedBody);
+    expect(() => parseAnswerHistory({ asks: [{ ...sentBack, closed_at: null }], next_before: null })).toThrow(MalformedBody);
     expect(() => parseAnswerHistory({ asks: [{ ...sentBack, handoff: { ...sentBack.handoff, note: 3 } }], next_before: null }))
       .toThrow(MalformedBody);
     expect(() => parseAnswerHistory({ asks: [{ ...started, go_pick: { harness: 'gemini' } }], next_before: null })).toThrow(MalformedBody);
+    expect(() => parseAnswerHistory({ asks: [sentBack], next_before: 8 })).toThrow(MalformedBody);
+    expect(() => parseAnswerHistory({ asks: [sentBack], next_before: '' })).toThrow(MalformedBody);
   });
 });

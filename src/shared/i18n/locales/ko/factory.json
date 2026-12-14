@@ -1423,7 +1423,6 @@
     },
     "answers": {
       "allow": "허용",
-      "undo": "실행 취소함",
       "own": "직접 입력한 답변",
       "allow_once": "한 번 허용",
       "allow_rule": "항상 허용",

@@ -1423,7 +1423,6 @@
     },
     "answers": {
       "allow": "Permitido",
-      "undo": "Deshecho",
       "own": "Tu propia respuesta",
       "allow_once": "Permitido una vez",
       "allow_rule": "Siempre permitido",

@@ -17,7 +17,8 @@ import { sidecarTakesCodexHome } from '../main/factory/launch-client';
 import { START_AGAIN_INTENTS, type LaunchAnswer } from './factory-launch';
 import { startLineForHarness } from './factory-start-line';
 import { SHORT_WORK_ITEM_ID_CHARS, shortWorkItemId, WORK_ITEM_ID_PATTERN } from './factory-worktree';
-import { parseAskAgentFolder, parseAskPermission, parseAskProposal } from '../renderer/cowork/factory/asks/types';
+import { parseAskAgentFolder, parseAskPermission, parseAskProposal, type FactoryAsk } from '../renderer/cowork/factory/asks/types';
+import type { AnswerHistoryPage } from '../renderer/cowork/factory/inbox/inboxModel';
 import { MalformedBody } from '../renderer/cowork/factory/health/parseHelpers';
 import {
   ASK_ID_MAX_CHARS,
@@ -206,7 +207,7 @@ import {
   type SessionEndRequest,
   type AgentViewRequest,
   COWORK_TOOLS, SIDELOAD_PATH, type SideloadAnswer,
-  type AnsweredPick,
+  type AnsweredPick, type AnswerHistoryQuery,
 } from './factory-contract';
 import { agentViewSession, type ClaudeProcess } from '../main/factory/agent-list';
 import type { AntonCancelRequest } from '../main/factory/agent-stop';
@@ -585,20 +586,45 @@ describe('the factory launch contract with the sidecar', () => {
     expect(Object.keys(marker)).toEqual(['user_id', 'requested_at', 'served_again']);
   }, 30_000);
 
-  /* History reads the answers route, and names a Start's answer by these
-     fields of the go's pick. */
+  /* History reads the answers route: its query and page, a Send back's note
+     on the hand-off, where each answer came from and a typed answer's length,
+     and names a Start's answer by these fields of the go's pick. */
   const ANSWERED_PICK_FIELDS = ['harness', 'launch_mode', 'model', 'effort'] as const satisfies readonly (keyof AnsweredPick)[];
+  const ANSWER_HISTORY_FIELDS = ['asks', 'next_before'] as const satisfies readonly (keyof AnswerHistoryPage)[];
+  const ANSWER_HISTORY_QUERY_FIELDS = ['work_item_id', 'session_id', 'before', 'limit'] as const satisfies readonly (keyof AnswerHistoryQuery)[];
+  const HANDOFF_FIELDS = ['kind', 'flow_agent', 'report_written', 'redo_of', 'note'] as const satisfies readonly (keyof NonNullable<FactoryAsk['handoff']>)[];
+  const ANSWERED_IN = ['inbox', 'tab', 'auto'] as const satisfies readonly NonNullable<FactoryAsk['answered_in']>[];
+  const ANSWER_CHARS = 'answer_chars' satisfies keyof FactoryAsk;
 
-  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)('matches the paired sidecar’s answers route and the go pick fields History reads', () => {
+  it('lists every answers route field and answer source the desktop types hold', () => {
+    expectTypeOf<(typeof ANSWERED_IN)[number]>().toEqualTypeOf<NonNullable<FactoryAsk['answered_in']>>();
+    expectTypeOf<(typeof ANSWER_HISTORY_FIELDS)[number]>().toEqualTypeOf<keyof AnswerHistoryPage>();
+    expectTypeOf<(typeof ANSWER_HISTORY_QUERY_FIELDS)[number]>().toEqualTypeOf<keyof AnswerHistoryQuery>();
+    expectTypeOf<(typeof HANDOFF_FIELDS)[number]>().toEqualTypeOf<keyof NonNullable<FactoryAsk['handoff']>>();
+  });
+
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)('matches the paired sidecar’s answers route, its query and page, and the ask fields History reads', () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
       'import json',
+      'from typing import get_args',
       'from cowork.factory import contract',
+      'from cowork.factory.ask_records import Ask, Handoff',
       'from cowork.factory.go_records import GoPick',
-      'print(json.dumps([contract.FACTORY_ANSWERS_PATH, list(GoPick.model_fields)]))',
+      'from cowork.factory.schemas import AnswerHistory, AnswerHistoryQuery',
+      "answered_in = [value for arg in get_args(Ask.model_fields['answered_in'].annotation) for value in get_args(arg)]",
+      'print(json.dumps([contract.FACTORY_ANSWERS_PATH, list(GoPick.model_fields), list(AnswerHistory.model_fields),',
+      '                  list(AnswerHistoryQuery.model_fields), list(Handoff.model_fields), answered_in,',
+      `                  ${JSON.stringify(ANSWER_CHARS)} in Ask.model_fields]))`,
     ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
-    const [path, pickFields] = JSON.parse(output) as [string, string[]];
+    const [path, pickFields, pageFields, queryFields, handoffFields, answeredIn, answerChars] =
+      JSON.parse(output) as [string, string[], string[], string[], string[], string[], boolean];
     expect(path).toBe(FACTORY_ANSWERS_PATH);
     expect(pickFields).toEqual(expect.arrayContaining([...ANSWERED_PICK_FIELDS]));
+    expect(pageFields).toEqual([...ANSWER_HISTORY_FIELDS]);
+    expect(queryFields).toEqual([...ANSWER_HISTORY_QUERY_FIELDS]);
+    expect(handoffFields).toEqual(expect.arrayContaining([...HANDOFF_FIELDS]));
+    expect(answeredIn).toEqual([...ANSWERED_IN]);
+    expect(answerChars).toBe(true);
   }, 30_000);
 
   /* The sidecar parses each marker this side writes, a store that is never

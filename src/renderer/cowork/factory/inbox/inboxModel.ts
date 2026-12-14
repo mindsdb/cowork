@@ -541,23 +541,25 @@ function ask(value: unknown): FactoryAsk {
   };
 }
 
-/** One page of the answers route: closed asks, newest opening first, and
- * the cursor for the next page, or null on the last one. */
+/** One page of the answers route: closed asks, newest close first, and
+ * the cursor for the next page, or null on the last one. The cursor is the
+ * sidecar's own string, which the next read sends back unchanged as `before`. */
 export interface AnswerHistoryPage {
   asks: FactoryAsk[];
-  next_before: number | null;
+  next_before: string | null;
 }
 
 /**
  * A page of the answers route (FACTORY_ANSWERS_PATH), read as the snapshot
- * reads its asks. An open ask, a note that isn't text or a pick out of shape
- * throws MalformedBody, so History shows a load error rather than a wrong row.
+ * reads its asks. An open ask, one with no close time, a note that isn't text
+ * or a pick out of shape throws MalformedBody, so History shows a load error
+ * rather than a wrong row.
  */
 export function parseAnswerHistory(body: unknown): AnswerHistoryPage {
   const page = record(body);
   return {
     asks: list(page.asks).map(answeredAsk),
-    next_before: page.next_before == null ? null : count(page.next_before),
+    next_before: page.next_before == null ? null : text(page.next_before),
   };
 }
 
@@ -566,7 +568,7 @@ function answeredAsk(value: unknown): FactoryAsk {
   if (parsed.state === 'open') throw new MalformedBody();
   const row = record(value);
   if (row.handoff != null) optionalText(record(row.handoff).note);
-  return { ...parsed, go_pick: row.go_pick == null ? null : answeredPick(row.go_pick) };
+  return { ...parsed, closed_at: stamp(row.closed_at), go_pick: row.go_pick == null ? null : answeredPick(row.go_pick) };
 }
 
 function answeredPick(value: unknown): AnsweredPick {

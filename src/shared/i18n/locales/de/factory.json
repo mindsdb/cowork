@@ -1423,7 +1423,6 @@
     },
     "answers": {
       "allow": "Erlaubt",
-      "undo": "Rückgängig gemacht",
       "own": "Ihre eigene Antwort",
       "allow_once": "Einmal erlaubt",
       "allow_rule": "Immer erlaubt",

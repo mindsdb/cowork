@@ -181,7 +181,7 @@ export const linearSample = snapshot({
     parts: [], answerable_in: ['inbox'], summary: 'Retry three times with backoff', opened_at: minutesBefore(2) })],
   session_costs: [linearCost('build', 3_100_000, 29), linearCost('retry-start', 620_000, 38), linearCost('answer', 60_000, 3)],
 });
-/* The sync job's answered asks, newest opening first, as the answers route
+/* The sync job's answered asks, newest close first, as the answers route
    pages them: Start work's picks and its sign-off sent back with a note, and
    two of Build's permissions allowed once. */
 export const linearAnswers = [

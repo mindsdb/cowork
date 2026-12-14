@@ -1423,7 +1423,6 @@
     },
     "answers": {
       "allow": "許可",
-      "undo": "取り消し",
       "own": "自分で入力した回答",
       "allow_once": "1 回だけ許可",
       "allow_rule": "常に許可",

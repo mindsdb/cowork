@@ -92,9 +92,10 @@ export interface WorkItemPageProps {
   notice?: ReactNode;
   /* The rest of the cards the Inbox shows on Overview, under the asks. */
   children?: ReactNode;
-  /* The work item's asks this window saw close, which History lists before
-     the sidecar's page has them. */
-  closedAsks?: readonly FactoryAsk[];
+  /* The work item's asks in this window, open and closed. History lists the
+     ones that closed before the sidecar's page has them, and leaves out an
+     ask that opened again. */
+  windowAsks?: readonly FactoryAsk[];
   /* The model catalog that names a Start's pick in History. */
   modelMeta?: StartCatalog['modelMeta'];
 }
@@ -167,15 +168,16 @@ export function WorkItemPage({ entry, load, ...rest }: WorkItemPageProps) {
 }
 
 function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onOpenAgent, navigationActive, visible, connected, models, asks,
-  notice, children, closedAsks = NO_ASKS, modelMeta }: WorkItemPageProps & { entry: InboxEntry }) {
+  notice, children, windowAsks = NO_ASKS, modelMeta }: WorkItemPageProps & { entry: InboxEntry }) {
   const { t } = useTranslation('factoryInbox');
   const [view, setView] = useState<View>('overview');
-  const history = useAnswerHistory({ workItemId: entry.item.id }, closedAsks);
+  const history = useAnswerHistory({ workItemId: entry.item.id }, windowAsks);
   const historyCount = history.status === 'ready' ? String(history.answers.length) + (history.more ? '+' : '') : undefined;
-  /* Each History row names the agent that asked, as its row in Agents does. */
-  const historyAgent = (sessionId: string | null | undefined) => {
-    const agent = entry.agents.find(candidate => candidate.session_id === sessionId);
-    return agent ? agentTitle(t, agent) : undefined;
+  /* Each History row names the agent that asked, as its row in Agents does,
+     or by the ask's own agent name once the agent left the work item's list. */
+  const historyAgent = (ask: FactoryAsk) => {
+    const agent = entry.agents.find(candidate => candidate.session_id === ask.session_id);
+    return agent ? agentTitle(t, agent) : ask.agent_name || undefined;
   };
   const [panel, setPanel] = useState(true);
   const [propertiesOpen, setPropertiesOpen] = useState(true);

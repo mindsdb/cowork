@@ -125119,40 +125119,6 @@
       "text": "4ef6221d6213"
     }
   },
-  "factory:history.answers.undo": {
-    "de": {
-      "from": "dcccf568dff9",
-      "text": "b1c2a7116fa7"
-    },
-    "es": {
-      "from": "dcccf568dff9",
-      "text": "e77209317a0e"
-    },
-    "fr": {
-      "from": "dcccf568dff9",
-      "text": "58524ce81f34"
-    },
-    "it": {
-      "from": "dcccf568dff9",
-      "text": "5c56e4286bc4"
-    },
-    "ja": {
-      "from": "dcccf568dff9",
-      "text": "1e32b149d4bb"
-    },
-    "ko": {
-      "from": "dcccf568dff9",
-      "text": "a443f2dda375"
-    },
-    "pt-BR": {
-      "from": "dcccf568dff9",
-      "text": "c3e7d8ecf089"
-    },
-    "zh-CN": {
-      "from": "dcccf568dff9",
-      "text": "fef96e34f77b"
-    }
-  },
   "factory:history.byAuto": {
     "de": {
       "from": "28ba920a2cda",

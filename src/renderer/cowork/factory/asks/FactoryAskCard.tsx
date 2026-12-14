@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent,
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import type { FactoryAgentInfo, LaunchResult } from '../../../../shared/factory-launch';
 import { startHarnessPath, type StartCatalog } from '../start/StartPicks';
+import { startPath } from '../harness/harnessOptions';
 import type { LaunchOpening } from '../start/firstStart';
 import { ProposalStart, type ProposalRecovery, type AnswerAsk } from '../start/ProposalStart';
 import type { StartState } from '../start/HostedStartComposer';
@@ -12,7 +13,7 @@ import { MarkdownContent } from '../../components/markdown/MarkdownContent';
 import Button from '../../components/ui/Button';
 import {
   agentProposal, answerableNow, ASK_REOPEN_REASONS, askProjectionKey, hasOpeningSequence, isAgentQuestion, isAntonAsk, isEngineAsk,
-  isPageQuestion, optionValue, takesTypedAnswer, type AskAnswer, type AskOption, type FactoryAsk, type QuestionReply,
+  isPageQuestion, optionValue, takesTypedAnswer, type AskAnswer, type AskOption, type FactoryAsk, type QuestionReply, type RuleItem,
 } from './types';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { AskAnswerRefused } from './useFactoryAsks';
@@ -242,29 +243,45 @@ function stateLabel(ask: FactoryAsk, tabOnly: boolean, elapsed: boolean) {
 const HISTORY_DECISIONS: Readonly<Record<string, AnswerTone>> = {
   allow_once: 'go', allow_rule: 'go', allow: 'go', deny: 'refused', start: 'go', not_now: 'held', sign_off: 'go', send_back: 'held',
   rerun: 'held', approve_review_edits: 'go', keep: 'go', revert: 'refused', end_agent: 'refused', keep_running: 'held',
-  save: 'go', edit: 'go', drop: 'refused', undo: 'held',
+  save: 'go', edit: 'go', drop: 'refused',
 };
 export type AnswerTone = 'go' | 'held' | 'refused' | 'neutral';
 
-/* "Claude · Sonnet 5.5 · Medium": the pick a Start started its agent with. */
+/* "Claude · Sonnet 5.5 · Medium": the pick a Start started its agent with.
+   A Codex pick names its path as the harness menu does, and Claude reads
+   Claude alone, as RT2-After-Fold-v4 draws it. */
 function pickAnswer(pick: AnsweredPick, t: Translate, models: AskCardProps['models']): string {
-  const harnessName = t('harnessMenu.' + (pick.harness === 'claude_code' ? 'claude' : pick.harness === 'anton' ? 'anton' : 'codex'));
+  const harnessName = t('harnessMenu.' + (pick.harness === 'claude_code' ? 'claude' : pick.harness === 'anton' ? 'anton'
+    : startPath(pick.harness, pick.launch_mode)));
   const effortName = pick.effort ? t('effort.levels.' + pick.effort, { ns: 'models', defaultValue: pick.effort }) : null;
   return pickParts({ harness: pick.harness, model: pick.model, harnessName, effortName }, models).filter(Boolean).join(' · ');
 }
 
+/* A rule card's answer: the sidecar records each rule's choice on the rule
+   (`rules[].decision`), never on the ask. Every rule dropped reads Dropped,
+   any rule edited reads Edited and saved, and the rest Saved. */
+function ruleCardDecision(rules: readonly RuleItem[] | undefined): string {
+  if (!rules?.length) return '';
+  if (rules.every(rule => rule.decision === 'drop')) return 'drop';
+  return rules.some(rule => rule.decision === 'edit') ? 'edit' : 'save';
+}
+
 /** How a closed ask ended, in History's words, and the color its answer
  * takes. A question names the option picked, and an answer typed in your own
- * words only as such, since the sidecar keeps its length alone. Auto's
- * answer says so. */
+ * words only as such, since the sidecar keeps its length alone. So does a
+ * question answered in the agent's own Terminal or chat, whose harness
+ * reported its option (an Anton label) or its typed length; with neither, it
+ * reads as its state. Auto's answer says so. */
 export function historyAnswer(ask: FactoryAsk, t: Translate, models?: AskCardProps['models']): { text: string; tone: AnswerTone } {
-  const decision = ask.decision ?? '';
+  const decision = ask.kind === 'rule_proposal' ? ruleCardDecision(ask.rules) : ask.decision ?? '';
+  const answeredQuestion = ask.kind === 'question'
+    && (ask.state === 'answered' || (ask.state === 'answered_in_tab' && Boolean(decision || ask.answer_chars)));
   let answer: { text: string; tone: AnswerTone };
-  if (ask.state !== 'answered') answer = { text: t('asks.states.' + stateLabel(ask, false, false)), tone: 'neutral' };
-  else if (ask.kind === 'question' || isPageQuestion(ask)) {
+  if (answeredQuestion) {
     answer = { text: decision || t(ask.answer_text || ask.answer_chars ? 'history.answers.own' : 'asks.states.answered'), tone: 'neutral' };
-  } else if (decision === 'start' && ask.go_pick) answer = { text: pickAnswer(ask.go_pick, t, models), tone: 'neutral' };
-  else if (decision in HISTORY_DECISIONS) answer = { text: t('history.answers.' + decision), tone: HISTORY_DECISIONS[decision] };
+  } else if (ask.state !== 'answered') answer = { text: t('asks.states.' + stateLabel(ask, false, false)), tone: 'neutral' };
+  else if (decision === 'start' && ask.go_pick) answer = { text: pickAnswer(ask.go_pick, t, models), tone: 'neutral' };
+  else if (Object.hasOwn(HISTORY_DECISIONS, decision)) answer = { text: t('history.answers.' + decision), tone: HISTORY_DECISIONS[decision] };
   else answer = { text: t('asks.states.answered'), tone: 'neutral' };
   return ask.answered_in === 'auto' ? { ...answer, text: t('history.byAuto', { answer: answer.text }) } : answer;
 }
@@ -866,7 +883,8 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
           ? <Button size="sm" variant="subtle" className="factory-answer__details" onClick={() => setDetailsOpen(true)}>{t('asks.rows.details')}</Button>
           : <span aria-hidden="true" />}
       </div>
-      <AskDetails open={detailsOpen} onClose={() => setDetailsOpen(false)} title={headings.next ?? label} subtitle={line} content={detailsContent}>
+      {/* Details holds nothing to keep, such as a draft, so it renders only while open. */}
+      {detailsOpen && <AskDetails open onClose={() => setDetailsOpen(false)} title={headings.next ?? label} subtitle={line} content={detailsContent}>
         <article ref={cardElement} className="factory-ask factory-ask--details factory-ask--history" tabIndex={-1}>
           <div className="factory-ask-details__panel">
             {shownText ? <div className="factory-ask-details__text">
@@ -884,7 +902,7 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
             {chip}
           </footer>
         </article>
-      </AskDetails>
+      </AskDetails>}
     </>;
   }
 
