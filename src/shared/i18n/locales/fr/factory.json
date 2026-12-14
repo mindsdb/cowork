@@ -925,7 +925,11 @@
       "unknown": "L’agent de {item} qui a écrit cette page.",
       "unknownNoItem": "L’agent qui a écrit cette page.",
       "none": "aucun auteur : vous avez écrit cette page",
-      "laterHarness": "Les envois du panier vers cet environnement arriveront dans une version ultérieure"
+      "laterHarness": "Les envois du panier vers cet environnement arriveront dans une version ultérieure",
+      "resume": "L’agent de {item} qui a écrit cette page est arrêté. Envoyer relance l’agent, puis lui transmet vos notes.",
+      "resumeNoItem": "L’agent qui a écrit cette page est arrêté. Envoyer relance l’agent, puis lui transmet vos notes.",
+      "resumeWithCoordinator": "L’agent de {item} qui a écrit cette page est arrêté. Envoyer relance d’abord le coordinateur, puis l’auteur de la page, qui reçoit vos notes.",
+      "resumeWithCoordinatorNoItem": "L’agent qui a écrit cette page est arrêté. Envoyer relance d’abord le coordinateur, puis l’auteur de la page, qui reçoit vos notes."
     },
     "reasons": {
       "needs_you": "Non envoyé : {agent} a besoin de vous. Répondez à sa demande, puis renvoyez vos notes.",

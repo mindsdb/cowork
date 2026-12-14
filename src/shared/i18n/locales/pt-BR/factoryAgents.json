@@ -212,5 +212,36 @@
   },
   "total": {
     "today": "Hoje {cost} e {time}"
+  },
+  "resumeNote": {
+    "stopped": "{agent} parou às {time}",
+    "coordinatorStopped": "O coordenador parou às {time}",
+    "interrupted": "{agent} foi interrompido às {time}",
+    "ended": "{agent} foi encerrado às {time}",
+    "writtenBy": "Escrita por {writer}",
+    "outside": "Editada fora do Cowork",
+    "byYou": "Editada por você",
+    "version": "Versão {version}",
+    "changed": "Alterada desde a parada",
+    "noNote": "Sem nota",
+    "edit": "Editar",
+    "editLabel": "Editar a nota de {agent}",
+    "close": "Fechar notas",
+    "save": "Salvar nota",
+    "cancel": "Cancelar",
+    "where": "Situação atual",
+    "next": "Próximos passos",
+    "open": "Em aberto",
+    "note": "Nota",
+    "startLine": "Instrução de início",
+    "staged": "As alterações serão salvas ao retomar.",
+    "resumePair": "Retomar com o coordenador",
+    "start": "Iniciar",
+    "startAgent": "Iniciar um novo agente",
+    "stale": "A nota ou o agente mudou. Confira a versão mais recente antes de continuar.",
+    "unavailable": "Não foi possível retomar este agente.",
+    "wrongWriter": "O agente que escreveu esta página não pode mais receber estas notas.",
+    "replacement": "A transcrição não está mais disponível. Inicie um novo agente nesta etapa do mesmo item de trabalho.",
+    "loading": "Lendo a nota de retomada…"
   }
 }

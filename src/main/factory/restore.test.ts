@@ -27,6 +27,7 @@ function row(overrides: Partial<RestorableTab> = {}): RestorableTab {
     work_item_title: 'Fix the sync job',
     project_label: null,
     state: 'working',
+    interrupted_step: true,
     tab_open: true,
     pid: null,
     harness: 'claude_code',
@@ -37,7 +38,7 @@ function row(overrides: Partial<RestorableTab> = {}): RestorableTab {
 
 const COORDINATOR_ROW = row({
   session_id: COORDINATOR, launch_seq: 3, name: 'coordinator', flow_agent: 'coordinator', work_item_id: null,
-  work_item_title: null, project_label: 'engineering', state: 'idle', tab_open: false, harness_session_id: null,
+  work_item_title: null, project_label: 'engineering', state: 'idle', interrupted_step: false, tab_open: false, harness_session_id: null,
 });
 
 interface Harness {
@@ -59,6 +60,8 @@ function harness(options: {
     currentScope: () => state.scope,
     restorableTabs: vi.fn(async () => (options.listed ? options.listed() : { ok: true as const, tabs: [row(), COORDINATOR_ROW] })),
     holdsSession: vi.fn(() => false),
+    missingTranscript: vi.fn(async () => false),
+    reportMissingTranscript: vi.fn(async () => true),
     relaunch: vi.fn(async (sessionId: string, relaunch: RelaunchOptions) => (options.relaunch ? options.relaunch(sessionId, relaunch) : { ok: true as const })),
     stops: () => 0,
     accountHome: () => ACCOUNT_HOME,
@@ -102,6 +105,42 @@ describe('the restore pass', () => {
     expect(h.deps.signalGroup).not.toHaveBeenCalled();
   });
 
+  it('records a missing nonempty Claude conversation before restore can open a process', async () => {
+    const missing = row({ conversation_empty: false });
+    const h = harness({ listed: () => ({ ok: true, tabs: [missing, COORDINATOR_ROW] }),
+      overrides: { missingTranscript: vi.fn(async () => true) } });
+    await createFactoryRestore(h.deps).run();
+    expect(h.deps.reportMissingTranscript).toHaveBeenCalledWith(missing);
+    expect(vi.mocked(h.deps.relaunch).mock.calls.map(([id]) => id)).toEqual([COORDINATOR]);
+  });
+
+  it('saves the interrupted worker’s crash offer when another tab’s missing report fails', async () => {
+    const missing = { ...COORDINATOR_ROW, inspect_only: true, conversation_empty: false, harness_session_id: BUILD_CONVERSATION };
+    const h = harness({ listed: () => ({ ok: true, tabs: [missing, row()] }), overrides: {
+      missingTranscript: vi.fn(async target => target.session_id === COORDINATOR),
+      reportMissingTranscript: vi.fn(async () => false),
+      unexpectedClose: () => ({ closedAt: '2026-12-13T11:00:00Z', scope: null, scopeKnown: false }),
+    } });
+    await createFactoryRestore(h.deps).run();
+    expect(h.cards[0][1].agents).toEqual([expect.objectContaining({ sessionId: BUILD, interrupted: true, back: 'back' })]);
+  });
+
+  it('inspects a deliberately stopped tab after quit without restoring it or including it in the crash card', async () => {
+    const stopped = row({ state: 'stopped', inspect_only: true, conversation_empty: false, pid: 4242 });
+    for (const alive of [false, true]) {
+      const h = harness({ listed: () => ({ ok: true, tabs: [stopped, COORDINATOR_ROW] }), overrides: {
+        missingTranscript: vi.fn(async () => true),
+        unexpectedClose: () => ({ closedAt: '2026-12-13T11:00:00Z', scope: null, scopeKnown: false }),
+        isAlive: () => alive, commandLine: async () => 'claude --resume ' + BUILD_CONVERSATION,
+      } });
+      await createFactoryRestore(h.deps).run();
+      expect(h.deps.reportMissingTranscript).toHaveBeenCalledTimes(alive ? 0 : 1);
+      expect(h.deps.signalGroup).not.toHaveBeenCalled();
+      expect(vi.mocked(h.deps.relaunch).mock.calls.map(([id]) => id)).toEqual([COORDINATOR]);
+      expect(h.cards[0][1].agents.map(agent => agent.sessionId)).toEqual([COORDINATOR]);
+    }
+  });
+
   it('keeps going after a relaunch that fails, which launches nothing more', async () => {
     const h = harness({ relaunch: (sessionId) => (sessionId === BUILD ? { ok: false, reason: 'worktree_failed' } : { ok: true }) });
     await createFactoryRestore(h.deps).run();
@@ -131,7 +170,7 @@ describe('the restore pass', () => {
       },
     });
     await createFactoryRestore(h.deps).run();
-    expect(h.deps.signalGroup).toHaveBeenCalledWith(4242, 'SIGHUP');
+    expect(h.deps.signalGroup).not.toHaveBeenCalled();
     expect(h.deps.relaunch).not.toHaveBeenCalled();
   });
 
@@ -184,8 +223,8 @@ describe('a claude the last run left behind', () => {
     });
     await createFactoryRestore(h.deps).run();
     expect(vi.mocked(h.deps.signalGroup).mock.calls).toEqual([[4242, 'SIGHUP'], [4242, 'SIGKILL']]);
-    expect(slept).toBe(STALE_PROCESS_WAIT_MS);
-    expect(h.deps.relaunch).toHaveBeenCalledOnce();
+    expect(slept).toBe(STALE_PROCESS_WAIT_MS * 2);
+    expect(h.deps.relaunch).not.toHaveBeenCalled();
   });
 
   it("ends a claude whose conversation moved after it started, by the session's settings file under a folder with a space", async () => {
@@ -408,11 +447,20 @@ describe('the restore card', () => {
       closedAt: closed.closedAt,
       agentCount: 3,
       agents: [
-        { sessionId: BUILD, name: 'build-12', flowAgent: 'build', workItemTitle: 'Fix the sync job', projectLabel: null, back: 'back' },
+        { sessionId: BUILD, name: 'build-12', flowAgent: 'build', workItemTitle: 'Fix the sync job', projectLabel: null, back: 'back', interrupted: true },
         { sessionId: COORDINATOR, name: 'coordinator', flowAgent: 'coordinator', workItemTitle: null, projectLabel: 'engineering', back: 'back_idle' },
         { sessionId: '9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a', name: 'review-12', flowAgent: 'review', workItemTitle: 'Fix the sync job', projectLabel: null, back: 'not_back' },
       ],
     }]]);
+  });
+
+  it('offers no continuation for an older list or an agent that was idle under an ask', async () => {
+    for (const interrupted_step of [undefined, false]) {
+      const h = harness({ listed: () => ({ ok: true, tabs: [row({ state: 'needs_you', interrupted_step })] }),
+        overrides: { unexpectedClose: () => closed } });
+      await createFactoryRestore(h.deps).run();
+      expect(h.cards[0][1].agents[0]).not.toHaveProperty('interrupted');
+    }
   });
 
   it('is saved once a run, by its first pass, and never after a clean quit or with no agent to name', async () => {

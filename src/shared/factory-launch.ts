@@ -5,6 +5,7 @@
  * the launch; the agent's page is in src/renderer/cowork/factory/agent/.
  */
 
+import type { ContinueResult, ResumeEdit, ResumePreview } from './factory-resume';
 import {
   REFUSAL_CODES, WORKTREE_CALL_FAILURES, type WorktreeAuthority, type WorktreeCall, type WorktreeCallFailure, type WorktreeOpening,
   type WorktreePreview, type WorktreeRefusalCode, type WorktreeTarget,
@@ -262,6 +263,7 @@ export interface RestoreCardAgent {
   readonly workItemTitle: string | null;
   readonly projectLabel: string | null;
   readonly back: RestoreCardBack;
+  readonly interrupted?: boolean;
 }
 
 /* The card at the top of the work items list after Cowork closed
@@ -464,6 +466,8 @@ export interface FactoryLaunchBridge {
   /* The members below are absent on an older shell, so the window calls
      them with `?.`. Resume relaunches an agent whose process exited without
      Cowork asking, in the same Terminal. */
+  previewStoppedAgent?(sessionId: string): Promise<ResumePreview | null>;
+  continueStoppedAgent?(sessionId: string, revision: string, edits?: readonly ResumeEdit[]): Promise<ContinueResult>;
   resumeAgent?(sessionId: string, mode?: 'own_login' | 'mindshub'): Promise<ResumeResult>;
   mindshubNotices?(): Promise<readonly MindsHubNotice[]>;
   /* Start again after a Codex tab's trust step: once Codex trusts Cowork's

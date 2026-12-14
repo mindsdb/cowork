@@ -27,6 +27,7 @@ import { VersionDiff } from './VersionDiff';
 import { VersionsPanel } from './VersionsPanel';
 import { LoadError } from './LoadError';
 import { TrayButton, TrayPanel } from './TrayPanel';
+import { useAgentResume } from '../resume/AgentResume';
 import { useLibraryTray } from './useLibraryTray';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { updatePageItems } from './updatePageAction';
@@ -557,7 +558,9 @@ export function LibraryPage({
   const group = pageGroup(summary.kind);
   const shownDiff = diff?.pageId === summary.page_id ? diff : null;
   const inbox = useInboxSnapshot();
+  const { requestResume, popover } = useAgentResume();
   const tray = useLibraryTray({
+    requestResume,
     pageId: initial.page_id, connected, changed: trayChanged, snapshot: inbox, onStalePage: retry,
     pageWriter: { sessionId: summary.writer_session_id, label: agent || null, workItemTitle: summary.work_item_title },
   });
@@ -861,6 +864,7 @@ export function LibraryPage({
     {!edit && history && history.pageId === summary.page_id && visible &&
       <HistoricalPage key={history.pageId + ':' + history.version} pageId={history.pageId}
         version={history.version} title={summary.title} onClose={() => setHistory(null)} />}
+    {popover}
     {!edit && tray.open && <TrayPanel tray={tray} path={summary.path}
       onOpenThread={sendId => {
         setDiff(null);
