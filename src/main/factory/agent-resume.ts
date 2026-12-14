@@ -234,6 +234,7 @@ export function createAgentResume(deps: ResumeDependencies) {
       if (!process?.info.running) {
         if (!await deps.stopPrevious(target, target.harness, connection.current) || !connection.current()) return UNAVAILABLE;
         const result = await deps.launcher.relaunch(id, {
+          ...(target.launch_mode === 'mindshub' && { hostedProjectId: target.project_id }),
           seq: target.launch_seq, intent: 'resume', harness: target.harness, announce: false, confirmationCurrent: connection.current,
         });
         if (!result.ok) return result.reason === 'stale_launch' ? STALE : UNAVAILABLE;
