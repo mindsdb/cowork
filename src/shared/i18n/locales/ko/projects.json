@@ -81,7 +81,7 @@
         "airHasRoom": "{hasModel, select, true {{scope, select, org {소유자나 관리자가 ‘예산’에서 한도를 올릴 때까지 {model}을(를) 실행할 수 없습니다. 다른 모델은 계속 사용할 수 있습니다.} other {관리자가 ‘예산’에서 한도를 올릴 때까지 {model}을(를) 실행할 수 없습니다. 다른 모델은 계속 사용할 수 있습니다.}}} other {{scope, select, org {소유자나 관리자가 ‘예산’에서 한도를 올릴 때까지 유료 모델을 실행할 수 없습니다. MindsHub Air는 무료 제공량이 남아 있는 동안 계속 사용할 수 있습니다.} other {관리자가 ‘예산’에서 한도를 올릴 때까지 유료 모델을 실행할 수 없습니다. MindsHub Air는 무료 제공량이 남아 있는 동안 계속 사용할 수 있습니다.}}}}"
       },
       "window": {
-        "usedUpTitle": "{window, select, 7d {주간 제공량 모두 사용} other {5시간 제공량 모두 사용}}",
+        "usedUpTitle": "{window, select, 7d {주간 한도 모두 사용} other {세션 한도 모두 사용}}",
         "onWallet": "더 사용할 수 있을 때까지 API 요금으로 잔액에서 계속합니다.",
         "onWalletIfOn": "결제에서 잔액 사용을 켠 경우 작업은 API 요금으로 잔액에서 계속되고, 그렇지 않으면 더 사용할 수 있을 때까지 일시 중지됩니다.",
         "onWalletWithTime": "{time}에 더 사용할 수 있을 때까지 API 요금으로 잔액에서 계속합니다.",
@@ -100,7 +100,7 @@
         "pausedBalanceOffFundsMember": "더 사용할 수 있을 때까지 플랜의 작업이 일시 중지됩니다. 조직 소유자에게 잔액 사용을 켜고 잔액을 충전해 달라고 요청하세요.",
         "pausedBalanceOffFundsWithTime": "{time}까지 플랜의 작업이 일시 중지됩니다. API 요금으로 계속하려면 결제에서 잔액 사용을 켜고 잔액을 충전하세요.",
         "pausedBalanceOffFundsWithTimeMember": "{time}까지 플랜 작업이 일시 중지됩니다. 조직 소유자에게 잔액 사용을 켜고 잔액을 충전해 달라고 요청하세요.",
-        "lowTitle": "{window, select, 7d {주간} other {5시간}} 제공량 {percent} 남음",
+        "lowTitle": "{window, select, 7d {주간} other {세션}} 한도 {percent} 남음",
         "lowThenWallet": "그 후에는 더 사용할 수 있을 때까지 작업이 API 요금으로 잔액에서 계속됩니다.",
         "lowThenWalletIfOn": "그 후에는 결제에서 잔액 사용을 켠 경우 작업이 API 요금으로 잔액에서 계속되고, 그렇지 않으면 더 사용할 수 있을 때까지 일시 중지됩니다.",
         "lowThenWalletWithTime": "그 후에는 {time}에 더 사용할 수 있을 때까지 작업이 API 요금으로 잔액에서 계속됩니다.",

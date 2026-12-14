@@ -943,7 +943,7 @@ describe('deriveComposerWarning on a plan', () => {
   it('warns at 90% of a window with a wallet that cannot carry it, stepped for dismissal, with Pro on offer', () => {
     const w = deriveComposerWarning(planRead('plus', [{ window: '5h', percentUsed: 91, resetsAt: IN_2H }], EMPTY_WALLET));
     expect(w.kind).toBe('window_low');
-    expect(w.title).toBe('9% of your 5-hour allowance left');
+    expect(w.title).toBe('9% of your session limit left');
     expect(w.body).toMatch(/^After that, tasks pause until .+\.$/);
     expect(w.dismissKey).toBe('window_low:5h:2');
     expect(w.actions.map((a) => a.key)).toEqual(['viewUsage', 'upgrade']);
@@ -969,8 +969,8 @@ describe('deriveComposerWarning on a plan', () => {
     }));
     expect(w.kind).toBe('window_on_wallet');
     expect(w.tone).toBe('warning');
-    expect(w.title).toBe('Weekly allowance used up');
-    expect(w.body).toMatch(/Tasks continue from your wallet at API rates if you've turned on balance use in Billing, or pause until more is available at .+\. Each use stops counting 7 days after it happens, so there's no fixed reset day\.$/);
+    expect(w.title).toBe('Weekly limit used up');
+    expect(w.body).toMatch(/Tasks continue from your balance at API rates if you've turned on balance use in Billing, or pause until more is available at .+\. Each use stops counting 7 days after it happens, so there's no fixed reset day\.$/);
     // Nothing above Pro to offer.
     expect(w.actions.map((a) => a.key)).toEqual(['viewUsage']);
   });
@@ -993,8 +993,8 @@ describe('deriveComposerWarning on a plan', () => {
     it('on: says the wallet carries on, as before the setting existed', () => {
       const w = deriveComposerWarning(read(100, true, SHORT));
       expect(w.kind).toBe('window_on_wallet');
-      expect(w.body).toMatch(/^Continuing from your wallet at API rates until more is available at /);
-      expect(deriveComposerWarning(read(91, true, SHORT)).body).toMatch(/^After that, tasks continue from your wallet at API rates until more/);
+      expect(w.body).toMatch(/^Continuing from your balance at API rates until more is available at /);
+      expect(deriveComposerWarning(read(91, true, SHORT)).body).toMatch(/^After that, tasks continue from your balance at API rates until more/);
     });
 
     it('off: a full window pauses even with a full wallet, and offers the setting instead of funds', () => {

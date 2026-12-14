@@ -17,7 +17,7 @@ import './docModal.css';
 export default function DocModal({ artifact, onClose, onAskAgent, conversationId = null }) {
   const { t } = useTranslation('docs');
   const { layout, toggle, modalProps } = useViewerModal(true);
-  const { isNarrow } = useBreakpoint();
+  const { isNarrow, isMobile } = useBreakpoint();
   const shownTab = useRef(null);
   const onViewChange = useCallback((view) => { shownTab.current = view.tab; }, []);
   const openChat = useOriginChatAction({
@@ -37,7 +37,8 @@ export default function DocModal({ artifact, onClose, onAskAgent, conversationId
         variant="modal"
         fillsWindow={layout.maximized}
         maximized={layout.maximized}
-        onToggleMaximized={() => toggle('maximized')}
+        // Always full screen on a phone (a sheet, ui/Modal): no maximize there.
+        onToggleMaximized={isMobile ? undefined : () => toggle('maximized')}
         projectRef={artifact.projectId || 'local'}
         artifactId={artifact.id}
         title={artifact.title}

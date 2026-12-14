@@ -94,7 +94,9 @@ import { MODEL_ROUTER } from '../../lib/modelCatalog';
 import { useArtifactStats } from './stats/useArtifactStats';
 import { canPreviewDocument, documentPreviewType } from '../../preview/kinds';
 import { useTranslation } from '../../../lib/i18n';
+import { useBreakpoint } from '../../hooks/useBreakpoint';
 import { htmlText, showArtifactOnScreen } from '../../lib/voice/screenArtifacts';
+import { useVoiceCallContext } from '../../lib/voice/voiceCallContext';
 import { showWidgetOnScreen } from '../../lib/voice/screenWidgets';
 import './artifactWorkspace.css';
 import {
@@ -336,12 +338,22 @@ export function ArtifactViewer({
   useEffect(() => {
     if (!open) restoreLayers();
   }, [open, restoreLayers]);
+  // A phone or a narrow window edits by chatting (the bar at the bottom)
+  // only: Live edit's in-page editing and pinning comments onto the page
+  // don't fit there, so neither is offered. The rail's Edit tab takes the
+  // person to the bar instead.
+  const { isNarrow: compact, isMobile: phone } = useBreakpoint();
+  // The voice call's button, with every rule the app's other call buttons
+  // keep, and its card while a call is up: the viewer covers the floating one.
+  const { shortcut: callShortcut, card: callCard } = useVoiceCallContext();
   const sidePanelId = useId();
   const { layout, toggle: toggleLayout, modalProps } = useViewerModal(open);
   // The bar takes the caret when the viewer opens (QuickEditBar), once per open.
   const [barFocusRequest, setBarFocusRequest] = useState(0);
   const barFocusUsed = useRef(0);
-  useEffect(() => { if (open) setBarFocusRequest((n) => n + 1); }, [open, artifact?.id]);
+  // Not when compact, where on a phone the caret brings the keyboard up over
+  // the artifact before the person has seen it.
+  useEffect(() => { if (open && !compact) setBarFocusRequest((n) => n + 1); }, [open, artifact?.id, compact]);
   const [sourceOffPrompt, setSourceOffPrompt] = useState(false);
   // Fallback target for a repair: a brand-new chat. Used when the viewer has no
   // host chat (opened from the artifacts list) and the host either offers no
@@ -378,14 +390,14 @@ export function ArtifactViewer({
   const artifactKey = artifact?.artifactKey
     || pub.artifactKey
     || artifactCommentsKey(artifactIdentity(artifact));
-  const commentsEnabled = !documentType && !!artifactKey && (
+  const commentsEnabled = !compact && !documentType && !!artifactKey && (
     workspace.commentsReady
     || (!!pub.publishedUrl && pub.accessMode === 'restricted')
   );
   // Injecting the inert marker bridge only needs the stable comment identity;
   // it does not need to wait for the comments transport to finish provisioning.
   // Waiting used to remount the whole HTML artifact as commentsReady flipped.
-  const commentLayerRequested = !documentType && !!artifactKey;
+  const commentLayerRequested = !compact && !documentType && !!artifactKey;
   // Read by the load effect below rather than listed as its dependency. The key
   // can arrive from the status refresh after the preview painted — late on a
   // slow connection — and swapping `src` then reloads the page the user is
@@ -736,6 +748,9 @@ export function ArtifactViewer({
      shows, read when the operator asks. */
   const onScreenRef = useRef(null);
   onScreenRef.current = { artifact, textPreview, previewDoc, textExt };
+  // What a change asked for by voice needs (set where the ask bar's
+  // controller is made, below): the call asks the way the bar does.
+  const voiceChangeRef = useRef(null);
   useEffect(() => {
     if (!open || !artifact) return undefined;
     return showArtifactOnScreen(() => {
@@ -750,6 +765,15 @@ export function ArtifactViewer({
       if (source) visible = htmlText(source.html);
       const type = shown.type || (ext || artifactExtension(shown.path || '')).replace(/^\./, '');
       return { title: shown.title || shown.path?.split('/').pop() || '', type, text: visible, reading: Boolean(source?.reading) };
+    }, (request) => {
+      const change = voiceChangeRef.current;
+      if (!change?.can) return null;
+      // Unsaved Live edit text: a change would land on top of it, which the
+      // bar asks about first. The call can't, so it says so.
+      if (change.dirty) throw new Error('This artifact has unsaved edits. Ask the user to save or discard them first.');
+      change.send(request);
+      return `Asked for the change to "${change.title}". Tell the user in a few words that it is being made, `
+        + 'and they will see it in the preview.';
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, artifact?.path]);
@@ -1359,6 +1383,12 @@ export function ArtifactViewer({
       void setCommentStatus(threadId, 'open');
     },
   });
+  const voiceChangeTitle = artifact?.title || artifact?.path?.split('/').pop() || '';
+  const quickEditSend = quickEdit.send;
+  const workspaceDirty = !!workspace.dirty;
+  useEffect(() => {
+    voiceChangeRef.current = { can: canQuickEdit, dirty: workspaceDirty, send: quickEditSend, title: voiceChangeTitle };
+  }, [canQuickEdit, workspaceDirty, quickEditSend, voiceChangeTitle]);
 
   // The publish review's choices (ENG-4409). Publish this change re-publishes
   // the draft to the same link with the same access (usePublish update), then
@@ -1463,7 +1493,7 @@ export function ArtifactViewer({
   // width. Turning it off with unsaved text asks first.
   // A document (ENG-4687) has no text to edit: its source is binary, and a
   // text file an older server sends beside it isn't the document.
-  const canSource = !!workspace.source && !workspace.source.binary && !documentType
+  const canSource = !compact && !!workspace.source && !workspace.source.binary && !documentType
     && workspace.capabilities?.canEdit !== false;
   const sourceOn = layers.source && canSource;
   sourceOnRef.current = sourceOn;
@@ -1745,6 +1775,14 @@ export function ArtifactViewer({
   // Resolved and dismissed ones are done with.
   const openCommentCount = (comments.threads || []).filter(isOpenThread).length;
   const railTabs = [
+    compact && canQuickEdit && {
+      id: 'ask',
+      icon: Ico.edit(16),
+      label: t('rail.askChange'),
+      description: t('rail.askChangeHint'),
+      pressed: false,
+      onSelect: () => setBarFocusRequest((n) => n + 1),
+    },
     canSource && {
       id: 'source',
       icon: Ico.edit(16),
@@ -1918,7 +1956,9 @@ export function ArtifactViewer({
     setTextSelection,
   };
 
-  const headerLayout = {
+  // A phone's viewer is always full screen (a sheet, ui/Modal), so it offers
+  // no maximize or restore.
+  const headerLayout = phone ? null : {
     ...layout,
     onToggle: toggleLayout,
   };
@@ -2113,10 +2153,21 @@ export function ArtifactViewer({
         <ViewerModeRail
           label={t('rail.ariaLabel')}
           tabs={railTabs}
+          tools={callShortcut ? [{
+            id: 'voice',
+            icon: Ico.voice(16),
+            label: callShortcut.label,
+            description: callShortcut.onClick && !callShortcut.live ? t('rail.voiceHint') : '',
+            live: Boolean(callShortcut.live),
+            disabled: Boolean(callShortcut.disabled),
+            onSelect: callShortcut.onClick,
+          }] : []}
           actions={openChatAction ? [openChatAction] : []}
           panelId={sidePanelId}
         />
       </div>
+
+      {callCard && <div className="artifact-viewer-call">{callCard}</div>}
 
       {canQuickEdit && (
         <QuickEditBar

@@ -42,6 +42,8 @@ import { composerPrefillHandler } from './lib/composerPrefill';
 import { FINISHED_MAX, FINISHED_SEEN_KEY, finishedSummary, forgetContinueCard, pickFinishedTasks } from './lib/finishedTasks';
 import { changedSinceSeen, useSeenMarks } from './hooks/useSeenMarks';
 import { useHomeGallery } from './components/gallery/useHomeGallery';
+import { homeGalleryInputs, homeGalleryProps } from './components/gallery/homeGalleryWiring';
+import { siteLinkWaiting } from './lib/consoleHandoff';
 import GalleryStarters from './components/gallery/GalleryStarters';
 import WorkspaceModeSwitch from './components/WorkspaceModeSwitch';
 import DesktopOfferModal from './components/DesktopOfferModal';
@@ -235,7 +237,8 @@ import { BrowserPanel } from './components/browser/BrowserPanel';
 import { useVoiceCall, voiceCallRunning } from './lib/voice/useVoiceCall';
 import { askInTask, createCallWork, createQueueWatch, sendForOwnTurn, sendUntilTurnEnd } from './lib/voice/callWork';
 import { describeFound, describeScreen, describeSteps, findTasks, isRunning, runOperator } from './lib/voice/operator';
-import { artifactsOnScreen } from './lib/voice/screenArtifacts';
+import { VoiceCallContext } from './lib/voice/voiceCallContext';
+import { artifactsOnScreen, changeArtifactOnScreen } from './lib/voice/screenArtifacts';
 import { widgetActions, widgetsOnScreen } from './lib/voice/screenWidgets';
 import { createSeenCallBack } from './lib/voice/seenCallBack';
 import {
@@ -2644,15 +2647,18 @@ function AppCore() {
   // send its first message) once; it says when it took it.
   const [compareOpen, setCompareOpen] = useState(null);
   const [codeOfferOpen, setCodeOfferOpen] = useState(false);
+  // A website link opens the gallery on its use case once Home has taken it;
+  // until then the gallery doesn't open by itself.
+  const [linkWaitingAtLoad] = useState(() => siteLinkWaiting());
   const gallery = useHomeGallery({
-    onHome: route === 'home' && effectiveWorkspaceMode === 'cowork',
-    wanted: route === 'artifacts',
+    ...homeGalleryInputs({ route, workspaceMode: effectiveWorkspaceMode, isMobile }),
     // Not at phone width, in the browser as in the mobile app (ENG-4923):
     // the gallery is a desktop-sized way in, and a phone's Home has no room.
     offered: galleryOffered({ isWeb: host.isWeb, platformUi: PLATFORM_UI, isMobileShell: host.isMobileShell || isMobile }),
     tasks,
     tasksStatus,
     firstRun,
+    holdForLink: linkWaitingAtLoad,
   });
   // Route-aware gravity-field intensity: dense work surfaces quiet the
   // light-mode field (gf-quiet + gravity-field.css) so it never competes
@@ -4296,8 +4302,9 @@ function AppCore() {
     modelEfforts: settings.modelEfforts,
     // The effort saved beside the planning model in Settings. A turn with no
     // per-task pick sends no effort (see taskEffort in handleSendInTask) and
-    // the server falls back to this one (providers.build_llm_client), so the
-    // composer's effort pill reads it to show the level that will run.
+    // the server falls back to this one while the planning model is the one
+    // running, so the composer's effort pill reads it to show the level that
+    // will run.
     planningReasoningEffort: settings.planningReasoningEffort,
     planningModel: planningModelId,
     planningProvider: planningProviderType,
@@ -5932,6 +5939,9 @@ function AppCore() {
       return `Sent to ${agentLabel}${title ? ` in "${title}"` : ' in a new task'}. Tell the user in a few words that `
         + `${agentLabel} is on it and you'll get back to them when it's done. Don't wait for the answer.`;
     },
+    // A change to the artifact open on screen, asked the way its "Ask for a
+    // change" box asks: the viewer's own bar runs it, and the preview shows it.
+    change_artifact: async ({ request }) => changeArtifactOnScreen(request),
     queue_for_anton: async ({ request, task_id: taskId }) => {
       // The call's latest work: this one runs, and is said, after it.
       const ahead = callWorkRef.current.last();
@@ -6131,8 +6141,9 @@ function AppCore() {
   // The Use Case Gallery column: docked beside Home while the browser pane is
   // not, a sheet over Home on a phone. The wrapper is the same element open or
   // shut, so Home, and what is typed in it, is not remounted when it opens.
-  // Counts the times the gallery's use case chip was cleared, so Home drops
-  // the use case from its box too (HomeView's useCaseClearRequest).
+  // Counts the times the person went back from the gallery's use case to the
+  // use cases, so Home drops the use case from its box too (HomeView's
+  // useCaseClearRequest).
   const [useCaseClearRequest, setUseCaseClearRequest] = useState(0);
   // Counts the times the person closed the gallery while it showed a use
   // case, so Home drops an untouched use case (HomeView's useCaseLeaveRequest).
@@ -6162,7 +6173,13 @@ function AppCore() {
       focusSearch={gallery.focusSearch}
       place={gallery.place}
       onPlaceChange={gallery.setPlace}
-      onClearMode={() => setUseCaseClearRequest((n) => n + 1)}
+      onClearMode={() => {
+        gallery.clearMode();
+        setUseCaseClearRequest((n) => n + 1);
+      }}
+      pickedStart={gallery.pickedStart}
+      onPickStart={gallery.pickStart}
+      onPickUseCase={gallery.openUseCase}
       variant={isMobile ? 'sheet' : 'panel'}
       reserveCorner={!isMobile}
     />
@@ -6229,6 +6246,10 @@ function AppCore() {
   }
   // Where live voice isn't served (or not yet known), no call button shows.
   const composerVoiceCall = isMobile ? null : voiceCallShortcut;
+  // For the artifact viewer, which covers the floating card: the same button,
+  // and the card to show inside it while a call is up.
+  const voiceCallCard = voiceCall.phase !== 'idle' ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} /> : null;
+  const voiceCallCtx = { shortcut: voiceCallShortcut, card: voiceCallCard };
   const offTaskShortcuts = (
     // The browser's button only while the shared browser is on (Settings, beta) and offered.
     <TopShortcuts onShowBrowser={browserSwitchShown ? () => setOffTaskBrowserOpen(true) : null} />
@@ -7828,7 +7849,9 @@ function AppCore() {
   // on <main> and consumed by PageHeader / view headers.
   // A collapsed sidebar is a rail that still covers the traffic lights and
   // holds the expand control (ENG-4923), so it exposes neither.
-  const contentChromeExposed = sidebarPopout;
+  // A phone has neither: MobileShell's top bar sits above the content, so
+  // the inset there is only an empty band over the chat.
+  const contentChromeExposed = sidebarPopout && !isMobile;
   const titlebarSafeTop = contentChromeExposed ? 52 : 0;
 
   // Model Router isn't a real catalog model — Composer.jsx injects its own
@@ -8313,11 +8336,12 @@ function AppCore() {
             onGalleryPickHeld={gallery.holdPick}
             active={effectiveWorkspaceMode === 'cowork'}
             onOpenGallery={gallery.available && !galleryShown ? () => gallery.show('button') : null}
-            onShowUseCase={gallery.available ? gallery.showFor : null}
-            onUseCaseCleared={gallery.clearMode}
+            {...homeGalleryProps(gallery)}
+            galleryOffered={gallery.offered}
             compare={homeCompare && showCompare ? { onStart: startComparisonFromHome } : null}
             useCaseClearRequest={useCaseClearRequest}
             useCaseLeaveRequest={useCaseLeaveRequest}
+            onHoldUseCaseStart={gallery.showFor}
             codingModeEnabled={false}
           />
         ))}
@@ -9271,26 +9295,28 @@ function AppCore() {
         <LiveAppAvailabilityWatcher accountScope={codeSkillScopeKey} />
         <OriginChatContext.Provider value={originChat}>
           <OrgBrandingNameContext.Provider value={savedOrgBranding?.orgName ?? null}>
-            <UnifiedProjectsContext.Provider value={projectMergeContext}>
-              <CoworkProvider value={coworkValue}>
-                <FactoryProjectSettingsProvider
-                  suspended={settingsOpen || effectiveWorkspaceMode !== 'factory'}
-                  connections={connectors}
-                  defaultEngineId={settings.codingAgentEngine || DEFAULT_CODING_AGENT_ENGINE}
-                  defaultModel={settings.codingAgentModel || DEFAULT_CODING_AGENT_MODEL}
-                  models={mindsModels}
-                  modelMeta={modelMeta}
-                  skillScopeKey={codeSkillScopeKey}
-                  onOpenConnectors={openFactoryConnectors}
-                  onOpenSkills={openFactorySkills}
-                  onOpenProjectKinds={factoryAvailable ? openProjectKinds : undefined}
-                >
-                  <AgentResumeProvider scope={codeSkillScopeKey}>
-                    <CoworkRouterProvider router={routerRef.current} />
-                  </AgentResumeProvider>
-                </FactoryProjectSettingsProvider>
-              </CoworkProvider>
-            </UnifiedProjectsContext.Provider>
+            <VoiceCallContext.Provider value={voiceCallCtx}>
+              <UnifiedProjectsContext.Provider value={projectMergeContext}>
+                <CoworkProvider value={coworkValue}>
+                  <FactoryProjectSettingsProvider
+                    suspended={settingsOpen || effectiveWorkspaceMode !== 'factory'}
+                    connections={connectors}
+                    defaultEngineId={settings.codingAgentEngine || DEFAULT_CODING_AGENT_ENGINE}
+                    defaultModel={settings.codingAgentModel || DEFAULT_CODING_AGENT_MODEL}
+                    models={mindsModels}
+                    modelMeta={modelMeta}
+                    skillScopeKey={codeSkillScopeKey}
+                    onOpenConnectors={openFactoryConnectors}
+                    onOpenSkills={openFactorySkills}
+                    onOpenProjectKinds={factoryAvailable ? openProjectKinds : undefined}
+                  >
+                    <AgentResumeProvider scope={codeSkillScopeKey}>
+                      <CoworkRouterProvider router={routerRef.current} />
+                    </AgentResumeProvider>
+                  </FactoryProjectSettingsProvider>
+                </CoworkProvider>
+              </UnifiedProjectsContext.Provider>
+            </VoiceCallContext.Provider>
           </OrgBrandingNameContext.Provider>
         </OriginChatContext.Provider>
       </ModelPickerContext.Provider>
