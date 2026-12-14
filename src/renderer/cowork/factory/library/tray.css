@@ -108,43 +108,19 @@
 .library-tray-note__error { margin: 0; color: var(--danger); font: 500 12px var(--font-body, inherit); }
 .library-tray-note__actions { display: flex; justify-content: flex-end; }
 
-.library-tray-pill {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  box-sizing: border-box;
-  border-radius: 9px;
-  background: var(--warning);
-  color: var(--surface);
-  font-size: 11px;
-  font-weight: 600;
-}
-/* On the dark theme's solid amber, the boards' near-black numerals. */
-body[data-theme="dark"] .library-tray-pill { color: #1a1300; }
-
 /* The tray's cyan for the note rows' actions: the accent a third of the way
    to the ink, so a custom accent tints it too. The light theme's dark ink
    darkens it; on the dark theme's light ink it comes out at about the
    boards' cyan-300. */
 [data-tray] { --library-tray-cyan: color-mix(in srgb, var(--accent) 66%, var(--ink)); }
 
-.library-tray-tabs { gap: 4px; border: 0; }
-.library-tray-tabs [role="tab"] {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  min-height: 28px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 7px;
-  font-size: 12.5px;
-}
-.library-tray-tabs [role="tab"][aria-selected="true"] { background: var(--surface-3); }
-.library-tray-tabs b { font-weight: 600; }
+/* The Comments and notes card's tray: the notes' heading with Send at its
+   end, the notes, the footer, and Sent folded under them. */
+.library-tray { display: grid; gap: 8px; min-width: 0; }
+.library-tray-head { display: flex; align-items: center; gap: 8px; padding: 8px 0 0; }
+.library-tray-head__title { flex: 1; min-width: 0; margin: 0; color: var(--ink-3); font: 600 11.5px var(--font-body, inherit); }
+.library-tray-head__title:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.library-tray-count { color: var(--ink-4); font-variant-numeric: tabular-nums; }
 
 .library-tray-row {
   display: grid;
@@ -185,27 +161,6 @@ body[data-theme="dark"] .library-tray-pill { color: #1a1300; }
   padding-top: 10px;
   border-top: 1px solid var(--line);
 }
-.library-tray-picker {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 28px;
-  padding: 0 8px;
-  border: 1px solid var(--line-2);
-  border-radius: 7px;
-  background: var(--surface);
-  color: var(--ink);
-  font: 500 12.5px var(--font-body, inherit);
-  cursor: pointer;
-}
-.library-tray-picker[aria-expanded="true"] { border-color: var(--accent); }
-.library-tray-picker:disabled { opacity: 0.5; cursor: default; }
-/* The Send menu's option: the writer's name over its line, which wraps
-   inside the canonical Select's one-line label. Its inline-size
-   containment keeps the line out of the menu's width, so the menu stays at
-   the width TrayPanel gives it and the line wraps in it. The Select draws
-   the option's padding, its highlight and the menu around it. */
-.library-tray-option { display: grid; gap: 2px; white-space: normal; contain: inline-size; }
 
 .library-tray-sent {
   display: grid;
@@ -229,7 +184,7 @@ body[data-theme="dark"] .library-tray-pill { color: #1a1300; }
   column-gap: 8px;
   padding-inline-end: 12px;
 }
-.library-reader-thread-layout > .library-reader-column { align-self: start; width: min(640px, calc(100% - 32px)); }
+.library-reader-thread-layout > .library-reader-column { align-self: start; width: min(var(--library-column, 640px), calc(100% - 54px)); }
 .library-thread-margin { min-width: 0; padding-block-end: 24px; }
 .library-thread-stack, .library-thread-group { display: grid; align-content: start; gap: 8px; }
 .library-thread-group { margin-block-start: 8px; }

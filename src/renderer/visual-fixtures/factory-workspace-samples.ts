@@ -85,7 +85,7 @@ function page(id: string, title: string, body: string, kind: PageDetail['kind'],
     work_item_id: item.id, work_item_title: item.title,
     writer_name: 'Build', writer_flow_agent: 'build', writer_session_id: 'build',
     updated_at: retry.updated_at, read_at: null, asked: null, path: id + '.md', version: 1, head_version: 1,
-    trashed_at: null, purge_at: null, file_missing: false, file_state: 'ok', body_markdown: body };
+    trashed_at: null, file_missing: false, file_state: 'ok', body_markdown: body };
 }
 export const samplePages = [
   page('plan', 'Retry the sync job on network errors',
