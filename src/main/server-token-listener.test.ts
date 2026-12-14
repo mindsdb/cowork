@@ -385,6 +385,7 @@ describe('the server token listener', () => {
       ['POST', 'pages/pg_1/restore'],
       ['POST', 'pages/pg_1/delete'],
       ['POST', 'pages/pg_1/file'],
+      ['POST', 'pages/pg_1/images'],
       ['GET', 'pages/pg_1/versions'],
       ['GET', 'pages/pg_1/versions/2'],
       ['GET', 'pages/pg_1/files/images/ci-trace.png'],

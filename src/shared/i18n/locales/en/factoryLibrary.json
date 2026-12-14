@@ -166,6 +166,19 @@
     "draftFull": "Your draft isn’t kept on this computer, because this window’s storage is full. Save to keep your changes.",
     "draftUnavailable": "Your draft isn’t kept on this computer, because this window can’t use its storage. Save to keep your changes.",
     "closingNotSaved": "Couldn’t save your changes to “{title}”. Cowork keeps the draft, and opening the page again restores it.",
+    "image": {
+      "saving": "Saving image…",
+      "tooLarge": "That image is {size}. Images up to {limit} paste into a page.",
+      "unsupported": "Only PNG, JPEG, GIF and WebP images paste into a page.",
+      "failed": "Couldn’t save the image: {reason}.",
+      "folderLink": "the project’s images folder is a link",
+      "folderReadOnly": "the project’s images folder is read-only",
+      "folderNotAFolder": "the project’s images folder is a file, not a folder",
+      "inCode": "Images paste outside code, not inside it.",
+      "pasted": "{name} · pasted · {size}",
+      "kilobytes": "{size} KB",
+      "megabytes": "{size} MB"
+    },
     "baseByline": "You · your edit starts here",
     "baseSide": "Version {version} · you",
     "phrases": {
@@ -312,5 +325,26 @@
     "edit": "click to edit",
     "done": "Done",
     "versions": "Versions"
+  },
+  "traySent": {
+    "needsAttention": "Needs attention: {reason}",
+    "needsAttentionPlain": "Needs attention",
+    "finishedUnanswered": "{agent} finished without answering",
+    "attention": {
+      "typed_not_sent": "typed, not sent",
+      "queued_too_long": "queued for 10 minutes",
+      "tab_gone": "its terminal is gone",
+      "writer_stopped": "{agent} was stopped",
+      "writer_interrupted": "{agent} was interrupted",
+      "writer_failed": "{agent} failed",
+      "writer_limited": "{agent} hit a usage limit",
+      "turn_error": "{agent}’s turn ended with an error",
+      "writer_ended": "{agent} ended"
+    },
+    "retry": "Retry",
+    "askAgain": "Ask again",
+    "resolvedCount": "Resolved ({count})",
+    "retryFailed": "Couldn’t send it again. Try again in a moment.",
+    "retryRefused": "This send can’t go again. Resolve it, or bring its notes back to the tray."
   }
 }

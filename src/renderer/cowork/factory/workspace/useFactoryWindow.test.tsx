@@ -115,6 +115,38 @@ it('drops the step an Anton ask opened before the first snapshot when that snaps
   expect(result.current.panes.route).toMatchObject({ kind: 'inbox', listTab: 'open' });
 });
 
+it('opens a coordinator lifecycle notification in Chat from the same project’s Terminal', async () => {
+  const { result } = mount();
+  await waitFor(() => expect(result.current.inbox.load.snapshot).not.toBeNull());
+  act(() => result.current.panes.open({ kind: 'coordinator', projectId: 'p1', section: 'terminal' }));
+  const target = { kind: 'coordinator', section: 'chat', projectId: 'p1', askId: 'replace', storeEpoch: 1 } as const;
+  act(() => result.current.inbox.showNotification(target));
+  expect(result.current.panes.route).toMatchObject({ kind: 'coordinator', projectId: 'p1', section: 'chat' });
+});
+
+it('opens an answered-notes notification on its Library page as one step, with the send’s thread named', async () => {
+  const { result } = mount();
+  await waitFor(() => expect(result.current.inbox.load.snapshot).not.toBeNull());
+  act(() => result.current.panes.open({ kind: 'workItem', id: workItemUuid(1) }));
+  const target = { kind: 'library-thread', pageId: 'pg_one', sendId: 'snd_' + 'e'.repeat(32), storeEpoch: 1 } satisfies FactoryNotificationTarget;
+  act(() => result.current.inbox.showNotification(target));
+  expect(result.current.panes.route).toEqual({ kind: 'page', id: 'pg_one', sendId: target.sendId, notification: target });
+  expect(steps(result.current.panes.layout)).toEqual(['welcome', 'workItem:' + workItemUuid(1), 'page:pg_one']);
+  // A second click on the page the pane shows lands in place, naming the newer send.
+  const newer = { ...target, sendId: 'snd_' + 'f'.repeat(32) };
+  act(() => result.current.inbox.showNotification(newer));
+  expect(result.current.panes.route).toMatchObject({ kind: 'page', id: 'pg_one', sendId: newer.sendId });
+  expect(steps(result.current.panes.layout)).toEqual(['welcome', 'workItem:' + workItemUuid(1), 'page:pg_one']);
+});
+
+it('opens the Inbox list for an answered-notes notification from an older store', async () => {
+  const { result } = mount();
+  await waitFor(() => expect(result.current.inbox.load.snapshot).not.toBeNull());
+  act(() => result.current.inbox.showNotification({ kind: 'library-thread', pageId: 'pg_one', sendId: 'snd_' + 'e'.repeat(32), storeEpoch: 0 }));
+  expect(steps(result.current.panes.layout)).not.toContain('page:pg_one');
+  expect(result.current.panes.route).toMatchObject({ kind: 'inbox' });
+});
+
 it("lands every open of a coordinator's agent on its project's coordinator page, Terminal for a Terminal open", async () => {
   current = { ...current, sessions: [...current.sessions,
     agent('coord-1', null, { flow_agent: 'coordinator', name: 'coordinator', project_id: 'p2' })] };

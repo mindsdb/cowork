@@ -3,7 +3,7 @@ import { FactoryAskCards, type FactoryAskCardsProps } from '../asks/FactoryAskCa
 import type { FactoryAsk } from '../asks/types';
 import { openFactoryAgentTerminal } from '../agent/agentPage';
 
-type AskTarget = Exclude<FactoryNotificationTarget, { kind: 'inbox' }>;
+type AskTarget = Exclude<FactoryNotificationTarget, { kind: 'inbox' | 'library-thread' }>;
 
 export function matchesNotificationOpening(ask: FactoryAsk, target: AskTarget): boolean {
   return ask.ask_id === target.askId

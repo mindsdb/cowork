@@ -99,6 +99,8 @@ export const IPC = {
   FACTORY_TERMINAL_EXIT: 'factory:terminal-exit',
   FACTORY_AGENT_OPENED: 'factory:agent-opened',
   FACTORY_TRAY_SEND: 'factory:tray-send',
+  /* A Sent row's Retry or Ask again (src/shared/factory-tray.ts's TrayRetryIpcRequest). */
+  FACTORY_TRAY_RETRY: 'factory:tray-retry',
   /* The send queue (src/shared/factory-send-queue.ts): the window's text
      send, its action on a queued item and its snapshot read, and the
      snapshot main pushes to the window at each change (CHANGED). */
@@ -115,12 +117,18 @@ export const IPC = {
      main → renderer), and the quit dialog: main pushes the ask, the window
      says it drew the dialog and answers it, and main withdraws it by id once
      the ask is over. */
+  FACTORY_COORDINATOR_LIFECYCLE: 'factory:coordinator-lifecycle',
+  FACTORY_COORDINATOR_PROMPT: 'factory:coordinator-prompt',
+  FACTORY_COORDINATOR_REPLACE: 'factory:coordinator-replace',
   FACTORY_RESUME_CONTINUE: 'factory:resume-continue',
   FACTORY_RESUME_PREVIEW: 'factory:resume-preview',
   FACTORY_RESUME_AGENT: 'factory:resume-agent',
   FACTORY_MINDSHUB_NOTICES: 'factory:mindshub-notices',
   /* Start again after a Codex tab's trust step. */
   FACTORY_START_AGAIN: 'factory:start-again',
+  /* Resume of an agent on its own conversation, which the Start box's Start
+     sends for the project's Stopped coordinator (FactoryLaunchBridge.resumeStopped). */
+  FACTORY_RESUME_STOPPED: 'factory:resume-stopped',
   FACTORY_RESTORE_CARD: 'factory:restore-card',
   FACTORY_RESTORE_CARD_DISMISS: 'factory:restore-card-dismiss',
   FACTORY_RESTORE_CARD_CHANGED: 'factory:restore-card-changed',

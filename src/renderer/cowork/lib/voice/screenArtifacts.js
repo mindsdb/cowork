@@ -18,25 +18,46 @@ let nextKey = 0;
  * screen now (or null), until the returned function is called. `reading`
  * says its text is still being read, when it has none yet.
  *
+ * `change`, when given, asks for a change to it the way its "Ask for a
+ * change" box does: called with the request, it resolves with what to tell
+ * the call, or throws why it can't. It returns null when the artifact takes
+ * no changes right now.
+ *
  * @param {() => ({ title?: string, type?: string, text?: string, reading?: boolean } | null)} read
+ * @param {((request: string) => (Promise<string> | string | null)) | null} [change]
  * @returns {() => void}
  */
-export function showArtifactOnScreen(read) {
+export function showArtifactOnScreen(read, change = null) {
   nextKey += 1;
   const key = nextKey;
-  readers.set(key, read);
+  readers.set(key, { read, change });
   return () => { readers.delete(key); };
 }
 
 /** The artifacts on screen now, the latest opened first. */
 export function artifactsOnScreen() {
   const out = [];
-  [...readers.values()].reverse().forEach((read) => {
+  [...readers.values()].reverse().forEach(({ read, change }) => {
     let artifact = null;
     try { artifact = read(); } catch { artifact = null; }
-    if (artifact) out.push(artifact);
+    if (artifact) out.push(change ? { ...artifact, changeable: true } : artifact);
   });
   return out.slice(0, MAX_ARTIFACTS);
+}
+
+/**
+ * Asks for `request` as a change to the artifact on screen that takes
+ * changes, the latest opened. Resolves with what to tell the call.
+ */
+export async function changeArtifactOnScreen(request) {
+  const text = String(request || '').trim();
+  if (!text) throw new Error('Say what to change.');
+  for (const { change } of [...readers.values()].reverse()) {
+    if (!change) continue;
+    const said = await change(text);
+    if (said != null) return said;
+  }
+  throw new Error('No artifact on screen takes changes right now.');
 }
 
 /** The start of `text` as one run of words, at most `max` characters. */
@@ -65,7 +86,8 @@ export function describeArtifacts(artifacts) {
   (artifacts || []).forEach((a) => {
     const excerpt = artifactExcerpt(a.text);
     const type = a.type ? ` (${a.type})` : '';
-    lines.push(`Open artifact: "${a.title || 'Untitled'}"${type}. ${excerpt ? 'The start of its visible text:' : noText(a)}`);
+    const takes = a.changeable ? ' It takes changes: change_artifact asks for one.' : '';
+    lines.push(`Open artifact: "${a.title || 'Untitled'}"${type}.${takes} ${excerpt ? 'The start of its visible text:' : noText(a)}`);
     for (let i = 0; i < excerpt.length; i += EXCERPT_LINE_CHARS) lines.push(`| ${excerpt.slice(i, i + EXCERPT_LINE_CHARS)}`);
   });
   return lines;

@@ -2,18 +2,22 @@ import { randomBytes } from 'node:crypto';
 import { diagnostic } from '../../shared/diagnostics';
 import {
   FACTORY_QUEUED_SENDS_PATH,
+  FACTORY_SEND_RECORDS_PATH,
   SEND_BOXES,
   SEND_QUEUE_ROUTES,
   SEND_RECORD_ID_PATTERN,
   SEND_RECORD_REASONS,
   SEND_RECORD_REFUSALS,
+  SEND_RECORD_RETRY_STATES,
   SEND_RECORD_STATES,
   SEND_RECORD_TEXT_MAX_CHARS,
+  SEND_RECORD_TEXT_STATES,
   SESSION_ID_PATTERN,
   TRAY_REFUSALS,
   TRAY_SEND_STATES,
   isOneOf,
   sendRecordPath,
+  sendRecordResolvePath,
   sendRecordTakenPath,
   trayDeliveryPath,
   trayReleasePath,
@@ -34,9 +38,10 @@ import {
   type TrayWriterHarness,
 } from '../../shared/factory-contract';
 import {
+  FIXED_LINE_BOXES,
   SEND_QUEUE_EDIT_HOLD_MS,
   type QueuedItem, type ReturnedText, type SendHoldReason, type SendQueueAction, type SendQueueActionOutcome, type SendQueueSnapshot,
-  type SendQueueView, type SendRefusal, type SendReturnCause, type SendTypeOutcome, type SendTypeRequest,
+  type SendBoxFields, type SendQueueView, type SendRefusal, type SendReturnCause, type SendTypeOutcome, type SendTypeRequest,
 } from '../../shared/factory-send-queue';
 import type { ScreenBlocker } from '../../shared/factory-tray';
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
@@ -150,6 +155,22 @@ import { holdReasonOf, isRecord, parseTraySendAnswer, readRecentPrompts, type Ta
  * - take_returned clears returned words once their box took them, and
  *   answers `taken` for words the list no longer holds. It posts the record's
  *   taken mark, which drops the record's text.
+ *
+ * After the typing. A text send's record keeps its text in desktop main from
+ * its `written` write until the record is `answered` or `resolved`
+ * (SEND_RECORD_TEXT_STATES), as recordChanged hears of it or a Resolve or
+ * Retry answers it, so the user's Retry on a `needs_attention` record, or
+ * Ask again on a `finished_unanswered` one (`retry_record`), writes the
+ * record `queued` again with the same text under the same record id. That
+ * write goes on as a new text send's does: it types, or joins the queue,
+ * and a typing that goes in writes `written` again. A sidecar that refuses
+ * the write as closed answers `not_open` and keeps the text, since a record
+ * in `read` may still stall. A Retry whose agent is gone, or whose typing
+ * stopped after Cowork's first key, gives the words back to their box, which
+ * holds no copy of them then. Resolve (`resolve_record`) posts the record's
+ * resolve route and drops the text. The copy lives in memory only, for the store the record
+ * belongs to, so a restart of Cowork, or a Retry in another store, answers
+ * `not_open`.
  *
  * Returned words. A record that leaves the queue unsent keeps its text in
  * the sidecar until a box takes it (the taken route), so words in the
@@ -299,8 +320,22 @@ export interface SendQueueSidecar {
   /* FACTORY_SEND_RECORD_TAKEN_PATH: a box took a closed record's words,
      answered with the record's state. */
   takeRecord(recordId: string): Promise<SidecarAnswer<SendRecordState>>;
+  /* FACTORY_SEND_RECORD_RESOLVE_PATH: the user's Resolve of a record,
+     answered with the record's state. */
+  resolveRecord(recordId: string): Promise<SidecarAnswer<SendRecordState>>;
   /* FACTORY_QUEUED_SENDS_PATH: the start read. */
   queuedSends(): Promise<SidecarAnswer<QueuedAtStart>>;
+  /* FACTORY_SEND_RECORDS_PATH: the words of one of the session's records
+     after its typing, or null when the sidecar holds none for it. */
+  recordWords(sessionId: string, recordId: string): Promise<SidecarAnswer<RecordWords | null>>;
+}
+
+/* The words of a record the sidecar still holds (SEND_RECORD_TEXT_STATES),
+   which a Retry after a restart of Cowork types again. */
+export interface RecordWords {
+  readonly agentName: string;
+  readonly box: SendBox;
+  readonly text: string;
 }
 
 /* The queue's clock: the typing's monotonic reading, a timer, and the wall
@@ -365,6 +400,10 @@ export interface SendQueue {
      run, and after a switch that drained the queues and then didn't
      happen. */
   startRead(): Promise<void>;
+  /* A record's new state, from a `send_record.changed` event: a record
+     that left SEND_RECORD_TEXT_STATES (`answered`, `resolved`) drops the
+     text desktop main kept for its Retry. */
+  recordChanged(recordId: string, state: SendRecordState): void;
   /* Quit: no more release checks, actions, reports or retries. */
   stop(): void;
 }
@@ -374,10 +413,8 @@ export function newSendRecordId(): string {
   return `rec_${randomBytes(16).toString('hex')}`;
 }
 
-/* A new release attempt id. */
-export function newReleaseAttemptId(): string {
-  return `ra_${randomBytes(16).toString('hex')}`;
-}
+/* A new release attempt id, as a Retry's (tray-send.ts). */
+export { newReleaseAttemptId } from './tray-send';
 
 /* The refusal code under FastAPI's `detail`, when the tray's or the send
    records' refusals name it, or null. */
@@ -456,7 +493,28 @@ function parseRowState(body: unknown): TraySendState | null {
   return isRecord(body) && isOneOf(TRAY_SEND_STATES, body.state) ? body.state : null;
 }
 
-/* The taken route's answer, a SendRecordRow: the record's state. */
+/* A `send_record.changed` event's record id and new state
+   (SendRecordChangedData), or null for any other event. */
+export function changedSendRecord(event: { kind: string; data: Record<string, unknown> }):
+  { recordId: string; state: SendRecordState } | null {
+  const { record_id: recordId, state } = event.data;
+  if (event.kind !== 'send_record.changed' || typeof recordId !== 'string' || !SEND_RECORD_ID_PATTERN.test(recordId)
+    || !isOneOf(SEND_RECORD_STATES, state)) return null;
+  return { recordId, state };
+}
+
+/* The records list's row for `recordId` in `sessionId`, with its words, or
+   null when the list holds no such row or the row holds no words. Only the
+   fields a Retry types from are read. */
+export function parseRecordWords(body: unknown, sessionId: string, recordId: string): RecordWords | null | undefined {
+  if (!isRecord(body) || !Array.isArray(body.records)) return undefined;
+  const row: unknown = body.records.find(item => isRecord(item) && item.record_id === recordId);
+  if (!isRecord(row) || row.session_id !== sessionId || typeof row.agent_name !== 'string' || !isOneOf(SEND_BOXES, row.box)
+    || typeof row.text !== 'string' || row.text === '') return null;
+  return { agentName: row.agent_name, box: row.box, text: row.text };
+}
+
+/* The taken and resolve routes' answer, a SendRecordRow: the record's state. */
 function parseRecordState(body: unknown): SendRecordState | null {
   return isRecord(body) && isOneOf(SEND_RECORD_STATES, body.state) ? body.state : null;
 }
@@ -490,7 +548,12 @@ export function createSendQueueSidecar(
     editNotes: (sendId, body) => call(routes.editNotes.method, traySendNotesPath(sendId), body, parseRowState),
     writeRecord: (recordId, body) => call(routes.writeRecord.method, sendRecordPath(recordId), body, parseRecordAnswer),
     takeRecord: (recordId) => call(routes.takeRecord.method, sendRecordTakenPath(recordId), undefined, parseRecordState),
+    resolveRecord: (recordId) => call(routes.resolveRecord.method, sendRecordResolvePath(recordId), undefined, parseRecordState),
     queuedSends: () => call(routes.queuedSends.method, FACTORY_QUEUED_SENDS_PATH, undefined, parseQueuedSends),
+    recordWords: (sessionId, recordId) => call(
+      routes.records.method, `${FACTORY_SEND_RECORDS_PATH}?${new URLSearchParams({ session_id: sessionId })}`, undefined,
+      body => parseRecordWords(body, sessionId, recordId) ?? null,
+    ),
   };
 }
 
@@ -526,15 +589,14 @@ interface TrayEntry extends EntryBase {
      check, or null. */
   attemptId: string | null;
 }
-interface TextEntry extends EntryBase {
-  readonly mailBatchId?: string;
+/* A text send, with what its box carries (SendBoxFields). */
+type TextEntry = EntryBase & SendBoxFields & {
   readonly kind: 'text';
-  readonly box: SendBox;
   text: string;
-}
+};
 type Entry = TrayEntry | TextEntry;
-/* What a text send's record write and its returned words need. */
-type TextRecord = Pick<TextEntry, 'id' | 'sessionId' | 'agentName' | 'box' | 'text' | 'scope' | 'mailBatchId'>;
+/* What a record write that closes a text send, and its returned words, need. */
+type TextRecord = Pick<TextEntry, 'id' | 'sessionId' | 'agentName' | 'box' | 'text' | 'scope'>;
 /* What a tray report needs: the send and the store it belongs to. */
 type TraySend = Pick<TrayEntry, 'id' | 'scope'>;
 
@@ -581,11 +643,14 @@ const DIALOG: Released = { kind: 'dialog' };
 const UNAVAILABLE: Released = { kind: 'unavailable' };
 const TYPE_UNAVAILABLE: SendTypeOutcome = { kind: 'failed', failure: 'unavailable' };
 const NO_AGENT: SendTypeOutcome = { kind: 'refused', refusal: 'no_agent' };
+const NOT_DUE: SendTypeOutcome = { kind: 'refused', refusal: 'not_due' };
 const ACT_UNAVAILABLE: SendQueueActionOutcome = { kind: 'failed', failure: 'unavailable' };
 const NOT_QUEUED: SendQueueActionOutcome = { kind: 'refused', refusal: 'not_queued' };
 const DIALOG_OPEN: SendQueueActionOutcome = { kind: 'refused', refusal: 'dialog_open' };
 const EDIT_HELD: SendQueueActionOutcome = { kind: 'edit_held' };
 const TAKEN: SendQueueActionOutcome = { kind: 'taken' };
+const RESOLVED: SendQueueActionOutcome = { kind: 'resolved' };
+const NOT_OPEN: SendQueueActionOutcome = { kind: 'not_open' };
 const TAB_GONE: TrayDelivery = { result: 'tab_gone', reason: null, at: null, entered_at: null, evidence: null };
 
 /* A `removed` report with its reason. */
@@ -602,7 +667,7 @@ function dropsItem(answer: Extract<SidecarAnswer<unknown>, { kind: 'refused' }>)
 }
 
 /* A text send's refusal before anything is recorded, or null. */
-function textRefusal(text: string): Extract<SendRefusal, 'command' | 'empty' | 'too_long'> | null {
+export function textRefusal(text: string): Extract<SendRefusal, 'command' | 'empty' | 'too_long'> | null {
   const refused = messageRefusal(text);
   if (refused) return refused;
   return Array.from(text).length > SEND_RECORD_TEXT_MAX_CHARS ? 'too_long' : null;
@@ -630,6 +695,10 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
   const lastMailDelivery = new Map<string, { scope: string | null; batch: string; result: Extract<SendTypeOutcome, { kind: 'typed' }> }>();
   /* The stores whose start read this run did. */
   const readScopes = new Set<string>();
+  /* Each typed record's text, by record id, from its `written` write until
+     the record is `answered` or `resolved` (the module header's after the
+     typing). */
+  const kept = new Map<string, TextRecord>();
   /* The switch drains and agent ends so far, and the count of ends at each
      ended session's latest end (the join fence). */
   let switches = 0;
@@ -717,7 +786,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
   /* Puts a text send's words back on their way to their box, in the store
      the item belongs to, once. */
   function giveBack(entry: TextRecord, cause: SendReturnCause): void {
-    if (entry.box === 'mail_delivery') return;
+    if (isOneOf(FIXED_LINE_BOXES, entry.box)) return;
     if (returned.some((back) => back.text.id === entry.id)) return;
     returned.push({
       scope: entry.scope,
@@ -821,10 +890,12 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
 
   /* The body of a `queued` record write: the first write, a release check
      or an Edit. */
-  function queuedWrite(entry: TextRecord, screen: TrayScreenRead | null, sendNow: boolean): SendRecordWrite {
+  function queuedWrite(entry: TextEntry, screen: TrayScreenRead | null, sendNow: boolean, retry = false): SendRecordWrite {
     return {
       state: 'queued', session_id: entry.sessionId, box: entry.box, text: entry.text, reason: null, screen, send_now: sendNow, entered_at: null,
-      ...(entry.mailBatchId ? { mail_batch_id: entry.mailBatchId } : {}),
+      retry,
+      ...(entry.box === 'mail_delivery' ? { mail_batch_id: entry.mailBatchId } : {}),
+      ...(entry.box === 'sign_off_delivery' ? { ask_id: entry.askId } : {}),
     };
   }
 
@@ -832,16 +903,24 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
   function closingWrite(
     entry: TextRecord, state: 'written' | 'tab_gone' | 'removed', reason: SendRecordReason | null, enteredAt: string | null, sendNow: boolean,
   ): SendRecordWrite {
-    return { state, session_id: entry.sessionId, box: entry.box, text: null, reason, screen: null, send_now: sendNow, entered_at: enteredAt };
+    return { state, session_id: entry.sessionId, box: entry.box, text: null, reason, screen: null, send_now: sendNow, entered_at: enteredAt, retry: false };
+  }
+
+  /* Keeps a record's words for the user's Retry, until the record is
+     `answered` or `resolved` (recordChanged). */
+  function keep(entry: TextRecord): void {
+    kept.set(entry.id, { id: entry.id, sessionId: entry.sessionId, agentName: entry.agentName, box: entry.box, text: entry.text, scope: entry.scope });
   }
 
   /* Writes a typed record `written` in its store, under persist's rules: a
      record that stays `queued` would give its typed words back at the
      store's next start read. */
-  async function recordWritten(entry: TextRecord, enteredAt: string, sendNow: boolean, state: 'typed' | 'next_step'): Promise<void> {
-    if (entry.mailBatchId && deps.scope() === entry.scope) {
+  async function recordWritten(entry: TextEntry, enteredAt: string, sendNow: boolean, state: 'typed' | 'next_step'): Promise<void> {
+    if (entry.box === 'mail_delivery' && deps.scope() === entry.scope) {
       lastMailDelivery.set(entry.sessionId, { scope: entry.scope, batch: entry.mailBatchId, result: { kind: 'typed', id: entry.id, agentName: entry.agentName, state } });
     }
+    /* A fixed line, a mail delivery's nudge or a Sign off's line, offers no Retry. */
+    if (!isOneOf(FIXED_LINE_BOXES, entry.box)) keep(entry);
     await persist('record_written', () => deps.storeSidecar(entry.scope).writeRecord(entry.id, closingWrite(entry, 'written', null, enteredAt, sendNow)));
   }
 
@@ -1049,8 +1128,10 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
       return UNAVAILABLE;
     }
     entry.agentName = answer.agent_name;
-    /* The terminal is gone, and the sidecar returned the notes to the tray
-       for good, so the item leaves, whatever the terminal reads now. */
+    /* The writer's terminal is gone. The sidecar moved the send to
+       `needs_attention`, with `writer_ended` or `tab_gone`, or it returned
+       the notes to the tray. Either way the item leaves the queue,
+       whatever the terminal reads now. */
     if (answer.delivered === 'held') {
       leave(entry);
       return LEFT;
@@ -1085,6 +1166,11 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
       case 'returned':
         leave(entry);
         return LEFT;
+      /* The sidecar flagged the send, as for a terminal gone while Cowork
+         typed: it leaves the queue, and the Sent row offers Retry. */
+      case 'attention':
+        leave(entry);
+        return LEFT;
       case 'failed':
         return UNAVAILABLE;
     }
@@ -1114,8 +1200,13 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     entry.agentName = answer.agentName;
     if (answer.delivered === null) {
       /* The writer's terminal is gone, and the record moved to `tab_gone`,
-         or the record closed elsewhere. */
+         or the record closed elsewhere. A record the sidecar flagged while
+         it waited (`queued_too_long`) leaves the queue, and its words stay
+         kept for the user's Retry from the record's row. */
       if (answer.state === 'tab_gone') return terminalGone(entry, true);
+      if (isOneOf(SEND_RECORD_RETRY_STATES, answer.state)) {
+        keep(entry);
+      }
       leave(entry);
       return LEFT;
     }
@@ -1198,8 +1289,10 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     return NO_AGENT;
   }
 
-  /* The window's text send, in the session's turn. */
-  async function typeNew(request: SendTypeRequest, id: string, since: JoinFence): Promise<SendTypeOutcome> {
+  /* The window's text send, in the session's turn, and a Retry or Ask
+     again of a typed record under its own id. `closed` runs when the
+     sidecar refuses the record write as closed, which only a Retry meets. */
+  async function typeNew(request: SendTypeRequest, id: string, since: JoinFence, closed?: () => void): Promise<SendTypeOutcome> {
     if (request.box === 'mail_delivery') {
       const last = lastMailDelivery.get(request.sessionId);
       if (last && last.scope === since.scope && last.batch === request.mailBatchId) {
@@ -1214,26 +1307,33 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     }
     const screen = await deps.typing.screen(request.sessionId);
     if (screen.unread) diagnostic(LOGGER, 'WARNING', `factory_send_queue_screen_unread_${screen.unread}`);
+    /* The request's session, box and text, with what its box carries. */
     const entry: TextEntry = {
-      kind: 'text', id, sessionId: request.sessionId, agentName: '', box: request.box, text: request.text, mailBatchId: request.mailBatchId,
+      ...request, kind: 'text', id, agentName: '',
       reason: 'no_input_state', screen: null, queuedAt: deps.clock.wall().toISOString(), scope: since.scope, editUntil: null,
       unreadLogged: new Set(), heldInput: null, typing: false,
     };
     const postedAt = deps.clock.now();
-    if (entry.box === 'mail_delivery' && (stopped || broken(since, entry.sessionId))) return TYPE_UNAVAILABLE;
-    const answered = await deps.sidecar.writeRecord(id, queuedWrite(entry, screen.turn, false));
+    if (isOneOf(FIXED_LINE_BOXES, entry.box) && (stopped || broken(since, entry.sessionId))) return TYPE_UNAVAILABLE;
+    /* Only a Retry passes `closed`, so only a Retry writes `retry`. */
+    const answered = await deps.sidecar.writeRecord(id, queuedWrite(entry, screen.turn, false, closed !== undefined));
     if (answered.kind === 'unavailable') {
-      if (entry.box !== 'mail_delivery' || stopped) return TYPE_UNAVAILABLE;
+      if (!isOneOf(FIXED_LINE_BOXES, entry.box) || stopped) return TYPE_UNAVAILABLE;
       const fenced = broken(since, entry.sessionId);
       if (fenced) return fencedOut(entry, fenced, false);
-      // The claim may already be durable. Release checks retry this ID and batch before typing.
+      // The claim may already be durable. Release checks retry this ID, and its batch or sign-off, before typing.
       entry.agentName = entry.sessionId;
       add(entry);
       return { kind: 'queued', id, agentName: entry.agentName, reason: entry.reason };
     }
     if (answered.kind === 'refused') {
+      if (answered.status === 409 && answered.refusal === 'send_record_closed') closed?.();
       const gone = (answered.status === 404 && answered.refusal === 'not_found') || answered.refusal === 'harness_not_supported';
-      return gone ? NO_AGENT : TYPE_UNAVAILABLE;
+      if (gone) return NO_AGENT;
+      /* A new Sign off record's claim refused: the line already went, or
+         isn't due (`claim_typed_line` in cowork-server's
+         cowork/factory/sign_off_line.py). */
+      return entry.box === 'sign_off_delivery' && answered.refusal === 'send_record_closed' ? NOT_DUE : TYPE_UNAVAILABLE;
     }
     const answer = answered.value;
     entry.agentName = answer.agentName;
@@ -1295,7 +1395,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
 
   /* One action on a queued item, in its session's turn. */
   async function actOn(
-    entry: Entry, action: Exclude<SendQueueAction, { action: 'take_returned' | 'edit_begin' | 'edit_end' }>,
+    entry: Entry, action: Exclude<SendQueueAction, { action: 'take_returned' | 'edit_begin' | 'edit_end' | 'retry_record' | 'resolve_record' }>,
   ): Promise<SendQueueActionOutcome> {
     if (!holds(entry) || entry.scope !== deps.scope()) return NOT_QUEUED;
     switch (action.action) {
@@ -1314,7 +1414,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
         if (entry.reason !== 'unsent_text') return stillQueued(entry);
         return actionOutcome(await release(entry, 'send_anyway'));
       case 'edit_text':
-        return entry.kind === 'text' && entry.box !== 'mail_delivery' ? editText(entry, action.text) : NOT_QUEUED;
+        return entry.kind === 'text' && !isOneOf(FIXED_LINE_BOXES, entry.box) ? editText(entry, action.text) : NOT_QUEUED;
       case 'edit_notes':
         return entry.kind === 'tray' ? editNotes(entry, action.notes) : NOT_QUEUED;
       case 'remove':
@@ -1380,7 +1480,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
        elsewhere, since desktop main holds the only copy. */
     leave(entry);
     giveBack(entry, 'removed_by_user');
-    return { kind: 'removed', text: entry.box === 'mail_delivery' ? null : entry.text };
+    return { kind: 'removed', text: isOneOf(FIXED_LINE_BOXES, entry.box) ? null : entry.text };
   }
 
   /* Remove of a tray send the queue doesn't hold, as one whose join never
@@ -1398,6 +1498,87 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     entry.editUntil = opened ? deps.clock.now() + SEND_QUEUE_EDIT_HOLD_MS : null;
     if (!opened && queues.has(entry.sessionId)) checkHead(entry.sessionId);
     return EDIT_HELD;
+  }
+
+  /* The user's Retry or Ask again of a typed record, in its session's turn,
+     under the module header's after the typing: the record's kept text goes
+     as a new text send's does, under the record's own id. A writer that
+     offers neither a terminal nor Resume takes nothing, and the text stays
+     kept. Unlike a new text send's box, the box holds no copy of the words,
+     so a record the write or the typing closed gives its words back to
+     their box: one whose agent ended (`no_agent`), and one whose typing
+     stopped after Cowork's first key (`not_delivered`), which answers
+     `not_open` since the record left the retry states. */
+  /* The record's words for a Retry: the copy kept since `written`, or
+     after a restart of Cowork the words the sidecar still holds. */
+  async function wordsFor(recordId: string, sessionId: string): Promise<TextRecord | 'unavailable' | null> {
+    const record = kept.get(recordId);
+    if (record) return record.scope === deps.scope() ? record : null;
+    const answered = await deps.sidecar.recordWords(sessionId, recordId);
+    if (answered.kind === 'unavailable') return 'unavailable';
+    if (answered.kind !== 'answered' || answered.value === null) return null;
+    const read: TextRecord = { id: recordId, sessionId, ...answered.value, scope: deps.scope() };
+    kept.set(recordId, read);
+    return read;
+  }
+
+  async function retryRecord(recordId: string, sessionId: string): Promise<SendQueueActionOutcome> {
+    const record = await wordsFor(recordId, sessionId);
+    if (record === 'unavailable') return ACT_UNAVAILABLE;
+    if (!record) return NOT_OPEN;
+    const queued = find(recordId);
+    if (queued) return stillQueued(queued);
+    if (!deps.terminal(record.sessionId) && !deps.resumable(record.sessionId)) return { kind: 'refused', refusal: 'no_agent' };
+    /* A fixed line offers no Retry (recordWritten keeps none). */
+    const { box } = record;
+    if (box === 'mail_delivery' || box === 'sign_off_delivery') return NOT_OPEN;
+    const request: SendTypeRequest = { box, sessionId: record.sessionId, text: record.text };
+    const since = fence();
+    let closed = false;
+    const outcome = await exclusive(record.sessionId, () => typeNew(request, recordId, since, () => { closed = true; }));
+    /* The record is outside the retry states. The text stays kept while
+       the record may still come to one, as from `read`. */
+    if (closed) return NOT_OPEN;
+    switch (outcome.kind) {
+      case 'typed':
+        return { kind: 'typed', state: outcome.state };
+      case 'queued':
+        return outcome.screen ? { kind: 'queued', reason: outcome.reason, screen: outcome.screen } : { kind: 'queued', reason: outcome.reason };
+      case 'refused':
+        if (outcome.refusal === 'no_agent') {
+          kept.delete(recordId);
+          giveBack(record, 'agent_ended');
+        }
+        return { kind: 'refused', refusal: outcome.refusal };
+      case 'failed':
+        if (outcome.failure !== 'not_delivered') return { kind: 'failed', failure: outcome.failure };
+        kept.delete(recordId);
+        giveBack(record, 'not_delivered');
+        return NOT_OPEN;
+    }
+  }
+
+  /* The user's Resolve of a record. The sidecar refuses a record outside
+     its retry states with send_record_not_open, which keeps the text while
+     the record may still come to one, and a record it doesn't know with
+     not_found, which drops it. */
+  async function resolveRecord(recordId: string): Promise<SendQueueActionOutcome> {
+    const answered = await deps.sidecar.resolveRecord(recordId);
+    if (answered.kind === 'unavailable') return ACT_UNAVAILABLE;
+    if (answered.kind === 'refused') {
+      if (answered.status === 404 && answered.refusal === 'not_found') {
+        kept.delete(recordId);
+        return NOT_OPEN;
+      }
+      return answered.status === 409 && answered.refusal === 'send_record_not_open' ? NOT_OPEN : ACT_UNAVAILABLE;
+    }
+    dropText(recordId, answered.value);
+    return RESOLVED;
+  }
+
+  /* Drops a record's kept text once the record left SEND_RECORD_TEXT_STATES. */
+  function dropText(recordId: string, state: SendRecordState): void {
+    if (!(SEND_RECORD_TEXT_STATES as readonly SendRecordState[]).includes(state)) kept.delete(recordId);
   }
 
   /* Drains a session's queue: types nothing more, and settles each item
@@ -1445,10 +1626,12 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
         return TAKEN;
       }
       if (stopped) return ACT_UNAVAILABLE;
+      if (action.action === 'retry_record') return retryRecord(action.id, action.sessionId);
+      if (action.action === 'resolve_record') return resolveRecord(action.id);
       const entry = find(action.id);
       if (!entry) return action.action === 'remove' && !SEND_RECORD_ID_PATTERN.test(action.id) ? removeUnheld(action.id) : NOT_QUEUED;
       if (action.action === 'edit_begin' || action.action === 'edit_end') {
-        return entry.kind === 'text' && entry.box === 'mail_delivery' ? NOT_QUEUED : editHold(entry, action.action === 'edit_begin');
+        return entry.kind === 'text' && isOneOf(FIXED_LINE_BOXES, entry.box) ? NOT_QUEUED : editHold(entry, action.action === 'edit_begin');
       }
       const outcome = await exclusive(entry.sessionId, () => actOn(entry, action));
       /* A release check at once, as after each action. */
@@ -1546,8 +1729,13 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
       ]);
     },
 
+    recordChanged(recordId, state) {
+      dropText(recordId, state);
+    },
+
     stop() {
       stopped = true;
+      kept.clear();
       cancelTimer?.();
       cancelTimer = null;
       for (const cancel of retries) cancel();

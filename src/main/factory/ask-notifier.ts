@@ -1,10 +1,10 @@
 import { FLOW_AGENTS, WORK_KINDS, isOneOf, proposesFirstAgent } from '../../shared/factory-contract';
 import {
-  countOpenFactoryAsks, countsAsOpenFactoryAsk, isNotificationRecord,
+  countOpenFactoryAsks, countsAsOpenFactoryAsk, isActionableCoordinatorAsk, isNotificationRecord,
   type FactoryNotificationEvent, type FactoryNotificationSnapshot, type FactoryNotificationTarget,
-  type NotificationAsk,
+  type NotificationAsk, type NotificationSession, type NotificationWorkItem,
 } from '../../shared/factory-notifications';
-import { shortWorkItemId } from '../../shared/factory-worktree';
+import { agentStep, plansAFix, shortWorkItemId, workItemAgents } from '../../shared/factory-worktree';
 
 export interface FactoryBanner {
   title: string;
@@ -156,9 +156,10 @@ export class FactoryAskNotifier {
     const agent = ask.agent_name ?? session?.name ?? t('notifications.banner.agent');
     // Use the redacted event preview for banner text. Raw card detail stays
     // in the window, and a secret question shows only who needs the user.
-    const { grant, proposal, summary } = event.data;
+    const { grant, proposal, summary, handoff, questions } = event.data;
     let body = t('asks.needsYou', { agent });
     if (!ask.secret) {
+      const question = this.hookQuestionHeading(ask, questions);
       if (ask.kind === 'permission' && isNotificationRecord(grant) && typeof grant.command === 'string' && grant.command) {
         body = t('notifications.banner.permission', { agent, command: grant.command });
       } else if (ask.kind === 'next_agent' && isNotificationRecord(proposal)
@@ -179,6 +180,12 @@ export class FactoryAskNotifier {
           body = t('notifications.banner.proposed', { agent: name, next });
         } else if (first) body = next;
         else body = t('notifications.banner.next', { agent, next });
+      } else if (ask.kind === 'plan_review' && ask.harness === 'claude_code' && handoff == null) {
+        /* A Claude Code agent's own plan (isHookPlan in the renderer's
+           asks/types.ts). Cowork's own plan asks carry a hand-off. */
+        body = this.hookPlanReady(session, item);
+      } else if (question) {
+        body = t('notifications.banner.summary', { agent, summary: question });
       } else if (typeof summary === 'string' && summary.trim()) {
         body = summary.startsWith(agent + ' ') || summary.startsWith(agent + '’') || summary.startsWith(agent + "'")
           ? summary : t('notifications.banner.summary', { agent, summary });
@@ -191,7 +198,8 @@ export class FactoryAskNotifier {
     const anton = ask.source === 'anton_stream' && ask.harness === 'anton' ? { anton: true as const } : {};
     let target: FactoryNotificationTarget;
     if (!itemId) {
-      target = { ...identity, kind: 'coordinator', projectId: ask.project_id, askId: ask.ask_id, sessionId: ask.session_id ?? undefined, ...anton };
+      target = { ...identity, kind: 'coordinator', projectId: ask.project_id, askId: ask.ask_id, sessionId: ask.session_id ?? undefined,
+        ...(isActionableCoordinatorAsk(ask) && { section: 'chat' as const }), ...anton };
     } else if (!ask.session_id || ask.page_id || ask.kind === 'next_agent') {
       target = { ...identity, kind: 'work-item', workItemId: itemId, askId: ask.ask_id };
     } else {
@@ -199,6 +207,41 @@ export class FactoryAskNotifier {
     }
     return { opening: event.seq, openedAt: ask.opened_at, id: ask.ask_id, item: itemId, group: itemId ? 'item:' + itemId : 'project:' + ask.project_id,
       banner: { title, body }, target };
+  }
+
+  /* A Claude Code agent's own plan names its tool in the summary, so the
+     banner reads the plan's ready line by the asking agent's row and the
+     step it is at on its work item, as its Needs you row does
+     (hookPlanWords in the renderer's asks/askHeading.tsx): "Build’s plan is
+     ready", and "Review’s fix plan is ready" at Review's Fix plan step.
+     Without the row the line names no agent. */
+  private hookPlanReady(session: NotificationSession | undefined, item: NotificationWorkItem | undefined): string {
+    const t = this.options.translate;
+    if (!session) return t('asks.plan.readyNoAgent');
+    const agent = isOneOf(FLOW_AGENTS, session.flow_agent) ? t('factoryInbox:agents.' + session.flow_agent) : session.name;
+    const fix = item !== undefined && session.flow_agent !== undefined
+      && plansAFix(session.flow_agent, agentStep(item, this.workItemAgents(item), session));
+    return t(fix ? 'asks.plan.fixReady' : 'asks.plan.ready', { agent });
+  }
+
+  /* The snapshot's agents on `item`, in its order (workItemAgents). */
+  private workItemAgents(item: NotificationWorkItem): NotificationSession[] {
+    const sessions = this.snapshot?.sessions ?? [];
+    return workItemAgents({ session_ids: item.session_ids ?? [] }, new Map(sessions.map(row => [row.session_id, row])),
+      sessions.filter(row => row.work_item_id === item.id));
+  }
+
+  /* A Claude Code agent's own question (isHookQuestion in the renderer's
+     asks/types.ts) names its tool in the summary, so the banner reads its one
+     question's text, or counts several, as its card does. Null for any other
+     ask, and for a form an MCP server asks for, which has no questions and
+     keeps the summary that names the server. */
+  private hookQuestionHeading(ask: NotificationAsk, questions: unknown): string | null {
+    if (ask.kind !== 'question' || ask.source !== 'hook' || ask.harness !== 'claude_code'
+      || !Array.isArray(questions) || questions.length === 0) return null;
+    const [only] = questions;
+    return questions.length === 1 && isNotificationRecord(only) && typeof only.text === 'string' && only.text.trim()
+      ? only.text : this.options.translate('asks.questionCount', { count: questions.length });
   }
 
   private showOpening(ask: AskBanner): void {
@@ -221,8 +264,9 @@ export class FactoryAskNotifier {
     previous?.notification.close();
     const notification = this.post(banner, () => {
       if (count === 1) return ask.target;
-      for (const opening of this.announced.values()) {
-        if (opening.seq >= first && opening.seq <= ask.opening) return { kind: 'inbox', needsYou: true };
+      for (const [id, opening] of this.announced) {
+        const current = this.openAsks.get(id);
+        if (opening.seq >= first && opening.seq <= ask.opening && current && countsAsOpenFactoryAsk(current)) return { kind: 'inbox', needsYou: true };
       }
       return { kind: 'inbox', needsYou: false };
     });

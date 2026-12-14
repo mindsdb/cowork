@@ -1277,7 +1277,7 @@ async function play(replay: ReplayCase, after?: AfterTheSend): Promise<Played> {
     wallClock: () => new Date(clock.now()),
     queue: { waiting: () => null, fence: () => ({ scope: null, switches: 0, ends: 0 }), join: () => {} },
   }).send;
-  const outcome = await send({ pageId: 'pg_1', notes: [{ note_id: 'tn_1', resolved_version: 3, line: 12 }], sendAnyway: replay.send_anyway ?? false });
+  const outcome = await send({ pageId: 'pg_1', notes: [{ note_id: 'tn_1', resolved_version: 3, line: 12, number: 1 }], sendAnyway: replay.send_anyway ?? false });
   if (after?.key_screens) terminal.recordedKey(after.key_screens);
   const written = sidecar.deliveries.find((delivery) => delivery.result === 'written');
   let lastEnter = written?.entered_at ? Date.parse(written.entered_at) : clock.now();
@@ -1436,7 +1436,7 @@ describe('the replay\'s fake sidecar', () => {
       sidecar: { answer: 'to_type', writer_state: 'working' },
     };
     const request = (screen: TraySendRequest['screen']): TraySendRequest => ({
-      page_id: 'pg_1', to: 'writer', notes: [{ note_id: 'tn_1', resolved_version: 3, line: 12 }], screen,
+      page_id: 'pg_1', to: 'writer', notes: [{ note_id: 'tn_1', resolved_version: 3, line: 12, number: 1 }], screen,
     });
     const read = async (turn: TrayScreenTurn, session = SESSION) => {
       const sidecar = new FakeSidecar(replay, beforeTheSend(replay.before));
@@ -1453,7 +1453,7 @@ describe('the replay\'s fake sidecar', () => {
     const sidecar = new FakeSidecar({
       id: 'T', expect: 'free', group: 'working', note: '', harness: 'claude_code', before: [], sidecar: { answer: 'to_type', writer_state },
     }, beforeTheSend([]));
-    sidecar.send({ page_id: 'pg_1', to: 'writer', notes: [{ note_id: 'tn_1', resolved_version: 3, line: 12 }], screen: null });
+    sidecar.send({ page_id: 'pg_1', to: 'writer', notes: [{ note_id: 'tn_1', resolved_version: 3, line: 12, number: 1 }], screen: null });
     sidecar.deliver({ result: 'written', reason: null, at: null, entered_at: new Date(START_MS).toISOString(), evidence: null });
     return sidecar;
   };

@@ -3,11 +3,11 @@ import { countOpenFactoryAsks, isFactoryNotificationEvent, isFactoryNotification
 
 describe('the Factory open-ask count', () => {
   it('counts each open card once across work items and coordinators', () => {
-    const kinds = ['permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'reaches_people', 'work_item_change'];
+    const kinds = ['permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'reaches_people', 'work_item_change', 'coordinator_replace', 'coordinator_restart'];
     const asks = kinds.map(kind => ({ ask_id: kind, kind, state: 'open' }));
     const other = ['rule_proposal', 'memory_change', 'coordinator_start', 'unknown']
       .map(kind => ({ ask_id: kind, kind, state: 'open' }));
-    expect(countOpenFactoryAsks([...asks, ...asks, ...other, { ask_id: 'done', kind: 'question', state: 'answered' }])).toBe(7);
+    expect(countOpenFactoryAsks([...asks, ...asks, ...other, { ask_id: 'done', kind: 'question', state: 'answered' }])).toBe(9);
     expect(countOpenFactoryAsks([])).toBe(0);
   });
 });
@@ -21,8 +21,14 @@ describe('the desktop Factory wire contract', () => {
     expect(isFactoryNotificationSnapshot({ ...snapshot, future: 3 })).toBe(true);
     const antonAsk = { ...snapshot.open_asks[0], source: 'anton_stream', harness: 'anton' };
     expect(isFactoryNotificationSnapshot({ ...snapshot, open_asks: [antonAsk] })).toBe(true);
+    /* The steps a plan's banner reads, on the work item and on each part. */
+    const stepped = { id: 'w', title: 'Repair', flow_step: 'review', agent_step: 'fix_plan',
+      parts: [{ label: 'parser', state: 'running', session_id: 's', agent_step: 'fix_plan' }, { label: 'docs', state: 'proposed', session_id: null }] };
+    expect(isFactoryNotificationSnapshot({ ...snapshot, work_items: [stepped] })).toBe(true);
     for (const changes of [{ epoch: -1 }, { open_asks: [{}] }, { work_items: [{ id: 'w' }] }, { sessions: null },
-      { open_asks: [{ ...antonAsk, source: 1 }] }, { open_asks: [{ ...antonAsk, harness: ['anton'] }] }]) {
+      { open_asks: [{ ...antonAsk, source: 1 }] }, { open_asks: [{ ...antonAsk, harness: ['anton'] }] },
+      { work_items: [{ ...stepped, agent_step: 3 }] },
+      { work_items: [{ ...stepped, parts: [{ label: 'parser', state: 'running', session_id: ['s'] }] }] }]) {
       expect(isFactoryNotificationSnapshot({ ...snapshot, ...changes })).toBe(false);
     }
     const event = { seq: 2, kind: 'future.event', project_id: 'p', session_id: null, data: {} };

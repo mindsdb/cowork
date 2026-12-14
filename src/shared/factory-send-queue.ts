@@ -10,6 +10,7 @@
  */
 
 import {
+  ASK_ID_MAX_CHARS,
   isOneOf,
   SEND_BOXES,
   SEND_RECORD_ID_PATTERN,
@@ -99,15 +100,30 @@ export interface SendQueueSnapshot {
   readonly scope?: string | null;
 }
 
+/* The boxes whose text is a fixed line desktop main supplies, as
+   cowork-server's `_FIXED_LINE_BOXES` (cowork/factory/send_records.py)
+   lists them: the window can't edit the line, and no box takes it back once
+   it leaves the queue unsent. */
+export const FIXED_LINE_BOXES = ['mail_delivery', 'sign_off_delivery'] as const satisfies readonly SendBox[];
+export type FixedLineBox = (typeof FIXED_LINE_BOXES)[number];
+/* A text send's box, with what a fixed line carries: held mail's batch for
+   `mail_delivery`, and the answered sign-off whose line it types for
+   `sign_off_delivery`. */
+export type SendBoxFields =
+  | { readonly box: Exclude<SendBox, FixedLineBox> }
+  | { readonly box: 'mail_delivery'; readonly mailBatchId: string }
+  | { readonly box: 'sign_off_delivery'; readonly askId: string };
 /* The window's text send to the hosted tab of `sessionId`. */
-export interface SendTypeRequest {
-  readonly mailBatchId?: string;
+export type SendTypeRequest = SendBoxFields & {
   readonly sessionId: string;
-  readonly box: SendBox;
   readonly text: string;
-}
+};
 /* Desktop main supplies these words for the user's Deliver now or Continue click. */
 export const FACTORY_MAIL_DELIVERY_TEXT = 'Read your new messages with mail_read.';
+/* Desktop main supplies these words for a Sign off whose agent's own work
+   goes on after it. Mirrored as SIGN_OFF_LINE in cowork-server's
+   cowork/factory/send_record_contracts.py. */
+export const SIGN_OFF_LINE = 'Sign off is recorded. Read sign_off with work_item_get and go on.';
 /* Why desktop main typed nothing and queued nothing. The box keeps the text. */
 export type SendRefusal =
   /* The text starts with `/` or `!`, which Cowork never types. */
@@ -120,7 +136,12 @@ export type SendRefusal =
   /* Send now while a dialog shows in the tab. */
   | 'dialog_open'
   /* An action on an item that has left the queue. */
-  | 'not_queued';
+  | 'not_queued'
+  /* The sidecar refused the Sign off line's claim: another send already
+     claimed that Sign off, or the ask isn't the agent's answered sign-off
+     whose work goes on (`claim_typed_line` in cowork-server's
+     cowork/factory/sign_off_line.py). */
+  | 'not_due';
 /* What a text send came to. `typed` with `next_step` means the writer was
    working, so it reads the text at its next step. `queued` means the text
    waits in the tab's queue. `failed` with `not_main_frame` means the call
@@ -142,7 +163,14 @@ export type SendTypeOutcome =
    a tab's queue is held for editing, desktop main runs no release check for
    the tab, so the original words never type under an open editor. A hold
    lapses SEND_QUEUE_EDIT_HOLD_MS after its `edit_begin`. The window sends a
-   save's `edit_text` or `edit_notes` before its `edit_end`. */
+   save's `edit_text` or `edit_notes` before its `edit_end`.
+
+   `retry_record` and `resolve_record` act on a text send after its typing,
+   by its send record id: the user's Retry on a `needs_attention` record or
+   Ask again on a `finished_unanswered` one types the same text again under
+   the same record id, from the copy desktop main keeps after `written` or,
+   after a restart of Cowork, from the record the sidecar still holds for
+   the session it names, and Resolve closes the record. Chat and the coordinator's panel offer them. */
 export type SendQueueAction =
   | { readonly action: 'send_now'; readonly id: string }
   | { readonly action: 'send_anyway'; readonly id: string }
@@ -151,12 +179,19 @@ export type SendQueueAction =
   | { readonly action: 'edit_begin'; readonly id: string }
   | { readonly action: 'edit_end'; readonly id: string }
   | { readonly action: 'remove'; readonly id: string }
-  | { readonly action: 'take_returned'; readonly id: string };
+  | { readonly action: 'take_returned'; readonly id: string }
+  | { readonly action: 'retry_record'; readonly id: string; readonly sessionId: string }
+  | { readonly action: 'resolve_record'; readonly id: string };
 /* How long an Edit box's hold on its tab's release checks lasts at most. */
 export const SEND_QUEUE_EDIT_HOLD_MS = 10 * 60_000;
 /* What an action came to. `removed` carries the text for a text send, which
    goes back to its box, and null for a tray send, whose notes go back to the
-   tray. `edit_held` answers `edit_begin` and `edit_end` on a queued item. */
+   tray. `edit_held` answers `edit_begin` and `edit_end` on a queued item.
+   `retry_record` answers as a text send does, `typed` or `queued`, and
+   `resolve_record` answers `resolved`. `not_open` answers either for a
+   record outside `needs_attention` and `finished_unanswered`, or a Retry
+   whose text neither desktop main nor the sidecar holds: a later try gets
+   the same answer, so the box offers no Retry after it. */
 export type SendQueueActionOutcome =
   | { readonly kind: 'typed'; readonly state: 'typed' | 'next_step' }
   | { readonly kind: 'queued'; readonly reason: SendHoldReason; readonly screen?: ScreenBlocker }
@@ -164,6 +199,8 @@ export type SendQueueActionOutcome =
   | { readonly kind: 'edit_held' }
   | { readonly kind: 'removed'; readonly text: string | null }
   | { readonly kind: 'taken' }
+  | { readonly kind: 'resolved' }
+  | { readonly kind: 'not_open' }
   | { readonly kind: 'refused'; readonly refusal: SendRefusal }
   | { readonly kind: 'failed'; readonly failure: 'not_main_frame' | 'unavailable' };
 
@@ -171,6 +208,7 @@ export type SendQueueActionOutcome =
    desktop main pushes to the listener, and returns its unsubscribe. */
 export interface FactorySendQueueBridge {
   deliverMail?(sessionId: string, mailBatchId: string): Promise<SendTypeOutcome>;
+  deliverSignOff?(sessionId: string, askId: string): Promise<SendTypeOutcome>;
   type(request: SendTypeRequest): Promise<SendTypeOutcome>;
   act(action: SendQueueAction): Promise<SendQueueActionOutcome>;
   snapshot(): Promise<SendQueueSnapshot>;
@@ -210,6 +248,11 @@ export function readSendTypeRequest(value: unknown): SendTypeRequest | null {
     if (value.text !== undefined || typeof value.mailBatchId !== 'string' || !/^[0-9a-f]{64}$/.test(value.mailBatchId)) return null;
     return { sessionId: value.sessionId, box: value.box, text: FACTORY_MAIL_DELIVERY_TEXT, mailBatchId: value.mailBatchId };
   }
+  if (value.box === 'sign_off_delivery') {
+    if (value.text !== undefined || !nonEmptyString(value.askId) || value.askId.length > ASK_ID_MAX_CHARS
+      || !wellFormedText(value.askId)) return null;
+    return { sessionId: value.sessionId, box: value.box, text: SIGN_OFF_LINE, askId: value.askId };
+  }
   if (!wellFormedText(value.text)) return null;
   return { sessionId: value.sessionId, box: value.box, text: value.text };
 }
@@ -233,8 +276,9 @@ function readNoteEdits(value: unknown): NoteEdit[] | null {
 }
 
 /* The window's action on a queued item, only when every field has its type.
-   Unknown fields are dropped. An action on a text send (`edit_text`) or on
-   returned text (`take_returned`) names a send record id; the others name a
+   Unknown fields are dropped. An action on a text send (`edit_text`,
+   `retry_record`, `resolve_record`) or on returned text (`take_returned`)
+   names a send record id; the others name a
    send record id or a tray send id, any non-empty string. An empty or
    overlong `edit_text` still reads, so desktop main can answer its own
    refusal for it. */
@@ -249,7 +293,10 @@ export function readSendQueueAction(value: unknown): SendQueueAction | null {
     case 'remove':
       return nonEmptyString(id) ? { action, id } : null;
     case 'take_returned':
+    case 'resolve_record':
       return sendRecordId(id) ? { action, id } : null;
+    case 'retry_record':
+      return sendRecordId(id) && nonEmptyString(value.sessionId) ? { action, id, sessionId: value.sessionId } : null;
     case 'edit_text':
       return sendRecordId(id) && wellFormedText(value.text) ? { action, id, text: value.text } : null;
     case 'edit_notes': {
