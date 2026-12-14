@@ -337,6 +337,7 @@
       "restarted": "Cowork 已重启",
       "expired": "已过期",
       "terminal": "请在智能体的终端中答复",
+      "draftPrTerminal": "请在智能体的终端中放行这次调用；在你于此处选择“允许一次”之前，不会有任何内容发送到 GitHub。",
       "denied": "你已拒绝",
       "remembered": "你已批准此规则",
       "timeUp": "时间已到",
@@ -351,6 +352,7 @@
       "engineWithdrew": "引擎已撤回请求",
       "engineFailed": "Cowork 无法启动审批",
       "questionCanceled": "引擎已取消问题",
+      "superseded": "已被较新的请求取代",
       "planRevised": "计划已修订",
       "conversationChanged": "对话已切换",
       "notStarted": "未启动",
@@ -515,7 +517,11 @@
       "unreadable": "无法读取",
       "updateToRecord": "请更新以完整记录此标签页",
       "current": "最新",
-      "apiMismatch": "API {actual}，应为 {expected}",
+      "apiDiffers": "API 不一致",
+      "sidecarLacks": "服务缺少 {markers}",
+      "desktopLacks": "此应用缺少 {markers}",
+      "bothLack": "服务缺少 {sidecarMarkers}；此应用缺少 {desktopMarkers}",
+      "predatesMarkers": "API {version}，早于 API 标记",
       "branchCommit": "{branch} · {commit}"
     },
     "telemetry": {

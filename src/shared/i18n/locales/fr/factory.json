@@ -337,6 +337,7 @@
       "restarted": "Cowork a redémarré",
       "expired": "Expirée",
       "terminal": "Répondez dans son terminal",
+      "draftPrTerminal": "Laissez passer l’appel dans son terminal ; rien n’atteint GitHub tant que vous ne choisissez pas « Autoriser une fois » ici.",
       "denied": "Refusé par vous",
       "remembered": "Règle approuvée par vous",
       "timeUp": "Délai écoulé",
@@ -351,6 +352,7 @@
       "engineWithdrew": "Le moteur a retiré la demande",
       "engineFailed": "Cowork n’a pas pu lancer l’approbation",
       "questionCanceled": "Le moteur a annulé la question",
+      "superseded": "Remplacée par une demande plus récente",
       "planRevised": "Le plan a été révisé",
       "conversationChanged": "La conversation a changé",
       "notStarted": "Non démarré",
@@ -515,7 +517,11 @@
       "unreadable": "lecture impossible",
       "updateToRecord": "mettez à jour pour enregistrer cet onglet en entier",
       "current": "à jour",
-      "apiMismatch": "API {actual}, {expected} attendue",
+      "apiDiffers": "API différente",
+      "sidecarLacks": "il manque {markers} au service",
+      "desktopLacks": "il manque {markers} à cette app",
+      "bothLack": "il manque {sidecarMarkers} au service ; il manque {desktopMarkers} à cette app",
+      "predatesMarkers": "API {version}, antérieure aux marqueurs d’API",
       "branchCommit": "{branch} · {commit}"
     },
     "telemetry": {

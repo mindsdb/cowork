@@ -29,7 +29,9 @@ const DASH = '—';
  *   stuck on because the newest app needs a later macOS; its row says so.
  * @param {import('../factory/factoryVersion').FactoryVersionResult|null} [args.factoryVersion]
  *   What fetchFactoryVersion() read off the sidecar's /factory/version
- *   route, or null before it answers. A version shows as itself. `missing`
+ *   route, or null before it answers. A version shows as itself: the digest
+ *   of the sidecar's API markers, or the integer of a sidecar that predates
+ *   them. `missing`
  *   shows an em dash: a cowork-server without Factory routes answers the
  *   route with a 404, and the row never hides, because that dash is how a
  *   reader tells that such a server ran. `failed` shows factoryPlaceholder,

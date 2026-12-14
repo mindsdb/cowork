@@ -292,6 +292,10 @@ describe("a draft PR ask's Activity line", () => {
       expect(line?.firstChild?.textContent).toBe(name);
       expect(line?.firstChild?.nodeName).toBe('B');
       expect(line?.textContent?.split(' · ')[0]).toBe(`${name} asks to push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork`);
+      /* The branch reads as code, as the card's question draws it. */
+      const head = line?.querySelector('code');
+      expect(head?.textContent).toBe('jdoe/ENG-123-login-flake');
+      expect(line?.querySelectorAll('code')).toHaveLength(1);
     });
 
   it('keeps the kind\'s own line for a reaches_people ask with no draft PR', () => {

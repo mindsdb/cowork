@@ -402,6 +402,7 @@
       "restarted": "Coworkが再起動しました",
       "expired": "期限切れ",
       "terminal": "エージェントのターミナルで回答",
+      "draftPrTerminal": "エージェントのターミナルで呼び出しを通してください。ここで「今回のみ許可」を選ぶまで、GitHub には何も送られません。",
       "denied": "あなたが拒否しました",
       "remembered": "あなたがルールを承認しました",
       "timeUp": "時間切れ",
@@ -416,6 +417,7 @@
       "engineWithdrew": "エンジンがリクエストを取り下げました",
       "engineFailed": "Coworkが承認を開始できませんでした",
       "questionCanceled": "エンジンが質問をキャンセルしました",
+      "superseded": "新しいリクエストに置き換えられました",
       "planRevised": "プランが修正されました",
       "conversationChanged": "会話が切り替わりました",
       "notStarted": "未開始",
@@ -580,7 +582,11 @@
       "unreadable": "読み取れません",
       "updateToRecord": "このタブを完全に記録するには更新してください",
       "current": "最新",
-      "apiMismatch": "API {actual}（想定: {expected}）",
+      "apiDiffers": "API が異なる",
+      "sidecarLacks": "サービスに {markers} がありません",
+      "desktopLacks": "このアプリに {markers} がありません",
+      "bothLack": "サービスに {sidecarMarkers} がありません。このアプリに {desktopMarkers} がありません",
+      "predatesMarkers": "API {version}（APIマーカー導入前）",
       "branchCommit": "{branch} · {commit}"
     },
     "telemetry": {

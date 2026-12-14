@@ -1,6 +1,7 @@
 /* Snapshot fixtures for the Inbox's tests, in the shape cowork-server's
    `GET /api/v1/factory/state` answers. */
-import type { DraftPr, FactoryAsk } from '../asks/types';
+import type { DraftPr } from '../../../../shared/factory-contract';
+import type { FactoryAsk } from '../asks/types';
 import type { InboxAgent, InboxSnapshot, InboxWorkItem } from './inboxModel';
 
 export const NOW = Date.parse('2026-12-04T12:00:00Z');
@@ -64,10 +65,19 @@ export const DRAFT_PR: DraftPr = {
   merge_after: [], agent: 'build',
 };
 
+/* The grant on every draft PR ask, the tool's own and the Claude Code
+   hook's, which the paired test in src/shared/factory-contract.test.ts reads
+   from the sidecar's own ask. */
+export const DRAFT_PR_GRANT: NonNullable<FactoryAsk['grant']> = {
+  type: 'mcp_tool', tool_name: 'mcp__cowork__pr_create_draft', command: null, paths: [], hosts: [], remember: null,
+};
+
 /* A draft PR ask, as the sidecar opens one: a reaches_people ask that the
-   agent's pr_create_draft call opened. The sidecar's ask also carries the
-   call's 10-minute deadline; a test that reads the deadline sets
-   expires_at and expiry_effect against its own clock. */
+   agent's pr_create_draft call opened. The sidecar's ask also carries
+   DRAFT_PR_GRANT and a deadline 30 seconds inside the harness's tool timeout
+   (570 seconds on Claude Code), which this one leaves off. A test that reads
+   the grant passes `grant: DRAFT_PR_GRANT`, and one that reads the deadline
+   sets expires_at and expiry_effect against its own clock. */
 export function draftPrAsk(askId: string, fields: Partial<FactoryAsk> = {}, draft: Partial<DraftPr> = {}): FactoryAsk {
   const draftPr = { ...DRAFT_PR, ...draft };
   return ask(askId, {

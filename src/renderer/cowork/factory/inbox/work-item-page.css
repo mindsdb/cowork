@@ -540,6 +540,12 @@
   color: var(--ink);
   font-weight: 500;
 }
+/* A draft PR's branch, as code at the page's code size; a long one wraps
+   anywhere in the side panel's card rather than overflow it. */
+.factory-wi-event__text code {
+  font: 12px var(--font-mono);
+  overflow-wrap: anywhere;
+}
 .factory-wi-event__ago {
   color: var(--ink-3);
 }

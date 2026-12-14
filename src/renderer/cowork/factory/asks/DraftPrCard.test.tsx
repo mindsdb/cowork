@@ -1,16 +1,21 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { changeLocale } from '../../../lib/i18n';
+import { FactoryAskCard } from './FactoryAskCard';
 import { FactoryAskCards } from './FactoryAskCards';
 import type { FactoryAsk } from './types';
-import { DRAFT_PR, draftPrAsk } from '../inbox/inboxFixtures';
+import { openDetails } from './askRowsTesting';
+import { ask, DRAFT_PR, DRAFT_PR_GRANT, draftPrAsk, minutesAgo } from '../inbox/inboxFixtures';
 
 const onAnswer = vi.fn(async () => {});
 const onOpenTerminal = vi.fn();
-const list = (asks: FactoryAsk[], layout: 'cards' | 'rows' = 'cards') => <FactoryAskCards asks={asks} layout={layout}
-  workItemTitle={() => 'Login flake'} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal} />;
+const list = (asks: FactoryAsk[], layout: 'cards' | 'rows' = 'cards', revealedAsk?: FactoryAsk) => <FactoryAskCards asks={asks} layout={layout}
+  revealedAsk={revealedAsk} workItemTitle={() => 'Login flake'} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal} />;
 const QUESTION = 'Push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork into staging?';
 const AGENT_LINE = 'Build finished its tasks, and the tests pass. Nothing reaches GitHub until you allow it.';
+/* The Depends-On line the sidecar adds after a body, when the PR in merge_after is public. */
+const TAIL = '\n\nDepends-On: https://github.com/mindsdb/cowork-server/pull/12';
 /* An element whose whole text reads `text`, line breaks included. */
 const whole = (tag: string, text: string) => (_: string, element: Element | null) => element?.tagName === tag && element.textContent === text;
 
@@ -52,6 +57,29 @@ describe('a draft PR card', () => {
     expect(screen.getByText(AGENT_LINE)).toBeVisible();
   });
 
+  it('shows the body as GitHub gets it, with the Depends-On lines the sidecar adds under it', () => {
+    const { container } = render(list([draftPrAsk('draft', {}, { merge_after: ['mindsdb/cowork-server#12'], published_body_tail: TAIL })]));
+    expect(container.querySelectorAll('.factory-ask__pr-body')).toHaveLength(1);
+    expect(screen.getByText(whole('P', DRAFT_PR.body + TAIL))).toBeVisible();
+  });
+
+  it('shows only the Depends-On lines as the body when the agent wrote none', () => {
+    const lines = 'Depends-On: https://github.com/mindsdb/cowork-server/pull/12';
+    render(list([draftPrAsk('draft', {}, { body: '', merge_after: ['mindsdb/cowork-server#12'], published_body_tail: lines })]));
+    expect(screen.getByText(whole('P', lines))).toHaveClass('factory-ask__pr-body');
+  });
+
+  /* The tool's own ask carries the same tool grant on every harness. */
+  it.each(['hook', 'mcp'] as const)('draws no box for the tool grant on an ask from %s', source => {
+    const { container } = render(list([draftPrAsk('draft', { source, grant: DRAFT_PR_GRANT })]));
+    expect(screen.getByText(whole('H3', QUESTION))).toBeVisible();
+    expect(screen.getByText(whole('P', DRAFT_PR.body))).toBeVisible();
+    expect(screen.getByText(AGENT_LINE)).toBeVisible();
+    expect(container.querySelector('.code-decision-tray__detail')).toBeNull();
+    expect(screen.queryByText('mcp__cowork__pr_create_draft')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Allow once' })).toBeVisible();
+  });
+
   it("shows the tool call's deadline and what happens when it runs out", () => {
     render(list([draftPrAsk('draft', { expires_at: new Date(Date.now() + 8 * 60_000).toISOString(), expiry_effect: 'no_answer' })]));
     expect(screen.getByText(/^Time left: \d+ min$/)).toBeVisible();
@@ -78,11 +106,15 @@ describe('a draft PR card', () => {
   });
 
   it.each([
-    ['answerable only in its tab', { answerable_in: ['tab'] as FactoryAsk['answerable_in'] }],
-    ['secret', { secret: true }],
-  ])('shows no buttons when it is %s', (_label, fields) => {
+    /* The Terminal's allow only lets the call reach the tool, which then
+       takes the ask over and waits for Allow once on this card. */
+    ['answerable only in its tab', { answerable_in: ['tab'] as FactoryAsk['answerable_in'] },
+      'Build · Let the call through in its Terminal; nothing reaches GitHub until you Allow once here.'],
+    ['secret', { secret: true }, 'Build · Answer in its terminal'],
+  ])('shows no buttons when it is %s', (_label, fields, line) => {
     render(list([draftPrAsk('draft', fields)]));
     expect(screen.getByText(whole('H3', QUESTION))).toBeVisible();
+    expect(screen.getByText(line)).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Deny' })).toBeNull();
   });
@@ -107,6 +139,42 @@ describe('a draft PR card', () => {
     expect(card.compareDocumentPosition(rows) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it("puts the notification's draft PR card first, ahead of the rows, though it is the older one", () => {
+    const older = draftPrAsk('older', { opened_at: minutesAgo(10) }, { repo: 'mindsdb/cowork-server', head: 'jdoe/ENG-123-server' });
+    const newer = draftPrAsk('newer', { opened_at: minutesAgo(1) });
+    const permission = ask('permission', { grant: { type: 'command', command: 'npm test', paths: [], hosts: [], remember: null } });
+    const questions = () => screen.getAllByRole('article').map(card => card.querySelector('h3')?.textContent);
+    const olderQuestion = 'Push jdoe/ENG-123-server and open a draft PR on mindsdb/cowork-server into staging?';
+    const { rerender } = render(list([older, permission, newer], 'rows'));
+    expect(questions()).toEqual([QUESTION, olderQuestion]);
+    rerender(list([older, permission, newer], 'rows', older));
+    expect(questions()).toEqual([olderQuestion, QUESTION]);
+    const rows = screen.getByRole('region', { name: '1 waiting on you' });
+    for (const card of screen.getAllByRole('article')) {
+      expect(card.compareDocumentPosition(rows) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+
+  it("keeps a row's open Details and its typed answer while a draft PR card comes and goes", async () => {
+    const question = ask('page', {
+      kind: 'question', session_id: 'build-1', work_item_id: 'wi_1', answerable_in: ['inbox'], summary: 'Ship both together?',
+      questions: [{ text: 'Ship both together?', options: [], multi_select: false, is_other: true }], page_id: 'pg_plan', line: 9, item_key: 'q1',
+      page_title: 'Release plan',
+    });
+    const { rerender } = render(list([question], 'rows'));
+    const details = await openDetails(/Ship both together\?$/);
+    const answer = details.getByRole('textbox', { name: 'Your answer' });
+    await userEvent.type(answer, 'Both together');
+    rerender(list([question, draftPrAsk('draft')], 'rows'));
+    expect(screen.getByText(AGENT_LINE)).toBeVisible();
+    expect(within(screen.getByRole('dialog')).getByRole('textbox', { name: 'Your answer' })).toBe(answer);
+    expect(answer).toHaveValue('Both together');
+    rerender(list([question], 'rows'));
+    expect(screen.queryByText(AGENT_LINE)).toBeNull();
+    expect(within(screen.getByRole('dialog')).getByRole('textbox', { name: 'Your answer' })).toBe(answer);
+    expect(answer).toHaveValue('Both together');
+  });
+
   it('leaves the rows for the History once answered', () => {
     render(list([draftPrAsk('draft', { state: 'answered', decision: 'allow_once', answered_at: '2026-12-02T11:05:00Z' })], 'rows'));
     expect(screen.queryByText(AGENT_LINE)).toBeNull();
@@ -121,5 +189,46 @@ describe('a draft PR card', () => {
     expect(screen.getByText(`Build · Login flake · ${state}`)).toBeVisible();
     expect(screen.getByText(whole('P', DRAFT_PR.body))).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull();
+  });
+});
+
+describe('a draft PR ask in the History', () => {
+  const answered = draftPrAsk('draft', { state: 'answered', decision: 'allow_once', answered_at: '2026-12-02T11:05:00Z',
+    closed_at: '2026-12-02T11:05:00Z', grant: DRAFT_PR_GRANT });
+  const row = () => render(<div role="list"><FactoryAskCard layout="history" ask={answered} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal}
+    announce={false} /></div>);
+
+  it("asks the card's question, with the branch as code", () => {
+    row();
+    const question = screen.getByRole('listitem').querySelector('.factory-answer__question')!;
+    expect(question).toHaveTextContent(QUESTION);
+    expect(question).toHaveAttribute('title', QUESTION);
+    expect(within(question as HTMLElement).getByText(DRAFT_PR.head).tagName).toBe('CODE');
+  });
+
+  /* A retry's newer hook ask answers the call, and the call withdraws the
+     older one with this reason, so an allow on the older card reads as
+     replaced, not lost. */
+  it('reads that a newer request replaced an ask that a retry superseded', () => {
+    const superseded = draftPrAsk('draft', { state: 'withdrawn', withdrawal_reason: 'Superseded by a newer request',
+      closed_at: '2026-12-02T11:05:00Z', grant: DRAFT_PR_GRANT });
+    render(<div role="list"><FactoryAskCard layout="history" ask={superseded} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal}
+      announce={false} /></div>);
+    expect(screen.getByRole('listitem').querySelector('.factory-answer__chip')).toHaveTextContent('A newer request replaced it');
+  });
+
+  it("asks it in the window's language, not in the sidecar's English summary", async () => {
+    await act(() => changeLocale('de'));
+    try {
+      row();
+      const german = 'jdoe/ENG-123-login-flake pushen und auf mindsdb/cowork einen PR-Entwurf nach staging öffnen?';
+      const question = screen.getByRole('listitem').querySelector('.factory-answer__question')!;
+      expect(question).toHaveTextContent(german);
+      expect(question).toHaveAttribute('title', german);
+      expect(within(question as HTMLElement).getByText(DRAFT_PR.head).tagName).toBe('CODE');
+      expect(screen.queryByText(/open a draft PR/)).toBeNull();
+    } finally {
+      await act(() => changeLocale('en'));
+    }
   });
 });

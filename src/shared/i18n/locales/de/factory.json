@@ -337,6 +337,7 @@
       "restarted": "Cowork wurde neu gestartet",
       "expired": "Abgelaufen",
       "terminal": "Im Terminal des Agenten antworten",
+      "draftPrTerminal": "Lassen Sie den Aufruf im Terminal des Agenten zu; nichts erreicht GitHub, bevor Sie hier „Einmal erlauben“ wählen.",
       "denied": "Von Ihnen abgelehnt",
       "remembered": "Regel von Ihnen genehmigt",
       "timeUp": "Zeit abgelaufen",
@@ -351,6 +352,7 @@
       "engineWithdrew": "Die Engine hat die Anfrage zurückgezogen",
       "engineFailed": "Cowork konnte die Genehmigung nicht starten",
       "questionCanceled": "Die Engine hat die Frage abgebrochen",
+      "superseded": "Durch eine neuere Anfrage ersetzt",
       "planRevised": "Plan überarbeitet",
       "conversationChanged": "Unterhaltung gewechselt",
       "notStarted": "Nicht gestartet",
@@ -515,7 +517,11 @@
       "unreadable": "nicht lesbar",
       "updateToRecord": "aktualisieren, um diesen Tab vollständig aufzuzeichnen",
       "current": "aktuell",
-      "apiMismatch": "API {actual}, erwartet {expected}",
+      "apiDiffers": "API weicht ab",
+      "sidecarLacks": "Dienst fehlt {markers}",
+      "desktopLacks": "dieser App fehlt {markers}",
+      "bothLack": "Dienst fehlt {sidecarMarkers}; dieser App fehlt {desktopMarkers}",
+      "predatesMarkers": "API {version}, vor API-Markern",
       "branchCommit": "{branch} · {commit}"
     },
     "telemetry": {

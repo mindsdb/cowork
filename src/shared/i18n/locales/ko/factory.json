@@ -402,6 +402,7 @@
       "restarted": "Cowork가 다시 시작됨",
       "expired": "만료됨",
       "terminal": "에이전트의 터미널에서 답변",
+      "draftPrTerminal": "에이전트의 터미널에서 호출을 통과시키세요. 여기에서 \"한 번 허용\"을 선택하기 전에는 GitHub에 아무것도 전달되지 않습니다.",
       "denied": "내가 거부함",
       "remembered": "내가 규칙을 승인함",
       "timeUp": "시간 만료",
@@ -416,6 +417,7 @@
       "engineWithdrew": "엔진이 요청을 철회했습니다",
       "engineFailed": "Cowork에서 승인을 시작하지 못했습니다",
       "questionCanceled": "엔진이 질문을 취소했습니다",
+      "superseded": "새 요청으로 대체되었습니다",
       "planRevised": "계획 수정됨",
       "conversationChanged": "대화가 전환됨",
       "notStarted": "시작 안 함",
@@ -580,7 +582,11 @@
       "unreadable": "읽을 수 없음",
       "updateToRecord": "이 탭을 모두 기록하려면 업데이트하세요",
       "current": "최신",
-      "apiMismatch": "API {actual}, 예상 {expected}",
+      "apiDiffers": "API 불일치",
+      "sidecarLacks": "서비스에 {markers} 없음",
+      "desktopLacks": "이 앱에 {markers} 없음",
+      "bothLack": "서비스에 {sidecarMarkers} 없음, 이 앱에 {desktopMarkers} 없음",
+      "predatesMarkers": "API {version}, API 마커 이전",
       "branchCommit": "{branch} · {commit}"
     },
     "telemetry": {

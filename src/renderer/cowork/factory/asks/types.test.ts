@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
+import { publishedBody, readDraftPr } from '../../../../shared/factory-contract';
 import { MalformedBody } from '../health/parseHelpers';
 import {
-  agentProposal, coordinatorRoute, isAntonAsk, isDraftPrAsk, isWorkItemCard, optionValue, parseAskProposal, parseDraftPr, type AskProposal,
-  type FactoryAsk,
+  agentProposal, coordinatorRoute, isAntonAsk, isDraftPrAsk, isWorkItemCard, optionValue, parseAskProposal, parseDraftPr, RULE_SCOPES, type AskProposal,
+  type FactoryAsk, type QuotedRuleItem, type RepositoryFactItem, type RuleItem,
 } from './types';
 import { ask, DRAFT_PR, draftPrAsk } from '../inbox/inboxFixtures';
 import { parseInboxSnapshot } from '../inbox/inboxModel';
@@ -228,6 +229,15 @@ describe("a draft PR ask's push and PR", () => {
     expect(parseDraftPr({ ...DRAFT_PR, body: '' })?.body).toBe('');
   });
 
+  it('reads the Depends-On lines the sidecar adds after the body, and none when it leaves the key off', () => {
+    const tail = '\n\nDepends-On: https://github.com/mindsdb/cowork-server/pull/12';
+    const draft = parseDraftPr({ ...DRAFT_PR, published_body_tail: tail });
+    expect(draft).toEqual({ ...DRAFT_PR, published_body_tail: tail });
+    expect(publishedBody(draft!)).toBe(DRAFT_PR.body + tail);
+    expect(parseDraftPr(DRAFT_PR)).not.toHaveProperty('published_body_tail');
+    expect(publishedBody(DRAFT_PR)).toBe(DRAFT_PR.body);
+  });
+
   it('reads a missing draft PR as none', () => {
     expect(parseDraftPr(undefined)).toBeNull();
     expect(parseDraftPr(null)).toBeNull();
@@ -245,9 +255,13 @@ describe("a draft PR ask's push and PR", () => {
     ['merge_after with a number', { ...DRAFT_PR, merge_after: [12] }],
     ['merge_after as null', { ...DRAFT_PR, merge_after: null }],
     ['an unknown agent', { ...DRAFT_PR, agent: 'deploy' }],
+    ['an agent that never calls the tool', { ...DRAFT_PR, agent: 'answer' }],
     ['no agent', { ...DRAFT_PR, agent: undefined }],
+    ['a numeric tail', { ...DRAFT_PR, published_body_tail: 12 }],
+    ['a null tail', { ...DRAFT_PR, published_body_tail: null }],
   ])('refuses a draft PR with %s', (_label, value) => {
     expect(() => parseDraftPr(value)).toThrow(MalformedBody);
+    expect(readDraftPr(value)).toBeNull();
   });
 
   it("is read from the snapshot's ask, refuses a malformed one there, and is absent on every other ask", () => {
@@ -265,5 +279,39 @@ describe("a draft PR ask's push and PR", () => {
 
   it('is a draft PR ask only on a reaches_people ask', () => {
     expect(isDraftPrAsk({ ...draftPrAsk('draft'), kind: 'permission' })).toBe(false);
+  });
+});
+
+describe("a rule card's item", () => {
+  it('reads a repository fact: its scope, repository, short name and command, with no quote or kind', () => {
+    expect(RULE_SCOPES).toEqual(['global', 'project', 'repository']);
+    expectTypeOf<RuleItem['scope']>().toEqualTypeOf<'global' | 'project' | 'repository'>();
+    expectTypeOf<Extract<RuleItem, { scope: 'repository' }>>().toEqualTypeOf<RepositoryFactItem>();
+    expectTypeOf<RepositoryFactItem['slot']>().toEqualTypeOf<'lessons'>();
+    expectTypeOf<RepositoryFactItem['repo']>().toEqualTypeOf<string>();
+    expectTypeOf<RepositoryFactItem['repo_name']>().toEqualTypeOf<string>();
+    expectTypeOf<RepositoryFactItem['command']>().toEqualTypeOf<string | null | undefined>();
+    expectTypeOf<RepositoryFactItem['evidence_seq']>().toEqualTypeOf<number | null | undefined>();
+    const fact = {
+      slot: 'lessons', text: 'Run the tests with uv run pytest -x.', rule_kind: null, quote: null, quote_turn_id: null, quote_at: null,
+      scope: 'repository', repo: 'github.com/mindsdb/cowork-server', repo_name: 'cowork-server', command: null,
+      evidence_seq: 41, replaces: null, learned_by_anton: false,
+    } satisfies RuleItem;
+    expect(RULE_SCOPES).toContain(fact.scope);
+  });
+
+  it('reads an ordinary rule that carries none of the repository fields, as the sidecar sends it', () => {
+    const rule = {
+      slot: 'rules', text: 'Use a retry limit.', rule_kind: 'always', quote: 'cap retries at three', quote_turn_id: 'turn-5',
+      scope: 'project', replaces: null, learned_by_anton: false,
+    } satisfies RuleItem;
+    expect(rule).not.toHaveProperty('repo');
+    expect(rule).not.toHaveProperty('repo_name');
+    expect(rule).not.toHaveProperty('command');
+    expect(rule).not.toHaveProperty('evidence_seq');
+    expectTypeOf<Exclude<RuleItem, { scope: 'repository' }>>().toEqualTypeOf<QuotedRuleItem>();
+    expectTypeOf<QuotedRuleItem['scope']>().toEqualTypeOf<'global' | 'project'>();
+    expectTypeOf<QuotedRuleItem['repo']>().toEqualTypeOf<undefined>();
+    expectTypeOf<QuotedRuleItem['repo_name']>().toEqualTypeOf<undefined>();
   });
 });

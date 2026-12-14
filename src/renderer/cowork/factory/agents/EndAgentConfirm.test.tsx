@@ -1,8 +1,10 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EndAgentResult } from '../../../../shared/factory-launch';
+import { changeLocale } from '../../../lib/i18n';
 import { authFetch } from '../../api';
+import { DRAFT_PR } from '../inbox/inboxFixtures';
 import type { CloseCheck } from './agentsRequests';
 import { EndAgentConfirm } from './EndAgentConfirm';
 
@@ -68,6 +70,22 @@ describe("End agent's confirm", () => {
     expect(dialog.getByText('build-12 is mid-turn.')).toBeVisible();
     expect(dialog.getByText('2 background tasks are still running.')).toBeVisible();
     expect(dialog.getAllByText('A scheduled wakeup is still pending.')).toHaveLength(1);
+  });
+
+  it("asks a draft PR ask's question from its push and PR, with the branch as code, in the window's language", async () => {
+    checks.s1 = () => json({ ...quiet, open_asks: [{ ask_id: 'd1', kind: 'reaches_people',
+      summary: 'Push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork into staging?', draft_pr: DRAFT_PR }] });
+    const { dialog } = await shown();
+    const item = within(dialog.getByRole('list', { name: 'Open asks' })).getByRole('listitem');
+    expect(item).toHaveTextContent(/^Push jdoe\/ENG-123-login-flake and open a draft PR on mindsdb\/cowork into staging\?$/);
+    expect(within(item).getByText(DRAFT_PR.head).tagName).toBe('CODE');
+    await act(() => changeLocale('de'));
+    try {
+      expect(item).toHaveTextContent(/^jdoe\/ENG-123-login-flake pushen und auf mindsdb\/cowork einen PR-Entwurf nach staging öffnen\?$/);
+      expect(within(item).getByText(DRAFT_PR.head).tagName).toBe('CODE');
+    } finally {
+      await act(() => changeLocale('en'));
+    }
   });
 
   it("leaves a coordinator's work item out of every line, since it works on none", async () => {

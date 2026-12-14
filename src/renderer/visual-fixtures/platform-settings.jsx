@@ -17,7 +17,8 @@ import { ToastProvider } from '../cowork/components/ui/Toast';
    src/renderer/platform-settings-fixture.html to bypass the app's login route.
    Query views: settings (default), composer, card&code=provider_auth, and home.
    Settings takes ?records, which opens Factory › Records on the desktop
-   bridge the HTML entry sets (see the entry for its pending cases).
+   bridge the HTML entry sets (see the entry for its pending cases), and
+   ?health=match|gap|integer, which opens Factory › Health on that bridge.
    Composer accepts catalog=empty and readonly=true. The HTML entry stubs all
    fetch calls before modules load. Saves stay in this page's React state.
    This entry is not an input of either production build. */
@@ -41,7 +42,7 @@ const initialSettings = {
 
 function SettingsFixture() {
   const [settings, setSettings] = useState(initialSettings);
-  const [section, setSection] = useState(params.has('records') ? 'factoryRecords' : 'agent');
+  const [section, setSection] = useState(params.has('records') ? 'factoryRecords' : params.has('health') ? 'factoryHealth' : 'agent');
   return <Modal open onClose={noop} size="lg" height={792} maxHeight={792} labelledBy="fixture-settings-title">
     <ModalHeader id="fixture-settings-title" title="Settings" onClose={noop} />
     <ModalBody padding="0" style={{ overflowY: 'hidden', display: 'flex', flexDirection: 'column' }}>

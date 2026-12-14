@@ -56,34 +56,48 @@ function agentName(t: Translate, agent: { name: string; flow_agent: string } | u
   return agent ? agentTitle(t, agent) : fallback || t('workItemPage.activity.anAgent');
 }
 
-/* Stand-ins for the agent and the page title in a translated sentence, so
-   each language keeps its own word order around the two strong names. */
+/* Stand-ins for the agent, the page title and a draft PR's branch in a
+   translated sentence, so each language keeps its own word order around the
+   two strong names and the branch, which reads as code. */
 const AGENT_SLOT = '\u0000';
 const TITLE_SLOT = '\u0001';
+const HEAD_SLOT = '\u0002';
 
-function withNames(text: string, agent: string, title?: string): ReactNode {
+/* What fills the title and branch slots, where the sentence has them. */
+interface SlotValues {
+  title?: string;
+  head?: string;
+}
+
+function withNames(text: string, agent: string, { title, head }: SlotValues = {}): ReactNode {
   const parts: ReactNode[] = [];
-  text.split(AGENT_SLOT).forEach((piece, index) => {
-    if (index > 0) parts.push(<b key={'agent' + index}>{agent}</b>);
-    piece.split(TITLE_SLOT).forEach((part, slot) => {
-      if (slot > 0) parts.push(<b key={'title' + index + '-' + slot}>{title}</b>);
-      if (part) parts.push(part);
-    });
+  let plain = '';
+  [...text].forEach((char, index) => {
+    const name = char === AGENT_SLOT ? <b key={index}>{agent}</b> : char === TITLE_SLOT ? <b key={index}>{title}</b>
+      : char === HEAD_SLOT ? <code key={index}>{head}</code> : null;
+    if (!name) {
+      plain += char;
+      return;
+    }
+    if (plain) parts.push(plain);
+    plain = '';
+    parts.push(name);
   });
+  if (plain) parts.push(plain);
   return <>{parts}</>;
 }
 
 /* The entry's words, with its agent and its page title in the strong ink. */
 function entryText(t: Translate, entry: ActivityEntry): ReactNode {
   const say = (key: string, agent: string, title?: string) =>
-    withNames(t(key, { agent: AGENT_SLOT, title: TITLE_SLOT }), agent, title);
+    withNames(t(key, { agent: AGENT_SLOT, title: TITLE_SLOT }), agent, { title });
   switch (entry.type) {
     case 'ask': {
       const agent = agentName(t, entry.agent, entry.ask.agent_name);
       /* A draft PR ask names the branch it pushes and the repository it opens the PR on. */
       if (isDraftPrAsk(entry.ask)) {
         const { head, repo } = entry.ask.draft_pr;
-        return withNames(t('workItemPage.activity.ask.draftPr', { agent: AGENT_SLOT, head, repo }), agent);
+        return withNames(t('workItemPage.activity.ask.draftPr', { agent: AGENT_SLOT, head: HEAD_SLOT, repo }), agent, { head });
       }
       return say(ASK_WORDS[entry.ask.kind] ?? 'workItemPage.activity.ask.other', agent);
     }

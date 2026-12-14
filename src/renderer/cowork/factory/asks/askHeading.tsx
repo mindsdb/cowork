@@ -10,7 +10,8 @@ import { currentLocale } from '../../../lib/i18n';
 import { agentTitle } from '../agents/agentsLabels';
 import type { InboxAgent } from '../inbox/inboxModel';
 import type { Translate } from '../inbox/inboxLabels';
-import { isAntonAsk, isDraftPrAsk, type DraftPr, type FactoryAsk } from './types';
+import type { DraftPr } from '../../../../shared/factory-contract';
+import { isAntonAsk, isDraftPrAsk, type FactoryAsk } from './types';
 
 function usableDetails(values: string[]) {
   return values.length > 0 && values.every(value => value.trim() && !value.includes('[redacted]') && !value.includes('[truncated]'));
@@ -84,10 +85,18 @@ function grantQuestion(grant: Grant, t: Translate): ReactNode {
 }
 
 /* A draft PR ask's question, built from the push and PR its Allow once runs,
-   with the branch as code, as the D-DraftPR board draws it. */
-function draftPrQuestion(draft: DraftPr, t: Translate): ReactNode {
-  return withSlots(t('asks.draftPr.question', { head: slot('head'), repo: draft.repo, base: draft.base }),
+   with the branch as code, as the D-DraftPR board draws it. The card, its
+   History row, the work item's close dialog and End agent's confirm all ask
+   it in the window's language, since the sidecar's summary holds the same
+   question in English only. */
+export function draftPrQuestion(draft: DraftPr, t: Translate): ReactNode {
+  return withSlots(t('asks.draftPr.question', { ns: 'factory', head: slot('head'), repo: draft.repo, base: draft.base }),
     { head: <code>{draft.head}</code> });
+}
+
+/* The same question as plain text, for a title. */
+export function draftPrQuestionText(draft: DraftPr, t: Translate): string {
+  return t('asks.draftPr.question', { ns: 'factory', head: draft.head, repo: draft.repo, base: draft.base });
 }
 
 export interface AskHeadings {

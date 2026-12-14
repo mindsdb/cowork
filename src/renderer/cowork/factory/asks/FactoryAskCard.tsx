@@ -20,7 +20,7 @@ import { DraftPrLines } from './DraftPrLines';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { AskAnswerRefused } from './useFactoryAsks';
 import { QuestionHunks } from './QuestionHunks';
-import { askHeadings, askTabOnly, oneLine, oneLineText, showsPlan } from './askHeading';
+import { askHeadings, askTabOnly, draftPrQuestionText, oneLine, oneLineText, showsPlan } from './askHeading';
 import { AskDetails, AskRow, AskRowActions, AskRowIcon, clickKeptStart, DetailsActions, isRowStartKey, RowStartButton, StartOffNote, useKeptContent } from './AskRow';
 import { openFactoryAgentPage } from '../agent/agentPage';
 import { closedAt } from './useAnswerHistory';
@@ -112,10 +112,10 @@ function claimAnnouncement(ask: FactoryAsk, minute: boolean): 'minute' | 'opened
 }
 
 /* A withdrawn ask's label, by the reason the sidecar wrote. The keys include
-   each reason the sidecar writes when it withdraws a Codex engine's ask:
-   EngineWithdrawal in cowork-server's cowork/factory/contract.py, which
-   ENGINE_WITHDRAWALS mirrors. FactoryAskCards.test.tsx checks that each one
-   has its own label. */
+   each reason the sidecar writes when it withdraws a Codex engine's ask or
+   supersedes a draft PR hook ask: EngineWithdrawal in cowork-server's
+   cowork/factory/contract.py, which ENGINE_WITHDRAWALS mirrors.
+   FactoryAskCards.test.tsx checks that each one has its own label. */
 const withdrawalLabels = new Map([
   ['Cowork restarted', 'restarted'],
   ['Agent ended', 'agentEnded'],
@@ -137,6 +137,10 @@ const withdrawalLabels = new Map([
   ['Agent withdrew the request', 'engineWithdrew'],
   ['Approval could not start', 'engineFailed'],
   ['Agent withdrew the question', 'questionCanceled'],
+  /* A pr_create_draft call withdraws an older Claude Code hook ask for the
+     same draft when the agent's retry raised a newer one, which answers the
+     call (cowork-server's DraftPrCalls._admit, cowork/factory/draft_prs.py). */
+  ['Superseded by a newer request', 'superseded'],
   /* The sidecar withdraws a writer's open Plan ask when the writer reports a
      revised plan (cowork-server's _plan_submission, cowork/factory/handoffs.py). */
   ['Plan revised', 'planRevised'],
@@ -233,7 +237,10 @@ function stateLabel(ask: FactoryAsk, tabOnly: boolean, elapsed: boolean) {
   if (ask.state === 'answered_in_tab' && isAntonAsk(ask)) return 'answeredInChat';
   if (ask.state === 'open') {
     if (ask.sent_at) return 'sent';
-    if (tabOnly) return isEngineAsk(ask) || isAntonAsk(ask) ? 'onAgentPage' : 'terminal';
+    if (tabOnly && (isEngineAsk(ask) || isAntonAsk(ask))) return 'onAgentPage';
+    /* A hook's draft PR ask: the Terminal's allow only lets the call reach
+       the tool, which then takes the ask over and waits for Allow once here. */
+    if (tabOnly) return isDraftPrAsk(ask) && !ask.secret ? 'draftPrTerminal' : 'terminal';
     if (elapsed) return 'timeUp';
   }
   return ask.state;
@@ -794,7 +801,10 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
             {proposalShown && !row && <ProposalStart ask={ask} proposal={proposal.proposal} startable={proposal.startable} route={route ?? undefined}
               refusalNote={launchNote} onAnswer={onAnswer} onOutcome={onOutcome} onStarted={onStarted} onStartRefused={() => setStartRefused(true)}
               ready={startReady} projectId={ask.project_id} recovery={recovery} models={models} modelMeta={modelMeta} onNotNow={notNow} />}
-            {ask.grant && !headings.grant && <div className="code-decision-tray__detail">
+            {/* A draft PR card's question and lines already say what Allow
+                once runs, so the tool grant that every draft PR ask carries
+                draws no box of its own. */}
+            {ask.grant && !headings.grant && !draftPr && <div className="code-decision-tray__detail">
               {[ask.grant.tool_name, ask.grant.command, ...ask.grant.paths, ...ask.grant.hosts].filter(Boolean).map((value, index) => <pre key={index}>{value}</pre>)}
             </div>}
             {remember && rule && <div className="code-decision-tray__detail"><code>{rule}</code></div>}
@@ -894,8 +904,9 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
         <time className="factory-answer__time" dateTime={at}>{historyTime(at)}</time>
         <span className="factory-answer__kind">{agent && <><span className="factory-answer__agent">{agent}</span><span className="factory-answer__sep">{' · '}</span></>}<span>{historyKind(ask, t)}</span></span>
         <div className="factory-answer__asked">
-          <p className="factory-answer__question" title={oneLineText(asked ?? summary) || undefined}>
-            {ask.kind === 'permission' && headings.grant ? headings.grant : antonHeading ?? oneLine(headings.next ?? asked ?? summary)}
+          <p className="factory-answer__question" title={(draftPr ? draftPrQuestionText(draftPr, t) : oneLineText(asked ?? summary)) || undefined}>
+            {ask.kind === 'permission' && headings.grant ? headings.grant
+              : draftPr ? headings.question : antonHeading ?? oneLine(headings.next ?? asked ?? summary)}
           </p>
           {note}
         </div>

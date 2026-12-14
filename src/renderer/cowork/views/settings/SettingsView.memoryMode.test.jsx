@@ -1,8 +1,8 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 
-// With no memory mode saved, the Memory mode control shows Off, the server's
-// default, rather than claiming Autopilot is on.
+// With no memory mode saved, the Memory mode control shows Autopilot, the
+// server's default, rather than claiming memory is off.
 
 vi.mock('../../api', () => ({
   BASE: 'http://127.0.0.1:26866/api/v1',
@@ -45,10 +45,10 @@ function memoryModeOption(name) {
   return within(screen.getByRole('group', { name: 'Memory mode' })).getByRole('button', { name });
 }
 
-it('selects Off when no memory mode is saved', () => {
+it('selects Autopilot when no memory mode is saved', () => {
   renderAgentSection({ configReady: true });
-  expect(memoryModeOption(OFF)).toHaveAttribute('aria-pressed', 'true');
-  expect(memoryModeOption(AUTOPILOT)).toHaveAttribute('aria-pressed', 'false');
+  expect(memoryModeOption(AUTOPILOT)).toHaveAttribute('aria-pressed', 'true');
+  expect(memoryModeOption(OFF)).toHaveAttribute('aria-pressed', 'false');
 });
 
 it('shows a saved memory mode as it is', () => {
@@ -57,10 +57,10 @@ it('shows a saved memory mode as it is', () => {
   expect(memoryModeOption(OFF)).toHaveAttribute('aria-pressed', 'false');
 });
 
-it.each([null, { kind: 'failed' }, { kind: 'version', version: '3' }])(
+it.each([null, { kind: 'failed' }, { kind: 'version', version: '0123456789ab', markers: ['api-markers', 'factory-api-110'], branch: null, commit: null }])(
   'keeps Off available until the sidecar reports memory rule cards (%j)', result => {
     version.result = result;
-    renderAgentSection({ configReady: true });
+    renderAgentSection({ configReady: true, memoryMode: 'off' });
     const [auto, copilot, off] = within(screen.getByRole('group', { name: 'Memory mode' })).getAllByRole('button');
     expect(auto).toBeDisabled();
     expect(copilot).toBeDisabled();
@@ -70,12 +70,32 @@ it.each([null, { kind: 'failed' }, { kind: 'version', version: '3' }])(
   },
 );
 
-it('offers all modes once the Factory sidecar can review rules and preserves the Off default', () => {
-  version.result = { kind: 'version', version: '3', rule_cards: true };
+it('offers all modes once the Factory sidecar can review rules and shows the Autopilot default', () => {
+  version.result = { kind: 'version', version: '0123456789ab', markers: ['api-markers', 'factory-api-110'], branch: null, commit: null, rule_cards: true };
   renderAgentSection({ configReady: true });
   const [auto, copilot, off] = within(screen.getByRole('group', { name: 'Memory mode' })).getAllByRole('button');
-  expect(off).toHaveAttribute('aria-pressed', 'true');
-  expect(auto).toBeEnabled();
+  expect(auto).toHaveAttribute('aria-pressed', 'true');
+  expect(off).toBeEnabled();
   fireEvent.click(copilot);
   expect(copilot).toHaveAttribute('aria-pressed', 'true');
+});
+
+it('says what each mode does for Factory agents once the Factory sidecar says it saves under Autopilot', () => {
+  version.result = { kind: 'version', version: '0123456789ab', markers: ['api-markers', 'factory-api-110'], branch: null, commit: null, rule_cards: true, autopilot_saves: true };
+  renderAgentSection({ configReady: true, memoryMode: 'autopilot' });
+  expect(memoryModeOption('Lessons and repository facts save on their own, each with its source. Rules wait for you.'))
+    .toHaveAttribute('aria-pressed', 'true');
+  expect(memoryModeOption('Every lesson, repository fact and rule waits on a card for you.')).toBeEnabled();
+  expect(memoryModeOption('Agents read what is saved and save nothing new.')).toBeEnabled();
+});
+
+/* A Factory sidecar without autopilot_saves holds every proposal for review in either mode, so Settings promises
+   no save it won't make. */
+it('promises no Autopilot save from a Factory sidecar that holds every proposal for review', () => {
+  version.result = { kind: 'version', version: '0123456789ab', markers: ['api-markers', 'factory-api-110'], branch: null, commit: null, rule_cards: true };
+  renderAgentSection({ configReady: true, memoryMode: 'autopilot' });
+  expect(memoryModeOption('Proposed rules and lessons wait for your review.')).toHaveAttribute('aria-pressed', 'true');
+  expect(memoryModeOption('Each proposed memory change waits for your review.')).toBeEnabled();
+  expect(memoryModeOption(OFF)).toBeEnabled();
+  expect(screen.queryByRole('button', { name: /save on their own/ })).toBeNull();
 });

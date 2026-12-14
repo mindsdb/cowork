@@ -1,7 +1,7 @@
 import type { LaunchAnswer } from '../../../../shared/factory-launch';
 import {
   ENGINE_PERMISSION_MODES, EVENT_SOURCES, FLOW_AGENTS, LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, START_HARNESSES, WORK_KINDS, harnessOffers,
-  proposesFirstAgent, type AnsweredPick, type EnginePermissionMode, type HarnessEffort,
+  proposesFirstAgent, readDraftPr, type AnsweredPick, type DraftPr, type EnginePermissionMode, type HarnessEffort,
   type FactoryEventSource, type FlowAgent, type ProposalLaunchMode, type StandardKind, type StartHarness, type WorkKind,
 } from '../../../../shared/factory-contract';
 import type { StartLineHeads } from '../../../../shared/factory-start-line';
@@ -56,33 +56,72 @@ export interface AskQuestion {
 export const RULE_KINDS = ['always', 'never', 'when'] as const;
 export type RuleKind = typeof RULE_KINDS[number];
 
-export interface RuleItem {
-  slot: 'profile' | 'rules' | 'lessons';
+/** Where a saved rule applies. `repository` is a fact an agent learned about
+    one repository, kept in that repository's lessons. */
+export const RULE_SCOPES = ['global', 'project', 'repository'] as const;
+export type RuleScope = typeof RULE_SCOPES[number];
+
+/* The fields every item on a rule card carries. */
+interface RuleItemFields {
   text: string;
   rule_kind: RuleKind | null;
   quote: string | null;
   quote_turn_id: string | null;
   quote_at?: string | null;
-  scope: 'global' | 'project';
   replaces: string | null;
   replaces_kind?: RuleKind | null;
   learned_by_anton: boolean;
   decision?: 'save' | 'edit' | 'drop' | null;
 }
 
-/** Where the changed file sits: a memory tier, or the user's standards in
-    Cowork's home. Mirrors MemoryChangeScope in cowork-server's
-    cowork/factory/ask_records.py. */
-export type MemoryChangeScope = MemoryChange['scope'];
+/** A rule, profile line or lesson for the user's own memory or a project's.
+    It names no repository: the sidecar refuses one that does. */
+export interface QuotedRuleItem extends RuleItemFields {
+  slot: 'profile' | 'rules' | 'lessons';
+  scope: Exclude<RuleScope, 'repository'>;
+  repo?: never;
+  repo_name?: never;
+}
+
+/** A fact an agent learned about one repository, which a command it ran
+    backs. It always names its repository and sits in that repository's
+    lessons. The sidecar's _collect_fact (cowork/factory/rule_proposals.py)
+    gives it no quote, quote turn, quote time or rule kind. */
+export interface RepositoryFactItem extends RuleItemFields {
+  slot: 'lessons';
+  scope: 'repository';
+  /** The repository's facts tier, such as "github.com/mindsdb/cowork-server". */
+  repo: string;
+  /** The repository's short name, such as "cowork-server". */
+  repo_name: string;
+  /** The command the agent ran when it learned the fact; missing or null when none was recorded. */
+  command?: string | null;
+  /** The event that showed the fact, which the sidecar's Save reads; the card only carries it. */
+  evidence_seq?: number | null;
+}
+
+/** Mirrored in cowork-server's cowork/factory/ask_records.py as RuleItem,
+    whose `_repository` validator lets only a repository fact name a
+    repository, needs both of its repository fields, and keeps it in lessons. */
+export type RuleItem = QuotedRuleItem | RepositoryFactItem;
+
+/** Where the changed file sits: a memory tier, one repository's facts, or
+    the user's standards in Cowork's home. Mirrors MemoryChangeScope in
+    cowork-server's cowork/factory/ask_records.py. */
+export const MEMORY_CHANGE_SCOPES = ['global', 'project', 'managed', 'repository', 'standards'] as const;
+export type MemoryChangeScope = typeof MEMORY_CHANGE_SCOPES[number];
 
 /** The bounded card body from the sidecar. See the change reads the complete diff for this version.
+    Mirrored in cowork-server's cowork/factory/ask_records.py as MemoryChange.
     A standard changes only in the standards scope, and a memory slot only in a memory tier. */
 export type MemoryChange = MemoryChangeFields & (
-  | { slot: RuleItem['slot']; scope: 'global' | 'project' | 'managed' }
+  | { slot: RuleItem['slot']; scope: Exclude<MemoryChangeScope, 'standards'> }
   | { slot: StandardKind; scope: 'standards' }
 );
 
 interface MemoryChangeFields {
+  /** The repository whose facts changed, such as "github.com/mindsdb/cowork-server"; the repository scope only. */
+  repo?: string | null;
   external_version_id: string;
   diff: string;
   initial_snapshot: boolean;
@@ -274,22 +313,6 @@ export function parseAskAgentFolder(value: unknown): AskAgentFolder | null {
   return { path, base_ref: baseRef };
 }
 
-/** What a draft PR ask's Allow once pushes and opens: `head` pushed to
- * `repo` (owner/name), and a draft PR into `base` with this title and body.
- * `merge_after` names the work item's PRs that merge first, as
- * owner/name#number, and `agent` is the work item's agent that asks.
- * Mirrors DraftPr in cowork-server's cowork/factory/ask_records.py, which
- * the paired test in src/shared/factory-contract.test.ts checks it against. */
-export interface DraftPr {
-  repo: string;
-  head: string;
-  base: string;
-  title: string;
-  body: string;
-  merge_after: string[];
-  agent: FlowAgent;
-}
-
 /** A draft PR ask: a `reaches_people` ask that carries its push and PR. */
 export type DraftPrAsk = FactoryAsk & { kind: 'reaches_people'; draft_pr: DraftPr };
 
@@ -297,27 +320,15 @@ export function isDraftPrAsk(ask: FactoryAsk): ask is DraftPrAsk {
   return ask.kind === 'reaches_people' && ask.draft_pr != null;
 }
 
-function strings(value: unknown): string[] {
-  if (!Array.isArray(value) || !value.every(item => typeof item === 'string')) throw new MalformedBody();
-  return value;
-}
-
-/** A snapshot ask's draft PR, or null for an ask that carries none. A draft
- * PR of another shape throws MalformedBody, so a contract drift shows as a
- * load error, never as a card whose Allow once pushes what it doesn't show.
- * The sidecar's model takes any string in each text field and defaults
- * `merge_after` to an empty list. */
+/** A sidecar answer's draft PR, or null for an ask that carries none. A
+ * draft PR of another shape (readDraftPr) throws MalformedBody, so a
+ * contract drift shows as a load error, never as a card whose Allow once
+ * pushes what it doesn't show. */
 export function parseDraftPr(value: unknown): DraftPr | null {
   if (value === null || value === undefined) return null;
-  const row = record(value);
-  const { repo, head, base, title, body } = row;
-  if (typeof repo !== 'string' || typeof head !== 'string' || typeof base !== 'string'
-    || typeof title !== 'string' || typeof body !== 'string') throw new MalformedBody();
-  return {
-    repo, head, base, title, body,
-    merge_after: row.merge_after === undefined ? [] : strings(row.merge_after),
-    agent: oneOf(FLOW_AGENTS, row.agent),
-  };
+  const draft = readDraftPr(value);
+  if (!draft) throw new MalformedBody();
+  return draft;
 }
 
 /** A proposal for Claude Code. */

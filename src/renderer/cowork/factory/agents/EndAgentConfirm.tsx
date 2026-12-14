@@ -12,6 +12,7 @@ import type { EndAgentResult } from '../../../../shared/factory-launch';
 import { useTranslation } from '../../../lib/i18n';
 import { ConfirmModal } from '../../components/ConfirmModal';
 import Button from '../../components/ui/Button';
+import { draftPrQuestion } from '../asks/askHeading';
 import type { Translate } from '../inbox/inboxLabels';
 import { endAgent, readCloseCheck, type CloseCheck } from './agentsRequests';
 
@@ -97,7 +98,7 @@ export function EndAgentBody({ name, handle, check: { load, reload }, changed, c
     {asks.length > 0 && <div>
       <p className="m-0">{t('end.asksOpen', { count: asks.length })}</p>
       <ul aria-label={t('end.asksOpenList')} className="m-0 pl-5">
-        {asks.map(ask => <li key={ask.ask_id}>{ask.summary}</li>)}
+        {asks.map(ask => <li key={ask.ask_id}>{ask.draft_pr ? draftPrQuestion(ask.draft_pr, t) : ask.summary}</li>)}
       </ul>
     </div>}
     {check?.running_turn && <p className="m-0">{t('end.midTurn', { name: handle })}</p>}

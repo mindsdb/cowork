@@ -14,9 +14,9 @@ This guide, `scripts/factory-dev.sh` and `scripts/test-factory-dev.sh` live on t
 | MindsHub | production | production |
 | Sidecar | `cowork-server` from PyPI | `uv run cowork-server` in the `cowork-server` checkout |
 | Updates | on | off: a factory run installs no cowork-server |
-| Memory mode on a fresh home | Autopilot | Off |
+| Memory mode on a fresh home | Autopilot | Autopilot |
 
-Settings, Updates shows a "Factory" row. It reads the factory API version that the sidecar answers at `GET /api/v1/factory/version`. A dash there means the sidecar is a cowork-server without Factory routes. "Unavailable" there means the read failed, and reopening Settings reads it again.
+Settings, Updates shows a "Factory" row. It shows the Factory API digest that the sidecar answers at `GET /api/v1/factory/version`, and Settings › Factory › Health names any contract marker that the sidecar or this app lacks. A change to the Factory API adds one `<marker>.md` file to `src/renderer/cowork/factory/api-markers/` here and the same name to cowork-server's `cowork/factory/api_markers/`, so two pull requests that change the API never edit the same line. The paired `factory-contract` job fails when the two folders differ. A dash there means the sidecar is a cowork-server without Factory routes. "Unavailable" there means the read failed, and reopening Settings reads it again.
 
 A factory run is still build kind `dev`, so it shares three things with every other dev run of Cowork on the Mac: the Electron data folder "MindsHub Cowork (Dev)", the Keychain service `cowork-oauth-dev` and port 26866. Run one dev run at a time: quit any other `npm run dev` of Cowork before `make dev`, and the other way round.
 
@@ -265,7 +265,7 @@ For separate worktrees, set `COWORK_E2E_SERVER_DIR` to the matching cowork-serve
 
 ## Save a correction for future work
 
-In Settings → Agent → Memory, choose **Copilot** or **Autopilot** to review corrections from a Factory agent. **Off** is the default. Both enabled modes hold proposed lessons and rules for review.
+Memory mode, in Settings → Agent → Memory or in Settings → Factory → Standards and learning, sets what happens to a Factory agent's corrections. **Autopilot** is the default. Under Autopilot, the sidecar saves lessons and repository facts on its own, each with its source, and holds rules for review. Under **Copilot**, every lesson, fact and rule waits on a card. **Off** saves nothing new. A sidecar that doesn't report `autopilot_saves` holds every proposal for review in both Autopilot and Copilot, and both controls' hints say so.
 
 Open the work item and select the rule count to review a proposal. Each entry shows the user's quoted words, the proposed text, and its scope. Select the entries to save, edit the wording if needed, or drop them. A project rule applies to future agents in that project. A global rule applies across projects. The work item offers Undo for a save made that day. The **Rules** filter finds work items with proposals.
 

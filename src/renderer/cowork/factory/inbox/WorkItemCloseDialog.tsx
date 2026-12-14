@@ -4,6 +4,7 @@ import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
 import { Radio, RadioGroup } from '../../components/ui/RadioGroup';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '../../components/ui/Modal';
+import { draftPrQuestion } from '../asks/askHeading';
 import type { LifecycleOperation } from './workItemLifecycleJournal';
 import type { CloseCheck, CheckedAgent } from './workItemLifecycle';
 
@@ -62,7 +63,7 @@ export function WorkItemCloseDialog({ state, busy, titleOf, choose, cancel, proc
               {branches.map(row => <li key={JSON.stringify([row.repo, row.branch])}>{row.repo} · {t('lifecycle.unpushed', { branch: row.branch })}</li>)}
             </ul> : <>
               {(asks.length > 0 || agents.length > 0) && <ul className="m-0 grid list-disc gap-1 ps-5">
-                {asks.map(ask => <li key={ask.ask_id}>{ask.summary || ask.ask_id}</li>)}
+                {asks.map(ask => <li key={ask.ask_id}>{ask.draft_pr ? draftPrQuestion(ask.draft_pr, t) : ask.summary || ask.ask_id}</li>)}
                 {agents.map(agent => <li key={agent.session_id}>{t('lifecycle.running', { name: agent.name })}</li>)}
               </ul>}
               {agents.map(agent => {

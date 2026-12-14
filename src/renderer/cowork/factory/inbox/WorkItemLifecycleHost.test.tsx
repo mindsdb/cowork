@@ -1,12 +1,13 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { changeLocale } from '../../../lib/i18n';
 import { authFetch } from '../../api';
 import { factoryLaunch } from '../../../platform/host';
 import { ToastProvider } from '../../components/ui/Toast';
 import { FactoryWorkItemActions, useWorkItemActions, WorkItemBulkBar } from '../keys/workItemActions';
 import { WorkItemLifecycleHost } from './WorkItemLifecycleHost';
 import { buildEntries } from './inboxModel';
-import { minutesAgo, snapshot, workItem } from './inboxFixtures';
+import { DRAFT_PR, minutesAgo, snapshot, workItem } from './inboxFixtures';
 import type { CloseCheck } from './workItemLifecycle';
 
 vi.mock('../../api', () => ({ BASE: '/api/v1', authFetch: vi.fn() }));
@@ -80,6 +81,24 @@ it('cancels the whole selection at the file warning before either Stop, and rere
   reply(findings);
   fireEvent.click(screen.getByTitle('Close (E)'));
   expect(await screen.findByRole('radio', { name: /Stop Answer now/ })).not.toBeChecked();
+});
+
+it("asks a draft PR ask's question from its push and PR, with the branch as code, in the window's language", async () => {
+  reply({ needs_confirm: true, confirmation_token: 'checked-1', open_asks: [{ work_item_id: ids[0], ask_id: 'draft-12',
+    summary: 'Push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork into staging?', draft_pr: DRAFT_PR }] });
+  mount();
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  const dialog = await screen.findByRole('dialog');
+  const item = within(dialog).getByText((_, element) => element?.tagName === 'LI'
+    && element.textContent === 'Push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork into staging?');
+  expect(within(item).getByText(DRAFT_PR.head).tagName).toBe('CODE');
+  await act(() => changeLocale('de'));
+  try {
+    expect(item).toHaveTextContent(/^jdoe\/ENG-123-login-flake pushen und auf mindsdb\/cowork einen PR-Entwurf nach staging öffnen\?$/);
+    expect(within(item).getByText(DRAFT_PR.head).tagName).toBe('CODE');
+  } finally {
+    await act(() => changeLocale('en'));
+  }
 });
 
 it('rechecks changed findings, then stops only the selected agents after the final confirmation', async () => {

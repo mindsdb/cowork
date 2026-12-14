@@ -11,11 +11,12 @@
  */
 import {
   RECORDS_DELETE_CLEANUP_FAILED, RECORDS_DELETE_REFUSAL_STATUS, RECORDS_DELETE_REFUSALS, SESSION_CLOSE_CHECK_PATH,
-  SESSION_CLOSE_KEEP_PATH, SESSION_RECORDS_PATH, type RecordsDeleteRefusal,
+  SESSION_CLOSE_KEEP_PATH, SESSION_RECORDS_PATH, type DraftPr, type RecordsDeleteRefusal,
 } from '../../../../shared/factory-contract';
 import type { EndAgentResult } from '../../../../shared/factory-launch';
 import { factoryLaunch } from '../../../platform/host';
 import { authFetch, BASE } from '../../api';
+import { parseDraftPr } from '../asks/types';
 import { underBase, type ContractPath } from '../contractRoute';
 import { FACTORY_READ_TIMEOUT_MS, readFactoryRoute } from '../factoryRead';
 import { MalformedBody, record } from '../health/parseHelpers';
@@ -77,11 +78,15 @@ export async function saveAgentsPreferences(changes: Partial<AgentsPreferences>)
   return preferences(await response.json());
 }
 
-/* One ask End agent would withdraw. */
+/* One ask End agent would withdraw. Mirrors CloseCheckAsk in
+   cowork-server's cowork/factory/session_end.py. */
 export interface CloseCheckAsk {
   ask_id: string;
   kind: string;
   summary: string;
+  /* A draft PR ask's push and PR, from which the confirm words the ask's
+     question in the window's language; missing on every other ask. */
+  draft_pr?: DraftPr;
 }
 
 /* What is still open on an agent, so End agent's confirm can name it.
@@ -108,7 +113,8 @@ function closeCheck(body: unknown): CloseCheck {
       const item = record(value);
       if (typeof item.ask_id !== 'string' || typeof item.kind !== 'string'
         || typeof item.summary !== 'string') throw new MalformedBody();
-      return { ask_id: item.ask_id, kind: item.kind, summary: item.summary };
+      const draftPr = parseDraftPr(item.draft_pr);
+      return { ask_id: item.ask_id, kind: item.kind, summary: item.summary, ...(draftPr && { draft_pr: draftPr }) };
     }),
     running_turn: check.running_turn,
     background_tasks: count(check.background_tasks),
