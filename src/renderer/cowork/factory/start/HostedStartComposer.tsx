@@ -313,7 +313,10 @@ export function useHostedStart({ projectId, flowAgent, repositories, includeCopy
         return;
       }
       const warnings = checks?.filter(check => check.level === 'warning') ?? [];
-      const shownChecks: ShownChecks = { ...(warnings.length > 0 && { acknowledgedWarnings: warnings }), ...(checkContext && { checkContext }) };
+      const shownChecks: ShownChecks = {
+        ...(warnings.length > 0 && { acknowledgedWarnings: warnings }), ...(checkContext && { checkContext }),
+        ...(checkContext && shownPick.launch_mode === 'mindshub' && { hostedProjectId: checkContext.projectId }),
+      };
       const shownCheckouts = checkouts ?? NO_CHECKOUTS;
       const result = await onStart(shownPick, sample?.level ?? null, signal, action, shownChecks,
         ...(shownCheckouts.length ? [shownCheckouts] as const : []));

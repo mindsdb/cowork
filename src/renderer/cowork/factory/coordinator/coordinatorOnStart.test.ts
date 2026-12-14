@@ -73,6 +73,15 @@ describe('bringCoordinator', () => {
     expect(host.launch).toHaveBeenCalledExactlyOnceWith('coordinator-ask', undefined, { checkContext: { projectId: PROJECT, flowAgent: 'coordinator' } });
   });
 
+  it.each(['mindshub', 'own_login', null, undefined] as const)('resumes a cold Claude coordinator on its saved payer %s', async launch_mode => {
+    host.resumeStopped!.mockResolvedValue({ ok: true });
+    const saved = { ...session, harness: 'claude_code' as const, launch_mode };
+    await expect(bringCoordinator(PROJECT, { kind: 'resume', session: saved })).resolves.toBe(true);
+    expect(host.resumeStopped).toHaveBeenCalledExactlyOnceWith(session.session_id, {
+      launchSeq: session.launch_seq, harness: 'claude_code', ...(launch_mode === 'mindshub' && { hostedProjectId: PROJECT }),
+    });
+  });
+
   it('launches with the warnings the Start box showed, so only one it didn’t show holds the go', async () => {
     const warning = { code: 'claude_below_2_1_337', level: 'warning', detail: { version: '2.1.283' } } as const;
     vi.mocked(startCoordinator).mockResolvedValue(started);

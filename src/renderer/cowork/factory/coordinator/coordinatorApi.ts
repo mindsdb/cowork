@@ -7,7 +7,7 @@
 import { isResumeNote } from '../../../../shared/factory-resume';
 import { authFetch, BASE } from '../../api';
 import {
-  COORDINATOR_LIFECYCLE_KINDS, type CoordinatorLifecycle, COORDINATOR_RUNNING, FACTORY_COORDINATOR_PATH, FLOW_AGENTS, HOSTED_HARNESSES, SESSION_STATES, type FactoryCoordinator,
+  COORDINATOR_LIFECYCLE_KINDS, type CoordinatorLifecycle, COORDINATOR_RUNNING, FACTORY_COORDINATOR_PATH, FLOW_AGENTS, HOSTED_HARNESSES, PROPOSAL_LAUNCH_MODES, SESSION_STATES, type FactoryCoordinator,
   type FactoryCoordinatorReply, type FactoryCoordinatorSession, type FactoryCoordinatorStart,
   type FactoryCoordinatorStartReceipt, type FactoryCoordinatorStartRequest,
 } from '../../../../shared/factory-contract';
@@ -45,12 +45,14 @@ function session(value: unknown): FactoryCoordinatorSession | null {
   if (value === null) return null;
   if (!isRecord(value) || !filled(value.session_id) || !filled(value.name) || !isOneOf(SESSION_STATES, value.state)
     || !isTime(value.launched_at) || !Number.isSafeInteger(value.launch_seq) || (value.launch_seq as number) < 1
-    || !isOneOf(HOSTED_HARNESSES, value.harness)) {
+    || !isOneOf(HOSTED_HARNESSES, value.harness)
+    || (value.launch_mode != null && (value.harness !== 'claude_code' || !isOneOf(PROPOSAL_LAUNCH_MODES, value.launch_mode)))) {
     throw new CoordinatorAnswerUnreadable();
   }
   return {
     session_id: value.session_id, name: value.name, state: value.state, launched_at: value.launched_at,
     launch_seq: value.launch_seq as number, harness: value.harness,
+    ...(value.launch_mode !== undefined && { launch_mode: value.launch_mode }),
   };
 }
 
