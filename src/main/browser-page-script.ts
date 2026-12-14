@@ -387,8 +387,10 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
         world.byElement.delete(el);
       }
     }
-    const elements: Record<string, unknown>[] = [];
-    const boxes: ElementBox[] = [];
+    /* What a person sees comes first, each part in page order, so the
+       element limit is spent on the screen before the rest of the page. */
+    const onScreen: Array<{ el: Element; role: string; box: Box }> = [];
+    const offScreen: Array<{ el: Element; role: string; box: Box }> = [];
     const frames: DomFrame[] = [];
     const root = doc.body || doc.documentElement;
     for (const el of root ? elementsIn(root) : []) {
@@ -402,8 +404,12 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
         if (src) frames.push({ url: src, visible });
       }
       if (!isShown) continue;
-      if (elements.length >= maxElements) continue;
-      const seen = visible && !covered(el, box);
+      (visible && !covered(el, box) ? onScreen : offScreen).push({ el, role, box });
+    }
+    const elements: Record<string, unknown>[] = [];
+    const boxes: ElementBox[] = [];
+    for (const [index, { el, role, box }] of onScreen.concat(offScreen).slice(0, maxElements).entries()) {
+      const seen = index < onScreen.length;
       const id = idOf(el);
       elements.push(describe(el, id, role, !seen));
       if (seen) {
@@ -428,7 +434,8 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       },
       elements,
       text: fullText.slice(0, maxText),
-      truncated: fullText.length > maxText,
+      // The element list was cut; the text is cut at maxText without a flag.
+      truncated: onScreen.length + offScreen.length > maxElements,
       frames,
       boxes,
       viewport,

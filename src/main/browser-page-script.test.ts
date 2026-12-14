@@ -276,10 +276,38 @@ describe('the isolated-world page read', () => {
     expect(snapshot(freshWorld()).elements.map((e) => e.name)).toEqual(['Inside']);
   });
 
-  it('cuts the text at max_text and says so', () => {
+  it('cuts the text at max_text without calling the page truncated, which is about the element list', () => {
     document.body.innerHTML = `<p>${'word '.repeat(100)}</p>`;
     const page = snapshot(freshWorld(), 50);
     expect(page.text).toHaveLength(50);
+    expect(page.truncated).toBe(false);
+  });
+
+  it('lists what is on screen before what is not, so a cut list keeps the screen', () => {
+    document.body.innerHTML = `${[1, 2, 3, 4, 5].map((n) => `<button class="below">Below ${n}</button>`).join('')}<button id="seen">On screen</button>`;
+    document.querySelectorAll('.below').forEach((el, i) => place(el, 10, window.innerHeight + 100 + i * 30, 80, 20));
+    place(document.getElementById('seen')!, 10, 10, 80, 20);
+    const page = pageWorld(document, freshWorld(), { kind: 'snapshot', maxText: 100, maxElements: 3 }) as RawSnapshot;
+    expect(page.elements).toEqual([
+      { id: 1, role: 'button', name: 'On screen' },
+      { id: 2, role: 'button', name: 'Below 1', offscreen: true },
+      { id: 3, role: 'button', name: 'Below 2', offscreen: true },
+    ]);
+    expect(page.boxes).toEqual([{ id: 1, x: 10, y: 10, width: 80, height: 20 }]);
+    expect(page.truncated).toBe(true);
+    const whole = pageWorld(document, freshWorld(), { kind: 'snapshot', maxText: 100, maxElements: 6 }) as RawSnapshot;
+    expect(whole.elements).toHaveLength(6);
+    expect(whole.truncated).toBe(false);
+  });
+
+  it('gives no box and no number to an on-screen element cut from the list', () => {
+    document.body.innerHTML = [1, 2, 3, 4].map((n) => `<button>Button ${n}</button>`).join('');
+    document.querySelectorAll('button').forEach((el, i) => place(el, 10, 10 + i * 30, 80, 20));
+    const world = freshWorld();
+    const page = pageWorld(document, world, { kind: 'snapshot', maxText: 100, maxElements: 2 }) as RawSnapshot;
+    expect(page.elements.map((e) => e.name)).toEqual(['Button 1', 'Button 2']);
+    expect(page.boxes.map((b) => b.id)).toEqual(page.elements.map((e) => e.id));
+    expect(world.ids.size).toBe(2);
     expect(page.truncated).toBe(true);
   });
 
