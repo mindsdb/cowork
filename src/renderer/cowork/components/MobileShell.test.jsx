@@ -176,3 +176,42 @@ it('lets a project use the whole screen and returns to the project list', () => 
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   expect(onNavigate).toHaveBeenCalledWith('projects');
 });
+
+describe('MobileShell drawer gestures', () => {
+  const point = (clientX, clientY = 200) => ({ clientX, clientY });
+  const swipe = (target, from, to) => {
+    fireEvent.touchStart(target, { touches: [from] });
+    fireEvent.touchMove(target, { touches: [to] });
+    fireEvent.touchEnd(target, { touches: [], changedTouches: [to] });
+  };
+
+  it('keeps a menu button for signed-in users', () => {
+    render(<MobileShell {...baseProps} accountUser={{ name: 'Test User' }}>content</MobileShell>);
+    const menu = screen.getByRole('button', { name: 'Open menu' });
+    expect(menu.querySelector('svg')).toBeTruthy();
+    fireEvent.click(menu);
+    expect(menu).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it.each([['task', null], ['projects', { name: 'Growth' }]])('opens from %s without navigating back', (route, selectedProject) => {
+    const onNavigate = vi.fn();
+    render(<MobileShell {...baseProps} route={route} selectedProject={selectedProject} onNavigate={onNavigate}>content</MobileShell>);
+    expect(screen.getByRole('button', { name: 'Back' })).toBeInTheDocument();
+    swipe(screen.getByText('content'), point(16), point(130, 210));
+    expect(screen.getByRole('button', { name: 'Settings' })).toBeInTheDocument();
+    expect(onNavigate).not.toHaveBeenCalled();
+  });
+
+  it('ignores vertical scrolls, short or interior swipes, canceled touches, and editors', () => {
+    render(<MobileShell {...baseProps}><div>content</div><textarea /></MobileShell>);
+    const body = screen.getByText('content');
+    swipe(body, point(8), point(105, 340));
+    swipe(body, point(8), point(39));
+    swipe(body, point(90), point(210));
+    swipe(screen.getByRole('textbox'), point(8), point(180));
+    fireEvent.touchStart(body, { touches: [point(8)] });
+    fireEvent.touchCancel(body);
+    fireEvent.touchEnd(body, { touches: [], changedTouches: [point(180)] });
+    expect(screen.getByRole('button', { name: 'Open menu' })).toHaveAttribute('aria-expanded', 'false');
+  });
+});

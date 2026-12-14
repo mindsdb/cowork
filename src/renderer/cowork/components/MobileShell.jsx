@@ -145,6 +145,43 @@ export function isTextEntry(el) {
   return !noKeyboard.includes(type) && !el.readOnly && !el.disabled;
 }
 
+// Observe touches without claiming them. Native back gestures can cancel
+// the sequence, and vertical scrolling stays under the browser's control.
+function useDrawerSwipe(enabled, open) {
+  const start = useRef(null);
+  function reset() { start.current = null; }
+
+  return {
+    onTouchStart({ touches, target, currentTarget }) {
+      reset();
+      if (!enabled || touches.length !== 1 || touches[0].clientX > 32) return;
+      // Portal events bubble through React even when a sheet covers the shell.
+      if (!currentTarget.contains(target) || target.closest('input, textarea, select, [contenteditable], [role="slider"], [role="dialog"], [role="menu"], .phone-sheet')) return;
+      for (let el = target; el !== currentTarget; el = el.parentElement) {
+        if (el.scrollWidth > el.clientWidth && /^(auto|scroll)$/.test(getComputedStyle(el).overflowX)) return;
+      }
+      const { clientX, clientY } = touches[0];
+      start.current = { x: clientX, y: clientY };
+    },
+    onTouchMove({ touches }) {
+      if (!start.current) return;
+      if (touches.length !== 1) return reset();
+      const dx = touches[0].clientX - start.current.x;
+      const dy = Math.abs(touches[0].clientY - start.current.y);
+      if (dx < -8 || (dy > 10 && dy > dx)) reset();
+    },
+    onTouchCancel: reset,
+    onTouchEnd({ touches, changedTouches }) {
+      const origin = start.current;
+      reset();
+      if (!enabled || !origin || touches.length || changedTouches.length !== 1) return;
+      const dx = changedTouches[0].clientX - origin.x;
+      const dy = Math.abs(changedTouches[0].clientY - origin.y);
+      if (dx >= 64 && dx >= 2 * dy) open();
+    },
+  };
+}
+
 const destinations = [
   ['home', 'mobile.home', House],
   ['tasks', 'mobile.chats', MessagesSquare],
@@ -198,6 +235,11 @@ export default function MobileShell({
   const [fabMenuOpen, setFabMenuOpen] = useState(false);
   // Whether a text field in the page has focus, so the keyboard is up.
   const [typing, setTyping] = useState(false);
+  const drawerSwipe = useDrawerSwipe(!drawerOpen && !fabMenuOpen && !codeOfferOpen && !logoutOpen, () => {
+    if (isTextEntry(document.activeElement)) document.activeElement.blur();
+    setDrawerOpen(true);
+    void tapFeedback();
+  });
 
   // Close the FAB menu whenever the route changes — landing in a new
   // view should never leave the popover floating from the prior one.
@@ -300,8 +342,6 @@ export default function MobileShell({
   }, [route, selectedProject]);
   const projectComposer = route === 'projects' && Boolean(selectedProject);
   const showTabs = !projectComposer && destinations.some(([key]) => key === route) && !typing && !drawerOpen;
-  const accountName = accountUser?.name || accountUser?.email || '';
-  const initials = accountName.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
   const title = titleForRoute(t, route, { selectedProject, currentTask });
 
   // FAB is the universal "create" affordance on mobile. Hidden on:
@@ -319,7 +359,7 @@ export default function MobileShell({
   const fabProject = route === 'projects' && selectedProject ? selectedProject : null;
 
   return (
-    <div className="mshell" data-tabs={showTabs || undefined}>
+    <div className="mshell" {...drawerSwipe} data-tabs={showTabs || undefined}>
       <header className="mshell__top">
         {route === 'task' || projectComposer ? (
           <button type="button" className="mshell__header-action" aria-label={t('mobile.back')}
@@ -335,7 +375,7 @@ export default function MobileShell({
           <button type="button" className="mshell__header-action" aria-expanded={drawerOpen}
             aria-label={drawerOpen ? t('mobile.closeMenu') : t('mobile.openMenu')}
             onClick={() => setDrawerOpen(!drawerOpen)}>
-            {initials ? <span className="mshell-avatar">{initials}</span> : <Menu size={19} />}
+            <Menu size={20} strokeWidth={1.5} aria-hidden="true" />
           </button>
         )}
         {(route === 'task' || projectComposer) && <div className="mobile-chat-header" ref={setChatHeader} />}

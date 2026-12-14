@@ -3026,16 +3026,6 @@ body[data-skin="8bit"] .mshell-recent-chat { border-radius: 0; }
 .mshell-recent-chat:active, .mshell-recent-chat.is-active { background: var(--surface-2); color: var(--ink); }
 body[data-skin="8bit"] .mshell-recent-chats { border-left-width: 2px; }
 
-.mshell-avatar {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background: var(--ink);
-  color: var(--surface);
-  font: 550 12px var(--font-body);
-}
 .mshell-project { flex: 1; min-width: 0; }
 .mshell-project > span { max-width: 100%; position: static; }
 .mshell-project .meta-pill { min-height: 44px; min-width: 0; font-size: 15px; color: var(--ink); }
