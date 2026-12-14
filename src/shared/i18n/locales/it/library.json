@@ -344,13 +344,31 @@
     "draftChanged": "Questa voce è cambiata durante la modifica. Prima di salvare, confronta la bozza con il file attuale riportato qui sotto.",
     "reviewed": "Ho controllato il file attuale",
     "listingTimedOut": "Il caricamento delle memorie ha richiesto troppo tempo.",
+    "reloadFailed": "Impossibile ricaricare le tue memorie. Questa pagina potrebbe non essere aggiornata.",
     "title": "Memorie",
     "subtitle": "Profilo, regole e lezioni che l’agente può riutilizzare tra le attività.",
     "scope": {
       "global": "Globale",
       "deployment": "Deployment",
       "projectMemory": "Memoria del progetto",
-      "project": "Progetto · {name}"
+      "project": "Progetto · {name}",
+      "repository": "Repository · {name}"
+    },
+    "repository": {
+      "noFacts": "Ancora nessun fatto.",
+      "unreadable": "{product} non riesce a leggere il file dei fatti di questo repository.",
+      "remove": "Rimuovi",
+      "removeFailed": "Impossibile rimuovere questo fatto. Riprova.",
+      "removeLessonFailed": "Impossibile rimuovere questa lezione. Riprova.",
+      "outside": "Aggiunto fuori da {product}",
+      "loadFailed": "Impossibile caricare ciò che gli agenti hanno imparato sui tuoi repository e progetti.",
+      "savedAutomatically": "Salvato automaticamente",
+      "facts": "Fatti",
+      "lessons": "Lezioni",
+      "origin": "{agent} su {workItem}",
+      "fromCommand": "da {command}",
+      "removeLabel": "Rimuovi fatto: {text}",
+      "removeLessonLabel": "Rimuovi lezione: {text}"
     },
     "readOnly": {
       "deployment": "Sola lettura. Il tuo operatore imposta queste regole per tutti e ogni risposta le rispetta.",

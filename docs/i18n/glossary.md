@@ -66,6 +66,8 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | API rates | Tarifas de API | Preços de API | FR *tarifs API*, DE *API-Preise*, IT *tariffe API*, JA API料金, KO API 요금, ZH API 价格 |
 | Free models (the ones the free allowance covers) | Modelos gratuitos | Modelos gratuitos | FR *modèles gratuits*, DE *kostenlose Modelle*, IT *modelli gratuiti*, JA 無料モデル, KO 무료 모델, ZH 免费模型 |
 | Coding standards / Writing register / Review rules (Factory's three standards) | Estándares de código / Registro de escritura / Reglas de revisión | Padrões de código / Registro de escrita / Regras de revisão | FR *Normes de code / Registre d’écriture / Règles de revue*, DE *Coding-Standards / Schreibstil / Review-Regeln*, IT *Standard di codice / Registro di scrittura / Regole di revisione*, JA コーディング標準 / 文章のスタイル / レビューのルール, KO 코딩 표준 / 글쓰기 스타일 / 리뷰 규칙, ZH 编码规范 / 写作风格 / 审查规则. Lowercase them mid-sentence where the locale lowercases |
+| Fact (what an agent learned about one repository, in Memories) | Hecho | Fato | FR *fait*, DE *Fakt*, IT *fatto*, JA 事実, KO 사실, ZH 事实 |
+| Lesson (what worked before, in a project's Lessons) | Lección | Lição | FR *leçon*, DE *Lektion*, IT *lezione*, JA 教訓, KO 교훈, ZH 经验 |
 
 ## Japanese (`ja`)
 
