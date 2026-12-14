@@ -867,8 +867,6 @@
     "back": "뒤로",
     "forward": "앞으로",
     "search": "검색",
-    "searchPrefix": "검색:",
-    "searchLast": "검색, 마지막 검색: {query}",
     "searchTitle": "검색 ({shortcut})",
     "backTo": "돌아갈 위치",
     "history": "기록",
