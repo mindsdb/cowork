@@ -478,25 +478,21 @@ describe('an agent in the workspace', () => {
   });
 
   /* A Terminal drawn again from desktop main's buffer at another size loses
-     lines (ENG-5311), so a switch away and back keeps the one it drew. A
-     hosted Claude Code agent shows Terminal alone, so a Codex tab, which still
-     shows Chat, takes the section switch. */
+     lines (ENG-5311), so a switch away and back keeps the one it drew. */
   it.each([
-    ['a Codex tab', 'codex_tab', true],
-    ['a hosted Claude Code agent', 'claude_code', false],
-  ] as const)("keeps %s's Terminal it drew across a section switch, another workspace tab and another mode", async (_, harness, sections) => {
+    ['a Codex tab', 'codex_tab', 'Chat'],
+    ['a hosted Claude Code agent', 'claude_code', 'Messages'],
+  ] as const)("keeps %s's Terminal it drew across a section switch, another workspace tab and another mode", async (_, harness, otherSection) => {
     const receipt = { ...AGENT, harness };
     const inbox = inboxWith(snapshot({ work_items: [item], sessions: [{ ...agentRow, harness }] }));
     const view = render(<FactoryAgentTab {...props} inbox={inbox} section="terminal" receipt={receipt} />);
     expect(await screen.findByTestId('terminal')).toBeVisible();
-    if (sections) {
-      await userEvent.click(screen.getByRole('tab', { name: 'Chat' }));
-      expect(screen.getByTestId('terminal')).not.toBeVisible();
-      await userEvent.click(screen.getByRole('tab', { name: 'Terminal' }));
-      expect(screen.getByTestId('terminal')).toBeVisible();
-    } else {
-      expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Terminal', 'History']);
-    }
+    const otherTab = screen.getByRole('tab', { name: otherSection });
+    await userEvent.click(otherTab);
+    expect(otherTab).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('terminal')).not.toBeVisible();
+    await userEvent.click(screen.getByRole('tab', { name: 'Terminal' }));
+    expect(screen.getByTestId('terminal')).toBeVisible();
     view.rerender(<FactoryAgentTab {...props} inbox={inbox} section="terminal" receipt={receipt} active={false} />);
     view.rerender(<FactoryAgentTab {...props} inbox={inbox} section="terminal" receipt={receipt} />);
     expect(await screen.findByTestId('terminal')).toBeVisible();
@@ -913,18 +909,33 @@ describe("a hosted Claude Code agent's page", () => {
   /* An open ask's row, found by the command in its line. */
   const card = async (command: string) => screen.findByRole('group', { name: new RegExp(command.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) });
 
-  it('shows its Terminal as its only section, with no Chat or Messages, wherever the link points', async () => {
+  it('keeps the embedded Terminal across section and visibility changes', async () => {
+    const view = render(<FactoryAgentTab {...props} receipt={AGENT} terminalAlone section="messages" />);
+    const pane = await screen.findByTestId('terminal');
+    expect(pane).toBeVisible();
+    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(screen.queryByRole('heading', { name: /Messages between/ })).toBeNull();
+    view.rerender(<FactoryAgentTab {...props} receipt={AGENT} terminalAlone section="chat" active={false} />);
+    view.rerender(<FactoryAgentTab {...props} receipt={AGENT} terminalAlone section="chat" />);
+    expect(screen.getByTestId('terminal')).toBe(pane);
+    expect(pane).toBeVisible();
+    expect(terminal.mounts).toBe(1);
+  });
+
+  it('defaults to Terminal while Chat is unavailable, and honors a link to Messages', async () => {
     for (const section of [undefined, 'chat', 'messages'] as const) {
       const view = render(<FactoryAgentTab {...props} receipt={AGENT} section={section} />);
-      expect(await screen.findByTestId('terminal')).toHaveTextContent(AGENT.sessionId);
-      expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Terminal', 'History']);
-      expect(screen.getByRole('tab', { name: 'Terminal' })).toHaveAttribute('aria-selected', 'true');
+      const selected = section === 'messages' ? 'Messages' : 'Terminal';
+      await waitFor(() => expect(screen.getByRole('tab', { name: selected })).toHaveAttribute('aria-selected', 'true'));
+      expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Terminal', 'Messages', 'History']);
+      if (selected === 'Terminal') expect(await screen.findByTestId('terminal')).toHaveTextContent(AGENT.sessionId);
+      else expect(await screen.findByRole('heading', { name: /Messages between/ })).toBeVisible();
       expect(screen.queryByText(/not on this build yet/)).toBeNull();
       view.unmount();
     }
   });
 
-  it('shows Terminal alone from a receipt before its row loads, since only Claude Code launched receipts with no harness', async () => {
+  it('opens on Terminal from a receipt before its row loads, since only Claude Code launched receipts with no harness', async () => {
     render(<FactoryAgentTab {...props} inbox={inboxWith(snapshot())} receipt={AGENT} />);
     expect(await screen.findByTestId('terminal')).toBeVisible();
     expect(screen.queryByRole('tab', { name: 'Chat' })).toBeNull();
@@ -967,6 +978,10 @@ describe("a hosted Claude Code agent's page", () => {
     const other = permission('other', 'rm -rf build', { session_id: OTHER.sessionId });
     const answer = vi.fn().mockResolvedValue(undefined);
     render(<FactoryAgentTab {...props} inbox={{ ...loaded, asks: [own, other], answer }} receipt={AGENT} />);
+    await card('touch factory-check.txt');
+    await userEvent.click(screen.getByRole('tab', { name: 'Messages' }));
+    expect(await card('touch factory-check.txt')).toBeVisible();
+    await userEvent.click(screen.getByRole('tab', { name: 'Terminal' }));
     const ownCard = await card('touch factory-check.txt');
     expect(screen.queryByText('rm -rf build')).toBeNull();
     expect(ownCard.compareDocumentPosition(screen.getByTestId('terminal')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

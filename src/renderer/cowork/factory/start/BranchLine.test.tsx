@@ -79,6 +79,61 @@ beforeEach(() => {
   settings.open.mockReset();
 });
 
+/* Fix my PR's Review takes the PR's head branch, which the work item holds
+   from its Start, so the line shows it read only. Cowork never switches the
+   user's checkout or drops a commit: a branch a folder has checked out, or
+   one with commits the PR lacks, keeps Start off until the user changes it. */
+describe("the branch line on a Fix my PR Review's card", () => {
+  const PR_BRANCH = 'jdoe/fix-login';
+  const fixReview = () => {
+    const fixture = ask('review');
+    return { ...fixture, proposal: { ...fixture.proposal!, work_kind: 'pr_fix' as const } };
+  };
+  const target = { workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'review', workKind: 'pr_fix', name: null };
+
+  it("checks the PR's branch and shows it read only, with Start on", async () => {
+    host.checkBranch.mockResolvedValue(checked({ name: PR_BRANCH, own: true, repositories: [{ ...FREE, state: 'behind' }] }));
+    renderAsk(fixReview());
+    expect(await screen.findByDisplayValue(PR_BRANCH)).toHaveAttribute('readonly');
+    expect(host.checkBranch).toHaveBeenCalledWith(target);
+    await waitFor(() => expect(start()).toBeEnabled());
+  });
+
+  it.each([
+    ['checked_out', 'Switch alpha-api off jdoe/fix-login first: Fix my PR works on that branch in its own folder.'],
+    ['diverged', 'Your jdoe/fix-login has commits the PR doesn’t. Push them or remove them first.'],
+  ] as const)('keeps Start off for a PR branch that is %s, with Git’s words', async (state, sentence) => {
+    const repository: BranchRepository = { ...FREE, state, git: `'${PR_BRANCH}' is held` };
+    host.checkBranch.mockResolvedValue(checked({ name: PR_BRANCH, own: true, startable: false, repositories: [repository] }));
+    renderAsk(fixReview());
+    const note = await screen.findByText(sentence);
+    expect(note.closest('[role="alert"]')).toHaveTextContent(repository.git!);
+    expect(start()).toBeDisabled();
+  });
+
+  it("names the refused repository when the branch route refuses the PR's branch at Start", async () => {
+    const refusal = { error: 'branch_checked_out' as const, repositories: [{ ...FREE, state: 'checked_out' as const, git: null }] };
+    /* The user checked the branch out after the card's check; the check after the refusal finds it too. */
+    host.checkBranch.mockResolvedValueOnce(checked({ name: PR_BRANCH, own: true, repositories: [{ ...FREE, state: 'own' }] }))
+      .mockResolvedValue(checked({ name: PR_BRANCH, own: true, startable: false, repositories: refusal.repositories }));
+    const onAnswer = vi.fn(async (): Promise<void | LaunchResult> => ({ ok: false, refusal: { code: 'branch_refused', refusal } }));
+    renderAsk(fixReview(), onAnswer);
+    await screen.findByDisplayValue(PR_BRANCH);
+    await waitFor(() => expect(start()).toBeEnabled());
+    fireEvent.click(start());
+    expect(await screen.findByText('Switch alpha-api off jdoe/fix-login first: Fix my PR works on that branch in its own folder.')).toBeInTheDocument();
+    expect(onAnswer.mock.calls[0]).toContainEqual({ ...target, name: PR_BRANCH });
+    await waitFor(() => expect(start()).toBeDisabled());
+  });
+
+  it('checks nothing for a Review on any other kind', async () => {
+    renderAsk(ask('review'));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+    expect(screen.queryByRole('textbox', { name: 'Branch name' })).toBeNull();
+    expect(host.checkBranch).not.toHaveBeenCalled();
+  });
+});
+
 describe('the branch line on a next-agent ask', () => {
   it.each(['build', 'debug'] as const)('asks for the proposed name for %s and shows it, with Start on', async (flowAgent) => {
     renderAsk(ask(flowAgent));

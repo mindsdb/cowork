@@ -83,7 +83,7 @@ interface QueuedActionsProps {
   screen?: ScreenBlocker;
   /* The words Copy as Markdown copies, or null when they couldn't be read. */
   markdown: () => Promise<string | null>;
-  onEdit: () => void;
+  onEdit?: () => void;
   /* The Edit button, which takes focus back when the item's editor closes
      (useEditButton). */
   editButton?: Ref<HTMLButtonElement>;
@@ -121,7 +121,7 @@ export function QueuedActions({ id, reason, screen, markdown, onEdit, editButton
       {t('sendQueue.actions.sendAnyway')}
     </Button>}
     {offered.copy && <Button size="sm" disabled={busy} onClick={() => { void copy(); }}>{t('sendQueue.actions.copyMarkdown')}</Button>}
-    <Button ref={editButton} size="sm" disabled={busy} onClick={onEdit}>{t('sendQueue.actions.edit')}</Button>
+    {onEdit && <Button ref={editButton} size="sm" disabled={busy} onClick={onEdit}>{t('sendQueue.actions.edit')}</Button>}
     <Button size="sm" disabled={busy} onClick={() => { void run({ action: 'remove', id }); }}>{t('sendQueue.actions.remove')}</Button>
     {dialog && <span id={offLine} className="factory-send-queue__off">{t('sendQueue.sendNowOff')}</span>}
   </>;

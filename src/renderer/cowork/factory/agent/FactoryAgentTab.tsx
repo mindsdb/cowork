@@ -31,6 +31,7 @@ import { HostedAgentLine, HostedAgentTerminal, TrustStep } from './HostedAgentTe
 import { MindsHubAccessNotice, useMindsHubAccess } from './MindsHubAccess';
 import { useKeptTerminal } from './keptTerminals';
 import { useRelaunch, type Relaunch } from './useRelaunch';
+import { AgentMessages } from './AgentMessages';
 import { EngineAgentChat, EngineAgentRecordsDeleted } from './EngineAgentChat';
 
 type Section = 'chat' | 'terminal' | 'messages' | 'history';
@@ -148,13 +149,13 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   const engine = accepted?.harness === 'codex_engine' ? accepted : row?.harness === 'codex_engine' ? {
     harness: row.harness, sessionId, workItemId: row.work_item_id, name: row.name, flowAgent: row.flow_agent,
   } : null;
-  /* A hosted Claude Code agent's page shows Terminal alone until its Chat and
-     Messages exist. A receipt from an older shell names no harness, and only
+  /* A hosted Claude Code agent opens on Terminal until its Chat exists. A receipt from an older shell names no harness, and only
      Claude Code launched those. */
   const harness = row?.harness ?? (hosted ? hosted.harness ?? 'claude_code' : null);
-  const terminalOnly = terminalAlone || (!engine && harness === 'claude_code');
+  const chatIsTerminal = !engine && harness === 'claude_code';
+  const terminalForSelection = terminalAlone || (chatIsTerminal && selected === 'chat');
   // A retained tab can outlive the launcher's terminal history.
-  const terminalVisible = active && (terminalOnly ? selected !== 'history' : selected === 'terminal');
+  const terminalVisible = active && (terminalForSelection || selected === 'terminal');
   /* The tab reads the registry again when main changes this agent without a
      push the tab merges. A restore relaunches the agent without an 'opened'
      broadcast, so it never takes over the view at boot. A tab that holds no
@@ -289,13 +290,13 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
     : ends ? (hosted.exitCode === null ? t('agent.ended') : t('agent.exited', { code: hosted.exitCode }))
     : row?.state ? translateInbox('agentStates.' + row.state)
       : row ? t('groups.' + row.group, { ns: 'factoryAgents' }) : t('agent.running');
-  const view = terminalOnly ? (selected === 'history' ? 'history' : 'terminal') : !hasTerminal && selected === 'terminal' ? 'chat' : selected;
+  const view = terminalForSelection ? 'terminal' : !hasTerminal && selected === 'terminal' ? 'chat' : selected;
   /* This agent's open hand-offs and the questions on the pages it wrote. A
      Claude Code agent's page also shows its own questions, such as its
      Approve or Revise ask, and its terminal prompts. The notification click
      reads the same rule (agentPageAsks). */
   const { prompts, cards: pageCards } = item ? agentPageAsks(inbox.asks, {
-    projectId: item.project_id, workItemId: item.id, epoch: load.snapshot?.epoch, sessionId, agent: row, terminalOnly,
+    projectId: item.project_id, workItemId: item.id, epoch: load.snapshot?.epoch, sessionId, agent: row, terminalOnly: terminalAlone || chatIsTerminal,
   }) : { prompts: [], cards: [] };
   const cards = !engine && hasTerminal && pageCards;
   const notifiedAsk = notification?.kind === 'agent' && notification.sessionId === sessionId
@@ -336,24 +337,24 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
           {index < currentStepIndex && <Check aria-hidden size={12} />}{translateInbox('steps.' + step)}
         </span>
       </li>)}</ol>}
-    {selected === 'terminal' && !hasTerminal && <p role="status">{t('agent.terminalUnavailable')}</p>}
+    {(terminalAlone || selected === 'terminal') && !hasTerminal && <p role="status">{t('agent.terminalUnavailable')}</p>}
     <Tabs value={view} onValueChange={value => {
       if (value === 'chat' || value === 'terminal' || value === 'messages' || value === 'history') setSelected(value);
     }} className="flex min-h-0 flex-1 flex-col">
       {!terminalAlone && <TabList className="factory-agent-tab__sections" aria-label={title}>
-        {!terminalOnly && <Tab value="chat">{t('agent.chat')}</Tab>}
+        {!chatIsTerminal && <Tab value="chat">{t('agent.chat')}</Tab>}
         {hasTerminal && <Tab value="terminal">{t('agent.terminal')}</Tab>}
-        {!terminalOnly && <Tab value="messages">{t('agent.messages')}</Tab>}
+        <Tab value="messages">{t('agent.messages')}{row && row.unread_mail > 0 && <span className="ml-1 tabular-nums">{row.unread_mail}</span>}</Tab>
         <Tab value="history">{t('history.tab')}{historyCount !== null && <>{' '}<span className="factory-agent-tab__count">{historyCount}</span></>}</Tab>
       </TabList>}
       {hosted && view === 'terminal' && hosted.harness !== 'codex_tab' && <HostedAgentLine agent={hosted} branch={item?.branch} />}
       {/* The cards give way to the Terminal's least height (agent-page.css). */}
       {cards && <div className="factory-agent-tab__cards">
-        <FactoryAskCards layout="rows" retainStarts inAgentView asks={cards} revealedAsk={notifiedAsk ?? livePrompt} terminalBelow={terminalOnly} agentName={() => title} onAnswer={inbox.answer} onOpenWorkItem={inbox.showItem}
+        <FactoryAskCards layout="rows" retainStarts inAgentView asks={cards} revealedAsk={notifiedAsk ?? livePrompt} terminalBelow={view === 'terminal' && (terminalAlone || chatIsTerminal)} agentName={() => title} onAnswer={inbox.answer} onOpenWorkItem={inbox.showItem}
           onOutcome={onLaunchOutcome} onOpenTerminal={openTerminal} onOpenPage={onOpenPage} workItemTitle={() => item?.title}
           models={models} modelMeta={modelMeta} announce={focused} />
       </div>}
-      {!terminalOnly && <TabPanel value="chat" keepMounted={Boolean(engine)} className="flex min-h-0 flex-1 flex-col overflow-auto [&[hidden]]:hidden">
+      {!terminalAlone && !chatIsTerminal && <TabPanel value="chat" keepMounted={Boolean(engine)} className="flex min-h-0 flex-1 flex-col overflow-auto [&[hidden]]:hidden">
         {/* A deleted engine agent's Code task went with its records, so its Chat says so in place of the chat. */}
         {engine && row?.records_deleted ? <EngineAgentRecordsDeleted />
           : engine ? <EngineAgentChat agent={engine} active={active && view === 'chat'} models={models} modelMeta={modelMeta} inbox={inbox}
@@ -379,7 +380,11 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
       <TabPanel value="history" className="factory-agent-tab__history flex min-h-0 flex-1 flex-col [&[hidden]]:hidden">
         <AnswerHistoryList history={history} title={t('history.title', { agent: title })} onOpenPage={onOpenPage} models={models} modelMeta={modelMeta} />
       </TabPanel>
-      {!terminalOnly && <TabPanel value="messages"><p className="factory-agent-tab__empty">{t('workspace.rowNotOnBuild', { label: t('agent.messages') })}</p></TabPanel>}
+      {!terminalAlone && <TabPanel value="messages" className="factory-mail-panel">
+        <AgentMessages key={JSON.stringify([row?.project_id, load.snapshot?.epoch, sessionId])} sessionId={sessionId}
+          name={row?.name || title} agent={row} active={active && view === 'messages'} chatIsTerminal={chatIsTerminal}
+          openConversation={() => setSelected(chatIsTerminal ? 'terminal' : 'chat')} />
+      </TabPanel>}
     </Tabs>
   </section>;
 }

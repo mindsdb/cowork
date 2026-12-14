@@ -117,7 +117,8 @@ function QueueRow({ item, agent, store, watchCause }: {
       </p>
       {item.kind === 'tray' && <small>{t('sendQueue.itemNotes', { count: item.noteCount })}</small>}
       {editing === null && !typing && <div className="code-prompt-queue__actions">
-        <QueuedActions id={item.id} reason={item.reason} screen={item.screen} markdown={markdown} onEdit={() => { void edit(); }}
+        <QueuedActions id={item.id} reason={item.reason} screen={item.screen} markdown={markdown}
+          onEdit={item.kind === 'text' && item.box === 'mail_delivery' ? undefined : () => { void edit(); }}
           editButton={editButton} />
       </div>}
     </div>

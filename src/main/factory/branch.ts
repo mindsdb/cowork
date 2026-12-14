@@ -1,7 +1,7 @@
 /*
  * Desktop main's calls to the sidecar's work item branch routes.
  *
- * - check: while a next-agent ask for Build or Debug shows, and after each
+ * - check: while a next-agent ask for Build, Debug or Fix my PR's Review shows, and after each
  *   edit of its name. The sidecar runs `git ls-remote` and reads the local
  *   refs and worktrees of each repository, and creates nothing.
  * - create: at Start, after the launch checks and before the go check
@@ -27,8 +27,11 @@
 import { diagnostic } from '../../shared/diagnostics';
 import {
   BRANCH_CHECK_PATH,
+  BRANCH_CHECK_STATES,
+  BRANCH_CREATE_STATES,
   BRANCH_NAME_MAX_CHARS,
   BRANCH_PATH,
+  isBranchBlockedError,
   isNoRepositoryReason,
   type BranchCheck,
   type BranchCheckAnswer,
@@ -39,7 +42,7 @@ import {
   type BranchResult,
   type BranchTarget,
 } from '../../shared/factory-branch';
-import { CODEX_START_LINE_SHELL, FLOW_AGENTS, type FlowAgent } from '../../shared/factory-contract';
+import { CODEX_START_LINE_SHELL, FLOW_AGENTS, WORK_KINDS, isOneOf, type FlowAgent } from '../../shared/factory-contract';
 import { WORK_ITEM_ID_PATTERN } from '../../shared/factory-worktree';
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
 import type { LaunchAnswer } from '../../shared/factory-launch';
@@ -104,15 +107,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
    require. */
 export function parseBranchTarget(value: unknown): BranchTarget | null {
   if (!isRecord(value)) return null;
-  const { workItemId, flowAgent, name } = value;
+  const { workItemId, flowAgent, workKind, name } = value;
   if (typeof workItemId !== 'string' || !WORK_ITEM_ID_PATTERN.test(workItemId)) return null;
   if (typeof flowAgent !== 'string' || !(FLOW_AGENTS as readonly string[]).includes(flowAgent)) return null;
+  if (workKind !== undefined && workKind !== null && !isOneOf(WORK_KINDS, workKind)) return null;
   if (name !== null && (typeof name !== 'string' || name.length > BRANCH_NAME_MAX_CHARS)) return null;
-  return { workItemId, flowAgent: flowAgent as FlowAgent, name };
+  return { workItemId, flowAgent: flowAgent as FlowAgent, ...(workKind !== undefined && { workKind }), name };
 }
 
-const CHECK_STATES: readonly BranchRepositoryState[] = ['free', 'taken', 'unreachable', 'missing', 'own'];
-const CREATE_STATES: readonly BranchRepositoryState[] = ['created', 'own'];
+const CHECK_STATES: readonly BranchRepositoryState[] = BRANCH_CHECK_STATES;
+const CREATE_STATES: readonly BranchRepositoryState[] = BRANCH_CREATE_STATES;
 
 function parseRepository(value: unknown, states: readonly BranchRepositoryState[]): BranchRepository | null {
   if (!isRecord(value)) return null;
@@ -156,7 +160,7 @@ export function parseBranchResult(body: unknown): BranchResult | null {
 /* The refusal a failed create answer names, or null for any other answer. */
 export function parseBranchRefusal(status: number, body: unknown): BranchRefusal | null {
   if (!isRecord(body)) return null;
-  if (status === 409 && (body.error === 'branch_taken' || body.error === 'repository_missing')) {
+  if (status === 409 && isBranchBlockedError(body.error)) {
     const repositories = parseRepositories(body.repositories, CHECK_STATES);
     return repositories ? { error: body.error, repositories } : null;
   }
@@ -255,7 +259,8 @@ export function createFactoryBranch(deps: FactoryBranchDeps): FactoryBranch {
         }
         const refusal = parseBranchRefusal(answer.status, answer.body);
         if (refusal) {
-          if (refusal.error === 'branch_taken' || refusal.error === 'repository_missing') {
+          /* Only a blocked refusal (BranchBlockedError) names its repositories. */
+          if ('repositories' in refusal) {
             repositoryCounts.set(target.workItemId, refusal.repositories.length);
           }
           return { ok: false, refusal };
