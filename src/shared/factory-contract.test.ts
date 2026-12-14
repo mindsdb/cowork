@@ -657,7 +657,7 @@ describe('the factory launch contract with the sidecar', () => {
   const ANSWERED_PICK_FIELDS = ['harness', 'launch_mode', 'model', 'effort'] as const satisfies readonly (keyof AnsweredPick)[];
   const ANSWER_HISTORY_FIELDS = ['asks', 'next_before'] as const satisfies readonly (keyof AnswerHistoryPage)[];
   const ANSWER_HISTORY_QUERY_FIELDS = ['work_item_id', 'session_id', 'before', 'limit'] as const satisfies readonly (keyof AnswerHistoryQuery)[];
-  const HANDOFF_FIELDS = ['kind', 'flow_agent', 'report_written', 'redo_of', 'note'] as const satisfies readonly (keyof NonNullable<FactoryAsk['handoff']>)[];
+  const HANDOFF_FIELDS = ['kind', 'flow_agent', 'report_written', 'redo_of', 'note', 'continue_line'] as const satisfies readonly (keyof NonNullable<FactoryAsk['handoff']>)[];
   const ANSWERED_IN = ['inbox', 'tab', 'auto'] as const satisfies readonly NonNullable<FactoryAsk['answered_in']>[];
   const ANSWER_CHARS = 'answer_chars' satisfies keyof FactoryAsk;
 
