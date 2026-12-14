@@ -1,6 +1,7 @@
 /*
  * The dense row: a 40px line with no box. On the left, an optional lead
- * (such as the Inbox's priority), the state dot, the name and the muted
+ * (such as the Inbox's priority), the state dot when the row has a state
+ * (a Library page has none), the name and the muted
  * context, which takes the room left and ends in an ellipsis. On the right,
  * at most four chips 6px apart, an optional due column, an optional action
  * such as Open Terminal, the time column, then anything that follows the time,
@@ -31,7 +32,8 @@ export type RowChips =
 
 export interface DenseRowProps extends Omit<ComponentPropsWithRef<'div'>, 'children'> {
   lead?: ReactNode;
-  state: DotState;
+  /* No state: the row draws no dot. */
+  state?: DotState;
   name: ReactNode;
   context?: ReactNode;
   chips?: RowChips;
@@ -50,7 +52,7 @@ export function DenseRow({ lead, state, name, context, chips = [], due, action, 
   const shown = chips.filter(chip => chip !== null && chip !== undefined && chip !== false);
   const line = <>
     {lead}
-    <StateDot state={state} />
+    {state && <StateDot state={state} />}
     <span className="factory-row__name">{name}</span>
     <span className="factory-row__context">{context}</span>
     {shown.length > 0 && (

@@ -1,10 +1,13 @@
 import { act, renderHook } from '@testing-library/react';
+import { Lightbulb } from 'lucide-react';
 import { expect, it, vi } from 'vitest';
 import type { HostedAgentInfo } from '../../../../shared/factory-launch';
 import { ToastProvider } from '../../components/ui/Toast';
 import { factoryLaunch } from '../../../platform/host';
 import { useFactoryInbox } from '../inbox/useFactoryInbox';
 import type { WorkspaceLayout } from './workspaceModel';
+import { FACTORY_ROW_GLYPHS } from './FactorySideBar';
+import { WorkItemGlyph } from '../parts/glyphs';
 import { useWorkspaceItems } from './useWorkspaceItems';
 import { useWorkspacePanes } from './useWorkspacePanes';
 
@@ -19,6 +22,8 @@ const next: HostedAgentInfo = {
   cliVersion: null, model: null, effort: null, ultracode: false, permissionMode: null,
   cwd: '/project', commit: null, running: true, exitCode: null,
 };
+/* A page's project, as the page reports it. */
+const auth = { id: 'auth', name: 'Auth' };
 const steps = (layout: WorkspaceLayout, pane = layout.activePane) =>
   layout.panes[pane].history.map(route => route.id ? `${route.kind}:${route.id}` : route.kind);
 function mount(enabled = true) {
@@ -105,10 +110,62 @@ it('names an agent after its receipt and its work item, and a coordinator under 
     const coordinator: HostedAgentInfo = { ...next, sessionId: 'coord-1', workItemId: null, flowAgent: 'coordinator' };
     act(() => opened.mock.lastCall![0](coordinator));
     expect(result.current.items.describe({ kind: 'agent', id: 'coord-1' })).toEqual({ title: 'Coordinator', row: 'agents', agentId: 'coord-1', tone: undefined });
-    expect(result.current.items.describe({ kind: 'library' })).toEqual({ row: 'library' });
+    expect(result.current.items.describe({ kind: 'library' })).toEqual({ row: 'library', icon: FACTORY_ROW_GLYPHS.library });
   } finally {
     opened.mockRestore();
   }
+});
+
+it("gives a page the icon of its kind once it reports one, and a work item its page icon", () => {
+  const { result } = mount();
+  const finding = { kind: 'page' as const, id: 'f' };
+  const note = { kind: 'page' as const, id: 'n' };
+  act(() => result.current.panes.open(finding));
+  act(() => result.current.panes.open(note));
+  expect(result.current.items.describe(finding)).toEqual({ title: undefined, row: 'library' });
+  act(() => result.current.items.report(finding, { outcome: 'ready', title: 'Login flake', workItem: { id: '12', title: 'Fix login' },
+    kind: 'findings', project: auth }));
+  act(() => result.current.items.report(note, { outcome: 'ready', title: 'Loose note', kind: 'note' }));
+  expect(result.current.items.describe(finding)).toEqual({ title: 'Login flake', icon: Lightbulb, workItem: { id: '12', title: 'Fix login' } });
+  /* A kind in no Library group has no icon of its own. */
+  expect(result.current.items.describe(note)).toEqual({ title: 'Loose note', row: 'library' });
+  expect(result.current.items.describe({ kind: 'workItem', id: '12' })).toMatchObject({ icon: WorkItemGlyph });
+});
+
+/* The project, not the Library, comes first for a page with no work item,
+   once the page names it. Until then the Library does. */
+it('names a page\'s project once it reports one with no work item', () => {
+  const { result } = mount();
+  const finding = { kind: 'page' as const, id: 'f' };
+  act(() => result.current.panes.open(finding));
+  expect(result.current.items.describe(finding)).toEqual({ title: undefined, row: 'library' });
+  act(() => result.current.items.report(finding, { outcome: 'ready', title: 'Login flake', kind: 'findings', project: auth }));
+  expect(result.current.items.describe(finding)).toEqual({ title: 'Login flake', icon: Lightbulb, project: auth });
+});
+
+/* A page the pane keeps mounted reports once, when it loads. A later open of
+   the same page puts a new step object in the history, and the kept view
+   doesn't report again, so the breadcrumb still reads the first report. */
+it('keeps a page\'s title, kind and work item in its breadcrumb when an open puts a new step for it in the history', () => {
+  const { result } = mount();
+  act(() => result.current.panes.open({ kind: 'library' }));
+  act(() => result.current.panes.open({ kind: 'page', id: 'f' }));
+  const first = result.current.panes.route;
+  act(() => result.current.items.report(first, { outcome: 'ready', title: 'Login flake', workItem: { id: '12', title: 'Fix login' }, kind: 'findings' }));
+  const described = { title: 'Login flake', icon: Lightbulb, workItem: { id: '12', title: 'Fix login' } };
+  expect(result.current.items.describe(first)).toEqual(described);
+
+  // Back to the list, then the same page again from its row.
+  act(() => result.current.panes.history(-1));
+  act(() => result.current.panes.open({ kind: 'page', id: 'f', workItemId: '12' }));
+  const reopened = result.current.panes.route;
+  expect(reopened).not.toBe(first);
+  expect(result.current.items.describe(reopened)).toEqual(described);
+
+  // The side bar opens the page the pane shows, which replaces its step in place.
+  act(() => result.current.panes.open({ kind: 'page', id: 'f' }));
+  expect(result.current.panes.route).not.toBe(reopened);
+  expect(result.current.items.describe(result.current.panes.route)).toEqual(described);
 });
 
 /* Its trust step shows only in Terminal, and Chat isn't on this build. */

@@ -14,8 +14,8 @@
    `&state=needs_you` names its row's state, idle without it. `&ask=permission`,
    or another ask kind, gives the writer an open ask of that kind in the
    snapshot's open asks, which hold none without it. `&item=1` names a work
-   item in the page record and opens it from the byline, so the byline's
-   work item title shows as its link. versions-pages.ts
+   item in the page record and opens it from Properties, so its title
+   shows there as a link. versions-pages.ts
    describes `?versions`, tray-pages.ts `?tray`, images-pages.ts
    `?scenario=images`, needs-word-pages.tsx `?scenario=needs-word` and
    `?scenario=question-card`, and editor-pages.ts `?editor` and `?proof`. An
@@ -82,7 +82,7 @@ const SUMMARY: PageSummary = {
   writer_flow_agent: 'start_work', work_item_id: withItem ? 'item-1' : null,
   work_item_title: withItem ? 'Fix the flaky login test' : null,
   path: 'findings/planner-reads.md', asked: null, read_at: null,
-  head_version: 3, updated_at: '2026-12-03T12:00:00Z', trashed_at: null, purge_at: null, file_missing: false,
+  head_version: 3, updated_at: '2026-12-03T12:00:00Z', trashed_at: null, file_missing: false,
 };
 
 /* The writer's states `&state=` can name, with each one's Agents group. */
@@ -216,7 +216,8 @@ async function saved() {
 async function failed() {
   const last = await until(() => heading('Finding 24'));
   harness.failNextRead();
-  await until(() => document.querySelector('[role="alert"]'));
+  /* The page's own load error, not the tray's, which fails its reads too. */
+  await until(() => document.querySelector('[role="tabpanel"] [role="alert"]'));
   await frames();
   const container = scroller(last);
   container.scrollTop = container.scrollHeight;

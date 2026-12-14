@@ -2169,7 +2169,7 @@ describe('the factory launch contract with the sidecar', () => {
     title: 'The retry race', path: 'findings/2026-12-04-the-retry-race-pg_0123456789abcdef0123456789abcdef.md', writer_name: 'Build',
     writer_session_id: 's1', writer_flow_agent: 'build', work_item_id: WORK_ITEM_ID, work_item_title: windowWorkItem.title,
     head_version: 1, updated_at: '2026-12-04T11:00:00Z', read_at: null, remind_later: { until: '2026-12-05T09:00:00Z' },
-    asked: null, answered_at: null, trashed_at: null, purge_at: null, file_missing: false, file_link: false,
+    asked: null, answered_at: null, trashed_at: null, file_missing: false, file_link: false,
   } satisfies Required<PageSummary>;
 
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("reads a work item and a Library page summary under the paired sidecar's field names", () => {

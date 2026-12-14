@@ -8,7 +8,7 @@ import type { PageAction, PageSummary } from './pages';
 const toastMessages = {
   mark_read: 'bulk.markedRead',
   remind: 'bulk.reminded',
-  trash: 'bulk.trashed',
+  trash: 'bulk.archived',
 } as const;
 
 export function useLibraryActions(
@@ -41,7 +41,7 @@ export function useLibraryActions(
     if (!result || signal.aborted || !operation.body || operation.body.action === 'remind_now') return;
     const count = result.changed_page_ids.length;
     const title = t(toastMessages[operation.body.action], { count });
-    const undoLabel = t('trash.undo');
+    const undoLabel = t('archived.undo');
     const undo = { id: result.action_id, project: operation.project, sourceProject: operation.sourceProject, expiresAt: operation.expiresAt };
     const close = () => toasts.close(toast);
     const toast = toasts.add({

@@ -49,7 +49,7 @@
     "captureText": "Capturer le texte sélectionné",
     "highlight": "Surligner le texte sélectionné",
     "note": "Annoter le texte sélectionné",
-    "toggleTray": "Ouvrir ou fermer le panier",
+    "togglePanel": "Ouvrir ou fermer le panneau de droite",
     "sendTray": "Envoyer les notes du panier",
     "oldestAsk": "Ouvrir la demande la plus ancienne",
     "hideSidebar": "Masquer la barre latérale",

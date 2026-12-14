@@ -31,7 +31,7 @@ function entryOf(agents: InboxAgent[] = [startWork, build, anton], asks = [planA
 function page(id: string, writer: string | null, updatedMinutesAgo: number, fields: Partial<PageSummary> = {}): PageSummary {
   return { page_id: id, project_id: 'p1', project_name: 'general', kind: 'findings', title: 'Page ' + id, path: id + '.md',
     writer_session_id: writer, writer_flow_agent: null, work_item_id: ID, work_item_title: 'Add retry to the sync job',
-    head_version: 1, updated_at: minutesAgo(updatedMinutesAgo), read_at: null, asked: null, trashed_at: null, purge_at: null,
+    head_version: 1, updated_at: minutesAgo(updatedMinutesAgo), read_at: null, asked: null, trashed_at: null,
     file_missing: false, ...fields };
 }
 

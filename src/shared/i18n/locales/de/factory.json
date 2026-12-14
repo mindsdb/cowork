@@ -1,9 +1,8 @@
 {
   "search": {
     "label": "Factory durchsuchen",
-    "hint": "Arbeitselemente, Agenten, Seitentitel in der Bibliothek und Nachrichtenbetreffe durchsuchen.",
+    "hint": "Arbeitselemente, Agenten, Seiten in der Bibliothek und Nachrichtenbetreffe durchsuchen.",
     "noResults": "Keine Ergebnisse in Factory.",
-    "onlyThisList": "Nur diese Liste durchsuchen:",
     "reminded": "Zur Erinnerung vorgemerkt",
     "onWorkItem": "Für {title}",
     "page": "Seite",
@@ -921,11 +920,6 @@
     }
   },
   "tray": {
-    "button": "Ablage",
-    "buttonNotes": "Ablage, {count, plural, one {# Notiz} other {# Notizen}}",
-    "buttonSent": "Ablage, {count, plural, other {# gesendet}}",
-    "title": "Ablage",
-    "notesTab": "Notizen",
     "sentTab": "Gesendet",
     "countLine": "{count, plural, one {# Notiz auf dieser Seite} other {# Notizen auf dieser Seite}}",
     "emptyTitle": "Noch keine Notizen.",
@@ -948,38 +942,13 @@
       "resolve": "Die Sendung konnte nicht erledigt werden.",
       "takeBack": "Die Notizen konnten nicht in die Ablage zurückgeholt werden."
     },
-    "sendTo": "Senden an",
     "send": "Senden",
     "sending": "Wird gesendet…",
     "sendAnyway": "Trotzdem senden",
     "writerFallback": "den Verfasser",
     "writer": {
-      "idle": "Der Agent zu {item}, der diese Seite geschrieben hat. Er ist inaktiv, also gehen Ihre Notizen in seine Eingabe.",
-      "idleNoItem": "Der Agent, der diese Seite geschrieben hat. Er ist inaktiv, also gehen Ihre Notizen in seine Eingabe.",
-      "working": "Der Agent zu {item}, der diese Seite geschrieben hat · arbeitet: liest sie bei seinem nächsten Schritt",
-      "workingNoItem": "Der Agent, der diese Seite geschrieben hat · arbeitet: liest sie bei seinem nächsten Schritt",
-      "needs_you": "Der Agent zu {item}, der diese Seite geschrieben hat · braucht Sie: Ihre Notizen warten in seiner Warteschlange, bis Sie antworten",
-      "needs_youNoItem": "Der Agent, der diese Seite geschrieben hat · braucht Sie: Ihre Notizen warten in seiner Warteschlange, bis Sie antworten",
-      "stopped": "Der Agent zu {item}, der diese Seite geschrieben hat · gestoppt, bis er fortgesetzt wird: Ihre Notizen warten in seiner Warteschlange",
-      "stoppedNoItem": "Der Agent, der diese Seite geschrieben hat · gestoppt, bis er fortgesetzt wird: Ihre Notizen warten in seiner Warteschlange",
-      "no_input_state": "Der Agent zu {item}, der diese Seite geschrieben hat · kann gerade keine Eingabe annehmen: Ihre Notizen warten in seiner Warteschlange",
-      "no_input_stateNoItem": "Der Agent, der diese Seite geschrieben hat · kann gerade keine Eingabe annehmen: Ihre Notizen warten in seiner Warteschlange",
-      "tab_gone": "Der Agent zu {item}, der diese Seite geschrieben hat · sein Terminal ist nicht mehr da: Ihre Notizen bleiben in der Ablage",
-      "tab_goneNoItem": "Der Agent, der diese Seite geschrieben hat · sein Terminal ist nicht mehr da: Ihre Notizen bleiben in der Ablage",
-      "paused": "Der Agent zu {item}, der diese Seite geschrieben hat · pausiert ohne den Ordner seines Branches: Ihre Notizen warten in seiner Warteschlange",
-      "pausedNoItem": "Der Agent, der diese Seite geschrieben hat · pausiert ohne den Ordner seines Branches: Ihre Notizen warten in seiner Warteschlange",
-      "restarted": "Der Agent zu {item}, der diese Seite geschrieben hat · Cowork startete neu, während er lief: Ihre Notizen gehen nur hinein, wenn sein Tab ihn inaktiv zeigt, sonst warten sie in seiner Warteschlange",
-      "restartedNoItem": "Der Agent, der diese Seite geschrieben hat · Cowork startete neu, während er lief: Ihre Notizen gehen nur hinein, wenn sein Tab ihn inaktiv zeigt, sonst warten sie in seiner Warteschlange",
-      "unwatched": "Der Agent zu {item}, der diese Seite geschrieben hat · Cowork erkennt nicht, wann er Eingaben annimmt: Ihre Notizen warten in seiner Warteschlange",
-      "unwatchedNoItem": "Der Agent, der diese Seite geschrieben hat · Cowork erkennt nicht, wann er Eingaben annimmt: Ihre Notizen warten in seiner Warteschlange",
-      "unknown": "Der Agent zu {item}, der diese Seite geschrieben hat.",
-      "unknownNoItem": "Der Agent, der diese Seite geschrieben hat.",
-      "none": "kein Verfasser: Sie haben diese Seite geschrieben",
-      "laterHarness": "Ablage-Sendungen an diese Umgebung kommen in einer späteren Version",
-      "resume": "Der Agent zu {item}, der diese Seite geschrieben hat, wurde gestoppt. Mit „Senden“ setzen Sie den Agenten fort und senden ihm anschließend Ihre Notizen.",
-      "resumeNoItem": "Der Agent, der diese Seite geschrieben hat, wurde gestoppt. Mit „Senden“ setzen Sie den Agenten fort und senden ihm anschließend Ihre Notizen.",
-      "resumeWithCoordinator": "Der Agent zu {item}, der diese Seite geschrieben hat, wurde gestoppt. Mit „Senden“ setzen Sie zuerst den Koordinator und dann den Verfasser fort. Anschließend erhält der Verfasser Ihre Notizen.",
-      "resumeWithCoordinatorNoItem": "Der Agent, der diese Seite geschrieben hat, wurde gestoppt. Mit „Senden“ setzen Sie zuerst den Koordinator und dann den Verfasser fort. Anschließend erhält der Verfasser Ihre Notizen."
+      "none": "Kein Verfasser: Sie haben diese Seite geschrieben.",
+      "laterHarness": "Ablage-Sendungen an diese Umgebung kommen in einer späteren Version"
     },
     "reasons": {
       "needs_you": "Nicht gesendet: {agent} braucht Sie. Beantworten Sie seine Anfrage und senden Sie die Notizen dann neu.",
@@ -998,7 +967,7 @@
       "writer_paused": "Nicht gesendet: {agent} nimmt keine Eingaben an, bis Cowork bestätigt, dass er den Ordner seines Branches hält. Klicken Sie in seinem Tab ggf. auf „Agent fortsetzen“ oder warten Sie auf die Verbindung. Senden Sie dann neu.",
       "taken_back_by_user": "Sie haben diese Notizen von {agent} zurückgeholt. Falls {agent} Coworks Nachricht schon gelesen hat, erhält er sie vielleicht doppelt.",
       "stopped_by_hook": "Ein Hook von Ihnen hat {agent} vor der Antwort gestoppt. Er hat Coworks Nachricht noch und reagiert vielleicht auf diese Notizen, die wieder in der Ablage sind. Neu gesendet erhält er sie vielleicht doppelt.",
-      "open_sends_limit": "Nicht gesendet: {agent} hat zu viele offene Sendungen. Wählen Sie bei einigen im Tab „Gesendet“ ihrer Seiten „Erledigen“ oder „Zurück in die Ablage“, und senden Sie die Notizen dann neu.",
+      "open_sends_limit": "Nicht gesendet: {agent} hat zu viele offene Sendungen. Wählen Sie unter „Gesendet“ in „Kommentare und Notizen“ auf den Seiten der Sendungen bei einigen „Erledigen“ oder „Zurück in die Ablage“, und senden Sie dann neu.",
       "removed_by_user": "Aus der Warteschlange entfernt. Ihre Notizen sind wieder in der Ablage.",
       "restarted": "Cowork wurde neu gestartet, bevor dies gesendet wurde.",
       "switched_accounts": "Cowork hat das Konto gewechselt, bevor dies gesendet wurde."
