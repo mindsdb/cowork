@@ -1448,5 +1448,12 @@
       "edit": "Bearbeitet und gespeichert",
       "drop": "Verworfen"
     }
+  },
+  "sendRecord": {
+    "list": "Ihre Nachrichten an {agent}",
+    "working": "{agent} arbeitet an Ihrer Nachricht · {time}",
+    "retryClosed": "Diese Nachricht kann nicht erneut gesendet werden. Markieren Sie sie als erledigt.",
+    "resolveFailed": "Die Nachricht konnte nicht als erledigt markiert werden. Versuchen Sie es gleich noch einmal.",
+    "reconnecting": "Verbindung wird wiederhergestellt… Ihre Nachrichten mit Stand {time}"
   }
 }

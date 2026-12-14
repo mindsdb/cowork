@@ -1448,5 +1448,12 @@
       "edit": "Editado y guardado",
       "drop": "Descartado"
     }
+  },
+  "sendRecord": {
+    "list": "Tus mensajes a {agent}",
+    "working": "{agent} está trabajando en tu mensaje · {time}",
+    "retryClosed": "Este mensaje no se puede volver a enviar. Resuélvelo.",
+    "resolveFailed": "No se pudo resolver el mensaje. Inténtalo otra vez en un momento.",
+    "reconnecting": "Reconectando… tus mensajes a las {time}"
   }
 }

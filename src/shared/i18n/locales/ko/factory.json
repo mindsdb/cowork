@@ -1448,5 +1448,12 @@
       "edit": "수정 후 저장",
       "drop": "버림"
     }
+  },
+  "sendRecord": {
+    "list": "{agent}에 보낸 메시지",
+    "working": "{agent}이(가) 메시지를 처리하고 있습니다 · {time}",
+    "retryClosed": "이 메시지는 다시 보낼 수 없습니다. 해결하세요.",
+    "resolveFailed": "메시지를 해결할 수 없습니다. 잠시 후 다시 시도하세요.",
+    "reconnecting": "다시 연결하는 중… {time} 기준 메시지"
   }
 }

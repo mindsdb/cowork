@@ -1448,5 +1448,12 @@
       "edit": "已编辑并保存",
       "drop": "已丢弃"
     }
+  },
+  "sendRecord": {
+    "list": "你发给 {agent} 的消息",
+    "working": "{agent} 正在处理你的消息 · {time}",
+    "retryClosed": "此消息无法再次发送。请将其标为已解决。",
+    "resolveFailed": "无法将此消息标为已解决。请稍后重试。",
+    "reconnecting": "正在重新连接… 消息截至 {time}"
   }
 }

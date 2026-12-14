@@ -1448,5 +1448,12 @@
       "edit": "Modifié et enregistré",
       "drop": "Abandonné"
     }
+  },
+  "sendRecord": {
+    "list": "Vos messages à {agent}",
+    "working": "{agent} travaille sur votre message · {time}",
+    "retryClosed": "Ce message ne peut plus être renvoyé. Résolvez-le.",
+    "resolveFailed": "Impossible de résoudre le message. Réessayez dans un instant.",
+    "reconnecting": "Reconnexion… vos messages à jour à {time}"
   }
 }

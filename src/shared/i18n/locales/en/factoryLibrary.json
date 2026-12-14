@@ -312,5 +312,26 @@
     "edit": "click to edit",
     "done": "Done",
     "versions": "Versions"
+  },
+  "traySent": {
+    "needsAttention": "Needs attention: {reason}",
+    "needsAttentionPlain": "Needs attention",
+    "finishedUnanswered": "{agent} finished without answering",
+    "attention": {
+      "typed_not_sent": "typed, not sent",
+      "queued_too_long": "queued for 10 minutes",
+      "tab_gone": "its terminal is gone",
+      "writer_stopped": "{agent} was stopped",
+      "writer_interrupted": "{agent} was interrupted",
+      "writer_failed": "{agent} failed",
+      "writer_limited": "{agent} hit a usage limit",
+      "turn_error": "{agent}’s turn ended with an error",
+      "writer_ended": "{agent} ended"
+    },
+    "retry": "Retry",
+    "askAgain": "Ask again",
+    "resolvedCount": "Resolved ({count})",
+    "retryFailed": "Couldn’t send it again. Try again in a moment.",
+    "retryRefused": "This send can’t go again. Resolve it, or bring its notes back to the tray."
   }
 }
