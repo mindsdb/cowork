@@ -257,5 +257,11 @@ describe("the side panel's MCP tool sizes", () => {
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'hubspot' })).not.toBeInTheDocument());
     expect(screen.getByRole('heading', { name: 'Connect Apps and Data' })).toBeInTheDocument();
+
+    // A later visit from the sidebar shows the page without reopening those settings.
+    await openChat(user, 'Alpha task');
+    await user.click(screen.getAllByRole('button', { name: /Connected Apps and Data/ })[0]);
+    expect(await screen.findByRole('heading', { name: 'Connect Apps and Data' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'hubspot' })).not.toBeInTheDocument();
   });
 });

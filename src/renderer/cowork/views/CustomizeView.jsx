@@ -776,8 +776,8 @@ export default function CustomizeView({
     return isDatasourceRow(connection) ? setSelectedDatasource : setSelectedConn;
   };
 
-  // Runs once per request, against the list as it is on arrival: a later list
-  // refresh must not reopen a panel the person has closed.
+  // Opens the requested connection's panel; App clears the request through
+  // onConnectionOpened, so a later visit to this page does not reopen it.
   useEffect(() => {
     if (!openConnection) return;
     const match = [...(list || []), ...datasources]
