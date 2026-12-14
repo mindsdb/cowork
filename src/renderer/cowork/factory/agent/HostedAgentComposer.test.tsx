@@ -336,6 +336,7 @@ describe("a hosted agent's picks in its Chat", () => {
     expect(container.querySelector('.harness-menu-trigger')).toHaveTextContent('Codex · your sign-in');
     expect(screen.getByRole('combobox', { name: 'Model' })).toBeDisabled();
     expect(effort()).toBeDisabled();
+    expect(lines()).toEqual(['Cowork can’t change Build’s model or effort.']);
   });
 
   it('locks the coordinator’s picks while it runs, and the picks of an agent that ended for good', async () => {
@@ -343,10 +344,14 @@ describe("a hosted agent's picks in its Chat", () => {
     await ready();
     expect(screen.getByRole('combobox', { name: 'Model' })).toBeDisabled();
     expect(effort()).toBeDisabled();
+    expect(lines()).toEqual(['Build keeps its model and effort while it runs.']);
+    expect(document.querySelector('.factory-hosted-chat__foot.text-ink-3')).toHaveTextContent('Build keeps its model and effort while it runs.');
     rerender({ picksHeld: false });
     expect(effort()).toBeEnabled();
+    expect(lines()).toEqual([]);
     rerender({ live: false });
     expect(effort()).toBeDisabled();
+    expect(lines()).toEqual([]);
     expect(authFetch).not.toHaveBeenCalled();
   });
 });

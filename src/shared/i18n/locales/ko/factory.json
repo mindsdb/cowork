@@ -825,6 +825,7 @@
         "nextResume": "{agent}이(가) 다음에 재개될 때 이 설정을 적용합니다.",
         "picksFailed": "{agent}의 선택을 저장하지 못했습니다. 다시 시도하세요.",
         "picksLocked": "Cowork는 {agent}의 모델이나 추론 강도를 변경할 수 없습니다.",
+        "picksHeld": "{agent}이(가) 실행되는 동안에는 모델과 추론 강도가 바뀌지 않습니다.",
         "picksEffortRequired": "Ultracode를 사용하려면 추론 강도를 선택하세요.",
         "picksNotFound": "{agent}의 선택을 저장하지 못했습니다. Cowork가 이 계정에서 이 에이전트를 찾을 수 없습니다.",
         "picksRefused": "{agent}의 선택을 저장하지 못했습니다. Claude Code는 이 모델이나 추론 강도를 지원하지 않습니다.",

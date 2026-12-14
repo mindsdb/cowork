@@ -196,10 +196,14 @@ export function HostedAgentComposer({ sessionId, harness, agentName, live, picks
     setPicksLine({ kind: answer.reason });
   }
 
-  const picksKey = picksLine?.kind === 'next_resume'
+  /* Why a running agent's picks are off: a Codex tab keeps its own, and the
+     coordinator keeps its own while it runs. Neither saves, so the line
+     never meets a save's. */
+  const lockedKey = !live ? null : harness === 'codex_tab' ? 'picksLocked' : picksHeld ? 'picksHeld' : null;
+  const picksKey = lockedKey ?? (picksLine?.kind === 'next_resume'
     ? (picksLine.launchSeq === launchSeq && picksLine.picks.model === pick.model && picksLine.picks.effort === pick.effort
       && picksLine.picks.ultracode === pick.ultracode ? 'nextResume' : null)
-    : picksLine ? PICKS_FAILURE_LINES[picksLine.kind] : null;
+    : picksLine ? PICKS_FAILURE_LINES[picksLine.kind] : null);
 
   return <footer className="factory-hosted-chat__composer chat-column">
     <Composer key={`${sessionId}:${draft.generation}`} placeholder={t('agent.chatView.composer.placeholder', { agent: agentName })}
@@ -215,7 +219,7 @@ export function HostedAgentComposer({ sessionId, harness, agentName, live, picks
     <p role="status" className={'factory-hosted-chat__foot ' + (footLine?.kind === 'typed' ? 'text-ink-3' : 'text-warning-text')}>
       {footLine && sendFootText(t, footLine, agentName)}
     </p>
-    <p role="status" className={'factory-hosted-chat__foot ' + (picksLine?.kind === 'next_resume' ? 'text-ink-3' : 'text-warning-text')}>
+    <p role="status" className={'factory-hosted-chat__foot ' + (lockedKey || picksLine?.kind === 'next_resume' ? 'text-ink-3' : 'text-warning-text')}>
       {picksKey && t('agent.chatView.composer.' + picksKey, { agent: agentName })}
     </p>
     {draft.status === 'unread' && <p role="status" className="factory-hosted-chat__foot text-warning-text">

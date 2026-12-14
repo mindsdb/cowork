@@ -48,7 +48,9 @@ import {
 } from './codex-config';
 import type { CodexRulesRequest, CodexRulesWrite } from './codex-rules';
 import type { CodexHookTrust, CodexHookTrustRequest } from './codex-hook-trust';
-import { autoModeDisabled, claudeConfigLocations, isLinearOrGitHubServer, scopedDefaultModes, type ClaudePermissionKeys } from './permission-keys';
+import {
+  autoModeDisabled, claudeConfigLocations, isLinearOrGitHubServer, scopedDefaultModes, withClaudeConfigDir, type ClaudePermissionKeys,
+} from './permission-keys';
 import {
   buildMcpConfig,
   buildPluginManifest,
@@ -2714,11 +2716,17 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         if (spawned.tab.exit) return no('exited');
         return { ok: true };
       }
-      const personalEnv = answer.launch_mode === 'own_login' && answer.claude_config_dir
-        ? { ...withPorts.env, CLAUDE_CONFIG_DIR: answer.claude_config_dir } : withPorts.env;
+      /* An own-login resume runs in the Claude profile its launch recorded,
+         which holds its conversation and which the sidecar reads its mail
+         wake receipts from (feedback_origin in cowork-server's
+         cowork/factory/claude_hook_adapter.py). The settings reads and the
+         sideload take the same profile. */
+      const profile = answer.launch_mode === 'own_login' ? answer.claude_config_dir : undefined;
+      const profileEnv = profile ? withClaudeConfigDir(env, profile, homedir()) : env;
       const tabEnv = answer.launch_mode === 'mindshub'
-        ? await hostedEnvironment(registration, answer.project_id, answer.cwd, withPorts.env, epoch, telemetryChoice) : personalEnv;
-      const settingsEnv = tabEnv.CLAUDE_CONFIG_DIR ? { ...env, CLAUDE_CONFIG_DIR: tabEnv.CLAUDE_CONFIG_DIR } : env;
+        ? await hostedEnvironment(registration, answer.project_id, answer.cwd, withPorts.env, epoch, telemetryChoice)
+        : profile ? withClaudeConfigDir(withPorts.env, profile, homedir()) : withPorts.env;
+      const settingsEnv = answer.launch_mode === 'mindshub' ? { ...env, CLAUDE_CONFIG_DIR: tabEnv.CLAUDE_CONFIG_DIR } : profileEnv;
       // Only the first personal process after an explicit switch receives the source project.
       // The server repeats it until that process has a registered row, including on a retry.
       if (answer.launch_mode === 'own_login' && answer.project_id && !answer.conversation_empty) {
@@ -2728,7 +2736,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       }
       const transcriptMode = await deps.transcriptPermissionMode(answer.harness_session_id, settingsEnv);
       const coworkTools = await sideloadTools(sessionId, coworkToolsFor(answer.sideload_locked, answer.worktree),
-        answer.worktree === null ? null : answer.cwd, answer.plugin_skills, launch.cliPath, env);
+        answer.worktree === null ? null : answer.cwd, answer.plugin_skills, launch.cliPath, profileEnv);
       assertActive();
       const built = buildRelaunchArgs({
         answer, extraFolders, sessionFolder: folder, transcriptMode, newHarnessSessionId: deps.newUuid(), coworkTools,

@@ -27,7 +27,9 @@ import { buildEntries, type InboxSnapshot } from './inboxModel';
 import type { SideBarSelection } from './InboxSidebarSection';
 import { notificationOpensAgent } from './useFactoryInbox';
 import { WorkItemPage } from './WorkItemPage';
-import { WorkItemActionsProvider } from '../keys/workItemActions';
+import { FactoryKeysHost } from '../keys/FactoryKeysHost';
+import { FactoryWorkItemActions, WorkItemActionsProvider } from '../keys/workItemActions';
+import { WorkItemLifecycleHost } from './WorkItemLifecycleHost';
 
 vi.mock('../../api', () => ({ authFetch: vi.fn(), submitAnswer: vi.fn(), BASE: 'http://localhost/api/v1' }));
 vi.mock('../agent/AgentTerminal', () => ({
@@ -219,6 +221,47 @@ describe('the side bar', () => {
     expect(screen.queryByRole('button', { name: 'Sign off' })).toBeNull();
     const posts = calls.mock.calls.filter(([, init]) => init?.method === 'POST');
     expect(posts.map(([, init]) => JSON.parse(String(init?.body)))).toEqual([{ decision: 'sign_off', opened_seq: 39 }]);
+  });
+
+  it('leaves a sign-off unanswered by plain keys after a close check opened over its row is cancelled', async () => {
+    const handoff = ask('signoff', { kind: 'sign_off', session_id: 'a1', work_item_id: workItemUuid(1), opened_seq: 39,
+      summary: 'Review the parser change.', handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true } });
+    state.open_asks = [handoff];
+    const calls = vi.mocked(authFetch);
+    const original = calls.getMockImplementation()!;
+    calls.mockImplementation(async (url, init) => {
+      if (url.endsWith(`/factory/work-items/${workItemUuid(1)}/done`) && init?.method === 'POST') {
+        return json({ kind: 'transition', closed: false, dropped: false, needs_confirm: true, results: [],
+          open_asks: [{ work_item_id: workItemUuid(1), ask_id: 'signoff', summary: 'Review the parser change.' }], running_agents: [],
+          uncommitted_files: [], unpushed_branches: [], unavailable: [], confirmation_token: 'confirm-1', undo_token: null });
+      }
+      return original(url, init);
+    });
+    /* The page with the app's work item shortcuts and close check. */
+    function WithKeys() {
+      const inbox = useFactoryInbox({ enabled: true, storeKey: 'account-1', onOpen: () => {} });
+      return <>
+        <main data-factory-key-view=""><FactoryInboxMain inbox={inbox} storeKey="account-1" /></main>
+        {inbox.load.snapshot && <WorkItemLifecycleHost storeKey="account-1" inbox={inbox} showPending />}
+        <FactoryKeysHost inbox={inbox} pageVisible />
+      </>;
+    }
+    render(<ToastProvider><FactoryWorkItemActions><WithKeys /></FactoryWorkItemActions></ToastProvider>);
+    await openStream();
+    await userEvent.click((await screen.findAllByRole('button', { name: /A asks/ }))[0]);
+    await screen.findByRole('button', { name: 'Sign off' });
+    /* A moves to the sign-off's row, and E opens the close's check over it. */
+    await userEvent.keyboard('a');
+    const row = document.querySelector<HTMLElement>('[data-factory-ask="signoff"]')!;
+    expect(row).toHaveFocus();
+    await userEvent.keyboard('e');
+    expect(await screen.findByRole('dialog')).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(row).toHaveFocus());
+    await userEvent.keyboard('{Enter} ');
+    expect(calls.mock.calls.filter(([url]) => String(url).endsWith('/answer'))).toEqual([]);
+    expect(screen.getByRole('button', { name: 'Sign off' })).toBeEnabled();
   });
 
   it('refreshes the open description after an outside edit at the same event cursor', async () => {

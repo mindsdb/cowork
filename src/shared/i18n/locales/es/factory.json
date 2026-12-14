@@ -760,6 +760,7 @@
         "nextResume": "{agent} aplicará esto la próxima vez que se reanude.",
         "picksFailed": "No se pudo guardar la selección de {agent}. Vuelve a intentarlo.",
         "picksLocked": "Cowork no puede cambiar el modelo ni el esfuerzo de {agent}.",
+        "picksHeld": "{agent} mantiene su modelo y su esfuerzo mientras se ejecuta.",
         "picksEffortRequired": "Elige un esfuerzo para usar Ultracode.",
         "picksNotFound": "No se pudo guardar la selección de {agent}: Cowork no encuentra este agente en esta cuenta.",
         "picksRefused": "No se pudo guardar la selección de {agent}: Claude Code no acepta este modelo o esfuerzo.",

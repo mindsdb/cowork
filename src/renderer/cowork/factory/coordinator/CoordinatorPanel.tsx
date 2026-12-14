@@ -34,14 +34,14 @@ import { FactoryAskCards } from '../asks/FactoryAskCards';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { writerSession } from '../library/trayModel';
 import { useFactoryAsks } from '../asks/useFactoryAsks';
-import type { InboxSnapshot } from '../inbox/inboxModel';
+import type { AgentPick, InboxSnapshot } from '../inbox/inboxModel';
 import { draftHolds, FAILURE_LINES, REFUSAL_LINES, sendFootText, type SendFootLine } from '../queue/queueModel';
 import { SendQueueList } from '../queue/SendQueueList';
 import { SendRecordList } from '../queue/SendRecordList';
 import { returnedTo, useSendQueueStore } from '../queue/sendQueueStore';
 import { LaunchRefusalNote } from '../launch/LaunchChecks';
 import { HostedStartNotes, useHostedStart } from '../start/HostedStartComposer';
-import { launchHarness } from '../start/firstStart';
+import { launchHarness, menuPick, validPick } from '../start/firstStart';
 import type { ShownChecks } from '../start/useHostedPreflight';
 import { DEFAULT_START_PICK, StartPicks, supportedStartPick, type StartCatalog } from '../start/StartPicks';
 import { CoordinatorLifecycleCard, restartCoordinator } from './CoordinatorLifecycleCard';
@@ -59,6 +59,17 @@ export interface CoordinatorPanelProps extends StartCatalog {
   serverOnline: boolean;
   /* Opens a findings page at a question's line, for the coordinator's page questions. */
   onOpenPage?: OpenLibraryTab;
+}
+
+/* The pick a running coordinator's Agents row holds, as its locked picks
+   show it; null when the row holds no pick the picks can show. */
+function runningPick(pick: AgentPick | null | undefined): FactoryStartPick | null {
+  if (!pick) return null;
+  const shown = {
+    ...(pick.harness != null && { harness: pick.harness }), launch_mode: pick.launch_mode ?? null,
+    model: pick.model ?? null, effort: pick.effort ?? null, ultracode: pick.ultracode === true,
+  };
+  return validPick(shown) ? menuPick(shown) : null;
 }
 
 /* Whether text that came back to a coordinator's box belongs in this
@@ -138,7 +149,12 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
   const loaded = view.load.status === 'loaded' ? view.load.coordinator : null;
   const session = loaded?.coordinator ?? null;
   const sessionId = session?.session_id ?? null;
-  const harness = writerSession(snapshot, sessionId)?.harness;
+  const sessionRow = writerSession(snapshot, sessionId);
+  const harness = sessionRow?.harness;
+  /* The picks start a coordinator. While one runs they are off and show
+     what it runs, as its row says, or the panel's own pick before the row
+     loads. */
+  const shownPick = (session ? runningPick(sessionRow?.pick) : null) ?? supportedStartPick(pick, modelMeta, flexibleUltracode);
   const lines = loaded ? panelLines(loaded.started, loaded.replies) : [];
   const agent = writer('writers.coordinator');
   const failureMessage = t('coordinator.startFailed');
@@ -366,11 +382,11 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
     </div>
     <footer className="flex flex-col gap-2 px-[22px] pb-4 pt-2">
       <SendRecordList sessionId={sessionId} box="dock" agent={agent} className="max-h-[30vh] shrink-0 overflow-y-auto overscroll-contain" />
-      <SendQueueList sessionId={sessionId} session={writerSession(snapshot, sessionId)} className="factory-send-queue--panel shrink-0" />
+      <SendQueueList sessionId={sessionId} session={sessionRow} className="factory-send-queue--panel shrink-0" />
       <Composer placeholder={t('coordinator.placeholder')} canSend={canSend} onSend={send} prefill={prefill} hideMeta hideUsage
         draftKey={draftKey}
         modelControl={<span className="flex min-w-0 items-center justify-end gap-1">
-          <StartPicks compact agent={agent} pick={supportedStartPick(pick, modelMeta, flexibleUltracode)} onChange={changePick}
+          <StartPicks compact agent={agent} pick={shownPick} onChange={changePick}
             supported={factoryLaunch.supportsHostedClaude()} flexibleUltracode={flexibleUltracode}
             disabled={starting || held !== null || Boolean(session)} models={models} modelMeta={modelMeta} />
         </span>} />
@@ -378,6 +394,9 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
       <p role="status" className={'m-0 text-xs empty:hidden ' + (footLine?.kind === 'typed' ? 'text-ink-3' : 'text-warning-text')}>
         {footLine && sendFootText(t, footLine, agent)}
       </p>
+      {/* The picks start a coordinator. One that runs keeps its own, as the
+          sidecar holds them, so the line says why they are off. */}
+      {session && session.state !== 'stopped' && <p className="m-0 text-xs text-ink-3">{t('agent.chatView.composer.picksHeld', { agent })}</p>}
     </footer>
   </div>;
 }

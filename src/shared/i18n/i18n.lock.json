@@ -114103,6 +114103,40 @@
       "text": "ea0748b6e912"
     }
   },
+  "factory:agent.chatView.composer.picksHeld": {
+    "de": {
+      "from": "15607f9a5a28",
+      "text": "3333b1cb15b2"
+    },
+    "es": {
+      "from": "15607f9a5a28",
+      "text": "f5c20635f24a"
+    },
+    "fr": {
+      "from": "15607f9a5a28",
+      "text": "fda6c3f3a145"
+    },
+    "it": {
+      "from": "15607f9a5a28",
+      "text": "5c2fb9e1ac44"
+    },
+    "ja": {
+      "from": "15607f9a5a28",
+      "text": "c4fa46c81213"
+    },
+    "ko": {
+      "from": "15607f9a5a28",
+      "text": "446f5dc3ba31"
+    },
+    "pt-BR": {
+      "from": "15607f9a5a28",
+      "text": "79a485f4ed4b"
+    },
+    "zh-CN": {
+      "from": "15607f9a5a28",
+      "text": "d1b6b0e6d984"
+    }
+  },
   "factory:agent.chatView.composer.picksLocked": {
     "de": {
       "from": "5cdc09e7938d",

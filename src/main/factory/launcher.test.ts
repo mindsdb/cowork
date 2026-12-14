@@ -2712,6 +2712,33 @@ describe('a relaunch', () => {
       },
     );
 
+    /* The sidecar answers an own-login resume with the profile the go's row
+       recorded. Naming ~/.claude in CLAUDE_CONFIG_DIR would make Claude Code
+       read ~/.claude/.claude.json, with no sign-in, onboarding or trusted
+       folders, in place of ~/.claude.json. */
+    it.each([
+      { name: 'no CLAUDE_CONFIG_DIR resumes with none', go: READY, resume: READY, profile: '/Users/me/.claude', expected: undefined },
+      { name: 'a moved profile resumes in it', go: MOVED_CONFIG, resume: MOVED_CONFIG, profile: TAB_CLAUDE_CONFIG, expected: TAB_CLAUDE_CONFIG },
+      { name: 'a moved profile resumes in it once the shell drops it', go: MOVED_CONFIG, resume: READY, profile: TAB_CLAUDE_CONFIG,
+        expected: TAB_CLAUDE_CONFIG },
+      { name: 'no CLAUDE_CONFIG_DIR resumes with none once the shell names one', go: READY, resume: MOVED_CONFIG, profile: '/Users/me/.claude',
+        expected: undefined },
+    ])('an own-login launch with $name', async ({ go, resume, profile, expected }) => {
+      let preflight = go;
+      const recorded = (): ClaudeRelaunchAnswer => relaunched({
+        launch_mode: 'own_login', claude_config_dir: vi.mocked(h.client.putHostedTab).mock.calls[0][1].claude_config_dir,
+      });
+      const { h, launcher } = await exitedAlone({ overrides: { preflight: async () => preflight }, relaunch: () => ({ ok: true, answer: recorded() }) });
+      preflight = resume;
+      expect(await launcher.relaunch(SESSION, { intent: 'resume', announce: false, seq: 41 })).toEqual({ ok: true });
+      expect(h.hosts[1].started[0].env.CLAUDE_CONFIG_DIR).toBe(expected);
+      expect(vi.mocked(h.deps.readPermissionKeys).mock.calls.at(-1)?.[0].env.CLAUDE_CONFIG_DIR).toBe(expected);
+      expect(vi.mocked(h.deps.transcriptPermissionMode).mock.calls.at(-1)?.[1].CLAUDE_CONFIG_DIR).toBe(expected);
+      expect(vi.mocked(h.deps.sideload.clear).mock.calls.at(-1)?.[0].env.CLAUDE_CONFIG_DIR).toBe(expected);
+      /* The resumed process runs in the go's profile, so its row records it again. */
+      expect(h.client.putHostedTab.mock.calls.map(([, row]) => row.claude_config_dir)).toEqual([profile, profile]);
+    });
+
     it.each((['resume', 'restore'] as const).flatMap((intent) => MEMORY_FOLDER_CASES.map((entry) => ({ ...entry, intent }))))(
       'the $intent $verdict $name', async ({ intent, folder, verdict }) => {
         vi.stubEnv('CLAUDE_CONFIG_DIR', '/Users/me/.claude');
