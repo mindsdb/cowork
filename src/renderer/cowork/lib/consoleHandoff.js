@@ -32,7 +32,7 @@ export const CONSOLE_ENTRY_SOURCE = 'console';
 export const SITE_ENTRY_SOURCE = 'site';
 // Long enough to cover a real login round trip, short enough that a handoff
 // abandoned mid-login does not prefill a composer the user opens much later.
-const MAX_AGE_MS = 10 * 60 * 1000;
+export const HANDOFF_MAX_AGE_MS = 10 * 60 * 1000;
 const HANDOFF_PARAMS = ['from', 'mode', 'sample', 'start', 'placement'];
 const SITE_PARAMS = ['from', 'usecase', 'start', 'landing', 'campaign', 'content'];
 
@@ -172,7 +172,7 @@ function readHandoff(storage, now) {
   if (!raw) return null;
   let handoff;
   try { handoff = JSON.parse(raw); } catch { return null; }
-  if (!handoff || typeof handoff.at !== 'number' || now - handoff.at > MAX_AGE_MS) return null;
+  if (!handoff || typeof handoff.at !== 'number' || now - handoff.at > HANDOFF_MAX_AGE_MS) return null;
   if (handoff.entrySource === SITE_ENTRY_SOURCE) {
     const mode = findUseCase(handoff.modeId);
     if (!mode) return null;

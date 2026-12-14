@@ -5,6 +5,7 @@ import {
   restoreCarriedSignUpHandoff,
   signUpRequested,
 } from './signUpRequest';
+import { peekConsoleHandoff } from '../cowork/lib/consoleHandoff';
 
 function memoryStore() {
   const data = new Map<string, string>();
@@ -92,6 +93,17 @@ describe('restoreCarriedSignUpHandoff', () => {
     restoreCarriedSignUpHandoff(true, store, carry, at);
     expect(store.getItem('anton.consoleHandoff')).toBe(own);
     expect(carry.getItem('anton.signUpHandoff')).toBeNull();
+  });
+
+  it("replaces the tab's own handoff once it has expired", () => {
+    const store = memoryStore();
+    const carry = memoryStore();
+    const now = at + 11 * 60 * 1000;
+    store.setItem('anton.consoleHandoff', JSON.stringify({ entrySource: 'site', modeId: 'slides', campaign: 'own', at }));
+    carry.setItem('anton.signUpHandoff', carried(at));
+    restoreCarriedSignUpHandoff(true, store, carry, now);
+    expect(JSON.parse(store.getItem('anton.consoleHandoff')!)).toMatchObject({ campaign: 'spring', at: now });
+    expect(peekConsoleHandoff(store as unknown as Storage, now)).toMatchObject({ entrySource: 'site', campaign: 'spring' });
   });
 
   it('ignores an expired carry and any load that is not a Keycloak return', () => {

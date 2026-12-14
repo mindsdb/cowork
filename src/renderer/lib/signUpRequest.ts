@@ -10,11 +10,13 @@
 // the sign-up there, so the attribution is also carried in localStorage for
 // that one return.
 
+import { HANDOFF_MAX_AGE_MS } from '../cowork/lib/consoleHandoff';
+
 const REQUEST_KEY = 'anton.signUpRequested';
 const HANDOFF_KEY = 'anton.consoleHandoff';
 const CARRIED_HANDOFF_KEY = 'anton.signUpHandoff';
-// A sign-up round trip.
-const REQUEST_MAX_AGE_MS = 10 * 60 * 1000;
+// A sign-up round trip, the same as the handoff's own limit.
+const REQUEST_MAX_AGE_MS = HANDOFF_MAX_AGE_MS;
 // Long enough to find the verification email.
 const CARRY_MAX_AGE_MS = 60 * 60 * 1000;
 
@@ -100,8 +102,9 @@ export function finishSignUpRequest(
 
 /**
  * Run at page load, before the handoff is read. On a return from Keycloak, a
- * tab without the website's attribution takes the carried copy. Any return
- * ends the carry, so it applies at most once.
+ * tab without a live copy of the website's attribution (none, or one expired
+ * since landing) takes the carried copy. Any return ends the carry, so it
+ * applies at most once.
  */
 export function restoreCarriedSignUpHandoff(
   isCallback: boolean,
@@ -118,7 +121,8 @@ export function restoreCarriedSignUpHandoff(
   const at = readAt(raw);
   if (raw === null || at === null || now - at > CARRY_MAX_AGE_MS) return;
   try {
-    if (storage?.getItem(HANDOFF_KEY)) return;
+    const own = readAt(storage?.getItem(HANDOFF_KEY) ?? null);
+    if (own !== null && now - own <= REQUEST_MAX_AGE_MS) return;
     const handoff = JSON.parse(JSON.parse(raw).handoff);
     // Restamped, so the handoff's own round-trip limit starts now.
     storage?.setItem(HANDOFF_KEY, JSON.stringify({ ...handoff, at: now }));
