@@ -191,7 +191,11 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
     }).catch(() => { if (live) setRegistry('failed'); });
     return () => { live = false; stop(); stopOpened(); };
   }, [sessionId, fromReceipt, attempt, terminalVisible, rereads]);
-  const currentAgent = accepted ?? engine ?? hosted;
+  /* An Anton agent runs in the sidecar, so desktop main's registry never
+     lists it, and its receipt stands for it until its row arrives. A Claude
+     Code or Codex tab receipt stands only while the registry holds the
+     agent (`hosted`): with none, its process is gone, and the tab can't open. */
+  const currentAgent = (accepted?.harness === 'anton' ? accepted : null) ?? engine ?? hosted;
   const workId = row?.work_item_id ?? currentAgent?.workItemId;
   const item = load.snapshot?.work_items.find(candidate => candidate.id === workId && (!row || candidate.project_id === row.project_id));
   const onLaunchOutcome = useLaunchOutcome(next => {
@@ -311,6 +315,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
           offered={(!ends || exitedAlone) && row?.group !== 'ended'} onEnded={readAgain} />
       </div>
     </header>
+    {!terminalAlone && harness === 'anton' && <p className="factory-agent-tab__note">{t('agent.antonNoTerminal')}</p>}
     {accessNotice}
     {agentSteps.length > 0 && <ol className="factory-agent-tab__steps">{agentSteps.map((step, index) =>
       <li key={step} aria-current={step === currentStep ? 'step' : undefined}>

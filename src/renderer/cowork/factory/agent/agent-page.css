@@ -151,6 +151,15 @@
   font-size: 12px;
 }
 
+/* An Anton agent's line under its title row: 10px below the row with the
+   header's own 8px. */
+.factory-agent-tab__note {
+  margin: 0;
+  padding: 2px 20px 10px;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+
 .factory-agent-tab__actions {
   display: flex;
   align-items: center;

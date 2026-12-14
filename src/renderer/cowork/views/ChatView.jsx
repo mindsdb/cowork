@@ -4608,6 +4608,9 @@ export default function ChatView({
                   {justFinished(m) && m._leavingTake && <FirstTake take={null} leavingText={m._leavingTake} />}
                   <TurnSegments
                     steps={m.steps}
+                    // A saved turn's open question is the Factory tab's to
+                    // show too, as the live turn's is.
+                    projectedQuestionIds={projectedQuestionIds}
                     startedAt={m.startedAt}
                     endedAt={m.endedAt}
                     conversationId={task.id}

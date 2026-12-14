@@ -1,5 +1,5 @@
 import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { isHeldRefusal, type LaunchRefusal } from '../../../../shared/factory-launch';
+import { isHeldRefusal, type AntonRefusal, type LaunchRefusal } from '../../../../shared/factory-launch';
 import type { CodexSettingFix, LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { useTranslation } from '../../../lib/i18n';
 import { host } from '../../../platform/host';
@@ -257,6 +257,15 @@ function antonRefusalText(refusal: AntonTooOld, t: Translate): { title: string; 
         body: t('launch.refusals.antonInstallSupported', { required }),
       };
   }
+}
+
+/* The line that names an Anton refusal on a next-agent row, where starting
+   again on Anton can't help: the version's title, or the refusal's own
+   sentence. */
+export function antonRefusalLine(refusal: AntonRefusal, t: Translate): string {
+  if (refusal.code === 'anton_too_old') return antonRefusalText(refusal, t).title;
+  if (refusal.code === 'anton_port_name_not_supported') return t('launch.refusals.antonPortName', { port: refusal.port });
+  return t(`launch.refusals.${refusal.go}`);
 }
 
 function AntonVersionRefusal({ refusal }: { refusal: AntonTooOld }) {

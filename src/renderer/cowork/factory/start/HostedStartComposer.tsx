@@ -3,7 +3,8 @@ import { factoryLaunch } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
 import { isServiceHarness, type FactoryStartPick, type FlowAgent, type HostedHarness, type MemoryLevel } from '../../../../shared/factory-contract';
 import {
-  isCheckoutPath, type CodexCheckout, type HeldSetup, type FactoryAgentInfo, type LaunchResult, type LaunchRefusal, type SetupAction,
+  isAntonRefusal, isCheckoutPath, type AntonRefusal, type CodexCheckout, type HeldSetup, type FactoryAgentInfo, type LaunchResult, type LaunchRefusal,
+  type SetupAction,
 } from '../../../../shared/factory-launch';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { validHandoffStartLine } from '../../../../shared/factory-start-line';
@@ -134,7 +135,7 @@ export function useLaunchOutcome(onStarted: (agent: FactoryAgentInfo) => void) {
 /* What starts an agent from a click: the checks before it, the project's
    repositories, and the click's own run, held off while one runs. A Codex
    engine start runs no checks, and a Codex tab's checks look for `codex`. */
-type RecoveredRefusal = HeldSetup | SpawnChecks | { code: 'go_refused'; go: 'mindshub_cost_records_pending' };
+type RecoveredRefusal = HeldSetup | SpawnChecks | AntonRefusal | { code: 'go_refused'; go: 'mindshub_cost_records_pending' };
 
 interface HostedStartOptions extends Pick<StartCatalog, 'modelMeta'> {
   projectId: string | null;
@@ -169,8 +170,9 @@ interface HostedStartOptions extends Pick<StartCatalog, 'modelMeta'> {
   agentFolder?: AskAgentFolder | null;
   failureMessage: string;
   /* A refusal of a launch this surface didn't run, shown until a click
-     replaces it: a setup refusal the caller recovered, or the checks a Codex
-     tab's spawn refused after an earlier go of the ask, or a hosted cost hold. */
+     replaces it: a setup refusal the caller recovered, the checks a Codex
+     tab's spawn refused after an earlier go of the ask, Anton's refusal of
+     that go, or a hosted cost hold. */
   heldRefusal?: RecoveredRefusal | null;
   /* Called when Retry reads the checks again, so the caller drops the spawn
      checks it passes as `heldRefusal`. */
@@ -257,7 +259,11 @@ export function useHostedStart({ projectId, flowAgent, repositories, includeCopy
   const [busy, setBusy] = useState(false);
   const hostedFailure = launchRefusal?.code === 'mindshub_unavailable'
     || (launchRefusal?.code === 'go_refused' && launchRefusal.go === 'mindshub_cost_records_pending');
-  const lastRefusal = (hostedFailure && shownPick.launch_mode !== 'mindshub' ? null : launchRefusal) ?? (busy ? null : heldRefusal ?? null);
+  /* Anton's refusal of a go is no refusal of another harness: a pick off
+     Anton hides it, and Start sends that pick. */
+  const offAnton = (shown: LaunchRefusal | null | undefined) => Boolean(shown && isAntonRefusal(shown)) && shownPick.harness !== 'anton';
+  const lastRefusal = ((hostedFailure && shownPick.launch_mode !== 'mindshub') || offAnton(launchRefusal) ? null : launchRefusal)
+    ?? (busy || offAnton(heldRefusal) ? null : heldRefusal ?? null);
   const refusal = settingsFixed && lastRefusal?.code === 'launch_failed' && lastRefusal.reason === 'config_unreadable' ? null : lastRefusal;
   /* The checks a Codex tab's spawn refused after the go, this surface's own
      launch's or an earlier go's of the ask. The read before the go never
@@ -434,12 +440,14 @@ interface HostedStartProps extends StartCatalog {
    popup: off while a refusal holds it, and how many refusals show. `failed`:
    a Start that ran failed, as when setup failed or the launch was refused
    for good (refusalFailsStart); its row shows an error, and Details shows
-   the failure and its Retry. */
+   the failure and its Retry. `antonRefusal`: the Anton refusal the surface
+   shows, which the row names in place of the failure. */
 export interface StartState {
   canStart: boolean;
   busy: boolean;
   refused: number;
   failed: boolean;
+  antonRefusal: AntonRefusal | null;
 }
 
 export interface StartDetails {
@@ -485,7 +493,8 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
   const reportState = useEffectEvent((state: StartState) => details?.onState(state));
   const refused = refusals.size;
   const failed = Boolean(error) || (refusal !== null && refusalFailsStart(refusal));
-  useEffect(() => { reportState({ canStart: startNow, busy, refused, failed }); }, [startNow, busy, refused, failed]);
+  const antonRefusal = refusal !== null && isAntonRefusal(refusal) ? refusal : null;
+  useEffect(() => { reportState({ canStart: startNow, busy, refused, failed, antonRefusal }); }, [startNow, busy, refused, failed, antonRefusal]);
   // ⌘↵ from any control in the box starts the work; the box only catches the key as it bubbles.
   const startKey = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Enter' && event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey

@@ -18,7 +18,7 @@ import { launchHarness, readFirstStart, samePick, startBoxPick, validStartPrefil
 import { useFirstStart } from './useFirstStart';
 import { useStartPrefill } from './useStartPrefill';
 import { createStartWorkItem, StartCreateRefused, StartRequestError } from './startRequest';
-import { dropSpawnChecks, keepSpawnChecks, useSpawnChecks } from './spawnChecks';
+import { dropSpawnChecks, keepSpawnChecks, useAntonRefusal, useSpawnChecks } from './spawnChecks';
 import { DEFAULT_START_PICK, type StartCatalog } from './StartPicks';
 import { TrySample } from './TrySample';
 
@@ -401,7 +401,7 @@ function StartDraftForm({
         ...launchHarness(pick, codexCheckouts, receipt.id),
       });
       /* The reopened ask's cards in the Inbox and on the work item show the
-         checks its spawn refused. */
+         checks its spawn refused, or Anton's refusal. */
       keepSpawnChecks(actual.ask_id, result);
       if (!signal.aborted) {
         if (result.ok) started(result.agent);
@@ -417,6 +417,7 @@ function StartDraftForm({
   /* Desktop keeps detailed spawn checks for the open ask. Its first-start
      record also carries the metering refusal across window restarts. */
   const spawnChecks = useSpawnChecks(opening?.state === 'open' ? opening.ask_id : null);
+  const antonRefusal = useAntonRefusal(opening?.state === 'open' ? opening.ask_id : null, opening?.launch_failure_reason);
   const canStartAnother = !draft.receipt ? draft.request?.request_id === ambiguousRequest
     : recovery && !recovery.failed && !recovery.refreshing && !recovery.held
       && (!recovery.record || opening?.state === 'open' || finishedReceipt === draft.receipt.proposal_ask_id);
@@ -442,7 +443,7 @@ function StartDraftForm({
       freezePick={Boolean(draft.request) && opening?.state !== 'open'}
       waitingForPrefill={!draft.request && !draftOpening}
       savedPick={draft.request && !draft.receipt ? 'request' : opening && opening.state !== 'open' ? 'approval' : undefined}
-      heldRefusal={recovery?.held ?? spawnChecks
+      heldRefusal={recovery?.held ?? spawnChecks ?? antonRefusal
         ?? (shownPick.launch_mode === 'mindshub' && opening?.state === 'open' && opening.launch_failure_reason === 'mindshub_cost_records_pending'
           ? { code: 'go_refused', go: 'mindshub_cost_records_pending' } : null)}
       onReread={proposalAskId ? () => dropSpawnChecks(proposalAskId) : undefined} onPendingConfirmed={started}

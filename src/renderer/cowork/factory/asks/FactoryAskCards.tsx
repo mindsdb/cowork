@@ -1,5 +1,5 @@
 import { useCallback, useState, type ReactElement } from 'react';
-import { isHeldRefusal, type LaunchRefusal, type LaunchResult } from '../../../../shared/factory-launch';
+import { isAntonRefusal, isHeldRefusal, type LaunchRefusal, type LaunchResult } from '../../../../shared/factory-launch';
 import { LaunchRefusalNote, refusalFailsStart } from '../launch/LaunchChecks';
 import { useTranslation } from '../../../lib/i18n';
 import { SessionCloseCard } from '../agents/SessionCloseCard';
@@ -172,7 +172,7 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
           route={coordinatorRoute(ask, asks)}
           onOutcome={retainStarts ? outcome : onOutcome}
           recovery={recoveries?.find(({ record }) => record.ask_id === ask.ask_id && record.opened_seq === ask.opened_seq)}
-          layout={asRow ? 'row' : 'card'} keptError={asRow && keptError ? t('startBox.answerFailed') : null}
+          layout={asRow ? 'row' : 'card'} keptError={asRow && keptError ? { antonRefusal: refusal && isAntonRefusal(refusal) ? refusal : null } : null}
           keptNote={asRow && keptFailure ? keptNote : undefined} onErrorChange={asRow ? error => errorChange(key, error) : undefined} />}
       {!asRow && keptFailure && keptNote}
     </div>;

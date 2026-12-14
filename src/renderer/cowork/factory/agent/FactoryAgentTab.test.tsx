@@ -449,6 +449,29 @@ describe('an agent in the workspace', () => {
     await waitFor(() => expect(report).toHaveBeenCalledWith('missing', undefined));
   });
 
+  /* Desktop main's registry lists every Claude Code and Codex tab agent
+     whose process runs, and never an Anton agent, which runs in the sidecar. */
+  it.each([['claude_code', true], ['codex_tab', true], ['anton', false]] as const)(
+    'with a %s receipt the registry doesn’t list and no row yet, says it can’t open the agent: %s',
+    async (harness, missing) => {
+      launch.agents.mockResolvedValue([]);
+      const report = vi.fn();
+      const receipt = harness === 'anton'
+        ? { harness, sessionId: AGENT.sessionId, workItemId: item.id, flowAgent: 'build', name: AGENT.name }
+        : { ...AGENT, harness };
+      render(<FactoryAgentTab {...props} inbox={inboxWith(snapshot({ work_items: [item] }))} onOutcome={report} receipt={receipt} />);
+      if (missing) {
+        expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t open this agent.');
+        expect(report).toHaveBeenCalledWith('missing', undefined);
+        expect(screen.queryByRole('tab')).toBeNull();
+      } else {
+        expect(await screen.findByTestId('anton-chat')).toBeVisible();
+        expect(report).toHaveBeenCalledWith('ready', 'Build');
+        expect(report).not.toHaveBeenCalledWith('missing', undefined);
+      }
+    },
+  );
+
   it("shows an engine agent's deleted records in its Chat while the window's snapshot says so", async () => {
     launch.agents.mockResolvedValue([]);
     const deleted = (records_deleted: boolean) => inboxWith(snapshot({ work_items: [item],
@@ -538,6 +561,15 @@ describe('an agent in the workspace', () => {
     if (harness === 'anton') expect(chat).toHaveAttribute('data-conversation', row.session_id);
     /* The harness label has its own class, not the position's. */
     expect(document.querySelector('.factory-agent-tab__harness')?.textContent ?? null).toBe(harness === 'anton' ? 'Anton' : null);
+    /* An Anton tab says why it has no Terminal, under its title row and above its tabs. */
+    const note = screen.queryByText('Anton runs inside Cowork’s service, so this tab has Chat and Messages, and no Terminal.');
+    if (harness === 'anton') {
+      expect(note).toHaveClass('factory-agent-tab__note');
+      expect(document.querySelector('.factory-agent-tab__header')!.nextElementSibling).toBe(note);
+      expect(note!.compareDocumentPosition(screen.getByRole('tablist')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    } else {
+      expect(note).toBeNull();
+    }
   });
 });
 

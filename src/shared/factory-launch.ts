@@ -11,7 +11,7 @@ import {
 } from './factory-worktree';
 import type { BranchCheckAnswer, BranchRefusal, BranchTarget } from './factory-branch';
 import {
-  LAUNCH_FAILED_REASONS, RELAUNCH_REFUSALS, type AntonTooOld, type CoordinatorProposalLink, type FactoryProposalStart, type FlowAgent, type GoRefusal,
+  LAUNCH_FAILED_REASONS, RELAUNCH_REFUSALS, isAntonReopenReason, type AntonReopenReason, type AntonTooOld, type CoordinatorProposalLink, type FactoryProposalStart, type FlowAgent, type GoRefusal,
   type HostedHarness, type ServiceHarness, type LaunchFailedReason, type MemoryLevel, type RelaunchIntent, type RelaunchRefusal,
 } from './factory-contract';
 import type { LaunchCheck, LaunchCheckContext } from './factory-launch-checks';
@@ -111,8 +111,10 @@ export type LaunchRefusal =
   /* A check refused, or the sidecar isn't ready: the Start box or the ask
      shows these checks, and Start stays off. */
   | { readonly code: 'checks'; readonly checks: readonly LaunchCheck[] }
-  /* The sidecar answered no for this go. */
-  | { readonly code: 'go_refused'; readonly go: Exclude<GoRefusal, 'anton_too_old'> }
+  /* The sidecar answered no for this go. Desktop main reads anton_too_old
+     with its versions as AntonTooOld; a window names it by this code only for
+     a reopened ask after a reload (useAntonRefusal). */
+  | { readonly code: 'go_refused'; readonly go: GoRefusal }
   /* The go check got no yes from the sidecar this app started: no answer, a
      refusal of the call itself, or a sidecar that isn't proven. */
   | { readonly code: 'go_unanswered' }
@@ -140,6 +142,22 @@ export type LaunchRefusal =
   /* The agent Start would take the branch's folder from is working, or its
      user just pressed Enter: nothing started, and Start tries again later. */
   | { readonly code: 'worktree_busy' };
+
+/* A refusal of an Anton go for the sidecar's Anton or the Project, which the
+   same go meets again (ANTON_REOPEN_REASONS): the sidecar reopens the go's
+   ask, and the user can start the agent on another harness. A refusal named
+   by its code alone is one desktop main heard without more detail, or a
+   reopened ask's launch_failure_reason after a reload emptied the refusal
+   the window kept (useAntonRefusal). */
+export type AntonRefusal =
+  | AntonTooOld
+  | { readonly code: 'anton_port_name_not_supported'; readonly port: string }
+  | { readonly code: 'go_refused'; readonly go: AntonReopenReason };
+
+export function isAntonRefusal(refusal: LaunchRefusal): refusal is AntonRefusal {
+  return refusal.code === 'anton_too_old' || refusal.code === 'anton_port_name_not_supported'
+    || (refusal.code === 'go_refused' && isAntonReopenReason(refusal.go));
+}
 
 export type LaunchResult =
   | { readonly ok: true; readonly agent: FactoryAgentInfo }

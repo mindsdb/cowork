@@ -34,7 +34,7 @@ vi.mock('../../code/api', () => ({
 vi.mock('./startRequest', async actual => ({ ...await actual<typeof import('./startRequest')>(), createStartWorkItem: vi.fn(), readStartPrefill: vi.fn() }));
 vi.mock('./firstStart', async actual => ({ ...await actual<typeof import('./firstStart')>(), readFirstStart: vi.fn() }));
 vi.mock('../asks/useFactoryAsks', () => ({ postFirstStartAnswer: vi.fn() }));
-vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProjectSettings: () => vi.fn() }));
+vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProjectSettings: () => vi.fn(), useOpenBackendSettings: () => vi.fn() }));
 vi.mock('../../components/ProjectPicker', () => ({ default: ({ project, projects, onChange }: {
   project: { id: string }; projects: typeof alpha[]; onChange: (project: typeof alpha) => void;
 }) => <select aria-label="Project" value={project.id} onChange={event => onChange(projects.find(row => row.id === event.target.value)!)}>
@@ -1138,6 +1138,65 @@ it("holds Start on the Start box and on the reopened ask's card while the checks
   await waitFor(() => expect(starts().every(button => !(button as HTMLButtonElement).disabled)).toBe(true));
   expect(screen.queryByText(reserved)).toBeNull();
   expect(host.launch).toHaveBeenCalledOnce();
+});
+
+/* The sidecar reopens the ask of an unused Anton go it refused for its Anton
+   or the Project, since that go would meet the same refusal again. */
+it("starts on another harness after Anton's refusal reopens the ask, and names the refusal on the reopened ask's row with no Retry", async () => {
+  const antonRow: ResolvedStartPrefill = { ...testsRow, prefill: { ...testsRow.prefill, harness: 'anton', model: 'claude-sonnet-5-5' } };
+  vi.mocked(readStartPrefill).mockResolvedValue(antonRow);
+  const antonPick = { harness: 'anton', model: 'claude-sonnet-5-5', effort: 'medium', ultracode: false } as const;
+  host.launch.mockImplementationOnce(async () => {
+    status = { ...status, state: 'open', opened_seq: 4, original_opening: false, pick: antonPick, launch_failure_reason: 'anton_too_old' };
+    return { ok: false, refusal: { code: 'anton_too_old', problem: 'too_old', installed: '2.26.12.10.1rc4', required: '2.26.12.10.1rc5.dev0' } };
+  });
+  vi.mocked(postFirstStartAnswer).mockResolvedValue({ ask_id: 'ask12', state: 'answered' });
+  const refused = 'Anton 2.26.12.10.1rc4 is too old for Factory';
+  const user = userEvent.setup();
+  const view = render(<FactoryStartBox {...props} />);
+  await fill('Check the General work item', 'General');
+  await user.click(start());
+  expect(await screen.findByText(refused)).toBeVisible();
+  const agents = () => screen.getByRole('button', { name: /^Agents / });
+  await waitFor(() => expect(agents()).toBeEnabled());
+  /* A Start box that mounts again, and the reopened ask's row, read the refusal the window kept. */
+  const reopened: FactoryAsk = {
+    ask_id: 'ask12', kind: 'next_agent', project_id: alpha.id, session_id: null, agent_name: null, work_item_id: WORK_ITEM_ID,
+    summary: 'Start the first agent', opened_at: '2026-12-01T09:31:00Z', opened_seq: 4, state: 'open', grant: null,
+    questions: [], secret: false, answerable_in: ['inbox'], expires_at: null, decision: null, sent_at: null,
+    refused_at: null, repeatedly_asking: false, repeatedly_asking_until: null, queue_blocked: false, launch_failure_reason: 'anton_too_old',
+    proposal: { flow_agent: 'start_work', ...antonPick, launch_mode: null, start_line: '', proposed_by_session_id: null, proposed_by_name: null },
+  };
+  view.rerender(<>
+    <section aria-label="Start box"><FactoryStartBox key="again" {...props} /></section>
+    <FactoryAskCards layout="rows" asks={[reopened]} onAnswer={vi.fn()} onOpenTerminal={vi.fn()} />
+  </>);
+  const box = within(screen.getByRole('region', { name: 'Start box' }));
+  expect(await box.findByText(refused)).toBeVisible();
+  const row = within(document.querySelector<HTMLElement>('.factory-ask-row[data-factory-ask="ask12"]')!);
+  expect(await row.findByText(refused)).toBeVisible();
+  expect(row.queryByText('Couldn’t start this agent. Try again.')).toBeNull();
+  expect(row.queryByRole('button', { name: 'Retry' })).toBeNull();
+  expect(row.getByRole('button', { name: 'Details' })).toBeVisible();
+  /* A reload empties the refusals the window kept, so the Start box names
+     the refusal from the reopened ask's reason alone. A pick off Anton
+     drops it, and Start answers the reopened ask with that pick. */
+  forgetSpawnChecks();
+  view.rerender(<FactoryStartBox key="reloaded" {...props} />);
+  const named = 'The Anton in Cowork’s service can’t run Factory agents. Update it in Settings › Backend, then start again.';
+  expect(await screen.findByText(named)).toBeVisible();
+  expect(screen.queryByText(refused)).toBeNull();
+  await user.click(agents());
+  await user.click(await screen.findByRole('menuitemradio', { name: 'Claude · your sign-in' }));
+  await waitFor(() => expect(start()).toBeEnabled());
+  expect(screen.queryByText(named)).toBeNull();
+  await user.click(start());
+  await waitFor(() => expect(host.launch).toHaveBeenCalledTimes(2));
+  const answer = vi.mocked(postFirstStartAnswer).mock.calls[0][2];
+  expect(answer).toMatchObject({ decision: 'start', opened_seq: 4 });
+  expect(answer.pick.harness ?? 'claude_code').toBe('claude_code');
+  expect(host.launch.mock.calls[1][2]).toMatchObject({ expectedOpenedSeq: 4 });
+  expect(host.launch.mock.calls[1][2]).not.toHaveProperty('antonWorkItemId');
 });
 
 /* Every Claude Code agent the Start box starts asks first, in Claude Code's

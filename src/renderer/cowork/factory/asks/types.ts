@@ -1,7 +1,7 @@
 import type { LaunchAnswer } from '../../../../shared/factory-launch';
 import {
   ENGINE_PERMISSION_MODES, EVENT_SOURCES, FIRST_AGENTS, FLOW_AGENTS, LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, START_HARNESSES, harnessOffers, isServiceHarness,
-  type EnginePermissionMode, type HarnessEffort,
+  type AntonReopenReason, type EnginePermissionMode, type HarnessEffort,
   type FactoryEventSource, type FlowAgent, type ProposalLaunchMode, type StandardKind, type StartHarness,
 } from '../../../../shared/factory-contract';
 import type { StartLineHeads } from '../../../../shared/factory-start-line';
@@ -23,7 +23,9 @@ export type AskTerminalReason = typeof ASK_TERMINAL_REASONS[number];
  * stays paired with the launch failures desktop main posts), or an unused
  * "Codex · MindsHub" go whose Code Project's permission mode changed after
  * the ask showed it. The sidecar sends the reason as free text and reopens
- * an ask for other reasons too, which the card doesn't name. */
+ * an ask for other reasons too, which the card doesn't name, Anton's
+ * refusals of an unused go among them (ANTON_REOPEN_REASONS): the card shows
+ * the launch's own refusal for those. */
 export const ASK_REOPEN_REASONS = [...LAUNCH_FAILED_REASONS, 'permission_changed', 'mindshub_cost_records_pending'] as const;
 export type AskReopenReason = typeof ASK_REOPEN_REASONS[number];
 
@@ -128,7 +130,7 @@ export interface FactoryAsk {
    * folder. */
   agent_folder?: AskAgentFolder | null;
   handoff?: { kind: 'next' | 'sign_off' | 'ended' | 'final' | 'plan'; flow_agent: FlowAgent; report_written: boolean; redo_of?: string | null } | null;
-  launch_failure_reason?: AskReopenReason | null;
+  launch_failure_reason?: AskReopenReason | AntonReopenReason | null;
   plan?: string | null;
   parts?: { label: string; behavior: string; repository_ids: string[]; low_hours: number; high_hours: number; effort?: string | null }[];
   questions: AskQuestion[];

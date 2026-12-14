@@ -807,10 +807,12 @@ export const SESSION_CLOSE_KEEP_PATH = '/api/v1/factory/sessions/{session_id}/cl
    GET a file in one of an agent's working folders, named by its absolute
    path in the `path` query: its bytes, typed and pinned as files-raw serves
    a Project file. It takes the window proof, and answers when the path,
-   with its links resolved and no `..` part, lies in a folder the signed-in
-   account's session was given that Cowork hasn't removed: the session's own
-   folders and each branch folder it leased, after the agent ends or another
-   agent takes the branch folder too. Any other path gets 404 with
+   with no `..` part, lies below a folder the signed-in account's session
+   was given that Cowork hasn't removed, both as spelled (against the folder
+   as recorded or with its links resolved, checked before anything on disk
+   is asked about the path) and with its own links resolved: the session's
+   own folders and each branch folder it leased, after the agent ends or
+   another agent takes the branch folder too. Any other path gets 404 with
    WORKTREE_FILE_NOT_FOUND. The Anton agent tab reads an image the agent
    saved in its checkout through it. */
 export const SESSION_WORKTREE_FILE_PATH = '/api/v1/factory/sessions/{session_id}/worktree-file';
@@ -2164,6 +2166,19 @@ export type AntonProblem = (typeof ANTON_PROBLEMS)[number];
 export type AntonTooOld =
   | { readonly code: 'anton_too_old'; readonly problem: 'not_installed'; readonly required: string }
   | { readonly code: 'anton_too_old'; readonly problem: Exclude<AntonProblem, 'not_installed'>; readonly installed: string; readonly required: string };
+
+/* Mirrored in cowork-server's cowork/factory/anton_launch.py
+   (AntonReopenReason): the refusals of an Anton go that the same go meets
+   again until the user updates Anton or changes the Project. The worktree
+   prepare and the go check that refuse an unused go for one reopen its ask
+   with the refusal as the ask's launch_failure_reason, so the user can start
+   the agent on another harness. */
+export const ANTON_REOPEN_REASONS = ['anton_too_old', 'anton_git_source_unwritable', 'anton_port_name_not_supported'] as const;
+export type AntonReopenReason = (typeof ANTON_REOPEN_REASONS)[number];
+
+export function isAntonReopenReason(value: string | null | undefined): value is AntonReopenReason {
+  return isOneOf(ANTON_REOPEN_REASONS, value);
+}
 
 /* Mirrored in cowork-server's cowork/factory/anton_launch.py: the `detail`
    of the go check's 503 after an Anton go was written and a later step failed

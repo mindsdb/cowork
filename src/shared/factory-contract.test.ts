@@ -104,6 +104,7 @@ import {
   ANTON_INSTALLED_HEADER,
   ANTON_PROBLEM_HEADER,
   ANTON_PROBLEMS,
+  ANTON_REOPEN_REASONS,
   ANTON_REQUIRED_HEADER,
   ANTON_START_UNCONFIRMED,
   ASK_MORE_TIME_PATH,
@@ -1577,22 +1578,26 @@ describe('the factory launch contract with the sidecar', () => {
   /* A renamed header or problem reads every anton_too_old refusal as a
      service that didn't answer, so the window never says what to install. A
      renamed 503 detail reads an unconfirmed Anton start as a lost answer,
-     which desktop main polls for a minute. */
-  it.skipIf(!sidecar)('matches the paired sidecar’s Anton refusal headers, problems and unconfirmed start', () => {
+     which desktop main polls for a minute. A renamed reopen reason leaves the
+     reopened ask's card without the refusal it reopened for. */
+  it.skipIf(!sidecar)('matches the paired sidecar’s Anton refusal headers, problems, reopen reasons and unconfirmed start', () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, typing',
       'from cowork.factory.anton_launch import (',
       '    ANTON_INSTALLED_HEADER, ANTON_PROBLEM_HEADER, ANTON_REQUIRED_HEADER, ANTON_START_UNCONFIRMED, AntonProblem,',
+      '    AntonReopenReason,',
       ')',
       'print(json.dumps({',
       '    "headers": [ANTON_INSTALLED_HEADER, ANTON_REQUIRED_HEADER, ANTON_PROBLEM_HEADER],',
       '    "problems": list(typing.get_args(AntonProblem)),',
+      '    "reopen": list(typing.get_args(AntonReopenReason)),',
       '    "unconfirmed": ANTON_START_UNCONFIRMED,',
       '}))',
     ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toEqual({
       headers: [ANTON_INSTALLED_HEADER, ANTON_REQUIRED_HEADER, ANTON_PROBLEM_HEADER],
       problems: [...ANTON_PROBLEMS],
+      reopen: [...ANTON_REOPEN_REASONS],
       unconfirmed: ANTON_START_UNCONFIRMED,
     });
   }, 30_000);
