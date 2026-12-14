@@ -25431,40 +25431,6 @@
       "text": "edecf0ae6e51"
     }
   },
-  "artifacts:quickEdit.sentToChat": {
-    "de": {
-      "from": "e1b90124c1ec",
-      "text": "4c6f6018e626"
-    },
-    "es": {
-      "from": "e1b90124c1ec",
-      "text": "180300790a08"
-    },
-    "fr": {
-      "from": "e1b90124c1ec",
-      "text": "bcba19a44f96"
-    },
-    "it": {
-      "from": "e1b90124c1ec",
-      "text": "9bc09c0dff53"
-    },
-    "ja": {
-      "from": "e1b90124c1ec",
-      "text": "beaf9541f3e0"
-    },
-    "ko": {
-      "from": "e1b90124c1ec",
-      "text": "f40bafb1e720"
-    },
-    "pt-BR": {
-      "from": "e1b90124c1ec",
-      "text": "7e7443290485"
-    },
-    "zh-CN": {
-      "from": "e1b90124c1ec",
-      "text": "9eda3b1fbd00"
-    }
-  },
   "artifacts:quickEdit.stage.checking": {
     "de": {
       "from": "fb8210228abc",
@@ -25941,38 +25907,38 @@
       "text": "9a3e48fc2f90"
     }
   },
-  "artifacts:quickEdit.workingInChat": {
+  "artifacts:quickEdit.workingOnIt": {
     "de": {
-      "from": "42a9235a6514",
-      "text": "bb07b2f2b687"
+      "from": "6a7c277bdc6e",
+      "text": "27b6d7a6da24"
     },
     "es": {
-      "from": "42a9235a6514",
-      "text": "a3a241a9495e"
+      "from": "6a7c277bdc6e",
+      "text": "622ad50aff19"
     },
     "fr": {
-      "from": "42a9235a6514",
-      "text": "387e2d5f44c2"
+      "from": "6a7c277bdc6e",
+      "text": "cff765a25454"
     },
     "it": {
-      "from": "42a9235a6514",
-      "text": "e3c6618b0479"
+      "from": "6a7c277bdc6e",
+      "text": "d41da11ed714"
     },
     "ja": {
-      "from": "42a9235a6514",
-      "text": "31b08d59614e"
+      "from": "6a7c277bdc6e",
+      "text": "bcb567cd6fe1"
     },
     "ko": {
-      "from": "42a9235a6514",
-      "text": "8b3e591b42bf"
+      "from": "6a7c277bdc6e",
+      "text": "0533983b4be3"
     },
     "pt-BR": {
-      "from": "42a9235a6514",
-      "text": "8996f81c95e6"
+      "from": "6a7c277bdc6e",
+      "text": "77cd90d2c616"
     },
     "zh-CN": {
-      "from": "42a9235a6514",
-      "text": "6a808b437253"
+      "from": "6a7c277bdc6e",
+      "text": "574ec7517de1"
     }
   },
   "artifacts:quickEditCard.count": {
