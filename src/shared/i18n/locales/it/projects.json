@@ -587,6 +587,7 @@
     },
     "time": {
       "justNow": "proprio ora",
+      "todayAt": "oggi, {time}",
       "ago": {
         "s": "{value} s fa",
         "m": "{value} min fa",

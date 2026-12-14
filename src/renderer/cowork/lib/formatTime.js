@@ -25,6 +25,20 @@ export function relativeAge(input) {
   return new Date(ts).toLocaleDateString(dateLocale(), { month: 'short', day: 'numeric' });
 }
 
+/* The time a thing was saved, as the R12 boards write it: "today, 10:48 PM"
+   today, "Dec 8, 11:02 AM" on another day this year, and "Dec 8, 2025,
+   11:02 AM" in another year, since a saved fact can outlive its year. */
+export function dayAndTime(input, now = Date.now()) {
+  if (!input) return null;
+  const ts = typeof input === 'number' ? input : Date.parse(input);
+  if (!Number.isFinite(ts)) return null;
+  const when = new Date(ts);
+  const time = when.toLocaleTimeString(dateLocale(), { hour: 'numeric', minute: '2-digit' });
+  if (when.toDateString() === new Date(now).toDateString()) return tr('todayAt', { time });
+  const year = when.getFullYear() === new Date(now).getFullYear() ? undefined : 'numeric';
+  return when.toLocaleString(dateLocale(), { year, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
 export function relativeTime(input) {
   if (!input) return null;
   const t = typeof input === 'number' ? input : Date.parse(input);
