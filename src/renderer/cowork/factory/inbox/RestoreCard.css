@@ -93,6 +93,28 @@
   font-size: 12.5px;
 }
 
+.factory-restore__continue {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 10px;
+  margin-inline-start: auto;
+}
+
+.factory-restore__continue > button {
+  flex-shrink: 0;
+}
+
+.factory-restore__question {
+  min-width: 0;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
+.factory-restore__row:has(.factory-restore__continue) {
+  flex-wrap: wrap;
+}
+
 .factory-restore__check {
   color: var(--ok);
 }

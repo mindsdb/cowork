@@ -561,6 +561,19 @@ describe('Claude Code on MindsHub', () => {
       expect(h.client.putHostedTab.mock.calls[0][1].claude_config_dir).toBe(configDir);
     });
 
+  it('restores a personal conversation under the profile recorded at its original spawn', async () => {
+    const profile = process.cwd();
+    const answer = relaunched({ launch_mode: 'own_login', claude_config_dir: profile });
+    const h = harness({ preflight: MOVED_CONFIG, relaunch: () => ({ ok: true, answer }) });
+    expect(await createFactoryLauncher(h.deps).relaunch(SESSION, { intent: 'restore', seq: 41, announce: false }))
+      .toEqual({ ok: true });
+    expect(h.hosts[0].started[0].env.CLAUDE_CONFIG_DIR).toBe(profile);
+    expect(h.deps.readPermissionKeys).toHaveBeenCalledWith(expect.objectContaining({
+      env: expect.objectContaining({ CLAUDE_CONFIG_DIR: profile }),
+    }));
+    expect(h.client.putHostedTab.mock.calls[0][1].claude_config_dir).toBe(profile);
+  });
+
   it('settles the previous process before retrying on personal sign-in and sends the explicit one-way choice', async () => {
     const { prepare, lease } = hosted();
     const importHostedTranscript = vi.fn(async () => {});
@@ -2533,6 +2546,16 @@ describe("a running agent's typing terminal", () => {
     expect(host.restoreUpdates).toHaveLength(2);
   });
 
+  it('drops an already queued resume Enter if the confirming document changed before the host write', async () => {
+    let current = true;
+    const { launcher, host } = await running();
+    const terminal = launcher.typingTerminal(SESSION, () => current)!;
+    const queued = terminal.write('\r');
+    current = false;
+    await expect(queued).resolves.toBe(false);
+    expect(host.receipted).toEqual([]);
+  });
+
   it('writes nothing to a launch the session no longer runs', async () => {
     let seq = 40;
     const { h, launcher } = await running({ overrides: { newUuid: () => SESSION },
@@ -3137,6 +3160,15 @@ describe('a relaunch', () => {
     expect(await launcher.relaunch(SESSION, { intent: 'resume', announce: true, seq: 41 })).toEqual({ ok: true });
     expect(h.client.relaunch.mock.calls.map(([, body, seq]) => [(body as { intent: string }).intent, seq])).toEqual([['resume', 41], ['resume', 42]]);
     expect(launcher.agents()).toMatchObject([{ launchSeq: 43, running: true }]);
+  });
+
+  it('an explicit note confirmation cannot relaunch a newer generation', async () => {
+    const { h, launcher } = await exitedAlone();
+    h.client.relaunch.mockResolvedValueOnce({ ok: false, no: { kind: 'stale_launch', status: 412, newestSeq: 42 } });
+    expect(await launcher.relaunch(SESSION, { intent: 'resume', announce: false, seq: 41, confirmationCurrent: () => true }))
+      .toEqual({ ok: false, reason: 'stale_launch' });
+    expect(h.client.relaunch).toHaveBeenCalledOnce();
+    expect(h.hosts).toHaveLength(1);
   });
 
   it('asks only once more when the second answer names a newer launch again', async () => {
@@ -4005,6 +4037,21 @@ describe('hosted launch reconciliation', () => {
       OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: expect.stringContaining('127.0.0.1:47312/'),
     } });
     expect(h.client.registerTokens).toHaveBeenCalledTimes(2);
+  });
+
+  it('rolls a confirmed continuation back if its approving document changes before spawn', async () => {
+    let current = true;
+    const h = harness();
+    vi.mocked(h.deps.writeFolder).mockImplementationOnce(async () => {
+      current = false;
+      return { ok: true };
+    });
+    const result = await createFactoryLauncher(h.deps).launch('ask_1', undefined, {}, () => current);
+    expect(result).toMatchObject({ ok: false, refusal: { reason: 'spawn_failed' } });
+    expect(h.hosts).toEqual([]);
+    expect(h.client.revokeTokens).toHaveBeenCalledWith(SESSION, 41);
+    expect(h.deps.removeFolder).toHaveBeenCalledOnce();
+    expect(h.deps.releaseWorktrees).toHaveBeenCalledWith(SESSION, 41);
   });
 
   it('rolls back before forking if the telemetry port changes while writing the session files', async () => {

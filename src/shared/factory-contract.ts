@@ -686,6 +686,31 @@ export const ASK_USER_EXTENDED_EVENT = 'response.ask_user_extended';
    state as "More time adds 5 minutes" (factory.json's asks.anton). */
 export const MORE_TIME_SECONDS = 300;
 
+/* Mirrored in cowork-server's cowork/factory/contract.py. A work item's or
+   an agent's closed asks, newest close first, read with `work_item_id` or
+   `session_id`, and paged with `before`, the last page's `next_before`. */
+export const FACTORY_ANSWERS_PATH = '/api/v1/factory/answers';
+
+/* The query of FACTORY_ANSWERS_PATH, as cowork-server's AnswerHistoryQuery
+   (cowork/factory/schemas.py) reads it: exactly one of `work_item_id` and
+   `session_id`, and `before`, a page's opaque `next_before` sent back
+   unchanged. History sends no `limit`, so the sidecar's page size applies. */
+export interface AnswerHistoryQuery {
+  readonly work_item_id?: string;
+  readonly session_id?: string;
+  readonly before?: string;
+  readonly limit?: number;
+}
+
+/* The part of cowork-server's GoPick (cowork/factory/go_records.py) that
+   History names a Start's answer by, as "Claude · Sonnet 5.5 · Medium". */
+export interface AnsweredPick {
+  readonly harness: StartHarness | 'anton';
+  readonly launch_mode?: 'own_login' | 'mindshub' | null;
+  readonly model: string | null;
+  readonly effort: string | null;
+}
+
 /* Mirrored in cowork-server's cowork/factory/contract.py. */
 export const ASK_MORE_TIME_PATH = '/api/v1/factory/asks/{ask_id}/more-time';
 
@@ -770,8 +795,17 @@ export interface RestorableTab {
   readonly work_item_title: string | null;
   /* The coordinator's Cowork project label; null for every other agent. */
   readonly project_label: string | null;
-  /* The agent's state before Cowork closed. */
+  /* The agent's state before Cowork closed. An older sidecar omits the
+     interrupted-step check, so its restore card offers no automatic input. */
   readonly state: SessionState;
+  readonly interrupted_step?: boolean;
+  /* A retained Stopped conversation is checked on startup but never relaunched. */
+  readonly inspect_only?: boolean;
+  readonly claude_config_dir?: string | null;
+  /* Older sidecars omit the metadata used to check for a missing transcript. */
+  readonly project_id?: string;
+  readonly launch_mode?: 'own_login' | 'mindshub' | null;
+  readonly conversation_empty?: boolean;
   readonly tab_open: boolean;
   /* The last pid the row recorded; null once an exit receipt cleared it. */
   readonly pid: number | null;
@@ -841,6 +875,7 @@ interface RelaunchAnswerFields {
    --resume` on its recorded session. It names a Codex tab's fields too,
    always empty, as the sidecar sends them. */
 export interface ClaudeRelaunchAnswer extends RelaunchAnswerFields {
+  readonly claude_config_dir?: string;
   readonly harness: 'claude_code';
   /** Older Claude sessions use their personal login. */
   readonly launch_mode?: 'own_login' | 'mindshub';

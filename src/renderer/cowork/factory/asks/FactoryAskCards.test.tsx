@@ -1,13 +1,13 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FactoryAskCards } from './FactoryAskCards';
 import { WorkItemActionsProvider } from '../keys/workItemActions';
-import { approvablePlan } from './FactoryAskCard';
+import { approvablePlan, FactoryAskCard } from './FactoryAskCard';
 import { factoryLaunch } from '../../../platform/host';
 import { ENGINE_WITHDRAWALS, EVENT_SOURCES, FLOW_AGENTS, NO_CODE_FLOW_AGENTS, type FlowAgent } from '../../../../shared/factory-contract';
 import { writesCode } from '../../../../shared/factory-worktree';
-import { type AskOption, type FactoryAsk } from './types';
+import { type AskOption, type FactoryAsk, type RuleItem } from './types';
 import { AskAnswerRefused } from './useFactoryAsks';
 import { askRow, closeDetails, openDetails } from './askRowsTesting';
 import * as factoryRead from '../factoryRead';
@@ -1433,6 +1433,56 @@ describe('Anton asks', () => {
     expect(screen.queryByRole('button', { name: 'Open Terminal' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Open the agent' }));
     expect(onOpenAgent).toHaveBeenCalledExactlyOnceWith('conv-1', 'demo');
+  });
+});
+
+describe('a History row', () => {
+  const closed = (fields: Partial<FactoryAsk>): FactoryAsk => ({ ...base, state: 'answered', closed_at: '2026-12-01T09:31:00Z', ...fields });
+  /* The row's answer chip, as the History list draws it. */
+  function chip(ask: FactoryAsk) {
+    render(<div role="list"><FactoryAskCard layout="history" ask={ask} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal} inAgentView
+      announce={false} /></div>);
+    return screen.getByRole('listitem').querySelector('.factory-answer__chip')!;
+  }
+  const question = closed({ kind: 'question', grant: null, harness: 'claude_code', summary: 'Which retry limit?',
+    questions: [{ text: 'Which retry limit?', options: choices('Three', 'Five'), multi_select: false, is_other: true }] });
+  const antonQuestion = closed({ kind: 'question', grant: null, source: 'anton_stream', harness: 'anton', agent_name: 'Anton',
+    conversation_id: 'conv-1', question_id: 'ask:1', summary: 'Which database?',
+    questions: [{ text: 'Which database?', options: choices('Postgres', 'MySQL'), multi_select: false, is_other: true }] });
+
+  it('names a question answered in its own Terminal by what its harness reported, and by its state when it reported nothing', () => {
+    const typed = chip({ ...question, state: 'answered_in_tab', decision: null, answer_chars: 12 });
+    expect(typed).toHaveTextContent(/^Your own answer$/);
+    expect(screen.getByRole('listitem')).not.toHaveTextContent('Three');
+    cleanup();
+    expect(chip({ ...antonQuestion, state: 'answered_in_tab', decision: 'Postgres' })).toHaveTextContent(/^Postgres$/);
+    cleanup();
+    expect(chip({ ...question, state: 'answered_in_tab', decision: null })).toHaveTextContent(/^Agent reports it moved on$/);
+    cleanup();
+    expect(chip({ ...antonQuestion, state: 'answered_in_tab', decision: null })).toHaveTextContent(/^Answered in the agent’s chat$/);
+  });
+
+  const rule: RuleItem = { slot: 'rules', text: 'Use a retry limit.', rule_kind: 'always', scope: 'project', quote: null, quote_turn_id: null,
+    replaces: null, learned_by_anton: false };
+  it.each([
+    ['every rule dropped', ['drop', 'drop'], 'Dropped', 'refused'],
+    ['a rule edited', ['save', 'edit'], 'Edited and saved', 'go'],
+    ['a rule kept with one dropped', ['save', 'drop'], 'Saved', 'go'],
+  ] as const)("names a rule card's answer by its rules' choices: %s", (_, decisions, text, tone) => {
+    const answer = chip(closed({ kind: 'rule_proposal', grant: null, summary: 'Build wants to remember 2 rules', decision: null,
+      rules: decisions.map(decision => ({ ...rule, decision })) }));
+    expect(answer).toHaveTextContent(new RegExp(`^${text}$`));
+    expect(answer).toHaveClass('factory-answer__chip--' + tone);
+  });
+
+  it.each([
+    [{ harness: 'claude_code', launch_mode: 'own_login' }, 'Claude · Medium'],
+    [{ harness: 'claude_code', launch_mode: 'mindshub' }, 'Claude · Medium'],
+    [{ harness: 'codex_engine', launch_mode: null }, 'Codex · MindsHub · Medium'],
+    [{ harness: 'codex_tab', launch_mode: null }, 'Codex · your sign-in · Medium'],
+  ] as const)("names a Start's harness as the harness menu does, and Claude as RT2-After-Fold-v4 draws it (%o)", (pick, text) => {
+    expect(chip(closed({ kind: 'next_agent', grant: null, summary: 'Start work runs on?', decision: 'start',
+      go_pick: { ...pick, model: null, effort: 'medium' } }))).toHaveTextContent(new RegExp(`^${text}$`));
   });
 });
 
