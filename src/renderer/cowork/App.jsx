@@ -129,6 +129,7 @@ import { useFactoryWorkspace } from './factory/workspace/useFactoryWorkspace';
 import { factoryCountsOf, hasCount } from './factory/workspace/counts';
 import { InboxSidebarSection, useIgnoredEnvLines } from './factory/inbox/FactoryInbox';
 import { WorkItemLifecycleHost } from './factory/inbox/WorkItemLifecycleHost';
+import { WorkItemRemindHost } from './factory/inbox/WorkItemRemindHost';
 import { FactoryWorkItemActions } from './factory/keys/workItemActions';
 import { FactoryKeysHost } from './factory/keys/FactoryKeysHost';
 import { skillScopeKey } from './lib/accountUser';
@@ -8919,6 +8920,8 @@ function AppCore() {
 
         {factoryAvailable && factoryInbox.load.snapshot && <WorkItemLifecycleHost key={JSON.stringify([codeSkillScopeKey, factoryInbox.load.snapshot.epoch])}
           storeKey={JSON.stringify([codeSkillScopeKey, factoryInbox.load.snapshot.epoch])} inbox={factoryInbox} showPending={factoryKeysActive} />}
+        {factoryAvailable && factoryInbox.load.snapshot && <WorkItemRemindHost key={JSON.stringify([codeSkillScopeKey, factoryInbox.load.snapshot.epoch])}
+          inbox={factoryInbox} />}
         {factoryKeysActive && <FactoryKeysHost key={codeSkillScopeKey} inbox={{ ...factoryInbox, view: activeFactoryView }}
           navigationKey={factoryNavigationKey} onOpenAsk={openAsk}
           pageVisible={factorySidebarView === 'inbox'} />}

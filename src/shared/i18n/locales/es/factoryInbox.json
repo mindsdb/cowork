@@ -80,6 +80,7 @@
     "cannotClose": "La acción Cerrar no está disponible para {titles}.",
     "cannotDrop": "La acción Descartar no está disponible para {titles}.",
     "cannotCloseOrDrop": "Las acciones Cerrar y Descartar no están disponibles para {titles}.",
+    "cannotRemind": "La acción Recordármelo más tarde no está disponible para {titles}.",
     "row": "Seleccionar {title}",
     "all": "Selección: {selected} de {total}",
     "count": "Selección: {count}",
@@ -545,5 +546,73 @@
     "clear": "Borrar filtros",
     "noMatch": "Ningún elemento de trabajo coincide con estos filtros.",
     "hidden": "{count, plural, one {# elemento de trabajo oculto por los filtros} other {# elementos de trabajo ocultos por los filtros}}"
+  },
+  "newLine": {
+    "label": "Nuevo",
+    "ask": {
+      "permission": {
+        "command": "{agent} pide ejecutar {target}",
+        "file_write": "{agent} pide editar {target}",
+        "network": "{agent} pide conectarse a {target}",
+        "tool": "{agent} pide usar {target}"
+      },
+      "question": "{agent} te hace una pregunta",
+      "plan_review": "El plan de {agent} está listo",
+      "next_agent": "{agent} terminó. Sigue {other_agent}.",
+      "next_agent_final": "{agent} terminó",
+      "next_agent_ended": "{agent} terminó sin hacer el traspaso",
+      "sign_off": "{agent} pide tu aprobación",
+      "reaches_people": "{agent} pide: {target}"
+    },
+    "trust_pending": "Responde a la solicitud de confianza en la terminal de {agent}",
+    "waiting": "{agent} te está esperando",
+    "report": {
+      "findings": "Nuevo hallazgo: {summary}",
+      "plan": "Nuevo plan: {summary}",
+      "answer": "Nueva respuesta: {summary}"
+    },
+    "pr": {
+      "opened": "PR #{number} abierto",
+      "merged": "PR #{number} fusionado",
+      "closed": "PR #{number} cerrado"
+    },
+    "ci": {
+      "failing": "CI falla: {checks}",
+      "passing_again": "CI vuelve a pasar"
+    },
+    "part": {
+      "done": "Parte {part} terminada",
+      "failed": "Parte {part} fallida"
+    },
+    "failed": "{agent} falló",
+    "interrupted": "{agent} se interrumpió",
+    "resume_needed": "{agent} puede continuar; abre su pestaña",
+    "mail": {
+      "stopped": "{agent}: {count, plural, one {# mensaje retenido hasta que continúe} other {# mensajes retenidos hasta que continúe}}",
+      "loop_stopped": "{agent} y {other_agent} se escribieron {count, plural, one {# vez} other {# veces}} seguidas, así que sus mensajes se detuvieron",
+      "permission_class": "{agent}: {count, plural, one {# mensaje retenido} other {# mensajes retenidos}} · una regla bloqueó el aviso"
+    },
+    "notes_answered": "{agent} respondió a tus notas",
+    "reminder_due": "Llegó la hora de tu recordatorio",
+    "unnamed": {
+      "permission": "{agent} pide permiso",
+      "reachesPeople": "{agent} pide contactar a otras personas",
+      "findings": "Nuevo hallazgo",
+      "plan": "Nuevo plan",
+      "answer": "Nueva respuesta",
+      "ciFailing": "CI falla",
+      "trustPending": "Responde a la solicitud de confianza en la terminal del agente",
+      "loopStopped": "{agent} y otro agente se escribieron {count, plural, one {# vez} other {# veces}} seguidas, así que sus mensajes se detuvieron"
+    }
+  },
+  "reminder": {
+    "today": "Hoy, {time}",
+    "tomorrow": "Mañana, {time}",
+    "chip": "Recordatorio pendiente · {time}",
+    "clear": "Quitar recordatorio",
+    "failed": "No se pudo crear el recordatorio. Inténtalo de nuevo.",
+    "clearFailed": "No se pudo quitar el recordatorio. Inténtalo de nuevo.",
+    "closed": "No se pudo crear el recordatorio: {count, plural, one {{titles} está cerrado} other {{titles} están cerrados}}.",
+    "outOfRange": "No se pudo crear el recordatorio: elige una hora entre ahora y dentro de un año."
   }
 }

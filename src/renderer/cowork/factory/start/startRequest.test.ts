@@ -10,7 +10,7 @@ const request: FactoryStartRequest = {
   pick: { model: null, effort: 'high', ultracode: false }, memory_level: 'warning',
 };
 const signal = new AbortController().signal;
-const receipt = { id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f', proposal_ask_id: 'proposal:12' };
+const receipt = { id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f', proposal_ask_id: 'proposal:12', last_seq: 14 };
 
 beforeEach(() => vi.mocked(authFetch).mockReset());
 
@@ -77,6 +77,9 @@ it('propagates the sidecar refusal and never converts an incomplete receipt to a
   vi.mocked(authFetch).mockResolvedValueOnce(Response.json({ detail: 'window_proof_required' }, { status: 403 }));
   await expect(createStartWorkItem(request, signal, 'Alpha')).rejects.toThrow('Reopen Start work in the Cowork window and try again.');
   vi.mocked(authFetch).mockResolvedValueOnce(Response.json({ id: receipt.id }));
+  await expect(createStartWorkItem(request, signal, 'Alpha')).rejects.toThrow('Couldn’t start this work item. Try again.');
+  /* A receipt without the create's last seq can't set the new work item's read point. */
+  vi.mocked(authFetch).mockResolvedValueOnce(Response.json({ id: receipt.id, proposal_ask_id: receipt.proposal_ask_id }));
   await expect(createStartWorkItem(request, signal, 'Alpha')).rejects.toThrow('Couldn’t start this work item. Try again.');
 });
 

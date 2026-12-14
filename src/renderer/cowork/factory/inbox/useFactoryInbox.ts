@@ -6,7 +6,9 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent } from 'react';
 import { HOSTED_HARNESSES, isOneOf } from '../../../../shared/factory-contract';
-import { countOpenFactoryAsks, isActionableCoordinatorAsk, type FactoryNotificationTarget } from '../../../../shared/factory-notifications';
+import {
+  countOpenFactoryAsks, isActionableCoordinatorAsk, remindedWorkItemIds, type FactoryNotificationTarget,
+} from '../../../../shared/factory-notifications';
 
 import type { FactoryAsk } from '../asks/types';
 import { useFactoryAsks } from '../asks/useFactoryAsks';
@@ -16,6 +18,7 @@ import {
 import { matchesNotificationOpening } from './NotificationAsk';
 import { useBelowFoldAsks } from './useBelowFoldAsks';
 import type { FilterChip } from './workItemFilters';
+import { markWorkItemRead } from '../workItems';
 
 export interface InboxLoad {
   snapshot: InboxSnapshot | null;
@@ -34,6 +37,10 @@ export interface InboxLoad {
      shows costs, until the returned release (useFactoryAsks). Absent on a
      fixture load. */
   followUsage?: () => () => void;
+  /* How many times the event stream opened, each perhaps to a sidecar that
+     restarted and forgot what the window told it (useFactoryAsks). Absent on
+     a fixture load. */
+  streamOpens?: number;
 }
 
 export type InboxView =
@@ -125,6 +132,21 @@ export interface FactoryInbox {
   showTab: (tab: WorkItemsTab) => void;
   showList: () => void;
   showItem: (id: string) => void;
+  /* Clears the work item's New mark when it has one: the entry stops showing
+     New at once, and the next snapshot confirms it. The workspace calls it on
+     every open of the work item's page (useFactoryWindow). */
+  markRead: (workItemId: string) => void;
+}
+
+/* The longest delay setTimeout keeps: a reminder further out waits in steps. */
+const MAX_TIMER_MS = 2_147_483_647;
+
+/* The snapshot without the New marks this window cleared: each entry it
+   opened, through the seq it posted. A mark above that seq is newer than the
+   open and still shows. */
+function withReads(snapshot: InboxSnapshot, reads: ReadonlyMap<string, number>): InboxSnapshot {
+  if (!reads.size) return snapshot;
+  return { ...snapshot, unread: snapshot.unread.filter(row => row.marked_seq > (reads.get(row.entry_key) ?? -1)) };
 }
 
 interface UseFactoryInboxOptions {
@@ -140,10 +162,10 @@ function keyboardFocus(target: EventTarget): boolean {
 
 /** Mount once per window: the side bar's groups and the main area share it. */
 export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOptions): FactoryInbox {
-  const { asks, answer, undoRuleSave, snapshot: latestSnapshot, error, loading, syncedAt, fileRead, retry, followUsage } =
+  const { asks, answer, undoRuleSave, snapshot: latestSnapshot, error, loading, syncedAt, fileRead, streamOpens, retry, followUsage } =
     useFactoryAsks(storeKey, { enabled, followInbox: true });
   const load: InboxLoad = {
-    snapshot: latestSnapshot, loading, syncedAt, fileRead, retry, followUsage,
+    snapshot: latestSnapshot, loading, syncedAt, fileRead, streamOpens, retry, followUsage,
     failed: error && !latestSnapshot, stale: error && latestSnapshot !== null,
   };
   const latestRef = useRef(latestSnapshot);
@@ -208,9 +230,73 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
     },
   }), [hold, release]);
 
-  const latest = useMemo(() => (latestSnapshot ? buildEntries(latestSnapshot) : []), [latestSnapshot]);
+  /* The reads this window posted, by work item: the store's and the epoch's,
+     until either changes. A restore can bring the seq back, so a read through
+     a seq of the epoch before would hide a newer mark. */
+  const [readsFor, setReadsFor] = useState<{ store: typeof store; epoch: number; reads: ReadonlyMap<string, number> } | null>(null);
+  const reads = useMemo(() => (readsFor?.store === store && readsFor.epoch === epoch ? readsFor.reads : new Map<string, number>()),
+    [readsFor, store, epoch]);
+  const readsRef = useRef(reads);
+  useLayoutEffect(() => { readsRef.current = reads; }, [reads]);
+  /* The time a reminder counts against: it moves when the nearest reminder comes due. */
+  const [clock, setClock] = useState(() => Date.now());
+  const latest = useMemo(() => (latestSnapshot ? buildEntries(withReads(latestSnapshot, reads), clock) : []), [latestSnapshot, reads, clock]);
   const { newAskCount, markAsksSeen } = useBelowFoldAsks(storeKey, latestSnapshot?.epoch, latest);
-  const shown = useMemo(() => (held ? withLatestProgress(buildEntries(held), latest) : latest), [held, latest]);
+  const shown = useMemo(() => (held ? withLatestProgress(buildEntries(withReads(held, reads), clock), latest) : latest),
+    [held, reads, clock, latest]);
+  const retryRef = useRef(retry);
+  useLayoutEffect(() => { retryRef.current = retry; }, [retry]);
+  /* A reminder that comes due brings its work item back into the side bar
+     and the Open tab, and reads the snapshot again, beside the sidecar's own
+     release of it. */
+  useEffect(() => {
+    const due = (latestSnapshot?.work_items ?? []).flatMap(item => (item.snoozed_until ? [Date.parse(item.snoozed_until)] : []))
+      .filter(at => at > clock);
+    if (!due.length) return;
+    const next = Math.min(...due);
+    const timer = setTimeout(() => {
+      setClock(Date.now());
+      if (Date.now() >= next) retryRef.current();
+    }, Math.min(MAX_TIMER_MS, Math.max(0, next - Date.now()) + 1));
+    return () => clearTimeout(timer);
+  }, [latestSnapshot, clock]);
+  /* Opens that came before the store's first snapshot, which names no mark to
+     clear yet. They belong to that store: a store change before the snapshot
+     drops them. A store's snapshot is never absent again until the store
+     changes, so they can't outlive an epoch. */
+  const pendingReads = useRef<{ store: typeof store; ids: Set<string> } | null>(null);
+  const markRead = useCallback((workItemId: string) => {
+    const known = latestRef.current;
+    if (!known) {
+      if (pendingReads.current?.store !== store) pendingReads.current = { store, ids: new Set() };
+      pendingReads.current.ids.add(workItemId);
+      return;
+    }
+    const row = known.unread.find(entry => entry.entry_key === workItemId);
+    if (!row || row.marked_seq <= (readsRef.current.get(workItemId) ?? -1)) return;
+    const through = Math.max(known.as_of_seq, row.marked_seq);
+    const scope = store;
+    const { epoch: readEpoch } = known;
+    const holds = (current: typeof readsFor): current is NonNullable<typeof readsFor> =>
+      current?.store === scope && current.epoch === readEpoch;
+    const forget = () => setReadsFor(current => {
+      if (!holds(current) || current.reads.get(workItemId) !== through) return current;
+      const next = new Map(current.reads);
+      next.delete(workItemId);
+      return { store: scope, epoch: readEpoch, reads: next };
+    });
+    setReadsFor(current => ({
+      store: scope, epoch: readEpoch, reads: new Map(holds(current) ? current.reads : []).set(workItemId, through),
+    }));
+    /* A read that fails shows the mark again, so the next open posts it again. */
+    markWorkItemRead(workItemId, through).catch(forget);
+  }, [store]);
+  useEffect(() => {
+    const pending = pendingReads.current;
+    if (!latestSnapshot || !pending) return;
+    pendingReads.current = null;
+    if (pending.store === store) for (const id of pending.ids) markRead(id);
+  }, [latestSnapshot, markRead, store]);
   const pendingUpdates = useMemo(() => (held ? countUpdates(shown, latest) : 0), [held, shown, latest]);
   const applyUpdates = useCallback(() => {
     if (holdScope.keys.size) freeze();
@@ -256,11 +342,13 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
       show({ kind: 'list', tab: 'open', notification: target });
     }
   }, [show, holdScope]);
-  const openAskCount = useMemo(() => countOpenFactoryAsks(latestSnapshot?.open_asks ?? []), [latestSnapshot]);
+  /* The count leaves out the asks the rows leave out, against the same clock. */
+  const openAskCount = useMemo(() => countOpenFactoryAsks(
+    latestSnapshot?.open_asks ?? [], remindedWorkItemIds(latestSnapshot?.work_items ?? [], clock)), [latestSnapshot, clock]);
 
   return {
     load, asks, answer, undoRuleSave, chips, setChips, openAskCount, newAskCount, markAsksSeen, showNotification, entries: shown, latest, pendingUpdates, applyUpdates,
-    holdHandlers, releaseList, view, showList, showTab, showItem,
+    holdHandlers, releaseList, view, showList, showTab, showItem, markRead,
   };
 }
 
