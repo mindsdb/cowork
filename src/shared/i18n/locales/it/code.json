@@ -1024,7 +1024,9 @@
       "noComputer": "Nessun computer può eseguire questa attività.",
       "noAgent": "Nessun agente di codice disponibile.",
       "modelRestricted": "Un amministratore ha limitato questo modello. Scegline un altro.",
+      "zdrRestricted": "La conservazione zero dei dati è attiva e questo modello non è conforme a ZDR. Scegline un altro.",
       "addCredits": "Aggiungi crediti o scegli un modello disponibile.",
+      "addCreditsMember": "Chiedi a un amministratore della tua organizzazione di aggiungere fondi o scegli un modello disponibile.",
       "noModels": "Nessun modello di codice disponibile.",
       "chooseModel": "Scegli un modello per continuare.",
       "chooseFolder": "Scegli una cartella per continuare.",
@@ -1422,13 +1424,15 @@
     "viewBudgets": "Visualizza budget",
     "allowWrites": "Consenti modifiche",
     "upgrade": "{tier, select, plus {Passa a Plus} pro {Passa a Pro} other {Cambia piano}}",
-    "viewUsage": "Vedi utilizzo"
+    "viewUsage": "Vedi utilizzo",
+    "turnOnBalanceUse": "Attiva uso del saldo"
   },
   "composerNotices": {
     "thisModel": "Questo modello",
     "insufficientCredits": {
       "title": "{model} richiede crediti",
-      "body": "Aggiungi crediti o scegli un altro modello, poi continua in questa attività."
+      "body": "Aggiungi crediti o scegli un altro modello, poi continua in questa attività.",
+      "bodyMember": "Chiedi a un amministratore della tua organizzazione di aggiungere fondi o scegli un altro modello, poi continua in questa attività."
     },
     "authFailed": {
       "title": "Il tuo accesso non corrisponde a questo server",
@@ -1438,17 +1442,48 @@
       "title": "{model} non è disponibile",
       "body": "Scegli un altro modello, poi continua in questa attività."
     },
+    "zdrRestricted": {
+      "title": "{model} non è disponibile con la conservazione zero dei dati",
+      "body": "La conservazione zero dei dati è attiva per la tua organizzazione, quindi questo modello non è disponibile. Scegline un altro, poi continua in questa attività."
+    },
     "rateLimited": {
       "title": "MindsHub sta ricevendo troppe richieste",
       "body": "Questo turno si è interrotto. Attendi un momento, poi continua in questa attività."
     },
     "allowanceExhausted": {
       "title": "Hai esaurito la quota inclusa",
-      "body": "Aggiungi crediti per continuare subito oppure attendi che la quota si rinnovi, poi continua in questa attività."
+      "body": "Aggiungi crediti per continuare subito oppure attendi che la quota si rinnovi, poi continua in questa attività.",
+      "bodyMember": "Chiedi a un amministratore della tua organizzazione di aggiungere fondi oppure attendi che la quota si rinnovi, poi continua in questa attività."
+    },
+    "windowExhausted": {
+      "title": "Hai usato il limite {window, select, 7d {settimanale} 5h {di sessione} other {del piano}}",
+      "body": "Aggiungi crediti per continuare subito oppure attendi che ci sia altro disponibile, poi continua in questa attività.",
+      "bodyUntil": "Aggiungi crediti per continuare subito oppure attendi fino alle {time}, poi continua in questa attività.",
+      "bodyMember": "Chiedi a un amministratore della tua organizzazione di aggiungere fondi oppure attendi che ci sia altro disponibile, poi continua in questa attività.",
+      "bodyUntilMember": "Chiedi a un amministratore della tua organizzazione di aggiungere fondi oppure attendi fino alle {time}, poi continua in questa attività."
+    },
+    "windowBalanceOff": {
+      "title": "Hai usato il limite {window, select, 7d {settimanale} 5h {di sessione} other {del piano}}",
+      "body": "In pausa finché non c'è altro disponibile. Per continuare ora, attiva l'uso del saldo in Fatturazione per pagare a tariffe API.",
+      "bodyMember": "In pausa finché non c'è altro disponibile. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo.",
+      "bodyUntil": "In pausa fino alle {time}. Per continuare ora, attiva l'uso del saldo in Fatturazione per pagare a tariffe API.",
+      "bodyUntilMember": "In pausa fino alle {time}. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo.",
+      "bodyFunds": "In pausa finché non c'è altro disponibile. Per continuare ora, attiva l'uso del saldo e aggiungi fondi in Fatturazione per pagare a tariffe API.",
+      "bodyFundsMember": "In pausa finché non c'è altro disponibile. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo e aggiungere fondi.",
+      "bodyUntilFunds": "In pausa fino alle {time}. Per continuare ora, attiva l'uso del saldo e aggiungi fondi in Fatturazione per pagare a tariffe API.",
+      "bodyUntilFundsMember": "In pausa fino alle {time}. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo e aggiungere fondi."
+    },
+    "notInTierBalanceOff": {
+      "title": "{model} non è incluso nel tuo piano",
+      "body": "Cambia piano o attiva l'uso del saldo in Fatturazione per usarlo a tariffe API.",
+      "bodyMember": "Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo.",
+      "bodyFunds": "Cambia piano, oppure attiva l'uso del saldo e aggiungi fondi in Fatturazione per usarlo a tariffe API.",
+      "bodyFundsMember": "Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo e aggiungere fondi."
     },
     "freeAirPaused": {
       "title": "I modelli gratuiti sono in pausa",
-      "body": "Riprenderanno quando il budget giornaliero verrà azzerato. Aggiungi crediti o scegli un altro modello per continuare subito."
+      "body": "Riprenderanno quando il budget giornaliero verrà azzerato. Aggiungi crediti o scegli un altro modello per continuare subito.",
+      "bodyMember": "Riprenderanno quando il budget giornaliero verrà azzerato. Chiedi a un amministratore della tua organizzazione di aggiungere fondi o scegli un altro modello per continuare subito."
     },
     "notStarted": {
       "title": "L’attività non è stata avviata",

@@ -13,6 +13,17 @@ import { COMMIT_MS } from './EditableText';
 import { setDocsEnabled } from '../../../lib/docsEnabled';
 import { onArtifactRenamed } from '../../lib/artifactsStore';
 
+/**
+ * A query on a doc just loaded, once the effects of the render that showed it
+ * have run: `findBy*` resolves right after the commit, and acting then races
+ * the passive effects (the selection listener, the title the lists hear).
+ */
+async function settled(query) {
+  const el = await query;
+  await act(async () => {});
+  return el;
+}
+
 const doc = (rev = 2, extra = []) => ({
   schema: 'cowork.doc/1',
   id: 'a1',
@@ -101,6 +112,28 @@ describe('DocPane', () => {
     expect(screen.queryByRole('button', { name: /^Add a block below / })).toBeNull();
   });
 
+  it('lets a viewer copy selected words as Markdown, and nothing else from the bar', async () => {
+    const user = userEvent.setup();
+    api.fetchDoc.mockResolvedValue({ doc: doc(), capabilities: { canEdit: false } });
+    // Only an agent's placeholder was picked: nothing to copy, and nothing said.
+    api.fetchDocClipboard.mockResolvedValue({ markdown: '', html: '' });
+    render(<DocPane projectRef="p1" artifactId="a1" />);
+    await settled(screen.findByLabelText('Title'));
+    const text = document.querySelector('[data-block-id="b_lead"] [data-doc-leaf="text"]').firstChild;
+    const range = document.createRange();
+    range.setStart(text, 0);
+    range.setEnd(text, 4);
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(range);
+    act(() => { document.dispatchEvent(new Event('selectionchange')); });
+    await user.click(await screen.findByRole('button', { name: 'Copy as Markdown' }));
+    expect(screen.queryByRole('button', { name: /^Bold/ })).toBeNull();
+    await waitFor(() => expect(api.fetchDocClipboard).toHaveBeenCalledWith('p1', 'a1', {
+      tab: 't_1', blocks: [expect.objectContaining({ id: 'b_lead', text: 'Acme' })], rev: undefined,
+    }));
+    expect(screen.queryByText(/Copied|Copy failed/)).toBeNull();
+  });
+
   it('claims nothing at rest, and says Saving… from the first keystroke until it is saved', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
@@ -164,7 +197,7 @@ describe('DocPane and the title the lists show', () => {
     const stop = onArtifactRenamed(heard);
     try {
       render(<DocPane projectRef="p1" artifactId="a1" />);
-      await screen.findByRole('textbox', { name: 'Title' });
+      await settled(screen.findByRole('textbox', { name: 'Title' }));
       expect(heard).toHaveBeenLastCalledWith({ id: 'a1', title: 'Vendor shortlist' });
       act(() => api.stream.handlers.onEvent({ type: 'doc.updated', by: 'agent', rev: 3, doc: { ...doc(3), title: 'Vendors 2027' } }));
       await waitFor(() => expect(heard).toHaveBeenLastCalledWith({ id: 'a1', title: 'Vendors 2027' }));
@@ -197,7 +230,7 @@ describe('DocPane and the passage the chat sends', () => {
     // Found in review: a passage picked once rode on every later message.
     const onViewChange = vi.fn();
     render(<DocPane projectRef="p1" artifactId="a1" onViewChange={onViewChange} />);
-    const lead = (await screen.findByText('pick')).parentElement;
+    const lead = (await settled(screen.findByText('pick'))).parentElement;
     pick(lead, 4);
     await waitFor(() => expect(lastView(onViewChange).selection).toEqual({ blockIds: ['b_lead'], quote: 'Acme' }));
 
@@ -215,7 +248,7 @@ describe('DocPane and the passage the chat sends', () => {
     const user = userEvent.setup();
     const onViewChange = vi.fn();
     render(<DocPane projectRef="p1" artifactId="a1" onViewChange={onViewChange} />);
-    pick((await screen.findByText('pick')).parentElement, 4);
+    pick((await settled(screen.findByText('pick'))).parentElement, 4);
     await waitFor(() => expect(lastView(onViewChange).selection).toBeDefined());
 
     await user.click(screen.getByRole('tab', { name: 'Risks' }));
@@ -224,6 +257,17 @@ describe('DocPane and the passage the chat sends', () => {
     await user.click(screen.getByRole('tab', { name: 'Vendor shortlist' }));
     await waitFor(() => expect(lastView(onViewChange).tab).toBe('t_1'));
     expect(lastView(onViewChange)).not.toHaveProperty('selection');
+  });
+
+  it('opens on the tab it is given, and on the first when that tab is gone', async () => {
+    api.fetchDoc.mockResolvedValue({ doc: twoTabs(), capabilities: { canEdit: true } });
+    const first = render(<DocPane projectRef="p1" artifactId="a1" initialTab="t_2" />);
+    expect(await screen.findByRole('tab', { name: 'Risks' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('Lock-in')).toBeInTheDocument();
+    first.unmount();
+
+    render(<DocPane projectRef="p1" artifactId="a1" initialTab="t_gone" />);
+    expect(await screen.findByRole('tab', { name: 'Vendor shortlist' })).toHaveAttribute('aria-selected', 'true');
   });
 });
 
@@ -669,7 +713,7 @@ describe('DocPane undo, notices and shortcuts', () => {
 
   it('claims Cmd+B in the doc\'s text, so the app\'s sidebar shortcut leaves it alone', async () => {
     render(<DocPane projectRef="p1" artifactId="a1" />);
-    const lead = (await screen.findByText('pick')).closest('[contenteditable="true"]');
+    const lead = (await settled(screen.findByText('pick'))).closest('[contenteditable="true"]');
     let seen;
     const spy = (e) => { seen = e.defaultPrevented; };
     window.addEventListener('keydown', spy);
@@ -709,6 +753,62 @@ describe('DocPane undo, notices and shortcuts', () => {
   });
 });
 
+describe('DocPane blocks the agent was asked to edit', () => {
+  const lead = () => document.querySelector('[data-block-id="b_lead"]');
+  /** Asks the agent about the lead paragraph from its block menu, in a doc of its own (the locks outlive a test). */
+  async function ask(onAskAgent, artifactId) {
+    const user = userEvent.setup();
+    render(<DocPane projectRef="p1" artifactId={artifactId} onAskAgent={onAskAgent} />);
+    await user.click(await screen.findByRole('button', { name: 'Options for Paragraph “Acme is the pick.”' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Edit with agent…' }));
+    await user.type(screen.getByPlaceholderText('What should change?'), 'Shorter{Enter}');
+  }
+
+  it('locks them, with a spinner, until the agent\'s write lands on them', async () => {
+    const onAskAgent = vi.fn(async () => true);
+    await ask(onAskAgent, 'a_lock_write');
+    expect(onAskAgent).toHaveBeenCalledWith(expect.objectContaining({ blockIds: ['b_lead'], onTurnEnd: expect.any(Function) }));
+    await waitFor(() => expect(lead()).toHaveClass('doc-block--locked'));
+    expect(screen.getByRole('status', { name: 'The agent is editing this block' })).toBeInTheDocument();
+    expect(screen.getByText('Sign by Friday').getAttribute('contenteditable')).toBe('true');
+
+    const written = doc(4);
+    written.tabs[0].blocks[0] = { ...written.tabs[0].blocks[0], text: 'Acme.', v: 4 };
+    act(() => api.stream.handlers.onEvent({ type: 'doc.updated', by: 'agent', rev: 4, doc: written, touched: { t_1: ['b_lead'] } }));
+    await waitFor(() => expect(lead()).not.toHaveClass('doc-block--locked'));
+    expect(screen.getByText('Acme.').getAttribute('contenteditable')).toBe('true');
+  });
+
+  it('unlocks them when the agent replaces the block', async () => {
+    await ask(vi.fn(async () => true), 'a_lock_replace');
+    await waitFor(() => expect(lead()).toHaveClass('doc-block--locked'));
+    const replaced = doc(4);
+    replaced.tabs[0].blocks[0] = { id: 'b_new', type: 'paragraph', text: 'Acme.', v: 4, by: 'agent' };
+    act(() => api.stream.handlers.onEvent({ type: 'doc.updated', by: 'agent', rev: 4, doc: replaced, removed: { t_1: ['b_lead'] } }));
+    await waitFor(() => expect(document.querySelector('.doc-block--locked')).toBeNull());
+    expect(screen.queryByRole('status', { name: 'The agent is editing this block' })).toBeNull();
+  });
+
+  it('unlocks them when the request\'s turn ends without touching them', async () => {
+    const onAskAgent = vi.fn(async () => true);
+    await ask(onAskAgent, 'a_lock_turn');
+    await waitFor(() => expect(lead()).toHaveClass('doc-block--locked'));
+    act(() => onAskAgent.mock.calls[0][0].onTurnEnd());
+    expect(lead()).not.toHaveClass('doc-block--locked');
+  });
+
+  it('unlocks them when the send fails', async () => {
+    await ask(vi.fn(async () => { throw new Error('no chat'); }), 'a_lock_threw');
+    await waitFor(() => expect(lead()).not.toHaveClass('doc-block--locked'));
+  });
+
+  it('unlocks them when the request was not sent', async () => {
+    await ask(vi.fn(async () => false), 'a_lock_unsent');
+    await waitFor(() => expect(lead()).not.toHaveClass('doc-block--locked'));
+    expect(screen.queryByRole('status', { name: 'The agent is editing this block' })).toBeNull();
+  });
+});
+
 describe('DocPane "Edit with agent"', () => {
   /** Picks the first `n` letters of `el`'s first words, as the person dragging over them. */
   function pick(el, n) {
@@ -744,7 +844,7 @@ describe('DocPane "Edit with agent"', () => {
     await openLeadMenu(user);
     expect(await screen.findByRole('menuitem', { name: 'Edit with agent…' })).toBeInTheDocument();
     await user.keyboard('{Escape}');
-    pick((await screen.findByText('pick')).parentElement, 4);
+    pick((await settled(screen.findByText('pick'))).parentElement, 4);
     await pickSeen(onViewChange);
     expect(await screen.findByRole('button', { name: /Edit with agent/ })).toBeInTheDocument();
   });
@@ -754,7 +854,7 @@ describe('DocPane "Edit with agent"', () => {
     api.fetchDoc.mockResolvedValue({ doc: doc(), capabilities: { canEdit: false, canAddressWithAgent: false } });
     const onViewChange = vi.fn();
     render(<DocPane projectRef="p1" artifactId="a1" onAskAgent={() => {}} onViewChange={onViewChange} />);
-    pick((await screen.findByText('pick')).parentElement, 4);
+    pick((await settled(screen.findByText('pick'))).parentElement, 4);
     await pickSeen(onViewChange);
     expect(screen.queryByRole('button', { name: /Edit with agent/ })).toBeNull();
   });
@@ -769,7 +869,7 @@ describe('DocPane "Edit with agent"', () => {
     expect(await screen.findByRole('menuitem', { name: 'Duplicate' })).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'Edit with agent…' })).toBeNull();
     await user.keyboard('{Escape}');
-    pick((await screen.findByText('pick')).parentElement, 4);
+    pick((await settled(screen.findByText('pick'))).parentElement, 4);
     await pickSeen(onViewChange);
     expect(await screen.findByRole('toolbar', { name: 'Format' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Edit with agent/ })).toBeNull();
@@ -788,7 +888,7 @@ describe('DocPane "Edit with agent"', () => {
     setDocsEnabled(false);
     const onViewChange = vi.fn();
     render(<DocPane projectRef="p1" artifactId="a1" onAskAgent={() => {}} onViewChange={onViewChange} />);
-    pick((await screen.findByText('pick')).parentElement, 4);
+    pick((await settled(screen.findByText('pick'))).parentElement, 4);
     await pickSeen(onViewChange);
     // Formatting stays: only the agent's entry goes.
     expect(await screen.findByRole('toolbar', { name: 'Format' })).toBeInTheDocument();

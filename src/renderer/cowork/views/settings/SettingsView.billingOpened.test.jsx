@@ -35,7 +35,7 @@ vi.mock('../../lib/analytics', () => analyticsMock);
 vi.mock('../ChannelsView', () => ({ default: () => <div data-testid="channels-stub" /> }));
 
 import SettingsView, { UnavailableModelHint } from './SettingsView';
-import { MINDS_BILLING_URL, MINDS_ADD_FUNDS_URL, consoleUrlFor } from '../../../lib/mindsUrls';
+import { MINDS_BILLING_URL, MINDS_ADD_FUNDS_URL, MINDS_BALANCE_USE_URL, consoleUrlFor } from '../../../lib/mindsUrls';
 
 // Console links name the session's organization and account (ENG-4333).
 const forOrg = (url) => consoleUrlFor(url, { organizationId: 'org-1', subject: 'u1' });
@@ -217,5 +217,69 @@ describe('SettingsView inside the mobile app', () => {
     expect(screen.getByText(/Opus/)).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/needs credits|no credits|add funds|top up (?:your|balance)|pay as you go|start (?:for )?free|update your payment method/i);
     expect(screen.queryByRole('button')).toBeNull();
+  });
+});
+
+describe('UnavailableModelHint with balance use off (ENG-4707)', () => {
+  const RESET = new Date(Date.now() + 2 * 3600 * 1000).toISOString();
+  const withPlan = (ui, { on = false, usd = 9.8, resetsAt = RESET, owner = true } = {}) => (
+    <HubUsageContext.Provider value={{
+      usage: {
+        reachable: true,
+        isBillingOwner: owner,
+        walletCanConsume: usd > 0,
+        balance: { usd, canConsume: usd > 0 },
+        plan: { tier: 'plus', status: 'active', useBalanceBeyondPlan: on, windows: [{ window: '5h', percentUsed: 100, resetsAt }] },
+      },
+      providerType: 'minds-cloud',
+      refresh: () => {},
+    }}>{ui}</HubUsageContext.Provider>
+  );
+
+  it('says a window-paused model is paused and links to the setting, not to funds', async () => {
+    const user = userEvent.setup();
+    render(withPlan(<UnavailableModelHint label="MindsHub Air" windowLocked isBillingOwner />));
+
+    expect(screen.getByText(/MindsHub Air is paused until/)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/needs credits|top up/i);
+    expect(screen.queryByRole('button', { name: 'Add funds' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Turn on balance use' }));
+    expect(analyticsMock.trackBillingOpened).toHaveBeenCalledWith('balance_use_off');
+    expect(hostMock.host.openExternal).toHaveBeenCalledWith(forOrg(MINDS_BALANCE_USE_URL));
+  });
+
+  it('with no time to quote, waits on the plan limit rather than a reset', () => {
+    render(withPlan(<UnavailableModelHint label="MindsHub Air" windowLocked isBillingOwner />, { resetsAt: null }));
+
+    expect(document.body.textContent).toMatch(/MindsHub Air is paused until more of your plan limit is available\. Turn on balance use to keep using it\./);
+    expect(document.body.textContent).not.toMatch(/allowance|resets/i);
+  });
+
+  it('with no time, asks someone who cannot change the plan to get an owner, once more of the plan limit is available', () => {
+    render(withPlan(<UnavailableModelHint label="MindsHub Air" windowLocked isBillingOwner={false} />, { resetsAt: null, owner: false }));
+
+    expect(document.body.textContent).toMatch(/MindsHub Air is paused until more of your plan limit is available\. Ask an owner of your organization to turn on balance use\./);
+    expect(document.body.textContent).not.toMatch(/allowance|resets/i);
+  });
+
+  it('with no time and an empty wallet, asks for funds in the same sentence', () => {
+    render(withPlan(<UnavailableModelHint label="MindsHub Air" windowLocked isBillingOwner />, { resetsAt: null, usd: 0 }));
+
+    expect(document.body.textContent).toMatch(/MindsHub Air is paused until more of your plan limit is available, and your balance is empty\. Turn on balance use and add funds to keep using it\./);
+  });
+
+  it('says a model outside the plan is not in it, and asks for funds in the same sentence when the wallet is empty', () => {
+    render(withPlan(<UnavailableModelHint label="Claude Opus" tierLocked isBillingOwner />, { usd: 0 }));
+
+    expect(document.body.textContent).toMatch(/Claude Opus isn't in your plan, and your balance is empty\. Turn on balance use and add funds to use it from your balance\./);
+    expect(screen.getByRole('button', { name: 'Turn on balance use' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'add funds' })).toBeInTheDocument();
+  });
+
+  it('keeps the top-up hint when balance use is on', () => {
+    render(withPlan(<UnavailableModelHint label="MindsHub Air" windowLocked isBillingOwner />, { on: true }));
+
+    expect(screen.getByRole('button', { name: 'Top up your balance' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Turn on balance use' })).toBeNull();
   });
 });

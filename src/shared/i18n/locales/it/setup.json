@@ -204,8 +204,8 @@
     }
   },
   "firstArtifactTip": {
-    "ariaLabel": "Il tuo primo artefatto live",
-    "body": "Il tuo primo artefatto live è pronto e si trova qui. Aprilo quando vuoi, oppure pubblicalo per condividere un URL live.",
+    "ariaLabel": "Il tuo primo artefatto",
+    "body": "Il tuo primo artefatto è pronto e si trova qui. Aprilo quando vuoi, oppure pubblicalo per condividere un URL live.",
     "gotIt": "OK",
     "showMe": "Mostrami"
   }

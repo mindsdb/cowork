@@ -1,0 +1,143 @@
+name: Preview installers
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      macos: ${{ steps.platforms.outputs.macos }}
+      linux: ${{ steps.platforms.outputs.linux }}
+      windows_signing_sha: ${{ steps.authorize-windows.outputs.sha }}
+    steps:
+      - name: Select requested installer platforms
+        id: platforms
+        if: >-
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.head_ref != 'staging' && github.head_ref != 'main'
+        # The caller runs this workflow when a PR opens, reopens, or gets a push, and
+        # when an installer label changes. Each run replaces any earlier build, so it
+        # rebuilds each macOS or Linux platform whose label the PR carries now.
+        env:
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: |
+          jq -r '"macos=\(index("signed-macos-pkg") != null)", "linux=\(index("build-linux-deb") != null)"' <<< "$LABELS" >> "$GITHUB_OUTPUT"
+
+      - name: Authorize Windows signing for the labeled PR head
+        id: authorize-windows
+        if: steps.platforms.outcome == 'success' && github.event.action == 'labeled' && github.event.label.name == 'signed-windows-ev'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LABELER: ${{ github.event.sender.login }}
+          LABELED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if ! permission=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$LABELER/permission" --jq .permission); then
+            echo "::warning::Could not verify the labeler's repository permission. Windows signing was skipped."
+            exit 0
+          fi
+          case "$permission" in
+            admin|maintain|write) ;;
+            *) echo "::notice::Windows signing requires a labeler with write access."; exit 0 ;;
+          esac
+          # actions/checkout uses the event's immutable merge SHA for a pull_request.
+          if ! head=$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA" --jq '.parents[1].sha'); then
+            echo "::warning::Could not verify the labeled head of the merge commit. Windows signing was skipped."
+            exit 0
+          fi
+          if [[ -z "$LABELED_HEAD" || "$head" != "$LABELED_HEAD" ]]; then
+            echo "::warning::The merge commit does not contain the labeled PR head. Windows signing was skipped."
+            exit 0
+          fi
+          echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          echo "Windows signing authorized for PR head $LABELED_HEAD at merge commit $GITHUB_SHA." >> "$GITHUB_STEP_SUMMARY"
+
+  # Installers, per platform, by label. Not only a build-cost question: the
+  # upload jobs carry no `if:` of their own, so a platform's label is also what
+  # stops `upload-installer-to-s3.yml` writing a
+  # preview build into the production installer bucket and posting its public
+  # URL on the PR. So every platform opts in, linux included.
+  build-installers:
+    needs: [gate]
+    permissions:
+      contents: read
+      actions: read # reusable workflow permission ceiling; setup skips preview builds
+      id-token: write # the installer upload's AWS role, assumed over OIDC
+    if: >-
+      needs.gate.outputs.macos == 'true' || needs.gate.outputs.linux == 'true' ||
+      needs.gate.outputs.windows_signing_sha == github.sha
+    uses: ./.github/workflows/build-installers.yml
+    with:
+      build_kind: preview
+      # A PR build tests staging. Stating it keeps main and the renderer on one
+      # environment; leaving it to the default splits them and login can never
+      # succeed.
+      minds_api_url: https://api.staging.mindshub.ai
+      # Kept for machines already carrying a GIT install of cowork-server (the
+      # updater is source-aware). Fresh installs follow the PyPI rc stream that
+      # build_kind implies.
+      server_ref: staging
+      anton_ref: staging
+      server_channel: pypi
+      macos: ${{ needs.gate.outputs.macos == 'true' }}
+      windows: ${{ needs.gate.outputs.windows_signing_sha == github.sha }}
+      # Stated rather than left to default:true — an omitted platform input
+      # publishes on every push. One label covers both arches.
+      linux_amd64: ${{ needs.gate.outputs.linux == 'true' }}
+      linux_arm64: ${{ needs.gate.outputs.linux == 'true' }}
+    secrets: inherit
+
+  # The installers are the deliverable on a desktop PR, and they used to land in an
+  # S3 bucket whose URL was written only into a job summary. Put them in front of
+  # the reviewer.
+  #
+  # Split in two because a `uses:` job cannot have steps: this composes the link
+  # list (either platform may be absent), the next posts it.
+  compose-installer-links:
+    needs: [build-installers]
+    if: ${{ !cancelled() && needs.build-installers.result == 'success' }}
+    runs-on: ubuntu-latest
+    outputs:
+      links: ${{ steps.compose.outputs.links }}
+    steps:
+      - id: compose
+        env:
+          MAC_URL: ${{ needs.build-installers.outputs.macos_download_url }}
+          WIN_URL: ${{ needs.build-installers.outputs.windows_download_url }}
+          LINUX_AMD64_URL: ${{ needs.build-installers.outputs.linux_amd64_download_url }}
+          LINUX_ARM64_URL: ${{ needs.build-installers.outputs.linux_arm64_download_url }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          # jq builds it, so a file name carrying a quote or a space cannot produce
+          # malformed JSON the comment job would then fail to parse.
+          jq -cn \
+            --arg mac "${MAC_URL:-}" --arg win "${WIN_URL:-}" \
+            --arg linux_amd64 "${LINUX_AMD64_URL:-}" --arg linux_arm64 "${LINUX_ARM64_URL:-}" \
+            --arg run "$RUN_URL" '
+              [ ( if $mac != "" then {label: "macOS installer (.pkg)", url: $mac} else empty end ),
+                ( if $win != "" then {label: "Windows installer (.exe)", url: $win} else empty end ),
+                ( if $linux_amd64 != "" then {label: "Linux installer (.deb, amd64)", url: $linux_amd64} else empty end ),
+                ( if $linux_arm64 != "" then {label: "Linux installer (.deb, arm64)", url: $linux_arm64} else empty end ),
+                {label: "Build run", url: $run} ]
+            ' | tee links.json
+          echo "links=$(cat links.json)" >> "$GITHUB_OUTPUT"
+
+  installer-comment:
+    needs: [compose-installer-links]
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: mindsdb/github-actions/.github/workflows/pr-env-comment.yml@main
+    with:
+      heading: "Installers built"
+      env-name: preview
+      # Not an environment: no service table, no default-tag note.
+      standard-links: false
+      # Its own marker, so it rolls independently of the environment comment.
+      marker: pr-installer-artifacts
+      links: ${{ needs.compose-installer-links.outputs.links }}
+    secrets: inherit

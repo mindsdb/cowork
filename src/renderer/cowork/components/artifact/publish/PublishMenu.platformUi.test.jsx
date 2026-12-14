@@ -39,7 +39,6 @@ function shareButton() {
   return within(screen.getByTestId('publish-menu-body').parentElement).getByRole('button', { name: 'Share' });
 }
 
-const accessDropdown = () => screen.getByTestId('access-dropdown');
 
 describe('PublishMenu with the platform UI off and no publish-token tag', () => {
   it('opens an unpublished artifact with nothing picked and Share disabled', () => {
@@ -47,8 +46,7 @@ describe('PublishMenu with the platform UI off and no publish-token tag', () => 
     render(<PublishMenu controller={ctrl} />);
     fireEvent.click(screen.getByText('Share'));
 
-    expect(accessDropdown()).toHaveAccessibleName('Who can access your app');
-    fireEvent.click(accessDropdown());
+    expect(screen.queryByTestId('access-dropdown')).toBeNull();
     expect(screen.getAllByRole('radio')).toHaveLength(3);
     for (const radio of screen.getAllByRole('radio')) expect(radio).toHaveAttribute('aria-checked', 'false');
     expect(screen.queryByText('Only me')).toBeNull();
@@ -63,9 +61,8 @@ describe('PublishMenu with the platform UI off and no publish-token tag', () => 
     render(<PublishMenu controller={ctrl} />);
     fireEvent.click(screen.getByText('Share'));
 
-    fireEvent.click(accessDropdown());
     fireEvent.click(screen.getByRole('radio', { name: /Public/ }));
-    expect(accessDropdown()).toHaveAccessibleName('Who can access your app: Public');
+    expect(screen.getByRole('radio', { name: /Public/ })).toHaveAttribute('aria-checked', 'true');
     expect(shareButton()).toBeEnabled();
     fireEvent.click(shareButton());
     expect(ctrl.publish).toHaveBeenCalledWith({ mode: 'public' }, expect.anything());
@@ -106,8 +103,6 @@ describe('PublishMenu with the platform UI off and no publish-token tag', () => 
     rerender(<PublishMenu controller={makeController()} />);
     fireEvent.click(screen.getByText('Share'));
 
-    expect(accessDropdown()).toHaveAccessibleName('Who can access your app');
-    fireEvent.click(accessDropdown());
     expect(screen.getAllByRole('radio').length).toBeGreaterThan(0);
     for (const radio of screen.getAllByRole('radio')) expect(radio).toHaveAttribute('aria-checked', 'false');
     expect(shareButton()).toBeDisabled();

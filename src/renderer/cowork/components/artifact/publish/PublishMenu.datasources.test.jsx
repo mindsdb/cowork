@@ -45,6 +45,7 @@ describe('the connection approval block', () => {
     render(<PublishMenu controller={ctrl} />);
     fireEvent.click(screen.getByText('Share'));
     expect(screen.getByText(/Sales DB \(postgres\/scm\)/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('radio', { name: /Only me/ }));
     const buttons = screen.getAllByRole('button', { name: 'Share' });
     fireEvent.click(buttons[buttons.length - 1]);
     await waitFor(() => expect(ctrl.publish).toHaveBeenCalledWith(

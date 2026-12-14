@@ -199,6 +199,32 @@ it('ends the account session even when closing the previews throws', async () =>
   expect(instance.logout).toHaveBeenCalledOnce();
 });
 
+it('clears cached conversations and drafts before the Keycloak redirect', async () => {
+  keycloak.authenticated = true;
+  localStorage.setItem('anton:conv-turns:conv-1', '{"m1":{"steps":[{"output":"secret"}]}}');
+  localStorage.setItem('anton.composerDrafts', '{"v":1}');
+  localStorage.setItem('anton.theme', 'dark');
+  let leftAtRedirect: (string | null)[] = [];
+  instance.logout.mockImplementationOnce(async () => {
+    leftAtRedirect = [localStorage.getItem('anton:conv-turns:conv-1'), localStorage.getItem('anton.composerDrafts')];
+  });
+
+  await logout();
+
+  expect(instance.logout).toHaveBeenCalledOnce();
+  expect(leftAtRedirect).toEqual([null, null]);
+  expect(localStorage.getItem('anton.theme')).toBe('dark');
+  localStorage.clear();
+});
+
+it('keeps cached data when there is no account session to end', async () => {
+  keycloak.authenticated = false;
+  localStorage.setItem('anton:conv-turns:conv-1', '{}');
+  await logout();
+  expect(localStorage.getItem('anton:conv-turns:conv-1')).toBe('{}');
+  localStorage.clear();
+});
+
 it('does not touch the view session when there is no account session', async () => {
   keycloak.authenticated = false;
   await logout();

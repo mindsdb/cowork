@@ -172,6 +172,23 @@ describe('deriveProviderStatus', () => {
 describe('mindsProbeNotice', () => {
   const RESET = '2099-01-02T00:00:00Z';
 
+  it('reads a spent window as the plan limit when balance use is off (ENG-4707)', () => {
+    const reason = { code: 'window_allowance_exhausted', resetAt: RESET };
+    expect(mindsProbeNotice({ reason, balanceOff: true })).toEqual({ kind: 'plan_limit', resetAt: RESET });
+    expect(mindsProbeNotice({ reason: { code: 'wallet_empty', resetAt: null }, balanceOff: true }).kind).toBe('no_credits');
+    expect(friendlyProviderError('HTTP 429', reason, { balanceOff: true }))
+      .toBe('Plan limit reached. Turn on balance use in Billing to keep going.');
+    expect(friendlyProviderError('HTTP 429', reason)).toBe('No credits available. Add funds to use MindsHub.');
+    expect(friendlyProviderError('HTTP 429', reason, { balanceOff: true, asksOwner: true }))
+      .toBe('Plan limit reached. Ask an owner of your organization to turn on balance use.');
+    expect(friendlyProviderError('HTTP 429', reason, { balanceOff: true, walletEmpty: true, asksOwner: true }))
+      .toBe('Plan limit reached. Ask an owner of your organization to turn on balance use.');
+    expect(friendlyProviderError('HTTP 429', reason, { balanceOff: true, walletEmpty: true, asksOwner: true, asksAdmin: true }))
+      .toBe('Plan limit reached, and the balance is empty. Ask an owner of your organization to turn on balance use and add funds.');
+    expect(friendlyProviderError('HTTP 429', reason, { balanceOff: true, walletEmpty: true }))
+      .toBe('Plan limit reached, and the balance is empty. Turn on balance use and add funds in Billing to keep going.');
+  });
+
   it.each([
     ['wallet_empty', 'no_credits', null],
     ['window_allowance_exhausted', 'no_credits', RESET],
@@ -263,6 +280,11 @@ describe('friendlyProviderError', () => {
     ])('names the %s stop instead of the bare status code', (code, copy) => {
       const status = code === 'wallet_empty' || code === 'budget_exceeded' ? 'HTTP 402' : code === 'policy_unavailable' ? 'HTTP 503' : 'HTTP 429';
       expect(friendlyProviderError(status, { code, resetAt: null })).toBe(copy);
+    });
+
+    it.each(['wallet_empty', 'window_allowance_exhausted'])('asks a member to get an admin to add funds on %s', (code) => {
+      expect(friendlyProviderError('HTTP 402', { code, resetAt: null }, { asksAdmin: true }))
+        .toBe('No credits available. Ask an admin of your organization to add funds.');
     });
 
     it('stops calling an allowance or fuse 429 "Rate limited"', () => {

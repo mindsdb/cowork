@@ -119,12 +119,11 @@ describe('PublishMenu on Desktop with an organization', () => {
     const user = userEvent.setup();
     const pub = makeController({ publishedUrl: '' });
     const { rerender } = render(<PublishMenu openRequest={{}} controller={pub} />);
-    await user.click(await screen.findByTestId('access-dropdown'));
-    await user.click(screen.getByRole('radio', { name: /Everyone at Acme/ }));
-    expect(screen.getByTestId('access-dropdown')).toHaveTextContent('Everyone at Acme');
+    await user.click(await screen.findByRole('radio', { name: /Everyone at Acme/ }));
+    expect(screen.getByRole('radio', { name: /Everyone at Acme/ })).toHaveAttribute('aria-checked', 'true');
     rerender(<PublishMenu openRequest={{}} controller={{ ...pub, orgAudience: OFF }} />);
-    await waitFor(() => expect(screen.getByTestId('access-dropdown')).not.toHaveTextContent('Everyone at Acme'));
-    expect(screen.getByTestId('access-dropdown')).not.toHaveTextContent('Only me');
+    await waitFor(() => expect(screen.queryByRole('radio', { name: /Everyone at Acme/ })).toBeNull());
+    for (const radio of screen.getAllByRole('radio')) expect(radio).toHaveAttribute('aria-checked', 'false');
   });
 
   it('follows the saved access again after rebuilding a change draft', async () => {
@@ -138,5 +137,41 @@ describe('PublishMenu on Desktop with an organization', () => {
     await waitFor(() => expect(screen.getByTestId('access-dropdown')).toHaveTextContent('Only me'));
     rerender(<PublishMenu controller={{ ...pub, orgAudience: OFF, accessEmails: ['a@x.com'], ownerOnly: false }} />);
     await waitFor(() => expect(screen.getByTestId('access-dropdown')).toHaveTextContent('Specific people'));
+  });
+});
+
+describe('a first share on Desktop that names people', () => {
+  // Only MindsHub mode can have MindsHub email them, so Desktop offers no email.
+  it('shares in one press, with no email box and no question afterwards', async () => {
+    const user = userEvent.setup();
+    const pub = makeController({ publishedUrl: '' });
+    const { rerender } = render(<PublishMenu controller={pub} />);
+    await user.click(trigger());
+    await user.click(screen.getByRole('radio', { name: /^Specific people/ }));
+    await user.type(screen.getByRole('combobox'), 'sam@x.io{Enter}');
+
+    expect(screen.queryByRole('checkbox', { name: /Email/ })).toBeNull();
+    await user.click(screen.getAllByRole('button', { name: 'Share' }).at(-1));
+    expect(screen.queryByTestId('notify-confirm')).toBeNull();
+    expect(pub.publish).toHaveBeenCalledWith(expect.objectContaining({ emails: ['sam@x.io'] }), expect.anything());
+    expect(pub.publish.mock.calls[0][0]).not.toHaveProperty('notify');
+
+    rerender(<PublishMenu controller={{ ...pub, publishedUrl: 'https://share/abc', ownerOnly: false, accessEmails: ['sam@x.io'] }} />);
+    expect(await screen.findByTestId('share-result')).toHaveTextContent(/^Shared\.$/);
+  });
+});
+
+describe('a first share on Desktop as Only me', () => {
+  it('shows the link with no result line', async () => {
+    const user = userEvent.setup();
+    const pub = makeController({ publishedUrl: '' });
+    const { rerender } = render(<PublishMenu controller={pub} />);
+    await user.click(trigger());
+    await user.click(screen.getByRole('radio', { name: /^Only me/ }));
+    await user.click(screen.getAllByRole('button', { name: 'Share' }).at(-1));
+    rerender(<PublishMenu controller={{ ...pub, publishedUrl: 'https://share/abc' }} />);
+
+    expect(await screen.findByText(/share\/abc/)).toBeInTheDocument();
+    expect(screen.queryByTestId('share-result')).toBeNull();
   });
 });

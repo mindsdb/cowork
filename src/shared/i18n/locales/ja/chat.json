@@ -104,6 +104,8 @@
       "switchToAir": "MindsHub Airに切り替える",
       "balanceRanOut": "タスクの完了前に残高がなくなりました。新しいタスクを始める前に残高を追加してください。",
       "balanceEmptyAirLeft": "残高がないため、このモデルは実行できません。MindsHub Airは引き続き無料枠で実行できます。",
+      "askAdmin": "組織の管理者に残高の追加を依頼してください。",
+      "autoTopUpYouCan": "自動チャージを設定することもできます。",
       "providerUnavailableTitle": "プロバイダーが一時的に利用できません",
       "providerPausedBody": "プロバイダーがリクエストの受け付けを一時停止しています。しばらくしてからもう一度お試しいただくか、管理者にお問い合わせください。",
       "freeAirPausedTitle": "無料モデルは一時停止中です",
@@ -115,6 +117,7 @@
       "openSettings": "設定を開く",
       "autoTopUpFailedTitle": "自動チャージに失敗しました",
       "autoTopUpFailedBody": "残高を追加できませんでした。タスクを継続するには、残高を追加するか支払い方法を更新してください。",
+      "autoTopUpFailedBodyFundsOnly": "カードに請求できませんでした。続けるには資金を追加してください。",
       "rateLimitedTitle": "短時間にリクエストが集中しています",
       "tryAgainIn": "{seconds}秒後に再試行",
       "tryAgain": "再試行",
@@ -122,13 +125,27 @@
       "budgetUsedUpTitle": "{scope, select, org {{period, select, day {組織の日次予算を使い切りました} month {組織の月次予算を使い切りました} year {組織の年次予算を使い切りました} other {組織の予算を使い切りました}}} workspace {{period, select, day {このワークスペースの日次予算を使い切りました} month {このワークスペースの月次予算を使い切りました} year {このワークスペースの年次予算を使い切りました} other {このワークスペースの予算を使い切りました}}} api_key {{period, select, day {このAPIキーの日次予算を使い切りました} month {このAPIキーの月次予算を使い切りました} year {このAPIキーの年次予算を使い切りました} other {このAPIキーの予算を使い切りました}}} team {{period, select, day {チームの日次予算を使い切りました} month {チームの月次予算を使い切りました} year {チームの年次予算を使い切りました} other {チームの予算を使い切りました}}} member {{period, select, day {あなたの日次予算を使い切りました} month {あなたの月次予算を使い切りました} year {あなたの年次予算を使い切りました} other {あなたの予算を使い切りました}}} other {{period, select, day {日次予算を使い切りました} month {月次予算を使い切りました} year {年次予算を使い切りました} other {予算を使い切りました}}}}",
       "viewBudgets": "予算を表示",
       "balanceRanOutMobile": "タスクの完了前に残高がなくなりました。",
+      "balanceRanOutMember": "タスクの完了前に残高がなくなりました。組織の管理者に残高の追加を依頼してください。",
       "autoTopUpFailedBodyMobile": "カードに請求できませんでした。",
+      "autoTopUpFailedBodyMember": "カードに請求できませんでした。組織の管理者に残高の追加または支払い方法の更新を依頼してください。",
       "connectProviderBodyMobile": "設定で自分のプロバイダーを接続してください。",
-      "windowUsedUpTitle": "プランの利用枠を使い切りました",
-      "windowPausedUntil": "{window, select, 7d {週間} 5h {5時間} other {プラン}}の利用枠を使い切り、残高もありません。{time}まで一時停止します。続けるには残高を追加してください。",
-      "windowPaused": "{window, select, 7d {週間} 5h {5時間} other {プラン}}の利用枠を使い切り、残高もありません。リセットされるまで一時停止します。続けるには残高を追加してください。",
-      "windowPausedUntilMobile": "{window, select, 7d {週間} 5h {5時間} other {プラン}}の利用枠を使い切りました。{time}まで一時停止します。",
-      "windowPausedMobile": "{window, select, 7d {週間} 5h {5時間} other {プラン}}の利用枠を使い切りました。リセットされるまで一時停止します。",
+      "windowUsedUpTitle": "プランの上限に達しました",
+      "windowPausedUntil": "{window, select, 7d {週間} 5h {セッション} other {プラン}}の上限に達し、残高もありません。{time}まで一時停止します。続けるには残高を追加してください。",
+      "windowPaused": "{window, select, 7d {週間} 5h {セッション} other {プラン}}の上限に達し、残高もありません。さらに利用可能になるまで一時停止します。続けるには残高を追加してください。",
+      "windowPausedUntilMobile": "{window, select, 7d {週間} 5h {セッション} other {プラン}}の上限に達しました。{time}まで一時停止します。",
+      "windowPausedUntilMember": "{window, select, 7d {週間} 5h {セッション} other {プラン}}の上限に達しました。{time}まで一時停止します。組織の管理者に残高の追加を依頼してください。",
+      "windowPausedMobile": "{window, select, 7d {週間} 5h {セッション} other {プラン}}の上限に達しました。さらに利用可能になるまで一時停止します。",
+      "windowPausedMember": "{window, select, 7d {週間} 5h {セッション} other {プラン}}の上限に達しました。さらに利用可能になるまで一時停止します。組織の管理者に残高の追加を依頼してください。",
+      "windowUsedUpBalanceOffTitle": "{window, select, 7d {週間} 5h {セッション} other {プラン}}の上限に達しました",
+      "windowPausedUntilBalanceOff": "{time}まで一時停止します。今すぐ続けるには、請求で残高の利用をオンにして、API料金で支払ってください。",
+      "windowPausedUntilBalanceOffMember": "{time}まで一時停止します。組織のオーナーに残高の利用をオンにするよう依頼してください。",
+      "windowPausedBalanceOff": "さらに利用可能になるまで一時停止します。今すぐ続けるには、請求で残高の利用をオンにして、API料金で支払ってください。",
+      "windowPausedBalanceOffMember": "さらに利用可能になるまで一時停止します。組織のオーナーに残高の利用をオンにするよう依頼してください。",
+      "windowPausedUntilBalanceOffFunds": "{time}まで一時停止します。今すぐ続けるには、請求で残高の利用をオンにして残高を追加し、API料金で支払ってください。",
+      "windowPausedUntilBalanceOffFundsMember": "{time}まで一時停止します。組織のオーナーに残高の利用をオンにして残高を追加するよう依頼してください。",
+      "windowPausedBalanceOffFunds": "さらに利用可能になるまで一時停止します。今すぐ続けるには、請求で残高の利用をオンにして残高を追加し、API料金で支払ってください。",
+      "windowPausedBalanceOffFundsMember": "さらに利用可能になるまで一時停止します。組織のオーナーに残高の利用をオンにして残高を追加するよう依頼してください。",
+      "turnOnBalanceUse": "残高の利用をオンにする",
       "planOffer": "{tier, select, pro {または、このモデルを含む Pro に登録すると、従量課金ではなく、より大きな利用枠を使えます。} other {または、Plus に登録すると、従量課金ではなく、より大きな利用枠を使えます。}}",
       "planNowActive": "{tier, select, pro {Pro} other {Plus}} になりました。続けるには、タスクをもう一度送信してください。"
     },
@@ -137,11 +154,12 @@
       "freeLowRefills": "無料枠の残り {percent} · {time}にさらに利用可能",
       "freeUsed": "無料枠を使い切りました · 現在は残高から支払っています",
       "freeUsedUntil": "無料枠を使い切りました · {time}まで残高から支払います",
-      "windowLow": "{window, select, 7d {週間} other {5時間}}の利用枠の残り {percent}",
-      "windowLowResets": "{window, select, 7d {週間} other {5時間}}の利用枠の残り {percent} · {time}にさらに利用可能",
-      "windowUsed": "{window, select, 7d {週間の利用枠を使い切りました} other {5時間の利用枠を使い切りました}}",
-      "windowUsedUntil": "{window, select, 7d {週間の利用枠を使い切りました} other {5時間の利用枠を使い切りました}} · {time}まで一時停止",
-      "windowOnWallet": "{window, select, 7d {週間の利用枠を使い切りました} other {5時間の利用枠を使い切りました}} · 残高からAPI料金で支払い中"
+      "windowLow": "{window, select, 7d {週間} other {セッション}}の上限の残り {percent}",
+      "windowLowResets": "{window, select, 7d {週間} other {セッション}}の上限の残り {percent} · {time}にさらに利用可能",
+      "windowUsed": "{window, select, 7d {週間の上限に達しました} other {セッションの上限に達しました}}",
+      "windowUsedUntil": "{window, select, 7d {週間の上限に達しました} other {セッションの上限に達しました}} · {time}まで一時停止",
+      "windowOnWallet": "{window, select, 7d {週間の上限に達しました} other {セッションの上限に達しました}} · 残高からAPI料金で支払い中",
+      "windowOnWalletIfOn": "{window, select, 7d {週間の上限に達しました} other {セッションの上限に達しました}} · 請求で残高の利用がオンの場合、残高からAPI料金で支払われます"
     },
     "reconnect": {
       "couldNotReconnect": "再接続できませんでした。サインアウトしてから、もう一度サインインしてください。",
@@ -163,16 +181,24 @@
     "model": {
       "thisModel": "このモデル",
       "restrictedTitle": "{model}は制限されています",
+      "zdrRestrictedTitle": "{model}はデータ保持ゼロでは利用できません",
       "unavailableTitle": "{model}は現在利用できません",
       "askOperatorBody": "設定されているモデルとそのアクセス権を確認するよう運用担当者に依頼してください。",
       "restrictedBody": "組織の管理者がこのモデルを制限しています。設定で別のモデルを選択してください。",
+      "zdrRestrictedBody": "組織でデータ保持ゼロが有効なため、このモデルは利用できません。設定で別のモデルを選択してください。",
       "needsCreditsTitle": "{model}にはクレジットが必要です",
       "needsCreditsBody": "このモデルを使うにはクレジットが足りません。残高をチャージしてください。",
       "disabledBody": "このモデルはワークスペースで無効になっています。設定で別のモデルを選択してください。",
       "topUpBalance": "残高をチャージ",
       "needsCreditsBodyMobile": "このモデルを使うにはクレジットが足りません。",
+      "needsCreditsBodyMember": "このモデルを使うにはクレジットが足りません。組織の管理者に残高の追加を依頼してください。",
       "notInTierTitle": "{model}はプランに含まれていません",
-      "notInTierBody": "{tier, select, plus {{model}はPlusに含まれます。} pro {{model}はProに含まれます。} other {ご利用のプランには{model}が含まれていません。}}アップグレードするか、残高を追加するとAPI料金で使用できます。"
+      "notInTierBody": "{tier, select, plus {{model}はPlusに含まれます。} pro {{model}はProに含まれます。} other {ご利用のプランには{model}が含まれていません。}}アップグレードするか、残高を追加するとAPI料金で使用できます。",
+      "notInTierBodyMember": "{tier, select, plus {{model}はPlusに含まれます。} pro {{model}はProに含まれます。} other {ご利用のプランには{model}が含まれていません。}}組織の管理者に残高の追加を依頼してください。",
+      "notInTierBalanceOffBody": "{tier, select, plus {{model}はPlusに含まれます。} pro {{model}はProに含まれます。} other {ご利用のプランには{model}が含まれていません。}}アップグレードするか、請求で残高の利用をオンにするとAPI料金で使用できます。",
+      "notInTierBalanceOffBodyMember": "{tier, select, plus {{model}はPlusに含まれます。} pro {{model}はProに含まれます。} other {ご利用のプランには{model}が含まれていません。}}組織のオーナーに残高の利用をオンにするよう依頼してください。",
+      "notInTierBalanceOffFundsBody": "{tier, select, plus {{model}はPlusに含まれます。} pro {{model}はProに含まれます。} other {ご利用のプランには{model}が含まれていません。}}アップグレードするか、請求で残高の利用をオンにして残高を追加すると、API料金で使用できます。",
+      "notInTierBalanceOffFundsBodyMember": "{tier, select, plus {{model}はPlusに含まれます。} pro {{model}はProに含まれます。} other {ご利用のプランには{model}が含まれていません。}}組織のオーナーに残高の利用をオンにして残高を追加するよう依頼してください。"
     },
     "overloaded": {
       "theModelProvider": "モデルプロバイダー",
@@ -253,6 +279,8 @@
       }
     },
     "reconnecting": "再接続しています",
+    "reconnectIn": "タスクに接続できませんでした。{seconds, plural, other {#秒後}}に再試行します。",
+    "reconnectNow": "今すぐ再試行",
     "nextSteps": {
       "groupLabel": "次のステップ",
       "ownData": "自分のデータで同じことをする",
@@ -496,7 +524,7 @@
     "popoverTitle": "{figure}の出典"
   },
   "markdown": {
-    "artifactLocalLinkTitle": "このファイルはライブアーティファクトのパネルにあります。そこから開くかダウンロードしてください",
+    "artifactLocalLinkTitle": "このファイルはアーティファクトのパネルにあります。そこから開くかダウンロードしてください",
     "linkBlocked": "リンクをブロックしました：サポートされていないURLスキームです",
     "opensInNewWindow": "（新しいウィンドウで開きます）",
     "copied": "コピーしました",
@@ -542,6 +570,7 @@
       "pillLabel": "スライドを作成",
       "chipLabel": "スライド",
       "placeholder": "プレゼンテーションのテーマを入力してください",
+      "summary": "そのまま発表でき、リンクで共有したり PDF に印刷したりできる完成したプレゼンテーション。",
       "samples": {
         "0": "四半期の売上実績ダッシュボードを作成",
         "1": "競合の状況とポジショニングを分析",
@@ -549,6 +578,32 @@
         "3": "製品発売に向けた市場機会を調査",
         "4": "先週の更新内容をもとに今週の更新を作成",
         "5": "レポートをプレゼンテーションにする"
+      },
+      "starts": {
+        "make": {
+          "label": "新しいプレゼンテーションを作る",
+          "description": "アイデアや簡単なメモから",
+          "heading": "プレゼンテーションを作りましょう",
+          "placeholder": "どんなプレゼンテーションですか？メモを貼り付けるか、ドキュメントを添付してください"
+        },
+        "improve": {
+          "label": "手持ちのプレゼンテーションを改善する",
+          "description": "デザインの刷新、短縮、スピーカーノートの追加",
+          "heading": "プレゼンテーションを改善しましょう",
+          "placeholder": "何を変えますか？例: すっきりしたデザインにする、10 枚にまとめる、スピーカーノートを追加する",
+          "attachTitle": "プレゼンテーションを添付",
+          "attachHint": "PowerPoint または PDF",
+          "fallback": "手元にプレゼンテーションがない場合は、「{start}」を選んでください。",
+          "phoneFallback": "プレゼンテーションがこのスマートフォンにない場合は、内容を説明してください"
+        },
+        "document": {
+          "label": "ドキュメントをスライドにする",
+          "description": "レポート、ドキュメント、記事から",
+          "heading": "ドキュメントをスライドにしましょう",
+          "placeholder": "ドキュメントをここに貼り付けるか添付して、誰に向けた発表かを書いてください",
+          "attachTitle": "ドキュメントを添付",
+          "attachHint": "Word、PDF、テキスト。ボックスに貼り付けても構いません"
+        }
       }
     },
     "website": {
@@ -653,7 +708,8 @@
     "own-work": {
       "chipLabel": "自分の仕事",
       "placeholder": "テキストやリンクを貼り付けるか、ファイルを添付"
-    }
+    },
+    "chooseFile": "ファイルを選択"
   },
   "taskRows": {
     "openProject": "{project}を開く",
@@ -821,7 +877,8 @@
     "endedReason": "通話が終了しました（{reason}）。",
     "needsCredits": "音声モードを使うには、アカウントにクレジットを追加してください。",
     "needsCreditsMobile": "音声モードにはアカウントのクレジットが必要です。",
-    "addCredits": "クレジットを追加"
+    "addCredits": "クレジットを追加",
+    "askAdmin": "組織の管理者に残高の追加を依頼してください。"
   },
   "connectorDraft": {
     "notSaved": "コネクタのテンプレート · 未保存",

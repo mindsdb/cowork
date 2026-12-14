@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { copyText, trimCopiedSelection } from './clipboard';
+import { copyRich, copyText, trimCopiedSelection } from './clipboard';
 
 function copyEvent(currentTarget = document.body) {
   const data = {};
@@ -119,5 +119,61 @@ describe('copyText without the Clipboard API', () => {
     expect(copiedFrom).toEqual({ tagName: 'TEXTAREA', value: 'SELECT 1', parent: document.getElementById('popup') });
     expect(document.activeElement).toBe(button);
     expect(document.querySelector('textarea')).toBeNull();
+  });
+});
+
+describe('copyRich', () => {
+  const execCommand = document.execCommand;
+  afterEach(() => {
+    document.execCommand = execCommand;
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('writes text/plain and text/html through the Clipboard API', async () => {
+    const write = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('ClipboardItem', class { constructor(items) { this.items = items; } });
+    vi.stubGlobal('navigator', { clipboard: { write } });
+
+    await expect(copyRich({ text: '# Plan', html: '<h1>Plan</h1>' })).resolves.toBe(true);
+
+    const { items } = write.mock.calls[0][0][0];
+    expect(await items['text/plain'].text()).toBe('# Plan');
+    expect(await items['text/html'].text()).toBe('<h1>Plan</h1>');
+  });
+
+  it('fills the copy event of execCommand when the app refuses the Clipboard API', async () => {
+    vi.stubGlobal('ClipboardItem', class {});
+    vi.stubGlobal('navigator', { clipboard: { write: vi.fn().mockRejectedValue(new Error('denied')) } });
+    const page = vi.fn();
+    window.addEventListener('copy', page);
+    const data = {};
+    document.execCommand = vi.fn(() => {
+      const event = new Event('copy', { cancelable: true });
+      event.clipboardData = { setData: (type, value) => { data[type] = value; } };
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    });
+
+    await expect(copyRich({ text: '- a', html: '<ul><li>a</li></ul>' })).resolves.toBe(true);
+
+    expect(data).toEqual({ 'text/plain': '- a', 'text/html': '<ul><li>a</li></ul>' });
+    // The page's own copy handlers never see it.
+    expect(page).not.toHaveBeenCalled();
+    window.removeEventListener('copy', page);
+  });
+
+  it('falls back to text alone when no copy event fires', async () => {
+    vi.stubGlobal('navigator', {});
+    document.execCommand = vi.fn(() => true);
+
+    await expect(copyRich({ text: '- a', html: '<ul><li>a</li></ul>' })).resolves.toBe(true);
+
+    // Once for the copy event, once more for copyText's hidden textarea.
+    expect(document.execCommand).toHaveBeenCalledTimes(2);
+  });
+
+  it('copies nothing for empty text', async () => {
+    await expect(copyRich({ text: '', html: '' })).resolves.toBe(false);
   });
 });

@@ -1,8 +1,21 @@
-import { describe, it, expect, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 
-import MobileShell from './MobileShell';
+import MobileShell, { OPEN_TASK_MENU_EVENT } from './MobileShell';
 import { HubUsageContext } from '../lib/hubUsageContext';
+import { rememberLastOrg } from '../lib/orgLanding';
+import { useMindsOrgs } from '../hooks/useMindsOrgs';
+
+vi.mock('../lib/orgLanding', () => ({ rememberLastOrg: vi.fn() }));
+
+afterEach(() => {
+  useMindsOrgs.mockReset();
+  rememberLastOrg.mockClear();
+});
+
+vi.mock('../hooks/useMindsOrgs', () => ({
+  useMindsOrgs: vi.fn(() => ({ orgs: [] })),
+}));
 
 // The mobile chrome has no room for the desktop floating-toggle-row
 // (bottom-right, over the FAB) — the theme toggle moves into the top bar,
@@ -36,9 +49,10 @@ describe('MobileShell — top-bar theme toggle', () => {
     expect(onToggleTheme).toHaveBeenCalledTimes(1);
   });
 
-  it('falls back to a plain spacer (no toggle) when showThemeToggle is false', () => {
+  it('leaves no empty slot in the corner when showThemeToggle is false', () => {
     render(<MobileShell {...baseProps} showThemeToggle={false}>content</MobileShell>);
     expect(screen.queryByRole('button', { name: /switch to (light|dark) mode/i })).toBeNull();
+    expect(document.querySelector('.mshell__actions').children).toHaveLength(0);
   });
 
   it('never renders a coding-mode toggle in the mobile chrome', () => {
@@ -48,12 +62,12 @@ describe('MobileShell — top-bar theme toggle', () => {
 });
 
 describe('MobileShell — call button and recent chats', () => {
-  it('puts the browser and call buttons left of the theme toggle', () => {
+  it('puts the call in the corner, after the theme toggle and the browser', () => {
     const onClick = vi.fn();
     const onShowBrowser = vi.fn();
     render(<MobileShell {...baseProps} onShowBrowser={onShowBrowser} callShortcut={{ label: 'Call Anton', onClick }}>content</MobileShell>);
     const order = [...document.querySelectorAll('.mshell__top button')].map((b) => b.getAttribute('aria-label'));
-    expect(order.slice(-3)).toEqual(['Show browser', 'Call Anton', 'Switch to light mode']);
+    expect(order.slice(-3)).toEqual(['Switch to light mode', 'Show browser', 'Call Anton']);
     screen.getByRole('button', { name: 'Call Anton' }).click();
     screen.getByRole('button', { name: 'Show browser' }).click();
     expect(onClick).toHaveBeenCalledTimes(1);
@@ -72,6 +86,36 @@ describe('MobileShell — call button and recent chats', () => {
   });
 });
 
+describe('MobileShell — in a chat', () => {
+  const task = { id: 't1', title: 'What are the type of questions' };
+  const chatProps = { ...baseProps, route: 'task', currentTask: task, tasks: [task] };
+
+  it('gives the call the corner and drops the theme toggle', () => {
+    render(<MobileShell {...chatProps} onShowBrowser={vi.fn()} callShortcut={{ label: 'Call Anton', onClick: vi.fn() }}>content</MobileShell>);
+    const order = [...document.querySelectorAll('.mshell__actions button')].map((b) => b.getAttribute('aria-label'));
+    expect(order).toEqual(['Show browser', 'Call Anton']);
+    expect(screen.queryByRole('button', { name: /switch to (light|dark) mode/i })).toBeNull();
+  });
+
+  it('opens the task menu from the title, anchored under it', () => {
+    const opened = vi.fn();
+    window.addEventListener(OPEN_TASK_MENU_EVENT, opened);
+    try {
+      render(<MobileShell {...chatProps}>content</MobileShell>);
+      fireEvent.click(screen.getByRole('button', { name: `Task menu: ${task.title}` }));
+      expect(opened).toHaveBeenCalledOnce();
+      expect(opened.mock.calls[0][0].detail.rect).toBeDefined();
+    } finally {
+      window.removeEventListener(OPEN_TASK_MENU_EVENT, opened);
+    }
+  });
+
+  it('keeps a plain title outside a chat', () => {
+    render(<MobileShell {...baseProps} route="projects">content</MobileShell>);
+    expect(screen.queryByRole('button', { name: /^Task menu/ })).toBeNull();
+  });
+});
+
 describe('MobileShell — account footer', () => {
   it('shows who is signed in and asks before logging out', async () => {
     render(<MobileShell {...baseProps} accountUser={{ email: 'jorge@mindsdb.com' }}>content</MobileShell>);
@@ -81,7 +125,7 @@ describe('MobileShell — account footer', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
-  it('shows what is left of the plan above the account, and Manage usage opens Settings → Usage', async () => {
+  it('shows what is left of the plan above the account, and Manage opens Settings → Usage', async () => {
     const onNavigate = vi.fn();
     const usage = {
       reachable: true,
@@ -95,9 +139,35 @@ describe('MobileShell — account footer', () => {
       </HubUsageContext.Provider>,
     );
     await act(async () => { screen.getByRole('button', { name: /open menu/i }).click(); });
-    await act(async () => { screen.getByRole('button', { name: /Usage: 5-hour limit · 70% left/ }).click(); });
-    await act(async () => { screen.getByRole('button', { name: 'Manage usage' }).click(); });
+    await act(async () => { screen.getByRole('button', { name: /Usage: Session limit · 70% left/ }).click(); });
+    await act(async () => { screen.getByRole('button', { name: 'Manage' }).click(); });
     expect(onNavigate).toHaveBeenCalledWith('settings:usage');
+  });
+
+  it('lets a member select another organization and reports a refused switch', async () => {
+    const orgs = [{ id: 'one', name: 'First team' }, { id: 'two', name: 'Second team' }];
+    const switchOrg = vi.fn().mockResolvedValue({ ok: false, error: 'Switch refused' });
+    useMindsOrgs.mockReturnValue({ orgs, activeOrg: orgs[0], switchOrg });
+    render(<MobileShell {...baseProps} accountUser={{ sub: 'member' }}>content</MobileShell>);
+    fireEvent.click(screen.getByRole('button', { name: /open menu/i }));
+    const picker = screen.getByRole('combobox', { name: /organization/i });
+    expect(picker).toHaveValue('one');
+    fireEvent.change(picker, { target: { value: 'two' } });
+    expect(await screen.findByRole('alert')).toHaveTextContent('Switch refused');
+    expect(switchOrg).toHaveBeenCalledWith('two');
+    expect(picker).toHaveValue('one');
+  });
+
+  it('remembers the selected organization after the switch succeeds', async () => {
+    const orgs = [{ id: 'one', name: 'First team' }, { id: 'two', name: 'Second team' }];
+    const switchOrg = vi.fn().mockResolvedValue({ ok: true });
+    useMindsOrgs.mockReturnValue({ orgs, activeOrg: orgs[0], switchOrg });
+    render(<MobileShell {...baseProps} accountUser={{ sub: 'member' }}>content</MobileShell>);
+    fireEvent.click(screen.getByRole('button', { name: /open menu/i }));
+    await act(async () => {
+      fireEvent.change(screen.getByRole('combobox', { name: /organization/i }), { target: { value: 'two' } });
+    });
+    expect(rememberLastOrg).toHaveBeenCalledWith('member', 'two');
   });
 
   it('has no footer when nobody is signed in', () => {

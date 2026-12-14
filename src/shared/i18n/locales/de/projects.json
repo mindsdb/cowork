@@ -7,7 +7,8 @@
         "setUpAutoTopUp": "Automatische Aufladung einrichten",
         "manageAutoTopUp": "Automatische Aufladung verwalten",
         "updatePaymentMethod": "Zahlungsmethode aktualisieren",
-        "upgrade": "{tier, select, plus {Plus holen} pro {Auf Pro upgraden} other {Upgraden}}"
+        "upgrade": "{tier, select, plus {Plus holen} pro {Auf Pro upgraden} other {Upgraden}}",
+        "turnOnBalanceUse": "Guthabennutzung aktivieren"
       },
       "noFreeGrant": "Dieses Konto enthält keine kostenlosen Tokens. Jedes Modell wird über Ihr Guthaben abgerechnet.",
       "allowanceStop": {
@@ -15,21 +16,30 @@
         "withTime": "Ihr Gratiskontingent ist aufgebraucht und Ihr Guthaben ist leer. Laden Sie Guthaben auf, um weiterzuarbeiten, oder warten Sie, bis um {time} wieder mehr verfügbar ist.",
         "noTime": "Ihr Gratiskontingent und Ihr Guthaben sind aufgebraucht. Laden Sie Guthaben auf, um weiterzuarbeiten.",
         "noTimeMobile": "Ihr Gratiskontingent und Ihr Guthaben sind aufgebraucht.",
+        "noTimeMember": "Ihr Gratiskontingent und Ihr Guthaben sind aufgebraucht. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
         "noGrantMobile": "{noGrant} Ihr Guthaben ist aufgebraucht.",
-        "withTimeMobile": "Ihr Gratiskontingent ist aufgebraucht und Ihr Guthaben ist leer. Mehr verfügbar um {time}."
+        "noGrantMember": "{noGrant} Ihr Guthaben ist aufgebraucht. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
+        "withTimeMobile": "Ihr Gratiskontingent ist aufgebraucht und Ihr Guthaben ist leer. Mehr verfügbar um {time}.",
+        "withTimeMember": "Ihr Gratiskontingent ist aufgebraucht und Ihr Guthaben ist leer. Mehr verfügbar um {time}. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen."
       },
       "freeServingPaused": {
         "until": "Kostenlose Modelle sind für alle bis {until} pausiert. Ihr Kontingent wird dadurch nicht verbraucht. Laden Sie Guthaben auf, um jetzt weiterzuarbeiten.",
         "dailyReset": "Kostenlose Modelle sind für alle pausiert, bis das Tagesbudget zurückgesetzt wird. Ihr Kontingent wird dadurch nicht verbraucht. Laden Sie Guthaben auf, um jetzt weiterzuarbeiten.",
         "untilMobile": "Kostenlose Modelle sind für alle bis {until} pausiert. Ihr Kontingent wird dadurch nicht verbraucht.",
-        "dailyResetMobile": "Kostenlose Modelle sind für alle pausiert, bis das Tagesbudget zurückgesetzt wird. Ihr Kontingent wird dadurch nicht verbraucht."
+        "untilMember": "Kostenlose Modelle sind für alle bis {until} pausiert. Ihr Kontingent wird dadurch nicht verbraucht. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
+        "dailyResetMobile": "Kostenlose Modelle sind für alle pausiert, bis das Tagesbudget zurückgesetzt wird. Ihr Kontingent wird dadurch nicht verbraucht.",
+        "dailyResetMember": "Kostenlose Modelle sind für alle pausiert, bis das Tagesbudget zurückgesetzt wird. Ihr Kontingent wird dadurch nicht verbraucht. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen."
       },
       "balanceEmptySentence": "Ihr Guthaben ist aufgebraucht.",
+      "balanceEmptySentenceMember": "Ihr Guthaben ist aufgebraucht. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
+      "autoTopUpYouCan": "Sie können auch die automatische Aufladung einrichten.",
       "percentLeft": "Noch {percent} Ihres Gratiskontingents übrig",
       "autoTopUpFailed": {
         "title": "Automatische Aufladung fehlgeschlagen",
         "body": "Ihre Karte konnte nicht belastet werden. Laden Sie Guthaben auf oder aktualisieren Sie Ihre Zahlungsmethode.",
-        "bodyMobile": "Ihre Karte konnte nicht belastet werden."
+        "bodyFundsOnly": "Ihre Karte konnte nicht belastet werden. Laden Sie Guthaben auf, um weiterzumachen.",
+        "bodyMobile": "Ihre Karte konnte nicht belastet werden.",
+        "bodyMember": "Ihre Karte konnte nicht belastet werden. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen oder die Zahlungsmethode zu aktualisieren."
       },
       "balanceEmpty": {
         "title": "Guthaben aufgebraucht",
@@ -37,16 +47,22 @@
         "freeUsedToo": "Ihr Gratiskontingent ist ebenfalls aufgebraucht. Laden Sie Guthaben auf oder warten Sie, bis wieder mehr verfügbar ist.",
         "freeUsedTooWithTime": "Ihr Gratiskontingent ist ebenfalls aufgebraucht. Laden Sie Guthaben auf oder warten Sie, bis um {time} wieder mehr verfügbar ist.",
         "freeUsedTooMobile": "Auch Ihr Gratiskontingent ist aufgebraucht.",
+        "freeUsedTooMember": "Auch Ihr Gratiskontingent ist aufgebraucht. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
         "freeUsedTooWithTimeMobile": "Ihr Gratiskontingent ist ebenfalls aufgebraucht. Mehr verfügbar um {time}.",
-        "bodyMobile": "Ihr Guthaben ist aufgebraucht. Kostenpflichtige Modelle sind nicht verfügbar."
+        "freeUsedTooWithTimeMember": "Ihr Gratiskontingent ist ebenfalls aufgebraucht. Mehr verfügbar um {time}. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
+        "bodyMobile": "Ihr Guthaben ist aufgebraucht. Kostenpflichtige Modelle sind nicht verfügbar.",
+        "bodyMember": "Ihr Guthaben ist aufgebraucht. Kostenpflichtige Modelle sind nicht verfügbar. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen."
       },
       "balanceLow": {
         "title": "Guthaben wird knapp",
         "autoPending": "Noch {usd} übrig. Die automatische Aufladung wartet auf Ihre Bank.",
         "autoCapReached": "Noch {usd} übrig. Die automatische Aufladung ist pausiert, um im monatlichen Limit zu bleiben. Laden Sie Guthaben auf, um weiterzumachen.",
         "body": "Noch {usd} übrig. Laden Sie Guthaben auf oder aktivieren Sie die automatische Aufladung.",
+        "bodyFundsOnly": "Noch {usd} übrig. Laden Sie Guthaben auf, um weiterzumachen.",
         "bodyMobile": "Noch {usd} übrig.",
-        "autoCapReachedMobile": "Noch {usd} übrig. Die automatische Aufladung ist pausiert, um im monatlichen Limit zu bleiben."
+        "bodyMember": "Noch {usd} übrig. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
+        "autoCapReachedMobile": "Noch {usd} übrig. Die automatische Aufladung ist pausiert, um im monatlichen Limit zu bleiben.",
+        "autoCapReachedMember": "Noch {usd} übrig. Die automatische Aufladung ist pausiert, um im monatlichen Limit zu bleiben. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen."
       },
       "freeUsed": {
         "title": "Gratiskontingent aufgebraucht",
@@ -56,7 +72,8 @@
       "freeLow": {
         "body": "Danach nutzen kostenlose Modelle Ihr Guthaben, bis wieder mehr verfügbar ist.",
         "bodyWithTime": "Danach nutzen kostenlose Modelle Ihr Guthaben, bis um {time} wieder mehr verfügbar ist.",
-        "balanceLowToo": "Auch Ihr Guthaben ist niedrig ({usd})."
+        "balanceLowToo": "Auch Ihr Guthaben ist niedrig ({usd}).",
+        "balanceLowTooMember": "Auch Ihr Guthaben ist niedrig ({usd}). Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen."
       },
       "budgetExceeded": {
         "airOnPlan": "{hasModel, select, true {{scope, select, org {{model} ist gesperrt, bis ein Inhaber oder Administrator das Budget unter „Budgets“ erhöht. Andere Modelle funktionieren weiterhin.} other {{model} ist gesperrt, bis ein Administrator das Budget unter „Budgets“ erhöht. Andere Modelle funktionieren weiterhin.}}} other {{scope, select, org {Kostenpflichtige Modelle sind gesperrt, bis ein Inhaber oder Administrator das Budget unter „Budgets“ erhöht. MindsHub Air funktioniert weiterhin, solange das Kontingent Ihres Plans reicht.} other {Kostenpflichtige Modelle sind gesperrt, bis ein Administrator das Budget unter „Budgets“ erhöht. MindsHub Air funktioniert weiterhin, solange das Kontingent Ihres Plans reicht.}}}}",
@@ -64,20 +81,42 @@
         "airHasRoom": "{hasModel, select, true {{scope, select, org {{model} ist gesperrt, bis ein Inhaber oder Administrator das Budget unter „Budgets“ erhöht. Andere Modelle funktionieren weiterhin.} other {{model} ist gesperrt, bis ein Administrator das Budget unter „Budgets“ erhöht. Andere Modelle funktionieren weiterhin.}}} other {{scope, select, org {Kostenpflichtige Modelle sind gesperrt, bis ein Inhaber oder Administrator das Budget unter „Budgets“ erhöht. MindsHub Air funktioniert weiterhin, solange Ihr Gratiskontingent reicht.} other {Kostenpflichtige Modelle sind gesperrt, bis ein Administrator das Budget unter „Budgets“ erhöht. MindsHub Air funktioniert weiterhin, solange Ihr Gratiskontingent reicht.}}}}"
       },
       "window": {
-        "usedUpTitle": "{window, select, 7d {Wochenkontingent aufgebraucht} other {5-Stunden-Kontingent aufgebraucht}}",
+        "usedUpTitle": "{window, select, 7d {Wochenlimit aufgebraucht} other {Sitzungslimit aufgebraucht}}",
         "onWallet": "Weiter über Ihr Guthaben zu API-Preisen, bis wieder mehr verfügbar ist.",
+        "onWalletIfOn": "Aufgaben laufen über Ihr Guthaben zu API-Preisen weiter, wenn Sie die Guthabennutzung unter Abrechnung aktiviert haben, sonst pausieren sie, bis wieder mehr verfügbar ist.",
         "onWalletWithTime": "Weiter über Ihr Guthaben zu API-Preisen, bis um {time} wieder mehr verfügbar ist.",
+        "onWalletWithTimeIfOn": "Aufgaben laufen über Ihr Guthaben zu API-Preisen weiter, wenn Sie die Guthabennutzung unter Abrechnung aktiviert haben, sonst pausieren sie, bis um {time} wieder mehr verfügbar ist.",
         "paused": "Aufgaben in Ihrem Plan sind pausiert, bis wieder mehr verfügbar ist. Laden Sie Guthaben auf, um weiterzumachen.",
         "pausedWithTime": "Aufgaben in Ihrem Plan sind bis {time} pausiert. Laden Sie Guthaben auf, um weiterzumachen.",
         "pausedMobile": "Aufgaben in Ihrem Plan sind pausiert, bis wieder mehr verfügbar ist.",
+        "pausedMember": "Aufgaben in Ihrem Plan sind pausiert, bis wieder mehr verfügbar ist. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
         "pausedWithTimeMobile": "Aufgaben in Ihrem Plan sind bis {time} pausiert.",
-        "lowTitle": "{percent} Ihres {window, select, 7d {Wochenkontingents} other {5-Stunden-Kontingents}} übrig",
+        "pausedWithTimeMember": "Aufgaben in Ihrem Plan sind bis {time} pausiert. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
+        "pausedBalanceOff": "Aufgaben in Ihrem Plan sind pausiert, bis wieder mehr verfügbar ist. Aktivieren Sie die Guthabennutzung unter Abrechnung, um zu API-Preisen weiterzumachen.",
+        "pausedBalanceOffMember": "Aufgaben in Ihrem Plan sind pausiert, bis wieder mehr verfügbar ist. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
+        "pausedBalanceOffWithTime": "Aufgaben in Ihrem Plan sind bis {time} pausiert. Aktivieren Sie die Guthabennutzung unter Abrechnung, um zu API-Preisen weiterzumachen.",
+        "pausedBalanceOffWithTimeMember": "Aufgaben in Ihrem Plan sind bis {time} pausiert. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
+        "pausedBalanceOffFunds": "Aufgaben in Ihrem Plan sind pausiert, bis wieder mehr verfügbar ist. Aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um zu API-Preisen weiterzumachen.",
+        "pausedBalanceOffFundsMember": "Aufgaben in Ihrem Plan sind pausiert, bis wieder mehr verfügbar ist. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen.",
+        "pausedBalanceOffFundsWithTime": "Aufgaben in Ihrem Plan sind bis {time} pausiert. Aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um zu API-Preisen weiterzumachen.",
+        "pausedBalanceOffFundsWithTimeMember": "Aufgaben in Ihrem Plan sind bis {time} pausiert. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen.",
+        "lowTitle": "{percent} Ihres {window, select, 7d {Wochenlimits} other {Sitzungslimits}} übrig",
         "lowThenWallet": "Danach laufen Aufgaben über Ihr Guthaben zu API-Preisen weiter, bis wieder mehr verfügbar ist.",
+        "lowThenWalletIfOn": "Danach laufen Aufgaben über Ihr Guthaben zu API-Preisen weiter, wenn Sie die Guthabennutzung unter Abrechnung aktiviert haben, sonst pausieren sie, bis wieder mehr verfügbar ist.",
         "lowThenWalletWithTime": "Danach laufen Aufgaben über Ihr Guthaben zu API-Preisen weiter, bis um {time} wieder mehr verfügbar ist.",
+        "lowThenWalletWithTimeIfOn": "Danach laufen Aufgaben über Ihr Guthaben zu API-Preisen weiter, wenn Sie die Guthabennutzung unter Abrechnung aktiviert haben, sonst pausieren sie, bis um {time} wieder mehr verfügbar ist.",
         "lowThenPause": "Danach pausieren Aufgaben, bis wieder mehr verfügbar ist.",
-        "lowThenPauseWithTime": "Danach pausieren Aufgaben bis {time}."
+        "lowThenPauseWithTime": "Danach pausieren Aufgaben bis {time}.",
+        "rolling": "{window, select, 7d {Jede Nutzung zählt nach 7 Tagen nicht mehr mit, es gibt also keinen festen Tag für das Zurücksetzen.} other {Jede Nutzung zählt nach 5 Stunden nicht mehr mit.}}"
       },
-      "resetsAt": "Mehr verfügbar um {time}."
+      "resetsAt": "Mehr verfügbar um {time}.",
+      "notInPlan": {
+        "title": "Dieses Modell ist nicht in Ihrem Plan enthalten",
+        "balanceOff": "Aktivieren Sie die Guthabennutzung unter Abrechnung, um es zu API-Preisen zu nutzen.",
+        "balanceOffMember": "Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
+        "balanceOffFunds": "Aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um es zu API-Preisen zu nutzen.",
+        "balanceOffFundsMember": "Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen."
+      }
     },
     "scheduleWhen": {
       "timeZone": "Ortszeit {city}",
@@ -125,7 +164,12 @@
         "allowanceExhausted": "Keine kostenlosen Tokens verfügbar und das Guthaben ist aufgebraucht.",
         "freeAirPaused": "Kostenlose Modelle sind derzeit pausiert.",
         "budgetExceeded": "Ein Budget ist aufgebraucht.",
-        "walletEmptyMobile": "Kein Guthaben verfügbar."
+        "planLimit": "Plan-Limit erreicht. Aktivieren Sie die Guthabennutzung unter Abrechnung, um weiterzumachen.",
+        "planLimitMember": "Plan-Limit erreicht. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
+        "planLimitFunds": "Plan-Limit erreicht und das Guthaben ist leer. Aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um weiterzumachen.",
+        "planLimitFundsMember": "Plan-Limit erreicht und das Guthaben ist leer. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen.",
+        "walletEmptyMobile": "Kein Guthaben verfügbar.",
+        "walletEmptyMember": "Kein Guthaben verfügbar. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen."
       },
       "missingApiKey": "Fügen Sie rechts einen API-Schlüssel hinzu.",
       "missingBaseUrl": "Fügen Sie rechts eine Basis-URL hinzu.",
@@ -223,7 +267,9 @@
         "both": "Beiden Modellen ist vor dem Abschluss das Guthaben ausgegangen, daher kann dieser Durchgang nicht bewertet werden.",
         "one": "{name} ist vor dem Abschluss das Guthaben ausgegangen, daher kann dieser Durchgang nicht bewertet werden.",
         "bothBudget": "{scope, select, org {Beide Modelle haben vor dem Abschluss das Budget Ihrer Organisation erreicht} workspace {Beide Modelle haben vor dem Abschluss das Budget dieses Arbeitsbereichs erreicht} api_key {Beide Modelle haben vor dem Abschluss das Budget dieses API-Schlüssels erreicht} team {Beide Modelle haben vor dem Abschluss das Budget Ihres Teams erreicht} member {Beide Modelle haben vor dem Abschluss Ihr Budget erreicht} other {Beide Modelle haben vor dem Abschluss ein Budget erreicht}}, daher kann dieser Durchgang nicht bewertet werden.",
-        "oneBudget": "{scope, select, org {{name} hat vor dem Abschluss das Budget Ihrer Organisation erreicht} workspace {{name} hat vor dem Abschluss das Budget dieses Arbeitsbereichs erreicht} api_key {{name} hat vor dem Abschluss das Budget dieses API-Schlüssels erreicht} team {{name} hat vor dem Abschluss das Budget Ihres Teams erreicht} member {{name} hat vor dem Abschluss Ihr Budget erreicht} other {{name} hat vor dem Abschluss ein Budget erreicht}}, daher kann dieser Durchgang nicht bewertet werden."
+        "oneBudget": "{scope, select, org {{name} hat vor dem Abschluss das Budget Ihrer Organisation erreicht} workspace {{name} hat vor dem Abschluss das Budget dieses Arbeitsbereichs erreicht} api_key {{name} hat vor dem Abschluss das Budget dieses API-Schlüssels erreicht} team {{name} hat vor dem Abschluss das Budget Ihres Teams erreicht} member {{name} hat vor dem Abschluss Ihr Budget erreicht} other {{name} hat vor dem Abschluss ein Budget erreicht}}, daher kann dieser Durchgang nicht bewertet werden.",
+        "bothPlanLimit": "Beide Modelle haben vor dem Abschluss das Limit Ihres Plans erreicht, daher kann diese Runde nicht bewertet werden.",
+        "onePlanLimit": "{name} hat vor dem Abschluss das Limit Ihres Plans erreicht, daher kann diese Runde nicht bewertet werden."
       },
       "verdict": {
         "tie": "Etwa gleich",
@@ -239,7 +285,8 @@
         "rateLimited": "Ratenlimit erreicht",
         "failed": "Fehlgeschlagen",
         "stopped": "Gestoppt",
-        "budgetReached": "Budget erreicht"
+        "budgetReached": "Budget erreicht",
+        "planLimit": "Plan-Limit erreicht"
       },
       "block": {
         "loadFailed": "Eine Seite konnte nicht geladen werden. Versuchen Sie es oben erneut, bevor Sie nachfragen.",
@@ -249,13 +296,23 @@
         "firstFailed": "Die Aufgabe hat noch keines der Modelle erreicht. Versuchen Sie oben, sie erneut zu senden.",
         "outOfCreditsBoth": "Beide Modelle wurden gestoppt, weil das Guthaben aufgebraucht ist. Laden Sie Guthaben auf, um weiter zu vergleichen.",
         "outOfCreditsOne": "{name} wurde gestoppt, weil das Guthaben aufgebraucht ist. Laden Sie Guthaben auf, um weiter zu vergleichen.",
+        "balanceOffBoth": "Beide Modelle haben am Limit Ihres Plans angehalten. Aktivieren Sie die Guthabennutzung unter Abrechnung, um weiter zu vergleichen.",
+        "balanceOffBothMember": "Beide Modelle haben am Limit Ihres Plans angehalten. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
+        "balanceOffOne": "{name} hat am Limit Ihres Plans angehalten. Aktivieren Sie die Guthabennutzung unter Abrechnung, um weiter zu vergleichen.",
+        "balanceOffOneMember": "{name} hat am Limit Ihres Plans angehalten. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
+        "balanceOffFundsBoth": "Beide Modelle haben am Limit Ihres Plans angehalten. Aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um weiter zu vergleichen.",
+        "balanceOffFundsBothMember": "Beide Modelle haben am Limit Ihres Plans angehalten. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen.",
+        "balanceOffFundsOne": "{name} hat am Limit Ihres Plans angehalten. Aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um weiter zu vergleichen.",
+        "balanceOffFundsOneMember": "{name} hat am Limit Ihres Plans angehalten. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen.",
         "bothWorking": "Sie können nachfragen, sobald beide Modelle fertig sind.",
         "oneWorking": "Sie können nachfragen, sobald {name} fertig ist.",
         "bothContinued": "Beide Seiten wurden als Aufgaben fortgesetzt, daher nimmt dieser Vergleich keine weiteren Nachrichten an.",
         "sideContinued": "{name} wurde als Aufgabe fortgesetzt. Senden Sie nur an {other}.",
         "sideWorking": "{name} arbeitet noch. Senden Sie nur an {other} oder warten Sie.",
         "outOfCreditsBothMobile": "Beide Modelle wurden gestoppt, weil das Guthaben aufgebraucht ist.",
-        "outOfCreditsOneMobile": "{name} wurde gestoppt, weil das Guthaben aufgebraucht ist."
+        "outOfCreditsBothMember": "Beide Modelle wurden gestoppt, weil das Guthaben aufgebraucht ist. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
+        "outOfCreditsOneMobile": "{name} wurde gestoppt, weil das Guthaben aufgebraucht ist.",
+        "outOfCreditsOneMember": "{name} wurde gestoppt, weil das Guthaben aufgebraucht ist. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen."
       },
       "twiceTheCredits": "Ein Vergleich nutzt zwei Modelle und verbraucht daher etwa doppelt so viel Guthaben wie eine Aufgabe.",
       "turnsTitle": "{nameA}: {countA, plural, one {# Durchgang} other {# Durchgänge}} · {nameB}: {countB, plural, one {# Durchgang} other {# Durchgänge}}",
@@ -491,12 +548,17 @@
     "modelCatalog": {
       "modelRouter": {
         "label": "Model Router",
-        "desc": "Leitet automatisch an das für dieses Konto konfigurierte Modell weiter"
+        "desc": "Leitet automatisch an das für dieses Konto konfigurierte Modell weiter",
+        "fallback": "{running} · {model} {reason, select, restricted {ist eingeschränkt} budget {hat das Budget überschritten} unavailable {ist nicht verfügbar} other {braucht Guthaben}}"
       },
       "operatorDefault": "Standard des Betreibers",
       "restricted": {
         "title": "Ein Administrator Ihrer Organisation hat dieses Modell eingeschränkt.",
         "tag": "Eingeschränkt"
+      },
+      "zdrRestricted": {
+        "title": "Zero Data Retention ist aktiviert, daher können nur Modelle von ZDR-konformen Anbietern verwendet werden.",
+        "tag": "Zero Data Retention"
       },
       "needsCredits": "Guthaben erforderlich",
       "budgetReached": {
@@ -505,7 +567,9 @@
       },
       "notInTier": {
         "tag": "{tier, select, plus {Plus erforderlich} pro {Pro erforderlich} other {Upgrade erforderlich}}",
-        "title": "Das Kontingent Ihres Plans deckt dieses Modell nicht ab. Upgraden Sie oder laden Sie Guthaben auf, um es zu API-Preisen zu nutzen."
+        "title": "Das Kontingent Ihres Plans deckt dieses Modell nicht ab. Upgraden Sie oder laden Sie Guthaben auf, um es zu API-Preisen zu nutzen.",
+        "titleBalanceOff": "Das Kontingent Ihres Plans deckt dieses Modell nicht ab. Upgraden Sie oder aktivieren Sie die Guthabennutzung unter Abrechnung, um es zu API-Preisen zu nutzen.",
+        "titleBalanceOffFunds": "Das Kontingent Ihres Plans deckt dieses Modell nicht ab. Upgraden Sie, oder aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um es zu API-Preisen zu nutzen."
       }
     },
     "settingsTransform": {
@@ -598,6 +662,7 @@
     "lastFailed": "Zuletzt fehlgeschlagen",
     "lastRunFailed": "Letzte Ausführung fehlgeschlagen",
     "stoppedAtLimit": "An Limit gestoppt",
+    "waitingForUser": "Antwort erforderlich",
     "writesRefused": "Freigabe nötig",
     "done": "Fertig",
     "active": "Aktiv"
@@ -633,6 +698,8 @@
     "partialNote": "Einige Aktionen wurden möglicherweise abgeschlossen. Prüfen Sie die Ausführung, bevor Sie sie wiederholen.",
     "limitTitle": "Die letzte Ausführung wurde an einem Limit gestoppt",
     "limitNote": "Ein Teil der Arbeit ist möglicherweise erledigt. Prüfen Sie die Ausführung, bevor Sie sie wiederholen.",
+    "waitingTitle": "Der letzte Lauf benötigt deine Antwort",
+    "waitingNote": "Öffne die Unterhaltung, um zu antworten.",
     "approvalTitle": "Die Änderungen des letzten Laufs wurden nicht freigegeben",
     "failedTitle": "Die letzte Ausführung ist fehlgeschlagen",
     "resume": "Fortsetzen",
@@ -650,6 +717,8 @@
     "succeededBody": "„{title}“ hat eine Ausführung abgeschlossen. Zum Öffnen klicken.",
     "succeededToast": "Die geplante Aufgabe „{title}“ hat eine Ausführung abgeschlossen.",
     "openAction": "Aufgabe öffnen",
+    "waitingTitle": "Antwort erforderlich",
+    "waitingLine": "„{title}“ benötigt deine Antwort.",
     "stoppedTitle": "Geplante Aufgabe angehalten",
     "stoppedBody": "„{title}“ hat vor dem Abschluss sein Limit erreicht und wurde angehalten. Zum Prüfen klicken.",
     "stoppedToast": "Geplante Aufgabe „{title}“ hat vor dem Abschluss ihr Limit erreicht und wurde angehalten.",
@@ -720,7 +789,10 @@
     "saveAndRunOnce": "Speichern und einmal ausführen",
     "saving": "Wird gespeichert…",
     "saveChanges": "Änderungen speichern",
-    "schedule": "Planen"
+    "schedule": "Planen",
+    "sendToTeams": "Ergebnisse an meinen Teams-Chat senden",
+    "sendToTeamsHint": "Die Antwort jedes abgeschlossenen Laufs geht an deinen persönlichen Chat mit {agent} in Teams.",
+    "sendToTeamsNotConnected": "Teams ist nicht verbunden, daher werden keine Ergebnisse gesendet. Verbinde Microsoft Teams (Bot) unter „Apps und Daten verbinden“."
   },
   "scheduledView": {
     "sort": {
@@ -757,6 +829,7 @@
       "failed": "Fehlgeschlagen",
       "cancelled": "Gestoppt",
       "stoppedAtLimit": "An Limit gestoppt",
+      "waitingForUser": "Antwort erforderlich",
       "writesRefused": "Nicht freigegeben"
     },
     "sentence": "{when}, {zone}",
@@ -785,7 +858,13 @@
     "statusWithReason": "{status}: {reason}",
     "openFailedRun": "Fehlgeschlagene Ausführung von {when} öffnen: {reason}",
     "openRun": "Ausführung von {when} öffnen",
-    "showOlder": "Ältere Ausführungen anzeigen"
+    "showOlder": "Ältere Ausführungen anzeigen",
+    "teamsDelivery": {
+      "sending": "Wird an Teams gesendet…",
+      "delivered": "An Teams gesendet",
+      "failed": "Nicht an Teams gesendet",
+      "unknown": "Möglicherweise nicht in Teams angekommen"
+    }
   },
   "contextFileModal": {
     "download": "Herunterladen",

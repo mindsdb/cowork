@@ -104,6 +104,8 @@
       "switchToAir": "Switch to MindsHub Air",
       "balanceRanOut": "Your balance ran out before this task finished. Add funds before starting another task.",
       "balanceEmptyAirLeft": "Your balance is empty, so this model can't run. MindsHub Air can still run on your free allowance.",
+      "askAdmin": "Ask an admin of your organization to add funds.",
+      "autoTopUpYouCan": "You can also set up auto top up.",
       "providerUnavailableTitle": "The provider is temporarily unavailable",
       "providerPausedBody": "The provider has paused requests. Try again later or contact your administrator.",
       "freeAirPausedTitle": "Free models are paused",
@@ -115,6 +117,7 @@
       "openSettings": "Open Settings",
       "autoTopUpFailedTitle": "Auto top up failed",
       "autoTopUpFailedBody": "We couldn't add funds to your balance. Add funds or update your payment method to keep tasks running.",
+      "autoTopUpFailedBodyFundsOnly": "We couldn't charge your card. Add funds to keep going.",
       "rateLimitedTitle": "Too many requests too quickly",
       "tryAgainIn": "Try again in {seconds}s",
       "tryAgain": "Try again",
@@ -122,13 +125,27 @@
       "budgetUsedUpTitle": "{scope, select, org {{period, select, day {Your organization's daily budget is used up} month {Your organization's monthly budget is used up} year {Your organization's yearly budget is used up} other {Your organization's budget is used up}}} workspace {{period, select, day {This workspace's daily budget is used up} month {This workspace's monthly budget is used up} year {This workspace's yearly budget is used up} other {This workspace's budget is used up}}} api_key {{period, select, day {This API key's daily budget is used up} month {This API key's monthly budget is used up} year {This API key's yearly budget is used up} other {This API key's budget is used up}}} team {{period, select, day {Your team's daily budget is used up} month {Your team's monthly budget is used up} year {Your team's yearly budget is used up} other {Your team's budget is used up}}} member {{period, select, day {Your daily budget is used up} month {Your monthly budget is used up} year {Your yearly budget is used up} other {Your budget is used up}}} other {{period, select, day {A daily budget is used up} month {A monthly budget is used up} year {A yearly budget is used up} other {A budget is used up}}}}",
       "viewBudgets": "View budgets",
       "balanceRanOutMobile": "Your balance ran out before this task finished.",
+      "balanceRanOutMember": "Your balance ran out before this task finished. Ask an admin of your organization to add funds.",
       "autoTopUpFailedBodyMobile": "We couldn't charge your card.",
+      "autoTopUpFailedBodyMember": "We couldn't charge your card. Ask an admin of your organization to add funds or update the payment method.",
       "connectProviderBodyMobile": "Connect your own provider in Settings.",
-      "windowUsedUpTitle": "Plan allowance used up",
-      "windowPausedUntil": "You've used your {window, select, 7d {weekly} 5h {5-hour} other {plan}} allowance and your balance is empty. Paused until {time}. Add funds to keep going.",
-      "windowPaused": "You've used your {window, select, 7d {weekly} 5h {5-hour} other {plan}} allowance and your balance is empty. Paused until it resets. Add funds to keep going.",
-      "windowPausedUntilMobile": "You've used your {window, select, 7d {weekly} 5h {5-hour} other {plan}} allowance. Paused until {time}.",
-      "windowPausedMobile": "You've used your {window, select, 7d {weekly} 5h {5-hour} other {plan}} allowance. Paused until it resets.",
+      "windowUsedUpTitle": "Plan limit used up",
+      "windowPausedUntil": "You've used your {window, select, 7d {weekly} 5h {session} other {plan}} limit and your balance is empty. Paused until {time}. Add funds to keep going.",
+      "windowPaused": "You've used your {window, select, 7d {weekly} 5h {session} other {plan}} limit and your balance is empty. Paused until more is available. Add funds to keep going.",
+      "windowPausedUntilMobile": "You've used your {window, select, 7d {weekly} 5h {session} other {plan}} limit. Paused until {time}.",
+      "windowPausedUntilMember": "You've used your {window, select, 7d {weekly} 5h {session} other {plan}} limit. Paused until {time}. Ask an admin of your organization to add funds.",
+      "windowPausedMobile": "You've used your {window, select, 7d {weekly} 5h {session} other {plan}} limit. Paused until more is available.",
+      "windowPausedMember": "You've used your {window, select, 7d {weekly} 5h {session} other {plan}} limit. Paused until more is available. Ask an admin of your organization to add funds.",
+      "windowUsedUpBalanceOffTitle": "You've used your {window, select, 7d {weekly} 5h {session} other {plan}} limit",
+      "windowPausedUntilBalanceOff": "Paused until {time}. To keep going now, turn on balance use in Billing to pay at API rates.",
+      "windowPausedUntilBalanceOffMember": "Paused until {time}. Ask an owner of your organization to turn on balance use.",
+      "windowPausedBalanceOff": "Paused until more is available. To keep going now, turn on balance use in Billing to pay at API rates.",
+      "windowPausedBalanceOffMember": "Paused until more is available. Ask an owner of your organization to turn on balance use.",
+      "windowPausedUntilBalanceOffFunds": "Paused until {time}. To keep going now, turn on balance use and add funds in Billing to pay at API rates.",
+      "windowPausedUntilBalanceOffFundsMember": "Paused until {time}. Ask an owner of your organization to turn on balance use and add funds.",
+      "windowPausedBalanceOffFunds": "Paused until more is available. To keep going now, turn on balance use and add funds in Billing to pay at API rates.",
+      "windowPausedBalanceOffFundsMember": "Paused until more is available. Ask an owner of your organization to turn on balance use and add funds.",
+      "turnOnBalanceUse": "Turn on balance use",
       "planOffer": "{tier, select, pro {Or get Pro, which includes this model, for a larger allowance instead of paying as you go.} other {Or get Plus for a larger allowance instead of paying as you go.}}",
       "planNowActive": "You're on {tier, select, pro {Pro} other {Plus}} now. Send the task again to keep going."
     },
@@ -137,11 +154,12 @@
       "freeLowRefills": "Free allowance {percent} left · more available at {time}",
       "freeUsed": "Free allowance used up · now using your balance",
       "freeUsedUntil": "Free allowance used up · now using your balance until {time}",
-      "windowLow": "{percent} of your {window, select, 7d {weekly} other {5-hour}} allowance left",
-      "windowLowResets": "{percent} of your {window, select, 7d {weekly} other {5-hour}} allowance left · more available at {time}",
-      "windowUsed": "{window, select, 7d {Weekly} other {5-hour}} allowance used up",
-      "windowUsedUntil": "{window, select, 7d {Weekly} other {5-hour}} allowance used up · paused until {time}",
-      "windowOnWallet": "{window, select, 7d {Weekly} other {5-hour}} allowance used up · now using your wallet at API rates"
+      "windowLow": "{percent} of your {window, select, 7d {weekly} other {session}} limit left",
+      "windowLowResets": "{percent} of your {window, select, 7d {weekly} other {session}} limit left · more available at {time}",
+      "windowUsed": "{window, select, 7d {Weekly limit used up} other {Session limit used up}}",
+      "windowUsedUntil": "{window, select, 7d {Weekly limit used up} other {Session limit used up}} · paused until {time}",
+      "windowOnWallet": "{window, select, 7d {Weekly limit used up} other {Session limit used up}} · now using your balance at API rates",
+      "windowOnWalletIfOn": "{window, select, 7d {Weekly limit used up} other {Session limit used up}} · your balance pays at API rates if balance use is on in Billing"
     },
     "reconnect": {
       "couldNotReconnect": "Could not reconnect. Try signing out and back in.",
@@ -163,16 +181,24 @@
     "model": {
       "thisModel": "This model",
       "restrictedTitle": "{model} is restricted",
+      "zdrRestrictedTitle": "{model} isn't available under zero data retention",
       "unavailableTitle": "{model} isn't available right now",
       "askOperatorBody": "Ask your operator to check the configured model and its access.",
       "restrictedBody": "An admin in your organization restricted this model. Choose another model in Settings.",
+      "zdrRestrictedBody": "Zero data retention is on for your organization, so this model isn't available. Choose another model in Settings.",
       "needsCreditsTitle": "{model} needs credits",
       "needsCreditsBody": "You don't have enough credits for this model. Top up your balance to use it.",
       "disabledBody": "This model is turned off for your workspace. Choose another model in Settings.",
       "topUpBalance": "Top up balance",
       "needsCreditsBodyMobile": "You don't have enough credits for this model.",
+      "needsCreditsBodyMember": "You don't have enough credits for this model. Ask an admin of your organization to add funds.",
       "notInTierTitle": "{model} isn't in your plan",
-      "notInTierBody": "{tier, select, plus {{model} is included with Plus.} pro {{model} is included with Pro.} other {Your plan doesn't include {model}.}} Upgrade, or add funds to use it at API rates."
+      "notInTierBody": "{tier, select, plus {{model} is included with Plus.} pro {{model} is included with Pro.} other {Your plan doesn't include {model}.}} Upgrade, or add funds to use it at API rates.",
+      "notInTierBodyMember": "{tier, select, plus {{model} is included with Plus.} pro {{model} is included with Pro.} other {Your plan doesn't include {model}.}} Ask an admin of your organization to add funds.",
+      "notInTierBalanceOffBody": "{tier, select, plus {{model} is included with Plus.} pro {{model} is included with Pro.} other {Your plan doesn't include {model}.}} Upgrade, or turn on balance use in Billing to use it at API rates.",
+      "notInTierBalanceOffBodyMember": "{tier, select, plus {{model} is included with Plus.} pro {{model} is included with Pro.} other {Your plan doesn't include {model}.}} Ask an owner of your organization to turn on balance use.",
+      "notInTierBalanceOffFundsBody": "{tier, select, plus {{model} is included with Plus.} pro {{model} is included with Pro.} other {Your plan doesn't include {model}.}} Upgrade, or turn on balance use and add funds in Billing to use it at API rates.",
+      "notInTierBalanceOffFundsBodyMember": "{tier, select, plus {{model} is included with Plus.} pro {{model} is included with Pro.} other {Your plan doesn't include {model}.}} Ask an owner of your organization to turn on balance use and add funds."
     },
     "overloaded": {
       "theModelProvider": "The model provider",
@@ -253,6 +279,8 @@
       }
     },
     "reconnecting": "Trying to reconnect",
+    "reconnectIn": "Couldn’t reach the task. Trying again in {seconds, plural, one {# second} other {# seconds}}.",
+    "reconnectNow": "Try now",
     "nextSteps": {
       "groupLabel": "Next steps",
       "ownData": "Do this with my own data",
@@ -496,7 +524,7 @@
     "popoverTitle": "Where {figure} came from"
   },
   "markdown": {
-    "artifactLocalLinkTitle": "This file is in the Live Artifacts panel — open or download it there",
+    "artifactLocalLinkTitle": "This file is in the Artifacts panel — open or download it there",
     "linkBlocked": "Link blocked: unsupported URL scheme",
     "opensInNewWindow": " (opens in new window)",
     "copied": "Copied",
@@ -542,6 +570,7 @@
       "pillLabel": "Create slides",
       "chipLabel": "Slides",
       "placeholder": "Describe your presentation topic",
+      "summary": "A finished presentation you can present, share by link or print to PDF.",
       "samples": {
         "0": "Build quarterly sales performance dashboard",
         "1": "Analyze competitor landscape and positioning",
@@ -549,6 +578,32 @@
         "3": "Research market opportunity for product launch",
         "4": "Draft this week's update from last week's",
         "5": "Turn a report into a presentation"
+      },
+      "starts": {
+        "make": {
+          "label": "Make a new deck",
+          "description": "From an idea or a few notes",
+          "heading": "Let's make your presentation",
+          "placeholder": "What's your presentation about? Paste notes or attach a document"
+        },
+        "improve": {
+          "label": "Improve my deck",
+          "description": "Redesign, shorten or add speaker notes",
+          "heading": "Let's improve your deck",
+          "placeholder": "What should change? For example: a cleaner design, cut it to 10 slides, add speaker notes",
+          "attachTitle": "Attach your deck",
+          "attachHint": "PowerPoint or PDF",
+          "fallback": "No deck to hand? Pick {start} instead.",
+          "phoneFallback": "Deck not on this phone? Describe it instead"
+        },
+        "document": {
+          "label": "Turn a document into slides",
+          "description": "From a report, doc or article",
+          "heading": "Let's turn your document into slides",
+          "placeholder": "Paste your document here or attach it, and say who the talk is for",
+          "attachTitle": "Attach your document",
+          "attachHint": "Word, PDF or text, or paste it into the box"
+        }
       }
     },
     "website": {
@@ -653,7 +708,8 @@
     "own-work": {
       "chipLabel": "Your work",
       "placeholder": "Paste text or a link, or attach a file"
-    }
+    },
+    "chooseFile": "Choose file"
   },
   "taskRows": {
     "openProject": "Open {project}",
@@ -821,7 +877,8 @@
     "endedReason": "The call ended ({reason}).",
     "needsCredits": "You need to add credits to your account to use voice mode.",
     "needsCreditsMobile": "Voice mode needs credits on your account.",
-    "addCredits": "Add credits"
+    "addCredits": "Add credits",
+    "askAdmin": "Ask an admin of your organization to add funds."
   },
   "connectorDraft": {
     "notSaved": "Connector template · not saved",

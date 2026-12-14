@@ -41,6 +41,7 @@ import i18n from '../../../lib/i18n';
 import { isGoodbye } from './goodbye';
 import { offersBilling } from '../billingLinks';
 import { forTheAvatar, withoutPhoneNumbers } from './forTheAvatar';
+import { host } from '../../../platform/host';
 
 const CHANNEL = 'oai-events';
 const CAPTION_CHARS = 180;
@@ -146,6 +147,11 @@ const tr = (key, vars) => i18n.t(`voiceCall.${key}`, { ns: 'chat', ...vars });
 
 // MindsHub refused the session for want of credits (its 402, kept by the
 // server): the person can fix it by adding some (ENG-4923).
+// The phases in which the screen stays on (ENG-5274): a phone that locks
+// suspends the page and the microphone with it, ending the call mid-sentence.
+const AWAKE_PHASES = new Set(['starting', 'live', 'ending']);
+export const keepsScreenOn = (phase) => AWAKE_PHASES.has(phase);
+
 export const needsCreditsFailure = (err) => err?.status === 402;
 
 export function voiceStartFailure(err) {
@@ -704,6 +710,9 @@ export function useVoiceCall({ onAsk, context, busy, onAway }) {
     tracks.forEach((t) => { t.enabled = on; });
     setMicOn(on);
   }, []);
+
+  const awake = keepsScreenOn(phase);
+  useEffect(() => (awake ? host.keepScreenAwake() : undefined), [awake]);
 
   // Leaving the app hangs up.
   useEffect(() => {

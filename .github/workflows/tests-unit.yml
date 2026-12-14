@@ -14,12 +14,18 @@ name: Tests (unit)
 
 on:
   workflow_call:
+    inputs:
+      reuse-staging:
+        description: An equivalent staging run passed the selected unit jobs.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   windows-signing-contract:
+    if: ${{ !inputs.reuse-staging }}
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -37,6 +43,7 @@ jobs:
       - run: npm exec -- vitest run src/main/packaging-version.invariant.test.ts src/main/ui-file-protocol.test.ts
 
   locked-server-install:
+    if: ${{ !inputs.reuse-staging }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -157,16 +164,19 @@ jobs:
         # the PR was opened, which drops out of the checkout once the base moves.
         env:
           BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
-        run: node scripts/lint-suppressions.mjs "$BASE" >> "$GITHUB_STEP_SUMMARY"
+        # Check every baseline before failing, so one push reports every increase.
+        run: |
+          status=0
+          for baseline in eslint-suppressions.json eslint-tooling-suppressions.json oxlint-suppressions.json; do
+            node scripts/lint-suppressions.mjs "$BASE" "$baseline" >> "$GITHUB_STEP_SUMMARY" || status=1
+          done
+          exit $status
 
-  test:
-    runs-on: ubuntu-latest # unit/component only — no native/Electron dep
-    # 560 to 800 s on a typical runner; a slow one passes 900 s.
-    timeout-minutes: 25
-    env:
-      COWORK_SERVER_CHANNEL: ''
-      ANTHROPIC_API_KEY: ''
-      OPENAI_API_KEY: ''
+  # Typecheck and the script checks, once per run rather than once per shard.
+  typecheck:
+    if: ${{ !inputs.reuse-staging }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -176,6 +186,8 @@ jobs:
       - uses: ./.github/actions/retry # self-heal transient install flakes
         with:
           command: npm ci
+      - name: Verify PR test reuse decisions
+        run: python3 -m unittest discover -s scripts -p test_ci_pr_evidence.py
       - name: Typecheck (main + renderer)
         run: npm run typecheck
       - name: Published macOS setup smoke contract
@@ -192,8 +204,85 @@ jobs:
         run: npm run check:i18n
       - name: Translation check rules
         run: npm run test:i18n-check
-      - name: Unit + component tests + coverage
-        run: npm run test:coverage
+      - name: Unit shard bookkeeping and coverage comparison
+        run: node --test scripts/unit-shards.test.mjs scripts/coverage-parity.test.mjs
+
+  # Vitest in five parts of about equal recorded time (tests/shard-sequencer.ts),
+  # each on every core of its runner. The `test` job merges their results and
+  # coverage. Five parts keep the slowest near 6 minutes on a typical runner.
+  unit-shard:
+    if: ${{ !inputs.reuse-staging }}
+    runs-on: ubuntu-latest # unit/component only — no native/Electron dep
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5]
+    env:
+      COWORK_SERVER_CHANNEL: ''
+      ANTHROPIC_API_KEY: ''
+      OPENAI_API_KEY: ''
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: ./.github/actions/retry # self-heal transient install flakes
+        with:
+          command: npm ci
+      # Vitest starts the files that took longest last time first. npm ci empties
+      # node_modules, so the cache goes back after it.
+      - uses: actions/cache@v4
+        with:
+          path: node_modules/.vite/vitest
+          key: vitest-results-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: vitest-results-${{ matrix.shard }}-
+      - name: Unit + component tests, shard ${{ matrix.shard }} of 5
+        # Vitest's default of one worker fewer than the cores: a worker on every core
+        # slowed each test by about 30% and pushed whole-App tests past their budgets.
+        run: >-
+          npm run test:shard -- --shard=${{ matrix.shard }}/5
+          --reporter=default --reporter=github-actions
+          --reporter=blob --outputFile.blob=unit-shard/blob/blob-${{ matrix.shard }}.json
+          --reporter=junit --outputFile.junit=unit-shard/junit/vitest-results-${{ matrix.shard }}.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unit-shard-${{ matrix.shard }}
+          path: unit-shard/
+          retention-days: 7
+
+  # The unit result: every shard and the typecheck passed, every test file ran
+  # in exactly one shard, and the merged coverage meets the thresholds.
+  test:
+    if: ${{ !inputs.reuse-staging }}
+    needs: [typecheck, unit-shard]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: ./.github/actions/retry # self-heal transient install flakes
+        with:
+          command: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: unit-shard-*
+          path: unit-shard
+          merge-multiple: true
+      - name: Every test file ran in exactly one shard
+        run: |
+          npm exec -- vitest list --filesOnly --json=vitest-files.json
+          node scripts/unit-shards.mjs check vitest-files.json unit-shard/junit/*.xml
+      - name: Merged results + coverage
+        # The JUnit report lists every test ID, so a run's IDs can be compared
+        # with a staging run's. Naming reporters replaces Vitest's defaults, so
+        # the list repeats them.
+        run: npm run test:merge -- --reporter=default --reporter=junit --outputFile.junit=vitest-results.xml
       - name: Coverage summary
         # Renders the json-summary into the run's Summary tab. No third-party
         # action, no extra permissions (qa.md §7 supply-chain stance).
@@ -216,6 +305,12 @@ jobs:
         with:
           name: coverage
           path: coverage/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unit-test-results
+          path: vitest-results.xml
+          retention-days: 7
 
   build:
     runs-on: ubuntu-latest
@@ -240,6 +335,22 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      # Bump this pin whenever cowork-server's staging branch changes any of the
+      # paths below, so the inline artifact fixtures test the shim that ships.
+      - name: Check out the server preview shim for the inline artifact fixtures
+        uses: actions/checkout@v4
+        with:
+          repository: mindsdb/cowork-server
+          ref: c6d161dbd16931000a621afb01893cd92441dfee
+          path: .ci-server
+          sparse-checkout: |
+            /cowork/__init__.py
+            /cowork/services/__init__.py
+            /cowork/services/preview_shim.*
+            /cowork/services/comments_layer.py
+            /cowork/services/pdf_viewer/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -250,7 +361,21 @@ jobs:
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       - name: Browser fixture suites
-        run: npm run test:fixtures
+        run: |
+          npm run test:fixtures -- --reporter=list,github,junit
+          python3 scripts/check-native-results.py browser-fixtures.xml \
+            --case 'repository picker accessibility with results and manual URL entry visible' \
+            --case 'artifact card accessibility with a disabled action and its reason visible' \
+            --case 'figure source accessibility with the popover open' \
+            --case 'scheduled page accessibility with Run and the menu visible' \
+            --case 'live artifacts page accessibility with its header and empty state visible' \
+            --case 'artifact viewer accessibility with the preview open' \
+            --case 'picks made in the card and the viewer hold, and the state settles (index)' \
+            --case 'picks made in the card and the viewer hold, and the state settles (count)' \
+            --case 'picks made in the card and the viewer hold, and the state settles (echo)'
+        env:
+          COWORK_SERVER_SOURCE: ${{ github.workspace }}/.ci-server
+          PLAYWRIGHT_JUNIT_OUTPUT_NAME: browser-fixtures.xml
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

@@ -365,9 +365,9 @@ export function stop() {
     // Kill the entire process group (detached child + grandchildren)
     // so the Python server doesn't survive as an orphan holding the port.
     if (serverProcess.pid) {
-      try { process.kill(-serverProcess.pid, 'SIGTERM'); } catch {}
+      try { process.kill(-serverProcess.pid, 'SIGTERM'); } catch { /* The process group may have exited. */ }
     }
-    try { serverProcess.kill('SIGTERM'); } catch {}
+    try { serverProcess.kill('SIGTERM'); } catch { /* The child may have exited with its group. */ }
     serverProcess = null;
     serverStarted = false;
     launch = null;

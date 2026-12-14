@@ -213,7 +213,7 @@ describe('SkillShareMenu', () => {
     await user.type(field(dialog), 'zed@elsewhere.com');
 
     expect(await screen.findByText('Only people in Acme')).toBeInTheDocument();
-    expect(screen.queryByRole('option', { name: /Invite/ })).toBeNull();
+    expect(screen.queryByRole('option', { name: /not added to/ })).toBeNull();
     await user.keyboard('{Enter}');
     expect(await within(dialog).findByText(/Not added: zed@elsewhere.com/)).toBeInTheDocument();
     expect(within(dialog).queryByRole('button', { name: /^Remove / })).toBeNull();

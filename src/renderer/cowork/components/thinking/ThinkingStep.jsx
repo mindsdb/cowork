@@ -96,7 +96,6 @@ export function ThinkingStep({
   const isInProgress = step.status === 'in_progress';
   const isNote = step.badge === 'Note';
   const duration = formatStepDuration(step.startedAt, step.completedAt);
-  const [errorDotFaded, setErrorDotFaded] = useState(false);
 
   return (
     <div
@@ -167,14 +166,14 @@ export function ThinkingStep({
               {t('thinking.cellTimedOut')}
             </span>
           )}
-          {/* Gone from the layout once it has faded, so nothing is left
-              holding the space next to the duration (ENG-4196). */}
-          {step.cellStatus === 'error' && !errorDotFaded && (
+          {/* Errors are routine while the agent recovers, so the dot dims
+              rather than alarms, but it stays: a failed step must not read
+              as a clean one once the turn moves on. */}
+          {step.cellStatus === 'error' && (
             <span
               data-testid="step-error-dot"
               className="h-1.5 w-1.5 flex-none rounded-full bg-yellow-400"
-              style={{ animation: 'step-error-dot-fade 4s ease-out forwards' }}
-              onAnimationEnd={() => setErrorDotFaded(true)}
+              style={{ animation: 'step-error-dot-settle 4s ease-out forwards' }}
               title={t('thinking.cellErrorTitle')}
             />
           )}

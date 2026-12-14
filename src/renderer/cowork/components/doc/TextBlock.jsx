@@ -7,11 +7,14 @@ import { TONE_ICONS } from './blockIcons';
 import { useTranslation } from '../../../lib/i18n';
 
 function CalloutIcon({ tone }) {
-  return <span className="doc-callout__icon"><Icon of={TONE_ICONS[tone] || TONE_ICONS.info} size={16} /></span>;
+  return <span className="doc-callout__icon" contentEditable={false}><Icon of={TONE_ICONS[tone] || TONE_ICONS.info} size={16} /></span>;
 }
 
-/** `number` is a numbered item's place in its list; `lonely`, whether it is the page's only block. */
-export default function TextBlock({ block: b, edit, editable, number, lonely, onOps }) {
+/**
+ * `number` is a numbered item's place in its list; `lonely`, whether it is the
+ * page's only block; `titleRef` takes a callout title's handle.
+ */
+export default function TextBlock({ block: b, edit, titleRef, editable, number, lonely, onOps }) {
   const { t } = useTranslation('docs');
   switch (b.type) {
     case 'heading': {
@@ -22,12 +25,12 @@ export default function TextBlock({ block: b, edit, editable, number, lonely, on
     case 'numbered':
     case 'task': {
       const mark = b.type === 'task' ? (
-        <button type="button" role="checkbox" className="doc-check" aria-checked={!!b.done} aria-label={t(b.done ? 'block.markNotDone' : 'block.markDone')}
+        <button type="button" role="checkbox" className="doc-check" contentEditable={false} aria-checked={!!b.done} aria-label={t(b.done ? 'block.markNotDone' : 'block.markDone')}
           disabled={!editable} onClick={() => onOps([{ op: 'update', id: b.id, set: { done: !b.done } }])}>
           {b.done && <Icon of={Check} size={12} />}
         </button>
       ) : (
-        <span className="doc-li__mark" aria-hidden="true">
+        <span className="doc-li__mark" aria-hidden="true" contentEditable={false}>
           {b.type === 'numbered' ? `${number || 1}.` : <span className={`doc-li__bullet doc-li__bullet--${((b.indent || 0) % 3) + 1}`} />}
         </span>
       );
@@ -46,7 +49,7 @@ export default function TextBlock({ block: b, edit, editable, number, lonely, on
           <CalloutIcon tone={b.tone} />
           <div className="doc-callout__body">
             {(b.title || '') && (
-              <EditableText value={b.title} plain singleLine editable={editable} className="doc-callout__title"
+              <EditableText ref={titleRef} value={b.title} plain singleLine editable={editable} leaf="title" className="doc-callout__title"
                 onCommit={(title) => onOps([{ op: 'update', id: b.id, set: { title } }])} />
             )}
             <EditableText {...edit} placeholder={t('block.kind.callout')} />

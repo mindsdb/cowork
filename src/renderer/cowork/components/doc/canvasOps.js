@@ -120,9 +120,15 @@ export function formatShortcut({ key, metaKey, ctrlKey, shiftKey, altKey }) {
   return { b: 'bold', i: 'italic', e: 'code', k: 'link' }[k] || null;
 }
 
+/** Whether a paste becomes blocks: two or more lines with words. */
+export const pastesAsBlocks = (text) => text.includes('\n') && text.split('\n').filter((l) => l.trim()).length >= 2;
+
+/** Pasted text for one line: its line breaks become spaces. */
+export const oneLine = (text) => text.replace(/\s*\n+\s*/g, ' ');
+
 /** A paste of two or more lines becomes blocks: in place of an empty block, else after it. */
 export function pasteOps(b, text, empty) {
-  if (!text.includes('\n') || text.split('\n').filter((l) => l.trim()).length < 2) return null;
+  if (!pastesAsBlocks(text)) return null;
   return [empty ? { op: 'replace', target: b.id, markdown: text } : { op: 'insert', position: { after: b.id }, markdown: text }];
 }
 

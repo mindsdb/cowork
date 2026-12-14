@@ -7,7 +7,8 @@
         "setUpAutoTopUp": "自動チャージを設定",
         "manageAutoTopUp": "自動チャージを管理",
         "updatePaymentMethod": "支払い方法を更新",
-        "upgrade": "{tier, select, plus {Plusにする} pro {Proにアップグレード} other {アップグレード}}"
+        "upgrade": "{tier, select, plus {Plusにする} pro {Proにアップグレード} other {アップグレード}}",
+        "turnOnBalanceUse": "残高の利用をオンにする"
       },
       "noFreeGrant": "このアカウントには無料トークンが含まれていません。すべてのモデルで残高を使用します。",
       "allowanceStop": {
@@ -15,21 +16,30 @@
         "withTime": "無料枠を使い切り、残高もありません。作業を続けるには資金を追加するか、{time}にさらに利用可能になるまでお待ちください。",
         "noTime": "無料枠を使い切り、残高もありません。作業を続けるには残高を追加してください。",
         "noTimeMobile": "無料枠を使い切り、残高もありません。",
+        "noTimeMember": "無料枠を使い切り、残高もありません。組織の管理者に残高の追加を依頼してください。",
         "noGrantMobile": "{noGrant} 残高がありません。",
-        "withTimeMobile": "無料枠を使い切り、残高もありません。{time}にさらに利用可能になります。"
+        "noGrantMember": "{noGrant} 残高がありません。組織の管理者に残高の追加を依頼してください。",
+        "withTimeMobile": "無料枠を使い切り、残高もありません。{time}にさらに利用可能になります。",
+        "withTimeMember": "無料枠を使い切り、残高もありません。{time}にさらに利用可能になります。組織の管理者に残高の追加を依頼してください。"
       },
       "freeServingPaused": {
         "until": "無料モデルは、{until}まで全ユーザーを対象に一時停止しています。この間、無料枠は消費されません。今すぐ作業を続けるには残高を追加してください。",
         "dailyReset": "無料モデルは、1日の予算がリセットされるまで全ユーザーを対象に一時停止しています。この間、無料枠は消費されません。今すぐ作業を続けるには残高を追加してください。",
         "untilMobile": "無料モデルは、{until}まで全ユーザーを対象に一時停止しています。この間、無料枠は消費されません。",
-        "dailyResetMobile": "無料モデルは、1日の予算がリセットされるまで全ユーザーを対象に一時停止しています。この間、無料枠は消費されません。"
+        "untilMember": "無料モデルは、{until}まで全ユーザーを対象に一時停止しています。この間、無料枠は消費されません。組織の管理者に残高の追加を依頼してください。",
+        "dailyResetMobile": "無料モデルは、1日の予算がリセットされるまで全ユーザーを対象に一時停止しています。この間、無料枠は消費されません。",
+        "dailyResetMember": "無料モデルは、1日の予算がリセットされるまで全ユーザーを対象に一時停止しています。この間、無料枠は消費されません。組織の管理者に残高の追加を依頼してください。"
       },
       "balanceEmptySentence": "残高がありません。",
+      "balanceEmptySentenceMember": "残高がありません。組織の管理者に残高の追加を依頼してください。",
+      "autoTopUpYouCan": "自動チャージを設定することもできます。",
       "percentLeft": "無料枠の残り：{percent}",
       "autoTopUpFailed": {
         "title": "自動チャージに失敗しました",
         "body": "カードに請求できませんでした。残高を追加するか、支払い方法を更新してください。",
-        "bodyMobile": "カードに請求できませんでした。"
+        "bodyFundsOnly": "カードに請求できませんでした。続けるには資金を追加してください。",
+        "bodyMobile": "カードに請求できませんでした。",
+        "bodyMember": "カードに請求できませんでした。組織の管理者に残高の追加または支払い方法の更新を依頼してください。"
       },
       "balanceEmpty": {
         "title": "残高がありません",
@@ -37,16 +47,22 @@
         "freeUsedToo": "無料枠も使い切りました。資金を追加するか、さらに利用可能になるまでお待ちください。",
         "freeUsedTooWithTime": "無料枠も使い切りました。資金を追加するか、{time}にさらに利用可能になるまでお待ちください。",
         "freeUsedTooMobile": "無料枠も使い切りました。",
+        "freeUsedTooMember": "無料枠も使い切りました。組織の管理者に残高の追加を依頼してください。",
         "freeUsedTooWithTimeMobile": "無料枠も使い切りました。{time}にさらに利用可能になります。",
-        "bodyMobile": "残高がありません。有料モデルは利用できません。"
+        "freeUsedTooWithTimeMember": "無料枠も使い切りました。{time}にさらに利用可能になります。組織の管理者に残高の追加を依頼してください。",
+        "bodyMobile": "残高がありません。有料モデルは利用できません。",
+        "bodyMember": "残高がありません。有料モデルは利用できません。組織の管理者に残高の追加を依頼してください。"
       },
       "balanceLow": {
         "title": "残高が少なくなっています",
         "autoPending": "残り{usd}です。自動チャージは銀行の処理を待っています。",
         "autoCapReached": "残り{usd}です。月間上限を超えないよう、自動チャージは一時停止しています。続けるには残高を追加してください。",
         "body": "残り{usd}です。残高を追加するか、自動チャージをオンにしてください。",
+        "bodyFundsOnly": "残り{usd}です。続けるには資金を追加してください。",
         "bodyMobile": "残り{usd}です。",
-        "autoCapReachedMobile": "残り{usd}です。月間上限を超えないよう、自動チャージは一時停止しています。"
+        "bodyMember": "残り{usd}です。組織の管理者に残高の追加を依頼してください。",
+        "autoCapReachedMobile": "残り{usd}です。月間上限を超えないよう、自動チャージは一時停止しています。",
+        "autoCapReachedMember": "残り{usd}です。月間上限を超えないよう、自動チャージは一時停止しています。組織の管理者に残高の追加を依頼してください。"
       },
       "freeUsed": {
         "title": "無料枠を使い切りました",
@@ -56,7 +72,8 @@
       "freeLow": {
         "body": "その後は、さらに利用可能になるまで無料モデルが残高を使用します。",
         "bodyWithTime": "その後は、{time}にさらに利用可能になるまで無料モデルが残高を使用します。",
-        "balanceLowToo": "残高も少なくなっています（{usd}）。"
+        "balanceLowToo": "残高も少なくなっています（{usd}）。",
+        "balanceLowTooMember": "残高も少なくなっています（{usd}）。組織の管理者に残高の追加を依頼してください。"
       },
       "budgetExceeded": {
         "airOnPlan": "{hasModel, select, true {{scope, select, org {オーナーまたは管理者が「予算」で上限を引き上げるまで、{model} は実行できません。ほかのモデルは引き続き使えます。} other {管理者が「予算」で上限を引き上げるまで、{model} は実行できません。ほかのモデルは引き続き使えます。}}} other {{scope, select, org {オーナーまたは管理者が「予算」で上限を引き上げるまで、有料モデルは実行できません。MindsHub Airはプランの利用枠が残っている間は引き続き利用できます。} other {管理者が「予算」で上限を引き上げるまで、有料モデルは実行できません。MindsHub Airはプランの利用枠が残っている間は引き続き利用できます。}}}}",
@@ -64,20 +81,42 @@
         "airHasRoom": "{hasModel, select, true {{scope, select, org {オーナーまたは管理者が「予算」で上限を引き上げるまで、{model} は実行できません。ほかのモデルは引き続き使えます。} other {管理者が「予算」で上限を引き上げるまで、{model} は実行できません。ほかのモデルは引き続き使えます。}}} other {{scope, select, org {オーナーまたは管理者が「予算」で上限を引き上げるまで、有料モデルは実行できません。MindsHub Airは無料枠が残っている間は引き続き利用できます。} other {管理者が「予算」で上限を引き上げるまで、有料モデルは実行できません。MindsHub Airは無料枠が残っている間は引き続き利用できます。}}}}"
       },
       "window": {
-        "usedUpTitle": "{window, select, 7d {週間の利用枠を使い切りました} other {5時間の利用枠を使い切りました}}",
+        "usedUpTitle": "{window, select, 7d {週間の上限に達しました} other {セッションの上限に達しました}}",
         "onWallet": "さらに利用可能になるまで、API 料金で残高から続行します。",
+        "onWalletIfOn": "請求で残高の利用をオンにしている場合、タスクは API 料金で残高から続行します。それ以外の場合は、さらに利用可能になるまで一時停止します。",
         "onWalletWithTime": "{time}にさらに利用可能になるまで、API 料金で残高から続行します。",
+        "onWalletWithTimeIfOn": "請求で残高の利用をオンにしている場合、タスクは API 料金で残高から続行します。それ以外の場合は、{time} にさらに利用可能になるまで一時停止します。",
         "paused": "さらに利用可能になるまで、プランのタスクは一時停止しています。続けるには資金を追加してください。",
         "pausedWithTime": "{time}まで、プランでのタスクは一時停止します。続けるには残高を追加してください。",
         "pausedMobile": "さらに利用可能になるまで、プランのタスクは一時停止しています。",
+        "pausedMember": "さらに利用可能になるまで、プランのタスクは一時停止しています。組織の管理者に残高の追加を依頼してください。",
         "pausedWithTimeMobile": "{time}まで、プランでのタスクは一時停止します。",
-        "lowTitle": "{window, select, 7d {週間} other {5時間}}の利用枠の残り {percent}",
+        "pausedWithTimeMember": "{time}まで、プランでのタスクは一時停止します。組織の管理者に残高の追加を依頼してください。",
+        "pausedBalanceOff": "さらに利用可能になるまで、プランのタスクは一時停止しています。API 料金で続けるには、請求で残高の利用をオンにしてください。",
+        "pausedBalanceOffMember": "さらに利用可能になるまで、プランのタスクは一時停止しています。組織のオーナーに残高の利用をオンにするよう依頼してください。",
+        "pausedBalanceOffWithTime": "{time} まで、プランのタスクは一時停止しています。API 料金で続けるには、請求で残高の利用をオンにしてください。",
+        "pausedBalanceOffWithTimeMember": "{time}まで、プランでのタスクは一時停止します。組織のオーナーに残高の利用をオンにするよう依頼してください。",
+        "pausedBalanceOffFunds": "さらに利用可能になるまで、プランのタスクは一時停止しています。API 料金で続けるには、請求で残高の利用をオンにして残高を追加してください。",
+        "pausedBalanceOffFundsMember": "さらに利用可能になるまで、プランのタスクは一時停止しています。組織のオーナーに残高の利用をオンにして残高を追加するよう依頼してください。",
+        "pausedBalanceOffFundsWithTime": "{time} まで、プランのタスクは一時停止しています。API 料金で続けるには、請求で残高の利用をオンにして残高を追加してください。",
+        "pausedBalanceOffFundsWithTimeMember": "{time}まで、プランでのタスクは一時停止します。組織のオーナーに残高の利用をオンにして残高を追加するよう依頼してください。",
+        "lowTitle": "{window, select, 7d {週間} other {セッション}}の上限の残り {percent}",
         "lowThenWallet": "その後は、さらに利用可能になるまでタスクは API 料金で残高から続行します。",
+        "lowThenWalletIfOn": "その後は、請求で残高の利用をオンにしている場合、タスクは API 料金で残高から続行します。それ以外の場合は、さらに利用可能になるまで一時停止します。",
         "lowThenWalletWithTime": "その後は、{time}にさらに利用可能になるまでタスクは API 料金で残高から続行します。",
+        "lowThenWalletWithTimeIfOn": "その後は、請求で残高の利用をオンにしている場合、タスクは API 料金で残高から続行します。それ以外の場合は、{time} にさらに利用可能になるまで一時停止します。",
         "lowThenPause": "その後は、さらに利用可能になるまでタスクが一時停止します。",
-        "lowThenPauseWithTime": "その後は、{time}までタスクが一時停止します。"
+        "lowThenPauseWithTime": "その後は、{time}までタスクが一時停止します。",
+        "rolling": "{window, select, 7d {利用分は7日後にカウントされなくなるため、決まった曜日にリセットされることはありません。} other {利用分は5時間後にカウントされなくなります。}}"
       },
-      "resetsAt": "{time}にさらに利用可能になります。"
+      "resetsAt": "{time}にさらに利用可能になります。",
+      "notInPlan": {
+        "title": "このモデルはご利用のプランに含まれていません",
+        "balanceOff": "API料金で使用するには、請求で残高の利用をオンにしてください。",
+        "balanceOffMember": "組織のオーナーに残高の利用をオンにするよう依頼してください。",
+        "balanceOffFunds": "API料金で使用するには、請求で残高の利用をオンにして残高を追加してください。",
+        "balanceOffFundsMember": "組織のオーナーに残高の利用をオンにして残高を追加するよう依頼してください。"
+      }
     },
     "scheduleWhen": {
       "timeZone": "{city}時間",
@@ -125,7 +164,12 @@
         "allowanceExhausted": "無料トークンがなく、残高もありません。",
         "freeAirPaused": "無料モデルは現在一時停止しています。",
         "budgetExceeded": "予算を使い切りました。",
-        "walletEmptyMobile": "利用できるクレジットがありません。"
+        "planLimit": "プランの上限に達しました。続けるには、請求で残高の利用をオンにしてください。",
+        "planLimitMember": "プランの上限に達しました。組織のオーナーに残高の利用をオンにするよう依頼してください。",
+        "planLimitFunds": "プランの上限に達し、残高もありません。続けるには、請求で残高の利用をオンにして残高を追加してください。",
+        "planLimitFundsMember": "プランの上限に達し、残高もありません。組織のオーナーに残高の利用をオンにして残高を追加するよう依頼してください。",
+        "walletEmptyMobile": "利用できるクレジットがありません。",
+        "walletEmptyMember": "利用できるクレジットがありません。組織の管理者に残高の追加を依頼してください。"
       },
       "missingApiKey": "右側でAPIキーを追加してください。",
       "missingBaseUrl": "右側でベースURLを追加してください。",
@@ -223,7 +267,9 @@
         "both": "両方のモデルが完了前にクレジットを使い切ったため、このターンは評価できません。",
         "one": "{name}が完了前にクレジットを使い切ったため、このターンは評価できません。",
         "bothBudget": "{scope, select, org {両方のモデルが完了前に組織の予算上限に達したため} workspace {両方のモデルが完了前にこのワークスペースの予算上限に達したため} api_key {両方のモデルが完了前にこのAPIキーの予算上限に達したため} team {両方のモデルが完了前にチームの予算上限に達したため} member {両方のモデルが完了前にあなたの予算上限に達したため} other {両方のモデルが完了前に予算上限に達したため}}、このターンは評価できません。",
-        "oneBudget": "{scope, select, org {{name}が完了前に組織の予算上限に達したため} workspace {{name}が完了前にこのワークスペースの予算上限に達したため} api_key {{name}が完了前にこのAPIキーの予算上限に達したため} team {{name}が完了前にチームの予算上限に達したため} member {{name}が完了前にあなたの予算上限に達したため} other {{name}が完了前に予算上限に達したため}}、このターンは評価できません。"
+        "oneBudget": "{scope, select, org {{name}が完了前に組織の予算上限に達したため} workspace {{name}が完了前にこのワークスペースの予算上限に達したため} api_key {{name}が完了前にこのAPIキーの予算上限に達したため} team {{name}が完了前にチームの予算上限に達したため} member {{name}が完了前にあなたの予算上限に達したため} other {{name}が完了前に予算上限に達したため}}、このターンは評価できません。",
+        "bothPlanLimit": "両方のモデルが完了前にプランの上限に達したため、このターンは評価できません。",
+        "onePlanLimit": "{name} が完了前にプランの上限に達したため、このターンは評価できません。"
       },
       "verdict": {
         "tie": "ほぼ同等",
@@ -239,7 +285,8 @@
         "rateLimited": "レート制限中",
         "failed": "失敗",
         "stopped": "停止",
-        "budgetReached": "予算上限に到達"
+        "budgetReached": "予算上限に到達",
+        "planLimit": "プランの上限に達しました"
       },
       "block": {
         "loadFailed": "一方の読み込みに失敗しました。続けて送信する前に、上で再試行してください。",
@@ -249,13 +296,23 @@
         "firstFailed": "タスクはまだどちらのモデルにも届いていません。上でもう一度送信してください。",
         "outOfCreditsBoth": "残高がなくなったため、両方のモデルが停止しました。比較を続けるには残高を追加してください。",
         "outOfCreditsOne": "残高がなくなったため、{name}が停止しました。比較を続けるには残高を追加してください。",
+        "balanceOffBoth": "両方のモデルがプランの上限で停止しました。比較を続けるには、請求で残高の利用をオンにしてください。",
+        "balanceOffBothMember": "両方のモデルがプランの上限で停止しました。組織のオーナーに残高の利用をオンにするよう依頼してください。",
+        "balanceOffOne": "{name} がプランの上限で停止しました。比較を続けるには、請求で残高の利用をオンにしてください。",
+        "balanceOffOneMember": "{name} がプランの上限で停止しました。組織のオーナーに残高の利用をオンにするよう依頼してください。",
+        "balanceOffFundsBoth": "両方のモデルがプランの上限で停止しました。比較を続けるには、請求で残高の利用をオンにして残高を追加してください。",
+        "balanceOffFundsBothMember": "両方のモデルがプランの上限で停止しました。組織のオーナーに残高の利用をオンにして残高を追加するよう依頼してください。",
+        "balanceOffFundsOne": "{name} がプランの上限で停止しました。比較を続けるには、請求で残高の利用をオンにして残高を追加してください。",
+        "balanceOffFundsOneMember": "{name} がプランの上限で停止しました。組織のオーナーに残高の利用をオンにして残高を追加するよう依頼してください。",
         "bothWorking": "両方のモデルが完了すると、続けて送信できます。",
         "oneWorking": "{name}が完了すると、続けて送信できます。",
         "bothContinued": "両方ともタスクとして継続されたため、この比較にはこれ以上メッセージを送信できません。",
         "sideContinued": "{name}はタスクとして継続されました。{other}にのみ送信できます。",
         "sideWorking": "{name}はまだ作業中です。{other}にのみ送信するか、完了をお待ちください。",
         "outOfCreditsBothMobile": "残高がなくなったため、両方のモデルが停止しました。",
-        "outOfCreditsOneMobile": "残高がなくなったため、{name}が停止しました。"
+        "outOfCreditsBothMember": "残高がなくなったため、両方のモデルが停止しました。組織の管理者に残高の追加を依頼してください。",
+        "outOfCreditsOneMobile": "残高がなくなったため、{name}が停止しました。",
+        "outOfCreditsOneMember": "残高がなくなったため、{name}が停止しました。組織の管理者に残高の追加を依頼してください。"
       },
       "twiceTheCredits": "比較では2つのモデルを実行するため、1つのタスクの約2倍のクレジットを使用します。",
       "turnsTitle": "{nameA}：{countA, plural, other {#ターン}} · {nameB}：{countB, plural, other {#ターン}}",
@@ -491,12 +548,17 @@
     "modelCatalog": {
       "modelRouter": {
         "label": "Model Router",
-        "desc": "このアカウントで設定されたモデルに自動的にルーティングします"
+        "desc": "このアカウントで設定されたモデルに自動的にルーティングします",
+        "fallback": "{running} · {model} {reason, select, restricted {は制限されています} budget {は予算を超えています} unavailable {は利用できません} other {にはクレジットが必要です}}"
       },
       "operatorDefault": "運営者のデフォルト",
       "restricted": {
         "title": "組織の管理者がこのモデルを制限しています。",
         "tag": "制限あり"
+      },
+      "zdrRestricted": {
+        "title": "データ保持ゼロ（ZDR）が有効なため、ZDR に準拠したプロバイダーのモデルのみ使用できます。",
+        "tag": "データ保持ゼロ"
       },
       "needsCredits": "クレジットが必要",
       "budgetReached": {
@@ -505,7 +567,9 @@
       },
       "notInTier": {
         "tag": "{tier, select, plus {Plusが必要} pro {Proが必要} other {アップグレードが必要}}",
-        "title": "このモデルはプランの利用枠の対象外です。アップグレードするか、クレジットを追加するとAPI料金で使用できます。"
+        "title": "このモデルはプランの利用枠の対象外です。アップグレードするか、クレジットを追加するとAPI料金で使用できます。",
+        "titleBalanceOff": "このモデルはプランの利用枠の対象外です。アップグレードするか、請求で残高の利用をオンにすると API 料金で使用できます。",
+        "titleBalanceOffFunds": "このモデルはプランの利用枠の対象外です。アップグレードするか、請求で残高の利用をオンにして残高を追加すると、API 料金で使用できます。"
       }
     },
     "settingsTransform": {
@@ -598,6 +662,7 @@
     "lastFailed": "前回失敗",
     "lastRunFailed": "前回の実行に失敗",
     "stoppedAtLimit": "上限で停止",
+    "waitingForUser": "回答が必要",
     "writesRefused": "承認が必要",
     "done": "完了",
     "active": "有効"
@@ -633,6 +698,8 @@
     "partialNote": "一部の操作は完了している可能性があります。再実行する前に実行内容を確認してください。",
     "limitTitle": "前回の実行は上限に達して停止しました",
     "limitNote": "作業の一部は完了している可能性があります。再実行する前に実行内容を確認してください。",
+    "waitingTitle": "前回の実行で回答が必要です",
+    "waitingNote": "会話を開いて返信してください。",
     "approvalTitle": "前回の実行の変更は承認されませんでした",
     "failedTitle": "前回の実行に失敗しました",
     "resume": "再開",
@@ -650,6 +717,8 @@
     "succeededBody": "「{title}」の実行が完了しました。クリックして開きます。",
     "succeededToast": "スケジュールされたタスク「{title}」の実行が完了しました。",
     "openAction": "タスクを開く",
+    "waitingTitle": "回答が必要",
+    "waitingLine": "「{title}」への回答が必要です。",
     "stoppedTitle": "スケジュールタスクが停止しました",
     "stoppedBody": "「{title}」は完了前に上限に達して停止しました。クリックして確認してください。",
     "stoppedToast": "スケジュールタスク「{title}」は完了前に上限に達して停止しました。",
@@ -720,7 +789,10 @@
     "saveAndRunOnce": "保存して1回実行",
     "saving": "保存中…",
     "saveChanges": "変更を保存",
-    "schedule": "スケジュール"
+    "schedule": "スケジュール",
+    "sendToTeams": "結果を自分の Teams チャットに送信",
+    "sendToTeamsHint": "完了した各実行の回答が、Teams の {agent} との個人チャットに届きます。",
+    "sendToTeamsNotConnected": "Teams が接続されていないため、結果は送信されません。「アプリとデータを接続」で Microsoft Teams (Bot) を接続してください。"
   },
   "scheduledView": {
     "sort": {
@@ -757,6 +829,7 @@
       "failed": "失敗",
       "cancelled": "停止",
       "stoppedAtLimit": "上限で停止",
+      "waitingForUser": "回答が必要",
       "writesRefused": "未承認"
     },
     "sentence": "{when}（{zone}）",
@@ -785,7 +858,13 @@
     "statusWithReason": "{status}：{reason}",
     "openFailedRun": "{when}の失敗した実行を開く：{reason}",
     "openRun": "{when}の実行を開く",
-    "showOlder": "以前の実行を表示"
+    "showOlder": "以前の実行を表示",
+    "teamsDelivery": {
+      "sending": "Teams に送信中…",
+      "delivered": "Teams に送信済み",
+      "failed": "Teams に送信されませんでした",
+      "unknown": "Teams に届いていない可能性があります"
+    }
   },
   "contextFileModal": {
     "download": "ダウンロード",
