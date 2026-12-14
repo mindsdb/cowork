@@ -53,11 +53,13 @@ export function waitForMet(waitFor: WaitFor, before: PageSnapshot | null, now: P
   return typeof el.value === 'string' && el.value.trim().length > 0;
 }
 
-/** What a read of the page is compared by for settling: never a field's value, only whether it has one. */
+/** What a read of the page is compared by for settling: never a field's value, only whether it has one.
+    Not the elements' order either: the list puts what is on screen first, so
+    an element crossing the viewport would move. */
 export function pageKey(page: PageSnapshot): string {
   return JSON.stringify([
     page.url,
-    page.elements.map((e) => [e.id, e.role, e.name, e.checked ?? null, Boolean(e.value)]),
+    [...page.elements].sort((a, b) => a.id - b.id).map((e) => [e.id, e.role, e.name, e.checked ?? null, Boolean(e.value)]),
   ]);
 }
 
