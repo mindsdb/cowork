@@ -686,6 +686,23 @@ describe('the quiet wait', () => {
     expect(outcome()).toEqual({ capped: false });
   });
 
+  it('waits for a shadow root attached during the wait to an element already in the page', async () => {
+    document.body.innerHTML = '<div id="results"></div>';
+    vi.useFakeTimers();
+    const outcome = startQuiet();
+    await vi.advanceTimersByTimeAsync(450);
+    const root = document.getElementById('results')!.attachShadow({ mode: 'open' });
+    await vi.advanceTimersByTimeAsync(50);
+    // Found at 500, so the wait goes on; what renders in it then counts too.
+    expect(outcome()).toBe('waiting');
+    await vi.advanceTimersByTimeAsync(100);
+    root.append(document.createElement('li'));
+    await vi.advanceTimersByTimeAsync(299);
+    expect(outcome()).toBe('waiting');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(outcome()).toEqual({ capped: false });
+  });
+
   it('ends at 2 s, capped, while the text keeps changing', async () => {
     document.body.innerHTML = '<p>0</p>';
     const text = document.querySelector('p')!.firstChild as Text;

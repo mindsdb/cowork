@@ -527,15 +527,20 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     const started = Date.now();
     let last = started;
     const observed = new WeakSet<Node>();
-    const observe = (root: Node): void => {
-      if (observed.has(root)) return;
+    /* Whether `root` is new to the wait. */
+    const observe = (root: Node): boolean => {
+      if (observed.has(root)) return false;
       observed.add(root);
       observer.observe(root, { childList: true, characterData: true, subtree: true });
+      return true;
     };
-    const observeShadows = (node: Node): void => {
+    /* Whether it found a shadow root new to the wait in `node`. */
+    const observeShadows = (node: Node): boolean => {
+      let found = false;
       for (const el of node.nodeType === 1 ? [node as Element, ...elementsIn(node)] : elementsIn(node)) {
-        if (el.shadowRoot) observe(el.shadowRoot);
+        if (el.shadowRoot && observe(el.shadowRoot)) found = true;
       }
+      return found;
     };
     const observer = new MutationObserver((records) => {
       last = Date.now();
@@ -545,6 +550,9 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     observeShadows(doc);
     const check = (): void => {
       const now = Date.now();
+      /* A shadow root attached to an element already in the page leaves no
+         mutation record: one found now is a change. */
+      if (observeShadows(doc)) last = now;
       const capped = now - started >= QUIET_MAX_MS;
       if (capped || (now - started >= QUIET_MIN_MS && now - last >= QUIET_SILENCE_MS)) {
         observer.disconnect();
