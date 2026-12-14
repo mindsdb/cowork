@@ -157,6 +157,51 @@ describe('a send in the Library reader', () => {
     scroll.mockRestore();
   });
 
+  it('keeps a target thread in the middle of the reader’s own scroller while the page lays out, until the user scrolls', () => {
+    const observers = new Set<() => void>();
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(private readonly fire: () => void) { observers.add(fire); }
+      observe() {}
+      disconnect() { observers.delete(this.fire); }
+    });
+    const frame = document.body.appendChild(document.createElement('div'));
+    frame.style.overflow = 'hidden';
+    const scroller = frame.appendChild(document.createElement('div'));
+    scroller.style.overflowY = 'auto';
+    const tops = { frame: 0, scroller: 0 };
+    for (const [name, node] of [['frame', frame], ['scroller', scroller]] as const) {
+      Object.defineProperty(node, 'scrollTop', { get: () => tops[name], set: (value: number) => { tops[name] = value; } });
+    }
+    Object.defineProperty(scroller, 'clientHeight', { value: 800 });
+    vi.spyOn(scroller, 'getBoundingClientRect').mockReturnValue(DOMRect.fromRect({ y: 100, height: 800 }));
+    const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView');
+    const store = tray([send]);
+    const { container, rerender } = render(reader(store), { container: scroller });
+    const card = container.querySelector<HTMLElement>('[data-send-thread="s1"]')!;
+    Object.defineProperty(card, 'offsetHeight', { value: 200 });
+    let cardY = 1500;
+    vi.spyOn(card, 'getBoundingClientRect').mockImplementation(() => DOMRect.fromRect({ y: cardY - tops.scroller, height: 200 }));
+    rerender(reader({ ...store, threadTarget: { sendId: 's1', seq: 1 } }));
+    // The card's top sits 300 px from the scroller's top, the middle of its 800 px.
+    expect(tops.scroller).toBe(1100);
+    expect(card).toHaveFocus();
+    // The page above the card grows as it lays out; the card stays in the middle.
+    cardY = 2700;
+    observers.forEach(fire => fire());
+    expect(tops.scroller).toBe(2300);
+    // Only the reader's scroller moves, never the window's clipped frame.
+    expect(tops.frame).toBe(0);
+    expect(scroll).not.toHaveBeenCalled();
+    // Once the user scrolls, the reader stays where the user put it.
+    fireEvent.wheel(scroller);
+    cardY = 3900;
+    observers.forEach(fire => fire());
+    expect(tops.scroller).toBe(2300);
+    scroll.mockRestore();
+    vi.unstubAllGlobals();
+    frame.remove();
+  });
+
   it('folds away a target thread the user resolves', () => {
     const store = { ...tray([send]), threadTarget: { sendId: send.send_id, seq: 1 } };
     const { container, rerender } = render(reader(store));
