@@ -26,32 +26,7 @@ vi.mock('./api', async (importOriginal) => ({
   recordTaskVisit: vi.fn(async () => ({})),
 }));
 
-// Exercise App and useAppUpdates with the real update subscription boundary.
-vi.mock('../platform/host', async (importOriginal) => {
-  const actual = await importOriginal();
-  return {
-    ...actual,
-    host: {
-      ...actual.host,
-      isElectron: false,
-      isWeb: false,
-      isMac: () => false,
-      getApiOrigin: () => 'http://localhost:1',
-      openPath: vi.fn(),
-      openExternal: vi.fn(),
-      watchUpdateState: (cb) => { updates.push = cb; return () => { updates.push = null; }; },
-      applyUpdates: apply,
-      onOAuthRefreshError: () => () => {},
-      onMindsHubAuthChanged: () => () => {},
-      getKeychainPref: vi.fn(async () => false),
-      serverDiagnostics: vi.fn(async () => ({})),
-      getShellUpdate: vi.fn(async () => null),
-    },
-    getAccessToken: vi.fn(async () => null),
-    getVersionInfo: vi.fn(async () => ({ app: '', ui: null, source: 'web' })),
-    isElectron: false,
-  };
-});
+vi.mock('../platform/host');
 
 // Keep the bridge-dependent coding workspace inactive in this App wiring test.
 vi.mock('./code/codeModeAccess', async (importOriginal) => ({
@@ -69,10 +44,19 @@ vi.mock('./views/settings/SettingsView', () => ({
 }));
 
 import App from './App';
+import { host } from '../platform/host';
 import { EMPTY_UPDATE_INPUT, coordinateUpdates } from '../../shared/update-coordinator';
 import { __resetDraftsForTests } from './lib/draftStore';
 import { guardRestart, resetRestartConfirmationForTests } from '../platform/restart-guard';
 import RestartConfirmHost from '../RestartConfirmHost';
+
+// Exercise App and useAppUpdates with the real update subscription boundary.
+host.isWeb = false;
+host.watchUpdateState = (cb) => {
+  updates.push = cb;
+  return () => { updates.push = null; };
+};
+host.applyUpdates = apply;
 
 beforeEach(() => {
   __resetDraftsForTests();

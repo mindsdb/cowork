@@ -34,30 +34,7 @@ vi.mock('./api', async (importOriginal) => ({
   recordTaskVisit: vi.fn(async () => ({})),
 }));
 
-// The workspace switch only renders off the web, so isWeb is false here.
-vi.mock('../platform/host', async (importOriginal) => {
-  const actual = await importOriginal();
-  return {
-    ...actual,
-    host: {
-      ...actual.host,
-      isElectron: false,
-      isWeb: false,
-      isMac: () => false,
-      getApiOrigin: () => 'http://localhost:1',
-      openPath: vi.fn(),
-      openExternal: vi.fn(),
-      onUpdateStatus: () => () => {},
-      onOAuthRefreshError: () => () => {},
-      onMindsHubAuthChanged: () => () => {},
-      serverDiagnostics: vi.fn(async () => ({})),
-      getShellUpdate: vi.fn(async () => null),
-    },
-    getAccessToken: vi.fn(async () => null),
-    getVersionInfo: vi.fn(async () => ({ app: '', ui: null, source: 'web' })),
-    isElectron: false,
-  };
-});
+vi.mock('../platform/host');
 
 vi.mock('./code/codeModeAccess', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -79,12 +56,15 @@ vi.mock('./lib/analytics', async (importOriginal) => ({
 }));
 
 import App from './App';
+import { host } from '../platform/host';
 import { __resetDraftsForTests } from './lib/draftStore';
 import { FIRST_TASK_KEY } from './lib/firstRun';
 
 const workspace = (name) => screen.findByRole('button', { name });
 
 beforeEach(() => {
+  // The workspace switch only renders off the web.
+  host.isWeb = false;
   // An existing user: past the first visit's short sidebar and Home (ENG-5349).
   localStorage.setItem(FIRST_TASK_KEY, '1');
   __resetDraftsForTests();

@@ -2,7 +2,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-const deployment = vi.hoisted(() => ({ isWeb: false }));
 
 vi.mock('./api', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -25,30 +24,7 @@ vi.mock('./api', async (importOriginal) => ({
   recordTaskVisit: vi.fn(async () => ({})),
 }));
 
-// Desktop chrome includes the corner display control.
-vi.mock('../platform/host', async (importOriginal) => {
-  const actual = await importOriginal();
-  return {
-    ...actual,
-    host: {
-      ...actual.host,
-      isElectron: false,
-      get isWeb() { return deployment.isWeb; },
-      isMac: () => false,
-      getApiOrigin: () => 'http://localhost:1',
-      openPath: vi.fn(),
-      openExternal: vi.fn(),
-      onUpdateStatus: () => () => {},
-      onOAuthRefreshError: () => () => {},
-      onMindsHubAuthChanged: () => () => {},
-      serverDiagnostics: vi.fn(async () => ({})),
-      getShellUpdate: vi.fn(async () => null),
-    },
-    getAccessToken: vi.fn(async () => null),
-    getVersionInfo: vi.fn(async () => ({ app: '', ui: null, source: 'web' })),
-    isElectron: false,
-  };
-});
+vi.mock('../platform/host');
 
 // Keep the bridge-dependent coding workspace inactive in this App wiring test.
 vi.mock('./code/codeModeAccess', async (importOriginal) => ({
@@ -69,11 +45,13 @@ vi.mock('./views/settings/SettingsView', () => ({
 }));
 
 import App from './App';
+import { host } from '../platform/host';
 import { __resetDraftsForTests } from './lib/draftStore';
 import { fetchSettings } from './api';
 
 beforeEach(() => {
-  deployment.isWeb = false;
+  // Desktop chrome includes the corner display control.
+  host.isWeb = false;
   fetchSettings.mockResolvedValue({});
 });
 afterEach(() => { document.head.querySelectorAll('link[rel="icon"]').forEach((link) => link.remove()); });
@@ -98,7 +76,7 @@ describe('App appearance preview display controls', () => {
 
 describe('App favicon preview', () => {
   it('loads the saved icon, previews an edit, and restores the committed icon on preview clear', async () => {
-    deployment.isWeb = true;
+    host.isWeb = true;
     document.head.innerHTML += '<link rel="icon" type="image/svg+xml" href="/minds-icon.svg">';
     const saved = 'data:image/png;base64,c2F2ZWQ=';
     fetchSettings.mockResolvedValue({ favicon: saved });
