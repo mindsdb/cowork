@@ -70,6 +70,14 @@ jobs:
           git -C "$FACTORY_SIDECAR_CHECKOUT" log -1 --format='cowork-server %H'
           npm test -- src/shared/factory-contract.test.ts --reporter=default --reporter=junit --outputFile.junit=factory-contract.xml
           python3 scripts/check-native-results.py factory-contract.xml --all 1
+      # Other desktop tests check their own models against the sidecar when
+      # FACTORY_SIDECAR_CHECKOUT is set; run every one, so a model that drifts
+      # from the sidecar fails here rather than only in a local paired run.
+      - name: Run every paired Factory test
+        working-directory: cowork
+        env:
+          FACTORY_SIDECAR_CHECKOUT: ${{ github.workspace }}/cowork-server
+        run: npm test -- $(git grep -l FACTORY_SIDECAR_CHECKOUT -- 'src/*.test.ts' 'src/*.test.tsx')
 
   evidence:
     if: >-
