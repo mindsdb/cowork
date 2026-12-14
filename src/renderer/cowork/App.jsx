@@ -193,7 +193,7 @@ import {
   mergeConvTurns,
   removeConvTurnsFor,
 } from './lib/conversationHistory';
-import { noteArtifactsFromSteps, onArtifactDeleted, onArtifactRenamed } from './lib/artifactsStore';
+import { noteArtifactsFromSteps, onArtifactDeleted, onArtifactRenamed, revalidate as revalidateArtifactsStore } from './lib/artifactsStore';
 import { createLatestLoader, withArtifactChange, withArtifactTitle, withoutArtifact, withoutProjectArtifacts } from './lib/artifactList';
 import { resolveRepairConversation } from './lib/artifactRepairChat';
 import { OriginChatContext, checkOriginChat } from './lib/originChat';
@@ -1058,6 +1058,12 @@ function AppCore() {
     onFailed: () => setArtifactsLoaded(true),
   }));
   const reloadArtifacts = artifactsLoader.reload;
+  // The chat cards, the rail and open viewers read the shared store, not
+  // App's list: a turn can rename an artifact without creating one.
+  const reloadArtifactsAfterTurn = useCallback(() => {
+    reloadArtifacts();
+    revalidateArtifactsStore({ fresh: true }).catch(() => {});
+  }, [reloadArtifacts]);
   // A delete from any surface (the artifacts page, a chat's viewer or working
   // folder) must reach the sidebar count.
   useEffect(() => onArtifactDeleted((card) => {
@@ -1069,8 +1075,8 @@ function AppCore() {
       reloadArtifacts();
     }
   }), [artifactsLoader, reloadArtifacts]);
-  // A doc renamed in its editor, from any surface, retitles its card in the
-  // library and the sidebar.
+  // An artifact renamed from any surface, or a store load, retitles its card
+  // in the library and the sidebar.
   useEffect(() => onArtifactRenamed(({ id, title }) => {
     if (withArtifactTitle(artifactsRef.current, id, title) === artifactsRef.current) return;
     artifactsLoader.change(() => setArtifacts((prev) => withArtifactTitle(prev, id, title)));
@@ -3219,7 +3225,7 @@ function AppCore() {
           // Open the side panel if the agent streamed a connect form.
           openStreamedForm(taskId, finalContent);
         }
-        reloadArtifacts();
+        reloadArtifactsAfterTurn();
         // A reconnect tail also holds the shared stream slot, so a message
         // queued against any task while it ran must be drained here too —
         // otherwise it strands at "N queued · waiting for Anton" (ENG-1378).
@@ -3253,7 +3259,7 @@ function AppCore() {
     activeStreamCtrlRef.current = ctrl;
     registerStream(taskId, ctrl);
     return true;
-  }, [markInFlight, markInFlightDone, handleStreamError, registerStream, releaseStream, setStreamPad, releaseSlotClaim, settingUpHere, loadTurnQuestion]);
+  }, [markInFlight, markInFlightDone, handleStreamError, registerStream, releaseStream, setStreamPad, releaseSlotClaim, settingUpHere, loadTurnQuestion, reloadArtifactsAfterTurn]);
 
   /*
    * A dropped connection, not a failed turn: keep trying to reach the turn
@@ -5193,7 +5199,7 @@ function AppCore() {
           openStreamedForm(finalId, finalContent);
         }
         reportTurnDone([finalId, resolvedId, taskId], finalContent, finalId);
-        reloadArtifacts();
+        reloadArtifactsAfterTurn();
         // This turn held the shared stream slot; drain anything queued
         // against any task while it ran (ENG-1378).
         drainNextQueuedMessage(finalId);
@@ -5744,7 +5750,7 @@ function AppCore() {
           openStreamedForm(resolvedId, finalContent);
         }
         reportTurnDone([resolvedId, id], finalContent, resolvedId);
-        reloadArtifacts();
+        reloadArtifactsAfterTurn();
         // Drain the next queued message now that the single stream slot is
         // free. Sweeps every task's queue (preferring this task for FIFO
         // order on its own follow-ups), not just the finishing task's — a
@@ -6454,18 +6460,29 @@ function AppCore() {
   // with no chat to go back to (made before provenance, its chat deleted,
   // moved to another project or unreadable now) starts a new chat, the doc
   // docked beside that.
+  // `inBackground`: the doc's preview stays open and follows the turn itself
+  // (its ask bar mirrors the reply), so the chat is neither shown nor given
+  // the doc. `onChat(id, messages, message)` hears the chat, its messages so
+  // far and the text about to go out, before it does. `conversationId`: the
+  // chat an earlier ask from the same preview went to, which a doc with no
+  // chat of its own joins again rather than starting one per ask.
   const [docToDock, setDocToDock] = useState(null); // { taskId, artifact, tabId? }, until that chat shows it
-  const editDocWithAgent = async ({ artifact, message, docRequest, attachments = [], onTurnEnd }) => {
+  const editDocWithAgent = async ({
+    artifact, message, docRequest, attachments = [], onTurnEnd, inBackground = false, onChat, conversationId = null,
+  }) => {
     const target = await resolveRepairConversation({
       artifact,
       tasks: tasksRef.current,
       fetchConversation: fetchSessionResult,
     });
+    const earlier = String(conversationId || '');
+    const chatId = target.id
+      || (earlier && tasksRef.current.some((t) => String(t.id || '') === earlier) ? earlier : '');
     // A listed chat this window has not read is read now: the turn about to
     // start keeps the route loader off it, so it would show without its history.
-    let chat = target.id ? (tasksRef.current.find((t) => String(t.id || '') === target.id) || target.task) : null;
+    let chat = chatId ? (tasksRef.current.find((t) => String(t.id || '') === chatId) || target.task) : null;
     if (chat && (chat.messagesStatus === 'loading' || chat.messagesStatus === 'unavailable')) {
-      const read = await fetchSessionResult(target.id);
+      const read = await fetchSessionResult(chatId);
       chat = read.status === 'ok' ? { ...chat, ...read.task } : null;
     }
     if (!chat) {
@@ -6475,24 +6492,33 @@ function AppCore() {
       // the doc goes beside that one.
       const id = allocateConversationId();
       const placeholderId = `tmp-${Date.now()}`;
-      setDocToDock({ taskId: id, placeholderId, artifact });
+      if (!inBackground) setDocToDock({ taskId: id, placeholderId, artifact });
+      onChat?.(id, [], message);
       return sendUntilTurnEnd({
         taskId: id, onTurnEnd, queueWatch: callQueueWatchRef.current,
         send: () => sendFromApp(message, {
           project: projectOfArtifact(artifact), conversationId: id, placeholderId, docRequest, attachments,
+          background: inBackground,
         }),
       });
     }
     const loaded = chat;
-    setTasks((prev) => (prev.some((t) => String(t.id || '') === target.id)
-      ? prev.map((t) => (String(t.id || '') === target.id ? loaded : t))
-      : [loaded, ...prev]));
+    // The record as listed needs no write: one in a running turn would lose
+    // the stream's updates made since it was read.
+    if (!tasksRef.current.includes(loaded)) {
+      setTasks((prev) => (prev.some((t) => String(t.id || '') === chatId)
+        ? prev.map((t) => (String(t.id || '') === chatId ? loaded : t))
+        : [loaded, ...prev]));
+    }
     // The `/c/:id` loader must not re-hydrate over the transcript we hold
     // while the turn is in flight; the flag drops when the turn completes, or
     // below when no turn starts.
-    markOptimisticConversation(target.id);
-    setDocToDock({ taskId: target.id, artifact });
-    selectTask(target.id);
+    markOptimisticConversation(chatId);
+    if (!inBackground) {
+      setDocToDock({ taskId: chatId, artifact });
+      selectTask(chatId);
+    }
+    onChat?.(chatId, loaded.messages || [], message);
     let started = false;
     try {
       // The chat's own connections: the composer's are still those of the
@@ -6503,7 +6529,7 @@ function AppCore() {
         holdsOptimistic: true, onTurnEnd,
       });
     } finally {
-      if (!started) clearOptimisticConversation(target.id);
+      if (!started) clearOptimisticConversation(chatId);
     }
     return started;
   };
@@ -6728,7 +6754,7 @@ function AppCore() {
         fetchDatasources()
           .then((data) => setConnectors(Array.isArray(data?.connections) ? data.connections : []))
           .catch(() => {});
-        reloadArtifacts();
+        reloadArtifactsAfterTurn();
         // This turn held the shared stream slot; drain anything queued
         // against any task while it ran (ENG-1378).
         drainNextQueuedMessage(resolvedId);
