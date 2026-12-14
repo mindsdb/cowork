@@ -198,6 +198,11 @@ describe('The Skills library labels each Factory skill with its layer', () => {
     expect(description).not.toHaveClass('text-ink-4');
     expect(description.className).toBe(within(builtInRow('debug')).getByText(/^Find the cause/).className);
     expect(within(builtInRow('debug')).getByText('debug')).not.toHaveClass('text-ink-3');
+    /* The packaged row has no actions, so it keeps the menu's space and
+       its switch lines up with a row that has a menu. */
+    expect(within(replaced).queryByRole('button', { name: /^More actions/ })).toBeNull();
+    expect(within(replaced).getByTestId('skill-row-menu-space')).toHaveClass('size-[22px]');
+    expect(within(builtInRow('debug')).queryByTestId('skill-row-menu-space')).toBeNull();
 
     await user.click(within(replaced).getByRole('button', { name: 'Open yours' }));
     /* The detail of the user's copy, which edits; the packaged built-in's is read only. */

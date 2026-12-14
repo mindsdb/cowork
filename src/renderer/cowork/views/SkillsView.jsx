@@ -841,8 +841,9 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
       tooltip={tooltip}
     />
   );
-  const rowActions = (skill) => (
-    <>
+  const rowActions = (skill) => {
+    const menuItems = skillMenuItems(skill);
+    return <>
       {enabledControl(skill)}
       <div className={REVEAL_ACTIONS} data-testid="skill-row-actions">
         {canOpenShare(skill) && (() => {
@@ -858,10 +859,15 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
             </Button>
           ), state.shared ? state.hint : t('share.share'));
         })()}
-        <SkillMenu label={t('skills.moreActionsFor', { name: skill.label })} title={t('skills.moreActions')} items={skillMenuItems(skill)} />
+        {menuItems.length > 0
+          ? <SkillMenu label={t('skills.moreActionsFor', { name: skill.label })} title={t('skills.moreActions')} items={menuItems} />
+          /* A row with no actions, such as a packaged built-in, keeps the
+             menu trigger's 22 px (Button xxs icon), so its switch lines up
+             with the other rows'. */
+          : <span aria-hidden="true" data-testid="skill-row-menu-space" className="size-[22px] shrink-0" />}
       </div>
-    </>
-  );
+    </>;
+  };
 
   const startNew  = () => setModalSkill(undefined);
   const startEdit = (skill) => {
