@@ -66,6 +66,7 @@ vi.mock('./factory/user-terminal-wiring', () => ({ countUserTerminalJobs: termin
 const launchOutcome = vi.hoisted(() => ({ next: Promise.resolve(true) as Promise<boolean> }));
 
 const controller = vi.hoisted(() => {
+  const listeners = new Set<(snapshot: ShellUpdateSnapshot) => void>();
   const state = {
     snapshot: {
       phase: 'ready-to-install',
@@ -83,7 +84,18 @@ const controller = vi.hoisted(() => {
     state,
     launch,
     getSnapshot: () => state.snapshot,
-    subscribe: vi.fn(() => () => undefined),
+    // As the real controller does: the current snapshot at once, then each change.
+    subscribe: vi.fn((listener: (snapshot: ShellUpdateSnapshot) => void) => {
+      listeners.add(listener);
+      listener(state.snapshot);
+      return () => { listeners.delete(listener); };
+    }),
+    publish: (snapshot: ShellUpdateSnapshot) => {
+      state.snapshot = snapshot;
+      listeners.forEach((listener) => listener(snapshot));
+    },
+    // A test's launched install still watches its phase; the next test starts clean.
+    forgetListeners: () => { listeners.clear(); },
     check: vi.fn(async () => undefined),
     download: vi.fn(async () => undefined),
     beginInstall: vi.fn(() => {
@@ -128,6 +140,16 @@ vi.mock('./shell-auto-updater', () => ({
   createShellAutoUpdater: () => controller,
 }));
 
+// The run marker an install removes, and puts back when the install does not go ahead.
+const marker = vi.hoisted(() => ({ suspended: 0, resumed: 0 }));
+vi.mock('./factory/close-marker', async (importActual) => ({
+  ...(await importActual<typeof import('./factory/close-marker')>()),
+  suspendCloseMarker: () => {
+    marker.suspended += 1;
+    return () => { marker.resumed += 1; };
+  },
+}));
+
 import {
   configureShellAutoUpdate,
   installShellAutoUpdate,
@@ -149,6 +171,9 @@ registerQuitHold(() => {
 
 beforeEach(() => {
   flushProbe.active = false;
+  marker.suspended = 0;
+  marker.resumed = 0;
+  controller.forgetListeners();
   order.events.length = 0;
   controller.launch.mockReset();
   controller.launch.mockImplementation(() => { order.events.push('quitAndInstall'); });
@@ -243,6 +268,27 @@ describe('installShellAutoUpdate', () => {
     expect(await installShellAutoUpdate()).toBe(true);
     expect(server.startServer).not.toHaveBeenCalled();
     expect(controller.state.snapshot.phase).toBe('installing');
+    expect(marker.resumed).toBe(0);
+  });
+
+  it('undoes the hand-off when the installer fails after the app began quitting', async () => {
+    // Squirrel.Mac can fail after before-quit-for-update: the install goes
+    // back to ready-to-install, and the app keeps running with no window.
+    flushProbe.active = true;
+    expect(await installShellAutoUpdate()).toBe(true);
+    expect(order.events).toEqual(['begin-install', 'stop:begin', 'stop:done', 'hold', 'flush', 'quitAndInstall']);
+    expect(marker).toEqual({ suspended: 1, resumed: 0 });
+
+    controller.publish({ ...controller.state.snapshot, phase: 'ready-to-install', errorCode: 'update-request-failed' });
+    await vi.waitFor(() => expect(server.startServer).toHaveBeenCalledTimes(1));
+    expect(order.events).toEqual(['begin-install', 'stop:begin', 'stop:done', 'hold', 'flush', 'quitAndInstall', 'resume', 'start']);
+    expect(marker).toEqual({ suspended: 1, resumed: 1 });
+
+    // Once only: a later change to the install undoes nothing more.
+    controller.publish({ ...controller.state.snapshot, phase: 'downloading' });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(server.startServer).toHaveBeenCalledTimes(1);
+    expect(marker.resumed).toBe(1);
   });
 
   it('restarts the sidecar when the stop itself throws', async () => {

@@ -77,10 +77,12 @@ describe('a filter chip', () => {
     expect(matches(entryOf(2, 'in_progress', { prs: [] }), [{ property: 'hasPr' }])).toBe(false);
   });
 
-  it('matches Rules on a rule to review or an outside edit to its project', () => {
+  it('matches Rules on a rule, lesson or repository fact to review, or an outside edit the work item shows', () => {
     const plain = entryOf(1, 'idle');
     expect(matches(plain, [{ property: 'rules' }])).toBe(false);
-    expect(matches({ ...plain, ruleCount: 2 }, [{ property: 'rules' }])).toBe(true);
+    for (const reviewCounts of [{ rules: 2, lessons: 0, facts: 0 }, { rules: 0, lessons: 1, facts: 0 }, { rules: 0, lessons: 0, facts: 1 }]) {
+      expect(matches({ ...plain, reviewCounts }, [{ property: 'rules' }])).toBe(true);
+    }
     expect(matches({ ...plain, hasOutsideEdit: true }, [{ property: 'rules' }])).toBe(true);
   });
 

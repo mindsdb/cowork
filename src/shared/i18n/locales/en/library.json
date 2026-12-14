@@ -344,13 +344,31 @@
     "draftChanged": "This slot changed while you were editing. Compare your draft with the current file below before saving.",
     "reviewed": "I reviewed the current file",
     "listingTimedOut": "Memories took too long to load.",
+    "reloadFailed": "Could not load your memories again. This page may be out of date.",
     "title": "Memories",
     "subtitle": "Profile, rules, and lessons the agent can reuse across tasks.",
     "scope": {
       "global": "Global",
       "deployment": "Deployment",
       "projectMemory": "Project memory",
-      "project": "Project · {name}"
+      "project": "Project · {name}",
+      "repository": "Repository · {name}"
+    },
+    "repository": {
+      "noFacts": "No facts yet.",
+      "unreadable": "{product} can't read this repository's facts file.",
+      "remove": "Remove",
+      "removeFailed": "Could not remove this fact. Try again.",
+      "removeLessonFailed": "Could not remove this lesson. Try again.",
+      "outside": "Added outside {product}",
+      "loadFailed": "Could not load what agents learned about your repositories and projects.",
+      "savedAutomatically": "Saved automatically",
+      "facts": "Facts",
+      "lessons": "Lessons",
+      "origin": "{agent} on {workItem}",
+      "fromCommand": "from {command}",
+      "removeLabel": "Remove fact: {text}",
+      "removeLessonLabel": "Remove lesson: {text}"
     },
     "readOnly": {
       "deployment": "Read only. Your operator sets these rules for everyone, and every answer follows them.",
