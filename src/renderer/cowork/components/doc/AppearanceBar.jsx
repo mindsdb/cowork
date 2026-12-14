@@ -1,0 +1,188 @@
+// The doc's appearance bar, under the pane's header: the themes as tiles
+// (built-in, then the person's saved ones), then the doc's own font, colours,
+// page width and tab position. It is the pane's chrome, in the app's look.
+// Every change is one set_theme op through `onApply`; a colour being picked is
+// only drawn (`onPreview`) until the picker commits it. Saved themes never
+// change: Save makes one from the doc's values, Delete removes one.
+import { useEffect, useId, useRef, useState } from 'react';
+import { Button } from '../ui';
+import { ToggleGroup } from '../ui/ToggleGroup';
+import { ConfirmModal } from '../ConfirmModal';
+import { useTranslation } from '../../../lib/i18n';
+import {
+  BUILTIN_THEMES, CUSTOM_NAME, DEFAULT_THEME, NAME_MAX, SAVED_THEMES_LIMIT, WIDTH_PRESETS, changedTheme, lowContrast,
+  nameProblem, selectedTileKey, themeParams,
+} from './docTheme';
+import { FONT_STACKS } from './docThemeStyle';
+import { loadDocThemes, removeDocTheme, saveDocTheme, useDocThemes } from './docThemesStore';
+import './appearanceBar.css';
+
+const BUILTIN_TILES = BUILTIN_THEMES.map((theme) => ({ key: `builtin:${theme.name}`, theme, builtin: true }));
+// The server's `detail.code` for a refused /doc-themes request, each with its own words here.
+const ERROR_CODES = new Set(['name_taken', 'name_reserved', 'limit_reached', 'no_person', 'not_found', 'invalid_theme']);
+
+/** One colour of the theme: a swatch over the native colour picker. */
+function ColourField({ label, value, autoLabel, disabled, autoValue, onPreview, onCommit }) {
+  const ref = useRef(null);
+  // Left alone while picking; only a new value from the doc moves it.
+  useEffect(() => {
+    if (ref.current && value) ref.current.value = value;
+  }, [value]);
+  // `input` fires while picking and only draws; `change` (picked, or the picker
+  // closed) sends one op. React's onChange fires on `input`, so native listeners.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const draw = () => onPreview(el.value);
+    const send = () => onCommit(el.value);
+    el.addEventListener('input', draw);
+    el.addEventListener('change', send);
+    return () => {
+      el.removeEventListener('input', draw);
+      el.removeEventListener('change', send);
+    };
+  }, [onPreview, onCommit]);
+  return (
+    <label className="doc-appearance__colour">
+      <span className="doc-appearance__swatch" data-auto={value ? undefined : 'true'} style={value ? { background: value } : undefined}>
+        <input ref={ref} type="color" aria-label={label} defaultValue={value || '#000000'} disabled={disabled}
+          // Auto opens the picker on the colour the page shows now.
+          onFocus={(e) => { if (!value) e.currentTarget.value = autoValue(); }}
+          onBlur={() => onPreview(null)} />
+      </span>
+      <span className="doc-appearance__colour-text">
+        <span className="doc-appearance__label">{label}</span>
+        <span className="doc-appearance__value">{value || autoLabel}</span>
+      </span>
+    </label>
+  );
+}
+
+export default function AppearanceBar({ theme, disabled = false, onApply, onPreview, autoColours, onError }) {
+  const { t } = useTranslation('docs');
+  const saved = useDocThemes(true);
+  const tiles = [...BUILTIN_TILES, ...saved.themes.map((s) => ({ key: s.id, id: s.id, theme: themeParams(s) }))];
+  const selectedKey = selectedTileKey(theme, tiles);
+  const selected = tiles.find((tile) => tile.key === selectedKey) || null;
+  const current = theme || DEFAULT_THEME;
+  const tileName = (tile) => (tile.builtin ? t(`appearance.builtin.${tile.theme.name.toLowerCase()}`) : tile.theme.name);
+
+  // The Name field holds what the person types until the doc's theme is named
+  // anew (a tile picked, a theme saved or deleted); typing sends nothing.
+  const baseName = selected ? tileName(selected) : (!theme || theme.name === CUSTOM_NAME ? '' : theme.name);
+  const [typed, setTyped] = useState({ base: baseName, value: baseName });
+  const name = typed.base === baseName ? typed.value : baseName;
+  const problem = selected ? null : nameProblem(name, saved.themes);
+  const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const nameId = useId();
+
+  const edit = (patch) => changedTheme(theme, patch, { selected: !!selected, auto: autoColours });
+  const change = (patch) => {
+    const next = edit(patch);
+    if (next) onApply(next);
+  };
+  const colourField = (which, label) => (
+    <ColourField label={label} value={current[which]} autoLabel={t('appearance.auto')} disabled={disabled}
+      autoValue={() => autoColours()[which]}
+      onPreview={(value) => onPreview(value === null ? null : edit({ [which]: value }))}
+      onCommit={(value) => change({ [which]: value })} />
+  );
+
+  // A known refusal in the app's language; an unknown one in the server's words.
+  const failure = (e, fallback) => (ERROR_CODES.has(e?.code)
+    ? t(`appearance.errors.${e.code}`, { limit: SAVED_THEMES_LIMIT })
+    : e?.message || t(fallback));
+  const save = async () => {
+    setBusy(true);
+    try {
+      const made = await saveDocTheme({ ...themeParams(current), name: name.trim() });
+      await onApply(themeParams(made));
+    } catch (e) {
+      onError(failure(e, 'appearance.saveFailed'));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const remove = async () => {
+    const id = selected?.id;
+    setConfirming(false);
+    if (!id) return;
+    setBusy(true);
+    try {
+      await removeDocTheme(id);
+    } catch (e) {
+      onError(failure(e, 'appearance.deleteFailed'));
+      // Deleted elsewhere (another window or device): show the list as it is now.
+      if (e?.code === 'not_found') loadDocThemes({ force: true });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const canSave = !disabled && !busy && !selected && saved.status === 'ready' && !problem;
+  const canDelete = !disabled && !busy && !!selected?.id;
+  const hint = problem === 'reserved' ? t('appearance.nameReserved') : problem === 'taken' ? t('appearance.nameTaken') : null;
+  const width = Object.keys(WIDTH_PRESETS).find((key) => WIDTH_PRESETS[key] === current.pageWidth) ?? '';
+
+  return (
+    <section className="doc-appearance" aria-label={t('appearance.bar')}>
+      <div className="doc-appearance__caption">{t('appearance.themes')}</div>
+      <div className="doc-appearance__tiles" role="group" aria-label={t('appearance.themes')}>
+        {tiles.map((tile) => (
+          <button key={tile.key} type="button" className="doc-appearance__tile" aria-label={tileName(tile)}
+            aria-pressed={tile.key === selectedKey} disabled={disabled}
+            style={{
+              fontFamily: FONT_STACKS[tile.theme.font],
+              ...(tile.theme.text ? { background: tile.theme.background, color: tile.theme.text } : {}),
+            }}
+            onClick={() => onApply(tile.theme === DEFAULT_THEME ? null : themeParams(tile.theme))}>
+            <span className="doc-appearance__sample" aria-hidden="true">{t('appearance.sample')}</span>
+            <span className="doc-appearance__tile-name" aria-hidden="true">{tileName(tile)}</span>
+          </button>
+        ))}
+      </div>
+      <hr className="doc-appearance__divider" />
+      <div className="doc-appearance__caption">{t('appearance.settings')}</div>
+      <div className="doc-appearance__controls">
+        <div className="doc-appearance__control">
+          <span className="doc-appearance__label">{t('appearance.font.label')}</span>
+          <ToggleGroup size="sm" aria-label={t('appearance.font.label')} disabled={disabled} value={current.font}
+            onValueChange={(font) => change({ font })}
+            options={['inter', 'sans', 'mono'].map((font) => ({ value: font, label: t(`appearance.font.${font}`) }))} />
+        </div>
+        {colourField('text', t('appearance.textColor'))}
+        {colourField('background', t('appearance.background'))}
+        {lowContrast(current) && <p className="doc-appearance__hint">{t('appearance.lowContrast')}</p>}
+        <div className="doc-appearance__control">
+          <span className="doc-appearance__label">{t('appearance.width.label')}</span>
+          <ToggleGroup size="sm" aria-label={t('appearance.width.label')} disabled={disabled} value={width}
+            onValueChange={(key) => change({ pageWidth: WIDTH_PRESETS[key] })}
+            options={Object.keys(WIDTH_PRESETS).map((key) => ({ value: key, label: t(`appearance.width.${key}`) }))} />
+        </div>
+        <div className="doc-appearance__control">
+          <span className="doc-appearance__label">{t('appearance.tabs.label')}</span>
+          <ToggleGroup size="sm" aria-label={t('appearance.tabs.label')} disabled={disabled} value={current.tabs}
+            onValueChange={(tabs) => change({ tabs })}
+            options={['left', 'right', 'top'].map((side) => ({ value: side, label: t(`appearance.tabs.${side}`) }))} />
+        </div>
+        <div className="doc-appearance__control">
+          <label htmlFor={nameId} className="doc-appearance__label">{t('appearance.name')}</label>
+          <input id={nameId} className="doc-appearance__input" value={name} maxLength={NAME_MAX}
+            placeholder={t('appearance.namePlaceholder')} disabled={disabled || !!selected}
+            aria-describedby={hint ? `${nameId}-hint` : undefined}
+            onChange={(e) => setTyped({ base: baseName, value: e.target.value })} />
+          {hint && <p id={`${nameId}-hint`} className="doc-appearance__hint">{hint}</p>}
+        </div>
+        <div className="doc-appearance__actions">
+          <Button size="sm" variant="primary" disabled={!canSave} onClick={save}>{t('appearance.save')}</Button>
+          <Button size="sm" variant="danger" disabled={!canDelete} onClick={() => setConfirming(true)}>{t('appearance.delete')}</Button>
+        </div>
+      </div>
+      <ConfirmModal open={confirming} destructive onClose={() => setConfirming(false)} onConfirm={remove}
+        title={t('appearance.deleteTitle', { name: selected ? tileName(selected) : '' })}
+        message={t('appearance.deleteLead')}
+        cancelLabel={t('appearance.cancel')} confirmLabel={t('appearance.deleteConfirm')} />
+    </section>
+  );
+}
